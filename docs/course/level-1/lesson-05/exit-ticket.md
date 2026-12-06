@@ -18,7 +18,8 @@ Name: ______________________
 
    ____________________________________________________________
 
-3. What happens when you **click** a cue in the Run tab?
+3. In Operate, what does a **click** on a cue in the Run tab do, and what
+   puts it on STANDBY?
 
    ____________________________________________________________
 

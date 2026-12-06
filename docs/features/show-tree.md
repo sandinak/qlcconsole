@@ -2165,7 +2165,8 @@ undoing the delete brings them back.
   the preview again.
 - **The Run tab, in Design**: clicking a cue there shows it on the stage
   too, and puts it on standby, so GO plays the same look. Leaving the Run
-  tab lets go of it. In Operate a click there only loads.
+  tab lets go of it. In Operate a click there only picks the cue; **Load**
+  (or Enter) puts it on standby.
 - **What you see is what GO plays.** The preview puts out what the cue puts
   out when it is played — the same values on every channel, also where
   layers overlap and in a cue that mixes (its own layers mix with each
@@ -3138,8 +3139,16 @@ In more detail:
   on Windows and Linux, stops everything).
   Back and a jump land on the cue as GO from the top would
   ([Tracking](#tracking)).
-- **Click a cue: LOAD** — it becomes STANDBY, what the next GO plays.
+- **Click a cue, then Load** — in Operate a click only picks the row, so a
+  stray click mid-show never changes what the next GO plays. **Load**
+  (beside Back, it reads *Load 2.1*) or **Enter** puts the picked cue on
+  STANDBY, what the next GO plays. Or type the cue number (the list sends
+  the digits to the **Cue #** box) and press Enter; a number the list
+  hasn't says *No cue 9.9* there. **Space** is still GO, even in the box;
+  **Esc** clears it. In Design a click loads at once, and shows the cue.
   **Double-click: jump** to it now (a sub-cue: its cue first).
+- **Operate opens the Run tab** when there is a list to run, from any tab
+  but the Virtual Console (a show run from VC stays there).
 - **After a crash** the Run tab (Operate) offers the cue each list was on:
   *The show was at cue 2.3.1 (Main) when it stopped. Load it?* **Load as
   Standby** LOADs it, nothing plays, and GO goes on
@@ -3400,7 +3409,9 @@ and *MIB · n* counts the lights a list set **On** is moving.
 | ⌘↩ / ⌘⇧↩ | GO / Back: the current production's main list |
 | ⌥⌘↩ / ⌥⌘⇧↩ | Sub GO / Sub Back |
 | **Space** (in the Run tab) | GO, for the list the Run tab plays |
-| Click / double-click a cue (Run tab, Cue Runner) | LOAD it (STANDBY) / jump to it now |
+| Click a cue (Run tab) | Operate: pick it; Design: LOAD it (STANDBY) and show it |
+| **Enter** / **Load**, or a cue number + Enter (Run tab) | LOAD the picked (or typed) cue: STANDBY |
+| Click a cue (Cue Runner widget) / double-click (both) | LOAD it (STANDBY) / jump to it now |
 | Drag from the Library onto a cue, a layer, or the page | One layer on everything dropped; onto a layer, added to it |
 | **⌥** held as you drop groups | A layer for each group (a set: each member) |
 | **⇧** held as you drop groups on a layer | A child layer on them (⌥⇧: one each) |

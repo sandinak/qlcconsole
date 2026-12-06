@@ -66,7 +66,7 @@ App) still holds the previews, through a queued connection.
 | Route | Where | Commands | Speaks |
 |---|---|---|---|
 | Key | `App::m_cueGoAction` / Back / Sub GO / Sub Back (⌘↩, ⌘⇧↩, ⌥⌘↩, ⌥⌘⇧↩; Control ▸ GO…) | Go, Back, SubGo, SubBack on the main list | yes |
-| Run tab | `CueRunner` Full: buttons, Space, a click (Load) or double-click (Go cue) in the list | all but AllOff and Reset | yes |
+| Run tab | `CueRunner` Full: buttons, Space, a click (Load; in Operate a click only picks, and Load / Enter / a typed cue number loads, Q441) or double-click (Go cue) in the list | all but AllOff and Reset | yes |
 | VC Cue Runner | `CueRunner` Compact/List inside `VCCueRunner` (click, its key, its external input) | the same | no |
 | Pad (Run role) | `PadRun::trigger()` and `PadRun::emergencyStop()` (engine/src/padrun.*): armed (LB + RB held, a latch), the safety LT held + A / B / X / Y; RT, armed, fires the hit (not a run command); LB + RB + LT + RT is the emergency stop; no list and no list stop from the pad | Go, Back, SubGo, SubBack on the Run tab's list (ControlMap::runTabList(), else the main one); AllOff | yes |
 | Pad (profile action) | `ProgrammingManager::slotButtonAction("chaser_step_forward"/"back")` on a running Show Tree list, Tools role only | Go, Back | yes |

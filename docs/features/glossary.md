@@ -122,7 +122,7 @@ app's.
 | **Design / Operate** | Building, where you see what you make / running the show for real, with the patch locked. [Design and Operate](getting-started.md#design-and-operate) |
 | **Run tab** | The operator's screen: the cue list, STANDBY, NEXT and big buttons. [The Run tab](show-tree.md#the-run-tab) |
 | **GO / Back / Stop** | Play the next cue / go to the cue before / stop everything. |
-| **Standby / LOAD** | The cue the next GO plays; click a cue on the Run tab to load it. |
+| **Standby / LOAD** | The cue the next GO plays. On the Run tab, click a cue and press **Load** (or Enter) to load it; in Design the click alone loads. |
 | **Grand Master (GM)** | The one fader over every light. |
 | **Group master** | A Grand Master for one group; it and the GM multiply. [Group masters](show-tree.md#group-masters) |
 | **Blackout** | Every light to zero at once, whatever runs; again to bring them back. |

@@ -81,7 +81,8 @@ A cue that goes early or late is as wrong as the wrong colour.
    **NEXT** line (what the next GO will change), **GO**, **Back**,
    **Stop**.
 3. Have a student call three cues; you press GO on each "GO".
-4. **Click** cue 1.0.4 Solo: it says **▷ STANDBY**: "that's LOAD: the
+4. **Click** cue 1.0.4 Solo: "a click only picks it -- the next GO is
+   unchanged." Press **Load**: it says **▷ STANDBY**: "that's LOAD: the
    next GO plays it, even though it isn't next." GO.
 5. **Stop**. Click **Design** (top right) to go back to building.
 
@@ -99,7 +100,8 @@ A cue that goes early or late is as wrong as the wrong colour.
 |---|---|---|
 | GO pressed on "Standby" | Nerves | "Only on the word GO." |
 | GO does nothing | The Run tab isn't showing, or the list has ended | "Click the Run tab. At the end? **Stop**, then GO starts again." |
-| "The wrong cue went" | A cue row was clicked (LOAD) by mistake | "Read NEXT / STANDBY before you GO." |
+| "The wrong cue went" | A row was loaded (Load or Enter) by mistake | "Read NEXT / STANDBY before you GO." |
+| Clicked a cue, nothing on STANDBY | In Operate a click only picks | "Now press **Load** (or Enter)." |
 | File → Open is greyed | They're in Operate | "Click **Design** at the top right first (Stop first)." |
 | A box asks "Really stop them…" | Going to Design while cues still run | "Yes is fine in class; Stop first next time." |
 
@@ -111,8 +113,8 @@ desk. Leave it off in class, so groups can go back to Design.
 ## 4. Check for understanding (while circulating)
 
 - "What do you say when the SM says *standby*?" (*Standing by.*)
-- "What does clicking a cue in the Run tab do?" (*LOAD: it's STANDBY, the
-  next GO plays it.*)
+- "What does clicking a cue in the Run tab do?" (*In Operate it only picks
+  it; **Load** makes it STANDBY, and the next GO plays it.*)
 - "Why does the Run tab say LIVE?" (*We're in Operate: the show is
   running for real.*)
 
@@ -156,16 +158,17 @@ it: an acknowledgement is information, not a lock.
 ## Answer key
 
 - **Exit ticket:** 1 — the stage manager. 2 — "Standing by", then press
-  GO on the word "GO". 3 — LOAD: it becomes **STANDBY**, the cue the next
-  GO plays. 4 — LIVE (Operate): clicking cues in the Show Tree doesn't
+  GO on the word "GO". 3 — the click only picks it; **Load** (or Enter)
+  LOADs it: it becomes **STANDBY**, the cue the next GO plays. 4 — LIVE (Operate): clicking cues in the Show Tree doesn't
   change the stage; only GO does.
 
 ## How this lesson was checked
 
 Every step of the handout is run by the course test (`ui/test/courseshow`,
 `lessonFiveRunsTheShow` and `lessonFiveOperate`): Operate (the Run tab
-says LIVE, File → Open is greyed), GO twice, Back, a click that LOADs
-1.0.2 (STANDBY), GO, a double-click that jumps to 1.0.4, Stop (the stage
+says LIVE, File → Open is greyed), GO twice, Back, a click that only
+picks 1.0.2 and Load that LOADs it (STANDBY), GO, a double-click that
+jumps to 1.0.4, Stop (the stage
 goes dark, NEXT is 1.0.0 again), Design again — and that in LIVE a click
 on a cue in the Show Tree leaves the stage alone. The late-cue extension is
 `lessonFiveLateCue`: + Cue after the Chorus gives 1.0.2.5 Fill, the drop

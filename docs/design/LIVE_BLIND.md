@@ -37,7 +37,9 @@ show the edit"*; the Show Tree's line is blue.
   stage. Selecting and editing a cue in the Show Tree is blind; it plays as
   edited on its next GO. The tree's line and the docked Workbench's say so,
   in blue.
-- The Run tab's click only loads (standby), as before.
+- The Run tab's click only picks the row (board Q441, 2026-12-05: a stray
+  click used to move STANDBY and the next GO played it). **Load** or Enter,
+  or a cue number typed and Enter, loads it (standby).
 - **The Blind button is the Blind view.** Off (the default, and on every
   mode change): the rig views show the stage. On: the plot, the studio and
   every fixture picture show the **cue in edit**, the Show Tree's last

@@ -6356,6 +6356,54 @@ void AppViews_Test::aPinKeepsTheShowInOperate()
     QCOMPARE(doc->mode(), Doc::Design);
 }
 
+/* Board Q441 (the 2026-12-05 walk): going to Operate left you on the Show
+   Tree. It lands on the Run tab -- when there is a list to run, the view
+   has the tab, and the Virtual Console (a VC show's surface) isn't in front. */
+void AppViews_Test::operateLandsOnTheRunTab()
+{
+    m_app->clearDocument();
+    Doc *doc = m_app->doc();
+    const App::WorkspaceView view = m_app->workspaceView();
+    auto cleanup = qScopeGuard([this, view]() {
+        if (m_app->doc()->mode() == Doc::Operate)
+            m_app->slotModeDesign();
+        m_app->setWorkspaceView(view);
+        m_app->clearDocument();
+    });
+    m_app->setWorkspaceView(App::ConsoleView);
+    QTabWidget *tabs = m_app->m_tab;
+    auto current = [tabs]() { return tabs->tabBar()->tabData(tabs->currentIndex()).toString(); };
+
+    // No cue list: nothing to run, it stays where it was.
+    m_app->showContext(QObject::tr("Show Tree"));
+    m_app->slotModeOperate();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    QCOMPARE(current(), QObject::tr("Show Tree"));
+    m_app->slotModeDesign();
+
+    // A list to run: Operate lands on Run.
+    QVERIFY(mainList(doc, 3) != nullptr);
+    m_app->showContext(QObject::tr("Show Tree"));
+    m_app->slotModeOperate();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    QCOMPARE(current(), QObject::tr("Run"));
+    m_app->slotModeDesign();
+    QCOMPARE(doc->mode(), Doc::Design);
+
+    // From the Virtual Console: it stays there.
+    m_app->showContext(QObject::tr("Virtual Console"));
+    m_app->slotModeOperate();
+    QCOMPARE(current(), QObject::tr("Virtual Console"));
+    m_app->slotModeDesign();
+
+    // Classic has no Run tab: the view is never changed for it.
+    m_app->setWorkspaceView(App::ClassicView);
+    m_app->showContext(QObject::tr("Fixtures"));
+    m_app->slotModeOperate();
+    QCOMPARE(m_app->workspaceView(), App::ClassicView);
+    QCOMPARE(current(), QObject::tr("Fixtures"));
+}
+
 /* Control ▸ Live Edit is on in Operate unless the show's PIN locks Design
    (getting-started.md, Show settings), and it follows the lock while the
    show stays in Operate: a locked show loaded from web access in Operate

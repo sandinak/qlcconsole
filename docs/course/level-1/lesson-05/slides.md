@@ -45,7 +45,8 @@ teacher says. It can be turned into a deck as it is.*
 
 ## 7. LOAD and jump
 
-- Click a cue: **STANDBY** — the next GO plays it.
+- Click a cue, then **Load** (or Enter): **STANDBY** — the next GO plays it.
+- A click alone only picks it: a stray click never changes the next GO.
 - Double-click: jump there now.
 
 ## 8. Your turn

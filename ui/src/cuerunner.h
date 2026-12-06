@@ -39,6 +39,7 @@ class QPushButton;
 class QAction;
 class QComboBox;
 class QLabel;
+class QLineEdit;
 class QScrollArea;
 class VCButton;
 class QTimer;
@@ -61,8 +62,12 @@ namespace ShowTree { struct Section; }
  * ShowControl::run() (docs/design/RUN_COMMANDS.md), the same path ⌘↩, the
  * pad, the Control Map and QLab / OSC / MSC take.
  *
- * Click a cue = LOAD (it becomes STANDBY); double-click = jump to it now (a
- * sub-cue: its cue first). GO plays the loaded cue, else the next; into a
+ * The Run tab in Operate (board Q441, from the 2026-12-05 workflow
+ * evaluation): a click on a cue only picks it; Enter or Load puts it on
+ * STANDBY, and so does a cue number typed and Enter -- so a stray click
+ * never changes what the next GO plays. In Design, and in the VC sizes, a
+ * click LOADs at once (it becomes STANDBY). Double-click = jump to it now
+ * (a sub-cue: its cue first). GO plays the loaded cue, else the next; into a
  * cue with sub-cues it plays the first and holds; Sub GO the next sub-cue;
  * Back the previous main cue; Sub Back the previous sub-cue.
  *
@@ -117,6 +122,16 @@ public:
     QString timecodeText() const;
     QString modeText() const;
     QTreeWidget *cueTree() const { return m_tree; }
+    /** The Run tab's Load: the cue picked in the list (or the number typed
+     *  beside it) onto STANDBY. Null in the VC sizes. */
+    QPushButton *loadButton() const { return m_loadBtn; }
+    /** The Run tab's cue-number box: a number and Enter LOADs that cue. */
+    QLineEdit *loadCueEdit() const { return m_loadCue; }
+    /** The cue picked (selected) in the list, "" for none. */
+    QString pickedRowCue() const;
+    /** Whether a click on a row LOADs it (true) or only picks it: the Run
+     *  tab in Operate only picks (Q441). */
+    bool clickLoads() const;
     /** The Calls column's words for cue @p cueId (docs/design/CREW_CALLS.md):
      *  its stations; on the NEXT cue (@p isNext) each with "✓" (standing by),
      *  "no ack" or "no phone" */
@@ -248,6 +263,10 @@ public slots:
     void load(const QString &cue);
     /** Double-click: jump to it now. */
     void jump(const QString &cue);
+    /** Load (Enter, the Load button): the number typed in the cue box if
+     *  there is one, else the cue picked in the list. False: nothing to
+     *  load, or no such cue (the box says so). */
+    bool loadPicked();
     /** Bring everything up to date (also on a timer while shown). */
     void refresh();
 
@@ -263,6 +282,7 @@ protected:
     void showEvent(QShowEvent *ev) override;
     void hideEvent(QHideEvent *ev) override;
     void resizeEvent(QResizeEvent *ev) override;
+    bool eventFilter(QObject *watched, QEvent *ev) override;
 
 private:
     enum Flag
@@ -278,6 +298,14 @@ private:
     void makeButtons();
     void makeFollowBox();
     void makeTree();
+    /** The Run tab's Load box: a cue number and the Load button. */
+    QWidget *makeLoadBox(const QFont &font);
+    /** The Load button's words and state: "Load 2.1" for what it would load. */
+    void refreshLoadButton();
+    /** The cue box says @a why in red (empty: back to its hint). */
+    void sayLoad(const QString &why);
+    /** LOAD @a cue as a click in Design does: on standby, and on the rig. */
+    void loadRow(const QString &cue);
     void fitStateColumn();
     void buildPanelLayout();
     /** Sizes the button area, the GO row and the info's fonts and lines to
@@ -318,6 +346,8 @@ private:
     QLabel *m_timecode = nullptr;
     QLabel *m_mode = nullptr;
     QTreeWidget *m_tree = nullptr;
+    QLineEdit *m_loadCue = nullptr;
+    QPushButton *m_loadBtn = nullptr;
     CueListFollow *m_scrollFollow = nullptr;
     qint64 m_followKey = -1;     // what the list last scrolled to
     QLabel *m_now = nullptr;

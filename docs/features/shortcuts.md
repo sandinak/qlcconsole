@@ -191,7 +191,9 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | **?** typed first, or **F1** (command line) | The syntax lines |
 | **Esc** (a cue's fade, hold or wait) | Put the cue's own time back |
 | Return / Esc (the Level… / Colour… strip) | Apply / cancel |
-| Click / double-click a cue (Run tab, Cue Runner) | LOAD it / jump to it now |
+| Click a cue (Run tab) | Operate: pick it; Design: LOAD it and show it |
+| **Enter** / **Load**, or a cue number + Enter (Run tab) | LOAD the picked (or typed) cue |
+| Click a cue (Cue Runner widget) / double-click (both) | LOAD it / jump to it now |
 
 ## Connections
 

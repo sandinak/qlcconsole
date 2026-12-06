@@ -1777,11 +1777,18 @@ void CourseShow_Test::lessonFiveRunsTheShow()
     qInfo().noquote() << "[L5] after Back:" << run->nowText() << "| next:" << run->nextText();
     QVERIFY2(run->nowText().contains("1.0.0"), qPrintable(run->nowText()));
 
-    // "Standby cue 1.0.2": click its row -- LOAD.
+    // "Standby cue 1.0.2": click its row -- in Operate that only picks it
+    // (Q441) -- then Load.
     QTreeWidgetItem *chorus = runRow(run, "1.0.2");
     QVERIFY(chorus != nullptr);
     QTest::mouseClick(run->cueTree()->viewport(), Qt::LeftButton, Qt::NoModifier,
                       run->cueTree()->visualItemRect(chorus).center());
+    settle(100);
+    QVERIFY2(!chorus->text(0).contains("STANDBY"), qPrintable(chorus->text(0)));
+    QVERIFY2(!run->nextText().contains("1.0.2"), qPrintable(run->nextText()));
+    QVERIFY(run->loadButton() != nullptr);
+    QCOMPARE(run->loadButton()->text(), QStringLiteral("Load 1.0.2"));
+    run->loadButton()->click();
     settle(100);
     qInfo().noquote() << "[L5] after LOAD:" << run->nextText() << "| state:" << chorus->text(0);
     QVERIFY2(run->nextText().contains("1.0.2"), qPrintable(run->nextText()));
@@ -3810,6 +3817,7 @@ void CourseShow_Test::lessonPictures()
         QVERIFY(chorus != nullptr);
         QTest::mouseClick(run->cueTree()->viewport(), Qt::LeftButton, Qt::NoModifier,
                           run->cueTree()->visualItemRect(chorus).center());
+        run->loadButton()->click();                // Operate: the click picks, Load loads
         settle(200);
         {
             QTreeWidget *t = run->cueTree();
