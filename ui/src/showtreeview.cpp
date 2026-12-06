@@ -11175,6 +11175,29 @@ bool ShowTreeView::deleteReusable(quint32 id)
     return m_st->removeReusable(id, true);
 }
 
+bool ShowTreeView::askPlan(const QString &title, const QString &text, const QStringList &lines, const QString &okText,
+                           const QString &listName)
+{
+    // A plan to read before it is applied (Convert to tracking, Tidy repeats).
+    QDialog dlg(this);
+    dlg.setWindowTitle(title);
+    QVBoxLayout *v = new QVBoxLayout(&dlg);
+    QLabel *intro = new QLabel(text, &dlg);
+    intro->setWordWrap(true);
+    v->addWidget(intro);
+    QListWidget *changes = new QListWidget(&dlg);
+    changes->setObjectName(listName);
+    changes->addItems(lines);
+    v->addWidget(changes, 1);
+    QDialogButtonBox *bb = new QDialogButtonBox(QDialogButtonBox::Cancel, &dlg);
+    bb->addButton(okText, QDialogButtonBox::AcceptRole);
+    connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    v->addWidget(bb);
+    dlg.resize(560, 420);
+    return dlg.exec() == QDialog::Accepted;
+}
+
 bool ShowTreeView::convertListToTracking(quint32 listId)
 {
     const CueList *list = m_st->cueList(listId);
@@ -11205,27 +11228,9 @@ bool ShowTreeView::convertListToTracking(quint32 listId)
         if (!m_confirm(tr("Convert to tracking"), text, details))
             return false;
     }
-    else
+    else if (!askPlan(tr("Convert to tracking"), text, plan.changes, tr("Convert"), QStringLiteral("stConvertPlan")))
     {
-        // The plan to read before it is applied.
-        QDialog dlg(this);
-        dlg.setWindowTitle(tr("Convert to tracking"));
-        QVBoxLayout *v = new QVBoxLayout(&dlg);
-        QLabel *intro = new QLabel(text, &dlg);
-        intro->setWordWrap(true);
-        v->addWidget(intro);
-        QListWidget *changes = new QListWidget(&dlg);
-        changes->setObjectName("stConvertPlan");
-        changes->addItems(plan.changes);
-        v->addWidget(changes, 1);
-        QDialogButtonBox *bb = new QDialogButtonBox(QDialogButtonBox::Cancel, &dlg);
-        bb->addButton(tr("Convert"), QDialogButtonBox::AcceptRole);
-        connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-        connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-        v->addWidget(bb);
-        dlg.resize(560, 420);
-        if (dlg.exec() != QDialog::Accepted)
-            return false;
+        return false;
     }
     ShowTreeController::ConvertPlan done;
     if (!m_st->convertToTracking(listId, &done))
@@ -11277,27 +11282,9 @@ bool ShowTreeView::tidyListRepeats(quint32 listId)
         if (!m_confirm(tr("Tidy repeats"), text, details))
             return false;
     }
-    else
+    else if (!askPlan(tr("Tidy repeats"), text, plan.changes + plan.kept, tr("Tidy"), QStringLiteral("stTidyPlan")))
     {
-        QDialog dlg(this);
-        dlg.setObjectName("stTidyDialog");
-        dlg.setWindowTitle(tr("Tidy repeats"));
-        QVBoxLayout *v = new QVBoxLayout(&dlg);
-        QLabel *intro = new QLabel(text, &dlg);
-        intro->setWordWrap(true);
-        v->addWidget(intro);
-        QListWidget *changes = new QListWidget(&dlg);
-        changes->setObjectName("stTidyPlan");
-        changes->addItems(plan.changes + plan.kept);
-        v->addWidget(changes, 1);
-        QDialogButtonBox *bb = new QDialogButtonBox(QDialogButtonBox::Cancel, &dlg);
-        bb->addButton(tr("Tidy"), QDialogButtonBox::AcceptRole);
-        connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-        connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-        v->addWidget(bb);
-        dlg.resize(560, 420);
-        if (dlg.exec() != QDialog::Accepted)
-            return false;
+        return false;
     }
     ShowTreeController::TidyPlan done;
     if (!m_st->tidyRepeats(listId, &done))

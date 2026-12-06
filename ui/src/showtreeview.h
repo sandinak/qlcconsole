@@ -1494,6 +1494,11 @@ private:
     RecordAsker m_recordAsker;
     Confirm m_confirm;
     DuplicateAsker m_duplicateAsker;
+    /** The plan dialog of Convert to tracking and Tidy repeats: @a text,
+     *  @a lines in a list (object name @a listName), Cancel and @a okText.
+     *  True: accepted. */
+    bool askPlan(const QString &title, const QString &text, const QStringList &lines, const QString &okText,
+                 const QString &listName);
     /** Whether ⌘D on cue @a cueId would set again what a + Cue after it
      *  tracks (duplicateOrAddCue()). */
     bool duplicateWouldRestate(quint32 cueId) const;

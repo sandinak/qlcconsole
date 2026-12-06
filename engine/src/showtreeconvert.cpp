@@ -904,19 +904,20 @@ QHash<quint32, QStringList> ShowTreeController::repeatedLooks(const CueList &lis
     QSet<QString> cueKeys;
     for (const Look &l : cue.looks)
         cueKeys.insert(l.key);
+    // What tracks in, by target (the first, as ResolvedCue::layer()).
+    QHash<QString, const ResolvedLayer *> bySig;
+    for (const ResolvedLayer &rl : in)
+    {
+        const QString sig = rl.target.signature();
+        if (!bySig.contains(sig))
+            bySig.insert(sig, &rl);
+    }
     for (const Layer &layer : cue.layers)
     {
         if (layer.reusable != invalidId() || layer.target.isOpaque() || layer.looks.isEmpty())
             continue;
         const Target &from = layer.continues.isEmpty() ? layer.target : layer.continues;
-        const QString sig = from.signature();
-        const ResolvedLayer *carried = nullptr;
-        for (const ResolvedLayer &rl : in)
-            if (rl.target.signature() == sig)
-            {
-                carried = &rl;
-                break;
-            }
+        const ResolvedLayer *carried = bySig.value(from.signature(), nullptr);
         if (carried == nullptr)
             continue;
         QStringList keys;
