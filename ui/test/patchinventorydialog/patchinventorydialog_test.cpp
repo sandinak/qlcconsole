@@ -889,7 +889,7 @@ void PatchInventoryDialog_Test::aNetworkFixtureOffEveryInterfaceIsNeverSentTo()
     QStringList problems;
     QCOMPARE(pp.apply(pp.plan({ fence->id() }), &problems), 1);
     QVERIFY(noOutput(m_doc, fence->universe()));
-    QVERIFY2(problems.join("\n").contains("no Art-Net interface on network fixture Fence 1's network (10.0.0.7)"),
+    QVERIFY2(problems.join("\n").contains("no Art-Net or sACN interface on network fixture Fence 1's network (10.0.0.7)"),
              qPrintable(problems.join("\n")));
 
     Fixture *step = netFixture(m_doc, "Step 1", "10.0.0.8");
