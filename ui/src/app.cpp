@@ -1588,6 +1588,8 @@ void App::clearDocument()
 {
     m_showRootNew = false;      // a new show is on the usual root (Q419 C)
     m_preshowOffered = false;   // each show offers Before the House Opens (Q441)
+    if (PreshowCheck *page = PreshowCheck::shared())
+        page->offerOperate(nullptr);    // an offer made for the show closing goes with it
     // The show closes cleanly: nothing to resume of it.
     if (m_cueResume != nullptr)
         m_cueResume->showClosed();
