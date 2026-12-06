@@ -167,6 +167,9 @@ private slots:
     /** Rule 8: into Operate the board's pending changes go, said; turns,
      *  Record and Update are refused there, said. */
     void aBoardNeverEditsInOperate();
+    void aBoardsTurnsEndWithTheEmergencyStop();
+    void aBoardFollowsALayerAddedOrUndone();
+    void aBoardAsksAgainOnAReusableLayer();
     /** A board and a pad never share unkept work: each refuses the other. */
     void aBoardAndThePadNeverShareUnkeptWork();
     /** Changes wait on their own cue: another cue's layer is refused until

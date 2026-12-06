@@ -21,6 +21,7 @@
 #include "showtreecontroller.h"
 #include "refinesession.h"
 #include "encoderbank.h"
+#include "outputrulekeeper.h"
 #include "doc.h"
 
 using namespace ShowTree;
@@ -115,6 +116,11 @@ bool BoardCueEdit::begin(QString *why)
         return false;
     if (m_doc->mode() == Doc::Operate)
         return refuse(tr("Encoders are off in Operate -- switch to Design to edit."));
+    /* E9: while the emergency stop holds the show, no turn puts light back
+       on the rig (the session's overrides would). */
+    if (const OutputRuleKeeper *keeper = m_doc->outputRuleKeeper())
+        if (keeper->emergencyStopped())
+            return refuse(tr("The emergency stop holds the show: a board turns nothing until it is over."));
     if (m_openCue == invalidId() || st->cue(m_openCue) == nullptr || m_openTarget.isEmpty())
         return refuse(tr("Open a layer of a cue in the Show Tree to turn it from the board."));
     /* A pad's Focus this cue or Quick focus at work: one tool on the rig at
@@ -140,7 +146,21 @@ bool BoardCueEdit::begin(QString *why)
         if (!ok)
             return refuse(no.isEmpty() ? tr("This cue has no layer on fixtures to turn.") : no);
     }
-    const quint32 id = m_session->layerIdFor(m_openTarget);
+    quint32 id = m_session->layerIdFor(m_openTarget);
+    /* The cue's layers changed since the session started (a layer added,
+       a keep undone): with nothing pending, start it again on the cue as
+       it is now. */
+    if (id == invalidId() && !m_session->hasPending())
+    {
+        m_session->stop();
+        QString no;
+        m_quiet = true;
+        const bool ok = m_session->start(m_openCue, invalidId(), &no);
+        m_quiet = false;
+        if (!ok)
+            return refuse(no.isEmpty() ? tr("This cue has no layer on fixtures to turn.") : no);
+        id = m_session->layerIdFor(m_openTarget);
+    }
     const int at = m_session->layers().indexOf(id);
     if (id == invalidId() || at < 0)
         return refuse(tr("%1 can't be turned from a board: only a cue's layers on fixtures can "
@@ -238,7 +258,20 @@ bool BoardCueEdit::keep(bool atSource, QString *why)
     m_quiet = false;
     emit changed();
     if (!ok)
+    {
+        /* A reusable layer or cue: the session waits for the same key
+           again (its own wording names the pad's A; a board has none). */
+        if (m_session->hasWarningPending())
+        {
+            const QStringList users = m_session->sharedUsers();
+            const QString where = users.size() == 1
+                ? users.first()
+                : tr("%1 and %2 more").arg(users.value(0)).arg(users.size() - 1);
+            return refuse(tr("This layer is reusable: it is also used in %1. Press %2 again to change it "
+                             "there too, or Drop.").arg(where, what));
+        }
         return refuse(no.isEmpty() ? tr("%1: the Show Tree did not take the change.").arg(what) : no);
+    }
     QString text;
     if (!atSource)
         text = tr("Recorded %1 into cue %2.").arg(changes(n), cueText(cue));
@@ -271,6 +304,15 @@ void BoardCueEdit::drop()
     m_session->stop();
     if (n > 0)
         say(tr("Dropped %1: the stage is back to cue %2.").arg(changes(n), cue));
+    emit changed();
+}
+
+void BoardCueEdit::endForStop()
+{
+    if (!m_session->isActive())
+        return;
+    m_session->revert();
+    m_session->stop();
     emit changed();
 }
 

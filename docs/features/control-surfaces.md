@@ -918,8 +918,15 @@ while there is something to keep.
 **Design only** ([rule 8](#the-rules-for-a-surface)). Going into Operate
 lets the turns not kept go, and the footer says so; in Operate the encoders
 are off and **Record into Cue** and **Update Cue** do nothing but say *off
-in Operate*. A pad's **Focus this cue** and a board never share work not
-kept: while one has some, the other is refused and told why.
+in Operate*. One tool on the rig at a time: while a pad's **Focus this cue** or
+**Quick focus** is on, the board's turns are refused and told why, and
+while the board has changes not kept, the pad's Focus this cue is refused
+until you record or drop them. An emergency stop lets the board's changes
+not kept go, and no turn lights the rig until the stop is over.
+
+On a **reusable** layer or cue, the first Record into Cue (or Update Cue)
+says where else it is used; press the same key again to change it there
+too, or **Drop**.
 
 They come on these keys the first time the board is plugged in here
 (this computer's console keys): the **iCON P1-M**'s **LOOP** and **LATCH +
@@ -1387,6 +1394,8 @@ were made):
   ([Record into a cue from a board](#record-into-a-cue-from-a-board)).
   **RECORD** is not one of them: it is half of the stop (**STOP +
   RECORD**), and a stop key never takes another job.
+  In the Timeline (**FLIP**) LOOP and FF are the transport's Cycle and
+  next marker; Record and Update are the Cues mode's.
 - **The V-Pots turn the Build selection, or the Show Tree's open layer.**
   When the show has no Encoder bank yet, the board's eight V-Pots become it
   (preset **iCON P1-M (V-Pots)**): turn one in Design to change that

@@ -88,6 +88,10 @@ public:
     bool update(QString *why = nullptr);
     /** Let the pending changes go (the stage back to the cue). */
     void drop();
+    /** The emergency stop (E9, PadRun::stopStruck()): the pending changes
+     *  go with it, quietly (the stop speaks for itself); no turn takes the
+     *  rig again until the stop is over. */
+    void endForStop();
 
     bool hasPending() const;
     int pendingCount() const;
