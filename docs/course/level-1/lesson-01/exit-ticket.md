@@ -13,12 +13,12 @@ Name: ______________________
 
    ____________________________________________________________
 
-2. Cue 1.0.0 *Pose* has one **layer**. Write it the way the Show Tree
+2. Cue 1.0.1 *Pose* has one **layer**. Write it the way the Show Tree
    shows it (group, colour, level).
 
    ____________________________________________________________
 
-3. You didn't touch the cyc in cue 1.0.1 *Verse*, yet it was still blue.
+3. You didn't touch the cyc in cue 1.0.2 *Verse*, yet it was still blue.
    Why?
 
    ____________________________________________________________

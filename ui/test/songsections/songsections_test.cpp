@@ -113,6 +113,8 @@ QList<quint32> ShowTreeSectionsUi_Test::twoSongs()
 
     ShowTreeController *st = m_doc->showTree();
     m_production = st->addProduction("Dance Hysteria");
+    // An older show: saved with no scheme (a new production starts on S.P.I).
+    st->setNumbering(m_production, Numbering::None);
     const quint32 pre = st->addCueList(m_production, "00-Preshow");
     const quint32 song = st->addCueList(m_production, "01-Everybody Scream");
     const quint32 p1 = st->addCue(pre, -1, "Setup");
@@ -255,7 +257,8 @@ void ShowTreeSectionsUi_Test::theListPageSuggestsAScheme()
     QVERIFY(hint != nullptr && add != nullptr);
     QVERIFY(!hint->isHidden());
     QVERIFY(hint->text().contains("Show.Part.Iteration"));
-    QVERIFY(!add->isEnabled());
+    // + Section is never greyed: with no scheme it sets one first.
+    QVERIFY(add->isEnabled());
     QVERIFY(!add->toolTip().isEmpty());
     const QString shots = QString::fromLocal8Bit(qgetenv("QLC_SECHINT_SHOTS"));
     auto shoot = [&](const QString &name) {
@@ -283,6 +286,7 @@ void ShowTreeSectionsUi_Test::theListPageSuggestsAScheme()
 
     // Nothing to suggest: one quiet line, its link selects the production.
     const quint32 lone = st->addProduction("Plain");
+    st->setNumbering(lone, Numbering::None);
     const quint32 list = st->addCueList(lone, "Cues");
     st->addCue(list, -1, "Odd");
     view.reload();
@@ -292,6 +296,27 @@ void ShowTreeSectionsUi_Test::theListPageSuggestsAScheme()
     shoot("nosuggest");
     emit hint->linkActivated("production");
     QCOMPARE(view.currentId(), lone);
+}
+
+/* + Section on an older show (no scheme) works at once: the scheme is set in the
+   same undo step and the section is song 1; a new production starts with it. */
+void ShowTreeSectionsUi_Test::plusSectionSetsTheSchemeInOneStep()
+{
+    const QList<quint32> ids = twoSongs();
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeView view(nullptr, m_doc);
+    view.reload();
+    QVERIFY(view.selectNode(ids[1]));
+    QCOMPARE(st->numbering(m_production), Numbering::None);
+    const quint32 head = view.newSection("Closer", false);
+    QVERIFY(head != invalidId());
+    QCOMPARE(st->numbering(m_production), Numbering::ShowPartIteration);
+    QVERIFY(st->undo());
+    QCOMPARE(st->numbering(m_production), Numbering::None);
+    QVERIFY(st->cue(head) == nullptr);
+
+    const quint32 fresh = st->addProduction("New show");
+    QCOMPARE(st->numbering(fresh), Numbering::ShowPartIteration);
 }
 
 /* The user's case: a list per song, and GO / Run played only the first.

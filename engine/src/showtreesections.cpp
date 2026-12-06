@@ -335,6 +335,11 @@ QString ShowTree::numberForInsertIn(const CueList &list, Numbering numbering, in
                                     const QStringList &taken)
 {
     const QString plain = numberForInsert(list, afterIndex, taken);
+    // The first cue of an empty Show.Part.Iteration list is 0.0.1 (setup, before
+    // the first song), not "1": that made the first song number 2.
+    if (numbering == Numbering::ShowPartIteration && list.cues.isEmpty() && !list.looks && !list.isSubCues()
+        && plain == QLatin1String("1"))
+        return QStringLiteral("0.0.1");
     if (!derived(numbering) || list.looks || list.isSubCues() || list.cues.isEmpty())
         return plain;
     const int at = qBound(0, afterIndex, int(list.cues.count()) - 1);
@@ -966,9 +971,17 @@ bool ShowTreeController::setSectionNote(quint32 listId, const Section &section, 
 
 quint32 ShowTreeController::addSection(quint32 listId, const QString &name, quint32 atCue)
 {
-    const Numbering scheme = listNumbering(listId);
+    Numbering scheme = listNumbering(listId);
     const CueList *have = cueList(listId);
-    if (have == nullptr || scheme == Numbering::None)
+    if (have == nullptr)
+        return invalidId();
+    // No scheme yet (a show from before the default changed): the first
+    // section sets Show.Part.Iteration in the same undo step, so + Section is
+    // never a dead end (fix/053-songs-default-numbering).
+    const bool setScheme = scheme == Numbering::None && !have->looks && !have->isSubCues();
+    if (setScheme)
+        scheme = Numbering::ShowPartIteration;
+    if (scheme == Numbering::None)
         return invalidId();
     if (scheme == Numbering::Manual && atCue != invalidId() && have->indexOf(atCue) < 0)
         return invalidId();
@@ -978,6 +991,8 @@ quint32 ShowTreeController::addSection(quint32 listId, const QString &name, quin
         CueList *l = p == nullptr ? nullptr : p->list(listId);
         if (l == nullptr)
             return false;
+        if (setScheme)
+            p->numbering = scheme;
         SectionHead h;
         h.name = name.trimmed();
         if (cueId != atCue)

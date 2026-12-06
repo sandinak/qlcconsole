@@ -842,6 +842,9 @@ quint32 ShowTreeController::addProduction(const QString &name)
         Production p;
         p.id = id;
         p.name = name;
+        // Songs by default: Show.Part.Iteration, so + Section works at once. An
+        // opened show keeps what it was saved with (None for every older one).
+        p.numbering = Numbering::ShowPartIteration;
         ps << p;
         return true;
     });

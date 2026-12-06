@@ -7901,8 +7901,8 @@ void ShowTreeView::slotNewCueList()
     if (item == nullptr)
         return;
     bool ok = false;
-    const QString name = QInputDialog::getText(this, tr("New cue list"), tr("Name (a leading number numbers its cues: "
-                                                                           "\"01-Opener\" starts at 1.0.0)"),
+    const QString name = QInputDialog::getText(this, tr("New cue list"), tr("Name (the show is one list: add each song "
+                                                                           "with + Section)"),
                                                QLineEdit::Normal, QString(), &ok);
     if (!ok || name.trimmed().isEmpty())
         return;

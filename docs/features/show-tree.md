@@ -1776,7 +1776,10 @@ and so what a section is:
 | **None** | anything | no sections (every older show) |
 
 Every level is its own number, separated by dots, so a part or a song past 9
-is fine (1.10.2, 12.0.1). With no scheme yet, the production page says what
+is fine (1.10.2, 12.0.1). A new production starts on Show.Part.Iteration, and the first cue of an
+empty list is **0.0.1** (setup), so the first **+ Section** is song 1
+(**1.0.1**). A show saved with no scheme keeps it; **+ Section** sets
+Show.Part.Iteration for it in one undo step. With no scheme yet, the production page says what
 the numbers look like (*Its cue numbers look like Show.Part.Iteration. Use
 it*); nothing changes until you click it or pick one. The cue list's page
 says the same beside **+ Section** (or, when nothing looks like a scheme,
