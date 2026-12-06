@@ -89,6 +89,7 @@
 #include <QClipboard>
 #include <QMenu>
 #include <QTableWidget>
+#include <QStackedWidget>
 #include <QHeaderView>
 #include <QLineEdit>
 #include <QCollator>
@@ -3984,7 +3985,7 @@ void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
             QCoreApplication::processEvents();
             QPushButton *never = w->boards()->neverButton(row);
             const int gap = detail->mapTo(w, QPoint(0, 0)).y() - never->mapTo(w, QPoint(0, never->height())).y();
-            QWidget *pages = w->findChild<QWidget *>(QStringLiteral("controlSurfaceBoardPages"));
+            QStackedWidget *pages = w->findChild<QStackedWidget *>(QStringLiteral("controlSurfaceBoardPages"));
             QVERIFY2(gap < 24, qPrintable(QStringLiteral("row %1: a %2 px band above the map (pages %3 tall, hint %4, "
                                                          "page hint %5, never at %6 in the page)")
                                               .arg(row).arg(gap).arg(pages->height()).arg(pages->sizeHint().height())
