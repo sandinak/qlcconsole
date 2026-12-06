@@ -8,7 +8,9 @@ music-driven effects. Pick one in the look editor's effect browser (see
 [The effect browser](build.md#the-effect-browser)); its settings
 appear beside the list. They're grouped here by what they do (the
 browser's tabs group them by the kind of fixture they're for); its search
-finds any of them by name.
+finds any of them by name or by what you mean (*breathe*, *circle*, *sky*), and
+the chips above the list (Fire, Candle, Breathe, Chase, Strobe, Circle, Sweep, Sky)
+list the ones for that idea.
 
 Colours come from the **look**: an effect that uses a colour takes the
 look's Colour palettes (first, second…) and its Dimmer, so the same effect
@@ -847,7 +849,8 @@ hidden — the Spread row stands in for them — and a **preview** under it
 shows the look's heads where they stand, coloured by phase (the same colour
 is the same moment in the cycle; a cross marks the target).
 
-On **Stage Shape**: a closed shape gives each head its phase as its place
+On **Stage Shape**: **Size** (the shape's radius) and **Height** are lengths,
+shown and typed in the unit Settings ▸ Units picks; a closed shape gives each head its phase as its place
 round the outline (amount 1 = evenly round it once); a **Line** runs the
 heads end to end at amount 1. Any direction works: *reverse* walks them the
 other way round, *centre out* / *ends in* and **wings** pair heads up on

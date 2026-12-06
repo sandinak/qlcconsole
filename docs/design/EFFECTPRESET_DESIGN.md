@@ -70,7 +70,7 @@ stores script+params so a look loads correctly even if the Effect JSON is gone.
 
 **Dimmer** (`dimmer-phaser`, `native-strobe`): Breathe, Strobe, Ramp Chase, Shutter Strobe, Stagger Strobe
 
-**Color** (`warm-cool`, `uv-pulse`, `amber-pulse`): Warm Wave, Cool Wave, Temperature Chase, UV Wash, UV Chase, UV Strobe, Candlelight, Amber Fire, Amber Chase
+**Color** (`warm-cool`, `uv-pulse`, `amber-pulse`): Warm Wave, Cool Wave, Temperature Chase, UV Wash, UV Chase, UV Strobe, Candle Glow (slow) (was Candlelight), Amber Fire, Amber Chase
 
 **Beam** (`zoom-pulse`, `iris-pulse`, `gobo-chase`): Zoom Wave, Zoom Burst, Iris Pulse, Iris Pop, Gobo Chase, Gobo Spin
 

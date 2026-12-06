@@ -31,6 +31,7 @@
 #undef private
 #include "effectscriptrunner.h"
 #include "effectscriptcache.h"
+#include "effectscript.h"
 #include "effectorigin.h"
 #include "effectfit.h"
 #include "qlcfixturedef.h"
@@ -407,6 +408,102 @@ void EffectFit_Test::colourEffectsRunOnCmyAndWheelMovers()
     QVERIFY2(listed.join("|").contains("Rainbow"), qPrintable(listed.join(", ")));
     browser->search()->setText("color spread");
     QVERIFY(browser->list()->count() > 0);
+}
+
+namespace
+{
+/** A browser on a look with no fixtures (everything listed), built-in presets loaded. */
+struct IntentRig
+{
+    explicit IntentRig(Doc *doc)
+    {
+        doc->effectScriptRunner()->presetCache()->scanDir(QDir(kRoot + "effectpresets"));
+        look = new QLCPalette(QLCPalette::Effect, doc);
+        look->setName("Look");
+        doc->addPalette(look);
+        ed = new LookEditor(doc);
+        ed->setPalette(look->id());
+        browser = ed->m_effectBrowser;
+    }
+    ~IntentRig() { delete ed; }
+    QStringList found(const QString &text) const
+    {
+        browser->search()->setText(text);
+        QStringList out;
+        for (int i = 0; i < browser->list()->count(); ++i)
+            out << browser->list()->item(i)->text();
+        return out;
+    }
+    QLCPalette *look = nullptr;
+    LookEditor *ed = nullptr;
+    EffectBrowser *browser = nullptr;
+};
+}
+
+void EffectFit_Test::searchFindsIntentNotJustNames()
+{
+    IntentRig rig(m_doc);
+    QVERIFY(rig.browser != nullptr);
+    // "breathe" found nothing but the preset by name; now its synonyms too.
+    QVERIFY(rig.found("breathe").contains("Breathe"));
+    const QStringList pulse = rig.found("pulse");
+    QVERIFY2(pulse.contains("Breathe"), qPrintable(pulse.join(", ")));
+    QVERIFY(rig.found("breathe").contains("Amber Pulse"));
+    // "circle" finds the circle effects and the ones that draw one.
+    const QStringList circle = rig.found("circle");
+    QVERIFY2(circle.contains("Stage Shape"), qPrintable(circle.join(", ")));
+    QVERIFY2(circle.contains("Orbit"), qPrintable(circle.join(", ")));
+    // "sky" finds the sun and moon and the aurora.
+    const QStringList sky = rig.found("sky");
+    QVERIFY2(!sky.isEmpty(), "sky finds nothing");
+    // A preset is found by the effect it is made from.
+    QVERIFY(rig.found("dimmer phaser").contains("Breathe"));
+    // Nonsense still finds nothing.
+    QVERIFY(rig.found("zzzqq").isEmpty());
+}
+
+void EffectFit_Test::intentChipsFilterTheList()
+{
+    IntentRig rig(m_doc);
+    const QStringList names = { "Fire", "Candle", "Breathe", "Chase", "Strobe", "Circle", "Sweep", "Sky" };
+    for (const QString &n : names)
+        QVERIFY2(rig.browser->intentChip(n) != nullptr, qPrintable(n));
+    rig.browser->search()->setText(QString());
+    const int all = rig.browser->list()->count();
+    QToolButton *chip = rig.browser->intentChip("Circle");
+    chip->click();
+    QStringList got;
+    for (int i = 0; i < rig.browser->list()->count(); ++i)
+        got << rig.browser->list()->item(i)->text();
+    QVERIFY2(got.contains("Stage Shape") && got.contains("Orbit"), qPrintable(got.join(", ")));
+    QVERIFY(got.count() < all);
+    // One at a time; clicking again lets go.
+    rig.browser->intentChip("Strobe")->click();
+    QVERIFY(!chip->isChecked());
+    QVERIFY(rig.browser->list()->count() < all);
+    rig.browser->intentChip("Strobe")->click();
+    QCOMPARE(rig.browser->list()->count(), all);
+    // Each chip says when to use it.
+    for (const QString &n : names)
+        QVERIFY(rig.browser->intentChip(n)->toolTip().startsWith("Use when"));
+}
+
+void EffectFit_Test::stageShapeSizeIsALengthAndCandlelightIsRenamed()
+{
+    EffectScript script;
+    QVERIFY(script.load(kRoot + "effectscripts/stage-shape.js"));
+    bool sawSize = false;
+    for (const EffectScript::ParamDef &pd : script.paramDefs())
+        if (pd.name == "size" || pd.name == "height")
+        {
+            QCOMPARE(pd.unit, QString("cm"));    // units-ok: the script parameter's unit key
+            QVERIFY(!pd.description.contains("metre"));
+            sawSize = sawSize || pd.name == "size";
+        }
+    QVERIFY(sawSize);
+    m_doc->effectScriptRunner()->presetCache()->scanDir(QDir(kRoot + "effectpresets"));
+    QVERIFY(m_doc->effectScriptRunner()->presetCache()->preset("Candlelight").name.isEmpty());
+    QVERIFY(!m_doc->effectScriptRunner()->presetCache()->preset("Candle Glow (slow)").name.isEmpty());
 }
 
 void EffectFit_Test::shots()

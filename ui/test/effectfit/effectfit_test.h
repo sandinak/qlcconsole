@@ -48,6 +48,13 @@ private slots:
      *  colour-wheel mover (the Rivale Profile); a pixel effect doesn't, nor
      *  a colour channel with no colours; the browser lists them. */
     void colourEffectsRunOnCmyAndWheelMovers();
+    /** UX eval F7: "breathe", "circle", "sky" and "pulse" find what they
+     *  mean (presets too), and the intent chips filter the same way. */
+    void searchFindsIntentNotJustNames();
+    void intentChipsFilterTheList();
+    /** Stage Shape's size is a length in centimetres (shown in Settings >
+     *  Units); the old Candlelight preset is Candle Glow (slow). */
+    void stageShapeSizeIsALengthAndCandlelightIsRenamed();
 
     /** Pictures of the picker on three kinds of group, QLC_SHOT_DIR set
      *  (skipped otherwise): "all" = Show All Effects, i.e. what it listed
