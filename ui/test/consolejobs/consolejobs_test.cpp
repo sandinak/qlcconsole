@@ -427,7 +427,7 @@ void ConsoleJobs_Test::aBoardsSetUpLeavesAKeyAVirtualConsoleWidgetHears()
     patchP1m();
     D *desk = m_doc->deskRecord();
     const QString id = desk->identityOfUniverse(0);
-    QCOMPARE(desk->jobsOf(id).size(), 7);              // F1-F8 but F6
+    QCOMPARE(desk->jobsOf(id).size(), 9);              // F1-F8 but F6, LOOP, FF
     QVERIFY(!desk->isDeskJobControl(0, kBlackout));
     QVERIFY(desk->isDeskJobControl(0, kBlind));
     InputOutputMap *iom = m_doc->inputOutputMap();
@@ -463,7 +463,7 @@ void ConsoleJobs_Test::aShowOpenedWithAVcButtonOnF6KeepsIt()
     VCButton *btn = new VCButton(VirtualConsole::instance()->contents(), m_doc);
     btn->setCaption(QStringLiteral("House"));
     btn->setInputSource(QSharedPointer<QLCInputSource>(new QLCInputSource(0, kBlackout)));
-    QTRY_COMPARE(desk->jobs().size(), 7);
+    QTRY_COMPARE(desk->jobs().size(), 9);
     QVERIFY(!desk->isDeskJobControl(0, kBlackout));
     QVERIFY(!m_doc->inputOutputMap()->isStaticControl(0, kBlackout));
     delete btn;

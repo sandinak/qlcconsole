@@ -1158,7 +1158,7 @@ void DeskJobs_Test::reviewSaysEachBoardsJobs()
     QStringList lines = m_doc->deskRecord()->reviewLines();
     bool live = false;
     for (const QString &l : lines)
-        live = live || l.contains(QStringLiteral("8 console jobs, all live"));
+        live = live || l.contains(QStringLiteral("10 console jobs, all live"));
     QVERIFY2(live, qPrintable(lines.join('\n')));
     // Its board unpatched from this show: said, not silent.
     QVERIFY(m_doc->inputOutputMap()->setInputPatch(0, KInputNone, QString(), QLCIOPlugin::invalidLine()));
@@ -1166,7 +1166,7 @@ void DeskJobs_Test::reviewSaysEachBoardsJobs()
     lines = m_doc->deskRecord()->reviewLines();
     bool off = false;
     for (const QString &l : lines)
-        off = off || (l.contains(QStringLiteral("8 console jobs")) && l.contains(QStringLiteral("not")));
+        off = off || (l.contains(QStringLiteral("10 console jobs")) && l.contains(QStringLiteral("not")));
     QVERIFY2(off, qPrintable(lines.join('\n')));
 }
 

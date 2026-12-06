@@ -583,7 +583,7 @@ it never changes a show you did not patch. A click on amber opens Control surfac
 
 **Show Review** has a **This computer** section: each role, and whether
 it reaches the program now, and one line per board with console keys
-(*iCON P1-M: 8 console jobs, all live*, or which are not and why). It is
+(*iCON P1-M: 10 console jobs, all live*, or which are not and why). It is
 not a check of the file -- the roles are this computer's -- so nothing
 there is accepted or saved with the show.
 
