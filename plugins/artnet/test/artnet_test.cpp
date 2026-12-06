@@ -194,7 +194,8 @@ void ArtNet_Test::r21_broadcastChosenAfterANodeStillSendsToTheNode()
 
 /* A destination on no network this computer is on (192.0.2.x, documentation
    range: never routable): kept as typed, and every frame goes to it -- never
-   instead to the 0:0:0 broadcast. Only a sink: nothing is sent. */
+   instead to the 0:0:0 broadcast. Only a sink: nothing is sent. A guard: the
+   plugin already did this before the off-network fix (it passes on main). */
 void ArtNet_Test::offNetworkDestinationIsKeptAndNeverBroadcast()
 {
     ArtNetPlugin plugin;
