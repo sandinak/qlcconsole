@@ -2135,6 +2135,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                 m_st->setListNote(currentId(), m_listNote->text());
         });
         m_listInfo = new QLabel(m_listPage);
+        m_listInfo->setObjectName("stListInfo");
         m_listInfo->setWordWrap(true);
         f->addRow(m_listInfo);
         m_listControls = makeControlsHereLabel(m_listPage, QStringLiteral("stListControlsHere"));
@@ -2201,7 +2202,14 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                 detachListToChaser(currentId());
         });
     }
-    m_pages->addWidget(m_listPage);
+    /* Scrolls: at the smallest window the page is taller than its pane, and
+       squeezed the description under the buttons, cut top and bottom. */
+    m_listScroll = new QScrollArea(m_pages);
+    m_listScroll->setObjectName("stListScroll");
+    m_listScroll->setWidgetResizable(true);
+    m_listScroll->setFrameShape(QFrame::NoFrame);
+    m_listScroll->setWidget(m_listPage);
+    m_pages->addWidget(m_listScroll);
 
     // A production (P5): current or not, its main list, its timecode.
     m_prodPage = new QWidget(m_pages);
@@ -5052,7 +5060,7 @@ void ShowTreeView::updateInspector()
                         : tr("Imported from the chaser “%1”, which is still where it was.").arg(src->name());
                 m_listInfo->setText(m_listInfo->text() + QStringLiteral("\n\n") + from);
             }
-            m_pages->setCurrentWidget(m_listPage);
+            m_pages->setCurrentWidget(m_listScroll);
             m_inspectorUpdating = false;
             return;
         }
@@ -13295,7 +13303,7 @@ void ShowTreeView::showLooksPage(quint32 listId, const QString &folder)
                              "whatever runs: the highest intensity wins, the last started sets the rest. Make "
                              "VC page puts a button for each on the Virtual Console; + Hit adds one; drag hits "
                              "onto a folder to file them."));
-    m_pages->setCurrentWidget(m_listPage);
+    m_pages->setCurrentWidget(m_listScroll);
 }
 
 void ShowTreeView::lookFolderMenu(QMenu *menu, quint32 listId, const QList<quint32> &lookIds)

@@ -39,6 +39,7 @@
 
 class QMessageBox;
 class QStackedWidget;
+class QScrollArea;
 class QKeyEvent;
 class QListWidget;
 class ShowTreeCommand;
@@ -1263,6 +1264,7 @@ private:
     QStackedWidget *m_pages;
     QLabel *m_emptyPage;
     QWidget *m_listPage;
+    QScrollArea *m_listScroll = nullptr;   //!< the list page's scroll area, the page in m_pages
     /** P5: the production page (current, main list, timecode) and the
      *  header's switcher of the current production. */
     QWidget *m_prodPage = nullptr;

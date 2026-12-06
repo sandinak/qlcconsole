@@ -5383,6 +5383,15 @@ void ShowTreeView_Test::theCallingScriptIsOnTheListPage()
     QVERIFY(script->isVisibleTo(&view));
     QCOMPARE(script->text(), QStringLiteral("Calling Script…"));
     shots(QStringLiteral("cue"));
+
+    // At the smallest window the description is whole (the page scrolls
+    // instead of squeezing it, cut top and bottom).
+    view.resize(1024, 640);
+    QTest::qWait(50);
+    QLabel *info = view.findChild<QLabel *>("stListInfo");
+    QVERIFY(info != nullptr && info->isVisible() && !info->text().isEmpty());
+    QVERIFY2(info->height() >= info->heightForWidth(info->width()),
+             qPrintable(QString("description %1 high, needs %2").arg(info->height()).arg(info->heightForWidth(info->width()))));
 }
 
 /* The list page's Convert to tracking… shows the plan and converts in one
