@@ -301,6 +301,16 @@ private slots:
      *  set here becomes this cue's own, one undo step. */
     void anEffectShowsWhatItRunsOnAndWhereEachValueComesFrom();
     void anEffectSettingSetHereBecomesThisCuesOwn();
+    /** F8: This cue / Everywhere on the layer page, live sliders, a fork
+     *  folded back, reused effects named by effect + group, Fire Spread's
+     *  Front / Behind and Starts from. */
+    void anEffectSettingGoesEverywhereWhenAsked();
+    void anEffectSliderPlaysLiveAndKeepsOnLetGo();
+    void anEffectForkFoldsBackIntoItsPalette();
+    void aReusedEffectIsNamedByEffectAndGroup();
+    void aFireSpreadShowsItsColoursAndWhereItStarts();
+    void anEffectRowEditUndoesAsOneStep();
+    void effectRowLiveShots();
     void aColourChaseShowsItsColoursAndACueEffectItsLayers();
     /** With QLC_SHOT_DIR: the two effect layer pages at three sizes. */
     void aFreeSpinSaysWhichHeadsCanTurn();

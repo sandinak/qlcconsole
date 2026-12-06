@@ -35,6 +35,7 @@
 #include "showtreecommand.h"
 #include "qlcpalette.h"
 #include "effectscript.h"
+#include "effectrows.h"
 #include "lineplanview.h"
 
 class QMessageBox;
@@ -1162,6 +1163,15 @@ private:
      *  row @a row; returns the next free row. */
     int addEffectRows(int row, const ShowTree::CueList &list, quint32 cueId, quint32 layerId,
                       const ShowTree::Target &target, const ShowTree::ResolvedLayer &rl, const QString &key);
+    /** The widget an effect row of kind scope / fork / Front and Behind /
+     *  Starts from shows in its value column (null: a plain row). */
+    QWidget *effectRowControl(const EffectRows::Row &r, quint32 cueId, quint32 layerId,
+                              const ShowTree::Target &target, const QString &key);
+    /** Where a change to effect palette @a paletteId on the layer page goes
+     *  (the page's This cue / Everywhere; a one-off: this cue). */
+    EffectRows::Scope effectScope(quint32 paletteId) const;
+    /** Keep what a live effect slider is still playing (before an undo). */
+    void commitEffectSliders();
     /** An effect setting's ⋯: values across its range, a typed value, back
      *  to its default. */
     void effectParamMenu(QMenu *menu, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
@@ -1445,6 +1455,13 @@ private:
     QGridLayout *m_rows;
     QWidget *m_rowsHost;
     QStringList m_rowText;
+    /** Effect palettes whose settings the layer page changes Everywhere
+     *  (the rest: This cue, the default), as last chosen on its row. */
+    QSet<quint32> m_effectEverywhere;
+    /** A live effect slider is moving on a copy it made for this cue: the
+     *  tree's change is shown once it lets go (the page would go under it). */
+    bool m_holdEffectRows = false;
+    bool m_heldTreeChange = false;
     /** The bands behind the layer page's sections (attributesections.h). */
     AttributeSections::Bands *m_bands = nullptr;
     /** The layer page's rows taken down, their sections and stretches too. */

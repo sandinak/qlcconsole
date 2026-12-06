@@ -40,6 +40,7 @@
 #include <QCheckBox>
 #include <QToolTip>
 #include <QHelpEvent>
+#include <QWheelEvent>
 #include <QToolButton>
 #include <QToolBar>
 #include <QSplitter>
@@ -140,6 +141,8 @@
 #include "effectscriptcache.h"
 #include "fixturegroup.h"
 #include "qlcpalette.h"
+#include "effectrows.h"
+#include "effectparamslider.h"
 #include "collection.h"
 #include "chaserstep.h"
 #include "fixture.h"
@@ -13227,6 +13230,495 @@ void ShowTreeView_Test::anEffectSettingSetHereBecomesThisCuesOwn()
     QVERIFY(!view.clearEffectParam(c1, l1, key, "panRate"));
     QCOMPARE(st->undoSteps().count(), steps);
     QVERIFY(!view.setEffectParam(c1, l1, key, "noSuchParam", 1.0));
+}
+
+/* F8 (workflow evaluation 2026-12-05): a shared effect's setting can go
+   to this cue only (forked, as before) or Everywhere -- the palette itself,
+   every cue playing it -- chosen on the layer page, one undo step. */
+void ShowTreeView_Test::anEffectSettingGoesEverywhereWhenAsked()
+{
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    FixtureGroup *pars = group("Pars", 0, 2);
+    QLCPalette *fx = scriptEffect(m_doc, "Phaser", "pantilt-phaser.js");
+    fx->setEffectParamValue("panRate", 1.0);
+    const quint32 fxId = fx->id();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    Target t;
+    t.groups << pars->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    const quint32 l2 = st->addLayer(c2, t);
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.dropPalettes(c1, l1, { fxId }));
+    QVERIFY(view.dropPalettes(c2, l2, { fxId }));
+    const QString key = st->keyForPalette(fxId);
+
+    // The page says where a change goes: This cue, by default.
+    QVERIFY(view.selectNode(l1, c1));
+    QCOMPARE(rowFor(view.attributeRows(), "Changes"), QString("Changes | This cue | “Phaser”, %1").arg(PaletteOps::usageSummary(m_doc->paletteOps()->usage(fxId))));
+    QToolButton *here = view.findChild<QToolButton *>(QString("stEffectScope:%1/thisCue").arg(key));
+    QToolButton *all = view.findChild<QToolButton *>(QString("stEffectScope:%1/everywhere").arg(key));
+    QVERIFY(here != nullptr && all != nullptr);
+    QVERIFY(here->isChecked() && !all->isChecked());
+
+    // Everywhere: the palette itself changes, nothing is forked, one step.
+    all->click();
+    QCOMPARE(rowFor(view.attributeRows(), "Changes"), QString("Changes | Everywhere | “Phaser”, %1").arg(PaletteOps::usageSummary(m_doc->paletteOps()->usage(fxId))));
+    const int treeSteps = st->undoSteps().count();
+    QVERIFY(view.setEffectParam(c1, l1, key, "panRate", 2.0));
+    QCOMPARE(st->undoSteps().count(), treeSteps);
+    QCOMPARE(st->cue(c1)->layer(l1)->look(key)->palettes.value(0), fxId);
+    QCOMPARE(st->cue(c2)->layer(l2)->look(key)->palettes.value(0), fxId);
+    QCOMPARE(m_doc->palette(fxId)->effectParamValues().value("panRate"), 2.0);
+    QVERIFY(st->undoShared());
+    QCOMPARE(m_doc->palette(fxId)->effectParamValues().value("panRate"), 1.0);
+
+    // Kept for that palette as the page is rebuilt; back to This cue forks.
+    QVERIFY(view.selectNode(l2, c2));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);      // the last page's rows gone
+    all = view.findChild<QToolButton *>(QString("stEffectScope:%1/everywhere").arg(key));
+    QVERIFY(all != nullptr && all->isChecked());
+    view.findChild<QToolButton *>(QString("stEffectScope:%1/thisCue").arg(key))->click();
+    QVERIFY(view.setEffectParam(c2, l2, key, "panRate", 3.0));
+    const quint32 fork = st->cue(c2)->layer(l2)->look(key)->palettes.value(0);
+    QVERIFY(fork != fxId && st->isInlinePalette(fork));
+    QCOMPARE(m_doc->palette(fxId)->effectParamValues().value("panRate"), 1.0);
+    // A one-off of the cue's own has no choice to make.
+    QVERIFY(view.selectNode(l2, c2));
+    QVERIFY(rowFor(view.attributeRows(), "Changes").isEmpty());
+}
+
+/* The layer page's setting rows are live, as the designer's are: the effect
+   follows the handle, and letting go keeps it (one undo step); a page
+   rebuilt mid-move puts the effect back as it was. */
+void ShowTreeView_Test::anEffectSliderPlaysLiveAndKeepsOnLetGo()
+{
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    FixtureGroup *pars = group("Pars", 0, 2);
+    QLCPalette *fx = scriptEffect(m_doc, "Phaser", "pantilt-phaser.js");
+    fx->setEffectParamValue("panRate", 1.0);
+    const quint32 fxId = fx->id();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    Target t;
+    t.groups << pars->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.dropPalettes(c1, l1, { fxId }));
+    const QString key = st->keyForPalette(fxId);
+    QVERIFY(view.selectNode(l1, c1));
+    EffectParamSlider *slider = view.findChild<EffectParamSlider *>(QString("stLive:%1/panRate").arg(key));
+    QVERIFY2(slider != nullptr, "no live slider on the setting's row");
+    QVERIFY(slider->isEnabled());
+    QCOMPARE(slider->valueAt(slider->value()), 1.0);
+
+    // Scrolling the page over it (no focus) never sets it.
+    {
+        const int was = slider->value();
+        QWheelEvent wheel(QPointF(5, 5), slider->mapToGlobal(QPointF(5, 5)), QPoint(), QPoint(0, 120),
+                          Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(slider, &wheel);
+        QCOMPARE(slider->value(), was);
+        QVERIFY(!slider->previewing());
+    }
+
+    // Moving (This cue): a copy for this cue is made as it starts (its one
+    // undo step) and plays the move at once; the shared palette -- and its
+    // other cues -- never follow. The page stays under the handle.
+    const int treeSteps = st->undoSteps().count();
+    const quint64 paletteStamp = m_doc->paletteOps()->undoStamp();
+    QPointer<EffectParamSlider> held(slider);
+    slider->setSliderDown(true);
+    slider->setValue(slider->positionOf(4.0));
+    QVERIFY(slider->previewing());
+    const quint32 fork = st->cue(c1)->layer(l1)->look(key)->palettes.value(0);
+    QVERIFY(fork != fxId && st->isInlinePalette(fork));
+    QCOMPARE(slider->paletteId(), fork);
+    QCOMPARE(m_doc->palette(fork)->effectParamValues().value("panRate"), slider->valueAt(slider->value()));
+    QCOMPARE(m_doc->palette(fxId)->effectParamValues().value("panRate"), 1.0);
+    QCOMPARE(st->undoSteps().count(), treeSteps + 1);
+    QCoreApplication::processEvents();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QVERIFY2(!held.isNull(), "the page was rebuilt under the handle");
+    QLabel *text = view.findChild<QLabel *>(QString("stRow:%1/panRate").arg(key));
+    QVERIFY(text != nullptr && text->text().startsWith(EffectRows::valueText(EffectScript::ParamDef(),
+                                                                              slider->valueAt(slider->value()))));
+
+    // Let go: kept on that copy, no second step; the page catches up.
+    const double kept = slider->valueAt(slider->value());
+    slider->setSliderDown(false);
+    QCoreApplication::processEvents();
+    QCOMPARE(st->undoSteps().count(), treeSteps + 1);
+    QCOMPARE(m_doc->paletteOps()->undoStamp(), paletteStamp);
+    QCOMPARE(st->cue(c1)->layer(l1)->look(key)->palettes.value(0), fork);
+    QCOMPARE(m_doc->palette(fork)->effectParamValues().value("panRate"), kept);
+    QCOMPARE(m_doc->palette(fxId)->effectParamValues().value("panRate"), 1.0);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QTRY_VERIFY(held.isNull());
+
+    // Its own copy now: a move changes it in place, and when the page goes
+    // mid-move (another node picked) the move is kept, not lost.
+    QVERIFY(view.selectNode(c1));
+    QVERIFY(view.selectNode(l1, c1));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);      // the last page's rows gone
+    QPointer<EffectParamSlider> again = view.findChild<EffectParamSlider *>(QString("stLive:%1/panRate").arg(key));
+    QVERIFY(again != nullptr);
+    const quint32 own = st->cue(c1)->layer(l1)->look(key)->palettes.value(0);
+    again->setSliderDown(true);
+    again->setValue(again->positionOf(0.2));
+    QCOMPARE(again->paletteId(), own);
+    const double moved = again->valueAt(again->value());
+    QVERIFY(std::fabs(moved - kept) > 0.1);
+    Target other;
+    other.groups << group("Wash", 2, 2)->id();
+    const quint32 lw = st->addLayer(c1, other);
+    QVERIFY(view.selectNode(lw, c1));       // another layer's page
+    QTRY_VERIFY(again.isNull());
+    QTRY_COMPARE(m_doc->palette(own)->effectParamValues().value("panRate"), moved);
+
+    // Undo: the move, (the layer added,) then the copy itself -- the cue plays the palette
+    // again; redo brings the copy back with the value it was let go at.
+    QVERIFY(st->undoShared());
+    QCOMPARE(m_doc->palette(own)->effectParamValues().value("panRate"), kept);
+    QVERIFY(st->undoShared());              // the Wash layer
+    QVERIFY(st->undoShared());
+    QCOMPARE(st->cue(c1)->layer(l1)->look(key)->palettes.value(0), fxId);
+    QVERIFY(st->redoShared());
+    QCOMPARE(m_doc->palette(st->cue(c1)->layer(l1)->look(key)->palettes.value(0))
+                 ->effectParamValues().value("panRate"), kept);
+}
+
+/* A cue that changed a setting for itself plays a fork that remembers its
+   palette: the page offers to fold it back (its settings become the
+   palette's, the cue plays the palette again: one undo step), and the
+   palette's Used By counts it. */
+void ShowTreeView_Test::anEffectForkFoldsBackIntoItsPalette()
+{
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    FixtureGroup *pars = group("Pars", 0, 2);
+    QLCPalette *fx = scriptEffect(m_doc, "Phaser", "pantilt-phaser.js");
+    fx->setEffectParamValue("panRate", 1.0);
+    const quint32 fxId = fx->id();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    Target t;
+    t.groups << pars->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.dropPalettes(c1, l1, { fxId }));
+    const QString key = st->keyForPalette(fxId);
+
+    QVERIFY(view.setEffectParam(c2, invalidId(), key, "panRate", 2.5, t));
+    const quint32 l2 = st->cue(c2)->layers.first().id;
+    const quint32 fork = st->cue(c2)->layer(l2)->look(key)->palettes.value(0);
+    QCOMPARE(m_doc->palette(fork)->effectForkOf(), fxId);
+    QCOMPARE(EffectRows::forkSource(m_doc, m_doc->palette(fork)), fxId);
+    QCOMPARE(EffectRows::forksOf(m_doc, fxId), QList<quint32>({ fork }));
+    // Saved and read back with the show (and an undo step): it still knows.
+    {
+        QBuffer buf;
+        buf.open(QIODevice::WriteOnly);
+        QXmlStreamWriter w(&buf);
+        m_doc->palette(fork)->saveXML(&w);
+        buf.close();
+        QVERIFY(buf.data().contains("<EffectForkOf>"));
+        QXmlStreamReader r(buf.data());
+        r.readNextStartElement();
+        QLCPalette back(QLCPalette::Undefined, m_doc);
+        QVERIFY(back.loadXML(r));
+        QCOMPARE(back.effectForkOf(), fxId);
+    }
+
+    QVERIFY(view.selectNode(l2, c2));
+    QCOMPARE(rowFor(view.attributeRows(), "Forked from"),
+             QString("Forked from | “Phaser” · this cue's own settings | "));
+    QLabel *fold = view.findChild<QLabel *>(QString("stEffectFoldBack:%1").arg(key));
+    QVERIFY(fold != nullptr && fold->text().contains("Fold back into “Phaser”"));
+
+    // Folded back: the palette plays cue 2's settings, cue 2 plays it.
+    const int steps = st->undoSteps().count();
+    emit fold->linkActivated("fold");
+    QTRY_COMPARE(st->cue(c2)->layer(l2)->look(key)->palettes.value(0), fxId);
+    QCOMPARE(st->undoSteps().count(), steps + 1);
+    QCOMPARE(m_doc->palette(fxId)->effectParamValues().value("panRate"), 2.5);
+    QVERIFY(EffectRows::forksOf(m_doc, fxId).isEmpty());
+
+    // One undo: the fork and the palette's own value, both back.
+    QVERIFY(st->undoShared());
+    QCOMPARE(m_doc->palette(fxId)->effectParamValues().value("panRate"), 1.0);
+    const quint32 back = st->cue(c2)->layer(l2)->look(key)->palettes.value(0);
+    QCOMPARE(back, fork);
+    QCOMPARE(m_doc->palette(fork)->effectParamValues().value("panRate"), 2.5);
+    // Brought back by the undo, it finds its script again (its settings
+    // show, it plays): not left on the saved portable name.
+    QVERIFY2(m_doc->palette(fork)->scriptPath().endsWith("pantilt-phaser.js"),
+             qPrintable(m_doc->palette(fork)->scriptPath()));
+    QVERIFY(view.selectNode(c2));
+    QVERIFY(view.selectNode(l2, c2));
+    QCOMPARE(rowFor(view.attributeRows(), "Pan cycles per second"), QString("Pan cycles per second | 2.5 | "));
+    QVERIFY(st->redoShared());
+    QCOMPARE(st->cue(c2)->layer(l2)->look(key)->palettes.value(0), fxId);
+    QCOMPARE(m_doc->palette(fxId)->effectParamValues().value("panRate"), 2.5);
+}
+
+/* A one-off effect made reusable is named by the effect and the group it
+   runs on ("Fire Spread Lanterns"), not "Effect" or its one-off name. */
+void ShowTreeView_Test::aReusedEffectIsNamedByEffectAndGroup()
+{
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    FixtureGroup *lanterns = group("Lanterns", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "Ahhs");
+    const quint32 c2 = st->addCue(list, 0, "Oohs");
+    Target t;
+    t.groups << lanterns->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    const quint32 l2 = st->addLayer(c2, t);
+    auto oneOff = [&](quint32 cue, quint32 layer, const QString &where) {
+        const quint32 pid = st->createInlinePalette(QLCPalette::Effect, QVariantList(),
+                                                    QString("Fire Spread · %1").arg(where));
+        m_doc->palette(pid)->setScriptPath(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/fire-spread.js");
+        Look look = st->lookForPalette(pid);
+        if (!st->setLayerLook(cue, layer, look))
+            return QLCPalette::invalidId();
+        return pid;
+    };
+    const quint32 a = oneOff(c1, l1, "1 Ahhs Lanterns");
+    const quint32 b = oneOff(c2, l2, "2 Oohs Lanterns");
+    QVERIFY(a != QLCPalette::invalidId() && b != QLCPalette::invalidId());
+    QCOMPARE(st->suggestEffectName(a), QString("Fire Spread Lanterns"));
+    QVERIFY(st->makeReusable(a));
+    QCOMPARE(m_doc->palette(a)->name(), QString("Fire Spread Lanterns"));
+    QVERIFY(st->makeReusable(QList<quint32>({ b })));
+    QCOMPARE(m_doc->palette(b)->name(), QString("Fire Spread Lanterns 2"));
+    // Not an effect: no effect name.
+    QVERIFY(st->suggestEffectName(colour(Qt::red, "Red")).isEmpty());
+}
+
+/* Fire Spread on the layer page: its Front and Behind colours are always
+   there (no switching Colours first), and where it starts from is said and
+   picked (the layer's Aim target). */
+void ShowTreeView_Test::aFireSpreadShowsItsColoursAndWhereItStarts()
+{
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    FixtureGroup *lanterns = group("Lanterns", 0, 2);
+    QLCPalette *fx = scriptEffect(m_doc, "Fire Spread", "fire-spread.js");
+    const quint32 fxId = fx->id();
+    StageTarget *mark = m_doc->monitorProperties()->addStageTarget();
+    mark->setName("DSL Mark");
+    mark->setPosition(QVector3D(-3, 2, 0));
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "Ahhs");
+    Target t;
+    t.groups << lanterns->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.dropPalettes(c1, l1, { fxId }));
+    const QString key = st->keyForPalette(fxId);
+    QVERIFY(view.selectNode(l1, c1));
+    QStringList rows = view.attributeRows();
+    QCOMPARE(rowFor(rows, "Front / Behind"), QString("Front / Behind | — (none: plain Fire) | "));
+    QCOMPARE(rowFor(rows, "Starts from"), QString("Starts from | Centre stage | no Aim look"));
+    QPushButton *front = view.findChild<QPushButton *>(QString("stEffectFront:%1").arg(key));
+    QPushButton *behind = view.findChild<QPushButton *>(QString("stEffectBehind:%1").arg(key));
+    QVERIFY(front != nullptr && behind != nullptr);
+    QVERIFY(front->isEnabled() && !behind->isEnabled());
+    QComboBox *from = view.findChild<QComboBox *>(QString("stEffectStartsFrom:%1").arg(key));
+    QVERIFY(from != nullptr);
+    QCOMPARE(from->currentText(), QString("Centre stage"));
+    QVERIFY(from->findText("DSL Mark") > 0);
+
+    // The Front colour, picked on Fire: this cue's own Front and Behind,
+    // and the colour under the effect -- one undo step.
+    const int steps = st->undoSteps().count();
+    QVERIFY(EffectRows::setFrontBehind(m_doc, c1, l1, Target(), key, 0, QColor("#8000ff")));
+    QCOMPARE(st->undoSteps().count(), steps + 1);
+    const Look *look = st->cue(c1)->layer(l1)->look(key);
+    QVERIFY(look != nullptr);
+    const QLCPalette *played = m_doc->palette(look->palettes.value(0));
+    QCOMPARE(played->effectParamValues().value("colours"), 1.0);
+    QCOMPARE(m_doc->palette(fxId)->effectParamValues().value("colours", 0.0), 0.0);
+    QCOMPARE(look->own.count(), 1);
+    QCOMPARE(m_doc->palette(look->own.first())->colorValue(), QColor("#8000ff"));
+
+    // Behind: the second.
+    QVERIFY(EffectRows::setFrontBehind(m_doc, c1, l1, Target(), key, 1, QColor("#ff8000")));
+    QCOMPARE(st->cue(c1)->layer(l1)->look(key)->own.count(), 2);
+    QVERIFY(view.selectNode(c1));
+    QVERIFY(view.selectNode(l1, c1));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);      // the last page's rows gone
+    QVERIFY2(rowFor(view.attributeRows(), "Front / Behind").startsWith("Front / Behind | "),
+             qPrintable(view.attributeRows().join("\n")));
+    QVERIFY(!rowFor(view.attributeRows(), "Front / Behind").contains("none"));
+    QTRY_VERIFY([&]() {
+        for (QPushButton *b : view.findChildren<QPushButton *>(QString("stEffectBehind:%1").arg(key)))
+            if (b->isEnabled() && b->property("colour").toString() == QString("#ff8000"))
+                return true;
+        return false;
+    }());
+
+    // Starts from the mark: the layer aims there.
+    QVERIFY(EffectRows::setStartsFrom(m_doc, c1, l1, Target(), mark->id()));
+    const Look *pos = st->cue(c1)->layer(l1)->look(KeyPosition);
+    QVERIFY(pos != nullptr && !pos->palettes.isEmpty());
+    QCOMPARE(m_doc->palette(pos->palettes.first())->stageTargetId(), mark->id());
+    QVERIFY(view.selectNode(l1, c1));
+    QCOMPARE(rowFor(view.attributeRows(), "Starts from"), QString("Starts from | DSL Mark | "));
+    // ...and back to centre stage.
+    QVERIFY(EffectRows::setStartsFrom(m_doc, c1, l1, Target(), invalidId()));
+    QVERIFY(st->cue(c1)->layer(l1)->look(KeyPosition) == nullptr);
+    // Centre stage again: nothing to change, no step.
+    QVERIFY(!EffectRows::setStartsFrom(m_doc, c1, l1, Target(), invalidId()));
+
+    // Undone back past the Front (one step with its switch): the layer
+    // plays the shared palette again, with no colours of its own.
+    for (int i = 0; i < 8 && st->cue(c1)->layer(l1)->look(key)->palettes.value(0) != fxId; ++i)
+        QVERIFY(st->undoShared());
+    QCOMPARE(st->cue(c1)->layer(l1)->look(key)->palettes.value(0), fxId);
+    QVERIFY(st->cue(c1)->layer(l1)->look(key)->own.isEmpty());
+}
+
+/* Review fixes (F8): an undo pressed while a slider's move still settles
+   takes that move back (it is not re-applied after); a fork carried into a
+   later cue offers no fold back there (only where it is set); a colour
+   picked on Fire for the cue's own one-off is one step with its switch. */
+void ShowTreeView_Test::anEffectRowEditUndoesAsOneStep()
+{
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    FixtureGroup *pars = group("Pars", 0, 2);
+    QLCPalette *fx = scriptEffect(m_doc, "Phaser", "pantilt-phaser.js");
+    fx->setEffectParamValue("panRate", 1.0);
+    const quint32 fxId = fx->id();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    Target t;
+    t.groups << pars->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.dropPalettes(c1, l1, { fxId }));
+    const QString key = st->keyForPalette(fxId);
+
+    // A key press (no drag): a copy plays the move; Undo before it settles.
+    QVERIFY(view.selectNode(l1, c1));
+    QPointer<EffectParamSlider> slider = view.findChild<EffectParamSlider *>(QString("stLive:%1/panRate").arg(key));
+    QVERIFY(slider != nullptr);
+    slider->setValue(slider->positionOf(3.0));
+    QVERIFY(slider->previewing());
+    QVERIFY(st->cue(c1)->layer(l1)->look(key)->palettes.value(0) != fxId);
+    view.slotUndo();
+    QTest::qWait(700);                      // past the settle
+    QCoreApplication::processEvents();
+    QCOMPARE(st->cue(c1)->layer(l1)->look(key)->palettes.value(0), fxId);
+    QCOMPARE(m_doc->palette(fxId)->effectParamValues().value("panRate"), 1.0);
+    QVERIFY2(st->canRedoShared(), "the undone move was made again");
+
+    // Forked in cue 1, carried into cue 2: fold back only in cue 1.
+    QVERIFY(view.setEffectParam(c1, l1, key, "panRate", 2.0));
+    QVERIFY(EffectRows::canFoldBack(m_doc, c1, l1, Target(), key));
+    QVERIFY(!EffectRows::canFoldBack(m_doc, c2, invalidId(), t, key));
+    QVERIFY(!EffectRows::foldBack(m_doc, c2, invalidId(), t, key));
+
+    // Fire Spread, already this cue's own one-off (a setting changed here):
+    // a Front colour picked on Fire is one undo step with its switch.
+    FixtureGroup *lanterns = group("Lanterns", 2, 2);
+    QLCPalette *fire = scriptEffect(m_doc, "Fire Spread", "fire-spread.js");
+    const quint32 fireId = fire->id();
+    Target lt;
+    lt.groups << lanterns->id();
+    const quint32 l3 = st->addLayer(c1, lt);
+    QVERIFY(view.dropPalettes(c1, l3, { fireId }));
+    const QString fkey = st->keyForPalette(fireId);
+    QVERIFY(view.setEffectParam(c1, l3, fkey, "flare", 0.7));
+    const quint32 own = st->cue(c1)->layer(l3)->look(fkey)->palettes.value(0);
+    QVERIFY(own != fireId && st->isInlinePalette(own));
+    QCOMPARE(m_doc->palette(own)->effectParamValues().value("colours", 0.0), 0.0);
+    QVERIFY(EffectRows::setFrontBehind(m_doc, c1, l3, Target(), fkey, 0, QColor("#8000ff")));
+    QCOMPARE(m_doc->palette(own)->effectParamValues().value("colours"), 1.0);
+    QCOMPARE(st->cue(c1)->layer(l3)->look(fkey)->own.count(), 1);
+    QVERIFY(st->undoShared());
+    QCOMPARE(st->cue(c1)->layer(l3)->look(fkey)->palettes.value(0), own);
+    QVERIFY(st->cue(c1)->layer(l3)->look(fkey)->own.isEmpty());
+    QCOMPARE(m_doc->palette(own)->effectParamValues().value("colours", 0.0), 0.0);
+    QVERIFY(st->redoShared());
+    QCOMPARE(m_doc->palette(own)->effectParamValues().value("colours"), 1.0);
+    QCOMPARE(st->cue(c1)->layer(l3)->look(fkey)->own.count(), 1);
+}
+
+/* With QLC_SHOT_DIR: Fire Spread's layer page (scope, live sliders,
+   Front / Behind, Starts from) at three sizes. */
+void ShowTreeView_Test::effectRowLiveShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    FixtureGroup *lanterns = group("Lanterns", 0, 2);
+    QLCPalette *fx = scriptEffect(m_doc, "Fire Spread", "fire-spread.js");
+    StageTarget *mark = m_doc->monitorProperties()->addStageTarget();
+    mark->setName("DSL Mark");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Dance Hysteria"), "Show", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "Ahhs");
+    const quint32 c2 = st->addCue(list, 0, "Oohs");
+    Target t;
+    t.groups << lanterns->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    const quint32 l2 = st->addLayer(c2, t);
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.dropPalettes(c1, l1, { fx->id() }));
+    QVERIFY(view.dropPalettes(c2, l2, { fx->id() }));
+    const QString key = st->keyForPalette(fx->id());
+    QVERIFY(EffectRows::setFrontBehind(m_doc, c2, l2, Target(), key, 0, QColor("#8000ff")));
+    QVERIFY(EffectRows::setFrontBehind(m_doc, c2, l2, Target(), key, 1, QColor("#ff3000")));
+    QVERIFY(EffectRows::setStartsFrom(m_doc, c2, l2, Target(), mark->id()));
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QDir().mkpath(dir);
+    const QString tag = qEnvironmentVariable("QLC_SHOT_TAG", "after");
+    for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
+    {
+        view.resize(sz);
+        for (const auto &shot : { qMakePair(qMakePair(c1, l1), QString("fire-spread-shared")),
+                                  qMakePair(qMakePair(c2, l2), QString("fire-spread-fork")) })
+        {
+            QVERIFY(view.selectNode(shot.first.second, shot.first.first));
+            QTest::qWait(50);
+            QList<QWidget *> fxRows;
+            for (QWidget *w : view.findChildren<QWidget *>())
+                if ((w->objectName().startsWith("stRow:Effect.") || w->objectName().startsWith("stEffect"))
+                    && w->isVisible())
+                    fxRows << w;
+            if (!fxRows.isEmpty())
+                for (QScrollArea *sa : view.findChildren<QScrollArea *>())
+                    if (sa->widget() != nullptr && sa->widget()->isAncestorOf(fxRows.first()))
+                        sa->ensureWidgetVisible(fxRows.first(), 50, 10);
+            QTest::qWait(50);
+            // A long one-off name is elided, not a sideways scroll (UX-34).
+            for (QScrollArea *sa : view.findChildren<QScrollArea *>())
+                if (!fxRows.isEmpty() && sa->widget() != nullptr && sa->widget()->isAncestorOf(fxRows.first()))
+                {
+                    QString diag;
+                    if (sa->horizontalScrollBar()->isVisible())
+                        for (QWidget *w : sa->widget()->findChildren<QWidget *>())
+                            if (w->isVisible() && w->minimumSizeHint().width() > 150)
+                                diag += QString("\n%1 %2 min=%3 w=%4").arg(w->metaObject()->className(), w->objectName())
+                                            .arg(w->minimumSizeHint().width()).arg(w->width());
+                    QVERIFY2(!sa->horizontalScrollBar()->isVisible(),
+                             qPrintable(QString("%1 at %2 scrolls sideways%3").arg(shot.second).arg(sz.width()).arg(diag)));
+                }
+            QVERIFY(view.grab().save(QString("%1/%2-%3-%4x%5.png").arg(dir, tag, shot.second)
+                                         .arg(sz.width()).arg(sz.height())));
+        }
+    }
 }
 
 void ShowTreeView_Test::aColourChaseShowsItsColoursAndACueEffectItsLayers()

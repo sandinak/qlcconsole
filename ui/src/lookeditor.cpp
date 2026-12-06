@@ -2062,6 +2062,7 @@ bool LookEditor::pickEffectColour(int slot, const QColor &colour)
         if (!pick.isValid() || !m_colourSetter(slot, pick))
             return false;
         refreshColourSwatches();
+        switchToFrontAndBehind();
         return true;
     }
     const QList<quint32> have = effectColourLooks();
@@ -2123,7 +2124,27 @@ bool LookEditor::pickEffectColour(int slot, const QColor &colour)
         return false;
     m_doc->notifyFunctionChanged(sid);
     refreshColourSwatches();
+    switchToFrontAndBehind();
     return true;
+}
+
+void LookEditor::switchToFrontAndBehind()
+{
+    // A colour picked while Colours is Fire would not show: it is put on
+    // Front and Behind, as if chosen in the list (its own undo step).
+    if (m_effectDynWidget == nullptr)
+        return;
+    // The script's own value names (not translated), as the swatches' row
+    // is found when the form is built. One combo; its change may rebuild
+    // the form, so nothing is touched after it.
+    const QList<QComboBox *> combos = m_effectDynWidget->findChildren<QComboBox *>();
+    for (QComboBox *cb : combos)
+        if (cb->count() == 2 && cb->itemText(1) == QLatin1String("Front and Behind"))
+        {
+            if (cb->currentIndex() == 0)
+                cb->setCurrentIndex(1);
+            return;
+        }
 }
 
 QString LookEditor::colourSourceText() const
@@ -3522,11 +3543,11 @@ void LookEditor::updateEffectParamActivity()
     const QMap<QString, double> values = p->effectParamValues();
     if (!m_colourField.isNull() && m_paramForm != nullptr)
     {
-        // Front and Behind only: the swatches (and their label) show then.
-        const bool on = values.value(QStringLiteral("colours"), 0.0) >= 0.5;
-        m_colourField->setVisible(on);
+        // The swatches show whichever way Colours is set (no hunting for
+        // Front and Behind first): picking one on Fire switches it over.
+        m_colourField->setVisible(true);
         if (QWidget *lab = m_paramForm->labelForField(m_colourField))
-            lab->setVisible(on);
+            lab->setVisible(true);
         refreshColourSwatches();
     }
     for (const EffectScript::ParamDef &pd : m_shownParamDefs)

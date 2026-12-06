@@ -22,6 +22,7 @@
 #include <QXmlStreamWriter>
 #include <QDataStream>
 #include <QBuffer>
+#include <QFileInfo>
 #include <QColor>
 #include <QRegularExpression>
 #include <climits>
@@ -63,6 +64,23 @@
 #include "fixturerest.h"
 
 using namespace ShowTree;
+
+/* An effect one-off brought back by an undo or redo step is saved with its
+   script's portable name ("fire-spread"): found again as a show's palettes
+   are on load (QLCPalette::loader), so it plays, and its settings read. */
+static void resolveEffectScript(QLCPalette *p)
+{
+    Doc *doc = p == nullptr ? nullptr : qobject_cast<Doc *>(p->parent());
+    if (doc == nullptr || p->type() != QLCPalette::Effect || p->scriptPath().isEmpty()
+        || doc->effectScriptRunner() == nullptr)
+        return;
+    const EffectScriptCache *cache = doc->effectScriptRunner()->cache();
+    QString resolved = cache->scriptPath(p->scriptPath());
+    if (resolved.isEmpty())
+        resolved = cache->scriptPath(QFileInfo(p->scriptPath()).completeBaseName());
+    if (!resolved.isEmpty())
+        p->setScriptPath(resolved);
+}
 
 #define KXMLShowTreeNextId          QStringLiteral("NextId")
 #define KXMLShowTreeGenerated       QStringLiteral("Generated")
@@ -4120,11 +4138,68 @@ bool ShowTreeController::makeReusable(quint32 paletteId, const QString &name, co
     return true;
 }
 
+QString ShowTreeController::suggestEffectName(quint32 paletteId) const
+{
+    const QLCPalette *p = m_doc->palette(paletteId);
+    if (p == nullptr || p->type() != QLCPalette::Effect)
+        return QString();
+    // The effect: what a one-off's name starts with ("Fire Spread · 2.0.2
+    // Ahhs Lanterns"), else its preset, WLED effect or script.
+    const QString sep = QStringLiteral(" \u00b7 ");
+    QString effect = p->name().contains(sep) ? p->name().section(sep, 0, 0).trimmed() : QString();
+    if (effect.isEmpty())
+        effect = p->effectPreset();
+    if (effect.isEmpty() && !p->wledEffect().isEmpty())
+        effect = tr("WLED %1").arg(p->wledEffect());
+    if (effect.isEmpty() && !p->scriptPath().isEmpty())
+    {
+        if (m_doc->effectScriptRunner() != nullptr)
+            effect = m_doc->effectScriptRunner()->cache()
+                     ->scriptMeta(EffectScriptCache::portableName(p->scriptPath())).displayName;
+        if (effect.isEmpty())
+            effect = EffectScriptCache::nameFromPath(p->scriptPath());
+    }
+    if (effect.isEmpty())
+        effect = p->name().isEmpty() ? QLCPalette::typeToString(p->type()) : p->name();
+
+    // The group it runs on: the first layer playing it, in tree order.
+    const QString group = [this, paletteId]() {
+        for (const Production &pr : m_productions)
+            for (const CueList &l : pr.lists)
+                for (const Cue &c : l.cues)
+                    for (const Layer &ly : c.layers)
+                        for (const Look &lk : ly.looks)
+                            if (lk.palettes.contains(paletteId))
+                                return ly.name.isEmpty() ? targetLabel(ly.target) : ly.name;
+        return QString();
+    }();
+    const QString name = group.isEmpty() || effect.endsWith(group, Qt::CaseInsensitive)
+                         ? effect : QStringLiteral("%1 %2").arg(effect, group);
+
+    // Never a name another effect palette has: "Fire Spread Lanterns 2".
+    QStringList taken;
+    for (const QLCPalette *o : m_doc->palettes())
+        if (o->type() == QLCPalette::Effect && o->id() != paletteId
+            && (!m_inlinePalettes.contains(o->id()) || m_batchNamed.contains(o->id())))
+            taken << o->name();
+    QString unique = name;
+    for (int n = 2; taken.contains(unique, Qt::CaseInsensitive); ++n)
+        unique = QStringLiteral("%1 %2").arg(name).arg(n);
+    return unique;
+}
+
 void ShowTreeController::reusableName(quint32 paletteId, QString *name, QString *path)
 {
     const QLCPalette *p = m_doc->palette(paletteId);
     if (p == nullptr)
         return;
+    // An effect by what it is and where it runs: "Fire Spread Lanterns".
+    if (p->type() == QLCPalette::Effect)
+    {
+        *name = suggestEffectName(paletteId);
+        *path = suggestPaletteFolder(p->type());
+        return;
+    }
     // Named as if it were new: its own one-off name is not "taken".
     const bool wasInline = m_inlinePalettes.remove(paletteId);
     *name = suggestPaletteName(p->type(), p->values());
@@ -7155,6 +7230,7 @@ void ShowTreeController::loadState(QXmlStreamReader &root, bool snapshot)
                     delete saved;
                     continue;
                 }
+                resolveEffectScript(saved);
                 m_inlinePalettes.insert(saved->id());
                 QLCPalette *have = m_doc->palette(saved->id());
                 if (have == nullptr)
@@ -7189,6 +7265,7 @@ void ShowTreeController::loadState(QXmlStreamReader &root, bool snapshot)
                     delete saved;
                     continue;
                 }
+                resolveEffectScript(saved);
                 const quint32 id = saved->id();
                 m_inlinePalettes.remove(id);
                 m_madeReusable.insert(id);

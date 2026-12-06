@@ -13,6 +13,7 @@
 #define EFFECTROWS_H
 
 #include <QCoreApplication>
+#include <QColor>
 #include <QList>
 #include <QString>
 
@@ -60,6 +61,21 @@ public:
          *  "Set by Framing: Waist Up", EffectScript activeWhen); empty: it
          *  does. Shown greyed with this, as the Look Editor shows it. */
         QString inactive;
+        /** "scope": the shared effect palette a change can go to
+         *  (Everywhere); "fork": the palette this one-off was forked from;
+         *  "frontBehind": the Front and Behind colour palettes, in order
+         *  (up to two); "startsFrom": the stage target (none: centre). */
+        QList<quint32> palettes;
+        quint32 targetId = 0xFFFFFFFF;
+        /** "frontBehind": the colours are the layer's, not the effect's own. */
+        bool fromLayer = false;
+    };
+
+    /** Where a setting changed on the layer page goes. */
+    enum Scope
+    {
+        ThisCue,    //!< this cue's own (a shared palette is forked first)
+        Everywhere  //!< the shared effect palette itself, every cue playing it
     };
 
     /** The rows under effect @p v (an Effect look, resolved) on @p layer.
@@ -93,7 +109,54 @@ public:
      *  this cue's own: see the class note. One undo step; false when there
      *  is no such effect there or nothing changed. */
     static bool setParam(Doc *doc, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
-                         const QString &key, const QString &param, double value, bool clear = false);
+                         const QString &key, const QString &param, double value, bool clear = false,
+                         Scope scope = ThisCue);
+
+    /** The effect palette that plays effect @p key on layer @p layerId (a
+     *  carried-in @p target when invalid) in cue @p cueId (null: none). */
+    static QLCPalette *playing(Doc *doc, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
+                               const QString &key);
+
+    /** The effect palette a change to effect @p key here goes to in
+     *  @p scope: the one playing when it changes in place (this cue's own
+     *  one-off; a shared palette Everywhere), else a copy for this cue made
+     *  now, with nothing changed yet (@p forked true; one undo step) -- what
+     *  a live slider plays while it moves. Invalid: no effect there. */
+    static quint32 paletteToChange(Doc *doc, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
+                                   const QString &key, Scope scope, bool *forked = nullptr);
+
+    /** The shared effect palette one-off @p p was forked from (a setting
+     *  changed for one cue: setParam()), when it is still in the show;
+     *  invalid: not a fork. */
+    static quint32 forkSource(Doc *doc, const QLCPalette *p);
+    /** The one-offs forked from effect palette @p paletteId that something
+     *  still plays, by id. */
+    static QList<quint32> forksOf(Doc *doc, quint32 paletteId);
+    /** Fold the fork that plays effect @p key here back into the palette it
+     *  was forked from: its settings become the palette's (every cue
+     *  playing the palette plays them) and this cue plays the palette
+     *  again. One undo step. False: not a fork, or nothing to do. */
+    static bool foldBack(Doc *doc, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
+                         const QString &key);
+    /** Whether foldBack() can act here: a fork set in this cue (not one
+     *  only carried in from the cue that sets it). */
+    static bool canFoldBack(Doc *doc, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
+                            const QString &key);
+
+    /** Set the effect's Front (@p slot 0) or Behind (1) colour here to
+     *  @p colour: the effect's own Colour looks (the layer's taken over
+     *  first when it has none of its own), a palette playing exactly that
+     *  reused, else a one-off. An effect with a Fire / Front and Behind
+     *  switch is put on Front and Behind (in @p scope). False: no change. */
+    static bool setFrontBehind(Doc *doc, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
+                               const QString &key, int slot, const QColor &colour, Scope scope = ThisCue);
+
+    /** Where an effect that spreads out from a point starts here: aim the
+     *  layer at stage target @p stageTargetId (an Aim look, reused or made
+     *  as `aim <target>` does), or at centre stage (invalid: no Aim look
+     *  here). One undo step; false: no change. */
+    static bool setStartsFrom(Doc *doc, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
+                              quint32 stageTargetId);
 };
 
 /** @} */

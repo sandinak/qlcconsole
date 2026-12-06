@@ -11,7 +11,9 @@
 
 #include <QRegularExpression>
 #include <QSet>
+#include <algorithm>
 #include <cmath>
+#include <memory>
 
 #include "showtreecontroller.h"
 #include "effectscriptrunner.h"
@@ -26,6 +28,9 @@
 #include "qlcpalette.h"
 #include "fixture.h"
 #include "freerotation.h"
+#include "palettenaming.h"
+#include "monitorproperties.h"
+#include "stagetarget.h"
 #include "doc.h"
 
 using namespace ShowTree;
@@ -45,6 +50,70 @@ QString number(double v)
 bool same(double a, double b)
 {
     return std::fabs(a - b) < 1e-4;
+}
+
+/* The script's Fire / Front and Behind switch (Fire Spread's "colours"),
+   as the Look Editor finds it: empty when it has none. */
+QString frontBehindParam(const QList<EffectScript::ParamDef> &defs)
+{
+    for (const EffectScript::ParamDef &pd : defs)
+        if (pd.enumValues.size() == 2 && pd.enumValues.at(1) == QLatin1String("Front and Behind"))
+            return pd.name;
+    return QString();
+}
+
+/* Where an effect look is resolved on a cue: what setParam() and the rest
+   work on. */
+struct Here
+{
+    const CueList *list = nullptr;
+    int at = -1;
+    Target target;
+    ResolvedLayer layer;
+    ResolvedValue value;
+    bool ok = false;
+};
+
+Here resolveHere(ShowTreeController *st, quint32 cueId, quint32 layerId, const Target &target, const QString &key)
+{
+    Here h;
+    h.list = st == nullptr ? nullptr : st->listOfCue(cueId);
+    const Cue *cue = st == nullptr ? nullptr : st->cue(cueId);
+    if (h.list == nullptr || cue == nullptr)
+        return h;
+    h.target = target;
+    if (layerId != invalidId())
+    {
+        const Layer *l = cue->layer(layerId);
+        if (l == nullptr)
+            return h;
+        h.target = l->target;
+    }
+    const QList<ResolvedCue> rcs = st->resolved(*h.list);
+    h.at = h.list->indexOf(cueId);
+    const ResolvedLayer *rl = h.at >= 0 && h.at < rcs.count() ? rcs.at(h.at).layer(h.target) : nullptr;
+    if (rl == nullptr)
+        return h;
+    h.layer = *rl;
+    if (!key.isEmpty())
+    {
+        if (!rl->values.contains(key))
+            return h;
+        h.value = rl->values.value(key);
+    }
+    h.ok = true;
+    return h;
+}
+
+/* Set @a look where @a h is: the cue's own look when that is where it is
+   set, else the layer (made here when it is only carried in). */
+bool setLookHere(ShowTreeController *st, quint32 cueId, quint32 layerId, const Here &h, const Look &look)
+{
+    if (h.value.origin == Origin::CueLook && h.value.fromCue == cueId && isEffectKey(look.key))
+        return st->setCueLook(cueId, look);
+    if (layerId != invalidId())
+        return st->setLayerLook(cueId, layerId, look);
+    return st->setTargetLook(cueId, h.target, look);
 }
 
 /* The attribute an effect of @a key drives, as the reach checks it. */
@@ -210,6 +279,39 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
         out << r;
     }
 
+    // Where it starts: a spread out from a point (Fire Spread) starts at
+    // the look's Aim target, said and chosen here, not only in the help.
+    if (EffectOrigin::scriptStartsFromTarget(p->scriptPath()))
+    {
+        Row r;
+        r.id = QStringLiteral("startsFrom");
+        r.label = tr("Starts from");
+        const ResolvedValue pos = layer.values.value(KeyPosition);
+        const QLCPalette *aim = nullptr;
+        for (quint32 pid : pos.look.none ? QList<quint32>() : pos.look.palettes)
+            if (const QLCPalette *a = doc->palette(pid))
+                if (a->type() == QLCPalette::Aim)
+                    aim = a;
+        const MonitorProperties *mp = doc->monitorProperties();
+        const StageTarget *at = aim == nullptr || mp == nullptr ? nullptr : mp->stageTarget(aim->stageTargetId());
+        if (at != nullptr)
+        {
+            r.targetId = at->id();
+            r.text = at->name();
+            r.origin = pos.origin == Origin::Own ? QString() : tr("the layer's Aim");
+        }
+        else
+        {
+            r.text = tr("Centre stage");
+            r.origin = tr("no Aim look");
+        }
+        r.inherited = !r.origin.isEmpty();
+        r.tip = tr("The point it spreads out from: the head nearest it goes first. It is the layer's Aim look "
+                   "(a target from Lighting Studio); with none it starts at centre stage. Pick a target here "
+                   "and the layer is aimed there (heads with no pan/tilt only use it as the starting point).");
+        out << r;
+    }
+
     // Its colours: its own, else the layer's Colour it plays in.
     const QString kind = key.mid(KeyEffectPrefix.length());
     if (!v.look.own.isEmpty() || kind == QLatin1String("Color") || kind == QLatin1String("Matrix"))
@@ -245,9 +347,43 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
         out << r;
     }
 
+    // Where a change goes: a shared palette can change here only (it is
+    // forked for this cue) or everywhere it plays; a fork can be folded
+    // back into the palette it came from.
+    const bool oneOff = st->isInlinePalette(p->id());
+    if (!oneOff)
+    {
+        Row r;
+        r.id = QStringLiteral("scope");
+        r.label = tr("Changes");
+        r.palettes << p->id();
+        const QString uses = doc->paletteOps() == nullptr
+                             ? QString() : PaletteOps::usageSummary(doc->paletteOps()->usage(p->id()));
+        r.text = uses.isEmpty() ? tr("“%1”").arg(p->name()) : tr("“%1”, %2").arg(p->name(), uses);
+        r.tip = tr("This cue: a change below is this cue's own (a copy of “%1” for this cue; the palette and "
+                   "its other cues keep theirs). Everywhere: it changes “%1” itself, in every cue that plays it.")
+                .arg(p->name());
+        out << r;
+    }
+    else if (const quint32 src = forkSource(doc, p);
+             src != QLCPalette::invalidId() && (own || v.origin == Origin::CueLook))
+    {
+        Row r;
+        r.id = QStringLiteral("fork");
+        r.label = tr("Forked from");
+        r.palettes << src;
+        const QLCPalette *sp = doc->palette(src);
+        r.text = tr("“%1” · this cue's own settings").arg(sp->name());
+        const QString uses = doc->paletteOps() == nullptr
+                             ? QString() : PaletteOps::usageSummary(doc->paletteOps()->usage(src));
+        r.tip = tr("A setting was changed here for this cue only, so it plays its own copy of “%1”. Fold back "
+                   "puts these settings into “%1”%2 and this cue plays “%1” again. One undo step.")
+                .arg(sp->name(), uses.isEmpty() ? QString() : tr(" (%1 play it)").arg(uses));
+        out << r;
+    }
+
     // Each of its settings, and where the value comes from.
     const QMap<QString, double> values = p->effectParamValues();
-    const bool oneOff = st->isInlinePalette(p->id());
     EffectPresetCache::Preset preset;
     if (!p->effectPreset().isEmpty() && doc->effectScriptRunner() != nullptr)
         preset = doc->effectScriptRunner()->presetCache()->preset(p->effectPreset());
@@ -260,9 +396,10 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
         ? tr("Change it here: it is this cue's own effect, so it changes here (and where this cue's value "
              "tracks on). One undo step.")
         : tr("Change it here and it becomes this cue's own: a one-off copy of “%1” for this cue -- the "
-             "palette and its other cues keep theirs. One undo step. (✎ on the effect's row edits the "
-             "palette itself, everywhere.)").arg(p->name());
+             "palette and its other cues keep theirs. One undo step. (Changes: Everywhere, above, changes "
+             "the palette itself, in every cue.)").arg(p->name());
     const QList<EffectScript::ParamDef> defs = EffectOrigin::scriptParams(p->scriptPath());
+    const QString switchParam = frontBehindParam(defs);
     for (const EffectScript::ParamDef &pd : defs)
     {
         if (pd.name.startsWith(QLatin1String("__")) || pd.type == QLatin1String("path")
@@ -334,6 +471,41 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
             r.tip = r.inactive + QStringLiteral("\n") + r.tip;
         r.editable = true;
         out << r;
+
+        // Fire Spread's Front and Behind colours, right under its Colours
+        // switch, whichever way it is set: no hunting for them.
+        if (pd.name == switchParam)
+        {
+            Row fb;
+            fb.id = QStringLiteral("frontBehind");
+            fb.label = tr("Front / Behind");
+            for (quint32 pid : v.look.own)
+                if (const QLCPalette *c = doc->palette(pid))
+                    if (c->type() == QLCPalette::Color && fb.palettes.count() < 2)
+                        fb.palettes << pid;
+            if (fb.palettes.isEmpty())
+            {
+                const ResolvedValue col = layer.values.value(KeyColour);
+                for (quint32 pid : col.look.none ? QList<quint32>() : col.look.palettes)
+                    if (const QLCPalette *c = doc->palette(pid))
+                        if (c->type() == QLCPalette::Color && fb.palettes.count() < 2)
+                            fb.palettes << pid;
+                fb.fromLayer = !fb.palettes.isEmpty();
+            }
+            QStringList names;
+            for (quint32 pid : fb.palettes)
+                names << doc->palette(pid)->name();
+            fb.text = names.isEmpty() ? tr("— (none: plain Fire)") : names.join(QStringLiteral(" · "));
+            if (fb.fromLayer)
+                fb.origin = tr("the layer's Colour");
+            fb.inherited = !fb.origin.isEmpty();
+            const bool on = r.value >= 0.5;
+            fb.tip = (on ? QString() : tr("Colours is Fire now: picking a colour here puts it on Front and Behind. "))
+                     + tr("Front: the colour the front snaps to as it reaches a head. Behind: the colour it "
+                          "burns in after Front Width. They are the effect's own Colour looks, front first "
+                          "(else the layer's Colour). Click one to pick it.");
+            out << fb;
+        }
     }
 
     // How it runs: Loop, Once, N times (the effect row's ⋯ ▸ Runs sets it).
@@ -358,30 +530,26 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
     return out;
 }
 
+QLCPalette *EffectRows::playing(Doc *doc, quint32 cueId, quint32 layerId, const Target &target,
+                                const QString &key)
+{
+    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    if (st == nullptr || !isEffectKey(key))
+        return nullptr;
+    const Here h = resolveHere(st, cueId, layerId, target, key);
+    return h.ok ? effectPalette(doc, h.value.look) : nullptr;
+}
+
 bool EffectRows::setParam(Doc *doc, quint32 cueId, quint32 layerId, const Target &target, const QString &key,
-                          const QString &param, double value, bool clear)
+                          const QString &param, double value, bool clear, Scope scope)
 {
     ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
     if (st == nullptr || !isEffectKey(key) || param.isEmpty())
         return false;
-    const CueList *list = st->listOfCue(cueId);
-    const Cue *cue = st->cue(cueId);
-    if (list == nullptr || cue == nullptr)
+    const Here h = resolveHere(st, cueId, layerId, target, key);
+    if (!h.ok)
         return false;
-    Target t = target;
-    if (layerId != invalidId())
-    {
-        const Layer *l = cue->layer(layerId);
-        if (l == nullptr)
-            return false;
-        t = l->target;
-    }
-    const QList<ResolvedCue> rcs = st->resolved(*list);
-    const int at = list->indexOf(cueId);
-    const ResolvedLayer *rl = at >= 0 && at < rcs.count() ? rcs.at(at).layer(t) : nullptr;
-    if (rl == nullptr || !rl->values.contains(key))
-        return false;
-    const ResolvedValue v = rl->values.value(key);
+    const ResolvedValue &v = h.value;
     QLCPalette *p = effectPalette(doc, v.look);
     if (p == nullptr)
         return false;
@@ -402,6 +570,20 @@ bool EffectRows::setParam(Doc *doc, quint32 cueId, quint32 layerId, const Target
     const bool has = p->effectParamValues().contains(param);
     if ((clear && !has) || (!clear && has && same(p->effectParamValues().value(param), value)))
         return false;
+    if (!clear && !has)
+    {
+        // Not set on it: what it plays is its preset's, else the script's.
+        double plays = def.defaultValue;
+        if (!p->effectPreset().isEmpty() && doc->effectScriptRunner() != nullptr)
+        {
+            const EffectPresetCache::Preset preset
+                = doc->effectScriptRunner()->presetCache()->preset(p->effectPreset());
+            if (preset.isValid() && preset.params.contains(param))
+                plays = preset.params.value(param);
+        }
+        if (same(plays, value))
+            return false;
+    }
 
     const QString label = tr("%1 of %2").arg(paramLabel(def), p->name());
     auto change = [param, value, clear](QLCPalette *pp) {
@@ -410,10 +592,11 @@ bool EffectRows::setParam(Doc *doc, quint32 cueId, quint32 layerId, const Target
         else
             pp->setEffectParamValue(param, value);
     };
-    // This cue's own one-off (on the layer, or the cue's look set here):
-    // in place.
+    // This cue's own one-off (on the layer, or the cue's look set here),
+    // or Everywhere on a shared palette: in place.
     const bool here = v.origin == Origin::Own || (v.origin == Origin::CueLook && v.fromCue == cueId);
-    if (st->isInlinePalette(p->id()) && here)
+    const bool inPlace = st->isInlinePalette(p->id()) ? here : scope == Everywhere;
+    if (inPlace)
     {
         const quint32 pid = p->id();
         auto apply = [doc, pid, change]() {
@@ -429,29 +612,324 @@ bool EffectRows::setParam(Doc *doc, quint32 cueId, quint32 layerId, const Target
         return true;
     }
 
-    // A shared palette, or carried in: a one-off copy for this cue.
-    const QString where = QStringLiteral("%1 %2").arg(st->cueLabel(*list, at),
-                                                      rl->name.isEmpty() ? st->targetLabel(t) : rl->name);
+    // A shared palette, or carried in: a one-off copy for this cue, that
+    // remembers the palette it came from (to fold back into it later).
+    const QString where = QStringLiteral("%1 %2").arg(st->cueLabel(*h.list, h.at),
+                                                      h.layer.name.isEmpty() ? st->targetLabel(h.target)
+                                                                             : h.layer.name);
+    // The effect, not a fork's whole name: "Fire Spread · 2.0.3 Lanterns".
+    const QString sep = QStringLiteral(" · ");
+    const QString effect = st->isInlinePalette(p->id()) && p->name().contains(sep)
+                           ? p->name().section(sep, 0, 0) : p->name();
     st->beginBatch(label);
     const quint32 copyId = st->createInlinePalette(QLCPalette::Effect, QVariantList(),
-                                                   QStringLiteral("%1 · %2").arg(p->name(), where.trimmed()));
+                                                   QStringLiteral("%1 · %2").arg(effect, where.trimmed()));
     QLCPalette *copy = doc->palette(copyId);
     bool ok = copy != nullptr;
     if (ok)
     {
         EffectDesigner::copyEffect(p, copy);
+        copy->setEffectForkOf(st->isInlinePalette(p->id()) ? p->effectForkOf() : p->id());
         change(copy);
         Look nl = v.look;
         nl.palettes[nl.palettes.indexOf(p->id())] = copyId;
-        if (v.origin == Origin::CueLook && v.fromCue == cueId)
-            ok = st->setCueLook(cueId, nl);
-        else if (layerId != invalidId())
-            ok = st->setLayerLook(cueId, layerId, nl);
-        else
-            ok = st->setTargetLook(cueId, t, nl);
+        ok = setLookHere(st, cueId, layerId, h, nl);
     }
     st->endBatch(ok);
     if (!ok && copy != nullptr && doc->palette(copyId) != nullptr)
         doc->deletePalette(copyId);
     return ok;
+}
+
+quint32 EffectRows::paletteToChange(Doc *doc, quint32 cueId, quint32 layerId, const Target &target,
+                                    const QString &key, Scope scope, bool *forked)
+{
+    if (forked != nullptr)
+        *forked = false;
+    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    if (st == nullptr || !isEffectKey(key))
+        return QLCPalette::invalidId();
+    const Here h = resolveHere(st, cueId, layerId, target, key);
+    QLCPalette *p = h.ok ? effectPalette(doc, h.value.look) : nullptr;
+    if (p == nullptr)
+        return QLCPalette::invalidId();
+    const bool here = h.value.origin == Origin::Own
+                      || (h.value.origin == Origin::CueLook && h.value.fromCue == cueId);
+    if (st->isInlinePalette(p->id()) ? here : scope == Everywhere)
+        return p->id();
+    // This cue's own copy, as setParam() makes it, with nothing changed yet.
+    const QString where = QStringLiteral("%1 %2").arg(st->cueLabel(*h.list, h.at),
+                                                      h.layer.name.isEmpty() ? st->targetLabel(h.target)
+                                                                             : h.layer.name);
+    const QString sep = QStringLiteral(" \u00b7 ");
+    const QString effect = st->isInlinePalette(p->id()) && p->name().contains(sep)
+                           ? p->name().section(sep, 0, 0) : p->name();
+    st->beginBatch(tr("%1 for this cue").arg(effect));
+    const quint32 copyId = st->createInlinePalette(QLCPalette::Effect, QVariantList(),
+                                                   QStringLiteral("%1 · %2").arg(effect, where.trimmed()));
+    QLCPalette *copy = doc->palette(copyId);
+    bool ok = copy != nullptr;
+    if (ok)
+    {
+        EffectDesigner::copyEffect(p, copy);
+        copy->setEffectForkOf(st->isInlinePalette(p->id()) ? p->effectForkOf() : p->id());
+        Look nl = h.value.look;
+        nl.palettes[nl.palettes.indexOf(p->id())] = copyId;
+        ok = setLookHere(st, cueId, layerId, h, nl);
+    }
+    st->endBatch(ok);
+    if (!ok)
+    {
+        if (copy != nullptr && doc->palette(copyId) != nullptr)
+            doc->deletePalette(copyId);
+        return QLCPalette::invalidId();
+    }
+    if (forked != nullptr)
+        *forked = true;
+    return copyId;
+}
+
+quint32 EffectRows::forkSource(Doc *doc, const QLCPalette *p)
+{
+    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    if (st == nullptr || p == nullptr || p->type() != QLCPalette::Effect || !st->isInlinePalette(p->id()))
+        return QLCPalette::invalidId();
+    const QLCPalette *src = doc->palette(p->effectForkOf());
+    if (src == nullptr || src == p || src->type() != QLCPalette::Effect || st->isInlinePalette(src->id()))
+        return QLCPalette::invalidId();
+    return src->id();
+}
+
+QList<quint32> EffectRows::forksOf(Doc *doc, quint32 paletteId)
+{
+    QList<quint32> out;
+    if (doc == nullptr || doc->palette(paletteId) == nullptr || doc->paletteOps() == nullptr)
+        return out;
+    for (const QLCPalette *p : doc->palettes())
+        if (p->effectForkOf() == paletteId && forkSource(doc, p) == paletteId
+            && !doc->paletteOps()->usage(p->id()).isEmpty())
+            out << p->id();
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+bool EffectRows::canFoldBack(Doc *doc, quint32 cueId, quint32 layerId, const Target &target, const QString &key)
+{
+    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    if (st == nullptr || !isEffectKey(key))
+        return false;
+    const Here h = resolveHere(st, cueId, layerId, target, key);
+    if (!h.ok || !(h.value.origin == Origin::Own
+                   || (h.value.origin == Origin::CueLook && h.value.fromCue == cueId)))
+        return false;
+    return forkSource(doc, effectPalette(doc, h.value.look)) != QLCPalette::invalidId();
+}
+
+bool EffectRows::foldBack(Doc *doc, quint32 cueId, quint32 layerId, const Target &target, const QString &key)
+{
+    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    if (st == nullptr || !isEffectKey(key))
+        return false;
+    const Here h = resolveHere(st, cueId, layerId, target, key);
+    if (!h.ok)
+        return false;
+    // Only where the fork is set: a cue it only tracks into would split.
+    if (!(h.value.origin == Origin::Own || (h.value.origin == Origin::CueLook && h.value.fromCue == cueId)))
+        return false;
+    QLCPalette *fork = effectPalette(doc, h.value.look);
+    const quint32 srcId = forkSource(doc, fork);
+    QLCPalette *src = doc->palette(srcId);
+    if (fork == nullptr || src == nullptr)
+        return false;
+    const quint32 forkId = fork->id();
+
+    // The palette as it was and as it will be, for the step's undo / redo:
+    // its settings are outside the tree, so they ride on the tree's step.
+    std::shared_ptr<QLCPalette> before(new QLCPalette(QLCPalette::Effect));
+    std::shared_ptr<QLCPalette> after(new QLCPalette(QLCPalette::Effect));
+    EffectDesigner::copyEffect(src, before.get());
+    EffectDesigner::copyEffect(fork, after.get());
+    auto put = [doc, srcId](const QLCPalette *from) {
+        if (QLCPalette *pp = doc->palette(srcId))
+            EffectDesigner::copyEffect(from, pp);
+        if (doc->effectScriptRunner() != nullptr)
+            doc->effectScriptRunner()->updateEffectParams(srcId);
+    };
+
+    st->beginBatch(tr("Fold back into %1").arg(src->name()));
+    put(after.get());
+    st->noteChangeOutsideTree();
+    Look nl = h.value.look;
+    nl.palettes[nl.palettes.indexOf(forkId)] = srcId;
+    const bool ok = setLookHere(st, cueId, layerId, h, nl);
+    st->endBatch(ok);
+    if (!ok)
+    {
+        put(before.get());
+        return false;
+    }
+    st->attachToLastStep([put, before, after, doc](bool undone) {
+        put(undone ? before.get() : after.get());
+        doc->setModified();
+    }, true);
+    doc->setModified();
+    return true;
+}
+
+bool EffectRows::setFrontBehind(Doc *doc, quint32 cueId, quint32 layerId, const Target &target,
+                                const QString &key, int slot, const QColor &colour, Scope scope)
+{
+    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    if (st == nullptr || !isEffectKey(key) || slot < 0 || slot > 1 || !colour.isValid())
+        return false;
+    Here h = resolveHere(st, cueId, layerId, target, key);
+    QLCPalette *p = h.ok ? effectPalette(doc, h.value.look) : nullptr;
+    if (p == nullptr)
+        return false;
+    // On Front and Behind first (a colour on Fire would not show).
+    const QString sw = frontBehindParam(EffectOrigin::scriptParams(p->scriptPath()));
+    bool changed = false;
+    const quint64 treeStamp = st->undoStamp();
+    const quint64 paletteStamp = doc->paletteOps() == nullptr ? 0 : doc->paletteOps()->undoStamp();
+    // This cue's own one-off, set here: switched in place, on the colour's
+    // own step (one undo takes both back).
+    const bool here = h.value.origin == Origin::Own
+                      || (h.value.origin == Origin::CueLook && h.value.fromCue == cueId);
+    QString switchHere;
+    if (!sw.isEmpty() && p->effectParamValues().value(sw, 0.0) < 0.5 && st->isInlinePalette(p->id()) && here)
+        switchHere = sw;
+    else if (!sw.isEmpty() && p->effectParamValues().value(sw, 0.0) < 0.5)
+    {
+        // This cue's own, whatever the page's scope: only this cue gets the
+        // colour, so the palette's other cues keep their Fire.
+        Q_UNUSED(scope)
+        changed = setParam(doc, cueId, layerId, target, key, sw, 1.0, false, ThisCue);
+        h = resolveHere(st, cueId, layerId, target, key);
+        if (!h.ok)
+            return changed;
+    }
+
+    // The colours it plays now: its own, else the layer's (taken over).
+    QList<quint32> colours, others;
+    for (quint32 pid : h.value.look.own)
+    {
+        const QLCPalette *c = doc->palette(pid);
+        if (c != nullptr && c->type() == QLCPalette::Color)
+            colours << pid;
+        else
+            others << pid;
+    }
+    if (colours.isEmpty())
+    {
+        const ResolvedValue col = h.layer.values.value(KeyColour);
+        for (quint32 pid : col.look.none ? QList<quint32>() : col.look.palettes)
+            if (const QLCPalette *c = doc->palette(pid))
+                if (c->type() == QLCPalette::Color)
+                    colours << pid;
+    }
+    if (slot > colours.count())
+        slot = colours.count();         // Behind with no Front: it is the front
+
+    const QVariantList value = { QLCPalette::colorToString(colour, QColor(Qt::black)) };
+    st->beginBatch(slot == 0 ? tr("Front colour of the effect") : tr("Behind colour of the effect"));
+    const quint32 switchPid = p->id();
+    const bool switchHad = p->effectParamValues().contains(switchHere);
+    const double switchWas = p->effectParamValues().value(switchHere);
+    auto putSwitch = [doc, switchPid, switchHere, switchHad, switchWas](bool on) {
+        QLCPalette *pp = doc->palette(switchPid);
+        if (pp == nullptr || switchHere.isEmpty())
+            return;
+        if (on)
+            pp->setEffectParamValue(switchHere, 1.0);
+        else if (switchHad)
+            pp->setEffectParamValue(switchHere, switchWas);
+        else
+            pp->removeEffectParamValue(switchHere);
+        if (doc->effectScriptRunner() != nullptr)
+            doc->effectScriptRunner()->updateEffectParams(switchPid);
+    };
+    if (!switchHere.isEmpty())
+    {
+        putSwitch(true);
+        st->noteChangeOutsideTree();
+    }
+    quint32 pid = st->findPalette(QLCPalette::Color, value, h.list->id);
+    if (pid == QLCPalette::invalidId())
+    {
+        // A one-off, named as a picked colour is: "Red · 2.0.2 Ahhs Lanterns".
+        const QString where = QStringLiteral("%1 %2").arg(st->cueLabel(*h.list, h.at),
+                                                          h.layer.name.isEmpty() ? st->targetLabel(h.target)
+                                                                                 : h.layer.name);
+        pid = st->createInlinePalette(QLCPalette::Color, value, QStringLiteral("%1 · %2")
+                                      .arg(PaletteNaming::colourName(colour), where.trimmed()));
+    }
+    bool ok = pid != QLCPalette::invalidId();
+    if (ok)
+    {
+        if (slot < colours.count())
+            colours[slot] = pid;
+        else
+            colours << pid;
+        Look nl = h.value.look;
+        nl.own = colours.mid(0, 2) + others;
+        ok = setLookHere(st, cueId, layerId, h, nl);
+    }
+    st->endBatch(ok);
+    if (!switchHere.isEmpty())
+    {
+        if (ok)
+            st->attachToLastStep([putSwitch, doc](bool undone) {
+                putSwitch(!undone);
+                doc->setModified();
+            }, true);
+        else
+            putSwitch(false);
+        changed = ok;
+    }
+    // Switched by a fork (a tree step) and coloured: one undo step. (An
+    // Everywhere switch is the palette's own step, before it.)
+    const quint64 nowPalette = doc->paletteOps() == nullptr ? 0 : doc->paletteOps()->undoStamp();
+    if (ok && changed && switchHere.isEmpty() && nowPalette == paletteStamp)
+        st->groupStepsSince(treeStamp, slot == 0 ? tr("Front colour of the effect")
+                                                 : tr("Behind colour of the effect"));
+    return ok || changed;
+}
+
+bool EffectRows::setStartsFrom(Doc *doc, quint32 cueId, quint32 layerId, const Target &target,
+                               quint32 stageTargetId)
+{
+    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    if (st == nullptr)
+        return false;
+    const Here h = resolveHere(st, cueId, layerId, target, QString());
+    if (!h.ok)
+        return false;
+    Look look;
+    if (stageTargetId != invalidId())
+    {
+        const quint32 aim = st->aimPaletteFor(stageTargetId);
+        if (aim == QLCPalette::invalidId())
+            return false;
+        look = st->lookForPalette(aim);
+    }
+    else
+    {
+        look.key = KeyPosition;
+        // An Aim carried in from an earlier cue is stopped here ("Off
+        // here"); one set here is just taken away.
+        const ResolvedValue pos = h.layer.values.value(KeyPosition);
+        if (!h.layer.values.contains(KeyPosition) || pos.look.none)
+            return false;
+        // Only an Aim is a starting point: a pan/tilt look is left alone.
+        bool aimed = false;
+        for (quint32 pid : pos.look.palettes)
+            if (const QLCPalette *a = doc->palette(pid))
+                aimed = aimed || a->type() == QLCPalette::Aim;
+        if (!aimed)
+            return false;
+        look.none = pos.origin != Origin::Own;
+    }
+    if (layerId != invalidId())
+        return st->setLayerLook(cueId, layerId, look);
+    return st->setTargetLook(cueId, h.target, look);
 }

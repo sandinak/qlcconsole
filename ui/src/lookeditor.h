@@ -301,6 +301,9 @@ private:
     QPointer<QPushButton> m_colourSwatch[2];
     std::function<QColor(const QColor &, const QString &)> m_colourAsker;
     std::function<bool(int, const QColor &)> m_colourSetter;
+    /** Colours on Fire (Fire Spread's switch) put on Front and Behind:
+     *  a colour picked on a swatch shows. */
+    void switchToFrontAndBehind();
     void refreshColourSwatches();
     QPointer<QLabel> m_colourSource;              ///< "Colours: ..." which ones play
     void refreshColourSource();
