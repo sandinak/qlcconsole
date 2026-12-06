@@ -751,11 +751,14 @@ void ShowControlUi_Test::theWebAccessBoxEditsTheShow()
         plan.phones = true;
         QVERIFY(k->setSpotterPlan(plan));
         QVERIFY(web->phonesOn());
+        // The status as it comes next (an unchanged one is not sent again).
+        web->setStatus(ShowWebAccess::Off, QString());
         web->setStatus(ShowWebAccess::Running, QStringLiteral("http://<this computer's address>:8200/"));
         QVERIFY2(status->text().contains("phone pages too") && status->text().contains("Show network when there"),
                  qPrintable(status->text()));
         plan.phones = false;
         QVERIFY(k->setSpotterPlan(plan));
+        web->setStatus(ShowWebAccess::Off, QString());
         web->setStatus(ShowWebAccess::Running, QStringLiteral("http://<this computer's address>:8200/"));
         QCOMPARE(status->text(), QString("Running on port 8200, reachable from the network."));
     }
