@@ -541,5 +541,10 @@ int main(int argc, char** argv)
         }
     }
 
-    return qapp.exec();
+    const int rc = qapp.exec();
+    /* Web access goes before the App and its Doc: its network thread
+       answers a phone's beat, lift and KILL straight into the Doc's
+       output rule keeper, so the thread is joined while that still exists. */
+    delete webAccess;
+    return rc;
 }
