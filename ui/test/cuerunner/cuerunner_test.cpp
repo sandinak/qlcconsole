@@ -1145,17 +1145,18 @@ void CueRunner_Test::phoneGoIsSetOnTheRunTabBehindThePin()
     QToolButton *phone = runner.phoneGoButton();
     QVERIFY(phone != nullptr);
     QVERIFY(phone->isVisible());
-    QCOMPARE(phone->text(), QString("Phone GO: Off"));
+    QCOMPARE(phone->text(), QString("Phone GO"));
+    QVERIFY(!phone->isChecked() && phone->toolTip().startsWith("Off:"));
     QVERIFY(!phone->isChecked());
 
     // Design: one click, no PIN.
     QTest::mouseClick(phone, Qt::LeftButton);
     QVERIFY(op->remoteGo());
-    QCOMPARE(phone->text(), QString("Phone GO: On"));
+    QVERIFY(phone->isChecked() && phone->toolTip().startsWith("On:"));
     QVERIFY(phone->toolTip().contains("no PIN"));
     // Set elsewhere (Show Settings): the button follows.
     op->setRemoteGo(false);
-    QCOMPARE(phone->text(), QString("Phone GO: Off"));
+    QVERIFY(!phone->isChecked() && phone->toolTip().startsWith("Off:"));
 
     // Operate with a PIN: asked; wrong or Cancel leaves it off.
     QVERIFY(op->setPin("2468"));
@@ -1170,14 +1171,14 @@ void CueRunner_Test::phoneGoIsSetOnTheRunTabBehindThePin()
     QTest::mouseClick(phone, Qt::LeftButton);
     QVERIFY(!op->remoteGo());
     QVERIFY(!phone->isChecked());
-    QCOMPARE(phone->text(), QString("Phone GO: Off"));
+    QVERIFY(!phone->isChecked() && phone->toolTip().startsWith("Off:"));
     ShowSettingsDialog::testAnswers().clear();
     QTest::mouseClick(phone, Qt::LeftButton);
     QVERIFY(!op->remoteGo());
     ShowSettingsDialog::testAnswers() = { "2468" };
     QTest::mouseClick(phone, Qt::LeftButton);
     QVERIFY(op->remoteGo());
-    QCOMPARE(phone->text(), QString("Phone GO: On"));
+    QVERIFY(phone->isChecked() && phone->toolTip().startsWith("On:"));
     // Off never asks.
     ShowSettingsDialog::testAnswers().clear();
     QTest::mouseClick(phone, Qt::LeftButton);

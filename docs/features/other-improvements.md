@@ -585,7 +585,7 @@ To open it on a phone:
    **Open:** (there is one per network), add **/run**, and type it into
    the phone's browser. Either way, add it to the phone's home screen once.
 3. In **File ▸ Show Settings…** tick **Allow GO from the phone Run page**,
-   or click **Phone GO: Off** in the Run tab's header (it works in Operate
+   or press **Phone GO** in the Run tab's header (pressed in while on) (it works in Operate
    too, where Show Settings is greyed: there it asks the show's PIN first,
    when the show has one), or **Allow Phone GO** on the Before the House
    Opens page. **This is off in every show** until you do: the page then

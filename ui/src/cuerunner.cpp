@@ -1823,14 +1823,16 @@ void CueRunner::refreshPhoneGo()
         const QSignalBlocker block(m_phoneGoBtn);
         m_phoneGoBtn->setChecked(on);
     }
-    // Said in words, never by the button's look alone.
-    m_phoneGoBtn->setText(on ? tr("Phone GO: On") : tr("Phone GO: Off"));
+    // Short, as Edit Live: the header must fit a 700-pixel Run tab. Its
+    // state is the button's pressed look and the tooltip's first word.
+    m_phoneGoBtn->setText(tr("Phone GO"));
+    m_phoneGoBtn->setAccessibleName(on ? tr("Phone GO: On") : tr("Phone GO: Off"));
     m_phoneGoBtn->setToolTip(on
-        ? (op->hasPin() ? tr("The phone Run page (web access, address/run) can GO, Back and Stop once it is "
+        ? (op->hasPin() ? tr("On: the phone Run page (web access, address/run) can GO, Back and Stop once it is "
                              "given the show's PIN. Click to turn it off.")
-                        : tr("Any phone that opens the Run page (web access, address/run) can GO, Back and "
+                        : tr("On: any phone that opens the Run page (web access, address/run) can GO, Back and "
                              "Stop: the show has no PIN. Click to turn it off."))
-        : tr("The phone Run page (web access, address/run) follows the show but can't GO. Click to allow "
+        : tr("Off: the phone Run page (web access, address/run) follows the show but can't GO. Click to allow "
              "it%1. Saved with the show (File ▸ Show Settings).")
               .arg(op->hasPin() ? tr(" (in Operate, the show's PIN first)") : QString()));
 }

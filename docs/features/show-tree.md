@@ -3145,7 +3145,8 @@ In more detail:
   (*Pad: armed*, *Stopped* after the emergency stop; a click for its
   settings) and, in Operate, the switch that lets a board's page trim the
   running cue ([Edit Live](edit-live.md)).
-- **Phone GO: On / Off** in the header: whether the phone Run page may
+- **Phone GO** in the header, pressed in while on (its tooltip starts *On:*
+  or *Off:*): whether the phone Run page may
   GO (the show's *Allow GO from the phone Run page*, saved with it). A
   click switches it, in Operate too; turning it on in Operate asks the
   show's PIN when it has one, and a wrong PIN leaves it off. Off never
