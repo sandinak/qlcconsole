@@ -85,14 +85,16 @@ void WebAccessController::refreshPeerNetworks()
     if (m_server == nullptr || m_commandLine)
         return;
     const QList<QPair<QHostAddress, int>> nets = peerNetworksFor(m_bind);
-    if (nets == m_server->peerNetworks())
+    /* None left (the rig network cleared) while it still listens on one
+       address: the filter it has is kept -- never "anyone" -- until apply()
+       stops or moves it. */
+    if (nets.isEmpty() || nets == m_server->peerNetworks())
         return;
     m_server->setPeerNetworks(nets);
-    if (nets.isEmpty())
-        return;
     const int dropped = m_server->dropConnectionsNotOn({ m_bind, QHostAddress(QHostAddress::LocalHost) });
-    qInfo().noquote() << "Web access: the show networks changed;"
-                      << QStringLiteral("%1 page(s) from another network closed").arg(dropped);
+    if (dropped > 0)
+        qInfo().noquote() << "Web access: the show networks changed;"
+                          << QStringLiteral("%1 page(s) from another network closed").arg(dropped);
 }
 
 /* Listening on @p to reaches more than on @p from: every network instead of
