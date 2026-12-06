@@ -4661,8 +4661,9 @@ void ShowManager::slotDocLoaded()
     m_currentScene = NULL;
     m_currentTrack = NULL;
     updateShowsCombo();
-    /* A show saved before the viewer (or by QLC+): on show when a timeline
-       has a video on it. A show that says (<Viewer>) is as it says. */
+    /* On show when a timeline has a video on it. A show that says how its
+       viewer was (<Viewer> in its AppState, read after the Engine that
+       sends loaded()) has the last word: loadViewerState(). */
     if (!m_viewerStateFromShow)
         setViewerShown(docHasVideoClips());
 }
@@ -5219,12 +5220,16 @@ void ShowManager::updateViewer(qint64 ms)
     }
 
     // Show in Viewer's clip while it is under the playhead, else the top track's.
-    int pick = 0;
+    int pick = -1;
     for (int i = 0; i < here.count(); ++i)
         if (!m_viewerPreferred.isNull() && here.at(i).second == m_viewerPreferred.data())
             pick = i;
-    if (pick == 0)
+    if (pick < 0)
+    {
+        // Off the playhead now: the top track's again.
         m_viewerPreferred.clear();
+        pick = 0;
+    }
     Track *track = here.at(pick).first;
     ShowFunction *sf = here.at(pick).second;
     Video *video = qobject_cast<Video *>(m_doc->function(sf->functionID()));
@@ -5245,13 +5250,20 @@ void ShowManager::updateViewer(qint64 ms)
     if (video->runOrder() == Function::Loop && length > 0)
         pos %= length;
 
-    /* Playing: the frames the clip's own output already decodes, copied
-       (no second decode). Otherwise its frame here, decoded by the viewer. */
-    QVideoSink *output = nullptr;
-    if (m_show != NULL && m_show->isRunning() && !m_show->isPaused() && video->isRunning())
-        output = VideoProvider::outputSink(video->id());
-    viewer->setSource(video->sourceUrl());
     viewer->setMessage(tr("No video under the playhead"));
-    viewer->follow(output);
+    /* Playing: only the frames the clip's own output already decodes,
+       copied -- never a second decode, not even while the output is still
+       opening (the last picture stays till its first frame). Stopped,
+       paused or dragged: its frame here, decoded by the viewer. */
+    const bool playing = m_show != NULL && m_show->isRunning() && !m_show->isPaused();
+    if (playing)
+    {
+        QVideoSink *output = video->isRunning() ? VideoProvider::outputSink(video->id()) : nullptr;
+        if (output != nullptr)
+            viewer->follow(output);
+        return;
+    }
+    viewer->follow(nullptr);
+    viewer->setSource(video->sourceUrl());
     viewer->showFrameAt(pos);
 }

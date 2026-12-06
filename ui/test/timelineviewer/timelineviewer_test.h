@@ -50,6 +50,9 @@ private slots:
     /** Dragging the playhead shows frames as it goes, and lands on the
      *  frame where it stops */
     void aScrubShowsFramesAsItGoes();
+    /** A time past the clip's end shows its last frame and leaves the
+     *  player paused; small moves after it still show new frames */
+    void pastItsEndThenALittleOn();
     /** No video under the playhead: no picture, and it says so */
     void noVideoUnderThePlayheadSaysSo();
     /** Two videos at once: the top track's, and the title says which */

@@ -26,6 +26,7 @@
 #include <QLabel>
 
 #include "layoutdiagnostics.h"
+#include "apputil.h"
 #include "videoviewer.h"
 #include "viewerdock.h"
 
@@ -140,7 +141,12 @@ void ViewerDock::breakOut()
     w->installEventFilter(this);
 
     // Where it was last (its screen too); first time, beside the main window.
-    if (m_geometry.isEmpty() || !w->restoreGeometry(m_geometry))
+    if (!m_geometry.isEmpty() && w->restoreGeometry(m_geometry))
+    {
+        // Saved on another computer's screens, say: on one of these.
+        AppUtil::ensureWindowOnScreen(w, QSize(160, 120));
+    }
+    else
     {
         w->resize(640, 400);
         if (QWidget *top = window())

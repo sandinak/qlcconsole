@@ -110,3 +110,8 @@ engine/test/hazardarming
 # the slowest filter pass to 100 ms on the wall clock (QElapsedTimer): next
 # to other legs' tests a pass can be late. The whole dir runs alone.
 ui/test/showtreesearch
+
+# The Shows Viewer's playback case counts the DMX clock's dropped frames and
+# the scrub case the frames a timed drag shows: both wall-clock, and both
+# compare a run with the viewer against one without.
+ui/test/timelineviewer

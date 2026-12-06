@@ -27,6 +27,8 @@
 #include <QPointer>
 #include <QWidget>
 #include <QImage>
+#include <atomic>
+#include <memory>
 
 #include "qlcui_export.h"
 
@@ -112,18 +114,30 @@ signals:
 
 protected:
     void paintEvent(QPaintEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
+    void showEvent(QShowEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
 
 private slots:
     void slotOwnFrame(const QVideoFrame &frame);
-    void slotFollowedFrame(const QVideoFrame &frame);
     void slotMediaStatus(QMediaPlayer::MediaStatus status);
     void slotError(QMediaPlayer::Error error, const QString &text);
     void slotIssueSeek();
 
 private:
     void ensurePlayer();
+    /** A still, read and scaled on the worker */
+    void loadPicture();
+    /** What the followed output's thread reads: shared, so it outlives the
+     *  viewer while a frame is on its way */
+    struct FollowGate;
+    /** A frame of the followed output, on the thread it came on */
+    static void followedFrame(const std::shared_ptr<FollowGate> &gate, QVideoSink *sink,
+                              const QVideoFrame &frame);
+    /** ... and on the GUI thread, if it is still followed */
+    void followedFrameHere(QVideoSink *sink, const QVideoFrame &frame);
     void startCreeping();
     void stopCreeping();
     void clearPicture();
@@ -150,7 +164,8 @@ private:
     qint64 m_ownPos = -1;       //!< the time of the last frame decoded here
 
     QPointer<QVideoSink> m_followed;
-    qint64 m_lastFollowedMs = -1;   //!< throttle clock of the followed frames
+    std::shared_ptr<FollowGate> m_gate;
+    QTimer *m_creepGuard = nullptr;
 
     QImage m_image;
     int m_framesShown = 0;

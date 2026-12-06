@@ -23,7 +23,9 @@
 #include <QVideoSink>
 #include <QPainter>
 #include <QTimer>
+#include <QCoreApplication>
 #include <QUrl>
+#include <chrono>
 
 #include "videoviewer.h"
 
@@ -47,6 +49,17 @@ private:
 };
 }
 
+/* Read on the output's thread: on show, the last frame's time (steady
+   clock, ms), a frame on its way to the GUI thread. The viewer itself only
+   on the GUI thread. */
+struct VideoViewer::FollowGate
+{
+    std::atomic<bool> seen { false };
+    std::atomic<qint64> lastMs { -1 };
+    std::atomic<bool> handOff { false };
+    QPointer<VideoViewer> viewer;
+};
+
 VideoViewer::VideoViewer(QWidget *parent)
     : QWidget(parent)
     , m_message(tr("No video"))
@@ -56,15 +69,29 @@ VideoViewer::VideoViewer(QWidget *parent)
     // Clicked, it has the focus: Window ▸ Move to Its Own Window acts on it.
     setFocusPolicy(Qt::ClickFocus);
     m_pool.setMaxThreadCount(1);
+    m_gate = std::make_shared<FollowGate>();
+    m_gate->viewer = this;
+    /* One worker kept for good: a new thread would set up Qt's per-thread
+       frame conversion again (tens of ms) after every idle half minute. */
+    m_pool.setExpiryTimeout(-1);
 
     m_seekTimer = new QTimer(this);
     m_seekTimer->setSingleShot(true);
     m_seekTimer->setInterval(SeekIntervalMs);
     connect(m_seekTimer, &QTimer::timeout, this, &VideoViewer::slotIssueSeek);
+
+    // A creep that never reaches its time (frames ending early) still stops.
+    m_creepGuard = new QTimer(this);
+    m_creepGuard->setSingleShot(true);
+    m_creepGuard->setInterval(CreepMaxMs / CreepRate + 1000);
+    connect(m_creepGuard, &QTimer::timeout, this, [this]() { stopCreeping(); });
 }
 
 VideoViewer::~VideoViewer()
 {
+    // Frames of the followed output stop coming here first.
+    if (!m_followed.isNull())
+        disconnect(m_followed.data(), nullptr, this, nullptr);
     // A conversion still running posts to this: let it finish first.
     m_pool.waitForDone();
 }
@@ -113,17 +140,7 @@ void VideoViewer::setSource(const QString &source)
         m_isPicture = true;
         if (m_player != nullptr)
             m_player->setSource(QUrl());
-        QImageReader reader(source);
-        reader.setAutoTransform(true);
-        const QImage image = reader.read();
-        if (image.isNull())
-            m_error = reader.errorString();
-        else
-        {
-            m_image = image.scaled(size() * devicePixelRatioF(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
-            ++m_framesShown;
-            emit frameShown();
-        }
+        loadPicture();
         update();
         return;
     }
@@ -131,6 +148,57 @@ void VideoViewer::setSource(const QString &source)
     ensurePlayer();
     m_player->setSource(urlFor(source));
     update();
+}
+
+void VideoViewer::loadPicture()
+{
+    /* Read and scaled on the worker, as frames are: a big still never holds
+       up the GUI thread, which also paints the audience's video. */
+    const QString source = m_source;
+    const QSize target = (size() * devicePixelRatioF()).expandedTo(QSize(64, 36));
+    const quint64 generation = m_generation;
+    m_pool.start([this, source, target, generation]()
+    {
+        QImageReader reader(source);
+        reader.setAutoTransform(true);
+        QImage image = reader.read();
+        const QString error = image.isNull() ? reader.errorString() : QString();
+        if (!image.isNull())
+            image = image.scaled(target, Qt::KeepAspectRatio, Qt::SmoothTransformation)
+                         .convertToFormat(QImage::Format_RGB32);
+        QMetaObject::invokeMethod(this, [this, image, error, generation]()
+        {
+            if (generation != m_generation)
+                return;
+            if (image.isNull())
+            {
+                m_error = error;
+                update();
+                return;
+            }
+            conversionDone(image, generation, -1, false);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void VideoViewer::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    // A still is read once at the viewer's size: again at the new one.
+    if (m_isPicture && !m_source.isEmpty())
+        loadPicture();
+}
+
+void VideoViewer::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    m_gate->seen.store(true);
+}
+
+void VideoViewer::hideEvent(QHideEvent *event)
+{
+    QWidget::hideEvent(event);
+    m_gate->seen.store(false);
 }
 
 void VideoViewer::showFrameAt(qint64 ms)
@@ -187,10 +255,17 @@ void VideoViewer::follow(QVideoSink *sink)
     m_followed = sink;
     ++m_generation;
     stopCreeping();
-    m_lastFollowedMs = -1;
+    m_gate->lastMs.store(-1);
     if (sink != nullptr)
     {
-        connect(sink, &QVideoSink::videoFrameChanged, this, &VideoViewer::slotFollowedFrame);
+        /* Direct: run on whatever thread the output hands its frames out on,
+           so a frame nobody sees, or one inside the interval, costs nothing
+           and is never queued (a queue of the output's frames would hold its
+           decoder's buffers while the GUI thread is busy). */
+        std::shared_ptr<FollowGate> gate = m_gate;
+        connect(sink, &QVideoSink::videoFrameChanged, this,
+                [gate, sink](const QVideoFrame &frame) { followedFrame(gate, sink, frame); },
+                Qt::DirectConnection);
         return;
     }
     // Back to decoding here: the picture of the time asked for last.
@@ -233,6 +308,16 @@ void VideoViewer::slotMediaStatus(QMediaPlayer::MediaStatus status)
         if (m_target < 0)
             m_target = 0;
         slotIssueSeek();
+    }
+    else if (status == QMediaPlayer::EndOfMedia)
+    {
+        /* Played on to the end (a time past its last frame): it stopped
+           there, so the next time asked for is a seek, not a creep. */
+        m_creeping = false;
+        m_creepGuard->stop();
+        m_player->setPlaybackRate(1.0);
+        m_player->pause();
+        m_ownPos = -1;
     }
     else if (status == QMediaPlayer::InvalidMedia)
     {
@@ -279,6 +364,7 @@ void VideoViewer::startCreeping()
     if (m_creeping || m_player == nullptr)
         return;
     m_creeping = true;
+    m_creepGuard->start();
     m_player->setPlaybackRate(CreepRate);
     m_player->play();
 }
@@ -288,6 +374,7 @@ void VideoViewer::stopCreeping()
     if (!m_creeping)
         return;
     m_creeping = false;
+    m_creepGuard->stop();
     if (m_player != nullptr)
     {
         m_player->pause();
@@ -295,16 +382,34 @@ void VideoViewer::stopCreeping()
     }
 }
 
-void VideoViewer::slotFollowedFrame(const QVideoFrame &frame)
+void VideoViewer::followedFrame(const std::shared_ptr<FollowGate> &gate, QVideoSink *sink,
+                                const QVideoFrame &frame)
+{
+    // Any thread: the gate's atomics only, until one frame is handed over.
+    if (!frame.isValid() || !gate->seen.load())
+        return;
+    const qint64 now = std::chrono::duration_cast<std::chrono::milliseconds>(
+                           std::chrono::steady_clock::now().time_since_epoch()).count();
+    const qint64 last = gate->lastMs.load();
+    if (last >= 0 && now - last < FollowIntervalMs)
+        return;
+    if (gate->handOff.exchange(true))
+        return;             // the last one is not taken yet
+    gate->lastMs.store(now);
+    // Posted to the application (always there), the viewer looked up there.
+    QMetaObject::invokeMethod(QCoreApplication::instance(), [gate, sink, frame]()
+    {
+        gate->handOff.store(false);
+        if (!gate->viewer.isNull())
+            gate->viewer->followedFrameHere(sink, frame);
+    }, Qt::QueuedConnection);
+}
+
+void VideoViewer::followedFrameHere(QVideoSink *sink, const QVideoFrame &frame)
 {
     GuiClock clock(&m_maxGuiMicros);
-    // Nobody sees it: nothing to do (the output plays on regardless).
-    if (!frame.isValid() || !isVisible())
-        return;
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    if (m_lastFollowedMs >= 0 && now - m_lastFollowedMs < FollowIntervalMs)
-        return;
-    m_lastFollowedMs = now;
+    if (sink != m_followed.data())
+        return;             // followed no more
     convert(frame, false);
 }
 
