@@ -67,6 +67,9 @@
 #include "timelinefiledrop.h"
 #include "chasereditor.h"
 #include "showtreecontroller.h"
+#include "cuelistclip.h"
+#include "cuelistitem.h"
+#include "paletteops.h"
 #include "showtreeview.h"
 #include "audioeditor.h"
 #include "efxeditor.h"
@@ -254,6 +257,9 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
     m_funcTree->setDisplayFilter(FunctionsTreeWidget::FunctionsOnly);
     m_funcTree->setExternalDragMode(true);
     m_funcTree->setHeaderLabel(tr("Functions — drag onto a track"));
+    // The Show Tree's cue lists above the functions: one dragged onto a
+    // track is a cue-list clip (TIMELINE_SHOWTREE.md P1).
+    m_funcTree->setShowTreeLists(true);
     m_funcTree->updateTree();
     // Right-click: add at the playhead, open, or make a new one (Branson,
     // build 4910: "no add, nothing on right click" in this sidebar).
@@ -300,6 +306,12 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
 
     connect(m_showview, SIGNAL(functionDropped(quint32,quint32,Track*)),
             this, SLOT(slotFunctionDropped(quint32,quint32,Track*)));
+    connect(m_showview, &MultiTrackView::itemSaid, this, &ShowManager::setStatus);
+    // A tree step made on a cue-list clip: the tab's Undo takes it back.
+    connect(m_doc->showTree(), &ShowTreeController::changed, this, [this]() {
+        if (m_undoAction != NULL && treeStepIsNewer())
+            m_undoAction->setEnabled(true);
+    });
     m_showview->setAcceptFileDrops(true);
     connect(m_showview, &MultiTrackView::filesDropped,
             this, &ShowManager::slotFilesDropped);
@@ -1425,11 +1437,13 @@ ShowManager::TimelineSnapshot ShowManager::captureSnapshot() const
             fs.tempoPoints = sf->tempoPoints();
             fs.tempoSteadyFrom = sf->tempoSteadyFromMs();
             fs.beatsPerBar = sf->beatsPerBar();
+            fs.cueTimes = sf->cueTimes();
             ts.funcs.append(fs);
         }
         snap.tracks.append(ts);
     }
     snap.markers = m_show->markers();
+    snap.stamp = PaletteOps::nextUndoStamp();
     return snap;
 }
 
@@ -1491,6 +1505,7 @@ void ShowManager::restoreSnapshot(const TimelineSnapshot &snap)
             sf->setTempo(fs.tempoBpm, fs.downbeatMs, ShowFunction::TempoSource(fs.tempoSource));
             sf->setTempoMap(fs.tempoPoints, fs.tempoSteadyFrom);
             sf->setBeatsPerBar(fs.beatsPerBar);
+            sf->setCueTimes(fs.cueTimes);
         }
         // Last: a locked track takes no more items.
         track->setLocked(ts.locked);
@@ -1514,8 +1529,25 @@ void ShowManager::restoreSnapshot(const TimelineSnapshot &snap)
     updateMultiTrackView();
 }
 
+bool ShowManager::treeStepIsNewer() const
+{
+    const ShowTreeController *st = m_doc->showTree();
+    if (st == NULL || !st->canUndo() || !CueListItem::isTimelineStep(st->undoStamp()))
+        return false;
+    return m_undoStack.isEmpty() || st->undoStamp() > m_undoStack.last().stamp;
+}
+
 void ShowManager::slotUndo()
 {
+    /* A Show Tree step made on a cue-list clip after the last timeline
+       change: that first (the clip re-reads the tree). */
+    if (m_show != NULL && treeStepIsNewer())
+    {
+        m_doc->showTree()->undo();
+        if (m_undoAction != NULL)
+            m_undoAction->setEnabled(m_undoStack.isEmpty() == false || treeStepIsNewer());
+        return;
+    }
     if (m_undoStack.isEmpty() || m_show == NULL)
         return;
 
@@ -1527,7 +1559,7 @@ void ShowManager::slotUndo()
     restoreSnapshot(snap);
 
     if (m_undoAction != NULL)
-        m_undoAction->setEnabled(m_undoStack.isEmpty() == false);
+        m_undoAction->setEnabled(m_undoStack.isEmpty() == false || treeStepIsNewer());
 }
 
 void ShowManager::slotAddItem()
@@ -2375,6 +2407,8 @@ void ShowManager::duplicateTrack(Track *track)
     m_show->addTrack(copy);
     foreach (ShowFunction *sf, track->showFunctions())
     {
+        if (sf->cueTimes())
+            continue;       // a cue list sits on the timeline once
         ShowFunction *n = copy->createShowFunction(sf->functionID());
         n->setStartTime(sf->startTime());
         n->setDuration(sf->duration());
@@ -2392,6 +2426,11 @@ void ShowManager::duplicateItem(ShowItem *item)
     if (item == NULL || item->showFunction() == NULL || m_show == NULL || m_doc->isShowLocked())
         return;
     ShowFunction *sf = item->showFunction();
+    if (sf->cueTimes())
+    {
+        setStatus(tr("A cue list sits on the timeline once, at its cue times: it isn't duplicated."));
+        return;
+    }
     Track *owner = NULL;
     foreach (Track *t, m_show->tracks())
         if (t->showFunctions().contains(sf))
@@ -3713,7 +3752,27 @@ ShowFunction *ShowManager::addFunctionToTrack(Function *f, Track *track, quint32
     {
         case Function::ChaserType:
         case Function::SequenceType:
+        {
+            /* A Show Tree cue list's chaser: a cue-list clip of its cue
+               times (TIMELINE_SHOWTREE.md P1), which follows the
+               timeline's clock (P2). Its own drop point only counts when
+               no cue has a time yet. */
+            const quint32 listId = CueListClip::listOfChaser(m_doc, f->id());
+            if (listId != Function::invalidId())
+            {
+                sf->setCueTimes(true);
+                QString said;
+                ShowTreeController *st = m_doc->showTree();
+                const quint64 before = st->undoStamp();
+                CueListClip::place(m_doc, listId, m_show, startTime, &said);
+                m_showview->addSequence(qobject_cast<Chaser*>(f), track, sf);
+                if (st->undoStamp() != before)
+                    CueListItem::noteTimelineStep(st->undoStamp());
+                setStatus(said);
+                break;
+            }
             m_showview->addSequence(qobject_cast<Chaser*>(f), track, sf);
+        }
         break;
         case Function::AudioType:
             m_showview->addAudio(qobject_cast<Audio*>(f), track, sf);
@@ -3761,6 +3820,16 @@ void ShowManager::slotFunctionDropped(quint32 funcID, quint32 startTime, Track *
     if (f->id() == m_show->id() || f->contains(m_show->id()))
         return;
 
+    // One clip per cue list in a show: its times are the list's own.
+    Track *clipTrack = NULL;
+    if (CueListClip::listOfChaser(m_doc, f->id()) != Function::invalidId()
+        && CueListClip::clipOf(m_show, f->id(), &clipTrack) != NULL)
+    {
+        setStatus(tr("%1 is already on track \"%2\": a cue list sits on the timeline once, at its cue times.")
+                      .arg(f->name(), clipTrack != NULL ? clipTrack->name() : QString()));
+        return;
+    }
+
     pushUndoSnapshot();
 
     // No track under the drop => create a fresh track for it.
@@ -3775,7 +3844,7 @@ void ShowManager::slotFunctionDropped(quint32 funcID, quint32 startTime, Track *
     m_currentTrack = track;
     m_showview->activateTrack(track);
     ShowFunction *sf = addFunctionToTrack(f, track, startTime);
-    if (sf != NULL)
+    if (sf != NULL && sf->cueTimes() == false)
         m_showview->resolveCollisions(track, sf); // DAW-style push
 
     m_showview->setEmptyMessage(QString());
@@ -4291,8 +4360,10 @@ void ShowManager::slotShowItemMoved(ShowItem *item, quint32 time, bool moved)
     // The clip under the playhead may be another now.
     QTimer::singleShot(0, this, [this]() { updateViewer(); });
 
-    // Snapshot before a real reposition so Ctrl-Z can put it back.
-    if (moved)
+    // Snapshot before a real reposition so Ctrl-Z can put it back. A
+    // cue-list clip's move is a Show Tree step of its own (it moved the
+    // list's cue times), undone in order with these.
+    if (moved && (item->showFunction() == NULL || item->showFunction()->cueTimes() == false))
         pushUndoSnapshot();
 
     Q_UNUSED(time)

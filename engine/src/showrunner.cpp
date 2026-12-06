@@ -129,6 +129,17 @@ ShowRunner::ShowRunner(const Doc* doc, quint32 showID, quint32 startTime)
             if (f == NULL)
                 continue;
 
+            if (sfunc->cueTimes())
+            {
+                /* A cue-list clip plays nothing itself: its list fires
+                   through TimecodeCues (the timeline's clock), so its
+                   chaser is never started here nor stepped by the
+                   lockstep. It still counts to the show's length. */
+                if (sfunc->startTime() + sfunc->duration() > m_totalRunTime)
+                    m_totalRunTime = sfunc->startTime() + sfunc->duration();
+                continue;
+            }
+
             if (f->tempoType() == Function::Time)
                 m_timeFunctions.append(sfunc);
             else
@@ -484,7 +495,7 @@ void ShowRunner::enforceLiveMuteSolo()
         foreach (ShowFunction *sf, track->showFunctions())
         {
             Function *f = m_doc->function(sf->functionID());
-            if (f == NULL || f->tempoType() != Function::Time)
+            if (f == NULL || f->tempoType() != Function::Time || sf->cueTimes())
                 continue;
             const quint32 start = sf->startTime();
             const quint32 end = start + sf->duration(m_doc);

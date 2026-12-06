@@ -21,6 +21,8 @@
 #include <QStringList>
 
 #include "timecodecues.h"
+#include "cuelistclip.h"
+#include "show.h"
 #include "genericfader.h"
 #include "timecodesource.h"
 #include "showtreecontroller.h"
@@ -46,6 +48,14 @@ TimecodeCues::TimecodeCues(Doc *doc)
 {
     if (doc->showTree() != nullptr)
         connect(doc->showTree(), &ShowTreeController::changed, this, &TimecodeCues::slotTreeChanged);
+}
+
+void TimecodeCues::setTimelineShow(const Show *show)
+{
+    if (m_timelineShow == show)
+        return;
+    m_timelineShow = show;
+    m_dirty = true;
 }
 
 qint64 TimecodeCues::position() const
@@ -114,6 +124,12 @@ void TimecodeCues::rebuild() const
             if (l.looks || l.isSubCues() || !l.followTimecode || l.timecodeClock != clock())
                 continue;
             m_any = true;
+            // The timeline's: a list clipped on another Show is that Show's.
+            if (m_source == nullptr && !CueListClip::listensTo(m_doc, l.chaser, m_timelineShow.data()))
+            {
+                order += int(l.cues.size());
+                continue;
+            }
             for (int i = 0; i < l.cues.size(); ++i, ++order)
             {
                 const Cue &c = l.cues.at(i);

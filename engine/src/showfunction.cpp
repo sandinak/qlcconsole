@@ -39,6 +39,7 @@
 #define KXMLShowFunctionTempoMap QStringLiteral("TempoMap")
 #define KXMLShowFunctionTempoFrom QStringLiteral("TempoFrom")
 #define KXMLShowFunctionMeter QStringLiteral("Meter")
+#define KXMLShowFunctionCueTimes QStringLiteral("CueTimes")
 
 ShowFunction::ShowFunction(quint32 id, QObject *parent)
     : QObject(parent)
@@ -286,6 +287,8 @@ bool ShowFunction::loadXML(QXmlStreamReader &root)
         setColor(QColor(attrs.value(KXMLShowFunctionColor).toString()));
     if (attrs.hasAttribute(KXMLShowFunctionLocked))
         setLocked(true);
+    if (attrs.value(KXMLShowFunctionCueTimes) == QLatin1String("1"))
+        setCueTimes(true);
     if (attrs.hasAttribute(KXMLShowFunctionTempoSource))
     {
         const QString src = attrs.value(KXMLShowFunctionTempoSource).toString();
@@ -334,6 +337,8 @@ bool ShowFunction::saveXML(QXmlStreamWriter *doc, quint32 trackId) const
         doc->writeAttribute(KXMLShowFunctionColor, color().name());
     if (isLocked())
         doc->writeAttribute(KXMLShowFunctionLocked, QString::number(m_locked));
+    if (cueTimes())
+        doc->writeAttribute(KXMLShowFunctionCueTimes, QStringLiteral("1"));
     if (m_tempoSource != TempoUnknown)
     {
         static const char *const names[] = { "", "None", "Detected", "Manual" };

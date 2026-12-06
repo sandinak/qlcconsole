@@ -21,12 +21,14 @@
 #define TIMECODECUES_H
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QList>
 #include "qlcengine_export.h"
 #include "showtreemodel.h"
 
 class Doc;
+class Show;
 class TimecodeSource;
 
 /** @addtogroup engine Engine
@@ -86,6 +88,9 @@ public:
     /** The timeline's: the stamp of the Show playing (Show only): the
      *  GOs it takes are the show as far as that Show is. */
     void setTimelineStamp(quint32 stamp) { m_timelineStamp = stamp; }
+    /** The timeline's: the Show whose playhead it is. A list clipped on
+     *  a Show (CueListClip) follows only the Shows it is clipped in. */
+    void setTimelineShow(const Show *show);
     /** The time its lists are at: the incoming timecode's, or the last
      *  position fed (-1: none yet). */
     qint64 position() const;
@@ -128,6 +133,7 @@ private:
     TimecodeSource *m_source = nullptr;
     qint64 m_last = -1;     //!< the position before; -1: none yet
     quint32 m_timelineStamp = 0;
+    QPointer<const Show> m_timelineShow;
     mutable bool m_dirty = true;
     mutable QList<Entry> m_entries;
     mutable bool m_any = false;

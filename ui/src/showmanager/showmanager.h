@@ -614,6 +614,7 @@ private:
         QVector<TempoPoint> tempoPoints;
         qint32  tempoSteadyFrom;
         int     beatsPerBar = 0;
+        bool    cueTimes = false;
     };
     /** One track's identity + its placed functions. */
     struct TrackSnapshot
@@ -637,7 +638,13 @@ private:
     {
         QList<TrackSnapshot> tracks;
         QMap<quint32, ShowMarker> markers;
+        /** When it was taken: in order with the Show Tree steps made on a
+         *  cue-list clip (PaletteOps::nextUndoStamp()) */
+        quint64 stamp = 0;
     };
+    /** Whether the Show Tree's last step was made on a cue-list clip
+     *  after the last timeline snapshot: Undo takes that back first. */
+    bool treeStepIsNewer() const;
 
     /** Capture the current show's timeline. */
     TimelineSnapshot captureSnapshot() const;

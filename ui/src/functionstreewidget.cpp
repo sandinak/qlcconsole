@@ -34,6 +34,7 @@
 #include "functionstreewidget.h"
 #include "itemicons.h"
 #include "showtreecontroller.h"
+#include "cuelistclip.h"
 #include "qlcpalette.h"
 #include "function.h"
 #include "scene.h"
@@ -151,6 +152,9 @@ public:
 
     bool operator<(const QTreeWidgetItem &other) const override
     {
+        // The Show Tree group (the Shows tab's) stays above the functions.
+        if (FunctionsTreeWidget::isShowTreeRow(this) != FunctionsTreeWidget::isShowTreeRow(&other))
+            return FunctionsTreeWidget::isShowTreeRow(this);
         const FunctionsTreeWidget *w =
             qobject_cast<const FunctionsTreeWidget *>(treeWidget());
         if (w != NULL && w->typeOrderByRole())
@@ -165,6 +169,108 @@ public:
         return text(COL_NAME) < other.text(COL_NAME);
     }
 };
+
+/* The Show Tree group's rows: data(UserRole + 3) is set; they keep the
+   tree's own order (UserRole + 4), not A-Z. */
+#define SHOWTREE_ROW_ROLE (Qt::UserRole + 3)
+#define SHOWTREE_ORDER_ROLE (Qt::UserRole + 4)
+
+class ShowTreeRowItem : public QTreeWidgetItem
+{
+public:
+    explicit ShowTreeRowItem(QTreeWidgetItem *parent) : QTreeWidgetItem(parent) {}
+
+    bool operator<(const QTreeWidgetItem &other) const override
+    {
+        return data(0, SHOWTREE_ORDER_ROLE).toInt() < other.data(0, SHOWTREE_ORDER_ROLE).toInt();
+    }
+};
+
+bool FunctionsTreeWidget::isShowTreeRow(const QTreeWidgetItem *item)
+{
+    for (const QTreeWidgetItem *it = item; it != NULL; it = it->parent())
+        if (it->data(0, SHOWTREE_ROW_ROLE).toBool())
+            return true;
+    return false;
+}
+
+QTreeWidgetItem *FunctionsTreeWidget::showTreeGroup() const
+{
+    for (int i = 0; i < topLevelItemCount(); ++i)
+        if (topLevelItem(i)->data(0, SHOWTREE_ROW_ROLE).toBool())
+            return topLevelItem(i);
+    return NULL;
+}
+
+void FunctionsTreeWidget::setShowTreeLists(bool enable)
+{
+    if (m_showTreeLists == enable)
+        return;
+    m_showTreeLists = enable;
+    if (enable && m_doc->showTree() != NULL)
+    {
+        // A list added, renamed or gone: the group again (only then).
+        connect(m_doc->showTree(), &ShowTreeController::changed, this, [this]() {
+            if (m_showTreeLists && showTreeSignature() != m_showTreeSig)
+                updateTree();
+        });
+    }
+}
+
+QString FunctionsTreeWidget::showTreeSignature() const
+{
+    const ShowTreeController *st = m_doc->showTree();
+    if (st == NULL)
+        return QString();
+    QString sig;
+    for (const ShowTree::Production &p : st->productions())
+    {
+        sig += QString::number(p.id) + QLatin1Char(':') + p.name + QLatin1Char('\n');
+        for (const ShowTree::CueList &l : p.lists)
+            if (CueListClip::listOfChaser(m_doc, l.chaser) == l.id)
+                sig += QString::number(l.chaser) + QLatin1Char('=') + l.name + QLatin1Char('\n');
+    }
+    return sig;
+}
+
+void FunctionsTreeWidget::addShowTreeLists()
+{
+    m_showTreeSig = showTreeSignature();
+    const ShowTreeController *st = m_doc->showTree();
+    if (st == NULL || st->productions().isEmpty())
+        return;
+    QTreeWidgetItem *group = new FunctionCategoryItem(this);
+    group->setText(COL_NAME, tr("Show Tree"));
+    group->setIcon(COL_NAME, QIcon(":/cuelist.png"));
+    group->setData(COL_NAME, SHOWTREE_ROW_ROLE, true);
+    group->setFlags(Qt::ItemIsEnabled);
+    group->setToolTip(COL_NAME, tr("The Show Tree's cue lists: drag one onto a track to lay out its cues "
+                                   "on the timeline"));
+    int order = 0;
+    for (const ShowTree::Production &p : st->productions())
+    {
+        QTreeWidgetItem *prod = new ShowTreeRowItem(group);
+        prod->setText(COL_NAME, p.name);
+        prod->setData(COL_NAME, SHOWTREE_ORDER_ROLE, order++);
+        prod->setFlags(Qt::ItemIsEnabled);
+        for (const ShowTree::CueList &l : p.lists)
+        {
+            if (CueListClip::listOfChaser(m_doc, l.chaser) != l.id || m_doc->function(l.chaser) == NULL)
+                continue;
+            QTreeWidgetItem *row = new ShowTreeRowItem(prod);
+            row->setText(COL_NAME, l.name);
+            row->setIcon(COL_NAME, QIcon(":/cuelist.png"));
+            row->setData(COL_NAME, Qt::UserRole, l.chaser);
+            row->setData(COL_NAME, Qt::UserRole + 1, int(Function::ChaserType));
+            row->setData(COL_NAME, SHOWTREE_ORDER_ROLE, order++);
+            row->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled);
+            row->setToolTip(COL_NAME, tr("Cue list %1 -- drag onto a track: its cues sit at their times, "
+                                         "and dragging them there sets them in the Show Tree").arg(l.name));
+        }
+        prod->setExpanded(true);
+    }
+    group->setExpanded(true);
+}
 
 int FunctionsTreeWidget::typeSortRank(int type)
 {
@@ -278,6 +384,9 @@ void FunctionsTreeWidget::updateTree()
                 updateFunctionItem(new QTreeWidgetItem(parentItem(function)), function);
         }
     }
+
+    if (m_showTreeLists && m_displayFilter != PalettesOnly)
+        addShowTreeLists();
 
     if (m_displayFilter != FunctionsOnly)
     {
@@ -1422,7 +1531,7 @@ bool FunctionsTreeWidget::canDropMimeOn(const QMimeData *mime, QTreeWidgetItem *
 {
     m_dropHighlight = QPersistentModelIndex();
     m_dropOnRoot = false;
-    if (mime == NULL)
+    if (mime == NULL || isShowTreeRow(target))
         return false;
 
     // Function(s) onto a Collection node (or into its expanded member list)
@@ -1450,7 +1559,7 @@ bool FunctionsTreeWidget::dropMimeOn(const QMimeData *mime, QTreeWidgetItem *tar
     m_dropHighlight = QPersistentModelIndex();
     m_dropOnRoot = false;
     viewport()->update();
-    if (mime == NULL)
+    if (mime == NULL || isShowTreeRow(target))
         return false;
 
     // Function(s) dropped onto a Collection node → add them as members. The
