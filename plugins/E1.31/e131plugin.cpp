@@ -148,19 +148,36 @@ QStringList E131Plugin::outputs()
     return list;
 }
 
-int E131Plugin::lineOnSameSubnet(const QString &identity) const
+bool E131Plugin::isTunnelInterface(const QString &name, bool pointToPoint)
 {
-    const QHostAddress saved(identity);
-    if (saved.isNull())
-        return -1;   // not an address at all -- nothing to compare a subnet to
+    if (pointToPoint)
+        return true;
+    static const char *prefixes[] = { "utun", "ppp", "ipsec", "tun", "tap", "wg" };
+    const QString lower = name.toLower();
+    for (const char *prefix : prefixes)
+        if (lower.startsWith(QLatin1String(prefix)))
+            return true;
+    return false;
+}
 
-    // The narrowest network that holds it (as Art-Net's).
+int E131Plugin::lineForUnicast(const QString &address) const
+{
+    const QHostAddress target(address);
+    if (target.isNull())
+        return -1;
+
+    /* The narrowest network that holds it (as Art-Net's), never a tunnel.
+       Not lineOnSameSubnet(): that one decides where a saved show's lines
+       go when it loads, and E1.31 has never had one. */
     int best = -1;
     int bestPrefix = -1;
     for (int line = 0; line < m_IOmapping.count(); line++)
     {
-        const QNetworkAddressEntry &here = m_IOmapping.at(line).address;
-        if (saved.isInSubnet(here.ip(), here.prefixLength()) && here.prefixLength() > bestPrefix)
+        const E131IO &io = m_IOmapping.at(line);
+        if (isTunnelInterface(io.iface.name(), io.iface.flags().testFlag(QNetworkInterface::IsPointToPoint)))
+            continue;
+        const QNetworkAddressEntry &here = io.address;
+        if (target.isInSubnet(here.ip(), here.prefixLength()) && here.prefixLength() > bestPrefix)
         {
             best = line;
             bestPrefix = here.prefixLength();

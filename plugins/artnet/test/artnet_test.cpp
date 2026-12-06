@@ -404,7 +404,7 @@ void ArtNet_Test::lineOnSameSubnetResolvesChangedAddress()
     plugin.m_IOmapping.clear();
 }
 
-void ArtNet_Test::lineOnSameSubnetPicksTheNarrowestNetwork()
+void ArtNet_Test::lineForUnicastPicksTheNarrowestNetwork()
 {
     ArtNetPlugin plugin;
     QNetworkAddressEntry wide, narrow;
@@ -420,12 +420,26 @@ void ArtNet_Test::lineOnSameSubnetPicksTheNarrowestNetwork()
     plugin.m_IOmapping.clear();
     plugin.m_IOmapping << a << b;
 
-    QCOMPARE(plugin.lineOnSameSubnet("10.0.7.9"), 1);   // the /24, though listed second
-    QCOMPARE(plugin.lineOnSameSubnet("10.9.9.9"), 0);   // only the /8 holds it
-    QCOMPARE(plugin.lineOnSameSubnet("192.168.1.9"), -1);
+    QCOMPARE(plugin.lineForUnicast("10.0.7.9"), 1);     // the /24, though listed second
+    QCOMPARE(plugin.lineForUnicast("10.9.9.9"), 0);     // only the /8 holds it
+    QCOMPARE(plugin.lineForUnicast("192.168.1.9"), -1);
+    QCOMPARE(plugin.lineForUnicast("not an address"), -1);
     QCOMPARE(plugin.lineNetwork(1), QString("10.0.7.2/24"));
     QCOMPARE(plugin.lineNetwork(0), QString("10.0.0.2/8"));
     QCOMPARE(plugin.lineNetwork(2), QString());
+
+    /* A saved show loads as it always did (review of F5, SHOULD 1):
+       lineOnSameSubnet() is still the first line holding the address. */
+    QCOMPARE(plugin.lineOnSameSubnet("10.0.7.9"), 0);
+    QCOMPARE(plugin.lineOnSameSubnet("10.9.9.9"), 0);
+
+    // Never through a VPN or other tunnel.
+    QVERIFY(ArtNetPlugin::isTunnelInterface("utun3", false));
+    QVERIFY(ArtNetPlugin::isTunnelInterface("wg0", false));
+    QVERIFY(ArtNetPlugin::isTunnelInterface("ppp0", false));
+    QVERIFY(ArtNetPlugin::isTunnelInterface("en7", true));
+    QVERIFY(!ArtNetPlugin::isTunnelInterface("en0", false));
+    QVERIFY(!ArtNetPlugin::isTunnelInterface(QString(), false));
 
     plugin.m_IOmapping.clear();
 }

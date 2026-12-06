@@ -57,9 +57,9 @@ private slots:
      *  per universe and line until it is closed */
     void pluginAppliesAndKeepsTheParameters();
     /** The line whose network holds an address (the narrowest when they
-     *  overlap) and its address/prefix: Patch aims an sACN plot node by
-     *  them, as an Art-Net one */
-    void lineOnSameSubnetFindsTheNodesNetwork();
+     *  overlap, never a tunnel) and its address/prefix: Patch aims an sACN
+     *  plot node by them, as an Art-Net one; the load path is unchanged */
+    void lineForUnicastFindsTheNodesNetwork();
 };
 
 #endif

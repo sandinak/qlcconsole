@@ -830,6 +830,8 @@ void Inventory_Test::theTransportRoundTrips()
 void Inventory_Test::applyBorrowsTheOutputOfAnotherNetworkUniverse()
 {
     FakeNetPlugin *sacn = new FakeNetPlugin("E1.31");
+    // eth1 is on the fixture's network (only that interface may carry it).
+    sacn->m_subnets = QStringList() << "192.168.1.2/24" << "172.18.2.2/24";
     sacn->registerIn(g_doc);
     g_doc->inputOutputMap()->setOutputPatch(0, "E1.31", "eth1", 1);
     makeDimmer(g_doc, 3, 0, 0)->setConnection(Fixture::Network);    // universe 1 is on the network
@@ -866,8 +868,14 @@ void Inventory_Test::applyAsksForAnOutputWhenNoNetworkUniverseExists()
     const QString a = forFixture(plan, withIp->id()).universe < forFixture(plan, noIp->id()).universe
                       ? problems.at(0) : problems.at(1);
     const QString b = a == problems.at(0) ? problems.at(1) : problems.at(0);
-    QVERIFY2(a.contains("Fence 1") && a.contains("unicast to 172.18.2.41"), qPrintable(a));
-    QVERIFY2(b.contains("Fence 2") && !b.contains("unicast"), qPrintable(b));
+    QVERIFY2(a.contains("Fence 1") && a.contains("no Art-Net or sACN interface") && a.contains("172.18.2.41"),
+             qPrintable(a));
+    QVERIFY2(b.contains("Fence 2") && b.contains("has no IP address"), qPrintable(b));
+    // Nothing opened for either: no default target, no broadcast.
+    QVERIFY(g_doc->inputOutputMap()->outputPatch(withIp->universe()) == NULL
+            || g_doc->inputOutputMap()->outputPatch(withIp->universe())->pluginName().isEmpty());
+    QVERIFY(g_doc->inputOutputMap()->outputPatch(noIp->universe()) == NULL
+            || g_doc->inputOutputMap()->outputPatch(noIp->universe())->pluginName().isEmpty());
 }
 
 void Inventory_Test::repatchingMovesTheFixturesClaim()

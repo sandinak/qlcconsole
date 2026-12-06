@@ -925,25 +925,25 @@ void PatchInventoryDialog::refreshConflicts()
     }
     QString summary = tr("%1 fixture(s) to patch or move, %2 new universe(s), %3 conflict(s).")
                           .arg(changes).arg(newUnis).arg(bad.size());
-    /* Where each universe goes when this is applied: out to its node (the
-       plot's network is not decoration), or nowhere yet and why, said here
-       and not found in the footer afterwards. Every universe of the plan,
-       moved or not: Apply routes the same ones (PatchPlanner::apply()). */
+    /* Where each universe goes when this is applied: out to a network
+       fixture's own IP or to its plot node (the plot's network is not
+       decoration), or nowhere yet and why, said here and not found in the
+       footer afterwards. Worked out as Apply does it, by the same call
+       (PatchPlanner::outputPlans()): what is said here is what is done. */
     int outputsToSet = 0;
     {
         PatchPlanner pp(m_doc);
-        QStringList sets, notes, nowhere;
-        QSet<quint32> said;
+        QList<PatchPlanner::Assignment> sound;
         for (int r = 0; r < plan.size(); r++)
+            if (!bad.contains(r))
+                sound << plan.at(r);
+        QStringList sets, notes, nowhere;
+        const QList<PatchPlanner::NodeOutputPlan> outs = pp.outputPlans(sound);
+        for (const PatchPlanner::NodeOutputPlan &out : outs)
         {
-            const PatchPlanner::Assignment &a = plan.at(r);
-            if (bad.contains(r) || said.contains(a.universe))
-                continue;
-            said.insert(a.universe);
-            const PatchPlanner::NodeOutputPlan out = pp.nodeOutputPlan(a.universe, a.nodeIndex, a.portIndex);
             if (out.what == PatchPlanner::NodeOutputSets)
             {
-                sets << tr("universe %1 → %2 (%3, %4)").arg(a.universe + 1).arg(out.ip, out.node, out.numbering);
+                sets << tr("universe %1 → %2 (%3, %4)").arg(out.universe + 1).arg(out.ip, out.node, out.numbering);
                 if (!out.note.isEmpty())
                     notes << out.note;
             }
@@ -997,8 +997,9 @@ void PatchInventoryDialog::accept()
     const int outputs = pp.nodeOutputsSet();
     if (mon != nullptr && outputs > 0)
     {
-        /* One step: the outputs it set go (PatchUndo), then the rig as it
-           was -- one ⌘Z, as for the patch alone. */
+        /* One step: every output it set or re-aimed goes back (one
+           PatchUndo), then the rig as it was -- one ⌘Z, as for the patch
+           alone. */
         const std::function<void()> outputsUndo = pp.nodeOutputsUndo();
         const bool rigChanged = mon->rigSnapshot() != before;
         mon->pushUndoCallback([outputsUndo, before, rigChanged]() {

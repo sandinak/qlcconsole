@@ -491,21 +491,55 @@ int ArtNetPlugin::lineOnSameSubnet(const QString &identity) const
     if (saved.isNull())
         return -1;   // not an address at all -- nothing to compare a subnet to
 
+    /* The first line whose network holds it, as since QLC+: a saved show
+       resolves its lines through this when it loads (lineForUnicast() is
+       the Patch planner's). */
+    for (int line = 0; line < m_IOmapping.count(); line++)
+    {
+        const QNetworkAddressEntry &here = m_IOmapping.at(line).address;
+        if (saved.isInSubnet(here.ip(), here.prefixLength()))
+            return line;
+    }
+
+    return -1;
+}
+
+bool ArtNetPlugin::isTunnelInterface(const QString &name, bool pointToPoint)
+{
+    if (pointToPoint)
+        return true;
+    static const char *prefixes[] = { "utun", "ppp", "ipsec", "tun", "tap", "wg" };
+    const QString lower = name.toLower();
+    for (const char *prefix : prefixes)
+        if (lower.startsWith(QLatin1String(prefix)))
+            return true;
+    return false;
+}
+
+int ArtNetPlugin::lineForUnicast(const QString &address) const
+{
+    const QHostAddress target(address);
+    if (target.isNull())
+        return -1;
+
     /* The narrowest network that holds it: with a /8 and a /24 on two
        interfaces, a node on the /24 is reached on that one, whatever order
-       the interfaces were listed in. */
+       the interfaces were listed in. Never a VPN or other tunnel: show
+       traffic does not go over one on the strength of a patch. */
     int best = -1;
     int bestPrefix = -1;
     for (int line = 0; line < m_IOmapping.count(); line++)
     {
-        const QNetworkAddressEntry &here = m_IOmapping.at(line).address;
-        if (saved.isInSubnet(here.ip(), here.prefixLength()) && here.prefixLength() > bestPrefix)
+        const ArtNetIO &io = m_IOmapping.at(line);
+        if (isTunnelInterface(io.iface.name(), io.iface.flags().testFlag(QNetworkInterface::IsPointToPoint)))
+            continue;
+        const QNetworkAddressEntry &here = io.address;
+        if (target.isInSubnet(here.ip(), here.prefixLength()) && here.prefixLength() > bestPrefix)
         {
             best = line;
             bestPrefix = here.prefixLength();
         }
     }
-
     return best;
 }
 

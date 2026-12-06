@@ -49,10 +49,11 @@ private slots:
     /* Resolving a saved patch whose exact address no longer matches any
        current line, but whose subnet still does. */
     void lineOnSameSubnetResolvesChangedAddress();
-    /** Overlapping networks: the narrowest holding the address is the
-     *  line, whatever order the interfaces are listed in; lineNetwork()
-     *  gives its address and prefix (Patch aims a plot node by it) */
-    void lineOnSameSubnetPicksTheNarrowestNetwork();
+    /** Overlapping networks: lineForUnicast() takes the narrowest holding
+     *  the address, whatever order the interfaces are listed in, never a
+     *  tunnel; lineNetwork() gives its address and prefix (Patch aims a plot
+     *  node by them). lineOnSameSubnet(), the load path, is unchanged */
+    void lineForUnicastPicksTheNarrowestNetwork();
 
     /* Send failure reporting: SendHealth's hysteresis, driven with
        injected results and times -- no packet leaves the machine. */

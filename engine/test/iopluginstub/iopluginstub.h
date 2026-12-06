@@ -218,13 +218,13 @@ public:
     /** When set, name() returns this (e.g. "ArtNet", to load real show XML). */
     QString m_nameOverride;
     /** Per output line, its interface's "address/prefix" ("10.0.0.2/24"),
-     *  as a network plugin's: lineOnSameSubnet() finds the narrowest one
+     *  as a network plugin's: lineForUnicast() finds the narrowest one
      *  holding an address, lineNetwork() gives it back. Empty: no subnets
      *  (the default plugin's -1 / empty). */
     QStringList m_lineSubnets;
 
     /** @reimp from m_lineSubnets */
-    int lineOnSameSubnet(const QString &identity) const override;
+    int lineForUnicast(const QString &identity) const override;
     /** @reimp from m_lineSubnets */
     QString lineNetwork(quint32 line) const override
     { return m_lineSubnets.value(int(line)); }

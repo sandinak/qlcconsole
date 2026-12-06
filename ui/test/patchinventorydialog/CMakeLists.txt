@@ -13,6 +13,7 @@ target_include_directories(${module_name} PRIVATE
     ../../../engine/test/iopluginstub
     ../../../plugins/interfaces
     ../../src
+    ../../src/monitor
 )
 
 include_ui_header(${module_name})

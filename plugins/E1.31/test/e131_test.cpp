@@ -158,7 +158,7 @@ void E131_Test::pluginGroupsAProblemsUniverses()
     plugin.m_IOmapping.clear();
 }
 
-void E131_Test::lineOnSameSubnetFindsTheNodesNetwork()
+void E131_Test::lineForUnicastFindsTheNodesNetwork()
 {
     E131Plugin plugin;
     QNetworkAddressEntry wide, narrow;
@@ -174,12 +174,20 @@ void E131_Test::lineOnSameSubnetFindsTheNodesNetwork()
     plugin.m_IOmapping.clear();
     plugin.m_IOmapping << a << b;
 
-    QCOMPARE(plugin.lineOnSameSubnet("10.0.7.20"), 1);
-    QCOMPARE(plugin.lineOnSameSubnet("10.1.2.3"), 0);
-    QCOMPARE(plugin.lineOnSameSubnet("172.18.2.9"), -1);
-    QCOMPARE(plugin.lineOnSameSubnet("not an address"), -1);
+    QCOMPARE(plugin.lineForUnicast("10.0.7.20"), 1);
+    QCOMPARE(plugin.lineForUnicast("10.1.2.3"), 0);
+    QCOMPARE(plugin.lineForUnicast("172.18.2.9"), -1);
+    QCOMPARE(plugin.lineForUnicast("not an address"), -1);
     QCOMPARE(plugin.lineNetwork(1), QString("10.0.7.2/24"));
     QCOMPARE(plugin.lineNetwork(5), QString());
+
+    /* A saved show loads as it always did (review of F5, SHOULD 1): E1.31
+       has no lineOnSameSubnet(), so a line saved on a network that is now
+       a WireGuard tunnel stays pending rather than sending sACN over it. */
+    QCOMPARE(plugin.lineOnSameSubnet("10.0.7.20"), -1);
+    QVERIFY(E131Plugin::isTunnelInterface("utun2", false));
+    QVERIFY(E131Plugin::isTunnelInterface("wg0", false));
+    QVERIFY(!E131Plugin::isTunnelInterface("en0", false));
 
     plugin.m_IOmapping.clear();
 }

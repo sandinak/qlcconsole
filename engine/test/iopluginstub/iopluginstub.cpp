@@ -121,7 +121,7 @@ static bool stubV4(const QString &text, quint32 *v)
     return true;
 }
 
-int IOPluginStub::lineOnSameSubnet(const QString &identity) const
+int IOPluginStub::lineForUnicast(const QString &identity) const
 {
     quint32 ip = 0;
     if (!stubV4(identity, &ip))

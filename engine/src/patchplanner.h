@@ -30,6 +30,7 @@
 class Fixture;
 class Doc;
 class QLCFixtureMode;
+class OutputPatch;
 
 /** @addtogroup engine Engine
  * @{
@@ -168,15 +169,15 @@ public:
     /** Commit assignments through Doc::patchFixtures() -- all of them or
      *  none, so a block of patched fixtures can shift onto its own old
      *  channels. An assignment that leaves a patched fixture where it is
-     *  is skipped. For a network fixture
-     *  also points its universe's output at the fixture's IP, copying the
-     *  plugin and interface of an existing ArtNet/sACN universe when the
-     *  universe has none. A claimsPort assignment also writes its universe
-     *  onto that node port. Every universe the assignments put a fixture
-     *  on (moved or not) that a plot node carries and that has no output
-     *  yet goes out to that node (routeNodeOutputs(); nodeOutputsSet()).
+     *  is skipped. A claimsPort assignment also writes its universe
+     *  onto that node port. Outputs as outputPlans() says, worked out
+     *  before anything changes (so what the Patch dialog showed is what is
+     *  done): a moved network fixture's universe is unicast to the
+     *  fixture's IP, a universe on a plot node with no output yet to the
+     *  node's (nodeOutputsSet(), one undo in nodeOutputsUndo()).
      *  Returns how many were patched; anything that could
-     *  not be done is described in @p problems. */
+     *  not be done is described in @p problems (a network fixture's output
+     *  among them; a plot node's is the dialog's to say). */
     int apply(const QList<Assignment> &assignments, QStringList *problems = NULL);
 
     /*********************************************************************
@@ -270,11 +271,14 @@ public:
     /** Aim @p universe's output at @p ip, as each protocol does it: Art-Net
      *  "outputIP"; sACN unicast ("multicast" off, "ucastIP") -- E1.31 has no
      *  "outputIP". An Art-Net node already heard at @p ip (ArtPollReply) also
-     *  sets the Port-Address to one its ports listen on. A universe with no
-     *  Art-Net or sACN output borrows the plugin and interface of one that
-     *  has, else takes the Art-Net interface on @p ip's network. Returns
-     *  false (and says why in @p problem) when there is nothing to send it
-     *  with. */
+     *  sets the Port-Address to one its ports listen on. By the rules of
+     *  fixtureOutputPlan(): a universe with no output gets one on the
+     *  interface whose network holds @p ip (the protocol of another network
+     *  universe first, else Art-Net, else sACN); nothing is opened for an
+     *  empty, malformed or broadcast address or one no interface is on.
+     *  Returns false (and says why in @p problem) when nothing was aimed;
+     *  true too for an empty @p ip on a universe that already has a network
+     *  output (left as it is). */
     bool aimUniverseAt(quint32 universe, const QString &ip, QString *problem = NULL);
 
     /** What happens to @p universe's output when the patch puts it on a node
@@ -303,6 +307,13 @@ public:
         QString numbering;      //!< NodeOutputSets: "Art-Net 0:0:1", "sACN universe 2"
         QString note;           //!< NodeOutputSets: something to check on the node
         QString problem;        //!< otherwise: why it is left, and where to set it
+        quint32 universe = 0;   //!< the universe this is about
+        /** NodeOutputSets: the universe's own Art-Net/sACN output is
+         *  re-aimed (a network fixture's), rather than one opened. */
+        bool reaim = false;
+        /** A network fixture's IP decided it (its name), not a plot node:
+         *  then node is that name too. */
+        QString fixture;
     };
     /** What routeNodeOutputs() would do for @p universe. @p nodeHint /
      *  @p portHint: the node port the plan gives the universe
@@ -312,6 +323,29 @@ public:
      *  (QLCIOPlugin::lineOnSameSubnet()); never that network's broadcast
      *  or network address. */
     NodeOutputPlan nodeOutputPlan(quint32 universe, int nodeHint = -1, int portHint = -1) const;
+
+    /** What apply() does to the output of @p universe for a network fixture
+     *  (Art-Net, not WLED) at @p ip, called @p fixtureName: as for a node
+     *  (nodeOutputPlan()) -- a plain IPv4 unicast address in full, on the
+     *  interface whose network holds it, never that network's broadcast or
+     *  own address. A universe with an Art-Net/sACN output already is
+     *  re-aimed (reaim), unless that output's interface is not on the
+     *  fixture's network; one with any other output is left; one with
+     *  none gets one, on the protocol another network universe uses, else
+     *  Art-Net, else sACN. An empty @p ip opens nothing (NodeOutputNoIp). */
+    NodeOutputPlan fixtureOutputPlan(quint32 universe, const QString &ip, const QString &fixtureName) const;
+
+    /** What apply(@p assignments) does to outputs, one entry per universe
+     *  it sets or leaves with a reason, worked out the way apply() does:
+     *  only the assignments it will carry out (a mode it may not change,
+     *  or one already in place, is not moved), a node-port hint only where
+     *  it claims the port. A universe with a moved network fixture goes
+     *  to that fixture's IP (one IP per universe: two differing IPs aim at
+     *  neither); one whose network fixtures have no IP, or that has none,
+     *  goes to the plot node that carries it (nodeOutputPlan()); a WLED
+     *  fixture's universe is WLED's. The Patch dialog shows this before
+     *  Apply. */
+    QList<NodeOutputPlan> outputPlans(const QList<Assignment> &assignments) const;
 
     /** The plot's network is not decoration: a universe on a node port that
      *  has no output yet is sent to that node, as the node's protocol says
@@ -327,9 +361,9 @@ public:
     int routeNodeOutputs(const QList<quint32> &universes, QStringList *problems = NULL,
                          std::function<void()> *undo = NULL);
 
-    /** After apply(): how many universes it sent to their plot node
-     *  (routeNodeOutputs()), and the function that takes those outputs
-     *  away again (empty when none were set). */
+    /** After apply(): how many universes' outputs it set (to a plot node
+     *  or a network fixture's IP, opened or re-aimed), and the one function
+     *  that puts all of those outputs back (empty when none were set). */
     int nodeOutputsSet() const { return m_nodeOutputsSet; }
     std::function<void()> nodeOutputsUndo() const { return m_nodeOutputsUndo; }
 
@@ -402,6 +436,17 @@ public:
 private:
     Doc *m_doc;
     bool m_useProximity;
+    /** One undo for all of @p plans' NodeOutputSets: open each fresh output
+     *  (if the universe still has none) or re-aim it. */
+    int setOutputs(const QList<NodeOutputPlan> &plans, std::function<void()> *undo);
+    /** The shared half of nodeOutputPlan() / fixtureOutputPlan(): @p ip
+     *  checked and given a line of the first of @p plugins that has one on
+     *  its network (or @p existing's line, re-aimed). @p who names it in
+     *  problems, @p fixHere says where its IP is corrected. */
+    NodeOutputPlan unicastPlan(quint32 universe, const QString &ip, const QStringList &plugins,
+                               const QString &who, const QString &fixHere, int port,
+                               OutputPatch *existing) const;
+
     int m_nodeOutputsSet = 0;
     std::function<void()> m_nodeOutputsUndo;
 };

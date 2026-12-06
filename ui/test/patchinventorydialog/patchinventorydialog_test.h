@@ -64,6 +64,13 @@ private slots:
     void applyLeavesWhatItCannotAimAndSaysWhy();
     void applyNeverChangesAnOutputSomebodySet();
     void aHandEditedUniverseDropsTheProposedPort();
+    void aNetworkFixtureWithNoIpOpensNoOutput();
+    void aNetworkFixtureGoesOutOnItsOwnNetwork();
+    void aNetworkFixtureOffEveryInterfaceIsNeverSentTo();
+    void aMalformedOrBroadcastFixtureAddressIsNeverSentTo();
+    void aUniverseOnANetworkFixtureAndANodeShowsWhatApplyDoes();
+    void aRowApplyWillNotMoveSetsNoOutput();
+    void oneUndoOnThePlotTakesThePatchAndEveryOutput();
     void withNoNodesOnThePlotThereIsNothingToTick();
 
     // Re-addressing fixtures that are already patched

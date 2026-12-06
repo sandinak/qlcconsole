@@ -526,15 +526,24 @@ public:
      * as absent (see OutputPatch::isPending()) whenever a plugin has enough
      * of a notion of "subnet" to tell.
      *
-     * When more than one line's network holds the address (overlapping
-     * subnets), the line with the longest prefix -- the narrowest network
-     * -- is the one.
-     *
      * Returns the matching line index, or -1 if this plugin has no concept
      * of subnets (the default) or nothing here matches.
      */
     virtual int lineOnSameSubnet(const QString &identity) const
     { Q_UNUSED(identity) return -1; }
+
+    /**
+     * The output line to unicast to device @p address on (the Patch
+     * planner's): the line whose interface's network holds it -- the
+     * narrowest when networks overlap -- and never a VPN or other tunnel.
+     * Not lineOnSameSubnet(), which decides where a saved show's lines go
+     * when it loads and keeps its own rule.
+     *
+     * Returns -1 if this plugin has no concept of subnets (the default) or
+     * nothing here matches.
+     */
+    virtual int lineForUnicast(const QString &address) const
+    { Q_UNUSED(address) return -1; }
 
     /**
      * The address and prefix length of output @p line's interface, as
