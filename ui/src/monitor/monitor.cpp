@@ -7751,7 +7751,10 @@ void Monitor::setupFirstSteps()
     connect(m_doc, &Doc::fixtureAdded, this, [this](quint32) { refreshFirstSteps(); });
     connect(m_doc, &Doc::fixtureRemoved, this, [this](quint32) { refreshFirstSteps(); });
     connect(m_doc, &Doc::loaded, this, [this]() { refreshFirstSteps(); });
-    refreshFirstSteps();
+    /* Hidden until the first idle moment: what is put on the plot while the
+       window is being built is not "empty". */
+    m_firstSteps->hide();
+    QTimer::singleShot(0, this, [this]() { refreshFirstSteps(); });
 }
 
 void Monitor::refreshFirstSteps()

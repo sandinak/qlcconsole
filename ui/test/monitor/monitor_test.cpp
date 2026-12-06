@@ -16763,6 +16763,7 @@ void Monitor_Test::anEmptyPlotOffersItsFirstStepsAsButtons()
     InventoryRig rig;
     QVERIFY(rig.build(m_doc));
     rig.parent.show();
+    QCoreApplication::processEvents();      // the bar decides at the first idle moment
     QVERIFY(rig.mon->m_firstSteps != nullptr);
     QVERIFY(rig.mon->m_firstSteps->isVisibleTo(rig.mon));
     for (const char *name : { "firstStepAddInventory", "firstStepAddTruss",
