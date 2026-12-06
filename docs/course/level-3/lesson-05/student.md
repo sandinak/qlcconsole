@@ -104,6 +104,13 @@ wants the cue, or a section's edge to where the section really starts: the
 time changes in the Show Tree, because that is where it lives. Play the
 Show and the cues go at their ticks; no DAW needed.
 
+The same layout is calling practice. **Rehearse…** (the Play chip's ▾ on
+the Shows tab) plays the song and calls each cue the way a stage manager
+would: *Standby*, then *GO*. You press GO on the call, and each press is
+marked early, on time, late or missed. Nothing reaches the rig while it
+runs. The report at the end is your score for the song: copy it or save it
+as CSV for your teacher.
+
 ## One GO
 
 Whichever way a GO arrives, it is the same GO: the key, the Run tab's
