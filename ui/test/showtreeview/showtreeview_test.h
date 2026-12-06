@@ -152,6 +152,7 @@ private slots:
     void tidyRepeatsFromTheListPage();
     void duplicateInATrackingListOffersAddCue();
     void trackedRepeatsShots();
+    void layerPageFitsAShortScreen();
 
     // R2: palettes in the Library; R3: the Looks section
     void anEffectMadeInBuildIsInTheLibraryAtOnce();

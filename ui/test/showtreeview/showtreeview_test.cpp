@@ -5608,6 +5608,46 @@ void ShowTreeView_Test::duplicateInATrackingListOffersAddCue()
     QCOMPARE(st->cueList(plain)->cues.at(1).layers.count(), 1);
 }
 
+/* UX-34: the layer page (with a "Blue = tracked from 1" row, which wraps)
+   must not make the window taller than a 640 px screen: the inspector
+   scrolls instead. It was 808 at 1024x640 (777 before). */
+void ShowTreeView_Test::layerPageFitsAShortScreen()
+{
+    FixtureGroup *steps = group("Steps", 0, 2);
+    const quint32 full = dimmer(255, "Full");
+    const quint32 blue = colour(Qt::blue, "Blue");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Dance Hysteria"), "Everybody Scream");
+    const quint32 c1 = st->addCue(list, -1, "Curtain");
+    const quint32 c2 = st->addCue(list, 0, "Ahhs");
+    const quint32 s1 = st->addLayer(c1, groupTarget(steps->id()));
+    st->setLayerLook(c1, s1, st->lookForPalette(blue));
+    st->setLayerLook(c1, s1, st->lookForPalette(full));
+    const quint32 s2 = st->addLayer(c2, groupTarget(steps->id()));
+    st->setLayerLook(c2, s2, st->lookForPalette(blue));
+    st->setLayerLook(c2, s2, st->lookForPalette(full));
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1024, 640);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    for (const quint32 cue : { c1, c2 })
+    {
+        QVERIFY(view.selectNode(cue));
+        QVERIFY(view.selectNode(cue == c1 ? s1 : s2, cue));
+        for (int i = 0; i < 5; ++i)
+            QCoreApplication::processEvents();
+        QString why = QString("window wants %1 px tall; inspector wants %2").arg(view.minimumSizeHint().height())
+                          .arg(view.m_pages->minimumSizeHint().height());
+        for (QWidget *a = view.m_pages; a != nullptr && a->parentWidget() != nullptr; a = a->parentWidget())
+            why += QString("; %1 %2").arg(a->metaObject()->className()).arg(a->minimumSizeHint().height());
+        for (int i = 0; i < view.m_pages->count(); ++i)
+            why += QString("; page%1 %2").arg(i).arg(view.m_pages->widget(i)->minimumSizeHint().height());
+        for (QWidget *c : view.m_layerPage->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+            why += QString("; L:%1/%2 %3").arg(c->metaObject()->className(), c->objectName()).arg(c->minimumSizeHint().height());
+        QVERIFY2(view.minimumSizeHint().height() <= 640, qPrintable(why));
+    }
+}
+
 /* Pictures of a cue that sets a value again to what tracks in: its layer
    page, the tree, and the list page, at three sizes, when QLC_SHOT_DIR is
    set (prefix QLC_SHOT_PREFIX, "after" by default). Only what the tab had
