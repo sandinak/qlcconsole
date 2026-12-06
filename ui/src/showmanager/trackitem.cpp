@@ -582,8 +582,16 @@ void TrackItem::setHasMedia(bool has)
        wide enough for "Operate" and its arrow at the header's text size */
     if (has)
     {
-        *m_intensityRegion = QRectF(14.0, 30.0, 52.0, 9.0);
-        m_modeRegion = QRectF(70.0, 27.0, TRACK_WIDTH - 78.0, 18.0);
+        // Sized from the header font: the widest mode label, its left pad
+        // and the arrow (22 px), whatever font the platform brings.
+        const QFontMetrics fm(m_font);
+        int widest = 0;
+        for (Track::PlayMode m : {Track::PlayBuild, Track::PlayTrain, Track::PlayOperate})
+            widest = qMax(widest, fm.horizontalAdvance(playModeLabel(m)));
+        const qreal w = qBound(TRACK_WIDTH - 78.0, qreal(widest + 22), qreal(TRACK_WIDTH - 54.0));
+        const qreal left = TRACK_WIDTH - 8.0 - w;
+        *m_intensityRegion = QRectF(14.0, 30.0, left - 18.0, 9.0);
+        m_modeRegion = QRectF(left, 27.0, w, 18.0);
     }
     else
     {

@@ -33,7 +33,7 @@ class QXmlStreamReader;
  * @{
  */
 
-class Video final : public Function
+class QLC_ENGINE_EXPORT Video final : public Function
 {
     Q_OBJECT
     Q_DISABLE_COPY(Video)
