@@ -258,12 +258,14 @@ void ShowTreeSectionsUi_Test::theListPageSuggestsAScheme()
     // + Section is never greyed: with no scheme it sets one first.
     QVERIFY(add->isEnabled());
     QVERIFY(!add->toolTip().isEmpty());
-    const QString shots = QString::fromLocal8Bit(qgetenv("QLC_SECHINT_SHOTS"));
+    QString shots = QString::fromLocal8Bit(qgetenv("QLC_SECHINT_SHOTS"));
+    if (shots.isEmpty() && !qEnvironmentVariableIsEmpty("QLC_SHOT_DIR"))
+        shots = qEnvironmentVariable("QLC_SHOT_DIR");
     auto shoot = [&](const QString &name) {
         if (shots.isEmpty())
             return;
         QDir().mkpath(shots);
-        for (const QSize &sz : { QSize(700, 500), QSize(1000, 700), QSize(1400, 900) })
+        for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
         {
             view.resize(sz);
             QTest::qWait(50);
