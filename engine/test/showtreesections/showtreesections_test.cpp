@@ -388,13 +388,39 @@ void ShowTreeSections_Test::mergeKeepsACueOnlyStart()
  * The controller
  ****************************************************************************/
 
+void ShowTreeSections_Test::controllerSongsByDefault()
+{
+    ShowTreeController *st = m_doc->showTree();
+    // What a person makes (+ Production, `production "x"`) is songs by default.
+    const quint32 prod = st->addProduction("Show", Numbering::ShowPartIteration);
+    const quint32 list = st->addCueList(prod, "Show");
+    QCOMPARE(st->numbering(prod), Numbering::ShowPartIteration);
+
+    // The first cue of an empty list is 0.0.1, so the first song is 1.x.x, not 2.
+    const quint32 c = st->addCue(list, -1, "Setup");
+    QCOMPARE(st->cue(c)->number, QString("0.0.1"));
+    const quint32 song = st->addSection(list, "Opener");
+    QCOMPARE(st->cue(song)->number, QString("1.0.1"));
+    QCOMPARE(st->cue(st->addSection(list, "Second"))->number, QString("2.0.1"));
+
+    // A show saved with no scheme: + Section sets one in the same undo step.
+    const quint32 old = st->addProduction("Old");
+    const quint32 oldList = st->addCueList(old, "Old");
+    QCOMPARE(st->numbering(old), Numbering::None);
+    const quint32 head = st->addSection(oldList, "Song");
+    QVERIFY(head != invalidId());
+    QCOMPARE(st->numbering(old), Numbering::ShowPartIteration);
+    QVERIFY(st->undo());
+    QCOMPARE(st->numbering(old), Numbering::None);
+    QVERIFY(st->cueList(oldList)->cues.isEmpty());
+}
+
 void ShowTreeSections_Test::controllerSectionsAndBlock()
 {
     ShowTreeController *st = m_doc->showTree();
     const quint32 prod = st->addProduction("Show");
     const quint32 list = st->addCueList(prod, "Show");
     QVERIFY(st->sections(list).isEmpty());
-    QVERIFY(st->addSection(list, "Preshow") == invalidId());    // None: no sections
     QVERIFY(st->setNumbering(prod, Numbering::ShowPartIteration));
     QVERIFY(!st->setNumbering(prod, Numbering::ShowPartIteration));     // no change, no step
     QCOMPARE(st->numbering(prod), Numbering::ShowPartIteration);

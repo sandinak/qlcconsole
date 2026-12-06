@@ -372,8 +372,12 @@ public:
      *  when nothing else has GO: no production is current and the show's
      *  main cue list isn't another chaser. So a first production plays
      *  without a trip to Make current, and adding one never takes GO from
-     *  a production (or a plain chaser) the operator chose. */
-    quint32 addProduction(const QString &name);
+     *  a production (or a plain chaser) the operator chose.
+     *  @a numbering: how its cues are numbered (and so its song sections).
+     *  What a person makes (+ Production, `production "x"`) passes
+     *  ShowPartIteration, the default for songs; code that builds a show
+     *  from parts keeps None. */
+    quint32 addProduction(const QString &name, ShowTree::Numbering numbering = ShowTree::Numbering::None);
     /** A new cue list: **Tracking**, the point of the tab -- the same from
      *  + Cue list and from `list "name"`. Only an imported chaser starts
      *  Non-tracking (D12, importChaser()), so it plays as it did. */

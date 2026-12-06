@@ -46,6 +46,7 @@ private slots:
     void mergeKeepsACueOnlyStart();
 
     // The controller
+    void controllerSongsByDefault();
     void controllerSectionsAndBlock();
     void mergeInTheShowPlaysEveryList();
     void sectionsSaveAndLoad();

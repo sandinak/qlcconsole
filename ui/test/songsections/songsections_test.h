@@ -37,6 +37,7 @@ private slots:
     void theSectionPageNamesAndBlocks();
     void theProductionPageSuggestsAScheme();
     void theListPageSuggestsAScheme();
+    void plusSectionSetsTheSchemeInOneStep();
     void mergeThenRunShowsEverySection();
     void runningOrderReordersTheRun();
     void timecodeAnchorsOnThePages();

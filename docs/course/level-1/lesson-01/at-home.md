@@ -49,9 +49,9 @@ file.
 
    | Cue | When (words or time) | What should the audience feel? | Lights (group: colour, level) |
    |---|---|---|---|
-   | 1.0.0 | | | |
    | 1.0.1 | | | |
    | 1.0.2 | | | |
+   | 1.0.3 | | | |
 
    Use our groups (Steps, or US, CS and DS on their own; StepTops,
    TrussC-RGB, TrussW-RGB, Truss-Spots, USTs, AT-W-ALL, AT-Spots,

@@ -255,14 +255,17 @@ void ShowTreeSectionsUi_Test::theListPageSuggestsAScheme()
     QVERIFY(hint != nullptr && add != nullptr);
     QVERIFY(!hint->isHidden());
     QVERIFY(hint->text().contains("Show.Part.Iteration"));
-    QVERIFY(!add->isEnabled());
+    // + Section is never greyed: with no scheme it sets one first.
+    QVERIFY(add->isEnabled());
     QVERIFY(!add->toolTip().isEmpty());
-    const QString shots = QString::fromLocal8Bit(qgetenv("QLC_SECHINT_SHOTS"));
+    QString shots = QString::fromLocal8Bit(qgetenv("QLC_SECHINT_SHOTS"));
+    if (shots.isEmpty() && !qEnvironmentVariableIsEmpty("QLC_SHOT_DIR"))
+        shots = qEnvironmentVariable("QLC_SHOT_DIR");
     auto shoot = [&](const QString &name) {
         if (shots.isEmpty())
             return;
         QDir().mkpath(shots);
-        for (const QSize &sz : { QSize(700, 500), QSize(1000, 700), QSize(1400, 900) })
+        for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
         {
             view.resize(sz);
             QTest::qWait(50);
@@ -292,6 +295,30 @@ void ShowTreeSectionsUi_Test::theListPageSuggestsAScheme()
     shoot("nosuggest");
     emit hint->linkActivated("production");
     QCOMPARE(view.currentId(), lone);
+}
+
+/* + Section on an older show (no scheme) works at once: the scheme is set in the
+   same undo step and the section is song 1; a new production starts with it. */
+void ShowTreeSectionsUi_Test::plusSectionSetsTheSchemeInOneStep()
+{
+    const QList<quint32> ids = twoSongs();
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeView view(nullptr, m_doc);
+    view.reload();
+    QVERIFY(view.selectNode(ids[1]));
+    QCOMPARE(st->numbering(m_production), Numbering::None);
+    const quint32 head = view.newSection("Closer", false);
+    QVERIFY(head != invalidId());
+    QCOMPARE(st->numbering(m_production), Numbering::ShowPartIteration);
+    QVERIFY(st->undo());
+    QCOMPARE(st->numbering(m_production), Numbering::None);
+    QVERIFY(st->cue(head) == nullptr);
+
+    // A production a person makes (the command line's) starts on S.P.I.
+    QVERIFY(view.runCommand("production \"New show\""));
+    QVERIFY(!st->productions().isEmpty());
+    QCOMPARE(st->productions().last().name, QString("New show"));
+    QCOMPARE(st->productions().last().numbering, Numbering::ShowPartIteration);
 }
 
 /* The user's case: a list per song, and GO / Run played only the first.

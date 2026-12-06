@@ -240,9 +240,10 @@ void ShowTreeView::updateListSectionHint(quint32 listId)
     const CueList *list = m_st->cueList(listId, &pid);
     const Production *p = list == nullptr ? nullptr : m_st->production(pid);
     const bool none = p != nullptr && !list->looks && !list->isSubCues() && p->numbering == Numbering::None;
-    m_listAddSection->setEnabled(!none);
+    // Always enabled: with no scheme yet the first section sets Show.Part.Iteration.
+    m_listAddSection->setEnabled(true);
     m_listAddSection->setToolTip(none
-        ? tr("Song sections need a numbering scheme: set Numbering on the production's page")
+        ? tr("A new song section: sets the numbering to Show.Part.Iteration first")
         : tr("A new song section at the end, its first cue numbered to the show's "
              "scheme (with free numbers: from the selected cue)"));
     QString text;
@@ -349,12 +350,13 @@ quint32 ShowTreeView::newSection(const QString &name, bool ask)
     if (listId == invalidId() || m_st->isLooks(listId))
         return invalidId();
     const Numbering scheme = m_st->listNumbering(listId);
-    if (scheme == Numbering::None)
+    const CueList *cl = m_st->cueList(listId);
+    if (scheme == Numbering::None && (cl == nullptr || cl->isSubCues()))
     {
-        m_hint->setText(tr("Pick how the show numbers its cues first (the production's Numbering): sections "
-                           "follow it."));
+        m_hint->setText(tr("A sub-cue list has no song sections."));
         return invalidId();
     }
+    // No scheme yet: addSection() sets Show.Part.Iteration in the same step.
     QString n = name;
     if (ask && n.isEmpty())
     {

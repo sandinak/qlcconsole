@@ -55,7 +55,7 @@ Say the word, point at it on the projector, use it in a sentence.
 | Min | Part | What happens |
 |---|---|---|
 | 0–10 | **Design idea** (no computers) | Reading a song |
-| 10–20 | **Teacher demo** (projector) | Build cue 1.0.0 live; the class calls the steps |
+| 10–20 | **Teacher demo** (projector) | Build cue 1.0.1 live; the class calls the steps |
 | 20–40 | **Hands-on** (pairs/triads, roles) | Handout Part 2, steps 1–15 |
 | 40–45 | **Check / share** | Two groups GO their cues for the class |
 | 45–50 | **Exit ticket** | On paper |
@@ -67,7 +67,7 @@ Say the word, point at it on the projector, use it in a sentence.
    "when they started", "the chorus — it got big".
 2. Name them: those moments are **cues**. The whole song's cues in order is
    a **cue list**. GO plays one list, so a show has one, and each song is a
-   **section** of it, found by the first number (1.0.0 song 1, 2.0.0
+   **section** of it, found by the first number (1.x.x song 1, 2.x.x
    song 2). The list and its settings sit in the **production**.
 3. For each moment ask *what should the audience feel?* and *which lights
    could say that?* Point at the Rig Overview: the cyc (the back wall), the
@@ -86,12 +86,12 @@ because we can.
 On the projector, with the class telling you what to click next (have the
 handout up so they can read ahead):
 
-1. **+ Production** → `Spring Show`; **+ Cue List** → `01-Everybody Scream`. Point
-   out the **⇢** under **M** beside it (hover: a tracking list) and that the `01` numbers the cues 1.0.0, 1.0.1…
+1. **+ Production** → `Spring Show`; **+ Cue List** → `Spring Show`, then **+ Section** → `Everybody Scream`. Point
+   out the **⇢** under **M** beside the list (hover: a tracking list) and that the section's first number numbers the cues 1.0.1, 1.0.2…
 2. **+ Cue** → type `Pose`, Return.
 3. Library → **All → Groups → Trusses → TrussC-RGB**: drag it onto the
    dashed box under **Layers**. Read the note in the top bar (just left of **Stop All**) aloud while dragging
-   (*"a new layer on TrussC-RGB in 1.0.0 Pose"*). "A **layer** is one group
+   (*"a new layer on TrussC-RGB in 1.0.1 Pose"*). "A **layer** is one group
    doing one thing in this cue."
 4. **Blue** then **Full** onto the row. Watch the cyc turn blue.
 5. **Why a level too?** Undo (⌘Z) the Full: the cyc stays blue — these
@@ -100,9 +100,9 @@ handout up so they can read ahead):
    and the level is a design choice anyway — always set both.* Redo
    (⇧⌘Z).
 6. **+ Cue** → `Verse`. Point at the grey row: **⤳ TrussC-RGB … tracked
-   from 1.0.0 Pose**. "Lights stay on until you change them. That's
+   from 1.0.1 Pose**. "Lights stay on until you change them. That's
    **tracking**. We'll learn much more about it in Level 2." In the tree
-   the same row is grey with only **1.0.0** beside it, and the cue's row
+   the same row is grey with only **1.0.1** beside it, and the cue's row
    has **1** under **T** (Tracks in); hovering either shows what it carries.
 
 Stop there; the students build the rest.
@@ -112,7 +112,7 @@ Stop there; the students build the rest.
 - Groups of 2–3 with **Driver / Navigator / Designer** roles; switch after
   each cue (handout says when).
 - Students without a laptop: the **design station** — the cue sheet for
-  extension cue 1.0.3 *Button* (what is the final hit?), then swap.
+  extension cue 1.0.4 *Button* (what is the final hit?), then swap.
 - Walk the room with the finish picture in mind
   (`images/lesson-1-1/rig-chorus.png`).
 
@@ -123,7 +123,7 @@ Stop there; the students build the rest.
 | **+ Cue List** asks nothing / does nothing | The production isn't selected | "Click Spring Show first." |
 | A layer in the wrong cue | Dropped while another cue was selected | "Undo, click the right cue, drop again." |
 | Stage stays dark | No cue selected (the stage shows the selected cue in Design), or the Rig Overview's **Live** is off | "Click your cue in the tree." |
-| Cue numbers 1.0.0.5 or similar | + Cue pressed with an earlier cue selected: the new cue goes in after it, as a **point cue** | "Drag it below the last cue: it takes the next number." (Lesson 1.5's extension covers point cues and renumbering.) |
+| Cue numbers 1.0.1.5 or similar | + Cue pressed with an earlier cue selected: the new cue goes in after it, as a **point cue** | "Drag it below the last cue: it takes the next number." (Lesson 1.5's extension covers point cues and renumbering.) |
 | A line at the top: *GO played in Design…* **Switch to Operate** | The first GO in Design, once a session | "Close it with ×. Operate comes in Lesson 1.5; today we build." |
 | GO does nothing in the Run tab | The list has no cues yet, or the Run tab shows "No main cue list" | "Add a cue (+ Cue) and go back to Run." |
 | Footer says **No outputs: preview only** | Expected: the show has no outputs | "That's because it isn't plugged into real lights — on purpose. Red down there would mean a real problem." |
@@ -134,7 +134,7 @@ Stop there; the students build the rest.
 - "Why is the cyc still blue in the verse? You didn't put it there."
   (*It tracked from Pose.*)
 - "If the director says *I can't see faces in the verse*, which cue do
-  you change?" (*1.0.1 Verse.*)
+  you change?" (*1.0.2 Verse.*)
 
 ## 5. Share (5 min)
 

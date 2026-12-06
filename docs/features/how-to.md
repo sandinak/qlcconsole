@@ -119,14 +119,16 @@ the groups and palettes you just made.
 Why: a song's cues are easier to run and to change when they are numbered
 by section and track from one to the next.
 
-1. One cue list per song; a leading number in its name numbers its cues
-   (`01-Opener` gives 1.0.0, 1.0.1…).
+1. One cue list for the whole show; **+ Cue List**, then **+ Section** for
+   each song: its first cue is 1.0.1, the next song's 2.0.1, and so on.
+   GO plays one list, so a list per song plays only its first song
+   ([Songs and sections](show-tree.md#songs-and-sections)).
 2. Add the cues in order, each changing only what changes
    ([Tracking](show-tree.md#tracking)).
 3. Give each cue its fade, and a follow where one cue should run on from
    the last by itself ([Setting looks](show-tree.md#setting-looks)).
-4. Mark the song's sections (verse, chorus) so cues are numbered and found
-   by them ([Songs and sections](show-tree.md#songs-and-sections)).
+4. Name the song's sections (a verse, a chorus) the same way: the cue
+   numbers' second and third places ([Songs and sections](show-tree.md#songs-and-sections)).
 5. Add notes and the calling script for the stage manager
    ([Cue sheets, the calling script and notes](show-tree.md#the-calling-script)).
 6. Play the list from the **Run** tab and fix what you see.

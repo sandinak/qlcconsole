@@ -29,8 +29,8 @@ Today's three cues are the first three rows of a song map.
 
 | Word | Means |
 |---|---|
-| **Cue** | A planned lighting change, tied to a moment in the song. Each cue has a number (1.0.0, 1.0.1…) and a name. |
-| **Cue list** | The show's cues, in order. GO plays one list, so each song is a **section** of it: 1.0.0 is song 1, 2.0.0 song 2. |
+| **Cue** | A planned lighting change, tied to a moment in the song. Each cue has a number (1.0.1, 1.0.2…) and a name. |
+| **Cue list** | The show's cues, in order. GO plays one list, so each song is a **section** of it: the first number is the song: 1.x.x is song 1, 2.x.x song 2. |
 | **Production** | The whole show: every cue list in it. |
 | **Group** | A named set of lights that are always used together, like *Steps* or *TrussC-RGB*. |
 | **Our group names** | **Trusses** are the four upright trusses across the back. **TrussC-RGB** is the colour (RGB) pixels of the truss boxes that light the **C**yc; **TrussW-RGB** is the ones that **W**ash out over the stage. **Steps** is the LED strips on the front of each riser step (rows **US**, **CS** and **DS**), and **StepTops** is the bars on top of the steps. |
@@ -52,9 +52,9 @@ Fill in the **Why** column: what should the audience feel at each moment?
 
 | Cue | When | Why (feel) | Lights |
 |---|---|---|---|
-| 1.0.0 Pose | Before the first note | | TrussC-RGB: Blue, Full |
-| 1.0.1 Verse | First words | | StepTops: Warm White, 75% |
-| 1.0.2 Chorus | First chorus | | Steps: Magenta, Full |
+| 1.0.1 Pose | Before the first note | | TrussC-RGB: Blue, Full |
+| 1.0.2 Verse | First words | | StepTops: Warm White, 75% |
+| 1.0.3 Chorus | First chorus | | Steps: Magenta, Full |
 
 ## Part 2 — Build it (at the laptop)
 
@@ -92,15 +92,20 @@ later), and **(6)** the tabs.
 
 5. Click **+ Production**, type `Spring Show` and click **OK**.
    - *You should see:* **Spring Show** in the tree, selected.
-6. Click **+ Cue List**, type `01-Everybody Scream` and click **OK**.
-   - *You should see:* **01-Everybody Scream** under Spring Show, marked
-     *Tracking*. The `01` sets its cue numbers to start at **1.0.0**.
+6. Click **+ Cue List**, type `Spring Show` and click **OK**. The show is
+   one list; each song is a section of it.
+   - *You should see:* **Spring Show** (the list) under the production,
+     marked *Tracking*.
+   Then, with the list selected, click **+ Section**, type
+   `Everybody Scream` and click **OK**.
+   - *You should see:* a header **1 — Everybody Scream** with its first
+     cue, **1.0.1**, under it.
 
-### Cue 1.0.0 — Pose
+### Cue 1.0.1 — Pose
 
-7. Click **+ Cue**. The **Name** box on the page is ready for typing, so
-   type `Pose` and press **Return**.
-   - *You should see:* **1.0.0 Pose** in the tree.
+7. Click the cue **1.0.1** under the header. Its **Name** box on the page
+   is ready for typing, so type `Pose` and press **Return**.
+   - *You should see:* **1.0.1 Pose** in the tree.
 
 ![A new cue](../../images/lesson-1-1/new-cue.png)
 
@@ -111,7 +116,7 @@ later), and **(6)** the tabs.
 8. In the Library, open **All → Groups → Trusses** and drag **TrussC-RGB**
    onto the dashed box under **Layers** (3).
    - While you drag, the note in the top bar, just left of **Stop All**,
-     reads *"a new layer on TrussC-RGB in 1.0.0 Pose"*. It tells you
+     reads *"a new layer on TrussC-RGB in 1.0.1 Pose"*. It tells you
      where a drop will land, so read it before you let go.
    - *You should see:* a **TrussC-RGB** row under Layers.
 
@@ -135,11 +140,11 @@ later), and **(6)** the tabs.
    dark with a colour alone. The level is also part of your design, so
    choose it deliberately.
 
-### Cue 1.0.1 — Verse
+### Cue 1.0.2 — Verse
 
 10. Click **+ Cue**, type `Verse` and press **Return**.
-   - *You should see:* **1.0.1 Verse**, and on its page a grey row,
-     **⤳ TrussC-RGB … tracked from 1.0.0 Pose**. The cyc stays blue
+   - *You should see:* **1.0.2 Verse**, and on its page a grey row,
+     **⤳ TrussC-RGB … tracked from 1.0.1 Pose**. The cyc stays blue
      because it tracks: lights hold their state until a cue changes them.
 11. From **Groups → Steps**, drag **StepTops** onto the drop area, then
     drag **Warm White** and **75%** onto the **StepTops** row.
@@ -150,12 +155,12 @@ later), and **(6)** the tabs.
 
    **(1)** the cyc, tracked from Pose (in grey), **(2)** your new layer,
    and **(3)** the same grey row in the tree. The tree keeps it short: the
-   row shows only the cue it came from, **1.0.0**, and the cue's own row
+   row shows only the cue it came from, **1.0.1**, and the cue's own row
    has **1** under **S** (Sets: set in this cue) and **1** under **T**
    (Tracks in). Hold the
    pointer over either one to see the colour and level it carries.
 
-### Cue 1.0.2 — Chorus
+### Cue 1.0.3 — Chorus
 
 12. Click **+ Cue**, type `Chorus` and press **Return**.
 13. From **Groups → Steps**, drag **Steps** onto the drop area, then drag
@@ -202,7 +207,7 @@ show, so there's nothing to choose.
 
 ## Done early? (Extension)
 
-1. Make the **cyc go magenta in the chorus** as well. Click **1.0.2
+1. Make the **cyc go magenta in the chorus** as well. Click **1.0.3
    Chorus**, click the grey **TrussC-RGB** row, and on its Colour row use
    **⋯ → Set in This Cue → Magenta**. In the tree, TrussC-RGB is now a
    layer of the chorus itself rather than a tracked one.
@@ -212,7 +217,7 @@ show, so there's nothing to choose.
 
    ```
    production "Spring Show"
-   list "01-Everybody Scream"
+   list "Spring Show"
    cue + "Pose"
    TrussC-RGB colour Blue dimmer Full
    cue + "Verse"
@@ -222,6 +227,7 @@ show, so there's nothing to choose.
    ```
 
    Names with spaces go in quotes, and `dimmer 75` finds the palette
-   **75%**.
-3. Add a fourth cue, **1.0.3 Button**, for the final hit of the song (the
+   **75%**. Typed with no section, the cues number 0.0.1, 0.0.2 and 0.0.3
+   (the show's setup part); the song's 1.0.x numbers come from **+ Section**.
+3. Add a fourth cue, **1.0.4 Button**, for the final hit of the song (the
    **button**). What would you light, and how?

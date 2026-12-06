@@ -234,7 +234,7 @@ quint32 ShowTreeView::newHere()
         QStringList taken;
         for (const Production &p : m_st->productions())
             taken << p.name;
-        made = m_st->addProduction(freeName(tr("Show"), taken));
+        made = m_st->addProduction(freeName(tr("Show"), taken), Numbering::ShowPartIteration);
         break;
     }
     case NewHerePlan::CueList:
