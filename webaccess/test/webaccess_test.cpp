@@ -4360,11 +4360,14 @@ void WebAccess_Test::aPhoneLiftActsWhileTheMainThreadIsBusy()
     // Finished as a let-go and a disarm, never a lapse; the next press counts.
     QTRY_VERIFY(!k->isSpotterHeld(sl));
     QTRY_VERIFY(!k->isSpotterArmed(sl));
+    /* The atomics say so at once; the log is the main thread's, once it
+       has caught up with what the network thread posted and the phone sent. */
+    auto log = [k]() { return k->hazardLog().join(QLatin1Char('\n')); };
+    QTRY_VERIFY2(log().contains(QStringLiteral("SL pyro phone let go")) && log().contains(QStringLiteral("disarmed")),
+                 qPrintable(log()));
+    QTest::qWait(OutputRuleKeeper::kSpotterBeatMs);
+    QVERIFY2(!log().contains(QStringLiteral("lost")), qPrintable(log()));
     QVERIFY(!k->spotterMustLetGo(sl));
-    const QString log = k->hazardLog().join(QLatin1Char('\n'));
-    QVERIFY2(log.contains(QStringLiteral("SL pyro phone let go")) && log.contains(QStringLiteral("disarmed"))
-                 && !log.contains(QStringLiteral("lost")),
-             qPrintable(log));
     phone.send(QStringLiteral("QLC+SPOT|hold|1"));
     phone.beat(true, true);
     QTRY_VERIFY(k->isSpotterHeld(sl));
