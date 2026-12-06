@@ -167,7 +167,14 @@ opens on a proposal, which you review and edit before anything changes:
   the outputs away with the patch. The result is an ordinary output in
   **Connections ▸ Devices**, where you change it.
 - A **Network** fixture gets a universe of its own at its IP (unicast);
-  fixtures behind one IP share it.
+  fixtures behind one IP share it. Its universe goes out by the same rules
+  as a node's: to its IP, on the interface whose network holds it, and
+  only for a plain IPv4 device address. A fixture with no IP, or one no
+  interface here is on, gets no output (the summary says so: give it an IP
+  or set the output in **Connections ▸ Devices**). If a node on the plot
+  carries the same universe, the fixture's own IP wins and the summary
+  says the node is on it too; a network fixture with no IP on a node's
+  universe is reached through the node.
 - **"Place selected at universe / address … in order …"** puts the
   selected rows — or all of them — where you say, in one **addressing
   order**, the same every time: **by name** (numbers count as numbers, so
