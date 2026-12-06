@@ -77,6 +77,9 @@ public:
     qreal tickX(quint32 cueId) const;
     /** Where band @a index (clipLayout().bands) starts, in the item. */
     qreal bandX(int index) const;
+    /** Tick @a index's tooltip: the cue, its time and what kind of tick it
+     *  is ("Counted from Verse 1", "Anchor", "Skipped tonight"). */
+    QString tickTip(int index) const;
     /** The item's x of timeline time @a ms, and back. */
     qreal xOf(qint32 ms) const;
     qint32 msAt(qreal x) const;

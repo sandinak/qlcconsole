@@ -324,7 +324,8 @@ solid edge when the section has a start of its own, dotted when it is
 just its first cue); a tick per timed cue with its number under it (a
 dashed tick counts from its section or an anchor, a diamond marks an
 anchor cue, a grey tick is skipped). Hover a tick for the cue's name and
-time, and what it counts from.
+time, and its kind in words: *Counted from Verse 1 (+0:02.5)*, *Anchor*,
+*Skipped tonight*, or *A time of its own*.
 
 **Changing times on the clip** (Design only; each one ⌘Z on the Shows
 tab, which takes back clip changes and timeline changes in the order you

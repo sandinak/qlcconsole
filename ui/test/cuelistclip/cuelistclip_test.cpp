@@ -101,6 +101,46 @@ quint32 CueListClip_Test::makeList(const QString &name, int cues, const QList<in
     return list;
 }
 
+quint32 CueListClip_Test::makeSong(int skipIndex, int untimedIndex)
+{
+    ShowTreeController *st = m_doc->showTree();
+    st->setNumbering(m_prod, Numbering::ShowPartIteration);
+    const quint32 list = st->addCueList(m_prod, "Everybody Scream");
+    const QStringList numbers = { "1.0.1", "1.0.2", "1.0.3", "2.0.1", "2.0.2", "3.0.1", "3.0.2", "3.0.3" };
+    const QStringList names = { "Pre-set", "Lights up", "Verse wash", "Chorus hit", "Strobe chase",
+                                "Bridge", "Build", "Blackout" };
+    const QList<int> times = { 1000, 3000, 7500, 14000, 18500, 26000, 29000, 34000 };
+    m_cues.clear();
+    for (int i = 0; i < numbers.count(); ++i)
+    {
+        const quint32 id = st->addCue(list, i - 1, names.at(i));
+        Cue c = *st->cue(id);
+        c.number = numbers.at(i);
+        st->setCue(c);
+        if (i != untimedIndex)
+            st->setCueTimecode(id, times.at(i));
+        m_cues << id;
+    }
+    QList<Section> secs = st->sections(list);
+    const QStringList songNames = { "Verse 1", "Chorus 1", "Bridge" };
+    for (int i = 0; i < secs.count() && i < songNames.count(); ++i)
+        st->setSectionName(list, secs.at(i), songNames.at(i));
+    secs = st->sections(list);
+    st->setSectionStart(list, secs.at(0), 500);
+    st->setSectionStart(list, secs.at(1), 13000);
+    st->setSectionStart(list, secs.at(2), 25000);
+    st->convertToSectionTimes(list);
+    st->setCueTimecodeAnchor(m_cues.at(4), true);
+    if (skipIndex >= 0)
+    {
+        Cue c = *st->cue(m_cues.at(skipIndex));
+        c.skip = true;
+        st->setCue(c);
+    }
+    st->clearUndo();
+    return list;
+}
+
 quint32 CueListClip_Test::chaserOf(quint32 list) const
 {
     return m_doc->showTree()->cueList(list)->chaser;
@@ -513,33 +553,7 @@ void CueListClip_Test::shots()
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
     if (dir.isEmpty())
         QSKIP("QLC_SHOT_DIR unset");
-    ShowTreeController *st = m_doc->showTree();
-    st->setNumbering(m_prod, Numbering::ShowPartIteration);
-    const quint32 list = st->addCueList(m_prod, "Everybody Scream");
-    const QStringList numbers = { "1.0.1", "1.0.2", "1.0.3", "2.0.1", "2.0.2", "3.0.1", "3.0.2", "3.0.3" };
-    const QStringList names = { "Pre-set", "Lights up", "Verse wash", "Chorus hit", "Strobe chase",
-                                "Bridge", "Build", "Blackout" };
-    const QList<int> times = { 1000, 3000, 7500, 14000, 18500, 26000, 29000, 34000 };
-    QList<quint32> cues;
-    for (int i = 0; i < numbers.count(); ++i)
-    {
-        const quint32 id = st->addCue(list, i - 1, names.at(i));
-        Cue c = *st->cue(id);
-        c.number = numbers.at(i);
-        st->setCue(c);
-        st->setCueTimecode(id, times.at(i));
-        cues << id;
-    }
-    QList<Section> secs = st->sections(list);
-    const QStringList songNames = { "Verse 1", "Chorus 1", "Bridge" };
-    for (int i = 0; i < secs.count() && i < songNames.count(); ++i)
-        st->setSectionName(list, secs.at(i), songNames.at(i));
-    secs = st->sections(list);
-    st->setSectionStart(list, secs.at(0), 500);
-    st->setSectionStart(list, secs.at(1), 13000);
-    st->setSectionStart(list, secs.at(2), 25000);
-    st->convertToSectionTimes(list);
-    st->setCueTimecodeAnchor(cues.at(4), true);
+    const quint32 list = makeSong();
     makeList("Encore", 4);
 
     Audio *a = new Audio(m_doc);
@@ -563,6 +577,80 @@ void CueListClip_Test::shots()
             QString("cuelist-clip-%1x%2.png").arg(sz.width()).arg(sz.height()))));
     }
     QVERIFY(m_manager->m_funcTree->grab().save(QDir(dir).filePath("cuelist-sidepanel.png")));
+}
+
+void CueListClip_Test::eachTickSaysItsKind()
+{
+    const quint32 list = makeSong(6, 7);
+    m_manager->slotFunctionDropped(chaserOf(list), 0, m_cuesTrack);
+    CueListItem *item = clipItem();
+    QVERIFY(item != nullptr);
+    QCOMPARE(item->clipLayout().untimed, 1);
+    QVERIFY(item->functionName().contains("1 GO-only cue"));
+    auto tipOf = [&](quint32 cue) {
+        for (int i = 0; i < item->clipLayout().ticks.count(); ++i)
+            if (item->clipLayout().ticks.at(i).cue == cue)
+                return item->tickTip(i);
+        return QString();
+    };
+    const QString counted = tipOf(m_cues.at(1));             // 1.0.2: from Verse 1
+    QVERIFY2(counted.contains("Counted from") && counted.contains("Verse 1"), qPrintable(counted));
+    const QString anchor = tipOf(m_cues.at(4));              // 2.0.2
+    QVERIFY2(anchor.contains("Anchor"), qPrintable(anchor));
+    const QString skipped = tipOf(m_cues.at(6));             // 3.0.2
+    QVERIFY2(skipped.contains("Skipped tonight"), qPrintable(skipped));
+    QVERIFY(item->clipLayout().ticks.count() == 7);
+    for (const CueListClip::Tick &t : item->clipLayout().ticks)
+        if (t.cue == m_cues.at(6))
+            QVERIFY(t.skip);
+    // A cue with a time of its own says so.
+    const quint32 plain = makeList("Plain", 1, { 2000 });
+    m_manager->slotFunctionDropped(chaserOf(plain), 0, trackNamed(m_show, "Music"));
+    CueListItem *other = nullptr;
+    for (ShowItem *it : m_manager->m_showview->m_items)
+        if (CueListItem *c = qobject_cast<CueListItem *>(it))
+            if (c->listId() == plain)
+                other = c;
+    QVERIFY(other != nullptr);
+    QVERIFY2(other->tickTip(0).contains("A time of its own"), qPrintable(other->tickTip(0)));
+}
+
+void CueListClip_Test::shotsSkippedAndRefused()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR unset");
+    // 3.0.2 skipped (grey), 3.0.3 untimed (the GO-only count).
+    const quint32 list = makeSong(6, 7);
+    Audio *a = new Audio(m_doc);
+    a->setName("Everybody Scream (song)");
+    m_doc->addFunction(a);
+    ShowFunction *song = trackNamed(m_show, "Music")->createShowFunction(a->id());
+    song->setStartTime(0);
+    song->setDuration(38000);
+    m_manager->updateMultiTrackView();
+    m_manager->slotFunctionDropped(chaserOf(list), 0, trackNamed(m_show, "Cues"));
+    QVERIFY(clipItem() != nullptr);
+    QCOMPARE(clipItem()->clipLayout().untimed, 1);
+    m_manager->setStatus(QString());
+    m_manager->resize(1024, 640);
+    m_manager->show();
+    QCoreApplication::processEvents();
+    QVERIFY(m_manager->grab().save(QDir(dir).filePath("cuelist-clip-skipped-goonly-1024x640.png")));
+
+    // The same list dropped again: refused, the reason under the timeline.
+    m_manager->slotFunctionDropped(chaserOf(list), 20000, nullptr);
+    QVERIFY(m_manager->m_statusLabel->isVisibleTo(m_manager));
+    QVERIFY(m_manager->m_statusLabel->text().contains("already on track"));
+    QCoreApplication::processEvents();
+    static const QSize sizes[] = { QSize(1024, 640), QSize(1470, 956) };
+    for (const QSize &sz : sizes)
+    {
+        m_manager->resize(sz);
+        QCoreApplication::processEvents();
+        QVERIFY(m_manager->grab().save(QDir(dir).filePath(
+            QString("cuelist-second-drop-refused-%1x%2.png").arg(sz.width()).arg(sz.height()))));
+    }
 }
 
 QTEST_MAIN(CueListClip_Test)

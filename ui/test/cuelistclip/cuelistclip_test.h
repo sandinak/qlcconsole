@@ -65,12 +65,23 @@ private slots:
      *  this one's playhead, and an old chaser block of it still refuses
      *  step edits (P0). */
     void theGeneratedChaserStaysProtected();
+    /** Each tick's tooltip names its kind: counted from its section,
+     *  an anchor, skipped tonight, or a time of its own. */
+    void eachTickSaysItsKind();
     /** UX shots (QLC_SHOT_DIR): the side panel's Show Tree group and a
      *  cue-list clip under a song, at three sizes. */
     void shots();
+    /** UX shots (QLC_SHOT_DIR), round 2: a clip with a skipped cue's grey
+     *  tick and the GO-only count (1024x640), and the refusal of a second
+     *  drop of the same list with its message on screen. */
+    void shotsSkippedAndRefused();
 
 private:
     quint32 makeList(const QString &name, int cues, const QList<int> &timesMs = QList<int>());
+    /** "Everybody Scream": three sections with starts, cues counted from
+     *  them, cue 2.0.2 an anchor; @a skipIndex skipped, @a untimedIndex
+     *  without a time (-1: none). */
+    quint32 makeSong(int skipIndex = -1, int untimedIndex = -1);
     quint32 chaserOf(quint32 list) const;
     CueListItem *clipItem() const;
     void tick(int n = 1);

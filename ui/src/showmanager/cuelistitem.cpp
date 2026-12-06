@@ -22,6 +22,7 @@
 #include <QApplication>
 #include <QPainter>
 #include <QPolygonF>
+#include <QStringList>
 
 #include "cuelistitem.h"
 #include "headeritems.h"
@@ -179,6 +180,28 @@ qreal CueListItem::bandX(int index) const
     if (index < 0 || index >= m_layout.bands.count())
         return -1;
     return xOf(qMax(0, m_layout.bands.at(index).start));
+}
+
+QString CueListItem::tickTip(int index) const
+{
+    if (index < 0 || index >= m_layout.ticks.count())
+        return QString();
+    const CueListClip::Tick &t = m_layout.ticks.at(index);
+    QString tip = tr("Cue %1 %2 at %3").arg(t.number, t.name, CueListClip::formatTime(t.ms));
+    // What kind of tick it is, in words: the drawing alone is easy to miss.
+    QStringList kinds;
+    QString from;
+    qint32 baseMs = 0;
+    if (t.fromBase && m_doc != nullptr && m_doc->showTree()->cueTimecodeBase(t.cue, &from, &baseMs))
+        kinds << tr("Counted from %1 (+%2): it moves when that moves (dashed)")
+                     .arg(from, CueListClip::formatTime(t.ms + m_base - baseMs));
+    if (t.anchor)
+        kinds << tr("Anchor: the cues after it in its section count from it (diamond)");
+    if (t.skip)
+        kinds << tr("Skipped tonight: GO and the clock pass over it (grey)");
+    if (kinds.isEmpty())
+        kinds << tr("A time of its own");
+    return tip + QLatin1Char('\n') + kinds.join(QLatin1Char('\n'));
 }
 
 bool CueListItem::readOnly() const
@@ -354,12 +377,7 @@ void CueListItem::hoverMoveEvent(QGraphicsSceneHoverEvent *event)
     const int band = tick < 0 ? bandEdgeAt(event->pos()) : -1;
     if (tick >= 0)
     {
-        const CueListClip::Tick &t = m_layout.ticks.at(tick);
-        QString tip = tr("Cue %1 %2 at %3").arg(t.number, t.name, CueListClip::formatTime(t.ms));
-        QString from;
-        qint32 baseMs = 0;
-        if (m_doc->showTree()->cueTimecodeBase(t.cue, &from, &baseMs))
-            tip += tr(" (%1 + %2)").arg(from, CueListClip::formatTime(t.ms + m_base - baseMs));
+        QString tip = tickTip(tick);
         if (!readOnly())
             tip += QLatin1Char('\n') + tr("Drag to set its time in the Show Tree");
         setToolTip(tip);
