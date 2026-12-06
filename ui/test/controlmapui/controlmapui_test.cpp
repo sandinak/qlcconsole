@@ -4398,6 +4398,10 @@ void ControlMapUi_Test::rtAndBoardShots()
     w->resize(sz);
     w->show();
     save(w, "rtboard-map");
+    // The UX review's ask: the Control Map at 1024x640, the rows not elided.
+    w->resize(1024, 640);
+    QCoreApplication::processEvents();
+    QVERIFY(w->grab().save(dir.absoluteFilePath(QStringLiteral("rtboard-map-1024x640.png"))));
     w->close();
 }
 
