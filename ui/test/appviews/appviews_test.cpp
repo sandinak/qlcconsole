@@ -122,6 +122,9 @@
 #include "vcbutton.h"
 #include "vccuerunner.h"
 #include "fixturemanager.h"
+#include "firststeps.h"
+#include "showlevel.h"
+#include "addfixture.h"
 #include "inputoutputmanager.h"
 #include "timecodesource.h"
 #include "pmjoverlay.h"
@@ -6158,6 +6161,93 @@ void AppViews_Test::qlcPlus4SettingsAreBroughtOverFromSettings()
     QVERIFY2(recent.contains(show), qPrintable(recent.join(", ")));
     QVERIFY(QSettings().contains("legacy/qlcplusSettingsOffered"));
     QVERIFY(!bring->isEnabled());           // nothing left to bring
+}
+
+void AppViews_Test::newFromTemplateOpensAtStandardUnlessTeaching()
+{
+    const QString resource = App::showTemplates().first().resource;
+    QFile f(resource);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    const QByteArray xml = f.readAll();
+    f.close();
+    QVERIFY(xml.contains("Level=\"student\""));       // saved at Student for the course
+
+    // For a person's own show: Standard, so the Workbench is not greyed out.
+    m_app->clearDocument();
+    QVERIFY(m_app->newFromTemplate(resource));
+    QCOMPARE(ShowLevel::instance()->level(), ShowLevel::Standard);
+    QVERIFY(!m_app->doc()->isModified());
+
+    // A Teaching show keeps its saved level: Teaching forces Student (Q249).
+    QByteArray teaching = xml;
+    teaching.replace("<Engine>", "<Engine>\n  <Teaching Enabled=\"1\"/>");
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("TeachingStage.qlcc"));
+    QFile out(path);
+    QVERIFY(out.open(QIODevice::WriteOnly));
+    out.write(teaching);
+    out.close();
+    m_app->clearDocument();
+    QVERIFY(m_app->newFromTemplate(path));
+    QVERIFY(m_app->doc()->teachingSettings()->enabled());
+    QCOMPARE(ShowLevel::instance()->level(), ShowLevel::Student);
+    m_app->clearDocument();
+}
+
+void AppViews_Test::aNewShowLandsOnFixturesWithItsFirstStepsAsButtons()
+{
+    m_app->switchToTabContaining(InputOutputManager::instance());
+    QCOMPARE(m_app->m_tab->currentWidget(), static_cast<QWidget *>(InputOutputManager::instance()));
+
+    QVERIFY(m_app->slotFileNew());
+    FixtureManager *fm = FixtureManager::instance();
+    QVERIFY(fm != nullptr);
+    QCOMPARE(m_app->m_tab->currentWidget(), static_cast<QWidget *>(fm));
+
+    // Nothing in the show, nothing selected: the right pane offers the first steps.
+    QVERIFY(fm->m_firstSteps != nullptr);
+    // Shots for the review (QLC_SHOT_DIR, set by --shots): the Fixtures page and the empty plot.
+    const QString shotDir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shotDir.isEmpty())
+    {
+        QDir().mkpath(shotDir);
+        m_app->show();
+        for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
+        {
+            m_app->resize(sz);
+            QCoreApplication::processEvents();
+            m_app->grab().save(QDir(shotDir).filePath(QStringLiteral("newshow-fixtures-%1x%2.png")
+                                                       .arg(sz.width()).arg(sz.height())));
+            if (Monitor::instance() != nullptr)
+            {
+                m_app->switchToTabContaining(Monitor::instance());
+                QCoreApplication::processEvents();
+                m_app->grab().save(QDir(shotDir).filePath(QStringLiteral("newshow-studio-%1x%2.png")
+                                                           .arg(sz.width()).arg(sz.height())));
+                m_app->switchToTabContaining(fm);
+            }
+        }
+    }
+    QVERIFY(fm->m_firstSteps->findChild<QPushButton *>(QStringLiteral("firstStepAddInventory")) != nullptr);
+    QVERIFY(fm->m_firstSteps->findChild<QPushButton *>(QStringLiteral("firstStepAddPatched")) != nullptr);
+    QVERIFY(fm->m_firstSteps->findChild<QPushButton *>(QStringLiteral("firstStepTemplate")) != nullptr);
+
+    // The first button opens Add Fixture in inventory mode: a fixture with no address.
+    QTimer::singleShot(0, this, []() {
+        AddFixture *dlg = qobject_cast<AddFixture *>(modalOrFixtureEditor());
+        if (dlg != nullptr)
+        {
+            QVERIFY(dlg->inventoryMode());
+            dlg->m_buttonBox->button(QDialogButtonBox::Ok)->click();
+        }
+    });
+    fm->m_firstSteps->findChild<QPushButton *>(QStringLiteral("firstStepAddInventory"))->click();
+    QCOMPARE(m_app->doc()->fixtures().size(), 1);
+    QVERIFY(!m_app->doc()->fixtures().first()->isPatched());
+
+    // With a fixture in the show the steps give way to the usual page.
+    QVERIFY(fm->m_firstSteps == nullptr);
+    m_app->clearDocument();
 }
 
 void AppViews_Test::newFromTemplateOpensTheClassroomStageUntitled()

@@ -4386,6 +4386,13 @@ bool App::slotFileNew()
     }
 
     clearDocument();
+    /* A new show starts at the first step of the workflow: the fixtures. The
+       empty page there offers the next ones as buttons. */
+    if (FixtureManager::instance() != NULL)
+    {
+        FixtureManager::instance()->updateView();
+        switchToTabContaining(FixtureManager::instance());
+    }
     return true;
 }
 
@@ -4461,6 +4468,14 @@ bool App::newFromTemplate(const QString &resource)
         clearDocument();
         return false;
     }
+
+    /* The classroom stage was saved at Student for the course. Someone who
+       starts from it for their own show gets Standard, with the Workbench
+       and the rest; a Teaching show keeps its saved level (Q249: Teaching
+       forces Student, the PIN unlocks). */
+    if (ShowLevel::instance()->level() == ShowLevel::Student
+        && (m_doc->teachingSettings() == nullptr || !m_doc->teachingSettings()->enabled()))
+        ShowLevel::instance()->setLevel(ShowLevel::Standard);
 
     /* Untitled: Save asks where, and no venue file goes beside the copy. */
     setFileName(QString());

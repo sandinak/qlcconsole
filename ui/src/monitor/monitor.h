@@ -38,6 +38,7 @@ class MonitorGraphicsView;
 class StageTarget;
 class MonitorLayersPanel;
 class MonitorInventoryPanel;
+class FirstSteps;
 class MonitorFixture;
 class MonitorLayout;
 class QScrollArea;
@@ -613,6 +614,11 @@ protected slots:
 
     /** Stage a fixture in the inventory (no universe/address yet). */
     void slotAddToInventory();
+    /** The empty plot's first steps: built once, shown while the plot is bare. */
+    void buildFirstSteps(QWidget *over);
+    void applyInventoryAuto(int waiting);
+    void setupFirstSteps();
+    void refreshFirstSteps();
     /** Fixtures dragged from the Inventory panel landed on the plot. */
     void slotFixturesDropped(const QList<quint32> &fixtureIds, QPointF scenePos);
     void slotEditImage(quint32 id);
@@ -802,6 +808,13 @@ protected:
     class SelectionHintChip *m_selectionHint = nullptr;    ///< Q201's near-miss chip
     MonitorLayersPanel* m_layersPanel;
     MonitorInventoryPanel* m_inventoryPanel;
+    FirstSteps *m_firstSteps = nullptr;     ///< the empty plot's first steps
+    bool m_placingNew = false;              ///< Add Fixture is making and placing
+    bool m_inventoryAutoOpened = false;     ///< open because fixtures wait, not by hand
+    bool m_inventoryWaiting = false;
+    bool m_inventoryChecking = false;       ///< the idle recount is reloading the panel
+    bool m_inventoryCheckQueued = false;
+    int m_inventoryWaitingNow = 0;        ///< fixtures waited at the last count
     QSpinBox* m_gridWSpin;
     QSpinBox *m_gridHSpin;
     QLabel *m_unitsLabel;   ///< the grid's unit, from Settings -> Units

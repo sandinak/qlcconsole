@@ -119,6 +119,7 @@
 #include "patchlistdialog.h"
 #include "plotprintdialog.h"
 #include "fixturecreator.h"
+#include "firststeps.h"
 #include "monitorinventorypanel.h"
 #include "qlcfixturedef.h"
 #include "qlcfixturemode.h"
@@ -703,6 +704,7 @@ void Monitor::initGraphicsView()
     viewGrid->setSpacing(0);
 
     m_graphicsView = new MonitorGraphicsView(m_doc, this);
+    buildFirstSteps(m_graphicsView->viewport());
     if (m_targetsAdjustableAction != NULL)
         m_graphicsView->setTargetsAdjustableWhenLocked(m_targetsAdjustableAction->isChecked());
     // Lights buried in the stage (FIX-15): ringed whenever the footer's entry changes.
@@ -811,6 +813,30 @@ void Monitor::initGraphicsView()
             m_inventoryAction->setChecked(false);
     });
     connect(m_inventoryPanel, &MonitorInventoryPanel::addRequested, this, &Monitor::slotAddToInventory);
+    /* Fixtures waiting to be placed: the panel opens by itself when the first
+       one comes (a × on it stays closed until none wait again). Not saved as
+       the person's choice. */
+    connect(m_inventoryPanel, &MonitorInventoryPanel::waitingChanged, this, [this](int waiting) {
+        if (m_placingNew)       // Add Fixture places what it makes: nothing waits for long
+            return;
+        m_inventoryWaitingNow = waiting;
+        if (m_inventoryChecking || m_inventoryCheckQueued)
+            return;
+        /* Decided at the next idle moment, from a fresh count: what is added
+           and placed in one go (a show being read, a fixture made and put on
+           the plot) never waits, so it never opens the panel. */
+        m_inventoryCheckQueued = true;
+        QTimer::singleShot(0, this, [this]() {
+            m_inventoryCheckQueued = false;
+            if (m_inventoryPanel == NULL)
+                return;
+            m_inventoryChecking = true;
+            m_inventoryPanel->reload();
+            m_inventoryChecking = false;
+            applyInventoryAuto(m_inventoryWaitingNow);
+        });
+    });
+    setupFirstSteps();
     connect(m_graphicsView, &MonitorGraphicsView::fixturesDropped, this, &Monitor::slotFixturesDropped);
     // The panel keeps itself true to the show (fixtures come and go, get
     // patched, change their look): MonitorInventoryPanel's constructor.
@@ -2713,6 +2739,7 @@ void Monitor::initGraphicsToolbar()
     m_inventoryAction->setCheckable(true);
     m_inventoryAction->setToolTip(tr("Show the fixtures staged in the inventory, ready to drag onto the plot"));
     connect(m_inventoryAction, &QAction::toggled, this, [this](bool on) {
+        m_inventoryAutoOpened = false;      // a choice by hand: it stays as chosen
         if (m_inventoryPanel != NULL)
             m_inventoryPanel->setVisible(on);
         QSettings().setValue(QStringLiteral("monitor/showInventory"), on);
@@ -4777,43 +4804,26 @@ void Monitor::slotAddFixture()
         QMessageBox::information(this, tr("Plot locked"),
             tr("Unlock the plot (Edit Plot) before adding fixtures — a fixture "
                "added to a locked plot can't be positioned."));
+        m_pendingAddScenePos = QPointF();
         return;
     }
 
-    QList <quint32> disabled = m_graphicsView->fixturesID();
-    /* Get a list of new fixtures to add to the scene */
-    FixtureSelection fs(this, m_doc);
-    fs.setMultiSelection(true);
-    fs.setDisabledFixtures(disabled);
-    if (fs.exec() == QDialog::Accepted)
-    {
-        quint32 layer = 0;
-        if (!askPlacementLayer(&layer))
-        {
-            return;
-        }
-        // Convert pending scene-px position to mm (use 0,0 when added from toolbar)
-        QPointF mm = m_pendingAddScenePos.isNull()
-                     ? QPointF(0, 0)
-                     : m_graphicsView->pixelsToRealPosition(
-                           m_pendingAddScenePos.x(), m_pendingAddScenePos.y());
-        m_pendingAddScenePos = QPointF();  // clear after use
-
-        QListIterator <quint32> it(fs.selection());
-        while (it.hasNext() == true)
-        {
-            quint32 fid = it.next();
-            m_graphicsView->addFixture(fid, mm);
-            m_props->setFixturePosition(fid, 0, 0, QVector3D(mm.x(), mm.y(), 0));
-            m_props->setFixtureFlags(fid, 0, 0, 0);
-            m_props->setFixtureLayer(fid, layer);  // land on the selected layer
-            // Added inside a fountain: one of its pieces (FOUNTAIN_WAND.md).
-            if (Fountain::mountIn(m_doc, m_props, fid, mm.x() / 1000.0, mm.y() / 1000.0))
-                m_graphicsView->updateFixture(fid);
-            m_doc->setModified();
-        }
-        schedulePanTurns(fs.selection());     // placed: its pan turn looked at
-    }
+    /* Add Fixture adds: the same dialog as Fixtures ▸ Add to Inventory, and
+       what it makes lands where you clicked (the middle of the view from the
+       toolbar). A fixture the show already has but the plot doesn't is in the
+       Inventory panel, which opens by itself while any wait. */
+    const QPointF at = m_pendingAddScenePos.isNull()
+        ? m_graphicsView->mapToScene(m_graphicsView->viewport()->rect().center())
+        : m_pendingAddScenePos;
+    m_pendingAddScenePos = QPointF();
+    m_placingNew = true;
+    const QList<quint32> made = FixtureCreator::addFromDialog(this, m_doc, true,
+                                                              InputOutputMap::invalidUniverse(), NULL);
+    if (!made.isEmpty())
+        slotFixturesDropped(made, at);
+    m_placingNew = false;
+    if (m_inventoryPanel != NULL)
+        m_inventoryPanel->reload();
     if (m_layersPanel) m_layersPanel->reload();
     m_graphicsView->refreshFixtureLabels();   // apply per-layer labels to the new item
 }
@@ -7689,6 +7699,94 @@ void Monitor::slotAddImage()
 
     // Open the editor so the user can set plane / size straight away.
     slotEditImage(id);
+}
+
+void Monitor::buildFirstSteps(QWidget *over)
+{
+    /* A bar along the top of the plot while the show has nothing on it: the
+       first steps as buttons. A child of the viewport with no layout, so it
+       takes no room (the plot does not move when it goes) and the clicks
+       that miss its buttons reach the plot. */
+    m_firstSteps = new FirstSteps(tr("The plot is empty"),
+                                  tr("Draw the stage, then the lights on it. What you add lands where you click."),
+                                  over, Qt::Horizontal);
+    m_firstSteps->setAutoFillBackground(true);
+    QPushButton *inv = m_firstSteps->addStep(QStringLiteral("firstStepAddInventory"),
+                                             tr("Add Fixtures…"),
+                                             tr("Pick a fixture and how many; they land on the plot."));
+    connect(inv, &QPushButton::clicked, this, &Monitor::slotAddFixture);
+    QPushButton *truss = m_firstSteps->addStep(QStringLiteral("firstStepAddTruss"),
+                                               tr("Add Truss…"), tr("A bar to hang fixtures on."));
+    connect(truss, &QPushButton::clicked, this, &Monitor::slotAddTruss);
+    QPushButton *riser = m_firstSteps->addStep(QStringLiteral("firstStepAddRiser"),
+                                               tr("Add Platform/Riser…"), tr("A deck to stand fixtures or people on."));
+    connect(riser, &QPushButton::clicked, this, &Monitor::slotAddPlatform);
+    m_firstSteps->addTemplateStep(QStringLiteral("firstStepTemplate"));
+    m_firstSteps->letClicksThrough();
+
+    struct AlongTop : QObject
+    {
+        FirstSteps *bar;
+        AlongTop(FirstSteps *b, QObject *parent) : QObject(parent), bar(b) {}
+        bool eventFilter(QObject *w, QEvent *e) override
+        {
+            if (e->type() == QEvent::Resize || e->type() == QEvent::Show)
+            {
+                const int width = static_cast<QWidget *>(w)->width();
+                bar->setGeometry(0, 0, width, bar->layout()->totalHeightForWidth(width));
+                bar->raise();
+            }
+            return false;
+        }
+    };
+    over->installEventFilter(new AlongTop(m_firstSteps, m_firstSteps));
+}
+
+void Monitor::applyInventoryAuto(int waiting)
+{
+    /* Fixtures waiting to be placed: the panel opens by itself when the first
+       one comes (a × on it stays closed until none wait again), and goes
+       when the last is placed. Not saved as the person's choice. */
+    if (waiting > 0 && !m_inventoryWaiting && m_inventoryAction != NULL && !m_inventoryAction->isChecked())
+    {
+        const QSignalBlocker quiet(m_inventoryAction);
+        m_inventoryAction->setChecked(true);
+        m_inventoryPanel->setVisible(true);
+        m_inventoryAutoOpened = true;
+    }
+    else if (waiting == 0 && m_inventoryAutoOpened && m_inventoryAction != NULL)
+    {
+        const QSignalBlocker quiet(m_inventoryAction);
+        m_inventoryAction->setChecked(false);
+        m_inventoryPanel->setVisible(false);
+        m_inventoryAutoOpened = false;
+    }
+    m_inventoryWaiting = waiting > 0;
+    refreshFirstSteps();
+}
+
+void Monitor::setupFirstSteps()
+{
+    // The scene says when something was drawn; the check is a few counts.
+    if (m_graphicsView->scene() != NULL)
+        connect(m_graphicsView->scene(), &QGraphicsScene::changed, this, [this]() { refreshFirstSteps(); });
+    connect(m_doc, &Doc::fixtureAdded, this, [this](quint32) { refreshFirstSteps(); });
+    connect(m_doc, &Doc::fixtureRemoved, this, [this](quint32) { refreshFirstSteps(); });
+    connect(m_doc, &Doc::loaded, this, [this]() { refreshFirstSteps(); });
+    /* Hidden until the first idle moment: what is put on the plot while the
+       window is being built is not "empty". */
+    m_firstSteps->hide();
+    QTimer::singleShot(0, this, [this]() { refreshFirstSteps(); });
+}
+
+void Monitor::refreshFirstSteps()
+{
+    if (m_firstSteps == NULL || m_props == NULL)
+        return;
+    const bool empty = m_doc->fixtures().isEmpty() && m_props->trusses().isEmpty()
+                       && m_props->platforms().isEmpty()
+                       && (m_graphicsView == NULL || m_graphicsView->fixturesID().isEmpty());
+    m_firstSteps->setVisible(empty);
 }
 
 void Monitor::slotAddToInventory()

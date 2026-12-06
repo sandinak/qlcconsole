@@ -26,6 +26,10 @@ EFX functions consume.
 
 The **Fixtures** tab is a tree on the left. Four sections are always there:
 
+A show with no fixtures shows its first steps in the right-hand pane
+instead of "Nothing selected": **Add to Inventory…**, **Add and Patch a
+Fixture…** and **New from Template…**. **File ▸ New** opens on this tab.
+
 1. **Fixture Groups** — present even with zero groups, so there's
    somewhere to right-click and create one. Groups nest under here by folder.
 2. **Inventory** — fixtures that are in the show but not yet patched (see

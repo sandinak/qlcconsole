@@ -79,6 +79,8 @@ signals:
     void addRequested();
     /** The panel's own close button. */
     void closeRequested();
+    /** How many fixtures wait to be placed, after each reload. */
+    void waitingChanged(int waiting);
 
 private:
     Doc *m_doc;

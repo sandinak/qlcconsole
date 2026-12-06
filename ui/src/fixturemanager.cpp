@@ -88,6 +88,7 @@
 #include "wledconfigcheck.h"
 #include <QShowEvent>
 #include "fixturecreator.h"
+#include "firststeps.h"
 #include "patchplanner.h"
 #include "rdmmanager.h"
 #include "universe.h"
@@ -784,6 +785,12 @@ void FixtureManager::updateView()
     slotModeChanged(m_doc->mode());
 
     m_fixtures_tree->header()->resizeSections(QHeaderView::ResizeToContents);
+
+    // The first steps of an empty show give way to the usual page with the
+    // first fixture, and come back with the last one gone.
+    const bool wantSteps = m_doc->fixtures().isEmpty() && m_fixtures_tree->selectedItems().isEmpty();
+    if ((m_firstSteps != NULL) != wantSteps && (m_firstSteps != NULL || m_info != NULL))
+        slotSelectionChanged();
 }
 
 void FixtureManager::updateChannelsGroupView()
@@ -869,6 +876,11 @@ void FixtureManager::clearRightPane()
     {
         delete m_info;
         m_info = NULL;
+    }
+    if (m_firstSteps != NULL)
+    {
+        delete m_firstSteps;
+        m_firstSteps = NULL;
     }
     if (m_groupEditor != NULL)
     {
@@ -998,6 +1010,30 @@ void FixtureManager::createInfo()
 
     m_info = new QTextBrowser(this);
     m_splitter->insertWidget(1, m_info);
+
+    m_splitter->restoreState(state);
+}
+
+void FixtureManager::showFirstSteps()
+{
+    if (m_firstSteps != NULL)
+        return;
+    QByteArray state = m_splitter->saveState();
+    clearRightPane();
+
+    m_firstSteps = new FirstSteps(tr("This show has no fixtures yet"),
+                                  tr("Start by listing the lights you have. They wait in the Inventory "
+                                     "until you place them on the plot and patch them."), this);
+    QPushButton *inv = m_firstSteps->addStep(QStringLiteral("firstStepAddInventory"),
+                                             tr("Add to Inventory…"),
+                                             tr("Pick a fixture and how many. No address or universe yet."));
+    connect(inv, &QPushButton::clicked, this, &FixtureManager::addToInventory);
+    QPushButton *patched = m_firstSteps->addStep(QStringLiteral("firstStepAddPatched"),
+                                                 tr("Add and Patch a Fixture…"),
+                                                 tr("Pick a fixture and give it a universe and address at once."));
+    connect(patched, &QPushButton::clicked, this, &FixtureManager::addFixture);
+    m_firstSteps->addTemplateStep(QStringLiteral("firstStepTemplate"));
+    m_splitter->insertWidget(1, m_firstSteps);
 
     m_splitter->restoreState(state);
 }
@@ -1152,6 +1188,14 @@ void FixtureManager::slotSelectionChanged()
             slotModeChanged(m_doc->mode());
             return;
         }
+    }
+
+    // An empty show with nothing selected: the first steps, as buttons.
+    if (selectedCount == 0 && m_doc->fixtures().isEmpty())
+    {
+        showFirstSteps();
+        slotModeChanged(m_doc->mode());
+        return;
     }
 
     // Nothing selected, or a multi/mixed selection with no single clear

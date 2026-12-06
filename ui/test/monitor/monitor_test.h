@@ -520,6 +520,9 @@ private slots:
     void inventoryPanelIsOrganisedByManufacturerAndModel();
     void inventoryPanelKeepsFoldersCollapsedAcrossAReload();
     void inventoryPanelCountsNetworkFixtures();
+    void addFixtureAddsToTheInventoryAndPlacesAtTheClick();
+    void theInventoryOpensWhileFixturesWait();
+    void anEmptyPlotOffersItsFirstStepsAsButtons();
     void aDragFromTheInventoryCarriesEverySelectedFixture();
     void theInventoryButtonShowsAndHidesThePanel();
     void addToInventoryFromTheStudioShowsTheNewFixture();

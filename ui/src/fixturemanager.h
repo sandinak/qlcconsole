@@ -37,6 +37,7 @@ class QTreeWidget;
 class QTabWidget;
 class OutputMap;
 class QSplitter;
+class FirstSteps;
 class QAction;
 class QMenu;
 class QToolBar;
@@ -221,6 +222,9 @@ private:
     /** Open a fixture selector to add new fixtures */
     void addFixture();
 
+    /** The right pane of an empty show: its first steps as buttons. */
+    void showFirstSteps();
+
     /** Stage a fixture in the inventory: no universe, no address. */
     void addToInventory();
     void addFixtureImpl(bool inventory, quint32 likeFixture = UINT_MAX,
@@ -395,6 +399,7 @@ private:
     FixtureGroupEditor* m_groupEditor;
     quint32 m_groupEditorId; //!< id of the group m_groupEditor is editing
     int m_currentTabIndex;
+    FirstSteps* m_firstSteps = nullptr; //!< rightmost pane: an empty show's first steps
     PowerDistributionWidget* m_power; //!< rightmost pane: circuits + live load
     UniverseUsageWidget* m_universeUsage; //!< rightmost pane: per-universe address grid
 

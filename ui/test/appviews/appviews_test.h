@@ -309,6 +309,8 @@ private slots:
      *  unchanged, with nothing patched to an output; the open show is
      *  asked about first. */
     void newFromTemplateOpensTheClassroomStageUntitled();
+    void newFromTemplateOpensAtStandardUnlessTeaching();
+    void aNewShowLandsOnFixturesWithItsFirstStepsAsButtons();
     /** File ▸ Show Settings: a PIN keeps the show in Operate (and Live Edit
      *  off) until it's given; "Open in Operate" opens the saved show there. */
     void aPinKeepsTheShowInOperate();
