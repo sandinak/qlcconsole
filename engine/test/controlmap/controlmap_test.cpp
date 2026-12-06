@@ -4676,6 +4676,31 @@ void ControlMap_Test::aSongPlaceInAFileLoadsLive()
     ocm->setSelectedTargets({ ControlMap::cue(cues.at(0)) });
     QVERIFY(!ocm->isArmedOnControl(*ocm->binding(ControlMap::function(a->id()))));
     ocm->setSelectedTargets({});
+    // Operate: the pad's RT fires the song hit in song 2's cues, not in song 3's.
+    other->setMode(Doc::Operate);
+    Chaser *ch = qobject_cast<Chaser *>(other->function(other->showTree()->cueList(listId)->chaser));
+    QVERIFY(ch != nullptr);
+    ch->start(other->masterTimer(), FunctionParent::master());
+    auto next = [&]() {
+        ChaserAction go;
+        go.m_action = ChaserNextStep;
+        ch->setAction(go);
+        for (int t = 0; t < 3; ++t)
+            other->masterTimer()->timerTick();
+        QCoreApplication::processEvents();
+    };
+    for (int i = 0; i < 4 && other->showTree()->runningCue(listId) != cues.at(2); ++i)
+        next();
+    QCOMPARE(other->showTree()->runningCue(listId), cues.at(2));
+    QCOMPARE(ocm->padRtHits(), QList<quint32>({ hit }));
+    next();
+    next();
+    QCOMPARE(other->showTree()->runningCue(listId), cues.at(4));
+    QVERIFY(ocm->padRtHits().isEmpty());
+    ch->stop(FunctionParent::master());
+    for (int t = 0; t < 3; ++t)
+        other->masterTimer()->timerTick();
+    other->setMode(Doc::Design);
     // Its Control Map saved back the same.
     auto mapOf = [](const QByteArray &x) {
         const int from = x.indexOf("<ControlMap");

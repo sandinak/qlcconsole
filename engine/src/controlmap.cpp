@@ -300,6 +300,7 @@ void ControlMap::setBinding(const Binding &in, bool stepThrough)
     // Set by hand: what fixPlaces() said about its old place is over.
     m_widened.remove(targetKey(b.target));
     m_heldSongs.remove(targetKey(b.target));
+    m_songCues.remove(targetKey(b.target));
     QList<QPair<quint32, quint32>> left;        // controls a replaced binding leaves
     for (int i = m_bindings.count() - 1; i >= 0; --i)
     {
@@ -342,6 +343,7 @@ bool ControlMap::removeBinding(const Target &target)
         m_bindings.removeAt(i);
         m_widened.remove(targetKey(target));
         m_heldSongs.remove(targetKey(target));
+        m_songCues.remove(targetKey(target));
         changed(true);
         // Dark, or what another binding on the control says now.
         sendControlLamp(gone.universe, gone.channel, true);
@@ -425,6 +427,7 @@ void ControlMap::removeAll()
     m_estopFlagged.clear();
     m_widened.clear();
     m_heldSongs.clear();
+    m_songCues.clear();
     // Controls held keep what they pressed: their releases still let go.
     changed(true);
 }
@@ -488,6 +491,7 @@ void ControlMap::reset()
     m_kept.clear();
     m_stopExtra.clear();
     m_heldSongs.clear();
+    m_songCues.clear();
     m_widened.clear();
     m_placeHomes.clear();
     if (had)
