@@ -1057,6 +1057,9 @@ void TimelineViewer_Test::theModePickerOnTheTrack()
     train->trigger();
     QCOMPARE(track->playMode(), Track::PlayTrain);
 
+    // An undo snapshot rebuilds the tracks with their mode.
+    QCOMPARE(m_show->tracks().first()->playMode(), Track::PlayTrain);
+
     // Shot: the picker open, its three modes (QLC_SHOT_DIR)
     const QString shotDir = qEnvironmentVariable("QLC_SHOT_DIR");
     if (!shotDir.isEmpty() && QDir().mkpath(shotDir))
@@ -1083,8 +1086,6 @@ void TimelineViewer_Test::theModePickerOnTheTrack()
         settle();
     }
 
-    // An undo snapshot rebuilds the tracks with their mode.
-    QCOMPARE(m_show->tracks().first()->playMode(), Track::PlayTrain);
     // No menu bar item (the picker is on the track).
     QCOMPARE(menuItems(m_app), itemsBefore);
 }
