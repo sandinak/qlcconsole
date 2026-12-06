@@ -1154,8 +1154,10 @@ void PatchInventoryDialog_Test::aSecondPatchAtTheIpDoesNotHideTheCut()
     QVERIFY(artNetOnUniverse0(m_doc, { "10.0.0.2/24" }));
     occupyUniverse0(m_doc);
     m_doc->inputOutputMap()->outputPatch(0)->setPluginParameter("outputIP", "10.0.0.50");
-    QVERIFY(m_doc->inputOutputMap()->setOutputPatch(0, "ArtNet", QString(), 0, false, 1));
-    m_doc->inputOutputMap()->outputPatch(0, 1)->setPluginParameter("outputIP", "10.0.0.7");
+    QVERIFY(m_doc->inputOutputMap()->setOutputPatch(0, "ArtNet", QString(), 1, false, 1,
+                                                    { { "outputIP", "10.0.0.7" } }));
+    QCOMPARE(m_doc->inputOutputMap()->outputPatchesCount(0), 2);
+    QCOMPARE(outputIp(m_doc, 0), QString("10.0.0.50"));
     Fixture *fence = netFixture(m_doc, "Fence 1", "10.0.0.7");
     PatchPlanner pp(m_doc);
     const QList<PatchPlanner::Assignment> plan = steered(m_doc, fence, 0, 10);
