@@ -2395,21 +2395,41 @@ void LayoutSanity_Test::theTimelineTransportStaysOnTheBar()
 void LayoutSanity_Test::everyShowsToolbarControlIsReachable()
 {
     /* The Shows toolbar at the classroom laptop's 1280x800 and the 1024x640
-       floor: every action is whole on the bar (shown and inside it and the
-       window) or folded into the bar's own » menu, never cut off. */
+       floor, with a real show name and in both timecode modes: every action
+       (and every control inside the transport) is whole on the bar or
+       folded into the bar's own » or the transport's ⋯, never cut off. */
     const Screen s = tab(QStringLiteral("Shows"));
     QVERIFY(s.make(m_app) != nullptr);
     ShowManager *sm = ShowManager::instance();
     QVERIFY(sm != nullptr);
+    Doc *doc = docOf(m_app);
+    Show *show = new Show(doc);
+    show->setName(QStringLiteral("04.02.01-Opening Number Reprise (long)"));
+    QVERIFY(doc->addFunction(show));
+    sm->updateShowsCombo();
+    sm->m_showsCombo->setCurrentIndex(sm->m_showsCombo->findData(show->id()));
+    settle();
     QToolBar *tb = sm->m_toolbar;
     QVERIFY(tb != nullptr);
+    for (const bool following : { false, true })
     for (const QSize &z : { QSize(1024, 640), QSize(1280, 800), QSize(1920, 1080) })
     {
+        sm->setFollowTimecode(following);
         m_app->resize(z);
         settle();
         QTest::qWait(50);
         settle();
-        const QString at = QStringLiteral("%1x%2").arg(z.width()).arg(z.height());
+        const QString at = QStringLiteral("%1x%2%3").arg(z.width()).arg(z.height())
+                               .arg(following ? QStringLiteral(" following MTC") : QString());
+        auto whole = [&](QWidget *w, const QString &what) {
+            const QRect onBar(w->mapTo(tb, QPoint(0, 0)), w->size());
+            QVERIFY2(tb->rect().contains(onBar),
+                     qPrintable(QStringLiteral("%1: %2 is cut off the Shows toolbar (%3 vs bar %4)")
+                                    .arg(at, what, QString::number(onBar.right()), QString::number(tb->width()))));
+            const QPoint tl = w->mapTo(m_app, QPoint(0, 0));
+            QVERIFY2(QRect(QPoint(0, 0), m_app->size()).contains(QRect(tl, w->size())),
+                     qPrintable(QStringLiteral("%1: %2 is outside the window").arg(at, what)));
+        };
         int folded = 0;
         for (QAction *a : tb->actions())
         {
@@ -2417,20 +2437,18 @@ void LayoutSanity_Test::everyShowsToolbarControlIsReachable()
                 continue;
             QWidget *w = tb->widgetForAction(a);
             QVERIFY2(w != nullptr, qPrintable(at + ": an action with no widget"));
-            const QString name = w->objectName().isEmpty() ? QString::fromLatin1(w->metaObject()->className())
-                                                           : w->objectName();
             if (!w->isVisibleTo(tb))
             {
                 ++folded;       // the toolbar put it in its » menu
                 continue;
             }
-            const QRect onBar(w->mapTo(tb, QPoint(0, 0)), w->size());
-            QVERIFY2(tb->rect().contains(onBar),
-                     qPrintable(QStringLiteral("%1: \"%2\" (%3) is cut off the Shows toolbar")
-                                    .arg(at, a->text(), name)));
-            const QPoint tl = w->mapTo(m_app, QPoint(0, 0));
-            QVERIFY2(QRect(QPoint(0, 0), m_app->size()).contains(QRect(tl, w->size())),
-                     qPrintable(QStringLiteral("%1: \"%2\" (%3) is outside the window").arg(at, a->text(), name)));
+            const QString name = a->text().isEmpty() ? w->objectName() : a->text();
+            whole(w, QStringLiteral("\"%1\"").arg(name));
+            for (QWidget *c : w->findChildren<QWidget *>())
+                if ((qobject_cast<QAbstractButton *>(c) != nullptr || qobject_cast<QComboBox *>(c) != nullptr
+                     || qobject_cast<QLabel *>(c) != nullptr)
+                    && c->isVisibleTo(w))
+                    whole(c, QStringLiteral("\"%1\" in \"%2\"").arg(c->objectName(), name));
         }
         if (folded > 0)
         {
@@ -2438,11 +2456,13 @@ void LayoutSanity_Test::everyShowsToolbarControlIsReachable()
             QVERIFY2(ext != nullptr && ext->isVisible(),
                      qPrintable(at + ": controls folded away with no » to reach them"));
         }
-        saveShot(m_app, QStringLiteral("Shows toolbar"), at, {});
         const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
         if (!shots.isEmpty())
-            m_app->grab().save(QDir(shots).filePath(QStringLiteral("app-shows-toolbar-%1.png").arg(at)));
+            m_app->grab().save(QDir(shots).filePath(QStringLiteral("app-shows-toolbar-%1-%2x%3.png")
+                                   .arg(following ? QStringLiteral("following") : QStringLiteral("own"))
+                                   .arg(z.width()).arg(z.height())));
     }
+    sm->setFollowTimecode(false);
     m_app->resize(1280, 800);
     settle();
 }
