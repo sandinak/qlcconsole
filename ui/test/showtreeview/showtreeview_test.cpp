@@ -11306,6 +11306,8 @@ void ShowTreeView_Test::pickersOpenAtTheLayersValueShowLiveAndCancelReverts()
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(&view));
     auto choose = [&](const QString &key, const QString &text) {
+        // The picker a Cancel or Apply closed goes at the next event loop turn.
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QMenu menu;
         view.fillAttributeMenu(&menu, c1, l1, tgt, tgt, key);
         for (QAction *a : menu.actions())
