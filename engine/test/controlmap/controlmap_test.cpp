@@ -1667,6 +1667,36 @@ void ControlMap_Test::aHitOnRtAndOnABoardControl()
     QVERIFY(cm->binding(ControlMap::cueList(k.list)) == nullptr);
 }
 
+void ControlMap_Test::aHitOnRtAndABoardControlShareOnePlace()
+{
+    const KeyShow k = keyShow(m_doc);
+    ControlMap *cm = m_doc->controlMap();
+    const ControlMap::Target hit = ControlMap::hit(k.hit);
+    cm->setBinding({ 0, kNote, hit, ControlMap::Toggle });
+    // RT set at a place: the board control follows it.
+    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, hit, ControlMap::Toggle,
+                     ControlMap::inList(k.list) });
+    QCOMPARE(cm->bindingIn(hit, true)->place, ControlMap::inList(k.list));
+    QCOMPARE(cm->bindingIn(hit, false)->place, ControlMap::inList(k.list));
+    // The board control set elsewhere: RT follows.
+    cm->setBinding({ 0, kNote + 1, hit, ControlMap::Toggle, ControlMap::everywhere() });
+    QCOMPARE(cm->bindingIn(hit, true)->place, ControlMap::everywhere());
+    QCOMPARE(cm->bindingIn(hit, false)->place, ControlMap::everywhere());
+
+    // A file with two places: loaded as one, the board control's.
+    const QString xml = QString("<ControlMap>"
+                                "<Trigger Universe=\"0\" Channel=\"%1\" Target=\"Hit\" ID=\"%2\" Scope=\"List\" ScopeOf=\"%3\"/>"
+                                "<Trigger Pad=\"RT\" Target=\"Hit\" ID=\"%2\"/>"
+                                "</ControlMap>").arg(kNote).arg(k.hit).arg(k.list);
+    cm->removeAll();
+    QXmlStreamReader r(xml.toUtf8());
+    QVERIFY(r.readNextStartElement());
+    QVERIFY(cm->loadXML(r));
+    QCOMPARE(cm->count(), 2);
+    QCOMPARE(cm->bindingIn(hit, false)->place, ControlMap::inList(k.list));
+    QCOMPARE(cm->bindingIn(hit, true)->place, ControlMap::inList(k.list));
+}
+
 void ControlMap_Test::aHitOnRtAndOnABoardControlIsSaved()
 {
     const KeyShow k = keyShow(m_doc);

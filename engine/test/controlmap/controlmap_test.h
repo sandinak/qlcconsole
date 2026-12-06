@@ -82,6 +82,7 @@ private slots:
     void thePadsRtIsSavedWithTheShow();
     void aHitOnRtAndOnABoardControl();
     void aHitOnRtAndOnABoardControlIsSaved();
+    void aHitOnRtAndABoardControlShareOnePlace();
 
     // CS1: the surface safety floor (docs/design/CONTROL_SURFACES_AUDIT_2026-11-17.md)
     void aSurfacePressFollowsTheModeAndTheArming();

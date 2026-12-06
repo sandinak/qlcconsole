@@ -310,6 +310,17 @@ void ControlMap::setBinding(const Binding &in, bool stepThrough)
             if (e.target != b.target && e.place == b.place && (isGoOrBack(e.target.type) || isGoOrBack(b.target.type)))
                 stepThrough = false;
         }
+    /* A hit on RT and on a board control (Q440) works in one place: the one
+       just set is both's. Nothing else can give them two. */
+    if (b.target.type == HitTarget)
+        for (Binding &o : m_bindings)
+            if (o.target == b.target && isPad(o) != isPad(b) && o.place != b.place)
+            {
+                o.place = b.place;
+                m_widened.remove(targetKey(b.target));
+                m_heldSongs.remove(targetKey(b.target));
+                m_songCues.remove(targetKey(b.target));
+            }
     if (m_bindings.contains(b))
         return;         // already so
     // Set by hand: what fixPlaces() said about its old place is over.
@@ -5113,6 +5124,23 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
                 m_heldSongs.insert(targetKey(b.target), h);
             }
         }
+    }
+    /* A hit on RT and a board control works in one place (Q440): a file that
+       has two (a hand edit) keeps the board control's, said in the Board Log. */
+    for (Binding &pb : m_bindings)
+    {
+        if (!isPad(pb) || pb.target.type != HitTarget)
+            continue;
+        for (const Binding &bb : std::as_const(m_bindings))
+            if (bb.target == pb.target && !isPad(bb) && bb.place != pb.place)
+            {
+                pb.place = bb.place;
+                const QString why = tr("%1 was on Pad RT (R2) in another place than its board control: both now work %2.")
+                                        .arg(targetName(pb.target), placeName(bb.place));
+                if (m_doc->surfaceSetup() != nullptr)
+                    m_doc->surfaceSetup()->boardLog()->note(bb.universe, why);
+                break;
+            }
     }
     changed(false);
     // Loaded on its own (not as part of a show): its places are checked now;
