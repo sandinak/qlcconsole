@@ -16,6 +16,7 @@
 */
 
 #include <QTreeWidget>
+#include <QTableWidget>
 #include "../common/fixtureeditor.h"
 #include <QLineEdit>
 #include <QCheckBox>
