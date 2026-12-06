@@ -3836,12 +3836,14 @@ void OutputRuleKeeper::forgetPhoneOwners()
 bool OutputRuleKeeper::phoneKill(quint64 phone)
 {
     quint32 spotter = kNoSpotter;
+    bool noPin = false;
     {
         QMutexLocker locker(&m_phoneMutex);
         auto it = m_phoneKillers.constFind(phone);
         if (phone == 0 || it == m_phoneKillers.constEnd())
             return false;
         spotter = it.value();
+        noPin = m_phoneKillersNoPin.contains(phone);
     }
     /* As the input thread's Kill (HazardFastPath::feed): first of all every
        gate shut until the main thread has finished it (R1, F1, F4); every
@@ -3862,17 +3864,26 @@ bool OutputRuleKeeper::phoneKill(quint64 phone)
         m_armedAtKill.store(true, std::memory_order_release);
     m_killGen.fetch_add(1, std::memory_order_acq_rel);
     m_hazardStep.fetch_add(1, std::memory_order_acq_rel);
-    QMetaObject::invokeMethod(this, [this, spotter]() { finishPhoneKill(spotter); }, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(this, [this, spotter, noPin]() { finishPhoneKill(spotter, noPin); },
+                              Qt::QueuedConnection);
     return true;
 }
 
-void OutputRuleKeeper::finishPhoneKill(quint32 spotter)
+void OutputRuleKeeper::finishPhoneKill(quint32 spotter, bool noPin)
 {
     if (m_shutDown)
         return;
-    const QString name = spotterName(spotter);
     // Finished as the desk's own Kill, with whose phone it was.
-    killHazards(name.isEmpty() ? tr("a spotter's phone") : tr("the %1 phone").arg(name));
+    killHazards(phoneKillSource(spotter, noPin));
+}
+
+QString OutputRuleKeeper::phoneKillSource(quint32 spotter, bool noPin) const
+{
+    const QString name = spotterName(spotter);
+    const QString phone = name.isEmpty() ? tr("a spotter's phone") : tr("the %1 phone").arg(name);
+    /* Board Q443 A: a phone paired by its QR may KILL before its PIN -- the
+       operator still reads which station pressed it. */
+    return noPin ? tr("%1 (paired, no PIN yet)").arg(phone) : phone;
 }
 
 bool OutputRuleKeeper::holdLineOpenForTest(int hold, bool arm) const
@@ -3889,10 +3900,11 @@ bool OutputRuleKeeper::holdLineOpenForTest(int hold, bool arm) const
     return g.open();
 }
 
-void OutputRuleKeeper::setPhoneKillers(const QHash<quint64, quint32> &phones)
+void OutputRuleKeeper::setPhoneKillers(const QHash<quint64, quint32> &phones, const QSet<quint64> &noPin)
 {
     QMutexLocker locker(&m_phoneMutex);
     m_phoneKillers = phones;
+    m_phoneKillersNoPin = noPin;
 }
 
 QList<QPair<QString, QString> > OutputRuleKeeper::cuesFiring(quint32 fixtureId, int max) const

@@ -1420,6 +1420,43 @@ void PageScript_Test::theSpotterPageArmsAndKills()
     QVERIFY(!click(QStringLiteral("kill")));
 }
 
+void PageScript_Test::theSpotterPageKillsBeforeThePin()
+{
+    loadPage(WebAccessSpotter::html(), 1);
+    js(QStringLiteral("__open()"));
+    const QJsonArray hazards{ QJsonObject{ { "id", 4 }, { "name", "Hazer" }, { "kind", "Running" }, { "state", "" },
+                                           { "cues", QJsonArray{} } } };
+    // Paired, no PIN yet: KILL works, HOLD and ARM are locked and say so.
+    hear(QStringLiteral("SPOT|state|")
+         + jsonText(spotterState(QJsonObject{ { "paired", true }, { "spotters", QJsonArray{} }, { "pin", true },
+                                              { "kill", true }, { "arms", true }, { "hazards", hazards } })));
+    QVERIFY(enabled(QStringLiteral("kill")));
+    QVERIFY(!enabled(QStringLiteral("hold")));
+    QCOMPARE(text(QStringLiteral("hold")), QStringLiteral("LOCKED"));
+    QVERIFY(!enabled(QStringLiteral("arm")));
+    QCOMPARE(text(QStringLiteral("arm")), QStringLiteral("ARM — LOCKED"));
+    // The PIN in the page, not over it (KILL stays in reach), with its one line.
+    QCOMPARE(js(QStringLiteral("document.getElementById('lock').className")).toString(), QStringLiteral("inline"));
+    QCOMPARE(js(QStringLiteral("document.getElementById('lock').parentNode.id")).toString(),
+             QStringLiteral("unlockslot"));
+    QCOMPARE(text(QStringLiteral("lockmsg")), QStringLiteral("KILL works now. Type the show PIN to hold or arm."));
+    sent();
+    QVERIFY(click(QStringLiteral("kill")));
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|kill") });
+    // Unlocked: the PIN row goes.
+    hear(QStringLiteral("SPOT|state|")
+         + jsonText(spotterState(QJsonObject{ { "paired", true }, { "pin", false }, { "kill", true } })));
+    QCOMPARE(js(QStringLiteral("document.getElementById('lock').className")).toString(), QString());
+    QVERIFY(enabled(QStringLiteral("hold")));
+    // Not paired and no PIN ("kill" false): the PIN over the page, KILL off, as before.
+    hear(QStringLiteral("SPOT|state|")
+         + jsonText(spotterState(QJsonObject{ { "pin", true }, { "kill", false } })));
+    QCOMPARE(js(QStringLiteral("document.getElementById('lock').className")).toString(), QStringLiteral("show"));
+    QVERIFY(js(QStringLiteral("document.getElementById('lock').parentNode===document.body")).toBool());
+    QVERIFY(!enabled(QStringLiteral("kill")));
+    QVERIFY(!click(QStringLiteral("kill")));
+}
+
 void PageScript_Test::theSpotterPageSaysNoLinkInWords()
 {
     js(QStringLiteral("sessionStorage.setItem('spotter','SL pyro')"));

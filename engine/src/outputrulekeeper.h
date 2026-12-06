@@ -825,8 +825,15 @@ public:
      *  line for its spotter. False (nothing done): not a phone that may kill. */
     bool phoneKill(quint64 phone);
     /** Which phones may KILL, each with its spotter (the web layer says so
-     *  on every change of who is there, unlocked and paired). Main thread. */
-    void setPhoneKillers(const QHash<quint64, quint32> &phones);
+     *  on every change of who is there, unlocked and paired). @p noPin: those
+     *  of them that are paired by their QR but have not given the show's PIN
+     *  (board Q443 A: KILL needs no PIN on a paired phone), for the log line.
+     *  Main thread. */
+    void setPhoneKillers(const QHash<quint64, quint32> &phones, const QSet<quint64> &noPin = QSet<quint64>());
+    /** Whose a KILL from a spotter's phone was, as the log and the operator
+     *  read it: "the SR pyro phone", "(paired, no PIN yet)" added when
+     *  @p noPin (board Q443 A) */
+    QString phoneKillSource(quint32 spotter, bool noPin) const;
     /** No phone holds or arms any line from now (web access forgot who
      *  does: the show's spotters changed). A hold or arm still down lapses
      *  with its lease unless a phone presses or arms it again. Main thread. */
@@ -1475,7 +1482,7 @@ private:
      *  run first by every call that changes a hold or an arm) */
     void finishPhoneWork();
     /** A phone's KILL taken on the network thread, finished (main thread) */
-    void finishPhoneKill(quint32 spotter);
+    void finishPhoneKill(quint32 spotter, bool noPin);
     /** phoneLetGo() / phoneDisarm() for hold @p hold, any thread */
     void phoneLetGoHold(int hold, quint64 phone);
     void phoneDisarmHold(int hold, quint64 phone);
@@ -1483,6 +1490,8 @@ private:
     /** The phones that may KILL from the network thread, each with its
      *  spotter (guarded by m_phoneMutex) */
     QHash<quint64, quint32> m_phoneKillers;
+    /** Those of m_phoneKillers paired but not unlocked (board Q443 A) */
+    QSet<quint64> m_phoneKillersNoPin;
     mutable QMutex m_phoneMutex;
     /** A finishPhoneWork() is queued already */
     std::atomic<bool> m_phoneWorkPosted { false };

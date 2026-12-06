@@ -246,6 +246,16 @@ private slots:
      *  stalled; the KILL is acknowledged then too, and finished after. */
     void aPhoneKillActsWhileTheMainThreadIsBusy();
     void aPhoneLiftActsWhileTheMainThreadIsBusy();
+    /** Board Q443 A: a phone paired by its QR KILLs before the show's PIN
+     *  (main thread's path; logged with its station), hold and arm still
+     *  want the PIN, a bad card or an unpaired name kills nothing */
+    void aPairedPhoneKillsBeforeItsPin();
+    /** Q443 A on the network thread's path, the main thread stalled; the
+     *  others (bad card, a name without the PIN, a crew page) kill nothing */
+    void aPairedPhonesKillTakesTheFastPathBeforeItsPin();
+    /** Q443 A: the Run page's and the crew network's PIN lockouts never
+     *  stop a paired phone's KILL */
+    void aPinLockoutNeverStopsAPairedKill();
     /** The show's spotters change while a phone holds and arms: its beats
      *  keep neither alive (the keeper forgets the owner with web access) */
     void aPhoneLosesItsHoldWhenTheSpottersChange();

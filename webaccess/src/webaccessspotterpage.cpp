@@ -86,6 +86,12 @@ li .w{display:block;font-size:15px;color:var(--warn)}
 #lock p{margin:0;text-align:center;color:var(--dim)}
 #lock .err{color:var(--warn);min-height:1.3em}
 #pinok{font:inherit;font-weight:700;min-height:64px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+/* Board Q443 A: a paired phone's KILL works before its PIN, so the PIN is asked in the page, not over it. */
+#lock.inline{position:static;display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px 12px;margin-bottom:10px;background:var(--card);border:1px solid var(--warn);border-radius:16px}
+#lock.inline p{grid-column:1/-1;text-align:left;color:var(--fg);font-size:16px}
+#lock.inline .err{grid-column:1/-1;min-height:0}
+#lock.inline input{font-size:22px;padding:8px;letter-spacing:.2em}
+#lock.inline #pinok{min-height:48px;padding:0 18px}
 @media (min-width:700px){body{max-width:640px;margin:0 auto}}
 </style></head><body>
 <div id="nolink">NO LINK — NOT HOLDING</div>
@@ -96,10 +102,11 @@ li .w{display:block;font-size:15px;color:var(--warn)}
 <div id="call"><b id="word">NO CALL</b><div id="say"></div></div>
 <ul id="hz"></ul>
 <div id="acts"><button id="arm" type="button">ARM</button><button id="kill" type="button">KILL</button></div>
+<div id="unlockslot"></div>
 <div id="hint"></div>
 <button id="hold" type="button" disabled>HOLD</button>
 </div>
-<div id="lock"><p>This show asks for its PIN before a phone can hold a hazard.</p>
+<div id="lock"><p id="lockmsg">This show asks for its PIN before a phone can hold a hazard.</p>
 <input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="PIN">
 <div class="err" id="pinerr"></div><button id="pinok" type="button">Unlock</button></div>
 <script>
@@ -133,8 +140,11 @@ function label(){var h=$('hold'),ok=linked();
  /* ARM (a Running hazard on their list) and KILL: words, never colour alone. */
  var a=$('arm');a.style.display=st.arms?'':'none';
  a.disabled=!ok||!!st.pin||!!st.armElsewhere;
- a.className=st.armed?'on':'';a.textContent=!ok?'ARM — NO LINK':st.armElsewhere?'ARMED ELSEWHERE':st.armed?'ARMED — TAP TO DISARM':'ARM';
- $('kill').disabled=!ok||!!st.pin}
+ a.className=st.armed?'on':'';a.textContent=!ok?'ARM — NO LINK':st.armElsewhere?'ARMED ELSEWHERE':st.armed?'ARMED — TAP TO DISARM':st.pin?'ARM — LOCKED':'ARM';
+ /* KILL as the console says (board Q443 A: a paired phone's needs no PIN). */
+ $('kill').disabled=!ok||!killOk()}
+/* Whether KILL works now, as the console says (a console before Q443 A sends no "kill": the PIN then). */
+function killOk(){return st.kill===undefined?!st.pin:!!st.kill}
 /* The hold: down only by a touch on the button, up by anything else. */
 function press(){if(down||$('hold').disabled)return;down=true;send('QLC+SPOT|hold|1');beat();label();
  if(navigator.vibrate)navigator.vibrate(30);
@@ -157,7 +167,13 @@ function draw(){
  $('change').style.display=picking||st.paired?'none':'';
  $('who').textContent=picking?'Spotter':st.spotter;
  $('mode').textContent=st.mode||'';$('mode').className=st.mode==='LIVE'?'chip live':'chip';
- $('lock').className=st.pin&&!st.nopin?'show':'';
+ /* Locked: the PIN over the page -- or, when KILL works already (a paired
+    phone, board Q443 A), in the page above HOLD, KILL left in reach. */
+ var lk=$('lock'),inl=!picking&&!!st.pin&&!st.nopin&&killOk();
+ if(inl&&lk.parentNode!==$('unlockslot'))$('unlockslot').appendChild(lk);
+ else if(!inl&&lk.parentNode!==document.body)document.body.appendChild(lk);
+ $('lockmsg').textContent=inl?'KILL works now. Type the show PIN to hold or arm.':'This show asks for its PIN before a phone can hold a hazard.';
+ lk.className=st.pin&&!st.nopin?(inl?'inline':'show'):'';
  if(picking){var n=$('names');clear(n);
   $('scan').style.display=st.phones?'':'none';$('which').style.display=st.phones?'none':'';
   $('scan').textContent=st.nopin?'This show has no PIN, so no phone can hold. The console must set one (Show Settings, General tab).':badPair?'This QR is not valid for this show now. Ask the console for your QR again.':'Scan your QR code to pair this phone: the console shows one for each spotter (Show Settings, Hazards tab).';
@@ -206,13 +222,13 @@ function connect(){
   else if(p[0]==='SPOT'&&p[1]==='ack'&&p[2]!=='ok'){
    if(p[2]==='elsewhere')$('hint').textContent='Held on another phone.';
    else if(p[2]==='release')$('hint').textContent='Let go: lift your finger, then press again.';
-   else if(p[2]==='needpin')$('lock').className='show';
+   else if(p[2]==='needpin'&&$('lock').className!=='inline')$('lock').className='show';
    lift()}
   else if(p[0]==='SPOT'&&p[1]==='pairack'){
    if(p[2]==='bad'){save('pair',null);badPair=true;var s2=load('spotter');if(s2)send('QLC+SPOT|pick|'+s2);draw()}
    else if(p[2]==='release')$('hint').textContent='Let go first, then scan the other QR.'}
   else if(p[0]==='SPOT'&&(p[1]==='armack'||p[1]==='killack')&&p[2]!=='ok'){
-   if(p[2]==='needpin')$('lock').className='show';
+   if(p[2]==='needpin'){if($('lock').className!=='inline')$('lock').className='show'}
    else if(p[2]==='elsewhere')$('hint').textContent='Armed on another phone.';
    else if(p[2]==='noarm')$('hint').textContent='No Running hazard is on your list.'
    else if(p[2]==='release')$('hint').textContent='Lift and press HOLD once to arm: press and lift HOLD, then tap ARM again.'}};
