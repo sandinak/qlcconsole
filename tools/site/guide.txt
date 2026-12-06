@@ -25,6 +25,7 @@ getting-started | Getting started | getting-started.md@intro getting-started.md#
 getting-started/finding-your-way | Finding your way around | getting-started.md#finding-your-way-around
 getting-started/workflows | Four ways a show comes together | getting-started.md#workflow-1--a-new-show-designing-first getting-started.md#workflow-2--the-patch-comes-first getting-started.md#workflow-3--bringing-a-show-to-a-venue getting-started.md#workflow-4--a-row-of-like-structures
 getting-started/running | Running the show | getting-started.md#running-the-show getting-started.md#keeping-it-quick getting-started.md#where-next
+getting-started/windows | Installing on a Windows lab PC | windows-lab.md@intro windows-lab.md#two-ways-to-install windows-lab.md#where-things-live windows-lab.md#midi-controllers-on-windows windows-lab.md#checklist-for-a-new-lab-pc
 show-end-to-end | A show, end to end | README.md#the-rough-shape-of-a-show-end-to-end
 link /getting-started/coming-from-qlc-4/ | Coming from QLC+ 4 | coming-from-qlc4.md
 coming-from-eos | Coming from Eos | coming-from-eos.md
@@ -42,7 +43,7 @@ lighting-studio/mounting | Mounting a fixture | lighting-studio.md#mounting-a-fi
 lighting-studio/plot | Working on the plot | lighting-studio.md#plot-symbols lighting-studio.md#locks lighting-studio.md#selecting-and-undo-on-the-plot lighting-studio.md#plot-layers other-improvements.md#plot-layers-panel lighting-studio.md#fixture-outlines-and-overlap-warnings lighting-studio.md#network-nodes-and-cable-runs other-improvements.md#studio-groups-fixture-studio other-improvements.md#dmx--power-overlay-lenses
 lighting-studio/beams | Beams, footprint and coverage | lighting-studio.md#beams-footprint-and-coverage lighting-studio.md#lanterns
 lighting-studio/focus | Focusing from the plot | lighting-studio.md#the-focus-menu lighting-studio.md#quick-focus
-fixtures | Fixtures and groups | fixture-manager.md#why fixture-manager.md#layout fixture-manager.md#the-head-layout-grid-editor fixture-manager.md#fixture-group-folders fixture-manager.md#creating-a-group fixture-manager.md#sub-groups-pasted-blocks-with-provenance
+fixtures | Fixtures and groups | fixture-manager.md#why fixture-manager.md#layout fixture-manager.md#the-head-layout-grid-editor fixture-manager.md#fixture-group-folders fixture-manager.md#creating-a-group fixture-manager.md#sub-groups-pasted-blocks-with-provenance fixture-manager.md@intro
 fixtures/inventory | Inventory and patching | fixture-manager.md#inventory-design-the-rig-before-patching
 fixtures/output-rules | Output rules and hazards | fixture-manager.md#output-rules fixture-manager.md#behaves-as fixture-manager.md#hazards-and-arming
 fixtures/definitions | The fixture menu and definitions | fixture-manager.md#context-menu fixture-manager.md#fixture-definitions
@@ -69,7 +70,7 @@ how-to/write-a-song | Write a song | how-to.md#write-a-song
 build | Build tab | build.md@intro build.md#why build.md#layout build.md#design-vs-operate-mode build.md#saving-your-work
 build/workbench | The Workbench | build.md#the-workbench
 build/outline | The outline and folders | build.md#the-outline build.md#filing-into-folders
-build/looks | Building a look | build.md#building-a-look-step-by-step build.md#transitions other-improvements.md#blind--park--highlight--flash other-improvements.md#overrides-chip
+build/looks | Building a look | build.md#building-a-look-step-by-step build.md#transitions other-improvements.md#blind--park--highlight--flash other-improvements.md#overrides-chip build.md#busking-or-cued
 build/look-editor | The Look Editor | build.md#the-inline-look-editor build.md#encoder-banks-a-midi-controller-turns-the-selection
 effects | Effects | effects.md@intro effects.md#the-effect-designer
 effects/catalogue | Colour, dimmer and movement effects | effects.md#colour effects.md#dimmer effects.md#position-moving-heads effects.md#beam effects.md#pixels-and-grids
@@ -81,10 +82,10 @@ show-tree | Show Tree | show-tree.md@intro show-tree.md#the-tab show-tree.md#wor
 show-tree/quick-start | Show Tree quick start | show-tree.md#quick-start
 show-tree/layers | Layers | show-tree.md#adding-layers show-tree.md#stack-effects-on-a-layer
 show-tree/looks | Setting looks | show-tree.md#setting-looks show-tree.md#line-aims
-show-tree/tracking | Tracking | show-tree.md#tracking show-tree.md#convert-to-tracking show-tree.md#detach-to-plain-chaser
+show-tree/tracking | Tracking | show-tree.md#tracking show-tree.md#convert-to-tracking show-tree.md#detach-to-plain-chaser show-tree.md#tidy-repeats
 show-tree/numbering | Names, numbers and songs | show-tree.md#renaming show-tree.md#reordering-and-numbering show-tree.md#songs-and-sections show-tree.md#productions
 show-tree/paperwork | Cue sheets, the calling script and notes | show-tree.md#the-cue-sheet-and-the-tracking-sheet show-tree.md#the-calling-script show-tree.md#notes
-show-tree/editing | Editing the tree | show-tree.md#seeing-it-on-the-rig show-tree.md#editing-the-tree show-tree.md#reusable-layers-and-cues show-tree.md#the-library show-tree.md#undo
+show-tree/editing | Editing the tree | show-tree.md#seeing-it-on-the-rig show-tree.md#editing-the-tree show-tree.md#reusable-layers-and-cues show-tree.md#the-library show-tree.md#undo show-tree.md#searching-the-tree
 show-tree/command-line | The command line | show-tree.md#the-command-line
 show-tree/hits | Hits and sub-cues | show-tree.md#hits-busking show-tree.md#sub-cues
 ai-assist | AI Assist | ai-assist.md
@@ -95,7 +96,7 @@ how-to/check-the-show-before-the-house-opens | Check the show before the house o
 how-to/take-the-show-to-a-new-venue | Take the show to a new venue | how-to.md#take-the-show-to-a-new-venue
 show-tree/playing | Playing the Show Tree | show-tree.md#group-masters show-tree.md#playing-it show-tree.md#keys-and-mouse show-tree.md#limits-and-not-yet
 show-control | Show control and cue lists | show-control.md@intro show-control.md#cues-and-cue-lists show-control.md#whats-next-and-go-from-anywhere show-control.md#two-gos-at-once
-show-control/sub-cues | Sub-cues, commands and crashes | show-control.md#sub-cues show-control.md#what-a-command-does show-control.md#after-a-crash
+show-control/sub-cues | Sub-cues, commands and crashes | show-control.md#sub-cues show-control.md#what-a-command-does show-control.md#after-a-crash show-control.md#crew-calls
 show-control/qlab | QLab and other show control | show-control.md#osc--qlabs-network-cue show-control.md#midi-show-control--qlabs-midi-cue show-control.md#qlab-out--sending-a-go-on show-control.md#checking-the-hookup show-control.md#see-also
 timeline | The timeline | shows.md other-improvements.md#show-timeline--mtc-follow
 edit-live | Edit Live | edit-live.md
@@ -115,7 +116,7 @@ how-to/plug-in-a-board-and-run-go-back-and-the-stop | Plug in a board and run GO
 how-to/busk-with-hits-and-a-board | Busk with hits and a board | how-to.md#busk-with-hits-and-a-board
 boards | Control boards | control-surfaces.md@intro control-surfaces.md#what-hears-a-control control-surfaces.md#a-fader-is-picked-up-before-it-follows control-surfaces.md#surface-types control-surfaces.md#the-rules-for-a-surface
 link /features/which-board/ | Which board for which job | control-surfaces.md#which-board-for-which-job
-boards/setting-up | Setting up a board | control-surfaces.md#a-board-is-set-up-when-you-plug-it-in control-surfaces.md#a-boards-menu-and-its-board-log control-surfaces.md#setting-up-a-controller control-surfaces.md#other-surfaces control-surfaces.md#unplugged-replugged-asleep
+boards/setting-up | Setting up a board | control-surfaces.md#a-board-is-set-up-when-you-plug-it-in control-surfaces.md#a-boards-menu-and-its-board-log control-surfaces.md#setting-up-a-controller control-surfaces.md#other-surfaces control-surfaces.md#unplugged-replugged-asleep control-surfaces.md#the-control-surfaces-window
 boards/this-computer | This computer's desk | control-surfaces.md#this-computers-desk
 boards/surface-map | The surface map | control-surfaces.md#the-surface-map
 boards/pages-and-stop | Pages and the emergency stop | control-surfaces.md#pages control-surfaces.md#the-emergency-stop
@@ -128,11 +129,12 @@ boards/maizedmx | MaizeDMX Playback Controller | control-surfaces.md#the-maizedm
 boards/faderport-2 | PreSonus FaderPort 2 | control-surfaces.md#the-presonus-faderport-2 @ratings:PreSonus-FaderPort-2.layout.json @h2:Checking_it_on_the_board control-surfaces.md#checking-your-board/presonus-faderport-2
 boards/lpd8 | Akai LPD8 and LPD8 mk2 | control-surfaces.md#the-akai-lpd8-and-lpd8-mk2 @ratings:Akai-LPD8-mk2.layout.json @h2:Checking_it_on_the_board control-surfaces.md#checking-your-board/akai-lpd8-mk2
 boards/icon-p1-m | iCON P1-M | control-surfaces.md#the-icon-p1-m @ratings:iCON-P1-M.layout.json @h2:Checking_it_on_the_board control-surfaces.md#checking-your-board/icon-p1-m
+boards/x-touch | Behringer X-Touch | control-surfaces.md#the-behringer-x-touch @ratings:Behringer-X-Touch.layout.json @h2:Checking_it_on_the_board control-surfaces.md#checking-your-board/behringer-x-touch
 boards/pmj-black-1 | PMJ Black 1 | control-surfaces.md#the-pmj-black-1 @ratings:PMJ-Black-1.layout.json @h2:Checking_it_on_the_board control-surfaces.md#checking-your-board/pmj-black-1
 boards/stream-deck | Stream Deck | show-control.md#stream-deck-companion @h2:Checking_it_on_the_board control-surfaces.md#checking-your-board/stream-deck-with-companion
-boards/checking | Checking your board | control-surfaces.md#checking-your-board@head control-surfaces.md#checking-your-board/any-board control-surfaces.md#checking-your-board/other-boards control-surfaces.md#checking-your-board/every-stop-one-path @h2:Checking_it_on_the_board control-surfaces.md#checking-your-board/key-labels
+boards/checking | Checking your board | control-surfaces.md#checking-your-board@head control-surfaces.md#checking-your-board/any-board control-surfaces.md#checking-your-board/other-boards control-surfaces.md#checking-your-board/every-stop-one-path @h2:Checking_it_on_the_board control-surfaces.md#checking-your-board/key-labels control-surfaces.md#checking-your-board/spotter-status-on-a-board-apc-mini-mk2 control-surfaces.md#checking-your-board/spotter-status-on-a-board-apc40-mkii control-surfaces.md#checking-your-board/spotter-status-on-a-board-icon-p1-m
 pad-run | GO from a game controller (Pad Run) | show-control.md#go-from-the-game-controller-pad-run @ratings:Sony-Gamepads.ratings.json
-steam-deck | Steam Deck and gamepad remote | gamepad-remote.md@intro gamepad-remote.md#the-two-pages gamepad-remote.md#controls gamepad-remote.md#blind-and-solo gamepad-remote.md#setting-up gamepad-remote.md#how-it-stays-safe gamepad-remote.md#the-controller-test
+steam-deck | Steam Deck and gamepad remote | gamepad-remote.md@intro gamepad-remote.md#the-two-pages gamepad-remote.md#controls gamepad-remote.md#blind-and-solo gamepad-remote.md#setting-up gamepad-remote.md#how-it-stays-safe gamepad-remote.md#the-controller-test gamepad-remote.md#a-note-from-the-walk
 steam-deck/more-controllers | More than one controller | gamepad-remote.md#controller-jobs-more-than-one-controller gamepad-remote.md#latency gamepad-remote.md#hardware-checklist
 ~ web-access
 

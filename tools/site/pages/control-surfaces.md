@@ -59,7 +59,7 @@ K1 is the Grand Master. The mk2's pads are lit over SysEx.
 
 Ten faders, its own Go and Back, a Master, four turn
 knobs and five mode keys that pick the page. STOP is Seq + O together.
-Its lamps ship in factory order, not under their buttons; **File ▸ Control Surfaces… ▸ Board Options ▸ Controller setup ▸ Set Up…** reads the board and says how many lamps are wrong, and **Align Lamps** backs up its setup to a file and moves each lamp under its button.
+Its lamps ship in factory order, not under their buttons; **Control ▸ Control Surfaces… ▸ Board Options ▸ Controller setup ▸ Set Up…** reads the board and says how many lamps are wrong, and **Align Lamps** backs up its setup to a file and moves each lamp under its button.
 
 ![The PMJ Black 1 map](../../../docs/images/board-pmj-black-1.png)
 
@@ -147,9 +147,9 @@ the keys.
 
 ![The Board Log: what the board sent and was sent, with the app's own steps between](../../../docs/images/board-log.png)
 
-## File ▸ Control Surfaces…
+## Control ▸ Control Surfaces…
 
-**File ▸ Control Surfaces…** is the one window where this computer's
+**Control ▸ Control Surfaces…** is the one window where this computer's
 boards are set up. It opens from the File menu, from the footer's
 Surfaces chip and from the Hazards box. It is not modal: the Run tab
 stays usable. It has six tabs:
@@ -193,12 +193,18 @@ Windows for now (the emergency stop still works there).
 ## The spotter's keys
 
 Flame, CO₂ jets, confetti and other bursts fire only while the spotter
-holds **Hazard hold** on a board of their own. A hazer or a laser runs
-only once the spotter has pressed **Hazard arm**, until **Hazard kill**.
-Any MIDI button on a board of their own will do. Learn the three keys under **File ▸ Control Surfaces… ▸
-Hazards**; learning one on the board's GO is refused. A spotter's board
-that is unplugged turns everything off and disarms it, and nothing fires
-until it is armed again. Spotters are per hazard, in **File ▸ Show
+holds **Hazard hold**. A hazer or a laser runs only once the spotter has
+pressed **Hazard arm**, until **Hazard kill**. A spotter can do this from
+a phone: tick **Spotters use their phones** under **File ▸ Show Settings ▸
+Hazards**, scan each spotter's QR code, and the phone holds, arms and
+kills. The show needs a PIN for this, and **File ▸ Show Settings ▸ Crew**
+sets which network the phones answer on.
+
+A spotter can also use a board of their own: any MIDI button will do.
+Learn the three keys under **Control ▸ Control Surfaces… ▸ Hazards**;
+learning one on the board's GO is refused. A spotter's board that is
+unplugged turns everything off and disarms it, and nothing fires until it
+is armed again. Who spots which hazard is set per hazard in **File ▸ Show
 Settings ▸ Hazards**.
 
 ## Adding a board
@@ -206,7 +212,7 @@ Settings ▸ Hazards**.
 There are two ways to use a board the app does not know, and a longer
 road to get it supported out of the box.
 
-**What you can do yourself today.** Plug the board in. **Connections ▸ Devices ▸ Control surfaces** lists it as *not set up*; click it for **Use as** (pick a profile that fits) or **Another Profile**. Press a key or move a fader, and the board's **Board Log** (**File ▸ Control Surfaces… ▸ Boards ▸ Board Log…**) shows what it sent: *Note 93 on, ch 1, velocity 127*. Then use the
+**What you can do yourself today.** Plug the board in. **Connections ▸ Devices ▸ Control surfaces** lists it as *not set up*; click it for **Use as** (pick a profile that fits) or **Another Profile**. Press a key or move a fader, and the board's **Board Log** (**Control ▸ Control Surfaces… ▸ Boards ▸ Board Log…**) shows what it sent: *Note 93 on, ch 1, velocity 127*. Then use the
 **Control Map**: right-click a cue list, cue or hit, pick **Assign to
 Control…**, press the key, and it is learned. The same **Learn…** works
 for this computer's GO, Back, STOP and Grand Master on the **Desk Roles**

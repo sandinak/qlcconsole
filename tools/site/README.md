@@ -102,3 +102,6 @@ changelog, with a picture per highlight where there is one (in
 `tools/site/news/images/`, named `vX.Y.Z-…png`, 1440 wide or less). The
 full notes are one link away. A post is skipped until its GitHub release
 is published. Then publish.
+
+To look at a post before its GitHub release exists (the build skips it
+otherwise), build with `QC_SITE_PREVIEW=vX.Y.Z tools/site/publish.sh --build`.
