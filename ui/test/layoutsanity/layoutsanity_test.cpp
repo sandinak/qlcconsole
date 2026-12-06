@@ -19,6 +19,7 @@
 
 #include <QtTest>
 #include <QScopeGuard>
+#include <QSettings>
 #include "../common/fixtureeditor.h"
 #include <QAbstractButton>
 #include <QAbstractScrollArea>
@@ -2387,6 +2388,103 @@ void LayoutSanity_Test::theTimelineTransportStaysOnTheBar()
                                        .arg(z.width()).arg(z.height())));
         }
     }
+    sm->setFollowTimecode(false);
+    m_app->resize(1280, 800);
+    settle();
+}
+
+void LayoutSanity_Test::everyShowsToolbarControlIsReachable()
+{
+    /* The Shows toolbar at the classroom laptop's 1280x800 and the 1024x640
+       floor, with a real show name and in both timecode modes: every action
+       (and every control inside the transport) is whole on the bar or
+       folded into the bar's own » or the transport's ⋯, never cut off. */
+    const Screen s = tab(QStringLiteral("Shows"));
+    QVERIFY(s.make(m_app) != nullptr);
+    ShowManager *sm = ShowManager::instance();
+    QVERIFY(sm != nullptr);
+    Doc *doc = docOf(m_app);
+    Show *show = new Show(doc);
+    show->setName(QStringLiteral("04.02.01-Opening Number Reprise (long)"));
+    QVERIFY(doc->addFunction(show));
+    sm->updateShowsCombo();
+    sm->m_showsCombo->setCurrentIndex(sm->m_showsCombo->findData(show->id()));
+    settle();
+    QToolBar *tb = sm->m_toolbar;
+    QVERIFY(tb != nullptr);
+    // A classroom laptop's fonts run wider than the dev Macs': 1.0 and 1.2 times.
+    const QFont baseFont = QApplication::font();
+    const QVariant baseLabelMode = QSettings().value(QStringLiteral("workspace/tabLabelMode"));
+    for (const int labelMode : { 0, 2 })        // icons + text, text only (the widest)
+    for (const double scale : { 1.0, 1.2 })
+    for (const bool following : { false, true })
+    for (const QSize &z : { QSize(1024, 640), QSize(1280, 800), QSize(1920, 1080) })
+    {
+        QFont f = baseFont;
+        f.setPointSizeF(baseFont.pointSizeF() * scale);
+        QApplication::setFont(f);
+        QSettings().setValue(QStringLiteral("workspace/tabLabelMode"), labelMode);
+        sm->applyToolbarLabelMode();
+        sm->setFollowTimecode(following);
+        m_app->resize(z.width() + 1, z.height());
+        settle();
+        m_app->resize(z);
+        settle();
+        QTest::qWait(50);
+        settle();
+        const QString at = QStringLiteral("%1x%2%3%4").arg(z.width()).arg(z.height())
+                               .arg(following ? QStringLiteral(" following MTC") : QString())
+                               .arg(QStringLiteral("%1%2").arg(scale > 1.0 ? QStringLiteral(" at 120% fonts") : QString(),
+                                           labelMode == 2 ? QStringLiteral(" text-only buttons") : QString()));
+        auto whole = [&](QWidget *w, const QString &what) {
+            const QRect onBar(w->mapTo(tb, QPoint(0, 0)), w->size());
+            QVERIFY2(tb->rect().contains(onBar),
+                     qPrintable(QStringLiteral("%1: %2 is cut off the Shows toolbar (%3 vs bar %4)")
+                                    .arg(at, what, QString::number(onBar.right()), QString::number(tb->width()))));
+            const QPoint tl = w->mapTo(m_app, QPoint(0, 0));
+            QVERIFY2(QRect(QPoint(0, 0), m_app->size()).contains(QRect(tl, w->size())),
+                     qPrintable(QStringLiteral("%1: %2 is outside the window").arg(at, what)));
+        };
+        int folded = 0;
+        for (QAction *a : tb->actions())
+        {
+            if (a->isSeparator() || !a->isVisible())
+                continue;
+            QWidget *w = tb->widgetForAction(a);
+            QVERIFY2(w != nullptr, qPrintable(at + ": an action with no widget"));
+            if (!w->isVisibleTo(tb))
+            {
+                ++folded;       // the toolbar put it in its » menu
+                continue;
+            }
+            const QString name = a->text().isEmpty() ? w->objectName() : a->text();
+            whole(w, QStringLiteral("\"%1\"").arg(name));
+            for (QWidget *c : w->findChildren<QWidget *>())
+                if ((qobject_cast<QAbstractButton *>(c) != nullptr || qobject_cast<QComboBox *>(c) != nullptr
+                     || qobject_cast<QLabel *>(c) != nullptr)
+                    && c->isVisibleTo(w))
+                    whole(c, QStringLiteral("\"%1\" in \"%2\"").arg(c->objectName(), name));
+        }
+        if (folded > 0)
+        {
+            QToolButton *ext = tb->findChild<QToolButton *>(QStringLiteral("qt_toolbar_ext_button"));
+            QVERIFY2(ext != nullptr && ext->isVisible(),
+                     qPrintable(at + ": controls folded away with no » to reach them"));
+        }
+        const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+        if (!shots.isEmpty())
+            m_app->grab().save(QDir(shots).filePath(QStringLiteral("app-shows-toolbar-%1-%2x%3.png")
+                                   .arg(following ? QStringLiteral("following") : QStringLiteral("own"))
+                                   .arg(z.width()).arg(z.height()))
+                                   .replace(QStringLiteral(".png"), QStringLiteral("%1%2.png").arg(scale > 1.0 ? QStringLiteral("-big") : QString(),
+                                                                                  labelMode == 2 ? QStringLiteral("-text") : QString())));
+    }
+    QApplication::setFont(baseFont);
+    if (baseLabelMode.isValid())
+        QSettings().setValue(QStringLiteral("workspace/tabLabelMode"), baseLabelMode);
+    else
+        QSettings().remove(QStringLiteral("workspace/tabLabelMode"));
+    sm->applyToolbarLabelMode();
     sm->setFollowTimecode(false);
     m_app->resize(1280, 800);
     settle();
