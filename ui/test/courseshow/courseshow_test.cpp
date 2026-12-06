@@ -3393,7 +3393,8 @@ void CourseShow_Test::lessonFocusAndCalibration()
                                 QStringLiteral("AT-Spots colour White dimmer Full aim \"Soloist DS\"") })
         QVERIFY2(view->runCommand(cmd), qPrintable(cmd + ": " + view->commandMessage()));
     qInfo().noquote() << "[3.6]" << describe(doc).join(" | ");
-    const quint32 solo = cueNumbered(doc, "1");
+    // A typed production is Show.Part.Iteration: its first cue is 0.0.1, not "1".
+    const quint32 solo = cueNumbered(doc, "0.0.1");
     QVERIFY(view->selectNode(solo));
     settle(50);
     {
