@@ -6295,8 +6295,8 @@ void AppViews_Test::aPinKeepsTheShowInOperate()
         QCheckBox *remote = dlg.findChild<QCheckBox *>("showSettingsRemoteGo");
         QVERIFY(remote != nullptr && !remote->isChecked());
         remote->setChecked(true);
-        // Nothing changes until OK
-        QVERIFY(!doc->operateSettings()->hasPin());
+        // The PIN is in the show at once (its own step, Cancel takes it back); the rest waits for OK
+        QVERIFY(doc->operateSettings()->hasPin());
         QVERIFY(!doc->operateSettings()->remoteGo());
         dlg.accept();
     }
