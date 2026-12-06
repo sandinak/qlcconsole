@@ -824,6 +824,15 @@ void Monitor::initGraphicsView()
             const QSignalBlocker quiet(m_inventoryAction);
             m_inventoryAction->setChecked(true);
             m_inventoryPanel->setVisible(true);
+            m_inventoryAutoOpened = true;
+        }
+        else if (waiting == 0 && m_inventoryAutoOpened && m_inventoryAction != NULL)
+        {
+            // Opened for the fixtures that waited, closed when they are all placed.
+            const QSignalBlocker quiet(m_inventoryAction);
+            m_inventoryAction->setChecked(false);
+            m_inventoryPanel->setVisible(false);
+            m_inventoryAutoOpened = false;
         }
         m_inventoryWaiting = waiting > 0;
         refreshFirstSteps();
@@ -2731,6 +2740,7 @@ void Monitor::initGraphicsToolbar()
     m_inventoryAction->setCheckable(true);
     m_inventoryAction->setToolTip(tr("Show the fixtures staged in the inventory, ready to drag onto the plot"));
     connect(m_inventoryAction, &QAction::toggled, this, [this](bool on) {
+        m_inventoryAutoOpened = false;      // a choice by hand: it stays as chosen
         if (m_inventoryPanel != NULL)
             m_inventoryPanel->setVisible(on);
         QSettings().setValue(QStringLiteral("monitor/showInventory"), on);

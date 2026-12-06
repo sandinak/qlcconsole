@@ -809,6 +809,7 @@ protected:
     MonitorInventoryPanel* m_inventoryPanel;
     FirstSteps *m_firstSteps = nullptr;     ///< the empty plot's first steps
     bool m_placingNew = false;              ///< Add Fixture is making and placing
+    bool m_inventoryAutoOpened = false;     ///< open because fixtures wait, not by hand
     bool m_inventoryWaiting = false;        ///< fixtures waited at the last count
     QSpinBox* m_gridWSpin;
     QSpinBox *m_gridHSpin;

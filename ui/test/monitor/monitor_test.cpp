@@ -16750,6 +16750,11 @@ void Monitor_Test::theInventoryOpensWhileFixturesWait()
     Fixture *three = stagedFixture(m_doc, "Waiting Three", &cleanup);
     QVERIFY(three != nullptr);
     QVERIFY2(!panel->isHidden(), "it opens again for the next fixture that waits");
+
+    // Opened by itself, it closes by itself when the last is placed.
+    rig.gv->addFixture(three->id(), QPointF(2000, 0));
+    panel->reload();
+    QVERIFY2(panel->isHidden() && !act->isChecked(), "all placed: the panel it opened goes away");
 }
 
 void Monitor_Test::anEmptyPlotOffersItsFirstStepsAsButtons()
