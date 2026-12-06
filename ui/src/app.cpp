@@ -12931,6 +12931,9 @@ QString App::rigNetworkFooterText(const InputOutputMap::TransmitGateStatus &st, 
     switch (st.state)
     {
         case S::Held:
+            if (st.rehearsal)
+                return tr("Output held — Rehearse holds real output until the rehearsal ends. "
+                          "%1 of %2 network outputs.").arg(st.held).arg(st.networkOutputs);
             if (st.teaching)
                 return tr("Output held — Teaching mode holds real output (File ▸ Show Settings). "
                           "%1 of %2 network outputs.").arg(st.held).arg(st.networkOutputs);

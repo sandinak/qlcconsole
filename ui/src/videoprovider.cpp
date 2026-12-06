@@ -51,6 +51,26 @@ VideoProvider::~VideoProvider()
     m_videoMap.clear();
 }
 
+bool VideoProvider::s_inline = false;
+
+void VideoProvider::setInline(bool on)
+{
+    s_inline = on;
+}
+
+bool VideoProvider::isInline()
+{
+    return s_inline;
+}
+
+bool VideoProvider::audienceShown(quint32 id)
+{
+    if (s_instance == NULL)
+        return false;
+    VideoWidget *vw = s_instance->m_videoMap.value(id, NULL);
+    return vw != NULL && vw->audienceShown();
+}
+
 QVideoSink *VideoProvider::outputSink(quint32 id)
 {
     if (s_instance == NULL)
@@ -133,10 +153,18 @@ VideoWidget::VideoWidget(Video *video, QObject *parent)
 
 QVideoSink *VideoWidget::playingSink() const
 {
-    if (m_videoWidget == NULL || m_videoPlayer == NULL
-        || m_videoPlayer->playbackState() != QMediaPlayer::PlayingState)
+    if (m_videoPlayer == NULL || m_videoPlayer->playbackState() != QMediaPlayer::PlayingState)
+        return NULL;
+    if (m_playingInline)
+        return m_inlineSink;
+    if (m_videoWidget == NULL)
         return NULL;
     return m_videoWidget->videoSink();
+}
+
+bool VideoWidget::audienceShown() const
+{
+    return m_videoWidget != NULL && m_videoWidget->isVisible();
 }
 
 void VideoWidget::slotSourceUrlChanged(QString url)
@@ -224,6 +252,31 @@ void VideoWidget::slotMetaDataChanged()
 
 void VideoWidget::slotPlaybackVideo()
 {
+    /* Rehearse: inline, to the viewer only -- the audience window is not
+       shown, and its output is not used. */
+    if (VideoProvider::isInline())
+    {
+        if (m_inlineSink == NULL)
+            m_inlineSink = new QVideoSink(this);
+        if (m_videoWidget != NULL)
+            m_videoWidget->hide();
+        if (!m_playingInline)
+            m_videoPlayer->setVideoOutput(m_inlineSink);
+        m_playingInline = true;
+        if (m_videoPlayer->isSeekable())
+            m_videoPlayer->setPosition(m_video->elapsed());
+        else
+            m_videoPlayer->setPosition(0);
+        m_videoPlayer->play();
+        return;
+    }
+    if (m_playingInline)
+    {
+        m_playingInline = false;
+        if (m_videoWidget != NULL)
+            m_videoPlayer->setVideoOutput(m_videoWidget);
+    }
+
     int screen = m_video->screen();
     QList<QScreen*> screens = QGuiApplication::screens();
     QScreen *scr = screens.count() > screen ? screens.at(screen) : screens.first();

@@ -73,6 +73,9 @@ private slots:
      *  the viewer's own player never plays, and no seek is left pending
      *  (its loading finishing sends none) */
     void playWhileItsClipLoads();
+    /** Rehearse (Q445): the clip plays inline in the viewer and never
+     *  opens on the audience screen; after it, Play opens it as before */
+    void rehearseKeepsVideoOffTheAudienceScreen();
     /** The Window menu has as many items as before (Q442: no new one) */
     void noNewMenuItem();
 

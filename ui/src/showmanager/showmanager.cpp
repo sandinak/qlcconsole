@@ -38,6 +38,7 @@
 #include <QToolBar>
 #include <QWidgetAction>
 #include <QShortcut>
+#include <QScopedPointer>
 #include <QSpinBox>
 #include <QLabel>
 #include <QTimer>
@@ -94,6 +95,9 @@
 #include "mastertimer.h"
 #include "inputoutputmap.h"
 #include "videoprovider.h"
+#include "operatorvoice.h"
+#include "rehearsebar.h"
+#include "rehearsal.h"
 #include "videoviewer.h"
 #include "viewerdock.h"
 #include "video.h"
@@ -433,6 +437,12 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
 
 ShowManager::~ShowManager()
 {
+    // A rehearsal left running gives the output and the GOs back.
+    if (!m_rehearsal.isNull())
+    {
+        m_rehearsal->end();
+        VideoProvider::setInline(false);
+    }
     if (!m_boardTransport.isNull() && s_instance == this)
         m_boardTransport->clearTimeline();
     QSettings settings;
@@ -593,6 +603,20 @@ void ShowManager::initActions()
     m_followSpaceShortcut = new QShortcut(QKeySequence(Qt::Key_Space), this);
     m_followSpaceShortcut->setEnabled(false);
     connect(m_followSpaceShortcut, &QShortcut::activated, this, &ShowManager::sayFollowingTimecode);
+
+    /* Rehearse (board Q445): in the play chip's menu, beside Stop. While a
+       rehearsal runs Space and Return are the student's GO on this page. */
+    m_rehearseAction = new QAction(tr("Rehearse\u2026"), this);
+    m_rehearseAction->setObjectName(QStringLiteral("rehearse"));
+    connect(m_rehearseAction, &QAction::triggered, this, &ShowManager::slotRehearse);
+    for (const QKeySequence &key : { QKeySequence(Qt::Key_Space), QKeySequence(Qt::Key_Return),
+                                     QKeySequence(Qt::Key_Enter) })
+    {
+        QShortcut *sc = new QShortcut(key, this);
+        sc->setEnabled(false);
+        connect(sc, &QShortcut::activated, this, &ShowManager::rehearseGo);
+        m_rehearseGoKeys << sc;
+    }
 
     {
         // On, the clock sits on the accent (the checked look reads on its own,
@@ -765,6 +789,7 @@ void ShowManager::initToolbar()
     m_playStopButton->setPopupMode(QToolButton::MenuButtonPopup);
     QMenu *playStopMenu = new QMenu(m_playStopButton);
     playStopMenu->addAction(m_stopAction);
+    playStopMenu->addAction(m_rehearseAction);
     m_playStopButton->setMenu(playStopMenu);
     manualLay->addWidget(m_playStopButton);
 
@@ -1167,6 +1192,8 @@ void ShowManager::slotShowsComboChanged(int idx)
     qDebug() << Q_FUNC_INFO << "Idx: " << idx;
     if (m_selectedShowIndex != idx)
     {
+        // Another show: a rehearsal of this one ends, with its report.
+        endRehearsal(true);
         m_selectedShowIndex = idx;
         // Undo history is per-show; switching shows starts fresh.
         m_undoStack.clear();
@@ -2930,6 +2957,11 @@ void ShowManager::slotPlayStop()
 
 void ShowManager::slotShowStopped()
 {
+    // A rehearsal ends with its show, however it stopped (not a stop
+    // from before it began, arriving late).
+    if (!m_rehearsal.isNull() && m_rehearsal->active() && m_rehearsal->show() != nullptr
+        && m_rehearsal->show()->stopped())
+        endRehearsal(true);
     updatePlayStopChip();
     slotUpdateTime(m_showview->getTimeFromCursor());
     emit timelineControlChanged();
@@ -4682,6 +4714,7 @@ void ShowManager::clearUndo()
 
 void ShowManager::slotDocClearing()
 {
+    endRehearsal(false);
     if (!m_boardTransport.isNull() && s_instance == this)
         m_boardTransport->clearTimeline();
     m_showsCombo->clear();
@@ -5340,4 +5373,200 @@ void ShowManager::updateViewer(qint64 ms)
     viewer->follow(nullptr);
     viewer->setSource(video->sourceUrl());
     viewer->showFrameAt(pos);
+}
+
+/*********************************************************************
+ * Rehearse (board Q445; docs/features/shows.md, "Rehearse")
+ *********************************************************************/
+
+QString ShowManager::rehearseBlockedReason() const
+{
+    if (m_show == NULL)
+        return tr("Rehearse: there is no show to play. Make one with Show ▸ New Show.");
+    if (m_doc->mode() == Doc::Operate)
+        return tr("Rehearse is for Design: in Operate the show is live. Go back to Design to rehearse.");
+    if (m_show->timecodeFollow())
+        return tr("Rehearse plays on the timeline's own clock, and %1 follows timecode. "
+                  "Turn Follow MIDI Time Code off to rehearse it.").arg(m_show->name());
+    if (Rehearsal::callsOf(m_doc, m_show).isEmpty())
+        return tr("Rehearse has nothing to call in %1: drag a cue list with timed cues from the "
+                  "Show Tree group onto a track first.").arg(m_show->name());
+    return QString();
+}
+
+void ShowManager::slotRehearse()
+{
+    if (!m_rehearsal.isNull())
+    {
+        endRehearsal(true);
+        return;
+    }
+    const QString why = rehearseBlockedReason();
+    if (!why.isEmpty())
+    {
+        setStatus(why);
+        emit said(why);
+        return;
+    }
+    const QList<Rehearsal::Call> calls = Rehearsal::callsOf(m_doc, m_show);
+    const quint32 from = m_showview->getTimeFromCursor();
+    int reached = 0;
+    QStringList lists;
+    for (const Rehearsal::Call &c : calls)
+    {
+        if (c.ms >= qint64(from))
+            ++reached;
+        if (!lists.contains(c.listName))
+            lists << c.listName;
+    }
+    const QString what = tr("%n cue(s) of %1, from %2", "", reached)
+                             .arg(lists.join(QStringLiteral(", ")), CueListClip::formatTime(from));
+    QScopedPointer<OperatorVoice> probe(OperatorVoice::create());
+    RehearseStartDialog dlg(what, m_doc->teachingSettings()->rehearse(), probe->isAvailable(), this);
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    RehearseStartDialog::setLastStudent(dlg.student());
+    startRehearsal(dlg.student(), dlg.settings());
+}
+
+bool ShowManager::startRehearsal(const QString &student, const TeachingSettings::Rehearse &settings)
+{
+    if (!m_rehearsal.isNull())
+        return true;
+    const QString why = rehearseBlockedReason();
+    if (!why.isEmpty())
+    {
+        setStatus(why);
+        emit said(why);
+        return false;
+    }
+
+    // From a standstill: the show and any count-in stopped first.
+    if (countingIn())
+        cancelCountIn();
+    if (m_show->isRunning() || !m_show->stopped())
+    {
+        m_show->stop(functionParent());
+        m_show->stopAndWait();
+    }
+
+    // The scoring is the show's (saved with it, as Teaching's settings are).
+    m_doc->teachingSettings()->setRehearse(settings);
+
+    const quint32 from = m_showview->getTimeFromCursor();
+    Rehearsal *r = new Rehearsal(m_doc, m_show, student, this);
+    r->setSettings(settings);
+    if (!r->begin(from) || r->next() < 0)
+    {
+        r->end();
+        delete r;
+        const QString text = tr("Rehearse: no cue to call after the playhead. Move it back to the start.");
+        setStatus(text);
+        emit said(text);
+        return false;
+    }
+    m_rehearsal = r;
+
+    // Video plays inline in the viewer, never to the audience screen.
+    VideoProvider::setInline(true);
+    m_viewerBeforeRehearse = m_viewerShown;
+    if (videoClipCount() > 0)
+        setViewerShown(true);
+
+    if (settings.speak && m_rehearseVoice == nullptr)
+        m_rehearseVoice = OperatorVoice::create(this);
+    if (m_rehearseBar == nullptr)
+    {
+        m_rehearseBar = new RehearseBar(this);
+        QVBoxLayout *lay = qobject_cast<QVBoxLayout *>(layout());
+        lay->insertWidget(lay->indexOf(m_splitter), m_rehearseBar);
+        connect(m_rehearseBar, &RehearseBar::goPressed, this, &ShowManager::rehearseGo);
+        connect(m_rehearseBar, &RehearseBar::endPressed, this, [this]() { endRehearsal(true); });
+    }
+    m_rehearseBar->setRehearsal(r, m_rehearseVoice);
+    m_rehearseBar->show();
+
+    // Space and Return are the student's GO here now, not Play / Stop.
+    m_playKeyBeforeRehearse = m_playAction->shortcut();
+    m_playAction->setShortcut(QKeySequence());
+    for (QShortcut *sc : m_rehearseGoKeys)
+        sc->setEnabled(true);
+
+    // The playhead, as this tab gets it (queued from the runner).
+    connect(m_show, &Show::timeChanged, r, &Rehearsal::position, Qt::QueuedConnection);
+    updateRehearseAction();
+
+    if (m_show->isRunning() == false)
+    {
+        cursorMovedDuringPause = false;
+        m_rollFromCountIn = false;
+        m_show->start(m_doc->masterTimer(), functionParent(), from);
+        updatePlayStopChip();
+    }
+    const QString text = tr("Rehearsing %1: output held, GOs scored, not sent. End Rehearse or Stop ends it.")
+                             .arg(m_show->name());
+    setStatus(text);
+    emit said(text);
+    return true;
+}
+
+void ShowManager::endRehearsal(bool report)
+{
+    if (m_rehearsal.isNull())
+        return;
+    Rehearsal *r = m_rehearsal.data();
+    m_rehearsal.clear();
+    if (r->show() != nullptr)
+        disconnect(r->show(), &Show::timeChanged, r, &Rehearsal::position);
+    // Output, show control and the GOs back as they were first.
+    r->end();
+    if (m_show != NULL && (m_show->isRunning() || !m_show->stopped()))
+    {
+        m_show->stop(functionParent());
+        m_show->stopAndWait();
+    }
+    VideoProvider::setInline(false);
+    if (!m_viewerBeforeRehearse && m_viewerShown)
+        setViewerShown(false);
+
+    for (QShortcut *sc : m_rehearseGoKeys)
+        sc->setEnabled(false);
+    m_playAction->setShortcut(m_playKeyBeforeRehearse);
+    if (m_rehearseVoice != nullptr)
+        m_rehearseVoice->stop();
+    if (m_rehearseBar != nullptr)
+    {
+        m_rehearseBar->setRehearsal(nullptr, nullptr);
+        m_rehearseBar->hide();
+    }
+    updateRehearseAction();
+    updatePlayStopChip();
+
+    if (report)
+    {
+        RehearseReportDialog *dlg = new RehearseReportDialog(r, this);
+        m_rehearseReport = dlg;
+        dlg->show();
+        setStatus(tr("Rehearsal over: %1").arg(r->summary()));
+    }
+    r->deleteLater();
+}
+
+void ShowManager::rehearseGo()
+{
+    if (m_rehearsal.isNull())
+        return;
+    // The one GO path: run() hands it to the rehearsal, which scores it.
+    m_doc->showControl()->run({ ShowControl::Go, QString(), QString() }, ShowControl::RouteKey);
+}
+
+void ShowManager::updateRehearseAction()
+{
+    if (m_rehearseAction == nullptr)
+        return;
+    const bool on = !m_rehearsal.isNull();
+    m_rehearseAction->setText(on ? tr("End Rehearse") : tr("Rehearse…"));
+    m_rehearseAction->setToolTip(on ? tr("Stop the show, let output through again and show the report")
+                                    : tr("Play the show and call its cues: press GO on each, scored early, "
+                                         "on time, late or missed. Real output is held."));
 }

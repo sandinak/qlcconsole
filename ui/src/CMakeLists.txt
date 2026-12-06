@@ -305,6 +305,7 @@ add_library(${module_name}
     showmanager/songtempodialog.cpp showmanager/songtempodialog.h
     showmanager/collectionitem.cpp showmanager/collectionitem.h
     showmanager/cuelistitem.cpp showmanager/cuelistitem.h
+    showmanager/rehearsebar.cpp showmanager/rehearsebar.h
     showmanager/efxitem.cpp showmanager/efxitem.h
     showmanager/headeritems.cpp showmanager/headeritems.h
     showmanager/multitrackview.cpp showmanager/multitrackview.h

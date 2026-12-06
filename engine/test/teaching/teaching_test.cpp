@@ -121,6 +121,56 @@ void Teaching_Test::roundTrip()
 /* Q203: the instructor flags. A show saved before them (Enabled/AllowOutput
    only) loads with real output as it was and show control held; the flags
    survive a round trip, and a handout copy is written with the safe ones. */
+void Teaching_Test::rehearseSettingsAreSavedWithTheShow()
+{
+    TeachingSettings *t = m_doc->teachingSettings();
+    const TeachingSettings::Rehearse defaults;
+    QCOMPARE(t->rehearse(), defaults);
+    QCOMPARE(defaults.onTimeMs, 500);
+    QVERIFY(!saved(m_doc).contains("Teaching"));
+
+    // Changed in a show that is not Teaching: kept, with Teaching still off.
+    TeachingSettings::Rehearse r;
+    r.onTimeMs = 300;
+    r.missedMs = 1500;
+    r.standbyMs = 4000;
+    r.speak = true;
+    m_doc->resetModified();
+    t->setRehearse(r);
+    QVERIFY(m_doc->isModified());
+    QVERIFY(!t->enabled());
+    QVERIFY(!m_doc->inputOutputMap()->teachingHold());
+    const QString xml = saved(m_doc);
+    QVERIFY2(xml.contains("<Teaching RehearseOnTime=\"300\" RehearseMissed=\"1500\" "
+                          "RehearseStandby=\"4000\" RehearseSpeak=\"1\"/>"), qPrintable(xml));
+    QVERIFY(!xml.contains("Enabled"));
+
+    Doc other(this);
+    loadTeaching(&other, xml);
+    QCOMPARE(other.teachingSettings()->rehearse(), r);
+    QVERIFY(!other.teachingSettings()->enabled());
+
+    // In a Teaching show, beside its other settings.
+    t->setEnabled(true);
+    const QString on = saved(m_doc);
+    QVERIFY2(on.contains("<Teaching Enabled=\"1\" RehearseOnTime=\"300\""), qPrintable(on));
+
+    // Out of range is bounded; missed is never shorter than on time.
+    TeachingSettings::Rehearse wild;
+    wild.onTimeMs = 5;
+    wild.missedMs = 1;
+    wild.standbyMs = 999999;
+    t->setRehearse(wild);
+    QCOMPARE(t->rehearse().onTimeMs, TeachingSettings::Rehearse::minOnTimeMs());
+    QCOMPARE(t->rehearse().missedMs, TeachingSettings::Rehearse::minOnTimeMs());
+    QCOMPARE(t->rehearse().standbyMs, TeachingSettings::Rehearse::maxStandbyMs());
+
+    // Back to the defaults: nothing of it written.
+    t->setEnabled(false);
+    t->setRehearse(defaults);
+    QVERIFY(!saved(m_doc).contains("Teaching"));
+}
+
 void Teaching_Test::showControlFlagsSaveAndOldFilesLoadSafe()
 {
     Doc old(this);

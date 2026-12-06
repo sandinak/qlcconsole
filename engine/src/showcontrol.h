@@ -216,6 +216,18 @@ public:
      *  window, so the first GO after it plays at once. */
     bool run(const Request &request, Route route);
 
+    /** Rehearse (board Q445, docs/features/shows.md "Rehearse"): while
+     *  one is set, run() hands it every command but ALL OFF and the
+     *  timecode's GOs first, before the guard; one it takes (true) is
+     *  scored, not carried out -- nothing advances, nothing is sent. A
+     *  GO from a key, the Run tab, a pad, a board or the phone is still
+     *  the one GO path: it reaches run() as always and is counted there.
+     *  A GO's show control out (QLab / OSC / MSC) is held while one is
+     *  set ("held: Rehearse"). Empty: none (the default). */
+    using Rehearse = std::function<bool(const Request &request, Route route)>;
+    void setRehearse(const Rehearse &rehearse) { m_rehearse = rehearse; }
+    bool rehearsing() const { return bool(m_rehearse); }
+
     /** THE emergency stop: ALL OFF through run(), from @a route. Every
      *  ALL OFF, Stop All and panic calls this one function, so they can't
      *  drift (control surfaces phase F): the screen's Stop All and its key,
@@ -569,6 +581,7 @@ private:
     QString m_mscInputPlugin;           ///< empty: any input
     QString m_mscInput;
     RunHandler m_runHandler;            ///< the App's runCommand(); empty: none
+    Rehearse m_rehearse;                ///< setRehearse(); empty: none
     Source m_source;                    ///< of the command being carried out
     quint32 m_sourceUniverse;           ///< MSC: the universe it came in on
 };

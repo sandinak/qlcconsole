@@ -41,6 +41,9 @@ public:
      *  Shows viewer copies frames from it (it never changes the output) */
     QVideoSink *playingSink() const;
 
+    /** Its audience window is on show (the screen the video is set to) */
+    bool audienceShown() const;
+
 protected slots:
     void slotSourceUrlChanged(QString url);
     void slotTotalTimeChanged(qint64 duration);
@@ -62,6 +65,10 @@ protected:
     /** Qt widget that actually displays the video */
     QVideoWidget *m_videoWidget;
     QAudioOutput *m_audioOutput;
+    /** Inline (VideoProvider::setInline()): the frames go here, never to
+     *  the audience window; the viewer follows it */
+    QVideoSink *m_inlineSink = nullptr;
+    bool m_playingInline = false;
 
 private:
     FunctionParent functionParent() const;
@@ -78,12 +85,22 @@ public:
      *  null when it isn't playing or there is no provider */
     static QVideoSink *outputSink(quint32 id);
 
+    /** Rehearse (board Q445): while on, a video that starts plays inline
+     *  -- its frames to the Shows viewer only, never to the audience
+     *  screen. One that is playing when it changes keeps where it is
+     *  until it next starts. */
+    static void setInline(bool on);
+    static bool isInline();
+    /** Video @p id's audience window is on show */
+    static bool audienceShown(quint32 id);
+
 protected slots:
     void slotFunctionAdded(quint32 id);
     void slotFunctionRemoved(quint32 id);
 
 private:
     static VideoProvider *s_instance;
+    static bool s_inline;
     Doc *m_doc;
     QHash<quint32, VideoWidget *> m_videoMap;
 };
