@@ -1435,6 +1435,8 @@ void PageScript_Test::theSpotterPageKillsBeforeThePin()
     QCOMPARE(text(QStringLiteral("hold")), QStringLiteral("LOCKED"));
     QVERIFY(!enabled(QStringLiteral("arm")));
     QCOMPARE(text(QStringLiteral("arm")), QStringLiteral("ARM — LOCKED"));
+    // Shown as a block: the stylesheet hides #arm, so an empty style left it hidden on a real page.
+    QCOMPARE(js(QStringLiteral("document.getElementById('arm').style.display")).toString(), QStringLiteral("block"));
     // The PIN in the page, not over it (KILL stays in reach), with its one line.
     QCOMPARE(js(QStringLiteral("document.getElementById('lock').className")).toString(), QStringLiteral("inline"));
     QCOMPARE(js(QStringLiteral("document.getElementById('lock').parentNode.id")).toString(),

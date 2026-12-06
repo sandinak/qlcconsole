@@ -89,9 +89,9 @@ li .w{display:block;font-size:15px;color:var(--warn)}
 /* Board Q443 A: a paired phone's KILL works before its PIN, so the PIN is asked in the page, not over it. */
 #lock.inline{position:static;display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px 12px;margin-bottom:10px;background:var(--card);border:1px solid var(--warn);border-radius:16px}
 #lock.inline p{grid-column:1/-1;text-align:left;color:var(--fg);font-size:16px}
-#lock.inline .err{grid-column:1/-1;min-height:0}
-#lock.inline input{font-size:22px;padding:8px;letter-spacing:.2em}
-#lock.inline #pinok{min-height:48px;padding:0 18px}
+#lock.inline .err{grid-column:1/-1;grid-row:3;min-height:0}
+#lock.inline input{grid-column:1;grid-row:2;font-size:22px;padding:6px 8px;letter-spacing:.2em}
+#lock.inline #pinok{grid-column:2;grid-row:2;min-height:48px;padding:0 18px}
 @media (min-width:700px){body{max-width:640px;margin:0 auto}}
 </style></head><body>
 <div id="nolink">NO LINK — NOT HOLDING</div>
@@ -138,7 +138,7 @@ function label(){var h=$('hold'),ok=linked();
  else{h.className=st.call==='STANDBY'||st.call==='REFUSED'?'standby':st.call==='READY'?'ready':'';h.textContent='HOLD'}
  $('change').disabled=down||st.call==='GO';
  /* ARM (a Running hazard on their list) and KILL: words, never colour alone. */
- var a=$('arm');a.style.display=st.arms?'':'none';
+ var a=$('arm');a.style.display=st.arms?'block':'none';
  a.disabled=!ok||!!st.pin||!!st.armElsewhere;
  a.className=st.armed?'on':'';a.textContent=!ok?'ARM — NO LINK':st.armElsewhere?'ARMED ELSEWHERE':st.armed?'ARMED — TAP TO DISARM':st.pin?'ARM — LOCKED':'ARM';
  /* KILL as the console says (board Q443 A: a paired phone's needs no PIN). */
