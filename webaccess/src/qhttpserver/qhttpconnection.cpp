@@ -420,7 +420,9 @@ int QHttpSocketConnection::Body(http_parser *parser, const char *at, size_t leng
 
 bool QHttpSocketConnection::enableWebSocket()
 {
-    if (!m_awaitingUpgrade || m_isWebSocket || m_socket == nullptr || m_dropped)
+    // A socket already gone (its close came before the answer) never upgrades.
+    if (!m_awaitingUpgrade || m_isWebSocket || m_socket == nullptr || m_dropped
+        || m_socket->state() != QAbstractSocket::ConnectedState)
         return false;
     m_awaitingUpgrade = false;
     m_isWebSocket = true;

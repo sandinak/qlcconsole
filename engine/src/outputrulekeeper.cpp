@@ -3753,11 +3753,12 @@ void OutputRuleKeeper::phoneLetGoHold(int hold, quint64 phone)
     quint64 owner = phone;
     if (!h.holdPhone.compare_exchange_strong(owner, 0, std::memory_order_seq_cst))
         return;
-    /* Up, then counted (safety re-review S-a: a step reached between the
+    /* Up (seq_cst: against a press's re-check of its owner, setSpotterHeld()),
+       then counted (safety re-review S-a: a step reached between the
        two sees it up or counted, never held with the new count): its gate
        shut from the next frame. The main thread logs it and works out the
        calls (finishPhoneWork()). */
-    h.held.store(false, std::memory_order_release);
+    h.held.store(false, std::memory_order_seq_cst);
     h.letGoGen.fetch_add(1, std::memory_order_acq_rel);
     if (!h.phoneLetGo.exchange(true, std::memory_order_seq_cst))
         postPhoneWork();
@@ -3772,7 +3773,7 @@ void OutputRuleKeeper::phoneDisarmHold(int hold, quint64 phone)
         return;
     /* Its gate shut now, then the word for the main thread, which takes
        back what it let on: never told before the arm is off. */
-    h.armed.store(false, std::memory_order_release);
+    h.armed.store(false, std::memory_order_seq_cst);
     h.armLease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
     h.phoneDisarmed.store(true, std::memory_order_seq_cst);
     postPhoneWork();

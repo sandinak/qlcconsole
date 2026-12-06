@@ -296,8 +296,13 @@ void QHttpServer::upgrade(quint64 connection)
     /* No upgrade waits on that connection (it closed first, or never
        asked for one): the page the answering side made for it is gone. */
     QHttpSocketConnection *conn = find(connection);
-    if (conn == nullptr || !conn->enableWebSocket())
-        Q_EMIT webSocketConnectionClose(connection);
+    if (conn != nullptr && conn->enableWebSocket())
+        return;
+    // A plain request for the WebSocket path: answered, not left hanging.
+    if (conn != nullptr && !conn->isWebSocket() && !conn->isDropped())
+        conn->deliver(QByteArrayLiteral("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n"
+                                        "Connection: close\r\n\r\n"), true);
+    Q_EMIT webSocketConnectionClose(connection);
 }
 
 void QHttpServer::webSocketWrite(quint64 connection, const QString &message)
