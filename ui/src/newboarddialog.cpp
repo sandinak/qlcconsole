@@ -74,7 +74,7 @@ NewBoardDialog::NewBoardDialog(Doc *doc, const QString &plugin, const QString &d
     QPushButton *now = box->addButton(tr("Not Now"), QDialogButtonBox::RejectRole);
     now->setObjectName(QStringLiteral("newBoardNotNow"));
     now->setToolTip(tr("Leave it. This asks again the next time it is plugged in."));
-    QPushButton *nev = box->addButton(tr("Never for This Board"), QDialogButtonBox::DestructiveRole);
+    QPushButton *nev = box->addButton(tr("Never Set Up by Itself"), QDialogButtonBox::DestructiveRole);
     nev->setObjectName(QStringLiteral("newBoardNever"));
     nev->setToolTip(tr("Never set it up by itself on this computer. Control ▸ Control Surfaces…, its row, still sets it up."));
     QPushButton *all = box->addButton(tr("Control Surfaces…"), QDialogButtonBox::ActionRole);

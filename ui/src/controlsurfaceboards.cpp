@@ -828,7 +828,7 @@ void ControlSurfaceBoards::buildBoardPage(Row &r, int index)
     r.remove->setEnabled(!b.plugged && b.universe != UINT_MAX);
     r.remove->setToolTip(!b.plugged ? tr("Take this unplugged board out of the show. Undo is offered.")
                          : b.universe == UINT_MAX ? tr("This board is not in this show yet: there is nothing to remove.")
-                                                  : tr("Unplug the board to remove it from this show"));
+                                                  : tr("Off while it is plugged in: unplug the board to remove it from this show."));
     r.never = textButton(b.declined ? tr("Set Up by Itself Again") : tr("Never Set Up by Itself"), r.page);
     r.never->setObjectName(QStringLiteral("controlSurfaceBoardNever"));
     r.never->setToolTip(b.declined ? tr("Let this computer set this board up by itself again when it is plugged in.")
@@ -1058,7 +1058,11 @@ void ControlSurfaceBoards::showPage(int row)
         m_stack->widget(i)->setSizePolicy(QSizePolicy::Preferred, i == row ? QSizePolicy::Preferred
                                                                            : QSizePolicy::Ignored);
     m_stack->setCurrentIndex(row);
-    m_stack->adjustSize();
+    /* The pages hidden when their policy changed told no layout: the tab's
+       layout kept the last page's height, a band between these rows and the map. */
+    if (QWidget *page = m_stack->widget(row))
+        page->updateGeometry();
+    m_stack->updateGeometry();
 }
 
 void ControlSurfaceBoards::fillList()

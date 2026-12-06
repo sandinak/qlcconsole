@@ -39,7 +39,7 @@ class QRadioButton;
  * computer has not seen before is plugged in. The layouts that fit it are
  * listed, the default one preselected. Set Up sets it up with the layout
  * picked; Not Now leaves it (it asks again the next time it is plugged in);
- * Never for This Board remembers, on this computer, that it is not to be
+ * Never Set Up by Itself remembers, on this computer, that it is not to be
  * set up by itself (Control ▸ Control Surfaces…, its row, still sets it
  * up). Not modal: the show stays usable. One window per device.
  */

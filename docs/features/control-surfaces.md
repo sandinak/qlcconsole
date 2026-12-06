@@ -405,7 +405,7 @@ It remembers its tab.
     GO, Back and Grand Master has **Use Its Desk Roles…** here.
   - Under them, two small text buttons. **Remove from Show** takes an
     unplugged board out of the show (Undo is offered); it is off while the
-    board is plugged in. **Never Set Up by Itself** keeps this computer
+    board is plugged in, and its tooltip says so. **Never Set Up by Itself** keeps this computer
     from setting the board up when it is plugged in; it then says **Set Up
     by Itself Again**.
 
@@ -2312,8 +2312,8 @@ under Control ▸ Control Surfaces… ▸ Board Options.
 Plug in a board this computer has not set up before and a small window asks
 **Set up APC40 on this computer?** It lists the layouts that fit the board,
 the default selected. **Set Up** sets it up with the one picked; **Not Now**
-leaves it and asks again the next time it is plugged in; **Never for This
-Board** is remembered on this computer (Control ▸ Control Surfaces…, its row,
+leaves it and asks again the next time it is plugged in; **Never Set Up by
+Itself** is remembered on this computer (Control ▸ Control Surfaces…, its row,
 still sets it up). **Control Surfaces…** in the same window opens that list. A board this computer has seen sets itself up as
 before.
 

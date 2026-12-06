@@ -3922,7 +3922,8 @@ void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
     QVERIFY(boards.nameLabel(0)->text().contains(QStringLiteral("APC40")));
     QCOMPARE(boards.statusLabel(0)->text(), QStringLiteral("Connected"));
     QVERIFY(boards.setUpButton(0)->isEnabled() && !boards.removeButton(0)->isEnabled());
-    QCOMPARE(boards.removeButton(0)->toolTip(), QStringLiteral("Unplug the board to remove it from this show"));
+    // Greyed, and says why.
+    QCOMPARE(boards.removeButton(0)->toolTip(), QStringLiteral("Off while it is plugged in: unplug the board to remove it from this show."));
     // Unplugged.
     QVERIFY(boards.nameLabel(1)->text().contains(QStringLiteral("P1-M")));
     QCOMPARE(boards.statusLabel(1)->text(), QString::fromUtf8("\u26A0 Not connected"));
@@ -3967,6 +3968,27 @@ void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
     QVERIFY2(boards.mappedLabel(1)->text().contains(QStringLiteral("1 trigger")), qPrintable(boards.mappedLabel(1)->text()));
     QVERIFY(boards.mappedLabel(2) == nullptr);      // not in the show yet
     QVERIFY2(boards.computerLabel(0)->text().contains(QStringLiteral("Desk Roles")), qPrintable(boards.computerLabel(0)->text()));
+
+    /* The map (or the line that says why there is none) sits right under the
+       page's last row, whichever board was picked before: no band. */
+    {
+        ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+        QVERIFY(w != nullptr);
+        w->resize(924, 530);
+        QWidget *detail = w->findChild<QWidget *>(QStringLiteral("controlSurfaceBoardsDetail"));
+        QVERIFY(detail != nullptr);
+        for (int row : { 0, 2, 1, 0, 2 })
+        {
+            w->boards()->setCurrentRow(row);
+            QCoreApplication::processEvents();
+            QCoreApplication::processEvents();
+            QPushButton *never = w->boards()->neverButton(row);
+            const int gap = detail->mapTo(w, QPoint(0, 0)).y() - never->mapTo(w, QPoint(0, never->height())).y();
+            QVERIFY2(gap < 24, qPrintable(QStringLiteral("row %1: a %2 px band above the map").arg(row).arg(gap)));
+        }
+        w->close();
+        QCoreApplication::processEvents();
+    }
 
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
     if (!dir.isEmpty())
@@ -4333,7 +4355,7 @@ void SurfaceMap_Test::everyEntryPointOpensTheOneWindow()
 }
 
 /* "Set up APC40 on this computer?" -- the layouts that fit with the default
-   preselected; Set Up, Not Now, Never for This Board. */
+   preselected; Set Up, Not Now, Never Set Up by Itself. */
 void SurfaceMap_Test::theNewBoardWindowHasThreeAnswers()
 {
     m_doc->inputOutputMap()->loadProfiles(QDir(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + QStringLiteral("inputprofiles")));
@@ -4362,7 +4384,7 @@ void SurfaceMap_Test::theNewBoardWindowHasThreeAnswers()
                  && d->findChild<QPushButton *>(QStringLiteral("newBoardNotNow")) != nullptr
                  && d->findChild<QPushButton *>(QStringLiteral("newBoardNever")) != nullptr,
              "a button is missing");
-    QCOMPARE(d->findChild<QPushButton *>(QStringLiteral("newBoardNever"))->text(), QStringLiteral("Never for This Board"));
+    QCOMPARE(d->findChild<QPushButton *>(QStringLiteral("newBoardNever"))->text(), QStringLiteral("Never Set Up by Itself"));
     // It leads to Control ▸ Control Surfaces….
     QPushButton *all = d->findChild<QPushButton *>(QStringLiteral("newBoardControlSurfaces"));
     QVERIFY(all != nullptr);
@@ -4386,7 +4408,7 @@ void SurfaceMap_Test::theNewBoardWindowHasThreeAnswers()
     QVERIFY(!SurfaceAutoPatch::seenHere(port) && !SurfaceAutoPatch::isDeclined(port));
     QVERIFY(ap->boardsIn(SurfaceAutoPatch::BoardPresent).isEmpty());
 
-    // Never for This Board: remembered on this computer.
+    // Never Set Up by Itself: remembered on this computer.
     d = open();
     QVERIFY(d != nullptr);
     d->findChild<QPushButton *>(QStringLiteral("newBoardNever"))->click();

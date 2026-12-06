@@ -98,7 +98,7 @@ public:
         QStringList layouts;           ///< the layouts that fit it, the default first
         QString status;                ///< "Connected", "Not Connected"... in words
         bool warns = false;            ///< a DAW may drive it too, or a control has two jobs
-        bool declined = false;         ///< Never for This Board
+        bool declined = false;         ///< Never Set Up by Itself
         bool pad = false;              ///< a game controller (its jobs and test, no layout)
         QString identity;              ///< a game controller's (ControllerJobs)
         quint32 line = UINT_MAX;       ///< a connected game controller's input line on its plugin
