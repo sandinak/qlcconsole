@@ -3526,6 +3526,30 @@ void ConnectionsTree_Test::deviceTreeNamesTheDestinationNotTheLocalIp()
     }
 }
 
+/* The same, from the By universe table's own IP cell and from an unpatched
+   universe's first IP: an address on no network this computer is on is
+   committed as typed, on the line it already had -- no refusal, no quiet
+   fall-back to broadcast. */
+void ConnectionsTree_Test::offNetworkIpCommitsFromTheTreeCell()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "10.254.1.1" << "10.254.2.1";
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->setOutputPatch(0, stub->name(), "", 1, false, 0));
+
+    ConnectionsTree tree(m_doc);
+    QString error;
+    QVERIFY2(tree.commitCell(0, COL_IP, "192.0.2.77", &error), qPrintable(error));
+    OutputPatch *op = iom->universe(0)->outputPatch(0);
+    QVERIFY(op != nullptr);
+    QCOMPARE(op->output(), quint32(1));
+    QCOMPARE(op->getPluginParameters().value("outputIP").toString(), QString("192.0.2.77"));
+    QVERIFY2(tree.commitCell(0, COL_U, "7", &error), qPrintable(error));
+    QCOMPARE(iom->universe(0)->outputPatch(0)->getPluginParameters().value("outputIP").toString(),
+             QString("192.0.2.77"));
+}
+
 void ConnectionsTree_Test::connectionEditorPatchesANewArtNetUniverse()
 {
     IOPluginStub *stub = fourPortNode(m_doc);

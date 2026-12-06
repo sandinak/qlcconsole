@@ -192,6 +192,7 @@ private slots:
     void offNetworkArtNetIpIsKeptAndSaysNotConnected();
     void outputCellNamesTheDestinationNotTheLocalIp();
     void deviceTreeNamesTheDestinationNotTheLocalIp();
+    void offNetworkIpCommitsFromTheTreeCell();
     /** Review of c54477406 (independent), V5: red */
     void r21r_editorLineChangeSendsNothingToTheDefault();
     void r21r_editorLineChangeSendsNoClosingFrameToTheDefault();
