@@ -20,6 +20,8 @@
 #undef protected
 
 #include <QTemporaryDir>
+#include <QToolButton>
+#include <QMenu>
 #include <QTableWidget>
 #include <QPushButton>
 #include <QShortcut>
