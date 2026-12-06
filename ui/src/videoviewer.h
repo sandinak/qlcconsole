@@ -76,9 +76,10 @@ public:
     void follow(QVideoSink *sink);
     QVideoSink *following() const { return m_followed.data(); }
 
-    /** Decode nothing here for now (a show starting, its output not open
-     *  yet): the own player stops where it is; the picture stays. The next
-     *  showFrameAt() or follow(nullptr) carries on. */
+    /** Decode nothing here until the next showFrameAt() or follow(nullptr)
+     *  (a show playing, its output not open yet): the own player pauses
+     *  where it is, the seek asked for is dropped and none is sent, even
+     *  when the source finishes loading meanwhile; the picture stays. */
     void hold();
 
     /** The quiet line shown when there is no picture ("No video under the
@@ -111,7 +112,7 @@ public:
      *  to at CreepRate (muted), and the player stops there */
     enum { CreepToleranceMs = 60, CreepMaxMs = 2500, CreepRate = 4 };
     /** A seek that brings no picture in this long plays on to its time */
-    enum { SeekGuardMs = 300 };
+    enum { SeekGuardMs = 1000 };
     /** A time past the end is shown this far before it: a seek to its very
      *  end gives some backends (Linux's FFmpeg one) its first frame */
     enum { EndMarginMs = 120 };
@@ -171,6 +172,7 @@ private:
     qint64 m_lastSeek = -1;     //!< the time last asked of the player
     qint64 m_seekTo = -1;       //!< ... in the source (clamped to its end)
     bool m_creeping = false;    //!< playing on from a short seek
+    bool m_held = false;        //!< hold(): no seek, no creep till asked again
     qint64 m_ownPos = -1;       //!< the time of the last frame decoded here
 
     QPointer<QVideoSink> m_followed;

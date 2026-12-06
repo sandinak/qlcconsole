@@ -259,7 +259,8 @@ void TimelineViewer_Test::bringShowsForward()
     settle();
 }
 
-ShowFunction *TimelineViewer_Test::makeShowWithClip(const QString &trackName, quint32 start)
+ShowFunction *TimelineViewer_Test::makeShowWithClip(const QString &trackName, quint32 start,
+                                                    const QString &source)
 {
     Doc *doc = m_app->doc();
     m_show = new Show(doc);
@@ -270,7 +271,7 @@ ShowFunction *TimelineViewer_Test::makeShowWithClip(const QString &trackName, qu
     track->setName(trackName);
     m_show->addTrack(track);
     m_video = new Video(doc);
-    m_video->setSourceUrl(QStringLiteral(TIMELINEVIEWER_CLIP));
+    m_video->setSourceUrl(source.isEmpty() ? QStringLiteral(TIMELINEVIEWER_CLIP) : source);
     if (!doc->addFunction(m_video))
         return nullptr;
 
@@ -691,9 +692,11 @@ void TimelineViewer_Test::playbackOutputIsUnchanged()
     {
         Output o;
         sm()->setViewerShown(viewerShown);
-        moveTo(0);
+        // The viewer's own picture well on in the clip first...
+        moveTo(2000);
         settle();
-        const int framesBefore = viewer()->framesShown();
+        if (viewerShown)
+            waitForFrameAt(2000, 120, 6000);
         int windowsBefore = 0;
         for (QWidget *w : QApplication::topLevelWidgets())
             if (w->isVisible())
@@ -705,6 +708,11 @@ void TimelineViewer_Test::playbackOutputIsUnchanged()
         if (viewer()->m_player != nullptr)
             ownSpy = connect(viewer()->m_player, &QMediaPlayer::playbackStateChanged, this,
                              [&](QMediaPlayer::PlaybackState st) { ownStates << st; });
+        /* ...then back, and Play at once: the seek back is still out when
+           Play is pressed (on macOS it lands on a whole second, short of the
+           time), and nothing it brings may play the viewer's own player. */
+        moveTo(500);
+        const int framesBefore = viewer()->framesShown();
         sm()->slotStartPlayback();
         // The clip's own output opens and plays (the engine's clock ticks).
         const bool started = waitUntil([&]() {
@@ -785,6 +793,48 @@ void TimelineViewer_Test::playbackOutputIsUnchanged()
              qPrintable(QStringLiteral("%1 DMX frames dropped with the viewer, %2 without")
                             .arg(withViewer.dmxDropped).arg(plain.dmxDropped)));
 
+}
+
+void TimelineViewer_Test::playWhileItsClipLoads()
+{
+    if (!m_canDecode)
+        QSKIP(qPrintable(QStringLiteral("Qt Multimedia can't decode the test clip on this platform: ") + m_whyNot));
+    // A copy: a source the viewer has not loaded before, so it loads anew.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString copy = dir.filePath(QStringLiteral("loading.mp4"));
+    QVERIFY(QFile::copy(QStringLiteral(TIMELINEVIEWER_CLIP), copy));
+    QVERIFY(makeShowWithClip(QStringLiteral("Picture"), 1000, copy) != nullptr);
+    sm()->setViewerShown(true);
+    moveTo(0);              // no video here
+    settle();
+    QVERIFY(viewer()->source().isEmpty());
+
+    // Onto the clip (it starts loading) and Play before it has loaded.
+    moveTo(1500);
+    QCOMPARE(viewer()->source(), copy);
+    QVERIFY(viewer()->m_player != nullptr);
+    QVERIFY(!viewer()->m_loaded);
+    QList<QMediaPlayer::PlaybackState> ownStates;
+    const QMetaObject::Connection spy =
+        connect(viewer()->m_player, &QMediaPlayer::playbackStateChanged, this,
+                [&](QMediaPlayer::PlaybackState st) { ownStates << st; });
+    sm()->slotStartPlayback();
+    // Loaded meanwhile, and the seek guard's time gone by.
+    QVERIFY(waitUntil([&]() { return viewer()->m_loaded; }, 8000));
+    pump(int(VideoViewer::SeekGuardMs) + 500);
+    disconnect(spy);
+    QVERIFY2(!ownStates.contains(QMediaPlayer::PlayingState),
+             "the viewer's own player played while the show did");
+    QVERIFY(viewer()->m_player->playbackState() != QMediaPlayer::PlayingState);
+    QCOMPARE(viewer()->m_seekTo, qint64(-1));
+    sm()->slotStopPlayback();
+    waitUntil([&]() { return audienceOutput() == nullptr; }, 4000);
+    settle();
+    // Stopped: it decodes here again, the frame under the playhead.
+    moveTo(2500);
+    QVERIFY(!viewer()->m_held);
+    QVERIFY2(waitForFrameAt(1500), qPrintable(QStringLiteral("frame at %1").arg(viewer()->framePosition())));
 }
 
 void TimelineViewer_Test::noNewMenuItem()

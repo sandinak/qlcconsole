@@ -69,6 +69,10 @@ private slots:
      *  chosen screen, full screen, and plays; the viewer copies its frames
      *  (no second decode), on a worker thread (GUI time measured) */
     void playbackOutputIsUnchanged();
+    /** Play pressed while the clip under the playhead is still loading:
+     *  the viewer's own player never plays, and no seek is left pending
+     *  (its loading finishing sends none) */
+    void playWhileItsClipLoads();
     /** The Window menu has as many items as before (Q442: no new one) */
     void noNewMenuItem();
 
@@ -80,7 +84,7 @@ private:
     /** A show with a track "Picture" and the test clip on it at 1 s for 3 s,
      *  made the Shows tab's current one */
     ShowFunction *makeShowWithClip(const QString &trackName = QStringLiteral("Picture"),
-                                   quint32 start = 1000);
+                                   quint32 start = 1000, const QString &source = QString());
     /** The playhead to @p ms, as a click on the ruler puts it */
     void moveTo(quint32 ms);
     /** Wait for the viewer's own frame near @p clipMs (within @p slackMs) */

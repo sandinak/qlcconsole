@@ -94,7 +94,7 @@ VideoViewer::VideoViewer(QWidget *parent)
     m_seekGuard->setInterval(SeekGuardMs);
     connect(m_seekGuard, &QTimer::timeout, this, [this]()
     {
-        if (m_followed.isNull() && m_seekTo >= 0 && m_player != nullptr && m_loaded)
+        if (!m_held && m_followed.isNull() && m_seekTo >= 0 && m_player != nullptr && m_loaded)
             startCreeping();
     });
 }
@@ -218,6 +218,7 @@ void VideoViewer::showFrameAt(qint64 ms)
     if (m_source.isEmpty() || m_isPicture)
         return;
     m_target = qMax<qint64>(0, ms);
+    m_held = false;
     if (!m_followed.isNull() || !m_loaded)
         return;                 // sent when it loads, or when following ends
     if (!m_seekTimer->isActive())
@@ -230,15 +231,16 @@ void VideoViewer::showFrameAt(qint64 ms)
 
 void VideoViewer::slotIssueSeek()
 {
-    if (m_player == nullptr || !m_loaded || m_target < 0 || !m_followed.isNull())
-        return;
-    if (m_target == m_lastSeek)
+    if (m_held || m_player == nullptr || !m_loaded || m_target < 0 || !m_followed.isNull())
         return;
     qint64 at = m_target;
     const qint64 duration = m_player->duration();
     if (duration > 0 && at > duration - EndMarginMs)
         at = qMax<qint64>(0, duration - EndMarginMs);    // at or past its end: its last picture
-    m_lastSeek = m_target;
+    // The time sent, so a drag on past a short clip's end sends it once.
+    if (at == m_lastSeek)
+        return;
+    m_lastSeek = at;
     m_seekTo = at;
     /* A little further on from the picture shown (a playhead dragged
        forward): the paused player plays on to it, muted and fast, instead
@@ -283,6 +285,7 @@ void VideoViewer::follow(QVideoSink *sink)
         return;
     }
     // Back to decoding here: the picture of the time asked for last.
+    m_held = false;
     m_lastSeek = -1;
     if (m_target >= 0)
         slotIssueSeek();
@@ -290,6 +293,7 @@ void VideoViewer::follow(QVideoSink *sink)
 
 void VideoViewer::hold()
 {
+    m_held = true;
     stopCreeping();
     m_seekGuard->stop();
     m_seekTimer->stop();
@@ -371,8 +375,11 @@ void VideoViewer::slotOwnFrame(const QVideoFrame &frame)
 {
     if (!m_followed.isNull() || !frame.isValid())
         return;
-    m_seekGuard->stop();
     const qint64 pos = frame.startTime() >= 0 ? frame.startTime() / 1000 : m_player->position();
+    // The picture asked for came: no playing on. (A late one of the seek
+    // or creep before is not it.)
+    if (m_seekTo < 0 || (pos >= 0 && qAbs(pos - m_seekTo) <= CreepToleranceMs))
+        m_seekGuard->stop();
     /* Some backends seek only to a whole second or a key frame (macOS's
        AVFoundation one, from 1.9 s to 1 s): the rest of the way the paused
        player plays, muted and fast, and stops at the time asked for. */
@@ -390,7 +397,7 @@ void VideoViewer::slotOwnFrame(const QVideoFrame &frame)
 
 void VideoViewer::startCreeping()
 {
-    if (m_creeping || m_player == nullptr)
+    if (m_creeping || m_held || m_player == nullptr)
         return;
     m_creeping = true;
     m_creepGuard->start();
