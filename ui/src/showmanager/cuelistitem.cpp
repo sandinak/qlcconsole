@@ -158,7 +158,8 @@ QString CueListItem::functionName() const
     const Function *f = m_doc != nullptr ? m_doc->function(m_chaserId) : nullptr;
     QString name = m_layout.list != invalidId() ? m_layout.name : (f != nullptr ? f->name() : QString());
     if (m_layout.untimed > 0)
-        name += tr("  ·  %n GO-only cue(s)", "", m_layout.untimed);
+        name += m_layout.untimed == 1 ? tr("  ·  1 GO-only cue")
+                                      : tr("  ·  %1 GO-only cues").arg(m_layout.untimed);
     return name;
 }
 
