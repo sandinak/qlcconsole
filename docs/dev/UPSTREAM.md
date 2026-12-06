@@ -29,6 +29,13 @@ February sync's upstream commits out and drop `N` by about 550.
 
 ## Intake log
 
+### 2026-12-06: fixture definitions (qlcconsole 0.6.0, ahead of the freeze)
+
+`tools/sync-fixtures.py` against upstream master 8f6de725d (2026-12-06):
+0 definitions taken or changed; the base moves to 8f6de725d. scripts/check:
+1792 definitions, 0 errors (the fork's 1 edited and 11 fork-only
+definitions kept). No change to the library.
+
 ### 2026-11-22: fixture definitions (qlcconsole 0.5.2)
 
 `tools/sync-fixtures.py` against upstream master a9735b224 (2026-11-22):
