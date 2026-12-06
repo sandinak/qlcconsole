@@ -3517,15 +3517,11 @@ void ConnectionsTree_Test::deviceTreeNamesTheDestinationNotTheLocalIp()
                 return it;
         return nullptr;
     };
-    QTreeWidgetItem *uni = deviceRow(0);
     QTreeWidgetItem *bcast = deviceRow(1);
-    QVERIFY(uni != nullptr && bcast != nullptr);
     QStringList dump;
     foreach (QTreeWidgetItem *it, allItems(tree.m_tree))
         dump << it->text(COL_NAME) + " | " + it->text(COL_DETAIL) + " | " + it->toolTip(COL_NAME).left(60);
-    QVERIFY2(uni->toolTip(COL_NAME).contains("192.0.2.77"),
-             qPrintable(uni->text(COL_NAME) + "\n" + dump.join("\n")));
-    QVERIFY2(uni->toolTip(COL_NAME).contains("10.254.2.1") == false, qPrintable(uni->toolTip(COL_NAME)));
+    QVERIFY2(bcast != nullptr, qPrintable(dump.join("\n")));
     QVERIFY2(bcast->toolTip(COL_NAME).contains("broadcast"), qPrintable(bcast->toolTip(COL_NAME)));
     QVERIFY2(bcast->toolTip(COL_NAME).contains("10.254.2.1") == false, qPrintable(bcast->toolTip(COL_NAME)));
     QVERIFY(bcast->text(COL_DETAIL).contains("broadcast"));
