@@ -47,6 +47,7 @@
 #include "track.h"
 #include "video.h"
 #include "show.h"
+#include "mastertimer.h"
 
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
@@ -145,6 +146,19 @@ QVideoWidget *audienceOutput()
             if (vw->isVisible())
                 return vw;
     return nullptr;
+}
+
+/* A measurement, in the test's output and, with QLC_SHOT_DIR (the pool
+   copies that back), in viewer-measurements.txt there */
+void measured(const QString &line)
+{
+    qInfo("%s", qPrintable(line));
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty() || !QDir().mkpath(dir))
+        return;
+    QFile f(QDir(dir).filePath(QStringLiteral("viewer-measurements.txt")));
+    if (f.open(QIODevice::Append | QIODevice::Text))
+        f.write((line + QLatin1Char('\n')).toUtf8());
 }
 
 ShowManager *sm()
@@ -361,8 +375,8 @@ void TimelineViewer_Test::aScrubShowsFramesAsItGoes()
     // Where it stops: 2.4 s in, blue.
     QVERIFY2(waitForFrameAt(2400), qPrintable(QStringLiteral("frame at %1").arg(viewer()->framePosition())));
     QCOMPARE(colourAt(viewer()->frame()), QLatin1Char('B'));
-    qInfo("scrub: %d frames shown in a %lld ms drag; most GUI time per frame %lld us",
-          during, dragMs, viewer()->maxGuiMicros());
+    measured(QStringLiteral("scrub: %1 frames shown in a %2 ms drag; most GUI-thread time for one frame %3 us")
+                 .arg(during).arg(dragMs).arg(viewer()->maxGuiMicros()));
 }
 
 void TimelineViewer_Test::noVideoUnderThePlayheadSaysSo()
@@ -625,6 +639,8 @@ void TimelineViewer_Test::playbackOutputIsUnchanged()
         int windows = 0;
         bool playing = false;
         int viewerFrames = 0;
+        // The DMX clock over the run: frames, late, dropped
+        quint64 dmxFrames = 0, dmxLate = 0, dmxDropped = 0;
     };
     auto run = [&](bool viewerShown) -> Output
     {
@@ -637,6 +653,7 @@ void TimelineViewer_Test::playbackOutputIsUnchanged()
         for (QWidget *w : QApplication::topLevelWidgets())
             if (w->isVisible())
                 ++windowsBefore;
+        const MasterTimer::FrameTiming dmxBefore = m_app->doc()->masterTimer()->frameTiming();
         sm()->slotStartPlayback();
         // The clip's own output opens and plays (the engine's clock ticks).
         const bool started = waitUntil([&]() {
@@ -668,6 +685,10 @@ void TimelineViewer_Test::playbackOutputIsUnchanged()
             }();
         }
         o.viewerFrames = viewer()->framesShown() - framesBefore;
+        const MasterTimer::FrameTiming dmxAfter = m_app->doc()->masterTimer()->frameTiming();
+        o.dmxFrames = dmxAfter.frames - dmxBefore.frames;
+        o.dmxLate = dmxAfter.late - dmxBefore.late;
+        o.dmxDropped = dmxAfter.dropped - dmxBefore.dropped;
         sm()->slotStopPlayback();
         waitUntil([&]() { return audienceOutput() == nullptr; }, 4000);
         settle();
@@ -694,8 +715,21 @@ void TimelineViewer_Test::playbackOutputIsUnchanged()
     QVERIFY2(withViewer.viewerFrames >= 2, qPrintable(QStringLiteral("%1 frames").arg(withViewer.viewerFrames)));
     /* The GUI thread (which also paints the audience's video) does only the
        hand-off and the paint; the conversion is on a worker. Measured: */
-    qInfo("viewer while playing: %d frames shown, most GUI time per frame %lld us",
-          withViewer.viewerFrames, viewer()->maxGuiMicros());
+    measured(QStringLiteral("playing: output %1x%2 full screen %3 on %4 alike with and without the viewer; "
+                            "viewer showed %5 of its frames, most GUI-thread time for one frame %6 us")
+                 .arg(plain.geometry.width()).arg(plain.geometry.height())
+                 .arg(plain.fullScreen ? QStringLiteral("yes") : QStringLiteral("no"), plain.screen)
+                 .arg(withViewer.viewerFrames).arg(viewer()->maxGuiMicros()));
+    measured(QStringLiteral("DMX clock while playing: without the viewer %1 frames, %2 late, %3 dropped; "
+                            "with it %4 frames, %5 late, %6 dropped")
+                 .arg(plain.dmxFrames).arg(plain.dmxLate).arg(plain.dmxDropped)
+                 .arg(withViewer.dmxFrames).arg(withViewer.dmxLate).arg(withViewer.dmxDropped));
+    // The timer thread is the viewer's to leave alone: no more frames lost
+    // with it than without (a tenth of the run's frames of slack for a busy host).
+    QVERIFY(withViewer.dmxFrames > 0);
+    QVERIFY2(withViewer.dmxDropped <= plain.dmxDropped + withViewer.dmxFrames / 10,
+             qPrintable(QStringLiteral("%1 DMX frames dropped with the viewer, %2 without")
+                            .arg(withViewer.dmxDropped).arg(plain.dmxDropped)));
     QVERIFY2(viewer()->maxGuiMicros() < 8000,
              qPrintable(QStringLiteral("%1 us on the GUI thread for one frame").arg(viewer()->maxGuiMicros())));
 }
