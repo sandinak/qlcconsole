@@ -5063,14 +5063,20 @@ int ShowManager::viewerHeight() const
 bool ShowManager::docHasVideoClips() const
 {
     foreach (Function *f, m_doc->functionsByType(Function::ShowType))
-        if (Show *show = qobject_cast<Show *>(f))
-            foreach (Track *t, show->tracks())
-                foreach (ShowFunction *sf, t->showFunctions())
-                {
-                    Function *fn = m_doc->function(sf->functionID());
-                    if (fn != NULL && fn->type() == Function::VideoType)
-                        return true;
-                }
+    {
+        Show *show = qobject_cast<Show *>(f);
+        if (show == NULL)
+            continue;
+        foreach (Track *t, show->tracks())
+        {
+            foreach (ShowFunction *sf, t->showFunctions())
+            {
+                Function *fn = m_doc->function(sf->functionID());
+                if (fn != NULL && fn->type() == Function::VideoType)
+                    return true;
+            }
+        }
+    }
     return false;
 }
 
@@ -5123,6 +5129,7 @@ QList<QPair<Track *, ShowFunction *> > ShowManager::videosAt(quint32 ms) const
         return out;
     // Top track first, as the timeline draws them.
     foreach (Track *t, m_show->tracks())
+    {
         foreach (ShowFunction *sf, t->showFunctions())
         {
             Function *fn = m_doc->function(sf->functionID());
@@ -5132,6 +5139,7 @@ QList<QPair<Track *, ShowFunction *> > ShowManager::videosAt(quint32 ms) const
             if (ms >= sf->startTime() && ms < sf->startTime() + qMax<quint32>(1, len))
                 out << qMakePair(t, sf);
         }
+    }
     return out;
 }
 
@@ -5141,12 +5149,14 @@ int ShowManager::videoClipCount() const
     if (m_show == NULL)
         return n;
     foreach (Track *t, m_show->tracks())
+    {
         foreach (ShowFunction *sf, t->showFunctions())
         {
             Function *fn = m_doc->function(sf->functionID());
             if (fn != NULL && fn->type() == Function::VideoType)
                 ++n;
         }
+    }
     return n;
 }
 
