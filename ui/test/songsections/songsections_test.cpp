@@ -316,9 +316,9 @@ void ShowTreeSectionsUi_Test::plusSectionSetsTheSchemeInOneStep()
 
     // A production a person makes (the command line's) starts on S.P.I.
     QVERIFY(view.runCommand("production \"New show\""));
-    const quint32 fresh = view.currentId();
-    QCOMPARE(st->production(fresh)->name, QString("New show"));
-    QCOMPARE(st->numbering(fresh), Numbering::ShowPartIteration);
+    QVERIFY(!st->productions().isEmpty());
+    QCOMPARE(st->productions().last().name, QString("New show"));
+    QCOMPARE(st->productions().last().numbering, Numbering::ShowPartIteration);
 }
 
 /* The user's case: a list per song, and GO / Run played only the first.
