@@ -1256,4 +1256,29 @@ void Levels_Test::levelShots()
     m_app->doc()->resetModified();
 }
 
+void Levels_Test::fileAndControlMenuShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    QDir().mkpath(dir);
+    QVERIFY(m_app->requestLevel(ShowLevel::Standard));
+    const QSize was = m_app->size();
+    for (const QSize &size : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
+    {
+        m_app->resize(size);
+        settle();
+        for (const char *name : { "fileMenu", "controlMenu" })
+        {
+            QMenu *menu = m_app->menuBar()->findChild<QMenu *>(QString::fromLatin1(name));
+            QVERIFY2(menu != nullptr, name);
+            menu->adjustSize();
+            menu->ensurePolished();
+            QVERIFY(menu->grab().save(QStringLiteral("%1/menu-%2-%3x%4.png")
+                                      .arg(dir, QString::fromLatin1(name)).arg(size.width()).arg(size.height())));
+        }
+    }
+    m_app->resize(was);
+}
+
 QTEST_MAIN(Levels_Test)

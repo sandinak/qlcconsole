@@ -91,6 +91,9 @@ private slots:
     void everyLessonOpensAtItsLevelAndItsStepsAreReachable();
     /** The window at each level, at three sizes (QLC_SHOT_DIR). */
     void levelShots();
+    /** QLC_SHOT_DIR: the File and Control menus at 1024x640, 1280x800
+     *  and 1470x956 */
+    void fileAndControlMenuShots();
 
 private:
     App *m_app = nullptr;

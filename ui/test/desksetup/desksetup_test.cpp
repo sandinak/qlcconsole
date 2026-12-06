@@ -1320,6 +1320,79 @@ void DeskSetup_Test::aRefusedSpotterPlanLeavesThePinAsItWas()
     }
 }
 
+void DeskSetup_Test::phoneTabsShots()
+{
+    const QByteArray env = qgetenv("QLC_SHOT_DIR");
+    if (env.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    const QDir out(QString::fromLocal8Bit(env));
+    QDir().mkpath(out.absolutePath());
+    ShowSettingsDialog::setTestMode(true);
+    auto off = qScopeGuard([]() {
+        ShowSettingsDialog::setTestMode(false);
+        ShowSettingsDialog::testAnswers().clear();
+        ShowWebAccess::setTestNetworks(QStringList(), QStringList());
+    });
+    ShowWebAccess::setTestNetworks({ QStringLiteral("192.168.1.20"), QStringLiteral("172.18.2.10") },
+                                   { QStringLiteral("172.18.2.0/24") });
+    Fixture *jet = new Fixture(m_doc);
+    jet->setName(QStringLiteral("CO2 jet"));
+    jet->setChannels(1);
+    jet->setAddress(100);
+    m_doc->addFixture(jet);
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    // A show with phones already in use: a PIN, two stations, a spotter on phones.
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    CrewCalls *crew = m_doc->crewCalls();
+    QVERIFY(crew->setPin(QStringLiteral("2468")));
+    QVERIFY(crew->addStation(QStringLiteral("House")) != 0);
+    QVERIFY(crew->addStation(QStringLiteral("Fly rail")) != 0);
+    QVERIFY(k->addSpotter(QStringLiteral("SL pyro")) != OutputRuleKeeper::kNoSpotter);
+    OutputRuleKeeper::SpotterPlan plan = k->spotterPlan();
+    plan.phones = true;
+    QVERIFY(k->setSpotterPlan(plan));
+    ShowWebAccess *web = m_doc->webAccess();
+    web->setEnabled(true);
+    web->setNetwork(true);
+    web->setReach(ShowWebAccess::ShowNetworkOnly);
+
+    const QList<QSize> sizes = { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) };
+    auto shoot = [&](QDialog &dlg, const QString &name) {
+        for (const QSize &sz : sizes)
+        {
+            dlg.resize(sz.width() - 24, sz.height() - 100);
+            QCoreApplication::processEvents();
+            QVERIFY(dlg.grab().save(out.absoluteFilePath(
+                QStringLiteral("%1-%2x%3.png").arg(name).arg(sz.width()).arg(sz.height()))));
+        }
+    };
+    {
+        // Crew: a station just added (no Apply pressed), picked.
+        ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Crew);
+        dlg.resize(1000, 640);
+        dlg.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+        CrewSettingsPage *page = dlg.crewPage();
+        QVERIFY(page->addStation(QStringLiteral("Spot 1")));
+        page->stationList()->setCurrentRow(page->stationList()->count() - 1);
+        shoot(dlg, QStringLiteral("phones-crew-added"));
+        dlg.reject();
+    }
+    {
+        // Hazards: a spotter just added (no Apply pressed), picked.
+        ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Hazards);
+        dlg.resize(1000, 640);
+        dlg.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+        HazardSettingsPage *page = dlg.hazardsPage();
+        QVERIFY(page->addSpotter(QStringLiteral("SR pyro")));
+        page->spotterList()->setCurrentRow(page->spotterList()->count() - 1);
+        shoot(dlg, QStringLiteral("phones-hazards-added"));
+        dlg.reject();
+    }
+}
+
 void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
 {
     ShowSettingsDialog::setTestMode(true);

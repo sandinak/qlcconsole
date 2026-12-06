@@ -89,6 +89,9 @@ private slots:
      *  refuses (here, one edited before another change) leaves the PIN set
      *  in the same window unapplied -- a PIN change lets every phone go. */
     void aRefusedSpotterPlanLeavesThePinAsItWas();
+    /** QLC_SHOT_DIR: the Crew and Hazards tabs with a station and a spotter
+     *  just added, at 1024x640, 1280x800 and 1470x956 */
+    void phoneTabsShots();
     /** Hazard workflow H3 (board Q407 C): Show Settings ▸ Hazards ▸ Hazard
      *  types -- a row per fixture type (added from the rig's types), its
      *  clearance typed and shown in Settings ▸ Units (15 ft typed is 4572
