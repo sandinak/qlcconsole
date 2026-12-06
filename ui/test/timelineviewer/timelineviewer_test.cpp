@@ -1,0 +1,886 @@
+/*
+  Q Light Controller Plus
+  timelineviewer_test.cpp
+
+  Copyright (C) Branson Matheson
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+#include <QtTest>
+#include <QAction>
+#include <QComboBox>
+#include <QApplication>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QMenu>
+#include <QMenuBar>
+#include <QScreen>
+#include <QSplitter>
+#include <QTabBar>
+#include <QTabWidget>
+#include <QTemporaryDir>
+#include <QThread>
+#include <QToolButton>
+#include <QVideoWidget>
+#include <functional>
+
+#ifdef Q_OS_MACOS
+#include <CoreFoundation/CoreFoundation.h>
+#endif
+
+#include "timelineviewer_test.h"
+#include "showsettingsdialog.h"
+#include "videoprovider.h"
+#include "showfunction.h"
+#include "viewerdock.h"
+#include "track.h"
+#include "video.h"
+#include "show.h"
+#include "mastertimer.h"
+
+#include "../../../engine/test/common/stdprelude.h"
+#define private public
+#define protected public
+#include "videoviewer.h"
+#include "doc.h"
+#include "app.h"
+#include "showmanager.h"
+#include "multitrackview.h"
+#include "showitem.h"
+#undef private
+#undef protected
+
+namespace
+{
+/* Events, and on macOS the main run loop's queue too: the offscreen
+   platform's event loop is not Core Foundation's, and AVFoundation (Qt's
+   macOS media backend) answers on the main dispatch queue. In the app the
+   Cocoa event loop runs it. */
+void pump(int ms)
+{
+    QElapsedTimer t;
+    t.start();
+    do
+    {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+#ifdef Q_OS_MACOS
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.001, false);
+#endif
+        if (ms > 0)
+            QThread::msleep(2);
+    } while (t.elapsed() < ms);
+}
+
+bool waitUntil(const std::function<bool()> &done, int timeoutMs)
+{
+    QElapsedTimer t;
+    t.start();
+    while (t.elapsed() < timeoutMs)
+    {
+        if (done())
+            return true;
+        pump(10);
+    }
+    return done();
+}
+
+void settle()
+{
+    for (int i = 0; i < 4; ++i)
+        pump(10);
+}
+
+/* The colour in the middle of @p image: the clip is red, green, blue, a
+   second each */
+QChar colourAt(const QImage &image)
+{
+    if (image.isNull())
+        return QLatin1Char('-');
+    const QColor c = image.pixelColor(image.width() / 2, image.height() / 2);
+    if (c.red() > 150 && c.green() < 100 && c.blue() < 100)
+        return QLatin1Char('R');
+    if (c.green() > 150 && c.red() < 100 && c.blue() < 100)
+        return QLatin1Char('G');
+    if (c.blue() > 150 && c.red() < 100 && c.green() < 100)
+        return QLatin1Char('B');
+    return QLatin1Char('?');
+}
+
+int leafItems(const QMenu *menu)
+{
+    int n = 0;
+    for (QAction *a : menu->actions())
+    {
+        if (a->isSeparator() || !a->isVisible())
+            continue;
+        n += a->menu() != nullptr ? leafItems(a->menu()) : 1;
+    }
+    return n;
+}
+
+int menuItems(App *app)
+{
+    app->updateWindowMenu();
+    int total = 0;
+    for (QAction *top : app->menuBar()->actions())
+        if (top->menu() != nullptr && top->isVisible())
+            total += leafItems(top->menu());
+    return total;
+}
+
+QVideoWidget *audienceOutput()
+{
+    for (QWidget *w : QApplication::topLevelWidgets())
+        if (QVideoWidget *vw = qobject_cast<QVideoWidget *>(w))
+            if (vw->isVisible())
+                return vw;
+    return nullptr;
+}
+
+/* A measurement, in the test's output and, with QLC_SHOT_DIR (the pool
+   copies that back), in viewer-measurements.txt there */
+void measured(const QString &line)
+{
+    qInfo("%s", qPrintable(line));
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty() || !QDir().mkpath(dir))
+        return;
+    QFile f(QDir(dir).filePath(QStringLiteral("viewer-measurements.txt")));
+    if (f.open(QIODevice::Append | QIODevice::Text))
+        f.write((line + QLatin1Char('\n')).toUtf8());
+}
+
+ShowManager *sm()
+{
+    return ShowManager::instance();
+}
+
+VideoViewer *viewer()
+{
+    return sm()->viewerDock()->viewer();
+}
+}
+
+void TimelineViewer_Test::initTestCase()
+{
+    static QTemporaryDir home;
+    QVERIFY(home.isValid());
+    qputenv("HOME", home.path().toLocal8Bit());
+    qputenv("USERPROFILE", home.path().toLocal8Bit());
+    qputenv("QLC_NO_RECOVERY_PROMPT", "1");
+    ShowSettingsDialog::setTestMode(true);
+    QVERIFY(QFile::exists(QStringLiteral(TIMELINEVIEWER_CLIP)));
+
+    /* Can Qt Multimedia decode the clip here? On macOS it must (the app's
+       own platform); elsewhere (a Linux build without a media backend, say)
+       the decoding cases skip and say why. */
+    {
+        VideoViewer probe;
+        probe.resize(160, 90);
+        probe.show();
+        probe.setSource(QStringLiteral(TIMELINEVIEWER_CLIP));
+        QStringList seen;
+        if (probe.m_player != nullptr)
+            connect(probe.m_player, &QMediaPlayer::mediaStatusChanged, this,
+                    [&seen](QMediaPlayer::MediaStatus st) { seen << QString::number(int(st)); });
+        probe.showFrameAt(1500);
+        m_canDecode = waitUntil([&]() { return colourAt(probe.frame()) == QLatin1Char('G'); }, 10000);
+        if (!m_canDecode)
+            m_whyNot = QStringLiteral("no frame of the test clip in 10 s (frames %1, colour %2, statuses %3, "
+                                      "duration %4, video %5, state %6, error \"%7\", platform %8)")
+                           .arg(probe.framesShown()).arg(colourAt(probe.frame()))
+                           .arg(seen.join(QLatin1Char(',')))
+                           .arg(probe.m_player != nullptr ? probe.m_player->duration() : -1)
+                           .arg(probe.m_player != nullptr && probe.m_player->hasVideo() ? 1 : 0)
+                           .arg(probe.m_player != nullptr ? int(probe.m_player->playbackState()) : -1)
+                           .arg(probe.error(), QGuiApplication::platformName());
+    }
+#if defined(Q_OS_MACOS) && QT_VERSION < QT_VERSION_CHECK(6, 12, 0)
+    /* Up to Qt 6.11 the macOS backend decodes offscreen, so a viewer that
+       shows nothing there is a bug */
+    QVERIFY2(m_canDecode, qPrintable(QStringLiteral("macOS must decode the test clip: ") + m_whyNot));
+#elif defined(Q_OS_MACOS)
+    /* Qt 6.12's macOS backend delivers no frame at all on the offscreen
+       platform (it plays to EndOfMedia with none), so the decoding cases
+       skip there and say so; Qt 6.11 and the Linux leg still check them */
+    if (!m_canDecode)
+        m_whyNot = QStringLiteral("Qt %1's macOS media backend gives no frames offscreen: ").arg(qVersion()) + m_whyNot;
+#endif
+
+    m_app = new App();
+    m_app->init();
+    m_app->resize(1280, 800);
+    m_app->showNormal();
+    settle();
+    QVERIFY(sm() != nullptr);
+    QVERIFY(sm()->viewerDock() != nullptr);
+}
+
+void TimelineViewer_Test::cleanupTestCase()
+{
+    delete m_app;
+    m_app = nullptr;
+}
+
+void TimelineViewer_Test::init()
+{
+    if (sm()->m_show != nullptr && sm()->m_show->isRunning())
+    {
+        sm()->slotStopPlayback();
+        settle();
+    }
+    m_app->doc()->resetModified();
+    m_app->clearDocument();
+    m_app->resize(1280, 800);
+    bringShowsForward();
+    settle();
+    m_show = nullptr;
+    m_video = nullptr;
+}
+
+void TimelineViewer_Test::bringShowsForward()
+{
+    if (!App::workspaceViewTabs(m_app->workspaceView()).contains(QStringLiteral("Shows")))
+        m_app->setWorkspaceView(App::EverythingView, false);
+    for (int i = 0; i < m_app->m_tab->count(); ++i)
+        if (m_app->m_tab->tabBar()->tabData(i).toString() == QLatin1String("Shows"))
+            m_app->m_tab->setCurrentIndex(i);
+    settle();
+}
+
+ShowFunction *TimelineViewer_Test::makeShowWithClip(const QString &trackName, quint32 start,
+                                                    const QString &source)
+{
+    Doc *doc = m_app->doc();
+    m_show = new Show(doc);
+    m_show->setName(QStringLiteral("Viewer test"));
+    if (!doc->addFunction(m_show))
+        return nullptr;
+    Track *track = new Track();
+    track->setName(trackName);
+    m_show->addTrack(track);
+    m_video = new Video(doc);
+    m_video->setSourceUrl(source.isEmpty() ? QStringLiteral(TIMELINEVIEWER_CLIP) : source);
+    if (!doc->addFunction(m_video))
+        return nullptr;
+
+    sm()->updateShowsCombo();
+    sm()->m_showsCombo->setCurrentIndex(sm()->m_showsCombo->findData(m_show->id()));
+    settle();
+    if (sm()->m_show != m_show)
+        return nullptr;
+    sm()->slotFunctionDropped(m_video->id(), start, m_show->tracks().first());
+    ShowFunction *sf = m_show->tracks().first()->showFunctions().value(0);
+    if (sf != nullptr)
+        sf->setDuration(3000);
+    settle();
+    return sf;
+}
+
+void TimelineViewer_Test::moveTo(quint32 ms)
+{
+    sm()->m_showview->moveCursor(ms);
+    emit sm()->m_showview->timeChanged(ms);
+}
+
+bool TimelineViewer_Test::waitForFrameAt(qint64 clipMs, int slackMs, int timeoutMs)
+{
+    return waitUntil([&]() {
+        const qint64 at = viewer()->framePosition();
+        return at >= 0 && qAbs(at - clipMs) <= slackMs;
+    }, timeoutMs);
+}
+
+void TimelineViewer_Test::theFirstVideoOpensTheViewer()
+{
+    // A show with no video: no viewer.
+    Show *empty = new Show(m_app->doc());
+    empty->setName(QStringLiteral("Lights only"));
+    QVERIFY(m_app->doc()->addFunction(empty));
+    sm()->updateShowsCombo();
+    settle();
+    QVERIFY(!sm()->viewerShown());
+    QVERIFY(!sm()->viewerDock()->isVisible());
+
+    ShowFunction *sf = makeShowWithClip();
+    QVERIFY(sf != nullptr);
+    QVERIFY(sm()->viewerShown());
+    QVERIFY(sm()->viewerDock()->isVisible());
+    // Above the tracks, in the Shows tab, not a window of its own.
+    QVERIFY(!sm()->viewerDock()->isBrokenOut());
+    QCOMPARE(sm()->viewerDock()->window(), static_cast<QWidget *>(m_app));
+    const QPoint dockAt = sm()->viewerDock()->mapTo(m_app, QPoint(0, 0));
+    const QPoint tracksAt = sm()->m_showview->mapTo(m_app, QPoint(0, 0));
+    QVERIFY2(dockAt.y() < tracksAt.y(), "the viewer is not above the tracks");
+    QVERIFY(sm()->viewerDock()->height() >= 60);
+
+    // Hidden by its ×, a second video placed leaves it hidden.
+    QToolButton *hide = sm()->viewerDock()->findChild<QToolButton *>(QStringLiteral("viewerHide"));
+    QVERIFY(hide != nullptr);
+    hide->click();
+    QVERIFY(!sm()->viewerShown());
+    Video *second = new Video(m_app->doc());
+    second->setSourceUrl(QStringLiteral(TIMELINEVIEWER_CLIP));
+    QVERIFY(m_app->doc()->addFunction(second));
+    sm()->slotFunctionDropped(second->id(), 8000, m_show->tracks().first());
+    settle();
+    QVERIFY(!sm()->viewerShown());
+}
+
+void TimelineViewer_Test::aStoppedPlayheadShowsItsFrame()
+{
+    if (!m_canDecode)
+        QSKIP(qPrintable(QStringLiteral("Qt Multimedia can't decode the test clip on this platform: ") + m_whyNot));
+    QVERIFY(makeShowWithClip() != nullptr);
+    QVERIFY(!m_show->isRunning());
+    moveTo(2500);           // 1.5 s into the clip: its green second
+    QVERIFY2(waitForFrameAt(1500), qPrintable(QStringLiteral("frame at %1").arg(viewer()->framePosition())));
+    QCOMPARE(colourAt(viewer()->frame()), QLatin1Char('G'));
+    QVERIFY(!m_show->isRunning());           // nothing played
+    QCOMPARE(sm()->viewerDock()->title(), QStringLiteral("Viewer: rgb3s.mp4"));
+    // What is on screen, not only the model: the viewer's own pixels.
+    const QImage shown = viewer()->grab().toImage();
+    QCOMPARE(colourAt(shown), QLatin1Char('G'));
+}
+
+void TimelineViewer_Test::aSeekShowsTheFrameThere()
+{
+    if (!m_canDecode)
+        QSKIP(qPrintable(QStringLiteral("Qt Multimedia can't decode the test clip on this platform: ") + m_whyNot));
+    QVERIFY(makeShowWithClip() != nullptr);
+    moveTo(1500);
+    QVERIFY(waitForFrameAt(500));
+    QCOMPARE(colourAt(viewer()->frame()), QLatin1Char('R'));
+    moveTo(3500);           // a jump: 2.5 s in, blue
+    QVERIFY2(waitForFrameAt(2500), qPrintable(QStringLiteral("frame at %1").arg(viewer()->framePosition())));
+    QCOMPARE(colourAt(viewer()->frame()), QLatin1Char('B'));
+    moveTo(2200);           // and back
+    QVERIFY2(waitForFrameAt(1200), qPrintable(QStringLiteral("frame at %1").arg(viewer()->framePosition())));
+    QCOMPARE(colourAt(viewer()->frame()), QLatin1Char('G'));
+}
+
+void TimelineViewer_Test::aScrubShowsFramesAsItGoes()
+{
+    if (!m_canDecode)
+        QSKIP(qPrintable(QStringLiteral("Qt Multimedia can't decode the test clip on this platform: ") + m_whyNot));
+    QVERIFY(makeShowWithClip() != nullptr);
+    moveTo(1000);
+    QVERIFY(waitForFrameAt(0));
+    const int before = viewer()->framesShown();
+    // A drag across the clip: a step every 15 ms, for about 1.2 s.
+    QElapsedTimer drag;
+    drag.start();
+    for (quint32 ms = 1000; ms <= 3400; ms += 30)
+    {
+        moveTo(ms);
+        pump(15);
+    }
+    const qint64 dragMs = drag.elapsed();
+    const int during = viewer()->framesShown() - before;
+    QVERIFY2(during >= 3, qPrintable(QStringLiteral("%1 frames shown in a %2 ms drag").arg(during).arg(dragMs)));
+    // Where it stops: 2.4 s in, blue.
+    QVERIFY2(waitForFrameAt(2400), qPrintable(QStringLiteral("frame at %1").arg(viewer()->framePosition())));
+    QCOMPARE(colourAt(viewer()->frame()), QLatin1Char('B'));
+    measured(QStringLiteral("scrub: %1 frames shown in a %2 ms drag; most GUI-thread time for one frame %3 us")
+                 .arg(during).arg(dragMs).arg(viewer()->maxGuiMicros()));
+}
+
+void TimelineViewer_Test::pastItsEndThenALittleOn()
+{
+    if (!m_canDecode)
+        QSKIP(qPrintable(QStringLiteral("Qt Multimedia can't decode the test clip on this platform: ") + m_whyNot));
+    /* A time past the clip's last frame: its last picture, and the player
+       left paused -- not still playing on toward a time it never reaches,
+       which then froze every small move after it. */
+    VideoViewer v;
+    v.resize(160, 90);
+    v.show();
+    v.setSource(QStringLiteral(TIMELINEVIEWER_CLIP));
+    v.showFrameAt(5000);
+    QVERIFY2(waitUntil([&]() { return v.framePosition() >= 2800; }, 8000),
+             qPrintable(QStringLiteral("frame at %1, %2 frames, state %3, status %4")
+                            .arg(v.framePosition()).arg(v.framesShown())
+                            .arg(int(v.m_player->playbackState())).arg(int(v.m_player->mediaStatus()))));
+    QCOMPARE(colourAt(v.frame()), QLatin1Char('B'));
+    QVERIFY(waitUntil([&]() { return v.m_player->playbackState() != QMediaPlayer::PlayingState; }, 4000));
+    // Back a little, then on a little: a new picture each time.
+    v.showFrameAt(2100);
+    QVERIFY2(waitUntil([&]() { return v.framePosition() >= 0 && qAbs(v.framePosition() - 2100) <= 120; }, 8000),
+             qPrintable(QString::number(v.framePosition())));
+    v.showFrameAt(2500);
+    QVERIFY2(waitUntil([&]() { return qAbs(v.framePosition() - 2500) <= 120; }, 8000),
+             qPrintable(QString::number(v.framePosition())));
+    QVERIFY(waitUntil([&]() { return v.m_player->playbackState() != QMediaPlayer::PlayingState; }, 4000));
+}
+
+void TimelineViewer_Test::noVideoUnderThePlayheadSaysSo()
+{
+    QVERIFY(makeShowWithClip() != nullptr);
+    moveTo(500);            // before the clip
+    settle();
+    QVERIFY(viewer()->source().isEmpty());
+    QVERIFY(viewer()->frame().isNull());
+    QCOMPARE(viewer()->message(), QStringLiteral("No video under the playhead"));
+    QCOMPARE(sm()->viewerDock()->title(), QStringLiteral("Viewer"));
+    moveTo(5000);           // after it
+    settle();
+    QVERIFY(viewer()->source().isEmpty());
+    QCOMPARE(sm()->viewerDock()->title(), QStringLiteral("Viewer"));
+}
+
+void TimelineViewer_Test::severalVideosShowTheTopTracksAndSaySo()
+{
+    QVERIFY(makeShowWithClip(QStringLiteral("Picture")) != nullptr);
+    Track *lower = new Track();
+    lower->setName(QStringLiteral("Backdrop"));
+    m_show->addTrack(lower);
+    sm()->updateMultiTrackView();
+    Video *other = new Video(m_app->doc());
+    other->setSourceUrl(QStringLiteral(TIMELINEVIEWER_CLIP));
+    other->setName(QStringLiteral("Backdrop loop"));
+    QVERIFY(m_app->doc()->addFunction(other));
+    sm()->slotFunctionDropped(other->id(), 1500, m_show->tracks().last());
+    m_show->tracks().last()->showFunctions().first()->setDuration(3000);
+    QCOMPARE(m_show->tracks().count(), 2);
+
+    moveTo(2000);
+    settle();
+    QCOMPARE(sm()->videosAt(2000).count(), 2);
+    QCOMPARE(sm()->videosAt(2000).first().first->name(), QStringLiteral("Picture"));
+    const QString title = sm()->viewerDock()->title();
+    QVERIFY2(title.contains(QStringLiteral("rgb3s.mp4")) && title.contains(QStringLiteral("Picture"))
+             && title.contains(QStringLiteral("top track's of 2")), qPrintable(title));
+    QCOMPARE(viewer()->source(), m_video->sourceUrl());
+
+    // Only the lower one here: it, and no "of 2".
+    moveTo(4200);
+    settle();
+    QCOMPARE(sm()->viewerDock()->title(), QStringLiteral("Viewer: Backdrop loop"));
+}
+
+void TimelineViewer_Test::showInViewerOnAClipsRightClick()
+{
+    ShowFunction *sf = makeShowWithClip();
+    QVERIFY(sf != nullptr);
+    sm()->setViewerShown(false);
+    moveTo(0);
+    ShowItem *item = nullptr;
+    foreach (ShowItem *it, sm()->m_showview->m_items)
+        if (it->showFunction() == sf)
+            item = it;
+    QVERIFY(item != nullptr);
+    QMenu menu;
+    sm()->fillContextMenu(&menu, m_show->tracks().first(), item);
+    QAction *show = menu.findChild<QAction *>(QStringLiteral("showInViewer"));
+    QVERIFY(show != nullptr);
+    QCOMPARE(show->text(), QStringLiteral("Show in Viewer"));
+    show->trigger();
+    QVERIFY(sm()->viewerShown());
+    QVERIFY(sm()->viewerDock()->isVisible());
+    // The playhead on the clip (its start, to the pixel).
+    const quint32 cursor = sm()->m_showview->getTimeFromCursor();
+    QVERIFY2(cursor >= 1000 && cursor < 1200, qPrintable(QString::number(cursor)));
+    QCOMPARE(sm()->videosAt(cursor).value(0).second, sf);
+    QCOMPARE(viewer()->source(), m_video->sourceUrl());
+    if (m_canDecode)
+    {
+        QVERIFY(waitForFrameAt(cursor - 1000));
+        QCOMPARE(colourAt(viewer()->frame()), QLatin1Char('R'));
+    }
+
+    // Not on a song or a scene: only a video clip has it.
+    QMenu trackMenu;
+    sm()->fillContextMenu(&trackMenu, m_show->tracks().first(), nullptr);
+    QVERIFY(trackMenu.findChild<QAction *>(QStringLiteral("showInViewer")) == nullptr);
+}
+
+void TimelineViewer_Test::itsVisibilityAndSizeAreSaved()
+{
+    QVERIFY(makeShowWithClip() != nullptr);
+    QVERIFY(sm()->viewerShown());
+    settle();
+    QSplitter *split = sm()->m_viewerSplit;
+    const int total = split->sizes().value(0) + split->sizes().value(1);
+    split->setSizes(QList<int>() << 210 << total - 210);
+    settle();
+    QCOMPARE(sm()->viewerHeight(), 210);
+
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("viewer.qxw"));
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray xml = f.readAll();
+        QVERIFY2(xml.contains("<Viewer Visible=\"1\" Height=\"210\""), xml.right(600).constData());
+    }
+
+    // A new show: none.
+    m_app->clearDocument();
+    settle();
+    QVERIFY(!sm()->viewerShown());
+
+    // Read back: on show, at its height.
+    QCOMPARE(m_app->loadXML(path), QFile::NoError);
+    bringShowsForward();
+    settle();
+    QVERIFY(sm()->viewerShown());
+    QVERIFY(sm()->viewerDock()->isVisible());
+    QVERIFY2(qAbs(sm()->viewerHeight() - 210) <= 4,
+             qPrintable(QStringLiteral("height %1").arg(sm()->viewerHeight())));
+
+    // Hidden and saved: hidden when read back, though the show has a video.
+    sm()->setViewerShown(false);
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    m_app->clearDocument();
+    QCOMPARE(m_app->loadXML(path), QFile::NoError);
+    bringShowsForward();
+    settle();
+    QVERIFY(!sm()->viewerShown());
+    QVERIFY(!sm()->viewerDock()->isVisible());
+
+    // A show saved before the viewer (no <Viewer>) with a video: on show.
+    QString xml;
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        xml = QString::fromUtf8(f.readAll());
+    }
+    xml.remove(QRegularExpression(QStringLiteral("<Viewer [^>]*/>")));
+    QVERIFY(!xml.contains(QStringLiteral("<Viewer")));
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(xml.toUtf8());
+    }
+    m_app->clearDocument();
+    QCOMPARE(m_app->loadXML(path), QFile::NoError);
+    bringShowsForward();
+    settle();
+    QVERIFY(sm()->viewerShown());
+}
+
+void TimelineViewer_Test::itMovesToItsOwnWindowAndBack()
+{
+    QVERIFY(makeShowWithClip() != nullptr);
+    moveTo(2500);
+    ViewerDock *dock = sm()->viewerDock();
+    QVERIFY(dock->isVisible());
+
+    // The viewer clicked: Window ▸ Move to Its Own Window says it and moves it.
+    m_app->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_app));
+    QTest::mouseClick(viewer(), Qt::LeftButton);
+    settle();
+    QVERIFY2(viewer()->hasFocus(), "a click on the viewer gives it the focus");
+    QCOMPARE(m_app->focusedPane(), dock);
+    m_app->updateWindowMenu();
+    QCOMPARE(m_app->m_windowBreakOut->text(), QStringLiteral("Move Viewer to Its Own Window"));
+    QVERIFY(m_app->m_windowBreakOut->isEnabled());
+    m_app->m_windowBreakOut->trigger();
+    settle();
+    QVERIFY(dock->isBrokenOut());
+    QWidget *win = dock->floatingWindow();
+    QVERIFY(win != nullptr && win->isVisible() && win->isWindow());
+    QCOMPARE(viewer()->window(), win);
+    QVERIFY(!dock->isVisible());                     // the tab closes up the gap
+    QVERIFY(sm()->viewerShown());
+    QVERIFY(m_app->detachedContexts().isEmpty());    // the viewer moved, not the tab
+    QCOMPARE(win->parentWidget(), static_cast<QWidget *>(m_app));   // the main window's menu bar
+    if (m_canDecode)
+    {
+        QVERIFY(waitForFrameAt(1500));
+        QCOMPARE(colourAt(viewer()->grab().toImage()), QLatin1Char('G'));
+    }
+
+    // Window ▸ Put Back in Main Window ▸ Viewer.
+    m_app->updateWindowMenu();
+    QVERIFY(m_app->m_windowDockMenu->isEnabled());
+    QAction *back = nullptr;
+    for (QAction *a : m_app->m_windowDockMenu->actions())
+        if (a->text() == QLatin1String("Viewer"))
+            back = a;
+    QVERIFY(back != nullptr);
+    back->trigger();
+    settle();
+    QVERIFY(!dock->isBrokenOut());
+    QVERIFY(dock->isVisible());
+    QCOMPARE(viewer()->window(), static_cast<QWidget *>(m_app));
+
+    // Out again, moved and sized; closing its window puts it back.
+    dock->breakOut();
+    settle();
+    win = dock->floatingWindow();
+    QVERIFY(win != nullptr);
+    const QRect avail = win->screen()->availableGeometry();
+    const QRect placed(avail.topLeft() + QPoint(60, 50), QSize(520, 330));
+    win->setGeometry(placed);
+    settle();
+    const QRect was = win->geometry();
+    win->close();
+    settle();
+    QVERIFY(!dock->isBrokenOut());
+    QVERIFY(dock->isVisible());
+    // ... and comes back where it was.
+    dock->breakOut();
+    settle();
+    QCOMPARE(dock->floatingWindow()->geometry(), was);
+
+    // Saved with the show: out, where it was.
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("viewer-out.qxw"));
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    m_app->clearDocument();
+    settle();
+    QVERIFY(!dock->isBrokenOut());
+    QCOMPARE(m_app->loadXML(path), QFile::NoError);
+    bringShowsForward();
+    settle();
+    QVERIFY(dock->isBrokenOut());
+    QCOMPARE(dock->floatingWindow()->geometry(), was);
+
+    // Window ▸ Put All Back in Main Window takes it back too.
+    m_app->updateWindowMenu();
+    QVERIFY(m_app->m_windowDockAll->isEnabled());
+    m_app->m_windowDockAll->trigger();
+    settle();
+    QVERIFY(!dock->isBrokenOut());
+    QVERIFY(dock->isVisible());
+
+    // Focus elsewhere: the item moves the tab, as it always did.
+    sm()->m_showview->setFocus();
+    settle();
+    QVERIFY(m_app->focusedPane() == nullptr);
+    m_app->updateWindowMenu();
+    QVERIFY(m_app->m_windowBreakOut->text() != QStringLiteral("Move Viewer to Its Own Window"));
+}
+
+void TimelineViewer_Test::playbackOutputIsUnchanged()
+{
+    if (!m_canDecode)
+        QSKIP(qPrintable(QStringLiteral("Qt Multimedia can't decode the test clip on this platform: ") + m_whyNot));
+    QVERIFY(makeShowWithClip(QStringLiteral("Picture"), 0) != nullptr);
+    m_video->setFullscreen(true);
+    m_video->setScreen(0);
+
+    struct Output
+    {
+        bool shown = false;
+        bool fullScreen = false;
+        QRect geometry;
+        QString screen;
+        bool onTop = false;
+        int windows = 0;
+        bool playing = false;
+        int viewerFrames = 0;
+        bool ownPlayed = false;
+        // The DMX clock over the run: frames, late, dropped
+        quint64 dmxFrames = 0, dmxLate = 0, dmxDropped = 0;
+    };
+    auto run = [&](bool viewerShown) -> Output
+    {
+        Output o;
+        sm()->setViewerShown(viewerShown);
+        // The viewer's own picture well on in the clip first...
+        moveTo(2000);
+        settle();
+        if (viewerShown)
+            waitForFrameAt(2000, 120, 6000);
+        int windowsBefore = 0;
+        for (QWidget *w : QApplication::topLevelWidgets())
+            if (w->isVisible())
+                ++windowsBefore;
+        const MasterTimer::FrameTiming dmxBefore = m_app->doc()->masterTimer()->frameTiming();
+        // From Play on the viewer's own player never plays (no second decode).
+        QList<QMediaPlayer::PlaybackState> ownStates;
+        QMetaObject::Connection ownSpy;
+        if (viewer()->m_player != nullptr)
+            ownSpy = connect(viewer()->m_player, &QMediaPlayer::playbackStateChanged, this,
+                             [&](QMediaPlayer::PlaybackState st) { ownStates << st; });
+        /* ...then back, and Play at once: the seek back is still out when
+           Play is pressed (on macOS it lands on a whole second, short of the
+           time), and nothing it brings may play the viewer's own player. */
+        moveTo(500);
+        const int framesBefore = viewer()->framesShown();
+        sm()->slotStartPlayback();
+        // The clip's own output opens and plays (the engine's clock ticks).
+        const bool started = waitUntil([&]() {
+            return audienceOutput() != nullptr && VideoProvider::outputSink(m_video->id()) != nullptr;
+        }, 8000);
+        if (started)
+            pump(700);
+        QVideoWidget *out = audienceOutput();
+        if (out != nullptr)
+        {
+            o.shown = out->isVisible();
+            o.fullScreen = out->isFullScreen();
+            o.geometry = out->geometry();
+            o.screen = out->screen() != nullptr ? out->screen()->name() : QString();
+            o.onTop = out->windowFlags().testFlag(Qt::WindowStaysOnTopHint);
+        }
+        o.playing = VideoProvider::outputSink(m_video->id()) != nullptr;
+        for (QWidget *w : QApplication::topLevelWidgets())
+            if (w->isVisible())
+                ++o.windows;
+        o.windows -= windowsBefore;
+        if (viewerShown)
+        {
+            // Copying the output's frames, not decoding a second time.
+            [&]() {
+                QCOMPARE(viewer()->following(), VideoProvider::outputSink(m_video->id()));
+                QVERIFY(viewer()->m_player == nullptr
+                        || viewer()->m_player->playbackState() != QMediaPlayer::PlayingState);
+            }();
+        }
+        o.viewerFrames = viewer()->framesShown() - framesBefore;
+        disconnect(ownSpy);
+        o.ownPlayed = ownStates.contains(QMediaPlayer::PlayingState);
+        const MasterTimer::FrameTiming dmxAfter = m_app->doc()->masterTimer()->frameTiming();
+        o.dmxFrames = dmxAfter.frames - dmxBefore.frames;
+        o.dmxLate = dmxAfter.late - dmxBefore.late;
+        o.dmxDropped = dmxAfter.dropped - dmxBefore.dropped;
+        sm()->slotStopPlayback();
+        waitUntil([&]() { return audienceOutput() == nullptr; }, 4000);
+        settle();
+        return o;
+    };
+
+    const Output plain = run(false);
+    QVERIFY2(plain.shown && plain.playing, "the clip's output did not play (offscreen media?)");
+    const Output withViewer = run(true);
+
+    /* The audience's picture: on its screen, full screen, playing, as
+       before. (Its size, not its corner: the offscreen platform puts a
+       window shown again a frame's width off where it put it first.) */
+    QCOMPARE(withViewer.shown, plain.shown);
+    QCOMPARE(withViewer.fullScreen, plain.fullScreen);
+    QCOMPARE(withViewer.geometry.size(), plain.geometry.size());
+    QCOMPARE(withViewer.screen, plain.screen);
+    QCOMPARE(withViewer.onTop, plain.onTop);
+    QCOMPARE(withViewer.playing, plain.playing);
+    QCOMPARE(withViewer.windows, plain.windows);    // the viewer adds no window
+    QVERIFY(plain.fullScreen);
+    // The viewer showed the playing frames; hidden, it did nothing.
+    QCOMPARE(plain.viewerFrames, 0);
+    QVERIFY2(!withViewer.ownPlayed, "the viewer's own player played while the show did (a second decode)");
+    QVERIFY2(withViewer.viewerFrames >= 2, qPrintable(QStringLiteral("%1 frames").arg(withViewer.viewerFrames)));
+    /* The GUI thread (which also paints the audience's video) does only the
+       hand-off and the paint; the conversion is on a worker. Measured: */
+    measured(QStringLiteral("playing: output %1x%2 full screen %3 on %4 alike with and without the viewer; "
+                            "viewer showed %5 of its frames, most GUI-thread time for one frame %6 us")
+                 .arg(plain.geometry.width()).arg(plain.geometry.height())
+                 .arg(plain.fullScreen ? QStringLiteral("yes") : QStringLiteral("no"), plain.screen)
+                 .arg(withViewer.viewerFrames).arg(viewer()->maxGuiMicros()));
+    measured(QStringLiteral("DMX clock while playing: without the viewer %1 frames, %2 late, %3 dropped; "
+                            "with it %4 frames, %5 late, %6 dropped")
+                 .arg(plain.dmxFrames).arg(plain.dmxLate).arg(plain.dmxDropped)
+                 .arg(withViewer.dmxFrames).arg(withViewer.dmxLate).arg(withViewer.dmxDropped));
+    // The timer thread is the viewer's to leave alone: no more frames lost
+    // with it than without (a tenth of the run's frames of slack for a busy host).
+    QVERIFY(withViewer.dmxFrames > 0);
+    QVERIFY2(withViewer.dmxDropped <= plain.dmxDropped + withViewer.dmxFrames / 10,
+             qPrintable(QStringLiteral("%1 DMX frames dropped with the viewer, %2 without")
+                            .arg(withViewer.dmxDropped).arg(plain.dmxDropped)));
+
+}
+
+void TimelineViewer_Test::playWhileItsClipLoads()
+{
+    if (!m_canDecode)
+        QSKIP(qPrintable(QStringLiteral("Qt Multimedia can't decode the test clip on this platform: ") + m_whyNot));
+    // A copy: a source the viewer has not loaded before, so it loads anew.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString copy = dir.filePath(QStringLiteral("loading.mp4"));
+    QVERIFY(QFile::copy(QStringLiteral(TIMELINEVIEWER_CLIP), copy));
+    QVERIFY(makeShowWithClip(QStringLiteral("Picture"), 1000, copy) != nullptr);
+    sm()->setViewerShown(true);
+    moveTo(0);              // no video here
+    settle();
+    QVERIFY(viewer()->source().isEmpty());
+
+    // Onto the clip (it starts loading) and Play before it has loaded.
+    moveTo(1500);
+    QCOMPARE(viewer()->source(), copy);
+    QVERIFY(viewer()->m_player != nullptr);
+    QVERIFY(!viewer()->m_loaded);
+    QList<QMediaPlayer::PlaybackState> ownStates;
+    const QMetaObject::Connection spy =
+        connect(viewer()->m_player, &QMediaPlayer::playbackStateChanged, this,
+                [&](QMediaPlayer::PlaybackState st) { ownStates << st; });
+    sm()->slotStartPlayback();
+    // Loaded meanwhile, and the seek guard's time gone by.
+    QVERIFY(waitUntil([&]() { return viewer()->m_loaded; }, 8000));
+    pump(int(VideoViewer::SeekGuardMs) + 500);
+    disconnect(spy);
+    QVERIFY2(!ownStates.contains(QMediaPlayer::PlayingState),
+             "the viewer's own player played while the show did");
+    QVERIFY(viewer()->m_player->playbackState() != QMediaPlayer::PlayingState);
+    QCOMPARE(viewer()->m_seekTo, qint64(-1));
+    sm()->slotStopPlayback();
+    waitUntil([&]() { return audienceOutput() == nullptr; }, 4000);
+    settle();
+    // Stopped: it decodes here again, the frame under the playhead.
+    moveTo(2500);
+    QVERIFY(!viewer()->m_held);
+    QVERIFY2(waitForFrameAt(1500), qPrintable(QStringLiteral("frame at %1").arg(viewer()->framePosition())));
+}
+
+void TimelineViewer_Test::noNewMenuItem()
+{
+    const int none = menuItems(m_app);
+    QVERIFY(makeShowWithClip() != nullptr);
+    QVERIFY(sm()->viewerShown());
+    QCOMPARE(menuItems(m_app), none);           // docked: nothing added
+    sm()->setViewerShown(false);
+    QCOMPARE(menuItems(m_app), none);
+}
+
+void TimelineViewer_Test::viewerShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR unset");
+    QVERIFY(QDir().mkpath(dir));
+    QVERIFY(makeShowWithClip() != nullptr);
+    for (const QSize &z : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
+    {
+        const QString at = QStringLiteral("%1x%2").arg(z.width()).arg(z.height());
+        m_app->resize(z);
+        settle();
+        moveTo(2500);
+        if (m_canDecode)
+            waitForFrameAt(1500);
+        settle();
+        QVERIFY(m_app->grab().save(QDir(dir).filePath(QStringLiteral("viewer-docked-%1.png").arg(at))));
+        // In its own window: the window, and the tab without it.
+        sm()->viewerDock()->breakOut();
+        settle();
+        moveTo(3500);
+        if (m_canDecode)
+            waitForFrameAt(2500);
+        settle();
+        QVERIFY(sm()->viewerDock()->floatingWindow()->grab().save(
+            QDir(dir).filePath(QStringLiteral("viewer-window-%1.png").arg(at))));
+        QVERIFY(m_app->grab().save(QDir(dir).filePath(QStringLiteral("viewer-out-main-%1.png").arg(at))));
+        sm()->viewerDock()->putBack();
+        settle();
+        // Nothing under the playhead: it says so, quietly.
+        moveTo(200);
+        settle();
+        QVERIFY(m_app->grab().save(QDir(dir).filePath(QStringLiteral("viewer-novideo-%1.png").arg(at))));
+    }
+}
+
+QTEST_MAIN(TimelineViewer_Test)

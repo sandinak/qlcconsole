@@ -39,6 +39,9 @@
 class QComboBox;
 class QHBoxLayout;
 class QVBoxLayout;
+class QXmlStreamWriter;
+class QXmlStreamAttributes;
+class ViewerDock;
 class QCheckBox;
 class QSplitter;
 class QToolBar;
@@ -115,6 +118,49 @@ public:
     void setFollowTimecode(bool enable);
     bool followTimecode() const;
     void toggleFollowTimecode();
+
+    /*********************************************************************
+     * The viewer (docs/features/shows.md, "The viewer")
+     *********************************************************************/
+public:
+    /** The video under the playhead, above the tracks (Q442) */
+    ViewerDock *viewerDock() const { return m_viewerDock; }
+    /** On show (docked, or in its own window) */
+    bool viewerShown() const { return m_viewerShown; }
+    void setViewerShown(bool shown);
+    /** Its height above the tracks while docked (px) */
+    int viewerHeight() const;
+    /** Its state in the show: <Viewer> in the show's AppState, and back */
+    void saveViewerState(QXmlStreamWriter *doc) const;
+    void loadViewerState(const QXmlStreamAttributes &attrs);
+    /** @p sf's clip in the viewer: shown, and the playhead on the clip
+     *  unless it is there already or the show plays (Show in Viewer) */
+    void showInViewer(ShowFunction *sf);
+    /** The video clips under @p ms on the current show, the top track's
+     *  first */
+    QList<QPair<Track *, ShowFunction *> > videosAt(quint32 ms) const;
+
+private:
+    /** The viewer to the playhead at @p ms (the cursor's when < 0): the
+     *  clip there, followed while it plays, else its frame decoded there */
+    void updateViewer(qint64 ms = -1);
+    /** A video clip was put on the timeline: the first opens the viewer */
+    void noteVideoPlaced();
+    /** m_showview->addVideo(), then noteVideoPlaced() */
+    void addVideoItem(Video *video, Track *track, ShowFunction *sf = NULL);
+    /** The number of video clips on the current show's tracks */
+    int videoClipCount() const;
+    /** Any show of the document has a video clip on a track */
+    bool docHasVideoClips() const;
+    ViewerDock *m_viewerDock = nullptr;
+    QSplitter *m_viewerSplit = nullptr;
+    bool m_viewerShown = false;
+    /** The show said how the viewer was (its <Viewer>): not decided here */
+    bool m_viewerStateFromShow = false;
+    int m_viewerHeight = 0;
+    /** Show in Viewer's clip: shown while under the playhead, over the top
+     *  track's */
+    QPointer<ShowFunction> m_viewerPreferred;
 
 signals:
     /** Emitted when the FunctionManager's tab is de/activated */

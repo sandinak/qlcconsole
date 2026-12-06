@@ -1,0 +1,101 @@
+/*
+  Q Light Controller Plus
+  timelineviewer_test.h
+
+  Copyright (C) Branson Matheson
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+#ifndef TIMELINEVIEWER_TEST_H
+#define TIMELINEVIEWER_TEST_H
+
+#include <QObject>
+#include <QString>
+
+class App;
+class Show;
+class Track;
+class Video;
+class ShowFunction;
+
+/** The Shows tab's Viewer (board Q442 C; docs/features/shows.md, "The
+ *  viewer"): the frame under the playhead, docked or in its own window. */
+class TimelineViewer_Test : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase();
+    void cleanupTestCase();
+    void init();
+
+    /** Hidden on a show with no video; the first video placed on the
+     *  timeline opens it, above the tracks */
+    void theFirstVideoOpensTheViewer();
+    /** Stopped, the frame under the playhead is on show (no Play) */
+    void aStoppedPlayheadShowsItsFrame();
+    /** A jump of the playhead shows the frame there */
+    void aSeekShowsTheFrameThere();
+    /** Dragging the playhead shows frames as it goes, and lands on the
+     *  frame where it stops */
+    void aScrubShowsFramesAsItGoes();
+    /** A time past the clip's end shows its last frame and leaves the
+     *  player paused; small moves after it still show new frames */
+    void pastItsEndThenALittleOn();
+    /** No video under the playhead: no picture, and it says so */
+    void noVideoUnderThePlayheadSaysSo();
+    /** Two videos at once: the top track's, and the title says which */
+    void severalVideosShowTheTopTracksAndSaySo();
+    /** Show in Viewer on a clip's right-click opens it on that clip */
+    void showInViewerOnAClipsRightClick();
+    /** On show and its height are saved in the show, and read back */
+    void itsVisibilityAndSizeAreSaved();
+    /** Window ▸ Move to Its Own Window with the viewer clicked moves it to
+     *  a window of its own; Put Back in Main Window puts it back; the
+     *  window's place and size are kept, and saved with the show */
+    void itMovesToItsOwnWindowAndBack();
+    /** The audience's picture is as it was: the clip still opens on its
+     *  chosen screen, full screen, and plays; the viewer copies its frames
+     *  (no second decode), on a worker thread (GUI time measured) */
+    void playbackOutputIsUnchanged();
+    /** Play pressed while the clip under the playhead is still loading:
+     *  the viewer's own player never plays, and no seek is left pending
+     *  (its loading finishing sends none) */
+    void playWhileItsClipLoads();
+    /** The Window menu has as many items as before (Q442: no new one) */
+    void noNewMenuItem();
+
+    /** Shots: the Shows tab at 1024x640, 1280x800, 1470x956 with a video
+     *  under the playhead, docked and in its own window (QLC_SHOT_DIR) */
+    void viewerShots();
+
+private:
+    /** A show with a track "Picture" and the test clip on it at 1 s for 3 s,
+     *  made the Shows tab's current one */
+    ShowFunction *makeShowWithClip(const QString &trackName = QStringLiteral("Picture"),
+                                   quint32 start = 1000, const QString &source = QString());
+    /** The playhead to @p ms, as a click on the ruler puts it */
+    void moveTo(quint32 ms);
+    /** Wait for the viewer's own frame near @p clipMs (within @p slackMs) */
+    bool waitForFrameAt(qint64 clipMs, int slackMs = 120, int timeoutMs = 8000);
+    void bringShowsForward();
+
+    App *m_app = nullptr;
+    Show *m_show = nullptr;
+    Video *m_video = nullptr;
+    bool m_canDecode = false;
+    QString m_whyNot;
+};
+
+#endif

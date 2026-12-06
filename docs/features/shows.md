@@ -105,6 +105,40 @@ the playhead; ⌥-scroll (Alt-scroll) or a trackpad pinch zooms about the
 pointer. It is the same zoom as the slider by the track names, so the
 ruler, grid, snap and clips stay in step.
 
+## The viewer
+
+A show with a video clip on its timeline has a **Viewer** above the tracks,
+like the viewer in iMovie or Final Cut: it shows the frame under the
+playhead whether the show is playing, stopped or you are dragging the
+playhead, so you can line cues up with the picture without playing it.
+
+- **It opens by itself** the first time you put a video on a timeline, and
+  a show that already has one opens with it. Drag the bar between it and
+  the tracks to make it taller or shorter.
+- **Hide it** with the **×** on its bar. A video clip's right-click ▸
+  **Show in Viewer** brings it back on that clip (the playhead moves to the
+  clip's start if it isn't on it already).
+- **Nothing under the playhead:** the viewer says *No video under the
+  playhead*. **Several videos at once:** it shows the top track's, and its
+  bar says which (*rgb.mp4, on Picture, the top track's of 2 videos here*).
+  Show in Viewer on a lower clip shows that one while the playhead is on it.
+- **In a window of its own**, say on a second screen: the **⧉** on its bar,
+  or click the viewer and choose **Window ▸ Move Viewer to Its Own Window**.
+  Put it back with **↵** on its bar, **Window ▸ Put Back in Main Window ▸
+  Viewer**, or by closing its window. The window comes back on the same
+  screen, in the same place and size.
+- **Saved with the show:** whether it is on show, its height, and its own
+  window and where that is.
+
+The viewer is a preview only. The audience's picture is made exactly as
+before: while the show plays, the clip opens on the screen chosen in its
+settings, full screen if it is set that way, and closes on Stop. While the
+clip plays, the viewer shows a copy of those same frames (a few a second),
+so the file is not decoded twice, and the copying is done off the thread
+that draws the audience's picture; DMX timing is not touched. Stopped or
+scrubbing, the viewer decodes the frame it needs itself, muted. Hidden, it
+does nothing.
+
 ## The transport bar
 
 The transport sits on the toolbar's top row, in one panel with the clock,

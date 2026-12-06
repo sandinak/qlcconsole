@@ -180,6 +180,7 @@
 #include "audioplugincache.h"
 #include "rgbscriptscache.h"
 #include "videoprovider.h"
+#include "viewerdock.h"
 #include "qlcconfig.h"
 #include "helpbrowser.h"
 #include "whyonpanel.h"
@@ -975,6 +976,8 @@ void App::init()
     }
     addTab(w, ItemIcons::showTreeIcon(), tr("Show Tree"));
     w = new ShowManager(m_tab, m_doc);
+    // Its viewer's own window shares this window's menu bar (Put Back).
+    static_cast<ShowManager *>(w)->viewerDock()->setWindowParent(this);
     addTab(w, QIcon(":/show.png"), tr("Shows"));
     w = new VirtualConsole(m_tab, m_doc);
     // A show's Grand Master on a button is dropped as it loads (Q368): said in the footer.
@@ -4101,7 +4104,11 @@ void App::initMenuBar()
     m_windowBreakOut = windowMenu->addAction(tr("Move to Its Own Window"));
     m_windowBreakOut->setObjectName(QStringLiteral("windowBreakOut"));
     connect(m_windowBreakOut, &QAction::triggered, this, [this]() {
-        if (m_tab != NULL && m_tab->currentIndex() >= 0)
+        /* The Shows viewer clicked last (it has the focus): it moves, not
+           its tab -- the same item, no second one (Q442). */
+        if (ViewerDock *pane = focusedPane())
+            pane->breakOut();
+        else if (m_tab != NULL && m_tab->currentIndex() >= 0)
             slotDetachContext(m_tab->currentIndex());
     });
     /* Shift-click a tab to open it in a window is a preference, not a
@@ -7978,22 +7985,35 @@ void App::updateWindowMenu()
         jump->setText(away.contains(label) ? tr("%1 — In Its Own Window").arg(shown)
                       : aside.isEmpty() ? shown : tr("%1 — %2").arg(shown, aside));
     }
+    // A pane in a window of its own (the Shows viewer) goes back the same way.
+    QList<ViewerDock *> panesAway;
+    foreach (ViewerDock *pane, findChildren<ViewerDock *>())
+        if (pane->isBrokenOut())
+            panesAway << pane;
     if (m_windowDockMenu != NULL)
     {
         m_windowDockMenu->clear();
         foreach (const QString &label, away)
             m_windowDockMenu->addAction(label, this, [this, label]() { reattachContext(label); });
-        m_windowDockMenu->setEnabled(!away.isEmpty());
+        foreach (ViewerDock *pane, panesAway)
+        {
+            QPointer<ViewerDock> p(pane);
+            QAction *a = m_windowDockMenu->addAction(pane->label(), this, [p]() { if (!p.isNull()) p->putBack(); });
+            a->setObjectName(QStringLiteral("putBackPane"));
+        }
+        m_windowDockMenu->setEnabled(!away.isEmpty() || !panesAway.isEmpty());
     }
     if (m_windowDockAll != NULL)
-        m_windowDockAll->setEnabled(!away.isEmpty());
+        m_windowDockAll->setEnabled(!away.isEmpty() || !panesAway.isEmpty());
     if (m_windowBreakOut != NULL)
     {
         const int idx = m_tab != NULL ? m_tab->currentIndex() : -1;
-        const QString label = idx >= 0 ? m_tab->tabBar()->tabData(idx).toString() : QString();
+        QString label = idx >= 0 ? m_tab->tabBar()->tabData(idx).toString() : QString();
+        if (ViewerDock *pane = focusedPane())
+            label = pane->label();
         m_windowBreakOut->setText(label.isEmpty() ? tr("Move to Its Own Window")
                                                   : tr("Move %1 to Its Own Window").arg(label));
-        m_windowBreakOut->setEnabled(idx >= 0);
+        m_windowBreakOut->setEnabled(idx >= 0 || focusedPane() != nullptr);
     }
 }
 
@@ -8025,6 +8045,19 @@ void App::reattachAllContexts()
     foreach (DetachedContext *dw, findChildren<DetachedContext *>())
         if (dw->centralWidget() != NULL)
             dw->close();
+    foreach (ViewerDock *pane, findChildren<ViewerDock *>())
+        pane->putBack();
+}
+
+ViewerDock *App::focusedPane() const
+{
+    QWidget *focus = QApplication::focusWidget();
+    if (focus == nullptr)
+        return nullptr;
+    foreach (ViewerDock *pane, findChildren<ViewerDock *>())
+        if (!pane->isBrokenOut() && pane->isVisible() && (pane == focus || pane->isAncestorOf(focus)))
+            return pane;
+    return nullptr;
 }
 
 void App::slotDetachContext(int index)
@@ -8737,7 +8770,12 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
                 // a permanent tab like any other, always present, and if it
                 // was detached into its own window that's already covered by
                 // the generic "DetachedWindow" case below.
-                if (doc.name() == QLatin1String("DetachedWindow"))
+                if (doc.name() == QLatin1String("Viewer"))
+                {
+                    if (ShowManager::instance() != nullptr)
+                        ShowManager::instance()->loadViewerState(doc.attributes());
+                }
+                else if (doc.name() == QLatin1String("DetachedWindow"))
                 {
                     QString cls = doc.attributes().value("class").toString();
                     int tabIdx  = doc.attributes().value("tabIndex").toInt();
@@ -8999,6 +9037,10 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
             QString::fromLatin1(dw->saveGeometry().toBase64()));
         doc.writeEndElement();
     }
+    /* The Shows viewer: on show, its height, in its own window and where
+       (per show, as the windows above). Older builds read past it. */
+    if (ShowManager::instance() != nullptr)
+        ShowManager::instance()->saveViewerState(&doc);
     doc.writeEndElement(); // AppState
 
     doc.writeEndElement(); // close KXMLQLCWorkspace

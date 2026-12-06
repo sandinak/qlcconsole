@@ -52,6 +52,7 @@ class VideoProvider;
 class QMessageBox;
 class QToolButton;
 class QMenu;
+class ViewerDock;
 class QFileDialog;
 class QTabWidget;
 class QStatusBar;
@@ -1023,6 +1024,9 @@ public slots:
     void reattachContext(const QString &tabLabel);
     /** Put every broken-out view back in the main window. */
     void reattachAllContexts();
+    /** The docked pane (a ViewerDock: the Shows viewer) that has the focus,
+     *  for Window ▸ Move to Its Own Window; null: none (the tab moves). */
+    ViewerDock *focusedPane() const;
     /** The Window menu, as things are: which views are in their own windows. */
     void updateWindowMenu();
     /** The Window menu's tab jumps in the view's order, numbered by it:
