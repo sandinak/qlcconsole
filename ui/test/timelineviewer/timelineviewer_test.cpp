@@ -32,6 +32,7 @@
 #include <QTemporaryDir>
 #include <QThread>
 #include <QToolButton>
+#include <QLabel>
 #include <QPainter>
 #include <QStyleOptionGraphicsItem>
 #include <QVideoWidget>
