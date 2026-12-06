@@ -105,6 +105,9 @@ public:
      *  Never a reason to refuse the address. */
     static QString reachStatus(const QStringList &lines, const Destination &destination,
                                bool answering);
+    /** True when @p destination is a unicast address no interface this
+     *  computer has now reaches (reachStatus() says "Not connected"). */
+    static bool notConnected(const QStringList &lines, const Destination &destination);
 
     /** @p lines: the plugin's line names (addresses). @p destination as
      *  readDestination() reads it. @p fallback: the line to keep when the

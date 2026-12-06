@@ -207,8 +207,9 @@ one opens filled in.
     or the other; a line
     under it says what it will do, or why the text isn't an address. Any IP is
     accepted and saved, whatever network this computer is on; beside the field
-    **Not connected** says this computer isn't on that IP's network right now
-    (output to it starts when you connect), **Not available** that it is but
+    **Not connected** says this computer isn't on that IP's network right now:
+    nothing is sent to it (never out of another network, such as wifi), and it
+    sends when this computer is on that network. **Not available** that it is but
     nothing answers from there, and nothing means all is well. Its
     list holds **Broadcast** and every port of every device heard on the
     network, added by hand or only named by an existing patch, **free ones
@@ -350,7 +351,8 @@ computer)" and the interface it would send from here. Renaming it, its
 slot, input or passthrough leave the patch exactly as saved; only an edit of
 its output (protocol, Send To, universe on the node, interface, mode) patches
 it again here, and first asks **Send from en0 · 192.168.20.157?** —
-**Cancel** leaves it as saved.
+**Cancel** leaves it as saved. An edit that still sends to an IP marked
+**Not connected** asks nothing: it stays kept, as edited.
 
 Saved shows keep the interface address and line number older versions
 read, plus the network they're on (a `Network` attribute older versions

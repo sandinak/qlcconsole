@@ -730,6 +730,8 @@ void ConnectionEditor::load()
                 m_pend.plugin = op.plugin;
                 m_pend.uid = op.uid;
                 m_pend.params = op.params;
+                m_pend.line = op.line;
+                m_pend.network = op.network;
                 m_pend.offlineIndex = i;
             }
         }
@@ -1093,11 +1095,105 @@ void ConnectionEditor::updateTargetReach()
     }
     m_targetReach->setText(text);
     m_targetReach->setToolTip(text.isEmpty() ? QString()
-        : text == tr("Not connected")
+        : text != tr("Not connected")
+            ? tr("This computer is on that network, but nothing is answering from "
+                 "that address.")
+        : destinationNotConnected()
             ? tr("This computer is not on that address's network right now. It is saved, "
-                 "and output to it starts when you connect.")
-            : tr("This computer is on that network, but nothing is answering from "
-                 "that address."));
+                 "and sends nothing until this computer is on that network.")
+            : tr("This computer is not on that address's network right now. It is sent "
+                 "from the interface chosen."));
+}
+
+bool ConnectionEditor::destinationNotConnected() const
+{
+    QLCIOPlugin *p = pickedPlugin();
+    if (p == nullptr || kindOf(p) != KindTargets || UniversePatcher::linesAreAddresses(p) == false
+            || m_autoInterface == false)
+        return false;
+    const UniversePatcher::Destination d = destination();
+    if (UniversePatcher::notConnected(p->outputs(), d) == false)
+        return false;
+    // A node heard on one of the interfaces answers there: it is reached.
+    foreach (const QLCIOPlugin::Device &dev, p->discoveredDevices())
+        if (dev.address == d.address)
+            return false;
+    return true;
+}
+
+QString ConnectionEditor::legChangedNote() const
+{
+    return tr("The output of universe %1 changed while this was open: it is shown as it "
+              "is now. Nothing was changed.").arg(m_universe + 1);
+}
+
+bool ConnectionEditor::refindLeg()
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    Universe *u = iom != nullptr ? iom->universe(m_universe) : nullptr;
+    if (u == nullptr)
+        return false;
+    if (m_origIndex >= 0)
+    {
+        auto same = [&](int i) {
+            OutputPatch *op = i < u->outputPatchesCount() ? u->outputPatch(i) : nullptr;
+            return op != nullptr && op->plugin() != nullptr && op->isPending() == false
+                   && op->plugin()->name() == m_origPlugin && op->output() == m_origLine;
+        };
+        if (same(m_origIndex))
+            return true;
+        for (int i = 0; i < u->outputPatchesCount(); i++)
+            if (same(i))
+            {
+                m_origIndex = i;
+                return true;
+            }
+        return false;
+    }
+    auto target = [](const QMap<QString, QVariant> &pp) {
+        return pp.value(QStringLiteral("outputIP")).toString() + QLatin1Char('/')
+               + pp.value(QStringLiteral("outputUni")).toString();
+    };
+    if (m_pend.opIndex >= 0)
+    {
+        auto same = [&](int i) {
+            OutputPatch *op = i < u->outputPatchesCount() ? u->outputPatch(i) : nullptr;
+            return op != nullptr && op->isPending() && op->plugin() != nullptr
+                   && op->plugin()->name() == m_pend.plugin && op->outputName() == m_pend.uid
+                   && target(op->getPluginParameters()) == target(m_pend.params);
+        };
+        if (same(m_pend.opIndex))
+            return true;
+        for (int i = 0; i < u->outputPatchesCount(); i++)
+            if (same(i))
+            {
+                m_pend.opIndex = i;
+                return true;
+            }
+        return false;
+    }
+    if (m_pend.offlineIndex >= 0)
+    {
+        const QList<Universe::OfflinePatch> kept = u->offlinePatches();
+        auto same = [&](int i) {
+            if (i >= kept.count())
+                return false;
+            const Universe::OfflinePatch &rec = kept.at(i);
+            return rec.tag == Universe::OutputPatchTag && rec.plugin == m_pend.plugin
+                   && rec.uid == m_pend.uid && rec.line == m_pend.line
+                   && rec.network == m_pend.network && target(rec.params) == target(m_pend.params);
+        };
+        if (same(m_pend.offlineIndex))
+            return true;
+        for (int i = 0; i < kept.count(); i++)
+            if (same(i))
+            {
+                m_pend.offlineIndex = i;
+                return true;
+            }
+        return false;
+    }
+    return true;
 }
 
 void ConnectionEditor::updateTargetNote()
@@ -1612,9 +1708,24 @@ bool ConnectionEditor::apply()
         }
         doOutput = false;
     }
+    /* Send To names a node on no network this computer is on ("Not
+       connected"): the leg is kept as typed and sends nothing -- never out
+       of whatever interface the default route happens to be -- until an
+       interface on that network is here. */
+    const bool holdLeg = doOutput && p != nullptr && destinationNotConnected();
+    /* The leg as load() found it, where it is now: the kept-patch retry (a
+       5 s timer) or a show reload while the form was open may have
+       reconnected, removed or moved it. Never another one by its old index. */
+    if (doOutput && refindLeg() == false)
+    {
+        m_error = legChangedNote();
+        load();
+        return false;
+    }
     /* The kept leg patched again: only on an interface the user has seen
        and said yes to. */
-    if (doOutput && p != nullptr && m_origIndex < 0 && m_pend.plugin.isEmpty() == false)
+    if (doOutput && holdLeg == false && p != nullptr && m_origIndex < 0
+            && m_pend.plugin.isEmpty() == false)
     {
         QString where;
         if (kindOf(p) == KindTargets)
@@ -1668,6 +1779,14 @@ bool ConnectionEditor::apply()
                 return false;
             }
         }
+    }
+
+    /* Again after the dialogs: the retry timer runs in their event loops. */
+    if (doOutput && refindLeg() == false)
+    {
+        m_error = legChangedNote();
+        load();
+        return false;
     }
 
     // One step for all of it.
@@ -1739,40 +1858,65 @@ bool ConnectionEditor::apply()
             case KindNone:
             break;
         }
-        if (samePlugin == false || line != m_origLine)
+        if (holdLeg)
         {
-            if (iom->setOutputPatch(m_universe, plugin, QString(), line, false, index, values) == false)
+            /* Kept by where it goes, as a venue's room output is
+               (InputOutputMap::loadPatch()): saved with the show, opened by
+               retryOfflinePatches() once an interface here reaches it. The
+               leg it replaces goes, closed to its own node. */
+            Universe::OfflinePatch kept;
+            kept.tag = Universe::OutputPatchTag;
+            kept.plugin = plugin;
+            kept.line = line < quint32(p->outputs().count()) ? line : 0;
+            kept.params = values;
+            if (m_origIndex >= 0)
+                iom->setOutputPatch(m_universe, QString(), QString(), 0, false, m_origIndex);
+            else if (m_pend.opIndex >= 0)
+                iom->setOutputPatch(m_universe, QString(), QString(), 0, false, m_pend.opIndex);
+            else if (m_pend.offlineIndex >= 0)
+                u->removeOfflinePatch(m_pend.offlineIndex);
+            u->addOfflinePatch(kept);
+            m_origIndex = -1;
+            m_pend = PendingLeg();
+            emit iom->offlinePatchesChanged();
+        }
+        else
+        {
+            if (samePlugin == false || line != m_origLine)
             {
-                m_error = iom->lastPatchRefusal().isEmpty() == false
-                          ? iom->lastPatchRefusal()
-                          : tr("Could not patch that universe to %1.").arg(plugin);
+                if (iom->setOutputPatch(m_universe, plugin, QString(), line, false, index, values) == false)
+                {
+                    m_error = iom->lastPatchRefusal().isEmpty() == false
+                              ? iom->lastPatchRefusal()
+                              : tr("Could not patch that universe to %1.").arg(plugin);
+                    return false;
+                }
+            }
+            OutputPatch *op = iom->outputPatch(m_universe, index);
+            if (op == nullptr || op->plugin() == nullptr || op->plugin()->name() != plugin)
+            {
+                m_error = tr("Could not patch that universe to %1.").arg(plugin);
                 return false;
             }
-        }
-        OutputPatch *op = iom->outputPatch(m_universe, index);
-        if (op == nullptr || op->plugin() == nullptr || op->plugin()->name() != plugin)
-        {
-            m_error = tr("Could not patch that universe to %1.").arg(plugin);
-            return false;
-        }
-        /* The kept record of the leg this replaces is done with; any other
-           stays as saved. */
-        if (m_origIndex < 0 && m_pend.offlineIndex >= 0)
-        {
-            u->removeOfflinePatch(m_pend.offlineIndex);
-            m_pend.offlineIndex = -1;
-        }
-        /* Another protocol's settings mean nothing to this one. */
-        if (samePlugin == false)
-        {
-            foreach (const QString &key, op->getPluginParameters().keys())
+            /* The kept record of the leg this replaces is done with; any other
+               stays as saved. */
+            if (m_origIndex < 0 && m_pend.offlineIndex >= 0)
             {
-                if (values.contains(key) == false && unset.contains(key) == false)
-                    unset << key;
+                u->removeOfflinePatch(m_pend.offlineIndex);
+                m_pend.offlineIndex = -1;
             }
+            /* Another protocol's settings mean nothing to this one. */
+            if (samePlugin == false)
+            {
+                foreach (const QString &key, op->getPluginParameters().keys())
+                {
+                    if (values.contains(key) == false && unset.contains(key) == false)
+                        unset << key;
+                }
+            }
+            if (values.isEmpty() == false || unset.isEmpty() == false)
+                op->setPluginParameters(values, unset);
         }
-        if (values.isEmpty() == false || unset.isEmpty() == false)
-            op->setPluginParameters(values, unset);
     }
 
     // ---- Input, profile ----
@@ -1859,10 +2003,13 @@ bool ConnectionEditor::confirmRebind(QLCIOPlugin *plugin, quint32 line, const QS
                         : lineLabels(plugin, true).value(int(line), lineName);
     QMessageBox box(QMessageBox::Question, tr("Patch Again"), tr("Send from %1?").arg(via),
                     QMessageBox::Cancel, this);
-    const QString saved = m_pend.held.isEmpty()
-        ? tr("Universe %1 was saved on %2, which is not on this computer.")
-              .arg(m_universe + 1).arg(m_pend.uid.isEmpty() ? m_pend.plugin : m_pend.uid)
-        : tr("Universe %1 is held on %2: %3.").arg(m_universe + 1).arg(m_pend.uid, m_pend.held);
+    const QString saved = m_pend.held.isEmpty() == false
+        ? tr("Universe %1 is held on %2: %3.").arg(m_universe + 1).arg(m_pend.uid, m_pend.held)
+        : m_pend.uid.isEmpty() && m_pend.params.contains(QStringLiteral("outputIP"))
+        ? tr("Universe %1 was kept for %2, on a network this computer was not on.")
+              .arg(m_universe + 1).arg(m_pend.params.value(QStringLiteral("outputIP")).toString())
+        : tr("Universe %1 was saved on %2, which is not on this computer.")
+              .arg(m_universe + 1).arg(m_pend.uid.isEmpty() ? m_pend.plugin : m_pend.uid);
     box.setInformativeText(where.isEmpty()
         ? tr("%1 It will be sent out of %2 from now on.").arg(saved, via)
         : tr("%1 It will be sent out of %2 to %3 from now on.").arg(saved, via, where));

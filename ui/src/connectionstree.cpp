@@ -6089,8 +6089,12 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
                 portAddressText(p.params.value(QStringLiteral("outputUni"), u->id()).toUInt()));
         else
             outs << tr("%1 \"%2\"").arg(p.plugin, p.uid.isEmpty() ? p.plugin : p.uid);
-        trouble << tr("Not connected: %1 \"%2\" not present — kept, will reconnect")
-                       .arg(p.plugin, p.uid.isEmpty() ? p.plugin : p.uid);
+        if (p.uid.isEmpty() && p.params.contains(QStringLiteral("outputIP")))
+            trouble << tr("Not connected: %1 — sends when this computer is on that network")
+                           .arg(p.params.value(QStringLiteral("outputIP")).toString());
+        else
+            trouble << tr("Not connected: %1 \"%2\" not present — kept, will reconnect")
+                           .arg(p.plugin, p.uid.isEmpty() ? p.plugin : p.uid);
     }
     auto joined = [](const QStringList &l) {
         QStringList kept;

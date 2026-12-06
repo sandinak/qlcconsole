@@ -200,6 +200,9 @@ private slots:
     void editingOneKeptLegLeavesTheOthers();
     void aShowWithAnAbsentInterfaceSavesAsItLoaded();
     void pickingArtNetAppliesNothingUntilSendToSays();
+    /** Review of c3e4ac31d (independent): red on it */
+    void anOffNetworkIpSendsNothingUntilItsNetworkIsHere();
+    void aKeptRecordIsFoundAgainWhenApplied();
     void reachStatusSaysNotConnectedForAVanishedInterface();
     /** Review of c54477406 (independent), V5: red */
     void r21r_editorLineChangeSendsNothingToTheDefault();

@@ -674,14 +674,20 @@ QString UniversePatcher::reachStatus(const QStringList &lines, const Destination
 {
     if (destination.kind != Destination::Unicast)
         return QString();
+    if (notConnected(lines, destination))
+        return tr("Not connected");
+    return answering ? QString() : tr("Not available");
+}
+
+bool UniversePatcher::notConnected(const QStringList &lines, const Destination &destination)
+{
+    if (destination.kind != Destination::Unicast)
+        return false;
     /* As autoLine() decides: an interface this computer has now (a line the
        plugin still lists for one that went is not), on the address's own
        network or the one the system routes it through. */
-    const bool connected = QHostAddress(destination.address).isLoopback()
-                           || autoLine(lines, destination, -1).fallback == false;
-    if (connected == false)
-        return tr("Not connected");
-    return answering ? QString() : tr("Not available");
+    return QHostAddress(destination.address).isLoopback() == false
+           && autoLine(lines, destination, -1).fallback;
 }
 
 UniversePatcher::AutoLine UniversePatcher::autoLine(const QStringList &lines,

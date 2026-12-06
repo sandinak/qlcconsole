@@ -18,6 +18,8 @@
 #ifndef CONNECTIONEDITOR_H
 #define CONNECTIONEDITOR_H
 
+#include <climits>
+
 #include <QDialog>
 #include <QList>
 #include <QPair>
@@ -192,6 +194,19 @@ private:
      *  Send To and Broadcast not picked from its list: nothing is applied
      *  until one of them is (no broadcast by default). */
     bool awaitingDestination() const;
+    /** Send To names a node on no network this computer is on now ("Not
+     *  connected" beside it), with the interface automatic and the node not
+     *  heard on any interface: applied, the leg is kept as typed and sends
+     *  nothing until an interface on that network appears
+     *  (InputOutputMap::retryOfflinePatches()). */
+    bool destinationNotConnected() const;
+    /** The leg load() found (m_origIndex, or m_pend's record), found again
+     *  where it is now: a kept record can be reconnected, removed or moved by
+     *  InputOutputMap::retryOfflinePatches() (a timer, also during a dialog's
+     *  own event loop) or a show reload while the form is open. False: it is
+     *  gone or another one is there -- nothing may be changed by index. */
+    bool refindLeg();
+    QString legChangedNote() const;
     /** The kept leg (m_pend) is about to be patched again on @p line, to
      *  @p where ("192.0.2.77, universe 0:0:1", "broadcast..."): says which
      *  interface it will send from and asks. Cancel (the default): no. */
@@ -222,6 +237,8 @@ private:
         QMap<QString, QVariant> params;
         int opIndex = -1;           //!< the pending OutputPatch, or -1 for an offline record
         int offlineIndex = -1;      //!< that offline record among Universe::offlinePatches()
+        quint32 line = UINT_MAX;    //!< the offline record's saved line (refindLeg())
+        QString network;            //!< and its saved network
     } m_pend;
     bool m_loading = false;
     /** The input picked before the last pick (plugin, line name). */
