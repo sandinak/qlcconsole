@@ -122,6 +122,7 @@
 #include "qlcfixturemode.h"
 #include "itemicons.h"
 #include "showtreeview.h"
+#include "stagecolourpicker.h"
 #include "showcontrollistener.h"
 #include "moveinblackbutton.h"
 #include "programmercontroller.h"
