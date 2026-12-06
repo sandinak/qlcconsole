@@ -31,6 +31,7 @@
 #include "outputrulekeeper.h"
 #include "showfunction.h"
 #include "chaser.h"
+#include "functionparent.h"
 #include "track.h"
 #include "show.h"
 #include "doc.h"
@@ -184,8 +185,19 @@ bool Rehearsal::begin(quint32 fromMs)
                 return takeOn(gate, r, route);
             });
         }
-        // Operate is the show for real: a change of mode ends it.
-        m_modeChange = connect(m_doc.data(), &Doc::modeChanged, this, [this]() { end(); });
+        /* Operate is the show for real: a change of mode ends it, whoever
+           hears the signal first -- the Show stopped behind the hold, then
+           end() lets output go last (as the Shows tab ends it). */
+        m_modeChange = connect(m_doc.data(), &Doc::modeChanged, this, [this]() {
+            if (!active())
+                return;
+            if (!m_show.isNull() && (m_show->isRunning() || !m_show->stopped()))
+            {
+                m_show->stop(FunctionParent::master());
+                m_show->stopAndWait();
+            }
+            end();
+        });
     }
     return true;
 }
@@ -269,9 +281,6 @@ Rehearsal::Taken Rehearsal::decide(Gate &gate, const ShowControl::Request &reque
             return Pass;
         doc = gate.doc;
     }
-    // The clock's own GOs: no list runs for real in a rehearsal.
-    if (route == ShowControl::RouteTimecode)
-        return Park;
     if (!ShowControl::takesStage(request.command))
         return Pass;        // Stop, Pause, Load...: as always
 
@@ -287,7 +296,10 @@ Rehearsal::Taken Rehearsal::decide(Gate &gate, const ShowControl::Request &reque
     if (!gate.active)
         return Pass;
     if (chaser != 0xFFFFFFFF && !gate.chasers.contains(chaser))
-        return Pass;        // another list's: not this rehearsal's
+        return Pass;        // another list's (one following MTC too): not this rehearsal's
+    // The clock's own GOs on a rehearsed list: parked, so it never runs for real.
+    if (route == ShowControl::RouteTimecode)
+        return Park;
     if (request.command != ShowControl::Go)
         return Stray;
     // Timed as it arrives, on whichever thread.

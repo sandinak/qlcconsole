@@ -513,6 +513,46 @@ void Rehearse_Test::aChangeOfModeEndsIt()
     m_doc->setMode(Doc::Design);
 }
 
+void Rehearse_Test::theEngineEndsItOnAModeChangeShowFirst()
+{
+    // No Shows tab rehearsal: the engine Rehearsal hears the mode alone.
+    clip(makeList("Act 1", kNames, kTimes));
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    m_show->start(m_doc->masterTimer(), FunctionParent::master());
+    tick(3);
+    QVERIFY(m_show->isRunning());
+    Rehearsal r(m_doc, m_show, "Sam");
+    QVERIFY(r.begin(0));
+    m_doc->setMode(Doc::Operate);
+    // At once, in the same signal: the Show stopped, then the hold let go.
+    QVERIFY(!r.active());
+    QVERIFY(m_show->stopped());                 // stopped by the Rehearsal itself
+    QVERIFY(!iom->rehearsalHold());
+    QVERIFY(!m_doc->showControl()->rehearsing());
+    m_doc->setMode(Doc::Design);
+}
+
+void Rehearse_Test::aListNotRehearsedKeepsFollowingTimecode()
+{
+    const quint32 list = makeList("Act 1", kNames, kTimes);
+    clip(list);
+    const quint32 other = makeList("Walk-in", { "Preset" }, { 1000 });   // follows MTC, not on this Show
+    Rehearsal r(m_doc, m_show, "Sam");
+    QVERIFY(r.begin(0));
+    ShowControl::Request tc = { ShowControl::Go, QString(), QString() };
+
+    // The rehearsed list's clock GO: parked.
+    tc.chaser = chaserOf(list);
+    QVERIFY(r.take(tc, ShowControl::RouteTimecode));
+    // Another list's: not the rehearsal's -- it keeps following its clock.
+    tc.chaser = chaserOf(other);
+    QVERIFY(!r.take(tc, ShowControl::RouteTimecode));
+    m_doc->showControl()->run(tc, ShowControl::RouteTimecode);
+    QCOMPARE(m_handled, 1);
+    QCOMPARE(r.strays(), 0);
+    r.end();
+}
+
 void Rehearse_Test::aGoOffTheUiThreadIsTakenAlike()
 {
     const quint32 list = makeList("Act 1", kNames, kTimes);

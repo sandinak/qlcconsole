@@ -75,6 +75,13 @@ private slots:
     void theRigIsClearAfterEnd();
     /** Blocker 2: a change of mode (to Operate) mid-rehearsal ends it */
     void aChangeOfModeEndsIt();
+    /** Delta re-review (a): the engine's own end on a mode change stops
+     *  the Show behind the hold and lets output go last, not by the order
+     *  the slots were connected */
+    void theEngineEndsItOnAModeChangeShowFirst();
+    /** Delta re-review (b): a list not in the rehearsal (following MTC)
+     *  keeps following its clock; a rehearsed list's clock GO is parked */
+    void aListNotRehearsedKeepsFollowingTimecode();
     /** Should-fix 3 and 4: a command off the UI thread is answered as one
      *  on it (a rehearsed list never moved, another never taken), and a
      *  rehearsal ended while GOs arrive on another thread is safe */
