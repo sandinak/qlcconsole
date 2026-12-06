@@ -22,7 +22,7 @@ own tempo, cue lists and video.
 - **Spotters on phones:** a hazard can need several spotters, each holds it
   from a phone paired by a QR code, the show has a crew network for the
   phones, and a board can show each spotter's status.
-- **Control Surfaces in one window:** File ▸ Control Surfaces… lists every
+- **Control Surfaces in one window:** Control ▸ Control Surfaces… lists every
   board, desk and game pad this computer and the show know, with their maps,
   set-up, Board Log and per-board checks. Boards are drawn as they are built
   and each has one footer chip with its own menu.
@@ -63,7 +63,7 @@ own tempo, cue lists and video.
 - **Crew calls on phones:** the house curtain, house lights, follow spot
   and fly rail are stations named in Show Settings ▸ Crew; a cue carries a
   standby and a GO call for each.
-- **Control Surfaces in one window.** File ▸ Control Surfaces… holds the
+- **Control Surfaces in one window.** Control ▸ Control Surfaces… holds the
   boards, the desk, the game pads and the hazard keys, with a What's
   configured overview, per-board set-up and per-board hardware checks. A
   board's console keys belong to this computer in every show.
