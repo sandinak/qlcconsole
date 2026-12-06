@@ -179,6 +179,7 @@ private slots:
     void usageInAList();
     void previewShowsTheTrackedState();
     void convertAnImportToTracking();
+    void cueTimingCommands();
     void commandLine();
     void commandLineFailsAsAWhole();
     void commandLineCompletes();

@@ -5288,6 +5288,73 @@ void ShowTree_Test::convertAnImportToTracking()
 }
 
 /* §6C: the command line calls the same operations; one undo step each. */
+/* Workflow evaluation F9: a cue's fades and follow by command (they answered
+   "Don't know"), a new cue takes the fades of the cue before it, and
+   section "name" is + Section. */
+void ShowTree_Test::cueTimingCommands()
+{
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeCommand cmd(m_doc, st);
+    ShowTreeCommand::Context ctx;
+    ctx.production = st->addProduction("P");
+    ShowTreeCommand::Result r = cmd.run("list \"Show\"", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    ctx = r.context;
+    r = cmd.run("cue + \"One\"", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    ctx = r.context;
+    const quint32 c1 = ctx.cue;
+
+    r = cmd.run("fade 3", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(c1)->fadeIn, 3000u);
+    QCOMPARE(st->cue(c1)->fadeOut, 3000u);
+    r = cmd.run("fade in 1 out 2.5", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(c1)->fadeIn, 1000u);
+    QCOMPARE(st->cue(c1)->fadeOut, 2500u);
+    r = cmd.run("fade out 4", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(c1)->fadeIn, 1000u);
+    QCOMPARE(st->cue(c1)->fadeOut, 4000u);
+    QVERIFY(!cmd.run("fade", ctx).ok);
+    QVERIFY(!cmd.run("fade soon", ctx).ok);
+    QVERIFY(!cmd.run("fade in", ctx).ok);
+
+    // A new cue takes the fades of the cue it follows.
+    r = cmd.run("cue + \"Two\"", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    const quint32 c2 = r.context.cue;
+    QCOMPARE(st->cue(c2)->fadeIn, 1000u);
+    QCOMPARE(st->cue(c2)->fadeOut, 4000u);
+    QCOMPARE(st->cue(c2)->hold, Function::infiniteSpeed());     // the hold is not copied
+    ctx = r.context;
+
+    // follow / hold: auto-follow on a main cue; go (or inf) waits again.
+    r = cmd.run("follow 2", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(c2)->hold, 2000u);
+    r = cmd.run("follow", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(c2)->hold, 0u);
+    r = cmd.run("hold 1.5", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(c2)->hold, 1500u);
+    r = cmd.run("hold go", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(c2)->hold, Function::infiniteSpeed());
+    QVERIFY(!cmd.run("hold soon", ctx).ok);
+    QVERIFY(!cmd.run("hold -2", ctx).ok);
+
+    // section "name": + Section, in the same step as setting the scheme.
+    st->setNumbering(ctx.production, Numbering::None);
+    r = cmd.run("section \"Everybody Scream\"", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->numbering(ctx.production), Numbering::ShowPartIteration);
+    QCOMPARE(st->cue(r.context.cue)->number, QString("1.0.1"));
+    QVERIFY(!cmd.run("section \"x\"", ShowTreeCommand::Context()).ok);
+}
+
 void ShowTree_Test::commandLine()
 {
     FixtureGroup *tw = group("Towers", { m_fixtures[0] });
@@ -8174,7 +8241,7 @@ void ShowTree_Test::everyCommandWordHasHelpAndItsExamplesParse()
                                  "colour", "color", "dimmer", "dim", "level", "position", "pos", "aim", "spread",
                                  "group", "grouping", "cross", "gobo", "zoom", "beam", "focus", "frost", "iris",
                                  "shutter", "strobe", "effect", "fx", "formation", "reusable", "use", "unlink", "detach",
-                                 "convert", "palette", "pal", "look", "vcpage", "adopt" };
+                                 "convert", "palette", "pal", "look", "vcpage", "adopt", "fade", "hold", "section", "follow" };
     for (const QString &w : parsed)
         QVERIFY2(ShowTreeCommand::word(w) != nullptr, qPrintable(QString("no help for “%1”").arg(w)));
     int examples = 0;

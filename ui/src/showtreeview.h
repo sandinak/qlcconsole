@@ -1350,6 +1350,10 @@ private:
     QDoubleSpinBox *m_cueFadeIn;
     QDoubleSpinBox *m_cueFadeOut;
     QDoubleSpinBox *m_cueHold;
+    QWidget *m_cueFollowRow = nullptr;
+    QComboBox *m_cueFollowMode = nullptr;
+    QDoubleSpinBox *m_cueFollowSecs = nullptr;
+    void syncCueFollow();
     /** P6: a sub-cue's advance (Sub GO / Auto-follow + wait); a cue's
      *  sub-cues line (+ Sub-cue). */
     QComboBox *m_cueAdvance = nullptr;
@@ -1462,6 +1466,10 @@ private:
     std::function<void()> m_pickerApply;
     QLineEdit *m_command = nullptr;
     QLabel *m_commandMsg = nullptr;
+    /** A command error stands until the next selection, command or this timer (F12). */
+    bool m_commandMsgError = false;
+    QTimer *m_commandMsgTimer = nullptr;
+    void clearCommandError();
     QTextBrowser *m_commandHelp = nullptr;
     QLabel *m_commandSyntax = nullptr;
     QToolButton *m_commandSyntaxButton = nullptr;

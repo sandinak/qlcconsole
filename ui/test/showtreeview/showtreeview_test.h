@@ -279,6 +279,7 @@ private slots:
     void effectRunsIsAnUndoStep();
     void theRunsRowOffersLoopOnceNTimes();
     void releaseTakesAFunctionLayer();
+    void theEditTabHasFadesAndTheNextCueRow();
     void theHitPageFadeBoxesSetTheHitsFades();
     void listsProductionsAndReusableCuesDuplicateCopyAndPaste();
     void duplicateGivesTheCopyItsOwnOneOffValues();

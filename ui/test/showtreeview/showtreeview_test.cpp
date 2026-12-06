@@ -10439,8 +10439,10 @@ void ShowTreeView_Test::typedTimesAreKeptWhenFocusLeaves()
     QTreeWidget *tree = view.tree();
     QDoubleSpinBox *fadeIn = view.findChild<QDoubleSpinBox *>("stCueFadeIn");
     QDoubleSpinBox *fadeOut = view.findChild<QDoubleSpinBox *>("stCueFadeOut");
-    QDoubleSpinBox *hold = view.findChild<QDoubleSpinBox *>("stCueHold");
-    QVERIFY(fadeIn != nullptr && fadeOut != nullptr && hold != nullptr);
+    // The hold is set on the Edit tab as "Next cue plays on": Auto-follow after N s.
+    QDoubleSpinBox *hold = view.findChild<QDoubleSpinBox *>("stCueFollowSecs");
+    QComboBox *followMode = view.findChild<QComboBox *>("stCueFollowMode");
+    QVERIFY(fadeIn != nullptr && fadeOut != nullptr && hold != nullptr && followMode != nullptr);
     auto clickCue = [&](quint32 cue) {
         QTreeWidgetItem *it = nullptr;
         for (QTreeWidgetItemIterator i(tree); *i && it == nullptr; ++i)
@@ -10470,6 +10472,9 @@ void ShowTreeView_Test::typedTimesAreKeptWhenFocusLeaves()
     QCOMPARE(view.currentCueId(), c2);
     QCOMPARE(fadeIn->value(), 0.0);
     // Hold then Fade out, Tab between: both kept.
+    followMode->setCurrentIndex(1);
+    emit followMode->activated(1);
+    QCOMPARE(st->cue(c2)->hold, 0u);
     typeIn(hold, "2");
     QTest::keyClick(hold, Qt::Key_Tab);
     QCOMPARE(st->cue(c2)->hold, 2000u);
@@ -10505,8 +10510,8 @@ void ShowTreeView_Test::typedTimesAreKeptWhenFocusLeaves()
     QCOMPARE(st->cue(c3)->fadeIn, 1500u);
     // Esc with nothing typed: the tab's own Esc, as before (no revert).
     QCOMPARE(view.currentCueId(), c3);
-    hold->setFocus();
-    QTest::keyClick(hold, Qt::Key_Escape);
+    fadeIn->setFocus();
+    QTest::keyClick(fadeIn, Qt::Key_Escape);
     QCOMPARE(st->cue(c3)->hold, Function::infiniteSpeed());
 }
 
@@ -10527,8 +10532,9 @@ void ShowTreeView_Test::aTimeNotYetLeftIsWhatGoPlays()
     view.activateWindow();
     QVERIFY(QTest::qWaitForWindowActive(&view));
     QDoubleSpinBox *fadeIn = view.findChild<QDoubleSpinBox *>("stCueFadeIn");
-    QDoubleSpinBox *hold = view.findChild<QDoubleSpinBox *>("stCueHold");
-    QVERIFY(fadeIn != nullptr && hold != nullptr);
+    QDoubleSpinBox *hold = view.findChild<QDoubleSpinBox *>("stCueFollowSecs");
+    QComboBox *followMode = view.findChild<QComboBox *>("stCueFollowMode");
+    QVERIFY(fadeIn != nullptr && hold != nullptr && followMode != nullptr);
     QVERIFY(view.selectNode(c1));
 
     // Typed, no Return, the focus still there: GO.
@@ -10552,6 +10558,8 @@ void ShowTreeView_Test::aTimeNotYetLeftIsWhatGoPlays()
 
     // Stepped with the arrow keys, then Play: applied too.
     m_doc->function(chaserId)->stop(FunctionParent::master());
+    followMode->setCurrentIndex(1);
+    emit followMode->activated(1);
     hold->setFocus();
     QTRY_VERIFY(hold->hasFocus());
     hold->selectAll();
@@ -11794,6 +11802,67 @@ void ShowTreeView_Test::releaseTakesAFunctionLayer()
 /* 0.4 changelog: Show Tree hits fade in and out. The hit page's Fade in /
    Fade out boxes set the hit's fades (one undo step, saved), and a hit
    copied and pasted keeps them. */
+/* Workflow evaluation F9 / F12: a cue's fades and "Next cue plays on" (GO, or
+   Auto-follow after N s) are on its Edit tab, the tree marks an auto-follow,
+   and a command error goes on the next selection instead of staying red. */
+void ShowTreeView_Test::theEditTabHasFadesAndTheNextCueRow()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L");
+    const quint32 c1 = st->addCueNumbered(list, "1", "One");
+    const quint32 c2 = st->addCueNumbered(list, "2", "Two");
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(c1));
+    view.showCueTab(ShowTreeView::CueEditTab);
+    QDoubleSpinBox *fadeIn = view.findChild<QDoubleSpinBox *>("stCueFadeIn");
+    QDoubleSpinBox *fadeOut = view.findChild<QDoubleSpinBox *>("stCueFadeOut");
+    QWidget *row = view.findChild<QWidget *>("stCueFollowRow");
+    QComboBox *mode = view.findChild<QComboBox *>("stCueFollowMode");
+    QDoubleSpinBox *secs = view.findChild<QDoubleSpinBox *>("stCueFollowSecs");
+    QVERIFY(fadeIn && fadeOut && row && mode && secs);
+    QVERIFY(fadeIn->isVisibleTo(&view) && fadeOut->isVisibleTo(&view) && row->isVisibleTo(&view));
+    QVERIFY(!view.findChild<QDoubleSpinBox *>("stCueHold")->isVisibleTo(&view));
+    QCOMPARE(mode->currentData().toInt(), 0);                  // GO
+    QVERIFY(!secs->isEnabled());
+
+    // Auto-follow after 2 s writes the cue's hold; the tree marks it.
+    mode->setCurrentIndex(1);
+    emit mode->activated(1);
+    QVERIFY(secs->isEnabled());
+    QCOMPARE(st->cue(c1)->hold, 0u);
+    secs->setValue(2);
+    secs->setFocus();
+    emit secs->editingFinished();
+    QCOMPARE(st->cue(c1)->hold, 2000u);
+    QVERIFY(rowOf(view.tree(), c1)->text(ShowTreeView::FlagsCol).contains(QStringLiteral("↧")));
+    QVERIFY(!rowOf(view.tree(), c2)->text(ShowTreeView::FlagsCol).contains(QStringLiteral("↧")));
+    // The page shows it again on coming back to the cue.
+    QVERIFY(view.selectNode(c2));
+    QCOMPARE(mode->currentData().toInt(), 0);
+    QVERIFY(view.selectNode(c1));
+    QCOMPARE(mode->currentData().toInt(), 1);
+    QCOMPARE(secs->value(), 2.0);
+    // Back to GO.
+    mode->setCurrentIndex(0);
+    emit mode->activated(0);
+    QCOMPARE(st->cue(c1)->hold, Function::infiniteSpeed());
+    QVERIFY(!rowOf(view.tree(), c1)->text(ShowTreeView::FlagsCol).contains(QStringLiteral("↧")));
+
+    // A command error stands until the next selection.
+    QVERIFY(!view.runCommand("blorp"));
+    QVERIFY(!view.commandMessage().isEmpty());
+    QVERIFY(view.selectNode(c2));
+    QVERIFY2(view.commandMessage().isEmpty(), qPrintable(view.commandMessage()));
+    // ...or 8 s on its own.
+    QVERIFY(!view.runCommand("blorp"));
+    QVERIFY(!view.commandMessage().isEmpty());
+    QTRY_VERIFY_WITH_TIMEOUT(view.commandMessage().isEmpty(), 10000);
+}
+
 void ShowTreeView_Test::theHitPageFadeBoxesSetTheHitsFades()
 {
     ShowTreeController *st = m_doc->showTree();

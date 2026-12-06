@@ -123,8 +123,9 @@ by section and track from one to the next.
    (`01-Opener` gives 1.0.0, 1.0.1…).
 2. Add the cues in order, each changing only what changes
    ([Tracking](show-tree.md#tracking)).
-3. Give each cue its fade, and a follow where one cue should run on from
-   the last by itself ([Setting looks](show-tree.md#setting-looks)).
+3. Give each cue its fade (a new cue takes the one before's), and **Next
+   cue plays on ▸ Auto-follow after** where one cue should run on from the
+   last by itself, both on the cue's **Edit** tab ([Setting looks](show-tree.md#setting-looks)).
 4. Mark the song's sections (verse, chorus) so cues are numbered and found
    by them ([Songs and sections](show-tree.md#songs-and-sections)).
 5. Add notes and the calling script for the stage manager

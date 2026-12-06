@@ -1762,6 +1762,13 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         h->addWidget(m_commandSyntaxButton);
         m_commandMsg = new QLabel(m_commandBar);
         m_commandMsg->setObjectName("stCommandMessage");
+        // A long answer wraps instead of being cut off mid-word, and an error
+        // goes by itself: 8 s, or the next selection or command.
+        m_commandMsg->setWordWrap(true);
+        m_commandMsgTimer = new QTimer(this);
+        m_commandMsgTimer->setSingleShot(true);
+        m_commandMsgTimer->setInterval(8000);
+        connect(m_commandMsgTimer, &QTimer::timeout, this, &ShowTreeView::clearCommandError);
 #ifdef QLC_AI_ASSIST
         m_ai = new AiCommandLine(m_command, m_commandHelp, m_commandMsg, this);
         // A proposal runs through this line's registry, and the selection
@@ -2669,7 +2676,49 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                 return;
             m_st->setHitsOverride({ m_pageCue }, on);
         });
+        // The hold itself is carried by m_cueHold (kept for the commit and
+        // revert paths, never shown): the Edit tab's "Next cue" row below is
+        // how a person sets it -- GO, or Auto-follow after N s (workflow
+        // evaluation F9: the Hold box's "∞ - waits for GO" and "0" were read
+        // as nothing).
         f->addRow(tr("Hold"), m_cueHold);
+        f->setRowVisible(m_cueHold, false);
+        {
+            m_cueFollowRow = new QWidget(inner);
+            m_cueFollowRow->setObjectName("stCueFollowRow");
+            QHBoxLayout *h = new QHBoxLayout(m_cueFollowRow);
+            h->setContentsMargins(0, 0, 0, 0);
+            m_cueFollowMode = new QComboBox(m_cueFollowRow);
+            m_cueFollowMode->setObjectName("stCueFollowMode");
+            m_cueFollowMode->addItem(tr("GO"), 0);
+            m_cueFollowMode->addItem(tr("Auto-follow after"), 1);
+            m_cueFollowMode->setToolTip(tr("GO: the next cue waits for you. Auto-follow: the next cue plays by "
+                                           "itself that long after this one has faded in (0: at once). "
+                                           "Typed: hold 4, follow 4, follow go."));
+            m_cueFollowSecs = seconds();
+            m_cueFollowSecs->setObjectName("stCueFollowSecs");
+            h->addWidget(m_cueFollowMode);
+            h->addWidget(m_cueFollowSecs);
+            h->addStretch(1);
+            f->addRow(tr("Next cue plays on"), m_cueFollowRow);
+            // The row writes the carrier; the carrier's dirty flag and the
+            // commit paths are the existing ones.
+            connect(m_cueFollowMode, QOverload<int>::of(&QComboBox::activated), this, [this](int) {
+                if (m_inspectorUpdating || m_pageCue == invalidId())
+                    return;
+                const bool follow = m_cueFollowMode->currentData().toInt() == 1;
+                m_cueFollowSecs->setEnabled(follow);
+                m_cueHold->setValue(follow ? m_cueFollowSecs->value() : -1);
+                commitPendingCueEdits();
+            });
+            connect(m_cueFollowSecs, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double v) {
+                if (m_inspectorUpdating || m_pageCue == invalidId() || m_cueFollowMode->currentData().toInt() != 1)
+                    return;
+                m_cueHold->setValue(v);
+            });
+            connect(m_cueFollowSecs, &QDoubleSpinBox::editingFinished, this, [this]() { commitPendingCueEdits(); });
+            m_cueFollowSecs->installEventFilter(this);
+        }
         {
             // P6: a sub-cue goes on by Sub GO, or by itself after a wait.
             m_cueAdvanceRow = new QWidget(inner);
@@ -4162,6 +4211,17 @@ void ShowTreeView::buildTree()
                                                           "double-GO guard.") })
                                .join(QStringLiteral("\n\n")).trimmed();
                 }
+                // Auto-follow: the next cue plays by itself after this one (a Hold
+                // of 0 is "at once", and was invisible).
+                if (!list.looks && !list.isSubCues() && int(cue.hold) >= 0)
+                {
+                    badges << tr("↧ %1 s").arg(cue.hold / 1000.0);
+                    badgeTip = QStringList({ badgeTip, tr("Auto-follow: the next cue plays by itself %1 s after "
+                                                          "this one has faded in. Next cue plays on: GO on the "
+                                                          "cue's Edit tab turns it off.")
+                                                           .arg(cue.hold / 1000.0) })
+                               .join(QStringLiteral("\n\n")).trimmed();
+                }
                 if (!list.looks && cue.skip)
                     badges.prepend(tr("skip"));
                 ci->setText(FlagsCol, badges.join(QStringLiteral(", ")));
@@ -4547,10 +4607,24 @@ quint32 ShowTreeView::currentCueId() const
     return invalidId();
 }
 
+void ShowTreeView::clearCommandError()
+{
+    if (!m_commandMsgError || m_commandMsg == nullptr)
+        return;
+    m_commandMsgError = false;
+    if (m_commandMsgTimer != nullptr)
+        m_commandMsgTimer->stop();
+    m_commandMsg->clear();
+    QPalette pal = m_commandMsg->palette();
+    pal.setColor(QPalette::WindowText, palette().color(QPalette::WindowText));
+    m_commandMsg->setPalette(pal);
+}
+
 void ShowTreeView::slotTreeSelectionChanged()
 {
     if (m_reloading)
         return;
+    clearCommandError();
     // What is selected arms its computer keys in Design (the Control Map):
     // a list, a cue (a layer's row: its cue), a hit.
     {
@@ -4881,12 +4955,25 @@ static bool mayConvert(const CueList *list)
     return false;
 }
 
+void ShowTreeView::syncCueFollow()
+{
+    if (m_cueFollowMode == nullptr)
+        return;
+    const bool was = m_inspectorUpdating;
+    m_inspectorUpdating = true;
+    const bool follow = m_cueHold->value() >= 0;
+    m_cueFollowMode->setCurrentIndex(follow ? 1 : 0);
+    m_cueFollowSecs->setEnabled(follow);
+    m_cueFollowSecs->setValue(follow ? m_cueHold->value() : 0);
+    m_inspectorUpdating = was;
+}
+
 bool ShowTreeView::commitPendingCueEdits()
 {
     if (m_committingTimes || m_inspectorUpdating || m_pageCue == invalidId())
         return false;
     // What is typed and not yet read as a value counts too.
-    for (QDoubleSpinBox *s : { m_cueFadeIn, m_cueFadeOut, m_cueHold, m_cueWait })
+    for (QDoubleSpinBox *s : { m_cueFadeIn, m_cueFadeOut, m_cueHold, m_cueWait, m_cueFollowSecs })
         if (s != nullptr && s->hasFocus())
             s->interpretText();
     if (!m_cueTimesDirty && !m_cueWaitDirty)
@@ -4934,6 +5021,7 @@ void ShowTreeView::revertCueTimes()
     m_cueFadeIn->setValue(c->fadeIn / 1000.0);
     m_cueFadeOut->setValue(c->fadeOut / 1000.0);
     m_cueHold->setValue(int(c->hold) < 0 ? -1 : c->hold / 1000.0);
+    syncCueFollow();
     if (m_cueWait != nullptr)
         m_cueWait->setValue(c->wait / 1000.0);
     m_inspectorUpdating = was;
@@ -5195,7 +5283,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
                                             : QString());
         for (QWidget *w : { static_cast<QWidget *>(m_cueNumber), static_cast<QWidget *>(m_cueMode),
                             static_cast<QWidget *>(m_cueBase), m_cueIncludes->parentWidget(),
-                            static_cast<QWidget *>(m_cueHold), static_cast<QWidget *>(m_cueNext),
+                            static_cast<QWidget *>(m_cueFollowRow), static_cast<QWidget *>(m_cueNext),
                             static_cast<QWidget *>(m_cueTracked), static_cast<QWidget *>(m_cueSkip),
                             static_cast<QWidget *>(m_cueNoMib), static_cast<QWidget *>(m_cueFocusCall),
                             m_cueBlockingRow })
@@ -5266,7 +5354,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         // (it holds until Sub GO or auto-follows); a cue: its sub-cues.
         const bool sub = list.isSubCues();
         for (QWidget *w : { static_cast<QWidget *>(m_cueMode), static_cast<QWidget *>(m_cueBase),
-                            m_cueIncludes->parentWidget(), static_cast<QWidget *>(m_cueHold) })
+                            m_cueIncludes->parentWidget(), static_cast<QWidget *>(m_cueFollowRow) })
             if (sub)
                 setCueRow(w, false);
         setCueRow(m_cueAdvanceRow, sub);
@@ -5314,6 +5402,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
     m_cueFadeIn->setValue(cue.fadeIn / 1000.0);
     m_cueFadeOut->setValue(cue.fadeOut / 1000.0);
     m_cueHold->setValue(int(cue.hold) < 0 ? -1 : cue.hold / 1000.0);
+    syncCueFollow();
     {
         QSignalBlocker block(m_cueBase);
         m_cueBase->setChecked(list.baseCue == cue.id);
@@ -5516,11 +5605,11 @@ void ShowTreeView::registerCueTabs()
         for (QWidget *w : ws)
             m_cueRowTab.insert(w, int(t));
     };
-    put({ m_cueNumber, m_cueName, m_cueColour, m_lookFiredBy, m_hitWhen, m_cueControls, m_cueReuse, m_hitOverride,
+    put({ m_cueNumber, m_cueName, m_cueFadeIn, m_cueFadeOut, m_cueFollowRow, m_cueColour, m_lookFiredBy, m_hitWhen, m_cueControls, m_cueReuse, m_hitOverride,
           m_cueLooks->parentWidget(), m_cueLayers->parentWidget() }, CueEditTab);
     put({ m_cueMode, m_cueBlockingRow, m_cueBase, m_cueMix, m_cueIncludes->parentWidget(), m_cueTracked,
           m_cueNext }, CueTrackingTab);
-    put({ m_cueFadeIn, m_cueFadeOut, m_cueHold, m_cueAdvanceRow, m_cueSubCues, m_cueTcRow, m_cueTlRow, m_cueNoMib, m_cueSkip,
+    put({ m_cueAdvanceRow, m_cueSubCues, m_cueTcRow, m_cueTlRow, m_cueNoMib, m_cueSkip,
           m_cueFast, m_cueSpotterResume, m_cueBurstLimit, m_cueSpotters }, CueTimingTab);
     put({ m_cueNote, m_cueNeedsWork, m_cueCallsRow, m_cueFocusCall, m_cueFocusState, m_cueRefine }, CueNotesTab);
 }
@@ -13856,6 +13945,13 @@ bool ShowTreeView::runCommand(const QString &line)
     QPalette pal = m_commandMsg->palette();
     pal.setColor(QPalette::WindowText, r.ok ? palette().color(QPalette::WindowText) : QColor(Qt::red));
     m_commandMsg->setPalette(pal);
+    m_commandMsgError = !r.ok;
+    if (m_commandMsgTimer != nullptr)
+    {
+        m_commandMsgTimer->stop();
+        if (!r.ok)
+            m_commandMsgTimer->start();
+    }
     if (!r.ok)
         return false;
 
@@ -13992,7 +14088,7 @@ bool ShowTreeView::eventFilter(QObject *obj, QEvent *ev)
         pickCurrentCue();
     // Esc in a time field: the cue's own value back, nothing applied.
     if (ev->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(ev)->key() == Qt::Key_Escape
-        && (obj == m_cueFadeIn || obj == m_cueFadeOut || obj == m_cueHold || obj == m_cueWait)
+        && (obj == m_cueFadeIn || obj == m_cueFadeOut || obj == m_cueHold || obj == m_cueWait || obj == m_cueFollowSecs)
         && (m_cueTimesDirty || m_cueWaitDirty || !static_cast<QDoubleSpinBox *>(obj)->hasAcceptableInput()))
     {
         revertCueTimes();

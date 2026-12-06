@@ -118,13 +118,25 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
             "tree's Make Main Cue, ⌘[). The sub-cues after it stay. Auto-follow becomes the hold of the "
             "cue before; every cue plays as before (looks carried in where needed). Design mode only.",
             { "inline" }, { "sub", "subgo" });
-        add("follow", "subcues", "follow [<seconds>]",
+        add("follow", "subcues", "follow [<seconds> | go]",
             "The selected sub-cue goes on by itself <seconds> after the sub-cue before has faded in "
-            "(Auto-follow; 0 when left out).",
-            { "follow 0.5", "follow" }, { "subgo", "sub" });
+            "(Auto-follow; 0 when left out). On a main cue it is the cue's hold: the next cue plays by "
+            "itself <seconds> after this one has faded in; follow go waits for GO again.",
+            { "follow 0.5", "follow", "follow go" }, { "subgo", "sub", "hold" });
         add("subgo", "subcues", "subgo",
             "The selected sub-cue waits for Sub GO (⌥⌘↩).",
             { "subgo" }, { "follow", "sub" });
+        add("hold", "timing", "hold <seconds> | hold go",
+            "The selected cue's hold: the next cue plays by itself <seconds> after this one has faded "
+            "in (0 at once). hold go (or inf) waits for GO. The same as follow, for a main cue.",
+            { "hold 4", "hold go" }, { "follow", "fade" });
+        add("fade", "timing", "fade <seconds> | fade in <seconds> [out <seconds>] | fade out <seconds>",
+            "The selected cue's fade in and fade out in seconds: fade 3 sets both, fade in 1 out 3 each.",
+            { "fade 3", "fade in 1 out 3", "fade out 2" }, { "hold", "follow" });
+        add("section", "navigate", "section \"name\"",
+            "A new song section at the end of the selected cue's list, its first cue numbered to the "
+            "show's scheme (the same as + Section). With no scheme yet it sets Show.Part.Iteration.",
+            { "section \"Everybody Scream\"" }, { "list", "cue" });
         add("list", "navigate", "list \"name\"",
             "Selects that cue list, or makes a new Tracking one in the selected production.",
             { "list \"01-Opener\"" }, { "cue" });
@@ -453,7 +465,7 @@ QString ShowTreeCommand::helpText(const QString &w)
         { "navigate", tr("Navigate") }, { "build", tr("Build") }, { "looks", tr("Looks") },
         { "tracking", tr("Tracking") }, { "record", tr("Record and copy") },
         { "reuse", tr("Reuse, detach, convert") }, { "palettes", tr("Palettes") },
-        { "busking", tr("Hits (busking)") }, { "subcues", tr("Sub-cues") }, { "undo", tr("Undo") },
+        { "timing", tr("Fades and follow") }, { "busking", tr("Hits (busking)") }, { "subcues", tr("Sub-cues") }, { "undo", tr("Undo") },
         { "help", tr("Help") } };
     QString out = tr("Every word (<code>help &lt;word&gt;</code> for one, with examples; Tab completes):");
     for (const auto &g : groups)
@@ -473,7 +485,7 @@ bool ShowTreeCommand::showTreeOnlyWord(const QString &word)
     // `set`, the attribute words, `layer`, `undo`, `redo` and `help` are
     // not here: they mean something in Build.
     static const QStringList only {
-        "production", "main", "sub", "inline", "follow", "subgo", "list", "cue", "track", "block", "cueonly", "cue-only",
+        "production", "main", "sub", "inline", "follow", "subgo", "hold", "fade", "section", "list", "cue", "track", "block", "cueonly", "cue-only",
         "default", "base", "release", "untrack", "skip", "unskip", "mib", "nomib", "allowmib", "textcolour", "textcolor", "include",
         "timeline",
         "record", "dup", "copy", "paste", "cut", "reusable", "use", "unlink", "detach", "convert", "hit", "look",
@@ -2344,6 +2356,102 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                 error = tr("sub [+] [\"name\"] [follow <seconds> | subgo]");
         }
     }
+    else if (w0 == QLatin1String("hold") || ((w0 == QLatin1String("follow")) && !m_st->isSubCue(ctx.cue)))
+    {
+        // A main cue's hold: the next cue follows by itself after it (Auto-follow),
+        // or waits for GO.
+        r.word();
+        const Cue *c = m_st->cue(ctx.cue);
+        const QString arg = r.atEnd() ? QStringLiteral("0") : r.word();
+        bool ok = true;
+        const double secs = arg.toDouble(&ok);
+        const bool go = arg.compare(QLatin1String("go"), Qt::CaseInsensitive) == 0
+                        || arg.compare(QLatin1String("inf"), Qt::CaseInsensitive) == 0
+                        || arg == QStringLiteral("∞");
+        if (c == nullptr || list == nullptr)
+            error = tr("Select a cue first.");
+        else if (!r.atEnd() || (!go && (!ok || secs < 0)))
+            error = w0 == QLatin1String("hold") ? tr("hold <seconds> | hold go") : tr("follow <seconds> | follow go");
+        else
+        {
+            Cue cue = *c;
+            cue.hold = go ? Function::infiniteSpeed() : uint(qRound(secs * 1000));
+            if (cue.hold != c->hold)
+                m_st->setCue(cue);
+            res.message = go ? tr("%1 waits for GO.").arg(m_st->cueLabel(*list, list->indexOf(ctx.cue)))
+                             : tr("%1 follows by itself after %2 s.")
+                                   .arg(m_st->cueLabel(*list, list->indexOf(ctx.cue)))
+                                   .arg(secs);
+        }
+    }
+    else if (w0 == QLatin1String("fade"))
+    {
+        // fade <s> | fade in <s> [out <s>] | fade out <s> [in <s>]
+        r.word();
+        const Cue *c = m_st->cue(ctx.cue);
+        Cue cue = c != nullptr ? *c : Cue();
+        bool any = false, bad = false;
+        auto number = [&](uint *into) {
+            bool ok = true;
+            const double v = r.atEnd() ? -1.0 : r.word().toDouble(&ok);
+            if (!ok || v < 0)
+                bad = true;
+            else
+                *into = uint(qRound(v * 1000));
+        };
+        if (!r.atEnd() && r.peek().toLower() != QLatin1String("in") && r.peek().toLower() != QLatin1String("out"))
+        {
+            uint ms = 0;
+            number(&ms);
+            cue.fadeIn = cue.fadeOut = ms;
+            any = true;
+        }
+        while (!bad && !r.atEnd())
+        {
+            const QString w = r.word().toLower();
+            if (w == QLatin1String("in"))
+                number(&cue.fadeIn);
+            else if (w == QLatin1String("out"))
+                number(&cue.fadeOut);
+            else
+                bad = true;
+            any = true;
+        }
+        if (c == nullptr)
+            error = tr("Select a cue first.");
+        else if (!any || bad || !r.atEnd())
+            error = tr("fade <seconds> | fade in <seconds> out <seconds>");
+        else
+        {
+            if (cue.fadeIn != c->fadeIn || cue.fadeOut != c->fadeOut)
+                m_st->setCue(cue);
+            res.message = tr("Fade in %1 s, out %2 s.").arg(cue.fadeIn / 1000.0).arg(cue.fadeOut / 1000.0);
+        }
+    }
+    else if (w0 == QLatin1String("section"))
+    {
+        // section "name": a new song section at the end of the list (+ Section).
+        r.word();
+        QString nm = r.quoted();
+        if (nm.isNull())
+            nm = r.src.mid(r.i).trimmed();
+        else if (!r.atEnd())
+            error = tr("section \"name\"");
+        if (error.isEmpty() && ctx.list == invalidId())
+            error = tr("Select a cue list first.");
+        else if (error.isEmpty())
+        {
+            const quint32 id = m_st->addSection(ctx.list, nm);
+            if (id == invalidId())
+                error = tr("A section needs a cue list of cues (not a hits list or a sub-cue list).");
+            else
+            {
+                ctx.cue = id;
+                ctx.layer = invalidId();
+                res.message = tr("New section %1.").arg(nm);
+            }
+        }
+    }
     else if (w0 == QLatin1String("follow") || w0 == QLatin1String("subgo"))
     {
         r.word();
@@ -3417,7 +3525,8 @@ bool ShowTreeCommand::candidates(const QString &head, const Context &context, QS
     if (w0 == QLatin1String("undo") || w0 == QLatin1String("redo") || w0 == QLatin1String("dup")
         || w0 == QLatin1String("name") || w0 == QLatin1String("paste") || w0 == QLatin1String("reusable")
         || w0 == QLatin1String("unlink") || w0 == QLatin1String("main") || w0 == QLatin1String("subgo")
-        || w0 == QLatin1String("follow") || w0 == QLatin1String("inline"))
+        || w0 == QLatin1String("follow") || w0 == QLatin1String("inline") || w0 == QLatin1String("hold")
+        || w0 == QLatin1String("fade") || w0 == QLatin1String("section"))
         return true;
     if (w0 == QLatin1String("sub"))
     {
