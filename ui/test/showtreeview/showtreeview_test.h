@@ -236,6 +236,7 @@ private slots:
      *  window that can fall behind it: Return / Apply applies, Esc / Cancel
      *  just closes, one at a time. */
     void pickersDockInTheWindow();
+    void pickersOpenAtTheLayersValueShowLiveAndCancelReverts();
     /** Q60: a typed time is kept when focus leaves its field -- a click on
      *  another cue, Tab, the page changing; Esc puts it back. */
     void typedTimesAreKeptWhenFocusLeaves();

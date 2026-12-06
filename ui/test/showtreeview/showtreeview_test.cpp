@@ -122,6 +122,8 @@
 #include "qlcfixturemode.h"
 #include "itemicons.h"
 #include "showtreeview.h"
+#include <QColorDialog>
+#include "stagecolourpicker.h"
 #include "showcontrollistener.h"
 #include "moveinblackbutton.h"
 #include "programmercontroller.h"
@@ -11288,6 +11290,109 @@ void ShowTreeView_Test::pickersDockInTheWindow()
     view.openDockedPicker(QStringLiteral("Three"), third, third, [&applied]() { applied += 1000; });
     view.findChild<QPushButton *>("stPickerApply")->click();
     QCOMPARE(applied, 1001);
+}
+
+/* UX eval F3: the Colour and Level pickers open at what the layer plays now
+   (not white / 100%), show each change on the layer at once as one undo step,
+   Cancel puts it back, and Apply keeps it without filing a second palette
+   for the same value. */
+void ShowTreeView_Test::pickersOpenAtTheLayersValueShowLiveAndCancelReverts()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const Target tgt = groupTarget(towers->id());
+    const quint32 l1 = st->addLayer(c1, tgt);
+    const quint32 blue = st->createInlinePalette(QLCPalette::Color, { "#0000ff" }, "Blue-ish · 1 Towers");
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(blue)));
+    // (made after the first edit: an edit drops the one-offs nothing plays yet)
+    const quint32 level = st->createInlinePalette(QLCPalette::Dimmer, { 128 }, "50% · 1 Towers");
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(level)));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    auto choose = [&](const QString &key, const QString &text) {
+        // The picker a Cancel or Apply closed goes at the next event loop turn.
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QMenu menu;
+        view.fillAttributeMenu(&menu, c1, l1, tgt, tgt, key);
+        for (QAction *a : menu.actions())
+            if (a->text() == text)
+            {
+                a->trigger();
+                return true;
+            }
+        return false;
+    };
+    auto colourOf = [&]() { return m_doc->palette(st->cue(c1)->layer(l1)->look(KeyColour)->palettes.first()); };
+    auto levelOf = [&]() { return m_doc->palette(st->cue(c1)->layer(l1)->look(KeyDimmer)->palettes.first()); };
+    const int depth = st->undoDepth();
+    {
+        QVariantList early;
+        QVERIFY2(view.currentValues(c1, tgt, KeyDimmer, &early), "dimmer not found before any picker");
+        QVERIFY2(view.currentValues(c1, tgt, KeyColour, &early), "colour not found before any picker");
+    }
+
+    // Colour: opens on the layer's blue, with the stage swatches.
+    QVERIFY(choose(KeyColour, "Colour…"));
+    QColorDialog *picker = view.findChild<QColorDialog *>("stPickerColour");
+    QVERIFY(picker != nullptr);
+    QCOMPARE(picker->currentColor().rgb(), QColor("#0000ff").rgb());
+    QVERIFY(picker->findChild<StageColourPicker *>() != nullptr);
+    // Live: the layer plays the colour before Apply; a second change is still one step.
+    picker->setCurrentColor(QColor("#ff0000"));
+    QCOMPARE(colourOf()->value().toString().left(7), QString("#ff0000"));
+    picker->setCurrentColor(QColor("#00ff00"));
+    QCOMPARE(colourOf()->value().toString().left(7), QString("#00ff00"));
+    QCOMPARE(st->undoDepth(), depth + 1);
+    // Cancel: back to blue, no step, no stray palette.
+    view.findChild<QPushButton *>("stPickerCancel")->click();
+    QCOMPARE(colourOf()->value().toString().left(7), QString("#0000ff"));
+    QCOMPARE(st->undoDepth(), depth);
+
+    // Level: opens at 50%, not 100%.
+    {
+        QVariantList have;
+        const Layer *ly = st->cue(c1)->layer(l1);
+        QVERIFY2(view.currentValues(c1, tgt, KeyDimmer, &have),
+                 qPrintable(QStringLiteral("dimmer not found after the colour Cancel: look %1, palettes %2, doc has %3")
+                            .arg(ly->look(KeyDimmer) != nullptr).arg(ly->look(KeyDimmer) ? ly->look(KeyDimmer)->palettes.count() : -1)
+                            .arg(ly->look(KeyDimmer) && !ly->look(KeyDimmer)->palettes.isEmpty()
+                                 ? m_doc->palette(ly->look(KeyDimmer)->palettes.first()) != nullptr : -1)));
+        QVERIFY2(!have.isEmpty() && have.first().toInt() == 128, qPrintable(QString::number(have.value(0).toInt())));
+    }
+    QVERIFY(choose(KeyDimmer, "Level…"));
+    QSpinBox *spin = view.findChild<QSpinBox *>("stPickerLevel");
+    QVERIFY(spin != nullptr);
+    QCOMPARE(spin->value(), 50);
+    spin->setValue(60);
+    QCOMPARE(levelOf()->values().first().toInt(), qRound(60 * 255.0 / 100.0));
+    view.findChild<QPushButton *>("stPickerCancel")->click();
+    QCOMPARE(levelOf()->values().first().toInt(), 128);
+    QCOMPARE(st->undoDepth(), depth);
+
+    // Apply keeps it: one step; applying the same again files nothing new.
+    QVERIFY(choose(KeyDimmer, "Level…"));
+    spin = view.findChild<QSpinBox *>("stPickerLevel");
+    spin->setValue(60);
+    spin->setValue(61);
+    spin->setValue(60);
+    view.findChild<QPushButton *>("stPickerApply")->click();
+    QCOMPARE(levelOf()->values().first().toInt(), qRound(60 * 255.0 / 100.0));
+    QCOMPARE(st->undoDepth(), depth + 1);
+    const int palettes = m_doc->palettes().count();
+    QVERIFY(choose(KeyDimmer, "Level…"));
+    spin = view.findChild<QSpinBox *>("stPickerLevel");
+    QCOMPARE(spin->value(), 60);
+    view.findChild<QPushButton *>("stPickerApply")->click();
+    QCOMPARE(m_doc->palettes().count(), palettes);
+    QCOMPARE(st->undoDepth(), depth + 1);
+    // One undo takes the whole pick back.
+    QVERIFY(st->undo());
+    QCOMPARE(levelOf()->values().first().toInt(), 128);
 }
 
 void ShowTreeView_Test::aSecondNewEffectPaletteStartsAfresh()

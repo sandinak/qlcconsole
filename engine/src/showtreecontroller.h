@@ -1537,6 +1537,15 @@ public:
     };
     QList<StepInfo> undoSteps() const;
     bool canUndo() const { return !m_undo.isEmpty(); }
+    /** How many tree steps the undo history holds: a live preview (a
+     *  picker) notes it before its first edit. */
+    int undoDepth() const { return int(m_undo.size()); }
+    /** Take the history back to @a depth (undoing what was done since) and
+     *  forget the redo: a previewed value that was cancelled. */
+    void undoTo(int depth);
+    /** Make every step since @a depth one step, labelled @a label (what a
+     *  picker's many live edits come to when it is applied). */
+    void squashSince(int depth, const QString &label);
     bool canRedo() const { return !m_redo.isEmpty(); }
     QString undoText() const;
     QString redoText() const;

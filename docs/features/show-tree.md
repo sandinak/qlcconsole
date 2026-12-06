@@ -822,8 +822,13 @@ Each row shows its value, where it comes from, and four controls:
     [Changing a tracked value](#changing-a-tracked-value).
   - **Level…** (Dimmer) or **Colour…** (Colour): a value you pick, in a
     strip that opens at the bottom of the Show Tree (inside the window,
-    never behind it). **Apply** or Return sets it; **Cancel** or Esc leaves
-    the row as it was. See
+    never behind it). It opens **at the value the layer plays now** (a Blue
+    layer opens on blue, a 50% one at 50%), and the stage shows each change
+    as you make it; the Colour picker carries the **stage swatches**
+    (Flesh, Blacklight, the fluorescents, Tungsten...). **Apply** or Return
+    keeps it, as one undo step, and reuses a palette that already plays that
+    value instead of filing a new one; **Cancel** or Esc puts the row back
+    as it was. See
     [Values you pick or type](#values-you-pick-or-type).
   - **Its Own Colour / Dimmer** and **Fade In / Out** (on an effect
     row): see [Effects](#effects).
