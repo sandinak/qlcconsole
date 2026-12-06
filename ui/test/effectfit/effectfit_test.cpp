@@ -417,7 +417,7 @@ struct IntentRig
 {
     explicit IntentRig(Doc *doc)
     {
-        doc->effectScriptRunner()->presetCache()->scanDir(QDir(kRoot + "effectpresets"));
+        doc->effectScriptRunner()->presetCache()->addDirectory(QDir(kRoot + "effectpresets"));
         look = new QLCPalette(QLCPalette::Effect, doc);
         look->setName("Look");
         doc->addPalette(look);
@@ -501,7 +501,7 @@ void EffectFit_Test::stageShapeSizeIsALengthAndCandlelightIsRenamed()
             sawSize = sawSize || pd.name == "size";
         }
     QVERIFY(sawSize);
-    m_doc->effectScriptRunner()->presetCache()->scanDir(QDir(kRoot + "effectpresets"));
+    m_doc->effectScriptRunner()->presetCache()->addDirectory(QDir(kRoot + "effectpresets"));
     QVERIFY(m_doc->effectScriptRunner()->presetCache()->preset("Candlelight").name.isEmpty());
     QVERIFY(!m_doc->effectScriptRunner()->presetCache()->preset("Candle Glow (slow)").name.isEmpty());
 }
