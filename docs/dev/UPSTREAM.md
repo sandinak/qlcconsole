@@ -17,7 +17,7 @@ user, as ordinary upstream contributions.
 | Forked from | `QLC+_4.14.2` (2026, the original fork point) |
 | Upstream master merged | 9a0deb5cf (2026-02-01), in 1f8d28a5f / d875a4313 |
 | Code reviewed up to | upstream master 4cd37df23 (2026-10-29), 2026-10-30 |
-| Fixture definitions synced to | upstream master a9735b224 (2026-11-22), by `tools/sync-fixtures.py` |
+| Fixture definitions synced to | upstream master 8f6de725d (2026-12-06), by `tools/sync-fixtures.py` |
 
 The build string is `<QLC_BASE_VERSION>+qlcconsole.<N>`
 ([variables.cmake](../../variables.cmake)): the base is 4.14.4, and `N` is
