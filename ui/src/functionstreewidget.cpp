@@ -267,11 +267,12 @@ void FunctionsTreeWidget::addShowTreeLists()
             row->setToolTip(COL_NAME, tr("Cue list %1 -- drag onto a track: its cues sit at their times, "
                                          "and dragging them there sets them in the Show Tree").arg(l.name));
         }
-        prod->setExpanded(true);
     }
     // At the top (the tree is not kept sorted; a later sort keeps it there).
     insertTopLevelItem(0, takeTopLevelItem(indexOfTopLevelItem(group)));
     group->setExpanded(true);
+    for (int i = 0; i < group->childCount(); ++i)
+        group->child(i)->setExpanded(true);     // after the move (it folds them)
 }
 
 int FunctionsTreeWidget::typeSortRank(int type)

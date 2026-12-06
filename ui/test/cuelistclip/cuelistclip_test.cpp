@@ -170,6 +170,7 @@ void CueListClip_Test::theSidePanelListsTheShowTree()
     QCOMPARE(group->childCount(), 1);
     QTreeWidgetItem *prod = group->child(0);
     QCOMPARE(prod->text(0), QStringLiteral("Dance Hysteria"));
+    QVERIFY(group->isExpanded() && prod->isExpanded());      // its lists in sight
     QCOMPARE(prod->childCount(), 1);
     QTreeWidgetItem *row = prod->child(0);
     QCOMPARE(row->text(0), QStringLiteral("Act 1"));
