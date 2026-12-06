@@ -64,7 +64,7 @@ Roles: Driver, Navigator, Designer. Switch after each part.
 7. Right-click **SR Truss Cyc 1** → **Fixture Setup ▸ Edit Fixture Definition…**. In the Fixture
    Editor click **Modes**: **Name**, **Channels**, **Heads** (75, 45 and 30
    heads). Close it **without saving**.
-8. **File → Show Fixture Definitions…**: the five definitions this show carries.
+8. **Fixtures → Fixture Definitions…**: the five definitions this show carries.
 9. **File → Save As** → `Lesson3-2-yourname.qlcc`.
 
 **Stuck?** **Definition & Mode…** missing: right-click one light, not a group.

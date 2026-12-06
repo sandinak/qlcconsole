@@ -168,7 +168,7 @@ footer's Hazards chip, the Run tab's **Spotters…**).
 The File menu is in four groups: opening a show (**New**, **New from
 Template**, **Open**, **Open Recent**, **Import**); saving it (**Save**,
 **Save As…**, **Collect for Transfer…**); this show's own (**Show
-Settings…**, **Show Fixture Definitions…**, and **Upgrade This Show…** while the
+Settings…** and **Upgrade This Show…** while the
 show has something to upgrade); then **Settings** and **Quit** (in the
 qlcconsole menu on a Mac). This computer's boards and desk are **Control ▸
 Control Surfaces…**, first in the Control menu.

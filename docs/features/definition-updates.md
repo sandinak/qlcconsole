@@ -53,7 +53,7 @@ definition's maker and model, its file, the old → new version, and under it
 the show's fixtures that use it and what changed (channels and modes) — and
 an **Errors** list with the reason for each. It fits the screen, can be
 resized, and has **Copy** and **Save as Text…** beside **Close**. File ▸
-Show Fixture Definitions' **Use This Computer's** and **Install the Show's** report
+Fixture Definitions' **Use This Computer's** and **Install the Show's** report
 what failed the same way.
 
 ### How "older" is decided
@@ -121,7 +121,7 @@ A **.qlcc** carries its own copy of each definition it uses (see
 When the show's copy differs from this computer's, the show's is used and
 the footer warns **"N items in this show differ from this computer's"**.
 
-**File → Show Fixture Definitions…** lists everything the show carries — the same,
+**Fixtures → Fixture Definitions…** lists everything the show carries — the same,
 different, or only in the show — at any time; the footer's **Review…**
 lists just the differences not yet dealt with. For each difference:
 

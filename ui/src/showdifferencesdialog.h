@@ -27,7 +27,7 @@ class QLabel;
 class Doc;
 
 /**
- * File → Show Fixture Definitions… lists everything the show carries, each with how
+ * Fixtures → Fixture Definitions… lists everything the show carries, each with how
  * it compares with this computer's (@p everything); the footer's Review…
  * lists only what differs and is not dealt with.
  *
