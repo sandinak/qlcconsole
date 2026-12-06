@@ -77,6 +77,8 @@ public:
      *  It answers what to say on the page (empty: printed or cancelled).
      *  Without one the button is hidden. */
     void setPrinter(const std::function<QString()> &print);
+    /** A line on the page's message line (Show Settings' Undo says what it took back) */
+    void notify(const QString &text) { say(text); }
 
     /** Hazard workflow H2 (board Q410 A): "Spotters use their phones".
      *  Ticking it needs a PIN (asked for there and then through the

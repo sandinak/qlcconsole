@@ -1307,6 +1307,22 @@ void DeskSetup_Test::aRefusedSpotterPlanLeavesThePinAsItWas()
     dlg3.hazardsPage()->setPinButton()->click();            // not set here: the current PIN is asked
     QVERIFY(ShowPin::verify(QStringLiteral("2468"), m_doc->operateSettings()->pinHash()));
     QVERIFY(dlg3.liveSteps().isEmpty());
+
+    // A PIN set here and applied is asked for again before it changes (the window may be left open).
+    ShowSettingsDialog dlg4(m_doc, nullptr, ShowSettingsDialog::General);
+    dlg4.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg4));
+    ShowSettingsDialog::testAnswers() << QStringLiteral("2468") << QStringLiteral("8642") << QStringLiteral("8642");
+    dlg4.findChild<QPushButton *>(QStringLiteral("showSettingsSetPin"))->click();
+    QVERIFY(ShowPin::verify(QStringLiteral("8642"), m_doc->operateSettings()->pinHash()));
+    dlg4.findChild<QPushButton *>(QStringLiteral("showSettingsApply"))->click();
+    QVERIFY(dlg4.liveSteps().isEmpty());
+    ShowSettingsDialog::testAnswers() << QStringLiteral("0000");
+    dlg4.findChild<QPushButton *>(QStringLiteral("showSettingsRemovePin"))->click();
+    QVERIFY(ShowPin::verify(QStringLiteral("8642"), m_doc->operateSettings()->pinHash()));
+    // Cancel after Apply keeps what was applied.
+    dlg4.reject();
+    QVERIFY(ShowPin::verify(QStringLiteral("8642"), m_doc->operateSettings()->pinHash()));
 }
 
 void DeskSetup_Test::aStationOrSpotterAddedHasItsQrAtOnce()
@@ -1431,6 +1447,9 @@ void DeskSetup_Test::cancelTakesBackWhatWorkedAtOnce()
         QVERIFY(undo != nullptr && undo->key() == QKeySequence(QKeySequence::Undo));
         QVERIFY(dlg.undoLastStep());
         QCOMPARE(dlg.liveSteps().count(), 6);
+        // Never silent: the tab in front says what it took back.
+        QVERIFY2(crewPage->messageLine()->text().contains(QStringLiteral("Undone: New QR")),
+                 qPrintable(crewPage->messageLine()->text()));
         QVERIFY(k->spotterTokenMatches(sl, peopleBefore.first().token));
         QVERIFY(k->spotterId(QStringLiteral("Alex")) == alex);
 

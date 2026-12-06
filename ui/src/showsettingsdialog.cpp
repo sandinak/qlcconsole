@@ -256,8 +256,9 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
     connect(m_apply, &QPushButton::clicked, this, [this]() {
         if (applyAll())
         {
-            // Applied: Cancel no longer takes back what came before.
+            // Applied: Cancel no longer takes back what came before, and a PIN set here is asked for again.
             m_steps.clear();
+            m_pinsSetHere.clear();
             m_hazards->reload();
             m_crew->reload();
         }
@@ -434,6 +435,12 @@ bool ShowSettingsDialog::undoLastStep()
     const Step st = m_steps.takeLast();
     if (st.undo)
         st.undo();
+    // Said on the tab in front: ⌘Z is never silent about what it took back.
+    const QString said = tr("Undone: %1.").arg(st.what);
+    if (m_tabs->currentIndex() == 2)
+        m_crew->notify(said);
+    else
+        m_hazards->notify(said);
     return true;
 }
 
@@ -509,6 +516,10 @@ void ShowSettingsDialog::reject()
        phone that paired meanwhile is let go (a spotter's here; a crew
        phone's pairing ends with its station or its QR). */
     bool phones = false;
+    /* The show went to Operate meanwhile (remote show control): the changes
+       stay, nothing is disarmed mid-show. */
+    if (m_doc->mode() == Doc::Operate)
+        m_steps.clear();
     while (!m_readOnly && !m_steps.isEmpty())
     {
         phones = phones || m_steps.last().phones;

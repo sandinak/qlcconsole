@@ -936,6 +936,7 @@ void CueRunner::buildFullLayout()
         QLabel *why = new QLabel(tr("This show has no cue list yet. Upgrade turns its chasers into one."),
                                  m_empty);
         why->setObjectName(QStringLiteral("crEmptyText"));
+        m_emptyText = why;
         why->setFont(big);
         why->setAlignment(Qt::AlignCenter);
         why->setWordWrap(true);
@@ -1608,6 +1609,7 @@ void CueRunner::setRunnerSize(Size size)
     m_stop = nullptr;
     m_empty = nullptr;
     m_upgrade = nullptr;
+    m_emptyText = nullptr;
     m_info = nullptr;
     m_buttons = nullptr;
     m_secondary = nullptr;
@@ -2210,7 +2212,7 @@ void CueRunner::updateStates()
                Upgrade This Show… (ShowConverter::hasUpgradeWork()). */
             const bool offer = upgradeAction() != nullptr && ShowLevel::isAvailable(upgradeAction());
             m_upgrade->setVisible(offer);
-            if (QLabel *why = m_empty->findChild<QLabel *>(QStringLiteral("crEmptyText")))
+            if (QLabel *why = m_emptyText)
             {
                 const QString text = offer || upgradeAction() == nullptr
                     ? tr("This show has no cue list yet. Upgrade turns its chasers into one.")

@@ -3521,7 +3521,7 @@ void App::initMenuBar()
         m_fileUpgradeAction = upgrade;
         m_upgradeCheck = new QTimer(this);
         m_upgradeCheck->setSingleShot(true);
-        m_upgradeCheck->setInterval(300);
+        m_upgradeCheck->setInterval(1000);
         connect(m_upgradeCheck, &QTimer::timeout, this, &App::updateUpgradeAvailable);
         // An import, a chaser made or deleted, a show opened, the upgrade itself.
         auto recheck = [this]() {
@@ -3530,6 +3530,8 @@ void App::initMenuBar()
         };
         connect(m_doc, &Doc::functionAdded, m_upgradeCheck, recheck);
         connect(m_doc, &Doc::functionRemoved, m_upgradeCheck, recheck);
+        // A chaser given a note or a cue number, a scene changed: it may have something to upgrade now.
+        connect(m_doc, &Doc::functionChanged, m_upgradeCheck, recheck);
         connect(m_doc, &Doc::loaded, m_upgradeCheck, recheck);
         if (m_doc->showTree() != nullptr)
             connect(m_doc->showTree(), &ShowTreeController::changed, m_upgradeCheck, recheck);

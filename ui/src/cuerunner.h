@@ -350,6 +350,7 @@ private:
     /** Q62: no main cue list -- what that means, and Upgrade (Run tab). */
     QWidget *m_empty = nullptr;
     QPushButton *m_upgrade = nullptr;
+    QLabel *m_emptyText = nullptr;
 
     // The VC sizes.
     QWidget *m_info = nullptr;
