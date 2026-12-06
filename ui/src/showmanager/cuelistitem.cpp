@@ -60,7 +60,7 @@ void CueListItem::noteTimelineStep(quint64 stamp)
 CueListItem::CueListItem(Chaser *chaser, ShowFunction *func, Show *show)
     : ShowItem(func)
     , m_doc(chaser != nullptr ? chaser->doc() : nullptr)
-    , m_chaser(chaser)
+    , m_chaserId(chaser != nullptr ? chaser->id() : Function::invalidId())
     , m_show(show)
 {
     Q_ASSERT(chaser != NULL);
@@ -69,6 +69,7 @@ CueListItem::CueListItem(Chaser *chaser, ShowFunction *func, Show *show)
     m_start = func->startTime() == UINT_MAX ? 0 : func->startTime();
     if (m_doc != nullptr && m_doc->showTree() != nullptr)
         connect(m_doc->showTree(), &ShowTreeController::changed, this, &CueListItem::refresh);
+    // Its chaser may go before the tree says so: kept by id, never a pointer.
     connect(chaser, &Function::nameChanged, this, [this]() { update(); });
     refresh();
 }
@@ -90,7 +91,7 @@ qint32 CueListItem::msAt(qreal x) const
 
 void CueListItem::refresh()
 {
-    const quint32 list = CueListClip::listOfChaser(m_doc, m_chaser->id());
+    const quint32 list = CueListClip::listOfChaser(m_doc, m_chaserId);
     const ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
     const CueList *l = st != nullptr ? st->cueList(list) : nullptr;
     if (l != nullptr)
@@ -153,7 +154,8 @@ quint32 CueListItem::getDuration() const
 
 QString CueListItem::functionName() const
 {
-    QString name = m_layout.list != invalidId() ? m_layout.name : m_chaser->name();
+    const Function *f = m_doc != nullptr ? m_doc->function(m_chaserId) : nullptr;
+    QString name = m_layout.list != invalidId() ? m_layout.name : (f != nullptr ? f->name() : QString());
     if (m_layout.untimed > 0)
         name += tr("  ·  %n GO-only cue(s)", "", m_layout.untimed);
     return name;

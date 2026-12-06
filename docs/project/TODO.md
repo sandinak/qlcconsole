@@ -367,7 +367,7 @@ picker, Show Tree rows, picker preview, help + API docs.
 - [ ] RPM: no pan/tilt definition in the library gives rpm yet (gobo and
   prism ones do); the parser is there for those that will.
 
-## Cue lists on the timeline, the timeline on timecode (design, 2026-11-04) — Q216–Q221 answered 2026-11-05 (all as recommended); P0 built, P1–P4 not started
+## Cue lists on the timeline, the timeline on timecode (design, 2026-11-04) — Q216–Q221 answered 2026-11-05 (all as recommended); P0, P1, P2 built (P1/P2 on feat/053-timeline-cuelists, 2026-12-06); P3–P4 not started
 
 Design: [docs/design/TIMELINE_SHOWTREE.md](../design/TIMELINE_SHOWTREE.md).
 The cue times in the Show Tree are the one truth. A cue list on a Shows track
@@ -388,13 +388,40 @@ playhead is a clock the Show Tree chases (GO by position).
   windows score points and streaks; catch double taps (the Q233 guard),
   stray GOs, skipped and held cues; three difficulty levels; an original
   look from the show's own data (rhythm games as genre reference only).
-- **P1** (ROI 4): cue-list clip. It draws sections, cue ticks and anchors from
-  the tree, and its edits are Q198 tree steps:
-  - drag a tick to set that cue's time;
-  - drag a section edge to set the section start (⇧ ripples later sections);
-  - drag the clip to shift the whole list.
-- **P2** (ROI 5.3): the timeline's clock as a fourth TimecodeCues source. A
-  song file runs its cue lists; Learn works with no DAW.
+- **P1** (ROI 4): cue-list clip. **Built 2026-12-06** (feat/053-timeline-cuelists):
+  the Shows side list's Show Tree group (productions, cue lists; a list drags
+  as its chaser); a list dropped on a track is a `CueTimes` ShowFunction drawn
+  by `CueListItem` (ui/src/showmanager/cuelistitem.*) from `CueListClip::layout`
+  (engine/src/cuelistclip.*): section bands, cue ticks, anchor diamonds,
+  dashed ticks for counted times, grey skipped, a GO-only count. Tick drag =
+  setCueTimecode, band edge = setSectionStart (⇧ later follow), clip drag =
+  rippleTimecode from the top; each a tree step, undone from the Shows tab in
+  order with its snapshots (stamps). One clip per list per Show; Duplicate
+  leaves it out; the ShowRunner never starts a clip's chaser. Tests
+  CueListClip_Test (ui/test/cuelistclip).
+  - [ ] Context menu (Space cues over the clip, Record GOs, Stretch section…,
+    Insert/remove time here, Anchor/Un-anchor, Open in Show Tree): not built,
+    the menu stays as it was; stretch is in the Show Tree.
+  - [ ] Conflict rule 3 (a clip move that would overlap another item is
+    refused, naming it): not built; the timeline's DAW push applies (a pushed
+    clip moves its list, one undo step).
+  - [ ] "Convert to cue-list clip" on an old chaser block: not built (P0's
+    lock still guards it; drop the list again from the Show Tree group).
+  - [ ] The Show Tree dock's own timeline editor (ShowTimelineEditor) still
+    makes a chaser block from a list.
+  - [ ] Snap (⌘G) for ticks and band edges; a drag shows the time on the tick.
+  - [ ] The Q233 guard window shrinking to the gap between laid-out cues
+    (design 2.4c).
+- **P2** (ROI 5.3): the timeline's clock as a TimecodeCues source. **Built**:
+  the timeline hand-off (acd4f00e7) made the playhead a TimecodeCues of its
+  own; 2026-12-06 a dropped list follows it, and a list clipped on a Show
+  follows only that Show's playhead (`CueListClip::listensTo`). A song file
+  runs its cue lists; Learn takes the playhead.
+  - [ ] A list on the **incoming** timecode clipped on a Show is drawn at
+    time − offset but is not fed the timeline's clock (+ offset) when no
+    outside timecode runs: needs the offset mapping in the engine (P4).
+  - [ ] hotpath_test case with 3 clipped lists (rebuild is per tree change,
+    not per tick, so no per-tick cost was added).
 - **P3** (ROI 6): markers bound to sections by name; "Sections from markers";
   "Cue list here…" replaces "Link cue list…" (menu count flat).
 - **P4** (ROI 8): a "Timeline 0 =" field and a timecode ruler. The offset

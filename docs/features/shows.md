@@ -53,6 +53,9 @@ Right-click a track's header:
 - **Add a track or a function** — ⌘N: a new empty track, or a scene /
   sequence / chaser / EFX / RGB matrix / audio dropped at the cursor
   (dragging one from the **Functions — drag onto a track** list works too).
+  The list's **Show Tree** group, at the top, holds your productions and
+  their cue lists: drag a cue list onto a track to lay its cues out there
+  (see [Cue lists on a track](#cue-lists-on-a-track)).
 - **Drop audio or video from Finder** — drag files onto a track and
   they land there, at the time under the cursor (snapped like the grid),
   one after another in name order, each named after its file. A ghost
@@ -293,13 +296,60 @@ list's section starts and **Follow timecode** (see below) are what time cues
 from a clock, and a DAW's markers reach the Show Tree through MIDI import.
 Joining the two, so a marker here is a section there, is planned.
 
-**A Show Tree cue list on a track.** A cue list's generated chaser can be
-placed on a track like any chaser. There it plays as a chaser by step length
-and ignores the cue times, until the planned cue-list clip arrives. Its steps
-belong to the tree (the next bake would throw an edit away), so the timeline
-refuses a cue drag, fade drag, stretch, delete or scale on it and says "This
-is the cue list ‘X’ from the Show Tree — edit its cues there". The block
-itself still moves and can be removed.
+### Cue lists on a track
+
+A Show Tree cue list can sit on a track as a **cue-list clip**: its cues
+laid out at their times, so you can see them against the song and move
+them there. The clip is a view of the Show Tree, not a copy: the cue
+times live in the Show Tree, every change on the clip changes them there,
+and a change made in the Show Tree moves the clip at once.
+
+**Putting one on.** In the side list's **Show Tree** group (above the
+functions), drag a cue list onto a track (or right-click it, **Add to
+Timeline at Playhead**).
+- *Its cues have times*: the clip goes where the times are; the drop
+  point doesn't move them. The line under the timeline says so (*Act 1
+  sits at its cue times, 0:12.0*).
+- *No cue has a time*: the cues get times 4 s apart from the drop point,
+  as a start to drag from.
+- Either way the list now **follows the timeline** (Follow timecode, from
+  the Show timeline; see [Cues on the Show timeline](#cues-on-the-show-timeline)),
+  unless it already follows the incoming timecode. Placing is one ⌘Z.
+- A list sits on a Show once: a second drop is refused and says where it
+  is. Duplicate leaves a clip out.
+
+**What it shows.** The list's name (and *N GO-only cues* for cues with no
+time) on top; a band per song section, from its start to the next (a
+solid edge when the section has a start of its own, dotted when it is
+just its first cue); a tick per timed cue with its number under it (a
+dashed tick counts from its section or an anchor, a diamond marks an
+anchor cue, a grey tick is skipped). Hover a tick for the cue's name and
+time, and what it counts from.
+
+**Changing times on the clip** (Design only; each one ⌘Z on the Shows
+tab, which takes back clip changes and timeline changes in the order you
+made them):
+- **Drag a tick**: that cue's time.
+- **Drag a section's left edge**: the section's start, and the cues timed
+  from it move with it. Hold **⇧** to move every later section too.
+- **Drag the clip**: the whole list moves.
+- Its right edge does not stretch it: stretch a section in the Show Tree
+  (**Stretch section…**).
+
+**Playing.** The clip plays nothing by itself. When the Show plays, its
+playhead is the list's clock: each timed cue fires at its time through
+the same GO as the Run tab (a jump plays the cue that should be live,
+untimed cues wait for GO, stopping leaves the list where it is). A list
+on a Show's track follows only that Show; a list on no track follows
+whichever Show plays. A list that follows the **incoming** timecode keeps
+doing so, and its clip is drawn where that timecode meets this Show
+(*Timeline 0 =*).
+
+An older build shows the clip as the list's chaser block. A chaser block
+of a cue list from before clips (or an older build) still plays by step
+length, and the timeline refuses a cue drag, fade drag, stretch, delete or
+scale on it and says "This is the cue list ‘X’ from the Show Tree — edit
+its cues there". The block itself still moves and can be removed.
 
 ## Following timecode
 

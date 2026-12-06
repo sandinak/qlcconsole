@@ -1,6 +1,8 @@
 # Cue lists on the timeline, the timeline on timecode
 
-Status: proposal, 2026-11-04. Read against `origin/main` 90c9ef05d.
+Status: proposal, 2026-11-04 (read against `origin/main` 90c9ef05d); decided
+Q216-Q221 2026-11-05; P0 built; P1 and P2 built 2026-12-06 (TODO.md says
+what is left of them).
 Answers Branson's ask: where a Show Tree cue list meets the Shows timeline,
 working both ways; whether placing a list updates its cue times; anchors on
 the timeline; and how the timeline links to SMPTE.

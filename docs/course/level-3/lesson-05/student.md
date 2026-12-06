@@ -97,6 +97,13 @@ a cappella, where you call the cues by hand) or **Jump to marker**
 (*Finale*). Under the list the Run tab says who has it: the song and the time
 while the music runs, **Waiting for GO** when it is yours.
 
+To see the cues against the song, drag the cue list from the **Show Tree**
+group of the Shows tab's side list onto a track under the song. Each timed
+cue is a tick, each song section a band. Drag a tick to where the music
+wants the cue, or a section's edge to where the section really starts: the
+time changes in the Show Tree, because that is where it lives. Play the
+Show and the cues go at their ticks; no DAW needed.
+
 ## One GO
 
 Whichever way a GO arrives, it is the same GO: the key, the Run tab's

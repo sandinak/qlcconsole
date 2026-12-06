@@ -124,7 +124,7 @@ private:
 
 private:
     Doc *m_doc;
-    Chaser *m_chaser;
+    quint32 m_chaserId;
     QPointer<Show> m_show;
     qint32 m_base = 0;
     CueListClip::Layout m_layout;
