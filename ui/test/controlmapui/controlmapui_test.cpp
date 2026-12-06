@@ -4249,7 +4249,7 @@ void ControlMapUi_Test::rtAndABoardControlOnOneHit()
     for (int r = 0; r < t->rowCount(); ++r)
     {
         const QString c = t->item(r, 0)->text();
-        if (c == "Pad RT (R2)")
+        if (c == "Pad RT (R2)" && t->item(r, 1)->text().startsWith("Hit"))     // not RT's default line
             rt = r;
         else if (c.startsWith("Key"))
             board = r;
