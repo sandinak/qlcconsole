@@ -49,6 +49,7 @@
 #include "timecodesource.h"
 #include "ltcreceiver.h"
 #include "timecodecues.h"
+#include "timelinecues.h"
 #include "audioplugincache.h"
 #include "capturemanager.h"
 #include "rgbscriptscache.h"
@@ -82,6 +83,7 @@
 #include "teachingsettings.h"
 #include "showreview.h"
 #include "teachinglog.h"
+#include "p1mscreen.h"
 #include "outputrulekeeper.h"
 #include "testchannels.h"
 #include "bus.h"
@@ -156,6 +158,8 @@ Doc::Doc(QObject* parent, int universes)
     m_showControl = new ShowControl(this, this);
     m_paletteOps = new PaletteOps(this);
     m_showTree = new ShowTreeController(this);
+    // Cue lists on the Show timeline, and cues that play / stop / jump it.
+    m_timelineCues = new TimelineCues(this);
     m_changeJournal = new ChangeJournal(this);
     connect(m_paletteOps, &PaletteOps::changed, m_changeJournal, &ChangeJournal::stepsChanged);
     connect(m_showTree, &ShowTreeController::changed, m_changeJournal, &ChangeJournal::stepsChanged);
@@ -193,6 +197,8 @@ Doc::Doc(QObject* parent, int universes)
     /* The spotter status lamps (hazard workflow H4) follow what the keeper
        publishes; the Control Map is made first, so it is joined here. Main thread, one pass per turn. */
     connect(m_outputRuleKeeper, &OutputRuleKeeper::hazardsChanged, m_controlMap, &ControlMap::refreshLamps);
+    // ... and the P1-M's Spotters page its words (H5): a rename, a state.
+    connect(m_outputRuleKeeper, &OutputRuleKeeper::hazardsChanged, m_controlMap->p1mScreen(), &P1mScreen::refreshSoon);
     /* This computer's desk (STOP, GM, GO, Back): this computer's settings,
        reached through the show's patch by device identity (Q322). After the
        Control Map, Show Control, the Show Tree and the Operate settings it
@@ -1884,6 +1890,8 @@ bool Doc::replaceFixtures(QList<Fixture*> newFixturesList)
         newFixture->setTransport(fixture->transport());
         newFixture->setStageLook(fixture->stageLook());
         newFixture->setBehaviourSetting(fixture->behaviourSetting());
+        // And what it kept of a hazard type row it left (H3): its protections go with it.
+        newFixture->setHazardKeep(fixture->hazardKeepLimitMs(), fixture->hazardKeepLso());
         newFixture->setOwner(fixture->owner());
         newFixture->setPowerProfile(fixture->powerProfile());
         newFixture->setOutputRules(fixture->outputRules());

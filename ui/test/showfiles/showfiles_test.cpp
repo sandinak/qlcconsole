@@ -33,6 +33,8 @@
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QScopeGuard>
+#include <cstdio>
 #include <functional>
 #include <algorithm>
 
@@ -70,6 +72,8 @@
 #include "venuecorrections.h"
 #include "shutterautoopen.h"
 #include "virtualconsole.h"
+#include "outputrulekeeper.h"
+#include "showoperate.h"
 #include "vcframe.h"
 #include "vcwidget.h"
 
@@ -772,6 +776,262 @@ void ShowFiles_Test::saveAsToAnotherFolderTakesThePictures()
     QVERIFY(save(m_app, root.absoluteFilePath(QStringLiteral("nowhere/at/all/Tour.qlcc")))
             != QFile::NoError);
     QCOMPARE(m_app->doc()->workspacePath(), folderBefore);
+}
+
+/* A step of a test, said on stderr (the App's own message handler takes
+   qInfo() and qWarning()): where it stands if it stops. */
+static void step(const QString &what)
+{
+    fprintf(stderr, "[showfiles] %s\n", qPrintable(what));
+    fflush(stderr);
+}
+
+/* File ▸ Save As… to @p path, answering every question Yes (Save where
+   there is one): the questions' words, in @p asked. A window it does not
+   know, or one that stays up, is said and closed after 30 s: the test
+   fails with what was there, never hangs. */
+static QFile::FileError saveAsTo(App *app, const QString &path, QStringList *asked)
+{
+    QTimer answer;
+    answer.setInterval(30);
+    QElapsedTimer since;
+    since.start();
+    QPointer<QWidget> last;
+    QPointer<QFileDialog> accepted;
+    QElapsedTimer lastFor;
+    lastFor.start();
+    QObject::connect(&answer, &QTimer::timeout, app, [&, asked, path]() {
+        QWidget *w = modalOrFixtureEditor();
+        if (w == nullptr)
+        {
+            // Nothing modal for a while: whatever box is up (a sheet, say) is said and answered.
+            if (lastFor.elapsed() < 5000)
+                return;
+            for (QWidget *top : QApplication::topLevelWidgets())
+                if (QMessageBox *box = qobject_cast<QMessageBox *>(top); box != nullptr && box->isVisible())
+                {
+                    step(QStringLiteral("save as %1 -- a box not modal: %2").arg(path, box->text()));
+                    asked->append(box->text());
+                    if (box->button(QMessageBox::Yes) != nullptr)
+                        box->button(QMessageBox::Yes)->click();
+                    else
+                        box->accept();
+                }
+            lastFor.restart();
+            return;
+        }
+        if (w != last)
+        {
+            last = w;
+            lastFor.restart();
+            QString what = QString::fromLatin1(w->metaObject()->className()) + QStringLiteral(" \"")
+                           + w->windowTitle() + QStringLiteral("\"");
+            if (QMessageBox *box = qobject_cast<QMessageBox *>(w))
+                what += QStringLiteral(": ") + box->text();
+            step(QStringLiteral("save as %1 -- %2").arg(path, what));
+        }
+        if (since.elapsed() > 30000 || lastFor.elapsed() > 10000)
+        {
+            asked->append(QStringLiteral("STUCK on %1 \"%2\"").arg(w->metaObject()->className(), w->windowTitle()));
+            if (QDialog *d = qobject_cast<QDialog *>(w))
+                d->reject();
+            else
+                w->close();
+            return;
+        }
+        if (QFileDialog *fd = qobject_cast<QFileDialog *>(w))
+        {
+            // Once: a second accept() under a box the first one opened would nest without end.
+            if (accepted == fd)
+                return;
+            accepted = fd;
+            // Replacing a file is the dialog's own question, not this test's.
+            fd->setOption(QFileDialog::DontConfirmOverwrite, true);
+            fd->selectFile(path);
+            static_cast<QDialog *>(fd)->accept();
+        }
+        else if (QMessageBox *box = qobject_cast<QMessageBox *>(w))
+        {
+            asked->append(box->text());
+            if (box->button(QMessageBox::Save) != nullptr)
+                box->button(QMessageBox::Save)->click();
+            else if (box->button(QMessageBox::Yes) != nullptr)
+                box->button(QMessageBox::Yes)->click();
+            else
+                box->accept();
+        }
+    });
+    answer.start();
+    const QFile::FileError error = app->slotFileSaveAs();
+    answer.stop();
+    closeModalsFor(10);
+    return error;
+}
+
+void ShowFiles_Test::saveAsOfAShowOnPhonesRenewsOnlyOnceWritten()
+{
+    QTemporaryDir base;
+    QVERIFY(base.isValid());
+    QDir root(QFileInfo(base.path()).canonicalFilePath());
+    QVERIFY(root.mkpath(QStringLiteral("Show")) && root.mkpath(QStringLiteral("Copy"))
+            && root.mkpath(QStringLiteral("Bad")) && root.mkpath(QStringLiteral("Old")));
+    auto noPin = qScopeGuard([this]() { m_app->doc()->operateSettings()->setPin(QString()); });
+
+    // A show whose spotter holds from a phone, saved: its card is printed from this file.
+    step(QStringLiteral("phones: start"));
+    {
+        ModalCloser closer;
+        m_app->clearDocument();
+    }
+    step(QStringLiteral("phones: cleared"));
+    Doc *doc = m_app->doc();
+    OutputRuleKeeper *k = doc->outputRuleKeeper();
+    QVERIFY(doc->operateSettings()->setPin(QStringLiteral("2468")));
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    OutputRuleKeeper::SpotterPlan plan = k->spotterPlan();
+    plan.phones = true;
+    QVERIFY(k->setSpotterPlan(plan));
+    step(QStringLiteral("phones: on"));
+    const QString original = root.absoluteFilePath(QStringLiteral("Show/Tour.qlcc"));
+    step(QStringLiteral("phones: saved as the original"));
+    QCOMPARE(save(m_app, original), QFile::NoError);
+    const QString show = k->spotterShowId(), token = k->spotterToken(sl);
+    step(QStringLiteral("phones: original saved"));
+    const QByteArray originalBytes = fileBytes(original);
+    QVERIFY(originalBytes.contains(QStringLiteral("Show=\"%1\"").arg(show).toUtf8()));
+    QVERIFY(originalBytes.contains(token.toUtf8()));
+
+    /* Save As where it cannot be written (a folder in the way of the file it
+       writes first): nothing renewed, so a Save after it writes the show's
+       own into the original -- the printed card still pairs. */
+    QVERIFY(root.mkpath(QStringLiteral("Bad/Tour.qlcc.temp")));
+    step(QStringLiteral("phones: Save As that fails"));
+    QStringList asked;
+    QVERIFY(saveAsTo(m_app, root.absoluteFilePath(QStringLiteral("Bad/Tour.qlcc")), &asked) != QFile::NoError);
+    QVERIFY2(!asked.join(QLatin1Char('\n')).contains(QStringLiteral("STUCK")), qPrintable(asked.join('\n')));
+    QVERIFY2(asked.join(QLatin1Char('\n')).contains(QStringLiteral("new QR codes")), qPrintable(asked.join('\n')));
+    step(QStringLiteral("phones: failed Save As done"));
+    QCOMPARE(m_app->fileName(), original);
+    QCOMPARE(k->spotterShowId(), show);
+    QVERIFY(k->spotterTokenMatches(sl, token));
+    QCOMPARE(save(m_app, m_app->fileName()), QFile::NoError);
+    QVERIFY(fileBytes(original).contains(QStringLiteral("Show=\"%1\"").arg(show).toUtf8()));
+    QVERIFY(fileBytes(original).contains(token.toUtf8()));
+
+    /* The same file by another spelling is no copy: asked nothing, renewed
+       nothing. A symlinked folder; and the folder's case where the volume
+       ignores it (macOS's default). */
+    QStringList spellings;
+#ifndef Q_OS_WIN
+    QVERIFY(QFile::link(root.absoluteFilePath(QStringLiteral("Show")), root.absoluteFilePath(QStringLiteral("Link"))));
+    spellings << root.absoluteFilePath(QStringLiteral("Link/Tour.qlcc"));
+#endif
+    const QString upper = root.absoluteFilePath(QStringLiteral("SHOW/Tour.qlcc"));
+    if (QFileInfo::exists(upper))
+        spellings << upper;
+    for (const QString &same : std::as_const(spellings))
+    {
+        step(QStringLiteral("phones: Save As to the same file as %1").arg(same));
+        asked.clear();
+        QCOMPARE(saveAsTo(m_app, same, &asked), QFile::NoError);
+        QVERIFY2(!asked.join(QLatin1Char('\n')).contains(QStringLiteral("STUCK")), qPrintable(asked.join('\n')));
+        QVERIFY2(!asked.join(QLatin1Char('\n')).contains(QStringLiteral("QR codes")),
+                 qPrintable(same + QStringLiteral(": ") + asked.join('\n')));
+        QCOMPARE(k->spotterShowId(), show);
+        QVERIFY(k->spotterTokenMatches(sl, token));
+        QVERIFY(fileBytes(original).contains(token.toUtf8()));
+    }
+    if (!spellings.isEmpty())
+        QCOMPARE(save(m_app, original), QFile::NoError);
+
+    // A real copy: asked, renewed once written, the copy has the new ones and the original its own.
+    const QByteArray before = fileBytes(original);
+    const QString copy = root.absoluteFilePath(QStringLiteral("Copy/Tour.qlcc"));
+    step(QStringLiteral("phones: Save As a copy"));
+    asked.clear();
+    QCOMPARE(saveAsTo(m_app, copy, &asked), QFile::NoError);
+    QVERIFY2(!asked.join(QLatin1Char('\n')).contains(QStringLiteral("STUCK")), qPrintable(asked.join('\n')));
+    QVERIFY2(asked.join(QLatin1Char('\n')).contains(QStringLiteral("new QR codes")), qPrintable(asked.join('\n')));
+    QCOMPARE(m_app->fileName(), copy);
+    const QString copyShow = k->spotterShowId(), copyToken = k->spotterToken(sl);
+    QVERIFY(copyShow != show && copyToken != token);
+    QVERIFY(fileBytes(copy).contains(QStringLiteral("Show=\"%1\"").arg(copyShow).toUtf8()));
+    QVERIFY(fileBytes(copy).contains(copyToken.toUtf8()));
+    QVERIFY(!fileBytes(copy).contains(token.toUtf8()));
+    QCOMPARE(fileBytes(original), before);
+    // Saved as it is here: nothing owed.
+    QVERIFY(!doc->isModified());
+    QVERIFY(!k->qrRotationUnsaved());
+
+    /* One file by two names: the same canonical path, or a difference of
+       case confirmed by one nonzero inode on one device. An inode of 0
+       (SMB, FUSE), another device or another path is two files: asked. */
+    const QString one = QStringLiteral("/Volumes/Show/Tour.qlcc"), cased = QStringLiteral("/Volumes/SHOW/Tour.qlcc");
+    QVERIFY(App::sameFileByIds(one, one, false, 0, 0, 0, 0));
+    QVERIFY(App::sameFileByIds(one, cased, true, 7, 42, 7, 42));
+    QVERIFY(!App::sameFileByIds(one, cased, true, 7, 0, 7, 0));
+    QVERIFY(!App::sameFileByIds(one, cased, true, 7, 42, 8, 42));
+    QVERIFY(!App::sameFileByIds(one, cased, false, 0, 0, 0, 0));
+    QVERIFY(!App::sameFileByIds(one, QStringLiteral("/Volumes/Copy/Tour.qlcc"), true, 7, 42, 7, 42));
+    QVERIFY(!App::sameFileByIds(one, QString(), true, 7, 42, 7, 42));
+
+    /* Refused after the copy is written (the PIN gone as it was saved): it
+       fails closed -- said, every phone let go, the show left modified, and
+       the next Save writes one identity, the show's own. */
+    step(QStringLiteral("phones: Save As refused after the write"));
+    QVERIFY(root.mkpath(QStringLiteral("Copy2")));
+    const QString copy2 = root.absoluteFilePath(QStringLiteral("Copy2/Tour.qlcc"));
+    bool pulled = false;
+    const QMetaObject::Connection pull = connect(doc, &Doc::modified, this, [&pulled, doc](bool modified) {
+        if (modified || pulled)
+            return;
+        pulled = true;
+        doc->operateSettings()->setPin(QString());
+    });
+    asked.clear();
+    QCOMPARE(saveAsTo(m_app, copy2, &asked), QFile::NoError);
+    disconnect(pull);
+    QVERIFY(pulled);
+    QVERIFY2(asked.join(QLatin1Char('\n')).contains(QStringLiteral("Every phone was let go")),
+             qPrintable(asked.join('\n')));
+    QCOMPARE(k->spotterShowId(), copyShow);
+    QVERIFY(k->spotterTokenMatches(sl, copyToken));
+    QVERIFY(doc->isModified());
+    QVERIFY(doc->operateSettings()->setPin(QStringLiteral("2468")));
+    QCOMPARE(save(m_app, copy2), QFile::NoError);
+    QVERIFY(fileBytes(copy2).contains(QStringLiteral("Show=\"%1\"").arg(copyShow).toUtf8()));
+    QVERIFY(fileBytes(copy2).contains(copyToken.toUtf8()));
+
+    /* Opened from a file with no show id (hand-edited, or a build before
+       it): one is made at the open, and the show is modified so Save is
+       offered; saved, it opens again with that same id -- the cards
+       printed from it keep pairing. */
+    QByteArray noId = fileBytes(copy);
+    noId.replace(QStringLiteral(" Show=\"%1\"").arg(copyShow).toUtf8(), QByteArray());
+    QVERIFY(!noId.contains(copyShow.toUtf8()));
+    const QString old = root.absoluteFilePath(QStringLiteral("Old/Tour.qlcc"));
+    {
+        QFile f(old);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        QCOMPARE(f.write(noId), qint64(noId.size()));
+    }
+    step(QStringLiteral("phones: open a show with no show id"));
+    QCOMPARE(open(m_app, old), QFile::NoError);
+    QCoreApplication::processEvents();
+    k = m_app->doc()->outputRuleKeeper();
+    QVERIFY(k->spotterPhones());
+    const QString made = k->spotterShowId();
+    QVERIFY(!made.isEmpty() && made != copyShow);
+    QVERIFY2(m_app->doc()->isModified(), "a show id made at the open is owed to the file");
+    QVERIFY(k->qrRotationUnsaved());
+    step(QStringLiteral("phones: opened, saving"));
+    QCOMPARE(save(m_app, old), QFile::NoError);
+    QVERIFY(!m_app->doc()->isModified());
+    QCOMPARE(open(m_app, old), QFile::NoError);
+    QCoreApplication::processEvents();
+    k = m_app->doc()->outputRuleKeeper();
+    QCOMPARE(k->spotterShowId(), made);
+    QVERIFY(!m_app->doc()->isModified());
 }
 
 /* File ▸ Collect for Transfer… into @p parent, answering its questions

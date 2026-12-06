@@ -140,6 +140,13 @@ class Doc;
  *   Menu         stop walking (back to the Run map)
  *   sticks, D-pad, A, B, X, LS, RS: Focus this cue's
  *
+ * In Operate the walk is on the cue its list runs and follows it as a GO
+ * from anywhere moves the list (followRunningCue(); never a GO of its
+ * own): a change not kept holds it on its cue until A or B, said once. A
+ * note on the walked cue comes from the phone's Run page -- typed, or said
+ * into the phone keyboard's microphone (addWalkNote()). A layer is said
+ * with the colour it plays: "Layer 2 of 4: Movers, Blue."
+ *
  * The same roles on every pad (an Xbox pad's A is a DualSense's Cross), so a
  * controller slot that moves to another pad keeps the map. Every command
  * goes through ShowControl::run() with RoutePad (docs/design/RUN_COMMANDS.md):
@@ -519,8 +526,10 @@ public:
 
     /** Every hit of the show (a look of a Hits section), in tree order. */
     QList<quint32> allHits() const;
-    /** The hits that may fire now at the narrowest armed place (more than
-     *  one: they share a place and the presses step through them). */
+    /** The hits that may fire now: those assigned to RT where the show is
+     *  (ControlMap::padRtHits(), board Q439), else the armed hits at the
+     *  narrowest armed place (the default). More than one: they share a
+     *  place and the presses step through them. */
     QList<quint32> armedHits() const;
     /** Everything stops (ALL OFF through run()), the arm drops, the state
      *  is Stopped. */
@@ -621,6 +630,24 @@ public:
     /** Mark the walked cue Needs work, or clear the mark: one Show Tree
      *  step (View + B or the laptop's undo takes it back). */
     bool toggleNeedsWork();
+    /** A note on the walked cue, as the phone's Run page sends it while
+     *  the pad walks -- typed, or said into the phone keyboard's
+     *  microphone (WebAccessRun::walkNote()). An open note on the cue, as
+     *  the Notes pane adds one, by @p author (empty: "Phone"): one Show
+     *  Tree step, said and buzzed on the pad. The pad's View + B does not
+     *  take it back (it is not the pad's: the laptop's undo does, see
+     *  setUndoGuard()). @p cueId: the cue the page showed; the walk on
+     *  another cue now (it followed a GO) refuses it, "The walk moved to
+     *  cue 5: note not kept.". False, and @p why, when not walking, moved
+     *  or with nothing to say. */
+    bool addWalkNote(const QString &text, QString *why = nullptr, quint32 cueId = 0xFFFFFFFF,
+                     const QString &author = QString());
+    /** The longest note kept from the walk, characters (the rest is cut). */
+    static constexpr int walkNoteMax() { return 500; }
+    /** followRunningCue() once the event loop comes round (its signals
+     *  come from inside Focus this cue, and from the DMX thread queued);
+     *  also when a held LB or View is let go (the follow waits for it). */
+    void queueFollow();
     /** A pad control while walking, from ProgrammerController's routing
      *  (Focus this cue owns the rest): true when the walking map took it.
      *  @p universe: the line it came on (a pad listed twice reads each
@@ -691,6 +718,14 @@ private:
     void walkStarted();
     void walkEnded();
     bool refuseWalk(const QString &reason, QString *why = nullptr);
+    /** Operate: the walked cue's list went on (a GO from anywhere) -- the
+     *  walk follows it, Focus this cue on the cue now running, never a
+     *  GO of its own. A change not kept holds the walk where it is until
+     *  A keeps it or B lets it go (said once), then it follows; a cue with
+     *  nothing to walk is waited past (said once); nothing running, it
+     *  waits, sending nothing, for the next cue to run. A held LB or View
+     *  (a chord on its way) holds it until let go. */
+    void followRunningCue();
     /** LB let go (or the walk changed): the modifier off, the level said. */
     void releaseModifier();
     QString cueLabel(quint32 cueId) const;
@@ -859,6 +894,7 @@ private:
     bool m_heldNow = false;     ///< the double-GO guard held the command trigger() sent
     bool m_showControlHooked = false;
     bool m_showTreeHooked = false;
+    bool m_controlMapHooked = false;
     /** What the screens were last told of the hit, so hitChanged() goes once. */
     QString m_shownHit;
     QString m_shownArmedHit;
@@ -888,6 +924,14 @@ private:
     bool m_walking = false;
     /** A cue step restarts Focus this cue: its stop is not the walk's. */
     bool m_restarting = false;
+    /** followRunningCue() is waiting for the event loop. */
+    bool m_followQueued = false;
+    /** The running cue the walk was last said to wait for (a change not
+     *  kept, nothing to walk): said once a cue. */
+    quint32 m_followAsked = UINT_MAX;
+    /** The undo stamps of the notes sent from the phone (addWalkNote()):
+     *  the pad's View + B never takes one of them back. */
+    QSet<quint64> m_phoneNoteStamps;
     bool m_solo = false;
     /** The walk's triggers, a line apart (a pad listed twice may send a
      *  trigger digital on one line and analog on the other): each line its

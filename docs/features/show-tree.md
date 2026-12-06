@@ -131,8 +131,10 @@ from the Library lands in the tree right beside it.
 - **Right: the page** for what is selected:
   - **A production** shows whether it is **current**, its **main list**
     and its **timecode** source ([Productions](#productions)).
-  - **A cue list** shows its mode and base cue, **Follow timecode**
-    ([Cues at a timecode](shows.md#cues-at-a-timecode)) and, with song
+  - **A cue list** shows its mode and base cue, **Follow timecode** and
+    where from (**Timecode from**: the incoming timecode or the Show
+    timeline; [Cues at a timecode](shows.md#cues-at-a-timecode),
+    [Cues on the Show timeline](shows.md#cues-on-the-show-timeline)) and, with song
     sections, its **Timecode** row ([Song sections on the
     timecode](#song-sections-on-the-timecode)), **Convert to
     tracking…** and **Detach to Plain Chaser…**.
@@ -151,6 +153,8 @@ from the Library lands in the tree right beside it.
     check box, **Overlapping layers mix**, **Skip**, **Don't move in black
     into this cue**, **At timecode** with **Learn** (the time a list that
     follows timecode plays it; [Cues at a timecode](shows.md#cues-at-a-timecode)),
+    **Timeline** (Play timeline, Stop timeline or Jump to marker as the cue
+    goes on; [Cues on the Show timeline](shows.md#cues-on-the-show-timeline)),
     **Make This a Venue Focus Cue**
     ([A venue focus cue](focus-calls.md#a-venue-focus-cue-pre-show)),
     **Focus This Cue…** ([Focus this cue](refine.md)), includes, fade in /
@@ -774,16 +778,24 @@ the ring, the whole-fixture layer keeps the rest.
 
 ## Setting looks
 
-A layer's page has one row per attribute:
+A layer's page has one row per attribute, in sections. Each section has its
+icon left of its bold title and a band behind its rows (the bands alternate
+a shade apart, in the theme's own colours), so a long effect's settings
+don't run into what follows:
 
-| Attribute | |
-|---|---|
-| Colour | Colours dropped together are colour 1, 2, 3 |
-| Dimmer | |
-| Position | Spread, Grouping and Cross under it when it aims at a line ([Line aims](#line-aims)) |
-| Gobo, Zoom, Focus / Frost / Iris | The **Beam** family, indented; each resolves on its own |
-| Shutter | Shutter and strobe |
-| *kind* effect | One row per effect kind (Colour effect, Position effect…), plus an **Effect** row to add one; under each, what it runs on and each of its settings ([Effects](#effects)) |
+| Section | Icon | |
+|---|---|---|
+| Colour | colour wheel | Colours dropped together are colour 1, 2, 3 |
+| Dimmer | bulb | |
+| Position | arrows | Formation, Spread, Grouping and Cross indented under it when it aims at a line ([Line aims](#line-aims)) |
+| Gobo | gobo | |
+| Beam | a beam | A title row of its own; Zoom and Focus / Frost / Iris indented under it, each resolving on its own |
+| Shutter | iris | Shutter and strobe |
+| *kind* effect | script | One section per effect kind (Colour effect, Position effect…), plus an **Effect** row to add one; indented under each, what it runs on and each of its settings ([Effects](#effects)) |
+
+Over the rows, right under **Play** and **Solo**, the **This cue:** strip
+holds what the layer does in this cue: **Release** (hover it for what it
+does). Play and Solo only preview; what is in the strip is programmed.
 
 Each row shows its value, where it comes from, and four controls:
 
@@ -1240,7 +1252,7 @@ Each cue has a **mode** too, set on its page or by typing it:
 - **Release and Untrack.** Two words end a tracked layer, and they mean
   the same everywhere (menus, tooltips, the command line):
   - **Release** -- the layer plays in *this* cue, then lets go. Tick
-    *Release after this cue* on the layer's page, or right-click the layer
+    **Release** in the **This cue:** strip at the top of the layer's page, or right-click the layer
     (in the tree or the Workbench) → **Release After This Cue**; `release
     Towers` on the command line. On a grey row it makes the layer this
     cue's own first.
@@ -1783,6 +1795,12 @@ work. Select a header for its page:
 - **+ Section**: a new section after the last, its first cue numbered to the
   scheme (**2.0.1**, **300**). Also on the list's page.
 - **Remove Section** (free numbers only): its cues join the section before.
+- **Controls here**: each control that works in the song, as on a cue's
+  and a cue list's page (*Key · F6 · Scene: Wash*; one at the list around
+  it says *(cue list)*). Click one to open it in **File ▸ Control
+  Surfaces… ▸ Control Map**. Hidden when there is none ([Where a trigger
+  works](control-surfaces.md#where-a-trigger-works)). A hit for the song:
+  select its header and **+ Hit**, or drag one onto it.
 
 **+ Cue** numbers to the scheme: with a header selected the new cue goes at
 the section's end (after 1.0.3 → **1.0.4**, never 2.0.1); after a cue it
@@ -1851,7 +1869,8 @@ it. Move the start and the section's cues move with it: one number, not
 every cue.
 
 - **Starts at** (the section's page): where the section starts, typed
-  (hh:mm:ss:ff) or **Learn** (the timecode coming in now). Tick **Later
+  (hh:mm:ss:ff) or **Learn** (the timecode coming in now; in a list on the
+  Show timeline, its playhead while it plays). Tick **Later
   sections follow** before you change it to move every later section, and
   every later cue, by as much: a verse cut short or a chorus made longer.
 - **A cue's time** (its page's **At timecode**) is still typed as the time
@@ -1936,37 +1955,59 @@ production selected, or the only one). It opens a window of its own beside
 the tree; it is a view of the production's cue lists, not another place
 to keep cues.
 
+- **A script per cue list.** Each cue list has a script of its own: the
+  main list calls from the script, a band list from the lyrics or the
+  chart. With two cue lists or more, **Cue List:** at the left of the
+  window picks the one shown (the main list is marked `(main)`, and comes
+  first). The window opens on the cue list selected in the Show Tree (a
+  sub-cue's: its cue's list), else the main list. A list with no script
+  yet opens ready to type into. GO, Follow, **Make Cues…** and **PDF…** are
+  the shown list's. A show saved before scripts were per list opens with
+  its one script on the main list.
+
 - **Get the text in.** **Edit Text** lets you type or paste it; **Import…**
-  reads a plain text or Markdown file (UTF-8). The script is kept with the
-  production in the show file. A production without one has none. Its
+  reads a plain text or Markdown file (UTF-8). The script is kept with its
+  cue list in the show file. A list without one has none. Its
   SCENE and LIGHTING lines can become cues in one go:
   [Cues from the script](#cues-from-the-script).
 - **Place a cue.** Drag a cue from the Show Tree onto a word: its **GO** is
   called there (hold Alt for its **standby**). Or select the words, pick the
-  cue in the box beside **Import…** (it follows the cue selected in the
-  tree) and press **Cue Here** or **Standby Here**; the box then moves to
-  the next cue, so a script is called through from top to bottom. Right-click
-  a line to place a cue there or take a cue off.
+  cue in the box beside **Make Cues…** (it follows the cue selected in the
+  tree; the shown list's cues come first) and press **Cue Here** or
+  **Standby Here**; the box then moves to the next cue, so a script is
+  called through from top to bottom. Right-click a line to place a cue
+  there or take a cue off. Any cue of the production can be called on any
+  of its scripts.
 - **Read the margin.** Each line shows the cues called on it: `STBY 1.0.2
   Chorus`, `GO 1.0.2 Chorus`, with the number and name as the cue has them
-  now (note in the printout). The words a cue is called on are underlined.
+  now (note in the printout). A name too long for the margin is cut short:
+  hold the pointer over it for the whole line and its note. The words a cue
+  is called on are underlined.
   Markdown `#` lines and lines that are a song section's title or name
-  (the production's numbering scheme) are drawn as headings.
+  (the production's numbering scheme) are drawn as headings, also while you
+  type.
 - **The cue stays on its words.** Cues are placed by identity: renumbering
   or moving a cue changes the number in the margin and leaves it on its
   line; deleting the cue removes its marker (undo brings it back). Editing
-  the text moves the markers with their words; a marker on words you rewrite
-  goes to the start of the change.
+  the text moves the markers with their words as you type: the margin keeps
+  the numbers and the standby marks beside the lines they are called on,
+  keystroke by keystroke, and turning **Edit Text** off keeps them there,
+  in one undo step. A line typed in right where a cue is called
+  pushes the cue down with its words; a marker on words you rewrite goes to
+  the start of what you rewrote.
 - **Follow the show.** With **Follow** on, the running cue's line is marked
   green and scrolled into view, and the next standby (the loaded cue, else
-  the next to play) is marked amber. **GO** in the window is the Run tab's
-  GO of the main cue list: it goes through the same GO path as ⌘↩, the pad
-  and show control, with the same guards.
+  the next to play) is marked amber, for the cue list shown. **GO** in the
+  window is the Run tab's GO of that cue list (the main list's script: the
+  main cue list): it goes through the same GO path as ⌘↩, the pad and show
+  control, with the same guards.
 - **Print.** **PDF…** writes the script with its margin as a PDF, in the
   cue sheet's page layout.
 
-The script is saved as a `CallingScript` element of its production, which
-an older build ignores.
+The main list's script is saved as a `CallingScript` element of its
+production, as a production's one script was, so an older build still reads
+it; another list's is saved inside its `CueList`, which an older build
+skips.
 
 ### Cues from the script
 
@@ -1996,9 +2037,9 @@ line under the window counts the ones still to cue.
 - **Lines that have a cue are skipped.** A line where a cue's GO is called
   is shown greyed with that cue and gets no new one, so Make Cues can be
   used again as the script grows.
-- **Made in one step.** The cues go into the cue list picked in the Show
-  Tree (else the production's main list), each called on its line (the
-  margin shows `GO 1.0.3 …`), its note the line's words. One **⌘Z** takes
+- **Made in one step.** The cues go into the cue list whose script is
+  shown (**Cue List:**), each called on its line (the margin shows
+  `GO 1.0.3 …`), its note the line's words. One **⌘Z** takes
   them all back, with the songs' new names and the marks on the script.
 
 ## Notes
@@ -2007,7 +2048,10 @@ Tech notes beside the tree: what you were thinking about a cue, a layer, a
 show, a song section, a production or a palette, with the date, who wrote it and, if you
 like, a snapshot of what you were looking at.
 
-- **The notes pane** is under the cue page. It follows the selection: the
+- **The notes pane** is under the cue page. It is as tall as what it holds:
+  with no notes, its title, one line and the box to add one, so the page
+  above keeps the room; with notes it grows to about six lines, then
+  scrolls. It follows the selection: the
   row selected in the tree, or a palette picked in the Library. Newest
   first, each note says when, who (**Your name** in Show Review, else the
   computer's account) and what. A cue's own note (the **Note** field on its
@@ -2239,6 +2283,8 @@ is always there and calls the same operations as the mouse.
 | `include 0.0.3` | Includes that cue; again, takes it out |
 | `skip 0.0.3` · `skip 0.0.3 thru 0.0.5` · `skip 0.0.3, 0.0.7` · `skip` | **Skips** those cues (none named: the selected one); [Skipping cues](#skipping-cues) |
 | `unskip 0.0.3` · `unskip 0.0.3 thru 0.0.5` · `unskip` | Puts them back: GO plays them again |
+| `timeline play from "Song 1"` · `timeline play "Main Show" from 1:23` · `timeline stop` · `timeline jump Finale` · `timeline none` | What the selected cue does to the Show timeline as it goes on: plays it (from a marker, song or time), stops it, or jumps to a marker and plays on; `none` takes it away ([Cues on the Show timeline](shows.md#cues-on-the-show-timeline)) |
+| `timeline follow` · `timeline follow off` | The selected list follows the Show timeline's playhead (Follow timecode, from the Show timeline), or stops following |
 | `mib on list` · `mib off list` · `mib show list` · `mib` | The list's **Move in black**: on or off whatever the show says, or the show's again; alone, says what it is ([Move in black](#move-in-black)) |
 | `nomib 0.0.3` · `nomib 0.0.3 thru 0.0.5` · `allowmib 0.0.3` | **Don't move in black into** those cues (none named: the selected one); `allowmib` takes it away |
 | `record` | Record as new cue, as the button does (your setting, or it asks) |
@@ -2709,6 +2755,7 @@ called them looks; they open as they were.)
   | It lives | Shown | Armed |
   |---|---|---|
   | under a **cue** (or sub-cue) | a **Hits** row under the cue | while that cue is live |
+  | in a **song** (a section of a list; *a later build*) | in its production's Hits section here | never in this build: a show's song hit is kept as it came, unused; + Hit beside it or a drop onto it means its cue list, and a copy of it (paste, duplicate) is a hit of the list |
   | under a **cue list** | a **Hits** row under the list | while the list runs; with nothing of its production running, while it is the current production's main list |
   | in a **production** | the production's **Hits** section, in its folders | while the production is current (or none is) |
   | at the **top** | **Hits** marked *everywhere*, at the bottom of the tree | always |
@@ -2726,9 +2773,14 @@ called them looks; they open as they were.)
   everywhere**. The header's **+ Hit** (with a hit or a Hits row
   selected), ⇧⌘N and `hit "Stab"` (the production's Hits) work too. The
   first hit of a production makes its Hits section. Name it on its page.
-- **Move it** to change when it fires: drag it onto a cue, a cue list, a
-  production, a **Hits** row or another place's hit; **⌥** copies it
-  there instead. Dragged onto a folder of the production's Hits section,
+- **Move it** to change when it fires: drag it onto a cue, a song's
+  header, a cue list, a production, a **Hits** row or another place's hit;
+  **⌥** copies it there instead. On a song's header it lives in that song:
+  a pad bank, the phone page and VC buttons follow the songs with no
+  paging (a song's hit beats the list's, a cue's beats the song's). A
+  renumber that moves the song takes its hits along; a song that goes
+  (its cues deleted, Numbering set to None) sends them up to its list (its
+  triggers are held instead: see control-surfaces.md). Dragged onto a folder of the production's Hits section,
   it is filed there and is the production's again (only those hits have
   folders). One undo step each. A hit can move to another production's
   cue or list; it goes into that production's Hits section. Delete a cue
@@ -3111,9 +3163,10 @@ Its properties (double-click in Design) choose what it **plays** (the
 current production, or one list — several widgets can each follow a
 different list or production) and its **size**: **Compact** (on now, next,
 GO and Sub GO) or **List** (the whole runner). The old **Cue List**
-widget stays for plain chasers. **Edit → Swap Widget** turns a Cue List
-playing a Show Tree list into a Cue Runner on it, in the same place (and a
-Cue Runner back into a Cue List).
+widget stays for plain chasers. Right-click it → **Swap Widget** turns a
+Cue List playing a Show Tree list into a Cue Runner on it, in the same
+place (and a Cue Runner back into a Cue List); the item is there only on
+those two.
 
 - **The info on top, the buttons under it.** The header is the
   production and list, with small **LIVE** / **DESIGN** and timecode chips

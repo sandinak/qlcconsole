@@ -28,7 +28,7 @@ add_library(${module_name}
     addrgbpanel.cpp addrgbpanel.h addrgbpanel.ui
     app.cpp app.h
     appsettings.cpp appsettings.h
-    controllertestdialog.cpp controllertestdialog.h
+    controllertestpanel.cpp controllertestpanel.h
     mappingcheck.cpp mappingcheck.h
     apputil.cpp apputil.h
     windowspace.cpp windowspace.h
@@ -201,6 +201,7 @@ add_library(${module_name}
     effectfit.cpp effectfit.h
     effectorigin.cpp effectorigin.h
     effectrows.cpp effectrows.h
+    attributesections.cpp attributesections.h
     effectrunsmenu.cpp effectrunsmenu.h
     effectdesigner.cpp effectdesigner.h
     effectspage.cpp effectspage.h
@@ -237,6 +238,7 @@ add_library(${module_name}
     controlsurfacespanel.cpp controlsurfacespanel.h
     surfacesetupdialog.cpp surfacesetupdialog.h
     desksetuppanel.cpp desksetuppanel.h
+    consolejobsoffer.cpp consolejobsoffer.h
     controlsurfaceswindow.cpp controlsurfaceswindow.h
     controlsurfaceboards.cpp controlsurfaceboards.h
     deskchip.cpp deskchip.h
@@ -274,7 +276,7 @@ add_library(${module_name}
     blockingview.cpp blockingview.h
     refinepanel.cpp refinepanel.h
     operatorvoice.cpp operatorvoice.h
-    showtreeworkbench.cpp showtreeplay.cpp showtreenewhere.cpp showtreesections.cpp showtreetimecode.cpp showtreebackwash.cpp showtreenotemarks.cpp showtreesearch.cpp treecuestack.cpp treecuestack.h
+    showtreeworkbench.cpp showtreeplay.cpp showtreenewhere.cpp showtreesections.cpp showtreecontrolshere.cpp showtreetimecode.cpp showtreebackwash.cpp showtreenotemarks.cpp showtreesearch.cpp treecuestack.cpp treecuestack.h
     shownotespane.cpp shownotespane.h shownoteslist.cpp shownoteslist.h
     importsheet.cpp importsheet.h
     showconverter.cpp showconverter.h

@@ -66,6 +66,8 @@
 #include <QVBoxLayout>
 
 #include <functional>
+#include <algorithm>
+#include <QtMath>
 
 #include "../../../engine/test/common/stdprelude.h"
 #include "showlevel.h"
@@ -76,11 +78,13 @@
 #include "refinepanel.h"
 #include "speedmastersfooter.h"
 #include "shownotespane.h"
+#include "attributesections.h"
 #include "speedmasters.h"
 #include "programmingoutline.h"
 #include "monitor.h"
 #include "showtreeview.h"
 #include "showmanager.h"
+#include "mainbar.h"
 #undef protected
 #undef private
 
@@ -116,7 +120,7 @@
 #include "chasereditor.h"
 #include "collectioneditor.h"
 #include "connectioneditor.h"
-#include "controllertestdialog.h"
+#include "controllertestpanel.h"
 #include "surfacesetupdialog.h"
 #include "controlmappanel.h"
 #include "createfixturegroup.h"
@@ -1086,7 +1090,7 @@ QList<Screen> screens()
                 return new DmxMonitorWindow(docOf(app));
             })
          << screen(QStringLiteral("Controller test"), [](App *app) -> QWidget * {
-                return new ControllerTestDialog(docOf(app));
+                return new ControllerTestPanel(docOf(app));
             })
          << screen(QStringLiteral("Controller setup"), [](App *app) -> QWidget * {
                 return new SurfaceSetupDialog(docOf(app));
@@ -1452,6 +1456,265 @@ void LayoutSanity_Test::theShowTreeShowsCueNamesWithFreshSettings()
     }
     m_app->resize(1280, 800);
     settle();
+}
+
+namespace
+{
+/* WCAG relative luminance and contrast. */
+double luminance(QRgb c)
+{
+    auto lin = [](int v) {
+        const double s = v / 255.0;
+        return s <= 0.03928 ? s / 12.92 : qPow((s + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * lin(qRed(c)) + 0.7152 * lin(qGreen(c)) + 0.0722 * lin(qBlue(c));
+}
+
+double contrast(QRgb a, QRgb b)
+{
+    const double la = luminance(a), lb = luminance(b);
+    return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
+}
+
+bool closeTo(QRgb a, QRgb b, int tol = 3)
+{
+    return qAbs(qRed(a) - qRed(b)) <= tol && qAbs(qGreen(a) - qGreen(b)) <= tol
+           && qAbs(qBlue(a) - qBlue(b)) <= tol;
+}
+} // namespace
+
+void LayoutSanity_Test::theLayerPageShowsItsSections()
+{
+    using namespace AttributeSections;
+    Doc *doc = m_app->doc();
+    ShowTreeController *st = doc->showTree();
+    ShowTreeView *view = ShowTreeView::instance();
+    QVERIFY(view != nullptr);
+    const int oldTheme = m_app->theme();
+    // Docking the layer selects its fixtures: put back what was selected (the footer test reads it).
+    const QList<quint32> oldSelection = doc->programmerSelection();
+
+    // A layer with a value in most sections and an effect.
+    QLCPalette *fx = new QLCPalette(QLCPalette::Effect, doc);
+    fx->setName(QStringLiteral("Sections Chase"));
+    doc->addPalette(fx);
+    const quint32 prod = st->addProduction(QStringLiteral("Sections"));
+    const quint32 list = st->addCueList(prod, QStringLiteral("Sections"));
+    const quint32 cue = st->addCue(list, -1, QStringLiteral("Every section"));
+    ShowTree::Target t;
+    if (!doc->fixtureGroups().isEmpty())
+        t.groups << doc->fixtureGroups().first()->id();
+    else
+        t.fixtures = someFixtures(doc);
+    const quint32 layer = st->addLayer(cue, t);
+    QVERIFY(layer != ShowTree::invalidId());
+    for (const quint32 pid : { paletteOf(doc, QLCPalette::Color), paletteOf(doc, QLCPalette::Dimmer),
+                               paletteOf(doc, QLCPalette::PanTilt), paletteOf(doc, QLCPalette::Shutter), fx->id() })
+        QVERIFY(st->setLayerLook(cue, layer, st->lookForPalette(pid)));
+    auto cleanup = qScopeGuard([&]() {
+        if (view->isWorkbenchDocked())
+            view->closeWorkbench();
+        st->removeProduction(prod);
+        doc->deletePalette(fx->id());
+        m_app->setTheme(oldTheme);
+        doc->setProgrammerSelection(oldSelection);
+        m_app->resize(1280, 800);
+        settle();
+        doc->resetModified();
+    });
+
+    const QStringList want = { QStringLiteral("colour"), QStringLiteral("dimmer"), QStringLiteral("position"),
+                               QStringLiteral("gobo"), QStringLiteral("beam"), QStringLiteral("shutter"),
+                               QStringLiteral("effect") };
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    settle();
+    // The page's sections, top to bottom, as they show.
+    auto sections = [](QWidget *page) {
+        QList<QWidget *> out;
+        for (QWidget *w : page->findChildren<QWidget *>())
+            if (w->objectName().startsWith(QLatin1String("stSection:")) && w->isVisibleTo(page))
+                out << w;
+        std::sort(out.begin(), out.end(), [](QWidget *a, QWidget *b) {
+            return a->mapTo(a->window(), QPoint()).y() < b->mapTo(b->window(), QPoint()).y();
+        });
+        return out;
+    };
+    QList<QWidget *> cells;
+    auto checkSections = [&](QWidget *page, const QString &where) {
+        cells = sections(page);
+        QVERIFY2(!cells.isEmpty(), qPrintable(where + ": no sections"));
+        QStringList kinds;
+        for (QWidget *c : cells)
+            kinds << c->property("sectionKind").toString();
+        for (const QString &k : want)
+            QVERIFY2(kinds.contains(k), qPrintable(where + ": no " + k + " section in " + kinds.join(',')));
+        QWidget *host = cells.first()->parentWidget();
+        const QImage img = host->grab().toImage();
+        const qreal dpr = img.devicePixelRatio();
+        QRgb previous = 0;
+        for (int i = 0; i < cells.size(); ++i)
+        {
+            QWidget *c = cells.at(i);
+            const QString what = where + " " + c->objectName();
+            // Its icon, left of its bold title.
+            QWidget *icon = c->findChild<QWidget *>(QStringLiteral("stSectionIcon"));
+            QLabel *title = c->findChild<QLabel *>();
+            QVERIFY2(icon != nullptr && title != nullptr, qPrintable(what + ": no icon or title"));
+            QVERIFY2(icon->property("hasIcon").toBool() && icon->isVisibleTo(page), qPrintable(what + ": no icon"));
+            QVERIFY2(icon->geometry().right() < title->geometry().left(), qPrintable(what + ": icon not left of title"));
+            QVERIFY2(title->font().bold(), qPrintable(what + ": title not bold"));
+            QVERIFY2(!title->text().isEmpty() && !title->text().startsWith(QLatin1Char(' ')),
+                     qPrintable(what + ": title \"" + title->text() + "\""));
+            // The icon is drawn (not a blank square).
+            const QImage ic = icon->grab().toImage();
+            int inked = 0;
+            for (int y = 0; y < ic.height(); ++y)
+                for (int x = 0; x < ic.width(); ++x)
+                    if (!closeTo(ic.pixel(x, y), host->palette().color(QPalette::Window).rgb(), 8))
+                        ++inked;
+            QVERIFY2(inked > ic.width() * ic.height() / 10, qPrintable(what + ": the icon is blank"));
+            // Its band behind it: the colour its index says, a step off the page.
+            const int band = c->property("sectionBand").toInt();
+            const QColor expect = bandColour(host->palette(), band);
+            const QPoint at = c->mapTo(host, QPoint(-2, c->height() / 2));
+            const QRgb got = img.pixel(qRound(at.x() * dpr), qRound(at.y() * dpr));
+            QVERIFY2(closeTo(got, expect.rgb()),
+                     qPrintable(QStringLiteral("%1: band %2 is %3, not %4").arg(what).arg(band)
+                                    .arg(QColor(got).name(), expect.name())));
+            QVERIFY2(got != host->palette().color(QPalette::Window).rgb(), qPrintable(what + ": no band"));
+            if (i > 0)
+                QVERIFY2(got != previous, qPrintable(what + ": the same band as the section above"));
+            previous = got;
+            // The text reads on it (WCAG AA), the grey of carried-in values about as well as on the page.
+            const QPalette pal = host->palette();
+            const double text = contrast(pal.color(QPalette::WindowText).rgb(), got);
+            QVERIFY2(text >= 4.5, qPrintable(QStringLiteral("%1: text contrast %2").arg(what).arg(text)));
+            const QRgb grey = pal.color(QPalette::Disabled, QPalette::Text).rgb();
+            const double onBand = contrast(grey, got), onPage = contrast(grey, pal.color(QPalette::Window).rgb());
+            QVERIFY2(onBand >= onPage * 0.75 || onBand >= 3.0,
+                     qPrintable(QStringLiteral("%1: grey contrast %2 (page %3)").arg(what).arg(onBand).arg(onPage)));
+        }
+        // A child row (Zoom under Beam) is inset past its section's title.
+        QLabel *zoom = nullptr;
+        for (QLabel *l : host->findChildren<QLabel *>())
+            if (l->text() == QLatin1String("Zoom") && l->isVisibleTo(page))
+                zoom = l;
+        QVERIFY2(zoom != nullptr && zoom->property("sectionChild").toBool() && zoom->indent() >= childIndent(),
+                 qPrintable(where + ": Zoom is not inset under Beam"));
+    };
+
+    for (const int theme : { int(App::ThemeDefault), int(App::ThemeVSCodeDark) })
+    {
+        m_app->setTheme(theme);
+        const QString themeName = theme == App::ThemeDefault ? QStringLiteral("light") : QStringLiteral("dark");
+        for (const QSize &z : { QSize(1280, 800), QSize(1470, 956), QSize(1920, 1080) })
+        {
+            const QString where = QStringLiteral("%1 %2x%3").arg(themeName).arg(z.width()).arg(z.height());
+            m_app->resize(z);
+            m_app->switchToTabContaining(view);
+            QVERIFY(view->selectNode(layer, cue));
+            settle();
+            QTest::qWait(50);
+            settle();
+            // The shots first: a failure below still leaves them to look at.
+            if (!shots.isEmpty())
+            {
+                QDir().mkpath(shots);
+                m_app->grab().save(QStringLiteral("%1/layerpage-%2-%3x%4.png").arg(shots, themeName)
+                                       .arg(z.width()).arg(z.height()));
+            }
+            QWidget *page = view->findChild<QWidget *>(QStringLiteral("stLayerPage"));
+            QVERIFY(page != nullptr && page->isVisible());
+            checkSections(page, where);
+            if (QTest::currentTestFailed())
+                return;
+
+            // Release: "This cue", right under Play / Solo, above the layer's title.
+            QWidget *rig = page->findChild<QWidget *>(QStringLiteral("stLayerRig"));
+            QWidget *strip = page->findChild<QWidget *>(QStringLiteral("stLayerThisCue"));
+            QCheckBox *release = page->findChild<QCheckBox *>(QStringLiteral("stLayerRelease"));
+            QVERIFY(rig != nullptr && strip != nullptr && release != nullptr);
+            QVERIFY2(strip->isVisible() && release->isVisible() && release->parentWidget() == strip,
+                     qPrintable(where + ": Release is not in the This cue strip"));
+            QCOMPARE(release->text(), QStringLiteral("Release"));
+            QVERIFY(release->toolTip().contains(QStringLiteral("Release after this cue")));
+            QVERIFY2(rig->isVisible() && strip->y() >= rig->geometry().bottom()
+                         && strip->y() - rig->geometry().bottom() <= 12,
+                     qPrintable(QStringLiteral("%1: the strip is at %2, Play / Solo end at %3")
+                                    .arg(where).arg(strip->y()).arg(rig->geometry().bottom())));
+            const QImage stripImg = strip->grab().toImage();
+            const QRgb stripBg = stripImg.pixel(qRound(4 * stripImg.devicePixelRatio()), stripImg.height() / 2);
+            QVERIFY2(closeTo(stripBg, bandColour(strip->palette(), 0).rgb()), qPrintable(where + ": the strip has no band"));
+
+            /* Its links ("Steps (12)", "Make reusable…") read on the page and
+               in a field (WCAG AA) and are drawn in the theme's Link colour,
+               after a theme change too -- the dark themes had kept a dark blue. */
+            {
+                const QPalette app = QApplication::palette();
+                const QColor link = app.color(QPalette::Link);
+                const double onWindow = contrast(link.rgb(), app.color(QPalette::Window).rgb());
+                const double onBase = contrast(link.rgb(), app.color(QPalette::Base).rgb());
+                QVERIFY2(onWindow >= 4.5 && onBase >= 4.5,
+                         qPrintable(QStringLiteral("%1: link %2 contrast %3 on the page, %4 in a field")
+                                        .arg(where, link.name()).arg(onWindow).arg(onBase)));
+                QLabel *contents = page->findChild<QLabel *>(QStringLiteral("stLayerContents"));
+                QVERIFY(contents != nullptr && contents->isVisible() && contents->text().contains(QLatin1String("<a ")));
+                // Its underline is a line of the link's own colour.
+                const QImage li = contents->grab().toImage();
+                int linkPixels = 0;
+                for (int y = 0; y < li.height(); ++y)
+                    for (int x = 0; x < li.width(); ++x)
+                        if (closeTo(li.pixel(x, y), link.rgb(), 6))
+                            ++linkPixels;
+                QVERIFY2(linkPixels >= 6, qPrintable(QStringLiteral("%1: the layer's links are not drawn in %2")
+                                                         .arg(where, link.name())));
+            }
+
+            // Notes, none: the header, the one "No notes yet" line, the add box.
+            ShowNotesPane *notes = view->notesPane();
+            QLabel *nTitle = notes->findChild<QLabel *>(QStringLiteral("stNotesTitle"));
+            QLabel *nEmpty = notes->findChild<QLabel *>(QStringLiteral("stNotesEmpty"));
+            QWidget *nInput = notes->findChild<QWidget *>(QStringLiteral("stNoteInput"));
+            QVERIFY(nTitle != nullptr && nEmpty != nullptr && nInput != nullptr);
+            QVERIFY2(nEmpty->isVisible(), qPrintable(where + ": no \"No notes yet\" line"));
+            const int top = nTitle->mapTo(notes, QPoint(0, nTitle->height())).y();
+            const int box = nInput->mapTo(notes, QPoint()).y();
+            const int line = notes->fontMetrics().lineSpacing();
+            const int gap = box - top - nEmpty->height();
+            QVERIFY2(gap <= line, qPrintable(QStringLiteral("%1: %2 px between the notes' header and the add box "
+                                                            "past the \"No notes yet\" line (a line is %3)")
+                                                 .arg(where).arg(gap).arg(line)));
+
+            // His screen and up: the rows through the effect without scrolling.
+            QScrollArea *scroll = nullptr;
+            for (QWidget *w = cells.first()->parentWidget(); w != nullptr && scroll == nullptr; w = w->parentWidget())
+                scroll = qobject_cast<QScrollArea *>(w);
+            QVERIFY(scroll != nullptr);
+            QWidget *last = cells.last();
+            const int lastBottom = last->mapTo(scroll->viewport(), QPoint(0, last->height())).y();
+            qInfo().noquote() << "sections" << where << "viewport" << scroll->viewport()->height()
+                              << "effect title ends at" << lastBottom << "notes" << notes->height();
+            if (z.height() >= 956)
+                QVERIFY2(lastBottom <= scroll->viewport()->height(),
+                         qPrintable(QStringLiteral("%1: the effect's row ends at %2, the rows show %3")
+                                        .arg(where).arg(lastBottom).arg(scroll->viewport()->height())));
+
+            // Lent to the Workbench: the same sections there.
+            QVERIFY(view->openInWorkbench(cue, layer));
+            settle();
+            QTest::qWait(50);
+            settle();
+            if (!shots.isEmpty())
+                m_app->grab().save(QStringLiteral("%1/workbench-%2-%3x%4.png").arg(shots, themeName)
+                                       .arg(z.width()).arg(z.height()));
+            QVERIFY2(page->isVisible(), qPrintable(where + ": the layer page is not in the Workbench"));
+            checkSections(page, where + " (Workbench)");
+            if (QTest::currentTestFailed())
+                return;
+            view->closeWorkbench();
+            settle();
+        }
+    }
 }
 
 void LayoutSanity_Test::aLongBuildBarReplyWrapsAndLeavesTheLine()
@@ -2026,7 +2289,7 @@ void LayoutSanity_Test::theTimelineTransportStaysOnTheBar()
     {
         sm->setFollowTimecode(following);
         QCOMPARE(show->timecodeFollow(), following);
-        for (const QSize &z : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        for (const QSize &z : { QSize(1024, 640), QSize(1280, 800), QSize(1440, 900), QSize(1470, 956), QSize(1920, 1080) })
         {
             m_app->resize(z);
             settle();
@@ -2038,9 +2301,27 @@ void LayoutSanity_Test::theTimelineTransportStaysOnTheBar()
             for (const char *n : names)
             {
                 QWidget *w = nullptr;
+                bool folded = false;
                 for (QWidget *c : m_app->findChildren<QWidget *>(QString::fromLatin1(n)))
+                {
                     if (c->isVisible())
                         w = c;
+                    else if (c->parentWidget() != nullptr
+                             && c->parentWidget()->objectName() == QLatin1String("transportMorePanel"))
+                        folded = true;      // in the row's ⋯ menu
+                }
+                if (w == nullptr && folded)
+                {
+                    // Only the lower-use ones fold, and the ⋯ is on the bar to say so.
+                    QVERIFY2(QByteArray(n) == "transportCycleA" || QByteArray(n) == "transportCycleB"
+                                 || QByteArray(n) == "transportClick" || QByteArray(n) == "transportSnap"
+                                 || QByteArray(n) == "transportCycle" || QByteArray(n) == "transportCountIn",
+                             qPrintable(QStringLiteral("%1: \"%2\" folded into the ⋯").arg(at, QLatin1String(n))));
+                    QVERIFY2(sm->m_moreButton->isVisible(), qPrintable(at + ": folded with no ⋯ button"));
+                    QVERIFY2(z.width() < 1280 || (QByteArray(n) != "transportCycle" && QByteArray(n) != "transportCountIn"),
+                             qPrintable(QStringLiteral("%1: \"%2\" is folded away at 1280 or more").arg(at, QLatin1String(n))));
+                    continue;
+                }
                 QVERIFY2(w != nullptr, qPrintable(QStringLiteral("%1: \"%2\" is not on the bar").arg(at, QLatin1String(n))));
                 // Snap is editing, not the transport: it works while following.
                 QVERIFY2(w->isEnabled() != following || qstrcmp(n, "transportSnap") == 0,
@@ -2048,22 +2329,44 @@ void LayoutSanity_Test::theTimelineTransportStaysOnTheBar()
                                     following ? QStringLiteral("is not greyed") : QStringLiteral("is greyed"))));
                 controls << w;
             }
+            // Whatever the width, the clock, To Start and Play are on the bar, never in the ».
+            for (const char *n : { "transportStart", "transportPlay" })
+            {
+                QWidget *w = m_app->findChild<QWidget *>(QString::fromLatin1(n));
+                QVERIFY2(w != nullptr && w->isVisible() && w->parentWidget() != sm->m_morePanel,
+                         qPrintable(at + ": " + n + " is not on the bar"));
+                QToolBar *tb = sm->m_toolbar;
+                QVERIFY2(tb->rect().contains(QRect(w->mapTo(tb, QPoint(0, 0)), w->size())),
+                         qPrintable(at + ": " + n + " is cut or folded into the »"));
+            }
+            // From 1280 wide up the transport is on the top bar's line, never a row of its own.
+            if (z.width() >= 1280)
+            {
+                QVERIFY2(!sm->m_bottomToolbar->isVisible(), qPrintable(at + ": a second row"));
+                QWidget *play = m_app->findChild<QWidget *>(QStringLiteral("transportPlay"));
+                QVERIFY2(play != nullptr && play->isVisible(), qPrintable(at + ": Play is not visible"));
+                QVERIFY2(m_app->m_mainBar->isAncestorOf(play), qPrintable(at + ": Play is not on the top bar"));
+            }
             QToolBar *bar = nullptr;
             for (QWidget *p = controls.first()->parentWidget(); p != nullptr && bar == nullptr; p = p->parentWidget())
                 bar = qobject_cast<QToolBar *>(p);
             QVERIFY2(bar != nullptr, "the transport is not on a toolbar");
             // The clock is in the transport's panel.
-            QVERIFY2(sm->m_timeLabel->isVisible() && sm->m_timeLabel->parentWidget() == controls.first()->parentWidget(),
+            QVERIFY2(sm->m_timeLabel->isVisible() && sm->m_timeLabel->parentWidget() == sm->m_transportManualWidget,
                      qPrintable(at + ": the clock is not with the transport"));
             // The offset setup says what it is set to (UX review): in full on a wide window.
-            if (following && z.width() >= 1440)
+            if (following && z.width() >= 1920)
                 QVERIFY2(sm->m_tcOffsetButton->isVisible()
                              && sm->m_tcOffsetButton->text().startsWith(QStringLiteral("Timeline 0 = ")),
                          qPrintable(at + ": the timecode offset reads " + sm->m_tcOffsetButton->text()));
             qInfo("%s: the transport is on %s (compaction %d)", qPrintable(at),
-                  bar == sm->m_toolbar ? "the clock's row" : "a row of its own", sm->m_transportFitLevel);
+                  bar == sm->m_toolbar ? "the clock's row" : "?", sm->m_transportFitLevel);
             for (QWidget *w : controls)
             {
+                // 1280 is the floor for the transport staying whole on the bar; below it the
+                // tab's own » takes what does not fit (it no longer makes a row of its own).
+                if (z.width() < 1280)
+                    continue;
                 const QRect onBar(w->mapTo(bar, QPoint(0, 0)), w->size());
                 QVERIFY2(bar->rect().contains(onBar),
                          qPrintable(QStringLiteral("%1: \"%2\" is cut or folded into the »").arg(at, w->objectName())));
@@ -2087,6 +2390,57 @@ void LayoutSanity_Test::theTimelineTransportStaysOnTheBar()
     sm->setFollowTimecode(false);
     m_app->resize(1280, 800);
     settle();
+}
+
+void LayoutSanity_Test::everyTabsToolsStayOnTheTopBarLineAt1470x956()
+{
+    /* A 13" MacBook Air's default (1470x956), and the 1280 floor: whatever a
+       tab lends the main window's top bar sits on its one line, inside it.
+       A tab short of room folds into its own » or ⋯, never a second row. */
+    m_app->setWorkspaceView(App::EverythingView, false);
+    settle();
+    QStringList bad;
+    for (const QSize &z : { QSize(1280, 800), QSize(1470, 956) })
+    {
+        m_app->resize(z);
+        settle();
+        for (int i = 0; i < m_app->m_tab->count(); ++i)
+        {
+            m_app->m_tab->setCurrentIndex(i);
+            settle();
+            QTest::qWait(50);
+            settle();
+            QWidget *page = m_app->m_tab->currentWidget();
+            QWidget *tools = MainBar::tabTools(page);
+            if (tools == nullptr || !tools->isVisible())
+                continue;
+            const QString what = QStringLiteral("%1x%2 %3").arg(z.width()).arg(z.height())
+                                     .arg(m_app->m_tab->tabBar()->tabData(i).toString());
+            if (!m_app->m_mainBar->isAncestorOf(tools))
+            {
+                bad << what + ": the tools are not on the top bar";
+                continue;
+            }
+            const QRect r(tools->mapTo(m_app->m_mainBar, QPoint(0, 0)), tools->size());
+            if (!m_app->m_mainBar->rect().contains(r))
+                bad << what + QStringLiteral(": the tools stick out of the top bar (%1,%2 %3x%4 in %5x%6)")
+                           .arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height())
+                           .arg(m_app->m_mainBar->width()).arg(m_app->m_mainBar->height());
+            if (tools->height() > 2 * QFontMetrics(tools->font()).height() + 30)
+                bad << what + QStringLiteral(": the tools are %1 high: a second row?").arg(tools->height());
+            if (ShowManager *sm = qobject_cast<ShowManager *>(page))
+                if (sm->m_bottomToolbar->isVisible())
+                    bad << what + ": the transport has a row of its own";
+            const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+            if (!shots.isEmpty())
+                m_app->m_mainBar->grab().save(QDir(shots).filePath(QStringLiteral("topbar-%1-%2x%3.png")
+                    .arg(m_app->m_tab->tabBar()->tabData(i).toString().simplified().replace(QLatin1Char(' '), QLatin1Char('_')))
+                    .arg(z.width()).arg(z.height())));
+        }
+    }
+    m_app->resize(1280, 800);
+    settle();
+    QVERIFY2(bad.isEmpty(), qPrintable(bad.join(QStringLiteral("\n"))));
 }
 
 void LayoutSanity_Test::smallThingsStayReadable()

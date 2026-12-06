@@ -31,7 +31,9 @@ network. The Wi-Fi only carries small control messages.
   wide or more held sideways (the Deck), it is in two columns: the cues on
   the left, GO on the right.
   In Design it also has **BLIND**, **SOLO** and the arrows either side of
-  SOLO (see [Blind and Solo](#blind-and-solo)). In a Teaching show it
+  SOLO (see [Blind and Solo](#blind-and-solo)). While the console's pad
+  walks the show it has a note box for the cue being walked (see [A note
+  from the walk](#a-note-from-the-walk)). In a Teaching show it
   shows a blue **TEACHING** chip and a line saying what the instructor's
   settings hold (see [How it stays safe](#how-it-stays-safe)).
 
@@ -76,7 +78,7 @@ arm and disarm, the left trigger is the safety, the right trigger the hit)
 | Armed, hold LT + B | Back |
 | Armed, hold LT + X | Sub GO |
 | Armed, hold LT + Y | Sub Back |
-| Armed, pull RT | Fire the armed hit (named under ARMED: **Hit ▸ Breathe**) |
+| Armed, pull RT | Fire the armed hit (named under ARMED: **Hit ▸ Breathe**), or the hit put on RT where the show is ([Put a hit on RT](show-control.md#put-a-hit-on-rt)) |
 | LB + RB + LT + RT | Emergency stop: everything off (the page says EMERGENCY STOP). The page says SENDING STOP until the console answers that it is done, then EMERGENCY STOP. The stop goes even with **Allow GO from the phone Run page** off, and needs no PIN: a page that has not been given the show's PIN still stops it. With the connection gone or the stop refused it says STOP NOT SENT and why (STOP NOT CONFIRMED when no answer came): stop from the laptop |
 | Armed, hold LT + View | Solo: the first layer of the cue in the preview, or the whole cue again |
 | Armed, hold LT + D-pad right / left | Solo the next / previous layer |
@@ -137,6 +139,30 @@ appear on the page only in Design.
   **‹** and **›** step through the layers. The button names the soloed
   layer (**SOLO: USTs**). With no cue in the preview, SOLO is greyed.
   Picking another cue on the console ends the solo, as it does there.
+
+## A note from the walk
+
+While the console's game controller [walks the
+show](show-control.md#walk-the-show-from-the-stage), the Run page shows
+**Walking cue** with the cue's number and name, a box and a **NOTE**
+button. Type what needs doing, or tap the microphone on the phone's
+keyboard and say it, then tap **NOTE** (or press Return).
+
+- The note goes on the cue being walked, as an open note in its Notes
+  pane, so the cue is marked **Needs work**. The page says *Note kept on
+  the cue.*, and on the console the voice says it and the pad buzzes.
+- A note changes no output, so it does not need **Allow GO from the
+  phone Run page**: it works with that off. It does need a show PIN:
+  without one the box says *Set a show PIN (File ▸ Show Settings…) to
+  send notes.*, and NOTE is greyed until the page has been given the PIN.
+- The note is about the cue the page showed: if the walk followed a GO
+  before you sent it, it is not kept (*The walk moved to cue 6: note not
+  kept.*) and the text stays in the box.
+- In the Notes pane it is by **Phone**. The pad's View + B does not take
+  it back; undo on the laptop does.
+- One note a second, up to 500 characters. When the pad is not walking
+  (Menu ended it), the box goes. A note sent as the walk ended is not
+  kept, and the page says so.
 
 ## Setting up
 
@@ -485,7 +511,8 @@ for and note each result.
    standard". Each box lights while its control is down. A trigger shows
    how far it is pulled, and the stick bars follow the sticks. Take a
    screenshot. Menu closes the test. To check the pad's mapping on the
-   console as well, press **Check Mapping** in its Controller Test
+   console as well, press **Check Mapping** in its test (File ▸ Control
+   Surfaces… ▸ Boards, its row, **Test This Controller**)
    (see [Controller test](lighting-studio.md#controller-test)) and follow
    the prompts: *Expected:* every control ticks ✓ and the summary says
    "20 of 20 match"; copy the log if one reads wrong.

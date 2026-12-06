@@ -35,6 +35,8 @@
 #include "monitorproperties.h"
 #include "stagetarget.h"
 #include "paletteops.h"
+#include "timelinecues.h"
+#include "show.h"
 #include "doc.h"
 #include <QUrl>
 #include <QVector>
@@ -61,6 +63,7 @@ QString ShowTreeCommand::grammar()
               "cue look colour Red · Steps effect Sinelon colour Red · gobo none · release Towers · untrack Towers · "
               "name \"Hero\" · T1-CW … (a fixture) · function Haze · include 0.0.3 · skip 0.0.3 [thru 0.0.5] · unskip · "
               "mib on|off|show list · nomib 0.0.3 · allowmib · textcolour red [list | 0.0.3] · "
+              "timeline play from \"Song 1\" | stop | jump Finale · "
               "record [selected|running|lit] · list \"name\" · dup · reusable · use BackStage · unlink · "
               "sub of 4 · inline · detach [list] · convert [apply] · undo — Tab completes every word "
               "(again: the next), ↑ recalls");
@@ -250,6 +253,15 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
         add("allowmib", "tracking", "allowmib [<cue> [thru <cue>]] [, <cue>…]",
             "Takes \"Don't move in black into this cue\" away again: the cue follows its list and the show.",
             { "allowmib", "allowmib 0.0.3" }, { "nomib", "mib" });
+        add("timeline", "tracking", "timeline play [\"<show>\"] [from <marker | song | time>] | timeline stop | "
+            "timeline jump <marker | song | time> | timeline none | timeline follow [off]",
+            "What the selected cue does to the Show timeline as it goes on: play it (from a marker, a song or "
+            "a time; the Shows tab's count-in when one is set), stop it, or jump its playhead to a marker and "
+            "play on (a stopped timeline plays from there). none takes it away. timeline follow: the selected "
+            "list follows the Show timeline -- its cues with a time go on as the playhead reaches them, the "
+            "others wait for GO; follow off: it stops following.",
+            { "timeline play from \"Song 1\"", "timeline play \"Main Show\" from 1:23", "timeline stop",
+              "timeline jump Finale", "timeline none", "timeline follow" }, { "skip", "mib" });
         add("textcolour", "build", "textcolour <colour>|#rrggbb|none [list | <cue> [thru <cue>] [, <cue>…]]",
             "The colour a cue's text is shown in -- the tree, the Run tab, the VC Cue Runner and Cue List -- "
             "for the cues named (the selected one when none is), or with list for the whole cue list (a "
@@ -463,6 +475,7 @@ bool ShowTreeCommand::showTreeOnlyWord(const QString &word)
     static const QStringList only {
         "production", "main", "sub", "inline", "follow", "subgo", "list", "cue", "track", "block", "cueonly", "cue-only",
         "default", "base", "release", "untrack", "skip", "unskip", "mib", "nomib", "allowmib", "textcolour", "textcolor", "include",
+        "timeline",
         "record", "dup", "copy", "paste", "cut", "reusable", "use", "unlink", "detach", "convert", "hit", "look",
         "vcpage", "adopt", "wb", "workbench", "name", "function", "fn", "new", "go" };
     return only.contains(word.toLower());
@@ -2006,6 +2019,120 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                              : tr("%1: moves in black as its list does").arg(n);
         res.keepSelection = true;
     }
+    else if (w0 == QLatin1String("timeline"))
+    {
+        /* timeline play ["<show>"] [from <place>] | stop | jump <place> |
+           none | follow [off]: the selected cue's timeline action (main
+           cues), or the list following the Show timeline. One undo step. */
+        r.word();
+        const QString what = r.word().toLower();
+        const CueList *target = list->isSubCues() ? m_st->listOfCue(list->subOf) : list;
+        const Cue *c = m_st->cue(ctx.cue);
+        const QString usage = tr("timeline play [\"<show>\"] [from <marker>] · timeline stop · timeline jump <marker> · "
+                                 "timeline none · timeline follow [off]");
+        auto unquote = [](QString t) {
+            t = t.trimmed();
+            if (t.length() >= 2 && t.startsWith(QLatin1Char('"')) && t.endsWith(QLatin1Char('"')))
+                t = t.mid(1, t.length() - 2).trimmed();
+            return t;
+        };
+        if (what == QLatin1String("follow"))
+        {
+            const QString off = r.word().toLower();
+            if (target == nullptr || target->looks || !r.atEnd()
+                || (!off.isEmpty() && off != QLatin1String("off") && off != QLatin1String("on")))
+                error = target == nullptr || target->looks ? tr("A Hits section has no timeline.") : usage;
+            else if (off == QLatin1String("off"))
+            {
+                if (!m_st->setListFollowTimecode(target->id, false))
+                    res.message = tr("%1 already waits for GO").arg(target->name);
+                else
+                    res.message = tr("%1: every cue waits for GO").arg(target->name);
+            }
+            else
+            {
+                const bool clock = m_st->setListTimecodeClock(target->id, TimecodeClock::Timeline);
+                const bool follow = m_st->setListFollowTimecode(target->id, true);
+                res.message = clock || follow ? tr("%1 follows the Show timeline: cues with a time go on at it")
+                                                .arg(target->name)
+                                              : tr("%1 already follows the Show timeline").arg(target->name);
+            }
+        }
+        else if (what != QLatin1String("play") && what != QLatin1String("stop") && what != QLatin1String("jump")
+                 && what != QLatin1String("none") && what != QLatin1String("clear"))
+            error = usage;
+        else if (c == nullptr || list->looks || list->isSubCues())
+            error = list->looks ? tr("A hit has no timeline action.")
+                  : list->isSubCues() ? tr("A sub-cue has no timeline action: give it to its cue.")
+                                      : tr("Select a cue first.");
+        else if (what == QLatin1String("stop") || what == QLatin1String("none") || what == QLatin1String("clear"))
+        {
+            const bool stop = what == QLatin1String("stop");
+            if (!r.atEnd())
+                error = usage;
+            else if (!m_st->setCueTimelineAction(c->id, stop ? TimelineAction::Stop : TimelineAction::None))
+                res.message = stop ? tr("already stops the timeline") : tr("no timeline action");
+            else
+                res.message = stop ? tr("cue %1 stops the timeline").arg(m_st->cueNumber(*list, list->indexOf(c->id)))
+                                   : tr("cue %1: no timeline action").arg(m_st->cueNumber(*list, list->indexOf(c->id)));
+        }
+        else
+        {
+            const bool play = what == QLatin1String("play");
+            QString rest = r.src.mid(r.i).trimmed();
+            r.i = int(r.src.length());
+            if (!play && rest.startsWith(QLatin1String("to "), Qt::CaseInsensitive))
+                rest = rest.mid(3).trimmed();
+            // play ["<show>"] [from <place>]: a Show by name first.
+            quint32 showId = invalidId();
+            QString place = rest;
+            if (play)
+            {
+                static const QRegularExpression fromWord(QStringLiteral("(^|\\s)from(\\s|$)"),
+                                                         QRegularExpression::CaseInsensitiveOption);
+                const QRegularExpressionMatch m = fromWord.match(rest);
+                const QString head = unquote(m.hasMatch() ? rest.left(m.capturedStart()) : rest);
+                place = m.hasMatch() ? rest.mid(m.capturedEnd()) : QString();
+                if (!head.isEmpty())
+                {
+                    for (Function *f : m_doc->functionsByType(Function::ShowType))
+                        if (f->name().compare(head, Qt::CaseInsensitive) == 0)
+                            showId = f->id();
+                    // Not a Show: `timeline play Song 1` is a place.
+                    if (showId == invalidId() && !m.hasMatch())
+                        place = head;
+                    else if (showId == invalidId())
+                        error = tr("No Show “%1”.").arg(head);
+                }
+            }
+            place = unquote(place);
+            if (error.isEmpty() && !play && place.isEmpty())
+                error = tr("timeline jump <marker | song | time>");
+            if (error.isEmpty())
+            {
+                // Checked now when the Show is known: a place it doesn't have.
+                TimelineCues *tc = m_doc->timelineCues();
+                QString why;
+                Show *show = tc != nullptr ? tc->showFor(showId) : nullptr;
+                quint32 ms = 0;
+                if (show != nullptr && !TimelineCues::resolvePlace(show, place, &ms, &why))
+                    error = why.left(1).toUpper() + why.mid(1) + QLatin1Char('.');
+            }
+            if (error.isEmpty())
+            {
+                const TimelineAction a = play ? TimelineAction::Play : TimelineAction::Jump;
+                if (!m_st->setCueTimelineAction(c->id, a, showId, place))
+                    res.message = tr("no change");
+                else
+                {
+                    Cue shown = *m_st->cue(c->id);
+                    res.message = m_doc->timelineCues() != nullptr ? m_doc->timelineCues()->describe(shown)
+                                                                   : QString();
+                }
+            }
+        }
+        res.keepSelection = true;
+    }
     else if (w0 == QLatin1String("mib"))
     {
         // mib on|off|show [list] (Q38): the list's move in black. From a
@@ -2326,11 +2453,17 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
     else if (w0 == QLatin1String("dup"))
     {
         r.word();
-        const quint32 id = m_st->duplicateCue(ctx.cue);
+        bool songHit = false;
+        const quint32 id = m_st->duplicateCue(ctx.cue, &songHit);
         if (id == invalidId())
             error = tr("Couldn't duplicate.");
         else
+        {
             ctx.cue = id;
+            const QString note = ShowTreeController::songHitsAsListNote(songHit ? 1 : 0);
+            if (!note.isEmpty())
+                res.message = QStringLiteral("%1 — %2").arg(r.src, note);
+        }
     }
     else if (w0 == QLatin1String("copy"))
     {
@@ -2395,11 +2528,17 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             error = tr("A copied list, production or reusable cue is pasted in the tree (⌘V).");
         else if (!clipboard.cues.isEmpty())
         {
-            const QList<quint32> made = m_st->pasteCues(clipboard.cues, ctx.cue);
+            int songHits = 0;
+            const QList<quint32> made = m_st->pasteCues(clipboard.cues, ctx.cue, &songHits);
             if (made.isEmpty())
                 error = tr("Couldn't paste here.");
             else
+            {
                 ctx.cue = made.last();
+                const QString note = ShowTreeController::songHitsAsListNote(songHits);
+                if (!note.isEmpty())
+                    res.message = QStringLiteral("%1 — %2").arg(r.src, note);
+            }
         }
         else
         {
@@ -3581,6 +3720,45 @@ bool ShowTreeCommand::candidates(const QString &head, const Context &context, QS
         else if (tokens.last() != QLatin1String(",")
                  && tokens.last().compare(QLatin1String("thru"), Qt::CaseInsensitive) != 0)
             out->prepend(QStringLiteral("thru"));
+        return true;
+    }
+    if (w0 == QLatin1String("timeline"))
+    {
+        // play / stop / jump / none / follow; after play or jump, the
+        // Shows and their markers.
+        r.word();
+        if (r.atEnd())
+        {
+            *out << QStringLiteral("play") << QStringLiteral("stop") << QStringLiteral("jump")
+                 << QStringLiteral("none") << QStringLiteral("follow");
+            return true;
+        }
+        const QString what = r.word().toLower();
+        if (what == QLatin1String("follow"))
+        {
+            if (r.atEnd())
+                *out << QStringLiteral("off");
+            return true;
+        }
+        if (what != QLatin1String("play") && what != QLatin1String("jump"))
+            return true;
+        if (r.atEnd())
+        {
+            if (what == QLatin1String("play"))
+            {
+                *out << QStringLiteral("from");
+                for (const Function *f : m_doc->functionsByType(Function::ShowType))
+                    *out << QStringLiteral("\"%1\"").arg(f->name());
+            }
+            else if (const TimelineCues *tc = m_doc->timelineCues())
+                if (const Show *show = tc->showFor(invalidId()))
+                    for (const ShowMarker &m : show->markers())
+                        *out << m.label;
+            return true;
+        }
+        if (what == QLatin1String("play") && r.src.mid(r.i).trimmed().compare(QLatin1String("from"), Qt::CaseInsensitive) != 0
+            && r.src.mid(r.i).contains(QLatin1String("from"), Qt::CaseInsensitive) == false)
+            *out << QStringLiteral("from");
         return true;
     }
     if (w0 == QLatin1String("mib"))

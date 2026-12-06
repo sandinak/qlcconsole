@@ -59,7 +59,7 @@ public:
     HIDOSXJoystick(HIDPlugin* parent, quint32 line, struct hid_device_info *info);
     ~HIDOSXJoystick() override;
 
-    static bool isJoystick(unsigned short usage);
+    static bool isJoystick(unsigned short usagePage, unsigned short usage);
 
     /** @reimp */
     void init() override;

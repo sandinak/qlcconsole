@@ -61,6 +61,7 @@
 #include <QMenu>
 #include <QUrl>
 #include <QPainter>
+#include <QStyleOptionGraphicsItem>
 #include "headeritems.h"
 #include "functionstreewidget.h"
 #include <QTimer>
@@ -304,6 +305,86 @@ void ShowManager_Test::aLeftTrimSkipsTheFile()
     m_manager->slotFunctionDropped(m_sceneB, 0, m_show->tracks().first());
     m_manager->slotUndo();
     QCOMPARE(m_show->tracks().last()->showFunctions().first()->sourceOffset(), quint32(10000));
+}
+
+void ShowManager_Test::aSongsWaveformSitsOnItsOwnBars()
+{
+    if (!loadAudioDecoders())
+        QSKIP("no wav decoder (libsndfile) in this build");
+    const QString path = makeWav("one-click.wav", 10, 3000);
+    MultiTrackView *v = m_manager->m_showview;
+    Audio *a = new Audio(m_doc);
+    a->setName("Click");
+    QVERIFY(a->setSourceFileName(path));
+    m_doc->addFunction(a);
+    Track *t = new Track();
+    t->setName("Music");
+    m_show->addTrack(t);
+    ShowFunction *sf = t->createShowFunction(a->id());
+    for (quint32 trim : { 1000u, 0u })
+    {
+        // the file's 0 at 4 s on the timeline either way
+        sf->setStartTime(4000 + trim);
+        sf->setSourceOffset(trim);
+        sf->setDuration(10000 - trim);
+        sf->setTempo(120, 3000, ShowFunction::TempoManual);     // bar 1 on the click (the file's 3 s)
+        m_show->setTimeDivision(Show::BPM_4_4, 120);
+        m_manager->updateMultiTrackView();
+        v->refreshSongTempos();
+
+        AudioItem *au = nullptr;
+        foreach (ShowItem *i, v->getItems())
+            if (i->showFunction() == sf)
+                au = qobject_cast<AudioItem *>(i);
+        QVERIFY(au != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(au->peaks().isNull() == false, 10000);
+
+        // The item drawn with its waveform and without it: the click is the
+        // column that differs most.
+        auto draw = [au](int mode) {
+            au->setWaveformMode(mode);
+            QImage img(int(au->boundingRect().width()) + 1, int(au->boundingRect().height()) + 1,
+                       QImage::Format_ARGB32);
+            img.fill(Qt::transparent);
+            QPainter p(&img);
+            QStyleOptionGraphicsItem opt;
+            opt.exposedRect = au->boundingRect();
+            au->paint(&p, &opt, nullptr);
+            p.end();
+            return img;
+        };
+        const QImage with = draw(1);            // the mixed waveform
+        const QImage without = draw(AudioItem::Hidden);
+        au->setWaveformMode(1);
+        int bestX = -1, best = 0;
+        for (int x = 0; x < with.width(); x++)
+        {
+            int n = 0;
+            for (int y = 0; y < with.height(); y++)
+                n += with.pixel(x, y) != without.pixel(x, y) ? 1 : 0;
+            if (n > best)
+            {
+                best = n;
+                bestX = x;
+            }
+        }
+        QVERIFY(bestX >= 0);
+        const double clickX = au->x() + bestX + 0.5;
+
+        // Bar 1's line of the song's own grid (not the show's bar 1 at 0), in the scene
+        const double k = v->m_header->pxPerMs();
+        double barX = -1;
+        v->m_header->forEachGridLine(0, 100000, [&](qreal x, bool major, int label)
+        {
+            if (major && label == 1 && barX < 0 && x > double(sf->startTime()) * k)
+                barX = TRACK_WIDTH + x;
+        });
+        const double wantX = v->getPositionFromTime(7000);
+        qInfo("trim %u: the click drawn at x %.1f, bar 1 at %.1f, 7 s at %.1f",
+              trim, clickX, barX, wantX);
+        QVERIFY2(qAbs(clickX - wantX) <= 1.5, qPrintable(QString("click at %1, want %2").arg(clickX).arg(wantX)));
+        QVERIFY2(qAbs(barX - clickX) <= 1.5, qPrintable(QString("bar 1 at %1, click at %2").arg(barX).arg(clickX)));
+    }
 }
 
 /* The same picture on any code: three songs on one lane, the first trimmed
@@ -1064,18 +1145,31 @@ void ShowManager_Test::theTransportStaysOnTheBarInEveryTimecodeMode()
             for (QWidget *w : controls)
             {
                 QVERIFY2(w != nullptr, qPrintable(tag));
-                QVERIFY2(w->isVisible(), qPrintable(tag + " hidden: " + w->objectName()));
-                QVERIFY2(w->width() > 0, qPrintable(tag + " no width: " + w->objectName()));
-                // On the clock's row, inside it (never folded into the »).
-                QToolBar *bar = nullptr;
-                for (QWidget *p = w->parentWidget(); p != nullptr && bar == nullptr; p = p->parentWidget())
-                    bar = qobject_cast<QToolBar *>(p);
-                // On the clock's row; at 1024 wide a row of its own below is allowed
-                // (the offset keeps its words first), never the » or hidden.
-                QVERIFY2(bar == top || (sz.width() < 1440 && bar == m_manager->m_bottomToolbar),
-                         qPrintable(tag + " not on the clock's row: " + w->objectName()));
-                QVERIFY2(bar->rect().contains(QRect(w->mapTo(bar, QPoint(0, 0)), w->size())),
-                         qPrintable(tag + " cut or folded: " + w->objectName()));
+                // A / B and Click may sit in the row's ⋯ menu when it is short of room.
+                const bool folded = w->parentWidget() != nullptr
+                    && w->parentWidget()->objectName() == QLatin1String("transportMorePanel");
+                if (folded)
+                {
+                    QVERIFY2(w->objectName() == QLatin1String("transportCycleA")
+                                 || w->objectName() == QLatin1String("transportCycleB")
+                                 || w->objectName() == QLatin1String("transportClick")
+                                 || w->objectName() == QLatin1String("transportCycle")
+                                 || w->objectName() == QLatin1String("transportCountIn"),
+                             qPrintable(tag + " folded into the more menu: " + w->objectName()));
+                    QVERIFY2(m_manager->m_moreButton->isVisible(), qPrintable(tag + " no more button"));
+                }
+                else
+                {
+                    QVERIFY2(w->isVisible(), qPrintable(tag + " hidden: " + w->objectName()));
+                    QVERIFY2(w->width() > 0, qPrintable(tag + " no width: " + w->objectName()));
+                    // On the clock's row, inside it, never a second row.
+                    QToolBar *bar = nullptr;
+                    for (QWidget *p = w->parentWidget(); p != nullptr && bar == nullptr; p = p->parentWidget())
+                        bar = qobject_cast<QToolBar *>(p);
+                    QVERIFY2(bar == top, qPrintable(tag + " not on the clock's row: " + w->objectName()));
+                    QVERIFY2(bar->rect().contains(QRect(w->mapTo(bar, QPoint(0, 0)), w->size())),
+                             qPrintable(tag + " cut or folded: " + w->objectName()));
+                }
                 if (mode == NotFollowing)
                 {
                     if (w->objectName() != QLatin1String("transportStart") || !m_show->isRunning())
@@ -1089,9 +1183,8 @@ void ShowManager_Test::theTransportStaysOnTheBarInEveryTimecodeMode()
             }
             // The clock is on the same row, in the same panel as the buttons.
             QVERIFY(m_manager->m_timeLabel->isVisible());
-            QCOMPARE(m_manager->m_timeLabel->parentWidget(), controls.first()->parentWidget());
-            if (sz.width() >= 1440)
-                QVERIFY(!m_manager->m_bottomToolbar->isVisible());
+            QCOMPARE(m_manager->m_timeLabel->parentWidget(), m_manager->m_transportManualWidget);
+            QVERIFY(!m_manager->m_bottomToolbar->isVisible());
             if (mode != NotFollowing)
             {
                 // The offset setup says what it is set to, in full on a wide row.
@@ -1116,6 +1209,62 @@ void ShowManager_Test::theTransportStaysOnTheBarInEveryTimecodeMode()
         ticks(3);
     }
     m_manager->setFollowTimecode(false);
+}
+
+/* A bar too narrow for everything: the lower-use controls fold into the
+   transport's ⋯ one step at a time; Play, To Start, Cycle, the count-in
+   and the clock never do, and there is never a second row. */
+void ShowManager_Test::aNarrowBarFoldsIntoTheMoreMenuNeverASecondRow()
+{
+    addSong(0, 60000);
+    int lastFolded = -1;
+    for (const int w : { 1800, 1100, 950, 850, 760, 700 })
+    {
+        m_manager->resize(w, 600);
+        m_manager->show();
+        QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+        for (int i = 0; i < 4; ++i)
+        {
+            QCoreApplication::processEvents();
+            QTest::qWait(10);
+        }
+        const QString tag = QStringLiteral("%1 wide").arg(w);
+        QVERIFY2(!m_manager->m_bottomToolbar->isVisible(), qPrintable(tag + ": a second row"));
+        QToolBar *top = m_manager->m_toolbar;
+        QWidget *panel = m_manager->m_morePanel;
+        int folded = 0;
+        for (const char *n : { "transportCycleA", "transportCycleB", "transportClick", "transportSnap" })
+        {
+            QWidget *c = m_manager->findChild<QWidget *>(QString::fromLatin1(n));
+            QVERIFY2(c != nullptr, n);
+            if (c->parentWidget() == panel)
+                ++folded;
+        }
+        QStringList keep = { "transportStart", "transportPlay" };
+        if (w >= 1100)
+            keep << "transportCycle" << "transportCountIn";
+        for (const QString &n : keep)
+        {
+            QWidget *c = m_manager->findChild<QWidget *>(n);
+            QVERIFY2(c != nullptr && c->isVisible() && c->parentWidget() != panel, qPrintable(tag + " " + n));
+            QVERIFY2(top->rect().contains(QRect(c->mapTo(top, QPoint(0, 0)), c->size())),
+                     qPrintable(tag + " cut or folded: " + n));
+        }
+        QVERIFY2(m_manager->m_timeLabel->isVisible(), qPrintable(tag + " clock"));
+        QCOMPARE(m_manager->m_moreButton->isVisible(), folded > 0 || m_manager->m_timeDivisionCombo->parentWidget() == panel);
+        // Wider never folds more than narrower.
+        QVERIFY2(lastFolded < 0 || folded >= lastFolded || w >= 1100, qPrintable(tag));
+        lastFolded = folded;
+    }
+    // Back to wide: all on the row again, the ⋯ gone.
+    m_manager->resize(1800, 600);
+    for (int i = 0; i < 4; ++i)
+    {
+        QCoreApplication::processEvents();
+        QTest::qWait(10);
+    }
+    QVERIFY(!m_manager->m_moreButton->isVisible());
+    QVERIFY(m_manager->m_snapCombo->isVisible() && m_manager->m_snapCombo->parentWidget() != m_manager->m_morePanel);
 }
 
 /* For the UX review: the dark theme (own clock and following MTC), Cycle on
@@ -1547,7 +1696,31 @@ void ShowManager_Test::theCountInPrimesTheSongSoItStartsAtOnce()
     QCOMPARE(song->outputsOpened(), 1);
     QTRY_VERIFY_WITH_TIMEOUT(song->primedOutput() != nullptr && song->primedOutput()->isPrimed(), 2000);
     QVERIFY(song->primedOutput()->prerollBytes() > 0);
-    QCOMPARE(outputs.first()->firstWrite.load(), qint64(-1));
+    QCOMPARE(outputs.last()->firstWrite.load(), qint64(-1));
+
+    m_manager->slotPlayStop();
+    QVERIFY(!song->hasPrimedOutput());
+
+    // The pre-roll (beat 250 ms, a bar of 4 = 1000 ms): the song is heard
+    // from a count's length before the beat the playhead lands on.
+    m_manager->m_showview->moveCursor(5100);              // lands on 5250
+    m_manager->slotPlayStop();
+    QCOMPARE(m_manager->m_countInFrom, quint32(5250));
+    QCOMPARE(song->primedReadFrom(), quint32(4250));      // target minus the count-in
+    QCOMPARE(song->primedPadMs(), quint32(0));
+    m_manager->slotPlayStop();
+    m_manager->m_showview->moveCursor(300);               // lands on 500: only 500 ms of song before it
+    m_manager->slotPlayStop();
+    QCOMPARE(m_manager->m_countInFrom, quint32(500));
+    QCOMPARE(song->primedReadFrom(), quint32(0));
+    QCOMPARE(song->primedPadMs(), quint32(500));          // the rest is silence first
+    m_manager->slotPlayStop();
+    m_manager->m_showview->rewindCursor();
+    m_manager->slotPlayStop();
+    QCOMPARE(song->primedReadFrom(), quint32(0));
+    QCOMPARE(song->primedPadMs(), quint32(1000));
+    const int openedByCount = song->outputsOpened();
+    QCOMPARE(outputs.last()->firstWrite.load(), qint64(-1));   // all silence: nothing out yet
 
     // The roll at the count's end (its beats on their own clock, never late
     // by more than a timer's lateness), and the primed output starts at once.
@@ -1563,10 +1736,10 @@ void ShowManager_Test::theCountInPrimesTheSongSoItStartsAtOnce()
             started = clock.elapsed();
     }
     QVERIFY(song->isRunning());
-    QCOMPARE(song->outputsOpened(), 1);                   // none opened at the roll
+    QCOMPARE(song->outputsOpened(), openedByCount);       // none opened at the roll
     QVERIFY(!song->hasPrimedOutput());
-    QTRY_VERIFY_WITH_TIMEOUT(outputs.first()->firstWrite.load() >= 0, 2000);
-    const qint64 gap = outputs.first()->firstWrite.load() - started;
+    QTRY_VERIFY_WITH_TIMEOUT(outputs.last()->firstWrite.load() >= 0, 2000);
+    const qint64 gap = outputs.last()->firstWrite.load() - started;
     qInfo("the song's first bytes out %lld ms after its start", gap);
     QVERIFY2(gap <= 20, qPrintable(QString::number(gap)));
     m_manager->slotPlayStop();
@@ -1596,7 +1769,7 @@ void ShowManager_Test::theCountInPrimesTheSongSoItStartsAtOnce()
     Audio::setRendererFactory(Audio::RendererFactory());
 }
 
-void ShowManager_Test::theCountInLandsOnABar()
+void ShowManager_Test::theCountInLandsOnTheNextBeat()
 {
     addSong(60000, 60000);                                // a song after, so the start is the show's grid
     m_show->setTimeDivision(Show::BPM_4_4, 120);          // a beat 500 ms, a bar 2 s
@@ -1606,20 +1779,22 @@ void ShowManager_Test::theCountInLandsOnABar()
     QVERIFY(QTest::qWaitForWindowExposed(m_manager));
     m_manager->m_countInCombo->setCurrentIndex(m_manager->m_countInCombo->findData(1));
 
-    m_manager->m_showview->moveCursor(2700);              // between bars 2 and 3
-    QCOMPARE(m_manager->nextBarAt(2700), quint32(4000));
-    QCOMPARE(m_manager->nextBarAt(4000), quint32(4000));
-    QCOMPARE(m_manager->nextBarAt(3990), quint32(4000));  // a hair before a bar is on it
+    m_manager->m_showview->moveCursor(2700);              // between beats 2 and 3 of bar 2 (2500, 3000)
+    QCOMPARE(m_manager->nextBeatAt(2700), quint32(3000));
+    QCOMPARE(m_manager->nextBeatAt(3000), quint32(3000));
+    QCOMPARE(m_manager->nextBeatAt(2990), quint32(3000)); // a hair before a beat is on it
+    QCOMPARE(m_manager->nextBeatAt(3001), quint32(3001)); // and a hair after (stays)
+    QCOMPARE(m_manager->nextBeatAt(3100), quint32(3500));
     m_manager->slotPlayStop();
     QVERIFY(m_manager->countingIn());
-    QCOMPARE(m_manager->m_countInFrom, quint32(4000));
+    QCOMPARE(m_manager->m_countInFrom, quint32(3000));    // the next beat, not the bar line (4000)
     const qreal px = m_manager->m_showview->getPositionFromTime(1000) - m_manager->m_showview->getPositionFromTime(0);
-    QVERIFY(qAbs(int(m_manager->m_showview->getTimeFromCursor()) - 4000) <= int(1000.0 / px) + 1);   // a pixel
+    QVERIFY(qAbs(int(m_manager->m_showview->getTimeFromCursor()) - 3000) <= int(1000.0 / px) + 1);   // a pixel
     QCOMPARE(m_manager->m_countInTotal, 4);
     m_manager->slotPlayStop();                            // cancel
     QVERIFY(!m_manager->countingIn());
 
-    m_manager->m_showview->moveCursor(6000);              // on a bar: stays
+    m_manager->m_showview->moveCursor(6000);              // on a beat: stays
     m_manager->slotPlayStop();
     QCOMPARE(m_manager->m_countInFrom, quint32(6000));
     QTRY_VERIFY_WITH_TIMEOUT(!m_manager->countingIn(), 5000);
@@ -1734,6 +1909,14 @@ void ShowManager_Test::aSongInThreeCountsInThree()
     m_manager->m_showview->moveCursor(10000);
     m_manager->slotPlayStop();
     QCOMPARE(m_manager->m_countInTotal, 3);              // one bar of 3
+    m_manager->slotPlayStop();
+    // 3/4: between beats 2 and 3 of a bar goes to beat 3, not the next bar
+    QCOMPARE(m_manager->nextBeatAt(10000 + 800), quint32(10000 + 1000));
+    QCOMPARE(m_manager->nextBeatAt(10000 + 1000), quint32(10000 + 1000));
+    m_manager->m_showview->moveCursor(10000 + 800);
+    m_manager->slotPlayStop();
+    QCOMPARE(m_manager->m_countInFrom, quint32(10000 + 1000));
+    QCOMPARE(m_manager->m_countInTotal, 3);
     m_manager->slotPlayStop();
     m_manager->hide();
 }
@@ -2272,9 +2455,9 @@ static QTemporaryDir *dropDir()
     return &dir;
 }
 
-QString ShowManager_Test::makeWav(const QString &name, int seconds)
+QString ShowManager_Test::makeWav(const QString &name, int seconds, int clickAtMs)
 {
-    // @p seconds of 8 kHz mono 8-bit silence.
+    // @p seconds of 8 kHz mono 8-bit silence (a click @p clickAtMs in).
     const int rate = 8000;
     const quint32 bytes = quint32(rate * seconds);
     QByteArray d;
@@ -2283,6 +2466,12 @@ QString ShowManager_Test::makeWav(const QString &name, int seconds)
     d.append("RIFF"); le32(36 + bytes); d.append("WAVEfmt "); le32(16);
     le16(1); le16(1); le32(rate); le32(rate); le16(1); le16(8);
     d.append("data"); le32(bytes); d.append(QByteArray(int(bytes), char(0x80)));
+    if (clickAtMs >= 0)
+    {
+        const int at = d.size() - int(bytes) + clickAtMs * rate / 1000;
+        for (int i = 0; i < rate / 50 && at + i < d.size(); i++)        // 20 ms, full scale
+            d[at + i] = char((i % 2) ? 0x08 : 0xf8);
+    }
     const QString path = dropDir()->filePath(name);
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly))

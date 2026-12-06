@@ -155,7 +155,6 @@
     {"ch": 253, "x": 2.852, "y": 3.25, "w": 0.703, "h": 0.328, "kind": "button", "face": "Ch. Strip", "lamp": "led"},
     {"ch": 254, "x": 2.852, "y": 3.742, "w": 0.703, "h": 0.328, "kind": "button", "face": "Off", "lamp": "led"}
   ],
-  "roles": [{"role": "go", "ch": 219, "seed": true}, {"role": "back", "ch": 220, "seed": true}, {"role": "stop", "ch": 247, "seed": true}, {"role": "gm", "ch": 29185, "seed": true}],
   "lampColours": [
     "#000000",
     "#1e1e1e",

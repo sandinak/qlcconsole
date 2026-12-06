@@ -36,6 +36,8 @@
 #include <QTimer>
 
 #include "showreviewpanel.h"
+#include <memory>
+#include "outputrulekeeper.h"
 #include "deskrecord.h"
 #include "showtreecontroller.h"
 #include "preshowcheck.h"
@@ -47,6 +49,13 @@
 #include "monitor/monitor.h"
 #include "fixture.h"
 #include "doc.h"
+
+/* A one-click finding Fix All Safe (or a Fix over several rows) may do: never
+   a hazard or safety one -- those are fixed one finding at a time. */
+static bool bulkFixable(const ReviewFinding &f)
+{
+    return f.fixKind == ReviewFinding::OneClick && f.isOpen() && !ShowReview::isSafetyFix(f.check);
+}
 
 namespace
 {
@@ -925,11 +934,14 @@ void ShowReviewPanel::fixOrSay()
         // other selected row is left for a visit of its own.
         QList<ReviewFinding> ones;
         int others = 0;
+        // A hazard's one-click Fix only when its row is the one selected.
+        const bool alone = m_tree->selectedItems().count() == 1;
         for (QTreeWidgetItem *item : m_tree->selectedItems())
         {
             const int idx = item->data(0, IndexRole).toInt();
-            if (idx >= 0 && idx < m_findings.count() && m_findings.at(idx).fixKind == ReviewFinding::OneClick
-                && m_findings.at(idx).isOpen())
+            if (idx >= 0 && idx < m_findings.count()
+                && (alone ? m_findings.at(idx).fixKind == ReviewFinding::OneClick && m_findings.at(idx).isOpen()
+                          : bulkFixable(m_findings.at(idx))))
                 ones << m_findings.at(idx);
             else
                 ++others;
@@ -981,6 +993,9 @@ void ShowReviewPanel::fixOrSay()
 bool ShowReviewPanel::runJump(QWidget *parent, const QString &jumpTo, const QVariantList &data)
 {
     QString jump = jumpTo;
+    // FIX-23's Confirm mark: as a place, the fixture.
+    if (jump == QLatin1String("hazardtype"))
+        jump = QStringLiteral("fixtures");
     if (jump.startsWith(QStringLiteral("status:")))
     {
         // The footer's own fix for it (Patch…, Re-patch…, Open Connections).
@@ -1112,7 +1127,7 @@ void ShowReviewPanel::fillRowMenu(QMenu *menu, const QList<ReviewFinding> &sel)
         return;
     int ones = 0;
     for (const ReviewFinding &f : sel)
-        ones += (f.fixKind == ReviewFinding::OneClick && f.isOpen()) ? 1 : 0;
+        ones += bulkFixable(f) ? 1 : 0;
     const ReviewFinding first = sel.first();
     if (sel.count() == 1 && first.fixKind != ReviewFinding::Manual)
     {
@@ -1171,8 +1186,7 @@ int ShowReviewPanel::safeCount() const
     while (*it)
     {
         const int idx = (*it)->data(0, IndexRole).toInt();
-        if (idx >= 0 && idx < m_findings.count() && m_findings.at(idx).fixKind == ReviewFinding::OneClick
-            && m_findings.at(idx).isOpen())
+        if (idx >= 0 && idx < m_findings.count() && bulkFixable(m_findings.at(idx)))
             ++n;
         ++it;
     }
@@ -1186,8 +1200,7 @@ int ShowReviewPanel::fixAllSafe()
     while (*it)
     {
         const int idx = (*it)->data(0, IndexRole).toInt();
-        if (idx >= 0 && idx < m_findings.count() && m_findings.at(idx).fixKind == ReviewFinding::OneClick
-            && m_findings.at(idx).isOpen())
+        if (idx >= 0 && idx < m_findings.count() && bulkFixable(m_findings.at(idx)))
             ones << m_findings.at(idx);
         ++it;
     }
@@ -1317,6 +1330,43 @@ OneFix movedToFree(Doc *doc, const ReviewFinding &f, QSet<quint32> *moved)
     return r;
 }
 
+/* FIX-23 Confirm (hazard workflow H3, board Q407 C): the guessed hazard's
+   type gets its row in the show, made from what its units are now; undone,
+   that row alone is taken back (nothing pinned), unless it was edited since. */
+OneFix confirmedType(Doc *doc, const ReviewFinding &f, QSet<QString> *done)
+{
+    OneFix r;
+    OutputRuleKeeper *k = doc->outputRuleKeeper();
+    const Fixture *fx = f.jumpData.size() == 1 ? doc->fixture(f.jumpData.first().toUInt()) : nullptr;
+    const QString key = OutputRuleKeeper::typeKeyOf(fx);
+    if (k == nullptr || key.isEmpty())
+        return r;
+    if (done->contains(key) || k->hazardTypeOf(fx))
+        return r;           // another unit of the type confirmed it already
+    QString said;
+    if (!k->confirmHazardType(fx, &said))
+    {
+        r.said = said;
+        return r;
+    }
+    done->insert(key);
+    r.ok = true;
+    r.said = said;
+    QPointer<Doc> d(doc);
+    /* Only this row, only as Confirm made it (refused and said when edited
+       since), and at most once: the panel's undo and the Monitor's stack
+       share this one step. */
+    const quint64 rowGen = k->hazardTypeRowGeneration(key);
+    auto spent = std::make_shared<bool>(false);
+    r.undo = [d, key, rowGen, spent]() {
+        if (*spent || d.isNull() || d->outputRuleKeeper() == nullptr)
+            return;
+        *spent = true;
+        d->outputRuleKeeper()->undoConfirmedType(key, rowGen);
+    };
+    return r;
+}
+
 } // namespace
 
 bool ShowReviewPanel::undoLast()
@@ -1327,6 +1377,16 @@ bool ShowReviewPanel::undoLast()
     m_undoLast = nullptr;
     undo();
     recheck();
+    // A Confirm undo refused (its row edited since, the show in Operate): said here.
+    if (m_doc != nullptr && m_doc->outputRuleKeeper() != nullptr)
+    {
+        const QString refused = m_doc->outputRuleKeeper()->takeUndoRefusal();
+        if (!refused.isEmpty())
+        {
+            m_said = refused;
+            m_summary->setText(refused);
+        }
+    }
     return true;
 }
 
@@ -1347,11 +1407,14 @@ int ShowReviewPanel::applyOneClick(const QList<ReviewFinding> &findings)
     QList<std::function<void()>> undos;
     int fixed = 0;
     QSet<quint32> movedIds;
+    QSet<QString> confirmedTypes;
     for (const ReviewFinding &f : findings)
     {
         OneFix r;
         if (f.check == QLatin1String("PAT-01") || f.check == QLatin1String("PAT-02"))
             r = movedToFree(m_doc, f, &movedIds);
+        else if (f.check == QLatin1String("FIX-23"))
+            r = confirmedType(m_doc, f, &confirmedTypes);
         if (!r.said.isEmpty())
             said << r.said;
         if (!r.ok)

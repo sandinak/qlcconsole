@@ -303,6 +303,11 @@ void SurfacePages::setOverlaid(const QString &profileName)
     applyStatic();
 }
 
+void SurfacePages::deskChanged()
+{
+    applyStatic();
+}
+
 void SurfacePages::applyStatic()
 {
     InputOutputMap *iom = m_doc->inputOutputMap();
@@ -323,6 +328,11 @@ void SurfacePages::applyStatic()
             // Never the desk's GO, Back, STOP or GM, whatever a set says.
             if (!it->layout.roleOn(ch).isEmpty())
                 continue;
+            /* Nor a key this computer's console job has live (Surfaces S3):
+               the pages act only on keys with none (in Design a page key's
+               job is off, so the page key is the page's there). */
+            if (m_doc->deskRecord() != nullptr && m_doc->deskRecord()->isDeskJobControl(it.key(), ch))
+                continue;
             /* Edit Live (Operate) takes only what it trims; a wheel, a
                strobe or an overlay's rule stays the show's. */
             if (live)
@@ -337,7 +347,8 @@ void SurfacePages::applyStatic()
             const int i = it->layout.indexOf(ch);
             if (i >= 0)
                 for (quint32 a : it->layout.controls().at(i).also)
-                    controls.insert(keyOf(it.key(), a));
+                    if (m_doc->deskRecord() == nullptr || !m_doc->deskRecord()->isDeskJobControl(it.key(), a))
+                        controls.insert(keyOf(it.key(), a));
         }
     }
     iom->setPageControls(controls);
@@ -350,6 +361,14 @@ void SurfacePages::sendLamps(quint32 universe)
     // The PMJ's page keys are its overlay's to light.
     if (b == nullptr || iom == nullptr || m_overlaid.contains(b->profile))
         return;
+    /* A key this computer's console job has live is that job's light (the
+       Control Map's): the page never lights it nor darkens it (Surfaces S3). */
+    DeskRecord *desk = m_doc->deskRecord();
+    auto send = [&](quint32 k, uchar v) {
+        if (k == kNone || (desk != nullptr && desk->isDeskJobControl(universe, k)))
+            return;
+        iom->sendFeedBack(universe, k, v, QVariant());
+    };
     /* One owner per light: in Design the page has its keys' lights (the
        Control Map leaves a page control alone); out of Design they go
        dark and the show's own lights come back. */
@@ -359,14 +378,9 @@ void SurfacePages::sendLamps(quint32 universe)
             return;
         b->lampsOurs = false;
         for (const PageSet::Page &p : b->set.pages())
-            if (p.key != kNone)
-                iom->sendFeedBack(universe, p.key, 0, QVariant());
+            send(p.key, 0);
         for (quint32 k : { b->set.nextKey(), b->set.previousKey() })
-            if (k != kNone)
-                iom->sendFeedBack(universe, k, 0, QVariant());
-        for (quint32 k : { b->set.previousKey(), b->set.nextKey() })
-            if (k != kNone)
-                iom->sendFeedBack(universe, k, 0, QVariant());
+            send(k, 0);
         if (ControlMap *cm = m_doc->controlMap())
             cm->resendFeedback();
         return;
@@ -374,18 +388,11 @@ void SurfacePages::sendLamps(quint32 universe)
     b->lampsOurs = true;
     const quint32 on = b->page >= 0 && b->page < b->set.pages().size() ? b->set.pages().at(b->page).key : kNone;
     for (const PageSet::Page &p : b->set.pages())
-        if (p.key != kNone)
-            iom->sendFeedBack(universe, p.key, p.key == on ? 255 : 0, QVariant());
-    // Page ◀ ▶ (the APC mini's Left and Right): lit while there is a page to go to.
-    const bool several = b->set.pages().size() > 1;
-    for (quint32 k : { b->set.nextKey(), b->set.previousKey() })
-        if (k != kNone)
-            iom->sendFeedBack(universe, k, several ? 255 : 0, QVariant());
-    // Page ◀ and ▶ are lit while there is a page that way (the pages go round).
+        send(p.key, p.key == on ? 255 : 0);
+    // Page ◀ and ▶ (the APC mini's Left and Right) are lit while there is a page that way (the pages go round).
     const uchar step = b->set.pages().size() > 1 ? 255 : 0;
     for (quint32 k : { b->set.previousKey(), b->set.nextKey() })
-        if (k != kNone)
-            iom->sendFeedBack(universe, k, step, QVariant());
+        send(k, step);
 }
 
 /*****************************************************************************
@@ -740,6 +747,10 @@ bool SurfacePages::assignKey(quint32 universe, quint32 channel, int slot)
     if (!b->layout.roleOn(channel).isEmpty())
         return false;
     const quint32 own = c.channel;
+    /* Nor a key this computer keeps a console job on (Surfaces S3): the
+       person clears it first ("No job"), so a key never has two jobs. */
+    if (m_doc->deskRecord() != nullptr && m_doc->deskRecord()->hasJobOn(universe, own))
+        return false;
     // One job a key: it leaves another page job first.
     const bool had = !keyJob(universe, own).isEmpty();
     if (had)
@@ -790,12 +801,37 @@ QString SurfacePages::chosenSet(quint32 universe) const
 
 bool SurfacePages::chooseSet(quint32 universe, const QString &name)
 {
+    m_refusal.clear();      // said only for the call that was refused
     Board *b = board(universe);
     if (b == nullptr)
         return false;
     const PageSet s = PageSet::find(b->profile, name);
     if (!s.isValid())
         return false;
+    /* In Operate a page set never lands a page key on a key that is this
+       computer's console key now (its GO, its Blackout): the key would go
+       dead mid-show. Said, and done in Design (Surfaces S3). */
+    if (m_doc->mode() == Doc::Operate && m_doc->deskRecord() != nullptr)
+    {
+        Board next = *b;
+        next.set = s;
+        applyKeyChoices(next);
+        QList<quint32> keys = { next.set.nextKey(), next.set.previousKey() };
+        for (const PageSet::Page &p : next.set.pages())
+            keys << p.key;
+        for (quint32 k : std::as_const(keys))
+        {
+            QString job;
+            if (k == kNone || !m_doc->deskRecord()->isDeskJobControl(universe, k, &job))
+                continue;
+            const QString control = m_doc->controlMap() != nullptr ? m_doc->controlMap()->controlName(universe, k)
+                                                                   : QString::number(k);
+            m_refusal = tr("%1 is %2 on this computer: change page sets in Design.")
+                            .arg(control, m_doc->deskRecord()->jobName(job));
+            emit refused(m_refusal);
+            return false;
+        }
+    }
     QSettings().setValue(settingsKey(*b), name);
     b->set = s;
     applyKeyChoices(*b);

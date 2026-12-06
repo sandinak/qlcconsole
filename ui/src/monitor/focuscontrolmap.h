@@ -36,8 +36,10 @@
 
 /**
  * Focus mode's map of its controls, drawn as the device itself: a gamepad
- * (an Xbox-style layout, which any controller whose profile gives roles is
- * drawn as, with that profile's own names for its buttons) or the keys of a
+ * (a PlayStation pad in its own layout -- the D-pad high, both sticks low
+ * either side of the middle -- and any other controller whose profile
+ * gives roles in the Xbox one, with that profile's own names for its
+ * buttons) or the keys of a
  * keyboard -- each labelled with what it does in Focus mode. What a control
  * does comes from its gamepad role (FocusSession::controlFor()), so a
  * controller is labelled by its own bindings; a control the profile does
@@ -58,6 +60,9 @@ class FocusControlMap final : public QWidget
 public:
     enum Mode { ControllerMap, KeyboardMap };
     enum Labels { ActionLabels, NameLabels };
+    /** What the controller picture draws besides the gamepad roles (ids in
+     *  partRects(), and LeftPaddle / RightPaddle for setControlValue()). */
+    enum Part { LeftPaddle = 1000, RightPaddle, DpadHub, LightBar };
 
     explicit FocusControlMap(QWidget *parent = nullptr);
 
@@ -83,6 +88,10 @@ public:
      *  their symbols and colours, with its touchpad and light bar. */
     PadNames::Family family() const { return m_family; }
     void setFamily(PadNames::Family family);
+    /** Draw the back paddles, M1 and M2, as chips on the grips: only for a
+     *  pad that has sent one (the Controller Test, once it does). */
+    bool paddles() const { return m_paddles; }
+    void setPaddles(bool shown);
     /** The pad's light bar, as the status lamp sets it (invalid: off). */
     void setLightColour(const QColor &colour);
     QColor lightColour() const { return m_light; }
@@ -114,6 +123,14 @@ public:
     /** The second line under @p role's label with NameLabels ("pressed",
      *  "62 %", "x +0.31  y -0.80"...). */
     QString stateText(int role) const;
+    /** What @p role does now, beside its name with NameLabels (the
+     *  Controller Test): RT's "Hit ▸ Stab" or "the armed hit" (board Q439).
+     *  Empty: its name only. */
+    void setRoleNote(int role, const QString &note);
+    QString roleNote(int role) const { return m_notes.value(role); }
+    /** The first line of @p role's label as drawn with NameLabels: its
+     *  name, and its note after it ("RT · Hit ▸ Stab"). */
+    QString nameLine(int role) const { return nameLabel(role); }
 
     /* What it shows -- for the panel's tests. */
     /** What the map says @p role does ("Save", "Next head"...); empty for a
@@ -131,6 +148,13 @@ public:
     bool isKeyLit(int key) const;
     /** The controls or keys the last paint drew to be clicked. */
     QList<int> clickable() const;
+    /** The controller's outline as the last paint drew it, and the box of
+     *  every part drawn on or above it (a role, or a Part; a stick is its
+     *  well, under LeftX / RightX), in widget coordinates. Each layout
+     *  puts every part on the face inside the outline, and the triggers
+     *  and bumpers above it, clear of it. */
+    QPainterPath bodyOutline() const { return m_bodyOutline; }
+    QMap<int, QRectF> partRects() const { return m_partRects; }
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
@@ -169,6 +193,7 @@ private:
     PadNames::Family m_family = PadNames::Xbox;
     QColor m_light;
     QMap<int, QString> m_controls;
+    QHash<int, QString> m_notes;  ///< setRoleNote()
     float m_step = 0.1f;
     QSet<int> m_lit;              ///< roles held
     float m_axis[4] = { 0.5f, 0.5f, 0.5f, 0.5f };   ///< LX LY RX RY
@@ -178,6 +203,9 @@ private:
     QSet<int> m_keys;             ///< keys held
     QList<Hit> m_hits;
     int m_hover = -1;
+    bool m_paddles = false;
+    QPainterPath m_bodyOutline;   ///< the last paint's, in widget coordinates
+    QMap<int, QRectF> m_partRects;
 };
 
 /** @} */

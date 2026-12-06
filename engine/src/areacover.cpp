@@ -31,6 +31,7 @@
 #include "monitorproperties.h"
 #include "stagetarget.h"
 #include "righeads.h"
+#include "qlcpalette.h"
 #include "fixture.h"
 #include "scene.h"
 #include "doc.h"
@@ -44,6 +45,22 @@ bool AreaCover::covers(const StageTarget *target)
 {
     return target != nullptr && target->kind() == StageTarget::Kind::Area
            && target->footprint().width() > 0.0 && target->footprint().height() > 0.0;
+}
+
+bool AreaCover::pointsAtCentre(const QLCPalette *look)
+{
+    return look != nullptr && look->effectParamValues().value(centreParam(), 0.0) != 0.0;
+}
+
+void AreaCover::setPointsAtCentre(QLCPalette *look, bool on)
+{
+    if (look == nullptr)
+        return;
+    // Off is the default: the look carries only what it changes.
+    if (on)
+        look->setEffectParamValue(centreParam(), 1.0);
+    else
+        look->removeEffectParamValue(centreParam());
 }
 
 float AreaCover::subjectHeight(const StageTarget *target)
@@ -503,12 +520,31 @@ QVector3D AreaCover::pointAt(const MonitorProperties *props, const StageTarget *
 
 namespace
 {
-/* The zones, worked out: the least-squares rule and its tie-break. */
+/* The zones, worked out: the least-squares rule and its tie-break. Pointed
+   at the centre (@p centre), each light's zone is the whole area and it
+   aims at the area's centre. */
 QList<AreaCover::Zone> workOutZones(Doc *doc, MonitorProperties *props, const StageTarget *target,
-                                    const QList<GroupHead> &members)
+                                    const QList<GroupHead> &members, bool centre)
 {
     QList<AreaCover::Zone> out;
     const QRectF area = AreaCover::areaRect(props, target);
+    if (centre)
+    {
+        const QVector3D middle = AreaCover::pointAt(props, target, QPointF());
+        for (const GroupHead &m : members)
+        {
+            AimSolver::Frame f;
+            if (!AimSolver::frameFor(doc, m, f))
+                continue;
+            AreaCover::Zone z;
+            z.member = m;
+            z.cell = area;
+            z.offset = QPointF();
+            z.aim = middle;
+            out << z;
+        }
+        return out;
+    }
     QList<GroupHead> placed;
     QVector<QVector3D> where;
     /* The beams that settle a tie: each light's lens as its definition
@@ -542,12 +578,12 @@ QList<AreaCover::Zone> workOutZones(Doc *doc, MonitorProperties *props, const St
 }
 
 /* Every input the zones depend on, as numbers: the area, the subject
-   height, each member with where it hangs, its lens and its tape, and the
-   surface under the tie-break's sample grid. The same numbers give the same
-   zones, so a match is a cache hit. Fills @p key without allocating once it
-   has grown to size. */
+   height, whether they point at the centre, each member with where it
+   hangs, its lens and its tape, and the surface under the tie-break's
+   sample grid. The same numbers give the same zones, so a match is a cache
+   hit. Fills @p key without allocating once it has grown to size. */
 void zoneKey(Doc *doc, MonitorProperties *props, const StageTarget *target,
-             const QList<GroupHead> &members, std::vector<double> &key)
+             const QList<GroupHead> &members, bool centre, std::vector<double> &key)
 {
     key.clear();
     const QRectF area = AreaCover::areaRect(props, target);
@@ -556,6 +592,7 @@ void zoneKey(Doc *doc, MonitorProperties *props, const StageTarget *target,
     key.push_back(area.width());
     key.push_back(area.height());
     key.push_back(double(AreaCover::subjectHeight(target)));
+    key.push_back(centre ? 1.0 : 0.0);
     key.push_back(double(members.size()));
     for (const GroupHead &m : members)
     {
@@ -616,14 +653,14 @@ bool aimsHold(const MonitorProperties *props, const StageTarget *target, const Q
     return true;
 }
 
-void memoZones(Doc *doc, const StageTarget *target, const QList<GroupHead> &members,
+void memoZones(Doc *doc, const StageTarget *target, const QList<GroupHead> &members, bool centre,
                QList<AreaCover::Zone> *zones, QHash<GroupHead, QVector3D> *points)
 {
     MonitorProperties *props = doc != nullptr ? doc->monitorProperties() : nullptr;
     if (props == nullptr || !AreaCover::covers(target) || members.isEmpty())
         return;
     static thread_local std::vector<double> key;
-    zoneKey(doc, props, target, members, key);
+    zoneKey(doc, props, target, members, centre, key);
     {
         QMutexLocker locker(&g_memoMutex);
         for (ZoneMemo &m : g_memo)
@@ -637,7 +674,7 @@ void memoZones(Doc *doc, const StageTarget *target, const QList<GroupHead> &memb
                 return;
             }
     }
-    const QList<AreaCover::Zone> worked = workOutZones(doc, props, target, members);
+    const QList<AreaCover::Zone> worked = workOutZones(doc, props, target, members, centre);
     g_workedOut.fetch_add(1, std::memory_order_relaxed);
     QHash<GroupHead, QVector3D> pts;
     for (const AreaCover::Zone &z : worked)
@@ -661,18 +698,18 @@ void memoZones(Doc *doc, const StageTarget *target, const QList<GroupHead> &memb
 }
 
 QList<AreaCover::Zone> AreaCover::zones(Doc *doc, const StageTarget *target,
-                                        const QList<GroupHead> &members)
+                                        const QList<GroupHead> &members, bool centre)
 {
     QList<Zone> out;
-    memoZones(doc, target, members, &out, nullptr);
+    memoZones(doc, target, members, centre, &out, nullptr);
     return out;
 }
 
 QHash<GroupHead, QVector3D> AreaCover::memberPoints(Doc *doc, const StageTarget *target,
-                                                    const QList<GroupHead> &members)
+                                                    const QList<GroupHead> &members, bool centre)
 {
     QHash<GroupHead, QVector3D> out;
-    memoZones(doc, target, members, nullptr, &out);
+    memoZones(doc, target, members, centre, nullptr, &out);
     return out;
 }
 
@@ -754,9 +791,10 @@ QString AreaCover::Coverage::caption() const
     if (!valid())
         return QString();
     const int pct = int(std::floor(fraction * 100.0 + 0.5));
-    if (gap.isEmpty() || pct >= 100)
-        return tr("Covers all of %1").arg(name);
-    return tr("Covers %1% of %2 \u00b7 %3").arg(pct).arg(name, missingPhrase());
+    const QString text = (gap.isEmpty() || pct >= 100)
+            ? tr("Covers all of %1").arg(name)
+            : tr("Covers %1% of %2 \u00b7 %3").arg(pct).arg(name, missingPhrase());
+    return centre ? text + QStringLiteral(" \u00b7 ") + tr("every light at its centre") : text;
 }
 
 QString AreaCover::Coverage::missingPhrase() const
@@ -919,14 +957,42 @@ AreaCover::Coverage AreaCover::coverage(const MonitorProperties *props, const St
     return cov;
 }
 
+/* A fixture's channels as @p scene plays them, for its zoom: the fixture's
+   values now, the scene's own values over them, then its Zoom looks, as
+   the scene lays them out (a look over a baked value, the later look over
+   an earlier one; CueOutput's order). A look the Show Tree leaves to
+   another layer for this fixture (excludedFixtures()) is not this scene's. */
+static QByteArray playedValues(Doc *doc, Fixture *fx, const Scene *scene)
+{
+    QByteArray values = fx->channelValues();
+    if (values.size() < int(fx->channels()))
+        values.append(QByteArray(int(fx->channels()) - values.size(), char(0)));
+    if (scene == nullptr)
+        return values;
+    for (const SceneValue &sv : scene->values())
+        if (sv.fxi == fx->id() && sv.channel < quint32(values.size()))
+            values[int(sv.channel)] = char(sv.value);
+    for (quint32 pid : scene->palettes())
+    {
+        QLCPalette *look = doc->palette(pid);
+        if (look == nullptr || look->type() != QLCPalette::Zoom
+            || scene->excludedFixtures(pid).contains(fx->id()))
+            continue;
+        for (const SceneValue &sv : look->valuesFromFixtures(doc, QList<quint32>() << fx->id(), scene))
+            if (sv.fxi == fx->id() && sv.channel < quint32(values.size()))
+                values[int(sv.channel)] = char(sv.value);
+    }
+    return values;
+}
+
 AreaCover::Coverage AreaCover::coverage(Doc *doc, const StageTarget *target,
-                                        const QList<GroupHead> &members, const Scene *scene)
+                                        const QList<GroupHead> &members, const Scene *scene, bool centre)
 {
     MonitorProperties *props = doc != nullptr ? doc->monitorProperties() : nullptr;
     if (props == nullptr || !covers(target))
         return Coverage();
     QList<Beam> beams;
-    const QList<Zone> zs = zones(doc, target, members);
+    const QList<Zone> zs = zones(doc, target, members, centre);
     QHash<quint32, double> degrees;           // per fixture: its arms share a lens
     for (const Zone &z : zs)
     {
@@ -936,15 +1002,8 @@ AreaCover::Coverage AreaCover::coverage(Doc *doc, const StageTarget *target,
             continue;
         if (!degrees.contains(fx->id()))
         {
-            // The zoom as the scene has it, else as the fixture is now.
-            QByteArray values = fx->channelValues();
-            if (values.size() < int(fx->channels()))
-                values.append(QByteArray(int(fx->channels()) - values.size(), char(0)));
-            if (scene != nullptr)
-                for (const SceneValue &sv : scene->values())
-                    if (sv.fxi == fx->id() && sv.channel < quint32(values.size()))
-                        values[int(sv.channel)] = char(sv.value);
-            const double deg = RigHeads::beamAngle(fx, values);
+            // The zoom as the scene plays it (its Zoom looks too), else as the fixture is now.
+            const double deg = RigHeads::beamAngle(fx, playedValues(doc, fx, scene));
             degrees.insert(fx->id(), deg > 0.0 ? deg : defaultBeamDegrees());
         }
         Beam b;
@@ -957,5 +1016,6 @@ AreaCover::Coverage AreaCover::coverage(Doc *doc, const StageTarget *target,
     }
     Coverage cov = coverage(props, target, beams);
     cov.zones = zs;
+    cov.centre = centre;
     return cov;
 }

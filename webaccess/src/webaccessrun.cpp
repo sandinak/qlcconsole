@@ -35,6 +35,7 @@
 #include "doc.h"
 #include "showwebaccess.h"
 #include "padrun.h"
+#include "controlmap.h"
 #include "padnames.h"
 #include "showstatus.h"
 #include "focussession.h"
@@ -239,12 +240,24 @@ WebAccessRun::Result WebAccessRun::hit(quint32 hitId, bool unlocked)
     // Like a VC button: a hit fires in Operate only.
     if (m_doc->mode() != Doc::Operate)
         return WrongMode;
-    const QList<quint32> tier = st->armedTier(st->allHits());
+    /* No id (the page's RT): what the console pad's RT fires -- a hit
+       assigned to RT where the show is, else the armed hit (Q439). An id
+       (a hit's own button): one of the armed hits. */
+    PadRun *pad = m_doc->programmer() != nullptr ? m_doc->programmer()->padRun() : nullptr;
+    QList<quint32> tier = hitId == UINT_MAX && pad != nullptr ? pad->armedHits() : st->armedTier(st->allHits());
+    // A hit's own button: also the one put on RT where the show is (it is armed there).
+    if (hitId != UINT_MAX && pad != nullptr && !tier.contains(hitId) && pad->armedHits().contains(hitId))
+        tier = { hitId };
     if (tier.isEmpty())
         return NothingToDo;
     if (hitId != UINT_MAX && !tier.contains(hitId))
         return NothingToDo;
 
+    /* RT's hits whose place has ended (no id): the pull only lets them go,
+       never plays a finished one-shot again -- as the console pad's. */
+    bool letGoOnly = false;
+    if (hitId == UINT_MAX && pad != nullptr && m_doc->controlMap() != nullptr)
+        m_doc->controlMap()->padRtHits(&letGoOnly);
     // One running (a toggle on, or a one-shot still going): this lets it go.
     for (quint32 h : tier)
     {
@@ -254,14 +267,13 @@ WebAccessRun::Result WebAccessRun::hit(quint32 hitId, bool unlocked)
         if (f == nullptr || !f->isRunning())
             continue;
         EffectScriptRunner *esr = m_doc->effectScriptRunner();
-        if (esr != nullptr && esr->oneShotState(f->id()) == 1 && esr->restartOneShots(f->id()))
+        if (!letGoOnly && esr != nullptr && esr->oneShotState(f->id()) == 1 && esr->restartOneShots(f->id()))
             return Done;
         f->stop(FunctionParent::master());
         return Done;
     }
     /* No id: the console pad's turn among several (one turn for both
        pads), so the hit both name before a pull is the one it fires. */
-    PadRun *pad = m_doc->programmer() != nullptr ? m_doc->programmer()->padRun() : nullptr;
     const quint32 pick = hitId != UINT_MAX ? hitId : pad != nullptr ? pad->hitTurn() : tier.first();
     Function *f = m_doc->function(st->lookFunction(pick));
     if (f == nullptr)
@@ -336,6 +348,31 @@ WebAccessRun::Result WebAccessRun::standby(int direction, bool unlocked)
     r.chaser = ch->id();
     r.cue = ch->stepCue(target);
     return sc->run(r, ShowControl::RouteWeb) ? Done : NothingToDo;
+}
+
+/*********************************************************************
+ * A note from the walk (Q192)
+ *********************************************************************/
+
+WebAccessRun::Result WebAccessRun::walkNote(quint32 cueId, const QString &text, bool unlocked)
+{
+    if (text.trimmed().isEmpty())
+        return NothingToDo;
+    /* A note changes no output: never "Allow GO from the phone Run page"
+       (a show with GO from the phone off still takes notes from the
+       stage). It does change the show, so a show PIN must be set, and
+       given by this page. */
+    if (!pinRequired())
+        return NoPin;
+    if (!unlocked)
+        return NeedPin;
+    PadRun *pad = m_doc->programmer() != nullptr ? m_doc->programmer()->padRun() : nullptr;
+    if (pad == nullptr || !pad->isWalking())
+        return NothingToDo;
+    // Written about the cue the page showed: the walk followed a GO since.
+    if (pad->walkCue() != cueId)
+        return Moved;
+    return pad->addWalkNote(text, nullptr, cueId, tr("Phone")) ? Done : NothingToDo;
 }
 
 /*********************************************************************
@@ -622,6 +659,19 @@ QByteArray WebAccessRun::stateJson() const
         o[QStringLiteral("goHeld")] = goHeld;
     // Focus running on the console: the page offers the focus remote.
     o[QStringLiteral("focus")] = m_doc->programmer() != nullptr && m_doc->programmer()->focusSession()->isActive();
+    // The console's pad walking the show: the page offers a note on its cue.
+    const PadRun *walker = m_doc->programmer() != nullptr ? m_doc->programmer()->padRun() : nullptr;
+    if (walker != nullptr && walker->isWalking())
+    {
+        const quint32 cueId = walker->walkCue();
+        QJsonObject w;
+        w[QStringLiteral("id")] = double(cueId);
+        if (const ShowTree::Cue *c = st->cue(cueId))
+            w[QStringLiteral("name")] = c->name;
+        if (const CueList *l = st->listOfCue(cueId))
+            w[QStringLiteral("num")] = st->cueNumber(*l, l->indexOf(cueId));
+        o[QStringLiteral("walk")] = w;
+    }
     // Show Status (the footer chip): one line each, never the detail or items.
     QJsonArray status;
     for (const ShowStatus::Entry &e : ShowStatus::instance()->allEntries())
@@ -637,7 +687,12 @@ QByteArray WebAccessRun::stateJson() const
     const QList<quint32> hitIds = st->allHits();
     if (!hitIds.isEmpty())
     {
-        const QList<quint32> tier = st->armedTier(hitIds);
+        QList<quint32> tier = st->armedTier(hitIds);
+        // What the pad's RT fires (a hit put on RT, Q439) is armed too.
+        if (m_doc->programmer() != nullptr)
+            for (quint32 h : m_doc->programmer()->padRun()->armedHits())
+                if (!tier.contains(h))
+                    tier << h;
         QJsonArray hits;
         for (quint32 h : hitIds)
         {

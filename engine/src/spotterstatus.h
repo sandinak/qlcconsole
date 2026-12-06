@@ -130,7 +130,14 @@ public:
         Apc40Rgb,
         /** The Launchpad MK2, Mini MK3 and Pro: velocity is the colour, the
          *  MIDI channel static or pulse; a blink is the console's. */
-        LaunchpadRgb
+        LaunchpadRgb,
+        /** The iCON P1-M's touchscreen panels (hazard workflow H5): the
+         *  words are written on the panel (P1mScreen), so its light has
+         *  three levels only, the board's own (a Mackie LED: velocity 0
+         *  off, 1 flash, 127 on). Off: not holding, nothing needed; flash:
+         *  needs a hand (STANDBY, REFUSED, NO PHONE when called); on:
+         *  holding or out (READY, FIRING, ARMED). */
+        LabelledPanel
     };
     /** The dialect of the board whose input profile is @p profileName, for a
      *  pad that has an RGB lamp (@p rgbPad: the layout says so; a board with
@@ -165,6 +172,9 @@ public:
      *  one: said in the help). The job is not offered on such a pad; this
      *  is for a show file that has it there. */
     static Pattern plainPattern(State state, bool urgent);
+    /** The light a LabelledPanel (the P1-M) gives @p state: Dark,
+     *  FastFlash (the board's flash) or Steady. */
+    static Pattern panelPattern(State state, bool urgent);
     /** Words for a Dialect's blink, for the help and the board's setup:
      *  "the board blinks and pulses itself" / "the console blinks it". */
     static QString dialectNote(Dialect dialect);

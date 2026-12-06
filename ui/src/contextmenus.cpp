@@ -312,6 +312,18 @@ QString ContextMenus::deleteFunctionsText(int count)
                      : ContextMenu::tr("Delete…");
 }
 
+QString ContextMenus::deleteWidgetsText(int count)
+{
+    return count > 1 ? ContextMenu::tr("Delete %1 Widgets…").arg(count)
+                     : ContextMenu::tr("Delete Widget…");
+}
+
+QString ContextMenus::editFunctionText()
+{
+    // In the place's own editor pane, not a dialog: no "…".
+    return ContextMenu::tr("Edit Function");
+}
+
 QString ContextMenus::selectAllSimilarText(int count)
 {
     return count > 1 ? ContextMenu::tr("Select All Similar (%1)").arg(count)
@@ -1015,13 +1027,15 @@ void ContextMenus::function(ContextMenu &menu, Doc *doc, const QList<quint32> &f
     /* ---- 1. Its editor, in the Workbench ---- */
     {
         const std::function<void(quint32)> open = place.open;
-        QAction *a = menu.add(ContextMenu::Open, openFunctionText(), [fid, open]() {
+        const bool here = place.opensHere && open;
+        QAction *a = menu.add(ContextMenu::Open, here ? editFunctionText() : openFunctionText(), [fid, open]() {
             if (open)
                 open(fid);
             else
                 ProgrammingManager::openFunction(fid);
         }, QStringLiteral("ctxOpenFunction"));
-        a->setToolTip(ContextMenu::tr("Load it in the Workbench, in its own editor"));
+        a->setToolTip(here ? ContextMenu::tr("Edit it here, in its own editor")
+                           : ContextMenu::tr("Load it in the Workbench, in its own editor"));
         menu.menu()->setDefaultAction(a);
     }
 

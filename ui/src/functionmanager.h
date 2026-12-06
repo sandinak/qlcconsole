@@ -139,6 +139,13 @@ private slots:
     void slotTreeContextMenuRequested();
 
 private:
+    /** The tree's right-click menu for what is selected, by the canon:
+     *  New ▸, New Folder, Palettes…, Select All and the Show Tree filter on
+     *  top; then, on functions, ContextMenus::function()'s menu (Edit
+     *  Function … Delete…), else Duplicate and Delete. */
+    void fillContextMenu(QMenu *menu);
+
+private:
     QSplitter* m_hsplitter;
     QSplitter* m_vsplitter;
     FunctionsTreeWidget* m_tree;

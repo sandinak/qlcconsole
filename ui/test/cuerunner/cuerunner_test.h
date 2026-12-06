@@ -39,7 +39,7 @@ private slots:
     void theRunnerShowsTheListAndItsSubCues();
     /** Crew calls (docs/design/CREW_CALLS.md): the Run tab's Calls column
      *  names each cue's stations, and on the NEXT cue whether each stood by
-     *  (✓ standing by / no ack / no phone); hidden with no station. The
+     *  (✓ = standing by / no ack / no phone); hidden with no station. The
      *  missing ack never holds GO. */
     void theCallsColumnShowsWhoStoodBy();
     void theCallsColumnShots();
@@ -75,6 +75,9 @@ private slots:
     void theRunTabHasTheGroupMasters();
     void clickLoadsDoubleClickJumps();
     void theListFollowsTheCueOnStage();
+    /** A rebuilt list (its rows deleted, new ones made) never centres on the
+     *  gone row, even when a new row takes its memory (Windows crashed). */
+    void aRebuiltListForgetsTheRowItFollowed();
     /** LOAD next / previous follow tonight's running order and pass over
      *  the songs left out. */
     void loadNextAndPreviousFollowTheRunningOrder();
@@ -88,6 +91,7 @@ private slots:
     void theBoxNamesTheOpenedShowsProduction();
     void liveDesignAndTimecode();
     void theNextCueAtATimecodeAndItsCountdown();
+    void theTimelineHandOffIsSaidUnderTheList();
     void spaceIsGoInTheRunTab();
     void theVcWidgetSavesLoadsAndCopies();
     void swapWidgetOnAPage();

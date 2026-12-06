@@ -289,13 +289,13 @@ camera by number (**Around the stage**, **Height of eye**), and the turn
 button rotates the view 90° (a view setting only; nothing moves).
 
 **Its controls are along the foot**, in a footer bar like the Lighting
-Studio plot's: **Show** (with **Target Positions**) and **Plot Layers** on
-the left, then **Live**, **Beams**, **Room**, **Haze**, **Owner**, **Quality**,
-**GPU**, the frame rate, **Quick Focus** and **Fit**, and **View** (Top,
-Front, Back, Side, 45°) on the right, where the plot has its own View. The
-window's title bar moves and closes it as before. Click a box (View,
-Room, Haze, Quality) to step to its next choice; its arrow lists them
-all. **Room** is how much light there is in the house apart from the
+Studio plot's: **Show** (with **Target Positions**), **View** (Top,
+Front, Back, Side, 45°, and your saved views) and **Plot Layers** on
+the left, then **Live**, **Beams**, **Light Map**, **Real Move Speed**,
+**Room**, **Haze**, **Owner**, **Drawing** (edge quality, GPU and the frame
+rate), **Quick Focus** and **Fit**. View, Room, Haze, Owner and Drawing are
+menu buttons like Show: click one and tick a choice; hover to read what is
+chosen now. The window's title bar moves and closes it as before. **Room** is how much light there is in the house apart from the
 rig: **Work light**, **House** (the default), **Dim** or **Blackout**.
 Edges follow it as surfaces do: in a Blackout an unlit deck, bar or box
 is a dim shape with a faint grey edge, not a line drawing. In a Blackout,
@@ -340,9 +340,9 @@ pixels in those cells, and redraw as soon as it is saved. See
 
 **Keeping it quick.** The Rig Overview draws on
 the graphics card (Metal on a Mac, OpenGL elsewhere) when the machine has
-one; its **GPU** box turns that off, back to drawing on the processor —
+one; **Drawing ▸ Graphics card** turns that off, back to drawing on the processor —
 the same picture, slower, for a graphics driver that gets it wrong. The
-choice is remembered. The footer's **Quality** sets how sharply edges are
+choice is remembered. The footer's **Drawing ▸ Edge smoothing** sets how sharply edges are
 drawn: **Fast** draws at screen resolution, **Sharpest** at four times it
 each way (on the graphics card, as many samples a pixel as it offers) —
 on a 200-fixture show roughly 8 ms a frame at Fast against 14 ms at
@@ -353,7 +353,7 @@ still, or a window that is hidden, minimised or covered, costs next to
 nothing; a gobo or prism that is turning keeps it drawing. The floor grid
 is drawn once and reused until the view or the rig's extent changes.
 
-The **GPU** box says what is drawing — **GPU · Metal** (or Vulkan, D3D,
+The **Drawing ▸ Graphics card** item says what is drawing — **GPU · Metal** (or Vulkan, D3D,
 OpenGL) — and its tooltip says "Drawing on: GPU · Metal" or "Drawing on:
 CPU". A running show may use the computer's performance cores, all but
 two of them; in **Operate** the show comes first: the view uses no more
@@ -364,7 +364,8 @@ either mode.
 
 ### Saved views
 
-The Rig Overview's footer has a **Views** button beside the View box. **Add View…**
+The Rig Overview's footer has a **View** button; its menu lists the planes and,
+under them, your saved views. **Add View…**
 keeps where you are looking from -- the plane, the turn, the angle and height of
 the eye, the zoom and the pan -- under a name ("From FOH", "Director's seat").
 Pick a name to go back to it; **Rename View** and **Delete View** are in the same
@@ -2151,7 +2152,7 @@ block it.
 ### Haze
 
 The Rig Overview's footer bar has a **Haze** setting — **None / Light /
-Medium / Heavy** (click to cycle; Medium is the default). It sets how
+Medium / Heavy** (pick one from its menu; Medium is the default). It sets how
 visible beams are *in the air*; where the light lands and what it lights
 don't change with it.
 
@@ -2660,13 +2661,24 @@ in front: another app, the screen saver, a locked screen.
 
 ### Controller test
 
-**Controller Test…**, next to **Use** in Quick focus's setup (and in
-**Settings → Advanced → Game controllers**), opens a window listing every
-input your controllers send, as it arrives, whether or not they are patched.
+The controller test lists every input a controller sends, as it arrives,
+whether or not it is patched. It is a page of **File ▸ Control Surfaces…**:
+on the **Boards** tab every game controller has a row after the boards
+(see [Game controllers](control-surfaces.md#game-controllers)); pick it and
+press **Test This Controller**. **Controller Test…**, next to **Use** in
+Quick focus's setup, opens the window there with the test on. (It was a
+window of its own, also in Settings → Advanced → Game controllers; that
+group is gone.)
 
 At the top is a **picture of the controller**, labelled with its own
 names: A, B, LB, RT, View and Menu on an Xbox pad; Cross, Circle, L1, R2,
-Create (or Share) and Options on a PlayStation pad. Press a control and it
+Create (or Share) and Options on a PlayStation pad. Each is drawn in its
+own layout: an Xbox pad with the left stick high and the D-pad and right
+stick low; a DualShock 4 or DualSense with the D-pad high on the left,
+both sticks low either side of the middle, the touchpad at the top with
+Create and Options beside it and the PS button below it. A pad is drawn
+as a PlayStation pad by Sony's IDs, or by "DualSense" or "DualShock" in
+its name; any other pad is drawn as an Xbox pad. Press a control and it
 fills in with a heavy outline while you hold it. A trigger fills from the
 bottom as far as you pull it, and its label gives the pull as a
 percentage. A stick shows where it is as a dot in its circle, with its
@@ -2676,21 +2688,29 @@ too. Every control that has answered gets a small ✓ and says *seen*, so
 press everything once and look for the ones that never answered.
 **Reset Marks** clears the ticks to start again.
 
+**Back paddles.** A DualSense Edge's back paddles are listed as *M1 (left
+paddle)* and *M2 (right paddle)* (an Xbox Elite's as P1 to P4), and once
+the pad sends one the picture draws both on its grips. Any other button
+the pad sends that has no place in the layout is listed as *Button N*. The
+paddles run nothing in the show. Some DualSense Edge clones send nothing
+from their back paddles: pressing them adds no row to the list below, so
+they can't be used.
+
 Under the picture, **Last read** names the raw input and the control it
 was read as, for example *Button 3 → X*. If you pressed Y and it says X,
 the controller is mapped wrong. With more than one controller connected,
-pick which one the picture shows from **Controller** above it; Check
-Mapping walks the same one. To open the window on one controller, go to
-Connections, right-click it under a universe's input and choose **Test
-Controller…**. The picture only reads the controller and sends nothing
-itself. While the window is open the controller's buttons and triggers
-run nothing: no GO, no hit, no button action, and in the Run role the
-arm drops and the Run tab and the footer read **Pad: Controller Test**
-until you close it (the window says so: arm again with LB + RB when you
-close). The emergency stop is the exception: both bumpers and both
-triggers together still stop the show, from any pad, while the window
-shows the presses. The sticks still move a follow spot that is playing,
-so close the test before a show.
+the test is of the row picked; Check Mapping walks the same one. To open
+it on one controller from Connections, right-click the controller under a
+universe's input and choose **Set Up in Control Surfaces…**. The picture
+only reads the controller and sends nothing itself. While the test is on
+the controller's buttons and triggers run nothing: no GO, no hit, no
+button action, and in the Run role the arm drops and the Run tab and the
+footer read **Pad: Controller Test** until it ends (the page says so: arm
+again with LB + RB). **Stop Test**, picking another row or tab, or closing
+the window ends it; picking the row alone never starts it. The emergency
+stop is the exception: both bumpers and both triggers together still stop
+the show, from any pad, while the test shows the presses. The sticks still
+move a follow spot that is playing, so stop the test before a show.
 
 The list below the picture gives each input:
 
@@ -2737,9 +2757,9 @@ of ✓, ✗ and skipped controls runs beside the prompt, and the walk ends with
 a line such as *18 of 20 match; 2 wrong: B read as X, Y read as A*. The
 whole check goes into the log, with the device, its vendor and product ID,
 how it is connected and which layout (Xbox or PlayStation names) it was
-read with, so a tester can **Copy** or **Save…** it and send it. You can
-also start it from Connections: right-click a controller under a
-universe's input and choose **Check Mapping…**. While it runs, the
+read with, so a tester can **Copy** or **Save…** it and send it. From
+Connections, right-click a controller under a universe's input, choose
+**Set Up in Control Surfaces…**, then **Check Mapping**. While it runs, the
 control it is asking for is ringed with a dashed line on the picture.
 
 ### Permissions

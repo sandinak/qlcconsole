@@ -62,6 +62,13 @@
 #include "hazardsettingspage.h"
 #include "crewsettingspage.h"
 #include "crewcalls.h"
+#include <QDoubleSpinBox>
+#include "qlcchannel.h"
+#include "qlcfixturemode.h"
+#include "qlcfixturedef.h"
+#include "fixturerest.h"
+#include "measurementunits.h"
+#include "lengthspinbox.h"
 #include "showwebaccess.h"
 #include <QPrinter>
 #include <QPainter>
@@ -1249,6 +1256,102 @@ void DeskSetup_Test::thePhonePathIsOneTick()
     QVERIFY(page->qrLabel()->pixmap().isNull());
 }
 
+void DeskSetup_Test::aRefusedSpotterPlanLeavesThePinAsItWas()
+{
+    ShowSettingsDialog::setTestMode(true);
+    auto off = qScopeGuard([]() {
+        ShowSettingsDialog::setTestMode(false);
+        ShowSettingsDialog::testAnswers().clear();
+        ShowSettingsDialog::lastRefusal().clear();
+    });
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    QVERIFY(k->addSpotter(QStringLiteral("SL pyro")) != OutputRuleKeeper::kNoSpotter);
+    QVERIFY(!m_doc->operateSettings()->hasPin());
+
+    ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Hazards);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    HazardSettingsPage *page = dlg.hazardsPage();
+    // Phones ticked: a PIN set here and then, applied with the rest.
+    ShowSettingsDialog::testAnswers() << QStringLiteral("4321") << QStringLiteral("4321");
+    page->phonesCheck()->click();
+    QVERIFY(page->phones());
+    QVERIFY(dlg.pinWillBeSet());
+    QVERIFY(page->addSpotter(QStringLiteral("SR pyro")));
+    // Meanwhile the show's spotters change elsewhere: this window's plan is stale and refused.
+    QVERIFY(k->addSpotter(QStringLiteral("FOH pyro")) != OutputRuleKeeper::kNoSpotter);
+    QPushButton *apply = dlg.findChild<QPushButton *>(QStringLiteral("showSettingsApply"));
+    QVERIFY(apply != nullptr);
+    ShowSettingsDialog::lastRefusal().clear();
+    apply->click();
+    QVERIFY2(ShowSettingsDialog::lastRefusal().contains(QStringLiteral("changed since")),
+             qPrintable(ShowSettingsDialog::lastRefusal()));
+    // Nothing applied: no PIN (none was let in for a plan that never was), no phones, no SR pyro.
+    QVERIFY(!m_doc->operateSettings()->hasPin());
+    QVERIFY(!k->spotterPhones());
+    QVERIFY(k->spotterId(QStringLiteral("SR pyro")) == OutputRuleKeeper::kNoSpotter);
+
+    // A PIN already set and changed in the window: the old one stays on a refusal.
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("2468")));
+    const QString before = m_doc->operateSettings()->pinHash();
+    ShowSettingsDialog dlg2(m_doc, nullptr, ShowSettingsDialog::Hazards);
+    dlg2.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg2));
+    QPushButton *setPin = dlg2.findChild<QPushButton *>(QStringLiteral("showSettingsSetPin"));
+    QVERIFY(setPin != nullptr);
+    ShowSettingsDialog::testAnswers() << QStringLiteral("2468") << QStringLiteral("1357") << QStringLiteral("1357");
+    setPin->click();
+    QVERIFY(dlg2.hazardsPage()->addSpotter(QStringLiteral("SR pyro")));
+    QVERIFY(k->addSpotter(QStringLiteral("Deck pyro")) != OutputRuleKeeper::kNoSpotter);
+    QPushButton *apply2 = dlg2.findChild<QPushButton *>(QStringLiteral("showSettingsApply"));
+    QVERIFY(apply2 != nullptr);
+    ShowSettingsDialog::lastRefusal().clear();
+    apply2->click();
+    QVERIFY2(ShowSettingsDialog::lastRefusal().contains(QStringLiteral("changed since")),
+             qPrintable(ShowSettingsDialog::lastRefusal()));
+    QCOMPARE(m_doc->operateSettings()->pinHash(), before);
+
+    /* Checked and passed, then refused all the same (the plan changes the
+       moment the new PIN is in): the PIN is put back. Once with a PIN
+       before, once with none. */
+    for (const bool hadPin : { true, false })
+    {
+        if (!hadPin)
+            m_doc->operateSettings()->setPin(QString());
+        const QString was = m_doc->operateSettings()->pinHash();
+        ShowSettingsDialog dlg3(m_doc, nullptr, ShowSettingsDialog::Hazards);
+        dlg3.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dlg3));
+        QPushButton *setPin3 = dlg3.findChild<QPushButton *>(QStringLiteral("showSettingsSetPin"));
+        QVERIFY(setPin3 != nullptr);
+        if (hadPin)
+            ShowSettingsDialog::testAnswers() << QStringLiteral("2468");
+        ShowSettingsDialog::testAnswers() << QStringLiteral("8642") << QStringLiteral("8642");
+        setPin3->click();
+        QVERIFY(dlg3.pinWillBeSet());
+        QVERIFY(dlg3.hazardsPage()->addSpotter(hadPin ? QStringLiteral("Fly pyro") : QStringLiteral("Pit pyro")));
+        bool bumped = false;
+        const QMetaObject::Connection bump = connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, this,
+                                                     [&bumped, k, hadPin]() {
+            if (bumped)
+                return;
+            bumped = true;
+            QVERIFY(k->addSpotter(hadPin ? QStringLiteral("Rail pyro") : QStringLiteral("Trap pyro"))
+                    != OutputRuleKeeper::kNoSpotter);
+        });
+        QPushButton *apply3 = dlg3.findChild<QPushButton *>(QStringLiteral("showSettingsApply"));
+        QVERIFY(apply3 != nullptr);
+        ShowSettingsDialog::lastRefusal().clear();
+        apply3->click();
+        disconnect(bump);
+        QVERIFY2(bumped, "the new PIN was never set: the restore was not reached");
+        QVERIFY2(ShowSettingsDialog::lastRefusal().contains(QStringLiteral("changed since")),
+                 qPrintable(ShowSettingsDialog::lastRefusal()));
+        QCOMPARE(m_doc->operateSettings()->pinHash(), was);
+        QCOMPARE(m_doc->operateSettings()->hasPin(), hadPin);
+    }
+}
+
 void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
 {
     ShowSettingsDialog::setTestMode(true);
@@ -1427,3 +1530,243 @@ void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
 }
 
 QTEST_MAIN(DeskSetup_Test)
+
+/* A fixture with a one-channel definition of its own: a type a row can be made for. */
+static Fixture *typedFixture(Doc *doc, const QString &name, const QString &model, quint32 address)
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer(QStringLiteral("Test"));
+    def->setModel(model);
+    def->setType(QLCFixtureDef::Effect);
+    QLCChannel *ch = new QLCChannel();
+    ch->setName(QStringLiteral("Output"));
+    ch->setGroup(QLCChannel::Intensity);
+    def->addChannel(ch);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName(QStringLiteral("1ch"));
+    mode->insertChannel(ch, 0);
+    def->addMode(mode);
+    Fixture *fx = new Fixture(doc);
+    fx->setName(name);
+    fx->setFixtureDefinition(def, mode);
+    fx->setAddress(address);
+    doc->addFixture(fx);
+    return fx;
+}
+
+void DeskSetup_Test::theHazardTypesAreRowsOfTheShow()
+{
+    ShowSettingsDialog::setTestMode(true);
+    const MeasurementUnits::LengthUnit was = MeasurementUnits::preferredLength();
+    auto off = qScopeGuard([was]() {
+        ShowSettingsDialog::setTestMode(false);
+        MeasurementUnits::setPreferredLength(was);
+    });
+    MeasurementUnits::setPreferredLength(MeasurementUnits::Feet);
+    ShowSettingsDialog::lastRefusal().clear();      // another test's, never this one's
+    Fixture *flame = typedFixture(m_doc, QStringLiteral("SR flame"), QStringLiteral("Stage Flame"), 100);
+    Fixture *glitter = typedFixture(m_doc, QStringLiteral("Spark 1"), QStringLiteral("Glitter Box"), 102);
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    QCOMPARE(FixtureRest::behaviour(flame), Fixture::HazardBurstBehaviour);
+    QCOMPARE(FixtureRest::behaviour(glitter), Fixture::LightBehaviour);
+    const QString key = OutputRuleKeeper::typeKeyOf(glitter);
+
+    auto open = [this]() {
+        ShowSettingsDialog *d = new ShowSettingsDialog(m_doc, nullptr, ShowSettingsDialog::Hazards);
+        d->resize(1000, 640);
+        d->show();
+        return d;
+    };
+    QScopedPointer<ShowSettingsDialog> dlg(open());
+    QVERIFY(QTest::qWaitForWindowExposed(dlg.data()));
+    HazardSettingsPage *page = dlg->hazardsPage();
+    // No row yet: said, and both of the rig's types offered (the light among them).
+    QVERIFY(page->typeTable()->isHidden());
+    QVERIFY(!page->findChild<QLabel *>(QStringLiteral("hazardTypesNone"))->isHidden());
+    QCOMPARE(page->typeAddPicker()->count(), 2);
+    QVERIFY(page->typeAddPicker()->findData(key) >= 0);
+
+    QVERIFY(page->addType(key));
+    QVERIFY(!page->addType(key));                       // one row a type
+    QVERIFY(!page->typeTable()->isHidden());
+    QCOMPARE(page->typeTable()->rowCount(), 1);
+    QCOMPARE(page->typeAddPicker()->count(), 1);
+    QComboBox *kind = page->kindField(key);
+    QVERIFY(kind != nullptr);
+    QCOMPARE(kind->currentData().toInt(), int(Fixture::HazardBurstBehaviour));
+    QVERIFY(page->limitField(key)->isEnabled());
+    QVERIFY(!page->lsoField(key)->isEnabled());         // a Burst always needs its hold
+    QCOMPARE(page->limitField(key)->text(), QStringLiteral("The cue's"));
+
+    // The clearance is a length in Settings ▸ Units: typed as feet, kept as millimetres.
+    LengthSpinBox *clear = page->clearanceField(key);
+    QVERIFY(clear != nullptr);
+    QCOMPARE(clear->unit(), MeasurementUnits::Feet);
+    QCOMPARE(clear->text(), QStringLiteral("Not said"));
+    QLineEdit *edit = clear->findChild<QLineEdit *>();
+    QVERIFY(edit != nullptr);
+    edit->setText(QStringLiteral("15'"));
+    clear->interpretText();
+    QVERIFY2(qAbs(page->types().first().clearanceMm - 4572.0) < 0.5,
+             qPrintable(QString::number(page->types().first().clearanceMm)));
+    // A bare number is in the units the show is shown in (feet), never millimetres.
+    edit->setText(QStringLiteral("15"));
+    clear->interpretText();
+    QVERIFY(qAbs(page->types().first().clearanceMm - 4572.0) < 0.5);
+    // A limit in whole milliseconds stays as typed when another field is edited.
+    page->limitField(key)->setValue(2.555);
+    QCOMPARE(page->types().first().limitMs, 2555u);
+    page->notesField(key)->setText(QStringLiteral("Permit 12, gloves"));
+    QCOMPARE(page->types().first().limitMs, 2555u);
+    // Nothing applied until OK.
+    QVERIFY(k->hazardTypes().isEmpty());
+    QVERIFY(page->changed() && page->pending());
+    if (const QByteArray env = qgetenv("QLC_SHOT_DIR"); !env.isEmpty())
+    {
+        const QDir out(QString::fromLocal8Bit(env));
+        QDir().mkpath(out.absolutePath());
+        QScrollArea *area = dlg->findChild<QScrollArea *>(QStringLiteral("showSettingsHazardsScroll"));
+        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        {
+            dlg->resize(sz.width() - 24, sz.height() - 100);
+            QCoreApplication::processEvents();
+            if (area != nullptr)
+                area->ensureWidgetVisible(page->typeTable());
+            QCoreApplication::processEvents();
+            QVERIFY(dlg->grab().save(out.absoluteFilePath(
+                QString("hazard-types-%1x%2.png").arg(sz.width()).arg(sz.height()))));
+        }
+        dlg->resize(1000, 640);
+    }
+    ShowSettingsDialog::lastRefusal().clear();
+    dlg->accept();
+    QVERIFY2(ShowSettingsDialog::lastRefusal().isEmpty(), qPrintable(ShowSettingsDialog::lastRefusal()));
+    QCOMPARE(k->hazardTypes().size(), 1);
+    QVERIFY(qAbs(k->hazardTypes().first().clearanceMm - 4572.0) < 0.5);
+    QCOMPARE(k->hazardTypes().first().notes, QStringLiteral("Permit 12, gloves"));
+    QCOMPARE(FixtureRest::behaviour(glitter), Fixture::HazardBurstBehaviour);
+    QVERIFY(k->hazards().contains(glitter->id()));
+
+    // Shown in millimetres after a switch: the same distance.
+    MeasurementUnits::setPreferredLength(MeasurementUnits::Millimetres);
+    dlg.reset(open());
+    page = dlg->hazardsPage();
+    clear = page->clearanceField(key);
+    QCOMPARE(clear->unit(), MeasurementUnits::Millimetres);
+    QCOMPARE(clear->text(), MeasurementUnits::formatLength(4572.0, MeasurementUnits::Millimetres));
+    QVERIFY2(page->needsLabel(glitter->id())->text().contains(
+                 MeasurementUnits::formatLength(4572.0, MeasurementUnits::Millimetres)),
+             qPrintable(page->needsLabel(glitter->id())->text()));
+    // Running: the LSO can be asked for; the hazard's row says it never fires without.
+    page->kindField(key)->setCurrentIndex(page->kindField(key)->findData(int(Fixture::HazardRunningBehaviour)));
+    QVERIFY(page->lsoField(key)->isEnabled());
+    QVERIFY(!page->limitField(key)->isEnabled());
+    page->lsoField(key)->setChecked(true);
+    QVERIFY2(page->needsLabel(glitter->id())->text().contains(QStringLiteral("laser safety officer")),
+             qPrintable(page->needsLabel(glitter->id())->text()));
+    // Burst to Running loosens: said, and the glitter already a Burst stays one (the one pin).
+    QVERIFY2(page->messageLine()->text().contains(QStringLiteral("keep what this loosens")),
+             qPrintable(page->messageLine()->text()));
+    ShowSettingsDialog::lastRefusal().clear();
+    dlg->accept();
+    QVERIFY2(ShowSettingsDialog::lastRefusal().isEmpty(), qPrintable(ShowSettingsDialog::lastRefusal()));
+    QCOMPARE(k->hazardTypes().first().kind, int(Fixture::HazardRunningBehaviour));
+    QVERIFY(k->hazardTypes().first().needsLso);
+    QVERIFY(glitter->behaviourOverridden());
+    QCOMPARE(FixtureRest::behaviour(glitter), Fixture::HazardBurstBehaviour);
+
+    // A copy made before another change is refused, said.
+    dlg.reset(open());
+    page = dlg->hazardsPage();
+    QVERIFY(k->setHazardTypes(k->hazardTypes(), k->hazardTypesGeneration()));   // unchanged: no new edit
+    QVERIFY(k->confirmHazardType(flame));                                        // a change meanwhile
+    page->notesField(key)->setText(QStringLiteral("changed"));
+    ShowSettingsDialog::lastRefusal().clear();
+    QPushButton *apply = dlg->findChild<QPushButton *>(QStringLiteral("showSettingsApply"));
+    QVERIFY(apply != nullptr);
+    apply->click();
+    QVERIFY2(ShowSettingsDialog::lastRefusal().contains(QStringLiteral("open it again")),
+             qPrintable(ShowSettingsDialog::lastRefusal()));
+    QCOMPARE(k->hazardTypes().size(), 2);
+    QVERIFY(k->hazardTypes().first().notes != QStringLiteral("changed"));
+
+    // Taken away: said that its units stay hazards; they do once applied.
+    dlg.reset(open());
+    page = dlg->hazardsPage();
+    page->removeType(key);
+    QVERIFY2(page->messageLine()->text().contains(QStringLiteral("keeps whatever it would lose")),
+             qPrintable(page->messageLine()->text()));
+    dlg->accept();
+    QVERIFY(!k->hazardTypeOf(glitter));
+    QVERIFY(FixtureRest::isHazard(glitter));
+
+    // In Operate: read only.
+    m_doc->setMode(Doc::Operate);
+    dlg.reset(open());
+    page = dlg->hazardsPage();
+    const QString flameKey = OutputRuleKeeper::typeKeyOf(flame);
+    QVERIFY(page->kindField(flameKey) != nullptr);
+    QVERIFY(!page->kindField(flameKey)->isEnabled());
+    QVERIFY(!page->clearanceField(flameKey)->isEnabled());
+    QVERIFY(!page->addType(key));
+    m_doc->setMode(Doc::Design);
+}
+
+void DeskSetup_Test::keptProtectionsCanBeClearedFromTheHazardRow()
+{
+    ShowSettingsDialog::setTestMode(true);
+    auto off = qScopeGuard([]() { ShowSettingsDialog::setTestMode(false); });
+    Fixture *jet = typedFixture(m_doc, QStringLiteral("SR flame"), QStringLiteral("Stage Flame"), 100);
+    jet->setHazardKeep(400, true);
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    QVERIFY(k->hazards().contains(jet->id()));
+    m_doc->operateSettings()->setPin(QStringLiteral("4321"));
+
+    QScopedPointer<ShowSettingsDialog> dlg(new ShowSettingsDialog(m_doc, nullptr, ShowSettingsDialog::Hazards));
+    dlg->show();
+    HazardSettingsPage *page = dlg->hazardsPage();
+    QToolButton *clear = page->clearKeptButton(jet->id());
+    QVERIFY(clear != nullptr);
+    QVERIFY(clear->isEnabled());
+    QLabel *line = page->findChild<QLabel *>(QStringLiteral("hazardKept%1").arg(jet->id()));
+    QVERIFY(line != nullptr);
+    QVERIFY2(line->text().contains(QStringLiteral("Clear Kept Protections")) && line->text().contains(QStringLiteral("href")),
+             qPrintable(line->text()));
+    // The wrong PIN: refused, said, nothing cleared.
+    ShowSettingsDialog::testAnswers() << QStringLiteral("0000");
+    QVERIFY(!page->clearKept(jet->id()));
+    QVERIFY(jet->hasHazardKeep());
+    QVERIFY2(page->messageLine()->text().contains(QStringLiteral("PIN")), qPrintable(page->messageLine()->text()));
+    // The right one: cleared, logged; one undo puts it back.
+    ShowSettingsDialog::testAnswers() << QStringLiteral("4321");
+    QVERIFY(page->clearKept(jet->id()));
+    QVERIFY(!jet->hasHazardKeep());
+    QVERIFY(k->hazardLog().join(QLatin1Char('\n')).contains(QStringLiteral("SR flame's kept protections cleared")));
+    QVERIFY(page->clearKeptButton(jet->id()) == nullptr);
+    QVERIFY(page->undoLastClear());
+    QCOMPARE(jet->hazardKeepLimitMs(), 400u);
+    QVERIFY(jet->hazardKeepLso());
+    // The show gone to Operate while the PIN was asked: refused, nothing cleared.
+    HazardSettingsPage::setAfterPinHook([this]() { m_doc->setMode(Doc::Operate); });
+    ShowSettingsDialog::testAnswers() << QStringLiteral("4321");
+    QVERIFY(!page->clearKept(jet->id()));
+    HazardSettingsPage::setAfterPinHook(nullptr);
+    QVERIFY(jet->hasHazardKeep());
+    QVERIFY2(page->messageLine()->text().contains(QStringLiteral("changed while the PIN")),
+             qPrintable(page->messageLine()->text()));
+    m_doc->setMode(Doc::Design);
+    dlg.reset();
+    // In Operate: read only, the button greyed and a clear refused.
+    m_doc->setMode(Doc::Operate);
+    dlg.reset(new ShowSettingsDialog(m_doc, nullptr, ShowSettingsDialog::Hazards));
+    page = dlg->hazardsPage();
+    QVERIFY(page->clearKeptButton(jet->id()) != nullptr);
+    QVERIFY(!page->clearKeptButton(jet->id())->isEnabled());
+    QVERIFY(!page->clearKept(jet->id()));
+    QVERIFY(jet->hasHazardKeep());
+    m_doc->setMode(Doc::Design);
+    m_doc->operateSettings()->setPin(QString());
+}
+

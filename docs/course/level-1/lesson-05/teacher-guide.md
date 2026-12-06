@@ -146,7 +146,7 @@ where the count begins (Start 1 makes 1.0.0 into 1.0.1).
 in Show control): name a station **House**, give cue 1.0.1 a call (Notes
 tab, **Calls…**: *House to half* / *House out*), and let a third student
 take it on a phone. The board op watches the Run tab's **Calls** column go
-from **no ack** to **✓ standing by**. Point out that GO still goes without
+from **no ack** to **✓** (standing by). Point out that GO still goes without
 it: an acknowledgement is information, not a lock.
 
 ## At home

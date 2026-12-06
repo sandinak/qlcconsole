@@ -345,7 +345,13 @@ QStringList QLCInputChannel::roleKinds()
         << QStringLiteral("Left") << QStringLiteral("Right")
         << QStringLiteral("SpeedRate") << QStringLiteral("SpeedTap")
         << QStringLiteral("Level") << QStringLiteral("Select") << QStringLiteral("Load")
-        << QStringLiteral("Reset") << QStringLiteral("Param") << QStringLiteral("Page");
+        << QStringLiteral("Reset") << QStringLiteral("Param") << QStringLiteral("Page")
+        /* This computer's console jobs (board Q431, docs/design/SURFACES_STATIC.md):
+           a type's fixed keys for the desk, beside Blackout, Blind and the
+           speed masters' SpeedTap / SpeedRate above. */
+        << QStringLiteral("SubGo") << QStringLiteral("NextSong") << QStringLiteral("PrevSong")
+        << QStringLiteral("FadeStop") << QStringLiteral("ClearSelection") << QStringLiteral("EditLiveStore")
+        << QStringLiteral("EffectSize") << QStringLiteral("TimelineCycle");
 }
 
 bool QLCInputChannel::roleTakesIndex(const QString &kind)
@@ -353,7 +359,8 @@ bool QLCInputChannel::roleTakesIndex(const QString &kind)
     static const QStringList indexed = QStringList()
         << QStringLiteral("SpeedRate") << QStringLiteral("SpeedTap")
         << QStringLiteral("Level") << QStringLiteral("Select") << QStringLiteral("Load")
-        << QStringLiteral("Reset") << QStringLiteral("Param") << QStringLiteral("Page");
+        << QStringLiteral("Reset") << QStringLiteral("Param") << QStringLiteral("Page")
+        << QStringLiteral("FadeStop");      // its seconds ("FadeStop 5")
     return indexed.contains(kind);
 }
 

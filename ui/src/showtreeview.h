@@ -66,6 +66,7 @@ class QTextBrowser;
 class QLabel;
 class QFrame;
 class QMenu;
+namespace AttributeSections { class Bands; }
 class Doc;
 
 /** @addtogroup ui UI
@@ -699,8 +700,9 @@ public:
      *  of the tree, armed everywhere. */
     quint32 newHit(bool global = false);
     /** Where a hit made or dropped on @a item would live (false: nowhere --
-     *  an empty spot is global only for + Hit). */
-    bool hitPlaceOf(QTreeWidgetItem *item, ShowTree::HitScope *scope, quint32 *place) const;
+     *  an empty spot is global only for + Hit); @a song: a song's key, for
+     *  a section row (Section, Q422). */
+    bool hitPlaceOf(QTreeWidgetItem *item, ShowTree::HitScope *scope, quint32 *place, QString *song = nullptr) const;
     /** Hits @a cueIds dropped on @a item (⌥: @a copy): moved (copied) to
      *  live there. @a apply false: only whether it would, and @a hint.
      *  False: not a hit drop (a reorder, a folder, a cue drop). */
@@ -715,8 +717,11 @@ public:
      *  look), captioned with the look's name, coloured by its first colour.
      *  False (and @a message why) when there is no VC or no look. */
     bool makeVcPage(quint32 listId, const QString &folder, QString *message = nullptr);
-    /** The VC buttons that fire look @a lookId, as text. */
+    /** What fires look @a lookId, as text: its VC buttons, and the game
+     *  pad's RT when the hit is assigned to it (Q439). */
     QStringList lookFiredBy(quint32 lookId) const;
+    /** The hit page's Fired by row for @a lookId. */
+    void setLookFiredByText(quint32 lookId);
     /** Adopt as look (P-D16) scene @a functionId into the selected
      *  production; offers to re-point the VC buttons that fire the scene to
      *  the look. The look (invalid: refused, said in the hint). */
@@ -766,6 +771,8 @@ public:
      *  carried-in @a target, or (no layer) the cue. */
     bool setLineParam(quint32 cueId, quint32 layerId, const QString &key, const QString &value,
                       const ShowTree::Target &target = ShowTree::Target());
+    /** The Runs menu (Loop / Once / N times) of @p palettes, below @p anchor. */
+    void showRunsMenu(const QList<quint32> &palettes, QWidget *anchor);
     /** Set (or clear: back to its default) parameter @a param of effect
      *  @a effectKey on the layer, or the carried-in @a target: it becomes
      *  this cue's own (EffectRows::setParam). One undo step. */
@@ -1136,8 +1143,18 @@ private:
      *  to its default. */
     void effectParamMenu(QMenu *menu, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
                          const QString &key, const EffectScript::ParamDef &def, double now);
+    /** A line's Spread / Grouping / Cross ⋯ (@a onlyKey: one row's), or
+     *  the cue's Line ⋯ (empty: a submenu each), by the canon
+     *  (ContextMenu): all the row's own, filed on top -- its values (in
+     *  Title Case), Clear (inherit), Save as Formation…. With @a onlyKey
+     *  Formation: Set to ▸ its palettes, Clear (inherit), Save as
+     *  Formation…. */
     void lineParamMenu(QMenu *menu, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
                        const QString &onlyKey = QString());
+    /** Save as Formation… into @a menu: the layer's (or the cue's) own
+     *  Spread / Grouping / Cross kept as a Formation palette it then uses;
+     *  greyed, saying why, when none is set here. */
+    void addSaveAsFormation(QMenu *menu, quint32 cueId, quint32 layerId, const ShowTree::Target &target);
     void updateIncludeButtons();
     /** The cue list the selection is in (invalid: none). */
     quint32 currentListId() const;
@@ -1393,10 +1410,23 @@ private:
     QLabel *m_layerTitle;
     QLabel *m_layerContents;
     QCheckBox *m_layerRelease;
+    /** The "This cue" strip under Play / Solo: what the layer does in this
+     *  cue (Release), apart from the preview's tools. */
+    QWidget *m_layerThisCue = nullptr;
     ShowTree::Target m_layerReleaseTarget;     //!< a carried-in layer's, for Release
     QGridLayout *m_rows;
     QWidget *m_rowsHost;
     QStringList m_rowText;
+    /** The bands behind the layer page's sections (attributesections.h). */
+    AttributeSections::Bands *m_bands = nullptr;
+    /** The layer page's rows taken down, their sections and stretches too. */
+    void clearAttributeRows();
+    /** The title cell of @a key's row on the layer page: a new section's
+     *  title (its icon, bold, its band begun -- after a header row of its
+     *  own when its rows are all children, which moves @a row on), else
+     *  @a label, inset when it is a child. @a section: the section open
+     *  (-1: none yet). */
+    QWidget *sectionTitleCell(int &row, const QString &key, QLabel *label, int &section);
     QPointer<LinePlanWindow> m_planWindow;   //!< the pop-out of the strip and plan
     bool m_planFed = false;                  //!< this inspector pass fed it a line aim
 
@@ -1548,6 +1578,21 @@ private:
     QFormLayout *m_listForm = nullptr;
     QLabel *m_lookFiredBy = nullptr;
     QLabel *m_hitWhen = nullptr;        //!< a hit's place: when it fires (Q154)
+
+    /* "Controls here" (docs/design/CONTROL_MAP_PLACES.md A5;
+       showtreecontrolshere.cpp): one read-only line on the page of a cue,
+       a song and a cue list, naming each trigger that works there; a name
+       opens the Control Map at its row. Hidden when there is none. */
+    QLabel *m_cueControls = nullptr;
+    QLabel *m_listControls = nullptr;
+    QLabel *m_sectionControls = nullptr;
+    QLabel *makeControlsHereLabel(QWidget *parent, const QString &objectName);
+    /** Fills @a label for the place (ControlMap::PlaceScope @a scope, @a id,
+     *  @a song) and shows or hides its row. True: it has something. */
+    bool updateControlsHere(QLabel *label, int scope, quint32 id, const QString &song = QString());
+    /** Each label again, for the place it shows (a trigger learned or removed). */
+    void refreshControlsHere();
+    void controlsHereLinkActivated(const QString &link);
     QPushButton *m_listVcPage = nullptr;
     QSet<QString> m_collapsedFolders;      //!< "listId:path" of look folders closed by hand
     /** Whether the selection is in a Looks section (its node, a folder, a
@@ -1656,6 +1701,24 @@ private:
     QLineEdit *m_sectionStart = nullptr;
     QPushButton *m_sectionStartLearn = nullptr;
     QCheckBox *m_sectionFollow = nullptr;
+    /** The Show timeline (docs/features/shows.md "Cues on the Show
+     *  timeline"): where a list that follows timecode takes it from, and
+     *  what a cue does to the timeline (Play / Stop / Jump to marker). */
+    void buildTimelineRows();
+    void updateListTimelineRows(const ShowTree::CueList &list);
+    void updateCueTimelineRows(const ShowTree::Cue &cue);
+    void fillCueTimelinePlaces();
+    void applyCueTimeline();
+    /** What Learn stamps for list @a listId now: the incoming timecode, or
+     *  the Show timeline's playhead; false: none now. */
+    bool learnPosition(quint32 listId, qint32 *ms) const;
+    QComboBox *m_listTcClock = nullptr;
+    QWidget *m_cueTlRow = nullptr;
+    QComboBox *m_cueTlAction = nullptr;
+    QComboBox *m_cueTlShow = nullptr;
+    QComboBox *m_cueTlAt = nullptr;
+    QWidget *m_cueTlWhere = nullptr;
+    QLabel *m_cueTlNote = nullptr;
     quint32 m_learnList = 0xFFFFFFFF;
     int m_learnSection = -1;
     int m_learnCount = 0;

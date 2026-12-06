@@ -89,6 +89,7 @@ void LinePlanView::setFormation(const Scene *scene, const QLCPalette *look,
     MonitorProperties *props = m_doc != nullptr ? m_doc->monitorProperties() : nullptr;
     const StageTarget *target = (props != nullptr && look != nullptr)
             ? props->stageTarget(look->stageTargetId()) : nullptr;
+    collectAreas(target);
     if (target != nullptr && scene != nullptr && AreaCover::covers(target))
     {
         setArea(scene, look, target);
@@ -141,7 +142,7 @@ void LinePlanView::setFormation(const Scene *scene, const QLCPalette *look,
 void LinePlanView::setArea(const Scene *scene, const QLCPalette *look, const StageTarget *target)
 {
     const QList<GroupHead> members = AimSolver::aimMembers(m_doc, scene, look->id());
-    m_cover = AreaCover::coverage(m_doc, target, members, scene);
+    m_cover = AreaCover::coverage(m_doc, target, members, scene, AreaCover::pointsAtCentre(look));
     // Each light from where it hangs to its zone, numbered in the members' order.
     int number = 0;
     for (const AreaCover::Beam &ab : m_cover.beams)
@@ -161,6 +162,27 @@ void LinePlanView::setArea(const Scene *scene, const QLCPalette *look, const Sta
     update();
 }
 
+void LinePlanView::setAreaPlan(bool on)
+{
+    if (m_areaPlan == on)
+        return;
+    m_areaPlan = on;
+    if (!on)
+        m_areas.clear();
+    update();
+}
+
+void LinePlanView::collectAreas(const StageTarget *except)
+{
+    m_areas.clear();
+    const MonitorProperties *props = m_doc != nullptr ? m_doc->monitorProperties() : nullptr;
+    if (!m_areaPlan || props == nullptr)
+        return;
+    for (const StageTarget *t : props->stageTargets())
+        if (t != nullptr && t != except && AreaCover::covers(t))
+            m_areas << qMakePair(AreaCover::areaRect(props, t), t->name());
+}
+
 void LinePlanView::setPositions(const QList<QList<quint32>> &groups,
                                 const QList<const QLCPalette *> &palettes)
 {
@@ -170,6 +192,7 @@ void LinePlanView::setPositions(const QList<QList<quint32>> &groups,
     m_marks.clear();
     m_otherLines.clear();
     m_stage = QRectF();
+    collectAreas(nullptr);
     m_form = LineFormation::positions(m_doc, groups, palettes);
     MonitorProperties *props = m_doc != nullptr ? m_doc->monitorProperties() : nullptr;
     if (props != nullptr)
@@ -190,6 +213,8 @@ void LinePlanView::setPositions(const QList<QList<quint32>> &groups,
                     pts << plan(v);
                 m_otherLines << pts;
             }
+            else if (m_areaPlan && AreaCover::covers(t))
+                continue;                       // drawn as itself (m_areas), not a cross
             else
                 m_marks << qMakePair(plan(props->targetAimPoint(t)), t->name());
         }
@@ -259,6 +284,7 @@ void LinePlanView::paintEvent(QPaintEvent *)
     const bool raw = m_form.isRawPosition();
     const bool areaAim = isArea();
     m_gapsDrawn = 0;
+    m_areasDrawn = 0;
     if (m_line.isEmpty() && !raw && !areaAim)
     {
         p.drawText(rect(), Qt::AlignCenter, tr("Not aimed at a line"));
@@ -347,6 +373,35 @@ void LinePlanView::paintEvent(QPaintEvent *)
         }
     }
 
+    /* The area plan: the show's areas, for reference, as the stage is --
+       each outlined and named, under everything else, clipped to the view. */
+    if (m_areaPlan && !m_areas.isEmpty())
+    {
+        QFont af = p.font();
+        af.setPointSizeF(7.0 * s);
+        p.setFont(af);
+        const QFontMetricsF afm(af);
+        for (const QPair<QRectF, QString> &a : m_areas)
+        {
+            const QRectF r = QRectF(toScreen(a.first.topLeft()), toScreen(a.first.bottomRight())).normalized();
+            if (!r.intersects(QRectF(rect())))
+                continue;
+            p.setPen(QPen(QColor(255, 180, 0, 110), 1.0 * s, Qt::DashLine));
+            p.setBrush(QColor(255, 180, 0, 14));
+            p.drawRect(r);
+            // Its name inside its top-left corner, when it fits there.
+            const QRectF inside = r.adjusted(3.0 * s, 2.0 * s, -3.0 * s, -2.0 * s);
+            if (inside.width() >= afm.horizontalAdvance(a.second) && inside.height() >= afm.height())
+            {
+                p.setPen(QColor(200, 160, 90));
+                p.drawText(inside, Qt::AlignTop | Qt::AlignLeft, a.second);
+            }
+            ++m_areasDrawn;
+        }
+        p.setBrush(Qt::NoBrush);
+        p.setFont(f);
+    }
+
     /* An area it covers: the area, each beam's footprint at subject
        height, the gaps hatched, then each light's zone, outlined. */
     if (areaAim)
@@ -398,8 +453,10 @@ void LinePlanView::paintEvent(QPaintEvent *)
         m_legendHead = !headGaps.isEmpty();
         p.setBrush(Qt::NoBrush);
         p.setPen(QPen(QColor(255, 180, 0, 90), 0.8 * s, Qt::DotLine));
-        for (const AreaCover::Zone &z : m_cover.zones)
-            p.drawRect(QRectF(toScreen(z.cell.topLeft()), toScreen(z.cell.bottomRight())));
+        // Pointed at the centre, every zone is the whole area: none to draw.
+        if (!m_cover.centre)
+            for (const AreaCover::Zone &z : m_cover.zones)
+                p.drawRect(QRectF(toScreen(z.cell.topLeft()), toScreen(z.cell.bottomRight())));
         p.setPen(QPen(QColor(255, 180, 0), 1.5 * s, Qt::DashLine));
         p.drawRect(a);
 

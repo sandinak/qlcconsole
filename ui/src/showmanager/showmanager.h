@@ -37,6 +37,8 @@
 #include "qlcui_export.h"
 
 class QComboBox;
+class QHBoxLayout;
+class QVBoxLayout;
 class QCheckBox;
 class QSplitter;
 class QToolBar;
@@ -79,6 +81,12 @@ public:
     /** Match the main window's icon/text display preference
      *  ("workspace/tabLabelMode"). */
     void applyToolbarLabelMode();
+
+    /** A Show Tree cue's Play / Stop timeline (TimelineCues' player): plays
+     *  @a show from @a ms as Play does here -- shown on this tab, with the
+     *  count-in when one is set -- or stops it (@a ms < 0). False: not
+     *  this tab's to do (the engine does it). */
+    bool playForCue(Show *show, qint64 ms);
 
     /*********************************************************************
      * Timeline control (global coordination — Operate mode)
@@ -247,14 +255,19 @@ private:
     QAction *m_transportMtcAction;
     QAction *m_lengthAction = nullptr;  //!< the transport sits before it on the clock's row
     QAction *m_editAction = nullptr;
-    QAction *m_transportBottomAnchor = nullptr; //!< in the row below, when the clock's can't hold it
     QLabel *m_timeDivisionLabel = nullptr;
     /** The transport on the clock's row, compacted step by step as the row
-     *  narrows (applyTransportCompaction()); a row of its own below only
-     *  where even the most compact does not fit. Never folded into the ». */
+     *  narrows (applyTransportCompaction()), then the lower-use controls
+     *  fold into its ⋯ (applyTransportOverflow()). Never a second row. */
     void updateTransportFit();
     void applyTransportCompaction(int level);
-    bool m_transportOnTop = true;
+    /** The ⋯ menu: 0 nothing in it .. 3 the time division, Click, Snap, A and B */
+    void applyTransportOverflow(int stage);
+    int m_overflowStage = -1;
+    QHBoxLayout *m_transportLay = nullptr;
+    QToolButton *m_moreButton = nullptr;
+    QWidget *m_morePanel = nullptr;
+    QVBoxLayout *m_moreLay = nullptr;
     bool m_fittingTransport = false;
     int m_transportFitLevel = -1;
     int m_transportFitWidth = -1;
@@ -338,6 +351,9 @@ private:
     /** The first bar line at or after @p ms (a song's inside it), for a
      *  count-in that lands on the bar */
     quint32 nextBarAt(quint32 ms) const;
+    /** The first beat at or after @p ms (a song's own grid inside it), for
+     *  a count-in that lands on the beat after the playhead */
+    quint32 nextBeatAt(quint32 ms) const;
     /** Find the tempo of the audio items just placed for @p functions */
     void detectSongTempos(const QList<quint32> &functions);
     /** The snap menu on the transport bar: Bar, Beat, 1/2, 1/4, Off */
@@ -388,7 +404,7 @@ private:
     /** The songs primed during the count-in (bench 1.10b): their outputs open
      *  and read ahead, so the song starts on its first sample at the roll */
     QList<quint32> m_primedSongs;
-    void primeSongsAt(quint32 ms);
+    void primeSongsAt(quint32 ms, quint32 preRollMs = 0);
     void releasePrimedSongs();
     quint32 m_cycleStart = 0;
     quint32 m_cycleEnd = 0;

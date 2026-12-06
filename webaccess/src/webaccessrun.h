@@ -63,7 +63,9 @@ public:
      *   session runs on the console), status:[{level,text}] (Show Status),
      *   hits:[{id,name,on,armed}] (only when the show has some),
      *   hit: what RT fires next, "Hit ▸ Staff Slam (1 of 2)" (PadRun::hitText(),
-     *   the console pad's own words; only when a pull would fire one)}.
+     *   the console pad's own words; only when a pull would fire one),
+     *   walk:{id,num,name} (the cue the console's pad walks; only while
+     *   it walks: the page offers a note on it, sent with that id)}.
      *  The list, the cues and standby are the list the console pad plays
      *  (PadRun::playedList(): the Run tab's pick, else the main one). */
     QByteArray stateJson() const;
@@ -84,7 +86,11 @@ public:
     PinResult checkPin(const QString &pin);
 
     /** The result of one command from a page. */
-    enum Result { Done, NothingToDo, Refused, NeedPin, Unknown, WrongMode, NotInDesign };
+    /** NoPin: the show has no PIN, which a note needs; Moved: the walk is
+     *  on another cue than the one the page showed; TooSoon: one note a
+     *  second per page (WebAccess counts it). */
+    enum Result { Done, NothingToDo, Refused, NeedPin, Unknown, WrongMode, NotInDesign,
+                  NoPin, Moved, TooSoon };
     /** Carry out @a command ("go", "back", "stop", "subgo", "subback",
      *  "pause", "resume")
      *  through ShowControl::run() with RouteWeb. @a unlocked: this page
@@ -143,6 +149,18 @@ public:
      *  (NotInDesign); no cue previewing is NothingToDo. Same rules as a
      *  command. */
     Result solo(const QString &what, bool unlocked);
+
+    /** A note on the cue the console's pad is walking (Walk the show,
+     *  board Q192): the text typed on the page, or said into the phone
+     *  keyboard's microphone, about cue @a cueId (the one the page
+     *  showed). PadRun::addWalkNote() keeps it as an open note on the cue
+     *  by "Phone" (one Show Tree step), cut to PadRun::walkNoteMax(), and
+     *  says it on the pad. A note changes no output, so remote GO is not
+     *  asked; the show's PIN is: none set, NoPin; not given, NeedPin. Not
+     *  walking, or no text: NothingToDo; the walk on another cue: Moved. */
+    Result walkNote(quint32 cueId, const QString &text, bool unlocked);
+    /** One note a second from a page (WebAccess counts it per connection). */
+    static const int kNoteGapMs = 1000;
 
     /** A layer Solo can pick: the previewed cue's top layers, as it bakes
      *  them (its own and the ones carried in). */

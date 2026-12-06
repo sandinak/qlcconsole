@@ -540,6 +540,46 @@ void VirtualBench_Test::aBoardMarkedOfflineGoesAndComesBack()
                                  && m_app->doc()->inputOutputMap()->feedbackPatch(u)->outputName() == kFp2, 3000);
 }
 
+void VirtualBench_Test::anotherProgramsBenchPortIsNotABoard()
+{
+    SurfaceAutoPatch *ap = m_app->doc()->surfaceSetup()->autoPatch();
+    // Asked as the installed app asks (the window he saw), not set up by itself.
+    ap->setAskForNewBoards(true);
+    // Put back however the test ends: the next tests' boards are set up by themselves.
+    const auto restore = qScopeGuard([ap]() {
+        ap->setAskForNewBoards(false);
+        for (QWidget *w : QApplication::topLevelWidgets())
+            if (w->inherits("NewBoardDialog"))
+                w->close();
+    });
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    QSignalSpy asked(ap, &SurfaceAutoPatch::newBoard);
+    // Process 1 (launchd) is never this program.
+    VirtualMidiPort *pmj = m_bench->plug(kPmj, true, true, QStringLiteral("1"));
+    QVERIFY(pmj != nullptr);
+    QTRY_VERIFY2_WITH_TIMEOUT(VirtualMidiBench::systemSources().contains(kPmj),
+                              "CoreMIDI does not list the port: the test proves nothing", 3000);
+    settle(1200);
+    QVERIFY2(!midi()->inputs().contains(kPmj),
+             qPrintable("another program's bench port is an input: " + midi()->inputs().join(", ")));
+    QVERIFY2(!midi()->outputs().contains(kPmj),
+             qPrintable("another program's bench port is an output: " + midi()->outputs().join(", ")));
+    QCOMPARE(patched.count(), 0);
+    QCOMPARE(asked.count(), 0);
+    QCOMPARE(universeOf(kPmj), UINT_MAX);
+
+    // Made ours (a property changed, no add): the PMJ, asked about once.
+    QVERIFY(pmj->setBenchOwner(QString::number(QCoreApplication::applicationPid())));
+    QTRY_VERIFY2_WITH_TIMEOUT(midi()->inputs().contains(kPmj), "this program's own port is not a line", 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(asked.count(), 1, 5000);
+    QCOMPARE(asked.first().at(1).toString(), kPmj);
+    QCOMPARE(patched.count(), 0);
+
+    // Another program's again: gone, as an unplug.
+    QVERIFY(pmj->setBenchOwner(QStringLiteral("1")));
+    QTRY_VERIFY2_WITH_TIMEOUT(!midi()->inputs().contains(kPmj), "marked another program's, it is still a line", 3000);
+}
+
 void VirtualBench_Test::aPortNamedLateIsSetUpByItsName()
 {
     SurfaceAutoPatch *ap = m_app->doc()->surfaceSetup()->autoPatch();
@@ -1401,8 +1441,11 @@ void VirtualBench_Test::theP1mPatchedBeforeGetsItsJobs()
     // Found, as on a load or the app's start.
     ap->setEnabled(true, true);
     settle(500);
-    QTRY_VERIFY2_WITH_TIMEOUT(!cm->bindingsOn(2, 182).isEmpty(), "F1 got no job: the P1-M's defaults never landed", 2000);
-    QCOMPARE(int(cm->bindingsOn(2, 182).first().target.type), int(ControlMap::SubGoTarget));
+    /* F1 is Sub GO on this computer (a console job, Q431: in every show,
+       never written into this one); its strips are the show's groups. */
+    QTRY_VERIFY2_WITH_TIMEOUT(cm->deskJobOn(2, 182) != nullptr, "F1 got no job: the P1-M's defaults never landed", 2000);
+    QCOMPARE(int(cm->deskJobOn(2, 182)->target.type), int(ControlMap::SubGoTarget));
+    QVERIFY(cm->bindingsOn(2, 182).isEmpty());
     QVERIFY(cm->isPlaced(2, 513));
 }
 

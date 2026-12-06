@@ -47,7 +47,8 @@
 #include "qlcfixturedef.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturehead.h"
-#include "controllertestdialog.h"
+#include "controllertestpanel.h"
+#include "controlsurfaceswindow.h"
 #include "controllerkeepalive.h"
 #include "focuscontrolmap.h"
 #include "focusmodepanel.h"
@@ -1270,8 +1271,11 @@ void FocusMode_Test::theControllerTestListsEachInput()
     QPushButton *test = setup.findChild<QPushButton *>("focusControllerTest");
     QVERIFY(test != nullptr);
     test->click();
-    QPointer<ControllerTestDialog> dlg = ControllerTestDialog::instance();
+    // It opens File ▸ Control Surfaces… on the controller, its test started.
+    QPointer<ControllerTestPanel> dlg = ControllerTestPanel::instance();
     QVERIFY(dlg != nullptr);
+    QVERIFY(qobject_cast<ControlSurfacesWindow *>(dlg->window()) != nullptr);
+    QVERIFY(dlg->isVisible());
     QCOMPARE(m_stub->m_diagnostics, before + 1);
     QVERIFY(dlg->pluginCount() >= 1);
     QLabel *devices = dlg->findChild<QLabel *>("controllerTestDevices");
@@ -1327,7 +1331,7 @@ void FocusMode_Test::theControllerTestListsEachInput()
     QCOMPARE(QGuiApplication::clipboard()->text(), log);
 
     // Closed: the plugins stop reporting.
-    dlg->close();
+    dlg->window()->close();
     QTRY_VERIFY(dlg.isNull());
     QCOMPARE(m_stub->m_diagnostics, before);
     m_stub->m_connectionInfo.clear();
@@ -1337,7 +1341,7 @@ void FocusMode_Test::checkMappingWalksTheControllerAndLogsIt()
 {
     plugInPad();
     m_stub->m_connectionInfo = { { 0, "Bluetooth LE \302\267 Xbox Series X|S Controller (045E:0B13)" } };
-    ControllerTestDialog *dlg = ControllerTestDialog::open(m_doc, nullptr);
+    ControllerTestPanel *dlg = ControlSurfacesWindow::openController(m_doc, nullptr)->controllerTest();
     QVERIFY(dlg != nullptr);
     QPushButton *check = dlg->findChild<QPushButton *>("controllerTestCheck");
     QVERIFY(check != nullptr && check->isEnabled());
@@ -1353,9 +1357,9 @@ void FocusMode_Test::checkMappingWalksTheControllerAndLogsIt()
     auto shot = [&](const char *name) {
         if (shotDir.isEmpty())
             return;
-        dlg->resize(1280, 800);
+        dlg->window()->resize(1280, 800);
         QTest::qWait(50);
-        dlg->grab().save(QDir(QString::fromLocal8Bit(shotDir)).filePath(QString::fromLatin1(name)));
+        dlg->window()->grab().save(QDir(QString::fromLocal8Bit(shotDir)).filePath(QString::fromLatin1(name)));
     };
     shot("controllertest-idle.png");
 
@@ -1405,7 +1409,7 @@ void FocusMode_Test::checkMappingWalksTheControllerAndLogsIt()
     QCOMPARE(list->count(), 21);
     m_stub->m_deviceKind.clear();
 
-    dlg->close();
+    dlg->window()->close();
     m_stub->m_connectionInfo.clear();
 }
 
@@ -1418,12 +1422,12 @@ void FocusMode_Test::controllerTestPictureShowsWhatIsPressed()
     m_stub->m_channelRoles.insert(BtnRS, "rs");
     m_stub->m_connectionInfo = { { 0, "USB \302\267 Xbox Series X|S Controller (045E:0B12)" } };
     auto restore = qScopeGuard([this]() { m_stub->m_connectionInfo.clear(); unplugPad(); });
-    if (QPointer<ControllerTestDialog> before = ControllerTestDialog::instance())
+    if (QPointer<ControllerTestPanel> before = ControllerTestPanel::instance())
     {
-        before->close();
+        before->window()->close();
         QTRY_VERIFY(before.isNull());
     }
-    ControllerTestDialog *dlg = ControllerTestDialog::open(m_doc, nullptr);
+    ControllerTestPanel *dlg = ControlSurfacesWindow::openController(m_doc, nullptr)->controllerTest();
     QVERIFY(dlg != nullptr);
     FocusControlMap *pic = dlg->findChild<FocusControlMap *>("controllerTestPicture");
     QLabel *last = dlg->findChild<QLabel *>("controllerTestLastRead");
@@ -1433,7 +1437,7 @@ void FocusMode_Test::controllerTestPictureShowsWhatIsPressed()
     QVERIFY(pic->isVisibleTo(dlg));
     QCOMPARE(pic->labels(), FocusControlMap::NameLabels);
     QCOMPARE(dlg->shownController(), QString("1: Stub 1"));
-    QVERIFY(!picker->isVisibleTo(dlg));            // one controller: nothing to pick
+    QVERIFY(!picker->isVisibleTo(dlg));            // the Boards tab's row picks it
     QVERIFY2(last->text().startsWith("Press any control"), qPrintable(last->text()));
     QVERIFY(pic->isMapped(R::A) && pic->isMapped(R::LeftTrigger) && pic->isMapped(R::DpadLeft));
     QVERIFY(!pic->isMapped(R::Guide));
@@ -1525,12 +1529,12 @@ void FocusMode_Test::controllerTestPictureShowsWhatIsPressed()
     dlg->findChild<QPushButton *>("controllerCheckStop")->click();
     QCOMPARE(pic->prompted(), int(R::None));
 
-    // Two controllers: one picker, for the picture and the walk.
+    // Two controllers: one shown, for the picture and the walk (the Boards tab lists both).
     m_stub->m_connectionInfo.insert(1, "Bluetooth \302\267 DualSense Wireless Controller (054C:0CE6)");
     m_stub->m_lineDeviceKind.insert(1, "dualsense");
     auto noKind = qScopeGuard([this]() { m_stub->m_lineDeviceKind.clear(); });
     m_stub->configure();
-    QVERIFY(picker->isVisibleTo(dlg));
+    QVERIFY(!picker->isVisibleTo(dlg));
     QCOMPARE(dlg->shownController(), QString("1: Stub 1"));    // the one shown stays
     QVERIFY(dlg->showController(m_stub->name(), "2: Stub 2"));
     QCOMPARE(dlg->shownController(), QString("2: Stub 2"));
@@ -1547,10 +1551,191 @@ void FocusMode_Test::controllerTestPictureShowsWhatIsPressed()
 
     // While the test is open the pad runs nothing; closed, it is the pad's again.
     QVERIFY(m_doc->programmer()->padRun()->isTesting());
-    QPointer<ControllerTestDialog> gone(dlg);
-    dlg->close();
+    QPointer<ControllerTestPanel> gone(dlg);
+    dlg->window()->close();
     QTRY_VERIFY(gone.isNull());
     QVERIFY(!m_doc->programmer()->padRun()->isTesting());
+}
+
+/* Every part of the pad picture sits inside its outline, with room to spare
+   (a D-pad arm and the stick wells crossed it, 0.5.3 bench); the triggers
+   and bumpers sit above it, clear of it; no two parts overlap. For each
+   layout, with and without the back paddles, at sizes from the smallest
+   the Controller Test allows to a large window, in both label styles. */
+void FocusMode_Test::controllerPictureKeepsEveryPartInsideTheBody()
+{
+    using F = FocusControlMap;
+    QMap<int, QString> controls;
+    for (int r = R::A; r <= R::TouchClick; ++r)
+        controls.insert(r, QString());
+    for (PadNames::Family family : { PadNames::Xbox, PadNames::DualShock4, PadNames::DualSense })
+    {
+        for (bool paddles : { false, true })
+        {
+            for (F::Labels labels : { F::NameLabels, F::ActionLabels })
+            {
+                F sizer;
+                sizer.setLabels(labels);
+                for (const QSize &size : { sizer.minimumSizeHint(), QSize(640, 340), QSize(900, 480),
+                                           QSize(1400, 800) })
+                {
+                    F map;
+                    map.setLabels(labels);
+                    map.setControls(controls);
+                    map.setFamily(family);
+                    map.setPaddles(paddles);
+                    map.resize(size);
+                    map.grab();                       // paints: the parts as drawn
+                    const QString where = QStringLiteral("%1 paddles=%2 labels=%3 %4x%5")
+                        .arg(PadNames::kindKey(family)).arg(paddles).arg(int(labels))
+                        .arg(size.width()).arg(size.height());
+                    const QPainterPath body = map.bodyOutline();
+                    const QMap<int, QRectF> parts = map.partRects();
+                    QVERIFY2(!body.isEmpty() && !parts.isEmpty(), qPrintable(where));
+                    // The drawing's scale, from a face button (26 pad units across).
+                    const qreal s = parts.value(R::A).width() / 26.0;
+                    const qreal margin = 4.0 * s;
+                    QCOMPARE(parts.contains(R::TouchClick), PadNames::isPlayStation(family));
+                    QCOMPARE(parts.contains(F::LeftPaddle) && parts.contains(F::RightPaddle), paddles);
+                    for (auto it = parts.constBegin(); it != parts.constEnd(); ++it)
+                    {
+                        const int id = it.key();
+                        const QRectF r = it.value();
+                        const QString part = QStringLiteral("%1: part %2 at %3,%4 %5x%6").arg(where).arg(id)
+                            .arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height());
+                        // The Controller Test's short labels leave the pad its room.
+                        if (labels == F::NameLabels)
+                            QVERIFY2(QRectF(map.rect()).contains(r), qPrintable(part + " is off the widget"));
+                        const bool shoulder = id == R::LeftTrigger || id == R::RightTrigger
+                                              || id == R::LB || id == R::RB;
+                        if (shoulder)
+                            QVERIFY2(!body.intersects(r.adjusted(-1, -1, 1, 1)),
+                                     qPrintable(part + " touches the outline"));
+                        else
+                            QVERIFY2(body.contains(r.adjusted(-margin, -margin, margin, margin)),
+                                     qPrintable(part + " crosses the outline"));
+                        for (auto other = std::next(it); other != parts.constEnd(); ++other)
+                            // Sharing an edge (the D-pad's arms and hub) is not an overlap.
+                            QVERIFY2(!r.adjusted(0.01, 0.01, -0.01, -0.01).intersects(other.value()),
+                                     qPrintable(part + QStringLiteral(" overlaps part %1").arg(other.key())));
+                    }
+                }
+            }
+        }
+    }
+}
+
+/* A PlayStation pad is drawn as one: the D-pad high on the left, both
+   sticks low and level either side of the middle, the face buttons high
+   on the right, the touchpad at the top with Create left and Options
+   right of it, the PS button below it. An Xbox pad keeps its own: the
+   left stick high, the D-pad and right stick low. */
+void FocusMode_Test::controllerPictureHasAPlayStationLayout()
+{
+    using F = FocusControlMap;
+    auto centre = [](const QMap<int, QRectF> &p, int id) { return p.value(id).center(); };
+    for (PadNames::Family family : { PadNames::DualShock4, PadNames::DualSense })
+    {
+        F map;
+        map.setLabels(F::NameLabels);
+        map.setFamily(family);
+        map.resize(900, 480);
+        map.grab();
+        const QMap<int, QRectF> p = map.partRects();
+        const QPointF ls = centre(p, R::LeftX), rs = centre(p, R::RightX), dpad = centre(p, F::DpadHub);
+        const qreal mid = map.bodyOutline().boundingRect().center().x();
+        QVERIFY(dpad.y() < ls.y() - p.value(R::LeftX).height() / 2);     // above both sticks
+        QVERIFY(dpad.x() < ls.x());
+        QVERIFY(qAbs(ls.y() - rs.y()) < 0.5);                           // level
+        QVERIFY(qAbs((mid - ls.x()) - (rs.x() - mid)) < 1.0);           // either side of the middle
+        QVERIFY(ls.x() < mid && rs.x() > mid);
+        QVERIFY(centre(p, R::Y).y() < rs.y() && centre(p, R::B).x() > rs.x());
+        const QRectF touch = p.value(R::TouchClick);
+        QVERIFY(qAbs(touch.center().x() - mid) < 1.0);
+        QVERIFY(touch.bottom() < ls.y());
+        QVERIFY(p.value(R::Back).right() < touch.left() && p.value(R::Start).left() > touch.right());
+        QVERIFY(centre(p, R::Guide).y() > touch.bottom());
+        QVERIFY(qAbs(centre(p, R::Guide).x() - mid) < 1.0);
+    }
+    F xbox;
+    xbox.setLabels(F::NameLabels);
+    xbox.resize(900, 480);
+    xbox.grab();
+    const QMap<int, QRectF> p = xbox.partRects();
+    QVERIFY(centre(p, R::LeftX).y() < centre(p, F::DpadHub).y());
+    QVERIFY(qAbs(centre(p, F::DpadHub).y() - centre(p, R::RightX).y()) < 0.5);
+    QVERIFY(!p.contains(R::TouchClick));
+}
+
+/* The panel picks the layout by what the pad is: Sony's IDs (the plugin's
+   kind), else the name or the GameController framework's product category
+   in how it is read; any other pad is drawn as an Xbox pad. Every button
+   the pad sends is listed, one with no place in the layout too ("Button
+   17"); the back paddles are named M1 and M2 and drawn only once the pad
+   sends one -- a pad that never does never shows them. */
+void FocusMode_Test::controllerTestPicksTheLayoutAndListsExtraButtons()
+{
+    plugInPad();
+    auto restore = qScopeGuard([this]() {
+        m_stub->m_connectionInfo.clear();
+        m_stub->m_lineDeviceKind.clear();
+        unplugPad();
+    });
+    if (QPointer<ControllerTestPanel> before = ControllerTestPanel::instance())
+    {
+        before->window()->close();
+        QTRY_VERIFY(before.isNull());
+    }
+    m_stub->m_connectionInfo = { { 0, "USB \302\267 Xbox Series X|S Controller (045E:0B12)" } };
+    ControllerTestPanel *dlg = ControlSurfacesWindow::openController(m_doc, nullptr)->controllerTest();
+    QVERIFY(dlg != nullptr);
+    FocusControlMap *pic = dlg->findChild<FocusControlMap *>("controllerTestPicture");
+    QVERIFY(pic != nullptr);
+    QCOMPARE(pic->family(), PadNames::Xbox);
+
+    // Read through the framework, a pad whose IDs say nothing: its category.
+    m_stub->m_connectionInfo.insert(1, "Bluetooth \302\267 GameController framework "
+                                       "(Wireless Controller (DualSense))");
+    m_stub->configure();
+    QVERIFY(dlg->showController(m_stub->name(), "2: Stub 2"));
+    QCOMPARE(pic->family(), PadNames::DualSense);
+    // Sony's IDs.
+    m_stub->m_lineDeviceKind.insert(1, "dualshock4");
+    QVERIFY(dlg->showController(m_stub->name(), "1: Stub 1"));
+    QVERIFY(dlg->showController(m_stub->name(), "2: Stub 2"));
+    QCOMPARE(pic->family(), PadNames::DualShock4);
+
+    // No paddles until the pad sends one.
+    QVERIFY(!pic->paddles());
+    QVERIFY(!pic->partRects().contains(FocusControlMap::LeftPaddle));
+    const int rows = dlg->rowCount();
+    const QString dev = "Wireless Controller", conn = "Bluetooth";
+    // A button with no place in the layout: listed, not dropped.
+    m_stub->emitDiagnostic(1, dev, conn, "GameController Button 17 (Fn Button)", 1000, -1, -1);
+    m_stub->emitDiagnostic(1, dev, conn, "GameController Button 17 (Fn Button)", 0, -1, -1);
+    QCOMPARE(dlg->rowCount(), rows + 1);
+    QVERIFY(!pic->paddles());
+    // A back paddle: listed, and the picture draws M1 and M2, M1 held.
+    m_stub->emitDiagnostic(1, dev, conn, "GameController M1 (left paddle)", 1000, -1, -1);
+    QCOMPARE(dlg->rowCount(), rows + 2);
+    QVERIFY(dlg->logText().contains("M1 (left paddle)"));
+    QVERIFY(pic->paddles());
+    QVERIFY(pic->isLit(FocusControlMap::LeftPaddle) && !pic->isLit(FocusControlMap::RightPaddle));
+    QCOMPARE(pic->stateText(FocusControlMap::LeftPaddle), QString("pressed"));
+    QCOMPARE(pic->stateText(FocusControlMap::RightPaddle), QString("not pressed yet"));
+    QVERIFY(dlg->findChild<QLabel *>("controllerTestLastRead")->text().contains("M1 (left paddle)"));
+    pic->grab();
+    QVERIFY(pic->partRects().contains(FocusControlMap::LeftPaddle));
+    m_stub->emitDiagnostic(1, dev, conn, "GameController M1 (left paddle)", 0, -1, -1);
+    QVERIFY(!pic->isLit(FocusControlMap::LeftPaddle));
+    QVERIFY(pic->wasSeen(FocusControlMap::LeftPaddle));
+    // Another pad shown: not its paddles.
+    QVERIFY(dlg->showController(m_stub->name(), "1: Stub 1"));
+    QVERIFY(!pic->paddles());
+
+    QPointer<ControllerTestPanel> gone(dlg);
+    dlg->window()->close();
+    QTRY_VERIFY(gone.isNull());
 }
 
 void FocusMode_Test::controllerTestShots()
@@ -1580,12 +1765,13 @@ void FocusMode_Test::controllerTestShots()
         m_stub->m_channelRoles.insert(BtnRS, "rs");
         m_stub->m_connectionInfo = { { 0, ps ? "USB \302\267 DualSense Wireless Controller (054C:0CE6)"
                                              : "USB \302\267 Xbox Series X|S Controller (045E:0B12)" } };
-        if (QPointer<ControllerTestDialog> before = ControllerTestDialog::instance())
+        if (QPointer<ControllerTestPanel> before = ControllerTestPanel::instance())
         {
-            before->close();
+            before->window()->close();
             QTRY_VERIFY(before.isNull());
         }
-        ControllerTestDialog *dlg = ControllerTestDialog::open(m_doc, nullptr);
+        ControllerTestPanel *dlg = ControlSurfacesWindow::openController(m_doc, nullptr)->controllerTest();
+        QWidget *win = dlg != nullptr ? dlg->window() : nullptr;
         QVERIFY(dlg != nullptr);
         const QString dev = ps ? QStringLiteral("DualSense Wireless Controller")
                                : QStringLiteral("Xbox Wireless Controller");
@@ -1607,28 +1793,34 @@ void FocusMode_Test::controllerTestShots()
         send("Y", LY, 50);
         send("Button 10", BtnRS, 255);
         if (ps)
+        {
             send("Button 14", TouchClick, 255);
+            // A DualSense Edge's back paddle: M1 held, so both are drawn.
+            m_stub->emitDiagnostic(0, dev, conn, QStringLiteral("GameController M1 (left paddle)"),
+                                   1000, -1, -1);
+        }
         QCoreApplication::processEvents();
 
-        const QSize small = dlg->minimumSizeHint().expandedTo(QSize(820, 620));
+        // The window it is a page of, at the gate's three sizes.
+        const QSize small(1024, 640);
         for (const char *theme : { "light", "dark" })
         {
             qApp->setPalette(QLatin1String(theme) == QLatin1String("dark")
                              ? App::themePalette(App::ThemeVSCodeDark, native) : native);
-            for (const QSize &size : { small, QSize(980, 760), QSize(1440, 900) })
+            for (const QSize &size : { small, QSize(1440, 900), QSize(1920, 1080) })
             {
-                dlg->resize(size);
+                win->resize(size);
                 QTest::qWait(30);
                 const QString file = QStringLiteral("%1/controllertest-%2-%3-%4-%5x%6.png")
                     .arg(out, QLatin1String(pad), QLatin1String(theme), state)
-                    .arg(dlg->width()).arg(dlg->height());
-                QVERIFY2(dlg->grab().save(file), qPrintable(file));
+                    .arg(size.width()).arg(size.height());
+                QVERIFY2(win->grab().save(file), qPrintable(file));
             }
         }
         qApp->setPalette(native);
-        QPointer<ControllerTestDialog> gone(dlg);
-        dlg->close();
-        QTRY_VERIFY(gone.isNull());       // the next pad gets a window of its own
+        QPointer<ControllerTestPanel> gone(dlg);
+        win->close();
+        QTRY_VERIFY(gone.isNull());       // the next pad gets a test of its own
         m_stub->m_connectionInfo.clear();
         unplugPad();
     }

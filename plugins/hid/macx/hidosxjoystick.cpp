@@ -25,6 +25,7 @@
 #include <IOKit/IOKitLib.h>
 
 #include "hidosxjoystick.h"
+#include "hidbackend.h"
 #include "hidgamecontroller.h"
 
 using namespace GamepadLayout;
@@ -80,13 +81,11 @@ HIDOSXJoystick::~HIDOSXJoystick()
     }
 }
 
-bool HIDOSXJoystick::isJoystick(unsigned short usage)
+bool HIDOSXJoystick::isJoystick(unsigned short usagePage, unsigned short usage)
 {
-    if (usage == kHIDUsage_GD_Joystick || usage == kHIDUsage_GD_GamePad ||
-        usage == kHIDUsage_GD_MultiAxisController || usage == kHIDUsage_GD_Hatswitch)
-        return true;
-
-    return false;
+    // On the Generic Desktop page only: the Mac's own sensors use the same
+    // usage numbers on vendor pages (hidIsControllerUsage()).
+    return hidIsControllerUsage(usagePage, usage);
 }
 
 static int32_t get_int_property(IOHIDDeviceRef device, CFStringRef key)

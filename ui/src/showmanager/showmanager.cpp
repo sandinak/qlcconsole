@@ -72,6 +72,7 @@
 #include "efxeditor.h"
 #include "videoeditor.h"
 #include "showmanager.h"
+#include "timelinecues.h"
 #include "controlmap.h"
 #include "outputrulekeeper.h"
 #include "genericfader.h"
@@ -375,6 +376,14 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
         m_vsplitter->setSizes(QList <int> () << int(this->width() / 2) << int(this->width() / 2));
 
     registerBoardTransport();
+    // A Show Tree cue that plays or stops the timeline plays it as Play here.
+    if (TimelineCues *tl = m_doc->timelineCues())
+    {
+        QPointer<ShowManager> self(this);
+        tl->setPlayer([self](Show *show, qint64 ms) {
+            return !self.isNull() && self->playForCue(show, ms);
+        });
+    }
 }
 
 ShowManager::~ShowManager()
@@ -746,8 +755,30 @@ void ShowManager::initToolbar()
             this, SLOT(slotBPMValueChanged(int)));
     manualLay->addWidget(m_bpmField);
 
-    // On this row, before Length (see below: the bar's own row only where
-    // this one cannot hold it, updateTransportFit()).
+    /* The lower-use controls fold into this ⋯ menu as the row narrows, in
+       steps (applyTransportOverflow()); Play, the clock, To Start, Cycle and
+       the count-in never do. Nothing is dropped: the panel in the menu holds
+       the very same widgets. */
+    m_transportLay = manualLay;
+    m_moreButton = new QToolButton(m_transportManualWidget);
+    m_moreButton->setObjectName(QStringLiteral("transportMore"));
+    m_moreButton->setText(QStringLiteral("\u22EF"));
+    m_moreButton->setToolTip(tr("More transport controls: A / B, Click, Snap, time division and tempo"));
+    m_moreButton->setPopupMode(QToolButton::InstantPopup);
+    m_moreButton->setAutoRaise(true);
+    m_moreButton->setStyleSheet(QStringLiteral("QToolButton::menu-indicator { image: none; width: 0px; }"));
+    QMenu *moreMenu = new QMenu(m_moreButton);
+    m_morePanel = new QWidget(moreMenu);
+    m_morePanel->setObjectName(QStringLiteral("transportMorePanel"));
+    m_moreLay = new QVBoxLayout(m_morePanel);
+    m_moreLay->setContentsMargins(8, 6, 8, 6);
+    QWidgetAction *morePanelAction = new QWidgetAction(moreMenu);
+    morePanelAction->setDefaultWidget(m_morePanel);
+    moreMenu->addAction(morePanelAction);
+    m_moreButton->setMenu(moreMenu);
+    m_moreButton->hide();
+    manualLay->addWidget(m_moreButton);
+    // On this row, before Length.
 
     // --- MTC-follow setup: the timecode offset, beside the (greyed) transport
     // while following (m_followMtcButton above already shows the
@@ -793,21 +824,16 @@ void ShowManager::initToolbar()
     // the play chip, cycle, A / B, count-in, click, time division and tempo,
     // on the clock's row before Length, centred as a DAW's. One QWidgetAction
     // so it can move to a row of its own below when this one can't hold it
-    // even compacted (updateTransportFit()): never folded into the ».
+    // even compacted: the lower-use controls fold into its ⋯ (updateTransportFit()).
     QWidgetAction *transportAction = new QWidgetAction(this);
     transportAction->setDefaultWidget(m_transportManualWidget);
     m_transportManualAction = transportAction;
     m_toolbar->insertAction(m_lengthAction, m_transportManualAction);
 
+    // Kept for the grid/snap row's old place; the transport never goes here.
     m_bottomToolbar = new QToolBar(this);
     m_bottomToolbar->setIconSize(QSize(20, 20));
     layout()->addWidget(m_bottomToolbar);
-    QWidget *transportLeft = new QWidget(this);
-    transportLeft->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    m_bottomToolbar->addWidget(transportLeft);
-    QWidget *transportRight = new QWidget(this);
-    transportRight->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    m_transportBottomAnchor = m_bottomToolbar->addWidget(transportRight);
     m_bottomToolbar->hide();
     m_toolbar->installEventFilter(this);
 
@@ -866,7 +892,7 @@ void ShowManager::applyTransportCompaction(int level)
     const bool iconsOnly = level >= 2 && m_baseToolStyle != Qt::ToolButtonTextOnly;
     const Qt::ToolButtonStyle style = iconsOnly ? Qt::ToolButtonIconOnly : m_baseToolStyle;
     if (m_timeDivisionLabel != nullptr)
-        m_timeDivisionLabel->setVisible(level < 1);
+        m_timeDivisionLabel->setVisible(level < 1 || m_overflowStage >= 1);
     if (m_timeDivisionCombo != nullptr)
         m_timeDivisionCombo->setToolTip(level >= 1 ? tr("Time division") : QString());
     if (m_showsCombo != nullptr)
@@ -909,10 +935,76 @@ void ShowManager::applyTransportCompaction(int level)
     }
 }
 
+void ShowManager::applyTransportOverflow(int stage)
+{
+    /* 1 the time division and tempo, 2 + Click and Snap, 3 + the cycle's A
+       and B, 4 (a window under the 1280 floor only) + Cycle and the count-in go into the ⋯ menu. Rebuilt whole in the canonical order so the
+       row reads the same whichever are out. */
+    if (stage == m_overflowStage || m_transportLay == nullptr)
+        return;
+    m_overflowStage = stage;
+    auto clear = [](QLayout *l) {
+        while (l->count() > 0)
+            delete l->takeAt(0);
+    };
+    clear(m_transportLay);
+    clear(m_moreLay);
+    QHBoxLayout *lay = m_transportLay;
+    QList<QWidget *> shown;
+    auto bar = [&](QWidget *w) { if (w != nullptr) { lay->addWidget(w); shown << w; } };
+    lay->addWidget(m_timeLabel);
+    lay->addSpacing(4);
+    bar(m_goStartButton);
+    bar(m_playStopButton);
+    if (stage < 4)
+        bar(m_cycleButton);
+    if (stage < 3)
+    {
+        bar(m_cycleAButton);
+        bar(m_cycleBButton);
+    }
+    if (stage < 4)
+        bar(m_countInCombo);
+    if (stage < 2)
+    {
+        bar(m_clickButton);
+        bar(m_snapCombo);
+    }
+    if (stage < 1)
+    {
+        bar(m_timeDivisionLabel);
+        bar(m_timeDivisionCombo);
+        bar(m_bpmField);
+    }
+    lay->addWidget(m_moreButton);
+    m_moreButton->setVisible(stage > 0);
+    auto row = [&](const QList<QWidget *> &ws) {
+        QHBoxLayout *r = new QHBoxLayout();
+        r->setContentsMargins(0, 0, 0, 0);
+        for (QWidget *w : ws)
+            r->addWidget(w);
+        r->addStretch(1);
+        m_moreLay->addLayout(r);
+        for (QWidget *w : ws)
+            w->show();
+    };
+    if (stage >= 4)
+        row({ m_cycleButton, m_countInCombo });
+    if (stage >= 3)
+        row({ m_cycleAButton, m_cycleBButton });
+    if (stage >= 2)
+        row({ m_clickButton, m_snapCombo });
+    if (stage >= 1)
+        row({ m_timeDivisionLabel, m_timeDivisionCombo, m_bpmField });
+    for (QWidget *w : shown)
+        if (w != m_timeDivisionLabel)
+            w->show();
+    m_transportLay->activate();
+}
+
 void ShowManager::updateTransportFit()
 {
-    if (m_toolbar == nullptr || m_bottomToolbar == nullptr || m_transportManualAction == nullptr
-        || m_fittingTransport)
+    if (m_toolbar == nullptr || m_transportManualAction == nullptr || m_fittingTransport)
         return;
     const int width = m_toolbar->width();
     if (width <= 0 || width == m_transportFitWidth)
@@ -920,35 +1012,35 @@ void ShowManager::updateTransportFit()
     m_fittingTransport = true;
     m_transportFitWidth = width;
     auto needed = [this]() {
+        m_transportLay->invalidate();
         m_toolbar->layout()->invalidate();
         return m_toolbar->sizeHint().width();
     };
-    // On the clock's row first, as wide as it fits.
-    if (m_transportOnTop == false)
-    {
-        m_bottomToolbar->removeAction(m_transportManualAction);
-        m_toolbar->insertAction(m_lengthAction, m_transportManualAction);
-        m_transportOnTop = true;
-    }
-    /* Sharing the row, the offset's words stay whole (step 4 is not taken):
-       the transport goes below first. */
+    /* On the one row, as whole as it fits: first the words shorten (the
+       compaction levels, the offset's words staying), then controls fold
+       into the ⋯ one step at a time, the words shortening again at each. A
+       second row is never made. */
     int level = 0;
-    applyTransportCompaction(level);
-    while (needed() > width && level < 3)
-        applyTransportCompaction(++level);
-    if (needed() > width)
+    bool fits = false;
+    for (int stage = 0; stage <= 4 && !fits; ++stage)
     {
-        // Not even compacted: a row of its own below, the controls all kept.
-        m_toolbar->removeAction(m_transportManualAction);
-        m_bottomToolbar->insertAction(m_transportBottomAnchor, m_transportManualAction);
-        m_transportOnTop = false;
-        level = 0;
-        while (needed() > width && level < 4)
-            applyTransportCompaction(++level);
+        applyTransportOverflow(stage);
+        for (level = 0; level <= 3 && !fits; ++level)
+        {
+            applyTransportCompaction(level);
+            fits = needed() <= width;
+            if (fits)
+                break;
+        }
+    }
+    if (!fits)
+    {
+        level = 4;
+        applyTransportCompaction(level);
     }
     m_transportManualAction->setVisible(true);
     m_transportManualWidget->show();
-    m_bottomToolbar->setVisible(m_transportOnTop == false);
+    m_bottomToolbar->setVisible(false);
     m_transportFitLevel = level;
     m_fittingTransport = false;
 }
@@ -2717,12 +2809,12 @@ void ShowManager::slotPlayStop()
              && m_show->isRunning() == false)
     {
         // The count-in: bars of clicks at the tempo, then Play.
-        // On a bar (bench A9): the playhead between bars goes to the next
-        // bar line, and the count-in meets it there.
+        // On a beat (bench A9): the playhead between beats goes to the next
+        // beat (one on a beat stays), and the count-in meets it there.
         // (kept to the ms: the cursor's own place is a whole pixel)
         {
             const quint32 here = m_showview->getTimeFromCursor();
-            m_countInFrom = nextBarAt(here);
+            m_countInFrom = nextBeatAt(here);
             if (m_countInFrom != here)
             {
                 m_showview->moveCursor(m_countInFrom);
@@ -2738,7 +2830,8 @@ void ShowManager::slotPlayStop()
         m_countInTimer->start(qMax(1, int(m_countInBeatMs + 0.5)));
         slotCountInBeat();
         // the songs that play from here: open and read ahead while it counts
-        primeSongsAt(m_countInFrom);
+        // and heard while it counts: from the count's length before the beat
+        primeSongsAt(m_countInFrom, quint32(double(m_countInTotal) * m_countInBeatMs + 0.5));
         updatePlayStopChip();
     }
     else if (m_show != NULL && m_show->isRunning() && m_show->stopped())
@@ -3107,6 +3200,23 @@ quint32 ShowManager::nextBarAt(quint32 ms) const
     return at <= double(ms) ? ms : quint32(at);
 }
 
+quint32 ShowManager::nextBeatAt(quint32 ms) const
+{
+    // within a few ms of a beat is on it
+    const double slack = 15.0;
+    if (const ShowSongTempo *t = songAt(ms))
+    {
+        const double beat = std::ceil(t->beatAt(double(ms) - slack));
+        const double at = t->msAtBeat(beat);
+        return at <= double(ms) ? ms : quint32(qMax(0.0, at));
+    }
+    const double bMs = beatMs();
+    if (bMs <= 0)
+        return ms;
+    const double at = std::ceil((double(ms) - slack) / bMs) * bMs;
+    return at <= double(ms) ? ms : quint32(at);
+}
+
 void ShowManager::detectSongTempos(const QList<quint32> &functions)
 {
     if (functions.isEmpty() || m_showview == NULL)
@@ -3131,7 +3241,7 @@ bool ShowManager::countingIn() const
     return m_countInTimer != NULL && m_countInTimer->isActive();
 }
 
-void ShowManager::primeSongsAt(quint32 ms)
+void ShowManager::primeSongsAt(quint32 ms, quint32 preRollMs)
 {
     releasePrimedSongs();
     if (m_show == NULL)
@@ -3146,7 +3256,7 @@ void ShowManager::primeSongsAt(quint32 ms)
             if (audio == NULL || ms < sf->startTime() || ms >= sf->startTime() + sf->duration())
                 continue;
             // where the runner starts it: the time into it, past a left trim
-            if (audio->primeOutput(ms - sf->startTime() + sf->sourceOffset()))
+            if (audio->primeOutput(ms - sf->startTime() + sf->sourceOffset(), preRollMs))
                 m_primedSongs.append(audio->id());
         }
     }
@@ -4820,4 +4930,33 @@ bool ShowManager::showMayOutput() const
     // separately). Design mode: only the active tab owns the rig, so the show
     // may output only while the Show tab itself is visible.
     return m_doc->mode() == Doc::Operate || isVisible();
+}
+
+bool ShowManager::playForCue(Show *show, qint64 ms)
+{
+    if (show == NULL)
+        return false;
+    if (ms < 0)
+    {
+        // Stop: the count-in too.
+        if (show != m_show || (!countingIn() && !show->isRunning()))
+            return false;
+        slotStopPlayback();
+        return true;
+    }
+    if (show->isRunning() || show->timecodeFollow())
+        return false;
+    const int idx = m_showsCombo != NULL ? m_showsCombo->findData(QVariant(show->id())) : -1;
+    if (idx < 0)
+        return false;
+    if (m_showsCombo->currentIndex() != idx)
+        m_showsCombo->setCurrentIndex(idx);
+    if (m_show != show)
+        return false;
+    if (countingIn())
+        cancelCountIn();
+    m_showview->moveCursor(quint32(ms));
+    slotUpdateTime(quint32(ms));
+    slotPlayStop();         // the count-in when one is set
+    return true;
 }

@@ -494,25 +494,27 @@ QList<HelpShots::Shot> HelpShots::shots()
         app->resize(kWidth + 500, kHeight);
         openScene(QStringLiteral("05 Stage Shape"), QStringLiteral("Line"));
         editorHeight(600);
-        // Scrolled down to the Spread row and the speed master under it.
-        for (const char *name : { "effectSpeedMaster", "effectSpread" })
-        {
-            QWidget *row = named(pm, name);
-            for (QWidget *w = row; w != NULL; w = w->parentWidget())
-                if (QScrollArea *sa = qobject_cast<QScrollArea *>(w))
-                {
-                    sa->ensureWidgetVisible(row, 0, 8);
-                    sa->horizontalScrollBar()->setValue(0);   // its labels, on the left
-                    break;
-                }
-        }
+        // The Shape tab: Spread is there; Speed, Runs and the end are on Timing.
+        if (QTabWidget *tabs = pm ? pm->findChild<QTabWidget *>(QStringLiteral("effectTabs")) : NULL)
+            tabs->setCurrentIndex(0);
+        QWidget *spread = named(pm, "effectSpread");
+        for (QWidget *w = spread; w != NULL; w = w->parentWidget())
+            if (QScrollArea *sa = qobject_cast<QScrollArea *>(w))
+            {
+                sa->ensureWidgetVisible(spread, 0, 8);
+                sa->horizontalScrollBar()->setValue(0);   // its labels, on the left
+                break;
+            }
         Frame f;
         f.grab = named(pm, "lookEditor");
         f.callouts << mark(named(pm, "effectChange"), 1)
                    << mark(named(pm, "effectSpread"), 2);
-        Callout master = mark(named(pm, "effectSpeedMaster"), 3);
-        master.place = Right;       // its label is on its left
-        f.callouts << master;
+        if (QTabWidget *tabs = pm ? pm->findChild<QTabWidget *>(QStringLiteral("effectTabs")) : NULL)
+        {
+            Callout timing = mark(tabs->tabBar(), 3);
+            timing.place = Right;
+            f.callouts << timing;
+        }
         return f;
     }, nullptr };
 

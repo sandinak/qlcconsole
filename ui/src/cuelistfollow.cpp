@@ -53,11 +53,17 @@ bool CueListFollow::userActive() const
     return m_mouseDown || (m_wheelAt != 0 && nowMs() - m_wheelAt < kWheelQuietMs);
 }
 
+QTreeWidgetItem *CueListFollow::followed() const
+{
+    return m_index.isValid() ? m_tree->itemFromIndex(m_index) : nullptr;
+}
+
 void CueListFollow::follow(QTreeWidgetItem *item)
 {
-    m_item = item;
+    m_index = item != nullptr && item->treeWidget() == m_tree ? QPersistentModelIndex(m_tree->indexFromItem(item))
+                                                              : QPersistentModelIndex();
     m_touched = false;
-    if (item == nullptr)
+    if (!m_index.isValid())
         return;
     if (userActive())
     {
@@ -70,10 +76,11 @@ void CueListFollow::follow(QTreeWidgetItem *item)
 void CueListFollow::apply()
 {
     m_pending = false;
-    if (m_item == nullptr || m_item->treeWidget() != m_tree)
-        return;     // none, or a row since removed
+    QTreeWidgetItem *item = followed();
+    if (item == nullptr)
+        return;     // none, or a row since removed (the list rebuilt)
     QScrollBar *bar = m_tree->verticalScrollBar();
-    const QRect rect = m_tree->visualItemRect(m_item);
+    const QRect rect = m_tree->visualItemRect(item);
     if (!rect.isValid() || rect.height() <= 0)
         return;
     const int viewport = m_tree->viewport()->height();
@@ -81,9 +88,9 @@ void CueListFollow::apply()
     const int want = contentTop - (viewport - rect.height()) / 2;
     bar->setValue(qBound(bar->minimum(), want, bar->maximum()));
     // A view too small for the rule (under a row high) still shows the row.
-    const QRect after = m_tree->visualItemRect(m_item);
+    const QRect after = m_tree->visualItemRect(item);
     if (after.top() < 0 || after.bottom() > m_tree->viewport()->height())
-        m_tree->scrollTo(m_tree->indexFromItem(m_item), QAbstractItemView::EnsureVisible);
+        m_tree->scrollTo(m_index, QAbstractItemView::EnsureVisible);
 }
 
 /* The scroll bar's range as the tree sets it, plus half a view less half a
@@ -135,7 +142,7 @@ bool CueListFollow::eventFilter(QObject *watched, QEvent *event)
         break;
         case QEvent::Resize:
             // The view settled to a new size: the active row goes back to the middle.
-            if (watched == m_tree->viewport() && m_item != nullptr && !m_touched && !userActive())
+            if (watched == m_tree->viewport() && m_index.isValid() && !m_touched && !userActive())
                 QTimer::singleShot(0, this, [this]() { if (!m_touched && !userActive()) apply(); });
         break;
         default:

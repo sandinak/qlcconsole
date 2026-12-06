@@ -80,13 +80,28 @@ in rows from downstage to upstage, each row split evenly across the stage.
   else a person's 1.4 m. Not the area's own Z.
 - **Points stay points.** An Area with no size (or any other kind) aims as
   before; a zero-size area is a point aim at its centre.
+- **Point at the centre** (area-cover-leftovers, 2026-12-04). An Aim look
+  can opt out of zoning: its `__areaCentre` param (absent: off, so no old
+  show changes; `AreaCover::pointsAtCentre()`) aims every member at the
+  area's centre at subject height above the surface there (`pointAt()`
+  with no offset), not the area's own Z. It is the zones with one cell,
+  the whole area, and no offset, kept in the same cache (the flag is part
+  of the key), so every reader of the zones -- QLCPalette's DMX,
+  `AimSolver::sceneAims`, the sight-dim tick, the rig view's trace, the
+  plan, MOV-13 -- follows it with no code of its own. The coverage
+  caption ends "· every light at its centre". Set on the Look Editor's
+  Aim page.
 
 ## Coverage
 
 Each member's beam is a cone from its origin (the arm's own) along its aim
-with the angle `RigHeads::beamAngle()` reads: the zoom channel's value from
-the scene (else the fixture's), else the definition's lens degrees, else
-**20°** when the definition gives no lens. The area is sampled on a grid
+with the angle `RigHeads::beamAngle()` reads: the zoom channel's value as
+the scene plays it -- a Zoom look in the scene over the scene's own value,
+the later look over an earlier one (CueOutput's order; a look the Show
+Tree leaves to another layer for that fixture is not read) -- else the
+fixture's, else the definition's lens degrees, else **20°** when the
+definition gives no lens. A Zoom look on another layer of the cue is not
+read (yet). The area is sampled on a grid
 (about 48 across) twice (board Q213, 2026-11-03: "a spot counts as lit only
 if it is lit at head height AND on the deck/riser surface; the plan shows
 which one is missing"): at subject height above the surface under each
@@ -104,13 +119,21 @@ a 3 × 3 split (upstage / centre / downstage × stage right / centre / stage
 left; +X is stage left): the deck-dark samples and the head-dark samples
 are named separately.
 
-The plan view (the Show Tree layer's Position rows, the formation editor)
-draws the area outline, each zone, each beam's footprint at subject height
+The plan view (the Show Tree layer's Position rows, the Look Editor's Aim
+page with lights in context) draws the area outline, each zone, each beam's footprint at subject height
 (the cone cut by the horizontal plane at its aim point), and hatches the
 gaps two ways with a small legend: the deck dark in red slanting one way,
 head height dark in violet slanting the other, crossed where both. Caption:
 "Covers 82% of Chorus · deck dark upstage left · heads dark downstage
 centre" ("gap upstage left" when both are dark in the same places).
+
+**The area plan.** The Look Editor's PanTilt page and the formation
+editor's preview (and its pop-out) draw the show's sized areas under their
+plan, each outlined and named, for reference, as the stage outline is: the
+plan is still fitted to its lights and line, so an area outside that is
+clipped (`LinePlanView::setAreaPlan()`; the Show Tree's plans leave it
+off). A stored position's plan draws a sized area as itself rather than a
+cross at its centre.
 
 ## Show Review: MOV-13
 

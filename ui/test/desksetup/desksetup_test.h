@@ -85,6 +85,22 @@ private slots:
      *  QR only once applied, starts web access with the first station,
      *  says when the show has no PIN, and is read-only in Operate. */
     void theCrewTabNamesStationsAndShowsTheirQrs();
+    /** Show Settings' OK is all or nothing: a spotter plan the keeper
+     *  refuses (here, one edited before another change) leaves the PIN set
+     *  in the same window unapplied -- a PIN change lets every phone go. */
+    void aRefusedSpotterPlanLeavesThePinAsItWas();
+    /** Hazard workflow H3 (board Q407 C): Show Settings ▸ Hazards ▸ Hazard
+     *  types -- a row per fixture type (added from the rig's types), its
+     *  clearance typed and shown in Settings ▸ Units (15 ft typed is 4572
+     *  mm, shown in millimetres after a switch), an LSO only for Running,
+     *  the hazard's row saying it never fires without one; applied on OK
+     *  only; read-only in Operate; a row taken away says its units stay
+     *  hazards. Shots at three sizes. */
+    void theHazardTypesAreRowsOfTheShow();
+    /** H3, the one pin: a unit's kept protections said on its hazard row
+     *  with Clear Kept Protections… (and a link to it): Design only, the
+     *  show's PIN asked, clears and is one undo step. */
+    void keptProtectionsCanBeClearedFromTheHazardRow();
 
 private:
     void send(quint32 universe, quint32 channel, uchar value);

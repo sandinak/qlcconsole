@@ -50,10 +50,16 @@ private slots:
     void theLibraryMenusFollowTheCanon();
     void thePlotMenusFollowTheCanon();
     void theFunctionsTabFollowsTheCanon();
+    /** vc-context-menu: a function in the Functions tab has the function menu */
+    void theFunctionsTabUsesTheFunctionMenu();
+    /** vc-context-menu: the Virtual Console's right-click menus */
+    void theVirtualConsoleMenusFollowTheCanon();
 
     void aPaletteHasOneMenuEverywhere();
     void severalPalettesDuplicateInOneStep();
     void aLookRowPutsItsOwnItemsOnTop();
+    /** vc-context-menu: a line row's ⋯ and the cue's Line ⋯ */
+    void aLineRowFollowsTheCanon();
     void aFunctionHasOneMenuEverywhere();
     void aLayerHasOneMenuEverywhere();
     void aCarriedInLayerOffersTheTrackOps();
@@ -62,6 +68,9 @@ private slots:
     void oneAssignItemPerThing();
     void theRigViewFollowsTheCanon();
     void testFixtureNeverDoesNothing();
+    /** With QLC_SHOT_DIR: the VC widget and canvas menus, a line row's ⋯
+     *  and the Functions tab's menu over their place, at three sizes */
+    void migratedMenuShots();
     void everyMenuKeepsTheLaws();
 
 private:

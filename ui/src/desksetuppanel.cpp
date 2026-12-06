@@ -33,6 +33,7 @@
 #include <QHeaderView>
 #include <QTableWidget>
 #include <QScrollArea>
+#include <QToolButton>
 
 #include "showsettingsdialog.h"
 #include "desksetuppanel.h"
@@ -226,6 +227,15 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
         ShowSettingsDialog::openPage(m_doc, this, ShowSettingsDialog::Hazards);
     });
     hazardGrid->addWidget(m_openSpotters, hr - 1, 3, Qt::AlignTop);
+    /* This computer's console keys (board Q431), one fold per board, closed
+       at first so the tab still fits a 1024x640 screen; Learn stays on the
+       map (one place to give a job). */
+    m_jobsBox = new QWidget(rolesPage);
+    m_jobsBox->setObjectName(QStringLiteral("deskConsoleJobs"));
+    QVBoxLayout *jobsLayout = new QVBoxLayout(m_jobsBox);
+    jobsLayout->setContentsMargins(0, 6, 0, 0);
+    jobsLayout->setSpacing(2);
+    rolesGrid->addWidget(m_jobsBox, r++, 0, 1, 4);
     rolesGrid->setRowStretch(r, 1);
     hazardGrid->setRowStretch(hr, 1);
     grid = common;
@@ -378,8 +388,107 @@ void DeskSetupPanel::startLearn(DeskRecord::Role role)
     refresh();
 }
 
+void DeskSetupPanel::refreshJobs()
+{
+    QLayout *l = m_jobsBox->layout();
+    while (QLayoutItem *it = l->takeAt(0))
+    {
+        if (it->widget() != nullptr)
+        {
+            it->widget()->hide();
+            it->widget()->deleteLater();
+        }
+        delete it;
+    }
+    m_folds.clear();
+    m_undoMove = nullptr;
+    const QStringList boards = m_desk->jobBoards();
+    if (boards.isEmpty() && !m_desk->canUndoMove())
+    {
+        m_jobsBox->hide();
+        return;
+    }
+    m_jobsBox->show();
+    QLabel *head = new QLabel(QStringLiteral("<b>%1</b><br>%2")
+                                  .arg(tr("Console keys").toHtmlEscaped(),
+                                       tr("Blackout, Blind, Sub GO and the like on a board: this computer's, in "
+                                          "every show. Give a key its job on the board's map "
+                                          "(File ▸ Control Surfaces… ▸ Boards).").toHtmlEscaped()),
+                              m_jobsBox);
+    head->setObjectName(QStringLiteral("deskConsoleJobsHead"));
+    head->setWordWrap(true);
+    head->setTextFormat(Qt::RichText);
+    l->addWidget(head);
+    for (const QString &id : boards)
+    {
+        const QList<DeskRecord::Job> jobs = m_desk->jobsOf(id);
+        const QString device = jobs.first().device.isEmpty() ? id : jobs.first().device;
+        QToolButton *fold = new QToolButton(m_jobsBox);
+        fold->setObjectName(QStringLiteral("deskJobsFold"));
+        fold->setProperty("identity", id);
+        fold->setCheckable(true);
+        fold->setChecked(m_openFolds.contains(id));
+        fold->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        fold->setArrowType(fold->isChecked() ? Qt::DownArrow : Qt::RightArrow);
+        fold->setAutoRaise(true);
+        fold->setText(tr("Console Keys on %1 (%2)").arg(device).arg(jobs.size()));
+        fold->setAccessibleName(fold->text());
+        l->addWidget(fold);
+        m_folds.insert(id, fold);
+        QWidget *body = new QWidget(m_jobsBox);
+        body->setObjectName(QStringLiteral("deskJobsBody"));
+        QGridLayout *g = new QGridLayout(body);
+        g->setContentsMargins(18, 0, 0, 4);
+        g->setColumnStretch(2, 1);
+        int row = 0;
+        for (const DeskRecord::Job &j : jobs)
+        {
+            g->addWidget(new QLabel(j.control, body), row, 0);
+            g->addWidget(new QLabel(m_desk->jobName(j.job), body), row, 1);
+            QLabel *st = new QLabel(m_desk->jobStateText(j), body);
+            st->setWordWrap(true);
+            g->addWidget(st, row, 2);
+            QPushButton *clear = new QPushButton(tr("Clear"), body);
+            clear->setObjectName(QStringLiteral("deskJobClear"));
+            clear->setAccessibleName(tr("Clear %1 on %2").arg(m_desk->jobName(j.job), j.control));
+            connect(clear, &QPushButton::clicked, this, [this, id, ch = j.channel]() {
+                if (!unlocked(tr("Enter the show's PIN to change this computer's console keys.")))
+                    return;
+                m_desk->clearJob(id, ch);
+                m_desk->relock();
+            });
+            g->addWidget(clear, row, 3);
+            ++row;
+        }
+        body->setVisible(fold->isChecked());
+        l->addWidget(body);
+        connect(fold, &QToolButton::toggled, this, [this, id, fold, body](bool open) {
+            if (open)
+                m_openFolds.insert(id);
+            else
+                m_openFolds.remove(id);
+            fold->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
+            body->setVisible(open);
+        });
+    }
+    if (m_desk->canUndoMove())
+    {
+        m_undoMove = new QPushButton(tr("Undo the Move"), m_jobsBox);
+        m_undoMove->setObjectName(QStringLiteral("deskUndoMove"));
+        m_undoMove->setToolTip(tr("Give the show back the console keys it kept, and this computer's as they were."));
+        connect(m_undoMove, &QPushButton::clicked, this, [this]() {
+            if (!unlocked(tr("Enter the show's PIN to change this computer's console keys.")))
+                return;
+            m_desk->undoMove();
+            m_desk->relock();
+        });
+        static_cast<QVBoxLayout *>(l)->addWidget(m_undoMove, 0, Qt::AlignLeft);
+    }
+}
+
 void DeskSetupPanel::refresh()
 {
+    refreshJobs();
     for (DeskRecord::Role role : DeskRecord::roles())
     {
         QString status = m_desk->stateText(role);

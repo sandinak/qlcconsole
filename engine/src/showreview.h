@@ -177,6 +177,10 @@ public:
      *  kind of fix it is, whether a one-click fix applies, and both filled
      *  into @a finding. One table per check: showreviewfixes.cpp. */
     static bool hasHowToFix(const QString &checkId);
+    /** A hazard or safety check (FIX-20..FIX-25, CTL, any whose fix says
+     *  "Safety:"): its one-click Fix is for that finding alone, never Fix
+     *  All Safe or a Fix over several rows */
+    static bool isSafetyFix(const QString &checkId);
     static QString howToFix(const ReviewFinding &finding, Doc *doc);
     static ReviewFinding::FixKind fixKind(const ReviewFinding &finding);
     static bool oneClickApplies(const ReviewFinding &finding);

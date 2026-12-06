@@ -97,6 +97,10 @@ public:
     /** Puts the Grand Master's input back (a Move It Here that could not
      *  finish, ControlOwners::releaseAll()). Marks the show modified. */
     void restoreGrandMasterInput(quint32 universe, quint32 channel);
+    /** Tell the engine where the show's Grand Master input is
+     *  (InputOutputMap::setShowGrandMasterInput()): this computer's console
+     *  keys never take it. */
+    void syncGrandMasterInput();
     /** The show's Grand Master input is never a button (board Q368): on a
      *  control known to be one (DeskRecord::isKnownButton()) it is dropped,
      *  the show marked modified, and grandMasterDropped() says why (the
@@ -147,19 +151,27 @@ protected:
      * Actions, menu- and toolbar
      *********************************************************************/
 public:
-    QMenu* customMenu() const;
     QMenu* toolsMenu() const;
-    QMenu* editMenu() const;
     QMenu* addMenu() const;
 
-    /** Build the right-click popup for empty canvas (nothing selected):
-     *  "Add" first — the action you're actually there for — then Paste (if
-     *  there's something to paste) and the canvas-level Background/
-     *  Foreground/Font actions. Cut/Copy/Delete/Rename/Properties and the
-     *  Frame/Stacking submenus are omitted entirely rather than shown
-     *  disabled, since none of them have a target with nothing selected.
-     *  Caller owns the returned menu (delete after exec()). */
+    /** Build the right-click popup for empty canvas (nothing selected), by
+     *  the canon (ContextMenu, docs/design/CONTEXT_MENUS.md): Add ▸ on top
+     *  -- the action you're actually there for -- then the canvas-level
+     *  Background ▸ / Foreground ▸ / Font ▸, and Paste. Cut/Copy/Delete/
+     *  Rename/Properties and the Frame/Stacking submenus are omitted
+     *  entirely rather than shown disabled, since none of them have a
+     *  target with nothing selected. Caller owns the returned menu (delete
+     *  after exec()). */
     QMenu* buildEmptyCanvasMenu();
+
+    /** Build the right-click popup for the selected widgets, by the canon:
+     *  the last selected widget's own menu on top (a frame's Add ▸, a
+     *  button's Icon ▸); then Widget Properties…; Swap Widget (a cue list
+     *  or cue runner), Background ▸ … Stacking Order ▸; Cut, Copy, Paste,
+     *  Rename…; and Delete Widget… last. The same QActions as the Edit
+     *  toolbar button, so their shortcuts and enabled states are shared.
+     *  Caller owns the returned menu (delete after exec()). */
+    QMenu* buildWidgetMenu();
 
 protected:
     /** Initialize actions */
@@ -167,9 +179,6 @@ protected:
 
     /** Initialize menus and toolbar */
     void initMenuBar();
-
-    /** Change the custom menu to the last selected widget's menu */
-    void updateCustomMenu();
 
     /** Enable or disable actions based on current selection */
     void updateActions();
@@ -233,16 +242,15 @@ protected:
     QAction* m_stackingLowerAction;
 
 protected:
-    QMenu* m_customMenu;
-    QMenu* m_editMenu;
-    QAction* m_editDeleteSeparator;   ///< a widget's own menu goes in before it
     QMenu* m_addMenu;
-    // Submenus of m_editMenu that also belong in buildEmptyCanvasMenu() —
-    // kept as members (rather than initMenuBar() locals) so both can use
-    // the same QMenu objects.
+    // The submenus the right-click menus share (buildWidgetMenu(),
+    // buildEmptyCanvasMenu()): kept as members so both use the same QMenu
+    // objects.
     QMenu* m_bgMenu;
     QMenu* m_fgMenu;
     QMenu* m_fontMenu;
+    QMenu* m_frameMenu = nullptr;
+    QMenu* m_stackMenu = nullptr;
 
     /*********************************************************************
      * Add menu callbacks

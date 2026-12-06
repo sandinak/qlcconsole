@@ -73,6 +73,9 @@
 #include "surfacesetup.h"
 #include "surfaceautopatch.h"
 #include "surfaceboardlog.h"
+#include "inputdevicenotices.h"
+#include "showstatus.h"
+#include "universe.h"
 #include "boardlogdialog.h"
 #include "footerbar.h"
 #include <QMainWindow>
@@ -379,7 +382,8 @@ void SurfaceMap_Test::theP1mIsDrawnAsTheRealBoard()
         }
         QCOMPARE(seen.value("meter"), 8);
         QCOMPARE(seen.value("layer"), 5);
-        QCOMPARE(seen.value("panel"), 8);       // the eight with a job (F1-F8) are cells, below
+        // F1-F8 and the green page's Green 1-4 and 14-16 (the Spotters page, H5) are cells, below; Green 13 is printed.
+        QCOMPARE(seen.value("panel"), 1);
         // Each cell is drawn: the strips' keys, the panels, the transport row.
         int panels = 0;
         for (const SurfaceLayout::Control &c : lay.controls())
@@ -486,6 +490,8 @@ void SurfaceMap_Test::putTheSpottersFromTheMap()
     QCOMPARE(noList, QStringList({ QStringLiteral("spotter-") }));
     for (const QString &n : { QStringLiteral("SL pyro"), QStringLiteral("SR pyro"), QStringLiteral("LSO") })
         QVERIFY(k->addSpotter(n) != OutputRuleKeeper::kNoSpotter);
+    // Jobs name a spotter by their stable id, never their place in the list.
+    auto sid = [k](int i) { return k->spotterPeople().at(i).id; };
     // The job menu: Spotter Status (lamp only) ▸ 1. SL pyro ...
     QStringList keys, texts;
     for (const SurfaceMaps::Job &j : maps.jobsFor(0, pad))
@@ -495,15 +501,16 @@ void SurfaceMap_Test::putTheSpottersFromTheMap()
             texts << j.text;
             QCOMPARE(j.group, QStringLiteral("Spotter Status (lamp only)"));
         }
-    QCOMPARE(keys, QStringList({ QStringLiteral("spotter:0"), QStringLiteral("spotter:1"), QStringLiteral("spotter:2") }));
+    QCOMPARE(keys, QStringList({ QStringLiteral("spotter:%1").arg(sid(0)), QStringLiteral("spotter:%1").arg(sid(1)),
+                                 QStringLiteral("spotter:%1").arg(sid(2)) }));
     QCOMPARE(texts.first(), QStringLiteral("1. SL pyro"));
     // One of them from the menu: the pad is that spotter's, and says so on the map.
-    QVERIFY(maps.applyJob(0, pad, QStringLiteral("spotter:1")));
-    QVERIFY(cm->binding(ControlMap::spotterStatus(1)) != nullptr);
-    QCOMPARE(cm->binding(ControlMap::spotterStatus(1))->channel, pad);
+    QVERIFY(maps.applyJob(0, pad, QStringLiteral("spotter:%1").arg(sid(1))));
+    QVERIFY(cm->binding(ControlMap::spotterStatus(sid(1))) != nullptr);
+    QCOMPARE(cm->binding(ControlMap::spotterStatus(sid(1)))->channel, pad);
     QCOMPARE(mv->jobText(pad), QStringLiteral("Spotter status: SR pyro"));
     QVERIFY(maps.undoLast());
-    QVERIFY(cm->binding(ControlMap::spotterStatus(1)) == nullptr);
+    QVERIFY(cm->binding(ControlMap::spotterStatus(sid(1))) == nullptr);
     // Not offered on a one-colour key or the Shift key: refused with the reason (safety review B2, N1).
     QString why;
     for (quint32 other : { quint32(235), quint32(250) })
@@ -515,28 +522,28 @@ void SurfaceMap_Test::putTheSpottersFromTheMap()
             hint = hint || (j.key == QLatin1String("spotter") && !j.enabled);
         }
         QVERIFY2(!offered && hint, qPrintable(QString::number(other)));
-        QVERIFY(!maps.applyJob(0, other, QStringLiteral("spotter:0"), &why));
+        QVERIFY(!maps.applyJob(0, other, QStringLiteral("spotter:%1").arg(sid(0)), &why));
         QVERIFY2(why.contains(QStringLiteral("colour pad")) || why.contains(QStringLiteral("Shift")), qPrintable(why));
-        QVERIFY(cm->binding(ControlMap::spotterStatus(0)) == nullptr);
+        QVERIFY(cm->binding(ControlMap::spotterStatus(sid(0))) == nullptr);
     }
     // The button: three spotters, top row first, one Undo takes them all.
     QVERIFY2(maps.putSpotters(0, &text), qPrintable(text));
     QVERIFY2(text.contains(QStringLiteral("Put 3 spotter")), qPrintable(text));
     for (int i = 0; i < 3; ++i)
-        QVERIFY(cm->binding(ControlMap::spotterStatus(quint32(i))) != nullptr);
+        QVERIFY(cm->binding(ControlMap::spotterStatus(sid(i))) != nullptr);
     QCOMPARE(cm->freeStatusPads(0).size(), 61);
     // Top row, left to right: the board's first three pads in reading order (not channel order).
     const SurfaceLayout layout = SurfaceLayout::forProfile(QStringLiteral("Akai APC Mini mk2"));
     QVERIFY(layout.isValid());
-    const SurfaceLayout::Control &first = layout.controls().at(layout.indexOf(cm->binding(ControlMap::spotterStatus(0))->channel));
-    const SurfaceLayout::Control &third = layout.controls().at(layout.indexOf(cm->binding(ControlMap::spotterStatus(2))->channel));
+    const SurfaceLayout::Control &first = layout.controls().at(layout.indexOf(cm->binding(ControlMap::spotterStatus(sid(0)))->channel));
+    const SurfaceLayout::Control &third = layout.controls().at(layout.indexOf(cm->binding(ControlMap::spotterStatus(sid(2)))->channel));
     QVERIFY(qAbs(first.rect.y() - third.rect.y()) < 0.05);
     QVERIFY(first.rect.x() < third.rect.x());
     for (const SurfaceLayout::Control &c : layout.controls())
         if (c.kind == SurfaceLayout::Pad)
             QVERIFY2(c.rect.y() >= first.rect.y() - 0.05, qPrintable(c.face));
     // A press on one of them: the footer's words, and no hazard held.
-    const quint32 p0 = cm->binding(ControlMap::spotterStatus(0))->channel;
+    const quint32 p0 = cm->binding(ControlMap::spotterStatus(sid(0)))->channel;
     // The pad's tooltip names the spotter and the state, live.
     maps.refresh();
     QVERIFY2(mv->toolTipFor(p0).contains(QStringLiteral("Spotter status: SL pyro — NO PHONE")),
@@ -557,7 +564,7 @@ void SurfaceMap_Test::putTheSpottersFromTheMap()
     QVERIFY(!k->hazardsArmed());
     QVERIFY(maps.undoLast());
     for (int i = 0; i < 3; ++i)
-        QVERIFY(cm->binding(ControlMap::spotterStatus(quint32(i))) == nullptr);
+        QVERIFY(cm->binding(ControlMap::spotterStatus(sid(i))) == nullptr);
     // In Operate with a PIN the change asks for it, and works once given.
     QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("1234")));
     m_doc->setMode(Doc::Operate);
@@ -566,7 +573,7 @@ void SurfaceMap_Test::putTheSpottersFromTheMap()
     g_pinAnswer = false;
     QVERIFY(!maps.putSpotters(0, &text));
     QCOMPARE(g_pinAsked, 1);
-    QVERIFY(cm->binding(ControlMap::spotterStatus(0)) == nullptr);
+    QVERIFY(cm->binding(ControlMap::spotterStatus(sid(0))) == nullptr);
     g_pinAnswer = true;
     QVERIFY2(maps.putSpotters(0, &text), qPrintable(text));
     QCOMPARE(cm->bindings().size(), 3);
@@ -1881,8 +1888,8 @@ void SurfaceMap_Test::theControlTableAndTheDrawingSelectEachOther()
     QVERIFY(mv != nullptr && t != nullptr);
     QCOMPARE(SurfaceControlTable::columns(),
              QStringList({ QStringLiteral("Control"), QStringLiteral("Page"), QStringLiteral("Job"),
-                           QStringLiteral("Lamp"), QStringLiteral("Picks up") }));
-    QCOMPARE(t->table()->columnCount(), 5);
+                           QStringLiteral("Lamp"), QStringLiteral("Picks up"), QStringLiteral("Kept") }));
+    QCOMPARE(t->table()->columnCount(), 6);
     QCOMPARE(t->table()->rowCount(), int(mv->layout().controls().size()));
     // A row says the control, its job and where a fader picks up.
     const int row = t->rowOfChannel(kClip11);
@@ -2247,10 +2254,14 @@ void SurfaceMap_Test::theBoardJobsAreInThePicker()
     QCOMPARE(desk->binding(DeskRecord::Go).channel, kPlay);
     QVERIFY(maps.applyJob(0, kPlay, QStringLiteral("subgo")));
     QVERIFY(!desk->binding(DeskRecord::Go).isSet());
-    QVERIFY(m_doc->controlMap()->binding(ControlMap::job(ControlMap::SubGoTarget)) != nullptr);
+    // Sub GO is a console job (Q431): this computer's, not the show's.
+    QString kept;
+    QVERIFY(desk->isDeskJobControl(0, kPlay, &kept));
+    QCOMPARE(kept, QStringLiteral("subGo"));
+    QVERIFY(m_doc->controlMap()->binding(ControlMap::job(ControlMap::SubGoTarget)) == nullptr);
     QVERIFY(maps.undoLast());
     QCOMPARE(desk->binding(DeskRecord::Go).channel, kPlay);
-    QVERIFY(m_doc->controlMap()->binding(ControlMap::job(ControlMap::SubGoTarget)) == nullptr);
+    QVERIFY(!desk->isDeskJobControl(0, kPlay));
     // A job moved to another control: Undo puts it back where it was.
     QVERIFY(maps.applyJob(0, kClip12, QStringLiteral("flash:%1").arg(show.front->id())));
     QCOMPARE(m_doc->controlMap()->binding(ControlMap::job(ControlMap::FlashGroupTarget, show.front->id()))->channel,
@@ -2258,6 +2269,50 @@ void SurfaceMap_Test::theBoardJobsAreInThePicker()
     QVERIFY(maps.undoLast());
     QCOMPARE(m_doc->controlMap()->binding(ControlMap::job(ControlMap::FlashGroupTarget, show.front->id()))->channel,
              kClip11);
+}
+
+/* ctlmap-3 A4 (safety review 1): the map offered every show job on the
+   APC40 mkII's Shift and the P1-M's stop-chord keys, and gave them there.
+   Greyed with why, and refused by the same rule as Assign to Control…. */
+void SurfaceMap_Test::showJobsAreGreyAndRefusedOnShiftAndChordKeys()
+{
+    const JobShow show = jobShow(m_doc);
+    const QStringList showJobs = { QStringLiteral("subgo"), QStringLiteral("song-next"), QStringLiteral("blind"),
+                                   QStringLiteral("tap:0"), QStringLiteral("flash:%1").arg(show.front->id()),
+                                   QStringLiteral("cue:%1").arg(show.cues.at(2)) };
+    {
+        SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+        QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+        SurfaceMaps maps(m_doc);
+        settle();
+        QHash<QString, SurfaceMaps::Job> on226;
+        for (const SurfaceMaps::Job &j : maps.jobsFor(0, 226))
+            on226.insert(j.key, j);
+        for (const QString &k : showJobs)
+        {
+            QVERIFY2(on226.contains(k), qPrintable(k));
+            QVERIFY2(!on226.value(k).enabled, qPrintable(k + " is offered on the Shift key"));
+            QString why;
+            QVERIFY2(!maps.applyJob(0, 226, k, &why), qPrintable(k + " was given to the Shift key"));
+            QVERIFY2(why.contains(QStringLiteral("Shift")), qPrintable(why));
+        }
+        QVERIFY(on226.contains(QStringLiteral("boardkey")));
+        QVERIFY(m_doc->controlMap()->bindingsOn(0, 226).isEmpty());
+        // Another key still takes them.
+        QVERIFY(maps.applyJob(0, kClip11, QStringLiteral("subgo")));
+        m_doc->controlMap()->removeAll();
+    }
+    SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 0, QStringLiteral("iCON P1-M"),
+                      profile("iCON-P1-M.qxi"));
+    QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
+    SurfaceMaps maps(m_doc);
+    settle();
+    for (const SurfaceMaps::Job &j : maps.jobsFor(0, 223))        // RECORD, half of STOP + RECORD
+        if (showJobs.contains(j.key))
+            QVERIFY2(!j.enabled, qPrintable(j.key + " is offered on the stop chord's RECORD"));
+    QString why;
+    QVERIFY(!maps.applyJob(0, 223, QStringLiteral("blind"), &why));
+    QVERIFY2(why.contains(QStringLiteral("stop")), qPrintable(why));
 }
 
 void SurfaceMap_Test::aBoardWithNoShiftHasNoShiftJobs()
@@ -3005,18 +3060,23 @@ void SurfaceMap_Test::theBoardJobsRoundTripThroughTheShowFile()
     const JobShow show = jobShow(m_doc);
     SurfaceMaps maps(m_doc);
     settle();
-    const QString g = QString::number(show.front->id());
-    const QList<QPair<quint32, QString>> jobs = {
-        { kClip11, QStringLiteral("blackout") }, { kClip11 + 1, QStringLiteral("fadestop:10") },
-        { kClip11 + 2, QStringLiteral("clear") }, { kClip11 + 3, QStringLiteral("blind") },
-        { kClip11 + 4, QStringLiteral("flash:") + g }, { kClip11 + 5, QStringLiteral("song-next") },
-        { kClip11 + 6, QStringLiteral("song-prev") }, { kClip11 + 7, QStringLiteral("subgo") },
-        { 128 + 24, QStringLiteral("store") }, { 128 + 25, QStringLiteral("tap:1") },
-        { 128 + 26, QStringLiteral("cue:%1").arg(show.cues.at(2)) },
-        { 4103, QStringLiteral("level:") + g }, { 8199, QStringLiteral("speed:2") }, { 12295, QStringLiteral("size") } };
-    for (const auto &j : jobs)
-        QVERIFY2(maps.applyJob(0, j.first, j.second), qPrintable(j.second));
+    const quint32 g = show.front->id();
+    /* As an older show keeps them (board jobs in its file, from before the
+       console jobs were this computer's, Q431): every type still reads and
+       writes as it was. */
+    using CM = ControlMap;
+    const QList<QPair<quint32, CM::Target>> jobs = {
+        { kClip11, CM::job(CM::BlackoutTarget) }, { kClip11 + 1, CM::job(CM::FadeStopTarget, 10) },
+        { kClip11 + 2, CM::job(CM::ClearSelectionTarget) }, { kClip11 + 3, CM::job(CM::BlindTarget) },
+        { kClip11 + 4, CM::job(CM::FlashGroupTarget, g) }, { kClip11 + 5, CM::job(CM::NextSongTarget) },
+        { kClip11 + 6, CM::job(CM::PreviousSongTarget) }, { kClip11 + 7, CM::job(CM::SubGoTarget) },
+        { 128 + 24, CM::job(CM::EditLiveStoreTarget) }, { 128 + 25, CM::job(CM::TapTarget, 1) },
+        { 128 + 26, CM::cue(show.cues.at(2)) },
+        { 4103, CM::job(CM::GroupLevelTarget, g) }, { 8199, CM::job(CM::EffectSpeedTarget, 2) },
+        { 12295, CM::job(CM::EffectSizeTarget) } };
     ControlMap *cm = m_doc->controlMap();
+    for (const auto &j : jobs)
+        cm->setBinding(CM::Binding(0, j.first, j.second, CM::modesFor(j.second.type).first()));
     const QList<ControlMap::Binding> before = cm->bindings();
     QCOMPARE(before.size(), jobs.size());
 
@@ -3889,6 +3949,10 @@ void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
             {
                 w->boards()->list()->setCurrentRow(row);
                 QCoreApplication::processEvents();
+                // The list, the overview and the page agree on the board picked.
+                QCOMPARE(w->boards()->currentRow(), row);
+                QCOMPARE(w->boards()->overview()->currentRow(), row);
+                QCOMPARE(w->boards()->list()->selectedItems(), QList<QListWidgetItem *>({ w->boards()->list()->item(row) }));
                 QVERIFY(w->grab().save(QStringLiteral("%1/boards-row%2-%3x%4.png").arg(dir).arg(row).arg(sz.width()).arg(sz.height())));
             }
             w->close();
@@ -3931,6 +3995,17 @@ void SurfaceMap_Test::theBoardsTabPicksABoardAndShowsItsMap()
     QVERIFY(maps->isBoardShown(boards->board(1).universe));
     QVERIFY(!maps->isBoardShown(boards->board(0).universe));
     QVERIFY(boards->layoutBox(1)->isVisibleTo(boards));
+    // What's configured follows the list, and a line picks its board: the list, the page and the map agree.
+    QCOMPARE(boards->overview()->currentRow(), 1);
+    QCOMPARE(boards->list()->selectedItems(), QList<QListWidgetItem *>({ boards->list()->item(1) }));
+    boards->overview()->setCurrentCell(0, ControlSurfaceBoards::OverviewPatch);
+    QCOMPARE(boards->currentRow(), 0);
+    QCOMPARE(boards->list()->selectedItems(), QList<QListWidgetItem *>({ boards->list()->item(0) }));
+    QCOMPARE(maps->onlyUniverse(), boards->board(0).universe);
+    QVERIFY(boards->layoutBox(0)->isVisibleTo(boards));
+    boards->list()->setCurrentRow(1);
+    QCOMPARE(boards->overview()->currentRow(), 1);
+    QCOMPARE(maps->onlyUniverse(), boards->board(1).universe);
     // The footer chip's board button, the "Set up <board>?" window and Show Review all use openBoard().
     QCOMPARE(ControlSurfacesWindow::openBoard(m_doc, nullptr, boards->board(0).universe), w);
     QCOMPARE(boards->currentRow(), 0);
@@ -3941,6 +4016,168 @@ void SurfaceMap_Test::theBoardsTabPicksABoardAndShowsItsMap()
     w->close();
     QCoreApplication::processEvents();
     m_stub->m_hasFeedback = false;
+}
+
+/* The Boards tab opened with no board, then an APC plugged in: the board is
+   listed and its map, jobs and Lamp Test are there at once (the pane under
+   its buttons stayed hidden after the empty list until the window was
+   opened again). */
+void SurfaceMap_Test::theBoardsTabShowsTheFirstBoardPluggedIn()
+{
+    ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+    QVERIFY(w != nullptr);
+    ControlSurfaceBoards *boards = w->boards();
+    QCOMPARE(boards->rowCount(), 0);
+    QVERIFY(boards->emptyLine()->isVisibleTo(boards));
+    QWidget *detail = w->findChild<QWidget *>(QStringLiteral("controlSurfaceBoardsDetail"));
+    QVERIFY(detail != nullptr);
+    QVERIFY(!detail->isVisibleTo(boards));
+
+    m_stub->m_hasFeedback = true;
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    settle();
+    QTRY_COMPARE(boards->rowCount(), 1);
+    QCOMPARE(boards->currentRow(), 0);
+    QVERIFY(!boards->emptyLine()->isVisibleTo(boards));
+    QVERIFY(detail->isVisibleTo(boards));
+    QVERIFY(w->panel()->mapPage()->isVisibleTo(boards));
+    QVERIFY(w->panel()->surfaceMaps()->isBoardShown(boards->board(0).universe));
+    w->close();
+    QCoreApplication::processEvents();
+    m_stub->m_hasFeedback = false;
+}
+
+namespace
+{
+/* A show from another computer: its APC40 (patched there with that
+   computer's own copy of the profile, so no layout here) on universe 3, a
+   trigger on it, and the board not here. */
+void anApcTheShowHas(Doc *doc, const QString &plugin)
+{
+    Universe::OfflinePatch op;
+    op.tag = Universe::InputPatchTag;
+    op.plugin = plugin;
+    op.uid = QStringLiteral("APC40 mkII");
+    op.line = 0;
+    op.profile = QStringLiteral("APC40 mkII (my own)");
+    doc->inputOutputMap()->universe(2)->addOfflinePatch(op);
+    emit doc->inputOutputMap()->offlinePatchesChanged();
+    doc->controlMap()->setBinding(ControlMap::Binding(2, 48, ControlMap::job(ControlMap::BlackoutTarget),
+                                                     ControlMap::StartOnly));
+}
+
+int rowOfUniverse(ControlSurfaceBoards *boards, quint32 universe)
+{
+    for (int i = 0; i < boards->rowCount(); ++i)
+        if (!boards->board(i).pad && boards->board(i).universe == universe)
+            return i;
+    return -1;
+}
+}
+
+/* His bench (build 5765): "the show file has mapped surfaces ... I don't see
+   their configuration in the control surfaces .. I'd have expected a list
+   somewhere with what is configured and how it's patched". A board the show
+   has and this computer does not is a row (Not Connected), with what the
+   show maps on it and Patch It…; What's configured has its line: not
+   connected, how it is patched, its jobs, its status and the fix. */
+void SurfaceMap_Test::theBoardsTabListsEveryBoardTheShowHas()
+{
+    anApcTheShowHas(m_doc, QStringLiteral("MIDI"));
+    ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+    QVERIFY(w != nullptr);
+    auto closeIt = qScopeGuard([w]() {
+        w->close();
+        QCoreApplication::processEvents();
+    });
+    ControlSurfaceBoards *boards = w->boards();
+    const int row = rowOfUniverse(boards, 2);
+    QVERIFY2(row >= 0, "the show's APC40 is not listed");
+    QCOMPARE(boards->board(row).device, QStringLiteral("APC40 mkII"));
+    QVERIFY(!boards->board(row).plugged);
+    QVERIFY2(boards->statusLabel(row)->text().contains(QStringLiteral("Not Connected")),
+             qPrintable(boards->statusLabel(row)->text()));
+    QVERIFY(boards->list()->item(row)->text().contains(QStringLiteral("Not Connected")));
+
+    // What's configured: its line, said in words.
+    QTableWidget *ov = boards->overview();
+    QVERIFY(ov != nullptr && ov->isVisibleTo(boards));
+    QCOMPARE(ov->rowCount(), boards->rowCount());
+    QVERIFY(ov->item(row, ControlSurfaceBoards::OverviewBoard)->text().contains(QStringLiteral("APC40 mkII")));
+    QCOMPARE(ov->item(row, ControlSurfaceBoards::OverviewConnected)->text(), QStringLiteral("No"));
+    QCOMPARE(ov->item(row, ControlSurfaceBoards::OverviewPatch)->text(),
+             QString::fromUtf8("MIDI · APC40 mkII · universe 3 · APC40 mkII (my own)"));
+    QCOMPARE(ov->item(row, ControlSurfaceBoards::OverviewShowJobs)->text(), QStringLiteral("1 trigger"));
+    QCOMPARE(ov->item(row, ControlSurfaceBoards::OverviewComputerJobs)->text(), QStringLiteral("None"));
+    QCOMPARE(ov->item(row, ControlSurfaceBoards::OverviewStatus)->text(), QStringLiteral("Not Connected"));
+
+    // Its page: what the show maps on it, in words, and Patch It….
+    QVERIFY(boards->mappedLabel(row) != nullptr);
+    QVERIFY2(boards->mappedLabel(row)->text().contains(QStringLiteral("1 trigger")), qPrintable(boards->mappedLabel(row)->text()));
+    QVERIFY(boards->patchButton(row) != nullptr);
+
+    // A line picks its board; its fix goes to Connections, on universe 3's input.
+    ov->setCurrentCell(row, ControlSurfaceBoards::OverviewBoard);
+    QCOMPARE(boards->currentRow(), row);
+    QVERIFY(boards->mappedLabel(row)->isVisibleTo(boards));
+    QSignalSpy patch(boards, &ControlSurfaceBoards::patchRequested);
+    QPushButton *fix = qobject_cast<QPushButton *>(ov->cellWidget(row, ControlSurfaceBoards::OverviewFix));
+    QVERIFY(fix != nullptr);
+    QCOMPARE(fix->text(), QString::fromUtf8("Patch It…"));
+    fix->click();
+    QCOMPARE(patch.count(), 1);
+    QCOMPARE(patch.first().first().toUInt(), 2u);
+    boards->patchButton(row)->click();
+    QCOMPARE(patch.count(), 2);
+
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+    {
+        QDir().mkpath(dir);
+        for (const QSize &sz : { QSize(1280, 800), QSize(1470, 956) })
+        {
+            w->resize(qMin(sz.width() - 100, 980), qMin(sz.height() - 110, 700));
+            QCoreApplication::processEvents();
+            QTest::qWait(100);
+            QVERIFY(w->grab().save(QStringLiteral("%1/boards-configured-%2x%3.png").arg(dir).arg(sz.width()).arg(sz.height())));
+        }
+    }
+}
+
+/* The footer's "not connected" line (the readiness entry input.devices)
+   says which board; its Show in Control Surfaces… opens the window on that
+   board's row. The footer chip's click does the same for a board missing. */
+void SurfaceMap_Test::theNotConnectedWarningOpensItsBoard()
+{
+    m_stub->m_linesAreHardware = true;      // a device's input, as MIDI is
+    anApcTheShowHas(m_doc, m_stub->name());
+    InputDeviceNotices notices(m_doc);
+    notices.settleNow();
+    ShowStatus *status = ShowStatus::instance();
+    auto clearIt = qScopeGuard([status]() { status->clearStatus(QStringLiteral("input.devices")); });
+    ShowStatus::Entry entry;
+    for (const ShowStatus::Entry &e : status->allEntries())
+        if (e.key == QLatin1String("input.devices"))
+            entry = e;
+    QVERIFY2(entry.summary.contains(QStringLiteral("APC40 mkII")), qPrintable(entry.summary));
+    QCOMPARE(entry.itemData, QVariantList{ QVariant(2u) });
+    QCOMPARE(status->actionLabel(QStringLiteral("input.devices")), QString::fromUtf8("Show in Control Surfaces…"));
+    QVERIFY(status->runAction(QStringLiteral("input.devices"), nullptr, entry.itemData));
+    ControlSurfacesWindow *w = nullptr;
+    for (QWidget *top : QApplication::topLevelWidgets())
+        if (ControlSurfacesWindow *c = qobject_cast<ControlSurfacesWindow *>(top))
+            if (c->isVisible())
+                w = c;
+    QVERIFY(w != nullptr);
+    auto closeIt = qScopeGuard([w]() {
+        w->close();
+        QCoreApplication::processEvents();
+    });
+    QCOMPARE(w->tabs()->currentIndex(), int(ControlSurfacesWindow::BoardsTab));
+    QVERIFY(w->boards()->currentRow() >= 0);
+    QCOMPARE(w->boards()->board(w->boards()->currentRow()).universe, 2u);
+    QCOMPARE(w->boards()->board(w->boards()->currentRow()).device, QStringLiteral("APC40 mkII"));
 }
 
 /* What does what is File ▸ Control Surfaces…'s: its Triggers and Jobs and Board Options

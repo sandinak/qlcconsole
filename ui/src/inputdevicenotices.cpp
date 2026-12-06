@@ -29,7 +29,11 @@
 #include "showstatus.h"
 #include "universe.h"
 #include "controlmap.h"
+#include "controlsurfaceswindow.h"
 #include "doc.h"
+#include <QPointer>
+#include <QWidget>
+#include <climits>
 
 #define STATUS_KEY QStringLiteral("input.devices")
 
@@ -56,6 +60,20 @@ InputDeviceNotices::InputDeviceNotices(Doc *doc, QObject *parent)
     ControlMap *cm = m_doc != nullptr ? m_doc->controlMap() : nullptr;
     if (cm != nullptr)
         connect(cm, &ControlMap::stateDumpIgnored, this, &InputDeviceNotices::slotStateDumpIgnored);
+    /* The footer's "not connected" line says which board; its fix is that
+       board's row in File ▸ Control Surfaces… (what the show has on it, how
+       it is patched, Patch It…). Over the main window, never the details
+       window that asked (it closes). */
+    QPointer<Doc> show(m_doc);
+    ShowStatus::instance()->setAction(STATUS_KEY, tr("Show in Control Surfaces…"),
+                                      [show](QWidget *parent, const QVariantList &items) {
+        if (show.isNull())
+            return;
+        QWidget *main = parent;
+        while (main != nullptr && main->parentWidget() != nullptr)
+            main = main->parentWidget();
+        ControlSurfacesWindow::openBoard(show.data(), main, items.isEmpty() ? UINT_MAX : items.first().toUInt());
+    });
     schedule();
 }
 
@@ -390,11 +408,13 @@ bool InputDeviceNotices::adopt(quint32 universe, const QString &plugin, const QS
 void InputDeviceNotices::updateStatus(const QList<Device> &now) const
 {
     QStringList items;
+    QVariantList universes;     // each line's board, for the action (its row in Control Surfaces)
     QString first;
     foreach (const Device &d, now)
     {
         if (d.connected)
             continue;
+        universes << d.universe;
         // The footer's plain line: waiting for its own device, when one of that name is here.
         const QString line = d.sameNameHere
             ? tr("%1 '%2' not connected — universe %3 waits for its own device")
@@ -413,8 +433,9 @@ void InputDeviceNotices::updateStatus(const QList<Device> &now) const
     ShowStatus::instance()->setStatus(STATUS_KEY, ShowStatus::Warning,
         items.count() == 1 ? first : tr("%1 input devices not connected").arg(items.count()),
         tr("The patch is kept, with its profile and controller roles. It reconnects "
-           "by itself when the device is switched on or wakes -- nothing to re-patch."),
-        items);
+           "by itself when the device is switched on or wakes -- nothing to re-patch. "
+           "Show in Control Surfaces… lists what the show has on it and how it is patched."),
+        items, universes);
 }
 
 /*****************************************************************************

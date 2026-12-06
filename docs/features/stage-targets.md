@@ -120,9 +120,15 @@ at the area's own height, and the corners stayed dark.
   person's chest, 4 ft 7 in, or the area's aim height when you set one. Not the
   area's own Z.
 - **How much it covers.** Under the layer's Position row in the Show Tree,
-  the plan shows the area, each light's zone (dotted), each beam's
-  footprint at subject height (as wide as its zoom has it now, else the
-  definition's lens, else 20°), and hatches what no beam reaches. A spot
+  and on the Aim look's page in the Look Editor (Build ▸ Workbench, or a
+  Show Tree layer's look), the plan shows the area, each light's zone
+  (dotted), each beam's footprint at subject height (as wide as its zoom
+  has it: a Zoom look in the same scene or layer, else its own zoom value,
+  else the fixture's now, else the definition's lens, else 20°), and
+  hatches what no beam reaches. The Look Editor draws it for the lights
+  the look is open with; opened on its own, with no lights, it says
+  *Open this look from a scene or a Show Tree layer with moving heads to
+  see how they cover Chorus.* A spot
   counts as lit only if it is lit **at head height and on the deck** (the
   deck, riser or step top under it): a wash that reads 100% at head height
   can still leave the deck corners dark. The plan hatches the two kinds of
@@ -134,8 +140,21 @@ at the area's own height, and the corners stayed dark.
   of an area dark ([MOV-13](show-review.md)). Where the dark is, fix it with
   a wider zoom, a light more, or a steeper tilt for a beam that only grazes
   the deck. The aim points do not change: lights still aim at head height.
+- **Point at the centre.** To put every light on the middle of the area
+  instead (a tight special, a sculpted look), tick **Point at the
+  centre** on the Aim look's page in the Look Editor. Every light then
+  aims at the area's centre, at the same subject height above the deck
+  or riser there; the plan draws all the beams meeting there and the line
+  under it ends *· every light at its centre*. It belongs to the look, so
+  every cue using that look changes with it. Untick it and each light
+  takes its own part again.
 - **When it's still a point.** An Area with no size, and every other kind,
   aims every light at its one point, as before.
+- **The areas on other plans.** The Look Editor's Pan/Tilt page and a
+  Formation's preview draw the show's areas under their plan, outlined
+  and named, so you can see where a stored position or a line formation
+  falls on them. That plan is still fitted to its lights, so an area far
+  from them is cut off at the edge.
 
 The zoning rule, the coverage model and why: docs/design/AREA_COVER.md.
 
@@ -191,7 +210,7 @@ beams each go to their own point.
 and tilt) is that many lights on the line: each arm takes its own place,
 its own number in the order and its own group. Eight two-arm beams on a
 line are sixteen points; with **Pairs**, a bar's two arms are a pair, so
-**Each group flips** crosses each bar's arms and **Groups swap sides**
+**Each Group Flips** crosses each bar's arms and **Groups Swap Sides**
 moves the bars, each keeping its arms in order. A bar of pixels on one
 moving yoke is still one light.
 
@@ -231,17 +250,17 @@ close to, but not exactly along, the line.
 ### Grouping
 
 Under the Spread, **Group** picks lights that move together, in order along
-the line — **Each light**, **Pairs**, **Threes**, **Fours** or **Halves**
+the line — **Each Light**, **Pairs**, **Threes**, **Fours** or **Halves**
 (with an odd count the middle light stays on the centre) — and **Cross**
 says what crosses below 0:
 
-- **Groups swap sides** — whole groups change sides of the centre, each
+- **Groups Swap Sides** — whole groups change sides of the centre, each
   keeping its order. Six lights in halves at -5: `4 5 6 | 1 2 3`. In pairs:
   `5 6 3 4 1 2` — each pair keeps its two points and moves as a block.
-- **Each group flips (mirror)** — each group turns round where it is. Halves
+- **Each Group Flips (mirror)** — each group turns round where it is. Halves
   at -5: `3 2 1 | 6 5 4`; pairs: `2 1 4 3 6 5`.
 
-With **Each light**, both mean the whole line mirrored. **Share a point**
+With **Each Light**, both mean the whole line mirrored. **Share a point**
 puts a group's lights on one point, the groups spread end to end (pairs at
 +5: `1+2`, `3+4`, `5+6`).
 
@@ -261,14 +280,14 @@ plays, so what they show is what the beams do.
   and its beam. The colours run blue, orange, aqua, violet, red, green,
   magenta along the line, then round again; neighbouring groups never
   share one. On the strip a bracket under the line spans each group's
-  points. With **Each light** there are no groups, and the points stay
+  points. With **Each Light** there are no groups, and the points stay
   amber.
 - **Lines show what crosses.** The small squares along the top of the
   strip are the lights in the order they hang; a thin line runs from each
   down to its point. In the plan each beam runs from where the light hangs
   to its point. When nothing crosses, the lines fan out side by side.
-  **Groups swap sides** draws whole bundles of lines crossing over the
-  centre; **Each group flips** draws each group's lines crossing inside the
+  **Groups Swap Sides** draws whole bundles of lines crossing over the
+  centre; **Each Group Flips** draws each group's lines crossing inside the
   group.
 - **Cross needs Spread below 0.** At a Spread of 0 or more nothing crosses,
   whatever Cross says: the strip says *"Cross acts below Spread 0"*, and

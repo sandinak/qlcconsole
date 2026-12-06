@@ -38,6 +38,7 @@
   #include <windows.h>
 #else
   #include <unistd.h>
+  #include <sys/stat.h>
 #endif
 
 #include "controlmap.h"
@@ -48,6 +49,8 @@
 #include "functionliveeditdialog.h"
 #include "inputoutputmanager.h"
 #include "deskchip.h"
+#include "consolejobsoffer.h"
+#include "surfacepages.h"
 #include "surfacechips.h"
 #include "controlsurfaceswindow.h"
 #include "newboarddialog.h"
@@ -544,7 +547,12 @@ void App::startup(const QString &cliWorkspaceFile)
         m_startupWindow->show();
     }
 
+    /* This computer's console keys stay off while the app starts (the splash
+       turns the event loop): live once the show is ready, or now if there is
+       none to load (below). */
+    DeskRecord::setHoldAtStart(true);
     init();
+    DeskRecord::setHoldAtStart(false);
 
     if (m_startupWindow != NULL)
     {
@@ -562,23 +570,13 @@ void App::startup(const QString &cliWorkspaceFile)
     // (createLoadProgressDialog) right after the main window appeared.
     // createLoadProgressDialog()/slotLoadProgress() detect m_startupWindow
     // is still alive and log into it instead of creating that dialog.
-    if (workspaceFile.isEmpty() == false)
-    {
-        /* Its newer autosave offered first, inline (Cancel: start empty). */
-        const RecoveryChoice choice = askAboutAutosave(workspaceFile);
-        if (choice != CancelOpen && loadShowFile(workspaceFile, choice) == QFile::NoError)
-            updateFileOpenMenu(workspaceFile);
-        // A show for a newer release, refused at startup: said, not silent (N1).
-        if (!m_loadRefusal.isEmpty())
-        {
-            const QString why = m_loadRefusal;
-            m_loadRefusal.clear();
-            QTimer::singleShot(0, this, [this, why]() { showViewNotice(why, QString(), nullptr); });
-        }
-    }
+    openShowAtStart(workspaceFile);
 
     delete m_startupWindow;
     m_startupWindow = NULL;
+    // No show to load (or it loaded: its own Doc::loaded did this already): the console keys go live.
+    if (m_doc != NULL && m_doc->deskRecord() != nullptr)
+        QTimer::singleShot(0, m_doc->deskRecord(), &DeskRecord::showReady);
 
     slotModeDesign();
     slotDocModified(m_doc->isModified());     // a recovered autosave is unsaved
@@ -1645,6 +1643,9 @@ void App::initDoc()
 {
     Q_ASSERT(m_doc == NULL);
     m_doc = new Doc(this);
+    /* A board's first set-up leaves a key the show hears (a VC widget...) to
+       the show: the lookup is there before any patch or show is read. */
+    ConsoleJobsOffer::installTakenProvider(m_doc);
 
     connect(m_doc->testChannels(), &TestChannels::changed, this, &App::updateTestChip);
     connect(m_doc, SIGNAL(modified(bool)), this, SLOT(slotDocModified(bool)));
@@ -2205,6 +2206,9 @@ void App::initDoc()
     // ... and how a stop is let go ("P1-M: stopped. PLAY releases the stop.").
     connect(m_doc->deskRecord(), &DeskRecord::said, this,
             [this](const QString &what) { statusBar()->showMessage(what, 8000); });
+    // A page set refused in Operate (a page key would take a console key mid-show).
+    connect(m_doc->controlMap()->surfacePages(), &SurfacePages::refused, this,
+            [this](const QString &why) { statusBar()->showMessage(why, 8000); });
     // A mixer board's mode, page or a refused key ("P1-M: Timeline · 1-8").
     connect(m_doc->controlMap()->transport(), &BoardTransport::said, this,
             [this](const QString &what) { statusBar()->showMessage(what, 4000); });
@@ -4089,7 +4093,7 @@ bool App::saveModifiedDoc(const QString & title, const QString & message)
         return true;
 
     int result = QMessageBox::warning(this, title,
-                                          message,
+                                          closePromptMessage(message),
                                           QMessageBox::Yes |
                                           QMessageBox::No |
                                           QMessageBox::Cancel);
@@ -4105,6 +4109,10 @@ bool App::saveModifiedDoc(const QString & title, const QString & message)
         }
         else
         {
+            // Said why it stays open (H3: a venue copy's kept hazard protections not written).
+            const QString owed = venuePinsOwedReason();
+            if (!owed.isEmpty())
+                QMessageBox::warning(this, title, owed);
             return false;
         }
     }
@@ -4114,12 +4122,34 @@ bool App::saveModifiedDoc(const QString & title, const QString & message)
            document is still "modified", so closing doesn't remove it either),
            it was offered back at every start from then on. */
         removeAutosaveFile();
+        // A venue copy's kept hazard protections go with it: said plainly, in the hazard log.
+        if (!venuePinsOwedReason().isEmpty() && m_doc->outputRuleKeeper() != nullptr)
+            m_doc->outputRuleKeeper()->noteHazard(tr("Closed without saving: a hazard's kept protections in a "
+                                                    "venue's stored copy were never written and are lost."));
         return true;
     }
     else
     {
         return false;
     }
+}
+
+QString App::venuePinsOwedReason() const
+{
+    const VenueCorrections *v = m_doc != nullptr && m_doc->programmer() != nullptr
+                                    ? m_doc->programmer()->venueCorrections() : nullptr;
+    // Only when a write of the venues file failed (a show never saved owes it to its first save).
+    if (v == nullptr || !v->venuesWriteFailed())
+        return QString();
+    return tr("The venues file beside the show could not be written, so a hazard's kept protections in a "
+              "venue's stored copy are not saved. Fix the folder's permissions, or use File ▸ Save As to save the "
+              "show somewhere it can be written. Closing without saving loses them.");
+}
+
+QString App::closePromptMessage(const QString &message) const
+{
+    const QString owed = venuePinsOwedReason();
+    return owed.isEmpty() ? message : message + QStringLiteral("\n\n") + owed;
 }
 
 void App::updateFileOpenMenu(QString addRecent)
@@ -4335,13 +4365,26 @@ QFile::FileError App::slotFileOpen()
         return QFile::NoError;
     }
 
-    /* Create a file open dialog */
+    /* Create a file open dialog. An existing file only: a folder chosen in
+       it is gone into, never handed back as the show (the Mac's own panel
+       lets a folder be chosen in any other mode). A show is one file, not
+       a package, so there is no folder that is a show. */
     QFileDialog dialog(this);
     dialog.setWindowTitle(tr("Open Workspace"));
     dialog.setAcceptMode(QFileDialog::AcceptOpen);
-    dialog.selectFile(fileName());
-    if (m_workingDirectory.exists() == true)
-        dialog.setDirectory(m_workingDirectory);
+    dialog.setFileMode(QFileDialog::ExistingFile);
+    const QString startIn = m_openStartsIn;
+    m_openStartsIn.clear();
+    if (startIn.isEmpty() == false)
+    {
+        dialog.setDirectory(startIn);
+    }
+    else
+    {
+        dialog.selectFile(fileName());
+        if (m_workingDirectory.exists() == true)
+            dialog.setDirectory(m_workingDirectory);
+    }
 
     /* Append file filters to the dialog */
     QStringList filters;
@@ -4369,6 +4412,9 @@ QFile::FileError App::slotFileOpen()
 
     fn = dialog.selectedFiles().first();
     if (fn.isEmpty() == true)
+        return QFile::NoError;
+    // Never a folder, whatever the dialog let through: said, nothing cleared.
+    if (refuseShowPath(fn))
         return QFile::NoError;
 
     /* A newer autosave beside it: offered before anything is cleared */
@@ -4584,6 +4630,7 @@ QString App::pickImportFile(const QString &title, const QStringList &filters)
     QFileDialog dialog(this);
     dialog.setWindowTitle(title);
     dialog.setAcceptMode(QFileDialog::AcceptOpen);
+    dialog.setFileMode(QFileDialog::ExistingFile);     // a folder is gone into, as Open's
     if (m_workingDirectory.exists() == true)
         dialog.setDirectory(m_workingDirectory);
     dialog.setNameFilters(filters);
@@ -4855,12 +4902,51 @@ QFile::FileError App::slotFileSave()
     else
         error = saveXML(fileName());
 
-    if (handleFileError(error, fileName()))
-    {
-        // Remove autosave file on successful save
+    // Remove autosave file on successful save -- not while something stays unsaved (a venue copy's pin).
+    if (handleFileError(error, fileName()) && !m_doc->isModified())
         removeAutosaveFile();
-    }
     return error;
+}
+
+bool App::sameFileByIds(const QString &ca, const QString &cb, bool idsOk,
+                        quint64 devA, quint64 inoA, quint64 devB, quint64 inoB)
+{
+    if (ca.isEmpty() || cb.isEmpty())
+        return false;
+    if (ca == cb)
+        return true;
+    // Only a difference of case is asked of the volume; anything else is two files.
+    if (ca.compare(cb, Qt::CaseInsensitive) != 0 || !idsOk)
+        return false;
+    return inoA != 0 && inoB != 0 && devA == devB && inoA == inoB;
+}
+
+bool App::sameShowFile(const QString &a, const QString &b)
+{
+    if (a.isEmpty() || b.isEmpty())
+        return false;
+    const QString ca = QFileInfo(a).canonicalFilePath(), cb = QFileInfo(b).canonicalFilePath();
+    if (ca.isEmpty() || cb.isEmpty())
+    {
+        // One there and one not: two files. Neither there: the same path or not.
+        return ca.isEmpty() && cb.isEmpty()
+               && QFileInfo(a).absoluteFilePath() == QFileInfo(b).absoluteFilePath();
+    }
+    bool idsOk = false;
+    quint64 devA = 0, inoA = 0, devB = 0, inoB = 0;
+#if !defined(WIN32) && !defined(Q_OS_WIN)
+    struct stat sa, sb;
+    if (ca != cb && ::stat(QFile::encodeName(ca).constData(), &sa) == 0
+        && ::stat(QFile::encodeName(cb).constData(), &sb) == 0)
+    {
+        idsOk = true;
+        devA = quint64(sa.st_dev);
+        inoA = quint64(sa.st_ino);
+        devB = quint64(sb.st_dev);
+        inoB = quint64(sb.st_ino);
+    }
+#endif
+    return sameFileByIds(ca, cb, idsOk, devA, inoA, devB, inoB);
 }
 
 QFile::FileError App::slotFileSaveAs()
@@ -4919,21 +5005,31 @@ QFile::FileError App::slotFileSaveAs()
 
     /* A copy of a show with spotters on phones: the original's printed
        cards must not pair in it (safety review S2). Yes by default; the
-       show open here becomes the copy, so it is its own tokens that change. */
+       show open here becomes the copy, so it is its own tokens that change
+       -- written into the copy, and taken here only once it is written: a
+       failed write lets no phone go, and a later Save never puts the new
+       tokens into the original. The same file by another spelling (a
+       folder's case, a symlink) is no copy. */
+    OutputRuleKeeper *renewKeeper = nullptr;
     if (OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
-        keeper != nullptr && keeper->spotterPhones()
-        && QFileInfo(fn).absoluteFilePath() != QFileInfo(fileName()).absoluteFilePath())
+        keeper != nullptr && keeper->spotterPhones() && !sameShowFile(fn, fileName()))
     {
         const QMessageBox::StandardButton renew = QMessageBox::question(
             this, tr("Save Workspace As"),
             tr("This show has spotters on phones. Give this copy new QR codes? Every phone is let go and "
-               "every hazard disarmed now, the original's printed cards stop working in this copy, and the "
-               "cards must be printed again from it."),
+               "every hazard disarmed once it is saved, the original's printed cards stop working in this "
+               "copy, and the cards must be printed again from it."),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
-        QString why;
-        if (renew == QMessageBox::Yes && !keeper->renewSpotterIdentity(&why))
+        /* Refused (checked as the renewal itself is), it is said and the
+           copy keeps the show's own, as before. */
+        const QString why = keeper->spotterPlanProblem(keeper->spotterPlan(),
+                                                       m_doc->operateSettings() != nullptr
+                                                           && m_doc->operateSettings()->hasPin());
+        if (renew == QMessageBox::Yes && !why.isEmpty())
             QMessageBox::warning(this, tr("Save Workspace As"),
                                  tr("The QR codes were not renewed: %1").arg(why));
+        else if (renew == QMessageBox::Yes)
+            renewKeeper = keeper;
     }
 
     /* Set the workspace path before saving the new XML. In this way local files
@@ -4941,7 +5037,32 @@ QFile::FileError App::slotFileSaveAs()
     m_doc->setWorkspacePath(QFileInfo(fn).absolutePath());
 
     /* Save the document and set workspace name */
+    if (renewKeeper != nullptr)
+        renewKeeper->beginCopySave();
     QFile::FileError error = saveXML(fn);
+    if (renewKeeper != nullptr)
+    {
+        /* Written: this window is the copy now, with the copy's id and
+           tokens -- as the file has them, so it is not modified. */
+        QString why;
+        const bool adopted = error == QFile::NoError && renewKeeper->adoptCopyIdentity(&why);
+        // Before anything can wait on the user (an autosave writes the show's own).
+        renewKeeper->endCopySave();
+        if (adopted)
+            m_doc->resetModified();
+        else if (error == QFile::NoError)
+        {
+            /* Refused after the write (fail closed): the copy on disk has
+               codes this window does not, so every phone is let go and the
+               show is left modified -- a Save writes one identity again. */
+            renewKeeper->letGoOfPhones(tr("Save As could not renew the QR codes"));
+            m_doc->setModified();
+            QMessageBox::warning(this, tr("Save Workspace As"),
+                                 tr("The copy was saved, but its QR codes were not renewed: %1 Every phone "
+                                    "was let go. Save the show again before any card is printed from it.")
+                                     .arg(why));
+        }
+    }
 
     if (handleFileError(error, fn))
     {
@@ -6337,6 +6458,102 @@ QString App::showToOpenAtStart(const QString &cliFile, const QSettings &settings
     return last;
 }
 
+void App::openShowAtStart(const QString &workspaceFile)
+{
+    if (workspaceFile.isEmpty())
+        return;
+
+    /* A folder (-o ~/Shows, or a last show that is a folder now) or a file
+       that is gone: said in the bar, nothing read and nothing written. */
+    const QString refusal = showPathRefusal(workspaceFile);
+    if (!refusal.isEmpty())
+    {
+        qWarning() << Q_FUNC_INFO << refusal;
+        const QString folder = showPathOpenFolder(workspaceFile);
+        QTimer::singleShot(0, this, [this, refusal, folder]() {
+            if (folder.isEmpty())
+                showViewNotice(refusal, QString(), nullptr);
+            else
+                showViewNotice(refusal, tr("Open…"), [this, folder]() { openShowIn(folder); });
+        });
+        return;
+    }
+
+    /* Its newer autosave offered first, inline (Cancel: start empty). */
+    const RecoveryChoice choice = askAboutAutosave(workspaceFile);
+    if (choice != CancelOpen && loadShowFile(workspaceFile, choice) == QFile::NoError)
+        updateFileOpenMenu(workspaceFile);
+    // A show for a newer release, refused at startup: said, not silent (N1).
+    if (!m_loadRefusal.isEmpty())
+    {
+        const QString why = m_loadRefusal;
+        m_loadRefusal.clear();
+        QTimer::singleShot(0, this, [this, why]() { showViewNotice(why, QString(), nullptr); });
+    }
+}
+
+QString App::showPathRefusal(const QString &path)
+{
+    if (path.isEmpty())
+        return QString();
+    const QFileInfo info(path);
+    QString name = QFileInfo(QDir::cleanPath(path)).fileName();
+    if (name.isEmpty())
+        name = QDir::toNativeSeparators(path);        // the root of a disk
+    if (info.isDir())
+        return tr("“%1” is a folder, not a show. Choose a show file (%2 or %3) inside it.")
+                .arg(name, KExtWorkspaceConsole, KExtWorkspace);
+    if (info.exists() == false)
+        return tr("“%1” is not there any more: it was moved, renamed or deleted.").arg(name);
+    return QString();
+}
+
+QString App::showPathOpenFolder(const QString &path)
+{
+    if (path.isEmpty())
+        return QString();
+    const QFileInfo info(path);
+    if (info.isDir())
+        return info.absoluteFilePath();
+    if (info.exists() == false && info.absoluteDir().exists())
+        return info.absolutePath();
+    return QString();
+}
+
+bool App::refuseShowPath(const QString &path)
+{
+    /* Before anything is asked, cleared or read: the show on the desk stays. */
+    const QString why = showPathRefusal(path);
+    if (why.isEmpty())
+        return false;
+    qWarning() << Q_FUNC_INFO << why;
+    if (m_noGui)
+        return true;
+
+    const QString folder = showPathOpenFolder(path);
+    QMessageBox box(QMessageBox::Warning, tr("Open Show"), why, QMessageBox::NoButton, this);
+    box.setObjectName(QStringLiteral("NotAShow"));
+    QPushButton *open = nullptr;
+    if (!folder.isEmpty())
+    {
+        open = box.addButton(tr("Open…"), QMessageBox::AcceptRole);
+        open->setObjectName(QStringLiteral("OpenInFolder"));
+    }
+    QPushButton *close = box.addButton(QMessageBox::Close);
+    close->setObjectName(QStringLiteral("Close"));
+    box.setDefaultButton(open != nullptr ? open : close);
+    box.exec();
+    if (open != nullptr && box.clickedButton() == open)
+        openShowIn(folder);
+    return true;
+}
+
+void App::openShowIn(const QString &folder)
+{
+    m_openStartsIn = folder;
+    slotFileOpen();
+}
+
 void App::setNewShowsClassic(bool on)
 {
     QSettings().setValue(newShowsClassicSettingKey(), on);
@@ -7227,6 +7444,11 @@ void App::settleOpenedShow()
     m_doc->resetModified();
     if (m_doc->showTree()->webEditsRebuilt())
         m_doc->setModified();
+    /* Spotters on phones and a show id or token made at the open (none, or
+       not valid, in the file): owed to the file, or the cards printed now
+       die at the next open -- a change, so Save is offered and close asks. */
+    if (OutputRuleKeeper *keeper = m_doc->outputRuleKeeper())
+        keeper->noteIdentityMadeAtLoad();
 }
 
 bool App::noticeDifferingDefinitions()
@@ -7830,14 +8052,10 @@ void App::slotRecentFileClicked(QAction *recent)
         return;
 
     QString recentAbsPath = recent->text();
-    QFile testFile(recentAbsPath);
-    if (testFile.exists() == false)
-    {
-        QMessageBox::critical(this, tr("Error"),
-                              tr("File not found!\nThe selected file has been moved or deleted."),
-                              QMessageBox::Close);
+    /* Gone, or a folder now: said before the save question, with Open… in
+       its folder; the open show stays. */
+    if (refuseShowPath(recentAbsPath))
         return;
-    }
 
     /* Check that the user is aware of losing previous changes */
     QString msg(tr("Do you wish to save the current workspace?\n" \
@@ -8683,6 +8901,11 @@ QFile::FileError App::saveXML(const QString& fileName, bool autosave)
         // Saved under a new name: its venues go with it.
         m_doc->programmer()->venueCorrections()->setShowFile(fileName, false);
         m_doc->resetModified();
+        /* A hazard's pin in a venue's stored copy that could not be written
+           beside the show: the show stays modified now, so a Close's Save
+           finds it unsaved and the close is stopped (said in the hazard log). */
+        if (m_doc->programmer()->venueCorrections()->hasUnsavedRewrites())
+            m_doc->setModified();
         cacheShowDefinitions();     // what it uses, kept on this computer
         /* The first save that gives the show the newer root says so, once
            (Q419 C); a show back on the usual root is quiet. A .qxw on it --
@@ -9460,7 +9683,54 @@ void App::applyTheme()
     // Qt doesn't always re-evaluate palette(...)-based QSS on a palette
     // change alone — force the chrome stylesheet to re-polish against it.
     this->setStyleSheet(AppUtil::getStyleSheet("MAIN"));
+
+    /* A rich-text label's links take the application's Link colour when its
+       text is read (QTextHtmlParser), not when it is drawn: one set before
+       the theme kept the old theme's blue -- dark blue on a dark page. Read
+       again, they take the new one. */
+    for (QWidget *w : QApplication::allWidgets())
+    {
+        QLabel *label = qobject_cast<QLabel *>(w);
+        if (label == nullptr || label->textFormat() == Qt::PlainText
+            || !label->text().contains(QLatin1String("<a "), Qt::CaseInsensitive))
+            continue;
+        const QString text = label->text();
+        label->clear();
+        label->setText(text);
+    }
 }
+
+namespace
+{
+double themeLuminance(const QColor &c)
+{
+    auto lin = [](qreal v) { return v <= 0.03928 ? v / 12.92 : qPow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+}
+
+double themeContrast(const QColor &a, const QColor &b)
+{
+    const double la = themeLuminance(a), lb = themeLuminance(b);
+    return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
+}
+
+/** @p link, lightened on a dark page or darkened on a light one until it
+ *  reads (WCAG AA, 4.5:1) on both @p window and @p base; its hue kept. */
+QColor readableLink(QColor link, const QColor &window, const QColor &base)
+{
+    const bool dark = themeLuminance(window) < 0.18;
+    for (int i = 0; i < 40; ++i)
+    {
+        if (themeContrast(link, window) >= 4.5 && themeContrast(link, base) >= 4.5)
+            break;
+        float h, sat, l, a;
+        link.getHslF(&h, &sat, &l, &a);
+        l = dark ? qMin(1.0f, l + 0.03f) : qMax(0.0f, l - 0.03f);
+        link = QColor::fromHslF(h, sat, l, a);
+    }
+    return link;
+}
+} // namespace
 
 QPalette App::themePalette(int theme, const QPalette &base)
 {
@@ -9599,7 +9869,20 @@ QPalette App::themePalette(int theme, const QPalette &base)
         pal.setColor(QPalette::PlaceholderText,
                      pal.color(QPalette::Disabled, QPalette::Text));
         pal.setColor(QPalette::Accent, pal.color(QPalette::Highlight));
-        pal.setColor(QPalette::Link, pal.color(QPalette::Highlight).lighter(130));
+    }
+
+    /* Links: the theme's own accent (the native one on the default theme),
+       made to read on the theme's page and fields, in every style -- the
+       native macOS style kept the system's dark blue on the dark themes. */
+    const QColor linkSeed = theme == ThemeDefault ? pal.color(QPalette::Link)
+                            : themeLuminance(pal.color(QPalette::Window)) < 0.18
+                                ? pal.color(QPalette::Highlight).lighter(130)
+                                : pal.color(QPalette::Highlight).darker(115);
+    for (QPalette::ColorGroup g : { QPalette::Active, QPalette::Inactive })
+    {
+        const QColor link = readableLink(linkSeed, pal.color(g, QPalette::Window), pal.color(g, QPalette::Base));
+        pal.setColor(g, QPalette::Link, link);
+        pal.setColor(g, QPalette::LinkVisited, link);
     }
 
     return pal;
@@ -10286,6 +10569,22 @@ void App::initStatusBar()
         });
         updateHazardFooter();
     }
+
+    /* An old show that keeps console jobs (Blackout, Blind, Sub GO...) on
+       its boards: offered, once it has opened, to move them to this computer
+       (board Q433 B). Not on the offscreen/minimal platforms (the tests, CI)
+       unless QLC_CONSOLE_JOBS_OFFER=1: nobody there to answer it. */
+    if (m_doc != NULL)
+        connect(m_doc, &Doc::loaded, this, [this]() {
+            const QString platform = QGuiApplication::platformName();
+            if ((platform == QLatin1String("offscreen") || platform == QLatin1String("minimal"))
+                && qEnvironmentVariableIntValue("QLC_CONSOLE_JOBS_OFFER") != 1)
+                return;
+            QTimer::singleShot(0, this, [this]() {
+                if (m_doc != NULL && m_doc->mode() == Doc::Design)
+                    ConsoleJobsOffer::offer(m_doc, fileName(), this);
+            });
+        });
 
     // Software Update's chip: "Update available: 0.1.1". Never a pop-up --
     // a show may be running -- just this, until it is clicked.

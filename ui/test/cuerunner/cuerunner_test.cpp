@@ -60,6 +60,10 @@
 #include "qlcinputsource.h"
 #include "vccuerunner.h"
 #include "cuerunner.h"
+#include "timelinecues.h"
+#include "functionparent.h"
+#include "show.h"
+#include "cuelistfollow.h"
 #include "crewcalls.h"
 #include "groupmasterstrip.h"
 #include "groupmasters.h"
@@ -74,6 +78,7 @@
 #include "teachinglog.h"
 #include "teachingtips.h"
 #include <QPlainTextEdit>
+#include <QScrollBar>
 #include "qlcpalette.h"
 #include "vccuelist.h"
 #include "vcframe.h"
@@ -801,7 +806,7 @@ void CueRunner_Test::theCallsColumnShowsWhoStoodBy()
     // It stands by for cue 1 (the web page's Standing by).
     crew->acknowledge(house, ids[1]);
     runner.refresh();
-    QCOMPARE(tree->topLevelItem(0)->text(calls), QString("House ✓ standing by"));
+    QCOMPARE(tree->topLevelItem(0)->text(calls), QString("House ✓"));
 
     // GO goes, whoever stood by: cue 2 is NEXT, House stood by for cue 1 only.
     m_doc->setMode(Doc::Operate);
@@ -815,7 +820,7 @@ void CueRunner_Test::theCallsColumnShowsWhoStoodBy()
     // House stands by for cue 2; GO, then Back: cue 2 is NEXT again and wants a fresh ack.
     crew->acknowledge(house, ids[2]);
     runner.refresh();
-    QCOMPARE(tree->topLevelItem(1)->text(calls), QString("House ✓ standing by, Fly rail — no phone"));
+    QCOMPARE(tree->topLevelItem(1)->text(calls), QString("House ✓, Fly rail — no phone"));
     runner.go();
     settle();
     runner.refresh();
@@ -862,6 +867,12 @@ void CueRunner_Test::theCallsColumnShots()
         QVERIFY(QTest::qWaitForWindowExposed(&runner));
         runner.refresh();
         QApplication::processEvents();
+        // The NEXT row's calls read whole, never elided (UX-36).
+        QTreeWidget *tree = runner.cueTree();
+        const int col = tree->columnCount() - 1;
+        QTreeWidgetItem *next = tree->topLevelItem(1);
+        QVERIFY2(tree->columnWidth(col) >= QFontMetrics(next->font(col)).horizontalAdvance(next->text(col)),
+                 qPrintable(QString("%1 px for %2").arg(tree->columnWidth(col)).arg(next->text(col))));
         QVERIFY(runner.grab().save(QDir(dir).filePath(
             QString("runtab-crewcalls-%1x%2.png").arg(sz.width()).arg(sz.height()))));
     }
@@ -1670,6 +1681,56 @@ void CueRunner_Test::theNextCueAtATimecodeAndItsCountdown()
     m_doc->timecodeSource()->updateTimeCode(0, 11000, 30);   // passed: nothing left
     runner.refresh();
     QVERIFY(next->isHidden());
+}
+
+/* A list on the Show timeline: under it, where the timeline is and the
+   next timed cue while it plays; "Waiting for GO" once it stops. A cue that
+   acts on the timeline says so in its row. */
+void CueRunner_Test::theTimelineHandOffIsSaidUnderTheList()
+{
+    show();
+    Show *tl = new Show(m_doc);
+    tl->setName("Dance Hysteria");
+    tl->setConfiguredDuration(120000);
+    tl->setMarker(0, 60000, "Song 1");
+    m_doc->addFunction(tl);
+    CueRunner runner(m_doc, CueRunner::Full);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 lid = ShowTree::invalidId();
+    QVERIFY(runner.chaser() != nullptr);
+    st->productionOfChaser(runner.chaser()->id(), &lid);
+    QVERIFY(st->cueList(lid) != nullptr && st->cueList(lid)->cues.size() >= 3);
+    QLabel *next = runner.findChild<QLabel *>("crTimecodeNext");
+    QVERIFY(next != nullptr);
+    QVERIFY(st->setListFollowTimecode(lid, true));
+    QVERIFY(st->setListTimecodeClock(lid, ShowTree::TimecodeClock::Timeline));
+    QVERIFY(st->setCueTimecode(st->cueList(lid)->cues[2].id, 10000));
+    QVERIFY(st->setCueTimelineAction(st->cueList(lid)->cues[0].id, ShowTree::TimelineAction::Play,
+                                     ShowTree::invalidId(), "Song 1"));
+    runner.refresh();
+    QVERIFY(!next->isHidden());
+    QCOMPARE(next->text(), QString("Waiting for GO — the timeline is stopped"));
+    // The cue's row says what it does to the timeline.
+    QTreeWidget *tree = runner.findChild<QTreeWidget *>();
+    QVERIFY(tree != nullptr);
+    bool said = false;
+    for (QTreeWidgetItemIterator it(tree); *it; ++it)
+        for (int col = 0; col < tree->columnCount(); ++col)
+            said = said || (*it)->text(col).contains("plays the timeline from Song 1");
+    QVERIFY(said);
+
+    QVERIFY(m_doc->timelineCues()->play(tl, 4000));
+    settle(5);
+    QCoreApplication::processEvents();
+    QVERIFY(m_doc->timelineCues()->playing());
+    runner.refresh();
+    QVERIFY2(next->text().startsWith("Timeline: Song 1 ▸ 0:04") && next->text().contains("in 6 s"),
+             qPrintable(next->text()));
+    tl->stop(FunctionParent::master());
+    settle(2);
+    QCoreApplication::processEvents();
+    runner.refresh();
+    QCOMPARE(next->text(), QString("Waiting for GO — the timeline is stopped"));
 }
 
 void CueRunner_Test::spaceIsGoInTheRunTab()
@@ -2774,6 +2835,73 @@ void CueRunner_Test::theListFollowsTheCueOnStage()
     // The last cue is in the middle with blank space under it.
     QVERIFY(qAbs(last - middle) <= row);
     QVERIFY(tree->itemAt(10, last + row + 2) == nullptr);
+}
+
+
+namespace
+{
+/* A row whose memory the next new row takes back at once (last freed, first
+   reused), as a busy heap does (Windows' did): a pointer kept to a deleted
+   row then names a live row of the rebuilt list. */
+struct ReusedRow : public QTreeWidgetItem
+{
+    using QTreeWidgetItem::QTreeWidgetItem;
+    static QList<void *> &freed()
+    {
+        static QList<void *> list;
+        return list;
+    }
+    static void *operator new(size_t size)
+    {
+        return freed().isEmpty() ? ::operator new(size) : freed().takeLast();
+    }
+    static void operator delete(void *p)
+    {
+        freed().append(p);
+    }
+};
+}
+
+void CueRunner_Test::aRebuiltListForgetsTheRowItFollowed()
+{
+    QTreeWidget tree;
+    tree.setUniformRowHeights(true);
+    CueListFollow *follow = new CueListFollow(&tree);     // the tree's child
+    auto fill = [&tree]() {
+        for (int i = 0; i < 60; ++i)
+            new ReusedRow(&tree, QStringList(QStringLiteral("Cue %1").arg(i + 1)));
+    };
+    fill();
+    tree.resize(300, 200);
+    tree.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tree));
+    follow->follow(tree.topLevelItem(40));
+    QApplication::processEvents();
+    QVERIFY(tree.verticalScrollBar()->value() > 0);
+
+    /* The list is rebuilt the way the Run tab and the VC cue list do it
+       (clear(), new rows), and the view changes size before the next
+       follow(): its queued re-centre must not go to the deleted row (on the
+       old code: a read of freed memory; here, the new row at its address). */
+    tree.clear();
+    fill();
+    tree.verticalScrollBar()->setValue(0);
+    tree.resize(300, 240);
+    QApplication::processEvents();
+    QApplication::processEvents();
+    QCOMPARE(tree.verticalScrollBar()->value(), 0);
+
+    // Followed again, it follows the new row.
+    follow->follow(tree.topLevelItem(40));
+    QApplication::processEvents();
+    QVERIFY(tree.verticalScrollBar()->value() > 0);
+    const QRect r = tree.visualItemRect(tree.topLevelItem(40));
+    QVERIFY(r.top() >= 0 && r.bottom() < tree.viewport()->height());
+
+    tree.clear();
+    for (void *p : ReusedRow::freed())
+        ::operator delete(p);
+    ReusedRow::freed().clear();
 }
 
 QTEST_MAIN(CueRunner_Test)

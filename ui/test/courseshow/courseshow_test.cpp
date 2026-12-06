@@ -601,6 +601,12 @@ bool clickCueRow(ShowTreeView *view, const QString &start)
     if (it == nullptr)
         return false;
     QListWidget *rows = view->cueLayerList();
+    if (!rows->isVisible())
+    {
+        if (!clickCueTabOf(view, rows))
+            return false;
+        settle(50);
+    }
     QTest::mouseClick(rows->viewport(), Qt::LeftButton, Qt::NoModifier, rows->visualItemRect(it).center());
     settle(50);
     return view->currentKind() == ShowTreeView::LayerNode
@@ -805,6 +811,9 @@ bool CourseShow_Test::open(const QString &path)
     // As File -> Open does: the show before goes first.
     m_app->doc()->resetModified();
     m_app->clearDocument();
+    // Each lesson's show opens on the cue page's Edit tab, as its handout
+    // assumes: a tab an earlier lesson's picture clicked isn't carried in.
+    ShowTreeView::forgetCueTab();
     const bool ok = m_app->loadXML(path) == QFile::NoError;
     m_app->doc()->resetModified();
     if (Monitor::instance() != nullptr)
@@ -1334,8 +1343,11 @@ static void closeRig()
    run hits QtTest's warning cap ("Maximum amount of warnings exceeded") and
    CI shows only the bare FALSE, so the reason also rides on the QVERIFY2. */
 static QString s_lessonWhy;
+/* Why the last shoot() failed (empty: it didn't), for the FAIL line. */
+static QString s_shotWhy;
 #define LESSON_STEP(cond, what) \
-    do { if (!(cond)) { s_lessonWhy = QStringLiteral("line %1: %2").arg(__LINE__).arg(QString(what)); \
+    do { if (!(cond)) { s_lessonWhy = QStringLiteral("line %1: %2").arg(__LINE__).arg(QString(what)) \
+                            + (s_shotWhy.isEmpty() ? QString() : QStringLiteral(" -- ") + s_shotWhy); \
                         qWarning().noquote() << "lesson step failed:" << (what) << "line" << __LINE__ \
                                              << describe(doc).join(" || "); return false; } } while (0)
 
@@ -3006,6 +3018,41 @@ bool save(const QImage &img, const QString &dir, const QString &name)
     return ok;
 }
 
+/* What keeps callout @a c off the picture of @a grab, in words (the widget,
+   by class and objectName, and why); empty: it's on show. A field of the cue
+   page on a tab that isn't the current one says which tab to click. */
+QString calloutTrouble(const HelpShots::Callout &c, QWidget *grab)
+{
+    if (c.widget.isNull())
+        return c.rect.isEmpty() ? QStringLiteral("has no widget (not found?) and an empty rect (a row not found?)")
+                                : QString();
+    QWidget *w = c.widget.data();
+    const QString who = QStringLiteral("(%1 \"%2\")").arg(QString::fromLatin1(w->metaObject()->className()),
+                                                           w->objectName());
+    if (!grab->isAncestorOf(w))
+        return who + QStringLiteral(" is outside the grab");
+    if (!w->isVisible())
+    {
+        if (ShowTreeView *v = ShowTreeView::instance())
+        {
+            const int tab = v->cueTabOf(w);
+            if (tab >= 0 && v->cueTabsShown() && tab != int(v->cueTab()))
+                return who + QStringLiteral(" is on the cue page's %1 tab, and %2 is on show: clickCueTabOf() first")
+                                 .arg(ShowTreeView::cueTabName(ShowTreeView::CueTab(tab)),
+                                      ShowTreeView::cueTabName(v->cueTab()));
+        }
+        for (QWidget *p = w; p != nullptr && p != grab; p = p->parentWidget())
+            if (p->isHidden())
+                return who + (p == w ? QStringLiteral(" is hidden")
+                                     : QStringLiteral(" is inside a hidden %1 \"%2\"")
+                                           .arg(QString::fromLatin1(p->metaObject()->className()), p->objectName()));
+        return who + QStringLiteral(" is not visible");
+    }
+    if (w->width() <= 0 || w->height() <= 0)
+        return who + QStringLiteral(" has no size");
+    return QString();
+}
+
 bool shoot(const HelpShots::Frame &f, const QString &dir, const QString &name)
 {
     // Room for the cue names in the tree, as a student would drag it.
@@ -3024,14 +3071,33 @@ bool shoot(const HelpShots::Frame &f, const QString &dir, const QString &name)
     settle();
     // A widget outside the grab would be left out without a word: the
     // Show Tree's header, say, which the top bar holds while it's on show.
+    // Each callout with nothing on show is named, with why.
+    s_shotWhy.clear();
+    if (f.grab.isNull())
+    {
+        s_shotWhy = "shoot(" + name + "): nothing to grab";
+        qWarning().noquote() << s_shotWhy;
+        return false;
+    }
+    QStringList missing;
     for (const HelpShots::Callout &c : f.callouts)
-        if (c.widget.isNull() ? c.rect.isEmpty()
-                              : (!c.widget->isVisible() || !f.grab->isAncestorOf(c.widget)))
-        {
-            qWarning() << name << "callout" << c.number << "has nothing on show";
-            return false;
-        }
-    return save(HelpShots::annotate(f.grab->grab().toImage(), f), dir, name);
+    {
+        const QString why = calloutTrouble(c, f.grab);
+        if (!why.isEmpty())
+            missing << QStringLiteral("callout %1 %2").arg(c.number).arg(why);
+    }
+    if (!missing.isEmpty())
+    {
+        s_shotWhy = "shoot(" + name + "): " + missing.join(QStringLiteral("; "));
+        qWarning().noquote() << s_shotWhy;
+        return false;
+    }
+    if (!save(HelpShots::annotate(f.grab->grab().toImage(), f), dir, name))
+    {
+        s_shotWhy = "shoot(" + name + "): can't write it in " + dir;
+        return false;
+    }
+    return true;
 }
 /* A picture of the Show Tree as a student sees it: the tab and, above it,
    the window's top bar, which holds the tab's header (+ Production, + Cue,
@@ -3039,14 +3105,25 @@ bool shoot(const HelpShots::Frame &f, const QString &dir, const QString &name)
    whole window, cropped to those two. */
 /* The page has the editor column's whole height, as a student's window
    gives it when the notes pane is shut: a saved splitter state of this
-   machine's (notes pane open) must not decide what a picture shows. */
+   machine's (notes pane open) must not decide what a picture shows. The
+   Look Editor under the page, when it's open, keeps its share (2 of 5, the
+   splitter's stretch; the notes pane stays shut): squeezed to nothing it
+   was on show with no size, and the 2.2 pictures that point at it showed
+   the layer page alone. */
 void fullPage(ShowTreeView *v)
 {
     if (QSplitter *vs = v->findChild<QSplitter *>(QStringLiteral("stVSplitter")))
     {
+        auto lookEditor = [vs](int i) {
+            return vs->widget(i)->objectName() == QLatin1String("stLookEditor") && !vs->widget(i)->isHidden();
+        };
+        bool open = false;
+        for (int i = 1; i < vs->count(); ++i)
+            open = open || lookEditor(i);
+        const int h = vs->height();
         QList<int> sizes;
         for (int i = 0; i < vs->count(); ++i)
-            sizes << (i == 0 ? vs->height() : 0);
+            sizes << (i == 0 ? (open ? h * 3 / 5 : h) : (lookEditor(i) ? h * 2 / 5 : 0));
         vs->setSizes(sizes);
         settle(50);
     }
@@ -3378,7 +3455,7 @@ void CourseShow_Test::lessonPictures()
         f.callouts << bar << mark(view->library(), 2) << mark(tree, 3) << mark(view->m_pages, 4)
                    << mark(view->commandLine(), 5)
                    << mark(m_app->m_tab->tabBar(), 6);
-        QVERIFY(shoot(f, dir, "showtree-tab"));
+        QVERIFY2(shoot(f, dir, "showtree-tab"), qPrintable(s_shotWhy));
     }
 
     // --- The steps, from the start file: + Production, + Cue list, + Cue.
@@ -3409,7 +3486,7 @@ void CourseShow_Test::lessonPictures()
                 cueRow = *it;
         QVERIFY(cueRow != nullptr);
         f.callouts << markRect(tree->viewport(), tree->visualItemRect(cueRow), m_app, 4);
-        QVERIFY(shoot(f, dir, "new-cue"));
+        QVERIFY2(shoot(f, dir, "new-cue"), qPrintable(s_shotWhy));
     }
 
     // Drag TrussC-RGB onto the dashed area.
@@ -3433,7 +3510,7 @@ void CourseShow_Test::lessonPictures()
         cyc = showLibraryRow(view->library(), "TrussC-RGB");
         f.callouts << markRect(view->library()->viewport(), view->library()->visualItemRect(cyc), m_app, 1)
                    << markRect(rows->viewport(), rowRect("TrussC-RGB"), m_app, 2);
-        QVERIFY(shoot(f, dir, "drop-group"));
+        QVERIFY2(shoot(f, dir, "drop-group"), qPrintable(s_shotWhy));
     }
     // Blue and Full onto the row.
     for (const QString &pal : { QStringLiteral("Blue"), QStringLiteral("Full") })
@@ -3447,7 +3524,7 @@ void CourseShow_Test::lessonPictures()
         f.callouts << markRect(view->library()->viewport(), r, m_app, 1)
                    << markRect(rows->viewport(), rowRect("TrussC-RGB"), m_app, 2)
                    << mark(hint, 3);
-        QVERIFY(shoot(f, dir, "drop-palettes"));
+        QVERIFY2(shoot(f, dir, "drop-palettes"), qPrintable(s_shotWhy));
     }
 
     // --- The finished lesson again: the tracked row, the rig, Run.
@@ -3472,7 +3549,7 @@ void CourseShow_Test::lessonPictures()
                 grey = *it;
         if (grey != nullptr)
             f.callouts << markRect(tree->viewport(), tree->visualItemRect(grey), m_app, 3);
-        QVERIFY(shoot(f, dir, "tracked-row"));
+        QVERIFY2(shoot(f, dir, "tracked-row"), qPrintable(s_shotWhy));
     }
     // The Rig Overview of each cue, as Design shows it while it's selected.
     Monitor *mon = Monitor::instance();
@@ -3510,7 +3587,7 @@ void CourseShow_Test::lessonPictures()
         f.callouts << mark(run->findChild<QToolButton *>("crGo"), 1)
                    << mark(run->cueTree(), 2)
                    << mark(run->findChild<QWidget *>("crNext"), 3);
-        QVERIFY(shoot(f, dir, "run-tab"));
+        QVERIFY2(shoot(f, dir, "run-tab"), qPrintable(s_shotWhy));
     }
     doc->resetModified();
 
@@ -3538,7 +3615,7 @@ void CourseShow_Test::lessonPictures()
         HelpShots::Frame f;
         f.grab = mon->m_overviewDlg;
         f.callouts << mark(combos.at(0), 1) << mark(live, 2) << mark(combos.at(1), 3);
-        QVERIFY(shoot(f, d, "rig-overview"));
+        QVERIFY2(shoot(f, d, "rig-overview"), qPrintable(s_shotWhy));
         closeRig();
         m_app->doc()->resetModified();
     }
@@ -3563,7 +3640,7 @@ void CourseShow_Test::lessonPictures()
                        << mark(moreButton(v, KeyColour), 2)
                        << mark(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyDimmer)), 3)
                        << mark(moreButton(v, KeyDimmer), 4);
-            QVERIFY(shoot(f, d, "layer-page"));
+            QVERIFY2(shoot(f, d, "layer-page"), qPrintable(s_shotWhy));
         }
         QVERIFY(rowMenu(v, KeyColour, "Set to", "Lavender"));
         QVERIFY(rowMenu(v, KeyDimmer, "Level…"));
@@ -3575,7 +3652,7 @@ void CourseShow_Test::lessonPictures()
                        << mark(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyDimmer)), 2)
                        << mark(stFind<QLabel>(v, QStringLiteral("stReuse:%1").arg(KeyDimmer)), 3)
                        << mark(hintOf(v), 4);
-            QVERIFY(shoot(f, d, "make-reusable"));
+            QVERIFY2(shoot(f, d, "make-reusable"), qPrintable(s_shotWhy));
         }
         dc->resetModified();
 
@@ -3596,7 +3673,7 @@ void CourseShow_Test::lessonPictures()
             HelpShots::Frame f = showTreeFrame(m_app, v);
             f.callouts << mark(stFind<QLabel>(v, "stCueLooks"), 1)
                        << markRect(rows->viewport(), own, m_app, 2);
-            QVERIFY(shoot(f, d, "cue-looks"));
+            QVERIFY2(shoot(f, d, "cue-looks"), qPrintable(s_shotWhy));
         }
         dc->resetModified();
     }
@@ -3606,7 +3683,8 @@ void CourseShow_Test::lessonPictures()
     {
         const QString d = root + QStringLiteral("/lesson-1-3");
         QVERIFY(open(kL3Start));
-        QVERIFY(lessonThreeByMouse(m_app->doc(), showTree(), d));
+        s_lessonWhy.clear();
+        QVERIFY2(lessonThreeByMouse(m_app->doc(), showTree(), d), qPrintable(s_lessonWhy));
         m_app->doc()->resetModified();
 
         QVERIFY(open(kL3Finish));
@@ -3636,7 +3714,7 @@ void CourseShow_Test::lessonPictures()
             HelpShots::Frame f = showTreeFrame(m_app, v);
             f.callouts << markRect(v->library()->viewport(), v->library()->visualItemRect(center), m_app, 1)
                        << mark(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyPosition)), 2);
-            QVERIFY(shoot(f, d, "aim-row"));
+            QVERIFY2(shoot(f, d, "aim-row"), qPrintable(s_shotWhy));
         }
         QVERIFY(v->selectNode(cueNumbered(dc, "1.0.4")));
         settle(200);
@@ -3646,25 +3724,31 @@ void CourseShow_Test::lessonPictures()
                 if ((*it)->text(0).contains(QLatin1String("1.0.4")))
                     solo = *it;
             QVERIFY(solo != nullptr);
-            QListWidget *rows = v->cueLayerList();
-            // Taller than the lesson's window: Mode (1) and the layer (2)
-            // are far apart on this page, and both must be on show.
-            const QSize was = m_app->size();
-            m_app->resize(was.width(), was.height() + 160);
-            settle(200);
+            // Mode is on the page's Tracking tab (step 8 clicks it), the
+            // layer list on Edit: the spots' layer (2) is its row in the
+            // tree, under the Solo.
+            QTreeWidgetItem *spots = nullptr;
+            for (int i = 0; i < solo->childCount(); ++i)
+                if (solo->child(i)->text(ShowTreeView::NameCol) == QLatin1String("AT-Spots"))
+                    spots = solo->child(i);
+            QVERIFY(spots != nullptr);
+            QComboBox *mode = stFind<QComboBox>(v, "stCueMode");
+            QVERIFY(clickCueTabOf(v, mode));
+            settle(100);
             HelpShots::Frame f = showTreeFrame(m_app, v);
             if (QScrollArea *page = qobject_cast<QScrollArea *>(v->m_cuePage))
             {
-                page->ensureWidgetVisible(stFind<QComboBox>(v, "stCueMode"), 0, 8);
+                page->ensureWidgetVisible(mode, 0, 8);
                 page->horizontalScrollBar()->setValue(0);
             }
             settle(100);
-            f.callouts << mark(stFind<QComboBox>(v, "stCueMode"), 1)
-                       << markRect(rows->viewport(), rows->visualItemRect(cueRow(v, "AT-Spots")), m_app, 2)
+            f.callouts << mark(mode, 1)
+                       // on its right: its row is under the Solo's, whose number is on the left
+                       << markRect(v->tree()->viewport(), v->tree()->visualItemRect(spots), m_app, 2, HelpShots::Right)
                        << markRect(v->tree()->viewport(), v->tree()->visualItemRect(solo), m_app, 3);
-            QVERIFY(shoot(f, d, "solo-cue"));
-            m_app->resize(was);
-            settle(200);
+            QVERIFY2(shoot(f, d, "solo-cue"), qPrintable(s_shotWhy));
+            QVERIFY(clickCueTabOf(v, v->cueLayerList()));     // back to Edit, as the lesson goes on there
+            settle(100);
         }
         QVERIFY(clickCueRow(v, "AT-Spots"));
         settle(100);
@@ -3672,7 +3756,7 @@ void CourseShow_Test::lessonPictures()
             HelpShots::Frame f = showTreeFrame(m_app, v);
             f.callouts << mark(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyDimmer)), 1)
                        << mark(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyPosition)), 2);
-            QVERIFY(shoot(f, d, "spot-layer"));
+            QVERIFY2(shoot(f, d, "spot-layer"), qPrintable(s_shotWhy));
         }
         dc->resetModified();
     }
@@ -3686,9 +3770,11 @@ void CourseShow_Test::lessonPictures()
         QVERIFY(v->selectNode(cueNumbered(dc, "1.0.3")));
         settle(200);
         {
+            QVERIFY(clickCueTabOf(v, v->m_cueFadeIn));
+            settle(100);
             HelpShots::Frame f = showTreeFrame(m_app, v);
             f.callouts << mark(v->m_cueFadeIn, 1) << mark(v->m_cueFadeOut, 2) << mark(v->m_cueHold, 3);
-            QVERIFY(shoot(f, d, "cue-timing"));
+            QVERIFY2(shoot(f, d, "cue-timing"), qPrintable(s_shotWhy));
         }
         CueRunner *run = runTab(m_app);
         QVERIFY(run != nullptr);
@@ -3698,7 +3784,7 @@ void CourseShow_Test::lessonPictures()
             HelpShots::Frame f;
             f.grab = m_app;
             f.callouts << mark(run->findChild<QWidget *>("crNow"), 1) << mark(run->cueTree(), 2);
-            QVERIFY(shoot(f, d, "run-fading"));
+            QVERIFY2(shoot(f, d, "run-fading"), qPrintable(s_shotWhy));
         }
         press(run, "crStop");
         settle(300);
@@ -3731,7 +3817,7 @@ void CourseShow_Test::lessonPictures()
                        << mark(run->findChild<QToolButton *>("crBack"), 4)
                        << mark(run->findChild<QToolButton *>("crStop"), 5)
                        << mark(run->findChild<QWidget *>("crMode"), 6);
-            QVERIFY(shoot(f, d, "run-standby"));
+            QVERIFY2(shoot(f, d, "run-standby"), qPrintable(s_shotWhy));
         }
         press(run, "crStop");
         QTest::qWait(800);
@@ -5169,6 +5255,8 @@ static bool lessonTwoSixByMouse(App *app, Doc *doc, ShowTreeView *view, const QS
             if ((*it)->text(0) == QStringLiteral("01-Everybody Scream"))
                 (*it)->setExpanded(false);
         settle(50);
+        LESSON_STEP(clickCueTabOf(view, fired), "no Edit tab (Fired by)");
+        settle(50);
         if (QScrollArea *page = qobject_cast<QScrollArea *>(view->m_cuePage))
             page->ensureWidgetVisible(fired, 0, 40);
         settle(50);
@@ -5275,6 +5363,8 @@ static bool lessonTwoSevenByMouse(Doc *doc, ShowTreeView *view, const QString &s
     {
         // Stomp Out's page: Advance, auto-follow after 0.5 s.
         layOutForShot(view);
+        LESSON_STEP(clickCueTabOf(view, stFind<QComboBox>(view, "stSubCueAdvance")), "no Timing tab (Advance)");
+        settle(50);
         if (QScrollArea *page = qobject_cast<QScrollArea *>(view->m_cuePage))
             page->ensureWidgetVisible(stFind<QComboBox>(view, "stSubCueAdvance"), 0, 80);
         settle(50);
@@ -5293,6 +5383,8 @@ static bool lessonTwoSevenByMouse(Doc *doc, ShowTreeView *view, const QString &s
     qInfo().noquote() << "[2.7] chorus Sub-cues:" << stFind<QLabel>(view, "stCueSubCues")->text();
     if (!shots.isEmpty())
     {
+        LESSON_STEP(clickCueTabOf(view, stFind<QLabel>(view, "stCueSubCues")), "no Timing tab (Sub-cues)");
+        settle(50);
         if (QScrollArea *page = qobject_cast<QScrollArea *>(view->m_cuePage))
             page->ensureWidgetVisible(stFind<QLabel>(view, "stCueSubCues"), 0, 80);
         settle(50);
@@ -5487,6 +5579,10 @@ void CourseShow_Test::lessonTwoFourExtension()
        with Update "Truss Wave", as the handout now says. */
     QVERIFY(libraryMenu(view, "Truss Wave", { QStringLiteral("Edit Effect") }));   // an effect palette
     settle(200);
+    // Speed is on the effect panel's Timing tab.
+    for (QTabWidget *t : view->findChildren<QTabWidget *>(QStringLiteral("effectTabs")))
+        t->setCurrentIndex(1);
+    settle(100);
     QComboBox *speed = nullptr;
     for (QComboBox *c : view->findChildren<QComboBox *>(QStringLiteral("effectSpeedMaster")))
         if (c->isVisible())
@@ -6610,13 +6706,15 @@ void CourseShow_Test::levelTwoPictures()
             HelpShots::Frame f = showTreeFrame(m_app, v);
             const HelpShots::Callout c = countsOf(v, chorus, m_app, 1);
             f.callouts << c << markRect(rows->viewport(), grey, m_app, 2);
-            QVERIFY(shoot(f, d, "chorus-tracking"));
+            QVERIFY2(shoot(f, d, "chorus-tracking"), qPrintable(s_shotWhy));
             // Scrolled down: Tracked in and Next cue receives.
             // A wider window, so the page holds the whole value.
             const QSize was = m_app->size();
             m_app->resize(was.width() + 260, was.height());
             layOutForShot(v);
             settle(200);
+            QVERIFY(clickCueTabOf(v, v->m_cueTracked));
+            settle(100);
             if (QScrollArea *page = qobject_cast<QScrollArea *>(v->m_cuePage))
             {
                 page->ensureWidgetVisible(v->m_cueNext, 0, 8);
@@ -6628,13 +6726,15 @@ void CourseShow_Test::levelTwoPictures()
             QRect r(v->mapTo(m_app, QPoint(0, 0)), v->size());
             g.crop = r;
             g.callouts << mark(v->m_cueTracked, 1, HelpShots::Above) << mark(v->m_cueNext, 2, HelpShots::Above);
-            QVERIFY(shoot(g, d, "chorus-receives"));
+            QVERIFY2(shoot(g, d, "chorus-receives"), qPrintable(s_shotWhy));
+            QVERIFY(clickCueTabOf(v, v->cueLayerList()));
             m_app->resize(was);
             settle(200);
             dc->resetModified();
         }
         QVERIFY(open(levelTwoStart(1)));
-        QVERIFY(lessonTwoOneByMouse(m_app->doc(), showTree(), d));
+        s_lessonWhy.clear();
+        QVERIFY2(lessonTwoOneByMouse(m_app->doc(), showTree(), d), qPrintable(s_lessonWhy));
         m_app->doc()->resetModified();
 
         QVERIFY(open(levelTwoFinish(1)));
@@ -6652,7 +6752,7 @@ void CourseShow_Test::levelTwoPictures()
             QVERIFY(verse != nullptr);
             HelpShots::Frame f = showTreeFrame(m_app, v);
             f.callouts << mark(stFind<QCheckBox>(v, "stLayerRelease"), 1) << countsOf(v, verse, m_app, 2);
-            QVERIFY(shoot(f, d, "release"));
+            QVERIFY2(shoot(f, d, "release"), qPrintable(s_shotWhy));
         }
         QVERIFY(v->selectNode(cueNumbered(dc, "1.0.2.5")));
         settle(200);
@@ -6660,6 +6760,8 @@ void CourseShow_Test::levelTwoPictures()
         {
             QTreeWidgetItem *flash = treeCue(v, "1.0.2.5");
             QVERIFY(flash != nullptr);
+            QVERIFY(clickCueTabOf(v, stFind<QComboBox>(v, "stCueMode")));
+            settle(100);
             HelpShots::Frame f = showTreeFrame(m_app, v);
             // The Mode box is near the top of the page: scrolled back to it.
             if (QScrollArea *page = qobject_cast<QScrollArea *>(v->m_cuePage))
@@ -6669,7 +6771,7 @@ void CourseShow_Test::levelTwoPictures()
             }
             settle(100);
             f.callouts << mark(stFind<QComboBox>(v, "stCueMode"), 1) << countsOf(v, flash, m_app, 2);
-            QVERIFY(shoot(f, d, "flash-cue"));
+            QVERIFY2(shoot(f, d, "flash-cue"), qPrintable(s_shotWhy));
         }
         dc->resetModified();
     }
@@ -6679,7 +6781,8 @@ void CourseShow_Test::levelTwoPictures()
     {
         const QString d = root + QStringLiteral("/lesson-2-2");
         QVERIFY(open(levelTwoStart(2)));
-        QVERIFY(lessonTwoTwoByMouse(m_app->doc(), showTree(), d));
+        s_lessonWhy.clear();
+        QVERIFY2(lessonTwoTwoByMouse(m_app->doc(), showTree(), d), qPrintable(s_lessonWhy));
         m_app->doc()->resetModified();
     }
 
@@ -6688,7 +6791,8 @@ void CourseShow_Test::levelTwoPictures()
     {
         const QString d = root + QStringLiteral("/lesson-2-3");
         QVERIFY(open(levelTwoStart(3)));
-        QVERIFY(lessonTwoThreeByMouse(m_app->doc(), showTree(), d));
+        s_lessonWhy.clear();
+        QVERIFY2(lessonTwoThreeByMouse(m_app->doc(), showTree(), d), qPrintable(s_lessonWhy));
         m_app->doc()->resetModified();
     }
 
@@ -6697,7 +6801,8 @@ void CourseShow_Test::levelTwoPictures()
     {
         const QString d = root + QStringLiteral("/lesson-2-4");
         QVERIFY(open(levelTwoStart(4)));
-        QVERIFY(lessonTwoFourByMouse(m_app->doc(), showTree(), d));
+        s_lessonWhy.clear();
+        QVERIFY2(lessonTwoFourByMouse(m_app->doc(), showTree(), d), qPrintable(s_lessonWhy));
         m_app->doc()->resetModified();
     }
 
@@ -6706,7 +6811,8 @@ void CourseShow_Test::levelTwoPictures()
     {
         const QString d = root + QStringLiteral("/lesson-2-5");
         QVERIFY(open(levelTwoStart(5)));
-        QVERIFY(lessonTwoFiveByMouse(m_app->doc(), showTree(), d));
+        s_lessonWhy.clear();
+        QVERIFY2(lessonTwoFiveByMouse(m_app->doc(), showTree(), d), qPrintable(s_lessonWhy));
         m_app->doc()->resetModified();
     }
 
@@ -6716,7 +6822,8 @@ void CourseShow_Test::levelTwoPictures()
     {
         const QString d = root + QStringLiteral("/lesson-2-6");
         QVERIFY(open(levelTwoStart(6)));
-        QVERIFY(lessonTwoSixByMouse(m_app, m_app->doc(), showTree(), d));
+        s_lessonWhy.clear();
+        QVERIFY2(lessonTwoSixByMouse(m_app, m_app->doc(), showTree(), d), qPrintable(s_lessonWhy));
         m_app->doc()->resetModified();
     }
 
@@ -6725,7 +6832,8 @@ void CourseShow_Test::levelTwoPictures()
     {
         const QString d = root + QStringLiteral("/lesson-2-7");
         QVERIFY(open(levelTwoStart(7)));
-        QVERIFY(lessonTwoSevenByMouse(m_app->doc(), showTree(), d));
+        s_lessonWhy.clear();
+        QVERIFY2(lessonTwoSevenByMouse(m_app->doc(), showTree(), d), qPrintable(s_lessonWhy));
         m_app->doc()->resetModified();
     }
 }
@@ -6790,7 +6898,7 @@ void CourseShow_Test::levelThreeMorePictures()
             HelpShots::Frame f;
             f.grab = m_app;
             f.callouts << mark(fm->m_universeUsage, 1);
-            QVERIFY(shoot(f, d, "universe-usage"));
+            QVERIFY2(shoot(f, d, "universe-usage"), qPrintable(s_shotWhy));
         }
         QList<quint32> lanterns;
         for (int n = 1; n <= 6; ++n)
@@ -6850,7 +6958,7 @@ void CourseShow_Test::levelThreeMorePictures()
             HelpShots::Frame f;
             f.grab = m_app;
             f.callouts << mark(fm->findChild<QTextBrowser *>(), 1);
-            QVERIFY(shoot(f, d, "definition-info"));
+            QVERIFY2(shoot(f, d, "definition-info"), qPrintable(s_shotWhy));
         }
         {
             AddFixture dlg(m_app, doc, cyc);
@@ -7007,7 +7115,7 @@ void CourseShow_Test::levelThreeMorePictures()
             HelpShots::Frame f;
             f.grab = m_app;
             f.callouts << mark(mon->m_layersPanel, 1);
-            QVERIFY(shoot(f, d, "plot-boom"));
+            QVERIFY2(shoot(f, d, "plot-boom"), qPrintable(s_shotWhy));
         }
         /* Fixture Properties, as the student uses it: Face on the Place tab,
            then Points (the dial's line under it) and Tilt in yoke on the
@@ -7131,7 +7239,7 @@ void CourseShow_Test::levelThreeMorePictures()
         HelpShots::Frame f;
         f.grab = m_app;
         f.callouts << markRect(fm->m_fixtures_tree->viewport(), fm->m_fixtures_tree->visualItemRect(row), m_app, 1);
-        QVERIFY(shoot(f, d, "fixtures-badges"));
+        QVERIFY2(shoot(f, d, "fixtures-badges"), qPrintable(s_shotWhy));
         doc->resetModified();
     }
 
@@ -7199,7 +7307,7 @@ void CourseShow_Test::levelThreePictures()
         {
             HelpShots::Frame f = showTreeFrame(m_app, v);
             f.callouts << mark(v->m_listFollowTc, 1);
-            QVERIFY(shoot(f, d, "follow-timecode"));
+            QVERIFY2(shoot(f, d, "follow-timecode"), qPrintable(s_shotWhy));
         }
         QVERIFY(v->selectNode(cueNumbered(doc, "1.0.1")));
         settle(100);
@@ -7215,7 +7323,7 @@ void CourseShow_Test::levelThreePictures()
         {
             HelpShots::Frame f = showTreeFrame(m_app, v);
             f.callouts << mark(v->m_cueTc, 1);
-            QVERIFY(shoot(f, d, "cue-time"));
+            QVERIFY2(shoot(f, d, "cue-time"), qPrintable(s_shotWhy));
         }
         doc->resetModified();
         QVERIFY(open(levelThreeFile(5, "finish")));
@@ -7227,7 +7335,7 @@ void CourseShow_Test::levelThreePictures()
             HelpShots::Frame f;
             f.grab = m_app;
             f.callouts << mark(run->cueTree(), 1);
-            QVERIFY(shoot(f, d, "run-times"));
+            QVERIFY2(shoot(f, d, "run-times"), qPrintable(s_shotWhy));
         }
     }
 
@@ -7251,7 +7359,7 @@ void CourseShow_Test::levelThreePictures()
         {
             HelpShots::Frame f = showTreeFrame(m_app, v);
             f.callouts << mark(num, 1, HelpShots::Above);
-            QVERIFY(shoot(f, d, "numbering"));
+            QVERIFY2(shoot(f, d, "numbering"), qPrintable(s_shotWhy));
         }
         doc->resetModified();
 
@@ -7269,7 +7377,7 @@ void CourseShow_Test::levelThreePictures()
             HelpShots::Frame f = showTreeFrame(m_app, v);
             f.callouts << markRect(v->tree()->viewport(), v->tree()->visualItemRect(head), m_app, 1)
                        << mark(v->m_sectionBlock, 2);
-            QVERIFY(shoot(f, d, "section-block"));
+            QVERIFY2(shoot(f, d, "section-block"), qPrintable(s_shotWhy));
         }
         CueRunner *run = toRun();
         run->cueTree()->setColumnWidth(3, 400);
@@ -7280,7 +7388,7 @@ void CourseShow_Test::levelThreePictures()
             HelpShots::Frame f;
             f.grab = m_app;
             f.callouts << mark(strip, 1) << mark(run->cueTree(), 2);
-            QVERIFY(shoot(f, d, "group-master"));
+            QVERIFY2(shoot(f, d, "group-master"), qPrintable(s_shotWhy));
         }
         {
             m_app->m_tab->setCurrentWidget(v);
@@ -7373,7 +7481,7 @@ void CourseShow_Test::levelThreePictures()
         {
             HelpShots::Frame f = showTreeFrame(m_app, v);
             f.callouts << mark(solo, 1, HelpShots::Right) << mark(play, 2, HelpShots::Left);
-            QVERIFY(shoot(f, d, "solo-layer"));
+            QVERIFY2(shoot(f, d, "solo-layer"), qPrintable(s_shotWhy));
         }
         solo->click();
         doc->resetModified();

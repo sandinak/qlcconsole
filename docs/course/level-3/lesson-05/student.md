@@ -86,6 +86,17 @@ number and every cue in the song follows. When the music comes from a Logic
 session, its markers can set the starts (**Import Logic Markers…** on the
 list's page), or you tap **Learn section starts** as each section plays.
 
+## When the console plays the music
+
+The clock does not have to come from outside. When the songs sit on this
+console's own **Show** timeline, set the list's **Timecode from** to **Show
+timeline**: its playhead is the clock. Then a cue hands the show to the
+music and another takes it back. On a cue's **Timing** tab, **Timeline**
+can **Play timeline** (from a marker, *Song 1*), **Stop timeline** (the
+a cappella, where you call the cues by hand) or **Jump to marker**
+(*Finale*). Under the list the Run tab says who has it: the song and the time
+while the music runs, **Waiting for GO** when it is yours.
+
 ## One GO
 
 Whichever way a GO arrives, it is the same GO: the key, the Run tab's
@@ -111,7 +122,18 @@ has its own switch, and its own PIN.
   there. GO is one press on the Run tab's list. If the show you open does not
   patch the desk, the footer shows a red **Desk not patched: Patch It** chip: click it to patch
   it. The show keeps its own stop too, so a computer with no desk learned
-  can still stop the show.
+  can still stop the show. A show's GO pad can't be taken by a hit, and a
+  board's **Shift** and stop-chord keys can't take a trigger at all: they
+  are held for the stop.
+- **A board's console keys are the computer's too.** Blackout, Blind,
+  Sub GO, Next Song and the like act on the console, not on one show, so
+  a board's key for one works in every show opened on that computer: the
+  iCON P1-M's F1-F8 come set when it is first plugged in. The board's map
+  says where each job lives: *F6 · Blackout · this computer*, *Flash Truss ·
+  this show*. Give a key a job on the map (click it), open another show,
+  press the key: it does the same. An older show that kept its own copies
+  asks, when it opens, to move them to the computer (**Move**, **Not Now**,
+  **Never for This Show**); saving the show is what changes its file.
 - **A board's home.** Everything a board does is set up in one window,
   **File ▸ Control Surfaces…**, the same view the footer's Surfaces chip
   opens. Pick the board on the left: its layout, **Set Up**, then its map

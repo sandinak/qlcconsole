@@ -29,22 +29,22 @@
 
 using namespace ShowTree;
 
-CallingScriptSheet CallingScriptSheet::build(Doc *doc, quint32 productionId)
+CallingScriptSheet CallingScriptSheet::build(Doc *doc, quint32 productionId, quint32 listId)
 {
     CallingScriptSheet out;
     ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
     const Production *prod = st == nullptr ? nullptr : st->production(productionId);
     if (prod == nullptr)
         return out;
-    const CallingScript script = st->callingScript(productionId);
+    const CallingScript script = st->callingScript(productionId, listId);
     out.m_title = script.title;
     if (script.text.isEmpty())
         return out;
 
-    // The song sections' names, which a script may carry as headings.
+    // The song sections' names of its list, which a script may carry as headings.
     QSet<QString> headings;
-    const quint32 mainId = st->mainList(productionId);
-    for (const Section &s : st->sections(mainId))
+    const quint32 ofList = listId == invalidId() ? st->mainList(productionId) : listId;
+    for (const Section &s : st->sections(ofList))
     {
         const QString t = sectionTitle(s).trimmed().toLower();
         if (!t.isEmpty())

@@ -23,6 +23,8 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QSet>
+#include <QFileInfo>
+#include <QScopedPointer>
 
 #include "surfacelayout.h"
 #include "qlcinputprofile.h"
@@ -192,7 +194,82 @@ SurfaceLayout SurfaceLayout::fromFile(const QString &path, QString *error)
             *error = QStringLiteral("%1: can't be read").arg(path);
         return SurfaceLayout();
     }
-    return fromJson(f.readAll(), error);
+    SurfaceLayout l = fromJson(f.readAll(), error);
+    /* A shipped layout's roles are its type's (board Q435 A): the profile
+       built in beside it, "<name>.layout.json" -> ":/surfacetypes/<name>.qxi". */
+    if (l.isValid() && path.startsWith(kDir + QLatin1Char('/')))
+    {
+        QString name = QFileInfo(path).fileName();
+        name.chop(int(qstrlen(".layout.json")));
+        const QString qxi = builtInTypePath(name + QStringLiteral(".qxi"));
+        if (QFile::exists(qxi))
+        {
+            QScopedPointer<QLCInputProfile> prof(QLCInputProfile::loader(qxi));
+            if (!prof.isNull())
+                l.takeTypeRoles(prof.data());
+        }
+    }
+    return l;
+}
+
+QString SurfaceLayout::deskRoleKey(const QString &profileRole)
+{
+    if (profileRole == QLatin1String("GrandMaster"))
+        return QStringLiteral("gm");
+    if (profileRole == QLatin1String("Go"))
+        return QStringLiteral("go");
+    if (profileRole == QLatin1String("Back"))
+        return QStringLiteral("back");
+    if (profileRole == QLatin1String("EmergencyStop"))
+        return QStringLiteral("stop");
+    return QString();
+}
+
+bool SurfaceLayout::isConsoleRole(const QString &profileRole)
+{
+    static const QStringList kinds = { QStringLiteral("Blackout"), QStringLiteral("Blind"), QStringLiteral("SubGo"),
+                                       QStringLiteral("NextSong"), QStringLiteral("PrevSong"), QStringLiteral("FadeStop"),
+                                       QStringLiteral("ClearSelection"), QStringLiteral("EditLiveStore"),
+                                       QStringLiteral("EffectSize"), QStringLiteral("TimelineCycle"),
+                                       QStringLiteral("SpeedTap"), QStringLiteral("SpeedRate") };
+    return QLCInputChannel::isValidRole(profileRole) && kinds.contains(profileRole.section(QLatin1Char(' '), 0, 0));
+}
+
+void SurfaceLayout::typeRolesOf(const QLCInputProfile *profile, bool seed, QList<Role> *roles, QList<Role> *console)
+{
+    if (profile == nullptr)
+        return;
+    const QMap<quint32, QLCInputChannel *> chs = profile->channels();
+    for (auto it = chs.constBegin(); it != chs.constEnd(); ++it)
+    {
+        const QString role = it.value()->role();
+        if (role.isEmpty())
+            continue;
+        Role r;
+        r.channel = it.key();
+        r.seed = seed;
+        const QString desk = deskRoleKey(role);
+        if (!desk.isEmpty() && roles != nullptr)
+        {
+            r.role = desk;
+            *roles << r;
+        }
+        else if (isConsoleRole(role) && console != nullptr)
+        {
+            r.role = role;
+            *console << r;
+        }
+    }
+}
+
+void SurfaceLayout::takeTypeRoles(const QLCInputProfile *profile)
+{
+    QList<Role> roles, console;
+    typeRolesOf(profile, m_seedRoles, &roles, &console);
+    if (roles.isEmpty() && console.isEmpty())
+        return;
+    m_roles = roles;
+    m_consoleRoles = console;
 }
 
 SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
@@ -384,6 +461,8 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
         j.n = quint32(qMax(0, o.value(QStringLiteral("n")).toInt()));
         l.m_jobSeeds << j;
     }
+    l.m_seedRoles = root.value(QStringLiteral("seedRoles")).toBool(true);
+    // A layout that still names roles (not a shipped one): the "seed" each says.
     l.m_encoderPreset = root.value(QStringLiteral("encoderBank")).toString();
     const QJsonObject strips = root.value(QStringLiteral("strips")).toObject();
     auto chans = [&strips](const char *key) {
@@ -589,6 +668,32 @@ QStringList SurfaceLayout::selfTest(const QLCInputProfile *profile) const
             jobOnRole = jobOnRole || r.channel == j.channel;
         if (jobOnRole)
             out << QStringLiteral("job '%1' is on channel %2, which has a role").arg(j.job).arg(j.channel);
+    }
+    /* The type's console keys (board Q431): a key (a fader for the
+       Effect size and speed), never a role's, the Shift or a stop chord's
+       ("Blackout and GO on one key"). */
+    for (const Role &r : m_consoleRoles)
+    {
+        const int i = indexOf(r.channel);
+        if (i < 0)
+        {
+            out << QStringLiteral("console job '%1' is on channel %2, which no control has").arg(r.role).arg(r.channel);
+            continue;
+        }
+        const bool fader = r.role.startsWith(QLatin1String("SpeedRate")) || r.role == QLatin1String("EffectSize");
+        if (m_controls.at(i).isFader() != fader)
+            out << QStringLiteral("console job '%1' is on channel %2, a %3").arg(r.role).arg(r.channel)
+                       .arg(m_controls.at(i).isFader() ? QStringLiteral("fader") : QStringLiteral("key"));
+        for (const Role &d : m_roles)
+            if (d.channel == r.channel)
+                out << QStringLiteral("console job '%1' and role '%2' on one control (channel %3)").arg(r.role, d.role).arg(r.channel);
+        // The board's own overlay (the PMJ's, "seedRoles": false) keeps its keys: its O is Blackout and half the stop.
+        if (!m_seedRoles)
+            continue;
+        if (r.channel == m_shift)
+            out << QStringLiteral("console job '%1' is on the Shift key").arg(r.role);
+        if (m_stopChord.contains(r.channel))
+            out << QStringLiteral("console job '%1' is on a key of the stop chord").arg(r.role);
     }
     QSet<QString> roles;
     for (const Role &r : m_roles)

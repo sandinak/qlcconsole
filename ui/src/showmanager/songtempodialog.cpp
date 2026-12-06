@@ -243,11 +243,15 @@ void SongTempoDialog::setTempo(double bpm, qint32 downbeatMs, ShowFunction::Temp
     m_source = source;
     // The grid found in the audio this session, when it is the one shown
     m_gridMs = -1;
+    m_countInMs = -1;
     TempoResult found;
     if (source == ShowFunction::TempoDetected
         && TempoService::instance()->known(m_path, m_beatsPerBar, &found)
         && found.steady && found.downbeatMs == downbeatMs)
+    {
         m_gridMs = found.gridMs;
+        m_countInMs = found.countInMs;
+    }
     updateStatus();
 }
 
@@ -434,6 +438,7 @@ void SongTempoDialog::slotDetected(const QString &path, const TempoResult &resul
         return;
     m_pending = false;
     m_gridMs = result.steady ? result.gridMs : -1;
+    m_countInMs = result.steady ? result.countInMs : -1;
     if (result.steady && result.beatsPerBar > 0)
         setMeter(result.beatsPerBar);
     if (result.steady)
@@ -479,6 +484,10 @@ QString SongTempoDialog::statusText() const
                                               "lands on the song's beats within %2 ms.")
                                                .arg(timeText(downbeatMs()))
                                                .arg(qMax(1, qRound(m_gridMs)));
+            // A count-in before the music: its pickup bars, not bar 1
+            if (m_countInMs >= 0 && m_countInMs < downbeatMs())
+                text += QLatin1Char(' ') + tr("The count-in from %1 counts as pickup bars before it "
+                                              "(bar 0, bar -1).").arg(timeText(m_countInMs));
             if (m_sourceOffset > 0 && qAbs(qint64(m_sourceOffset) - qint64(downbeatMs())) <= 1)
                 text += QLatin1Char(' ') + tr("Its silent lead-in (%1) is skipped: the clip starts "
                                               "on bar 1.").arg(timeText(qint32(m_sourceOffset)));

@@ -75,8 +75,10 @@ public:
 
     /** The Control surfaces hub (every place a surface is set up). */
     ControlSurfacesPanel *surfaces() const { return m_surfaces; }
-    /** Where a hub row's Set up… goes. */
-    void setUpSurface(const QString &key);
+    /** Where a hub row's Set up… goes. @p from: the panel whose row asked
+     *  (File ▸ Control Surfaces…'s own; null: this page's): a dialog opens
+     *  over its window, and its rows are read again after. */
+    void setUpSurface(const QString &key, ControlSurfacesPanel *from = nullptr);
 
 signals:
     /** "Patch a MIDI input…": take the user to where inputs are patched. */

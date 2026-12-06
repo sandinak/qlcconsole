@@ -55,6 +55,7 @@
 #include "boardtransport.h"
 #include "qlcinputprofile.h"
 #include "qlcinputchannel.h"
+#include "p1mscreen.h"
 #include "spotterstatus.h"
 #include "blackoutkeyguard.h"
 #include "editlive.h"
@@ -102,6 +103,9 @@ void ControlMap::noteShift(quint32 universe, quint32 channel, uchar value)
 
 const ControlMap::Binding *ControlMap::faderJobOn(quint64 k) const
 {
+    // This computer's console job has its control (Q309): the show's is not heard there.
+    if (const Binding *dj = deskJobAt(k))
+        return isFaderJob(dj->target.type) ? dj : nullptr;
     for (int i : m_byControl.value(k))
         if (isFaderJob(m_bindings.at(i).target.type))
             return &m_bindings.at(i);
@@ -425,7 +429,10 @@ bool ControlMap::pressJob(const Binding &b)
                The footer names the spotter and the state, nothing more. */
             bool urgent = false;
             const SpotterStatus::State st = spotterStatusOf(b, &urgent);
-            emit fired(tr("%1: %2").arg(statusSpotterName(b), SpotterStatus::word(st)));
+            if (spotterIndex(b.target.id) < 0)
+                emit fired(tr("Spotter status: gone (that spotter was removed from the show)"));
+            else
+                emit fired(tr("%1: %2").arg(statusSpotterName(b), SpotterStatus::word(st)));
             break;
         }
         default:
@@ -601,6 +608,123 @@ void ControlMap::noteFaderTouch(quint32 universe, quint32 channel, uchar value)
         sendFaderToMotor(*fj, true);
 }
 
+/*****************************************************************************
+ * This computer's console jobs (board Q431-Q436, docs/design/SURFACES_STATIC.md)
+ *****************************************************************************/
+
+namespace
+{
+struct ConsoleKey
+{
+    const char *key;
+    ControlMap::TargetType type;
+    bool takesN;
+};
+const ConsoleKey kConsoleKeys[] = {
+    { "subGo", ControlMap::SubGoTarget, false },
+    { "fadeStop", ControlMap::FadeStopTarget, true },
+    { "blackout", ControlMap::BlackoutTarget, false },
+    { "blind", ControlMap::BlindTarget, false },
+    { "nextSong", ControlMap::NextSongTarget, false },
+    { "previousSong", ControlMap::PreviousSongTarget, false },
+    { "editLiveStore", ControlMap::EditLiveStoreTarget, false },
+    { "clearSelection", ControlMap::ClearSelectionTarget, false },
+    { "tap", ControlMap::TapTarget, true },
+    { "effectSpeed", ControlMap::EffectSpeedTarget, true },
+    { "effectSize", ControlMap::EffectSizeTarget, false },
+    { "timelineCycle", ControlMap::CycleTimelineTarget, false },
+};
+}
+
+QString ControlMap::consoleJobKey(const Target &target)
+{
+    for (const ConsoleKey &k : kConsoleKeys)
+        if (k.type == target.type)
+            return k.takesN ? QStringLiteral("%1:%2").arg(QLatin1String(k.key)).arg(target.id)
+                            : QString::fromLatin1(k.key);
+    return QString();
+}
+
+bool ControlMap::consoleJobFromKey(const QString &key, Target *target)
+{
+    const QString base = key.section(QLatin1Char(':'), 0, 0);
+    for (const ConsoleKey &k : kConsoleKeys)
+    {
+        if (base != QLatin1String(k.key))
+            continue;
+        quint32 n = 0;
+        if (k.takesN)
+        {
+            bool ok = false;
+            n = key.section(QLatin1Char(':'), 1, 1).toUInt(&ok);
+            if (!ok)
+                return false;
+            if (k.type == FadeStopTarget)
+                n = qBound(quint32(1), n, quint32(600));
+        }
+        else if (key.contains(QLatin1Char(':')))
+        {
+            return false;
+        }
+        if (target != nullptr)
+            *target = job(k.type, n);
+        return true;
+    }
+    return false;
+}
+
+bool ControlMap::consoleJobFromRole(const QString &role, Target *target)
+{
+    const QString kind = role.section(QLatin1Char(' '), 0, 0);
+    bool ok = false;
+    const int n = role.section(QLatin1Char(' '), 1, 1).toInt(&ok);
+    static const QHash<QString, TargetType> plain = {
+        { QStringLiteral("Blackout"), BlackoutTarget }, { QStringLiteral("Blind"), BlindTarget },
+        { QStringLiteral("SubGo"), SubGoTarget }, { QStringLiteral("NextSong"), NextSongTarget },
+        { QStringLiteral("PrevSong"), PreviousSongTarget }, { QStringLiteral("ClearSelection"), ClearSelectionTarget },
+        { QStringLiteral("EditLiveStore"), EditLiveStoreTarget }, { QStringLiteral("EffectSize"), EffectSizeTarget },
+        { QStringLiteral("TimelineCycle"), CycleTimelineTarget } };
+    Target t;
+    if (plain.contains(kind) && role == kind)
+        t = job(plain.value(kind), 0);
+    else if (kind == QLatin1String("FadeStop") && ok && n > 0)
+        t = job(FadeStopTarget, quint32(qMin(n, 600)));
+    else if (kind == QLatin1String("SpeedTap") && ok && n > 0)
+        t = job(TapTarget, quint32(n - 1));         // the profile's 1 is the first master
+    else if (kind == QLatin1String("SpeedRate") && ok && n > 0)
+        t = job(EffectSpeedTarget, quint32(n - 1));
+    else
+        return false;
+    if (target != nullptr)
+        *target = t;
+    return true;
+}
+
+const ControlMap::Binding *ControlMap::deskJobAt(quint64 k) const
+{
+    for (const Binding &b : m_deskLamps)
+        if (isJobType(b.target.type) && key(b.universe, b.channel) == k)
+            return &b;
+    return nullptr;
+}
+
+bool ControlMap::isSameAsDeskJob(const Binding &b) const
+{
+    if (isKey(b))
+        return false;
+    const Binding *dj = deskJobAt(key(b.universe, b.channel));
+    return dj != nullptr && dj->target == b.target;
+}
+
+QList<ControlMap::Binding> ControlMap::showConsoleJobs() const
+{
+    QList<Binding> out;
+    for (const Binding &b : m_bindings)
+        if (isConsoleJob(b.target.type) && !isKey(b))
+            out << b;
+    return out;
+}
+
 QList<ControlMap::Target> ControlMap::seedBoardJobs(quint32 universe)
 {
     QList<Target> out;
@@ -628,6 +752,11 @@ QList<ControlMap::Target> ControlMap::seedBoardJobs(quint32 universe)
         if (!kinds.contains(seed.job))
             continue;
         const TargetType type = kinds.value(seed.job);
+        /* Q434 A: a new show is given no console job -- they are this
+           computer's (DeskRecord's table, seeded from the type's profile).
+           Only the group jobs go into the show. */
+        if (isConsoleJob(type))
+            continue;
         const bool group = type == GroupLevelTarget || type == FlashGroupTarget;
         if (group && (seed.n == 0 || int(seed.n) > groups.size()))
         {
@@ -635,7 +764,8 @@ QList<ControlMap::Target> ControlMap::seedBoardJobs(quint32 universe)
                for paging to fill (unless something has it already). */
             DeskRecord::Role r = DeskRecord::Stop;
             if (seed.n > 0 && bindingsOn(universe, seed.channel).isEmpty()
-                && !(desk != nullptr && desk->isDeskControl(universe, seed.channel, &r)))
+                && !(desk != nullptr && desk->isDeskControl(universe, seed.channel, &r))
+                && deskJobAt(key(universe, seed.channel)) == nullptr)
                 notePlaced(universe, seed.channel, Target());
             continue;
         }
@@ -644,8 +774,11 @@ QList<ControlMap::Target> ControlMap::seedBoardJobs(quint32 universe)
             continue;
         if (!bindingsOn(universe, seed.channel).isEmpty())
             continue;           // the show has a trigger there: it wins
+        if (boardKeyOf(universe, seed.channel) != NoBoardKey)
+            continue;           // the board's Shift or a stop-chord key: never a show job
         DeskRecord::Role role = DeskRecord::Stop;
-        if (desk != nullptr && desk->isDeskControl(universe, seed.channel, &role))
+        if ((desk != nullptr && desk->isDeskControl(universe, seed.channel, &role))
+            || deskJobAt(key(universe, seed.channel)) != nullptr)
             continue;           // this computer's desk has it
         quint32 id = 0;
         if (group)
@@ -871,17 +1004,30 @@ SpotterStatus::State ControlMap::spotterStatusOf(const Binding &b, bool *urgent)
     if (urgent != nullptr)
         *urgent = false;
     const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-    if (k == nullptr || b.target.type != SpotterStatusTarget || int(b.target.id) >= k->spotterPeople().size())
+    // By the spotter's id: a removed one is nobody's state, never the next in the list.
+    if (k == nullptr || b.target.type != SpotterStatusTarget || spotterIndex(b.target.id) < 0)
         return SpotterStatus::NoPhone;
-    return SpotterStatus::of(k, k->spotterPeople().at(int(b.target.id)).id, urgent);
+    return SpotterStatus::of(k, b.target.id, urgent);
+}
+
+int ControlMap::spotterIndex(quint32 spotterId) const
+{
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    if (k == nullptr || spotterId == OutputRuleKeeper::kNoSpotter)
+        return -1;
+    const QList<OutputRuleKeeper::Spotter> people = k->spotterPeople();
+    for (int i = 0; i < people.size(); ++i)
+        if (people.at(i).id == spotterId)
+            return i;
+    return -1;
 }
 
 QString ControlMap::statusSpotterName(const Binding &b) const
 {
-    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-    if (k == nullptr || b.target.type != SpotterStatusTarget || int(b.target.id) >= k->spotterPeople().size())
+    const int i = b.target.type == SpotterStatusTarget ? spotterIndex(b.target.id) : -1;
+    if (i < 0)
         return QString();
-    return k->spotterPeople().at(int(b.target.id)).name;
+    return m_doc->outputRuleKeeper()->spotterPeople().at(i).name;
 }
 
 SpotterStatus::Dialect ControlMap::statusDialect(quint32 universe, quint32 channel) const
@@ -890,6 +1036,9 @@ SpotterStatus::Dialect ControlMap::statusDialect(quint32 universe, quint32 chann
     InputPatch *ip = iom == nullptr || universe == KeyboardUniverse ? nullptr : iom->inputPatch(universe);
     if (ip == nullptr)
         return SpotterStatus::Plain;
+    // The P1-M: only its screen's Spotters page panels, where the words are written (H5).
+    if (P1mScreen::isP1m(ip->profileName()))
+        return P1mScreen::spotterPosition(channel) >= 0 ? SpotterStatus::LabelledPanel : SpotterStatus::Plain;
     const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
     // A board with a drawing says which of its controls have an RGB lamp; one without (a Launchpad) is all pads.
     bool rgb = true;
@@ -905,6 +1054,10 @@ QString ControlMap::statusJobRefusal(quint32 universe, quint32 channel) const
 {
     if (channel == shiftChannelOf(universe))
         return tr("That is this board's Shift key: its light is the Shift light. Give the spotter another pad.");
+    // A key of the board's stop chord: the stop's, never a show job's (ctlmap-3 A4).
+    if (boardKeyOf(universe, channel) == ChordKey)
+        return tr("That key is part of this board's stop: a spotter's lamp cannot take it. Give the spotter "
+                  "another pad.");
     // The key of this computer's Hazard hold, arm or kill: a lamp must never take it over.
     if (DeskRecord *desk = m_doc->deskRecord())
     {
@@ -913,6 +1066,14 @@ QString ControlMap::statusJobRefusal(quint32 universe, quint32 channel) const
             return tr("That key is this computer's %1: a spotter's lamp cannot take it. Give the spotter another pad.")
                 .arg(DeskRecord::roleName(role));
     }
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    InputPatch *ip = iom == nullptr || universe == KeyboardUniverse ? nullptr : iom->inputPatch(universe);
+    if (ip != nullptr && P1mScreen::isP1m(ip->profileName()) && P1mScreen::spotterPosition(channel) < 0)
+        return tr("On the P1-M a spotter goes on its screen's Spotters page (the Green layer key), where the "
+                  "screen writes their name and state: use Put the Spotters on This Board.");
+    if (const Binding *dj = deskJobAt(key(universe, channel)))
+        return tr("That key is this computer's %1: a spotter's lamp cannot take it. Give the spotter another pad.")
+            .arg(targetName(dj->target));
     if (statusDialect(universe, channel) == SpotterStatus::Plain)
         return tr("Spotter status needs a colour pad (the APC mini mk2, APC40 mkII or a Launchpad): this key's "
                   "light has no colours, so FIRING could not be told from READY.");
@@ -985,9 +1146,11 @@ QList<quint32> ControlMap::freeStatusPads(quint32 universe) const
     DeskRecord *desk = m_doc->deskRecord();
     const quint32 shift = shiftChannelOf(universe);
     auto free = [&](quint32 ch) {
-        if (ch == shift || !bindingsOn(universe, ch).isEmpty())
+        if (ch == shift || boardKeyOf(universe, ch) != NoBoardKey || !bindingsOn(universe, ch).isEmpty())
             return false;
         if (desk != nullptr && desk->isDeskControl(universe, ch))
+            return false;
+        if (deskJobAt(key(universe, ch)) != nullptr)
             return false;
         if (iom->isPageControl(universe, ch))
             return false;
@@ -995,6 +1158,14 @@ QList<quint32> ControlMap::freeStatusPads(quint32 universe) const
             return false;
         return true;
     };
+    // The P1-M: its screen's Spotters page, Green 1 first (H5).
+    if (P1mScreen::isP1m(ip->profileName()))
+    {
+        for (quint32 ch : P1mScreen::spotterChannels())
+            if (free(ch))
+                out << ch;
+        return out;
+    }
     const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
     if (layout.isValid())
     {
@@ -1057,10 +1228,10 @@ bool ControlMap::putSpottersOn(quint32 universe, QString *summary, QList<Binding
     QList<quint32> todo;
     for (int i = 0; i < people.size(); ++i)
     {
-        const Binding *b = binding(spotterStatus(quint32(i)));
+        const Binding *b = binding(spotterStatus(people.at(i).id));
         if (b != nullptr && b->universe == universe)
             continue;       // already on this board
-        todo << quint32(i);
+        todo << people.at(i).id;
     }
     if (todo.isEmpty())
     {

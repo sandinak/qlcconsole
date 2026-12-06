@@ -34,6 +34,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPixmap>
+#include <QPointer>
 
 #include "showcontrolsyncpage.h"
 #include "controlsurfaceswindow.h"
@@ -500,14 +501,25 @@ QGroupBox *ShowControlSyncPage::buildSurfacesGroup()
     m_surfaces = new ControlSurfacesPanel(m_doc, box, ControlSurfacesPanel::Pointer);
     lay->addWidget(m_surfaces);
     connect(m_surfaces, &ControlSurfacesPanel::summaryChanged, this, &ShowControlSyncPage::checkSummary);
-    connect(m_surfaces, &ControlSurfacesPanel::setUpRequested, this, &ShowControlSyncPage::setUpSurface);
+    connect(m_surfaces, &ControlSurfacesPanel::setUpRequested, this,
+            [this](const QString &key) { setUpSurface(key); });
     connect(m_surfaces, &ControlSurfacesPanel::patchFeedbackRequested,
             this, &ShowControlSyncPage::patchFeedbackRequested);
     return box;
 }
 
-void ShowControlSyncPage::setUpSurface(const QString &key)
+void ShowControlSyncPage::setUpSurface(const QString &key, ControlSurfacesPanel *from)
 {
+    /* Asked from File ▸ Control Surfaces…: its dialog opens over that
+       window (on its screen, not the main window's), and that window's rows
+       are the ones read again; this page's too, for the Devices row. */
+    QPointer<ControlSurfacesPanel> asker = from != nullptr ? from : m_surfaces;
+    QWidget *over = from != nullptr ? from->window() : static_cast<QWidget *>(this);
+    auto reread = [this, asker]() {
+        if (asker != nullptr && asker != m_surfaces)
+            asker->refresh();
+        m_surfaces->refresh();
+    };
     if (key == QLatin1String("map") || key == QLatin1String("estop") || key == QLatin1String("encoder"))
         ControlSurfacesWindow::openControlMap(m_doc, this, key);      // the Control Map is File ▸ Control Surfaces…'s
     else if (key == QLatin1String("web"))
@@ -525,10 +537,10 @@ void ShowControlSyncPage::setUpSurface(const QString &key)
         // them there, on its page, not on the console's first page.
         if (VirtualConsole *vc = VirtualConsole::instance())
         {
-            vc->editSettings(this, QStringLiteral("GrandMaster"));
+            vc->editSettings(over, QStringLiteral("GrandMaster"));
             // The VC's properties carry no signal the hub hears, and the hub
             // stayed visible behind the dialog: read the row again now.
-            m_surfaces->refresh();
+            reread();
         }
         else
             emit virtualConsoleRequested();
@@ -536,8 +548,8 @@ void ShowControlSyncPage::setUpSurface(const QString &key)
     else if (key == QLatin1String("setup"))
     {
         // What the device itself needs set: checked, aligned, its mode sent.
-        SurfaceSetupDialog::open(m_doc, this);
-        m_surfaces->refresh();
+        SurfaceSetupDialog::open(m_doc, over);
+        reread();
     }
     else if (key == QLatin1String("pmj") || key == QLatin1String("pads") || key == QLatin1String("devices"))
         emit patchMidiInputRequested();     // the wiring, where inputs are patched

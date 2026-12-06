@@ -134,6 +134,118 @@ private slots:
     void theStatusJobIsOnlyOnColourPads();
     /** A rename keeps every assignment and every hold (no disarm). */
     void aRenameKeepsTheAssignment();
+    /* Hazard workflow H3 (board Q407 C): per-show hazard TYPE rows. Each
+       fails on the model before H3 (no rows). */
+    /** The order: the unit's Behaves as, else its type's row, else the
+     *  definition's default (the guess); a generic dimmer has no type; a
+     *  row that is no hazard, a limit or clearance out of range, a stale
+     *  copy are refused; a row taken away leaves its units hazards. */
+    void aHazardTypeResolvesBetweenUnitAndDefinition();
+    /** A row's Burst limit cuts sooner than the cue's, never later. */
+    void aHazardTypeLimitOnlyShortensTheBurst();
+    /** A Running type that needs an LSO never fires on the Board operator
+     *  alone (Show Review errors); with the LSO on its list and both armed
+     *  it fires; a row changed or taken away keeps the unit's list. */
+    void aHazardTypeNeedsItsLso();
+    /** Saved with the show (clearance in millimetres as typed, whatever
+     *  the units); a show from before H3 has none; values that cannot be
+     *  read are never taken as lower ones; a row that makes this build
+     *  stricter keeps older builds out, one that only confirms does not. */
+    void hazardTypesAreSavedWithTheShow();
+    /* The safety review of the first H3 head (each fails there). */
+    /** 1: Confirm on one unit of a type whose units are guessed as different
+     *  kinds (a relay pack's "Hazer" and "Flame bar") is refused, saying
+     *  why, from either unit; a new row for such a type is a Burst. */
+    void confirmNeedsEveryUnitGuessedAlike();
+    /** 3: a row that runs units guessed as Burst is warned in Show Review. */
+    void aRowThatRunsBurstsIsWarned();
+    /** 4: a row taken away keeps its unpatched units hazards too. */
+    void aRowRemovedKeepsAnUnpatchedUnitAHazard();
+    /** 5: a venue's house fixture switched away that only its type row
+     *  makes a hazard keeps older builds out. */
+    void anAwayHouseFixtureMadeAHazardByARowKeepsOlderBuildsOut();
+    /* The re-review of 7e3d46b50 (each fails there). */
+    /** 1-3: a venue's house fixture switched away counts as a unit of its
+     *  type (Confirm refused, says its name); a row taken away pins it in
+     *  the venue's own copy, so switched back it is still a Burst. */
+    void anAwayHouseUnitIsPinnedAndCounted();
+    /** 2: a Burst row taken away keeps a unit guessed Running a Burst. */
+    void aRowRemovedNeverLetsABurstRun();
+    /** 4: the LSO is on when any unit of the type is a strong laser. */
+    void theLsoComesFromAnyUnit();
+    /** 5: Confirm's undo restores the rows exactly, pinning nothing. */
+    void confirmsUndoRestoresExactly();
+    /* The third review of 947ac54ae (each fails there). */
+    /** 1: the away unit's pin is in the venues file: another Doc opening
+     *  the show from disk, switched to that venue, finds it pinned. */
+    void anAwayPinSurvivesReopening();
+    /** 2: a house unit in the show pinned is pinned in its venue's stored
+     *  copy too: switched away and back (as a practice ends), still pinned. */
+    void aPinReachesTheVenuesStoredCopy();
+    /** 4: an away unit's own laser label (in its venue's plot) asks the LSO. */
+    void anAwayUnitsLaserLabelAsksTheLso();
+    /** 5: a unit whose mode leaves its type's row stays what the row made it. */
+    void aUnitThatLeavesItsTypeIsPinned();
+    /** 6: an away fixture whose definition was missing is read again once
+     *  the definition is there. */
+    void anAwayFixtureIsReadAgainWhenItsDefinitionArrives();
+    /* The fourth review of 42f0a9ffd (each fails there). */
+    /** 1: two away units, both definitions missing then installed: both
+     *  read again, both pinned in the venue's copy when their rows go. */
+    void twoAwayUnitsAreBothReadAgainAndPinned();
+    /** 2: a unit that leaves its row with the same kind keeps the row's LSO
+     *  and Burst limit as its own (saved with the show). */
+    void aUnitLeavingItsRowKeepsItsLsoAndLimit();
+    /** 3: a venues file that cannot be written refuses the row's removal:
+     *  the row stays, said why. */
+    void anUnwritableVenuesFileRefusesTheRemoval();
+    /** 4: Confirm's undo lets go of its own units only: another hazard
+     *  renamed meanwhile still stays a hazard. Refused in Operate. */
+    void confirmsUndoExemptsOnlyItsOwnUnits();
+    /* The fifth review of a9b634f34 (each fails there). */
+    /** 1: an away unit leaving its row keeps kind, limit and LSO in its
+     *  venue copy, said by name (no reading freed under the pin). */
+    void anAwayUnitKeepsEverythingInItsCopy();
+    /** 2: a mode change with an unwritable venues file still pins the
+     *  show's unit (its LSO), warns, and keeps the copy for the next save. */
+    void aModeChangeStillPinsWhenTheVenuesFileIsReadOnly();
+    /** 3: a stored copy is only ever tightened, never overwritten looser. */
+    void aStoredCopyIsOnlyEverTightened();
+    /** 4/5: the kept protections travel with the unit (its XML, a remap,
+     *  a venue renumbering) and die with it (a new unit at its id has none;
+     *  put back from its XML, as an undo does, it has them again). */
+    void keptProtectionsTravelWithTheUnit();
+    /** 6: clearing them logs the unit and what went, and is undone tighter. */
+    void clearingKeptProtectionsIsLoggedAndUndone();
+    /* The sixth review of b49edf978 (each fails there). */
+    /** 1: a venues file that cannot be written is said (signal, hazard log,
+     *  Show Review), leaves the show modified, and a new show clears it. */
+    void anUnsavedVenuePinIsSaidAndKeepsTheShowModified();
+    /** 2: every stored copy gets the row's whole protections, even when the
+     *  show's own unit (set by hand) needed none. */
+    void everyCopyGetsTheRowsProtections();
+    /** 3: undoing Clear Kept Protections puts the venue copies' back too. */
+    void undoingAClearRestoresTheVenueCopies();
+    /* The 7th review of f9ee6cac1 (each fails there). */
+    /** 3: each venue copy's own kept values come back with the undo of a
+     *  Clear, and the log names what the copies had. */
+    void undoingAClearRestoresEachCopysOwn();
+    /** 4: a row change only the copies needed, with the venues file not
+     *  writable, is refused. */
+    void aCopiesOnlyPinThatCannotBeWrittenIsRefused();
+    /** 5: Save As where the venues file cannot be written is said and owed. */
+    void aSaveAsThatCannotWriteTheVenuesIsSaid();
+    /** 8th review 1/5: a venue renamed between Clear and its undo still gets
+     *  its own copy's values back (one write); a venue gone is said. */
+    void undoingAClearFollowsAVenueRename();
+    /* The 9th review of 632b52e9c (each fails there). */
+    /** 1a: a rename before the Clear, and a new venue under the old name:
+     *  each copy gets its own back. 1b: renamed Hall->Main before the
+     *  Clear, Main->Hall after: no loop, Hall's own back, nothing "gone". */
+    void undoingAClearIgnoresRenamesBeforeIt();
+    /** 2/3: a show never saved owes its pins without a failed write; a new
+     *  show zeroes held saves. */
+    void aNeverSavedShowOwesWithoutAFailedWrite();
     /** Hazard workflow H2 (board Q410): a spotter's QR secret is tied to
      *  their id (a rename keeps it, a removal or a reissue kills it), is
      *  saved, is never the Board operator's, and a show from before H2
@@ -147,6 +259,12 @@ private slots:
      *  tokens while the show keeps its own; Save As can renew them; a
      *  loaded token must be 32 hex digits and one spotter's alone. */
     void aCopyOfTheShowHasItsOwnIdentity();
+    /** Independent review of H2: Save As takes the copy's identity only
+     *  once the copy is written (adoptCopyIdentity(): exactly what was
+     *  written); a show on phones whose id or token had to be made at the
+     *  open owes it to the file (modified, QR unsaved); a plan is checked
+     *  as it would be applied, with or without a PIN to come. */
+    void aCopysIdentityIsTakenOnlyOnceWritten();
     /** Safety review S3, S4, N4: Show Review says when a replaced QR is not
      *  saved, when the QRs point outside the show network, and when web
      *  access has no address or failed. */
@@ -385,6 +503,7 @@ private slots:
     void aStartDuringFadeAndStopNeverFires();
 
 private:
+    static void seedCopy(class VenueCorrections *v, const QString &venue, Fixture *house);
     void setHold(quint32 cue, uint ms);
     quint32 jetSubCues();
     /** Cue @p cue sets group @p group to palette @p palette (by names) */

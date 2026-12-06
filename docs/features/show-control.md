@@ -156,7 +156,7 @@ the show from it. The controller has two **roles**:
 Switch with the **Pad:** button in the **Run** tab's header (**Pad: Tools**
 / **Pad: Run**). The choice belongs to this computer and is kept for next
 time. Its tooltip shows the button map in the words of the pad you're
-holding; the footer's **Pad** chip shows the same map as a table when you hover it (it also names a press the pad refused and how to leave Walk), and **Settings → Advanced → Game controllers → Controller Test…** lists what each
+holding; the footer's **Pad** chip shows the same map as a table when you hover it (it also names a press the pad refused and how to leave Walk), and **File ▸ Control Surfaces… ▸ Boards**, the pad's row, **Test This Controller** lists what each
 button does in the Run role (**Run: GO (armed, LT held)**).
 
 **A controller is set up when it appears.** Plug in (or pair) an Xbox
@@ -210,7 +210,8 @@ them:
    the making).
 5. **The emergency stop is all four:** LB + RB + LT + RT, on every pad in
    either role (Run or Tools) whatever the pad is doing: armed or not, walking, or with a tool
-   on the laptop holding it. Only the Controller Test window stops it
+   on the laptop holding it. Only the controller test (File ▸ Control
+   Surfaces… ▸ Boards, the pad's **Test This Controller**) stops it
    (nothing pressed there runs the show).
 
 | Does | Xbox | PlayStation |
@@ -358,7 +359,44 @@ Use it to call a one-shot, say a breathe, off a hit in a cue.
   armed, it says "Not armed: hold LB and RB.", as for GO. One pull is one
   press, however long it is held; a pull with LT or a bumper down does
   nothing (that is the emergency stop in the making).
-- One hit for now. Several on the pad would be RT held with X, Y, A or B.
+- One trigger for hits, RT. Several on the pad would be RT held with X, Y, A or B.
+
+#### Put a hit on RT
+
+By default RT fires the armed hit, as above. To make RT fire one hit you
+choose: right-click the hit in the Show Tree ▸ **Assign to Control…**, pull
+**RT** on the pad (the list says **Pad RT (R2)**), pick where it works under
+**Works** (the hit's place or a narrower one: a cue, its list), and OK.
+
+- Where that place is live, RT fires that hit; the narrowest place wins,
+  and several hits on RT at one place take turns, as above. Everywhere
+  else RT fires the armed hit, as before.
+- Every pad rule stays: armed, RT pulled on its own, LT or a bumper held
+  means no hit, one pull is one press, and all four together are the stop.
+  A pull starts the hit and the next lets it go (there is no mode to pick).
+- Only a hit goes on RT. A cue, a cue list's GO or Back, a scene, a job
+  and the emergency stop are refused there, and so is every other pad
+  button.
+- A hit has one control: putting it on RT takes it off a MIDI key or
+  computer key it had.
+- You see it without arming: the **Control Map** table (File ▸ Control
+  Surfaces… ▸ Control Map) has a row **Pad RT (R2) · Hit: Stab** with its
+  place, and while the pad runs the show a read-only row **Pad RT (R2) ·
+  the armed hit at the show's place (default)** for everywhere else. The
+  Boards tab's controller picture labels RT with what it fires now (**RT ·
+  Hit ▸ Stab** or **RT · the armed hit**), and the hit's page lists **Pad
+  RT (R2)** under **Fired by**. The Run tab and the Pad chip name it while
+  armed, as for any hit. The phone Run page's RT fires the same hit.
+- Saved with the show (in its Control Map, as Pad="RT"). A show from an
+  older build opens unchanged; an older build keeps the trigger and never
+  fires it.
+
+Hardware check (needs a real pad): 1. Put a hit **Stab** on RT in cue 2,
+Operate, arm (LB + RB). At cue 1 pull RT: the armed hit fires (or "No hit
+armed."). 2. GO to cue 2: the Run tab reads **Hit ▸ Stab**; pull RT: Stab
+on, "Stab."; pull again: "Stab off." 3. In cue 2 hold LT and pull RT:
+nothing. 4. Disarm, pull RT: "Not armed: hold LB and RB.", a long buzz.
+5. Arm, hold LB + RB + LT + RT: the emergency stop, Stab does not fire.
 - Hits fire in **Operate** only, as a button does. It is not a run command:
   it starts the hit's look the way a VC button's press does.
 
@@ -415,7 +453,8 @@ triggers are its Run map, so **Assign to Control…** (and the emergency stop's
 Learn) refuses one, naming what it does on the pad: *Channel 7 already does
 Cross on the pad: GO with L2 held (the pad's Run map).* A trigger there
 would fire on one press, without the arm and the safety. Hits fire from the
-right trigger by their place; for a GO or Back on a button of its own, use
+right trigger by their place (a hit may be put on RT itself: [Put a hit on
+RT](#put-a-hit-on-rt); nothing else may); for a GO or Back on a button of its own, use
 a MIDI or OSC control or a computer key ([Control
 surfaces](control-surfaces.md#the-control-map)).
 
@@ -428,7 +467,9 @@ each layer where the audience will see it, fix what the pad can fix, and
 tag the rest for later.
 
 - **The cue in hand.** In Design, the cue picked in the Show Tree, else
-  the list's standby cue. In Operate, the cue the list is running.
+  the list's standby cue. In Operate, the cue the list is running, and
+  the walk [follows it](#in-operate-the-walk-follows-the-cue) as GO moves
+  the list.
 - **Focus This Cue** opens on the laptop, so whoever is there sees where
   you are.
 
@@ -437,7 +478,7 @@ While walking:
 | Xbox | PlayStation | Does |
 |---|---|---|
 | RT / LT | R2 / L2 | next / previous cue. In Design it is previewed, never a GO |
-| RB / tap LB | R1 / tap L1 | next / previous layer ("Layer 2 of 4: Movers."). LB steps on its release, because it is also the modifier |
+| RB / tap LB | R1 / tap L1 | next / previous layer ("Layer 2 of 4: Movers, Blue.": its place, its name and the colour it plays). LB steps on its release, because it is also the modifier |
 | hold LB + LT / RT | hold L1 + L2 / R2 | **level** of the walked layer, group or fixture, down / up. Pull harder to go faster. Let go of the trigger and the voice says the level ("Level 60%.") |
 | hold LB + sticks | hold L1 + sticks | **the light itself**: turn the picked light on its target (below) |
 | hold LB + A | hold L1 + Cross | keep the light itself |
@@ -489,14 +530,15 @@ View + B (or undo on the laptop) puts the light back.
 - **Solo** plays only the walked layer and its exception layers, as the cue
   plays them. A light that a higher layer takes over stays dark. The solo
   follows you to the next layer and the next cue.
-- **Needs work** marks the cue in the Show Tree. Write what needs doing in
-  the cue's note on the laptop. See [Needs work](show-tree.md#needs-work).
+- **Needs work** marks the cue in the Show Tree. Say what needs doing in
+  a [note from the stage](#a-note-from-the-stage), or write it in the
+  cue's note on the laptop. See [Needs work](show-tree.md#needs-work).
 - **Nothing is thrown away.** A cue step or Menu with a change not kept
   is refused, and the voice says to keep it (A) or go back (B) first.
 - **In Operate** the walk follows the quiet Refine rules. Only the
-  running cue can be walked, GO moves it, nothing blinks or dims, and solo
-  is refused. If the cue on stage was deleted (its light held until GO),
-  there is no cue to walk: Menu says so, and that a cue has to play
+  running cue can be walked, GO moves it (and the walk with it, below),
+  nothing blinks or dims, and solo is refused. If the cue on stage was
+  deleted (its light held until GO), there is no cue to walk: Menu says so, and that a cue has to play
   first. With nothing running, Menu says the same way round: a GO from
   the pad needs the arm and an armed pad does not walk, so GO on the
   laptop (or arm, GO and disarm), then press Menu.
@@ -506,9 +548,66 @@ View + B (or undo on the laptop) puts the light back.
   to say yes, same room. A tap does nothing; another room is answered on
   the laptop or by voice.
 
+#### In Operate the walk follows the cue
+
+In Operate the walk is on the cue the list is running. When a GO moves
+the list, from the laptop, a board or the phone, the walk goes with it:
+Focus This Cue moves to the cue now running, on its first layer, and the
+voice says it ("Cue 5, Ballad. Layer 1 of 3: Movers, Blue."). The walk
+never sends a GO of its own.
+
+- **A change not kept holds the walk.** It stays on its cue, sending
+  nothing, and the voice and the Pad chip say: *Cue 5 is running. Keep
+  the change here (A) or go back (B), then the walk follows.* A keeps the
+  change in the cue it was made in, B lets it go. Either way the walk then
+  goes to the cue that is running.
+- **A cue with nothing to walk** (no layer on lights, a blackout) is
+  waited past: the voice says so once, and the walk goes on with the next
+  cue that has something.
+- **The list stops**: the walk stays on its cue, sending nothing, and goes
+  to the next cue that runs.
+- **Into Operate while walking**: the walk goes to the cue the list is
+  running.
+- **A chord on its way is never cut off.** While you hold LB (a level or
+  the light itself) or View, the walk waits; it goes to the running cue
+  when you let go.
+
+#### A note from the stage
+
+Say what needs doing while you stand where the audience will see it. Open
+the [Run page](gamepad-remote.md#a-note-from-the-walk) on your phone
+before you walk. While the pad walks, the page shows **Walking cue** and
+the cue's number and name, with a box for a note. Type the note, or tap
+the microphone on the phone's keyboard and say it. Then press **NOTE**
+(or Return).
+
+- The note goes on the cue the pad is walking, as an open note in its
+  Notes pane, so the cue is marked **Needs work**. The voice says *Note on
+  cue 5 kept.* and the pad buzzes once.
+- The note is about the cue the page showed. If a GO moved the walk on
+  before you sent it, it is not kept, and the page says *The walk moved to
+  cue 6: note not kept.* The text stays in the box: send it again if it
+  is about the new cue.
+- The note is the phone's, not the pad's: View + B on the pad does not
+  take it back. The voice says *The last step is a note sent from the
+  phone: take it back on the laptop.* Undo on the laptop does. In the
+  Notes pane the note is by **Phone**.
+- A note changes the show but no output, so it works with **Allow GO from
+  the phone Run page** off. It needs a show PIN: set one in **File ▸ Show
+  Settings…**, and type it on the phone when the page asks. Without one
+  the box says *Set a show PIN (File ▸ Show Settings…) to send notes.*
+- One note a second from a phone, up to 500 characters each. With the pad
+  not walking, the page says so and keeps nothing.
+
 Everything above is on the buttons, the same on both kinds of pad. The
 PlayStation touchpad adds [swipes](#dualsense-extras-triggers-and-swipes).
 
+decided (can change): In Operate the walk follows the cue the list runs,
+on its first layer; a change not kept holds it until A or B. A note from
+the stage comes from the phone's Run page, not the pad (a pad has no
+keyboard), and goes on the walked cue as an open note by Phone. It needs
+a show PIN, set and given, not GO from the phone: a note changes no
+output. The pad's View + B never takes back a phone's note.
 decided (can change): Menu enters and leaves the walk. View solos, so the
 undo moves to View + B. A tap of Y is still the scope and a hold tags.
 Solo is for Design only. A cue with nothing to walk is passed over.
@@ -530,7 +629,8 @@ PS4 DualShock 4 and a PS5 DualSense, one after the other in one sitting.
 
 Put the show in **Operate**, turn the voice on, and set the Run tab's
 button to **Pad: Run**. Connect one pad at a time, and check that
-**Settings → Advanced → Game controllers → Controller Test…** sees it.
+**File ▸ Control Surfaces… ▸ Boards** lists it (a row named after it,
+*Game Controller, Connected*).
 
 **For each pad**, in this order (Xbox name first, PlayStation second):
 
@@ -613,11 +713,65 @@ button to **Pad: Run**. Connect one pad at a time, and check that
     open it again. *Expected:* the Run tab plays Pre-show, and armed, LT +
     A GOes it.
 
+**Walking in Operate, once, on any one pad** (with a phone for the note):
+
+1. On the laptop, in the Show Tree, drop a colour palette (for example
+   **Blue**, from the Library's palettes) on the first layer of the main
+   list's cue 2. In **File ▸ Show Settings…** set a PIN (for example
+   **4321**) and leave **Allow GO from the phone Run page** off (a note
+   does not need it). On a phone, open the Run page (the QR code beside
+   **Open:** in **Connections ▸ Devices ▸ Show control & sync ▸ Web
+   access**) and type the PIN when the page asks. Put the show in
+   **Operate**, the pad in **Pad: Run**, not armed.
+2. On the laptop press **⌘↩** (GO) so the main list plays cue 1. On the
+   pad press **Menu** (Options). *Expected:* **Pad: Walk** on the Run tab's
+   button and the footer's Pad chip; the voice says cue 1 and "Layer 1
+   of …"; Focus This Cue opens on the laptop on cue 1. The phone's Run
+   page shows **Walking cue 1** with a note box and a **NOTE** button.
+3. On the laptop press **⌘↩** (GO). *Expected:* the list plays cue 2 and
+   the walk goes with it: the voice says "Cue 2, … Layer 1 of …: …,
+   Blue.", Focus This Cue shows cue 2, the phone shows **Walking cue 2**.
+   The pad stays **Pad: Walk** and sent nothing.
+4. On the pad hold **LB** (L1) and pull **RT** (R2) a little, then let go
+   of both. *Expected:* the walked layer gets brighter, and the voice says
+   the level. Do not press A. On the laptop press **⌘↩** (GO).
+   *Expected:* the list plays cue 3, but the walk stays on cue 2: one
+   long buzz, and the voice and the Pad chip say *Cue 3 is running. Keep
+   the change here (A) or go back (B), then the walk follows.* Press **B**
+   (Circle). *Expected:* the change goes, and the walk goes to cue 3 (the
+   voice says cue 3), or, if cue 3 has no layer on lights, the voice says
+   *Cue 3 has nothing to walk: the walk waits for the next cue.*
+5. On the phone, type **test note** in the note box and tap **NOTE**.
+   *Expected:* the page says *Note kept on the cue.*; the pad buzzes once;
+   the voice says *Note on cue … kept.*; on the laptop the walked cue is
+   marked **Needs work** in the Show Tree, and its Notes pane has *test
+   note*. Now tap the microphone on the phone's keyboard, say **fronts
+   too hot**, and tap **NOTE**. *Expected:* the same, with the words you
+   said.
+6. On the phone type **late note** in the box but do not tap NOTE yet.
+   On the laptop press **⌘↩** (GO). *Expected:* the walk goes to the next
+   cue (the voice says it, the phone shows the new **Walking cue**). Now
+   tap **NOTE**. *Expected:* the page says *The walk moved to cue …: note
+   not kept.*, *late note* is still in the box, and neither cue's Notes
+   pane has it.
+7. On the pad hold **LB** (L1) and keep holding it. On the laptop press
+   **⌘↩** (GO). *Expected:* the walk stays where it is while LB is held.
+   Let go of LB. *Expected:* the walk goes to the cue now running (the
+   voice says it), with no layer step.
+8. On the pad hold **View** (Create) and press **B** (Circle).
+   *Expected:* one long buzz and the voice says *The last step is a note
+   sent from the phone: take it back on the laptop.*; the notes stay. On
+   the laptop, in the Show Tree, undo (**⌘Z**). *Expected:* the last note
+   is gone from the Notes pane.
+9. On the pad press **Menu** (Options). *Expected:* the voice says *Walk
+   off. Run role.*; **Pad: Run**; the note box is gone from the phone.
+
 **What differs by pad:**
 
 - **Xbox One / Series on a Mac:** no light bar, so steps 2, 3, 8 and 9 are
   checked on the Run tab's button and frame and by the buzz. Before step 1, open
-  **Controller Test…**: the pad is listed once (USB: "read via
+  its test (**File ▸ Control Surfaces… ▸ Boards**, the pad's row, **Test
+  This Controller**): the pad is listed once (USB: "read via
   GameController framework" or "Xbox USB report (GIP)"). macOS also makes
   a copy of the pad called **GamePad-1** (Microsoft 045E:028E) for other
   apps; it must not be in the list, and no input slot may point at it.
@@ -1006,8 +1160,8 @@ asks for the PIN once, then shows
 - **NO LINK** in red when it has not heard from the console for a moment.
 
 **On the Run tab** the **Calls** column (shown once the show has a station)
-lists each cue's stations. On the **NEXT** cue each says **✓ standing by**
-(acknowledged on the phone), **no ack**, or **no phone**. An acknowledgement
+lists each cue's stations. On the **NEXT** cue each says **✓** (standing by:
+acknowledged on the phone), **no ack**, or **no phone**. An acknowledgement
 lasts only while its cue is NEXT: once a cue is taken (GO, Back, a jump) or
 the list stops, it is gone, so a cue that comes round again wants a fresh
 **Standing by**. **A
@@ -1040,7 +1194,7 @@ running order (see [The cue sheet](show-tree.md#the-cue-sheet-and-the-tracking-s
    by** button. On the Run tab the Calls column on the NEXT row says
    **House — no ack**.
 6. On phone 1 tap **Standing by**. Expected: the button turns green, **STANDING
-   BY ✓**; the Run tab's NEXT row says **House ✓ standing by**.
+   BY ✓**; the Run tab's NEXT row says **House ✓**.
 7. Press **GO**. Expected on phone 1: green **GO**, *House out*, *cue 2*,
    for about five seconds, then **NO CALL**.
 8. Press **Back** on the console (cue 2 is NEXT again). Expected: phone 1

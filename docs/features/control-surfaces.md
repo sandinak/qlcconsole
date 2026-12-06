@@ -86,7 +86,11 @@ are its Run map: a Control Map trigger or the emergency stop learned on
 one is refused, naming its job in the pad's own words -- *Cross on the
 pad: GO with L2 held (the pad's Run map)* -- because a trigger there would
 fire a cue on one press, without the arm and the safety. Hits from the
-pad are the right trigger's, by their place. A **computer key** the app
+pad are the right trigger's, by their place. The one exception is **RT
+(R2) for a hit**: right-click a hit ▸ **Assign to Control…** and pull RT,
+and that hit is what RT fires (armed, at the place you choose); anything
+else on RT is refused, *RT on a game pad fires hits only*. See [Put a hit
+on RT](show-control.md#put-a-hit-on-rt). A **computer key** the app
 already uses (a menu shortcut, an edit key, a Virtual Console key) is
 named the same way: *the shortcut for Save Show*.
 
@@ -218,8 +222,9 @@ What to pick, in one line each:
 
 A **surface type** is the device's input profile with a few more lines: the
 profile says it is one, which controls have a fixed **role** on this kind of
-board (the Grand Master, GO, Back, the emergency stop, the PMJ's page keys
-and strips), and what each fader **is** (plain, motor, endless). A control
+board (the Grand Master, GO, Back, the emergency stop, its console keys --
+Blackout, Blind, Sub GO and the like -- the PMJ's page keys and strips), and
+what each fader **is** (plain, motor, endless). A control
 with no role is free for a show to assign. QLC+ 4 reads these profiles and
 skips the new lines.
 
@@ -231,20 +236,38 @@ These come as surface types:
 | **Akai APC mini** | Slider 9 = Grand Master; scene keys: **Clip Stop** = GO, **Solo** = Back, **Stop All Clips** = stop | plain |
 | **Akai APC mini mk2** | Slider 9 = Grand Master; scene keys: **Clip Stop** (Scene 1) = GO, **Solo** = Back, **Shift + Stop All Clips** (Scene 8) = stop (Shift + Scene 1 releases it); **Shift** is a Shift | plain |
 | **PreSonus FaderPort 2** | Fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop (Shift+Play releases it) | motor |
-| **iCON P1-M** | Fader 8 = Grand Master while the board's **Master** key is lit (group 8 otherwise); **Play** = GO, **Rewind** = Back, **STOP + RECORD** pressed together = stop on every screen layer (PLAY releases it, once both are let go); faders 1-8 = the show's groups' levels, MUTE their Flash, SEL their selection; F1-F8 board jobs; V-Pots = the Encoder bank; **FLIP** switches to the Timeline | motor |
+| **iCON P1-M** | Fader 8 = Grand Master while the board's **Master** key is lit (group 8 otherwise); **Play** = GO, **Rewind** = Back, **STOP + RECORD** pressed together = stop on every screen layer (PLAY releases it, once both are let go); faders 1-8 = the show's groups' levels, MUTE their Flash, SEL their selection; **F1-F8** = this computer's console keys: Sub GO, Previous Song, Next Song, Blind, Edit Live: Store, Blackout, Fade and stop (5 s, LATCH+), Clear the Selection (LATCH+); V-Pots = the Encoder bank; **FLIP** switches to the Timeline | motor |
+| **Behringer X-Touch** | The master fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop; **F1-F8** = this computer's console keys, as the P1-M's (Shift+ for the two dangerous ones) | motor |
+| **Akai APC40 mkII** | Master = Grand Master; **Play** = GO, **Record** = Back, **Shift + Stop All Clips** = stop | plain |
+| **Akai APC64** | Touch strip 8 = Grand Master; **Play** = GO, **Record** = Back, **Shift + Stop All Clips** = stop | touch strip |
+| **MaizeDMX Playback Controller** | GM fader = Grand Master; **GO** = GO, **Back** = Back, **X10** = stop | plain |
 | **Akai LPD8** and **LPD8 mk2** | Knob **K1** = Grand Master; **Pad 4** = GO, **Pad 3** = Back, **Pad 1 + Pad 8** = stop (Pad 1 + Pad 4 releases it) | knobs, plain |
 | **PMJ 9 Faders**, **KORG nanoKONTROL2**, **Behringer BCF2000** | the last fader = Grand Master | plain (BCF2000: motor) |
 
-Today the roles are what the board's own overlay does (the PMJ's) and what
-the profile says about its faders; the APC minis' and fader boxes' roles are
-written down for the desk to use, which a later version does. Learning a
-control for this computer's desk ([This computer's desk](#this-computers-desk))
-is unchanged.
+**The profile is the one place a type says what its fixed controls are**
+(board Q435): this computer's desk learns a drawn board's GO, Back, STOP,
+Grand Master and console keys from it the first time the board is plugged
+in here. A board with no drawing (the APC mini, the fader boxes) is never
+set up by itself: it is listed in **File ▸ Control Surfaces… ▸ Boards**
+(*Connected (no drawing)*), and its page offers **Use Its Desk Roles…**
+(Design only), which makes its GO, Back and Grand Master this
+computer's -- never its STOP (learn that in Desk Roles: nothing says how
+such a board guards it) -- and leaves, naming it, any control the show
+uses (a trigger, a Virtual Console widget, the show's Grand Master input).
+Not while the show runs; the show's PIN, where it has one. The board's
+drawing on the map only draws (and gives a new show the P1-M's and the
+X-Touch's group strips). The PMJ's roles are its own overlay's: drawn on
+the map, never learned for the desk. Learning a control for this computer's
+desk ([This computer's desk](#this-computers-desk)) is unchanged.
 
 **Make one.** Connections ▸ the universe ▸ edit its input profile. On
 **General**, tick **This profile is a surface type**; on **Input Mapping**
 click a control and pick its **Role** (a strip or page role takes a
-number) and, for a fader or knob, what the **Fader** is. A shipped profile
+number, **FadeStop** its seconds) and, for a fader or knob, what the
+**Fader** is. The console roles are **Blackout**, **Blind**, **SubGo**,
+**NextSong**, **PrevSong**, **FadeStop** *N*, **ClearSelection**,
+**EditLiveStore**, **EffectSize**, **TimelineCycle**, **SpeedTap** *N* and
+**SpeedRate** *N* (*N* from 1: the first speed master). A shipped profile
 is fixed: save your changes as a copy (a new name). The editor refuses to
 save a type that breaks its rules -- the stop on anything but a button, the
 Grand Master on anything but a fader, a role on two controls -- and says
@@ -295,6 +318,37 @@ can check a desk against them.
    the running cue lists with their fade out (never ALL OFF, never a
    Blackout); **Shift + STOP**, or the board's chord, is the emergency stop
    ([A stop is never one control](#a-stop-is-never-one-control)).
+11. **A GO is never shadowed** (board Q423). A control that is a show list's
+   **GO** or **Back** can't also do something else in one cue, song or list:
+   **Assign to Control…** refuses it, naming the GO (*Pad 1 is GO of Main
+   everywhere. A control that GOes can't also do something else in one cue,
+   song or list: pick another control.*). That is any place not wider than
+   the GO's that can be live while the GO is: its own list's cues, songs
+   and the list, its production, and another list's too (two lists can run
+   at once), and the GO's own place (a GO never steps through with
+   anything). Only a place wider than the GO's, or one of its own list's
+   cues that is never live with the GO's, may share the control. The
+   Control Map table's **Works** refuses the same move, naming the GO.
+   Whenever a GO or Back on a control is live, a press of it is that GO,
+   whatever else is armed there. **Sub GO** counts as a GO here. A **Jump to
+   Cue** does not: it is that one cue's own trigger, and a jump pad per song
+   is meant to share a control by place. When a song a trigger works in
+   moves onto a place that already has another trigger on the control, the
+   trigger goes to its cue list (never wider), and when that has one too it
+   is kept but not used, said in Triggers by place. A show that has both anyway (an older
+   build, a file edited by hand) keeps the GO: the other trigger is kept,
+   does nothing at all -- it does not even stop what it started -- and
+   **Who has it now** says so, as the footer does when it is pressed.
+12. **Shift and the stop's keys are the board's.** A board's **Shift** (the
+   APC40 mkII's, the LPD8's Pad 1, the P1-M's Latch) and the keys of its
+   stop chord (the P1-M's STOP + RECORD, the MaizeDMX's X10 + X9) can't take
+   a trigger or the emergency stop: Assign to Control… says *That is the
+   APC40 mkII's Shift: … Pick another key.* A trigger there would fire each
+   time you reach for Shift+STOP. The board's map greys every show job on
+   those keys (*… kept for Shift, no show job*). A show file that already has
+   a trigger there keeps it, but it does nothing at all, its light is dark,
+   and **Who has it now** (and the footer, when it is pressed) says why --
+   the PMJ's **Seq** and **O** included.
 
 After an emergency stop, one press of a GO button on a desk starts the list
 again. That is by design (rule 6); the pad needs two controls to come back,
@@ -312,8 +366,10 @@ that were in Connections. It opens from **File ▸ Control Surfaces…**, from
 the footer's Surfaces chip (a click, or **Control Surfaces…** in its menu),
 from the desk chip, from **Set Up Hazard Buttons…** in the Run tab's
 Hazards box (on its **Hazards** tab), from **Control Surfaces…** on
-Connections ▸ Devices ▸ Control surfaces, and from the **Set up APC40 on
-this computer?** window. The window is not modal: the Run tab stays usable.
+Connections ▸ Devices ▸ Control surfaces, from **Set Up in Control
+Surfaces…** on a game controller in Connections (on its row, its test on),
+from **Controller Test…** in Quick focus's setup, and from the **Set up
+APC40 on this computer?** window. The window is not modal: the Run tab stays usable.
 It remembers its tab.
 
 - **Boards.** Pick a board in the list on the left (plugged in or not);
@@ -333,7 +389,31 @@ It remembers its tab.
   (the page never scrolls sideways), with its jobs (click a
   control for its menu), **Lamp Test…**, **Board
   Log…**, its pages and the *Press or move any control* line. A board that
-  is not set up yet, or has no drawing, says so there.
+  is not set up yet, or has no drawing, says so there. The game
+  controllers are listed after the boards: see
+  [Game controllers](#game-controllers) below.
+
+  The list has every board the **show** has, not only the ones this
+  computer sees: a board patched on another computer and not here, or one
+  patched with a profile that has no drawing, is a row too (**In This
+  Show, Not Connected**). Its page says what the show maps on it (its
+  triggers, one line each: the control, what it fires and how) and this
+  computer's desk roles on it, and **Patch It…** opens Connections on its
+  universe's input: plug the board in (it takes its patch back by itself),
+  or patch the universe to the port it is on.
+
+  Above the list, **What's configured** is the overview: one line a board,
+  with its name, whether it is **Connected**, how it is **Patched** (input
+  plugin, port, universe, profile), the **Show's Jobs** (its triggers, the
+  Encoder bank, a page set), **This Computer's Jobs** (its desk roles; a
+  game controller's jobs) and its **Status** (**OK**, **Check**, **Not
+  Connected**, **Not Set Up**, **Profile Missing**). Pick a line to see its
+  board below. Its last column is the fix: **Set Up** for a board plugged
+  in and not set up, **Patch It…** for one not connected or with a profile
+  this computer does not have. The footer's warnings land here too: the
+  readiness line *MIDI device 'APC40 mkII' not connected — universe 3*
+  has **Show in Control Surfaces…** in its details, and a click on a red
+  Surfaces chip opens the missing board's row.
 - **Control Map.** The one table of what each control fires (a scene, an
   effect, a cue list, a cue or a hit), with its **Works** place, mode and
   light, **Remove Trigger**, **Emergency Stop…** and the Encoder bank. It
@@ -362,6 +442,41 @@ on a board's universe. The **Control surfaces** page there is one line and
 one button, *Set up what this board does in File ▸ Control Surfaces…* (it
 names the board you picked), and **Control Surfaces…** opens the window.
 Connections ▸ Devices has no Control Map row.
+
+### Game controllers
+
+Game controllers (an Xbox pad, a DualSense or DualShock 4, a Steam Deck
+used as a pad) are rows of the **Boards** list too, after the boards: each
+one connected (*Game Controller, Connected*), and each one this computer
+keeps jobs for that is switched off or unplugged (*Game Controller, Not
+Connected*). Two of one model are named apart by the end of their
+Bluetooth address or their USB port. Everything a pad does is set here;
+Connections keeps only its patch (the universe and input slot it is on).
+
+A controller's page holds:
+
+- **Jobs**: **Run cues**, **Follow spot** and **Focus**, ticked for what
+  this controller is for on this computer (saved with the computer, not the
+  show; all three until you change them). One pad can run cues while
+  another focuses the venue. The emergency stop (both bumpers and both
+  triggers) is on every pad, whatever its jobs. An unplugged pad's jobs can
+  be changed too; they are its own again when it comes back.
+- **Known as**: how it is told from another of its model (its Bluetooth
+  address, its USB port, or *by name only* when neither is known: two such
+  pads share their jobs).
+- **Test This Controller** (connected only): the live picture of the pad,
+  every input it sends, its **Sticks** and **Centre Sticks**, **Check
+  Mapping**, **Copy** and **Save…**, under the page (see
+  [Controller test](lighting-studio.md#controller-test)). The test takes
+  the pad: the pad that runs cues is disarmed while it is on (arm it again
+  with both bumpers after), and nothing pressed runs the show except the
+  emergency stop. Picking the row never starts it; **Stop Test**, another
+  row or tab, or closing the window ends it.
+
+The Controller Test window and the **Game controllers** group in Settings
+▸ Advanced are gone; this page is where they were. In Connections,
+right-click a controller under a universe's input and choose **Set Up in
+Control Surfaces…** to come here with its test on.
 
 ## This computer's desk
 
@@ -467,8 +582,104 @@ click takes it off the patch again. Opening another show ends the Undo:
 it never changes a show you did not patch. A click on amber opens Control surfaces.
 
 **Show Review** has a **This computer** section: each role, and whether
-it reaches the program now. It is not a check of the file -- the roles are
-this computer's -- so nothing there is accepted or saved with the show.
+it reaches the program now, and one line per board with console keys
+(*iCON P1-M: 8 console jobs, all live*, or which are not and why). It is
+not a check of the file -- the roles are this computer's -- so nothing
+there is accepted or saved with the show.
+
+### Console keys: this computer's, in every show
+
+**Blackout, Blind, Sub GO and the like are this computer's too** (board
+Q431). They act on the console, not on a thing of one show, so a board's
+key for one is the same in every show you open here -- as GO and the Grand
+Master are. A show's own things stay the show's.
+
+| This computer's (kept in its settings) | The show's (kept in its file) |
+|---|---|
+| GO, Back, STOP, Grand Master, Hazard hold / arm / kill | Triggers: scenes, effects, cue lists, cues, hits, with their places |
+| **Blackout, Blind, Sub GO, Next / Previous Song, Fade and stop, Clear the Selection, Edit Live: Store, Tap the Tempo N, Effect Speed N, Effect Size, Cycle (Timeline)** | **Flash a Group N**, **A Group's Level N**, Spotter Status (fixture groups and spotters are the show's) |
+| The page keys, the page on now | The encoder bank, Virtual Console inputs, channel groups |
+
+- **You never pick where a job is kept** (board Q432): giving a job on a
+  board's map ([The surface map](#the-surface-map)) keeps it where its kind
+  says, and the map says it: *F6 · Blackout · this computer*, *Loop · Blind ·
+  this show* -- in the control's tooltip, the click's menu and the table's
+  **Kept** column.
+- **A board brings its own.** The first time a board is plugged in here its
+  type's console keys are learned for this computer, from its profile: the
+  iCON P1-M's and the X-Touch's F1-F8. Plugged in while a show runs in
+  Operate, it gets them when the show is back in Design: a key never takes
+  on a job mid-show. A key the open show already uses -- a trigger, a
+  Virtual Console widget, a speed master's or channel group's input, the
+  encoder bank, the show's Grand Master input -- is left to it, and the
+  board's Board Log names it. A show being opened is read whole first (its
+  Virtual Console too) before its boards are given their keys; a board given
+  its keys before the first show opened (the app's start) leaves off, for
+  that show only, any key the show turns out to use, named the same way; the
+  key stays this computer's and works in a show where it is free. No console
+  key acts while the app starts, until the show is open. A key cleared afterwards stays cleared. A new show is given no console job (board Q434); its group
+  strips are still the show's.
+- **Each board its own.** Two boards may each have a Blackout key; giving a
+  job to a key moves that job from another key of the same board.
+- **Never on a protected key.** A console job is refused on a STOP or a
+  hazard key, the board's Shift, a key of its stop chord, a page key, the
+  show's emergency stop and the show's Grand Master input, each with the
+  reason. **Page keys win in Design; console keys win in Operate**, with
+  Edit Live on or off (the other page keys still page; a key never goes
+  dead mid-show). In Design a page set that makes a console key a page key, or a desk
+  file imported with one there, keeps the job but turns it off on that key
+  there -- it never fires, and Desk Roles, Show Review and the Board Log say
+  *this key is a page key now*; back in Design from Operate the footer says
+  which keys went off. In Operate the key is the console key and keeps
+  working, and a page set that would land a page key on a live console key
+  is refused (*F6 is Blackout on this computer: change page sets in
+  Design.*). A page key is never given to a console key: give it **No job**
+  first. Given on GO's, Back's or
+  the Grand Master's control, that role gives it up (one job per control;
+  Undo brings it back). Fade and stop and Clear the Selection still take
+  Shift; a board without one can't have them.
+- **The desk wins its keys.** A console key is static: no Virtual Console
+  widget, show Grand Master input, channel group, speed master or encoder
+  bank hears it.
+- **The show's PIN guards them** (board Q436), as every desk change: at
+  Student level giving, clearing or moving a console key asks for it.
+- **Desk Roles** lists them under **Console keys**, one fold per board
+  (*Console Keys on iCON P1-M (8)*), each key with its job, where it stands
+  and **Clear**. **Export…** / **Import…** carry them (the *.qlcdesk* file's
+  version 2; a version 1 file from an older build sets the roles only and
+  leaves the console keys as they are).
+
+**An older show that keeps console jobs.** A show set up before this
+version may keep its own Blackout, Blind or Sub GO on a board's keys. Until
+they are moved:
+
+| The show's console job is on a key where this computer has... | It does |
+|---|---|
+| **the same job** | nothing extra: one press, one Blackout (this computer's). Not listed. |
+| **another job or a role** | nothing here: kept in the show, listed under **Who has it now** as *blocked on this computer*. |
+| **nothing** | its job, as the show's (it says *this show* on the map). |
+
+When such a show opens it asks (board Q433), **Move Console Jobs to This
+Computer?**:
+
+- **Move** -- each job goes to this computer, on the same key of the same
+  board, and leaves the show (this computer's copy is live first, so a key
+  never goes dead for a moment). A job this computer can't take (a
+  protected key, another job of its own there) stays in the show, named.
+  A key the show also uses for another trigger, at any place (F6 its
+  Blackout everywhere and a cue's GO in Song 2), or that a Virtual Console
+  widget or another of its listeners hears, stays the show's too (named): moved,
+  the computer's Blackout would have the key alone in Song 2. The show file
+  changes only when you save it. **Undo** in the next window (or **Undo the
+  Move** in Desk Roles) puts it back in one step, and takes off only what
+  the Move gave this computer: a console key you gave since stays. With a
+  PIN set, it is asked first.
+- **Not Now** -- nothing changes; asked again the next time the show opens.
+- **Never for This Show** -- nothing changes, and this computer does not ask
+  again for that file.
+
+A computer key's job (*F5 is Sub GO*) stays the show's. The question comes
+only in Design, never while a show runs in Operate.
 
 ## The surface map
 
@@ -602,6 +813,13 @@ a click opens its map.
 
 ### What a control can do
 
+Each job below is kept where its kind says ([Console keys](#console-keys-this-computers-in-every-show)):
+GO, Back, STOP, the Grand Master and the console jobs -- Sub GO, Next /
+Previous Song, Tap, Blind, Edit Live: Store, Blackout, Fade and Stop, Clear
+the Selection, Cycle, Effect Speed and Effect Size -- are **this computer's**,
+in every show; Jump to Cue, Flash a Group, A Group's Level and Spotter
+Status are **this show's**.
+
 | On a key | What a press does | Its lamp |
 |---|---|---|
 | **GO**, **Back** | GO or Back on the Run tab's list (this computer's desk). | Ready while there is a cue to play. |
@@ -609,7 +827,7 @@ a click opens its map.
 | **Sub GO** | Sub GO on the Run tab's list: the next sub-cue of the cue playing. | Ready while the cue playing has sub-cues. |
 | **Next Song**, **Previous Song** | The next (or previous) song's first cue is put on standby in the Run tab's list. Nothing plays until GO. | Dark when there is no song that way. |
 | **Jump to Cue ▸ N** | GO cue N of the Run tab's list. | Ready while it can play. |
-| **Flash a Group ▸ N** | While held, the group's lights are at full (the dimmer, or red, green, blue and white). Let go, they are back. | Bright while held. |
+| **Flash a Group ▸ N** | While held, the group's lights are at full (the dimmer, or red, green, blue and white). Let go, they are back. It may work in one place only -- a song, a cue, a list -- set in the Control Map table's **Works**, so pad 5 can flash the truss in song 2 and the floor in song 3 ([Where a trigger works](#where-a-trigger-works)). | Bright while held; dark where it does not work now. |
 | **Tap the Tempo ▸ N** | Taps speed master N: its tempo from your last taps. | Ready. |
 | **Blind** | The toolbar's **Blind** button: a mute in Design, the Blind view in Operate. One press on, the next off. | Bright while Blind is on. |
 | **Spotter Status ▸ N** | Nothing: a lamp only. The pad shows spotter N's state in a colour and a blink ([Spotter status on a board](#spotter-status-on-a-board)). A press only names the spotter and the state in the footer; it never holds, arms or kills. Works in Design and in Operate. | NO PHONE, SAFE, STANDBY, READY, REFUSED, FIRING, CUT or ARMED. |
@@ -628,6 +846,13 @@ a click opens its map.
 
 A knob or encoder turns what the page says, unless you make it the Grand
 Master.
+
+**Only the show's jobs have a place.** **Flash a Group** is about the show,
+so it may work in one song, cue or list (its **Works**). Every other job is
+the console's -- Sub GO, Next and Previous Song, Blind, Blackout, Fade and
+stop, Clear the Selection, Edit Live: Store, Tap the Tempo, the effect
+faders, pages -- and works everywhere, always: a Blackout that works in one
+song only would be a trap. Their **Works** offers only *Everywhere*.
 
 **A Grand Master on a button or an endless encoder is not used.** A show
 saved with its Grand Master's input on one loads without it. This computer's
@@ -693,6 +918,15 @@ steps **on and off** only, never colour or a dim level: **FIRING is the only
 steady light**; NO PHONE is dark; every other state blinks, and some share
 a blink (READY and REFUSED, and a NO PHONE that a call needs, flash alike).
 Press the pad to read its state in the footer or its tooltip. A pad whose spotter is gone from the list is dark.
+
+**The iCON P1-M writes the words on its screen.** On the P1-M the spotters
+go on its touchscreen's **Spotters page**, the page its **green** layer key
+brings up: each panel says the spotter's **name** on its first line and the
+**state word** on its second (*SL pyro* / *READY*), and the panel's light is
+**off** (NO PHONE, SAFE, CUT: nothing needed), **flashing** (STANDBY,
+REFUSED, and NO PHONE when a call needs them: a hand is needed) or **on**
+(READY, FIRING, ARMED: holding or out). The words carry the state, so no
+colour is needed. See [The Spotters page](#the-spotters-page-the-p1-ms-green-layer).
 
 ### A stop is never one control
 
@@ -993,9 +1227,10 @@ wheel, one row of transport keys and, beside each fader, a small stack of
 **U2**), a touchscreen of sixteen panels (4 x 4), the **channel** and
 **bank** keys, **Flip**, **Lock**, the automation row, **Master**, and
 Move, jog and Zoom clusters; its Connections map draws them all, in that
-order. The board has **no Shift key and no TRACK key**: its screen's first
-row is blank panels and **F1**-**F8** are panels on the touchscreen, up only
-on one iMap layer. So qlcconsole uses two of its hard keys instead:
+order. The board has **no Shift key and no TRACK key**: on its screen's
+orange page the first row is blank panels and **F1**-**F8** are panels on the
+touchscreen, up only on that iMap layer (the green page is the [Spotters
+page](#the-spotters-page-the-p1-ms-green-layer)). So qlcconsole uses two of its hard keys instead:
 **LATCH** (the automation row, right end of its first row) is the board's
 **Shift** and **FLIP** (beside Lock) is its **Timeline key**. It speaks Mackie Control; qlcconsole uses that, not HUI. Its
 USB MIDI has four ports, **iCON P1-M Port 1** to **Port 4**: it is set up on
@@ -1159,7 +1394,66 @@ line (the note it sent), then tell us the number. The scribble strip message is 
 00 66 14 12 00`, 8 names of 7 characters, `F7`). Of the four ports, iCON's
 manual and its iMap notes give Port 1 to the DAW layer; for its sibling
 boards the other ports are the second and third DAW layers and iMap's own
-(Port 4). qlcconsole uses Port 1 only.
+(Port 4). qlcconsole uses Port 1 for the keys, faders and lights, and Port 4
+only to write the Spotters page's labels (below).
+
+### The Spotters page (the P1-M's green layer)
+
+The P1-M's touchscreen shows one of five pages of sixteen panels, picked by
+its layer keys (blue, **green**, orange, U1, U2); **F1**-**F8** are on the
+orange page. When the show's spotters are on the board, qlcconsole makes the
+**green** page the **Spotters page** and writes its labels itself:
+
+```
+| SL pyro | SR pyro |  Flame  | Confetti|   line 1: the spotter's name
+|  READY  | STANDBY |  SAFE   |NO PHONE |   line 2: the state word
+|   LSO   |   ...   |         |         |   Green 1-12: spotters 1-12
+|  ARMED  |         |         |         |
+|  READY  |  ...    |         |         |   Green 13: how many are READY;
+| 3 of 5  |         |         |         |   Green 14-16: spotters 13-15
+```
+
+- **Put the Spotters on This Board** (under its map in **File ▸ Control
+  Surfaces…**) puts spotter 1 on **Green 1**, spotter 2 on **Green 2** and on,
+  skipping a panel that has another job or is this computer's Hazard hold,
+  arm or kill key. The map draws Green 1-4 and 14-16 in the screen's top and
+  bottom rows and Green 5-12 on the F1-F8 panels (*F1 / Green 5*): the same
+  glass, another page. On the P1-M a Spotter Status job goes on the Spotters
+  page only: anywhere else there would be no words, and the menu says so.
+- A panel's two lines are at most **8 characters** each: a longer name is
+  cut (*SR pyrotechnics* shows *SR pyrot*), accents are dropped (*José*
+  shows *Jose*). Name spotters so the first eight letters tell them apart.
+- **It puts iMap's Logic mode on the board.** A label write is iMap's whole
+  layout write: it gives every key and panel the job iCON's factory
+  **Logic** mode gives it, with only the green page's words changed. So the
+  P1-M must be in **Logic** mode on **DAW 1** (the mode qlcconsole's map of
+  the board is drawn for); a custom iMap layout on the board is replaced
+  until the board is switched off.
+- **Two P1-Ms** each get their own Spotters page: the labels go to the
+  Port 4 of the same board as the Port 1 that is patched.
+- **When it is written.** On the first spotter put on the board, every time
+  the P1-M is plugged in or powered on (it forgets the labels when it is
+  switched off), when a show is opened, and whenever a name or a state on
+  the page changes, **at most twice a second**: the panel's light carries
+  the fast part. A write is iMap's own message to the screen, sent over the
+  board's **Port 4** at iMap's pace (a message every 10 ms, about a fifth of
+  a second for the whole screen); every panel keeps the note iMap's Logic
+  mode gives it, so every other key and F1-F8 work as before. The Board Log
+  says *Screen labels: the Spotters page (Green) written to iCON P1-M Port 4*.
+- **When it is not.** With no spotter on the board nothing is written and
+  iMap's own labels stay. Taking the last spotter off writes iMap's labels
+  back once. A P1-M whose **Port 4** the computer does not list is not
+  written (the lights still work). A write that stops halfway (the board
+  unplugged, re-patched, or the app quit) is always ended properly while the
+  port is there, so the screen is never left mid-write; the Board Log says
+  so. After every write all the board's lights are sent again.
+- **It only shows.** A Spotters panel does nothing when pressed but put the
+  spotter's name and state in the footer: it never holds, arms, fires or
+  kills. The writer only sends to the screen; it never sends a key press,
+  never reads an answer, and never waits for the board, so the faders and
+  keys answer as fast as ever while it writes.
+- Whether a label's style byte also colours the panel is not known yet: the
+  words alone carry the state.
 
 ## The Behringer X-Touch
 
@@ -1332,9 +1626,11 @@ knobs.
   a press that becomes the stop never switches the page). After a stop, one
   press of **GO** releases it. A STOP you learn on another key is refused
   alone the same way: the chord is always the stop. On the map and on
-  printed key labels **X10** reads *X9+STOP*. A trigger you give **X9** or
-  **X10** in a show fires when you let the key go, and never as half of the
-  stop. A key held more than 3 seconds no longer counts as half of the
+  printed key labels **X10** reads *X9+STOP*. **X9** and **X10** take no show
+  trigger (rule 12): Assign to Control… refuses them, and one a show file
+  has there never fires -- not when you let the key go, never as half of the
+  stop -- and the footer says *… is part of the MaizeDMX's stop (X10 + X9
+  together): a trigger there never fires.* A key held more than 3 seconds no longer counts as half of the
   chord: pressing the other key then does nothing (no stop, and neither
   key's own job), and the footer says *MaizeDMX: press X10 and X9 together
   to stop.* Let go and press the two together.
@@ -1610,15 +1906,34 @@ changed later in the **Works** column of the Control Map table:
 | Works | Armed while |
 |---|---|
 | **In cue 2.3 …** | that cue is the live cue of its list (the GO that leaves it disarms it) |
+| **In song 2 Everybody Scream** | the live cue of its list is one of the song's cues -- never while the song is left out tonight (the running order), not even after a jump into it |
 | **In cue list Act 1** | that list runs, or it is the current production's main list and nothing of that production runs |
 | **In production …** | that production is current (or none is) |
 | **Everywhere** | always -- what every trigger was before places, and what every older show loads as |
 
 This is the hits' own rule: a trigger in cue 2.3 is armed exactly when a
 hit living under cue 2.3 is. In **Design** a place is also armed while you
-are looking at it: the cue selected in the Show Tree, or the list selected
-there or chosen in the Run tab. The Operate / Design rules above still
-apply on top.
+are looking at it: the cue selected in the Show Tree, the song's header (or
+a cue of the song) selected, the Run tab's list standing by in the song,
+or the list selected there or chosen in the Run tab. The Operate / Design
+rules above still apply on top.
+
+**A bank of pads per song** *(song places come in a later build: this one
+never offers them, and keeps a show's song triggers and song hits as they
+came -- never fired, saved back unchanged, a trigger listed in the Control
+Map table as "song places come in a later build").* A song (a section of a list, under a
+numbering scheme or started by hand: [Songs and
+sections](show-tree.md#songs-and-sections)) is offered in **Works**
+between the cue and its list. Learn pads 1-8 on song 2's hits *In song 2*
+and pads 1-8 again on song 3's *In song 3*: when the next song starts the
+pads are its, with no paging, and dark in a song that has none. A hit can
+live in a song too (drag it onto the song's header), and then its
+trigger is offered the song and its cues. Renumber the song (2 → 4) and
+its triggers and hits go with it -- a trigger keeps *which song*, not its
+number, so a new song 2 is never the old one's. A song that goes (its
+cues deleted, the Numbering scheme changed) sends its hits to its list and
+holds its triggers: kept, never armed, said in Triggers by place, and armed
+again only if that song comes back.
 
 **Assign to Control… offers the place.** From a hit's right-click it starts
 at the hit's own place, and a hit is offered only its own place and the
@@ -1636,7 +1951,7 @@ now. Learned from a scene or effect in Build it starts at Everywhere. Under the 
 **Several triggers on one control.**
 
 - At **different places**, the **narrowest armed** one fires: cue, then
-  cue list, then production, then everywhere. Learn says so in that line,
+  song, then cue list, then production, then everywhere. Learn says so in that line,
   and Learn does not refuse it. Two places of one kind live at once (two
   running lists, two cues of two lists) never step through each other:
   the one in the Run tab's list fires, else the first in the table.
@@ -1653,6 +1968,10 @@ now. Learned from a scene or effect in Build it starts at Everywhere. Under the 
   control again to replace it or step through them.
 - Another listener (a VC widget, the encoder bank, a master, the PMJ) is
   refused whatever the place: those listen everywhere.
+- **A show list's GO or Back is never shadowed** (rule 11): a narrower
+  trigger on its control is refused whatever the place, with no Step
+  Through Them; one a file has anyway never fires (**Its light** *Dark
+  (kept: the GO on this control has it)*).
 
 **Letting go.** A trigger whose place is no longer live can still stop
 what it started (a Toggle press, a Momentary release): only a start is held
@@ -1678,6 +1997,25 @@ is kept, saved back exactly as it came, and never fires here: **Works**
 says *In a place from a newer version*, **Its light** *Dark (place from a
 newer version)*, and Triggers by place says so. Choose a place in Works
 to use it here.
+
+**A trigger from a newer version.** A later qlcconsole may write a trigger
+this one can't run at all (a fader riding a layer or an effect). It is
+listed at the bottom of the Control Map table as *… from a newer version:
+kept, not used here*, never fires, and is saved back exactly as it came,
+so opening and saving the show here never loses it. **Remove** takes it
+out. A trigger this version knows but with something a newer one added
+(*Ride="Level"*) is kept the same way and never fires: run as a plain
+trigger it would do the wrong thing. (The emergency stop always stays
+armed.) Its control stays its own: Assign to Control… refuses it until the
+kept trigger is removed.
+
+**Controls here.** The Show Tree's page of a cue, a song and a cue list
+has a **Controls here** line: each control that works there (*Key · F5 ·
+Scene: Stab*), one at a place around it said so (*Pad 5 · Flash Truss
+(song)*), and a control's everywhere trigger that a narrower one takes
+over here (*Key · F6 · Scene: Warm (everywhere, except here)*). Click one
+to open it in **File ▸ Control Surfaces… ▸ Control Map**. Nothing is
+edited there; **Assign to Control…** stays on the right-click.
 
 **Lights and the hub follow what is armed now.** A control's light is the
 one of the trigger that would fire: when the GO leaves cue 2.3, a control
@@ -1839,7 +2177,8 @@ APC64's display). It goes on the universe it had on this computer last time
 when that one is free, else on the first free universe (a new one when
 none is). A notice says so, *Akai APC40 mkII ready on universe 5*, with
 **Undo**: Undo lets it go, and it is not set up by itself again on this
-computer until you patch it by hand. The desk roles that set-up gave the
+computer until you patch it by hand. Its console keys (the P1-M's F1-F8) are this computer's from then on, in
+every show ([Console keys](#console-keys-this-computers-in-every-show)). The desk roles that set-up gave the
 board (GO, Back, STOP, Grand Master) go with it, so the Desk chip never
 asks you to patch a board you just undid; a role you bound by hand stays, and a role that set-up took over from another
 board goes back to it. Roles seeded in an earlier session of the app are not
@@ -1970,6 +2309,13 @@ leaves it and asks again the next time it is plugged in; **Never for This
 Board** is remembered on this computer (File ▸ Control Surfaces…, its row,
 still sets it up). **Control Surfaces…** in the same window opens that list. A board this computer has seen sets itself up as
 before.
+
+Only a board that is plugged in now is asked about or set up. A board
+macOS remembers from before but that is unplugged, a port another program's
+test made under a board's name, and the computer's own keyboard, trackpad
+and sensors are never offered: if the window names a board that is not
+plugged in, the board's **Board Log** (*Port here: …*) says when the
+computer listed it.
 
 **A DAW on the same computer.** A board that speaks Mackie Control, HUI or
 the FaderPort's own protocol (the P1-M, the X-Touch family, the FaderPort)
@@ -2283,6 +2629,47 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
    check that a ready pad is dark and a running one is bright. Say which it
    was in a bug report: it decides whether the APC gets the dim light by default.
 
+**A pad bank per song, a GO never shadowed, Shift kept (ctlmap-3)**
+
+*Song places come in a later build: skip steps 1 to 3 on this one.*
+
+Start with a show whose production's **Numbering** is **Show.Part.Iteration**
+and whose cue list (the Run tab's) has cues **1.0.1**, **2.0.1**, **2.0.2**
+and **3.0.1**, two hits in its Hits section (*Stab* and *Wash*), in Design,
+the APC40 mkII plugged in.
+
+1. **A pad in one song.** In the Show Tree drag the hit *Stab* onto the
+   header row **2**. *Expect:* it shows under **2** in a **Hits** row, and
+   its page says *While the song is on stage: it lives in song 2*.
+   Right-click it ▸ **Assign to Control…** and press **Clip 1-1** (top left
+   pad). *Expect:* **Works** reads *In song 2* and offers *In cue 2.0.1 …*,
+   *In cue 2.0.2 …* and nothing wider. Press **OK**.
+2. **It follows the songs.** Switch to Operate. Press **PLAY** (GO) once:
+   cue 1.0.1 plays. *Expect:* **Clip 1-1** is dark; press it: nothing
+   fires and the footer says *Its place is not live.* Press **PLAY**:
+   2.0.1 plays. *Expect:* **Clip 1-1** lights; press it: *Stab* fires (press
+   again to let it go). Press **PLAY** twice (3.0.1). *Expect:* the pad is
+   dark again.
+3. **Controls here.** Switch to Design, select the header row **2**.
+   *Expect:* its page has a **Controls here** line naming the pad (**Clip
+   1-1**) and *Hit: Stab*. Select cue **1.0.1**: *Expect:* no such line.
+   Click it. *Expect:* **File ▸ Control Surfaces… ▸ Control Map** opens with
+   that row selected.
+4. **A GO is never shadowed.** In the Show Tree right-click the cue list
+   ▸ **Assign to Control…** and press **Clip 2-1**; leave **Works** at
+   *Everywhere*, **OK**. Right-click cue **2.0.1** ▸ **Assign to
+   Control…** and press **Clip 2-1** again. *Expect:* refused, the box says
+   *… is GO of … everywhere. A control that GOes can't also do something
+   else in one cue, song or list*; there is no **Move It Here** and no
+   **Step Through Them**, and **OK** is greyed. **Cancel**.
+5. **Shift is the board's.** Right-click the hit *Wash* ▸ **Assign to
+   Control…** and press the board's **Shift** (bottom right, beside
+   **Bank**). *Expect:* refused: *That is the APC40 mkII's Shift: … Pick
+   another key.*, no **Move It Here**. Press **Clip 1-2** instead.
+   *Expect:* taken. **OK**. Hold **Shift** and press **STOP ALL CLIPS** in
+   Operate while *Wash* is on. *Expect:* ALL OFF, and *Wash* never fired on
+   the Shift press.
+
 ### Akai APC64
 
 1. Plug in the **APC64**. *Expect:* *Akai APC64 ready on universe N*; its
@@ -2384,6 +2771,71 @@ and **LSO**'s phone with their QRs.
 9. Go back to Design (the footer's mode switch). *Expect:* the pads keep
    showing their states.
 10. This board's pulse and blink channels are the least checked of the two: if a pad shows the colour but does not pulse or blink (STANDBY, NO PHONE with a call out, ARMED), **▾ ▸ Board Log…**, **Copy** the log and attach it to a bug report. Steady colours with no pulse are still readable: the footer says the word when you press the pad.
+
+### Spotter status on a board: iCON P1-M
+
+Needs the P1-M alone (no other board), on USB, in iCON iMap's **Logic** mode
+on **DAW 1** (the console writes that layout to it with the labels), and a phone for each spotter. Needs a show with spotters: in
+**File ▸ Show Settings ▸ Hazards** add **SL pyro** and **LSO**, give a CO2
+jet (a Burst hazard fired by a cue) to **SL pyro** and a hazer (a Running
+hazard) to **LSO**, tick **Spotters use their phones** and press **Apply**
+(it needs a show PIN). Pair **SL pyro**'s phone and **LSO**'s phone with
+their QRs.
+
+1. Plug in the **P1-M**. Open **File ▸ Control Surfaces…**, pick **iCON
+   P1-M** in the list and press **Put the Spotters on This Board** under its
+   map. *Expect:* a tip *Put 2 spotters on this board: Green 1, Green 2*;
+   the map shows *Spotter status: SL pyro* on the top-left screen panel and
+   *Spotter status: LSO* on the one right of it.
+2. Press the **green** layer key on the P1-M (left of the touchscreen,
+   second from the top). *Expect:* within a second the screen's top-left
+   panel says **SL pyro** over **NO PHONE**, the next one **LSO** over **NO
+   PHONE**, the bottom-left panel **READY** over **0 of 2**, and the other
+   twelve panels are blank; both spotters' panels are **dark**.
+3. Press the **orange** layer key. *Expect:* the panels say **F1** to **F8**
+   as before; press **F1** (Sub GO in a show with sub-cues). *Expect:* it
+   does what it did before this build. Press the **green** key again.
+4. Open **SL pyro**'s spotter page on their phone (it pairs from the QR).
+   *Expect:* within two seconds **SL pyro**'s panel says **SAFE** and stays
+   dark.
+5. Press **SL pyro**'s panel on the screen. *Expect:* the footer says *SL
+   pyro: SAFE*; the hazard chip in the footer still says DISARMED and the
+   phone's HOLD button is unchanged.
+6. Go to Operate (the footer's mode switch) and press **GO** until the call
+   for the CO2 jet's cue is out (the footer says *Call CO2 jet: STANDBY*).
+   *Expect:* **SL pyro**'s panel says **STANDBY** and its light **flashes**.
+7. Press and hold **HOLD** on **SL pyro**'s phone. *Expect:* **READY**, the
+   light **on**, and the bottom-left panel **1 of 2**. Press **GO** on the
+   console. *Expect:* **FIRING**, light on, while you hold. Lift your finger.
+   *Expect:* **CUT**, light off.
+8. Press **ARM** on the **LSO**'s phone. *Expect:* the **LSO**'s panel says
+   **ARMED**, light on. Tap **ARM** again on the phone. *Expect:* **SAFE**.
+9. In **File ▸ Show Settings ▸ Hazards** rename **SL pyro** to **SL CO2** and
+   press **Apply**. *Expect:* within a second the panel says **SL CO2**.
+10. Switch the P1-M off and on again (its power switch, or unplug its USB
+    cable for five seconds and plug it back), then press its **green** key.
+    *Expect:* within two seconds the panels say the spotters' names and
+    states again (the board forgets them at power-off; the console writes
+    them again).
+11. Watch the screen while a label changes (step 9 again, back to **SL
+    pyro**). *Note for the bug report:* whether the whole screen flickers or
+    jumps to another page, and whether any panel's colour changes with its
+    words (the style byte's colour is not known yet).
+12. Make the labels change fast: on **SL pyro**'s phone press and lift
+    **HOLD** quickly, again and again, for ten seconds, and meanwhile hold
+    **STOP + RECORD** on the P1-M and move faders 1 and 2. *Expect:* the stop
+    happens at once (the footer says *P1-M: stopped. PLAY releases the
+    stop.*), the faders move their groups with no lag, and the panel ends on
+    the state the phone is in. Press **PLAY** to release the stop.
+13. Press and lift **HOLD** again and, within a second, quit qlcconsole
+    (**⌘Q**). Then press keys and panels on the P1-M. *Expect:* the board
+    answers its keys as normal (no frozen screen); restart qlcconsole and
+    open the show: the panels say the names and states again within two
+    seconds.
+14. Under the map press **Undo** once (both spotter jobs go). *Expect:*
+    the green page's panels say iMap's own labels again (*MIDI Tracks*,
+    *Inputs*, …). If a label never appears: **▾ ▸ Board Log…**, look for a
+    *Screen labels:* line, **Copy** the log and attach it to a bug report.
 
 ### Akai APC mini mk2
 

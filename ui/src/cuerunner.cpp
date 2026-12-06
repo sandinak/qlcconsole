@@ -50,6 +50,7 @@
 #include "showtreecontroller.h"
 #include "timecodesource.h"
 #include "timecodecues.h"
+#include "timelinecues.h"
 #include "chaserrunner.h"
 #include "focuscallsdialog.h"
 #include "venuecorrections.h"
@@ -595,10 +596,13 @@ void CueRunner::makeTree()
     m_tree->setHeaderLabels({ QString(), tr("Cue"), tr("Name"), tr("Timing"), tr("Note"), tr("Calls") });
     /* Crew calls (docs/design/CREW_CALLS.md): who is called in each cue,
        and on the NEXT cue whether each stood by. Only with crew stations. */
-    m_tree->headerItem()->setToolTip(ColCalls, tr("Crew calls in this cue. On the NEXT cue: ✓ standing by (the "
+    m_tree->headerItem()->setToolTip(ColCalls, tr("Crew calls in this cue. On the NEXT cue: ✓ = standing by (the "
                                                   "station acknowledged on its phone), no ack, or no phone. "
                                                   "A missing ack never holds GO."));
     m_tree->setColumnHidden(ColCalls, m_doc->crewCalls() == nullptr || m_doc->crewCalls()->isEmpty());
+    // Its whole words, however narrow the window: the name column gives way (UX-36).
+    m_tree->header()->setStretchLastSection(false);     // the Name column takes the room, not Calls
+    m_tree->header()->setSectionResizeMode(ColCalls, QHeaderView::ResizeToContents);
     m_tree->setRootIsDecorated(true);
     m_tree->setUniformRowHeights(true);
     m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -2085,6 +2089,13 @@ void CueRunner::rebuildTree()
                 timing << tr("follow %1").arg(seconds(c.hold));
             if (list->followTimecode && c.timecode >= 0 && !c.skip)
                 timing << tr("at %1").arg(TimecodeCues::format(c.timecode, tcFps));
+            if (c.timelineAction != TimelineAction::None && m_doc->timelineCues() != nullptr)
+            {
+                QString what = m_doc->timelineCues()->describe(c);
+                if (!what.isEmpty())
+                    what[0] = what.at(0).toLower();
+                timing << what;
+            }
             QTreeWidgetItem *item = sectionItem != nullptr ? new QTreeWidgetItem(sectionItem)
                                                            : new QTreeWidgetItem(m_tree);
             row(item, p, -1, st->cueNumber(*list, i), c.name, timing.join(QStringLiteral(" · ")), c.note);
@@ -2155,7 +2166,7 @@ QString CueRunner::callsText(quint32 cueId, bool isNext) const
         if (name.isEmpty())
             continue;       // a station removed since: shown nowhere
         if (crew->acknowledged(c.station, cueId))
-            parts << (isNext ? tr("%1 ✓ standing by").arg(name) : tr("%1 ✓").arg(name));
+            parts << tr("%1 ✓").arg(name);    // short: the column stays narrow (UX-36)
         else if (isNext && !crew->hasPhone(c.station))
             parts << tr("%1 — no phone").arg(name);
         else if (isNext)
@@ -2225,7 +2236,11 @@ void CueRunner::updateStates()
         QString nextText;
         QString tcCue;
         qint32 tcMs = 0;
-        if (ch != nullptr && src != nullptr && m_doc->timecodeCues()->next(ch->id(), &tcCue, &tcMs))
+        /* A list on the Show timeline: the hand-off -- the timeline's place
+           and its next timed cue while it plays, else waiting for GO. */
+        if (ch != nullptr && m_doc->timelineCues() != nullptr && m_doc->timelineCues()->follows(ch->id()))
+            nextText = m_doc->timelineCues()->handOffText(ch->id());
+        else if (ch != nullptr && src != nullptr && m_doc->timecodeCues()->next(ch->id(), &tcCue, &tcMs))
         {
             const int fps = src->fps();
             const qint64 left = qint64(tcMs) - qint64(src->positionMs());
@@ -2326,7 +2341,10 @@ void CueRunner::updateStates()
                 const quint32 rowCue = sub < 0 ? st->cueOfStep(lid, step, -1) : invalidId();
                 const QString calls = callsText(rowCue, sub < 0 && step == standby);
                 if (item->text(ColCalls) != calls)
+                {
                     item->setText(ColCalls, calls);
+                    item->setToolTip(ColCalls, calls);
+                }
                 if (item->foreground(ColCalls) != (done ? grey : normal))
                     item->setForeground(ColCalls, done ? grey : normal);
             }

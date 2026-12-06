@@ -174,9 +174,47 @@ namespace ShowTree
      *  of the tree, armed always; List -- under a cue list, armed while it
      *  runs (or, nothing of its production running, while it is the
      *  current production's main list); Cue -- under a cue or sub-cue,
-     *  armed while that cue is live. In this order, from the widest: the
-     *  most specific armed hit of a VC button is the one it fires. */
-    enum class HitScope { Global, Production, List, Cue };
+     *  armed while that cue is live; Section -- under a song of a cue list
+     *  (board Q422: Cue::scopeOf the list, Cue::scopeKey the song's
+     *  sectionId()), armed while the live cue of that list is in it. From
+     *  the widest: Global, Production, List, Section, Cue (hitScopeRank():
+     *  Section was added last, so the enum's own order is not the rank);
+     *  the most specific armed hit of a VC button is the one it fires. */
+    enum class HitScope { Global, Production, List, Cue, Section };
+    /** The one switch for song places (board Q422; ctlmap-3 A1): off in
+     *  this build. A song's place is never offered (Works, Assign to
+     *  Control…, the Show Tree's drops and + Hit); a trigger or a hit a file
+     *  has at a song is kept as it came, never armed, and saved back
+     *  unchanged -- no fix-up touches it. Songs come in a later build. */
+    constexpr bool songPlaces() { return false; }
+    /** How narrow a hit's place is: Global 0, Production 1, List 2,
+     *  Section 3, Cue 4 (a higher one wins). */
+    inline int hitScopeRank(HitScope scope)
+    {
+        switch (scope)
+        {
+        case HitScope::Global: return 0;
+        case HitScope::Production: return 1;
+        case HitScope::List: return 2;
+        case HitScope::Section: return 3;
+        case HitScope::Cue: return 4;
+        }
+        return 0;
+    }
+    /** Where a cue list that follows timecode takes its time from
+     *  (CueList::timecodeClock): the incoming timecode (MTC, Art-Net
+     *  timecode, LTC), or the Show timeline playing in this console --
+     *  its playhead is the time (TimelineCues). */
+    enum class TimecodeClock { Incoming, Timeline };
+    /** What a cue does to the Show timeline when it goes on
+     *  (Cue::timelineAction, TimelineCues): plays it (from a marker, a
+     *  song or a time), stops it, or moves its playhead to a marker and
+     *  keeps playing. */
+    enum class TimelineAction { None, Play, Stop, Jump };
+    /** "Play", "Stop", "Jump" (empty for None), as saved and typed. */
+    QLC_ENGINE_EXPORT QString timelineActionName(TimelineAction action);
+    /** The saved name back; None for anything else (an unknown word). */
+    QLC_ENGINE_EXPORT TimelineAction timelineActionFromName(const QString &name);
 
     /** Whether the planner moves dark heads in black into a cue: never when
      *  the cue says "Don't move in black into this cue" (@a cueOff), else
@@ -330,6 +368,9 @@ namespace ShowTree
          *  is in its production's Hits section, firing at any time. */
         HitScope scope = HitScope::Production;
         quint32 scopeOf = 0xFFFFFFFF;
+        /** Section (Q422): the song's sectionId() in list @a scopeOf ("2",
+         *  "200", "#<head cue id>"). Saved as ScopeKey=. */
+        QString scopeKey;
         /** A sub-cue (P6, §3C): it goes on by itself @a wait ms after the
          *  sub-cue before it has faded in (Auto-follow, "auto 0.5s"); false:
          *  it waits for Sub GO. The first sub-cue plays with GO. */
@@ -403,6 +444,18 @@ namespace ShowTree
          *  from their section count from it instead, so moving it moves
          *  them. Saved as TimecodeAnchor="1", which an older build ignores. */
         bool tcAnchor = false;
+        /** "Play timeline" / "Stop timeline" / "Jump to marker": done to
+         *  the Show timeline as the cue goes on, however it got there (GO,
+         *  timecode, a jump). @a timelineShow is the Show (invalid: the
+         *  one playing, else the show's only Show); @a timelineAt where it
+         *  plays from (Play: empty is its start) or jumps to (Jump): a
+         *  marker's or song's name, or a time ("1:23", "00:01:23:10").
+         *  This use's, like its number; main cues only. Saved as
+         *  Timeline="Play|Stop|Jump", TimelineShow= and TimelineAt=, which
+         *  an older build ignores (there it is an ordinary cue). */
+        TimelineAction timelineAction = TimelineAction::None;
+        quint32 timelineShow = 0xFFFFFFFF;
+        QString timelineAt;
         /** "Needs work" (Q192): tagged, usually from the stage while walking
          *  the show with the pad, for more work later at the laptop. Only a
          *  mark: nothing plays differently. This use's, like its number.
@@ -423,6 +476,42 @@ namespace ShowTree
         void setLook(const Look &look);
         Layer *layer(quint32 id);
         const Layer *layer(quint32 id) const;
+    };
+    /** A copy of a song's hit with songs off (songPlaces()): a hit of the
+     *  song's cue list instead, so a paste or a duplicate never makes a new
+     *  song place. True when @a c was one (the caller says so, once). */
+    inline bool songHitToList(Cue &c)
+    {
+        if (songPlaces() || c.scope != HitScope::Section)
+            return false;
+        c.scope = HitScope::List;   // scopeOf is the song's list already
+        c.scopeKey.clear();
+        return true;
+    }
+
+    /** A cue placed on a calling script (0.5): the character offsets in
+     *  CallingScript::text where the stage manager calls its standby and its
+     *  GO. Keyed by the cue's id, so a renumber or a move leaves it where it
+     *  is; a deleted cue's anchor is ignored (and not saved). -1: not
+     *  placed. */
+    struct QLC_ENGINE_EXPORT ScriptAnchor
+    {
+        quint32 cue = 0xFFFFFFFF;
+        int go = -1;
+        int standby = -1;
+    };
+
+    /** A calling script: the lyrics or script as plain text and the cues
+     *  placed on it (any cue of the production). Each cue list has one of
+     *  its own (CueList::script). Saved with the show; an older build reads
+     *  the main list's. Empty: no script. */
+    struct QLC_ENGINE_EXPORT CallingScript
+    {
+        QString title;                  //!< where it came from ("Act 1.txt"), or what it is called
+        QString text;                   //!< lines separated by '\n'
+        QList<ScriptAnchor> anchors;
+        bool isEmpty() const { return text.isEmpty() && anchors.isEmpty(); }
+        const ScriptAnchor *anchor(quint32 cue) const;
     };
 
     struct QLC_ENGINE_EXPORT CueList
@@ -456,6 +545,11 @@ namespace ShowTree
          *  themselves when the incoming timecode reaches it (TimecodeCues).
          *  Saved as FollowTimecode="1", which an older build ignores. */
         bool followTimecode = false;
+        /** Where that timecode comes from: the incoming timecode, or the
+         *  Show timeline's playhead. Saved as TimecodeFrom="Timeline",
+         *  which an older build ignores (it follows the incoming timecode
+         *  there, and with none coming in the list waits for GO). */
+        TimecodeClock timecodeClock = TimecodeClock::Incoming;
         /** A cue's sub-cues (P6, §3C, D9, D25): the sub-cues of cue @a subOf
          *  (in another list of the same production) as a list of their own,
          *  as a Looks section is -- so every cue operation works on a
@@ -492,6 +586,13 @@ namespace ShowTree
         /** Plain-text notes on the show (list): its first Notes-pane entry.
          *  Saved as Note=, which an older build ignores. */
         QString note;
+        /** The list's calling script (0.5): a main list and a band list each
+         *  call from a script of their own. A plain cue list only (not a
+         *  Looks section or sub-cues). The main list's is saved as the
+         *  production's <CallingScript>, which an older build reads as the
+         *  production's one script; any other list's inside its <CueList>,
+         *  which an older build skips. */
+        CallingScript script;
 
         int indexOf(quint32 cueId) const;
         Cue *cue(quint32 id);
@@ -505,30 +606,6 @@ namespace ShowTree
         QString id;
         bool skip = false;
         bool operator==(const RunningSong &o) const { return id == o.id && skip == o.skip; }
-    };
-
-    /** A cue placed on the production's calling script (0.5): the character
-     *  offsets in CallingScript::text where the stage manager calls its
-     *  standby and its GO. Keyed by the cue's id, so a renumber or a move
-     *  leaves it where it is; a deleted cue's anchor is ignored (and not
-     *  saved). -1: not placed. */
-    struct QLC_ENGINE_EXPORT ScriptAnchor
-    {
-        quint32 cue = 0xFFFFFFFF;
-        int go = -1;
-        int standby = -1;
-    };
-
-    /** A production's calling script: the lyrics or script as plain text and
-     *  the cues placed on it. Saved with the show; an older build skips it.
-     *  Empty: no script. */
-    struct QLC_ENGINE_EXPORT CallingScript
-    {
-        QString title;                  //!< where it came from ("Act 1.txt"), or what it is called
-        QString text;                   //!< lines separated by '\n'
-        QList<ScriptAnchor> anchors;
-        bool isEmpty() const { return text.isEmpty() && anchors.isEmpty(); }
-        const ScriptAnchor *anchor(quint32 cue) const;
     };
 
     struct QLC_ENGINE_EXPORT Production
@@ -551,14 +628,30 @@ namespace ShowTree
          *  number order. Saved as a RunningOrder element, which an older
          *  build skips. See ShowTree::playOrder(). */
         QList<RunningSong> runningOrder;
-        /** The calling script (0.5), if the production has one. */
-        CallingScript script;
+        /** The calling script of a production that has no cue list to carry
+         *  it (a show saved when a production had one script, before scripts
+         *  were per list, and no list yet). Loading gives it to the main
+         *  list; until then the main list reads it, and the first edit of
+         *  the main list's script moves it there (scriptOf()). */
+        CallingScript listlessScript;
 
         CueList *list(quint32 id);
         const CueList *list(quint32 id) const;
         /** The Looks section (null: the production has none yet). */
         CueList *looks();
         const CueList *looks() const;
+        /** The cue list GO plays: mainList when it is one of its cue lists
+         *  (not the Looks section or sub-cues), else its first cue list.
+         *  Invalid: it has none. */
+        quint32 mainCueList() const;
+        /** Cue list @a listId's calling script (invalid: the main list's;
+         *  with no cue list at all, the production's listlessScript). Null:
+         *  @a listId is not one of its cue lists. The mutable one moves a
+         *  listlessScript into the main list first. */
+        const CallingScript *scriptOf(quint32 listId) const;
+        CallingScript *scriptOf(quint32 listId);
+        /** Whether cue @a cueId is placed on any of its scripts. */
+        bool onScript(quint32 cueId) const;
     };
 
     /** A reusable layer in the Library (Make reusable, P4): a named target

@@ -6,7 +6,7 @@
   <Version>4.14.4</Version>
   <Author>Branson Matheson</Author>
  </Creator>
- <!-- The iCON P1-M in a Mackie Control (MCU) layer of iMap, its DAW port (Port 1). Every number is the Mackie Control protocol's, which the P1-M speaks in that layer: faders 1-8 and the master are pitch bend on MIDI channels 1-9 (both ways: the same message moves the motor), their touch sensors notes 104-112 (0x68-0x70), the V-Pots CC 16-23 (relative: bit 6 the direction, the low bits the steps) and their pushes notes 32-39, Rec/Solo/Mute/Sel notes 0-7 / 8-15 / 16-23 / 24-31, Flip (the mode key) note 50, Latch (the modifier, the P1-M has no Shift key) note 78, Bank and Channel left/right notes 46-49, F1-F8 notes 54-61, Loop (Cycle) 86, Rewind 91, Fast Forward 92, Stop 93, Play 94, Record 95, the jog wheel CC 60. His unit (dink, 2026-11-28): USB 1d03:0807 (bcdDevice 0x0101), class-compliant MIDI, CoreMIDI ports "iCON P1-M Port 1" to "Port 4" both ways; Port 1 is the DAW layer it is matched on, the others are folded under it. Older firmware names its ports with the version (iCON's manual: "iCON P1-M V1.02 Port 1"; Windows "P1-M V1.02"). Its MIDI in the Mackie layer is not yet checked on the unit: docs/features/control-surfaces.md, "The iCON P1-M". -->
+ <!-- The iCON P1-M in a Mackie Control (MCU) layer of iMap, its DAW port (Port 1). Every number is the Mackie Control protocol's, which the P1-M speaks in that layer: faders 1-8 and the master are pitch bend on MIDI channels 1-9 (both ways: the same message moves the motor), their touch sensors notes 104-112 (0x68-0x70), the V-Pots CC 16-23 (relative: bit 6 the direction, the low bits the steps) and their pushes notes 32-39, Rec/Solo/Mute/Sel notes 0-7 / 8-15 / 16-23 / 24-31, Flip (the mode key) note 50, Latch (the modifier, the P1-M has no Shift key) note 78, Bank and Channel left/right notes 46-49, F1-F8 notes 54-61 (the touchscreen's Orange page), the Spotters page (the Green page, hazard workflow H5: qlcconsole writes its labels over Port 4) notes 62-69, 51, 79, 82, 83 and 71-73 as Green 1-12 and 14-16 (Green 13 is note 70, the old SHIFT panel, moved to Latch), Loop (Cycle) 86, Rewind 91, Fast Forward 92, Stop 93, Play 94, Record 95, the jog wheel CC 60. His unit (dink, 2026-11-28): USB 1d03:0807 (bcdDevice 0x0101), class-compliant MIDI, CoreMIDI ports "iCON P1-M Port 1" to "Port 4" both ways; Port 1 is the DAW layer it is matched on, the others are folded under it. Older firmware names its ports with the version (iCON's manual: "iCON P1-M V1.02 Port 1"; Windows "P1-M V1.02"). Its MIDI in the Mackie layer is not yet checked on the unit: docs/features/control-surfaces.md, "The iCON P1-M". -->
  <Manufacturer>iCON</Manufacturer>
  <Model>P1-M</Model>
  <Type>MIDI</Type>
@@ -257,45 +257,58 @@
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
+ <Channel Number="179">
+  <Name>Green 9</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
  <Channel Number="182">
   <Name>F1</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>SubGo</Role>
  </Channel>
  <Channel Number="183">
   <Name>F2</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>PrevSong</Role>
  </Channel>
  <Channel Number="184">
   <Name>F3</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>NextSong</Role>
  </Channel>
  <Channel Number="185">
   <Name>F4</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>Blind</Role>
  </Channel>
  <Channel Number="186">
   <Name>F5</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>EditLiveStore</Role>
  </Channel>
  <Channel Number="187">
   <Name>F6</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>Blackout</Role>
  </Channel>
  <Channel Number="188">
   <Name>F7</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>FadeStop 5</Role>
  </Channel>
  <Channel Number="189">
   <Name>F8</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>ClearSelection</Role>
  </Channel>
  <Channel Number="174">
   <Name>Bank left</Name>
@@ -313,9 +326,79 @@
   <Name>Channel right</Name>
   <Type>Button</Type>
  </Channel>
+ <Channel Number="190">
+  <Name>Green 1</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="191">
+  <Name>Green 2</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="192">
+  <Name>Green 3</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="193">
+  <Name>Green 4</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="194">
+  <Name>Green 5</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="195">
+  <Name>Green 6</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="196">
+  <Name>Green 7</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="197">
+  <Name>Green 8</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="199">
+  <Name>Green 14</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="200">
+  <Name>Green 15</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="201">
+  <Name>Green 16</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
  <Channel Number="206">
   <Name>Latch</Name>
   <Type>Button</Type>
+ </Channel>
+ <Channel Number="207">
+  <Name>Green 10</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="210">
+  <Name>Green 11</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
+ </Channel>
+ <Channel Number="211">
+  <Name>Green 12</Name>
+  <Type>Button</Type>
+  <Feedback LowerValue="0" UpperValue="127"/>
  </Channel>
  <Channel Number="214">
   <Name>Loop</Name>

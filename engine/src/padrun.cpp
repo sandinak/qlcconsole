@@ -83,6 +83,8 @@ PadRun::PadRun(Doc *doc, ProgrammerController *pc, QObject *parent)
                               : tr("Walk ended: the show is in Operate and %1 runs cues.").arg(name));
             }
         });
+        // Into Operate while walking: the walk goes to the cue that runs.
+        connect(m_doc, &Doc::modeChanged, this, &PadRun::queueFollow);
         if (MasterTimer *mt = m_doc->masterTimer())
         {
             connect(mt, &MasterTimer::functionStarted, this, &PadRun::syncHit, Qt::QueuedConnection);
@@ -105,8 +107,22 @@ PadRun::PadRun(Doc *doc, ProgrammerController *pc, QObject *parent)
         });
         // The solo follows the layer walked.
         connect(r, &RefineSession::changed, this, &PadRun::syncSolo);
+        /* In Operate the walk follows the running cue: Focus this cue saw
+           its cue go off (its tick), or a change not kept was kept or let
+           go, and the walk can follow now. */
+        connect(r, &RefineSession::changed, this, &PadRun::queueFollow);
         // The walk's feel for the triggers follows Focus this cue.
         connect(r, &RefineSession::stopped, this, [this]() { updateTriggers(); });
+        /* The pad's View + B takes back the walk's steps, never a note sent
+           from the phone (someone else's): refused, and said. */
+        r->setUndoGuard([this](QString *why) {
+            const ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
+            if (!isWalking() || st == nullptr || !m_phoneNoteStamps.contains(st->undoStamp()))
+                return true;
+            if (why != nullptr)
+                *why = tr("The last step is a note sent from the phone: take it back on the laptop.");
+            return false;
+        });
     }
 }
 
@@ -126,6 +142,16 @@ void PadRun::hookShowControl()
         m_showTreeHooked = true;
         connect(st, &ShowTreeController::hitArmingChanged, this, &PadRun::syncHit);
         connect(st, &ShowTreeController::changed, this, &PadRun::syncHit);
+        /* A list started, stopped or went to another cue (a GO from
+           anywhere): in Operate the walk follows the cue that runs. */
+        connect(st, &ShowTreeController::hitArmingChanged, this, &PadRun::queueFollow);
+    }
+    // A hit assigned to RT, moved or taken off (Q439): what RT fires changes.
+    ControlMap *cm = m_doc != nullptr ? m_doc->controlMap() : nullptr;
+    if (cm != nullptr && !m_controlMapHooked)
+    {
+        m_controlMapHooked = true;
+        connect(cm, &ControlMap::bindingsChanged, this, &PadRun::syncHit);
     }
     ShowControl *sc = m_doc != nullptr ? m_doc->showControl() : nullptr;
     if (sc == nullptr || m_showControlHooked)
@@ -2014,7 +2040,18 @@ QList<quint32> PadRun::allHits() const
 QList<quint32> PadRun::armedHits() const
 {
     const ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
-    return st != nullptr ? st->armedTier(allHits()) : QList<quint32>();
+    if (st == nullptr)
+        return QList<quint32>();
+    /* Hits assigned to RT where the show is now (Q439): those, the
+       narrowest place's (ControlMap::padRtHits(), the one source). None
+       here: the armed hit, as always (the default). */
+    if (const ControlMap *cm = m_doc->controlMap())
+    {
+        const QList<quint32> assigned = cm->padRtHits();
+        if (!assigned.isEmpty())
+            return assigned;
+    }
+    return st->armedTier(allHits());
 }
 
 bool PadRun::fireHit()
@@ -2043,8 +2080,12 @@ bool PadRun::fireHit()
         EffectScriptRunner *esr = m_doc->effectScriptRunner();
         const ShowTree::Cue *c = st->cue(h);
         const QString name = c != nullptr ? c->name : f->name();
-        // A one-shot that has finished and is still on plays again.
-        if (esr != nullptr && esr->oneShotState(f->id()) == 1 && esr->restartOneShots(f->id()))
+        /* A one-shot that has finished and is still on plays again -- not a
+           hit on RT whose place has ended: that pull only lets it go. */
+        bool letGoOnly = false;
+        if (const ControlMap *cm = m_doc->controlMap())
+            cm->padRtHits(&letGoOnly);
+        if (!letGoOnly && esr != nullptr && esr->oneShotState(f->id()) == 1 && esr->restartOneShots(f->id()))
         {
             m_pc->padRumble(1, ControllerScheme::rumbleShortMs());
             m_pc->tellOperator(tr("%1.").arg(name), ControllerScheme::ConfirmPriority);
@@ -2129,6 +2170,10 @@ quint32 PadRun::nextHit(bool *letsGo, int *index, int *count) const
         return ShowTree::invalidId();
     quint32 pick = ShowTree::invalidId();
     bool off = false;
+    // RT's hits whose place has ended: the pull only lets them go (as fireHit()).
+    bool letGoOnly = false;
+    if (const ControlMap *cm = m_doc->controlMap())
+        cm->padRtHits(&letGoOnly);
     // One on: the pull lets it go -- or, a one-shot that has finished, plays it again.
     for (quint32 h : tier)
     {
@@ -2137,7 +2182,7 @@ quint32 PadRun::nextHit(bool *letsGo, int *index, int *count) const
             continue;
         const EffectScriptRunner *esr = m_doc->effectScriptRunner();
         pick = h;
-        off = esr == nullptr || esr->oneShotState(f->id()) != 1;
+        off = letGoOnly || esr == nullptr || esr->oneShotState(f->id()) != 1;
         break;
     }
     if (pick == ShowTree::invalidId())
@@ -2434,6 +2479,7 @@ void PadRun::walkStarted()
     m_holdY.reset();
     releaseModifier();
     m_lbUsed = true;        // an LB still held from the step: not a tap
+    m_followAsked = UINT_MAX;   // on a cue now: what it waited for is said afresh
     if (wasArmed)
         emit armedChanged(false);
     if (!m_walking)
@@ -2450,6 +2496,7 @@ void PadRun::walkEnded()
     if (!m_walking)
         return;
     m_walking = false;
+    m_followAsked = UINT_MAX;
     m_pc->refineSession()->setWalking(false);
     releaseModifier();
     m_holdY.reset();
@@ -2595,8 +2642,8 @@ bool PadRun::stepCue(int delta)
     RefineSession *r = m_pc->refineSession();
     if (m_doc->mode() == Doc::Operate)
     {
-        // Quiet Refine (Q130): only the running cue; GO moves it.
-        return refuseWalk(tr("In Operate the cue moves with GO."));
+        // Quiet Refine (Q130): only the running cue; GO moves it, and the walk follows.
+        return refuseWalk(tr("In Operate the cue moves with GO: the walk follows it."));
     }
     const ShowTreeController *st = m_doc->showTree();
     const quint32 from = r->cueId();
@@ -2692,6 +2739,133 @@ bool PadRun::toggleNeedsWork()
                           : tr("Cue %1: needs work cleared.").arg(cueLabel(cueId)),
                        ControllerScheme::ConfirmPriority);
     return true;
+}
+
+bool PadRun::addWalkNote(const QString &text, QString *why, quint32 cueId, const QString &author)
+{
+    if (!isWalking() || m_doc->showTree() == nullptr)
+    {
+        if (why != nullptr)
+            *why = m_pc != nullptr ? m_pc->padText(tr("Not walking: press {Menu} on the controller to walk the show first."))
+                                   : tr("Not walking.");
+        return false;
+    }
+    // Written about the cue the page showed: the walk followed a GO since.
+    if (cueId != 0xFFFFFFFF && cueId != walkCue())
+    {
+        if (why != nullptr)
+            *why = tr("The walk moved to cue %1: note not kept.").arg(cueLabel(walkCue()));
+        return false;
+    }
+    const QString note = text.trimmed().left(walkNoteMax());
+    if (note.isEmpty())
+    {
+        if (why != nullptr)
+            *why = tr("Nothing to note.");
+        return false;
+    }
+    // On the cue walked, open, as the Notes pane adds one: one Show Tree step.
+    const quint32 walked = walkCue();
+    const QString by = author.trimmed().isEmpty() ? tr("Phone") : author.trimmed();
+    if (m_doc->showTree()->addNote(ShowTree::NoteKind::Cue, walked, note, ShowTree::NoteView(),
+                                   0xFFFFFFFF, by) == ShowTree::invalidId())
+    {
+        if (why != nullptr)
+            *why = tr("The Show Tree did not take the note.");
+        return false;
+    }
+    // Not the pad's step: its View + B leaves it (setUndoGuard()).
+    m_phoneNoteStamps.insert(m_doc->showTree()->undoStamp());
+    m_pc->padRumble(1, ControllerScheme::rumbleShortMs());
+    m_pc->tellOperator(tr("Note on cue %1 kept.").arg(cueLabel(walked)), ControllerScheme::ConfirmPriority);
+    return true;
+}
+
+void PadRun::queueFollow()
+{
+    // Only a walk in Operate follows; the rest (every nudge's change) costs nothing.
+    if (m_followQueued || !isWalking() || m_doc == nullptr || m_doc->mode() != Doc::Operate)
+        return;
+    m_followQueued = true;
+    QTimer::singleShot(0, this, [this]() {
+        m_followQueued = false;
+        followRunningCue();
+    });
+}
+
+void PadRun::followRunningCue()
+{
+    if (!isWalking() || m_doc == nullptr || m_doc->mode() != Doc::Operate)
+        return;
+    RefineSession *r = m_pc->refineSession();
+    if (r->isSceneMode() || r->cueIsRunning())
+    {
+        m_followAsked = UINT_MAX;
+        return;
+    }
+    /* Nothing running (the list stopped, or a deleted cue held until GO):
+       the walk waits where it is, sending nothing, for the next cue -- and
+       what it said it waited for is said again when that comes back. */
+    const quint32 now = r->listRunningCue();
+    if (now == 0xFFFFFFFF)
+    {
+        m_followAsked = UINT_MAX;
+        return;
+    }
+    if (now == r->cueId())
+        return;
+    /* A chord on its way (LB held as the modifier, View held): never cut
+       off. The follow waits for it to be let go (queueFollow() then), and
+       LB's release is then no tap that steps a layer. */
+    if (m_lbHeld || m_pc->isControllerRoleHeld(GamepadRole::Back))
+    {
+        if (m_lbHeld)
+            m_lbUsed = true;
+        return;
+    }
+    // A cue with nothing to walk (no layer on fixtures): waited past, said once.
+    if (!r->hasLayersToFocus(now))
+    {
+        if (m_followAsked != now)
+        {
+            m_followAsked = now;
+            m_pc->tellOperator(tr("Cue %1 has nothing to walk: the walk waits for the next cue.").arg(cueLabel(now)),
+                               ControllerScheme::ConfirmPriority);
+        }
+        return;
+    }
+    // Nothing is thrown away (gap 5): a change not kept holds the walk, said once.
+    if (r->hasPending())
+    {
+        if (m_followAsked != now)
+        {
+            m_followAsked = now;
+            refuseWalk(m_pc->padText(tr("Cue %1 is running. Keep the change here ({A}) or go back ({B}), "
+                                        "then the walk follows.").arg(cueLabel(now))));
+        }
+        return;
+    }
+    QString why;
+    if (tryStart(now, &why))
+    {
+        m_followAsked = UINT_MAX;
+        walkStarted();
+        return;
+    }
+    // Refused (another tool's work in the way): no walk left, it ends, said.
+    if (!r->isActive())
+    {
+        walkEnded();
+        m_pc->releaseControllerSoon();
+        refuseWalk(why);
+        return;
+    }
+    // Still on its cue: said once a cue, not on every change that asks again.
+    if (m_followAsked != now)
+    {
+        m_followAsked = now;
+        refuseWalk(why);
+    }
 }
 
 void PadRun::releaseModifier()
@@ -2794,6 +2968,8 @@ bool PadRun::handleWalk(GamepadRole::Role role, uchar value, quint32 universe)
                     else
                         r->previousItem();
                 }
+                // A follow that waited for LB may go now.
+                queueFollow();
             }
             return true;
         case NextLayer:

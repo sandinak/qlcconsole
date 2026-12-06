@@ -148,6 +148,15 @@ quint32 runList(Doc *doc)
 }
 
 /* This computer's desk role @p role on @p dev's @p channel. */
+/* A board with no drawing (the APC mini mk1) has its profile's GO, Back,
+   STOP and Grand Master learned on first patch (Surfaces S3a, Q435): a test
+   that sets the desk up by hand starts from none. */
+void deskClear(Doc *doc)
+{
+    for (DeskRecord::Role r : DeskRecord::roles())
+        doc->deskRecord()->clear(r);
+}
+
 bool deskOn(Doc *doc, DeskRecord::Role role, quint32 universe, const QString &device, quint32 channel)
 {
     DeskRecord *desk = doc->deskRecord();
@@ -640,6 +649,7 @@ void SurfaceSim_Test::deskLampsAreTheControlMaps()
     QVERIFY(p != nullptr);
     SimMidiDevice dev(m_doc, m_stub, p->name(), 0, p->name());
     QVERIFY2(dev.plug(), qPrintable(dev.lastError()));
+    deskClear(m_doc);
     quint32 stopCh = kFavorites, goCh = kGo;
     if (!pmj)
     {
@@ -712,6 +722,7 @@ void SurfaceSim_Test::theShowsGoLampFollowsTheDesk()
     QVERIFY(p != nullptr);
     SimMidiDevice apc(m_doc, m_stub, p->name(), 0, p->name());
     QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    deskClear(m_doc);
     QList<quint32> lit;
     const QMap<quint32, QLCInputChannel *> chans = p->channels();
     for (auto it = chans.constBegin(); it != chans.constEnd() && lit.count() < 2; ++it)
@@ -1106,7 +1117,13 @@ void SurfaceSim_Test::theLayoutSelfTestCatchesABrokenOne()
     const QByteArray good = f.readAll();
     QVERIFY(SurfaceLayout::fromJson(good).selfTest(p).isEmpty());
 
-    auto problemsOf = [p](QByteArray json) { return SurfaceLayout::fromJson(json).selfTest(p).join(QStringLiteral("\n")); };
+    /* A layout from JSON takes its roles from the type (Q435 A, one source),
+       as a shipped one does in forProfile(). */
+    auto problemsOf = [p](QByteArray json) {
+        SurfaceLayout l = SurfaceLayout::fromJson(json);
+        l.takeTypeRoles(p);
+        return l.selfTest(p).join(QStringLiteral("\n"));
+    };
     // PLAY gone: channel 219 is not placed (and GO is on nothing).
     QByteArray missing = good;
     missing.replace("{\"ch\": 219,", "{\"ch\": 99999,");
@@ -1123,10 +1140,11 @@ void SurfaceSim_Test::theLayoutSelfTestCatchesABrokenOne()
     overlap.replace("{\"ch\": 221, \"x\": 11.074", "{\"ch\": 221, \"x\": 10.083");
     text = problemsOf(overlap);
     QVERIFY2(text.contains(QStringLiteral("channels 219 and 221 overlap")), qPrintable(text));
-    // The Grand Master on a button.
+    // The Grand Master on a button (a layout that still names its roles: a user's, a test's).
     QByteArray gm = good;
-    gm.replace("{\"role\": \"gm\", \"ch\": 14,", "{\"role\": \"gm\", \"ch\": 208,");
-    text = problemsOf(gm);
+    const int end = gm.lastIndexOf('}');
+    gm.insert(end, QByteArray(", \"roles\": [{\"role\": \"gm\", \"ch\": 208, \"seed\": true}]"));
+    text = SurfaceLayout::fromJson(gm).selfTest(p).join(QStringLiteral("\n"));
     QVERIFY2(text.contains(QStringLiteral("role 'gm' is on Master, a button")), qPrintable(text));
     delete p;
 }
@@ -5438,9 +5456,14 @@ void SurfaceSim_Test::theInitGoesAgainOnceThePortHasSettled()
     };
     SimMidiDevice board(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, apc);
     QVERIFY2(board.plug(), qPrintable(board.lastError()));
-    const int first = sends();
-    QVERIFY(first >= 1);
-    QTRY_VERIFY(sends() > first);
+    /* On the patch, then once more when the port has settled. The second may
+       already be out by the time plug() returns (10 ms here, on a loaded
+       machine): count both, never "one more than now". */
+    QVERIFY(sends() >= 1);
+    QTRY_VERIFY(sends() >= 2);
+    // Never a third: one on the patch, one once settled (a double init is caught).
+    QTest::qWait(100);
+    QCOMPARE(sends(), 2);
     // Each went to its own port, and the log says so.
     for (const auto &m : std::as_const(m_stub->m_showControlSent))
         if (hex(m.second) == ableton)
@@ -6151,14 +6174,15 @@ void SurfaceSim_Test::theMaizeChordKeysTriggerNothing()
     rules->noteGo();
     settle();
 
-    // X9 alone is its trigger, fired when let go.
+    /* X9 alone fires nothing either (ctlmap-3 A4): a show trigger on a key
+       of the stop chord, from a file, is kept but never armed, and said. */
     QVERIFY(maize.press(QStringLiteral("X9")));
     settle();
-    QVERIFY2(!saidStarted(fired), "X9's trigger fired before X9 was let go");
     QVERIFY(maize.release(QStringLiteral("X9")));
     settle();
-    QVERIFY2(saidStarted(fired), "X9 alone did not fire its trigger");
+    QVERIFY2(!saidStarted(fired), "a trigger on the stop chord's X9 fired");
     QVERIFY(!rules->emergencyStopped());
+    QVERIFY(!cm->boardKeyReason(cm->bindingsOn(0, 172).first()).isEmpty());
     m_doc->setMode(Doc::Design);
 }
 
@@ -6325,12 +6349,13 @@ void SurfaceSim_Test::theMaizeSlowChordDoesNothingAndSaysSo()
     settle();
     QVERIFY(rules->emergencyStopped());
     QCOMPARE(startedCount(fired), 0);
-    // And X9 alone is its trigger (the binding is live: the checks above are not empty).
+    // X9 alone fires nothing too: a trigger on a chord key is kept, never armed (ctlmap-3 A4).
     rules->noteGo();
     m_doc->showControl()->setGoGuardMs(0);
     QVERIFY(maize.tap(QStringLiteral("X9")));
     settle();
-    QCOMPARE(startedCount(fired), 1);
+    QCOMPARE(startedCount(fired), 0);
+    QVERIFY(!cm->boardKeyReason(cm->bindingsOn(0, 172).first()).isEmpty());
     m_doc->setMode(Doc::Design);
 }
 
@@ -6360,11 +6385,17 @@ void SurfaceSim_Test::theMaizeChordKeyLostReleaseStillFires()
     settle();
     rules->noteGo();
     QCOMPARE(startedCount(fired), 0);
-    // A fresh X9 tap is a tap: its trigger fires, once.
+    /* A fresh X9 tap is a tap, not the stop -- and its trigger, on a key of
+       the stop chord, is kept but never fires (ctlmap-3 A4). */
     QVERIFY(maize.tap(QStringLiteral("X9")));
     settle();
-    QCOMPARE(startedCount(fired), 1);
+    QCOMPARE(startedCount(fired), 0);
     QVERIFY(!rules->emergencyStopped());
+    // The chord still stops after it.
+    QVERIFY(maize.chord({ QStringLiteral("X10"), QStringLiteral("X9") }));
+    settle();
+    QVERIFY(rules->emergencyStopped());
+    rules->noteGo();
     m_doc->setMode(Doc::Design);
 }
 

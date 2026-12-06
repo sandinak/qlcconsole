@@ -111,8 +111,15 @@ The transport sits on the toolbar's top row, in one panel with the clock,
 as a DAW's control bar, for rehearsing a song. It is always there, in every
 timecode mode and at every window size: on a narrow window the row's
 buttons show their icons only and the words around them get shorter
-before anything else gives way. Only a window too narrow for even that
-puts the transport on a row of its own below.
+before anything else gives way. Past that, the lower-use controls fold
+into a **⋯** button at the end of the transport, one step at a time: first
+the **Time division** and tempo, then **Click** and **Snap**, last the
+cycle's **A** and **B**. They are the same controls, in the menu the ⋯
+opens. The position, **To Start**, **Play / Stop**, **Cycle** and the
+**Count-in** stay on the bar from 1280 pixels wide up; in a window narrower
+than that Cycle and the count-in go into the ⋯ too, leaving the position,
+**To Start** and **Play / Stop**. The transport is never put on a row of its
+own.
 
 **Following timecode** (the toolbar says **● FOLLOWING MTC**) the timecode
 drives the show, so the transport is greyed out, each control's tip saying
@@ -130,7 +137,7 @@ narrowest window does it shorten to **TC 0…**.
 | **Play / Stop** | The play chip says what a press does: **Play** while the show is stopped, **Stop** while it plays (or counts in). Stop stops the songs with the playhead; Play runs on from the playhead. A playing show keeps playing when you go to another tab (in Design and Operate alike), and the timeline is where it plays when you come back. **Space** anywhere in the tab but a text field. **Stop** in its ▾ menu (⌘Space) is the same stop, and on a stopped show goes back to 0. A board's play/pause pauses the songs with the playhead. |
 | **Cycle** (⧓) | Plays from **A** to **B** over and over, songs and cues together, the band on the ruler showing where. The button shows the mode: its hourglass is in the accent colour while Cycle is on, dim while off. **C** while the timeline has the focus. Turned on with no range set, it takes the section the playhead is in (else four bars from it). On a control surface: give any key the job **Cycle (Timeline)** (Connections ▸ Control surfaces), lit while it is on; the iCON P1-M's **LOOP** key is Cycle in its Timeline mode. |
 | **A** / **B** | The cycle's start / end at the playhead. Or **Shift-drag on the time ruler**: that sets both and turns Cycle on. |
-| **Count-in** | None, 1, 2 or 4 bars of clicks at the tempo before Play rolls; the first click of each bar is higher. With the playhead in a song that has its own tempo, at the song's tempo. While it counts, the song under the playhead is made ready (its sound output opened and the song read ahead), so it starts on the beat after the last click with no pause; each click keeps its own time, so a late one never delays the start. With the playhead between bars, the count-in first moves it to the next bar line (a song's own bars inside it) and Play rolls from there, so the count always lands on a bar. A Stop (the chip or Space) during the count-in cancels it. |
+| **Count-in** | None, 1, 2 or 4 bars of clicks at the tempo before Play rolls; the first click of each bar is higher. With the playhead in a song that has its own tempo, at the song's tempo. The music comes in under the clicks, as a pre-roll: the song under the playhead plays from the length of the count before the start, so you hear it arrive, and the cues and lights start on the beat the count ends on. Near the start of the song, where there is less than a count of it before the start, what exists plays and silence fills the front. While it counts the song's sound output is open and read ahead, so it carries on at the start with no pause; each click keeps its own time, so a late one never delays the start. With the playhead between beats, the count-in first moves it to the next beat (a song's own beats inside it, in 3/4 or any meter) and Play rolls from there; a playhead on a beat starts on that beat. A Stop (the chip or Space) during the count-in cancels it and the music with it. |
 | **Click** (metronome) | A click on every beat while the show plays, higher on the first of the bar; inside a song with its own tempo, on the song's beats and bars (a song in 3 accents every third). Off until you turn it on; its icon is in the accent colour while on. |
 | **Snap** | What a dragged or dropped item, a cue edge or the show end lands on: **Bar**, **Beat**, **1/2** or **1/4** of a beat, or **Off**. At the tempo where it lands: a song's own beats inside the song, the show's outside it. A section's edge or the playhead close by wins. **⌘G** turns it on and off. Hold **Shift** while you drag (or drop) to place an item exactly where you let go. |
 | **Time division**, **BPM** | The ruler in time or in bars, and the show's tempo. The count-in and the click use the BPM (also at Time) outside any song with its own tempo. |
@@ -198,7 +205,9 @@ or slows down.
   counted from. Found in the audio, the line under it says where the grid
   starts and how close it lands on the song's beats (*within 5 ms*). **At
   the Playhead**: put the playhead on the first downbeat first, then press
-  it. A song whose file has **silence before its first downbeat** (a gap
+  it. This moves the bars, never the audio: dragging the clip moves the song
+  and its bars together, so to put bar 1 somewhere else in the song, set it
+  here. A song whose file has **silence before its first downbeat** (a gap
   left before the song, an encoder's padding) has it skipped when the tempo
   is found: the clip's left trim is set to the first downbeat and the clip
   stays where it is, so bar 1 is the first thing heard at the clip's start;
@@ -235,10 +244,15 @@ the beat is followed a bar at a time to both ends, each bar's beats put on
 its strongest onsets; a band a little ahead and behind the beat still
 counts as steady when most bars are clear. The fewest tempo points that fit
 every beat make the map (a change of less than 0.6 % is not one). Bar 1 is
-the first beat of the steady part (a count-in's first click, "1 . 2 . 1 2 3
-4", included), moved only to a beat twice as loud that the kick agrees with
-(a loud snare on 2 and 4 is not bar 1). It is our own code and needs no
-internet.
+the first beat of the steady part, moved only to a beat twice as loud that
+the kick agrees with (a loud snare on 2 and 4 is not bar 1). A **count-in**
+before the music (clicks with silence between them, "1 . 3 . | 1 2 3 4",
+up to four bars) is not the song: bar 1 is the first beat after it, where
+the music comes in, and the count-in sits on the same grid before it as
+pickup bars — the ruler numbers them **0** and **-1**, the position reads
+**0.1** … **0.4** in the bar before bar 1, and Song Tempo… says *The
+count-in from 0:00.020 counts as pickup bars*. It is our own code and needs
+no internet.
 
 Markers are the timeline's own sections. The Show Tree has its own: a cue
 list's section starts and **Follow timecode** (see below) are what time cues
@@ -327,6 +341,58 @@ times and plays the list by GO.
 
 While the show runs, Virtual Console faders and buttons can still take a
 channel over live.
+
+### Cues on the Show timeline
+
+A cue list can also follow **this console's own Show timeline**: while a
+Show plays, its playhead is the list's timecode. That is how a show hands
+over between the operator and the music: a hand-cued opening, then the
+song's timeline runs the cues, then hand cues again for an a cappella, then
+the timeline again to the end.
+
+1. Select the cue list in the Show Tree, tick **Follow timecode**, and set
+   **Timecode from** (under it) to **Show timeline (its playhead)**. The
+   other choice, **Incoming timecode**, is MTC, Art-Net TimeCode or LTC as
+   above.
+2. Give the cues that go with the music a time (**At timecode**, or
+   **Learn** while the timeline plays: it stamps the playhead). Leave the
+   hand cues without one: they wait for GO.
+3. On the cue that starts the music, set **Timeline** (the cue page,
+   **Timing** tab) to **Play timeline**, and pick where from: a marker or
+   song of the Show (*Song 1*), or a time (*1:23*, *00:01:23:10*). Empty
+   plays from the start. **The Show playing** plays the Show that plays or
+   last played (else the show's only Show); pick a Show by name to play
+   that one.
+4. On the cue where the music hands back (the a cappella), set
+   **Stop timeline**. On the cue that brings the music back, **Jump to
+   marker** (*Finale*): a playing timeline moves there and plays on, a
+   stopped one plays from there.
+
+The action is done as the cue goes on, however it got there: GO, a timed
+cue, a jump. **Play timeline** plays as the Shows tab's Play does, with
+its **count-in** when one is set. Each change is one undo step.
+
+The rules are the timecode's: a timed cue goes on as the playhead reaches
+it, a jump forward plays only the latest cue passed, a jump back re-arms,
+untimed cues wait for GO, and while the timeline is stopped the list just
+waits for GO. Under the list the **Run tab** shows the hand-off:
+**Timeline: Song 1 ▸ 1:23 — next timed cue 12 in 8 s** while it plays,
+**Waiting for GO — the timeline is stopped** when it doesn't. A cue's row
+says what it does (*plays the timeline from Song 1*), and its page says
+when it can't (*Can't play: no marker or song "Bridge" on Main*); if it
+still can't when it goes on, the Run tab says why and nothing plays.
+
+For rehearsal, as in a DAW: put **Play timeline** on the cue that starts
+a song, **Jump to marker** on a cue to drop into a section, and
+**Stop timeline** where you want it to stop.
+
+On the command line (with the cue selected): `timeline play from "Song 1"`,
+`timeline play "Main Show" from 1:23`, `timeline stop`, `timeline jump
+Finale`, `timeline none`; `timeline follow` makes the selected list follow
+the Show timeline (`timeline follow off` stops it following).
+
+An older build ignores all of this: there the list follows the incoming
+timecode, and with none coming in it plays by GO.
 
 ## See also
 

@@ -78,6 +78,10 @@ namespace ItemIcons
     QIcon shutterIcon(ShutterState state, int ratePercent = -1);
     QIcon pointTargetIcon();
     QIcon lineTargetIcon();
+    /** A spot's beam, its lamp in the theme's ink and the light widening
+     *  from it: a layer page's Beam section (zoom, focus, frost, iris).
+     *  Drawn, so it reads on a light or a dark theme. */
+    QIcon beamIcon();
     /** A hard hat: the Build tab (and wherever Build is named). */
     QIcon buildIcon();
     /** A cue tree: the Show Tree tab. */

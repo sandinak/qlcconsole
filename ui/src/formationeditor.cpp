@@ -84,7 +84,7 @@ FormationEditor::FormationEditor(Doc *doc, QWidget *parent)
     m_groupSet->setObjectName(QStringLiteral("formationGroupSet"));
     m_groupCombo = new QComboBox(this);
     m_groupCombo->setObjectName(QStringLiteral("formationGroupCombo"));
-    const QStringList groupLabels { tr("Each light"), tr("Pairs"), tr("Threes"), tr("Fours"), tr("Halves") };
+    const QStringList groupLabels { tr("Each Light"), tr("Pairs"), tr("Threes"), tr("Fours"), tr("Halves") };
     for (int i = 0; i < groupLabels.count(); ++i)
         m_groupCombo->addItem(groupLabels.at(i), QString::fromLatin1(kGroupWords[i]));
     grid->addWidget(m_groupSet, 1, 0);
@@ -94,8 +94,8 @@ FormationEditor::FormationEditor(Doc *doc, QWidget *parent)
     m_crossSet->setObjectName(QStringLiteral("formationCrossSet"));
     m_crossCombo = new QComboBox(this);
     m_crossCombo->setObjectName(QStringLiteral("formationCrossCombo"));
-    m_crossCombo->addItem(tr("Groups swap sides"), QStringLiteral("swap"));
-    m_crossCombo->addItem(tr("Each group flips (mirror)"), QStringLiteral("mirror"));
+    m_crossCombo->addItem(tr("Groups Swap Sides"), QStringLiteral("swap"));
+    m_crossCombo->addItem(tr("Each Group Flips (mirror)"), QStringLiteral("mirror"));
     grid->addWidget(m_crossSet, 2, 0);
     grid->addWidget(m_crossCombo, 2, 1, 1, 2);
     col->addLayout(grid);
@@ -131,6 +131,8 @@ FormationEditor::FormationEditor(Doc *doc, QWidget *parent)
     m_strip = new LineSpreadPreview(m_doc, this);
     col->addWidget(m_strip);
     m_plan = new LinePlanView(m_doc, this);
+    // The show's areas under the line, for where the formation falls on them.
+    m_plan->setAreaPlan(true);
     col->addWidget(m_plan, 1);
 
     connect(m_spreadSet, &QCheckBox::toggled, this, &FormationEditor::slotSettingChanged);
@@ -178,7 +180,10 @@ LinePlanWindow *FormationEditor::planWindow() const
 void FormationEditor::openPlanWindow()
 {
     if (m_planWindow == nullptr)
+    {
         m_planWindow = new LinePlanWindow(m_doc, this);
+        m_planWindow->plan()->setAreaPlan(true);
+    }
     m_planWindow->show();
     m_planWindow->raise();
     m_planWindow->activateWindow();

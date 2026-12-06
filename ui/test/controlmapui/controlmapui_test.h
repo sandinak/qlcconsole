@@ -56,6 +56,10 @@ private slots:
     void learnKeyShots();
     void theSurfacesHubListsEveryPlace();
     void eachSetUpLandsOnItsPlace();
+    /** Grand Master and Controller Setup asked from File ▸ Control Surfaces…: over that window, its rows read again. */
+    void aSetUpFromTheWindowOpensOverItAndReadsItsRows();
+    /** The window shown again after a close reads the show again. */
+    void theWindowShownAgainReadsTheShow();
     void pmjRowMatchesExactProfileOnly();
     void grandMasterSetUpOpensGrandMasterTab();
     void grandMasterRowFollowsItsSetUp();
@@ -81,6 +85,17 @@ private slots:
     void theShowTreeLearnsWhereYouRightClicked();
     void aGoLearnedFromTheTreeFiresInOperate();
     void onlyTheSamePlaceIsRefused();
+    // ctlmap-3 (docs/design/CONTROL_MAP_PLACES.md Part A)
+    void aNarrowerTriggerOnAGoIsRefused();
+    void shiftAndChordKeysAreRefused();
+    void aSongIsOfferedFromACueOfASong();
+    void aHitDroppedOnASongLivesInIt();
+    void controlsHereNamesEachTrigger();
+    void theTableListsAKeptTrigger();
+    void theWorksColumnNeverShadowsAGo();
+    void aKeptTriggersControlIsTaken();
+    void aKeptSongTriggerKeepsItsControlWithoutACollision();
+    void aPmjChordKeyTriggerIsListed();
     void aSteppingTriggerReopensAndSavesOnItsOwnControl();
     void moveItHereLetsGoOfASubControlsOwnInput();
     void theTableAndTheHubShowEachPlace();
@@ -102,6 +117,12 @@ private slots:
     /** Q369 review: Blackout is never learned on a latching button or a fader. */
     void blackoutRefusesALatchingButtonOrAFader();
     void padRunButtonRefused();
+    /** Q439: Learn takes the pad's RT for a hit only (any other job and
+     *  every other pad control refused); the table, the Controller Test's
+     *  picture and the hit's page say what RT fires, assigned or default. */
+    void padRtTakesAHitOnly();
+    void padRtIsShownWithoutArming();
+    void padRtShots();
     void keyboardOwnerNamesTheShortcut();
     void phaseFShots();
     // Phase A (CONTROL_SURFACES_EVAL §6, §7): Assign to Control… (Q310, Q325)

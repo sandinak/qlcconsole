@@ -481,6 +481,25 @@ void GamepadLayout_Test::macOSCopyOfAPadIsNoPad()
     QVERIFY(!isGameControllerMirror(false, kMicrosoftVendorId, 0x028E, "Xbox 360 Wired Controller", QString()));
 }
 
+void GamepadLayout_Test::extraButtonsAreNamedNotDropped()
+{
+    // A DualSense Edge's back paddles, as macOS 14.4+ names them.
+    QCOMPARE(extraButtonName({ "Back Left Button 0", "Paddle 3" }, "M2 Button", 17, false),
+             QString("M1 (left paddle)"));
+    QCOMPARE(extraButtonName({ "Paddle 1", "Back Right Button 0" }, "M1 Button", 18, false),
+             QString("M2 (right paddle)"));
+    // ...and as the racing-wheel names (macOS 13).
+    QCOMPARE(extraButtonName({ "Left Paddle" }, QString(), 17, false), QString("M1 (left paddle)"));
+    QCOMPARE(extraButtonName({ "Right Paddle" }, QString(), 17, false), QString("M2 (right paddle)"));
+    // An Xbox Elite's are P1-P4, by the Elite's numbers.
+    QCOMPARE(extraButtonName({ "Paddle 3", "Back Left Button 0" }, QString(), 17, true), QString("P3"));
+    QCOMPARE(extraButtonName({ "Paddle 1", "Back Right Button 0" }, QString(), 18, true), QString("P1"));
+    // Anything else is listed by number, with the framework's name when given.
+    QCOMPARE(extraButtonName({ "Button Fn" }, "Fn Button", 19, false), QString("Button 19 (Fn Button)"));
+    QCOMPARE(extraButtonName({}, QString(), 20, false), QString("Button 20"));
+    QCOMPARE(extraButtonName({}, "  ", 21, true), QString("Button 21"));
+}
+
 void GamepadLayout_Test::touchpadFingers()
 {
     PadState s;

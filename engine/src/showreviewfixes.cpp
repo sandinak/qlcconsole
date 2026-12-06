@@ -36,7 +36,11 @@ struct Row
 {
     ReviewFinding::FixKind kind;
     QString text;
+    /** A hazard or safety decision: its Fix is for that finding alone, never
+     *  Fix All Safe or a Fix over several rows (ShowReview::isSafetyFix()) */
+    bool safety = false;
 };
+constexpr bool kSafety = true;
 
 const QHash<QString, Row> &rows()
 {
@@ -60,12 +64,12 @@ const QHash<QString, Row> &rows()
     { "FIX-17", { F::GoThere, tr("Fit a picture to the gobo slots of %f in Gobo Wheels, or leave it: only the preview is plain.") } },
     { "FIX-18", { F::GoThere, tr("Set the beam angle and the pan/tilt range on the definition of %f, Physical tab, so the plot can draw its beam.") } },
     { "FIX-19", { F::GoThere, tr("Load the missing gobo into %f in Gobo Wheels, or choose another slot in the cues that use it.") } },
-    { "FIX-20", { F::GoThere, tr("Check the by-hand setting on %f in Fixtures; clear it if the show should drive it normally.") } },
-    { "FIX-21", { F::GoThere, tr("Treat %f as a laser: mark it as a laser in Fixtures and set its safety zones. This is a safety decision, so it is never done for you.") } },
-    { "FIX-22", { F::GoThere, tr("Give each hazard the spotters who must hold it (Show Settings ▸ Hazards), and this computer the keys its Board operator holds, arms and kills with (File ▸ Control Surfaces… ▸ Hazards). Safety: only you can decide who holds it.") } },
-    { "FIX-23", { F::GoThere, tr("Look at %f in Fixtures and confirm it is a hazard (fog, haze, pyro, a switch) with its safe state set. Safety: never changed for you.") } },
-    { "FIX-25", { F::GoThere, tr("In the cue after the one that fires the burst, set the hazard to Out, or accept it if it is meant to stay up. Safety: never changed for you.") } },
-    { "FIX-24", { F::GoThere, tr("Take the effect off the hazard %f in its cue, or make it a plain on and off. Safety: never changed for you.") } },
+    { "FIX-20", { F::GoThere, tr("Check the by-hand setting on %f in Fixtures; clear it if the show should drive it normally."), kSafety } },
+    { "FIX-21", { F::GoThere, tr("Treat %f as a laser: mark it as a laser in Fixtures and set its safety zones. This is a safety decision, so it is never done for you."), kSafety } },
+    { "FIX-22", { F::GoThere, tr("Give each hazard the spotters who must hold it (Show Settings ▸ Hazards), and this computer the keys its Board operator holds, arms and kills with (File ▸ Control Surfaces… ▸ Hazards). Safety: only you can decide who holds it."), kSafety } },
+    { "FIX-23", { F::OneClick, tr("Look at %f in Fixtures and confirm it is a hazard (fog, haze, pyro, a switch) with its safe state set. A guessed hazard whose type's units are all guessed the same kind: Fix (this finding alone, never Fix All Safe) confirms it, making its type's row in Show Settings ▸ Hazards from that kind; a 3R or stronger laser then needs its laser safety officer. Units guessed differently are refused, saying why. A row that runs units guessed as Burst: check it in Show Settings ▸ Hazards. Safety: its spotters are never changed for you."), kSafety } },
+    { "FIX-25", { F::GoThere, tr("In the cue after the one that fires the burst, set the hazard to Out, or accept it if it is meant to stay up. Safety: never changed for you."), kSafety } },
+    { "FIX-24", { F::GoThere, tr("Take the effect off the hazard %f in its cue, or make it a plain on and off. Safety: never changed for you."), kSafety } },
     { "FX-02", { F::GoThere, tr("Point the RGB matrix at lights that mix colour, or change the look to a dimmer or chase.") } },
     { "FX-03", { F::GoThere, tr("Open the effect and give it something to move: more than one step, a size above 0, a speed above 0.") } },
     { "FX-07", { F::GoThere, tr("Choose a script for the effect look in its scene, or install the script it names on this computer.") } },
@@ -73,11 +77,11 @@ const QHash<QString, Row> &rows()
     { "PWR-03", { F::GoThere, tr("Put %f on a circuit in Power so the load adds up.") } },
     { "PWR-05", { F::GoThere, tr("Slow the effect or the strobe to 3 flashes a second or fewer, or tell the show it is meant (photosensitive audience: slower).") } },
     { "PWR-06", { F::GoThere, tr("Mark %f to follow Blackout in Fixtures, or accept it if it's a practical that must stay lit.") } },
-    { "PWR-09", { F::GoThere, tr("Aim the laser or star field away from the audience, or add a no-light zone over their seats. Safety: never changed for you.") } },
-    { "PWR-10", { F::GoThere, tr("Widen the laser pattern or give it motion so it isn't a tight static dot. Safety: never changed for you.") } },
+    { "PWR-09", { F::GoThere, tr("Aim the laser or star field away from the audience, or add a no-light zone over their seats. Safety: never changed for you."), kSafety } },
+    { "PWR-10", { F::GoThere, tr("Widen the laser pattern or give it motion so it isn't a tight static dot. Safety: never changed for you."), kSafety } },
     { "PWR-11", { F::GoThere, tr("Tape off the bottom of the beam (Apply This Cut puts the suggested amount in the fixture's Masking), or aim the light so it stays out of the zone.") } },
     { "PWR-12", { F::GoThere, tr("Show Me the layer that lights the cyc: aim it off, shutter or darken it in this cue, or say I Meant It if the backwash is on purpose.") } },
-    { "PWR-13", { F::GoThere, tr("Aim the laser out of the zone, or cut its output in the cues that put it inside. Safety: never changed for you.") } },
+    { "PWR-13", { F::GoThere, tr("Aim the laser out of the zone, or cut its output in the cues that put it inside. Safety: never changed for you."), kSafety } },
     { "PWR-14", { F::GoThere, tr("Bring a light up on the acting area in this cue, or aim one there; if the dark is meant, say I Meant It. The Rig Overview's Light Map shows where the light falls.") } },
     { "TEACH-01", { F::Manual, tr("Teaching mode is a choice for the room: turn it off in Settings when the class is over. It is never switched off for you.") } },
     { "FILE-01", { F::GoThere, tr("Copy the media into the show's folder and re-link it, or save the show as .qlcc so it carries them.") } },
@@ -114,7 +118,7 @@ const QHash<QString, Row> &rows()
     { "VC-07", { F::GoThere, tr("Patch an input for that universe in Connections ▸ Devices, or re-learn the control on an input that exists.") } },
     { "VC-08", { F::GoThere, tr("Point the Cue Runner at a cue list in the board map, or delete it.") } },
     { "VC-09", { F::GoThere, tr("Check the Cue List on the upgraded chaser still plays the steps you expect, in the board map.") } },
-    { "CTL-01", { F::GoThere, tr("Plug the stop device back in, or learn a new emergency stop in File ▸ Control Surfaces… ▸ Desk Roles. Safety: never changed for you.") } },
+    { "CTL-01", { F::GoThere, tr("Plug the stop device back in, or learn a new emergency stop in File ▸ Control Surfaces… ▸ Desk Roles. Safety: never changed for you."), kSafety } },
     { "MOV-01", { F::GoThere, tr("Move the head in the dark (a blackout step first), or fade it; a head moving in light shows on the audience.") } },
     { "MOV-02", { F::GoThere, tr("Give the head time in black before the move: lengthen the dark step, or move after the light fades.") } },
     { "MOV-08", { F::GoThere, tr("Mark the head's position before the first cue (a pre-cue in black) so it doesn't swing in at GO.") } },
@@ -162,6 +166,13 @@ bool ShowReview::hasHowToFix(const QString &checkId)
     return rows().contains(checkId);
 }
 
+bool ShowReview::isSafetyFix(const QString &checkId)
+{
+    // The flag on the check's fix (hazards, CTL, every "never changed for you").
+    const auto it = rows().constFind(checkId);
+    return it != rows().constEnd() && it->safety;
+}
+
 ReviewFinding::FixKind ShowReview::fixKind(const ReviewFinding &finding)
 {
     const auto it = rows().constFind(finding.check);
@@ -189,6 +200,10 @@ QString ShowReview::howToFix(const ReviewFinding &finding, Doc *doc)
 
 bool ShowReview::oneClickApplies(const ReviewFinding &finding)
 {
+    /* FIX-23 Confirm (hazard workflow H3): only a guessed hazard whose type
+       can have a row, as the check marks it. */
+    if (finding.check == QLatin1String("FIX-23"))
+        return finding.jump == QLatin1String("hazardtype") && finding.jumpData.size() == 1;
     // PAT-01 / PAT-02 move one fixture: each needs fixture targets.
     if (finding.check != QLatin1String("PAT-01") && finding.check != QLatin1String("PAT-02"))
         return false;

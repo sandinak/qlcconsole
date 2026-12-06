@@ -179,6 +179,8 @@ private slots:
     /** A line target's Spread (and grouping) changed in the Aim page. */
     void slotLineSettingsChanged();
     void slotAimDimWhenBlocked(bool on);
+    /** An area target's Point at the centre was ticked or unticked. */
+    void slotAimCentreToggled(bool on);
     void slotSingleValueChanged(int v);
     void slotSingleCapabilityPicked(int index);
     /** "Wheel of" changed: list that fixture type's gobos/shutter states. */
@@ -411,6 +413,19 @@ private:
     LinePlanView *m_ptPlan = nullptr;
     QLabel *m_ptLanding = nullptr;
     void updatePanTiltPlan();
+    /* An area target's controls (docs/design/AREA_COVER.md), shown only
+       when the look aims at an area with a size: Point at the centre, how
+       much the lights in context cover, and the plan of it. */
+    QWidget *m_areaBox = nullptr;
+    QCheckBox *m_aimCentreCheck = nullptr;
+    QLabel *m_aimCover = nullptr;           //!< the cover line, or why there is no plan
+    LinePlanView *m_aimPlan = nullptr;
+    /** Show the area controls for the look's target, filled from the look
+     *  and the lights in context. */
+    void syncAreaControls();
+    /** An Aim look's line or area setting changed: scenes using it re-aim
+     *  and the views are told. */
+    void reaimScenesUsingLook();
     /** The stack's minimum width: the current page's, for the pages that
      *  need theirs (Aim, PanTilt, Formation); 200 otherwise. */
     void fitPageWidth();
@@ -442,7 +457,7 @@ private:
     QLabel  *m_strobeValue;
 
     // Effect page
-    int m_pageEffect;
+    int m_pageEffect = -1;
     class EffectBrowser *m_effectBrowser = nullptr;   ///< the picker over m_effectScriptCombo
     /** The picker's own window: the browser lives there, out of the way of
      *  the settings once an effect is picked ("taking up too much space when

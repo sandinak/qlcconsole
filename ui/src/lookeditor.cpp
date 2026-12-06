@@ -77,6 +77,7 @@
 #include "gradientdirectionwidget.h"
 #include "matriximage.h"
 #include "virtualconsole/vcxypadarea.h"
+#include <QTabWidget>
 #include "capabilitybar.h"
 #include "qlcpalette.h"
 
@@ -101,6 +102,43 @@ protected:
         p.drawRoundedRect(QRectF(rect()), 4, 4);
     }
 };
+
+/* The effect's settings column: it scrolls down, never sideways, so it asks
+   for the width its rows need (with room for the scroll bar) instead of
+   letting a splitter squeeze it under that and cut the rows' right ends --
+   the value boxes, on Windows' fonts (CI, 2026-12-05). The page stack
+   ignores its pages' minimums, so LookEditor::fitPageWidth() passes this
+   one on; onRowsChanged tells it when the rows were rebuilt. */
+class EffectDetailsScroll final : public QScrollArea
+{
+public:
+    explicit EffectDetailsScroll(QWidget *parent) : QScrollArea(parent) {}
+
+    std::function<void()> onRowsChanged;
+
+    QSize minimumSizeHint() const override
+    {
+        QSize s = QScrollArea::minimumSizeHint();
+        if (widget() != nullptr)
+            s.setWidth(qMax(s.width(), widget()->minimumSizeHint().width()
+                                       + style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, this)
+                                       + 2 * frameWidth()));
+        return s;
+    }
+
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        // Its rows were rebuilt: so may the width they need.
+        if (o == widget() && e->type() == QEvent::LayoutRequest)
+        {
+            updateGeometry();
+            if (onRowsChanged)
+                onRowsChanged();
+        }
+        return QScrollArea::eventFilter(o, e);
+    }
+};
 }
 
 #include "monitorproperties.h"
@@ -112,6 +150,7 @@ protected:
 #include "linespreadpreview.h"
 #include "aimsolver.h"
 #include "lineplanview.h"
+#include "areacover.h"
 #include "qlccapability.h"
 #include "qlcchannel.h"
 #include "fixturegroup.h"
@@ -682,6 +721,7 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     m_ptPlan = new LinePlanView(m_doc, pantilt);
     m_ptPlan->setObjectName(QStringLiteral("lookPanTiltPlan"));
     m_ptPlan->setPoppable(false);
+    m_ptPlan->setAreaPlan(true);            // the show's areas, for where it lands
     // The pad and its buttons first: the plan takes what width is left.
     m_ptPlan->setMinimumSize(0, 140);
     m_ptPlan->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
@@ -752,7 +792,7 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     gl->setContentsMargins(0, 0, 0, 0);
     m_lineGroupCombo = new QComboBox(grow);
     m_lineGroupCombo->setObjectName(QStringLiteral("lineGroup"));
-    m_lineGroupCombo->addItem(tr("Each light"), 1);
+    m_lineGroupCombo->addItem(tr("Each Light"), 1);
     m_lineGroupCombo->addItem(tr("Pairs"), 2);
     m_lineGroupCombo->addItem(tr("Threes"), 3);
     m_lineGroupCombo->addItem(tr("Fours"), 4);
@@ -767,8 +807,8 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     crossLay->setContentsMargins(0, 0, 0, 0);
     m_lineCrossCombo = new QComboBox(crow);
     m_lineCrossCombo->setObjectName(QStringLiteral("lineCross"));
-    m_lineCrossCombo->addItem(tr("Groups swap sides"), int(LineSpread::SwapSides));
-    m_lineCrossCombo->addItem(tr("Each group flips (mirror)"), int(LineSpread::Mirror));
+    m_lineCrossCombo->addItem(tr("Groups Swap Sides"), int(LineSpread::SwapSides));
+    m_lineCrossCombo->addItem(tr("Each Group Flips (mirror)"), int(LineSpread::Mirror));
     m_lineCrossCombo->setToolTip(tr("Below 0, what crosses: whole groups swap sides of the "
                                     "centre keeping their order (1 2 3 | 4 5 6 becomes "
                                     "4 5 6 | 1 2 3), or each group flips where it is "
@@ -802,6 +842,37 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     lg->addWidget(m_linePreview, 3, 0, 1, 5);
     av->addWidget(m_lineBox);
     m_lineBox->hide();
+    /* On an area (AREA_COVER.md): each light covers its own part of it,
+       or, with Point at the centre, every light aims at its centre. The
+       plan shows how much the lights in context light, as the Show Tree's
+       layer page does. */
+    m_areaBox = new QWidget(aim);
+    m_areaBox->setObjectName(QStringLiteral("areaControls"));
+    QVBoxLayout *areaLay = new QVBoxLayout(m_areaBox);
+    areaLay->setContentsMargins(0, 0, 0, 0);
+    areaLay->setSpacing(2);
+    m_aimCentreCheck = new QCheckBox(tr("Point at the centre"), m_areaBox);
+    m_aimCentreCheck->setObjectName(QStringLiteral("aimAreaCentre"));
+    m_aimCentreCheck->setToolTip(tr("Every light aims at the area's centre, at head height above the "
+                                    "deck there, instead of each covering its own part of the area."));
+    areaLay->addWidget(m_aimCentreCheck);
+    m_aimCover = new QLabel(m_areaBox);
+    m_aimCover->setObjectName(QStringLiteral("lookAimCover"));
+    m_aimCover->setWordWrap(true);
+    m_aimCover->setTextFormat(Qt::PlainText);
+    m_aimCover->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    areaLay->addWidget(m_aimCover);
+    m_aimPlan = new LinePlanView(m_doc, m_areaBox);
+    m_aimPlan->setObjectName(QStringLiteral("lookAimPlan"));
+    m_aimPlan->setPoppable(false);
+    m_aimPlan->setMinimumSize(0, 140);
+    m_aimPlan->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
+    m_aimPlan->setToolTip(tr("The area from above: each light's part of it (dotted), its beam's footprint "
+                             "at head height, and hatched what no beam reaches at the width its zoom has."));
+    areaLay->addWidget(m_aimPlan, 1);
+    av->addWidget(m_areaBox, 1);
+    m_areaBox->hide();
+    connect(m_aimCentreCheck, &QCheckBox::toggled, this, &LookEditor::slotAimCentreToggled);
     connect(m_lineSpreadSlider, &QSlider::valueChanged, this, [this](int v) {
         const QSignalBlocker b(m_lineSpreadSpin);
         m_lineSpreadSpin->setValue(v / 10.0);
@@ -832,7 +903,10 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
         connect(m_doc->monitorProperties(), &MonitorProperties::stageTargetsChanged, this, [this]() {
             const QLCPalette *cur = m_doc->palette(m_paletteId);
             if (cur != nullptr && cur->type() == QLCPalette::Aim)
+            {
                 fillAimTargets(cur->stageTargetId());
+                syncAreaControls();         // an area resized or made a point
+            }
         });
     connect(m_aimTargetCombo, SIGNAL(currentIndexChanged(int)),
             this, SLOT(slotAimTargetChanged(int)));
@@ -1030,7 +1104,11 @@ LookEditor::LookEditor(Doc *doc, QWidget *parent)
     if (m_doc->paletteOps() != nullptr)
         connect(m_doc->paletteOps(), &PaletteOps::changed, this, [this]() { refreshColourSwatches(); });
 
-    QScrollArea *detailScroll = new QScrollArea(effectPage);
+    EffectDetailsScroll *detailScroll = new EffectDetailsScroll(effectPage);
+    detailScroll->onRowsChanged = [this]() {
+        if (m_stack != nullptr && m_stack->currentIndex() == m_pageEffect)
+            fitPageWidth();
+    };
     detailScroll->setObjectName(QStringLiteral("effectDetails"));
     detailScroll->setWidgetResizable(true);
     detailScroll->setFrameShape(QFrame::NoFrame);
@@ -1725,6 +1803,7 @@ void LookEditor::setPalette(quint32 paletteId)
     {
         fillAimTargets(p->stageTargetId());
         syncLineControls();
+        syncAreaControls();
         {
             QSignalBlocker block(m_aimDimBlocked);
             m_aimDimBlocked->setChecked(p->dimWhenBlocked());
@@ -2741,7 +2820,7 @@ void LookEditor::fitPageWidth()
     if (i == m_pageFormation && m_formationEditor != nullptr)
         w = qMax(200, m_formationEditor->minimumSizeHint().width()
                       + style()->pixelMetric(QStyle::PM_ScrollBarExtent));
-    else if (i == m_pageAim || i == m_pagePanTilt)
+    else if (i == m_pageAim || i == m_pagePanTilt || i == m_pageEffect)
         if (QWidget *page = m_stack->currentWidget())
             w = qMax(200, page->minimumSizeHint().width());
     m_stack->setMinimumWidth(w);
@@ -2800,7 +2879,49 @@ void LookEditor::slotAimTargetChanged(int index)
     p->setStageTargetId(m_aimTargetCombo->itemData(index).toUInt());
     m_doc->setModified();
     syncLineControls();
+    syncAreaControls();
     emit paletteChanged(m_paletteId);
+}
+
+void LookEditor::syncAreaControls()
+{
+    const QLCPalette *p = m_doc->palette(m_paletteId);
+    const MonitorProperties *props = m_doc->monitorProperties();
+    const StageTarget *t = (p != nullptr && p->type() == QLCPalette::Aim && props != nullptr)
+            ? props->stageTarget(p->stageTargetId()) : nullptr;
+    const bool area = AreaCover::covers(t);
+    m_areaBox->setVisible(area);
+    if (!area)
+        return;
+    {
+        const QSignalBlocker b(m_aimCentreCheck);
+        m_aimCentreCheck->setChecked(AreaCover::pointsAtCentre(p));
+    }
+    // No lights to show it on: say how to get them, rather than a blank plan.
+    if (m_contextScene == nullptr || AimSolver::aimMembers(m_doc, m_contextScene, p->id()).isEmpty())
+    {
+        m_aimPlan->setFormation(nullptr, nullptr);
+        m_aimPlan->hide();
+        m_aimCover->setText(tr("Open this look from a scene or a Show Tree layer with moving heads "
+                               "to see how they cover %1.").arg(t->name()));
+        return;
+    }
+    m_aimPlan->setFormation(m_contextScene, p);
+    m_aimCover->setText(m_aimPlan->caption());
+    m_aimPlan->show();
+}
+
+void LookEditor::slotAimCentreToggled(bool on)
+{
+    if (m_loading)
+        return;
+    QLCPalette *p = m_doc->palette(m_paletteId);
+    if (p == nullptr || p->type() != QLCPalette::Aim || AreaCover::pointsAtCentre(p) == on)
+        return;
+    AreaCover::setPointsAtCentre(p, on);
+    m_doc->setModified();
+    syncAreaControls();
+    reaimScenesUsingLook();
 }
 
 void LookEditor::syncLineControls()
@@ -2868,7 +2989,11 @@ void LookEditor::slotLineSettingsChanged()
     }
     m_linePreview->setLook(m_contextScene, p);
     m_doc->setModified();
+    reaimScenesUsingLook();
+}
 
+void LookEditor::reaimScenesUsingLook()
+{
     /* Live: the Programming tab's preview re-resolves (paletteValueChanged,
        which leaves the look list alone, so the slider is not rebuilt under
        the mouse), running scenes using the look re-aim, and the studio and
@@ -3434,6 +3559,9 @@ void LookEditor::refreshEffectParams()
     rebuildEffectDynWidget();
 }
 
+/* The effect panel's tab (0 Shape, 1 Timing), kept for the session. */
+static int s_effectTab = 0;
+
 void LookEditor::rebuildEffectDynWidget()
 {
     updateEffectHeader();
@@ -3507,6 +3635,7 @@ void LookEditor::rebuildEffectDynWidget()
     m_learnRangeStatus = nullptr;
 
     QVBoxLayout *dv = new QVBoxLayout(m_effectDynWidget);
+    QVBoxLayout *outerLayout = dv;          // dv moves onto each tab's page below
     dv->setContentsMargins(8, 8, 8, 8);     // room inside the tint
     dv->setSpacing(6);
     {
@@ -3638,6 +3767,32 @@ void LookEditor::rebuildEffectDynWidget()
         if (m_effectDetails != nullptr && m_effectDetails->isVisible())
             showEffectDetails();                  // follow a new pick
     }
+
+    /* Two tabs: Shape (what it looks like: colours, the script's own
+       settings, spread) and Timing (how it runs: speed, Runs, At the end,
+       Length), so Runs is not found by scrolling on a small screen. The
+       tab kept is this session's, not the show's. */
+    QTabWidget *effectTabs = new QTabWidget(m_effectDynWidget);
+    effectTabs->setObjectName(QStringLiteral("effectTabs"));
+    effectTabs->setDocumentMode(true);
+    QWidget *shapePage = new QWidget(effectTabs);
+    shapePage->setObjectName(QStringLiteral("effectShapePage"));
+    QWidget *timingPage = new QWidget(effectTabs);
+    timingPage->setObjectName(QStringLiteral("effectTimingPage"));
+    QVBoxLayout *shapeLayout = new QVBoxLayout(shapePage);
+    shapeLayout->setContentsMargins(0, 6, 0, 0);
+    shapeLayout->setSpacing(6);
+    QVBoxLayout *timingLayout = new QVBoxLayout(timingPage);
+    timingLayout->setContentsMargins(0, 6, 0, 0);
+    timingLayout->setSpacing(6);
+    effectTabs->addTab(shapePage, tr("Shape"));
+    effectTabs->addTab(timingPage, tr("Timing"));
+    effectTabs->setTabToolTip(0, tr("What it looks like: colours, the effect's own settings, spread."));
+    effectTabs->setTabToolTip(1, tr("How it runs: speed, Runs (Loop, Once, N times), At the end, Length."));
+    outerLayout->addWidget(effectTabs);
+    effectTabs->setCurrentIndex(qBound(0, s_effectTab, 1));
+    connect(effectTabs, &QTabWidget::currentChanged, this, [](int i) { s_effectTab = i; });
+    dv = shapeLayout;
 
     // --- Palette bindings ---
     const QList<EffectScript::PaletteDef> &paldefs = tmpScript.paletteDefs();
@@ -4440,6 +4595,8 @@ void LookEditor::rebuildEffectDynWidget()
         }
     }
 
+    dv = timingLayout;
+
     // --- Speed master (per look) ---
     // What the effect's time runs on (docs/design/SPEED_SPREAD_DESIGN.md, S2): the look's
     // choice (which a chase step, chase or collection may hand down), its own
@@ -4691,6 +4848,8 @@ void LookEditor::rebuildEffectDynWidget()
         dv->addWidget(row);
     }
 
+    dv = shapeLayout;
+
     // --- Input bindings ---
     // Hide manual bindings when the script subscribes to the system "joystick"
     // data channel — the programmer controller auto-routes the HID/profile axes.
@@ -4758,7 +4917,8 @@ void LookEditor::rebuildEffectDynWidget()
         dv->addLayout(iform);
     }
 
-    dv->addStretch(1);
+    shapeLayout->addStretch(1);
+    timingLayout->addStretch(1);
 
     m_effectDynWidget->setFocusPolicy(Qt::ClickFocus);
     m_effectDynWidget->setFocus(Qt::OtherFocusReason);

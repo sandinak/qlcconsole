@@ -37,6 +37,15 @@ private slots:
      *  end of quint32 is its largest. */
     void aPlaceLeftOfZeroIsTimeZero();
     void aLeftTrimSkipsTheFile();
+    /** A song's waveform and its own bar lines share one time base (bench
+     *  2026-12-04, "the waveform looks one beat off"): a file with one click
+     *  3 s in, its clip at 5 s with 1 s trimmed off its left (the file's 0 at
+     *  4 s) and bar 1 set on the click -- the click is drawn at 7 s, on the
+     *  bar 1 line, within a pixel and a half (it was 2.5 px right: the
+     *  item's own 2 px inset: half a second, a beat at 117 BPM, zoomed out
+     *  to 200 ms a pixel); the same
+     *  untrimmed at 4 s. */
+    void aSongsWaveformSitsOnItsOwnBars();
     /** Pictures of songs one after another on a track (QLC_SHOT_DIR) */
     void songsInlineShots();
     /** Show only: Play in Operate on a show left running from Design is
@@ -65,6 +74,7 @@ private slots:
      *  1024x640, 1440x900 and 1920x1080, on the clock's row, never folded;
      *  greyed with the reason while following, working when not. */
     void theTransportStaysOnTheBarInEveryTimecodeMode();
+    void aNarrowBarFoldsIntoTheMoreMenuNeverASecondRow();
     /** Bench 9.13: following MTC, Space (and Return, C, the chip) start
      *  nothing -- no song with a frozen playhead -- and the footer says why
      *  and how to turn Follow MTC off. */
@@ -92,7 +102,7 @@ private slots:
     void theCountInPrimesTheSongSoItStartsAtOnce();
     /** Bench A9: with the playhead between bars, the count-in moves it to
      *  the next bar line and Play rolls from there; on a bar it stays. */
-    void theCountInLandsOnABar();
+    void theCountInLandsOnTheNextBeat();
     /** Bench A4: a playing show keeps playing when its tab is left (Design
      *  and Operate) and when it is shown again; the playhead is not put back
      *  to 0. */
@@ -212,7 +222,9 @@ private slots:
     void renameInPlaceAndMoveUpDown();
 
 private:
-    QString makeWav(const QString &name, int seconds = 1);
+    /** @p seconds of 8 kHz mono 8-bit silence, with a loud 20 ms click
+     *  @p clickAtMs in (-1: none) */
+    QString makeWav(const QString &name, int seconds = 1, int clickAtMs = -1);
     bool loadAudioDecoders();
     class Audio *addSong(quint32 startMs, quint32 durationMs);
     void ticks(int n);

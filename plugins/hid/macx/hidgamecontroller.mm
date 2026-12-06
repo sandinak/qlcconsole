@@ -41,6 +41,10 @@ struct Shared
     QList<HIDGameController::Event> events;
     bool keepEvents = false;
     bool connected = true;
+    /** Buttons the layout has no place for (a DualSense Edge's back
+     *  paddles...), numbered as they first answer: Button 17, 18... */
+    std::map<const void *, int> extras;
+    bool xbox = false;
 };
 
 struct Claim
@@ -162,7 +166,7 @@ void fill(GCExtendedGamepad *g, PadState *s)
 }
 
 /** What element @p e of @p g is, as the Controller test window shows it. */
-void describeElement(GCExtendedGamepad *g, GCControllerElement *e,
+void describeElement(GCExtendedGamepad *g, GCControllerElement *e, Shared *shared,
                      QList<HIDGameController::Event> *out)
 {
     auto add = [out](const char *name, float value, int channel) {
@@ -213,12 +217,30 @@ void describeElement(GCExtendedGamepad *g, GCControllerElement *e,
     }
     else if (e != nil)
     {
-        // Something the layout has no place for (an Elite's paddles...).
+        /* Something the layout has no place for. A button is always listed,
+           named if it is a known one (a DualSense Edge's back paddles are
+           M1 and M2, an Elite's P1-P4), else "Button N": never dropped. */
         NSString *name = e.localizedName != nil ? e.localizedName : @"element";
-        float value = 0.0f;
-        if ([e isKindOfClass:[GCControllerButtonInput class]])
-            value = ((GCControllerButtonInput *)e).value;
-        out->append({ QString::fromNSString(name), value, -1 });
+        // A stick's or a D-pad's direction is part of that, not a button.
+        if (![e isKindOfClass:[GCControllerButtonInput class]]
+            || [e.collection isKindOfClass:[GCControllerDirectionPad class]])
+        {
+            const float value = [e isKindOfClass:[GCControllerButtonInput class]]
+                                ? ((GCControllerButtonInput *)e).value : 0.0f;
+            out->append({ QString::fromNSString(name), value, -1 });
+            return;
+        }
+        QStringList aliases;
+        for (NSString *a in e.aliases)
+            aliases << QString::fromNSString(a);
+        auto it = shared->extras.find((__bridge const void *)e);
+        if (it == shared->extras.end())
+            it = shared->extras.emplace((__bridge const void *)e,
+                                        int(ButtonCount + 1 + shared->extras.size())).first;
+        out->append({ extraButtonName(aliases, e.localizedName != nil ? QString::fromNSString(e.localizedName)
+                                                                      : QString(),
+                                      it->second, shared->xbox),
+                      ((GCControllerButtonInput *)e).value, -1 });
     }
 }
 
@@ -370,6 +392,7 @@ int claim(const QString &preferredName, Kind kind)
     Claim claim;
     claim.controller = chosen;
     claim.shared = std::make_shared<Shared>();
+    claim.shared->xbox = isXbox(chosen);
     centre(&claim.shared->state);
     /* Its own queue, not the main one: the state keeps up while the main
        thread is busy (a modal dialog, a long load). */
@@ -386,7 +409,7 @@ int claim(const QString &preferredName, Kind kind)
         std::lock_guard<std::mutex> l(sp->mutex);
         fill(g, &sp->state);
         if (sp->keepEvents && sp->events.size() < 512)
-            describeElement(g, e, &sp->events);
+            describeElement(g, e, sp.get(), &sp->events);
     };
 
     const int handle = g_nextHandle++;

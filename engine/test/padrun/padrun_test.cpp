@@ -2677,6 +2677,327 @@ void PadRun_Test::theLightItselfGoesIntoTheVenue()
 }
 
 
+void PadRun_Test::inOperateTheWalkFollowsTheRunningCue()
+{
+    IOPluginStub *stub = loadStub();
+    QVERIFY(stub != nullptr);
+    QVERIFY(m_doc->inputOutputMap()->setInputPatch(0, stub->name(), QString(), 0));
+    makeShow();
+    ProgrammerController *pc = m_doc->programmer();
+    PadRun *run = pc->padRun();
+    RefineSession *r = pc->refineSession();
+    ShowTreeController *st = m_doc->showTree();
+    // The list's GOs, stood in for: the cue it runs now.
+    quint32 running = m_cue1;
+    r->setRunningCueProbe([&running](quint32) { return running; });
+    auto restore = qScopeGuard([this, r]() {
+        r->setRunningCueProbe(std::function<quint32(quint32)>());
+        m_doc->setMode(Doc::Design);
+    });
+    auto said = [](const QSignalSpy &spy, const QString &part) {
+        int n = 0;
+        for (const QList<QVariant> &line : spy)
+            n += line.at(0).toString().contains(part) ? 1 : 0;
+        return n;
+    };
+    auto go = [st]() {
+        // What a list's step change sends (queued from the MasterTimer).
+        emit st->hitArmingChanged();
+        QCoreApplication::processEvents();
+    };
+    // What the pad itself sent to run() (a mode switch is not the pad's).
+    auto padRuns = [this]() {
+        int n = 0;
+        for (const auto &sent : m_runs)
+            n += sent.second == ShowControl::RoutePad ? 1 : 0;
+        return n;
+    };
+    run->setEnabled(true);
+    press(kMenu);
+    QCOMPARE(run->walkCue(), m_cue1);
+    m_doc->setMode(Doc::Operate);
+    QCoreApplication::processEvents();
+    QCOMPARE(run->walkCue(), m_cue1);           // it runs: the walk stays
+    QSignalSpy lines(pc, &ProgrammerController::operatorAnnounce);
+
+    // GO on the laptop: the walk goes with it, and the pad sent nothing.
+    running = m_cue2;
+    go();
+    QTRY_COMPARE(run->walkCue(), m_cue2);
+    QVERIFY(run->isWalking());
+    QVERIFY(r->isActive() && r->isWalking());
+    QVERIFY(!r->isBlind());
+    QVERIFY(said(lines, "Ballad") > 0);
+    QCOMPARE(run->state(), PadRun::Walking);
+    QCOMPARE(padRuns(), 0);
+
+    // The cue running has nothing to walk (Blackout): waited past, said once.
+    lines.clear();
+    running = m_empty;
+    go();
+    go();
+    QCOMPARE(run->walkCue(), m_cue2);
+    QVERIFY(run->isWalking());
+    QCOMPARE(said(lines, "nothing to walk"), 1);
+
+    // Back on the walked cue, a change not kept: the next GO holds the walk.
+    running = m_cue2;
+    go();
+    QCOMPARE(run->walkCue(), m_cue2);
+    QVERIFY(r->nudgeZoom(-5.0f));
+    QVERIFY(r->hasPending());
+    lines.clear();
+    running = m_cue1;
+    go();
+    go();
+    QCOMPARE(run->walkCue(), m_cue2);
+    QVERIFY(r->hasPending());
+    QCOMPARE(said(lines, "then the walk follows"), 1);
+    QVERIFY2(run->notice().contains("then the walk follows"), qPrintable(run->notice()));
+    QVERIFY(!run->notice().contains(QLatin1Char('{')));
+    // B lets the change go: the walk follows at once.
+    r->revert();
+    QTRY_COMPARE(run->walkCue(), m_cue1);
+    QVERIFY(!r->hasPending());
+
+    // A GO seen first by Focus this cue's own tick: followed, never "moved on".
+    lines.clear();
+    running = m_cue2;
+    r->tick(0.02);
+    QTRY_COMPARE(run->walkCue(), m_cue2);
+    QCOMPARE(said(lines, "moved on"), 0);
+
+    // The list stops: nothing runs, the walk waits on its cue, blind, said.
+    lines.clear();
+    running = 0xFFFFFFFF;
+    r->tick(0.02);
+    go();
+    QVERIFY(run->isWalking());
+    QCOMPARE(run->walkCue(), m_cue2);
+    QVERIFY(r->isBlind());
+    QCOMPARE(said(lines, "has moved on"), 1);
+
+    // Into Operate while another cue runs: the walk goes to it.
+    m_doc->setMode(Doc::Design);
+    QCoreApplication::processEvents();
+    QCOMPARE(run->walkCue(), m_cue2);
+    running = m_cue1;
+    m_doc->setMode(Doc::Operate);
+    QTRY_COMPARE(run->walkCue(), m_cue1);
+    QVERIFY(!r->isBlind());
+
+    // A keeps the held change (in the cue it was made in): the walk follows.
+    QVERIFY(r->nudgeZoom(-5.0f));
+    running = m_cue2;
+    go();
+    QCOMPARE(run->walkCue(), m_cue1);
+    QVERIFY(r->hasPending());
+    press(kA);
+    QTRY_COMPARE(run->walkCue(), m_cue2);
+    QVERIFY(!r->hasPending());
+
+    // A held LB (a level or the light itself on its way) is never cut off:
+    // the follow waits, and goes when LB is let go (no layer step for it).
+    hold(kLB, true);
+    running = m_cue1;
+    go();
+    QCOMPARE(run->walkCue(), m_cue2);
+    hold(kLB, false);
+    QTRY_COMPARE(run->walkCue(), m_cue1);
+    QCOMPARE(r->layerIndex(), 0);
+    // A held View (a chord on its way) the same.
+    hold(kView, true);
+    running = m_cue2;
+    go();
+    QCOMPARE(run->walkCue(), m_cue1);
+    hold(kView, false);
+    QTRY_COMPARE(run->walkCue(), m_cue2);
+
+    // A follow queued as the show goes to Design: nothing moves there.
+    running = m_cue1;
+    emit st->hitArmingChanged();
+    m_doc->setMode(Doc::Design);
+    QCoreApplication::processEvents();
+    QCOMPARE(run->walkCue(), m_cue2);
+    QVERIFY(run->isWalking());
+    m_doc->setMode(Doc::Operate);
+    QTRY_COMPARE(run->walkCue(), m_cue1);
+
+    // A start refused (another tool's work in the way): said once, not on
+    // every change that asks again; the walk stays where it is.
+    r->setStartGuard([](QString *reason) {
+        if (reason != nullptr)
+            *reason = QStringLiteral("Busy elsewhere.");
+        return false;
+    });
+    lines.clear();
+    running = m_cue2;
+    go();
+    go();
+    go();
+    QCOMPARE(run->walkCue(), m_cue1);
+    QVERIFY(run->isWalking());
+    QCOMPARE(said(lines, "Busy elsewhere."), 1);
+    r->setStartGuard(std::function<bool(QString *)>());
+    go();
+    QTRY_COMPARE(run->walkCue(), m_cue2);
+
+    // What it waited for is said again when the walk leaves and comes back.
+    lines.clear();
+    running = m_empty;
+    go();
+    running = 0xFFFFFFFF;
+    go();
+    running = m_empty;
+    go();
+    QCOMPARE(run->walkCue(), m_cue2);
+    QCOMPARE(said(lines, "nothing to walk"), 2);
+
+    // Never a GO from the walk.
+    QCOMPARE(padRuns(), 0);
+
+    // The emergency stop with a follow queued: the walk ends, and nothing
+    // starts it again.
+    running = m_cue1;
+    emit st->hitArmingChanged();
+    run->emergencyStop();
+    QCoreApplication::processEvents();
+    QCoreApplication::processEvents();
+    QVERIFY(!run->isWalking());
+    QVERIFY(!r->isActive());
+}
+
+void PadRun_Test::aNoteFromTheWalkGoesOnTheCue()
+{
+    IOPluginStub *stub = loadStub();
+    QVERIFY(stub != nullptr);
+    QVERIFY(m_doc->inputOutputMap()->setInputPatch(0, stub->name(), QString(), 0));
+    makeShow();
+    ProgrammerController *pc = m_doc->programmer();
+    PadRun *run = pc->padRun();
+    RefineSession *r = pc->refineSession();
+    ShowTreeController *st = m_doc->showTree();
+
+    // Not walking: refused, saying how to walk.
+    QString why;
+    QVERIFY(!run->addWalkNote("Fronts too hot", &why));
+    QVERIFY2(why.contains("Not walking"), qPrintable(why));
+    QVERIFY(!why.contains(QLatin1Char('{')));
+    QVERIFY(st->notes(ShowTree::NoteKind::Cue, m_cue1).isEmpty());
+
+    run->setEnabled(true);
+    press(kMenu);
+    QCOMPARE(run->walkCue(), m_cue1);
+    QSignalSpy said(pc, &ProgrammerController::operatorAnnounce);
+    QSignalSpy rumble(pc, &ProgrammerController::padRumbled);
+    QVERIFY(!run->addWalkNote("   ", &why));
+    QCOMPARE(why, QString("Nothing to note."));
+    // Written about another cue than the walk is on now: not kept, said why.
+    QVERIFY(!run->addWalkNote("Backs late", &why, m_cue2));
+    QVERIFY2(why.startsWith("The walk moved to cue ") && why.endsWith(": note not kept."), qPrintable(why));
+    QVERIFY(st->notes(ShowTree::NoteKind::Cue, m_cue2).isEmpty());
+    QVERIFY(st->notes(ShowTree::NoteKind::Cue, m_cue1).isEmpty());
+
+    // A pad step first (a zoom kept), then the phone's note on the walked
+    // cue, as typed (a '|' too), open, by "Phone": the cue needs work.
+    press(kUp);
+    QVERIFY(r->hasPending());
+    press(kA);
+    QVERIFY(!r->hasPending());
+    const QList<ShowTree::Look> kept = st->cue(m_cue1)->layer(m_layer1)->looks;
+    QVERIFY(run->addWalkNote("  Fronts | too hot  ", nullptr, m_cue1));
+    const QList<ShowTree::Note> notes = st->notes(ShowTree::NoteKind::Cue, m_cue1);
+    QCOMPARE(notes.size(), 1);
+    QCOMPARE(notes.first().text, QString("Fronts | too hot"));
+    QCOMPARE(notes.first().author, QString("Phone"));
+    QVERIFY(!notes.first().done);
+    QVERIFY(st->isCueNeedsWork(m_cue1));
+    QVERIFY(st->notes(ShowTree::NoteKind::Cue, m_cue2).isEmpty());
+    QVERIFY(rumble.count() > 0);
+    QVERIFY(said.count() > 0 && said.last().at(0).toString().contains("Note on cue"));
+    QVERIFY(m_runs.isEmpty());
+
+    // The pad's View + B never takes back the phone's note: refused, said.
+    said.clear();
+    hold(kView, true);
+    press(kB);
+    hold(kView, false);
+    QCOMPARE(st->notes(ShowTree::NoteKind::Cue, m_cue1).size(), 1);
+    QCOMPARE(st->cue(m_cue1)->layer(m_layer1)->looks, kept);
+    QVERIFY(said.count() > 0);
+    QVERIFY2(said.last().at(0).toString().contains("note sent from the phone"),
+             qPrintable(said.last().at(0).toString()));
+    QVERIFY(run->isWalking());
+    // The laptop's undo does; the pad's View + B then takes back its own keep.
+    QVERIFY(st->undo());
+    QVERIFY(st->notes(ShowTree::NoteKind::Cue, m_cue1).isEmpty());
+    QVERIFY(!st->isCueNeedsWork(m_cue1));
+    hold(kView, true);
+    press(kB);
+    hold(kView, false);
+    QVERIFY(st->cue(m_cue1)->layer(m_layer1)->looks != kept);
+
+    // A long one is cut, never refused.
+    QVERIFY(run->addWalkNote(QString(PadRun::walkNoteMax() + 50, QLatin1Char('x'))));
+    QCOMPARE(int(st->notes(ShowTree::NoteKind::Cue, m_cue1).first().text.size()), PadRun::walkNoteMax());
+    QCOMPARE(PadRun::walkNoteMax(), 500);
+    run->stopWalk();
+}
+
+void PadRun_Test::theLayerLineSaysItsColour()
+{
+    IOPluginStub *stub = loadStub();
+    QVERIFY(stub != nullptr);
+    QVERIFY(m_doc->inputOutputMap()->setInputPatch(0, stub->name(), QString(), 0));
+    makeShow();
+    ShowTreeController *st = m_doc->showTree();
+    auto colour = [this](const QString &name, const QColor &c) {
+        QLCPalette *p = new QLCPalette(QLCPalette::Color);
+        p->setName(name);
+        p->setValue(c.name());
+        m_doc->addPalette(p);
+        return p->id();
+    };
+    const quint32 red = colour("Red", QColor(Qt::red));
+    const quint32 blue = colour("Blue", QColor(Qt::blue));
+    const quint32 amber = colour("Amber", QColor(255, 191, 0));
+    QVERIFY(st->setLayerLook(m_cue1, m_layer2, lookOf(ShowTree::KeyColour, blue)));
+    ShowTree::Look fan = lookOf(ShowTree::KeyColour, red);
+    fan.palettes << blue;
+    QVERIFY(st->setLayerLook(m_cue1, m_layer1, fan));
+    ProgrammerController *pc = m_doc->programmer();
+    PadRun *run = pc->padRun();
+    QSignalSpy said(pc, &ProgrammerController::operatorAnnounce);
+    run->setEnabled(true);
+    press(kMenu);
+
+    // The walk's first line, then each layer: its colours, in order.
+    QVERIFY(said.count() > 0);
+    QVERIFY2(said.last().at(0).toString().endsWith("Layer 1 of 2: Fronts, Red and Blue."),
+             qPrintable(said.last().at(0).toString()));
+    press(kRB);
+    QCOMPARE(said.last().at(0).toString(), QString("Layer 2 of 2: Backs, Blue."));
+    // Changed on the laptop: the next step reads it afresh; three or more counted.
+    fan.palettes << amber;
+    QVERIFY(st->setLayerLook(m_cue1, m_layer1, fan));
+    press(kRB);
+    QCOMPARE(said.last().at(0).toString(), QString("Layer 1 of 2: Fronts, Red and 2 more."));
+
+    // Edited on the laptop while the walk stays on that layer: read afresh,
+    // with no step; the laptop's undo too.
+    RefineSession *r = pc->refineSession();
+    QVERIFY(st->setLayerLook(m_cue1, m_layer1, lookOf(ShowTree::KeyColour, blue)));
+    QCOMPARE(r->wherePhrase(), QString("Layer 1 of 2: Fronts, Blue."));
+    QVERIFY(st->undo());
+    QCOMPARE(r->wherePhrase(), QString("Layer 1 of 2: Fronts, Red and 2 more."));
+    // A palette renamed (the Library): its new name at once.
+    QLCPalette *redPalette = m_doc->palette(red);
+    QVERIFY(redPalette != nullptr);
+    redPalette->setName("Crimson");
+    QCOMPARE(r->wherePhrase(), QString("Layer 1 of 2: Fronts, Crimson and 2 more."));
+    run->stopWalk();
+}
+
 quint32 PadRun_Test::hitWithLayer(ShowTree::HitScope scope, quint32 placeId, const QString &name)
 {
     ShowTreeController *st = m_doc->showTree();
@@ -2804,6 +3125,132 @@ void PadRun_Test::noHitWithoutArmOrAnArmedHit()
     axis(kRT, 0);
     QCOMPARE(fired.count(), 1);
     arm(false);
+    m_doc->setMode(Doc::Design);
+}
+
+void PadRun_Test::rtFiresTheHitAssignedToIt()
+{
+    makeShow();
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 spring = st->productions().first().id;
+    const quint32 summer = st->addProduction("Summer");
+    QVERIFY(st->addCueList(summer, "Act 2", ShowTree::ListMode::NonTracking) != ShowTree::invalidId());
+    const quint32 breathe = hitWithLayer(ShowTree::HitScope::Production, spring, "Breathe");
+    const quint32 swell = hitWithLayer(ShowTree::HitScope::Production, summer, "Swell");
+    const quint32 stab = hitWithLayer(ShowTree::HitScope::Global, ShowTree::invalidId(), "Stab");
+    QVERIFY(breathe != ShowTree::invalidId() && swell != ShowTree::invalidId() && stab != ShowTree::invalidId());
+    QVERIFY(st->setCurrentProduction(spring));
+    PadRun *run = runPad(true);
+    QVERIFY2(run != nullptr, "no I/O plugin stub in ../iopluginstub");
+    QSignalSpy fired(run, &PadRun::hitFired);
+    const QString arrow = QString::fromUtf8("Hit \u25b8 ");
+    Function *fStab = m_doc->function(st->lookFunction(stab));
+    Function *fSwell = m_doc->function(st->lookFunction(swell));
+    QVERIFY(fStab != nullptr && fSwell != nullptr);
+
+    // Nothing on RT: the default, the narrowest armed hit.
+    QCOMPARE(run->armedHits(), QList<quint32>({ breathe }));
+    QCOMPARE(cm->padRtNow(), QString("the armed hit"));
+
+    // Stab on RT in Spring: there it is what RT fires, over Breathe.
+    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(stab), ControlMap::Toggle,
+                     ControlMap::inProduction(spring) });
+    QCOMPARE(cm->count(), 1);
+    QCOMPARE(cm->padRtHits(), QList<quint32>({ stab }));
+    QCOMPARE(run->armedHits(), QList<quint32>({ stab }));
+    QCOMPARE(cm->padRtNow(), arrow + "Stab");
+    QTRY_COMPARE(run->armedHitText(), arrow + "Stab");
+    press(kRT);
+    QCOMPARE(fired.count(), 1);
+    QCOMPARE(fired.last().at(0).toUInt(), stab);
+    QVERIFY(fired.last().at(1).toBool());
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(fStab->isRunning());
+    // LT held with it: nothing (the stop in the making).
+    with(kLT, kRT);
+    QCOMPARE(fired.count(), 1);
+    // On its own again: let go.
+    press(kRT);
+    QCOMPARE(fired.count(), 2);
+    QCOMPARE(fired.last().at(0).toUInt(), stab);
+    QVERIFY(!fired.last().at(1).toBool());
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(!fStab->isRunning());
+
+    // Outside its place: the default again (Summer's Swell), Stab untouched.
+    QVERIFY(st->setCurrentProduction(summer));
+    QVERIFY(cm->padRtHits().isEmpty());
+    QCOMPARE(run->armedHits(), QList<quint32>({ swell }));
+    QCOMPARE(cm->padRtNow(), QString("the armed hit"));
+    press(kRT);
+    QCOMPARE(fired.last().at(0).toUInt(), swell);
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(fSwell->isRunning() && !fStab->isRunning());
+    press(kRT);
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(!fSwell->isRunning());
+
+    // Back in Spring, disarmed: nothing.
+    QVERIFY(st->setCurrentProduction(spring));
+    arm(false);
+    const int n = int(fired.count());
+    press(kRT);
+    QCOMPARE(int(fired.count()), n);
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(!fStab->isRunning());
+
+    // Armed, all four together: the emergency stop, never the hit.
+    arm(true);
+    m_runs.clear();
+    run->setArmChordMs(200);
+    hold(kLB, true);
+    axis(kLT, 255);
+    axis(kRT, 255);
+    hold(kRB, true);
+    QCOMPARE(m_runs.size(), 1);
+    QCOMPARE(m_runs.at(0).first.command, ShowControl::AllOff);
+    QCOMPARE(int(fired.count()), n);
+    QCOMPARE(run->state(), PadRun::Stopped);
+    axis(kRT, 0);
+    axis(kLT, 0);
+    hold(kRB, false);
+    hold(kLB, false);
+
+    // Armed again. The narrowest place on RT wins: Pulse everywhere, Stab in Spring.
+    arm(true);
+    QCOMPARE(run->state(), PadRun::Armed);
+    const quint32 pulse = hitWithLayer(ShowTree::HitScope::Global, ShowTree::invalidId(), "Pulse");
+    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(pulse), ControlMap::Toggle });
+    QCOMPARE(cm->padRtHits(), QList<quint32>({ stab }));
+    // Two at one place take turns, named before each pull.
+    QVERIFY(cm->setPlace(ControlMap::hit(pulse), ControlMap::inProduction(spring)) == false);  // taken: step through
+    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(pulse), ControlMap::Toggle,
+                     ControlMap::inProduction(spring) }, true);
+    QCOMPARE(cm->padRtHits(), QList<quint32>({ stab, pulse }));
+    QTRY_COMPARE(run->armedHitText(), arrow + "Stab (1 of 2)");
+    press(kRT);
+    QCOMPARE(fired.last().at(0).toUInt(), stab);
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(fStab->isRunning());
+    // Its place ends while it plays: the next pull lets it go, never fires the default.
+    QVERIFY(st->setCurrentProduction(summer));
+    QCOMPARE(cm->padRtHits(), QList<quint32>({ stab }));
+    bool letsGo = false;
+    QCOMPARE(run->nextHit(&letsGo), stab);      // what the pull will do, said before it
+    QVERIFY(letsGo);
+    press(kRT);
+    QCOMPARE(fired.last().at(0).toUInt(), stab);
+    QVERIFY(!fired.last().at(1).toBool());
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(!fStab->isRunning() && !fSwell->isRunning());
+    QCOMPARE(run->armedHits(), QList<quint32>({ swell }));
+    QVERIFY(st->setCurrentProduction(spring));
+    QVERIFY(cm->removeBinding(ControlMap::hit(pulse)));
+
+    // Taken off RT: the default where it was.
+    QVERIFY(cm->removeBinding(ControlMap::hit(stab)));
+    QCOMPARE(run->armedHits(), QList<quint32>({ breathe }));
     m_doc->setMode(Doc::Design);
 }
 

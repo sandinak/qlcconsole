@@ -25,6 +25,7 @@
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QDateTime>
+#include <QResizeEvent>
 #include <QKeyEvent>
 #include <QCheckBox>
 #include <QPixmap>
@@ -99,6 +100,7 @@ ShowNotesPane::ShowNotesPane(Doc *doc, QWidget *parent)
     v->addLayout(head);
 
     QScrollArea *scroll = new QScrollArea(this);
+    m_scroll = scroll;
     scroll->setObjectName(QStringLiteral("stNotesScroll"));
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
@@ -109,7 +111,7 @@ ShowNotesPane::ShowNotesPane(Doc *doc, QWidget *parent)
     m_entries->setSpacing(6);
     m_entries->addStretch(1);
     scroll->setWidget(m_entriesHost);
-    v->addWidget(scroll, 1);
+    v->addWidget(scroll);
 
     m_empty = new QLabel(this);
     m_empty->setObjectName(QStringLiteral("stNotesEmpty"));
@@ -162,8 +164,46 @@ ShowNotesPane::ShowNotesPane(Doc *doc, QWidget *parent)
 
 QSize ShowNotesPane::sizeHint() const
 {
-    // Room for two or three notes under the page, not a sliver.
-    return QSize(QWidget::sizeHint().width(), qMax(QWidget::sizeHint().height(), 300));
+    // What it holds (fitToNotes()): no empty room under the page.
+    const QSize hint = QWidget::sizeHint();
+    return QSize(hint.width(), qMin(hint.height(), maximumHeight()));
+}
+
+void ShowNotesPane::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    // Narrower, the lines wrap: fitted again (a new height alone changes nothing).
+    if (event->oldSize().width() != event->size().width())
+        fitToNotes();
+}
+
+void ShowNotesPane::fitToNotes()
+{
+    /* A fixed share of the column held ~120 px of nothing under "No notes
+       yet" while the layer page's rows above were cut off (2026-12-04). */
+    const int line = fontMetrics().lineSpacing();
+    const int w = qMax(80, m_scroll->viewport()->width());
+    m_entries->invalidate();
+    const int content = m_entriesHost->hasHeightForWidth() ? m_entriesHost->heightForWidth(w)
+                                                           : m_entriesHost->sizeHint().height();
+    int cap = line * 6 + m_entries->spacing();
+    // A note with a snapshot is taller than six lines: the first one whole.
+    if (m_entries->count() > 2)
+        if (QWidget *first = m_entries->itemAt(1)->widget())
+        {
+            const int fh = first->hasHeightForWidth() ? first->heightForWidth(w) : first->sizeHint().height();
+            cap = qMax(cap, qMin(fh, line * 18));
+        }
+    const int h = qMax(line, qMin(content, cap));
+    if (m_scroll->minimumHeight() != h || m_scroll->maximumHeight() != h)
+        m_scroll->setFixedHeight(h);
+    QLayout *l = layout();
+    l->invalidate();
+    const int total = l->hasHeightForWidth() ? l->totalHeightForWidth(qMax(width(), 120))
+                                             : l->totalSizeHint().height();
+    if (maximumHeight() != total)
+        setMaximumHeight(total);
+    updateGeometry();
 }
 
 ShowTreeController *ShowNotesPane::controller() const
@@ -249,6 +289,7 @@ void ShowNotesPane::refresh()
     {
         m_sizeWarning->hide();
     }
+    fitToNotes();
 }
 
 QWidget *ShowNotesPane::entryWidget(const Note &n)

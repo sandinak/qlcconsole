@@ -3846,6 +3846,14 @@ PadNames::Family ProgrammerController::padFamily() const
     return fc.present ? fc.family : PadNames::Xbox;
 }
 
+bool ProgrammerController::isControllerRoleHeld(int role) const
+{
+    for (auto it = m_heldRoles.pads.constBegin(); it != m_heldRoles.pads.constEnd(); ++it)
+        if (it.value().contains(role))
+            return true;
+    return false;
+}
+
 QString ProgrammerController::padText(const QString &text) const
 {
     return PadNames::expand(text, padFamily());
@@ -3976,7 +3984,8 @@ bool ProgrammerController::isPadUniverse(quint32 universe) const
 {
     // A game controller's input: a HID profile, a pad kind, or any gamepad role.
     InputOutputMap *iom = m_doc->inputOutputMap();
-    InputPatch *ip = iom != nullptr ? iom->inputPatch(universe) : nullptr;
+    // No input universe there (a computer key's, the pad's RT trigger's): no lookup, no warning.
+    InputPatch *ip = iom != nullptr && universe < iom->universesCount() ? iom->inputPatch(universe) : nullptr;
     if (ip == nullptr || ip->plugin() == nullptr)
         return false;
     if (!ip->hidProfileName().isEmpty() || !ip->plugin()->inputDeviceKind(ip->input()).isEmpty())
@@ -4390,6 +4399,9 @@ bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uc
             else
                 m_focusSession->apply(FocusSession::UndoSave);
         }
+        // A walk's follow waits for a View chord to be let go: it may go now.
+        if (value == 0 && refine && m_padRun->isWalking())
+            m_padRun->queueFollow();
         return true;
     }
     if (role == GamepadRole::RS && value > 0 && m_heldRoles.contains(GamepadRole::Back))

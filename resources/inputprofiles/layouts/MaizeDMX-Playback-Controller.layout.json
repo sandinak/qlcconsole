@@ -93,6 +93,5 @@
     {"ch": 141, "x": 11.75, "y": 6.25, "w": 2, "h": 3.25, "kind": "button", "face": "BACK", "lamp": "led"},
     {"ch": 142, "x": 11.75, "y": 9.75, "w": 2, "h": 3.25, "kind": "button", "face": "GO", "lamp": "led"}
   ],
-  "roles": [{"role": "go", "ch": 142, "seed": true}, {"role": "back", "ch": 141, "seed": true}, {"role": "gm", "ch": 10, "seed": true}, {"role": "stop", "ch": 157, "seed": true}],
   "unitMm": 12.0
 }

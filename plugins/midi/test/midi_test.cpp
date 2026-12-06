@@ -18,6 +18,9 @@
 */
 
 #include <QTest>
+#include <QCoreApplication>
+
+#include "midiendpointfilter.h"
 
 #define private public
 #include "midi_test.h"
@@ -185,6 +188,44 @@ void Midi_Test::sysExIsPutBackTogether()
                   + QByteArray(1, char(0xF7)));
     QVERIFY(got.isEmpty());
     QVERIFY(!a.inProgress());
+}
+
+void Midi_Test::onlyBoardsThatAreHereAreLines()
+{
+    using MidiEndpointFilter::Endpoint;
+    const qint64 me = 4242;
+    auto port = [](const char *name, bool offline, const char *owner) {
+        Endpoint e;
+        e.name = QString::fromUtf8(name);
+        e.offline = offline;
+        e.benchOwner = QString::fromUtf8(owner);
+        return e;
+    };
+    /* evoms, 2026-12-04, nothing plugged in, a gate running there: the IAC
+       bus offline, a gate's bench boards by real names, made by another
+       program (its process id on each). */
+    const QList<Endpoint> listed = {
+        port("IAC Driver Bus 1", true, ""),             // offline: kept, not here
+        port("APC40 mkII", false, "51234"),             // another program's bench
+        port("OpenDeck | PMJ_BLACK_1", false, "51234"),
+        port("Network RTP Session 1", false, ""),       // a session that is up: here
+        port("LPD8 mk2", false, ""),                    // a real board: here
+        port("LPD8", false, "4242"),                    // this program's own bench port
+        port("PreSonus FP2", false, "not a number"),    // a mark that can't be read: not a board
+        port("iCON P1-M Port 1", true, "4242"),         // ours, but offline
+    };
+    QCOMPARE(MidiEndpointFilter::presentNames(listed, me),
+             QStringList({ "Network RTP Session 1", "LPD8 mk2", "LPD8" }));
+
+    // The PMJ he was asked to set up: present only to the bench that made it.
+    const Endpoint pmj = port("OpenDeck | PMJ_BLACK_1", false, "51234");
+    QVERIFY(!MidiEndpointFilter::isPresent(pmj, me));
+    QVERIFY(MidiEndpointFilter::isPresent(pmj, 51234));
+    // The real PMJ (no mark): present, whoever looks.
+    QVERIFY(MidiEndpointFilter::isPresent(port("OpenDeck | PMJ_BLACK_1", false, ""), me));
+    // The key the bench and the plugin share.
+    QCOMPARE(QString::fromLatin1(MidiEndpointFilter::testBenchOwnerKey()),
+             QStringLiteral("org.qlcconsole.testBenchOwner"));
 }
 
 QTEST_MAIN(Midi_Test)

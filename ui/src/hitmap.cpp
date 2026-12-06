@@ -103,12 +103,12 @@ QString HitMap::sentence(Doc *doc, const QString &caption, const QList<quint32> 
     // The widest first: what it fires unless something narrower is armed.
     int widest = 99;
     for (quint32 h : live)
-        widest = qMin(widest, int(st->hitScope(h)));
+        widest = qMin(widest, ShowTree::hitScopeRank(st->hitScope(h)));
     QStringList base, except, also;
     for (quint32 h : live)
     {
         const QString what = QStringLiteral("%1 %2").arg(hitName(st, h), st->hitPlace(h));
-        if (int(st->hitScope(h)) == widest)
+        if (ShowTree::hitScopeRank(st->hitScope(h)) == widest)
         {
             if (!base.contains(what))
                 base << what;

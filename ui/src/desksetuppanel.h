@@ -22,10 +22,13 @@
 #include <QWidget>
 #include <functional>
 
+#include <QHash>
+#include <QSet>
 #include "deskrecord.h"
 #include "qlcui_export.h"
 
 class QPushButton;
+class QToolButton;
 class QCheckBox;
 class QLabel;
 class QTabWidget;
@@ -70,6 +73,14 @@ public:
      *  Settings ▸ Hazards), on the Hazards tab: this window keeps only this
      *  computer's keys. */
     QPushButton *openSpottersButton() const { return m_openSpotters; }
+    /** This computer's console keys (board Q431): the box of one fold per
+     *  board (hidden while there are none). */
+    QWidget *consoleJobsBox() const { return m_jobsBox; }
+    /** The fold of the board @p identity (null: none). */
+    QToolButton *jobsFold(const QString &identity) const { return m_folds.value(identity); }
+    /** "Undo the Move" while a move of an old show's jobs can be undone (Q433 B). */
+    QPushButton *undoMoveButton() const { return m_undoMove; }
+
     /** Bring the Hazards tab to the front (Both). */
     void showHazards();
     /** Whether the show has a hazard, or one of the spotter's three is set.
@@ -96,6 +107,7 @@ private:
     void startLearn(DeskRecord::Role role);
     void slotExport();
     void slotImport();
+    void refreshJobs();
 
 private:
     Doc *m_doc;
@@ -115,6 +127,10 @@ private:
     bool m_hazardRowsShown = false;
     QPushButton *m_export = nullptr;
     QPushButton *m_import = nullptr;
+    QWidget *m_jobsBox = nullptr;
+    QHash<QString, QToolButton *> m_folds;
+    QSet<QString> m_openFolds;
+    QPushButton *m_undoMove = nullptr;
 };
 
 /** @} */

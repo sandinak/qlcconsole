@@ -384,7 +384,8 @@ void mov13(ReviewContext &ctx, QList<ReviewFinding> &out)
                     continue;
                 const Scene *scene = qobject_cast<const Scene *>(
                         doc->function(st->layerScene(cue.id, layer.target)));
-                const AreaCover::Coverage cov = AreaCover::coverage(doc, tgt, members, scene);
+                const AreaCover::Coverage cov = AreaCover::coverage(doc, tgt, members, scene,
+                                                                    AreaCover::pointsAtCentre(pal));
                 if (!cov.valid() || 1.0 - cov.fraction <= AreaCover::gapThreshold())
                     continue;
                 const int pct = int(cov.fraction * 100.0 + 0.5);

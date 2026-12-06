@@ -125,6 +125,7 @@ private slots:
      *  the Shift+ ones said so), a fader job takes a fader, one job per
      *  control, and Undo puts a moved job back. */
     void theBoardJobsAreInThePicker();
+    void showJobsAreGreyAndRefusedOnShiftAndChordKeys();
     /** A board with no Shift: Fade and stop and Clear are not given; one
      *  from a file is dark and its press refused, said. Blackout is given
      *  (Q369: the Blackout key guard's hold, not Shift). */
@@ -211,6 +212,12 @@ private slots:
     void theBoardsTabRendersEachKindOfRow();
     /** Q417 refined 2026-12-04: pick a board on the left, its map (the footer chip's view) on the right. */
     void theBoardsTabPicksABoardAndShowsItsMap();
+    /** Opened with no board, then one plugged in: its map and jobs show at once, not at the next opening. */
+    void theBoardsTabShowsTheFirstBoardPluggedIn();
+    /** A board the show has and this computer does not (his bench, build 5765): its row, the What's configured line, Patch It…. */
+    void theBoardsTabListsEveryBoardTheShowHas();
+    /** The footer's "not connected" line opens the window on that board's row. */
+    void theNotConnectedWarningOpensItsBoard();
     /** Triggers and Jobs and Board Options are tabs of File ▸ Control Surfaces…; Connections keeps a pointer and the device rows. */
     void boardSetUpLivesInTheWindowAndConnectionsPointsToIt();
     /** The footer chip's click, the window's own Learn… and Connections' button all land in the one window. */

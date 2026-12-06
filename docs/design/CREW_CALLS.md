@@ -115,7 +115,7 @@ the standby moved never lands on the next cue.
 - **The cue page** (Show Tree): a **Calls** row, *House, Fly rail* or
   *none*, and **Calls…**: a table of station, standby text, GO text.
 - **The Run tab**: a **Calls** column (shown when the show has stations).
-  Each cue lists its stations; on the NEXT cue each says *✓ standing by*,
+  Each cue lists its stations; on the NEXT cue each says *✓* (standing by),
   *no ack* or *no phone*; an ack lasts only while its cue is NEXT.
 - **The cue sheet**: each cue's calls in its Notes cell
   (`Call House: standby House to half · GO House out`), and on paper a

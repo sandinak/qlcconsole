@@ -158,6 +158,7 @@ private slots:
     void paletteStepsAreOneUndoStepAndSharedWithProgramming();
     void looksSectionInTheTree();
     void hitsLiveUnderTheirPlace();
+    void aSongHitStandsForItsList();
     void makeVcPageAndAdoptAsLook();
     void makeVcPageUpdatesItsFrame();
     void looksAreOneUndoStepAndTyped();
@@ -204,6 +205,8 @@ private slots:
      *  at three sizes (the visual check). */
     void libraryFormationBlockingShots();
     void cuesAtATimecodeAreSetOnTheCueAndListPages();
+    void theShowTimelineIsPickedOnTheListAndCuePages();
+    void shotsTimelineHandOff();
     /** A picture of a real show with cues skipped: QLC_SKIPCUE_SHOW (a
      *  .qlcc, read only) and QLC_SKIPCUE_SHOT (a .png). */
     void pictureOfSkippedCues();
@@ -274,6 +277,7 @@ private slots:
     void aLayerRowIsDraggableAndAClickOnlySelects();
     void layersIntoAHitLoseTheirRelease();
     void effectRunsIsAnUndoStep();
+    void theRunsRowOffersLoopOnceNTimes();
     void releaseTakesAFunctionLayer();
     void theHitPageFadeBoxesSetTheHitsFades();
     void listsProductionsAndReusableCuesDuplicateCopyAndPaste();

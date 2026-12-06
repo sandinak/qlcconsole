@@ -637,6 +637,7 @@ static void normalizeLooks(QList<Production> &ps)
                     c.folder.clear();
                     c.scope = HitScope::Production;     // a hit pasted into a list is a cue
                     c.scopeOf = invalidId();
+                    c.scopeKey.clear();
                 }
                 continue;
             }
@@ -672,11 +673,16 @@ static void normalizeLooks(QList<Production> &ps)
             if (l.looks)
                 for (Cue &c : l.cues)
                 {
-                    if ((c.scope == HitScope::List && !lists.contains(c.scopeOf))
+                    // (A song's hit, songs off: kept as it came -- songPlaces().)
+                    if (c.scope == HitScope::Section && !songPlaces())
+                        continue;
+                    if (((c.scope == HitScope::List || c.scope == HitScope::Section) && !lists.contains(c.scopeOf))
                         || (c.scope == HitScope::Cue && !cues.contains(c.scopeOf)))
                         c.scope = HitScope::Production;
                     if (c.scope == HitScope::Production || c.scope == HitScope::Global)
                         c.scopeOf = invalidId();
+                    if (c.scope != HitScope::Section)
+                        c.scopeKey.clear();
                     if (c.scope != HitScope::Production)
                         c.folder.clear();
                 }
@@ -696,6 +702,7 @@ bool ShowTreeController::edit(const QString &label,
             return false;
         normalizeLooks(work);
         m_clashKeys << rekeySections(m_productions, work);
+        followSongHits(m_productions, work);
         resolveAllTimecodes(work);
         syncReusables(m_productions, work);
         ownOneOffs(work, &m_productions, &layersBefore, &cuesBefore);
@@ -715,6 +722,7 @@ bool ShowTreeController::edit(const QString &label,
         return false;
     normalizeLooks(work);
     m_clashKeys << rekeySections(m_productions, work);   // a song's number edited: its name, start and note follow
+    followSongHits(m_productions, work);                // ... and the hits that live in it (Q422)
     resolveAllTimecodes(work);          // Q198: cues timed from a section follow it
 
     // A reusable's use edited: every use (P4).
@@ -1360,6 +1368,42 @@ bool ShowTreeController::setListFollowTimecode(quint32 listId, bool follow)
     });
 }
 
+bool ShowTreeController::setListTimecodeClock(quint32 listId, TimecodeClock clock)
+{
+    return edit(clock == TimecodeClock::Timeline ? tr("Follow the Show timeline")
+                                                 : tr("Follow the incoming timecode"), [&](QList<Production> &ps) {
+        CueList *l = listIn(ps, listId);
+        if (l == nullptr || l->looks || l->isSubCues() || l->timecodeClock == clock)
+            return false;
+        l->timecodeClock = clock;
+        return true;
+    });
+}
+
+bool ShowTreeController::setCueTimelineAction(quint32 cueId, TimelineAction action, quint32 show, const QString &at)
+{
+    // None keeps nothing; Stop needs no place.
+    if (action == TimelineAction::None)
+        show = invalidId();
+    const QString place = action == TimelineAction::None || action == TimelineAction::Stop ? QString() : at.trimmed();
+    const QString label = action == TimelineAction::Play ? tr("Cue plays the timeline")
+                        : action == TimelineAction::Stop ? tr("Cue stops the timeline")
+                        : action == TimelineAction::Jump ? tr("Cue jumps the timeline")
+                                                         : tr("Clear timeline action");
+    return edit(label, [&](QList<Production> &ps) {
+        CueList *l = nullptr;
+        Cue *c = cueIn(ps, cueId, &l);
+        if (c == nullptr || l->looks || l->isSubCues())
+            return false;
+        if (c->timelineAction == action && c->timelineShow == show && c->timelineAt == place)
+            return false;
+        c->timelineAction = action;
+        c->timelineShow = show;
+        c->timelineAt = place;
+        return true;
+    });
+}
+
 bool ShowTreeController::isCueNoMoveInBlack(quint32 cueId) const
 {
     const Cue *c = cue(cueId);
@@ -1784,7 +1828,7 @@ quint32 ShowTreeController::addCueNumbered(quint32 listId, const QString &number
     return ok ? id : invalidId();
 }
 
-quint32 ShowTreeController::duplicateCue(quint32 cueId)
+quint32 ShowTreeController::duplicateCue(quint32 cueId, bool *songHit)
 {
     const CueList *have = listOfCue(cueId);
     if (have == nullptr)
@@ -1792,6 +1836,10 @@ quint32 ShowTreeController::duplicateCue(quint32 cueId)
     const int at = have->indexOf(cueId);
     Cue copy = have->cues.at(at);
     copy.id = newId();
+    // Songs off: a song's hit is duplicated as a hit of its list.
+    const bool wasSong = songHitToList(copy);
+    if (songHit != nullptr)
+        *songHit = wasSong;
     copy.collection = invalidId();
     copy.number = numberForInsert(*have, at, takenNumbers(m_productions, *have));
     QHash<quint32, quint32> ids;
@@ -1815,8 +1863,10 @@ quint32 ShowTreeController::duplicateCue(quint32 cueId)
     return ok ? copy.id : invalidId();
 }
 
-QList<quint32> ShowTreeController::pasteCues(const QList<quint32> &cueIds, quint32 afterCueId)
+QList<quint32> ShowTreeController::pasteCues(const QList<quint32> &cueIds, quint32 afterCueId, int *songHits)
 {
+    if (songHits != nullptr)
+        *songHits = 0;
     const CueList *dest = listOfCue(afterCueId);
     if (dest == nullptr || cueIds.isEmpty())
         return {};
@@ -1835,6 +1885,9 @@ QList<quint32> ShowTreeController::pasteCues(const QList<quint32> &cueIds, quint
         copy.collection = invalidId();
         if (from->id != destId)
             copy.includes.clear();          // a cue of another list
+        // Songs off: a song's hit is pasted as a hit of its list.
+        if (songHitToList(copy) && songHits != nullptr)
+            ++*songHits;
         QHash<quint32, quint32> ids;
         for (Layer &l : copy.layers)
         {

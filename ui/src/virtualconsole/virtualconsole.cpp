@@ -41,6 +41,7 @@
 #include <QMenu>
 #include <QList>
 
+#include "contextmenus.h"
 #include "mainbar.h"
 #include "vcpropertieseditor.h"
 #include "addvcbuttonmatrix.h"
@@ -129,9 +130,6 @@ VirtualConsole::VirtualConsole(QWidget* parent, Doc* doc)
     , m_frameNoneAction(NULL)
     , m_stackingRaiseAction(NULL)
     , m_stackingLowerAction(NULL)
-    , m_customMenu(NULL)
-    , m_editMenu(NULL)
-    , m_editDeleteSeparator(NULL)
     , m_addMenu(NULL)
     , m_bgMenu(NULL)
     , m_fgMenu(NULL)
@@ -245,11 +243,25 @@ VCProperties VirtualConsole::properties() const
     return m_properties;
 }
 
+void VirtualConsole::syncGrandMasterInput()
+{
+    /* The engine keeps the show's Grand Master input free of this
+       computer's console keys (Surfaces S3): it is told where it is. */
+    if (m_doc == nullptr || m_doc->inputOutputMap() == nullptr)
+        return;
+    const quint32 universe = m_properties.grandMasterInputUniverse();
+    const quint32 channel = m_properties.grandMasterInputChannel();
+    m_doc->inputOutputMap()->setShowGrandMasterInput(
+        universe, universe == InputOutputMap::invalidUniverse() || channel == QLCChannel::invalid()
+                      ? QLCChannel::invalid() : (channel & 0xFFFF));
+}
+
 void VirtualConsole::clearGrandMasterInput()
 {
     if (m_properties.grandMasterInputUniverse() == InputOutputMap::invalidUniverse())
         return;
     m_properties.setGrandMasterInputSource(InputOutputMap::invalidUniverse(), QLCChannel::invalid());
+    syncGrandMasterInput();
     m_doc->setModified();
 }
 
@@ -270,6 +282,7 @@ void VirtualConsole::dropGrandMasterOnAButton()
     const QString name = cm != nullptr ? cm->controlName(universe, channel)
                                        : tr("channel %1").arg(channel + 1);
     m_properties.setGrandMasterInputSource(InputOutputMap::invalidUniverse(), QLCChannel::invalid());
+    syncGrandMasterInput();
     m_doc->setModified();
     const QString why = tr("The show's Grand Master on %1 dropped: %2 Give it a fader in File "
                            "\u25b8 Control Surfaces\u2026 \u25b8 Triggers and Jobs.").arg(name, refusal);
@@ -281,6 +294,7 @@ void VirtualConsole::dropGrandMasterOnAButton()
 void VirtualConsole::restoreGrandMasterInput(quint32 universe, quint32 channel)
 {
     m_properties.setGrandMasterInputSource(universe, channel);
+    syncGrandMasterInput();
     m_doc->setModified();
 }
 
@@ -318,9 +332,6 @@ void VirtualConsole::setWidgetSelected(VCWidget* widget, bool select)
         widget->update();
     }
 
-    /* Change the custom menu to the latest-selected widget's menu */
-    updateCustomMenu();
-
     /* Enable or disable actions */
     updateActions();
 }
@@ -346,9 +357,6 @@ void VirtualConsole::clearWidgetSelection()
     while (it.hasNext() == true)
         it.next()->update();
 
-    /* Change the custom menu to the latest-selected widget's menu */
-    updateCustomMenu();
-
     /* Enable or disable actions */
     updateActions();
 }
@@ -365,16 +373,6 @@ void VirtualConsole::reselectWidgets()
  * Actions, menu- and toolbar
  *****************************************************************************/
 
-QMenu* VirtualConsole::customMenu() const
-{
-    return m_customMenu;
-}
-
-QMenu* VirtualConsole::editMenu() const
-{
-    return m_editMenu;
-}
-
 QMenu* VirtualConsole::addMenu() const
 {
     return m_addMenu;
@@ -383,17 +381,56 @@ QMenu* VirtualConsole::addMenu() const
 QMenu* VirtualConsole::buildEmptyCanvasMenu()
 {
     QMenu* menu = new QMenu();
-    // m_customMenu is already the bottom frame's "Add" submenu at this point
-    // — updateCustomMenu() rebuilds it on every selection change, and this
-    // is only ever called after a selection change settles (right-click).
-    if (m_customMenu != NULL)
-        menu->addMenu(m_customMenu);
-    menu->addSeparator();
-    menu->addAction(m_editPasteAction);
-    menu->addSeparator();
-    menu->addMenu(m_bgMenu);
-    menu->addMenu(m_fgMenu);
-    menu->addMenu(m_fontMenu);
+    ContextMenu cm(menu);
+    // The bottom frame's own: Add ▸ (a copy of m_addMenu, owned by this
+    // menu, so it goes with it).
+    Q_ASSERT(contents() != NULL);
+    if (QMenu* add = contents()->customMenu(menu))
+    {
+        add->setObjectName(QStringLiteral("vcWidgetOwnMenu"));
+        cm.add(ContextMenu::Place, add->menuAction());
+    }
+    cm.add(ContextMenu::Kind, m_bgMenu->menuAction());
+    cm.add(ContextMenu::Kind, m_fgMenu->menuAction());
+    cm.add(ContextMenu::Kind, m_fontMenu->menuAction());
+    cm.add(ContextMenu::Edit, m_editPasteAction);
+    cm.finish();
+    return menu;
+}
+
+QMenu* VirtualConsole::buildWidgetMenu()
+{
+    QMenu* menu = new QMenu();
+    if (m_selectedWidgets.isEmpty())
+        return menu;
+    ContextMenu cm(menu);
+    /* The widget's own on top: a frame's Add ▸, a button's Icon ▸. Made
+       for this menu and owned by it, so it goes with it. */
+    if (QMenu* own = m_selectedWidgets.last()->customMenu(menu))
+    {
+        own->setObjectName(QStringLiteral("vcWidgetOwnMenu"));
+        cm.add(ContextMenu::Place, own->menuAction());
+    }
+    /* Its editor: the default (a double-click does the same) */
+    cm.add(ContextMenu::Open, m_editPropertiesAction);
+    menu->setDefaultAction(m_editPropertiesAction);
+    /* What a widget does: P7's swap, where it can; its looks; its place in
+       the stack */
+    if (m_editSwapAction->isEnabled())
+        cm.add(ContextMenu::Kind, m_editSwapAction);
+    cm.add(ContextMenu::Kind, m_bgMenu->menuAction());
+    cm.add(ContextMenu::Kind, m_fgMenu->menuAction());
+    cm.add(ContextMenu::Kind, m_fontMenu->menuAction());
+    cm.add(ContextMenu::Kind, m_frameMenu->menuAction());
+    cm.add(ContextMenu::Kind, m_stackMenu->menuAction());
+    /* The clipboard and its name */
+    cm.add(ContextMenu::Edit, m_editCutAction);
+    cm.add(ContextMenu::Edit, m_editCopyAction);
+    cm.add(ContextMenu::Edit, m_editPasteAction);
+    cm.add(ContextMenu::Edit, m_editRenameAction);
+    /* Delete, last: it asks first */
+    cm.add(ContextMenu::Remove, m_editDeleteAction);
+    cm.finish();
     return menu;
 }
 
@@ -483,16 +520,21 @@ void VirtualConsole::initActions()
 
     /* Edit menu actions */
     m_editCutAction = new QAction(QIcon(":/editcut.png"), tr("Cut"), this);
+    m_editCutAction->setObjectName(QStringLiteral("vcCut"));
     connect(m_editCutAction, SIGNAL(triggered(bool)), this, SLOT(slotEditCut()));
 
     m_editCopyAction = new QAction(QIcon(":/editcopy.png"), tr("Copy"), this);
+    m_editCopyAction->setObjectName(QStringLiteral("vcCopy"));
     connect(m_editCopyAction, SIGNAL(triggered(bool)), this, SLOT(slotEditCopy()));
 
     m_editPasteAction = new QAction(QIcon(":/editpaste.png"), tr("Paste"), this);
+    m_editPasteAction->setObjectName(QStringLiteral("vcPaste"));
     m_editPasteAction->setEnabled(false);
     connect(m_editPasteAction, SIGNAL(triggered(bool)), this, SLOT(slotEditPaste()));
 
-    m_editDeleteAction = new QAction(QIcon(":/editdelete.png"), tr("Delete"), this);
+    // It asks first: "Delete Widget…" (updateActions() counts them).
+    m_editDeleteAction = new QAction(QIcon(":/editdelete.png"), ContextMenus::deleteWidgetsText(1), this);
+    m_editDeleteAction->setObjectName(QStringLiteral("vcDelete"));
     connect(m_editDeleteAction, SIGNAL(triggered(bool)), this, SLOT(slotEditDelete()));
 
     /* P7: a VC Cue List of a Show Tree list <-> a Cue Runner, in place. */
@@ -506,10 +548,13 @@ void VirtualConsole::initActions()
             swapWidget(m_selectedWidgets.first());
     });
 
-    m_editPropertiesAction = new QAction(QIcon(":/edit.png"), tr("Widget Properties"), this);
+    m_editPropertiesAction = new QAction(QIcon(":/edit.png"), tr("Widget Properties…"), this);
+    m_editPropertiesAction->setObjectName(QStringLiteral("vcWidgetProperties"));
     connect(m_editPropertiesAction, SIGNAL(triggered(bool)), this, SLOT(slotEditProperties()));
 
-    m_editRenameAction = new QAction(QIcon(":/editclear.png"), tr("Rename Widget"), this);
+    // A dialog: "Rename…", the canon's one name for it (ContextMenus).
+    m_editRenameAction = new QAction(QIcon(":/editclear.png"), ContextMenus::renameText(true), this);
+    m_editRenameAction->setObjectName(QStringLiteral("vcRename"));
     connect(m_editRenameAction, SIGNAL(triggered(bool)), this, SLOT(slotEditRename()));
 
     /* Put edit actions under the same group */
@@ -523,7 +568,7 @@ void VirtualConsole::initActions()
     m_editActionGroup->addAction(m_editRenameAction);
 
     /* Background menu actions */
-    m_bgColorAction = new QAction(QIcon(":/color.png"), tr("Background Color"), this);
+    m_bgColorAction = new QAction(QIcon(":/color.png"), tr("Background Colour"), this);
     connect(m_bgColorAction, SIGNAL(triggered(bool)), this, SLOT(slotBackgroundColor()));
 
     m_bgImageAction = new QAction(QIcon(":/image.png"), tr("Background Image"), this);
@@ -621,62 +666,39 @@ void VirtualConsole::initMenuBar()
     m_addMenu->addAction(m_addClockAction);
     m_addMenu->addAction(m_addShowControlAction);
 
-    /* Edit menu */
-    m_editMenu = new QMenu(this);
-    m_editMenu->setTitle(tr("&Edit"));
-    // Open and edit first, the clipboard next, the widget's own, and Delete
-    // last (UX-79).
-    m_editMenu->addAction(m_editPropertiesAction);
-    m_editMenu->addAction(m_editRenameAction);
-    m_editMenu->addAction(m_editSwapAction);
-    m_editMenu->addSeparator();
-
-    /* Background Menu */
-    m_bgMenu = new QMenu(m_editMenu);
+    /* The right-click menus' submenus (buildWidgetMenu() lays them out by
+       the canon, the widget's own on top and Delete last: UX-79) */
+    m_bgMenu = new QMenu(this);
     m_bgMenu->setTitle(tr("&Background"));
-    m_editMenu->addMenu(m_bgMenu);
+    m_bgMenu->setObjectName(QStringLiteral("vcBackgroundMenu"));
     m_bgMenu->addAction(m_bgColorAction);
     m_bgMenu->addAction(m_bgImageAction);
     m_bgMenu->addAction(m_bgDefaultAction);
 
-    /* Foreground menu */
-    m_fgMenu = new QMenu(m_editMenu);
+    m_fgMenu = new QMenu(this);
     m_fgMenu->setTitle(tr("&Foreground"));
-    m_editMenu->addMenu(m_fgMenu);
+    m_fgMenu->setObjectName(QStringLiteral("vcForegroundMenu"));
     m_fgMenu->addAction(m_fgColorAction);
     m_fgMenu->addAction(m_fgDefaultAction);
 
-    /* Font menu */
-    m_fontMenu = new QMenu(m_editMenu);
+    m_fontMenu = new QMenu(this);
     m_fontMenu->setTitle(tr("F&ont"));
-    m_editMenu->addMenu(m_fontMenu);
+    m_fontMenu->setObjectName(QStringLiteral("vcFontMenu"));
     m_fontMenu->addAction(m_fontAction);
     m_fontMenu->addAction(m_resetFontAction);
 
-    /* Frame menu */
-    QMenu* frameMenu = new QMenu(m_editMenu);
-    frameMenu->setTitle(tr("F&rame"));
-    m_editMenu->addMenu(frameMenu);
-    frameMenu->addAction(m_frameSunkenAction);
-    frameMenu->addAction(m_frameRaisedAction);
-    frameMenu->addAction(m_frameNoneAction);
+    m_frameMenu = new QMenu(this);
+    m_frameMenu->setTitle(tr("F&rame"));
+    m_frameMenu->setObjectName(QStringLiteral("vcFrameMenu"));
+    m_frameMenu->addAction(m_frameSunkenAction);
+    m_frameMenu->addAction(m_frameRaisedAction);
+    m_frameMenu->addAction(m_frameNoneAction);
 
-    /* Stacking order menu */
-    QMenu* stackMenu = new QMenu(m_editMenu);
-    stackMenu->setTitle(tr("Stacking &order"));
-    m_editMenu->addMenu(stackMenu);
-    stackMenu->addAction(m_stackingRaiseAction);
-    stackMenu->addAction(m_stackingLowerAction);
-
-    m_editMenu->addSeparator();
-    m_editMenu->addAction(m_editCutAction);
-    m_editMenu->addAction(m_editCopyAction);
-    m_editMenu->addAction(m_editPasteAction);
-    /* A custom widget menu goes in before this separator, and Delete is the
-       last item. */
-    m_editMenu->addSeparator();
-    m_editDeleteSeparator = m_editMenu->actions().last();
-    m_editMenu->addAction(m_editDeleteAction);
+    m_stackMenu = new QMenu(this);
+    m_stackMenu->setTitle(tr("Stacking &Order"));
+    m_stackMenu->setObjectName(QStringLiteral("vcStackingMenu"));
+    m_stackMenu->addAction(m_stackingRaiseAction);
+    m_stackMenu->addAction(m_stackingLowerAction);
 
     /* Toolbar */
     m_toolbar = new QToolBar(this);
@@ -750,36 +772,11 @@ void VirtualConsole::initMenuBar()
     // toggle driving the exact same Doc::mode() was redundant.
 }
 
-void VirtualConsole::updateCustomMenu()
-{
-    /* Get rid of the custom menu, but delete it later because this might
-       be called from the very menu that is being deleted. */
-    if (m_customMenu != NULL)
-    {
-        delete m_customMenu;
-        m_customMenu = NULL;
-    }
-
-    if (m_selectedWidgets.size() > 0)
-    {
-        /* Change the custom menu to the last selected widget's menu */
-        VCWidget* latestWidget = m_selectedWidgets.last();
-        m_customMenu = latestWidget->customMenu(m_editMenu);
-        if (m_customMenu != NULL)
-            m_editMenu->insertMenu(m_editDeleteSeparator, m_customMenu);
-    }
-    else
-    {
-        /* Change the custom menu to the bottom frame's menu */
-        Q_ASSERT(contents() != NULL);
-        m_customMenu = contents()->customMenu(m_editMenu);
-        if (m_customMenu != NULL)
-            m_editMenu->insertMenu(m_editDeleteSeparator, m_customMenu);
-    }
-}
-
 void VirtualConsole::updateActions()
 {
+    /* Delete names what it deletes, and asks first */
+    m_editDeleteAction->setText(ContextMenus::deleteWidgetsText(qMax(1, int(m_selectedWidgets.count()))));
+
     /* When selected widgets is empty, all actions go to main draw area. */
     if (m_selectedWidgets.isEmpty() == true)
     {
@@ -1283,6 +1280,7 @@ void VirtualConsole::editSettings(QWidget *parent, const QString &page)
     if (vcpe.exec() == QDialog::Accepted)
     {
         m_properties = vcpe.properties();
+        syncGrandMasterInput();
         contents()->resize(m_properties.size());
         m_doc->inputOutputMap()->setGrandMasterChannelMode(m_properties.grandMasterChannelMode());
         m_doc->inputOutputMap()->setGrandMasterValueMode(m_properties.grandMasterValueMode());
@@ -1839,6 +1837,7 @@ void VirtualConsole::resetContents()
     m_properties.setGrandMasterChannelMode(GrandMaster::Intensity);
     m_properties.setGrandMasterValueMode(GrandMaster::Reduce);
     m_properties.setGrandMasterInputSource(InputOutputMap::invalidUniverse(), QLCChannel::invalid());
+    syncGrandMasterInput();
 
     m_dockArea->setGrandMasterVisible(m_properties.grandMasterVisible());
     m_dockArea->setGrandMasterInvertedAppearance(m_properties.grandMasterSliderMode());
@@ -2149,6 +2148,7 @@ bool VirtualConsole::loadXML(QXmlStreamReader &root)
         {
             /* Properties */
             m_properties.loadXML(root);
+            syncGrandMasterInput();
             QSize size(m_properties.size());
             contents()->resize(size);
             contents()->setSizePolicy(QSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed));

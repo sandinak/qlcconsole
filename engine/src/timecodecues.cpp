@@ -25,6 +25,7 @@
 #include "timecodesource.h"
 #include "showtreecontroller.h"
 #include "showcontrol.h"
+#include "mastertimer.h"
 #include "doc.h"
 
 using namespace ShowTree;
@@ -37,6 +38,21 @@ TimecodeCues::TimecodeCues(Doc *doc, TimecodeSource *source)
     connect(source, &TimecodeSource::timeChanged, this, &TimecodeCues::slotTime);
     if (doc->showTree() != nullptr)
         connect(doc->showTree(), &ShowTreeController::changed, this, &TimecodeCues::slotTreeChanged);
+}
+
+TimecodeCues::TimecodeCues(Doc *doc)
+    : QObject(doc)
+    , m_doc(doc)
+{
+    if (doc->showTree() != nullptr)
+        connect(doc->showTree(), &ShowTreeController::changed, this, &TimecodeCues::slotTreeChanged);
+}
+
+qint64 TimecodeCues::position() const
+{
+    if (m_source != nullptr)
+        return qint64(m_source->positionMs());
+    return m_last;
 }
 
 QString TimecodeCues::format(qint32 ms, int fps)
@@ -95,7 +111,7 @@ void TimecodeCues::rebuild() const
             continue;
         for (const CueList &l : p.lists)
         {
-            if (l.looks || l.isSubCues() || !l.followTimecode)
+            if (l.looks || l.isSubCues() || !l.followTimecode || l.timecodeClock != clock())
                 continue;
             m_any = true;
             for (int i = 0; i < l.cues.size(); ++i, ++order)
@@ -120,7 +136,7 @@ bool TimecodeCues::next(quint32 chaserId, QString *cue, qint32 *ms) const
 {
     if (m_dirty)
         rebuild();
-    const qint64 now = qint64(m_source->positionMs());
+    const qint64 now = position();
     const Entry *best = nullptr;
     for (const Entry &e : m_entries)
         if (e.chaser == chaserId && e.ms > now && (best == nullptr || e.ms < best->ms))
@@ -138,8 +154,8 @@ void TimecodeCues::slotTime(quint32 now)
 {
     qint64 prev = m_last;
     m_last = now;
-    if (prev < 0)
-        prev = qint64(now) - 1;                 // joining: only a cue exactly here
+    if (prev < 0)                               // joining: only a cue exactly here
+        prev = qint64(now) - 1 - (m_source == nullptr ? qint64(MasterTimer::tick()) : 0);
     else if (qint64(now) < prev)
     {
         if (prev - qint64(now) <= kJitterMs)
@@ -179,7 +195,8 @@ void TimecodeCues::slotTime(quint32 now)
         /* Show only (R7-7): a GO timecode takes is no hand's -- it is the
            show only as the list's timecode link was armed (Follow switched
            on in Operate this session). */
-        GenericFader::StampScope byTimecode(st != nullptr ? st->listTimecodeArm(e.list) : 0);
+        const quint32 arm = st != nullptr ? st->listTimecodeArm(e.list) : 0;
+        GenericFader::StampScope byTimecode(m_source == nullptr && m_timelineStamp != 0 ? m_timelineStamp : arm);
         ShowControl::Request r;
         r.command = ShowControl::Go;
         r.cue = e.cue;

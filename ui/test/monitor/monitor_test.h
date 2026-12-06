@@ -88,6 +88,8 @@ private slots:
     void placingOnALockedLayerAsksWhere();
     /** Q145: the Rig Overview's controls are in a footer bar like the plot's. */
     void theRigOverviewHasAFooterBar();
+    /** The footer fits a 1280-wide window: menu buttons, not wide combos. */
+    void theRigOverviewFooterFitsALaptopWindow();
     void hoveringThePlotKeepsItStill();
     void theFooterReadoutNeverCoversTheViewControls();
     void initTestCase();

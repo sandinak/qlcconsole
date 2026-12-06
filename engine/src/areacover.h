@@ -33,6 +33,7 @@
 
 class Doc;
 class Scene;
+class QLCPalette;
 class StageTarget;
 class MonitorProperties;
 
@@ -66,6 +67,14 @@ namespace AreaCover
      *  (MonitorProperties::targetAimPoint(), so a bound area follows). */
     QRectF areaRect(const MonitorProperties *props, const StageTarget *target);
 
+    /** An Aim look's **Point at the centre**: every light aims at the
+     *  area's centre (at subject height above the surface there, pointAt()
+     *  with no offset) instead of a zone each. Kept in the look as its
+     *  centreParam() param, like a line's spread; absent, off. */
+    bool pointsAtCentre(const QLCPalette *look);
+    void setPointsAtCentre(QLCPalette *look, bool on);
+    inline QString centreParam() { return QStringLiteral("__areaCentre"); }
+
     /** The beam width used when a fixture's definition gives none. */
     constexpr double defaultBeamDegrees() { return 20.0; }
 
@@ -90,11 +99,13 @@ namespace AreaCover
 
     /** The zones of @p target over @p members (AimSolver::aimMembers()), in
      *  the members' order. Members with no rig geometry get none. Empty if
-     *  the target is not a covered area. */
-    QList<Zone> zones(Doc *doc, const StageTarget *target, const QList<GroupHead> &members);
+     *  the target is not a covered area. @p centre (pointsAtCentre()): each
+     *  member's zone is the whole area and it aims at the centre. */
+    QList<Zone> zones(Doc *doc, const StageTarget *target, const QList<GroupHead> &members,
+                      bool centre = false);
     /** Each member's aim point: what an Aim look at the area writes. */
     QHash<GroupHead, QVector3D> memberPoints(Doc *doc, const StageTarget *target,
-                                             const QList<GroupHead> &members);
+                                             const QList<GroupHead> &members, bool centre = false);
     /** How many times zones have been worked out rather than handed back
      *  from the cache (zones() and memberPoints() keep the last few by
      *  their inputs, so the playback tick never redoes them). Tests. */
@@ -140,6 +151,7 @@ namespace AreaCover
         QString gap;            //!< where the combined gap is ("upstage left"), empty: none
         QString deckGap;        //!< where the deck is dark
         QString headGap;        //!< where head height is dark
+        bool centre = false;    //!< every light at the centre (pointsAtCentre())
         bool valid() const { return !area.isEmpty(); }
         /** The samples not lit at both heights, as plan rectangles (runs along each row). */
         QList<QRectF> gapRects() const;
@@ -147,7 +159,8 @@ namespace AreaCover
         QList<QRectF> deckGapRects() const;
         QList<QRectF> headGapRects() const;
         /** "Covers 82% of Chorus · deck dark upstage left · heads dark
-         *  downstage centre" (no gap: "Covers all of Chorus"). */
+         *  downstage centre" (no gap: "Covers all of Chorus"); pointed at
+         *  the centre, "· every light at its centre" after it. */
         QString caption() const;
         /** "gap upstage left", "gaps all over", or empty (what is dark at
          *  both heights, or the same place at each). */
@@ -158,11 +171,12 @@ namespace AreaCover
         QString missingPhrase() const;
     };
 
-    /** Coverage of area @p target by @p members aimed at it, each beam as
-     *  wide as @p scene's zoom has it (the fixture's own values where the
-     *  scene sets none), else its lens, else defaultBeamDegrees(). */
+    /** Coverage of area @p target by @p members aimed at it (at the centre
+     *  when @p centre), each beam as wide as @p scene's zoom has it -- its
+     *  Zoom looks, else its own values, else the fixture's -- else its
+     *  lens, else defaultBeamDegrees(). */
     Coverage coverage(Doc *doc, const StageTarget *target, const QList<GroupHead> &members,
-                      const Scene *scene = nullptr);
+                      const Scene *scene = nullptr, bool centre = false);
     /** The same from given beams (tests, and anything that knows them):
      *  @p samplesAcross samples across the area. */
     Coverage coverage(const MonitorProperties *props, const StageTarget *target,

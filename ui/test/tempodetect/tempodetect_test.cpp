@@ -18,6 +18,8 @@
 #include <QThread>
 #include <QTreeWidget>
 #include <QDir>
+#include <QPluginLoader>
+#include <QFileInfo>
 
 #include <atomic>
 #include <cmath>
@@ -377,25 +379,192 @@ void TempoDetect_Test::aLooseBandIsSteadyFromItsFirstBeat()
     }
 }
 
-void TempoDetect_Test::aCountInPutsBarOneOnItsFirstClick()
+void TempoDetect_Test::aCountInIsPickupBarsBeforeBarOne_data()
 {
-    for (double bpm : { 100.0, 117.0, 126.0 })
+    QTest::addColumn<double>("bpm");
+    QTest::addColumn<double>("lead");
+    QTest::addColumn<QString>("clicks");
+    // his bench song (02-LetsDance-clickin, 116.5 BPM): "1 . 3 . | 1 2 3 4 | {Start}"
+    for (double bpm : { 100.0, 116.5, 126.0 })
+        QTest::newRow(qPrintable(QString("1.3. 1234 at %1").arg(bpm))) << bpm << 0.0 << "0 2 4 5 6 7";
+    QTest::newRow("after 0.25 s of silence") << 116.5 << 0.25 << "0 2 4 5 6 7";
+    QTest::newRow("one bar, 1 2 3 4") << 120.0 << 0.0 << "0 1 2 3";
+}
+
+void TempoDetect_Test::aCountInIsPickupBarsBeforeBarOne()
+{
+    QFETCH(double, bpm);
+    QFETCH(double, lead);
+    QFETCH(QString, clicks);
+    const double beat = 60.0 / bpm;
+    QList<int> ks;
+    for (const QString &k : clicks.split(' '))
+        ks << k.toInt();
+    const int count = ks.last() + 1;                     // the count-in's beats
+    const double start = lead + count * beat;            // {Start}: the music's downbeat
+    std::vector<float> s = pop(bpm, start, 60.0);
+    for (int k : ks)
+        addTone(s, lead + k * beat, k % 4 == 0 ? 1500.0 : 1000.0, 0.8);
+    SamplesDecoder decoder(s);
+    const TempoResult r = TempoDetector::detect(&decoder, 4);
+    const TempoMap map(r.points, r.downbeatMs);
+    qInfo("count-in %.1f: found %.2f BPM, bar 1 at %d ms (the music at %.0f), the count-in from %d ms, "
+          "its first click on beat %.2f", bpm, r.bpm, r.downbeatMs, start * 1000.0, r.countInMs,
+          map.beatAt(lead * 1000.0));
+    QVERIFY(r.steady);
+    QVERIFY2(std::fabs(r.bpm - bpm) <= 0.5, qPrintable(QString::number(r.bpm)));
+    // bar 1 beat 1 is where the music comes in, not the count-in's first click
+    QVERIFY2(std::fabs(r.downbeatMs - start * 1000.0) <= 10.0, qPrintable(QString::number(r.downbeatMs)));
+    // the count-in is found, and counted back from bar 1 as pickup bars
+    QVERIFY2(std::fabs(r.countInMs - lead * 1000.0) <= 10.0, qPrintable(QString::number(r.countInMs)));
+    QVERIFY2(std::fabs(map.beatAt(lead * 1000.0) + count) <= 0.03,
+             qPrintable(QString::number(map.beatAt(lead * 1000.0))));
+    // nothing before the music is silence to skip
+    QVERIFY(!r.silentLeadIn);
+}
+
+void TempoDetect_Test::aSongWithNoCountInHasNone()
+{
+    // the song from its first beat after half a second (one beat) of
+    // silence: that silent beat is neither a count-in nor bar 1
+    SamplesDecoder decoder(pop(120, 0.5, 40.0));
+    const TempoResult r = TempoDetector::detect(&decoder, 4);
+    QVERIFY(r.steady);
+    QCOMPARE(r.countInMs, -1);
+    QVERIFY2(std::abs(r.downbeatMs - 500) <= 30, qPrintable(QString::number(r.downbeatMs)));
+}
+
+/** Every sample of @p d from where it stands, as mono -1..1 (16 bit decoders) */
+static std::vector<float> readMono(AudioDecoder *d)
+{
+    const AudioParameters ap = d->audioParameters();
+    const int ch = qMax(1, ap.channels());
+    const int ss = qMax(1, ap.sampleSize());
+    std::vector<float> out;
+    QByteArray buf(ch * ss * 4096, 0);
+    int have = 0;
+    for (;;)
     {
-        const double beat = 60.0 / bpm;
-        std::vector<float> s = pop(bpm, 8 * beat, 60.0);
-        for (int k : { 0, 2, 4, 5, 6, 7 })
-            addTone(s, k * beat, k % 4 == 0 ? 1500.0 : 1000.0, 0.8);
-        SamplesDecoder decoder(s);
-        const TempoResult r = TempoDetector::detect(&decoder, 4);
-        const double barMs = 4 * beat * 1000.0;
-        double off = std::fmod(double(r.downbeatMs), barMs);
-        if (off > barMs / 2)
-            off -= barMs;
-        qInfo("count-in %.0f: found %.2f BPM, bar 1 at %d ms (%.0f ms from a bar of the count)",
-              bpm, r.bpm, r.downbeatMs, off);
-        QVERIFY2(r.steady, qPrintable(QString::number(bpm)));
-        QVERIFY2(std::fabs(r.bpm - bpm) <= 0.5, qPrintable(QString("%1: %2").arg(bpm).arg(r.bpm)));
-        QVERIFY2(std::fabs(off) <= 30.0, qPrintable(QString("%1: bar 1 at %2 ms").arg(bpm).arg(r.downbeatMs)));
+        const qint64 n = d->read(buf.data() + have, buf.size() - have);
+        if (n <= 0)
+            break;
+        have += int(n);
+        const int frames = have / (ch * ss);
+        const char *p = buf.constData();
+        for (int f = 0; f < frames; f++)
+        {
+            double sum = 0;
+            for (int c = 0; c < ch; c++, p += ss)
+            {
+                qint16 v;
+                std::memcpy(&v, p, 2);
+                sum += v;
+            }
+            out.push_back(float(sum / (32768.0 * ch)));
+        }
+        const int used = frames * ch * ss;
+        std::memmove(buf.data(), buf.constData() + used, size_t(have - used));
+        have -= used;
+    }
+    return out;
+}
+
+void TempoDetect_Test::theBenchSongsProbe()
+{
+    const QString list = qEnvironmentVariable("QLC_TEMPO_SONGS");
+    if (list.isEmpty())
+        QSKIP("a bench probe: QLC_TEMPO_SONGS=\"song.mp3|other.mp3\"");
+    QStringList report;
+    auto say = [&report](const QString &line) { qInfo("%s", qPrintable(line)); report << line; };
+
+    QDir dir(QCoreApplication::applicationDirPath());
+    for (int i = 0; i < 8 && dir.exists("plugins/Audio") == false; i++)
+        dir.cdUp();
+    QVERIFY2(dir.cd("plugins/Audio"), "no plugins/Audio in the build");
+
+    for (const QString &path : list.split(QLatin1Char('|'), Qt::SkipEmptyParts))
+    {
+        say(QStringLiteral("== %1").arg(QFileInfo(path).fileName()));
+        for (const QString &plug : dir.entryList(QDir::Files))
+        {
+            QPluginLoader loader(dir.absoluteFilePath(plug));
+            AudioDecoder *proto = qobject_cast<AudioDecoder *>(loader.instance());
+            if (proto == nullptr)
+                continue;
+            auto openDecoder = [&]() -> AudioDecoder * {
+                proto->initialize(QString());
+                AudioDecoder *d = qobject_cast<AudioDecoder *>(proto->createCopy());
+                if (d != nullptr && d->initialize(path) == false)
+                {
+                    delete d;
+                    d = nullptr;
+                }
+                return d;
+            };
+            AudioDecoder *d = openDecoder();
+            if (d == nullptr)
+            {
+                say(QStringLiteral("  %1: can't read it").arg(plug));
+                continue;
+            }
+            const AudioParameters ap = d->audioParameters();
+            say(QStringLiteral("  %1: %2 Hz, %3 ch, format %4, total %5 ms")
+                    .arg(plug).arg(ap.sampleRate()).arg(ap.channels()).arg(int(ap.format()))
+                    .arg(d->totalTime()));
+            const int rate = int(ap.sampleRate());
+            const TempoResult r = TempoDetector::detect(d, 4);
+            say(QStringLiteral("  found: steady %1, %2 BPM, bar 1 at %3 ms, steady from %4 ms, "
+                               "%5 points, %6 beats a bar (0: the count asked), grid %7 ms, "
+                               "silent lead-in %8, confidence %9, count-in from %10 ms")
+                    .arg(int(r.steady)).arg(r.bpm, 0, 'f', 2).arg(r.downbeatMs).arg(r.steadyFromMs)
+                    .arg(r.points.count()).arg(r.beatsPerBar).arg(r.gridMs, 0, 'f', 1)
+                    .arg(int(r.silentLeadIn)).arg(r.confidence, 0, 'f', 2).arg(r.countInMs));
+            QStringList pts;
+            for (const TempoPoint &p : r.points)
+                pts << QStringLiteral("%1:%2").arg(p.ms).arg(p.bpm, 0, 'f', 2);
+            say(QStringLiteral("  points: %1").arg(pts.join(QLatin1Char(' '))));
+
+            // The first strong onsets, each on the map's beat count
+            d->seek(0);
+            const std::vector<float> all = readMono(d);
+            TempoDetector det(rate);
+            det.feed(all.data(), qint64(all.size()));
+            const std::vector<float> &env = det.envelope();
+            const std::vector<float> &low = det.lowEnvelope();
+            {
+                // without the frames' levels: no count-in looked for (the
+                // detection before bar 1 moved past a count-in)
+                const TempoResult before = TempoDetector::analyse(env, 4, &low);
+                say(QStringLiteral("  without a count-in: bar 1 at %1 ms, %2 BPM")
+                        .arg(before.downbeatMs).arg(before.bpm, 0, 'f', 2));
+            }
+            const TempoMap map(r.points, r.downbeatMs);
+            std::vector<float> sorted(env.begin(), env.end());
+            std::sort(sorted.begin(), sorted.end());
+            const float loud = sorted.empty() ? 0.f : sorted[size_t(double(sorted.size() - 1) * 0.98)];
+            int shown = 0;
+            for (size_t n = 1; n + 1 < env.size() && n < size_t(12 * TempoDetector::FramesPerSecond) && shown < 24; n++)
+                if (env[n] > env[n - 1] && env[n] >= env[n + 1] && env[n] >= 0.35f * loud)
+                {
+                    const double ms = double(n) * 1000.0 / TempoDetector::FramesPerSecond;
+                    const double b = map.isValid() ? map.beatAt(ms) : 0.0;
+                    say(QStringLiteral("    onset %1 ms  strength %2 low %3  beat %4 (bar %5 beat %6)")
+                            .arg(ms, 7, 'f', 0).arg(env[n], 5, 'f', 1).arg(low[n], 5, 'f', 1)
+                            .arg(b, 6, 'f', 2)
+                            .arg(int(std::floor(std::round(b) / 4.0)) + 1)
+                            .arg(int(std::round(b)) - 4 * int(std::floor(std::round(b) / 4.0)) + 1));
+                    shown++;
+                }
+
+            delete d;
+        }
+    }
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (shots.isEmpty() == false)
+    {
+        QFile f(QDir(shots).filePath(QStringLiteral("tempo-probe.txt")));
+        if (f.open(QIODevice::WriteOnly | QIODevice::Text))
+            f.write(report.join(QLatin1Char('\n')).toUtf8() + '\n');
     }
 }
 

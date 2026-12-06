@@ -622,13 +622,15 @@ the cells), subject height above the surface under each zone, coverage at
 subject height, the plan under an area aim's Position row, MOV-13.
 docs/design/AREA_COVER.md. Changes the DMX of existing area aims
 (CHANGELOG ▸ Changed). Leftovers:
-- The Look Editor and the formation editor show no area plan yet (the Show
-  Tree layer page and its pop-out do).
-- Coverage reads the zoom from the scene's own values or the fixture's
-  current ones, not a Zoom look on another layer of the cue.
+- Coverage reads the zoom from the scene's own values and its Zoom looks
+  (feat/053-area-cover-leftovers), or the fixture's current ones, not a
+  Zoom look on another layer of the cue.
 - Coverage counts a low beam passing through subject height as lighting
   everyone in its path: no shadowing by the people in front.
-- No "point at the centre" option: add one only if a show needs it.
+- Done (feat/053-area-cover-leftovers, 2026-12-04): the area plan in the
+  Look Editor (the Aim page's cover plan, the PanTilt page's areas) and
+  the formation editor's preview; **Point at the centre** on an Aim look
+  at an area.
 
 ## The follow spot's feel: smooth, even, Top Speed, fine stick, speed step (fix/042-followspot-feel, 2026-11-06) -- built
 
@@ -1055,9 +1057,11 @@ menu (fixtures via `rig`, structures and targets with Used By ▸), Structure
 Studio and the riser-face editor.
 
 Left:
-- [ ] **Virtual Console**: its right-click menu is the menu bar's Edit menu,
+- [x] **Virtual Console**: its right-click menu is the menu bar's Edit menu,
   so Delete is fourth and "Widget Properties" has no "…". Give it its own
-  menu (§3.4).
+  menu (§3.4). Done 2026-12-04 (vc-context-menu):
+  `VirtualConsole::buildWidgetMenu()` / `buildEmptyCanvasMenu()` on
+  `ContextMenu`; the old Edit popup is gone.
 - [x] **Connections, power widget, show timeline**: title case,
   Delete last ("Delete universe entirely…" is followed by Add Universe),
   one word for remove ("Unassign", "Forget"). Done 2026-11-04 (wfaudit2):
@@ -1067,10 +1071,13 @@ Left:
   and Add Universe on top and the row's Delete last ("Delete Universe…",
   "Delete Target…", "Delete Port", "Unpatch…" for "Forget this patch").
   Left: the power widget's "Unassign" (a value, not a destroy: kept).
-- [ ] **Line-param rows** (Spread / Grouping / Cross ⋯) and the Look
-  Editor's pick menus: no kind block yet (a value, not an object), §3.4.
-- [ ] **Functions tab**: QLC+'s own window, hidden by default (Q32); on the
-  canon's words but not the function builder.
+- [x] **Line-param rows** (Spread / Grouping / Cross ⋯): all Place, values
+  in Title Case, Save as Formation… on the Formation row too. Done
+  2026-12-04 (vc-context-menu). Left: the Look Editor's pick menus (a
+  left-click picks a value: no kind block), §3.4.
+- [x] **Functions tab**: QLC+'s own window, hidden by default (Q32); now on
+  the function builder (`FunctionManager::fillContextMenu`, Edit Function
+  in its own pane). Done 2026-12-04 (vc-context-menu).
 
 ## Course: Level 3's remaining lessons (0.5 item 9, crs3, 2026-11-01)
 
@@ -1457,11 +1464,22 @@ each "decided (can change)":
   is not saved. Text edits move anchors by a prefix/suffix diff; a cue on
   replaced words goes to the start of the change.
 - Decided (can change): GO in the view is the Run tab's route
-  (`RouteRunTab`), no route of its own; it GOes the production's main list.
+  (`RouteRunTab`), no route of its own; it GOes the list whose script is
+  shown (the main list's by default).
+- Done (calling-script-per-list, 053): a script per cue list
+  (`CueList::script`); the main list's is still saved as the production's
+  `<CallingScript>` (an older build reads it, an older show's one script
+  loads onto the main list), another list's inside its `<CueList>`; a
+  production with no list keeps its script (`listlessScript`) until it has
+  one. **Cue List:** in the view picks the list (hidden with one list),
+  the view opens on the Show Tree's list. The margin keeps to the words
+  while the text is typed (`ShowTreeController::anchorsAfterEdit`, edit by
+  edit) and Done keeps those places (`setScriptTextWithAnchors`); text put
+  in right at a cue now moves it along. Duplicate keeps a list's script
+  (anchors remapped), merge keeps one and says which it dropped.
 - Decided (can change): headings are Markdown `#` lines and lines equal to
   a song section's title or name (Q190); no other detection.
-- Not done: one script per production only (no per-list scripts); editing
-  keeps no markers in the margin until Done; no drag of an existing marker
+- Not done: no drag of an existing marker
   to move it (re-drop or Cue here moves it); a sub-cue is placeable but
   GO there is the cue's, not Sub GO; no per-page print layout (the PDF is
   the cue sheet's landscape Letter); a Show Review check ("cue with no line
@@ -1754,15 +1772,15 @@ Open:
   `nudgeLight()` are there for one).
 - A **Needs work filter** in the Show Tree, and a column in the cue sheet
   once the sheet (sheet) is on main.
-- The cue's note **typed or spoken** from the walk (today: on the cue
-  page).
+- The cue's note **typed or spoken** from the walk: DONE (053, the
+  phone's Run page while the pad walks; a note on the walked cue).
 - PlayStation touchpad swipes (cue / layer) and the adaptive triggers:
   DONE (feat/04-dualsense-extras, Q199); a real-DualSense touch test is
   open. Still open: tap = tag, and the trigger click (Weapon mode) tuned
   by hand.
-- In Operate, following the running cue as GO moves it (today Refine goes
-  blind until it runs again).
-- "Layer 2 of 4: Movers, Blue": the layer's colour in the line.
+- In Operate, following the running cue as GO moves it: DONE (053;
+  a change not kept holds the walk until A or B).
+- "Layer 2 of 4: Movers, Blue": the layer's colour in the line: DONE (053).
 - decided (can change, walk2): hold LB is the modifier for level and the
   light itself, so a tap of LB steps back a layer on its release; the
   sticks without LB stay the cue's (on an aimed layer still refused, now

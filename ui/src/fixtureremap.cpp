@@ -33,6 +33,7 @@
 #include "qlcfixturedef.h"
 #include "channelsgroup.h"
 #include "fixtureremap.h"
+#include "fixturerest.h"
 #include "remapwidget.h"
 #include "qlcchannel.h"
 #include "addfixture.h"
@@ -537,6 +538,8 @@ void FixtureRemap::slotCloneSourceFixture()
     tgtFix->setStageLook(srcFix->stageLook());
     // What it behaves as goes with it: a hazard stays a hazard (Q351).
     tgtFix->setBehaviourSetting(srcFix->behaviourSetting());
+    // And what it kept of a hazard type row it left (H3): its protections go with it.
+    tgtFix->setHazardKeep(srcFix->hazardKeepLimitMs(), srcFix->hazardKeepLso());
     tgtFix->setOwner(srcFix->owner());
     tgtFix->setName(srcFix->name());
 
@@ -673,6 +676,28 @@ void FixtureRemap::connectFixtures(QTreeWidgetItem *sourceItem, QTreeWidgetItem 
 
         // A relay stays a relay, a house light stays on through Blackout.
         tgtFxi->setOutputRules(srcFxi->outputRules());
+        /* A hazard stays a hazard (Q351), with what it kept of a type row it
+           left (H3): its Behaves as when the LD set one, its kept limit and
+           LSO, never made looser on the target. */
+        if (srcFxi->behaviourOverridden())
+        {
+            /* The tighter of the two hazard kinds: a Running source never
+               leaves a Burst target Running (otherwise the source's word). */
+            auto rank = [](int b) {
+                return b == int(Fixture::HazardBurstBehaviour) ? 2 : b == int(Fixture::HazardRunningBehaviour) ? 1 : 0;
+            };
+            const int src = srcFxi->behaviourSetting();
+            const int tgt = int(FixtureRest::behaviour(tgtFxi));
+            if (rank(src) >= rank(tgt))
+                tgtFxi->setBehaviourSetting(src);
+            else if (!tgtFxi->behaviourOverridden())
+                tgtFxi->setBehaviourSetting(tgt);
+        }
+        {
+            const uint keep = srcFxi->hazardKeepLimitMs(), had = tgtFxi->hazardKeepLimitMs();
+            tgtFxi->setHazardKeep(keep == 0 ? had : had == 0 ? keep : qMin(keep, had),
+                                  tgtFxi->hazardKeepLso() || srcFxi->hazardKeepLso());
+        }
 
         if (oneToOneRemap == true)
         {

@@ -339,3 +339,25 @@ Log's **Copy** for steps 4 and 5.
 | S2.6 | With Master lit, move the footer's Grand Master to about 30 % | Fader 8 drives to about 30 % (the app sends the master fader, channel 9). Press Master again (dark) and move the footer's Grand Master: say whether fader 8 still moves (the board may ignore channel 9 while dark) | |
 | S2.7 | **BANK ▶** with ten groups | Strips show 9-10 (chip *Cues · 9-16*); fader 8 has nothing; the Grand Master (Master lit) still moves it | |
 | S2.8 | Press each screen panel (F1-F8) with the layer showing them, then **FLIP** and **LATCH** | The Board Log shows F1 54..., Flip 50, Latch 78; nothing else of the panels is expected yet | |
+
+## S3 · Console keys are this computer's (053, feat/053-surfaces-s3)
+
+Board Q431-Q436, [SURFACES_STATIC.md](../design/SURFACES_STATIC.md). Two
+boards at most on USB: the **iCON P1-M** (Mackie Control on Port 1) and the
+**Akai APC mini** (mk1, no drawing). A show *A* with no Control Map, and an
+older show *B* saved by 0.5.3 with the P1-M set up in it (its F1-F8 in its
+file). Record the build.
+
+| # | Step | Expect | ✅/❌ |
+|---|------|--------|------|
+| S3.1 | Quit the app. Plug in the P1-M only. Start the app, open show *A* in Design. **File ▸ Control Surfaces… ▸ Boards**, the P1-M, hover **F6** | The map's F6 reads **Blackout**; its tooltip says *Blackout · this computer: in every show on this computer*; the table's **Kept** column says *this computer* for F1-F8 | |
+| S3.2 | Press **F6** on the board | Blackout on (the footer says so); press again: off | |
+| S3.3 | **File ▸ New**. Press **F6** | Blackout on, then off: the key works with no show set up | |
+| S3.4 | **Desk Roles** tab: open the fold **Console Keys on iCON P1-M (8)** | Eight rows, F1-F8, each with its job and *live* | |
+| S3.5 | Open show *B* | A window: *Move Console Jobs to This Computer?* with **Move**, **Not Now**, **Never for This Show** | |
+| S3.6 | **Not Now**. Press **F6** once | One Blackout (on), never on-then-off; **Who has it now** lists nothing for F6 | |
+| S3.7 | Close and open show *B* again; **Move** | *Moved 8 console jobs…* with **Undo**; the title bar shows the show modified; nothing is saved | |
+| S3.8 | **Undo** in that window | The show's copies are back (map: F6 still *this computer*, the show's copy silent); open *B* again and choose **Never for This Show**; open it once more: no question | |
+| S3.9 | In Operate with a Pad Run armed, hold **LATCH** and press **F7** | Fade and stop over 5 s; F7 alone does nothing and the footer says why | |
+| S3.10 | Unplug the P1-M; plug in the **APC mini** (mk1) on its own. **Desk Roles**, then **Boards ▸ APC mini ▸ Use Its Desk Roles…** | On the plug-in nothing is learned. The button gives GO (Clip Stop), Back (Solo) and the Grand Master (Slider 9), never STOP; the window says to learn STOP in Desk Roles | |
+| S3.11 | Plug the P1-M back (two boards). Show Review ▸ **This computer** | A line *iCON P1-M: 8 console jobs, all live* | |
