@@ -68,6 +68,14 @@ WebAccess::WebAccess(Doc *doc, VirtualConsole *vcInstance, SimpleDesk *sdInstanc
     m_focus = new WebAccessFocus(m_doc, m_run, this);
     connect(m_focus, &WebAccessFocus::stateChanged, this, &WebAccess::slotFocusState);
     m_spotter = new WebAccessSpotter(m_doc, this);
+    /* Each page's connection id: the keeper knows which phone holds and
+       arms what by it, so the network thread's beats renew only their own. */
+    m_spotter->setPhoneIds([this](const void *client) -> quint64 {
+        for (QHttpConnection *conn : std::as_const(m_webSocketsList))
+            if (conn == client)
+                return conn->id();
+        return 0;
+    });
     connect(m_spotter, &WebAccessSpotter::stateChanged, this, &WebAccess::slotSpotterState);
     m_crew = new WebAccessCrew(m_doc, this);
     connect(m_crew, &WebAccessCrew::stateChanged, this, &WebAccess::slotCrewState);
@@ -75,6 +83,9 @@ WebAccess::WebAccess(Doc *doc, VirtualConsole *vcInstance, SimpleDesk *sdInstanc
 
 WebAccess::~WebAccess()
 {
+    // The page list goes before the spotter page's teardown: it asks nothing of it.
+    if (m_spotter != nullptr)
+        m_spotter->setPhoneIds(nullptr);
 }
 
 void WebAccess::slotHandleHTTPRequest(QHttpRequest *req, QHttpResponse *resp)
@@ -1024,9 +1035,18 @@ void WebAccess::handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user,
     }
     if (what == QLatin1String("beat"))
     {
-        m_spotter->beat(conn, cmdList.value(2) == QLatin1String("1"));
+        /* The leases were renewed on the network thread as the beat came in
+           (however busy this thread was): here only what the page shows. */
+        m_spotter->beat(conn, cmdList.value(2) == QLatin1String("1"), (phoneFast() & FastLeaseDone) != 0);
         // The page's own link check: no word back for a while is NO LINK.
-        conn->webSocketWrite(QStringLiteral("SPOT|alive"));
+        if (!(phoneFast() & FastAnswered))
+            conn->webSocketWrite(QStringLiteral("SPOT|alive"));
+        return;
+    }
+    if (what == QLatin1String("kill") && (phoneFast() & FastKillDone))
+    {
+        // Taken and answered on the network thread; the keeper finishes it here.
+        m_spotter->killedFromPhone(conn);
         return;
     }
     // H1 (board Q411/Q412): the spotter's ARM for their Running hazards, and KILL.
@@ -1106,7 +1126,9 @@ void WebAccess::handleCrewCommand(QHttpConnection *conn, WebAccessUser *user, co
     if (what == QLatin1String("beat"))
     {
         m_crew->beat(conn);
-        conn->webSocketWrite(QStringLiteral("CREW|alive"));
+        // Answered on the network thread already (it is the page's link check).
+        if (!(phoneFast() & FastAnswered))
+            conn->webSocketWrite(QStringLiteral("CREW|alive"));
         return;
     }
     if (what == QLatin1String("ack"))

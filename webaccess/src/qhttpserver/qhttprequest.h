@@ -30,6 +30,7 @@
 #include <QMetaEnum>
 #include <QMetaType>
 #include <QUrl>
+#include <QHostAddress>
 
 /// The QHttpRequest class represents the header and body data sent by the client.
 /** The requests header data is available immediately. Body data is streamed as
@@ -52,7 +53,7 @@ class QHttpRequest final : public QObject
     Q_PROPERTY(QString httpVersion READ httpVersion)
 
     /// @cond nodoc
-    friend class QHttpConnection;
+    friend class QHttpSocketConnection;
     /// @endcond
 
 public:
@@ -135,6 +136,9 @@ public:
     /// Outbound connection port for the client.
     quint16 remotePort() const;
 
+    /// The address of this computer the request arrived on
+    QHostAddress localAddress() const { return m_localAddress; }
+
     /// Request body data, empty for non POST/PUT requests.
     /** @sa storeBody() */
     const QByteArray &body() const
@@ -177,7 +181,7 @@ private Q_SLOTS:
     void appendBody(const QByteArray &body);
 
 private:
-    QHttpRequest(QHttpConnection *connection, QObject *parent = 0);
+    QHttpRequest(QHttpSocketConnection *connection, QObject *parent = 0);
 
     static QString MethodToString(HttpMethod method);
 
@@ -187,7 +191,8 @@ private:
     void setHeaders(const HeaderHash headers) { m_headers = headers; }
     void setSuccessful(bool success) { m_success = success; }
 
-    QHttpConnection *m_connection;
+    QHttpSocketConnection *m_connection;
+    QHostAddress m_localAddress;
     HeaderHash m_headers;
     HttpMethod m_method;
     QUrl m_url;

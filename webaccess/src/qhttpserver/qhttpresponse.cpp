@@ -30,22 +30,25 @@
 #include "qhttpserver.h"
 #include "qhttpconnection.h"
 
-QHttpResponse::QHttpResponse(QHttpConnection *connection)
+QHttpResponse::QHttpResponse(std::shared_ptr<QHttpLink> link, quint64 connection, bool keepAlive,
+                             const QHostAddress &local, const QHostAddress &peer)
     // TODO: parent child relation
     : QObject(0),
+      m_link(std::move(link)),
       m_connection(connection),
+      m_local(local),
+      m_peer(peer),
       m_headerWritten(false),
       m_sentConnectionHeader(false),
       m_sentContentLengthHeader(false),
       m_sentTransferEncodingHeader(false),
       m_sentDate(false),
-      m_keepAlive(true),
+      m_keepAlive(keepAlive),
       m_last(false),
       m_useChunkedEncoding(false),
       m_finished(false),
       m_isWebSocket(false)
 {
-   connect(m_connection, SIGNAL(allBytesWritten()), this, SIGNAL(allBytesWritten()));
 }
 
 QHttpResponse::~QHttpResponse()
@@ -63,10 +66,10 @@ void QHttpResponse::setHeader(const QString &field, const QString &value)
 void QHttpResponse::writeHeader(const char *field, const QString &value)
 {
     if (!m_finished) {
-        m_connection->write(field);
-        m_connection->write(": ");
-        m_connection->write(value.toUtf8());
-        m_connection->write("\r\n");
+        m_out += field;
+        m_out += ": ";
+        m_out += value.toUtf8();
+        m_out += "\r\n";
     } else
         qWarning()
             << "QHttpResponse::writeHeader() Cannot write headers after response has finished.";
@@ -140,10 +143,9 @@ void QHttpResponse::writeHead(int status)
         return;
     }
 
-    m_connection->write(
-        QString("HTTP/1.1 %1 %2\r\n").arg(status).arg(STATUS_CODES[status]).toLatin1());
+    m_out += QString("HTTP/1.1 %1 %2\r\n").arg(status).arg(STATUS_CODES.value(status)).toLatin1();
     writeHeaders();
-    m_connection->write("\r\n");
+    m_out += "\r\n";
 
     m_headerWritten = true;
 }
@@ -165,17 +167,16 @@ void QHttpResponse::write(const QByteArray &data)
         return;
     }
 
-    m_connection->write(data);
+    m_out += data;
 }
 
 void QHttpResponse::flush()
 {
-    m_connection->flush();
+    // Kept whole until end(): one hand-over to the server's thread.
 }
 
 void QHttpResponse::waitForBytesWritten()
 {
-    m_connection->waitForBytesWritten();
 }
 
 QByteArray QHttpResponse::getWebSocketHandshake(QString clientKey)
@@ -189,7 +190,16 @@ QByteArray QHttpResponse::getWebSocketHandshake(QString clientKey)
 
 QHttpConnection *QHttpResponse::enableWebSocket()
 {
-    return m_connection->enableWebSocket();
+    if (m_finished || !m_link)
+        return nullptr;
+    m_finished = true;
+    m_isWebSocket = true;
+    const quint64 id = m_connection;
+    // The handshake on the server's thread; the page's own end here.
+    m_link->post([id](QHttpServer *s) { s->upgrade(id); });
+    QHttpConnection *conn = new QHttpConnection(m_link, id, m_local, m_peer);
+    deleteLater();
+    return conn;
 }
 
 void QHttpResponse::end(const QByteArray &data)
@@ -205,15 +215,15 @@ void QHttpResponse::end(const QByteArray &data)
 
     Q_EMIT done();
 
-    /// @todo End connection and delete ourselves. Is this a still valid note?
+    // Whole, to the server's thread: written there, closed after if last.
+    if (m_link)
+    {
+        const quint64 id = m_connection;
+        const QByteArray out = m_out;
+        const bool last = m_last;
+        m_link->post([id, out, last](QHttpServer *s) { s->deliver(id, out, last); });
+    }
+    m_out.clear();
     qDebug() << "HttpResponse end";
-    deleteLater();
-}
-
-void QHttpResponse::connectionClosed()
-{
-    m_finished = true;
-    Q_EMIT done();
-    qDebug() << "HttpResponse connectionClosed";
     deleteLater();
 }

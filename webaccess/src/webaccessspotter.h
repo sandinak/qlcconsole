@@ -27,6 +27,8 @@
 #include <QStringList>
 #include <QTimer>
 
+#include <functional>
+
 class Doc;
 
 /**
@@ -109,8 +111,19 @@ public:
     Result hold(const void *client, bool down);
     /** The page's heartbeat, saying whether its button is down: renews
      *  the lease of the hold it holds; "up" from the holder lets go (an
-     *  up that was lost). */
-    void beat(const void *client, bool down);
+     *  up that was lost). @p leaseRenewed: the network thread renewed the
+     *  leases as the beat came in (OutputRuleKeeper::phoneBeat()), so a
+     *  beat that waited here renews nothing -- it would stretch the lease
+     *  of a phone that has gone quiet since. */
+    void beat(const void *client, bool down, bool leaseRenewed = false);
+    /** @p client's KILL was taken on the network thread (the keeper
+     *  finishes it): only what this side keeps */
+    void killedFromPhone(const void *client);
+    /** How a page's connection id is found (feat/053-phone-thread): the
+     *  keeper records which phone holds and arms what by it, and lets the
+     *  network thread renew, let go and kill by it alone. Without one (0),
+     *  everything goes the main thread's way. */
+    void setPhoneIds(std::function<quint64(const void *client)> idOf) { m_phoneId = std::move(idOf); }
     /** @p client's ARM (true) or DISARM: the Running hazards on its
      *  spotter's list armed from this phone. Needs the PIN like a hold;
      *  one phone arms a spotter at a time. */
@@ -152,6 +165,9 @@ private:
      *  (their status lamps, the Run tab); it only keeps it. */
     void publishPresence();
     void heard(const void *client);
+    /** @p client's connection id (0: none, or no resolver) */
+    quint64 phoneId(const void *client) const { return m_phoneId ? m_phoneId(client) : 0; }
+    std::function<quint64(const void *)> m_phoneId;
     /** Hazard @p hazard's next firing cues, from the cache */
     QJsonArray cuesOf(quint32 hazard) const;
 

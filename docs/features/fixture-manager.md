@@ -1546,7 +1546,11 @@ not for **1 second**, the output lets go by itself — even if the app is
 busy — and the console says **The SL pyro phone lost … lift and press
 again** (or, armed, **… disarmed; arm again from the phone**): the
 spotter lifts their finger and presses again (a late word from the phone
-never brings it back). One phone holds (and arms for) a spotter at a
+never brings it back). The other way round holds too: web access listens
+on a thread of its own, so a phone that is still there keeps its hold
+while the app is busy for a few seconds (a show loading, a big dialog),
+and its lift, its **DISARM** and its **KILL** act at once even then; only
+a fresh press or **ARM** waits for the app. One phone holds (and arms for) a spotter at a
 time: a second phone on the same spotter only watches (**Held on another
 phone**). The call, REFUSED (held before the call), the span, **Spotter
 may resume** and the Burst limit work for each spotter exactly as for

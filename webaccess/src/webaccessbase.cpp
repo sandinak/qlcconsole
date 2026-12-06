@@ -37,6 +37,7 @@
 #include "qlcconfig.h"
 #include "qlcfile.h"
 #include "doc.h"
+#include "outputrulekeeper.h"
 #include "inputpatch.h"
 #include "outputpatch.h"
 #include "audiocapture.h"
@@ -60,7 +61,7 @@ WebAccessBase::WebAccessBase(Doc *doc, VirtualConsole *vcInstance, SimpleDesk *s
 #if defined(Q_WS_X11) || defined(Q_OS_LINUX)
     , m_netConfig(nullptr)
 #endif
-    , m_httpServer(nullptr)
+    , m_net(nullptr)
     , m_pendingProjectLoaded(false)
 {
     Q_ASSERT(m_doc != nullptr);
@@ -72,19 +73,42 @@ WebAccessBase::WebAccessBase(Doc *doc, VirtualConsole *vcInstance, SimpleDesk *s
         m_auth->loadPasswordsFile(passwdFile);
     }
 
-    m_httpServer = new QHttpServer(this);
-    connect(m_httpServer, SIGNAL(newRequest(QHttpRequest*, QHttpResponse*)),
-            this, SLOT(slotHandleHTTPRequest(QHttpRequest*, QHttpResponse*)));
-    connect(m_httpServer, SIGNAL(webSocketDataReady(QHttpConnection*,QString)),
-            this, SLOT(slotHandleWebSocketRequest(QHttpConnection*,QString)));
-    connect(m_httpServer, SIGNAL(webSocketConnectionClose(QHttpConnection*)),
-            this, SLOT(slotHandleWebSocketClose(QHttpConnection*)));
+    /* The sockets on a thread of their own (feat/053-phone-thread): a
+       spotter's heartbeat, let-go and KILL reach the keeper there, however
+       long this thread is busy (a show loading, a dialog). The rest of what
+       a page asks comes here, queued, and is answered here. */
+    m_net = new QHttpServerThread();
+    m_net->startServer();
+    OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
+    QThread *answer = thread();
+    m_net->call([keeper, answer](QHttpServer *s) {
+        s->setAnswerThread(answer);
+        s->setFastHandler([keeper](quint64 conn, const QString &text, QString *reply) {
+            return phoneFastPath(keeper, conn, text, reply);
+        });
+        // A page gone (closed, lost, dropped, the server going): its hold and arm let go there and then.
+        s->setGoneHandler([keeper](quint64 conn) {
+            if (keeper != nullptr)
+                keeper->phoneGone(conn);
+        });
+    });
+    QHttpServer *server = m_net->server();
+    m_link = server->link();
+    qRegisterMetaType<QHttpRequest *>();
+    connect(server, &QHttpServer::newRequest, this, &WebAccessBase::slotNetRequest, Qt::QueuedConnection);
+    connect(server, &QHttpServer::webSocketDataReady, this, &WebAccessBase::slotNetWebSocketText,
+            Qt::QueuedConnection);
+    connect(server, &QHttpServer::webSocketConnectionClose, this, &WebAccessBase::slotNetWebSocketClose,
+            Qt::QueuedConnection);
 
     const QHostAddress address = bindAddress.isNull() ? defaultBindAddress() : bindAddress;
-    if (m_httpServer->listen(address, portNumber ? portNumber : DEFAULT_PORT_NUMBER) == false)
+    const quint16 port = portNumber ? portNumber : DEFAULT_PORT_NUMBER;
+    const bool listening = m_net->call([address, port](QHttpServer *s) { return s->listen(address, port); });
+    readListening();
+    if (listening == false)
     {
         qWarning().noquote() << "Web access could not listen on"
-                             << address.toString() << "port" << (portNumber ? portNumber : DEFAULT_PORT_NUMBER);
+                             << address.toString() << "port" << port;
     }
     else
     {
@@ -108,18 +132,26 @@ WebAccessBase::WebAccessBase(Doc *doc, VirtualConsole *vcInstance, SimpleDesk *s
 
 WebAccessBase::~WebAccessBase()
 {
+    /* The network thread first: joined, its server and every socket
+       destroyed on it (each phone's hold and arm let go there as it goes).
+       Nothing of it is touched after, and nothing it queued reaches us. */
+    if (m_net != nullptr)
+    {
+        m_net->stopServer();
+        delete m_net;
+        m_net = nullptr;
+    }
 #if defined(Q_WS_X11) || defined(Q_OS_LINUX)
     delete m_netConfig;
 #endif
-    /* Deleting a connection closes its socket, whose disconnected() reached
-       slotHandleWebSocketClose -- which deleteLater()'d the same connection
-       and edited this list mid-loop: a crash on every quit with a browser
-       open. Take the list first and cut each connection off from us. */
-    const QList<QHttpConnection *> conns = m_webSocketsList;
+    /* Each page's handle here, and what it carried: the sockets are gone
+       already. */
+    const QList<QHttpConnection *> conns = m_handles.values();
+    m_handles.clear();
     m_webSocketsList.clear();
     for (QHttpConnection *conn : conns)
     {
-        conn->disconnect();         // its close no longer reaches us
+        conn->disconnect();
         delete static_cast<WebAccessUser *>(conn->userData);
         conn->userData = nullptr;
         delete conn;
@@ -128,54 +160,163 @@ WebAccessBase::~WebAccessBase()
     delete m_auth;
 }
 
+QThread *WebAccessBase::networkThread() const
+{
+    return m_net;
+}
+
+bool WebAccessBase::networkThreadElevated() const
+{
+    return m_net != nullptr && m_net->elevated();
+}
+
+void WebAccessBase::slotNetRequest(QHttpRequest *req, quint64 connection, bool keepAlive)
+{
+    if (req == nullptr)
+        return;
+    QHttpResponse *resp = new QHttpResponse(m_link, connection, keepAlive, req->localAddress(),
+                                            QHostAddress(req->remoteAddress()));
+    slotHandleHTTPRequest(req, resp);
+    // Answered (the response has gone, or is a WebSocket): the request is ours to let go.
+    req->deleteLater();
+}
+
+void WebAccessBase::slotNetWebSocketText(quint64 connection, QString data, int fast)
+{
+    QHttpConnection *conn = m_handles.value(connection, nullptr);
+    // A page let go of here (dropped) is no longer heard.
+    if (conn == nullptr || conn->isDropped())
+        return;
+    m_phoneFast = fast;
+    slotHandleWebSocketRequest(conn, data);
+    m_phoneFast = 0;
+}
+
+void WebAccessBase::slotNetWebSocketClose(quint64 connection)
+{
+    QHttpConnection *conn = m_handles.take(connection);
+    if (conn != nullptr)
+        slotHandleWebSocketClose(conn);
+}
+
+int WebAccessBase::phoneFastPath(OutputRuleKeeper *keeper, quint64 connection, const QString &text, QString *reply)
+{
+    const bool spot = text.startsWith(QLatin1String("QLC+SPOT|"));
+    if (!spot && !text.startsWith(QLatin1String("QLC+CREW|")))
+        return 0;
+    const QStringList cmd = text.split(QLatin1Char('|'));
+    const QString what = cmd.value(1);
+    if (!spot)
+    {
+        // A crew page's link check, answered here: its beat says it is there.
+        if (what == QLatin1String("beat"))
+        {
+            *reply = QStringLiteral("CREW|alive");
+            return FastAnswered;
+        }
+        return 0;
+    }
+    if (what == QLatin1String("beat"))
+    {
+        /* The holder's own leases renewed here (the keeper knows which phone
+           holds what, by this connection's id); a beat saying up lets go. */
+        if (keeper != nullptr)
+            keeper->phoneBeat(connection, cmd.value(2) == QLatin1String("1"));
+        *reply = QStringLiteral("SPOT|alive");
+        return FastAnswered | FastLeaseDone;
+    }
+    // Towards safe only: a let-go and a disarm act here; the main thread answers them.
+    if (what == QLatin1String("hold") && cmd.value(2) != QLatin1String("1"))
+    {
+        if (keeper != nullptr)
+            keeper->phoneLetGo(connection);
+        return 0;
+    }
+    if (what == QLatin1String("arm") && cmd.value(2) != QLatin1String("1"))
+    {
+        if (keeper != nullptr)
+            keeper->phoneDisarm(connection);
+        return 0;
+    }
+    // A KILL from a phone the main thread last said may kill: everything off now.
+    if (what == QLatin1String("kill") && keeper != nullptr && keeper->phoneKill(connection))
+    {
+        *reply = QStringLiteral("SPOT|killack|ok");
+        return FastAnswered | FastKillDone;
+    }
+    return 0;
+}
+
 QHostAddress WebAccessBase::defaultBindAddress()
 {
     return QHostAddress(QHostAddress::LocalHost);
 }
 
+void WebAccessBase::readListening()
+{
+    m_listenAddress = QHostAddress();
+    m_listenPort = 0;
+    if (m_net == nullptr)
+        return;
+    m_listenAddress = m_net->call([](QHttpServer *s) { return s->listenAddress(); });
+    m_listenPort = m_net->call([](QHttpServer *s) { return s->listenPort(); });
+}
+
 QHostAddress WebAccessBase::listenAddress() const
 {
-    QTcpServer *srv = m_httpServer != nullptr ? m_httpServer->findChild<QTcpServer *>() : nullptr;
-    return srv != nullptr && srv->isListening() ? srv->serverAddress() : QHostAddress();
+    return m_listenAddress;
 }
 
 bool WebAccessBase::listenAlso(const QHostAddress &address)
 {
     const quint16 port = listenPort();
-    return port != 0 && m_httpServer != nullptr && m_httpServer->listenAlso(address, port);
+    if (port == 0 || m_net == nullptr)
+        return false;
+    const bool ok = m_net->call([address, port](QHttpServer *s) { return s->listenAlso(address, port); });
+    readListening();
+    return ok;
 }
 
 bool WebAccessBase::relisten(const QList<QHostAddress> &addresses)
 {
     const quint16 port = listenPort();
-    return port != 0 && m_httpServer != nullptr && m_httpServer->relisten(addresses, port);
+    if (port == 0 || m_net == nullptr)
+        return false;
+    const bool ok = m_net->call([addresses, port](QHttpServer *s) { return s->relisten(addresses, port); });
+    // Listening nowhere when it could not (port 0, as ever: the controller restarts).
+    readListening();
+    return ok;
 }
 
 int WebAccessBase::dropConnectionsNotOn(const QList<QHostAddress> &addresses)
 {
-    if (m_httpServer == nullptr)
+    if (m_net == nullptr)
         return 0;
-    const QList<QHttpConnection *> gone = m_httpServer->connectionsNotOn(addresses);
-    for (QHttpConnection *conn : gone)
+    /* Dropped there first: nothing the page sends from here on is read, and
+       a spotter's hold or arm is let go before the close handshake. Then
+       forgotten here (what it held let go of here too). */
+    const QList<quint64> gone = m_net->call([addresses](QHttpServer *s) { return s->dropConnectionsNotOn(addresses); });
+    for (quint64 id : gone)
     {
-        /* Let go of first, here and now: a spotter's hold or arm is released
-           before the close handshake, and nothing the page sends from here on
-           is read (QHttpConnection::isDropped()). */
+        QHttpConnection *conn = m_handles.value(id, nullptr);
+        if (conn == nullptr || conn->isDropped())
+            continue;
         forgetConnection(conn);
-        conn->drop();
+        conn->markDropped();
     }
     return gone.count();
 }
 
 void WebAccessBase::setPeerNetworks(const QList<QPair<QHostAddress, int>> &networks)
 {
-    if (m_httpServer != nullptr)
-        m_httpServer->setPeerNetworks(networks);
+    m_peerNetworks = networks;
+    if (m_net != nullptr)
+        m_net->call([networks](QHttpServer *s) { s->setPeerNetworks(networks); });
 }
 
 QList<QPair<QHostAddress, int>> WebAccessBase::peerNetworks() const
 {
-    return m_httpServer != nullptr ? m_httpServer->peerNetworks() : QList<QPair<QHostAddress, int>>();
+    return m_peerNetworks;
 }
 
 void WebAccessBase::forgetConnection(QHttpConnection *conn)
@@ -185,8 +326,7 @@ void WebAccessBase::forgetConnection(QHttpConnection *conn)
 
 quint16 WebAccessBase::listenPort() const
 {
-    QTcpServer *srv = m_httpServer != nullptr ? m_httpServer->findChild<QTcpServer *>() : nullptr;
-    return srv != nullptr && srv->isListening() ? srv->serverPort() : 0;
+    return m_listenPort;
 }
 
 QString WebAccessBase::url() const
@@ -445,6 +585,7 @@ bool WebAccessBase::acceptWebSocket(QHttpResponse *resp, const WebAccessUser &us
     {
         conn->userData = new WebAccessUser(user);
         m_webSocketsList.append(conn);
+        m_handles.insert(conn->id(), conn);
         return true;
     }
 

@@ -761,8 +761,10 @@ public:
      *  go. Down counts only from up, opens a lease of kSpotterLeaseMs
      *  (renewSpotterHold() keeps it), and is refused after a lapse or a
      *  disarm until let go of. The Board operator's is setHazardHold().
-     *  False: refused, or no such spotter. Main thread. */
-    bool setSpotterHeld(quint32 id, bool down);
+     *  False: refused, or no such spotter. Main thread. @p phone: the
+     *  page's connection id (0: none) -- a fresh press records it as the
+     *  hold's phone, whose word alone the network thread takes (phoneBeat()). */
+    bool setSpotterHeld(quint32 id, bool down, quint64 phone = 0);
     /** The phone holding spotter @p id's hold is still there: the hold's
      *  lease runs kSpotterLeaseMs from now. Only the phone that holds may
      *  say so (safety re-review B1: another phone's word never keeps a lost
@@ -796,8 +798,42 @@ public:
      *  keeps a lease like a hold (lost: disarmed). Disarming takes back what
      *  their arm let on: armed again, it is on only from the next cue. The
      *  Board operator's arm is armHazards(). False: no such spotter.
-     *  Main thread. */
-    bool setSpotterArmed(quint32 id, bool armed);
+     *  Main thread. @p phone: as setSpotterHeld()'s, for the arm. */
+    bool setSpotterArmed(quint32 id, bool armed, quint64 phone = 0);
+
+    /* The phones' fast path (feat/053-phone-thread): web access's network
+     * thread acts on a phone's word as it arrives, however busy the main
+     * thread is -- and only ever towards safe, by the phone's connection id
+     * alone (the one a fresh press or arm recorded): a beat renews only the
+     * leases that phone holds, an up or a DISARM lets go of only what it
+     * holds, and a KILL only from a phone the main thread last said may
+     * kill. A press and an ARM still go the main thread's way (they open
+     * something). Each is atomics and one lock-guarded set; what is left
+     * (the log, the calls, the grants) is finished on the main thread,
+     * queued -- and by any main-thread call that comes first. Any thread. */
+    /** The phone's heartbeat: @p down renews the hold's lease (if it still
+     *  runs) and the arm's; up lets go of its hold */
+    void phoneBeat(quint64 phone, bool down);
+    /** The phone's hold let go of (its up): closed now */
+    void phoneLetGo(quint64 phone);
+    /** The phone's DISARM: its arm off now */
+    void phoneDisarm(quint64 phone);
+    /** The phone gone (closed, lost, dropped): its hold and arm let go now */
+    void phoneGone(quint64 phone);
+    /** The phone's KILL: every hazard shut now and disarmed (as the input
+     *  thread's, HazardFastPath), finished on the main thread with the log
+     *  line for its spotter. False (nothing done): not a phone that may kill. */
+    bool phoneKill(quint64 phone);
+    /** Which phones may KILL, each with its spotter (the web layer says so
+     *  on every change of who is there, unlocked and paired). Main thread. */
+    void setPhoneKillers(const QHash<quint64, quint32> &phones);
+    /** Spotter @p id's hold line (main thread; it never moves while the
+     *  spotter stays in the show) */
+    int spotterHoldLine(quint32 id) const { return holdOfSpotter(id); }
+    /** Tests: hold line @p hold's gate (@p arm: its arm's), read as the
+     *  output's thread reads it each frame -- a lease run out latched shut
+     *  as it does -- the step's grant aside. Any thread. */
+    bool holdLineOpenForTest(int hold, bool arm) const;
     bool isSpotterArmed(quint32 id) const;
     /** One spotter's own view of a Burst hazard's call (their phone):
      *  REFUSED when they were down at the call, READY when their press
@@ -1233,6 +1269,16 @@ private:
         std::atomic<bool> armed { false };
         std::atomic<qint64> armLease { FaderGate::kLeaseLapsed };
         FaderGate armGate;
+        /** The phones' fast path: the connection that pressed this hold and
+         *  the one that armed it (0: none, or not a phone) -- the network
+         *  thread acts on their word alone. Set by the main thread before
+         *  the lease opens; cleared when it lets go / disarms. */
+        std::atomic<quint64> holdPhone { 0 };
+        std::atomic<quint64> armPhone { 0 };
+        /** Let go of / disarmed on the network thread, not yet finished on
+         *  the main thread (finishPhoneWork()) */
+        std::atomic<bool> phoneLetGo { false };
+        std::atomic<bool> phoneDisarmed { false };
     };
     HoldLine m_holds[kHolds];
     /** H1: one fire layer per kind and set of holds, its gate open only
@@ -1420,6 +1466,22 @@ private:
     void takeBackArm(int hold);
     /** Leases that ran out, let go on the main thread (board Q403 A) */
     void checkLeases();
+    /** What the phones' fast path left to do here: each let-go and disarm
+     *  taken there logged, its calls and grants worked out (main thread;
+     *  run first by every call that changes a hold or an arm) */
+    void finishPhoneWork();
+    /** A phone's KILL taken on the network thread, finished (main thread) */
+    void finishPhoneKill(quint32 spotter);
+    /** phoneLetGo() / phoneDisarm() for hold @p hold, any thread */
+    void phoneLetGoHold(int hold);
+    void phoneDisarmHold(int hold);
+    void postPhoneWork();
+    /** The phones that may KILL from the network thread, each with its
+     *  spotter (guarded by m_phoneMutex) */
+    QHash<quint64, quint32> m_phoneKillers;
+    mutable QMutex m_phoneMutex;
+    /** A finishPhoneWork() is queued already */
+    std::atomic<bool> m_phoneWorkPosted { false };
     QTimer *m_leaseTimer = nullptr;
     /** The Burst limit of cue @p cueId, ms (the default for none) */
     uint burstLimitMs(quint32 cueId) const;

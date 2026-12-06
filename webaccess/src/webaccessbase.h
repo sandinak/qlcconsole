@@ -21,10 +21,13 @@
 #define WEBACCESSBASE_H
 
 #include <QObject>
+#include <QHash>
 #include <QHostAddress>
 #include <QList>
 #include <QString>
 #include <QStringList>
+
+#include <memory>
 
 #include "webaccessauth.h"
 
@@ -35,8 +38,12 @@ class WebAccessNetwork;
 class VirtualConsole;
 class SimpleDesk;
 class Doc;
+class OutputRuleKeeper;
 
+class QThread;
 class QHttpServer;
+class QHttpServerThread;
+class QHttpLink;
 class QHttpRequest;
 class QHttpResponse;
 class QHttpConnection;
@@ -69,6 +76,14 @@ public:
      *  anywhere (QHttpServer::setPeerNetworks()). */
     void setPeerNetworks(const QList<QPair<QHostAddress, int>> &networks);
     QList<QPair<QHostAddress, int>> peerNetworks() const;
+    /** The thread web access listens and talks on (its own: the sockets,
+     *  the HTTP and WebSocket traffic, and the phones' fast path -- a
+     *  spotter's heartbeat, let-go, disarm and KILL reach the keeper there,
+     *  however busy this thread is). Everything else is answered here. */
+    QThread *networkThread() const;
+    /** Whether the system gave that thread the raised service level */
+    bool networkThreadElevated() const;
+
     /** Whether a phone holds or arms a spotter through this server now. */
     virtual bool phoneHoldsOrArms() const { return false; }
 
@@ -128,6 +143,23 @@ protected:
      *  Origin, when there is one, is this console or this computer */
     bool originAllowed(const QHttpRequest *req) const;
     void sendForbidden(QHttpResponse *resp, const QString &why) const;
+    /** What the network thread already did for the WebSocket text being
+     *  handled now (slotHandleWebSocketRequest()): PhoneFast bits */
+    enum PhoneFast
+    {
+        FastAnswered = 1,       //!< the page was answered there (alive, killack)
+        FastLeaseDone = 2,      //!< a beat's leases renewed (or its up let go) there
+        FastKillDone = 4        //!< a phone's KILL taken there (finished on the keeper)
+    };
+    int phoneFast() const { return m_phoneFast; }
+    /** The network thread's half of the phone pages (any thread but this
+     *  one's objects: only the keeper's atomics and its lock-guarded set):
+     *  a spotter's beat renews the leases that connection holds, a beat or
+     *  hold "up" and a DISARM let go at once, a KILL from a phone allowed
+     *  to kill shuts every hazard, and the page's link check is answered.
+     *  PhoneFast bits; @p reply: sent to the page at once. */
+    static int phoneFastPath(OutputRuleKeeper *keeper, quint64 connection, const QString &text, QString *reply);
+
     bool handleCommonWebSocketCommand(QHttpConnection *conn, WebAccessUser *user,
                                       const QStringList &cmdList, const QString &logTag,
                                       bool logWarning);
@@ -141,6 +173,13 @@ protected:
      *  dropConnectionsNotOn()): what it held is let go of. Safe to call
      *  twice; the connection itself is not deleted. */
     virtual void forgetConnection(QHttpConnection *conn);
+
+private slots:
+    /** The network thread's traffic, here: a request (answered by
+     *  slotHandleHTTPRequest()), a WebSocket's text and its close, by id */
+    void slotNetRequest(QHttpRequest *req, quint64 connection, bool keepAlive);
+    void slotNetWebSocketText(quint64 connection, QString data, int fast);
+    void slotNetWebSocketClose(quint64 connection);
 
 protected slots:
     virtual void slotHandleHTTPRequest(QHttpRequest *req, QHttpResponse *resp) = 0;
@@ -157,8 +196,18 @@ protected:
 #if defined(Q_WS_X11) || defined(Q_OS_LINUX)
     WebAccessNetwork *m_netConfig;
 #endif
-    QHttpServer *m_httpServer;
+    QHttpServerThread *m_net;
+    std::shared_ptr<QHttpLink> m_link;
+    /** Where it listens, as last set (read here without asking the thread) */
+    QHostAddress m_listenAddress;
+    quint16 m_listenPort = 0;
+    QList<QPair<QHostAddress, int>> m_peerNetworks;
+    void readListening();
     QList<QHttpConnection *> m_webSocketsList;
+    /** Every WebSocket accepted and not closed yet, by its id (dropped ones
+     *  too, until their close comes) */
+    QHash<quint64, QHttpConnection *> m_handles;
+    int m_phoneFast = 0;
     bool m_pendingProjectLoaded;
     /** A loopback visitor is this computer's operator. The tests turn it off
      *  to stand in for a visitor from the network, which loopback can't. */

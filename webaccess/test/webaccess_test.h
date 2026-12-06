@@ -208,6 +208,28 @@ private slots:
      *  B arms. A goes quiet: its hold lapses however B beats; B goes
      *  quiet: its arm lapses however A beats. */
     void eachPhoneKeepsOnlyItsOwnLease();
+    /* feat/053-phone-thread: web access talks on a thread of its own, and a
+       phone's word reaches the keeper there, however busy the main thread
+       is. Each phone in these runs on its own thread too, as a real one
+       keeps beating while the console is busy. */
+    /** The server's sockets are its own thread's, at the raised service
+     *  level (user-interactive on macOS) */
+    void webAccessTalksOnItsOwnThread();
+    /** A phone holding (and arming) through a 3 s stall of the main thread
+     *  keeps its hazard permitted the whole time: its beats renew the
+     *  leases on the network thread. */
+    void aHoldOutlastsABusyMainThread();
+    /** A phone that goes quiet while the main thread is stalled still lets
+     *  go within kSpotterLeaseMs (the output's own thread), and stays let go. */
+    void aQuietPhoneLapsesWhileTheMainThreadIsBusy();
+    /** A KILL and a lift from the phone act while the main thread is
+     *  stalled; the KILL is acknowledged then too, and finished after. */
+    void aPhoneKillActsWhileTheMainThreadIsBusy();
+    void aPhoneLiftActsWhileTheMainThreadIsBusy();
+    /** Web access torn down, and a show closed, with phones beating on
+     *  their own threads: joined cleanly, every hold and arm let go, no
+     *  phone left that may kill. */
+    void tearDownWithPhonesTalkingIsClean();
     /** Safety re-review of 43b0e8d27, R3: after another show opens, a
      *  phone finds its spotter again by the exact name only -- "SL Pyro"
      *  is not "SL pyro". */
@@ -298,6 +320,9 @@ private slots:
 
 private:
     void startWeb(bool auth, const QString &passwdFile = QString());
+    /** A CO2 jet (Burst) and a hazer (Running), both on spotter "SL pyro"'s
+     *  list, the show's PIN 4321, the server up; returns the spotter */
+    quint32 phoneHazardShow();
     /** @a n WebSocket clients on loopback, connected; each counts the
      *  FUNCTION messages it gets into @a got */
     QList<class QWebSocket *> openClients(int n, QVector<int> *got);

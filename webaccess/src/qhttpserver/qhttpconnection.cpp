@@ -29,11 +29,13 @@
 #include <QTimer>
 #include <QDebug>
 
+#include <atomic>
 #include <climits>
 
 #include "http_parser.h"
 #include "qhttprequest.h"
 #include "qhttpresponse.h"
+#include "qhttpserver.h"
 
 /// @cond nodoc
 
@@ -42,20 +44,26 @@
    client must not fill the memory of the computer running the show). */
 static const quint64 kMaxRequestBody = 64ull * 1024 * 1024;
 
-QHttpConnection::QHttpConnection(QTcpSocket *socket, QObject *parent)
+/* Connection ids: never reused in a run, so a late word for a page that is
+   gone can never reach another (a phone's hold is keyed by it). */
+static quint64 nextConnectionId()
+{
+    static std::atomic<quint64> next { 1 };
+    return next.fetch_add(1, std::memory_order_relaxed);
+}
+
+QHttpSocketConnection::QHttpSocketConnection(QTcpSocket *socket, QHttpServer *server, QObject *parent)
     : QObject(parent),
+      m_id(nextConnectionId()),
+      m_server(server),
       m_socket(socket),
       m_parser(0),
       m_parserSettings(0),
       m_request(0),
-      m_transmitLen(0),
-      m_transmitPos(0),
-      m_postPending(false),
       m_websocketServer(nullptr),
       m_webSocket(nullptr),
       m_isWebSocket(false),
-      m_pollTimer(NULL),
-      userData(nullptr)
+      m_pollTimer(NULL)
 {
     m_parser = (http_parser *)malloc(sizeof(http_parser));
     http_parser_init(m_parser, HTTP_REQUEST);
@@ -73,13 +81,31 @@ QHttpConnection::QHttpConnection(QTcpSocket *socket, QObject *parent)
 
     connect(socket, SIGNAL(readyRead()), this, SLOT(parseRequest()));
     connect(socket, SIGNAL(disconnected()), this, SLOT(socketDisconnected()));
-    connect(socket, SIGNAL(bytesWritten(qint64)), this, SLOT(updateWriteCount(qint64)));
 
     qDebug() << "HTTP connection created!";
 }
 
-QHttpConnection::~QHttpConnection()
+QHttpSocketConnection::~QHttpSocketConnection()
 {
+    // Its WebSocket's close, in what follows, is no news to anyone.
+    if (m_webSocket != nullptr)
+        m_webSocket->disconnect(this);
+    if (m_pollTimer != nullptr)
+        m_pollTimer->stop();
+
+    delete m_request;
+    m_request = nullptr;
+
+    /* The WebSocket (its server's child) before the socket it was made
+       from, which it may still use as it goes; that socket, if Qt has not
+       taken it with the WebSocket, after. */
+    if (m_websocketServer != nullptr)
+    {
+        m_websocketServer->disconnect(this);
+        delete m_websocketServer;
+        m_websocketServer = nullptr;
+        m_webSocket = nullptr;
+    }
     delete m_socket;
     m_socket = 0;
 
@@ -92,7 +118,7 @@ QHttpConnection::~QHttpConnection()
     qDebug() << "HTTP connection destroyed!";
 }
 
-QHostAddress QHttpConnection::localAddress() const
+QHostAddress QHttpSocketConnection::localAddress() const
 {
     if (m_webSocket != nullptr)
         return m_webSocket->localAddress();
@@ -101,7 +127,7 @@ QHostAddress QHttpConnection::localAddress() const
     return QHostAddress();
 }
 
-QHostAddress QHttpConnection::peerAddress() const
+QHostAddress QHttpSocketConnection::peerAddress() const
 {
     if (m_webSocket != nullptr)
         return m_webSocket->peerAddress();
@@ -110,7 +136,7 @@ QHostAddress QHttpConnection::peerAddress() const
     return QHostAddress();
 }
 
-void QHttpConnection::drop()
+void QHttpSocketConnection::drop()
 {
     m_dropped = true;
     if (m_webSocket != nullptr)
@@ -129,45 +155,23 @@ void QHttpConnection::drop()
         m_socket->disconnectFromHost();
 }
 
-void QHttpConnection::socketDisconnected()
+void QHttpSocketConnection::socketDisconnected()
 {
     deleteLater();
     invalidateRequest();
 }
 
-void QHttpConnection::invalidateRequest()
+void QHttpSocketConnection::invalidateRequest()
 {
-    if (m_request && !m_request->successful())
-    {
-        Q_EMIT m_request->end();
-    }
-
+    // A request only half read when the page went: nobody will answer it.
+    delete m_request;
     m_request = NULL;
 }
 
-void QHttpConnection::updateWriteCount(qint64 count)
-{
-    if (m_isWebSocket == false)
-    {
-        //Q_ASSERT(m_transmitPos + count <= m_transmitLen);
-        if (m_transmitPos + count > m_transmitLen)
-            return;
-
-        m_transmitPos += count;
-
-        if (m_transmitPos == m_transmitLen)
-        {
-            m_transmitLen = 0;
-            m_transmitPos = 0;
-            Q_EMIT allBytesWritten();
-        }
-    }
-}
-
-void QHttpConnection::parseRequest()
+void QHttpSocketConnection::parseRequest()
 {
     Q_ASSERT(m_parser);
-    if (m_dropped)
+    if (m_dropped || m_awaitingUpgrade)
         return;
 
     while (m_socket && m_socket->bytesAvailable())
@@ -181,12 +185,8 @@ void QHttpConnection::parseRequest()
             // A request it can't (or won't) take: say so if nothing has
             // been answered yet, and hang up. Never an assert.
             m_socket->commitTransaction();
-            if (m_request != NULL && m_requestHandedOut == false)
-            {
-                QHttpRequest *req = m_request;
-                m_request = NULL;
-                req->deleteLater();
-            }
+            delete m_request;
+            m_request = NULL;
             const QByteArray reply = m_tooLarge
                     ? QByteArray("HTTP/1.1 413 Request Entity Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
                     : QByteArray("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
@@ -195,44 +195,44 @@ void QHttpConnection::parseRequest()
             break;
         }
 
-        if (!m_isWebSocket)
+        if (m_parser->upgrade)
         {
-            m_socket->commitTransaction();
-        }
-        else
-        {
-            // interrupt here otherwise this will loop forever
-            // since the transaction is rolled back
-            // on websocket handover
+            /* A WebSocket asked for: the bytes stay unread (the transaction
+               open) for the handshake, should the answer be yes, and nothing
+               more is read until it comes (enableWebSocket(), deliver()). */
+            m_awaitingUpgrade = true;
             break;
         }
+        m_socket->commitTransaction();
     }
 }
 
-void QHttpConnection::write(const QByteArray &data)
+void QHttpSocketConnection::write(const QByteArray &data)
 {
     if (!m_socket)
         return;
     m_socket->write(data);
-    m_transmitLen += data.size();
 }
 
-void QHttpConnection::flush()
+void QHttpSocketConnection::flush()
 {
     if (m_socket)
         m_socket->flush();
 }
 
-void QHttpConnection::waitForBytesWritten()
+void QHttpSocketConnection::deliver(const QByteArray &bytes, bool last)
 {
-    if (m_socket)
-        m_socket->waitForBytesWritten();
-}
-
-void QHttpConnection::responseDone()
-{
-    QHttpResponse *response = qobject_cast<QHttpResponse *>(QObject::sender());
-    if (response->m_last && m_isWebSocket == false && m_socket)
+    if (!m_socket || m_isWebSocket)
+        return;
+    if (m_awaitingUpgrade)
+    {
+        // Refused (a 401, a 403): it can't go on as a page either.
+        m_socket->commitTransaction();
+        last = true;
+    }
+    if (!bytes.isEmpty())
+        m_socket->write(bytes);
+    if (last)
         m_socket->disconnectFromHost();
 }
 
@@ -270,28 +270,25 @@ QUrl createUrl(const char *urlData, const http_parser_url &urlInfo)
  * Static Callbacks *
  *******************/
 
-int QHttpConnection::MessageBegin(http_parser *parser)
+int QHttpSocketConnection::MessageBegin(http_parser *parser)
 {
-    QHttpConnection *theConnection = static_cast<QHttpConnection *>(parser->data);
+    QHttpSocketConnection *theConnection = static_cast<QHttpSocketConnection *>(parser->data);
     theConnection->m_currentHeaders.clear();
     theConnection->m_currentUrl.clear();
     theConnection->m_currentUrl.reserve(128);
+    theConnection->m_currentHeaderField.clear();
+    theConnection->m_currentHeaderValue.clear();
 
-    // The QHttpRequest should not be parented to this, since it's memory
-    // management is the responsibility of the user of the library.
+    // Handed on whole at MessageComplete(); until then it is ours.
+    delete theConnection->m_request;
     theConnection->m_request = new QHttpRequest(theConnection);
-    theConnection->m_requestHandedOut = false;
-
-    // Invalidate the request when it is deleted to prevent keep-alive requests
-    // from calling a signal on a deleted object.
-    connect(theConnection->m_request, SIGNAL(destroyed(QObject*)), theConnection, SLOT(invalidateRequest()));
 
     return 0;
 }
 
-int QHttpConnection::HeadersComplete(http_parser *parser)
+int QHttpSocketConnection::HeadersComplete(http_parser *parser)
 {
-    QHttpConnection *theConnection = static_cast<QHttpConnection *>(parser->data);
+    QHttpSocketConnection *theConnection = static_cast<QHttpSocketConnection *>(parser->data);
     Q_ASSERT(theConnection->m_request);
 
     /** set method **/
@@ -309,14 +306,14 @@ int QHttpConnection::HeadersComplete(http_parser *parser)
     // a URL it cannot parse ("http://[") ends the request: a 400, not an
     // assert (which a stranger's one line turned into a crash)
     if (r != 0)
-        return 1;
+        return -1;      // not 1: that is "no body" to http_parser, and the request went on
 
     // a body too big for us is refused before any of it is kept
     if ((parser->flags & F_CHUNKED) == 0 && parser->content_length != ULLONG_MAX
         && quint64(parser->content_length) > kMaxRequestBody)
     {
         theConnection->m_tooLarge = true;
-        return 1;
+        return -1;
     }
 
     theConnection->m_request->setUrl(createUrl(theConnection->m_currentUrl.constData(), urlInfo));
@@ -329,60 +326,45 @@ int QHttpConnection::HeadersComplete(http_parser *parser)
     /** set client information **/
     theConnection->m_request->m_remoteAddress = theConnection->m_socket->peerAddress().toString();
     theConnection->m_request->m_remotePort = theConnection->m_socket->peerPort();
+    theConnection->m_request->m_localAddress = theConnection->m_socket->localAddress();
 
-    QHttpResponse *response = new QHttpResponse(theConnection);
-    if (parser->http_major < 1 || parser->http_minor < 1)
-        response->m_keepAlive = false;
-
-    connect(theConnection, SIGNAL(destroyed()), response, SLOT(connectionClosed()));
-    connect(response, SIGNAL(done()), theConnection, SLOT(responseDone()));
-
-    if (theConnection->m_request->method() == QHttpRequest::HTTP_POST)
-    {
-        // on a POST, do not emit the newRequest signal until the transfer has
-        // been completed
-        theConnection->m_postPending = true;
-    }
-    else
-    {
-        // we are good to go!
-        theConnection->m_requestHandedOut = true;
-        Q_EMIT theConnection->newRequest(theConnection->m_request, response);
-    }
+    theConnection->m_keepAlive = !(parser->http_major < 1 || parser->http_minor < 1);
 
     return 0;
 }
 
-int QHttpConnection::MessageComplete(http_parser *parser)
+int QHttpSocketConnection::MessageComplete(http_parser *parser)
 {
-    // TODO: do cleanup and prepare for next request
-    QHttpConnection *theConnection = static_cast<QHttpConnection *>(parser->data);
+    QHttpSocketConnection *theConnection = static_cast<QHttpSocketConnection *>(parser->data);
     Q_ASSERT(theConnection->m_request);
 
-    theConnection->m_request->setSuccessful(true);
-    Q_EMIT theConnection->m_request->end();
-    if (theConnection->m_postPending == true)
-    {
-        theConnection->m_postPending = false;
-        QHttpResponse *response = new QHttpResponse(theConnection);
-        theConnection->m_requestHandedOut = true;
-        Q_EMIT theConnection->newRequest(theConnection->m_request, response);
-    }
+    QHttpRequest *request = theConnection->m_request;
+    theConnection->m_request = NULL;
+    request->setSuccessful(true);
+    Q_EMIT request->end();
+    /* Whole now (its body too): handed to the thread that answers, which
+       owns it from here. This thread never touches it again. */
+    request->disconnect();
+    request->m_connection = nullptr;
+    QThread *answer = theConnection->m_server != nullptr ? theConnection->m_server->m_answerThread : nullptr;
+    if (answer != nullptr && answer != request->thread())
+        request->moveToThread(answer);
+    Q_EMIT theConnection->requestReady(request, theConnection->m_id, theConnection->m_keepAlive);
     return 0;
 }
 
-int QHttpConnection::Url(http_parser *parser, const char *at, size_t length)
+int QHttpSocketConnection::Url(http_parser *parser, const char *at, size_t length)
 {
-    QHttpConnection *theConnection = static_cast<QHttpConnection *>(parser->data);
+    QHttpSocketConnection *theConnection = static_cast<QHttpSocketConnection *>(parser->data);
     Q_ASSERT(theConnection->m_request);
 
     theConnection->m_currentUrl.append(at, length);
     return 0;
 }
 
-int QHttpConnection::HeaderField(http_parser *parser, const char *at, size_t length)
+int QHttpSocketConnection::HeaderField(http_parser *parser, const char *at, size_t length)
 {
-    QHttpConnection *theConnection = static_cast<QHttpConnection *>(parser->data);
+    QHttpSocketConnection *theConnection = static_cast<QHttpSocketConnection *>(parser->data);
     Q_ASSERT(theConnection->m_request);
 
     // insert the header we parsed previously
@@ -404,9 +386,9 @@ int QHttpConnection::HeaderField(http_parser *parser, const char *at, size_t len
     return 0;
 }
 
-int QHttpConnection::HeaderValue(http_parser *parser, const char *at, size_t length)
+int QHttpSocketConnection::HeaderValue(http_parser *parser, const char *at, size_t length)
 {
-    QHttpConnection *theConnection = static_cast<QHttpConnection *>(parser->data);
+    QHttpSocketConnection *theConnection = static_cast<QHttpSocketConnection *>(parser->data);
     Q_ASSERT(theConnection->m_request);
 
     QString valueSuffix = QString::fromLatin1(at, length);
@@ -414,9 +396,9 @@ int QHttpConnection::HeaderValue(http_parser *parser, const char *at, size_t len
     return 0;
 }
 
-int QHttpConnection::Body(http_parser *parser, const char *at, size_t length)
+int QHttpSocketConnection::Body(http_parser *parser, const char *at, size_t length)
 {
-    QHttpConnection *theConnection = static_cast<QHttpConnection *>(parser->data);
+    QHttpSocketConnection *theConnection = static_cast<QHttpSocketConnection *>(parser->data);
     Q_ASSERT(theConnection->m_request);
 
     // chunked bodies have no Content-Length to refuse up front
@@ -434,26 +416,23 @@ int QHttpConnection::Body(http_parser *parser, const char *at, size_t length)
  * WebSocket methods
  *************************************************************************/
 
-QHttpConnection *QHttpConnection::enableWebSocket()
+void QHttpSocketConnection::enableWebSocket()
 {
+    if (!m_awaitingUpgrade || m_isWebSocket || m_socket == nullptr || m_dropped)
+        return;
+    m_awaitingUpgrade = false;
     m_isWebSocket = true;
 
-    disconnect(m_socket, SIGNAL(readyRead()), this, SLOT(parseRequest()));
-
-    m_websocketServer = new QWebSocketServer("QLC+WSServer", QWebSocketServer::NonSecureMode);
+    // Its own: gone with this connection, and the WebSocket with it.
+    m_websocketServer = new QWebSocketServer("QLC+WSServer", QWebSocketServer::NonSecureMode, this);
     m_socket->disconnect();
-    //m_socket->setParent(m_websocketServer);
     m_socket->rollbackTransaction();
-    m_websocketServer->handleConnection(m_socket);
-    //emit m_socket->readyRead();
-
     connect(m_websocketServer, SIGNAL(newConnection()),
             this, SLOT(slotWebSocketNewConnection()));
-
-    return this;
+    m_websocketServer->handleConnection(m_socket);
 }
 
-void QHttpConnection::slotWebSocketNewConnection()
+void QHttpSocketConnection::slotWebSocketNewConnection()
 {
     qDebug() << "[WS] New connection";
     if (m_websocketServer->hasPendingConnections())
@@ -477,7 +456,7 @@ void QHttpConnection::slotWebSocketNewConnection()
     }
 }
 
-void QHttpConnection::slotWebSocketDisconnected()
+void QHttpSocketConnection::slotWebSocketDisconnected()
 {
     // no more pings to a socket that has gone
     if (m_pollTimer != nullptr)
@@ -486,31 +465,69 @@ void QHttpConnection::slotWebSocketDisconnected()
         m_pollTimer->deleteLater();
         m_pollTimer = nullptr;
     }
+    if (m_webSocket != nullptr)
+        m_webSocket->disconnect(this);
 
-    Q_EMIT webSocketConnectionClose(this);
+    if (m_server != nullptr)
+        m_server->webSocketClosed(this);
+    // Gone here, on its own thread; the answering side lets go of its id.
+    deleteLater();
 }
 
-void QHttpConnection::slotWebSocketTextMessage(const QString &message)
+void QHttpSocketConnection::slotWebSocketTextMessage(const QString &message)
 {
     // Dropped (another network): nothing more it says counts, close handshake or not.
     if (m_dropped)
         return;
     //qDebug() << "[WS] message received:" << message;
-    Q_EMIT webSocketDataReady(this, message);
+    if (m_server != nullptr)
+        m_server->webSocketText(this, message);
 }
 
-void QHttpConnection::slotWebSocketPollTimeout()
+void QHttpSocketConnection::slotWebSocketPollTimeout()
 {
     if (m_webSocket)
         m_webSocket->ping();
 }
 
-void QHttpConnection::webSocketWrite(const QString &message)
+void QHttpSocketConnection::webSocketWrite(const QString &message)
 {
     qDebug() << "[webSocketWrite] message length:" << message.size() << "message:" << message;
 
     if (m_webSocket && m_webSocket->state() == QAbstractSocket::ConnectedState)
         m_webSocket->sendTextMessage(message);
+}
+
+/*****************************************************************************
+ * QHttpConnection: the answering thread's side
+ *****************************************************************************/
+
+QHttpConnection::QHttpConnection(std::shared_ptr<QHttpLink> link, quint64 id, const QHostAddress &local,
+                                 const QHostAddress &peer, QObject *parent)
+    : QObject(parent)
+    , m_link(std::move(link))
+    , m_id(id)
+    , m_local(local)
+    , m_peer(peer)
+    , userData(nullptr)
+{
+}
+
+void QHttpConnection::webSocketWrite(const QString &message)
+{
+    if (m_dropped || !m_link)
+        return;
+    const quint64 id = m_id;
+    m_link->post([id, message](QHttpServer *s) { s->webSocketWrite(id, message); });
+}
+
+void QHttpConnection::drop()
+{
+    m_dropped = true;
+    if (!m_link)
+        return;
+    const quint64 id = m_id;
+    m_link->post([id](QHttpServer *s) { s->drop(id); });
 }
 
 /// @endcond
