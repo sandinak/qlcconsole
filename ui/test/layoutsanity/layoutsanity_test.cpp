@@ -2411,16 +2411,25 @@ void LayoutSanity_Test::everyShowsToolbarControlIsReachable()
     settle();
     QToolBar *tb = sm->m_toolbar;
     QVERIFY(tb != nullptr);
+    // A classroom laptop's fonts run wider than the dev Macs': 1.0 and 1.2 times.
+    const QFont baseFont = QApplication::font();
+    for (const double scale : { 1.0, 1.2 })
     for (const bool following : { false, true })
     for (const QSize &z : { QSize(1024, 640), QSize(1280, 800), QSize(1920, 1080) })
     {
+        QFont f = baseFont;
+        f.setPointSizeF(baseFont.pointSizeF() * scale);
+        QApplication::setFont(f);
         sm->setFollowTimecode(following);
+        m_app->resize(z.width() + 1, z.height());
+        settle();
         m_app->resize(z);
         settle();
         QTest::qWait(50);
         settle();
-        const QString at = QStringLiteral("%1x%2%3").arg(z.width()).arg(z.height())
-                               .arg(following ? QStringLiteral(" following MTC") : QString());
+        const QString at = QStringLiteral("%1x%2%3%4").arg(z.width()).arg(z.height())
+                               .arg(following ? QStringLiteral(" following MTC") : QString())
+                               .arg(scale > 1.0 ? QStringLiteral(" at 120% fonts") : QString());
         auto whole = [&](QWidget *w, const QString &what) {
             const QRect onBar(w->mapTo(tb, QPoint(0, 0)), w->size());
             QVERIFY2(tb->rect().contains(onBar),
@@ -2460,8 +2469,10 @@ void LayoutSanity_Test::everyShowsToolbarControlIsReachable()
         if (!shots.isEmpty())
             m_app->grab().save(QDir(shots).filePath(QStringLiteral("app-shows-toolbar-%1-%2x%3.png")
                                    .arg(following ? QStringLiteral("following") : QStringLiteral("own"))
-                                   .arg(z.width()).arg(z.height())));
+                                   .arg(z.width()).arg(z.height()))
+                                   .replace(QStringLiteral(".png"), scale > 1.0 ? QStringLiteral("-big.png") : QStringLiteral(".png")));
     }
+    QApplication::setFont(baseFont);
     sm->setFollowTimecode(false);
     m_app->resize(1280, 800);
     settle();
