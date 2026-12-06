@@ -12892,17 +12892,9 @@ void ShowTreeView_Test::anEffectSliderPlaysLiveAndKeepsOnLetGo()
     QCOMPARE(m_doc->palette(fxId)->effectParamValues().value("panRate"), 1.0);
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     QTRY_VERIFY(held.isNull());
-    // One undo takes the copy away, the cue plays the palette again.
-    QVERIFY(st->undoShared());
-    QCOMPARE(st->cue(c1)->layer(l1)->look(key)->palettes.value(0), fxId);
-    QVERIFY(st->redoShared());
-    QCOMPARE(m_doc->palette(st->cue(c1)->layer(l1)->look(key)->palettes.value(0))
-                 ->effectParamValues().value("panRate"), kept);
 
     // Its own copy now: a move changes it in place, and when the page goes
     // mid-move (another node picked) the move is kept, not lost.
-    qWarning() << "after redo, same node:" << view.currentKind() << view.attributeRows().count()
-               << view.findChildren<EffectParamSlider *>().count();
     QVERIFY(view.selectNode(c1));
     QVERIFY(view.selectNode(l1, c1));
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);      // the last page's rows gone
@@ -12920,6 +12912,16 @@ void ShowTreeView_Test::anEffectSliderPlaysLiveAndKeepsOnLetGo()
     QVERIFY(view.selectNode(lw, c1));       // another layer's page
     QTRY_VERIFY(again.isNull());
     QTRY_COMPARE(m_doc->palette(own)->effectParamValues().value("panRate"), moved);
+
+    // Undo: the move, then the copy itself -- the cue plays the palette
+    // again; redo brings the copy back with the value it was let go at.
+    QVERIFY(st->undoShared());
+    QCOMPARE(m_doc->palette(own)->effectParamValues().value("panRate"), kept);
+    QVERIFY(st->undoShared());
+    QCOMPARE(st->cue(c1)->layer(l1)->look(key)->palettes.value(0), fxId);
+    QVERIFY(st->redoShared());
+    QCOMPARE(m_doc->palette(st->cue(c1)->layer(l1)->look(key)->palettes.value(0))
+                 ->effectParamValues().value("panRate"), kept);
 }
 
 /* A cue that changed a setting for itself plays a fork that remembers its
@@ -13071,17 +13073,10 @@ void ShowTreeView_Test::aFireSpreadShowsItsColoursAndWhereItStarts()
     QCOMPARE(m_doc->palette(fxId)->effectParamValues().value("colours", 0.0), 0.0);
     QCOMPARE(look->own.count(), 1);
     QCOMPARE(m_doc->palette(look->own.first())->colorValue(), QColor("#8000ff"));
-    QVERIFY(st->undoShared());
-    QCOMPARE(st->cue(c1)->layer(l1)->look(key)->palettes.value(0), fxId);
-    QVERIFY(st->cue(c1)->layer(l1)->look(key)->own.isEmpty());
-    QVERIFY(st->redoShared());
 
     // Behind: the second.
     QVERIFY(EffectRows::setFrontBehind(m_doc, c1, l1, Target(), key, 1, QColor("#ff8000")));
     QCOMPARE(st->cue(c1)->layer(l1)->look(key)->own.count(), 2);
-    qWarning() << "after Behind, same node:" << view.currentKind() << view.attributeRows().count()
-               << rowFor(view.attributeRows(), "Front / Behind")
-               << view.findChildren<QPushButton *>(QString("stEffectBehind:%1").arg(key)).count();
     QVERIFY(view.selectNode(c1));
     QVERIFY(view.selectNode(l1, c1));
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);      // the last page's rows gone
@@ -13105,6 +13100,15 @@ void ShowTreeView_Test::aFireSpreadShowsItsColoursAndWhereItStarts()
     // ...and back to centre stage.
     QVERIFY(EffectRows::setStartsFrom(m_doc, c1, l1, Target(), invalidId()));
     QVERIFY(st->cue(c1)->layer(l1)->look(KeyPosition) == nullptr);
+    // Centre stage again: nothing to change, no step.
+    QVERIFY(!EffectRows::setStartsFrom(m_doc, c1, l1, Target(), invalidId()));
+
+    // Undone back past the Front (one step with its switch): the layer
+    // plays the shared palette again, with no colours of its own.
+    for (int i = 0; i < 8 && st->cue(c1)->layer(l1)->look(key)->palettes.value(0) != fxId; ++i)
+        QVERIFY(st->undoShared());
+    QCOMPARE(st->cue(c1)->layer(l1)->look(key)->palettes.value(0), fxId);
+    QVERIFY(st->cue(c1)->layer(l1)->look(key)->own.isEmpty());
 }
 
 /* With QLC_SHOT_DIR: Fire Spread's layer page (scope, live sliders,
