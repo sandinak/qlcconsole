@@ -76,7 +76,8 @@ TrackItem::TrackItem(Track *track, int number)
     // which overlapped it) — same right edge as before (TRACK_WIDTH - 12).
     m_intensityRegion = new QRectF(14.0, 30.0, TRACK_WIDTH - 26.0, 9.0);
     // The play mode picker of a video / audio track, right of Lock.
-    m_modeRegion = QRectF(101.0, 10.0, TRACK_WIDTH - 110.0, 16.0);
+    // Set by setHasMedia(): beside a shorter intensity bar, under L.
+    m_modeRegion = QRectF();
     setAcceptHoverEvents(true);
 
     m_moveUp = new QAction(QIcon(":/up.png"), tr("Move Up"), this);
@@ -512,25 +513,43 @@ void TrackItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option,
                           QString::number(int(lvl * 100 + 0.5)) + "%");
     }
 
-    // The play mode picker (a video / audio track's): Build, Train, Operate.
+    // The play mode picker (a video / audio track's): Build, Train, Operate,
+    // drawn as a drop-down button: its mode, a menu arrow, a colour stripe.
     if (m_hasMedia && m_track != NULL)
     {
         const Track::PlayMode mode = m_track->playMode();
-        const QColor fill = mode == Track::PlayOperate ? QColor(200, 60, 50)
-                          : mode == Track::PlayTrain ? QColor(70, 120, 200)
-                                                     : QColor(129, 145, 160);
-        painter->setPen(QPen(QColor(48, 61, 72, 255), 1));
-        painter->setBrush(fill);
-        painter->drawRoundedRect(m_modeRegion, 3.0, 3.0);
-        QFont mf = m_btnFont;
-        mf.setPixelSize(9);
-        painter->setFont(mf);
-        painter->setPen(mode == Track::PlayBuild ? QColor(20, 20, 20) : QColor(255, 255, 255));
-        painter->drawText(m_modeRegion, Qt::AlignCenter, playModeLabel(mode));
+        const QColor accent = mode == Track::PlayOperate ? QColor(230, 80, 70)
+                            : mode == Track::PlayTrain ? QColor(90, 150, 235)
+                                                       : QColor(150, 200, 120);
+        const QRectF r = m_modeRegion;
+        QLinearGradient g(r.topLeft(), r.bottomLeft());
+        g.setColorAt(0, QColor(46, 54, 62));
+        g.setColorAt(1, QColor(30, 36, 42));
+        painter->setPen(QPen(QColor(150, 165, 180), 1));
+        painter->setBrush(g);
+        painter->drawRoundedRect(r, 3.0, 3.0);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(accent);
+        painter->drawRoundedRect(QRectF(r.left() + 2, r.top() + 3, 3, r.height() - 6), 1.0, 1.0);
+        // The header's own text: 12 px bold, light on dark (over 10:1).
+        painter->setFont(m_font);
+        painter->setPen(QColor(235, 235, 235));
+        const QRectF textRect = r.adjusted(8, 0, -14, 0);
+        painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter,
+                          painter->fontMetrics().elidedText(playModeLabel(mode), Qt::ElideRight,
+                                                            int(textRect.width())));
+        // The menu arrow
+        const QPointF c(r.right() - 8, r.center().y() + 1);
+        QPolygonF arrow;
+        arrow << QPointF(c.x() - 4, c.y() - 2) << QPointF(c.x() + 4, c.y() - 2) << QPointF(c.x(), c.y() + 3);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(QColor(235, 235, 235));
+        painter->drawPolygon(arrow);
         painter->setFont(m_btnFont);
+        painter->setPen(QPen(QColor(48, 61, 72, 255), 1));
     }
     // draw bound Scene indicator
-    else if (m_track != NULL && m_track->getSceneID() != Function::invalidId())
+    if (!m_hasMedia && m_track != NULL && m_track->getSceneID() != Function::invalidId())
         painter->drawPixmap(TRACK_WIDTH - 33, 5, 24, 24, QIcon(":/scene.png").pixmap(24, 24));
 
     // Track name (hidden while the inline editor is open).
@@ -559,6 +578,18 @@ void TrackItem::setHasMedia(bool has)
     if (m_hasMedia == has)
         return;
     m_hasMedia = has;
+    /* The picker sits on the intensity bar's row, right of a shorter bar:
+       wide enough for "Operate" and its arrow at the header's text size */
+    if (has)
+    {
+        *m_intensityRegion = QRectF(14.0, 30.0, 52.0, 9.0);
+        m_modeRegion = QRectF(70.0, 27.0, TRACK_WIDTH - 78.0, 18.0);
+    }
+    else
+    {
+        *m_intensityRegion = QRectF(14.0, 30.0, TRACK_WIDTH - 26.0, 9.0);
+        m_modeRegion = QRectF();
+    }
     update();
 }
 
@@ -585,6 +616,14 @@ QString TrackItem::playModeTip(Track::PlayMode mode)
         default:
             return tr("Build: video plays only in the Viewer, never the audience screen");
     }
+}
+
+QString TrackItem::playModePickerTip()
+{
+    return tr("Play mode: where this track's video goes (click to change)\n"
+              "%1\n%2\n%3")
+        .arg(playModeTip(Track::PlayBuild), playModeTip(Track::PlayTrain),
+             playModeTip(Track::PlayOperate));
 }
 
 void TrackItem::fillPlayModeMenu(QMenu *menu)
@@ -620,7 +659,7 @@ void TrackItem::setPlayMode(Track::PlayMode mode)
 void TrackItem::hoverMoveEvent(QGraphicsSceneHoverEvent *event)
 {
     if (m_hasMedia && m_track != NULL && m_modeRegion.contains(event->pos()))
-        setToolTip(tr("Play mode -- %1").arg(playModeTip(m_track->playMode())));
+        setToolTip(playModePickerTip());
     else
         setToolTip(QString());
     QGraphicsItem::hoverMoveEvent(event);

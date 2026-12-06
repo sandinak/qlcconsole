@@ -48,6 +48,35 @@ Right-click a track's header:
   while the show plays, is the one that plays.
 - **Track Colour…**, **Rename**, **Delete Track**.
 
+### Track modes: Build, Train, Operate
+
+A track with a video or audio clip has a mode button on its header, under
+**L** beside the fader: it reads **Build ▾**, **Train ▾** or **Operate ▾**
+(click it, or right-click the header ▸ **Play Mode**; hover it for what
+each does). It says where the track's video goes, whatever the app's
+Design / Operate:
+
+- **Build** -- while you build, video plays in the [Viewer](#the-viewer)
+  above the tracks, like iMovie: adding a clip, dragging the playhead and
+  **Play** never open the audience screen, never go full screen and never
+  take the keyboard. Use it to map the song and the choreography to the
+  show. A new track starts in Build.
+- **Train** -- plays here and calls the cues (Rehearse). For now it plays
+  as Build; the cue calls and scoring come with Rehearse.
+- **Operate** -- the video goes to its audience screen, as set on the clip
+  (right-click the clip: **Screen N**, **Fullscreen**). The audience window
+  never takes the keyboard from the main window, so GO keys keep working.
+
+Audio plays as it always has in every mode. A show saved before the modes
+existed opens with its tracks in Operate, so it plays as it did. The mode
+is saved with the show.
+
+Before the show: going to **Operate** (or opening **Before the House
+Opens**) with a video track still in Build or Train says so once above the
+tabs, naming it (*Picture is in Build: its video won't reach the audience
+screen. To send it there, set it to Operate on its track header*), and
+Show Review lists it (**FILE-08**).
+
 ## Doing things
 
 - **Add a track or a function** — ⌘N: a new empty track, or a scene /

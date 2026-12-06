@@ -33,6 +33,7 @@
 #include <QThread>
 #include <QToolButton>
 #include <QLabel>
+#include <QGraphicsView>
 #include <QPainter>
 #include <QStyleOptionGraphicsItem>
 #include <QVideoWidget>
@@ -1023,6 +1024,21 @@ void TimelineViewer_Test::theModePickerOnTheTrack()
     QVERIFY(ti != nullptr);
     QVERIFY2(ti->hasMedia(), "a video track has no mode picker");
     QVERIFY(!ti->playModeRegion().isEmpty());
+    // Found without being told: it reads as a drop-down, its widest mode
+    // fits at the header's text size, and its tooltip says all three.
+    {
+        QFont f = qApp->font();
+        f.setBold(true);
+        f.setPixelSize(12);
+        const QFontMetrics fm(f);
+        QVERIFY2(fm.horizontalAdvance(QStringLiteral("Operate")) + 22 <= ti->playModeRegion().width(),
+                 "Operate and its arrow don't fit the mode button");
+        const QString tip = TrackItem::playModePickerTip();
+        for (Track::PlayMode m : { Track::PlayBuild, Track::PlayTrain, Track::PlayOperate })
+            QVERIFY(tip.contains(TrackItem::playModeTip(m)));
+        // Clear of the buttons above and the name below.
+        QVERIFY(ti->playModeRegion().top() > 26 && ti->playModeRegion().bottom() < 47);
+    }
 
     // The right-click menu: Play Mode ▸ Build / Train / Operate.
     QMenu menu;
@@ -1041,6 +1057,32 @@ void TimelineViewer_Test::theModePickerOnTheTrack()
     train->trigger();
     QCOMPARE(track->playMode(), Track::PlayTrain);
 
+    // Shot: the picker open, its three modes (QLC_SHOT_DIR)
+    const QString shotDir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shotDir.isEmpty() && QDir().mkpath(shotDir))
+    {
+        track->setPlayMode(Track::PlayBuild);
+        m_app->resize(1024, 640);
+        settle();
+        QMenu picker;
+        picker.setToolTipsVisible(true);
+        ti->fillPlayModeMenu(&picker);
+        QGraphicsView *view = sm()->m_showview;
+        const QRectF chip = ti->mapRectToScene(ti->playModeRegion());
+        const QPoint at = view->viewport()->mapToGlobal(view->mapFromScene(chip.bottomLeft()));
+        picker.popup(at);
+        settle();
+        QPixmap shot = m_app->grab();
+        {
+            QPainter p(&shot);
+            p.drawPixmap(m_app->mapFromGlobal(at), picker.grab());
+        }
+        QVERIFY(shot.save(QDir(shotDir).filePath(QStringLiteral("mode-picker-open-1024x640.png"))));
+        picker.close();
+        m_app->resize(1280, 800);
+        settle();
+    }
+
     // An undo snapshot rebuilds the tracks with their mode.
     QCOMPARE(m_show->tracks().first()->playMode(), Track::PlayTrain);
     // No menu bar item (the picker is on the track).
@@ -1057,6 +1099,17 @@ void TimelineViewer_Test::operateWarnsOfAVideoTrackInBuild()
     settle();
     QVERIFY(m_app->m_viewNotice->isVisible());
     QVERIFY2(m_app->m_viewNoticeText->text().contains(said), qPrintable(m_app->m_viewNoticeText->text()));
+    // It says what to do.
+    QVERIFY(m_app->m_viewNoticeText->text().contains(QStringLiteral("set it to Operate on its track header")));
+    const QString shotDir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shotDir.isEmpty() && QDir().mkpath(shotDir))
+    {
+        m_app->resize(1024, 640);
+        settle();
+        QVERIFY(m_app->grab().save(QDir(shotDir).filePath(QStringLiteral("operate-notice-1024x640.png"))));
+        m_app->resize(1280, 800);
+        settle();
+    }
     // Once: put away, it isn't said again while in Operate.
     m_app->hideViewNotice();
     m_app->noticeVideoTracksOffScreen();
