@@ -827,7 +827,6 @@ void Monitor::initGraphicsView()
         m_inventoryWaiting = waiting > 0;
         refreshFirstSteps();
     });
-    m_inventoryPanel->reload();
     setupFirstSteps();
     connect(m_graphicsView, &MonitorGraphicsView::fixturesDropped, this, &Monitor::slotFixturesDropped);
     // The panel keeps itself true to the show (fixtures come and go, get
@@ -7694,13 +7693,14 @@ void Monitor::slotAddImage()
 
 void Monitor::setupFirstSteps()
 {
+    /* A card over the bare plot, kept in its middle by a filter on the
+       viewport: a child with no layout, so it adds nothing to the Studio's
+       minimum size. */
     QWidget *vp = m_graphicsView->viewport();
-    QVBoxLayout *over = new QVBoxLayout(vp);
-    over->setContentsMargins(0, 0, 0, 0);
     m_firstSteps = new FirstSteps(tr("The plot is empty"),
                                   tr("Draw the stage, then the lights on it. Anything you add here lands "
                                      "where you click."), vp);
-    m_firstSteps->setMaximumWidth(380);
+    m_firstSteps->setFixedWidth(360);
     m_firstSteps->setAutoFillBackground(true);
     QPushButton *inv = m_firstSteps->addStep(QStringLiteral("firstStepAddInventory"),
                                              tr("Add Fixtures…"),
@@ -7713,7 +7713,28 @@ void Monitor::setupFirstSteps()
                                                tr("Add Platform/Riser…"), tr("A deck to stand fixtures or people on."));
     connect(riser, &QPushButton::clicked, this, &Monitor::slotAddPlatform);
     m_firstSteps->addTemplateStep(QStringLiteral("firstStepTemplate"));
-    over->addWidget(m_firstSteps, 0, Qt::AlignHCenter | Qt::AlignVCenter);
+    {
+        FirstSteps *card = m_firstSteps;
+        struct Centre : QObject
+        {
+            FirstSteps *card;
+            Centre(FirstSteps *c, QObject *parent) : QObject(parent), card(c) {}
+            bool eventFilter(QObject *w, QEvent *e) override
+            {
+                if (e->type() == QEvent::Resize || e->type() == QEvent::Show)
+                {
+                    QWidget *vp = static_cast<QWidget *>(w);
+                    card->setFixedHeight(card->layout()->totalHeightForWidth(card->width()) > 0
+                                         ? card->layout()->totalHeightForWidth(card->width())
+                                         : card->sizeHint().height());
+                    card->move(qMax(0, (vp->width() - card->width()) / 2),
+                               qMax(0, (vp->height() - card->height()) / 2));
+                }
+                return false;
+            }
+        };
+        vp->installEventFilter(new Centre(card, card));
+    }
 
     // The scene says when something was drawn; the check is two counts.
     if (m_graphicsView->scene() != NULL)

@@ -785,6 +785,12 @@ void FixtureManager::updateView()
     slotModeChanged(m_doc->mode());
 
     m_fixtures_tree->header()->resizeSections(QHeaderView::ResizeToContents);
+
+    // The first steps of an empty show give way to the usual page with the
+    // first fixture, and come back with the last one gone.
+    const bool wantSteps = m_doc->fixtures().isEmpty() && m_fixtures_tree->selectedItems().isEmpty();
+    if ((m_firstSteps != NULL) != wantSteps && (m_firstSteps != NULL || m_info != NULL))
+        slotSelectionChanged();
 }
 
 void FixtureManager::updateChannelsGroupView()

@@ -4260,7 +4260,10 @@ bool App::slotFileNew()
     /* A new show starts at the first step of the workflow: the fixtures. The
        empty page there offers the next ones as buttons. */
     if (FixtureManager::instance() != NULL)
+    {
+        FixtureManager::instance()->updateView();
         switchToTabContaining(FixtureManager::instance());
+    }
     return true;
 }
 

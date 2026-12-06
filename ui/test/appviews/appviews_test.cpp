@@ -6200,7 +6200,6 @@ void AppViews_Test::aNewShowLandsOnFixturesWithItsFirstStepsAsButtons()
     QCOMPARE(m_app->m_tab->currentWidget(), static_cast<QWidget *>(fm));
 
     // Nothing in the show, nothing selected: the right pane offers the first steps.
-    fm->updateView();
     QVERIFY(fm->m_firstSteps != nullptr);
     QVERIFY(fm->m_firstSteps->findChild<QPushButton *>(QStringLiteral("firstStepAddInventory")) != nullptr);
     QVERIFY(fm->m_firstSteps->findChild<QPushButton *>(QStringLiteral("firstStepAddPatched")) != nullptr);
