@@ -145,10 +145,10 @@
    always shown there, in Detail's place (Detail is hidden By universe). */
 /** "broadcast 172.18.2.255": a broadcast output named by the address it
  *  broadcasts to (the line's own network's), never the line's own IP. */
-static QString broadcastText(const QString &lineName)
+static QString broadcastText(const QString &lineName, const QString &network = QString())
 {
-    const QPair<QHostAddress, int> net =
-        QHostAddress::parseSubnet(NetworkRoute::networkForLine(lineName));
+    const QPair<QHostAddress, int> net = QHostAddress::parseSubnet(
+        network.isEmpty() ? NetworkRoute::networkForLine(lineName) : network);
     if (net.first.isNull() || net.second <= 0 || net.second >= 32)
         return ConnectionsTree::tr("broadcast");
     const quint32 mask = 0xFFFFFFFFu << (32 - net.second);
@@ -1940,7 +1940,7 @@ void ConnectionsTree::refresh()
                                address says nothing about where it goes. */
                             where = QString("%1: %2").arg(op->pluginName(),
                                 pp.contains("outputIP") ? pp.value("outputIP").toString()
-                                                        : broadcastText(op->outputName()));
+                                                        : broadcastText(op->outputName(), op->pendingNetwork()));
                         }
                         else
                         {
@@ -6059,7 +6059,7 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
                         ? tr("multicast") : pp.value(QStringLiteral("ucastIP")).toString());
                 if (NetworkRoute::isAddressIdentity(op->outputName()))
                     out = tr("%1 · %2").arg(displayPluginName(op->pluginName()),
-                        ips.last().isEmpty() ? broadcastText(op->outputName()) : ips.last());
+                        ips.last().isEmpty() ? broadcastText(op->outputName(), op->pendingNetwork()) : ips.last());
                 const QString n = QString::number(pp.value(QStringLiteral("universe"), u->id() + 1).toInt());
                 unis << n;
                 modes << pp.value(QStringLiteral("transmitMode"), QStringLiteral("Full")).toString();
@@ -6074,7 +6074,7 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
         }
         /* An interface that is not here: kept, waiting for it. */
         if (op->isPending() || op->plugin() == NULL)
-            trouble << tr("%1 not present — kept, will reconnect")
+            trouble << tr("Not connected: %1 not present — kept, will reconnect")
                            .arg(op->outputName().isEmpty() ? op->pluginName() : op->outputName());
         outs << out;
     }
@@ -6083,8 +6083,13 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
     {
         if (p.tag == Universe::InputPatchTag || p.tag == Universe::FeedbackPatchTag)
             continue;
-        outs << tr("%1 \"%2\"").arg(p.plugin, p.uid.isEmpty() ? p.plugin : p.uid);
-        trouble << tr("%1 \"%2\" not present — kept, will reconnect")
+        if (p.params.contains(QStringLiteral("outputIP")))
+            outs << tr("%1 · %2 · universe %3").arg(displayPluginName(p.plugin),
+                p.params.value(QStringLiteral("outputIP")).toString(),
+                portAddressText(p.params.value(QStringLiteral("outputUni"), u->id()).toUInt()));
+        else
+            outs << tr("%1 \"%2\"").arg(p.plugin, p.uid.isEmpty() ? p.plugin : p.uid);
+        trouble << tr("Not connected: %1 \"%2\" not present — kept, will reconnect")
                        .arg(p.plugin, p.uid.isEmpty() ? p.plugin : p.uid);
     }
     auto joined = [](const QStringList &l) {

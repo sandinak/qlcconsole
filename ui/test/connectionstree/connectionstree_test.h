@@ -193,6 +193,7 @@ private slots:
     void outputCellNamesTheDestinationNotTheLocalIp();
     void deviceTreeNamesTheDestinationNotTheLocalIp();
     void offNetworkIpCommitsFromTheTreeCell();
+    void aPatchOnAnAbsentInterfaceStillReadsAndEdits();
     /** Review of c54477406 (independent), V5: red */
     void r21r_editorLineChangeSendsNothingToTheDefault();
     void r21r_editorLineChangeSendsNoClosingFrameToTheDefault();

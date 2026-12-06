@@ -667,6 +667,8 @@ QVariant ConnectionEditor::origParam(const QString &key) const
     /* Only the patch's own values, and only while the protocol is the one it
        has: absent is the plugin's default, not zero. */
     OutputPatch *op = editedPatch();
+    if (op == nullptr && m_pend.plugin.isEmpty() == false && pickedPluginName() == m_pend.plugin)
+        return m_pend.params.contains(key) ? m_pend.params.value(key) : QVariant();
     if (op == nullptr || pickedPluginName() != m_origPlugin)
         return QVariant();
     const QMap<QString, QVariant> pp = op->getPluginParameters();
@@ -701,6 +703,32 @@ void ConnectionEditor::load()
         }
     }
     m_origIndex = wanted >= 0 ? wanted : samePlugin >= 0 ? samePlugin : first;
+    /* Nothing live, but a leg kept for an interface this computer lacks: it is
+       still where the universe goes, so it is what the form shows. */
+    m_pend = PendingLeg();
+    if (m_origIndex < 0)
+    {
+        for (int i = 0; m_pend.plugin.isEmpty() && i < u->outputPatchesCount(); i++)
+        {
+            OutputPatch *op = u->outputPatch(i);
+            if (op != nullptr && op->plugin() != nullptr && op->isPending())
+            {
+                m_pend.plugin = op->plugin()->name();
+                m_pend.uid = op->outputName();
+                m_pend.params = op->getPluginParameters();
+                m_pend.opIndex = i;
+            }
+        }
+        foreach (const Universe::OfflinePatch &op, u->offlinePatches())
+            if (m_pend.plugin.isEmpty() && op.tag == Universe::OutputPatchTag
+                    && m_doc->ioPluginCache() != nullptr
+                    && m_doc->ioPluginCache()->plugin(op.plugin) != nullptr)
+            {
+                m_pend.plugin = op.plugin;
+                m_pend.uid = op.uid;
+                m_pend.params = op.params;
+            }
+    }
     QStringList others;
     for (int i = 0; i < u->outputPatchesCount(); i++)
     {
@@ -729,6 +757,8 @@ void ConnectionEditor::load()
         if (OutputPatch *op = u->outputPatch(i))
             if (op->isPending())
                 pending << op->pluginName();
+    if (m_pend.plugin.isEmpty() == false)
+        pending.clear();    // shown in the form itself, below
     m_pendingNote->setText(pending.isEmpty() ? QString()
         : tr("Patched to %1, which is not here now: a change here patches it again, on "
              "the interface shown.").arg(pending.join(QStringLiteral(", "))));
@@ -739,7 +769,8 @@ void ConnectionEditor::load()
         m_paneTitle->setText(tr("Universe %1: %2").arg(m_universe + 1).arg(u->name()));
     m_nameEdit->setText(u->name());
     m_slotCombo->setCurrentIndex(qMax(0, m_slotCombo->findData(int(iom->universeSlotOwner(int(m_universe))))));
-    m_protocolCombo->setCurrentIndex(qMax(0, m_protocolCombo->findData(m_origPlugin)));
+    m_protocolCombo->setCurrentIndex(qMax(0, m_protocolCombo->findData(
+        m_origPlugin.isEmpty() ? m_pend.plugin : m_origPlugin)));
     m_loading = false;
     slotProtocolChanged();
 
@@ -1006,6 +1037,9 @@ void ConnectionEditor::updateInterface()
         m_loading = false;
     }
     m_interfaceAuto->setText(tr("%1 (automatic)\n%2").arg(a.via, a.why).trimmed());
+    if (m_pend.plugin == p->name() && m_pend.uid.isEmpty() == false)
+        m_interfaceAuto->setText(tr("Saved on %1 (not on this computer)\nSent from now on: %2")
+                                     .arg(m_pend.uid, m_interfaceAuto->text()));
     m_interfaceAuto->setStyleSheet(a.fallback ? QStringLiteral("QLabel { color: #a06000; }")
                                               : QString());
     m_interfaceAuto->setToolTip(tr("Picked from where this universe is sent: the interface on "
@@ -1208,6 +1242,20 @@ void ConnectionEditor::loadTargets()
                 pick = i + 1;
                 m_targetCombo->setItemText(i + 1, tr("%1  (current)").arg(m_ports.at(i).text));
             }
+        m_targetCombo->setCurrentIndex(pick);
+        m_targetIP->setText(addr);
+        m_targetPort->setText(UniversePatcher::portAddressText(pa));
+    }
+    else if (m_pend.plugin == p->name() && m_pend.params.contains(QStringLiteral("outputIP")))
+    {
+        /* The leg kept for an interface that is not here: where it was
+           sent is still shown and editable. */
+        addr = m_pend.params.value(QStringLiteral("outputIP")).toString();
+        pa = m_pend.params.value(QStringLiteral("outputUni"), m_universe).toUInt();
+        int pick = -1;
+        for (int i = 0; i < m_ports.count(); i++)
+            if (m_ports.at(i).address == addr && m_ports.at(i).port == pa)
+                pick = i + 1;
         m_targetCombo->setCurrentIndex(pick);
         m_targetIP->setText(addr);
         m_targetPort->setText(UniversePatcher::portAddressText(pa));
@@ -1572,7 +1620,7 @@ bool ConnectionEditor::apply()
     {
         /* A new patch replaces the universe's first (a pending one waiting
            for its interface included), as patching it always has. */
-        const int index = m_origIndex >= 0 ? m_origIndex : 0;
+        const int index = m_origIndex >= 0 ? m_origIndex : m_pend.opIndex >= 0 ? m_pend.opIndex : 0;
         const bool samePlugin = m_origIndex >= 0 && plugin == m_origPlugin;
         /* The whole target in one step (review 21): on its line still, one
            closing frame for the old node, then address, port and mode
@@ -1629,6 +1677,10 @@ bool ConnectionEditor::apply()
             m_error = tr("Could not patch that universe to %1.").arg(plugin);
             return false;
         }
+        /* A kept record of the leg this replaces is done with. */
+        if (m_pend.plugin.isEmpty() == false && m_pend.opIndex < 0)
+            if (Universe *pu = iom->universe(m_universe))
+                pu->clearOfflinePatches(Universe::OutputPatchTag);
         /* Another protocol's settings mean nothing to this one. */
         if (samePlugin == false)
         {

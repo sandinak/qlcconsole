@@ -195,6 +195,15 @@ private:
     QString m_origPlugin;
     quint32 m_origLine = 0;
     int m_origIndex = -1;
+    /** A leg patched on an interface that is not on this computer now (a show
+     *  made on another Mac): what it was saved as, shown and editable here,
+     *  rebound by the next change. Empty plugin: none. */
+    struct PendingLeg
+    {
+        QString plugin, uid;
+        QMap<QString, QVariant> params;
+        int opIndex = -1;           //!< the held OutputPatch, or -1 for an offline record
+    } m_pend;
     bool m_loading = false;
     /** The input picked before the last pick (plugin, line name). */
     QPair<QString, QString> m_prevInput;
