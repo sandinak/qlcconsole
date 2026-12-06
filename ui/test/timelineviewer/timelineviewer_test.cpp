@@ -75,7 +75,7 @@ void pump(int ms)
     {
         QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
 #ifdef Q_OS_MACOS
-        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0, true);
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.001, false);
 #endif
         if (ms > 0)
             QThread::msleep(2);
@@ -190,13 +190,21 @@ void TimelineViewer_Test::initTestCase()
         probe.resize(160, 90);
         probe.show();
         probe.setSource(QStringLiteral(TIMELINEVIEWER_CLIP));
+        QStringList seen;
+        if (probe.m_player != nullptr)
+            connect(probe.m_player, &QMediaPlayer::mediaStatusChanged, this,
+                    [&seen](QMediaPlayer::MediaStatus st) { seen << QString::number(int(st)); });
         probe.showFrameAt(1500);
         m_canDecode = waitUntil([&]() { return colourAt(probe.frame()) == QLatin1Char('G'); }, 10000);
         if (!m_canDecode)
-            m_whyNot = probe.error().isEmpty()
-                ? QStringLiteral("no frame of the test clip in 10 s (frames %1, colour %2)")
-                      .arg(probe.framesShown()).arg(colourAt(probe.frame()))
-                : probe.error();
+            m_whyNot = QStringLiteral("no frame of the test clip in 10 s (frames %1, colour %2, statuses %3, "
+                                      "duration %4, video %5, state %6, error \"%7\", platform %8)")
+                           .arg(probe.framesShown()).arg(colourAt(probe.frame()))
+                           .arg(seen.join(QLatin1Char(',')))
+                           .arg(probe.m_player != nullptr ? probe.m_player->duration() : -1)
+                           .arg(probe.m_player != nullptr && probe.m_player->hasVideo() ? 1 : 0)
+                           .arg(probe.m_player != nullptr ? int(probe.m_player->playbackState()) : -1)
+                           .arg(probe.error(), QGuiApplication::platformName());
     }
 #ifdef Q_OS_MACOS
     QVERIFY2(m_canDecode, qPrintable(QStringLiteral("macOS must decode the test clip: ") + m_whyNot));
