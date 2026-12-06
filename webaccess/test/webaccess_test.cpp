@@ -4363,8 +4363,8 @@ void WebAccess_Test::aPhoneLiftActsWhileTheMainThreadIsBusy()
     /* The atomics say so at once; the log is the main thread's, once it
        has caught up with what the network thread posted and the phone sent. */
     auto log = [k]() { return k->hazardLog().join(QLatin1Char('\n')); };
-    QTRY_VERIFY2(log().contains(QStringLiteral("SL pyro phone let go")) && log().contains(QStringLiteral("disarmed")),
-                 qPrintable(log()));
+    // (A hold's let-go is an outputs line, not in the hazard log: a lapse would be.)
+    QTRY_VERIFY2(log().contains(QStringLiteral("SL pyro phone disarmed")), qPrintable(log()));
     QTest::qWait(OutputRuleKeeper::kSpotterBeatMs);
     QVERIFY2(!log().contains(QStringLiteral("lost")), qPrintable(log()));
     QVERIFY(!k->spotterMustLetGo(sl));
