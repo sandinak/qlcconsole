@@ -819,23 +819,22 @@ void Monitor::initGraphicsView()
     connect(m_inventoryPanel, &MonitorInventoryPanel::waitingChanged, this, [this](int waiting) {
         if (m_placingNew)       // Add Fixture places what it makes: nothing waits for long
             return;
-        if (waiting > 0 && !m_inventoryWaiting && m_inventoryAction != NULL && !m_inventoryAction->isChecked())
-        {
-            const QSignalBlocker quiet(m_inventoryAction);
-            m_inventoryAction->setChecked(true);
-            m_inventoryPanel->setVisible(true);
-            m_inventoryAutoOpened = true;
-        }
-        else if (waiting == 0 && m_inventoryAutoOpened && m_inventoryAction != NULL)
-        {
-            // Opened for the fixtures that waited, closed when they are all placed.
-            const QSignalBlocker quiet(m_inventoryAction);
-            m_inventoryAction->setChecked(false);
-            m_inventoryPanel->setVisible(false);
-            m_inventoryAutoOpened = false;
-        }
-        m_inventoryWaiting = waiting > 0;
-        refreshFirstSteps();
+        m_inventoryWaitingNow = waiting;
+        if (m_inventoryChecking || m_inventoryCheckQueued)
+            return;
+        /* Decided at the next idle moment, from a fresh count: what is added
+           and placed in one go (a show being read, a fixture made and put on
+           the plot) never waits, so it never opens the panel. */
+        m_inventoryCheckQueued = true;
+        QTimer::singleShot(0, this, [this]() {
+            m_inventoryCheckQueued = false;
+            if (m_inventoryPanel == NULL)
+                return;
+            m_inventoryChecking = true;
+            m_inventoryPanel->reload();
+            m_inventoryChecking = false;
+            applyInventoryAuto(m_inventoryWaitingNow);
+        });
     });
     setupFirstSteps();
     connect(m_graphicsView, &MonitorGraphicsView::fixturesDropped, this, &Monitor::slotFixturesDropped);
@@ -7741,6 +7740,29 @@ void Monitor::buildFirstSteps(QWidget *over)
         }
     };
     over->installEventFilter(new AlongTop(m_firstSteps, m_firstSteps));
+}
+
+void Monitor::applyInventoryAuto(int waiting)
+{
+    /* Fixtures waiting to be placed: the panel opens by itself when the first
+       one comes (a × on it stays closed until none wait again), and goes
+       when the last is placed. Not saved as the person's choice. */
+    if (waiting > 0 && !m_inventoryWaiting && m_inventoryAction != NULL && !m_inventoryAction->isChecked())
+    {
+        const QSignalBlocker quiet(m_inventoryAction);
+        m_inventoryAction->setChecked(true);
+        m_inventoryPanel->setVisible(true);
+        m_inventoryAutoOpened = true;
+    }
+    else if (waiting == 0 && m_inventoryAutoOpened && m_inventoryAction != NULL)
+    {
+        const QSignalBlocker quiet(m_inventoryAction);
+        m_inventoryAction->setChecked(false);
+        m_inventoryPanel->setVisible(false);
+        m_inventoryAutoOpened = false;
+    }
+    m_inventoryWaiting = waiting > 0;
+    refreshFirstSteps();
 }
 
 void Monitor::setupFirstSteps()

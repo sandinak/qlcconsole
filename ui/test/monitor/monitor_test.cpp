@@ -16730,6 +16730,8 @@ void Monitor_Test::theInventoryOpensWhileFixturesWait()
 
     Fixture *one = stagedFixture(m_doc, "Waiting One", &cleanup);
     QVERIFY(one != nullptr);
+    QVERIFY2(act->isChecked() == false, "decided at the next idle moment, from a fresh count");
+    QCoreApplication::processEvents();
     QVERIFY2(act->isChecked() && !panel->isHidden(), "a fixture waits: the Inventory opens by itself");
     // A person's choice is not overwritten by the automatic one.
     QCOMPARE(QSettings().value("monitor/showInventory").toBool(), false);
@@ -16739,21 +16741,25 @@ void Monitor_Test::theInventoryOpensWhileFixturesWait()
     QVERIFY(panel->isHidden());
     Fixture *two = stagedFixture(m_doc, "Waiting Two", &cleanup);
     QVERIFY(two != nullptr);
+    QCoreApplication::processEvents();
     QVERIFY2(panel->isHidden(), "closed by hand: it stays closed while fixtures still wait");
 
     // Once none wait, the next one that does opens it again.
     rig.gv->addFixture(one->id(), QPointF(0, 0));
     rig.gv->addFixture(two->id(), QPointF(1000, 0));
     panel->reload();
+    QCoreApplication::processEvents();
     QCOMPARE(inventoryLeaves(panel), 0);
     QVERIFY(panel->isHidden());
     Fixture *three = stagedFixture(m_doc, "Waiting Three", &cleanup);
     QVERIFY(three != nullptr);
+    QCoreApplication::processEvents();
     QVERIFY2(!panel->isHidden(), "it opens again for the next fixture that waits");
 
     // Opened by itself, it closes by itself when the last is placed.
     rig.gv->addFixture(three->id(), QPointF(2000, 0));
     panel->reload();
+    QCoreApplication::processEvents();
     QVERIFY2(panel->isHidden() && !act->isChecked(), "all placed: the panel it opened goes away");
 }
 

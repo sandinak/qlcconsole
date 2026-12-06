@@ -616,6 +616,7 @@ protected slots:
     void slotAddToInventory();
     /** The empty plot's first steps: built once, shown while the plot is bare. */
     void buildFirstSteps(QWidget *over);
+    void applyInventoryAuto(int waiting);
     void setupFirstSteps();
     void refreshFirstSteps();
     /** Fixtures dragged from the Inventory panel landed on the plot. */
@@ -810,7 +811,10 @@ protected:
     FirstSteps *m_firstSteps = nullptr;     ///< the empty plot's first steps
     bool m_placingNew = false;              ///< Add Fixture is making and placing
     bool m_inventoryAutoOpened = false;     ///< open because fixtures wait, not by hand
-    bool m_inventoryWaiting = false;        ///< fixtures waited at the last count
+    bool m_inventoryWaiting = false;
+    bool m_inventoryChecking = false;       ///< the idle recount is reloading the panel
+    bool m_inventoryCheckQueued = false;
+    int m_inventoryWaitingNow = 0;        ///< fixtures waited at the last count
     QSpinBox* m_gridWSpin;
     QSpinBox *m_gridHSpin;
     QLabel *m_unitsLabel;   ///< the grid's unit, from Settings -> Units
