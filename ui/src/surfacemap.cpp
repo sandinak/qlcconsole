@@ -3362,6 +3362,11 @@ void SurfaceMaps::showMap(quint32 universe)
     QWidget *block = m_blocks.value(universe);
     if (block == nullptr)
         return;
+    /* Control Surfaces' Boards tab: the board is picked in the list above
+       the map, which stays in view and keeps the keyboard (the tab opened
+       scrolled past it, his bench build aae500e0c). */
+    if (m_picker)
+        return;
     for (QWidget *w = parentWidget(); w != nullptr; w = w->parentWidget())
         if (QScrollArea *scroll = qobject_cast<QScrollArea *>(w))
         {

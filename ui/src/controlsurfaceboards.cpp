@@ -551,7 +551,7 @@ ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
         if (row == previous)
             return;
         if (row >= 0 && row < m_stack->count())
-            m_stack->setCurrentIndex(row);
+            showPage(row);
         announce();
     });
 
@@ -726,7 +726,8 @@ void ControlSurfaceBoards::buildBoardPage(Row &r, int index)
     layoutRow->setSpacing(6);
     layoutRow->addWidget(r.layout);
     layoutRow->addWidget(r.setUp);
-    layoutRow->addWidget(r.setUpWhy, 1);
+    layoutRow->addWidget(r.setUpWhy);
+    layoutRow->addStretch(1);
     grid->addWidget(layoutWord, 1, 0);
     grid->addLayout(layoutRow, 1, 1);
 
@@ -792,7 +793,7 @@ void ControlSurfaceBoards::buildBoardPage(Row &r, int index)
         });
         QHBoxLayout *mine = new QHBoxLayout;
         mine->setSpacing(6);
-        mine->addWidget(r.computer);
+        mine->addWidget(r.computer, 1);
         /* A board with no drawing (the APC mini mk1, a fader box): its type's
            GO, Back and Grand Master are offered here, never taken by themselves
            on a connect (Surfaces S3a). */
@@ -817,7 +818,6 @@ void ControlSurfaceBoards::buildBoardPage(Row &r, int index)
                 refresh();
             });
         }
-        mine->addStretch(1);
         grid->addWidget(rowLabel(tr("On this computer:"), r.page), 4, 0, Qt::AlignVCenter);
         grid->addLayout(mine, 4, 1);
     }
@@ -840,6 +840,7 @@ void ControlSurfaceBoards::buildBoardPage(Row &r, int index)
     more->addWidget(r.never);
     more->addStretch(1);
     grid->addLayout(more, 5, 1);
+    grid->setRowStretch(6, 1);       // the rows stay together at the top
 
     connect(r.setUp, &QPushButton::clicked, this, [this, index]() { setUpRow(index); });
     connect(r.remove, &QPushButton::clicked, this, [this, index]() { removeRow(index); });
@@ -892,6 +893,7 @@ void ControlSurfaceBoards::buildPadPage(Row &r)
                 jobs->setJob(identity, job, on);
         });
     }
+    jobsWord->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     jobsWord->setBuddy(r.jobs.value(int(ControllerJobs::RunCues)));
     grid->addWidget(jobsWord, 1, 0);
     grid->addWidget(jobsRow, 1, 1);
@@ -915,6 +917,7 @@ void ControlSurfaceBoards::buildPadPage(Row &r)
         away->setObjectName(QStringLiteral("controlSurfaceControllerAway"));
         away->setWordWrap(true);
         grid->addWidget(away, 3, 1);
+        grid->setRowStretch(4, 1);
         return;
     }
     /* The test takes the pad (the runner disarms, as the Controller Test
@@ -934,6 +937,7 @@ void ControlSurfaceBoards::buildPadPage(Row &r)
     testWord->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     grid->addWidget(testWord, 3, 0);
     grid->addLayout(testRow, 3, 1);
+    grid->setRowStretch(4, 1);
     const QString key = keyOf(b);
     connect(r.test, &QPushButton::clicked, this, [this, key]() {
         if (m_test != nullptr && m_testKey == key)
@@ -1042,9 +1046,19 @@ void ControlSurfaceBoards::refresh()
     {
         QSignalBlocker block(m_list);
         m_list->setCurrentCell(pick, BoardColumn);
-        m_stack->setCurrentIndex(pick);
+        showPage(pick);
     }
     announce();
+}
+
+void ControlSurfaceBoards::showPage(int row)
+{
+    // As tall as the page shown, not the tallest page: its rows stay together, the map right under them.
+    for (int i = 0; i < m_stack->count(); ++i)
+        m_stack->widget(i)->setSizePolicy(QSizePolicy::Preferred, i == row ? QSizePolicy::Preferred
+                                                                           : QSizePolicy::Ignored);
+    m_stack->setCurrentIndex(row);
+    m_stack->adjustSize();
 }
 
 void ControlSurfaceBoards::fillList()

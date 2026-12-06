@@ -4051,6 +4051,14 @@ void SurfaceMap_Test::theBoardsTabPicksABoardAndShowsItsMap()
     w->showTab(ControlSurfacesWindow::BoardsTab);
     boards->setCurrentRow(1);
     QCOMPARE(maps->onlyUniverse(), boards->board(1).universe);
+    // The list stays in view above the map: picking a board never scrolls the tab past it.
+    w->resize(900, 560);
+    QCoreApplication::processEvents();
+    boards->setCurrentRow(0);
+    QCoreApplication::processEvents();
+    QScrollArea *tabScroll = w->findChild<QScrollArea *>(QStringLiteral("controlSurfacesBoardsScroll"));
+    QVERIFY(tabScroll != nullptr);
+    QCOMPARE(tabScroll->verticalScrollBar()->value(), 0);
     // Two boards, connected (QLC_SHOT_DIR).
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
     if (!dir.isEmpty())

@@ -243,6 +243,8 @@ private:
     void fillList();
     /** The list as tall as its lines (a few; more scroll). */
     void fitList();
+    /** Show @p row's page, the stack as tall as it. */
+    void showPage(int row);
     /** The heading of a page: its name and its status, once. */
     void buildHeading(Row &r, QGridLayout *grid, const QString &tip);
     /** A board's page: its rows of facts and their acts. */
