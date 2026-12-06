@@ -5371,10 +5371,14 @@ void ShowTreeView_Test::theCallingScriptIsOnTheListPage()
         for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
         {
             view.resize(sz);
-            QTest::qWait(50);
+            QTest::qWait(250);
             view.grab().save(QStringLiteral("%1/list-page-%2-%3x%4.png").arg(shotDir, tag).arg(sz.width()).arg(sz.height()));
         }
     };
+    view.resize(1024, 640);
+    QTest::qWait(250);
+    QVERIFY2(!view.findChild<QScrollArea *>("stListScroll")->horizontalScrollBar()->isVisible(),
+             "the empty list's page scrolls sideways");
     shots(QStringLiteral("empty"));
 
     // A list with a cue offers the script itself.
@@ -5387,7 +5391,7 @@ void ShowTreeView_Test::theCallingScriptIsOnTheListPage()
     // At the smallest window the description is whole (the page scrolls
     // instead of squeezing it, cut top and bottom).
     view.resize(1024, 640);
-    QTest::qWait(50);
+    QTest::qWait(250);
     QLabel *info = view.findChild<QLabel *>("stListInfo");
     QVERIFY(info != nullptr && info->isVisible() && !info->text().isEmpty());
     QScrollArea *listScroll = view.findChild<QScrollArea *>("stListScroll");
