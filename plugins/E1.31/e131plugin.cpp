@@ -149,7 +149,7 @@ QStringList E131Plugin::outputs()
     return list;
 }
 
-int E131Plugin::lineForUnicast(const QString &address) const
+int E131Plugin::lineForUnicast(const QString &address, int preferred) const
 {
     /* The narrowest network that holds it, never a tunnel (UnicastLine:
        the rule Art-Net and E1.31 share). Not lineOnSameSubnet(): that one
@@ -158,14 +158,9 @@ int E131Plugin::lineForUnicast(const QString &address) const
     for (int line = 0; line < m_IOmapping.count(); line++)
     {
         const E131IO &io = m_IOmapping.at(line);
-        UnicastLine::Line l;
-        l.ip = io.address.ip();
-        l.prefix = io.address.prefixLength();
-        l.tunnel = UnicastLine::isTunnelInterface(io.iface.name(),
-                        io.iface.flags().testFlag(QNetworkInterface::IsPointToPoint));
-        lines << l;
+        lines << UnicastLine::lineOf(io.iface, io.address);
     }
-    return UnicastLine::narrowestLine(lines, address);
+    return UnicastLine::narrowestLine(lines, address, preferred);
 }
 
 QString E131Plugin::lineNetwork(quint32 line) const

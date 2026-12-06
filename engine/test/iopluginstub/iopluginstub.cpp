@@ -122,7 +122,7 @@ static bool stubV4(const QString &text, quint32 *v)
     return true;
 }
 
-int IOPluginStub::lineForUnicast(const QString &identity) const
+int IOPluginStub::lineForUnicast(const QString &identity, int preferred) const
 {
     quint32 ip = 0;
     if (!stubV4(identity, &ip))
@@ -138,7 +138,8 @@ int IOPluginStub::lineForUnicast(const QString &identity) const
         if (!ok || prefix < 0 || prefix > 32 || !stubV4(m_lineSubnets.at(line).section(QLatin1Char('/'), 0, 0), &here))
             continue;
         const quint32 mask = prefix == 0 ? 0 : (0xFFFFFFFFu << (32 - prefix));
-        if ((ip & mask) == (here & mask) && prefix > bestPrefix)
+        if ((ip & mask) == (here & mask)
+            && (prefix > bestPrefix || (prefix == bestPrefix && line == preferred)))
         {
             best = line;
             bestPrefix = prefix;

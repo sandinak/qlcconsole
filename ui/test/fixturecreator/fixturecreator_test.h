@@ -92,6 +92,12 @@ private slots:
      *  subnet, the cable out) or that is loopback gets no output and is not
      *  moved; it is said why */
     void aNetworkFixtureNothingCanReachIsNotMoved();
+    /** Its universe also goes to a plot node elsewhere: it gets one of its
+     *  own rather than "put right" in place, unrouted */
+    void aUniverseAPlotNodeCarriesIsNotReaimed();
+    /** One that cannot be sent to keeps its channels: another is not
+     *  planned onto them */
+    void aFixtureThatStaysKeepsItsChannels();
     /** One Cmd/Ctrl+Z takes it back: the fixture and the universe it got. */
     void addingANetworkFixtureElsewhereIsOneUndo();
     /** sACN really unicasts: multicast off and the receiver's IP, not the

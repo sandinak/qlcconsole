@@ -228,7 +228,7 @@ public:
     QSet<int> m_tunnelLines;
 
     /** @reimp from m_lineSubnets */
-    int lineForUnicast(const QString &identity) const override;
+    int lineForUnicast(const QString &identity, int preferred = -1) const override;
     /** @reimp from m_lineSubnets */
     QString lineNetwork(quint32 line) const override
     { return m_lineSubnets.value(int(line)); }

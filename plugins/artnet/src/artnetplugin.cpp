@@ -505,7 +505,7 @@ int ArtNetPlugin::lineOnSameSubnet(const QString &identity) const
     return -1;
 }
 
-int ArtNetPlugin::lineForUnicast(const QString &address) const
+int ArtNetPlugin::lineForUnicast(const QString &address, int preferred) const
 {
     /* The narrowest network that holds it, never a tunnel (UnicastLine:
        the rule Art-Net and E1.31 share). Not lineOnSameSubnet(): that one
@@ -514,14 +514,9 @@ int ArtNetPlugin::lineForUnicast(const QString &address) const
     for (int line = 0; line < m_IOmapping.count(); line++)
     {
         const ArtNetIO &io = m_IOmapping.at(line);
-        UnicastLine::Line l;
-        l.ip = io.address.ip();
-        l.prefix = io.address.prefixLength();
-        l.tunnel = UnicastLine::isTunnelInterface(io.iface.name(),
-                        io.iface.flags().testFlag(QNetworkInterface::IsPointToPoint));
-        lines << l;
+        lines << UnicastLine::lineOf(io.iface, io.address);
     }
-    return UnicastLine::narrowestLine(lines, address);
+    return UnicastLine::narrowestLine(lines, address, preferred);
 }
 
 QString ArtNetPlugin::lineNetwork(quint32 line) const

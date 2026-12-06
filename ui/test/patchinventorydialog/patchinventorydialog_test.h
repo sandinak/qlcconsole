@@ -75,6 +75,11 @@ private slots:
     void aReaimOnALineWithNoKnownNetworkIsRefused();
     /** A re-aim out a VPN line (lineForUnicast() skips it) is refused */
     void aReaimOutATunnelIsRefused();
+    /** Two lines on one network (Wi-Fi and Ethernet): a re-aim out the
+     *  second is made, not refused as "not the interface" */
+    void aReaimOnOneOfTwoLinesOnTheSameNetworkIsMade();
+    /** An output already aimed at the fixture is not "Shared": nothing is cut */
+    void anOutputAlreadyAimedThereIsNotCalledShared();
     /** A universe's output is not re-aimed at a moved fixture while it
      *  still feeds other fixtures; the summary says so */
     void aReaimNeverCutsWhatElseTheUniverseFeeds();

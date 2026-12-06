@@ -735,6 +735,8 @@ void InputOutputMap_Test::tunnelInterfacesAreRecognised()
     QVERIFY(NetworkRoute::isTunnelInterface("ipsec0", false, false));
     QVERIFY(NetworkRoute::isTunnelInterface("tun0", false, false));
     QVERIFY(NetworkRoute::isTunnelInterface("tap1", false, false));
+    QVERIFY(NetworkRoute::isTunnelInterface("wg0", false, false));      // WireGuard: the plugins' rule too
+    QVERIFY(!NetworkRoute::isTunnelInterface("wlan0", false, false));
     QVERIFY(NetworkRoute::isTunnelInterface("Corp VPN", true, false));   // point-to-point flag
     QVERIFY(NetworkRoute::isTunnelInterface("Dial-up", false, true));    // PPP type
     QVERIFY(!NetworkRoute::isTunnelInterface("en5", false, false));

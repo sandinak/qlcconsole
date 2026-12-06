@@ -47,6 +47,7 @@
 #undef private
 #include "fixturecreator.h"
 #include "iopluginstub.h"
+#include "networktopology.h"
 #include "ioplugincache.h"
 #include "patchplanner.h"
 #include "outputpatch.h"
@@ -1025,6 +1026,81 @@ void FixtureCreator_Test::aNetworkFixtureNothingCanReachIsNotMoved()
     QCOMPARE(FixtureCreator::routeNetwork(nullptr, m_doc, { made.at(0)->id() }, false), 0);
     QCOMPARE(made.at(0)->universe(), 0u);
     QCOMPARE(io->universesCount(), universes);
+}
+
+/* A network fixture @p name at @p ip, patched on @p u at @p address. */
+static Fixture *netAt(Doc *doc, const QString &name, const QString &ip, quint32 u, quint32 address)
+{
+    Fixture *fx = new Fixture(doc);
+    fx->setName(name);
+    fx->setChannels(3);
+    fx->setUniverse(u);
+    fx->setAddress(address);
+    fx->setConnection(Fixture::Network);
+    fx->setIPAddress(ip);
+    return doc->addFixture(fx) ? fx : nullptr;
+}
+
+void FixtureCreator_Test::aUniverseAPlotNodeCarriesIsNotReaimed()
+{
+    /* Fourth review, SHOULD 1: universe 2 goes to a plot node at
+       192.0.2.60 and carries the fence too. Re-aiming it would cut the
+       node (Apply refuses it as Shared), so the fence used to be "put
+       right" in place and never routed. It gets a universe of its own. */
+    QVERIFY(networkShow("ArtNet") != nullptr);
+    InputOutputMap *io = m_doc->inputOutputMap();
+    QVERIFY(io->addUniverse());
+    QVERIFY(io->setOutputPatch(1, "ArtNet", QString(), 1));
+    io->outputPatch(1)->setPluginParameter("outputIP", "192.0.2.60");
+    NetworkNode node;
+    node.name = "Stage Node";
+    node.ipHint = "192.0.2.60";
+    NetworkPort port;
+    port.universe = 1;
+    node.ports << port;
+    m_doc->networkTopology()->nodes() << node;
+    Fixture *fence = netAt(m_doc, "Fence", NetIp, 1, 100);
+    QVERIFY(fence != nullptr);
+    QCOMPARE(PatchPlanner::networkRoute(m_doc, fence), PatchPlanner::NetOtherIp);
+
+    PatchPlanner pp(m_doc);
+    QStringList problems;
+    std::function<void()> undo;
+    QCOMPARE(pp.routeNetwork({ fence->id() }, &problems, &undo), 1);
+    QVERIFY(fence->universe() != 1u);
+    QCOMPARE(fence->address(), 100u);
+    QCOMPARE(PatchPlanner::networkRoute(m_doc, fence), PatchPlanner::NetRouted);
+    QCOMPARE(io->outputPatch(1)->getPluginParameters().value("outputIP").toString(), QString("192.0.2.60"));
+}
+
+void FixtureCreator_Test::aFixtureThatStaysKeepsItsChannels()
+{
+    /* Fourth review, SHOULD 2: universe 2 goes to the fence's IP and
+       carries an unreachable fixture at 100. The fence, listed first, was
+       planned onto 100 there; the unreachable one then stayed on 100 too,
+       the overlap was refused, and nothing was routed. Now the fence goes
+       elsewhere and the other one keeps its channels. */
+    QVERIFY(networkShow("ArtNet") != nullptr);
+    InputOutputMap *io = m_doc->inputOutputMap();
+    QVERIFY(io->addUniverse());
+    QVERIFY(io->addUniverse());
+    QVERIFY(io->setOutputPatch(1, "ArtNet", QString(), 1));
+    io->outputPatch(1)->setPluginParameter("outputIP", QString(NetIp));
+    Fixture *away = netAt(m_doc, "Away", "198.51.100.7", 1, 100);
+    Fixture *fence = netAt(m_doc, "Fence", NetIp, 2, 100);
+    QVERIFY(away != nullptr && fence != nullptr);
+    QCOMPARE(PatchPlanner::networkRoute(m_doc, fence), PatchPlanner::NetNoOutput);
+
+    PatchPlanner pp(m_doc);
+    QStringList problems;
+    QCOMPARE(pp.routeNetwork({ fence->id(), away->id() }, &problems), 1);
+    QCOMPARE(away->universe(), 1u);                     // stays where it is
+    QCOMPARE(away->address(), 100u);
+    QVERIFY(fence->universe() != 1u);
+    QCOMPARE(fence->address(), 100u);
+    QCOMPARE(PatchPlanner::networkRoute(m_doc, fence), PatchPlanner::NetRouted);
+    QCOMPARE(problems.size(), 1);
+    QVERIFY2(problems.first().startsWith("Away stays where it is"), qPrintable(problems.join("\n")));
 }
 
 void FixtureCreator_Test::addingANetworkFixtureElsewhereIsOneUndo()

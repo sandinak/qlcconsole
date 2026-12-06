@@ -126,7 +126,7 @@ public:
 
     /** @reimp the narrowest non-tunnel line whose network holds @p address
         (UnicastLine::narrowestLine()) */
-    int lineForUnicast(const QString &address) const override;
+    int lineForUnicast(const QString &address, int preferred = -1) const override;
 
     /** @reimp the line's interface address and prefix length */
     QString lineNetwork(quint32 line) const override;

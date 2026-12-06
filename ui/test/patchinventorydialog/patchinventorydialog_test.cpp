@@ -1078,6 +1078,42 @@ void PatchInventoryDialog_Test::aReaimOutATunnelIsRefused()
     QCOMPARE(pp.outputPlans(plan).first().what, PatchPlanner::NodeOutputSets);
 }
 
+void PatchInventoryDialog_Test::aReaimOnOneOfTwoLinesOnTheSameNetworkIsMade()
+{
+    /* Fourth review, MUST: Wi-Fi (line 1) and Ethernet (line 2) both on
+       172.18.2.0/24, the universe out on the Ethernet line. Equally narrow:
+       the first listed used to win, and every re-aim was refused as "a VPN
+       or not the interface". */
+    QVERIFY(stubNamed(m_doc, "ArtNet", { "172.18.2.31/24", "172.18.2.32/24" }) != nullptr);
+    QVERIFY(m_doc->inputOutputMap()->setOutputPatch(0, "ArtNet", QString(), 1));
+    Fixture *fence = netFixture(m_doc, "Fence 1", "172.18.2.40");
+    PatchPlanner pp(m_doc);
+    const QList<PatchPlanner::Assignment> plan = steered(m_doc, fence, 0, 0);
+    const QList<PatchPlanner::NodeOutputPlan> outs = pp.outputPlans(plan);
+    QCOMPARE(outs.size(), 1);
+    QVERIFY2(outs.first().what == PatchPlanner::NodeOutputSets, qPrintable(outs.first().problem));
+    QVERIFY(outs.first().reaim);
+    QCOMPARE(pp.apply(plan), 1);
+    QCOMPARE(outputIp(m_doc, 0), QString("172.18.2.40"));
+    QCOMPARE(m_doc->inputOutputMap()->outputPatch(0)->output(), quint32(1));
+}
+
+void PatchInventoryDialog_Test::anOutputAlreadyAimedThereIsNotCalledShared()
+{
+    /* Fourth review, NIT: universe 1 already goes to the fence, and also
+       carries the Office Par. Nothing is re-aimed, so nothing is cut: no
+       "also feeds" problem. */
+    QVERIFY(artNetOnUniverse0(m_doc, { "10.0.0.2/24" }));
+    occupyUniverse0(m_doc);
+    m_doc->inputOutputMap()->outputPatch(0)->setPluginParameter("outputIP", "10.0.0.7");
+    Fixture *fence = netFixture(m_doc, "Fence 1", "10.0.0.7");
+    PatchPlanner pp(m_doc);
+    const QList<PatchPlanner::NodeOutputPlan> outs = pp.outputPlans(steered(m_doc, fence, 0, 10));
+    QCOMPARE(outs.size(), 1);
+    QVERIFY2(outs.first().what == PatchPlanner::NodeOutputSets, qPrintable(outs.first().problem));
+    QVERIFY(!outs.first().problem.contains("also feeds"));
+}
+
 void PatchInventoryDialog_Test::aReaimNeverCutsWhatElseTheUniverseFeeds()
 {
     /* SHOULD 3: universe 1 also feeds the Office Par; aiming it at the

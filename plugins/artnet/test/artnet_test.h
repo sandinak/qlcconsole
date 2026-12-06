@@ -54,6 +54,9 @@ private slots:
      *  tunnel; lineNetwork() gives its address and prefix (Patch aims a plot
      *  node by them). lineOnSameSubnet(), the load path, is unchanged */
     void lineForUnicastPicksTheNarrowestNetwork();
+    /** The plugin's lineForUnicast() reads each line's interface's tunnel
+     *  flag (and prefers a given line on a tie) */
+    void lineForUnicastWiresTheInterfacesTunnelFlag();
     /** The shared lineForUnicast() rule never takes a VPN/tunnel line,
      *  even the narrowest holding the address */
     void lineForUnicastSkipsATunnel();

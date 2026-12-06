@@ -445,6 +445,62 @@ void ArtNet_Test::lineForUnicastPicksTheNarrowestNetwork()
     plugin.m_IOmapping.clear();
 }
 
+void ArtNet_Test::lineForUnicastWiresTheInterfacesTunnelFlag()
+{
+    /* The plugin's own wiring (UnicastLine::lineOf()), not only the rule:
+       a line whose interface is a tunnel is never taken, though it is the
+       narrowest holding the address. Needs a real tunnel interface here
+       (macOS always has utun0); QNetworkInterface cannot be made up. */
+    QNetworkInterface tunnelIface;
+    foreach (const QNetworkInterface &iface, QNetworkInterface::allInterfaces())
+    {
+        if (UnicastLine::isTunnelInterface(iface.name(),
+                                           iface.flags().testFlag(QNetworkInterface::IsPointToPoint),
+                                           iface.type() == QNetworkInterface::Ppp))
+        {
+            tunnelIface = iface;
+            break;
+        }
+    }
+
+    ArtNetPlugin plugin;
+    QNetworkAddressEntry room, vpn, wifi;
+    room.setIp(QHostAddress("10.0.0.2"));
+    room.setPrefixLength(16);
+    vpn.setIp(QHostAddress("10.0.7.1"));
+    vpn.setPrefixLength(24);
+    wifi.setIp(QHostAddress("10.0.0.3"));
+    wifi.setPrefixLength(16);
+    ArtNetIO a, b, c;
+    a.controller = NULL;
+    a.address = room;
+    b.controller = NULL;
+    b.address = vpn;
+    c.controller = NULL;
+    c.address = wifi;
+    plugin.m_IOmapping.clear();
+    plugin.m_IOmapping << a << b << c;
+
+    // Equally narrow (Ethernet and Wi-Fi on one network): the preferred one.
+    QCOMPARE(plugin.lineForUnicast("10.0.3.9"), 0);
+    QCOMPARE(plugin.lineForUnicast("10.0.3.9", 2), 2);
+    QCOMPARE(plugin.lineForUnicast("10.0.3.9", 0), 0);
+    // A narrower line is not passed over for the preferred one.
+    QCOMPARE(plugin.lineForUnicast("10.0.7.9", 2), 1);
+
+    if (!tunnelIface.isValid())
+    {
+        plugin.m_IOmapping.clear();
+        QSKIP("no tunnel interface on this machine");
+    }
+    QVERIFY(UnicastLine::lineOf(tunnelIface, vpn).tunnel);
+    QVERIFY(!UnicastLine::lineOf(QNetworkInterface(), room).tunnel);
+    plugin.m_IOmapping[1].iface = tunnelIface;
+    QCOMPARE(plugin.lineForUnicast("10.0.7.9"), 0);     // the room's /16, not the VPN's /24
+    QCOMPARE(plugin.lineForUnicast("10.0.7.9", 1), 0);  // a tunnel is never preferred
+    plugin.m_IOmapping.clear();
+}
+
 void ArtNet_Test::lineForUnicastSkipsATunnel()
 {
     /* The rule lineForUnicast() runs (UnicastLine::narrowestLine()), with a

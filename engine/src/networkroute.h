@@ -78,7 +78,8 @@ namespace NetworkRoute
 
     /** Is this interface a VPN or other point-to-point tunnel rather than a
      *  real local one? By the point-to-point flag, a PPP type, or the OS's
-     *  tunnel names (macOS utun, ppp, ipsec; Linux/Windows tun, tap). A VPN
+     *  tunnel names (macOS utun, ppp, ipsec; Linux/Windows tun, tap; wg) --
+     *  UnicastLine::isTunnelInterface(), the network plugins' rule. A VPN
      *  that carries 10.0.0.0/8 must not make a 10.x Art-Net node "reached":
      *  its frames would leave through the tunnel, not on the room's network. */
     bool isTunnelInterface(const QString &name, bool pointToPoint, bool ppp);

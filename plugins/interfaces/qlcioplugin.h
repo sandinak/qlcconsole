@@ -539,11 +539,15 @@ public:
      * Not lineOnSameSubnet(), which decides where a saved show's lines go
      * when it loads and keeps its own rule.
      *
+     * When two lines' networks are equally narrow (Wi-Fi and Ethernet both
+     * on the show's /24), @p preferred wins the tie if it is one of them
+     * and not a tunnel; else the first listed does.
+     *
      * Returns -1 if this plugin has no concept of subnets (the default) or
      * nothing here matches.
      */
-    virtual int lineForUnicast(const QString &address) const
-    { Q_UNUSED(address) return -1; }
+    virtual int lineForUnicast(const QString &address, int preferred = -1) const
+    { Q_UNUSED(address) Q_UNUSED(preferred) return -1; }
 
     /**
      * The address and prefix length of output @p line's interface, as

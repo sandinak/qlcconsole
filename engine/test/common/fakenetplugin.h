@@ -68,7 +68,7 @@ public:
      *  (the default): no subnets, -1 and "" as any plugin without them. */
     QStringList m_subnets;
 
-    int lineForUnicast(const QString &address) const override
+    int lineForUnicast(const QString &address, int preferred = -1) const override
     {
         quint32 ip = 0;
         if (!v4(address, &ip))
@@ -82,7 +82,8 @@ public:
             if (!ok || prefix < 0 || prefix > 32 || !v4(m_subnets.at(line).section(QLatin1Char('/'), 0, 0), &here))
                 continue;
             const quint32 mask = prefix == 0 ? 0 : (0xFFFFFFFFu << (32 - prefix));
-            if ((ip & mask) == (here & mask) && prefix > bestPrefix)
+            if ((ip & mask) == (here & mask)
+                && (prefix > bestPrefix || (prefix == bestPrefix && line == preferred)))
             {
                 best = line;
                 bestPrefix = prefix;
