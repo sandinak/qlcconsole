@@ -90,6 +90,8 @@
 #include "controlsurfaceswindow.h"
 #include "showmanager/songtempodialog.h"
 #include "showmanager/showmanager.h"
+#include "showmanager/rehearsebar.h"
+#include "rehearsal.h"
 #include "newboarddialog.h"
 #include "cuecallsdialog.h"
 #include "crewcalls.h"
@@ -424,6 +426,22 @@ QList<Row> windows()
                 SongTempoDialog d(QStringLiteral("/no/such/song.wav"), nullptr, 4, 120, -1, parent);
                 d.setTempo(128, 370, ShowFunction::TempoDetected);
                 d.exec();
+            })
+         // Shows: the play chip's ▾ ▸ Rehearse… (ShowManager::slotRehearse(), modal over the tab).
+         << row("RehearseStartDialog", QStringLiteral("Rehearse"), [](App *a) {
+                QWidget *parent = ShowManager::instance() != nullptr
+                        ? static_cast<QWidget *>(ShowManager::instance()) : static_cast<QWidget *>(a);
+                RehearseStartDialog d(QStringLiteral("3 cues of Act 1, from 0:00.0"), TeachingSettings::Rehearse(),
+                                      true, parent);
+                d.exec();
+            })
+         // Shows: a rehearsal ended (End Rehearse, Stop): its report, over the tab.
+         << row("RehearseReportDialog", QStringLiteral("Rehearsal report"), [](App *a) {
+                QWidget *parent = ShowManager::instance() != nullptr
+                        ? static_cast<QWidget *>(ShowManager::instance()) : static_cast<QWidget *>(a);
+                Rehearsal r(a->doc(), nullptr, QStringLiteral("Sam"));
+                RehearseReportDialog *d = new RehearseReportDialog(&r, parent);
+                d->show();
             })
          // Show Tree: a cue's Notes tab ▸ Calls… (crew calls, modal over the tab).
          << row("CueCallsDialog", QStringLiteral("Crew calls"), [](App *a) {

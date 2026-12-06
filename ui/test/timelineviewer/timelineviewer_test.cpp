@@ -44,6 +44,10 @@
 #endif
 
 #include "timelineviewer_test.h"
+#include "showtreecontroller.h"
+#include "teachingsettings.h"
+#include "inputoutputmap.h"
+#include "rehearsal.h"
 #include "showsettingsdialog.h"
 #include "videoprovider.h"
 #include "showfunction.h"
@@ -851,6 +855,55 @@ void TimelineViewer_Test::playWhileItsClipLoads()
     moveTo(2500);
     QVERIFY(!viewer()->m_held);
     QVERIFY2(waitForFrameAt(1500), qPrintable(QStringLiteral("frame at %1").arg(viewer()->framePosition())));
+}
+
+void TimelineViewer_Test::rehearseKeepsVideoOffTheAudienceScreen()
+{
+    if (!m_canDecode)
+        QSKIP(qPrintable(QStringLiteral("Qt Multimedia can't decode the test clip on this platform: ") + m_whyNot));
+    QVERIFY(makeShowWithClip(QStringLiteral("Picture"), 0) != nullptr);
+    // An Operate track: Play would put it on the audience screen (Q444 B).
+    m_show->tracks().first()->setPlayMode(Track::PlayOperate);
+    // A cue list on a second track: what Rehearse calls.
+    Doc *doc = m_app->doc();
+    ShowTreeController *st = doc->showTree();
+    const quint32 prod = st->addProduction(QStringLiteral("Viewer test"));
+    const quint32 list = st->addCueList(prod, QStringLiteral("Act 1"));
+    st->setCueTimecode(st->addCue(list, -1, QStringLiteral("Up")), 1500);
+    Track *cues = new Track();
+    cues->setName(QStringLiteral("Cues"));
+    m_show->addTrack(cues);
+    sm()->updateMultiTrackView();
+    sm()->slotFunctionDropped(st->cueList(list)->chaser, 0, cues);
+    settle();
+    moveTo(0);
+    sm()->setViewerShown(false);
+
+    QVERIFY2(sm()->rehearseBlockedReason().isEmpty(), qPrintable(sm()->rehearseBlockedReason()));
+    QVERIFY(sm()->startRehearsal(QStringLiteral("Sam"), TeachingSettings::Rehearse()));
+    QVERIFY(sm()->viewerShown());               // the show has video: the viewer is on show
+    QVERIFY(doc->inputOutputMap()->rehearsalHold());
+    // The clip plays, to the viewer only.
+    const bool playing = waitUntil([&]() { return VideoProvider::outputSink(m_video->id()) != nullptr; }, 8000);
+    QVERIFY2(playing, "the clip did not play in the rehearsal");
+    pump(500);
+    QVERIFY(audienceOutput() == nullptr);
+    QVERIFY(!VideoProvider::audienceShown(m_video->id()));
+    QCOMPARE(viewer()->following(), VideoProvider::outputSink(m_video->id()));
+
+    sm()->endRehearsal(false);
+    settle();
+    QVERIFY(!VideoProvider::isInline());
+    QVERIFY(!doc->inputOutputMap()->rehearsalHold());
+    QVERIFY(!sm()->viewerShown());              // as it was before
+
+    // Played as before afterwards: the audience screen again.
+    moveTo(0);
+    sm()->slotStartPlayback();
+    QVERIFY(waitUntil([&]() { return audienceOutput() != nullptr; }, 8000));
+    sm()->slotStopPlayback();
+    waitUntil([&]() { return audienceOutput() == nullptr; }, 4000);
+    settle();
 }
 
 void TimelineViewer_Test::noNewMenuItem()

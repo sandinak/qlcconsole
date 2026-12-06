@@ -891,6 +891,7 @@ public:
         };
         State state = Clear;
         bool teaching = false;         //!< Teaching mode is holding real output
+        bool rehearsal = false;        //!< ...because a rehearsal runs (Rehearse), not the show's Teaching
         int held = 0;                   //!< network output patches held
         int networkOutputs = 0;         //!< network output patches in all
         QStringList networks;           //!< the rig networks
@@ -906,6 +907,13 @@ public:
      *  the teacher allows it. Set by the show's Teaching settings. */
     bool teachingHold() const { return m_teachingHold; }
     void setTeachingHold(bool hold);
+
+    /** Rehearse (board Q445) holds real output as Teaching does, for as
+     *  long as a rehearsal runs, whatever the show's Teaching settings:
+     *  teachingHold() is either. Turned off, every patch is as it was
+     *  before (a Teaching show's stay held). */
+    bool rehearsalHold() const { return m_rehearsalHold; }
+    void setRehearsalHold(bool hold);
 
     /** Hold every open network output patch that may not transmit, push
      *  the gate to the plugins, and resume held ones that may again.
@@ -942,7 +950,11 @@ private:
 
     QStringList m_rigNetworks;
     bool m_transmitGateEnabled = true;
+    /** Either of the two below (what the gate reads) */
     bool m_teachingHold = false;
+    bool m_teachingShowHold = false;
+    bool m_rehearsalHold = false;
+    void applyTeachingHold();
     bool m_transmitOverride = false;
     QString m_lastGateSummary;
 

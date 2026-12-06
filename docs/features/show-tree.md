@@ -137,7 +137,11 @@ from the Library lands in the tree right beside it.
     [Cues on the Show timeline](shows.md#cues-on-the-show-timeline)) and, with song
     sections, its **Timecode** row ([Song sections on the
     timecode](#song-sections-on-the-timecode)), **Convert to
-    tracking…** and **Detach to Plain Chaser…**.
+    tracking…** and **Detach to Plain Chaser…**. To see and set its cue
+    times against a song, drag the list from the **Show Tree** group of
+    the Shows tab's side list onto a track: a cue-list clip whose ticks
+    are these cues' times, and dragging them there changes them here
+    ([Cue lists on a track](shows.md#cue-lists-on-a-track)).
   - **A cue**'s page is in four tabs under its header: **Edit** (number,
     name, **Text colour**, **Fade in**, **Fade out**, **Next cue plays on**, layers, cue looks), **Tracking** (mode, base,
     mix, includes, blocking, **Tracked in**, *Next cue receives*),

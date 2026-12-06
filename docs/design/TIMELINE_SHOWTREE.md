@@ -1,6 +1,8 @@
 # Cue lists on the timeline, the timeline on timecode
 
-Status: proposal, 2026-11-04. Read against `origin/main` 90c9ef05d.
+Status: proposal, 2026-11-04 (read against `origin/main` 90c9ef05d); decided
+Q216-Q221 2026-11-05; P0 built; P1 and P2 built 2026-12-06 (TODO.md says
+what is left of them).
 Answers Branson's ask: where a Show Tree cue list meets the Shows timeline,
 working both ways; whether placing a list updates its cue times; anchors on
 the timeline; and how the timeline links to SMPTE.
@@ -405,6 +407,81 @@ colour on the marker). The student presses GO as it crosses the line.
   view, not a separate app and not a new top-level tab. Same GO path and
   guard, same show file, same pads/keys/phone page. Scores per student,
   outside the show file.
+
+### 2.4d Rehearse, as built (board Q445 A, 2026-12-06), and the join with track modes (Q444 B)
+
+Built on the Shows tab, not a new tab or player: the play chip's ▾ ▸
+**Rehearse…** (`ShowManager::startRehearsal`, `engine/src/rehearsal.*`,
+`ui/src/showmanager/rehearsebar.*`; help shows.md "Rehearse").
+
+- **What plays.** The Show plays as Play plays it, but its cue-list clips'
+  GOs from the clock (TimecodeCues, RouteTimecode) are parked by the
+  Rehearse hook: no list runs for real, so none is left on stage, master-
+  parented, after End (safety review of 6e55a0d51, blocker 1; it was "the
+  stage follows the laid-out times"). End stops the Show behind the hold,
+  then `Rehearsal::end()` clears the hook and the hazard park and lets
+  output go last. Video plays inline: a
+  Video function that starts while `VideoProvider::setInline(true)` sends
+  its frames to a sink the Viewer follows, and its audience window is
+  never shown.
+- **The student's GO** still enters through `ShowControl::run()`. While a
+  rehearsal runs, `ShowControl::setRehearse()` hands run() every command
+  but ALL OFF first, before the double-GO guard: a GO on a rehearsed list
+  (or naming none) is scored and not carried out; Back / Sub GO on one are
+  refused and counted; the clock's GOs are parked; Stop and other named
+  lists go on. The same on any thread: the hook is a `shared_ptr` copied
+  under a lock in run(), and holds a `Rehearsal::Gate` (its own lock), not
+  the Rehearsal, so an MSC/OSC GO racing End reads nothing freed; scoring
+  is queued to the Rehearsal's thread.
+- **Hazards** are parked through `OutputRuleKeeper::setRehearsing()`:
+  disarmed and grants taken back as it starts, every arm refused, no step
+  reached as a run's, no spotter call; disarmed after.
+- **Mode.** Any change of the Doc's mode ends a rehearsal (the Shows tab
+  first, which stops the Show; `Rehearsal` itself as a backstop). So a key, a
+  board (Control Map), a pad and the phone are all scored the same way.
+  (The 2.4a wording "each GO fires the cue as usual" was decided against
+  by Q445: GO is scored, not sent; the stage follows the laid-out times.)
+- **Holds.** `InputOutputMap::setRehearsalHold()` is a second input to the
+  Teaching hold (`teachingHold()` = show's Teaching || rehearsal), so the
+  gate, footer and phone page say "held" through the paths that exist;
+  show control out is held while `rehearsing()`. Ending clears only the
+  rehearsal's input: every patch is as before (a Teaching show's stay
+  held; `InputOutputMap_Test::rehearsalHoldsAndRestoresOutput`).
+- **Scoring** (`TeachingSettings::Rehearse`, saved as Rehearse* attributes
+  of `<Teaching>` only when changed, in any show): on time within ±0.5 s,
+  missed 2 s after, Standby 5 s ahead, spoken off. A GO before its
+  Standby, a double tap, or after the last cue is a stray GO.
+- **Deferred:** the cue lane / game view of 2.4b (points, streaks,
+  difficulty levels, best score per song); the double-tap named apart from
+  other stray GOs; a count-in before a rehearsal; a rehearsal following
+  outside timecode (Rehearse needs the timeline's own clock); keeping
+  reports per student across sessions (each report is copied or saved).
+
+**Joining with the per-track mode (feat/053-video-inline, Q444 B).** Done
+2026-12-06 by merging that branch into feat/053-rehearse:
+`ShowManager::rehearsalFilter()` calls a Show's Train tracks
+(`Track::isTrain()`) when it has any, else every track, and Rehearse's
+inline video is `VideoWidget::routesToScreen()` returning false while
+`VideoProvider::isInline()`. The note as written before the join: the
+seam is `Rehearsal::TrackFilter` (`callsOf(doc, show, filter)`,
+`Rehearsal::setTrackFilter()`): today it is empty, so every track's
+cue-list clips are called. When the track-mode branch lands, the train
+merge sets it in `ShowManager::startRehearsal` (and `rehearseBlockedReason`,
+which calls `callsOf` too) to *the Show's Train tracks, if it has any;
+else every track*, i.e.
+
+```cpp
+const bool anyTrain = std::any_of(tracks, [](Track *t) { return t->mode() == Track::Train; });
+filter = [anyTrain](const Track *t) { return !anyTrain || t->mode() == Track::Train; };
+```
+
+Build tracks are then not called. Since the safety fix no clip's list
+fires on its own during a rehearsal, on any track (the clock's GOs are
+parked).
+Nothing else in Rehearse needs to know about modes. The test to add with
+the join: a Show with a Build and a Train track calls only the Train
+track's cues (`Rehearse_Test::theCallsAreTheClipsCues` already checks the
+filter with track names).
 
 ### 2.5 One source of truth
 

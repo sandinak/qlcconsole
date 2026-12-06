@@ -37,6 +37,9 @@ private slots:
     /** On, allow output, lesson, link, hand-out time: saved and read back */
     void roundTrip();
     void showControlFlagsSaveAndOldFilesLoadSafe();
+    /** Rehearse's scoring (Q445) is kept with the show, Teaching or not;
+     *  the defaults write nothing, out of range is bounded */
+    void rehearseSettingsAreSavedWithTheShow();
     /** Attributes a newer build wrote are kept and written back */
     void unknownAttributesAreKept();
     /** A new show is off again; loading does not modify the show */

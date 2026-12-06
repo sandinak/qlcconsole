@@ -27,6 +27,7 @@
 
 #include <QPointer>
 #include <QElapsedTimer>
+#include <QKeySequence>
 #include "multitrackview.h"
 #include "boardtransport.h"
 #include "sequenceitem.h"
@@ -34,6 +35,9 @@
 #include "scene.h"
 #include "show.h"
 #include "doc.h"
+#include "teachingsettings.h"
+#include "rehearsal.h"
+#include "rehearsebar.h"
 #include "qlcui_export.h"
 
 class QComboBox;
@@ -58,6 +62,7 @@ class FunctionsTreeWidget;
 class TransportClick;
 class QShortcut;
 class QHBoxLayout;
+class OperatorVoice;
 
 /** @addtogroup ui_shows
  * @{
@@ -118,6 +123,47 @@ public:
     void setFollowTimecode(bool enable);
     bool followTimecode() const;
     void toggleFollowTimecode();
+
+    /*********************************************************************
+     * Rehearse (board Q445; docs/features/shows.md, "Rehearse")
+     *********************************************************************/
+public:
+    /** Why Rehearse can't start on the current show now (no show, it
+     *  follows timecode, Operate, nothing to call); empty: it can */
+    QString rehearseBlockedReason() const;
+    /** Rehearse the current show from the playhead: @p student calls it,
+     *  scored by @p settings (saved with the show). The Show plays, video
+     *  inline in the viewer, real output and show control held, each GO
+     *  scored, not sent. False (said on the status line) when it can't. */
+    bool startRehearsal(const QString &student, const TeachingSettings::Rehearse &settings);
+    /** Ends it: the show stops, output and the GOs are as they were, and
+     *  (@p report) the report opens */
+    void endRehearsal(bool report = true);
+    Rehearsal *rehearsal() const { return m_rehearsal.data(); }
+    /** The tracks Rehearse calls in @p show: its Train tracks (Q444 B)
+     *  when it has any, else every track */
+    static Rehearsal::TrackFilter rehearsalFilter(const Show *show);
+    RehearseBar *rehearseBar() const { return m_rehearseBar; }
+    /** The last report opened (null: none, or closed) */
+    RehearseReportDialog *rehearseReport() const { return m_rehearseReport.data(); }
+    QAction *rehearseAction() const { return m_rehearseAction; }
+
+private slots:
+    /** Play ▾ ▸ Rehearse…: the start dialog, or End Rehearse */
+    void slotRehearse();
+
+private:
+    /** A GO from the Shows tab while rehearsing (Space, Return, the bar) */
+    void rehearseGo();
+    void updateRehearseAction();
+    QAction *m_rehearseAction = nullptr;
+    QPointer<Rehearsal> m_rehearsal;
+    RehearseBar *m_rehearseBar = nullptr;
+    OperatorVoice *m_rehearseVoice = nullptr;
+    QPointer<RehearseReportDialog> m_rehearseReport;
+    QList<QShortcut *> m_rehearseGoKeys;
+    QKeySequence m_playKeyBeforeRehearse;
+    bool m_viewerBeforeRehearse = false;
 
     /*********************************************************************
      * The viewer (docs/features/shows.md, "The viewer")
@@ -618,6 +664,7 @@ private:
         QVector<TempoPoint> tempoPoints;
         qint32  tempoSteadyFrom;
         int     beatsPerBar = 0;
+        bool    cueTimes = false;
     };
     /** One track's identity + its placed functions. */
     struct TrackSnapshot
@@ -642,7 +689,13 @@ private:
     {
         QList<TrackSnapshot> tracks;
         QMap<quint32, ShowMarker> markers;
+        /** When it was taken: in order with the Show Tree steps made on a
+         *  cue-list clip (PaletteOps::nextUndoStamp()) */
+        quint64 stamp = 0;
     };
+    /** Whether the Show Tree's last step was made on a cue-list clip
+     *  after the last timeline snapshot: Undo takes that back first. */
+    bool treeStepIsNewer() const;
 
     /** Capture the current show's timeline. */
     TimelineSnapshot captureSnapshot() const;

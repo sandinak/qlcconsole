@@ -20,6 +20,7 @@
 #ifndef SHOWFUNCTION_H
 #define SHOWFUNCTION_H
 
+#include <atomic>
 #include <climits>
 #include <QColor>
 
@@ -85,6 +86,16 @@ public:
     /** Get/Set the lock state of this ShowFunction */
     void setLocked(bool locked);
     bool isLocked() const;
+
+    /** A cue-list clip (docs/design/TIMELINE_SHOWTREE.md P1): the item
+     *  is a view of a Show Tree cue list's times, not a block that plays.
+     *  The ShowRunner never starts its function (the list's chaser), and
+     *  the chaser lockstep never touches it: the list fires through
+     *  TimecodeCues and the one GO path. Saved as CueTimes="1", which an
+     *  older build ignores (there it is the chaser block it was). Read on
+     *  the MasterTimer's thread, so atomic. */
+    void setCueTimes(bool on) { m_cueTimes.store(on, std::memory_order_relaxed); }
+    bool cueTimes() const { return m_cueTimes.load(std::memory_order_relaxed); }
 
     /** Get/Set the intensity attribute override ID to
      *  control a Function intensity */
@@ -154,6 +165,9 @@ private:
 
     /** Flag to indicate if this function is locked in the Show Manager timeline */
     bool m_locked;
+
+    /** setCueTimes() */
+    std::atomic<bool> m_cueTimes { false };
 
     /** Intensity attribute override ID */
     int m_intensityOverrideId;

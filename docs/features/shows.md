@@ -61,8 +61,9 @@ Design / Operate:
   **Play** never open the audience screen, never go full screen and never
   take the keyboard. Use it to map the song and the choreography to the
   show. A new track starts in Build.
-- **Train** -- plays here and calls the cues (Rehearse). For now it plays
-  as Build; the cue calls and scoring come with Rehearse.
+- **Train** -- the track is being practised. Its video stays in the
+  Viewer like Build, and [Rehearse](#rehearse) calls the cue lists on
+  Train tracks.
 - **Operate** -- the video goes to its audience screen, as set on the clip
   (right-click the clip: **Screen N**, **Fullscreen**). The audience window
   never takes the keyboard from the main window, so GO keys keep working.
@@ -82,6 +83,9 @@ Show Review lists it (**FILE-08**).
 - **Add a track or a function** — ⌘N: a new empty track, or a scene /
   sequence / chaser / EFX / RGB matrix / audio dropped at the cursor
   (dragging one from the **Functions — drag onto a track** list works too).
+  The list's **Show Tree** group, at the top, holds your productions and
+  their cue lists: drag a cue list onto a track to lay its cues out there
+  (see [Cue lists on a track](#cue-lists-on-a-track)).
 - **Drop audio or video from Finder** — drag files onto a track and
   they land there, at the time under the cursor (snapped like the grid),
   one after another in name order, each named after its file. A ghost
@@ -207,7 +211,7 @@ narrowest window does it shorten to **TC 0…**.
 |---|---|
 | **Position** | Where the playhead is: **bar.beat** when the Time division is a BPM one (4/4, 3/4, 2/4), the time otherwise (the time is also in its tip). Inside a song with its own tempo it counts the song's bars from its first downbeat (the beats before it read **0.3**, **0.4**). It counts a count-in as **-2.1**, **-2.2** ... and flashes on each click. |
 | **To Start** (⏮) | The playhead to the start, on a stopped (or paused) show. While the show plays it is greyed and **Return** does nothing: stop first, as in Logic. **Return** while the timeline has the focus. |
-| **Play / Stop** | The play chip says what a press does: **Play** while the show is stopped, **Stop** while it plays (or counts in). Stop stops the songs with the playhead; Play runs on from the playhead. A playing show keeps playing when you go to another tab (in Design and Operate alike), and the timeline is where it plays when you come back. **Space** anywhere in the tab but a text field. **Stop** in its ▾ menu (⌘Space) is the same stop, and on a stopped show goes back to 0. A board's play/pause pauses the songs with the playhead. |
+| **Play / Stop** | The play chip says what a press does: **Play** while the show is stopped, **Stop** while it plays (or counts in). Stop stops the songs with the playhead; Play runs on from the playhead. A playing show keeps playing when you go to another tab (in Design and Operate alike), and the timeline is where it plays when you come back. **Space** anywhere in the tab but a text field. **Stop** in its ▾ menu (⌘Space) is the same stop, and on a stopped show goes back to 0. **Rehearse…** in the same menu plays the show as a calling practice ([Rehearse](#rehearse)). A board's play/pause pauses the songs with the playhead. |
 | **Cycle** (⧓) | Plays from **A** to **B** over and over, songs and cues together, the band on the ruler showing where. The button shows the mode: its hourglass is in the accent colour while Cycle is on, dim while off. **C** while the timeline has the focus. Turned on with no range set, it takes the section the playhead is in (else four bars from it). On a control surface: give any key the job **Cycle (Timeline)** (Connections ▸ Control surfaces), lit while it is on; the iCON P1-M's **LOOP** key is Cycle in its Timeline mode. |
 | **A** / **B** | The cycle's start / end at the playhead. Or **Shift-drag on the time ruler**: that sets both and turns Cycle on. |
 | **Count-in** | None, 1, 2 or 4 bars of clicks at the tempo before Play rolls; the first click of each bar is higher. With the playhead in a song that has its own tempo, at the song's tempo. The music comes in under the clicks, as a pre-roll: the song under the playhead plays from the length of the count before the start, so you hear it arrive, and the cues and lights start on the beat the count ends on. Near the start of the song, where there is less than a count of it before the start, what exists plays and silence fills the front. While it counts the song's sound output is open and read ahead, so it carries on at the start with no pause; each click keeps its own time, so a late one never delays the start. With the playhead between beats, the count-in first moves it to the next beat (a song's own beats inside it, in 3/4 or any meter) and Play rolls from there; a playhead on a beat starts on that beat. A Stop (the chip or Space) during the count-in cancels it and the music with it. |
@@ -332,13 +336,133 @@ list's section starts and **Follow timecode** (see below) are what time cues
 from a clock, and a DAW's markers reach the Show Tree through MIDI import.
 Joining the two, so a marker here is a section there, is planned.
 
-**A Show Tree cue list on a track.** A cue list's generated chaser can be
-placed on a track like any chaser. There it plays as a chaser by step length
-and ignores the cue times, until the planned cue-list clip arrives. Its steps
-belong to the tree (the next bake would throw an edit away), so the timeline
-refuses a cue drag, fade drag, stretch, delete or scale on it and says "This
-is the cue list ‘X’ from the Show Tree — edit its cues there". The block
-itself still moves and can be removed.
+### Cue lists on a track
+
+A Show Tree cue list can sit on a track as a **cue-list clip**: its cues
+laid out at their times, so you can see them against the song and move
+them there. The clip is a view of the Show Tree, not a copy: the cue
+times live in the Show Tree, every change on the clip changes them there,
+and a change made in the Show Tree moves the clip at once.
+
+**Putting one on.** In the side list's **Show Tree** group (above the
+functions), drag a cue list onto a track (or right-click it, **Add to
+Timeline at Playhead**).
+- *Its cues have times*: the clip goes where the times are; the drop
+  point doesn't move them. The line under the timeline says so (*Act 1
+  sits at its cue times, 0:12.0*).
+- *No cue has a time*: the cues get times 4 s apart from the drop point,
+  as a start to drag from.
+- Either way the list now **follows the timeline** (Follow timecode, from
+  the Show timeline; see [Cues on the Show timeline](#cues-on-the-show-timeline)),
+  unless it already follows the incoming timecode. Placing is one ⌘Z.
+- A list sits on a Show once: a second drop is refused and says where it
+  is. Duplicate leaves a clip out.
+
+**What it shows.** The list's name (and *N GO-only cues* for cues with no
+time) on top; a band per song section, from its start to the next (a
+solid edge when the section has a start of its own, dotted when it is
+just its first cue); a tick per timed cue with its number under it (a
+dashed tick counts from its section or an anchor, a diamond marks an
+anchor cue, a grey tick is skipped). Hover a tick for the cue's name and
+time, and what it counts from.
+
+**Changing times on the clip** (Design only; each one ⌘Z on the Shows
+tab, which takes back clip changes and timeline changes in the order you
+made them):
+- **Drag a tick**: that cue's time.
+- **Drag a section's left edge**: the section's start, and the cues timed
+  from it move with it. Hold **⇧** to move every later section too.
+- **Drag the clip**: the whole list moves.
+- Its right edge does not stretch it: stretch a section in the Show Tree
+  (**Stretch section…**).
+
+**Playing.** The clip plays nothing by itself. When the Show plays, its
+playhead is the list's clock: each timed cue fires at its time through
+the same GO as the Run tab (a jump plays the cue that should be live,
+untimed cues wait for GO, stopping leaves the list where it is). A list
+on a Show's track follows only that Show; a list on no track follows
+whichever Show plays. A list that follows the **incoming** timecode keeps
+doing so, and its clip is drawn where that timecode meets this Show
+(*Timeline 0 =*).
+
+An older build shows the clip as the list's chaser block. A chaser block
+of a cue list from before clips (or an older build) still plays by step
+length, and the timeline refuses a cue drag, fade drag, stretch, delete or
+scale on it and says "This is the cue list ‘X’ from the Show Tree — edit
+its cues there". The block itself still moves and can be removed.
+
+### Rehearse
+
+**Rehearse** turns a laid-out Show into calling practice: the song plays,
+each cue on its cue-list clips is called ahead, and you press GO on the
+call. Each GO is scored **early**, **on time**, **late** or **missed**,
+and a short report at the end says how each cue went. It is the same Show
+and the same GO as the real thing, with nothing sent to the rig.
+
+**Start it.** Put the playhead where you want to start (the start of the
+song, usually), open the play chip's **▾** and choose **Rehearse…**. Type
+your name (it goes on the report), check the scoring, and click
+**Rehearse**. If the show can't be rehearsed the line under the timeline
+says why: it has no cue-list clip with timed cues, it follows timecode
+(Rehearse plays on the timeline's own clock: turn **Follow MIDI Time
+Code** off), or the console is in Operate (rehearse in Design).
+
+**Which cues.** A Show with **Train** tracks (a track's mode, in its
+header: Build, Train or Operate) calls the cue-list clips on those tracks
+only; a Show with none calls every track's clips. During a rehearsal every
+video plays in the viewer, an Operate track's too.
+
+**While it runs:**
+- The Show plays from the playhead: the song and the video. A video plays
+  in the **Viewer** only, never on the audience screen. The cue lists on
+  its tracks do **not** run: their cues are what you call, so nothing is
+  left on stage when the rehearsal ends.
+- **Hazards are parked**: they are disarmed as it starts, nothing can arm
+  them, no cue fires one and no spotter is called. They stay disarmed
+  when it ends: arm them again on purpose.
+- **Real output is held**, as Teaching mode holds it: Art-Net, sACN, OSC,
+  WLED and USB outputs stay patched but send nothing, and the footer says
+  "Output held — Rehearse holds real output until the rehearsal ends". A
+  GO's show control out (QLab, OSC, MSC) is held too.
+- A bar above the tracks calls each cue: **Standby 3.0.1 Witch Appears**
+  (amber) a few seconds before, then **GO 3.0.1** (green) at its time.
+  Under it: your last result (*3.0.1: Late (+0.8 s)*) and the count so far.
+  Tick **Speak the calls** to hear them too (the operator voice).
+- **GO** from anywhere you would GO in the show: **Space** or **Return** on
+  the Shows tab, **⌘↩**, the bar's **GO** button, a board's GO, a pad, the
+  phone Run page. Every one goes through the one GO path, which during a
+  rehearsal scores it and does not carry it out. Back and Sub GO on a
+  rehearsed list are not carried out or counted (the bar says so). ALL OFF
+  and Stop work as always, and a GO that names another cue list goes to
+  it as usual.
+- A GO with no cue on standby (before its Standby, a double tap, after the
+  last cue) is a **stray GO**, counted in the report.
+
+**Scoring** (set in the Rehearse dialog, saved with the show):
+
+| Setting | Default | What it means |
+|---|---|---|
+| **On time within** | ± 0.5 s | A GO this close to the cue's time, before or after, is on time; further off, early or late. |
+| **Missed after** | 2.0 s | No GO this long after the cue's time: missed, and the next cue is called. |
+| **Standby before** | 5.0 s | How long before the cue its Standby comes. A GO before the Standby is a stray GO. |
+| **Speak the calls** | off | Say each Standby and GO aloud too. Greyed when the computer has no voice. |
+
+**Ending.** **End Rehearse** on the bar, **Stop**, the end of the show or
+choosing another Show ends it. The show stops, output, show control out
+and the keys are exactly as they were before it started, and the
+**report** opens: the student, the show, the cue list, the date, the
+count, and each cue with its time and result (*On time (+0.2 s)*, *Early
+(-1.2 s)*, *Missed*, *Not reached* for cues after where you stopped).
+**Copy** puts it on the clipboard as text; **Save CSV…** writes it for a
+spreadsheet (one row per cue, the offset in seconds). The report has no
+lengths in it; times are seconds.
+
+Switching the console to Operate also ends a rehearsal at once (the show
+stops and output comes back), without the report: Operate is the show for
+real.
+
+Rehearse is a classroom aid: a student can change the scoring in the
+dialog. The report is only as honest as the computer it was made on.
 
 ## Following timecode
 

@@ -1761,10 +1761,24 @@ bool InputOutputMap::transmitGateActive() const
 
 void InputOutputMap::setTeachingHold(bool hold)
 {
+    m_teachingShowHold = hold;
+    applyTeachingHold();
+}
+
+void InputOutputMap::setRehearsalHold(bool hold)
+{
+    m_rehearsalHold = hold;
+    applyTeachingHold();
+}
+
+void InputOutputMap::applyTeachingHold()
+{
+    const bool hold = m_teachingShowHold || m_rehearsalHold;
     if (hold == m_teachingHold)
         return;
     m_teachingHold = hold;
-    qDebug() << "[IOMAP] Teaching mode" << (hold ? "holds network output" : "lets network output through");
+    qDebug() << "[IOMAP]" << (m_rehearsalHold ? "Rehearse" : "Teaching mode")
+             << (hold ? "holds network output" : "lets network output through");
     reapplyTransmitGate();
 }
 
@@ -1818,7 +1832,9 @@ QString InputOutputMap::transmitHoldReason(const QString &lineName,
        allows it (File ▸ Show Settings). */
     if (m_teachingHold && (isNetworkOutput(lineName, params)
                            || isLocalHardwareOutput(lineName, params, plugin)))
-        return tr("Teaching mode holds real output (File \342\226\270 Show Settings allows it)");
+        return m_teachingShowHold
+            ? tr("Teaching mode holds real output (File \342\226\270 Show Settings allows it)")
+            : tr("Rehearse holds real output until the rehearsal ends");
     if (rigGateActive() == false)
         return QString();
 
@@ -1945,6 +1961,7 @@ InputOutputMap::TransmitGateStatus InputOutputMap::transmitGateStatus() const
 {
     TransmitGateStatus st;
     st.teaching = m_teachingHold;
+    st.rehearsal = m_rehearsalHold && !m_teachingShowHold;
     st.networks = m_rigNetworks;
 
     foreach (const NetworkRoute::LocalAddress &la, NetworkRoute::localAddresses())

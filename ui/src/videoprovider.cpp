@@ -64,6 +64,30 @@ QVideoSink *VideoProvider::outputSink(quint32 id)
     return vw != NULL ? vw->playingSink() : NULL;
 }
 
+bool VideoProvider::s_inline = false;
+
+void VideoProvider::setInline(bool on)
+{
+    if (on == s_inline)
+        return;
+    s_inline = on;
+    if (s_instance != NULL)
+        s_instance->reroute();
+}
+
+bool VideoProvider::isInline()
+{
+    return s_inline;
+}
+
+bool VideoProvider::audienceShown(quint32 id)
+{
+    if (s_instance == NULL)
+        return false;
+    VideoWidget *vw = s_instance->m_videoMap.value(id, NULL);
+    return vw != NULL && vw->outputWidget() != NULL && vw->outputWidget()->isVisible();
+}
+
 void VideoProvider::reroute()
 {
     for (VideoWidget *vw : std::as_const(m_videoMap))
@@ -220,6 +244,9 @@ Track *VideoWidget::trackOf(Video *video)
 
 bool VideoWidget::routesToScreen(Video *video)
 {
+    // A rehearsal (Rehearse, Q445): the viewer only, whatever the mode.
+    if (VideoProvider::isInline())
+        return false;
     Track *t = trackOf(video);
     if (t == NULL)
         return true;
@@ -228,8 +255,8 @@ bool VideoWidget::routesToScreen(Video *video)
         case Track::PlayOperate:
             return true;
         case Track::PlayTrain:
-            /* Rehearse (board Q445 A) hooks in here: the cue calls and the
-               scoring. Until then Train plays as Build. */
+            /* Train plays here as Build does; Rehearse (Q445 A) calls the
+               cues of a Show's Train tracks (ShowManager::rehearsalFilter()). */
         case Track::PlayBuild:
         default:
             return false;

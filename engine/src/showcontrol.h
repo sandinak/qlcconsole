@@ -30,6 +30,7 @@
 #include <QMutex>
 #include <QElapsedTimer>
 #include <functional>
+#include <memory>
 #include <QMetaType>
 
 class QXmlStreamReader;
@@ -215,6 +216,22 @@ public:
      *  anything as the show (OutputRuleKeeper); ALL OFF clears every
      *  window, so the first GO after it plays at once. */
     bool run(const Request &request, Route route);
+
+    /** Rehearse (board Q445, docs/features/shows.md "Rehearse"): while
+     *  one is set, run() hands it every command but ALL OFF first, before
+     *  the guard; one it takes (true) is scored or parked, not carried
+     *  out -- nothing advances, nothing is sent. The clock's own GOs
+     *  (RouteTimecode) are parked: no list runs for real in a rehearsal. A
+     *  GO from a key, the Run tab, a pad, a board or the phone is still
+     *  the one GO path: it reaches run() as always and is counted there.
+     *  A GO's show control out (QLab / OSC / MSC) is held while one is
+     *  set ("held: Rehearse"). Empty: none (the default). */
+    using Rehearse = std::function<bool(const Request &request, Route route)>;
+    /** Any thread may be in run() while this is set or cleared (an MSC or
+     *  OSC GO on its plugin's thread): run() takes its own copy under a
+     *  lock, so the one it calls lives until that call returns. */
+    void setRehearse(const Rehearse &rehearse);
+    bool rehearsing() const;
 
     /** THE emergency stop: ALL OFF through run(), from @a route. Every
      *  ALL OFF, Stop All and panic calls this one function, so they can't
@@ -569,6 +586,8 @@ private:
     QString m_mscInputPlugin;           ///< empty: any input
     QString m_mscInput;
     RunHandler m_runHandler;            ///< the App's runCommand(); empty: none
+    std::shared_ptr<const Rehearse> m_rehearse; ///< setRehearse(); null: none
+    mutable QMutex m_rehearseLock;      ///< guards m_rehearse (run() is called from any thread)
     Source m_source;                    ///< of the command being carried out
     quint32 m_sourceUniverse;           ///< MSC: the universe it came in on
 };

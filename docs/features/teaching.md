@@ -134,6 +134,26 @@ Teaching Mode** and **Cancel**. It is asked once per opening. A start nobody
 answers for — the `-p` option, **Open this show in Operate**, kiosk mode, web
 access — only gets the line and the Not ready entry.
 
+## Rehearse: calling practice with a score
+
+A student can practise calling a show at home or in class with
+[Rehearse](shows.md#rehearse) on the Shows tab: the song (and its video,
+in the Viewer) plays, each cue on the timeline's cue-list clips is called
+ahead (*Standby 3.0.1 Witch Appears*, then *GO 3.0.1*), and the student
+presses GO on the call from a key, a board or a pad. Each GO is scored
+early, on time, late or missed; at the end a report per student (name,
+show, cue list, each cue's result) can be copied or saved as CSV and
+handed in.
+
+Rehearse holds real output and show control out for the whole rehearsal,
+in a Teaching show or not, and gives them back exactly as they were when
+it ends (a Teaching show's stay held). The cue lists it calls never run
+for real, hazards are disarmed and can't be armed until it ends, and
+going to Operate ends it. Its scoring (on time within ±0.5 s,
+missed after 2 s, the Standby 5 s ahead, spoken calls off) is saved with
+the show beside the Teaching settings, so a handout carries the
+teacher's choice.
+
 ## What just happened (the GO log)
 
 In a Teaching show the **Run tab** has a small log under the cue lines: one

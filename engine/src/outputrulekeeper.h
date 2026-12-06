@@ -893,6 +893,13 @@ public:
      *  sets them, once every other spotter on its list has armed it too).
      *  Any thread. */
     void armHazards();
+    /** Rehearse (board Q445; Rehearsal::begin()): while on, hazards are
+     *  parked -- nothing arms (the desk's Arm and a phone's are refused),
+     *  no step fires one and no spotter is called. Turning it on disarms
+     *  and takes back every grant, as a Kill would; turning it off leaves
+     *  them disarmed (armed again only on purpose). Any thread. */
+    void setRehearsing(bool on);
+    bool rehearsing() const { return m_rehearsing.load(std::memory_order_acquire); }
     /** Any arm on: the Board operator's or a spotter's phone's */
     bool hazardsArmed() const;
     /** The spotter's Kill control: every hazard off at once and disarmed.
@@ -1313,6 +1320,7 @@ private:
     /** Whether every gate of @p mask is open now (any thread) */
     bool gatesOpen(bool burst, quint32 mask) const;
     std::atomic<bool> m_hazardArmed { false };
+    std::atomic<bool> m_rehearsing { false };      ///< setRehearsing()
     /** Every Kill, the input thread's (HazardFastPath) and the main
      *  thread's: a step reached before one grants nothing after it */
     std::atomic<quint32> m_killGen { 0 };

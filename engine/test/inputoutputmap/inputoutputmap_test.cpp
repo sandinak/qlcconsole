@@ -540,6 +540,76 @@ void InputOutputMap_Test::teachingHoldsUsbOutput()
     QCOMPARE(local.transmitGateStatus().held, 0);
 }
 
+void InputOutputMap_Test::rehearsalHoldsAndRestoresOutput()
+{
+    mockMachine(QList<NetworkRoute::LocalAddress>() << localAddr("en0", "192.168.1.5", 24),
+                QMap<QString, QString>{ { "*", "192.168.1.5" } });
+    IOPluginStub *stub = namedStub(m_doc, "ArtNet", QStringList() << "192.168.1.5");
+    const char *xml =
+        "<InputOutputMap>\n"
+        " <Universe Name=\"Stage\" ID=\"0\">\n"
+        "  <Output Plugin=\"ArtNet\" UID=\"192.168.1.5\" Line=\"0\">\n"
+        "   <PluginParameters outputIP=\"192.168.1.60\" outputUni=\"0\"/>\n"
+        "  </Output>\n"
+        " </Universe>\n"
+        "</InputOutputMap>\n";
+
+    InputOutputMap iom(m_doc, 1);
+    QVERIFY(loadIOMap(iom, xml));
+    const QString saved = saveIOMap(iom);
+    auto state = [&iom]() {
+        QStringList s;
+        for (quint32 u = 0; u < 1; ++u)
+        {
+            OutputPatch *op = iom.outputPatch(u, 0);
+            s << QString("%1:%2:%3:%4:%5").arg(u).arg(op->isPatched()).arg(op->isHeld())
+                     .arg(op->outputName(), op->heldReason());
+        }
+        return s.join('|');
+    };
+    const QString before = state();
+    QVERIFY(iom.outputPatch(0, 0)->isPatched());
+    QVERIFY(!iom.rehearsalHold());
+
+    // A rehearsal: the network output held, and it says why.
+    iom.setRehearsalHold(true);
+    QVERIFY(iom.rehearsalHold());
+    QVERIFY(iom.teachingHold());
+    QVERIFY(iom.outputPatch(0, 0)->isHeld());
+    QVERIFY(iom.outputPatch(0, 0)->heldReason().contains("Rehearse"));
+    InputOutputMap::TransmitGateStatus st = iom.transmitGateStatus();
+    QVERIFY(st.rehearsal);
+    QCOMPARE(st.held, 1);
+    QCOMPARE(st.state, InputOutputMap::TransmitGateStatus::Held);
+    // The patch is kept as saved
+    QCOMPARE(saveIOMap(iom), saved);
+
+    // Its end: every patch exactly as before, the held line reopened.
+    stub->m_openOutputs.clear();
+    iom.setRehearsalHold(false);
+    QVERIFY(!iom.rehearsalHold());
+    QVERIFY(!iom.teachingHold());
+    QCOMPARE(state(), before);
+    QVERIFY(stub->m_openOutputs.contains(0));
+    QCOMPARE(iom.transmitGateStatus().held, 0);
+    QVERIFY(!iom.transmitGateStatus().rehearsal);
+    QCOMPARE(saveIOMap(iom), saved);
+
+    // A Teaching show rehearsed: held throughout, and still held (for
+    // Teaching) when the rehearsal ends.
+    iom.setTeachingHold(true);
+    const QString teaching = state();
+    QVERIFY(iom.outputPatch(0, 0)->heldReason().contains("Teaching"));
+    iom.setRehearsalHold(true);
+    QVERIFY(!iom.transmitGateStatus().rehearsal);
+    iom.setRehearsalHold(false);
+    QVERIFY(iom.teachingHold());
+    QCOMPARE(state(), teaching);
+    // Teaching off afterwards opens it as ever.
+    iom.setTeachingHold(false);
+    QCOMPARE(state(), before);
+}
+
 /** Counts the queued calls an object is sent */
 namespace {
 class CallCounter : public QObject

@@ -502,6 +502,8 @@ signals:
     void itemDroppedBelowTracks(ShowItem *item);
 
     void showItemMoved(ShowItem *item, quint32 time, bool moved);
+    /** An item's word for the status line (a cue-list clip's edit). */
+    void itemSaid(const QString &text);
     void viewClicked(QMouseEvent * e);
     void timeChanged(quint32 msec);
     void trackClicked(Track *track);

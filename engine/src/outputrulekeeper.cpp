@@ -3486,9 +3486,13 @@ bool OutputRuleKeeper::setSpotterArmed(quint32 id, bool armed, quint64 phone)
     {
         if (!armed)
             return false;           // the desk disarms with its Kill
+        if (m_rehearsing.load(std::memory_order_acquire))
+            return false;           // Rehearse: nothing arms
         armHazards();
         return true;
     }
+    if (armed && m_rehearsing.load(std::memory_order_acquire))
+        return false;               // Rehearse: nothing arms
     const int hold = holdOfSpotter(id);
     if (hold <= 0 || hold == kNeverHold)
         return false;
@@ -4454,6 +4458,9 @@ void OutputRuleKeeper::updateHazardCall()
                 next.insert(id, cue);
         }
     };
+    // Rehearse: no call (a standing one is withdrawn below).
+    if (m_rehearsing.load(std::memory_order_acquire))
+        anyBurst = false;
     if (anyBurst && st != nullptr && sc != nullptr)
         for (const ShowTree::Production &p : st->productions())
             for (const ShowTree::CueList &l : p.lists)
@@ -4825,8 +4832,30 @@ QString OutputRuleKeeper::hazardCutText(bool compact) const
     return parts.join(QStringLiteral(" · "));
 }
 
+void OutputRuleKeeper::setRehearsing(bool on)
+{
+    if (m_rehearsing.exchange(on, std::memory_order_acq_rel) == on)
+        return;
+    if (on)
+    {
+        // As a Kill: disarmed, every grant and reach taken back, calls withdrawn.
+        disarmHazards(tr("Rehearse"));
+        revokeHazards();
+        logHazard(tr("Parked: Rehearse (nothing arms, fires or calls a spotter until it ends)"));
+    }
+    else
+        logHazard(tr("Rehearse over: hazards disarmed; arm them again on purpose"));
+    scheduleHazardCall();
+    emitHazardsChanged();
+}
+
 void OutputRuleKeeper::armHazards()
 {
+    if (m_rehearsing.load(std::memory_order_acquire))
+    {
+        logHazard(tr("Arm refused: Rehearse"));
+        return;
+    }
     if (m_hazardArmed.exchange(true, std::memory_order_acq_rel))
         return;
     QStringList running;
@@ -5049,6 +5078,9 @@ void OutputRuleKeeper::shutdownHazards()
 
 void OutputRuleKeeper::hazardStepReached(Chaser *chaser, int step)
 {
+    // Rehearse: no step is a run's; nothing is reached or granted.
+    if (m_rehearsing.load(std::memory_order_acquire))
+        return;
     const quint32 chaserId = chaser->id();
     Reach r;
     r.step = step;

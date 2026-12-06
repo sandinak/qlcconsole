@@ -129,6 +129,14 @@ public:
     /** Every playing clip to where its track's mode says now */
     void reroute();
 
+    /** Rehearse (board Q445): while on, every clip plays in the Shows
+     *  viewer only, whatever its track's mode -- never the audience
+     *  screen (routesToScreen() is false); a playing one moves at once */
+    static void setInline(bool on);
+    static bool isInline();
+    /** Video @p id's audience window is on show */
+    static bool audienceShown(quint32 id);
+
     /** The clip's output (tests) */
     VideoWidget *widget(quint32 id) const { return m_videoMap.value(id, nullptr); }
 
@@ -142,6 +150,7 @@ protected slots:
 
 private:
     static VideoProvider *s_instance;
+    static bool s_inline;
     Doc *m_doc;
     QHash<quint32, VideoWidget *> m_videoMap;
 };

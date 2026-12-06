@@ -13,6 +13,7 @@ Do **one** of these.
 
 1. Install qlcconsole: [Install](../../install.md).
 2. Open your `Lesson3-5-yourname.qlcc`. The sound op has a slower recording: every time is 10 seconds later after the Verse. Change them, and read the Run tab to check the order. Save it as `Lesson3-5-Home-yourname.qlcc` and bring it in.
+3. Put the list on a track under the song (Shows tab) and run **Rehearse…** from the Play chip's ▾ with your name. Call the song twice and save the better report as CSV to hand in.
 
 ## B. On paper (no computer, or a Chromebook without Linux)
 

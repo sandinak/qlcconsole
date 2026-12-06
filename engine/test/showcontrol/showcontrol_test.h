@@ -69,6 +69,13 @@ private slots:
     void runOffTheThreadExecutesDirectly();
     void wouldTakeStageMatchesExecute();
 
+    // Rehearse (board Q445; safety review of 6e55a0d51, should-fix 3).
+    /** A Rehearse hook takes a GO from a plugin's thread, and one cleared
+     *  while that GO is inside it lives until the GO returns */
+    void aRehearseHookOutlivesItsClearingOffTheThread();
+    /** The clock's own GOs go to the hook too; ALL OFF never does */
+    void theRehearseHookSeesTheClocksGosButNeverAllOff();
+
     // QLab out: what a GO sends on (exact bytes).
     void aGoSendsOscAndMscWithTheCueNumber();
     void aCueWithoutANumberIsLeftOutWhenOnlyNumberedAreSent();

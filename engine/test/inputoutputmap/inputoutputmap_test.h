@@ -199,6 +199,10 @@ private slots:
     /** Teaching mode holds network output until the teacher lets it through */
     void teachingHoldsNetworkOutput();
     void teachingHoldsUsbOutput();
+    /** Rehearse (Q445) holds real output as Teaching does, and its end
+     *  leaves every patch as it was: open ones open, a Teaching show's
+     *  still held for Teaching */
+    void rehearsalHoldsAndRestoresOutput();
     void heavyInputIsHandedOverOncePerUniversePerFrame();
     void unpatchingAUniverseKeepsTheOthersOutputSettings();
 

@@ -31,6 +31,10 @@
 #define KXMLTeachingLesson      QStringLiteral("Lesson")
 #define KXMLTeachingLink        QStringLiteral("Link")
 #define KXMLTeachingHandedOut   QStringLiteral("HandedOut")
+#define KXMLRehearseOnTime      QStringLiteral("RehearseOnTime")
+#define KXMLRehearseMissed      QStringLiteral("RehearseMissed")
+#define KXMLRehearseStandby     QStringLiteral("RehearseStandby")
+#define KXMLRehearseSpeak       QStringLiteral("RehearseSpeak")
 
 TeachingSettings::TeachingSettings(Doc *doc)
     : QObject(doc)
@@ -104,6 +108,26 @@ void TeachingSettings::setLesson(const QString &lesson, const QString &link)
     changed();
 }
 
+TeachingSettings::Rehearse TeachingSettings::Rehearse::bounded() const
+{
+    Rehearse r = *this;
+    r.onTimeMs = qBound(minOnTimeMs(), r.onTimeMs, maxOnTimeMs());
+    r.missedMs = qBound(r.onTimeMs, r.missedMs, maxMissedMs());
+    r.standbyMs = qBound(minStandbyMs(), r.standbyMs, maxStandbyMs());
+    return r;
+}
+
+void TeachingSettings::setRehearse(const Rehearse &rehearse)
+{
+    const Rehearse r = rehearse.bounded();
+    if (r == m_rehearse)
+        return;
+    m_rehearse = r;
+    if (m_doc != nullptr)
+        m_doc->setModified();
+    emit teachingChanged();
+}
+
 void TeachingSettings::setHandedOut(const QString &when)
 {
     if (when == m_handedOut)
@@ -133,8 +157,9 @@ QByteArray TeachingSettings::unpackSnapshot(const QByteArray &snapshot)
 void TeachingSettings::reset()
 {
     if (!m_enabled && !m_allowOutput && !m_allowShowControl && !m_holdInBlind && m_lesson.isEmpty() && m_link.isEmpty()
-        && m_handedOut.isEmpty() && m_snapshot.isEmpty() && m_unknown.isEmpty())
+        && m_handedOut.isEmpty() && m_snapshot.isEmpty() && m_unknown.isEmpty() && m_rehearse == Rehearse())
         return;
+    m_rehearse = Rehearse();
     m_enabled = false;
     m_allowOutput = false;
     m_allowShowControl = false;
@@ -158,11 +183,31 @@ void TeachingSettings::saveXML(QXmlStreamWriter *doc) const
     const QString handedOut = m_saveOverride != nullptr ? m_saveOverride->handedOut : m_handedOut;
     const QByteArray snapshot = m_saveOverride != nullptr ? m_saveOverride->snapshot : m_snapshot;
 
-    // Off: nothing written, so a non-Teaching show's file is what it was.
-    if (!enabled)
+    /* Off: nothing written, so a non-Teaching show's file is what it was
+       -- unless Rehearse's settings were changed, which are kept here in
+       any show (with no Enabled: an older build reads Teaching off). */
+    const Rehearse defaults;
+    if (!enabled && m_rehearse == defaults)
         return;
 
+    auto writeRehearse = [&]() {
+        if (m_rehearse.onTimeMs != defaults.onTimeMs)
+            doc->writeAttribute(KXMLRehearseOnTime, QString::number(m_rehearse.onTimeMs));
+        if (m_rehearse.missedMs != defaults.missedMs)
+            doc->writeAttribute(KXMLRehearseMissed, QString::number(m_rehearse.missedMs));
+        if (m_rehearse.standbyMs != defaults.standbyMs)
+            doc->writeAttribute(KXMLRehearseStandby, QString::number(m_rehearse.standbyMs));
+        if (m_rehearse.speak != defaults.speak)
+            doc->writeAttribute(KXMLRehearseSpeak, m_rehearse.speak ? QStringLiteral("1") : QStringLiteral("0"));
+    };
+
     doc->writeStartElement(KXMLQLCTeaching);
+    if (!enabled)
+    {
+        writeRehearse();
+        doc->writeEndElement();
+        return;
+    }
     doc->writeAttribute(KXMLTeachingEnabled, QStringLiteral("1"));
     if (allow)
         doc->writeAttribute(KXMLTeachingAllowOutput, QStringLiteral("1"));
@@ -177,6 +222,7 @@ void TeachingSettings::saveXML(QXmlStreamWriter *doc) const
         doc->writeAttribute(KXMLTeachingLink, link);
     if (!handedOut.isEmpty())
         doc->writeAttribute(KXMLTeachingHandedOut, handedOut);
+    writeRehearse();
     for (const QXmlStreamAttribute &a : m_unknown)
         doc->writeAttribute(a.qualifiedName().toString(), a.value().toString());
     if (!snapshot.isEmpty())
@@ -194,13 +240,24 @@ void TeachingSettings::loadXML(QXmlStreamReader &root)
     m_lesson = attrs.value(KXMLTeachingLesson).toString();
     m_link = attrs.value(KXMLTeachingLink).toString();
     m_handedOut = attrs.value(KXMLTeachingHandedOut).toString();
+    Rehearse r;
+    if (attrs.hasAttribute(KXMLRehearseOnTime))
+        r.onTimeMs = attrs.value(KXMLRehearseOnTime).toInt();
+    if (attrs.hasAttribute(KXMLRehearseMissed))
+        r.missedMs = attrs.value(KXMLRehearseMissed).toInt();
+    if (attrs.hasAttribute(KXMLRehearseStandby))
+        r.standbyMs = attrs.value(KXMLRehearseStandby).toInt();
+    if (attrs.hasAttribute(KXMLRehearseSpeak))
+        r.speak = attrs.value(KXMLRehearseSpeak) == QLatin1String("1");
+    m_rehearse = r.bounded();
     m_unknown.clear();
     for (const QXmlStreamAttribute &a : attrs)
     {
         const QString n = a.qualifiedName().toString();
         if (n != KXMLTeachingEnabled && n != KXMLTeachingAllowOutput && n != KXMLTeachingShowControl
             && n != KXMLTeachingBlindControl && n != KXMLTeachingLesson
-            && n != KXMLTeachingLink && n != KXMLTeachingHandedOut)
+            && n != KXMLTeachingLink && n != KXMLTeachingHandedOut && n != KXMLRehearseOnTime
+            && n != KXMLRehearseMissed && n != KXMLRehearseStandby && n != KXMLRehearseSpeak)
             m_unknown.append(a);
     }
     // The handout state, if this show came from one (text of the element)

@@ -111,6 +111,7 @@ void TimelineCues::attach(Show *show)
         from = qMin(from, m_pendingFrom);
     m_pendingShow.clear();
     m_clock->joinFrom(from);
+    m_clock->setTimelineShow(show);
     m_clock->setTimelineStamp(show->showStamp()->load(std::memory_order_relaxed));
     connectFeed(false);
 }

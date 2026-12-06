@@ -48,6 +48,8 @@
 #include <cmath>
 
 #include "showitem.h"
+#include "cuelistitem.h"
+#include "show.h"
 #include "audioitem.h"
 
 static const char *SM_FUNCTION_MIME = "application/x-qlcplus-functions";
@@ -454,6 +456,15 @@ void MultiTrackView::addSequence(Chaser *chaser, Track *track, ShowFunction *sf)
     ShowFunction *func = sf;
     if (func == NULL)
         func = track->createShowFunction(chaser->id());
+
+    // A cue-list clip: the list's cue times, not the chaser's steps.
+    if (func->cueTimes())
+    {
+        CueListItem *clip = new CueListItem(chaser, func, qobject_cast<Show *>(track->parent()));
+        connect(clip, &CueListItem::said, this, &MultiTrackView::itemSaid);
+        setItemCommonProperties(clip, func, trackNum);
+        return;
+    }
 
     SequenceItem *item = new SequenceItem(chaser, func);
     setItemCommonProperties(item, func, trackNum);

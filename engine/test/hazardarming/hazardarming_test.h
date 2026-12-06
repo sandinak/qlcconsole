@@ -48,6 +48,10 @@ private slots:
      *  safe the very next frame and stays cut for its cue (Spotter may
      *  resume off). The chip says READY, then the cut. */
     void aBurstFiresOnlyWhileHeld();
+    /** Rehearse (board Q445; safety review of 6e55a0d51, should-fix 5):
+     *  while the keeper is rehearsing nothing arms, a held Burst cue fires
+     *  nothing and no spotter is called; it ends disarmed */
+    void aRehearsalParksEveryHazard();
     /* Board Q402 A: the standby call, no tape-down, no time limit. */
     /** The call shows (chip, Run's text, the log) when the next cue fires
      *  a Burst; READY after a press; gone once its cue fires it. */

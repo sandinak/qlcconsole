@@ -85,6 +85,34 @@ public:
     QString link() const { return m_link; }
     void setLesson(const QString &lesson, const QString &link);
 
+    /** How Rehearse (board Q445) calls and scores the cues: kept with the
+     *  show beside Teaching's other settings, written (RehearseOnTime,
+     *  RehearseMissed, RehearseStandby, RehearseSpeak) only when changed
+     *  from the defaults, so a show that never changed them is
+     *  byte-for-byte what it was. They apply in any show, Teaching or not. */
+    struct Rehearse
+    {
+        int onTimeMs = 500;     //!< a GO within this of the cue's time is on time
+        int missedMs = 2000;    //!< no GO this long after: missed
+        int standbyMs = 5000;   //!< the Standby call comes this long before
+        bool speak = false;     //!< the calls are spoken too (the operator voice)
+        static constexpr int minOnTimeMs() { return 100; }
+        static constexpr int maxOnTimeMs() { return 3000; }
+        static constexpr int maxMissedMs() { return 10000; }
+        static constexpr int minStandbyMs() { return 1000; }
+        static constexpr int maxStandbyMs() { return 30000; }
+        bool operator==(const Rehearse &o) const
+        {
+            return onTimeMs == o.onTimeMs && missedMs == o.missedMs && standbyMs == o.standbyMs
+                   && speak == o.speak;
+        }
+        bool operator!=(const Rehearse &o) const { return !(*this == o); }
+        /** Each value inside its range, missed no shorter than on time */
+        Rehearse bounded() const;
+    };
+    Rehearse rehearse() const { return m_rehearse; }
+    void setRehearse(const Rehearse &rehearse);
+
     /** When Make Student Handout wrote the show (ISO date time), or empty. */
     QString handedOut() const { return m_handedOut; }
     void setHandedOut(const QString &when);
@@ -142,6 +170,7 @@ private:
     QString m_link;
     QString m_handedOut;
     QByteArray m_snapshot;
+    Rehearse m_rehearse;
     QXmlStreamAttributes m_unknown;
     const SaveOverride *m_saveOverride = nullptr;
 };

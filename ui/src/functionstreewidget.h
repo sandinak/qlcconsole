@@ -94,6 +94,18 @@ public:
     /** Whether @a function is listed, by visibility and the mode above. */
     bool isListed(const Function *function) const;
 
+    /** The Shows tab's side panel (TIMELINE_SHOWTREE.md P1): a "Show
+     *  Tree" group above the functions, with the Show Tree's productions
+     *  and their cue lists. A cue list's row is its chaser, so it drags
+     *  onto a track like any function (there it is a cue-list clip). The
+     *  group follows the tree as it changes. Call updateTree() after. */
+    void setShowTreeLists(bool enable);
+    bool showTreeLists() const { return m_showTreeLists; }
+    /** The "Show Tree" group's row (null: none). */
+    QTreeWidgetItem *showTreeGroup() const;
+    /** Whether @a item is in the Show Tree group (not a function's row). */
+    static bool isShowTreeRow(const QTreeWidgetItem *item);
+
     /** Order top-level TYPE categories by a fixed role rank (Show · Chaser ·
      *  Collection · RGB Matrix · EFX · Scene · …) instead of alphabetically.
      *  Off by default (classic A–Z); the Programming tab turns it on. */
@@ -192,6 +204,11 @@ private:
 private:
     Doc* m_doc;
     ShowTreeFunctions m_showTreeFunctions = ShowTreeStock;
+    /** setShowTreeLists() */
+    void addShowTreeLists();
+    QString showTreeSignature() const;
+    bool m_showTreeLists = false;
+    QString m_showTreeSig;
 
     /*********************************************************************
      * Tree folders
