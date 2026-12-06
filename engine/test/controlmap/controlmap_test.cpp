@@ -4639,6 +4639,8 @@ void ControlMap_Test::aSongPlaceInAFileIsKeptUnused()
    a trigger with one it doesn't) -- and saves back the same. */
 void ControlMap_Test::aSongPlaceInAFileLoadsLive()
 {
+    if (!ShowTree::songPlaces())
+        QSKIP("song places are off in this build (ShowTree::songPlaces())");
     QList<quint32> cues;
     const quint32 listId = songList(&cues);
     ShowTreeController *st = m_doc->showTree();
@@ -4787,6 +4789,8 @@ void ControlMap_Test::aCopiedSongHitIsAListHit()
    there, inside the hit's place -- the rule a cue's trigger has. */
 void ControlMap_Test::aHitsTriggerFollowsItsHitAcrossSongs()
 {
+    if (!ShowTree::songPlaces())
+        QSKIP("song places are off in this build (ShowTree::songPlaces())");
     QList<quint32> cues;
     quint32 prod = ShowTree::invalidId();
     const quint32 listId = songList(&cues, &prod);
@@ -4813,6 +4817,8 @@ void ControlMap_Test::aHitsTriggerFollowsItsHitAcrossSongs()
    changed by hand since keeps the place it was given. */
 void ControlMap_Test::anUndoPutsBackOnlyWhatItsStepMoved()
 {
+    if (!ShowTree::songPlaces())
+        QSKIP("song places are off in this build (ShowTree::songPlaces())");
     QList<quint32> cues;
     quint32 prod = ShowTree::invalidId();
     const quint32 listId = songList(&cues, &prod);
@@ -4853,6 +4859,8 @@ void ControlMap_Test::anUndoPutsBackOnlyWhatItsStepMoved()
    only by a cue that was in it, never by its number. */
 void ControlMap_Test::aSongIsFoundOnlyByItsOwnCues()
 {
+    if (!ShowTree::songPlaces())
+        QSKIP("song places are off in this build (ShowTree::songPlaces())");
     QList<quint32> cues;
     const quint32 listId = songList(&cues);
     ShowTreeController *st = m_doc->showTree();
@@ -4883,6 +4891,8 @@ void ControlMap_Test::aSongIsFoundOnlyByItsOwnCues()
    two at one place. */
 void ControlMap_Test::twoHeldTriggersReviveFirstOnly()
 {
+    if (!ShowTree::songPlaces())
+        QSKIP("song places are off in this build (ShowTree::songPlaces())");
     QList<quint32> cues;
     quint32 prod = ShowTree::invalidId();
     const quint32 listId = songList(&cues, &prod);
@@ -4916,6 +4926,8 @@ void ControlMap_Test::twoHeldTriggersReviveFirstOnly()
    again, every edit.) */
 void ControlMap_Test::aHeldHitTriggerWaitsForItsHitsPlace()
 {
+    if (!ShowTree::songPlaces())
+        QSKIP("song places are off in this build (ShowTree::songPlaces())");
     QList<quint32> cues;
     const quint32 listId = songList(&cues);
     ShowTreeController *st = m_doc->showTree();
@@ -4953,6 +4965,8 @@ void ControlMap_Test::aHeldHitTriggerWaitsForItsHitsPlace()
    place when its anchor comes back heading the same song. */
 void ControlMap_Test::aHeldTriggerNeverJoinsALiveOneByNumber()
 {
+    if (!ShowTree::songPlaces())
+        QSKIP("song places are off in this build (ShowTree::songPlaces())");
     QList<quint32> cues;
     const quint32 listId = songList(&cues);
     ShowTreeController *st = m_doc->showTree();
@@ -4996,6 +5010,8 @@ void ControlMap_Test::aHeldTriggerNeverJoinsALiveOneByNumber()
    changed by hand since: only one still where the Undo left it is moved. */
 void ControlMap_Test::aRedoLeavesAHandEditedTriggerAlone()
 {
+    if (!ShowTree::songPlaces())
+        QSKIP("song places are off in this build (ShowTree::songPlaces())");
     QList<quint32> cues;
     const quint32 listId = songList(&cues);
     ShowTreeController *st = m_doc->showTree();
