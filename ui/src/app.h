@@ -260,6 +260,13 @@ public:
      *  when the name doesn't say ("Show Tree: your cue lists, cues and
      *  hits"). What applyTabLabelMode() sets, so a test can ask for it. */
     QString tabToolTipText(const QString &label) const;
+    /** "<track> is in Build: its video won't reach the audience screen",
+     *  one per video track kept off it (Show::videoTracksOffScreen(), board
+     *  Q444 B), joined; empty when none */
+    QString videoTracksOffScreenText() const;
+    /** That, as the quiet line above the tabs, once per way into Operate
+     *  (the switch, Before the House Opens); nothing when it is empty */
+    void noticeVideoTracksOffScreen();
     /** A quiet line above the tabs: @p text, with a button @p buttonText
      *  running @p action when given; × puts it away. */
     void showViewNotice(const QString &text, const QString &buttonText = QString(),
@@ -1514,6 +1521,7 @@ private:
     /** Re-checks the show quietly a moment after it changes (Design only) */
     QTimer* m_reviewTimer = nullptr;
     bool m_teachingNoticeShown = false;     //!< the Operate notice, once per show
+    QString m_videoOffScreenWarned;         //!< said since the last Design
     bool m_teachingOperateAnswered = false; //!< "Operate in Teaching Mode", once per show
     bool m_unattendedOperate = false;       //!< slotModeOperate() from startInOperate()
     /** Before the House Opens was passed (Go to Operate) for this show this

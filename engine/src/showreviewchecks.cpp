@@ -57,6 +57,8 @@
 #include "efx.h"
 #include "efxfixture.h"
 #include "chaser.h"
+#include "show.h"
+#include "track.h"
 #include "monitorproperties.h"
 #include "fixturedefcheck.h"
 #include "qlcfixturemode.h"
@@ -1609,6 +1611,27 @@ static void file02(ReviewContext &ctx, QList<ReviewFinding> &out)
     }
 }
 
+static void file08(ReviewContext &ctx, QList<ReviewFinding> &out)
+{
+    // A video track left in Build or Train (Q444 B): fine while building,
+    // but in the show its picture never reaches the audience.
+    for (Function *f : ctx.doc()->functionsByType(Function::ShowType))
+    {
+        Show *show = qobject_cast<Show *>(f);
+        if (show == nullptr)
+            continue;
+        for (Track *t : show->videoTracksOffScreen())
+        {
+            const QString mode = Track::playModeName(t->playMode());
+            out << ReviewContext::make(QStringLiteral("FILE-08"), ReviewFinding::Warning,
+                tr("%1 is in %2: its video won't reach the audience screen (show '%3').")
+                    .arg(t->name(), mode, show->name()),
+                { QStringLiteral("show:%1/track:%2").arg(show->id()).arg(t->id()) },
+                mode.toUtf8(), QStringLiteral("function"), QVariantList() << show->id());
+        }
+    }
+}
+
 static void file07(ReviewContext &ctx, QList<ReviewFinding> &out)
 {
     // Only when this run knows the verdict: a Doc that never loaded the
@@ -2180,6 +2203,10 @@ QList<ShowReview::Check> ShowReviewChecks::showChecks()
         { QStringLiteral("FILE-07"), tr("Audio can't play"), S::Files,
           tr("The app's audio library didn't load, so no sound in the show can play: not WAV, "
              "not MP3. Reinstall the app; if it persists, report it."), file07 },
+        { QStringLiteral("FILE-08"), tr("Video kept off the audience screen"), S::Files,
+          tr("A video track in Build or Train plays its picture only in the Shows tab's Viewer, "
+             "for building and rehearsing. In the show nothing reaches the audience screen. Set the "
+             "track to Operate before the show, or accept it if the video is only for you."), file08 },
         { QStringLiteral("NAME-01"), tr("Names off the folder's pattern"), S::Naming,
           tr("When a folder's scenes are named SS-PP.II-Description, one that isn't is hard to "
              "find and sorts in the wrong place."), name01 },

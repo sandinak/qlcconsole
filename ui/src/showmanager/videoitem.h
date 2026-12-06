@@ -25,6 +25,7 @@
 #include <QAction>
 #include <QFont>
 
+#include "videofilmstrip.h"
 #include "showitem.h"
 #include "video.h"
 
@@ -59,7 +60,14 @@ public:
     /** Return a pointer to a Video Function associated to this item */
     Video *getVideo() const;
 
+    /** The thumbnails drawn along it (null: not built yet) */
+    FilmstripService::StripPtr filmstrip() const { return m_strip; }
+
 protected:
+    /** Over a filmstrip, the name is one line on its top band (@reimp) */
+    QRectF nameRect() const override;
+    bool nameSingleLine() const override;
+
     /** The screen and full screen (@reimp) */
     void addOwnEntries(QMenu *menu) override;
 
@@ -68,10 +76,13 @@ protected slots:
     void slotVideoDurationChanged(qint64);
     void slotScreenChanged();
     void slotFullscreenToggled(bool toggle);
+    void slotFilmstripReady(const QString &source);
 
 private:
     /** Calculate sequence width for paint() and boundingRect() */
     void calculateWidth();
+    /** Ask for the clip's filmstrip (built off the GUI thread, once) */
+    void requestFilmstrip();
 
 private:
     /** Reference to the actual Video Function */
@@ -79,6 +90,10 @@ private:
 
     /** Context menu actions */
     QAction *m_fullscreenAction;
+
+    /** The thumbnails along the clip */
+    FilmstripService::StripPtr m_strip;
+    QString m_stripSource;
 };
 
 /** @} */

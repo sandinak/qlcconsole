@@ -152,6 +152,10 @@ private:
     int videoClipCount() const;
     /** Any show of the document has a video clip on a track */
     bool docHasVideoClips() const;
+    /** The viewer follows the clips' outputs as they start and stop (a
+     *  Test play in Design, say): VideoProvider::outputChanged */
+    void linkVideoProvider();
+    QPointer<QObject> m_linkedVideoProvider;
     ViewerDock *m_viewerDock = nullptr;
     QSplitter *m_viewerSplit = nullptr;
     bool m_viewerShown = false;
@@ -628,6 +632,7 @@ private:
         bool    solo;
         bool    soloSafe;
         bool    holdLast;
+        int     playMode;
         int     priority;
         qreal   intensity;
         QList<SFSnapshot> funcs;

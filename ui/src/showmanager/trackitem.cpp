@@ -19,6 +19,7 @@
 
 
 #include <QGraphicsSceneMouseEvent>
+#include <QGraphicsSceneHoverEvent>
 #include <QGraphicsProxyWidget>
 #include <QGraphicsScene>
 #include <QApplication>
@@ -27,6 +28,7 @@
 #include <QMenu>
 #include <functional>
 #include "multitrackview.h"
+#include "videoprovider.h"
 
 #include "trackitem.h"
 #include "track.h"
@@ -73,6 +75,9 @@ TrackItem::TrackItem(Track *track, int number)
     // Starts at x=14, clear of the active-indicator bar at x:1-11 (was x=8,
     // which overlapped it) — same right edge as before (TRACK_WIDTH - 12).
     m_intensityRegion = new QRectF(14.0, 30.0, TRACK_WIDTH - 26.0, 9.0);
+    // The play mode picker of a video / audio track, right of Lock.
+    m_modeRegion = QRectF(101.0, 10.0, TRACK_WIDTH - 110.0, 16.0);
+    setAcceptHoverEvents(true);
 
     m_moveUp = new QAction(QIcon(":/up.png"), tr("Move Up"), this);
     connect(m_moveUp, SIGNAL(triggered()),
@@ -168,7 +173,8 @@ void TrackItem::mousePressEvent(QGraphicsSceneMouseEvent *event)
     // there must NOT start a reorder.
     const QPoint p = event->pos().toPoint();
     m_onButtonRow = m_soloRegion->contains(p) || m_muteRegion->contains(p) ||
-                    m_lockRegion->contains(p) || m_intensityRegion->contains(p);
+                    m_lockRegion->contains(p) || m_intensityRegion->contains(p) ||
+                    (m_hasMedia && m_modeRegion.contains(p));
     m_pressSceneY = event->scenePos().y();
     m_baseY = pos().y();
     m_dragging = false;
@@ -184,6 +190,16 @@ void TrackItem::mousePressEvent(QGraphicsSceneMouseEvent *event)
         update();
         emit itemIntensityChanged(m_track, lvl);
         emit itemClicked(this);
+        return;
+    }
+
+    if (m_hasMedia && m_track != NULL && m_modeRegion.contains(event->pos()))
+    {
+        emit itemClicked(this);
+        QMenu menu;
+        menu.setToolTipsVisible(true);
+        fillPlayModeMenu(&menu);
+        menu.exec(event->screenPos());
         return;
     }
 
@@ -295,6 +311,14 @@ void TrackItem::buildContextMenu(QMenu *menu)
         flag(menu, tr("Hold at End (stays up between cues)"), "holdLast", t->isHoldLast(),
              [t]() { t->setHoldLast(!t->isHoldLast()); });
 
+        if (m_hasMedia)
+        {
+            QMenu *mode = menu->addMenu(tr("Play Mode: %1").arg(playModeLabel(t->playMode())));
+            mode->setObjectName(QStringLiteral("playModeMenu"));
+            mode->setToolTipsVisible(true);
+            fillPlayModeMenu(mode);
+        }
+
         QMenu *prio = menu->addMenu(tr("Priority / Role"));
         flag(prio, tr("Background (yields to all)"), "prioBackground",
              t->priority() == Track::Background, [t]() { t->setPriority(Track::Background); });
@@ -347,7 +371,8 @@ void TrackItem::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event)
     // (mousePressEvent already toggled each one) — it must not also fall
     // through to itemDoubleClicked, which opens the track-rename dialog.
     if (m_muteRegion->contains(p) || m_soloRegion->contains(p) ||
-        m_lockRegion->contains(p) || m_intensityRegion->contains(p))
+        m_lockRegion->contains(p) || m_intensityRegion->contains(p) ||
+        (m_hasMedia && m_modeRegion.contains(p)))
         return;
 
     // Double-clicking the name area (below the buttons) renames inline;
@@ -487,8 +512,25 @@ void TrackItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option,
                           QString::number(int(lvl * 100 + 0.5)) + "%");
     }
 
+    // The play mode picker (a video / audio track's): Build, Train, Operate.
+    if (m_hasMedia && m_track != NULL)
+    {
+        const Track::PlayMode mode = m_track->playMode();
+        const QColor fill = mode == Track::PlayOperate ? QColor(200, 60, 50)
+                          : mode == Track::PlayTrain ? QColor(70, 120, 200)
+                                                     : QColor(129, 145, 160);
+        painter->setPen(QPen(QColor(48, 61, 72, 255), 1));
+        painter->setBrush(fill);
+        painter->drawRoundedRect(m_modeRegion, 3.0, 3.0);
+        QFont mf = m_btnFont;
+        mf.setPixelSize(9);
+        painter->setFont(mf);
+        painter->setPen(mode == Track::PlayBuild ? QColor(20, 20, 20) : QColor(255, 255, 255));
+        painter->drawText(m_modeRegion, Qt::AlignCenter, playModeLabel(mode));
+        painter->setFont(m_btnFont);
+    }
     // draw bound Scene indicator
-    if (m_track != NULL && m_track->getSceneID() != Function::invalidId())
+    else if (m_track != NULL && m_track->getSceneID() != Function::invalidId())
         painter->drawPixmap(TRACK_WIDTH - 33, 5, 24, 24, QIcon(":/scene.png").pixmap(24, 24));
 
     // Track name (hidden while the inline editor is open).
@@ -510,6 +552,78 @@ void TrackItem::slotTrackChanged(quint32 id)
 
     m_name = m_track->name();
     update();
+}
+
+void TrackItem::setHasMedia(bool has)
+{
+    if (m_hasMedia == has)
+        return;
+    m_hasMedia = has;
+    update();
+}
+
+QString TrackItem::playModeLabel(Track::PlayMode mode)
+{
+    switch (mode)
+    {
+        case Track::PlayTrain: return tr("Train");
+        case Track::PlayOperate: return tr("Operate");
+        case Track::PlayBuild:
+        default: return tr("Build");
+    }
+}
+
+QString TrackItem::playModeTip(Track::PlayMode mode)
+{
+    switch (mode)
+    {
+        case Track::PlayTrain:
+            return tr("Train: plays here and calls the cues (Rehearse)");
+        case Track::PlayOperate:
+            return tr("Operate: video goes to the audience screen set on the clip");
+        case Track::PlayBuild:
+        default:
+            return tr("Build: video plays only in the Viewer, never the audience screen");
+    }
+}
+
+void TrackItem::fillPlayModeMenu(QMenu *menu)
+{
+    if (m_track == NULL)
+        return;
+    static const Track::PlayMode modes[] = { Track::PlayBuild, Track::PlayTrain, Track::PlayOperate };
+    static const char *names[] = { "playModeBuild", "playModeTrain", "playModeOperate" };
+    for (int i = 0; i < 3; ++i)
+    {
+        const Track::PlayMode m = modes[i];
+        QAction *a = menu->addAction(playModeLabel(m));
+        a->setObjectName(QLatin1String(names[i]));
+        a->setCheckable(true);
+        a->setChecked(m_track->playMode() == m);
+        a->setToolTip(playModeTip(m));
+        connect(a, &QAction::triggered, this, [this, m]() { setPlayMode(m); });
+    }
+}
+
+void TrackItem::setPlayMode(Track::PlayMode mode)
+{
+    if (m_track == NULL || m_track->playMode() == mode)
+        return;
+    m_track->setPlayMode(mode);
+    // A clip of it playing now goes where the mode says.
+    if (VideoProvider::instance() != NULL)
+        VideoProvider::instance()->reroute();
+    update();
+    emit itemPropertiesChanged(m_track);
+}
+
+void TrackItem::hoverMoveEvent(QGraphicsSceneHoverEvent *event)
+{
+    if (m_hasMedia && m_track != NULL && m_modeRegion.contains(event->pos()))
+        setToolTip(tr("Play mode -- %1").arg(playModeTip(m_track->playMode())));
+    else
+        setToolTip(QString());
+    QGraphicsItem::hoverMoveEvent(event);
 }
 
 void TrackItem::slotMoveUpClicked()

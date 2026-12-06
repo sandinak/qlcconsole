@@ -1408,6 +1408,7 @@ ShowManager::TimelineSnapshot ShowManager::captureSnapshot() const
         ts.solo = track->isSolo();
         ts.soloSafe = track->isSoloSafe();
         ts.holdLast = track->isHoldLast();
+        ts.playMode = int(track->playMode());
         ts.priority = int(track->priority());
         ts.intensity = track->intensity();
         foreach (ShowFunction *sf, track->showFunctions())
@@ -1477,6 +1478,7 @@ void ShowManager::restoreSnapshot(const TimelineSnapshot &snap)
         track->setSolo(ts.solo);
         track->setSoloSafe(ts.soloSafe);
         track->setHoldLast(ts.holdLast);
+        track->setPlayMode(Track::PlayMode(ts.playMode));
         track->setPriority(Track::Priority(ts.priority));
         track->setIntensity(ts.intensity);
         m_show->addTrack(track);
@@ -2369,6 +2371,7 @@ void ShowManager::duplicateTrack(Track *track)
     copy->setName(tr("%1 copy").arg(track->name()));
     copy->setColor(track->color());
     copy->setHoldLast(track->isHoldLast());
+    copy->setPlayMode(track->playMode());
     copy->setSoloSafe(track->isSoloSafe());
     copy->setPriority(track->priority());
     copy->setIntensity(track->intensity());
@@ -5201,12 +5204,47 @@ void ShowManager::showInViewer(ShowFunction *sf)
         m_viewerDock->floatingWindow()->raise();
 }
 
+void ShowManager::linkVideoProvider()
+{
+    VideoProvider *vp = VideoProvider::instance();
+    if (vp == nullptr || m_linkedVideoProvider.data() == vp)
+        return;
+    m_linkedVideoProvider = vp;
+    connect(vp, &VideoProvider::outputChanged, this, [this](quint32) { updateViewer(); });
+}
+
 void ShowManager::updateViewer(qint64 ms)
 {
+    linkVideoProvider();
     if (m_viewerDock == nullptr || !m_viewerShown)
         return;
     VideoViewer *viewer = m_viewerDock->viewer();
     const quint32 at = ms >= 0 ? quint32(ms) : m_showview->getTimeFromCursor();
+
+    /* The show stopped and a clip of it playing on its own (a Test play in
+       Design, which never opens a window): the viewer shows that. */
+    const bool showPlaying = m_show != NULL && !m_show->stopped() && !m_show->isPaused();
+    if (!showPlaying && m_show != NULL && VideoProvider::instance() != nullptr)
+    {
+        for (quint32 id : VideoProvider::instance()->playingIds())
+        {
+            Video *v = qobject_cast<Video *>(m_doc->function(id));
+            QVideoSink *output = VideoProvider::outputSink(id);
+            if (v == NULL || output == nullptr || !v->isRunning())
+                continue;
+            bool onShow = false;
+            for (Track *t : m_show->tracks())
+                for (ShowFunction *sf : t->showFunctions())
+                    if (sf->functionID() == id)
+                        onShow = true;
+            if (!onShow)
+                continue;
+            m_viewerDock->setTitle(tr("Viewer: %1 (Test)").arg(v->name()));
+            viewer->setMessage(tr("No video under the playhead"));
+            viewer->follow(output);
+            return;
+        }
+    }
 
     QList<QPair<Track *, ShowFunction *> > here = videosAt(at);
     if (here.isEmpty())
@@ -5256,8 +5294,7 @@ void ShowManager::updateViewer(qint64 ms)
        opening (the last picture stays till its first frame). Stopped,
        paused or dragged: its frame here, decoded by the viewer. */
     // stopped(), not isRunning(): started counts, before its first tick.
-    const bool playing = m_show != NULL && !m_show->stopped() && !m_show->isPaused();
-    if (playing)
+    if (showPlaying)
     {
         QVideoSink *output = video->isRunning() ? VideoProvider::outputSink(video->id()) : nullptr;
         if (output != nullptr)

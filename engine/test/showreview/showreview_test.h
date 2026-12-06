@@ -82,6 +82,8 @@ private slots:
     void file01();
     void file02();
     void file07();
+    /** FILE-08: a video track in Build or Train (Q444 B) */
+    void file08();
     void name01();
     void name02();
     void pal01();

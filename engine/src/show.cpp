@@ -420,6 +420,28 @@ QList <Track*> Show::tracks() const
     return m_tracks.values();
 }
 
+QList<Track *> Show::videoTracksOffScreen() const
+{
+    QList<Track *> out;
+    if (doc() == NULL)
+        return out;
+    for (Track *t : tracks())
+    {
+        if (t->playsToScreen())
+            continue;
+        for (ShowFunction *sf : t->showFunctions())
+        {
+            Function *f = doc()->function(sf->functionID());
+            if (f != NULL && f->type() == Function::VideoType)
+            {
+                out << t;
+                break;
+            }
+        }
+    }
+    return out;
+}
+
 void Show::setTrackIntensity(quint32 trackId, qreal fraction)
 {
     Track *track = this->track(trackId);   // locked lookup

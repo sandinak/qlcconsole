@@ -318,6 +318,7 @@ add_library(${module_name}
     showmanager/trackitem.cpp showmanager/trackitem.h
     showmanager/transportclick.cpp showmanager/transportclick.h
     showmanager/videoitem.cpp showmanager/videoitem.h
+    showmanager/videofilmstrip.cpp showmanager/videofilmstrip.h
     showstatus.cpp showstatus.h
     systemtuning.cpp systemtuninghost.cpp systemtuning.h
     systemtuningpage.cpp systemtuningpage.h
