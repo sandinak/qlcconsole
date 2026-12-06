@@ -93,6 +93,7 @@ QLCPalette *QLCPalette::createCopy()
     copy->setPersistent(this->persistent());
     copy->setEffectPreset(this->effectPreset());
     copy->setWledEffect(this->wledEffect());
+    copy->setEffectForkOf(this->effectForkOf());
     copy->setEffectInputBindings(this->effectInputBindings());
     for (auto it = m_effectPaletteBindings.constBegin();
          it != m_effectPaletteBindings.constEnd(); ++it)
@@ -1851,6 +1852,12 @@ bool QLCPalette::loadXML(QXmlStreamReader &doc)
                 m_effectPreset = doc.readElementText();
             else if (doc.name() == QLatin1String("WledEffect"))
                 m_wledEffect = doc.readElementText();
+            else if (doc.name() == QLatin1String("EffectForkOf"))
+            {
+                bool ok = false;
+                const quint32 id = doc.readElementText().toUInt(&ok);
+                m_effectForkOf = ok ? id : 0xFFFFFFFF;
+            }
             else if (doc.name() == QLatin1String("EffectInputBinding"))
             {
                 QString slot   = doc.attributes().value("slot").toString();
@@ -2095,6 +2102,13 @@ bool QLCPalette::saveXML(QXmlStreamWriter *doc)
             // Run ON WLED fixtures by the device (see wledEffect()).
             doc->writeStartElement("WledEffect");
             doc->writeCharacters(m_wledEffect);
+            doc->writeEndElement();
+        }
+        if (m_effectForkOf != 0xFFFFFFFF)
+        {
+            // The palette it was forked from (a one-off for one cue).
+            doc->writeStartElement("EffectForkOf");
+            doc->writeCharacters(QString::number(m_effectForkOf));
             doc->writeEndElement();
         }
         for (auto it = m_effectInputBindings.constBegin();

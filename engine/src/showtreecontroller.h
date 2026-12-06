@@ -1472,6 +1472,11 @@ public:
     /** The same for several one-offs at once (a row's colours 1, 2...):
      *  one undo step. */
     bool makeReusable(const QList<quint32> &paletteIds);
+    /** The name an effect one-off gets when it is made reusable: the
+     *  effect and the group it runs on, "Fire Spread Lanterns" (not the
+     *  one-off's "Fire Spread · 2.0.2 Ahhs Lanterns", nor "Effect (2)"),
+     *  never one another effect palette has. Empty: not an effect. */
+    QString suggestEffectName(quint32 paletteId) const;
 
     /** A named palette of @a type that plays exactly @a values (a Dimmer
      *  level 0..255, a Colour string), to reuse instead of making another

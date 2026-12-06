@@ -77,6 +77,10 @@ public:
     static QList<EffectScript::ParamDef> scriptParams(const QString &path);
     /** The fixture kinds the script at @p path is for (effect.fixtureTypes). */
     static QStringList scriptFixtureTypes(const QString &path);
+    /** Whether the script at @p path spreads out from the look's Aim target
+     *  (`effect.targetDistance`: Fire Spread, Spell Spread): the layer page
+     *  offers "Starts from" for it. */
+    static bool scriptStartsFromTarget(const QString &path);
 
     /** "based on Fire", and "· 2 changes" when there are some. */
     static QString basedOnLine(const QString &base, int changes);

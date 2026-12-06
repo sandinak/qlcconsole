@@ -2312,7 +2312,8 @@ void LookEditor_Test::frontAndBehindSwatchesEditTheColourLooksUnder()
     QVERIFY2(front != nullptr && behind != nullptr, "no Front / Behind swatches");
     QComboBox *colours = ed.findChild<QComboBox *>("effectParam_colours");
     QVERIFY(colours != nullptr);
-    QVERIFY2(!front->isVisibleTo(&ed), "swatches shown with Colours: Fire");
+    // Shown whichever way Colours is set: no hunting for Front and Behind.
+    QVERIFY2(front->isVisibleTo(&ed) && behind->isVisibleTo(&ed), "swatches hidden with Colours: Fire");
     colours->setCurrentIndex(1);
     QVERIFY(front->isVisibleTo(&ed) && behind->isVisibleTo(&ed));
 
@@ -2366,6 +2367,30 @@ void LookEditor_Test::frontAndBehindSwatchesEditTheColourLooksUnder()
     QVERIFY(doc.paletteOps()->redo());
     QCOMPARE(colourLooksUnder(doc, scene, look->id()).size(), 1);
     QCOMPARE(doc.palette(colourLooksUnder(doc, scene, look->id()).at(0))->colorValue(), QColor("#00ff00"));
+}
+
+/* A Front colour picked while Colours is still Fire puts it on Front and
+   Behind: the colour shows, with no second trip to the Colours list. */
+void LookEditor_Test::aSwatchPickedOnFireSwitchesToFrontAndBehind()
+{
+    Doc doc(this);
+    QLCPalette *look = aFireSpread(doc);
+    QVERIFY(look != nullptr);
+    Scene *scene = new Scene(&doc);
+    QVERIFY(doc.addFunction(scene));
+    scene->addPalette(look->id());
+    LookEditor ed(&doc);
+    ed.setContextScene(scene);
+    ed.setPalette(look->id());
+    QComboBox *colours = ed.findChild<QComboBox *>("effectParam_colours");
+    QPushButton *front = ed.findChild<QPushButton *>("effectColourFront");
+    QVERIFY(colours != nullptr && front != nullptr);
+    QCOMPARE(colours->currentIndex(), 0);
+    QVERIFY(front->isVisibleTo(&ed));
+    clickAndPick(front, QColor("#8000ff"));
+    QCOMPARE(colourLooksUnder(doc, scene, look->id()).size(), 1);
+    QCOMPARE(colours->currentIndex(), 1);
+    QCOMPARE(look->effectParamValues().value("colours"), 1.0);
 }
 
 /* The block of one effect's settings is a shade off its surroundings. */

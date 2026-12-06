@@ -108,6 +108,7 @@ private slots:
      *  Colour looks under the effect: empty "+" with none, picking makes the
      *  look under the effect (front first), undo removes it. */
     void frontAndBehindSwatchesEditTheColourLooksUnder();
+    void aSwatchPickedOnFireSwitchesToFrontAndBehind();
     /** One effect's block of settings has a faint tint of its own, in light
      *  and dark themes, alternating from one effect to the next. */
     void anEffectsSettingsHaveATintOfTheirOwn();

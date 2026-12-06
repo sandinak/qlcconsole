@@ -102,6 +102,7 @@
 #include "linespread.h"
 #include "effectdesigner.h"
 #include "effectrows.h"
+#include "effectparamslider.h"
 #include "effectorigin.h"
 #include "lengthspinbox.h"
 #include "speedspinbox.h"
@@ -6254,6 +6255,7 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
                 reuse->setToolTip(tr("Keep this value as a palette (named as the show's are, e.g. \"%1\"), "
                                      "so it can be reused and adjusted everywhere at once")
                                   .arg(m_doc->palette(oneOffs.first()) == nullptr ? QString()
+                                       : isEffectKey(key) ? m_st->suggestEffectName(oneOffs.first())
                                        : m_st->suggestPaletteName(m_doc->palette(oneOffs.first())->type(),
                                                                   m_doc->palette(oneOffs.first())->values())));
                 connect(reuse, &QLabel::linkActivated, this, [this, oneOffs]() {
@@ -6497,11 +6499,30 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
         return row;
     const QBrush grey = palette().brush(QPalette::Disabled, QPalette::Text);
     const QList<Target> span = m_st->spanMembers(cueId, rl.target, key);
+    const QLCPalette *fx = EffectRows::effectPalette(m_doc, v.look);
+    const quint32 fxId = fx == nullptr ? QLCPalette::invalidId() : fx->id();
     for (const EffectRows::Row &r : EffectRows::rows(m_doc, rl, key, v, originText(list, v), span))
     {
         QLabel *label = new QLabel(r.label, m_rowsHost);
         AttributeSections::makeChild(label);        // the effect's children, inset under it
         label->setWordWrap(true);       // a long name wraps; it never runs off the edge
+        label->setToolTip(r.tip);
+
+        // Where a change goes, a fork's way back, Fire Spread's colours and
+        // its starting point: a control of their own across the row.
+        if (QWidget *control = effectRowControl(r, cueId, layerId, target, key))
+        {
+            m_rows->addWidget(label, row, 0);
+            m_rows->addWidget(control, row, 1, 1, 4);
+            const QString shown = r.id == QLatin1String("scope")
+                                  ? (effectScope(fxId) == EffectRows::Everywhere ? tr("Everywhere") : tr("This cue"))
+                                  : r.text;
+            m_rowText << QStringLiteral("%1 | %2 | %3").arg(r.label, shown,
+                                                            r.id == QLatin1String("scope") ? r.text : r.origin);
+            ++row;
+            continue;
+        }
+
         ClickableLabel *value = new ClickableLabel(r.origin.isEmpty() ? r.text : QStringLiteral("%1 — %2").arg(r.text, r.origin),
                                    m_rowsHost);
         value->setObjectName(QStringLiteral("stRow:%1/%2").arg(key, r.id));
@@ -6524,7 +6545,6 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
         value->setTextFormat(Qt::PlainText);
         value->setWordWrap(true);
         value->setToolTip(r.tip);
-        label->setToolTip(r.tip);
         if (r.inherited)
         {
             QPalette pal = value->palette();
@@ -6542,13 +6562,66 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
             value->setText(QStringLiteral("%1 — %2").arg(r.text, r.inactive));
         }
         m_rows->addWidget(label, row, 0);
-        m_rows->addWidget(value, row, 1, 1, r.editable ? 3 : 4);
+
+        /* A setting is set right on its row, live, as in the designer: a
+           slider for a number (the effect follows the handle; let go and it
+           is kept, in the scope above), a list for a choice. */
+        QWidget *cell = value;
+        if (r.editable && fxId != QLCPalette::invalidId())
+        {
+            const EffectScript::ParamDef def = r.def;
+            QWidget *live = nullptr;
+            if (!def.enumValues.isEmpty())
+            {
+                QComboBox *combo = new QComboBox(m_rowsHost);
+                combo->addItems(def.enumValues);
+                combo->setCurrentIndex(qBound(0, int(std::lround(r.value)), int(def.enumValues.size()) - 1));
+                combo->setToolTip(r.tip);
+                connect(combo, QOverload<int>::of(&QComboBox::activated), this,
+                        [this, cueId, layerId, target, key, def](int i) {
+                    // after the click: the change rebuilds these rows
+                    QTimer::singleShot(0, this, [this, cueId, layerId, target, key, def, i]() {
+                        setEffectParam(cueId, layerId, key, def.name, i, target);
+                    });
+                });
+                live = combo;
+                // The list says the value; the text beside it where it is from.
+                if (r.inactive.isEmpty())
+                    value->setText(r.origin);
+            }
+            else if (def.max > def.min)
+            {
+                QPointer<QLabel> shownAt(value);
+                live = new EffectParamSlider(m_doc, fxId, def, r.value,
+                    [this, cueId, layerId, target, key, def](double d) {
+                        setEffectParam(cueId, layerId, key, def.name, d, target);
+                    },
+                    [shownAt, def](double d) {
+                        if (shownAt != nullptr)
+                            shownAt->setText(EffectRows::valueText(def, d));
+                    }, m_rowsHost);
+                live->setToolTip(r.tip);
+            }
+            if (live != nullptr)
+            {
+                live->setObjectName(QStringLiteral("stLive:%1/%2").arg(key, r.id));
+                live->setEnabled(r.inactive.isEmpty());
+                cell = new QWidget(m_rowsHost);
+                QHBoxLayout *h = new QHBoxLayout(cell);
+                h->setContentsMargins(0, 0, 0, 0);
+                live->setParent(cell);
+                value->setParent(cell);
+                h->addWidget(live, 2);
+                h->addWidget(value, 3);
+            }
+        }
+        m_rows->addWidget(cell, row, 1, 1, r.editable ? 3 : 4);
         if (r.editable)
         {
             QToolButton *more = new QToolButton(m_rowsHost);
             more->setObjectName(QStringLiteral("stMore:%1/%2").arg(key, r.id));
             more->setText(QStringLiteral("⋯"));
-            more->setToolTip(tr("Set %1 here (it becomes this cue's own)").arg(r.label));
+            more->setToolTip(tr("Set %1 here: a value, a typed value, or back to its default").arg(r.label));
             const EffectScript::ParamDef def = r.def;
             const double now = r.value;
             connect(more, &QToolButton::clicked, this, [this, cueId, layerId, target, key, def, now, more]() {
@@ -6566,6 +6639,178 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
     return row;
 }
 
+EffectRows::Scope ShowTreeView::effectScope(quint32 paletteId) const
+{
+    return m_effectEverywhere.contains(paletteId) && !m_st->isInlinePalette(paletteId)
+           ? EffectRows::Everywhere : EffectRows::ThisCue;
+}
+
+QWidget *ShowTreeView::effectRowControl(const EffectRows::Row &r, quint32 cueId, quint32 layerId,
+                                        const Target &target, const QString &key)
+{
+    if (r.id == QLatin1String("scope"))
+    {
+        /* This cue (the default: a shared palette is forked for this cue) or
+           Everywhere (the palette itself): what a change below does. */
+        const quint32 pid = r.palettes.value(0, QLCPalette::invalidId());
+        QWidget *cell = new QWidget(m_rowsHost);
+        QHBoxLayout *h = new QHBoxLayout(cell);
+        h->setContentsMargins(0, 0, 0, 0);
+        QToolButton *here = new QToolButton(cell), *all = new QToolButton(cell);
+        here->setObjectName(QStringLiteral("stEffectScope:%1/thisCue").arg(key));
+        all->setObjectName(QStringLiteral("stEffectScope:%1/everywhere").arg(key));
+        here->setText(tr("This cue"));
+        all->setText(tr("Everywhere"));
+        here->setToolTip(r.tip);
+        all->setToolTip(r.tip);
+        for (QToolButton *b : { here, all })
+        {
+            b->setCheckable(true);
+            b->setAutoExclusive(true);
+            h->addWidget(b);
+        }
+        (effectScope(pid) == EffectRows::Everywhere ? all : here)->setChecked(true);
+        QLabel *uses = new QLabel(r.text, cell);
+        uses->setObjectName(QStringLiteral("stEffectScopeUses:%1").arg(key));
+        uses->setWordWrap(true);
+        uses->setToolTip(r.tip);
+        h->addWidget(uses, 1);
+        connect(all, &QToolButton::toggled, this, [this, pid](bool on) {
+            if (on)
+                m_effectEverywhere.insert(pid);
+            else
+                m_effectEverywhere.remove(pid);
+            // The rows' text says it (attributeRows); nothing else changes.
+            for (QString &line : m_rowText)
+                if (line.startsWith(tr("Changes") + QStringLiteral(" | ")))
+                    line = QStringLiteral("%1 | %2 | %3").arg(tr("Changes"), on ? tr("Everywhere") : tr("This cue"),
+                                                              line.section(QStringLiteral(" | "), 2));
+        });
+        return cell;
+    }
+    if (r.id == QLatin1String("fork"))
+    {
+        const QLCPalette *src = m_doc->palette(r.palettes.value(0, QLCPalette::invalidId()));
+        if (src == nullptr)
+            return nullptr;
+        QLabel *fold = new QLabel(QStringLiteral("%1 · <a href=\"fold\">%2</a>")
+                                  .arg(r.text.toHtmlEscaped(), tr("Fold back into “%1”").arg(src->name()).toHtmlEscaped()),
+                                  m_rowsHost);
+        fold->setObjectName(QStringLiteral("stEffectFoldBack:%1").arg(key));
+        fold->setTextFormat(Qt::RichText);
+        fold->setWordWrap(true);
+        fold->setToolTip(r.tip);
+        connect(fold, &QLabel::linkActivated, this, [this, cueId, layerId, target, key]() {
+            // after the click: folding back rebuilds these rows
+            QTimer::singleShot(0, this, [this, cueId, layerId, target, key]() {
+                EffectRows::foldBack(m_doc, cueId, layerId, layerId == invalidId() ? target : Target(), key);
+            });
+        });
+        return fold;
+    }
+    if (r.id == QLatin1String("frontBehind"))
+    {
+        /* Fire Spread's Front and Behind, always here: a swatch each, the
+           colour picked in the docked picker, seeded with what plays. */
+        QWidget *cell = new QWidget(m_rowsHost);
+        QHBoxLayout *h = new QHBoxLayout(cell);
+        h->setContentsMargins(0, 0, 0, 0);
+        for (int i = 0; i < 2; ++i)
+        {
+            const QLCPalette *c = m_doc->palette(r.palettes.value(i, QLCPalette::invalidId()));
+            const QColor colour = c == nullptr ? QColor() : c->colorValue();
+            QPushButton *b = new QPushButton(cell);
+            b->setObjectName(i == 0 ? QStringLiteral("stEffectFront:%1").arg(key)
+                                    : QStringLiteral("stEffectBehind:%1").arg(key));
+            const QString name = i == 0 ? tr("Front") : tr("Behind");
+            if (colour.isValid())
+            {
+                QPixmap pm(16, 16);
+                pm.fill(colour);
+                b->setIcon(QIcon(pm));
+                b->setText(QStringLiteral("%1: %2").arg(name, c->name()));
+            }
+            else
+                b->setText(QStringLiteral("+ ") + name);
+            b->setProperty("colour", colour.isValid() ? colour.name() : QString());
+            b->setEnabled(i == 0 || !r.palettes.isEmpty());
+            b->setToolTip(r.tip + (r.fromLayer ? QStringLiteral(" ")
+                                   + tr("These are the layer's Colour now: picking one gives the effect its own.")
+                                   : QString()));
+            connect(b, &QPushButton::clicked, this, [this, cueId, layerId, target, key, i, colour, name]() {
+                QColorDialog *picker = new QColorDialog(colour.isValid() ? colour : QColor(Qt::red));
+                picker->setObjectName("stPickerEffectColour");
+                picker->setWindowFlags(Qt::Widget);
+                picker->setOptions(QColorDialog::NoButtons | QColorDialog::DontUseNativeDialog);
+                openDockedPicker(tr("%1 colour").arg(name), picker, picker,
+                                 [this, cueId, layerId, target, key, i, picker]() {
+                    const QColor c = picker->currentColor();
+                    const QLCPalette *fx = EffectRows::playing(m_doc, cueId, layerId,
+                                                               layerId == invalidId() ? target : Target(), key);
+                    EffectRows::setFrontBehind(m_doc, cueId, layerId, layerId == invalidId() ? target : Target(),
+                                               key, i, c,
+                                               effectScope(fx == nullptr ? QLCPalette::invalidId() : fx->id()));
+                });
+            });
+            h->addWidget(b);
+        }
+        if (r.fromLayer)
+        {
+            QLabel *from = new QLabel(tr("the layer's Colour"), cell);
+            QFont f = from->font();
+            f.setItalic(true);
+            from->setFont(f);
+            h->addWidget(from);
+        }
+        h->addStretch(1);
+        return cell;
+    }
+    if (r.id == QLatin1String("startsFrom"))
+    {
+        /* The point it spreads from: the layer's Aim target, picked here. */
+        QWidget *cell = new QWidget(m_rowsHost);
+        QHBoxLayout *h = new QHBoxLayout(cell);
+        h->setContentsMargins(0, 0, 0, 0);
+        QComboBox *combo = new QComboBox(cell);
+        combo->setObjectName(QStringLiteral("stEffectStartsFrom:%1").arg(key));
+        combo->addItem(tr("Centre stage"), QVariant::fromValue(quint32(invalidId())));
+        QList<const StageTarget *> targets;
+        if (const MonitorProperties *mp = m_doc->monitorProperties())
+            for (const StageTarget *t : mp->stageTargets())
+                if (!t->name().isEmpty())
+                    targets << t;
+        std::sort(targets.begin(), targets.end(), [](const StageTarget *a, const StageTarget *b) {
+            return a->name().compare(b->name(), Qt::CaseInsensitive) < 0;
+        });
+        for (const StageTarget *t : targets)
+            combo->addItem(t->name(), QVariant::fromValue(t->id()));
+        const int at = combo->findData(QVariant::fromValue(r.targetId));
+        combo->setCurrentIndex(at < 0 ? 0 : at);
+        combo->setToolTip(targets.isEmpty()
+                          ? r.tip + QStringLiteral(" ") + tr("No targets yet: Lighting Studio ▸ Add ▸ Add Target.")
+                          : r.tip);
+        connect(combo, QOverload<int>::of(&QComboBox::activated), this,
+                [this, cueId, layerId, target, combo](int i) {
+            const quint32 tid = combo->itemData(i).value<quint32>();
+            QTimer::singleShot(0, this, [this, cueId, layerId, target, tid]() {
+                EffectRows::setStartsFrom(m_doc, cueId, layerId, layerId == invalidId() ? target : Target(), tid);
+            });
+        });
+        h->addWidget(combo);
+        if (!r.origin.isEmpty())
+        {
+            QLabel *from = new QLabel(r.origin, cell);
+            QFont f = from->font();
+            f.setItalic(true);
+            from->setFont(f);
+            h->addWidget(from);
+        }
+        h->addStretch(1);
+        return cell;
+    }
+    return nullptr;
+}
+
 void ShowTreeView::showRunsMenu(const QList<quint32> &palettes, QWidget *anchor)
 {
     QMenu staging(this);
@@ -6578,15 +6823,19 @@ void ShowTreeView::showRunsMenu(const QList<quint32> &palettes, QWidget *anchor)
 bool ShowTreeView::setEffectParam(quint32 cueId, quint32 layerId, const QString &effectKey, const QString &param,
                                   double value, const Target &target)
 {
-    return EffectRows::setParam(m_doc, cueId, layerId, layerId == invalidId() ? target : Target(), effectKey,
-                                param, value);
+    const Target t = layerId == invalidId() ? target : Target();
+    const QLCPalette *fx = EffectRows::playing(m_doc, cueId, layerId, t, effectKey);
+    return EffectRows::setParam(m_doc, cueId, layerId, t, effectKey, param, value, false,
+                                effectScope(fx == nullptr ? QLCPalette::invalidId() : fx->id()));
 }
 
 bool ShowTreeView::clearEffectParam(quint32 cueId, quint32 layerId, const QString &effectKey, const QString &param,
                                     const Target &target)
 {
-    return EffectRows::setParam(m_doc, cueId, layerId, layerId == invalidId() ? target : Target(), effectKey,
-                                param, 0.0, true);
+    const Target t = layerId == invalidId() ? target : Target();
+    const QLCPalette *fx = EffectRows::playing(m_doc, cueId, layerId, t, effectKey);
+    return EffectRows::setParam(m_doc, cueId, layerId, t, effectKey, param, 0.0, true,
+                                effectScope(fx == nullptr ? QLCPalette::invalidId() : fx->id()));
 }
 
 void ShowTreeView::effectParamMenu(QMenu *menu, quint32 cueId, quint32 layerId, const Target &target,
@@ -12161,8 +12410,11 @@ void ShowTreeView::makePaletteReusable(quint32 id)
         return;
     bool ok = false;
     // Named as the show's palettes of that type are, to start with.
+    // An effect by what it is and where it runs ("Fire Spread Lanterns").
+    const QString suggested = p->type() == QLCPalette::Effect ? m_st->suggestEffectName(id)
+                                                              : m_st->suggestPaletteName(p->type(), p->values());
     const QString n = QInputDialog::getText(this, tr("Make Reusable"), tr("Name"), QLineEdit::Normal,
-                                            m_st->suggestPaletteName(p->type(), p->values()), &ok);
+                                            suggested, &ok);
     if (!ok || n.trimmed().isEmpty())
         return;
     const QString folder = m_st->suggestPaletteFolder(p->type());
@@ -12554,7 +12806,15 @@ void ShowTreeView::updateUsedBy(quint32 paletteId)
         m_lookEditor->setUsedBy(QString());
         return;
     }
-    const QString summary = UsedBy::paletteSummary(m_doc, paletteId);
+    QString summary = UsedBy::paletteSummary(m_doc, paletteId);
+    // Cues that changed a setting for themselves play a fork of it, which
+    // an edit here doesn't reach: said, and listed under "which".
+    const int forks = EffectRows::forksOf(m_doc, paletteId).count();
+    if (forks > 0)
+    {
+        const QString own = forks == 1 ? tr("1 cue with its own copy") : tr("%1 cues with their own copy").arg(forks);
+        summary = summary.isEmpty() ? own : QStringLiteral("%1 · %2").arg(summary, own);
+    }
     m_lookEditor->setUsedBy(summary.isEmpty()
                             ? tr("Used by: nothing yet")
                             : tr("Used by: %1 — <a href=\"usedby\">which</a>").arg(summary.toHtmlEscaped()));
@@ -12585,6 +12845,25 @@ void ShowTreeView::usedByLinkActivated(const QString &link)
             fns.insert(u.function);
     for (const QString &vc : UsedBy::vcLines(fns))
         menu.addAction(vc)->setEnabled(false);
+    // The forks: each cue's own copy, to go and fold it back.
+    const QList<quint32> forks = EffectRows::forksOf(m_doc, pid);
+    if (!forks.isEmpty())
+        menu.addSection(tr("Own copies (not changed from here)"));
+    for (quint32 fork : forks)
+        for (const PaletteOps::Use &u : m_doc->paletteOps()->usage(fork))
+        {
+            QAction *a = menu.addAction(u.label);
+            a->setObjectName(QStringLiteral("stUsedByFork"));
+            if (u.kind == PaletteOps::Use::Cue || u.kind == PaletteOps::Use::Look)
+                connect(a, &QAction::triggered, this, [this, u]() {
+                    if (u.layer != invalidId())
+                        selectNode(u.layer, u.owner);
+                    else
+                        selectNode(u.owner);
+                });
+            else
+                a->setEnabled(false);
+        }
     menu.exec(QCursor::pos());
 }
 

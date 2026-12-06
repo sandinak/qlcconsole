@@ -585,6 +585,14 @@ public:
     QString wledEffect() const { return m_wledEffect; }
     void setWledEffect(const QString &name) { m_wledEffect = name; }
 
+    /** The effect palette this one was forked from (invalid: none): a
+     *  Show Tree one-off made when a setting was changed for one cue only,
+     *  so the cue can fold its settings back into that palette later and
+     *  the palette's Used By can list its forks. Identity only -- what it
+     *  plays is its own script and params. */
+    quint32 effectForkOf() const { return m_effectForkOf; }
+    void setEffectForkOf(quint32 paletteId) { m_effectForkOf = paletteId; }
+
     /** Input slot bindings: slot name → (universe, channel).
      *  The EffectScriptRunner maps incoming input events to slot values. */
     QMap<QString, QPair<quint32,quint32>> effectInputBindings() const
@@ -656,6 +664,7 @@ private:
     bool m_persistent = false;
     QString m_effectPreset;
     QString m_wledEffect;
+    quint32 m_effectForkOf = 0xFFFFFFFF;
     QMap<QString, QPair<quint32,quint32>> m_effectInputBindings;
     QMap<QString, quint32>               m_effectPaletteBindings;
     QMap<QString, quint32>               m_effectTargetBindings;
