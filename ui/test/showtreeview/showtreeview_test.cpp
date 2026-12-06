@@ -61,6 +61,9 @@
 #define protected public
 #include "mastertimer.h"
 #include "programmercontroller.h"
+#include "boardcueedit.h"
+#include "encoderbank.h"
+#include "controlmap.h"
 #include "universe.h"
 #include "programmingmanager.h"
 #include "workbench.h"
@@ -11225,6 +11228,95 @@ void ShowTreeView_Test::theFlagColumnsNameThemselvesHideAndFold()
     QTRY_VERIFY(tree->viewport()->width() > 900);
     for (int c = ShowTreeView::SetsCol; c < ShowTreeView::TreeColumnCount; ++c)
         QVERIFY2(!header->isSectionHidden(c), qPrintable(QString::number(c)));
+}
+
+/* A board records into a cue (control-surfaces.md, Record into a cue from a
+   board): with a layer open, the page says what the encoders turn and what
+   waits, Drop lets it go, Record into Cue keeps it; off the layer page the
+   encoders turn nothing here; in Operate the line says so. QLC_SHOT_DIR:
+   the page at three sizes with changes waiting. */
+void ShowTreeView_Test::theLayerPageSaysWhatTheBoardsEncodersTurn()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    const quint32 half = dimmer(127, "Half");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    Target t;
+    t.groups << towers->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(half)));
+    st->clearUndo();
+
+    EncoderBank *enc = m_doc->controlMap()->encoderBank();
+    EncoderBank::Device dev;
+    dev.name = "Encoders";
+    dev.encoders = 16;
+    enc->setDevice(dev);
+    QVERIFY(enc->isEnabled());
+    enc->setBank(EncoderBank::IntensityBank);
+    BoardCueEdit *edit = m_doc->programmer()->boardCueEdit();
+    QVERIFY(edit != nullptr);
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1280, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(l1, c1));
+    QCOMPARE(view.currentKind(), ShowTreeView::LayerNode);
+    QTRY_VERIFY(view.boardEditBar() != nullptr && view.boardEditBar()->isVisible());
+    QVERIFY2(view.boardEditLineText().startsWith("Encoders — "), qPrintable(view.boardEditLineText()));
+    QVERIFY2(view.boardEditLineText().contains("layer Towers"), qPrintable(view.boardEditLineText()));
+    QVERIFY(!view.boardEditDropButton()->isVisible());
+
+    // A turn: pending, said on the page, Drop offered; the show unchanged.
+    emit enc->adjusted(EncoderBank::IntensityBank, 0, 4, false);
+    QTRY_VERIFY(edit->hasPending());
+    QVERIFY2(view.boardEditLineText().contains("not kept"), qPrintable(view.boardEditLineText()));
+    QVERIFY(view.boardEditDropButton()->isVisible());
+    QVERIFY(!st->canUndo());
+
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        QDir().mkpath(shots);
+        for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
+        {
+            view.resize(sz);
+            QTest::qWait(100);
+            QVERIFY(view.grab().save(QString("%1/board-record-layer-%2x%3.png")
+                                         .arg(shots).arg(sz.width()).arg(sz.height())));
+        }
+    }
+
+    // Drop: the stage back to the cue, nothing kept.
+    QTest::mouseClick(view.boardEditDropButton(), Qt::LeftButton);
+    QVERIFY(!edit->hasPending());
+    QTRY_VERIFY(!view.boardEditDropButton()->isVisible());
+    QVERIFY(!st->canUndo());
+
+    // Turn again and Record into Cue: one Show Tree step.
+    emit enc->adjusted(EncoderBank::IntensityBank, 0, 4, false);
+    QTRY_VERIFY(edit->hasPending());
+    QVERIFY(edit->record());
+    QVERIFY(!edit->hasPending());
+    QVERIFY(st->canUndo());
+    QVERIFY2(view.boardEditLineText().contains("Recorded"), qPrintable(view.boardEditLineText()));
+
+    // Another page (the cue): the encoders turn no layer here.
+    QVERIFY(view.selectNode(c1));
+    QTRY_COMPARE(edit->openCue(), invalidId());
+    emit enc->adjusted(EncoderBank::IntensityBank, 0, 4, false);
+    QVERIFY(!edit->hasPending());
+
+    // Operate: the layer page says the encoders are off.
+    QVERIFY(view.selectNode(l1, c1));
+    QTRY_COMPARE(edit->openCue(), c1);
+    m_doc->setMode(Doc::Operate);
+    QTRY_VERIFY2(view.boardEditLineText().contains("off in Operate"), qPrintable(view.boardEditLineText()));
+    emit enc->adjusted(EncoderBank::IntensityBank, 0, 4, false);
+    QVERIFY(!edit->hasPending());
+    m_doc->setMode(Doc::Design);
 }
 
 QTEST_MAIN(ShowTreeView_Test)
