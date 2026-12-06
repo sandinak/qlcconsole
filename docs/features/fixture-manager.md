@@ -1550,7 +1550,9 @@ never brings it back). The other way round holds too: web access listens
 on a thread of its own, so a phone that is still there keeps its hold
 while the app is busy for a few seconds (a show loading, a big dialog),
 and its lift, its **DISARM** and its **KILL** act at once even then; only
-a fresh press or **ARM** waits for the app. One phone holds (and arms for) a spotter at a
+a fresh press or **ARM** waits for the app. The phone's link light answers from that thread too, so it stays
+on while the app is busy: if a press or **ARM** never takes, the app
+itself is stuck, not the phone. One phone holds (and arms for) a spotter at a
 time: a second phone on the same spotter only watches (**Held on another
 phone**). The call, REFUSED (held before the call), the span, **Spotter
 may resume** and the Burst limit work for each spotter exactly as for
