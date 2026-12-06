@@ -64,6 +64,7 @@
 #include <QSettings>
 #include <QMimeData>
 #include <QLabel>
+#include <QTextLayout>
 #include <QPointer>
 #include <QTimer>
 #include <QtMath>
@@ -1364,6 +1365,66 @@ protected:
         if (e->button() == Qt::LeftButton && onClick && rect().contains(e->pos()))
             onClick();
     }
+};
+
+/* A wrapped label held to at most two lines: the rest is cut with "…" and the
+   whole text is in the tooltip. A long one-off effect title ("Fire Spread ·
+   2 Oohs Lanterns") beside the buttons at 1024 px wrapped into a column ten
+   lines tall. */
+class TwoLines final : public QObject
+{
+public:
+    static void apply(QLabel *l)
+    {
+        new TwoLines(l);
+    }
+
+private:
+    explicit TwoLines(QLabel *l) : QObject(l), m_label(l), m_full(l->text())
+    {
+        l->installEventFilter(this);
+        if (l->toolTip().isEmpty())
+            l->setToolTip(m_full);
+        else if (!m_full.isEmpty())
+            l->setToolTip(m_full + QLatin1Char('\n') + l->toolTip());
+        fit();
+    }
+
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        if (o == m_label && (e->type() == QEvent::Resize || e->type() == QEvent::Show))
+            fit();
+        return QObject::eventFilter(o, e);
+    }
+
+    void fit()
+    {
+        const int w = m_label->width() - 2 * m_label->margin();
+        if (w < 60 || m_label->textFormat() == Qt::RichText || m_full.isEmpty())
+            return;
+        QTextLayout layout(m_full, m_label->font());
+        layout.beginLayout();
+        QStringList lines;
+        int from = 0;
+        for (int i = 0; i < 2; ++i)
+        {
+            QTextLine tl = layout.createLine();
+            if (!tl.isValid())
+                break;
+            tl.setLineWidth(w);
+            lines << m_full.mid(tl.textStart(), tl.textLength()).trimmed();
+            from = tl.textStart() + tl.textLength();
+        }
+        layout.endLayout();
+        if (from < m_full.size() && lines.size() == 2)
+            lines[1] = QFontMetrics(m_label->font()).elidedText(lines[1] + m_full.mid(from), Qt::ElideRight, w);
+        const QString shown = lines.join(QLatin1Char(' '));
+        if (shown != m_label->text())
+            m_label->setText(shown);
+    }
+
+    QLabel *m_label;
+    QString m_full;
 };
 
 class DropHintLabel final : public QLabel
@@ -6574,6 +6635,7 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
             value->setEnabled(false);
             value->setText(QStringLiteral("%1 — %2").arg(r.text, r.inactive));
         }
+        TwoLines::apply(value);     // after its text is final: capped to two lines, the tooltip has it whole
         m_rows->addWidget(label, row, 0);
 
         /* A setting is set right on its row, live, as in the designer: a
