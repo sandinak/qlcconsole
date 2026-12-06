@@ -103,7 +103,8 @@ VideoViewer::VideoViewer(QWidget *parent)
         {
             ++m_seekRetries;
             stopCreeping();
-            m_player->setPosition(m_seekTo);
+            const qint64 duration = m_player->duration();
+            m_player->setPosition(duration > 0 ? qMin(m_seekTo, qMax<qint64>(0, duration - EndMarginMs)) : m_seekTo);
             m_seekGuard->start();
             return;
         }
@@ -132,6 +133,17 @@ void VideoViewer::ensurePlayer()
     connect(m_sink, &QVideoSink::videoFrameChanged, this, &VideoViewer::slotOwnFrame);
     connect(m_player, &QMediaPlayer::mediaStatusChanged, this, &VideoViewer::slotMediaStatus);
     connect(m_player, &QMediaPlayer::errorOccurred, this, &VideoViewer::slotError);
+    /* A backend may report the length after it reports the clip loaded (Windows'
+       does, sometimes): a time past the end asked for before that is sent
+       again, now clamped to the last picture. */
+    connect(m_player, &QMediaPlayer::durationChanged, this, [this](qint64 duration)
+    {
+        if (m_loaded && !m_held && m_followed.isNull() && duration > 0 && m_lastSeek > duration - EndMarginMs)
+        {
+            m_lastSeek = -1;
+            slotIssueSeek();
+        }
+    });
 }
 
 void VideoViewer::setSource(const QString &source)
