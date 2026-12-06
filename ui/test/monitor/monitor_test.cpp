@@ -1604,6 +1604,20 @@ void Monitor_Test::theRigOverviewFooterFitsALaptopWindow()
         for (QWidget *w = footer->parentWidget(); w != nullptr && bar == nullptr; w = w->parentWidget())
             bar = dynamic_cast<ShrinkableBar *>(w);
         QVERIFY(bar != nullptr);
+        // The bar's height follows its scroll bar through queued events: under load that is
+        // more than one 150 ms turn. Let it settle (up to 5 s) before measuring.
+        for (int i = 0; i < 100 && width >= 1280; ++i)
+        {
+            const QRect br(bar->mapTo(dock, QPoint(0, 0)), bar->size());
+            bool inside = bar->horizontalScrollBar()->maximum() == 0;
+            foreach (QWidget *w, footer->findChildren<QWidget *>())
+                if (w->parentWidget() == footer && !w->isHidden() && qobject_cast<QFrame *>(w) == nullptr
+                    && !br.contains(QRect(w->mapTo(dock, QPoint(0, 0)), w->size())))
+                    inside = false;
+            if (inside)
+                break;
+            QTest::qWait(50);
+        }
         const QRect barRect(bar->mapTo(dock, QPoint(0, 0)), bar->size());
         int shown = 0;
         foreach (QWidget *w, footer->findChildren<QWidget *>())
