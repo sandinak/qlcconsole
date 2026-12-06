@@ -577,10 +577,13 @@ public:
     /** The docked picker (Q61): ⋯ → Level… and Colour… open in a strip
      *  above the command line, inside the window (never a separate window
      *  that can fall behind it). @a editor goes in the strip; Apply (or
-     *  Return) runs @a apply and closes it, Cancel (or Esc) just closes it.
+     *  Return) runs @a apply and closes it, Cancel (or Esc) closes it and runs @a cancel (a live preview takes itself back).
      *  One at a time: opening another replaces it. */
     void openDockedPicker(const QString &title, QWidget *editor, QWidget *focus,
-                          const std::function<void()> &apply);
+                          const std::function<void()> &apply, const std::function<void()> &cancel = nullptr);
+    /** What the layer plays now for @a key on @a rowTarget (the values of
+     *  its first palette): where a picker opens. False: nothing set. */
+    bool currentValues(quint32 cueId, const ShowTree::Target &rowTarget, const QString &key, QVariantList *out) const;
     /** The docked picker's Apply / Cancel (tests and keys). */
     void applyDockedPicker();
     void closeDockedPicker();
@@ -1460,6 +1463,7 @@ private:
     class QLabel *m_pickerTitle = nullptr;
     class QHBoxLayout *m_pickerBody = nullptr;
     std::function<void()> m_pickerApply;
+    std::function<void()> m_pickerCancel;  //!< a live preview's way back (not on Apply)
     QLineEdit *m_command = nullptr;
     QLabel *m_commandMsg = nullptr;
     QTextBrowser *m_commandHelp = nullptr;

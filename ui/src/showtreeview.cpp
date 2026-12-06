@@ -33,6 +33,7 @@
 #include <QTreeWidget>
 #include <QInputDialog>
 #include <QColorDialog>
+#include <memory>
 #include <QMessageBox>
 #include <QHeaderView>
 #include <QToolButton>
@@ -131,6 +132,8 @@
 #include "programmingmanager.h"
 #include "inputoutputmap.h"
 #include "paletteops.h"
+#include "palettenaming.h"
+#include "stagecolourpicker.h"
 #include "usedby.h"
 #include "hitmap.h"
 #include "effectscriptrunner.h"
@@ -7002,7 +7005,13 @@ void ShowTreeView::fillAttributeMenu(QMenu *out, quint32 cueId, quint32 layerId,
     }
     if (key == KeyDimmer)
     {
-        menu.addAction(tr("Level…"), this, [this, cueId, layerId, target]() {
+        menu.addAction(tr("Level…"), this, [this, cueId, layerId, target, rowTarget]() {
+            // Opens at the level the layer plays now (not 100%), and shows
+            // each change on stage at once; Cancel puts it back.
+            int start = 100;
+            QVariantList have;
+            if (currentValues(cueId, rowTarget, KeyDimmer, &have) && !have.isEmpty())
+                start = qBound(0, qRound(have.first().toInt() * 100.0 / 255.0), 100);
             QWidget *box = new QWidget;
             QHBoxLayout *h = new QHBoxLayout(box);
             h->setContentsMargins(0, 0, 0, 0);
@@ -7015,36 +7024,61 @@ void ShowTreeView::fillAttributeMenu(QMenu *out, quint32 cueId, quint32 layerId,
             spin->setSuffix(QStringLiteral("%"));
             connect(slider, &QSlider::valueChanged, spin, &QSpinBox::setValue);
             connect(spin, QOverload<int>::of(&QSpinBox::valueChanged), slider, &QSlider::setValue);
-            spin->setValue(100);
+            spin->setValue(start);
             h->addWidget(slider, 1);
             h->addWidget(spin);
-            openDockedPicker(tr("Dimmer level"), box, spin, [this, cueId, layerId, target, spin]() {
+            std::shared_ptr<PickerPreview> pv = std::make_shared<PickerPreview>(m_st);
+            auto show = [this, cueId, layerId, target, spin, start, pv]() {
                 const int pc = spin->value();
-                const quint32 pid = valuePalette(cueId, layerId, target, QLCPalette::Dimmer,
-                                                 { qBound(0, qRound(pc * 255.0 / 100.0), 255) },
-                                                 tr("%1%").arg(pc));
-                if (pid != QLCPalette::invalidId())
-                    applyLook(cueId, layerId, target, m_st->lookForPalette(pid));
-            });
+                pv->show(pc == start, [&]() {
+                    const quint32 pid = valuePalette(cueId, layerId, target, QLCPalette::Dimmer,
+                                                     { qBound(0, qRound(pc * 255.0 / 100.0), 255) },
+                                                     tr("%1%").arg(pc));
+                    if (pid != QLCPalette::invalidId())
+                        applyLook(cueId, layerId, target, m_st->lookForPalette(pid));
+                });
+            };
+            connect(spin, QOverload<int>::of(&QSpinBox::valueChanged), box, [show](int) { show(); });
+            openDockedPicker(tr("Dimmer level"), box, spin, show, [pv]() { pv->revert(); });
         });
     }
     else if (key == KeyColour)
     {
-        menu.addAction(tr("Colour…"), this, [this, cueId, layerId, target]() {
-            QColorDialog *picker = new QColorDialog(Qt::white);
+        menu.addAction(tr("Colour…"), this, [this, cueId, layerId, target, rowTarget]() {
+            // Opens at the colour the layer plays now (not white), with the
+            // stage swatches; each change shows on stage, Cancel reverts.
+            QColor start(Qt::white);
+            QVariantList have;
+            if (currentValues(cueId, rowTarget, KeyColour, &have) && !have.isEmpty())
+            {
+                QColor rgb, wauv;
+                if (QLCPalette::stringToColor(have.first().toString(), rgb, wauv) && rgb.isValid())
+                    start = rgb;
+            }
+            QColorDialog *picker = new QColorDialog(start);
             picker->setObjectName("stPickerColour");
             picker->setWindowFlags(Qt::Widget);
             picker->setOptions(QColorDialog::NoButtons | QColorDialog::DontUseNativeDialog);
-            openDockedPicker(tr("Colour"), picker, picker, [this, cueId, layerId, target, picker]() {
+            StageColourPicker::install(picker);
+            std::shared_ptr<PickerPreview> pv = std::make_shared<PickerPreview>(m_st);
+            auto show = [this, cueId, layerId, target, picker, start, pv]() {
                 const QColor c = picker->currentColor();
                 if (!c.isValid())
                     return;
-                const quint32 pid = valuePalette(cueId, layerId, target, QLCPalette::Color,
-                                                 { QLCPalette::colorToString(c, QColor(Qt::black)) },
-                                                 tr("%1-ish").arg(c.name()));
-                if (pid != QLCPalette::invalidId())
-                    applyLook(cueId, layerId, target, m_st->lookForPalette(pid));
-            });
+                pv->show(c.rgb() == start.rgb(), [&]() {
+                    // A swatch that needs the extra emitters (Blacklight:
+                    // UV) carries them.
+                    const QColor emitters = StageColourPicker::emittersFor(c);
+                    const quint32 pid = valuePalette(cueId, layerId, target, QLCPalette::Color,
+                                                     { QLCPalette::colorToString(c, emitters.isValid()
+                                                                                    ? emitters : QColor(Qt::black)) },
+                                                     tr("%1-ish").arg(PaletteNaming::colourName(c, emitters)));
+                    if (pid != QLCPalette::invalidId())
+                        applyLook(cueId, layerId, target, m_st->lookForPalette(pid));
+                });
+            };
+            connect(picker, &QColorDialog::currentColorChanged, picker, [show](const QColor &) { show(); });
+            openDockedPicker(tr("Colour"), picker, picker, show, [pv]() { pv->revert(); });
         });
     }
     if (isEffectKey(key) && key != QLatin1String("Effect."))
@@ -7201,6 +7235,73 @@ QList<quint32> ShowTreeView::recentPalettes() const
         if (r.first == LibPalette)
             out << r.second;
     return out;
+}
+
+/* A picker's live preview (Level…, Colour…): each change is made on the
+   tree at once so the stage shows it, as one undo step (the one before it is
+   taken back first); Cancel takes it back for good. If anything else edits
+   the tree meanwhile, the preview lets go and what is there stays. */
+class PickerPreview
+{
+public:
+    explicit PickerPreview(ShowTreeController *st) : m_st(st), m_base(st->undoDepth()), m_top(m_base) {}
+
+    /** Show a value: @a unchanged is the value the picker opened at (no
+     *  step); else @a make edits the tree. */
+    void show(bool unchanged, const std::function<void()> &make)
+    {
+        if (m_dead || !ours())
+            return;
+        if (m_top > m_base)
+            m_st->undoTo(m_base);
+        if (!unchanged)
+        {
+            make();
+            m_st->squashSince(m_base, QObject::tr("Pick a value"));
+        }
+        m_top = m_st->undoDepth();
+    }
+    void revert()
+    {
+        if (!m_dead && ours() && m_top > m_base)
+            m_st->undoTo(m_base);
+        m_top = m_base;
+        m_dead = true;
+    }
+
+private:
+    bool ours()
+    {
+        if (m_st->undoDepth() != m_top)
+            m_dead = true;
+        return !m_dead;
+    }
+    ShowTreeController *m_st;
+    int m_base;
+    int m_top;
+    bool m_dead = false;
+};
+
+bool ShowTreeView::currentValues(quint32 cueId, const Target &rowTarget, const QString &key, QVariantList *out) const
+{
+    // What the layer plays now (tracked, included or set here): the first
+    // palette's values, so a picker opens where the value is.
+    const CueList *list = m_st->listOfCue(cueId);
+    if (list == nullptr || rowTarget.isEmpty())
+        return false;
+    const QList<ResolvedCue> r = m_st->resolved(*list);
+    const int at = list->indexOf(cueId);
+    const ResolvedLayer *rl = at >= 0 && at < r.size() ? r.at(at).layer(rowTarget) : nullptr;
+    if (rl == nullptr || !rl->values.contains(key))
+        return false;
+    for (quint32 pid : rl->values.value(key).look.palettes)
+        if (const QLCPalette *p = m_doc->palette(pid))
+            if (!p->values().isEmpty())
+            {
+                *out = p->values();
+                return true;
+            }
+    return false;
 }
 
 quint32 ShowTreeView::valuePalette(quint32 cueId, quint32 layerId, const Target &target,
@@ -9233,9 +9334,10 @@ bool ShowTreeView::setOneOffColour(quint32 cueId, quint32 layerId, const QColor 
 }
 
 void ShowTreeView::openDockedPicker(const QString &title, QWidget *editor, QWidget *focus,
-                                   const std::function<void()> &apply)
+                                   const std::function<void()> &apply, const std::function<void()> &cancel)
 {
     closeDockedPicker();
+    m_pickerCancel = cancel;
     m_pickerTitle->setText(title);
     editor->setParent(m_picker);
     m_pickerBody->addWidget(editor, 1);
@@ -9251,6 +9353,8 @@ void ShowTreeView::applyDockedPicker()
     if (!dockedPickerOpen())
         return;
     const std::function<void()> apply = m_pickerApply;
+    // Applying keeps what the picker showed: nothing to put back.
+    m_pickerCancel = nullptr;
     closeDockedPicker();
     if (apply)
         apply();
@@ -9258,7 +9362,12 @@ void ShowTreeView::applyDockedPicker()
 
 void ShowTreeView::closeDockedPicker()
 {
+    // Closed any way but Apply: a live preview goes back as it was.
+    const std::function<void()> cancel = m_pickerCancel;
+    m_pickerCancel = nullptr;
     m_pickerApply = nullptr;
+    if (cancel)
+        cancel();
     while (QLayoutItem *item = m_pickerBody->takeAt(0))
     {
         if (QWidget *w = item->widget())

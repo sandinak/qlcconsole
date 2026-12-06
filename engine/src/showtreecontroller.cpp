@@ -4699,6 +4699,24 @@ bool ShowTreeController::undo()
     return true;
 }
 
+void ShowTreeController::undoTo(int depth)
+{
+    while (int(m_undo.size()) > depth && undo())
+        ;
+    m_redo.clear();
+}
+
+void ShowTreeController::squashSince(int depth, const QString &label)
+{
+    // A step holds the tree as it was before it: the first one since
+    // @a depth is the "before" of the lot; the later ones go.
+    if (depth < 0 || int(m_undo.size()) <= depth)
+        return;
+    while (int(m_undo.size()) > depth + 1)
+        m_undo.removeLast();
+    m_undo[depth].label = label;
+}
+
 bool ShowTreeController::redo()
 {
     if (m_redo.isEmpty())
