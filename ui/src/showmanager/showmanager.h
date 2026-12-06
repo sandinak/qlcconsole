@@ -36,6 +36,8 @@
 #include "show.h"
 #include "doc.h"
 #include "teachingsettings.h"
+#include "rehearsal.h"
+#include "rehearsebar.h"
 #include "qlcui_export.h"
 
 class QComboBox;
@@ -60,9 +62,6 @@ class FunctionsTreeWidget;
 class TransportClick;
 class QShortcut;
 class QHBoxLayout;
-class Rehearsal;
-class RehearseBar;
-class RehearseReportDialog;
 class OperatorVoice;
 
 /** @addtogroup ui_shows
