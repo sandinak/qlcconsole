@@ -1993,7 +1993,7 @@ void ShowTreeWorkbench_Test::theCuePageIsTabbedInTheWorkbench()
     if (!shots.isEmpty())
     {
         QDir().mkpath(shots);
-        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
         {
             view.resize(sz);
             for (int t : { int(ShowTreeView::CueEditTab), int(ShowTreeView::CueTimingTab) })
