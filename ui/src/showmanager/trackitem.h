@@ -110,6 +110,8 @@ public:
     void fillPlayModeMenu(QMenu *menu);
     /** What a mode does, in a line (the picker's tooltips) */
     static QString playModeTip(Track::PlayMode mode);
+    /** The picker's tooltip: what each of the three modes does */
+    static QString playModePickerTip();
     /** Its short label on the header */
     static QString playModeLabel(Track::PlayMode mode);
 

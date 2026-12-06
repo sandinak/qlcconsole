@@ -7569,7 +7569,7 @@ void App::noticeVideoTracksOffScreen()
     if (text.isEmpty() || text == m_videoOffScreenWarned)
         return;
     m_videoOffScreenWarned = text;
-    showViewNotice(text + tr(". Set the track to Operate on its header in the Shows tab."));
+    showViewNotice(text + tr(". To send it there, set it to Operate on its track header (its mode button, under L)."));
 }
 
 void App::showViewNotice(const QString &text, const QString &buttonText,
