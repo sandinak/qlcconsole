@@ -140,6 +140,9 @@ public:
      *  (@p report) the report opens */
     void endRehearsal(bool report = true);
     Rehearsal *rehearsal() const { return m_rehearsal.data(); }
+    /** The tracks Rehearse calls in @p show: its Train tracks (Q444 B)
+     *  when it has any, else every track */
+    static Rehearsal::TrackFilter rehearsalFilter(const Show *show);
     RehearseBar *rehearseBar() const { return m_rehearseBar; }
     /** The last report opened (null: none, or closed) */
     RehearseReportDialog *rehearseReport() const { return m_rehearseReport.data(); }
@@ -195,6 +198,10 @@ private:
     int videoClipCount() const;
     /** Any show of the document has a video clip on a track */
     bool docHasVideoClips() const;
+    /** The viewer follows the clips' outputs as they start and stop (a
+     *  Test play in Design, say): VideoProvider::outputChanged */
+    void linkVideoProvider();
+    QPointer<QObject> m_linkedVideoProvider;
     ViewerDock *m_viewerDock = nullptr;
     QSplitter *m_viewerSplit = nullptr;
     bool m_viewerShown = false;
@@ -672,6 +679,7 @@ private:
         bool    solo;
         bool    soloSafe;
         bool    holdLast;
+        int     playMode;
         int     priority;
         qreal   intensity;
         QList<SFSnapshot> funcs;

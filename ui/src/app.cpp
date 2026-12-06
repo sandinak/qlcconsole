@@ -96,6 +96,7 @@
 #include "dmxdumpfactory.h"
 #include "showmanager.h"
 #include "show.h"
+#include "track.h"
 #include "timecodecalibrationdialog.h"
 #include "chaser.h"
 #include "mastertimer.h"
@@ -2652,6 +2653,7 @@ bool App::offerPreshowFirst()
     PreshowCheck *page = PreshowCheck::openShared();
     if (page == nullptr)
         return false;
+    noticeVideoTracksOffScreen();
     page->offerOperate([this]() {
         if (m_doc->mode() != Doc::Design)
             return;
@@ -2984,8 +2986,12 @@ void App::slotModeChanged(Doc::Mode mode)
     updateOutputReadiness();
     applyTabLabelMode();       // the lock on the Connections and Fixtures tabs
 
+    if (mode == Doc::Design)
+        m_videoOffScreenWarned.clear();
+    bool teachingSaid = false;
     if (mode == Doc::Operate && m_doc->teachingSettings()->enabled() && !m_teachingNoticeShown)
     {
+        teachingSaid = true;
         /* Every way into Operate reaches here, kiosk and the web included:
            a quiet line, never a dialog. */
         m_teachingNoticeShown = true;
@@ -3000,6 +3006,9 @@ void App::slotModeChanged(Doc::Mode mode)
                        });
     }
     updateTeachingStatus();
+    // A video track still in Build or Train: said going into Operate.
+    if (mode == Doc::Operate && !teachingSaid)
+        noticeVideoTracksOffScreen();
 
     /* A board whose own default guards its STOP with Shift, set off in this
        show (board Q392): said in the footer going into Operate (its chip
@@ -7478,6 +7487,30 @@ void App::showLevelMenu()
         HelpBrowser::open(QStringLiteral("getting-started.md#levels"));
     });
     menu.exec(QCursor::pos());
+}
+
+QString App::videoTracksOffScreenText() const
+{
+    QStringList lines;
+    for (Function *f : m_doc->functionsByType(Function::ShowType))
+    {
+        Show *show = qobject_cast<Show *>(f);
+        if (show == nullptr)
+            continue;
+        for (Track *t : show->videoTracksOffScreen())
+            lines << tr("%1 is in %2: its video won't reach the audience screen")
+                         .arg(t->name(), t->isTrain() ? tr("Train") : tr("Build"));
+    }
+    return lines.join(QStringLiteral("; "));
+}
+
+void App::noticeVideoTracksOffScreen()
+{
+    const QString text = videoTracksOffScreenText();
+    if (text.isEmpty() || text == m_videoOffScreenWarned)
+        return;
+    m_videoOffScreenWarned = text;
+    showViewNotice(text + tr(". Set the track to Operate on its header in the Shows tab."));
 }
 
 void App::showViewNotice(const QString &text, const QString &buttonText,

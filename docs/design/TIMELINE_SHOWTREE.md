@@ -444,7 +444,12 @@ Built on the Shows tab, not a new tab or player: the play chip's ▾ ▸
   outside timecode (Rehearse needs the timeline's own clock); keeping
   reports per student across sessions (each report is copied or saved).
 
-**Joining with the per-track mode (feat/053-video-inline, Q444 B).** The
+**Joining with the per-track mode (feat/053-video-inline, Q444 B).** Done
+2026-12-06 by merging that branch into feat/053-rehearse:
+`ShowManager::rehearsalFilter()` calls a Show's Train tracks
+(`Track::isTrain()`) when it has any, else every track, and Rehearse's
+inline video is `VideoWidget::routesToScreen()` returning false while
+`VideoProvider::isInline()`. The note as written before the join: the
 seam is `Rehearsal::TrackFilter` (`callsOf(doc, show, filter)`,
 `Rehearsal::setTrackFilter()`): today it is empty, so every track's
 cue-list clips are called. When the track-mode branch lands, the train

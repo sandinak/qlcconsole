@@ -40,6 +40,9 @@ private slots:
     /** The calls are the timed, not skipped cues of every cue-list clip
      *  on the Show, in time order; a list not clipped is not called */
     void theCallsAreTheClipsCues();
+    /** A Show with Train tracks (Q444 B) calls only their clips; with
+     *  none, every track's */
+    void trainTracksAreTheOnesCalled();
     /** Standby comes standbyMs before a cue, GO at its time, Missed when
      *  missedMs pass with no GO */
     void standbyThenGoThenMissed();

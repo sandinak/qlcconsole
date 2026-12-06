@@ -59,6 +59,9 @@
 #include "fixture.h"
 #include "qlcfile.h"
 #include "scene.h"
+#include "show.h"
+#include "track.h"
+#include "video.h"
 #include "fixturerest.h"
 #include "outputrulekeeper.h"
 #include "doc.h"
@@ -1357,6 +1360,34 @@ void ShowReview_Test::file07()
     // No Audio function: nothing to say.
     m_doc->deleteFunction(1);
     QVERIFY(quiet("FILE-07"));
+}
+
+void ShowReview_Test::file08()
+{
+    Show *show = new Show(m_doc);
+    show->setName(QStringLiteral("Act 1"));
+    QVERIFY(m_doc->addFunction(show));
+    Video *video = new Video(m_doc);
+    QVERIFY(m_doc->addFunction(video));
+    Track *picture = new Track();
+    picture->setName(QStringLiteral("Picture"));
+    show->addTrack(picture);
+    QVERIFY(picture->createShowFunction(video->id()) != nullptr);
+    // A new track: Build, said.
+    QVERIFY(fires("FILE-08"));
+    QCOMPARE(findings("FILE-08").first().severity, ReviewFinding::Warning);
+    QVERIFY(findings("FILE-08").first().message.startsWith(
+        QStringLiteral("Picture is in Build: its video won't reach the audience screen")));
+    picture->setPlayMode(Track::PlayTrain);
+    QVERIFY(findings("FILE-08").first().message.startsWith(QStringLiteral("Picture is in Train")));
+    // Operate: quiet.
+    picture->setPlayMode(Track::PlayOperate);
+    QVERIFY(quiet("FILE-08"));
+    // A Build track with no video (lights, audio): nothing to say.
+    Track *lights = new Track();
+    lights->setName(QStringLiteral("Lights"));
+    show->addTrack(lights);
+    QVERIFY(quiet("FILE-08"));
 }
 
 /****************************************************************************

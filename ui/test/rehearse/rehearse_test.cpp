@@ -173,6 +173,27 @@ void Rehearse_Test::theCallsAreTheClipsCues()
     QCOMPARE(Rehearsal::callsOf(m_doc, m_show, [](const Track *t) { return t->name() == "Cues"; }).count(), 3);
 }
 
+void Rehearse_Test::trainTracksAreTheOnesCalled()
+{
+    clip(makeList("Act 1", kNames, kTimes));
+    Track *train = new Track();
+    train->setName("Practice");
+    m_show->addTrack(train);
+    m_manager->updateMultiTrackView();
+    clip(makeList("Act 2", { "Storm" }, { 2000 }), train);
+    // No Train track: every clip is called.
+    QCOMPARE(Rehearsal::callsOf(m_doc, m_show, ShowManager::rehearsalFilter(m_show)).count(), 4);
+
+    train->setPlayMode(Track::PlayTrain);
+    const QList<Rehearsal::Call> calls = Rehearsal::callsOf(m_doc, m_show, ShowManager::rehearsalFilter(m_show));
+    QCOMPARE(calls.count(), 1);
+    QCOMPARE(calls.at(0).name, QString("Storm"));
+    QVERIFY(m_manager->startRehearsal("Sam", TeachingSettings::Rehearse()));
+    QCOMPARE(m_manager->rehearsal()->calls().count(), 1);
+    QCOMPARE(m_manager->rehearsal()->listNames(), QString("Act 2"));
+    m_manager->endRehearsal(false);
+}
+
 void Rehearse_Test::standbyThenGoThenMissed()
 {
     clip(makeList("Act 1", kNames, kTimes));

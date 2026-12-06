@@ -485,6 +485,7 @@ void MultiTrackView::addAudio(Audio *audio, Track *track, ShowFunction *sf)
         func = track->createShowFunction(audio->id());
 
     AudioItem *item = new AudioItem(audio, func);
+    m_tracks.at(trackNum)->setHasMedia(true);
     setItemCommonProperties(item, func, trackNum);
 }
 
@@ -589,6 +590,7 @@ void MultiTrackView::addVideo(Video *video, Track *track, ShowFunction *sf)
         func = track->createShowFunction(video->id());
 
     VideoItem *item = new VideoItem(video, func);
+    m_tracks.at(trackNum)->setHasMedia(true);
     setItemCommonProperties(item, func, trackNum);
 }
 

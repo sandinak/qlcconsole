@@ -25,9 +25,14 @@
 #include <QVideoWidget>
 #include <QVideoSink>
 #include <QScreen>
+#include <QPointer>
+#include <QTimer>
 
 #include "videoprovider.h"
+#include "showfunction.h"
 #include "qlcfile.h"
+#include "track.h"
+#include "show.h"
 #include "doc.h"
 
 VideoProvider *VideoProvider::s_instance = NULL;
@@ -51,11 +56,23 @@ VideoProvider::~VideoProvider()
     m_videoMap.clear();
 }
 
+QVideoSink *VideoProvider::outputSink(quint32 id)
+{
+    if (s_instance == NULL)
+        return NULL;
+    VideoWidget *vw = s_instance->m_videoMap.value(id, NULL);
+    return vw != NULL ? vw->playingSink() : NULL;
+}
+
 bool VideoProvider::s_inline = false;
 
 void VideoProvider::setInline(bool on)
 {
+    if (on == s_inline)
+        return;
     s_inline = on;
+    if (s_instance != NULL)
+        s_instance->reroute();
 }
 
 bool VideoProvider::isInline()
@@ -68,15 +85,22 @@ bool VideoProvider::audienceShown(quint32 id)
     if (s_instance == NULL)
         return false;
     VideoWidget *vw = s_instance->m_videoMap.value(id, NULL);
-    return vw != NULL && vw->audienceShown();
+    return vw != NULL && vw->outputWidget() != NULL && vw->outputWidget()->isVisible();
 }
 
-QVideoSink *VideoProvider::outputSink(quint32 id)
+void VideoProvider::reroute()
 {
-    if (s_instance == NULL)
-        return NULL;
-    VideoWidget *vw = s_instance->m_videoMap.value(id, NULL);
-    return vw != NULL ? vw->playingSink() : NULL;
+    for (VideoWidget *vw : std::as_const(m_videoMap))
+        vw->reroute();
+}
+
+QList<quint32> VideoProvider::playingIds() const
+{
+    QList<quint32> ids;
+    for (auto it = m_videoMap.constBegin(); it != m_videoMap.constEnd(); ++it)
+        if (it.value()->playingSink() != NULL)
+            ids << it.key();
+    return ids;
 }
 
 void VideoProvider::slotFunctionAdded(quint32 id)
@@ -89,6 +113,7 @@ void VideoProvider::slotFunctionAdded(quint32 id)
     {
         VideoWidget *vWidget = new VideoWidget(qobject_cast<Video *>(func));
         m_videoMap[id] = vWidget;
+        connect(vWidget, &VideoWidget::outputChanged, this, &VideoProvider::outputChanged);
     }
 }
 
@@ -110,6 +135,8 @@ VideoWidget::VideoWidget(Video *video, QObject *parent)
     , m_video(video)
     , m_videoPlayer(NULL)
     , m_videoWidget(NULL)
+    , m_designSink(NULL)
+    , m_toScreen(true)
 {
     Q_ASSERT(video != NULL);
 
@@ -122,8 +149,14 @@ VideoWidget::VideoWidget(Video *video, QObject *parent)
     {
         m_videoWidget = new QVideoWidget;
         m_videoWidget->setStyleSheet("background-color:black;");
+        /* The audience window never takes the keyboard from the main
+           window: the operator's GO keys keep working while it plays. */
+        m_videoWidget->setAttribute(Qt::WA_ShowWithoutActivating);
+        m_videoWidget->installEventFilter(this);
         m_videoPlayer->setVideoOutput(m_videoWidget);
     }
+    // Design: the picture goes only here, and the Shows viewer follows it.
+    m_designSink = new QVideoSink(this);
 
     connect(m_videoPlayer, SIGNAL(mediaStatusChanged(QMediaPlayer::MediaStatus)),
             this, SLOT(slotStatusChanged(QMediaPlayer::MediaStatus)));
@@ -131,6 +164,9 @@ VideoWidget::VideoWidget(Video *video, QObject *parent)
             this, SLOT(slotMetaDataChanged()));
     connect(m_videoPlayer, SIGNAL(durationChanged(qint64)),
             this, SLOT(slotTotalTimeChanged(qint64)));
+    // Playing or not: the Shows viewer follows it or lets it go.
+    connect(m_videoPlayer, &QMediaPlayer::playbackStateChanged, this,
+            [this]() { emit outputChanged(m_video->id()); });
 
     connect(m_video, SIGNAL(sourceChanged(QString)),
             this, SLOT(slotSourceUrlChanged(QString)));
@@ -155,16 +191,89 @@ QVideoSink *VideoWidget::playingSink() const
 {
     if (m_videoPlayer == NULL || m_videoPlayer->playbackState() != QMediaPlayer::PlayingState)
         return NULL;
-    if (m_playingInline)
-        return m_inlineSink;
-    if (m_videoWidget == NULL)
-        return NULL;
-    return m_videoWidget->videoSink();
+    if (!m_toScreen)
+        return m_designSink;
+    return m_videoWidget != NULL ? m_videoWidget->videoSink() : NULL;
 }
 
-bool VideoWidget::audienceShown() const
+void VideoWidget::route(bool toScreen)
 {
-    return m_videoWidget != NULL && m_videoWidget->isVisible();
+    if (toScreen == m_toScreen)
+        return;
+    m_toScreen = toScreen;
+    if (toScreen)
+    {
+        if (m_videoWidget != NULL)
+            m_videoPlayer->setVideoOutput(m_videoWidget);
+        return;
+    }
+    m_videoPlayer->setVideoSink(m_designSink);
+    if (m_videoWidget != NULL && m_videoWidget->isVisible())
+    {
+        if (m_videoWidget->isFullScreen())
+            m_videoWidget->setFullScreen(false);
+        m_videoWidget->hide();
+    }
+}
+
+Track *VideoWidget::trackOf(Video *video)
+{
+    if (video == NULL || video->doc() == NULL)
+        return NULL;
+    Track *found = NULL;
+    for (Function *f : video->doc()->functionsByType(Function::ShowType))
+    {
+        Show *show = qobject_cast<Show *>(f);
+        if (show == NULL)
+            continue;
+        for (Track *t : show->tracks())
+        {
+            for (ShowFunction *sf : t->showFunctions())
+            {
+                if (sf->functionID() != video->id())
+                    continue;
+                if (show->isRunning())
+                    return t;
+                if (found == NULL)
+                    found = t;
+            }
+        }
+    }
+    return found;
+}
+
+bool VideoWidget::routesToScreen(Video *video)
+{
+    // A rehearsal (Rehearse, Q445): the viewer only, whatever the mode.
+    if (VideoProvider::isInline())
+        return false;
+    Track *t = trackOf(video);
+    if (t == NULL)
+        return true;
+    switch (t->playMode())
+    {
+        case Track::PlayOperate:
+            return true;
+        case Track::PlayTrain:
+            /* Train plays here as Build does; Rehearse (Q445 A) calls the
+               cues of a Show's Train tracks (ShowManager::rehearsalFilter()). */
+        case Track::PlayBuild:
+        default:
+            return false;
+    }
+}
+
+void VideoWidget::reroute()
+{
+    if (m_videoPlayer == NULL || m_videoPlayer->playbackState() != QMediaPlayer::PlayingState)
+        return;
+    const bool toScreen = routesToScreen(m_video);
+    if (toScreen == m_toScreen)
+        return;
+    route(toScreen);
+    if (toScreen)
+        showOnScreen();
+    emit outputChanged(m_video->id());
 }
 
 void VideoWidget::slotSourceUrlChanged(QString url)
@@ -215,6 +324,7 @@ void VideoWidget::slotStatusChanged(QMediaPlayer::MediaStatus status)
                 m_videoWidget->hide();
 
             m_video->stop(functionParent());
+            emit outputChanged(m_video->id());
             break;
         }
         default:
@@ -252,42 +362,44 @@ void VideoWidget::slotMetaDataChanged()
 
 void VideoWidget::slotPlaybackVideo()
 {
-    /* Rehearse: inline, to the viewer only -- the audience window is not
-       shown, and its output is not used. */
-    if (VideoProvider::isInline())
+    if (QLCFile::getQtRuntimeVersion() < 50700 && m_videoWidget == NULL)
     {
-        if (m_inlineSink == NULL)
-            m_inlineSink = new QVideoSink(this);
-        if (m_videoWidget != NULL)
-            m_videoWidget->hide();
-        if (!m_playingInline)
-            m_videoPlayer->setVideoOutput(m_inlineSink);
-        m_playingInline = true;
-        if (m_videoPlayer->isSeekable())
-            m_videoPlayer->setPosition(m_video->elapsed());
-        else
-            m_videoPlayer->setPosition(0);
-        m_videoPlayer->play();
-        return;
-    }
-    if (m_playingInline)
-    {
-        m_playingInline = false;
-        if (m_videoWidget != NULL)
-            m_videoPlayer->setVideoOutput(m_videoWidget);
+        m_videoWidget = new QVideoWidget;
+        m_videoWidget->setStyleSheet("background-color:black;");
+        m_videoWidget->setAttribute(Qt::WA_ShowWithoutActivating);
+        m_videoPlayer->setVideoOutput(m_videoWidget);
     }
 
+    /* A Build or Train track (Q444 B; building the show, a Test play): the
+       picture plays only in the Shows viewer, never a window of its own,
+       never full screen, never the focus; its sound plays as an audio
+       clip's does. An Operate track: the audience screen set on the clip,
+       whatever the app's Design / Operate. */
+    const bool toScreen = routesToScreen(m_video);
+    route(toScreen);
+    if (toScreen)
+        showOnScreen();
+
+    if (m_videoPlayer->isSeekable())
+        m_videoPlayer->setPosition(m_video->elapsed());
+    else
+        m_videoPlayer->setPosition(0);
+
+    m_videoPlayer->play();
+    emit outputChanged(m_video->id());
+}
+
+void VideoWidget::showOnScreen()
+{
+    if (m_videoWidget == NULL)
+        return;
     int screen = m_video->screen();
     QList<QScreen*> screens = QGuiApplication::screens();
     QScreen *scr = screens.count() > screen ? screens.at(screen) : screens.first();
     QRect rect = scr->availableGeometry();
 
-    if (QLCFile::getQtRuntimeVersion() < 50700 && m_videoWidget == NULL)
-    {
-        m_videoWidget = new QVideoWidget;
-        m_videoWidget->setStyleSheet("background-color:black;");
-        m_videoPlayer->setVideoOutput(m_videoWidget);
-    }
+    // The window that has the keyboard keeps it (the GO keys).
+    QPointer<QWidget> active = QApplication::activeWindow();
 
     m_videoWidget->setWindowFlags(m_videoWidget->windowFlags() | Qt::WindowStaysOnTopHint);
 
@@ -312,13 +424,32 @@ void VideoWidget::slotPlaybackVideo()
 #endif
     }
 
-    if (m_videoPlayer->isSeekable())
-        m_videoPlayer->setPosition(m_video->elapsed());
-    else
-        m_videoPlayer->setPosition(0);
-
     m_videoWidget->show();
-    m_videoPlayer->play();
+
+    /* A platform that activates a window shown regardless (going full
+       screen, say, or showing it again later): the focus goes back to the
+       window that had it, now and whenever the audience window is
+       activated (eventFilter()). */
+    if (!active.isNull() && active != m_videoWidget)
+        m_focusReturn = active;
+    if (!m_focusReturn.isNull() && QApplication::activeWindow() == m_videoWidget)
+        m_focusReturn->activateWindow();
+}
+
+bool VideoWidget::eventFilter(QObject *obj, QEvent *event)
+{
+    if (obj == m_videoWidget && event->type() == QEvent::WindowActivate
+        && !m_focusReturn.isNull() && m_videoWidget->isVisible())
+    {
+        QPointer<QWidget> back = m_focusReturn;
+        // After the activation is done with: the keyboard stays with the GO keys.
+        QTimer::singleShot(0, this, [back]()
+        {
+            if (!back.isNull())
+                back->activateWindow();
+        });
+    }
+    return QObject::eventFilter(obj, event);
 }
 
 void VideoWidget::slotSetPause(bool enable)
@@ -342,6 +473,7 @@ void VideoWidget::slotStopVideo()
     }
 
     m_video->stop(functionParent());
+    emit outputChanged(m_video->id());
 }
 
 void VideoWidget::slotBrightnessVolumeAdjust(qreal value)

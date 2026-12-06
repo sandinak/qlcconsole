@@ -508,6 +508,10 @@ both give the same answer.
 - **FILE-03** A definition or script the .qlcc carries that couldn't be read
   or was altered (a warning), or that differs from this computer's (a note).
   Definitions only the show has are normal and stay information.
+- **FILE-08** A video track in Build or Train: its picture plays only in the
+  Shows tab's Viewer and never reaches the audience screen. Set the track to
+  Operate (the mode picker on its header) before the show
+  ([Track modes](shows.md#track-modes-build-train-operate)).
 - **NAME-01** A scene named off its folder's SS-PP.II-Description pattern.
 - **NAME-02** Default and copy names ("New Scene 4", "… (Copy)").
 

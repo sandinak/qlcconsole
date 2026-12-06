@@ -40,6 +40,9 @@ private slots:
     void save();
     void newFlagsRoundTrip();
     void garbageAttrsAreSafe();
+    /** Q444 B: a new track is Build; one saved before the modes loads as
+     *  Operate; each mode saves and loads back */
+    void playModeDefaultsAndRoundTrip();
 
 private:
     Doc *m_doc;

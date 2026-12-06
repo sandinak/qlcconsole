@@ -76,6 +76,23 @@ private slots:
     /** Rehearse (Q445): the clip plays inline in the viewer and never
      *  opens on the audience screen; after it, Play opens it as before */
     void rehearseKeepsVideoOffTheAudienceScreen();
+    /** A Build track (a new one's mode, Q444 B): adding the clip, a
+     *  preview, the playhead reaching it and Play never open the audience
+     *  window nor take the focus; the viewer shows it playing. A Test play
+     *  of it shows in the viewer too. */
+    void aBuildTrackPlaysInTheViewerOnly();
+    /** Build, Train, Operate: the window only for Operate, the focus never
+     *  taken; a mode changed while it plays moves the picture */
+    void eachModesRouting();
+    /** The header's mode picker and the track's right-click Play Mode:
+     *  Build / Train / Operate, Train's tooltip says Rehearse; no new menu
+     *  bar item */
+    void theModePickerOnTheTrack();
+    /** Going to Operate with a video track in Build says so, naming it */
+    void operateWarnsOfAVideoTrackInBuild();
+    /** A video clip on the track shows thumbnails along it (the test
+     *  clip's red, green, blue), built off the GUI thread and kept */
+    void aVideoClipShowsAFilmstrip();
     /** The Window menu has as many items as before (Q442: no new one) */
     void noNewMenuItem();
 
@@ -92,6 +109,8 @@ private:
     void moveTo(quint32 ms);
     /** Wait for the viewer's own frame near @p clipMs (within @p slackMs) */
     bool waitForFrameAt(qint64 clipMs, int slackMs = 120, int timeoutMs = 8000);
+    /** The main window active (the focus the audience window must not take) */
+    bool activateMain();
     void bringShowsForward();
 
     App *m_app = nullptr;

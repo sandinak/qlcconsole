@@ -133,9 +133,19 @@ playhead, so you can line cues up with the picture without playing it.
 - **Saved with the show:** whether it is on show, its height, and its own
   window and where that is.
 
-The viewer is a preview only. The audience's picture is made exactly as
-before: while the show plays, the clip opens on the screen chosen in its
-settings, full screen if it is set that way, and closes on Stop. While the
+On a track in **Build** or **Train** the viewer is where the video plays:
+while the show plays, the clip plays in the viewer (with its sound) and no
+other window opens. A clip's **Test** in its editor plays in the viewer
+too, wherever the playhead is.
+
+A video clip on the track shows thumbnails along its length, like a video
+editor's timeline. They are made in the background, a few per clip, and
+kept while the app runs; the timeline draws only the ones in sight.
+
+On a track in **Operate** the viewer is a preview only. The audience's
+picture is made exactly as before: while the show plays, the clip opens on
+the screen chosen in its settings, full screen if it is set that way, and
+closes on Stop. It never takes the keyboard. While the
 clip plays, the viewer shows a copy of those same frames (a few a second),
 so the file is not decoded twice, and the copying is done off the thread
 that draws the audience's picture; DMX timing is not touched. Stopped or
@@ -366,6 +376,11 @@ your name (it goes on the report), check the scoring, and click
 says why: it has no cue-list clip with timed cues, it follows timecode
 (Rehearse plays on the timeline's own clock: turn **Follow MIDI Time
 Code** off), or the console is in Operate (rehearse in Design).
+
+**Which cues.** A Show with **Train** tracks (a track's mode, in its
+header: Build, Train or Operate) calls the cue-list clips on those tracks
+only; a Show with none calls every track's clips. During a rehearsal every
+video plays in the viewer, an Operate track's too.
 
 **While it runs:**
 - The Show plays from the playhead, and the cue lists on its tracks run

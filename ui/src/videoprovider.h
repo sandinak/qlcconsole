@@ -23,8 +23,12 @@
 #include <QMediaPlayer>
 #include <QObject>
 #include <QHash>
+#include <QPointer>
+#include <QWidget>
 
 #include "video.h"
+
+class Track;
 
 class Doc;
 class QVideoWidget;
@@ -37,12 +41,23 @@ class VideoWidget final : public QObject
 public:
     VideoWidget(Video *video, QObject *parent = NULL);
 
-    /** The sink of the audience's picture while it plays, else null: the
-     *  Shows viewer copies frames from it (it never changes the output) */
+    /** The sink of the clip's picture while it plays, else null: the
+     *  Shows viewer copies frames from it (it never changes the output).
+     *  An Operate track's: the audience window's; Build's and Train's: its
+     *  own headless one. */
     QVideoSink *playingSink() const;
 
-    /** Its audience window is on show (the screen the video is set to) */
-    bool audienceShown() const;
+    /** Whether the picture goes to the audience window (an Operate
+     *  track) rather than only to the Shows viewer (Build, Train) */
+    bool toScreen() const { return m_toScreen; }
+
+    /** The audience window (tests) */
+    QVideoWidget *outputWidget() const { return m_videoWidget; }
+
+signals:
+    /** It started or stopped playing, or its picture moved (screen or
+     *  viewer only) */
+    void outputChanged(quint32 id);
 
 protected slots:
     void slotSourceUrlChanged(QString url);
@@ -54,8 +69,27 @@ protected slots:
     void slotStopVideo();
     void slotBrightnessVolumeAdjust(qreal value);
 
+public:
+    /** The picture to where its track's mode says now (a mode changed while
+     *  it plays) */
+    void reroute();
+    /** Where @p video's picture goes: its track's mode (Q444 B; a running
+     *  show's track first). A clip on no track (a cue list's, a VC
+     *  button's) goes to its screen, as it always has. */
+    static bool routesToScreen(Video *video);
+    /** The track @p video is placed on (a running show's first), or null */
+    static Track *trackOf(Video *video);
+
 private:
     int getScreenCount();
+    /** The picture to the audience window (true) or only to the headless
+     *  sink the Shows viewer follows (false) */
+    void route(bool toScreen);
+    /** Show the audience window on the clip's screen, as set on the clip,
+     *  without taking the focus from the window that has it */
+    void showOnScreen();
+    /** The audience window activated: the focus back where it was */
+    bool eventFilter(QObject *obj, QEvent *event) override;
 
 protected:
     /** reference to the actual Video Function */
@@ -65,10 +99,11 @@ protected:
     /** Qt widget that actually displays the video */
     QVideoWidget *m_videoWidget;
     QAudioOutput *m_audioOutput;
-    /** Inline (VideoProvider::setInline()): the frames go here, never to
-     *  the audience window; the viewer follows it */
-    QVideoSink *m_inlineSink = nullptr;
-    bool m_playingInline = false;
+    /** Design's output: frames for the Shows viewer only, no window */
+    QVideoSink *m_designSink;
+    bool m_toScreen;
+    /** The window that had the keyboard when the audience window showed */
+    QPointer<QWidget> m_focusReturn;
 
 private:
     FunctionParent functionParent() const;
@@ -85,14 +120,29 @@ public:
      *  null when it isn't playing or there is no provider */
     static QVideoSink *outputSink(quint32 id);
 
-    /** Rehearse (board Q445): while on, a video that starts plays inline
-     *  -- its frames to the Shows viewer only, never to the audience
-     *  screen. One that is playing when it changes keeps where it is
-     *  until it next starts. */
+    /** The one provider (null: none, as in most tests) */
+    static VideoProvider *instance() { return s_instance; }
+
+    /** The clips playing now (an output open, to the screen or the viewer) */
+    QList<quint32> playingIds() const;
+
+    /** Every playing clip to where its track's mode says now */
+    void reroute();
+
+    /** Rehearse (board Q445): while on, every clip plays in the Shows
+     *  viewer only, whatever its track's mode -- never the audience
+     *  screen (routesToScreen() is false); a playing one moves at once */
     static void setInline(bool on);
     static bool isInline();
     /** Video @p id's audience window is on show */
     static bool audienceShown(quint32 id);
+
+    /** The clip's output (tests) */
+    VideoWidget *widget(quint32 id) const { return m_videoMap.value(id, nullptr); }
+
+signals:
+    /** A clip started or stopped playing, or its picture moved */
+    void outputChanged(quint32 id);
 
 protected slots:
     void slotFunctionAdded(quint32 id);

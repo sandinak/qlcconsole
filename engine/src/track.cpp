@@ -38,6 +38,7 @@
 #define KXMLQLCTrackHoldLast  QStringLiteral("HoldLast")
 #define KXMLQLCTrackPriority  QStringLiteral("Priority")
 #define KXMLQLCTrackIntensity QStringLiteral("Intensity")
+#define KXMLQLCTrackPlayMode  QStringLiteral("PlayMode")
 
 #define KXMLQLCTrackFunctions QStringLiteral("Functions")
 
@@ -182,6 +183,26 @@ void Track::setArmed(bool armed)
     emit changed(m_id);
 }
 
+void Track::setPlayMode(PlayMode mode)
+{
+    if (m_playMode == mode)
+        return;
+    m_playMode = mode;
+    emit playModeChanged();
+    emit changed(m_id);
+}
+
+QString Track::playModeName(PlayMode mode)
+{
+    switch (mode)
+    {
+        case PlayTrain: return QStringLiteral("Train");
+        case PlayOperate: return QStringLiteral("Operate");
+        case PlayBuild:
+        default: return QStringLiteral("Build");
+    }
+}
+
 void Track::setHoldLast(bool hold)
 {
     if (m_holdLast == hold)
@@ -319,6 +340,8 @@ bool Track::saveXML(QXmlStreamWriter *doc)
         doc->writeAttribute(KXMLQLCTrackPriority, QString::number(int(m_priority)));
     if (m_intensity < 1.0)
         doc->writeAttribute(KXMLQLCTrackIntensity, QString::number(m_intensity, 'f', 4));
+    // Always: a track without it is one from before the modes (Operate).
+    doc->writeAttribute(KXMLQLCTrackPlayMode, playModeName(m_playMode));
 
     /* Save the list of Functions if any is present (locked snapshot). */
     const QList<ShowFunction *> fns = showFunctions();
@@ -387,6 +410,17 @@ bool Track::loadXML(QXmlStreamReader &root)
         m_armed = (attrs.value(KXMLQLCTrackArmed).toString().toInt() != 0);
     if (attrs.hasAttribute(KXMLQLCTrackHoldLast))
         m_holdLast = (attrs.value(KXMLQLCTrackHoldLast).toString().toInt() != 0);
+    /* Saved before the modes (Q444 B): Operate, so an existing show plays
+       its video on the audience screen as it did */
+    {
+        const QString pm = attrs.value(KXMLQLCTrackPlayMode).toString();
+        if (pm == QLatin1String("Build"))
+            m_playMode = PlayBuild;
+        else if (pm == QLatin1String("Train"))
+            m_playMode = PlayTrain;
+        else
+            m_playMode = PlayOperate;
+    }
     if (attrs.hasAttribute(KXMLQLCTrackPriority))
     {
         const int p = attrs.value(KXMLQLCTrackPriority).toString().toInt();
