@@ -846,9 +846,11 @@ void FixtureCreator_Test::wledShotsForReview()
 
 namespace
 {
-/* Test devices sit on loopback addresses: nothing leaves this computer
-   (and the stub sends nothing anyway). */
-const char *const NetIp = "127.0.0.50";
+/* Test devices sit on TEST-NET-1 (192.0.2.0/24, RFC 5737: never routed),
+   on the stub's second interface -- a network fixture's universe opens
+   only on the interface whose network holds its IP, and never for
+   loopback; the stub sends nothing anyway. */
+const char *const NetIp = "192.0.2.50";
 
 void pickNetwork(AddFixture *dlg, const QString &ip, int address = 0)
 {
@@ -888,6 +890,8 @@ IOPluginStub *FixtureCreator_Test::networkShow(const QString &plugin)
         return nullptr;
     stub->m_nameOverride = plugin;
     stub->m_devices.clear();
+    // Line 0 on the office's network, line 1 on the devices'.
+    stub->m_lineSubnets = QStringList() << "172.18.2.2/24" << "192.0.2.2/24";
 
     InputOutputMap *io = m_doc->inputOutputMap();
     io->setOutputPatch(0, plugin, QString(), 0);
@@ -1045,7 +1049,7 @@ void FixtureCreator_Test::aNetworkFixtureOnTheWrongUniverseIsAFindingWithAFix()
     ShowStatus::Entry found = findingFor("network.route");
     QCOMPARE(found.severity, ShowStatus::Warning);
     QCOMPARE(found.items, QStringList({ "Fence is on U01-Office, which is sent to 172.18.2.10, "
-                                        "not to its IP 127.0.0.50" }));
+                                        "not to its IP 192.0.2.50" }));
     QCOMPARE(found.itemData, QVariantList() << fid);
 
     // A universe with no output at all says so too.
@@ -1053,7 +1057,7 @@ void FixtureCreator_Test::aNetworkFixtureOnTheWrongUniverseIsAFindingWithAFix()
     QVERIFY(m_doc->patchFixtures({ Doc::FixturePatch{ fid, 1, 100 } }));
     AppUtil::updateFixtureReadiness(m_doc);
     QCOMPARE(findingFor("network.route").items,
-             QStringList({ "Fence is on Universe 2, which has no output: nothing reaches 127.0.0.50" }));
+             QStringList({ "Fence is on Universe 2, which has no output: nothing reaches 192.0.2.50" }));
     QVERIFY(m_doc->patchFixtures({ Doc::FixturePatch{ fid, 0, 100 } }));
 
     // The footer's fix (App's action calls this helper): a universe sent to
@@ -1124,17 +1128,17 @@ void FixtureCreator_Test::anArtNetFixtureIsSentOnThePortItsNodeListensTo()
     QVERIFY(stub != nullptr);
     QLCIOPlugin::Device node;
     node.name = "OLA Probe";
-    node.address = "127.0.0.218";
+    node.address = "192.0.2.218";
     node.portUniverses << 15;
     stub->m_devices << node;
 
-    driveAddDialog([](AddFixture *dlg) { pickNetwork(dlg, "127.0.0.218", 1); });
+    driveAddDialog([](AddFixture *dlg) { pickNetwork(dlg, "192.0.2.218", 1); });
     const QList<quint32> made = FixtureCreator::addFromDialog(nullptr, m_doc, false, 0, nullptr);
     QCOMPARE(made.size(), 1);
     Fixture *fx = m_doc->fixture(made.first());
     OutputPatch *op = m_doc->inputOutputMap()->outputPatch(fx->universe());
     QVERIFY(op != nullptr);
-    QCOMPARE(op->getPluginParameters().value("outputIP").toString(), QString("127.0.0.218"));
+    QCOMPARE(op->getPluginParameters().value("outputIP").toString(), QString("192.0.2.218"));
     QCOMPARE(op->getPluginParameters().value("outputUni").toUInt(), 15u);
     AppUtil::updateFixtureReadiness(m_doc);
     QVERIFY(findingFor("artnet.ports").key.isEmpty());
