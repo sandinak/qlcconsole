@@ -225,6 +225,7 @@ void WebAccess::slotHandleWebSocketRequest(QHttpConnection *conn, QString data)
     /* The PIN and a spotter's QR token are secrets: never in the -d log
        (safety review N3). */
     if (data.startsWith(QLatin1String("QLC+SPOT|pair|")) || data.startsWith(QLatin1String("QLC+RUN|pin|"))
+        || data.startsWith(QLatin1String("QLC+SPOT|pin|"))
         || data.startsWith(QLatin1String("QLC+CREW|pair|")) || data.startsWith(QLatin1String("QLC+CREW|pin|")))
         qDebug() << "[websocketDataHandler]" << data.section(QLatin1Char('|'), 0, 1) << "|(hidden)";
     else
