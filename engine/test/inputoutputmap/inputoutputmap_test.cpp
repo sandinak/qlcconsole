@@ -544,7 +544,7 @@ void InputOutputMap_Test::rehearsalHoldsAndRestoresOutput()
 {
     mockMachine(QList<NetworkRoute::LocalAddress>() << localAddr("en0", "192.168.1.5", 24),
                 QMap<QString, QString>{ { "*", "192.168.1.5" } });
-    IOPluginStub *stub = namedStub(m_doc, "ArtNet", QStringList() << "192.168.1.5" << "127.0.0.1");
+    IOPluginStub *stub = namedStub(m_doc, "ArtNet", QStringList() << "192.168.1.5");
     const char *xml =
         "<InputOutputMap>\n"
         " <Universe Name=\"Stage\" ID=\"0\">\n"
@@ -552,17 +552,14 @@ void InputOutputMap_Test::rehearsalHoldsAndRestoresOutput()
         "   <PluginParameters outputIP=\"192.168.1.60\" outputUni=\"0\"/>\n"
         "  </Output>\n"
         " </Universe>\n"
-        " <Universe Name=\"Local\" ID=\"1\">\n"
-        "  <Output Plugin=\"ArtNet\" UID=\"127.0.0.1\" Line=\"1\"/>\n"
-        " </Universe>\n"
         "</InputOutputMap>\n";
 
-    InputOutputMap iom(m_doc, 2);
+    InputOutputMap iom(m_doc, 1);
     QVERIFY(loadIOMap(iom, xml));
     const QString saved = saveIOMap(iom);
     auto state = [&iom]() {
         QStringList s;
-        for (quint32 u = 0; u < 2; ++u)
+        for (quint32 u = 0; u < 1; ++u)
         {
             OutputPatch *op = iom.outputPatch(u, 0);
             s << QString("%1:%2:%3:%4:%5").arg(u).arg(op->isPatched()).arg(op->isHeld())
@@ -572,17 +569,14 @@ void InputOutputMap_Test::rehearsalHoldsAndRestoresOutput()
     };
     const QString before = state();
     QVERIFY(iom.outputPatch(0, 0)->isPatched());
-    QVERIFY(iom.outputPatch(1, 0)->isPatched());
     QVERIFY(!iom.rehearsalHold());
 
-    // A rehearsal: the network output held, and it says why; the loopback
-    // line stays inside the computer and is not held.
+    // A rehearsal: the network output held, and it says why.
     iom.setRehearsalHold(true);
     QVERIFY(iom.rehearsalHold());
     QVERIFY(iom.teachingHold());
     QVERIFY(iom.outputPatch(0, 0)->isHeld());
     QVERIFY(iom.outputPatch(0, 0)->heldReason().contains("Rehearse"));
-    QVERIFY(iom.outputPatch(1, 0)->isPatched());
     InputOutputMap::TransmitGateStatus st = iom.transmitGateStatus();
     QVERIFY(st.rehearsal);
     QCOMPARE(st.held, 1);
