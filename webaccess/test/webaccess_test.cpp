@@ -2029,7 +2029,11 @@ void WebAccess_Test::aPageFromTheCrewNetworkGetsThePhonePagesOnly()
     QCOMPARE(mode.count(), 0);
     // The operator's Run page, on this computer, hears its hello.
     QStringList operatorHeard;
-    QWebSocket *board = runPage(&operatorHeard);
+    QWebSocket *board = new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this);
+    connect(board, &QWebSocket::textMessageReceived, this, [&operatorHeard](const QString &m) { operatorHeard.append(m); });
+    board->open(QUrl(QStringLiteral("ws://127.0.0.1:%1/qlcplusWS").arg(port)));
+    QTRY_COMPARE(board->state(), QAbstractSocket::ConnectedState);
+    board->sendTextMessage(QStringLiteral("QLC+RUN|hello"));
     QTRY_VERIFY(heardAn(operatorHeard, QStringLiteral("RUN|state|")));
 
     /* The spotter's PIN from the crew network: its own count. Five wrong lock that phone out; the
