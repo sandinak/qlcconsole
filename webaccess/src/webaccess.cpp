@@ -46,6 +46,7 @@
 #include "webaccessrun.h"
 #include "webaccessspotter.h"
 #include "webaccesscrew.h"
+#include "showoperate.h"
 #include "webaccessfocus.h"
 #include "doc.h"
 #include "grandmaster.h"
@@ -90,9 +91,10 @@ void WebAccess::slotHandleHTTPRequest(QHttpRequest *req, QHttpResponse *resp)
     if (phoneOnlyPeer(QHostAddress(req->remoteAddress())))
     {
         const QString path = req->url().path();
+        // The socket exactly as handleCommonHTTPRequest() takes it ("/qlcplusWS?x" would be the VC page).
+        const bool socket = req->url().toString() == QLatin1String("/qlcplusWS");
         if (req->method() != QHttpRequest::HTTP_GET
-            || (path != QLatin1String("/crew") && path != QLatin1String("/spotter")
-                && path != QLatin1String("/qlcplusWS")))
+            || (path != QLatin1String("/crew") && path != QLatin1String("/spotter") && !socket))
         {
             sendForbidden(resp, tr("The crew network reaches the crew and spotter pages only."));
             return;
@@ -750,22 +752,40 @@ void WebAccess::slotHandleWebSocketClose(QHttpConnection *conn)
     forgetConnection(conn);
 }
 
-bool WebAccess::phoneOnlyPeer(const QHostAddress &peer) const
+QString WebAccess::checkCrewPin(const QHostAddress &peer, const QString &pin)
 {
-    if (m_phoneOnly.second < 0)
-        return false;
+    if (!m_crewPinClock.isValid())
+        m_crewPinClock.start();
+    const qint64 now = m_crewPinClock.elapsed();
     bool ok = false;
-    const quint32 v4 = peer.toIPv4Address(&ok);
-    if (!ok)
-        return false;
-    const QHostAddress ip(v4);
-    return !ip.isLoopback() && ip.isInSubnet(m_phoneOnly);
+    const quint32 who = peer.toIPv4Address(&ok);
+    PinTries &mine = m_crewPinTries[ok ? who : 0];
+    // A lockout over: counted afresh.
+    if (mine.lockedAt >= 0 && now - mine.lockedAt >= kCrewPinLockoutMs)
+        mine = PinTries();
+    if (m_crewNetLockedAt >= 0 && now - m_crewNetLockedAt >= kCrewPinLockoutMs)
+    {
+        m_crewNetLockedAt = -1;
+        m_crewNetFailures = 0;
+    }
+    if (mine.lockedAt >= 0 || m_crewNetLockedAt >= 0)
+        return QStringLiteral("locked");
+    if (m_doc->operateSettings()->checkPin(pin))
+    {
+        mine = PinTries();
+        return QStringLiteral("ok");
+    }
+    if (++mine.failures >= kCrewPinTries)
+        mine.lockedAt = now;
+    if (++m_crewNetFailures >= kCrewNetPinTries)
+        m_crewNetLockedAt = now;
+    return mine.lockedAt >= 0 || m_crewNetLockedAt >= 0 ? QStringLiteral("locked") : QStringLiteral("bad");
 }
 
 bool WebAccess::phonePageCommand(const QString &data)
 {
-    return data.startsWith(QLatin1String("QLC+SPOT|")) || data.startsWith(QLatin1String("QLC+CREW|"))
-           || data.startsWith(QLatin1String("QLC+RUN|pin|"));
+    // Never QLC+RUN|pin: the operator's PIN tries (and its lockout) are not the crew network's to spend.
+    return data.startsWith(QLatin1String("QLC+SPOT|")) || data.startsWith(QLatin1String("QLC+CREW|"));
 }
 
 bool WebAccess::phoneHoldsOrArms() const
@@ -1044,6 +1064,23 @@ void WebAccess::handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user,
     {
         // A spotter's name may hold a '|': the rest of the message is it.
         m_spotter->pick(conn, cmdList.mid(2).join(QLatin1Char('|')).simplified());
+        return;
+    }
+    if (what == QLatin1String("pin"))
+    {
+        // QLC+SPOT|pin|<PIN>: the show's PIN, as the Run page's QLC+RUN|pin (answered RUN|pin|ok|bad|locked).
+        const QString pin = cmdList.count() > 2 ? cmdList.at(2) : QString();
+        if (!phoneOnlyPeer(conn->peerAddress()))
+        {
+            handleRunCommand(conn, user, { QStringLiteral("QLC+RUN"), QStringLiteral("pin"), pin });
+            return;
+        }
+        /* From the crew network: its own count of wrong tries, a phone's and the network's, so a crew
+           phone can neither lock the console's PIN for the operator nor try more than a few. */
+        const QString answer = checkCrewPin(conn->peerAddress(), pin);
+        if (answer == QLatin1String("ok"))
+            m_spotter->setUnlocked(conn);
+        conn->webSocketWrite(QStringLiteral("RUN|pin|") + answer);
         return;
     }
     if (what == QLatin1String("pair"))

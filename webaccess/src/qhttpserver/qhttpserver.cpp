@@ -193,6 +193,55 @@ QList<QHttpConnection *> QHttpServer::connectionsNotOn(const QList<QHostAddress>
     return out;
 }
 
+void QHttpServer::setPeerNetworks(const QList<QPair<QHostAddress, int>> &networks)
+{
+    const QMutexLocker lock(&m_filterLock);
+    m_peerNetworks = networks;
+}
+
+void QHttpServer::setPeerNetworks(const QList<QPair<QHostAddress, int>> &networks,
+                                  const QList<QPair<QHostAddress, int>> &phoneOnly,
+                                  const QList<QPair<QHostAddress, int>> &exempt)
+{
+    const QMutexLocker lock(&m_filterLock);
+    m_phoneOnly = phoneOnly;
+    m_phoneOnlyExempt = exempt;
+    m_peerNetworks = networks;
+}
+
+QList<QPair<QHostAddress, int>> QHttpServer::peerNetworks() const
+{
+    const QMutexLocker lock(&m_filterLock);
+    return m_peerNetworks;
+}
+
+QList<QPair<QHostAddress, int>> QHttpServer::phoneOnlyNetworks() const
+{
+    const QMutexLocker lock(&m_filterLock);
+    return m_phoneOnly;
+}
+
+bool QHttpServer::phoneOnlyPeer(const QHostAddress &peer) const
+{
+    const QMutexLocker lock(&m_filterLock);
+    if (m_phoneOnly.isEmpty())
+        return false;
+    bool ok = false;
+    const quint32 v4 = peer.toIPv4Address(&ok);
+    if (!ok)
+        return !peer.isLoopback();
+    const QHostAddress ip(v4);
+    if (ip.isLoopback())
+        return false;
+    for (const QPair<QHostAddress, int> &net : m_phoneOnlyExempt)
+        if (net.second >= 0 && ip.isInSubnet(net))
+            return false;
+    for (const QPair<QHostAddress, int> &net : m_phoneOnly)
+        if (net.second >= 0 && ip.isInSubnet(net))
+            return true;
+    return false;
+}
+
 bool QHttpServer::peerAllowed(const QHostAddress &peer, const QList<QPair<QHostAddress, int>> &networks)
 {
     if (networks.isEmpty())

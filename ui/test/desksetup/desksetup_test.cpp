@@ -1027,6 +1027,7 @@ void DeskSetup_Test::thePhonesNetworkIsPickedOnTheCrewTab()
     QList<LA> list = {
         { QStringLiteral("en0"), QHostAddress(QStringLiteral("192.168.1.20")), 24 },
         { QStringLiteral("vlan0"), QHostAddress(QStringLiteral("172.18.2.10")), 24 },
+        { QStringLiteral("en9"), QHostAddress(QStringLiteral("172.16.0.5")), 12 },     // holds the rig's network
         { QStringLiteral("en7"), QHostAddress(QStringLiteral("10.20.0.1")), 24 },
     };
     NetworkRoute::setResolverForTest([&list]() { return list; }, [](const QHostAddress &) {
@@ -1069,13 +1070,22 @@ void DeskSetup_Test::thePhonesNetworkIsPickedOnTheCrewTab()
     QComboBox *pick = page->networkPicker();
     QVERIFY(pick != nullptr && pick->isVisible() && pick->isEnabled());
     // Automatic first and picked (a show that never set one): the QRs on the show network, as before.
-    QCOMPARE(pick->count(), 4);
+    QCOMPARE(pick->count(), 5);
     QCOMPARE(pick->currentIndex(), 0);
     QCOMPARE(pick->currentText(), QStringLiteral("Automatic (show network, else all)"));
     const int en7 = pick->findData(QStringLiteral("10.20.0.0/24"));
     QVERIFY(en7 > 0);
     QCOMPARE(pick->itemText(en7), QStringLiteral("en7 · 10.20.0.1/24"));
     QVERIFY2(page->stationLink(house).startsWith(QStringLiteral("http://172.18.2.10:")), qPrintable(page->stationLink(house)));
+    // A network that holds the show network cannot be picked: every console page from it would be a phone's.
+    const int wide = pick->findData(QStringLiteral("172.16.0.0/12"));
+    QVERIFY(wide > 0);
+    QCOMPARE(pick->itemText(wide), QStringLiteral("en9 · 172.16.0.5/12 · holds the show network"));
+    QVERIFY(!(pick->model()->flags(pick->model()->index(wide, 0)) & Qt::ItemIsEnabled));
+    QVERIFY(!page->setPhonesNetwork(QStringLiteral("172.16.0.0/12")));
+    QVERIFY2(page->messageLine()->text().contains(QStringLiteral("holds the show network 172.18.2.0/24")),
+             qPrintable(page->messageLine()->text()));
+    QVERIFY(!page->changed());
 
     // Picked: pending until applied.
     emit pick->activated(en7);
@@ -1119,9 +1129,12 @@ void DeskSetup_Test::thePhonesNetworkIsPickedOnTheCrewTab()
     QVERIFY(hz->qrLabel()->pixmap().isNull());
     QVERIFY2(hz->qrCaption()->text().contains(QStringLiteral("No QR")), qPrintable(hz->qrCaption()->text()));
     QVERIFY(!hz->printAllButton()->isEnabled());
+    QVERIFY(!hz->newQrButton()->isEnabled());              // nor a new QR no phone could scan
     shootDialog(&dlg, QStringLiteral("crew-network-hazards-absent"));
     dlg.tabs()->setCurrentIndex(2);
     QVERIFY2(page->statusLabel()->text().contains(gone), qPrintable(page->statusLabel()->text()));
+    QVERIFY2(page->statusLabel()->text().contains(QStringLiteral("Pick another network above.")),
+             qPrintable(page->statusLabel()->text()));
     QVERIFY(page->stationLink(house).isEmpty());
     QVERIFY(page->qrLabel()->pixmap().isNull());
     QVERIFY2(page->qrCaption()->text().contains(QStringLiteral("No QR")), qPrintable(page->qrCaption()->text()));

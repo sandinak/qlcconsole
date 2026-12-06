@@ -347,7 +347,7 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     {
         connect(web, &ShowWebAccess::settingsChanged, this, [this]() { rebuildList(); refreshPhones(); });
         // The crew network coming or going (a status): the QR follows.
-        connect(web, &ShowWebAccess::statusChanged, this, [this]() { refreshPhones(); showQr(); });
+        connect(web, &ShowWebAccess::statusChanged, this, [this]() { refreshPhones(); showQr(); updateButtons(); });
     }
     if (ShowOperate *op = m_doc->operateSettings())
         connect(op, &ShowOperate::settingsChanged, this, &HazardSettingsPage::pinChanged);
@@ -528,9 +528,8 @@ void HazardSettingsPage::showQr()
         const ShowWebAccess *web = m_doc->webAccess();
         m_qrCaption->setText(m_plan.phones && id == OutputRuleKeeper::kBoardOperator
                                  ? tr("The Board operator holds with this computer's keys: no QR.")
-                             : m_plan.phones && web != nullptr && web->crewNetworkMissing()
-                                 // Never a QR for an address the phones cannot reach.
-                                 ? tr("No QR: the crew network %1 is not on this computer.").arg(web->crewNetwork())
+                             // Never a QR for an address the phones cannot reach.
+                             : m_plan.phones && web != nullptr && web->crewNetworkUnusable() ? web->crewNoQrReason()
                              : m_plan.phones ? tr("Pick a spotter to see their QR once it is applied.")
                                              : QString());
         m_qr->setMinimumSize(0, 0);
@@ -694,7 +693,7 @@ void HazardSettingsPage::refreshPhones()
         lines << (pin ? tr("PIN: set; a phone asks for it before it can hold.")
                       : tr("<b>PIN: none.</b> No phone can hold until one is set."));
         // The phones' network: set on the Crew tab, said here (one control, one place).
-        if (crewNet && web->crewNetworkMissing())
+        if (crewNet && web->crewNetworkUnusable())
             lines << QStringLiteral("<span style=\"%1\">%2</span>")
                          .arg(QString::fromLatin1(kRed),
                               tr("%1 Set on the Crew tab (Phones' network).")
@@ -751,8 +750,8 @@ void HazardSettingsPage::refreshPhones()
                                ? tr("One sheet with every spotter's QR and name.")
                            : !live ? tr("Greyed: Apply first. A QR printed before the changes are applied "
                                         "would not work.")
-                           : address.isEmpty() && web != nullptr && web->crewNetworkMissing()
-                               ? tr("Greyed: the crew network %1 is not on this computer.").arg(web->crewNetwork())
+                           : address.isEmpty() && web != nullptr && web->crewNetworkUnusable()
+                               ? tr("Greyed: %1").arg(web->crewNoQrReason())
                            : address.isEmpty() ? tr("Greyed: this computer has no address a phone can reach.")
                                                : tr("Greyed: there is no spotter to print yet. Add one."));
     m_printAll->setVisible(m_plan.phones);
@@ -1165,7 +1164,13 @@ void HazardSettingsPage::updateButtons()
     m_remove->setEnabled(!m_readOnly && person);
     if (m_newQr != nullptr)
     {
-        m_newQr->setEnabled(!m_readOnly && person && m_plan.phones);
+        // No QR can be shown while the crew network cannot be used: nor a new one made to show.
+        const ShowWebAccess *web = m_doc->webAccess();
+        const bool crewOff = web != nullptr && web->crewNetworkUnusable();
+        m_newQr->setEnabled(!m_readOnly && person && m_plan.phones && !crewOff);
+        m_newQr->setToolTip(crewOff ? tr("Greyed: %1").arg(web->crewNoQrReason())
+                                    : tr("Give the spotter picked a new QR (a lost card): the old one stops working "
+                                         "and a phone paired by it is let go."));
         m_newQr->setText(person ? tr("New QR for %1").arg(item->text()) : tr("New QR"));
     }
 }

@@ -171,8 +171,25 @@ public:
      *  from the crew network gets the crew and spotter pages only. */
     QString crewNetwork() const { return m_crewNetwork; }
     /** @p cidr made canonical ("10.20.0.7/24" -> "10.20.0.0/24"); an empty
-     *  one is Automatic; an invalid one is ignored. */
-    void setCrewNetwork(const QString &cidr);
+     *  one is Automatic. False (nothing changes): an invalid one, or one
+     *  that holds a show network (showNetworkInside()). */
+    bool setCrewNetwork(const QString &cidr);
+    /** The show network that lies inside @p cidr (10.1.2.0/24 inside
+     *  10.0.0.0/8); empty when none. A crew network like that is refused,
+     *  and one the show networks grew into since is not used
+     *  (crewNetworkConflict()): every show peer would be a phone. */
+    QString showNetworkInside(const QString &cidr) const;
+    /** showNetworkInside() of the crew network set */
+    QString crewNetworkConflict() const;
+    /** crewNetworkHost(), unless the crew network holds a show network */
+    QString usableCrewHost() const;
+    /** A crew network is set and cannot be used now: not on this computer,
+     *  or it holds a show network. No QR is drawn. */
+    bool crewNetworkUnusable() const { return !m_crewNetwork.isEmpty() && usableCrewHost().isEmpty(); }
+    /** Why no QR, in a few words for a QR's caption; empty when there is one
+     *  to draw (or Automatic): "No QR: the crew network 10.20.0.0/24 is not
+     *  on this computer." */
+    QString crewNoQrReason() const;
     /** "10.20.0.0/24" for "10.20.0.7/24"; empty when not an IPv4 subnet
      *  with a prefix of 1-31. */
     static QString canonicalNetwork(const QString &cidr);
@@ -275,8 +292,9 @@ private:
     Reach m_reach = AllNetworks;
     QString m_phoneAddress;
     QString m_crewNetwork;
-    /** This computer was on the crew network at the last look */
-    bool m_crewSeen = false;
+    /** crewState() at the last look: 0 not here, 1 here, 2 in conflict */
+    int m_crewSeen = 0;
+    int crewState() const;
 
     State m_state = Off;
     QString m_url;

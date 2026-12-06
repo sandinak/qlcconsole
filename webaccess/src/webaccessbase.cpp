@@ -173,6 +173,24 @@ void WebAccessBase::setPeerNetworks(const QList<QPair<QHostAddress, int>> &netwo
         m_httpServer->setPeerNetworks(networks);
 }
 
+void WebAccessBase::setPeerNetworks(const QList<QPair<QHostAddress, int>> &networks,
+                                    const QList<QPair<QHostAddress, int>> &phoneOnly,
+                                    const QList<QPair<QHostAddress, int>> &exempt)
+{
+    if (m_httpServer != nullptr)
+        m_httpServer->setPeerNetworks(networks, phoneOnly, exempt);
+}
+
+QList<QPair<QHostAddress, int>> WebAccessBase::phoneOnlyNetworks() const
+{
+    return m_httpServer != nullptr ? m_httpServer->phoneOnlyNetworks() : QList<QPair<QHostAddress, int>>();
+}
+
+bool WebAccessBase::phoneOnlyPeer(const QHostAddress &peer) const
+{
+    return m_httpServer != nullptr && m_httpServer->phoneOnlyPeer(peer);
+}
+
 QList<QPair<QHostAddress, int>> WebAccessBase::peerNetworks() const
 {
     return m_httpServer != nullptr ? m_httpServer->peerNetworks() : QList<QPair<QHostAddress, int>>();

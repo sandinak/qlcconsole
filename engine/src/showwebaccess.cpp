@@ -231,7 +231,7 @@ QString ShowWebAccess::reachSentence() const
         return only + QLatin1Char(' ')
                + tr("The crew and spotter pages also from the crew network (%1).").arg(m_crewNetwork);
     }
-    if (!crewNetworkHost().isEmpty())
+    if (!usableCrewHost().isEmpty())
         return tr("Reachable from the crew network only (%1), for the crew and spotter pages.").arg(m_crewNetwork);
     if (m_reach == ShowNetworkOnly)
     {
@@ -348,7 +348,7 @@ QString ShowWebAccess::bindHost() const
     if (!show.isEmpty())
         return show;
     // None, but the crew network is here: there (its phone pages), never every network.
-    const QString crew = crewNetworkHost();
+    const QString crew = usableCrewHost();
     if (!crew.isEmpty())
         return crew;
     // Auto without either: every network, for testing (board Q437).
@@ -368,16 +368,51 @@ QString ShowWebAccess::canonicalNetwork(const QString &cidr)
     return NetworkRoute::networkOf(subnet.first, subnet.second);
 }
 
-void ShowWebAccess::setCrewNetwork(const QString &cidr)
+bool ShowWebAccess::setCrewNetwork(const QString &cidr)
 {
     const QString net = canonicalNetwork(cidr);
     if (net.isEmpty() && !cidr.trimmed().isEmpty())
-        return;
+        return false;
+    // One that holds a show network would make the operator's own pages phone pages: refused.
+    if (!showNetworkInside(net).isEmpty())
+        return false;
     if (net == m_crewNetwork)
-        return;
+        return true;
     m_crewNetwork = net;
-    m_crewSeen = !crewNetworkHost().isEmpty();
+    m_crewSeen = crewState();
     changed();
+    return true;
+}
+
+QString ShowWebAccess::showNetworkInside(const QString &cidr) const
+{
+    const QPair<QHostAddress, int> crew = QHostAddress::parseSubnet(cidr);
+    if (cidr.isEmpty() || crew.second < 0)
+        return QString();
+    for (const QString &net : showNetworks())
+    {
+        const QPair<QHostAddress, int> show = QHostAddress::parseSubnet(net);
+        if (show.second >= 0 && show.second > crew.second && show.first.isInSubnet(crew))
+            return net;
+    }
+    return QString();
+}
+
+QString ShowWebAccess::crewNetworkConflict() const
+{
+    return showNetworkInside(m_crewNetwork);
+}
+
+QString ShowWebAccess::usableCrewHost() const
+{
+    return crewNetworkConflict().isEmpty() ? crewNetworkHost() : QString();
+}
+
+int ShowWebAccess::crewState() const
+{
+    if (!crewNetworkConflict().isEmpty())
+        return 2;
+    return crewNetworkHost().isEmpty() ? 0 : 1;
 }
 
 QList<ShowWebAccess::Interface> ShowWebAccess::networkInterfaces()
@@ -427,6 +462,11 @@ QString ShowWebAccess::crewNetworkSentence() const
 {
     if (m_crewNetwork.isEmpty())
         return QString();
+    const QString inside = crewNetworkConflict();
+    if (!inside.isEmpty())
+        return tr("The crew network %1 holds the show network %2: the console's own pages would become "
+                  "phone pages, so it is not used and no QR is shown. Pick a smaller network.")
+            .arg(m_crewNetwork, inside);
     const QString host = crewNetworkHost();
     if (host.isEmpty())
         return tr("The crew network %1 is not on this computer: phones cannot reach their pages, and no QR is "
@@ -435,11 +475,20 @@ QString ShowWebAccess::crewNetworkSentence() const
         .arg(m_crewNetwork, host);
 }
 
+QString ShowWebAccess::crewNoQrReason() const
+{
+    if (!crewNetworkUnusable())
+        return QString();
+    if (!crewNetworkConflict().isEmpty())
+        return tr("No QR: the crew network %1 holds the show network %2.").arg(m_crewNetwork, crewNetworkConflict());
+    return tr("No QR: the crew network %1 is not on this computer.").arg(m_crewNetwork);
+}
+
 QString ShowWebAccess::crewListenHost() const
 {
     if (!m_network)
         return QString();
-    const QString crew = crewNetworkHost();
+    const QString crew = usableCrewHost();
     if (crew.isEmpty())
         return QString();
     const QString bind = bindHost();
@@ -450,7 +499,7 @@ QString ShowWebAccess::crewListenHost() const
 
 QString ShowWebAccess::phoneOnlyNetwork() const
 {
-    if (m_crewNetwork.isEmpty())
+    if (m_crewNetwork.isEmpty() || !crewNetworkConflict().isEmpty())
         return QString();
     const QPair<QHostAddress, int> crew = QHostAddress::parseSubnet(m_crewNetwork);
     for (const QString &net : showNetworks())
@@ -464,15 +513,15 @@ QString ShowWebAccess::phoneOnlyNetwork() const
 
 QString ShowWebAccess::qrHost() const
 {
-    return m_crewNetwork.isEmpty() ? phoneHost() : crewNetworkHost();
+    return m_crewNetwork.isEmpty() ? phoneHost() : usableCrewHost();
 }
 
 void ShowWebAccess::checkCrewNetwork()
 {
-    const bool here = !crewNetworkHost().isEmpty();
-    if (here == m_crewSeen)
+    const int state = crewState();
+    if (state == m_crewSeen)
         return;
-    m_crewSeen = here;
+    m_crewSeen = state;
     emit statusChanged();
 }
 
@@ -488,7 +537,7 @@ void ShowWebAccess::reset()
     m_reach = AllNetworks;
     m_phoneAddress.clear();
     m_crewNetwork.clear();
-    m_crewSeen = false;
+    m_crewSeen = 0;
     emit settingsChanged();
 }
 
@@ -535,7 +584,7 @@ void ShowWebAccess::loadXML(QXmlStreamReader &root)
     m_phoneAddress = attrs.value(KXMLWebAccessPhone).toString();
     // A subnet, matched to whichever interface of this computer is on it.
     m_crewNetwork = canonicalNetwork(attrs.value(KXMLWebAccessCrewNetwork).toString());
-    m_crewSeen = !crewNetworkHost().isEmpty();
+    m_crewSeen = crewState();
     root.skipCurrentElement();
 
     // Loading doesn't modify the show.

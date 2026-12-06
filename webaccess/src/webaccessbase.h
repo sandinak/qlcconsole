@@ -68,7 +68,16 @@ public:
     /** Pages only from these networks and this computer; empty: from
      *  anywhere (QHttpServer::setPeerNetworks()). */
     void setPeerNetworks(const QList<QPair<QHostAddress, int>> &networks);
+    /** The same, and who gets the phone pages only (the crew network, never
+     *  @p exempt): one call (QHttpServer::setPeerNetworks()). */
+    void setPeerNetworks(const QList<QPair<QHostAddress, int>> &networks,
+                         const QList<QPair<QHostAddress, int>> &phoneOnly,
+                         const QList<QPair<QHostAddress, int>> &exempt);
     QList<QPair<QHostAddress, int>> peerNetworks() const;
+    QList<QPair<QHostAddress, int>> phoneOnlyNetworks() const;
+    /** A page from @p peer gets the crew and spotter pages only
+     *  (QHttpServer::phoneOnlyPeer()) */
+    bool phoneOnlyPeer(const QHostAddress &peer) const;
     /** Whether a phone holds or arms a spotter through this server now. */
     virtual bool phoneHoldsOrArms() const { return false; }
 

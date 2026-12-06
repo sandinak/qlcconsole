@@ -82,16 +82,18 @@ public:
 
     bool phoneHoldsOrArms() const override;
 
-    /** A page from @p network (the crew network, ShowWebAccess::
-     *  phoneOnlyNetwork()) gets the phone pages only: /crew and /spotter
-     *  and what they send; anything else is refused. Prefix -1: none. */
-    void setPhoneOnlyNetwork(const QPair<QHostAddress, int> &network) { m_phoneOnly = network; }
-    QPair<QHostAddress, int> phoneOnlyNetwork() const { return m_phoneOnly; }
-    /** Whether @p peer is on the phone-only network (never this computer) */
-    bool phoneOnlyPeer(const QHostAddress &peer) const;
-    /** What a page on the phone-only network may send: the spotter's and
-     *  crew page's own commands, and the PIN the spotter page sends */
+    /** What a page on the crew network (phoneOnlyPeer()) may send: the
+     *  spotter's and crew page's own commands (QLC+SPOT|, QLC+CREW|), the
+     *  spotter's PIN included (QLC+SPOT|pin) -- never QLC+RUN| */
     static bool phonePageCommand(const QString &data);
+
+    /** A spotter's PIN from the crew network: "ok", "bad" or "locked". Its
+     *  own count, never the Run page's (WebAccessRun::checkPin()): a phone is
+     *  locked out after kCrewPinTries wrong ones, the whole crew network after
+     *  kCrewNetPinTries, each for kCrewPinLockoutMs; the console's PIN stays
+     *  usable on the show network throughout. */
+    QString checkCrewPin(const QHostAddress &peer, const QString &pin);
+    enum { kCrewPinTries = 5, kCrewNetPinTries = 20, kCrewPinLockoutMs = 60000 };
 
 protected:
     void forgetConnection(QHttpConnection *conn) override;
@@ -171,10 +173,14 @@ protected:
      *  second (WebAccessRun::kNoteGapMs). */
     QHash<QHttpConnection *, qint64> m_runNoteAt;
     QElapsedTimer m_noteClock;
+    /** Wrong PINs from the crew network (checkCrewPin()), per phone and in all */
+    struct PinTries { int failures = 0; qint64 lockedAt = -1; };
+    QHash<quint32, PinTries> m_crewPinTries;
+    int m_crewNetFailures = 0;
+    qint64 m_crewNetLockedAt = -1;
+    QElapsedTimer m_crewPinClock;
     QString m_JScode;
     QString m_CSScode;
-    /** The crew network: phone pages only from there (prefix -1: none) */
-    QPair<QHostAddress, int> m_phoneOnly { QHostAddress(), -1 };
 
     void handleProjectLoad(const QByteArray &projectXml) override;
     bool storeFixtureDefinition(const QString &fxName, const QByteArray &fixtureXML) override;

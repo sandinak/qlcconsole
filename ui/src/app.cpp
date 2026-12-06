@@ -1793,9 +1793,10 @@ void App::initDoc()
        access is off. */
     auto crewNetworkStatus = [this]() {
         const ShowWebAccess *web = m_doc->webAccess();
-        if (web->isEnabled() && web->network() && web->crewNetworkMissing())
+        if (web->isEnabled() && web->network() && web->crewNetworkUnusable())
             ShowStatus::instance()->setStatus("webaccess.crewnet", ShowStatus::Warning,
-                tr("The crew network %1 is not on this computer").arg(web->crewNetwork()),
+                web->crewNetworkMissing() ? tr("The crew network %1 is not on this computer").arg(web->crewNetwork())
+                                          : tr("The crew network %1 holds the show network").arg(web->crewNetwork()),
                 tr("Connect this computer's crew network interface, or pick another network in File ▸ "
                    "Show Settings ▸ Crew ▸ Phones' network."),
                 QStringList() << web->crewNetworkSentence());

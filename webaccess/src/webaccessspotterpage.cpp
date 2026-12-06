@@ -188,10 +188,10 @@ $('change').onclick=function(){if(down||st.call==='GO')return;save('spotter',nul
 $('arm').onclick=function(){if(this.disabled)return;send('QLC+SPOT|arm|'+(st.armed?0:1))};
 $('kill').onclick=function(){if(this.disabled)return;send('QLC+SPOT|kill');if(navigator.vibrate)navigator.vibrate(60);
  $('hint').textContent='KILL sent: every hazard off and disarmed.'};
-$('pinok').onclick=function(){var p=$('pin').value;if(p){save('pin',p);send('QLC+RUN|pin|'+p)}};
+$('pinok').onclick=function(){var p=$('pin').value;if(p){save('pin',p);send('QLC+SPOT|pin|'+p)}};
 function connect(){
  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/qlcplusWS');
- ws.onopen=function(){retry=500;$('dot').className='on';send('QLC+SPOT|hello');var p=load('pin');if(p)send('QLC+RUN|pin|'+p);
+ ws.onopen=function(){retry=500;$('dot').className='on';send('QLC+SPOT|hello');var p=load('pin');if(p)send('QLC+SPOT|pin|'+p);
   var pr=load('pair');if(pr)send('QLC+SPOT|pair|'+pr);
   else{var s=load('spotter');if(s)send('QLC+SPOT|pick|'+s)}};
  ws.onclose=function(){$('dot').className='';ws=null;heard=-1;

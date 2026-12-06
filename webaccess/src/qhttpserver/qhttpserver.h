@@ -34,6 +34,7 @@
 #include <QPointer>
 #include <QTcpServer>
 #include <QHostAddress>
+#include <QMutex>
 
 /// Maps status codes to string reason phrases
 extern QHash<int, QString> STATUS_CODES;
@@ -122,8 +123,22 @@ public:
     /// computer it reached (macOS and Linux take a packet for one interface's
     /// address on another, so where it listens alone does not keep the house
     /// network out). Empty: from anywhere.
-    void setPeerNetworks(const QList<QPair<QHostAddress, int>> &networks) { m_peerNetworks = networks; }
-    QList<QPair<QHostAddress, int>> peerNetworks() const { return m_peerNetworks; }
+    void setPeerNetworks(const QList<QPair<QHostAddress, int>> &networks);
+    /// The same, with who gets the phone pages only (the crew network,
+    /// WebAccess): a peer in @p phoneOnly and not in @p exempt (the show
+    /// networks, this computer's own addresses). One call under one lock,
+    /// the phone-only rule first, so no page is served between the two.
+    /// (qlcconsole crew network; the threading itself is the phone-thread
+    /// branch's.)
+    void setPeerNetworks(const QList<QPair<QHostAddress, int>> &networks,
+                         const QList<QPair<QHostAddress, int>> &phoneOnly,
+                         const QList<QPair<QHostAddress, int>> &exempt);
+    QList<QPair<QHostAddress, int>> peerNetworks() const;
+    QList<QPair<QHostAddress, int>> phoneOnlyNetworks() const;
+    /// Whether a page from @p peer gets the phone pages only: in a phone-only
+    /// network and not exempt; never loopback. A native IPv6 peer while a
+    /// phone-only network is set: yes (it cannot be placed, so it fails closed).
+    bool phoneOnlyPeer(const QHostAddress &peer) const;
     /// Whether a page from @p peer may be served under @p networks (loopback always).
     static bool peerAllowed(const QHostAddress &peer, const QList<QPair<QHostAddress, int>> &networks);
 
@@ -144,6 +159,9 @@ private:
     QTcpServer *m_tcpServer;
     QList<QTcpServer *> m_alsoServers;
     QList<QPair<QHostAddress, int>> m_peerNetworks;
+    QList<QPair<QHostAddress, int>> m_phoneOnly;
+    QList<QPair<QHostAddress, int>> m_phoneOnlyExempt;
+    mutable QMutex m_filterLock;
 };
 
 #endif

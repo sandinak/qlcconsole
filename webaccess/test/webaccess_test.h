@@ -136,9 +136,15 @@ private slots:
      *  networks changing while where it listens stays the same included. */
     void aPageFromOutsideTheShowNetworkIsRefused();
     /** A page from the crew network gets the crew and spotter pages (and
-     *  their commands) only, never the Virtual Console or the Run page; the
-     *  server listens on the crew network's address. */
+     *  their commands) only, never the Virtual Console, the Run page or a
+     *  path dressed as a phone page; this computer's own addresses, the show
+     *  networks and loopback are never phones, IPv6 fails closed; a crew
+     *  phone's wrong PINs lock it out, never the operator's PIN. */
     void aPageFromTheCrewNetworkGetsThePhonePagesOnly();
+    /** With the show network and the crew network both on this computer it
+     *  listens on both, and follows the crew interface going and coming
+     *  back without a restart. */
+    void theCrewAddressIsListenedOnBesideTheShowNetworks();
     void anOldShowLoadsWithItOff();
     void aBadPortInTheFileFallsBack();
     void openingAShowStartsAndStopsIt();

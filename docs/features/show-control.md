@@ -1150,6 +1150,19 @@ computer is on it, else every network. Pick the crew network and **Apply**:
   subnet;
 - the Hazards tab uses the same setting and says where it is set; it has
   no picker of its own while a network is picked.
+- with **Show network only** (or Show network when there) and this
+  computer not on the show network but on the crew network, web access
+  now starts on the crew network's address alone, for the phone pages;
+  the console's own pages are then for this computer only. It never
+  opens to every network for the crew;
+- a network that holds the show network (10.0.0.0/8 around a rig on
+  10.1.2.0/24) cannot be picked: every console page from it would become
+  a phone page. The picker greys it, and if the show network grows into
+  the crew network later, the crew network is not used (said on both
+  tabs and in Show Review) until you pick a smaller one;
+- a spotter's PIN typed on a phone on the crew network has its own count
+  of wrong tries (five lock that phone out for a minute, twenty the whole
+  crew network): it never locks the console's PIN for the operator.
 
 If this computer is not on that network (another computer, a cable out),
 the Crew and Hazards tabs and the footer say so in red: *The crew network
