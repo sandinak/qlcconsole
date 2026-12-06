@@ -24,6 +24,7 @@
 
 #include <QTcpSocket>
 #include <QDebug>
+#include <QSet>
 #include <QVariant>
 
 #include "qhttpconnection.h"
@@ -238,8 +239,14 @@ void CustomTcpServer::incomingConnection(qintptr handle)
     const QHttpServer *owner = qobject_cast<const QHttpServer *>(parent());
     if (owner != nullptr && !QHttpServer::peerAllowed(socket->peerAddress(), owner->peerNetworks()))
     {
-        qInfo().noquote() << "Web access: a page from" << socket->peerAddress().toString()
-                          << "refused (not the show network)";
+        // Logged once a peer: a host on another network cannot flood the log.
+        static QSet<QString> said;
+        const QString peer = socket->peerAddress().toString();
+        if (said.size() < 256 && !said.contains(peer))
+        {
+            said.insert(peer);
+            qInfo().noquote() << "Web access: a page from" << peer << "refused (not the show network)";
+        }
         socket->abort();
         socket->deleteLater();
         return;

@@ -80,6 +80,21 @@ QList<QPair<QHostAddress, int>> WebAccessController::peerNetworksFor(const QHost
     return nets;
 }
 
+void WebAccessController::refreshPeerNetworks()
+{
+    if (m_server == nullptr || m_commandLine)
+        return;
+    const QList<QPair<QHostAddress, int>> nets = peerNetworksFor(m_bind);
+    if (nets == m_server->peerNetworks())
+        return;
+    m_server->setPeerNetworks(nets);
+    if (nets.isEmpty())
+        return;
+    const int dropped = m_server->dropConnectionsNotOn({ m_bind, QHostAddress(QHostAddress::LocalHost) });
+    qInfo().noquote() << "Web access: the show networks changed;"
+                      << QStringLiteral("%1 page(s) from another network closed").arg(dropped);
+}
+
 /* Listening on @p to reaches more than on @p from: every network instead of
    one address, or any network instead of this computer only. */
 static bool wider(const QHostAddress &from, const QHostAddress &to)
@@ -125,6 +140,7 @@ void WebAccessController::checkNetworks()
     if (host.isEmpty() || QHostAddress(host) == m_bind)
     {
         m_widenSeen = 0;
+        refreshPeerNetworks();
         return;
     }
     /* Narrower (the show network came): at once. Wider (it went, Auto, or a
@@ -257,6 +273,7 @@ void WebAccessController::apply()
     {
         if (m_bind == bind)
         {
+            refreshPeerNetworks();
             show->setStatus(ShowWebAccess::Running, m_server->url());
             return;
         }

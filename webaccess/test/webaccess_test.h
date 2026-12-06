@@ -127,7 +127,8 @@ private slots:
     /** Q437 re-review: on the show network only, a page from any other
      *  network is refused, whatever address of this computer it reached
      *  (macOS and Linux accept a packet for one interface's address on
-     *  another); one already open goes when that changes. */
+     *  another); one already open goes when that changes, the show
+     *  networks changing while where it listens stays the same included. */
     void aPageFromOutsideTheShowNetworkIsRefused();
     void anOldShowLoadsWithItOff();
     void aBadPortInTheFileFallsBack();

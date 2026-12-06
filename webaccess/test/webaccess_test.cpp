@@ -1721,7 +1721,9 @@ void WebAccess_Test::aPageFromOutsideTheShowNetworkIsRefused()
         QSKIP("No usable network address on this computer");
     auto restore = qScopeGuard([]() { ShowWebAccess::setTestNetworks(QStringList(), QStringList()); });
     const QString net = NetworkRoute::networkOf(QHostAddress(address), prefix);
-    ShowWebAccess::setTestNetworks({ address }, { net });
+    // Two show networks at first (no rig network set: the patches' networks, a house WLED's too).
+    const QString other = QStringLiteral("192.0.2.0/24");
+    ShowWebAccess::setTestNetworks({ address }, { net, other });
     ShowWebAccess *web = m_doc->webAccess();
     WebAccessController ctl(m_doc, m_vc, m_sd);
     ctl.setNetworkCheckInterval(3600 * 1000);
@@ -1730,10 +1732,24 @@ void WebAccess_Test::aPageFromOutsideTheShowNetworkIsRefused()
     web->turnOnForPhones();
     QTRY_VERIFY(ctl.server() != nullptr);
     QCOMPARE(ctl.server()->listenAddress().toString(), address);
-    // On the show network's address: pages from the show network only.
+    WebAccess *server = ctl.server();
+    // On the show network's address: pages from the show networks only.
+    QCOMPARE(ctl.server()->peerNetworks().count(), 2);
+    // The rig network set to the one: where it listens is the same, whom it serves follows.
+    ShowWebAccess::setTestNetworks({ address }, { net });
+    ctl.checkNetworks();
+    QCOMPARE(ctl.server(), server);
+    QCOMPARE(ctl.server()->listenAddress().toString(), address);
     const QList<QPair<QHostAddress, int>> served = ctl.server()->peerNetworks();
     QCOMPARE(served.count(), 1);
     QVERIFY(served.first() == QHostAddress::parseSubnet(net));
+    // And on apply() too (a setting changed): the other network back, then gone again.
+    ShowWebAccess::setTestNetworks({ address }, { net, other });
+    ctl.apply();
+    QCOMPARE(ctl.server()->peerNetworks().count(), 2);
+    ShowWebAccess::setTestNetworks({ address }, { net });
+    ctl.apply();
+    QCOMPARE(ctl.server()->peerNetworks().count(), 1);
 
     // A page here (this computer's own address: on the show network).
     QWebSocket *page = new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this);

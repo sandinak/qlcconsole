@@ -109,6 +109,10 @@ private:
      *  for one address of this computer; none (anyone) for every network
      *  or this computer only. */
     QList<QPair<QHostAddress, int>> peerNetworksFor(const QHostAddress &bind) const;
+    /** Where it listens unchanged, the show networks changed (a rig network
+     *  set in Connections): who is served follows, and an open page from a
+     *  network no longer served goes. */
+    void refreshPeerNetworks();
 
 private:
     Doc *m_doc;
