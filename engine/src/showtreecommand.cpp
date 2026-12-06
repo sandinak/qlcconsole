@@ -1832,7 +1832,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                     if (have == invalidId() && p.name.compare(nm, Qt::CaseInsensitive) == 0)
                         have = p.id;
                 if (have == invalidId())
-                    have = m_st->addProduction(nm);
+                    have = m_st->addProduction(nm, Numbering::ShowPartIteration);
                 ctx.production = have;
                 ctx.list = invalidId();
                 ctx.cue = invalidId();

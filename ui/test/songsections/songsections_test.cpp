@@ -113,8 +113,6 @@ QList<quint32> ShowTreeSectionsUi_Test::twoSongs()
 
     ShowTreeController *st = m_doc->showTree();
     m_production = st->addProduction("Dance Hysteria");
-    // An older show: saved with no scheme (a new production starts on S.P.I).
-    st->setNumbering(m_production, Numbering::None);
     const quint32 pre = st->addCueList(m_production, "00-Preshow");
     const quint32 song = st->addCueList(m_production, "01-Everybody Scream");
     const quint32 p1 = st->addCue(pre, -1, "Setup");
@@ -286,7 +284,6 @@ void ShowTreeSectionsUi_Test::theListPageSuggestsAScheme()
 
     // Nothing to suggest: one quiet line, its link selects the production.
     const quint32 lone = st->addProduction("Plain");
-    st->setNumbering(lone, Numbering::None);
     const quint32 list = st->addCueList(lone, "Cues");
     st->addCue(list, -1, "Odd");
     view.reload();
@@ -315,7 +312,10 @@ void ShowTreeSectionsUi_Test::plusSectionSetsTheSchemeInOneStep()
     QCOMPARE(st->numbering(m_production), Numbering::None);
     QVERIFY(st->cue(head) == nullptr);
 
-    const quint32 fresh = st->addProduction("New show");
+    // A production a person makes (the command line's) starts on S.P.I.
+    QVERIFY(view.runCommand("production \"New show\""));
+    const quint32 fresh = view.currentId();
+    QCOMPARE(st->production(fresh)->name, QString("New show"));
     QCOMPARE(st->numbering(fresh), Numbering::ShowPartIteration);
 }
 

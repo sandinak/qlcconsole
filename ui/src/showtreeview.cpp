@@ -7889,7 +7889,7 @@ void ShowTreeView::slotNewProduction()
                                                QLineEdit::Normal, tr("Show"), &ok);
     if (!ok || name.trimmed().isEmpty())
         return;
-    const quint32 id = m_st->addProduction(name.trimmed());
+    const quint32 id = m_st->addProduction(name.trimmed(), Numbering::ShowPartIteration);
     selectNode(id);
 }
 

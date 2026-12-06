@@ -835,16 +835,14 @@ void ShowTreeController::endBatch(bool keep)
     flushClashes();
 }
 
-quint32 ShowTreeController::addProduction(const QString &name)
+quint32 ShowTreeController::addProduction(const QString &name, Numbering numbering)
 {
     const quint32 id = newId();
     edit(tr("New production"), [&](QList<Production> &ps) {
         Production p;
         p.id = id;
         p.name = name;
-        // Songs by default: Show.Part.Iteration, so + Section works at once. An
-        // opened show keeps what it was saved with (None for every older one).
-        p.numbering = Numbering::ShowPartIteration;
+        p.numbering = numbering;
         ps << p;
         return true;
     });

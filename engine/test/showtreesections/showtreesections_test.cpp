@@ -391,7 +391,8 @@ void ShowTreeSections_Test::mergeKeepsACueOnlyStart()
 void ShowTreeSections_Test::controllerSongsByDefault()
 {
     ShowTreeController *st = m_doc->showTree();
-    const quint32 prod = st->addProduction("Show");
+    // What a person makes (+ Production, `production "x"`) is songs by default.
+    const quint32 prod = st->addProduction("Show", Numbering::ShowPartIteration);
     const quint32 list = st->addCueList(prod, "Show");
     QCOMPARE(st->numbering(prod), Numbering::ShowPartIteration);
 
@@ -405,7 +406,7 @@ void ShowTreeSections_Test::controllerSongsByDefault()
     // A show saved with no scheme: + Section sets one in the same undo step.
     const quint32 old = st->addProduction("Old");
     const quint32 oldList = st->addCueList(old, "Old");
-    QVERIFY(st->setNumbering(old, Numbering::None));
+    QCOMPARE(st->numbering(old), Numbering::None);
     const quint32 head = st->addSection(oldList, "Song");
     QVERIFY(head != invalidId());
     QCOMPARE(st->numbering(old), Numbering::ShowPartIteration);
@@ -420,9 +421,9 @@ void ShowTreeSections_Test::controllerSectionsAndBlock()
     const quint32 prod = st->addProduction("Show");
     const quint32 list = st->addCueList(prod, "Show");
     QVERIFY(st->sections(list).isEmpty());
-    // A new production is Show.Part.Iteration already (songs by default).
-    QCOMPARE(st->numbering(prod), Numbering::ShowPartIteration);
+    QVERIFY(st->setNumbering(prod, Numbering::ShowPartIteration));
     QVERIFY(!st->setNumbering(prod, Numbering::ShowPartIteration));     // no change, no step
+    QCOMPARE(st->numbering(prod), Numbering::ShowPartIteration);
 
     // + Section: 0.0.1 (setup), then 1.0.1.
     const quint32 setup = st->addSection(list, "Preshow");
