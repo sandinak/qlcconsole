@@ -112,6 +112,9 @@ public:
     enum { CreepToleranceMs = 60, CreepMaxMs = 2500, CreepRate = 4 };
     /** A seek that brings no picture in this long plays on to its time */
     enum { SeekGuardMs = 300 };
+    /** A time past the end is shown this far before it: a seek to its very
+     *  end gives some backends (Linux's FFmpeg one) its first frame */
+    enum { EndMarginMs = 120 };
 
 signals:
     /** A new picture is on show */

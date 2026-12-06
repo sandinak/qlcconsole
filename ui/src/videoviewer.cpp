@@ -236,8 +236,8 @@ void VideoViewer::slotIssueSeek()
         return;
     qint64 at = m_target;
     const qint64 duration = m_player->duration();
-    if (duration > 0 && at >= duration)
-        at = duration - 1;      // past its end: its last picture
+    if (duration > 0 && at > duration - EndMarginMs)
+        at = qMax<qint64>(0, duration - EndMarginMs);    // at or past its end: its last picture
     m_lastSeek = m_target;
     m_seekTo = at;
     /* A little further on from the picture shown (a playhead dragged
