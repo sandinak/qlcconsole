@@ -282,142 +282,142 @@
 <context>
     <name>ArtNetPlugin</name>
     <message>
-        <location filename="artnetplugin.cpp" line="141"/>
+        <location filename="artnetplugin.cpp" line="142"/>
         <source>This plugin provides DMX output for devices supporting the ArtNet communication protocol.</source>
         <oldsource>This plugin provides output for devices supporting the ArtNet communication protocol.</oldsource>
         <translation>Este plugin fornece suporte de saída DMX para dispositivos que usam o protocolo de comunicação ArtNet.</translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="189"/>
+        <location filename="artnetplugin.cpp" line="190"/>
         <source>Output</source>
         <translation>Saída</translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="193"/>
-        <location filename="artnetplugin.cpp" line="680"/>
+        <location filename="artnetplugin.cpp" line="194"/>
+        <location filename="artnetplugin.cpp" line="708"/>
         <source>Status: Not open</source>
         <translation>Estado: Não aberto</translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="196"/>
+        <location filename="artnetplugin.cpp" line="197"/>
         <source>Status: Open</source>
         <translation>Estado: Aberto</translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="201"/>
-        <location filename="artnetplugin.cpp" line="245"/>
+        <location filename="artnetplugin.cpp" line="202"/>
+        <location filename="artnetplugin.cpp" line="246"/>
         <source>No</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="203"/>
-        <location filename="artnetplugin.cpp" line="245"/>
+        <location filename="artnetplugin.cpp" line="204"/>
+        <location filename="artnetplugin.cpp" line="246"/>
         <source>Yes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="204"/>
+        <location filename="artnetplugin.cpp" line="205"/>
         <source>Can receive nodes information</source>
         <oldsource>Can receive node information</oldsource>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="208"/>
+        <location filename="artnetplugin.cpp" line="209"/>
         <source>Nodes discovered: </source>
         <translation>Nós descobertos: </translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="240"/>
+        <location filename="artnetplugin.cpp" line="241"/>
         <source>IP</source>
         <translation type="unfinished">IP</translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="242"/>
+        <location filename="artnetplugin.cpp" line="243"/>
         <source>MAC</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="244"/>
+        <location filename="artnetplugin.cpp" line="245"/>
         <source>Firmware</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="245"/>
+        <location filename="artnetplugin.cpp" line="246"/>
         <source>RDM</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="248"/>
+        <location filename="artnetplugin.cpp" line="249"/>
         <source>Output universes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="254"/>
+        <location filename="artnetplugin.cpp" line="255"/>
         <source>Packets sent: </source>
         <translation>Pacotes enviados: </translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="414"/>
+        <location filename="artnetplugin.cpp" line="415"/>
         <source>%1 (universe %2)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="415"/>
+        <location filename="artnetplugin.cpp" line="416"/>
         <source>%1 (universes %2)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="676"/>
+        <location filename="artnetplugin.cpp" line="704"/>
         <source>Input</source>
         <translation>Entrada</translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="685"/>
+        <location filename="artnetplugin.cpp" line="713"/>
         <source>Bind failed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="687"/>
+        <location filename="artnetplugin.cpp" line="715"/>
         <source>Open</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="688"/>
+        <location filename="artnetplugin.cpp" line="716"/>
         <source>Status</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="691"/>
+        <location filename="artnetplugin.cpp" line="719"/>
         <source>Packets received: </source>
         <translation>Pacotes recebidos: </translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="749"/>
+        <location filename="artnetplugin.cpp" line="777"/>
         <source>has no IP address yet: set its IP</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="751"/>
+        <location filename="artnetplugin.cpp" line="779"/>
         <source>self-assigned address (no DHCP server answered it): set its IP</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="753"/>
+        <location filename="artnetplugin.cpp" line="781"/>
         <source>on its factory Art-Net address, not this network: set its IP</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="754"/>
+        <location filename="artnetplugin.cpp" line="782"/>
         <source>not on this computer&apos;s network: set its IP</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="765"/>
+        <location filename="artnetplugin.cpp" line="793"/>
         <source>No network on this computer contains %1, so it cannot be sent to directly.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="773"/>
+        <location filename="artnetplugin.cpp" line="801"/>
         <source>The send failed (see the log).</source>
         <translation type="unfinished"></translation>
     </message>
@@ -534,117 +534,117 @@ Please fix it before confirming.</source>
 <context>
     <name>QObject</name>
     <message>
-        <location filename="artnetplugin.cpp" line="303"/>
+        <location filename="artnetplugin.cpp" line="304"/>
         <source>firmware %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="324"/>
+        <location filename="artnetplugin.cpp" line="325"/>
         <source>Short name</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="326"/>
+        <location filename="artnetplugin.cpp" line="327"/>
         <source>Long name</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="327"/>
+        <location filename="artnetplugin.cpp" line="328"/>
         <source>IP address</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="331"/>
+        <location filename="artnetplugin.cpp" line="332"/>
         <source>MAC</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="332"/>
+        <location filename="artnetplugin.cpp" line="333"/>
         <source>Firmware</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="334"/>
+        <location filename="artnetplugin.cpp" line="335"/>
         <source>OEM / ESTA</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="338"/>
+        <location filename="artnetplugin.cpp" line="339"/>
         <source>Addressing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="339"/>
+        <location filename="artnetplugin.cpp" line="340"/>
         <source>DHCP</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="340"/>
+        <location filename="artnetplugin.cpp" line="341"/>
         <source>static (DHCP capable)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="341"/>
+        <location filename="artnetplugin.cpp" line="342"/>
         <source>static only</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="343"/>
+        <location filename="artnetplugin.cpp" line="344"/>
         <source>Network</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="344"/>
+        <location filename="artnetplugin.cpp" line="345"/>
         <source>RDM</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="345"/>
+        <location filename="artnetplugin.cpp" line="346"/>
         <source>yes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="346"/>
+        <location filename="artnetplugin.cpp" line="347"/>
         <source>no</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="347"/>
+        <location filename="artnetplugin.cpp" line="348"/>
         <source>Ports</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="363"/>
+        <location filename="artnetplugin.cpp" line="364"/>
         <source>transmitting</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="364"/>
+        <location filename="artnetplugin.cpp" line="365"/>
         <source>SHORT DETECTED</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="365"/>
+        <location filename="artnetplugin.cpp" line="366"/>
         <source>merging</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="366"/>
+        <location filename="artnetplugin.cpp" line="367"/>
         <source>Port %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="371"/>
+        <location filename="artnetplugin.cpp" line="372"/>
         <source>Node report</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="373"/>
+        <location filename="artnetplugin.cpp" line="374"/>
         <source>Bind</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="artnetplugin.cpp" line="374"/>
+        <location filename="artnetplugin.cpp" line="375"/>
         <source>index %1 of %2</source>
         <translation type="unfinished"></translation>
     </message>

@@ -238,11 +238,23 @@ Steps:
    lupdate over every `.ts`, the app's with the engine's strings too;
    qmlui is skipped). It translates nothing: new strings arrive
    unfinished and show in English until a translator fills them in.
-   Commit the `.ts` files on their own.
+   lupdate needs Qt's `lupdate` on `PATH` (Homebrew: `/opt/homebrew/bin`)
+   and prints "tr() cannot be called without context" warnings for the
+   engine's free functions; they are old and harmless. A reworded source
+   string arrives as a new unfinished entry with an `<oldsource>` note and
+   an empty translation, and the old entry goes obsolete: never a carried-over
+   translation (check: no `<oldsource>` message with a filled, finished
+   translation that is new in the diff). Expect every catalogue to change
+   by line numbers alone. Commit the `.ts` files on their own.
+   The fixture sync and the catalogue refresh do not depend on the version
+   bump, so they can be done on a branch ahead of the freeze (once, a few
+   days early); the merge at the freeze then carries them.
 2. Add a `## [X.Y.Z] - YYYY-MM-DD` section to [CHANGELOG.md](../../CHANGELOG.md)
    summarizing what shipped since the last release (pull the user-facing
    highlights from [DONE.md](../project/DONE.md)), with its Known issues. A section
-   written ahead as `- Unreleased` gets its date now. The section is the
+   written ahead as `## [X.Y.Z] - Unreleased` (an intro, highlights, Known
+   issues, then Added / Changed / Fixed / Docs / Developer notes, with the
+   Unreleased lines moved under it and no branch names) gets its date now. The section is the
    release notes, verbatim.
 3. Commit those two changes, and merge the release branch (e.g.
    `release/0.1.0`) to `main`; release from `main`. Push it, so CI builds

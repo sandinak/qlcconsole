@@ -107,49 +107,49 @@ Prosím opravte zadání před potvrzením.</translation>
 <context>
     <name>E131Plugin</name>
     <message>
-        <location filename="e131plugin.cpp" line="110"/>
+        <location filename="e131plugin.cpp" line="111"/>
         <source>This plugin provides DMX output for devices supporting the E1.31 communication protocol.</source>
         <translation>Tento plugin umožňuje podporu DMX výstupu pro zařízení podporující komunikační protokol E1.31.</translation>
     </message>
     <message>
-        <location filename="e131plugin.cpp" line="158"/>
+        <location filename="e131plugin.cpp" line="183"/>
         <source>Output</source>
         <translation>Výstup</translation>
     </message>
     <message>
-        <location filename="e131plugin.cpp" line="162"/>
-        <location filename="e131plugin.cpp" line="380"/>
+        <location filename="e131plugin.cpp" line="187"/>
+        <location filename="e131plugin.cpp" line="405"/>
         <source>Status: Not open</source>
         <translation>Stav: Není otevřen</translation>
     </message>
     <message>
-        <location filename="e131plugin.cpp" line="165"/>
-        <location filename="e131plugin.cpp" line="383"/>
+        <location filename="e131plugin.cpp" line="190"/>
+        <location filename="e131plugin.cpp" line="408"/>
         <source>Status: Open</source>
         <translation>Stav: Otevřen</translation>
     </message>
     <message>
-        <location filename="e131plugin.cpp" line="167"/>
+        <location filename="e131plugin.cpp" line="192"/>
         <source>Packets sent: </source>
         <translation>Odeslané pakety:</translation>
     </message>
     <message>
-        <location filename="e131plugin.cpp" line="276"/>
+        <location filename="e131plugin.cpp" line="301"/>
         <source>%1 (universe %2)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="e131plugin.cpp" line="277"/>
+        <location filename="e131plugin.cpp" line="302"/>
         <source>%1 (universes %2)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="e131plugin.cpp" line="376"/>
+        <location filename="e131plugin.cpp" line="401"/>
         <source>Input</source>
         <translation>Vstup</translation>
     </message>
     <message>
-        <location filename="e131plugin.cpp" line="385"/>
+        <location filename="e131plugin.cpp" line="410"/>
         <source>Packets received: </source>
         <translation>Přijaté pakety:</translation>
     </message>
