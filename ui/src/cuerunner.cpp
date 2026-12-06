@@ -1649,6 +1649,8 @@ void CueRunner::setRunnerSize(Size size)
     m_resumeBar = nullptr;
     m_resumeText = nullptr;
     m_resumeLoad = nullptr;
+    m_loadCue = nullptr;
+    m_loadBtn = nullptr;
     m_resumeDismiss = nullptr;
     m_upcoming.clear();
     setMinimumSize(0, 0);
