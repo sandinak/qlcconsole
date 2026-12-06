@@ -3485,6 +3485,47 @@ void ConnectionsTree_Test::outputCellNamesTheDestinationNotTheLocalIp()
     }
 }
 
+/* The device tree (By universe unticked): a universe's row and its tooltip say
+   where it goes, never this computer's own interface address. */
+void ConnectionsTree_Test::deviceTreeNamesTheDestinationNotTheLocalIp()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "10.254.1.1" << "10.254.2.1";
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->setOutputPatch(0, stub->name(), "", 1, false, 0));
+    OutputPatch *op = iom->universe(0)->outputPatch(0);
+    op->setPluginParameter("outputIP", "192.0.2.77");
+    op->setPluginParameter("outputUni", 5);
+    QVERIFY(iom->setOutputPatch(1, stub->name(), "", 1, false, 0));
+
+    ConnectionsTree tree(m_doc);
+    tree.resize(1100, 600);
+    tree.m_byUniverse->setChecked(false);
+    tree.show();
+    tree.refresh();
+    QApplication::processEvents();
+    tree.m_refreshTimer->stop();
+    tree.m_tree->expandAll();
+
+    QTreeWidgetItem *uni = universeRow(tree.m_tree, 0);
+    QTreeWidgetItem *bcast = universeRow(tree.m_tree, 1);
+    QVERIFY(uni != nullptr && bcast != nullptr);
+    QVERIFY2(uni->toolTip(COL_NAME).contains("192.0.2.77"), qPrintable(uni->toolTip(COL_NAME)));
+    QVERIFY2(uni->toolTip(COL_NAME).contains("10.254.2.1") == false, qPrintable(uni->toolTip(COL_NAME)));
+    QVERIFY2(bcast->toolTip(COL_NAME).contains("broadcast"), qPrintable(bcast->toolTip(COL_NAME)));
+    QVERIFY2(bcast->toolTip(COL_NAME).contains("10.254.2.1") == false, qPrintable(bcast->toolTip(COL_NAME)));
+    QVERIFY(bcast->text(COL_DETAIL).contains("broadcast"));
+
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty() == false)
+    {
+        QDir().mkpath(dir);
+        tree.grab().save(QString("%1/%2-device-tree.png").arg(dir,
+            qEnvironmentVariable("QLC_SHOT_PREFIX", QStringLiteral("after"))));
+    }
+}
+
 void ConnectionsTree_Test::connectionEditorPatchesANewArtNetUniverse()
 {
     IOPluginStub *stub = fourPortNode(m_doc);

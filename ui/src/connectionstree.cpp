@@ -143,6 +143,19 @@
 /* By universe only: the patch as columns, each shown or hidden by the
    operator (the Overview sub-tab's, folded in here, board Q153); Output is
    always shown there, in Detail's place (Detail is hidden By universe). */
+/** "broadcast 172.18.2.255": a broadcast output named by the address it
+ *  broadcasts to (the line's own network's), never the line's own IP. */
+static QString broadcastText(const QString &lineName)
+{
+    const QPair<QHostAddress, int> net =
+        QHostAddress::parseSubnet(NetworkRoute::networkForLine(lineName));
+    if (net.first.isNull() || net.second <= 0 || net.second >= 32)
+        return ConnectionsTree::tr("broadcast");
+    const quint32 mask = 0xFFFFFFFFu << (32 - net.second);
+    return ConnectionsTree::tr("broadcast %1")
+        .arg(QHostAddress((net.first.toIPv4Address() & mask) | ~mask).toString());
+}
+
 #define COL_OUTPUT   3
 #define COL_IP       4
 #define COL_U        5
@@ -1818,7 +1831,7 @@ void ConnectionsTree::refresh()
                         {
                             const bool bcast = a.endsWith(QLatin1String(".255"))
                                                || a == QLatin1String("255.255.255.255");
-                            udetail << (bcast ? tr("broadcast") : tr("unicast"));
+                            udetail << (bcast ? tr("broadcast %1").arg(a) : tr("unicast"));
                         }
                         else if (plugin->supportsOutputTargets())
                         {
@@ -1831,7 +1844,7 @@ void ConnectionsTree::refresh()
                                read as if broadcast were an absence of
                                choice rather than the choice actually in
                                effect. */
-                            udetail << tr("broadcast");
+                            udetail << broadcastText(label);
                         }
 
                         /* Transmit mode belongs on the row it applies to: it is
@@ -1918,11 +1931,24 @@ void ConnectionsTree::refresh()
                         OutputPatch *op = uni->outputPatch(oi);
                         if (op == NULL)
                             continue;
-                        QString where = QString("%1: %2").arg(op->pluginName())
-                                        .arg(op->outputName());
                         const QMap<QString, QVariant> pp = op->getPluginParameters();
-                        if (pp.contains("outputIP"))
-                            where += tr(" → %1").arg(pp.value("outputIP").toString());
+                        QString where;
+                        if (NetworkRoute::isAddressIdentity(op->outputName())
+                                && ConnectionEditor::kindOf(op->plugin()) == ConnectionEditor::KindTargets)
+                        {
+                            /* The far end only: this computer's own interface
+                               address says nothing about where it goes. */
+                            where = QString("%1: %2").arg(op->pluginName(),
+                                pp.contains("outputIP") ? pp.value("outputIP").toString()
+                                                        : broadcastText(op->outputName()));
+                        }
+                        else
+                        {
+                            where = QString("%1: %2").arg(op->pluginName())
+                                        .arg(op->outputName());
+                            if (pp.contains("outputIP"))
+                                where += tr(" → %1").arg(pp.value("outputIP").toString());
+                        }
                         if (pp.contains("outputUni"))
                             where += tr(" universe %1").arg(portAddressText(pp.value("outputUni").toUInt()));
                         uprops << Prop(uni->outputPatchesCount() > 1
@@ -5964,19 +5990,6 @@ void ConnectionsTree::markUnreachable(QTreeWidgetItem *item, const QStringList &
         if (tip.contains(QStringLiteral("\n• ") + r) == false)
             tip += QStringLiteral("\n• ") + r;
     item->setToolTip(COL_OUTPUT, tip);
-}
-
-/** "broadcast 172.18.2.255": a broadcast output named by the address it
- *  broadcasts to (the line's own network's), never the line's own IP. */
-static QString broadcastText(const QString &lineName)
-{
-    const QPair<QHostAddress, int> net =
-        QHostAddress::parseSubnet(NetworkRoute::networkForLine(lineName));
-    if (net.first.isNull() || net.second <= 0 || net.second >= 32)
-        return ConnectionsTree::tr("broadcast");
-    const quint32 mask = 0xFFFFFFFFu << (32 - net.second);
-    return ConnectionsTree::tr("broadcast %1")
-        .arg(QHostAddress((net.first.toIPv4Address() & mask) | ~mask).toString());
 }
 
 void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) const
