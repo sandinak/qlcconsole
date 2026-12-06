@@ -17,7 +17,7 @@ Do **one** of these.
    name it, and build it as you would a cue (a group, a colour, a level).
 3. Right-click **Hits** → **Make VC Page** again: the page gets a button
    for the new hit, and the three you had stay where they are.
-4. Click **Operate**, play the song in the **Run** tab, and fire your
+4. Click **Operate** (**Before the House Opens** comes up first: press **Go to Operate**), play the song in the **Run** tab, and fire your
    hits from the **Virtual Console** while it runs.
 5. Save as `Lesson2-6-Home-yourname.qlcc` (back in **Design** first) and
    bring it in with a sentence on when you'd use your new hit.

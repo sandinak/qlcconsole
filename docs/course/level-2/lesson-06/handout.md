@@ -93,7 +93,7 @@ Switch roles after each part.
 
 ### Busk it
 
-10. Click **Operate** (top right). In the **Run** tab (⇧⌘7), press **GO**
+10. Click **Operate** (top right) (**Before the House Opens** comes up first: press **Go to Operate**). In the **Run** tab (⇧⌘7), press **GO**
     for the Pose and, when it has faded in, **GO** for the Verse.
 11. Click the **Virtual Console** tab (⇧⌘6) and click **Red Stab**.
     - *You should see:* the truss boxes flash red over the verse, and

@@ -196,13 +196,15 @@ curtain.
 1. Click the footer's **Review** chip: Show Review lists what in the show
    needs fixing, each with **Fix** or **Go There**
    ([Show Review](show-review.md)).
-2. **Show Review ▸ Before the House Opens…**: one page that says whether
-   every universe reaches its node, the controllers answer, power and the
-   screen are right ([The page](dress-rehearsal.md#the-page)).
-3. Do the channel check from the pad: every light, one at a time
+2. Do the channel check from the pad: every light, one at a time
    ([The channel check](dress-rehearsal.md#the-channel-check)).
-4. Switch to **Operate** (⌘F12) ([Design and Operate](getting-started.md#design-and-operate)).
-5. Work through the room's checklist with the crew
+3. Switch to **Operate** (⌘F12): **Before the House Opens** comes up
+   first, one page that says whether every universe reaches its node, the
+   controllers answer, which list Run plays, what the pad does, whether a
+   phone may GO, and power and the screen are right; each line with its
+   fix ([The page](dress-rehearsal.md#the-page)). Then **Go to Operate**
+   ([Design and Operate](getting-started.md#design-and-operate)).
+4. Work through the room's checklist with the crew
    ([The dress-rehearsal checklist](dress-rehearsal.md#the-dress-rehearsal-checklist)).
 
 ## Set up a class

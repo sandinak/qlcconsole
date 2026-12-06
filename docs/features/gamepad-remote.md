@@ -170,8 +170,9 @@ keyboard and say it, then tap **NOTE** (or press Return).
    access**. Tick **Start web access with this show** and **Reachable from
    other devices on the network**. The QR code beside **Open:** is the Run
    page's address.
-2. **File ▸ Show Settings…**: tick **Allow GO from the phone Run page**.
-   The focus remote follows the same switch. Set a PIN if the show
+2. **File ▸ Show Settings…**: tick **Allow GO from the phone Run page**
+   (or the Run tab's **Phone GO** button, in Operate too, behind the
+   show's PIN). The focus remote follows the same switch. Set a PIN if the show
    network isn't only yours.
 3. Put the Deck on the same network as the console.
 

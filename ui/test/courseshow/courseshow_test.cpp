@@ -92,6 +92,7 @@
 #include "stagetarget.h"
 #include "qlcpalette.h"
 #include "cuerunner.h"
+#include "preshowcheck.h"
 #include "groupmasterstrip.h"
 #include "outputrulesdialog.h"
 #include "focuscallsdialog.h"
@@ -785,6 +786,9 @@ void CourseShow_Test::initTestCase()
                                                     QString(QLC_TEST_RESOURCE_ROOT) + "rgbscripts");
     m_app = new App();
     m_app->init();
+    // Operate here goes at once; the Before the House Opens offer (Q441)
+    // has its own tests, which turn it on.
+    App::setPreshowOfferEnabled(false);
     // GOs here come back to back on purpose: the double-GO guard (its own
     // tests, engine/test/goguard and ui/test/goguardui) is off for them.
     m_app->doc()->showControl()->setGoGuardMs(0);
@@ -2081,7 +2085,15 @@ void CourseShow_Test::lessonFiveOperate()
     QVERIFY(open(kL5Start));
     Doc *doc = m_app->doc();
     QCOMPARE(m_app->m_modeToggleAction->text().remove(QLatin1Char('&')), QStringLiteral("Operate"));
+    // Before the House Opens comes up first (Q441); Go to Operate goes on.
+    App::setPreshowOfferEnabled(true);
+    auto offerOff = qScopeGuard([]() { App::setPreshowOfferEnabled(false); });
     m_app->m_modeToggleAction->trigger();
+    settle(100);
+    QCOMPARE(doc->mode(), Doc::Design);
+    PreshowCheck *preshow = PreshowCheck::shared();
+    QVERIFY(preshow != nullptr && preshow->isOfferingOperate());
+    preshow->goOperateButton()->click();
     settle(100);
     QCOMPARE(doc->mode(), Doc::Operate);
     QCOMPARE(m_app->m_modeToggleAction->text(), QStringLiteral("Design"));

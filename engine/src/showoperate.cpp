@@ -31,6 +31,7 @@
 #define KXMLOperatePinHash QStringLiteral("PinHash")
 #define KXMLOperateLockDesign QStringLiteral("LockDesign")
 #define KXMLOperateRemoteGo QStringLiteral("RemoteGo")
+#define KXMLOperatePreshowFirst QStringLiteral("PreshowFirst")
 
 /*********************************************************************
  * ShowPin
@@ -169,6 +170,14 @@ void ShowOperate::setRemoteGo(bool on)
     changed();
 }
 
+void ShowOperate::setPreshowFirst(bool on)
+{
+    if (on == m_preshowFirst)
+        return;
+    m_preshowFirst = on;
+    changed();
+}
+
 bool ShowOperate::checkPin(const QString &pin) const
 {
     if (m_pinHash.isEmpty())
@@ -178,10 +187,11 @@ bool ShowOperate::checkPin(const QString &pin) const
 
 void ShowOperate::reset()
 {
-    if (!m_openInOperate && m_pinHash.isEmpty() && m_lockDesign && !m_remoteGo)
+    if (!m_openInOperate && m_pinHash.isEmpty() && m_lockDesign && !m_remoteGo && m_preshowFirst)
         return;
     m_openInOperate = false;
     m_remoteGo = false;
+    m_preshowFirst = true;
     m_lockDesign = true;
     m_pinHash.clear();
     emit settingsChanged();
@@ -196,7 +206,9 @@ void ShowOperate::saveXML(QXmlStreamWriter *doc) const
     // Nothing set: nothing written, so the file is what it was before.
     // A handout never carries remote GO.
     const bool remoteGo = m_saveOverride == nullptr && m_remoteGo;
-    if (!openIn && pinHash.isEmpty() && !remoteGo)
+    // A handout offers the check again (its own default).
+    const bool preshowOff = m_saveOverride == nullptr && !m_preshowFirst;
+    if (!openIn && pinHash.isEmpty() && !remoteGo && !preshowOff)
         return;
 
     doc->writeStartElement(KXMLQLCOperate);
@@ -208,6 +220,8 @@ void ShowOperate::saveXML(QXmlStreamWriter *doc) const
         doc->writeAttribute(KXMLOperateLockDesign, QStringLiteral("0"));
     if (remoteGo)
         doc->writeAttribute(KXMLOperateRemoteGo, QStringLiteral("1"));
+    if (preshowOff)
+        doc->writeAttribute(KXMLOperatePreshowFirst, QStringLiteral("0"));
     doc->writeEndElement();
 }
 
@@ -218,6 +232,7 @@ void ShowOperate::loadXML(QXmlStreamReader &root)
     m_pinHash = attrs.value(KXMLOperatePinHash).toString();
     m_lockDesign = attrs.value(KXMLOperateLockDesign) != QLatin1String("0");
     m_remoteGo = attrs.value(KXMLOperateRemoteGo) == QLatin1String("1");
+    m_preshowFirst = attrs.value(KXMLOperatePreshowFirst) != QLatin1String("0");
     root.skipCurrentElement();
 
     // Loading doesn't modify the show.

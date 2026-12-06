@@ -93,6 +93,8 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include "cuerunner_test.h"
+#include "showsettingsdialog.h"
+#include "showoperate.h"
 #include "../common/padframe.h"
 
 using namespace ShowTree;
@@ -1128,6 +1130,89 @@ void CueRunner_Test::thePadRoleShowsOnTheRunTab()
    list, none (and no strip) in a show without them. A fader scales the
    group's intensity on the output at once; the strip follows the level
    moved elsewhere; a double-click on the name is full again. */
+/* Board Q441: phone GO was only in File ▸ Show Settings, greyed in
+   Operate. The Run tab's Phone GO sets it in either mode, saying its state
+   in words; turning it on in Operate asks the show's PIN (a wrong one
+   changes nothing); off never asks. */
+void CueRunner_Test::phoneGoIsSetOnTheRunTabBehindThePin()
+{
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1024, 640);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    ShowOperate *op = m_doc->operateSettings();
+    QToolButton *phone = runner.phoneGoButton();
+    QVERIFY(phone != nullptr);
+    QVERIFY(phone->isVisible());
+    QCOMPARE(phone->text(), QString("Phone GO"));
+    QVERIFY(!phone->isChecked() && phone->toolTip().startsWith("Off:"));
+    QVERIFY(!phone->isChecked());
+
+    // Design: one click, no PIN.
+    QTest::mouseClick(phone, Qt::LeftButton);
+    QVERIFY(op->remoteGo());
+    QVERIFY(phone->isChecked() && phone->toolTip().startsWith("On:"));
+    QVERIFY(phone->toolTip().contains("no PIN"));
+    // Set elsewhere (Show Settings): the button follows.
+    op->setRemoteGo(false);
+    QVERIFY(!phone->isChecked() && phone->toolTip().startsWith("Off:"));
+
+    // Operate with a PIN: asked; wrong or Cancel leaves it off.
+    QVERIFY(op->setPin("2468"));
+    m_doc->setMode(Doc::Operate);
+    ShowSettingsDialog::setTestMode(true);
+    auto restore = qScopeGuard([this]() {
+        ShowSettingsDialog::setTestMode(false);
+        ShowSettingsDialog::testAnswers().clear();
+        m_doc->setMode(Doc::Design);
+    });
+    ShowSettingsDialog::testAnswers() = { "1111" };
+    QTest::mouseClick(phone, Qt::LeftButton);
+    QVERIFY(!op->remoteGo());
+    QVERIFY(!phone->isChecked());
+    QVERIFY(!phone->isChecked() && phone->toolTip().startsWith("Off:"));
+    ShowSettingsDialog::testAnswers().clear();
+    QTest::mouseClick(phone, Qt::LeftButton);
+    QVERIFY(!op->remoteGo());
+    ShowSettingsDialog::testAnswers() = { "2468" };
+    QTest::mouseClick(phone, Qt::LeftButton);
+    QVERIFY(op->remoteGo());
+    QVERIFY(phone->isChecked() && phone->toolTip().startsWith("On:"));
+    // Off never asks.
+    ShowSettingsDialog::testAnswers().clear();
+    QTest::mouseClick(phone, Qt::LeftButton);
+    QVERIFY(!op->remoteGo());
+    runner.hide();
+}
+
+/* Pictures (QLC_SHOT_DIR): the Run tab's header with Phone GO, in Operate,
+   at three sizes. */
+void CueRunner_Test::phoneGoShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    QDir().mkpath(dir);
+    show();
+    m_doc->operateSettings()->setRemoteGo(true);
+    CueRunner runner(m_doc, CueRunner::Full);
+    m_doc->setMode(Doc::Operate);
+    runner.go();
+    settle();
+    for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
+    {
+        runner.resize(sz);
+        runner.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&runner));
+        QApplication::processEvents();
+        QVERIFY(runner.grab().save(QDir(dir).filePath(
+            QString("runtab-phonego-%1x%2.png").arg(sz.width()).arg(sz.height()))));
+    }
+    runner.stop();
+    m_doc->setMode(Doc::Design);
+}
+
 void CueRunner_Test::theRunTabHasTheGroupMasters()
 {
     CueRunner runner(m_doc, CueRunner::Full);

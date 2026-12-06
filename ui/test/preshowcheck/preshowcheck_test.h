@@ -42,6 +42,16 @@ private slots:
     /** A pad patched and away is red (Show in Connections); here is green;
      *  none patched is not used */
     void padsPresent();
+    /** Board Q441: the list Run plays (Change… picks another), the game
+     *  pad's job (Use for Running) and GO from the phone (Allow Phone GO,
+     *  the show's PIN in Operate) -- each set in one click */
+    void runListPadAndPhoneGo();
+    /** Board Q441: offered by the Operate switch, the page has Go to
+     *  Operate (which closes it and goes on) and "Don't show this before
+     *  Operate for this show" (saved with the show); opened from Show
+     *  Review it has neither */
+    void theOperateOffer();
+    void theOperateOfferShots();
     /** Autosave off is a check with Turn It On (which turns it on); failed
      *  is red; on is green */
     void autosave();

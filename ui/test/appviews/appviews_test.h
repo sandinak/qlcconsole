@@ -313,6 +313,7 @@ private slots:
      *  off) until it's given; "Open in Operate" opens the saved show there. */
     void aPinKeepsTheShowInOperate();
     void operateLandsOnTheRunTab();
+    void operateOffersBeforeTheHouseOpensFirst();
     /** Operate puts a lock on the Connections and Fixtures tabs; their Design button
      *  goes through the show's PIN. */
     void operateLocksThePatchTabsAndTheirDesignButtonAsksForThePin();

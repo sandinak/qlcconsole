@@ -800,6 +800,21 @@ bool ShowSettingsDialog::askForPin(QWidget *parent, const QString &hash, const Q
     return false;
 }
 
+bool ShowSettingsDialog::setPhoneGo(Doc *doc, QWidget *parent, bool on)
+{
+    if (doc == nullptr)
+        return false;
+    ShowOperate *op = doc->operateSettings();
+    if (op->remoteGo() == on)
+        return true;
+    // Running the show: a GO from a phone needs whoever holds the PIN.
+    if (on && doc->mode() == Doc::Operate && op->hasPin()
+        && !askForPin(parent, op->pinHash(), tr("Enter the show's PIN to allow GO from the phone Run page.")))
+        return false;
+    op->setRemoteGo(on);
+    return true;
+}
+
 bool ShowSettingsDialog::askHandoutOptions(Doc *doc, QWidget *parent, HandoutOptions *out)
 {
     if (s_testMode)

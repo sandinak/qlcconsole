@@ -18,6 +18,8 @@
 */
 
 #include <QtTest>
+#include <QCheckBox>
+#include <QMenu>
 #include <QTreeWidget>
 #include <QPushButton>
 #include <QLabel>
@@ -34,6 +36,12 @@
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
 #include "preshowcheck.h"
+#include "showsettingsdialog.h"
+#include "programmercontroller.h"
+#include "showoperate.h"
+#include "controlmap.h"
+#include "padrun.h"
+#include "cuerunner.h"
 #include "showstatus.h"
 #include "showreview.h"
 #include "qlcpalette.h"
@@ -107,6 +115,7 @@ struct Calls
     bool autosaveOn = true;
     QString autosaveFailure;
     QList<InputDeviceNotices::Device> pads;
+    QString gamePad;
     SystemTuning::Probe probe = goodMac();
 };
 Calls s_calls;
@@ -123,6 +132,7 @@ void stubHooks()
     h.turnAutosaveOn = []() { s_calls.autosaveOn = true; };
     h.openPerformance = [](QWidget *) { s_calls.performance++; };
     h.quickFocus = [](QWidget *) { s_calls.quickFocus++; };
+    h.gamePad = []() { return s_calls.gamePad; };
     PreshowCheck::setHooks(h);
 }
 }
@@ -271,6 +281,191 @@ void PreshowCheck_Test::padsPresent()
     page.refresh();
     QCOMPARE(page.line("pads").state, PreshowCheck::Ready);
     QVERIFY(page.fixButton("pads") == nullptr);
+}
+
+void PreshowCheck_Test::runListPadAndPhoneGo()
+{
+    ShowTreeController *st = m_doc->showTree();
+    {
+        PreshowCheck page(m_doc);
+        // Nothing to run yet, no pad, phone GO off.
+        QCOMPARE(page.line("runlist").state, PreshowCheck::NotUsed);
+        QVERIFY(page.fixButton("runlist") == nullptr);
+        QCOMPARE(page.line("padrole").state, PreshowCheck::NotUsed);
+        QCOMPARE(page.line("phonego").state, PreshowCheck::NotUsed);
+        QCOMPARE(page.fixButton("phonego")->text(), QString("Allow Phone GO"));
+    }
+
+    // Two productions, a list each: Run plays the current one's; Change… picks.
+    const quint32 dance = st->addProduction("Dance");
+    const quint32 song = st->addCueList(dance, "Song");
+    st->addCue(song, -1, "One");
+    st->addCue(song, 0, "Two");
+    const quint32 corp = st->addProduction("Corporate");
+    const quint32 keynote = st->addCueList(corp, "Keynote");
+    st->addCue(keynote, -1, "Walk-in");
+    st->setCurrentProduction(dance);
+    PreshowCheck page(m_doc);
+    page.show();
+    QCOMPARE(page.line("runlist").state, PreshowCheck::Ready);
+    QVERIFY2(page.line("runlist").text.startsWith("Dance · Song, 2 cues."), qPrintable(page.line("runlist").text));
+    QCOMPARE(page.fixButton("runlist")->text(), QString("Change…"));
+    page.fixButton("runlist")->click();
+    QMenu *menu = page.findChild<QMenu *>("preshowRunListMenu");
+    QVERIFY(menu != nullptr);
+    QAction *pick = nullptr;
+    for (QAction *a : menu->actions())
+        if (a->text() == QString("Corporate · Keynote"))
+            pick = a;
+    QVERIFY(pick != nullptr);
+    pick->trigger();
+    menu->close();
+    QCOMPARE(m_doc->controlMap()->runTabList(), keynote);
+    QTRY_VERIFY(page.line("runlist").text.startsWith("Corporate · Keynote, 1 cue."));
+
+    // A pad on Tools: a check; Use for Running puts it on the Run role.
+    PadRun *run = m_doc->programmer()->padRun();
+    run->setEnabled(false, false);
+    auto padOff = qScopeGuard([run]() { run->setEnabled(false, false); });
+    s_calls.gamePad = "Xbox Wireless Controller";
+    page.refresh();
+    QCOMPARE(page.line("padrole").state, PreshowCheck::Check);
+    QVERIFY(page.line("padrole").text.contains("Xbox Wireless Controller is on Tools"));
+    QCOMPARE(page.fixButton("padrole")->text(), QString("Use for Running"));
+    page.fixButton("padrole")->click();
+    QVERIFY(run->isEnabled());
+    QTRY_COMPARE(page.line("padrole").state, PreshowCheck::Ready);
+    QVERIFY(page.fixButton("padrole") == nullptr);
+
+    // Phone GO: one click in Design; said, with whether a PIN guards it.
+    page.fixButton("phonego")->click();
+    QVERIFY(m_doc->operateSettings()->remoteGo());
+    // On with no PIN: any phone can GO -- a check, never green, and one click turns it off.
+    QTRY_COMPARE(page.line("phonego").state, PreshowCheck::Check);
+    QVERIFY(page.line("phonego").text.contains("no PIN"));
+    QCOMPARE(page.fixButton("phonego")->text(), QString("Turn Phone GO Off"));
+    page.fixButton("phonego")->click();
+    QVERIFY(!m_doc->operateSettings()->remoteGo());
+    // In Operate with a PIN, the PIN first: a wrong one changes nothing.
+    m_doc->operateSettings()->setRemoteGo(false);
+    QVERIFY(m_doc->operateSettings()->setPin("2468"));
+    m_doc->setMode(Doc::Operate);
+    ShowSettingsDialog::setTestMode(true);
+    auto answers = qScopeGuard([this]() {
+        ShowSettingsDialog::setTestMode(false);
+        ShowSettingsDialog::testAnswers().clear();
+        m_doc->setMode(Doc::Design);
+    });
+    page.refresh();
+    ShowSettingsDialog::testAnswers() = { "1111" };
+    page.fixButton("phonego")->click();
+    QVERIFY(!m_doc->operateSettings()->remoteGo());
+    page.refresh();
+    ShowSettingsDialog::testAnswers() = { "2468" };
+    page.fixButton("phonego")->click();
+    QVERIFY(m_doc->operateSettings()->remoteGo());
+    QTRY_VERIFY(page.line("phonego").text.contains("show's PIN"));
+    QCOMPARE(page.line("phonego").state, PreshowCheck::Ready);
+
+    // A list with no cues: GO has nothing to play, said.
+    const quint32 empty = st->addCueList(corp, "Empty");
+    m_doc->controlMap()->setRunTabList(empty);
+    page.refresh();
+    if (CueRunner::runTabChaser(m_doc) != nullptr)
+    {
+        QCOMPARE(page.line("runlist").state, PreshowCheck::NotReady);
+        QVERIFY2(page.line("runlist").text.contains("no cues"), qPrintable(page.line("runlist").text));
+    }
+    // The chosen list deleted: gone, said.
+    st->removeCueList(empty);
+    page.refresh();
+    QCOMPARE(page.line("runlist").state, PreshowCheck::NotReady);
+    QVERIFY2(page.line("runlist").text.contains("gone"), qPrintable(page.line("runlist").text));
+}
+
+void PreshowCheck_Test::theOperateOffer()
+{
+    PreshowCheck page(m_doc);
+    page.show();
+    // Opened by hand: no Go to Operate; the show's choice is there to change.
+    QVERIFY(!page.isOfferingOperate());
+    QVERIFY(!page.goOperateButton()->isVisible());
+    QVERIFY(page.dontOfferBox()->isVisible());
+    QVERIFY(!page.dontOfferBox()->isChecked());
+
+    int went = 0;
+    page.offerOperate([&went]() { went++; });
+    QVERIFY(page.isOfferingOperate());
+    QVERIFY(page.goOperateButton()->isVisible());
+    QVERIFY(page.goOperateButton()->isDefault());
+    QVERIFY(page.dontOfferBox()->isVisible());
+    QVERIFY(!page.dontOfferBox()->isChecked());
+    // Go to Operate: closes, goes on; the show still offers it.
+    page.goOperateButton()->click();
+    QCOMPARE(went, 1);
+    QVERIFY(!page.isVisible());
+    QVERIFY(!page.isOfferingOperate());
+    QVERIFY(m_doc->operateSettings()->preshowFirst());
+
+    // Ticked: the show stops offering it (saved with it) -- also when Stay
+    // in Design follows; unticked, it is back.
+    page.show();
+    page.offerOperate([&went]() { went++; });
+    page.dontOfferBox()->setChecked(true);
+    QVERIFY(!m_doc->operateSettings()->preshowFirst());
+    QVERIFY(m_doc->isModified());
+    page.reject();
+    QCOMPARE(went, 1);
+    QVERIFY(!m_doc->operateSettings()->preshowFirst());
+    page.show();
+    QVERIFY(page.dontOfferBox()->isChecked());
+    page.dontOfferBox()->setChecked(false);
+    QVERIFY(m_doc->operateSettings()->preshowFirst());
+    page.offerOperate([&went]() { went++; });
+    page.dontOfferBox()->setChecked(true);
+    page.goOperateButton()->click();
+    QCOMPARE(went, 2);
+    QVERIFY(!m_doc->operateSettings()->preshowFirst());
+
+    // In Operate by another way: the offer goes.
+    page.show();
+    page.offerOperate([&went]() { went++; });
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!page.isOfferingOperate());
+    QVERIFY(!page.goOperateButton()->isVisible());
+    QCOMPARE(went, 2);
+    m_doc->setMode(Doc::Design);
+}
+
+/* Pictures (QLC_SHOT_DIR): the page as the Operate switch offers it, with
+   the three Q441 lines, at three sizes. */
+void PreshowCheck_Test::theOperateOfferShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    QDir().mkpath(dir);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Dance Hysteria");
+    const quint32 list = st->addCueList(prod, "Main");
+    st->addCue(list, -1, "Setup");
+    st->addCue(list, 0, "Curtain");
+    const quint32 other = st->addProduction("Rehearsal");
+    st->addCue(st->addCueList(other, "Walk"), -1, "Walk-in");
+    st->setCurrentProduction(prod);
+    s_calls.gamePad = "DualSense Wireless Controller";
+    m_doc->programmer()->padRun()->setEnabled(false, false);
+    PreshowCheck page(m_doc);
+    page.offerOperate([]() {});
+    for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
+    {
+        page.resize(sz);
+        page.show();
+        QTest::qWait(40);
+        QVERIFY(page.grab().save(QStringLiteral("%1/preshow-before-operate-%2x%3.png")
+                                 .arg(dir).arg(sz.width()).arg(sz.height())));
+    }
+    page.offerOperate(nullptr);
 }
 
 void PreshowCheck_Test::autosave()

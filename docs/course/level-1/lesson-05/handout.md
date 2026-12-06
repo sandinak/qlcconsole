@@ -76,7 +76,10 @@ right cue, right time?). Switch after each run.
    `lesson-1-5-start.qlcc` (where Lesson 1.4 finished).
 2. Click the **Run** tab (⇧⌘7) and open **View → Rig Overview** (⇧⌘R)
    beside it.
-3. Click **Operate** at the top right of the window.
+3. Click **Operate** at the top right of the window. **Before the House
+   Opens** comes up first: one page of what has to work before a show
+   (the lights reach their nodes, the pad, the phone, power). Read it,
+   then press **Go to Operate**.
    - *You should see:* **LIVE** in the Run tab's top right corner. From
      now on, only GO changes the stage.
 

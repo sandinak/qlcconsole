@@ -128,6 +128,11 @@ public:
     /** Ask for the PIN @p hash holds. True when it is given; false on
      *  Cancel, or (said) when wrong. */
     static bool askForPin(QWidget *parent, const QString &hash, const QString &why);
+    /** Phone GO (Allow GO from the phone Run page) on or off from outside
+     *  this dialog -- the Run tab, Before the House Opens (board Q441).
+     *  Turning it on in Operate asks the show's PIN when it has one; off
+     *  never asks. True when it is as asked now. */
+    static bool setPhoneGo(Doc *doc, QWidget *parent, bool on);
 
     /** The user pressed Make Student Handout (after the settings were
      *  applied): the caller runs the handout dialog next. */

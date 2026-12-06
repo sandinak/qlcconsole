@@ -73,7 +73,9 @@ answer.
 1. **File ▸ Open** → `lesson-1-5-start.qlcc`.
 2. Click the **Run** tab (⇧⌘7); open **View ▸ Rig Overview** (⇧⌘R)
    beside it.
-3. Click **Operate** at the top right. The Run tab shows **LIVE**.
+3. Click **Operate** at the top right. **Before the House Opens** comes up
+   first: one page of what must work before a show. Read it, then press
+   **Go to Operate**. The Run tab shows **LIVE**.
 
    {% include inapp.html do="Operate and Design" path="Control ▸ Operate" mac="⌘F12" win="Ctrl+F12" see="The same item reads **Design** to switch back. In Operate the app won't open a show or quit." %}
 
