@@ -79,6 +79,7 @@
 #include <cmath>
 
 #include "mainbar.h"
+#include "apputil.h"
 #include "moveinblackbutton.h"
 #include "fadetimespin.h"
 #include "programmercontroller.h"
@@ -6991,7 +6992,7 @@ QWidget *ShowTreeView::effectRowControl(const EffectRows::Row &r, quint32 cueId,
         QToolButton *here = new QToolButton(cell), *all = new QToolButton(cell);
         here->setObjectName(QStringLiteral("stEffectScope:%1/thisCue").arg(key));
         all->setObjectName(QStringLiteral("stEffectScope:%1/everywhere").arg(key));
-        here->setText(tr("This cue"));
+        here->setText(tr("This Cue"));
         all->setText(tr("Everywhere"));
         here->setToolTip(r.tip);
         all->setToolTip(r.tip);
@@ -11903,7 +11904,7 @@ bool ShowTreeView::tidyListRepeats(quint32 listId)
         return false;
     ShowTreeController::TidyPlan plan;
     {
-        QApplication::setOverrideCursor(Qt::WaitCursor);
+        QApplication::setOverrideCursor(AppUtil::nativeCursorShape(Qt::WaitCursor));
         plan = m_st->planTidyRepeats(listId);
         QApplication::restoreOverrideCursor();
     }

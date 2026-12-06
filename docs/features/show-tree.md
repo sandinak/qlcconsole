@@ -1037,10 +1037,10 @@ effect on stage follows it; let go (or stop pressing keys for a moment)
 and the value is kept, one undo step. The setting's **⋯** has values
 across its range, a typed value, and **Back to Its Default**.
 
-**Changes: This cue | Everywhere.** On an effect palette that other cues
+**Changes: This Cue | Everywhere.** On an effect palette that other cues
 share, this row (with *“Fire Spread”, 4 cues*) says where a change goes:
 
-- **This cue** (the default): the value becomes **this cue's own**. The
+- **This Cue** (the default): the value becomes **this cue's own**. The
   palette is copied into a one-off for this cue first, so the palette and
   its other cues keep theirs. An effect carried in from an earlier cue is
   copied the same way.

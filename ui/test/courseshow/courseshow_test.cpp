@@ -2028,7 +2028,7 @@ void CourseShow_Test::lessonTwoColourPicker()
     QVERIFY(pickDockedColour(view, QColor(0x6a, 0x0d, 0xad)));
     settle(100);
     qInfo().noquote() << "[L2] picked colour row:" << rowText(view, KeyColour);
-    QVERIFY2(rowText(view, KeyColour).startsWith("#6a0dad"), qPrintable(rowText(view, KeyColour)));
+    QVERIFY2(rowText(view, KeyColour).startsWith("Dark Purple-ish"), qPrintable(rowText(view, KeyColour)));
     QVERIFY(stFind<QLabel>(view, QStringLiteral("stReuse:%1").arg(KeyColour)) != nullptr);
 
     // The puzzle: a cue look on the Pose reaches none of its layers (its
