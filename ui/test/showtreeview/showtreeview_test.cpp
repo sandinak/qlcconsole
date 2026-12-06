@@ -5459,6 +5459,13 @@ void ShowTreeView_Test::tidyRepeatsFromTheListPage()
     QVERIFY(layerRow(c2, again) != nullptr && layerRow(c2, backLayer) != nullptr && layerRow(c1, first) != nullptr);
     QCOMPARE(layerRow(c2, again)->text(ShowTreeView::InfoCol), QString("= tracked"));
     QVERIFY(layerRow(c2, again)->toolTip(ShowTreeView::InfoCol).contains("Tidy Repeats"));
+    // At the smallest window the text is whole, not "= tr…" (UX-36).
+    view.resize(1024, 640);
+    for (int i = 0; i < 5; ++i)
+        QCoreApplication::processEvents();
+    QVERIFY2(view.tree()->header()->sectionSize(ShowTreeView::InfoCol)
+                 >= view.tree()->fontMetrics().horizontalAdvance(layerRow(c2, again)->text(ShowTreeView::InfoCol)),
+             "the info column cuts \"= tracked\"");
     QVERIFY(layerRow(c2, backLayer)->text(ShowTreeView::InfoCol).isEmpty());
     QVERIFY(layerRow(c1, first)->text(ShowTreeView::InfoCol).isEmpty());
 

@@ -258,8 +258,11 @@ public:
         if (row.isEmpty())
             return QRect();
         const int h = levelButtonHeight(), w = levelButtonWidth();
-        const int nameLeft = columnViewportPosition(0), nameWidth = columnWidth(0);
-        if (nameWidth < indentation() + 2 * w + 80)
+        // The row's own info cell is empty, so the buttons may reach into it
+        // (UX-36: a wide "Colour = tracked" elsewhere in the column left the
+        // name "Everyb…" at 1024 wide).
+        const int nameLeft = columnViewportPosition(0), nameWidth = columnWidth(0) + levelSpill(item);
+        if (columnWidth(0) < indentation() + 2 * w + 80 && nameWidth < indentation() + 2 * w + 80)
             return QRect();
         const int right = qMin(nameLeft + nameWidth, viewport()->width()) - 4;
         return QRect(right - (2 - which) * (w + 2) + 2, row.top() + (row.height() - h) / 2, w, h);
@@ -273,9 +276,19 @@ public:
         if (index.column() != 0)
             return 0;
         QTreeWidgetItem *item = itemFromIndex(index);
-        if (!buttonsShown(item) || header()->sectionSize(0) < indentation() + 2 * levelButtonWidth() + 80)
+        const int spill = levelSpill(item);
+        if (!buttonsShown(item) || header()->sectionSize(0) + spill < indentation() + 2 * levelButtonWidth() + 80)
             return 0;
-        return 2 * levelButtonWidth() + 10;
+        return qMax(0, 2 * levelButtonWidth() + 10 - spill);
+    }
+
+    /** How far the buttons reach past the name column: the width of the
+     *  info column when this row's own info cell is empty. */
+    int levelSpill(const QTreeWidgetItem *item) const
+    {
+        if (item == nullptr || !item->text(ShowTreeView::InfoCol).isEmpty() || header()->isSectionHidden(ShowTreeView::InfoCol))
+            return 0;
+        return header()->sectionSize(ShowTreeView::InfoCol);
     }
 
     QMimeData *dragMime(const QList<QTreeWidgetItem *> &items) const { return mimeData(items); }
@@ -4297,8 +4310,10 @@ void ShowTreeView::buildTree()
                         for (const QString &k : keys)
                             names << keyLabel(k);
                         yi->setText(InfoCol, keys.count() == layer.looks.count() ? tr("= tracked")
-                                             : keys.count() <= 2 ? tr("%1 = tracked").arg(names.join(QStringLiteral(", ")))
-                                             : tr("%n = tracked", "", int(keys.count())));
+                                             // Short: the info column is a fifth of a 1024 px tree
+                                             // ("Colour = tr…", UX-36); the tooltip names them all.
+                                             : keys.count() == 1 ? tr("= %1").arg(names.first())
+                                             : tr("= %n values", "", int(keys.count())));
                         yi->setForeground(InfoCol, palette().color(QPalette::Disabled, QPalette::Text));
                         yi->setToolTip(InfoCol, tr("%1: set here to exactly what tracks in, so a change to the cue "
                                                    "it comes from stops at this cue. Tidy Repeats… on the cue "
