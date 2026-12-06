@@ -5187,8 +5187,12 @@ void ShowManager::showInViewer(ShowFunction *sf)
     const quint32 len = qMax<quint32>(1, sf->duration(m_doc));
     if (!playing && (at < sf->startTime() || at >= sf->startTime() + len))
     {
+        // On the clip: the cursor sits on whole pixels, so not before it.
         m_showview->moveCursor(sf->startTime());
-        slotUpdateTime(sf->startTime());
+        const quint32 got = m_showview->getTimeFromCursor();
+        if (got < sf->startTime())
+            m_showview->moveCursor(sf->startTime() + (sf->startTime() - got));
+        slotUpdateTime(m_showview->getTimeFromCursor());
     }
     else
         updateViewer();

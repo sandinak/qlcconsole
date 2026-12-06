@@ -429,11 +429,14 @@ void TimelineViewer_Test::showInViewerOnAClipsRightClick()
     show->trigger();
     QVERIFY(sm()->viewerShown());
     QVERIFY(sm()->viewerDock()->isVisible());
-    QCOMPARE(sm()->m_showview->getTimeFromCursor(), quint32(1000));   // on the clip
+    // The playhead on the clip (its start, to the pixel).
+    const quint32 cursor = sm()->m_showview->getTimeFromCursor();
+    QVERIFY2(cursor >= 1000 && cursor < 1200, qPrintable(QString::number(cursor)));
+    QCOMPARE(sm()->videosAt(cursor).value(0).second, sf);
     QCOMPARE(viewer()->source(), m_video->sourceUrl());
     if (m_canDecode)
     {
-        QVERIFY(waitForFrameAt(0));
+        QVERIFY(waitForFrameAt(cursor - 1000));
         QCOMPARE(colourAt(viewer()->frame()), QLatin1Char('R'));
     }
 
@@ -517,9 +520,11 @@ void TimelineViewer_Test::itMovesToItsOwnWindowAndBack()
     QVERIFY(dock->isVisible());
 
     // The viewer clicked: Window ▸ Move to Its Own Window says it and moves it.
+    m_app->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_app));
     QTest::mouseClick(viewer(), Qt::LeftButton);
-    viewer()->setFocus(Qt::MouseFocusReason);
     settle();
+    QVERIFY2(viewer()->hasFocus(), "a click on the viewer gives it the focus");
     QCOMPARE(m_app->focusedPane(), dock);
     m_app->updateWindowMenu();
     QCOMPARE(m_app->m_windowBreakOut->text(), QStringLiteral("Move Viewer to Its Own Window"));
@@ -615,6 +620,7 @@ void TimelineViewer_Test::playbackOutputIsUnchanged()
         bool shown = false;
         bool fullScreen = false;
         QRect geometry;
+        QString screen;
         bool onTop = false;
         int windows = 0;
         bool playing = false;
@@ -644,6 +650,7 @@ void TimelineViewer_Test::playbackOutputIsUnchanged()
             o.shown = out->isVisible();
             o.fullScreen = out->isFullScreen();
             o.geometry = out->geometry();
+            o.screen = out->screen() != nullptr ? out->screen()->name() : QString();
             o.onTop = out->windowFlags().testFlag(Qt::WindowStaysOnTopHint);
         }
         o.playing = VideoProvider::outputSink(m_video->id()) != nullptr;
@@ -671,10 +678,13 @@ void TimelineViewer_Test::playbackOutputIsUnchanged()
     QVERIFY2(plain.shown && plain.playing, "the clip's output did not play (offscreen media?)");
     const Output withViewer = run(true);
 
-    // The audience's picture: on its screen, full screen, playing, as before.
+    /* The audience's picture: on its screen, full screen, playing, as
+       before. (Its size, not its corner: the offscreen platform puts a
+       window shown again a frame's width off where it put it first.) */
     QCOMPARE(withViewer.shown, plain.shown);
     QCOMPARE(withViewer.fullScreen, plain.fullScreen);
-    QCOMPARE(withViewer.geometry, plain.geometry);
+    QCOMPARE(withViewer.geometry.size(), plain.geometry.size());
+    QCOMPARE(withViewer.screen, plain.screen);
     QCOMPARE(withViewer.onTop, plain.onTop);
     QCOMPARE(withViewer.playing, plain.playing);
     QCOMPARE(withViewer.windows, plain.windows);    // the viewer adds no window

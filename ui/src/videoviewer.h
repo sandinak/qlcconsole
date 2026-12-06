@@ -99,9 +99,9 @@ public:
      *  sent while the playhead is dragged (ms). An enum, not a static
      *  member: those bound to a reference fail to link on Windows. */
     enum { FollowIntervalMs = 66, SeekIntervalMs = 40 };
-    /** A seek that lands short of the time asked for by more than
-     *  CreepToleranceMs, and at most CreepMaxMs short, plays on to it at
-     *  CreepRate (muted) and stops there */
+    /** A time asked for more than CreepToleranceMs and at most CreepMaxMs
+     *  after the frame shown (or after where a seek landed) is played on
+     *  to at CreepRate (muted), and the player stops there */
     enum { CreepToleranceMs = 60, CreepMaxMs = 2500, CreepRate = 4 };
 
 signals:
@@ -124,6 +124,7 @@ private slots:
 
 private:
     void ensurePlayer();
+    void startCreeping();
     void stopCreeping();
     void clearPicture();
     /** Hand @p frame to the worker (one at a time; the latest waits) */
@@ -146,7 +147,7 @@ private:
     qint64 m_lastSeek = -1;     //!< the time last asked of the player
     qint64 m_seekTo = -1;       //!< ... in the source (clamped to its end)
     bool m_creeping = false;    //!< playing on from a short seek
-    qint64 m_creepFrom = -1;    //!< the last frame's time while creeping
+    qint64 m_ownPos = -1;       //!< the time of the last frame decoded here
 
     QPointer<QVideoSink> m_followed;
     qint64 m_lastFollowedMs = -1;   //!< throttle clock of the followed frames

@@ -93,6 +93,7 @@ void VideoViewer::setSource(const QString &source)
     m_target = -1;
     m_lastSeek = -1;
     m_seekTo = -1;
+    m_ownPos = -1;
     stopCreeping();
     m_error.clear();
     m_isPicture = false;
@@ -159,13 +160,20 @@ void VideoViewer::slotIssueSeek()
         at = duration - 1;      // past its end: its last picture
     m_lastSeek = m_target;
     m_seekTo = at;
-    /* Creeping up to an earlier time, and this one is a little further on:
-       it creeps on to it, no new seek. */
-    if (m_creeping && m_creepFrom >= 0 && at > m_creepFrom && at - m_creepFrom <= CreepMaxMs)
-        return;
-    stopCreeping();
-    m_player->setPosition(at);
-    // A drag that moved on while this seek was sent is sent next time.
+    /* A little further on from the picture shown (a playhead dragged
+       forward): the paused player plays on to it, muted and fast, instead
+       of seeking -- a seek may land a second short and start over. */
+    if (m_ownPos >= 0 && at >= m_ownPos && at - m_ownPos <= CreepMaxMs)
+    {
+        if (at - m_ownPos > CreepToleranceMs)
+            startCreeping();
+    }
+    else
+    {
+        stopCreeping();
+        m_player->setPosition(at);
+    }
+    // A drag that moved on meanwhile is sent next time.
     if (m_seekTimer->isActive() == false)
         m_seekTimer->start();
 }
@@ -254,23 +262,25 @@ void VideoViewer::slotOwnFrame(const QVideoFrame &frame)
     /* Some backends seek only to a whole second or a key frame (macOS's
        AVFoundation one, from 1.9 s to 1 s): the rest of the way the paused
        player plays, muted and fast, and stops at the time asked for. */
+    if (pos >= 0)
+        m_ownPos = pos;
     if (m_seekTo >= 0 && pos >= 0)
     {
-        if (m_creeping)
-        {
-            m_creepFrom = pos;
-            if (pos + CreepToleranceMs >= m_seekTo)
-                stopCreeping();
-        }
-        else if (m_seekTo - pos > CreepToleranceMs && m_seekTo - pos <= CreepMaxMs)
-        {
-            m_creeping = true;
-            m_creepFrom = pos;
-            m_player->setPlaybackRate(CreepRate);
-            m_player->play();
-        }
+        if (m_creeping && pos + CreepToleranceMs >= m_seekTo)
+            stopCreeping();
+        else if (!m_creeping && m_seekTo - pos > CreepToleranceMs && m_seekTo - pos <= CreepMaxMs)
+            startCreeping();
     }
     convert(frame, true);
+}
+
+void VideoViewer::startCreeping()
+{
+    if (m_creeping || m_player == nullptr)
+        return;
+    m_creeping = true;
+    m_player->setPlaybackRate(CreepRate);
+    m_player->play();
 }
 
 void VideoViewer::stopCreeping()
@@ -278,7 +288,6 @@ void VideoViewer::stopCreeping()
     if (!m_creeping)
         return;
     m_creeping = false;
-    m_creepFrom = -1;
     if (m_player != nullptr)
     {
         m_player->pause();
