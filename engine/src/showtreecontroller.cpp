@@ -895,6 +895,14 @@ quint32 ShowTreeController::addCue(quint32 listId, int afterIndex, const QString
             if (p.list(listId) != nullptr)
                 scheme = p.numbering;
         c.number = numberForInsertIn(*l, scheme, afterIndex, takenNumbers(ps, *l));
+        // A new cue takes the fades of the cue it follows: a show is mostly
+        // one fade, and typing it again for every cue was the cost
+        // (workflow evaluation F9). Hits and sub-cues keep their own.
+        if (!l->looks && !l->isSubCues() && afterIndex >= 0 && afterIndex < l->cues.count())
+        {
+            c.fadeIn = l->cues.at(afterIndex).fadeIn;
+            c.fadeOut = l->cues.at(afterIndex).fadeOut;
+        }
         const int at = qBound(0, afterIndex + 1, int(l->cues.count()));
         l->cues.insert(at, c);
         return true;

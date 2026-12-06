@@ -932,7 +932,7 @@ void ShowTreePlay_Test::subCueCommands()
     QVERIFY2(r.ok, qPrintable(r.message));
     QCOMPARE(r.context.cue, ids[3]);
     // Not on a cue that isn't a sub-cue.
-    r = cmd.run("follow 1", r.context);
+    r = cmd.run("subgo", r.context);
     QVERIFY(!r.ok);
     // One undo step per command.
     const int steps = int(st->cueList(st->subCueList(ids[3]))->cues.count());

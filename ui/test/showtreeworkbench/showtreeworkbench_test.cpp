@@ -1980,9 +1980,12 @@ void ShowTreeWorkbench_Test::theCuePageIsTabbedInTheWorkbench()
     QVERIFY(view.findChild<QTabBar *>("stCueTabs")->isVisibleTo(&view));
     view.showCueTab(ShowTreeView::CueEditTab);
     QVERIFY(view.findChild<QWidget *>("stCueNumber")->isVisibleTo(&view));
-    QVERIFY(!view.findChild<QWidget *>("stCueFadeIn")->isVisibleTo(&view));
-    view.showCueTab(ShowTreeView::CueTimingTab);
+    // Fades and "Next cue plays on" are on the Edit tab (F9), not the Timing one.
     QVERIFY(view.findChild<QWidget *>("stCueFadeIn")->isVisibleTo(&view));
+    QVERIFY(!view.findChild<QWidget *>("stCueSkip")->isVisibleTo(&view));
+    view.showCueTab(ShowTreeView::CueTimingTab);
+    QVERIFY(view.findChild<QWidget *>("stCueSkip")->isVisibleTo(&view));
+    QVERIFY(!view.findChild<QWidget *>("stCueFadeIn")->isVisibleTo(&view));
     QVERIFY(!view.findChild<QWidget *>("stCueNumber")->isVisibleTo(&view));
     view.showCueTab(ShowTreeView::CueEditTab);
     // The tree's own page, tabbed, at three sizes (UX review).
@@ -1990,7 +1993,7 @@ void ShowTreeWorkbench_Test::theCuePageIsTabbedInTheWorkbench()
     if (!shots.isEmpty())
     {
         QDir().mkpath(shots);
-        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
         {
             view.resize(sz);
             for (int t : { int(ShowTreeView::CueEditTab), int(ShowTreeView::CueTimingTab) })
@@ -2019,10 +2022,11 @@ void ShowTreeWorkbench_Test::theCuePageIsTabbedInTheWorkbench()
     QVERIFY(!tabs->isAncestorOf(bench->rows()) && !bench->rows()->isAncestorOf(tabs));
 
     const QMap<ShowTreeView::CueTab, QStringList> byTab = {
-        { ShowTreeView::CueEditTab, { "stCueNumber", "stCueName", "stCueColour", "stCueLayers" } },
+        { ShowTreeView::CueEditTab, { "stCueNumber", "stCueName", "stCueColour", "stCueLayers", "stCueFadeIn", "stCueFadeOut",
+                                      "stCueFollowRow" } },
         { ShowTreeView::CueTrackingTab, { "stCueMode", "stCueBlocking", "stCueBase", "stCueMix", "stCueIncludes",
                                           "stIncludeAdd", "stCueTracked" } },
-        { ShowTreeView::CueTimingTab, { "stCueFadeIn", "stCueFadeOut", "stCueHold", "stCueTimecode", "stCueSkip",
+        { ShowTreeView::CueTimingTab, { "stCueTimecode", "stCueSkip",
                                         "stCueFast", "stCueNoMib" } },
         { ShowTreeView::CueNotesTab, { "stCueNote", "stCueNeedsWork", "stCueFocusCall", "stCueRefine" } },
     };
@@ -2065,13 +2069,13 @@ void ShowTreeWorkbench_Test::theCuePageIsTabbedInTheWorkbench()
     // Back on the tree's own page: still tabbed, on the same tab.
     QVERIFY(view.cueTabsShown());
     QCOMPARE(view.cueTab(), ShowTreeView::CueTimingTab);
-    QVERIFY(view.findChild<QWidget *>("stCueFadeIn")->isVisibleTo(&view));
+    QVERIFY(view.findChild<QWidget *>("stCueSkip")->isVisibleTo(&view));
     QVERIFY(view.openInWorkbench(s.c2));
     QCOMPARE(view.cueTab(), ShowTreeView::CueTimingTab);
-    QVERIFY(view.findChild<QWidget *>("stCueFadeIn")->isVisibleTo(&view));
+    QVERIFY(view.findChild<QWidget *>("stCueSkip")->isVisibleTo(&view));
     // Another cue, same tab.
     QVERIFY(view.selectNode(s.c1));
-    QVERIFY(view.findChild<QWidget *>("stCueFadeIn")->isVisibleTo(&view));
+    QVERIFY(view.findChild<QWidget *>("stCueSkip")->isVisibleTo(&view));
     view.showCueTab(ShowTreeView::CueEditTab);     // leave the next test its default
 }
 

@@ -139,9 +139,9 @@ from the Library lands in the tree right beside it.
     timecode](#song-sections-on-the-timecode)), **Convert to
     tracking…** and **Detach to Plain Chaser…**.
   - **A cue**'s page is in four tabs under its header: **Edit** (number,
-    name, **Text colour**, layers, cue looks), **Tracking** (mode, base,
+    name, **Text colour**, **Fade in**, **Fade out**, **Next cue plays on**, layers, cue looks), **Tracking** (mode, base,
     mix, includes, blocking, **Tracked in**, *Next cue receives*),
-    **Timing** (fades, hold, sub-cues, **At timecode**, skip, **Fast**,
+    **Timing** (sub-cues, **At timecode**, skip, **Fast**,
     **Spotter may resume**, **Burst limit**) and
     **Notes** (the note, **Needs work**, **Calls** — the cue's [crew
     calls](show-control.md#crew-calls) and **Calls…** — venue focus, **Focus This
@@ -257,9 +257,9 @@ the tree and the Workbench follows it.
 - **The editor pane**, beside the rows, edits what is selected:
   - nothing: the cue's own page (number, name, mode, fades, includes…),
     in four tabs under the header and the rows, which stay in view:
-    **Edit** (number, name, text colour, layers, cue looks), **Tracking**
+    **Edit** (number, name, text colour, fades, **Next cue plays on**, layers, cue looks), **Tracking**
     (mode, base, mix, includes, blocking, **Tracked in** and **Next cue
-    receives**), **Timing** (fades, hold, advance, timecode, skip, fast) and
+    receives**), **Timing** (sub-cue advance, timecode, skip, fast) and
     **Notes** (the note, **Needs work**, **Calls**, venue focus, **Focus This Cue…**).
     A tab with something to look at says so in its title: **Tracking · 3**
     is three layers carried in; **Timing ●** has a timecode; **Notes ●** has
@@ -1309,8 +1309,13 @@ After every change the top right names the cues it changed (*"Changed:
 …"*). That is the edited cue, the cues after it that track from it (up to a
 Block cue), and every cue that includes one of those.
 
-**Hold.** A new cue holds **∞**: it waits for GO. A cue with a set hold
-follows on by itself when the hold runs out, as a chaser step does.
+**Fades and what plays next.** A cue's **Fade in** and **Fade out** and
+**Next cue plays on** are on its **Edit** tab. **GO** (the default): the next
+cue waits for you. **Auto-follow after N s**: the next cue plays by itself
+N seconds after this one has faded in, as a chaser step does (0: at once).
+The tree marks an auto-follow **↧ N s** in its flags column. A new cue
+takes the **fades** of the cue it follows (not its follow). Typed: `fade 3`,
+`fade in 1 out 3`, `hold 4` or `follow 4`, `follow go`.
 
 **However you get to a cue, it looks the same.** A cue shows what the list
 played from the top would show there, whether you got to it with GO, with
@@ -2268,6 +2273,9 @@ is always there and calls the same operations as the mouse.
 | `cue + "Verse"` | A new cue after the selected one, numbered as + Cue does (from a sub-cue: after its cue) |
 | `sub "Hit"` · `sub + "Sweep" follow 0.5` · `sub "Strobe" subgo` | A **sub-cue** of the selected cue (after the selected sub-cue); Auto-follow after 0.5 s, or Sub GO |
 | `follow 1.5` · `subgo` | The selected sub-cue auto-follows after 1.5 s, or waits for Sub GO |
+| `fade 3` · `fade in 1 out 3` · `fade out 2` | The selected cue's fade in and out, in seconds |
+| `hold 4` · `follow 4` · `hold go` | A main cue: the next cue plays by itself 4 s after this one has faded in; `go` waits for GO again |
+| `section "Everybody Scream"` | A new song section at the end of the list (+ Section); sets Show.Part.Iteration first if the show has no scheme |
 | `cue 4.2` | Selects sub-cue 4.2 (when no main cue has that number) |
 | `inline` | The selected sub-cue becomes a main cue of the list, right after its cue; the sub-cues after it stay ([Sub-cue ↔ main cue](#sub-cue--main-cue)) |
 | `sub of` · `sub of 4` | The selected cue becomes the last sub-cue of the cue before it, or of cue 4 |
