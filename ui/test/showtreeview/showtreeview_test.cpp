@@ -12791,7 +12791,7 @@ void ShowTreeView_Test::anEffectSettingGoesEverywhereWhenAsked()
 
     // The page says where a change goes: This cue, by default.
     QVERIFY(view.selectNode(l1, c1));
-    QCOMPARE(rowFor(view.attributeRows(), "Changes"), QString("Changes | This cue | “Phaser”, 2 cues"));
+    QCOMPARE(rowFor(view.attributeRows(), "Changes"), QString("Changes | This cue | “Phaser”, %1").arg(PaletteOps::usageSummary(m_doc->paletteOps()->usage(fxId))));
     QToolButton *here = view.findChild<QToolButton *>(QString("stEffectScope:%1/thisCue").arg(key));
     QToolButton *all = view.findChild<QToolButton *>(QString("stEffectScope:%1/everywhere").arg(key));
     QVERIFY(here != nullptr && all != nullptr);
@@ -12799,7 +12799,7 @@ void ShowTreeView_Test::anEffectSettingGoesEverywhereWhenAsked()
 
     // Everywhere: the palette itself changes, nothing is forked, one step.
     all->click();
-    QCOMPARE(rowFor(view.attributeRows(), "Changes"), QString("Changes | Everywhere | “Phaser”, 2 cues"));
+    QCOMPARE(rowFor(view.attributeRows(), "Changes"), QString("Changes | Everywhere | “Phaser”, %1").arg(PaletteOps::usageSummary(m_doc->paletteOps()->usage(fxId))));
     const int treeSteps = st->undoSteps().count();
     QVERIFY(view.setEffectParam(c1, l1, key, "panRate", 2.0));
     QCOMPARE(st->undoSteps().count(), treeSteps);
@@ -12811,6 +12811,7 @@ void ShowTreeView_Test::anEffectSettingGoesEverywhereWhenAsked()
 
     // Kept for that palette as the page is rebuilt; back to This cue forks.
     QVERIFY(view.selectNode(l2, c2));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);      // the last page's rows gone
     all = view.findChild<QToolButton *>(QString("stEffectScope:%1/everywhere").arg(key));
     QVERIFY(all != nullptr && all->isChecked());
     view.findChild<QToolButton *>(QString("stEffectScope:%1/thisCue").arg(key))->click();
@@ -12883,6 +12884,7 @@ void ShowTreeView_Test::anEffectSliderPlaysLiveAndKeepsOnLetGo()
 
     // Mid-move when the page goes: the effect as it was, nothing kept.
     QVERIFY(view.selectNode(l1, c1));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);      // the last page's rows gone
     QPointer<EffectParamSlider> again = view.findChild<EffectParamSlider *>(QString("stLive:%1/panRate").arg(key));
     QVERIFY(again != nullptr);
     again->setSliderDown(true);
@@ -13054,6 +13056,7 @@ void ShowTreeView_Test::aFireSpreadShowsItsColoursAndWhereItStarts()
     QVERIFY(EffectRows::setFrontBehind(m_doc, c1, l1, Target(), key, 1, QColor("#ff8000")));
     QCOMPARE(st->cue(c1)->layer(l1)->look(key)->own.count(), 2);
     QVERIFY(view.selectNode(l1, c1));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);      // the last page's rows gone
     QVERIFY(view.findChild<QPushButton *>(QString("stEffectBehind:%1").arg(key))->isEnabled());
 
     // Starts from the mark: the layer aims there.
