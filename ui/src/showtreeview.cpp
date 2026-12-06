@@ -5812,17 +5812,27 @@ void ShowTreeView::applyCueTabs()
     int shown = 0;
     int first = -1;
     bool present[CueTabCount] = {};
+    bool changed = false;
     for (int t = 0; t < CueTabCount; ++t)
     {
         bool any = false;
         for (auto it = m_cueRowTab.constBegin(); it != m_cueRowTab.constEnd() && !any; ++it)
             any = it.value() == t && m_cueRowWanted.value(it.key(), true);
         present[t] = any;
+        changed = changed || m_cueTabBar->isTabVisible(t) != any;
         m_cueTabBar->setTabVisible(t, any);
         shown += any ? 1 : 0;
         if (any && first < 0)
             first = t;
     }
+    /* Qt 6.8.1's setTabVisible() sets the bar's "layout is stale" flag to
+       whether THIS call changed anything, so a later call for a tab that
+       stays as it was clears it again. On a bar not on screen at that moment
+       a tab shown again kept an empty rect: Timing, back after a hit's page,
+       was not there to click (CI's Linux job, 2026-12-06; the AppImage is
+       built on that Qt). setTabText() always marks the layout stale. */
+    if (changed)
+        m_cueTabBar->setTabText(CueEditTab, m_cueTabBar->tabText(CueEditTab));
     // One tab or none: no bar, nothing filtered, everything shows.
     m_cueTabsFilter = shown > 1;
     if (m_cueTabsFilter && !present[s_cueTab])
