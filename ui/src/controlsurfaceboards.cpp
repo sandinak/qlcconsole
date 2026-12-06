@@ -842,7 +842,6 @@ void ControlSurfaceBoards::buildBoardPage(Row &r, int index)
     more->addWidget(r.never);
     more->addStretch(1);
     grid->addLayout(more, 5, 1);
-    grid->setRowStretch(6, 1);       // the rows stay together at the top
 
     connect(r.setUp, &QPushButton::clicked, this, [this, index]() { setUpRow(index); });
     connect(r.remove, &QPushButton::clicked, this, [this, index]() { removeRow(index); });
@@ -919,7 +918,6 @@ void ControlSurfaceBoards::buildPadPage(Row &r)
         away->setObjectName(QStringLiteral("controlSurfaceControllerAway"));
         away->setWordWrap(true);
         grid->addWidget(away, 3, 1);
-        grid->setRowStretch(4, 1);
         return;
     }
     /* The test takes the pad (the runner disarms, as the Controller Test
@@ -939,7 +937,6 @@ void ControlSurfaceBoards::buildPadPage(Row &r)
     testWord->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     grid->addWidget(testWord, 3, 0);
     grid->addLayout(testRow, 3, 1);
-    grid->setRowStretch(4, 1);
     const QString key = keyOf(b);
     connect(r.test, &QPushButton::clicked, this, [this, key]() {
         if (m_test != nullptr && m_testKey == key)
