@@ -1801,7 +1801,7 @@ work. Select a header for its page:
 - **Remove Section** (free numbers only): its cues join the section before.
 - **Controls here**: each control that works in the song, as on a cue's
   and a cue list's page (*Key · F6 · Scene: Wash*; one at the list around
-  it says *(cue list)*). Click one to open it in **File ▸ Control
+  it says *(cue list)*). Click one to open it in **Control ▸ Control
   Surfaces… ▸ Control Map**. Hidden when there is none ([Where a trigger
   works](control-surfaces.md#where-a-trigger-works)). A hit for the song:
   select its header and **+ Hit**, or drag one onto it.

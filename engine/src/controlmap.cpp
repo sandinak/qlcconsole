@@ -5216,7 +5216,7 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
         {
             const QString why = tr("Blackout on %1 dropped: it is a fader or knob, and Blackout takes a "
                                    "momentary key (every move would be a press). Give it a key in "
-                                   "File \u25b8 Control Surfaces\u2026.").arg(controlName(b.universe, b.channel));
+                                   "Control \u25b8 Control Surfaces\u2026.").arg(controlName(b.universe, b.channel));
             if (m_doc->surfaceSetup() != nullptr)
                 m_doc->surfaceSetup()->boardLog()->note(b.universe, why);
             emit blocked(why);

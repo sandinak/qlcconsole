@@ -483,7 +483,7 @@ list. Set pad A to **Run cues** only and pad B to **Focus** only.
     press the MIDI pad (or a key), OK. Right-click it again ▸ **Assign to
     Control…**, pull RT on pad A, OK. *Expected:* the hit's page lists
     **Pad RT (R2)** and the pad or key under **Fired by**; the Control Map
-    table (File ▸ Control Surfaces…) has a row for each. In Operate, press
+    table (Control ▸ Control Surfaces…) has a row for each. In Operate, press
     the MIDI pad: the hit plays. With A disarmed, pull RT: nothing. Arm A
     and pull RT: the hit lets go (or plays), as the pad does. Hold LT and
     pull RT: nothing. In the Control Map table select the **Pad RT (R2)**
@@ -521,7 +521,7 @@ for and note each result.
    standard". Each box lights while its control is down. A trigger shows
    how far it is pulled, and the stick bars follow the sticks. Take a
    screenshot. Menu closes the test. To check the pad's mapping on the
-   console as well, press **Check Mapping** in its test (File ▸ Control
+   console as well, press **Check Mapping** in its test (Control ▸ Control
    Surfaces… ▸ Boards, its row, **Test This Controller**)
    (see [Controller test](lighting-studio.md#controller-test)) and follow
    the prompts: *Expected:* every control ticks ✓ and the summary says
