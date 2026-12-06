@@ -5390,6 +5390,9 @@ void ShowTreeView_Test::theCallingScriptIsOnTheListPage()
     QTest::qWait(50);
     QLabel *info = view.findChild<QLabel *>("stListInfo");
     QVERIFY(info != nullptr && info->isVisible() && !info->text().isEmpty());
+    QScrollArea *listScroll = view.findChild<QScrollArea *>("stListScroll");
+    QVERIFY(listScroll != nullptr);
+    QVERIFY2(!listScroll->horizontalScrollBar()->isVisible(), "the list page scrolls sideways");
     QVERIFY2(info->height() >= info->heightForWidth(info->width()),
              qPrintable(QString("description %1 high, needs %2").arg(info->height()).arg(info->heightForWidth(info->width()))));
 }

@@ -2208,6 +2208,12 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     m_listScroll->setObjectName("stListScroll");
     m_listScroll->setWidgetResizable(true);
     m_listScroll->setFrameShape(QFrame::NoFrame);
+    // The page may be narrower than its widest combo's text: the combos shorten, the page does not scroll sideways.
+    for (QComboBox *c : { m_listMode, m_listBase, m_listMib })
+    {
+        c->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        c->setMinimumContentsLength(12);
+    }
     m_listScroll->setWidget(m_listPage);
     m_pages->addWidget(m_listScroll);
 
