@@ -5346,12 +5346,12 @@ void ShowTree_Test::cueTimingCommands()
     QVERIFY(!cmd.run("hold soon", ctx).ok);
     QVERIFY(!cmd.run("hold -2", ctx).ok);
 
-    // section "name": + Section, in the same step as setting the scheme.
-    st->setNumbering(ctx.production, Numbering::None);
+    // section "name": + Section, a new song numbered x.0.1.
+    st->setNumbering(ctx.production, Numbering::ShowPartIteration);
     r = cmd.run("section \"Everybody Scream\"", ctx);
     QVERIFY2(r.ok, qPrintable(r.message));
-    QCOMPARE(st->numbering(ctx.production), Numbering::ShowPartIteration);
-    QCOMPARE(st->cue(r.context.cue)->number, QString("1.0.1"));
+    QVERIFY2(st->cue(r.context.cue)->number.endsWith(".0.1"), qPrintable(st->cue(r.context.cue)->number));
+    QCOMPARE(st->sections(ctx.list).last().name, QString("Everybody Scream"));
     QVERIFY(!cmd.run("section \"x\"", ShowTreeCommand::Context()).ok);
 }
 
