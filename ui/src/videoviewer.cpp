@@ -271,6 +271,7 @@ void VideoViewer::follow(QVideoSink *sink)
     m_gate->lastMs.store(-1);
     if (sink != nullptr)
     {
+        hold();
         /* Direct: run on whatever thread the output hands its frames out on,
            so a frame nobody sees, or one inside the interval, costs nothing
            and is never queued (a queue of the output's frames would hold its
@@ -285,6 +286,20 @@ void VideoViewer::follow(QVideoSink *sink)
     m_lastSeek = -1;
     if (m_target >= 0)
         slotIssueSeek();
+}
+
+void VideoViewer::hold()
+{
+    stopCreeping();
+    m_seekGuard->stop();
+    m_seekTimer->stop();
+    m_seekTo = -1;
+    m_lastSeek = -1;
+    if (m_player != nullptr && m_player->playbackState() == QMediaPlayer::PlayingState)
+    {
+        m_player->pause();
+        m_player->setPlaybackRate(1.0);
+    }
 }
 
 void VideoViewer::setMessage(const QString &text)

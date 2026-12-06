@@ -76,6 +76,11 @@ public:
     void follow(QVideoSink *sink);
     QVideoSink *following() const { return m_followed.data(); }
 
+    /** Decode nothing here for now (a show starting, its output not open
+     *  yet): the own player stops where it is; the picture stays. The next
+     *  showFrameAt() or follow(nullptr) carries on. */
+    void hold();
+
     /** The quiet line shown when there is no picture ("No video under the
      *  playhead") */
     void setMessage(const QString &text);

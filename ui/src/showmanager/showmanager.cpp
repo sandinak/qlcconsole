@@ -5184,7 +5184,7 @@ void ShowManager::showInViewer(ShowFunction *sf)
     m_viewerPreferred = sf;
     setViewerShown(true);
     const quint32 at = m_showview->getTimeFromCursor();
-    const bool playing = m_show != NULL && m_show->isRunning() && !m_show->isPaused();
+    const bool playing = m_show != NULL && !m_show->stopped() && !m_show->isPaused();
     const quint32 len = qMax<quint32>(1, sf->duration(m_doc));
     if (!playing && (at < sf->startTime() || at >= sf->startTime() + len))
     {
@@ -5255,12 +5255,15 @@ void ShowManager::updateViewer(qint64 ms)
        copied -- never a second decode, not even while the output is still
        opening (the last picture stays till its first frame). Stopped,
        paused or dragged: its frame here, decoded by the viewer. */
-    const bool playing = m_show != NULL && m_show->isRunning() && !m_show->isPaused();
+    // stopped(), not isRunning(): started counts, before its first tick.
+    const bool playing = m_show != NULL && !m_show->stopped() && !m_show->isPaused();
     if (playing)
     {
         QVideoSink *output = video->isRunning() ? VideoProvider::outputSink(video->id()) : nullptr;
         if (output != nullptr)
             viewer->follow(output);
+        else
+            viewer->hold();
         return;
     }
     viewer->follow(nullptr);
