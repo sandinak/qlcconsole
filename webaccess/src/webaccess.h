@@ -80,6 +80,8 @@ public:
 
     QString getSimpleDeskHTML();
 
+    bool phoneHoldsOrArms() const override;
+
 protected:
     void forgetConnection(QHttpConnection *conn) override;
 

@@ -101,6 +101,15 @@ QHostAddress QHttpConnection::localAddress() const
     return QHostAddress();
 }
 
+QHostAddress QHttpConnection::peerAddress() const
+{
+    if (m_webSocket != nullptr)
+        return m_webSocket->peerAddress();
+    if (m_socket != nullptr)
+        return m_socket->peerAddress();
+    return QHostAddress();
+}
+
 void QHttpConnection::drop()
 {
     m_dropped = true;

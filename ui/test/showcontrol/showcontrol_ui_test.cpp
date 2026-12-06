@@ -48,6 +48,8 @@
 #include "padrun.h"
 #include <QScopeGuard>
 #include "showwebaccess.h"
+#include "outputrulekeeper.h"
+#include "showoperate.h"
 #include "qrencoder.h"
 #include "chaserstep.h"
 #include "chaser.h"
@@ -741,6 +743,22 @@ void ShowControlUi_Test::theWebAccessBoxEditsTheShow()
     web->setStatus(ShowWebAccess::Running, QStringLiteral("http://<this computer's address>:8200/"));
     QCOMPARE(status->text(), QString("Running on port 8200, reachable from the network."));
     QCOMPARE(page.summary().value(4).value(2), QString("Port 8200 · network"));
+    // Phones on and All networks picked by hand: said in the status, not hidden (Q437 review).
+    {
+        OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+        QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+        OutputRuleKeeper::SpotterPlan plan = k->spotterPlan();
+        plan.phones = true;
+        QVERIFY(k->setSpotterPlan(plan));
+        QVERIFY(web->phonesOn());
+        web->setStatus(ShowWebAccess::Running, QStringLiteral("http://<this computer's address>:8200/"));
+        QVERIFY2(status->text().contains("phone pages too") && status->text().contains("Show network when there"),
+                 qPrintable(status->text()));
+        plan.phones = false;
+        QVERIFY(k->setSpotterPlan(plan));
+        web->setStatus(ShowWebAccess::Running, QStringLiteral("http://<this computer's address>:8200/"));
+        QCOMPARE(status->text(), QString("Running on port 8200, reachable from the network."));
+    }
     // Started with -w on another port: the box says that one.
     web->setStatus(ShowWebAccess::CommandLine, QStringLiteral("http://127.0.0.1:8300/"), QStringLiteral("(-w)"));
     QCOMPARE(status->text(), QString("Running on port 8300, this computer only. (-w)"));

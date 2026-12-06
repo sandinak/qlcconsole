@@ -114,6 +114,21 @@ private slots:
     /** Q437 review: a start that failed (the port held) is tried again on
      *  the network checks, and the status says so. */
     void aFailedStartIsTriedAgain();
+    /** Q437 re-review: a widening two looks confirmed is good for the
+     *  apply() it asked for only; one left over (that apply() returned
+     *  early: a show loaded through the web page) never widens a later
+     *  apply() with no look at all. */
+    void aLeftOverWideningIsForgotten();
+    /** Q437 re-review: never every network while a spotter's phone holds
+     *  or arms, or did a moment ago (their Wi-Fi went with the show
+     *  network); the status says why. Web access turned off: what the
+     *  phones held is let go of at once, not when the lease runs out. */
+    void aSpottersHoldKeepsItOffEveryNetwork();
+    /** Q437 re-review: on the show network only, a page from any other
+     *  network is refused, whatever address of this computer it reached
+     *  (macOS and Linux accept a packet for one interface's address on
+     *  another); one already open goes when that changes. */
+    void aPageFromOutsideTheShowNetworkIsRefused();
     void anOldShowLoadsWithItOff();
     void aBadPortInTheFileFallsBack();
     void openingAShowStartsAndStopsIt();

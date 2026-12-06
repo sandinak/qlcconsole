@@ -742,6 +742,11 @@ void ShowControlSyncPage::refreshWeb()
             text = tr("Running on port %1, this computer only.").arg(port);
         else if (web->reach() != ShowWebAccess::AllNetworks)
             text = tr("Running on port %1. %2").arg(port).arg(web->reachSentence());
+        else if (web->phonesOn())
+            // Phones on and every network picked by hand: said, not hidden (Q437 review).
+            text = tr("Running on port %1, reachable from every network, the spotters' and crew "
+                      "phone pages too, even while the show network is there. Pick \"Show network "
+                      "when there\" to keep phones on the show network.").arg(port);
         else
             text = tr("Running on port %1, reachable from the network.").arg(port);
         if (!web->message().isEmpty())

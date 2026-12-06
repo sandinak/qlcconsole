@@ -545,7 +545,14 @@ Devices ▸ Show control &amp; sync ▸ Web access**.
   hold or arm released), closed, and joins again on the show network.
   Anything that would make it reachable more widely (unplugging, a
   setting, a show opened) waits until two looks running still want it,
-  so a blip of the show network's cable never opens it to every network.
+  so a blip of the show network's cable never opens it to every network,
+  and never while a spotter's phone holds or arms, or did in the last 30
+  seconds (their Wi-Fi may have gone with the show network): **Status**
+  says why it stays. On the show network's address it serves pages only
+  to devices on the show network and this computer itself; a page from
+  any other network is refused even if it finds a way to that address.
+  Turning web access off (or a restart) lets go of every phone's hold
+  and arm at once.
   A start that failed (the port held) is tried again every few seconds,
   and **Status** says so.
   This is what **Spotters use their phones** and a crew station turn on; a
@@ -559,7 +566,10 @@ Devices ▸ Show control &amp; sync ▸ Web access**.
   so once each time it falls back while phones are on. Saved with the
   show; an older build opens such a show on **All networks**: a crew-only
   show (no spotters on phones) opens in 0.5.x, where web access then
-  listens on every network.
+  listens on every network. Picking **All networks** by hand while phones
+  are on is allowed (until the next Apply on Hazards or Crew), and
+  **Status** says that the phone pages are then reachable from every
+  network.
 - **What counts as the show network**: the rig networks set in
   **Connections ▸ Devices**, or, when none is set, the networks the show's
   patches use, a WLED found on the Wi-Fi included. When the show has a rig

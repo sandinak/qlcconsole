@@ -65,6 +65,12 @@ public:
     /** Close the open pages that did not arrive on one of @p addresses (or
      *  loopback): they join again where it listens now. How many. */
     int dropConnectionsNotOn(const QList<QHostAddress> &addresses);
+    /** Pages only from these networks and this computer; empty: from
+     *  anywhere (QHttpServer::setPeerNetworks()). */
+    void setPeerNetworks(const QList<QPair<QHostAddress, int>> &networks);
+    QList<QPair<QHostAddress, int>> peerNetworks() const;
+    /** Whether a phone holds or arms a spotter through this server now. */
+    virtual bool phoneHoldsOrArms() const { return false; }
 
     /** The URL to open, e.g. http://127.0.0.1:9999/ */
     QString url() const;

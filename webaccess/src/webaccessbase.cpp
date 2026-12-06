@@ -167,6 +167,17 @@ int WebAccessBase::dropConnectionsNotOn(const QList<QHostAddress> &addresses)
     return gone.count();
 }
 
+void WebAccessBase::setPeerNetworks(const QList<QPair<QHostAddress, int>> &networks)
+{
+    if (m_httpServer != nullptr)
+        m_httpServer->setPeerNetworks(networks);
+}
+
+QList<QPair<QHostAddress, int>> WebAccessBase::peerNetworks() const
+{
+    return m_httpServer != nullptr ? m_httpServer->peerNetworks() : QList<QPair<QHostAddress, int>>();
+}
+
 void WebAccessBase::forgetConnection(QHttpConnection *conn)
 {
     m_webSocketsList.removeOne(conn);

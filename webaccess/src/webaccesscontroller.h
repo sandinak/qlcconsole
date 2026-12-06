@@ -83,6 +83,13 @@ public:
      *  when where it should listen changed -- a widening only on the
      *  second look running -- or a failed start is due another try. */
     void checkNetworks();
+    /** Tests only: how long after a phone's last hold or arm it still never
+     *  listens wider (ms; normally HoldQuietMs). */
+    void setHoldQuietMs(int ms) { m_holdQuietMs = ms; }
+    /** A phone held or armed a spotter within this long: no widening, show
+     *  network gone or not (a spotter's Wi-Fi drops out with the show
+     *  network; their hold lapsed a second later). */
+    enum { HoldQuietMs = 30000 };
 
 signals:
     /** A running server's requests, relayed for the App (as with -w). */
@@ -96,6 +103,12 @@ private:
     void start(int port, bool auth, const QString &passwdFile, const QHostAddress &bind);
     /** The running server to @p bind, in place; false: it could not. */
     bool rebind(const QHostAddress &bind);
+    /** A phone holds or arms a spotter now, or did within m_holdQuietMs. */
+    bool phoneHeldLately();
+    /** The networks a server on @p bind serves pages to: the show networks
+     *  for one address of this computer; none (anyone) for every network
+     *  or this computer only. */
+    QList<QPair<QHostAddress, int>> peerNetworksFor(const QHostAddress &bind) const;
 
 private:
     Doc *m_doc;
@@ -124,6 +137,9 @@ private:
     /** Enabled, but no server: it failed to start; tried again. */
     bool m_retry = false;
     int m_retryTicks = 0;
+    /** When a phone last held or armed a spotter (QElapsedTimer ms; -1 never). */
+    qint64 m_phoneHeldAt = -1;
+    int m_holdQuietMs = HoldQuietMs;
 };
 
 #endif

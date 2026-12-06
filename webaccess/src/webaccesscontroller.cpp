@@ -19,6 +19,7 @@
 
 #include <QTimer>
 #include <QDebug>
+#include <QElapsedTimer>
 
 #include "webaccesscontroller.h"
 #include "showwebaccess.h"
@@ -49,6 +50,36 @@ void WebAccessController::setNetworkCheckInterval(int ms)
     m_networkCheck->start(qMax(10, ms));
 }
 
+/* Milliseconds on a clock that only goes forward. */
+static qint64 monoMs()
+{
+    static QElapsedTimer clock;
+    if (!clock.isValid())
+        clock.start();
+    return clock.elapsed();
+}
+
+bool WebAccessController::phoneHeldLately()
+{
+    if (m_server != nullptr && m_server->phoneHoldsOrArms())
+        m_phoneHeldAt = monoMs();
+    return m_phoneHeldAt >= 0 && monoMs() - m_phoneHeldAt < m_holdQuietMs;
+}
+
+QList<QPair<QHostAddress, int>> WebAccessController::peerNetworksFor(const QHostAddress &bind) const
+{
+    QList<QPair<QHostAddress, int>> nets;
+    if (bind.isNull() || bind.isLoopback() || bind == QHostAddress(QHostAddress::AnyIPv4))
+        return nets;
+    for (const QString &net : m_doc->webAccess()->showNetworks())
+    {
+        const QPair<QHostAddress, int> subnet = QHostAddress::parseSubnet(net);
+        if (subnet.second >= 0)
+            nets << subnet;
+    }
+    return nets;
+}
+
 /* Listening on @p to reaches more than on @p from: every network instead of
    one address, or any network instead of this computer only. */
 static bool wider(const QHostAddress &from, const QHostAddress &to)
@@ -63,6 +94,8 @@ static bool wider(const QHostAddress &from, const QHostAddress &to)
 
 void WebAccessController::checkNetworks()
 {
+    // A phone's hold or arm seen on every look, whatever else this look does.
+    (void)phoneHeldLately();
     if (m_commandLine || m_pending || m_doc->loadStatus() == Doc::Loading)
         return;
     const ShowWebAccess *show = m_doc->webAccess();
@@ -99,6 +132,14 @@ void WebAccessController::checkNetworks()
        show network's link does not open it to every network. */
     if (wider(m_bind, QHostAddress(host)))
     {
+        /* Never while a spotter's phone holds or arms, or did a moment ago:
+           their Wi-Fi went with the show network (apply() says so). */
+        if (phoneHeldLately())
+        {
+            m_widenSeen = 0;
+            scheduleApply();
+            return;
+        }
         if (++m_widenSeen < 2)
             return;
         m_widenConfirmed = true;
@@ -135,6 +176,11 @@ void WebAccessController::scheduleApply()
 void WebAccessController::apply()
 {
     ShowWebAccess *show = m_doc->webAccess();
+    /* Two looks running asked for a widening: good for this apply() only,
+       whatever it does (a confirmation left over would widen a later one
+       with no look at all). */
+    const bool confirmed = m_widenConfirmed;
+    m_widenConfirmed = false;
 
     if (m_commandLine)
     {
@@ -174,16 +220,26 @@ void WebAccessController::apply()
        every network, or the show network's address only). */
     const QString host = show->bindHost();
     const QHostAddress bind(host);
-    const bool confirmed = m_widenConfirmed;
-    m_widenConfirmed = false;
     /* Wider than it listens now -- whatever asked (the show network gone, a
        setting, a show loaded or cleared) -- only once two looks running
-       still want it (checkNetworks()): it keeps listening where it is. */
-    if (m_server != nullptr && !host.isEmpty() && !confirmed && wider(m_bind, bind))
+       still want it (checkNetworks()), and never while a spotter's phone
+       holds or arms or did a moment ago: it keeps listening where it is. */
+    if (m_server != nullptr && !host.isEmpty() && wider(m_bind, bind))
     {
-        qInfo().noquote() << "Web access: wider (" << host << ") asked; waiting for two network checks";
-        show->setStatus(ShowWebAccess::Running, m_server->url());
-        return;
+        if (phoneHeldLately())
+        {
+            qInfo().noquote() << "Web access: wider (" << host << ") asked; not while a spotter's phone holds";
+            show->setStatus(ShowWebAccess::Running, m_server->url(),
+                            tr("Not reachable from every network yet: a spotter's phone held or armed in the "
+                               "last %n second(s). It stays where it is until then.", "", m_holdQuietMs / 1000));
+            return;
+        }
+        if (!confirmed)
+        {
+            qInfo().noquote() << "Web access: wider (" << host << ") asked; waiting for two network checks";
+            show->setStatus(ShowWebAccess::Running, m_server->url());
+            return;
+        }
     }
     m_widenSeen = 0;
     m_waitingForShowNetwork = host.isEmpty();
@@ -221,6 +277,8 @@ bool WebAccessController::rebind(const QHostAddress &bind)
     if (!bind.isLoopback() && !any)
         on << QHostAddress(QHostAddress::LocalHost);
     qInfo().noquote() << "Web access: re-binding in place from" << m_bind.toString() << "to" << bind.toString();
+    // Who may be served, before it listens there (a page from elsewhere is closed as it comes).
+    m_server->setPeerNetworks(peerNetworksFor(bind));
     if (!m_server->relisten(on))
     {
         qWarning().noquote() << "Web access could not move to" << bind.toString() << "in place: restarting it";
@@ -241,6 +299,8 @@ bool WebAccessController::rebind(const QHostAddress &bind)
 
 void WebAccessController::stop()
 {
+    m_widenConfirmed = false;
+    m_widenSeen = 0;
     if (m_server == nullptr)
         return;
     // Never from inside the server's own slot: apply() runs from a timer.
@@ -271,6 +331,9 @@ void WebAccessController::start(int port, bool auth, const QString &passwdFile, 
         return;
     }
     m_retry = false;
+    // Pages only from the show networks when it listens on one address there.
+    if (!m_commandLine)
+        web->setPeerNetworks(peerNetworksFor(bind));
 
     // On one network's address only: this computer keeps 127.0.0.1 too.
     if (!bind.isLoopback() && bind != QHostAddress(QHostAddress::AnyIPv4) && !bind.isNull())

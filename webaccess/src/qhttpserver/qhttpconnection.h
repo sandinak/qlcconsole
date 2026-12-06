@@ -54,6 +54,8 @@ public:
     /// The address of this computer it arrived on (the WebSocket's, once
     /// upgraded); null once closed.
     QHostAddress localAddress() const;
+    /// The address of the other end; null once closed.
+    QHostAddress peerAddress() const;
     /// Close it from this end: a WebSocket says why (going away), then is
     /// cut a moment later if the other end never answers. From then on
     /// nothing it sends is read (isDropped()).

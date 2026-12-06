@@ -184,9 +184,17 @@ quint32 WebAccessSpotter::spotterOf(const void *client) const
 
 WebAccessSpotter::~WebAccessSpotter()
 {
-    // Torn down (web access off, a port or network change): nobody is there any more.
+    /* Torn down (web access off, a port or network change, a re-bind that had
+       to restart): nobody is there any more, and what the phones held or
+       armed is let go of now, not when its lease runs out. */
     if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+    {
+        for (auto it = m_holder.cbegin(); it != m_holder.cend(); ++it)
+            k->setSpotterHeld(it.key(), false);
+        for (auto it = m_armer.cbegin(); it != m_armer.cend(); ++it)
+            k->setSpotterArmed(it.key(), false);
         k->setSpotterPhones(QSet<quint32>());
+    }
 }
 
 void WebAccessSpotter::heard(const void *client)

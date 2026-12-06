@@ -23,6 +23,7 @@
 #include "qhttpserver.h"
 
 #include <QTcpSocket>
+#include <QDebug>
 #include <QVariant>
 
 #include "qhttpconnection.h"
@@ -176,6 +177,12 @@ QList<QHttpConnection *> QHttpServer::connectionsNotOn(const QList<QHostAddress>
             const QHostAddress local = conn->localAddress();
             if (local.isNull() || local.isLoopback() || conn->isDropped())
                 continue;
+            // From outside the networks it serves (in through another interface): goes too.
+            if (!peerAllowed(conn->peerAddress(), m_peerNetworks))
+            {
+                out << conn;
+                continue;
+            }
             bool kept = false;
             for (const QHostAddress &a : addresses)
                 kept = kept || a.isEqual(local, QHostAddress::ConvertV4MappedToIPv4);
@@ -183,6 +190,21 @@ QList<QHttpConnection *> QHttpServer::connectionsNotOn(const QList<QHostAddress>
                 out << conn;
         }
     return out;
+}
+
+bool QHttpServer::peerAllowed(const QHostAddress &peer, const QList<QPair<QHostAddress, int>> &networks)
+{
+    if (networks.isEmpty())
+        return true;
+    bool ok = false;
+    const quint32 v4 = peer.toIPv4Address(&ok);
+    const QHostAddress ip = ok ? QHostAddress(v4) : peer;
+    if (ip.isLoopback())
+        return true;
+    for (const QPair<QHostAddress, int> &net : networks)
+        if (net.second >= 0 && ip.isInSubnet(net))
+            return true;
+    return false;
 }
 
 void QHttpServer::close()
@@ -211,6 +233,17 @@ void CustomTcpServer::incomingConnection(qintptr handle)
 {
     QTcpSocket *socket = new QTcpSocket(this);
     socket->setSocketDescriptor(handle);
+
+    // Only from the networks it serves (QHttpServer::setPeerNetworks()).
+    const QHttpServer *owner = qobject_cast<const QHttpServer *>(parent());
+    if (owner != nullptr && !QHttpServer::peerAllowed(socket->peerAddress(), owner->peerNetworks()))
+    {
+        qInfo().noquote() << "Web access: a page from" << socket->peerAddress().toString()
+                          << "refused (not the show network)";
+        socket->abort();
+        socket->deleteLater();
+        return;
+    }
 
     QHttpConnection *connection = new QHttpConnection(socket);
     m_connections.removeAll(QPointer<QHttpConnection>());
