@@ -78,7 +78,7 @@ arm and disarm, the left trigger is the safety, the right trigger the hit)
 | Armed, hold LT + B | Back |
 | Armed, hold LT + X | Sub GO |
 | Armed, hold LT + Y | Sub Back |
-| Armed, pull RT | Fire the armed hit (named under ARMED: **Hit ▸ Breathe**), or the hit put on RT where the show is ([Put a hit on RT](show-control.md#put-a-hit-on-rt)) |
+| Armed, pull RT | Fire the armed hit (named under ARMED: **Hit ▸ Breathe**), or the hit put on RT where the show is ([Put a hit on RT](show-control.md#put-a-hit-on-rt); a hit on RT may also be on a board pad or key, and either fires it) |
 | LB + RB + LT + RT | Emergency stop: everything off (the page says EMERGENCY STOP). The page says SENDING STOP until the console answers that it is done, then EMERGENCY STOP. The stop goes even with **Allow GO from the phone Run page** off, and needs no PIN: a page that has not been given the show's PIN still stops it. With the connection gone or the stop refused it says STOP NOT SENT and why (STOP NOT CONFIRMED when no answer came): stop from the laptop |
 | Armed, hold LT + View | Solo: the first layer of the cue in the preview, or the whole cue again |
 | Armed, hold LT + D-pad right / left | Solo the next / previous layer |
@@ -478,6 +478,16 @@ list. Set pad A to **Run cues** only and pad B to **Focus** only.
     let go of RB and press it again. *Expected:* nothing arms; the chip
     says *Let go of both bumpers, then hold LB and RB again.* Let go of
     both and hold LB + RB: it arms.
+22. A hit on RT and on a board control (needs one MIDI pad or a computer
+    key). In the Show Tree, right-click a hit ▸ **Assign to Control…**,
+    press the MIDI pad (or a key), OK. Right-click it again ▸ **Assign to
+    Control…**, pull RT on pad A, OK. *Expected:* the hit's page lists
+    **Pad RT (R2)** and the pad or key under **Fired by**; the Control Map
+    table (File ▸ Control Surfaces…) has a row for each. In Operate, press
+    the MIDI pad: the hit plays. With A disarmed, pull RT: nothing. Arm A
+    and pull RT: the hit lets go (or plays), as the pad does. Hold LT and
+    pull RT: nothing. In the Control Map table select the **Pad RT (R2)**
+    row and **Remove**: the MIDI pad still fires the hit.
 
 Write down any step that did not give its expected result, with the pads
 and how they were connected.

@@ -218,8 +218,23 @@ ControlMap::~ControlMap()
 
 const ControlMap::Binding *ControlMap::binding(const Target &target) const
 {
+    // A hit may be on the game pad's RT and on a board control (Q440): the board's is the one.
+    const Binding *pad = nullptr;
     for (const Binding &b : m_bindings)
-        if (b.target == target)
+    {
+        if (b.target != target)
+            continue;
+        if (!isPad(b))
+            return &b;
+        pad = &b;
+    }
+    return pad;
+}
+
+const ControlMap::Binding *ControlMap::bindingIn(const Target &target, bool onPad) const
+{
+    for (const Binding &b : m_bindings)
+        if (b.target == target && isPad(b) == onPad)
             return &b;
     return nullptr;
 }
@@ -231,7 +246,7 @@ const ControlMap::Binding *ControlMap::bindingOn(quint32 universe, quint32 chann
         return nullptr;
     if (b.desk)
         return deskJobAt(key(universe, channel));      // this computer's console job
-    return binding(b.target);
+    return bindingIn(b.target, universe == PadUniverse);
 }
 
 QList<ControlMap::Binding> ControlMap::bindingsOn(quint32 universe, quint32 channel) const
@@ -297,6 +312,21 @@ void ControlMap::setBinding(const Binding &in, bool stepThrough)
         }
     if (m_bindings.contains(b))
         return;         // already so
+    /* A hit on RT and on a board control (Q440) works in one place: the one
+       just set is both's. The other control must have room there (no other
+       trigger at that place, no GO in the way): else nothing changes, said. */
+    if (b.target.type == HitTarget)
+    {
+        const QString why = partnerPlaceRefusal(b);
+        if (!why.isEmpty())
+        {
+            emit blocked(why);
+            return;
+        }
+        for (Binding &o : m_bindings)
+            if (o.target == b.target && isPad(o) != isPad(b) && o.place != b.place)
+                o.place = b.place;
+    }
     // Set by hand: what fixPlaces() said about its old place is over.
     m_widened.remove(targetKey(b.target));
     m_heldSongs.remove(targetKey(b.target));
@@ -307,7 +337,9 @@ void ControlMap::setBinding(const Binding &in, bool stepThrough)
         const Binding &e = m_bindings.at(i);
         const bool sameControl = e.universe == b.universe && e.channel == b.channel;
         const bool stop = e.target.type == EmergencyStopTarget || b.target.type == EmergencyStopTarget;
-        if (e.target == b.target || (sameControl && (stop || (!stepThrough && e.place == b.place))))
+        // A hit's RT binding and its board binding live side by side (Q440): each replaces its own kind.
+        if ((e.target == b.target && isPad(e) == isPad(b))
+            || (sameControl && (stop || (!stepThrough && e.place == b.place))))
         {
             if (!sameControl)
                 left << qMakePair(e.universe, e.channel);
@@ -327,11 +359,58 @@ void ControlMap::setBinding(const Binding &in, bool stepThrough)
     sendControlLamp(b.universe, b.channel, true);
 }
 
+QString ControlMap::placeConflict(const Binding &at, const Place &place) const
+{
+    for (int i : m_byControl.value(key(at.universe, at.channel)))
+    {
+        const Binding &e = m_bindings.at(i);
+        if (e.target == at.target)
+            continue;
+        if (goShadows(e.target, e.place, at.target, place))
+            return goRuleText(e);
+        if (e.place == place)
+            return tr("%1 is already on %2 %3, so %4 can't work there too: pick another place, or move "
+                      "that one first.")
+                .arg(targetName(e.target), controlName(at.universe, at.channel), placeName(place),
+                     targetName(at.target));
+        if (goShadows(at.target, place, e.target, e.place))
+        {
+            Binding moved = at;
+            moved.place = place;
+            return goRuleText(moved);
+        }
+    }
+    return QString();
+}
+
+QString ControlMap::partnerPlaceRefusal(const Binding &b) const
+{
+    if (b.target.type != HitTarget)
+        return QString();
+    const Binding *p = bindingIn(b.target, !isPad(b));
+    if (p == nullptr || p->place == b.place)
+        return QString();
+    const QString why = placeConflict(*p, b.place);
+    if (why.isEmpty())
+        return why;
+    return tr("%1 is also on %2 and works in one place for both: %3")
+        .arg(targetName(b.target), controlName(p->universe, p->channel), why);
+}
+
 bool ControlMap::removeBinding(const Target &target)
+{
+    // All of them: a hit on RT and on a board control loses both.
+    bool any = false;
+    while (removeBindingIn(target, false) || removeBindingIn(target, true))
+        any = true;
+    return any;
+}
+
+bool ControlMap::removeBindingIn(const Target &target, bool onPad)
 {
     for (int i = 0; i < m_bindings.count(); ++i)
     {
-        if (m_bindings.at(i).target != target)
+        if (m_bindings.at(i).target != target || isPad(m_bindings.at(i)) != onPad)
             continue;
         const Binding gone = m_bindings.at(i);
         // A control held down keeps what it pressed: its release still lets go.
@@ -341,9 +420,13 @@ bool ControlMap::removeBinding(const Target &target)
             m_stopExtra.clear();
         }
         m_bindings.removeAt(i);
-        m_widened.remove(targetKey(target));
-        m_heldSongs.remove(targetKey(target));
-        m_songCues.remove(targetKey(target));
+        // The hit's other control (Q440) still has its place's notes.
+        if (binding(target) == nullptr)
+        {
+            m_widened.remove(targetKey(target));
+            m_heldSongs.remove(targetKey(target));
+            m_songCues.remove(targetKey(target));
+        }
         changed(true);
         // Dark, or what another binding on the control says now.
         sendControlLamp(gone.universe, gone.channel, true);
@@ -370,6 +453,14 @@ bool ControlMap::setPlace(const Target &target, const Place &place)
     // A show list's GO on the control would be shadowed (Q423): placeRefusal() names it.
     if (!placeRefusal(target, place).isEmpty())
         return false;
+    // A hit on RT and on a board control (Q440) moves as one: the other control needs room there too.
+    if (b->target.type == HitTarget)
+    {
+        Binding moved = *b;
+        moved.place = place;
+        if (!partnerPlaceRefusal(moved).isEmpty())
+            return false;
+    }
     Binding moved = *b;
     moved.place = place;
     setBinding(moved);
@@ -386,9 +477,11 @@ bool ControlMap::isPlaceTaken(const Binding &b, const Place &place) const
 
 bool ControlMap::setMode(const Target &target, Mode mode)
 {
+    // The board's binding takes the mode; a hit on RT alone: RT acts one way.
+    const bool both = bindingIn(target, false) != nullptr;
     for (Binding &b : m_bindings)
     {
-        if (b.target != target)
+        if (b.target != target || (both && isPad(b)))
             continue;
         // The pad's RT acts one way: a pull starts the hit, the next lets it go (PadRun).
         if (isPad(b))
@@ -3071,17 +3164,26 @@ ControlMap::PlaceEntry ControlMap::placeEntry(const Binding &b) const
 void ControlMap::restorePlaces(const QHash<quint64, PlaceChange> &changes, bool back)
 {
     QList<QPair<quint32, quint32>> controls;
-    for (Binding &b : m_bindings)
+    /* Which bindings match first, then change them: a hit on RT and on a
+       board control (Q440) shares its place's notes, which the first one
+       changed would hide from the second. */
+    QList<int> match;
+    for (int i = 0; i < m_bindings.count(); ++i)
     {
-        const quint64 tk = targetKey(b.target);
-        const auto it = changes.constFind(tk);
+        const Binding &b = m_bindings.at(i);
+        const auto it = changes.constFind(targetKey(b.target));
         if (it == changes.constEnd())
             continue;
-        const PlaceEntry &from = back ? it->after : it->before;
-        const PlaceEntry &to = back ? it->before : it->after;
         // Changed since (by hand, another step): left as it is.
-        if (placeEntry(b) != from)
-            continue;
+        if (placeEntry(b) == (back ? it->after : it->before))
+            match << i;
+    }
+    for (int i : std::as_const(match))
+    {
+        Binding &b = m_bindings[i];
+        const quint64 tk = targetKey(b.target);
+        const auto it = changes.constFind(tk);
+        const PlaceEntry &to = back ? it->before : it->after;
         b.place = to.place;
         if (to.widened)
             m_widened.insert(tk, to.was);
@@ -3275,12 +3377,60 @@ void ControlMap::fixPlaces(bool fromEdit)
                      .arg(m_heldSongs.contains(targetKey(b.target)) ? QStringLiteral("held") : QString());
     // Where each one is, or is going this fix-up.
     QHash<int, Place> dest;
-    auto placeOf = [&](int j) { return dest.contains(j) ? dest.value(j) : m_bindings.at(j).place; };
+    /* A hit on RT and on a board control (Q440) works in one place: the board
+       binding is moved or held as any trigger, the RT one follows it at the
+       end -- never decided on its own. */
+    auto followsBoard = [this](const Binding &b) {
+        return isPad(b) && b.target.type == HitTarget && bindingIn(b.target, false) != nullptr;
+    };
+    auto boardIndexOf = [this](int j) {
+        const Binding &b = m_bindings.at(j);
+        for (int k = 0; k < m_bindings.count(); ++k)
+            if (m_bindings.at(k).target == b.target && !isPad(m_bindings.at(k)))
+                return k;
+        return -1;
+    };
+    std::function<Place(int)> placeOf;
+    placeOf = [&](int j) {
+        // A follower is where its board binding is, or is going.
+        if (followsBoard(m_bindings.at(j)))
+        {
+            const int k = boardIndexOf(j);
+            if (k >= 0)
+                return placeOf(k);
+        }
+        return dest.contains(j) ? dest.value(j) : m_bindings.at(j).place;
+    };
+    /* Whether @a place leaves the hit's RT control (the follower of board
+       binding @a i) no room: another trigger there, or a GO in the way. */
+    auto partnerBlocked = [&](int i, const Place &place) {
+        const Binding &b = m_bindings.at(i);
+        if (b.target.type != HitTarget || isPad(b))
+            return false;
+        for (int f = 0; f < m_bindings.count(); ++f)
+        {
+            const Binding &p = m_bindings.at(f);
+            if (f == i || p.target != b.target || !isPad(p))
+                continue;
+            for (int j : m_byControl.value(key(p.universe, p.channel)))
+            {
+                const Binding &o = m_bindings.at(j);
+                if (o.target == p.target)
+                    continue;
+                const Place at = placeOf(j);
+                if (at == place || goShadows(o.target, at, b.target, place) || goShadows(b.target, place, o.target, at))
+                    return true;
+            }
+        }
+        return false;
+    };
     /* Whether @a place is no place for binding @a i: another group on its
        control is there, or a GO-class trigger would be in the way (either
        way). A held trigger is in no one's way. */
     auto blocked = [&](int i, const Place &place) {
         const Binding &b = m_bindings.at(i);
+        if (partnerBlocked(i, place))
+            return true;
         QList<int> on = m_byControl.value(key(b.universe, b.channel));
         std::sort(on.begin(), on.end());
         for (int j : std::as_const(on))
@@ -3316,6 +3466,8 @@ void ControlMap::fixPlaces(bool fromEdit)
     for (int i = 0; st != nullptr && i < m_bindings.count(); ++i)
     {
         Binding &b = m_bindings[i];
+        if (followsBoard(b))
+            continue;
         if (b.place.scope != SectionPlace || !ShowTree::songPlaces())
             continue;               // songs off: nothing touches a song's trigger
         Place now;
@@ -3376,6 +3528,8 @@ void ControlMap::fixPlaces(bool fromEdit)
     QSet<int> accepted, rejected;
     auto conflict = [&](int k, const Place &place) {
         const Binding &b = m_bindings.at(k);
+        if (partnerBlocked(k, place))
+            return true;
         QList<int> on = m_byControl.value(key(b.universe, b.channel));
         std::sort(on.begin(), on.end());
         for (int j : std::as_const(on))
@@ -3473,7 +3627,7 @@ void ControlMap::fixPlaces(bool fromEdit)
 
     for (int i = 0; i < m_bindings.count(); ++i)
     {
-        if (followed.contains(i) || isHeld(i))
+        if (followed.contains(i) || isHeld(i) || followsBoard(m_bindings.at(i)))
             continue;
         Binding &b = m_bindings[i];
         // Widened, and its place is back (a song: its anchor heads one again): back there.
@@ -3538,6 +3692,19 @@ void ControlMap::fixPlaces(bool fromEdit)
         m_widened.insert(targetKey(b.target), was);
         b.place = to;
         dest.insert(i, to);
+        moved = true;
+        controls << qMakePair(b.universe, b.channel);
+    }
+    // The RT bindings follow their board bindings (Q440).
+    for (Binding &b : m_bindings)
+    {
+        if (!followsBoard(b))
+            continue;
+        const Binding *bb = bindingIn(b.target, false);
+        // (RT keeps its own place when it has no room at the board's: a file's, said at load.)
+        if (bb->place == b.place || !placeConflict(b, bb->place).isEmpty())
+            continue;
+        b.place = bb->place;
         moved = true;
         controls << qMakePair(b.universe, b.channel);
     }
@@ -4402,7 +4569,7 @@ const ControlMap::Binding *ControlMap::lampOwner(quint64 k) const
         return stop;
     Binding next;
     if (pick(k, &next, false))
-        return binding(next.target);
+        return bindingIn(next.target, quint32(k >> 32) == PadUniverse);
     return runningOn(k);
 }
 
@@ -5061,7 +5228,7 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
         // different places, or stepping through at one), never beside the stop.
         bool dup = false;
         for (const Binding &e : std::as_const(m_bindings))
-            dup |= e.target == b.target
+            dup |= (e.target == b.target && isPad(e) == isPad(b))
                    || (e.universe == b.universe && e.channel == b.channel
                        && (e.target.type == EmergencyStopTarget || b.target.type == EmergencyStopTarget));
         if (!dup)
@@ -5075,6 +5242,38 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
                 m_heldSongs.insert(targetKey(b.target), h);
             }
         }
+    }
+    /* A hit on RT and a board control works in one place (Q440): a file that
+       has two (a hand edit) keeps the board control's, said in the Board Log. */
+    for (Binding &pb : m_bindings)
+    {
+        if (!isPad(pb) || pb.target.type != HitTarget)
+            continue;
+        for (const Binding &bb : std::as_const(m_bindings))
+            if (bb.target == pb.target && !isPad(bb) && bb.place != pb.place)
+            {
+                // RT has no room at the board control's place: it keeps its own, said.
+                bool noRoom = false;
+                for (const Binding &o : std::as_const(m_bindings))
+                    noRoom |= o.target != pb.target && o.universe == pb.universe && o.channel == pb.channel
+                              && (o.place == bb.place || goShadows(o.target, o.place, pb.target, bb.place)
+                                  || goShadows(pb.target, bb.place, o.target, o.place));
+                if (noRoom)
+                {
+                    const QString note = tr("%1 is on Pad RT (R2) at %2 and on its board control at %3: Pad RT has "
+                                            "another hit at the board control's place, so it keeps its own.")
+                                             .arg(targetName(pb.target), placeName(pb.place), placeName(bb.place));
+                    if (m_doc->surfaceSetup() != nullptr)
+                        m_doc->surfaceSetup()->boardLog()->note(bb.universe, note);
+                    break;
+                }
+                pb.place = bb.place;
+                const QString why = tr("%1 was on Pad RT (R2) in another place than its board control: both now work %2.")
+                                        .arg(targetName(pb.target), placeName(bb.place));
+                if (m_doc->surfaceSetup() != nullptr)
+                    m_doc->surfaceSetup()->boardLog()->note(bb.universe, why);
+                break;
+            }
     }
     changed(false);
     // Loaded on its own (not as part of a show): its places are checked now;

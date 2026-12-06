@@ -165,6 +165,8 @@ QList<QPair<quint64, ControlOwners::Owner>> ControlOwners::owned(Doc *doc)
         else
         {
             o.kind = Trigger;
+            o.universe = b.universe;
+            o.channel = b.channel;
             o.thing = cm->targetName(b.target);
             o.place = b.place;
             if (b.place.scope != ControlMap::Everywhere)
@@ -501,7 +503,9 @@ QList<ControlOwners::Owner> ControlOwners::others(Doc *doc, quint32 universe, qu
     /* A trigger already on this control (reopened: its mode, its place):
        a song's trigger kept beside it (songs off) shares the control as it
        did, as collisions() says. A new trigger here is still refused. */
-    const ControlMap::Binding *mine = cm != nullptr && self.kind == Trigger ? cm->binding(self.target) : nullptr;
+    const ControlMap::Binding *mine = cm != nullptr && self.kind == Trigger
+                                          ? cm->bindingIn(self.target, universe == ControlMap::PadUniverse)
+                                          : nullptr;
     const bool alreadyHere = mine != nullptr && mine->universe == universe && mine->channel == channel;
     for (const Owner &o : owners(doc, universe, channel))
     {
@@ -723,7 +727,9 @@ bool ControlOwners::release(Doc *doc, const Owner &owner)
     switch (owner.kind)
     {
         case Trigger:
-            return doc->controlMap()->removeBinding(owner.target);
+            return owner.universe == 0xFFFFFFFF
+                       ? doc->controlMap()->removeBinding(owner.target)
+                       : doc->controlMap()->removeBindingIn(owner.target, owner.universe == ControlMap::PadUniverse);
         case EmergencyStop:
         case Pmj:
         case Pad:
@@ -794,7 +800,10 @@ bool ControlOwners::canRelease(Doc *doc, const Owner &owner)
     switch (owner.kind)
     {
         case Trigger:
-            return doc->controlMap()->binding(owner.target) != nullptr;
+            return owner.universe == 0xFFFFFFFF
+                       ? doc->controlMap()->binding(owner.target) != nullptr
+                       : doc->controlMap()->bindingIn(owner.target, owner.universe == ControlMap::PadUniverse)
+                             != nullptr;
         case EmergencyStop:
         case Pmj:
         case Pad:
@@ -848,7 +857,10 @@ Held holdOf(Doc *doc, const ControlOwners::Owner &o)
     switch (o.kind)
     {
         case ControlOwners::Trigger:
-            if (const ControlMap::Binding *b = doc->controlMap()->binding(o.target))
+            if (const ControlMap::Binding *b = o.universe == 0xFFFFFFFF
+                                                   ? doc->controlMap()->binding(o.target)
+                                                   : doc->controlMap()->bindingIn(
+                                                         o.target, o.universe == ControlMap::PadUniverse))
                 h.binding = *b;
             break;
         case ControlOwners::Encoder:
@@ -1173,7 +1185,7 @@ QList<ControlOwners::Collision> ControlOwners::collisions(Doc *doc)
             c.why = p.second;
             // The one kept from its control first, then the GO that has it.
             for (const QPair<quint64, Owner> &o : all)
-                if (o.second.kind == Trigger && o.second.target == b.target)
+                if (o.second.kind == Trigger && o.second.target == b.target && o.first == controlKey(b.universe, b.channel))
                     c.owners.prepend(o.second);
             for (const QPair<quint64, Owner> &o : all)
                 if (o.second.kind == Trigger && o.first == controlKey(b.universe, b.channel)
@@ -1209,7 +1221,7 @@ QList<ControlOwners::Collision> ControlOwners::collisions(Doc *doc)
             c.channel = b.channel;
             c.why = p.second;
             for (const QPair<quint64, Owner> &o : all)
-                if (o.second.kind == Trigger && o.second.target == b.target)
+                if (o.second.kind == Trigger && o.second.target == b.target && o.first == controlKey(b.universe, b.channel))
                     c.owners << o.second;
             c.owners << board;
             if (c.owners.count() >= 2)

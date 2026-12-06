@@ -4197,6 +4197,214 @@ void ControlMapUi_Test::padRtIsShownWithoutArming()
     QTRY_VERIFY2(firedBy->text().contains("Pad RT (R2) in cue"), qPrintable(firedBy->text()));
 }
 
+/* A hit on RT and on a board control at once (Q440): Learn keeps the other
+   one, both show, and removing one leaves the other. */
+void ControlMapUi_Test::rtAndABoardControlOnOneHit()
+{
+    const PadShow p = padShow(m_doc);
+    ControlMap *cm = m_doc->controlMap();
+    IOPluginStub *stub = padStub(m_doc, kPadRoles, "dualsense");
+    QVERIFY2(stub != nullptr, "no I/O plugin stub");
+    auto clear = qScopeGuard([stub]() {
+        stub->m_channelRoles.clear();
+        stub->m_deviceKind.clear();
+    });
+    const ControlMap::Target hit = ControlMap::hit(p.hit);
+    const quint32 key = ControlMap::keyChannel(Qt::Key_F6, Qt::NoModifier);
+    auto learnRt = [&]() {
+        ControlLearnDialog d(m_doc, hit);
+        d.show();
+        cm->handleInput(0, 12, 255);
+        QCOMPARE(d.universe(), ControlMap::PadUniverse);
+        ControlCollisionBox *box = d.findChild<ControlCollisionBox *>("controlCollision");
+        QVERIFY2(!box->isRefusing(), qPrintable(box->text()));
+        d.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+        cm->handleInput(0, 12, 0);
+    };
+
+    // A key first; RT assigned over it keeps the key.
+    cm->setBinding({ ControlMap::KeyboardUniverse, key, hit, ControlMap::Toggle });
+    learnRt();
+    QCOMPARE(cm->count(), 2);
+    QVERIFY(cm->bindingIn(hit, true) != nullptr);
+    QVERIFY(cm->bindingIn(hit, false) != nullptr);
+    QCOMPARE(cm->bindingIn(hit, false)->channel, key);
+
+    // Both under Fired by, and a row each in the Control Map table.
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(900, 700);
+    view.show();
+    QCoreApplication::processEvents();
+    view.tree()->expandAll();
+    QVERIFY(view.selectNode(p.hit));
+    QLabel *firedBy = view.findChild<QLabel *>("stLookFiredBy");
+    QVERIFY(firedBy != nullptr);
+    QTRY_VERIFY2(firedBy->text().contains("Pad RT (R2)") && firedBy->text().contains("Key"),
+                 qPrintable(firedBy->text()));
+    ControlMapPanel panel(m_doc);
+    panel.resize(900, 400);
+    panel.show();
+    QTableWidget *t = panel.table();
+    int rt = -1, board = -1;
+    for (int r = 0; r < t->rowCount(); ++r)
+    {
+        const QString c = t->item(r, 0)->text();
+        if (c == "Pad RT (R2)" && t->item(r, 1)->text().startsWith("Hit"))     // not RT's default line
+            rt = r;
+        else if (c.startsWith("Key"))
+            board = r;
+    }
+    QVERIFY(rt >= 0 && board >= 0 && rt != board);
+
+    // Removing the RT row leaves the key.
+    t->selectRow(rt);
+    panel.findChild<QPushButton *>("controlMapRemove")->click();
+    QVERIFY(cm->bindingIn(hit, true) == nullptr);
+    QVERIFY(cm->bindingIn(hit, false) != nullptr);
+    QTRY_VERIFY2(!firedBy->text().contains("Pad RT"), qPrintable(firedBy->text()));
+    // A board key assigned over RT-only keeps RT: RT again, then the key.
+    learnRt();
+    QCOMPARE(cm->count(), 2);
+    // Remove Trigger in the dialog, with RT showing, removes RT only.
+    {
+        ControlLearnDialog d(m_doc, hit);
+        d.show();
+        cm->handleInput(0, 12, 255);
+        QCOMPARE(d.universe(), ControlMap::PadUniverse);
+        QPushButton *rm = d.findChild<QPushButton *>("learnRemove");
+        QVERIFY(rm != nullptr);
+        rm->click();
+        cm->handleInput(0, 12, 0);
+    }
+    QVERIFY(cm->bindingIn(hit, true) == nullptr);
+    QVERIFY(cm->bindingIn(hit, false) != nullptr);
+    // A hit armed and in Operate: the key fires it, RT is never needed.
+    QVERIFY(cm->removeBinding(hit));
+    QVERIFY(cm->isEmpty());
+}
+
+/* Move It Here takes only the control asked for from a hit that is on RT and
+   on a key (Q440), and its undo puts only that back; Learn refuses a place
+   the hit's other control has no room at. */
+void ControlMapUi_Test::moveItHereLeavesTheHitsOtherControl()
+{
+    const PadShow p = padShow(m_doc);
+    ControlMap *cm = m_doc->controlMap();
+    const ControlMap::Target a = ControlMap::hit(p.hit);
+    const quint32 other = m_doc->showTree()->addHit(ShowTree::HitScope::Production, p.prod, "Swell");
+    const quint32 key = ControlMap::keyChannel(Qt::Key_F6, Qt::NoModifier);
+    cm->setBinding({ ControlMap::KeyboardUniverse, key, a, ControlMap::Toggle });
+    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, a, ControlMap::Toggle });
+    QCOMPARE(cm->count(), 2);
+    // Another hit asks for RT: A is the one owner there, with its RT control.
+    ControlOwners::Owner self;
+    self.kind = ControlOwners::Trigger;
+    self.target = ControlMap::hit(other);
+    const QList<ControlOwners::Owner> owners = ControlOwners::others(m_doc, ControlMap::PadUniverse,
+                                                                     ControlMap::PadRtChannel, self);
+    QCOMPARE(owners.count(), 1);
+    QCOMPARE(owners.first().universe, ControlMap::PadUniverse);
+    QVERIFY(ControlOwners::canRelease(m_doc, owners.first()));
+    const std::function<void()> undo = ControlOwners::releaseAllUndoable(m_doc, owners);
+    QVERIFY(undo);
+    QVERIFY(cm->bindingIn(a, true) == nullptr);
+    QVERIFY(cm->bindingIn(a, false) != nullptr);          // the key survives
+    undo();
+    QVERIFY(cm->bindingIn(a, true) != nullptr);           // and only RT is put back
+    QCOMPARE(cm->count(), 2);
+    // The key's owner: taking the key leaves RT.
+    const QList<ControlOwners::Owner> keyOwners = ControlOwners::others(m_doc, ControlMap::KeyboardUniverse, key, self);
+    QCOMPARE(keyOwners.count(), 1);
+    QVERIFY(ControlOwners::releaseAll(m_doc, keyOwners));
+    QVERIFY(cm->bindingIn(a, false) == nullptr);
+    QVERIFY(cm->bindingIn(a, true) != nullptr);
+    cm->setBinding({ ControlMap::KeyboardUniverse, key, a, ControlMap::Toggle });
+
+    // Learn: RT for A, in the list, where the key's other hit already works in the list: refused, said.
+    cm->removeAll();
+    cm->setBinding({ ControlMap::KeyboardUniverse, key, a, ControlMap::Toggle });
+    cm->setBinding({ ControlMap::KeyboardUniverse, key, ControlMap::hit(other), ControlMap::Toggle,
+                     ControlMap::inList(p.list) });
+    IOPluginStub *stub = padStub(m_doc, kPadRoles, "dualsense");
+    QVERIFY2(stub != nullptr, "no I/O plugin stub");
+    auto clear = qScopeGuard([stub]() {
+        stub->m_channelRoles.clear();
+        stub->m_deviceKind.clear();
+    });
+    ControlLearnDialog d(m_doc, a);
+    d.show();
+    cm->handleInput(0, 12, 255);
+    cm->handleInput(0, 12, 0);
+    QCOMPARE(d.universe(), ControlMap::PadUniverse);
+    QPushButton *ok = d.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok);
+    QVERIFY(ok->isEnabled());                        // everywhere: the key has room
+    QVERIFY2(!d.partnerNote().isEmpty(), "says the key also fires it");
+    QComboBox *place = d.findChild<QComboBox *>("learnPlace");
+    QVERIFY(place != nullptr);
+    int inList = -1;
+    for (int i = 0; i < place->count() && inList < 0; ++i)
+    {
+        place->setCurrentIndex(i);
+        if (d.place() == ControlMap::inList(p.list))
+            inList = i;
+    }
+    QVERIFY(inList >= 0);
+    place->setCurrentIndex(inList);
+    QVERIFY2(!d.partnerRefusal().isEmpty(), "key has Swell at that place");
+    QVERIFY(!ok->isEnabled());
+    QLabel *note = d.findChild<QLabel *>("learnNote");
+    if (note != nullptr)
+        QVERIFY2(note->text().contains("Swell"), qPrintable(note->text()));
+}
+
+/* With QLC_SHOT_DIR: the hit's Fired by and the Control Map table with a hit
+   on a board key and on RT (Q440). Uses only setBinding, so it runs on the
+   build before (RT then replaced the key) for the before shot. */
+void ControlMapUi_Test::rtAndBoardShots()
+{
+    const QByteArray env = qgetenv("QLC_SHOT_DIR");
+    if (env.isEmpty())
+        QSKIP("QLC_SHOT_DIR is not set");
+    const QDir dir(QString::fromLocal8Bit(env));
+    QDir().mkpath(dir.absolutePath());
+    const PadShow p = padShow(m_doc);
+    ControlMap *cm = m_doc->controlMap();
+    IOPluginStub *stub = padStub(m_doc, kPadRoles, "dualsense");
+    QVERIFY2(stub != nullptr, "no I/O plugin stub");
+    auto clear = qScopeGuard([stub]() {
+        stub->m_channelRoles.clear();
+        stub->m_deviceKind.clear();
+    });
+    PadRun *run = m_doc->programmer()->padRun();
+    run->setEnabled(true, false);
+    auto off = qScopeGuard([run]() { run->setEnabled(false, false); });
+    cm->setBinding({ ControlMap::KeyboardUniverse, ControlMap::keyChannel(Qt::Key_F6, Qt::NoModifier),
+                     ControlMap::hit(p.hit), ControlMap::Toggle });
+    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(p.hit), ControlMap::Toggle });
+    const QSize sz(1280, 800);
+    auto save = [&dir](QWidget *w, const QString &name) {
+        QCoreApplication::processEvents();
+        QVERIFY(w->grab().save(dir.absoluteFilePath(name + QStringLiteral("-1280x800.png"))));
+    };
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(sz);
+    view.show();
+    QCoreApplication::processEvents();
+    view.tree()->expandAll();
+    QVERIFY(view.selectNode(p.hit));
+    save(&view, "rtboard-firedby");
+    ControlSurfacesWindow *w = ControlSurfacesWindow::openControlMap(m_doc, nullptr, QStringLiteral("map"));
+    QVERIFY(w != nullptr);
+    w->resize(sz);
+    w->show();
+    save(w, "rtboard-map");
+    // The UX review's ask: the Control Map at 1024x640, the rows not elided.
+    w->resize(1024, 640);
+    QCoreApplication::processEvents();
+    QVERIFY(w->grab().save(dir.absoluteFilePath(QStringLiteral("rtboard-map-1024x640.png"))));
+    w->close();
+}
+
 /* With QLC_SHOT_DIR: the pad's RT in the Learn dialog, the Control Map
    table, the Controller Test's picture and the hit's page (Q439), at three
    sizes. On a build before RT took a hit, the same screens as they were. */

@@ -80,6 +80,13 @@ private slots:
      *  Pad="RT"; a file's RT trigger on anything else kept, never armed. */
     void thePadsRtTakesAHitOnly();
     void thePadsRtIsSavedWithTheShow();
+    void aHitOnRtAndOnABoardControl();
+    void aHitOnRtAndOnABoardControlIsSaved();
+    void aHitOnRtAndABoardControlShareOnePlace();
+    void aHitOnRtAndABoardControlNeedRoomAtOnePlace();
+    void aHitOnRtAndABoardControlMoveAsOneWhenItsPlaceGoes();
+    void aHitOnRtAndABoardControlAreHeldTogetherWhenRtHasNoRoom();
+    void aHitOnRtAndABoardControlKeepRtsPlaceWhenAFileHasNoRoom();
 
     // CS1: the surface safety floor (docs/design/CONTROL_SURFACES_AUDIT_2026-11-17.md)
     void aSurfacePressFollowsTheModeAndTheArming();

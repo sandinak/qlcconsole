@@ -377,15 +377,25 @@ choose: right-click the hit in the Show Tree ▸ **Assign to Control…**, pull
 - Only a hit goes on RT. A cue, a cue list's GO or Back, a scene, a job
   and the emergency stop are refused there, and so is every other pad
   button.
-- A hit has one control: putting it on RT takes it off a MIDI key or
-  computer key it had.
+- A hit can be on RT **and** on a board pad or key at once, and either one
+  fires it. Assigning RT keeps the board pad or key the hit had, and
+  assigning a board control keeps its RT; each only replaces its own kind.
+  The board control is subject to the same rules as ever (the hit armed
+  where its place is live), and RT to every pad rule above. To take one
+  off, **Remove Trigger** in the hit's Assign to Control… removes the
+  control it shows (press the other control in that window to switch to
+  it), and the Control Map table's **Remove** removes the selected row;
+  the other stays. Two *different* hits on one control still follow the
+  usual rule (at one place the later replaces the earlier, or they step
+  through).
 - You see it without arming: the **Control Map** table (File ▸ Control
   Surfaces… ▸ Control Map) has a row **Pad RT (R2) · Hit: Stab** with its
-  place, and while the pad runs the show a read-only row **Pad RT (R2) ·
+  place (and a second row for the hit's board pad or key, if it has
+  one), and while the pad runs the show a read-only row **Pad RT (R2) ·
   the armed hit at the show's place (default)** for everywhere else. The
   Boards tab's controller picture labels RT with what it fires now (**RT ·
   Hit ▸ Stab** or **RT · the armed hit**), and the hit's page lists **Pad
-  RT (R2)** under **Fired by**. The Run tab and the Pad chip name it while
+  RT (R2)** and its board pad or key under **Fired by**. The Run tab and the Pad chip name it while
   armed, as for any hit. The phone Run page's RT fires the same hit.
 - Saved with the show (in its Control Map, as Pad="RT"). A show from an
   older build opens unchanged; an older build keeps the trigger and never

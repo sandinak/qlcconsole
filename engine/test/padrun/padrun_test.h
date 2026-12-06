@@ -222,6 +222,7 @@ private slots:
      *  live, over the narrowest armed hit; elsewhere the default; disarmed
      *  or with LT held, nothing; the four together still stop. */
     void rtFiresTheHitAssignedToIt();
+    void aHitOnRtAndABoardControlFiresFromEither();
     /** Hits at several places: the narrowest armed place wins; several at
      *  one place take turns. */
     void theNarrowestArmedHitWins();
