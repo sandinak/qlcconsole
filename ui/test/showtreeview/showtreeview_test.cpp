@@ -12901,6 +12901,9 @@ void ShowTreeView_Test::anEffectSliderPlaysLiveAndKeepsOnLetGo()
 
     // Its own copy now: a move changes it in place, and when the page goes
     // mid-move (another node picked) the move is kept, not lost.
+    qWarning() << "after redo, same node:" << view.currentKind() << view.attributeRows().count()
+               << view.findChildren<EffectParamSlider *>().count();
+    QVERIFY(view.selectNode(c1));
     QVERIFY(view.selectNode(l1, c1));
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);      // the last page's rows gone
     QPointer<EffectParamSlider> again = view.findChild<EffectParamSlider *>(QString("stLive:%1/panRate").arg(key));
@@ -13076,9 +13079,15 @@ void ShowTreeView_Test::aFireSpreadShowsItsColoursAndWhereItStarts()
     // Behind: the second.
     QVERIFY(EffectRows::setFrontBehind(m_doc, c1, l1, Target(), key, 1, QColor("#ff8000")));
     QCOMPARE(st->cue(c1)->layer(l1)->look(key)->own.count(), 2);
+    qWarning() << "after Behind, same node:" << view.currentKind() << view.attributeRows().count()
+               << rowFor(view.attributeRows(), "Front / Behind")
+               << view.findChildren<QPushButton *>(QString("stEffectBehind:%1").arg(key)).count();
+    QVERIFY(view.selectNode(c1));
     QVERIFY(view.selectNode(l1, c1));
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);      // the last page's rows gone
-    QTRY_VERIFY(!rowFor(view.attributeRows(), "Front / Behind").contains("none"));
+    QVERIFY2(rowFor(view.attributeRows(), "Front / Behind").startsWith("Front / Behind | "),
+             qPrintable(view.attributeRows().join("\n")));
+    QVERIFY(!rowFor(view.attributeRows(), "Front / Behind").contains("none"));
     QTRY_VERIFY([&]() {
         for (QPushButton *b : view.findChildren<QPushButton *>(QString("stEffectBehind:%1").arg(key)))
             if (b->isEnabled() && b->property("colour").toString() == QString("#ff8000"))
