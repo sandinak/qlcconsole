@@ -5328,7 +5328,7 @@ static bool lessonTwoSevenByMouse(Doc *doc, ShowTreeView *view, const QString &s
     LESSON_STEP(view->selectNode(cueNumbered(doc, "1.0.2")), "select 1.0.2");
     settle(50);
     QLabel *subs = stFind<QLabel>(view, "stCueSubCues");
-    LESSON_STEP(clickCueTabOf(view, subs), "no Timing tab");
+    LESSON_STEP(clickCueTabOf(view, subs), QStringLiteral("no Timing tab: ") + cueTabWhy());
     LESSON_STEP(subs != nullptr && subs->isVisible(), "no Sub-cues row");
     qInfo().noquote() << "[2.7] Sub-cues row:" << subs->text();
     emit subs->linkActivated(QStringLiteral("new"));

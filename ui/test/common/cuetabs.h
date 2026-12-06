@@ -20,6 +20,7 @@
 #ifndef CUETABS_H
 #define CUETABS_H
 
+#include <QStringList>
 #include <QTabBar>
 #include <QTest>
 
@@ -29,20 +30,49 @@
  * shows: a test that uses a field the way a person does clicks the tab that
  * holds it first, with the mouse. True: @a w's tab is the current one (or
  * the page has no tabs up, so every row is there). */
+/* Why the last clickCueTabOf() failed (empty after a success). */
+inline QString &cueTabWhy()
+{
+    static QString why;
+    return why;
+}
+
 inline bool clickCueTabOf(ShowTreeView *view, const QWidget *w)
 {
+    cueTabWhy().clear();
     if (view == nullptr || w == nullptr)
+    {
+        cueTabWhy() = w == nullptr ? QStringLiteral("no widget") : QStringLiteral("no view");
         return false;
+    }
     const int tab = view->cueTabOf(w);
     QTabBar *bar = view->findChild<QTabBar *>(QStringLiteral("stCueTabs"));
     if (tab < 0 || bar == nullptr || !view->cueTabsShown())
         return true;
+    auto state = [bar, tab, w]() {
+        QStringList tabs;
+        for (int i = 0; i < bar->count(); ++i)
+            tabs << QStringLiteral("%1%2%3[%4,%5 %6x%7]").arg(bar->tabText(i))
+                        .arg(bar->isTabVisible(i) ? QString() : QStringLiteral(" hidden"))
+                        .arg(bar->isTabEnabled(i) ? QString() : QStringLiteral(" disabled"))
+                        .arg(bar->tabRect(i).x()).arg(bar->tabRect(i).y())
+                        .arg(bar->tabRect(i).width()).arg(bar->tabRect(i).height());
+        return QStringLiteral("tab %1, current %2, bar %3x%4 visible %5 scroll %6, widget visible %7: %8")
+            .arg(tab).arg(bar->currentIndex()).arg(bar->width()).arg(bar->height())
+            .arg(bar->isVisible()).arg(bar->usesScrollButtons()).arg(w->isVisible())
+            .arg(tabs.join(QStringLiteral(" | ")));
+    };
     if (!bar->isTabVisible(tab))
+    {
+        cueTabWhy() = QStringLiteral("the tab is hidden; ") + state();
         return false;
+    }
     if (bar->currentIndex() != tab && bar->isVisible())
         QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier, bar->tabRect(tab).center());
     if (bar->currentIndex() != tab && !bar->isVisible())
         view->showCueTab(ShowTreeView::CueTab(tab));     // a page not on screen: no mouse to use
+    if (bar->currentIndex() != tab)
+        cueTabWhy() = QStringLiteral("the click did not select it; ") + state();
     return bar->currentIndex() == tab;
 }
 
