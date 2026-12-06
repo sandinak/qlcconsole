@@ -877,7 +877,9 @@ void ControlLearnDialog::checkOwners()
         m_stepThrough = true;
         m_collision->clear();
         m_collision->setStepThrough(false);
-        m_ok->setEnabled(true);
+        m_ok->setEnabled(partnerRefusal().isEmpty());
+        if (!partnerRefusal().isEmpty())
+            m_note->setText(partnerRefusal());
         return;
     }
     const QList<ControlOwners::Owner> others = ControlOwners::others(m_doc, m_universe, m_channel, self());
@@ -958,7 +960,7 @@ void ControlLearnDialog::slotMoveHere()
 void ControlLearnDialog::updateText()
 {
     ControlMap *cm = m_doc->controlMap();
-    m_ok->setEnabled(hasControl() && !m_collision->isRefusing());
+    m_ok->setEnabled(hasControl() && !m_collision->isRefusing() && partnerRefusal().isEmpty());
     /* The pad's RT (Q439): a pull acts as RT always does -- it starts the
        hit, the next lets it go -- so there is no mode to choose. */
     const bool pad = m_universe == ControlMap::PadUniverse;

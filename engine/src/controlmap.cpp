@@ -366,13 +366,13 @@ QString ControlMap::placeConflict(const Binding &at, const Place &place) const
         const Binding &e = m_bindings.at(i);
         if (e.target == at.target)
             continue;
+        if (goShadows(e.target, e.place, at.target, place))
+            return goRuleText(e);
         if (e.place == place)
             return tr("%1 is already on %2 %3, so %4 can't work there too: pick another place, or move "
                       "that one first.")
                 .arg(targetName(e.target), controlName(at.universe, at.channel), placeName(place),
                      targetName(at.target));
-        if (goShadows(e.target, e.place, at.target, place))
-            return goRuleText(e);
         if (goShadows(at.target, place, e.target, e.place))
         {
             Binding moved = at;
