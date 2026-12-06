@@ -4296,8 +4296,9 @@ void WebAccess_Test::phonesOnMeansQrOnlyAndNeedsAPin()
     QVERIFY(!k->isSpotterHeld(lso));
     ws2->sendTextMessage(QStringLiteral("QLC+SPOT|arm|1"));
     QTRY_VERIFY(heardAn(heard2, QStringLiteral("SPOT|armack|needpin")));
+    // Its KILL still works (board Q443 A): paired by its QR is enough, and a KILL only makes it safer.
     ws2->sendTextMessage(QStringLiteral("QLC+SPOT|kill"));
-    QTRY_VERIFY(heardAn(heard2, QStringLiteral("SPOT|killack|needpin")));
+    QTRY_VERIFY(heardAn(heard2, QStringLiteral("SPOT|killack|ok")));
     dropPage(ws2);
     dropPage(ws);
 }
@@ -4867,6 +4868,207 @@ void WebAccess_Test::aPhoneKillActsWhileTheMainThreadIsBusy()
     // Its finger still down: it lifts before its next press counts.
     QVERIFY(k->spotterMustLetGo(sl));
     phone.close();
+}
+
+/* Board Q443 A, on the main thread's path (no connection id, so the network
+   thread never takes it): a phone paired by its QR may KILL before the show's
+   PIN, its log line naming the station; hold and arm still want the PIN; a
+   bad card, a page that paired nothing and a name picked without the PIN
+   kill nothing. */
+void WebAccess_Test::aPairedPhoneKillsBeforeItsPin()
+{
+    const quint32 sl = phoneHazardShow();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    OutputRuleKeeper::SpotterPlan plan = k->spotterPlan();
+    plan.phones = true;
+    QVERIFY(k->setSpotterPlan(plan));
+    WebAccessSpotter *sp = m_web->m_spotter;
+    const void *page = this;
+    const void *guess = &m_port;
+    sp->addClient(page);
+    sp->addClient(guess);
+    // A wrong card pairs nothing, and its page kills nothing.
+    QCOMPARE(sp->pair(guess, k->spotterShowId(), sl, QStringLiteral("0123456789abcdef0123456789abcdef")),
+             WebAccessSpotter::BadPair);
+    k->armHazards();
+    QCOMPARE(sp->kill(guess), WebAccessSpotter::NoSpotter);
+    QVERIFY(k->hazardsArmed());
+    QVERIFY(sp->stateJson(guess).contains("\"kill\":false"));
+    // The right card, no PIN: KILL is live, hold and arm are not.
+    QCOMPARE(sp->pair(page, k->spotterShowId(), sl, k->spotterToken(sl)), WebAccessSpotter::Done);
+    const QByteArray st = sp->stateJson(page);
+    QVERIFY2(st.contains("\"pin\":true") && st.contains("\"kill\":true"), st.constData());
+    QCOMPARE(sp->hold(page, true), WebAccessSpotter::NeedPin);
+    QCOMPARE(sp->arm(page, true), WebAccessSpotter::NeedPin);
+    QVERIFY(!k->isSpotterHeld(sl));
+    QVERIFY(!k->isSpotterArmed(sl));
+    QCOMPARE(sp->kill(page), WebAccessSpotter::Done);
+    QVERIFY(!k->hazardsArmed());
+    const QString log = k->hazardLog().join(QLatin1Char('\n'));
+    QVERIFY2(log.contains(QStringLiteral("Kill from the SL pyro phone (paired, no PIN yet)")), qPrintable(log));
+    // Unlocked, the log says the station alone.
+    sp->setUnlocked(page);
+    k->armHazards();
+    QCOMPARE(sp->kill(page), WebAccessSpotter::Done);
+    QVERIFY(!k->hazardsArmed());
+    QVERIFY2(k->hazardLog().join(QLatin1Char('\n')).contains(QStringLiteral("Kill from the SL pyro phone: ")),
+             qPrintable(k->hazardLog().join(QLatin1Char('\n'))));
+    // Phones off: a name picked without the PIN is not paired, and kills nothing.
+    plan = k->spotterPlan();
+    plan.phones = false;
+    QVERIFY(k->setSpotterPlan(plan));
+    const void *named = &m_pageLagMs;
+    sp->addClient(named);
+    sp->pick(named, QStringLiteral("SL pyro"));
+    QVERIFY(sp->stateJson(named).contains("\"known\":true"));
+    QVERIFY(sp->stateJson(named).contains("\"kill\":false"));
+    k->armHazards();
+    QCOMPARE(sp->kill(named), WebAccessSpotter::NeedPin);
+    QVERIFY(k->hazardsArmed());
+    k->disarmHazards(QString());
+    sp->removeClient(named);
+    sp->removeClient(guess);
+    sp->removeClient(page);
+}
+
+/* Board Q443 A, on the network thread's path: a phone paired by its QR and
+   without the PIN KILLs while the main thread is stalled (answered then,
+   finished after, logged with its station); its hold and arm are refused;
+   a page with a bad card, a page that picked by name without the PIN, and a
+   crew page kill nothing. */
+void WebAccess_Test::aPairedPhonesKillTakesTheFastPathBeforeItsPin()
+{
+    const quint32 sl = phoneHazardShow();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    auto connectAndWait = [](ThreadPhone &p) {
+        QElapsedTimer t;
+        t.start();
+        while (!p.connected() && t.elapsed() < 5000)
+            QTest::qWait(10);
+        return p.connected();
+    };
+    ThreadPhone paired(m_port), named(m_port), guess(m_port), crew(m_port);
+    QVERIFY(connectAndWait(paired) && connectAndWait(named) && connectAndWait(guess) && connectAndWait(crew));
+    crew.send(QStringLiteral("QLC+CREW|hello"));
+    paired.send(QStringLiteral("QLC+SPOT|hello"));
+    paired.send(QStringLiteral("QLC+SPOT|pair|%1|%2|%3").arg(k->spotterShowId()).arg(sl).arg(k->spotterToken(sl)));
+    named.send(QStringLiteral("QLC+SPOT|hello"));
+    named.send(QStringLiteral("QLC+SPOT|pick|SL pyro"));
+    guess.send(QStringLiteral("QLC+SPOT|hello"));
+    guess.send(QStringLiteral("QLC+SPOT|pair|%1|%2|%3").arg(k->spotterShowId()).arg(sl)
+                   .arg(QStringLiteral("0123456789abcdef0123456789abcdef")));
+    QTRY_VERIFY(paired.heardAt(QStringLiteral("SPOT|pairack|ok")) >= 0);
+    QTRY_VERIFY(guess.heardAt(QStringLiteral("SPOT|pairack|bad")) >= 0);
+    // No PIN given: the paired phone's hold and arm are refused.
+    paired.send(QStringLiteral("QLC+SPOT|hold|1"));
+    paired.send(QStringLiteral("QLC+SPOT|arm|1"));
+    QTRY_VERIFY(paired.heardAt(QStringLiteral("SPOT|ack|needpin")) >= 0);
+    QTRY_VERIFY(paired.heardAt(QStringLiteral("SPOT|armack|needpin")) >= 0);
+    QVERIFY(!k->isSpotterHeld(sl));
+    QVERIFY(!k->isSpotterArmed(sl));
+    // The others' KILL: nothing.
+    k->armHazards();
+    named.send(QStringLiteral("QLC+SPOT|kill"));
+    guess.send(QStringLiteral("QLC+SPOT|kill"));
+    crew.send(QStringLiteral("QLC+CREW|kill"));
+    crew.send(QStringLiteral("QLC+SPOT|kill"));
+    QTRY_VERIFY(named.heardAt(QStringLiteral("SPOT|killack|needpin")) >= 0);
+    QTRY_VERIFY(guess.heardAt(QStringLiteral("SPOT|killack|nospotter")) >= 0);
+    QTest::qWait(200);
+    QVERIFY(k->hazardsArmed());
+    QVERIFY(named.heardAt(QStringLiteral("SPOT|killack|ok")) < 0);
+    QVERIFY(guess.heardAt(QStringLiteral("SPOT|killack|ok")) < 0);
+    // A crew station's page (it said its CREW hello, it picked no spotter) kills nothing either.
+    QTRY_VERIFY(crew.heardAt(QStringLiteral("SPOT|killack|")) >= 0);
+    QVERIFY(crew.heardAt(QStringLiteral("SPOT|killack|ok")) < 0);
+    QVERIFY(k->hazardsArmed());
+    // The paired phone's KILL, 200 ms into a stall: taken and answered there.
+    const qint64 sent = paired.now();
+    paired.send(QStringLiteral("QLC+SPOT|kill"), 200);
+    stallMainThread(1500);
+    const qint64 stallEnd = paired.now();
+    const qint64 acked = paired.heardAt(QStringLiteral("SPOT|killack|ok"), sent);
+    QVERIFY2(acked >= 0 && acked < stallEnd, qPrintable(QStringLiteral("killack at %1, stall ended %2")
+                                                            .arg(acked).arg(stallEnd)));
+    QTRY_VERIFY(!k->killPending());
+    QVERIFY(!k->hazardsArmed());
+    const QString log = k->hazardLog().join(QLatin1Char('\n'));
+    QVERIFY2(log.contains(QStringLiteral("Kill from the SL pyro phone (paired, no PIN yet)")), qPrintable(log));
+    paired.close();
+    named.close();
+    guess.close();
+    crew.close();
+}
+
+/* Board Q443 A: a PIN lockout -- the Run page's count, and the crew
+   network's (CrewPinGate, a burst and the slow total) -- never takes a
+   paired phone's KILL away. */
+void WebAccess_Test::aPinLockoutNeverStopsAPairedKill()
+{
+    const quint32 sl = phoneHazardShow();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    QStringList heard;
+    QWebSocket *ws = runPage(&heard);
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|pair|%1|%2|%3").arg(k->spotterShowId()).arg(sl)
+                            .arg(k->spotterToken(sl)));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|pairack|ok")));
+    // Wrong PINs until it is locked out.
+    for (int i = 0; i < 6; ++i)
+        ws->sendTextMessage(QStringLiteral("QLC+SPOT|pin|0000"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("RUN|pin|locked")));
+    // The crew network locked too: a burst from one phone, then slow guesses from many.
+    WebAccess *srv = m_web;
+    for (int i = 0; i < int(CrewPinGate::kTotalTries) + 1; ++i)
+        srv->checkCrewPin(QHostAddress(0x0A140000 + quint32(i)), QString(), QStringLiteral("0000"));
+    QVERIFY(srv->m_spotterPinGate.networkLockedUntil() > srv->crewPinNow());
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|hold|1"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|ack|needpin")));
+    // Its KILL goes all the same.
+    k->armHazards();
+    ws->sendTextMessage(QStringLiteral("QLC+SPOT|kill"));
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|killack|ok")));
+    QTRY_VERIFY(!k->killPending());
+    QVERIFY(!k->hazardsArmed());
+    const QString log = k->hazardLog().join(QLatin1Char('\n'));
+    QVERIFY2(log.contains(QStringLiteral("Kill from the SL pyro phone (paired, no PIN yet)")), qPrintable(log));
+    dropPage(ws);
+}
+
+/* Safety review of 89219e3fb (SHOULD 1): a spotter given a new QR, or
+   removed, has no phone that may KILL from the network thread from the
+   moment the plan changes -- not from the web layer's next poll. Another
+   spotter's phone keeps its KILL; a phone of a renamed one too. */
+void WebAccess_Test::aReissuedOrRemovedSpotterStopsItsPhonesKillAtOnce()
+{
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    const quint32 sr = k->addSpotter(QStringLiteral("SR pyro"));
+    const quint32 lso = k->addSpotter(QStringLiteral("LSO"));
+    QVERIFY(sl != OutputRuleKeeper::kNoSpotter && sr != OutputRuleKeeper::kNoSpotter
+            && lso != OutputRuleKeeper::kNoSpotter);
+    const quint64 slPhone = 41, srPhone = 42, lsoPhone = 43;
+    k->setPhoneKillers({ { slPhone, sl }, { srPhone, sr }, { lsoPhone, lso } }, { slPhone });
+    // SL pyro's QR reissued: their phone may not KILL, right after the change.
+    OutputRuleKeeper::SpotterPlan plan = k->spotterPlan();
+    QVERIFY(plan.reissueToken(sl));
+    QVERIFY(k->setSpotterPlan(plan));
+    QVERIFY(!k->phoneKill(slPhone));
+    // SR pyro removed: neither.
+    QVERIFY(k->removeSpotter(sr));
+    QVERIFY(!k->phoneKill(srPhone));
+    // A rename keeps the card, so its phone's KILL.
+    QVERIFY(k->renameSpotter(lso, QStringLiteral("Laser safety")));
+    QVERIFY(k->phoneKill(lsoPhone));
+    QTRY_VERIFY(!k->killPending());
+    // The phones on or off (or another show's id): every phone asks again.
+    k->setPhoneKillers({ { lsoPhone, lso } });
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    plan = k->spotterPlan();
+    plan.phones = true;
+    QVERIFY(k->setSpotterPlan(plan));
+    QVERIFY(!k->phoneKill(lsoPhone));
 }
 
 void WebAccess_Test::aPhoneLiftActsWhileTheMainThreadIsBusy()

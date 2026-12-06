@@ -51,14 +51,16 @@ class Doc;
  * press) and who else is on the list. A spotter on a Running hazard's
  * list arms it from the phone (ARM, kept by the same heartbeat; lost with
  * the phone). Every page has a KILL: every hazard off and disarmed. ARM
- * and KILL need the show's PIN like HOLD. A page follows its spotter by
- * id, so a rename on the console keeps it.
+ * needs the show's PIN like HOLD; KILL does too, except on a phone paired
+ * by its QR (board Q443 A: KILL only makes things safer). A page follows
+ * its spotter by id, so a rename on the console keeps it.
  *
  * Hazard workflow H2 (board Q410): a spotter's QR opens
  * /spotter?w=<show>&s=<id>&t=<token>; the page sends them back (pair()) and the
  * phone is that spotter -- by id and the spotter's own secret, never by
- * name, and it cannot then pick another. Pairing is no PIN: a hold, an
- * ARM and a KILL still need the PIN given. With "Spotters use their
+ * name, and it cannot then pick another. Pairing is no PIN: a hold and an
+ * ARM still need the PIN given; its KILL does not (board Q443 A), even
+ * while the crew network's PIN count is locked out. With "Spotters use their
  * phones" on, a phone cannot pick a spotter by name at all, and with no
  * PIN set none of them can hold (the console refuses that plan too).
  *
@@ -79,6 +81,7 @@ public:
 
     /** What @p client's page shows, as JSON text:
      *  {api, spotters:[names], spotter, id, known, pin (the PIN is needed),
+     *   kill (KILL works now: board Q443 A),
      *   held, mine, elsewhere, release (lift and press again), beat, lease,
      *   call ("GO", "REFUSED", "CUT", "READY", "STANDBY" or ""), say (the
      *   call in words), mode ("LIVE" / "DESIGN"), arms (a Running hazard
@@ -133,7 +136,8 @@ public:
      *  one phone arms a spotter at a time. */
     Result arm(const void *client, bool on);
     /** @p client's KILL: every hazard off at once and disarmed (as the
-     *  desk's Hazard kill). Needs the PIN like a hold. */
+     *  desk's Hazard kill). Needs the PIN like a hold, unless the phone is
+     *  paired by its QR (board Q443 A; mayKill()). */
     Result kill(const void *client);
 
     /** Hazard workflow H4: a phone counts as there while its page beat within
@@ -161,6 +165,13 @@ private:
     /** Whether @p client may not hold, arm or kill yet: the PIN not given,
      *  or the show's phones on with no PIN to give */
     bool locked(const void *client) const;
+    /** Whether @p client is paired by its spotter's QR now (a valid token,
+     *  on that spotter) */
+    bool pairedNow(const void *client) const;
+    /** Whether @p client may KILL now (board Q443 A): paired by its QR, PIN
+     *  or not, lockout or not; or picked by name with the show's phones off
+     *  and the PIN given */
+    bool mayKill(const void *client) const;
     /** Let go of whatever @p client holds or armed for spotter @p id */
     void letGo(const void *client, quint32 id);
     /** The show's spotters changed: every phone's hold is dropped */

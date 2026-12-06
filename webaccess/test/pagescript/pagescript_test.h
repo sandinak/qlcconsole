@@ -108,6 +108,11 @@ private slots:
      *  Running hazard, saying armed in words; KILL on every page; both
      *  locked without the PIN or a link; who else is on a hazard's list. */
     void theSpotterPageArmsAndKills();
+    /** Board Q443 A: a paired phone before its PIN ("pin" and "kill" both
+     *  true) has KILL live, HOLD and ARM locked in words, and the PIN asked
+     *  in the page (not over it) with one line saying so; "kill" false: the
+     *  PIN over the page and KILL off, as before. */
+    void theSpotterPageKillsBeforeThePin();
     /** UX review: no word from the console (socket open or not) is a
      *  full-width "NO LINK — NOT HOLDING" and a disabled button that says
      *  NO LINK, letting go; the idle button is outlined on STANDBY;

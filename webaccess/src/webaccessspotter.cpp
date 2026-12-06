@@ -160,6 +160,27 @@ bool WebAccessSpotter::locked(const void *client) const
     return !hasPin || !m_unlocked.contains(client);
 }
 
+bool WebAccessSpotter::pairedNow(const void *client) const
+{
+    const quint32 id = spotterOf(client);
+    const auto it = m_pairOf.constFind(client);
+    return id != kNoSpotter && it != m_pairOf.constEnd() && it->id == id && !it->token.isEmpty();
+}
+
+bool WebAccessSpotter::mayKill(const void *client) const
+{
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    if (k == nullptr || spotterOf(client) == kNoSpotter)
+        return false;
+    /* Board Q443 A: a phone paired by its spotter's QR may KILL without the
+       show's PIN -- a KILL only makes things safer, and a PIN lockout never
+       takes it away. Hold and arm still need the PIN. */
+    if (pairedNow(client))
+        return true;
+    // Picked by name: only with the show's phones off, and the PIN given (as ever).
+    return !k->spotterPhones() && !locked(client);
+}
+
 void WebAccessSpotter::letGo(const void *client, quint32 id)
 {
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
@@ -220,6 +241,7 @@ void WebAccessSpotter::publishPresence()
     const qint64 now = monoMs();
     QSet<quint32> here;
     QHash<quint64, quint32> killers;
+    QSet<quint64> noPin;
     for (auto it = m_spotterOf.constBegin(); it != m_spotterOf.constEnd(); ++it)
     {
         const quint32 id = spotterOf(it.key());
@@ -228,14 +250,19 @@ void WebAccessSpotter::publishPresence()
         if (id != kNoSpotter && !locked(it.key()) && now - m_heard.value(it.key(), 0) <= qint64(PresenceMs))
             here.insert(id);
         /* Who may KILL from the network thread, by connection id: what
-           kill() itself asks (a spotter, the PIN given, paired when the
-           show's phones are on), as of now -- said again on every change. */
+           kill() itself asks (mayKill(): paired by its QR, or the PIN given
+           with the show's phones off), as of now -- said again on every
+           change. A paired phone with no PIN yet is marked, for the log. */
         const quint64 phone = phoneId(it.key());
-        if (phone != 0 && id != kNoSpotter && !locked(it.key()) && (!k->spotterPhones() || m_pairOf.contains(it.key())))
+        if (phone != 0 && mayKill(it.key()))
+        {
             killers.insert(phone, id);
+            if (locked(it.key()))
+                noPin.insert(phone);
+        }
     }
     k->setSpotterPhones(here);
-    k->setPhoneKillers(killers);
+    k->setPhoneKillers(killers, noPin);
 }
 
 void WebAccessSpotter::addClient(const void *client)
@@ -294,8 +321,8 @@ void WebAccessSpotter::pick(const void *client, const QString &name)
     OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     /* A paired phone is its spotter's and nobody else's, and with the
        show's phones on none picks by name: only a QR pairs (board Q410). */
-    const bool pairedNow = m_pairOf.contains(client) && m_spotterOf.value(client, kNoSpotter) != kNoSpotter;
-    if (pairedNow || (k != nullptr && k->spotterPhones()))
+    const bool pairedHere = m_pairOf.contains(client) && m_spotterOf.value(client, kNoSpotter) != kNoSpotter;
+    if (pairedHere || (k != nullptr && k->spotterPhones()))
     {
         m_last.remove(client);
         poll();
@@ -562,9 +589,10 @@ WebAccessSpotter::Result WebAccessSpotter::kill(const void *client)
     const quint32 id = spotterOf(client);
     if (k == nullptr || id == kNoSpotter || (k->spotterPhones() && !m_pairOf.contains(client)))
         return NoSpotter;
-    if (locked(client))
+    // Board Q443 A: paired by its QR is enough; picked by name needs the PIN.
+    if (!mayKill(client))
         return NeedPin;
-    k->killHazards(tr("the %1 phone").arg(k->spotterName(id)));
+    k->killHazards(k->phoneKillSource(id, locked(client)));
     m_holder.clear();
     m_armer.clear();
     poll();
@@ -633,6 +661,8 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
     o[QStringLiteral("beat")] = OutputRuleKeeper::kSpotterBeatMs;
     o[QStringLiteral("lease")] = OutputRuleKeeper::kSpotterLeaseMs;
     o[QStringLiteral("pin")] = locked(client);
+    // Board Q443 A: KILL works now (a paired phone before its PIN too).
+    o[QStringLiteral("kill")] = mayKill(client);
     const bool phones = k != nullptr && k->spotterPhones();
     const bool hasPin = m_doc->operateSettings() != nullptr && m_doc->operateSettings()->hasPin();
     o[QStringLiteral("phones")] = phones;

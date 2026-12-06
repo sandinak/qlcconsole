@@ -1195,7 +1195,9 @@ computer is on it, else every network. Pick the crew network and **Apply**:
   phone paired by its card (the spotter's or station's QR) that has given
   the right PIN during the show is still heard while the network waits --
   known by its card, never by its address -- and a phone already let in
-  stays in: no lockout takes a spotter's hold, arm or **KILL** away. When the crew
+  stays in: no lockout takes a spotter's hold, arm or **KILL** away. A
+  spotter's phone paired by its QR can **KILL** before it has given the PIN
+  at all, lockout or not (board Q443 A). When the crew
   network locks, the footer and Show Status say *Wrong PINs from the crew
   network* until it ends: if it is not your crew, change the PIN.
 
