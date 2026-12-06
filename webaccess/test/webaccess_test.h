@@ -229,6 +229,7 @@ private slots:
     /** Web access torn down, and a show closed, with phones beating on
      *  their own threads: joined cleanly, every hold and arm let go, no
      *  phone left that may kill. */
+    void aPhoneLosesItsHoldWhenTheSpottersChange();
     void tearDownWithPhonesTalkingIsClean();
     /** Safety re-review of 43b0e8d27, R3: after another show opens, a
      *  phone finds its spotter again by the exact name only -- "SL Pyro"

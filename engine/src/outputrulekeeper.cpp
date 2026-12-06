@@ -3322,7 +3322,12 @@ bool OutputRuleKeeper::setSpotterHeld(quint32 id, bool down, quint64 phone)
             return false;
         if (h.down)
         {
-            // A down said again: only the hold's lease, by the renewal's own rule.
+            /* A down said again: only the hold's lease, by the renewal's own
+               rule -- and from now on the beats of the phone that said it
+               (web access decided it holds: the one before was forgotten,
+               forgetPhoneOwners()), so no other phone keeps it alive. */
+            if (phone != 0)
+                h.holdPhone.store(phone, std::memory_order_seq_cst);
             renewSpotterHold(id);
             return h.held.load(std::memory_order_acquire);
         }
@@ -3344,6 +3349,20 @@ bool OutputRuleKeeper::setSpotterHeld(quint32 id, bool down, quint64 phone)
     applyHazardHold(hold, down);
     if (!down)
         h.lease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
+    else if (phone != 0)
+    {
+        /* The phone lifted on the network thread while this press was on
+           its way (phoneLetGoHold() takes the phone off first, then lets
+           go): that lift is the later word, so the hold is up again now,
+           not when the main thread next gets to it. */
+        std::atomic_thread_fence(std::memory_order_seq_cst);
+        if (h.holdPhone.load(std::memory_order_seq_cst) != phone)
+        {
+            h.held.store(false, std::memory_order_release);
+            h.lease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
+            finishPhoneWork();
+        }
+    }
     updateBurstClocks();
     return !down || h.held.load(std::memory_order_acquire);
 }
@@ -3462,6 +3481,9 @@ bool OutputRuleKeeper::setSpotterArmed(quint32 id, bool armed, quint64 phone)
     {
         if (h.armed.load(std::memory_order_acquire))
         {
+            // As a down said again: renewed, and the arm is this phone's now.
+            if (phone != 0)
+                h.armPhone.store(phone, std::memory_order_seq_cst);
             renewSpotterArm(id);
             return h.armed.load(std::memory_order_acquire);
         }
@@ -3469,6 +3491,17 @@ bool OutputRuleKeeper::setSpotterArmed(quint32 id, bool armed, quint64 phone)
         h.armPhone.store(phone, std::memory_order_seq_cst);
         h.armLease.store(FaderGate::nowMs() + kSpotterLeaseMs, std::memory_order_release);
         h.armed.store(true, std::memory_order_release);
+        /* A disarm from the phone on the network thread while this arm was
+           on its way (phoneDisarmHold() takes the phone off first): the
+           later word, so the arm is off again at once. */
+        std::atomic_thread_fence(std::memory_order_seq_cst);
+        if (phone != 0 && h.armPhone.load(std::memory_order_seq_cst) != phone)
+        {
+            h.armed.store(false, std::memory_order_release);
+            h.armLease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
+            finishPhoneWork();
+            return false;
+        }
         if (m_leaseTimer == nullptr)
         {
             m_leaseTimer = new QTimer(this);
@@ -3675,7 +3708,7 @@ void OutputRuleKeeper::phoneBeat(quint64 phone, bool down)
         if (h.holdPhone.load(std::memory_order_seq_cst) == phone)
         {
             if (!down)
-                phoneLetGoHold(i);
+                phoneLetGoHold(i, phone);
             else if (lease > FaderGate::kLeaseLapsed && now < lease)
                 h.lease.compare_exchange_strong(lease, now + kSpotterLeaseMs, std::memory_order_acq_rel);
         }
@@ -3692,7 +3725,7 @@ void OutputRuleKeeper::phoneLetGo(quint64 phone)
         return;
     for (int i = 1; i <= kMaxSpotters; ++i)
         if (m_holds[i].holdPhone.load(std::memory_order_seq_cst) == phone)
-            phoneLetGoHold(i);
+            phoneLetGoHold(i, phone);
 }
 
 void OutputRuleKeeper::phoneDisarm(quint64 phone)
@@ -3701,7 +3734,7 @@ void OutputRuleKeeper::phoneDisarm(quint64 phone)
         return;
     for (int i = 1; i <= kMaxSpotters; ++i)
         if (m_holds[i].armPhone.load(std::memory_order_seq_cst) == phone)
-            phoneDisarmHold(i);
+            phoneDisarmHold(i, phone);
 }
 
 void OutputRuleKeeper::phoneGone(quint64 phone)
@@ -3710,35 +3743,47 @@ void OutputRuleKeeper::phoneGone(quint64 phone)
     phoneDisarm(phone);
 }
 
-void OutputRuleKeeper::phoneLetGoHold(int hold)
+void OutputRuleKeeper::phoneLetGoHold(int hold, quint64 phone)
 {
     HoldLine &h = m_holds[hold];
+    /* Only while the hold is still this phone's, and it stops being so
+       first: a line the main thread has since reset or given to another
+       phone is left alone, and a press of this phone on its way through
+       the main thread sees it lifted (setSpotterHeld()). */
+    quint64 owner = phone;
+    if (!h.holdPhone.compare_exchange_strong(owner, 0, std::memory_order_seq_cst))
+        return;
     /* Up, then counted (safety re-review S-a: a step reached between the
        two sees it up or counted, never held with the new count): its gate
        shut from the next frame. The main thread logs it and works out the
        calls (finishPhoneWork()). */
     h.held.store(false, std::memory_order_release);
     h.letGoGen.fetch_add(1, std::memory_order_acq_rel);
-    if (!h.phoneLetGo.exchange(true, std::memory_order_acq_rel))
+    if (!h.phoneLetGo.exchange(true, std::memory_order_seq_cst))
         postPhoneWork();
 }
 
-void OutputRuleKeeper::phoneDisarmHold(int hold)
+void OutputRuleKeeper::phoneDisarmHold(int hold, quint64 phone)
 {
     HoldLine &h = m_holds[hold];
-    // Its gate shut now; what it let on is taken back on the main thread.
-    h.phoneDisarmed.store(true, std::memory_order_release);
+    // Only while the arm is still this phone's, and it stops being so first.
+    quint64 owner = phone;
+    if (!h.armPhone.compare_exchange_strong(owner, 0, std::memory_order_seq_cst))
+        return;
+    /* Its gate shut now, then the word for the main thread, which takes
+       back what it let on: never told before the arm is off. */
     h.armed.store(false, std::memory_order_release);
     h.armLease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
+    h.phoneDisarmed.store(true, std::memory_order_seq_cst);
     postPhoneWork();
 }
 
 void OutputRuleKeeper::postPhoneWork()
 {
-    if (m_phoneWorkPosted.exchange(true, std::memory_order_acq_rel))
+    if (m_phoneWorkPosted.exchange(true, std::memory_order_seq_cst))
         return;
     QMetaObject::invokeMethod(this, [this]() {
-        m_phoneWorkPosted.store(false, std::memory_order_release);
+        m_phoneWorkPosted.store(false, std::memory_order_seq_cst);
         finishPhoneWork();
     }, Qt::QueuedConnection);
 }
@@ -3749,7 +3794,7 @@ void OutputRuleKeeper::finishPhoneWork()
     for (int i = 1; i <= kMaxSpotters; ++i)
     {
         HoldLine &h = m_holds[i];
-        if (h.phoneLetGo.exchange(false, std::memory_order_acq_rel))
+        if (h.phoneLetGo.exchange(false, std::memory_order_seq_cst))
         {
             // As the phone's up on this thread: let go, the next press counts afresh.
             if (h.down)
@@ -3759,9 +3804,15 @@ void OutputRuleKeeper::finishPhoneWork()
                 any = true;
             }
         }
-        if (h.phoneDisarmed.exchange(false, std::memory_order_acq_rel))
+        if (h.phoneDisarmed.exchange(false, std::memory_order_seq_cst))
         {
-            h.armPhone.store(0, std::memory_order_seq_cst);
+            /* Off, unless armed since by another phone (it took the line
+               after this phone let it go). */
+            if (h.armPhone.load(std::memory_order_seq_cst) == 0)
+            {
+                h.armed.store(false, std::memory_order_release);
+                h.armLease.store(FaderGate::kLeaseLapsed, std::memory_order_release);
+            }
             takeBackArm(i);
             const QString line = tr("%1 disarmed").arg(holdName(i));
             logHazard(line.at(0).toUpper() + line.mid(1));
@@ -3770,6 +3821,15 @@ void OutputRuleKeeper::finishPhoneWork()
     }
     if (any)
         updateBurstClocks();
+}
+
+void OutputRuleKeeper::forgetPhoneOwners()
+{
+    for (int i = 1; i <= kMaxSpotters; ++i)
+    {
+        m_holds[i].holdPhone.store(0, std::memory_order_seq_cst);
+        m_holds[i].armPhone.store(0, std::memory_order_seq_cst);
+    }
 }
 
 bool OutputRuleKeeper::phoneKill(quint64 phone)

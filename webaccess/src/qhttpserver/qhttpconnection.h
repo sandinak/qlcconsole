@@ -117,7 +117,10 @@ private:
 public:
     /// The upgrade asked for is accepted (the answering thread said so):
     /// the request's bytes, kept unread, go to the WebSocket handshake.
-    void enableWebSocket();
+    /// False: no upgrade waits here (none asked, or it was cut).
+    bool enableWebSocket();
+    /// The server goes first (its destructor): nothing is told it from here.
+    void forgetServer() { m_server = nullptr; }
     void webSocketWrite(const QString &message);
 
 private Q_SLOTS:
@@ -127,6 +130,10 @@ private Q_SLOTS:
     void slotWebSocketPollTimeout();
 
 private:
+    /// The server hears once that this page's WebSocket is gone (closed,
+    /// or its handshake never finished), then this goes.
+    void tellClosed();
+
     QWebSocketServer *m_websocketServer;
     /** The request was refused for its size (413, not 400) */
     bool m_tooLarge = false;
@@ -138,6 +145,7 @@ private:
     bool m_isWebSocket;
     QTimer *m_pollTimer;
     bool m_dropped = false;
+    bool m_closeTold = false;
 };
 
 /// A page's WebSocket as the thread that answers it sees it (qlcconsole):

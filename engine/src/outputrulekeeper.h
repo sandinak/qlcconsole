@@ -827,6 +827,10 @@ public:
     /** Which phones may KILL, each with its spotter (the web layer says so
      *  on every change of who is there, unlocked and paired). Main thread. */
     void setPhoneKillers(const QHash<quint64, quint32> &phones);
+    /** No phone holds or arms any line from now (web access forgot who
+     *  does: the show's spotters changed). A hold or arm still down lapses
+     *  with its lease unless a phone presses or arms it again. Main thread. */
+    void forgetPhoneOwners();
     /** Spotter @p id's hold line (main thread; it never moves while the
      *  spotter stays in the show) */
     int spotterHoldLine(quint32 id) const { return holdOfSpotter(id); }
@@ -1473,8 +1477,8 @@ private:
     /** A phone's KILL taken on the network thread, finished (main thread) */
     void finishPhoneKill(quint32 spotter);
     /** phoneLetGo() / phoneDisarm() for hold @p hold, any thread */
-    void phoneLetGoHold(int hold);
-    void phoneDisarmHold(int hold);
+    void phoneLetGoHold(int hold, quint64 phone);
+    void phoneDisarmHold(int hold, quint64 phone);
     void postPhoneWork();
     /** The phones that may KILL from the network thread, each with its
      *  spotter (guarded by m_phoneMutex) */

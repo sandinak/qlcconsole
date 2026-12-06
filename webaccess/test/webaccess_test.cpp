@@ -35,6 +35,11 @@
 #include <chrono>
 #include <memory>
 #include <climits>
+#include <type_traits>
+#include <QMutex>
+#include <QSemaphore>
+#include <QThread>
+#include <QPointer>
 #if defined(Q_OS_UNIX)
 #include <time.h>
 #endif
@@ -4365,6 +4370,31 @@ void WebAccess_Test::aPhoneLiftActsWhileTheMainThreadIsBusy()
     QTRY_VERIFY(k->isSpotterHeld(sl));
     QTRY_VERIFY(k->holdLineOpenForTest(hold, false));
     phone.beat(false);
+    phone.close();
+}
+
+void WebAccess_Test::aPhoneLosesItsHoldWhenTheSpottersChange()
+{
+    /* The show's spotters change while a phone holds and arms (safety
+       review S2): every hold changes hands, so that phone's beats -- now
+       answered on the network thread -- keep neither alive; both lapse
+       with their lease. */
+    const quint32 sl = phoneHazardShow();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const int hold = k->spotterHoldLine(sl);
+    ThreadPhone phone(m_port);
+    QVERIFY(holdAndArm(phone, k, sl));
+    QTest::qWait(2 * OutputRuleKeeper::kSpotterBeatMs);
+    QVERIFY(k->holdLineOpenForTest(hold, false));
+    QVERIFY(k->addSpotter(QStringLiteral("SR pyro")) != OutputRuleKeeper::kNoSpotter);
+    // Still beating, finger down: the lease alone decides now.
+    GateWatch watch(k, hold);
+    QTest::qWait(OutputRuleKeeper::kSpotterLeaseMs + 4 * OutputRuleKeeper::kSpotterBeatMs);
+    watch.stop();
+    QVERIFY2(watch.holdShut() >= 0, "a phone the console no longer counts as the holder kept the hold alive");
+    QVERIFY2(watch.armShut() >= 0, "a phone the console no longer counts as the armer kept the arm alive");
+    QVERIFY(!k->isSpotterHeld(sl));
+    QVERIFY(!k->isSpotterArmed(sl));
     phone.close();
 }
 

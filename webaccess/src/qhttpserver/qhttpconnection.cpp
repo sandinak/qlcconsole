@@ -90,6 +90,8 @@ QHttpSocketConnection::~QHttpSocketConnection()
     // Its WebSocket's close, in what follows, is no news to anyone.
     if (m_webSocket != nullptr)
         m_webSocket->disconnect(this);
+    if (m_socket != nullptr)
+        m_socket->disconnect(this);
     if (m_pollTimer != nullptr)
         m_pollTimer->stop();
 
@@ -416,10 +418,10 @@ int QHttpSocketConnection::Body(http_parser *parser, const char *at, size_t leng
  * WebSocket methods
  *************************************************************************/
 
-void QHttpSocketConnection::enableWebSocket()
+bool QHttpSocketConnection::enableWebSocket()
 {
     if (!m_awaitingUpgrade || m_isWebSocket || m_socket == nullptr || m_dropped)
-        return;
+        return false;
     m_awaitingUpgrade = false;
     m_isWebSocket = true;
 
@@ -429,7 +431,31 @@ void QHttpSocketConnection::enableWebSocket()
     m_socket->rollbackTransaction();
     connect(m_websocketServer, SIGNAL(newConnection()),
             this, SLOT(slotWebSocketNewConnection()));
-    m_websocketServer->handleConnection(m_socket);
+    /* A handshake that never finishes (refused, timed out, the page gone
+       first): the answering side still holds a page for this id, told
+       it is gone all the same. Once upgraded, the WebSocket says so. */
+    QTcpSocket *socket = m_socket.data();
+    connect(socket, &QAbstractSocket::disconnected, this, [this]() {
+        if (m_webSocket == nullptr)
+            tellClosed();
+    });
+    connect(socket, &QObject::destroyed, this, [this]() {
+        if (m_webSocket == nullptr)
+            tellClosed();
+    });
+    m_websocketServer->handleConnection(socket);
+    return true;
+}
+
+void QHttpSocketConnection::tellClosed()
+{
+    if (m_closeTold)
+        return;
+    m_closeTold = true;
+    if (m_server != nullptr)
+        m_server->webSocketClosed(this);
+    // Gone here, on its own thread; the answering side lets go of its id.
+    deleteLater();
 }
 
 void QHttpSocketConnection::slotWebSocketNewConnection()
@@ -468,10 +494,7 @@ void QHttpSocketConnection::slotWebSocketDisconnected()
     if (m_webSocket != nullptr)
         m_webSocket->disconnect(this);
 
-    if (m_server != nullptr)
-        m_server->webSocketClosed(this);
-    // Gone here, on its own thread; the answering side lets go of its id.
-    deleteLater();
+    tellClosed();
 }
 
 void QHttpSocketConnection::slotWebSocketTextMessage(const QString &message)

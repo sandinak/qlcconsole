@@ -122,6 +122,7 @@ QHttpServer::~QHttpServer()
         if (c.isNull())
             continue;
         c->disconnect(this);
+        c->forgetServer();
         if (c->isWebSocket() && m_gone)
             m_gone(c->id());
         delete c.data();
@@ -292,8 +293,11 @@ void QHttpServer::deliver(quint64 connection, const QByteArray &bytes, bool last
 
 void QHttpServer::upgrade(quint64 connection)
 {
-    if (QHttpSocketConnection *conn = find(connection))
-        conn->enableWebSocket();
+    /* No upgrade waits on that connection (it closed first, or never
+       asked for one): the page the answering side made for it is gone. */
+    QHttpSocketConnection *conn = find(connection);
+    if (conn == nullptr || !conn->enableWebSocket())
+        Q_EMIT webSocketConnectionClose(connection);
 }
 
 void QHttpServer::webSocketWrite(quint64 connection, const QString &message)

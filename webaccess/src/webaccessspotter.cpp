@@ -80,6 +80,8 @@ WebAccessSpotter::WebAccessSpotter(Doc *doc, QObject *parent)
     connect(m_doc, &Doc::cleared, this, [this]() {
         m_holder.clear();
         m_armer.clear();
+        if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+            k->forgetPhoneOwners();
         for (auto it = m_spotterOf.begin(); it != m_spotterOf.end(); ++it)
         {
             m_mustLift.insert(it.key());
@@ -451,6 +453,9 @@ void WebAccessSpotter::syncSpotters()
         m_spotters = now;
         m_holder.clear();
         m_armer.clear();
+        // The keeper's record too: no phone's beats keep a hold or arm alive.
+        if (k != nullptr)
+            k->forgetPhoneOwners();
         if (had)
             for (auto it = m_spotterOf.constBegin(); it != m_spotterOf.constEnd(); ++it)
                 m_mustLift.insert(it.key());

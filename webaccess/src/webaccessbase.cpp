@@ -187,9 +187,11 @@ void WebAccessBase::slotNetWebSocketText(quint64 connection, QString data, int f
     // A page let go of here (dropped) is no longer heard.
     if (conn == nullptr || conn->isDropped())
         return;
+    // Saved and put back: a handler that runs a nested loop hears others meanwhile.
+    const int outer = m_phoneFast;
     m_phoneFast = fast;
     slotHandleWebSocketRequest(conn, data);
-    m_phoneFast = 0;
+    m_phoneFast = outer;
 }
 
 void WebAccessBase::slotNetWebSocketClose(quint64 connection)
