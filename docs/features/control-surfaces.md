@@ -1110,9 +1110,10 @@ native mode; patch it on that channel with the profile **PreSonus FaderPort
   have lamps and follow [the lamp rule](#what-a-controls-light-says); the
   other keys are free to assign. The map draws the board; every key is on it.
 - **Shift guards the stop.** **Stop** sits where a hand lands by accident,
-  so on this board the emergency stop is **Shift+Stop**: Stop alone does
-  nothing (its lamp stays dim) and the footer says *FaderPort: Shift+Stop
-  stops.* for a moment. After a stop, the GO that releases it is
+  so on this board the emergency stop is **Shift+Stop**: Stop alone is
+  only an ordinary stop (it releases the running cue lists; its lamp stays
+  dim, rule 10), and with nothing running the footer says *FaderPort:
+  Shift+Stop stops.* for a moment. After a stop, the GO that releases it is
   **Shift+Play** too: a bare **Play** does not release a stop (the footer
   says so); with no stop active **Play** is GO as ever. **Rewind** (Back)
   is never guarded. The keyboard's, the footer's and every other stop stay
@@ -1485,8 +1486,8 @@ to **F8** do the P1-M's jobs, and the V-Pots turn the Build selection (preset
   picks up when it starts within 10 % of the master
   ([above](#a-fader-is-picked-up-before-it-follows)). Fader 8 is only group 8.
 - **The stop is Shift + STOP**, never one key. **SHIFT** is a real key on
-  this board. **STOP** alone does nothing and the footer says *X-Touch:
-  Shift+Stop stops.* After a stop the GO that releases it is **Shift + PLAY**;
+  this board. **STOP** alone only releases the running cue lists (rule 10)
+  and, with nothing running, the footer says *X-Touch: Shift+Stop stops.* After a stop the GO that releases it is **Shift + PLAY**;
   a bare **PLAY** does not release a stop (the footer says so). **Stop needs
   Shift** is on by default for this board and is its own setting in
   **Connections ▸ Devices** on its universe, as the FaderPort 2's. **SHIFT**
@@ -1621,7 +1622,8 @@ knobs.
 - **This computer's jobs**: **GO** and **BACK** are GO and Back, **X10 +
   X9** together are STOP and the **GM** fader is the Grand Master.
 - **The stop** takes two keys: press **X10** and **X9** together, either
-  first. **X10** alone does nothing and the footer says *MaizeDMX: X10 + X9
+  first. **X10** alone is only an ordinary stop (it releases the running cue
+  lists, rule 10) and, with nothing running, the footer says *MaizeDMX: X10 + X9
   stops.*; **X9** alone is the Move page (it switches when you let it go, so
   a press that becomes the stop never switches the page). After a stop, one
   press of **GO** releases it. A STOP you learn on another key is refused
@@ -3208,8 +3210,9 @@ Unplug the board first if it is plugged in.
    while your hand is on it.
 9. Press **PLAY**, then **REW**. *Expect:* GO fires the Run tab's list, Back
    steps back. **PLAY** is lit.
-10. Press **STOP** alone. *Expect:* nothing stops; the footer says *X-Touch:
-    Shift+Stop stops.*
+10. With nothing running, press **STOP** alone. *Expect:* nothing stops; the
+    footer says *X-Touch: Shift+Stop stops.* (With a cue list running it is
+    released instead: rule 10, board Q397.)
 11. Hold **SHIFT** and press **STOP**. *Expect:* ALL OFF (the footer says *held:
     emergency stop*); **STOP** is lit.
 12. Press **PLAY** alone. *Expect:* the show does not restart; the footer says

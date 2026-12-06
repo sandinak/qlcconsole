@@ -468,7 +468,7 @@ the Show Tree and Run tabs are.
 **Window** lists the view's tabs in their order, numbered as you see them:
 ⇧⌘1 is the first tab on screen, ⇧⌘2 the next, and so on (⇧⌘0 the tenth).
 Change the view and the numbers follow it; in the qlcconsole view
-Connections is ⇧⌘1, the Show Tree ⇧⌘5 and Run ⇧⌘8, in Classic QLC+
+Connections is ⇧⌘1, the Show Tree ⇧⌘4 and Run ⇧⌘7, in Classic QLC+
 Fixtures is ⇧⌘1. The tabs the view hides are listed after them, with no
 shortcut. Shift-click
 a tab to break it out into its own window; Window brings it back.
@@ -570,9 +570,10 @@ needs an address until the end.
    fixtures you have or will hire, with no address yet. They're real
    fixtures — you can place, group and program them; they just don't send
    DMX. ([Inventory](fixture-manager.md#inventory-design-the-rig-before-patching))
-2. **Build the rig.** Lighting Studio → **Add**: trusses, towers,
-   platforms and steps, pipes and stands, hangers, scenery (cyc, drapes,
-   walls), fountains. Double-click any of them for its editor.
+2. **Build the rig.** Lighting Studio → **Add**: trusses, platforms,
+   steps, boxes, scenery (cyc, drapes, walls), fountains. Towers, booms,
+   electrics and stands are on the plot's right-click ▸ **Add Here**.
+   Double-click any of them for its editor.
    ([Stage structures](lighting-studio.md#stage-structures))
 3. **Put the fixtures on it.** Drag them from the **Inventory** panel onto
    a truss, tower or deck — they mount where you drop them. To move a
@@ -597,19 +598,19 @@ needs an address until the end.
    the node's port. For a node not heard yet, right-click
    the interface ▸ **Add a Target on This Interface…**. Select a universe
    to see what it's sending.
-8. **Group the fixtures** for effects and looks: select on the plot →
-   **Create Fixture Group from Selection**, or lay a group out from the
+8. **Group the fixtures** for effects and looks: select on the plot → right-click ▸
+   **Selection ▸ Create Fixture Group from Selection…**, or lay a group out from the
    stage. ([Groups](fixture-manager.md#creating-a-group))
 9. **Mark the places that matter** — marks, a drum kit, a performer — as
    **Stage Targets**, so moving heads aim at them.
    ([Stage Targets](stage-targets.md))
 10. **Build looks.** In the Show Tree, make palettes in the Library
     (colour, dimmer, aim, effects…) and drag groups and palettes onto a
-    cue's layers; scenes and collections are made in the Everything view's
-    Build tab, or by the cues themselves.
+    cue's layers; scenes and collections are made in the Build tab, which only the
+    Everything view shows (**View ▸ Workspace**), or by the cues themselves.
     ([Show Tree](show-tree.md), [Build Tab](build.md))
-11. **Check the footer** says **Ready**, then run it from Virtual Console,
-    Simple Desk or Shows.
+11. **Check the footer** says **Ready**, then run it from the **Run** tab
+    (⇧⌘7 in the qlcconsole view), or from Virtual Console or Shows.
 
 ## Workflow 2 — the patch comes first
 
@@ -708,6 +709,9 @@ Steps, towers and booms usually come in sets that should all be the same:
 
 ## Running the show
 
+- **The Run tab** (⇧⌘7 in the qlcconsole view, ⇧⌘0 in Everything) is
+  where a show is played: the cue list, GO and Back, and nothing that
+  edits ([The Run tab](show-tree.md#the-run-tab)).
 - **Operate** (⌘F12, or the top bar's **Design | Operate** switch) — the show runs; editing that would disturb it is
   locked, including programmer faders on the Virtual Console and the Shows
   timeline. The Grand Master still works. GO works in Design too, for

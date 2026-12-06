@@ -119,8 +119,9 @@ the groups and palettes you just made.
 Why: a song's cues are easier to run and to change when they are numbered
 by section and track from one to the next.
 
-1. One cue list per song; a leading number in its name numbers its cues
-   (`01-Opener` gives 1.0.0, 1.0.1…).
+1. One cue list for the whole show; each song is a **section** of it,
+   numbered by the show's numbering scheme
+   ([Songs and sections](show-tree.md#songs-and-sections)).
 2. Add the cues in order, each changing only what changes
    ([Tracking](show-tree.md#tracking)).
 3. Give each cue its fade, and a follow where one cue should run on from
@@ -136,7 +137,7 @@ by section and track from one to the next.
 Why: some moments (a stab, a blackout, a crowd wash) happen when they
 happen; a hit is a look you fire by hand.
 
-1. Right-click a cue ▸ **+ Hit for This Cue** (or a list, or **+ Hit for
+1. Right-click a cue ▸ **New ▸ + Hit for This Cue** (or a list, or **+ Hit for
    everywhere**): where a hit lives is when it can fire
    ([Hits](show-tree.md#hits-busking)).
 2. Build it as you build a cue: groups and palettes onto its page.

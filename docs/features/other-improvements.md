@@ -10,7 +10,7 @@ Every tab is in **Window**. The tabs the [workspace view](getting-started.md#vie
 shows come first, in its order, numbered as they are on screen: ⇧⌘1 is
 the first tab, ⇧⌘0 the tenth. In the qlcconsole view that is ⇧⌘1
 Connections, ⇧⌘2 Fixtures, ⇧⌘3 Lighting Studio, ⇧⌘4 Show
-Tree, ⇧⌘5 Virtual Console, ⇧⌘6 Simple Desk, ⇧⌘7 Run; in
+Tree, ⇧⌘5 Shows (labelled Timeline), ⇧⌘6 Virtual Console, ⇧⌘7 Run; in
 Classic QLC+, ⇧⌘1 Fixtures … ⇧⌘6 Inputs/Outputs. They renumber when the
 view changes. The tabs the view hides follow, with no shortcut.
 Choosing one brings it forward — its
