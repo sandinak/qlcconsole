@@ -2983,6 +2983,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         pane->setWidgetResizable(true);
         pane->setFrameShape(QFrame::NoFrame);
         pane->setWidget(m_pages);
+        pane->setMinimumHeight(240);        // short, never a sliver
         vsplit->insertWidget(0, pane);
     }
     vsplit->setStretchFactor(0, 3);
