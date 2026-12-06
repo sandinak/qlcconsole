@@ -39,10 +39,10 @@ class Doc;
 /**
  * Control ▸ Control Surfaces… (board Q417 A, refined 2026-12-04: the one home of
  * everything a board does), like Logic Pro's Control Surfaces ▸ Setup. Five
- * tabs: Boards (pick a board on the left, as the footer's Surfaces chip
- * shows it on the right: its layout, Set Up, Remove, Never for This Board,
- * then its map with the jobs, Lamp Test, Board Log and pages; boards found,
- * connected or not), Control Map (the one table of what each control fires,
+ * tabs: Boards (one list of the boards found, connected or not; under it
+ * the board picked: its layout and Set Up, where it is patched, its jobs in
+ * this show and on this computer, Remove and Never Set Up by Itself, then
+ * its map with the jobs, Lamp Test, Board Log and pages), Control Map (the one table of what each control fires,
  * with Emergency Stop… and the encoder bank: it moved here from Connections
  * 2026-12-04), Triggers and Jobs (the status of the Control Map, emergency stop,
  * encoder bank, Virtual Console inputs, speed masters, Grand Master, who has

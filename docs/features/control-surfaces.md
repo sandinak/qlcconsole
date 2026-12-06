@@ -374,48 +374,56 @@ from **Controller Test…** in Quick focus's setup, and from the **Set up
 APC40 on this computer?** window. The window is not modal: the Run tab stays usable.
 It remembers its tab.
 
-- **Boards.** Pick a board in the list on the left (plugged in or not);
-  what it does is on the right, the same view the footer's Surfaces chip
-  opens. The list says each board's name and its status in words
-  (**Connected**, **Not Connected**, **Connected, Not Set Up**,
-  **Connected, Never Set Up by Itself**; a warning sign and the reason when
-  a DAW may drive it too; never colour alone). On the right: the **Layout**
-  it has in a menu (the default is marked **(Default)**) and three buttons.
-  **Set Up** gives a board the layout picked (a board already set up with
-  that layout has its set-up sent to it again); it is off for a board that
-  is not plugged in. **Remove** takes an unplugged board out of the show
-  (Undo is offered); it is off while the board is plugged in. **Never for
-  This Board** keeps this computer from setting the board up by itself; the
-  button then says **Allow Set-Up by Itself**. **Set Up** still works for a
-  board marked Never. Under them is the board's map, which shrinks to the window
-  (the page never scrolls sideways), with its jobs (click a
-  control for its menu), **Lamp Test…**, **Board
-  Log…**, its pages and the *Press or move any control* line. A board that
-  is not set up yet, or has no drawing, says so there. The game
-  controllers are listed after the boards: see
-  [Game controllers](#game-controllers) below.
+- **Boards.** One list of the boards and game controllers this computer
+  or this show knows, plugged in or not, each once. Its columns: **Board**
+  (the short name; hover it for the serial number or Bluetooth address),
+  **Status** (**Connected** or **Not connected**; a warning sign and the
+  reason, in the tooltip and on the page, when a DAW may drive it too:
+  never colour alone), **Patched to** (**Universe 3**, or **Not patched**
+  for a board plugged in and not set up yet; hover it for the plugin, port
+  and profile) and **Jobs** (*3 in this show · 1 on this computer*, or
+  **None**; hover it for what they are). Pick a line: the board's page is
+  under the list. It says the board's name and status once, then one row a
+  fact, each with its own action:
+  - **Layout:** the menu of layouts that fit it (the default is marked
+    **(Default)**) and **Set Up**, which gives the board the layout picked
+    (a board already set up with that layout has its set-up sent to it
+    again; one not patched yet is patched with it). When Set Up is off, the
+    reason is beside it (*Plug it in to set it up.*). **Set Up** still
+    works for a board marked Never Set Up by Itself.
+  - **Patched to:** its universe. A board that is not connected, or whose
+    profile this computer does not have, has **Patch It…**: Connections, on
+    that universe's input (plug the board in and it takes its patch back by
+    itself, or patch the universe to the port it is on).
+  - **In this show:** what the show's Control Map has on it (*1 trigger,
+    the Encoder bank*, or *nothing mapped*), with links to the **Control
+    Map** and **Triggers and Jobs** tabs. A board with no map to show (not
+    connected, or no drawing of it) lists each trigger: the control, what
+    it fires and how.
+  - **On this computer:** its desk roles (or *no desk roles*), with a link
+    to **Desk Roles**. A board with no drawing whose profile names its own
+    GO, Back and Grand Master has **Use Its Desk Roles…** here.
+  - Under them, two small text buttons. **Remove from Show** takes an
+    unplugged board out of the show (Undo is offered); it is off while the
+    board is plugged in. **Never Set Up by Itself** keeps this computer
+    from setting the board up when it is plugged in; it then says **Set Up
+    by Itself Again**.
+
+  Under the page is the board's map, which shrinks to the window (the page
+  never scrolls sideways), with its jobs (click a control for its menu),
+  **Lamp Test…**, **Board Log…**, its pages and the *Press or move any
+  control* line. A board that is not set up yet, not connected, or has no
+  drawing says so there.
 
   The list has every board the **show** has, not only the ones this
   computer sees: a board patched on another computer and not here, or one
-  patched with a profile that has no drawing, is a row too (**In This
-  Show, Not Connected**). Its page says what the show maps on it (its
-  triggers, one line each: the control, what it fires and how) and this
-  computer's desk roles on it, and **Patch It…** opens Connections on its
-  universe's input: plug the board in (it takes its patch back by itself),
-  or patch the universe to the port it is on.
-
-  Above the list, **What's configured** is the overview: one line a board,
-  with its name, whether it is **Connected**, how it is **Patched** (input
-  plugin, port, universe, profile), the **Show's Jobs** (its triggers, the
-  Encoder bank, a page set), **This Computer's Jobs** (its desk roles; a
-  game controller's jobs) and its **Status** (**OK**, **Check**, **Not
-  Connected**, **Not Set Up**, **Profile Missing**). Pick a line to see its
-  board below. Its last column is the fix: **Set Up** for a board plugged
-  in and not set up, **Patch It…** for one not connected or with a profile
-  this computer does not have. The footer's warnings land here too: the
-  readiness line *MIDI device 'APC40 mkII' not connected — universe 3*
-  has **Show in Control Surfaces…** in its details, and a click on a red
-  Surfaces chip opens the missing board's row.
+  patched with a profile that has no drawing, is a line too (**Not
+  connected**, **Patched to** its universe). The footer's warnings land
+  here: the readiness line *MIDI device 'APC40 mkII' not connected —
+  universe 3* has **Show in Control Surfaces…** in its details, and a click
+  on a red Surfaces chip opens the missing board's line. The game
+  controllers are listed after the boards: see
+  [Game controllers](#game-controllers) below.
 - **Control Map.** The one table of what each control fires (a scene, an
   effect, a cue list, a cue or a hit), with its **Works** place, mode and
   light, **Remove Trigger**, **Emergency Stop…** and the Encoder bank. It
@@ -448,16 +456,16 @@ Connections ▸ Devices has no Control Map row.
 ### Game controllers
 
 Game controllers (an Xbox pad, a DualSense or DualShock 4, a Steam Deck
-used as a pad) are rows of the **Boards** list too, after the boards: each
-one connected (*Game Controller, Connected*), and each one this computer
-keeps jobs for that is switched off or unplugged (*Game Controller, Not
-Connected*). Two of one model are named apart by the end of their
+used as a pad) are lines of the **Boards** list too, after the boards,
+**Patched to** *Game controller*: each one connected (**Connected**), and
+each one this computer keeps jobs for that is switched off or unplugged
+(**Not connected**). Two of one model are named apart by the end of their
 Bluetooth address or their USB port. Everything a pad does is set here;
 Connections keeps only its patch (the universe and input slot it is on).
 
-A controller's page holds:
+A controller's page is laid out as a board's: its name and status, then:
 
-- **Jobs**: **Run cues**, **Follow spot** and **Focus**, ticked for what
+- **Jobs on this computer**: **Run cues**, **Follow spot** and **Focus**, ticked for what
   this controller is for on this computer (saved with the computer, not the
   show; all three until you change them). One pad can run cues while
   another focuses the venue. The emergency stop (both bumpers and both
@@ -466,7 +474,7 @@ A controller's page holds:
 - **Known as**: how it is told from another of its model (its Bluetooth
   address, its USB port, or *by name only* when neither is known: two such
   pads share their jobs).
-- **Test This Controller** (connected only): the live picture of the pad,
+- **Test:** **Test This Controller** (connected only): the live picture of the pad,
   every input it sends, its **Sticks** and **Centre Sticks**, **Check
   Mapping**, **Copy** and **Save…**, under the page (see
   [Controller test](lighting-studio.md#controller-test)). The test takes

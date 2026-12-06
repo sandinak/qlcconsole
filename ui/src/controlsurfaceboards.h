@@ -32,7 +32,6 @@ class Doc;
 class QCheckBox;
 class QComboBox;
 class QGridLayout;
-class QListWidget;
 class QTableWidget;
 class QStackedWidget;
 class QVBoxLayout;
@@ -47,26 +46,37 @@ class QPushButton;
  * The Boards tab of Control ▸ Control Surfaces…: every control surface this
  * computer has found, connected or not -- the boards the show has patched
  * (plugged in or not), and the known boards that are plugged in with no
- * universe yet. Pick a board in the list on the left (its name and its status
- * in words: Connected, Not Connected, Not Set Up, with a warning sign when a
- * DAW may drive it too -- never colour alone); on the right is what it does,
- * as the footer chip shows it: its layout (a menu of the layouts that fit,
- * the default marked "(Default)") and its buttons Set Up, Remove (an
- * unplugged board), Never for This Board, then the detail widget the window
- * gives it (the board's map, with its jobs, Lamp Test, Board Log and
- * pages). It keeps nothing of its own: SurfaceAutoPatch does each act, and
- * the rows are read again whenever a board comes or goes.
+ * universe yet -- then the game controllers. One table lists them, once
+ * each (his bench, build aae500e0c: "I don't understand this layout"): the
+ * board's short name (its serial or address in the tooltip), Connected or
+ * Not connected, the universe it is patched to, and how many jobs the show
+ * and this computer give it. Never colour alone: a warning is a sign and
+ * words.
+ *
+ * Under the table is the page of the board picked: its name and status
+ * once, then one aligned row a fact, each with its own action -- Layout
+ * (the menu of layouts that fit, the default marked "(Default)", Set Up,
+ * and why Set Up is off when it is), Patched to (Patch It… where the fix
+ * is in Connections), In this show (what the Control Map has on it, with
+ * links to the Control Map and Triggers and Jobs tabs), On this computer
+ * (its desk roles, a link to Desk Roles, Use Its Desk Roles… where its
+ * profile offers them) -- and the secondary acts as small text buttons:
+ * Remove (an unplugged board; Undo is offered) and Never Set Up by Itself.
+ * Under the page is the detail widget the window gives it (the board's map,
+ * with its jobs, Lamp Test, Board Log and pages). It keeps nothing of its
+ * own: SurfaceAutoPatch does each act, and the rows are read again whenever
+ * a board comes or goes.
  *
  * Game controllers are listed after the boards (board Q417 A: every
  * control-surface setting is here; Connections keeps the patch): each one
  * connected, and each one this computer keeps jobs for that is not. A
- * controller's page holds its jobs on this computer (ControllerJobs: Run
- * cues, Follow spot, Focus) and, connected, Test This Controller: the
- * live picture, every input, the sticks and Check Mapping
- * (ControllerTestPanel) under it. The test takes the pad (the runner is
- * disarmed, as the Controller Test window did), so only that button, or
- * ControlSurfacesWindow::openController(), starts it; any other row, tab or
- * closing the window ends it.
+ * controller's page is laid out the same way: its jobs on this computer
+ * (ControllerJobs: Run cues, Follow spot, Focus), how it is known and,
+ * connected, Test This Controller: the live picture, every input, the
+ * sticks and Check Mapping (ControllerTestPanel) under it. The test takes
+ * the pad (the runner is disarmed, as the Controller Test window did), so
+ * only that button, or ControlSurfacesWindow::openController(), starts it;
+ * any other row, tab or closing the window ends it.
  */
 class QLC_UI_EXPORT ControlSurfaceBoards final : public QWidget
 {
@@ -93,10 +103,11 @@ public:
         QString identity;              ///< a game controller's (ControllerJobs)
         quint32 line = UINT_MAX;       ///< a connected game controller's input line on its plugin
         bool inShowOnly = false;       ///< listed for what the show has on it (no layout drawn for it)
-        QString patch;                 ///< how it is patched, in words: "MIDI · APC40 mkII · universe 3 · Akai APC40 mkII"
+        QString patch;                 ///< how it is patched, in full (the tooltip): "MIDI · APC40 mkII · universe 3 · Akai APC40 mkII"
         QString showJobs;              ///< what this show gives it: "12 triggers, the Encoder bank"
         QString computerJobs;          ///< what this computer gives it: desk roles, a controller's jobs
-        QString state;                 ///< the overview's word: OK, Check, Not Connected, Not Set Up, Profile Missing
+        int showJobCount = 0;          ///< how many: each trigger, the Encoder bank, a page set
+        int computerJobCount = 0;      ///< how many: each desk role, each of a controller's jobs
         bool profileMissing = false;   ///< its profile is not installed on this computer
         QStringList mapped;            ///< the show's Control Map entries on it, one line each
     };
@@ -106,19 +117,35 @@ public:
      *  this computer sees. */
     static QList<Board> boardsOf(Doc *doc);
     /** What the show gives @p universe's board (its triggers, the Encoder
-     *  bank, a page set for @p profile), in words; empty: nothing. */
-    static QString showJobsOf(Doc *doc, quint32 universe, const QString &profile);
-    /** What this computer gives @p universe's board (its desk roles). */
-    static QString computerJobsOf(Doc *doc, quint32 universe);
+     *  bank, a page set for @p profile), in words; empty: nothing. How many
+     *  in @p count when given. */
+    static QString showJobsOf(Doc *doc, quint32 universe, const QString &profile, int *count = nullptr);
+    /** What this computer gives @p universe's board (its desk roles); how many in @p count. */
+    static QString computerJobsOf(Doc *doc, quint32 universe, int *count = nullptr);
+    /** A board's name as the list says it: @p name less a trailing serial
+     *  or address in brackets ("DualSense Wireless Controller (4C:B9:…)"). */
+    static QString shortName(const QString &name);
+    /** The table's words for @p b: "Connected" / "Not connected"; "Universe
+     *  1" / "Not patched"; "3 in this show · 1 on this computer" / "None". */
+    static QString statusText(const Board &b);
+    static QString patchedText(const Board &b);
+    static QString jobsText(const Board &b);
     /** The show's Control Map entries on @p universe: "Clip 1,1: Warm wash (Toggle)". */
     static QStringList mappedOf(Doc *doc, quint32 universe);
 
     int rowCount() const { return int(m_rows.size()); }
     Board board(int row) const { return m_rows.at(row).board; }
+    /** The page's heading: the board's name, and its status in words. */
     QLabel *nameLabel(int row) const { return m_rows.at(row).name; }
     QLabel *statusLabel(int row) const { return m_rows.at(row).status; }
     QComboBox *layoutBox(int row) const { return m_rows.at(row).layout; }
     QPushButton *setUpButton(int row) const { return m_rows.at(row).setUp; }
+    /** Why Set Up is off, beside it (hidden while it is on). */
+    QLabel *setUpReason(int row) const { return m_rows.at(row).setUpWhy; }
+    /** Patched to: "Universe 3", "Not patched". */
+    QLabel *patchedLabel(int row) const { return m_rows.at(row).patched; }
+    /** On this computer: its desk roles, and the link to Desk Roles. */
+    QLabel *computerLabel(int row) const { return m_rows.at(row).computer; }
     QPushButton *removeButton(int row) const { return m_rows.at(row).remove; }
     QPushButton *neverButton(int row) const { return m_rows.at(row).never; }
     /** "Use Its Desk Roles…" on a patched board with no drawing whose
@@ -132,17 +159,18 @@ public:
      *  is locked. Never in Operate. Returns how many were learned. */
     static int useTypeRoles(Doc *doc, quint32 universe, QWidget *parent, QStringList *notes = nullptr);
     QLabel *emptyLine() const { return m_empty; }
-    /** What's configured: one line per board (name, connected, patch, the
-     *  show's jobs, this computer's, its status, the fix); a line picks its row. */
-    QTableWidget *overview() const { return m_overview; }
-    enum OverviewColumn { OverviewBoard, OverviewConnected, OverviewPatch, OverviewShowJobs,
-                          OverviewComputerJobs, OverviewStatus, OverviewFix, OverviewColumns };
-    /** Patch It… on @p row's page (a board not connected); null otherwise. */
+    /** The one list: a line a board, then a line a game controller. */
+    QTableWidget *list() const { return m_list; }
+    enum Column { BoardColumn, StatusColumn, PatchedColumn, JobsColumn, Columns };
+    /** Patch It… on @p row's page (a board not connected, or with a
+     *  profile this computer does not have); null otherwise. */
     QPushButton *patchButton(int row) const { return m_rows.at(row).patch; }
-    /** "What the show maps on it" on @p row's page (a board with no map drawn); null otherwise. */
+    /** In this show on @p row's page: what the show maps on it, with links
+     *  to the Control Map and Triggers and Jobs; null on a board with no
+     *  universe and on a game controller's. */
     QLabel *mappedLabel(int row) const { return m_rows.at(row).mapped; }
-    /** The list of boards on the left. */
-    QListWidget *list() const { return m_list; }
+    /** Pick the board of @p row (the list and its page). */
+    void setCurrentRow(int row);
     /** The board picked (-1: none). */
     int currentRow() const;
     /** Pick the board of @p universe; false when no row has it. */
@@ -183,6 +211,8 @@ signals:
     void controllerSelected(bool plugged);
     /** Patch It…: Connections, on @p universe's input (where the fix is). */
     void patchRequested(quint32 universe);
+    /** A link on a page: the window's tab @p tab (ControlSurfacesWindow::Tab). */
+    void tabRequested(int tab);
 
 public slots:
     /** Read the boards again. */
@@ -197,6 +227,9 @@ private:
         QLabel *status = nullptr;
         QComboBox *layout = nullptr;
         QPushButton *setUp = nullptr;
+        QLabel *setUpWhy = nullptr;
+        QLabel *patched = nullptr;
+        QLabel *computer = nullptr;
         QPushButton *remove = nullptr;
         QPushButton *never = nullptr;
         QPushButton *typeRoles = nullptr;
@@ -206,10 +239,14 @@ private:
         QPushButton *patch = nullptr;
         QLabel *mapped = nullptr;
     };
-    /** The overview's lines, from m_rows. */
-    void fillOverview();
-    /** Its rows as tall as their words, the table as tall as its rows. */
-    void fitOverview();
+    /** The list's lines, from m_rows. */
+    void fillList();
+    /** The list as tall as its lines (a few; more scroll). */
+    void fitList();
+    /** The heading of a page: its name and its status, once. */
+    void buildHeading(Row &r, QGridLayout *grid, const QString &tip);
+    /** A board's page: its rows of facts and their acts. */
+    void buildBoardPage(Row &r, int index);
     /** A game controller's page: its jobs, how it is told apart, its test. */
     void buildPadPage(Row &r);
     void refreshJobs();
@@ -220,20 +257,17 @@ private:
     void announce();
 
     Doc *m_doc;
-    QListWidget *m_list = nullptr;
+    QTableWidget *m_list = nullptr;
     QStackedWidget *m_stack = nullptr;
     QVBoxLayout *m_right = nullptr;
     QWidget *m_detail = nullptr;
     QWidget *m_body = nullptr;
     QLabel *m_empty;
-    QWidget *m_overviewBox = nullptr;
-    QTableWidget *m_overview = nullptr;
     QList<Row> m_rows;
     QWidget *m_testBox = nullptr;           ///< under the pages: the test, while one is on
     QPointer<QWidget> m_test;               ///< a ControllerTestPanel (QPointer of the whole type only in the .cpp)
     QString m_testKey;                      ///< the row it tests (keyOf() in the .cpp)
     bool m_queued = false;
-    bool m_syncing = false;                 ///< the list and the overview are being matched
 };
 
 /** @} */

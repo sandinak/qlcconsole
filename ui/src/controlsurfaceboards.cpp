@@ -20,7 +20,7 @@
 #include <QGridLayout>
 #include <QSignalBlocker>
 #include <QHBoxLayout>
-#include <QListWidget>
+#include <QRegularExpression>
 #include <QStackedWidget>
 #include <QTableWidget>
 #include <QHeaderView>
@@ -128,17 +128,13 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
         b.declined = SurfaceAutoPatch::isDeclined(b.device);
         layoutsOf(b);
         b.status = tr("Connected");
-        b.state = tr("OK");
         const QString daw = ss != nullptr ? ss->dawWarning(u) : QString();
         if (!daw.isEmpty())
         {
             b.warns = true;
             b.status = tr("Connected. Check: %1").arg(daw);
-            b.state = tr("Check");
         }
         b.profileMissing = !b.current.isEmpty() && iom->profile(b.current) == nullptr;
-        if (b.profileMissing)
-            b.state = tr("Profile Missing");
         out << b;
     }
     /* A board with no drawing whose profile names this computer's roles (the
@@ -165,7 +161,7 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
             b.name = shortNameOf(b.current, b.device);
             b.declined = SurfaceAutoPatch::isDeclined(b.device);
             layoutsOf(b);
-            b.status = tr("Connected (no drawing)");
+            b.status = tr("Connected, no map drawn");
             out << b;
         }
     if (ap != nullptr)
@@ -191,8 +187,7 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
                 b.name = shortNameOf(op.profile, op.uid);
                 b.declined = SurfaceAutoPatch::isDeclined(b.device);
                 layoutsOf(b);
-                b.status = tr("Not Connected");
-                b.state = tr("Not Connected");
+                b.status = tr("Not connected");
                 b.warns = true;
                 out << b;
                 break;
@@ -242,17 +237,15 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
                 b.plugged = true;
                 b.device = ip->inputName();
                 b.plugin = ip->pluginName();
-                b.status = tr("Connected, No Map Drawn");
+                b.status = tr("Connected, no map drawn");
                 b.profileMissing = !profile.isEmpty() && iom->profile(profile) == nullptr;
-                b.state = b.profileMissing ? tr("Profile Missing") : tr("OK");
             }
             else
             {
                 b.plugged = false;
                 b.device = kept.uid;
                 b.plugin = kept.plugin;
-                b.status = tr("In This Show, Not Connected");
-                b.state = tr("Not Connected");
+                b.status = tr("Not connected");
                 b.warns = true;
             }
             b.name = profile.isEmpty() ? b.device : shortNameOf(profile, b.device);
@@ -273,8 +266,7 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
         b.name = shortNameOf(d.profile, d.name);
         b.declined = SurfaceAutoPatch::isDeclined(d.name);
         layoutsOf(b);
-        b.status = b.declined ? tr("Connected, Never Set Up by Itself") : tr("Connected, Not Set Up");
-        b.state = tr("Not Set Up");
+        b.status = b.declined ? tr("Connected, never set up by itself") : tr("Connected, not set up");
         out << b;
     }
     /* Game controllers (board Q417 A): each one connected, as the
@@ -300,8 +292,7 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
                 b.plugin = plugin->name();
                 b.identity = ControllerJobs::identityOf(plugin, quint32(l));
                 b.name = ControllerJobs::shortName(b.device, b.identity);
-                b.status = tr("Game Controller, Connected");
-                b.state = tr("OK");
+                b.status = tr("Game controller, connected");
                 b.patch = tr("%1 · %2").arg(b.plugin, b.device);
                 here << b.identity;
                 out << b;
@@ -324,8 +315,7 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
             b.device = id;
             b.plugin = id.startsWith(QLatin1String("mac:")) ? QString() : id.section(QLatin1Char(':'), 1, 1);
             b.name = ControllerJobs::shortName(named, id);
-            b.status = tr("Game Controller, Not Connected");
-            b.state = tr("Not Connected");
+            b.status = tr("Game controller, not connected");
             b.patch = tr("Not connected");
             out << b;
         }
@@ -343,6 +333,7 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
                 if (jobs.testFlag(job))
                     names << ControllerJobs::jobName(job);
             b.computerJobs = names.join(QStringLiteral(", "));
+            b.computerJobCount = int(names.size());
             continue;
         }
         const QString plugin = b.plugin.isEmpty() ? tr("no plugin") : b.plugin;
@@ -351,39 +342,98 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
                                          : tr("%1 · %2 · universe %3 · %4").arg(plugin, b.device).arg(b.universe + 1).arg(profile);
         if (b.universe != UINT_MAX)
         {
-            b.showJobs = showJobsOf(doc, b.universe, b.current);
-            b.computerJobs = computerJobsOf(doc, b.universe);
+            b.showJobs = showJobsOf(doc, b.universe, b.current, &b.showJobCount);
+            b.computerJobs = computerJobsOf(doc, b.universe, &b.computerJobCount);
             b.mapped = mappedOf(doc, b.universe);
         }
     }
+    /* The list says a board by its short name; its serial or address is
+       its tooltip. Two of one model keep theirs, to be told apart. */
+    QHash<QString, int> names;
+    for (const Board &b : std::as_const(out))
+        if (!b.pad)
+            names[shortName(b.name)] += 1;
+    for (Board &b : out)
+        if (!b.pad && names.value(shortName(b.name)) == 1)
+            b.name = shortName(b.name);
     return out;
 }
 
-QString ControlSurfaceBoards::showJobsOf(Doc *doc, quint32 universe, const QString &profile)
+QString ControlSurfaceBoards::shortName(const QString &name)
+{
+    // "DualSense Wireless Controller (4C:B9:50:A9:F7:91)", "Board (0x1A2B3C4D)": the serial goes.
+    static const QRegularExpression serial(QStringLiteral("\\s*\\((0x)?[0-9A-Fa-f]{2}[0-9A-Fa-f:._-]{6,}\\)\\s*$"));
+    QString out = name;
+    out.remove(serial);
+    return out.isEmpty() ? name : out;
+}
+
+QString ControlSurfaceBoards::statusText(const Board &b)
+{
+    if (!b.plugged)
+        return tr("Not connected");
+    return b.warns ? tr("Connected ⚠") : tr("Connected");
+}
+
+QString ControlSurfaceBoards::patchedText(const Board &b)
+{
+    if (b.pad)
+        return tr("Game controller");
+    if (b.universe == UINT_MAX)
+        return tr("Not patched");
+    return b.profileMissing ? tr("Universe %1 ⚠ profile missing").arg(b.universe + 1)
+                            : tr("Universe %1").arg(b.universe + 1);
+}
+
+QString ControlSurfaceBoards::jobsText(const Board &b)
+{
+    QStringList parts;
+    if (b.showJobCount > 0)
+        parts << tr("%1 in this show").arg(b.showJobCount);
+    if (b.computerJobCount > 0)
+        parts << tr("%1 on this computer").arg(b.computerJobCount);
+    return parts.isEmpty() ? tr("None") : parts.join(QStringLiteral(" · "));
+}
+
+QString ControlSurfaceBoards::showJobsOf(Doc *doc, quint32 universe, const QString &profile, int *count)
 {
     QStringList out;
+    if (count != nullptr)
+        *count = 0;
     ControlMap *cm = doc->controlMap();
     if (cm == nullptr)
         return QString();
+    int n = 0;
     int triggers = 0;
     for (const ControlMap::Binding &b : cm->bindings())
         triggers += b.universe == universe ? 1 : 0;
     if (triggers > 0)
         out << (triggers == 1 ? tr("1 trigger") : tr("%1 triggers").arg(triggers));
+    n += triggers;
     if (EncoderBank *enc = cm->encoderBank())
         if (enc->device().universe == universe && enc->device().encoders >= 0)
+        {
             out << tr("the Encoder bank");
+            ++n;
+        }
     if (!profile.isEmpty() && cm->surfacePages() != nullptr && !cm->surfacePages()->showSet(profile).isEmpty())
+    {
         out << tr("a page set");
+        ++n;
+    }
+    if (count != nullptr)
+        *count = n;
     return out.join(QStringLiteral(", "));
 }
 
-QString ControlSurfaceBoards::computerJobsOf(Doc *doc, quint32 universe)
+QString ControlSurfaceBoards::computerJobsOf(Doc *doc, quint32 universe, int *count)
 {
     QStringList out;
     if (DeskRecord *desk = doc->deskRecord())
         for (DeskRecord::Role r : desk->rolesOn(universe))
             out << DeskRecord::roleName(r);
+    if (count != nullptr)
+        *count = int(out.size());
     return out.join(QStringLiteral(", "));
 }
 
@@ -400,6 +450,46 @@ QStringList ControlSurfaceBoards::mappedOf(Doc *doc, quint32 universe)
     return out;
 }
 
+namespace
+{
+/* A secondary act (Remove, Never Set Up by Itself): a small text button,
+   not one the size of the main acts beside it. */
+QPushButton *textButton(const QString &text, QWidget *parent)
+{
+    QPushButton *b = new QPushButton(text, parent);
+    b->setFlat(true);
+    b->setCursor(Qt::PointingHandCursor);
+    QFont f = b->font();
+    f.setPointSizeF(f.pointSizeF() > 0 ? f.pointSizeF() * 0.9 : f.pointSizeF());
+    b->setFont(f);
+    return b;
+}
+
+/* A row's label in the page's left column, right-aligned to its value. */
+QLabel *rowLabel(const QString &text, QWidget *parent)
+{
+    QLabel *l = new QLabel(text, parent);
+    l->setAlignment(Qt::AlignRight | Qt::AlignTop);
+    return l;
+}
+
+/* A row's value: words that wrap, and links that open another tab. */
+QLabel *rowValue(const QString &text, QWidget *parent)
+{
+    QLabel *l = new QLabel(text, parent);
+    l->setWordWrap(true);
+    l->setTextFormat(Qt::RichText);
+    l->setTextInteractionFlags(Qt::TextBrowserInteraction);
+    l->setOpenExternalLinks(false);
+    return l;
+}
+
+QString linkTo(int tab, const QString &text)
+{
+    return QStringLiteral("<a href=\"tab:%1\">%2</a>").arg(tab).arg(text.toHtmlEscaped());
+}
+}
+
 ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
     : QWidget(parent)
     , m_doc(doc)
@@ -408,69 +498,39 @@ ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
     setProperty("helpTopic", QStringLiteral("control-surfaces.md#the-control-surfaces-window"));
     QVBoxLayout *outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 6, 0, 0);
-    QLabel *intro = new QLabel(tr("The control surfaces this computer has found, plugged in or not. Pick a "
-                                  "board: its layout, what each control does, its lamps and log are on the "
-                                  "right, as the footer's Surfaces chip shows them. Game controllers come "
-                                  "after the boards: their jobs, and a live test of every control."), this);
+    QLabel *intro = new QLabel(tr("Boards and game controllers this computer or this show knows. "
+                                  "Pick one to set it up."), this);
     intro->setObjectName(QStringLiteral("controlSurfaceBoardsIntro"));
     intro->setWordWrap(true);
     outer->addWidget(intro);
-    m_empty = new QLabel(tr("No control surface or game controller found yet. Plug one in or switch it "
-                            "on: a board this computer knows is listed here and offered a set-up; a game "
-                            "controller is listed with its jobs."), this);
+    m_empty = new QLabel(tr("No board or game controller yet. Plug one in or switch it on, and it is "
+                            "listed here."), this);
     m_empty->setObjectName(QStringLiteral("controlSurfaceBoardsEmpty"));
     m_empty->setWordWrap(true);
     outer->addWidget(m_empty);
-    /* What's configured (his bench, build 5765: "I'd have expected a list
-       somewhere with what is configured and how it's patched"): one line a
-       board, what the show and this computer give it, and the fix. */
-    m_overviewBox = new QWidget(this);
-    m_overviewBox->setObjectName(QStringLiteral("controlSurfaceOverviewBox"));
-    QVBoxLayout *ov = new QVBoxLayout(m_overviewBox);
-    ov->setContentsMargins(0, 0, 0, 6);
-    QLabel *ovTitle = new QLabel(tr("<b>What's configured</b> -- each board this show or this computer has, "
-                                    "how it is patched and what it does. Pick a line to see the board below."),
-                                 m_overviewBox);
-    ovTitle->setObjectName(QStringLiteral("controlSurfaceOverviewTitle"));
-    ovTitle->setWordWrap(true);
-    ov->addWidget(ovTitle);
-    m_overview = new QTableWidget(0, OverviewColumns, m_overviewBox);
-    m_overview->setObjectName(QStringLiteral("controlSurfaceOverview"));
-    m_overview->setAccessibleName(tr("What's configured"));
-    m_overview->setHorizontalHeaderLabels({ tr("Board"), tr("Connected"), tr("Patched"), tr("Show's Jobs"),
-                                            tr("This Computer's Jobs"), tr("Status"), QString() });
-    m_overview->setSelectionBehavior(QAbstractItemView::SelectRows);
-    m_overview->setSelectionMode(QAbstractItemView::SingleSelection);
-    m_overview->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_overview->verticalHeader()->hide();
-    m_overview->setWordWrap(true);
-    m_overview->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    for (int col = 0; col < OverviewColumns; ++col)
-        m_overview->horizontalHeader()->setSectionResizeMode(col, col == OverviewConnected || col == OverviewStatus
-                                                                      || col == OverviewFix ? QHeaderView::ResizeToContents
-                                                                                            : QHeaderView::Stretch);
-    ov->addWidget(m_overview);
-    outer->addWidget(m_overviewBox);
-    // Its columns share the width: a line wraps, and its row grows to fit.
-    connect(m_overview->horizontalHeader(), &QHeaderView::sectionResized, this, [this]() { fitOverview(); });
-    // A line picks its board (the list follows; the list's pick never comes back here).
-    connect(m_overview, &QTableWidget::currentCellChanged, this, [this](int row, int, int, int) {
-        if (m_syncing || row < 0 || row >= m_list->count() || m_list->currentRow() == row)
-            return;
-        m_list->setCurrentRow(row);         // its handler holds the guard
-    });
     m_body = new QWidget(this);
-    QHBoxLayout *cols = new QHBoxLayout(m_body);
-    cols->setContentsMargins(0, 0, 0, 0);
-    m_list = new QListWidget(m_body);
+    QVBoxLayout *body = new QVBoxLayout(m_body);
+    body->setContentsMargins(0, 0, 0, 0);
+    /* The one list (his bench, build aae500e0c: the board was listed twice,
+       its status four times): a line a board, its facts in words. */
+    m_list = new QTableWidget(0, Columns, m_body);
     m_list->setObjectName(QStringLiteral("controlSurfaceBoardList"));
     m_list->setAccessibleName(tr("Boards"));
-    m_list->setFixedWidth(210);
-    m_list->setWordWrap(true);
-    m_list->setTextElideMode(Qt::ElideNone);
-    cols->addWidget(m_list);
+    m_list->setHorizontalHeaderLabels({ tr("Board"), tr("Status"), tr("Patched to"), tr("Jobs") });
+    m_list->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_list->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_list->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_list->verticalHeader()->hide();
+    m_list->setWordWrap(false);
+    m_list->setTextElideMode(Qt::ElideMiddle);
+    m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_list->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    m_list->horizontalHeader()->setSectionResizeMode(BoardColumn, QHeaderView::Stretch);
+    for (int col = StatusColumn; col < Columns; ++col)
+        m_list->horizontalHeader()->setSectionResizeMode(col, QHeaderView::ResizeToContents);
+    body->addWidget(m_list);
     QVBoxLayout *right = new QVBoxLayout();
-    right->setContentsMargins(0, 0, 0, 0);
+    right->setContentsMargins(0, 6, 0, 0);
     m_right = right;
     m_stack = new QStackedWidget(m_body);
     m_stack->setObjectName(QStringLiteral("controlSurfaceBoardPages"));
@@ -484,24 +544,15 @@ ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
     // The tab scrolls: the test keeps room for its picture and list in a small window.
     m_testBox->setMinimumHeight(fontMetrics().height() * 44);
     right->addWidget(m_testBox, 1);
-    cols->addLayout(right, 1);
+    body->addLayout(right, 1);
     outer->addWidget(m_body, 100);
     outer->addStretch(1);      // with no board, the two lines stay together at the top
-    connect(m_list, &QListWidget::currentRowChanged, this, [this](int row) {
-        /* The page switch moves the keyboard focus off the old page, and it
-           can land on a Fix button of What's configured, which makes that
-           button's line current there: it must not pick that line back in
-           the list while this pick is under way (the list said P1-M over
-           the APC mini's page). The window hiding the map for this board
-           does the same, so announce() is inside too. */
-        const bool was = m_syncing;
-        m_syncing = true;
+    connect(m_list, &QTableWidget::currentCellChanged, this, [this](int row, int, int previous, int) {
+        if (row == previous)
+            return;
         if (row >= 0 && row < m_stack->count())
             m_stack->setCurrentIndex(row);
         announce();
-        if (row >= 0 && row < m_overview->rowCount() && m_overview->currentRow() != row)
-            m_overview->setCurrentCell(row, OverviewBoard);
-        m_syncing = was;
     });
 
     auto queue = [this]() {
@@ -544,12 +595,18 @@ int ControlSurfaceBoards::currentRow() const
     return m_list->currentRow();
 }
 
+void ControlSurfaceBoards::setCurrentRow(int row)
+{
+    if (row >= 0 && row < m_list->rowCount())
+        m_list->setCurrentCell(row, BoardColumn);
+}
+
 bool ControlSurfaceBoards::selectUniverse(quint32 universe)
 {
     for (int i = 0; i < m_rows.size(); ++i)
         if (!m_rows.at(i).board.pad && m_rows.at(i).board.universe == universe)
         {
-            m_list->setCurrentRow(i);
+            setCurrentRow(i);
             return true;
         }
     return false;
@@ -595,7 +652,7 @@ bool ControlSurfaceBoards::selectController(const QString &plugin, const QString
         if (b.pad && b.plugged && (plugin.isEmpty() || b.plugin == plugin)
             && (device.isEmpty() || b.device == device.trimmed()))
         {
-            m_list->setCurrentRow(i);
+            setCurrentRow(i);
             return true;
         }
     }
@@ -607,20 +664,196 @@ QCheckBox *ControlSurfaceBoards::jobSwitch(int row, int job) const
     return row >= 0 && row < m_rows.size() ? m_rows.at(row).jobs.value(job) : nullptr;
 }
 
+void ControlSurfaceBoards::buildHeading(Row &r, QGridLayout *grid, const QString &tip)
+{
+    const Board &b = r.board;
+    QWidget *head = new QWidget(r.page);
+    QHBoxLayout *hl = new QHBoxLayout(head);
+    hl->setContentsMargins(0, 0, 0, 4);
+    r.name = new QLabel(QStringLiteral("<b>%1</b>").arg(b.name.toHtmlEscaped()), head);
+    r.name->setObjectName(QStringLiteral("controlSurfaceBoardName"));
+    r.name->setToolTip(tip);
+    QFont big = r.name->font();
+    big.setPointSizeF(big.pointSizeF() > 0 ? big.pointSizeF() * 1.15 : big.pointSizeF());
+    r.name->setFont(big);
+    r.status = new QLabel((b.warns ? QStringLiteral("⚠ ") : QString()) + b.status, head);
+    r.status->setObjectName(QStringLiteral("controlSurfaceBoardStatus"));
+    r.status->setWordWrap(true);
+    hl->addWidget(r.name);
+    hl->addWidget(r.status, 1);
+    grid->addWidget(head, 0, 0, 1, 2);
+}
+
+void ControlSurfaceBoards::buildBoardPage(Row &r, int index)
+{
+    const Board &b = r.board;
+    QGridLayout *grid = new QGridLayout(r.page);
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->setHorizontalSpacing(10);
+    grid->setColumnStretch(1, 1);
+    buildHeading(r, grid, b.universe != UINT_MAX ? tr("%1 (universe %2)").arg(b.device).arg(b.universe + 1) : b.device);
+
+    // Layout: the menu, Set Up, and why Set Up is off when it is.
+    r.layout = new QComboBox(r.page);
+    r.layout->setObjectName(QStringLiteral("controlSurfaceBoardLayout"));
+    r.layout->setAccessibleName(tr("Layout of %1").arg(b.name));
+    r.layout->setSizeAdjustPolicy(QComboBox::AdjustToContents);     // "(Default)" is never cut off
+    for (const QString &l : b.layouts)
+    {
+        r.layout->addItem(l == b.defaultLayout ? tr("%1 (Default)").arg(l) : l, l);
+        if (l == (b.current.isEmpty() ? b.defaultLayout : b.current))
+            r.layout->setCurrentIndex(r.layout->count() - 1);
+    }
+    if (b.layouts.isEmpty())
+        r.layout->addItem(tr("None for this board"));
+    r.layout->setEnabled(!b.layouts.isEmpty());
+    r.setUp = new QPushButton(tr("Set Up"), r.page);
+    r.setUp->setObjectName(QStringLiteral("controlSurfaceBoardSetUp"));
+    r.setUp->setEnabled(b.plugged && !b.layouts.isEmpty());
+    r.setUp->setToolTip(!b.plugged ? tr("Plug it in to set it up.")
+                        : b.universe == UINT_MAX ? tr("Patch it with the layout picked.")
+                                                 : tr("Give it the layout picked (or send its set-up to the board again)."));
+    r.setUpWhy = new QLabel(!b.plugged ? tr("Plug it in to set it up.")
+                            : b.layouts.isEmpty() ? tr("No layout fits this board yet.") : QString(), r.page);
+    r.setUpWhy->setObjectName(QStringLiteral("controlSurfaceBoardSetUpWhy"));
+    r.setUpWhy->setWordWrap(true);
+    r.setUpWhy->setEnabled(false);       // drawn as a hint, in the style's own muted colour
+    r.setUpWhy->setVisible(!r.setUp->isEnabled() && !r.setUpWhy->text().isEmpty());
+    QLabel *layoutWord = rowLabel(tr("Layout:"), r.page);
+    layoutWord->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    layoutWord->setBuddy(r.layout);
+    QHBoxLayout *layoutRow = new QHBoxLayout;
+    layoutRow->setSpacing(6);
+    layoutRow->addWidget(r.layout);
+    layoutRow->addWidget(r.setUp);
+    layoutRow->addWidget(r.setUpWhy, 1);
+    grid->addWidget(layoutWord, 1, 0);
+    grid->addLayout(layoutRow, 1, 1);
+
+    // Patched to: its universe, and Patch It… where the fix is in Connections.
+    r.patched = new QLabel(patchedText(b), r.page);
+    r.patched->setObjectName(QStringLiteral("controlSurfaceBoardPatched"));
+    r.patched->setToolTip(b.patch);
+    QHBoxLayout *patchRow = new QHBoxLayout;
+    patchRow->setSpacing(6);
+    patchRow->addWidget(r.patched);
+    if (b.universe != UINT_MAX && (!b.plugged || b.profileMissing))
+    {
+        r.patch = new QPushButton(tr("Patch It…"), r.page);
+        r.patch->setObjectName(QStringLiteral("controlSurfaceBoardPatch"));
+        r.patch->setToolTip(b.profileMissing && b.plugged
+            ? tr("Connections, on universe %1's input: give it a profile this computer has.").arg(b.universe + 1)
+            : tr("Connections, on universe %1's input: plug the board in (it is set up again "
+                 "by itself), or patch the universe to the port it is on.").arg(b.universe + 1));
+        const quint32 u = b.universe;
+        connect(r.patch, &QPushButton::clicked, this, [this, u]() { emit patchRequested(u); });
+        patchRow->addWidget(r.patch);
+    }
+    else if (b.universe == UINT_MAX)
+    {
+        QLabel *how = new QLabel(tr("Set Up patches it."), r.page);
+        how->setEnabled(false);
+        patchRow->addWidget(how);
+    }
+    patchRow->addStretch(1);
+    grid->addWidget(rowLabel(tr("Patched to:"), r.page), 2, 0, Qt::AlignVCenter);
+    grid->addLayout(patchRow, 2, 1);
+
+    // In this show: what the Control Map has on it (each trigger, with no map drawn to show it).
+    if (b.universe != UINT_MAX)
+    {
+        QStringList lines;
+        lines << tr("%1 · %2 · %3")
+                     .arg(b.showJobs.isEmpty() ? tr("nothing mapped") : b.showJobs.toHtmlEscaped(),
+                          linkTo(1, tr("Control Map")), linkTo(2, tr("Triggers and Jobs")));
+        if (!b.plugged || b.inShowOnly)
+        {
+            const int shown = int(qMin(b.mapped.size(), qsizetype(12)));
+            for (int m = 0; m < shown; ++m)
+                lines << b.mapped.at(m).toHtmlEscaped();
+            if (b.mapped.size() > shown)
+                lines << tr("and %1 more").arg(int(b.mapped.size()) - shown);
+        }
+        r.mapped = rowValue(lines.join(QStringLiteral("<br>")), r.page);
+        r.mapped->setObjectName(QStringLiteral("controlSurfaceBoardMapped"));
+        connect(r.mapped, &QLabel::linkActivated, this, [this](const QString &link) {
+            emit tabRequested(link.section(QLatin1Char(':'), 1).toInt());
+        });
+        grid->addWidget(rowLabel(tr("In this show:"), r.page), 3, 0);
+        grid->addWidget(r.mapped, 3, 1);
+
+        // On this computer: its desk roles, and a board's own roles offered (Surfaces S3a).
+        r.computer = rowValue(tr("%1 · %2").arg(b.computerJobs.isEmpty() ? tr("no desk roles")
+                                                                          : b.computerJobs.toHtmlEscaped(),
+                                                 linkTo(4, tr("Desk Roles"))), r.page);
+        r.computer->setObjectName(QStringLiteral("controlSurfaceBoardComputer"));
+        connect(r.computer, &QLabel::linkActivated, this, [this](const QString &link) {
+            emit tabRequested(link.section(QLatin1Char(':'), 1).toInt());
+        });
+        QHBoxLayout *mine = new QHBoxLayout;
+        mine->setSpacing(6);
+        mine->addWidget(r.computer);
+        /* A board with no drawing (the APC mini mk1, a fader box): its type's
+           GO, Back and Grand Master are offered here, never taken by themselves
+           on a connect (Surfaces S3a). */
+        if (b.plugged && m_doc->deskRecord() != nullptr && !m_doc->deskRecord()->offeredTypeRoles(b.universe).isEmpty())
+        {
+            r.typeRoles = new QPushButton(tr("Use Its Desk Roles…"), r.page);
+            r.typeRoles->setObjectName(QStringLiteral("controlSurfaceBoardTypeRoles"));
+            r.typeRoles->setToolTip(tr("Make this board's own GO, Back and Grand Master (as its profile names them) "
+                                       "this computer's. A control the show uses is left to it and named. STOP is "
+                                       "learned in Desk Roles."));
+            r.typeRoles->setEnabled(m_doc->mode() != Doc::Operate);
+            mine->addWidget(r.typeRoles);
+            const quint32 u = b.universe;
+            connect(r.typeRoles, &QPushButton::clicked, this, [this, u]() {
+                QStringList notes;
+                useTypeRoles(m_doc, u, this, &notes);
+                QMessageBox *box = new QMessageBox(QMessageBox::Information, tr("This Computer's Desk"),
+                                                   notes.join(QLatin1Char('\n')), QMessageBox::Ok, this);
+                box->setObjectName(QStringLiteral("controlSurfaceTypeRolesResult"));
+                box->setAttribute(Qt::WA_DeleteOnClose);
+                box->open();
+                refresh();
+            });
+        }
+        mine->addStretch(1);
+        grid->addWidget(rowLabel(tr("On this computer:"), r.page), 4, 0, Qt::AlignVCenter);
+        grid->addLayout(mine, 4, 1);
+    }
+
+    // The secondary acts, small: never the size of Set Up.
+    r.remove = textButton(tr("Remove from Show"), r.page);
+    r.remove->setObjectName(QStringLiteral("controlSurfaceBoardRemove"));
+    r.remove->setEnabled(!b.plugged && b.universe != UINT_MAX);
+    r.remove->setToolTip(!b.plugged ? tr("Take this unplugged board out of the show. Undo is offered.")
+                         : b.universe == UINT_MAX ? tr("This board is not in this show yet: there is nothing to remove.")
+                                                  : tr("Unplug the board to remove it from this show"));
+    r.never = textButton(b.declined ? tr("Set Up by Itself Again") : tr("Never Set Up by Itself"), r.page);
+    r.never->setObjectName(QStringLiteral("controlSurfaceBoardNever"));
+    r.never->setToolTip(b.declined ? tr("Let this computer set this board up by itself again when it is plugged in.")
+                                   : tr("Never set this board up by itself on this computer. Set Up here still does it."));
+    QHBoxLayout *more = new QHBoxLayout;
+    more->setContentsMargins(0, 4, 0, 0);
+    more->setSpacing(12);
+    more->addWidget(r.remove);
+    more->addWidget(r.never);
+    more->addStretch(1);
+    grid->addLayout(more, 5, 1);
+
+    connect(r.setUp, &QPushButton::clicked, this, [this, index]() { setUpRow(index); });
+    connect(r.remove, &QPushButton::clicked, this, [this, index]() { removeRow(index); });
+    connect(r.never, &QPushButton::clicked, this, [this, index]() { neverRow(index); });
+}
+
 void ControlSurfaceBoards::buildPadPage(Row &r)
 {
     const Board &b = r.board;
     QGridLayout *grid = new QGridLayout(r.page);
     grid->setContentsMargins(0, 0, 0, 0);
+    grid->setHorizontalSpacing(10);
     grid->setColumnStretch(1, 1);
-    r.name = new QLabel(QStringLiteral("<b>%1</b>").arg(b.name.toHtmlEscaped()), r.page);
-    r.name->setObjectName(QStringLiteral("controlSurfaceBoardName"));
-    r.name->setToolTip(b.plugged ? b.device : ControllerJobs::describe(b.identity));
-    r.status = new QLabel(b.status, r.page);
-    r.status->setObjectName(QStringLiteral("controlSurfaceBoardStatus"));
-    r.status->setWordWrap(true);
-    grid->addWidget(r.name, 0, 0);
-    grid->addWidget(r.status, 0, 1);
+    buildHeading(r, grid, b.plugged ? b.device : ControllerJobs::describe(b.identity));
 
     /* Its jobs on this computer (docs/design/CONTROLLER_JOBS.md): what it
        is for, saved at once with this computer, not the show. */
@@ -630,8 +863,7 @@ void ControlSurfaceBoards::buildPadPage(Row &r)
                            "show). The emergency stop (both bumpers and both triggers) works "
                            "on every controller, whatever its jobs."));
     FlowLayout *jobsLay = new FlowLayout(jobsRow, 0, 12, 4);
-    QLabel *jobsWord = new QLabel(tr("Jobs:"), jobsRow);
-    jobsLay->addWidget(jobsWord);
+    QLabel *jobsWord = rowLabel(tr("Jobs on this computer:"), r.page);
     ControllerJobs *store = jobsOf(m_doc);
     for (const ControllerJobs::Job job : ControllerJobs::jobs())
     {
@@ -661,18 +893,20 @@ void ControlSurfaceBoards::buildPadPage(Row &r)
         });
     }
     jobsWord->setBuddy(r.jobs.value(int(ControllerJobs::RunCues)));
-    grid->addWidget(jobsRow, 1, 0, 1, 2);
+    grid->addWidget(jobsWord, 1, 0);
+    grid->addWidget(jobsRow, 1, 1);
 
     r.knownAs = new QLabel(r.page);
     r.knownAs->setObjectName(QStringLiteral("controlSurfaceControllerKnownAs"));
     r.knownAs->setWordWrap(true);
     r.knownAs->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    r.knownAs->setText(tr("Known as: %1").arg(ControllerJobs::describe(b.identity)));
+    r.knownAs->setText(ControllerJobs::describe(b.identity));
     r.knownAs->setToolTip(ControllerJobs::isNameOnly(b.identity)
         ? tr("This controller sends no Bluetooth address and its plugin gives no port: another "
              "of its model shares these jobs.")
         : tr("How this controller is told from another of its model. Its jobs follow it."));
-    grid->addWidget(r.knownAs, 2, 0, 1, 2);
+    grid->addWidget(rowLabel(tr("Known as:"), r.page), 2, 0);
+    grid->addWidget(r.knownAs, 2, 1);
 
     if (!b.plugged)
     {
@@ -680,22 +914,26 @@ void ControlSurfaceBoards::buildPadPage(Row &r)
                                      "own again when it is switched on or plugged in."), r.page);
         away->setObjectName(QStringLiteral("controlSurfaceControllerAway"));
         away->setWordWrap(true);
-        grid->addWidget(away, 3, 0, 1, 2);
+        grid->addWidget(away, 3, 1);
         return;
     }
     /* The test takes the pad (the runner disarms, as the Controller Test
        window did): only this button starts it, never picking the row. */
     QHBoxLayout *testRow = new QHBoxLayout;
+    testRow->setSpacing(6);
     r.test = new QPushButton(r.page);
     r.test->setObjectName(QStringLiteral("controlSurfaceControllerTest"));
     testRow->addWidget(r.test);
-    QLabel *testNote = new QLabel(tr("A live picture of it, every input it sends, its sticks and "
-                                     "Check Mapping. The pad that runs cues is disarmed while the "
-                                     "test is on."), r.page);
+    QLabel *testNote = new QLabel(tr("Its live picture, every input, its sticks and Check Mapping. "
+                                     "The pad that runs cues is disarmed while the test is on."), r.page);
     testNote->setObjectName(QStringLiteral("controlSurfaceControllerTestNote"));
     testNote->setWordWrap(true);
+    testNote->setEnabled(false);       // a hint, muted
     testRow->addWidget(testNote, 1);
-    grid->addLayout(testRow, 3, 0, 1, 2);
+    QLabel *testWord = rowLabel(tr("Test:"), r.page);
+    testWord->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    grid->addWidget(testWord, 3, 0);
+    grid->addLayout(testRow, 3, 1);
     const QString key = keyOf(b);
     connect(r.test, &QPushButton::clicked, this, [this, key]() {
         if (m_test != nullptr && m_testKey == key)
@@ -771,10 +1009,6 @@ void ControlSurfaceBoards::refresh()
     // The board picked stays picked, by its device (its row may move).
     const int was = m_list->currentRow();
     const QString keep = was >= 0 && was < m_rows.size() ? keyOf(m_rows.at(was).board) : QString();
-    {
-        QSignalBlocker block(m_list);
-        m_list->clear();
-    }
     for (const Row &r : std::as_const(m_rows))
     {
         // Not deleted here: this may run from one of the row's own buttons.
@@ -786,223 +1020,69 @@ void ControlSurfaceBoards::refresh()
     const QList<Board> boards = boardsOf(m_doc);
     m_empty->setVisible(boards.isEmpty());
     m_body->setVisible(!boards.isEmpty());
-    m_overviewBox->setVisible(!boards.isEmpty());
     int pick = 0;
     for (int i = 0; i < boards.size(); ++i)
     {
-        const Board &b = boards.at(i);
         Row r;
-        r.board = b;
-        const QString glyph = b.warns ? QStringLiteral("⚠ ") : QString();
+        r.board = boards.at(i);
         r.page = new QWidget(m_stack);
         r.page->setObjectName(QStringLiteral("controlSurfaceBoardPage"));
-        if (b.pad)
-        {
+        if (r.board.pad)
             buildPadPage(r);
-            m_stack->addWidget(r.page);
-            QListWidgetItem *item = new QListWidgetItem(b.name + QLatin1Char('\n') + b.status, m_list);
-            item->setToolTip(b.plugged ? b.device : ControllerJobs::describe(b.identity));
-            if (keyOf(b) == keep)
-                pick = i;
-            m_rows << r;
-            continue;
-        }
-        QGridLayout *grid = new QGridLayout(r.page);
-        grid->setContentsMargins(0, 0, 0, 0);
-        grid->setColumnStretch(3, 1);
-        r.name = new QLabel(QStringLiteral("<b>%1</b>").arg(b.name.toHtmlEscaped()), r.page);
-        r.name->setObjectName(QStringLiteral("controlSurfaceBoardName"));
-        r.name->setToolTip(b.universe != UINT_MAX ? tr("%1 (universe %2)").arg(b.device).arg(b.universe + 1) : b.device);
-        r.status = new QLabel(glyph + b.status, r.page);
-        r.status->setObjectName(QStringLiteral("controlSurfaceBoardStatus"));
-        r.status->setWordWrap(true);
-        r.layout = new QComboBox(r.page);
-        r.layout->setObjectName(QStringLiteral("controlSurfaceBoardLayout"));
-        r.layout->setAccessibleName(tr("Layout of %1").arg(b.name));
-        r.layout->setSizeAdjustPolicy(QComboBox::AdjustToContents);     // "(Default)" is never cut off
-        for (const QString &l : b.layouts)
-        {
-            r.layout->addItem(l == b.defaultLayout ? tr("%1 (Default)").arg(l) : l, l);
-            if (l == (b.current.isEmpty() ? b.defaultLayout : b.current))
-                r.layout->setCurrentIndex(r.layout->count() - 1);
-        }
-        r.layout->setEnabled(!b.layouts.isEmpty());
-        r.setUp = new QPushButton(tr("Set Up"), r.page);
-        r.setUp->setObjectName(QStringLiteral("controlSurfaceBoardSetUp"));
-        r.setUp->setEnabled(b.plugged && !b.layouts.isEmpty());
-        r.setUp->setToolTip(!b.plugged ? tr("Plug it in to set it up.")
-                            : b.universe == UINT_MAX ? tr("Patch it with the layout picked.")
-                                                     : tr("Give it the layout picked (or send its set-up to the board again)."));
-        r.remove = new QPushButton(tr("Remove"), r.page);
-        r.remove->setObjectName(QStringLiteral("controlSurfaceBoardRemove"));
-        r.remove->setEnabled(!b.plugged && b.universe != UINT_MAX);
-        r.remove->setToolTip(!b.plugged ? tr("Take this unplugged board out of the show. Undo is offered.")
-                             : b.universe == UINT_MAX ? tr("This board is not in this show yet: there is nothing to remove.")
-                                                      : tr("Unplug the board to remove it from this show"));
-        r.never = new QPushButton(b.declined ? tr("Allow Set-Up by Itself") : tr("Never for This Board"), r.page);
-        r.never->setObjectName(QStringLiteral("controlSurfaceBoardNever"));
-        r.never->setToolTip(b.declined ? tr("Let this computer set this board up by itself again when it is plugged in.")
-                                       : tr("Never set this board up by itself on this computer. Set Up here still does it."));
-        QLabel *layoutWord = new QLabel(tr("Layout:"), r.page);
-        layoutWord->setBuddy(r.layout);
-        grid->addWidget(r.name, 0, 0);
-        grid->addWidget(r.status, 0, 1, 1, 4);
-        grid->addWidget(layoutWord, 1, 0);
-        FlowLayout *buttons = new FlowLayout(0, 6, 4);
-        buttons->addWidget(r.layout);
-        buttons->addWidget(r.setUp);
-        buttons->addWidget(r.remove);
-        buttons->addWidget(r.never);
-        // Not here: where its patch is fixed (plug it in, or the port it is on).
-        if (!b.plugged && b.universe != UINT_MAX)
-        {
-            r.patch = new QPushButton(tr("Patch It…"), r.page);
-            r.patch->setObjectName(QStringLiteral("controlSurfaceBoardPatch"));
-            r.patch->setToolTip(tr("Connections, on universe %1's input: plug the board in (it is set up again "
-                                   "by itself), or patch the universe to the port it is on.").arg(b.universe + 1));
-            const quint32 u = b.universe;
-            connect(r.patch, &QPushButton::clicked, this, [this, u]() { emit patchRequested(u); });
-            buttons->addWidget(r.patch);
-        }
-        /* A board with no drawing (the APC mini mk1, a fader box): its type's
-           GO, Back and Grand Master are offered here, never taken by themselves
-           on a connect (Surfaces S3a). */
-        if (b.plugged && b.universe != UINT_MAX && m_doc->deskRecord() != nullptr
-            && !m_doc->deskRecord()->offeredTypeRoles(b.universe).isEmpty())
-        {
-            r.typeRoles = new QPushButton(tr("Use Its Desk Roles…"), r.page);
-            r.typeRoles->setObjectName(QStringLiteral("controlSurfaceBoardTypeRoles"));
-            r.typeRoles->setToolTip(tr("Make this board's own GO, Back and Grand Master (as its profile names them) "
-                                       "this computer's. A control the show uses is left to it and named. STOP is "
-                                       "learned in Desk Roles."));
-            r.typeRoles->setEnabled(m_doc->mode() != Doc::Operate);
-            buttons->addWidget(r.typeRoles);
-            const quint32 u = b.universe;
-            connect(r.typeRoles, &QPushButton::clicked, this, [this, u]() {
-                QStringList notes;
-                useTypeRoles(m_doc, u, this, &notes);
-                QMessageBox *box = new QMessageBox(QMessageBox::Information, tr("This Computer's Desk"),
-                                                   notes.join(QLatin1Char('\n')), QMessageBox::Ok, this);
-                box->setObjectName(QStringLiteral("controlSurfaceTypeRolesResult"));
-                box->setAttribute(Qt::WA_DeleteOnClose);
-                box->open();
-                refresh();
-            });
-        }
-        grid->addLayout(buttons, 1, 1, 1, 4);
-        /* No map drawn of it (not connected, or no layout for it): what
-           the show maps on it, in words, and this computer's jobs. */
-        if (b.universe != UINT_MAX && (!b.plugged || b.inShowOnly))
-        {
-            QStringList lines;
-            lines << tr("<b>What this show maps on it:</b> %1")
-                         .arg(b.showJobs.isEmpty() ? tr("nothing") : b.showJobs.toHtmlEscaped());
-            const int shown = int(qMin(b.mapped.size(), qsizetype(12)));
-            for (int m = 0; m < shown; ++m)
-                lines << QStringLiteral("&nbsp;&nbsp;") + b.mapped.at(m).toHtmlEscaped();
-            if (b.mapped.size() > shown)
-                lines << tr("&nbsp;&nbsp;and %1 more (the Control Map tab)").arg(int(b.mapped.size()) - shown);
-            lines << tr("<b>This computer:</b> %1")
-                         .arg(b.computerJobs.isEmpty() ? tr("no desk roles on it") : b.computerJobs.toHtmlEscaped());
-            r.mapped = new QLabel(lines.join(QStringLiteral("<br>")), r.page);
-            r.mapped->setObjectName(QStringLiteral("controlSurfaceBoardMapped"));
-            r.mapped->setTextFormat(Qt::RichText);
-            r.mapped->setWordWrap(true);
-            r.mapped->setTextInteractionFlags(Qt::TextSelectableByMouse);
-            grid->addWidget(r.mapped, 2, 0, 1, 5);
-        }
-        connect(r.setUp, &QPushButton::clicked, this, [this, i]() { setUpRow(i); });
-        connect(r.remove, &QPushButton::clicked, this, [this, i]() { removeRow(i); });
-        connect(r.never, &QPushButton::clicked, this, [this, i]() { neverRow(i); });
+        else
+            buildBoardPage(r, i);
         m_stack->addWidget(r.page);
-        QListWidgetItem *item = new QListWidgetItem(glyph + b.name + QLatin1Char('\n') + b.status, m_list);
-        item->setToolTip(b.universe != UINT_MAX ? tr("%1 (universe %2)").arg(b.device).arg(b.universe + 1) : b.device);
-        if (keyOf(b) == keep)
+        if (keyOf(r.board) == keep)
             pick = i;
         m_rows << r;
     }
     refreshJobs();
-    fillOverview();
+    fillList();
     if (!boards.isEmpty())
     {
         QSignalBlocker block(m_list);
-        m_list->setCurrentRow(pick);
+        m_list->setCurrentCell(pick, BoardColumn);
         m_stack->setCurrentIndex(pick);
-        const bool was = m_syncing;
-        m_syncing = true;
-        m_overview->setCurrentCell(pick, OverviewBoard);
-        m_syncing = was;
     }
     announce();
 }
 
-void ControlSurfaceBoards::fillOverview()
+void ControlSurfaceBoards::fillList()
 {
-    const QSignalBlocker block(m_overview);
-    m_overview->setRowCount(0);         // its Fix buttons go (later: one may be the button pressed)
-    m_overview->setRowCount(int(m_rows.size()));
+    const QSignalBlocker block(m_list);
+    m_list->setRowCount(0);
+    m_list->setRowCount(int(m_rows.size()));
     for (int i = 0; i < m_rows.size(); ++i)
     {
         const Board &b = m_rows.at(i).board;
-        auto cell = [this, i](int col, const QString &text, const QString &tip = QString()) {
+        auto cell = [this, i](int col, const QString &text, const QString &tip) {
             QTableWidgetItem *item = new QTableWidgetItem(text);
-            item->setToolTip(tip.isEmpty() ? text : tip);
-            m_overview->setItem(i, col, item);
+            item->setToolTip(tip);
+            m_list->setItem(i, col, item);
         };
-        cell(OverviewBoard, (b.warns ? QStringLiteral("⚠ ") : QString()) + b.name, b.status);
-        cell(OverviewConnected, b.plugged ? tr("Yes") : tr("No"));
-        cell(OverviewPatch, b.patch);
-        cell(OverviewShowJobs, b.pad ? tr("Not the show's (this computer's)")
-                                     : b.showJobs.isEmpty() ? tr("None") : b.showJobs);
-        cell(OverviewComputerJobs, b.computerJobs.isEmpty() ? tr("None") : b.computerJobs);
-        cell(OverviewStatus, b.state, b.status);
-        // The fix, where it is: the row's own Set Up, or Connections on its input.
-        QPushButton *fix = nullptr;
-        if (!b.pad && b.universe == UINT_MAX && b.plugged && !b.layouts.isEmpty())
-        {
-            fix = new QPushButton(tr("Set Up"), m_overview);
-            fix->setToolTip(tr("Patch it with the layout picked on its page."));
-            const QString key = keyOf(b);
-            connect(fix, &QPushButton::clicked, this, [this, key]() {
-                // After the click: the set-up reads the list again, and this button with it.
-                QTimer::singleShot(0, this, [this, key]() {
-                    for (int r = 0; r < m_rows.size(); ++r)
-                        if (keyOf(m_rows.at(r).board) == key)
-                        {
-                            m_list->setCurrentRow(r);
-                            setUpRow(r);
-                            return;
-                        }
-                });
-            });
-        }
-        else if (!b.pad && b.universe != UINT_MAX && (!b.plugged || b.profileMissing))
-        {
-            fix = new QPushButton(tr("Patch It…"), m_overview);
-            fix->setToolTip(b.profileMissing
-                ? tr("Connections, on universe %1's input: give it a profile this computer has.").arg(b.universe + 1)
-                : tr("Connections, on universe %1's input: plug the board in, or patch the universe to the port it is on.")
-                      .arg(b.universe + 1));
-            const quint32 u = b.universe;
-            connect(fix, &QPushButton::clicked, this, [this, u]() { emit patchRequested(u); });
-        }
-        if (fix != nullptr)
-        {
-            fix->setObjectName(QStringLiteral("controlSurfaceOverviewFix%1").arg(i));
-            m_overview->setCellWidget(i, OverviewFix, fix);
-        }
+        const QString known = b.pad ? (b.plugged ? b.device : ControllerJobs::describe(b.identity))
+                                    : (b.universe != UINT_MAX ? tr("%1 (universe %2)").arg(b.device).arg(b.universe + 1)
+                                                              : b.device);
+        cell(BoardColumn, b.name, known);
+        cell(StatusColumn, statusText(b), (b.warns ? QStringLiteral("⚠ ") : QString()) + b.status);
+        cell(PatchedColumn, patchedText(b), b.patch);
+        QStringList tip;
+        if (!b.pad)
+            tip << tr("This show: %1").arg(b.showJobs.isEmpty() ? tr("nothing mapped") : b.showJobs);
+        tip << tr("This computer: %1").arg(b.computerJobs.isEmpty() ? tr("nothing") : b.computerJobs);
+        cell(JobsColumn, jobsText(b), tip.join(QLatin1Char('\n')));
     }
-    fitOverview();
+    fitList();
 }
 
-void ControlSurfaceBoards::fitOverview()
+void ControlSurfaceBoards::fitList()
 {
-    m_overview->resizeRowsToContents();
+    m_list->resizeRowsToContents();
     // As tall as its lines (a few; more scroll), never a box of blank rows.
-    int h = m_overview->horizontalHeader()->sizeHint().height() + 2 * m_overview->frameWidth();
-    for (int i = 0; i < m_overview->rowCount() && i < 6; ++i)
-        h += m_overview->rowHeight(i);
-    m_overview->setFixedHeight(h);
+    int h = m_list->horizontalHeader()->sizeHint().height() + 2 * m_list->frameWidth();
+    for (int i = 0; i < m_list->rowCount() && i < 6; ++i)
+        h += m_list->rowHeight(i);
+    m_list->setFixedHeight(h);
 }
 
 void ControlSurfaceBoards::setUpRow(int row)

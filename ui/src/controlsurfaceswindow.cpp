@@ -116,7 +116,7 @@ ControlSurfacesWindow::ControlSurfacesWindow(Doc *doc, QWidget *parent)
                 ? tr("Not set up yet. Set Up gives this board the layout picked: its map, jobs and "
                      "options show here.")
                 : plugged ? tr("There is no drawing of this board yet. What its controls do is in Triggers and Jobs.")
-                          : tr("Not connected. Plug it in to see its map; Remove takes it out of this show."));
+                          : tr("Plug it in to see its map."));
             unmapped->show();
         }
     };
@@ -137,6 +137,11 @@ ControlSurfacesWindow::ControlSurfacesWindow(Doc *doc, QWidget *parent)
         }
         if (InputOutputManager *io = InputOutputManager::instance())
             io->setUpSurface(key, m_panel);     // its dialog over this window; these rows read again
+    });
+    // A page's links: Control Map, Triggers and Jobs, Desk Roles.
+    connect(m_boards, &ControlSurfaceBoards::tabRequested, this, [this](int tab) {
+        if (tab >= int(BoardsTab) && tab <= int(HazardsTab))
+            showTab(Tab(tab));
     });
     // A board not here: Connections, on its universe's input (plug it in, or the port it is on).
     connect(m_boards, &ControlSurfaceBoards::patchRequested, this, [](quint32 universe) {

@@ -3844,7 +3844,7 @@ void SurfaceMap_Test::theChipMenuListsEveryBoardAsASubmenu()
 
 /* Control ▸ Control Surfaces… ▸ Boards: every board this computer has found, one
    row each -- its layout (the default marked), its status in words, Set Up,
-   Remove (unplugged only) and Never for This Board. */
+   Remove (unplugged only) and Never Set Up by Itself. */
 void SurfaceMap_Test::theBoardsTabListsEveryBoardFound()
 {
     m_stub->m_hasFeedback = true;
@@ -3867,7 +3867,7 @@ void SurfaceMap_Test::theBoardsTabListsEveryBoardFound()
     QVERIFY2(marked, "no layout is marked (Default)");
     QVERIFY(boards.setUpButton(0)->isEnabled());
     QVERIFY(!boards.removeButton(0)->isEnabled());           // plugged in: unplug it first
-    QCOMPARE(boards.neverButton(0)->text(), QStringLiteral("Never for This Board"));
+    QCOMPARE(boards.neverButton(0)->text(), QStringLiteral("Never Set Up by Itself"));
 
     // An unplugged board stays listed, said in words with a warning sign, and Remove takes it out.
     QVERIFY(p1m.unplug());
@@ -3876,8 +3876,12 @@ void SurfaceMap_Test::theBoardsTabListsEveryBoardFound()
     settle();
     QTRY_COMPARE(boards.rowCount(), 2);
     QTRY_VERIFY(!boards.board(1).plugged);
-    QCOMPARE(boards.statusLabel(1)->text(), QString::fromUtf8("\u26A0 Not Connected"));
+    QCOMPARE(boards.statusLabel(1)->text(), QString::fromUtf8("\u26A0 Not connected"));
     QVERIFY(!boards.setUpButton(1)->isEnabled());
+    // Set Up is off, and says why beside it.
+    QVERIFY(!boards.setUpReason(1)->isHidden());
+    QCOMPARE(boards.setUpReason(1)->text(), QStringLiteral("Plug it in to set it up."));
+    QVERIFY(boards.setUpReason(0)->isHidden());
     QVERIFY(boards.removeButton(1)->isEnabled());
     boards.removeButton(1)->click();
     QVERIFY(m_doc->surfaceSetup()->autoPatch()->canUndoRemove(1));
@@ -3921,41 +3925,75 @@ void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
     QCOMPARE(boards.removeButton(0)->toolTip(), QStringLiteral("Unplug the board to remove it from this show"));
     // Unplugged.
     QVERIFY(boards.nameLabel(1)->text().contains(QStringLiteral("P1-M")));
-    QCOMPARE(boards.statusLabel(1)->text(), QString::fromUtf8("\u26A0 Not Connected"));
+    QCOMPARE(boards.statusLabel(1)->text(), QString::fromUtf8("\u26A0 Not connected"));
     QVERIFY(!boards.setUpButton(1)->isEnabled() && boards.removeButton(1)->isEnabled());
     // Connected, not set up.
     QVERIFY(boards.nameLabel(2)->text().contains(QStringLiteral("mini"), Qt::CaseInsensitive));
-    QCOMPARE(boards.statusLabel(2)->text(), QStringLiteral("Connected, Not Set Up"));
+    QCOMPARE(boards.statusLabel(2)->text(), QStringLiteral("Connected, not set up"));
     QCOMPARE(boards.board(2).universe, UINT_MAX);
     QVERIFY(boards.setUpButton(2)->isEnabled() && !boards.removeButton(2)->isEnabled());
-    QCOMPARE(boards.neverButton(2)->text(), QStringLiteral("Never for This Board"));
+    QCOMPARE(boards.neverButton(2)->text(), QStringLiteral("Never Set Up by Itself"));
     for (int i = 0; i < 3; ++i)
         QVERIFY(boards.layoutBox(i)->count() >= 1);
+
+    /* His bench (build aae500e0c, "I don't understand this layout"): one
+       list, each board once, its facts in four short columns and no
+       unlabelled button column; each fact said once on its page. */
+    QTableWidget *list = boards.list();
+    QCOMPARE(list->rowCount(), 3);
+    QCOMPARE(list->columnCount(), int(ControlSurfaceBoards::Columns));
+    QStringList heads;
+    for (int c = 0; c < list->columnCount(); ++c)
+        heads << list->horizontalHeaderItem(c)->text();
+    QCOMPARE(heads, QStringList() << "Board" << "Status" << "Patched to" << "Jobs");
+    QCOMPARE(boards.findChildren<QTableWidget *>().size(), 1);
+    QCOMPARE(boards.findChildren<QListWidget *>().size(), 0);
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < list->columnCount(); ++c)
+            QVERIFY2(list->cellWidget(r, c) == nullptr, "a button in the list");
+    QCOMPARE(list->item(0, ControlSurfaceBoards::StatusColumn)->text(), QStringLiteral("Connected"));
+    QCOMPARE(list->item(1, ControlSurfaceBoards::StatusColumn)->text(), QStringLiteral("Not connected"));
+    QCOMPARE(list->item(0, ControlSurfaceBoards::PatchedColumn)->text(), QStringLiteral("Universe 1"));
+    QCOMPARE(list->item(1, ControlSurfaceBoards::PatchedColumn)->text(), QStringLiteral("Universe 2"));
+    QCOMPARE(list->item(2, ControlSurfaceBoards::PatchedColumn)->text(), QStringLiteral("Not patched"));
+    QCOMPARE(list->item(1, ControlSurfaceBoards::JobsColumn)->text(), QStringLiteral("1 in this show"));
+    QCOMPARE(list->item(2, ControlSurfaceBoards::JobsColumn)->text(), QStringLiteral("None"));
+    // Patch It… once, on the page of the board not connected; Remove and Never are small text buttons.
+    QVERIFY(boards.patchButton(0) == nullptr && boards.patchButton(1) != nullptr && boards.patchButton(2) == nullptr);
+    QCOMPARE(boards.patchedLabel(1)->text(), QStringLiteral("Universe 2"));
+    QVERIFY(boards.removeButton(1)->isFlat() && boards.neverButton(1)->isFlat());
+    QVERIFY(!boards.setUpButton(1)->isFlat());
+    QVERIFY(boards.removeButton(1)->font().pointSizeF() < boards.setUpButton(1)->font().pointSizeF());
+    QVERIFY2(boards.mappedLabel(1)->text().contains(QStringLiteral("1 trigger")), qPrintable(boards.mappedLabel(1)->text()));
+    QVERIFY(boards.mappedLabel(2) == nullptr);      // not in the show yet
+    QVERIFY2(boards.computerLabel(0)->text().contains(QStringLiteral("Desk Roles")), qPrintable(boards.computerLabel(0)->text()));
 
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
     if (!dir.isEmpty())
     {
         QDir().mkpath(dir);
-        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
         {
             ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
             QVERIFY(w != nullptr);
             w->resize(qMin(sz.width() - 100, 980), qMin(sz.height() - 110, 700));
-            QCoreApplication::processEvents();
-            QTest::qWait(100);
-            QVERIFY(w->grab().save(QStringLiteral("%1/boards-rows-%2x%3.png").arg(dir).arg(sz.width()).arg(sz.height())));
-            // The unplugged board and the one not set up: said in words where the map would be.
-            for (int row : { 1, 2 })
+            // The connected board, the one not connected, the one not set up.
+            const char *what[] = { "connected", "disconnected", "notsetup" };
+            for (int row : { 0, 1, 2 })
             {
-                w->boards()->list()->setCurrentRow(row);
+                w->boards()->setCurrentRow(row);
                 QCoreApplication::processEvents();
-                // The list, the overview and the page agree on the board picked.
+                QTest::qWait(100);
+                // The list and the page agree on the board picked.
                 QCOMPARE(w->boards()->currentRow(), row);
-                QCOMPARE(w->boards()->overview()->currentRow(), row);
-                QCOMPARE(w->boards()->list()->selectedItems(), QList<QListWidgetItem *>({ w->boards()->list()->item(row) }));
-                QVERIFY(w->grab().save(QStringLiteral("%1/boards-row%2-%3x%4.png").arg(dir).arg(row).arg(sz.width()).arg(sz.height())));
+                QCOMPARE(w->boards()->list()->selectionModel()->selectedRows().size(), 1);
+                QCOMPARE(w->boards()->list()->selectionModel()->selectedRows().first().row(), row);
+                QVERIFY(w->boards()->nameLabel(row)->isVisibleTo(w));
+                QVERIFY(w->grab().save(QStringLiteral("%1/boards-%2-%3x%4.png").arg(dir, QLatin1String(what[row]))
+                                           .arg(sz.width()).arg(sz.height())));
             }
             w->close();
+            QCoreApplication::processEvents();
         }
     }
     m_stub->m_hasFeedback = false;
@@ -3976,9 +4014,9 @@ void SurfaceMap_Test::theBoardsTabPicksABoardAndShowsItsMap()
     ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
     QVERIFY(w != nullptr);
     ControlSurfaceBoards *boards = w->boards();
-    QCOMPARE(boards->list()->count(), 2);
-    QVERIFY(boards->list()->item(0)->text().contains(QStringLiteral("APC40")));
-    QVERIFY(boards->list()->item(0)->text().contains(QStringLiteral("Connected")));     // its status, in words
+    QCOMPARE(boards->list()->rowCount(), 2);
+    QVERIFY(boards->list()->item(0, ControlSurfaceBoards::BoardColumn)->text().contains(QStringLiteral("APC40")));
+    QCOMPARE(boards->list()->item(0, ControlSurfaceBoards::StatusColumn)->text(), QStringLiteral("Connected"));  // in words
     SurfaceMaps *maps = w->panel()->surfaceMaps();
     QVERIFY(maps->parentWidget() != nullptr && boards->isAncestorOf(maps));            // the map is in the Boards tab
     // The first board is picked; its map alone is shown, with no "All Boards" button.
@@ -3990,22 +4028,42 @@ void SurfaceMap_Test::theBoardsTabPicksABoardAndShowsItsMap()
     // The page of the picked board has the layout, Set Up and Never.
     QVERIFY(boards->layoutBox(0)->isVisibleTo(boards));
     QVERIFY(!boards->layoutBox(1)->isVisibleTo(boards));
-    boards->list()->setCurrentRow(1);
+    boards->setCurrentRow(1);
     QCOMPARE(maps->onlyUniverse(), boards->board(1).universe);
     QVERIFY(maps->isBoardShown(boards->board(1).universe));
     QVERIFY(!maps->isBoardShown(boards->board(0).universe));
     QVERIFY(boards->layoutBox(1)->isVisibleTo(boards));
-    // What's configured follows the list, and a line picks its board: the list, the page and the map agree.
-    QCOMPARE(boards->overview()->currentRow(), 1);
-    QCOMPARE(boards->list()->selectedItems(), QList<QListWidgetItem *>({ boards->list()->item(1) }));
-    boards->overview()->setCurrentCell(0, ControlSurfaceBoards::OverviewPatch);
+    // A click on any cell of a line picks its board: the list, the page and the map agree.
+    boards->list()->setCurrentCell(0, ControlSurfaceBoards::PatchedColumn);
     QCOMPARE(boards->currentRow(), 0);
-    QCOMPARE(boards->list()->selectedItems(), QList<QListWidgetItem *>({ boards->list()->item(0) }));
     QCOMPARE(maps->onlyUniverse(), boards->board(0).universe);
     QVERIFY(boards->layoutBox(0)->isVisibleTo(boards));
-    boards->list()->setCurrentRow(1);
-    QCOMPARE(boards->overview()->currentRow(), 1);
+    QVERIFY(!boards->layoutBox(1)->isVisibleTo(boards));
+    // The page's links open their tabs.
+    QSignalSpy tab(boards, &ControlSurfaceBoards::tabRequested);
+    emit boards->computerLabel(0)->linkActivated(QStringLiteral("tab:%1").arg(int(ControlSurfacesWindow::DeskRolesTab)));
+    QCOMPARE(w->tabs()->currentIndex(), int(ControlSurfacesWindow::DeskRolesTab));
+    emit boards->mappedLabel(0)->linkActivated(QStringLiteral("tab:%1").arg(int(ControlSurfacesWindow::ControlMapTab)));
+    QCOMPARE(w->tabs()->currentIndex(), int(ControlSurfacesWindow::ControlMapTab));
+    QVERIFY2(boards->mappedLabel(0)->text().contains(QStringLiteral("tab:%1").arg(int(ControlSurfacesWindow::JobsTab))),
+             qPrintable(boards->mappedLabel(0)->text()));
+    QCOMPARE(tab.count(), 2);
+    w->showTab(ControlSurfacesWindow::BoardsTab);
+    boards->setCurrentRow(1);
     QCOMPARE(maps->onlyUniverse(), boards->board(1).universe);
+    // Two boards, connected (QLC_SHOT_DIR).
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+    {
+        QDir().mkpath(dir);
+        for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
+        {
+            w->resize(qMin(sz.width() - 100, 980), qMin(sz.height() - 110, 700));
+            QCoreApplication::processEvents();
+            QTest::qWait(100);
+            QVERIFY(w->grab().save(QStringLiteral("%1/boards-two-connected-%2x%3.png").arg(dir).arg(sz.width()).arg(sz.height())));
+        }
+    }
     // The footer chip's board button, the "Set up <board>?" window and Show Review all use openBoard().
     QCOMPARE(ControlSurfacesWindow::openBoard(m_doc, nullptr, boards->board(0).universe), w);
     QCOMPARE(boards->currentRow(), 0);
@@ -4096,46 +4154,47 @@ void SurfaceMap_Test::theBoardsTabListsEveryBoardTheShowHas()
     QVERIFY2(row >= 0, "the show's APC40 is not listed");
     QCOMPARE(boards->board(row).device, QStringLiteral("APC40 mkII"));
     QVERIFY(!boards->board(row).plugged);
-    QVERIFY2(boards->statusLabel(row)->text().contains(QStringLiteral("Not Connected")),
-             qPrintable(boards->statusLabel(row)->text()));
-    QVERIFY(boards->list()->item(row)->text().contains(QStringLiteral("Not Connected")));
+    QCOMPARE(boards->statusLabel(row)->text(), QString::fromUtf8("\u26A0 Not connected"));
 
-    // What's configured: its line, said in words.
-    QTableWidget *ov = boards->overview();
-    QVERIFY(ov != nullptr && ov->isVisibleTo(boards));
-    QCOMPARE(ov->rowCount(), boards->rowCount());
-    QVERIFY(ov->item(row, ControlSurfaceBoards::OverviewBoard)->text().contains(QStringLiteral("APC40 mkII")));
-    QCOMPARE(ov->item(row, ControlSurfaceBoards::OverviewConnected)->text(), QStringLiteral("No"));
-    QCOMPARE(ov->item(row, ControlSurfaceBoards::OverviewPatch)->text(),
+    // Its line in the one list, said in words; how it is patched in full in the tooltip.
+    QTableWidget *list = boards->list();
+    QVERIFY(list->isVisibleTo(boards));
+    QCOMPARE(list->rowCount(), boards->rowCount());
+    QCOMPARE(list->item(row, ControlSurfaceBoards::BoardColumn)->text(), QStringLiteral("APC40 mkII"));
+    QCOMPARE(list->item(row, ControlSurfaceBoards::StatusColumn)->text(), QStringLiteral("Not connected"));
+    QCOMPARE(list->item(row, ControlSurfaceBoards::PatchedColumn)->text(), QStringLiteral("Universe 3"));
+    QCOMPARE(list->item(row, ControlSurfaceBoards::PatchedColumn)->toolTip(),
              QString::fromUtf8("MIDI · APC40 mkII · universe 3 · APC40 mkII (my own)"));
-    QCOMPARE(ov->item(row, ControlSurfaceBoards::OverviewShowJobs)->text(), QStringLiteral("1 trigger"));
-    QCOMPARE(ov->item(row, ControlSurfaceBoards::OverviewComputerJobs)->text(), QStringLiteral("None"));
-    QCOMPARE(ov->item(row, ControlSurfaceBoards::OverviewStatus)->text(), QStringLiteral("Not Connected"));
+    QCOMPARE(list->item(row, ControlSurfaceBoards::JobsColumn)->text(), QStringLiteral("1 in this show"));
+    QVERIFY2(list->item(row, ControlSurfaceBoards::JobsColumn)->toolTip().contains(QStringLiteral("1 trigger")),
+             qPrintable(list->item(row, ControlSurfaceBoards::JobsColumn)->toolTip()));
 
-    // Its page: what the show maps on it, in words, and Patch It….
+    // Its page: what the show maps on it, each trigger in words, and Patch It… (once: not in the list).
     QVERIFY(boards->mappedLabel(row) != nullptr);
     QVERIFY2(boards->mappedLabel(row)->text().contains(QStringLiteral("1 trigger")), qPrintable(boards->mappedLabel(row)->text()));
+    QVERIFY2(boards->mappedLabel(row)->text().contains(QStringLiteral("Blackout")), qPrintable(boards->mappedLabel(row)->text()));
+    QCOMPARE(boards->patchedLabel(row)->text(), QStringLiteral("Universe 3"));
     QVERIFY(boards->patchButton(row) != nullptr);
+    int patchIts = 0;
+    for (int i = 0; i < boards->rowCount(); ++i)
+        patchIts += boards->patchButton(i) != nullptr ? 1 : 0;
+    QCOMPARE(patchIts, 1);
 
-    // A line picks its board; its fix goes to Connections, on universe 3's input.
-    ov->setCurrentCell(row, ControlSurfaceBoards::OverviewBoard);
+    // A line picks its board; Patch It… goes to Connections, on universe 3's input.
+    boards->setCurrentRow(row);
     QCOMPARE(boards->currentRow(), row);
     QVERIFY(boards->mappedLabel(row)->isVisibleTo(boards));
+    QVERIFY(boards->patchButton(row)->isVisibleTo(boards));
     QSignalSpy patch(boards, &ControlSurfaceBoards::patchRequested);
-    QPushButton *fix = qobject_cast<QPushButton *>(ov->cellWidget(row, ControlSurfaceBoards::OverviewFix));
-    QVERIFY(fix != nullptr);
-    QCOMPARE(fix->text(), QString::fromUtf8("Patch It…"));
-    fix->click();
+    boards->patchButton(row)->click();
     QCOMPARE(patch.count(), 1);
     QCOMPARE(patch.first().first().toUInt(), 2u);
-    boards->patchButton(row)->click();
-    QCOMPARE(patch.count(), 2);
 
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
     if (!dir.isEmpty())
     {
         QDir().mkpath(dir);
-        for (const QSize &sz : { QSize(1280, 800), QSize(1470, 956) })
+        for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
         {
             w->resize(qMin(sz.width() - 100, 980), qMin(sz.height() - 110, 700));
             QCoreApplication::processEvents();
@@ -4332,11 +4391,11 @@ void SurfaceMap_Test::theNewBoardWindowHasThreeAnswers()
         QCOMPARE(boards.rowCount(), 1);
         QCOMPARE(boards.board(0).universe, UINT_MAX);
         QVERIFY(boards.board(0).declined);
-        QVERIFY2(boards.statusLabel(0)->text().contains(QStringLiteral("Never Set Up")), qPrintable(boards.statusLabel(0)->text()));
-        QCOMPARE(boards.neverButton(0)->text(), QStringLiteral("Allow Set-Up by Itself"));
+        QVERIFY2(boards.statusLabel(0)->text().contains(QStringLiteral("never set up by itself")), qPrintable(boards.statusLabel(0)->text()));
+        QCOMPARE(boards.neverButton(0)->text(), QStringLiteral("Set Up by Itself Again"));
         boards.neverButton(0)->click();
         QVERIFY(!SurfaceAutoPatch::isDeclined(port));
-        QCOMPARE(boards.neverButton(0)->text(), QStringLiteral("Never for This Board"));
+        QCOMPARE(boards.neverButton(0)->text(), QStringLiteral("Never Set Up by Itself"));
         boards.neverButton(0)->click();
         QVERIFY(SurfaceAutoPatch::isDeclined(port));
     }

@@ -639,8 +639,8 @@ PS4 DualShock 4 and a PS5 DualSense, one after the other in one sitting.
 
 Put the show in **Operate**, turn the voice on, and set the Run tab's
 button to **Pad: Run**. Connect one pad at a time, and check that
-**Control ▸ Control Surfaces… ▸ Boards** lists it (a row named after it,
-*Game Controller, Connected*).
+**Control ▸ Control Surfaces… ▸ Boards** lists it (a line named after it:
+**Connected**, patched to *Game controller*).
 
 **For each pad**, in this order (Xbox name first, PlayStation second):
 

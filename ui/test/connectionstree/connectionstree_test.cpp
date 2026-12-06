@@ -708,7 +708,7 @@ void ConnectionsTree_Test::testControllerOpensThePictureOnIt()
     QVERIFY(m_doc->programmer()->padRun()->isTesting());
     // Another row ends the test: the pad is the runner's again.
     QPointer<ControllerTestPanel> gone(dlg);
-    boards->list()->setCurrentRow(picked == 0 ? 1 : 0);
+    boards->setCurrentRow(picked == 0 ? 1 : 0);
     QVERIFY(gone.isNull());
     QVERIFY(!m_doc->programmer()->padRun()->isTesting());
     win->close();
@@ -759,17 +759,20 @@ void ConnectionsTree_Test::testControllerJobsAreSetFromIt()
             rowSecond = i;
     }
     QVERIFY(rowFirst >= 0 && rowSecond >= 0);
-    const QString textFirst = boards->list()->item(rowFirst)->text();
-    const QString textSecond = boards->list()->item(rowSecond)->text();
+    const QString textFirst = boards->list()->item(rowFirst, ControlSurfaceBoards::BoardColumn)->text();
+    const QString textSecond = boards->list()->item(rowSecond, ControlSurfaceBoards::BoardColumn)->text();
     QVERIFY2(textFirst != textSecond, qPrintable(textFirst + " | " + textSecond));
     QVERIFY2(textSecond.contains("USB port 14300000"), qPrintable(textSecond));
-    QVERIFY2(textSecond.contains("Game Controller, Connected"), qPrintable(textSecond));
-    boards->list()->setCurrentRow(rowSecond);
+    QCOMPARE(boards->list()->item(rowSecond, ControlSurfaceBoards::StatusColumn)->text(), QStringLiteral("Connected"));
+    QCOMPARE(boards->list()->item(rowSecond, ControlSurfaceBoards::PatchedColumn)->text(), QStringLiteral("Game controller"));
+    QCOMPARE(boards->list()->item(rowSecond, ControlSurfaceBoards::JobsColumn)->text(), QStringLiteral("3 on this computer"));
+    QCOMPARE(boards->statusLabel(rowSecond)->text(), QStringLiteral("Game controller, connected"));
+    boards->setCurrentRow(rowSecond);
     QVERIFY(win->controllerTest() == nullptr);
     QVERIFY(!m_doc->programmer()->padRun()->isTesting());
     QLabel *known = boards->knownAsLabel(rowSecond);
     QVERIFY(known != nullptr && known->isVisibleTo(win));
-    QCOMPARE(known->text(), QStringLiteral("Known as: USB port 14300000"));
+    QCOMPARE(known->text(), QStringLiteral("USB port 14300000"));
     QVERIFY(boards->testButton(rowSecond) != nullptr && boards->testButton(rowSecond)->isVisibleTo(win));
 
     // All three on by default, and each switch is its own job.
@@ -791,9 +794,9 @@ void ConnectionsTree_Test::testControllerJobsAreSetFromIt()
     QCOMPARE(again.saved(), QStringList() << second);
 
     // The first pad's row: its own switches, all on.
-    boards->list()->setCurrentRow(rowFirst);
+    boards->setCurrentRow(rowFirst);
     QVERIFY(boards->jobSwitch(rowFirst, ControllerJobs::RunCues)->isChecked());
-    QCOMPARE(boards->knownAsLabel(rowFirst)->text(), QStringLiteral("Known as: USB port 14200000"));
+    QCOMPARE(boards->knownAsLabel(rowFirst)->text(), QStringLiteral("USB port 14200000"));
 
     // Test This Controller: the test, of this pad, under its page; again ends it.
     boards->testButton(rowFirst)->click();
@@ -5040,7 +5043,7 @@ void ConnectionsTree_Test::controllerJobsShots()
     QVERIFY(win->boards()->selectController(stub->name(), pad));
     for (int i = 0; i < win->boards()->rowCount(); ++i)
         if (win->boards()->board(i).pad && win->boards()->board(i).line == 1)
-            win->boards()->list()->setCurrentRow(i);
+            win->boards()->setCurrentRow(i);
     for (const char *what : { "controller-page", "controller-test" })
     {
         if (QLatin1String(what) == QLatin1String("controller-test"))
