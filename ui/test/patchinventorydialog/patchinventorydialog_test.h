@@ -52,6 +52,9 @@ private slots:
 
     void nearestNodeProposalsShowWhereTheyGoAndApply();
     void untickingNearestNodeProposesFirstFit();
+    void applySendsTheUniverseToItsNode();
+    void applyLeavesWhatItCannotAimAndSaysWhy();
+    void applyNeverChangesAnOutputSomebodySet();
     void aHandEditedUniverseDropsTheProposedPort();
     void withNoNodesOnThePlotThereIsNothingToTick();
 

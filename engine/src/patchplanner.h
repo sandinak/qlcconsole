@@ -274,6 +274,36 @@ public:
      *  with. */
     bool aimUniverseAt(quint32 universe, const QString &ip, QString *problem = NULL);
 
+    /** What happens to @p universe's output when the patch puts it on a node
+     *  port drawn on the plot (Patch's Apply, routeNodeOutputs()). */
+    enum NodeOutput
+    {
+        NodeOutputNone,         //!< no node carries it, or the universe already has an output
+        NodeOutputSets,         //!< Apply will send it to the node's IP (@p detail: the IP)
+        NodeOutputNoIp,         //!< its node is Art-Net/sACN but has no IP to send to
+        NodeOutputBroadcast,    //!< the node's IP is a broadcast address: never aimed at
+        NodeOutputNoInterface,  //!< no interface of that protocol on the node's network
+        NodeOutputByHand        //!< the node is a USB interface or a wireless link
+    };
+    /** What routeNodeOutputs() would do for @p universe; @p detail is the
+     *  node's name (and for NodeOutputSets, "name|ip"). @p nodeHint: the node
+     *  the plan will give the universe to (Assignment::nodeIndex) when no
+     *  port carries it yet. */
+    NodeOutput nodeOutputFor(quint32 universe, QString *detail = NULL, int nodeHint = -1) const;
+
+    /** The plot's network is not decoration: a universe on a node port that
+     *  has no output yet is sent to that node, as the node's protocol says
+     *  (Art-Net: "ArtNet", sACN: unicast "E1.31") on the interface that is on
+     *  the node's network -- the plugin and interface of a universe already
+     *  out that way when there is one. Unicast only: a node with no IP, a
+     *  broadcast IP, or no interface on its network is left (and said in
+     *  @p problems, with where to set it; Apply passes none, the Patch
+     *  dialog says it first). An output somebody set is never
+     *  changed. Never a default target: nothing goes to Art-Net 0:0:0 or to a
+     *  broadcast address on the strength of a patch. Returns how many
+     *  universes got an output. */
+    int routeNodeOutputs(const QList<quint32> &universes, QStringList *problems = NULL);
+
     /** Put each of @p fixtureIds that is an Art-Net/sACN network fixture
      *  and not routed (networkRoute()) where it is heard, keeping its DMX
      *  address (the device listens there): on the universe already sent to

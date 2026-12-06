@@ -925,6 +925,33 @@ void PatchInventoryDialog::refreshConflicts()
     }
     QString summary = tr("%1 fixture(s) to patch or move, %2 new universe(s), %3 conflict(s).")
                           .arg(changes).arg(newUnis).arg(bad.size());
+    /* Where each universe goes when this is applied: out to its node (the
+       plot's network is not decoration), or nowhere yet, said here and not
+       found in the footer afterwards. */
+    {
+        PatchPlanner pp(m_doc);
+        QStringList sets, nowhere;
+        QSet<quint32> said;
+        for (const PatchPlanner::Assignment &a : plan)
+        {
+            if (said.contains(a.universe))
+                continue;
+            said.insert(a.universe);
+            QString detail;
+            const PatchPlanner::NodeOutput what = pp.nodeOutputFor(a.universe, &detail, a.nodeIndex);
+            if (what == PatchPlanner::NodeOutputSets)
+                sets << tr("universe %1 to %2 (%3)").arg(a.universe + 1).arg(detail.section('|', 1, 1),
+                                                                         detail.section('|', 0, 0));
+            else if (what != PatchPlanner::NodeOutputNone)
+                nowhere << QString::number(a.universe + 1);
+        }
+        if (!sets.isEmpty())
+            summary += QStringLiteral("\n") + tr("Outputs set: %1.").arg(sets.join(QStringLiteral("; ")));
+        if (!nowhere.isEmpty())
+            summary += QStringLiteral("\n") + tr("Universe %1 has no output yet: set it in Connections ▸ Devices "
+                                                 "(its node has no IP, or no interface of this computer is on its "
+                                                 "network).").arg(nowhere.join(QStringLiteral(", ")));
+    }
     // The venue's clashes with the show (docs/design/VENUES.md section 6), as they are now.
     if (venues->isActive())
     {

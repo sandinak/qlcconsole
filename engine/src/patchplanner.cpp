@@ -970,6 +970,14 @@ int PatchPlanner::apply(const QList<Assignment> &assignments, QStringList *probl
         if (!want.isEmpty())
             io->setUniverseName(int(a.universe), want);
     }
+    // The plot's nodes: a universe on a node port goes out to that node.
+    QList<quint32> unis;
+    foreach (const Assignment &a, todo)
+        if (!unis.contains(a.universe))
+            unis << a.universe;
+    /* Said in the Patch dialog's summary before Apply, not as one more box
+       after it (problems is for what went wrong). */
+    routeNodeOutputs(unis, NULL);
     return todo.size();
 }
 
@@ -1906,6 +1914,130 @@ bool PatchPlanner::aimUniverseAt(quint32 universe, const QString &ipIn, QString 
             networkAim(m_doc, op->pluginName(), ip, universe, op->getPluginParameters(), &unset);
     op->setPluginParameters(target, unset);
     return true;
+}
+
+PatchPlanner::NodeOutput PatchPlanner::nodeOutputFor(quint32 universe, QString *detail, int nodeHint) const
+{
+    NetworkTopology *nt = m_doc->networkTopology();
+    int ni = -1, pi = -1;
+    nt->portForUniverse(universe, ni, pi);
+    if (ni < 0 && nodeHint >= 0 && nodeHint < nt->nodes().size())
+        ni = nodeHint;
+    if (ni < 0)
+        return NodeOutputNone;
+    const NetworkNode &node = nt->nodes().at(ni);
+    if (detail != NULL)
+        *detail = node.name;
+    OutputPatch *op = m_doc->inputOutputMap()->outputPatch(universe);
+    if (op != NULL && !op->pluginName().isEmpty())
+        return NodeOutputNone;                  // somebody set it
+    if (node.transport != NetworkNode::ArtNet && node.transport != NetworkNode::sACN)
+        return NodeOutputByHand;
+    const QString ip = node.ipHint.trimmed();
+    if (ip.isEmpty())
+        return NodeOutputNoIp;
+    if (isBroadcast(ip) || ip == QLatin1String("255.255.255.255"))
+        return NodeOutputBroadcast;
+    const QString name = node.transport == NetworkNode::sACN ? QStringLiteral("E1.31") : QStringLiteral("ArtNet");
+    InputOutputMap *io = m_doc->inputOutputMap();
+    bool line = false;
+    for (quint32 u = 0; u < io->universesCount() && !line; u++)
+    {
+        OutputPatch *ref = io->outputPatch(u);
+        line = u != universe && ref != NULL && ref->pluginName() == name;
+    }
+    if (!line)
+    {
+        IOPluginCache *cache = m_doc->ioPluginCache();
+        QLCIOPlugin *p = cache != NULL ? cache->plugin(name) : NULL;
+        const int l = p != NULL ? p->lineOnSameSubnet(ip) : -1;
+        line = l >= 0 && l < p->outputs().size();
+    }
+    if (!line)
+        return NodeOutputNoInterface;
+    if (detail != NULL)
+        *detail = node.name + QLatin1Char('|') + ip;
+    return NodeOutputSets;
+}
+
+int PatchPlanner::routeNodeOutputs(const QList<quint32> &universes, QStringList *problems)
+{
+    InputOutputMap *io = m_doc->inputOutputMap();
+    NetworkTopology *nt = m_doc->networkTopology();
+    int done = 0;
+    QSet<quint32> seen;
+    foreach (quint32 u, universes)
+    {
+        if (seen.contains(u))
+            continue;
+        seen.insert(u);
+        QString detail;
+        const NodeOutput what = nodeOutputFor(u, &detail);
+        const QString where = QStringLiteral("Connections ▸ Devices");
+        switch (what)
+        {
+        case NodeOutputNone:
+            break;
+        case NodeOutputByHand:
+            if (problems != NULL)
+                *problems << QStringLiteral("Universe %1 is on %2, a USB or wireless node: set its output in %3")
+                                 .arg(u + 1).arg(detail, where);
+            break;
+        case NodeOutputNoIp:
+            if (problems != NULL)
+                *problems << QStringLiteral("Universe %1 goes nowhere yet: %2 has no IP address on the plot; "
+                                            "set its output in %3").arg(u + 1).arg(detail, where);
+            break;
+        case NodeOutputBroadcast:
+            if (problems != NULL)
+                *problems << QStringLiteral("Universe %1 goes nowhere yet: %2's address is a broadcast address, "
+                                            "which a patch never sends to; set its output in %3")
+                                 .arg(u + 1).arg(detail, where);
+            break;
+        case NodeOutputNoInterface:
+            if (problems != NULL)
+                *problems << QStringLiteral("Universe %1 goes nowhere yet: this computer has no network "
+                                            "interface on %2's network; set its output in %3")
+                                 .arg(u + 1).arg(detail.section(QLatin1Char('|'), 0, 0), where);
+            break;
+        case NodeOutputSets:
+        {
+            int ni = -1, pi = -1;
+            nt->portForUniverse(u, ni, pi);
+            const NetworkNode &node = nt->nodes().at(ni);
+            const QString name = node.transport == NetworkNode::sACN ? QStringLiteral("E1.31")
+                                                                      : QStringLiteral("ArtNet");
+            const QString ip = node.ipHint.trimmed();
+            QString plugin, output;
+            quint32 line = 0;
+            for (quint32 r = 0; r < io->universesCount() && plugin.isEmpty(); r++)
+            {
+                OutputPatch *ref = io->outputPatch(r);
+                if (r != u && ref != NULL && ref->pluginName() == name)
+                {
+                    plugin = ref->pluginName();
+                    output = ref->outputName();
+                    line = ref->output();
+                }
+            }
+            if (plugin.isEmpty())
+            {
+                QLCIOPlugin *p = m_doc->ioPluginCache()->plugin(name);
+                const int l = p->lineOnSameSubnet(ip);
+                plugin = p->name();
+                output = p->outputs().at(l);
+                line = quint32(l);
+            }
+            /* Opened already aimed at the node (no frame to the plugin's
+               default target first). */
+            if (io->setOutputPatch(u, plugin, output, line, false, 0,
+                                   networkAim(m_doc, plugin, ip, u, QMap<QString, QVariant>(), NULL)))
+                done++;
+            break;
+        }
+        }
+    }
+    return done;
 }
 
 int PatchPlanner::routeNetwork(const QList<quint32> &fixtureIds, QStringList *problems,
