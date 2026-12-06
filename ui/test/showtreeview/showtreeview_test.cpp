@@ -40,6 +40,7 @@
 #include <QCheckBox>
 #include <QToolTip>
 #include <QHelpEvent>
+#include <QWheelEvent>
 #include <QToolButton>
 #include <QToolBar>
 #include <QSplitter>
@@ -12846,6 +12847,16 @@ void ShowTreeView_Test::anEffectSliderPlaysLiveAndKeepsOnLetGo()
     QVERIFY2(slider != nullptr, "no live slider on the setting's row");
     QVERIFY(slider->isEnabled());
     QCOMPARE(slider->valueAt(slider->value()), 1.0);
+
+    // Scrolling the page over it (no focus) never sets it.
+    {
+        const int was = slider->value();
+        QWheelEvent wheel(QPointF(5, 5), slider->mapToGlobal(QPointF(5, 5)), QPoint(), QPoint(0, 120),
+                          Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(slider, &wheel);
+        QCOMPARE(slider->value(), was);
+        QVERIFY(!slider->previewing());
+    }
 
     // Moving: what plays changes at once; no step, the page stays.
     const int treeSteps = st->undoSteps().count();

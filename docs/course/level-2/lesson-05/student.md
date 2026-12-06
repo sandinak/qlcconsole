@@ -131,8 +131,13 @@ bar, stands in the 2D plan. Heads that aren't placed catch together.
 
 1. In a Block cue, put the group that holds the whole rig on a layer and
    pick **Fire Spread** as its effect.
-2. Drag a target onto the layer for its **Aim** look: that is where the
-   fire starts. With no Aim look it starts at centre stage.
+2. On the layer's page, set the effect's **Starts from** to a target: that
+   is where the fire starts (it is the layer's **Aim** look, so dragging a
+   target onto the layer does the same). On **Centre stage** it starts
+   there.
+3. To play the fire in your show's colours, click the **Front** and
+   **Behind** swatches under the effect's Colours: the front is the line
+   of colour that sweeps out, behind is what burns after it.
 
 Fire Spread burns *over* what is already there. Until the fire reaches a
 head, the head shows whatever is under the effect, and over black it stays

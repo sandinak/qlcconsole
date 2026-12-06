@@ -61,6 +61,13 @@ public:
     /** Commit what is playing now (tests; let go does it). */
     void commitNow();
 
+    /** @p w takes the wheel only once it has focus (clicked or tabbed
+     *  to): scrolling a page over it scrolls the page, never changes it. */
+    static void wheelOnlyWhenFocused(QWidget *w);
+
+protected:
+    void wheelEvent(QWheelEvent *e) override;
+
 private:
     void preview(double value);
     void restore();

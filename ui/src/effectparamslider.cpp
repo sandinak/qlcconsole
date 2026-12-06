@@ -9,6 +9,8 @@
       http://www.apache.org/licenses/LICENSE-2.0.txt
 */
 
+#include <QCoreApplication>
+#include <QWheelEvent>
 #include <QTimer>
 #include <cmath>
 
@@ -31,6 +33,7 @@ EffectParamSlider::EffectParamSlider(Doc *doc, quint32 paletteId, const EffectSc
     setRange(0, steps());
     setPageStep(steps() / 20);
     setMinimumWidth(80);
+    setFocusPolicy(Qt::StrongFocus);
     // Painted from its own value, not the shared native cell (the Look
     // Editor's sliders, for the same reason: on macOS a dragged native
     // slider shows its value in every sibling while the page repaints).
@@ -58,6 +61,48 @@ EffectParamSlider::~EffectParamSlider()
 {
     // Taken away mid-move: the effect as it was, never a half-made change.
     restore();
+}
+
+void EffectParamSlider::wheelEvent(QWheelEvent *e)
+{
+    // Over a page being scrolled: the page's, not a setting's change.
+    if (!hasFocus())
+    {
+        e->ignore();
+        return;
+    }
+    QSlider::wheelEvent(e);
+}
+
+namespace
+{
+/* Passes a wheel on to the parent while the widget has no focus. */
+class WheelGuard final : public QObject
+{
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        QWidget *w = qobject_cast<QWidget *>(watched);
+        if (event->type() == QEvent::Wheel && w != nullptr && !w->hasFocus())
+        {
+            if (w->parentWidget() != nullptr)
+                QCoreApplication::sendEvent(w->parentWidget(), event);
+            return true;
+        }
+        return QObject::eventFilter(watched, event);
+    }
+};
+}
+
+void EffectParamSlider::wheelOnlyWhenFocused(QWidget *w)
+{
+    if (w == nullptr)
+        return;
+    w->setFocusPolicy(Qt::StrongFocus);
+    w->installEventFilter(new WheelGuard(w));
 }
 
 double EffectParamSlider::valueAt(int pos) const

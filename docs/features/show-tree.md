@@ -1022,12 +1022,42 @@ Spread and Grouping are under Position:
   *"tracked from 1.0.1"* when the effect is carried in. **Runs** says Loop,
   Once or N times.
 
-A setting's **⋯** sets it here: values across its range, a typed value, or
-**Back to Its Default**. One undo step. The value becomes **this cue's
-own**: an effect that is already this cue's one-off changes in place; a
-shared effect palette, or an effect carried in from an earlier cue, is
-copied into a one-off for this cue first, so the palette and its other cues
-keep theirs. To change the palette everywhere, use ✎ on the effect's row.
+**Each setting is set on its row, live**, as in the effect designer: a
+slider for a number, a list for a choice. While the slider moves, the
+effect on stage follows it; let go (or stop pressing keys for a moment)
+and the value is kept, one undo step. The setting's **⋯** has values
+across its range, a typed value, and **Back to Its Default**.
+
+**Changes: This cue | Everywhere.** On an effect palette that other cues
+share, this row (with *“Fire Spread”, 4 cues*) says where a change goes:
+
+- **This cue** (the default): the value becomes **this cue's own**. The
+  palette is copied into a one-off for this cue first, so the palette and
+  its other cues keep theirs. An effect carried in from an earlier cue is
+  copied the same way.
+- **Everywhere**: the palette itself changes, in every cue that plays it.
+  The choice is kept for that palette while the show is open.
+
+An effect that is already this cue's one-off changes in place and has no
+choice to make.
+
+**Forked from: fold a cue's own copy back.** A cue that changed a setting
+for itself plays its own copy of the palette, and its effect page says
+*Forked from “Fire Spread” · this cue's own settings*. **Fold back into
+“Fire Spread”** puts this cue's settings into the palette (every cue
+playing it plays them) and this cue plays the palette again: one undo
+step. The palette's **Used by** counts these copies (*4 cues · 1 cue with
+its own copy*), since an edit to the palette doesn't reach them, and its
+**which** menu lists them under *Own copies*.
+
+**Make reusable** on an effect one-off names it by the effect and the group
+it runs on (*Fire Spread Lanterns*), not by its cue.
+
+**Fire Spread** (and the other effects that spread out from a point) adds two
+rows: **Starts from**, the point it spreads out from (the layer's Aim
+target, or *Centre stage* with none; pick a target to aim the layer there),
+and **Front / Behind**, its two colours as swatches, there whichever way its
+Colours is set (a colour picked on *Fire* switches it to *Front and Behind*).
 
 **An effect on the cue is one effect across its layers.** Drop it on the
 cue (or `cue look effect Sinelon`): a Sinelon runs across the stage as one,

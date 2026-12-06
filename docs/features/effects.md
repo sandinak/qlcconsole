@@ -76,7 +76,8 @@ puts it back as it was, **Update** keeps them.
 - **Keep on This Layer** (on a layer): a one-off for that layer, named
   after the effect and the cue ("Color Chase · 0.0.3 Announcer
   AT-W-ALL"). It works like a value picked in the tree. Its row offers
-  **Make reusable** later. An effect of another kind goes **beside** the
+  **Make reusable** later, which names it by the effect and the group it
+  runs on (*Fire Spread Lanterns*; a second one *Fire Spread Lanterns 2*). An effect of another kind goes **beside** the
   layer's effects (a movement and an intensity effect play together); one
   of the same kind replaces it. Opened from one effect's own row, the
   designer changes that effect. Designing the layer's own one-off again
@@ -412,8 +413,11 @@ Colour or Dimmer of its own above the effect (a Colour look under the
 effect is the effect's own and doesn't light anything before the fire).
 
 The point is the look's **Aim target**, the same one the Spread row's
-*out from the target* uses, so there is no setting for it: pick it the way
-you pick any Aim. With no Aim look the fire starts at centre stage. The
+*out from the target* uses. On the Show Tree layer page the effect's
+**Starts from** row says which it is and picks it: *Centre stage* (no Aim
+look) or any target from Lighting Studio. Picking one aims the layer there
+(the same Aim look `aim <target>` gives; heads with no pan/tilt only use it
+as the starting point). With no Aim look the fire starts at centre stage. The
 distances come from where the rig stands in the 2D plan, each pixel of a
 pixel bar or strip by its own place. Heads that aren't placed stand in one
 spot and catch together.
@@ -422,7 +426,8 @@ To make the stage catch fire from one point:
 
 1. Put the group that holds the whole rig on a layer.
 2. Pick **Fire Spread** as its effect.
-3. Add an **Aim** look at the point the fire starts from.
+3. On the layer page, set **Starts from** to the point the fire starts
+   from (or add an **Aim** look there yourself).
 
 Each kind of head burns its own way. A dimmer flickers in level. An RGB
 par takes the fire colours, from deep red to yellow. A moving head takes
@@ -461,16 +466,19 @@ colour.
 
 To play a fire in two colours:
 
-1. Pick **Fire Spread** as the layer's effect, and set **Colours** to
-   **Front and Behind**.
-2. Click the **Front** swatch under the setting and pick the front's
-   colour, then the **Behind** swatch for the backfill's. Each is a Colour
-   look under the effect in the list (the swatch makes it, or changes it),
-   one undo step; an empty swatch shows **+**. The swatch's tooltip says when
+1. Pick **Fire Spread** as the layer's effect.
+2. Click the **Front** swatch under **Colours** and pick the front's
+   colour, then the **Behind** swatch for the backfill's. The swatches are
+   there whichever way Colours is set: a colour picked while it is still
+   **Fire** sets it to **Front and Behind**, so the colour shows. Each is a
+   Colour look under the effect in the list (the swatch makes it, or
+   changes it); an empty swatch shows **+**. The swatch's tooltip says when
    other scenes or cues play the same Colour look ("Also used in 3 cues"),
-   since changing it changes them too. In the Show Tree's effect page the
-   same swatches set the layer's own colours. You can also add the Colour
-   looks yourself, front first.
+   since changing it changes them too. On the Show Tree layer page the
+   effect's **Front / Behind** row has the same two swatches, right under
+   Colours: they set the effect's own colours on that layer (the layer's
+   Colour is taken over when it has none of its own), one undo step. You
+   can also add the Colour looks yourself, front first.
 3. Set **Front Width** to how long each head holds the front's colour.
 
 Change **Colours** or **Front Width** while the effect is playing and it

@@ -3668,6 +3668,8 @@ void ShowTreeView::slotTreeChanged()
 
 void ShowTreeView::reload()
 {
+    // A show opened: its palettes are not the last one's (ids repeat).
+    m_effectEverywhere.clear();
     updateProductionSwitcher();
     buildTree();
     reloadLibrary();
@@ -6574,6 +6576,7 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
             if (!def.enumValues.isEmpty())
             {
                 QComboBox *combo = new QComboBox(m_rowsHost);
+                EffectParamSlider::wheelOnlyWhenFocused(combo);     // scrolling the page never sets it
                 combo->addItems(def.enumValues);
                 combo->setCurrentIndex(qBound(0, int(std::lround(r.value)), int(def.enumValues.size()) - 1));
                 combo->setToolTip(r.tip);
@@ -6773,6 +6776,7 @@ QWidget *ShowTreeView::effectRowControl(const EffectRows::Row &r, quint32 cueId,
         h->setContentsMargins(0, 0, 0, 0);
         QComboBox *combo = new QComboBox(cell);
         combo->setObjectName(QStringLiteral("stEffectStartsFrom:%1").arg(key));
+        EffectParamSlider::wheelOnlyWhenFocused(combo);
         combo->addItem(tr("Centre stage"), QVariant::fromValue(quint32(invalidId())));
         QList<const StageTarget *> targets;
         if (const MonitorProperties *mp = m_doc->monitorProperties())
