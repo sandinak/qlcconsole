@@ -107,49 +107,49 @@ Pas het IP Adres aan voordat u doorgaat.</translation>
 <context>
     <name>E131Plugin</name>
     <message>
-        <location filename="e131plugin.cpp" line="110"/>
+        <location filename="e131plugin.cpp" line="111"/>
         <source>This plugin provides DMX output for devices supporting the E1.31 communication protocol.</source>
         <translation>Deze plugin zorgt voor DMX output voor apparaten die het E1.31 communicatieprotocol ondersteunen.</translation>
     </message>
     <message>
-        <location filename="e131plugin.cpp" line="158"/>
+        <location filename="e131plugin.cpp" line="183"/>
         <source>Output</source>
         <translation>Output</translation>
     </message>
     <message>
-        <location filename="e131plugin.cpp" line="162"/>
-        <location filename="e131plugin.cpp" line="380"/>
+        <location filename="e131plugin.cpp" line="187"/>
+        <location filename="e131plugin.cpp" line="405"/>
         <source>Status: Not open</source>
         <translation>Status: Ongeopend</translation>
     </message>
     <message>
-        <location filename="e131plugin.cpp" line="165"/>
-        <location filename="e131plugin.cpp" line="383"/>
+        <location filename="e131plugin.cpp" line="190"/>
+        <location filename="e131plugin.cpp" line="408"/>
         <source>Status: Open</source>
         <translation>Status: Open</translation>
     </message>
     <message>
-        <location filename="e131plugin.cpp" line="167"/>
+        <location filename="e131plugin.cpp" line="192"/>
         <source>Packets sent: </source>
         <translation>Pakketten verzonden: </translation>
     </message>
     <message>
-        <location filename="e131plugin.cpp" line="276"/>
+        <location filename="e131plugin.cpp" line="301"/>
         <source>%1 (universe %2)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="e131plugin.cpp" line="277"/>
+        <location filename="e131plugin.cpp" line="302"/>
         <source>%1 (universes %2)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="e131plugin.cpp" line="376"/>
+        <location filename="e131plugin.cpp" line="401"/>
         <source>Input</source>
         <translation>Input</translation>
     </message>
     <message>
-        <location filename="e131plugin.cpp" line="385"/>
+        <location filename="e131plugin.cpp" line="410"/>
         <source>Packets received: </source>
         <translation>Pakketten ontvangen: </translation>
     </message>

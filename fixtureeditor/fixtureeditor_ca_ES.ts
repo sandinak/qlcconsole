@@ -741,7 +741,32 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="editphysical.cpp" line="187"/>
+        <location filename="editphysical.cpp" line="140"/>
+        <source>None (not a laser)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="editphysical.cpp" line="141"/>
+        <source>Unknown</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="editphysical.cpp" line="142"/>
+        <source>Class %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="editphysical.cpp" line="144"/>
+        <source>The laser&apos;s class from its label (IEC 60825-1). Class 1 to 2M behave as a light; 3R, 3B, 4 and Unknown as a Hazard: never fired by an edit or a preview, off at a stop.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="editphysical.cpp" line="147"/>
+        <source>Laser class</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="editphysical.cpp" line="201"/>
         <source>Shown in %1 and %2; type any unit (7.5&quot;, 19 cm, 26 lb). Change it in qlcconsole: Settings, Units.</source>
         <translation type="unfinished"></translation>
     </message>
