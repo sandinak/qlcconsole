@@ -530,6 +530,17 @@ void PatchInventoryDialog_Test::applySendsTheUniverseToItsNode()
     PatchInventoryDialog dlg(m_doc);
     QVERIFY2(dlg.m_summary->text().contains("Outputs set: universe 2 to 10.0.0.7 (SL Node)"),
              qPrintable(dlg.m_summary->text()));
+    const QString shotDir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shotDir.isEmpty())
+    {
+        dlg.show();
+        for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
+        {
+            dlg.resize(sz);
+            QTest::qWait(50);
+            dlg.grab().save(QStringLiteral("%1/patch-outputs-%2x%3.png").arg(shotDir).arg(sz.width()).arg(sz.height()));
+        }
+    }
     dlg.accept();
     QCOMPARE(t4->universe(), quint32(1));
     OutputPatch *op = m_doc->inputOutputMap()->outputPatch(1);
