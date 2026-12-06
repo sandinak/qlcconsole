@@ -1519,7 +1519,7 @@ used to cross (web access, *Reachable from other devices*, the PIN):
   safer). The page says so above HOLD: *KILL works now. Type the show PIN
   to hold or arm.* A KILL from a paired phone that has not given the PIN
   yet is logged with its station: **Kill from the SL pyro phone (paired,
-  no PIN yet)**. A phone that paired nothing (no card, a wrong or reissued
+  no PIN yet)** (**(paired, no PIN)** in a show with no PIN to give). A phone that paired nothing (no card, a wrong or reissued
   one) kills nothing. A paired phone is that spotter's alone: it
   cannot pick another name, and with phones on **no** phone picks by name
   (the names are not even sent): it scans.

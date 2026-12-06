@@ -139,7 +139,8 @@ function label(){var h=$('hold'),ok=linked();
  $('change').disabled=down||st.call==='GO';
  /* ARM (a Running hazard on their list) and KILL: words, never colour alone. */
  var a=$('arm');a.style.display=st.arms?'block':'none';
- a.disabled=!ok||!!st.pin||!!st.armElsewhere;
+ /* Locked, ARM waits for the PIN; a DISARM never does (it only makes it safer). */
+ a.disabled=!ok||!!st.armElsewhere||(!!st.pin&&!st.armed);
  a.className=st.armed?'on':'';a.textContent=!ok?'ARM — NO LINK':st.armElsewhere?'ARMED ELSEWHERE':st.armed?'ARMED — TAP TO DISARM':st.pin?'ARM — LOCKED':'ARM';
  /* KILL as the console says (board Q443 A: a paired phone's needs no PIN). */
  $('kill').disabled=!ok||!killOk()}

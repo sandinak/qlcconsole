@@ -1483,6 +1483,10 @@ private:
     void finishPhoneWork();
     /** A phone's KILL taken on the network thread, finished (main thread) */
     void finishPhoneKill(quint32 spotter, bool noPin);
+    /** The phones of @p spotters (every phone when @p all) may KILL from
+     *  the network thread no more, at once (a QR reissued, a spotter
+     *  removed, another show); the web layer's next poll says who may */
+    void forgetPhoneKillers(const QSet<quint32> &spotters, bool all);
     /** phoneLetGo() / phoneDisarm() for hold @p hold, any thread */
     void phoneLetGoHold(int hold, quint64 phone);
     void phoneDisarmHold(int hold, quint64 phone);

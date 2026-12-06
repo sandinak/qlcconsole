@@ -256,6 +256,10 @@ private slots:
     /** Q443 A: the Run page's and the crew network's PIN lockouts never
      *  stop a paired phone's KILL */
     void aPinLockoutNeverStopsAPairedKill();
+    /** Safety review of 89219e3fb: a reissued QR or a removed spotter (or
+     *  the phones switched) takes its phone's network-thread KILL away at
+     *  setSpotterPlan(), not at the next poll; a rename keeps it */
+    void aReissuedOrRemovedSpotterStopsItsPhonesKillAtOnce();
     /** The show's spotters change while a phone holds and arms: its beats
      *  keep neither alive (the keeper forgets the owner with web access) */
     void aPhoneLosesItsHoldWhenTheSpottersChange();

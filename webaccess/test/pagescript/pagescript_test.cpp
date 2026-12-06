@@ -1435,6 +1435,20 @@ void PageScript_Test::theSpotterPageKillsBeforeThePin()
     QCOMPARE(text(QStringLiteral("hold")), QStringLiteral("LOCKED"));
     QVERIFY(!enabled(QStringLiteral("arm")));
     QCOMPARE(text(QStringLiteral("arm")), QStringLiteral("ARM — LOCKED"));
+    // Armed (on the console) while locked: the DISARM needs no PIN.
+    hear(QStringLiteral("SPOT|state|")
+         + jsonText(spotterState(QJsonObject{ { "paired", true }, { "spotters", QJsonArray{} }, { "pin", true },
+                                              { "kill", true }, { "arms", true }, { "armed", true },
+                                              { "hazards", hazards } })));
+    QVERIFY(enabled(QStringLiteral("arm")));
+    QCOMPARE(text(QStringLiteral("arm")), QStringLiteral("ARMED — TAP TO DISARM"));
+    sent();
+    QVERIFY(click(QStringLiteral("arm")));
+    QCOMPARE(sent(), QStringList{ QStringLiteral("QLC+SPOT|arm|0") });
+    hear(QStringLiteral("SPOT|state|")
+         + jsonText(spotterState(QJsonObject{ { "paired", true }, { "spotters", QJsonArray{} }, { "pin", true },
+                                              { "kill", true }, { "arms", true }, { "hazards", hazards } })));
+    QVERIFY(!enabled(QStringLiteral("arm")));
     // Shown as a block: the stylesheet hides #arm, so an empty style left it hidden on a real page.
     QCOMPARE(js(QStringLiteral("document.getElementById('arm').style.display")).toString(), QStringLiteral("block"));
     // The PIN in the page, not over it (KILL stays in reach), with its one line.

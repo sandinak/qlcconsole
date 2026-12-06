@@ -192,6 +192,7 @@ OutputRuleKeeper::OutputRuleKeeper(Doc *doc)
         m_onAtOpenWhen = defaultOnAtOpenWhen();
         // Another show's spotters are its own (board Q403 A, H1).
         m_plan = SpotterPlan();
+        forgetPhoneKillers(QSet<quint32>(), true);
         // And its hazard types (H3), and the away fixtures read for them.
         m_awayCache.clear();
         m_awayStale.clear();
@@ -782,6 +783,7 @@ void OutputRuleKeeper::loadXML(QXmlStreamReader &root)
     pushPolicy();
     // Loaded as it is: every show opens disarmed (Doc::loaded).
     m_plan = plan;
+    forgetPhoneKillers(QSet<quint32>(), true);
     m_plan.generation = ++m_planGen;
     assignHolds();
     // H3: the type rows, as saved (every show opens disarmed anyway; units keep theirs in their own XML).
@@ -2252,6 +2254,21 @@ bool OutputRuleKeeper::setSpotterPlan(const SpotterPlan &plan, QString *why)
        counts only once let go of and pressed again. */
     if (holdsChange)
         letGoOfPhones(tr("the spotters changed"));
+    /* No phone of a spotter removed or given a new QR -- nor any, when the
+       show's id or its phones change -- may KILL from the network thread
+       from now: not until the web layer's next poll (safety review of
+       89219e3fb). That poll says again which phones may. */
+    {
+        const bool all = next.showId != m_plan.showId || next.phones != m_plan.phones;
+        QSet<quint32> gone;
+        for (const Spotter &p : std::as_const(m_plan.people))
+        {
+            const int now = next.indexOf(p.id);
+            if (now < 0 || next.people.at(now).token != p.token)
+                gone.insert(p.id);
+        }
+        forgetPhoneKillers(gone, all);
+    }
     m_plan = next;
     m_plan.generation = ++m_planGen;
     assignHolds();
@@ -3883,7 +3900,11 @@ QString OutputRuleKeeper::phoneKillSource(quint32 spotter, bool noPin) const
     const QString phone = name.isEmpty() ? tr("a spotter's phone") : tr("the %1 phone").arg(name);
     /* Board Q443 A: a phone paired by its QR may KILL before its PIN -- the
        operator still reads which station pressed it. */
-    return noPin ? tr("%1 (paired, no PIN yet)").arg(phone) : phone;
+    if (!noPin)
+        return phone;
+    // A show with no PIN to give (its phones on): never "yet".
+    const bool hasPin = m_doc->operateSettings() != nullptr && m_doc->operateSettings()->hasPin();
+    return hasPin ? tr("%1 (paired, no PIN yet)").arg(phone) : tr("%1 (paired, no PIN)").arg(phone);
 }
 
 bool OutputRuleKeeper::holdLineOpenForTest(int hold, bool arm) const
@@ -3898,6 +3919,27 @@ bool OutputRuleKeeper::holdLineOpenForTest(int hold, bool arm) const
     g.also = nullptr;
     g.alsoCount = 0;
     return g.open();
+}
+
+void OutputRuleKeeper::forgetPhoneKillers(const QSet<quint32> &spotters, bool all)
+{
+    QMutexLocker locker(&m_phoneMutex);
+    if (all)
+    {
+        m_phoneKillers.clear();
+        m_phoneKillersNoPin.clear();
+        return;
+    }
+    for (auto it = m_phoneKillers.begin(); it != m_phoneKillers.end();)
+    {
+        if (spotters.contains(it.value()))
+        {
+            m_phoneKillersNoPin.remove(it.key());
+            it = m_phoneKillers.erase(it);
+        }
+        else
+            ++it;
+    }
 }
 
 void OutputRuleKeeper::setPhoneKillers(const QHash<quint64, quint32> &phones, const QSet<quint64> &noPin)
