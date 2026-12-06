@@ -124,6 +124,9 @@ public:
         prefix length), used for probeTarget()'s own routing decision. */
     int lineOnSameSubnet(const QString &identity) const override;
 
+    /** @reimp the line's interface address and prefix length */
+    QString lineNetwork(quint32 line) const override;
+
     /** @reimp Any Art-Net node heard on a line: its IP can be set. */
     bool canConfigureDevice(const QString &address) const override;
 

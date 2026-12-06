@@ -148,6 +148,37 @@ QStringList E131Plugin::outputs()
     return list;
 }
 
+int E131Plugin::lineOnSameSubnet(const QString &identity) const
+{
+    const QHostAddress saved(identity);
+    if (saved.isNull())
+        return -1;   // not an address at all -- nothing to compare a subnet to
+
+    // The narrowest network that holds it (as Art-Net's).
+    int best = -1;
+    int bestPrefix = -1;
+    for (int line = 0; line < m_IOmapping.count(); line++)
+    {
+        const QNetworkAddressEntry &here = m_IOmapping.at(line).address;
+        if (saved.isInSubnet(here.ip(), here.prefixLength()) && here.prefixLength() > bestPrefix)
+        {
+            best = line;
+            bestPrefix = here.prefixLength();
+        }
+    }
+    return best;
+}
+
+QString E131Plugin::lineNetwork(quint32 line) const
+{
+    if (line >= quint32(m_IOmapping.count()))
+        return QString();
+    const QNetworkAddressEntry &here = m_IOmapping.at(int(line)).address;
+    if (here.ip().isNull() || here.prefixLength() < 0)
+        return QString();
+    return QStringLiteral("%1/%2").arg(here.ip().toString()).arg(here.prefixLength());
+}
+
 QString E131Plugin::outputInfo(quint32 output)
 {
     if (output >= (quint32)m_IOmapping.length())

@@ -926,31 +926,42 @@ void PatchInventoryDialog::refreshConflicts()
     QString summary = tr("%1 fixture(s) to patch or move, %2 new universe(s), %3 conflict(s).")
                           .arg(changes).arg(newUnis).arg(bad.size());
     /* Where each universe goes when this is applied: out to its node (the
-       plot's network is not decoration), or nowhere yet, said here and not
-       found in the footer afterwards. */
+       plot's network is not decoration), or nowhere yet and why, said here
+       and not found in the footer afterwards. Every universe of the plan,
+       moved or not: Apply routes the same ones (PatchPlanner::apply()). */
+    int outputsToSet = 0;
     {
         PatchPlanner pp(m_doc);
-        QStringList sets, nowhere;
+        QStringList sets, notes, nowhere;
         QSet<quint32> said;
-        for (const PatchPlanner::Assignment &a : plan)
+        for (int r = 0; r < plan.size(); r++)
         {
-            if (said.contains(a.universe))
+            const PatchPlanner::Assignment &a = plan.at(r);
+            if (bad.contains(r) || said.contains(a.universe))
                 continue;
             said.insert(a.universe);
-            QString detail;
-            const PatchPlanner::NodeOutput what = pp.nodeOutputFor(a.universe, &detail, a.nodeIndex);
-            if (what == PatchPlanner::NodeOutputSets)
-                sets << tr("universe %1 to %2 (%3)").arg(a.universe + 1).arg(detail.section('|', 1, 1),
-                                                                         detail.section('|', 0, 0));
-            else if (what != PatchPlanner::NodeOutputNone)
-                nowhere << QString::number(a.universe + 1);
+            const PatchPlanner::NodeOutputPlan out = pp.nodeOutputPlan(a.universe, a.nodeIndex, a.portIndex);
+            if (out.what == PatchPlanner::NodeOutputSets)
+            {
+                sets << tr("universe %1 → %2 (%3, %4)").arg(a.universe + 1).arg(out.ip, out.node, out.numbering);
+                if (!out.note.isEmpty())
+                    notes << out.note;
+            }
+            else if (!out.problem.isEmpty())
+                nowhere << out.problem;
         }
+        outputsToSet = sets.size();
         if (!sets.isEmpty())
+        {
             summary += QStringLiteral("\n") + tr("Outputs set: %1.").arg(sets.join(QStringLiteral("; ")));
-        if (!nowhere.isEmpty())
-            summary += QStringLiteral("\n") + tr("Universe %1 has no output yet: set it in Connections ▸ Devices "
-                                                 "(its node has no IP, or no interface of this computer is on its "
-                                                 "network).").arg(nowhere.join(QStringLiteral(", ")));
+            if (m_doc->mode() == Doc::Operate)
+                summary += QStringLiteral("\n") + tr("The show is in Operate: these nodes get live values the "
+                                                     "moment you press Apply.");
+        }
+        for (const QString &n : std::as_const(notes))
+            summary += QStringLiteral("\n") + n + QLatin1Char('.');
+        for (const QString &n : std::as_const(nowhere))
+            summary += QStringLiteral("\n") + n + QLatin1Char('.');
     }
     // The venue's clashes with the show (docs/design/VENUES.md section 6), as they are now.
     if (venues->isActive())
@@ -967,7 +978,8 @@ void PatchInventoryDialog::refreshConflicts()
         }
     }
     m_summary->setText(summary);
-    m_apply->setEnabled(bad.isEmpty() && changes > 0);
+    // Nothing to patch but an output to set is still something to Apply.
+    m_apply->setEnabled(bad.isEmpty() && (changes > 0 || outputsToSet > 0));
 }
 
 void PatchInventoryDialog::accept()
@@ -982,9 +994,24 @@ void PatchInventoryDialog::accept()
     PatchPlanner pp(m_doc);
     QStringList problems;
     const int done = pp.apply(currentPlan(), &problems);
-    if (done > 0 && mon != nullptr)
+    const int outputs = pp.nodeOutputsSet();
+    if (mon != nullptr && outputs > 0)
+    {
+        /* One step: the outputs it set go (PatchUndo), then the rig as it
+           was -- one ⌘Z, as for the patch alone. */
+        const std::function<void()> outputsUndo = pp.nodeOutputsUndo();
+        const bool rigChanged = mon->rigSnapshot() != before;
+        mon->pushUndoCallback([outputsUndo, before, rigChanged]() {
+            if (outputsUndo)
+                outputsUndo();
+            Monitor *m = Monitor::instance();
+            if (rigChanged && m != nullptr)
+                m->restoreRig(before);
+        });
+    }
+    else if (done > 0 && mon != nullptr)
         mon->pushRigUndo(before);
-    if (done == 0 && !problems.isEmpty())
+    if (done == 0 && outputs == 0 && !problems.isEmpty())
     {
         // Nothing changed: stay open, so the plan can be fixed and tried again.
         QMessageBox::warning(this, windowTitle(), problems.join("\n"));

@@ -53,6 +53,14 @@ private slots:
     void nearestNodeProposalsShowWhereTheyGoAndApply();
     void untickingNearestNodeProposesFirstFit();
     void applySendsTheUniverseToItsNode();
+    void aNodeOffEveryInterfaceIsNeverSentTo();
+    void aMalformedNodeAddressIsNeverSentTo();
+    void broadcastIsTheInterfacesNotTheLastOctet();
+    void theNarrowestNetworkIsTheInterface();
+    void anSacnNodeGetsSacnUnicast();
+    void anUnmovedFixturesUniverseIsSentToo();
+    void undoTakesTheNodeOutputsAway();
+    void aUniverseOnTwoNodesGoesToNeither();
     void applyLeavesWhatItCannotAimAndSaysWhy();
     void applyNeverChangesAnOutputSomebodySet();
     void aHandEditedUniverseDropsTheProposedPort();

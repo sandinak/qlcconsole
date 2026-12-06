@@ -103,6 +103,13 @@ public:
     /** @reimp */
     QStringList outputs() override;
 
+    /** @reimp the line whose interface's network holds @p identity (an
+        address), the narrowest when networks overlap */
+    int lineOnSameSubnet(const QString &identity) const override;
+
+    /** @reimp the line's interface address and prefix length */
+    QString lineNetwork(quint32 line) const override;
+
     /** @reimp Outputs whose sends are failing (see SendHealth) */
     QStringList targetProblems() const override;
 

@@ -150,14 +150,22 @@ opens on a proposal, which you review and edit before anything changes:
   each universe that a node drawn on the plot carries, and that has no
   output yet, is sent to the node's **IP address** (Add Network Node ▸ its
   editor) as the node's protocol says: Art-Net unicast, or sACN unicast,
-  on this computer's interface on the node's network. The dialog's summary
-  says so before you press Apply (*Outputs set: universe 2 to 10.0.0.7 (SL
-  Node)*) and, for a universe it can't send, why (*Universe 3 has no output
-  yet: set it in Connections ▸ Devices*): a node with no IP, an IP that is a
-  broadcast address, or no interface here on its network. It is unicast
-  only, never a broadcast and never a default: an output you set yourself
-  is not changed, and a USB or wireless node is set by hand. The result is
-  an ordinary output in **Connections ▸ Devices**, where you change it.
+  on the interface of this computer whose network holds that address.
+  That includes a universe whose fixtures don't move. The dialog's summary
+  says so before you press Apply, in the protocol's numbering (*Outputs
+  set: universe 2 → 10.0.0.7 (SL Node, Art-Net 0:0:1)*); for a node not
+  heard on the network yet it says which of the node's ports should listen
+  on that number. For a universe it can't send, it says why and *set it in
+  Connections ▸ Devices*: a node with no IP; an IP that isn't a plain IPv4
+  device address written as four numbers (not *10.0.7*, a name, or IPv6);
+  the broadcast or network address of the interface's network; no
+  interface here on the node's network; or a universe that two nodes on the
+  plot carry (it goes to neither: give it to one). It is unicast only,
+  never a broadcast and never a default: an output you set yourself is not
+  changed, and a USB or wireless node is set by hand. In **Operate** the
+  nodes get live values the moment you press Apply. **Undo** (⌘Z) takes
+  the outputs away with the patch. The result is an ordinary output in
+  **Connections ▸ Devices**, where you change it.
 - A **Network** fixture gets a universe of its own at its IP (unicast);
   fixtures behind one IP share it.
 - **"Place selected at universe / address … in order …"** puts the

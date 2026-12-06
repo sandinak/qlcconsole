@@ -526,11 +526,24 @@ public:
      * as absent (see OutputPatch::isPending()) whenever a plugin has enough
      * of a notion of "subnet" to tell.
      *
+     * When more than one line's network holds the address (overlapping
+     * subnets), the line with the longest prefix -- the narrowest network
+     * -- is the one.
+     *
      * Returns the matching line index, or -1 if this plugin has no concept
      * of subnets (the default) or nothing here matches.
      */
     virtual int lineOnSameSubnet(const QString &identity) const
     { Q_UNUSED(identity) return -1; }
+
+    /**
+     * The address and prefix length of output @p line's interface, as
+     * "a.b.c.d/p" ("10.0.0.2/24"), so a caller can tell that network's own
+     * and broadcast addresses from a device's. Empty when this plugin has
+     * no concept of subnets (the default) or there is no such line.
+     */
+    virtual QString lineNetwork(quint32 line) const
+    { Q_UNUSED(line) return QString(); }
 
     /**
      * Sends one show-control message out of @p output, outside any universe

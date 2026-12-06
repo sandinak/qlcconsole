@@ -172,7 +172,10 @@ public:
      *  also points its universe's output at the fixture's IP, copying the
      *  plugin and interface of an existing ArtNet/sACN universe when the
      *  universe has none. A claimsPort assignment also writes its universe
-     *  onto that node port. Returns how many were patched; anything that could
+     *  onto that node port. Every universe the assignments put a fixture
+     *  on (moved or not) that a plot node carries and that has no output
+     *  yet goes out to that node (routeNodeOutputs(); nodeOutputsSet()).
+     *  Returns how many were patched; anything that could
      *  not be done is described in @p problems. */
     int apply(const QList<Assignment> &assignments, QStringList *problems = NULL);
 
@@ -279,30 +282,56 @@ public:
     enum NodeOutput
     {
         NodeOutputNone,         //!< no node carries it, or the universe already has an output
-        NodeOutputSets,         //!< Apply will send it to the node's IP (@p detail: the IP)
+        NodeOutputSets,         //!< Apply will send it to the node's IP
         NodeOutputNoIp,         //!< its node is Art-Net/sACN but has no IP to send to
+        NodeOutputBadIp,        //!< the node's IP is not a plain IPv4 host address
         NodeOutputBroadcast,    //!< the node's IP is a broadcast address: never aimed at
         NodeOutputNoInterface,  //!< no interface of that protocol on the node's network
-        NodeOutputByHand        //!< the node is a USB interface or a wireless link
+        NodeOutputByHand,       //!< the node is a USB interface or a wireless link
+        NodeOutputShared        //!< more than one node on the plot carries it: neither is aimed at
     };
-    /** What routeNodeOutputs() would do for @p universe; @p detail is the
-     *  node's name (and for NodeOutputSets, "name|ip"). @p nodeHint: the node
-     *  the plan will give the universe to (Assignment::nodeIndex) when no
-     *  port carries it yet. */
-    NodeOutput nodeOutputFor(quint32 universe, QString *detail = NULL, int nodeHint = -1) const;
+    /** What routeNodeOutputs() does for one universe, and what the Patch
+     *  dialog says about it before Apply. */
+    struct NodeOutputPlan
+    {
+        NodeOutput what = NodeOutputNone;
+        QString node;           //!< the node's name ("A and B" when shared)
+        QString ip;             //!< NodeOutputSets: where it is sent
+        QString plugin;         //!< NodeOutputSets: "ArtNet" or "E1.31"
+        QString line;           //!< NodeOutputSets: the interface (its address)
+        quint32 lineIndex = 0;  //!< NodeOutputSets: that interface's line
+        QString numbering;      //!< NodeOutputSets: "Art-Net 0:0:1", "sACN universe 2"
+        QString note;           //!< NodeOutputSets: something to check on the node
+        QString problem;        //!< otherwise: why it is left, and where to set it
+    };
+    /** What routeNodeOutputs() would do for @p universe. @p nodeHint /
+     *  @p portHint: the node port the plan gives the universe
+     *  (Assignment::nodeIndex / portIndex) when no port carries it yet.
+     *  The node's IP must be a plain IPv4 unicast address written in full,
+     *  and is sent only on the interface whose network holds it
+     *  (QLCIOPlugin::lineOnSameSubnet()); never that network's broadcast
+     *  or network address. */
+    NodeOutputPlan nodeOutputPlan(quint32 universe, int nodeHint = -1, int portHint = -1) const;
 
     /** The plot's network is not decoration: a universe on a node port that
      *  has no output yet is sent to that node, as the node's protocol says
      *  (Art-Net: "ArtNet", sACN: unicast "E1.31") on the interface that is on
-     *  the node's network -- the plugin and interface of a universe already
-     *  out that way when there is one. Unicast only: a node with no IP, a
-     *  broadcast IP, or no interface on its network is left (and said in
-     *  @p problems, with where to set it; Apply passes none, the Patch
-     *  dialog says it first). An output somebody set is never
-     *  changed. Never a default target: nothing goes to Art-Net 0:0:0 or to a
-     *  broadcast address on the strength of a patch. Returns how many
-     *  universes got an output. */
-    int routeNodeOutputs(const QList<quint32> &universes, QStringList *problems = NULL);
+     *  the node's network (nodeOutputPlan()). Unicast only: a node with no
+     *  IP, a malformed or broadcast IP, no interface on its network, or a
+     *  universe two nodes carry is left (and said in @p problems, with where
+     *  to set it; Apply passes none, the Patch dialog says it first). An
+     *  output somebody set is never changed. Never a default target: nothing
+     *  goes to Art-Net 0:0:0 or to a broadcast address on the strength of a
+     *  patch. @p undo, when given and something was set, puts the outputs
+     *  back as they were. Returns how many universes got an output. */
+    int routeNodeOutputs(const QList<quint32> &universes, QStringList *problems = NULL,
+                         std::function<void()> *undo = NULL);
+
+    /** After apply(): how many universes it sent to their plot node
+     *  (routeNodeOutputs()), and the function that takes those outputs
+     *  away again (empty when none were set). */
+    int nodeOutputsSet() const { return m_nodeOutputsSet; }
+    std::function<void()> nodeOutputsUndo() const { return m_nodeOutputsUndo; }
 
     /** Put each of @p fixtureIds that is an Art-Net/sACN network fixture
      *  and not routed (networkRoute()) where it is heard, keeping its DMX
@@ -373,6 +402,8 @@ public:
 private:
     Doc *m_doc;
     bool m_useProximity;
+    int m_nodeOutputsSet = 0;
+    std::function<void()> m_nodeOutputsUndo;
 };
 
 /** @} */

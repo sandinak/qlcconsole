@@ -158,6 +158,32 @@ void E131_Test::pluginGroupsAProblemsUniverses()
     plugin.m_IOmapping.clear();
 }
 
+void E131_Test::lineOnSameSubnetFindsTheNodesNetwork()
+{
+    E131Plugin plugin;
+    QNetworkAddressEntry wide, narrow;
+    wide.setIp(QHostAddress("10.0.0.2"));
+    wide.setPrefixLength(8);
+    narrow.setIp(QHostAddress("10.0.7.2"));
+    narrow.setPrefixLength(24);
+    E131IO a, b;
+    a.controller = NULL;
+    a.address = wide;
+    b.controller = NULL;
+    b.address = narrow;
+    plugin.m_IOmapping.clear();
+    plugin.m_IOmapping << a << b;
+
+    QCOMPARE(plugin.lineOnSameSubnet("10.0.7.20"), 1);
+    QCOMPARE(plugin.lineOnSameSubnet("10.1.2.3"), 0);
+    QCOMPARE(plugin.lineOnSameSubnet("172.18.2.9"), -1);
+    QCOMPARE(plugin.lineOnSameSubnet("not an address"), -1);
+    QCOMPARE(plugin.lineNetwork(1), QString("10.0.7.2/24"));
+    QCOMPARE(plugin.lineNetwork(5), QString());
+
+    plugin.m_IOmapping.clear();
+}
+
 static int be16(const QByteArray &d, int at)
 {
     return (uchar(d.at(at)) << 8) | uchar(d.at(at + 1));

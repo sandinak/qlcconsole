@@ -43,6 +43,7 @@ void IOPluginStub::init()
     m_lineCount = 4;
     m_lineNames.clear();
     m_nameOverride.clear();
+    m_lineSubnets.clear();
     m_outputProblems.clear();
     m_lineChannelRoles.clear();
     m_lineDeviceKind.clear();
@@ -99,6 +100,48 @@ void IOPluginStub::closeOutput(quint32 output, quint32 universe)
     /* like the real plugins: forget (universe, line) -- universe FIRST */
     if (output < 4)
         removeFromMap(universe, output, Output);
+}
+
+/* "a.b.c.d" as a number; false when it is not one. Plain parsing: the
+   stub does not link Qt Network. */
+static bool stubV4(const QString &text, quint32 *v)
+{
+    const QStringList parts = text.trimmed().split(QLatin1Char('.'));
+    if (parts.size() != 4)
+        return false;
+    *v = 0;
+    for (const QString &part : parts)
+    {
+        bool ok = false;
+        const uint n = part.toUInt(&ok);
+        if (!ok || n > 255)
+            return false;
+        *v = (*v << 8) | n;
+    }
+    return true;
+}
+
+int IOPluginStub::lineOnSameSubnet(const QString &identity) const
+{
+    quint32 ip = 0;
+    if (!stubV4(identity, &ip))
+        return -1;
+    int best = -1, bestPrefix = -1;
+    for (int line = 0; line < m_lineSubnets.size(); line++)
+    {
+        quint32 here = 0;
+        bool ok = false;
+        const int prefix = m_lineSubnets.at(line).section(QLatin1Char('/'), 1, 1).toInt(&ok);
+        if (!ok || prefix < 0 || prefix > 32 || !stubV4(m_lineSubnets.at(line).section(QLatin1Char('/'), 0, 0), &here))
+            continue;
+        const quint32 mask = prefix == 0 ? 0 : (0xFFFFFFFFu << (32 - prefix));
+        if ((ip & mask) == (here & mask) && prefix > bestPrefix)
+        {
+            best = line;
+            bestPrefix = prefix;
+        }
+    }
+    return best;
 }
 
 QStringList IOPluginStub::outputs()

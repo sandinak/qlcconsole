@@ -404,6 +404,32 @@ void ArtNet_Test::lineOnSameSubnetResolvesChangedAddress()
     plugin.m_IOmapping.clear();
 }
 
+void ArtNet_Test::lineOnSameSubnetPicksTheNarrowestNetwork()
+{
+    ArtNetPlugin plugin;
+    QNetworkAddressEntry wide, narrow;
+    wide.setIp(QHostAddress("10.0.0.2"));
+    wide.setPrefixLength(8);
+    narrow.setIp(QHostAddress("10.0.7.2"));
+    narrow.setPrefixLength(24);
+    ArtNetIO a, b;
+    a.controller = NULL;
+    a.address = wide;
+    b.controller = NULL;
+    b.address = narrow;
+    plugin.m_IOmapping.clear();
+    plugin.m_IOmapping << a << b;
+
+    QCOMPARE(plugin.lineOnSameSubnet("10.0.7.9"), 1);   // the /24, though listed second
+    QCOMPARE(plugin.lineOnSameSubnet("10.9.9.9"), 0);   // only the /8 holds it
+    QCOMPARE(plugin.lineOnSameSubnet("192.168.1.9"), -1);
+    QCOMPARE(plugin.lineNetwork(1), QString("10.0.7.2/24"));
+    QCOMPARE(plugin.lineNetwork(0), QString("10.0.0.2/8"));
+    QCOMPARE(plugin.lineNetwork(2), QString());
+
+    plugin.m_IOmapping.clear();
+}
+
 /****************************************************************************
  * Send failure reporting (SendHealth)
  ****************************************************************************/

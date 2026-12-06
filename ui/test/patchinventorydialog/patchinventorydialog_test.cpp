@@ -55,6 +55,7 @@
 #include "patchplanner.h"
 #include "iopluginstub.h"
 #include <QTemporaryDir>
+#include <functional>
 
 #include "patchinventorydialog_test.h"
 
@@ -499,10 +500,10 @@ void PatchInventoryDialog_Test::nearestNodeProposalsShowWhereTheyGoAndApply()
     QCOMPARE(t4->universe(), quint32(1));
 }
 
-/* The stub, called what the real plugin is: a universe already out on it
-   lends the plugin and interface (the real plugin finds the interface on the
-   node's network by itself). */
-static bool artNetOnUniverse0(Doc *doc)
+/* The stub, called what the real plugin is (@p name), with an interface
+   per entry of @p subnets ("address/prefix", as the real plugin's
+   interfaces): lineOnSameSubnet() finds the one on a node's network. */
+static IOPluginStub *stubNamed(Doc *doc, const QString &name, const QStringList &subnets)
 {
     doc->ioPluginCache()->load(QDir(TEST_STUB_DIR, "*iopluginstub*"));
     IOPluginStub *stub = nullptr;
@@ -510,9 +511,25 @@ static bool artNetOnUniverse0(Doc *doc)
         if (p->inherits("IOPluginStub"))
             stub = static_cast<IOPluginStub *>(p);
     if (stub == nullptr)
+        return nullptr;
+    stub->m_nameOverride = name;
+    stub->m_lineSubnets = subnets;
+    return stub;
+}
+
+/* An Art-Net universe 1 already out on line 0 (192.168.1.x, the office),
+   and an interface on 10.0.0.x (the show network) on line 1. */
+static bool artNetOnUniverse0(Doc *doc, const QStringList &subnets = { "192.168.1.2/24", "10.0.0.2/24" })
+{
+    if (stubNamed(doc, "ArtNet", subnets) == nullptr)
         return false;
-    stub->m_nameOverride = "ArtNet";
     return doc->inputOutputMap()->setOutputPatch(0, "ArtNet", QString(), 0);
+}
+
+static bool noOutput(Doc *doc, quint32 u)
+{
+    OutputPatch *op = doc->inputOutputMap()->outputPatch(u);
+    return op == nullptr || op->pluginName().isEmpty();
 }
 
 void PatchInventoryDialog_Test::applySendsTheUniverseToItsNode()
@@ -524,12 +541,15 @@ void PatchInventoryDialog_Test::applySendsTheUniverseToItsNode()
     node.ipHint = "10.0.0.7";
     m_doc->networkTopology()->nodes() << node;
     Fixture *t4 = placed(m_doc, "T4", 9, 0);
-    QVERIFY(m_doc->inputOutputMap()->outputPatch(1) == nullptr
-            || m_doc->inputOutputMap()->outputPatch(1)->pluginName().isEmpty());
+    QVERIFY(noOutput(m_doc, 1));
 
     PatchInventoryDialog dlg(m_doc);
-    QVERIFY2(dlg.m_summary->text().contains("Outputs set: universe 2 to 10.0.0.7 (SL Node)"),
-             qPrintable(dlg.m_summary->text()));
+    // Art-Net's own numbering, and what to check on a node not heard yet.
+    const QString text = dlg.m_summary->text();
+    QVERIFY2(text.contains(QString::fromUtf8("Outputs set: universe 2 → 10.0.0.7 (SL Node, Art-Net 0:0:1)")),
+             qPrintable(text));
+    QVERIFY2(text.contains("SL Node was not heard on the network: check that its port 1 listens on Art-Net 0:0:1"),
+             qPrintable(text));
     const QString shotDir = qEnvironmentVariable("QLC_SHOT_DIR");
     if (!shotDir.isEmpty())
     {
@@ -546,10 +566,184 @@ void PatchInventoryDialog_Test::applySendsTheUniverseToItsNode()
     OutputPatch *op = m_doc->inputOutputMap()->outputPatch(1);
     QVERIFY(op != nullptr);
     QCOMPARE(op->pluginName(), QString("ArtNet"));
+    // On the interface on the node's network, not the one universe 1 uses.
+    QCOMPARE(op->output(), quint32(1));
     QCOMPARE(op->getPluginParameters().value("outputIP").toString(), QString("10.0.0.7"));
     // Universe 1 (Art-Net 0:0:0, the office rig) is not touched by it.
     QCOMPARE(m_doc->inputOutputMap()->outputPatch(0)->getPluginParameters().value("outputIP").toString(),
              QString());
+}
+
+void PatchInventoryDialog_Test::aNodeOffEveryInterfaceIsNeverSentTo()
+{
+    // Review MUST 1: universe 1's Art-Net line is on 192.168.1.x; a node at
+    // 10.0.0.7 is not reached through it, and nothing here is on 10.0.0.x.
+    QVERIFY(artNetOnUniverse0(m_doc, { "192.168.1.2/24" }));
+    NetworkNode node = nodeAt("SL Node", 10, 0, { 1 });
+    node.ipHint = "10.0.0.7";
+    m_doc->networkTopology()->nodes() << node;
+    Fixture *t4 = placed(m_doc, "T4", 9, 0);
+
+    PatchPlanner pp(m_doc);
+    QCOMPARE(pp.nodeOutputPlan(1, 1, 0).what, PatchPlanner::NodeOutputNoInterface);
+    PatchInventoryDialog dlg(m_doc);
+    QVERIFY2(!dlg.m_summary->text().contains("Outputs set"), qPrintable(dlg.m_summary->text()));
+    QVERIFY2(dlg.m_summary->text().contains("this computer has no Art-Net interface on SL Node's network (10.0.0.7)"),
+             qPrintable(dlg.m_summary->text()));
+    dlg.accept();
+    QCOMPARE(t4->universe(), quint32(1));
+    QVERIFY(noOutput(m_doc, 1));
+    QCOMPARE(pp.nodeOutputsSet(), 0);
+}
+
+void PatchInventoryDialog_Test::aMalformedNodeAddressIsNeverSentTo()
+{
+    // Review MUST 1: only a plain IPv4 host address, written in full.
+    QVERIFY(artNetOnUniverse0(m_doc, { "10.0.0.2/24" }));
+    NetworkNode node = nodeAt("SL Node", 10, 0, { 1 });
+    m_doc->networkTopology()->nodes() << node;
+    Fixture *t4 = placed(m_doc, "T4", 9, 0);
+    PatchPlanner pp(m_doc);
+    QCOMPARE(pp.apply(pp.plan({ t4->id() })), 1);
+    QVERIFY(noOutput(m_doc, 1));
+
+    // "10.0.7": Art-Net would splice it into the interface's own address.
+    const QStringList bad = { "10.0.7", "10", "0.1.2.3", "127.0.0.1", "224.0.0.5", "239.255.0.1",
+                              "255.255.255.255", "fe80::1", "::ffff:10.0.0.7", "node-7.local",
+                              "10.0.0.07", "10.0.0.256", "10.0.0.7 SL", "10.0.0.0" };
+    for (const QString &ip : bad)
+    {
+        m_doc->networkTopology()->nodes()[0].ipHint = ip;
+        const PatchPlanner::NodeOutputPlan out = pp.nodeOutputPlan(1);
+        QVERIFY2(out.what != PatchPlanner::NodeOutputSets && out.what != PatchPlanner::NodeOutputNone,
+                 qPrintable(ip));
+        QStringList problems;
+        QCOMPARE(pp.routeNodeOutputs({ 1 }, &problems), 0);
+        QVERIFY2(noOutput(m_doc, 1), qPrintable(ip));
+        QVERIFY2(problems.size() == 1 && problems.first().contains(ip) && problems.first().contains("Connections"),
+                 qPrintable(ip + ": " + problems.join("\n")));
+    }
+    // And a good one, after all that, is.
+    m_doc->networkTopology()->nodes()[0].ipHint = " 10.0.0.7 ";
+    QCOMPARE(pp.routeNodeOutputs({ 1 }), 1);
+    QCOMPARE(m_doc->inputOutputMap()->outputPatch(1)->getPluginParameters().value("outputIP").toString(),
+             QString("10.0.0.7"));
+}
+
+void PatchInventoryDialog_Test::broadcastIsTheInterfacesNotTheLastOctet()
+{
+    // Review SHOULD 1: on a /16, 10.0.0.255 is a device; 10.0.255.255 is
+    // the broadcast and 10.0.0.0 the network itself.
+    QVERIFY(artNetOnUniverse0(m_doc, { "10.0.0.2/16" }));
+    NetworkNode node = nodeAt("SL Node", 10, 0, { 1 });
+    m_doc->networkTopology()->nodes() << node;
+    PatchPlanner pp(m_doc);
+    auto what = [this, &pp](const char *ip) {
+        m_doc->networkTopology()->nodes()[0].ipHint = ip;
+        return pp.nodeOutputPlan(1).what;
+    };
+    QCOMPARE(what("10.0.0.255"), PatchPlanner::NodeOutputSets);
+    QCOMPARE(what("10.0.255.255"), PatchPlanner::NodeOutputBroadcast);
+    QCOMPARE(what("10.0.0.0"), PatchPlanner::NodeOutputBadIp);
+    QCOMPARE(what("10.0.1.0"), PatchPlanner::NodeOutputSets);
+}
+
+void PatchInventoryDialog_Test::theNarrowestNetworkIsTheInterface()
+{
+    // Review SHOULD 2: a /8 listed first and a /24 inside it: the /24.
+    QVERIFY(stubNamed(m_doc, "ArtNet", { "10.0.0.2/8", "10.0.7.2/24" }) != nullptr);
+    NetworkNode node = nodeAt("SL Node", 10, 0, { 1 });
+    node.ipHint = "10.0.7.9";
+    m_doc->networkTopology()->nodes() << node;
+    PatchPlanner pp(m_doc);
+    const PatchPlanner::NodeOutputPlan out = pp.nodeOutputPlan(1);
+    QCOMPARE(out.what, PatchPlanner::NodeOutputSets);
+    QCOMPARE(out.lineIndex, quint32(1));
+    m_doc->networkTopology()->nodes()[0].ipHint = "10.9.9.9";
+    QCOMPARE(pp.nodeOutputPlan(1).lineIndex, quint32(0));
+}
+
+void PatchInventoryDialog_Test::anSacnNodeGetsSacnUnicast()
+{
+    // Review SHOULD 3: E1.31 finds its interface on the node's network too.
+    QVERIFY(stubNamed(m_doc, "E1.31", { "10.0.0.2/24" }) != nullptr);
+    NetworkNode node = nodeAt("Cyc Node", 10, 0, { 1 });
+    node.transport = NetworkNode::sACN;
+    node.ipHint = "10.0.0.20";
+    m_doc->networkTopology()->nodes() << node;
+    Fixture *t4 = placed(m_doc, "T4", 9, 0);
+
+    PatchInventoryDialog dlg(m_doc);
+    QVERIFY2(dlg.m_summary->text().contains(QString::fromUtf8("universe 2 → 10.0.0.20 (Cyc Node, sACN universe 2)")),
+             qPrintable(dlg.m_summary->text()));
+    dlg.accept();
+    QCOMPARE(t4->universe(), quint32(1));
+    OutputPatch *op = m_doc->inputOutputMap()->outputPatch(1);
+    QVERIFY(op != nullptr);
+    QCOMPARE(op->pluginName(), QString("E1.31"));
+    QCOMPARE(op->getPluginParameters().value("multicast").toInt(), 0);
+    QCOMPARE(op->getPluginParameters().value("ucastIP").toString(), QString("10.0.0.20"));
+}
+
+void PatchInventoryDialog_Test::anUnmovedFixturesUniverseIsSentToo()
+{
+    // Review SHOULD 4: what the summary says is what Apply does -- a
+    // universe whose fixtures are already where the plan puts them.
+    QVERIFY(artNetOnUniverse0(m_doc));
+    NetworkNode node = nodeAt("SL Node", 10, 0, { 1 });
+    node.ipHint = "10.0.0.7";
+    m_doc->networkTopology()->nodes() << node;
+    Fixture *t4 = placed(m_doc, "T4", 9, 0);
+    QVERIFY(m_doc->patchFixtures({ Doc::FixturePatch{ t4->id(), 1, 0 } }));
+    QVERIFY(noOutput(m_doc, 1));
+
+    PatchInventoryDialog dlg(m_doc, { t4->id() });
+    QVERIFY2(dlg.m_summary->text().contains("Outputs set: universe 2"), qPrintable(dlg.m_summary->text()));
+    QVERIFY(dlg.m_apply->isEnabled());
+    dlg.accept();
+    QCOMPARE(t4->universe(), quint32(1));
+    QVERIFY(!noOutput(m_doc, 1));
+}
+
+void PatchInventoryDialog_Test::undoTakesTheNodeOutputsAway()
+{
+    // Review SHOULD 5: the outputs Apply set go with one undo.
+    QVERIFY(artNetOnUniverse0(m_doc));
+    NetworkNode node = nodeAt("SL Node", 10, 0, { 1 });
+    node.ipHint = "10.0.0.7";
+    m_doc->networkTopology()->nodes() << node;
+    Fixture *t4 = placed(m_doc, "T4", 9, 0);
+    PatchPlanner pp(m_doc);
+    QCOMPARE(pp.apply(pp.plan({ t4->id() })), 1);
+    QCOMPARE(pp.nodeOutputsSet(), 1);
+    QVERIFY(!noOutput(m_doc, 1));
+    const std::function<void()> undo = pp.nodeOutputsUndo();
+    QVERIFY(bool(undo));
+    undo();
+    QVERIFY(noOutput(m_doc, 1));
+    // Universe 1's own output is as it was.
+    QCOMPARE(m_doc->inputOutputMap()->outputPatch(0)->pluginName(), QString("ArtNet"));
+}
+
+void PatchInventoryDialog_Test::aUniverseOnTwoNodesGoesToNeither()
+{
+    // Review SHOULD 6: which node is meant is the person's to say.
+    QVERIFY(artNetOnUniverse0(m_doc));
+    NetworkNode a = nodeAt("SL Node", 10, 0, { 1 });
+    a.ipHint = "10.0.0.7";
+    NetworkNode b = nodeAt("SR Node", 0, 0, { 1 });
+    b.ipHint = "10.0.0.8";
+    m_doc->networkTopology()->nodes() << a << b;
+    Fixture *t4 = placed(m_doc, "T4", 9, 0);
+
+    PatchInventoryDialog dlg(m_doc);
+    const QString text = dlg.m_summary->text();
+    QVERIFY2(text.contains("Universe 2 is on 2 nodes on the plot (SL Node and SR Node): it is sent to neither"),
+             qPrintable(text));
+    QVERIFY2(!text.contains("Outputs set"), qPrintable(text));
+    dlg.accept();
+    QCOMPARE(t4->universe(), quint32(1));
+    QVERIFY(noOutput(m_doc, 1));
 }
 
 void PatchInventoryDialog_Test::applyLeavesWhatItCannotAimAndSaysWhy()
@@ -571,8 +765,7 @@ void PatchInventoryDialog_Test::applyLeavesWhatItCannotAimAndSaysWhy()
     QCOMPARE(pp.apply(pp.plan({ a->id(), b->id(), c->id() }), &problems), 3);
     InputOutputMap *io = m_doc->inputOutputMap();
     for (quint32 u = 1; u <= 3; u++)
-        QVERIFY2(io->outputPatch(u) == nullptr || io->outputPatch(u)->pluginName().isEmpty(),
-                 qPrintable(QString::number(u)));
+        QVERIFY2(noOutput(m_doc, u), qPrintable(QString::number(u)));
     // Said where the patch is shown, and again on asking.
     problems.clear();
     QCOMPARE(pp.routeNodeOutputs({ 1, 2, 3 }, &problems), 0);
@@ -581,6 +774,7 @@ void PatchInventoryDialog_Test::applyLeavesWhatItCannotAimAndSaysWhy()
     QVERIFY2(all.contains("Universe 3 goes nowhere yet: Broadcast Node's address is a broadcast"), qPrintable(all));
     QVERIFY2(all.contains("Universe 4 is on USB Box"), qPrintable(all));
     QVERIFY2(all.contains("Connections"), qPrintable(all));
+    Q_UNUSED(io)
 }
 
 void PatchInventoryDialog_Test::applyNeverChangesAnOutputSomebodySet()
@@ -599,6 +793,7 @@ void PatchInventoryDialog_Test::applyNeverChangesAnOutputSomebodySet()
     QCOMPARE(pp.apply(pp.plan({ t4->id() }), &problems), 1);
     QCOMPARE(io->outputPatch(1)->getPluginParameters().value("outputIP").toString(), QString("192.168.5.5"));
     QVERIFY2(problems.isEmpty(), qPrintable(problems.join("\n")));
+    QCOMPARE(pp.nodeOutputsSet(), 0);
 }
 
 void PatchInventoryDialog_Test::untickingNearestNodeProposesFirstFit()

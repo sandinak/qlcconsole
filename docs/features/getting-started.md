@@ -593,7 +593,8 @@ needs an address until the end.
    all addressed the same in their own universes.
    ([Patching](fixture-manager.md#patching-the-patch-dialog))
 7. **Wire the universes.** Patch has already sent each universe on a node
-   with an IP address to that node (the Patch dialog's summary says which);
+   with an IP address to that node, on the interface on that node's
+   network (the Patch dialog's summary says which, and why any was left);
    for the rest, in Connections ▸ Devices: select a universe and,
    in its settings beside the list, pick the protocol, the interface and
    the node's port. For a node not heard yet, right-click

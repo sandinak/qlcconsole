@@ -491,14 +491,32 @@ int ArtNetPlugin::lineOnSameSubnet(const QString &identity) const
     if (saved.isNull())
         return -1;   // not an address at all -- nothing to compare a subnet to
 
+    /* The narrowest network that holds it: with a /8 and a /24 on two
+       interfaces, a node on the /24 is reached on that one, whatever order
+       the interfaces were listed in. */
+    int best = -1;
+    int bestPrefix = -1;
     for (int line = 0; line < m_IOmapping.count(); line++)
     {
         const QNetworkAddressEntry &here = m_IOmapping.at(line).address;
-        if (saved.isInSubnet(here.ip(), here.prefixLength()))
-            return line;
+        if (saved.isInSubnet(here.ip(), here.prefixLength()) && here.prefixLength() > bestPrefix)
+        {
+            best = line;
+            bestPrefix = here.prefixLength();
+        }
     }
 
-    return -1;
+    return best;
+}
+
+QString ArtNetPlugin::lineNetwork(quint32 line) const
+{
+    if (line >= quint32(m_IOmapping.count()))
+        return QString();
+    const QNetworkAddressEntry &here = m_IOmapping.at(int(line)).address;
+    if (here.ip().isNull() || here.prefixLength() < 0)
+        return QString();
+    return QStringLiteral("%1/%2").arg(here.ip().toString()).arg(here.prefixLength());
 }
 
 QString ArtNetPlugin::lineDescription(quint32 line, bool output) const
