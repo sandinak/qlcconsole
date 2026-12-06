@@ -210,7 +210,7 @@ them:
    the making).
 5. **The emergency stop is all four:** LB + RB + LT + RT, on every pad in
    either role (Run or Tools) whatever the pad is doing: armed or not, walking, or with a tool
-   on the laptop holding it. Only the controller test (File ▸ Control
+   on the laptop holding it. Only the controller test (Control ▸ Control
    Surfaces… ▸ Boards, the pad's **Test This Controller**) stops it
    (nothing pressed there runs the show).
 
@@ -388,7 +388,7 @@ choose: right-click the hit in the Show Tree ▸ **Assign to Control…**, pull
   the other stays. Two *different* hits on one control still follow the
   usual rule (at one place the later replaces the earlier, or they step
   through).
-- You see it without arming: the **Control Map** table (File ▸ Control
+- You see it without arming: the **Control Map** table (Control ▸ Control
   Surfaces… ▸ Control Map) has a row **Pad RT (R2) · Hit: Stab** with its
   place (and a second row for the hit's board pad or key, if it has
   one), and while the pad runs the show a read-only row **Pad RT (R2) ·

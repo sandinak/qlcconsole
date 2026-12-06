@@ -641,6 +641,72 @@ void Levels_Test::theFileMenuIsGroupedAndControlSurfacesIsInControl()
     m_app->doc()->resetModified();
 }
 
+void Levels_Test::onlySettingsAboutAndQuitLeaveTheirMenus()
+{
+    /* Build 6007 on a Mac: Show Settings… and Control Surfaces… could not be
+       found. Qt's default TextHeuristicRole moves an item by its words on a
+       Mac ("Settings", "Options", "Setup", "Config", "Preferences" first: to
+       the app menu as Preferences, only one kept; "About", "Quit"). Every
+       item of the bar has its role set, and only Settings…, About and Quit
+       go to the application menu: everything else stays where it is put.
+       (The native menu cannot be read offscreen; what Qt is given is held.) */
+    // Each menu as it opens (Open Recent, the Window list, the footer's chips are made then).
+    std::function<void(QMenu *)> open = [&](QMenu *menu) {
+        emit menu->aboutToShow();
+        for (QAction *a : menu->actions())
+            if (a->menu() != nullptr)
+                open(a->menu());
+    };
+    for (QMenu *menu : topMenus(m_app))
+        open(menu);
+    QStringList heuristic, moved;
+    std::function<void(QMenu *)> walk = [&](QMenu *menu) {
+        for (QAction *a : menu->actions())
+        {
+            if (a->menuRole() == QAction::TextHeuristicRole)
+                heuristic << a->text();
+            else if (a->menuRole() != QAction::NoRole)
+                moved << QStringLiteral("%1=%2").arg(a->objectName()).arg(int(a->menuRole()));
+            if (a->menu() != nullptr)
+                walk(a->menu());
+        }
+    };
+    for (QMenu *menu : topMenus(m_app))
+        walk(menu);
+    for (QAction *top : m_app->menuBar()->actions())
+        QVERIFY2(top->menuRole() == QAction::NoRole, qPrintable(top->text()));
+    QVERIFY2(heuristic.isEmpty(), qPrintable(heuristic.join(QStringLiteral(", "))));
+    moved.sort();
+    QCOMPARE(moved, QStringList({ QStringLiteral("appSettings=%1").arg(int(QAction::PreferencesRole)),
+                                  QStringLiteral("fileQuit=%1").arg(int(QAction::QuitRole)),
+                                  QStringLiteral("helpAbout=%1").arg(int(QAction::AboutRole)) }));
+
+    // Show Settings… in File and Control Surfaces… first in Control, kept there.
+    QMenu *file = m_app->menuBar()->findChild<QMenu *>(QStringLiteral("fileMenu"));
+    QMenu *control = m_app->menuBar()->findChild<QMenu *>(QStringLiteral("controlMenu"));
+    QVERIFY(file != nullptr && control != nullptr);
+    QAction *show = m_app->findChild<QAction *>(QStringLiteral("fileShowSettings"));
+    QVERIFY(show != nullptr && file->actions().contains(show));
+    QCOMPARE(show->menuRole(), QAction::NoRole);
+    QAction *surfaces = control->actions().value(0);
+    QVERIFY(surfaces != nullptr);
+    QCOMPARE(surfaces->objectName(), QStringLiteral("controlSurfaces"));
+    QCOMPARE(surfaces->menuRole(), QAction::NoRole);
+
+    // An item added later is held the same way, and a submenu's items too.
+    QAction *later = file->addAction(QStringLiteral("Settings and Options"));
+    QCOMPARE(later->menuRole(), QAction::NoRole);
+    QMenu *sub = file->addMenu(QStringLiteral("Setup"));
+    QAction *inSub = sub->addAction(QStringLiteral("Preferences"));
+    QCOMPARE(sub->menuAction()->menuRole(), QAction::NoRole);
+    QCOMPARE(inSub->menuRole(), QAction::NoRole);
+    file->removeAction(later);
+    file->removeAction(sub->menuAction());
+    delete later;
+    delete sub;
+    m_app->doc()->resetModified();
+}
+
 void Levels_Test::upgradeThisShowShowsOnlyWithSomethingToUpgrade()
 {
     QAction *upgrade = m_app->findChild<QAction *>(QStringLiteral("fileUpgradeShow"));

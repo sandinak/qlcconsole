@@ -765,7 +765,7 @@ void DeskRecord::rebind()
         else
         {
             why = tr("Grand Master on %1 not used: %2. Kept for when its board says otherwise; give it a "
-                     "fader in File \u25b8 Control Surfaces\u2026 \u25b8 Triggers and Jobs.").arg(name, what);
+                     "fader in Control \u25b8 Control Surfaces\u2026 \u25b8 Triggers and Jobs.").arg(name, what);
         }
         const QString noteKey = QStringLiteral("%1|%2|%3").arg(m_bindings[GrandMaster].identity).arg(u).arg(ch);
         if (agreed || noteKey != m_gmRefusedNoted)

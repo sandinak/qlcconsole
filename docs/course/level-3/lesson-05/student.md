@@ -155,7 +155,7 @@ has its own switch, and its own PIN.
   show.
 - **A desk that needs its own setting.** Some desks must be set on the
   device itself first: a PMJ Black 1 straight from the factory lights the
-  wrong keys, an APC40 mkII must be in Ableton mode. **File ▸ Control
+  wrong keys, an APC40 mkII must be in Ableton mode. **Control ▸ Control
   Surfaces… ▸ Board Options ▸ Controller setup ▸ Set Up…** checks it and fixes it (**Align
   Lamps**, with a backup and **Undo Align**). Do it before the show, not in
   Operate. A desk that never shows up at all is usually power or the cable:

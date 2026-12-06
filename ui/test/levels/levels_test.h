@@ -60,6 +60,7 @@ private slots:
      *  Control Surfaces… first in Control, its level key kept, on
      *  Control's More line at Student */
     void theFileMenuIsGroupedAndControlSurfacesIsInControl();
+    void onlySettingsAboutAndQuitLeaveTheirMenus();
     /** File ▸ Upgrade This Show… and the Run tab's offer only while there
      *  is something to upgrade; back by itself when a chaser comes */
     void upgradeThisShowShowsOnlyWithSomethingToUpgrade();

@@ -382,7 +382,7 @@ FocusModeSetupDialog::FocusModeSetupDialog(Doc *doc, quint32 sceneId,
     QPushButton *testBtn = new QPushButton(tr("Controller Test\342\200\246"), this);
     testBtn->setObjectName(QStringLiteral("focusControllerTest"));
     testBtn->setAutoDefault(false);
-    testBtn->setToolTip(tr("Opens File \342\226\270 Control Surfaces\342\200\246 on the controller: "
+    testBtn->setToolTip(tr("Opens Control \342\226\270 Control Surfaces\342\200\246 on the controller: "
                            "every input it sends as you press it, with what it maps to \342\200\224 "
                            "to check the mapping, or send it to be fixed"));
     connect(testBtn, &QPushButton::clicked, this, [this]() {

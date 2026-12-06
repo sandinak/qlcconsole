@@ -1486,7 +1486,7 @@ orange page. When the show's spotters are on the board, qlcconsole makes the
 | 3 of 5  |         |         |         |   Green 14-16: spotters 13-15
 ```
 
-- **Put the Spotters on This Board** (under its map in **File ▸ Control
+- **Put the Spotters on This Board** (under its map in **Control ▸ Control
   Surfaces…**) puts spotter 1 on **Green 1**, spotter 2 on **Green 2** and on,
   skipping a panel that has another job or is this computer's Hazard hold,
   arm or kill key. The map draws Green 1-4 and 14-16 in the screen's top and

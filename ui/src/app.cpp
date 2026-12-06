@@ -27,6 +27,7 @@
 #include <QContextMenuEvent>
 #include <QMenu>
 #include <QActionGroup>
+#include <QActionEvent>
 #include <QToolButton>
 #include <QTableWidget>
 #include <QtWidgets>
@@ -377,6 +378,53 @@ void setChipStyle(QLabel *chip, const QString &sheet)
 
 namespace
 {
+/* Gives every action added to a guarded menu bar or menu (and to its
+   submenus, as they come) NoRole while it still has Qt's TextHeuristicRole.
+   ActionAdded reaches the filter before QMenu hands the item to the native
+   menu, so the heuristic never sees it. */
+class MenuRoleGuard final : public QObject
+{
+public:
+    using QObject::QObject;
+
+    static void guard(QWidget *menuOrBar)
+    {
+        static MenuRoleGuard *instance = nullptr;
+        if (instance == nullptr)
+            instance = new MenuRoleGuard(QCoreApplication::instance());
+        instance->watch(menuOrBar);
+    }
+
+private:
+    void watch(QWidget *w)
+    {
+        if (w == nullptr || w->property("menuRoleGuarded").toBool())
+            return;
+        w->setProperty("menuRoleGuarded", true);
+        w->installEventFilter(this);
+        for (QAction *a : w->actions())
+            pin(a);
+    }
+
+    void pin(QAction *a)
+    {
+        if (a == nullptr)
+            return;
+        if (a->menuRole() == QAction::TextHeuristicRole)
+            a->setMenuRole(QAction::NoRole);
+        if (a->menu() != nullptr)
+            watch(a->menu());
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() == QEvent::ActionAdded)
+            pin(static_cast<QActionEvent *>(event)->action());
+        return QObject::eventFilter(watched, event);
+    }
+};
+
 /* macOS titles the application menu's PreferencesRole item itself, from
    Qt's "MAC_APPLICATION_MENU" strings: "Preferences…" (or "Settings…" on
    newer Qt), whatever the action says. Answer those with the name the help
@@ -3386,6 +3434,7 @@ void App::initActions()
 
     m_helpAboutAction = new QAction(QIcon(":/qlcconsole.png"), tr("&About qlcconsole"), this);
     // macOS relocates this to the application menu ("About QLC+").
+    m_helpAboutAction->setObjectName(QStringLiteral("helpAbout"));
     m_helpAboutAction->setMenuRole(QAction::AboutRole);
     connect(m_helpAboutAction, SIGNAL(triggered(bool)), this, SLOT(slotHelpAbout()));
 
@@ -4159,6 +4208,15 @@ void App::initMenuBar()
     helpMenu->addAction(m_helpIndexAction);
     helpMenu->addAction(m_checkUpdatesAction);
     helpMenu->addAction(m_helpAboutAction);         // → app menu (About) on macOS
+
+    /* Every item stays in its own menu unless it was given a role (Settings…,
+       About, Quit). Qt's default role, TextHeuristicRole, moves an item by its
+       words on a Mac -- one led by "Settings", "Options", "Config", "Setup" or
+       "Preferences" to the application menu as Preferences, of which only one
+       is kept, "About" and "Quit" likewise -- so an item could vanish from its
+       menu or take Settings…' place. Every item of the bar, now and added
+       later (Open Recent, the Window list, a submenu), is NoRole unless set. */
+    MenuRoleGuard::guard(mb);
 }
 
 /*****************************************************************************

@@ -3235,7 +3235,7 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
            set in Control ▸ Control Surfaces… (board Q417 A); the patch stays here. */
         QAction *setUp = menu.addAction(tr("Set Up in Control Surfaces\u2026"));
         setUp->setObjectName(QStringLiteral("connControllerSetUp"));
-        setUp->setToolTip(tr("Open File \u25B8 Control Surfaces\u2026 on this controller: its jobs on this "
+        setUp->setToolTip(tr("Open Control \u25B8 Control Surfaces\u2026 on this controller: its jobs on this "
                              "computer (Run cues, Follow spot, Focus), a live picture of it, its sticks "
                              "and Check Mapping"));
         menu.addSeparator();
