@@ -11318,6 +11318,11 @@ void ShowTreeView_Test::pickersOpenAtTheLayersValueShowLiveAndCancelReverts()
     auto colourOf = [&]() { return m_doc->palette(st->cue(c1)->layer(l1)->look(KeyColour)->palettes.first()); };
     auto levelOf = [&]() { return m_doc->palette(st->cue(c1)->layer(l1)->look(KeyDimmer)->palettes.first()); };
     const int depth = st->undoDepth();
+    {
+        QVariantList early;
+        QVERIFY2(view.currentValues(c1, tgt, KeyDimmer, &early), "dimmer not found before any picker");
+        QVERIFY2(view.currentValues(c1, tgt, KeyColour, &early), "colour not found before any picker");
+    }
 
     // Colour: opens on the layer's blue, with the stage swatches.
     QVERIFY(choose(KeyColour, "Colour…"));
@@ -11339,7 +11344,12 @@ void ShowTreeView_Test::pickersOpenAtTheLayersValueShowLiveAndCancelReverts()
     // Level: opens at 50%, not 100%.
     {
         QVariantList have;
-        QVERIFY2(view.currentValues(c1, tgt, KeyDimmer, &have), "the layer's dimmer is not found");
+        const Layer *ly = st->cue(c1)->layer(l1);
+        QVERIFY2(view.currentValues(c1, tgt, KeyDimmer, &have),
+                 qPrintable(QStringLiteral("dimmer not found after the colour Cancel: look %1, palettes %2, doc has %3")
+                            .arg(ly->look(KeyDimmer) != nullptr).arg(ly->look(KeyDimmer) ? ly->look(KeyDimmer)->palettes.count() : -1)
+                            .arg(ly->look(KeyDimmer) && !ly->look(KeyDimmer)->palettes.isEmpty()
+                                 ? m_doc->palette(ly->look(KeyDimmer)->palettes.first()) != nullptr : -1)));
         QVERIFY2(!have.isEmpty() && have.first().toInt() == 128, qPrintable(QString::number(have.value(0).toInt())));
     }
     QVERIFY(choose(KeyDimmer, "Level…"));
