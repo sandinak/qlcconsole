@@ -1145,6 +1145,29 @@ void PatchInventoryDialog_Test::aReaimNeverCutsWhatElseTheUniverseFeeds()
     QVERIFY2(problems.join("\n").contains("also feeds 1 other fixture"), qPrintable(problems.join("\n")));
 }
 
+void PatchInventoryDialog_Test::aSecondPatchAtTheIpDoesNotHideTheCut()
+{
+    /* Review SHOULD: universe 1's first patch goes to a node at 10.0.0.50
+       (feeding the Office Par), its second to 10.0.0.7. Moving a fixture at
+       10.0.0.7 onto it re-aims the FIRST patch, so the Shared refusal must
+       still fire and 10.0.0.50 must stay. */
+    QVERIFY(artNetOnUniverse0(m_doc, { "10.0.0.2/24" }));
+    occupyUniverse0(m_doc);
+    m_doc->inputOutputMap()->outputPatch(0)->setPluginParameter("outputIP", "10.0.0.50");
+    QVERIFY(m_doc->inputOutputMap()->setOutputPatch(0, "ArtNet", QString(), 0, false, 1));
+    m_doc->inputOutputMap()->outputPatch(0, 1)->setPluginParameter("outputIP", "10.0.0.7");
+    Fixture *fence = netFixture(m_doc, "Fence 1", "10.0.0.7");
+    PatchPlanner pp(m_doc);
+    const QList<PatchPlanner::Assignment> plan = steered(m_doc, fence, 0, 10);
+    const QList<PatchPlanner::NodeOutputPlan> outs = pp.outputPlans(plan);
+    QCOMPARE(outs.size(), 1);
+    QCOMPARE(outs.first().what, PatchPlanner::NodeOutputShared);
+    QStringList problems;
+    pp.apply(plan, &problems);
+    QCOMPARE(outputIp(m_doc, 0), QString("10.0.0.50"));
+    QCOMPARE(pp.nodeOutputsSet(), 0);
+}
+
 void PatchInventoryDialog_Test::undoingAReaimPutsTheOldAddressBack()
 {
     QVERIFY(artNetOnUniverse0(m_doc, { "10.0.0.2/24" }));

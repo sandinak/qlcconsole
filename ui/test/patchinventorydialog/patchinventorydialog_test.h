@@ -83,6 +83,7 @@ private slots:
     /** A universe's output is not re-aimed at a moved fixture while it
      *  still feeds other fixtures; the summary says so */
     void aReaimNeverCutsWhatElseTheUniverseFeeds();
+    void aSecondPatchAtTheIpDoesNotHideTheCut();
     /** The patch's one undo puts a re-aimed output's old outputIP back */
     void undoingAReaimPutsTheOldAddressBack();
     void oneUndoOnThePlotTakesThePatchAndEveryOutput();

@@ -1641,10 +1641,14 @@ bool broadcastNetwork(const QString &target, QString *net)
     return true;
 }
 
-/* An Art-Net/sACN output of universe @p u already unicasts to @p ip. */
-bool outputSentTo(InputOutputMap *io, quint32 u, const QString &ip)
+/* An Art-Net/sACN output of universe @p u already unicasts to @p ip.
+   @p firstOnly: only the universe's first patch -- the one a re-aim touches
+   (apply() re-aims outputPatch(u)), so a second patch at @p ip is no reason
+   to skip the check that the first one's re-aim would cut something. */
+bool outputSentTo(InputOutputMap *io, quint32 u, const QString &ip, bool firstOnly = false)
 {
-    for (int i = 0; i < io->outputPatchesCount(u); i++)
+    const int count = firstOnly ? qMin(1, int(io->outputPatchesCount(u))) : int(io->outputPatchesCount(u));
+    for (int i = 0; i < count; i++)
     {
         OutputPatch *op = io->outputPatch(u, i);
         if (op == NULL || !isNetworkPlugin(op->pluginName()))
@@ -2343,7 +2347,7 @@ QList<PatchPlanner::NodeOutputPlan> PatchPlanner::outputPlans(const QList<Assign
         {
             NodeOutputPlan out = fixtureOutputPlan(u, ips.first(), names.first());
             if (out.what == NodeOutputSets && out.reaim
-                && !outputSentTo(m_doc->inputOutputMap(), u, out.ip))
+                && !outputSentTo(m_doc->inputOutputMap(), u, out.ip, true))
             {
                 /* Re-aiming the universe's output would cut whatever else it
                    feeds (routeNetwork()'s rule): any fixture on it after
