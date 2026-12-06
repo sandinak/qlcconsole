@@ -5461,14 +5461,21 @@ void ShowTreeView_Test::tidyRepeatsFromTheListPage()
     QVERIFY(layerRow(c2, backLayer)->text(ShowTreeView::InfoCol).isEmpty());
     QVERIFY(layerRow(c1, first)->text(ShowTreeView::InfoCol).isEmpty());
 
-    // The layer page: the value, "= tracked from" the cue it comes from.
+    // The layer page: the value, "= tracked from" the cue it comes from
+    // (the rows a page had before go later: the one shown).
+    auto shownRow = [&view]() -> QLabel * {
+        for (QLabel *l : view.findChildren<QLabel *>("stRow:Dimmer"))
+            if (l->isVisible())
+                return l;
+        return nullptr;
+    };
     QVERIFY(view.selectNode(again, c2));
-    QLabel *value = view.findChild<QLabel *>("stRow:Dimmer");
+    QLabel *value = shownRow();
     QVERIFY(value != nullptr);
     QVERIFY2(value->text().contains("= tracked from " + st->cueNumber(*st->cueList(list), 0)), qPrintable(value->text()));
     QVERIFY(value->toolTip().contains("Tidy Repeats"));
     QVERIFY(view.selectNode(first, c1));
-    value = view.findChild<QLabel *>("stRow:Dimmer");
+    value = shownRow();
     QVERIFY(value != nullptr);
     QVERIFY2(!value->text().contains("= tracked"), qPrintable(value->text()));
 
