@@ -1594,9 +1594,99 @@ void ControlMap_Test::thePadsRtTakesAHitOnly()
     QVERIFY(cm->setPlace(ControlMap::hit(k.hit), ControlMap::everywhere()));
     // RT is never a MIDI control: nothing on a real universe is the pad's RT here.
     QVERIFY(!cm->isPadRt(0, rt));
-    // One control per thing: put on a MIDI pad, it leaves RT.
+    // A board control beside RT (Q440): both stay; see aHitOnRtAndOnABoardControl.
     cm->setBinding({ 0, kNote, ControlMap::hit(k.hit), ControlMap::Toggle });
+    QVERIFY(cm->hasPadRtBindings());
+    QCOMPARE(cm->count(), 2);
+}
+
+void ControlMap_Test::aHitOnRtAndOnABoardControl()
+{
+    const KeyShow k = keyShow(m_doc);
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 pad = ControlMap::PadUniverse, rt = ControlMap::PadRtChannel;
+    const ControlMap::Target hit = ControlMap::hit(k.hit);
+
+    // A board control first, then RT: both stay.
+    cm->setBinding({ 0, kNote, hit, ControlMap::Momentary });
+    cm->setBinding({ pad, rt, hit, ControlMap::Toggle });
+    QCOMPARE(cm->count(), 2);
+    QVERIFY(cm->bindingIn(hit, true) != nullptr && cm->bindingIn(hit, false) != nullptr);
+    QCOMPARE(cm->bindingIn(hit, false)->channel, kNote);
+    QCOMPARE(cm->bindingIn(hit, false)->mode, ControlMap::Momentary);
+    QVERIFY(cm->hasPadRtBindings());
+    // The board's is "the" binding (what every other panel reads); each control finds its own.
+    QVERIFY(!ControlMap::isPad(*cm->binding(hit)));
+    QCOMPARE(cm->bindingsOn(pad, rt).count(), 1);
+    QCOMPARE(cm->bindingsOn(0, kNote).count(), 1);
+    // Another board control replaces only the board one; RT stays.
+    cm->setBinding({ 0, kNote + 1, hit, ControlMap::Toggle });
+    QCOMPARE(cm->count(), 2);
+    QVERIFY(cm->bindingsOn(0, kNote).isEmpty());
+    QCOMPARE(cm->bindingsOn(0, kNote + 1).count(), 1);
+    QVERIFY(cm->hasPadRtBindings());
+    // The mode is the board control's; RT acts its one way.
+    QVERIFY(cm->setMode(hit, ControlMap::StartOnly));
+    QCOMPARE(cm->bindingIn(hit, false)->mode, ControlMap::StartOnly);
+    QCOMPARE(cm->bindingIn(hit, true)->mode, ControlMap::Toggle);
+    // One place for both.
+    QVERIFY(cm->setPlace(hit, ControlMap::inList(k.list)));
+    QCOMPARE(cm->bindingIn(hit, false)->place, ControlMap::inList(k.list));
+    QCOMPARE(cm->bindingIn(hit, true)->place, ControlMap::inList(k.list));
+
+    // Removing one leaves the other.
+    QVERIFY(cm->removeBindingIn(hit, true));
     QVERIFY(!cm->hasPadRtBindings());
+    QVERIFY(cm->bindingIn(hit, false) != nullptr);
+    QVERIFY(!cm->removeBindingIn(hit, true));
+    cm->setBinding({ pad, rt, hit, ControlMap::Toggle });
+    QVERIFY(cm->removeBindingIn(hit, false));
+    QVERIFY(cm->hasPadRtBindings());
+    QVERIFY(cm->bindingIn(hit, false) == nullptr);
+    QVERIFY(cm->binding(hit) != nullptr);       // RT alone is still "its" binding
+    // RT first, then a board control: RT stays.
+    cm->setBinding({ 0, kNote, hit, ControlMap::Toggle });
+    QCOMPARE(cm->count(), 2);
+    // Removing the hit takes both.
+    QVERIFY(cm->removeBinding(hit));
+    QVERIFY(cm->isEmpty());
+
+    // Two different hits on RT at one place: the rule is unchanged (the later replaces).
+    Scene *a = scene("A", 0);
+    Q_UNUSED(a);
+    const quint32 second = m_doc->showTree()->addHit(ShowTree::HitScope::Global, ShowTree::invalidId(), "Second");
+    cm->setBinding({ pad, rt, hit, ControlMap::Toggle });
+    cm->setBinding({ pad, rt, ControlMap::hit(second), ControlMap::Toggle });
+    QCOMPARE(cm->count(), 1);
+    QVERIFY(cm->binding(hit) == nullptr);
+    QVERIFY(cm->binding(ControlMap::hit(second)) != nullptr);
+    // RT still takes a hit only, with a board binding beside it.
+    cm->setBinding({ 0, kNote, ControlMap::hit(second), ControlMap::Toggle });
+    cm->setBinding({ pad, rt, ControlMap::cueList(k.list), ControlMap::Toggle });
+    QCOMPARE(cm->count(), 2);
+    QVERIFY(cm->binding(ControlMap::cueList(k.list)) == nullptr);
+}
+
+void ControlMap_Test::aHitOnRtAndOnABoardControlIsSaved()
+{
+    const KeyShow k = keyShow(m_doc);
+    ControlMap *cm = m_doc->controlMap();
+    const ControlMap::Target hit = ControlMap::hit(k.hit);
+    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, hit, ControlMap::Toggle,
+                     ControlMap::inList(k.list) });
+    cm->setBinding({ 0, kNote, hit, ControlMap::Momentary, ControlMap::inList(k.list) });
+    QCOMPARE(cm->count(), 2);
+    const QList<ControlMap::Binding> before = cm->bindings();
+    const QByteArray xml = saveShow(m_doc);
+    QVERIFY2(xml.contains("Pad=\"RT\""), xml.constData());
+    Doc *other = new Doc(this);
+    QVERIFY(loadShow(other, xml));
+    QCOMPARE(other->controlMap()->count(), 2);
+    QCOMPARE(other->controlMap()->bindings(), before);
+    QVERIFY(other->controlMap()->bindingIn(hit, true) != nullptr);
+    QVERIFY(other->controlMap()->bindingIn(hit, false) != nullptr);
+    QCOMPARE(saveShow(other), xml);
+    delete other;
 }
 
 void ControlMap_Test::thePadsRtIsSavedWithTheShow()

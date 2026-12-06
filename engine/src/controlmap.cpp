@@ -218,8 +218,23 @@ ControlMap::~ControlMap()
 
 const ControlMap::Binding *ControlMap::binding(const Target &target) const
 {
+    // A hit may be on the game pad's RT and on a board control (Q440): the board's is the one.
+    const Binding *pad = nullptr;
     for (const Binding &b : m_bindings)
-        if (b.target == target)
+    {
+        if (b.target != target)
+            continue;
+        if (!isPad(b))
+            return &b;
+        pad = &b;
+    }
+    return pad;
+}
+
+const ControlMap::Binding *ControlMap::bindingIn(const Target &target, bool onPad) const
+{
+    for (const Binding &b : m_bindings)
+        if (b.target == target && isPad(b) == onPad)
             return &b;
     return nullptr;
 }
@@ -231,7 +246,7 @@ const ControlMap::Binding *ControlMap::bindingOn(quint32 universe, quint32 chann
         return nullptr;
     if (b.desk)
         return deskJobAt(key(universe, channel));      // this computer's console job
-    return binding(b.target);
+    return bindingIn(b.target, universe == PadUniverse);
 }
 
 QList<ControlMap::Binding> ControlMap::bindingsOn(quint32 universe, quint32 channel) const
@@ -307,7 +322,9 @@ void ControlMap::setBinding(const Binding &in, bool stepThrough)
         const Binding &e = m_bindings.at(i);
         const bool sameControl = e.universe == b.universe && e.channel == b.channel;
         const bool stop = e.target.type == EmergencyStopTarget || b.target.type == EmergencyStopTarget;
-        if (e.target == b.target || (sameControl && (stop || (!stepThrough && e.place == b.place))))
+        // A hit's RT binding and its board binding live side by side (Q440): each replaces its own kind.
+        if ((e.target == b.target && isPad(e) == isPad(b))
+            || (sameControl && (stop || (!stepThrough && e.place == b.place))))
         {
             if (!sameControl)
                 left << qMakePair(e.universe, e.channel);
@@ -329,9 +346,18 @@ void ControlMap::setBinding(const Binding &in, bool stepThrough)
 
 bool ControlMap::removeBinding(const Target &target)
 {
+    // All of them: a hit on RT and on a board control loses both.
+    bool any = false;
+    while (removeBindingIn(target, false) || removeBindingIn(target, true))
+        any = true;
+    return any;
+}
+
+bool ControlMap::removeBindingIn(const Target &target, bool onPad)
+{
     for (int i = 0; i < m_bindings.count(); ++i)
     {
-        if (m_bindings.at(i).target != target)
+        if (m_bindings.at(i).target != target || isPad(m_bindings.at(i)) != onPad)
             continue;
         const Binding gone = m_bindings.at(i);
         // A control held down keeps what it pressed: its release still lets go.
@@ -370,9 +396,19 @@ bool ControlMap::setPlace(const Target &target, const Place &place)
     // A show list's GO on the control would be shadowed (Q423): placeRefusal() names it.
     if (!placeRefusal(target, place).isEmpty())
         return false;
+    // A hit on RT and on a board control (Q440) moves as one.
     Binding moved = *b;
     moved.place = place;
+    const Binding *other = bindingIn(target, !isPad(*b));
+    Binding movedOther;
+    if (other != nullptr)
+    {
+        movedOther = *other;
+        movedOther.place = place;
+    }
     setBinding(moved);
+    if (other != nullptr)
+        setBinding(movedOther);
     return true;
 }
 
@@ -386,9 +422,11 @@ bool ControlMap::isPlaceTaken(const Binding &b, const Place &place) const
 
 bool ControlMap::setMode(const Target &target, Mode mode)
 {
+    // The board's binding takes the mode; a hit on RT alone: RT acts one way.
+    const bool both = bindingIn(target, false) != nullptr;
     for (Binding &b : m_bindings)
     {
-        if (b.target != target)
+        if (b.target != target || (both && isPad(b)))
             continue;
         // The pad's RT acts one way: a pull starts the hit, the next lets it go (PadRun).
         if (isPad(b))
@@ -4402,7 +4440,7 @@ const ControlMap::Binding *ControlMap::lampOwner(quint64 k) const
         return stop;
     Binding next;
     if (pick(k, &next, false))
-        return binding(next.target);
+        return bindingIn(next.target, quint32(k >> 32) == PadUniverse);
     return runningOn(k);
 }
 
@@ -5061,7 +5099,7 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
         // different places, or stepping through at one), never beside the stop.
         bool dup = false;
         for (const Binding &e : std::as_const(m_bindings))
-            dup |= e.target == b.target
+            dup |= (e.target == b.target && isPad(e) == isPad(b))
                    || (e.universe == b.universe && e.channel == b.channel
                        && (e.target.type == EmergencyStopTarget || b.target.type == EmergencyStopTarget));
         if (!dup)

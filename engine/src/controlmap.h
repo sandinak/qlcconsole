@@ -510,6 +510,9 @@ public:
 
     /** The binding firing @a target (null: none). */
     const Binding *binding(const Target &target) const;
+    /** @a target's binding on the game pad's RT (@a onPad) or on a board
+     *  control or key (not): a hit may have one of each (board Q440). */
+    const Binding *bindingIn(const Target &target, bool onPad) const;
     /** The binding a press of a control fires now: of the armed ones
      *  (armedOn()), the next one (they step through). Null: none is armed
      *  (or nothing is bound there). */
@@ -524,11 +527,16 @@ public:
      *  target is replaced. On the same control, one at the same place is
      *  replaced too -- unless @a stepThrough: then both stay and a press
      *  fires each in turn (Q303). Different places share a control (Q296).
+     *  A hit on the pad's RT keeps its board binding, and the reverse
+     *  (Q440): each kind replaces only its own.
      *  The emergency stop is alone on its control: either one replaces the
      *  other. Marks the show modified. */
     void setBinding(const Binding &b, bool stepThrough = false);
     /** Drops @a target's binding (its light goes off); false: none. */
     bool removeBinding(const Target &target);
+    /** Drops only @a target's RT binding (@a onPad) or only its board one
+     *  (a hit on both keeps the other); false: none of that kind. */
+    bool removeBindingIn(const Target &target, bool onPad);
     /** Changes how @a target's control acts; false: no binding. */
     bool setMode(const Target &target, Mode mode);
     /** Moves @a target's binding to @a place. False: no binding, the

@@ -55,6 +55,8 @@ namespace
 enum Column { ControlCol = 0, TargetCol, PlaceCol, ModeCol, LampCol };
 const int TargetRole = Qt::UserRole;
 const int TypeRole = Qt::UserRole + 1;
+/** A trigger row's control kind: 1 the game pad's RT, 0 a board control (a hit may have both, Q440). */
+const int PadRole = Qt::UserRole + 3;
 /** TypeRole of a kept trigger's row (a newer build's, A6): TargetRole is its index. */
 const int KeptType = -1;
 /** TypeRole of the pad's RT default line (Q439): read-only, never removed. */
@@ -223,6 +225,7 @@ void ControlMapPanel::refresh()
         }
         c->setData(TargetRole, b.target.id);
         c->setData(TypeRole, int(b.target.type));
+        c->setData(PadRole, ControlMap::isPad(b) ? 1 : 0);
         m_table->setItem(r, ControlCol, c);
         QTableWidgetItem *t = new QTableWidgetItem(cm->targetName(b.target));
         t->setToolTip(cm->targetName(b.target));
@@ -500,7 +503,7 @@ void ControlMapPanel::showEvent(QShowEvent *ev)
 
 void ControlMapPanel::slotRemove()
 {
-    QList<ControlMap::Target> targets;
+    QList<QPair<ControlMap::Target, bool>> targets;
     QList<int> kept;
     for (const QModelIndex &i : m_table->selectionModel()->selectedRows())
     {
@@ -512,11 +515,13 @@ void ControlMapPanel::slotRemove()
         if (it->data(TypeRole).toInt() == KeptType)
             kept << it->data(TargetRole).toInt();
         else
-            targets << ControlMap::Target{ ControlMap::TargetType(it->data(TypeRole).toInt()),
-                                           it->data(TargetRole).toUInt() };
+            targets << qMakePair(ControlMap::Target{ ControlMap::TargetType(it->data(TypeRole).toInt()),
+                                                     it->data(TargetRole).toUInt() },
+                                 it->data(PadRole).toInt() == 1);
     }
-    for (const ControlMap::Target &t : targets)
-        m_doc->controlMap()->removeBinding(t);
+    // Only the selected row's control: a hit on RT and a board control keeps the other (Q440).
+    for (const QPair<ControlMap::Target, bool> &t : std::as_const(targets))
+        m_doc->controlMap()->removeBindingIn(t.first, t.second);
     // Last first: each index stays right while the ones after it go.
     std::sort(kept.begin(), kept.end(), std::greater<int>());
     for (int k : std::as_const(kept))

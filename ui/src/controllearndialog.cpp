@@ -435,7 +435,8 @@ void ControlLearnDialog::updateRow(QTreeWidgetItem *row)
     const quint32 c = row->data(0, kChannelRole).toUInt();
     row->setText(0, cm->controlName(u, c));
     const QList<ControlOwners::Owner> others = ControlOwners::others(m_doc, u, c, self());
-    const ControlMap::Binding *mine = cm->binding(m_target);
+    // A hit may hold RT and a board control at once (Q440): "mine" is the one on this control's kind.
+    const ControlMap::Binding *mine = cm->bindingIn(m_target, u == ControlMap::PadUniverse);
     const bool isMine = mine != nullptr && mine->universe == u && mine->channel == c;
     QString who = others.isEmpty() && isMine ? tr("This one, now") : ControlOwners::ownersText(others);
     if (isMine && !others.isEmpty())
@@ -974,7 +975,8 @@ void ControlLearnDialog::accept()
     b.place = m_target.type == ControlMap::EmergencyStopTarget ? ControlMap::Place() : place();
     ControlMap *cm = m_doc->controlMap();
     cm->stopListening();
-    const ControlMap::Binding *had = cm->binding(m_target);
+    // Only the binding of this control's kind is replaced: a hit's RT keeps its board control, and the reverse (Q440).
+    const ControlMap::Binding *had = cm->bindingIn(m_target, b.universe == ControlMap::PadUniverse);
     if (had != nullptr && had->universe == b.universe && had->channel == b.channel && had->place == b.place)
         cm->setMode(m_target, b.mode);
     else
@@ -993,6 +995,13 @@ void ControlLearnDialog::slotRemove()
 {
     m_doc->controlMap()->stopListening();
     m_doc->inputOutputMap()->setAssignListening(false);
-    m_doc->controlMap()->removeBinding(m_target);
+    /* The control showing is the one removed; a hit on RT and a board control
+       keeps the other (Q440). Nothing saved on it yet: the board one goes
+       first, else RT's. */
+    ControlMap *cm = m_doc->controlMap();
+    const bool onPad = m_universe == ControlMap::PadUniverse;
+    if (!(hasControl() && cm->removeBindingIn(m_target, onPad)))
+        if (!cm->removeBindingIn(m_target, false))
+            cm->removeBindingIn(m_target, true);
     QDialog::reject();
 }

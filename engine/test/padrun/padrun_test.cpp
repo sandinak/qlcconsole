@@ -3254,6 +3254,68 @@ void PadRun_Test::rtFiresTheHitAssignedToIt()
     m_doc->setMode(Doc::Design);
 }
 
+void PadRun_Test::aHitOnRtAndABoardControlFiresFromEither()
+{
+    makeShow();
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 stab = hitWithLayer(ShowTree::HitScope::Global, ShowTree::invalidId(), "Stab");
+    QVERIFY(stab != ShowTree::invalidId());
+    PadRun *run = runPad(false);
+    QVERIFY2(run != nullptr, "no I/O plugin stub in ../iopluginstub");
+    Function *fStab = m_doc->function(st->lookFunction(stab));
+    QVERIFY(fStab != nullptr);
+    QSignalSpy fired(run, &PadRun::hitFired);
+    const quint32 board = 1, key = 40;
+    cm->setBinding({ board, key, ControlMap::hit(stab), ControlMap::Toggle });
+    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(stab), ControlMap::Toggle });
+    QCOMPARE(cm->count(), 2);
+
+    // Not armed: RT does nothing; the board control still fires it.
+    press(kRT);
+    QCOMPARE(fired.count(), 0);
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(!fStab->isRunning());
+    press(key, board);
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(fStab->isRunning());
+    press(key, board);
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(!fStab->isRunning());
+
+    // Armed: RT fires it as well; LT held with it, nothing.
+    arm(true);
+    press(kRT);
+    QCOMPARE(fired.count(), 1);
+    QCOMPARE(fired.last().at(0).toUInt(), stab);
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(fStab->isRunning());
+    with(kLT, kRT);
+    QCOMPARE(fired.count(), 1);
+    press(kRT);
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(!fStab->isRunning());
+
+    // RT's assignment removed: the board control still fires it; RT is the default again.
+    QVERIFY(cm->removeBindingIn(ControlMap::hit(stab), true));
+    QVERIFY(cm->padRtHits().isEmpty());
+    press(key, board);
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(fStab->isRunning());
+    press(key, board);
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(!fStab->isRunning());
+    // The board control removed instead: RT alone fires it.
+    cm->setBinding({ ControlMap::PadUniverse, ControlMap::PadRtChannel, ControlMap::hit(stab), ControlMap::Toggle });
+    QVERIFY(cm->removeBindingIn(ControlMap::hit(stab), false));
+    QCOMPARE(cm->padRtHits(), QList<quint32>({ stab }));
+    press(kRT);
+    m_doc->masterTimer()->timerTick();
+    QVERIFY(fStab->isRunning());
+    press(kRT);
+    m_doc->setMode(Doc::Design);
+}
+
 void PadRun_Test::theNarrowestArmedHitWins()
 {
     makeShow();

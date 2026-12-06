@@ -13041,11 +13041,19 @@ QStringList ShowTreeView::lookFiredBy(quint32 lookId) const
                                       : tr("VC button “%1”").arg(b->caption()));
     // Assigned to the game pad's RT (Q439): RT fires it, armed, in its place.
     if (const ControlMap *cm = m_doc->controlMap())
-        if (const ControlMap::Binding *b = cm->binding(ControlMap::hit(lookId)))
-            if (ControlMap::isPad(*b))
-                out << (b->place.scope == ControlMap::Everywhere
-                            ? ControlMap::padRtName()
-                            : tr("%1 %2").arg(ControlMap::padRtName(), cm->placeName(b->place)));
+    {
+        if (const ControlMap::Binding *b = cm->bindingIn(ControlMap::hit(lookId), true))
+            out << (b->place.scope == ControlMap::Everywhere
+                        ? ControlMap::padRtName()
+                        : tr("%1 %2").arg(ControlMap::padRtName(), cm->placeName(b->place)));
+        // And on a board pad or key (Q440): either one fires it.
+        if (const ControlMap::Binding *b = cm->bindingIn(ControlMap::hit(lookId), false))
+        {
+            const QString name = cm->controlName(b->universe, b->channel);
+            out << (b->place.scope == ControlMap::Everywhere ? name
+                                                             : tr("%1 %2").arg(name, cm->placeName(b->place)));
+        }
+    }
     return out;
 }
 

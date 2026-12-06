@@ -144,6 +144,10 @@ public:
         /** The rule that makes it a second job here, said after the refusal
          *  (a GO that is never shadowed, Q423); empty: none. */
         QString rule;
+        /** Trigger: the control it is on (a hit may be on the pad's RT and a
+         *  board control, Q440: taking one leaves the other). */
+        quint32 universe = 0xFFFFFFFF;
+        quint32 channel = 0xFFFFFFFF;
 
         /* Which one: per kind */
         ControlMap::Target target;      //!< Trigger, EmergencyStop
