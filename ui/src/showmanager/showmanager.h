@@ -150,6 +150,8 @@ private:
     void addVideoItem(Video *video, Track *track, ShowFunction *sf = NULL);
     /** The number of video clips on the current show's tracks */
     int videoClipCount() const;
+    /** Any show of the document has a video clip on a track */
+    bool docHasVideoClips() const;
     ViewerDock *m_viewerDock = nullptr;
     QSplitter *m_viewerSplit = nullptr;
     bool m_viewerShown = false;

@@ -4664,19 +4664,7 @@ void ShowManager::slotDocLoaded()
     /* A show saved before the viewer (or by QLC+): on show when a timeline
        has a video on it. A show that says (<Viewer>) is as it says. */
     if (!m_viewerStateFromShow)
-    {
-        bool anyVideo = false;
-        foreach (Function *f, m_doc->functionsByType(Function::ShowType))
-            if (Show *show = qobject_cast<Show *>(f))
-                foreach (Track *t, show->tracks())
-                    foreach (ShowFunction *sf, t->showFunctions())
-                    {
-                        Function *fn = m_doc->function(sf->functionID());
-                        if (fn != NULL && fn->type() == Function::VideoType)
-                            anyVideo = true;
-                    }
-        setViewerShown(anyVideo);
-    }
+        setViewerShown(docHasVideoClips());
 }
 
 void ShowManager::slotFunctionRemoved(quint32 id)
@@ -5072,9 +5060,26 @@ int ShowManager::viewerHeight() const
     return m_viewerHeight;
 }
 
+bool ShowManager::docHasVideoClips() const
+{
+    foreach (Function *f, m_doc->functionsByType(Function::ShowType))
+        if (Show *show = qobject_cast<Show *>(f))
+            foreach (Track *t, show->tracks())
+                foreach (ShowFunction *sf, t->showFunctions())
+                {
+                    Function *fn = m_doc->function(sf->functionID());
+                    if (fn != NULL && fn->type() == Function::VideoType)
+                        return true;
+                }
+    return false;
+}
+
 void ShowManager::saveViewerState(QXmlStreamWriter *doc) const
 {
     if (doc == nullptr || m_viewerDock == nullptr)
+        return;
+    // A show that never had a viewer: nothing, so its file does not change.
+    if (!m_viewerShown && !m_viewerStateFromShow && !docHasVideoClips())
         return;
     doc->writeStartElement(KXMLViewer);
     doc->writeAttribute(QStringLiteral("Visible"), m_viewerShown ? QStringLiteral("1") : QStringLiteral("0"));
