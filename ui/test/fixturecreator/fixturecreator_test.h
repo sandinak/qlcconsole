@@ -88,6 +88,10 @@ private slots:
     void anArtNetFixtureGoesWhereItIsHeard();
     /** Added on the universe that already goes to its IP, it stays there. */
     void anArtNetFixtureTheUniverseReachesStaysPut();
+    /** A network fixture whose IP no interface here is on (a routed
+     *  subnet, the cable out) or that is loopback gets no output and is not
+     *  moved; it is said why */
+    void aNetworkFixtureNothingCanReachIsNotMoved();
     /** One Cmd/Ctrl+Z takes it back: the fixture and the universe it got. */
     void addingANetworkFixtureElsewhereIsOneUndo();
     /** sACN really unicasts: multicast off and the receiver's IP, not the

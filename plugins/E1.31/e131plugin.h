@@ -104,12 +104,9 @@ public:
     QStringList outputs() override;
 
     /** @reimp the narrowest non-tunnel line whose network holds @p address
-        (no lineOnSameSubnet(): a saved show's lines load as they always did) */
+        (UnicastLine::narrowestLine(); no lineOnSameSubnet(): a saved show's
+        lines load as they always did) */
     int lineForUnicast(const QString &address) const override;
-
-    /** A VPN or other tunnel (utun, ppp, ipsec, tun, tap, wg; or a
-        point-to-point link): never a line a patch aims a node through. */
-    static bool isTunnelInterface(const QString &name, bool pointToPoint);
 
     /** @reimp the line's interface address and prefix length */
     QString lineNetwork(quint32 line) const override;

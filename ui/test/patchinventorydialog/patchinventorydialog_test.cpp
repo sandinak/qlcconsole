@@ -1016,6 +1016,117 @@ void PatchInventoryDialog_Test::aRowApplyWillNotMoveSetsNoOutput()
     QCOMPARE(pp.nodeOutputsSet(), 0);
 }
 
+/* Fence (at @p ip) steered onto universe @p u at @p address. */
+static QList<PatchPlanner::Assignment> steered(Doc *doc, Fixture *fx, quint32 u, quint32 address)
+{
+    PatchPlanner pp(doc);
+    QList<PatchPlanner::Assignment> plan = pp.plan({ fx->id() });
+    plan.first().universe = u;
+    plan.first().address = address;
+    return plan;
+}
+
+void PatchInventoryDialog_Test::aReaimOnALineWithNoKnownNetworkIsRefused()
+{
+    /* Third review, SHOULD 1: universe 2 is Art-Net on a line whose
+       interface is down (no network to tell): the wrong-network and
+       broadcast checks used to be skipped, and 10.0.0.255 was aimed at --
+       a broadcast once the cable was back. */
+    QVERIFY(stubNamed(m_doc, "ArtNet", { "192.168.1.2/24", "10.0.0.2/24" }) != nullptr);
+    InputOutputMap *io = m_doc->inputOutputMap();
+    QVERIFY(io->setOutputPatch(1, "ArtNet", QString(), 2));    // line 3: no network known
+    for (const QString &ip : { QString("10.0.0.255"), QString("10.0.0.7") })
+    {
+        Fixture *fence = netFixture(m_doc, "Fence " + ip, ip);
+        PatchPlanner pp(m_doc);
+        const QList<PatchPlanner::Assignment> plan = steered(m_doc, fence, 1, 0);
+        const QList<PatchPlanner::NodeOutputPlan> outs = pp.outputPlans(plan);
+        QCOMPARE(outs.size(), 1);
+        QVERIFY2(outs.first().what == PatchPlanner::NodeOutputNoInterface, qPrintable(ip));
+        QVERIFY2(outs.first().problem.contains("whose network this computer cannot tell"),
+                 qPrintable(outs.first().problem));
+        QStringList problems;
+        QCOMPARE(pp.apply(plan, &problems), 1);
+        QCOMPARE(outputIp(m_doc, 1), QString());
+        QCOMPARE(pp.nodeOutputsSet(), 0);
+        QVERIFY2(problems.join("\n").contains("cannot tell"), qPrintable(problems.join("\n")));
+        m_doc->unpatchFixture(fence->id());
+    }
+}
+
+void PatchInventoryDialog_Test::aReaimOutATunnelIsRefused()
+{
+    // Line 2 is a VPN on 10.0.7.x; the room's network is 10.0.0.0/16.
+    IOPluginStub *stub = stubNamed(m_doc, "ArtNet", { "10.0.0.2/16", "10.0.7.2/24" });
+    QVERIFY(stub != nullptr);
+    stub->m_tunnelLines = { 1 };
+    InputOutputMap *io = m_doc->inputOutputMap();
+    QVERIFY(io->setOutputPatch(0, "ArtNet", QString(), 1));
+    Fixture *fence = netFixture(m_doc, "Fence 1", "10.0.7.9");
+    PatchPlanner pp(m_doc);
+    const QList<PatchPlanner::Assignment> plan = steered(m_doc, fence, 0, 0);
+    const QList<PatchPlanner::NodeOutputPlan> outs = pp.outputPlans(plan);
+    QCOMPARE(outs.size(), 1);
+    QCOMPARE(outs.first().what, PatchPlanner::NodeOutputNoInterface);
+    QVERIFY2(outs.first().problem.contains("which is a VPN or not the interface"), qPrintable(outs.first().problem));
+    QCOMPARE(pp.apply(plan), 1);
+    QCOMPARE(outputIp(m_doc, 0), QString());
+
+    // Not a tunnel: re-aimed.
+    stub->m_tunnelLines.clear();
+    m_doc->unpatchFixture(fence->id());
+    QCOMPARE(pp.outputPlans(plan).first().what, PatchPlanner::NodeOutputSets);
+}
+
+void PatchInventoryDialog_Test::aReaimNeverCutsWhatElseTheUniverseFeeds()
+{
+    /* SHOULD 3: universe 1 also feeds the Office Par; aiming it at the
+       fence would leave the par dark. Not re-aimed, and said first. */
+    QVERIFY(artNetOnUniverse0(m_doc, { "10.0.0.2/24" }));
+    occupyUniverse0(m_doc);
+    Fixture *fence = netFixture(m_doc, "Fence 1", "10.0.0.7");
+
+    PatchInventoryDialog dlg(m_doc, { fence->id() });
+    PatchPlanner::Assignment a = dlg.currentPlan().first();
+    a.universe = 0;
+    a.address = 10;
+    dlg.setRowAddresses({ a });
+    const QString text = dlg.m_summary->text();
+    QVERIFY2(text.contains("Universe 1 also feeds 1 other fixture: not re-aimed at Fence 1 (10.0.0.7)"),
+             qPrintable(text));
+    QVERIFY2(!text.contains(QString::fromUtf8("→ 10.0.0.7")), qPrintable(text));
+
+    PatchPlanner pp(m_doc);
+    const QList<PatchPlanner::Assignment> plan = steered(m_doc, fence, 0, 10);
+    const QList<PatchPlanner::NodeOutputPlan> outs = pp.outputPlans(plan);
+    QCOMPARE(outs.size(), 1);
+    QCOMPARE(outs.first().what, PatchPlanner::NodeOutputShared);
+    QStringList problems;
+    QCOMPARE(pp.apply(plan, &problems), 1);
+    QCOMPARE(fence->universe(), quint32(0));
+    QCOMPARE(outputIp(m_doc, 0), QString());           // still feeds the par
+    QCOMPARE(pp.nodeOutputsSet(), 0);
+    QVERIFY2(problems.join("\n").contains("also feeds 1 other fixture"), qPrintable(problems.join("\n")));
+}
+
+void PatchInventoryDialog_Test::undoingAReaimPutsTheOldAddressBack()
+{
+    QVERIFY(artNetOnUniverse0(m_doc, { "10.0.0.2/24" }));
+    m_doc->inputOutputMap()->outputPatch(0)->setPluginParameter("outputIP", "10.0.0.5");
+    Fixture *fence = netFixture(m_doc, "Fence 1", "10.0.0.7");
+    PatchPlanner pp(m_doc);
+    const QList<PatchPlanner::Assignment> plan = steered(m_doc, fence, 0, 0);
+    QCOMPARE(pp.outputPlans(plan).first().reaim, true);
+    QCOMPARE(pp.apply(plan), 1);
+    QCOMPARE(pp.nodeOutputsSet(), 1);
+    QCOMPARE(outputIp(m_doc, 0), QString("10.0.0.7"));
+    const std::function<void()> undo = pp.nodeOutputsUndo();
+    QVERIFY(bool(undo));
+    undo();
+    QCOMPARE(outputIp(m_doc, 0), QString("10.0.0.5"));
+    QCOMPARE(m_doc->inputOutputMap()->outputPatch(0)->pluginName(), QString("ArtNet"));
+}
+
 void PatchInventoryDialog_Test::oneUndoOnThePlotTakesThePatchAndEveryOutput()
 {
     /* SHOULD 2 + 3: Apply through the dialog with the plot open, then the

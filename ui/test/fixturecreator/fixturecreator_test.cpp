@@ -976,6 +976,57 @@ void FixtureCreator_Test::anArtNetFixtureTheUniverseReachesStaysPut()
     QCOMPARE(int(m_doc->inputOutputMap()->universesCount()), universes);
 }
 
+void FixtureCreator_Test::aNetworkFixtureNothingCanReachIsNotMoved()
+{
+    /* Third review, SHOULD 2: it used to be moved onto a universe of its
+       own with no output at all. Office Bar's universe goes to
+       172.18.2.10; these sit on it, at addresses of their own. */
+    QVERIFY(networkShow("ArtNet") != nullptr);
+    InputOutputMap *io = m_doc->inputOutputMap();
+    const quint32 universes = io->universesCount();
+    QList<Fixture *> made;
+    for (const QString &ip : { QString("198.51.100.7"), QString("127.0.0.9") })
+    {
+        Fixture *fx = new Fixture(m_doc);
+        fx->setName("Fence " + ip);
+        fx->setChannels(3);
+        fx->setUniverse(0);
+        fx->setAddress(100 + 10 * quint32(made.size()));
+        fx->setConnection(Fixture::Network);
+        fx->setIPAddress(ip);
+        QVERIFY(m_doc->addFixture(fx));
+        QCOMPARE(PatchPlanner::networkRoute(m_doc, fx), PatchPlanner::NetOtherIp);
+        made << fx;
+    }
+
+    PatchPlanner pp(m_doc);
+    QStringList problems;
+    std::function<void()> undo;
+    QCOMPARE(pp.routeNetwork({ made.at(0)->id(), made.at(1)->id() }, &problems, &undo), 0);
+    QVERIFY(!undo);
+    for (int i = 0; i < made.size(); i++)
+    {
+        QVERIFY(made.at(i)->isPatched());
+        QCOMPARE(made.at(i)->universe(), 0u);                       // not moved
+        QCOMPARE(made.at(i)->address(), 100u + 10u * quint32(i));
+    }
+    QCOMPARE(io->universesCount(), universes);                      // no universe opened
+    for (quint32 u = 1; u < io->universesCount(); u++)
+        QVERIFY(io->outputPatch(u) == nullptr || io->outputPatch(u)->pluginName().isEmpty());
+    QCOMPARE(io->outputPatch(0)->getPluginParameters().value("outputIP").toString(), QString("172.18.2.10"));
+    const QString all = problems.join("\n");
+    QVERIFY2(all.contains("Fence 198.51.100.7 stays where it is: no network card here is on 198.51.100.7's "
+                          "network. Plug in the show network, or set the output in Connections"),
+             qPrintable(all));
+    QVERIFY2(all.contains("routed subnet"), qPrintable(all));
+    QVERIFY2(all.contains("Fence 127.0.0.9 stays where it is:") && all.contains("loopback"), qPrintable(all));
+
+    // The dialog's own path does the same.
+    QCOMPARE(FixtureCreator::routeNetwork(nullptr, m_doc, { made.at(0)->id() }, false), 0);
+    QCOMPARE(made.at(0)->universe(), 0u);
+    QCOMPARE(io->universesCount(), universes);
+}
+
 void FixtureCreator_Test::addingANetworkFixtureElsewhereIsOneUndo()
 {
     QVERIFY(networkShow("ArtNet") != nullptr);

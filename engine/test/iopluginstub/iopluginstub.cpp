@@ -44,6 +44,7 @@ void IOPluginStub::init()
     m_lineNames.clear();
     m_nameOverride.clear();
     m_lineSubnets.clear();
+    m_tunnelLines.clear();
     m_outputProblems.clear();
     m_lineChannelRoles.clear();
     m_lineDeviceKind.clear();
@@ -129,6 +130,8 @@ int IOPluginStub::lineForUnicast(const QString &identity) const
     int best = -1, bestPrefix = -1;
     for (int line = 0; line < m_lineSubnets.size(); line++)
     {
+        if (m_tunnelLines.contains(line))
+            continue;                           // never a VPN
         quint32 here = 0;
         bool ok = false;
         const int prefix = m_lineSubnets.at(line).section(QLatin1Char('/'), 1, 1).toInt(&ok);

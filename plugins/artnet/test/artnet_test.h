@@ -54,6 +54,9 @@ private slots:
      *  tunnel; lineNetwork() gives its address and prefix (Patch aims a plot
      *  node by them). lineOnSameSubnet(), the load path, is unchanged */
     void lineForUnicastPicksTheNarrowestNetwork();
+    /** The shared lineForUnicast() rule never takes a VPN/tunnel line,
+     *  even the narrowest holding the address */
+    void lineForUnicastSkipsATunnel();
 
     /* Send failure reporting: SendHealth's hysteresis, driven with
        injected results and times -- no packet leaves the machine. */

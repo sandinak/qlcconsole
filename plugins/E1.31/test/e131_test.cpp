@@ -21,6 +21,7 @@
 #include <QNetworkInterface>
 #include <QUdpSocket>
 
+#include "unicastline.h"
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
 #include "e131_test.h"
@@ -185,9 +186,9 @@ void E131_Test::lineForUnicastFindsTheNodesNetwork()
        has no lineOnSameSubnet(), so a line saved on a network that is now
        a WireGuard tunnel stays pending rather than sending sACN over it. */
     QCOMPARE(plugin.lineOnSameSubnet("10.0.7.20"), -1);
-    QVERIFY(E131Plugin::isTunnelInterface("utun2", false));
-    QVERIFY(E131Plugin::isTunnelInterface("wg0", false));
-    QVERIFY(!E131Plugin::isTunnelInterface("en0", false));
+    QVERIFY(UnicastLine::isTunnelInterface("utun2", false));
+    QVERIFY(UnicastLine::isTunnelInterface("wg0", false));
+    QVERIFY(!UnicastLine::isTunnelInterface("en0", false));
 
     plugin.m_IOmapping.clear();
 }

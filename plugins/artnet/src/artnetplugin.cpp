@@ -25,6 +25,7 @@
 #include <QHash>
 
 #include "artnetplugin.h"
+#include "unicastline.h"
 #include "artnetnodesetup.h"
 #include "configureartnet.h"
 
@@ -504,43 +505,23 @@ int ArtNetPlugin::lineOnSameSubnet(const QString &identity) const
     return -1;
 }
 
-bool ArtNetPlugin::isTunnelInterface(const QString &name, bool pointToPoint)
-{
-    if (pointToPoint)
-        return true;
-    static const char *prefixes[] = { "utun", "ppp", "ipsec", "tun", "tap", "wg" };
-    const QString lower = name.toLower();
-    for (const char *prefix : prefixes)
-        if (lower.startsWith(QLatin1String(prefix)))
-            return true;
-    return false;
-}
-
 int ArtNetPlugin::lineForUnicast(const QString &address) const
 {
-    const QHostAddress target(address);
-    if (target.isNull())
-        return -1;
-
-    /* The narrowest network that holds it: with a /8 and a /24 on two
-       interfaces, a node on the /24 is reached on that one, whatever order
-       the interfaces were listed in. Never a VPN or other tunnel: show
-       traffic does not go over one on the strength of a patch. */
-    int best = -1;
-    int bestPrefix = -1;
+    /* The narrowest network that holds it, never a tunnel (UnicastLine:
+       the rule Art-Net and E1.31 share). Not lineOnSameSubnet(): that one
+       decides where a saved show's lines go when it loads. */
+    QList<UnicastLine::Line> lines;
     for (int line = 0; line < m_IOmapping.count(); line++)
     {
         const ArtNetIO &io = m_IOmapping.at(line);
-        if (isTunnelInterface(io.iface.name(), io.iface.flags().testFlag(QNetworkInterface::IsPointToPoint)))
-            continue;
-        const QNetworkAddressEntry &here = io.address;
-        if (target.isInSubnet(here.ip(), here.prefixLength()) && here.prefixLength() > bestPrefix)
-        {
-            best = line;
-            bestPrefix = here.prefixLength();
-        }
+        UnicastLine::Line l;
+        l.ip = io.address.ip();
+        l.prefix = io.address.prefixLength();
+        l.tunnel = UnicastLine::isTunnelInterface(io.iface.name(),
+                        io.iface.flags().testFlag(QNetworkInterface::IsPointToPoint));
+        lines << l;
     }
-    return best;
+    return UnicastLine::narrowestLine(lines, address);
 }
 
 QString ArtNetPlugin::lineNetwork(quint32 line) const

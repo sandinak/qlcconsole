@@ -27,6 +27,7 @@
 #include <future>
 #include <chrono>
 
+#include "unicastline.h"
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
 #include "artnet_test.h"
@@ -434,14 +435,38 @@ void ArtNet_Test::lineForUnicastPicksTheNarrowestNetwork()
     QCOMPARE(plugin.lineOnSameSubnet("10.9.9.9"), 0);
 
     // Never through a VPN or other tunnel.
-    QVERIFY(ArtNetPlugin::isTunnelInterface("utun3", false));
-    QVERIFY(ArtNetPlugin::isTunnelInterface("wg0", false));
-    QVERIFY(ArtNetPlugin::isTunnelInterface("ppp0", false));
-    QVERIFY(ArtNetPlugin::isTunnelInterface("en7", true));
-    QVERIFY(!ArtNetPlugin::isTunnelInterface("en0", false));
-    QVERIFY(!ArtNetPlugin::isTunnelInterface(QString(), false));
+    QVERIFY(UnicastLine::isTunnelInterface("utun3", false));
+    QVERIFY(UnicastLine::isTunnelInterface("wg0", false));
+    QVERIFY(UnicastLine::isTunnelInterface("ppp0", false));
+    QVERIFY(UnicastLine::isTunnelInterface("en7", true));
+    QVERIFY(!UnicastLine::isTunnelInterface("en0", false));
+    QVERIFY(!UnicastLine::isTunnelInterface(QString(), false));
 
     plugin.m_IOmapping.clear();
+}
+
+void ArtNet_Test::lineForUnicastSkipsATunnel()
+{
+    /* The rule lineForUnicast() runs (UnicastLine::narrowestLine()), with a
+       VPN line that is the narrowest holding the address: the room's line
+       is taken, never the tunnel. Fails if the tunnel is not skipped. */
+    UnicastLine::Line room, vpn, other;
+    room.ip = QHostAddress("10.0.0.2");
+    room.prefix = 16;
+    vpn.ip = QHostAddress("10.0.7.1");
+    vpn.prefix = 24;
+    vpn.tunnel = true;
+    other.ip = QHostAddress("192.168.1.2");
+    other.prefix = 24;
+    const QList<UnicastLine::Line> lines = { room, vpn, other };
+
+    QCOMPARE(UnicastLine::narrowestLine(lines, "10.0.7.9"), 0);     // not the /24 VPN
+    QCOMPARE(UnicastLine::narrowestLine(lines, "192.168.1.9"), 2);
+    // Only a tunnel holds it: no line at all.
+    QCOMPARE(UnicastLine::narrowestLine({ vpn }, "10.0.7.9"), -1);
+    vpn.tunnel = false;
+    QCOMPARE(UnicastLine::narrowestLine({ room, vpn }, "10.0.7.9"), 1);
+    QCOMPARE(UnicastLine::narrowestLine(lines, "not an address"), -1);
 }
 
 /****************************************************************************

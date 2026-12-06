@@ -320,8 +320,9 @@ public:
      *  (Assignment::nodeIndex / portIndex) when no port carries it yet.
      *  The node's IP must be a plain IPv4 unicast address written in full,
      *  and is sent only on the interface whose network holds it
-     *  (QLCIOPlugin::lineOnSameSubnet()); never that network's broadcast
-     *  or network address. */
+     *  (QLCIOPlugin::lineForUnicast(): the narrowest, never a VPN); never
+     *  that network's broadcast or network address, and never on a line
+     *  whose network cannot be told. */
     NodeOutputPlan nodeOutputPlan(quint32 universe, int nodeHint = -1, int portHint = -1) const;
 
     /** What apply() does to the output of @p universe for a network fixture
@@ -330,7 +331,10 @@ public:
      *  interface whose network holds it, never that network's broadcast or
      *  own address. A universe with an Art-Net/sACN output already is
      *  re-aimed (reaim), unless that output's interface is not on the
-     *  fixture's network; one with any other output is left; one with
+     *  fixture's network, is not the line lineForUnicast() gives for
+     *  @p ip (a VPN, or a narrower network elsewhere), or its network
+     *  cannot be told (interface down, loopback): then NodeOutputNoInterface,
+     *  with why. One with any other output is left; one with
      *  none gets one, on the protocol another network universe uses, else
      *  Art-Net, else sACN. An empty @p ip opens nothing (NodeOutputNoIp). */
     NodeOutputPlan fixtureOutputPlan(quint32 universe, const QString &ip, const QString &fixtureName) const;
@@ -341,7 +345,9 @@ public:
      *  or one already in place, is not moved), a node-port hint only where
      *  it claims the port. A universe with a moved network fixture goes
      *  to that fixture's IP (one IP per universe: two differing IPs aim at
-     *  neither); one whose network fixtures have no IP, or that has none,
+     *  neither; nor is a universe's output re-aimed when it also feeds
+     *  other fixtures or a plot node at another address: NodeOutputShared);
+     *  one whose network fixtures have no IP, or that has none,
      *  goes to the plot node that carries it (nodeOutputPlan()); a WLED
      *  fixture's universe is WLED's. The Patch dialog shows this before
      *  Apply. */
@@ -372,7 +378,11 @@ public:
      *  address (the device listens there): on the universe already sent to
      *  its IP when that one has room, else re-aiming its own universe when
      *  everything on it is at that IP, else on a universe of its own sent
-     *  to it. Unpatched ones are left alone (Patch does that). Returns how
+     *  to it. Whether an output can be sent there is checked first
+     *  (fixtureOutputPlan()): when it cannot (no interface on its network,
+     *  a routed subnet, an address no device has), the fixture is not
+     *  moved and @p problems says why. Unpatched ones are left alone
+     *  (Patch does that). Returns how
      *  many were put right; @p problems and @p undo as routeWled(). */
     int routeNetwork(const QList<quint32> &fixtureIds, QStringList *problems = NULL,
                      std::function<void()> *undo = NULL);

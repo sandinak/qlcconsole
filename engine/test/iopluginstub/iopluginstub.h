@@ -25,6 +25,7 @@
 #include <QList>
 #include <QPair>
 #include <QMap>
+#include <QSet>
 #include <QByteArray>
 #include <QAtomicInt>
 #include <QRecursiveMutex>
@@ -222,6 +223,9 @@ public:
      *  holding an address, lineNetwork() gives it back. Empty: no subnets
      *  (the default plugin's -1 / empty). */
     QStringList m_lineSubnets;
+    /** Output lines that are a VPN or other tunnel: lineForUnicast() never
+     *  takes one, as the real plugins' (UnicastLine::narrowestLine()). */
+    QSet<int> m_tunnelLines;
 
     /** @reimp from m_lineSubnets */
     int lineForUnicast(const QString &identity) const override;

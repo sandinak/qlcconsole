@@ -70,6 +70,16 @@ private slots:
     void aMalformedOrBroadcastFixtureAddressIsNeverSentTo();
     void aUniverseOnANetworkFixtureAndANodeShowsWhatApplyDoes();
     void aRowApplyWillNotMoveSetsNoOutput();
+    /** A re-aim whose line's network cannot be told (interface down) is
+     *  refused: a broadcast address would get through unchecked */
+    void aReaimOnALineWithNoKnownNetworkIsRefused();
+    /** A re-aim out a VPN line (lineForUnicast() skips it) is refused */
+    void aReaimOutATunnelIsRefused();
+    /** A universe's output is not re-aimed at a moved fixture while it
+     *  still feeds other fixtures; the summary says so */
+    void aReaimNeverCutsWhatElseTheUniverseFeeds();
+    /** The patch's one undo puts a re-aimed output's old outputIP back */
+    void undoingAReaimPutsTheOldAddressBack();
     void oneUndoOnThePlotTakesThePatchAndEveryOutput();
     void withNoNodesOnThePlotThereIsNothingToTick();
 

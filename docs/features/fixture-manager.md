@@ -174,7 +174,20 @@ opens on a proposal, which you review and edit before anything changes:
   or set the output in **Connections ▸ Devices**). If a node on the plot
   carries the same universe, the fixture's own IP wins and the summary
   says the node is on it too; a network fixture with no IP on a node's
-  universe is reached through the node.
+  universe is reached through the node. A universe that already goes out
+  on Art-Net or sACN is re-aimed at the fixture only when nothing else
+  needs it: if it also feeds other fixtures or a node at another address,
+  it is left (*Universe 1 also feeds 2 other fixtures: not re-aimed*);
+  give the fixture its own universe. It is also left when its interface is
+  down (the cable is out) or is a VPN.
+- **Adding a network fixture** (Add Fixture, Connection: Network) puts it
+  on a universe sent to its IP. If no output can be set there, it **stays
+  where it is** and you are told why, for example *No network card here
+  is on 10.0.5.20's network. Plug in the show network, or set the output
+  in Connections ▸ Devices*. A device on a **routed subnet** (one this
+  computer reaches only through a router, not on any of its own networks)
+  is never reached automatically: set its output in **Connections ▸
+  Devices** yourself.
 - **"Place selected at universe / address … in order …"** puts the
   selected rows — or all of them — where you say, in one **addressing
   order**, the same every time: **by name** (numbers count as numbers, so
