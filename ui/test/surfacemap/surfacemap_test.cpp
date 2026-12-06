@@ -3984,7 +3984,12 @@ void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
             QCoreApplication::processEvents();
             QPushButton *never = w->boards()->neverButton(row);
             const int gap = detail->mapTo(w, QPoint(0, 0)).y() - never->mapTo(w, QPoint(0, never->height())).y();
-            QVERIFY2(gap < 24, qPrintable(QStringLiteral("row %1: a %2 px band above the map").arg(row).arg(gap)));
+            QWidget *pages = w->findChild<QWidget *>(QStringLiteral("controlSurfaceBoardPages"));
+            QVERIFY2(gap < 24, qPrintable(QStringLiteral("row %1: a %2 px band above the map (pages %3 tall, hint %4, "
+                                                         "page hint %5, never at %6 in the page)")
+                                              .arg(row).arg(gap).arg(pages->height()).arg(pages->sizeHint().height())
+                                              .arg(pages->currentWidget()->sizeHint().height())
+                                              .arg(never->mapTo(pages->currentWidget(), QPoint(0, never->height())).y())));
         }
         w->close();
         QCoreApplication::processEvents();

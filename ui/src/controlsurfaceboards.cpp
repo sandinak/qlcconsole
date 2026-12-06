@@ -534,6 +534,8 @@ ControlSurfaceBoards::ControlSurfaceBoards(Doc *doc, QWidget *parent)
     m_right = right;
     m_stack = new QStackedWidget(m_body);
     m_stack->setObjectName(QStringLiteral("controlSurfaceBoardPages"));
+    // Never taller than the page shown: the spare height goes to the map under it.
+    m_stack->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
     right->addWidget(m_stack, 0);
     // A game controller's test, under its page while it is on.
     m_testBox = new QWidget(m_body);
