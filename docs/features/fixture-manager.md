@@ -2146,7 +2146,7 @@ When the show opens, each copy is compared with this computer's:
   (asking first; the old file goes to the Trash), so every show opened here
   uses it.
 
-**File → Show Definitions…** lists everything the show carries, whether
+**Fixtures → Fixture Definitions…** lists everything the show carries, whether
 or not it differs, with the same choices. See
 [Old definitions inside a show](definition-updates.md#old-definitions-inside-a-show).
 

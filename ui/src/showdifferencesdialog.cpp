@@ -74,7 +74,7 @@ ShowDifferencesDialog::ShowDifferencesDialog(Doc *doc, QWidget *parent, bool eve
     , m_doc(doc)
     , m_everything(everything)
 {
-    setWindowTitle(everything ? tr("Show Definitions") : tr("Differences from this computer"));
+    setWindowTitle(everything ? tr("Fixture Definitions") : tr("Differences from this computer"));
     setProperty("helpTopic", QStringLiteral("definition-updates.md"));
     QVBoxLayout *lay = new QVBoxLayout(this);
 

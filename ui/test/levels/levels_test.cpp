@@ -602,7 +602,7 @@ void Levels_Test::theFileMenuIsGroupedAndControlSurfacesIsInControl()
     QVERIFY2(groups.at(0).indexOf(QStringLiteral("Open Recent")) < groups.at(0).indexOf(QStringLiteral("fileImportMenu")),
              qPrintable(groups.at(0)));
     QVERIFY2(groups.at(1).endsWith(QStringLiteral("fileCollectForTransfer")), qPrintable(groups.at(1)));
-    QCOMPARE(groups.at(2), QStringLiteral("fileShowSettings,fileShowDefinitions,fileUpgradeShow"));
+    QCOMPARE(groups.at(2), QStringLiteral("fileShowSettings,fileUpgradeShow"));
     QVERIFY2(groups.at(3).contains(QStringLiteral("fileQuit")), qPrintable(groups.at(3)));
     // Control Surfaces… is not File's: it is first in Control, with its line under it.
     for (QAction *a : file->actions())

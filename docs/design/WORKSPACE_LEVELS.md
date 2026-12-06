@@ -317,10 +317,10 @@ Standard (Q-L4):
 
 | Menu | Student | Standard (today) | Advanced |
 |---|---|---|---|
-| File | New, New from Template ▸, Open, Open Recent ▸, Save, Save As, Show Settings…, Settings, Quit; Fold: Import ▸, Collect for Transfer…, Show Definitions…, Upgrade This Show… | all 13 | same |
+| File | New, New from Template ▸, Open, Open Recent ▸, Save, Save As, Show Settings…, Settings, Quit; Fold: Import ▸, Collect for Transfer…, Upgrade This Show… | all 13 | same |
 | Edit | Undo, Redo, New | same | same |
 | View | Workspace ▸ (views, **levels**, Tabs & Features…), Rig Overview…, Quick Focus…, Venue…, Blind, Full Screen; Fold: Address Tool, DMX Monitor | all 8 | same |
-| Fixtures | one line: "Fixture tools are at Standard level…" | Fixture Editor…, Definition Updates…, Import, Export, Remap, Patch List, Channels Fade | same |
+| Fixtures | one line: "Fixture tools are at Standard level…" | Fixture Editor…, Definition Updates…, Fixture Definitions…, Import, Export, Remap, Patch List, Channels Fade | same |
 | Control | Design/Operate, Blackout, Stop All, GO, Back, Sub GO, Sub Back; Fold: Dump DMX, Live Edit ▸, Follow MTC, Exit Timeline Control, Hold at End, Clear Hold at End | all 13 | same |
 | Window | the level's tab jumps, one "More tabs at Standard…", Rig Overview, Put Back ▸, Put All Back, Move to Its Own Window, Shift-Click…, Minimize | all | same |
 | Help | all, never folded | all | + Troubleshooting ▸ diagnostics |

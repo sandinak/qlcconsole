@@ -3634,17 +3634,6 @@ void App::initMenuBar()
         connect(m_fileShowSettingsAction, &QAction::triggered, this, &App::openShowSettings);
         fileMenu->addAction(m_fileShowSettingsAction);
 
-        QAction *showDefs = new QAction(tr("Show &Definitions…"), this);
-        showDefs->setObjectName(QStringLiteral("fileShowDefinitions"));
-        showDefs->setToolTip(tr("The definitions and scripts this show carries, and how each "
-                                "compares with this computer's"));
-        connect(showDefs, &QAction::triggered, this, [this]() {
-            ShowDifferencesDialog dlg(m_doc, this, true);
-            dlg.exec();
-        });
-        fileMenu->addAction(showDefs);
-        level->bind(showDefs, QStringLiteral("file.showdefinitions"));
-
         // Upgrade this show (docs/design/WORKFLOW_DESIGN.md §3.7): the W5 converter
         // over every chaser and collection, Capture into palettes, one undo
         // step. Opened from here, the Show Tree's banner and the Run tab's
@@ -4035,6 +4024,18 @@ void App::initMenuBar()
         for (QAction *a : fixturesMenu->actions())
             if (!a->isSeparator())
                 level->bind(a, QStringLiteral("fixtures.tools"));
+        // Moved here from File (2026-12-06): the definitions the show carries.
+        // Same level key as when it was in File, so Student still hides it.
+        QAction *showDefs = new QAction(tr("Fixture &Definitions…"), this);
+        showDefs->setObjectName(QStringLiteral("fileShowDefinitions"));
+        showDefs->setToolTip(tr("The definitions and scripts this show carries, and how each "
+                                "compares with this computer's"));
+        connect(showDefs, &QAction::triggered, this, [this]() {
+            ShowDifferencesDialog dlg(m_doc, this, true);
+            dlg.exec();
+        });
+        fixturesMenu->addAction(showDefs);
+        level->bind(showDefs, QStringLiteral("file.showdefinitions"));
         fixturesMenu->addSeparator();
         level->addMoreLine(fixturesMenu);
     }

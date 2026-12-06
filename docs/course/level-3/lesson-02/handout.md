@@ -131,7 +131,7 @@ Switch roles after each part.
       White, 30 and 30. 75 heads are the 45 colour pixels and the 30 white
       ones of the first mode.
 11. Close the Fixture Editor **without saving**.
-12. Back in qlcconsole, open **File → Show Definitions…**.
+12. Back in qlcconsole, open **Fixtures → Fixture Definitions…**.
     - *You should see:* the five definitions this show carries, each with
       how it compares with this computer's. Close it.
 
