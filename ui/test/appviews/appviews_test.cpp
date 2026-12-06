@@ -6201,6 +6201,28 @@ void AppViews_Test::aNewShowLandsOnFixturesWithItsFirstStepsAsButtons()
 
     // Nothing in the show, nothing selected: the right pane offers the first steps.
     QVERIFY(fm->m_firstSteps != nullptr);
+    // Shots for the review (QLC_SHOT_DIR, set by --shots): the Fixtures page and the empty plot.
+    const QString shotDir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shotDir.isEmpty())
+    {
+        QDir().mkpath(shotDir);
+        m_app->show();
+        for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
+        {
+            m_app->resize(sz);
+            QCoreApplication::processEvents();
+            m_app->grab().save(QDir(shotDir).filePath(QStringLiteral("newshow-fixtures-%1x%2.png")
+                                                       .arg(sz.width()).arg(sz.height())));
+            if (Monitor::instance() != nullptr)
+            {
+                m_app->switchToTabContaining(Monitor::instance());
+                QCoreApplication::processEvents();
+                m_app->grab().save(QDir(shotDir).filePath(QStringLiteral("newshow-studio-%1x%2.png")
+                                                           .arg(sz.width()).arg(sz.height())));
+                m_app->switchToTabContaining(fm);
+            }
+        }
+    }
     QVERIFY(fm->m_firstSteps->findChild<QPushButton *>(QStringLiteral("firstStepAddInventory")) != nullptr);
     QVERIFY(fm->m_firstSteps->findChild<QPushButton *>(QStringLiteral("firstStepAddPatched")) != nullptr);
     QVERIFY(fm->m_firstSteps->findChild<QPushButton *>(QStringLiteral("firstStepTemplate")) != nullptr);
