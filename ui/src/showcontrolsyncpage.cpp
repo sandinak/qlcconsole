@@ -125,7 +125,7 @@ ShowControlSyncPage::ShowControlSyncPage(Doc *doc, QWidget *parent)
     lay->addWidget(noteLabel(tr("Everything outside that controls or clocks the show: cue "
                                 "commands from QLab (or anything that sends OSC or MIDI Show "
                                 "Control), MIDI timecode, web access and the controls that fire things (the Control "
-                                "Map, now in File ▸ Control Surfaces…). Changes take effect at once."),
+                                "Map, now in Control ▸ Control Surfaces…). Changes take effect at once."),
                              content));
     m_groups.insert(QStringLiteral("surfaces"), buildSurfacesGroup());
     m_groups.insert(QStringLiteral("osc"), buildOscGroup());
@@ -495,7 +495,7 @@ QGroupBox *ShowControlSyncPage::buildSurfacesGroup()
     box->setObjectName(QStringLiteral("scSurfacesGroup"));
     QVBoxLayout *lay = new QVBoxLayout(box);
     lay->addWidget(noteLabel(tr("A control surface is a desk, pad, app or Stream Deck that is not the "
-                                "mouse. What each one does is set up in File ▸ Control Surfaces…; here "
+                                "mouse. What each one does is set up in Control ▸ Control Surfaces…; here "
                                 "are its devices and the universe it is patched to."),
                              box));
     m_surfaces = new ControlSurfacesPanel(m_doc, box, ControlSurfacesPanel::Pointer);
@@ -510,7 +510,7 @@ QGroupBox *ShowControlSyncPage::buildSurfacesGroup()
 
 void ShowControlSyncPage::setUpSurface(const QString &key, ControlSurfacesPanel *from)
 {
-    /* Asked from File ▸ Control Surfaces…: its dialog opens over that
+    /* Asked from Control ▸ Control Surfaces…: its dialog opens over that
        window (on its screen, not the main window's), and that window's rows
        are the ones read again; this page's too, for the Devices row. */
     QPointer<ControlSurfacesPanel> asker = from != nullptr ? from : m_surfaces;
@@ -521,7 +521,7 @@ void ShowControlSyncPage::setUpSurface(const QString &key, ControlSurfacesPanel 
         m_surfaces->refresh();
     };
     if (key == QLatin1String("map") || key == QLatin1String("estop") || key == QLatin1String("encoder"))
-        ControlSurfacesWindow::openControlMap(m_doc, this, key);      // the Control Map is File ▸ Control Surfaces…'s
+        ControlSurfacesWindow::openControlMap(m_doc, this, key);      // the Control Map is Control ▸ Control Surfaces…'s
     else if (key == QLatin1String("web"))
     {
         emit sectionRequested(QStringLiteral("web"));

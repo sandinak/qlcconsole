@@ -21,7 +21,7 @@
    §5.5): the page of a cue, a song and a cue list names, on one read-only
    line, each trigger that works there -- at that place, at a place around
    it (its song, its list, its production), and the one everywhere that a
-   control here takes over. A name opens File ▸ Control Surfaces… ▸ Control
+   control here takes over. A name opens Control ▸ Control Surfaces… ▸ Control
    Map at its row. Nothing is edited here: Assign to Control… stays on the
    right-click. Hidden when there is nothing to name. */
 
@@ -52,7 +52,7 @@ QLabel *ShowTreeView::makeControlsHereLabel(QWidget *parent, const QString &obje
     label->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
     label->setToolTip(tr("The controls that fire something here: at this place, at a place around it (said in "
                          "brackets), and one that does something else everywhere but here. Click one to open it "
-                         "in File ▸ Control Surfaces… ▸ Control Map. Assign to Control… on the right-click gives "
+                         "in Control ▸ Control Surfaces… ▸ Control Map. Assign to Control… on the right-click gives "
                          "this a control."));
     label->setProperty(kScopeProp, int(ControlMap::Everywhere));
     connect(label, &QLabel::linkActivated, this, &ShowTreeView::controlsHereLinkActivated);

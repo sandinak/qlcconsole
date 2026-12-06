@@ -33,10 +33,14 @@
 #include <QLabel>
 #include <QTabWidget>
 #include <QScrollArea>
+#include <QShortcut>
+#include <QPointer>
 
 #include "showsettingsdialog.h"
 #include "hazardsettingspage.h"
 #include "crewsettingspage.h"
+#include "crewcalls.h"
+#include "showwebaccess.h"
 #include "outputrulekeeper.h"
 #include "showlevel.h"
 #include "teachingsettings.h"
@@ -198,15 +202,7 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
     m_hazards = new HazardSettingsPage(m_doc);
     /* The phone path (H2): the page asks this dialog's own PIN, so the tick
        can set one there and then (applied with the rest on OK or Apply). */
-    m_hazards->setPinProvider([this]() { return !m_newPinHash.isEmpty(); },
-                              [this]() {
-                                  const QString pin = askNewPin(this);
-                                  if (pin.isEmpty())
-                                      return false;
-                                  m_newPinHash = ShowPin::hash(pin);
-                                  updatePinText();
-                                  return true;
-                              });
+    m_hazards->setPinProvider([this]() { return !m_newPinHash.isEmpty(); }, [this]() { return changePin(); });
     QScrollArea *hazardsArea = scrolled(m_hazards, QStringLiteral("showSettingsHazardsScroll"));
     m_tabs->addTab(hazardsArea, tr("Hazards"));
 
@@ -214,6 +210,22 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
        their phones' QRs and the crew's own PIN, beside the spotters'. */
     m_crew = new CrewSettingsPage(m_doc);
     m_tabs->addTab(scrolled(m_crew, QStringLiteral("showSettingsCrewScroll")), tr("Crew"));
+    /* What a phone needs works at once (a station or spotter added, the
+       phones tick, New QR, the PINs), each its own step: Undo and Cancel
+       take it back. */
+    m_hazards->setStepSink([this](const QString &what, const std::function<void()> &undo) {
+        addStep(what, undo, true);
+    });
+    m_crew->setStepSink([this](const QString &what, const std::function<void()> &undo) {
+        addStep(what, undo, false);
+    });
+    // Print QR Codes…: one sheet, on both tabs, with every phone of the show.
+    m_hazards->setPrinter([this]() { return printQrCodes(); });
+    m_crew->setPrinter([this]() { return printQrCodes(); });
+    QShortcut *undo = new QShortcut(QKeySequence::Undo, this);
+    undo->setObjectName(QStringLiteral("showSettingsUndo"));
+    undo->setContext(Qt::WindowShortcut);
+    connect(undo, &QShortcut::activated, this, [this]() { undoLastStep(); });
     // Running the show: the Hazards and Crew tabs, to read (they change in Design).
     m_readOnly = m_doc->mode() == Doc::Operate;
     if (m_readOnly)
@@ -236,14 +248,17 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
 
     QDialogButtonBox *btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Apply
                                                       | QDialogButtonBox::Cancel, this);
-    // Apply: the phones' QRs work only once the show has them, so the Hazards tab applies without closing.
+    // Apply: the rest of the settings in the show, the window kept open (a phone's QR works at once).
     m_apply = btns->button(QDialogButtonBox::Apply);
     m_apply->setObjectName(QStringLiteral("showSettingsApply"));
-    m_apply->setToolTip(tr("Apply the settings and keep this window open (the spotters' QRs work once applied)."));
+    m_apply->setToolTip(tr("Apply the settings and keep this window open. Cancel then keeps them."));
     m_apply->setEnabled(!m_readOnly);
     connect(m_apply, &QPushButton::clicked, this, [this]() {
         if (applyAll())
         {
+            // Applied: Cancel no longer takes back what came before, and a PIN set here is asked for again.
+            m_steps.clear();
+            m_pinsSetHere.clear();
             m_hazards->reload();
             m_crew->reload();
         }
@@ -318,24 +333,67 @@ void ShowSettingsDialog::updateEnabled()
                         && m_doc->teachingSettings()->hasHandoutSnapshot());
 }
 
-void ShowSettingsDialog::slotSetPin()
+bool ShowSettingsDialog::changePin()
 {
     /* Changing the show's own PIN asks for it first; one set in this
-       dialog and not yet saved doesn't. */
+       dialog doesn't. */
     const QString current = m_doc->operateSettings()->pinHash();
-    if (!current.isEmpty() && m_newPinHash == current
+    if (!current.isEmpty() && !m_pinsSetHere.contains(current)
         && !askForPin(this, current, tr("Enter the current PIN to change it.")))
-        return;
+        return !m_newPinHash.isEmpty();
     const QString pin = askNewPin(this);
-    if (pin.isEmpty())
+    if (!pin.isEmpty())
+        setPinNow(ShowPin::hash(pin));
+    return !m_newPinHash.isEmpty();
+}
+
+void ShowSettingsDialog::setPinNow(const QString &hash)
+{
+    ShowOperate *op = m_doc->operateSettings();
+    const QString was = op->pinHash();
+    if (m_readOnly || hash == was)
         return;
-    m_newPinHash = ShowPin::hash(pin);
+    /* In the show at once (a phone asks for it there and then; every
+       unlocked page locks again), its own step. */
+    if (hash.isEmpty())
+        op->setPin(QString());
+    else
+    {
+        op->setPinHash(hash);
+        m_pinsSetHere << hash;
+    }
+    m_newPinHash = op->pinHash();
     updatePinText();
+    m_hazards->pinChanged();
+    QPointer<ShowSettingsDialog> self(this);
+    Doc *doc = m_doc;
+    addStep(hash.isEmpty() ? tr("Remove PIN") : tr("Set PIN"), [self, doc, was]() {
+        ShowOperate *o = doc->operateSettings();
+        const OutputRuleKeeper *k = doc->outputRuleKeeper();
+        // Never phones without a PIN: their tick goes first (steps are taken back last first).
+        if (was.isEmpty() && k != nullptr && k->spotterPhones())
+            return;
+        if (was.isEmpty())
+            o->setPin(QString());
+        else
+            o->setPinHash(was);
+        if (self)
+        {
+            self->m_newPinHash = o->pinHash();
+            self->updatePinText();
+            self->m_hazards->pinChanged();
+        }
+    }, true);
+}
+
+void ShowSettingsDialog::slotSetPin()
+{
+    changePin();
 }
 
 void ShowSettingsDialog::slotRemovePin()
 {
-    /* The phones need a PIN: it stays while they are on, in the show or ticked here. */
+    /* The phones need a PIN: it stays while they are on. */
     const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     if (m_hazards != nullptr && (m_hazards->phones() || (k != nullptr && k->spotterPhones())))
     {
@@ -347,17 +405,132 @@ void ShowSettingsDialog::slotRemovePin()
         return;
     }
     const QString current = m_doc->operateSettings()->pinHash();
-    if (!current.isEmpty() && m_newPinHash == current
+    if (!current.isEmpty() && !m_pinsSetHere.contains(current)
         && !askForPin(this, current, tr("Enter the current PIN to remove it.")))
         return;
-    m_newPinHash.clear();
-    updatePinText();
+    setPinNow(QString());
+}
+
+void ShowSettingsDialog::addStep(const QString &what, const std::function<void()> &undo, bool phones)
+{
+    Step st;
+    st.what = what;
+    st.undo = undo;
+    st.phones = phones;
+    m_steps << st;
+}
+
+QStringList ShowSettingsDialog::liveSteps() const
+{
+    QStringList out;
+    for (const Step &st : m_steps)
+        out << st.what;
+    return out;
+}
+
+bool ShowSettingsDialog::undoLastStep()
+{
+    if (m_steps.isEmpty())
+        return false;
+    const Step st = m_steps.takeLast();
+    if (st.undo)
+        st.undo();
+    // Said on the tab in front: ⌘Z is never silent about what it took back.
+    const QString said = tr("Undone: %1.").arg(st.what);
+    if (m_tabs->currentIndex() == 2)
+        m_crew->notify(said);
+    else
+        m_hazards->notify(said);
+    return true;
+}
+
+std::function<void()> ShowSettingsDialog::startWebForPhones(Doc *doc)
+{
+    ShowWebAccess *web = doc != nullptr ? doc->webAccess() : nullptr;
+    if (web == nullptr)
+        return std::function<void()>();
+    const bool enabled = web->isEnabled(), network = web->network();
+    const ShowWebAccess::Reach reach = web->reach();
+    /* Only the switches: the show network only whenever this computer is on it, every network only
+       while it is not, for testing (board Q437; a show set to the show network only keeps it). Already
+       on: phones on never answer from every network while the show network is there (Q437 review). */
+    if (!enabled || !network)
+        web->turnOnForPhones();
+    else if (!web->followPhones())
+        return std::function<void()>();
+    QPointer<ShowWebAccess> guard(web);
+    return [guard, enabled, network, reach]() {
+        if (guard == nullptr)
+            return;
+        guard->setReach(reach);
+        guard->setNetwork(network);
+        guard->setEnabled(enabled);
+    };
+}
+
+QList<PhoneQrSheet::Card> ShowSettingsDialog::qrCards() const
+{
+    QList<PhoneQrSheet::Card> out;
+    // What the show has now: its names, each code read through the tab that draws it.
+    if (const CrewCalls *crew = m_doc->crewCalls())
+        for (const CrewCalls::Station &st : crew->stations())
+            if (m_crew->qrLive(st.id))
+                out << PhoneQrSheet::Card{ tr("Crew: %1").arg(st.name), m_crew->crewAddress(),
+                                           m_crew->stationLink(st.id) };
+    const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    if (k != nullptr && k->spotterPhones())
+        for (const OutputRuleKeeper::Spotter &p : k->spotterPeople())
+            if (m_hazards->qrLive(p.id))
+                out << PhoneQrSheet::Card{ tr("Spotter: %1").arg(p.name), m_hazards->spotterAddress(),
+                                           m_hazards->spotterLink(p.id) };
+    return out;
+}
+
+QString ShowSettingsDialog::printQrCodes()
+{
+    const QList<PhoneQrSheet::Card> cards = qrCards();
+    if (cards.isEmpty())
+        return tr("Nothing to print yet: add a crew station, or tick Spotters use their phones and add a "
+                  "spotter.");
+    // A code to an address no phone reaches is a dead card: none is printed.
+    for (const PhoneQrSheet::Card &c : cards)
+        if (c.link.isEmpty() || c.address.isEmpty())
+            return tr("Not printed: this computer has no network address a phone can reach, so the codes "
+                      "would not work. Join it to the show network, then print.");
+    QString why;
+    if (!PhoneQrSheet::print(cards, this, &why))
+        return why;
+    return tr("Printed %n QR code(s).", "", int(cards.size()));
 }
 
 void ShowSettingsDialog::accept()
 {
     if (m_readOnly || applyAll())
+    {
+        m_steps.clear();
         QDialog::accept();
+    }
+}
+
+void ShowSettingsDialog::reject()
+{
+    /* Cancel: every change that worked at once, taken back last first. A
+       phone that paired meanwhile is let go (a spotter's here; a crew
+       phone's pairing ends with its station or its QR). */
+    bool phones = false;
+    /* The show went to Operate meanwhile (remote show control): the changes
+       stay, nothing is disarmed mid-show. */
+    if (m_doc->mode() == Doc::Operate)
+        m_steps.clear();
+    while (!m_readOnly && !m_steps.isEmpty())
+    {
+        phones = phones || m_steps.last().phones;
+        undoLastStep();
+    }
+    if (phones)
+        if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+            k->letGoOfPhones(tr("Show Settings was cancelled"));
+    QDialog::reject();
 }
 
 bool ShowSettingsDialog::applyAll()
@@ -458,7 +631,6 @@ bool ShowSettingsDialog::applyAll()
                 lastRefusal() = why;
             return false;
         }
-        m_hazards->applyWeb();
     }
 
     /* Turning Teaching on sets the show to the Student level (Q341): the
@@ -490,6 +662,10 @@ bool ShowSettingsDialog::applyAll()
     m_hazards->pinChanged();
     // The crew stations (no PIN is needed to name them: a phone sees nothing until one is set).
     m_crew->apply();
+    /* Phones on never answer from every network while the show network is there: an All networks
+       chosen since moves to the show network when there, said in the footer (Q437 review). */
+    if (ShowWebAccess *web = m_doc->webAccess())
+        web->followPhones();
     return true;
 }
 

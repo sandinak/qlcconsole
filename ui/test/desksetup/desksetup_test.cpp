@@ -62,6 +62,7 @@
 #include "hazardsettingspage.h"
 #include "crewsettingspage.h"
 #include "crewcalls.h"
+#include "phoneqrsheet.h"
 #include <QDoubleSpinBox>
 #include "qlcchannel.h"
 #include "qlcfixturemode.h"
@@ -80,6 +81,7 @@
 #include <QListWidget>
 #include <QToolButton>
 #include <QScopeGuard>
+#include <QShortcut>
 
 using D = DeskRecord;
 
@@ -425,7 +427,7 @@ void DeskSetup_Test::theHubShowsTheDeskFirst()
     DeskSetupPanel *desk = win.rolesPanel();
     QVERIFY(desk != nullptr);
     QVERIFY(win.isAncestorOf(desk));
-    QVERIFY(win.tabs()->widget(ControlSurfacesWindow::DeskRolesTab)->isAncestorOf(desk));   // the Desk Roles tab of File ▸ Control Surfaces…
+    QVERIFY(win.tabs()->widget(ControlSurfacesWindow::DeskRolesTab)->isAncestorOf(desk));   // the Desk Roles tab of Control ▸ Control Surfaces…
     // Who has it now names a show trigger the desk blocks (Q309).
     learnGo();
     ControlMap *cm = m_doc->controlMap();
@@ -447,7 +449,7 @@ void DeskSetup_Test::theHubIsTabs()
         QStringList names;
         for (int i = 0; i < tabs->count(); ++i)
             names << tabs->tabText(i);
-        // The desk and the hazard keys moved to File ▸ Control Surfaces….
+        // The desk and the hazard keys moved to Control ▸ Control Surfaces….
         QCOMPARE(names, QStringList() << "Map" << "Board Options" << "Triggers and Jobs");
         // The board's map is first, and what opens.
         QCOMPARE(tabs->currentIndex(), 0);
@@ -932,14 +934,8 @@ void DeskSetup_Test::theCrewTabNamesStationsAndShowsTheirQrs()
     QVERIFY(page->messageLine()->text().contains(QStringLiteral("already")));
     QCOMPARE(page->stationList()->count(), 2);
     QVERIFY(page->stationList()->item(0)->text().startsWith(QStringLiteral("House")));
-    // Not in the show yet: no QR, and the page says why.
-    page->stationList()->setCurrentRow(0);
-    QVERIFY(page->qrLabel()->pixmap().isNull());
-    QVERIFY2(page->qrCaption()->text().contains(QStringLiteral("Apply")), qPrintable(page->qrCaption()->text()));
-    QVERIFY(crew->isEmpty());
-
+    // In the show at once (no Apply): its QR is drawn there and then.
     QPushButton *apply = dlg.findChild<QPushButton *>(QStringLiteral("showSettingsApply"));
-    apply->click();
     QCOMPARE(crew->stations().count(), 2);
     QVERIFY(crew->checkPin(QStringLiteral("4321")));
     QVERIFY(!m_doc->operateSettings()->hasPin());
@@ -1007,7 +1003,7 @@ void DeskSetup_Test::thePhonePathIsOneTick()
     ShowSettingsDialog::setTestMode(true);
     auto off = qScopeGuard([]() {
         ShowSettingsDialog::setTestMode(false);
-        HazardSettingsPage::setPrintAsker(nullptr);
+        PhoneQrSheet::setPrintAsker(nullptr);
         ShowWebAccess::setTestNetworks(QStringList(), QStringList());
     });
     /* The host's own networks never decide what is asserted (safety review S5): this computer is on
@@ -1036,7 +1032,6 @@ void DeskSetup_Test::thePhonePathIsOneTick()
     QVERIFY(tick != nullptr);
     QCOMPARE(tick->text(), QStringLiteral("Spotters use their phones"));
     QVERIFY(!tick->isChecked());
-    QVERIFY(!page->printAllButton()->isVisible());
 
     // No PIN and none given (Cancel): refused, said, the box back off. Never just a warning.
     tick->click();
@@ -1052,16 +1047,17 @@ void DeskSetup_Test::thePhonePathIsOneTick()
     QVERIFY(tick->isChecked());
     QVERIFY(page->phones());
     QVERIFY(dlg.pinWillBeSet());
-    QVERIFY(page->changed() && page->pending());
-    // Nothing is applied yet: web access is as it was, and no QR is offered.
-    QVERIFY(!web->isEnabled() && !web->network());
-    QVERIFY(!k->spotterPhones());
-    // The pending notice sits under the status lines, in words.
-    QVERIFY2(page->phonesNote()->text().contains(QStringLiteral("Pending")), qPrintable(page->phonesNote()->text()));
-    QVERIFY(!page->phonesNote()->isHidden());
-    QVERIFY(!page->printAllButton()->isEnabled());
-    QVERIFY2(page->printAllButton()->toolTip().contains(QStringLiteral("Apply first")),
-             qPrintable(page->printAllButton()->toolTip()));
+    /* In the show at once, no Apply: the PIN, the phones, web access on and
+       reachable (the show network whenever it is there: the page and the
+       PIN go over plain http; board Q437), each its own step. */
+    QVERIFY(m_doc->operateSettings()->hasPin());
+    QVERIFY(k->spotterPhones());
+    QVERIFY(web->isEnabled() && web->network());
+    QCOMPARE(web->reach(), ShowWebAccess::ShowNetworkWhenThere);
+    QVERIFY(!page->changed() && !page->pending());
+    QCOMPARE(dlg.liveSteps(), QStringList({ QStringLiteral("Set PIN"), QStringLiteral("Spotters use their phones") }));
+    QVERIFY(!page->phonesNote()->text().contains(QStringLiteral("Pending")));
+    QVERIFY(page->printButton()->isVisible() && page->printButton()->isEnabled());
 
     QVERIFY(page->addSpotter(QStringLiteral("SL pyro")));
     QVERIFY(page->addSpotter(QStringLiteral("SR pyro")));
@@ -1071,7 +1067,7 @@ void DeskSetup_Test::thePhonePathIsOneTick()
             sl = p.id;
     for (int i = 0; i < page->spotterList()->count(); ++i)
         QVERIFY2(page->spotterList()->item(i)->icon().isNull(), "the list is plain names");
-    QVERIFY(page->qrLabel()->pixmap().isNull());       // no QR before it works
+    QVERIFY(!page->qrLabel()->pixmap().isNull());      // SR pyro, just added: their QR works at once
     if (const QByteArray env = qgetenv("QLC_SHOT_DIR"); !env.isEmpty())
     {
         const QDir out(QString::fromLocal8Bit(env));
@@ -1140,29 +1136,29 @@ void DeskSetup_Test::thePhonePathIsOneTick()
         QVERIFY(!page->spotterList()->item(i)->toolTip().contains(token));
     // The button names whom it acts on.
     QCOMPARE(page->newQrButton()->text(), QStringLiteral("New QR for SL pyro"));
-    // Print All: one sheet with every spotter.
+    // Print QR Codes…: one sheet with every spotter.
     {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         const QString pdf = dir.filePath(QStringLiteral("spotters.pdf"));
         int asked = 0;
-        HazardSettingsPage::setPrintAsker([&](QPrinter *printer, QWidget *) {
+        PhoneQrSheet::setPrintAsker([&](QPrinter *printer, QWidget *) {
             ++asked;
             printer->setOutputFormat(QPrinter::PdfFormat);
             printer->setOutputFileName(pdf);
             return true;
         });
-        QVERIFY(page->printAllButton()->isEnabled());
-        page->printAllButton()->click();
+        QVERIFY(page->printButton()->isEnabled());
+        page->printButton()->click();
         QCOMPARE(asked, 1);
         QFile f(pdf);
         QVERIFY(f.open(QIODevice::ReadOnly));
         const QByteArray bytes = f.readAll();
         QVERIFY2(bytes.startsWith("%PDF") && bytes.size() > 1000, "no PDF written");
-        // The sheet, painted: every spotter's QR on the one page (15 at most), each its own.
+        // The sheet, painted: every spotter's QR on the one page, each its own.
         QImage sheet(850, 1100, QImage::Format_RGB32);
         QPainter painter(&sheet);
-        QCOMPARE(page->paintSheet(&painter, sheet.rect()), 2);
+        QCOMPARE(PhoneQrSheet::paintPage(&painter, sheet.rect(), dlg.qrCards(), 0), 2);
         painter.end();
         const QRect half(0, sheet.height() / 6, sheet.width() / 2, sheet.height() / 2);
         const QRect other(sheet.width() / 2, sheet.height() / 6, sheet.width() / 2, sheet.height() / 2);
@@ -1202,16 +1198,15 @@ void DeskSetup_Test::thePhonePathIsOneTick()
     QVERIFY(!page->phonesStatus()->text().contains(QStringLiteral("WARNING")));
     QVERIFY(!page->phonesStatus()->text().contains(QStringLiteral("No show network is known")));
 
-    // A new QR: pending until applied; the old one stops working only then.
+    // A new QR: at once, the old one stops working there and then.
     const QString oldToken = k->spotterToken(sl);
     for (int i = 0; i < page->spotterList()->count(); ++i)
         if (page->spotterList()->item(i)->data(Qt::UserRole).toUInt() == sl)
             page->spotterList()->setCurrentRow(i);
     page->newQrButton()->click();
-    QVERIFY(page->pending());
-    QVERIFY2(page->phonesNote()->text().contains(QStringLiteral("Pending")), qPrintable(page->phonesNote()->text()));
-    QVERIFY(!page->qrLive(sl));
-    QVERIFY(k->spotterTokenMatches(sl, oldToken));
+    QVERIFY(!page->pending());
+    QVERIFY(page->qrLive(sl));
+    QVERIFY(!k->spotterTokenMatches(sl, oldToken));
     /* A later Apply never answers phones from every network while the show network is there (Q437
        review): All networks chosen since moves back to the show network when there, said in the footer. */
     web->setReach(ShowWebAccess::AllNetworks);
@@ -1248,10 +1243,10 @@ void DeskSetup_Test::thePhonePathIsOneTick()
         }
     }
 
-    // Unticked and applied: the QRs go; web access is left as it is (it may serve other things).
+    // Unticked: the QRs go at once; web access is left as it is (it may serve other things).
     QVERIFY(page->setPhones(false));
-    apply->click();
     QVERIFY(!k->spotterPhones());
+    apply->click();
     QVERIFY(web->isEnabled());
     QVERIFY(page->qrLabel()->pixmap().isNull());
 }
@@ -1268,87 +1263,420 @@ void DeskSetup_Test::aRefusedSpotterPlanLeavesThePinAsItWas()
     QVERIFY(k->addSpotter(QStringLiteral("SL pyro")) != OutputRuleKeeper::kNoSpotter);
     QVERIFY(!m_doc->operateSettings()->hasPin());
 
-    ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Hazards);
-    dlg.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
-    HazardSettingsPage *page = dlg.hazardsPage();
-    // Phones ticked: a PIN set here and then, applied with the rest.
-    ShowSettingsDialog::testAnswers() << QStringLiteral("4321") << QStringLiteral("4321");
-    page->phonesCheck()->click();
-    QVERIFY(page->phones());
-    QVERIFY(dlg.pinWillBeSet());
-    QVERIFY(page->addSpotter(QStringLiteral("SR pyro")));
-    // Meanwhile the show's spotters change elsewhere: this window's plan is stale and refused.
-    QVERIFY(k->addSpotter(QStringLiteral("FOH pyro")) != OutputRuleKeeper::kNoSpotter);
-    QPushButton *apply = dlg.findChild<QPushButton *>(QStringLiteral("showSettingsApply"));
-    QVERIFY(apply != nullptr);
-    ShowSettingsDialog::lastRefusal().clear();
-    apply->click();
-    QVERIFY2(ShowSettingsDialog::lastRefusal().contains(QStringLiteral("changed since")),
-             qPrintable(ShowSettingsDialog::lastRefusal()));
-    // Nothing applied: no PIN (none was let in for a plan that never was), no phones, no SR pyro.
-    QVERIFY(!m_doc->operateSettings()->hasPin());
-    QVERIFY(!k->spotterPhones());
-    QVERIFY(k->spotterId(QStringLiteral("SR pyro")) == OutputRuleKeeper::kNoSpotter);
+    /* What a phone needs is in the show at once (the PIN, the phones, a
+       spotter added); a refused Apply or OK after it changes none of it:
+       no PIN change, no plan change, so no phone is let go. */
+    for (const bool ok : { false, true })
+    {
+        ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Hazards);
+        dlg.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+        HazardSettingsPage *page = dlg.hazardsPage();
+        if (!ok)
+        {
+            ShowSettingsDialog::testAnswers() << QStringLiteral("4321") << QStringLiteral("4321");
+            page->phonesCheck()->click();
+            QVERIFY(page->phones() && k->spotterPhones());
+            QVERIFY(ShowPin::verify(QStringLiteral("4321"), m_doc->operateSettings()->pinHash()));
+        }
+        QVERIFY(page->addSpotter(ok ? QStringLiteral("Deck pyro") : QStringLiteral("SR pyro")));
+        const quint32 sr = k->spotterId(ok ? QStringLiteral("Deck pyro") : QStringLiteral("SR pyro"));
+        QVERIFY(sr != OutputRuleKeeper::kNoSpotter);
+        // A rename waits for OK; meanwhile the show's spotters change elsewhere: this window is stale.
+        QVERIFY(page->renameSpotter(sr, QStringLiteral("Rail pyro")));
+        QVERIFY(k->addSpotter(ok ? QStringLiteral("Trap pyro") : QStringLiteral("FOH pyro"))
+                != OutputRuleKeeper::kNoSpotter);
+        const QString pin = m_doc->operateSettings()->pinHash();
+        const OutputRuleKeeper::SpotterPlan before = k->spotterPlan();
+        int pinChanges = 0;
+        QString seen = pin;
+        const QMetaObject::Connection watch = connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, this,
+                                                      [&]() {
+            if (m_doc->operateSettings()->pinHash() != seen)
+                ++pinChanges;
+            seen = m_doc->operateSettings()->pinHash();
+        });
+        ShowSettingsDialog::lastRefusal().clear();
+        if (ok)
+            dlg.accept();
+        else
+            dlg.findChild<QPushButton *>(QStringLiteral("showSettingsApply"))->click();
+        disconnect(watch);
+        QVERIFY2(ShowSettingsDialog::lastRefusal().contains(QStringLiteral("changed since")),
+                 qPrintable(ShowSettingsDialog::lastRefusal()));
+        QVERIFY(dlg.isVisible());
+        // Nothing moved: the PIN as it was, the plan as it was (no rename, nobody let go).
+        QCOMPARE(pinChanges, 0);
+        QCOMPARE(m_doc->operateSettings()->pinHash(), pin);
+        QCOMPARE(k->spotterPlan().generation, before.generation);
+        QCOMPARE(k->spotterName(sr), ok ? QStringLiteral("Deck pyro") : QStringLiteral("SR pyro"));
+        dlg.close();
+    }
 
-    // A PIN already set and changed in the window: the old one stays on a refusal.
+    // Change PIN… asks for the current PIN first, then the new one is in the show at once.
     QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("2468")));
-    const QString before = m_doc->operateSettings()->pinHash();
     ShowSettingsDialog dlg2(m_doc, nullptr, ShowSettingsDialog::Hazards);
     dlg2.show();
     QVERIFY(QTest::qWaitForWindowExposed(&dlg2));
     QPushButton *setPin = dlg2.findChild<QPushButton *>(QStringLiteral("showSettingsSetPin"));
     QVERIFY(setPin != nullptr);
+    // A wrong current PIN changes nothing.
+    ShowSettingsDialog::testAnswers() << QStringLiteral("1111");
+    setPin->click();
+    QVERIFY(ShowPin::verify(QStringLiteral("2468"), m_doc->operateSettings()->pinHash()));
     ShowSettingsDialog::testAnswers() << QStringLiteral("2468") << QStringLiteral("1357") << QStringLiteral("1357");
     setPin->click();
-    QVERIFY(dlg2.hazardsPage()->addSpotter(QStringLiteral("SR pyro")));
-    QVERIFY(k->addSpotter(QStringLiteral("Deck pyro")) != OutputRuleKeeper::kNoSpotter);
-    QPushButton *apply2 = dlg2.findChild<QPushButton *>(QStringLiteral("showSettingsApply"));
-    QVERIFY(apply2 != nullptr);
-    ShowSettingsDialog::lastRefusal().clear();
-    apply2->click();
-    QVERIFY2(ShowSettingsDialog::lastRefusal().contains(QStringLiteral("changed since")),
-             qPrintable(ShowSettingsDialog::lastRefusal()));
-    QCOMPARE(m_doc->operateSettings()->pinHash(), before);
+    QVERIFY(ShowPin::verify(QStringLiteral("1357"), m_doc->operateSettings()->pinHash()));
+    // The Hazards tab's Change PIN… is the same door (it asked nothing before: it asks now).
+    ShowSettingsDialog::testAnswers().clear();
+    dlg2.hazardsPage()->setPinButton()->click();          // set here: no current PIN asked, new one cancelled
+    QVERIFY(ShowPin::verify(QStringLiteral("1357"), m_doc->operateSettings()->pinHash()));
+    dlg2.reject();
+    // Cancel: the PIN as it was when the window opened.
+    QVERIFY(ShowPin::verify(QStringLiteral("2468"), m_doc->operateSettings()->pinHash()));
+    ShowSettingsDialog dlg3(m_doc, nullptr, ShowSettingsDialog::Hazards);
+    ShowSettingsDialog::testAnswers() << QStringLiteral("9999");
+    dlg3.hazardsPage()->setPinButton()->click();            // not set here: the current PIN is asked
+    QVERIFY(ShowPin::verify(QStringLiteral("2468"), m_doc->operateSettings()->pinHash()));
+    QVERIFY(dlg3.liveSteps().isEmpty());
 
-    /* Checked and passed, then refused all the same (the plan changes the
-       moment the new PIN is in): the PIN is put back. Once with a PIN
-       before, once with none. */
-    for (const bool hadPin : { true, false })
+    // A PIN set here and applied is asked for again before it changes (the window may be left open).
+    ShowSettingsDialog dlg4(m_doc, nullptr, ShowSettingsDialog::General);
+    dlg4.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg4));
+    ShowSettingsDialog::testAnswers() << QStringLiteral("2468") << QStringLiteral("8642") << QStringLiteral("8642");
+    dlg4.findChild<QPushButton *>(QStringLiteral("showSettingsSetPin"))->click();
+    QVERIFY(ShowPin::verify(QStringLiteral("8642"), m_doc->operateSettings()->pinHash()));
+    dlg4.findChild<QPushButton *>(QStringLiteral("showSettingsApply"))->click();
+    QVERIFY(dlg4.liveSteps().isEmpty());
+    ShowSettingsDialog::testAnswers() << QStringLiteral("0000");
+    dlg4.findChild<QPushButton *>(QStringLiteral("showSettingsRemovePin"))->click();
+    QVERIFY(ShowPin::verify(QStringLiteral("8642"), m_doc->operateSettings()->pinHash()));
+    // Cancel after Apply keeps what was applied.
+    dlg4.reject();
+    QVERIFY(ShowPin::verify(QStringLiteral("8642"), m_doc->operateSettings()->pinHash()));
+}
+
+void DeskSetup_Test::aStationOrSpotterAddedHasItsQrAtOnce()
+{
+    ShowSettingsDialog::setTestMode(true);
+    auto off = qScopeGuard([]() {
+        ShowSettingsDialog::setTestMode(false);
+        ShowSettingsDialog::testAnswers().clear();
+        ShowWebAccess::setTestNetworks(QStringList(), QStringList());
+    });
+    ShowWebAccess::setTestNetworks({ QStringLiteral("172.18.2.10") }, { QStringLiteral("172.18.2.0/24") });
+    ShowWebAccess *web = m_doc->webAccess();
+    CrewCalls *crew = m_doc->crewCalls();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    QVERIFY(!web->isEnabled());
+
+    ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Crew);
+    dlg.resize(1000, 640);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    CrewSettingsPage *crewPage = dlg.crewPage();
+    QVERIFY(crewPage->addStation(QStringLiteral("House")));
+    // No Apply pressed: the station is the show's, its QR drawn, web access started.
+    QCOMPARE(crew->stations().count(), 1);
+    const quint32 house = crew->stations().first().id;
+    QVERIFY(crewPage->qrLive(house));
+    QVERIFY(!crewPage->qrLabel()->pixmap().isNull());
+    QVERIFY(web->isEnabled() && web->network());
+    QVERIFY2(crewPage->qrCaption()->text().contains(QStringLiteral("House"))
+                 && crewPage->qrCaption()->text().contains(crewPage->crewAddress()),
+             qPrintable(crewPage->qrCaption()->text()));
+    QVERIFY(!crewPage->qrCaption()->text().contains(QStringLiteral("Apply")));
+    QVERIFY(!crewPage->stationList()->item(0)->text().contains(QStringLiteral("not applied")));
+    QVERIFY(!crewPage->statusLabel()->text().contains(QStringLiteral("Pending")));
+    QVERIFY(!crewPage->changed());
+    const QString token = crew->plan().stations.first().token;
+    QVERIFY(!crewPage->qrCaption()->text().contains(token));
+    QVERIFY(!crewPage->messageLine()->text().contains(token));
+    // New QR and the crew PIN: at once too.
+    QVERIFY(crewPage->reissue(house));
+    QVERIFY(crew->plan().stations.first().token != token);
+    QVERIFY(crewPage->setCrewPin(QStringLiteral("2468")));
+    QVERIFY(crew->checkPin(QStringLiteral("2468")));
+    QCOMPARE(dlg.liveSteps(), QStringList({ QStringLiteral("Add House"), QStringLiteral("New QR"),
+                                            QStringLiteral("Set Crew PIN") }));
+
+    // The Hazards tab: phones on (a PIN asked there and then), a spotter added, their QR at once.
+    dlg.tabs()->setCurrentIndex(1);
+    HazardSettingsPage *page = dlg.hazardsPage();
+    ShowSettingsDialog::testAnswers() << QStringLiteral("4321") << QStringLiteral("4321");
+    page->phonesCheck()->click();
+    QVERIFY(k->spotterPhones());
+    QVERIFY(page->addSpotter(QStringLiteral("Alex")));
+    const quint32 alex = k->spotterId(QStringLiteral("Alex"));
+    QVERIFY(alex != OutputRuleKeeper::kNoSpotter);
+    QVERIFY(page->qrLive(alex));
+    QVERIFY(!page->qrLabel()->pixmap().isNull());
+    QVERIFY2(page->qrCaption()->text().contains(QStringLiteral("Alex")), qPrintable(page->qrCaption()->text()));
+    QVERIFY(!page->qrCaption()->text().contains(QStringLiteral("applied")));
+    QVERIFY(!page->phonesNote()->text().contains(QStringLiteral("Pending")));
+    QVERIFY(!page->qrCaption()->text().contains(k->spotterToken(alex)));
+    // Phones still need a PIN: it cannot be taken off while they are on.
+    QPushButton *removePin = dlg.findChild<QPushButton *>(QStringLiteral("showSettingsRemovePin"));
+    ShowSettingsDialog::lastRefusal().clear();
+    removePin->click();
+    QVERIFY(ShowSettingsDialog::lastRefusal().contains(QStringLiteral("needs a PIN")));
+    QVERIFY(m_doc->operateSettings()->hasPin());
+    // OK keeps it all.
+    dlg.accept();
+    QCOMPARE(dlg.result(), int(QDialog::Accepted));
+    QVERIFY(k->spotterPhones() && k->spotterId(QStringLiteral("Alex")) == alex);
+    QCOMPARE(crew->stations().count(), 1);
+}
+
+void DeskSetup_Test::cancelTakesBackWhatWorkedAtOnce()
+{
+    ShowSettingsDialog::setTestMode(true);
+    auto off = qScopeGuard([]() {
+        ShowSettingsDialog::setTestMode(false);
+        ShowSettingsDialog::testAnswers().clear();
+        ShowWebAccess::setTestNetworks(QStringList(), QStringList());
+    });
+    ShowWebAccess::setTestNetworks({ QStringLiteral("172.18.2.10") }, { QStringLiteral("172.18.2.0/24") });
+    ShowWebAccess *web = m_doc->webAccess();
+    CrewCalls *crew = m_doc->crewCalls();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    // The show as it was: one station, one spotter, no PIN, no phones, web access off.
+    QVERIFY(crew->addStation(QStringLiteral("House")) != 0);
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    QVERIFY(sl != OutputRuleKeeper::kNoSpotter);
+    const CrewCalls::Plan crewBefore = crew->plan();
+    const QList<OutputRuleKeeper::Spotter> peopleBefore = k->spotterPeople();
+    QVERIFY(!web->isEnabled() && !m_doc->operateSettings()->hasPin() && !k->spotterPhones());
+
+    quint32 fly = 0, alex = OutputRuleKeeper::kNoSpotter;
     {
-        if (!hadPin)
-            m_doc->operateSettings()->setPin(QString());
-        const QString was = m_doc->operateSettings()->pinHash();
-        ShowSettingsDialog dlg3(m_doc, nullptr, ShowSettingsDialog::Hazards);
-        dlg3.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&dlg3));
-        QPushButton *setPin3 = dlg3.findChild<QPushButton *>(QStringLiteral("showSettingsSetPin"));
-        QVERIFY(setPin3 != nullptr);
-        if (hadPin)
-            ShowSettingsDialog::testAnswers() << QStringLiteral("2468");
-        ShowSettingsDialog::testAnswers() << QStringLiteral("8642") << QStringLiteral("8642");
-        setPin3->click();
-        QVERIFY(dlg3.pinWillBeSet());
-        QVERIFY(dlg3.hazardsPage()->addSpotter(hadPin ? QStringLiteral("Fly pyro") : QStringLiteral("Pit pyro")));
-        bool bumped = false;
-        const QMetaObject::Connection bump = connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, this,
-                                                     [&bumped, k, hadPin]() {
-            if (bumped)
-                return;
-            bumped = true;
-            QVERIFY(k->addSpotter(hadPin ? QStringLiteral("Rail pyro") : QStringLiteral("Trap pyro"))
-                    != OutputRuleKeeper::kNoSpotter);
-        });
-        QPushButton *apply3 = dlg3.findChild<QPushButton *>(QStringLiteral("showSettingsApply"));
-        QVERIFY(apply3 != nullptr);
-        ShowSettingsDialog::lastRefusal().clear();
-        apply3->click();
-        disconnect(bump);
-        QVERIFY2(bumped, "the new PIN was never set: the restore was not reached");
-        QVERIFY2(ShowSettingsDialog::lastRefusal().contains(QStringLiteral("changed since")),
-                 qPrintable(ShowSettingsDialog::lastRefusal()));
-        QCOMPARE(m_doc->operateSettings()->pinHash(), was);
-        QCOMPARE(m_doc->operateSettings()->hasPin(), hadPin);
+        ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Crew);
+        dlg.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+        CrewSettingsPage *crewPage = dlg.crewPage();
+        QVERIFY(crewPage->addStation(QStringLiteral("Fly rail")));
+        fly = crew->plan().stations.last().id;
+        QVERIFY(crewPage->reissue(crewBefore.stations.first().id));
+        QVERIFY(crewPage->setCrewPin(QStringLiteral("2468")));
+        HazardSettingsPage *page = dlg.hazardsPage();
+        ShowSettingsDialog::testAnswers() << QStringLiteral("4321") << QStringLiteral("4321");
+        QVERIFY(page->setPhones(true));
+        QVERIFY(page->addSpotter(QStringLiteral("Alex")));
+        alex = k->spotterId(QStringLiteral("Alex"));
+        QVERIFY(page->reissue(sl));
+        // All in the show now.
+        QVERIFY(web->isEnabled() && m_doc->operateSettings()->hasPin() && k->spotterPhones());
+        QCOMPARE(crew->stations().count(), 2);
+        QCOMPARE(k->spotterPeople().count(), 2);
+        // A phone pairs to the new station meanwhile.
+        crew->setPhones({ fly });
+        QVERIFY(crew->hasPhone(fly));
+        QCOMPARE(dlg.liveSteps().count(), 7);
+
+        // ⌘Z takes back the last (New QR for SL pyro): its old card works again.
+        QShortcut *undo = dlg.findChild<QShortcut *>(QStringLiteral("showSettingsUndo"));
+        QVERIFY(undo != nullptr && undo->key() == QKeySequence(QKeySequence::Undo));
+        QVERIFY(dlg.undoLastStep());
+        QCOMPARE(dlg.liveSteps().count(), 6);
+        // Never silent: the tab in front says what it took back.
+        QVERIFY2(crewPage->messageLine()->text().contains(QStringLiteral("Undone: New QR")),
+                 qPrintable(crewPage->messageLine()->text()));
+        QVERIFY(k->spotterTokenMatches(sl, peopleBefore.first().token));
+        QVERIFY(k->spotterId(QStringLiteral("Alex")) == alex);
+
+        // A rename waits for OK; Cancel drops it and takes back the rest.
+        QVERIFY(crewPage->renameStation(crewBefore.stations.first().id, QStringLiteral("House lights")));
+        dlg.reject();
+        QCOMPARE(dlg.result(), int(QDialog::Rejected));
+    }
+    // Every change taken back: the stations, their tokens and the crew PIN, the spotters, the PIN,
+    // the phones, web access.
+    QVERIFY(crew->plan().stations == crewBefore.stations);
+    QCOMPARE(crew->plan().pinHash, crewBefore.pinHash);
+    QVERIFY(k->spotterPeople() == peopleBefore);
+    QVERIFY(k->spotterId(QStringLiteral("Alex")) == OutputRuleKeeper::kNoSpotter);
+    QVERIFY(!k->spotterPhones());
+    QVERIFY(!m_doc->operateSettings()->hasPin());
+    QVERIFY(!web->isEnabled() && !web->network());
+    // The phone that paired to the station meanwhile is let go with it.
+    QVERIFY(!crew->hasPhone(fly));
+    // Ids are never reused: a station or spotter added next gets a new one.
+    QVERIFY(crew->addStation(QStringLiteral("Spot 1")) > fly);
+    QVERIFY(k->addSpotter(QStringLiteral("Bo")) > alex);
+}
+
+void DeskSetup_Test::onePrintedSheetHoldsEveryPhone()
+{
+    ShowSettingsDialog::setTestMode(true);
+    auto off = qScopeGuard([]() {
+        ShowSettingsDialog::setTestMode(false);
+        ShowSettingsDialog::testAnswers().clear();
+        PhoneQrSheet::setPrintAsker(nullptr);
+        ShowWebAccess::setTestNetworks(QStringList(), QStringList());
+    });
+    ShowWebAccess::setTestNetworks({ QStringLiteral("172.18.2.10") }, { QStringLiteral("172.18.2.0/24") });
+    CrewCalls *crew = m_doc->crewCalls();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    QVERIFY(crew->addStation(QStringLiteral("House")) != 0);
+    QVERIFY(crew->addStation(QStringLiteral("Fly rail")) != 0);
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    QVERIFY(k->addSpotter(QStringLiteral("Alex")) != OutputRuleKeeper::kNoSpotter);
+    QVERIFY(k->addSpotter(QStringLiteral("SL pyro")) != OutputRuleKeeper::kNoSpotter);
+    OutputRuleKeeper::SpotterPlan plan = k->spotterPlan();
+    plan.phones = true;
+    QVERIFY(k->setSpotterPlan(plan));
+    m_doc->webAccess()->setEnabled(true);
+    m_doc->webAccess()->setNetwork(true);
+    QStringList tokens;
+    for (const CrewCalls::Station &st : crew->stations())
+        tokens << st.token;
+    for (const OutputRuleKeeper::Spotter &p : k->spotterPeople())
+        tokens << p.token;
+    tokens << crew->showId() << k->spotterShowId();
+
+    ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Crew);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    // On both tabs, the same sheet.
+    QPushButton *crewPrint = dlg.crewPage()->printButton();
+    QPushButton *hazardPrint = dlg.hazardsPage()->printButton();
+    QVERIFY(crewPrint != nullptr && hazardPrint != nullptr);
+    QCOMPARE(crewPrint->text(), QStringLiteral("Print QR Codes…"));
+    QCOMPARE(hazardPrint->text(), QStringLiteral("Print QR Codes…"));
+    QVERIFY(crewPrint->isVisible());
+    // Every station and spotter, labelled with role and name, the address in words.
+    const QList<PhoneQrSheet::Card> cards = dlg.qrCards();
+    QStringList labels;
+    for (const PhoneQrSheet::Card &c : cards)
+    {
+        labels << c.label;
+        QVERIFY(!c.link.isEmpty());
+        QVERIFY(c.address.startsWith(QStringLiteral("http://172.18.2.10:")));
+    }
+    QCOMPARE(labels, QStringList({ QStringLiteral("Crew: House"), QStringLiteral("Crew: Fly rail"),
+                                   QStringLiteral("Spotter: Alex"), QStringLiteral("Spotter: SL pyro") }));
+    // The words drawn: every label and its address, never a token.
+    QImage sheet(850, 1100, QImage::Format_RGB32);
+    QStringList drawn;
+    {
+        QPainter painter(&sheet);
+        QCOMPARE(PhoneQrSheet::paintPage(&painter, sheet.rect(), cards, 0, &drawn), 4);
+    }
+    for (const QString &label : labels)
+        QVERIFY2(drawn.contains(label), qPrintable(label));
+    QVERIFY(drawn.contains(dlg.crewPage()->crewAddress()));
+    QVERIFY(drawn.contains(dlg.hazardsPage()->spotterAddress()));
+    for (const QString &t : tokens)
+        for (const QString &d : drawn)
+            QVERIFY2(!d.contains(t), qPrintable(d));
+    // Printed from either tab through the print dialog (a PDF here).
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString pdf = dir.filePath(QStringLiteral("phones.pdf"));
+    int asked = 0;
+    PhoneQrSheet::setPrintAsker([&](QPrinter *printer, QWidget *) {
+        ++asked;
+        printer->setOutputFormat(QPrinter::PdfFormat);
+        printer->setOutputFileName(pdf);
+        return true;
+    });
+    crewPrint->click();
+    QCOMPARE(asked, 1);
+    QVERIFY2(dlg.crewPage()->messageLine()->text().contains(QStringLiteral("Printed 4")),
+             qPrintable(dlg.crewPage()->messageLine()->text()));
+    QFile f(pdf);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QVERIFY(f.readAll().startsWith("%PDF"));
+    hazardPrint->click();
+    QCOMPARE(asked, 2);
+    // More than a page holds: as many pages as it takes.
+    QCOMPARE(PhoneQrSheet::pageCount(4), 1);
+    QCOMPARE(PhoneQrSheet::pageCount(13), 2);
+    /* No address a phone can reach (show network only, and this computer
+       is not on it): said, nothing printed (dead codes). */
+    ShowWebAccess::setTestNetworks({ QStringLiteral("192.168.1.20") }, { QStringLiteral("172.18.2.0/24") });
+    m_doc->webAccess()->setReach(ShowWebAccess::ShowNetworkOnly);
+    QVERIFY2(dlg.crewPage()->crewAddress().isEmpty(), qPrintable(dlg.crewPage()->crewAddress()));
+    crewPrint->click();
+    QCOMPARE(asked, 2);
+    QVERIFY2(dlg.crewPage()->messageLine()->text().contains(QStringLiteral("no network address a phone can reach")),
+             qPrintable(dlg.crewPage()->messageLine()->text()));
+    hazardPrint->click();
+    QCOMPARE(asked, 2);
+    QVERIFY(dlg.hazardsPage()->messageLine()->text().contains(QStringLiteral("no network address")));
+}
+
+void DeskSetup_Test::phoneTabsShots()
+{
+    const QByteArray env = qgetenv("QLC_SHOT_DIR");
+    if (env.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    const QDir out(QString::fromLocal8Bit(env));
+    QDir().mkpath(out.absolutePath());
+    ShowSettingsDialog::setTestMode(true);
+    auto off = qScopeGuard([]() {
+        ShowSettingsDialog::setTestMode(false);
+        ShowSettingsDialog::testAnswers().clear();
+        ShowWebAccess::setTestNetworks(QStringList(), QStringList());
+    });
+    ShowWebAccess::setTestNetworks({ QStringLiteral("192.168.1.20"), QStringLiteral("172.18.2.10") },
+                                   { QStringLiteral("172.18.2.0/24") });
+    Fixture *jet = new Fixture(m_doc);
+    jet->setName(QStringLiteral("CO2 jet"));
+    jet->setChannels(1);
+    jet->setAddress(100);
+    m_doc->addFixture(jet);
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    // A show with phones already in use: a PIN, two stations, a spotter on phones.
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    CrewCalls *crew = m_doc->crewCalls();
+    QVERIFY(crew->setPin(QStringLiteral("2468")));
+    QVERIFY(crew->addStation(QStringLiteral("House")) != 0);
+    QVERIFY(crew->addStation(QStringLiteral("Fly rail")) != 0);
+    QVERIFY(k->addSpotter(QStringLiteral("SL pyro")) != OutputRuleKeeper::kNoSpotter);
+    OutputRuleKeeper::SpotterPlan plan = k->spotterPlan();
+    plan.phones = true;
+    QVERIFY(k->setSpotterPlan(plan));
+    ShowWebAccess *web = m_doc->webAccess();
+    web->setEnabled(true);
+    web->setNetwork(true);
+    web->setReach(ShowWebAccess::ShowNetworkOnly);
+
+    const QList<QSize> sizes = { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) };
+    auto shoot = [&](QDialog &dlg, const QString &name) {
+        for (const QSize &sz : sizes)
+        {
+            dlg.resize(sz.width() - 24, sz.height() - 100);
+            QCoreApplication::processEvents();
+            QVERIFY(dlg.grab().save(out.absoluteFilePath(
+                QStringLiteral("%1-%2x%3.png").arg(name).arg(sz.width()).arg(sz.height()))));
+        }
+    };
+    {
+        // Crew: a station just added (no Apply pressed), picked.
+        ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Crew);
+        dlg.resize(1000, 640);
+        dlg.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+        CrewSettingsPage *page = dlg.crewPage();
+        QVERIFY(page->addStation(QStringLiteral("Spot 1")));
+        page->stationList()->setCurrentRow(page->stationList()->count() - 1);
+        shoot(dlg, QStringLiteral("phones-crew-added"));
+        dlg.reject();
+    }
+    {
+        // Hazards: a spotter just added (no Apply pressed), picked.
+        ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Hazards);
+        dlg.resize(1000, 640);
+        dlg.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+        HazardSettingsPage *page = dlg.hazardsPage();
+        QVERIFY(page->addSpotter(QStringLiteral("SR pyro")));
+        page->spotterList()->setCurrentRow(page->spotterList()->count() - 1);
+        shoot(dlg, QStringLiteral("phones-hazards-added"));
+        dlg.reject();
     }
 }
 
@@ -1467,9 +1795,11 @@ void DeskSetup_Test::theShowSettingsHazardsTabGivesEachHazardItsSpotters()
                                                      .arg(at.x()).arg(at.y()).arg(at.width()).arg(at.height())
                                                      .arg(inView.width()).arg(inView.height())));
     }
-    // Nothing applied before OK.
+    /* The chips and the rename wait for OK; the spotters added are in the
+       show at once (their QRs work as they are drawn). */
     QCOMPARE(k->spottersOf(jetId), QList<quint32>({ OutputRuleKeeper::kBoardOperator }));
-    QVERIFY(k->spotterPeople().isEmpty());
+    QCOMPARE(k->spotterPeople().size(), 2);
+    QCOMPARE(k->spotterName(sr), QStringLiteral("SR pyro"));
 
     const QByteArray env = qgetenv("QLC_SHOT_DIR");
     if (!env.isEmpty())

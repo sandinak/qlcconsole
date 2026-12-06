@@ -26,6 +26,7 @@
 #include <QComboBox>
 #include <QTabWidget>
 #include <QLabel>
+#include <QSet>
 
 #include "showconverter.h"
 #include "virtualconsole.h"
@@ -80,6 +81,34 @@ QStringList ShowConverter::cueListChasers(Doc *doc)
         if (st->classifyChaser(id, playsInVcCueList(id)).kind == ShowTreeController::ChaserKind::CueList)
             out << doc->function(id)->name();
     return out;
+}
+
+bool ShowConverter::hasUpgradeWork(Doc *doc)
+{
+    ShowTreeController *st = doc != nullptr ? doc->showTree() : nullptr;
+    if (st == nullptr)
+        return false;
+    if (!cueListChasers(doc).isEmpty())
+        return true;
+    /* No cue-list chaser left: a capture row is a raw scene the tree plays
+       (buildCaptureRows()), offered when a palette plays some of it. */
+    QSet<quint32> seen;
+    for (const Production &p : st->productions())
+        for (const CueList &l : p.lists)
+            for (const Cue &c : l.cues)
+                for (const Layer &layer : c.layers)
+                {
+                    if (!layer.target.isOpaque())
+                        continue;
+                    const quint32 fid = layer.target.function;
+                    if (seen.contains(fid) || qobject_cast<const Scene *>(doc->function(fid)) == nullptr
+                        || st->isGenerated(fid))
+                        continue;
+                    seen.insert(fid);
+                    if (!st->planCapture(fid).layers.isEmpty())
+                        return true;
+                }
+    return false;
 }
 
 ShowConverter::ShowConverter(Doc *doc, QWidget *parent, Mode mode)

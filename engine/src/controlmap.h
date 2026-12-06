@@ -149,7 +149,7 @@ public:
            "What a control can do"): a control's job on the console, not a
            thing of the show. The id is the job's number N where it has one
            (a group, a speed master, seconds), else 0. Given from the map's
-           click (File ▸ Control Surfaces…), saved with the show. A
+           click (Control ▸ Control Surfaces…), saved with the show. A
            build before them skips them (an unknown Target). */
         SubGoTarget,        //!< Sub GO on the Run tab's list (id 0)
         /** Fade and stop: every function fades out over id seconds and

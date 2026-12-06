@@ -24,6 +24,8 @@
 #include <QStringList>
 #include <functional>
 
+#include "phoneqrsheet.h"
+
 class QCheckBox;
 class QLabel;
 class QLineEdit;
@@ -64,6 +66,13 @@ struct HandoutOptions
  * on OK. In Operate only the Hazards tab opens, read-only. A third tab,
  * Crew, names the show's crew stations and shows their phones' QRs
  * (CrewSettingsPage, docs/design/CREW_CALLS.md); read-only in Operate too.
+ *
+ * What a phone needs works at once, each its own step: a crew station or
+ * spotter added, Spotters use their phones, New QR, the crew PIN and the
+ * show's PIN (Set PIN…, Remove PIN). Undo (⌘Z) takes back the last; Cancel
+ * takes back every one since the window opened (or since Apply), and any
+ * phone that paired meanwhile is let go. A refused OK or Apply changes
+ * none of them.
  */
 class ShowSettingsDialog final : public QDialog
 {
@@ -85,15 +94,33 @@ public:
     bool isReadOnly() const { return m_readOnly; }
 
     /** Open Show Settings on @p page: every hazard surface (the footer
-     *  chip, the Run tab, Fixture Properties, Show Review, File ▸ Control Surfaces…)
+     *  chip, the Run tab, Fixture Properties, Show Review, Control ▸ Control Surfaces…)
      *  opens the Hazards tab this way. The app's opener runs it (modal,
      *  then a handout or reset it asked for); with none (tests), a dialog
      *  is shown and returned. */
     static ShowSettingsDialog *openPage(Doc *doc, QWidget *parent, Page page);
     static void setOpener(const std::function<void(QWidget *, Page)> &opener);
 
-    /** The PIN the dialog will set on OK: empty for none. */
+    /** The show has a PIN (set in this window at once, or before) */
     bool pinWillBeSet() const { return !m_newPinHash.isEmpty(); }
+
+    /** The changes that worked at once since the window opened (or since
+     *  Apply), oldest first: what Undo and Cancel take back */
+    QStringList liveSteps() const;
+    /** Undo (⌘Z): take back the last of them. False with none. */
+    bool undoLastStep();
+    /** Web access started, reachable from the show network (the network
+     *  when this computer is on no show network), if it is off: what puts it
+     *  back as it was, or nothing when it was on already */
+    static std::function<void()> startWebForPhones(Doc *doc);
+
+    /** Print QR Codes…: every phone QR the show has now, the crew
+     *  stations' then the spotters' ("Crew: House", "Spotter: Alex") */
+    QList<PhoneQrSheet::Card> qrCards() const;
+    /** Print them (the system's print dialog): what to say on the page --
+     *  why nothing was printed (no reachable address, nothing to print, the
+     *  printer), how many were, or nothing when cancelled */
+    QString printQrCodes();
 
     /** Ask for a new PIN, twice: the PIN, or empty on Cancel. Says so and
      *  asks again when the two differ or it isn't 4-8 digits. */
@@ -135,6 +162,8 @@ public:
 
 public slots:
     void accept() override;
+    /** Cancel: every change that worked at once is taken back first */
+    void reject() override;
 
 private slots:
     void slotSetPin();
@@ -148,6 +177,15 @@ private:
     /** Everything OK does except closing: false when something was refused
      *  (said; test mode keeps it in lastRefusal()) */
     bool applyAll();
+    /** Set PIN… (General and Hazards): the current PIN asked first (unless
+     *  set in this window), then a new one, in the show at once. True when
+     *  the show then has a PIN. */
+    bool changePin();
+    /** The show's PIN to @p hash (empty: none), at once, its own step */
+    void setPinNow(const QString &hash);
+    /** A change made at once: @p undo takes it back; @p phones when that
+     *  can unpair a spotter's phone (Cancel then lets every phone go) */
+    void addStep(const QString &what, const std::function<void()> &undo, bool phones);
 
 private:
     Doc *m_doc;
@@ -174,8 +212,17 @@ private:
     QPushButton *m_setPin;
     QPushButton *m_removePin;
     QPushButton *m_apply = nullptr;
-    /** What OK writes: the hash now (unchanged), a new one, or none */
+    /** The show's PIN now (it is set at once) */
     QString m_newPinHash;
+    /** PINs set in this window: changing one again asks nothing */
+    QStringList m_pinsSetHere;
+    struct Step
+    {
+        QString what;
+        std::function<void()> undo;
+        bool phones = false;
+    };
+    QList<Step> m_steps;
 };
 
 /** @} */

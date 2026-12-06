@@ -434,7 +434,7 @@ void SurfaceMapView::refresh()
                 cell.job = tr("Shift+%1").arg(cell.job);
                 lines << tr("Held with Shift it does its job. Alone it does nothing: the footer says so.");
             }
-            lines << tr("%1 · this computer: in every show on this computer (File ▸ Control Surfaces…).")
+            lines << tr("%1 · this computer: in every show on this computer (Control ▸ Control Surfaces…).")
                          .arg(cm != nullptr ? cm->targetName(deskOwner->target) : deskOwner->thing).toHtmlEscaped();
             // An old show's copy of it on this control: silent (Q433); another job: blocked (Q309).
             if (cm != nullptr)
@@ -2213,7 +2213,7 @@ QWidget *SurfaceMaps::buildBlock(quint32 universe, const SurfaceLayout &layout)
 
     SurfaceMapView *mv = new SurfaceMapView(m_doc, universe, layout, block);
     if (m_picker)
-        mv->setMinCell(22);       // File ▸ Control Surfaces…: the drawing shrinks to the pane, never a sideways scroll
+        mv->setMinCell(22);       // Control ▸ Control Surfaces…: the drawing shrinks to the pane, never a sideways scroll
     QPushButton *labels = new QPushButton(tr("Print Key Labels…"), block);
     labels->setObjectName(QStringLiteral("surfaceKeyLabels%1").arg(universe));
     labels->setToolTip(tr("A sheet of cut-out labels at the board's key sizes, or tape labels for a Brother "
@@ -2303,7 +2303,7 @@ void SurfaceMaps::addOptionsRow(QVBoxLayout *v, QWidget *block, quint32 universe
     setUp->setToolTip(tr("This controller's own setup: what it needs set on the device itself."));
     connect(setUp, &QPushButton::clicked, this, [this, universe]() { emit controllerSetupRequested(universe); });
     h->addWidget(setUp);
-    // In File ▸ Control Surfaces… Controller Setup has one place: its Board Options tab.
+    // In Control ▸ Control Surfaces… Controller Setup has one place: its Board Options tab.
     setUp->setVisible(!m_picker);
     // Every board's lamps can be tested (the PMJ's own test steps its levels).
     {

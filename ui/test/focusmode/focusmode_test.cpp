@@ -1271,7 +1271,7 @@ void FocusMode_Test::theControllerTestListsEachInput()
     QPushButton *test = setup.findChild<QPushButton *>("focusControllerTest");
     QVERIFY(test != nullptr);
     test->click();
-    // It opens File ▸ Control Surfaces… on the controller, its test started.
+    // It opens Control ▸ Control Surfaces… on the controller, its test started.
     QPointer<ControllerTestPanel> dlg = ControllerTestPanel::instance();
     QVERIFY(dlg != nullptr);
     QVERIFY(qobject_cast<ControlSurfacesWindow *>(dlg->window()) != nullptr);

@@ -1505,7 +1505,7 @@ void ControlMap::handleInput(quint32 universe, quint32 channel, uchar value)
         && !(value == 0 && heldHere(k)))
     {
         if (m_listening && value > 0)
-            emit refused(tr("%1 is this computer's %2 (File ▸ Control Surfaces… ▸ Desk Roles). Choose another control.")
+            emit refused(tr("%1 is this computer's %2 (Control ▸ Control Surfaces… ▸ Desk Roles). Choose another control.")
                              .arg(controlName(universe, channel), DeskRecord::roleName(role)));
         return;
     }
@@ -1515,7 +1515,7 @@ void ControlMap::handleInput(quint32 universe, quint32 channel, uchar value)
     const Binding *deskJob = universe != KeyboardUniverse ? deskJobAt(k) : nullptr;
     if (deskJob != nullptr && m_listening && value > 0)
     {
-        emit refused(tr("%1 is this computer's %2 (File ▸ Control Surfaces…). Choose another control.")
+        emit refused(tr("%1 is this computer's %2 (Control ▸ Control Surfaces…). Choose another control.")
                          .arg(controlName(universe, channel), targetName(deskJob->target)));
         return;
     }

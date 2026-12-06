@@ -1276,7 +1276,7 @@ void ShowReview_Test::fix22SpotterLists()
             out << QStringLiteral("%1:%2@%3").arg(int(f.severity)).arg(f.message, f.jump);
         return out;
     };
-    // The Board operator's alone: this computer's Hazard hold, File ▸ Control Surfaces….
+    // The Board operator's alone: this computer's Hazard hold, Control ▸ Control Surfaces….
     QStringList now = got();
     QVERIFY2(now.filter(QRegularExpression(QStringLiteral("^2:Cues fire CO2 jet \\(a Burst hazard\\) with the Board "
                                                           "operator among its spotters.*@hazardkeys$"))).size() == 1,

@@ -3232,7 +3232,7 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
             any = menu.addAction(tr("Also Take Any Game Controller (last)"));
         menu.addSeparator();
         /* What the controller does (its jobs, its test, Check Mapping) is
-           set in File ▸ Control Surfaces… (board Q417 A); the patch stays here. */
+           set in Control ▸ Control Surfaces… (board Q417 A); the patch stays here. */
         QAction *setUp = menu.addAction(tr("Set Up in Control Surfaces\u2026"));
         setUp->setObjectName(QStringLiteral("connControllerSetUp"));
         setUp->setToolTip(tr("Open File \u25B8 Control Surfaces\u2026 on this controller: its jobs on this "
@@ -5538,7 +5538,7 @@ QString ConnectionsTree::showControlTip(const QString &key)
     if (key == QLatin1String("surfaces"))
         return tr("Control surfaces are the boards you run the show from. Each board patched with a profile "
                   "is listed here with its device and the universe it is patched to. What it does (its jobs, "
-                  "lamps and map) is set up in File ▸ Control Surfaces….");
+                  "lamps and map) is set up in Control ▸ Control Surfaces….");
     if (key == QLatin1String("osc"))
         return tr("Cue commands arriving over the network as OSC (QLab, a sound desk).");
     if (key == QLatin1String("msc"))

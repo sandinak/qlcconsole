@@ -183,7 +183,7 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout lay
     /* One tab each (2026-12-02): the board's Map first, then the Board
        Options and the Triggers and Jobs rows. The selected tab is
        remembered. The boards, this computer's desk and its hazard keys are
-       File ▸ Control Surfaces… (board Q417 A). */
+       Control ▸ Control Surfaces… (board Q417 A). */
     QVBoxLayout *outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
     if (m_layout != Window)
@@ -191,10 +191,10 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout lay
         QHBoxLayout *head = new QHBoxLayout();
         QLabel *purpose = new QLabel(m_layout == Pointer
             ? tr("What a board does -- its layout, what each control does, its triggers and jobs, "
-                 "its options -- is set up in File ▸ Control Surfaces…. This page keeps the devices: "
+                 "its options -- is set up in Control ▸ Control Surfaces…. This page keeps the devices: "
                  "which ones are plugged in and not set up.")
             : tr("What each control of a control surface does: its jobs (GO, Back, GM…), "
-                 "lamps and map. Set up in File ▸ Control Surfaces…: the boards, this "
+                 "lamps and map. Set up in Control ▸ Control Surfaces…: the boards, this "
                  "computer's desk and its hazard keys."), this);
         purpose->setObjectName(QStringLiteral("surfacesPurpose"));
         purpose->setWordWrap(true);
@@ -202,7 +202,7 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout lay
         head->addWidget(purpose, 1);
         QPushButton *deskWindow = new QPushButton(tr("Control Surfaces…"), this);
         deskWindow->setObjectName(QStringLiteral("surfacesControlSurfaces"));
-        deskWindow->setToolTip(tr("File ▸ Control Surfaces…: the boards this computer has found and what each "
+        deskWindow->setToolTip(tr("Control ▸ Control Surfaces…: the boards this computer has found and what each "
                                   "does (layout, controls, triggers, options), its desk (GO, Back, STOP, "
                                   "Grand Master) and the Hazard buttons, in a window of its own."));
         connect(deskWindow, &QPushButton::clicked, this, [this]() { openControlSurfaces(); });
@@ -259,7 +259,7 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout lay
                 [this](quint32 universe, quint32 channel, uchar) { pressedAny(universe, channel); });
     }
 
-    /* This computer's desk and hazard keys are in File ▸ Control Surfaces…;
+    /* This computer's desk and hazard keys are in Control ▸ Control Surfaces…;
        the map's Learn… opens it on the tab that has the control. */
     if (m_maps != nullptr)
     {
@@ -408,7 +408,7 @@ ControlSurfacesPanel::ControlSurfacesPanel(Doc *doc, QWidget *parent, Layout lay
     jobsGrid->setRowStretch(rowOf[jobsGrid], 1);
     if (m_layout == Full)
     {
-        // By the page's name, not its place: the Desk Roles and Hazards tabs moved to File ▸ Control Surfaces….
+        // By the page's name, not its place: the Desk Roles and Hazards tabs moved to Control ▸ Control Surfaces….
         showTab(QSettings().value(QStringLiteral("controlSurfaces/tabName")).toString());
         connect(m_tabs, &QTabWidget::currentChanged, this, [this](int index) {
             QSettings().setValue(QStringLiteral("controlSurfaces/tabName"), m_tabs->widget(index)->objectName());
@@ -487,10 +487,10 @@ void ControlSurfacesPanel::setBoard(quint32 universe)
                 break;
             }
     m_pointer->setText(name.isEmpty()
-        ? tr("Set up what a board does in File ▸ Control Surfaces…: its layout, what each control does, "
+        ? tr("Set up what a board does in Control ▸ Control Surfaces…: its layout, what each control does, "
              "its triggers and jobs, its options. This page keeps the devices: which ones are plugged in "
              "and not set up.")
-        : tr("Set up what %1 does in File ▸ Control Surfaces…: its layout, what each control does, "
+        : tr("Set up what %1 does in Control ▸ Control Surfaces…: its layout, what each control does, "
              "its triggers and jobs, its options. This page keeps its device and the universe it is "
              "patched to.").arg(name));
 }

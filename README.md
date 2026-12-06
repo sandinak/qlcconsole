@@ -246,7 +246,7 @@ state: **Pad: ARMED** (orange), **STOPPED** (red), **FOCUS** (blue).
 With more than one pad, each has **jobs** (Run cues, Follow spot, Focus):
 one pad can run cues while another focuses the venue. The same pad starts
 a waiting venue focus cue with **LT + Menu**, works its calls, and ends it
-the same way; its test in **File ▸ Control Surfaces…** and **Check Mapping** show what a pad
+the same way; its test in **Control ▸ Control Surfaces…** and **Check Mapping** show what a pad
 really sends. A Steam Deck, phone or tablet is a Wi-Fi remote with the
 same rules.
 → [Pad Run](docs/features/show-control.md#go-from-the-game-controller-pad-run) ·

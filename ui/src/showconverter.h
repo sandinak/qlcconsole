@@ -142,6 +142,12 @@ public:
     /** The cue-list chasers of @a doc's show, as the converter tells them
      *  (for the banner), by name. */
     static QStringList cueListChasers(Doc *doc);
+    /** Whether Upgrade This Show… has something to do in @a doc's show: a
+     *  cue-list chaser that is not a Show Tree cue list (cueListChasers()),
+     *  or a raw scene the tree plays that Capture would make palettes of
+     *  (a capture row the Upgrade dialog offers). File ▸ Upgrade This Show…
+     *  and the Run tab's offer show only then. */
+    static bool hasUpgradeWork(Doc *doc);
 
 private:
     void build();

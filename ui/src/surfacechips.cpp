@@ -117,7 +117,7 @@ QString SurfaceChips::hoverText() const
     if (!lines.isEmpty())
     {
         if (!m_stopWarn.isEmpty())
-            lines << tr("STOP is one key on a board whose own default guards it (see File ▸ Control Surfaces…).");
+            lines << tr("STOP is one key on a board whose own default guards it (see Control ▸ Control Surfaces…).");
         return lines.join(QLatin1Char('\n'));
     }
     for (const Board &b : m_boards)
@@ -128,7 +128,7 @@ QString SurfaceChips::hoverText() const
         lines << line;
     }
     if (!m_stopWarn.isEmpty())
-        lines << tr("STOP is one key on a board whose own default guards it (see File ▸ Control Surfaces…).");
+        lines << tr("STOP is one key on a board whose own default guards it (see Control ▸ Control Surfaces…).");
     lines << tr("Click for the map (what each control does now); the arrow or a right-click lists every board.");
     return lines.join(QLatin1Char('\n'));
 }
@@ -296,7 +296,7 @@ QMenu *SurfaceChips::menu()
     menu->addSeparator();
     QAction *desk = menu->addAction(tr("Control Surfaces…"));
     desk->setObjectName(QStringLiteral("chipMenuControlSurfaces"));
-    desk->setToolTip(tr("File ▸ Control Surfaces…: every board this computer has found, its desk and its hazard keys."));
+    desk->setToolTip(tr("Control ▸ Control Surfaces…: every board this computer has found, its desk and its hazard keys."));
     connect(desk, &QAction::triggered, this, [this]() { emit controlSurfacesRequested(); });
     return menu;
 }
@@ -499,7 +499,7 @@ void SurfaceChips::rebuild()
         if (clashes > 0)
         {
             b.conflict = true;
-            b.problems << tr("%n control(s) on universe %1 have two jobs (File ▸ Control Surfaces… ▸ Triggers and Jobs ▸ Who has it now).", nullptr, clashes)
+            b.problems << tr("%n control(s) on universe %1 have two jobs (Control ▸ Control Surfaces… ▸ Triggers and Jobs ▸ Who has it now).", nullptr, clashes)
                               .arg(u + 1);
         }
         m_boards << b;

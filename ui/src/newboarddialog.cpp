@@ -76,10 +76,10 @@ NewBoardDialog::NewBoardDialog(Doc *doc, const QString &plugin, const QString &d
     now->setToolTip(tr("Leave it. This asks again the next time it is plugged in."));
     QPushButton *nev = box->addButton(tr("Never for This Board"), QDialogButtonBox::DestructiveRole);
     nev->setObjectName(QStringLiteral("newBoardNever"));
-    nev->setToolTip(tr("Never set it up by itself on this computer. File ▸ Control Surfaces…, its row, still sets it up."));
+    nev->setToolTip(tr("Never set it up by itself on this computer. Control ▸ Control Surfaces…, its row, still sets it up."));
     QPushButton *all = box->addButton(tr("Control Surfaces…"), QDialogButtonBox::ActionRole);
     all->setObjectName(QStringLiteral("newBoardControlSurfaces"));
-    all->setToolTip(tr("File ▸ Control Surfaces…: every board this computer has found, with its layout, Set Up and Remove."));
+    all->setToolTip(tr("Control ▸ Control Surfaces…: every board this computer has found, with its layout, Set Up and Remove."));
     connect(all, &QPushButton::clicked, this, [this]() { ControlSurfacesWindow::open(m_doc, parentWidget()); });
     connect(set, &QPushButton::clicked, this, &NewBoardDialog::setUp);
     connect(now, &QPushButton::clicked, this, &NewBoardDialog::notNow);

@@ -74,7 +74,7 @@ public:
      *  ("surfaces": Control surfaces). */
     void showShowControlSection(const QString &key);
 
-    /** A Set Up… of File ▸ Control Surfaces… whose place is in Connections
+    /** A Set Up… of Control ▸ Control Surfaces… whose place is in Connections
      *  (the Control Map table, Web access, the patch): go there. Every other
      *  key (Virtual Console, speed masters, Grand Master, controller setup)
      *  opens its own window, as it did from this page: over @p from's

@@ -147,6 +147,7 @@
 #include "fixturerest.h"
 #include "showfeatures.h"
 #include "showlevel.h"
+#include "showconverter.h"
 #include "levelregistry.h"
 #include "speedmasters.h"
 #include "shutterautoopen.h"
@@ -420,7 +421,7 @@ App::~App()
         m_doc->controlMap()->setBlindHandler(nullptr, nullptr);
     }
 
-    // File ▸ Control Surfaces… reads the show: gone before the show is.
+    // Control ▸ Control Surfaces… reads the show: gone before the show is.
     for (ControlSurfacesWindow *w : findChildren<ControlSurfacesWindow *>())
         delete w;
 
@@ -1770,7 +1771,7 @@ void App::initDoc()
     {
         connect(InputOutputManager::instance(), &InputOutputManager::virtualConsoleRequested,
                 this, [this]() { showContext(tr("Virtual Console")); });
-        // A Set Up… in File ▸ Control Surfaces… whose place is in Connections (Web access, the patch).
+        // A Set Up… in Control ▸ Control Surfaces… whose place is in Connections (Web access, the patch).
         InputOutputManager *io = InputOutputManager::instance();
         connect(io, &InputOutputManager::connectionsRequested, this, [this, io]() { switchToTabContaining(io); });
     }
@@ -3450,12 +3451,6 @@ void App::initMenuBar()
         }
     }
     fileMenu->addAction(m_fileOpenAction);
-    m_fileImportMenu = fileMenu->addMenu(QIcon(":/fileimport.png"), tr("&Import"));
-    m_fileImportMenu->setObjectName(QStringLiteral("fileImportMenu"));
-    populateImportMenu(m_fileImportMenu);
-    fileMenu->setObjectName(QStringLiteral("fileMenu"));
-    ShowLevel *level = ShowLevel::instance();
-    level->bind(m_fileImportMenu->menuAction(), QStringLiteral("file.import"));
     // Recent-files list becomes an "Open Recent" submenu (kept up to date by
     // updateFileOpenMenu(); no longer attached to the removed toolbar button).
     updateFileOpenMenu("");
@@ -3464,6 +3459,14 @@ void App::initMenuBar()
         m_fileOpenMenu->setTitle(tr("Open &Recent"));
         fileMenu->addMenu(m_fileOpenMenu);
     }
+    m_fileImportMenu = fileMenu->addMenu(QIcon(":/fileimport.png"), tr("&Import"));
+    m_fileImportMenu->setObjectName(QStringLiteral("fileImportMenu"));
+    populateImportMenu(m_fileImportMenu);
+    fileMenu->setObjectName(QStringLiteral("fileMenu"));
+    ShowLevel *level = ShowLevel::instance();
+    level->bind(m_fileImportMenu->menuAction(), QStringLiteral("file.import"));
+    /* The groups (2026-12-05): open a show | save it | this show's own
+       settings and tools | the app's (Settings, Quit: the app menu on macOS). */
     fileMenu->addSeparator();
     fileMenu->addAction(m_fileSaveAction);
     fileMenu->addAction(m_fileSaveAsAction);
@@ -3476,6 +3479,16 @@ void App::initMenuBar()
         connect(collect, &QAction::triggered, this, &App::slotFileCollectForTransfer);
         fileMenu->addAction(collect);
         level->bind(collect, QStringLiteral("file.collect"));
+        fileMenu->addSeparator();
+
+        // Settings saved with the show (Q180): open in Operate, the PIN to
+        // leave it, Teaching, the spotters and the crew stations.
+        m_fileShowSettingsAction = new QAction(tr("Show Se&ttings…"), this);
+        m_fileShowSettingsAction->setObjectName(QStringLiteral("fileShowSettings"));
+        m_fileShowSettingsAction->setToolTip(tr("Settings saved with this show: open it in Operate, "
+                                                "and a PIN that going back to Design asks for"));
+        connect(m_fileShowSettingsAction, &QAction::triggered, this, &App::openShowSettings);
+        fileMenu->addAction(m_fileShowSettingsAction);
 
         QAction *showDefs = new QAction(tr("Show &Definitions…"), this);
         showDefs->setObjectName(QStringLiteral("fileShowDefinitions"));
@@ -3491,7 +3504,7 @@ void App::initMenuBar()
         // Upgrade this show (docs/design/WORKFLOW_DESIGN.md §3.7): the W5 converter
         // over every chaser and collection, Capture into palettes, one undo
         // step. Opened from here, the Show Tree's banner and the Run tab's
-        // empty state.
+        // empty state; only while there is something to upgrade.
         QAction *upgrade = new QAction(tr("&Upgrade This Show…"), this);
         upgrade->setObjectName(QStringLiteral("fileUpgradeShow"));
         upgrade->setToolTip(tr("Make the show's cue-list chasers Show Tree cue lists, checked channel "
@@ -3508,29 +3521,33 @@ void App::initMenuBar()
         });
         fileMenu->addAction(upgrade);
         level->bind(upgrade, QStringLiteral("file.upgrade"));
-        // The Run tab's empty state offers it too (Q62).
+        // The Run tab's empty state offers it too (Q62), by the same rule.
         CueRunner::setUpgradeAction(upgrade);
-
-        // Settings saved with the show (Q180): open in Operate, the PIN to
-        // leave it. Teaching mode's settings are to join them.
-        m_fileShowSettingsAction = new QAction(tr("Show Se&ttings…"), this);
-        m_fileShowSettingsAction->setObjectName(QStringLiteral("fileShowSettings"));
-        m_fileShowSettingsAction->setToolTip(tr("Settings saved with this show: open it in Operate, "
-                                                "and a PIN that going back to Design asks for"));
-        connect(m_fileShowSettingsAction, &QAction::triggered, this, &App::openShowSettings);
-        fileMenu->addAction(m_fileShowSettingsAction);
-
-        // This computer's boards, desk and hazard keys (board Q417 A): the one
-        // window that replaced Desk Set-Up.
-        QAction *surfaces = new QAction(tr("Control Sur&faces…"), this);
-        surfaces->setObjectName(QStringLiteral("fileControlSurfaces"));
-        surfaces->setToolTip(tr("The control surfaces this computer has found, its desk (GO, Back, STOP, "
-                                "Grand Master) and its hazard keys"));
-        connect(surfaces, &QAction::triggered, this, [this]() { ControlSurfacesWindow::open(m_doc, this); });
-        fileMenu->addAction(surfaces);
-        // Student keeps its quarter-smaller menu (levels_test): a board plugged in at
-        // Student is still offered its set-up, and the footer chip opens the window.
-        level->bind(surfaces, QStringLiteral("file.controlsurfaces"));
+        m_fileUpgradeAction = upgrade;
+        m_upgradeCheck = new QTimer(this);
+        m_upgradeCheck->setSingleShot(true);
+        m_upgradeCheck->setInterval(1000);
+        connect(m_upgradeCheck, &QTimer::timeout, this, &App::updateUpgradeAvailable);
+        // An import, a chaser made or deleted, a show opened, the upgrade itself.
+        auto recheck = [this]() {
+            if (m_doc->loadStatus() != Doc::Loading)
+                m_upgradeCheck->start();
+        };
+        connect(m_doc, &Doc::functionAdded, m_upgradeCheck, recheck);
+        connect(m_doc, &Doc::functionRemoved, m_upgradeCheck, recheck);
+        // A chaser given a note or a cue number, a scene changed: it may have something to upgrade now.
+        connect(m_doc, &Doc::functionChanged, m_upgradeCheck, recheck);
+        connect(m_doc, &Doc::loaded, m_upgradeCheck, recheck);
+        if (m_doc->showTree() != nullptr)
+            connect(m_doc->showTree(), &ShowTreeController::changed, m_upgradeCheck, recheck);
+        connect(fileMenu, &QMenu::aboutToShow, this, [this]() {
+            if (m_upgradeCheck->isActive())
+            {
+                m_upgradeCheck->stop();
+                updateUpgradeAvailable();
+            }
+        });
+        updateUpgradeAvailable();
     }
     fileMenu->addSeparator();
     fileMenu->addAction(m_appSettingsAction);      // → app menu on macOS
@@ -3880,6 +3897,21 @@ void App::initMenuBar()
 
     /* ---- Control: playback + live editing ---- */
     QMenu* ctrlMenu = mb->addMenu(tr("&Control"));
+    {
+        // This computer's boards, desk and hazard keys (board Q417 A): the one
+        // window that replaced Desk Set-Up. First in Control (2026-12-05): what
+        // controls the show, beside the controls themselves.
+        QAction *surfaces = new QAction(tr("Control Sur&faces…"), this);
+        surfaces->setObjectName(QStringLiteral("controlSurfaces"));
+        surfaces->setToolTip(tr("The control surfaces this computer has found, its desk (GO, Back, STOP, "
+                                "Grand Master) and its hazard keys"));
+        connect(surfaces, &QAction::triggered, this, [this]() { ControlSurfacesWindow::open(m_doc, this); });
+        ctrlMenu->addAction(surfaces);
+        // Student keeps its quarter-smaller menu (levels_test): a board plugged in at
+        // Student is still offered its set-up, and the footer chip opens the window.
+        level->bind(surfaces, QStringLiteral("file.controlsurfaces"));
+        ctrlMenu->addSeparator();
+    }
     ctrlMenu->addAction(m_modeToggleAction);
     ctrlMenu->addSeparator();
     ctrlMenu->addAction(m_controlBlackoutAction);
@@ -7612,6 +7644,14 @@ bool App::runCommand(const ShowControl::Request &request, ShowControl::Route rou
     return ok;
 }
 
+void App::updateUpgradeAvailable()
+{
+    if (m_fileUpgradeAction == nullptr)
+        return;
+    // The Show Tree's banner and the Upgrade dialog's own test (Q90): a cue-list chaser, or a capture.
+    ShowLevel::instance()->setAvailable(m_fileUpgradeAction, ShowConverter::hasUpgradeWork(m_doc));
+}
+
 bool App::offerConsoleViewAfterUpgrade()
 {
     if (m_upgradeOfferMade || m_workspaceView != ClassicView)
@@ -10958,7 +10998,7 @@ void App::initStatusBar()
 
     /* This computer's desk (STOP, GM, GO, Back): green, amber or red, red
        with Patch It when this show's patch lacks its device; hidden while
-       nothing is learned. A click opens File ▸ Control Surfaces… ▸ Desk Roles. */
+       nothing is learned. A click opens Control ▸ Control Surfaces… ▸ Desk Roles. */
     m_statusDeskChip = new DeskChip(m_doc, this);
     connect(m_statusDeskChip, &DeskChip::said, this, [this](const QString &text) {
         statusBar()->showMessage(text, 8000);
@@ -10969,10 +11009,10 @@ void App::initStatusBar()
     addFooterChip(sb, m_statusDeskChip, QStringLiteral("desk"), true);
 
     /* ONE chip for every patched surface (Q399): a click opens its
-       page in File ▸ Control Surfaces… (its map, jobs and options). */
+       page in Control ▸ Control Surfaces… (its map, jobs and options). */
     m_statusSurfaceChips = new SurfaceChips(m_doc, this);
     connect(m_statusSurfaceChips, &SurfaceChips::mapRequested, this, [this](quint32 universe) {
-        // The board's own page in File ▸ Control Surfaces… (several boards: the list, the first picked).
+        // The board's own page in Control ▸ Control Surfaces… (several boards: the list, the first picked).
         ControlSurfacesWindow::openBoard(m_doc, this, universe);
     });
     // The chip's menu (▾, right-click): its Board Log, a lamp test, its setup.

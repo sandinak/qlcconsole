@@ -75,7 +75,7 @@ public:
     SurfaceMapView(Doc *doc, quint32 universe, const SurfaceLayout &layout, QWidget *parent = nullptr);
 
     /** The smallest cell (pixels per grid unit) the drawing is squeezed to;
-     *  kMinCell unless set (File ▸ Control Surfaces… lets it shrink so its
+     *  kMinCell unless set (Control ▸ Control Surfaces… lets it shrink so its
      *  pane never scrolls sideways). */
     void setMinCell(int cell);
     int minCell() const { return m_minCell; }
@@ -395,7 +395,7 @@ public slots:
     quint32 onlyUniverse() const { return m_only; }
     void showAll();
     bool isBoardShown(quint32 universe) const;
-    /** File ▸ Control Surfaces… picks the board in its own list: the map
+    /** Control ▸ Control Surfaces… picks the board in its own list: the map
      *  shows that board alone, with no "All Boards" button, and leaving the
      *  tab does not end the filter. Off by default (the footer's old click). */
     void setBoardPicker(bool on);

@@ -277,6 +277,10 @@ public:
     /** After Upgrade This Show… on a Classic show that now has a Show Tree:
      *  offer (once per show) the qlcconsole view. True: offered. */
     bool offerConsoleViewAfterUpgrade();
+    /** File ▸ Upgrade This Show… (and the Run tab's offer) only while the
+     *  show has something to upgrade (ShowConverter::hasUpgradeWork()):
+     *  checked again a moment after the show changes, and as File opens. */
+    void updateUpgradeAvailable();
     /** P45: in Classic QLC+, a show whose Virtual Console plays Show Tree
      *  content (VirtualConsole::usesShowTree()) says so in the footer, with
      *  a button to the qlcconsole view. Never forced; × puts it away until
@@ -1100,6 +1104,9 @@ private:
     /** File ▸ New from Template and File ▸ Show Settings: Design only */
     QMenu *m_fileTemplatesMenu = nullptr;
     QAction *m_fileShowSettingsAction = nullptr;
+    /** File ▸ Upgrade This Show… and its check, run a moment after a change */
+    QAction *m_fileUpgradeAction = nullptr;
+    QTimer *m_upgradeCheck = nullptr;
     QAction* m_liveEditVirtualConsoleAction;
     QAction* m_captureLiveEditsAction;
     QAction* m_captureStoreAction;

@@ -329,6 +329,7 @@ add_library(${module_name}
     showsettingsdialog.cpp showsettingsdialog.h
     hazardsettingspage.cpp hazardsettingspage.h
     crewsettingspage.cpp crewsettingspage.h
+    phoneqrsheet.cpp phoneqrsheet.h
     cuecallsdialog.cpp cuecallsdialog.h
     definitionupdatesdialog.cpp definitionupdatesdialog.h
     simpledesk.cpp simpledesk.h

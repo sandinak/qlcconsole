@@ -1284,7 +1284,7 @@ each is a `hazard:` line in `~/qlcconsole.log`.
 
 **The controls** are three of this computer's desk roles — **Hazard
 hold**, **Hazard arm** and **Hazard kill** — on the **Hazards** tab of
-**File ▸ Control Surfaces…** (**Set Up Hazard Buttons…** in the Run tab's
+**Control ▸ Control Surfaces…** (**Set Up Hazard Buttons…** in the Run tab's
 Hazards box opens it on that tab). The tab is always there, with or without a hazard in the show.
 Each is learned with **Learn…**: the Hold by **pressing a button, holding
 it about a second and letting go**; the others with a press. Limits:
@@ -1317,7 +1317,7 @@ show; a hold per hazard, or per group of hazards, is a spotter's phone
 Show Settings ▸ Hazards**. The footer's **Hazards** chip, the Run tab's
 **Spotters…** button, **Edit Spotters…** in Fixture Properties, Show
 Review's FIX-22 and **Open the Show's Spotters…** in Control Surfaces all open
-it. (File ▸ Control Surfaces… keeps only **this computer's keys**: which control is
+it. (Control ▸ Control Surfaces… keeps only **this computer's keys**: which control is
 Hazard hold, arm and kill.)
 
 - **Spotters** (left): the people. **Board operator** is always there:
@@ -1464,31 +1464,39 @@ used to cross (web access, *Reachable from other devices*, the PIN):
   why. A show whose spotters are on phones with no PIN is refused, not
   just warned: the console will not apply it, the phone page says **NO PIN
   SET** and holds nothing, and Show Review's FIX-22 is an error.
-- **Apply** (beside OK; the window stays open) turns on **web access with
-  this show**, reachable from the **show network only whenever this
-  computer is on it**, and from every network only while it is not, for
-  testing at home (**Show network when there, else all (testing)** in
-  Connections ▸ Devices ▸ Show control &amp; sync ▸ Web access). The tab
-  says which, in words: *Reachable from the show network only
-  (172.18.2.0/24)* or *No show network: reachable from every network, for
-  testing*; the footer says it too, once, when it falls back. Plug into
+- **It works at once**, no Apply needed: the tick turns on **web access
+  with this show** (if it is off), reachable from the **show network only
+  whenever this computer is on it**, and from every network only while it
+  is not, for testing at home (**Show network when there, else all
+  (testing)** in Connections ▸ Devices ▸ Show control &amp; sync ▸ Web
+  access). The tab says which, in words: *Reachable from the show network
+  only (172.18.2.0/24)* or *No show network: reachable from every network,
+  for testing*; the footer says it too, once, when it falls back. Plug into
   the show network and a phone that joined from the house Wi-Fi is
   closed: it scans its QR again on the show network. If the show is set to
-  **Show network only** that stays, never widened. Unticking takes the QRs
-  away and leaves web access as it is, in case it serves other things.
-- **A QR per spotter** shows on each row once it is applied (a QR that
-  would not work yet is never drawn). Under it is the address it sends the
+  **Show network only** that stays, never widened; with phones on, an
+  **All networks** chosen since moves back to the show network when there
+  at the next **Apply**, said in the footer. Unticking takes the QRs away
+  and leaves web access as it is, in case it serves other things.
+- **What a phone needs works at once, each its own step**: the tick,
+  **Add** (a spotter), **New QR** and **Set PIN…**. **⌘Z** in the window
+  takes back the last; **Cancel** takes back every one (since the window
+  opened, or since **Apply**) and lets go of any phone that paired
+  meanwhile. Rename, Remove, the chips and the hazard types still wait for
+  **OK** or **Apply**. A refused OK changes none of them.
+- **A QR per spotter** shows beside the list as soon as they are added (a
+  QR that would not work is never drawn). Under it is the address it sends the
   phone to, in words: this computer's address on the **show network** (the
   rig network of Connections ▸ Devices), or the one the default route
   leaves by, never loopback, a tunnel or a link-local address. A computer
-  with several addresses gets a picker beside **Print All…**; with none
+  with several addresses gets a picker beside **Print QR Codes…**; with none
   the page says **No network address a phone can reach**. The QR opens
   **/spotter** already paired to that person; the page keeps it for the
   browser tab and takes it off the address bar.
 - **The secret is the spotter's, not their name's.** Each spotter has a
   token saved with the show, tied to their id: a **rename** keeps it, so a
   printed card still works; **Remove** takes it away; **New QR** (a lost
-  card) makes another, and once applied the old one pairs nobody and a
+  card) makes another at once: the old one pairs nobody and a
   phone paired by it is let go. The token is only in the QR, never in
   words on the page, the tooltip or the sheet.
 - **A copy is another show.** **File ▸ Save As…** to another file asks
@@ -1500,9 +1508,12 @@ used to cross (web access, *Reachable from other devices*, the PIN):
   still asks for the PIN. A paired phone is that spotter's alone: it
   cannot pick another name, and with phones on **no** phone picks by name
   (the names are not even sent): it scans.
-- **Print All…** makes one sheet with every spotter's QR, name and
-  address (up to 15 on one page), through the system's print dialog (a
-  PDF from there).
+- **Print QR Codes…** (here and on the Crew tab) makes one sheet with every
+  phone's QR in the show, the crew stations' and the spotters', each
+  labelled with its role and name (*Crew: House*, *Spotter: Alex*) and the
+  address in words (twelve to a page), through the system's print dialog
+  (a PDF from there). With no network address a phone can reach it prints
+  nothing and says so: those codes would not work.
 
 ### Spotters on phones
 
@@ -1582,10 +1593,11 @@ left*, added to the CO₂ cue; never Art-Net 0:0:0):
    Board operator** (off). Expected: *CO2 jet* reads **Fires while all
    hold: SL pyro**, *Flame left* **… SR pyro**; the cue list reads the
    CO₂ cue **needs SL pyro and SR pyro**. Tick **Spotters use their
-   phones**. Expected: it asks for a PIN: type 2468 twice. Press
-   **Apply**. Expected: each of SL pyro and SR pyro shows a QR with an
-   address like `http://172.18.2.10:9999/spotter` under it (this
-   computer's show-network address), and **Print All…** is enabled.
+   phones**. Expected: it asks for a PIN: type 2468 twice. Click SL pyro
+   in the list. Expected, with no Apply: SL pyro's QR beside the list with
+   an address like `http://172.18.2.10:9999/spotter` under it (this
+   computer's show-network address); SR pyro's the same when clicked.
+   Press **Apply** (the chips).
 4. Point phone 1's camera at SL pyro's QR and open the link. Expected: a
    PIN screen, no list of names. Type 2468, tap **Unlock**. Expected: the
    page says *SL pyro*, **NO CALL**, lists *CO2 jet* with its next cue,
@@ -1655,7 +1667,7 @@ APC64 — any MIDI button box):
 2. Check **Behaves as** for every hazard (Fixture Properties): the CO₂
    jets and flame **Hazard — Burst**, the hazer and lasers **Hazard —
    Running**; give each 3R+ laser its **Laser class**.
-3. Choose **File ▸ Control Surfaces…** and click the **Hazards** tab. Under
+3. Choose **Control ▸ Control Surfaces…** and click the **Hazards** tab. Under
    **Hazards — this computer's keys**, press **Learn…** beside **Hazard
    hold**, then press the button the spotter will hold, keep it down
    about a second and let go. Learn **Hazard arm** and **Hazard kill**
@@ -1692,7 +1704,7 @@ Art-Net 0:0:0.
 1. Plug the board in. Start qlcconsole. Choose **File ▸ Open…**, pick
    `hazard-arming.qlcc`, press **Open**. In **Connections ▸ Inputs/Outputs**
    patch the board to a universe's input with its profile, if it is not.
-2. Choose **File ▸ Control Surfaces…**. Expected: a window titled
+2. Choose **Control ▸ Control Surfaces…**. Expected: a window titled
    **Control Surfaces** with the tabs **Boards**, **Control Map**, **Triggers and Jobs**,
    **Board Options**, **Desk Roles** and **Hazards**.
 3. Click the **Hazards** tab. Expected: three rows, **Hazard hold**,

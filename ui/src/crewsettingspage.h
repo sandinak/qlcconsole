@@ -39,8 +39,11 @@ class Doc;
  * stations -- House, Fly rail, Spot 1 -- each with the QR that pairs its
  * phone to the /crew page, which shows the station's calls (standby, GO)
  * and a "Standing by" button. Add, Rename, Remove, New QR; the state of
- * web access and the PIN the phones need. Edits a copy; Show Settings' OK
- * (or Apply) applies it (CrewCalls::setPlan()).
+ * web access and the PIN the phones need. What a phone needs works at once,
+ * each its own step (setStepSink(): Show Settings' Cancel and its Undo take
+ * it back): Add (its QR drawn there and then, web access started if it is
+ * off), New QR, Set Crew PIN… and Remove Crew PIN. Rename and Remove edit a
+ * copy that Show Settings' OK (or Apply) applies (CrewCalls::setPlan()).
  */
 class QLC_UI_EXPORT CrewSettingsPage final : public QWidget
 {
@@ -49,17 +52,29 @@ class QLC_UI_EXPORT CrewSettingsPage final : public QWidget
 public:
     explicit CrewSettingsPage(Doc *doc, QWidget *parent = nullptr);
 
+    /** Where a change that works at once is recorded, with what takes it
+     *  back: Show Settings' Cancel and Undo. Without one (the page alone)
+     *  nothing is recorded. */
+    using StepSink = std::function<void(const QString &what, const std::function<void()> &undo)>;
+    void setStepSink(const StepSink &sink) { m_sink = sink; }
+    /** Print QR Codes…: what runs it (Show Settings, with both tabs' phones).
+     *  It answers what to say on the page (empty: printed or cancelled).
+     *  Without one the button is hidden. */
+    void setPrinter(const std::function<QString()> &print);
+    /** A line on the page's message line (Show Settings' Undo says what it took back) */
+    void notify(const QString &text) { say(text); }
+    QPushButton *printButton() const { return m_print; }
+
     /** The crew PIN (its own, not the show's): Set Crew PIN… asks for
-     *  one (twice, 4-8 digits), Remove takes it away; applied with the rest */
+     *  one (twice, 4-8 digits), Remove takes it away; in the show at once */
     bool setCrewPin(const QString &pin);
     QPushButton *setPinButton() const { return m_setPin; }
     QPushButton *removePinButton() const { return m_removePin; }
 
     CrewCalls::Plan plan() const { return m_plan; }
-    /** The page was edited */
+    /** The page holds a Rename or Remove the show does not have yet */
     bool changed() const { return m_plan != m_opened; }
-    /** Apply: the plan into the show; the first station applied starts web
-     *  access reachable from the network (as the spotters' phones do) */
+    /** Apply: a Rename or Remove into the show */
     void apply();
     void reload();
     void setReadOnly(bool readOnly);
@@ -73,7 +88,7 @@ public:
     QString stationLink(quint32 id) const;
     /** The same without the secrets: "http://172.18.2.10:9999/crew" */
     QString crewAddress() const;
-    /** A QR is shown only once the station is in the show (applied) */
+    /** The station's QR works: it is in the show with this token */
     bool qrLive(quint32 id) const;
 
     QListWidget *stationList() const { return m_list; }
@@ -90,6 +105,10 @@ private:
     void showQr();
     void say(const QString &text);
     bool hasPin() const;
+    /** @p edit made on the show's plan, this page's and the plan it opened
+     *  with (so changed() still means a pending Rename or Remove only) */
+    void editLive(const std::function<void(CrewCalls::Plan &)> &edit);
+    void step(const QString &what, const std::function<void()> &undo);
 
 private:
     Doc *m_doc;
@@ -106,6 +125,9 @@ private:
     QPushButton *m_setPin = nullptr;
     QPushButton *m_removePin = nullptr;
     QPushButton *m_startWeb = nullptr;
+    QPushButton *m_print = nullptr;
+    StepSink m_sink;
+    std::function<QString()> m_printer;
     QLabel *m_status = nullptr;
     QLabel *m_qr = nullptr;
     QLabel *m_qrCaption = nullptr;

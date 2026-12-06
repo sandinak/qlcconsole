@@ -37,6 +37,8 @@ Q_GLOBAL_STATIC(ShowLevel, s_level)
 #define KPropGreyed      "levelGreyed"
 #define KPropToolTip     "levelToolTip"
 #define KPropMoreLine    "levelMoreLine"
+#define KPropUnavailable "levelUnavailable"
+#define KPropUnavailHid  "levelUnavailableHid"
 
 ShowLevel::ShowLevel(QObject *parent)
     : QObject(parent)
@@ -274,8 +276,40 @@ bool ShowLevel::isNeverHidden(const QObject *object) const
     return false;
 }
 
+void ShowLevel::setAvailable(QAction *action, bool available)
+{
+    if (action == nullptr || isAvailable(action) == available)
+        return;
+    action->setProperty(KPropUnavailable, !available);
+    if (m_actions.contains(action))
+        apply();
+    else
+        action->setVisible(available);
+}
+
+bool ShowLevel::isAvailable(const QAction *action)
+{
+    return action == nullptr || !action->property(KPropUnavailable).toBool();
+}
+
 void ShowLevel::applyTo(QAction *a)
 {
+    /* Nothing to do in this show: hidden at every level, never folded (so
+       no More line names it); back as the level has it once it has. */
+    if (a->property(KPropUnavailable).toBool())
+    {
+        if (a->isVisible() || a->property(KPropFolded).toBool())
+            a->setProperty(KPropUnavailHid, true);
+        a->setProperty(KPropFolded, false);
+        a->setVisible(false);
+        answerShortcut(a, false);
+        return;
+    }
+    if (a->property(KPropUnavailHid).toBool())
+    {
+        a->setProperty(KPropUnavailHid, false);
+        a->setVisible(true);
+    }
     const QString key = a->property(KPropLevelKey).toString();
     const LevelRegistry::Row *r = LevelRegistry::row(key);
     const bool show = r == nullptr || effectiveLevel() >= r->level;

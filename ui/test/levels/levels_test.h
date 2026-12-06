@@ -56,6 +56,13 @@ private slots:
     /** The menu bar's top-level count: Student <= 52, Standard <= 68
      *  (WORKSPACE_LEVELS §3, was 70). */
     void theMenuCountFallsOrStaysFlat();
+    /** File in four groups (open | save | this show | Settings, Quit);
+     *  Control Surfaces… first in Control, its level key kept, on
+     *  Control's More line at Student */
+    void theFileMenuIsGroupedAndControlSurfacesIsInControl();
+    /** File ▸ Upgrade This Show… and the Run tab's offer only while there
+     *  is something to upgrade; back by itself when a chaser comes */
+    void upgradeThisShowShowsOnlyWithSomethingToUpgrade();
     /** Build, Functions, Simple Desk and the Timeline leave the tab bar at
      *  Student; the Window menu's More Tabs line names them and switches. */
     void aStudentShowSavedOnFunctionsOpensQuietly();
@@ -91,6 +98,9 @@ private slots:
     void everyLessonOpensAtItsLevelAndItsStepsAreReachable();
     /** The window at each level, at three sizes (QLC_SHOT_DIR). */
     void levelShots();
+    /** QLC_SHOT_DIR: the File and Control menus at 1024x640, 1280x800
+     *  and 1470x956 */
+    void fileAndControlMenuShots();
 
 private:
     App *m_app = nullptr;

@@ -79,7 +79,7 @@ private slots:
     void aControllerSlotListsItsDevices();
     void testControllerOpensThePictureOnIt();
     /** Controller jobs: two of one model told apart by their ports as rows
-     *  of File ▸ Control Surfaces…, each with its own jobs, saved on this
+     *  of Control ▸ Control Surfaces…, each with its own jobs, saved on this
      *  computer; Test This Controller; an unplugged one still listed. */
     void testControllerJobsAreSetFromIt();
     void targetAliasIsShownOnTheRow();
