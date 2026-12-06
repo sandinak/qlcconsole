@@ -330,9 +330,9 @@ bool click(QAbstractButton *b, const QString &what)
  *  & and … ignored), as a person picks through it. */
 bool pickMenu(QToolButton *b, const QStringList &path, const QString &what)
 {
-    if (b == nullptr || b->menu() == nullptr)
+    if (b == nullptr)
     {
-        step(QStringLiteral("menu"), what, false, QStringLiteral("no button with a menu"));
+        step(QStringLiteral("menu"), what, false, QStringLiteral("no such button"));
         return false;
     }
     bool found = false;
@@ -373,7 +373,10 @@ bool pickMenu(QToolButton *b, const QStringList &path, const QString &what)
             hit->trigger();
         }
     });
-    b->showMenu();
+    if (b->menu() != nullptr)
+        b->showMenu();
+    else
+        b->click();
     settle(100);
     step(QStringLiteral("menu"), what + QStringLiteral(" (") + path.join(QStringLiteral(" ▸ ")) + QStringLiteral(")"),
          found, found ? QString() : QStringLiteral("offered: ") + offered);
@@ -635,6 +638,7 @@ void UxEval_Test::initTestCase()
     QVERIFY(m_app->doc()->fixtureDefCache()->loadMap(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "fixtures")));
     m_app->showNormal();
     m_app->resize(1440, 900);
+    m_app->activateWindow();
     settle(200);
     QTimer *watch = new QTimer(m_app);
     watch->setInterval(40);
@@ -946,6 +950,10 @@ void UxEval_Test::f03_startFromTemplate()
     ShowTreeView *view = showTree();
     shot(QStringLiteral("02-showtree-empty"));
     fact(QStringLiteral("showTreeTexts"), QJsonArray::fromStringList(visibleTexts(view, 12).mid(0, 30)));
+    fact(QStringLiteral("level"), ShowLevel::name(ShowLevel::instance()->effectiveLevel()));
+    if (QAbstractButton *wb = stFind<QAbstractButton>(view, "stOpenWorkbench"))
+        fact(QStringLiteral("workbenchButton"), QStringLiteral("enabled %1, tip '%2'")
+                                                   .arg(wb->isEnabled()).arg(wb->toolTip().simplified()));
 }
 
 /****************************************************************************
@@ -1121,8 +1129,12 @@ void UxEval_Test::f04_writeSongs()
         QTest::keyClick(cmd, Qt::Key_Return);
         settle(80);
         QStringList said;
-        if (QLabel *h = hintOf(view))
-            said << h->text();
+        if (QLabel *m = stFind<QLabel>(view, "stCommandMessage"))
+            if (m->isVisible())
+                said << m->text().simplified().left(300);
+        if (const Cue *cc = st->cue(view->currentCueId()))
+            said << QStringLiteral("cue %1: fade in %2 ms, out %3 ms, hold %4").arg(cc->number).arg(cc->fadeIn)
+                        .arg(cc->fadeOut).arg(int(cc->hold));
         replies[line] = said.join(QStringLiteral(" / "));
         step(QStringLiteral("type"), QStringLiteral("command: ") + line, true, said.join(QStringLiteral(" / ")));
     }
@@ -1456,8 +1468,7 @@ void UxEval_Test::f08_runWithMouse()
          shot(QStringLiteral("01-operate")));
     g_rules.clear();
     goTab(QStringLiteral("Run"));
-    QWidget *run = m_app->findChild<QWidget *>(QStringLiteral("runTab"));
-    CueRunner *cr = run ? run->findChild<CueRunner *>() : nullptr;
+    CueRunner *cr = qobject_cast<CueRunner *>(m_app->findChild<QWidget *>(QStringLiteral("runTab")));
     step(QStringLiteral("find"), QStringLiteral("the Run tab's cue runner"), cr != nullptr, QString(),
          shot(QStringLiteral("02-run")));
     if (cr == nullptr)
@@ -1563,14 +1574,16 @@ void UxEval_Test::f09_runWithBoard()
     fact(QStringLiteral("boardNotices"), QJsonArray::fromStringList(notices));
     shot(QStringLiteral("01-board-plugged"));
 
-    QWidget *run = m_app->findChild<QWidget *>(QStringLiteral("runTab"));
-    CueRunner *cr = run ? run->findChild<CueRunner *>() : nullptr;
+    CueRunner *cr = qobject_cast<CueRunner *>(m_app->findChild<QWidget *>(QStringLiteral("runTab")));
     QTreeWidget *cues = cr ? cr->findChild<QTreeWidget *>(QStringLiteral("crCues")) : nullptr;
     auto snapshot = [cues]() {
         QStringList out;
         if (cues != nullptr)
             for (QTreeWidgetItemIterator it(cues); *it; ++it)
                 out << (*it)->text(0) + QLatin1Char(' ') + (*it)->text(1);
+        for (const QString &f : footer())
+            if (f.contains(QLatin1String("Next")))
+                out << f;
         return out.join(QStringLiteral(" / "));
     };
     goTab(QStringLiteral("Run"));
