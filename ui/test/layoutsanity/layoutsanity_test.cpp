@@ -19,6 +19,7 @@
 
 #include <QtTest>
 #include <QScopeGuard>
+#include <QSettings>
 #include "../common/fixtureeditor.h"
 #include <QAbstractButton>
 #include <QAbstractScrollArea>
@@ -2413,6 +2414,8 @@ void LayoutSanity_Test::everyShowsToolbarControlIsReachable()
     QVERIFY(tb != nullptr);
     // A classroom laptop's fonts run wider than the dev Macs': 1.0 and 1.2 times.
     const QFont baseFont = QApplication::font();
+    const QVariant baseLabelMode = QSettings().value(QStringLiteral("workspace/tabLabelMode"));
+    for (const int labelMode : { 0, 2 })        // icons + text, text only (the widest)
     for (const double scale : { 1.0, 1.2 })
     for (const bool following : { false, true })
     for (const QSize &z : { QSize(1024, 640), QSize(1280, 800), QSize(1920, 1080) })
@@ -2420,6 +2423,8 @@ void LayoutSanity_Test::everyShowsToolbarControlIsReachable()
         QFont f = baseFont;
         f.setPointSizeF(baseFont.pointSizeF() * scale);
         QApplication::setFont(f);
+        QSettings().setValue(QStringLiteral("workspace/tabLabelMode"), labelMode);
+        sm->applyToolbarLabelMode();
         sm->setFollowTimecode(following);
         m_app->resize(z.width() + 1, z.height());
         settle();
@@ -2429,7 +2434,8 @@ void LayoutSanity_Test::everyShowsToolbarControlIsReachable()
         settle();
         const QString at = QStringLiteral("%1x%2%3%4").arg(z.width()).arg(z.height())
                                .arg(following ? QStringLiteral(" following MTC") : QString())
-                               .arg(scale > 1.0 ? QStringLiteral(" at 120% fonts") : QString());
+                               .arg(QStringLiteral("%1%2").arg(scale > 1.0 ? QStringLiteral(" at 120% fonts") : QString(),
+                                           labelMode == 2 ? QStringLiteral(" text-only buttons") : QString()));
         auto whole = [&](QWidget *w, const QString &what) {
             const QRect onBar(w->mapTo(tb, QPoint(0, 0)), w->size());
             QVERIFY2(tb->rect().contains(onBar),
@@ -2470,9 +2476,15 @@ void LayoutSanity_Test::everyShowsToolbarControlIsReachable()
             m_app->grab().save(QDir(shots).filePath(QStringLiteral("app-shows-toolbar-%1-%2x%3.png")
                                    .arg(following ? QStringLiteral("following") : QStringLiteral("own"))
                                    .arg(z.width()).arg(z.height()))
-                                   .replace(QStringLiteral(".png"), scale > 1.0 ? QStringLiteral("-big.png") : QStringLiteral(".png")));
+                                   .replace(QStringLiteral(".png"), QStringLiteral("%1%2.png").arg(scale > 1.0 ? QStringLiteral("-big") : QString(),
+                                                                                  labelMode == 2 ? QStringLiteral("-text") : QString())));
     }
     QApplication::setFont(baseFont);
+    if (baseLabelMode.isValid())
+        QSettings().setValue(QStringLiteral("workspace/tabLabelMode"), baseLabelMode);
+    else
+        QSettings().remove(QStringLiteral("workspace/tabLabelMode"));
+    sm->applyToolbarLabelMode();
     sm->setFollowTimecode(false);
     m_app->resize(1280, 800);
     settle();
