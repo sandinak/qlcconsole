@@ -439,11 +439,13 @@
   <Name>Rec arm Button</Name>
   <Type>Button</Type>
   <Feedback LowerValue="1" UpperValue="3"/>
+  <Role>RecordCue</Role>
  </Channel>
  <Channel Number="244">
   <Name>Select Button</Name>
   <Type>Button</Type>
   <Feedback LowerValue="1" UpperValue="3"/>
+  <Role>UpdateCue</Role>
  </Channel>
  <Channel Number="245">
   <Name>Drum Button</Name>

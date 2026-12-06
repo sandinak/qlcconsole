@@ -157,6 +157,25 @@ private slots:
     /** Nothing is sent past the universe's last channel. */
     void outputStaysInTheUniverse();
 
+    /* A board writes into a cue (BoardCueEdit) */
+    /** The encoders turn the open layer, pending on stage; Record into
+     *  Cue keeps it in the cue, one undo step. Nothing open: said. */
+    void aBoardRecordsItsTurnsIntoTheCue();
+    /** Update Cue on a layer only carried in keeps it in the cue it
+     *  tracks from; Record makes it this cue's own. */
+    void aBoardUpdatesWhereTheCueTracksFrom();
+    /** Rule 8: into Operate the board's pending changes go, said; turns,
+     *  Record and Update are refused there, said. */
+    void aBoardNeverEditsInOperate();
+    void aBoardsTurnsEndWithTheEmergencyStop();
+    void aBoardFollowsALayerAddedOrUndone();
+    void aBoardAsksAgainOnAReusableLayer();
+    /** A board and a pad never share unkept work: each refuses the other. */
+    void aBoardAndThePadNeverShareUnkeptWork();
+    /** Changes wait on their own cue: another cue's layer is refused until
+     *  they are recorded or dropped, and Drop puts the stage back. */
+    void aBoardsChangesStayWithTheirCue();
+
 private:
     /** AT left (spots 1, 2) and AT right (spots 3, 4) as m_layer's target. */
     void splitIntoTwoGroups(quint32 *left, quint32 *right);

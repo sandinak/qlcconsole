@@ -41,6 +41,7 @@
 #include "controllerkeepalive.h"
 #include "venuecorrections.h"
 #include "refinesession.h"
+#include "boardcueedit.h"
 #include "focussession.h"
 #include "focuscalls.h"
 #include "focuscallcue.h"
@@ -150,6 +151,12 @@ ProgrammerController::ProgrammerController(Doc *doc)
     m_refineSession = new RefineSession(m_doc, this);
     // The light itself, from the walk (Q192): its corrections go where Focus mode's do.
     m_refineSession->setVenues(m_venues);
+    m_boardCueEdit = new BoardCueEdit(m_doc, this);
+    // Its Record / Update keys are lit while a press would keep something.
+    connect(m_boardCueEdit, &BoardCueEdit::changed, this, [this]() {
+        if (ControlMap *cm = m_doc->controlMap())
+            cm->refreshLamps();
+    });
     m_padRun = new PadRun(m_doc, this, this);
     /* A job taken away while in use lets go (CONTROLLER_JOBS.md 10): the
        runner disarms, the focus's pad lets the tool go to another, the
@@ -237,6 +244,13 @@ ProgrammerController::ProgrammerController(Doc *doc)
             reason = (n == 1 ? tr("%1 has 1 change not kept").arg(tool) : tr("%1 has %2 changes not kept").arg(tool).arg(n))
                      + padText(tr(": keep it ({A}) or go back to the cue ({B}) first."));
         }
+        else if (m_boardCueEdit->hasPending())
+        {
+            // A board's turns on a cue: kept or dropped there first (never thrown away).
+            reason = tr("A board has %1 on cue %2 not kept: Record into Cue or Drop them first.")
+                         .arg(BoardCueEdit::changes(m_boardCueEdit->pendingCount()),
+                              m_boardCueEdit->cueText(m_boardCueEdit->pendingCue()));
+        }
         if (reason.isEmpty())
             return true;
         if (why != nullptr)
@@ -245,6 +259,22 @@ ProgrammerController::ProgrammerController(Doc *doc)
     };
     m_focusSession->setStartGuard(busy);
     m_refineSession->setStartGuard(busy);
+    /* The board's own start: never over a pad's Focus this cue or Quick
+       focus at work (the same rule the other way: unkept work is never
+       thrown away, and two tools never drive one rig). */
+    m_boardCueEdit->setStartGuard([this](QString *why) {
+        QString reason;
+        if (m_refineSession->isActive())
+            reason = tr("The pad is focusing cue %1: finish there first.").arg(m_refineSession->cueId() != UINT_MAX
+                         ? m_boardCueEdit->cueText(m_refineSession->cueId()) : QString());
+        else if (m_focusSession->isActive())
+            reason = tr("The pad is in Quick focus or Venue focus: finish there first.");
+        if (reason.isEmpty())
+            return true;
+        if (why != nullptr)
+            *why = reason;
+        return false;
+    });
     /* Spoken unless the operator chose lights only -- except what is
        important, which is always said (Q131). */
     connect(m_focusCallCue, &FocusCallCue::announce, this, [this](const QString &text, int priority) {

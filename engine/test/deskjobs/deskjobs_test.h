@@ -48,6 +48,18 @@ private slots:
     // S3b: console jobs per computer
     void consoleJobsAreSeededForTheBoard();
     void consoleJobsWorkInEveryShow();
+    /** A board writes into a cue: Record into Cue and Update Cue (Shift+)
+     *  come on the P1-M's LOOP and FF, the X-Touch's RECORD and REPLACE and
+     *  the APC mini mk2's Scene 4 and 5 -- never the P1-M's RECORD, half of
+     *  its stop chord. */
+    void recordAndUpdateAreSeededOnTheirBoards();
+    /** A board seeded before them gets the two once; its other keys stay
+     *  as the person left them, and a cleared one stays cleared. */
+    void aBoardSeededBeforeGetsRecordAndUpdateOnce();
+    /** LOOP keeps the encoders' turns in the open cue; FF alone is refused
+     *  (two controls), LATCH + FF updates; in Operate both are refused and
+     *  said, and the cue is untouched. */
+    void theRecordKeyKeepsTheBoardsTurnsInDesignOnly();
     void consoleJobsAreNeverWrittenToTheShow();
     void aNewShowHasNoConsoleJobs();
     void twoBoardsEachKeepTheirBlackout();

@@ -60,7 +60,7 @@ namespace
 {
 const quint32 kBlind = 185;     // F4
 const quint32 kBlackout = 187;  // F6
-const quint32 kLoop = 214;      // a key the P1-M's type gives no job
+const quint32 kFreeKey = 136;   // SOLO 1: a key the type gives no job (LOOP is Record into Cue)
 
 QAbstractButton *button(QMessageBox *box, const char *name)
 {
@@ -279,7 +279,7 @@ void ConsoleJobs_Test::noOfferWithoutConsoleJobs()
 void ConsoleJobs_Test::theMapSaysWhereEachJobIsKept()
 {
     patchP1m();
-    m_doc->controlMap()->setBinding(CM::Binding(0, kLoop, CM::job(CM::BlindTarget)));
+    m_doc->controlMap()->setBinding(CM::Binding(0, kFreeKey, CM::job(CM::BlindTarget)));
     QCoreApplication::processEvents();
     SurfaceMaps maps(m_doc);
     SurfaceMapView *mv = maps.view(0);
@@ -289,15 +289,15 @@ void ConsoleJobs_Test::theMapSaysWhereEachJobIsKept()
     QCOMPARE(mv->kept(kBlackout), QStringLiteral("this computer"));
     QCOMPARE(mv->jobText(kBlackout), QStringLiteral("Blackout"));
     QVERIFY2(mv->toolTipFor(kBlackout).contains(QStringLiteral("this computer")), qPrintable(mv->toolTipFor(kBlackout)));
-    QCOMPARE(mv->group(kLoop), SurfaceMapView::Show);
-    QCOMPARE(mv->kept(kLoop), QStringLiteral("this show"));
-    QVERIFY2(mv->toolTipFor(kLoop).contains(QStringLiteral("this show")), qPrintable(mv->toolTipFor(kLoop)));
+    QCOMPARE(mv->group(kFreeKey), SurfaceMapView::Show);
+    QCOMPARE(mv->kept(kFreeKey), QStringLiteral("this show"));
+    QVERIFY2(mv->toolTipFor(kFreeKey).contains(QStringLiteral("this show")), qPrintable(mv->toolTipFor(kFreeKey)));
     SurfaceControlTable *t = maps.table(0);
     QVERIFY(t != nullptr);
     const int kept = SurfaceControlTable::columns().indexOf(QStringLiteral("Kept"));
     QVERIFY(kept >= 0);
     QCOMPARE(t->text(t->rowOfChannel(kBlackout), kept), QStringLiteral("this computer"));
-    QCOMPARE(t->text(t->rowOfChannel(kLoop), kept), QStringLiteral("this show"));
+    QCOMPARE(t->text(t->rowOfChannel(kFreeKey), kept), QStringLiteral("this show"));
     std::unique_ptr<QMenu> menu(maps.jobMenu(0, kBlackout));
     QVERIFY(menu != nullptr);
     QVERIFY2(menu->actions().first()->text().contains(QStringLiteral("this computer")),
@@ -311,23 +311,23 @@ void ConsoleJobs_Test::aJobGivenOnTheMapIsThisComputers()
     patchP1m();
     SurfaceMaps maps(m_doc);
     QString why;
-    QVERIFY2(maps.applyJob(0, kLoop, QStringLiteral("blind"), &why), qPrintable(why));
+    QVERIFY2(maps.applyJob(0, kFreeKey, QStringLiteral("blind"), &why), qPrintable(why));
     QString job;
-    QVERIFY(m_doc->deskRecord()->isDeskJobControl(0, kLoop, &job));
+    QVERIFY(m_doc->deskRecord()->isDeskJobControl(0, kFreeKey, &job));
     QCOMPARE(job, QStringLiteral("blind"));
-    QVERIFY(m_doc->controlMap()->bindingsOn(0, kLoop).isEmpty());
-    QCOMPARE(maps.view(0)->kept(kLoop), QStringLiteral("this computer"));
+    QVERIFY(m_doc->controlMap()->bindingsOn(0, kFreeKey).isEmpty());
+    QCOMPARE(maps.view(0)->kept(kFreeKey), QStringLiteral("this computer"));
     // Refused on the stop chord's RECORD and on the Shift, with the reason.
     QVERIFY(!maps.applyJob(0, 223, QStringLiteral("blind"), &why));
     QVERIFY(why.contains(QStringLiteral("stop chord")));
     QVERIFY(maps.undoLast());
-    QVERIFY(!m_doc->deskRecord()->isDeskJobControl(0, kLoop));
+    QVERIFY(!m_doc->deskRecord()->isDeskJobControl(0, kFreeKey));
     // With the show's PIN, the map asks for it (Q436).
     QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("1234")));
     int asked = 0;
     SurfaceMaps::setPinAsker([](QWidget *, const QString &) { return false; });
-    QVERIFY(!maps.applyJob(0, kLoop, QStringLiteral("blind"), &why));
-    QVERIFY(!m_doc->deskRecord()->isDeskJobControl(0, kLoop));
+    QVERIFY(!maps.applyJob(0, kFreeKey, QStringLiteral("blind"), &why));
+    QVERIFY(!m_doc->deskRecord()->isDeskJobControl(0, kFreeKey));
     Q_UNUSED(asked)
 }
 
@@ -341,7 +341,7 @@ void ConsoleJobs_Test::deskRolesFoldEachBoardsKeys()
     const QString id = m_doc->deskRecord()->identityOfUniverse(0);
     QToolButton *fold = panel.jobsFold(id);
     QVERIFY(fold != nullptr);
-    QVERIFY2(fold->text().contains(QStringLiteral("(8)")), qPrintable(fold->text()));
+    QVERIFY2(fold->text().contains(QStringLiteral("(10)")), qPrintable(fold->text()));
     QVERIFY(!fold->isChecked());        // closed at first: the tab fits 1024x640
     fold->click();
     QCoreApplication::processEvents();
@@ -350,7 +350,7 @@ void ConsoleJobs_Test::deskRolesFoldEachBoardsKeys()
     for (QPushButton *b : panel.consoleJobsBox()->findChildren<QPushButton *>(QStringLiteral("deskJobClear")))
         if (b->isVisibleTo(&panel))
             clears << b;
-    QCOMPARE(clears.size(), 8);
+    QCOMPARE(clears.size(), 10);
     QVERIFY(panel.undoMoveButton() == nullptr);
 }
 
@@ -427,7 +427,7 @@ void ConsoleJobs_Test::aBoardsSetUpLeavesAKeyAVirtualConsoleWidgetHears()
     patchP1m();
     D *desk = m_doc->deskRecord();
     const QString id = desk->identityOfUniverse(0);
-    QCOMPARE(desk->jobsOf(id).size(), 7);              // F1-F8 but F6
+    QCOMPARE(desk->jobsOf(id).size(), 9);              // F1-F8 but F6, LOOP, FF
     QVERIFY(!desk->isDeskJobControl(0, kBlackout));
     QVERIFY(desk->isDeskJobControl(0, kBlind));
     InputOutputMap *iom = m_doc->inputOutputMap();
@@ -463,7 +463,7 @@ void ConsoleJobs_Test::aShowOpenedWithAVcButtonOnF6KeepsIt()
     VCButton *btn = new VCButton(VirtualConsole::instance()->contents(), m_doc);
     btn->setCaption(QStringLiteral("House"));
     btn->setInputSource(QSharedPointer<QLCInputSource>(new QLCInputSource(0, kBlackout)));
-    QTRY_COMPARE(desk->jobs().size(), 7);
+    QTRY_COMPARE(desk->jobs().size(), 9);
     QVERIFY(!desk->isDeskJobControl(0, kBlackout));
     QVERIFY(!m_doc->inputOutputMap()->isStaticControl(0, kBlackout));
     delete btn;
@@ -480,14 +480,14 @@ void ConsoleJobs_Test::aBoardSeededBeforeTheFirstShowIsOffWhereTheShowHearsTheKe
     ConsoleJobsOffer::installTakenProvider(m_doc);
     D *desk = m_doc->deskRecord();
     patchP1m();                                         // before any show was ready
-    QCOMPARE(desk->jobs().size(), 8);
+    QCOMPARE(desk->jobs().size(), 10);
     emit m_doc->loading();
     emit m_doc->loaded();
     VCButton *btn = new VCButton(VirtualConsole::instance()->contents(), m_doc);
     btn->setCaption(QStringLiteral("House"));
     btn->setInputSource(QSharedPointer<QLCInputSource>(new QLCInputSource(0, kBlackout)));
     QTRY_VERIFY(!desk->isDeskJobControl(0, kBlackout));
-    QCOMPARE(desk->jobs().size(), 8);                   // kept: this computer's
+    QCOMPARE(desk->jobs().size(), 10);                   // kept: this computer's
     QVERIFY(!m_doc->inputOutputMap()->isStaticControl(0, kBlackout));
     bool named = false;
     for (const SurfaceBoardLog::Entry &e : m_doc->surfaceSetup()->boardLog()->entries(0))
@@ -511,13 +511,13 @@ void ConsoleJobs_Test::aKeySeededDuringAShowIsNeverDeletedByTheNext()
     emit m_doc->loaded();                               // show A, ready
     QTest::qWait(10);
     patchP1m();
-    QCOMPARE(desk->jobs().size(), 8);
+    QCOMPARE(desk->jobs().size(), 10);
     emit m_doc->loading();                              // show B: a VC button on F6
     emit m_doc->loaded();
     VCButton *btn = new VCButton(VirtualConsole::instance()->contents(), m_doc);
     btn->setInputSource(QSharedPointer<QLCInputSource>(new QLCInputSource(0, kBlackout)));
     QTest::qWait(50);
-    QCOMPARE(desk->jobs().size(), 8);
+    QCOMPARE(desk->jobs().size(), 10);
     QVERIFY(desk->isDeskJobControl(0, kBlackout));
     desk->setTakenProvider(nullptr);
     delete btn;
@@ -559,7 +559,7 @@ void ConsoleJobs_Test::shots()
     // This computer keeps F1-F8 (its type's), the show still keeps a Blind on Loop.
     m_doc->deskRecord()->forgetJobsSeeded(m_doc->deskRecord()->identityOfUniverse(0));
     m_doc->deskRecord()->seedDefaults();
-    m_doc->controlMap()->setBinding(CM::Binding(0, kLoop, CM::job(CM::BlindTarget)));
+    m_doc->controlMap()->setBinding(CM::Binding(0, kFreeKey, CM::job(CM::BlindTarget)));
     QCoreApplication::processEvents();
     for (const QSize &sz : { QSize(1280, 800), QSize(1470, 956) })
     {
@@ -584,7 +584,7 @@ void ConsoleJobs_Test::shots()
         tip.setWordWrap(true);
         tip.setMargin(10);
         tip.setStyleSheet(QStringLiteral("background: #ffffe1; color: #000;"));
-        tip.setText(maps->view(0)->toolTipFor(kBlackout) + QStringLiteral("<hr>") + maps->view(0)->toolTipFor(kLoop));
+        tip.setText(maps->view(0)->toolTipFor(kBlackout) + QStringLiteral("<hr>") + maps->view(0)->toolTipFor(kFreeKey));
         tip.setFixedWidth(520);
         tip.adjustSize();
         tip.show();

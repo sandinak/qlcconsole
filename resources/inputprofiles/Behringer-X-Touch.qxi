@@ -503,6 +503,7 @@
   <Name>Replace</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>UpdateCue</Role>
  </Channel>
  <Channel Number="217">
   <Name>Click</Name>
@@ -541,6 +542,7 @@
   <Name>Record</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>RecordCue</Role>
  </Channel>
  <Channel Number="224">
   <Name>Up</Name>

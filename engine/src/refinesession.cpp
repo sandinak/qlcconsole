@@ -332,6 +332,15 @@ const ShowTree::Layer *RefineSession::layer(quint32 layerId) const
     return nullptr;
 }
 
+quint32 RefineSession::layerIdFor(const ShowTree::Target &target) const
+{
+    for (quint32 id : m_layers)
+        if (const ShowTree::Layer *l = layer(id))
+            if (l->target == target)
+                return id;
+    return kInvalid;
+}
+
 const ShowTree::Layer *RefineSession::childOn(quint32 layerId, const ShowTree::Target &target) const
 {
     const ShowTree::Cue *c = cue();

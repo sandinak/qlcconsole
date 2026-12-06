@@ -231,7 +231,8 @@ bool SurfaceLayout::isConsoleRole(const QString &profileRole)
                                        QStringLiteral("NextSong"), QStringLiteral("PrevSong"), QStringLiteral("FadeStop"),
                                        QStringLiteral("ClearSelection"), QStringLiteral("EditLiveStore"),
                                        QStringLiteral("EffectSize"), QStringLiteral("TimelineCycle"),
-                                       QStringLiteral("SpeedTap"), QStringLiteral("SpeedRate") };
+                                       QStringLiteral("SpeedTap"), QStringLiteral("SpeedRate"),
+                                       QStringLiteral("RecordCue"), QStringLiteral("UpdateCue") };
     return QLCInputChannel::isValidRole(profileRole) && kinds.contains(profileRole.section(QLatin1Char(' '), 0, 0));
 }
 

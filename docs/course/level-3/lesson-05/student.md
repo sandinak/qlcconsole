@@ -134,6 +134,12 @@ has its own switch, and its own PIN.
   press the key: it does the same. An older show that kept its own copies
   asks, when it opens, to move them to the computer (**Move**, **Not Now**,
   **Never for This Show**); saving the show is what changes its file.
+- **A board can write a cue, in Design.** Open a layer in the Show Tree
+  and the board's encoders turn that layer. The change waits on stage
+  until **Record into Cue** keeps it in that cue; **Update Cue** (with
+  Shift) keeps it in the cue it tracks from, so it carries on. On the
+  P1-M that is **LOOP** and **LATCH + FF**. In Operate a board never edits:
+  the waiting change goes and both keys refuse.
 - **A board's home.** Everything a board does is set up in one window,
   **Control ▸ Control Surfaces…**, the same view the footer's Surfaces chip
   opens. Pick the board on the left: its layout, **Set Up**, then its map

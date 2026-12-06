@@ -37,6 +37,7 @@
 #include "showtreecontroller.h"
 #include "effectscriptrunner.h"
 #include "programmercontroller.h"
+#include "boardcueedit.h"
 #include "inputoutputmap.h"
 #include "surfaceboardlog.h"
 #include "boardtransport.h"
@@ -401,6 +402,27 @@ bool ControlMap::pressJob(const Binding &b)
             }
             break;
         }
+        case RecordCueTarget:
+        case UpdateCueTarget:
+        {
+            /* What the encoders turned on the Show Tree's open layer, kept in
+               the cue (Record) or where it tracks from (Update). An edit: never
+               in Operate (rule 8), refused and said there. */
+            BoardCueEdit *edit = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
+            QString why;
+            if (edit != nullptr && (type == RecordCueTarget ? edit->record(&why) : edit->update(&why)))
+            {
+                emit fired(what);
+                acted = true;
+            }
+            else
+            {
+                if (log != nullptr && !why.isEmpty())
+                    log->note(b.universe, tr("%1 refused: %2").arg(what, why));
+                say(k, why.isEmpty() ? tr("%1: nothing to keep.").arg(what) : why);
+            }
+            break;
+        }
         case ClearSelectionTarget:
             if (ProgrammerController *pc = m_doc->programmer())
             {
@@ -633,6 +655,8 @@ const ConsoleKey kConsoleKeys[] = {
     { "effectSpeed", ControlMap::EffectSpeedTarget, true },
     { "effectSize", ControlMap::EffectSizeTarget, false },
     { "timelineCycle", ControlMap::CycleTimelineTarget, false },
+    { "recordCue", ControlMap::RecordCueTarget, false },
+    { "updateCue", ControlMap::UpdateCueTarget, false },
 };
 }
 
@@ -683,7 +707,8 @@ bool ControlMap::consoleJobFromRole(const QString &role, Target *target)
         { QStringLiteral("SubGo"), SubGoTarget }, { QStringLiteral("NextSong"), NextSongTarget },
         { QStringLiteral("PrevSong"), PreviousSongTarget }, { QStringLiteral("ClearSelection"), ClearSelectionTarget },
         { QStringLiteral("EditLiveStore"), EditLiveStoreTarget }, { QStringLiteral("EffectSize"), EffectSizeTarget },
-        { QStringLiteral("TimelineCycle"), CycleTimelineTarget } };
+        { QStringLiteral("TimelineCycle"), CycleTimelineTarget }, { QStringLiteral("RecordCue"), RecordCueTarget },
+        { QStringLiteral("UpdateCue"), UpdateCueTarget } };
     Target t;
     if (plain.contains(kind) && role == kind)
         t = job(plain.value(kind), 0);
@@ -965,6 +990,12 @@ ControlMap::Lamp ControlMap::jobLamp(const Binding &b) const
             return songStep(-1) >= 0 ? LampStandby : LampOff;
         case EditLiveStoreTarget:
             return m_editLive->isOn() && m_editLive->hasTrims() ? LampStandby : LampOff;
+        case RecordCueTarget:
+        case UpdateCueTarget:
+            // Lit while a press would keep something: turns pending, in Design.
+            return m_doc->mode() == Doc::Design && m_doc->programmer() != nullptr
+                           && m_doc->programmer()->boardCueEdit()->hasPending()
+                       ? LampStandby : LampOff;
         case ClearSelectionTarget:
             return m_doc->programmer() != nullptr && !m_doc->programmer()->programmerSelection().isEmpty()
                        ? LampStandby : LampOff;

@@ -238,7 +238,7 @@ These come as surface types:
 | **Akai APC mini** | Slider 9 = Grand Master; scene keys: **Clip Stop** = GO, **Solo** = Back, **Stop All Clips** = stop | plain |
 | **Akai APC mini mk2** | Slider 9 = Grand Master; scene keys: **Clip Stop** (Scene 1) = GO, **Solo** = Back, **Shift + Stop All Clips** (Scene 8) = stop (Shift + Scene 1 releases it); **Shift** is a Shift | plain |
 | **PreSonus FaderPort 2** | Fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop (Shift+Play releases it) | motor |
-| **iCON P1-M** | Fader 8 = Grand Master while the board's **Master** key is lit (group 8 otherwise); **Play** = GO, **Rewind** = Back, **STOP + RECORD** pressed together = stop on every screen layer (PLAY releases it, once both are let go); faders 1-8 = the show's groups' levels, MUTE their Flash, SEL their selection; **F1-F8** = this computer's console keys: Sub GO, Previous Song, Next Song, Blind, Edit Live: Store, Blackout, Fade and stop (5 s, LATCH+), Clear the Selection (LATCH+); V-Pots = the Encoder bank; **FLIP** switches to the Timeline | motor |
+| **iCON P1-M** | Fader 8 = Grand Master while the board's **Master** key is lit (group 8 otherwise); **Play** = GO, **Rewind** = Back, **STOP + RECORD** pressed together = stop on every screen layer (PLAY releases it, once both are let go); faders 1-8 = the show's groups' levels, MUTE their Flash, SEL their selection; **F1-F8** = this computer's console keys: Sub GO, Previous Song, Next Song, Blind, Edit Live: Store, Blackout, Fade and stop (5 s, LATCH+), Clear the Selection (LATCH+); **LOOP** = Record into Cue, **LATCH + FF** = Update Cue; V-Pots = the Encoder bank; **FLIP** switches to the Timeline | motor |
 | **Behringer X-Touch** | The master fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop; **F1-F8** = this computer's console keys, as the P1-M's (Shift+ for the two dangerous ones) | motor |
 | **Akai APC40 mkII** | Master = Grand Master; **Play** = GO, **Record** = Back, **Shift + Stop All Clips** = stop | plain |
 | **Akai APC64** | Touch strip 8 = Grand Master; **Play** = GO, **Record** = Back, **Shift + Stop All Clips** = stop | touch strip |
@@ -585,7 +585,7 @@ it never changes a show you did not patch. A click on amber opens Control surfac
 
 **Show Review** has a **This computer** section: each role, and whether
 it reaches the program now, and one line per board with console keys
-(*iCON P1-M: 8 console jobs, all live*, or which are not and why). It is
+(*iCON P1-M: 10 console jobs, all live*, or which are not and why). It is
 not a check of the file -- the roles are this computer's -- so nothing
 there is accepted or saved with the show.
 
@@ -599,7 +599,7 @@ Master are. A show's own things stay the show's.
 | This computer's (kept in its settings) | The show's (kept in its file) |
 |---|---|
 | GO, Back, STOP, Grand Master, Hazard hold / arm / kill | Triggers: scenes, effects, cue lists, cues, hits, with their places |
-| **Blackout, Blind, Sub GO, Next / Previous Song, Fade and stop, Clear the Selection, Edit Live: Store, Tap the Tempo N, Effect Speed N, Effect Size, Cycle (Timeline)** | **Flash a Group N**, **A Group's Level N**, Spotter Status (fixture groups and spotters are the show's) |
+| **Blackout, Blind, Sub GO, Next / Previous Song, Fade and stop, Clear the Selection, Edit Live: Store, Record into Cue, Update Cue, Tap the Tempo N, Effect Speed N, Effect Size, Cycle (Timeline)** | **Flash a Group N**, **A Group's Level N**, Spotter Status (fixture groups and spotters are the show's) |
 | The page keys, the page on now | The encoder bank, Virtual Console inputs, channel groups |
 
 - **You never pick where a job is kept** (board Q432): giving a job on a
@@ -609,7 +609,10 @@ Master are. A show's own things stay the show's.
   **Kept** column.
 - **A board brings its own.** The first time a board is plugged in here its
   type's console keys are learned for this computer, from its profile: the
-  iCON P1-M's and the X-Touch's F1-F8. Plugged in while a show runs in
+  iCON P1-M's and the X-Touch's F1-F8, and the keys that record into a cue
+  ([Record into a cue from a board](#record-into-a-cue-from-a-board)). A
+  board set up here before a version had those two gets them once, the next
+  time it is plugged in; its other keys stay as you left them. Plugged in while a show runs in
   Operate, it gets them when the show is back in Design: a key never takes
   on a job mid-show. A key the open show already uses -- a trigger, a
   Virtual Console widget, a speed master's or channel group's input, the
@@ -646,7 +649,7 @@ Master are. A show's own things stay the show's.
 - **The show's PIN guards them** (board Q436), as every desk change: at
   Student level giving, clearing or moving a console key asks for it.
 - **Desk Roles** lists them under **Console keys**, one fold per board
-  (*Console Keys on iCON P1-M (8)*), each key with its job, where it stands
+  (*Console Keys on iCON P1-M (10)*), each key with its job, where it stands
   and **Clear**. **Export…** / **Import…** carry them (the *.qlcdesk* file's
   version 2; a version 1 file from an older build sets the roles only and
   leaves the console keys as they are).
@@ -817,8 +820,9 @@ a click opens its map.
 
 Each job below is kept where its kind says ([Console keys](#console-keys-this-computers-in-every-show)):
 GO, Back, STOP, the Grand Master and the console jobs -- Sub GO, Next /
-Previous Song, Tap, Blind, Edit Live: Store, Blackout, Fade and Stop, Clear
-the Selection, Cycle, Effect Speed and Effect Size -- are **this computer's**,
+Previous Song, Tap, Blind, Edit Live: Store, Record into Cue, Update Cue,
+Blackout, Fade and Stop, Clear the Selection, Cycle, Effect Speed and Effect
+Size -- are **this computer's**,
 in every show; Jump to Cue, Flash a Group, A Group's Level and Spotter
 Status are **this show's**.
 
@@ -834,6 +838,8 @@ Status are **this show's**.
 | **Blind** | The toolbar's **Blind** button: a mute in Design, the Blind view in Operate. One press on, the next off. | Bright while Blind is on. |
 | **Spotter Status ▸ N** | Nothing: a lamp only. The pad shows spotter N's state in a colour and a blink ([Spotter status on a board](#spotter-status-on-a-board)). A press only names the spotter and the state in the footer; it never holds, arms or kills. Works in Design and in Operate. | NO PHONE, SAFE, STANDBY, READY, REFUSED, FIRING, CUT or ARMED. |
 | **Edit Live: Store** | Edit Live's **Store**: the trims are kept in the cue's looks (one undo step). Nothing to store, it says so. | Ready while there are trims. |
+| **Record into Cue** | What the board's encoders turned on the layer open in the Show Tree is kept in that cue, as its own values (one undo step). Design only: in Operate it does nothing and the footer says why ([Record into a cue from a board](#record-into-a-cue-from-a-board)). | Ready while turns wait to be kept. |
+| **Update Cue (Shift+)** | The same turns kept where the cue's values come from: on a layer only carried into the cue, the cue it tracks from, so the change carries on from there. **Hold Shift and press the key.** Design only. | Ready while turns wait to be kept. |
 | **Blackout (Hold 1 s in Operate)** | Blackout on, the next one off. In Operate, **hold the key for 1 s**: the footer shows it arming. In Design one press. The hold follows the **Blackout key guard** ([A Blackout key](#a-blackout-key)). | Bright while blacked out. |
 | **Fade and Stop (Shift+) ▸ N s** | Everything fades out over N seconds and stops, as the toolbar's **Fade and stop**. **Hold Shift and press the key.** | Ready while something runs. |
 | **Clear the Selection (Shift+)** | The fixtures selected in Build are let go of. **Hold Shift and press the key.** | Ready while fixtures are selected. |
@@ -865,8 +871,8 @@ a moment, and forgotten (*… dropped*) only when the profile and the board's
 drawing both say it is a button or an encoder.
 Give it a fader on the map.
 
-**Two controls for the dangerous ones.** Fade and stop and Clear the
-selection never fire on one press: hold the board's **Shift** and press the
+**Two controls for the dangerous ones.** Fade and stop, Clear the
+selection and Update Cue never fire on one press: hold the board's **Shift** and press the
 key, as Shift+Stop. A press alone does nothing and the footer says
 *Fade and stop takes two controls: hold Shift and press …*; a Shift pressed
 and let go first does not count. A board with no Shift key (the PMJ)
@@ -874,6 +880,62 @@ cannot be given them: the list greys them out with *needs a
 Shift key*. The **APC40 mkII**'s **Shift** (bottom right, beside **Bank**) is
 its Shift; the **FaderPort 2**'s is its own. Blackout is held instead
 ([A Blackout key](#a-blackout-key)), so every board can have it.
+
+### Record into a cue from a board
+
+A board can write a cue, not only run it. In **Design**, open a layer in
+the **Show Tree** (click its row under a cue): the board's encoders (the
+Encoder bank -- the P1-M's and X-Touch's V-Pots by default) now turn **that
+layer**, and the layer's page says so: *Encoders — Intensity · cue 2.0.1
+Curtain · layer Steps*. What they turn:
+
+| Bank | Encoder | On the layer |
+|---|---|---|
+| Intensity | Intensity | its level |
+| Colour | any | steps through the colour palettes |
+| Position | Pan, Tilt | moves it (not a layer aimed at a stage target: focus a fixture for that) |
+| Beam | Zoom, Focus | its zoom and focus |
+| Gobo | Gobo | steps through the gobo palettes |
+
+Hold an encoder's push while you turn it for a fine step. The other
+encoders say *… is not turned on a cue layer from a board*.
+
+A turn is **not in the show yet**: it waits on stage over the cue, and the
+page's line says *1 change not kept: Record into Cue keeps them*. Then:
+
+- **Record into Cue** keeps it in **that cue**, as the layer's own values
+  (a layer that was only carried in becomes the cue's own). One undo step;
+  the footer says *Recorded 1 change into cue 2.0.1 Curtain*.
+- **Update Cue** (Shift + its key) keeps it **where the cue's values come
+  from**: on a layer only carried into the cue, in the cue it tracks from,
+  so the change carries on through every cue after it. On the cue's own
+  layer it is the same as Record.
+- **Drop** (on the layer's page) lets it go: the stage goes back to the cue.
+
+The changes stay with the cue they were made on. Open a layer of another
+cue and the line says *1 change on cue 2.0.1 Curtain not kept*; the
+encoders do nothing there until you record or drop them. Both keys are lit
+while there is something to keep.
+
+**Design only** ([rule 8](#the-rules-for-a-surface)). Going into Operate
+lets the turns not kept go, and the footer says so; in Operate the encoders
+are off and **Record into Cue** and **Update Cue** do nothing but say *off
+in Operate*. One tool on the rig at a time: while a pad's **Focus this cue** or
+**Quick focus** is on, the board's turns are refused and told why, and
+while the board has changes not kept, the pad's Focus this cue is refused
+until you record or drop them. An emergency stop lets the board's changes
+not kept go, and no turn lights the rig until the stop is over.
+
+On a **reusable** layer or cue, the first Record into Cue (or Update Cue)
+says where else it is used; press the same key again to change it there
+too, or **Drop**.
+
+They come on these keys the first time the board is plugged in here
+(this computer's console keys): the **iCON P1-M**'s **LOOP** and **LATCH +
+FF**, the **X-Touch**'s **RECORD** and **SHIFT + REPLACE**, the **APC mini
+mk2**'s **Scene 4** and **Shift + Scene 5**. Any other board: give them on
+its map. The P1-M's **RECORD** is half of its stop (**STOP + RECORD**), so
+it never records.
 
 ### Spotter status on a board
 
@@ -1329,10 +1391,18 @@ were made):
   nothing and the footer says *… takes two controls*). **F6** is every
   board's Blackout key, with its guard: in Operate it is **held for a
   second** (the Blackout key setting, [A Blackout key](#a-blackout-key)).
-- **The V-Pots turn the Build selection.** When the show has no Encoder
-  bank yet, the board's eight V-Pots become it (preset **iCON P1-M
-  (V-Pots)**): turn one in Design to change that attribute of the selected
-  fixtures; push and turn for a fine step, tap the push to send it home.
+- **LOOP** is **Record into Cue** and **LATCH + FF** is **Update Cue**: the
+  V-Pots' turns on the layer open in the Show Tree are kept in its cue
+  ([Record into a cue from a board](#record-into-a-cue-from-a-board)).
+  **RECORD** is not one of them: it is half of the stop (**STOP +
+  RECORD**), and a stop key never takes another job.
+  In the Timeline (**FLIP**) LOOP and FF are the transport's Cycle and
+  next marker; Record and Update are the Cues mode's.
+- **The V-Pots turn the Build selection, or the Show Tree's open layer.**
+  When the show has no Encoder bank yet, the board's eight V-Pots become it
+  (preset **iCON P1-M (V-Pots)**): turn one in Design to change that
+  attribute of the selected fixtures, or, on the Show Tree with a layer
+  open, of that layer (kept with **LOOP**); push and turn for a fine step, tap the push to send it home.
   **LATCH + BANK ▶** and **LATCH + BANK ◀** step its banks (Intensity,
   Colour, Position, Beam, Gobo); **BANK** alone pages the faders, never the
   V-Pots. The rings stay dark. In
@@ -1494,7 +1564,10 @@ to **F8** do the P1-M's jobs, and the V-Pots turn the Build selection (preset
   **Connections ▸ Devices** on its universe, as the FaderPort 2's. **SHIFT**
   lights while it is held (the app lights it, with the feedback line).
 - **GO is PLAY, Back is REW** (this computer's desk, seeded the first time it
-  is patched). **PLAY**, **STOP**, **REC**, **REW**, **FF** and **CYCLE** and
+  is patched). **RECORD** is **Record into Cue** and **SHIFT + REPLACE** is
+  **Update Cue** (in the Cues mode; in the Timeline RECORD drops a marker):
+  the V-Pots' turns on the layer open in the Show Tree are kept in its cue
+  ([Record into a cue from a board](#record-into-a-cue-from-a-board)). **PLAY**, **STOP**, **REC**, **REW**, **FF** and **CYCLE** and
   the other keys have lamps and follow [the lamp rule](#what-a-controls-light-says).
 - **The scribble strips** show the names of the groups (Cues) or tracks
   (Timeline) on the eight strips, six characters each, with the Mackie Control
@@ -1595,7 +1668,10 @@ GO, and it has no transport.
   port is listed under it, not used).
 - **This computer's jobs**: the scene column's top key, **Scene 1** (printed
   *Clip Stop*), is GO, **Scene 2** (*Solo*) is Back, **Slider 9** is the
-  Grand Master. **Left** and **Right** page the faders between **Colour**
+  Grand Master; **Scene 4** (*Rec Arm*) is **Record into Cue** and **Shift +
+  Scene 5** (*Select*) is **Update Cue**
+  ([Record into a cue from a board](#record-into-a-cue-from-a-board): the
+  turns of an encoder bank on the layer open in the Show Tree). **Left** and **Right** page the faders between **Colour**
   and **Move**, each lit when there is a page that way.
 - **The stop** takes two keys: hold **Shift** and press **Scene 8**
   (printed *Stop All Clips*). The key alone does nothing and the footer
@@ -2855,6 +2931,13 @@ their QRs.
 5. Open a show with a trigger learned on the PMJ, with an APC patched.
    *Expect:* no pad blinks at row 8, column 2 (or anywhere else the APC
    has no control for the trigger).
+6. **Record into Cue.** Open **File ▸ Control Surfaces… ▸ Boards** and
+   point at **Scene 4** and **Scene 5**. *Expect:* *Record into Cue · this
+   computer* and *Update Cue · this computer*. In Design press **Scene 4**
+   with nothing turned. *Expect:* the footer says *Record into Cue: nothing
+   to keep…*. Press **Scene 5** alone. *Expect:* the footer says it takes two
+   controls. (The turns come from an encoder bank on another board: the
+   mk2's own faders page Colour and Move in Build.)
 
 ### MaizeDMX Playback Controller
 
@@ -3101,6 +3184,23 @@ Unplug the board first if it is plugged in.
 13. **The encoders.** In Build select a fixture with a dimmer and turn
     **V-Pot 1**. *Expect:* its intensity changes; the line under the
     Workbench's title says *Intensity*.
+13a. **Record into a cue.** In Design, on the **Show Tree**, click a layer
+    row under a cue (a layer on a group with dimmers). *Expect:* the layer's
+    page has the line *Encoders — Intensity · cue … · layer …*. Turn
+    **V-Pot 1** two clicks clockwise. *Expect:* the layer's lights get
+    brighter on stage, the line adds *1 change not kept: Record into Cue
+    keeps them*, **LOOP** lights. Press **LOOP**. *Expect:* the footer says
+    *Recorded 1 change into cue …*, the layer's Dimmer row shows the new
+    level, **LOOP** goes dark; **Edit ▸ Undo** puts it back.
+13b. **Update needs LATCH.** Turn **V-Pot 1** a click, press **FF** alone.
+    *Expect:* nothing kept; the footer says *Update Cue takes two controls:
+    hold Shift and press FF*. Hold **LATCH** and press **FF**. *Expect:* the
+    footer says *Updated cue …*.
+13c. **Not in Operate.** Turn **V-Pot 1** a click, then switch to Operate.
+    *Expect:* the stage goes back to the cue and the line (back in Design)
+    says nothing waits. In Operate press **LOOP**. *Expect:* nothing changes;
+    the footer says *Record into Cue is off in Operate*. Press **STOP +
+    RECORD** together. *Expect:* the emergency stop, and no cue is recorded.
 14. **Into the Timeline.** Open the Timeline view with your show. Press
     **FLIP**. *Expect:* the chip *P1-M: Timeline · 1-8*, FLIP lit, the
     faders drive to the tracks' levels (full unless you changed them), the
@@ -3222,6 +3322,13 @@ Unplug the board first if it is plugged in.
     **PLAY** plays the Timeline and **Shift + STOP** still stops everything.
 16. Turn a V-Pot a click each way. *Expect:* its dial on the map turns the
     way it does (the ring stays dark).
+16a. **Record into a cue.** Press **TRACK** until the chip says *Cues*. In
+    Design, on the **Show Tree**, click a layer row under a cue. Turn **V-Pot
+    1** two clicks. *Expect:* the layer brighter on stage, **RECORD** lit.
+    Press **RECORD**. *Expect:* the footer says *Recorded 1 change into cue
+    …*. Turn a click again, press **REPLACE** alone. *Expect:* the footer says
+    it takes two controls. Hold **SHIFT** and press **REPLACE**. *Expect:*
+    *Updated cue …*.
 17. If anything above does nothing, open **▾ ▸ Board Log…**, press the key
     and copy the log (its **IN** lines say what the board sent) for a bug report.
 

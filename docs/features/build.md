@@ -1199,6 +1199,11 @@ of eight encoders reaches five **banks** of attributes:
 - **The ring shows the value** of the encoder's attribute on the selection
   (and follows undo and a new selection), on controllers with a ring or LED
   feedback line patched.
+- **On the Show Tree, a layer.** With a layer of a cue open in the Show
+  Tree (Design), the encoders turn that layer instead: its intensity, pan
+  and tilt, zoom and focus, and its colour and gobo palettes in steps. The
+  change waits on stage until the board's **Record into Cue** (or **Update
+  Cue**) keeps it ([Record into a cue from a board](control-surfaces.md#record-into-a-cue-from-a-board)).
 - **It turns what you picked.** A look open in the Look Editor: the turn
   sets the control the look's own page has (a Dimmer look's bar, a Colour
   look's sliders, a Pan / tilt look's position, a Beam or Gobo look's

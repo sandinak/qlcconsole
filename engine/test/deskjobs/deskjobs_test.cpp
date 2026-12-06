@@ -50,6 +50,12 @@
 #include "controlmap.h"
 #include "inputpatch.h"
 #include "qlcfile.h"
+#include "programmercontroller.h"
+#include "showtreecontroller.h"
+#include "boardcueedit.h"
+#include "encoderbank.h"
+#include "qlcpalette.h"
+#include "fixture.h"
 #include "doc.h"
 
 using D = DeskRecord;
@@ -62,12 +68,14 @@ const quint32 kSubGo = 182;     // F1
 const quint32 kBlind = 185;     // F4
 const quint32 kBlackout = 187;  // F6
 const quint32 kFadeStop = 188;  // F7 (Shift+)
-const quint32 kLoop = 214;      // a key the type gives no job
+const quint32 kFreeKey = 136;   // SOLO 1: a key the type gives no job (LOOP is Record into Cue)
 const quint32 kStop = 221;
 const quint32 kGo = 222;
 const quint32 kRecord = 223;    // the P1-M's stop chord: STOP + RECORD
 const quint32 kLatch = 206;     // the P1-M's Shift
 const quint32 kFader1 = 513;
+const quint32 kLoopKey = 214;   // LOOP: Record into Cue
+const quint32 kFastForward = 220;   // FF: Update Cue (LATCH+)
 
 quint64 controlKey(quint32 u, quint32 ch)
 {
@@ -194,7 +202,7 @@ void DeskJobs_Test::theLayoutsRolesAreTheProfiles()
     QCOMPARE(p1m.roleChannel(QStringLiteral("go")), kGo);
     QCOMPARE(p1m.roleChannel(QStringLiteral("stop")), kStop);
     QCOMPARE(p1m.roleChannel(QStringLiteral("gm")), (8u << 12) | 513u);
-    QCOMPARE(p1m.consoleRoles().size(), 8);
+    QCOMPARE(p1m.consoleRoles().size(), 10);
     bool blackout = false;
     for (const SurfaceLayout::Role &r : p1m.consoleRoles())
         blackout = blackout || (r.channel == kBlackout && r.role == QLatin1String("Blackout") && r.seed);
@@ -284,7 +292,7 @@ void DeskJobs_Test::consoleJobsAreSeededForTheBoard()
     D *desk = m_doc->deskRecord();
     const QString id = desk->identityOfUniverse(0);
     QVERIFY(!id.isEmpty());
-    QCOMPARE(desk->jobsOf(id).size(), 8);
+    QCOMPARE(desk->jobsOf(id).size(), 10);
     QString job;
     QVERIFY(desk->isDeskJobControl(0, kBlackout, &job));
     QCOMPARE(job, QStringLiteral("blackout"));
@@ -301,6 +309,137 @@ void DeskJobs_Test::consoleJobsAreSeededForTheBoard()
     QVERIFY(desk->clearJob(0, kSubGo));
     desk->seedDefaults();
     QVERIFY(!desk->isDeskJobControl(0, kSubGo));
+}
+
+void DeskJobs_Test::recordAndUpdateAreSeededOnTheirBoards()
+{
+    patchBoards(true);
+    patchMk2();
+    D *desk = m_doc->deskRecord();
+    desk->rebind();
+    QCoreApplication::processEvents();
+    QString job;
+    QVERIFY(desk->isDeskJobControl(0, kLoopKey, &job));
+    QCOMPARE(job, QStringLiteral("recordCue"));
+    QVERIFY(desk->isDeskJobControl(0, kFastForward, &job));
+    QCOMPARE(job, QStringLiteral("updateCue"));
+    // The P1-M's RECORD is half of its stop chord: never a console key.
+    QVERIFY(!desk->isDeskJobControl(0, kRecord));
+    QVERIFY(!desk->jobRefusal(0, kRecord, QStringLiteral("recordCue")).isEmpty());
+    // The X-Touch: RECORD and REPLACE.
+    QVERIFY(desk->isDeskJobControl(1, kRecord, &job));
+    QCOMPARE(job, QStringLiteral("recordCue"));
+    QVERIFY(desk->isDeskJobControl(1, 216, &job));
+    QCOMPARE(job, QStringLiteral("updateCue"));
+    // The APC mini mk2: Scene 4 and Scene 5 (Shift + Scene 5 updates).
+    QTRY_VERIFY(desk->isDeskJobControl(3, 243, &job));
+    QCOMPARE(job, QStringLiteral("recordCue"));
+    QVERIFY(desk->isDeskJobControl(3, 244, &job));
+    QCOMPARE(job, QStringLiteral("updateCue"));
+    // Update takes two controls: refused on a board with no Shift.
+    QVERIFY(CM::isGuardedJob(CM::UpdateCueTarget));
+    QVERIFY(!CM::isGuardedJob(CM::RecordCueTarget));
+    QVERIFY(CM::isConsoleJob(CM::RecordCueTarget) && CM::isConsoleJob(CM::UpdateCueTarget));
+}
+
+void DeskJobs_Test::aBoardSeededBeforeGetsRecordAndUpdateOnce()
+{
+    patchBoards();
+    D *desk = m_doc->deskRecord();
+    const QString id = desk->identityOfUniverse(0);
+    QVERIFY(desk->isDeskJobControl(0, kLoopKey));
+    // An older build's computer: the board seeded, without the two, F1 cleared by hand.
+    QVERIFY(desk->clearJob(0, kLoopKey));
+    QVERIFY(desk->clearJob(0, kFastForward));
+    QVERIFY(desk->clearJob(0, kSubGo));
+    QSettings().remove(D::settingsGroup() + QStringLiteral("/seededCueJobs"));
+    desk->seedDefaults();
+    QCoreApplication::processEvents();
+    QVERIFY2(desk->isDeskJobControl(0, kLoopKey), "a board seeded before Record into Cue never got it");
+    QVERIFY(desk->isDeskJobControl(0, kFastForward));
+    QVERIFY2(!desk->isDeskJobControl(0, kSubGo), "a key cleared by hand came back");
+    QCOMPARE(desk->jobsOf(id).size(), 9);
+    // Once: cleared again, it stays cleared.
+    QVERIFY(desk->clearJob(0, kLoopKey));
+    desk->seedDefaults();
+    QCoreApplication::processEvents();
+    QVERIFY(!desk->isDeskJobControl(0, kLoopKey));
+}
+
+void DeskJobs_Test::theRecordKeyKeepsTheBoardsTurnsInDesignOnly()
+{
+    patchBoards();
+    ControlMap *cm = m_doc->controlMap();
+    QSignalSpy blocked(cm, &ControlMap::blocked);
+    // Nothing turned: LOOP says so.
+    press(0, kLoopKey);
+    QVERIFY(!blocked.isEmpty());
+    QVERIFY2(blocked.last().at(0).toString().contains(QStringLiteral("nothing to keep")),
+             qPrintable(blocked.last().at(0).toString()));
+
+    // A dimmer in a group, a cue with a layer on it at half.
+    Fixture *fx = new Fixture(m_doc);
+    fx->setName(QStringLiteral("Par"));
+    QLCFixtureDef *def = fx->genericDimmerDef(1);
+    fx->setFixtureDefinition(def, fx->genericDimmerMode(def, 1));
+    fx->setUniverse(0);
+    fx->setAddress(0);
+    QVERIFY(m_doc->addFixture(fx));
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("Pars"));
+    g->setSize(QSize(1, 1));
+    g->assignFixture(fx->id(), QLCPoint(0, 0));
+    m_doc->addFixtureGroup(g);
+    QLCPalette *half = new QLCPalette(QLCPalette::Dimmer);
+    half->setName(QStringLiteral("Half"));
+    half->setValue(128);
+    m_doc->addPalette(half);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction(QStringLiteral("Show")), QStringLiteral("Main"));
+    const quint32 cue = st->addCue(list, -1, QStringLiteral("Curtain"));
+    ShowTree::Target t;
+    t.groups << g->id();
+    const quint32 layer = st->addLayer(cue, t);
+    ShowTree::Look look;
+    look.key = ShowTree::KeyDimmer;
+    look.palettes << half->id();
+    QVERIFY(st->setLayerLook(cue, layer, look));
+    auto level = [&]() {
+        return m_doc->palette(st->cue(cue)->layers.first().look(ShowTree::KeyDimmer)->palettes.first())->value().toInt();
+    };
+
+    BoardCueEdit *e = m_doc->programmer()->boardCueEdit();
+    e->setOpenLayer(cue, t);
+    QVERIFY(e->turn(EncoderBank::IntensityBank, 0, 2, false));
+    QCOMPARE(cm->lamp(*cm->deskJobOn(0, kLoopKey)), CM::LampStandby);     // lit: a press would keep
+    // FF alone: two controls, nothing kept.
+    press(0, kFastForward);
+    QVERIFY2(blocked.last().at(0).toString().contains(QStringLiteral("two controls")),
+             qPrintable(blocked.last().at(0).toString()));
+    QCOMPARE(level(), 128);
+    // LOOP: recorded into the cue, its own.
+    press(0, kLoopKey);
+    QCOMPARE(level(), 128 + 2 * qRound(BoardCueEdit::levelStep(false)));
+    QVERIFY(!e->hasPending());
+    QCOMPARE(cm->lamp(*cm->deskJobOn(0, kLoopKey)), CM::LampOff);
+    // LATCH + FF: updated.
+    QVERIFY(e->turn(EncoderBank::IntensityBank, 0, 1, false));
+    send(0, kLatch, 127);
+    press(0, kFastForward);
+    send(0, kLatch, 0);
+    QCOMPARE(level(), 128 + 3 * qRound(BoardCueEdit::levelStep(false)));
+
+    // Operate: nothing pending survives the switch, and both keys refuse, said.
+    QVERIFY(e->turn(EncoderBank::IntensityBank, 0, 1, false));
+    m_doc->setMode(Doc::Operate);
+    QCoreApplication::processEvents();
+    QVERIFY(!e->hasPending());
+    QTest::qWait(1100);         // the footer says a held control once a second
+    press(0, kLoopKey);
+    QVERIFY2(blocked.last().at(0).toString().contains(QStringLiteral("off in Operate")),
+             qPrintable(blocked.last().at(0).toString()));
+    QCOMPARE(level(), 128 + 3 * qRound(BoardCueEdit::levelStep(false)));
+    m_doc->setMode(Doc::Design);
 }
 
 /* F6 is Blackout on this computer: in this show, after File ▸ New and in
@@ -439,14 +578,14 @@ void DeskJobs_Test::anOldShowsOtherJobIsBlocked()
 void DeskJobs_Test::anOldShowsJobWorksWhereTheComputerHasNone()
 {
     patchBoards();
-    QVERIFY(!m_doc->deskRecord()->isDeskJobControl(0, kLoop));
+    QVERIFY(!m_doc->deskRecord()->isDeskJobControl(0, kFreeKey));
     ControlMap *cm = m_doc->controlMap();
-    cm->setBinding(CM::Binding(0, kLoop, CM::job(CM::BlindTarget)));
+    cm->setBinding(CM::Binding(0, kFreeKey, CM::job(CM::BlindTarget)));
     QCoreApplication::processEvents();
     InputOutputMap *iom = m_doc->inputOutputMap();
-    press(0, kLoop);
+    press(0, kFreeKey);
     QVERIFY(iom->outputInhibited());
-    press(0, kLoop);
+    press(0, kFreeKey);
     QVERIFY(!iom->outputInhibited());
 }
 
@@ -463,7 +602,7 @@ void DeskJobs_Test::aConsoleJobSkipsShowListeners()
     send(0, kBlackout, 127);
     send(0, kBlackout, 0);
     QCOMPARE(heard.count(), 0);
-    send(0, kLoop, 127);
+    send(0, kFreeKey, 127);
     QCOMPARE(heard.count(), 1);
 }
 
@@ -476,17 +615,17 @@ void DeskJobs_Test::aConsoleJobIsRefusedOnARoleShiftOrStopChord()
     QVERIFY(!desk->jobRefusal(0, kLatch, QStringLiteral("blind")).isEmpty());        // the Shift
     QVERIFY(!desk->jobRefusal(0, kRecord, QStringLiteral("blind")).isEmpty());       // the stop chord
     QVERIFY(!desk->jobRefusal(0, kFader1, QStringLiteral("blackout")).isEmpty());    // a key's job on a fader
-    QVERIFY(!desk->jobRefusal(0, kLoop, QStringLiteral("effectSize")).isEmpty());    // a fader's on a key
+    QVERIFY(!desk->jobRefusal(0, kFreeKey, QStringLiteral("effectSize")).isEmpty());    // a fader's on a key
     QVERIFY(!desk->jobRefusal(CM::KeyboardUniverse, 5, QStringLiteral("blind")).isEmpty());
-    QVERIFY(desk->jobRefusal(0, kLoop, QStringLiteral("blind")).isEmpty());
+    QVERIFY(desk->jobRefusal(0, kFreeKey, QStringLiteral("blind")).isEmpty());
     QVERIFY(desk->jobRefusal(0, kFader1, QStringLiteral("effectSize")).isEmpty());
     // A hazard key: never taken.
-    QVERIFY(desk->assignRole(D::HazardKill, 0, kLoop));
-    QVERIFY(!desk->jobRefusal(0, kLoop, QStringLiteral("blind")).isEmpty());
+    QVERIFY(desk->assignRole(D::HazardKill, 0, kFreeKey));
+    QVERIFY(!desk->jobRefusal(0, kFreeKey, QStringLiteral("blind")).isEmpty());
     QString why;
-    QVERIFY(!desk->setJob(0, kLoop, QStringLiteral("blind"), &why));
+    QVERIFY(!desk->setJob(0, kFreeKey, QStringLiteral("blind"), &why));
     QVERIFY(!why.isEmpty());
-    QVERIFY(!desk->isDeskJobControl(0, kLoop));
+    QVERIFY(!desk->isDeskJobControl(0, kFreeKey));
 }
 
 /* An old show's emergency stop on a console job's key keeps the key: the
@@ -749,7 +888,7 @@ void DeskJobs_Test::noConsoleKeyIsLiveUntilTheFirstShowIsReady()
     DeskRecord::setHoldAtStart(false);
     patchBoards();
     D *desk = m_doc->deskRecord();
-    QCOMPARE(desk->jobs().size(), 8);           // seeded ...
+    QCOMPARE(desk->jobs().size(), 10);           // seeded ...
     QVERIFY(!desk->isDeskJobControl(0, kBlackout));     // ... but held
     press(0, kBlackout);
     QVERIFY(!m_doc->inputOutputMap()->blackout());
@@ -807,7 +946,7 @@ void DeskJobs_Test::aBoardPluggedInDuringTheShowGetsItsKeysInDesign()
     QVERIFY(desk->jobs().isEmpty());
     QVERIFY(!desk->isDeskJobControl(0, kBlackout));
     m_doc->setMode(Doc::Design);
-    QTRY_COMPARE(desk->jobs().size(), 8);
+    QTRY_COMPARE(desk->jobs().size(), 10);
     QVERIFY(desk->isDeskJobControl(0, kBlackout));
 }
 
@@ -818,12 +957,12 @@ void DeskJobs_Test::changingConsoleJobsNeedsThePin()
     QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("1234")));
     QVERIFY(desk->isLocked());
     QString why;
-    QVERIFY(!desk->setJob(0, kLoop, QStringLiteral("blind"), &why));
+    QVERIFY(!desk->setJob(0, kFreeKey, QStringLiteral("blind"), &why));
     QVERIFY(!desk->clearJob(0, kBlackout));
     QVERIFY(desk->isDeskJobControl(0, kBlackout));
     QVERIFY(desk->unlock(QStringLiteral("1234")));
-    QVERIFY(desk->setJob(0, kLoop, QStringLiteral("blind"), &why));
-    QVERIFY(!desk->clearJob(0, kLoop));        // the next change asks again
+    QVERIFY(desk->setJob(0, kFreeKey, QStringLiteral("blind"), &why));
+    QVERIFY(!desk->clearJob(0, kFreeKey));        // the next change asks again
 }
 
 /*****************************************************************************
@@ -835,7 +974,7 @@ void DeskJobs_Test::exportImportCarriesJobs()
     patchBoards();
     D *desk = m_doc->deskRecord();
     const QList<D::Job> was = desk->jobs();
-    QCOMPARE(was.size(), 8);
+    QCOMPARE(was.size(), 10);
     QTemporaryDir dir;
     const QString file = dir.filePath("desk.qlcdesk");
     QString error;
@@ -988,11 +1127,11 @@ void DeskJobs_Test::undoingAMoveKeepsLaterConsoleKeys()
     QCoreApplication::processEvents();
     QCOMPARE(desk->moveShowJobs(), 1);
     QString why;
-    QVERIFY2(desk->setJob(0, kLoop, QStringLiteral("blind"), &why), qPrintable(why));
+    QVERIFY2(desk->setJob(0, kFreeKey, QStringLiteral("blind"), &why), qPrintable(why));
     QVERIFY(desk->undoMove());
     QVERIFY(!desk->isDeskJobControl(0, kBlackout));
     QVERIFY(cm->binding(CM::job(CM::BlackoutTarget)) != nullptr);
-    QVERIFY2(desk->isDeskJobControl(0, kLoop), "Undo of the Move took a console key given after it");
+    QVERIFY2(desk->isDeskJobControl(0, kFreeKey), "Undo of the Move took a console key given after it");
     QCOMPARE(desk->jobs().size(), 1);
 }
 
@@ -1007,7 +1146,7 @@ void DeskJobs_Test::neverForThisShowIsKeptByThisComputer()
     // In this computer's settings, beside the desk; the roles and jobs untouched by it.
     patchBoards();
     QVERIFY(D::neverOfferFor(show));
-    QCOMPARE(m_doc->deskRecord()->jobs().size(), 8);
+    QCOMPARE(m_doc->deskRecord()->jobs().size(), 10);
     D::setNeverOfferFor(show, false);
     QVERIFY(!D::neverOfferFor(show));
 }
@@ -1019,7 +1158,7 @@ void DeskJobs_Test::reviewSaysEachBoardsJobs()
     QStringList lines = m_doc->deskRecord()->reviewLines();
     bool live = false;
     for (const QString &l : lines)
-        live = live || l.contains(QStringLiteral("8 console jobs, all live"));
+        live = live || l.contains(QStringLiteral("10 console jobs, all live"));
     QVERIFY2(live, qPrintable(lines.join('\n')));
     // Its board unpatched from this show: said, not silent.
     QVERIFY(m_doc->inputOutputMap()->setInputPatch(0, KInputNone, QString(), QLCIOPlugin::invalidLine()));
@@ -1027,7 +1166,7 @@ void DeskJobs_Test::reviewSaysEachBoardsJobs()
     lines = m_doc->deskRecord()->reviewLines();
     bool off = false;
     for (const QString &l : lines)
-        off = off || (l.contains(QStringLiteral("8 console jobs")) && l.contains(QStringLiteral("not")));
+        off = off || (l.contains(QStringLiteral("10 console jobs")) && l.contains(QStringLiteral("not")));
     QVERIFY2(off, qPrintable(lines.join('\n')));
 }
 

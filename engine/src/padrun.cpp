@@ -39,6 +39,7 @@
 #include "chaser.h"
 #include "function.h"
 #include "padrun.h"
+#include "boardcueedit.h"
 #include "doc.h"
 
 PadRun::PadRun(Doc *doc, ProgrammerController *pc, QObject *parent)
@@ -792,6 +793,7 @@ void PadRun::stopStruck()
             m_pc->focusSession()->stopForEmergency();
         if (m_pc->refineSession()->isActive())
             m_pc->refineSession()->stop();
+        m_pc->boardCueEdit()->endForStop();         // a board's turns too
         m_endingForStop = false;
     }
     sync();

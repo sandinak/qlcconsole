@@ -39,6 +39,9 @@
 #include "qlcfixturehead.h"
 #include "qlccapability.h"
 #include "refinesession.h"
+#include "boardcueedit.h"
+#include "outputrulekeeper.h"
+#include "encoderbank.h"
 #include "focussession.h"
 #include "fixturegroup.h"
 #include "stagetarget.h"
@@ -2339,4 +2342,256 @@ void RefineSession_Test::outputStaysInTheUniverse()
         QVERIFY(it.key().second < UNIVERSE_SIZE);
     QVERIFY(!w.contains(qMakePair(0, UNIVERSE_SIZE)));
     r->stop();
+}
+
+/*****************************************************************************
+ * A board writes into a cue (BoardCueEdit)
+ *****************************************************************************/
+
+namespace
+{
+Target groupTarget(quint32 group)
+{
+    Target t;
+    t.groups << group;
+    return t;
+}
+}
+
+void RefineSession_Test::aBoardRecordsItsTurnsIntoTheCue()
+{
+    ShowTreeController *st = m_doc->showTree();
+    BoardCueEdit *e = m_doc->programmer()->boardCueEdit();
+    QSignalSpy said(e, &BoardCueEdit::said);
+    // No layer open: the turn is refused, and says how.
+    QVERIFY(!e->turn(EncoderBank::IntensityBank, 0, 3, false));
+    QVERIFY2(said.last().at(0).toString().contains("Open a layer"), qPrintable(said.last().at(0).toString()));
+    QString why;
+    QVERIFY(!e->record(&why));
+    QVERIFY2(why.contains("nothing to keep"), qPrintable(why));
+
+    QVERIFY(st->setLayerLook(m_cue, m_layer, lookOf(KeyDimmer, { addDimmerPalette(m_doc, "Half", 128) })));
+    e->setOpenLayer(m_cue, groupTarget(m_group));
+    QVERIFY2(e->line().contains("layer AT spots"), qPrintable(e->line()));
+    // Four detents up: pending on stage (the rig), the show untouched.
+    QVERIFY(e->turn(EncoderBank::IntensityBank, 0, 4, false));
+    QVERIFY(e->hasPending());
+    QCOMPARE(e->pendingCue(), m_cue);
+    const int want = 128 + qRound(4 * BoardCueEdit::levelStep(false));
+    QCOMPARE(int(e->session()->pendingWrites().value(chAt(m_doc, m_spots.at(0), 4))), want);
+    QCOMPARE(m_doc->palette(st->cue(m_cue)->layers.first().look(KeyDimmer)->palettes.first())->value().toInt(), 128);
+    QVERIFY2(e->line().contains("1 change not kept"), qPrintable(e->line()));
+    // Pan one degree too; a slot it cannot turn says so.
+    QVERIFY(e->turn(EncoderBank::PositionBank, 0, 1, false));
+    QVERIFY(!e->turn(EncoderBank::BeamBank, 2, 1, false));
+    QVERIFY2(said.last().at(0).toString().contains("Iris is not turned"), qPrintable(said.last().at(0).toString()));
+
+    // Record into Cue: the cue's own look, one undo step.
+    QVERIFY2(e->record(&why), qPrintable(why));
+    QVERIFY2(said.last().at(0).toString().startsWith("Recorded"), qPrintable(said.last().at(0).toString()));
+    QVERIFY(!e->hasPending());
+    const Layer &l = st->cue(m_cue)->layers.first();
+    QCOMPARE(m_doc->palette(l.look(KeyDimmer)->palettes.first())->value().toInt(), want);
+    QCOMPARE(m_doc->palette(l.look(KeyPosition)->palettes.first())->values(), QVariantList({ 271, 135 }));
+    QVERIFY(st->undo());
+    QCOMPARE(m_doc->palette(st->cue(m_cue)->layers.first().look(KeyDimmer)->palettes.first())->value().toInt(), 128);
+    QCOMPARE(st->cue(m_cue)->layers.first().look(KeyPosition)->palettes, QList<quint32>({ m_position }));
+    e->drop();
+}
+
+void RefineSession_Test::aBoardUpdatesWhereTheCueTracksFrom()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->listOfCue(m_cue)->id;
+    const quint32 cue2 = st->addCue(list, 0, "Verse");     // tracks AT spots in from cue 1
+    QVERIFY(st->cue(cue2)->layers.isEmpty());
+    BoardCueEdit *e = m_doc->programmer()->boardCueEdit();
+    QSignalSpy said(e, &BoardCueEdit::said);
+    e->setOpenLayer(cue2, groupTarget(m_group));
+    QVERIFY(e->turn(EncoderBank::PositionBank, 1, 2, false));
+    QString why;
+    QVERIFY2(e->update(&why), qPrintable(why));
+    QVERIFY2(said.last().at(0).toString().contains("where they track from"), qPrintable(said.last().at(0).toString()));
+    QVERIFY(st->cue(cue2)->layers.isEmpty());               // still only carried in
+    QCOMPARE(m_doc->palette(st->cue(m_cue)->layers.first().look(KeyPosition)->palettes.first())->values(),
+             QVariantList({ 270, 137 }));
+    // Record makes it this cue's own; cue 1 as it is.
+    QVERIFY(e->turn(EncoderBank::PositionBank, 0, 3, false));
+    QVERIFY2(e->record(&why), qPrintable(why));
+    QCOMPARE(st->cue(cue2)->layers.size(), 1);
+    QCOMPARE(m_doc->palette(st->cue(cue2)->layers.first().look(KeyPosition)->palettes.first())->values(),
+             QVariantList({ 273, 137 }));
+    QCOMPARE(m_doc->palette(st->cue(m_cue)->layers.first().look(KeyPosition)->palettes.first())->values(),
+             QVariantList({ 270, 137 }));
+    e->drop();
+}
+
+/* E9: the emergency stop lets a board's turns not kept go, and no turn
+   lights the rig until the stop is over. */
+void RefineSession_Test::aBoardsTurnsEndWithTheEmergencyStop()
+{
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(st->setLayerLook(m_cue, m_layer, lookOf(KeyDimmer, { addDimmerPalette(m_doc, "Half", 128) })));
+    BoardCueEdit *e = m_doc->programmer()->boardCueEdit();
+    QSignalSpy said(e, &BoardCueEdit::said);
+    e->setOpenLayer(m_cue, groupTarget(m_group));
+    QVERIFY(e->turn(EncoderBank::IntensityBank, 0, 4, false));
+    QVERIFY(e->hasPending());
+    m_doc->outputRuleKeeper()->emergencyStop();
+    QTRY_VERIFY(!e->hasPending());
+    QVERIFY(!e->session()->isActive());
+    QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
+    QVERIFY(!e->turn(EncoderBank::IntensityBank, 0, 4, false));
+    QVERIFY2(said.last().at(0).toString().contains("emergency stop"), qPrintable(said.last().at(0).toString()));
+    QVERIFY(!e->session()->isActive());
+    QVERIFY(e->session()->pendingWrites().isEmpty());
+    QCOMPARE(m_doc->palette(st->cue(m_cue)->layers.first().look(KeyDimmer)->palettes.first())->value().toInt(), 128);
+}
+
+/* The cue's layers change under an open session (a layer added after a
+   Record, a keep undone): the next turn finds the layer, not "can't be
+   turned". */
+void RefineSession_Test::aBoardFollowsALayerAddedOrUndone()
+{
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(st->setLayerLook(m_cue, m_layer, lookOf(KeyDimmer, { addDimmerPalette(m_doc, "Half", 128) })));
+    BoardCueEdit *e = m_doc->programmer()->boardCueEdit();
+    QSignalSpy said(e, &BoardCueEdit::said);
+    e->setOpenLayer(m_cue, groupTarget(m_group));
+    QVERIFY(e->turn(EncoderBank::IntensityBank, 0, 2, false));
+    QString why;
+    QVERIFY2(e->record(&why), qPrintable(why));
+    QVERIFY(e->session()->isActive());          // stays on the open layer
+
+    // A layer added to the cue, on one spot of its own, and opened.
+    FixtureGroup *solo = new FixtureGroup(m_doc);
+    solo->setName("Solo");
+    m_doc->addFixtureGroup(solo);
+    solo->assignFixture(m_spots.at(0));
+    const quint32 l2 = st->addLayer(m_cue, groupTarget(solo->id()));
+    QVERIFY(st->setLayerLook(m_cue, l2, lookOf(KeyDimmer, { addDimmerPalette(m_doc, "Low", 40) })));
+    e->setOpenLayer(m_cue, groupTarget(solo->id()));
+    QVERIFY2(e->turn(EncoderBank::IntensityBank, 0, 2, false), qPrintable(said.isEmpty() ? QString() : said.last().at(0).toString()));
+    QVERIFY(e->hasPending());
+    QVERIFY2(e->record(&why), qPrintable(why));
+
+    // A layer only carried into the next cue, recorded there (now its own),
+    // then the record undone: the next turn finds the carried-in layer.
+    const quint32 cue2 = st->addCue(st->listOfCue(m_cue)->id, 0, "Verse");
+    QVERIFY(st->cue(cue2)->layers.isEmpty());
+    e->setOpenLayer(cue2, groupTarget(m_group));
+    QVERIFY(e->turn(EncoderBank::IntensityBank, 0, 2, false));
+    QVERIFY2(e->record(&why), qPrintable(why));
+    QVERIFY(!st->cue(cue2)->layers.isEmpty());
+    QVERIFY(st->undo());
+    QVERIFY(st->cue(cue2)->layers.isEmpty());
+    QVERIFY2(e->turn(EncoderBank::IntensityBank, 0, 2, false), qPrintable(said.isEmpty() ? QString() : said.last().at(0).toString()));
+    QVERIFY(e->hasPending());
+    e->drop();
+}
+
+/* A reusable layer: the board's first Record says where else it is used
+   and names its own key (not the pad's A); the same key again keeps it. */
+void RefineSession_Test::aBoardAsksAgainOnAReusableLayer()
+{
+    ShowTreeController *st = m_doc->showTree();
+    QString why;
+    const quint32 reusable = st->makeLayerReusable(m_cue, m_layer, "Specials", &why);
+    QVERIFY2(reusable != invalidId(), qPrintable(why));
+    const quint32 list = st->listOfCue(m_cue)->id;
+    const quint32 cue2 = st->addCue(list, 0, "Verse");
+    QVERIFY(st->insertReusableLayer(cue2, reusable) != invalidId());
+
+    BoardCueEdit *e = m_doc->programmer()->boardCueEdit();
+    e->setOpenLayer(m_cue, groupTarget(m_group));
+    QVERIFY(e->turn(EncoderBank::PositionBank, 0, 3, false));
+    why.clear();
+    QVERIFY(!e->record(&why));
+    QVERIFY2(why.contains("reusable") && why.contains("Press Record into Cue again"), qPrintable(why));
+    QVERIFY2(!why.contains("{A}") && !why.contains(" A "), qPrintable(why));
+    QVERIFY(e->hasPending());
+    QCOMPARE(m_doc->palette(st->cue(m_cue)->layers.first().look(KeyPosition)->palettes.first())->values(),
+             QVariantList({ 270, 135 }));
+    QVERIFY2(e->record(&why), qPrintable(why));
+    QVERIFY(!e->hasPending());
+    QCOMPARE(m_doc->palette(st->cue(m_cue)->layers.first().look(KeyPosition)->palettes.first())->values(),
+             QVariantList({ 273, 135 }));
+}
+
+void RefineSession_Test::aBoardNeverEditsInOperate()
+{
+    BoardCueEdit *e = m_doc->programmer()->boardCueEdit();
+    QSignalSpy said(e, &BoardCueEdit::said);
+    e->setOpenLayer(m_cue, groupTarget(m_group));
+    QVERIFY(e->turn(EncoderBank::PositionBank, 0, 2, false));
+    QVERIFY(e->hasPending());
+    m_doc->setMode(Doc::Operate);
+    // Let go, said: nothing of it reaches the stage during the show.
+    QVERIFY(!e->hasPending());
+    QVERIFY(!e->session()->isActive());
+    QVERIFY(e->session()->pendingWrites().isEmpty());
+    QVERIFY2(said.last().at(0).toString().startsWith("Operate: 1 change"), qPrintable(said.last().at(0).toString()));
+    QVERIFY(!e->turn(EncoderBank::PositionBank, 0, 2, false));
+    QVERIFY2(said.last().at(0).toString().contains("off in Operate"), qPrintable(said.last().at(0).toString()));
+    QString why;
+    QVERIFY(!e->record(&why));
+    QVERIFY2(why.contains("off in Operate"), qPrintable(why));
+    QVERIFY(!e->update(&why));
+    QVERIFY2(why.contains("off in Operate"), qPrintable(why));
+    QCOMPARE(m_doc->showTree()->cue(m_cue)->layers.first().look(KeyPosition)->palettes, QList<quint32>({ m_position }));
+    m_doc->setMode(Doc::Design);
+    QVERIFY(e->turn(EncoderBank::PositionBank, 0, 2, false));
+    e->drop();
+}
+
+void RefineSession_Test::aBoardAndThePadNeverShareUnkeptWork()
+{
+    BoardCueEdit *e = m_doc->programmer()->boardCueEdit();
+    RefineSession *pad = m_doc->programmer()->refineSession();
+    e->setOpenLayer(m_cue, groupTarget(m_group));
+    QVERIFY(e->turn(EncoderBank::PositionBank, 0, 2, false));
+    QString why;
+    QVERIFY(!pad->start(m_cue, invalidId(), &why));
+    QVERIFY2(why.contains("A board has 1 change on cue"), qPrintable(why));
+    e->drop();
+    QVERIFY(pad->start(m_cue, invalidId(), &why));
+    QSignalSpy said(e, &BoardCueEdit::said);
+    QVERIFY(!e->turn(EncoderBank::PositionBank, 0, 2, false));
+    QVERIFY2(said.last().at(0).toString().contains("The pad is focusing cue"), qPrintable(said.last().at(0).toString()));
+    QVERIFY(!e->hasPending());
+    pad->stop();
+    QVERIFY(e->turn(EncoderBank::PositionBank, 0, 2, false));
+    e->drop();
+}
+
+void RefineSession_Test::aBoardsChangesStayWithTheirCue()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->listOfCue(m_cue)->id;
+    const quint32 cue2 = st->addCue(list, 0, "Verse");
+    BoardCueEdit *e = m_doc->programmer()->boardCueEdit();
+    QSignalSpy said(e, &BoardCueEdit::said);
+    e->setOpenLayer(m_cue, groupTarget(m_group));
+    QVERIFY(e->turn(EncoderBank::PositionBank, 0, 2, false));
+    QVERIFY(!e->session()->pendingWrites().isEmpty());
+    // Another cue's layer opened: the changes wait on theirs, said on the line and at a turn.
+    e->setOpenLayer(cue2, groupTarget(m_group));
+    QCOMPARE(e->pendingCue(), m_cue);
+    QVERIFY2(e->line().contains("not kept · Record into Cue keeps them there"), qPrintable(e->line()));
+    QVERIFY(!e->turn(EncoderBank::PositionBank, 0, 2, false));
+    QVERIFY2(said.last().at(0).toString().contains("not kept"), qPrintable(said.last().at(0).toString()));
+    // Record keeps them in the cue they were made on.
+    QString why;
+    QVERIFY2(e->record(&why), qPrintable(why));
+    QCOMPARE(m_doc->palette(st->cue(m_cue)->layers.first().look(KeyPosition)->palettes.first())->values(),
+             QVariantList({ 272, 135 }));
+    QVERIFY(st->cue(cue2)->layers.isEmpty());
+    // Drop: the stage back to the cue, nothing kept.
+    QVERIFY(e->turn(EncoderBank::PositionBank, 0, 2, false));
+    QVERIFY(e->hasPending());
+    e->drop();
+    QVERIFY(!e->hasPending());
+    QVERIFY(e->session()->pendingWrites().isEmpty());
+    QVERIFY2(said.last().at(0).toString().startsWith("Dropped 1 change"), qPrintable(said.last().at(0).toString()));
+    QVERIFY(st->cue(cue2)->layers.isEmpty());
 }

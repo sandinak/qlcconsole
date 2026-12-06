@@ -30,6 +30,7 @@ class ShowTreeView_Test final : public QObject
     Q_OBJECT
 
 private slots:
+    void theLayerPageSaysWhatTheBoardsEncodersTurn();
     void init();
     void cleanup();
 

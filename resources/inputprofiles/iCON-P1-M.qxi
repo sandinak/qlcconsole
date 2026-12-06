@@ -404,6 +404,7 @@
   <Name>Loop</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>RecordCue</Role>
  </Channel>
  <Channel Number="219">
   <Name>Rewind</Name>
@@ -415,6 +416,7 @@
   <Name>Fast Forward</Name>
   <Type>Button</Type>
   <Feedback LowerValue="0" UpperValue="127"/>
+  <Role>UpdateCue</Role>
  </Channel>
  <Channel Number="221">
   <Name>Stop</Name>

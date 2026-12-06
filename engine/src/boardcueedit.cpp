@@ -1,0 +1,357 @@
+/*
+  Q Light Controller Plus
+  boardcueedit.cpp
+
+  Copyright (C) Branson Matheson
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+#include "boardcueedit.h"
+#include "showtreecontroller.h"
+#include "refinesession.h"
+#include "encoderbank.h"
+#include "outputrulekeeper.h"
+#include "doc.h"
+
+using namespace ShowTree;
+
+BoardCueEdit::BoardCueEdit(Doc *doc, QObject *parent)
+    : QObject(parent)
+    , m_doc(doc)
+    , m_openCue(invalidId())
+{
+    /* Into Operate the pending changes go (rule 8: a surface never edits
+       while the show runs). Connected before the session is made, so it
+       runs before the session's own mode handler: the session never sends
+       them to a cue that is running ("quiet Refine" is the pad's, Q130). */
+    if (m_doc != nullptr)
+    {
+        connect(m_doc, &Doc::modeChanged, this, [this](Doc::Mode mode) {
+            if (mode != Doc::Operate || m_session == nullptr || !m_session->isActive())
+                return;
+            const int n = pendingCount();
+            const QString cue = cueText(m_session->cueId());
+            m_session->stop();
+            if (n > 0)
+                say(tr("Operate: %1 on cue %2 not recorded let go (a board edits in Design only).")
+                        .arg(changes(n), cue));
+            emit changed();
+        });
+        connect(m_doc, &Doc::clearing, this, [this]() {
+            if (m_session != nullptr)
+                m_session->stop();
+            m_openCue = invalidId();
+            m_openTarget = Target();
+        });
+    }
+    m_session = new RefineSession(doc, this);
+    // A board's edit: no blink, no dimming of the rest, no voice.
+    m_session->setFlashEnabled(false);
+    m_session->setLightsFeedback(false);
+    connect(m_session, &RefineSession::announce, this, [this](const QString &text, int) {
+        if (!m_quiet && m_doc != nullptr && m_doc->mode() == Doc::Design)
+            say(text);
+    });
+    connect(m_session, &RefineSession::changed, this, &BoardCueEdit::changed);
+    connect(m_session, &RefineSession::stopped, this, &BoardCueEdit::changed);
+}
+
+BoardCueEdit::~BoardCueEdit()
+{
+}
+
+QString BoardCueEdit::changes(int n)
+{
+    return n == 1 ? tr("1 change") : tr("%1 changes").arg(n);
+}
+
+void BoardCueEdit::say(const QString &text)
+{
+    if (!text.isEmpty())
+        emit said(text);
+}
+
+QString BoardCueEdit::cueText(quint32 cueId) const
+{
+    ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
+    const CueList *list = st != nullptr ? st->listOfCue(cueId) : nullptr;
+    if (list == nullptr)
+        return QString();
+    return st->cueLabel(*list, list->indexOf(cueId));
+}
+
+void BoardCueEdit::setOpenLayer(quint32 cueId, const Target &target)
+{
+    if (cueId == m_openCue && target == m_openTarget)
+        return;
+    m_openCue = cueId;
+    m_openTarget = target;
+    /* Another cue, nothing pending: the session lets go (the next turn
+       starts it there). Pending changes stay with their cue. */
+    if (m_session->isActive() && !m_session->hasPending() && m_session->cueId() != cueId)
+        m_session->stop();
+    emit changed();
+}
+
+bool BoardCueEdit::begin(QString *why)
+{
+    auto refuse = [why](const QString &text) {
+        if (why != nullptr)
+            *why = text;
+        return false;
+    };
+    ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
+    if (st == nullptr)
+        return false;
+    if (m_doc->mode() == Doc::Operate)
+        return refuse(tr("Encoders are off in Operate -- switch to Design to edit."));
+    /* E9: while the emergency stop holds the show, no turn puts light back
+       on the rig (the session's overrides would). */
+    if (const OutputRuleKeeper *keeper = m_doc->outputRuleKeeper())
+        if (keeper->emergencyStopped())
+            return refuse(tr("The emergency stop holds the show: a board turns nothing until it is over."));
+    if (m_openCue == invalidId() || st->cue(m_openCue) == nullptr || m_openTarget.isEmpty())
+        return refuse(tr("Open a layer of a cue in the Show Tree to turn it from the board."));
+    /* A pad's Focus this cue or Quick focus at work: one tool on the rig at
+       a time, asked at every turn (the pad may have started since). */
+    {
+        QString busy;
+        if (m_startGuard && !m_startGuard(&busy))
+            return refuse(busy);
+    }
+    if (m_session->isActive() && m_session->cueId() != m_openCue)
+    {
+        if (m_session->hasPending())
+            return refuse(tr("Cue %1 has %2 not kept: Record into Cue keeps them there, Drop lets them go.")
+                              .arg(cueText(m_session->cueId()), changes(m_session->pendingCount())));
+        m_session->stop();
+    }
+    if (!m_session->isActive())
+    {
+        QString no;
+        m_quiet = true;
+        const bool ok = m_session->start(m_openCue, invalidId(), &no);
+        m_quiet = false;
+        if (!ok)
+            return refuse(no.isEmpty() ? tr("This cue has no layer on fixtures to turn.") : no);
+    }
+    quint32 id = m_session->layerIdFor(m_openTarget);
+    /* The cue's layers changed since the session started (a layer added,
+       a keep undone): with nothing pending, start it again on the cue as
+       it is now. */
+    if (id == invalidId() && !m_session->hasPending())
+    {
+        m_session->stop();
+        QString no;
+        m_quiet = true;
+        const bool ok = m_session->start(m_openCue, invalidId(), &no);
+        m_quiet = false;
+        if (!ok)
+            return refuse(no.isEmpty() ? tr("This cue has no layer on fixtures to turn.") : no);
+        id = m_session->layerIdFor(m_openTarget);
+    }
+    const int at = m_session->layers().indexOf(id);
+    if (id == invalidId() || at < 0)
+        return refuse(tr("%1 can't be turned from a board: only a cue's layers on fixtures can "
+                         "(not a sub-layer, not a whole function).").arg(st->targetLabel(m_openTarget)));
+    if (m_session->layerIndex() != at)
+        m_session->setLayerIndex(at);
+    if (m_session->scope() != RefineSession::LayerScope)
+        m_session->setScope(RefineSession::LayerScope);
+    return true;
+}
+
+bool BoardCueEdit::turn(int bank, int slot, int detents, bool fine)
+{
+    if (detents == 0)
+        return false;
+    QString why;
+    if (!begin(&why))
+    {
+        say(why);
+        emit changed();
+        return false;
+    }
+    const float d = float(detents);
+    bool ok = false;
+    auto notHere = [this, bank, slot]() {
+        say(tr("%1 is not turned on a cue layer from a board: Intensity, Pan, Tilt, Zoom, Focus, "
+               "and the colour and gobo palettes are.").arg(EncoderBank::slotName(bank, slot)));
+        return false;
+    };
+    auto steps = [this, detents](RefineSession::Page page) {
+        m_session->setPage(page);
+        const int n = qBound(-8, detents, 8);
+        bool any = false;
+        for (int i = 0; i < qAbs(n); ++i)
+            any = m_session->stepPalette(n > 0 ? 1 : -1) || any;
+        return any;
+    };
+    switch (bank)
+    {
+        case EncoderBank::IntensityBank:
+            ok = slot == 0 ? m_session->nudgeLevel(d * levelStep(fine)) : notHere();
+            break;
+        case EncoderBank::ColourBank:
+            ok = steps(RefineSession::ColourPage);
+            break;
+        case EncoderBank::PositionBank:
+            if (slot == 0)
+                ok = m_session->nudgePosition(d * degreeStep(fine), 0.0f);
+            else if (slot == 1)
+                ok = m_session->nudgePosition(0.0f, d * degreeStep(fine));
+            else
+                ok = notHere();
+            break;
+        case EncoderBank::BeamBank:
+            if (slot == 0)
+                ok = m_session->nudgeZoom(d * degreeStep(fine));
+            else if (slot == 1)
+                ok = m_session->nudgeFocus(detents * focusStep(fine));
+            else
+                ok = notHere();
+            break;
+        case EncoderBank::GoboBank:
+            ok = slot == 0 ? steps(RefineSession::GoboPage) : notHere();
+            break;
+        default:
+            break;
+    }
+    emit changed();
+    return ok;
+}
+
+bool BoardCueEdit::keep(bool atSource, QString *why)
+{
+    const QString what = atSource ? tr("Update Cue") : tr("Record into Cue");
+    auto refuse = [why](const QString &text) {
+        if (why != nullptr)
+            *why = text;
+        return false;
+    };
+    if (m_doc == nullptr || m_doc->showTree() == nullptr)
+        return false;
+    if (m_doc->mode() == Doc::Operate)
+        return refuse(tr("%1 is off in Operate: a board never edits the show while it runs. Switch to "
+                         "Design.").arg(what));
+    if (!hasPending())
+        return refuse(tr("%1: nothing to keep. Open a layer of a cue in the Show Tree and turn the "
+                         "encoders first.").arg(what));
+    const quint32 cue = m_session->cueId();
+    const bool tracked = m_session->isTrackedLayer();
+    const quint32 source = tracked ? m_session->trackedSource() : invalidId();
+    const int n = m_session->pendingCount();
+    QString no;
+    m_quiet = true;
+    const bool ok = atSource ? m_session->keepAtSource(&no) : m_session->keep(&no);
+    m_quiet = false;
+    emit changed();
+    if (!ok)
+    {
+        /* A reusable layer or cue: the session waits for the same key
+           again (its own wording names the pad's A; a board has none). */
+        if (m_session->hasWarningPending())
+        {
+            const QStringList users = m_session->sharedUsers();
+            const QString where = users.size() == 1
+                ? users.first()
+                : tr("%1 and %2 more").arg(users.value(0)).arg(users.size() - 1);
+            return refuse(tr("This layer is reusable: it is also used in %1. Press %2 again to change it "
+                             "there too, or Drop.").arg(where, what));
+        }
+        return refuse(no.isEmpty() ? tr("%1: the Show Tree did not take the change.").arg(what) : no);
+    }
+    QString text;
+    if (!atSource)
+        text = tr("Recorded %1 into cue %2.").arg(changes(n), cueText(cue));
+    else if (tracked && source != invalidId())
+        text = tr("Updated cue %1: %2 kept where they track from, so they carry on from there.")
+                   .arg(cueText(source), changes(n));
+    else
+        text = tr("Updated cue %1: %2 kept in its own layer.").arg(cueText(cue), changes(n));
+    say(text);
+    return true;
+}
+
+bool BoardCueEdit::record(QString *why)
+{
+    return keep(false, why);
+}
+
+bool BoardCueEdit::update(QString *why)
+{
+    return keep(true, why);
+}
+
+void BoardCueEdit::drop()
+{
+    if (!m_session->isActive())
+        return;
+    const int n = pendingCount();
+    const QString cue = cueText(m_session->cueId());
+    m_session->revert();
+    m_session->stop();
+    if (n > 0)
+        say(tr("Dropped %1: the stage is back to cue %2.").arg(changes(n), cue));
+    emit changed();
+}
+
+void BoardCueEdit::endForStop()
+{
+    if (!m_session->isActive())
+        return;
+    m_session->revert();
+    m_session->stop();
+    emit changed();
+}
+
+bool BoardCueEdit::hasPending() const
+{
+    return m_session->isActive() && m_session->hasPending();
+}
+
+int BoardCueEdit::pendingCount() const
+{
+    return hasPending() ? m_session->pendingCount() : 0;
+}
+
+quint32 BoardCueEdit::pendingCue() const
+{
+    return hasPending() ? m_session->cueId() : invalidId();
+}
+
+QString BoardCueEdit::line() const
+{
+    ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
+    if (st == nullptr)
+        return QString();
+    const int n = pendingCount();
+    const quint32 pending = pendingCue();
+    if (m_doc->mode() == Doc::Operate)
+        return m_openCue != invalidId() ? tr("off in Operate (switch to Design to edit)") : QString();
+    if (pending != invalidId() && pending != m_openCue)
+        return tr("%1 on cue %2 not kept · Record into Cue keeps them there, Drop lets them go")
+            .arg(changes(n), cueText(pending));
+    if (m_openCue == invalidId() || st->cue(m_openCue) == nullptr || m_openTarget.isEmpty())
+        return QString();
+    QString layer = st->targetLabel(m_openTarget);
+    if (const Cue *c = st->cue(m_openCue))
+        for (const Layer &l : c->layers)
+            if (l.target == m_openTarget && !l.name.isEmpty())
+                layer = l.name;
+    QString out = tr("cue %1 · layer %2").arg(cueText(m_openCue), layer);
+    if (n > 0)
+        out += tr(" · %1 not kept: Record into Cue keeps them").arg(changes(n));
+    return out;
+}
