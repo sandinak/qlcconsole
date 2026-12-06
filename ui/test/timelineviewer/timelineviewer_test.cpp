@@ -19,6 +19,7 @@
 
 #include <QtTest>
 #include <QAction>
+#include <QComboBox>
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QFile>
