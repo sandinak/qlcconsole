@@ -3508,8 +3508,17 @@ void ConnectionsTree_Test::deviceTreeNamesTheDestinationNotTheLocalIp()
     tree.m_refreshTimer->stop();
     tree.m_tree->expandAll();
 
-    QTreeWidgetItem *uni = universeRow(tree.m_tree, 0);
-    QTreeWidgetItem *bcast = universeRow(tree.m_tree, 1);
+    auto deviceRow = [&](quint32 id) -> QTreeWidgetItem * {
+        foreach (QTreeWidgetItem *it, allItems(tree.m_tree))
+            if (it->data(COL_NAME, ROLE_KIND).toInt() == KIND_UNIVERSE
+                    && it->data(COL_NAME, ROLE_UNIVERSE).isValid()
+                    && it->data(COL_NAME, ROLE_UNIVERSE).toUInt() == id
+                    && it->toolTip(COL_NAME).isEmpty() == false)
+                return it;
+        return nullptr;
+    };
+    QTreeWidgetItem *uni = deviceRow(0);
+    QTreeWidgetItem *bcast = deviceRow(1);
     QVERIFY(uni != nullptr && bcast != nullptr);
     QStringList dump;
     foreach (QTreeWidgetItem *it, allItems(tree.m_tree))
