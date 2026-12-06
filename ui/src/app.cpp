@@ -1587,6 +1587,7 @@ void App::slotLoadProgress(const QString& stage, int count)
 void App::clearDocument()
 {
     m_showRootNew = false;      // a new show is on the usual root (Q419 C)
+    m_preshowOffered = false;   // each show offers Before the House Opens (Q441)
     // The show closes cleanly: nothing to resume of it.
     if (m_cueResume != nullptr)
         m_cueResume->showClosed();
@@ -2584,8 +2585,47 @@ void App::startInOperate()
     m_unattendedOperate = false;
 }
 
+namespace
+{
+bool s_preshowOffer = true;
+}
+
+void App::setPreshowOfferEnabled(bool on)
+{
+    s_preshowOffer = on;
+}
+
+bool App::preshowOfferEnabled()
+{
+    return s_preshowOffer;
+}
+
+bool App::offerPreshowFirst()
+{
+    /* Not to a start nobody is there for (-p, Open in Operate, the web,
+       kiosk), an empty show, or a show that said not to. */
+    if (!s_preshowOffer || m_unattendedOperate || m_doc->isKiosk() || m_preshowOffered || m_doc->mode() != Doc::Design
+        || m_doc->fixtures().isEmpty() || !m_doc->operateSettings()->preshowFirst())
+        return false;
+    PreshowCheck *page = PreshowCheck::openShared();
+    if (page == nullptr)
+        return false;
+    page->offerOperate([this]() {
+        m_preshowOffered = true;
+        if (m_doc->mode() == Doc::Design)
+            slotModeOperate();
+    });
+    return true;
+}
+
 void App::slotModeOperate()
 {
+    /* Before the House Opens first (board Q441, the 2026-12-05 walk: it
+       used to be offered only once you were already in Operate). Its Go to
+       Operate comes back here; Close stays in Design. */
+    if (offerPreshowFirst())
+        return;
+
     // Mirror slotModeDesign()'s "there's something you might lose" checkpoint
     // in the other direction — but only when there's something genuinely
     // worth flagging: uncommitted programmer values (colors/positions/etc.
@@ -2640,21 +2680,7 @@ void App::slotModeOperate()
         else
             return;
     }
-    const bool teachingWasSaid = m_teachingNoticeShown;
     m_doc->setMode(Doc::Operate);
-
-    /* Before the House Opens, offered once a session by the Operate switch:
-       a quiet line, never a dialog, and not over the Teaching notice that
-       going to Operate may just have shown. Not to a start nobody is there
-       for (-p, kiosk). */
-    if (m_doc->mode() == Doc::Operate && !m_preshowOffered && !m_unattendedOperate && !m_doc->isKiosk()
-        && teachingWasSaid == m_teachingNoticeShown && !m_doc->fixtures().isEmpty())
-    {
-        m_preshowOffered = true;
-        showViewNotice(tr("Before the house opens: one page checks every universe reaching its node, "
-                          "the controllers, this computer and autosave."),
-                       tr("Check Now"), []() { PreshowCheck::openShared(); });
-    }
 }
 
 void App::openShowSettings(int page)

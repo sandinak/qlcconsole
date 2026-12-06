@@ -56,7 +56,8 @@ namespace ShowPin
  * The show's Operate settings (File ▸ Show Settings): whether opening it
  * goes straight to Operate, and a PIN that going back to Design asks for.
  * Saved with the show as <Operate OpenIn="1" PinHash="..." LockDesign="0"
- * RemoteGo="1"/> (LockDesign only when off, RemoteGo only when on) under the
+ * RemoteGo="1" PreshowFirst="0"/> (LockDesign and PreshowFirst only when off,
+ * RemoteGo only when on) under the
  * Engine, only when either is set, so a show without them saves as before.
  * QLC+ 4 skips the element.
  */
@@ -96,6 +97,12 @@ public:
     bool remoteGo() const { return m_remoteGo; }
     void setRemoteGo(bool on);
 
+    /** Going to Operate offers Before the House Opens first (board Q441):
+     *  on by default; off once "Don't show this again for this show" is
+     *  ticked. Saved as PreshowFirst="0", only when off. */
+    bool preshowFirst() const { return m_preshowFirst; }
+    void setPreshowFirst(bool on);
+
     /** What a copy of the show is written with instead of the open show's
      *  own Operate settings (Make Student Handout). */
     struct SaveOverride
@@ -123,6 +130,7 @@ private:
     bool m_openInOperate = false;
     bool m_lockDesign = true;
     bool m_remoteGo = false;
+    bool m_preshowFirst = true;
     QString m_pinHash;
     const SaveOverride *m_saveOverride = nullptr;
 };

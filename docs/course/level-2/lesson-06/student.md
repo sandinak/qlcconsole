@@ -53,7 +53,7 @@ When would you fire each one?
    ![The Hits section](../../images/lesson-2-6/hits.png)
 
 8. **File ▸ Save As** → `Lesson2-6-yourname.qlcc`.
-9. Click **Operate**. In the **Run** tab (⇧⌘7): **GO**, then **GO** for
+9. Click **Operate** (**Before the House Opens** comes up first: press **Go to Operate**). In the **Run** tab (⇧⌘7): **GO**, then **GO** for
    the Verse.
 10. **Window ▸ Virtual Console** (⇧⌘6): click **Red Stab**. The truss
     boxes go red over the verse.

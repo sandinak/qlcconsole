@@ -64,6 +64,7 @@
 #include "crewcalls.h"
 #include "controlsurfaceswindow.h"
 #include "showsettingsdialog.h"
+#include "showoperate.h"
 #include "deskrecord.h"
 #include "fixture.h"
 #include "outputrulekeeper.h"
@@ -818,6 +819,20 @@ void CueRunner::buildFullLayout()
             this, &CueRunner::refreshPadRun);
     head->addWidget(m_padRunBtn);
     refreshPadRun();
+    /* Phone GO (board Q441): the show's "Allow GO from the phone Run page"
+       (File ▸ Show Settings, greyed in Operate), here in both modes. On in
+       Operate asks the show's PIN; off never asks. */
+    m_phoneGoBtn = new QToolButton(this);
+    m_phoneGoBtn->setObjectName(QStringLiteral("crPhoneGo"));
+    m_phoneGoBtn->setCheckable(true);
+    m_phoneGoBtn->setProperty("helpTopic", QStringLiteral("other-improvements.md#the-run-page-phone-and-tablet"));
+    connect(m_phoneGoBtn, &QToolButton::clicked, this, [this](bool on) {
+        ShowSettingsDialog::setPhoneGo(m_doc, window(), on);
+        refreshPhoneGo();
+    });
+    connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, this, &CueRunner::refreshPhoneGo);
+    head->addWidget(m_phoneGoBtn);
+    refreshPhoneGo();
     /* Edit Live (Q337-Q339): the board's page controls trim the running
        cue; the footer's red chip lists the trims and stores them. Asks
        the show's PIN when it has one. Shown in Operate with a paged board. */
@@ -1795,6 +1810,28 @@ void CueRunner::refreshPadRun()
     m_padFrame->setGeometry(rect());
     m_padFrame->setColour(state);
     m_padRunBtn->setToolTip(run->helpHtml());
+}
+
+void CueRunner::refreshPhoneGo()
+{
+    if (m_phoneGoBtn == nullptr)
+        return;
+    const ShowOperate *op = m_doc->operateSettings();
+    const bool on = op->remoteGo();
+    {
+        const QSignalBlocker block(m_phoneGoBtn);
+        m_phoneGoBtn->setChecked(on);
+    }
+    // Said in words, never by the button's look alone.
+    m_phoneGoBtn->setText(on ? tr("Phone GO: On") : tr("Phone GO: Off"));
+    m_phoneGoBtn->setToolTip(on
+        ? (op->hasPin() ? tr("The phone Run page (web access, address/run) can GO, Back and Stop once it is "
+                             "given the show's PIN. Click to turn it off.")
+                        : tr("Any phone that opens the Run page (web access, address/run) can GO, Back and "
+                             "Stop: the show has no PIN. Click to turn it off."))
+        : tr("The phone Run page (web access, address/run) follows the show but can't GO. Click to allow "
+             "it%1. Saved with the show (File ▸ Show Settings).")
+              .arg(op->hasPin() ? tr(" (in Operate, the show's PIN first)") : QString()));
 }
 
 void CueRunner::refreshPadHit()

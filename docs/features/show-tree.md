@@ -3085,7 +3085,7 @@ At a glance:
 
 | Where | What it says or does |
 |---|---|
-| Header | Which list it plays (the box), the timecode, **LIVE / DESIGN**, **Venue Focus…**, the **Pad** button and the **Edit Live** switch |
+| Header | Which list it plays (the box), the timecode, **LIVE / DESIGN**, **Venue Focus…**, the **Pad** button, **Phone GO** and the **Edit Live** switch |
 | The list | Every cue with its state (**▶** running, **▷ STANDBY**, **NEXT**, **SUB NEXT**), its timing and note, and one line on what the next cue changes |
 | Buttons | **GO**, **Sub GO**, **Sub Back**, **Back**, **Pause** / **Resume**, **Stop** |
 | Beside the list | The group masters' faders, and what is **Parked** |
@@ -3145,6 +3145,11 @@ In more detail:
   (*Pad: armed*, *Stopped* after the emergency stop; a click for its
   settings) and, in Operate, the switch that lets a board's page trim the
   running cue ([Edit Live](edit-live.md)).
+- **Phone GO: On / Off** in the header: whether the phone Run page may
+  GO (the show's *Allow GO from the phone Run page*, saved with it). A
+  click switches it, in Operate too; turning it on in Operate asks the
+  show's PIN when it has one, and a wrong PIN leaves it off. Off never
+  asks ([The Run page](other-improvements.md#the-run-page-phone-and-tablet)).
 - **Group masters and Parked.** A group with a group master has a fader
   here ([Group masters](#group-masters)); a fixture parked with
   **Selection ▸ Park Here** is listed under **Parked**, with **Unpark**.

@@ -178,4 +178,39 @@ void ShowOperate_Test::remoteGoIsOffAndSavedOnlyWhenOn()
     QVERIFY(!saved(m_doc).contains("<Operate"));
 }
 
+/* Board Q441: going to Operate offers Before the House Opens first, unless
+   the show says not to -- on by default, saved only when off. */
+void ShowOperate_Test::preshowFirstIsOnAndSavedOnlyWhenOff()
+{
+    ShowOperate *op = m_doc->operateSettings();
+    QVERIFY(op->preshowFirst());
+    QVERIFY(!saved(m_doc).contains("<Operate"));
+
+    op->setPreshowFirst(false);
+    QVERIFY(m_doc->isModified());
+    const QString xml = saved(m_doc);
+    QVERIFY2(xml.contains("<Operate PreshowFirst=\"0\""), qPrintable(xml));
+
+    Doc other(this);
+    QVERIFY(other.operateSettings()->preshowFirst());
+    QXmlStreamReader r(xml);
+    while (!r.atEnd() && !(r.isStartElement() && r.name() == QLatin1String("Operate")))
+        r.readNext();
+    QVERIFY(r.isStartElement());
+    other.operateSettings()->loadXML(r);
+    QVERIFY(!other.operateSettings()->preshowFirst());
+    QVERIFY(!other.isModified());
+
+    // A handout offers it again
+    ShowOperate::SaveOverride handout;
+    op->setSaveOverride(&handout);
+    QVERIFY(!saved(m_doc).contains("PreshowFirst"));
+    op->setSaveOverride(nullptr);
+
+    // A new show offers it again
+    m_doc->clearContents();
+    QVERIFY(op->preshowFirst());
+    QVERIFY(!saved(m_doc).contains("<Operate"));
+}
+
 QTEST_MAIN(ShowOperate_Test)

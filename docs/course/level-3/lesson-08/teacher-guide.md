@@ -95,7 +95,7 @@ A group's SM calls the end of song 1 and the start of song 2; the op uses the La
 ## Teacher note: before the house opens
 
 The app's **Before the House Opens** page (**Show Review ▸ Before the
-House Opens…**; Operate offers it once a session, as **Check Now**) is the
+House Opens…**; going to Operate opens it first, with **Go to Operate**) is the
 paper preshow list's machine half: universes reaching their nodes, the
 controllers, mains power, the screen staying awake, autosave. Each line
 says Ready, Check, Not ready, Not used or By hand, never colour alone,

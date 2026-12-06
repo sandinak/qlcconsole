@@ -157,6 +157,9 @@ void MainBar_Test::initTestCase()
 {
     m_app = new App();
     m_app->init();
+    // Operate here goes at once; the Before the House Opens offer (Q441)
+    // has its own tests, which turn it on.
+    App::setPreshowOfferEnabled(false);
     // GOs here come back to back on purpose: the double-GO guard (its own
     // tests, engine/test/goguard and ui/test/goguardui) is off for them.
     m_app->doc()->showControl()->setGoGuardMs(0);

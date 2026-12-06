@@ -17,6 +17,9 @@
 
 #include <QDialogButtonBox>
 #include <QApplication>
+#include <QCheckBox>
+#include <QCursor>
+#include <QMenu>
 #include <QScrollArea>
 #include <QSpacerItem>
 #include <QGridLayout>
@@ -29,6 +32,14 @@
 #include <QTimer>
 
 #include "preshowcheck.h"
+#include "showsettingsdialog.h"
+#include "programmercontroller.h"
+#include "showtreecontroller.h"
+#include "showoperate.h"
+#include "controlmap.h"
+#include "cuerunner.h"
+#include "padrun.h"
+#include "chaser.h"
 #include "showstatusdialog.h"
 #include "showreviewpanel.h"
 #include "inputoutputmap.h"
@@ -267,6 +278,134 @@ QList<PreshowCheck::Line> PreshowCheck::gather(Doc *doc, const Hooks &hooks, con
             l.state = Ready;
             l.text = here.count() == 1 ? tr("1 connected.") : tr("%1 connected.").arg(here.count());
             l.items = here;
+        }
+        lines << l;
+    }
+
+    /* Board Q441: what the Run tab plays, what the pad does, whether a
+       phone may GO -- each set here in one click. */
+    {
+        Line l;
+        l.key = QStringLiteral("runlist");
+        l.title = tr("The list Run plays");
+        ShowTreeController *st = doc->showTree();
+        QList<QPair<QString, quint32>> lists;
+        if (st != nullptr)
+        {
+            const ShowTree::Production *cur = st->production(st->currentProduction());
+            lists << qMakePair(cur == nullptr ? tr("The main cue list")
+                                              : tr("Current production (%1)").arg(cur->name),
+                               ShowTree::invalidId());
+            for (const ShowTree::Production &p : st->productions())
+                for (quint32 lid : st->playableLists(p.id))
+                    lists << qMakePair(QStringLiteral("%1 · %2").arg(p.name, st->cueList(lid)->name), lid);
+        }
+        const Chaser *ch = CueRunner::runTabChaser(doc);
+        quint32 lid = ShowTree::invalidId();
+        const quint32 pid = ch != nullptr && st != nullptr ? st->productionOfChaser(ch->id(), &lid)
+                                                           : ShowTree::invalidId();
+        const ShowTree::Production *prod = st != nullptr ? st->production(pid) : nullptr;
+        const ShowTree::CueList *list = st != nullptr ? st->cueList(lid) : nullptr;
+        const QString name = prod != nullptr && list != nullptr ? QStringLiteral("%1 · %2").arg(prod->name, list->name)
+                             : ch != nullptr ? ch->name() : QString();
+        if (ch == nullptr && lists.count() <= 1)
+        {
+            l.state = NotUsed;
+            l.text = tr("No cue list yet: the Run tab has nothing to play.");
+        }
+        else if (ch == nullptr)
+        {
+            l.state = NotReady;
+            l.text = tr("The Run tab's list is gone: GO has nothing to play.");
+        }
+        else
+        {
+            l.state = Ready;
+            l.text = (ch->stepsCount() == 1 ? tr("%1, 1 cue.").arg(name)
+                                            : tr("%1, %2 cues.").arg(name).arg(ch->stepsCount()))
+                     + QLatin1Char(' ') + tr("The Run tab's GO, a board's GO and the pad play it.");
+        }
+        // More than one list to choose from: pick it here.
+        if (lists.count() > 2 || (ch == nullptr && lists.count() > 1))
+        {
+            l.fixLabel = tr("Change…");
+            l.fix = [doc, lists](QWidget *parent) {
+                QMenu *menu = new QMenu(parent);
+                menu->setObjectName(QStringLiteral("preshowRunListMenu"));
+                menu->setAttribute(Qt::WA_DeleteOnClose);
+                const quint32 now = doc->controlMap()->runTabList();
+                for (const auto &item : lists)
+                {
+                    QAction *a = menu->addAction(item.first);
+                    a->setCheckable(true);
+                    a->setChecked(item.second == now);
+                    const quint32 id = item.second;
+                    QObject::connect(a, &QAction::triggered, doc, [doc, id]() {
+                        doc->controlMap()->setRunTabList(id);
+                    });
+                }
+                menu->popup(QCursor::pos());
+            };
+        }
+        lines << l;
+    }
+
+    {
+        Line l;
+        l.key = QStringLiteral("padrole");
+        l.title = tr("The game pad's job");
+        ProgrammerController *pc = doc->programmer();
+        PadRun *run = pc != nullptr ? pc->padRun() : nullptr;
+        QString padName;
+        if (hooks.gamePad)
+            padName = hooks.gamePad();
+        else if (pc != nullptr && pc->focusController().present)
+            padName = pc->focusController().name;
+        if (run == nullptr || padName.isEmpty())
+        {
+            l.state = NotUsed;
+            l.text = run != nullptr && run->isEnabled()
+                   ? tr("No game pad connected. One that connects runs the show.")
+                   : tr("No game pad connected.");
+        }
+        else if (!PadRun::padRunSupported())
+        {
+            l.state = NotUsed;
+            l.text = PadRun::notSupportedText();
+        }
+        else if (run->isEnabled())
+        {
+            l.state = Ready;
+            l.text = tr("%1 runs the show: LB + RB arms it, then hold LT and press A for GO.").arg(padName);
+        }
+        else
+        {
+            l.state = Check;
+            l.text = tr("%1 is on Tools: it can't GO or Back. Use it for running if it is the show's pad.")
+                         .arg(padName);
+            l.fixLabel = tr("Use for Running");
+            l.fix = [run](QWidget *) { run->setEnabled(true); };
+        }
+        lines << l;
+    }
+
+    {
+        Line l;
+        l.key = QStringLiteral("phonego");
+        l.title = tr("GO from the phone");
+        ShowOperate *op = doc->operateSettings();
+        if (op->remoteGo())
+        {
+            l.state = Ready;
+            l.text = op->hasPin() ? tr("On: the phone Run page can GO once it is given the show's PIN.")
+                                  : tr("On: any phone that opens the Run page can GO (the show has no PIN).");
+        }
+        else
+        {
+            l.state = NotUsed;
+            l.text = tr("Off: the phone Run page follows the show but can't GO.");
+            l.fixLabel = tr("Allow Phone GO");
+            l.fix = [doc](QWidget *parent) { ShowSettingsDialog::setPhoneGo(doc, parent, true); };
         }
         lines << l;
     }
@@ -572,7 +711,24 @@ PreshowCheck::PreshowCheck(Doc *doc, QWidget *parent)
     connect(m_checklist, &QPushButton::clicked, this, []() { HelpBrowser::open(QString::fromLatin1(kHelp)); });
     bottom->addWidget(m_checklist);
     bottom->addStretch(1);
+    /* Offered by the Operate switch (Q441): on to Operate, or stay. */
+    m_operateBar = new QWidget(this);
+    m_operateBar->setObjectName(QStringLiteral("preshowOperateBar"));
+    QHBoxLayout *ob = new QHBoxLayout(m_operateBar);
+    ob->setContentsMargins(0, 0, 0, 0);
+    m_dontOffer = new QCheckBox(tr("Don't show this before Operate for this show"), m_operateBar);
+    m_dontOffer->setObjectName(QStringLiteral("preshowDontOffer"));
+    m_dontOffer->setToolTip(tr("Saved with the show. Show Review ▸ Before the House Opens… still opens it."));
+    ob->addWidget(m_dontOffer);
+    m_goOperate = new QPushButton(tr("Go to Operate"), m_operateBar);
+    m_goOperate->setObjectName(QStringLiteral("preshowGoOperate"));
+    m_goOperate->setToolTip(tr("Run the show: switch to Operate now (nothing plays until GO). Close stays in Design."));
+    connect(m_goOperate, &QPushButton::clicked, this, &PreshowCheck::goOperate);
+    ob->addWidget(m_goOperate);
+    m_operateBar->hide();
+    bottom->addWidget(m_operateBar);
     QDialogButtonBox *box = new QDialogButtonBox(QDialogButtonBox::Close, this);
+    m_close = box->button(QDialogButtonBox::Close);
     connect(box, &QDialogButtonBox::rejected, this, &QDialog::reject);
     bottom->addWidget(box);
     lay->addLayout(bottom);
@@ -587,6 +743,17 @@ PreshowCheck::PreshowCheck(Doc *doc, QWidget *parent)
     {
         connect(m_doc->showReview(), &ShowReview::reviewed, m_later, qOverload<>(&QTimer::start));
         connect(m_doc, &Doc::modeChanged, m_later, qOverload<>(&QTimer::start));
+        // In Operate by another way: nothing to offer.
+        connect(m_doc, &Doc::modeChanged, this, [this]() {
+            if (m_doc->mode() != Doc::Design)
+                offerOperate(nullptr);
+        });
+        // The lines Q441 added follow what they read.
+        connect(m_doc->operateSettings(), &ShowOperate::settingsChanged, m_later, qOverload<>(&QTimer::start));
+        connect(m_doc->controlMap(), &ControlMap::runTabListChanged, m_later, qOverload<>(&QTimer::start));
+        connect(m_doc->programmer()->padRun(), &PadRun::enabledChanged, m_later, qOverload<>(&QTimer::start));
+        connect(m_doc->programmer(), &ProgrammerController::focusControllerChanged,
+                m_later, qOverload<>(&QTimer::start));
     }
 
     resize(720, 620);
@@ -706,6 +873,35 @@ void PreshowCheck::rebuild()
     m_summary->setStyleSheet(QStringLiteral("QLabel { color: %1; }").arg(c.name()));
 }
 
+void PreshowCheck::offerOperate(const std::function<void()> &goOperate)
+{
+    m_goOperateFn = goOperate;
+    const bool on = bool(goOperate);
+    m_operateBar->setVisible(on);
+    m_dontOffer->setChecked(false);
+    m_goOperate->setDefault(on);
+    m_goOperate->setAutoDefault(on);
+    if (m_close != nullptr)
+    {
+        m_close->setDefault(false);
+        m_close->setAutoDefault(!on);
+        m_close->setText(on ? tr("Stay in Design") : tr("Close"));
+    }
+    if (on)
+        m_goOperate->setFocus();
+}
+
+void PreshowCheck::goOperate()
+{
+    const std::function<void()> go = m_goOperateFn;
+    if (m_dontOffer->isChecked() && m_doc != nullptr)
+        m_doc->operateSettings()->setPreshowFirst(false);
+    offerOperate(nullptr);
+    close();
+    if (go)
+        go();
+}
+
 void PreshowCheck::runFix(const QString &key)
 {
     const Line l = line(key);
@@ -746,6 +942,7 @@ PreshowCheck *PreshowCheck::openShared()
     {
         s_shared->refresh();
     }
+    s_shared->offerOperate(nullptr);   // the Operate switch offers it itself
     s_shared->show();
     s_shared->raise();
     s_shared->activateWindow();

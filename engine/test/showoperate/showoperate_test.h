@@ -42,6 +42,7 @@ private slots:
     /** Saved only when set, read back, and reset with the show */
     void savedWithTheShowOnlyWhenSet();
     void remoteGoIsOffAndSavedOnlyWhenOn();
+    void preshowFirstIsOnAndSavedOnlyWhenOff();
 
 private:
     Doc *m_doc = nullptr;

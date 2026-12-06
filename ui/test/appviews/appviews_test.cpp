@@ -91,6 +91,8 @@
 #include "qlcfixturedef.h"
 #include "qlcfixturemode.h"
 #include "fixture.h"
+#include "preshowcheck.h"
+#include "showoperate.h"
 #include "doc.h"
 #include "monitor.h"
 #include "monitorgraphicsview.h"
@@ -174,6 +176,9 @@ void AppViews_Test::initTestCase()
 {
     m_app = new App();
     m_app->init();
+    // Operate here goes at once; the Before the House Opens offer (Q441)
+    // has its own tests, which turn it on.
+    App::setPreshowOfferEnabled(false);
     // GOs here come back to back on purpose: the double-GO guard (its own
     // tests, engine/test/goguard and ui/test/goguardui) is off for them.
     m_app->doc()->showControl()->setGoGuardMs(0);
@@ -6354,6 +6359,92 @@ void AppViews_Test::aPinKeepsTheShowInOperate()
     ShowSettingsDialog::testAnswers() = { "2468" };
     m_app->slotModeDesign();
     QCOMPARE(doc->mode(), Doc::Design);
+}
+
+/* Board Q441 (the 2026-12-05 walk): Before the House Opens was offered
+   only once you were already in Operate. The Operate switch now opens it
+   first: Go to Operate goes on, Close stays in Design (and the next switch
+   offers it again), passed once it isn't offered again for that show, and
+   "Don't show this before Operate for this show" is saved with the show. */
+void AppViews_Test::operateOffersBeforeTheHouseOpensFirst()
+{
+    m_app->clearDocument();
+    Doc *doc = m_app->doc();
+    App::setPreshowOfferEnabled(true);
+    auto cleanup = qScopeGuard([this]() {
+        App::setPreshowOfferEnabled(false);
+        if (PreshowCheck *p = PreshowCheck::shared())
+        {
+            p->offerOperate(nullptr);
+            p->close();
+        }
+        if (m_app->doc()->mode() == Doc::Operate)
+            m_app->slotModeDesign();
+        m_app->clearDocument();
+    });
+    auto addLamp = [](Doc *d) {
+        Fixture *fx = new Fixture(d);
+        fx->setName("Lamp");
+        fx->setAddress(0);
+        fx->setUniverse(0);
+        fx->setChannels(1);
+        d->addFixture(fx);
+    };
+
+    // An empty show: nothing to check, Operate at once.
+    m_app->slotModeOperate();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    m_app->slotModeDesign();
+
+    addLamp(doc);
+    m_app->slotModeOperate();
+    QCOMPARE(doc->mode(), Doc::Design);
+    PreshowCheck *page = PreshowCheck::shared();
+    QVERIFY(page != nullptr);
+    QVERIFY(page->isVisible());
+    QVERIFY(page->isOfferingOperate());
+    QVERIFY(page->goOperateButton()->isVisible());
+    // Close (Stay in Design): still Design, and the next switch offers it again.
+    page->close();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QCOMPARE(doc->mode(), Doc::Design);
+    m_app->slotModeOperate();
+    QCOMPARE(doc->mode(), Doc::Design);
+    page = PreshowCheck::shared();
+    QVERIFY(page != nullptr && page->isOfferingOperate());
+    // Go to Operate: on.
+    page->goOperateButton()->click();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    QVERIFY(doc->operateSettings()->preshowFirst());
+    // Passed for this show: Design and back goes at once.
+    m_app->slotModeDesign();
+    m_app->slotModeOperate();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    m_app->slotModeDesign();
+
+    // "Don't show this before Operate for this show": saved with it.
+    m_app->clearDocument();
+    addLamp(doc);
+    m_app->slotModeOperate();
+    page = PreshowCheck::shared();
+    QVERIFY(page != nullptr && page->isOfferingOperate());
+    page->dontOfferBox()->setChecked(true);
+    page->goOperateButton()->click();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    QVERIFY(!doc->operateSettings()->preshowFirst());
+    m_app->slotModeDesign();
+    QTemporaryDir dir;
+    const QString path = dir.filePath("nopreshow.qlcc");
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    m_app->clearDocument();
+    QVERIFY(doc->operateSettings()->preshowFirst());
+    QCOMPARE(m_app->loadXML(path), QFile::NoError);
+    QVERIFY(!doc->operateSettings()->preshowFirst());
+    if (PreshowCheck *p = PreshowCheck::shared())
+        p->close();
+    m_app->slotModeOperate();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    QVERIFY(PreshowCheck::shared() == nullptr || !PreshowCheck::shared()->isVisible());
 }
 
 /* Control ▸ Live Edit is on in Operate unless the show's PIN locks Design

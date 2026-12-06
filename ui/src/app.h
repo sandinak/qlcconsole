@@ -672,6 +672,11 @@ public:
     /** Operate without asking about Teaching mode: a start (-p, Open in
      *  Operate) nobody is there to answer for. */
     void startInOperate();
+    /** Whether the Operate switch offers Before the House Opens first
+     *  (Q441). On in the app; a test that drives Operate through the App
+     *  for something else turns it off for its run. */
+    static void setPreshowOfferEnabled(bool on);
+    static bool preshowOfferEnabled();
 
 public slots:
     void slotModeOperate();
@@ -1496,7 +1501,12 @@ private:
     bool m_teachingNoticeShown = false;     //!< the Operate notice, once per show
     bool m_teachingOperateAnswered = false; //!< "Operate in Teaching Mode", once per show
     bool m_unattendedOperate = false;       //!< slotModeOperate() from startInOperate()
-    bool m_preshowOffered = false;          //!< Before the House Opens, offered once a session
+    /** Before the House Opens was passed (Go to Operate) for this show this
+     *  session: the Operate switch doesn't offer it again (Q441). */
+    bool m_preshowOffered = false;
+    /** The Design -> Operate switch offers Before the House Opens first
+     *  (board Q441). True: offered, Operate waits for its Go to Operate. */
+    bool offerPreshowFirst();
 public:
     void updateVenueFooter();
     /** The chip's text while it is shown, else empty. */

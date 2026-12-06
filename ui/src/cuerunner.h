@@ -212,6 +212,9 @@ public:
     QWidget *goHandle() const;
     QToolButton *goButton() const { return m_go; }
     QToolButton *editLiveButton() const { return m_editLiveBtn; }
+    /** The Run tab's Phone GO (board Q441): the show's "Allow GO from the
+     *  phone Run page", set in Operate too, behind the show's PIN. */
+    QToolButton *phoneGoButton() const { return m_phoneGoBtn; }
     QToolButton *subGoButton() const { return m_subGo; }
     /** The upcoming lines shown now. */
     QStringList upcomingTexts() const;
@@ -377,6 +380,8 @@ private:
     void refreshFocusCalls();
     void refreshPadRun();
     void refreshEditLive();
+    void refreshPhoneGo();
+    QToolButton *m_phoneGoBtn = nullptr;
     QToolButton *m_focusCallsBtn = nullptr;
     /** The pad's Run role (0.4): on / off, and armed while LB is held. */
     QToolButton *m_padRunBtn = nullptr;

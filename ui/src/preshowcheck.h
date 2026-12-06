@@ -28,6 +28,7 @@
 #include "qlcui_export.h"
 
 class QPushButton;
+class QCheckBox;
 class QScrollArea;
 class QLabel;
 class QTimer;
@@ -37,7 +38,8 @@ class Doc;
  * Before the house opens (docs/features/dress-rehearsal.md): one page of
  * what the app already knows about being ready for a show, a line each --
  * Show Review's blockers, every universe reaching its node, the macOS
- * Local Network permission, the controllers, the readiness footer's other
+ * Local Network permission, the controllers, the list the Run tab plays,
+ * the game pad's job, GO from the phone, the readiness footer's other
  * entries, mains power, the screen, Wi-Fi, the rest of Settings ▸
  * Performance, autosave -- and the channel check, which only a person in
  * the room can do. Each line says Ready / Check / Not ready / Not used /
@@ -47,7 +49,9 @@ class Doc;
  * Nothing new is checked here: each line reads a source that exists
  * (ShowReview, ShowStatus, SystemTuning::check(), InputDeviceNotices, the
  * app's autosave). It is a window, not a tab: opened from Show Review's
- * Before the House Opens… and offered once per session on going to Operate.
+ * Before the House Opens…, and by the Design -> Operate switch before it
+ * goes (board Q441; offerOperate()): Go to Operate goes on, Close stays in
+ * Design, and the show can say not to offer it again.
  */
 class QLC_UI_EXPORT PreshowCheck final : public QDialog
 {
@@ -81,6 +85,9 @@ public:
         std::function<void()> turnAutosaveOn;
         std::function<void(QWidget *parent)> openPerformance;
         std::function<void(QWidget *parent)> quickFocus;
+        /** The game pad connected now, by name; empty for none. Unset: the
+         *  focus tools' pad (ProgrammerController::focusController()). */
+        std::function<QString()> gamePad;
     };
     static void setHooks(const Hooks &hooks);
     static const Hooks &hooks();
@@ -109,6 +116,16 @@ public:
     QPushButton *checkAgainButton() const { return m_again; }
     QPushButton *checklistButton() const { return m_checklist; }
 
+    /** The Design -> Operate switch offers the page first (board Q441):
+     *  Go to Operate calls @p goOperate (after the page closes), with
+     *  "Don't show this before Operate for this show" (ShowOperate::
+     *  preshowFirst()); Close stays in Design. Null: not offering (the
+     *  page opened from Show Review). Gone once the show is in Operate. */
+    void offerOperate(const std::function<void()> &goOperate);
+    bool isOfferingOperate() const { return bool(m_goOperateFn); }
+    QPushButton *goOperateButton() const { return m_goOperate; }
+    QCheckBox *dontOfferBox() const { return m_dontOffer; }
+
     /** The app's one page: set once, opened from anywhere. */
     static void setShared(Doc *doc, QWidget *parent);
     static PreshowCheck *openShared();
@@ -119,6 +136,7 @@ public:
 
 private:
     void runFix(const QString &key);
+    void goOperate();
 
 private:
     Doc *m_doc;
@@ -129,6 +147,11 @@ private:
     QScrollArea *m_scroll;
     QPushButton *m_again;
     QPushButton *m_checklist;
+    QWidget *m_operateBar;
+    QCheckBox *m_dontOffer;
+    QPushButton *m_goOperate;
+    QPushButton *m_close;
+    std::function<void()> m_goOperateFn;
     QTimer *m_later;
     QMap<QString, QLabel *> m_stateLabels;
     QMap<QString, QPushButton *> m_fixButtons;

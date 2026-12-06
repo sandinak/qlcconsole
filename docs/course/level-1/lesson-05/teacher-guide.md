@@ -74,7 +74,9 @@ A cue that goes early or late is as wrong as the wrong colour.
 
 ## 2. Teacher demo (10 min)
 
-1. Open the start file. Click **Operate** at the top right: the Run tab's
+1. Open the start file. Click **Operate** at the top right. **Before the
+   House Opens** comes up first: "the app's preshow list; a real show
+   reads every line". **Go to Operate**: the Run tab's
    corner says **LIVE**. "In LIVE, clicking cues in the Show Tree doesn't
    change the stage any more: only GO does."
 2. The Run tab, from the picture on the handout: the cue list, the
