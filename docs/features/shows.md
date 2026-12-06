@@ -48,6 +48,19 @@ Right-click a track's header:
   while the show plays, is the one that plays.
 - **Track Colour…**, **Rename**, **Delete Track**.
 
+### Track modes (Build, Train, Operate)
+
+Each track's header has a mode picker:
+
+- **Build** — you are making the track. Its video plays only in the Shows
+  tab's viewer, never on the audience screen.
+- **Train** — the track is being practised. Its video stays in the viewer,
+  and [Rehearse](#rehearse) calls the cue lists on Train tracks.
+- **Operate** — the show for real: video goes to the screen set in the
+  clip's settings and the viewer is a preview ([The viewer](#the-viewer)).
+
+Show Review flags a video track left in Build or Train (FILE-08).
+
 ## Doing things
 
 - **Add a track or a function** — ⌘N: a new empty track, or a scene /
