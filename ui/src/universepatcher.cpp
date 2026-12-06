@@ -674,20 +674,11 @@ QString UniversePatcher::reachStatus(const QStringList &lines, const Destination
 {
     if (destination.kind != Destination::Unicast)
         return QString();
-    const QHostAddress target(destination.address);
-    bool connected = target.isLoopback();
-    foreach (const QString &line, lines)
-    {
-        const QHostAddress ip = v4(line);
-        if (ip.isNull() || ip.isLoopback())
-            continue;
-        NetworkRoute::LocalAddress la;
-        la.ip = ip;
-        la.prefix = 24;
-        localOf(line, la);                  // the real prefix, when it is here
-        if (target.isInSubnet(ip, prefixOf(la)))
-            connected = true;
-    }
+    /* As autoLine() decides: an interface this computer has now (a line the
+       plugin still lists for one that went is not), on the address's own
+       network or the one the system routes it through. */
+    const bool connected = QHostAddress(destination.address).isLoopback()
+                           || autoLine(lines, destination, -1).fallback == false;
     if (connected == false)
         return tr("Not connected");
     return answering ? QString() : tr("Not available");

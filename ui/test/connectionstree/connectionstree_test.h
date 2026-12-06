@@ -194,6 +194,13 @@ private slots:
     void deviceTreeNamesTheDestinationNotTheLocalIp();
     void offNetworkIpCommitsFromTheTreeCell();
     void aPatchOnAnAbsentInterfaceStillReadsAndEdits();
+    /** Review of a1164b8bc (independent): red on it */
+    void aKeptLegIsLeftAsSavedByAnUnrelatedEdit();
+    void aBroadcastKeptLegIsPatchedAgainOnlyOnAYes();
+    void editingOneKeptLegLeavesTheOthers();
+    void aShowWithAnAbsentInterfaceSavesAsItLoaded();
+    void pickingArtNetAppliesNothingUntilSendToSays();
+    void reachStatusSaysNotConnectedForAVanishedInterface();
     /** Review of c54477406 (independent), V5: red */
     void r21r_editorLineChangeSendsNothingToTheDefault();
     void r21r_editorLineChangeSendsNoClosingFrameToTheDefault();

@@ -202,7 +202,9 @@ one opens filled in.
 - Below, that protocol's own settings, in place:
   - **Art-Net** (and any protocol that sends to a node): **Send To** is one
     field. Type the node's IP and that's where it goes — no list to scroll
-    first; leave it empty (or type a broadcast address) to broadcast; a line
+    first; pick **Broadcast** from its list (or type a broadcast address) to
+    broadcast. A universe newly given Art-Net sends nothing until you do one
+    or the other; a line
     under it says what it will do, or why the text isn't an address. Any IP is
     accepted and saved, whatever network this computer is on; beside the field
     **Not connected** says this computer isn't on that IP's network right now
@@ -342,6 +344,13 @@ same holds for **inputs and feedback** patched to a device or interface
 that isn't present, and for any patch whose plugin isn't installed on this
 computer. Patching or unpatching an offline universe by hand works as
 usual; **Unpatch…** (right-click it) drops a kept patch for good.
+Selected, a kept universe's settings show its patch as saved (protocol,
+Send To, universe on the node) with "Saved on 172.18.2.126 (not on this
+computer)" and the interface it would send from here. Renaming it, its
+slot, input or passthrough leave the patch exactly as saved; only an edit of
+its output (protocol, Send To, universe on the node, interface, mode) patches
+it again here, and first asks **Send from en0 · 192.168.20.157?** —
+**Cancel** leaves it as saved.
 
 Saved shows keep the interface address and line number older versions
 read, plus the network they're on (a `Network` attribute older versions

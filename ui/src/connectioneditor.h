@@ -177,10 +177,25 @@ private:
     void updateInterface();
     /** The Send To line under the field: what it will do, or why not. */
     void updateTargetNote();
+    /** "Not connected" / "Not available" beside Send To. */
     void updateTargetReach();
     /** Every value of the form, to tell an edit from none. */
     QString formState() const;
+    /** The output leg's own fields (protocol, interface, where it goes, its
+     *  mode): only an edit of these touches the leg. */
+    QString outputFormState() const;
+    /** Everything else: name, slot, input, feedback, passthrough. */
+    QString otherFormState() const;
+    bool isClean() const;
     void markClean();
+    /** A protocol that sends to nodes, picked for a new leg, with nothing in
+     *  Send To and Broadcast not picked from its list: nothing is applied
+     *  until one of them is (no broadcast by default). */
+    bool awaitingDestination() const;
+    /** The kept leg (m_pend) is about to be patched again on @p line, to
+     *  @p where ("192.0.2.77, universe 0:0:1", "broadcast..."): says which
+     *  interface it will send from and asks. Cancel (the default): no. */
+    bool confirmRebind(QLCIOPlugin *plugin, quint32 line, const QString &where);
     void schedulePaneCommit();
     /** Refuse what can't be done; empty when it can. */
     QString validate(QString &address, quint32 &portAddress,
@@ -196,13 +211,17 @@ private:
     quint32 m_origLine = 0;
     int m_origIndex = -1;
     /** A leg patched on an interface that is not on this computer now (a show
-     *  made on another Mac): what it was saved as, shown and editable here,
-     *  rebound by the next change. Empty plugin: none. */
+     *  made on another Mac), or held off the rig network: what it was saved
+     *  as, shown and editable here. Left exactly as saved (its interface
+     *  too) until an output field is edited and the interface it would
+     *  then send from is confirmed (confirmRebind()). Empty plugin: none. */
     struct PendingLeg
     {
         QString plugin, uid;
+        QString held;               //!< why the rig network holds it; empty: not held
         QMap<QString, QVariant> params;
-        int opIndex = -1;           //!< the held OutputPatch, or -1 for an offline record
+        int opIndex = -1;           //!< the pending OutputPatch, or -1 for an offline record
+        int offlineIndex = -1;      //!< that offline record among Universe::offlinePatches()
     } m_pend;
     bool m_loading = false;
     /** The input picked before the last pick (plugin, line name). */
@@ -210,7 +229,7 @@ private:
     QString m_error;
     bool m_pane = false;
     bool m_commitQueued = false;
-    QString m_cleanState;
+    QString m_cleanOutput, m_cleanOther;
     /** The interface follows the destination (plugins whose lines are local
      *  addresses), until someone chooses one. */
     bool m_autoInterface = true;

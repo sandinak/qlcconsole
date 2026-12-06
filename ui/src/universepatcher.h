@@ -97,19 +97,20 @@ public:
         QString why;            ///< a sentence: why that one
         bool fallback = false;  ///< nothing reached it; @p line is the fallback
     };
+    /** The short status by a unicast IP: "Not connected" when no interface
+     *  this computer has now reaches it (exactly when autoLine() falls back;
+     *  a line the plugin keeps for an interface that went counts for
+     *  nothing), "Not available" when one does and the plugin reports the
+     *  output not answering (@a answering false), empty when all is well.
+     *  Never a reason to refuse the address. */
+    static QString reachStatus(const QStringList &lines, const Destination &destination,
+                               bool answering);
+
     /** @p lines: the plugin's line names (addresses). @p destination as
      *  readDestination() reads it. @p fallback: the line to keep when the
      *  destination says nothing about one (broadcast) or nothing reaches it;
      *  -1 takes the first that is not loopback. Pure: the machine's
      *  addresses and routes come from NetworkRoute, which tests replace. */
-    /** The short status by a unicast IP: "Not connected" when none of this
-     *  computer's networks (the plugin's lines) holds it, "Not available" when
-     *  one does and the plugin reports the output not answering
-     *  (@a answering false), empty when all is well. Never a reason to refuse
-     *  the address. */
-    static QString reachStatus(const QStringList &lines, const Destination &destination,
-                               bool answering);
-
     static AutoLine autoLine(const QStringList &lines, const Destination &destination,
                              int fallback);
     /** "en5 · 172.18.2.138" for a line named after a local address. */
