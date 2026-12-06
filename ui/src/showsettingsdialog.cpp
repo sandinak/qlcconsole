@@ -495,8 +495,14 @@ QString ShowSettingsDialog::printQrCodes()
     // A code to an address no phone reaches is a dead card: none is printed.
     for (const PhoneQrSheet::Card &c : cards)
         if (c.link.isEmpty() || c.address.isEmpty())
+        {
+            // The crew network picked is not on this computer: said as the tabs say it.
+            const ShowWebAccess *web = m_doc->webAccess();
+            if (web != nullptr && web->crewNetworkUnusable())
+                return tr("Not printed: %1").arg(web->crewNoQrReason());
             return tr("Not printed: this computer has no network address a phone can reach, so the codes "
                       "would not work. Join it to the show network, then print.");
+        }
     QString why;
     if (!PhoneQrSheet::print(cards, this, &why))
         return why;

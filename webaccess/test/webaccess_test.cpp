@@ -1136,6 +1136,152 @@ void WebAccess_Test::phonesGetUsableAddressesShowNetworkFirst()
     web->setEnabled(false);
 }
 
+void WebAccess_Test::aCrewNetworkIsSavedAsItsSubnetAndFoundHere()
+{
+    using LA = NetworkRoute::LocalAddress;
+    // The show host: house Wi-Fi, the rig (Art-Net) and the crew VLAN on a NIC of its own.
+    QList<LA> list = {
+        { QStringLiteral("lo0"), QHostAddress(QStringLiteral("127.0.0.1")), 8 },
+        { QStringLiteral("en0"), QHostAddress(QStringLiteral("192.168.1.17")), 24 },
+        { QStringLiteral("vlan0"), QHostAddress(QStringLiteral("172.18.2.17")), 24 },
+        { QStringLiteral("en7"), QHostAddress(QStringLiteral("10.20.0.1")), 24 },
+        { QStringLiteral("utun3"), QHostAddress(QStringLiteral("10.8.0.2")), 24, true },
+    };
+    NetworkRoute::setResolverForTest([&list]() { return list; }, [](const QHostAddress &) {
+        return QHostAddress(QStringLiteral("192.168.1.17"));      // the default route
+    });
+    auto restore = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    ShowWebAccess *web = m_doc->webAccess();
+
+    // The picker's list: every interface a phone could reach, with its address and subnet.
+    const QList<ShowWebAccess::Interface> ifs = ShowWebAccess::networkInterfaces();
+    QCOMPARE(ifs.count(), 3);
+    QCOMPARE(ifs.at(2).name, QStringLiteral("en7"));
+    QCOMPARE(ifs.at(2).ip, QStringLiteral("10.20.0.1"));
+    QCOMPARE(ifs.at(2).prefix, 24);
+    QCOMPARE(ifs.at(2).network, QStringLiteral("10.20.0.0/24"));
+
+    // Automatic (a new show): as before -- nothing saved, the QRs on the default route's address.
+    QVERIFY(web->crewNetwork().isEmpty());
+    QVERIFY(!web->crewNetworkMissing());
+    QVERIFY(web->crewNetworkSentence().isEmpty());
+    QCOMPARE(web->qrHost(), QStringLiteral("192.168.1.17"));
+    QCOMPARE(web->phoneBaseUrl(), QStringLiteral("http://192.168.1.17:9999"));
+    web->turnOnForPhones();
+    QCOMPARE(web->bindHost(), QStringLiteral("0.0.0.0"));       // no show network: every network, testing
+    QVERIFY(web->crewListenHost().isEmpty());
+    // ... and every phone gets every page then: the Crew tab says so.
+    QVERIFY2(web->everyPhoneSentence().contains(QStringLiteral("every phone on any network gets every page")),
+             qPrintable(web->everyPhoneSentence()));
+    QVERIFY(!saveEngine(m_doc).contains("CrewNetwork"));
+    m_doc->inputOutputMap()->setRigNetworks({ QStringLiteral("172.18.2.0/24") });
+    QCOMPARE(web->bindHost(), QStringLiteral("172.18.2.17"));
+    QCOMPARE(web->phoneBaseUrl(), QStringLiteral("http://172.18.2.17:9999"));
+    QVERIFY(web->everyPhoneSentence().isEmpty());
+
+    // Picked: kept as the subnet, whatever address of it was given; a bad one changes nothing.
+    web->setCrewNetwork(QStringLiteral("10.20.0.1/24"));
+    QCOMPARE(web->crewNetwork(), QStringLiteral("10.20.0.0/24"));
+    web->setCrewNetwork(QStringLiteral("not a network"));
+    web->setCrewNetwork(QStringLiteral("10.20.0.1"));           // no prefix: not a subnet
+    QCOMPARE(web->crewNetwork(), QStringLiteral("10.20.0.0/24"));
+    QCOMPARE(web->crewNetworkHost(), QStringLiteral("10.20.0.1"));
+    QVERIFY(!web->crewNetworkMissing());
+    // The QRs (crew and spotters) use its address; the server listens there too, phone pages only.
+    QCOMPARE(web->qrHost(), QStringLiteral("10.20.0.1"));
+    QCOMPARE(web->phoneBaseUrl(), QStringLiteral("http://10.20.0.1:9999"));
+    QVERIFY(!web->phoneHostOffShowNetwork());
+    QCOMPARE(web->bindHost(), QStringLiteral("172.18.2.17"));    // the other pages: where they were
+    QCOMPARE(web->crewListenHost(), QStringLiteral("10.20.0.1"));
+    QCOMPARE(web->phoneOnlyNetwork(), QStringLiteral("10.20.0.0/24"));
+    QVERIFY2(web->reachSentence().contains(QStringLiteral("also from the crew network (10.20.0.0/24)")),
+             qPrintable(web->reachSentence()));
+    // Off the rig: the crew network's address alone, never every network.
+    m_doc->inputOutputMap()->setRigNetworks({ QStringLiteral("192.0.2.0/24") });
+    QCOMPARE(web->bindHost(), QStringLiteral("10.20.0.1"));
+    QVERIFY(web->crewListenHost().isEmpty());
+    QVERIFY(!web->testingOnAllNetworks());
+    QVERIFY(web->everyPhoneSentence().isEmpty());              // the crew phones are kept to their pages
+    // A crew network inside a show network (or equal to it) is a conflict too: its phones would be
+    // show peers with every page (VC, /config, DMX) while the tabs said "phone pages only". Not used:
+    // said in red, no QR, nothing listened on, no rule -- as when the show network sits inside it.
+    m_doc->inputOutputMap()->setRigNetworks({ QStringLiteral("10.0.0.0/8") });
+    QCOMPARE(web->crewNetworkConflict(), QStringLiteral("10.0.0.0/8"));
+    QVERIFY(web->crewNetworkUnusable());
+    QVERIFY(web->phoneOnlyNetwork().isEmpty());
+    QVERIFY(web->qrHost().isEmpty());
+    QVERIFY(web->crewListenHost().isEmpty());
+    QVERIFY(web->crewNoQrReason().startsWith(QStringLiteral("No QR")));
+    QVERIFY2(web->crewNetworkSentence().contains(QStringLiteral("overlaps the show network 10.0.0.0/8")),
+             qPrintable(web->crewNetworkSentence()));
+    QVERIFY2(!web->crewNetworkSentence().contains(QStringLiteral("crew and spotter pages only")),
+             qPrintable(web->crewNetworkSentence()));
+    m_doc->inputOutputMap()->setRigNetworks({ QStringLiteral("10.20.0.0/24") });   // equal
+    QCOMPARE(web->crewNetworkConflict(), QStringLiteral("10.20.0.0/24"));
+    QVERIFY(web->crewNetworkUnusable());
+    QVERIFY(web->qrHost().isEmpty());
+    m_doc->inputOutputMap()->setRigNetworks({ QStringLiteral("172.18.2.0/24") });
+    QVERIFY(!web->crewNetworkUnusable());
+    // Refused at entry, whichever way round: the show network inside it, it inside the show network, equal.
+    QVERIFY(!web->setCrewNetwork(QStringLiteral("172.16.0.0/12")));
+    QVERIFY(!web->setCrewNetwork(QStringLiteral("172.18.2.0/25")));
+    QVERIFY(!web->setCrewNetwork(QStringLiteral("172.18.2.0/24")));
+    QCOMPARE(web->crewNetwork(), QStringLiteral("10.20.0.0/24"));
+    QCOMPARE(web->showNetworkOverlapping(QStringLiteral("172.16.0.0/12")), QStringLiteral("172.18.2.0/24"));
+    QCOMPARE(web->showNetworkOverlapping(QStringLiteral("172.18.2.128/25")), QStringLiteral("172.18.2.0/24"));
+    QVERIFY(web->showNetworkOverlapping(QStringLiteral("172.18.3.0/24")).isEmpty());
+    // And one the show networks grew into since is not used: said, no QR, nothing listened on, no rule.
+    m_doc->inputOutputMap()->setRigNetworks({ QStringLiteral("10.20.0.0/25") });
+    QCOMPARE(web->crewNetworkConflict(), QStringLiteral("10.20.0.0/25"));
+    QVERIFY(web->crewNetworkUnusable());
+    QVERIFY(!web->crewNetworkMissing());
+    QVERIFY(web->qrHost().isEmpty());
+    QVERIFY(web->phoneBaseUrl().isEmpty());
+    QVERIFY(web->crewListenHost().isEmpty());
+    QVERIFY(web->phoneOnlyNetwork().isEmpty());
+    QVERIFY2(web->crewNetworkSentence().contains(QStringLiteral("overlaps the show network 10.20.0.0/25")),
+             qPrintable(web->crewNetworkSentence()));
+    QVERIFY(web->crewNoQrReason().startsWith(QStringLiteral("No QR")));
+    m_doc->inputOutputMap()->setRigNetworks({ QStringLiteral("172.18.2.0/24") });
+    QVERIFY(!web->crewNetworkUnusable());
+
+    // Saved with the show as the subnet, not the interface's name.
+    const QByteArray xml = saveEngine(m_doc);
+    QVERIFY2(xml.contains("CrewNetwork=\"10.20.0.0/24\""), xml.constData());
+    QVERIFY(!xml.contains("en7"));
+    web->setCrewNetwork(QString());
+    QVERIFY(web->crewNetwork().isEmpty());
+
+    // Opened on another computer: its crew NIC has another name and address, on the same subnet.
+    list = {
+        { QStringLiteral("en0"), QHostAddress(QStringLiteral("192.168.1.30")), 24 },
+        { QStringLiteral("en12"), QHostAddress(QStringLiteral("10.20.0.50")), 24 },
+    };
+    QVERIFY(loadEngine(m_doc, xml));
+    QCOMPARE(web->crewNetwork(), QStringLiteral("10.20.0.0/24"));
+    QCOMPARE(web->crewNetworkHost(), QStringLiteral("10.20.0.50"));
+    QCOMPARE(web->phoneBaseUrl(), QStringLiteral("http://10.20.0.50:9999"));
+
+    // Opened where there is no crew network (or its cable is out): said, and no address for a QR.
+    list = { { QStringLiteral("en0"), QHostAddress(QStringLiteral("192.168.1.30")), 24 } };
+    QSignalSpy status(web, SIGNAL(statusChanged()));
+    web->checkCrewNetwork();
+    QCOMPARE(status.count(), 1);                    // gone: the tabs are told
+    web->checkCrewNetwork();
+    QCOMPARE(status.count(), 1);                    // once
+    QVERIFY(web->crewNetworkMissing());
+    QVERIFY(web->crewNetworkHost().isEmpty());
+    QVERIFY(web->qrHost().isEmpty());
+    QVERIFY(web->phoneBaseUrl().isEmpty());
+    QCOMPARE(web->crewNetworkSentence(), QStringLiteral("The crew network 10.20.0.0/24 is not on this computer: phones "
+                                                        "cannot reach their pages, and no QR is shown."));
+    // Away from both: Automatic's testing fallback, as before.
+    m_doc->inputOutputMap()->setRigNetworks({ QStringLiteral("192.0.2.0/24") });
+    QCOMPARE(web->bindHost(), QStringLiteral("0.0.0.0"));
+    m_doc->inputOutputMap()->setRigNetworks(QStringList());
+    web->setEnabled(false);
+}
+
 void WebAccess_Test::showNetworkOnlyListensThereAndOnThisComputer()
 {
     // A real, usable address of this computer, and its network as the show's.
@@ -1784,6 +1930,379 @@ void WebAccess_Test::aPageFromOutsideTheShowNetworkIsRefused()
     QVERIFY(http("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").startsWith("HTTP/1.1 200"));
 
     page->deleteLater();
+    web->setEnabled(false);
+    QTRY_VERIFY(ctl.server() == nullptr);
+}
+
+void WebAccess_Test::aPageFromTheCrewNetworkGetsThePhonePagesOnly()
+{
+    // What a page on the crew network may send: its own page's commands, the spotter's PIN among them.
+    QVERIFY(WebAccess::phonePageCommand(QStringLiteral("QLC+SPOT|hold|1")));
+    QVERIFY(WebAccess::phonePageCommand(QStringLiteral("QLC+SPOT|pin|4321")));
+    QVERIFY(WebAccess::phonePageCommand(QStringLiteral("QLC+CREW|ack|12")));
+    // Never the Run page's PIN: its tries and lockout are the operator's.
+    QVERIFY(!WebAccess::phonePageCommand(QStringLiteral("QLC+RUN|pin|4321")));
+    QVERIFY(!WebAccess::phonePageCommand(QStringLiteral("QLC+RUN|go")));
+    QVERIFY(!WebAccess::phonePageCommand(QStringLiteral("QLC+CMD|opMode")));
+    QVERIFY(!WebAccess::phonePageCommand(QStringLiteral("QLC+FOCUS|hello")));
+    QVERIFY(!WebAccess::phonePageCommand(QStringLiteral("12|255")));           // a VC slider
+    QVERIFY(!WebAccess::phonePageCommand(QStringLiteral("GM_VALUE|0")));
+
+    // Who is a phone: the crew network, never a show network, this computer or loopback; IPv6 fails closed.
+    {
+        auto net = [](const char *cidr) { return QHostAddress::parseSubnet(QString::fromLatin1(cidr)); };
+        auto ip = [](const char *a) { return QHostAddress(QString::fromLatin1(a)); };
+        QHttpServer srv;
+        QVERIFY(!srv.phoneOnlyPeer(ip("10.20.0.50")));
+        QVERIFY(!srv.phoneOnlyPeer(ip("2001:db8::5")));            // no crew network: nobody
+        srv.setPeerNetworks({ net("172.18.2.0/24"), net("10.20.0.0/24") }, { net("10.20.0.0/24") },
+                            { net("172.18.2.0/24"), net("10.20.0.1/32") });
+        QVERIFY(srv.phoneOnlyPeer(ip("10.20.0.50")));
+        QVERIFY(srv.phoneOnlyPeer(ip("::ffff:10.20.0.50")));
+        QVERIFY(!srv.phoneOnlyPeer(ip("10.20.0.1")));               // this computer's own crew address
+        QVERIFY(!srv.phoneOnlyPeer(ip("127.0.0.1")));
+        QVERIFY(!srv.phoneOnlyPeer(ip("::1")));
+        QVERIFY(!srv.phoneOnlyPeer(ip("172.18.2.40")));
+        QVERIFY(!srv.phoneOnlyPeer(ip("192.168.1.30")));
+        QVERIFY(srv.phoneOnlyPeer(ip("2001:db8::5")));             // cannot be placed: phone pages only
+        QVERIFY(srv.phoneOnlyPeer(ip("fe80::1")));
+        QCOMPARE(srv.peerNetworks().count(), 2);
+        QCOMPARE(srv.phoneOnlyNetworks().count(), 1);
+        // A crew network holding a show network: the show network's pages are checked first.
+        srv.setPeerNetworks({}, { net("10.0.0.0/8") }, { net("10.1.2.0/24") });
+        QVERIFY(!srv.phoneOnlyPeer(ip("10.1.2.5")));
+        QVERIFY(srv.phoneOnlyPeer(ip("10.9.9.9")));
+        // The rule the network thread's fast path checks first: a phone page's own commands only.
+        QVERIFY(QHttpServer::phoneOnlyPeer(ip("10.9.9.9"), { net("10.0.0.0/8") }, { net("10.1.2.0/24") }));
+        QVERIFY(!QHttpServer::phoneOnlyPeer(ip("10.1.2.5"), { net("10.0.0.0/8") }, { net("10.1.2.0/24") }));
+        QVERIFY(QHttpServer::phonePageText(QStringLiteral("QLC+SPOT|beat|1")));
+        QVERIFY(QHttpServer::phonePageText(QStringLiteral("QLC+CREW|beat")));
+        QVERIFY(!QHttpServer::phonePageText(QStringLiteral("QLC+RUN|pin|4321")));
+        QVERIFY(!QHttpServer::phonePageText(QStringLiteral("QLC+CMD|opMode")));
+        QVERIFY(!QHttpServer::phonePageText(QStringLiteral("SPOT|beat|1")));
+    }
+
+    int prefix = -1;
+    const QString address = firstUsableAddress(&prefix);
+    if (address.isEmpty())
+        QSKIP("No usable network address on this computer");
+    auto restore = qScopeGuard([]() { ShowWebAccess::setTestNetworks(QStringList(), QStringList()); });
+    const QString crewNet = NetworkRoute::networkOf(QHostAddress(address), prefix);
+    // The rig network is elsewhere; this computer's real address is on the crew network.
+    ShowWebAccess::setTestNetworks({ address }, { QStringLiteral("192.0.2.0/24") });
+    ShowWebAccess *web = m_doc->webAccess();
+    QVERIFY(web->setCrewNetwork(crewNet));
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    WebAccessController ctl(m_doc, m_vc, m_sd);
+    ctl.setNetworkCheckInterval(3600 * 1000);
+    const int port = freePort();
+    web->setPort(port);
+    web->turnOnForPhones();
+    QTRY_VERIFY(ctl.server() != nullptr);
+    // On the crew network's address, never every network; the crew network served, phone pages only.
+    QCOMPARE(ctl.server()->listenAddress().toString(), address);
+    QCOMPARE(ctl.server()->phoneOnlyNetworks().count(), 1);
+    QVERIFY(ctl.server()->phoneOnlyNetworks().first() == QHostAddress::parseSubnet(crewNet));
+    bool served = false;
+    for (const QPair<QHostAddress, int> &n : ctl.server()->peerNetworks())
+        served = served || n == QHostAddress::parseSubnet(crewNet);
+    QVERIFY(served);
+    // This computer's own address on it is this computer: every page.
+    QVERIFY(!ctl.server()->phoneOnlyPeer(QHostAddress(address)));
+
+    auto ask = [&address, port](const QByteArray &request) {
+        QTcpSocket s;
+        QByteArray reply;
+        connect(&s, &QTcpSocket::connected, &s, [&s, &request]() { s.write(request); });
+        connect(&s, &QTcpSocket::readyRead, &s, [&s, &reply]() { reply += s.readAll(); });
+        s.connectToHost(QHostAddress(address), quint16(port));
+        (void)QTest::qWaitFor([&reply]() { return reply.contains("\r\n\r\n"); }, 5000);
+        return reply;
+    };
+    auto get = [&ask](const QByteArray &path) { return ask("GET " + path + " HTTP/1.1\r\nHost: show\r\n\r\n"); };
+    const QByteArray own = get("/");
+    if (own.isEmpty())
+        QSKIP(kOwnAddressUnreachable);
+    QVERIFY2(own.startsWith("HTTP/1.1 200"), own.left(200).constData());
+
+    // A phone on the crew network (this computer's address no longer exempt, as a phone's is not).
+    ctl.server()->setPeerNetworks(ctl.server()->peerNetworks(), { QHostAddress::parseSubnet(crewNet) }, {});
+    QVERIFY(ctl.server()->phoneOnlyPeer(QHostAddress(address)));
+    for (const QByteArray &path : { QByteArray("/crew"), QByteArray("/spotter"), QByteArray("/crew?w=x&c=1&t=y") })
+    {
+        const QByteArray reply = get(path);
+        QVERIFY2(reply.startsWith("HTTP/1.1 200"), (path + ": " + reply.left(200)).constData());
+    }
+    // Nothing else: the VC, the Run page, the rest, and the same in disguise.
+    for (const QByteArray &path : { QByteArray("/"), QByteArray("/run"), QByteArray("/simpleDesk"),
+                                    QByteArray("/focus"), QByteArray("/config"), QByteArray("/crew/../config"),
+                                    QByteArray("/qlcplusWS?x"), QByteArray("/CREW"), QByteArray("/%2e%2e/config"),
+                                    QByteArray("/%63onfig"), QByteArray("/spotter/x") })
+    {
+        const QByteArray reply = get(path);
+        QVERIFY2(reply.startsWith("HTTP/1.1 403"), (path + ": " + reply.left(200)).constData());
+    }
+    const QByteArray post = ask("POST /crew HTTP/1.1\r\nHost: show\r\nContent-Length: 0\r\n\r\n");
+    QVERIFY2(post.startsWith("HTTP/1.1 403"), post.left(200).constData());
+    // This computer itself still gets everything.
+    m_port = quint16(port);
+    QVERIFY(http("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").startsWith("HTTP/1.1 200"));
+
+    // Its socket: the phone pages' own commands only, in order.
+    QStringList heard;
+    QWebSocket *phone = new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this);
+    connect(phone, &QWebSocket::textMessageReceived, this, [&heard](const QString &m) { heard.append(m); });
+    phone->open(QUrl(QStringLiteral("ws://%1:%2/qlcplusWS").arg(address).arg(port)));
+    QTRY_COMPARE(phone->state(), QAbstractSocket::ConnectedState);
+    QSignalSpy mode(ctl.server(), SIGNAL(toggleDocMode()));
+    phone->sendTextMessage(QStringLiteral("QLC+RUN|hello"));
+    phone->sendTextMessage(QStringLiteral("QLC+RUN|go"));
+    phone->sendTextMessage(QStringLiteral("QLC+CMD|opMode"));
+    phone->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
+    phone->sendTextMessage(QStringLiteral("QLC+SPOT|hello"));
+    // Each read in order: once the spotter page's hello is answered, the others were not.
+    QTRY_VERIFY(heardAn(heard, QStringLiteral("SPOT|")));
+    QVERIFY2(!heardAn(heard, QStringLiteral("RUN|")), qPrintable(heard.join(QLatin1Char('\n'))));
+    QCOMPARE(mode.count(), 0);
+    // The operator's Run page, on this computer, hears its hello.
+    QStringList operatorHeard;
+    QWebSocket *board = new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this);
+    connect(board, &QWebSocket::textMessageReceived, this, [&operatorHeard](const QString &m) { operatorHeard.append(m); });
+    board->open(QUrl(QStringLiteral("ws://127.0.0.1:%1/qlcplusWS").arg(port)));
+    QTRY_COMPARE(board->state(), QAbstractSocket::ConnectedState);
+    board->sendTextMessage(QStringLiteral("QLC+RUN|hello"));
+    QTRY_VERIFY(heardAn(operatorHeard, QStringLiteral("RUN|state|")));
+
+    /* The spotter's PIN from the crew network: its own count. Five wrong lock that phone out; the
+       operator's PIN still works on the Run page, and the right PIN from the phone is refused until
+       the lockout ends. */
+    auto pinAnswers = [&heard]() {
+        QStringList out;
+        for (const QString &m : heard)
+            if (m.startsWith(QLatin1String("RUN|pin|")))
+                out << m.mid(8);
+        return out;
+    };
+    for (int i = 0; i < int(CrewPinGate::kTries); ++i)
+        phone->sendTextMessage(QStringLiteral("QLC+SPOT|pin|0000"));
+    QTRY_COMPARE(pinAnswers().count(), int(CrewPinGate::kTries));
+    QCOMPARE(pinAnswers().last(), QStringLiteral("locked"));
+    QCOMPARE(pinAnswers().first(), QStringLiteral("bad"));
+    board->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
+    QTRY_VERIFY(heardAn(operatorHeard, QStringLiteral("RUN|pin|ok")));
+    phone->sendTextMessage(QStringLiteral("QLC+SPOT|pin|4321"));
+    QTRY_COMPARE(pinAnswers().count(), int(CrewPinGate::kTries) + 1);
+    QCOMPARE(pinAnswers().last(), QStringLiteral("locked"));
+    // Five wrong from the crew network locked it: the operator is told (footer, Show Status).
+    QVERIFY2(web->crewPinAlert().contains(QStringLiteral("Wrong PINs from the crew network")),
+             qPrintable(web->crewPinAlert()));
+
+    /* The crew PIN from the crew network: a count of its own too, so five wrong there never lock out
+       a crew page on the show network (here this computer's) giving the right one. */
+    QVERIFY(m_doc->crewCalls()->setPin(QStringLiteral("2468")));
+    auto crewAnswers = [](const QStringList &from) {
+        QStringList out;
+        for (const QString &m : from)
+            if (m.startsWith(QLatin1String("CREW|pin|")))
+                out << m.mid(9);
+        return out;
+    };
+    for (int i = 0; i < int(CrewPinGate::kTries); ++i)
+        phone->sendTextMessage(QStringLiteral("QLC+CREW|pin|0000"));
+    QTRY_COMPARE(crewAnswers(heard).count(), int(CrewPinGate::kTries));
+    QCOMPARE(crewAnswers(heard).last(), QStringLiteral("locked"));
+    phone->sendTextMessage(QStringLiteral("QLC+CREW|pin|2468"));
+    QTRY_COMPARE(crewAnswers(heard).count(), int(CrewPinGate::kTries) + 1);
+    QCOMPARE(crewAnswers(heard).last(), QStringLiteral("locked"));
+    board->sendTextMessage(QStringLiteral("QLC+CREW|pin|2468"));
+    QTRY_COMPARE(crewAnswers(operatorHeard).count(), 1);
+    QCOMPARE(crewAnswers(operatorHeard).first(), QStringLiteral("ok"));
+    QVERIFY(m_doc->crewCalls()->setPin(QString()));
+    dropPage(phone);
+    dropPage(board);
+
+    // A card is made known by the right PIN only: never by its address, and never in a show with no
+    // PIN (nothing to give), nor counted there.
+    {
+        WebAccess *srv = ctl.server();
+        const QHostAddress crewPhone(QStringLiteral("10.250.0.9"));
+        const QString card = QStringLiteral("show|7|card-token");
+        srv->m_spotterPinGate = CrewPinGate();       // the network's lockout above, over
+        const int known = 0;
+        QCOMPARE(srv->checkCrewPin(crewPhone, QString(), QStringLiteral("4321")), QStringLiteral("ok"));
+        QCOMPARE(srv->m_spotterPinGate.knownCount(), known);           // unpaired: not known
+        QVERIFY(m_doc->operateSettings()->setPin(QString()));
+        QCOMPARE(srv->checkCrewPin(crewPhone, card, QStringLiteral("0000")), QStringLiteral("ok"));
+        QCOMPARE(srv->m_spotterPinGate.knownCount(), known);           // no PIN: nobody made known
+        QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+        QCOMPARE(srv->checkCrewPin(crewPhone, card, QStringLiteral("4321")), QStringLiteral("ok"));
+        QCOMPARE(srv->m_spotterPinGate.knownCount(), known + 1);       // paired and right: known
+    }
+
+    // Back to Automatic: no phone-only rule, and every network for testing (no show network here).
+    ctl.setNetworkCheckInterval(50);
+    QVERIFY(web->setCrewNetwork(QString()));
+    QTRY_VERIFY(ctl.server() != nullptr && ctl.server()->listenAddress() == QHostAddress(QHostAddress::AnyIPv4));
+    QVERIFY(ctl.server()->phoneOnlyNetworks().isEmpty());
+    web->setEnabled(false);
+    QTRY_VERIFY(ctl.server() == nullptr);
+}
+
+void WebAccess_Test::theCrewNetworksPinGateCountsAndDoubles()
+{
+    const quint32 a = 0x0A140032, b = 0x0A140033, honest = 0x0A140034;
+    const QString card = QStringLiteral("show|3|token-of-spotter-3");
+    int verified = 0;
+    auto right = [&verified]() { ++verified; return true; };
+    auto wrong = [&verified]() { ++verified; return false; };
+    CrewPinGate g;
+    qint64 t = 1000;
+    bool tripped = false;
+
+    // Never more than the Run page: five wrong, then 30 s; locked tries are not even checked.
+    QCOMPARE(int(CrewPinGate::kTries), 5);
+    QVERIFY(CrewPinGate::kLockoutMs >= 30000);
+    QCOMPARE(g.attempt(honest, card, t, right), CrewPinGate::Ok);      // a paired spotter who got in earlier
+    for (int i = 0; i < 4; ++i)
+        QCOMPARE(g.attempt(a, QString(), t, wrong, &tripped), CrewPinGate::Bad);
+    QVERIFY(!tripped);
+    QCOMPARE(g.attempt(a, QString(), t, wrong, &tripped), CrewPinGate::Locked);
+    QVERIFY(tripped);                                                  // five on the network: the alert
+    QCOMPARE(g.networkLockedUntil(), t + 30000);
+    verified = 0;
+    QCOMPARE(g.attempt(a, QString(), t + 1000, right), CrewPinGate::Locked);
+    // A new phone waits with the network; the spotter's card is heard, from any address.
+    QCOMPARE(g.attempt(b, QString(), t + 1000, right), CrewPinGate::Locked);
+    QCOMPARE(verified, 0);
+    QCOMPARE(g.attempt(b, card, t + 1000, right), CrewPinGate::Ok);
+    QCOMPARE(verified, 1);
+    // The spotter's address without its card is nobody: a phone taking it over waits.
+    QCOMPARE(g.attempt(honest, QString(), t + 1000, right), CrewPinGate::Locked);
+    QCOMPARE(g.attempt(honest, QStringLiteral("show|3|a-guessed-token"), t + 1000, right), CrewPinGate::Locked);
+    QCOMPARE(verified, 1);
+
+    // After the lockout: five more wrong lock it again for twice as long (the phone and the network).
+    t += 30000;
+    for (int i = 0; i < 4; ++i)
+        QCOMPARE(g.attempt(a, QString(), t, wrong), CrewPinGate::Bad);
+    QCOMPARE(g.attempt(a, QString(), t, wrong, &tripped), CrewPinGate::Locked);
+    QVERIFY(tripped);
+    QCOMPARE(g.networkLockedUntil(), t + 60000);
+    QCOMPARE(g.attempt(a, QString(), t + 59999, right), CrewPinGate::Locked);
+    QCOMPARE(CrewPinGate::lockout(2), qint64(120000));
+    QCOMPARE(CrewPinGate::lockout(30), qint64(CrewPinGate::kMaxLockoutMs));
+    // A known card's wrong tries still count for the network: the alert fires.
+    {
+        CrewPinGate k;
+        QCOMPARE(k.attempt(honest, card, 0, right), CrewPinGate::Ok);
+        for (int i = 0; i < 4; ++i)
+            k.attempt(quint32(200 + i), card, 1000, wrong, &tripped);
+        QVERIFY(!tripped);
+        k.attempt(204, card, 1000, wrong, &tripped);
+        QVERIFY(tripped);
+    }
+    // Over an hour, at most kTries guesses per lockout: far under the old 20 a minute.
+    {
+        CrewPinGate h;
+        int guesses = 0;
+        for (qint64 now = 0; now < 3600 * 1000; now += 1000)
+            for (quint32 p = 1; p <= 10; ++p)                      // ten phones guessing every second
+                h.attempt(p, QString(), now, [&guesses]() { ++guesses; return false; });
+        QVERIFY2(guesses < 60, qPrintable(QString::number(guesses)));
+    }
+    // Slow guessing from ever new addresses (4 a minute: never 5 in a minute) trips on the total and
+    // escalates: the operator is told, and a day of it gets a fraction of the 5,760 it would.
+    {
+        CrewPinGate slow;
+        int guesses = 0, trips = 0;
+        quint32 addr = 0x0A150000;
+        for (qint64 now = 0; now < 24LL * 3600 * 1000; now += 15000)
+        {
+            bool tr = false;
+            slow.attempt(++addr, QString(), now, [&guesses]() { ++guesses; return false; }, &tr);
+            trips += tr ? 1 : 0;
+        }
+        QVERIFY2(trips > 0, "slow guessing never tripped");
+        QVERIFY2(guesses < 5760 / 3, qPrintable(QString::number(guesses)));
+    }
+
+    // A right PIN clears its own phone's count only: the network's wrong ones still add up.
+    t += 60000;
+    for (int i = 0; i < 4; ++i)
+        QCOMPARE(g.attempt(b, QString(), t, wrong), CrewPinGate::Bad);
+    QCOMPARE(g.attempt(b, QString(), t, right), CrewPinGate::Ok);
+    QCOMPARE(g.attempt(b, QString(), t, wrong, &tripped), CrewPinGate::Locked);   // the network's fifth
+    QVERIFY(tripped);
+    QCOMPARE(g.attempt(b, card, t, wrong), CrewPinGate::Bad);   // b's own count started afresh: 2nd
+
+    // Wrong ones far apart never add up as a burst; quiet, the levels and entries lapse.
+    CrewPinGate spread;
+    for (int i = 0; i < 12; ++i)
+    {
+        QCOMPARE(spread.attempt(quint32(100 + i), QString(), qint64(i) * CrewPinGate::kWindowMs, wrong, &tripped),
+                 CrewPinGate::Bad);
+        QVERIFY(!tripped);
+    }
+    QCOMPARE(spread.peerCount(), 10);         // ten minutes' worth: the two oldest lapsed
+    const qint64 later = g.networkLockedUntil() + CrewPinGate::kForgetMs;
+    QCOMPARE(g.attempt(a, QString(), later, wrong), CrewPinGate::Bad);
+    QCOMPARE(g.peerCount(), 1);               // b and honest gone, a counted afresh
+    for (int i = 0; i < 3; ++i)
+        g.attempt(a, QString(), later, wrong);
+    QCOMPARE(g.attempt(a, QString(), later, wrong), CrewPinGate::Locked);
+    QCOMPARE(g.networkLockedUntil(), later + 30000);   // back to the first lockout's length
+    // A card is known for a show's length, then lapses.
+    QCOMPARE(g.knownCount(), 1);
+    QCOMPARE(g.attempt(honest, card, later + 1000, right), CrewPinGate::Ok);
+    g.attempt(a, QString(), later + 1000 + CrewPinGate::kKnownMs, wrong);
+    QCOMPARE(g.knownCount(), 0);
+}
+
+void WebAccess_Test::theCrewAddressIsListenedOnBesideTheShowNetworks()
+{
+    // Two real addresses of this computer on two networks: the show's and the crew's.
+    QString show, crew;
+    int showPrefix = -1, crewPrefix = -1;
+    for (const NetworkRoute::LocalAddress &a : NetworkRoute::localAddresses())
+    {
+        if (a.ip.protocol() != QAbstractSocket::IPv4Protocol || a.ip.isLoopback() || a.ip.isLinkLocal() || a.tunnel
+            || a.prefix <= 0 || a.prefix >= 32)
+            continue;
+        if (show.isEmpty())
+        {
+            show = a.ip.toString();
+            showPrefix = a.prefix;
+        }
+        else if (!a.ip.isInSubnet(QHostAddress(show), showPrefix) && crew.isEmpty())
+        {
+            crew = a.ip.toString();
+            crewPrefix = a.prefix;
+        }
+    }
+    if (crew.isEmpty())
+        QSKIP("This computer is not on two networks");
+    auto restore = qScopeGuard([]() { ShowWebAccess::setTestNetworks(QStringList(), QStringList()); });
+    const QStringList rig { NetworkRoute::networkOf(QHostAddress(show), showPrefix) };
+    ShowWebAccess::setTestNetworks({ show, crew }, rig);
+    ShowWebAccess *web = m_doc->webAccess();
+    QVERIFY(web->setCrewNetwork(NetworkRoute::networkOf(QHostAddress(crew), crewPrefix)));
+    WebAccessController ctl(m_doc, m_vc, m_sd);
+    ctl.setNetworkCheckInterval(50);
+    const int port = freePort();
+    web->setPort(port);
+    web->turnOnForPhones();
+    QTRY_VERIFY(ctl.server() != nullptr && ctl.crewListenAddress() == QHostAddress(crew));
+    QCOMPARE(ctl.server()->listenAddress().toString(), show);
+    WebAccess *server = ctl.server();
+    // The crew interface gone: no longer listened on, the same server, the show network's pages kept.
+    ShowWebAccess::setTestNetworks({ show }, rig);
+    QTRY_VERIFY(ctl.crewListenAddress().isNull());
+    QCOMPARE(ctl.server(), server);
+    QCOMPARE(ctl.server()->listenAddress().toString(), show);
+    // Back: listened on again (within a few looks), the same server.
+    ShowWebAccess::setTestNetworks({ show, crew }, rig);
+    QTRY_VERIFY(ctl.crewListenAddress() == QHostAddress(crew));
+    QCOMPARE(ctl.server(), server);
     web->setEnabled(false);
     QTRY_VERIFY(ctl.server() == nullptr);
 }

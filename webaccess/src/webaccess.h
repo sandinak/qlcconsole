@@ -25,6 +25,7 @@
 #include <QElapsedTimer>
 
 #include "webaccessbase.h"
+#include "crewpingate.h"
 
 class WebAccessRun;
 class WebAccessSpotter;
@@ -81,6 +82,19 @@ public:
     QString getSimpleDeskHTML();
 
     bool phoneHoldsOrArms() const override;
+
+    /** What a page on the crew network (phoneOnlyPeer()) may send: the
+     *  spotter's and crew page's own commands (QLC+SPOT|, QLC+CREW|), the
+     *  spotter's PIN included (QLC+SPOT|pin) -- never QLC+RUN| */
+    static bool phonePageCommand(const QString &data);
+
+    /** A spotter's PIN (the show's) from the crew network: "ok", "bad" or
+     *  "locked", by its own count (CrewPinGate), never the Run page's
+     *  (WebAccessRun::checkPin()): the console's PIN stays usable on the
+     *  show network throughout. @p pairing: the page's card
+     *  (WebAccessSpotter::pairingKey()), what makes it known. With no show
+     *  PIN set: "ok", counted nowhere, nobody made known. */
+    QString checkCrewPin(const QHostAddress &peer, const QString &pairing, const QString &pin);
 
 protected:
     void forgetConnection(QHttpConnection *conn) override;
@@ -160,6 +174,15 @@ protected:
      *  second (WebAccessRun::kNoteGapMs). */
     QHash<QHttpConnection *, qint64> m_runNoteAt;
     QElapsedTimer m_noteClock;
+    /** Wrong PINs from the crew network (checkCrewPin()), per phone and in all */
+    CrewPinGate m_spotterPinGate;   ///< the show's PIN, from the crew network
+    CrewPinGate m_crewPinGate;      ///< the crew PIN, from the crew network
+    QElapsedTimer m_crewPinClock;
+    class QTimer *m_crewPinAlertEnd = nullptr;
+    /** The crew network's wrong PINs locked it: said to the operator
+     *  (ShowWebAccess::setCrewPinAlert()) until @p untilMs (steady ms) */
+    void crewPinTripped(qint64 untilMs);
+    qint64 crewPinNow();
     QString m_JScode;
     QString m_CSScode;
 

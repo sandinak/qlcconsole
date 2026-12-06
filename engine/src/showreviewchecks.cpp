@@ -1233,7 +1233,18 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
                    "a PIN in Show Settings."),
                 QStringList() << QStringLiteral("show"), QByteArray("phonesnopin"), QStringLiteral("hazards"));
         const ShowWebAccess *web = ctx.doc()->webAccess();
-        if (web != nullptr && web->isEnabled() && web->network()
+        if (web != nullptr && web->isEnabled() && web->network() && web->state() != ShowWebAccess::Failed
+            && web->crewNetworkUnusable())
+            out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
+                web->crewNetworkMissing()
+                    ? tr("Spotters use their phones, but the crew network %1 is not on this computer: no phone can "
+                         "reach the spotter page. Connect this computer's crew interface, or pick another network in "
+                         "Show Settings ▸ Crew ▸ Phones' network.").arg(web->crewNetwork())
+                    : tr("Spotters use their phones, but the crew network %1 overlaps the show network %2, so it is not "
+                         "used and no phone gets a QR. Pick another network in Show Settings ▸ Crew ▸ Phones' "
+                         "network.").arg(web->crewNetwork(), web->crewNetworkConflict()),
+                QStringList() << QStringLiteral("show"), QByteArray("phonesnoaddress"), QStringLiteral("hazards"));
+        else if (web != nullptr && web->isEnabled() && web->network()
             && (web->state() == ShowWebAccess::Failed || web->phoneBaseUrl().isEmpty()))
             out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
                 tr("Spotters use their phones, but web access %1: no phone can reach the spotter page. Join "
@@ -1241,7 +1252,8 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
                    "Web access.")
                     .arg(web->state() == ShowWebAccess::Failed ? tr("did not start") : tr("has no address a phone can reach")),
                 QStringList() << QStringLiteral("show"), QByteArray("phonesnoaddress"), QStringLiteral("hazards"));
-        else if (web != nullptr && web->isEnabled() && web->network() && web->showNetworks().isEmpty())
+        else if (web != nullptr && web->isEnabled() && web->network() && web->crewNetwork().isEmpty()
+                 && web->showNetworks().isEmpty())
             out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Warning,
                 tr("No show network is known (a USB-DMX or sACN-only rig, or Art-Net not set up): the spotters' "
                    "QRs point at %1, this computer's default route, which may be the house network. Make sure "

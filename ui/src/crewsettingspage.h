@@ -25,6 +25,7 @@
 #include "qlcui_export.h"
 
 class QListWidget;
+class QComboBox;
 class QLineEdit;
 class QPushButton;
 class QLabel;
@@ -72,9 +73,16 @@ public:
     QPushButton *removePinButton() const { return m_removePin; }
 
     CrewCalls::Plan plan() const { return m_plan; }
-    /** The page holds a Rename or Remove the show does not have yet */
-    bool changed() const { return m_plan != m_opened; }
-    /** Apply: a Rename or Remove into the show */
+    /** The page holds a Rename, a Remove or a Phones' network the show does not have yet */
+    bool changed() const { return m_plan != m_opened || m_network != m_networkOpened; }
+
+    /** Phones' network: the subnet the crew's and spotters' phones are on
+     *  ("10.20.0.0/24"; empty: Automatic), picked from this computer's
+     *  interfaces and applied with the rest (ShowWebAccess::setCrewNetwork()) */
+    QString phonesNetwork() const { return m_network; }
+    bool setPhonesNetwork(const QString &cidr);
+    QComboBox *networkPicker() const { return m_networkPick; }
+    /** Apply: a Rename, a Remove or the Phones' network into the show */
     void apply();
     void reload();
     void setReadOnly(bool readOnly);
@@ -100,6 +108,9 @@ public:
 
 private:
     void rebuildList();
+    /** The Phones' network picker: Automatic, this computer's interfaces,
+     *  and the show's network when this computer is not on it */
+    void rebuildNetworks();
     void refreshStatus();
     void updateButtons();
     void showQr();
@@ -133,6 +144,9 @@ private:
     QLabel *m_qrCaption = nullptr;
     QLabel *m_message = nullptr;
     QLabel *m_readOnlyLine = nullptr;
+    QComboBox *m_networkPick = nullptr;
+    QString m_network;
+    QString m_networkOpened;
 };
 
 /** @} */

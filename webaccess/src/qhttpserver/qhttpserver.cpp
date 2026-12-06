@@ -216,7 +216,7 @@ QList<quint64> QHttpServer::dropConnectionsNotOn(const QList<QHostAddress> &addr
         if (local.isNull() || local.isLoopback() || conn->isDropped())
             continue;
         // From outside the networks it serves (in through another interface): goes too.
-        if (!peerAllowed(conn->peerAddress(), m_peerNetworks))
+        if (!peerAllowed(conn->peerAddress(), peerNetworks()))
         {
             out << conn;
             continue;
@@ -239,6 +239,66 @@ QList<quint64> QHttpServer::dropConnectionsNotOn(const QList<QHostAddress> &addr
         conn->drop();
     }
     return ids;
+}
+
+void QHttpServer::setPeerNetworks(const QList<QPair<QHostAddress, int>> &networks)
+{
+    const QMutexLocker lock(&m_filterLock);
+    m_peerNetworks = networks;
+}
+
+void QHttpServer::setPeerNetworks(const QList<QPair<QHostAddress, int>> &networks,
+                                  const QList<QPair<QHostAddress, int>> &phoneOnly,
+                                  const QList<QPair<QHostAddress, int>> &exempt)
+{
+    const QMutexLocker lock(&m_filterLock);
+    m_phoneOnly = phoneOnly;
+    m_phoneOnlyExempt = exempt;
+    m_peerNetworks = networks;
+}
+
+QList<QPair<QHostAddress, int>> QHttpServer::peerNetworks() const
+{
+    const QMutexLocker lock(&m_filterLock);
+    return m_peerNetworks;
+}
+
+QList<QPair<QHostAddress, int>> QHttpServer::phoneOnlyNetworks() const
+{
+    const QMutexLocker lock(&m_filterLock);
+    return m_phoneOnly;
+}
+
+bool QHttpServer::phoneOnlyPeer(const QHostAddress &peer) const
+{
+    const QMutexLocker lock(&m_filterLock);
+    return phoneOnlyPeer(peer, m_phoneOnly, m_phoneOnlyExempt);
+}
+
+bool QHttpServer::phonePageText(const QString &text)
+{
+    return text.startsWith(QLatin1String("QLC+SPOT|")) || text.startsWith(QLatin1String("QLC+CREW|"));
+}
+
+bool QHttpServer::phoneOnlyPeer(const QHostAddress &peer, const QList<QPair<QHostAddress, int>> &phoneOnly,
+                                const QList<QPair<QHostAddress, int>> &exempt)
+{
+    if (phoneOnly.isEmpty())
+        return false;
+    bool ok = false;
+    const quint32 v4 = peer.toIPv4Address(&ok);
+    if (!ok)
+        return !peer.isLoopback();
+    const QHostAddress ip(v4);
+    if (ip.isLoopback())
+        return false;
+    for (const QPair<QHostAddress, int> &net : exempt)
+        if (net.second >= 0 && ip.isInSubnet(net))
+            return false;
+    for (const QPair<QHostAddress, int> &net : phoneOnly)
+        if (net.second >= 0 && ip.isInSubnet(net))
+            return true;
+    return false;
 }
 
 bool QHttpServer::peerAllowed(const QHostAddress &peer, const QList<QPair<QHostAddress, int>> &networks)
@@ -325,7 +385,11 @@ void QHttpServer::webSocketText(QHttpSocketConnection *conn, const QString &text
 {
     int fast = 0;
     QString reply;
-    if (m_fast)
+    /* A page from the crew network (phone-only) reaches the fast path with its phone page's own
+       commands alone, as the answering thread allows it (WebAccess::slotHandleWebSocketRequest()):
+       checked here first, so nothing else of it is ever acted on on this thread. */
+    const bool allowed = phonePageText(text) || !phoneOnlyPeer(conn->peerAddress());
+    if (m_fast && allowed)
         fast = m_fast(conn->id(), text, &reply);
     if (!reply.isEmpty())
         conn->webSocketWrite(reply);

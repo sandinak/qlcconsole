@@ -348,7 +348,8 @@ HazardSettingsPage::HazardSettingsPage(Doc *doc, QWidget *parent)
     if (ShowWebAccess *web = m_doc->webAccess())
     {
         connect(web, &ShowWebAccess::settingsChanged, this, [this]() { rebuildList(); refreshPhones(); });
-        connect(web, &ShowWebAccess::statusChanged, this, &HazardSettingsPage::refreshPhones);
+        // The crew network coming or going (a status): the QR follows.
+        connect(web, &ShowWebAccess::statusChanged, this, [this]() { refreshPhones(); showQr(); updateButtons(); });
     }
     if (ShowOperate *op = m_doc->operateSettings())
         connect(op, &ShowOperate::settingsChanged, this, &HazardSettingsPage::pinChanged);
@@ -576,10 +577,13 @@ void HazardSettingsPage::showQr()
         m_qrCaption->clear();
         m_qr->setVisible(m_plan.phones);
         m_qrCaption->setVisible(m_plan.phones);
+        const ShowWebAccess *web = m_doc->webAccess();
         m_qrCaption->setText(m_plan.phones && id == OutputRuleKeeper::kBoardOperator
                                  ? tr("The Board operator holds with this computer's keys: no QR.")
-                                 : m_plan.phones ? tr("Pick a spotter to see their QR.")
-                                                 : QString());
+                             // Never a QR for an address the phones cannot reach.
+                             : m_plan.phones && web != nullptr && web->crewNetworkUnusable() ? web->crewNoQrReason()
+                             : m_plan.phones ? tr("Pick a spotter to see their QR.")
+                                             : QString());
         m_qr->setMinimumSize(0, 0);
         return;
     }
@@ -612,13 +616,15 @@ void HazardSettingsPage::refreshPhones()
     const bool pend = pending();
     const QString address = spotterAddress();
 
-    // The address picker: only when this computer has more than one.
+    /* The address picker: only when this computer has more than one, and the phones' network is
+       Automatic (a crew network set on the Crew tab decides the address). */
     const QStringList usable = web != nullptr ? web->usableAddresses() : QStringList();
+    const bool crewNet = web != nullptr && !web->crewNetwork().isEmpty();
     m_addressPick->clear();
     m_addressPick->addItems(usable);
     if (web != nullptr)
         m_addressPick->setCurrentText(web->phoneHost());
-    m_addressPick->setVisible(m_plan.phones && usable.size() > 1);
+    m_addressPick->setVisible(m_plan.phones && usable.size() > 1 && !crewNet);
 
     QStringList lines;
     QString style;
@@ -644,6 +650,16 @@ void HazardSettingsPage::refreshPhones()
         lines << webLine;
         lines << (pin ? tr("PIN: set; a phone asks for it before it can hold.")
                       : tr("<b>PIN: none.</b> No phone can hold until one is set."));
+        // The phones' network: set on the Crew tab, said here (one control, one place).
+        if (crewNet && web->crewNetworkUnusable())
+            lines << QStringLiteral("<span style=\"%1\">%2</span>")
+                         .arg(QString::fromLatin1(kRed),
+                              tr("%1 Set on the Crew tab (Phones' network).")
+                                  .arg(web->crewNetworkSentence().toHtmlEscaped()));
+        else if (crewNet)
+            lines << tr("%1 Set on the Crew tab.").arg(web->crewNetworkSentence().toHtmlEscaped());
+        else
+            lines << tr("Phones' network: Automatic (the show network, else all); set on the Crew tab.");
         if (web != nullptr && !address.isEmpty() && web->phoneHostOffShowNetwork())
             lines << QStringLiteral("<span style=\"%1\">%2</span>")
                          .arg(QString::fromLatin1(kRed),
@@ -652,11 +668,11 @@ void HazardSettingsPage::refreshPhones()
                                  "the show network's address, or join this computer to it.")
                                   .arg(web->phoneHost().toHtmlEscaped(),
                                        web->showNetworks().join(QStringLiteral(", ")).toHtmlEscaped()));
-        else if (web != nullptr && !address.isEmpty() && web->showNetworks().isEmpty())
+        else if (web != nullptr && !address.isEmpty() && !crewNet && web->showNetworks().isEmpty())
             lines << tr("No show network is known: the QRs point at %1, this computer's default route, which "
                         "may be the house network. Make sure phones reach it only on the show's own network.")
                          .arg(web->phoneHost().toHtmlEscaped());
-        if (address.isEmpty())
+        if (address.isEmpty() && !crewNet)
         {
             lines << QStringLiteral("<span style=\"%1\">%2</span>")
                          .arg(QString::fromLatin1(kRed),
@@ -1132,7 +1148,13 @@ void HazardSettingsPage::updateButtons()
     m_remove->setEnabled(!m_readOnly && person);
     if (m_newQr != nullptr)
     {
-        m_newQr->setEnabled(!m_readOnly && person && m_plan.phones);
+        // No QR can be shown while the crew network cannot be used: nor a new one made to show.
+        const ShowWebAccess *web = m_doc->webAccess();
+        const bool crewOff = web != nullptr && web->crewNetworkUnusable();
+        m_newQr->setEnabled(!m_readOnly && person && m_plan.phones && !crewOff);
+        m_newQr->setToolTip(crewOff ? tr("Greyed: %1").arg(web->crewNoQrReason())
+                                    : tr("Give the spotter picked a new QR (a lost card): the old one stops working "
+                                         "and a phone paired by it is let go."));
         m_newQr->setText(person ? tr("New QR for %1").arg(item->text()) : tr("New QR"));
     }
 }

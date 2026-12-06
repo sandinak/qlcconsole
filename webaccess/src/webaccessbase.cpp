@@ -316,6 +316,30 @@ void WebAccessBase::setPeerNetworks(const QList<QPair<QHostAddress, int>> &netwo
         m_net->call([networks](QHttpServer *s) { s->setPeerNetworks(networks); });
 }
 
+void WebAccessBase::setPeerNetworks(const QList<QPair<QHostAddress, int>> &networks,
+                                    const QList<QPair<QHostAddress, int>> &phoneOnly,
+                                    const QList<QPair<QHostAddress, int>> &exempt)
+{
+    /* This thread's copy first (what slotHandleHTTPRequest() and the WebSocket handler read here), then
+       the network thread's, under its lock, before this returns: the connection filter and the fast
+       path's phone-only check there never see one list without the other. */
+    m_peerNetworks = networks;
+    m_phoneOnly = phoneOnly;
+    m_phoneOnlyExempt = exempt;
+    if (m_net != nullptr)
+        m_net->call([networks, phoneOnly, exempt](QHttpServer *s) { s->setPeerNetworks(networks, phoneOnly, exempt); });
+}
+
+QList<QPair<QHostAddress, int>> WebAccessBase::phoneOnlyNetworks() const
+{
+    return m_phoneOnly;
+}
+
+bool WebAccessBase::phoneOnlyPeer(const QHostAddress &peer) const
+{
+    return QHttpServer::phoneOnlyPeer(peer, m_phoneOnly, m_phoneOnlyExempt);
+}
+
 QList<QPair<QHostAddress, int>> WebAccessBase::peerNetworks() const
 {
     return m_peerNetworks;

@@ -77,6 +77,8 @@ public:
      *  for you, a moment after a show loads or the setting changes). */
     void apply();
 
+    /** Tests only: the crew network's address it listens on as well (null: none) */
+    QHostAddress crewListenAddress() const { return m_crewBind; }
     /** Tests only: how often this computer's networks are looked at (ms). */
     void setNetworkCheckInterval(int ms);
     /** One look at the networks (the timer's; public for tests): apply()
@@ -113,6 +115,16 @@ private:
      *  set in Connections): who is served follows, and an open page from a
      *  network no longer served goes. */
     void refreshPeerNetworks();
+    /** Where a server on @p bind listens: it, and for one address of this
+     *  computer 127.0.0.1 and @p crew (the crew network's, when not null). */
+    static QList<QHostAddress> listenAddresses(const QHostAddress &bind, const QHostAddress &crew);
+    /** A page from the crew network gets the phone pages only
+     *  (ShowWebAccess::phoneOnlyNetwork()). */
+    void refreshPhoneOnly();
+    /** Whom @p server serves (@p peers) and who gets the phone pages only
+     *  (the crew network, but never a show network or this computer's own
+     *  addresses), set in one call */
+    void setFilters(class WebAccess *server, const QList<QPair<QHostAddress, int>> &peers);
 
 private:
     Doc *m_doc;
@@ -125,6 +137,10 @@ private:
     bool m_auth = false;
     QString m_passwdFile;
     QHostAddress m_bind;
+    /** The crew network's address it listens on as well; null: none */
+    QHostAddress m_crewBind;
+    /** Looks since a crew address it could not have was last tried */
+    int m_crewRetryTicks = 0;
 
     bool m_commandLine = false;
     bool m_pending = false;

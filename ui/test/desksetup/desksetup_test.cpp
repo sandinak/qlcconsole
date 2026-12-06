@@ -71,6 +71,7 @@
 #include "measurementunits.h"
 #include "lengthspinbox.h"
 #include "showwebaccess.h"
+#include "networkroute.h"
 #include <QPrinter>
 #include <QPainter>
 #include <QImage>
@@ -996,6 +997,171 @@ void DeskSetup_Test::theCrewTabNamesStationsAndShowsTheirQrs()
     QCOMPARE(ro.tabs()->tabText(ro.tabs()->currentIndex()), QStringLiteral("Crew"));
     QVERIFY(!ro.crewPage()->addStation(QStringLiteral("Spot 1")));
     m_doc->setMode(Doc::Design);
+}
+
+/* Show Settings, grabbed at the sizes the UX review asks for, as <name>-<w>x<h>.png */
+static void shootDialog(QWidget *dlg, const QString &name)
+{
+    const QByteArray env = qgetenv("QLC_SHOT_DIR");
+    if (env.isEmpty())
+        return;
+    const QDir out(QString::fromLocal8Bit(env));
+    QDir().mkpath(out.absolutePath());
+    for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
+    {
+        dlg->resize(sz.width() - 24, sz.height() - 100);
+        QCoreApplication::processEvents();
+        QVERIFY(dlg->grab().save(out.absoluteFilePath(QString("%1-%2x%3.png").arg(name).arg(sz.width())
+                                                          .arg(sz.height()))));
+    }
+}
+
+void DeskSetup_Test::thePhonesNetworkIsPickedOnTheCrewTab()
+{
+    using LA = NetworkRoute::LocalAddress;
+    // The show host: the house Wi-Fi, the rig network, and the crew VLAN on a NIC of its own.
+    QList<LA> list = {
+        { QStringLiteral("en0"), QHostAddress(QStringLiteral("192.168.1.20")), 24 },
+        { QStringLiteral("vlan0"), QHostAddress(QStringLiteral("172.18.2.10")), 24 },
+        { QStringLiteral("en9"), QHostAddress(QStringLiteral("172.16.0.5")), 12 },     // overlaps the rig's network
+        { QStringLiteral("en7"), QHostAddress(QStringLiteral("10.20.0.1")), 24 },
+    };
+    NetworkRoute::setResolverForTest([&list]() { return list; }, [](const QHostAddress &) {
+        return QHostAddress(QStringLiteral("192.168.1.20"));
+    });
+    ShowSettingsDialog::setTestMode(true);
+    auto off = qScopeGuard([this]() {
+        ShowSettingsDialog::setTestMode(false);
+        NetworkRoute::setResolverForTest(nullptr, nullptr);
+        m_doc->inputOutputMap()->setRigNetworks(QStringList());
+    });
+    m_doc->inputOutputMap()->setRigNetworks({ QStringLiteral("172.18.2.0/24") });
+    ShowWebAccess *web = m_doc->webAccess();
+    // A crew station and a spotter on their phones, in the show.
+    CrewCalls *crew = m_doc->crewCalls();
+    CrewCalls::Plan cp = crew->plan();
+    const quint32 house = cp.add(QStringLiteral("House"));
+    crew->setPlan(cp);
+    Fixture *jet = new Fixture(m_doc);
+    jet->setName(QStringLiteral("CO2 jet"));
+    jet->setChannels(1);
+    jet->setAddress(100);
+    m_doc->addFixture(jet);
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    QVERIFY(sl != OutputRuleKeeper::kNoSpotter);
+    OutputRuleKeeper::SpotterPlan plan = k->spotterPlan();
+    plan.phones = true;
+    QVERIFY(k->setSpotterPlan(plan));
+    web->turnOnForPhones();
+    QVERIFY(web->crewNetwork().isEmpty());
+
+    ShowSettingsDialog dlg(m_doc, nullptr, ShowSettingsDialog::Crew);
+    dlg.resize(1000, 640);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    CrewSettingsPage *page = dlg.crewPage();
+    QComboBox *pick = page->networkPicker();
+    QVERIFY(pick != nullptr && pick->isVisible() && pick->isEnabled());
+    // Automatic first and picked (a show that never set one): the QRs on the show network, as before.
+    QCOMPARE(pick->count(), 5);
+    QCOMPARE(pick->currentIndex(), 0);
+    QCOMPARE(pick->currentText(), QStringLiteral("Automatic (show network, else all)"));
+    const int en7 = pick->findData(QStringLiteral("10.20.0.0/24"));
+    QVERIFY(en7 > 0);
+    QCOMPARE(pick->itemText(en7), QStringLiteral("en7 · 10.20.0.1/24"));
+    QVERIFY2(page->stationLink(house).startsWith(QStringLiteral("http://172.18.2.10:")), qPrintable(page->stationLink(house)));
+    // A network that overlaps the show network cannot be picked: every console page from it would be a phone's.
+    const int wide = pick->findData(QStringLiteral("172.16.0.0/12"));
+    QVERIFY(wide > 0);
+    QCOMPARE(pick->itemText(wide), QStringLiteral("en9 · 172.16.0.5/12 · overlaps the show network"));
+    QVERIFY(!(pick->model()->flags(pick->model()->index(wide, 0)) & Qt::ItemIsEnabled));
+    QVERIFY(!page->setPhonesNetwork(QStringLiteral("172.16.0.0/12")));
+    QVERIFY2(page->messageLine()->text().contains(QStringLiteral("overlaps the show network 172.18.2.0/24")),
+             qPrintable(page->messageLine()->text()));
+    // The show network itself (or one inside it) neither: its phones would get every page.
+    const int rig = pick->findData(QStringLiteral("172.18.2.0/24"));
+    QVERIFY(rig > 0);
+    QCOMPARE(pick->itemText(rig), QStringLiteral("vlan0 · 172.18.2.10/24 · overlaps the show network"));
+    QVERIFY(!(pick->model()->flags(pick->model()->index(rig, 0)) & Qt::ItemIsEnabled));
+    QVERIFY(!page->setPhonesNetwork(QStringLiteral("172.18.2.0/24")));
+    QVERIFY(!page->setPhonesNetwork(QStringLiteral("172.18.2.0/26")));
+    QVERIFY(!page->changed());
+
+    // Picked: pending until applied.
+    emit pick->activated(en7);
+    QVERIFY(page->changed());
+    QVERIFY(web->crewNetwork().isEmpty());
+    QVERIFY2(page->statusLabel()->text().contains(QStringLiteral("Pending")), qPrintable(page->statusLabel()->text()));
+    QPushButton *apply = dlg.findChild<QPushButton *>(QStringLiteral("showSettingsApply"));
+    apply->click();
+    QCOMPARE(web->crewNetwork(), QStringLiteral("10.20.0.0/24"));
+    QVERIFY(!page->changed());
+    QCOMPARE(page->networkPicker()->currentData().toString(), QStringLiteral("10.20.0.0/24"));
+    // The crew's QR and its caption on the crew network's address.
+    page->stationList()->setCurrentRow(0);
+    QVERIFY2(page->stationLink(house).startsWith(QStringLiteral("http://10.20.0.1:")), qPrintable(page->stationLink(house)));
+    QVERIFY(!page->qrLabel()->pixmap().isNull());
+    QVERIFY2(page->qrCaption()->text().contains(QStringLiteral("http://10.20.0.1:")), qPrintable(page->qrCaption()->text()));
+    QVERIFY2(page->statusLabel()->text().contains(QStringLiteral("Phones' network: 10.20.0.0/24")),
+             qPrintable(page->statusLabel()->text()));
+    shootDialog(&dlg, QStringLiteral("crew-network-crew"));
+
+    // The Hazards tab: the spotters use it too; it says where it is set, with no control of its own.
+    dlg.tabs()->setCurrentIndex(1);
+    HazardSettingsPage *hz = dlg.hazardsPage();
+    QVERIFY2(hz->phonesStatus()->text().contains(QStringLiteral("Set on the Crew tab")), qPrintable(hz->phonesStatus()->text()));
+    QVERIFY(hz->addressPicker()->isHidden());
+    QVERIFY2(hz->spotterAddress().startsWith(QStringLiteral("http://10.20.0.1:")), qPrintable(hz->spotterAddress()));
+    for (int i = 0; i < hz->spotterList()->count(); ++i)
+        if (hz->spotterList()->item(i)->data(Qt::UserRole).toUInt() == sl)
+            hz->spotterList()->setCurrentRow(i);
+    QVERIFY(hz->qrLive(sl));
+    QVERIFY(!hz->qrLabel()->pixmap().isNull());
+    QVERIFY2(hz->qrCaption()->text().contains(QStringLiteral("http://10.20.0.1:")), qPrintable(hz->qrCaption()->text()));
+    shootDialog(&dlg, QStringLiteral("crew-network-hazards"));
+
+    // The cable out (or another computer): said plainly, and no QR for an address no phone can reach.
+    list.removeLast();
+    web->checkCrewNetwork();
+    const QString gone = QStringLiteral("The crew network 10.20.0.0/24 is not on this computer");
+    QVERIFY2(hz->phonesStatus()->text().contains(gone), qPrintable(hz->phonesStatus()->text()));
+    QVERIFY(hz->spotterAddress().isEmpty());
+    QVERIFY(hz->qrLabel()->pixmap().isNull());
+    QVERIFY2(hz->qrCaption()->text().contains(QStringLiteral("No QR")), qPrintable(hz->qrCaption()->text()));
+    // Print QR Codes… prints none of them, and says why (no dead card).
+    QVERIFY2(dlg.printQrCodes().contains(QStringLiteral("10.20.0.0/24 is not on this computer")),
+             qPrintable(dlg.printQrCodes()));
+    QVERIFY(!hz->newQrButton()->isEnabled());              // nor a new QR no phone could scan
+    shootDialog(&dlg, QStringLiteral("crew-network-hazards-absent"));
+    dlg.tabs()->setCurrentIndex(2);
+    QVERIFY2(page->statusLabel()->text().contains(gone), qPrintable(page->statusLabel()->text()));
+    QVERIFY2(page->statusLabel()->text().contains(QStringLiteral("Pick another network above.")),
+             qPrintable(page->statusLabel()->text()));
+    QVERIFY(page->stationLink(house).isEmpty());
+    QVERIFY(page->qrLabel()->pixmap().isNull());
+    QVERIFY2(page->qrCaption()->text().contains(QStringLiteral("No QR")), qPrintable(page->qrCaption()->text()));
+    // Still the show's pick, said as not here.
+    QCOMPARE(page->networkPicker()->currentText(), QStringLiteral("10.20.0.0/24 · not on this computer"));
+    shootDialog(&dlg, QStringLiteral("crew-network-crew-absent"));
+
+    // Automatic again: as before.
+    emit page->networkPicker()->activated(0);
+    apply->click();
+    QVERIFY(web->crewNetwork().isEmpty());
+    QVERIFY2(page->stationLink(house).startsWith(QStringLiteral("http://172.18.2.10:")), qPrintable(page->stationLink(house)));
+    const QString everyPhone = QStringLiteral("every phone on any network gets every page");
+    QVERIFY2(!page->statusLabel()->text().contains(everyPhone), qPrintable(page->statusLabel()->text()));
+    // Off the show network with no crew network: every network, for testing -- and every page to
+    // every phone, which the tab says (with the way to keep the crew's phones to their pages).
+    m_doc->inputOutputMap()->setRigNetworks({ QStringLiteral("192.0.2.0/24") });
+    QVERIFY(web->testingOnAllNetworks());
+    emit web->statusChanged();
+    QVERIFY2(page->statusLabel()->text().contains(everyPhone), qPrintable(page->statusLabel()->text()));
+    shootDialog(&dlg, QStringLiteral("crew-network-crew-everyphone"));
+    dlg.close();
 }
 
 void DeskSetup_Test::thePhonePathIsOneTick()

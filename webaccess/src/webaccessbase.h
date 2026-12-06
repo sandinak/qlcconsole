@@ -75,7 +75,16 @@ public:
     /** Pages only from these networks and this computer; empty: from
      *  anywhere (QHttpServer::setPeerNetworks()). */
     void setPeerNetworks(const QList<QPair<QHostAddress, int>> &networks);
+    /** The same, and who gets the phone pages only (the crew network, never
+     *  @p exempt): one call (QHttpServer::setPeerNetworks()). */
+    void setPeerNetworks(const QList<QPair<QHostAddress, int>> &networks,
+                         const QList<QPair<QHostAddress, int>> &phoneOnly,
+                         const QList<QPair<QHostAddress, int>> &exempt);
     QList<QPair<QHostAddress, int>> peerNetworks() const;
+    QList<QPair<QHostAddress, int>> phoneOnlyNetworks() const;
+    /** A page from @p peer gets the crew and spotter pages only
+     *  (QHttpServer::phoneOnlyPeer()) */
+    bool phoneOnlyPeer(const QHostAddress &peer) const;
     /** The thread web access listens and talks on (its own: the sockets,
      *  the HTTP and WebSocket traffic, and the phones' fast path -- a
      *  spotter's heartbeat, let-go, disarm and KILL reach the keeper there,
@@ -202,6 +211,9 @@ protected:
     QHostAddress m_listenAddress;
     quint16 m_listenPort = 0;
     QList<QPair<QHostAddress, int>> m_peerNetworks;
+    /** The crew network's phone-only rule, as last set (this thread's copy) */
+    QList<QPair<QHostAddress, int>> m_phoneOnly;
+    QList<QPair<QHostAddress, int>> m_phoneOnlyExempt;
     void readListening();
     QList<QHttpConnection *> m_webSocketsList;
     /** Every WebSocket accepted and not closed yet, by its id (dropped ones

@@ -85,6 +85,12 @@ private slots:
      *  QR only once applied, starts web access with the first station,
      *  says when the show has no PIN, and is read-only in Operate. */
     void theCrewTabNamesStationsAndShowsTheirQrs();
+    /** Show Settings ▸ Crew ▸ Phones' network: this computer's interfaces
+     *  with address and subnet, Automatic first (as before); a pick is
+     *  pending until applied, then the crew's and the spotters' QRs use its
+     *  address; the Hazards tab says where it is set (no second control);
+     *  the network gone: said plainly on both tabs, and no QR. */
+    void thePhonesNetworkIsPickedOnTheCrewTab();
     /** Show Settings' OK is all or nothing: a spotter plan the keeper
      *  refuses (here, one edited before another change) leaves the PIN set
      *  in the same window unapplied -- a PIN change lets every phone go. */

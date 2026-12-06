@@ -88,6 +88,11 @@ private slots:
      *  server listens follows This computer / All networks / Show network
      *  only. */
     void phonesGetUsableAddressesShowNetworkFirst();
+    /** Show Settings ▸ Crew ▸ Phones' network: saved as its subnet (not
+     *  the interface's name), found on whichever interface of this computer
+     *  is on it, the QRs' address; not here: said, and no address; where it
+     *  listens; Automatic as before. */
+    void aCrewNetworkIsSavedAsItsSubnetAndFoundHere();
     /** Show network only, for real: the server listens on this computer's
      *  show-network address, and on 127.0.0.1 still. */
     void showNetworkOnlyListensThereAndOnThisComputer();
@@ -130,6 +135,21 @@ private slots:
      *  another); one already open goes when that changes, the show
      *  networks changing while where it listens stays the same included. */
     void aPageFromOutsideTheShowNetworkIsRefused();
+    /** A page from the crew network gets the crew and spotter pages (and
+     *  their commands) only, never the Virtual Console, the Run page or a
+     *  path dressed as a phone page; this computer's own addresses, the show
+     *  networks and loopback are never phones, IPv6 fails closed; a crew
+     *  phone's wrong PINs lock it out, never the operator's PIN. */
+    void aPageFromTheCrewNetworkGetsThePhonePagesOnly();
+    /** CrewPinGate: no more guesses than the Run page allows, per phone and
+     *  for the whole crew network, each lockout doubling; a phone that gave
+     *  the right PIN before is heard while the network waits; counts lapse
+     *  and their entries go. */
+    void theCrewNetworksPinGateCountsAndDoubles();
+    /** With the show network and the crew network both on this computer it
+     *  listens on both, and follows the crew interface going and coming
+     *  back without a restart. */
+    void theCrewAddressIsListenedOnBesideTheShowNetworks();
     void anOldShowLoadsWithItOff();
     void aBadPortInTheFileFallsBack();
     void openingAShowStartsAndStopsIt();
