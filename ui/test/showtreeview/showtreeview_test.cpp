@@ -12913,10 +12913,11 @@ void ShowTreeView_Test::anEffectSliderPlaysLiveAndKeepsOnLetGo()
     QTRY_VERIFY(again.isNull());
     QTRY_COMPARE(m_doc->palette(own)->effectParamValues().value("panRate"), moved);
 
-    // Undo: the move, then the copy itself -- the cue plays the palette
+    // Undo: the move, (the layer added,) then the copy itself -- the cue plays the palette
     // again; redo brings the copy back with the value it was let go at.
     QVERIFY(st->undoShared());
     QCOMPARE(m_doc->palette(own)->effectParamValues().value("panRate"), kept);
+    QVERIFY(st->undoShared());              // the Wash layer
     QVERIFY(st->undoShared());
     QCOMPARE(st->cue(c1)->layer(l1)->look(key)->palettes.value(0), fxId);
     QVERIFY(st->redoShared());
