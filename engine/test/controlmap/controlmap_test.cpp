@@ -1783,6 +1783,57 @@ void ControlMap_Test::aHitOnRtAndABoardControlMoveAsOneWhenItsPlaceGoes()
     QVERIFY(!cm->placeNote(t).isEmpty());
 }
 
+void ControlMap_Test::aHitOnRtAndABoardControlAreHeldTogetherWhenRtHasNoRoom()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(3, &cues);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = ShowTree::invalidId();
+    st->cueList(listId, &prod);
+    const quint32 hitA = st->addHit(ShowTree::HitScope::Production, prod, "Stab");
+    const quint32 hitX = st->addHit(ShowTree::HitScope::Production, prod, "Swell");
+    ControlMap *cm = m_doc->controlMap();
+    const ControlMap::Target a = ControlMap::hit(hitA);
+    const ControlMap::Target x = ControlMap::hit(hitX);
+    const quint32 pad = ControlMap::PadUniverse, rt = ControlMap::PadRtChannel;
+    const ControlMap::Place cue5 = ControlMap::inCue(cues.at(1));
+    // RT has A at the cue and X at the production; the key has A at the cue.
+    cm->setBinding({ pad, rt, x, ControlMap::Toggle, ControlMap::inProduction(prod) });
+    cm->setBinding({ 0, kNote, a, ControlMap::Toggle, cue5 });
+    cm->setBinding({ pad, rt, a, ControlMap::Toggle, cue5 });
+    QCOMPARE(cm->count(), 3);
+    // The cue goes: A would move to its own place (the production), which RT's X holds.
+    // The key alone has room, but the pair works in one place: nothing steps through.
+    QVERIFY(st->removeCue(cues.at(1)));
+    QCOMPARE(cm->bindingIn(a, false)->place, cm->bindingIn(a, true)->place);
+    QCOMPARE(cm->bindingsOn(pad, rt).count(), 2);
+    QVERIFY(cm->bindingIn(a, true)->place != cm->bindingIn(x, true)->place);
+    QCOMPARE(cm->bindingIn(a, true)->place, cue5);          // held where it was, said
+    QVERIFY(!cm->placeNote(a).isEmpty());
+}
+
+void ControlMap_Test::aHitOnRtAndABoardControlKeepRtsPlaceWhenAFileHasNoRoom()
+{
+    const KeyShow k = keyShow(m_doc);
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 second = m_doc->showTree()->addHit(ShowTree::HitScope::Global, ShowTree::invalidId(), "Second");
+    // RT holds X in the list; the file puts A on the key in that list and on RT everywhere.
+    const QString xml = QString("<ControlMap>"
+                                "<Trigger Pad=\"RT\" Target=\"Hit\" ID=\"%1\" Scope=\"List\" ScopeOf=\"%3\"/>"
+                                "<Trigger Universe=\"0\" Channel=\"%4\" Target=\"Hit\" ID=\"%2\" Scope=\"List\" ScopeOf=\"%3\"/>"
+                                "<Trigger Pad=\"RT\" Target=\"Hit\" ID=\"%2\"/>"
+                                "</ControlMap>").arg(second).arg(k.hit).arg(k.list).arg(kNote);
+    cm->removeAll();
+    QXmlStreamReader r(xml.toUtf8());
+    QVERIFY(r.readNextStartElement());
+    QVERIFY(cm->loadXML(r));
+    QCOMPARE(cm->count(), 3);
+    // No step-through is made: A on RT keeps its own place.
+    QCOMPARE(cm->bindingIn(ControlMap::hit(k.hit), true)->place, ControlMap::everywhere());
+    QCOMPARE(cm->bindingIn(ControlMap::hit(k.hit), false)->place, ControlMap::inList(k.list));
+    QCOMPARE(cm->bindingsOn(ControlMap::PadUniverse, ControlMap::PadRtChannel).count(), 2);
+}
+
 void ControlMap_Test::aHitOnRtAndOnABoardControlIsSaved()
 {
     const KeyShow k = keyShow(m_doc);

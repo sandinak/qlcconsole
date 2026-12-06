@@ -85,6 +85,8 @@ private slots:
     void aHitOnRtAndABoardControlShareOnePlace();
     void aHitOnRtAndABoardControlNeedRoomAtOnePlace();
     void aHitOnRtAndABoardControlMoveAsOneWhenItsPlaceGoes();
+    void aHitOnRtAndABoardControlAreHeldTogetherWhenRtHasNoRoom();
+    void aHitOnRtAndABoardControlKeepRtsPlaceWhenAFileHasNoRoom();
 
     // CS1: the surface safety floor (docs/design/CONTROL_SURFACES_AUDIT_2026-11-17.md)
     void aSurfacePressFollowsTheModeAndTheArming();
