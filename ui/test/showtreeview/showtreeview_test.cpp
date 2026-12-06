@@ -13234,12 +13234,21 @@ void ShowTreeView_Test::effectRowLiveShots()
             if (!fxRows.isEmpty())
                 for (QScrollArea *sa : view.findChildren<QScrollArea *>())
                     if (sa->widget() != nullptr && sa->widget()->isAncestorOf(fxRows.first()))
-                    {
                         sa->ensureWidgetVisible(fxRows.first(), 50, 10);
-                        // A long one-off name is elided, not a sideways scroll (UX-34).
-                        QVERIFY2(!sa->horizontalScrollBar()->isVisible(), qPrintable(shot.second + " scrolls sideways"));
-                    }
             QTest::qWait(50);
+            // A long one-off name is elided, not a sideways scroll (UX-34).
+            for (QScrollArea *sa : view.findChildren<QScrollArea *>())
+                if (!fxRows.isEmpty() && sa->widget() != nullptr && sa->widget()->isAncestorOf(fxRows.first()))
+                {
+                    QString diag;
+                    if (sa->horizontalScrollBar()->isVisible())
+                        for (QWidget *w : sa->widget()->findChildren<QWidget *>())
+                            if (w->isVisible() && w->minimumSizeHint().width() > 150)
+                                diag += QString("\n%1 %2 min=%3 w=%4").arg(w->metaObject()->className(), w->objectName())
+                                            .arg(w->minimumSizeHint().width()).arg(w->width());
+                    QVERIFY2(!sa->horizontalScrollBar()->isVisible(),
+                             qPrintable(QString("%1 at %2 scrolls sideways%3").arg(shot.second).arg(sz.width()).arg(diag)));
+                }
             QVERIFY(view.grab().save(QString("%1/%2-%3-%4x%5.png").arg(dir, tag, shot.second)
                                          .arg(sz.width()).arg(sz.height())));
         }
