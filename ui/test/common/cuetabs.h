@@ -62,9 +62,11 @@ inline bool clickCueTabOf(ShowTreeView *view, const QWidget *w)
             .arg(bar->isVisible()).arg(bar->usesScrollButtons()).arg(w->isVisible())
             .arg(tabs.join(QStringLiteral(" | ")));
     };
-    if (!bar->isTabVisible(tab))
+    // Shown means a person can see and click it: a tab Qt calls visible but
+    // laid out with no room is not there for them.
+    if (!bar->isTabVisible(tab) || (bar->isVisible() && bar->tabRect(tab).isEmpty()))
     {
-        cueTabWhy() = QStringLiteral("the tab is hidden; ") + state();
+        cueTabWhy() = QStringLiteral("the tab is not there to click; ") + state();
         return false;
     }
     if (bar->currentIndex() != tab && bar->isVisible())
