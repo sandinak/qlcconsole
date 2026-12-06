@@ -1512,8 +1512,15 @@ used to cross (web access, *Reachable from other devices*, the PIN):
   copy is written: a save that fails lets no phone go, and the original
   keeps its cards. A show opened whose QRs had to be made again (missing
   from its file) opens as changed: save it before printing the cards.
-- **Pairing is no PIN.** The first hold, arm or kill on a paired phone
-  still asks for the PIN. A paired phone is that spotter's alone: it
+- **Pairing is no PIN, but KILL needs none** (board Q443 A). The first
+  hold or arm on a paired phone still asks for the PIN; its **KILL** works
+  as soon as it is paired, before the PIN and even while wrong PINs have
+  the phone or the crew network locked out (a KILL only makes things
+  safer). The page says so above HOLD: *KILL works now. Type the show PIN
+  to hold or arm.* A KILL from a paired phone that has not given the PIN
+  yet is logged with its station: **Kill from the SL pyro phone (paired,
+  no PIN yet)**. A phone that paired nothing (no card, a wrong or reissued
+  one) kills nothing. A paired phone is that spotter's alone: it
   cannot pick another name, and with phones on **no** phone picks by name
   (the names are not even sent): it scans.
 - **Print QR Codes…** (here and on the Crew tab) makes one sheet with every
@@ -1551,8 +1558,9 @@ the Run page; the show's PIN when it has one), pick their name, and see:
   arm let on goes off at once and stays off until the next cue that sets
   it.
 - **KILL**, on every spotter's page: one tap turns every hazard off and
-  disarms them all, as the desk's Hazard kill does. Like HOLD and ARM it
-  needs the show's PIN.
+  disarms them all, as the desk's Hazard kill does. On a phone paired by
+  its QR it needs no PIN (board Q443 A); on a phone that picked its name
+  it needs the PIN, like HOLD and ARM.
 - **NO LINK — NOT HOLDING**, across the top, whenever the page has not
   heard the console for a second and a half (the console answers every
   heartbeat): the phone is not holding, whatever the finger does.
