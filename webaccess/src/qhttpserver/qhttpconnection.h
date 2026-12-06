@@ -33,23 +33,33 @@
 #include <QHostAddress>
 #include <QTcpSocket>
 
+#include <memory>
+
 /// @cond nodoc
 
 class QTimer;
 class QWebSocket;
 class QWebSocketServer;
 
-class QHttpConnection final : public QObject
+/// One connection's socket, HTTP parser and WebSocket, on the server's own
+/// thread (qlcconsole: QHttpServerThread). Nothing outside that thread
+/// holds a pointer to it: the thread that answers knows it by id().
+class QHttpSocketConnection final : public QObject
 {
     Q_OBJECT
 
 public:
-    QHttpConnection(QTcpSocket *socket, QObject *parent = 0);
-    virtual ~QHttpConnection();
+    QHttpSocketConnection(QTcpSocket *socket, QHttpServer *server, QObject *parent = 0);
+    virtual ~QHttpSocketConnection();
+
+    /// Never the same twice in a run of the program (0 is no connection)
+    quint64 id() const { return m_id; }
 
     void write(const QByteArray &data);
     void flush();
-    void waitForBytesWritten();
+    /// A response, whole: written, and closed after it when @p last (or when
+    /// it refused a WebSocket it was asked for)
+    void deliver(const QByteArray &bytes, bool last);
 
     /// The address of this computer it arrived on (the WebSocket's, once
     /// upgraded); null once closed.
@@ -61,17 +71,17 @@ public:
     /// nothing it sends is read (isDropped()).
     void drop();
     bool isDropped() const { return m_dropped; }
+    bool isWebSocket() const { return m_isWebSocket; }
 
 Q_SIGNALS:
-    void newRequest(QHttpRequest *, QHttpResponse *);
-    void allBytesWritten();
+    /// A request, whole (body included), its connection's id; whoever
+    /// answers owns @p request
+    void requestReady(QHttpRequest *request, quint64 connection, bool keepAlive);
 
 private Q_SLOTS:
     void parseRequest();
-    void responseDone();
     void socketDisconnected();
     void invalidateRequest();
-    void updateWriteCount(qint64);
 
 private:
     static int MessageBegin(http_parser *parser);
@@ -83,6 +93,8 @@ private:
     static int MessageComplete(http_parser *parser);
 
 private:
+    const quint64 m_id;
+    QHttpServer *m_server;
     /* The server owns the socket too (its parent): when the server goes
        first, this must not delete it again. */
     QPointer<QTcpSocket> m_socket;
@@ -97,23 +109,19 @@ private:
     HeaderHash m_currentHeaders;
     QString m_currentHeaderField;
     QString m_currentHeaderValue;
-
-    // Keep track of transmit buffer status
-    qint64 m_transmitLen;
-    qint64 m_transmitPos;
-
-    bool m_postPending;
+    bool m_keepAlive = true;
 
     /*************************************************************************
      * WebSocket methods
      *************************************************************************/
 public:
-    QHttpConnection *enableWebSocket();
+    /// The upgrade asked for is accepted (the answering thread said so):
+    /// the request's bytes, kept unread, go to the WebSocket handshake.
+    /// False: no upgrade waits here (none asked, or it was cut).
+    bool enableWebSocket();
+    /// The server goes first (its destructor): nothing is told it from here.
+    void forgetServer() { m_server = nullptr; }
     void webSocketWrite(const QString &message);
-
-Q_SIGNALS:
-    void webSocketDataReady(QHttpConnection *conn, QString data);
-    void webSocketConnectionClose(QHttpConnection *conn);
 
 private Q_SLOTS:
     void slotWebSocketNewConnection();
@@ -122,14 +130,52 @@ private Q_SLOTS:
     void slotWebSocketPollTimeout();
 
 private:
+    /// The server hears once that this page's WebSocket is gone (closed,
+    /// or its handshake never finished), then this goes.
+    void tellClosed();
+
     QWebSocketServer *m_websocketServer;
     /** The request was refused for its size (413, not 400) */
     bool m_tooLarge = false;
-    /** m_request went out in newRequest(): its user owns it now */
-    bool m_requestHandedOut = false;
+    /** A WebSocket was asked for: its request's bytes are kept unread (no
+     *  transaction committed) until the answer comes, and nothing more is
+     *  read meanwhile */
+    bool m_awaitingUpgrade = false;
     QWebSocket *m_webSocket;
     bool m_isWebSocket;
     QTimer *m_pollTimer;
+    bool m_dropped = false;
+    bool m_closeTold = false;
+};
+
+/// A page's WebSocket as the thread that answers it sees it (qlcconsole):
+/// its id, where it came from, and what is sent to it -- posted to the
+/// server's thread, which writes it if the page is still there. Lives and
+/// dies on the answering thread; the socket is never touched from here.
+class QHttpConnection final : public QObject
+{
+    Q_OBJECT
+
+public:
+    QHttpConnection(std::shared_ptr<QHttpLink> link, quint64 id, const QHostAddress &local,
+                    const QHostAddress &peer, QObject *parent = nullptr);
+
+    quint64 id() const { return m_id; }
+    void webSocketWrite(const QString &message);
+    /// Where it arrived and from where, as it was accepted
+    QHostAddress localAddress() const { return m_local; }
+    QHostAddress peerAddress() const { return m_peer; }
+    /// Close it from this end (see QHttpSocketConnection::drop())
+    void drop();
+    bool isDropped() const { return m_dropped; }
+    /// Dropped by the server already: nothing more from it counts
+    void markDropped() { m_dropped = true; }
+
+private:
+    std::shared_ptr<QHttpLink> m_link;
+    const quint64 m_id;
+    QHostAddress m_local;
+    QHostAddress m_peer;
     bool m_dropped = false;
 
 public:

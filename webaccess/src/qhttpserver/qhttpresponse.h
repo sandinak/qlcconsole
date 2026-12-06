@@ -27,6 +27,9 @@
 #include "qhttpserverfwd.h"
 
 #include <QObject>
+#include <QHostAddress>
+
+#include <memory>
 
 /// The QHttpResponse class handles sending data back to the client as a response to a request.
 /** The steps to respond correctly are
@@ -88,7 +91,15 @@ public:
     virtual ~QHttpResponse();
 
     /// @cond nodoc
-    friend class QHttpConnection;
+    /// A response to request @p connection (qlcconsole: on the thread that
+    /// answers; what is written is kept here and goes to the server's
+    /// thread whole at end(), by @p link). @p local and @p peer: where the
+    /// request came in and from where (for the WebSocket, if it becomes one).
+    QHttpResponse(std::shared_ptr<QHttpLink> link, quint64 connection, bool keepAlive,
+                  const QHostAddress &local = QHostAddress(), const QHostAddress &peer = QHostAddress());
+
+    /// Whether end() was called (or it became a WebSocket)
+    bool isFinished() const { return m_finished; }
     /// @endcond
 
 public Q_SLOTS:
@@ -140,7 +151,9 @@ public Q_SLOTS:
      * asynchronous messages
      *
      * @param enable boolean enable flag
-     * @return the connection reference
+     * @return the connection reference (qlcconsole: a new one, the
+     *         caller's, on the caller's thread; the handshake itself is
+     *         done on the server's)
      */
     QHttpConnection *enableWebSocket();
 
@@ -169,12 +182,15 @@ Q_SIGNALS:
     void done();
 
 private:
-    QHttpResponse(QHttpConnection *connection);
 
     void writeHeaders();
     void writeHeader(const char *field, const QString &value);
 
-    QHttpConnection *m_connection;
+    std::shared_ptr<QHttpLink> m_link;
+    quint64 m_connection;
+    QHostAddress m_local;
+    QHostAddress m_peer;
+    QByteArray m_out;
 
     HeaderHash m_headers;
 
@@ -189,8 +205,6 @@ private:
     bool m_finished;
     bool m_isWebSocket;
 
-private Q_SLOTS:
-    void connectionClosed();
 };
 
 #endif

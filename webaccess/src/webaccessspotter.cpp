@@ -80,6 +80,8 @@ WebAccessSpotter::WebAccessSpotter(Doc *doc, QObject *parent)
     connect(m_doc, &Doc::cleared, this, [this]() {
         m_holder.clear();
         m_armer.clear();
+        if (OutputRuleKeeper *k = m_doc->outputRuleKeeper())
+            k->forgetPhoneOwners();
         for (auto it = m_spotterOf.begin(); it != m_spotterOf.end(); ++it)
         {
             m_mustLift.insert(it.key());
@@ -194,6 +196,8 @@ WebAccessSpotter::~WebAccessSpotter()
         for (auto it = m_armer.cbegin(); it != m_armer.cend(); ++it)
             k->setSpotterArmed(it.key(), false);
         k->setSpotterPhones(QSet<quint32>());
+        // No phone of ours may kill from the network thread any more.
+        k->setPhoneKillers(QHash<quint64, quint32>());
     }
 }
 
@@ -215,6 +219,7 @@ void WebAccessSpotter::publishPresence()
         return;
     const qint64 now = monoMs();
     QSet<quint32> here;
+    QHash<quint64, quint32> killers;
     for (auto it = m_spotterOf.constBegin(); it != m_spotterOf.constEnd(); ++it)
     {
         const quint32 id = spotterOf(it.key());
@@ -222,8 +227,15 @@ void WebAccessSpotter::publishPresence()
            it is no phone here (NO PHONE, not SAFE). */
         if (id != kNoSpotter && !locked(it.key()) && now - m_heard.value(it.key(), 0) <= qint64(PresenceMs))
             here.insert(id);
+        /* Who may KILL from the network thread, by connection id: what
+           kill() itself asks (a spotter, the PIN given, paired when the
+           show's phones are on), as of now -- said again on every change. */
+        const quint64 phone = phoneId(it.key());
+        if (phone != 0 && id != kNoSpotter && !locked(it.key()) && (!k->spotterPhones() || m_pairOf.contains(it.key())))
+            killers.insert(phone, id);
     }
     k->setSpotterPhones(here);
+    k->setPhoneKillers(killers);
 }
 
 void WebAccessSpotter::addClient(const void *client)
@@ -441,6 +453,9 @@ void WebAccessSpotter::syncSpotters()
         m_spotters = now;
         m_holder.clear();
         m_armer.clear();
+        // The keeper's record too: no phone's beats keep a hold or arm alive.
+        if (k != nullptr)
+            k->forgetPhoneOwners();
         if (had)
             for (auto it = m_spotterOf.constBegin(); it != m_spotterOf.constEnd(); ++it)
                 m_mustLift.insert(it.key());
@@ -494,7 +509,7 @@ WebAccessSpotter::Result WebAccessSpotter::hold(const void *client, bool down)
     if (holder != nullptr && holder != client)
         return HeldElsewhere;
     m_holder.insert(id, client);
-    if (!k->setSpotterHeld(id, true))
+    if (!k->setSpotterHeld(id, true, phoneId(client)))
     {
         poll();
         return NeedsRelease;
@@ -535,7 +550,7 @@ WebAccessSpotter::Result WebAccessSpotter::arm(const void *client, bool on)
     if (!running)
         return NothingToArm;
     m_armer.insert(id, client);
-    k->setSpotterArmed(id, true);
+    k->setSpotterArmed(id, true, phoneId(client));
     poll();
     return Done;
 }
@@ -556,7 +571,16 @@ WebAccessSpotter::Result WebAccessSpotter::kill(const void *client)
     return Done;
 }
 
-void WebAccessSpotter::beat(const void *client, bool down)
+void WebAccessSpotter::killedFromPhone(const void *client)
+{
+    Q_UNUSED(client)
+    // Every hold and arm let go by the keeper: no phone holds or arms one now.
+    m_holder.clear();
+    m_armer.clear();
+    poll();
+}
+
+void WebAccessSpotter::beat(const void *client, bool down, bool leaseRenewed)
 {
     heard(client);
     syncSpotters();
@@ -569,7 +593,10 @@ void WebAccessSpotter::beat(const void *client, bool down)
     if (m_holder.value(id, nullptr) == client)
     {
         if (down)
-            k->renewSpotterHold(id);
+        {
+            if (!leaseRenewed)
+                k->renewSpotterHold(id);
+        }
         else
         {
             // The page is up: an up the console never heard (a lost message).
@@ -578,7 +605,7 @@ void WebAccessSpotter::beat(const void *client, bool down)
             poll();
         }
     }
-    if (m_armer.value(id, nullptr) == client)
+    if (m_armer.value(id, nullptr) == client && !leaseRenewed)
         k->renewSpotterArm(id);
 }
 

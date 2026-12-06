@@ -24,8 +24,8 @@
 
 #include "qhttpconnection.h"
 
-QHttpRequest::QHttpRequest(QHttpConnection *connection, QObject *parent)
-    : QObject(parent), m_connection(connection), m_url("http://localhost/"), m_success(false)
+QHttpRequest::QHttpRequest(QHttpSocketConnection *connection, QObject *parent)
+    : QObject(parent), m_connection(connection), m_method(HTTP_GET), m_url("http://localhost/"), m_remotePort(0), m_success(false)
 {
     connect(this, SIGNAL(data(const QByteArray &)), this, SLOT(appendBody(const QByteArray &)),
             Qt::UniqueConnection);

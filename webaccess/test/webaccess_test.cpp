@@ -30,8 +30,16 @@
 #include <QFile>
 #include <QDir>
 #include <functional>
+#include <thread>
+#include <atomic>
+#include <chrono>
 #include <memory>
 #include <climits>
+#include <type_traits>
+#include <QMutex>
+#include <QSemaphore>
+#include <QThread>
+#include <QPointer>
 #if defined(Q_OS_UNIX)
 #include <time.h>
 #endif
@@ -147,10 +155,9 @@ void WebAccess_Test::startWeb(bool auth, const QString &passwdFile)
        back off the listening socket: the gate's legs run this at the same
        time, and the developer's own console may hold 9999. */
     m_web = new WebAccess(m_doc, m_vc, m_sd, freePort(), auth, passwdFile);
-    QTcpServer *srv = reinterpret_cast<QObject*>(m_web->m_httpServer)->findChild<QTcpServer *>();
-    QVERIFY2(srv != nullptr && srv->isListening(), "web server did not listen");
-    m_port = srv->serverPort();
-    QVERIFY(m_port != 0);
+    // Its sockets are its network thread's: read back as it says.
+    m_port = m_web->listenPort();
+    QVERIFY2(m_port != 0, "web server did not listen");
 }
 
 QByteArray WebAccess_Test::http(const QByteArray &request, int timeoutMs)
@@ -234,12 +241,9 @@ QString WebAccess_Test::wsRoundTrip(const QStringList &commands, const QByteArra
 void WebAccess_Test::itListensOnlyOnLoopbackByDefault()
 {
     startWeb(false);
-    QTcpServer *srv = reinterpret_cast<QObject*>(m_web->m_httpServer)->findChild<QTcpServer *>();
-    QVERIFY(srv != nullptr);
-    QVERIFY2(srv->serverAddress() == QHostAddress(QHostAddress::LocalHost)
-                 || srv->serverAddress() == QHostAddress(QHostAddress::LocalHostIPv6),
-             qPrintable(QStringLiteral("web access bound to %1 -- reachable from the LAN")
-                            .arg(srv->serverAddress().toString())));
+    const QHostAddress bound = m_web->listenAddress();
+    QVERIFY2(bound == QHostAddress(QHostAddress::LocalHost) || bound == QHostAddress(QHostAddress::LocalHostIPv6),
+             qPrintable(QStringLiteral("web access bound to %1 -- reachable from the LAN").arg(bound.toString())));
 }
 
 /* With no -wa, there is no auth object, so /loadProject (SUPER_ADMIN) is let
@@ -943,7 +947,7 @@ void WebAccess_Test::basicAuthChecksTheCredentials()
 {
     WebAccessAuth auth("QLC+ test");
     QHttpRequest req(nullptr);
-    QHttpResponse res(nullptr);        // headers only: nothing is written
+    QHttpResponse res(nullptr, 0, true);   // no server: nothing is written
 
     auto ask = [&](const QByteArray &authorization) {
         HeaderHash h;
@@ -4019,6 +4023,424 @@ void WebAccess_Test::eachPhoneKeepsOnlyItsOwnLease()
     a->sendTextMessage(QStringLiteral("QLC+SPOT|hold|0"));
     dropPage(a);
     dropPage(b);
+}
+
+namespace
+{
+/* A spotter's phone on a thread of its own (feat/053-phone-thread): it keeps
+   beating while a test holds the main thread busy, as a real phone does
+   while the console loads a show. What it hears is kept, with when. */
+class ThreadPhone
+{
+public:
+    explicit ThreadPhone(quint16 port)
+    {
+        m_clock.start();
+        m_ctx.moveToThread(&m_thread);
+        m_thread.start();
+        QMetaObject::invokeMethod(&m_ctx, [this, port]() {
+            m_ws = new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, &m_ctx);
+            QObject::connect(m_ws, &QWebSocket::textMessageReceived, &m_ctx, [this](const QString &m) {
+                QMutexLocker locker(&m_mutex);
+                m_heard << qMakePair(m_clock.elapsed(), m);
+            });
+            QObject::connect(m_ws, &QWebSocket::connected, &m_ctx, [this]() { m_connected = true; });
+            m_heart = new QTimer(&m_ctx);
+            m_heart->setTimerType(Qt::PreciseTimer);
+            m_heart->setInterval(OutputRuleKeeper::kSpotterBeatMs);
+            QObject::connect(m_heart, &QTimer::timeout, &m_ctx, [this]() { m_ws->sendTextMessage(m_beat); });
+            m_ws->open(QUrl(QStringLiteral("ws://127.0.0.1:%1/qlcplusWS").arg(port)));
+        }, Qt::BlockingQueuedConnection);
+    }
+    ~ThreadPhone() { close(); }
+    void close()
+    {
+        if (!m_thread.isRunning())
+            return;
+        QMetaObject::invokeMethod(&m_ctx, [this]() {
+            delete m_heart;
+            m_heart = nullptr;
+            m_ws->abort();
+            delete m_ws;
+            m_ws = nullptr;
+        }, Qt::BlockingQueuedConnection);
+        m_thread.quit();
+        m_thread.wait();
+    }
+    bool connected() const { return m_connected.load(); }
+    /** Sent from its own thread, @p afterMs from now */
+    void send(const QString &text, int afterMs = 0)
+    {
+        QMetaObject::invokeMethod(&m_ctx, [this, text, afterMs]() {
+            QTimer::singleShot(afterMs, Qt::PreciseTimer, &m_ctx, [this, text]() {
+                if (m_ws != nullptr)
+                    m_ws->sendTextMessage(text);
+            });
+        }, Qt::QueuedConnection);
+    }
+    /** From @p afterMs on, its beats say the finger is @p down */
+    void beatAfter(int afterMs, bool down)
+    {
+        QMetaObject::invokeMethod(&m_ctx, [this, afterMs, down]() {
+            QTimer::singleShot(afterMs, Qt::PreciseTimer, &m_ctx, [this, down]() {
+                m_beat = down ? QStringLiteral("QLC+SPOT|beat|1") : QStringLiteral("QLC+SPOT|beat|0");
+                if (m_ws != nullptr)
+                    m_ws->sendTextMessage(m_beat);
+            });
+        }, Qt::QueuedConnection);
+    }
+    /** Beats as a real page does (every kSpotterBeatMs, finger @p down), or stops */
+    void beat(bool on, bool down = true)
+    {
+        QMetaObject::invokeMethod(&m_ctx, [this, on, down]() {
+            m_beat = down ? QStringLiteral("QLC+SPOT|beat|1") : QStringLiteral("QLC+SPOT|beat|0");
+            if (!on)
+            {
+                m_heart->stop();
+                return;
+            }
+            m_ws->sendTextMessage(m_beat);
+            m_heart->start();
+        }, Qt::BlockingQueuedConnection);
+    }
+    /** When (ms on this phone's clock) it first heard a message starting
+     *  with @p prefix at or after @p since; -1: not yet */
+    qint64 heardAt(const QString &prefix, qint64 since = 0) const
+    {
+        QMutexLocker locker(&m_mutex);
+        for (const QPair<qint64, QString> &h : m_heard)
+            if (h.first >= since && h.second.startsWith(prefix))
+                return h.first;
+        return -1;
+    }
+    qint64 now() const { return m_clock.elapsed(); }
+
+private:
+    QElapsedTimer m_clock;
+    QThread m_thread;
+    QObject m_ctx;
+    QWebSocket *m_ws = nullptr;
+    QTimer *m_heart = nullptr;
+    QString m_beat;
+    std::atomic<bool> m_connected { false };
+    mutable QMutex m_mutex;
+    QList<QPair<qint64, QString>> m_heard;
+};
+
+/* The output's thread's view of a phone's hold and arm, sampled every few
+   ms on a thread of its own while the main thread is stalled: when each
+   first closed (ms since start), -1 if never. */
+class GateWatch
+{
+public:
+    GateWatch(const OutputRuleKeeper *k, int hold)
+    {
+        m_clock.start();
+        m_thread = std::thread([this, k, hold]() {
+            while (!m_stop.load())
+            {
+                const qint64 t = m_clock.elapsed();
+                if (!k->holdLineOpenForTest(hold, false) && m_holdShut.load() < 0)
+                    m_holdShut.store(t);
+                if (!k->holdLineOpenForTest(hold, true) && m_armShut.load() < 0)
+                    m_armShut.store(t);
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+        });
+    }
+    ~GateWatch() { stop(); }
+    void stop()
+    {
+        m_stop.store(true);
+        if (m_thread.joinable())
+            m_thread.join();
+    }
+    qint64 holdShut() const { return m_holdShut.load(); }
+    qint64 armShut() const { return m_armShut.load(); }
+    qint64 elapsed() const { return m_clock.elapsed(); }
+
+private:
+    QElapsedTimer m_clock;
+    std::atomic<bool> m_stop { false };
+    std::atomic<qint64> m_holdShut { -1 };
+    std::atomic<qint64> m_armShut { -1 };
+    std::thread m_thread;
+};
+
+/* The main thread stalled (a show loading, a heavy dialog): no event of it runs */
+void stallMainThread(int ms)
+{
+    QThread::msleep(ms);
+}
+}
+
+quint32 WebAccess_Test::phoneHazardShow()
+{
+    auto add = [this](const QString &name, quint32 address) {
+        Fixture *f = new Fixture(m_doc);
+        f->setName(name);
+        f->setChannels(1);
+        f->setUniverse(0);
+        f->setAddress(address);
+        m_doc->addFixture(f);
+        return f;
+    };
+    Fixture *jet = add(QStringLiteral("CO2 jet"), 20);
+    Fixture *hazer = add(QStringLiteral("Hazer"), 21);
+    runShow();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    k->rebuild();
+    const quint32 sl = k->addSpotter(QStringLiteral("SL pyro"));
+    k->setSpottersOf(jet->id(), { sl });
+    k->setSpottersOf(hazer->id(), { sl });
+    m_doc->operateSettings()->setPin(QStringLiteral("4321"));
+    startWeb(false);
+    return sl;
+}
+
+/* The phone picks SL pyro, gives the PIN, arms and holds, and beats. */
+static bool holdAndArm(ThreadPhone &phone, OutputRuleKeeper *k, quint32 sl)
+{
+    QElapsedTimer t;
+    t.start();
+    while (!phone.connected() && t.elapsed() < 5000)
+        QTest::qWait(10);
+    if (!phone.connected())
+        return false;
+    phone.send(QStringLiteral("QLC+SPOT|hello"));
+    phone.send(QStringLiteral("QLC+SPOT|pick|SL pyro"));
+    phone.send(QStringLiteral("QLC+RUN|pin|4321"));
+    while (phone.heardAt(QStringLiteral("RUN|pin|ok")) < 0 && t.elapsed() < 5000)
+        QTest::qWait(10);
+    phone.send(QStringLiteral("QLC+SPOT|arm|1"));
+    phone.send(QStringLiteral("QLC+SPOT|hold|1"));
+    phone.beat(true, true);
+    while (!(k->isSpotterHeld(sl) && k->isSpotterArmed(sl)) && t.elapsed() < 5000)
+        QTest::qWait(10);
+    return k->isSpotterHeld(sl) && k->isSpotterArmed(sl);
+}
+
+void WebAccess_Test::webAccessTalksOnItsOwnThread()
+{
+    startWeb(false);
+    QVERIFY(m_web->networkThread() != nullptr);
+    QVERIFY(m_web->networkThread() != QThread::currentThread());
+    QVERIFY(m_web->networkThread()->isRunning());
+#if defined(Q_OS_MACOS)
+    QVERIFY2(m_web->networkThreadElevated(), "the network thread is not user-interactive");
+#endif
+    // A page is still served, a WebSocket still answered, through it.
+    const QByteArray reply = http("GET /spotter HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+    QVERIFY2(reply.startsWith("HTTP/1.1 200"), reply.left(40).constData());
+    QThread *net = m_web->networkThread();
+    delete m_web;
+    m_web = nullptr;
+    // Joined with the server: nothing of it runs on.
+    Q_UNUSED(net)
+}
+
+void WebAccess_Test::aHoldOutlastsABusyMainThread()
+{
+    const quint32 sl = phoneHazardShow();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const int hold = k->spotterHoldLine(sl);
+    ThreadPhone phone(m_port);
+    QVERIFY(holdAndArm(phone, k, sl));
+    QTest::qWait(2 * OutputRuleKeeper::kSpotterBeatMs);
+    QVERIFY(k->holdLineOpenForTest(hold, false));
+    QVERIFY(k->holdLineOpenForTest(hold, true));
+
+    GateWatch watch(k, hold);
+    stallMainThread(3000);
+    watch.stop();
+    QVERIFY2(watch.holdShut() < 0, qPrintable(QStringLiteral("the hold shut %1 ms into a 3 s stall: its beats "
+                                                             "waited for the main thread").arg(watch.holdShut())));
+    QVERIFY2(watch.armShut() < 0, qPrintable(QStringLiteral("the arm shut %1 ms into a 3 s stall")
+                                                 .arg(watch.armShut())));
+    // And nothing after the stall calls it a lapse.
+    QTest::qWait(2 * OutputRuleKeeper::kSpotterBeatMs);
+    QVERIFY(k->isSpotterHeld(sl));
+    QVERIFY(k->isSpotterArmed(sl));
+    QVERIFY(!k->spotterMustLetGo(sl));
+    QVERIFY2(!k->hazardLog().join(QLatin1Char('\n')).contains(QStringLiteral("lost")),
+             qPrintable(k->hazardLog().join(QLatin1Char('\n'))));
+    phone.beat(false);
+    phone.send(QStringLiteral("QLC+SPOT|hold|0"));
+    QTRY_VERIFY(!k->isSpotterHeld(sl));
+    phone.close();
+}
+
+void WebAccess_Test::aQuietPhoneLapsesWhileTheMainThreadIsBusy()
+{
+    const quint32 sl = phoneHazardShow();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const int hold = k->spotterHoldLine(sl);
+    ThreadPhone phone(m_port);
+    QVERIFY(holdAndArm(phone, k, sl));
+    QTest::qWait(OutputRuleKeeper::kSpotterBeatMs);
+    // The phone goes quiet (asleep, off the Wi-Fi) as the main thread stalls.
+    phone.beat(false);
+    GateWatch watch(k, hold);
+    stallMainThread(3000);
+    watch.stop();
+    const qint64 most = OutputRuleKeeper::kSpotterLeaseMs + 300;
+    QVERIFY2(watch.holdShut() >= 0 && watch.holdShut() <= most,
+             qPrintable(QStringLiteral("a quiet phone's hold shut at %1 ms (lease %2 ms)")
+                            .arg(watch.holdShut()).arg(OutputRuleKeeper::kSpotterLeaseMs)));
+    QVERIFY2(watch.armShut() >= 0 && watch.armShut() <= most,
+             qPrintable(QStringLiteral("a quiet phone's arm shut at %1 ms").arg(watch.armShut())));
+    // The main thread back: a lapse, and a fresh press is wanted.
+    QTRY_VERIFY(!k->isSpotterHeld(sl));
+    QTRY_VERIFY(!k->isSpotterArmed(sl));
+    QVERIFY(k->spotterMustLetGo(sl));
+    QVERIFY(!k->holdLineOpenForTest(hold, false));
+    phone.close();
+}
+
+void WebAccess_Test::aPhoneKillActsWhileTheMainThreadIsBusy()
+{
+    const quint32 sl = phoneHazardShow();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const int hold = k->spotterHoldLine(sl);
+    ThreadPhone phone(m_port);
+    QVERIFY(holdAndArm(phone, k, sl));
+    // The page has said who it is: it may KILL (the main thread said so).
+    QTest::qWait(2 * OutputRuleKeeper::kSpotterBeatMs);
+    k->armHazards();
+    /* KILL 200 ms into the stall, the finger still down and beating: shut
+       at once -- well before the lease could have run out (>= 750 ms). */
+    const qint64 sent = phone.now();
+    phone.send(QStringLiteral("QLC+SPOT|kill"), 200);
+    GateWatch watch(k, hold);
+    stallMainThread(3000);
+    const qint64 stallEnd = phone.now();
+    watch.stop();
+    QVERIFY2(watch.holdShut() >= 0 && watch.holdShut() < 600,
+             qPrintable(QStringLiteral("the KILL shut the hold at %1 ms (sent at 200)").arg(watch.holdShut())));
+    QVERIFY2(watch.armShut() >= 0 && watch.armShut() < 600,
+             qPrintable(QStringLiteral("the KILL shut the arm at %1 ms").arg(watch.armShut())));
+    // Answered during the stall, not after it.
+    const qint64 acked = phone.heardAt(QStringLiteral("SPOT|killack|ok"), sent);
+    QVERIFY2(acked >= 0 && acked < stallEnd, qPrintable(QStringLiteral("killack at %1, stall ended %2")
+                                                            .arg(acked).arg(stallEnd)));
+    // Finished on the main thread: everything off and disarmed, the desk's arm too, logged once.
+    QTRY_VERIFY(!k->killPending());
+    QVERIFY(!k->hazardsArmed());
+    QVERIFY(!k->isSpotterArmed(sl));
+    QVERIFY(!k->isSpotterHeld(sl));
+    const QString log = k->hazardLog().join(QLatin1Char('\n'));
+    QVERIFY2(log.contains(QStringLiteral("Kill from the SL pyro phone")), qPrintable(log));
+    QCOMPARE(log.count(QStringLiteral("Kill from")) + log.count(QStringLiteral("Kill pressed on")), 1);
+    // Its finger still down: it lifts before its next press counts.
+    QVERIFY(k->spotterMustLetGo(sl));
+    phone.close();
+}
+
+void WebAccess_Test::aPhoneLiftActsWhileTheMainThreadIsBusy()
+{
+    const quint32 sl = phoneHazardShow();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const int hold = k->spotterHoldLine(sl);
+    ThreadPhone phone(m_port);
+    QVERIFY(holdAndArm(phone, k, sl));
+    QTest::qWait(2 * OutputRuleKeeper::kSpotterBeatMs);
+    /* 200 ms into the stall the finger lifts (the page sends up, then beats
+       up) and the spotter DISARMs: both shut at once, long before a lease
+       could have run out (>= 750 ms). */
+    phone.send(QStringLiteral("QLC+SPOT|hold|0"), 200);
+    phone.send(QStringLiteral("QLC+SPOT|arm|0"), 200);
+    phone.beatAfter(200, false);
+    GateWatch watch(k, hold);
+    stallMainThread(3000);
+    watch.stop();
+    QVERIFY2(watch.holdShut() >= 0 && watch.holdShut() < 600,
+             qPrintable(QStringLiteral("the lift shut the hold at %1 ms (sent at 200)").arg(watch.holdShut())));
+    QVERIFY2(watch.armShut() >= 0 && watch.armShut() < 600,
+             qPrintable(QStringLiteral("the DISARM shut the arm at %1 ms").arg(watch.armShut())));
+    // Finished as a let-go and a disarm, never a lapse; the next press counts.
+    QTRY_VERIFY(!k->isSpotterHeld(sl));
+    QTRY_VERIFY(!k->isSpotterArmed(sl));
+    /* The atomics say so at once; the log is the main thread's, once it
+       has caught up with what the network thread posted and the phone sent. */
+    auto log = [k]() { return k->hazardLog().join(QLatin1Char('\n')); };
+    // (A hold's let-go is an outputs line, not in the hazard log: a lapse would be.)
+    QTRY_VERIFY2(log().contains(QStringLiteral("SL pyro phone disarmed")), qPrintable(log()));
+    QTest::qWait(OutputRuleKeeper::kSpotterBeatMs);
+    QVERIFY2(!log().contains(QStringLiteral("lost")), qPrintable(log()));
+    QVERIFY(!k->spotterMustLetGo(sl));
+    phone.send(QStringLiteral("QLC+SPOT|hold|1"));
+    phone.beat(true, true);
+    QTRY_VERIFY(k->isSpotterHeld(sl));
+    QTRY_VERIFY(k->holdLineOpenForTest(hold, false));
+    phone.beat(false);
+    phone.close();
+}
+
+void WebAccess_Test::aPhoneLosesItsHoldWhenTheSpottersChange()
+{
+    /* The show's spotters change while a phone holds and arms (safety
+       review S2): every hold changes hands, so that phone's beats -- now
+       answered on the network thread -- keep neither alive; both lapse
+       with their lease. */
+    const quint32 sl = phoneHazardShow();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    const int hold = k->spotterHoldLine(sl);
+    ThreadPhone phone(m_port);
+    QVERIFY(holdAndArm(phone, k, sl));
+    QTest::qWait(2 * OutputRuleKeeper::kSpotterBeatMs);
+    QVERIFY(k->holdLineOpenForTest(hold, false));
+    QVERIFY(k->addSpotter(QStringLiteral("SR pyro")) != OutputRuleKeeper::kNoSpotter);
+    // Still beating, finger down: the lease alone decides now.
+    GateWatch watch(k, hold);
+    QTest::qWait(OutputRuleKeeper::kSpotterLeaseMs + 4 * OutputRuleKeeper::kSpotterBeatMs);
+    watch.stop();
+    QVERIFY2(watch.holdShut() >= 0, "a phone the console no longer counts as the holder kept the hold alive");
+    QVERIFY2(watch.armShut() >= 0, "a phone the console no longer counts as the armer kept the arm alive");
+    QVERIFY(!k->isSpotterHeld(sl));
+    QVERIFY(!k->isSpotterArmed(sl));
+    phone.close();
+}
+
+void WebAccess_Test::tearDownWithPhonesTalkingIsClean()
+{
+    const quint32 sl = phoneHazardShow();
+    OutputRuleKeeper *k = m_doc->outputRuleKeeper();
+    for (int round = 0; round < 3; ++round)
+    {
+        ThreadPhone holder(m_port);
+        ThreadPhone watcher(m_port);
+        QVERIFY(holdAndArm(holder, k, sl));
+        QTRY_VERIFY(watcher.connected());
+        watcher.send(QStringLiteral("QLC+SPOT|hello"));
+        watcher.send(QStringLiteral("QLC+SPOT|pick|SL pyro"));
+        watcher.beat(true, false);
+        // Hammered while it goes: what a phone can send, from both.
+        for (int i = 0; i < 50; ++i)
+        {
+            holder.send(QStringLiteral("QLC+SPOT|beat|1"));
+            watcher.send(QStringLiteral("QLC+SPOT|hold|1"));
+            watcher.send(QStringLiteral("QLC+CREW|beat"));
+        }
+        if (round == 2)
+        {
+            // A show closed under them: everything let go, the server stays.
+            m_doc->clearContents();
+            QTRY_VERIFY(!k->isSpotterHeld(sl));
+            QVERIFY(!k->isSpotterArmed(sl));
+        }
+        delete m_web;
+        m_web = nullptr;
+        // Joined: what the phones held let go of at once, and no phone may kill.
+        QVERIFY(!k->isSpotterHeld(sl));
+        QVERIFY(!k->isSpotterArmed(sl));
+        for (quint64 id = 1; id < 200000; ++id)
+            QVERIFY2(!k->phoneKill(id), "a phone of a server gone may still kill");
+        holder.close();
+        watcher.close();
+        QTest::qWait(50);
+        if (round < 2)
+            startWeb(false);
+    }
 }
 
 void WebAccess_Test::aReopenedPhoneFindsOnlyTheExactName()

@@ -26,13 +26,28 @@
 #include <QDebug>
 #include <QSet>
 #include <QVariant>
+#include <QCoreApplication>
+
+#if defined(Q_OS_MACOS)
+#include <pthread.h>
+#include <sys/qos.h>
+#endif
 
 #include "qhttpconnection.h"
+#include "qhttprequest.h"
 
 QHash<int, QString> STATUS_CODES;
 
-QHttpServer::QHttpServer(QObject *parent) : QObject(parent), m_tcpServer(0)
+QHttpServer::QHttpServer(QObject *parent)
+    : QObject(parent), m_tcpServer(0), m_link(std::make_shared<QHttpLink>())
 {
+    {
+        QMutexLocker locker(&m_link->m_mutex);
+        m_link->m_server = this;
+    }
+    // Filled once (read on the answering thread; a server made later writes nothing)
+    if (!STATUS_CODES.isEmpty())
+        return;
 #define STATUS_CODE(num, reason) STATUS_CODES.insert(num, reason);
     // {{{
     STATUS_CODE(100, "Continue")
@@ -92,20 +107,42 @@ QHttpServer::QHttpServer(QObject *parent) : QObject(parent), m_tcpServer(0)
 
 QHttpServer::~QHttpServer()
 {
+    // Nothing posted from the answering thread reaches us from here on.
+    {
+        QMutexLocker locker(&m_link->m_mutex);
+        m_link->m_server = nullptr;
+    }
+    /* Every page goes with the server: a phone's hold and arm let go now
+       (the gone handler), and each connection destroyed here, on its own
+       thread -- nothing of it is left for another to touch. */
+    const QList<QPointer<QHttpSocketConnection>> conns = m_connections.values();
+    m_connections.clear();
+    for (const QPointer<QHttpSocketConnection> &c : conns)
+    {
+        if (c.isNull())
+            continue;
+        c->disconnect(this);
+        c->forgetServer();
+        if (c->isWebSocket() && m_gone)
+            m_gone(c->id());
+        delete c.data();
+    }
+}
+
+void QHttpLink::post(std::function<void(QHttpServer *)> fn)
+{
+    QMutexLocker locker(&m_mutex);
+    if (m_server == nullptr)
+        return;
+    QHttpServer *server = m_server;
+    // Posted while the server is known alive: it is gone only under this lock.
+    QMetaObject::invokeMethod(server, [server, fn = std::move(fn)]() { fn(server); }, Qt::QueuedConnection);
 }
 
 bool QHttpServer::listen(const QHostAddress &address, quint16 port)
 {
     Q_ASSERT(!m_tcpServer);
     m_tcpServer = new CustomTcpServer(this);
-
-    connect(m_tcpServer, SIGNAL(newRequest(QHttpRequest *, QHttpResponse *)), this,
-            SIGNAL(newRequest(QHttpRequest *, QHttpResponse *)));
-    connect(m_tcpServer, SIGNAL(webSocketDataReady(QHttpConnection*,QString)),
-            this, SIGNAL(webSocketDataReady(QHttpConnection*,QString)));
-    connect(m_tcpServer, SIGNAL(webSocketConnectionClose(QHttpConnection*)),
-            this, SIGNAL(webSocketConnectionClose(QHttpConnection*)));
-
     if (!m_tcpServer->listen(address, port))
     {
         delete m_tcpServer;
@@ -125,12 +162,6 @@ bool QHttpServer::listenAlso(const QHostAddress &address, quint16 port)
     if (m_tcpServer == NULL)
         return false;
     CustomTcpServer *also = new CustomTcpServer(this);
-    connect(also, SIGNAL(newRequest(QHttpRequest *, QHttpResponse *)), this,
-            SIGNAL(newRequest(QHttpRequest *, QHttpResponse *)));
-    connect(also, SIGNAL(webSocketDataReady(QHttpConnection*,QString)),
-            this, SIGNAL(webSocketDataReady(QHttpConnection*,QString)));
-    connect(also, SIGNAL(webSocketConnectionClose(QHttpConnection*)),
-            this, SIGNAL(webSocketConnectionClose(QHttpConnection*)));
     if (!also->listen(address, port))
     {
         delete also;
@@ -145,7 +176,7 @@ bool QHttpServer::relisten(const QList<QHostAddress> &addresses, quint16 port)
     if (m_tcpServer == NULL || addresses.isEmpty())
         return false;
     /* Closing a QTcpServer only stops it accepting: the connections it
-       accepted (its children) stay open. The same objects listen again. */
+       accepted stay open. The same objects listen again. */
     close();
     if (!m_tcpServer->listen(addresses.first(), port))
         return false;
@@ -163,34 +194,51 @@ bool QHttpServer::relisten(const QList<QHostAddress> &addresses, quint16 port)
     return true;
 }
 
-QList<QHttpConnection *> QHttpServer::connectionsNotOn(const QList<QHostAddress> &addresses) const
+QHostAddress QHttpServer::listenAddress() const
 {
-    QList<const CustomTcpServer *> servers;
-    if (const CustomTcpServer *first = qobject_cast<const CustomTcpServer *>(m_tcpServer))
-        servers << first;
-    for (const QTcpServer *s : std::as_const(m_alsoServers))
-        if (const CustomTcpServer *c = qobject_cast<const CustomTcpServer *>(s))
-            servers << c;
-    QList<QHttpConnection *> out;
-    for (const CustomTcpServer *s : std::as_const(servers))
-        for (QHttpConnection *conn : s->connections())
+    return m_tcpServer != nullptr && m_tcpServer->isListening() ? m_tcpServer->serverAddress() : QHostAddress();
+}
+
+quint16 QHttpServer::listenPort() const
+{
+    return m_tcpServer != nullptr && m_tcpServer->isListening() ? m_tcpServer->serverPort() : 0;
+}
+
+QList<quint64> QHttpServer::dropConnectionsNotOn(const QList<QHostAddress> &addresses)
+{
+    QList<QHttpSocketConnection *> out;
+    for (const QPointer<QHttpSocketConnection> &p : std::as_const(m_connections))
+    {
+        QHttpSocketConnection *conn = p.data();
+        if (conn == nullptr)
+            continue;
+        const QHostAddress local = conn->localAddress();
+        if (local.isNull() || local.isLoopback() || conn->isDropped())
+            continue;
+        // From outside the networks it serves (in through another interface): goes too.
+        if (!peerAllowed(conn->peerAddress(), m_peerNetworks))
         {
-            const QHostAddress local = conn->localAddress();
-            if (local.isNull() || local.isLoopback() || conn->isDropped())
-                continue;
-            // From outside the networks it serves (in through another interface): goes too.
-            if (!peerAllowed(conn->peerAddress(), m_peerNetworks))
-            {
-                out << conn;
-                continue;
-            }
-            bool kept = false;
-            for (const QHostAddress &a : addresses)
-                kept = kept || a.isEqual(local, QHostAddress::ConvertV4MappedToIPv4);
-            if (!kept)
-                out << conn;
+            out << conn;
+            continue;
         }
-    return out;
+        bool kept = false;
+        for (const QHostAddress &a : addresses)
+            kept = kept || a.isEqual(local, QHostAddress::ConvertV4MappedToIPv4);
+        if (!kept)
+            out << conn;
+    }
+    QList<quint64> ids;
+    for (QHttpSocketConnection *conn : std::as_const(out))
+    {
+        /* Let go of first, here and now: a spotter's hold or arm is released
+           before the close handshake, and nothing the page sends from here on
+           is read (QHttpSocketConnection::isDropped()). */
+        if (conn->isWebSocket() && m_gone)
+            m_gone(conn->id());
+        ids << conn->id();
+        conn->drop();
+    }
+    return ids;
 }
 
 bool QHttpServer::peerAllowed(const QHostAddress &peer, const QList<QPair<QHostAddress, int>> &networks)
@@ -216,18 +264,86 @@ void QHttpServer::close()
         s->close();
 }
 
-CustomTcpServer::CustomTcpServer(QObject *parent)
-    : QTcpServer(parent)
+void QHttpServer::adopt(QHttpSocketConnection *conn)
 {
+    m_connections.insert(conn->id(), conn);
+    const quint64 id = conn->id();
+    connect(conn, &QObject::destroyed, this, [this, id]() { m_connections.remove(id); });
+    connect(conn, &QHttpSocketConnection::requestReady, this, &QHttpServer::newRequest);
 }
 
-QList<QHttpConnection *> CustomTcpServer::connections() const
+QHttpSocketConnection *QHttpServer::find(quint64 connection) const
 {
-    QList<QHttpConnection *> out;
-    for (const QPointer<QHttpConnection> &c : m_connections)
-        if (!c.isNull())
-            out << c.data();
-    return out;
+    return m_connections.value(connection).data();
+}
+
+int QHttpServer::connectionCount() const
+{
+    int n = 0;
+    for (const QPointer<QHttpSocketConnection> &p : m_connections)
+        n += p.isNull() ? 0 : 1;
+    return n;
+}
+
+void QHttpServer::deliver(quint64 connection, const QByteArray &bytes, bool last)
+{
+    if (QHttpSocketConnection *conn = find(connection))
+        conn->deliver(bytes, last);
+}
+
+void QHttpServer::upgrade(quint64 connection)
+{
+    /* No upgrade waits on that connection (it closed first, or never
+       asked for one): the page the answering side made for it is gone. */
+    QHttpSocketConnection *conn = find(connection);
+    if (conn != nullptr && conn->enableWebSocket())
+        return;
+    // A plain request for the WebSocket path: answered, not left hanging.
+    if (conn != nullptr && !conn->isWebSocket() && !conn->isDropped())
+        conn->deliver(QByteArrayLiteral("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n"
+                                        "Connection: close\r\n\r\n"), true);
+    Q_EMIT webSocketConnectionClose(connection);
+}
+
+void QHttpServer::webSocketWrite(quint64 connection, const QString &message)
+{
+    if (QHttpSocketConnection *conn = find(connection))
+        conn->webSocketWrite(message);
+}
+
+void QHttpServer::drop(quint64 connection)
+{
+    QHttpSocketConnection *conn = find(connection);
+    if (conn == nullptr || conn->isDropped())
+        return;
+    if (conn->isWebSocket() && m_gone)
+        m_gone(connection);
+    conn->drop();
+}
+
+void QHttpServer::webSocketText(QHttpSocketConnection *conn, const QString &text)
+{
+    int fast = 0;
+    QString reply;
+    if (m_fast)
+        fast = m_fast(conn->id(), text, &reply);
+    if (!reply.isEmpty())
+        conn->webSocketWrite(reply);
+    Q_EMIT webSocketDataReady(conn->id(), text, fast);
+}
+
+void QHttpServer::webSocketClosed(QHttpSocketConnection *conn)
+{
+    // What the phone held, let go before anything else hears of it.
+    if (m_gone)
+        m_gone(conn->id());
+    Q_EMIT webSocketConnectionClose(conn->id());
+}
+
+CustomTcpServer::CustomTcpServer(QHttpServer *owner)
+    : QTcpServer(owner)
+    , m_owner(owner)
+{
 }
 
 void CustomTcpServer::incomingConnection(qintptr handle)
@@ -236,8 +352,7 @@ void CustomTcpServer::incomingConnection(qintptr handle)
     socket->setSocketDescriptor(handle);
 
     // Only from the networks it serves (QHttpServer::setPeerNetworks()).
-    const QHttpServer *owner = qobject_cast<const QHttpServer *>(parent());
-    if (owner != nullptr && !QHttpServer::peerAllowed(socket->peerAddress(), owner->peerNetworks()))
+    if (!QHttpServer::peerAllowed(socket->peerAddress(), m_owner->peerNetworks()))
     {
         // Logged once a peer: a host on another network cannot flood the log.
         static QSet<QString> said;
@@ -252,13 +367,82 @@ void CustomTcpServer::incomingConnection(qintptr handle)
         return;
     }
 
-    QHttpConnection *connection = new QHttpConnection(socket);
-    m_connections.removeAll(QPointer<QHttpConnection>());
-    m_connections << connection;
-    connect(connection, SIGNAL(newRequest(QHttpRequest*, QHttpResponse*)),
-            this, SIGNAL(newRequest(QHttpRequest*, QHttpResponse*)));
-    connect(connection, SIGNAL(webSocketDataReady(QHttpConnection*,QString)),
-            this, SIGNAL(webSocketDataReady(QHttpConnection*,QString)));
-    connect(connection, SIGNAL(webSocketConnectionClose(QHttpConnection*)),
-            this, SIGNAL(webSocketConnectionClose(QHttpConnection*)));
+    QHttpSocketConnection *connection = new QHttpSocketConnection(socket, m_owner);
+    m_owner->adopt(connection);
+}
+
+/*****************************************************************************
+ * The server's own thread (qlcconsole)
+ *****************************************************************************/
+
+QHttpServerThread::QHttpServerThread(QObject *parent)
+    : QThread(parent)
+{
+    setObjectName(QStringLiteral("web access"));
+}
+
+QHttpServerThread::~QHttpServerThread()
+{
+    stopServer();
+}
+
+void QHttpServerThread::startServer()
+{
+    if (m_running)
+        return;
+    m_running = true;
+    start();
+    m_ready.acquire();
+#if !defined(Q_OS_MACOS)
+    /* Elsewhere the nearest thing Qt has: Windows honours it; Linux's
+       ordinary scheduling has one level only, so it is the thread as ever. */
+    setPriority(QThread::HighestPriority);
+    m_elevated.store(true, std::memory_order_release);
+#endif
+}
+
+void QHttpServerThread::stopServer()
+{
+    if (!m_running)
+        return;
+    m_running = false;
+    quit();
+    wait();
+}
+
+void QHttpServerThread::run()
+{
+#if defined(Q_OS_MACOS)
+    // A page's heartbeat is time-critical: user-interactive, as the GUI's own.
+    const int rc = pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+    qos_class_t now = QOS_CLASS_UNSPECIFIED;
+    int relative = 0;
+    pthread_get_qos_class_np(pthread_self(), &now, &relative);
+    m_elevated.store(rc == 0 && now == QOS_CLASS_USER_INTERACTIVE, std::memory_order_release);
+    if (rc != 0)
+        qWarning() << "Web access: the user-interactive service level was refused:" << rc;
+#endif
+    {
+        QHttpServer server;
+        m_server.store(&server, std::memory_order_release);
+        m_ready.release();
+        exec();
+        /* Destroyed here, on its own thread: every socket, connection and
+           WebSocket with it. Deferred deletes still waiting are run first. */
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        m_server.store(nullptr, std::memory_order_release);
+    }
+}
+
+void QHttpServerThread::runOnServer(const std::function<void(QHttpServer *)> &fn)
+{
+    QHttpServer *s = m_server.load(std::memory_order_acquire);
+    if (s == nullptr)
+        return;
+    if (QThread::currentThread() == this)
+    {
+        fn(s);
+        return;
+    }
+    QMetaObject::invokeMethod(s, [s, &fn]() { fn(s); }, Qt::BlockingQueuedConnection);
 }

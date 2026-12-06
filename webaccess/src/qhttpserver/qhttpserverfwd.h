@@ -34,6 +34,9 @@ typedef QHash<QString, QString> HeaderHash;
 // QHttpServer
 class QHttpServer;
 class QHttpConnection;
+class QHttpSocketConnection;
+class QHttpLink;
+class QHttpServerThread;
 class QHttpRequest;
 class QHttpResponse;
 

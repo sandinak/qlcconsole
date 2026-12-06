@@ -29,11 +29,20 @@
 
 //#include "qhttpserverapi.h"
 #include "qhttpserverfwd.h"
+#include "qhttprequest.h"
 
 #include <QObject>
 #include <QPointer>
 #include <QTcpServer>
 #include <QHostAddress>
+#include <QMutex>
+#include <QSemaphore>
+#include <QThread>
+
+#include <atomic>
+#include <functional>
+#include <memory>
+#include <type_traits>
 
 /// Maps status codes to string reason phrases
 extern QHash<int, QString> STATUS_CODES;
@@ -43,40 +52,41 @@ class CustomTcpServer final : public QTcpServer
     Q_OBJECT
 
 public:
-    CustomTcpServer(QObject *parent);
-
-    /** The connections it accepted that are still open. */
-    QList<QHttpConnection *> connections() const;
+    CustomTcpServer(QHttpServer *owner);
 
 protected:
     void incomingConnection(qintptr handle) override;
 
 private:
-    QList<QPointer<QHttpConnection>> m_connections;
+    QHttpServer *m_owner;
+};
 
-Q_SIGNALS:
-    void newRequest(QHttpRequest *request, QHttpResponse *response);
-    void webSocketDataReady(QHttpConnection *conn, QString data);
-    void webSocketConnectionClose(QHttpConnection *conn);
+/// How the thread that answers the pages reaches the server's own thread
+/// (qlcconsole: the server runs on a thread of its own, QHttpServerThread).
+/// Anything posted after the server is gone is dropped: the answering side
+/// never holds a pointer into the server's thread.
+class QHttpLink
+{
+public:
+    /// Run @p fn on the server's thread, later, with the server; nothing
+    /// when it is gone. Any thread.
+    void post(std::function<void(QHttpServer *)> fn);
+
+private:
+    friend class QHttpServer;
+    QMutex m_mutex;
+    QHttpServer *m_server = nullptr;
 };
 
 /// The QHttpServer class forms the basis of the %QHttpServer
 /// project. It is a fast, non-blocking HTTP server.
-/** These are the steps to create a server, handle and respond to requests:
-    <ol>
-        <li>Create an instance of QHttpServer.</li>
-        <li>Connect a slot to the newRequest() signal.</li>
-        <li>Create a QCoreApplication to drive the server event loop.</li>
-        <li>Respond to clients by writing out to the QHttpResponse object.</li>
-    </ol>
-
-    <b>Here is a simple sample application on how to use this library</b>
-
-    helloworld.cpp
-    @include helloworld/helloworld.cpp
-
-    helloworld.h
-    @include helloworld/helloworld.h */
+/** qlcconsole: it lives on its own thread (QHttpServerThread), and every
+    one of its methods is that thread's. Its sockets and connections never
+    leave it: what it hears goes out by queued signals with a connection id
+    (newRequest(), webSocketDataReady(), webSocketConnectionClose()), and
+    what is answered comes back through link() by that id (QHttpResponse,
+    QHttpConnection). The phones' fast path (setFastHandler()) is the one
+    thing answered on this thread itself. */
 class QHttpServer final : public QObject
 {
     Q_OBJECT
@@ -113,9 +123,15 @@ public:
     /// False when the first could not be had: then it listens nowhere.
     bool relisten(const QList<QHostAddress> &addresses, quint16 port);
 
+    /// Where the first listener listens, and on which port (null and 0: nowhere)
+    QHostAddress listenAddress() const;
+    quint16 listenPort() const;
+
     /// The open connections (pages, WebSockets) that did not arrive on one
-    /// of @p addresses or on loopback and are not dropped already.
-    QList<QHttpConnection *> connectionsNotOn(const QList<QHostAddress> &addresses) const;
+    /// of @p addresses or on loopback and are not dropped already, dropped
+    /// now: nothing they send is read from here on, and a phone's hold or
+    /// arm is let go at once (the gone handler). Their ids.
+    QList<quint64> dropConnectionsNotOn(const QList<QHostAddress> &addresses);
 
     /// Pages only from these networks (and this computer): a connection from
     /// any other address is closed as it comes in, whatever address of this
@@ -129,21 +145,111 @@ public:
 
     /// Stop the server and listening for new connections.
     void close();
-Q_SIGNALS:
-    /// Emitted when a client makes a new request to the server.
-    /** The slot should use the given @c request and @c response
-        objects to communicate with the client.
-        @param request New incoming request.
-        @param response Response object to the request. */
-    void newRequest(QHttpRequest *request, QHttpResponse *response);
 
-    void webSocketDataReady(QHttpConnection *conn, QString data);
-    void webSocketConnectionClose(QHttpConnection *conn);
+    /// What the answering thread uses to reach this server
+    std::shared_ptr<QHttpLink> link() const { return m_link; }
+    /// The thread the requests are answered on (their QHttpRequest moves there)
+    void setAnswerThread(QThread *thread) { m_answerThread = thread; }
+
+    /// The phones' fast path, on this thread (qlcconsole): each WebSocket
+    /// text first, with its connection's id; what it returns goes out with
+    /// webSocketDataReady(), and a reply it fills in is sent at once.
+    using FastHandler = std::function<int(quint64 connection, const QString &text, QString *reply)>;
+    void setFastHandler(FastHandler handler) { m_fast = std::move(handler); }
+    /// A WebSocket gone (closed, lost, dropped, or the server going): on
+    /// this thread, before anything is queued.
+    void setGoneHandler(std::function<void(quint64 connection)> handler) { m_gone = std::move(handler); }
+
+    /// From the answering thread (by link()), by connection id: a response's
+    /// bytes (@p last: closed after them), a WebSocket accepted, a message
+    /// to a page, a page dropped. Nothing for a connection that is gone.
+    void deliver(quint64 connection, const QByteArray &bytes, bool last);
+    void upgrade(quint64 connection);
+    void webSocketWrite(quint64 connection, const QString &message);
+    void drop(quint64 connection);
+
+    /// How many connections are open (tests)
+    int connectionCount() const;
+
+Q_SIGNALS:
+    /// A request, complete (its body too): answer it with a QHttpResponse on
+    /// the answering thread, which owns @p request now.
+    void newRequest(QHttpRequest *request, quint64 connection, bool keepAlive);
+    void webSocketDataReady(quint64 connection, QString data, int fast);
+    void webSocketConnectionClose(quint64 connection);
+
+private:
+    friend class CustomTcpServer;
+    friend class QHttpSocketConnection;
+    void adopt(QHttpSocketConnection *conn);
+    QHttpSocketConnection *find(quint64 connection) const;
+    void webSocketText(QHttpSocketConnection *conn, const QString &text);
+    void webSocketClosed(QHttpSocketConnection *conn);
 
 private:
     QTcpServer *m_tcpServer;
     QList<QTcpServer *> m_alsoServers;
     QList<QPair<QHostAddress, int>> m_peerNetworks;
+    QHash<quint64, QPointer<QHttpSocketConnection>> m_connections;
+    std::shared_ptr<QHttpLink> m_link;
+    QThread *m_answerThread = nullptr;
+    FastHandler m_fast;
+    std::function<void(quint64)> m_gone;
+};
+
+/// The thread web access listens and talks on (qlcconsole): the highest
+/// service level the system gives a thread that is not the output's
+/// (user-interactive on macOS), so a page's heartbeat is heard however busy
+/// the main thread is. Its server is made, run and destroyed on it.
+class QHttpServerThread final : public QThread
+{
+    Q_OBJECT
+
+public:
+    explicit QHttpServerThread(QObject *parent = nullptr);
+    /// Stopped and joined
+    ~QHttpServerThread() override;
+
+    /// Started, its server made; returns once it is
+    void startServer();
+    /// The event loop ended, the server (and every connection) destroyed
+    /// on its thread, the thread joined. Safe to call twice.
+    void stopServer();
+
+    /// The server (its thread's), or nullptr when not running
+    QHttpServer *server() const { return m_server.load(std::memory_order_acquire); }
+
+    /// Run @p fn with the server on its thread and wait for it (the caller
+    /// is never that thread; it never waits for the caller's)
+    template <typename F> auto call(F fn) -> decltype(fn(static_cast<QHttpServer *>(nullptr)))
+    {
+        using R = decltype(fn(static_cast<QHttpServer *>(nullptr)));
+        if constexpr (std::is_void_v<R>)
+        {
+            runOnServer([&](QHttpServer *s) { fn(s); });
+        }
+        else
+        {
+            R result {};
+            runOnServer([&](QHttpServer *s) { result = fn(s); });
+            return result;
+        }
+    }
+
+    /// Whether the system took the raised service level (tests, the log)
+    bool elevated() const { return m_elevated.load(std::memory_order_acquire); }
+
+protected:
+    void run() override;
+
+private:
+    void runOnServer(const std::function<void(QHttpServer *)> &fn);
+
+private:
+    std::atomic<QHttpServer *> m_server { nullptr };
+    QSemaphore m_ready;
+    std::atomic<bool> m_elevated { false };
+    bool m_running = false;
 };
 
 #endif
