@@ -18,6 +18,7 @@
 */
 
 #include <QApplication>
+#include <QStyleOptionGraphicsItem>
 #include <QPainter>
 #include <QMenu>
 #include <qmath.h>
