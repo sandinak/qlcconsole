@@ -13966,7 +13966,8 @@ bool ShowTreeView::duplicateOrAddCue()
     {
         const QString text = tr("%1 is in a tracking list. A new cue after it (+ Cue) already starts from "
                                 "everything it plays, and a later change to %1 still reaches it. A duplicate "
-                                "sets every value again (\"= tracked\"), so such a change stops at the copy.")
+                                "sets every value again (\"= tracked\"), so such a change stops at the copy. + Cue is a new cue: "
+                                "its times and notes are a new cue's, not those of %1.")
                              .arg(label);
         bool dontAsk = false;
         if (m_duplicateAsker)

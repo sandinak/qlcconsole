@@ -8979,6 +8979,23 @@ void ShowTree_Test::tidyRepeatsKeepsWhatPlays()
     QCOMPARE(changed.at(1).value(0), changed.at(0).value(0));
     QVERIFY(changed.at(1).value(0) != uchar(255));
 
+    // A cue that includes another starts from more than what tracks in
+    // (review, 2026-12-05): I3 tracks Low from I2 but includes I1's Full,
+    // so its own Low is no repeat -- not marked, not taken out.
+    {
+        const quint32 inc = st->addCueList(st->productions().first().id, "Includes");
+        const quint32 i1 = st->addCue(inc, -1, "I1");
+        const quint32 i2 = st->addCue(inc, 0, "I2");
+        const quint32 i3 = st->addCue(inc, 1, "I3");
+        QVERIFY(st->setLayerLook(i1, st->addLayer(i1, groupTarget(back->id())), st->lookForPalette(full)));
+        QVERIFY(st->setLayerLook(i2, st->addLayer(i2, groupTarget(back->id())), st->lookForPalette(low)));
+        QVERIFY(st->setLayerLook(i3, st->addLayer(i3, groupTarget(back->id())), st->lookForPalette(low)));
+        QCOMPARE(st->repeatedLookCount(inc), 1);           // without the include, I3 repeats
+        QVERIFY(st->addInclude(i3, i1));
+        QCOMPARE(st->repeatedLookCount(inc), 0);
+        QVERIFY(!st->planTidyRepeats(inc).ok);
+    }
+
     // A Non-tracking list: nothing tracks in, and it says what to use.
     const quint32 plain = st->addCueList(st->productions().first().id, "Plain", ListMode::NonTracking);
     const quint32 p1 = st->addCue(plain, -1, "P1");

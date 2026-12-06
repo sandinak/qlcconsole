@@ -4887,6 +4887,7 @@ void ShowTreeView_Test::copyPasteAndHelp()
     QCOMPARE(st->cueList(list)->cues.count(), 2);
     // ⌘D: right after, as a point cue between 1 and 2 (in a tracking list
     // it offers + Cue first: Duplicate answered).
+    QSettings().remove(ShowTreeView::duplicateSettingKey());
     view.setDuplicateAsker([](const QString &, bool *) { return ShowTreeView::DuplicateCopy; });
     QVERIFY(view.selectNode(c1));
     tree->setFocus();
