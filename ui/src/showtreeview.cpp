@@ -6917,6 +6917,51 @@ QString ShowTreeView::updateSourceLabel(quint32 cueId, const Target &target, con
     return list == nullptr ? QString() : m_st->cueLabel(*list, list->indexOf(src));
 }
 
+/* A picker's live preview (Level…, Colour…): each change is made on the
+   tree at once so the stage shows it, as one undo step (the one before it is
+   taken back first); Cancel takes it back for good. If anything else edits
+   the tree meanwhile, the preview lets go and what is there stays. */
+class PickerPreview
+{
+public:
+    explicit PickerPreview(ShowTreeController *st) : m_st(st), m_base(st->undoDepth()), m_top(m_base) {}
+
+    /** Show a value: @a unchanged is the value the picker opened at (no
+     *  step); else @a make edits the tree. */
+    void show(bool unchanged, const std::function<void()> &make)
+    {
+        if (m_dead || !ours())
+            return;
+        if (m_top > m_base)
+            m_st->undoTo(m_base);
+        if (!unchanged)
+        {
+            make();
+            m_st->squashSince(m_base, QObject::tr("Pick a value"));
+        }
+        m_top = m_st->undoDepth();
+    }
+    void revert()
+    {
+        if (!m_dead && ours() && m_top > m_base)
+            m_st->undoTo(m_base);
+        m_top = m_base;
+        m_dead = true;
+    }
+
+private:
+    bool ours()
+    {
+        if (m_st->undoDepth() != m_top)
+            m_dead = true;
+        return !m_dead;
+    }
+    ShowTreeController *m_st;
+    int m_base;
+    int m_top;
+    bool m_dead = false;
+};
+
 /* An effect's own fade time as its menu reads it: "1.5s". */
 static QString fadeLabel(int ms)
 {
@@ -7236,51 +7281,6 @@ QList<quint32> ShowTreeView::recentPalettes() const
             out << r.second;
     return out;
 }
-
-/* A picker's live preview (Level…, Colour…): each change is made on the
-   tree at once so the stage shows it, as one undo step (the one before it is
-   taken back first); Cancel takes it back for good. If anything else edits
-   the tree meanwhile, the preview lets go and what is there stays. */
-class PickerPreview
-{
-public:
-    explicit PickerPreview(ShowTreeController *st) : m_st(st), m_base(st->undoDepth()), m_top(m_base) {}
-
-    /** Show a value: @a unchanged is the value the picker opened at (no
-     *  step); else @a make edits the tree. */
-    void show(bool unchanged, const std::function<void()> &make)
-    {
-        if (m_dead || !ours())
-            return;
-        if (m_top > m_base)
-            m_st->undoTo(m_base);
-        if (!unchanged)
-        {
-            make();
-            m_st->squashSince(m_base, QObject::tr("Pick a value"));
-        }
-        m_top = m_st->undoDepth();
-    }
-    void revert()
-    {
-        if (!m_dead && ours() && m_top > m_base)
-            m_st->undoTo(m_base);
-        m_top = m_base;
-        m_dead = true;
-    }
-
-private:
-    bool ours()
-    {
-        if (m_st->undoDepth() != m_top)
-            m_dead = true;
-        return !m_dead;
-    }
-    ShowTreeController *m_st;
-    int m_base;
-    int m_top;
-    bool m_dead = false;
-};
 
 bool ShowTreeView::currentValues(quint32 cueId, const Target &rowTarget, const QString &key, QVariantList *out) const
 {
