@@ -181,12 +181,13 @@ namespace ShowTree
      *  Section was added last, so the enum's own order is not the rank);
      *  the most specific armed hit of a VC button is the one it fires. */
     enum class HitScope { Global, Production, List, Cue, Section };
-    /** The one switch for song places (board Q422; ctlmap-3 A1): off in
-     *  this build. A song's place is never offered (Works, Assign to
-     *  Control…, the Show Tree's drops and + Hit); a trigger or a hit a file
-     *  has at a song is kept as it came, never armed, and saved back
-     *  unchanged -- no fix-up touches it. Songs come in a later build. */
-    constexpr bool songPlaces() { return false; }
+    /** The one switch for song places (board Q422; ctlmap-3): on since
+     *  Part B. A song is a place for a trigger and a hit (Works, Assign to
+     *  Control…, the Show Tree's drops and + Hit), between a cue and its
+     *  list. Off (A1's build), a song's place is never offered and a
+     *  trigger or a hit a file has at a song is kept as it came, never
+     *  armed, saved back unchanged; that path stays as the way back. */
+    constexpr bool songPlaces() { return true; }
     /** How narrow a hit's place is: Global 0, Production 1, List 2,
      *  Section 3, Cue 4 (a higher one wins). */
     inline int hitScopeRank(HitScope scope)

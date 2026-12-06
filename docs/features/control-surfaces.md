@@ -1918,10 +1918,7 @@ a cue of the song) selected, the Run tab's list standing by in the song,
 or the list selected there or chosen in the Run tab. The Operate / Design
 rules above still apply on top.
 
-**A bank of pads per song** *(song places come in a later build: this one
-never offers them, and keeps a show's song triggers and song hits as they
-came -- never fired, saved back unchanged, a trigger listed in the Control
-Map table as "song places come in a later build").* A song (a section of a list, under a
+**A bank of pads per song.** A song (a section of a list, under a
 numbering scheme or started by hand: [Songs and
 sections](show-tree.md#songs-and-sections)) is offered in **Works**
 between the cue and its list. Learn pads 1-8 on song 2's hits *In song 2*
@@ -2630,8 +2627,6 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
    was in a bug report: it decides whether the APC gets the dim light by default.
 
 **A pad bank per song, a GO never shadowed, Shift kept (ctlmap-3)**
-
-*Song places come in a later build: skip steps 1 to 3 on this one.*
 
 Start with a show whose production's **Numbering** is **Show.Part.Iteration**
 and whose cue list (the Run tab's) has cues **1.0.1**, **2.0.1**, **2.0.2**
