@@ -1455,16 +1455,152 @@ void CueRunner_Test::aClickInDesignShowsTheCue()
     v = settle();
     QCOMPARE(int(v[0]), 255);
 
-    // Operate: a click only loads.
+    // Operate: a click only picks (Q441) -- nothing shows, nothing loads.
     runner.show();
     m_doc->setMode(Doc::Operate);
+    const int standby = m_doc->showControl()->standbyStep(ch);
     emit tree->itemClicked(rowFor(tree, "3"), 1);
     v = settle();
     QCOMPARE(int(v[0]), 255);
     QCOMPARE(int(v[1]), 255);
-    QCOMPARE(m_doc->showControl()->loadedStep(ch->id()), 2);
+    QCOMPARE(m_doc->showControl()->standbyStep(ch), standby);
     m_doc->setMode(Doc::Design);
     runner.hide();
+}
+
+namespace
+{
+/* A click on @a item as the mouse does it: the row is selected too. */
+void clickRow(QTreeWidget *tree, QTreeWidgetItem *item)
+{
+    QVERIFY(item != nullptr);
+    tree->scrollToItem(item);
+    QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, tree->visualItemRect(item).center());
+}
+} // namespace
+
+/* The 2026-12-05 walk (board Q441): one click on a Run row put it on
+   STANDBY, so the next GO played whatever was clicked. In Operate a click
+   now only picks the row; Enter or Load puts it on standby, and so does a
+   cue number typed and Enter. GO plays what was loaded, never the click. */
+void CueRunner_Test::aClickInOperateOnlyPicksTheCue()
+{
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1024, 640);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    runner.activateWindow();
+    QTreeWidget *tree = runner.cueTree();
+    Chaser *ch = runner.chaser();
+    ShowControl *sc = m_doc->showControl();
+    QPushButton *load = runner.loadButton();
+    QLineEdit *box = runner.loadCueEdit();
+    QVERIFY(load != nullptr && box != nullptr);
+    QVERIFY(runner.clickLoads());           // Design: a click loads, as before
+
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!runner.clickLoads());
+    runner.go();
+    settle();
+    QCOMPARE(ch->currentStepIndex(), 0);
+    QCOMPARE(sc->standbyStep(ch), 1);
+
+    // A stray click on cue 3: picked, not on standby.
+    clickRow(tree, rowFor(tree, "3"));
+    runner.refresh();
+    QCOMPARE(runner.pickedRowCue(), QString("3"));
+    QCOMPARE(sc->standbyStep(ch), 1);
+    QVERIFY(rowFor(tree, "3")->text(0) != QString("▷ STANDBY"));
+    QCOMPARE(load->text(), QString("Load 3"));
+    QVERIFY(load->isEnabled());
+    // ... and the next GO plays cue 2, the one on standby, not the click.
+    runner.go();
+    settle();
+    QCOMPARE(ch->currentStepIndex(), 1);
+    // The pick outlives the refreshes.
+    runner.refresh();
+    QCOMPARE(runner.pickedRowCue(), QString("3"));
+
+    // Enter on the list LOADs the row picked.
+    clickRow(tree, rowFor(tree, "1"));
+    QCOMPARE(sc->standbyStep(ch), 2);
+    tree->setFocus();
+    QTest::keyClick(tree, Qt::Key_Return);
+    QCOMPARE(sc->loadedStep(ch->id()), 0);
+    runner.refresh();
+    QCOMPARE(rowFor(tree, "1")->text(0), QString("▷ STANDBY"));
+
+    // The Load button LOADs the row picked; nothing plays.
+    clickRow(tree, rowFor(tree, "3"));
+    QCOMPARE(sc->loadedStep(ch->id()), 0);
+    QTest::mouseClick(load, Qt::LeftButton);
+    QCOMPARE(sc->loadedStep(ch->id()), 2);
+    QCOMPARE(ch->currentStepIndex(), 1);
+
+    // A cue number typed on the list goes to the box; Enter LOADs it.
+    tree->setFocus();
+    QTest::keyClicks(tree, "2.2");
+    QCOMPARE(box->text(), QString("2.2"));
+    QCOMPARE(load->text(), QString("Load 2.2"));
+    QCOMPARE(sc->loadedStep(ch->id()), 2);
+    QTest::keyClick(box, Qt::Key_Return);
+    QCOMPARE(sc->loadedStep(ch->id()), 1);
+    QCOMPARE(sc->loadedSubCue(ch->id()), 1);
+    QVERIFY(box->text().isEmpty());
+    QCOMPARE(runner.pickedRowCue(), QString("2.2"));
+
+    // No such cue: said in the box, nothing loaded.
+    QTest::keyClicks(box, "9.9");
+    QTest::keyClick(box, Qt::Key_Return);
+    QCOMPARE(sc->loadedStep(ch->id()), 1);
+    QCOMPARE(box->placeholderText(), QString("No cue 9.9"));
+    // Typing again: the hint is back.
+    QTest::keyClicks(box, "3");
+    QCOMPARE(box->placeholderText(), QString("Cue #"));
+    // Esc clears; Space in the box is still GO.
+    QTest::keyClick(box, Qt::Key_Escape);
+    QVERIFY(box->text().isEmpty());
+    box->setFocus();
+    QTest::keyClick(box, Qt::Key_Space);
+    settle();
+    QCOMPARE(ch->currentStepIndex(), 1);
+    QCOMPARE(ch->currentSubCueIndex(), 1);
+
+    // Back in Design a click loads at once, as before.
+    m_doc->setMode(Doc::Design);
+    clickRow(tree, rowFor(tree, "3"));
+    QCOMPARE(sc->loadedStep(ch->id()), 2);
+    runner.stop();
+    runner.hide();
+}
+
+/* Pictures (QLC_SHOT_DIR): the Run tab in Operate with a row picked and
+   another on standby -- the Load box beside Back -- at three sizes. */
+void CueRunner_Test::aClickInOperatePicksShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    QDir().mkpath(dir);
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    m_doc->setMode(Doc::Operate);
+    runner.go();
+    settle();
+    for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
+    {
+        runner.resize(sz);
+        runner.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&runner));
+        clickRow(runner.cueTree(), rowFor(runner.cueTree(), "3"));
+        runner.refresh();
+        QApplication::processEvents();
+        QVERIFY(runner.grab().save(QDir(dir).filePath(
+            QString("runtab-click-picks-%1x%2.png").arg(sz.width()).arg(sz.height()))));
+    }
+    runner.stop();
+    m_doc->setMode(Doc::Design);
 }
 
 /* Two runners (the Run tab and a VC widget), the footer's ⌘↩ and QLab

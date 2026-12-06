@@ -124,7 +124,7 @@ brackets.
 | **GO** | Plays the next cue. In the **Run** tab: the green button or Space. [1.1] |
 | **Run tab** | The operator's screen: the cue list, NEXT, and big GO / Back / Stop buttons. [1.1] |
 | **Design / Operate** | Design: you build, and the selected cue shows on the stage. Operate (the Run tab says **LIVE**): you run the show; only GO changes the stage. The button is at the top right. [1.5] |
-| **Standby / LOAD** | The warning before a call [0.7]. In the Run tab, clicking a cue LOADs it as **▷ STANDBY**, the cue the next GO plays. [1.5] |
+| **Standby / LOAD** | The warning before a call [0.7]. In the Run tab, click a cue and press **Load** (or Enter) to LOAD it as **▷ STANDBY**, the cue the next GO plays; in Operate the click alone only picks it. [1.5] |
 | **Back / Stop** | Back: the cue before. Stop: stops the list; the stage goes dark. [1.5] |
 | **Stage target** | A named place on stage (Soloist DS, Center) that moving lights can aim at. Library → All → Targets. [1.3] |
 | **Aim** | Point moving lights at a stage target: drop the target on the layer. The Position row then says *Aim Center*. [1.3] |

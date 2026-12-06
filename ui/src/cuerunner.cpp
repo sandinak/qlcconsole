@@ -33,6 +33,8 @@
 #include <QPointer>
 #include <QScrollArea>
 #include <QPushButton>
+#include <QLineEdit>
+#include <QKeyEvent>
 #include <QFrame>
 #include <QPlainTextEdit>
 #include <QAction>
@@ -607,8 +609,12 @@ void CueRunner::makeTree()
     m_tree->setUniformRowHeights(true);
     m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
     m_tree->header()->setSectionResizeMode(ColName, QHeaderView::Stretch);
-    m_tree->setToolTip(tr("Click a cue: LOAD it (it becomes STANDBY, what GO plays). Double-click: jump to "
-                          "it now (a sub-cue: its cue first)."));
+    m_tree->setToolTip(m_size == Full
+        ? tr("Operate: click a cue to pick it; Enter or Load puts it on STANDBY (what GO plays), and so does "
+             "a cue number typed and Enter. Design: a click loads it and shows it. Double-click: jump to it "
+             "now (a sub-cue: its cue first).")
+        : tr("Click a cue: LOAD it (it becomes STANDBY, what GO plays). Double-click: jump to "
+             "it now (a sub-cue: its cue first)."));
     {
         // Teaching show: the column heads define their words on hover.
         auto heads = [this]() {
@@ -620,9 +626,22 @@ void CueRunner::makeTree()
         connect(m_doc->teachingSettings(), &TeachingSettings::teachingChanged, m_tree, heads);
     }
     connect(m_tree, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem *item) {
-        load(rowCue(item));
-        pickRowCue(rowCue(item));
+        /* The Run tab in Operate (Q441): a click only picks the row -- a
+           stray click mid-show never changes what the next GO plays.
+           Enter or Load puts it on standby. */
+        if (!clickLoads())
+        {
+            refreshLoadButton();
+            return;
+        }
+        loadRow(rowCue(item));
     });
+    if (m_size == Full)
+    {
+        m_tree->installEventFilter(this);
+        connect(m_tree, &QTreeWidget::itemSelectionChanged, this, &CueRunner::refreshLoadButton);
+        connect(m_doc, &Doc::modeChanged, this, &CueRunner::refreshLoadButton);
+    }
     connect(m_tree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *item) {
         jump(rowCue(item));
     });
@@ -1203,6 +1222,7 @@ void CueRunner::buildFullLayout()
         b->setMinimumHeight(64);
     }
     QHBoxLayout *bar = new QHBoxLayout();
+    bar->addWidget(makeLoadBox(big), 0);
     bar->addWidget(m_back, 1);
     bar->addWidget(m_subBack, 1);
     bar->addWidget(m_go, 3);
@@ -1900,6 +1920,161 @@ void CueRunner::load(const QString &cue)
 {
     if (!cue.isEmpty())
         execute(ShowControl::Load, cue);
+}
+
+bool CueRunner::clickLoads() const
+{
+    return m_size != Full || m_doc->mode() != Doc::Operate;
+}
+
+QString CueRunner::pickedRowCue() const
+{
+    if (m_tree == nullptr)
+        return QString();
+    const QList<QTreeWidgetItem *> picked = m_tree->selectedItems();
+    return picked.isEmpty() ? QString() : rowCue(picked.first());
+}
+
+void CueRunner::loadRow(const QString &cue)
+{
+    load(cue);
+    pickRowCue(cue);
+}
+
+bool CueRunner::loadPicked()
+{
+    const QString typed = m_loadCue != nullptr ? m_loadCue->text().trimmed() : QString();
+    if (!typed.isEmpty())
+    {
+        Chaser *ch = chaser();
+        int step = -1, sub = -1;
+        if (ch == nullptr || !ch->findCueOrSubCue(typed, &step, &sub))
+        {
+            m_loadCue->clear();
+            sayLoad(tr("No cue %1").arg(typed));
+            return false;
+        }
+        m_loadCue->clear();
+        loadRow(typed);
+        // The row it loaded is the one picked now.
+        if (m_tree != nullptr)
+            for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+                if (rowCue(*it) == typed)
+                {
+                    m_tree->setCurrentItem(*it);
+                    break;
+                }
+        if (m_tree != nullptr)
+            m_tree->setFocus();
+        refreshLoadButton();
+        return true;
+    }
+    const QString cue = pickedRowCue();
+    if (cue.isEmpty())
+        return false;
+    loadRow(cue);
+    return true;
+}
+
+QWidget *CueRunner::makeLoadBox(const QFont &font)
+{
+    QWidget *box = new QWidget(this);
+    box->setObjectName(QStringLiteral("crLoadBox"));
+    QVBoxLayout *lv = new QVBoxLayout(box);
+    lv->setContentsMargins(0, 0, 0, 0);
+    lv->setSpacing(2);
+    m_loadCue = new QLineEdit(box);
+    m_loadCue->setObjectName(QStringLiteral("crLoadCue"));
+    m_loadCue->setClearButtonEnabled(false);
+    m_loadCue->setToolTip(tr("Type a cue number and Enter: it goes on STANDBY (what GO plays). Space is "
+                             "still GO; Esc clears."));
+    m_loadCue->installEventFilter(this);
+    sayLoad(QString());
+    lv->addWidget(m_loadCue);
+    m_loadBtn = new QPushButton(tr("Load"), box);
+    m_loadBtn->setObjectName(QStringLiteral("crLoad"));
+    m_loadBtn->setFont(font);
+    // No focus: Space stays GO.
+    m_loadBtn->setFocusPolicy(Qt::NoFocus);
+    m_loadBtn->setToolTip(tr("LOAD the cue picked in the list (or the number typed above): it waits on "
+                             "STANDBY and the next GO plays it. Nothing plays now. Enter does the same."));
+    connect(m_loadBtn, &QPushButton::clicked, this, [this]() { loadPicked(); });
+    lv->addWidget(m_loadBtn, 1);
+    connect(m_loadCue, &QLineEdit::returnPressed, this, [this]() { loadPicked(); });
+    connect(m_loadCue, &QLineEdit::textEdited, this, [this]() {
+        sayLoad(QString());
+        refreshLoadButton();
+    });
+    // As wide as "Load 12.3.45", whatever the cue numbers.
+    box->setFixedWidth(QFontMetrics(font).horizontalAdvance(tr("Load %1").arg(QStringLiteral("12.3.45"))) + 24);
+    refreshLoadButton();
+    return box;
+}
+
+void CueRunner::sayLoad(const QString &why)
+{
+    if (m_loadCue == nullptr)
+        return;
+    m_loadCue->setPlaceholderText(why.isEmpty() ? tr("Cue #") : why);
+    m_loadCue->setStyleSheet(why.isEmpty() ? QString()
+                             : QStringLiteral("QLineEdit { border: 2px solid #c62828; }"));
+}
+
+void CueRunner::refreshLoadButton()
+{
+    if (m_loadBtn == nullptr)
+        return;
+    const QString typed = m_loadCue != nullptr ? m_loadCue->text().trimmed() : QString();
+    const QString cue = typed.isEmpty() ? pickedRowCue() : typed;
+    m_loadBtn->setText(cue.isEmpty() ? tr("Load") : tr("Load %1").arg(cue));
+    m_loadBtn->setEnabled(!cue.isEmpty() && chaser() != nullptr);
+}
+
+bool CueRunner::eventFilter(QObject *watched, QEvent *ev)
+{
+    if (ev->type() != QEvent::KeyPress)
+        return QWidget::eventFilter(watched, ev);
+    QKeyEvent *key = static_cast<QKeyEvent *>(ev);
+    const bool enter = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
+    if (watched == m_tree)
+    {
+        // Enter: LOAD the row picked (Q441).
+        if (enter && key->modifiers() == Qt::NoModifier)
+        {
+            loadPicked();
+            return true;
+        }
+        // A cue number typed on the list goes to the cue box.
+        const QString text = key->text();
+        if (m_loadCue != nullptr && text.size() == 1 && key->modifiers() == Qt::NoModifier
+            && (text.at(0).isDigit() || text.at(0) == QLatin1Char('.')))
+        {
+            m_loadCue->setFocus();
+            m_loadCue->insert(text);
+            sayLoad(QString());
+            refreshLoadButton();
+            return true;
+        }
+    }
+    else if (watched == m_loadCue)
+    {
+        // Space is GO in the Run tab, even in the cue box (no cue number has a space).
+        if (key->key() == Qt::Key_Space && key->modifiers() == Qt::NoModifier)
+        {
+            go();
+            return true;
+        }
+        if (key->key() == Qt::Key_Escape)
+        {
+            m_loadCue->clear();
+            sayLoad(QString());
+            refreshLoadButton();
+            if (m_tree != nullptr)
+                m_tree->setFocus();
+            return true;
+        }
+    }
+    return QWidget::eventFilter(watched, ev);
 }
 
 void CueRunner::jump(const QString &cue)
@@ -2697,7 +2872,17 @@ void CueRunner::refreshHitsNow()
 
 void CueRunner::refresh()
 {
+    // The cue picked in the list stays picked through a rebuild: Load acts on it.
+    const QString picked = pickedRowCue();
     rebuildTree();
+    if (!picked.isEmpty() && pickedRowCue().isEmpty() && m_tree != nullptr)
+        for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+            if (rowCue(*it) == picked)
+            {
+                (*it)->setSelected(true);
+                break;
+            }
+    refreshLoadButton();
     updateStates();
     refreshResume();
     refreshGoHeld();

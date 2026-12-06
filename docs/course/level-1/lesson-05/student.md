@@ -18,7 +18,7 @@ words:
   - term: GO / Back / Stop
     means: "Play the next cue / return to the previous one / stop the list (the stage goes dark)."
   - term: LOAD (STANDBY)
-    means: "Clicking a cue in the Run tab makes it **▷ STANDBY**: the next GO plays it."
+    means: "Click a cue in the Run tab, then **Load**: it says **▷ STANDBY**, and the next GO plays it."
   - term: Design / Operate
     means: "Building (clicking a cue shows it) / running: the Run tab says **LIVE** and only GO changes the stage."
 ---
@@ -84,7 +84,8 @@ answer.
 5. Call and take the verse.
 6. That GO came too early: press **Back**. The stage is back in Pose.
 7. SM: "Standby lights cue one-oh-two." The op **clicks the 1.0.2 Chorus
-   row**: **▷ STANDBY** (LOAD).
+   row**, then **Load** (or Enter): **▷ STANDBY** (LOAD). The click alone
+   only picks the row.
 8. SM: "…GO." Op: **GO**. The chorus snaps in.
 9. SM: "Go straight to the solo!" The op **double-clicks the 1.0.4 Solo
    row**: it starts at once.
@@ -101,7 +102,8 @@ every GO. **File ▸ Open** greyed out: **Stop**, then **Design**.
 1. Who decides **when** a light cue happens?
 2. The SM says "Standby lights cue one-oh-three". What do you say, and
    when do you press GO?
-3. What happens when you **click** a cue in the Run tab?
+3. In Operate, what does a **click** on a cue in the Run tab do, and what
+   puts it on STANDBY?
 4. The Run tab says **LIVE**. What does that mean for the board op?
 
 ## At home

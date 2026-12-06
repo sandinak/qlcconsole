@@ -82,6 +82,8 @@ private slots:
      *  the songs left out. */
     void loadNextAndPreviousFollowTheRunningOrder();
     void aClickInDesignShowsTheCue();
+    void aClickInOperateOnlyPicksTheCue();
+    void aClickInOperatePicksShots();
     void runnersAndShowControlMirrorOneState();
     void aRunnerFollowsOneListOfAnyProduction();
     /** Q75: one list, no Current production drop-down */

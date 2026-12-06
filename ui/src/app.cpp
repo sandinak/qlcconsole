@@ -2643,6 +2643,12 @@ void App::slotModeOperate()
     const bool teachingWasSaid = m_teachingNoticeShown;
     m_doc->setMode(Doc::Operate);
 
+    /* Operate is for running the show: land on the Run tab (Q441, the
+       2026-12-05 walk: Operate used to leave you on the Show Tree). Not to
+       a start nobody is there for (-p, kiosk). */
+    if (m_doc->mode() == Doc::Operate && !m_unattendedOperate && !m_doc->isKiosk())
+        landOnRunTab();
+
     /* Before the House Opens, offered once a session by the Operate switch:
        a quiet line, never a dialog, and not over the Teaching notice that
        going to Operate may just have shown. Not to a start nobody is there
@@ -2655,6 +2661,20 @@ void App::slotModeOperate()
                           "the controllers, this computer and autosave."),
                        tr("Check Now"), []() { PreshowCheck::openShared(); });
     }
+}
+
+bool App::landOnRunTab()
+{
+    const QString run = tr("Run");
+    if (m_tab == nullptr || !tabInView(run) || levelHiddenTabs().contains(run)
+        || CueRunner::runTabChaser(m_doc) == nullptr)
+        return false;
+    // A show run from the Virtual Console stays there (a VC show, Classic's way).
+    const int at = m_tab->currentIndex();
+    if (at >= 0 && m_tab->tabBar()->tabData(at).toString() == tr("Virtual Console"))
+        return false;
+    showContext(run);
+    return true;
 }
 
 void App::openShowSettings(int page)

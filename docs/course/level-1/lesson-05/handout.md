@@ -32,7 +32,7 @@ with the real tool.
 | **Standby** | The warning before a call: the cue is coming up. The op answers "Standing by". |
 | **GO** | Plays the next cue. The op presses it **on the word "GO"**, never before. |
 | **Back** | Returns to the previous cue. |
-| **LOAD (STANDBY)** | Clicking a cue in the Run tab makes it **▷ STANDBY**, the cue the next GO plays, even if it isn't next in the list. |
+| **LOAD (STANDBY)** | Click a cue in the Run tab, then **Load** (or Enter): it becomes **▷ STANDBY**, the cue the next GO plays, even if it isn't next in the list. In Operate the click alone only picks the row. |
 | **Stop** | Stops the cue list, and the stage goes dark. |
 | **Design / Operate** | **Design** is for building the show: clicking a cue shows it on stage. **Operate** is for running it: the Run tab says **LIVE**, and only GO changes the stage. |
 | **Point cue** | A cue numbered between two others (1.0.2.5 between 1.0.2 and 1.0.3), so a late cue doesn't change anyone else's number. *(Extension.)* |
@@ -100,9 +100,11 @@ what it changes, **(3)** **GO** (or **Space**), **(4)** **Back**, **(5)**
      again.
 7. SM: "Standby lights cue one-oh-two," skipping the verse and going
    straight to the chorus. The op **clicks the 1.0.2 Chorus row** in the
-   list.
-   - *You should see:* **▷ STANDBY** on that row, and the line reading
-     *▷ STANDBY 1.0.2 Chorus: …*. This is **LOAD**.
+   list, then **Load 1.0.2** (left of Back), or presses Enter.
+   - *You should see:* the click alone only picks the row; after Load,
+     **▷ STANDBY** on that row, and the line reading
+     *▷ STANDBY 1.0.2 Chorus: …*. This is **LOAD**. (Typing **1.0.2** and
+     Enter does the same.)
 8. SM: "Lights cue one-oh-two… GO." Op: **GO**.
    - *You should see:* the chorus snap in, with magenta on the steps.
 9. SM: "Go straight to the solo!" The op **double-clicks the 1.0.4 Solo
@@ -127,7 +129,7 @@ what it changes, **(3)** **GO** (or **Space**), **(4)** **Back**, **(5)**
 | Problem | Try |
 |---|---|
 | GO does nothing | Check that the **Run** tab is showing and you aren't at the end of the list. **Stop**, and the next GO starts again from 1.0.0. |
-| The wrong cue played | Someone probably clicked a row. Read the **NEXT / STANDBY** line before every GO. |
+| The wrong cue played | Someone pressed **Load** (or Enter) on a row. Read the **NEXT / STANDBY** line before every GO. |
 | **File → Open** is greyed out | You're in Operate. Press **Stop**, then click **Design**. |
 | A box asks "Really stop them and switch back to Design mode?" | Cues are still running. Click **Yes** (or click **No** and press **Stop** first). |
 | Clicking cues in the Show Tree doesn't change the stage | That's LIVE working as intended: only GO changes the stage. Click **Design** to build again. |
