@@ -756,6 +756,7 @@ void ShowControlUi_Test::theWebAccessBoxEditsTheShow()
         web->setStatus(ShowWebAccess::Running, QStringLiteral("http://<this computer's address>:8200/"));
         QVERIFY2(status->text().contains("phone pages too") && status->text().contains("Show network when there"),
                  qPrintable(status->text()));
+        plan = k->spotterPlan();
         plan.phones = false;
         QVERIFY(k->setSpotterPlan(plan));
         web->setStatus(ShowWebAccess::Off, QString());
