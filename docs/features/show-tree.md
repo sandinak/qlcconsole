@@ -1950,8 +1950,9 @@ tables with the layer names repeated.
 ## The calling script
 
 The stage manager's script or the lyrics, with the cues on the lines where
-they are called: **More ▾ → Cue Sheet… → Calling Script…** on the Show Tree tab (a
-production selected, or the only one). It opens a window of its own beside
+they are called: the **Calling Script…** button on a cue list's page (on an
+empty list it reads **Start from a Script…**), or **More ▾ → Cue Sheet… →
+Calling Script…** on the Show Tree tab (a production selected, or the only one). It opens a window of its own beside
 the tree; it is a view of the production's cue lists, not another place
 to keep cues.
 

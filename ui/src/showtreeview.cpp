@@ -2156,6 +2156,15 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                                     "One undo step."));
         h->addWidget(m_listConvert);
         h->addWidget(m_listDetach);
+        // The stage manager's script: one click from the list, not four levels down
+        // (More > Cue Sheet > Calling Script). An empty list offers to start from it.
+        m_listScript = new QPushButton(tr("Calling Script…"), row);
+        m_listScript->setObjectName("stListCallingScript");
+        m_listScript->setToolTip(tr("The production's script or lyrics with its cues placed on the lines: "
+                                    "standby and GO in the margin, following the show as it runs. Make Cues… "
+                                    "there proposes a cue for each SCENE or LIGHTING line."));
+        connect(m_listScript, &QPushButton::clicked, this, [this]() { showCallingScript(); });
+        h->addWidget(m_listScript);
         // W5: an import in place, undone.
         m_listRestore = new QPushButton(tr("Restore Original…"), row);
         m_listRestore->setObjectName("stListRestore");
@@ -4992,6 +5001,8 @@ void ShowTreeView::updateInspector()
             m_listConvert->show();
             m_listDetach->show();
             m_listVcPage->hide();
+            m_listScript->setVisible(!list->isSubCues());
+            m_listScript->setText(list->cues.isEmpty() ? tr("Start from a Script…") : tr("Calling Script…"));
             m_listTitle->setText(list->name);
             m_listForm->setRowVisible(m_listColour, true);
             showColourButton(m_listColour, list->colour, QString());
@@ -13263,6 +13274,7 @@ void ShowTreeView::showLooksPage(quint32 listId, const QString &folder)
         m_listForm->setRowVisible(m_listTcRow, false);
     m_listConvert->hide();
     m_listDetach->hide();
+    m_listScript->hide();
     m_listVcPage->show();
     const QList<quint32> looks = m_st->looksIn(listId, folder);
     m_listVcPage->setEnabled(!looks.isEmpty());

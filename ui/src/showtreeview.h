@@ -1521,6 +1521,7 @@ private:
     QLabel *m_cueReuse = nullptr;
     QPushButton *m_listConvert = nullptr;
     QPushButton *m_listDetach = nullptr;
+    QPushButton *m_listScript = nullptr;   // the calling script, from the list's page
     /** A line that failed (@a r): the spell-check's correction goes in the
      *  line, else the assistant is asked (*sent). True: handled. */
     bool oneLineFallback(const QString &line, const ShowTreeCommand::Context &ctx, ShowTreeCommand::Result *r,
