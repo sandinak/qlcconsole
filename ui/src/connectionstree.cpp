@@ -5966,6 +5966,19 @@ void ConnectionsTree::markUnreachable(QTreeWidgetItem *item, const QStringList &
     item->setToolTip(COL_OUTPUT, tip);
 }
 
+/** "broadcast 172.18.2.255": a broadcast output named by the address it
+ *  broadcasts to (the line's own network's), never the line's own IP. */
+static QString broadcastText(const QString &lineName)
+{
+    const QPair<QHostAddress, int> net =
+        QHostAddress::parseSubnet(NetworkRoute::networkForLine(lineName));
+    if (net.first.isNull() || net.second <= 0 || net.second >= 32)
+        return ConnectionsTree::tr("broadcast");
+    const quint32 mask = 0xFFFFFFFFu << (32 - net.second);
+    return ConnectionsTree::tr("broadcast %1")
+        .arg(QHostAddress((net.first.toIPv4Address() & mask) | ~mask).toString());
+}
+
 void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) const
 {
     InputOutputMap *iomap = m_doc->inputOutputMap();
@@ -6009,6 +6022,14 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
             case ConnectionEditor::KindTargets:
                 ips << (pp.contains(QStringLiteral("outputIP"))
                         ? pp.value(QStringLiteral("outputIP")).toString() : tr("broadcast"));
+                /* Where it goes, not which of this computer's addresses it
+                   leaves by: the interface's own IP means nothing to the
+                   far end. A broadcast says so, with the address. */
+                if (NetworkRoute::isAddressIdentity(op->outputName()))
+                    out = tr("%1 · %2").arg(displayPluginName(op->pluginName()),
+                        pp.contains(QStringLiteral("outputIP"))
+                            ? pp.value(QStringLiteral("outputIP")).toString()
+                            : broadcastText(op->outputName()));
                 unis << (pp.contains(QStringLiteral("outputUni"))
                          ? portAddressText(pp.value(QStringLiteral("outputUni")).toUInt()) : QString());
                 modes << pp.value(QStringLiteral("transmitMode"), QStringLiteral("Standard")).toString();
@@ -6023,6 +6044,9 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
             {
                 ips << (pp.value(QStringLiteral("multicast"), 1).toInt() != 0
                         ? tr("multicast") : pp.value(QStringLiteral("ucastIP")).toString());
+                if (NetworkRoute::isAddressIdentity(op->outputName()))
+                    out = tr("%1 · %2").arg(displayPluginName(op->pluginName()),
+                        ips.last().isEmpty() ? broadcastText(op->outputName()) : ips.last());
                 const QString n = QString::number(pp.value(QStringLiteral("universe"), u->id() + 1).toInt());
                 unis << n;
                 modes << pp.value(QStringLiteral("transmitMode"), QStringLiteral("Full")).toString();

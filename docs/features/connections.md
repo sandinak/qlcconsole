@@ -30,8 +30,8 @@ Because Devices follows the wiring, a patched universe appears only under
 the output it goes to, and only unpatched ones gather in their own
 **Unpatched** folder. Tick **By universe** for the other way round: every
 universe in number order, each with its **Output** — where it goes, down
-to the far end's own universe ("ArtNet · 172.18.2.157 · universe 0:0:15",
-"E1.31 (sACN) · 172.18.2.157 · universe 7", "WLED: e0:8c:fe:f9:92:e0", "DMX
+to the far end's own universe ("ArtNet · 172.18.2.50 · universe 0:0:15",
+"E1.31 (sACN) · multicast · universe 7", "WLED: e0:8c:fe:f9:92:e0", "DMX
 USB · " and the widget's name, or "not patched"; the interface by the name
 you gave it, if any) — and what it carries; hover the Output for the whole
 sentence ("ArtNet → CS1 (172.18.2.211) · port 1 · universe 0:0:0", with
@@ -203,7 +203,11 @@ one opens filled in.
   - **Art-Net** (and any protocol that sends to a node): **Send To** is one
     field. Type the node's IP and that's where it goes — no list to scroll
     first; leave it empty (or type a broadcast address) to broadcast; a line
-    under it says what it will do, or why the text isn't an address. Its
+    under it says what it will do, or why the text isn't an address. Any IP is
+    accepted and saved, whatever network this computer is on; beside the field
+    **Not connected** says this computer isn't on that IP's network right now
+    (output to it starts when you connect), **Not available** that it is but
+    nothing answers from there, and nothing means all is well. Its
     list holds **Broadcast** and every port of every device heard on the
     network, added by hand or only named by an existing patch, **free ones
     first**, then the ones another universe holds, saying which — picking

@@ -247,7 +247,16 @@ void ConnectionEditor::buildForm()
         m_targetCombo->setToolTip(tr("Where this universe is sent: type a node's IP address, "
                                      "or open the list for Broadcast and the nodes heard on "
                                      "the network"));
-        f->addRow(tr("Send To:"), m_targetCombo);
+        /* A short status beside the address: it is never a reason to refuse it. */
+        QWidget *sendRow = new QWidget(page);
+        QHBoxLayout *sendLay = new QHBoxLayout(sendRow);
+        sendLay->setContentsMargins(0, 0, 0, 0);
+        sendLay->addWidget(m_targetCombo, 1);
+        m_targetReach = new QLabel(sendRow);
+        m_targetReach->setObjectName(QStringLiteral("connTargetReach"));
+        m_targetReach->setStyleSheet(QStringLiteral("QLabel { color: #a06000; }"));
+        sendLay->addWidget(m_targetReach);
+        f->addRow(tr("Send To:"), sendRow);
         m_targetNote = new QLabel(page);
         m_targetNote->setObjectName(QStringLiteral("connTargetNote"));
         m_targetNote->setWordWrap(true);
@@ -1008,8 +1017,39 @@ void ConnectionEditor::updateInterface()
     m_interfaceChoose->setToolTip(tr("Pick the interface by hand instead"));
 }
 
+void ConnectionEditor::updateTargetReach()
+{
+    QLCIOPlugin *p = pickedPlugin();
+    if (m_targetReach == nullptr)
+        return;
+    QString text;
+    if (kindOf(p) == KindTargets && UniversePatcher::linesAreAddresses(p))
+    {
+        const UniversePatcher::Destination d = destination();
+        /* Answering: what the plugin already tracks for the patch that is
+           saved on this very address (no polling of our own). */
+        bool answering = true;
+        QString saved;
+        quint32 pa = 0;
+        if (d.kind == UniversePatcher::Destination::Unicast && editedPatch() != nullptr
+                && p->name() == m_origPlugin
+                && m_patcher->patchTarget(m_universe, p->name(), m_origLine, saved, pa)
+                && saved == d.address)
+            answering = p->outputProblems(m_origLine, m_universe).isEmpty();
+        text = UniversePatcher::reachStatus(p->outputs(), d, answering);
+    }
+    m_targetReach->setText(text);
+    m_targetReach->setToolTip(text.isEmpty() ? QString()
+        : text == tr("Not connected")
+            ? tr("This computer is not on that address's network right now. It is saved, "
+                 "and output to it starts when you connect.")
+            : tr("This computer is on that network, but nothing is answering from "
+                 "that address."));
+}
+
 void ConnectionEditor::updateTargetNote()
 {
+    updateTargetReach();
     if (kindOf(pickedPlugin()) != KindTargets)
         return;
     const UniversePatcher::Destination d = UniversePatcher::readDestination(m_targetIP->text());

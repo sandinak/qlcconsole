@@ -177,6 +177,7 @@ private:
     void updateInterface();
     /** The Send To line under the field: what it will do, or why not. */
     void updateTargetNote();
+    void updateTargetReach();
     /** Every value of the form, to tell an edit from none. */
     QString formState() const;
     void markClean();
@@ -228,6 +229,7 @@ private:
     QComboBox *m_targetCombo = nullptr;
     QLineEdit *m_targetIP = nullptr;        ///< Send To's own text field
     QLabel *m_targetNote = nullptr;
+    QLabel *m_targetReach = nullptr;   // "Not connected" / "Not available" by Send To
     /** The line each of m_ports was heard on. */
     QList<quint32> m_portLines;
     QLineEdit *m_targetPort = nullptr;

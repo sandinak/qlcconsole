@@ -189,6 +189,8 @@ private slots:
     void theUniverseGridSaysTheAddressUnderThePointer();
     void aWledNotSetUpSaysWhyOnItsUniverse();
     void connectionEditorPatchesANewArtNetUniverse();
+    void offNetworkArtNetIpIsKeptAndSaysNotConnected();
+    void outputCellNamesTheDestinationNotTheLocalIp();
     /** Review of c54477406 (independent), V5: red */
     void r21r_editorLineChangeSendsNothingToTheDefault();
     void r21r_editorLineChangeSendsNoClosingFrameToTheDefault();

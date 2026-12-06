@@ -669,6 +669,30 @@ QString UniversePatcher::lineVia(const QString &lineName)
     return tr("%1 · %2").arg(la.iface, la.ip.toString());
 }
 
+QString UniversePatcher::reachStatus(const QStringList &lines, const Destination &destination,
+                                     bool answering)
+{
+    if (destination.kind != Destination::Unicast)
+        return QString();
+    const QHostAddress target(destination.address);
+    bool connected = target.isLoopback();
+    foreach (const QString &line, lines)
+    {
+        const QHostAddress ip = v4(line);
+        if (ip.isNull() || ip.isLoopback())
+            continue;
+        NetworkRoute::LocalAddress la;
+        la.ip = ip;
+        la.prefix = 24;
+        localOf(line, la);                  // the real prefix, when it is here
+        if (target.isInSubnet(ip, prefixOf(la)))
+            connected = true;
+    }
+    if (connected == false)
+        return tr("Not connected");
+    return answering ? QString() : tr("Not available");
+}
+
 UniversePatcher::AutoLine UniversePatcher::autoLine(const QStringList &lines,
                                                     const Destination &destination,
                                                     int fallback)

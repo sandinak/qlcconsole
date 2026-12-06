@@ -3389,6 +3389,102 @@ void ConnectionsTree_Test::r21r_editorLineChangeSendsNoClosingFrameToTheDefault(
                         + got.join(", ")));
 }
 
+/* An Art-Net destination on a network this computer is not on (192.0.2.x:
+   documentation range, never routable) is accepted and saved; the field says
+   "Not connected" beside it, never refuses. On a connected network it says
+   nothing, and "Not available" only when the plugin reports it not answering. */
+void ConnectionsTree_Test::offNetworkArtNetIpIsKeptAndSaysNotConnected()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "10.254.1.1" << "10.254.2.1";
+    InputOutputMap *iom = m_doc->inputOutputMap();
+
+    ConnectionEditor ed(m_doc, 3);
+    pickProtocol(ed, "ArtNet");
+    ed.m_targetCombo->setCurrentIndex(0);
+    ed.m_targetIP->setText("192.0.2.77");
+    ed.slotTargetTyped();
+    QCOMPARE(ed.m_targetReach->text(), QString("Not connected"));
+    QVERIFY2(ed.apply(), qPrintable(ed.error()));
+    OutputPatch *op = iom->universe(3)->outputPatch(0);
+    QVERIFY(op != nullptr);
+    QCOMPARE(op->getPluginParameters().value("outputIP").toString(), QString("192.0.2.77"));
+
+    // Reopened on the saved patch: still kept, still said.
+    ConnectionEditor again(m_doc, 3);
+    QCOMPARE(again.m_targetIP->text(), QString("192.0.2.77"));
+    QCOMPARE(again.m_targetReach->text(), QString("Not connected"));
+
+    // On a network the computer is on: nothing said.
+    again.m_targetIP->setText("10.254.2.77");
+    again.slotTargetTyped();
+    QVERIFY2(again.m_targetReach->text().isEmpty(), qPrintable(again.m_targetReach->text()));
+    QVERIFY2(again.apply(), qPrintable(again.error()));
+
+    // Broadcast: nothing said either.
+    again.m_targetIP->clear();
+    again.slotTargetTyped();
+    QVERIFY(again.m_targetReach->text().isEmpty());
+
+    // Connected, but the plugin says nothing answers from there.
+    stub->m_outputProblems[3] = QStringList() << "Art-Net node 10.254.2.77: stopped answering";
+    ConnectionEditor quiet(m_doc, 3);
+    quiet.m_targetIP->setText("10.254.2.77");
+    quiet.slotTargetTyped();
+    QCOMPARE(quiet.m_targetReach->text(), QString("Not available"));
+
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty() == false)
+    {
+        QDir().mkpath(dir);
+        ed.m_targetIP->setText("192.0.2.77");
+        ed.slotTargetTyped();
+        ed.resize(900, 700);
+        ed.show();
+        QApplication::processEvents();
+        ed.grab().save(QString("%1/%2-artnet-offnet-ip.png").arg(dir,
+            qEnvironmentVariable("QLC_SHOT_PREFIX", QStringLiteral("after"))));
+    }
+}
+
+/* Under an output: where it goes, never this computer's own interface IP. */
+void ConnectionsTree_Test::outputCellNamesTheDestinationNotTheLocalIp()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "10.254.1.1" << "10.254.2.1";
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->setOutputPatch(0, stub->name(), "", 1, false, 0));
+    OutputPatch *op = iom->universe(0)->outputPatch(0);
+    op->setPluginParameter("outputIP", "192.0.2.77");
+    op->setPluginParameter("outputUni", 5);
+    QVERIFY(iom->setOutputPatch(1, stub->name(), "", 0, false, 0));
+
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    QTreeWidgetItem *one = universeRow(tree.m_tree, 0);
+    QVERIFY(one != nullptr);
+    QCOMPARE(one->text(COL_OUTPUT), QString("ArtNet · 192.0.2.77 · universe 0:0:5"));
+    QVERIFY(one->text(COL_OUTPUT).contains("10.254.2.1") == false);
+    QTreeWidgetItem *two = universeRow(tree.m_tree, 1);
+    QVERIFY(two != nullptr);
+    QVERIFY2(two->text(COL_OUTPUT).startsWith("ArtNet · broadcast"), qPrintable(two->text(COL_OUTPUT)));
+    QVERIFY(two->text(COL_OUTPUT).contains("10.254.1.1") == false);
+
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty() == false)
+    {
+        QDir().mkpath(dir);
+        tree.resize(1100, 500);
+        tree.show();
+        QApplication::processEvents();
+        tree.grab().save(QString("%1/%2-output-destination.png").arg(dir,
+            qEnvironmentVariable("QLC_SHOT_PREFIX", QStringLiteral("after"))));
+    }
+}
+
 void ConnectionsTree_Test::connectionEditorPatchesANewArtNetUniverse()
 {
     IOPluginStub *stub = fourPortNode(m_doc);

@@ -33,6 +33,7 @@ private slots:
     void r19_aFailedClosingFrameIsTriedOnceMore();
     /** Review 21 (independent), finding 1: red */
     void r21_broadcastChosenAfterANodeStillSendsToTheNode();
+    void offNetworkDestinationIsKeptAndNeverBroadcast();
     /** Review 16 F5: one of the outputs a universe with Show-only
      *  fixtures may use (QLCIOPlugin::isNetworkDmxOutput()). */
     void showOnlyMayUseIt();
