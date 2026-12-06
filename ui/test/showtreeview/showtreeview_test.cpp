@@ -12859,43 +12859,64 @@ void ShowTreeView_Test::anEffectSliderPlaysLiveAndKeepsOnLetGo()
         QVERIFY(!slider->previewing());
     }
 
-    // Moving: what plays changes at once; no step, the page stays.
+    // Moving (This cue): a copy for this cue is made as it starts (its one
+    // undo step) and plays the move at once; the shared palette -- and its
+    // other cues -- never follow. The page stays under the handle.
     const int treeSteps = st->undoSteps().count();
     const quint64 paletteStamp = m_doc->paletteOps()->undoStamp();
+    QPointer<EffectParamSlider> held(slider);
     slider->setSliderDown(true);
     slider->setValue(slider->positionOf(4.0));
     QVERIFY(slider->previewing());
-    QCOMPARE(m_doc->palette(fxId)->effectParamValues().value("panRate"), slider->valueAt(slider->value()));
-    QCOMPARE(st->undoSteps().count(), treeSteps);
-    QCOMPARE(m_doc->paletteOps()->undoStamp(), paletteStamp);
+    const quint32 fork = st->cue(c1)->layer(l1)->look(key)->palettes.value(0);
+    QVERIFY(fork != fxId && st->isInlinePalette(fork));
+    QCOMPARE(slider->paletteId(), fork);
+    QCOMPARE(m_doc->palette(fork)->effectParamValues().value("panRate"), slider->valueAt(slider->value()));
+    QCOMPARE(m_doc->palette(fxId)->effectParamValues().value("panRate"), 1.0);
+    QCOMPARE(st->undoSteps().count(), treeSteps + 1);
+    QCoreApplication::processEvents();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QVERIFY2(!held.isNull(), "the page was rebuilt under the handle");
     QLabel *text = view.findChild<QLabel *>(QString("stRow:%1/panRate").arg(key));
     QVERIFY(text != nullptr && text->text().startsWith(EffectRows::valueText(EffectScript::ParamDef(),
                                                                               slider->valueAt(slider->value()))));
 
-    // Let go: kept as this cue's own (a fork), the palette as it was.
+    // Let go: kept on that copy, no second step; the page catches up.
     const double kept = slider->valueAt(slider->value());
     slider->setSliderDown(false);
     QCoreApplication::processEvents();
     QCOMPARE(st->undoSteps().count(), treeSteps + 1);
-    const quint32 fork = st->cue(c1)->layer(l1)->look(key)->palettes.value(0);
-    QVERIFY(fork != fxId);
+    QCOMPARE(m_doc->paletteOps()->undoStamp(), paletteStamp);
+    QCOMPARE(st->cue(c1)->layer(l1)->look(key)->palettes.value(0), fork);
     QCOMPARE(m_doc->palette(fork)->effectParamValues().value("panRate"), kept);
     QCOMPARE(m_doc->palette(fxId)->effectParamValues().value("panRate"), 1.0);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QTRY_VERIFY(held.isNull());
+    // One undo takes the copy away, the cue plays the palette again.
+    QVERIFY(st->undoShared());
+    QCOMPARE(st->cue(c1)->layer(l1)->look(key)->palettes.value(0), fxId);
+    QVERIFY(st->redoShared());
+    QCOMPARE(m_doc->palette(st->cue(c1)->layer(l1)->look(key)->palettes.value(0))
+                 ->effectParamValues().value("panRate"), kept);
 
-    // Mid-move when the page goes: the effect as it was, nothing kept.
+    // Its own copy now: a move changes it in place, and when the page goes
+    // mid-move (another node picked) the move is kept, not lost.
     QVERIFY(view.selectNode(l1, c1));
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);      // the last page's rows gone
     QPointer<EffectParamSlider> again = view.findChild<EffectParamSlider *>(QString("stLive:%1/panRate").arg(key));
     QVERIFY(again != nullptr);
+    const quint32 own = st->cue(c1)->layer(l1)->look(key)->palettes.value(0);
     again->setSliderDown(true);
     again->setValue(again->positionOf(0.2));
-    QVERIFY(std::fabs(m_doc->palette(fork)->effectParamValues().value("panRate") - kept) > 0.1);
+    QCOMPARE(again->paletteId(), own);
+    const double moved = again->valueAt(again->value());
+    QVERIFY(std::fabs(moved - kept) > 0.1);
     Target other;
     other.groups << group("Wash", 2, 2)->id();
     const quint32 lw = st->addLayer(c1, other);
-    QVERIFY(view.selectNode(lw, c1));       // another layer's page: rebuilt
+    QVERIFY(view.selectNode(lw, c1));       // another layer's page
     QTRY_VERIFY(again.isNull());
-    QCOMPARE(m_doc->palette(fork)->effectParamValues().value("panRate"), kept);
+    QTRY_COMPARE(m_doc->palette(own)->effectParamValues().value("panRate"), moved);
 }
 
 /* A cue that changed a setting for itself plays a fork that remembers its

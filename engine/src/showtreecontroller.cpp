@@ -4136,29 +4136,16 @@ QString ShowTreeController::suggestEffectName(quint32 paletteId) const
         effect = p->name().isEmpty() ? QLCPalette::typeToString(p->type()) : p->name();
 
     // The group it runs on: the first layer playing it, in tree order.
-    QString group;
-    for (const Production &pr : m_productions)
-    {
-        for (const CueList &l : pr.lists)
-        {
-            for (const Cue &c : l.cues)
-            {
-                for (const Layer &ly : c.layers)
-                    for (const Look &lk : ly.looks)
-                        if (lk.palettes.contains(paletteId))
-                        {
-                            group = ly.name.isEmpty() ? targetLabel(ly.target) : ly.name;
-                            break;
-                        }
-                if (!group.isEmpty())
-                    break;
-            }
-            if (!group.isEmpty())
-                break;
-        }
-        if (!group.isEmpty())
-            break;
-    }
+    const QString group = [this, paletteId]() {
+        for (const Production &pr : m_productions)
+            for (const CueList &l : pr.lists)
+                for (const Cue &c : l.cues)
+                    for (const Layer &ly : c.layers)
+                        for (const Look &lk : ly.looks)
+                            if (lk.palettes.contains(paletteId))
+                                return ly.name.isEmpty() ? targetLabel(ly.target) : ly.name;
+        return QString();
+    }();
     const QString name = group.isEmpty() || effect.endsWith(group, Qt::CaseInsensitive)
                          ? effect : QStringLiteral("%1 %2").arg(effect, group);
 

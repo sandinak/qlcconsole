@@ -1428,6 +1428,10 @@ private:
     /** Effect palettes whose settings the layer page changes Everywhere
      *  (the rest: This cue, the default), as last chosen on its row. */
     QSet<quint32> m_effectEverywhere;
+    /** A live effect slider is moving on a copy it made for this cue: the
+     *  tree's change is shown once it lets go (the page would go under it). */
+    bool m_holdEffectRows = false;
+    bool m_heldTreeChange = false;
     /** The bands behind the layer page's sections (attributesections.h). */
     AttributeSections::Bands *m_bands = nullptr;
     /** The layer page's rows taken down, their sections and stretches too. */

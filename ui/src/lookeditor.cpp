@@ -2134,9 +2134,17 @@ void LookEditor::switchToFrontAndBehind()
     // Front and Behind, as if chosen in the list (its own undo step).
     if (m_effectDynWidget == nullptr)
         return;
-    for (QComboBox *cb : m_effectDynWidget->findChildren<QComboBox *>())
-        if (cb->count() == 2 && cb->itemText(1) == QLatin1String("Front and Behind") && cb->currentIndex() == 0)
-            cb->setCurrentIndex(1);
+    // The script's own value names (not translated), as the swatches' row
+    // is found when the form is built. One combo; its change may rebuild
+    // the form, so nothing is touched after it.
+    const QList<QComboBox *> combos = m_effectDynWidget->findChildren<QComboBox *>();
+    for (QComboBox *cb : combos)
+        if (cb->count() == 2 && cb->itemText(1) == QLatin1String("Front and Behind"))
+        {
+            if (cb->currentIndex() == 0)
+                cb->setCurrentIndex(1);
+            return;
+        }
 }
 
 QString LookEditor::colourSourceText() const

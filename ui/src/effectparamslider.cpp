@@ -11,6 +11,7 @@
 
 #include <QCoreApplication>
 #include <QWheelEvent>
+#include <QRegularExpression>
 #include <QTimer>
 #include <cmath>
 
@@ -54,13 +55,44 @@ EffectParamSlider::EffectParamSlider(Doc *doc, quint32 paletteId, const EffectSc
         if (!isSliderDown())
             m_settle->start();
     });
+    // A drag after a key or a click on the groove: never committed under it.
+    connect(this, &QSlider::sliderPressed, m_settle, &QTimer::stop);
     connect(this, &QSlider::sliderReleased, this, &EffectParamSlider::commitNow);
+}
+
+void EffectParamSlider::setBegin(const std::function<quint32()> &begin, QObject *context)
+{
+    m_begin = begin;
+    m_context = context;
+}
+
+void EffectParamSlider::hideEvent(QHideEvent *e)
+{
+    // The page going (another node, a rebuild) mid-change: kept, not lost,
+    // once the page is done with its rows.
+    commitLater();
+    QSlider::hideEvent(e);
+}
+
+void EffectParamSlider::commitLater()
+{
+    if (!m_previewing)
+        return;
+    m_settle->stop();
+    const double v = m_value;
+    const std::function<void(double)> commit = m_commit;
+    if (!m_forked)
+        restore();
+    m_previewing = false;
+    // Once the page is done with its rows (and only while it is there).
+    if (commit && !m_context.isNull())
+        QTimer::singleShot(0, m_context.data(), [commit, v]() { commit(v); });
 }
 
 EffectParamSlider::~EffectParamSlider()
 {
-    // Taken away mid-move: the effect as it was, never a half-made change.
-    restore();
+    // Taken away mid-move without being hidden first: kept all the same.
+    commitLater();
 }
 
 void EffectParamSlider::wheelEvent(QWheelEvent *e)
@@ -112,7 +144,12 @@ double EffectParamSlider::valueAt(int pos) const
     double v = m_def.min + (m_def.max - m_def.min) * double(pos) / steps();
     // A setting in whole steps (a seed, a count over a wide range) stays whole.
     if (m_def.max - m_def.min >= 20.0 && m_def.unit.isEmpty())
-        v = std::round(v * 10.0) / 10.0;
+        v = std::round(v);
+    // A switch the script spells out ("Reverse direction (0=fwd, 1=rev)"):
+    // one of its values, never between.
+    static const QRegularExpression pair(QStringLiteral("(-?\\d+)\\s*=\\s*[A-Za-z]"));
+    if (pair.match(m_def.description).hasMatch())
+        v = std::round(v);
     return qBound(double(m_def.min), v, double(m_def.max));
 }
 
@@ -125,7 +162,19 @@ int EffectParamSlider::positionOf(double value) const
 
 void EffectParamSlider::preview(double value)
 {
-    QLCPalette *p = m_doc.isNull() ? nullptr : m_doc->palette(m_paletteId);
+    if (m_doc.isNull())
+        return;
+    if (!m_previewing && m_begin)
+    {
+        // Where this move plays: a copy for this cue is made now, so the
+        // palette's other cues never follow it.
+        const quint32 pid = m_begin();
+        if (m_doc->palette(pid) == nullptr)
+            return;
+        m_forked = pid != m_paletteId;
+        m_paletteId = pid;
+    }
+    QLCPalette *p = m_doc->palette(m_paletteId);
     if (p == nullptr)
         return;
     if (!m_previewing)
@@ -161,12 +210,20 @@ void EffectParamSlider::restore()
 void EffectParamSlider::commitNow()
 {
     m_settle->stop();
-    if (!m_previewing)
+    if (!m_previewing || isSliderDown())
         return;
     const double v = m_value;
     // Put back first: the commit makes the change (and its undo step) from
-    // the effect as it was. It may rebuild the page, this slider with it.
-    restore();
+    // the effect as it was -- unless the move plays on this cue's new copy,
+    // whose step (its making) it already is. It may rebuild the page.
+    if (m_forked)
+    {
+        m_previewing = false;
+        if (!m_doc.isNull())
+            m_doc->setModified();
+    }
+    else
+        restore();
     if (m_commit)
         m_commit(v);
 }

@@ -117,6 +117,14 @@ public:
     static QLCPalette *playing(Doc *doc, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
                                const QString &key);
 
+    /** The effect palette a change to effect @p key here goes to in
+     *  @p scope: the one playing when it changes in place (this cue's own
+     *  one-off; a shared palette Everywhere), else a copy for this cue made
+     *  now, with nothing changed yet (@p forked true; one undo step) -- what
+     *  a live slider plays while it moves. Invalid: no effect there. */
+    static quint32 paletteToChange(Doc *doc, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
+                                   const QString &key, Scope scope, bool *forked = nullptr);
+
     /** The shared effect palette one-off @p p was forked from (a setting
      *  changed for one cue: setParam()), when it is still in the show;
      *  invalid: not a fork. */

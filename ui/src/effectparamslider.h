@@ -29,13 +29,14 @@ class Doc;
  * A live slider for one setting of an effect, on a Show Tree layer page's
  * effect row (the designer's slider, where the cue is).
  *
- * While it moves, the effect playing it changes at once -- what is on stage
- * follows the handle, as in the designer -- without an undo step or a
- * rebuilt page. Let go (or stop turning the wheel / pressing keys for a
- * moment) and the value is put back and handed to the commit function,
- * which makes the change for real: one undo step, in the scope the page
- * chose (this cue's own, or everywhere). Taken away mid-move (the page
- * rebuilt under it), the effect is put back as it was.
+ * While it moves, the effect changes at once -- what is on stage follows the
+ * handle, as in the designer -- without a rebuilt page. Before the first
+ * change it asks begin() which palette to play the change on: the one
+ * playing (this cue's own one-off, or a shared palette changed Everywhere)
+ * or a copy for this cue made there and then, so a shared palette's other
+ * cues never follow a This cue change. Let go (or stop turning the wheel /
+ * pressing keys for a moment), or have the page taken away, and the value
+ * goes to commit(), which keeps it: one undo step.
  */
 class EffectParamSlider final : public QSlider
 {
@@ -48,6 +49,12 @@ public:
     EffectParamSlider(Doc *doc, quint32 paletteId, const EffectScript::ParamDef &def, double value,
                       const std::function<void(double)> &commit,
                       const std::function<void(double)> &shown = nullptr, QWidget *parent = nullptr);
+    /** @p begin: the palette a change plays on (invalid: none, the move
+     *  does nothing); unset, @p paletteId's own. @p context: what a commit
+     *  queued as the slider goes needs alive (the page's view). */
+    void setBegin(const std::function<quint32()> &begin, QObject *context);
+    /** The palette the move plays on now (a copy once begin() made one). */
+    quint32 paletteId() const { return m_paletteId; }
     ~EffectParamSlider() override;
 
     /** The setting's value at slider position @p pos (0..steps()). */
@@ -67,10 +74,13 @@ public:
 
 protected:
     void wheelEvent(QWheelEvent *e) override;
+    void hideEvent(QHideEvent *e) override;
 
 private:
     void preview(double value);
     void restore();
+    /** Taken away mid-move: kept, by commit() once the page is done. */
+    void commitLater();
 
 private:
     QPointer<Doc> m_doc;
@@ -78,8 +88,11 @@ private:
     EffectScript::ParamDef m_def;
     std::function<void(double)> m_commit;
     std::function<void(double)> m_shown;
+    std::function<quint32()> m_begin;
+    QPointer<QObject> m_context;
     QTimer *m_settle;
     bool m_previewing = false;
+    bool m_forked = false;      //!< begin() made a copy: the move is kept there
     bool m_had = false;         //!< the palette set it before the move
     double m_was = 0.0;
     double m_value = 0.0;

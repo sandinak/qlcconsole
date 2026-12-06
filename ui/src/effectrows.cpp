@@ -365,7 +365,8 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
                 .arg(p->name());
         out << r;
     }
-    else if (const quint32 src = forkSource(doc, p); src != QLCPalette::invalidId())
+    else if (const quint32 src = forkSource(doc, p);
+             src != QLCPalette::invalidId() && (own || v.origin == Origin::CueLook))
     {
         Row r;
         r.id = QStringLiteral("fork");
@@ -569,6 +570,20 @@ bool EffectRows::setParam(Doc *doc, quint32 cueId, quint32 layerId, const Target
     const bool has = p->effectParamValues().contains(param);
     if ((clear && !has) || (!clear && has && same(p->effectParamValues().value(param), value)))
         return false;
+    if (!clear && !has)
+    {
+        // Not set on it: what it plays is its preset's, else the script's.
+        double plays = def.defaultValue;
+        if (!p->effectPreset().isEmpty() && doc->effectScriptRunner() != nullptr)
+        {
+            const EffectPresetCache::Preset preset
+                = doc->effectScriptRunner()->presetCache()->preset(p->effectPreset());
+            if (preset.isValid() && preset.params.contains(param))
+                plays = preset.params.value(param);
+        }
+        if (same(plays, value))
+            return false;
+    }
 
     const QString label = tr("%1 of %2").arg(paramLabel(def), p->name());
     auto change = [param, value, clear](QLCPalette *pp) {
@@ -626,6 +641,54 @@ bool EffectRows::setParam(Doc *doc, quint32 cueId, quint32 layerId, const Target
     return ok;
 }
 
+quint32 EffectRows::paletteToChange(Doc *doc, quint32 cueId, quint32 layerId, const Target &target,
+                                    const QString &key, Scope scope, bool *forked)
+{
+    if (forked != nullptr)
+        *forked = false;
+    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    if (st == nullptr || !isEffectKey(key))
+        return QLCPalette::invalidId();
+    const Here h = resolveHere(st, cueId, layerId, target, key);
+    QLCPalette *p = h.ok ? effectPalette(doc, h.value.look) : nullptr;
+    if (p == nullptr)
+        return QLCPalette::invalidId();
+    const bool here = h.value.origin == Origin::Own
+                      || (h.value.origin == Origin::CueLook && h.value.fromCue == cueId);
+    if (st->isInlinePalette(p->id()) ? here : scope == Everywhere)
+        return p->id();
+    // This cue's own copy, as setParam() makes it, with nothing changed yet.
+    const QString where = QStringLiteral("%1 %2").arg(st->cueLabel(*h.list, h.at),
+                                                      h.layer.name.isEmpty() ? st->targetLabel(h.target)
+                                                                             : h.layer.name);
+    const QString sep = QStringLiteral(" \u00b7 ");
+    const QString effect = st->isInlinePalette(p->id()) && p->name().contains(sep)
+                           ? p->name().section(sep, 0, 0) : p->name();
+    st->beginBatch(tr("%1 for this cue").arg(effect));
+    const quint32 copyId = st->createInlinePalette(QLCPalette::Effect, QVariantList(),
+                                                   QStringLiteral("%1 · %2").arg(effect, where.trimmed()));
+    QLCPalette *copy = doc->palette(copyId);
+    bool ok = copy != nullptr;
+    if (ok)
+    {
+        EffectDesigner::copyEffect(p, copy);
+        copy->setEffectForkOf(st->isInlinePalette(p->id()) ? p->effectForkOf() : p->id());
+        Look nl = h.value.look;
+        nl.palettes[nl.palettes.indexOf(p->id())] = copyId;
+        ok = setLookHere(st, cueId, layerId, h, nl);
+    }
+    st->endBatch(ok);
+    if (!ok)
+    {
+        if (copy != nullptr && doc->palette(copyId) != nullptr)
+            doc->deletePalette(copyId);
+        return QLCPalette::invalidId();
+    }
+    if (forked != nullptr)
+        *forked = true;
+    return copyId;
+}
+
 quint32 EffectRows::forkSource(Doc *doc, const QLCPalette *p)
 {
     ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
@@ -657,6 +720,9 @@ bool EffectRows::foldBack(Doc *doc, quint32 cueId, quint32 layerId, const Target
         return false;
     const Here h = resolveHere(st, cueId, layerId, target, key);
     if (!h.ok)
+        return false;
+    // Only where the fork is set: a cue it only tracks into would split.
+    if (!(h.value.origin == Origin::Own || (h.value.origin == Origin::CueLook && h.value.fromCue == cueId)))
         return false;
     QLCPalette *fork = effectPalette(doc, h.value.look);
     const quint32 srcId = forkSource(doc, fork);
@@ -715,7 +781,10 @@ bool EffectRows::setFrontBehind(Doc *doc, quint32 cueId, quint32 layerId, const 
     const quint64 paletteStamp = doc->paletteOps() == nullptr ? 0 : doc->paletteOps()->undoStamp();
     if (!sw.isEmpty() && p->effectParamValues().value(sw, 0.0) < 0.5)
     {
-        changed = setParam(doc, cueId, layerId, target, key, sw, 1.0, false, scope);
+        // This cue's own, whatever the page's scope: only this cue gets the
+        // colour, so the palette's other cues keep their Fire.
+        Q_UNUSED(scope)
+        changed = setParam(doc, cueId, layerId, target, key, sw, 1.0, false, ThisCue);
         h = resolveHere(st, cueId, layerId, target, key);
         if (!h.ok)
             return changed;
@@ -798,7 +867,14 @@ bool EffectRows::setStartsFrom(Doc *doc, quint32 cueId, quint32 layerId, const T
         // An Aim carried in from an earlier cue is stopped here ("Off
         // here"); one set here is just taken away.
         const ResolvedValue pos = h.layer.values.value(KeyPosition);
-        if (!h.layer.values.contains(KeyPosition))
+        if (!h.layer.values.contains(KeyPosition) || pos.look.none)
+            return false;
+        // Only an Aim is a starting point: a pan/tilt look is left alone.
+        bool aimed = false;
+        for (quint32 pid : pos.look.palettes)
+            if (const QLCPalette *a = doc->palette(pid))
+                aimed = aimed || a->type() == QLCPalette::Aim;
+        if (!aimed)
             return false;
         look.none = pos.origin != Origin::Own;
     }

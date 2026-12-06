@@ -3235,7 +3235,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_libraryTimer->start();
         updateButtons();
         // A palette back (or gone): the rows name it.
-        if (!m_inspectorUpdating)
+        if (!m_inspectorUpdating && !m_holdEffectRows)
             updateInspector();
         if (editedPalette() != QLCPalette::invalidId())
             updateUsedBy(editedPalette());
@@ -3643,6 +3643,11 @@ void ShowTreeView::slotTreeChanged()
 {
     if (m_reloading)
         return;
+    if (m_holdEffectRows)
+    {
+        m_heldTreeChange = true;    // shown when the slider lets go
+        return;
+    }
     buildTree();
     updateInspector();
     updateButtons();
@@ -6580,8 +6585,11 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
                 combo->addItems(def.enumValues);
                 combo->setCurrentIndex(qBound(0, int(std::lround(r.value)), int(def.enumValues.size()) - 1));
                 combo->setToolTip(r.tip);
+                const int current = combo->currentIndex();
                 connect(combo, QOverload<int>::of(&QComboBox::activated), this,
-                        [this, cueId, layerId, target, key, def](int i) {
+                        [this, cueId, layerId, target, key, def, current](int i) {
+                    if (i == current)
+                        return;                 // the same again: nothing to change (or fork)
                     // after the click: the change rebuilds these rows
                     QTimer::singleShot(0, this, [this, cueId, layerId, target, key, def, i]() {
                         setEffectParam(cueId, layerId, key, def.name, i, target);
@@ -6595,14 +6603,35 @@ int ShowTreeView::addEffectRows(int row, const CueList &list, quint32 cueId, qui
             else if (def.max > def.min)
             {
                 QPointer<QLabel> shownAt(value);
-                live = new EffectParamSlider(m_doc, fxId, def, r.value,
+                EffectParamSlider *slider = new EffectParamSlider(m_doc, fxId, def, r.value,
                     [this, cueId, layerId, target, key, def](double d) {
+                        // Let go: kept (no step when its copy has it), and
+                        // the tree's change held while it moved shown.
+                        m_holdEffectRows = false;
                         setEffectParam(cueId, layerId, key, def.name, d, target);
+                        if (m_heldTreeChange)
+                        {
+                            m_heldTreeChange = false;
+                            slotTreeChanged();
+                        }
                     },
                     [shownAt, def](double d) {
                         if (shownAt != nullptr)
                             shownAt->setText(EffectRows::valueText(def, d));
                     }, m_rowsHost);
+                // Before the first change: the palette it plays on -- a copy
+                // for this cue when the change is this cue's only.
+                slider->setBegin([this, cueId, layerId, target, key, fxId]() {
+                    const Target t = layerId == invalidId() ? target : Target();
+                    m_holdEffectRows = true;
+                    bool forked = false;
+                    const quint32 pid = EffectRows::paletteToChange(m_doc, cueId, layerId, t, key,
+                                                                    effectScope(fxId), &forked);
+                    if (!forked)
+                        m_holdEffectRows = m_heldTreeChange;   // nothing made: nothing to hold
+                    return pid;
+                }, this);
+                live = slider;
                 live->setToolTip(r.tip);
             }
             if (live != nullptr)
@@ -6793,9 +6822,12 @@ QWidget *ShowTreeView::effectRowControl(const EffectRows::Row &r, quint32 cueId,
         combo->setToolTip(targets.isEmpty()
                           ? r.tip + QStringLiteral(" ") + tr("No targets yet: Lighting Studio ▸ Add ▸ Add Target.")
                           : r.tip);
+        const quint32 now = r.targetId;
         connect(combo, QOverload<int>::of(&QComboBox::activated), this,
-                [this, cueId, layerId, target, combo](int i) {
+                [this, cueId, layerId, target, combo, now](int i) {
             const quint32 tid = combo->itemData(i).value<quint32>();
+            if (tid == now)
+                return;                         // the same again: nothing to change
             QTimer::singleShot(0, this, [this, cueId, layerId, target, tid]() {
                 EffectRows::setStartsFrom(m_doc, cueId, layerId, layerId == invalidId() ? target : Target(), tid);
             });
