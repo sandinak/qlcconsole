@@ -1229,7 +1229,7 @@ name, X / Y, aim and calibration, Test and Identify.
 ### The empty plot
 
 A show with nothing on its plot (no fixtures, trusses or platforms) shows
-a bar above it with the first steps as buttons: **Add Fixtures…**,
+a bar along its top with the first steps as buttons: **Add Fixtures…**,
 **Add Truss…**, **Add Platform/Riser…** and **New from Template…**. The bar
 goes away with the first thing you draw.
 

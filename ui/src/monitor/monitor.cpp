@@ -694,7 +694,6 @@ void Monitor::initGraphicsView()
     QVBoxLayout *gcLayout = new QVBoxLayout(gcontainer);
     gcLayout->setContentsMargins(0, 0, 0, 0);
     gcLayout->setSpacing(0);
-    buildFirstSteps(gcLayout);
 
     // The canvas sits in a 2x2 grid: rulers along the top and left edges frame
     // the graphics view; the top-left corner is a small filler. The footer bar
@@ -705,6 +704,7 @@ void Monitor::initGraphicsView()
     viewGrid->setSpacing(0);
 
     m_graphicsView = new MonitorGraphicsView(m_doc, this);
+    buildFirstSteps(m_graphicsView->viewport());
     if (m_targetsAdjustableAction != NULL)
         m_graphicsView->setTargetsAdjustableWhenLocked(m_targetsAdjustableAction->isChecked());
     // Lights buried in the stage (FIX-15): ringed whenever the footer's entry changes.
@@ -7702,13 +7702,16 @@ void Monitor::slotAddImage()
     slotEditImage(id);
 }
 
-void Monitor::buildFirstSteps(QVBoxLayout *above)
+void Monitor::buildFirstSteps(QWidget *over)
 {
-    /* A bar above the plot while the show has nothing on it: the first steps
-       as buttons. Not a card over the plot, which would take its clicks. */
+    /* A bar along the top of the plot while the show has nothing on it: the
+       first steps as buttons. A child of the viewport with no layout, so it
+       takes no room (the plot does not move when it goes) and the clicks
+       that miss its buttons reach the plot. */
     m_firstSteps = new FirstSteps(tr("The plot is empty"),
                                   tr("Draw the stage, then the lights on it. What you add lands where you click."),
-                                  this, Qt::Horizontal);
+                                  over, Qt::Horizontal);
+    m_firstSteps->setAutoFillBackground(true);
     QPushButton *inv = m_firstSteps->addStep(QStringLiteral("firstStepAddInventory"),
                                              tr("Add Fixtures…"),
                                              tr("Pick a fixture and how many; they land on the plot."));
@@ -7720,7 +7723,24 @@ void Monitor::buildFirstSteps(QVBoxLayout *above)
                                                tr("Add Platform/Riser…"), tr("A deck to stand fixtures or people on."));
     connect(riser, &QPushButton::clicked, this, &Monitor::slotAddPlatform);
     m_firstSteps->addTemplateStep(QStringLiteral("firstStepTemplate"));
-    above->addWidget(m_firstSteps);
+    m_firstSteps->letClicksThrough();
+
+    struct AlongTop : QObject
+    {
+        FirstSteps *bar;
+        AlongTop(FirstSteps *b, QObject *parent) : QObject(parent), bar(b) {}
+        bool eventFilter(QObject *w, QEvent *e) override
+        {
+            if (e->type() == QEvent::Resize || e->type() == QEvent::Show)
+            {
+                const int width = static_cast<QWidget *>(w)->width();
+                bar->setGeometry(0, 0, width, bar->layout()->totalHeightForWidth(width));
+                bar->raise();
+            }
+            return false;
+        }
+    };
+    over->installEventFilter(new AlongTop(m_firstSteps, m_firstSteps));
 }
 
 void Monitor::setupFirstSteps()

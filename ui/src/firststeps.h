@@ -53,6 +53,10 @@ public:
     /** A step: a button with @a text and a line saying why under it. */
     QPushButton *addStep(const QString &objectName, const QString &text, const QString &why);
 
+    /** For a bar laid over something: the frame and its words pass clicks to
+     *  what is under them, so only the buttons take one. */
+    void letClicksThrough();
+
     /** A step that opens File ▸ New from Template at the button. */
     QPushButton *addTemplateStep(const QString &objectName);
 

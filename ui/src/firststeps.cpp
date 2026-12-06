@@ -111,3 +111,11 @@ QPushButton *FirstSteps::addTemplateStep(const QString &objectName)
     });
     return button;
 }
+
+void FirstSteps::letClicksThrough()
+{
+    // The frame and its words pass a click to what is under them; the buttons keep theirs.
+    setAttribute(Qt::WA_TransparentForMouseEvents);
+    for (QLabel *label : findChildren<QLabel *>())
+        label->setAttribute(Qt::WA_TransparentForMouseEvents);
+}
