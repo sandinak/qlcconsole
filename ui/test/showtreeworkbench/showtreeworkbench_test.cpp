@@ -199,6 +199,9 @@ QSplitter *pageSplitter(ShowTreeView *view)
 void ShowTreeWorkbench_Test::init()
 {
     ShowTreeView::forgetCueTab();     // each test starts on Edit, whatever the last left
+    // The course show loads at Student; a test that fails before it can say so must
+    // not leave the next one at Student too (the level is the registry on Windows).
+    ShowLevel::instance()->setLevel(ShowLevel::Standard);
     m_doc = new Doc(this);
     m_fixtures.clear();
     for (int i = 0; i < 6; ++i)
@@ -1947,8 +1950,12 @@ void ShowTreeWorkbench_Test::aBusyCourseCueAtThreeSizes()
                 // Nothing clipped: the list is as tall as its wrapped text needs.
                 QLabel *tracked = view->findChild<QLabel *>("stCueTracked");
                 if (tracked != nullptr && tracked->isVisible())
-                    QVERIFY2(tracked->height() >= tracked->heightForWidth(tracked->width()),
-                             qPrintable(tag));
+                    // The wrapped label's row settles on the layout pass after the tab
+                    // shows (Windows' font metrics make it a later one): wait for it.
+                    QTRY_VERIFY2_WITH_TIMEOUT(tracked->height() >= tracked->heightForWidth(tracked->width()),
+                                              qPrintable(QStringLiteral("%1: %2 < %3 at width %4").arg(tag)
+                                                         .arg(tracked->height()).arg(tracked->heightForWidth(tracked->width()))
+                                                         .arg(tracked->width())), 3000);
             }
             if (!shots.isEmpty())
                 QVERIFY(app->grab().save(QDir(shots).filePath(
@@ -1959,7 +1966,6 @@ void ShowTreeWorkbench_Test::aBusyCourseCueAtThreeSizes()
     }
     app->doc()->resetModified();
     delete app;
-    ShowLevel::instance()->setLevel(ShowLevel::Standard);    // the course show's level was Student
 }
 
 /* Tab the cue page in the docked Workbench (Edit | Tracking | Timing | Notes):

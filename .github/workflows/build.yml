@@ -613,8 +613,10 @@ jobs:
               continue
             fi
             rc=0
+            t0=$SECONDS
             ( cd "$(dirname "$t")" && PATH="${DLLDIRS}${PATH}" QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 \
                 /usr/bin/timeout 300 "./$(basename "$t")" > /tmp/t.log 2>&1 ) || rc=$?
+            echo "--- $(basename "$t" .exe) rc=$rc $((SECONDS - t0))s"
             if [ $rc -ne 0 ]; then
               FAILED="$FAILED $(basename "$t" .exe)($rc)"
               echo "=== $t exit $rc"
