@@ -781,18 +781,21 @@ QHash<quint32, QLCFixtureMode *> PatchPlanner::modesToFit(const QList<quint32> &
     return changed;
 }
 
-int PatchPlanner::apply(const QList<Assignment> &assignments, QStringList *problems)
+/* Which of @p assignments apply() carries out (@p todo), and the patch and
+   footprint that makes: a mode it may not change is not moved (said in
+   @p problems), one already in place is skipped. apply() and outputPlans()
+   both decide by it, so the Patch dialog says what Apply does. */
+static void decidePatch(Doc *doc, const QList<PatchPlanner::Assignment> &assignments,
+                        QList<PatchPlanner::Assignment> *todoOut, QList<Doc::FixturePatch> *patchesOut,
+                        QHash<quint32, quint32> *footprintOut, QStringList *problems)
 {
-    InputOutputMap *io = m_doc->inputOutputMap();
-
-    /* Decide everything before changing anything: which mode changes are
-       allowed, and whether the whole set of addresses fits. */
+    typedef PatchPlanner::Assignment Assignment;
     QList<Assignment> todo;
     QList<Doc::FixturePatch> patches;
     QHash<quint32, quint32> footprint;
     foreach (const Assignment &a, assignments)
     {
-        Fixture *fx = m_doc->fixture(a.fixtureId);
+        Fixture *fx = doc->fixture(a.fixtureId);
         if (fx == NULL)
             continue;
         const QString name = fx->name();
@@ -800,7 +803,7 @@ int PatchPlanner::apply(const QList<Assignment> &assignments, QStringList *probl
         if (a.mode != NULL && a.mode != fx->fixtureMode())
         {
             QString why;
-            if (!m_doc->canChangeFixtureMode(a.fixtureId, a.mode, &why))
+            if (!doc->canChangeFixtureMode(a.fixtureId, a.mode, &why))
             {
                 if (problems != NULL)
                     *problems << QStringLiteral("%1: mode not changed (%2)").arg(name, why);
@@ -811,7 +814,7 @@ int PatchPlanner::apply(const QList<Assignment> &assignments, QStringList *probl
         else if (a.dimmerChannels > 0 && a.dimmerChannels != fx->channels())
         {
             QString why;
-            if (!m_doc->canChangeFixtureMode(a.fixtureId, NULL, &why))
+            if (!doc->canChangeFixtureMode(a.fixtureId, NULL, &why))
             {
                 if (problems != NULL)
                     *problems << QStringLiteral("%1: channel count not changed (%2)").arg(name, why);
@@ -827,6 +830,26 @@ int PatchPlanner::apply(const QList<Assignment> &assignments, QStringList *probl
         patches << Doc::FixturePatch{ a.fixtureId, a.universe, a.address };
         footprint.insert(a.fixtureId, n);
     }
+
+    if (todoOut != NULL) *todoOut = todo;
+    if (patchesOut != NULL) *patchesOut = patches;
+    if (footprintOut != NULL) *footprintOut = footprint;
+}
+
+int PatchPlanner::apply(const QList<Assignment> &assignments, QStringList *problems)
+{
+    InputOutputMap *io = m_doc->inputOutputMap();
+    m_nodeOutputsSet = 0;
+    m_nodeOutputsUndo = nullptr;
+
+    /* Decide everything before changing anything: which mode changes are
+       allowed, whether the whole set of addresses fits, and where each
+       universe's output goes (the Patch dialog showed this same plan). */
+    QList<Assignment> todo;
+    QList<Doc::FixturePatch> patches;
+    QHash<quint32, quint32> footprint;
+    decidePatch(m_doc, assignments, &todo, &patches, &footprint, problems);
+    const QList<NodeOutputPlan> outputs = outputPlans(assignments);
 
     QString why;
     if (!m_doc->canPatchFixtures(patches, &why, footprint))
@@ -858,7 +881,7 @@ int PatchPlanner::apply(const QList<Assignment> &assignments, QStringList *probl
         }
     }
 
-    if (!m_doc->patchFixtures(patches, &why))
+    if (!patches.isEmpty() && !m_doc->patchFixtures(patches, &why))
     {
         if (problems != NULL)
             *problems << QStringLiteral("Nothing was patched: %1").arg(why);
@@ -945,13 +968,8 @@ int PatchPlanner::apply(const QList<Assignment> &assignments, QStringList *probl
             continue;
         }
 
-        // Point the universe's output at this fixture's IP.
-        if (!aimUniverseAt(a.universe, fx->ipAddress()) && problems != NULL)
-            *problems << QStringLiteral("Universe %1 carries network fixture %2 but has no ArtNet/sACN "
-                                        "output; set one in Connections%3")
-                             .arg(a.universe + 1).arg(name)
-                             .arg(fx->ipAddress().isEmpty() ? QString()
-                                                            : QStringLiteral(" (unicast to %1)").arg(fx->ipAddress()));
+        /* An Art-Net/sACN network fixture's universe: its output is
+           outputs' (below), checked as a plot node's is. */
     }
 
     /* A universe patched onto that is still "Universe N" is named the way
@@ -970,6 +988,18 @@ int PatchPlanner::apply(const QList<Assignment> &assignments, QStringList *probl
         if (!want.isEmpty())
             io->setUniverseName(int(a.universe), want);
     }
+    /* The outputs, as decided before anything changed: a network fixture's
+       universe to its IP, a plot node's to the node -- every universe the
+       plan puts a fixture on, moved or not, as the Patch dialog's summary
+       said before Apply. What a network fixture's universe could not get
+       is a problem; a plot node's was said in the dialog (not as one more
+       box after it). One undo for all of them. */
+    m_nodeOutputsUndo = nullptr;
+    m_nodeOutputsSet = setOutputs(outputs, &m_nodeOutputsUndo);
+    if (problems != NULL)
+        for (const NodeOutputPlan &out : outputs)
+            if (out.what != NodeOutputSets && !out.fixture.isEmpty() && !out.problem.isEmpty())
+                *problems << out.problem;
     return todo.size();
 }
 
@@ -1611,6 +1641,29 @@ bool broadcastNetwork(const QString &target, QString *net)
     return true;
 }
 
+/* An Art-Net/sACN output of universe @p u already unicasts to @p ip.
+   @p firstOnly: only the universe's first patch -- the one a re-aim touches
+   (apply() re-aims outputPatch(u)), so a second patch at @p ip is no reason
+   to skip the check that the first one's re-aim would cut something. */
+bool outputSentTo(InputOutputMap *io, quint32 u, const QString &ip, bool firstOnly = false)
+{
+    const int count = firstOnly ? qMin(1, int(io->outputPatchesCount(u))) : int(io->outputPatchesCount(u));
+    for (int i = 0; i < count; i++)
+    {
+        OutputPatch *op = io->outputPatch(u, i);
+        if (op == NULL || !isNetworkPlugin(op->pluginName()))
+            continue;
+        const QMap<QString, QVariant> pp = op->getPluginParameters();
+        const QString t = op->pluginName() == QLatin1String("E1.31")
+            ? (pp.value(QStringLiteral("multicast"), 1).toInt() == 0
+               ? pp.value(QStringLiteral("ucastIP")).toString().trimmed() : QString())
+            : pp.value(QStringLiteral("outputIP")).toString().trimmed();
+        if (t == ip)
+            return true;
+    }
+    return false;
+}
+
 /* @p ip is on @p net ("a.b.c.d/p"); an empty (unknown) network counts, so
    a line this computer can't place is never called wrong. */
 bool onNetwork(const QString &ip, const QString &net)
@@ -1851,61 +1904,589 @@ static QMap<QString, QVariant> networkAim(Doc *doc, const QString &plugin, const
     return target;
 }
 
-bool PatchPlanner::aimUniverseAt(quint32 universe, const QString &ipIn, QString *problem)
+/* @p text is a plain IPv4 unicast host address written in full
+   ("10.0.0.7"): never a short form ("10.0.7", which Art-Net would splice
+   into its interface's own address), a name, IPv6, 0.0.0.0/8, loopback,
+   multicast or reserved (224.0.0.0 and up, 255.255.255.255 among them).
+   @p broadcast: it is 255.255.255.255. @p why: what is wrong with it. */
+static bool unicastV4(const QString &text, quint32 *value, bool *broadcast, QString *why)
 {
-    InputOutputMap *io = m_doc->inputOutputMap();
-    const QString ip = ipIn.trimmed();
-    OutputPatch *op = io->outputPatch(universe);
-    if (op == NULL || !isNetworkPlugin(op->pluginName()))
+    static const QRegularExpression re(QStringLiteral("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$"));
+    *broadcast = false;
+    const QRegularExpressionMatch m = re.match(text);
+    quint32 v = 0;
+    bool ok = m.hasMatch();
+    for (int i = 1; ok && i <= 4; i++)
     {
-        /* Opened already aimed at @p ip (review 12 F7): no frame, and no
-           closing frame, to the plugin's default target first. */
-        auto aimFor = [this, &ip, universe](const QString &plugin) {
-            return ip.isEmpty() ? QMap<QString, QVariant>()
-                                : networkAim(m_doc, plugin, ip, universe, QMap<QString, QVariant>(), NULL);
-        };
-        // Borrow the plugin and interface of an existing network universe.
-        bool done = false;
-        for (quint32 u = 0; u < io->universesCount() && !done; u++)
-        {
-            OutputPatch *ref = io->outputPatch(u);
-            if (u != universe && ref != NULL && isNetworkPlugin(ref->pluginName()))
-                done = io->setOutputPatch(universe, ref->pluginName(), ref->outputName(), ref->output(),
-                                          false, 0, aimFor(ref->pluginName()));
-        }
-        /* None in the show: the Art-Net (else sACN) interface on the
-           fixture's network. */
-        IOPluginCache *cache = m_doc->ioPluginCache();
-        const char *const names[] = { "ArtNet", "E1.31" };
-        for (int n = 0; n < 2 && !done && !ip.isEmpty() && cache != NULL; n++)
-        {
-            QLCIOPlugin *p = cache->plugin(QLatin1String(names[n]));
-            const int line = p != NULL ? p->lineOnSameSubnet(ip) : -1;
-            if (line >= 0 && line < p->outputs().size())
-                done = io->setOutputPatch(universe, p->name(), p->outputs().at(line), quint32(line),
-                                          false, 0, aimFor(p->name()));
-        }
-        op = io->outputPatch(universe);
+        const QString octet = m.captured(i);
+        const uint n = octet.toUInt();
+        ok = n <= 255 && !(octet.size() > 1 && octet.startsWith(QLatin1Char('0')));
+        v = (v << 8) | n;
     }
-    if (op == NULL || !isNetworkPlugin(op->pluginName()))
+    if (!ok)
     {
-        if (problem != NULL)
-            *problem = QStringLiteral("Universe %1 has no Art-Net or sACN output to send it with")
-                           .arg(universe + 1);
+        *why = QStringLiteral("is not an IPv4 address written as four numbers (like 10.0.0.7)");
         return false;
     }
-    if (ip.isEmpty())
+    const quint32 first = v >> 24;
+    if (v == 0xFFFFFFFFu)
+        *broadcast = true;
+    else if (first == 0)
+        *why = QStringLiteral("is not a device's address (0.x.x.x)");
+    else if (first == 127)
+        *why = QStringLiteral("is this computer's own loopback address");
+    else if (first >= 224)
+        *why = QStringLiteral("is a multicast or reserved address, not a device's");
+    else
+    {
+        *value = v;
         return true;
+    }
+    return false;
+}
 
-    /* sACN's unicast: E1.31 reads "multicast" and "ucastIP", never
-       "outputIP" (which only a warning in the log ever saw). One step
-       (review 11 M-3): the closing frame to the old target only -- none
-       at all when it is already aimed there (opened so above). */
-    QStringList unset;
-    const QMap<QString, QVariant> target =
-            networkAim(m_doc, op->pluginName(), ip, universe, op->getPluginParameters(), &unset);
-    op->setPluginParameters(target, unset);
-    return true;
+bool PatchPlanner::aimUniverseAt(quint32 universe, const QString &ipIn, QString *problem)
+{
+    const QString ip = ipIn.trimmed();
+    OutputPatch *op = m_doc->inputOutputMap()->outputPatch(universe);
+    if (ip.isEmpty() && op != NULL && isNetworkPlugin(op->pluginName()))
+        return true;                            // nothing to aim at: left as it is
+    const NodeOutputPlan plan = fixtureOutputPlan(universe, ip, ip.isEmpty() ? QStringLiteral("it") : ip);
+    if (plan.what == NodeOutputSets && setOutputs({ plan }, NULL) > 0)
+        return true;
+    if (problem != NULL)
+        *problem = plan.problem.isEmpty()
+            ? QStringLiteral("Universe %1 has no Art-Net or sACN output to send it with").arg(universe + 1)
+            : plan.problem;
+    return false;
+}
+
+PatchPlanner::NodeOutputPlan PatchPlanner::unicastPlan(quint32 universe, const QString &ipIn,
+                                                       const QStringList &plugins, const QString &who,
+                                                       const QString &fixHere, int port,
+                                                       OutputPatch *existing) const
+{
+    NodeOutputPlan out;
+    out.universe = universe;
+    const QString where = QStringLiteral("Connections ▸ Devices");
+    const QString ip = ipIn.trimmed();
+    if (ip.isEmpty())
+    {
+        out.what = NodeOutputNoIp;
+        out.problem = QStringLiteral("Universe %1 goes nowhere yet: %2 has no IP address %3; "
+                                     "set its output in %4").arg(universe + 1).arg(who, fixHere, where);
+        return out;
+    }
+    quint32 v = 0;
+    bool everyone = false;
+    QString why;
+    if (!unicastV4(ip, &v, &everyone, &why))
+    {
+        out.what = everyone ? NodeOutputBroadcast : NodeOutputBadIp;
+        out.problem = everyone
+            ? QStringLiteral("Universe %1 goes nowhere yet: %2's address is a broadcast address (%3), "
+                             "which a patch never sends to; set its output in %4")
+                  .arg(universe + 1).arg(who, ip, where)
+            : QStringLiteral("Universe %1 goes nowhere yet: %2's IP address \"%3\" %4; "
+                             "correct it %5 or set its output in %6")
+                  .arg(universe + 1).arg(who, ip, why, fixHere, where);
+        return out;
+    }
+
+    // The interface whose network holds that address, and only that one.
+    IOPluginCache *cache = m_doc->ioPluginCache();
+    QLCIOPlugin *p = NULL;
+    QStringList lines;
+    int l = -1;
+    QString net;
+    if (existing != NULL)
+    {
+        /* Its own output, re-aimed: only when that output's interface is on
+           the address's network, and is the interface the plugin itself
+           would unicast there on (never a VPN). A network nobody can tell
+           (the interface is down, the line is loopback) is not re-aimed:
+           unchecked, a broadcast address could get through. */
+        p = cache != NULL ? cache->plugin(existing->pluginName()) : NULL;
+        lines = p != NULL ? p->outputs() : QStringList();
+        l = int(existing->output());
+        const QString ownNet = p != NULL ? p->lineNetwork(existing->output()) : QString();
+        net = ownNet;
+        /* Only with no plugin to ask: a plugin that cannot tell its own
+           line's network is not second-guessed from the interface list,
+           which can name a tunnel's network. */
+        if (net.isEmpty() && p == NULL)
+            net = NetworkRoute::networkForLine(existing->outputName());
+        const QPair<QHostAddress, int> subnet = QHostAddress::parseSubnet(net);
+        if (net.isEmpty() || subnet.first.protocol() != QAbstractSocket::IPv4Protocol
+            || subnet.second < 0 || subnet.second > 32)
+        {
+            out.what = NodeOutputNoInterface;
+            out.problem = QStringLiteral("Universe %1 goes out on %2, whose network this computer cannot "
+                                         "tell (its interface is down or not a network one): it is not "
+                                         "aimed at %3 (%4); plug in the show network, or set its output "
+                                         "in %5")
+                              .arg(universe + 1).arg(existing->outputName(), who, ip, where);
+            return out;
+        }
+        if (!QHostAddress(v).isInSubnet(subnet))
+        {
+            out.what = NodeOutputNoInterface;
+            out.problem = QStringLiteral("Universe %1 goes out on %2 (%3), which is not on %4's network (%5): "
+                                         "it is not aimed there; set its output in %6")
+                              .arg(universe + 1).arg(existing->outputName(),
+                                                     NetworkRoute::networkOf(subnet.first, subnet.second),
+                                                     who, ip, where);
+            return out;
+        }
+        /* The plugin knows its lines' networks: the line it would unicast
+           there on must be this one -- not when this one is a VPN or other
+           tunnel (lineForUnicast() never takes one), nor when a narrower
+           network on another interface holds the address. Another line on
+           the same network (Wi-Fi and Ethernet both on the show's /24) is
+           no reason: this one is preferred on a tie. */
+        if (p != NULL && p->lineForUnicast(ip, l) != l)
+        {
+            out.what = NodeOutputNoInterface;
+            out.problem = QStringLiteral("Universe %1 goes out on %2, which is a VPN or not the interface "
+                                         "on %3's network (%4): it is not aimed there; set its output in %5")
+                              .arg(universe + 1).arg(existing->outputName(), who, ip, where);
+            return out;
+        }
+    }
+    else
+    {
+        foreach (const QString &name, plugins)
+        {
+            QLCIOPlugin *candidate = cache != NULL ? cache->plugin(name) : NULL;
+            // outputs() first: it lists the interfaces the lines are looked up in.
+            const QStringList have = candidate != NULL ? candidate->outputs() : QStringList();
+            const int line = candidate != NULL ? candidate->lineForUnicast(ip) : -1;
+            if (line >= 0 && line < have.size())
+            {
+                p = candidate;
+                lines = have;
+                l = line;
+                break;
+            }
+        }
+        if (p == NULL)
+        {
+            QStringList protos;
+            foreach (const QString &name, plugins)
+            {
+                const QString proto = name == QLatin1String("E1.31") ? QStringLiteral("sACN")
+                                                                    : QStringLiteral("Art-Net");
+                if (!protos.contains(proto))
+                    protos << proto;
+            }
+            out.what = NodeOutputNoInterface;
+            out.problem = QStringLiteral("Universe %1 goes nowhere yet: this computer has no %2 interface "
+                                         "on %3's network (%4); set its output in %5")
+                              .arg(universe + 1).arg(protos.join(QStringLiteral(" or ")), who, ip, where);
+            return out;
+        }
+        net = p->lineNetwork(quint32(l));
+        if (net.isEmpty())
+            net = NetworkRoute::networkForLine(lines.at(l));
+    }
+
+    /* Not that network's broadcast address, nor its own: from the line's
+       address and prefix, never from how the address happens to end. A
+       line whose network cannot be told is not sent on: the check could
+       not be made. */
+    const QPair<QHostAddress, int> subnet = QHostAddress::parseSubnet(net);
+    if (net.isEmpty() || subnet.first.protocol() != QAbstractSocket::IPv4Protocol
+        || subnet.second < 0 || subnet.second > 32)
+    {
+        out.what = NodeOutputNoInterface;
+        out.problem = QStringLiteral("Universe %1 goes nowhere yet: this computer cannot tell the network "
+                                     "of %2, the interface for %3 (%4); set its output in %5")
+                          .arg(universe + 1).arg(lines.value(l), who, ip, where);
+        return out;
+    }
+    if (subnet.second <= 30)
+    {
+        const quint32 mask = subnet.second == 0 ? 0 : (0xFFFFFFFFu << (32 - subnet.second));
+        const quint32 network = subnet.first.toIPv4Address() & mask;
+        if (v == (network | ~mask))
+        {
+            out.what = NodeOutputBroadcast;
+            out.problem = QStringLiteral("Universe %1 goes nowhere yet: %2's address is a broadcast address "
+                                         "(%3, on %4), which a patch never sends to; set its output in %5")
+                              .arg(universe + 1).arg(who, ip,
+                                                     NetworkRoute::networkOf(subnet.first, subnet.second),
+                                                     where);
+            return out;
+        }
+        if (v == network)
+        {
+            out.what = NodeOutputBadIp;
+            out.problem = QStringLiteral("Universe %1 goes nowhere yet: %2's IP address \"%3\" is the "
+                                         "address of the network itself (%4), not a device's; correct it "
+                                         "%5 or set its output in %6")
+                              .arg(universe + 1).arg(who, ip,
+                                                     NetworkRoute::networkOf(subnet.first, subnet.second),
+                                                     fixHere, where);
+            return out;
+        }
+    }
+
+    out.what = NodeOutputSets;
+    out.reaim = existing != NULL;
+    out.ip = ip;
+    out.plugin = existing != NULL ? existing->pluginName() : p->name();
+    out.line = existing != NULL ? existing->outputName() : lines.at(l);
+    out.lineIndex = quint32(l);
+    if (out.plugin == QLatin1String("E1.31"))
+    {
+        out.numbering = QStringLiteral("sACN universe %1").arg(universe + 1);
+        return out;
+    }
+    const QMap<QString, QVariant> aim = networkAim(m_doc, out.plugin, ip, universe,
+            existing != NULL ? existing->getPluginParameters() : QMap<QString, QVariant>(), NULL);
+    QMap<QString, QVariant> will = existing != NULL ? existing->getPluginParameters() : QMap<QString, QVariant>();
+    for (auto it = aim.constBegin(); it != aim.constEnd(); ++it)
+        will.insert(it.key(), it.value());
+    const quint32 pa = artNetPortAddress(will, universe);
+    out.numbering = QStringLiteral("Art-Net %1").arg(portAddressText(pa));
+    /* Not heard: it goes out on the universe's own number; a node fresh
+       from the box listens on its port's (port 1: 0:0:0). */
+    if (port >= 0 && nodePorts(m_doc, ip).isEmpty() && pa != quint32(port))
+        out.note = QStringLiteral("%1 was not heard on the network: check that its port %2 listens on "
+                                  "Art-Net %3 (universe %4 is on that port on the plot)")
+                       .arg(who).arg(port + 1).arg(portAddressText(pa)).arg(universe + 1);
+    return out;
+}
+
+PatchPlanner::NodeOutputPlan PatchPlanner::nodeOutputPlan(quint32 universe, int nodeHint, int portHint) const
+{
+    NodeOutputPlan out;
+    out.universe = universe;
+    const QString where = QStringLiteral("Connections ▸ Devices");
+    const NetworkTopology *nt = m_doc->networkTopology();
+
+    // Every node port on the plot that carries it.
+    QList<int> nodes;
+    int ni = -1, pi = -1;
+    for (int n = 0; n < nt->nodes().size(); n++)
+        for (int p = 0; p < nt->nodes().at(n).ports.size(); p++)
+            if (nt->nodes().at(n).ports.at(p).universe == universe)
+            {
+                if (!nodes.contains(n))
+                    nodes << n;
+                if (ni < 0)
+                {
+                    ni = n;
+                    pi = p;
+                }
+            }
+    if (nodes.isEmpty() && nodeHint >= 0 && nodeHint < nt->nodes().size())
+    {
+        nodes << nodeHint;
+        ni = nodeHint;
+        pi = portHint;
+    }
+    if (nodes.isEmpty())
+        return out;
+    OutputPatch *op = m_doc->inputOutputMap()->outputPatch(universe);
+    if (op != NULL && !op->pluginName().isEmpty())
+        return out;                             // somebody set it
+
+    const NetworkNode &node = nt->nodes().at(ni);
+    out.node = node.name;
+    if (nodes.size() > 1)
+    {
+        /* portForUniverse() would pick the first: which one is meant is
+           for the person to say. */
+        QStringList names;
+        foreach (int n, nodes)
+            names << nt->nodes().at(n).name;
+        out.what = NodeOutputShared;
+        out.node = names.join(QStringLiteral(" and "));
+        out.problem = QStringLiteral("Universe %1 is on %2 nodes on the plot (%3): it is sent to neither; "
+                                     "set its output in %4, or give it to one node")
+                          .arg(universe + 1).arg(nodes.size()).arg(out.node, where);
+        return out;
+    }
+    if (node.transport != NetworkNode::ArtNet && node.transport != NetworkNode::sACN)
+    {
+        out.what = NodeOutputByHand;
+        out.problem = QStringLiteral("Universe %1 is on %2, a USB or wireless node: set its output in %3")
+                          .arg(universe + 1).arg(node.name, where);
+        return out;
+    }
+    const bool sacn = node.transport == NetworkNode::sACN;
+    NodeOutputPlan u = unicastPlan(universe, node.ipHint,
+                                   { sacn ? QStringLiteral("E1.31") : QStringLiteral("ArtNet") },
+                                   node.name, QStringLiteral("on the plot"), pi, NULL);
+    u.node = node.name;
+    return u;
+}
+
+PatchPlanner::NodeOutputPlan PatchPlanner::fixtureOutputPlan(quint32 universe, const QString &ip,
+                                                             const QString &fixtureName) const
+{
+    InputOutputMap *io = m_doc->inputOutputMap();
+    const QString who = QStringLiteral("network fixture %1").arg(fixtureName);
+    OutputPatch *op = io->outputPatch(universe);
+    NodeOutputPlan out;
+    if (op != NULL && !op->pluginName().isEmpty() && !isNetworkPlugin(op->pluginName()))
+    {
+        // Somebody set it (a USB interface...): not changed on a patch's say.
+        out.universe = universe;
+        out.what = NodeOutputByHand;
+        out.problem = QStringLiteral("Universe %1 carries %2 but goes out on %3, not Art-Net or sACN; "
+                                     "set its output in Connections ▸ Devices")
+                          .arg(universe + 1).arg(who, op->pluginName());
+    }
+    else if (op != NULL && isNetworkPlugin(op->pluginName()))
+        out = unicastPlan(universe, ip, QStringList(), who, QStringLiteral("in its properties"), -1, op);
+    else
+    {
+        /* The protocol the show already sends with (another network
+           universe's), else Art-Net, else sACN -- each only on the
+           interface whose network holds the IP. */
+        QStringList plugins;
+        for (quint32 u = 0; u < io->universesCount(); u++)
+        {
+            OutputPatch *ref = io->outputPatch(u);
+            if (u != universe && ref != NULL && isNetworkPlugin(ref->pluginName())
+                && !plugins.contains(ref->pluginName()))
+                plugins << ref->pluginName();
+        }
+        foreach (const QString &name, QStringList({ QStringLiteral("ArtNet"), QStringLiteral("E1.31") }))
+            if (!plugins.contains(name))
+                plugins << name;
+        out = unicastPlan(universe, ip, plugins, who, QStringLiteral("in its properties"), -1, NULL);
+    }
+    out.fixture = fixtureName;
+    out.node = fixtureName;
+    return out;
+}
+
+QList<PatchPlanner::NodeOutputPlan> PatchPlanner::outputPlans(const QList<Assignment> &assignments) const
+{
+    QList<NodeOutputPlan> plans;
+    QList<Assignment> todo;
+    QList<Doc::FixturePatch> patches;
+    QHash<quint32, quint32> footprint;
+    decidePatch(m_doc, assignments, &todo, &patches, &footprint, NULL);
+    if (!m_doc->canPatchFixtures(patches, NULL, footprint))
+        return plans;                           // Apply patches nothing, and sets nothing
+
+    /* The universes apply() leaves a fixture of these on, in order: the
+       ones it moves, and the ones already where the plan puts them. */
+    QList<quint32> order;
+    QHash<quint32, QList<Fixture *> > netFixtures;     // moved Art-Net network fixtures
+    QSet<quint32> wled;                                // moved WLED fixtures: WLED's output
+    QHash<quint32, QPair<int, int> > hint;             // a port apply() gives the universe
+    const NetworkTopology *nt = m_doc->networkTopology();
+    QHash<quint32, quint32> movingTo;                  // fixture -> the universe apply() puts it on
+    foreach (const Assignment &a, todo)
+    {
+        Fixture *fx = m_doc->fixture(a.fixtureId);
+        if (fx == NULL)
+            continue;
+        movingTo.insert(a.fixtureId, a.universe);
+        if (!order.contains(a.universe))
+            order << a.universe;
+        if (fx->connection() == Fixture::Network)
+        {
+            if (fx->transport() == Fixture::WledTransport)
+                wled.insert(a.universe);
+            else
+                netFixtures[a.universe] << fx;
+        }
+        if (a.claimsPort && !hint.contains(a.universe)
+            && a.nodeIndex >= 0 && a.nodeIndex < nt->nodes().size()
+            && a.portIndex >= 0 && a.portIndex < nt->nodes().at(a.nodeIndex).ports.size()
+            && nt->nodes().at(a.nodeIndex).ports.at(a.portIndex).universe == InputOutputMap::invalidUniverse())
+            hint.insert(a.universe, qMakePair(a.nodeIndex, a.portIndex));
+    }
+    foreach (const Assignment &a, assignments)
+    {
+        Fixture *fx = m_doc->fixture(a.fixtureId);
+        if (fx != NULL && fx->isPatched() && fx->universe() == a.universe && !order.contains(a.universe))
+            order << a.universe;
+    }
+
+    foreach (quint32 u, order)
+    {
+        if (wled.contains(u))
+            continue;                           // the WLED output, aimed by apply() itself
+        const QPair<int, int> h = hint.value(u, qMakePair(-1, -1));
+        const QList<Fixture *> fixtures = netFixtures.value(u);
+        QStringList ips, names;
+        foreach (Fixture *fx, fixtures)
+        {
+            const QString ip = fx->ipAddress().trimmed();
+            if (!ip.isEmpty() && !ips.contains(ip))
+            {
+                ips << ip;
+                names << fx->name();
+            }
+        }
+        if (ips.size() > 1)
+        {
+            NodeOutputPlan out;
+            out.universe = u;
+            out.what = NodeOutputShared;
+            out.fixture = names.join(QStringLiteral(" and "));
+            out.node = out.fixture;
+            QStringList both;
+            for (int i = 0; i < ips.size(); i++)
+                both << QStringLiteral("%1 at %2").arg(names.at(i), ips.at(i));
+            out.problem = QStringLiteral("Universe %1 carries network fixtures at different IP addresses (%2): "
+                                         "it is aimed at neither; set its output in Connections ▸ Devices, "
+                                         "or give each its own universe")
+                              .arg(u + 1).arg(both.join(QStringLiteral(", ")));
+            plans << out;
+            continue;
+        }
+        if (ips.size() == 1)
+        {
+            NodeOutputPlan out = fixtureOutputPlan(u, ips.first(), names.first());
+            if (out.what == NodeOutputSets && out.reaim
+                && !outputSentTo(m_doc->inputOutputMap(), u, out.ip, true))
+            {
+                /* Re-aiming the universe's output would cut whatever else it
+                   feeds (routeNetwork()'s rule): any fixture on it after
+                   Apply that is not a network fixture at that IP, a plot
+                   node at another address. Already aimed there: nothing
+                   changes, nothing is cut. */
+                int others = 0;
+                foreach (Fixture *fx, m_doc->fixtures())
+                {
+                    if (fx == NULL)
+                        continue;
+                    const bool on = movingTo.contains(fx->id()) ? movingTo.value(fx->id()) == u
+                                                                : (fx->isPatched() && fx->universe() == u);
+                    if (!on || (isNetByDmx(fx) && fx->ipAddress().trimmed() == out.ip))
+                        continue;
+                    others++;
+                }
+                QStringList nodesOn;
+                for (int n = 0; n < nt->nodes().size(); n++)
+                {
+                    const NetworkNode &node = nt->nodes().at(n);
+                    bool carries = n == h.first;
+                    foreach (const NetworkPort &port, node.ports)
+                        carries = carries || port.universe == u;
+                    if (carries && node.ipHint.trimmed() != out.ip && !nodesOn.contains(node.name))
+                        nodesOn << node.name;
+                }
+                if (others > 0 || !nodesOn.isEmpty())
+                {
+                    QStringList what;
+                    if (others > 0)
+                        what << (others == 1 ? QStringLiteral("1 other fixture")
+                                             : QStringLiteral("%1 other fixtures").arg(others));
+                    if (!nodesOn.isEmpty())
+                        what << QStringLiteral("node %1").arg(nodesOn.join(QStringLiteral(", ")));
+                    out.what = NodeOutputShared;
+                    out.problem = QStringLiteral("Universe %1 also feeds %2: not re-aimed at %3 (%4); give %3 "
+                                                 "its own universe, or set the output in Connections ▸ Devices")
+                                      .arg(u + 1).arg(what.join(QStringLiteral(" and ")), out.fixture, out.ip);
+                    plans << out;
+                    continue;
+                }
+            }
+            /* A plot node carries it too, at another address: the fixture's
+               own IP is where it goes -- said, so nobody expects the node. */
+            const NodeOutputPlan node = nodeOutputPlan(u, h.first, h.second);
+            if (out.what == NodeOutputSets && node.what == NodeOutputSets && node.ip != out.ip)
+                out.note = QStringLiteral("Universe %1 is also on %2 (%3) on the plot: it goes to %4's "
+                                          "own address, %5").arg(u + 1).arg(node.node, node.ip,
+                                                                       out.fixture, out.ip);
+            plans << out;
+            continue;
+        }
+        /* Network fixtures with no IP: a plot node that carries the
+           universe is how they are reached; else nothing is opened. */
+        const NodeOutputPlan node = nodeOutputPlan(u, h.first, h.second);
+        if (node.what != NodeOutputNone)
+        {
+            plans << node;
+            continue;
+        }
+        if (!fixtures.isEmpty())
+        {
+            OutputPatch *op = m_doc->inputOutputMap()->outputPatch(u);
+            if (op != NULL && !op->pluginName().isEmpty())
+                continue;                       // it has an output: left as it is
+            plans << fixtureOutputPlan(u, QString(), fixtures.first()->name());
+        }
+    }
+    return plans;
+}
+
+int PatchPlanner::setOutputs(const QList<NodeOutputPlan> &plans, std::function<void()> *undo)
+{
+    InputOutputMap *io = m_doc->inputOutputMap();
+    QList<quint32> touched;
+    for (const NodeOutputPlan &plan : plans)
+        if (plan.what == NodeOutputSets && !touched.contains(plan.universe))
+            touched << plan.universe;
+    if (touched.isEmpty())
+        return 0;
+
+    // What the universes have now, so one undo puts every one of them back.
+    std::shared_ptr<PatchUndo> before = std::make_shared<PatchUndo>(io);
+    before->capture(touched, QString());
+
+    int done = 0;
+    for (const NodeOutputPlan &plan : plans)
+    {
+        if (plan.what != NodeOutputSets)
+            continue;
+        OutputPatch *op = io->outputPatch(plan.universe);
+        if (plan.reaim)
+        {
+            if (op == NULL || op->pluginName() != plan.plugin)
+                continue;
+            /* One step (review 11 M-3): the closing frame to the old target
+               only -- none at all when it is already aimed there. */
+            QStringList unset;
+            const QMap<QString, QVariant> target =
+                    networkAim(m_doc, plan.plugin, plan.ip, plan.universe, op->getPluginParameters(), &unset);
+            op->setPluginParameters(target, unset);
+            done++;
+            continue;
+        }
+        if (op != NULL && !op->pluginName().isEmpty())
+            continue;                           // given one since (a WLED fixture's): left
+        /* Opened already aimed at the address (no frame to the plugin's
+           default target first). */
+        if (io->setOutputPatch(plan.universe, plan.plugin, plan.line, plan.lineIndex, false, 0,
+                               networkAim(m_doc, plan.plugin, plan.ip, plan.universe,
+                                          QMap<QString, QVariant>(), NULL)))
+            done++;
+    }
+    if (undo != NULL && done > 0)
+        *undo = [before]() {
+            if (before->canUndo())
+                before->undo();
+        };
+    return done;
+}
+
+int PatchPlanner::routeNodeOutputs(const QList<quint32> &universes, QStringList *problems,
+                                   std::function<void()> *undo)
+{
+    QList<NodeOutputPlan> plans;
+    QSet<quint32> seen;
+    foreach (quint32 u, universes)
+    {
+        if (seen.contains(u))
+            continue;
+        seen.insert(u);
+        const NodeOutputPlan plan = nodeOutputPlan(u);
+        if (plan.what == NodeOutputSets)
+            plans << plan;
+        else if (!plan.problem.isEmpty() && problems != NULL)
+            *problems << plan.problem;
+    }
+    return setOutputs(plans, undo);
 }
 
 int PatchPlanner::routeNetwork(const QList<quint32> &fixtureIds, QStringList *problems,
@@ -1953,93 +2534,160 @@ int PatchPlanner::routeNetwork(const QList<quint32> &fixtureIds, QStringList *pr
             otherOn.insert(fx->universe());
     }
     QSet<quint32> portUnis;
+    QHash<quint32, QSet<QString> > nodeIpsOn;      // plot nodes' IPs, per universe they carry
     foreach (const NetworkNode &node, m_doc->networkTopology()->nodes())
         foreach (const NetworkPort &port, node.ports)
             if (port.universe != InputOutputMap::invalidUniverse())
+            {
                 portUnis.insert(port.universe);
+                nodeIpsOn[port.universe].insert(node.ipHint.trimmed());
+            }
     QList<quint32> freeUnis;
     for (quint32 u = 0; u < universesBefore; u++)
         if (!anyOn.contains(u) && io->outputPatchesCount(u) == 0 && !portUnis.contains(u))
             freeUnis << u;
-    quint32 nextNew = universesBefore;
 
-    auto fits = [&used](quint32 u, quint32 addr, quint32 n) {
-        if (addr + n > UNI_SIZE)
-            return false;
-        if (!used.contains(u))
-            return true;
-        for (quint32 i = addr; i < addr + n; i++)
-            if (used[u].testBit(int(i)))
-                return false;
-        return true;
-    };
-    auto unicastTo = [io](quint32 u, const QString &ip) {
-        for (int i = 0; i < io->outputPatchesCount(u); i++)
-        {
-            OutputPatch *op = io->outputPatch(u, i);
-            if (op == NULL || !isNetworkPlugin(op->pluginName()))
-                continue;
-            const QMap<QString, QVariant> pp = op->getPluginParameters();
-            const QString t = op->pluginName() == QLatin1String("E1.31")
-                ? (pp.value(QStringLiteral("multicast"), 1).toInt() == 0
-                   ? pp.value(QStringLiteral("ucastIP")).toString().trimmed() : QString())
-                : pp.value(QStringLiteral("outputIP")).toString().trimmed();
-            if (t == ip)
-                return true;
-        }
-        return false;
-    };
-
-    QHash<QString, quint32> forIp;                  // decided in this run
+    /* Planned in passes: a fixture that cannot be sent to stays where it
+       is, so its channels stay taken -- and one listed before it must not
+       have been planned onto them. A pass that refuses one more is run
+       again with every refused fixture's channels taken first; refusals
+       only grow, so it ends. */
+    QSet<quint32> refused;
+    QHash<quint32, QString> refusedWhy;
     QList<Assignment> assignments;
-    foreach (Fixture *fx, todo)
+    for (;;)
     {
-        const QString ip = fx->ipAddress().trimmed();
-        const quint32 n = fx->channels();
-        const quint32 addr = fx->address();
-        quint32 target = InputOutputMap::invalidUniverse();
+        QHash<quint32, QBitArray> taken = used;
+        QHash<quint32, QSet<QString> > ipsOnNow = ipsOn;
+        QList<quint32> freeNow = freeUnis;
+        quint32 nextNew = universesBefore;
+        assignments.clear();
 
-        /* The universe already sent to its IP, carrying only fixtures at it. */
-        QList<quint32> sentThere;
-        if (forIp.contains(ip))
-            sentThere << forIp.value(ip);
-        for (quint32 u = 0; u < universesBefore; u++)
-            if (!sentThere.contains(u) && !otherOn.contains(u) && unicastTo(u, ip)
-                && (ipsOn.value(u).isEmpty() || ipsOn.value(u) == QSet<QString>{ ip }))
-                sentThere << u;
-        foreach (quint32 u, sentThere)
+        auto fits = [&taken](quint32 u, quint32 addr, quint32 n) {
+            if (addr + n > UNI_SIZE)
+                return false;
+            if (!taken.contains(u))
+                return true;
+            for (quint32 i = addr; i < addr + n; i++)
+                if (taken[u].testBit(int(i)))
+                    return false;
+            return true;
+        };
+        foreach (Fixture *fx, todo)
         {
-            if (fits(u, addr, n))
-            {
-                target = u;
-                break;
-            }
+            if (!refused.contains(fx->id()) || !fx->isPatched())
+                continue;
+            // Stays where it is: its channels stay taken.
+            if (!taken.contains(fx->universe()))
+                taken[fx->universe()] = QBitArray(UNI_SIZE);
+            mark(taken[fx->universe()], fx->address(), fx->channels());
+            ipsOnNow[fx->universe()].insert(fx->ipAddress().trimmed());
         }
-        /* Its own universe, when everything else on it is at its IP: only
-           the output is re-aimed. */
-        if (target == InputOutputMap::invalidUniverse() && fx->isPatched()
-            && !otherOn.contains(fx->universe()) && !forIp.values().contains(fx->universe())
-            && (ipsOn.value(fx->universe()).isEmpty()
-                || ipsOn.value(fx->universe()) == QSet<QString>{ ip })
-            && fits(fx->universe(), addr, n))
-            target = fx->universe();
-        /* Else a universe of its own: a free one first, then a new one. */
-        if (target == InputOutputMap::invalidUniverse())
-            target = freeUnis.isEmpty() ? nextNew++ : freeUnis.takeFirst();
 
-        if (!used.contains(target))
-            used[target] = QBitArray(UNI_SIZE);
-        mark(used[target], addr, n);
-        ipsOn[target].insert(ip);
-        forIp.insert(ip, target);
+        QHash<QString, quint32> forIp;                  // decided in this run
+        QSet<quint32> newly;
+        foreach (Fixture *fx, todo)
+        {
+            if (refused.contains(fx->id()))
+                continue;
+            const QString ip = fx->ipAddress().trimmed();
+            const quint32 n = fx->channels();
+            const quint32 addr = fx->address();
+            quint32 target = InputOutputMap::invalidUniverse();
 
-        Assignment a;
-        a.fixtureId = fx->id();
-        a.universe = target;
-        a.address = addr;
-        a.newUniverse = target >= universesBefore;
-        assignments << a;
+            /* The universe already sent to its IP, carrying only fixtures at it. */
+            QList<quint32> sentThere;
+            if (forIp.contains(ip))
+                sentThere << forIp.value(ip);
+            for (quint32 u = 0; u < universesBefore; u++)
+                if (!sentThere.contains(u) && !otherOn.contains(u) && outputSentTo(io, u, ip)
+                    && (ipsOnNow.value(u).isEmpty() || ipsOnNow.value(u) == QSet<QString>{ ip }))
+                    sentThere << u;
+            foreach (quint32 u, sentThere)
+            {
+                if (fits(u, addr, n))
+                {
+                    target = u;
+                    break;
+                }
+            }
+            /* Its own universe, when everything else on it is at its IP -- a
+               plot node that carries it too included: only the output is
+               re-aimed, and re-aiming it would cut a node at another address. */
+            const QSet<QString> nodeIps = nodeIpsOn.value(fx->universe());
+            if (target == InputOutputMap::invalidUniverse() && fx->isPatched()
+                && !otherOn.contains(fx->universe()) && !forIp.values().contains(fx->universe())
+                && (ipsOnNow.value(fx->universe()).isEmpty()
+                    || ipsOnNow.value(fx->universe()) == QSet<QString>{ ip })
+                && (nodeIps.isEmpty() || nodeIps == QSet<QString>{ ip })
+                && fits(fx->universe(), addr, n))
+                target = fx->universe();
+            /* Else a universe of its own: a free one first, then a new one. */
+            const bool fresh = target == InputOutputMap::invalidUniverse();
+            if (fresh)
+                target = freeNow.isEmpty() ? nextNew : freeNow.first();
+
+            /* Whether an output can be sent to it there, before anything moves:
+               with none (the cable is out, the device is on a routed subnet, its
+               address is no device's), it stays where it is and is said why. */
+            const NodeOutputPlan plan = fixtureOutputPlan(target, ip, fx->name());
+            if (plan.what != NodeOutputSets)
+            {
+                if (plan.what == NodeOutputNoInterface)
+                    refusedWhy.insert(fx->id(),
+                                      QStringLiteral("%1 stays where it is: no network card here is on %2's "
+                                                     "network. Plug in the show network, or set the output in "
+                                                     "Connections ▸ Devices (a device on a routed subnet, off "
+                                                     "this computer's own networks, is not reached "
+                                                     "automatically)").arg(fx->name(), ip));
+                else
+                    refusedWhy.insert(fx->id(), QStringLiteral("%1 stays where it is: %2").arg(fx->name(), plan.problem));
+                newly.insert(fx->id());
+                if (fx->isPatched())
+                {
+                    // Its channels stay taken.
+                    if (!taken.contains(fx->universe()))
+                        taken[fx->universe()] = QBitArray(UNI_SIZE);
+                    mark(taken[fx->universe()], fx->address(), fx->channels());
+                    ipsOnNow[fx->universe()].insert(ip);
+                }
+                continue;
+            }
+            if (fresh)
+            {
+                if (freeNow.isEmpty())
+                    nextNew++;
+                else
+                    freeNow.removeFirst();
+            }
+
+            if (!taken.contains(target))
+                taken[target] = QBitArray(UNI_SIZE);
+            mark(taken[target], addr, n);
+            ipsOnNow[target].insert(ip);
+            forIp.insert(ip, target);
+
+            Assignment a;
+            a.fixtureId = fx->id();
+            a.universe = target;
+            a.address = addr;
+            a.newUniverse = target >= universesBefore;
+            assignments << a;
+        }
+        if (newly.isEmpty())
+            break;
+        refused.unite(newly);
     }
+    if (problems != NULL)
+    {
+        foreach (Fixture *fx, todo)
+        {
+            if (refused.contains(fx->id()))
+                *problems << refusedWhy.value(fx->id());
+        }
+    }
+    if (assignments.isEmpty())
+        return 0;                               // none can be sent to: nothing moved
 
     // What the change touches, as it is now.
     QList<quint32> touched;
@@ -2056,10 +2704,15 @@ int PatchPlanner::routeNetwork(const QList<quint32> &fixtureIds, QStringList *pr
     patchBefore->capture(touched, QString());
 
     // Off where they are, so apply() patches each and aims its universe.
+    QSet<quint32> moved;
+    foreach (const Assignment &a, assignments)
+        moved.insert(a.fixtureId);
     QHash<quint32, QPair<quint32, quint32> > was;
     QList<quint32> unpatched;
     foreach (Fixture *fx, todo)
     {
+        if (!moved.contains(fx->id()))
+            continue;                           // stays where it is (said above)
         if (fx->isPatched())
         {
             was.insert(fx->id(), qMakePair(fx->universe(), fx->address()));

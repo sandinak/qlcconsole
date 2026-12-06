@@ -22,6 +22,7 @@
 #include <QDebug>
 
 #include "networkroute.h"
+#include "unicastline.h"
 
 namespace
 {
@@ -71,14 +72,8 @@ namespace
 
 bool NetworkRoute::isTunnelInterface(const QString &name, bool pointToPoint, bool ppp)
 {
-    if (pointToPoint || ppp)
-        return true;
-    static const char *prefixes[] = { "utun", "ppp", "ipsec", "tun", "tap" };
-    const QString lower = name.toLower();
-    for (const char *prefix : prefixes)
-        if (lower.startsWith(QLatin1String(prefix)))
-            return true;
-    return false;
+    // The network plugins' rule (wg too), so the two never disagree.
+    return UnicastLine::isTunnelInterface(name, pointToPoint, ppp);
 }
 
 QList<NetworkRoute::LocalAddress> NetworkRoute::localAddresses()

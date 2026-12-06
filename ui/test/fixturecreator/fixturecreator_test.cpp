@@ -47,6 +47,7 @@
 #undef private
 #include "fixturecreator.h"
 #include "iopluginstub.h"
+#include "networktopology.h"
 #include "ioplugincache.h"
 #include "patchplanner.h"
 #include "outputpatch.h"
@@ -846,9 +847,11 @@ void FixtureCreator_Test::wledShotsForReview()
 
 namespace
 {
-/* Test devices sit on loopback addresses: nothing leaves this computer
-   (and the stub sends nothing anyway). */
-const char *const NetIp = "127.0.0.50";
+/* Test devices sit on TEST-NET-1 (192.0.2.0/24, RFC 5737: never routed),
+   on the stub's second interface -- a network fixture's universe opens
+   only on the interface whose network holds its IP, and never for
+   loopback; the stub sends nothing anyway. */
+const char *const NetIp = "192.0.2.50";
 
 void pickNetwork(AddFixture *dlg, const QString &ip, int address = 0)
 {
@@ -888,6 +891,8 @@ IOPluginStub *FixtureCreator_Test::networkShow(const QString &plugin)
         return nullptr;
     stub->m_nameOverride = plugin;
     stub->m_devices.clear();
+    // Line 0 on the office's network, line 1 on the devices'.
+    stub->m_lineSubnets = QStringList() << "172.18.2.2/24" << "192.0.2.2/24";
 
     InputOutputMap *io = m_doc->inputOutputMap();
     io->setOutputPatch(0, plugin, QString(), 0);
@@ -972,6 +977,132 @@ void FixtureCreator_Test::anArtNetFixtureTheUniverseReachesStaysPut()
     QCOMPARE(int(m_doc->inputOutputMap()->universesCount()), universes);
 }
 
+void FixtureCreator_Test::aNetworkFixtureNothingCanReachIsNotMoved()
+{
+    /* Third review, SHOULD 2: it used to be moved onto a universe of its
+       own with no output at all. Office Bar's universe goes to
+       172.18.2.10; these sit on it, at addresses of their own. */
+    QVERIFY(networkShow("ArtNet") != nullptr);
+    InputOutputMap *io = m_doc->inputOutputMap();
+    const quint32 universes = io->universesCount();
+    QList<Fixture *> made;
+    for (const QString &ip : { QString("198.51.100.7"), QString("127.0.0.9") })
+    {
+        Fixture *fx = new Fixture(m_doc);
+        fx->setName("Fence " + ip);
+        fx->setChannels(3);
+        fx->setUniverse(0);
+        fx->setAddress(100 + 10 * quint32(made.size()));
+        fx->setConnection(Fixture::Network);
+        fx->setIPAddress(ip);
+        QVERIFY(m_doc->addFixture(fx));
+        QCOMPARE(PatchPlanner::networkRoute(m_doc, fx), PatchPlanner::NetOtherIp);
+        made << fx;
+    }
+
+    PatchPlanner pp(m_doc);
+    QStringList problems;
+    std::function<void()> undo;
+    QCOMPARE(pp.routeNetwork({ made.at(0)->id(), made.at(1)->id() }, &problems, &undo), 0);
+    QVERIFY(!undo);
+    for (int i = 0; i < made.size(); i++)
+    {
+        QVERIFY(made.at(i)->isPatched());
+        QCOMPARE(made.at(i)->universe(), 0u);                       // not moved
+        QCOMPARE(made.at(i)->address(), 100u + 10u * quint32(i));
+    }
+    QCOMPARE(io->universesCount(), universes);                      // no universe opened
+    for (quint32 u = 1; u < io->universesCount(); u++)
+        QVERIFY(io->outputPatch(u) == nullptr || io->outputPatch(u)->pluginName().isEmpty());
+    QCOMPARE(io->outputPatch(0)->getPluginParameters().value("outputIP").toString(), QString("172.18.2.10"));
+    const QString all = problems.join("\n");
+    QVERIFY2(all.contains("Fence 198.51.100.7 stays where it is: no network card here is on 198.51.100.7's "
+                          "network. Plug in the show network, or set the output in Connections"),
+             qPrintable(all));
+    QVERIFY2(all.contains("routed subnet"), qPrintable(all));
+    QVERIFY2(all.contains("Fence 127.0.0.9 stays where it is:") && all.contains("loopback"), qPrintable(all));
+
+    // The dialog's own path does the same.
+    QCOMPARE(FixtureCreator::routeNetwork(nullptr, m_doc, { made.at(0)->id() }, false), 0);
+    QCOMPARE(made.at(0)->universe(), 0u);
+    QCOMPARE(io->universesCount(), universes);
+}
+
+/* A network fixture @p name at @p ip, patched on @p u at @p address. */
+static Fixture *netAt(Doc *doc, const QString &name, const QString &ip, quint32 u, quint32 address)
+{
+    Fixture *fx = new Fixture(doc);
+    fx->setName(name);
+    fx->setChannels(3);
+    fx->setUniverse(u);
+    fx->setAddress(address);
+    fx->setConnection(Fixture::Network);
+    fx->setIPAddress(ip);
+    return doc->addFixture(fx) ? fx : nullptr;
+}
+
+void FixtureCreator_Test::aUniverseAPlotNodeCarriesIsNotReaimed()
+{
+    /* Fourth review, SHOULD 1: universe 2 goes to a plot node at
+       192.0.2.60 and carries the fence too. Re-aiming it would cut the
+       node (Apply refuses it as Shared), so the fence used to be "put
+       right" in place and never routed. It gets a universe of its own. */
+    QVERIFY(networkShow("ArtNet") != nullptr);
+    InputOutputMap *io = m_doc->inputOutputMap();
+    QVERIFY(io->addUniverse());
+    QVERIFY(io->setOutputPatch(1, "ArtNet", QString(), 1));
+    io->outputPatch(1)->setPluginParameter("outputIP", "192.0.2.60");
+    NetworkNode node;
+    node.name = "Stage Node";
+    node.ipHint = "192.0.2.60";
+    NetworkPort port;
+    port.universe = 1;
+    node.ports << port;
+    m_doc->networkTopology()->nodes() << node;
+    Fixture *fence = netAt(m_doc, "Fence", NetIp, 1, 100);
+    QVERIFY(fence != nullptr);
+    QCOMPARE(PatchPlanner::networkRoute(m_doc, fence), PatchPlanner::NetOtherIp);
+
+    PatchPlanner pp(m_doc);
+    QStringList problems;
+    std::function<void()> undo;
+    QCOMPARE(pp.routeNetwork({ fence->id() }, &problems, &undo), 1);
+    QVERIFY(fence->universe() != 1u);
+    QCOMPARE(fence->address(), 100u);
+    QCOMPARE(PatchPlanner::networkRoute(m_doc, fence), PatchPlanner::NetRouted);
+    QCOMPARE(io->outputPatch(1)->getPluginParameters().value("outputIP").toString(), QString("192.0.2.60"));
+}
+
+void FixtureCreator_Test::aFixtureThatStaysKeepsItsChannels()
+{
+    /* Fourth review, SHOULD 2: universe 2 goes to the fence's IP and
+       carries an unreachable fixture at 100. The fence, listed first, was
+       planned onto 100 there; the unreachable one then stayed on 100 too,
+       the overlap was refused, and nothing was routed. Now the fence goes
+       elsewhere and the other one keeps its channels. */
+    QVERIFY(networkShow("ArtNet") != nullptr);
+    InputOutputMap *io = m_doc->inputOutputMap();
+    QVERIFY(io->addUniverse());
+    QVERIFY(io->addUniverse());
+    QVERIFY(io->setOutputPatch(1, "ArtNet", QString(), 1));
+    io->outputPatch(1)->setPluginParameter("outputIP", QString(NetIp));
+    Fixture *away = netAt(m_doc, "Away", "198.51.100.7", 1, 100);
+    Fixture *fence = netAt(m_doc, "Fence", NetIp, 2, 100);
+    QVERIFY(away != nullptr && fence != nullptr);
+    QCOMPARE(PatchPlanner::networkRoute(m_doc, fence), PatchPlanner::NetNoOutput);
+
+    PatchPlanner pp(m_doc);
+    QStringList problems;
+    QCOMPARE(pp.routeNetwork({ fence->id(), away->id() }, &problems), 1);
+    QCOMPARE(away->universe(), 1u);                     // stays where it is
+    QCOMPARE(away->address(), 100u);
+    QVERIFY(fence->universe() != 1u);
+    QCOMPARE(fence->address(), 100u);
+    QCOMPARE(PatchPlanner::networkRoute(m_doc, fence), PatchPlanner::NetRouted);
+    QCOMPARE(problems.size(), 1);
+    QVERIFY2(problems.first().startsWith("Away stays where it is"), qPrintable(problems.join("\n")));
+}
+
 void FixtureCreator_Test::addingANetworkFixtureElsewhereIsOneUndo()
 {
     QVERIFY(networkShow("ArtNet") != nullptr);
@@ -1045,7 +1176,7 @@ void FixtureCreator_Test::aNetworkFixtureOnTheWrongUniverseIsAFindingWithAFix()
     ShowStatus::Entry found = findingFor("network.route");
     QCOMPARE(found.severity, ShowStatus::Warning);
     QCOMPARE(found.items, QStringList({ "Fence is on U01-Office, which is sent to 172.18.2.10, "
-                                        "not to its IP 127.0.0.50" }));
+                                        "not to its IP 192.0.2.50" }));
     QCOMPARE(found.itemData, QVariantList() << fid);
 
     // A universe with no output at all says so too.
@@ -1053,7 +1184,7 @@ void FixtureCreator_Test::aNetworkFixtureOnTheWrongUniverseIsAFindingWithAFix()
     QVERIFY(m_doc->patchFixtures({ Doc::FixturePatch{ fid, 1, 100 } }));
     AppUtil::updateFixtureReadiness(m_doc);
     QCOMPARE(findingFor("network.route").items,
-             QStringList({ "Fence is on Universe 2, which has no output: nothing reaches 127.0.0.50" }));
+             QStringList({ "Fence is on Universe 2, which has no output: nothing reaches 192.0.2.50" }));
     QVERIFY(m_doc->patchFixtures({ Doc::FixturePatch{ fid, 0, 100 } }));
 
     // The footer's fix (App's action calls this helper): a universe sent to
@@ -1124,17 +1255,17 @@ void FixtureCreator_Test::anArtNetFixtureIsSentOnThePortItsNodeListensTo()
     QVERIFY(stub != nullptr);
     QLCIOPlugin::Device node;
     node.name = "OLA Probe";
-    node.address = "127.0.0.218";
+    node.address = "192.0.2.218";
     node.portUniverses << 15;
     stub->m_devices << node;
 
-    driveAddDialog([](AddFixture *dlg) { pickNetwork(dlg, "127.0.0.218", 1); });
+    driveAddDialog([](AddFixture *dlg) { pickNetwork(dlg, "192.0.2.218", 1); });
     const QList<quint32> made = FixtureCreator::addFromDialog(nullptr, m_doc, false, 0, nullptr);
     QCOMPARE(made.size(), 1);
     Fixture *fx = m_doc->fixture(made.first());
     OutputPatch *op = m_doc->inputOutputMap()->outputPatch(fx->universe());
     QVERIFY(op != nullptr);
-    QCOMPARE(op->getPluginParameters().value("outputIP").toString(), QString("127.0.0.218"));
+    QCOMPARE(op->getPluginParameters().value("outputIP").toString(), QString("192.0.2.218"));
     QCOMPARE(op->getPluginParameters().value("outputUni").toUInt(), 15u);
     AppUtil::updateFixtureReadiness(m_doc);
     QVERIFY(findingFor("artnet.ports").key.isEmpty());

@@ -25,6 +25,7 @@
 #include <QList>
 #include <QPair>
 #include <QMap>
+#include <QSet>
 #include <QByteArray>
 #include <QAtomicInt>
 #include <QRecursiveMutex>
@@ -217,6 +218,20 @@ public:
     QStringList m_lineNames;
     /** When set, name() returns this (e.g. "ArtNet", to load real show XML). */
     QString m_nameOverride;
+    /** Per output line, its interface's "address/prefix" ("10.0.0.2/24"),
+     *  as a network plugin's: lineForUnicast() finds the narrowest one
+     *  holding an address, lineNetwork() gives it back. Empty: no subnets
+     *  (the default plugin's -1 / empty). */
+    QStringList m_lineSubnets;
+    /** Output lines that are a VPN or other tunnel: lineForUnicast() never
+     *  takes one, as the real plugins' (UnicastLine::narrowestLine()). */
+    QSet<int> m_tunnelLines;
+
+    /** @reimp from m_lineSubnets */
+    int lineForUnicast(const QString &identity, int preferred = -1) const override;
+    /** @reimp from m_lineSubnets */
+    QString lineNetwork(quint32 line) const override
+    { return m_lineSubnets.value(int(line)); }
     /** Per input line, the (channel, value) pairs openInput() sends at once,
      *  as a MIDI box dumps where its faders sit when its port opens. */
     QMap<quint32, QList<QPair<quint32, uchar>>> m_dumpOnOpen;

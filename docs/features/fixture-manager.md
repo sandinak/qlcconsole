@@ -150,8 +150,48 @@ opens on a proposal, which you review and edit before anything changes:
   It's only offered once nodes are placed on the plot (Lighting Studio).
   Everything else is packed into the first free channels, identical fixtures
   on contiguous addresses.
+- **A universe on a node's port goes out to that node.** When you Apply,
+  each universe that a node drawn on the plot carries, and that has no
+  output yet, is sent to the node's **IP address** (Add Network Node ▸ its
+  editor) as the node's protocol says: Art-Net unicast, or sACN unicast,
+  on the interface of this computer whose network holds that address.
+  That includes a universe whose fixtures don't move. The dialog's summary
+  says so before you press Apply, in the protocol's numbering (*Outputs
+  set: universe 2 → 10.0.0.7 (SL Node, Art-Net 0:0:1)*); for a node not
+  heard on the network yet it says which of the node's ports should listen
+  on that number. For a universe it can't send, it says why and *set it in
+  Connections ▸ Devices*: a node with no IP; an IP that isn't a plain IPv4
+  device address written as four numbers (not *10.0.7*, a name, or IPv6);
+  the broadcast or network address of the interface's network; no
+  interface here on the node's network; or a universe that two nodes on the
+  plot carry (it goes to neither: give it to one). It is unicast only,
+  never a broadcast and never a default: an output you set yourself is not
+  changed, and a USB or wireless node is set by hand. In **Operate** the
+  nodes get live values the moment you press Apply. **Undo** (⌘Z) takes
+  the outputs away with the patch. The result is an ordinary output in
+  **Connections ▸ Devices**, where you change it.
 - A **Network** fixture gets a universe of its own at its IP (unicast);
-  fixtures behind one IP share it.
+  fixtures behind one IP share it. Its universe goes out by the same rules
+  as a node's: to its IP, on the interface whose network holds it, and
+  only for a plain IPv4 device address. A fixture with no IP, or one no
+  interface here is on, gets no output (the summary says so: give it an IP
+  or set the output in **Connections ▸ Devices**). If a node on the plot
+  carries the same universe, the fixture's own IP wins and the summary
+  says the node is on it too; a network fixture with no IP on a node's
+  universe is reached through the node. A universe that already goes out
+  on Art-Net or sACN is re-aimed at the fixture only when nothing else
+  needs it: if it also feeds other fixtures or a node at another address,
+  it is left (*Universe 1 also feeds 2 other fixtures: not re-aimed*);
+  give the fixture its own universe. It is also left when its interface is
+  down (the cable is out) or is a VPN.
+- **Adding a network fixture** (Add Fixture, Connection: Network) puts it
+  on a universe sent to its IP. If no output can be set there, it **stays
+  where it is** and you are told why, for example *No network card here
+  is on 10.0.5.20's network. Plug in the show network, or set the output
+  in Connections ▸ Devices*. A device on a **routed subnet** (one this
+  computer reaches only through a router, not on any of its own networks)
+  is never reached automatically: set its output in **Connections ▸
+  Devices** yourself.
 - **"Place selected at universe / address … in order …"** puts the
   selected rows — or all of them — where you say, in one **addressing
   order**, the same every time: **by name** (numbers count as numbers, so

@@ -925,6 +925,44 @@ void PatchInventoryDialog::refreshConflicts()
     }
     QString summary = tr("%1 fixture(s) to patch or move, %2 new universe(s), %3 conflict(s).")
                           .arg(changes).arg(newUnis).arg(bad.size());
+    /* Where each universe goes when this is applied: out to a network
+       fixture's own IP or to its plot node (the plot's network is not
+       decoration), or nowhere yet and why, said here and not found in the
+       footer afterwards. Worked out as Apply does it, by the same call
+       (PatchPlanner::outputPlans()): what is said here is what is done. */
+    int outputsToSet = 0;
+    {
+        PatchPlanner pp(m_doc);
+        QList<PatchPlanner::Assignment> sound;
+        for (int r = 0; r < plan.size(); r++)
+            if (!bad.contains(r))
+                sound << plan.at(r);
+        QStringList sets, notes, nowhere;
+        const QList<PatchPlanner::NodeOutputPlan> outs = pp.outputPlans(sound);
+        for (const PatchPlanner::NodeOutputPlan &out : outs)
+        {
+            if (out.what == PatchPlanner::NodeOutputSets)
+            {
+                sets << tr("universe %1 → %2 (%3, %4)").arg(out.universe + 1).arg(out.ip, out.node, out.numbering);
+                if (!out.note.isEmpty())
+                    notes << out.note;
+            }
+            else if (!out.problem.isEmpty())
+                nowhere << out.problem;
+        }
+        outputsToSet = sets.size();
+        if (!sets.isEmpty())
+        {
+            summary += QStringLiteral("\n") + tr("Outputs set: %1.").arg(sets.join(QStringLiteral("; ")));
+            if (m_doc->mode() == Doc::Operate)
+                summary += QStringLiteral("\n") + tr("The show is in Operate: these nodes get live values the "
+                                                     "moment you press Apply.");
+        }
+        for (const QString &n : std::as_const(notes))
+            summary += QStringLiteral("\n") + n + QLatin1Char('.');
+        for (const QString &n : std::as_const(nowhere))
+            summary += QStringLiteral("\n") + n + QLatin1Char('.');
+    }
     // The venue's clashes with the show (docs/design/VENUES.md section 6), as they are now.
     if (venues->isActive())
     {
@@ -940,7 +978,8 @@ void PatchInventoryDialog::refreshConflicts()
         }
     }
     m_summary->setText(summary);
-    m_apply->setEnabled(bad.isEmpty() && changes > 0);
+    // Nothing to patch but an output to set is still something to Apply.
+    m_apply->setEnabled(bad.isEmpty() && (changes > 0 || outputsToSet > 0));
 }
 
 void PatchInventoryDialog::accept()
@@ -955,9 +994,25 @@ void PatchInventoryDialog::accept()
     PatchPlanner pp(m_doc);
     QStringList problems;
     const int done = pp.apply(currentPlan(), &problems);
-    if (done > 0 && mon != nullptr)
+    const int outputs = pp.nodeOutputsSet();
+    if (mon != nullptr && outputs > 0)
+    {
+        /* One step: every output it set or re-aimed goes back (one
+           PatchUndo), then the rig as it was -- one ⌘Z, as for the patch
+           alone. */
+        const std::function<void()> outputsUndo = pp.nodeOutputsUndo();
+        const bool rigChanged = mon->rigSnapshot() != before;
+        mon->pushUndoCallback([outputsUndo, before, rigChanged]() {
+            if (outputsUndo)
+                outputsUndo();
+            Monitor *m = Monitor::instance();
+            if (rigChanged && m != nullptr)
+                m->restoreRig(before);
+        });
+    }
+    else if (done > 0 && mon != nullptr)
         mon->pushRigUndo(before);
-    if (done == 0 && !problems.isEmpty())
+    if (done == 0 && outputs == 0 && !problems.isEmpty())
     {
         // Nothing changed: stay open, so the plan can be fixed and tried again.
         QMessageBox::warning(this, windowTitle(), problems.join("\n"));

@@ -533,6 +533,32 @@ public:
     { Q_UNUSED(identity) return -1; }
 
     /**
+     * The output line to unicast to device @p address on (the Patch
+     * planner's): the line whose interface's network holds it -- the
+     * narrowest when networks overlap -- and never a VPN or other tunnel.
+     * Not lineOnSameSubnet(), which decides where a saved show's lines go
+     * when it loads and keeps its own rule.
+     *
+     * When two lines' networks are equally narrow (Wi-Fi and Ethernet both
+     * on the show's /24), @p preferred wins the tie if it is one of them
+     * and not a tunnel; else the first listed does.
+     *
+     * Returns -1 if this plugin has no concept of subnets (the default) or
+     * nothing here matches.
+     */
+    virtual int lineForUnicast(const QString &address, int preferred = -1) const
+    { Q_UNUSED(address) Q_UNUSED(preferred) return -1; }
+
+    /**
+     * The address and prefix length of output @p line's interface, as
+     * "a.b.c.d/p" ("10.0.0.2/24"), so a caller can tell that network's own
+     * and broadcast addresses from a device's. Empty when this plugin has
+     * no concept of subnets (the default) or there is no such line.
+     */
+    virtual QString lineNetwork(quint32 line) const
+    { Q_UNUSED(line) return QString(); }
+
+    /**
      * Sends one show-control message out of @p output, outside any universe
      * (a GO to QLab): the OSC plugin sends the ready OSC packet in @p message
      * to @p address:@p port from that line's socket; the MIDI plugin sends

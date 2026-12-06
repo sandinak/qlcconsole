@@ -21,6 +21,7 @@
 #include <QNetworkInterface>
 #include <QUdpSocket>
 
+#include "unicastline.h"
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
 #include "e131_test.h"
@@ -154,6 +155,40 @@ void E131_Test::pluginGroupsAProblemsUniverses()
     QCOMPARE(plugin.outputProblems(0, 1).count(), 1);
     QVERIFY(plugin.outputProblems(0, 7).isEmpty());
     QVERIFY(plugin.outputProblems(3, 0).isEmpty());
+
+    plugin.m_IOmapping.clear();
+}
+
+void E131_Test::lineForUnicastFindsTheNodesNetwork()
+{
+    E131Plugin plugin;
+    QNetworkAddressEntry wide, narrow;
+    wide.setIp(QHostAddress("10.0.0.2"));
+    wide.setPrefixLength(8);
+    narrow.setIp(QHostAddress("10.0.7.2"));
+    narrow.setPrefixLength(24);
+    E131IO a, b;
+    a.controller = NULL;
+    a.address = wide;
+    b.controller = NULL;
+    b.address = narrow;
+    plugin.m_IOmapping.clear();
+    plugin.m_IOmapping << a << b;
+
+    QCOMPARE(plugin.lineForUnicast("10.0.7.20"), 1);
+    QCOMPARE(plugin.lineForUnicast("10.1.2.3"), 0);
+    QCOMPARE(plugin.lineForUnicast("172.18.2.9"), -1);
+    QCOMPARE(plugin.lineForUnicast("not an address"), -1);
+    QCOMPARE(plugin.lineNetwork(1), QString("10.0.7.2/24"));
+    QCOMPARE(plugin.lineNetwork(5), QString());
+
+    /* A saved show loads as it always did (review of F5, SHOULD 1): E1.31
+       has no lineOnSameSubnet(), so a line saved on a network that is now
+       a WireGuard tunnel stays pending rather than sending sACN over it. */
+    QCOMPARE(plugin.lineOnSameSubnet("10.0.7.20"), -1);
+    QVERIFY(UnicastLine::isTunnelInterface("utun2", false));
+    QVERIFY(UnicastLine::isTunnelInterface("wg0", false));
+    QVERIFY(!UnicastLine::isTunnelInterface("en0", false));
 
     plugin.m_IOmapping.clear();
 }

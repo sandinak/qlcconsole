@@ -25,6 +25,7 @@
 #include <QHash>
 
 #include "artnetplugin.h"
+#include "unicastline.h"
 #include "artnetnodesetup.h"
 #include "configureartnet.h"
 
@@ -491,6 +492,9 @@ int ArtNetPlugin::lineOnSameSubnet(const QString &identity) const
     if (saved.isNull())
         return -1;   // not an address at all -- nothing to compare a subnet to
 
+    /* The first line whose network holds it, as since QLC+: a saved show
+       resolves its lines through this when it loads (lineForUnicast() is
+       the Patch planner's). */
     for (int line = 0; line < m_IOmapping.count(); line++)
     {
         const QNetworkAddressEntry &here = m_IOmapping.at(line).address;
@@ -499,6 +503,30 @@ int ArtNetPlugin::lineOnSameSubnet(const QString &identity) const
     }
 
     return -1;
+}
+
+int ArtNetPlugin::lineForUnicast(const QString &address, int preferred) const
+{
+    /* The narrowest network that holds it, never a tunnel (UnicastLine:
+       the rule Art-Net and E1.31 share). Not lineOnSameSubnet(): that one
+       decides where a saved show's lines go when it loads. */
+    QList<UnicastLine::Line> lines;
+    for (int line = 0; line < m_IOmapping.count(); line++)
+    {
+        const ArtNetIO &io = m_IOmapping.at(line);
+        lines << UnicastLine::lineOf(io.iface, io.address);
+    }
+    return UnicastLine::narrowestLine(lines, address, preferred);
+}
+
+QString ArtNetPlugin::lineNetwork(quint32 line) const
+{
+    if (line >= quint32(m_IOmapping.count()))
+        return QString();
+    const QNetworkAddressEntry &here = m_IOmapping.at(int(line)).address;
+    if (here.ip().isNull() || here.prefixLength() < 0)
+        return QString();
+    return QStringLiteral("%1/%2").arg(here.ip().toString()).arg(here.prefixLength());
 }
 
 QString ArtNetPlugin::lineDescription(quint32 line, bool output) const

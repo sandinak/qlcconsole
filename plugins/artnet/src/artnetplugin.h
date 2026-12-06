@@ -124,6 +124,13 @@ public:
         prefix length), used for probeTarget()'s own routing decision. */
     int lineOnSameSubnet(const QString &identity) const override;
 
+    /** @reimp the narrowest non-tunnel line whose network holds @p address
+        (UnicastLine::narrowestLine()) */
+    int lineForUnicast(const QString &address, int preferred = -1) const override;
+
+    /** @reimp the line's interface address and prefix length */
+    QString lineNetwork(quint32 line) const override;
+
     /** @reimp Any Art-Net node heard on a line: its IP can be set. */
     bool canConfigureDevice(const QString &address) const override;
 

@@ -27,6 +27,7 @@
 #include <future>
 #include <chrono>
 
+#include "unicastline.h"
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
 #include "artnet_test.h"
@@ -402,6 +403,126 @@ void ArtNet_Test::lineOnSameSubnetResolvesChangedAddress()
     QCOMPARE(plugin.lineOnSameSubnet("not an address"), -1);
 
     plugin.m_IOmapping.clear();
+}
+
+void ArtNet_Test::lineForUnicastPicksTheNarrowestNetwork()
+{
+    ArtNetPlugin plugin;
+    QNetworkAddressEntry wide, narrow;
+    wide.setIp(QHostAddress("10.0.0.2"));
+    wide.setPrefixLength(8);
+    narrow.setIp(QHostAddress("10.0.7.2"));
+    narrow.setPrefixLength(24);
+    ArtNetIO a, b;
+    a.controller = NULL;
+    a.address = wide;
+    b.controller = NULL;
+    b.address = narrow;
+    plugin.m_IOmapping.clear();
+    plugin.m_IOmapping << a << b;
+
+    QCOMPARE(plugin.lineForUnicast("10.0.7.9"), 1);     // the /24, though listed second
+    QCOMPARE(plugin.lineForUnicast("10.9.9.9"), 0);     // only the /8 holds it
+    QCOMPARE(plugin.lineForUnicast("192.168.1.9"), -1);
+    QCOMPARE(plugin.lineForUnicast("not an address"), -1);
+    QCOMPARE(plugin.lineNetwork(1), QString("10.0.7.2/24"));
+    QCOMPARE(plugin.lineNetwork(0), QString("10.0.0.2/8"));
+    QCOMPARE(plugin.lineNetwork(2), QString());
+
+    /* A saved show loads as it always did (review of F5, SHOULD 1):
+       lineOnSameSubnet() is still the first line holding the address. */
+    QCOMPARE(plugin.lineOnSameSubnet("10.0.7.9"), 0);
+    QCOMPARE(plugin.lineOnSameSubnet("10.9.9.9"), 0);
+
+    // Never through a VPN or other tunnel.
+    QVERIFY(UnicastLine::isTunnelInterface("utun3", false));
+    QVERIFY(UnicastLine::isTunnelInterface("wg0", false));
+    QVERIFY(UnicastLine::isTunnelInterface("ppp0", false));
+    QVERIFY(UnicastLine::isTunnelInterface("en7", true));
+    QVERIFY(!UnicastLine::isTunnelInterface("en0", false));
+    QVERIFY(!UnicastLine::isTunnelInterface(QString(), false));
+
+    plugin.m_IOmapping.clear();
+}
+
+void ArtNet_Test::lineForUnicastWiresTheInterfacesTunnelFlag()
+{
+    /* The plugin's own wiring (UnicastLine::lineOf()), not only the rule:
+       a line whose interface is a tunnel is never taken, though it is the
+       narrowest holding the address. Needs a real tunnel interface here
+       (macOS always has utun0); QNetworkInterface cannot be made up. */
+    QNetworkInterface tunnelIface;
+    foreach (const QNetworkInterface &iface, QNetworkInterface::allInterfaces())
+    {
+        if (UnicastLine::isTunnelInterface(iface.name(),
+                                           iface.flags().testFlag(QNetworkInterface::IsPointToPoint),
+                                           iface.type() == QNetworkInterface::Ppp))
+        {
+            tunnelIface = iface;
+            break;
+        }
+    }
+
+    ArtNetPlugin plugin;
+    QNetworkAddressEntry room, vpn, wifi;
+    room.setIp(QHostAddress("10.0.0.2"));
+    room.setPrefixLength(16);
+    vpn.setIp(QHostAddress("10.0.7.1"));
+    vpn.setPrefixLength(24);
+    wifi.setIp(QHostAddress("10.0.0.3"));
+    wifi.setPrefixLength(16);
+    ArtNetIO a, b, c;
+    a.controller = NULL;
+    a.address = room;
+    b.controller = NULL;
+    b.address = vpn;
+    c.controller = NULL;
+    c.address = wifi;
+    plugin.m_IOmapping.clear();
+    plugin.m_IOmapping << a << b << c;
+
+    // Equally narrow (Ethernet and Wi-Fi on one network): the preferred one.
+    QCOMPARE(plugin.lineForUnicast("10.0.3.9"), 0);
+    QCOMPARE(plugin.lineForUnicast("10.0.3.9", 2), 2);
+    QCOMPARE(plugin.lineForUnicast("10.0.3.9", 0), 0);
+    // A narrower line is not passed over for the preferred one.
+    QCOMPARE(plugin.lineForUnicast("10.0.7.9", 2), 1);
+
+    if (!tunnelIface.isValid())
+    {
+        plugin.m_IOmapping.clear();
+        QSKIP("no tunnel interface on this machine");
+    }
+    QVERIFY(UnicastLine::lineOf(tunnelIface, vpn).tunnel);
+    QVERIFY(!UnicastLine::lineOf(QNetworkInterface(), room).tunnel);
+    plugin.m_IOmapping[1].iface = tunnelIface;
+    QCOMPARE(plugin.lineForUnicast("10.0.7.9"), 0);     // the room's /16, not the VPN's /24
+    QCOMPARE(plugin.lineForUnicast("10.0.7.9", 1), 0);  // a tunnel is never preferred
+    plugin.m_IOmapping.clear();
+}
+
+void ArtNet_Test::lineForUnicastSkipsATunnel()
+{
+    /* The rule lineForUnicast() runs (UnicastLine::narrowestLine()), with a
+       VPN line that is the narrowest holding the address: the room's line
+       is taken, never the tunnel. Fails if the tunnel is not skipped. */
+    UnicastLine::Line room, vpn, other;
+    room.ip = QHostAddress("10.0.0.2");
+    room.prefix = 16;
+    vpn.ip = QHostAddress("10.0.7.1");
+    vpn.prefix = 24;
+    vpn.tunnel = true;
+    other.ip = QHostAddress("192.168.1.2");
+    other.prefix = 24;
+    const QList<UnicastLine::Line> lines = { room, vpn, other };
+
+    QCOMPARE(UnicastLine::narrowestLine(lines, "10.0.7.9"), 0);     // not the /24 VPN
+    QCOMPARE(UnicastLine::narrowestLine(lines, "192.168.1.9"), 2);
+    // Only a tunnel holds it: no line at all.
+    QCOMPARE(UnicastLine::narrowestLine({ vpn }, "10.0.7.9"), -1);
+    vpn.tunnel = false;
+    QCOMPARE(UnicastLine::narrowestLine({ room, vpn }, "10.0.7.9"), 1);
+    QCOMPARE(UnicastLine::narrowestLine(lines, "not an address"), -1);
 }
 
 /****************************************************************************

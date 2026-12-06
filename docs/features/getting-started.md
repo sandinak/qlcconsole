@@ -612,7 +612,10 @@ first steps as buttons: **Add to Inventory…**, **Add Truss…**,
    four step units — right-click one → **Patch Others Like This** so they're
    all addressed the same in their own universes.
    ([Patching](fixture-manager.md#patching-the-patch-dialog))
-7. **Wire the universes.** Connections ▸ Devices: select a universe and,
+7. **Wire the universes.** Patch has already sent each universe on a node
+   with an IP address to that node, on the interface on that node's
+   network (the Patch dialog's summary says which, and why any was left);
+   for the rest, in Connections ▸ Devices: select a universe and,
    in its settings beside the list, pick the protocol, the interface and
    the node's port. For a node not heard yet, right-click
    the interface ▸ **Add a Target on This Interface…**. Select a universe
