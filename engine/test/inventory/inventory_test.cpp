@@ -749,6 +749,8 @@ void Inventory_Test::applySkipsAFixtureDeletedSincePlanning()
 void Inventory_Test::applyPointsAnArtNetUniverseAtTheFixtureIp()
 {
     FakeNetPlugin *artnet = new FakeNetPlugin("ArtNet");
+    // eth0 is on the fence's network: a line whose network can't be told is not re-aimed.
+    artnet->m_subnets = QStringList() << "172.18.2.2/24";
     artnet->registerIn(g_doc);
     g_doc->inputOutputMap()->setOutputPatch(0, "ArtNet", "eth0", 0);
     Fixture *fence = makeStaged(g_doc, 3, "Fence 1", Fixture::Network, "172.18.2.41");
