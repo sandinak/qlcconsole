@@ -193,6 +193,12 @@ public:
      *  emits statusChanged(), and notice() when it is new, for the footer
      *  and Show Status. */
     QString crewPinAlert() const { return m_crewPinAlert; }
+    /** Said on the Crew tab while web access falls back to every network
+     *  (testingOnAllNetworks(): no show network nor usable crew network
+     *  here): then every
+     *  phone, on any network, gets every page, the console's too. Empty
+     *  otherwise. */
+    QString everyPhoneSentence() const;
     void setCrewPinAlert(const QString &text);
     /** Why no QR, in a few words for a QR's caption; empty when there is one
      *  to draw (or Automatic): "No QR: the crew network 10.20.0.0/24 is not

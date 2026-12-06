@@ -1154,6 +1154,15 @@ void DeskSetup_Test::thePhonesNetworkIsPickedOnTheCrewTab()
     apply->click();
     QVERIFY(web->crewNetwork().isEmpty());
     QVERIFY2(page->stationLink(house).startsWith(QStringLiteral("http://172.18.2.10:")), qPrintable(page->stationLink(house)));
+    const QString everyPhone = QStringLiteral("every phone on any network gets every page");
+    QVERIFY2(!page->statusLabel()->text().contains(everyPhone), qPrintable(page->statusLabel()->text()));
+    // Off the show network with no crew network: every network, for testing -- and every page to
+    // every phone, which the tab says (with the way to keep the crew's phones to their pages).
+    m_doc->inputOutputMap()->setRigNetworks({ QStringLiteral("192.0.2.0/24") });
+    QVERIFY(web->testingOnAllNetworks());
+    emit web->statusChanged();
+    QVERIFY2(page->statusLabel()->text().contains(everyPhone), qPrintable(page->statusLabel()->text()));
+    shootDialog(&dlg, QStringLiteral("crew-network-crew-everyphone"));
     dlg.close();
 }
 

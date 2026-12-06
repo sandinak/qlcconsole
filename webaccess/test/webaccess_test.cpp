@@ -1166,10 +1166,14 @@ void WebAccess_Test::aCrewNetworkIsSavedAsItsSubnetAndFoundHere()
     web->turnOnForPhones();
     QCOMPARE(web->bindHost(), QStringLiteral("0.0.0.0"));       // no show network: every network, testing
     QVERIFY(web->crewListenHost().isEmpty());
+    // ... and every phone gets every page then: the Crew tab says so.
+    QVERIFY2(web->everyPhoneSentence().contains(QStringLiteral("every phone on any network gets every page")),
+             qPrintable(web->everyPhoneSentence()));
     QVERIFY(!saveEngine(m_doc).contains("CrewNetwork"));
     m_doc->inputOutputMap()->setRigNetworks({ QStringLiteral("172.18.2.0/24") });
     QCOMPARE(web->bindHost(), QStringLiteral("172.18.2.17"));
     QCOMPARE(web->phoneBaseUrl(), QStringLiteral("http://172.18.2.17:9999"));
+    QVERIFY(web->everyPhoneSentence().isEmpty());
 
     // Picked: kept as the subnet, whatever address of it was given; a bad one changes nothing.
     web->setCrewNetwork(QStringLiteral("10.20.0.1/24"));
@@ -1193,6 +1197,7 @@ void WebAccess_Test::aCrewNetworkIsSavedAsItsSubnetAndFoundHere()
     QCOMPARE(web->bindHost(), QStringLiteral("10.20.0.1"));
     QVERIFY(web->crewListenHost().isEmpty());
     QVERIFY(!web->testingOnAllNetworks());
+    QVERIFY(web->everyPhoneSentence().isEmpty());              // the crew phones are kept to their pages
     // A crew network inside a show network (or equal to it) is a conflict too: its phones would be
     // show peers with every page (VC, /config, DMX) while the tabs said "phone pages only". Not used:
     // said in red, no QR, nothing listened on, no rule -- as when the show network sits inside it.
@@ -2104,6 +2109,24 @@ void WebAccess_Test::aPageFromTheCrewNetworkGetsThePhonePagesOnly()
     dropPage(phone);
     dropPage(board);
 
+    // A card is made known by the right PIN only: never by its address, and never in a show with no
+    // PIN (nothing to give), nor counted there.
+    {
+        WebAccess *srv = ctl.server();
+        const QHostAddress crewPhone(QStringLiteral("10.250.0.9"));
+        const QString card = QStringLiteral("show|7|card-token");
+        srv->m_spotterPinGate = CrewPinGate();       // the network's lockout above, over
+        const int known = 0;
+        QCOMPARE(srv->checkCrewPin(crewPhone, QString(), QStringLiteral("4321")), QStringLiteral("ok"));
+        QCOMPARE(srv->m_spotterPinGate.knownCount(), known);           // unpaired: not known
+        QVERIFY(m_doc->operateSettings()->setPin(QString()));
+        QCOMPARE(srv->checkCrewPin(crewPhone, card, QStringLiteral("0000")), QStringLiteral("ok"));
+        QCOMPARE(srv->m_spotterPinGate.knownCount(), known);           // no PIN: nobody made known
+        QVERIFY(m_doc->operateSettings()->setPin(QStringLiteral("4321")));
+        QCOMPARE(srv->checkCrewPin(crewPhone, card, QStringLiteral("4321")), QStringLiteral("ok"));
+        QCOMPARE(srv->m_spotterPinGate.knownCount(), known + 1);       // paired and right: known
+    }
+
     // Back to Automatic: no phone-only rule, and every network for testing (no show network here).
     ctl.setNetworkCheckInterval(50);
     QVERIFY(web->setCrewNetwork(QString()));
@@ -2116,6 +2139,7 @@ void WebAccess_Test::aPageFromTheCrewNetworkGetsThePhonePagesOnly()
 void WebAccess_Test::theCrewNetworksPinGateCountsAndDoubles()
 {
     const quint32 a = 0x0A140032, b = 0x0A140033, honest = 0x0A140034;
+    const QString card = QStringLiteral("show|3|token-of-spotter-3");
     int verified = 0;
     auto right = [&verified]() { ++verified; return true; };
     auto wrong = [&verified]() { ++verified; return false; };
@@ -2126,65 +2150,100 @@ void WebAccess_Test::theCrewNetworksPinGateCountsAndDoubles()
     // Never more than the Run page: five wrong, then 30 s; locked tries are not even checked.
     QCOMPARE(int(CrewPinGate::kTries), 5);
     QVERIFY(CrewPinGate::kLockoutMs >= 30000);
-    QCOMPARE(g.attempt(honest, t, right), CrewPinGate::Ok);      // a spotter who got in earlier
+    QCOMPARE(g.attempt(honest, card, t, right), CrewPinGate::Ok);      // a paired spotter who got in earlier
     for (int i = 0; i < 4; ++i)
-        QCOMPARE(g.attempt(a, t, wrong, &tripped), CrewPinGate::Bad);
+        QCOMPARE(g.attempt(a, QString(), t, wrong, &tripped), CrewPinGate::Bad);
     QVERIFY(!tripped);
-    QCOMPARE(g.attempt(a, t, wrong, &tripped), CrewPinGate::Locked);
-    QVERIFY(tripped);                                              // five on the network: the alert
+    QCOMPARE(g.attempt(a, QString(), t, wrong, &tripped), CrewPinGate::Locked);
+    QVERIFY(tripped);                                                  // five on the network: the alert
     QCOMPARE(g.networkLockedUntil(), t + 30000);
     verified = 0;
-    QCOMPARE(g.attempt(a, t + 1000, right), CrewPinGate::Locked);
-    // A new phone waits with the network; one that gave the right PIN before is heard.
-    QCOMPARE(g.attempt(b, t + 1000, right), CrewPinGate::Locked);
+    QCOMPARE(g.attempt(a, QString(), t + 1000, right), CrewPinGate::Locked);
+    // A new phone waits with the network; the spotter's card is heard, from any address.
+    QCOMPARE(g.attempt(b, QString(), t + 1000, right), CrewPinGate::Locked);
     QCOMPARE(verified, 0);
-    QCOMPARE(g.attempt(honest, t + 1000, right), CrewPinGate::Ok);
+    QCOMPARE(g.attempt(b, card, t + 1000, right), CrewPinGate::Ok);
+    QCOMPARE(verified, 1);
+    // The spotter's address without its card is nobody: a phone taking it over waits.
+    QCOMPARE(g.attempt(honest, QString(), t + 1000, right), CrewPinGate::Locked);
+    QCOMPARE(g.attempt(honest, QStringLiteral("show|3|a-guessed-token"), t + 1000, right), CrewPinGate::Locked);
     QCOMPARE(verified, 1);
 
     // After the lockout: five more wrong lock it again for twice as long (the phone and the network).
     t += 30000;
     for (int i = 0; i < 4; ++i)
-        QCOMPARE(g.attempt(a, t, wrong), CrewPinGate::Bad);
-    QCOMPARE(g.attempt(a, t, wrong, &tripped), CrewPinGate::Locked);
+        QCOMPARE(g.attempt(a, QString(), t, wrong), CrewPinGate::Bad);
+    QCOMPARE(g.attempt(a, QString(), t, wrong, &tripped), CrewPinGate::Locked);
     QVERIFY(tripped);
     QCOMPARE(g.networkLockedUntil(), t + 60000);
-    QCOMPARE(g.attempt(a, t + 59999, right), CrewPinGate::Locked);
+    QCOMPARE(g.attempt(a, QString(), t + 59999, right), CrewPinGate::Locked);
     QCOMPARE(CrewPinGate::lockout(2), qint64(120000));
     QCOMPARE(CrewPinGate::lockout(30), qint64(CrewPinGate::kMaxLockoutMs));
+    // A known card's wrong tries still count for the network: the alert fires.
+    {
+        CrewPinGate k;
+        QCOMPARE(k.attempt(honest, card, 0, right), CrewPinGate::Ok);
+        for (int i = 0; i < 4; ++i)
+            k.attempt(quint32(200 + i), card, 1000, wrong, &tripped);
+        QVERIFY(!tripped);
+        k.attempt(204, card, 1000, wrong, &tripped);
+        QVERIFY(tripped);
+    }
     // Over an hour, at most kTries guesses per lockout: far under the old 20 a minute.
     {
         CrewPinGate h;
         int guesses = 0;
         for (qint64 now = 0; now < 3600 * 1000; now += 1000)
             for (quint32 p = 1; p <= 10; ++p)                      // ten phones guessing every second
-                h.attempt(p, now, [&guesses]() { ++guesses; return false; });
+                h.attempt(p, QString(), now, [&guesses]() { ++guesses; return false; });
         QVERIFY2(guesses < 60, qPrintable(QString::number(guesses)));
     }
+    // Slow guessing from ever new addresses (4 a minute: never 5 in a minute) trips on the total and
+    // escalates: the operator is told, and a day of it gets a fraction of the 5,760 it would.
+    {
+        CrewPinGate slow;
+        int guesses = 0, trips = 0;
+        quint32 addr = 0x0A150000;
+        for (qint64 now = 0; now < 24LL * 3600 * 1000; now += 15000)
+        {
+            bool tr = false;
+            slow.attempt(++addr, QString(), now, [&guesses]() { ++guesses; return false; }, &tr);
+            trips += tr ? 1 : 0;
+        }
+        QVERIFY2(trips > 0, "slow guessing never tripped");
+        QVERIFY2(guesses < 5760 / 3, qPrintable(QString::number(guesses)));
+    }
 
-    // A right PIN clears its phone's count and the network's.
+    // A right PIN clears its own phone's count only: the network's wrong ones still add up.
     t += 60000;
     for (int i = 0; i < 4; ++i)
-        QCOMPARE(g.attempt(b, t, wrong), CrewPinGate::Bad);
-    QCOMPARE(g.attempt(b, t, right), CrewPinGate::Ok);
-    QCOMPARE(g.attempt(b, t, wrong, &tripped), CrewPinGate::Bad);   // counted afresh
-    QVERIFY(!tripped);
+        QCOMPARE(g.attempt(b, QString(), t, wrong), CrewPinGate::Bad);
+    QCOMPARE(g.attempt(b, QString(), t, right), CrewPinGate::Ok);
+    QCOMPARE(g.attempt(b, QString(), t, wrong, &tripped), CrewPinGate::Locked);   // the network's fifth
+    QVERIFY(tripped);
+    QCOMPARE(g.attempt(b, card, t, wrong), CrewPinGate::Bad);   // b's own count started afresh: 2nd
 
-    // Wrong ones far apart never add up on the network; quiet, the levels and entries lapse.
-    CrewPinGate slow;
+    // Wrong ones far apart never add up as a burst; quiet, the levels and entries lapse.
+    CrewPinGate spread;
     for (int i = 0; i < 12; ++i)
     {
-        QCOMPARE(slow.attempt(quint32(100 + i), qint64(i) * CrewPinGate::kWindowMs, wrong, &tripped),
+        QCOMPARE(spread.attempt(quint32(100 + i), QString(), qint64(i) * CrewPinGate::kWindowMs, wrong, &tripped),
                  CrewPinGate::Bad);
         QVERIFY(!tripped);
     }
-    QCOMPARE(slow.peerCount(), 10);           // ten minutes' worth: the two oldest lapsed
-    const qint64 later = t + 60000 + CrewPinGate::kForgetMs;
-    QCOMPARE(g.attempt(a, later, wrong), CrewPinGate::Bad);
+    QCOMPARE(spread.peerCount(), 10);         // ten minutes' worth: the two oldest lapsed
+    const qint64 later = g.networkLockedUntil() + CrewPinGate::kForgetMs;
+    QCOMPARE(g.attempt(a, QString(), later, wrong), CrewPinGate::Bad);
     QCOMPARE(g.peerCount(), 1);               // b and honest gone, a counted afresh
     for (int i = 0; i < 3; ++i)
-        g.attempt(a, later, wrong);
-    QCOMPARE(g.attempt(a, later, wrong), CrewPinGate::Locked);
+        g.attempt(a, QString(), later, wrong);
+    QCOMPARE(g.attempt(a, QString(), later, wrong), CrewPinGate::Locked);
     QCOMPARE(g.networkLockedUntil(), later + 30000);   // back to the first lockout's length
+    // A card is known for a show's length, then lapses.
+    QCOMPARE(g.knownCount(), 1);
+    QCOMPARE(g.attempt(honest, card, later + 1000, right), CrewPinGate::Ok);
+    g.attempt(a, QString(), later + 1000 + CrewPinGate::kKnownMs, wrong);
+    QCOMPARE(g.knownCount(), 0);
 }
 
 void WebAccess_Test::theCrewAddressIsListenedOnBesideTheShowNetworks()

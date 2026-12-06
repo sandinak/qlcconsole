@@ -69,6 +69,10 @@ public:
     /** @p client gave the crew PIN, checked elsewhere (the crew network's
      *  own count, WebAccess): unlocked, as unlock() does on a right one */
     void setUnlocked(const void *client);
+    /** The card @p client is paired by now ("show|id|token"), empty when
+     *  none: what makes a phone known to the crew network's PIN count
+     *  (CrewPinGate), never its address. */
+    QString pairingKey(const void *client) const;
     enum { kMaxTries = 5, kLockoutMs = 30000 };
 
     enum Result { Done, BadPair, NoStation, NeedPin, NoCall };

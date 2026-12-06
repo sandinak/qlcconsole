@@ -38,6 +38,7 @@
 namespace
 {
 const char *kRed = "color: #c62828; font-weight: bold;";
+const char *kAmber = "color: #b26a00; font-weight: bold;";
 }
 
 CrewSettingsPage::CrewSettingsPage(Doc *doc, QWidget *parent)
@@ -510,6 +511,10 @@ void CrewSettingsPage::refreshStatus()
     {
         webOn = true;
         lines << tr("Web access: on. %1").arg(web->reachSentence().toHtmlEscaped());
+        const QString everyPhone = web->everyPhoneSentence();
+        if (!everyPhone.isEmpty())
+            lines << QStringLiteral("<span style=\"%1\">%2</span>")
+                         .arg(QString::fromLatin1(kAmber), everyPhone.toHtmlEscaped());
     }
     lines << (hasPin() ? tr("Crew PIN: set; a phone asks for it before it shows any call. It is the crew's own: "
                             "it unlocks nothing else.")

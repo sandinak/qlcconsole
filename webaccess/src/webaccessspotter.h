@@ -95,6 +95,10 @@ public:
 
     /** @p client gave the show's PIN (QLC+RUN|pin): it may hold. */
     void setUnlocked(const void *client);
+    /** The card @p client is paired by now ("show|id|token"), empty when
+     *  none: what makes a phone known to the crew network's PIN count
+     *  (CrewPinGate), never its address. */
+    QString pairingKey(const void *client) const;
 
     enum Result { Done, NoSpotter, HeldElsewhere, NeedsRelease, NeedPin, NothingToArm, BadPair };
     /** @p client scans a spotter's QR: spotter @p id with their @p token

@@ -732,3 +732,11 @@ QByteArray WebAccessSpotter::stateJson(const void *client) const
     o[QStringLiteral("say")] = say;
     return QJsonDocument(o).toJson(QJsonDocument::Compact);
 }
+
+QString WebAccessSpotter::pairingKey(const void *client) const
+{
+    const auto it = m_pairOf.constFind(client);
+    if (it == m_pairOf.constEnd() || it->token.isEmpty())
+        return QString();
+    return it->showId + QLatin1Char('|') + QString::number(it->id) + QLatin1Char('|') + it->token;
+}

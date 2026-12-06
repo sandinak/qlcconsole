@@ -782,14 +782,17 @@ void WebAccess::crewPinTripped(qint64 untilMs)
     m_crewPinAlertEnd->start(int(qMax<qint64>(0, untilMs - now)));
 }
 
-QString WebAccess::checkCrewPin(const QHostAddress &peer, const QString &pin)
+QString WebAccess::checkCrewPin(const QHostAddress &peer, const QString &pairing, const QString &pin)
 {
     bool ok = false;
     const quint32 who = peer.toIPv4Address(&ok);
     const ShowOperate *op = m_doc->operateSettings();
+    // No show PIN: nothing to guess, and nobody made known by "giving" it (as the Run page: ok).
+    if (op == nullptr || !op->hasPin())
+        return QStringLiteral("ok");
     bool tripped = false;
-    const CrewPinGate::Answer a = m_spotterPinGate.attempt(ok ? who : 0, crewPinNow(), [op, &pin]() {
-        return op != nullptr && op->checkPin(pin);
+    const CrewPinGate::Answer a = m_spotterPinGate.attempt(ok ? who : 0, pairing, crewPinNow(), [op, &pin]() {
+        return op->checkPin(pin);
     }, &tripped);
     if (tripped)
         crewPinTripped(m_spotterPinGate.networkLockedUntil());
@@ -1092,7 +1095,7 @@ void WebAccess::handleSpotterCommand(QHttpConnection *conn, WebAccessUser *user,
         }
         /* From the crew network: its own count of wrong tries, a phone's and the network's, so a crew
            phone can neither lock the console's PIN for the operator nor try more than a few. */
-        const QString answer = checkCrewPin(conn->peerAddress(), pin);
+        const QString answer = checkCrewPin(conn->peerAddress(), m_spotter->pairingKey(conn), pin);
         if (answer == QLatin1String("ok"))
             m_spotter->setUnlocked(conn);
         conn->webSocketWrite(QStringLiteral("RUN|pin|") + answer);
@@ -1193,10 +1196,16 @@ void WebAccess::handleCrewCommand(QHttpConnection *conn, WebAccessUser *user, co
             const quint32 who = conn->peerAddress().toIPv4Address(&ok);
             const QString pin = cmdList.value(2);
             const CrewCalls *calls = m_doc->crewCalls();
+            if (calls == nullptr || !calls->hasPin())
+            {
+                // No crew PIN: nothing to try, nothing counted (the page says to set one).
+                conn->webSocketWrite(QStringLiteral("CREW|pin|bad"));
+                return;
+            }
             bool tripped = false;
-            const CrewPinGate::Answer a = m_crewPinGate.attempt(ok ? who : 0, crewPinNow(), [calls, &pin]() {
-                return calls != nullptr && calls->checkPin(pin);
-            }, &tripped);
+            const CrewPinGate::Answer a = m_crewPinGate.attempt(ok ? who : 0, m_crew->pairingKey(conn), crewPinNow(),
+                                                                [calls, &pin]() { return calls->checkPin(pin); },
+                                                                &tripped);
             if (tripped)
                 crewPinTripped(m_crewPinGate.networkLockedUntil());
             if (a == CrewPinGate::Ok)

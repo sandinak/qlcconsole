@@ -1155,6 +1155,10 @@ computer is on it, else every network. Pick the crew network and **Apply**:
   now starts on the crew network's address alone, for the phone pages;
   the console's own pages are then for this computer only. It never
   opens to every network for the crew;
+- with **Automatic** and this computer not on the show network, web
+  access answers on every network for testing, and then every phone gets
+  every page, the console's too: the Crew tab says so in amber. Pick a
+  phones' network to keep the crew's phones to their pages;
 - a network that overlaps the show network (10.0.0.0/8 around a rig on
   10.1.2.0/24) cannot be picked: every console page from it would become
   a phone page. The picker greys it, and if the show network grows into
@@ -1165,11 +1169,13 @@ computer is on it, else every network. Pick the crew network and **Apply**:
   console's and the show network's, so it never locks the operator or the
   crew phones on the show network out. Five wrong from one phone lock that
   phone out for 30 seconds; five wrong from the crew network within a
-  minute make new phones there wait 30 seconds. Each lockout doubles the
-  next (up to 16 minutes), and a quiet ten minutes resets them. A phone
-  that has given the right PIN before is still heard while the network
-  waits, and a phone already let in stays in: no lockout takes a
-  spotter's hold, arm or **KILL** away. When the crew
+  minute, or more than twenty within ten minutes (slow guessing from many
+  addresses), make new phones there wait 30 seconds. Each lockout doubles
+  the next (up to 16 minutes), and a quiet ten minutes resets them. A
+  phone paired by its card (the spotter's or station's QR) that has given
+  the right PIN during the show is still heard while the network waits --
+  known by its card, never by its address -- and a phone already let in
+  stays in: no lockout takes a spotter's hold, arm or **KILL** away. When the crew
   network locks, the footer and Show Status say *Wrong PINs from the crew
   network* until it ends: if it is not your crew, change the PIN.
 

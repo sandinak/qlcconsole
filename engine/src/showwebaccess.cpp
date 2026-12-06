@@ -521,6 +521,15 @@ void ShowWebAccess::checkCrewNetwork()
     emit statusChanged();
 }
 
+QString ShowWebAccess::everyPhoneSentence() const
+{
+    // Falling back to every network means no crew network is in use here (bindHost() would be on it).
+    if (!testingOnAllNetworks())
+        return QString();
+    return tr("Until this computer is on the show network, every phone on any network gets every page, the "
+              "console's too. Pick a phones' network above to keep the crew's phones to their pages.");
+}
+
 void ShowWebAccess::setCrewPinAlert(const QString &text)
 {
     if (text == m_crewPinAlert)
