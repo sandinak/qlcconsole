@@ -50,6 +50,9 @@ public:
      *  I/O error. */
     bool savePreset(const Preset &p);
 
+    /** Also read the presets in @p dir (a test's own folder). */
+    void addDirectory(const QDir &dir) { scanDir(dir); }
+
     /** Display names of all discovered presets (sorted). */
     QStringList presetNames() const;
 

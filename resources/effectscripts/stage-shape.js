@@ -26,12 +26,12 @@
   Parameters
   ──────────
   shape     – Circle / Triangle / Square / Pentagon / Hexagon / Star / Line
-  size      – shape radius in metres
+  size      – shape radius, in centimetres (shown in Settings > Units)
   rotation  – static rotation of the shape (degrees)
   spin      – animate it: closed shapes chase beams around the outline, the Line
               spins like a propeller (revolutions/sec, +/- for direction)
   plane     – Floor (flat on the deck) or Wall (stood up, facing downstage)
-  height    – lift the shape off the target along the plane (metres)
+  height    – lift the shape off the target along the plane, in centimetres
 */
 
 (function () {
@@ -44,7 +44,7 @@
     effect.notes        = "Position-only: centres on the scene's Target (Aim) "
                         + "look and aims each head at its own point on the shape's "
                         + "outline. Colour and dimmer stay with the scene's looks. "
-                        + "Pick the shape and size (metres); 'plane' lays it flat "
+                        + "Pick the shape and size; 'plane' lays it flat "
                         + "on the deck or stands it up facing the audience; 'spin' "
                         + "walks the beams around the figure. Add an Aim look to "
                         + "the scene (the shape centre) and place fixtures in the "
@@ -60,16 +60,16 @@
         { name: "shape",    description: "Shape",
           defaultValue: 0,
           values: ["Circle", "Triangle", "Square", "Pentagon", "Hexagon", "Star", "Line"] },
-        { name: "size",     description: "Shape radius (metres)",
-          min: 0.2, max: 15.0, defaultValue: 2.0 },
+        { name: "size",     description: "Shape radius", unit: "cm",
+          min: 20, max: 1500, defaultValue: 200 },
         { name: "rotation", description: "Static rotation (degrees)",
           min: 0.0, max: 360.0, defaultValue: 0.0 },
         { name: "spin",     description: "Spin (revolutions/sec, +/- for direction)",
           min: -2.0, max: 2.0, defaultValue: 0.0 },
         { name: "plane",    description: "Orientation",
           defaultValue: 0, values: ["Floor", "Wall"] },
-        { name: "height",   label: "Height", description: "Lift off the target along the plane (metres)",
-          min: -5.0, max: 10.0, defaultValue: 0.0 }
+        { name: "height",   label: "Height", description: "Lift off the target along the plane", unit: "cm",
+          min: -500, max: 1000, defaultValue: 0 }
     ];
 
     // --- Outline geometry, in a unit shape (extent ~1), centred on origin ------
@@ -142,11 +142,15 @@
     effect.tick = function (fixtures, inputs, palettes, params, state) {
         var t        = inputs._time || 0;
         var shapeIdx = params.shape    !== undefined ? Math.round(params.shape)    : 0;
-        var size     = params.size     !== undefined ? params.size                 : 2.0;
+        // Centimetres (the unit Settings > Units shows). A show saved before
+        // that kept metres, 0.2 to 15: nothing in the new range (20 to 1500)
+        // is that small, so a smaller value is read as metres.
+        var size     = params.size     !== undefined ? params.size                 : 200;
+        size = (size < 20 ? size : size / 100.0);
         var rotation = params.rotation !== undefined ? params.rotation             : 0.0;
         var spin     = params.spin     !== undefined ? params.spin                 : 0.0;
         var wall     = (params.plane   !== undefined ? Math.round(params.plane) : 0) === 1;
-        var height   = params.height   !== undefined ? params.height               : 0.0;
+        var height   = (params.height  !== undefined ? params.height               : 0.0) / 100.0;
 
         var verts  = vertsForShape(shapeIdx);
         var cum    = verts ? cumulative(verts) : null;

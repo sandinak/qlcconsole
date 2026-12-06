@@ -33,6 +33,7 @@
 #include "effectscriptrunner.h"
 #include "effectscriptcache.h"
 #include "effectbrowser.h"
+#include <QCoreApplication>
 #include "shrinkablebar.h"
 #include "effectorigin.h"
 #include "effectscript.h"
@@ -331,6 +332,76 @@ private:
     EffectBrowser *m_browser;
 };
 
+/* What a person is after, by the words they use (UX eval F7): the chips
+   above the list, and the words the search treats as the same thing. A
+   query that is one of a group's words (or the start of one, three letters
+   or more) finds every effect whose name, line or generator has any of its
+   words -- "breathe" finds the pulses, "circle" finds Orbit and Stage Shape,
+   "sky" finds the sun, the moon and the aurora. */
+struct IntentDef
+{
+    const char *name;
+    const char *use;
+    QStringList words;
+};
+
+static const QList<IntentDef> &intents()
+{
+    static const QList<IntentDef> all = {
+        { QT_TRANSLATE_NOOP("EffectBrowser", "Fire"), QT_TRANSLATE_NOOP("EffectBrowser", "Use when: flames, embers, a burning set"),
+          { "fire", "flame", "flames", "ember", "embers", "blaze", "fireworks", "firelight" } },
+        { QT_TRANSLATE_NOOP("EffectBrowser", "Candle"), QT_TRANSLATE_NOOP("EffectBrowser", "Use when: a candle or lantern that flickers"),
+          { "candle", "candles", "flicker", "lantern", "taper" } },
+        { QT_TRANSLATE_NOOP("EffectBrowser", "Breathe"), QT_TRANSLATE_NOOP("EffectBrowser", "Use when: a slow swell and fade, ambient or standby"),
+          { "breathe", "breath", "breathing", "pulse", "glow", "swell", "standby", "ambient" } },
+        { QT_TRANSLATE_NOOP("EffectBrowser", "Chase"), QT_TRANSLATE_NOOP("EffectBrowser", "Use when: a light that runs along the fixtures"),
+          { "chase", "chaser", "runner", "follow the leader", "wave" } },
+        { QT_TRANSLATE_NOOP("EffectBrowser", "Strobe"), QT_TRANSLATE_NOOP("EffectBrowser", "Use when: hard flashes"),
+          { "strobe", "flash", "flashes", "blink", "stagger" } },
+        { QT_TRANSLATE_NOOP("EffectBrowser", "Circle"), QT_TRANSLATE_NOOP("EffectBrowser", "Use when: beams trace a circle or a shape on stage"),
+          { "circle", "circles", "orbit", "stage shape" } },
+        { QT_TRANSLATE_NOOP("EffectBrowser", "Sweep"), QT_TRANSLATE_NOOP("EffectBrowser", "Use when: a beam or colour wipes across the stage"),
+          { "sweep", "wipe", "meteor", "wand", "scan" } },
+        { QT_TRANSLATE_NOOP("EffectBrowser", "Sky"), QT_TRANSLATE_NOOP("EffectBrowser", "Use when: the sun, the moon, a sunset, clouds, the aurora"),
+          { "sky", "sun", "sunset", "sunrise", "moon", "aurora", "cloud", "clouds", "dawn", "dusk", "twinkle", "stars" } },
+    };
+    return all;
+}
+
+/** Whether any of @a words starts a word in @a text. */
+static bool hasWord(const QString &text, const QStringList &words)
+{
+    for (const QString &w : words)
+    {
+        int at = 0;
+        while ((at = text.indexOf(w, at, Qt::CaseInsensitive)) >= 0)
+        {
+            if (at == 0 || !text.at(at - 1).isLetterOrNumber())
+                return true;
+            ++at;
+        }
+    }
+    return false;
+}
+
+/** The words that mean what @a query means: its intent group's, else none. */
+static QStringList synonymsOf(const QString &query)
+{
+    const QString q = query.trimmed().toLower();
+    if (q.isEmpty())
+        return QStringList();
+    QStringList out;
+    for (const IntentDef &d : intents())
+    {
+        bool hit = q == QString::fromUtf8(d.name).toLower();
+        for (const QString &w : d.words)
+            hit = hit || w == q || (q.length() >= 3 && w.startsWith(q));
+        if (hit)
+            out << d.words;
+    }
+    return out;
+}
+
 QString EffectBrowser::Entry::key() const
 {
     return QString::number(kind) + QLatin1Char(':') + name;
@@ -349,6 +420,37 @@ EffectBrowser::EffectBrowser(Doc *doc, QComboBox *source, QWidget *parent)
     m_search->setPlaceholderText(tr("Search effects…"));
     m_search->setClearButtonEnabled(true);
     v->addWidget(m_search);
+
+    // Intent chips (Fire, Candle, Breathe...): one click filters the list to
+    // what is meant, whatever the tab; click it again to let go.
+    {
+        QWidget *chipRow = new QWidget(this);
+        chipRow->setObjectName(QStringLiteral("effectIntentRow"));
+        QHBoxLayout *chips = new QHBoxLayout(chipRow);
+        chips->setContentsMargins(0, 0, 0, 0);
+        chips->setSpacing(2);
+        for (const IntentDef &d : intents())
+        {
+            QToolButton *b = new QToolButton(chipRow);
+            b->setObjectName(QStringLiteral("effectIntent") + QString::fromUtf8(d.name));
+            b->setText(QCoreApplication::translate("EffectBrowser", d.name));
+            b->setToolTip(QCoreApplication::translate("EffectBrowser", d.use));
+            b->setCheckable(true);
+            b->setAutoRaise(true);
+            connect(b, &QToolButton::clicked, this, [this, b](bool on) {
+                for (QToolButton *o : m_intentChips)
+                    if (o != b)
+                        o->setChecked(false);
+                m_intent = on ? b->property("intent").toString() : QString();
+                refill();
+            });
+            b->setProperty("intent", QString::fromUtf8(d.name));
+            m_intentChips << b;
+            chips->addWidget(b);
+        }
+        chips->addStretch(1);
+        v->addWidget(new ShrinkableBar(chipRow, this));
+    }
 
     /* Where effects came from: the ones that come with qlcconsole, the ones
        saved on this computer, the show's own. The row is a ShrinkableBar:
@@ -564,6 +666,8 @@ void EffectBrowser::reload()
             }
             e.fit = EffectFit::fit(need, m_targets);
         }
+        if (e.isPreset)
+            e.generator = lastScriptLabel;
         e.sortName = e.isPreset ? lastScriptLabel + QChar(1) + e.label : e.label;
         m_entries << e;
     }
@@ -645,17 +749,25 @@ void EffectBrowser::refill()
     auto originOk = [&](const Entry &e) { return !byOrigin || originOn[qBound(0, e.origin, 2)]; };
 
     QList<int> shown;
-    if (!q.isEmpty() || byOrigin)
+    const QStringList like = synonymsOf(q);
+    QStringList wanted;                     // the chip's words
+    if (!m_intent.isEmpty())
+        wanted = synonymsOf(m_intent);
+    if (!q.isEmpty() || byOrigin || !wanted.isEmpty())
     {
-        // Searching (or a where-from filter) looks everywhere, whatever tab is open.
+        // Searching (or a where-from or intent filter) looks everywhere,
+        // whatever tab is open.
         for (int i = 0; i < m_entries.size(); ++i)
         {
             const Entry &e = m_entries.at(i);
             if (!originOk(e) || !listed(e))
                 continue;
-            if (q.isEmpty() || e.label.contains(q, Qt::CaseInsensitive)
-                || e.description.contains(q, Qt::CaseInsensitive)
-                || e.category.contains(q, Qt::CaseInsensitive) || e.basedOn.contains(q, Qt::CaseInsensitive))
+            // What it is called and says; a preset also by its generator.
+            const QString text = e.label + QLatin1Char(' ') + e.description + QLatin1Char(' ') + e.category
+                                 + QLatin1Char(' ') + e.basedOn + QLatin1Char(' ') + e.generator;
+            if (!wanted.isEmpty() && !hasWord(text, wanted))
+                continue;
+            if (q.isEmpty() || text.contains(q, Qt::CaseInsensitive) || hasWord(text, like))
                 shown << i;
         }
     }
@@ -679,7 +791,7 @@ void EffectBrowser::refill()
     /* A to Z ("can we put the sets in alpha order?"), numbers as numbers --
        Pulse 2 before Pulse 10 -- and a preset right under its effect. Recent
        stays in the order it was used. */
-    if (!recentTab || !q.isEmpty() || byOrigin)
+    if (!recentTab || !q.isEmpty() || byOrigin || !wanted.isEmpty())
     {
         std::stable_sort(shown.begin(), shown.end(), [this](int a, int b) {
             return naturalCompare(m_entries.at(a).sortName, m_entries.at(b).sortName) < 0;

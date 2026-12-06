@@ -1,0 +1,7 @@
+{
+  "name": "Candle Glow (slow)",
+  "script": "amber-pulse",
+  "category": "Color",
+  "description": "Very slow amber breath — a slow amber glow, not a flicker (for a flicker use Candle Flicker)",
+  "params": { "rate": 0.3, "spread": 30, "waveform": 0, "minA": 60, "maxA": 200 }
+}

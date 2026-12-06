@@ -71,6 +71,14 @@ public:
     /** Where effects came from: Built-in, Mine, This show (EffectOrigin::Kind
      *  order). None checked lists them all; checking some lists only those,
      *  from every tab, as a search does. */
+    /** The intent chip named @a name ("Fire"), for tests; null if none. */
+    QToolButton *intentChip(const QString &name) const
+    {
+        for (QToolButton *b : m_intentChips)
+            if (b->property("intent").toString() == name)
+                return b;
+        return nullptr;
+    }
     QToolButton *originFilter(int kind) const { return m_origin[qBound(0, kind, 2)]; }
 
     /** Most recently picked first; remembered between sessions. */
@@ -112,6 +120,7 @@ private:
         bool isPreset = false;
         int origin = 0;         ///< EffectOrigin::Kind
         QString basedOn;        ///< "based on Fire" (mine, this show)
+        QString generator;      ///< a preset's effect ("Dimmer Phaser"): searchable too
         QString diffTip;        ///< what differs from that, for the hover
         /** What it is listed by: its own label -- a preset, its generator's
          *  then its own, so it stays under the effect it came from. */
@@ -121,6 +130,8 @@ private:
     };
 
     bool m_pickWhileBrowsing = false;
+    QList<QToolButton *> m_intentChips;     ///< Fire, Candle, Breathe... above the list
+    QString m_intent;                       ///< the chip held down (its name), else empty
     EffectFit::Targets m_targets;
     QToolButton *m_showAll = nullptr;
     QLabel *m_fitNote = nullptr;

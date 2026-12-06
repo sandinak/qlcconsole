@@ -4,7 +4,7 @@ set(PRESET_FILES
     "Amber Chase.json"
     "Amber Fire.json"
     "Breathe.json"
-    "Candlelight.json"
+    "Candle Glow (slow).json"
     "Cool Wave.json"
     "Gobo Chase.json"
     "Gobo Spin.json"

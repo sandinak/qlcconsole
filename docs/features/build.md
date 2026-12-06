@@ -991,7 +991,15 @@ names the effect, with **Change Effect…** to open the browser again:
 - The window remembers where you put it.
 
 - A **Search effects…** box searches every category at once, whichever tab
-  is open.
+  is open. It finds what you mean as well as what an effect is called:
+  *breathe* finds the pulses and glows, *circle* finds Orbit and Stage
+  Shape as well as Circles, *sky* the sun, moon and aurora effects, *candle*
+  the flickers. A preset is also found by the effect it is made from
+  (*dimmer phaser* lists Breathe).
+- **Intent chips** above the list, **Fire · Candle · Breathe · Chase ·
+  Strobe · Circle · Sweep · Sky**, list every effect that fits the idea,
+  whichever tab is open; hover a chip for when to use it. One chip at a time:
+  click it again to let go. A chip and a search word work together.
 - **Built-in · Mine · This show** filter by where an effect came from
   ([Where an effect came from](effects.md#where-an-effect-came-from)).
   With none on, everything is listed; turn some on to list only those,
