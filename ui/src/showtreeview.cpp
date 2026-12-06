@@ -1383,10 +1383,7 @@ private:
     explicit TwoLines(QLabel *l) : QObject(l), m_label(l), m_full(l->text())
     {
         l->installEventFilter(this);
-        if (l->toolTip().isEmpty())
-            l->setToolTip(m_full);
-        else if (!m_full.isEmpty())
-            l->setToolTip(m_full + QLatin1Char('\n') + l->toolTip());
+        m_tip = l->toolTip();
         fit();
     }
 
@@ -1421,10 +1418,13 @@ private:
         const QString shown = lines.join(QLatin1Char(' '));
         if (shown != m_label->text())
             m_label->setText(shown);
+        // Cut: the tooltip has the whole title (then the row's own tip).
+        m_label->setToolTip(from < m_full.size() && lines.size() == 2
+                            ? (m_tip.isEmpty() ? m_full : m_full + QLatin1Char('\n') + m_tip) : m_tip);
     }
 
     QLabel *m_label;
-    QString m_full;
+    QString m_full, m_tip;
 };
 
 class DropHintLabel final : public QLabel
