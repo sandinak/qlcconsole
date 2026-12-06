@@ -13078,7 +13078,13 @@ void ShowTreeView_Test::aFireSpreadShowsItsColoursAndWhereItStarts()
     QCOMPARE(st->cue(c1)->layer(l1)->look(key)->own.count(), 2);
     QVERIFY(view.selectNode(l1, c1));
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);      // the last page's rows gone
-    QVERIFY(view.findChild<QPushButton *>(QString("stEffectBehind:%1").arg(key))->isEnabled());
+    QTRY_VERIFY(!rowFor(view.attributeRows(), "Front / Behind").contains("none"));
+    QTRY_VERIFY([&]() {
+        for (QPushButton *b : view.findChildren<QPushButton *>(QString("stEffectBehind:%1").arg(key)))
+            if (b->isEnabled() && b->property("colour").toString() == QString("#ff8000"))
+                return true;
+        return false;
+    }());
 
     // Starts from the mark: the layer aims there.
     QVERIFY(EffectRows::setStartsFrom(m_doc, c1, l1, Target(), mark->id()));
