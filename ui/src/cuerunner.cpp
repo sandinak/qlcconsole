@@ -522,6 +522,19 @@ int pixelSize(const QFont &f)
     return QFontInfo(f).pixelSize();
 }
 
+/* The Load box (cue number over Load): as wide as "Load 12.3.45" when there
+   is room, down to "Load" when there is not (a Run tab of 700 px with Linux's
+   wider fonts); the button cuts a long number in the middle. */
+class LoadBox : public QWidget
+{
+public:
+    explicit LoadBox(QWidget *parent) : QWidget(parent) {}
+    int wide = 0;
+    int narrow = 0;
+    QSize sizeHint() const override { return QSize(wide, QWidget::sizeHint().height()); }
+    QSize minimumSizeHint() const override { return QSize(narrow, QWidget::minimumSizeHint().height()); }
+};
+
 void setPixelSize(QWidget *w, int px, bool bold)
 {
     QFont f = w->font();
@@ -799,6 +812,10 @@ void CueRunner::buildFullLayout()
     m_header = new QLabel(this);
     m_header->setObjectName(QStringLiteral("crHeader"));
     m_header->setFont(hf);
+    // Never what widens the Run tab: the header's buttons come first (a
+    // 700-pixel Run tab with Linux's wider fonts); the full name is the tooltip.
+    m_header->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    m_header->setMinimumWidth(0);
     head->addWidget(m_header, 1);
     makeFollowBox();
     head->addWidget(m_followBox);
@@ -2029,7 +2046,7 @@ bool CueRunner::loadPicked()
 
 QWidget *CueRunner::makeLoadBox(const QFont &font)
 {
-    QWidget *box = new QWidget(this);
+    LoadBox *box = new LoadBox(this);
     box->setObjectName(QStringLiteral("crLoadBox"));
     QVBoxLayout *lv = new QVBoxLayout(box);
     lv->setContentsMargins(0, 0, 0, 0);
@@ -2054,8 +2071,12 @@ QWidget *CueRunner::makeLoadBox(const QFont &font)
     connect(m_loadCue, &QLineEdit::returnPressed, this, [this]() { loadPicked(); });
     connect(m_loadCue, &QLineEdit::textEdited, this, [this]() { sayLoad(QString()); });
     connect(m_loadCue, &QLineEdit::textChanged, this, &CueRunner::refreshLoadButton);
-    // As wide as "Load 12.3.45", whatever the cue numbers.
-    box->setFixedWidth(QFontMetrics(font).horizontalAdvance(tr("Load %1").arg(QStringLiteral("12.3.45"))) + 24);
+    // As wide as "Load 12.3.45", whatever the cue numbers, when there is room.
+    const QFontMetrics fm(font);
+    box->wide = fm.horizontalAdvance(tr("Load %1").arg(QStringLiteral("12.3.45"))) + 24;
+    box->narrow = qMin(box->wide, fm.horizontalAdvance(tr("Load")) + 24);
+    box->setMinimumWidth(box->narrow);
+    box->setMaximumWidth(box->wide);
     refreshLoadButton();
     return box;
 }
@@ -2429,6 +2450,7 @@ void CueRunner::updateStates()
             head = p != nullptr && l != nullptr ? QStringLiteral("%1 · %2").arg(p->name, l->name) : ch->name();
         }
         m_header->setText(head);
+        m_header->setToolTip(head);
         // The Run tab with no main cue list: why, and Upgrade.
         if (m_empty != nullptr)
         {
