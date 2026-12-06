@@ -3520,7 +3520,7 @@ void App::initMenuBar()
         connect(m_fileShowSettingsAction, &QAction::triggered, this, &App::openShowSettings);
         fileMenu->addAction(m_fileShowSettingsAction);
 
-        QAction *showDefs = new QAction(tr("Show &Definitions…"), this);
+        QAction *showDefs = new QAction(tr("Show &Fixture Definitions…"), this);
         showDefs->setObjectName(QStringLiteral("fileShowDefinitions"));
         showDefs->setToolTip(tr("The definitions and scripts this show carries, and how each "
                                 "compares with this computer's"));

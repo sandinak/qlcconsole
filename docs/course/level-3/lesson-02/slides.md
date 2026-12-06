@@ -37,7 +37,7 @@ teacher says. It can be turned into a deck as it is.*
 
 - Fixtures tab: Manufacturer, Model, Mode, Type, Definition.
 - Right-click → Fixture Setup ▸ Definition & Mode…; Edit Fixture Definition….
-- File → Show Definitions…: what the show carries.
+- File → Show Fixture Definitions…: what the show carries.
 
 ## 6. Your turn
 

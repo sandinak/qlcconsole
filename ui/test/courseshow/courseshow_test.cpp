@@ -2667,18 +2667,18 @@ void CourseShow_Test::lessonFixturesAndDefinitions()
         QVERIFY(tips.at(1).contains("[W]"));
     }
 
-    // The show carries its own definitions: File ▸ Show Definitions….
+    // The show carries its own definitions: File ▸ Show Fixture Definitions….
     {
         QAction *showDefs = m_app->findChild<QAction *>(QStringLiteral("fileShowDefinitions"));
         QVERIFY(showDefs != nullptr);
-        QCOMPARE(showDefs->text().remove('&'), QStringLiteral("Show Definitions…"));
+        QCOMPARE(showDefs->text().remove('&'), QStringLiteral("Show Fixture Definitions…"));
         ShowDifferencesDialog dlg(doc, nullptr, true);
         QStringList rows;
         for (QTreeWidgetItemIterator it(dlg.m_tree); *it; ++it)
             rows << (*it)->text(0);
-        qInfo().noquote() << "[3.2] Show Definitions:" << rows.join(" | ");
+        qInfo().noquote() << "[3.2] Show Fixture Definitions:" << rows.join(" | ");
         QVERIFY(rows.count() >= 5);
-        QCOMPARE(dlg.windowTitle(), QStringLiteral("Show Definitions"));
+        QCOMPARE(dlg.windowTitle(), QStringLiteral("Show Fixture Definitions"));
     }
     // Fixtures ▸ Fixture Editor…
     {

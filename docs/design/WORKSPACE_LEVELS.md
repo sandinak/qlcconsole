@@ -317,7 +317,7 @@ Standard (Q-L4):
 
 | Menu | Student | Standard (today) | Advanced |
 |---|---|---|---|
-| File | New, New from Template ▸, Open, Open Recent ▸, Save, Save As, Show Settings…, Settings, Quit; Fold: Import ▸, Collect for Transfer…, Show Definitions…, Upgrade This Show… | all 13 | same |
+| File | New, New from Template ▸, Open, Open Recent ▸, Save, Save As, Show Settings…, Settings, Quit; Fold: Import ▸, Collect for Transfer…, Show Fixture Definitions…, Upgrade This Show… | all 13 | same |
 | Edit | Undo, Redo, New | same | same |
 | View | Workspace ▸ (views, **levels**, Tabs & Features…), Rig Overview…, Quick Focus…, Venue…, Blind, Full Screen; Fold: Address Tool, DMX Monitor | all 8 | same |
 | Fixtures | one line: "Fixture tools are at Standard level…" | Fixture Editor…, Definition Updates…, Import, Export, Remap, Patch List, Channels Fade | same |
