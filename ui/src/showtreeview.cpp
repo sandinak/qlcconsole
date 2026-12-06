@@ -6786,13 +6786,17 @@ QWidget *ShowTreeView::effectRowControl(const EffectRows::Row &r, quint32 cueId,
                 QPixmap pm(16, 16);
                 pm.fill(colour);
                 b->setIcon(QIcon(pm));
-                b->setText(QStringLiteral("%1: %2").arg(name, c->name()));
+                // Elided: a long one-off name ("Purple · 2 Oohs Lanterns") made the page
+                // wider than its pane at 1024 px (UX-34); the tooltip has it whole.
+                b->setText(b->fontMetrics().elidedText(QStringLiteral("%1: %2").arg(name, c->name()),
+                                                       Qt::ElideMiddle, 170));
             }
             else
                 b->setText(QStringLiteral("+ ") + name);
             b->setProperty("colour", colour.isValid() ? colour.name() : QString());
             b->setEnabled(i == 0 || !r.palettes.isEmpty());
-            b->setToolTip(r.tip + (r.fromLayer ? QStringLiteral(" ")
+            b->setToolTip((c != nullptr ? QStringLiteral("%1: %2\n").arg(name, c->name()) : QString()) + r.tip
+                          + (r.fromLayer ? QStringLiteral(" ")
                                    + tr("These are the layer's Colour now: picking one gives the effect its own.")
                                    : QString()));
             connect(b, &QPushButton::clicked, this, [this, cueId, layerId, target, key, i, colour, name]() {

@@ -13234,7 +13234,11 @@ void ShowTreeView_Test::effectRowLiveShots()
             if (!fxRows.isEmpty())
                 for (QScrollArea *sa : view.findChildren<QScrollArea *>())
                     if (sa->widget() != nullptr && sa->widget()->isAncestorOf(fxRows.first()))
+                    {
                         sa->ensureWidgetVisible(fxRows.first(), 50, 10);
+                        // A long one-off name is elided, not a sideways scroll (UX-34).
+                        QVERIFY2(!sa->horizontalScrollBar()->isVisible(), qPrintable(shot.second + " scrolls sideways"));
+                    }
             QTest::qWait(50);
             QVERIFY(view.grab().save(QString("%1/%2-%3-%4x%5.png").arg(dir, tag, shot.second)
                                          .arg(sz.width()).arg(sz.height())));
