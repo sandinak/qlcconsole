@@ -6341,9 +6341,28 @@ QList<ConnectionsTree::OutputLegCells> ConnectionsTree::outputLegCells(Universe 
                 break;
             }
         if (legs.at(n).broadcast && anyUnicast)
-            legs[n].warnings << tr("A broadcast beside an output to a node: it reaches every node "
-                                   "on its network, not only that one. Right-click it: Remove "
-                                   "This Output, unless you mean it.");
+        {
+            /* On the same network as one of them: not supported (refused
+               when made; a show saved with both is left as it is, said). */
+            const ConnectionEditor::LegReach mine = ConnectionEditor::legReach(
+                m_doc, u, ConnectionEditor::LegPick(legs.at(n).pick), legs.at(n).index);
+            QString sameNet;
+            for (int m = 0; sameNet.isEmpty() && m < legs.count(); m++)
+                if (m != n && legs.at(m).unicast
+                        && ConnectionEditor::broadcastClash(mine, ConnectionEditor::legReach(
+                               m_doc, u, ConnectionEditor::LegPick(legs.at(m).pick),
+                               legs.at(m).index)).isEmpty() == false)
+                    sameNet = legs.at(m).ip;
+            if (sameNet.isEmpty() == false)
+                legs[n].warnings << tr("Not supported: a broadcast on %1 beside an output to %2 on "
+                                       "that network, which gets the same data twice. Right-click "
+                                       "the universe: Remove the Broadcast Output.")
+                                        .arg(mine.network, sameNet);
+            else
+                legs[n].warnings << tr("A broadcast beside an output to a node: it reaches every "
+                                       "node on its network, not only that one. Right-click it: "
+                                       "Remove This Output, unless you mean it.");
+        }
     }
     return legs;
 }

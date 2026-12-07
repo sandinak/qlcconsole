@@ -37,6 +37,7 @@
 #include <QSet>
 #include <QTimer>
 #include <climits>
+#include <QHostAddress>
 
 #include "connectioneditor.h"
 #include "inputprofileeditor.h"
@@ -50,6 +51,7 @@
 #include "inputoutputmap.h"
 #include "qlcioplugin.h"
 #include "outputpatch.h"
+#include "networkroute.h"
 #include "inputpatch.h"
 #include "controlmap.h"
 #include "surfacelayout.h"
@@ -1875,6 +1877,44 @@ bool ConnectionEditor::apply()
         return false;
     }
 
+    /* Never a broadcast and a unicast on the same network in one universe
+       (the user's rule, 053): the broadcast already reaches that node, which
+       would get every frame twice. Other networks are allowed (said with a
+       ⚠ in the list). Refused, nothing changed. */
+    if (doOutput && p != nullptr && kindOf(p) == KindTargets)
+    {
+        LegReach mine;
+        mine.plugin = plugin;
+        if (address.isEmpty())
+        {
+            mine.broadcast = true;
+            mine.network = NetworkRoute::networkForLine(p->outputs().value(int(line)));
+        }
+        else
+            mine.unicast = address;
+        const int editingPatch = m_origIndex >= 0 ? m_origIndex : m_pend.opIndex;
+        const int editingRecord = m_origIndex < 0 && m_pend.opIndex < 0 ? m_pend.offlineIndex : -1;
+        const QList<QPair<LegPick, int> > legs = outputLegs(u);
+        for (int n = 0; n < legs.count(); n++)
+        {
+            const bool record = legs.at(n).first == PickRecord;
+            if ((record && legs.at(n).second == editingRecord)
+                    || (record == false && legs.at(n).second == editingPatch))
+                continue;
+            /* PickAuto onto a universe with no output being edited replaces
+               the first (apply() below): that one is not beside it. */
+            if (record == false && editingPatch < 0 && editingRecord < 0
+                    && m_legPick != PickNew && legs.at(n).second == 0)
+                continue;
+            const QString clash = broadcastClash(mine, legReach(m_doc, u, legs.at(n).first, legs.at(n).second));
+            if (clash.isEmpty() == false)
+            {
+                m_error = clash;
+                return false;
+            }
+        }
+    }
+
     /* One output per interface per universe: the protocol keeps one
        destination for a universe on an interface (Art-Net's controller), so
        a second output there would re-aim the first and leave its node dark.
@@ -2279,6 +2319,68 @@ QString legBase(Universe *u, ConnectionEditor::LegPick pick, int index)
       << pp.value(QStringLiteral("universe")).toString();
     return v.join(QChar(0x1f));
 }
+}
+
+ConnectionEditor::LegReach ConnectionEditor::legReach(Doc *doc, Universe *u, LegPick pick, int index)
+{
+    LegReach r;
+    if (u == nullptr)
+        return r;
+    QMap<QString, QVariant> pp;
+    QLCIOPlugin *plugin = nullptr;
+    if (pick == PickRecord)
+    {
+        const QList<Universe::OfflinePatch> records = u->offlinePatches();
+        if (index < 0 || index >= records.count())
+            return r;
+        const Universe::OfflinePatch &rec = records.at(index);
+        r.plugin = rec.plugin;
+        plugin = doc != nullptr && doc->ioPluginCache() != nullptr
+                 ? doc->ioPluginCache()->plugin(rec.plugin) : nullptr;
+        pp = rec.params;
+        r.network = rec.network;
+    }
+    else
+    {
+        OutputPatch *op = index >= 0 && index < u->outputPatchesCount() ? u->outputPatch(index) : nullptr;
+        if (op == nullptr)
+            return r;
+        r.plugin = op->pluginName();
+        plugin = op->plugin();
+        pp = op->getPluginParameters();
+        r.network = op->isPending() ? op->pendingNetwork()
+                                    : NetworkRoute::networkForLine(op->outputName());
+    }
+    if (kindOf(plugin) != KindTargets)
+        return LegReach();
+    if (pp.contains(QStringLiteral("outputIP")))
+    {
+        r.unicast = pp.value(QStringLiteral("outputIP")).toString();
+        r.network.clear();
+    }
+    else
+        r.broadcast = true;
+    return r;
+}
+
+QString ConnectionEditor::broadcastClash(const LegReach &added, const LegReach &other)
+{
+    if (added.plugin.isEmpty() || added.plugin != other.plugin)
+        return QString();
+    auto inside = [](const QString &ip, const QString &network) {
+        const QPair<QHostAddress, int> net = QHostAddress::parseSubnet(network);
+        const QHostAddress a(ip);
+        return net.first.isNull() == false && a.isNull() == false && a.isInSubnet(net);
+    };
+    if (other.broadcast && added.unicast.isEmpty() == false && inside(added.unicast, other.network))
+        return tr("This universe already broadcasts on %1; a unicast output to %2 would get the "
+                  "same data twice. Remove the broadcast output, or send to another network.")
+                   .arg(other.network, added.unicast);
+    if (added.broadcast && other.unicast.isEmpty() == false && inside(other.unicast, added.network))
+        return tr("This universe already sends to %1, on %2; a broadcast there would send it the "
+                  "same data twice. Remove that output, or broadcast on another network.")
+                   .arg(other.unicast, added.network);
+    return QString();
 }
 
 QString ConnectionEditor::legIdentity(Universe *u, LegPick pick, int index)

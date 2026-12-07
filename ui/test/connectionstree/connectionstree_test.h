@@ -198,6 +198,7 @@ private slots:
     void removeThisOutputTakesOnlyThatOne();
     void removeOutputFindsItAgainAfterACommit();
     void removeOutputRefusesWhenItReconnected();
+    void broadcastAndUnicastNeverShareANetwork();
     void addAnotherOutputWaitsForSendTo();
     void duplicateOutputWarnsWithOneClickFix();
     void darkListsAlternateBySubtleShade();

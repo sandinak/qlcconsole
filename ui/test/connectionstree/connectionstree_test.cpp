@@ -4385,6 +4385,103 @@ void ConnectionsTree_Test::removeOutputRefusesWhenItReconnected()
     QVERIFY2(tree.noteText().contains("changed while the menu was open"), qPrintable(tree.noteText()));
 }
 
+/* The user's rule (053): one universe never broadcasts and unicasts on the
+   same network -- the broadcast already reaches that node, which would get
+   every frame twice. A broadcast added beside a unicast on its network, or
+   a unicast added into a broadcast's network, is refused with a note and
+   nothing changes; on different networks both are allowed (with the ⚠
+   check-this). A show saved with both is left as it is, its ⚠ saying it is
+   not supported, with the one-click fix. */
+void ConnectionsTree_Test::broadcastAndUnicastNeverShareANetwork()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "127.0.0.1" << "192.168.20.157" << "172.18.2.126";
+    auto reset = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const quint32 U3 = 2;
+    Universe *u = iom->universe(U3);
+    evoms(true);
+    Universe::OfflinePatch wifiUnicast = wifiBroadcastLeg();
+    wifiUnicast.params["outputIP"] = "192.168.20.50";
+    wifiUnicast.params["outputUni"] = "2";
+    iom->loadPatch(U3, wifiUnicast);
+    QVERIFY2(u->outputPatchesCount() == 1 && u->outputPatch(0)->output() == 1, qPrintable(legDump(u)));
+
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    tree.refresh();
+    QApplication::processEvents();
+    ConnectionEditor *pane = tree.m_connPane;
+    auto addAnother = [&]() {
+        pane->setUniverse(U3);      // whatever was typed and refused, gone
+        tree.refresh();
+        QApplication::processEvents();
+        contextMenuOn(tree, U3, "Add Another Output");
+        QCOMPARE(int(pane->legPick()), int(ConnectionEditor::PickNew));
+        pane->m_protocolCombo->setCurrentIndex(pane->m_protocolCombo->findData("ArtNet"));
+        QApplication::processEvents();
+    };
+
+    // A broadcast on wifi's network, beside the unicast to a node on it: refused.
+    addAnother();
+    pane->m_targetIP->setText("192.168.21.255");     // 192.168.20.0/23's broadcast
+    pane->updateInterface();
+    QVERIFY(pane->commitPending() == false);
+    QVERIFY2(pane->m_paneNote->text().contains("already sends to 192.168.20.50"),
+             qPrintable(pane->m_paneNote->text()));
+    QVERIFY2(u->outputPatchesCount() == 1 && u->offlinePatches().isEmpty(), qPrintable(legDump(u)));
+    QCOMPARE(u->outputPatch(0)->getPluginParameters().value("outputIP").toString(), QString("192.168.20.50"));
+
+    // The other way round: a broadcast on wifi, a unicast into its network refused.
+    pane->setUniverse(U3);
+    iom->setOutputPatch(U3, QString(), QString(), 0, false, 0);
+    iom->loadPatch(U3, wifiBroadcastLeg());
+    QVERIFY2(u->outputPatchesCount() == 1
+             && u->outputPatch(0)->getPluginParameters().contains("outputIP") == false, qPrintable(legDump(u)));
+    addAnother();
+    pane->m_targetIP->setText("192.168.20.60");
+    pane->updateInterface();
+    QVERIFY(pane->commitPending() == false);
+    QVERIFY2(pane->m_paneNote->text().contains("already broadcasts on 192.168.20.0/23"),
+             qPrintable(pane->m_paneNote->text()));
+    QVERIFY2(u->outputPatchesCount() == 1 && u->offlinePatches().isEmpty(), qPrintable(legDump(u)));
+
+    // Another network: allowed, said with the check-this ⚠ only.
+    addAnother();
+    pane->m_targetIP->setText("172.18.2.9");
+    pane->updateInterface();
+    QVERIFY2(pane->commitPending(), qPrintable(pane->m_paneNote->text()));
+    QVERIFY2(u->outputPatchesCount() == 2, qPrintable(legDump(u)));
+    tree.refresh();
+    QApplication::processEvents();
+    QTreeWidgetItem *r = universeRow(tree.m_tree, U3);
+    QCOMPARE(r->childCount(), 2);
+    QString tip = r->child(0)->toolTip(COL_OUTPUT);
+    QVERIFY2(tip.contains("A broadcast beside an output to a node") && tip.contains("Not supported") == false,
+             qPrintable(tip));
+
+    // A show saved with both on one network (a kept unicast to 192.168.20.50):
+    // left as it is, the ⚠ says not supported, the fix one click away.
+    Universe::OfflinePatch saved;
+    saved.tag = Universe::OutputPatchTag;
+    saved.plugin = "ArtNet";
+    saved.network = "192.168.20.0/23";
+    saved.params["outputIP"] = "192.168.20.50";
+    u->addOfflinePatch(saved);
+    tree.refresh();
+    QApplication::processEvents();
+    r = universeRow(tree.m_tree, U3);
+    QCOMPARE(r->childCount(), 3);
+    tip = r->child(0)->toolTip(COL_OUTPUT);
+    QVERIFY2(tip.contains("Not supported: a broadcast on 192.168.20.0/23 beside an output to 192.168.20.50"),
+             qPrintable(tip));
+    QVERIFY2(u->outputPatchesCount() == 2 && u->offlinePatches().count() == 1, qPrintable(legDump(u)));
+    const QStringList seen = contextMenuOn(tree, U3, QString());
+    QVERIFY2(seen.contains("Remove the Broadcast Output"), qPrintable(seen.join(" | ")));
+}
+
 /* Q452 A: an output the same as another (protocol, interface, destination,
    universe) is said on its row and the universe's, never removed by itself
    on load; Remove the Duplicate Output takes the second, in one click. */

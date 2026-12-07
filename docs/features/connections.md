@@ -53,13 +53,22 @@ output needs its own network interface: a node reached through the
 interface another output of the universe already sends from is refused
 ("This universe already sends from en0…"), because the protocol keeps one
 destination per universe on an interface and the first node would go dark.
+A universe never broadcasts and unicasts on the same network either: the
+broadcast already reaches that node, which would get every frame twice. A
+broadcast beside an output to a node on its network, or an output to a
+node inside a broadcast's network, is refused ("This universe already
+broadcasts on 192.168.20.0/23; a unicast output to 192.168.20.50 would get
+the same data twice…") and nothing changes. On different networks (a
+broadcast on the wifi, a node on the show network) both are allowed. A show
+saved with both on one network opens as it was saved; its broadcast says
+**Not supported** with a ⚠, and **Remove the Broadcast Output** fixes it.
 Two
 things are said with a ⚠ on the output and its universe, never fixed by
 themselves: an output **the same as another** (protocol, interface,
 destination and universe), with **Remove the Duplicate Output** on the
-universe's right-click, and **a broadcast beside an output to a node**
-(it reaches every node on its network, not only that one), with **Remove
-the Broadcast Output**. Same
+universe's right-click, and **a broadcast beside an output to a node** on
+another network (it reaches every node on its own network, not only that
+one), with **Remove the Broadcast Output**. Same
 right-click actions, renamed inline the same way. The choice
 is remembered. By universe, only the universes **in use** are listed — a
 fixture patched into it, an output or an input — with a line at the foot

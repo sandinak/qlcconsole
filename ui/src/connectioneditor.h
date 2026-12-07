@@ -111,6 +111,23 @@ public:
     /** The universe's outputs in the order Connections lists them (its
      *  patches, then its output records): each one's pick and index. */
     static QList<QPair<LegPick, int> > outputLegs(class Universe *u);
+    /** Where one output sends, for the broadcast-and-unicast rule: a
+     *  broadcast on a network ("192.168.20.0/23", the interface's, or a kept
+     *  one's saved network) or a unicast to an address; neither for
+     *  protocols without the two. */
+    struct LegReach
+    {
+        QString plugin;
+        bool broadcast = false;
+        QString network;        //!< the broadcast's
+        QString unicast;        //!< the node's address
+    };
+    static LegReach legReach(class Doc *doc, class Universe *u, LegPick pick, int index);
+    /** The two cannot both be outputs of one universe: one broadcasts on a
+     *  network and the other unicasts to a node on it (the node would get
+     *  the same data twice). Says so, with @p added the output being made
+     *  (empty when neither is new); empty when they can. */
+    static QString broadcastClash(const LegReach &added, const LegReach &other);
     /** Fill again from the patch, unless something typed is not made yet. */
     void reloadIfClean();
     /** Make what is typed but not made yet, now. False if it is refused
