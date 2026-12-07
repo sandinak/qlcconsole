@@ -409,9 +409,15 @@ void TimelineViewer_Test::pastItsEndThenALittleOn()
     v.setSource(QStringLiteral(TIMELINEVIEWER_CLIP));
     v.showFrameAt(5000);
     QVERIFY2(waitUntil([&]() { return v.framePosition() >= 2800; }, 8000),
-             qPrintable(QStringLiteral("frame at %1, %2 frames, state %3, status %4")
+             qPrintable(QStringLiteral("frame at %1, %2 frames, state %3, status %4; duration %5, position %6, "
+                                       "target %7, seekTo %8, lastSeek %9, ownPos %10, loaded %11, held %12, "
+                                       "creeping %13, retries %14, error '%15'")
                             .arg(v.framePosition()).arg(v.framesShown())
-                            .arg(int(v.m_player->playbackState())).arg(int(v.m_player->mediaStatus()))));
+                            .arg(int(v.m_player->playbackState())).arg(int(v.m_player->mediaStatus()))
+                            .arg(v.m_player->duration()).arg(v.m_player->position())
+                            .arg(v.m_target).arg(v.m_seekTo).arg(v.m_lastSeek).arg(v.m_ownPos)
+                            .arg(v.m_loaded).arg(v.m_held).arg(v.m_creeping).arg(v.m_seekRetries)
+                            .arg(v.m_player->errorString())));
     QCOMPARE(colourAt(v.frame()), QLatin1Char('B'));
     QVERIFY(waitUntil([&]() { return v.m_player->playbackState() != QMediaPlayer::PlayingState; }, 4000));
     // Back a little, then on a little: a new picture each time.
