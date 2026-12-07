@@ -23,6 +23,7 @@
 #include <QVariant>
 #include <QPair>
 #include <QList>
+#include <QStringList>
 
 #include <QWidget>
 
@@ -150,6 +151,7 @@ private:
     QString wledOutputText(class OutputPatch *op, quint32 universe) const;
     /** A By universe row's Output it cannot reach now: ⚠, red, and why. */
     static void markUnreachable(QTreeWidgetItem *item, const QStringList &reasons);
+    static void markWarning(QTreeWidgetItem *item, const QStringList &reasons);
 
     /** Patch an existing or new universe to this plugin line. */
     void patchUniverseTo(const QString &pluginName, quint32 line, bool output,
@@ -387,6 +389,32 @@ private:
     /** Fill a By universe row's patch columns (output, IP, U, mode, input,
      *  profile, feedback, passthrough) from @p universe as it is now. */
     void setUniverseColumns(class QTreeWidgetItem *item, class Universe *universe) const;
+    /** One of a universe's outputs as By universe shows it: its cells, why
+     *  it cannot be reached now, its warnings (a duplicate, a broadcast
+     *  beside an output to a node), and which output it is
+     *  (ConnectionEditor::setLeg()). */
+    struct OutputLegCells
+    {
+        QString out, ip, uni, uniDefault, mode, tip, key, plugin;
+        QString id;                 //!< ConnectionEditor::legIdentity()
+        QStringList trouble, warnings;
+        int pick = 0;               //!< ConnectionEditor::LegPick
+        int index = -1;
+        int duplicateOf = -1;       //!< the earlier output it repeats, or -1
+        bool broadcast = false, unicast = false;
+    };
+    QList<OutputLegCells> outputLegCells(class Universe *universe) const;
+    /** Remove the output of @p universe that @p identity names
+     *  (ConnectionEditor::legIdentity(): a live one closed, a kept one or its
+     *  record dropped), one step of Undo Patch Change. Found again after the
+     *  pane's edit is made, by what it is; gone or changed, nothing is
+     *  removed and the note says so. */
+    void removeOutputLeg(quint32 universe, const QString &identity);
+    /** The pane beside the list on a new output for @p universe: nothing
+     *  is sent until it is told where. */
+    void addAnotherOutput(quint32 universe);
+    /** Universes whose output rows were folded away by hand (By universe). */
+    QSet<quint32> m_foldedUniverses;
 
     /** The patch columns By universe can show, by key ("output", "ip", "u",
      *  "mode", "input", "profile", "feedback", "pt"). */

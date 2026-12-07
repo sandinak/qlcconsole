@@ -194,6 +194,15 @@ private slots:
     void deviceTreeNamesTheDestinationNotTheLocalIp();
     void offNetworkIpCommitsFromTheTreeCell();
     void aPatchOnAnAbsentInterfaceStillReadsAndEdits();
+    void eachOutputLegReadsItsOwnDestination();
+    void removeThisOutputTakesOnlyThatOne();
+    void removeOutputFindsItAgainAfterACommit();
+    void removeOutputRefusesWhenItReconnected();
+    void broadcastAndUnicastNeverShareANetwork();
+    void addAnotherOutputWaitsForSendTo();
+    void duplicateOutputWarnsWithOneClickFix();
+    void darkListsAlternateBySubtleShade();
+    void tooltipsReadAndStayUp();
     /** Review of a1164b8bc (independent): red on it */
     void aKeptLegIsLeftAsSavedByAnUnrelatedEdit();
     void aBroadcastKeptLegIsPatchedAgainOnlyOnAYes();
