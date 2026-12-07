@@ -67,6 +67,7 @@
 #include "controllerjobs.h"
 #include "connectionstree.h"
 #include "app.h"
+#include "apputil.h"
 #include "universeoutputview.h"
 #include "fixture.h"
 #include "testchannels.h"
@@ -4094,6 +4095,135 @@ void ConnectionsTree_Test::darkListsAlternateBySubtleShade()
             QVERIFY2(lum(px) < 0.05, qPrintable(QString("alternate row drawn %1 at %2x%3")
                                                    .arg(px.name()).arg(sz.width()).arg(sz.height())));
         }
+    }
+}
+
+/* evoms, 6208, dark: "the tooltip is too brief and hard to read". macOS's
+   own tooltip palette (Dark mode) is black text on a 25% white wash, and no
+   theme reached it; Qt hid a tooltip after about 10 s. Now: a solid panel
+   with text at 7:1 or better on every theme (the planted macOS one too),
+   lasting while it is pointed at -- a widget's and an item view's row's
+   alike, the text unchanged. Shots: Send To's tooltip before and after. */
+void ConnectionsTree_Test::tooltipsReadAndStayUp()
+{
+    auto lum = [](const QColor &c) {
+        auto lin = [](qreal v) { return v <= 0.03928 ? v / 12.92 : qPow((v + 0.055) / 1.055, 2.4); };
+        return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+    };
+    auto contrast = [&lum](const QColor &a, const QColor &b) {
+        const double la = lum(a), lb = lum(b);
+        return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
+    };
+    const QPalette appBefore = QApplication::palette();
+    const QPalette tipBefore = QToolTip::palette();
+    auto reset = qScopeGuard([appBefore, tipBefore]() {
+        QApplication::setPalette(appBefore);
+        QToolTip::setPalette(tipBefore);
+        QToolTip::hideText();
+        NetworkRoute::setResolverForTest(nullptr, nullptr);
+    });
+    QPalette macDark = appBefore;
+    macDark.setColor(QPalette::Window, QColor("#1e1e1e"));
+    macDark.setColor(QPalette::WindowText, QColor("#dfdfdf"));
+    macDark.setColor(QPalette::Base, QColor("#171717"));
+    macDark.setColor(QPalette::AlternateBase, QColor("#8e8e8e"));
+    macDark.setColor(QPalette::Text, QColor("#dfdfdf"));
+    macDark.setColor(QPalette::ToolTipBase, QColor(255, 255, 255, 63));
+    macDark.setColor(QPalette::ToolTipText, QColor("#000000"));
+
+    struct Case { const char *name; int theme; QPalette base; };
+    const QList<Case> cases = {
+        { "default-on-macos-dark", int(App::ThemeDefault), macDark },
+        { "tan", int(App::ThemeTan), appBefore },
+        { "blue", int(App::ThemeBlue), appBefore },
+        { "qlc-original", int(App::ThemeQLCOriginal), appBefore },
+        { "redshift", int(App::ThemeRedShift), appBefore },
+        { "vscode-dark", int(App::ThemeVSCodeDark), appBefore },
+        { "default", int(App::ThemeDefault), appBefore },
+    };
+    for (const Case &c : cases)
+    {
+        const QPalette page = App::themePalette(c.theme, c.base);
+        const QPalette tip = App::toolTipPalette(page);
+        const QColor b = tip.color(QPalette::ToolTipBase), t = tip.color(QPalette::ToolTipText);
+        const QString what = QString("%1: %2 on %3").arg(c.name, t.name(QColor::HexArgb), b.name(QColor::HexArgb));
+        QVERIFY2(b.alpha() == 255 && t.alpha() == 255, qPrintable(what));
+        QVERIFY2(contrast(b, t) >= 7.0, qPrintable(what));
+        QCOMPARE(tip.color(QPalette::WindowText), t);       // a rich-text tooltip's body
+        // Of the page's family: dark on a dark page, light on a light one.
+        QVERIFY2((lum(b) < 0.18) == (lum(page.color(QPalette::Window)) < 0.18), qPrintable(what));
+    }
+
+    // Stays up: a widget's duration, an item view's row re-shown, text as it was.
+    AppUtil::installToolTipKeeper();
+    keptLegsShow(m_doc);
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    clickUniverse(tree, 0);
+    QComboBox *sendTo = tree.m_connPane->m_targetCombo;
+    QVERIFY(sendTo != nullptr && sendTo->isVisible());
+    QVERIFY2(sendTo->toolTip().count(QLatin1Char('.')) >= 3, qPrintable(sendTo->toolTip()));   // whole sentences
+    {
+        QHelpEvent he(QEvent::ToolTip, QPoint(5, 5), sendTo->mapToGlobal(QPoint(5, 5)));
+        QApplication::sendEvent(sendTo, &he);
+        QApplication::processEvents();
+        QCOMPARE(sendTo->toolTipDuration(), AppUtil::toolTipKeepMs());
+        QTRY_VERIFY(QToolTip::isVisible());
+        QCOMPARE(QToolTip::text(), sendTo->toolTip());
+        QToolTip::hideText();
+    }
+    {
+        QTreeWidgetItem *row = universeRow(tree.m_tree, 0);
+        const QPoint at = tree.m_tree->visualItemRect(row).center();
+        QHelpEvent he(QEvent::ToolTip, at, tree.m_tree->viewport()->mapToGlobal(at));
+        QApplication::sendEvent(tree.m_tree->viewport(), &he);
+        QApplication::processEvents();
+        QApplication::processEvents();
+        const QString expected = tree.m_tree->model()->data(tree.m_tree->indexAt(at), Qt::ToolTipRole).toString();
+        QVERIFY(expected.isEmpty() == false);
+        QTRY_VERIFY(QToolTip::isVisible());
+        QCOMPARE(QToolTip::text(), expected);
+        QToolTip::hideText();
+    }
+
+    // Send To's tooltip as drawn: before (macOS's palette), after (the theme's).
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    for (const QString &when : QStringList() << "before" << "after")
+    {
+        const QPalette page = when == "before" ? macDark : App::themePalette(App::ThemeDefault, macDark);
+        QApplication::setPalette(page);
+        QToolTip::setPalette(when == "before" ? macDark : App::toolTipPalette(page));
+        QToolTip::hideText();
+        QApplication::processEvents();
+        QToolTip::showText(sendTo->mapToGlobal(QPoint(10, 10)), sendTo->toolTip(), sendTo);
+        QTRY_VERIFY(QToolTip::isVisible());
+        QWidget *label = nullptr;
+        foreach (QWidget *w, QApplication::topLevelWidgets())
+            if (w->objectName() == QLatin1String("qtooltip_label") && w->isVisible())
+                label = w;
+        QVERIFY(label != nullptr);
+        const QImage img = label->grab().toImage();
+        if (dir.isEmpty() == false)
+        {
+            QDir().mkpath(dir);
+            img.save(QString("%1/%2-sendto-tooltip-dark.png").arg(dir, when));
+            // In place: the pane with the tooltip over it.
+            QImage whole = tree.grab().toImage();
+            QPainter p(&whole);
+            const QPoint off = tree.mapFromGlobal(label->mapToGlobal(QPoint(0, 0)));
+            p.drawImage(off, img);
+            p.end();
+            whole.save(QString("%1/%2-sendto-tooltip-dark-pane.png").arg(dir, when));
+        }
+        if (when == "after")
+        {
+            const qreal dpr = img.devicePixelRatio();
+            const QColor fill = img.pixelColor(qRound(3 * dpr), qRound(3 * dpr));
+            QVERIFY2(contrast(fill, QToolTip::palette().color(QPalette::ToolTipText)) >= 7.0,
+                     qPrintable(fill.name()));
+        }
+        QToolTip::hideText();
     }
 }
 

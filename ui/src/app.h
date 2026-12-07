@@ -515,6 +515,10 @@ public:
     /** The palette @p theme gives, built on @p base (the native one for
      *  ThemeDefault) -- what applyTheme() sets; a test renders with it. */
     static QPalette themePalette(int theme, const QPalette &base);
+    /** The tooltips' palette for a theme's @p themed one: a solid panel of
+     *  the page's family with text at 7:1 or better (the theme's own colours
+     *  when they are), never macOS's translucent wash with black text. */
+    static QPalette toolTipPalette(const QPalette &themed);
     /** Every theme and its name, in the order Settings ▸ Appearance lists them. */
     static QList<QPair<int, QString> > themeChoices();
 
