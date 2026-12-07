@@ -202,6 +202,9 @@ private slots:
     void addAnotherOutputWaitsForSendTo();
     void duplicateOutputWarnsWithOneClickFix();
     void darkListsAlternateBySubtleShade();
+    void darkDisabledAndPlaceholderTextReads();
+    void darkDisabledButtonTextReads();
+    void darkThemeDisabledTextShots();
     void tooltipsReadAndStayUp();
     /** Review of a1164b8bc (independent): red on it */
     void aKeptLegIsLeftAsSavedByAnUnrelatedEdit();

@@ -26,6 +26,7 @@
 #include <QScrollBar>
 #include <QMenu>
 #include <QDir>
+#include <QVBoxLayout>
 #include <QBuffer>
 #include <QXmlStreamWriter>
 #include <QXmlStreamReader>
@@ -4525,6 +4526,168 @@ void ConnectionsTree_Test::duplicateOutputWarnsWithOneClickFix()
     QVERIFY2(r->toolTip(COL_OUTPUT).contains("The same as") == false, qPrintable(r->toolTip(COL_OUTPUT)));
 }
 
+/* UX-37: in a dark theme a disabled field drew dark text on a dark fill --
+   the Connections pane's Send To placeholder, "Universe on the Node" and
+   Feedback Address were nearly unreadable. Disabled text and the placeholder
+   read at 4.5:1 or better against every fill they sit on, on every dark theme,
+   and still dimmer than the enabled text; the light themes keep their
+   colours. Shots: the Connection editor with Send To and the node's universe
+   disabled, as the native dark palette had it (before) and as the theme gives
+   it now (after). */
+void ConnectionsTree_Test::darkDisabledAndPlaceholderTextReads()
+{
+    auto lum = [](const QColor &c) {
+        auto lin = [](qreal v) { return v <= 0.03928 ? v / 12.92 : qPow((v + 0.055) / 1.055, 2.4); };
+        return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+    };
+    auto contrast = [&lum](const QColor &a, const QColor &b) {
+        const double la = lum(a), lb = lum(b);
+        return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
+    };
+    const QPalette before = QApplication::palette();
+    QPalette macDark = before;
+    macDark.setColor(QPalette::Window, QColor("#1e1e1e"));
+    macDark.setColor(QPalette::WindowText, QColor("#dfdfdf"));
+    macDark.setColor(QPalette::Base, QColor("#171717"));
+    macDark.setColor(QPalette::Text, QColor("#dfdfdf"));
+    macDark.setColor(QPalette::AlternateBase, QColor("#8e8e8e"));
+    macDark.setColor(QPalette::Button, QColor("#3a3a3a"));
+    macDark.setColor(QPalette::ButtonText, QColor("#dfdfdf"));
+    macDark.setColor(QPalette::Disabled, QPalette::Text, QColor("#5a5a5a"));
+    macDark.setColor(QPalette::Disabled, QPalette::WindowText, QColor("#5a5a5a"));
+    macDark.setColor(QPalette::Disabled, QPalette::ButtonText, QColor("#5a5a5a"));
+    macDark.setColor(QPalette::PlaceholderText, QColor(223, 223, 223, 90));
+
+    struct Case { const char *name; int theme; QPalette base; };
+    const QList<Case> cases = {
+        { "default-on-macos-dark", int(App::ThemeDefault), macDark },
+        { "tan", int(App::ThemeTan), before },
+        { "blue", int(App::ThemeBlue), before },
+        { "redshift", int(App::ThemeRedShift), before },
+        { "vscode-dark", int(App::ThemeVSCodeDark), before },
+    };
+    for (const Case &c : cases)
+    {
+        const QPalette pal = App::themePalette(c.theme, c.base);
+        const QPalette::ColorGroup groups[] = { QPalette::Active, QPalette::Inactive, QPalette::Disabled };
+        for (QPalette::ColorGroup g : groups)
+        {
+            const QList<QColor> fills = { pal.color(g, QPalette::Base), pal.color(g, QPalette::AlternateBase),
+                                          pal.color(g, QPalette::Window), pal.color(g, QPalette::Button) };
+            QList<QPalette::ColorRole> roles = { QPalette::PlaceholderText };
+            if (g == QPalette::Disabled)
+                roles << QPalette::Text << QPalette::WindowText << QPalette::ButtonText;
+            for (QPalette::ColorRole r : roles)
+                for (const QColor &f : fills)
+                {
+                    QColor t = pal.color(g, r);
+                    QVERIFY2(t.alpha() == 255, qPrintable(QString("%1: role %2 translucent").arg(c.name).arg(r)));
+                    QVERIFY2(contrast(t, f) >= 4.5,
+                             qPrintable(QString("%1 group %2 role %3: %4 on %5 is %6:1")
+                                        .arg(c.name).arg(g).arg(r).arg(t.name(), f.name()).arg(contrast(t, f))));
+                }
+        }
+        // Still visibly disabled: dimmer than the enabled text.
+        QVERIFY2(lum(pal.color(QPalette::Disabled, QPalette::Text)) < lum(pal.color(QPalette::Active, QPalette::Text)),
+                 c.name);
+    }
+    // Light themes keep what they had.
+    QCOMPARE(App::themePalette(App::ThemeQLCOriginal, before).color(QPalette::Disabled, QPalette::Text),
+             QColor("#8a8a8a"));
+
+    // The editor, as drawn.
+    auto reset = qScopeGuard([before]() { QApplication::setPalette(before); });
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    foreach (const QString &when, QStringList() << "before" << "after")
+    {
+        QApplication::setPalette(when == "before" ? macDark : App::themePalette(App::ThemeVSCodeDark, before));
+        ConnectionEditor ed(m_doc, 3);
+        ed.m_targetCombo->setEnabled(false);
+        ed.m_targetPort->setEnabled(false);
+        ed.m_targetPort->setPlaceholderText("A number (15) or 0:0:15");
+        ed.show();
+        foreach (const QSize &sz, QList<QSize>() << QSize(1024, 640) << QSize(1440, 900) << QSize(1920, 1080))
+        {
+            ed.resize(sz);
+            QApplication::processEvents();
+            if (dir.isEmpty() == false)
+            {
+                QDir().mkpath(dir);
+                ed.grab().save(QString("%1/%2-disabled-sendto-dark-%3x%4.png").arg(dir, when)
+                               .arg(sz.width()).arg(sz.height()));
+            }
+        }
+    }
+}
+
+/* UX review: a disabled push button's text measured 3.2-3.9:1 on vscode-dark,
+   blue and redshift. The palette check used Button, but Fusion draws the face
+   lighter than Button (a lightened gradient), so it passed against a fill that
+   is never drawn. Rendered: a disabled QPushButton's text against the lightest
+   face pixel it sits on is 4.6:1 or better on every dark theme, and still
+   dimmer than the enabled button's text. */
+void ConnectionsTree_Test::darkDisabledButtonTextReads()
+{
+    auto lum = [](const QColor &c) {
+        auto lin = [](qreal v) { return v <= 0.03928 ? v / 12.92 : qPow((v + 0.055) / 1.055, 2.4); };
+        return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+    };
+    auto contrast = [&lum](const QColor &a, const QColor &b) {
+        const double la = lum(a), lb = lum(b);
+        return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
+    };
+    const QPalette orig = QApplication::palette();
+    auto reset = qScopeGuard([orig]() { QApplication::setPalette(orig); });
+
+    struct Case { const char *name; int theme; };
+    const QList<Case> cases = { { "vscode-dark", int(App::ThemeVSCodeDark) },
+                                { "blue", int(App::ThemeBlue) },
+                                { "redshift", int(App::ThemeRedShift) },
+                                { "tan", int(App::ThemeTan) } };
+    for (const Case &c : cases)
+    {
+        const QPalette pal = App::themePalette(c.theme, orig);
+        QApplication::setPalette(pal);
+        qreal seen[2] = { 0, 0 };
+        QColor shown[2];
+        for (int on = 0; on < 2; on++)
+        {
+            QPushButton b("Disabled button");
+            b.setPalette(pal);
+            b.setEnabled(on == 1);
+            b.resize(200, 40);
+            b.show();
+            QApplication::processEvents();
+            const QImage img = b.grab().toImage().convertToFormat(QImage::Format_RGB32);
+            // The face: the lightest of the interior corners' rows (top and bottom, clear of the text).
+            QColor face = img.pixelColor(12, 3);
+            for (int y : { 3, 4, 6, 12, img.height() / 2, img.height() - 12, img.height() - 7 })
+            {
+                const QColor f = img.pixelColor(12, y);
+                if (lum(f) > lum(face))
+                    face = f;
+            }
+            // The text: the pixel that differs most from the face, inside the middle third.
+            QColor text = face;
+            for (int y = 8; y < img.height() - 8; y++)
+                for (int x = img.width() / 6; x < img.width() * 5 / 6; x++)
+                {
+                    const QColor p = img.pixelColor(x, y);
+                    if (contrast(p, face) > contrast(text, face))
+                        text = p;
+                }
+            seen[on] = contrast(text, face);
+            shown[on] = text;
+            if (on == 0)
+                QVERIFY2(seen[0] >= 4.6,
+                         qPrintable(QString("%1: disabled button text %2 on face %3 is %4:1")
+                                    .arg(c.name, text.name(), face.name()).arg(seen[0])));
+            else
+                QVERIFY2(lum(shown[0]) < lum(shown[1]), c.name);
+        }
+    }
+}
+
 /* evoms, 6208, Default theme on macOS in Dark mode: every other row of the
    By universe list (the empty filler below it too) was a light grey
    (#8e8e8e, the native application palette's AlternateBase) on a #171717
@@ -4627,6 +4790,56 @@ void ConnectionsTree_Test::darkListsAlternateBySubtleShade()
             QVERIFY2(lum(px) < 0.05, qPrintable(QString("alternate row drawn %1 at %2x%3")
                                                    .arg(px.name()).arg(sz.width()).arg(sz.height())));
         }
+    }
+}
+
+/* UX-37 shots, the same on either side of the change: a panel of disabled
+   fields, buttons and labels, placeholders and a tooltip, drawn with the
+   palette App::themePalette gives a dark theme (and App::toolTipPalette for
+   the tip). Run it at the parent and at the fix and compare. */
+void ConnectionsTree_Test::darkThemeDisabledTextShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR is not set");
+    QDir().mkpath(dir);
+    const QPalette orig = QApplication::palette();
+    auto reset = qScopeGuard([orig]() { QApplication::setPalette(orig); });
+
+    struct Case { const char *name; int theme; };
+    const QList<Case> cases = { { "vscode-dark", int(App::ThemeVSCodeDark) },
+                                { "blue", int(App::ThemeBlue) },
+                                { "redshift", int(App::ThemeRedShift) } };
+    for (const Case &c : cases)
+    {
+        const QPalette pal = App::themePalette(c.theme, orig);
+        QApplication::setPalette(pal);
+        QWidget w;
+        w.setPalette(pal);
+        QVBoxLayout *lay = new QVBoxLayout(&w);
+        QLineEdit *ph = new QLineEdit; ph->setPlaceholderText("Placeholder: a number (15) or 0:0:15");
+        QLineEdit *phOff = new QLineEdit; phOff->setPlaceholderText("Disabled placeholder: universe on the node");
+        phOff->setEnabled(false);
+        QLineEdit *txtOff = new QLineEdit("Disabled text 192.168.1.20"); txtOff->setEnabled(false);
+        QCheckBox *cbOff = new QCheckBox("Disabled checkbox"); cbOff->setEnabled(false);
+        QPushButton *btnOff = new QPushButton("Disabled button"); btnOff->setEnabled(false);
+        QLabel *lblOff = new QLabel("Disabled label: Feedback Address"); lblOff->setEnabled(false);
+        QLabel *tip = new QLabel("Tooltip: what this control does", nullptr, Qt::ToolTip);
+        tip->setPalette(App::toolTipPalette(pal));
+        tip->setAutoFillBackground(true);
+        tip->setMargin(4);
+        lay->addWidget(ph); lay->addWidget(phOff); lay->addWidget(txtOff);
+        lay->addWidget(cbOff); lay->addWidget(btnOff); lay->addWidget(lblOff);
+        w.show();
+        foreach (const QSize &sz, QList<QSize>() << QSize(1024, 640) << QSize(1440, 900) << QSize(1920, 1080))
+        {
+            w.resize(sz);
+            tip->adjustSize();
+            QApplication::processEvents();
+            w.grab().save(QString("%1/darktext-%2-panel-%3x%4.png").arg(dir, c.name).arg(sz.width()).arg(sz.height()));
+            tip->grab().save(QString("%1/darktext-%2-tooltip-%3x%4.png").arg(dir, c.name).arg(sz.width()).arg(sz.height()));
+        }
+        delete tip;
     }
 }
 
