@@ -4162,7 +4162,7 @@ void ConnectionsTree_Test::darkDisabledButtonTextReads()
                         text = p;
                 }
             seen[on] = contrast(text, face);
-            qInfo("DARKBUTTON %s %s text %s face %s %.2f:1", c.name, on ? "enabled" : "disabled",
+            qWarning("DARKBUTTON %s %s text %s face %s %.2f:1", c.name, on ? "enabled" : "disabled",
                   qPrintable(text.name()), qPrintable(face.name()), double(seen[on]));
             if (on == 0)
                 QVERIFY2(seen[0] >= 4.6,
