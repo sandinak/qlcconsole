@@ -10213,13 +10213,31 @@ QPalette App::themePalette(int theme, const QPalette &base)
                                      pal.color(g, QPalette::Window), pal.color(g, QPalette::Button) };
             if (themeLuminance(pal.color(g, QPalette::Base)) >= 0.18)
                 continue;
-            auto worst = [&fills](const QColor &c) {
+            /* A push button's face is not the palette's Button: Fusion
+               (QFusionStylePrivate::buttonColor) lightens it -- by
+               (180 - gray) / 6 percent, saturation cut to 75% -- and then
+               draws a gradient from that colour lightened ~24% at the top.
+               Measuring ButtonText against Button alone passed against a
+               fill that is never drawn (3.2-3.9:1 on vscode-dark, blue and
+               redshift). Taken here as the lightest fill the face reaches. */
+            QColor face = pal.color(g, QPalette::Button);
+            {
+                face = face.lighter(100 + qMax(1, (180 - qGray(face.rgb())) / 6));
+                int h, sat, v;
+                face.getHsv(&h, &sat, &v);
+                face.setHsv(h, int(sat * 0.75), v);
+                face = face.lighter(124);
+            }
+            auto worst = [&fills](const QColor &c, const QColor *extra = nullptr) {
                 qreal w = 1000;
                 for (const QColor &f : fills)
                     w = qMin(w, themeContrast(c, f));
+                if (extra)
+                    w = qMin(w, themeContrast(c, *extra));
                 return w;
             };
             auto readable = [&](QPalette::ColorRole role, const QColor &text, qreal dim) {
+                const QColor *extra = role == QPalette::ButtonText ? &face : nullptr;
                 // dim: how far from the full text colour toward the fill (0..1).
                 const QColor f = fills[0];
                 QColor c = text;
@@ -10228,7 +10246,7 @@ QPalette App::themePalette(int theme, const QPalette &base)
                     c = QColor::fromRgbF(text.redF() + (f.redF() - text.redF()) * k,
                                          text.greenF() + (f.greenF() - text.greenF()) * k,
                                          text.blueF() + (f.blueF() - text.blueF()) * k);
-                    if (worst(c) >= 4.6)
+                    if (worst(c, extra) >= 4.6)
                         break;
                 }
                 pal.setColor(g, role, c);
