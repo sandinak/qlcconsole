@@ -195,6 +195,7 @@ private slots:
     void offNetworkIpCommitsFromTheTreeCell();
     void aPatchOnAnAbsentInterfaceStillReadsAndEdits();
     void eachOutputLegReadsItsOwnDestination();
+    void darkListsAlternateBySubtleShade();
     /** Review of a1164b8bc (independent): red on it */
     void aKeptLegIsLeftAsSavedByAnUnrelatedEdit();
     void aBroadcastKeptLegIsPatchedAgainOnlyOnAYes();
