@@ -32,7 +32,6 @@ class EffectDesigner_Test final : public QObject
 
 private slots:
     void initTestCase();
-    void cleanupTestCase();
     void init();
     void cleanup();
 
@@ -92,8 +91,8 @@ private slots:
      *  (1024x640): opening it on a cue layer's Effect row, and on the
      *  bench from the Library, leaves the window no wider than the page
      *  itself needs -- and no control in it is cut mid-word. */
-    void theDesignerFitsTheSmallestWindow_data();
     void theDesignerFitsTheSmallestWindow();
+    void aScrollingRowNeverGrowsTheWindow();
     void theDesignerControlsAreWhollyVisible_data();
     void theDesignerControlsAreWhollyVisible();
     /** Pictures for the UX review (QLC_SHOT_DIR), at three window sizes:

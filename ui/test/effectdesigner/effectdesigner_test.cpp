@@ -22,6 +22,8 @@
 #include <QApplication>
 #include <QMenu>
 #include <QSplitter>
+#include <QVBoxLayout>
+#include <QHBoxLayout>
 #include <QTreeWidget>
 #include <QPushButton>
 #include <QComboBox>
@@ -57,6 +59,7 @@
 #include "rgbmatrix.h"
 #include "effectbrowser.h"
 #include "effectfit.h"
+#include "shrinkablebar.h"
 #include "lookeditor.h"
 #include "contextmenus.h"
 #include "efxeditor.h"
@@ -75,16 +78,6 @@
 #include "doc.h"
 
 using namespace ShowTree;
-
-static QStringList g_diag;     // DIAGNOSTIC (fix/053zzj-gate)
-
-void EffectDesigner_Test::cleanupTestCase()
-{
-    const QStringList d = g_diag.mid(0, 72);
-    for (const QString &l : d)
-        fprintf(stdout, "%s\n", qPrintable(l));
-    fflush(stdout);
-}
 
 void EffectDesigner_Test::initTestCase()
 {
@@ -978,138 +971,10 @@ void EffectDesigner_Test::theLibrarysEffectDoorsOpenTheDesigner()
              "the designer was left in the pane under the Look Editor");
 }
 
-/* DIAGNOSTIC (fix/053zzj-gate): what made the window taller, at the moment it did. */
-#include <QScrollBar>
-#include <QFile>
-#include <QAbstractSpinBox>
-#include <QAbstractItemView>
-#include <QLayout>
-#include "shrinkablebar.h"
-static QString heightDump(QWidget *top)
-{
-    QStringList out;
-    auto name = [](const QWidget *w) {
-        return QStringLiteral("%1(%2)").arg(QString::fromLatin1(w->metaObject()->className()), w->objectName());
-    };
-    out << QStringLiteral("top %1 %2x%3 minSH %4 min %5 layoutMin %6")
-               .arg(name(top)).arg(top->width()).arg(top->height())
-               .arg(top->minimumSizeHint().height()).arg(top->minimumHeight())
-               .arg(top->layout() ? top->layout()->minimumSize().height() : -1);
-    for (QWidget *w : top->findChildren<QWidget *>())
-    {
-        if (!w->isVisibleTo(top))
-            continue;
-        if (ShrinkableBar *b = dynamic_cast<ShrinkableBar *>(w))
-            out << QStringLiteral("  BAR in %1: %2x%3 sh.h %4 minsh.h %5 sbmax %6 sbvis %7 sbsh.h %8 rowMinW %9 rowSH %10x%11 rowGeom %12x%13")
-                       .arg(name(w->parentWidget())).arg(w->width()).arg(w->height())
-                       .arg(w->sizeHint().height()).arg(w->minimumSizeHint().height())
-                       .arg(b->horizontalScrollBar()->maximum()).arg(b->horizontalScrollBar()->isVisible())
-                       .arg(b->horizontalScrollBar()->sizeHint().height())
-                       .arg(b->widget() ? b->widget()->minimumSizeHint().width() : -1)
-                       .arg(b->widget() ? b->widget()->sizeHint().width() : -1)
-                       .arg(b->widget() ? b->widget()->sizeHint().height() : -1)
-                       .arg(b->widget() ? b->widget()->width() : -1)
-                       .arg(b->widget() ? b->widget()->height() : -1);
-        const int lm = w->layout() ? w->layout()->minimumSize().height() : -1;
-        const int msh = w->minimumSizeHint().height();
-        const int mh = w->minimumHeight();
-        if (qMax(qMax(lm, msh), mh) > w->height())
-            out << QStringLiteral("  OVER %1: h %2 w %3 minSH %4 min %5 layoutMin %6 hfw %7 parent %8")
-                       .arg(name(w)).arg(w->height()).arg(w->width()).arg(msh).arg(mh).arg(lm)
-                       .arg(w->hasHeightForWidth() ? w->heightForWidth(w->width()) : -1)
-                       .arg(w->parentWidget() ? name(w->parentWidget()) : QString());
-    }
-    return out.join(QLatin1Char('\n'));
-}
-
-static void treeDump(QWidget *w, int depth, QStringList *out)
-{
-    if (!w->isVisible() && depth > 0)
-        return;
-    QString ln = QString(depth * 2, QLatin1Char(' '))
-        + QStringLiteral("%1(%2) geom %3x%4 minSH %5x%6 sh %7x%8 min %9x%10")
-              .arg(QString::fromLatin1(w->metaObject()->className()), w->objectName())
-              .arg(w->width()).arg(w->height())
-              .arg(w->minimumSizeHint().width()).arg(w->minimumSizeHint().height())
-              .arg(w->sizeHint().width()).arg(w->sizeHint().height())
-              .arg(w->minimumWidth()).arg(w->minimumHeight());
-    if (w->layout() != nullptr)
-        ln += QStringLiteral(" layoutMin %1x%2 sp %3").arg(w->layout()->minimumSize().width())
-                  .arg(w->layout()->minimumSize().height()).arg(w->layout()->spacing());
-    if (w->hasHeightForWidth())
-        ln += QStringLiteral(" hfw %1").arg(w->heightForWidth(w->width()));
-    if (ShrinkableBar *b = dynamic_cast<ShrinkableBar *>(w))
-        ln += QStringLiteral(" BAR sbmax %1 sbvis %2").arg(b->horizontalScrollBar()->maximum())
-                  .arg(b->horizontalScrollBar()->isVisible());
-    if (QLabel *l = qobject_cast<QLabel *>(w))
-        ln += QStringLiteral(" text \"%1\"").arg(l->text().left(60));
-    *out << ln;
-    // Leaves of standard controls say nothing more.
-    if (qobject_cast<QAbstractItemView *>(w) || qobject_cast<QComboBox *>(w) || qobject_cast<QAbstractSpinBox *>(w))
-        return;
-    for (QObject *o : w->children())
-        if (QWidget *c = qobject_cast<QWidget *>(o))
-            if (!c->isWindow())
-                treeDump(c, depth + 1, out);
-}
-
-static void writeTree(QWidget *top, const QString &tag)
-{
-    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
-    if (dir.isEmpty())
-        return;
-    QStringList out;
-    treeDump(top, 0, &out);
-#ifdef NDEBUG
-    const QString leg = QStringLiteral("rel");
-#else
-    const QString leg = QStringLiteral("dbg");
-#endif
-    QFile f(QStringLiteral("%1/edtree-%2-%3.txt").arg(dir, leg, tag));
-    if (f.open(QIODevice::WriteOnly | QIODevice::Text))
-        f.write(out.join(QLatin1Char('\n')).toUtf8());
-}
-
-class GrowWatch final : public QObject
-{
-public:
-    GrowWatch(QWidget *w, int limit) : QObject(w), m_w(w), m_limit(limit) { w->installEventFilter(this); }
-    QStringList said;
-    QString tag;
-protected:
-    bool eventFilter(QObject *o, QEvent *e) override
-    {
-        if (o == m_w && said.size() < 4)
-        {
-            if (e->type() == QEvent::LayoutRequest && m_w->layout() != nullptr
-                && m_w->layout()->minimumSize().height() > m_limit)
-                said << QStringLiteral("LayoutRequest, layout min %1:\n%2")
-                            .arg(m_w->layout()->minimumSize().height()).arg(heightDump(m_w));
-            else if (e->type() == QEvent::Resize && m_w->height() > m_limit)
-            {
-                said << QStringLiteral("Resize to %1x%2:\n%3").arg(m_w->width()).arg(m_w->height()).arg(heightDump(m_w));
-                writeTree(m_w, QStringLiteral("%1-grow%2").arg(tag).arg(said.size()));
-            }
-        }
-        return false;
-    }
-private:
-    QWidget *m_w;
-    int m_limit;
-};
-
 /* The headline of board Q263 is a pane in the Workbench, so it has to fit
    the window the product calls its smallest (1024x640). The designer's
    rows of controls scroll sideways (ShrinkableBar) instead of holding the
    window open, and no combo is cut mid-word. */
-void EffectDesigner_Test::theDesignerFitsTheSmallestWindow_data()
-{
-    QTest::addColumn<int>("run");
-    const int n = qMax(1, qEnvironmentVariableIntValue("QLC_ED_FIT_REPEAT"));
-    for (int i = 0; i < n; ++i)
-        QTest::newRow(qPrintable(QString::number(i))) << i;
-}
-
 void EffectDesigner_Test::theDesignerFitsTheSmallestWindow()
 {
     FixtureGroup *towers = group("Towers", 0, 3);
@@ -1132,28 +997,11 @@ void EffectDesigner_Test::theDesignerFitsTheSmallestWindow()
     QVERIFY(view.openInWorkbench(c1, l1));
     QTest::qWait(150);
     const QSize plain = view.size();
-    GrowWatch *watch = new GrowWatch(&view, plain.height());
-    {
-        QFETCH(int, run);
-        watch->tag = QStringLiteral("%1-first").arg(run);
-    }
-    qDebug().noquote() << "DIAG plain:\n" << heightDump(&view);
 
-    auto fits = [&view, plain, watch](const char *what) {
+    auto fits = [&view, plain](const char *what) {
         QTest::qWait(250);
-        {
-            QFETCH(int, run);
-            writeTree(&view, QStringLiteral("%1-%2-%3").arg(run).arg(QString::fromLatin1(what).left(5).replace(QLatin1Char(' '), QLatin1Char('_')))
-                                 .arg(view.height() > plain.height() ? QStringLiteral("FAIL") : QStringLiteral("pass")));
-            watch->tag = QStringLiteral("%1-next").arg(run);
-        }
         if (view.width() <= plain.width() && view.height() <= plain.height())
             return;
-        g_diag << QStringLiteral("DIAG %1 (%2 events):").arg(QString::fromLatin1(what)).arg(watch->said.size());
-        if (!watch->said.isEmpty())
-            g_diag << watch->said.first().split(QLatin1Char('\n')).mid(0, 45);
-        g_diag << QStringLiteral("DIAG now:");
-        g_diag << heightDump(&view).split(QLatin1Char('\n')).mid(0, 20);
         // Say which children are holding it open, widest first.
         QList<QPair<int, QString>> wide;
         if (Workbench *b = view.dockedWorkbench())
@@ -1223,6 +1071,42 @@ void EffectDesigner_Test::theDesignerFitsTheSmallestWindow()
     QVERIFY(view.designEffectPalette(QLCPalette::invalidId()));
     QVERIFY(qobject_cast<EffectDesigner *>(view.dockedWorkbench()->effectPane()) != nullptr);
     fits("the bench");
+}
+
+/* Why the designer grew the window 6-24 px now and then, under load: a
+   row of controls (ShrinkableBar) put into a page that is showing starts at
+   the 100 px every new child has, so on its first layout pass it "does not
+   fit" and would need its scroll bar. That height must never reach the
+   window's minimum -- the window grows to it and never shrinks back once
+   the row has its real width, where it fits. Here the window is at its
+   smallest, with no room to spare, so any such pass shows. */
+void EffectDesigner_Test::aScrollingRowNeverGrowsTheWindow()
+{
+    QWidget win;
+    QVBoxLayout *v = new QVBoxLayout(&win);
+    v->addWidget(new QLabel(QStringLiteral("A page"), &win));
+    win.resize(640, 100);
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QTest::qWait(50);
+    win.resize(640, win.minimumSizeHint().height());
+    QTest::qWait(50);
+
+    QWidget *row = new QWidget;
+    QHBoxLayout *h = new QHBoxLayout(row);
+    h->setContentsMargins(0, 0, 0, 0);
+    for (int i = 0; i < 4; ++i)
+        h->addWidget(new QPushButton(QStringLiteral("Button %1").arg(i + 1), row));
+    QVERIFY2(row->minimumSizeHint().width() < 600, "the row fits the window once it is laid out");
+    ShrinkableBar *bar = new ShrinkableBar(row, &win);
+    v->addWidget(bar);
+    bar->show();
+    QTest::qWait(300);
+
+    // It fits: no scroll bar, and the window is what the page needs now, no more.
+    QCOMPARE(bar->horizontalScrollBar()->maximum(), 0);
+    QCOMPARE(win.height(), win.minimumSizeHint().height());
+    QVERIFY2(bar->height() >= row->sizeHint().height(), qPrintable(QString::number(bar->height())));
 }
 
 /* UX-34 / UX-36: the designer pane's width is what the Workbench gives it,
