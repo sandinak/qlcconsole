@@ -3978,6 +3978,21 @@ void ConnectionsTree_Test::eachOutputLegReadsItsOwnDestination()
         QVERIFY2(tip.contains("broadcast"), qPrintable(when + ": " + tip));
     };
     check("undocked");
+    // The list as it reads now: live broadcast + kept unicast on one universe.
+    if (qEnvironmentVariableIsEmpty("QLC_SHOT_DIR") == false)
+    {
+        const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+        QDir().mkpath(dir);
+        tree.m_tree->setCurrentItem(universeRow(tree.m_tree, U3));
+        foreach (const QSize &sz, QList<QSize>() << QSize(1024, 640) << QSize(1440, 900) << QSize(1920, 1080))
+        {
+            tree.resize(sz);
+            QApplication::processEvents();
+            tree.grab().save(QString("%1/two-outputs-%2x%3.png").arg(dir).arg(sz.width()).arg(sz.height()));
+        }
+        tree.resize(1000, 600);
+        QApplication::processEvents();
+    }
     // The pane edits the live leg: Send To empty (broadcast); the kept one is named beside it.
     clickUniverse(tree, U3);
     QApplication::processEvents();
