@@ -4250,6 +4250,7 @@ void ConnectionsTree_Test::addAnotherOutputWaitsForSendTo()
     /* A node on the show VLAN: the first output already sends from that
        interface, and a second there would re-aim it -- refused, said. */
     pane->m_targetIP->setText("172.18.2.9");
+    pane->updateInterface();   // as typing it does (textEdited): the interface follows
     QVERIFY(pane->commitPending() == false);
     QVERIFY2(pane->m_paneNote->text().contains("already sends from"), qPrintable(pane->m_paneNote->text()));
     QVERIFY2(u->outputPatchesCount() == 1, qPrintable(legDump(u)));
@@ -4257,6 +4258,7 @@ void ConnectionsTree_Test::addAnotherOutputWaitsForSendTo()
 
     // Send To on another network: the second output, the first untouched.
     pane->m_targetIP->setText("192.168.20.60");
+    pane->updateInterface();   // as typing it does (textEdited): the interface follows
     QVERIFY2(pane->commitPending(), qPrintable(pane->m_paneNote->text()));
     QApplication::processEvents();
     QVERIFY2(u->outputPatchesCount() == 2, qPrintable(legDump(u)));
