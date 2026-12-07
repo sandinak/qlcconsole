@@ -980,6 +980,9 @@ void EffectDesigner_Test::theLibrarysEffectDoorsOpenTheDesigner()
 
 /* DIAGNOSTIC (fix/053zzj-gate): what made the window taller, at the moment it did. */
 #include <QScrollBar>
+#include <QFile>
+#include <QAbstractSpinBox>
+#include <QAbstractItemView>
 #include <QLayout>
 #include "shrinkablebar.h"
 static QString heightDump(QWidget *top)
@@ -1019,11 +1022,60 @@ static QString heightDump(QWidget *top)
     return out.join(QLatin1Char('\n'));
 }
 
+static void treeDump(QWidget *w, int depth, QStringList *out)
+{
+    if (!w->isVisible() && depth > 0)
+        return;
+    QString ln = QString(depth * 2, QLatin1Char(' '))
+        + QStringLiteral("%1(%2) geom %3x%4 minSH %5x%6 sh %7x%8 min %9x%10")
+              .arg(QString::fromLatin1(w->metaObject()->className()), w->objectName())
+              .arg(w->width()).arg(w->height())
+              .arg(w->minimumSizeHint().width()).arg(w->minimumSizeHint().height())
+              .arg(w->sizeHint().width()).arg(w->sizeHint().height())
+              .arg(w->minimumWidth()).arg(w->minimumHeight());
+    if (w->layout() != nullptr)
+        ln += QStringLiteral(" layoutMin %1x%2 sp %3").arg(w->layout()->minimumSize().width())
+                  .arg(w->layout()->minimumSize().height()).arg(w->layout()->spacing());
+    if (w->hasHeightForWidth())
+        ln += QStringLiteral(" hfw %1").arg(w->heightForWidth(w->width()));
+    if (ShrinkableBar *b = dynamic_cast<ShrinkableBar *>(w))
+        ln += QStringLiteral(" BAR sbmax %1 sbvis %2").arg(b->horizontalScrollBar()->maximum())
+                  .arg(b->horizontalScrollBar()->isVisible());
+    if (QLabel *l = qobject_cast<QLabel *>(w))
+        ln += QStringLiteral(" text \"%1\"").arg(l->text().left(60));
+    *out << ln;
+    // Leaves of standard controls say nothing more.
+    if (qobject_cast<QAbstractItemView *>(w) || qobject_cast<QComboBox *>(w) || qobject_cast<QAbstractSpinBox *>(w))
+        return;
+    for (QObject *o : w->children())
+        if (QWidget *c = qobject_cast<QWidget *>(o))
+            if (!c->isWindow())
+                treeDump(c, depth + 1, out);
+}
+
+static void writeTree(QWidget *top, const QString &tag)
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        return;
+    QStringList out;
+    treeDump(top, 0, &out);
+#ifdef NDEBUG
+    const QString leg = QStringLiteral("rel");
+#else
+    const QString leg = QStringLiteral("dbg");
+#endif
+    QFile f(QStringLiteral("%1/edtree-%2-%3.txt").arg(dir, leg, tag));
+    if (f.open(QIODevice::WriteOnly | QIODevice::Text))
+        f.write(out.join(QLatin1Char('\n')).toUtf8());
+}
+
 class GrowWatch final : public QObject
 {
 public:
     GrowWatch(QWidget *w, int limit) : QObject(w), m_w(w), m_limit(limit) { w->installEventFilter(this); }
     QStringList said;
+    QString tag;
 protected:
     bool eventFilter(QObject *o, QEvent *e) override
     {
@@ -1034,7 +1086,10 @@ protected:
                 said << QStringLiteral("LayoutRequest, layout min %1:\n%2")
                             .arg(m_w->layout()->minimumSize().height()).arg(heightDump(m_w));
             else if (e->type() == QEvent::Resize && m_w->height() > m_limit)
+            {
                 said << QStringLiteral("Resize to %1x%2:\n%3").arg(m_w->width()).arg(m_w->height()).arg(heightDump(m_w));
+                writeTree(m_w, QStringLiteral("%1-grow%2").arg(tag).arg(said.size()));
+            }
         }
         return false;
     }
@@ -1078,10 +1133,20 @@ void EffectDesigner_Test::theDesignerFitsTheSmallestWindow()
     QTest::qWait(150);
     const QSize plain = view.size();
     GrowWatch *watch = new GrowWatch(&view, plain.height());
+    {
+        QFETCH(int, run);
+        watch->tag = QStringLiteral("%1-first").arg(run);
+    }
     qDebug().noquote() << "DIAG plain:\n" << heightDump(&view);
 
     auto fits = [&view, plain, watch](const char *what) {
         QTest::qWait(250);
+        {
+            QFETCH(int, run);
+            writeTree(&view, QStringLiteral("%1-%2-%3").arg(run).arg(QString::fromLatin1(what).left(5).replace(QLatin1Char(' '), QLatin1Char('_')))
+                                 .arg(view.height() > plain.height() ? QStringLiteral("FAIL") : QStringLiteral("pass")));
+            watch->tag = QStringLiteral("%1-next").arg(run);
+        }
         if (view.width() <= plain.width() && view.height() <= plain.height())
             return;
         g_diag << QStringLiteral("DIAG %1 (%2 events):").arg(QString::fromLatin1(what)).arg(watch->said.size());
