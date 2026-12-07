@@ -94,8 +94,21 @@ VideoViewer::VideoViewer(QWidget *parent)
     m_seekGuard->setInterval(SeekGuardMs);
     connect(m_seekGuard, &QTimer::timeout, this, [this]()
     {
-        if (!m_held && m_followed.isNull() && m_seekTo >= 0 && m_player != nullptr && m_loaded)
-            startCreeping();
+        if (m_held || !m_followed.isNull() || m_seekTo < 0 || m_player == nullptr || !m_loaded)
+            return;
+        /* A seek that was lost (Windows' backend drops one sent while it is
+           still preparing, and stays on the first picture) is sent again; a
+           creep can only cover a short way, so a far one has no other way. */
+        if (m_seekRetries < 3 && (m_ownPos < 0 || m_seekTo - m_ownPos > CreepMaxMs || m_ownPos - m_seekTo > CreepToleranceMs))
+        {
+            ++m_seekRetries;
+            stopCreeping();
+            const qint64 duration = m_player->duration();
+            m_player->setPosition(duration > 0 ? qMin(m_seekTo, qMax<qint64>(0, duration - EndMarginMs)) : m_seekTo);
+            m_seekGuard->start();
+            return;
+        }
+        startCreeping();
     });
 }
 
@@ -120,6 +133,17 @@ void VideoViewer::ensurePlayer()
     connect(m_sink, &QVideoSink::videoFrameChanged, this, &VideoViewer::slotOwnFrame);
     connect(m_player, &QMediaPlayer::mediaStatusChanged, this, &VideoViewer::slotMediaStatus);
     connect(m_player, &QMediaPlayer::errorOccurred, this, &VideoViewer::slotError);
+    /* A backend may report the length after it reports the clip loaded (Windows'
+       does, sometimes): a time past the end asked for before that is sent
+       again, now clamped to the last picture. */
+    connect(m_player, &QMediaPlayer::durationChanged, this, [this](qint64 duration)
+    {
+        if (m_loaded && !m_held && m_followed.isNull() && duration > 0 && m_lastSeek > duration - EndMarginMs)
+        {
+            m_lastSeek = -1;
+            slotIssueSeek();
+        }
+    });
 }
 
 void VideoViewer::setSource(const QString &source)
@@ -253,6 +277,7 @@ void VideoViewer::slotIssueSeek()
     else
     {
         stopCreeping();
+        m_seekRetries = 0;
         m_player->setPosition(at);
         m_seekGuard->start();
     }
@@ -340,6 +365,19 @@ void VideoViewer::slotMediaStatus(QMediaPlayer::MediaStatus status)
         if (m_target < 0)
             m_target = 0;
         slotIssueSeek();
+    }
+    else if (status == QMediaPlayer::BufferedMedia && m_loaded && !m_held && m_followed.isNull()
+             && m_seekTo >= 0 && m_seekRetries < 3 && !m_creeping
+             && qAbs(m_player->position() - m_seekTo) > CreepToleranceMs
+             && (m_ownPos < 0 || qAbs(m_ownPos - m_seekTo) > CreepToleranceMs))
+    {
+        /* Buffered after a seek that did not take: Windows' backend drops a
+           seek sent while it is still filling its buffers and sits at the
+           first picture (position 0, no frame at the time). Send it again. */
+        ++m_seekRetries;
+        const qint64 duration = m_player->duration();
+        m_player->setPosition(duration > 0 ? qMin(m_seekTo, qMax<qint64>(0, duration - EndMarginMs)) : m_seekTo);
+        m_seekGuard->start();
     }
     else if (status == QMediaPlayer::EndOfMedia)
     {
