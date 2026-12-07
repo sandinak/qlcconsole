@@ -7249,6 +7249,7 @@ void App::applyWorkspaceTabs()
     /* Every tab off the bar (the widgets live on), then the view's back on in
        its order. Signals held so the bar doesn't hand its tools round for
        each step. */
+    LoadLap L("tabs");
     const bool blocked = m_tab->blockSignals(true);
     QHash<QString, QWidget *> docked;
     while (m_tab->count() > 0)
@@ -7317,13 +7318,19 @@ void App::applyWorkspaceTabs()
         m_tab->setCurrentWidget(front);
     m_tab->blockSignals(blocked);
     // Parked above, so closing the window puts it away (slotReattachContext).
+    L.lap("retab");
     foreach (DetachedContext *dw, putAway)
         dw->close();
     applyTabLabelMode();
+    L.lap("labelmode");
     updateWorkspaceViewActions();
+    L.lap("viewactions");
     updateWindowJumps();
+    L.lap("jumps");
     slotTabChanged(m_tab->currentIndex());
+    L.lap("tabchanged");
     applyClassicChrome();
+    L.lap("chrome");
 }
 
 void App::applyClassicChrome()
@@ -7426,10 +7433,15 @@ void App::applyShowLevel()
                          m_modeToggleAction, m_statusGrandMasterBox, m_statusModeLabel });
     if (enforceStudentView())
         return;             // it switched the view, which put everything on
+    LoadLap L("level");
     applyWorkspaceTabs();
+    L.lap("tabs");
     sl->apply();
+    L.lap("apply");
     updateLevelActions();
+    L.lap("actions");
     updateLevelChip();
+    L.lap("chip");
 }
 
 bool App::enforceStudentView()
@@ -9016,6 +9028,7 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
             setCustomTabs(loaded, false);
         }
     }
+    L.lap("setview");
 
     if (goToConsole == true)
         // Force the active window to be Virtual Console
@@ -9023,6 +9036,7 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
     else
         // Set the active window to what was saved in the workspace file
         setActiveWindow(activeWindowName);
+    L.lap("activewindow");
 
     applyUnitPreference(true);
     L.lap("views");
