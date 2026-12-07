@@ -16,8 +16,14 @@ if [ -n "${QLC_SHOT_DIR:-}" ]; then
     done
     exit $rc
 fi
-if [ -x ./courseshow_test.app/Contents/MacOS/courseshow_test ]; then
-    exec ./courseshow_test.app/Contents/MacOS/courseshow_test
-else
-    exec ./courseshow_test
-fi
+# The course in two programs, each half of it (CMakeLists.txt): both run.
+rc=0
+for name in courseshow_test courseshowlevels_test; do
+    prog=./$name
+    [ -x ./$name.app/Contents/MacOS/$name ] && prog=./$name.app/Contents/MacOS/$name
+    "$prog"
+    r=$?
+    # the first failure's status, as an exec would give it (a crash's 128+n)
+    [ $r -ne 0 ] && [ $rc -eq 0 ] && rc=$r
+done
+exit $rc

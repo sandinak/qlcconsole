@@ -50,6 +50,7 @@
 #include <QComboBox>
 #include <QFileInfo>
 #include <QElapsedTimer>
+#include <QMetaMethod>
 #include <QLabel>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -778,22 +779,6 @@ int outputValue(Doc *doc, const QString &fixture, const QString &name)
 
 }
 
-// TEMPORARY (fix/060-windows-flakes): where the time goes.
-static qint64 s_openMs = 0, s_settleMs = 0;
-static int s_opens = 0;
-static QElapsedTimer s_fnTimer;
-static QStringList s_fnTimes;
-
-void CourseShow_Test::init()
-{
-    s_fnTimer.start();
-}
-
-void CourseShow_Test::cleanup()
-{
-    s_fnTimes << QStringLiteral("%1=%2").arg(QString::fromLatin1(QTest::currentTestFunction())).arg(s_fnTimer.elapsed());
-}
-
 void CourseShow_Test::initTestCase()
 {
     // The effect scripts that ship with the app, as a student's install
@@ -817,13 +802,6 @@ void CourseShow_Test::initTestCase()
 
 void CourseShow_Test::cleanupTestCase()
 {
-    if (qEnvironmentVariableIsSet("QLC_LOAD_TIMING"))
-    {
-        const QString report = QStringLiteral("TIMING opens=%1 openMs=%2 settleMs=%3 | FN %4 | LOAD %5")
-            .arg(s_opens).arg(s_openMs).arg(s_settleMs).arg(s_fnTimes.join(' ')).arg(App::loadTimingReport());
-        fprintf(stderr, "%s\n", qPrintable(report));
-        QFAIL(qPrintable(report));
-    }
     if (Monitor *mon = Monitor::instance())
         if (mon->m_overviewDlg != nullptr)
             mon->m_overviewDlg->close();
@@ -835,8 +813,6 @@ void CourseShow_Test::cleanupTestCase()
 
 bool CourseShow_Test::open(const QString &path)
 {
-    QElapsedTimer openTimer;    // TEMPORARY (fix/060-windows-flakes)
-    openTimer.start();
     // As File -> Open does: the show before goes first.
     m_app->doc()->resetModified();
     m_app->clearDocument();
@@ -847,11 +823,7 @@ bool CourseShow_Test::open(const QString &path)
     m_app->doc()->resetModified();
     if (Monitor::instance() != nullptr)
         Monitor::instance()->updateView();
-    const qint64 beforeSettle = openTimer.elapsed();
     settle(50);
-    s_openMs += openTimer.elapsed();
-    s_settleMs += openTimer.elapsed() - beforeSettle;
-    ++s_opens;
     return ok;
 }
 
@@ -7548,6 +7520,34 @@ void CourseShow_Test::levelThreePictures()
     }
 }
 
+/* Two programs from this one source, each a half of the course (it had
+   grown to 210-280 s in one, and Windows CI gives a program 300 s:
+   main's 2026-12-07 run timed out). COURSESHOW_PART 1, courseshow_test:
+   Level 1 and the lessons beside it; 2, courseshowlevels_test: Level 2
+   and Level 3, from levelTwoWithTheMouse on, in the order the header
+   declares them. Run with no arguments, a program runs its half; with
+   test functions named (test.sh's pictures), it runs those, from either. */
+#ifndef COURSESHOW_PART
+#define COURSESHOW_PART 1
+#endif
+static QStringList partFunctions(const QMetaObject *mo, int part)
+{
+    static const QStringList kSetUp = { "initTestCase", "cleanupTestCase", "init", "cleanup" };
+    QStringList first, second;
+    bool levels = false;
+    for (int i = mo->methodOffset(); i < mo->methodCount(); ++i)
+    {
+        const QMetaMethod m = mo->method(i);
+        const QString name = QString::fromLatin1(m.name());
+        if (m.methodType() != QMetaMethod::Slot || m.access() != QMetaMethod::Private
+            || m.parameterCount() != 0 || kSetUp.contains(name))
+            continue;
+        levels = levels || name == QLatin1String("levelTwoWithTheMouse");
+        (levels ? second : first) << name;
+    }
+    return part == 2 ? second : first;
+}
+
 int main(int argc, char **argv)
 {
     // A home of its own: the definitions a student's computer doesn't have
@@ -7560,5 +7560,10 @@ int main(int argc, char **argv)
     qputenv("QLC_NO_RECOVERY_PROMPT", "1");
     QApplication app(argc, argv);
     CourseShow_Test test;
-    return QTest::qExec(&test, argc, argv);
+    QStringList args;
+    for (int i = 0; i < argc; ++i)
+        args << QString::fromLocal8Bit(argv[i]);
+    if (args.size() == 1)
+        args << partFunctions(test.metaObject(), COURSESHOW_PART);
+    return QTest::qExec(&test, args);
 }

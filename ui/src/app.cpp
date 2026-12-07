@@ -1638,47 +1638,8 @@ void App::slotLoadProgress(const QString& stage, int count)
  * Doc
  *****************************************************************************/
 
-// TEMPORARY (fix/060-windows-flakes): where a show's open spends its time.
-#include <QElapsedTimer>
-namespace {
-struct LoadLap
-{
-    QElapsedTimer t;
-    const char *what;
-    bool on;
-    explicit LoadLap(const char *w) : what(w), on(qEnvironmentVariableIsSet("QLC_LOAD_TIMING")) { t.start(); }
-    void lap(const char *step)
-    {
-        if (!on)
-            return;
-        auto &e = loadTimes()[QStringLiteral("%1.%2").arg(what, step)];
-        e.first += t.restart();
-        e.second += 1;
-    }
-    static QHash<QString, QPair<qint64, int>> &loadTimes()
-    {
-        static QHash<QString, QPair<qint64, int>> times;
-        return times;
-    }
-};
-}
-
-QString App::loadTimingReport()
-{
-    QList<QPair<qint64, QString>> rows;
-    const auto &times = LoadLap::loadTimes();
-    for (auto it = times.cbegin(); it != times.cend(); ++it)
-        rows << qMakePair(it.value().first, QStringLiteral("%1=%2ms/%3").arg(it.key()).arg(it.value().first).arg(it.value().second));
-    std::sort(rows.begin(), rows.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
-    QStringList out;
-    for (const auto &r : rows)
-        out << r.second;
-    return out.join(QStringLiteral(" "));
-}
-
 void App::clearDocument()
 {
-    LoadLap L("clear");
     m_showRootNew = false;      // a new show is on the usual root (Q419 C)
     m_preshowOffered = false;   // each show offers Before the House Opens (Q441)
     if (PreshowCheck *page = PreshowCheck::shared())
@@ -1687,22 +1648,16 @@ void App::clearDocument()
     if (m_cueResume != nullptr)
         m_cueResume->showClosed();
     m_doc->masterTimer()->stop();
-    L.lap("mtstop");
     if (m_blindEffects != nullptr)
         m_blindEffects->clear();
     VirtualConsole::instance()->resetContents();
-    L.lap("vc");
     ShowManager::instance()->clearContents();
-    L.lap("showmgr");
     m_doc->clearContents();
-    L.lap("doc");
     applyUnitPreference(false);
     if (Monitor::instance() != NULL)
         Monitor::instance()->updateView();
-    L.lap("monitor");
     SimpleDesk::instance()->clearContents();
     m_doc->inputOutputMap()->resetUniverses();
-    L.lap("resetuni");
     setFileName(QString());
     m_damagedFile.clear();
     m_doc->setLoadedFromWeb(false);     // the next show says where it came from
@@ -1721,12 +1676,9 @@ void App::clearDocument()
     ShowLevel::instance()->resetForShow();
     m_classicAllowed = false;
     setWorkspaceView(newShowView(), false);
-    L.lap("view");
     m_doc->resetModified();
     m_doc->inputOutputMap()->startUniverses();
-    L.lap("startuni");
     m_doc->masterTimer()->start();
-    L.lap("mtstart");
 }
 
 void App::applyUnitPreference(bool fromShow)
@@ -7246,42 +7198,12 @@ void App::applyWorkspaceTabs()
         return false;
     };
 
-    /* The bar already shows the view's tabs, in its order (a show opened in
-       the view the last one had, a level that hides no tab): left as it is.
-       Taking every page off and putting it back lays each one out again --
-       about a tenth of a second, and an open did it three times. */
-    QStringList onBar, wanted;
-    for (int t = 0; t < m_tab->count(); ++t)
-        onBar << m_tab->tabBar()->tabData(t).toString();
-    foreach (const QString &label, order)
-    {
-        bool known = false;
-        for (const auto &original : m_tabOriginals)
-            known = known || original.first == label;
-        QWidget *w = known ? contextWidget(label) : nullptr;
-        if (w != nullptr && !inWindow(w))
-            wanted << label;
-    }
-    bool keepBar = onBar == wanted;
-    foreach (const QString &label, wanted)
-        keepBar = keepBar && !m_openTabs.contains(label);   // its close button: put on afresh below
-
-    /* Otherwise every tab off the bar (the widgets live on), then the view's
-       back on in its order. Signals held so the bar doesn't hand its tools
-       round for each step. */
-    LoadLap L("tabs");
+    /* Every tab off the bar (the widgets live on), then the view's back on in
+       its order. Signals held so the bar doesn't hand its tools round for
+       each step. */
     const bool blocked = m_tab->blockSignals(true);
     QHash<QString, QWidget *> docked;
-    if (keepBar)
-    {
-        for (int t = 0; t < m_tab->count(); ++t)
-        {
-            QWidget *w = m_tab->widget(t);
-            w->setProperty("tabLabel", onBar.at(t));
-            docked.insert(onBar.at(t), w);
-        }
-    }
-    while (!keepBar && m_tab->count() > 0)
+    while (m_tab->count() > 0)
     {
         const QString label = m_tab->tabBar()->tabData(0).toString();
         QWidget *w = m_tab->widget(0);
@@ -7328,13 +7250,7 @@ void App::applyWorkspaceTabs()
         }
     }
 
-    for (int t = 0; keepBar && t < m_tab->count(); ++t)
-    {
-        // As the add below leaves it: only a tab opened on demand has a close button.
-        m_tab->widget(t)->setProperty("tabIndex", t);
-        m_tab->tabBar()->setTabButton(t, QTabBar::RightSide, nullptr);
-    }
-    foreach (const QString &label, keepBar ? QStringList() : order)
+    foreach (const QString &label, order)
     {
         // Docked, or put away until now: on the bar. In a window: stays.
         QWidget *w = widgets.value(label, nullptr);
@@ -7353,19 +7269,13 @@ void App::applyWorkspaceTabs()
         m_tab->setCurrentWidget(front);
     m_tab->blockSignals(blocked);
     // Parked above, so closing the window puts it away (slotReattachContext).
-    L.lap("retab");
     foreach (DetachedContext *dw, putAway)
         dw->close();
     applyTabLabelMode();
-    L.lap("labelmode");
     updateWorkspaceViewActions();
-    L.lap("viewactions");
     updateWindowJumps();
-    L.lap("jumps");
     slotTabChanged(m_tab->currentIndex());
-    L.lap("tabchanged");
     applyClassicChrome();
-    L.lap("chrome");
 }
 
 void App::applyClassicChrome()
@@ -7468,15 +7378,10 @@ void App::applyShowLevel()
                          m_modeToggleAction, m_statusGrandMasterBox, m_statusModeLabel });
     if (enforceStudentView())
         return;             // it switched the view, which put everything on
-    LoadLap L("level");
     applyWorkspaceTabs();
-    L.lap("tabs");
     sl->apply();
-    L.lap("apply");
     updateLevelActions();
-    L.lap("actions");
     updateLevelChip();
-    L.lap("chip");
 }
 
 bool App::enforceStudentView()
@@ -8697,7 +8602,6 @@ void App::recoverUnavailableDefinitions(QWidget *parent)
 QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
 {
     QFile::FileError retval = QFile::NoError;
-    LoadLap L("load");
 
     if (fileName.isEmpty() == true)
         return QFile::OpenError;
@@ -8726,11 +8630,9 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
        and RGBScripts/ too, for what neither has. */
     if (m_doc->showEmbedding()->readWorkspace(fileName))
         m_doc->showEmbedding()->apply(QFileInfo(fileName).absolutePath());
-    L.lap("embedding");
 
     // Every definition it needs on this computer before it loads.
     prepareShowDefinitions(fileName);
-    L.lap("preparedefs");
 
     QXmlStreamReader *doc = QLCFile::getXMLReader(fileName);
     if (doc == NULL || doc->device() == NULL || doc->hasError())
@@ -8760,10 +8662,7 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
         // read, so a big file reads as a frozen app without this.
         createLoadProgressDialog(show);
 
-        L.lap("before-xml");
-        const bool xmlOk = loadXML(*doc);
-        L.lap("xml");
-        if (xmlOk == false)
+        if (loadXML(*doc) == false)
         {
             retval = QFile::ReadError;
         }
@@ -8781,7 +8680,6 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
                applied over the show's own calibration, never into it. */
             m_doc->programmer()->venueCorrections()->setShowFile(show, true);
             updateVenueFooter();
-    L.lap("venue");
             if (damaged && m_noGui == false)
             {
                 QTimer::singleShot(0, this, [this, damagedLine]() {
@@ -8808,7 +8706,6 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
                 });
             retval = QFile::NoError;
             cacheShowDefinitions();     // the next run of it needs nothing remote
-    L.lap("cachedefs");
 
             // Tabs constructed before this load (e.g. the app's startup-active
             // tab, built during App::startup() — BEFORE a -o/--open command-line
@@ -8824,17 +8721,13 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
             // "Always start with the plot locked" (the user's): before the
             // Studio is built from the show, so it opens locked.
             Monitor::applyStartPlotLock(m_doc);
-    L.lap("plotlock");
             updateOutputReadiness();
-    L.lap("readiness");
             if (m_inputNotices != nullptr)
                 m_inputNotices->reset();
             if (FixtureManager::instance() != NULL)
                 FixtureManager::instance()->updateView();
-    L.lap("fixturemgr");
             if (Monitor::instance() != NULL)
                 Monitor::instance()->updateView();
-    L.lap("monitor");
 
             /* Opened, not changed: after the views are built, not before.
                Building the plot gathers each truss, riser, tower and pipe
@@ -8846,14 +8739,12 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
                an autosave at open (F3). Cues edited on the web and rebuilt
                as it opened are a change, though (settleOpenedShow()). */
             settleOpenedShow();
-    L.lap("settle");
 
             /* Opened after a session that ended without closing it (a
                crash, a force-quit, the power): the Run tab offers the cue
                each list was on, as standby -- in Operate, never played. */
             if (m_cueResume != nullptr)
                 m_cueResume->showOpened(show);
-    L.lap("cueresume");
 
             /* "Open this show in Operate" (File ▸ Show Settings): once
                it's up, as -p does (after startup's own Design). */
@@ -8872,7 +8763,6 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
     }
 
     destroyLoadProgressDialog();
-    L.lap("end");
 
     QLCFile::releaseXMLReader(doc);
 
@@ -8881,7 +8771,6 @@ QFile::FileError App::loadXML(const QString& fileName, const QString &asShow)
 
 bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
 {
-    LoadLap L("xml");
     if (doc.readNextStartElement() == false)
         return false;
 
@@ -8922,17 +8811,14 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
         if (doc.name() == KXMLQLCEngine)
         {
             m_doc->loadXML(doc);
-            L.lap("engine");
         }
         else if (doc.name() == KXMLQLCVirtualConsole)
         {
             VirtualConsole::instance()->loadXML(doc);
-            L.lap("vc");
         }
         else if (doc.name() == KXMLQLCSimpleDesk)
         {
             SimpleDesk::instance()->loadXML(doc);
-            L.lap("sd");
         }
         else if (doc.name() == KXMLFixture)
         {
@@ -9063,7 +8949,6 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
             setCustomTabs(loaded, false);
         }
     }
-    L.lap("setview");
 
     if (goToConsole == true)
         // Force the active window to be Virtual Console
@@ -9071,25 +8956,19 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
     else
         // Set the active window to what was saved in the workspace file
         setActiveWindow(activeWindowName);
-    L.lap("activewindow");
 
     applyUnitPreference(true);
-    L.lap("views");
 
     // Perform post-load operations
     VirtualConsole::instance()->postLoad();
-    L.lap("vcpost");
     updateShowTreeNotice();
-    L.lap("stnotice");
     // RC8: a fixture drawn from the show's own, different definition: said
     // once as the show opens (never switched by itself).
     if (fromMemory == false)
         noticeDifferingDefinitions();
-    L.lap("differing");
     // Cues edited on the web, rebuilt or not (a damaged file), however the
     // show came (a file, web access): after the definitions' notice.
     noticeWebEditsRebuilt();
-    L.lap("webedits");
 
     /* Cut short or not well formed, wherever it was (the Engine says so
        itself; the Virtual Console and the rest after it do not). */
@@ -9105,10 +8984,8 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
        footer lists those fixtures already, with a fix. */
     if (fromMemory == false)
         AppUtil::updateLoadProblems(m_doc->errorLog());
-    L.lap("problems");
 
     m_doc->inputOutputMap()->startUniverses();
-    L.lap("startuni");
 
     return true;
 }
