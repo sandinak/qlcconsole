@@ -708,10 +708,55 @@ void ConnectionEditor::load()
         }
     }
     m_origIndex = wanted >= 0 ? wanted : samePlugin >= 0 ? samePlugin : first;
+    /* One output asked for by its row (setLeg()): that one, whatever the
+       others are. Gone since (removed, moved): the first, as always. */
+    m_pend = PendingLeg();
+    const QList<Universe::OfflinePatch> records = u->offlinePatches();
+    auto livePick = [&](int i) {
+        OutputPatch *op = i >= 0 && i < u->outputPatchesCount() ? u->outputPatch(i) : nullptr;
+        return op != nullptr && op->plugin() != nullptr && op->isPending() == false;
+    };
+    auto keptPick = [&](int i) {
+        OutputPatch *op = i >= 0 && i < u->outputPatchesCount() ? u->outputPatch(i) : nullptr;
+        return op != nullptr && op->plugin() != nullptr && op->isPending();
+    };
+    auto recordPick = [&](int i) {
+        return i >= 0 && i < records.count() && records.at(i).tag == Universe::OutputPatchTag
+               && m_doc->ioPluginCache() != nullptr
+               && m_doc->ioPluginCache()->plugin(records.at(i).plugin) != nullptr;
+    };
+    if ((m_legPick == PickLive && livePick(m_legPickIndex) == false)
+            || (m_legPick == PickKept && keptPick(m_legPickIndex) == false)
+            || (m_legPick == PickRecord && recordPick(m_legPickIndex) == false))
+        m_legPick = PickAuto;
+    if (m_legPick == PickLive)
+        m_origIndex = m_legPickIndex;
+    else if (m_legPick == PickKept)
+    {
+        OutputPatch *op = u->outputPatch(m_legPickIndex);
+        m_origIndex = -1;
+        m_pend.plugin = op->plugin()->name();
+        m_pend.uid = op->outputName();
+        m_pend.held = op->isHeld() ? op->heldReason() : QString();
+        m_pend.params = op->getPluginParameters();
+        m_pend.opIndex = m_legPickIndex;
+    }
+    else if (m_legPick == PickRecord)
+    {
+        const Universe::OfflinePatch &rec = records.at(m_legPickIndex);
+        m_origIndex = -1;
+        m_pend.plugin = rec.plugin;
+        m_pend.uid = rec.uid;
+        m_pend.params = rec.params;
+        m_pend.line = rec.line;
+        m_pend.network = rec.network;
+        m_pend.offlineIndex = m_legPickIndex;
+    }
+    else if (m_legPick == PickNew)
+        m_origIndex = -1;
     /* Nothing live, but a leg kept for an interface this computer lacks: it is
        still where the universe goes, so it is what the form shows. */
-    m_pend = PendingLeg();
-    if (m_origIndex < 0)
+    if (m_origIndex < 0 && m_legPick == PickAuto)
     {
         for (int i = 0; m_pend.plugin.isEmpty() && i < u->outputPatchesCount(); i++)
         {
@@ -1820,9 +1865,11 @@ bool ConnectionEditor::apply()
         /* A new patch replaces the kept leg it was shown in place of (a
            record kept without its plugin: beside the others), else the
            universe's first, as patching it always has. */
+        /* A new output (setLeg(PickNew)): beside the others, never in
+           place of the first. */
         const int index = m_origIndex >= 0 ? m_origIndex
                         : m_pend.opIndex >= 0 ? m_pend.opIndex
-                        : m_pend.offlineIndex >= 0 ? u->outputPatchesCount() : 0;
+                        : (m_pend.offlineIndex >= 0 || m_legPick == PickNew) ? u->outputPatchesCount() : 0;
         const bool samePlugin = m_origIndex >= 0 && plugin == m_origPlugin;
         /* The whole target in one step (review 21): on its line still, one
            closing frame for the old node, then address, port and mode
@@ -1883,6 +1930,12 @@ bool ConnectionEditor::apply()
             u->addOfflinePatch(kept);
             m_origIndex = -1;
             m_pend = PendingLeg();
+            // The form goes on with the record it is now.
+            if (m_legPick != PickAuto)
+            {
+                m_legPick = PickRecord;
+                m_legPickIndex = u->offlinePatches().count() - 1;
+            }
             emit iom->offlinePatchesChanged();
         }
         else
@@ -1921,6 +1974,12 @@ bool ConnectionEditor::apply()
             }
             if (values.isEmpty() == false || unset.isEmpty() == false)
                 op->setPluginParameters(values, unset);
+            // The form goes on with the output it made or changed.
+            if (m_legPick != PickAuto)
+            {
+                m_legPick = PickLive;
+                m_legPickIndex = index;
+            }
         }
     }
 
@@ -2099,8 +2158,21 @@ ConnectionEditor *ConnectionEditor::createPane(Doc *doc, QWidget *parent)
     return ed;
 }
 
+void ConnectionEditor::setLeg(quint32 universe, LegPick pick, int index)
+{
+    m_universe = universe;
+    m_legPick = pick;
+    m_legPickIndex = index;
+    m_origPlugin.clear();
+    m_origLine = 0;
+    m_paneNote->hide();
+    load();
+}
+
 void ConnectionEditor::setUniverse(quint32 universe, const QString &pluginName, quint32 line)
 {
+    m_legPick = PickAuto;
+    m_legPickIndex = -1;
     m_universe = universe;
     m_origPlugin = pluginName;
     m_origLine = line;

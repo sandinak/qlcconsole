@@ -23,6 +23,7 @@
 #include <QVariant>
 #include <QPair>
 #include <QList>
+#include <QStringList>
 
 #include <QWidget>
 
@@ -387,6 +388,28 @@ private:
     /** Fill a By universe row's patch columns (output, IP, U, mode, input,
      *  profile, feedback, passthrough) from @p universe as it is now. */
     void setUniverseColumns(class QTreeWidgetItem *item, class Universe *universe) const;
+    /** One of a universe's outputs as By universe shows it: its cells, why
+     *  it cannot be reached now, its warnings (a duplicate, a broadcast
+     *  beside an output to a node), and which output it is
+     *  (ConnectionEditor::setLeg()). */
+    struct OutputLegCells
+    {
+        QString out, ip, uni, mode, tip, key, plugin;
+        QStringList trouble, warnings;
+        int pick = 0;               //!< ConnectionEditor::LegPick
+        int index = -1;
+        int duplicateOf = -1;       //!< the earlier output it repeats, or -1
+        bool broadcast = false, unicast = false;
+    };
+    QList<OutputLegCells> outputLegCells(class Universe *universe) const;
+    /** Remove one output of @p universe (a live one closed, a kept one or
+     *  its record dropped), one step of Undo Patch Change. */
+    void removeOutputLeg(quint32 universe, int pick, int index);
+    /** The pane beside the list on a new output for @p universe: nothing
+     *  is sent until it is told where. */
+    void addAnotherOutput(quint32 universe);
+    /** Universes whose output rows were folded away by hand (By universe). */
+    QSet<quint32> m_foldedUniverses;
 
     /** The patch columns By universe can show, by key ("output", "ip", "u",
      *  "mode", "input", "profile", "feedback", "pt"). */
