@@ -29,13 +29,13 @@ one() {
 }
 i=0
 while [ $i -lt $RUNS ]; do
-    j=0
+    j=0; PIDS=""
     while [ $j -lt $PAR ] && [ $i -lt $RUNS ]; do
         one $i &
+        PIDS="$PIDS $!"
         i=$((i + 1)); j=$((j + 1))
     done
-    wait $(jobs -p | grep -v -w -e "${LOADERS// / -e }" ) 2>/dev/null
-    for p in $(jobs -p); do case " $LOADERS " in *" $p "*) ;; *) wait $p;; esac; done
+    wait $PIDS
 done
 touch "$OUT/stop"
 wait
