@@ -151,6 +151,7 @@ private:
     QString wledOutputText(class OutputPatch *op, quint32 universe) const;
     /** A By universe row's Output it cannot reach now: ⚠, red, and why. */
     static void markUnreachable(QTreeWidgetItem *item, const QStringList &reasons);
+    static void markWarning(QTreeWidgetItem *item, const QStringList &reasons);
 
     /** Patch an existing or new universe to this plugin line. */
     void patchUniverseTo(const QString &pluginName, quint32 line, bool output,
@@ -394,7 +395,7 @@ private:
      *  (ConnectionEditor::setLeg()). */
     struct OutputLegCells
     {
-        QString out, ip, uni, mode, tip, key, plugin;
+        QString out, ip, uni, uniDefault, mode, tip, key, plugin;
         QStringList trouble, warnings;
         int pick = 0;               //!< ConnectionEditor::LegPick
         int index = -1;

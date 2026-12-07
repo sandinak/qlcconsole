@@ -195,6 +195,9 @@ private slots:
     void offNetworkIpCommitsFromTheTreeCell();
     void aPatchOnAnAbsentInterfaceStillReadsAndEdits();
     void eachOutputLegReadsItsOwnDestination();
+    void removeThisOutputTakesOnlyThatOne();
+    void addAnotherOutputWaitsForSendTo();
+    void duplicateOutputWarnsWithOneClickFix();
     void darkListsAlternateBySubtleShade();
     void tooltipsReadAndStayUp();
     /** Review of a1164b8bc (independent): red on it */

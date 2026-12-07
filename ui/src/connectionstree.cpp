@@ -6113,6 +6113,27 @@ void ConnectionsTree::markUnreachable(QTreeWidgetItem *item, const QStringList &
     item->setToolTip(COL_OUTPUT, tip);
 }
 
+/** An output that sends, but likely not as meant (the same as another, a
+ *  broadcast beside a unicast): the ⚠ and why on hover, in the row's own
+ *  colour -- red is for what cannot be reached. */
+void ConnectionsTree::markWarning(QTreeWidgetItem *item, const QStringList &reasons)
+{
+    if (item == nullptr || reasons.isEmpty())
+        return;
+    static const QString mark = QStringLiteral("⚠ ");
+    const QString text = item->text(COL_OUTPUT);
+    if (text.contains(mark) == false)
+        item->setText(COL_OUTPUT, mark + text);
+    static const QString head = tr("Check this output:");
+    QString tip = item->toolTip(COL_OUTPUT);
+    if (tip.contains(head) == false)
+        tip += (tip.isEmpty() ? QString() : QStringLiteral("\n\n")) + head;
+    foreach (const QString &r, reasons)
+        if (tip.contains(QStringLiteral("\n• ") + r) == false)
+            tip += QStringLiteral("\n• ") + r;
+    item->setToolTip(COL_OUTPUT, tip);
+}
+
 void ConnectionsTree::removeOutputLeg(quint32 universe, int pick, int index)
 {
     InputOutputMap *iom = m_doc->inputOutputMap();
@@ -6207,12 +6228,10 @@ QList<ConnectionsTree::OutputLegCells> ConnectionsTree::outputLegCells(Universe 
             {
                 l.ip = pp.contains(QStringLiteral("outputIP"))
                        ? pp.value(QStringLiteral("outputIP")).toString() : tr("broadcast");
-                l.uni = pp.contains(QStringLiteral("outputUni"))
-                        ? shortPortAddress(pp.value(QStringLiteral("outputUni")).toUInt()) : QString();
                 l.mode = pp.value(QStringLiteral("transmitMode"), QStringLiteral("Standard")).toString();
                 /* Only what is needed: the protocol, where it goes and the
-                   far end's universe, "ArtNet 172.18.2.62 U0.0.1" or
-                   "ArtNet broadcast U0.0.0" -- never this computer's
+                   far end's universe, "ArtNet 172.18.2.62 U1" or
+                   "ArtNet broadcast U0" -- never this computer's
                    interface IP; the whole sentence on hover.
                    Art-Net's port address is the QLC+ universe's own number
                    until one is set (ArtNetController::addUniverse()). */
@@ -6220,7 +6239,12 @@ QList<ConnectionsTree::OutputLegCells> ConnectionsTree::outputLegCells(Universe 
                 const quint32 pa = pp.value(QStringLiteral("outputUni"), u->id()).toUInt();
                 if (pp.contains(QStringLiteral("outputUni"))
                         || op->pluginName() == QLatin1String("ArtNet"))
+                {
                     dest += QLatin1Char(' ') + shortUniverse(pa);
+                    l.uniDefault = shortPortAddress(pa);
+                }
+                if (pp.contains(QStringLiteral("outputUni")))
+                    l.uni = l.uniDefault;
                 l.out = tr("%1 %2").arg(shortProtocol(op->pluginName()), dest);
                 l.broadcast = pp.contains(QStringLiteral("outputIP")) == false;
                 l.unicast = !l.broadcast;
@@ -6333,7 +6357,6 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
        own Output reads "2 outputs" (⚠ when any of them has one). One
        output: on the universe's row, as always. */
     const QList<OutputLegCells> legs = outputLegCells(u);
-    auto troubleOf = [](const OutputLegCells &l) { return l.trouble + l.warnings; };
     if (legs.isEmpty())
     {
         item->setText(COL_OUTPUT, tr("not patched"));
@@ -6350,15 +6373,15 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
            else the cell's own text. */
         if (item->toolTip(COL_OUTPUT).isEmpty())
             item->setToolTip(COL_OUTPUT, l.tip.isEmpty() ? l.out : l.tip);
-        if (troubleOf(l).isEmpty() == false)
-            markUnreachable(item, troubleOf(l));
+        markUnreachable(item, l.trouble);
+        markWarning(item, l.warnings);
         item->setText(COL_IP, l.ip);
         item->setText(COL_U, l.uni);
         item->setText(COL_MODE, l.mode);
     }
     else
     {
-        QStringList all;
+        QStringList all, warned;
         for (int n = 0; n < legs.count(); n++)
         {
             const OutputLegCells &l = legs.at(n);
@@ -6374,16 +6397,19 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
             child->setToolTip(COL_OUTPUT, l.tip.isEmpty() ? l.out : l.tip);
             child->setToolTip(COL_NAME, l.tip.isEmpty() ? l.out : l.tip);
             child->setText(COL_IP, l.ip);
-            child->setText(COL_U, l.uni);
+            // Beside another output, an Art-Net one's own number is said.
+            child->setText(COL_U, l.uni.isEmpty() ? l.uniDefault : l.uni);
             child->setText(COL_MODE, l.mode);
-            if (troubleOf(l).isEmpty() == false)
-                markUnreachable(child, troubleOf(l));
-            foreach (const QString &t, troubleOf(l))
+            markUnreachable(child, l.trouble);
+            markWarning(child, l.warnings);
+            foreach (const QString &t, l.trouble)
                 all << tr("Output %1: %2").arg(n + 1).arg(t);
+            foreach (const QString &t, l.warnings)
+                warned << tr("Output %1: %2").arg(n + 1).arg(t);
         }
         item->setText(COL_OUTPUT, tr("%n outputs", "", legs.count()));
-        if (all.isEmpty() == false)
-            markUnreachable(item, all);
+        markUnreachable(item, all);
+        markWarning(item, warned);
     }
 
     if (InputPatch *ip = u->inputPatch())
