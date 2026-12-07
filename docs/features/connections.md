@@ -29,13 +29,15 @@ state; click one to set it up on the right. See
 Because Devices follows the wiring, a patched universe appears only under
 the output it goes to, and only unpatched ones gather in their own
 **Unpatched** folder. Tick **By universe** for the other way round: every
-universe in number order, each with its **Output** — where it goes, down
-to the far end's own universe ("ArtNet · 172.18.2.50 · universe 0:0:15",
-"E1.31 (sACN) · multicast · universe 7", "WLED: e0:8c:fe:f9:92:e0", "DMX
-USB · " and the widget's name, or "not patched"; the interface by the name
-you gave it, if any) — and what it carries; hover the Output for the whole
+universe in number order, each with its **Output** — the protocol, where
+it goes and the far end's own universe, and nothing more ("ArtNet
+172.18.2.50 U0.0.15", "ArtNet broadcast U0.0.0", "sACN multicast U7",
+"WLED e0:8c:fe:f9:92:e0", "DMX USB" and the widget's name, or "not
+patched") — and what it carries; hover the Output for the whole
 sentence ("ArtNet → CS1 (172.18.2.211) · port 1 · universe 0:0:0", with
-"· via" the interface it leaves by when there is more than one). Same
+"· via" the interface it leaves by when there is more than one). A universe sent two ways lists both outputs, each its own destination;
+the ⚠ marks only the one that can't be reached now (a kept output for an
+interface this computer doesn't have), never a live one beside it. Same
 right-click actions, renamed inline the same way. The choice
 is remembered. By universe, only the universes **in use** are listed — a
 fixture patched into it, an output or an input — with a line at the foot
@@ -47,17 +49,18 @@ Detail and Carries describe the row and aren't text to type over. By
 universe has no Detail column: Output stands in its place.
 
 By universe, the rows carry the whole patch as columns: **Output**
-(protocol, interface and the universe at the far end; always shown, second
+(protocol, destination and the universe at the far end; always shown, second
 from the left), **IP** (the node's address, the sACN
 unicast address, or broadcast/multicast), **U** (the universe on the far
 end: net:subnet:universe for Art-Net, the sACN universe), **Mode** (the
 transmit mode, or a MIDI output's mode), **Input** (with its Art-Net
 universe or MIDI channel), **Profile**, **Feedback** (with its address) and
 **PT** (passthrough). Right-click the list's header, or use **Columns**, to
-show or hide each of the others; the choice is remembered. IP, U, Mode,
-Input and PT are on to begin with.
+show or hide each of the others; the choice is remembered. Mode, Input and
+PT are on to begin with; IP and U are off, as Output already reads them —
+turn them on to type a node's address or universe straight into the list.
 
-A WLED output reads **WLED:** and the lantern's hardware (MAC) address once
+A WLED output reads **WLED** and the lantern's hardware (MAC) address once
 it is known — from its fixture, or from the lantern itself on the network —
 else its IP, else just **WLED**: the MAC stays the lantern's when its IP
 changes. **Patching a universe to a WLED sets the WLED up** in the same

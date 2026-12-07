@@ -189,6 +189,20 @@ static QString portAddressText(quint32 pa)
     return UniversePatcher::portAddressText(pa);
 }
 
+/** By universe's Output cell, short: "ArtNet 172.18.2.62 U0.0.1" -- the
+ *  protocol (sACN by that name), where it goes, the far end's universe;
+ *  the whole sentence is on hover. */
+static QString shortProtocol(const QString &pluginName)
+{
+    return pluginName == QLatin1String("E1.31") ? QObject::tr("sACN") : pluginName;
+}
+
+static QString shortUniverse(quint32 pa)
+{
+    return QObject::tr("U%1").arg(UniversePatcher::portAddressText(pa).replace(QLatin1Char(':'),
+                                                                              QLatin1Char('.')));
+}
+
 /* A list whose rows are what gets picked: bringing an item into view moves
    it up or down, never sideways. QTreeView::scrollTo() also scrolls to show
    the item's CELL -- and the rebuild re-sets the current row on column 0, so
@@ -254,7 +268,7 @@ public:
         return w;
     }
     void setEditorData(QWidget *, const QModelIndex &) const override {}
-    /* Output, cut short: "⚠ ArtNet · 172… · universe 0:0:15" -- its mark,
+    /* Output, cut short: "⚠ ArtNet 172…62 U0.0.15" -- its mark,
        protocol and far-end universe kept, the whole of it on hover. */
     void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const override
     {
@@ -5827,8 +5841,9 @@ QStringList ConnectionsTree::shownUniverseColumns() const
        universe's settings beside it, and a column away. */
     const QVariant v = QSettings().value(QStringLiteral(SETTINGS_UNIVERSE_COLUMNS));
     if (v.isValid() == false)
-        return QStringList() << QStringLiteral("output") << QStringLiteral("ip")
-                             << QStringLiteral("u") << QStringLiteral("mode")
+        /* IP and U are in Output itself ("ArtNet 172.18.2.62 U0.0.1"): off until
+           asked for (Columns), where they are fields to type into. */
+        return QStringList() << QStringLiteral("output") << QStringLiteral("mode")
                              << QStringLiteral("input") << QStringLiteral("pt");
     return v.toStringList();
 }
@@ -5960,8 +5975,8 @@ QString ConnectionsTree::wledOutputText(OutputPatch *op, quint32 universe) const
             }
         }
     }
-    QString text = mac.isEmpty() == false ? tr("WLED: %1").arg(macText(mac))
-                 : ip.isEmpty() == false ? tr("WLED: %1").arg(ip)
+    QString text = mac.isEmpty() == false ? tr("WLED %1").arg(macText(mac))
+                 : ip.isEmpty() == false ? tr("WLED %1").arg(ip)
                  : tr("WLED");
     /* "+ 1 backup": the lanterns mirroring it. */
     const int backups = WledDevicesDialog::fromParameters(pp).count() - 1;
@@ -6006,10 +6021,15 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
         return tr("%1 · %2").arg(displayPluginName(plugin),
                                  alias.isEmpty() ? lineName : alias);
     };
+    // The Output cell's: "DMX USB Enttec Pro", no separator.
+    auto shortLineText = [iomap](const QString &plugin, const QString &lineName) {
+        const QString alias = iomap->lineAlias(plugin, lineName);
+        return tr("%1 %2").arg(shortProtocol(plugin), alias.isEmpty() ? lineName : alias);
+    };
 
     /* One value per output leg; a universe sent two ways lists both. The
-       Output cell reads the whole destination: "ArtNet · eth0 · universe
-       0:0:15" -- the far end's own universe, as that protocol numbers it. */
+       Output cell reads the destination, short: "ArtNet 172.18.2.62 U0.0.15"
+       -- the far end's own universe, as that protocol numbers it. */
     QStringList outs, ips, unis, modes;
     QStringList trouble;                    // why it cannot be reached now
     /* Two or more legs: each one's cells in its own place (an IP, U or Mode
@@ -6032,7 +6052,7 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
         const QMap<QString, QVariant> pp = op->getPluginParameters();
         QString out = op->pluginName() == QLatin1String("WLED")
                       ? wledOutputText(op, u->id())
-                      : lineText(op->pluginName(), op->outputName());
+                      : shortLineText(op->pluginName(), op->outputName());
         /* A WLED the show could not set up when it was patched: said with
            why, never a bare WLED beside a right IP. */
         if (op->pluginName() == QLatin1String("WLED") && WledConfigCheck::instance() != nullptr)
@@ -6046,39 +6066,39 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
         switch (ConnectionEditor::kindOf(op->plugin()))
         {
             case ConnectionEditor::KindTargets:
+            {
                 ips << (pp.contains(QStringLiteral("outputIP"))
                         ? pp.value(QStringLiteral("outputIP")).toString() : tr("broadcast"));
-                /* Where it goes, not which of this computer's addresses it
-                   leaves by: the interface's own IP means nothing to the
-                   far end. A broadcast says so, with the address. */
-                if (NetworkRoute::isAddressIdentity(op->outputName()))
-                    out = tr("%1 · %2").arg(displayPluginName(op->pluginName()),
-                        pp.contains(QStringLiteral("outputIP"))
-                            ? pp.value(QStringLiteral("outputIP")).toString()
-                            : broadcastText(op->outputName(), op->pendingNetwork()));
                 unis << (pp.contains(QStringLiteral("outputUni"))
                          ? portAddressText(pp.value(QStringLiteral("outputUni")).toUInt())
                          : manyLegs && op->pluginName() == QLatin1String("ArtNet")
                            ? portAddressText(u->id()) : QString());
                 modes << pp.value(QStringLiteral("transmitMode"), QStringLiteral("Standard")).toString();
-                /* Art-Net's port address is the QLC+ universe's own number
+                /* Only what is needed: the protocol, where it goes and the
+                   far end's universe, "ArtNet 172.18.2.62 U0.0.1" or
+                   "ArtNet broadcast U0.0.0" -- never this computer's
+                   interface IP; the whole sentence on hover.
+                   Art-Net's port address is the QLC+ universe's own number
                    until one is set (ArtNetController::addUniverse()). */
+                QString dest = pp.contains(QStringLiteral("outputIP"))
+                               ? pp.value(QStringLiteral("outputIP")).toString() : tr("broadcast");
                 if (pp.contains(QStringLiteral("outputUni"))
                         || op->pluginName() == QLatin1String("ArtNet"))
-                    out += tr(" · universe %1").arg(portAddressText(
-                        pp.value(QStringLiteral("outputUni"), u->id()).toUInt()));
+                    dest += QLatin1Char(' ') + shortUniverse(
+                        pp.value(QStringLiteral("outputUni"), u->id()).toUInt());
+                out = tr("%1 %2").arg(shortProtocol(op->pluginName()), dest);
+            }
             break;
             case ConnectionEditor::KindSacn:
             {
-                ips << (pp.value(QStringLiteral("multicast"), 1).toInt() != 0
-                        ? tr("multicast") : pp.value(QStringLiteral("ucastIP")).toString());
-                if (NetworkRoute::isAddressIdentity(op->outputName()))
-                    out = tr("%1 · %2").arg(displayPluginName(op->pluginName()),
-                        ips.last().isEmpty() ? broadcastText(op->outputName(), op->pendingNetwork()) : ips.last());
+                const bool multicast = pp.value(QStringLiteral("multicast"), 1).toInt() != 0;
+                ips << (multicast ? tr("multicast") : pp.value(QStringLiteral("ucastIP")).toString());
                 const QString n = QString::number(pp.value(QStringLiteral("universe"), u->id() + 1).toInt());
                 unis << n;
                 modes << pp.value(QStringLiteral("transmitMode"), QStringLiteral("Full")).toString();
-                out += tr(" · universe %1").arg(n);
+                const QString ucast = pp.value(QStringLiteral("ucastIP")).toString();
+                out = tr("%1 %2 U%3").arg(shortProtocol(op->pluginName()),
+                                          multicast || ucast.isEmpty() ? tr("multicast") : ucast, n);
             }
             break;
             case ConnectionEditor::KindMidi:
@@ -6102,9 +6122,11 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
             continue;
         const QString mark = manyLegs ? legMark : QString();
         if (p.params.contains(QStringLiteral("outputIP")))
-            outs << mark + tr("%1 · %2 · universe %3").arg(displayPluginName(p.plugin),
+        {
+            outs << mark + tr("%1 %2 %3").arg(shortProtocol(p.plugin),
                 p.params.value(QStringLiteral("outputIP")).toString(),
-                portAddressText(p.params.value(QStringLiteral("outputUni"), u->id()).toUInt()));
+                shortUniverse(p.params.value(QStringLiteral("outputUni"), u->id()).toUInt()));
+        }
         else
             outs << mark + tr("%1 \"%2\"").arg(p.plugin, p.uid.isEmpty() ? p.plugin : p.uid);
         if (manyLegs)
