@@ -147,6 +147,44 @@ QString UniversePatcher::outputLegText(OutputPatch *op,
                                                           : lalias);
         }
     }
+    else if (NetworkRoute::isAddressIdentity(op->outputName())
+             && (op->plugin() != NULL ? op->plugin()->supportsOutputTargets()
+                                      : plugin == QLatin1String("ArtNet")))
+    {
+        /* No node named: a broadcast on that interface's network. Said so,
+           with its address, never this computer's own interface IP as if
+           that were where it goes (a live broadcast beside a unicast leg
+           read "ArtNet → 192.168.20.157"). */
+        const QPair<QHostAddress, int> net = QHostAddress::parseSubnet(
+            op->isPending() && op->pendingNetwork().isEmpty() == false
+                ? op->pendingNetwork() : NetworkRoute::networkForLine(op->outputName()));
+        where = tr("broadcast");
+        if (net.first.isNull() == false && net.second > 0 && net.second < 32)
+        {
+            const quint32 mask = 0xFFFFFFFFu << (32 - net.second);
+            where = tr("broadcast %1").arg(
+                QHostAddress((net.first.toIPv4Address() & mask) | ~mask).toString());
+        }
+        if (plugin == QLatin1String("ArtNet") && iomap != NULL)
+        {
+            // Art-Net's port address is the universe's own number until one is set.
+            quint32 own = 0;
+            foreach (Universe *u, iomap->universes())
+                for (int i = 0; u != NULL && i < u->outputPatchesCount(); i++)
+                    if (u->outputPatch(i) == op)
+                        own = u->id();
+            where += tr(" · universe %1").arg(portAddressText(
+                pp.value(QStringLiteral("outputUni"), own).toUInt()));
+        }
+        if (op->isPending())
+            where += tr(" · saved on %1, not present — kept, will reconnect").arg(op->outputName());
+        else if (iomap != NULL)
+        {
+            const QString lalias = iomap->lineAlias(plugin, op->outputName());
+            where += tr(" · via %1").arg(lalias.isEmpty() ? NetworkRoute::describeLine(op->outputName())
+                                                          : lalias);
+        }
+    }
     else
     {
         where = op->outputName();

@@ -45,6 +45,12 @@
 #include <QTreeWidgetItem>
 #include <QFileInfo>
 #include <QMap>
+#include <QPainter>
+#include <QPointer>
+#include <QTimer>
+#include <QToolTip>
+#include <QHelpEvent>
+#include <QAbstractItemView>
 #include <algorithm>
 
 #if defined(WIN32) || defined(Q_OS_WIN)
@@ -244,6 +250,31 @@ public:
         return QProxyStyle::styleHint(hint, option, widget, returnData);
     }
 
+    /* A tooltip: a solid panel in its palette's ToolTipBase with a 1 px
+       edge a third of the way to its text, in every style (macOS's own was
+       a translucent wash whose edge vanished on a dark window). */
+    void drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter,
+                       const QWidget *widget) const override
+    {
+        if (element == PE_PanelTipLabel && option != nullptr && painter != nullptr)
+        {
+            const QColor base = option->palette.color(QPalette::ToolTipBase);
+            const QColor text = option->palette.color(QPalette::ToolTipText);
+            const qreal k = 0.35;
+            const QColor edge = QColor::fromRgbF(base.redF() + (text.redF() - base.redF()) * k,
+                                                 base.greenF() + (text.greenF() - base.greenF()) * k,
+                                                 base.blueF() + (text.blueF() - base.blueF()) * k);
+            painter->save();
+            painter->fillRect(option->rect, base);
+            painter->setPen(edge);
+            painter->setBrush(Qt::NoBrush);
+            painter->drawRect(option->rect.adjusted(0, 0, -1, -1));
+            painter->restore();
+            return;
+        }
+        QProxyStyle::drawPrimitive(element, option, painter, widget);
+    }
+
     QSize sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size,
                            const QWidget *widget) const override
     {
@@ -353,6 +384,58 @@ void AppUtil::installAppStyle()
 {
     if (appStyle() == nullptr)
         setAlwaysShowScrollBars(false);
+}
+
+namespace
+{
+/* See AppUtil::installToolTipKeeper(). A widget's own tooltip: its
+   duration set before it shows it (QWidget::event() reads it). An item
+   view's row tooltip (its delegate shows it with Qt's length-based time, for
+   the view): shown again just after for the viewport, the same text, so Qt
+   takes the new duration (the same widget and text would be left as is). */
+class ToolTipKeeper final : public QObject
+{
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject *obj, QEvent *event) override
+    {
+        if (event->type() != QEvent::ToolTip || obj->isWidgetType() == false)
+            return false;
+        QWidget *w = static_cast<QWidget *>(obj);
+        if (w->toolTipDuration() < 0)
+            w->setToolTipDuration(AppUtil::toolTipKeepMs());
+        QAbstractItemView *view = w->parentWidget() != nullptr
+                ? qobject_cast<QAbstractItemView *>(w->parentWidget()) : nullptr;
+        if (view == nullptr || view->viewport() != w)
+            return false;
+        const QPoint at = static_cast<QHelpEvent *>(event)->globalPos();
+        QPointer<QWidget> viewport(w);
+        QTimer::singleShot(0, this, [viewport, at]() {
+            if (viewport == nullptr || QToolTip::isVisible() == false)
+                return;
+            const QString text = QToolTip::text();
+            if (text.isEmpty() == false)
+                QToolTip::showText(at, text, viewport, QRect(), AppUtil::toolTipKeepMs());
+        });
+        return false;
+    }
+};
+} // namespace
+
+int AppUtil::toolTipKeepMs()
+{
+    return 10 * 60 * 1000;      // as long as the pointer stays: leaving hides it
+}
+
+void AppUtil::installToolTipKeeper()
+{
+    static QPointer<ToolTipKeeper> keeper;
+    if (keeper != nullptr || qApp == nullptr)
+        return;
+    keeper = new ToolTipKeeper(qApp);
+    qApp->installEventFilter(keeper);
 }
 
 /*****************************************************************************

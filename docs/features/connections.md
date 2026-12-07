@@ -29,13 +29,37 @@ state; click one to set it up on the right. See
 Because Devices follows the wiring, a patched universe appears only under
 the output it goes to, and only unpatched ones gather in their own
 **Unpatched** folder. Tick **By universe** for the other way round: every
-universe in number order, each with its **Output** — where it goes, down
-to the far end's own universe ("ArtNet · 172.18.2.50 · universe 0:0:15",
-"E1.31 (sACN) · multicast · universe 7", "WLED: e0:8c:fe:f9:92:e0", "DMX
-USB · " and the widget's name, or "not patched"; the interface by the name
-you gave it, if any) — and what it carries; hover the Output for the whole
+universe in number order, each with its **Output** — the protocol, where
+it goes and the far end's own universe, and nothing more ("ArtNet
+172.18.2.50 U15", "ArtNet broadcast U0", "ArtNet 10.0.0.9 U0:1:3" when the
+net or subnet isn't 0, "sACN multicast U7",
+"WLED e0:8c:fe:f9:92:e0", "DMX USB" and the widget's name, or "not
+patched") — and what it carries; hover the Output for the whole
 sentence ("ArtNet → CS1 (172.18.2.211) · port 1 · universe 0:0:0", with
-"· via" the interface it leaves by when there is more than one). Same
+"· via" the interface it leaves by when there is more than one). A universe sent two or more ways reads "2 outputs" and has a
+row for each under it (the arrow beside it folds them), each with its own
+Output, IP, U and Mode and its own ⚠: in red for one that can't be reached
+now (a kept output for an interface this computer doesn't have), never a
+live one beside it. Click an output's row and the settings on the right
+edit that output (their heading says which: "Universe 3: Universe 3 ·
+Output 2 of 2"); right-click it for **Remove This Output** (a live one is
+closed, a kept one forgotten; **Undo Patch Change** brings it back). If that
+output changed while the menu was open (it reconnected, or your edit in the
+settings moved it), nothing is removed and the note at the top says so.
+Right-click a universe for **Add Another Output…**: the settings open on a
+new output that sends nothing until you fill in **Send To** (a node's IP,
+or Broadcast picked from its list) — never a broadcast by itself. Each
+output needs its own network interface: a node reached through the
+interface another output of the universe already sends from is refused
+("This universe already sends from en0…"), because the protocol keeps one
+destination per universe on an interface and the first node would go dark.
+Two
+things are said with a ⚠ on the output and its universe, never fixed by
+themselves: an output **the same as another** (protocol, interface,
+destination and universe), with **Remove the Duplicate Output** on the
+universe's right-click, and **a broadcast beside an output to a node**
+(it reaches every node on its network, not only that one), with **Remove
+the Broadcast Output**. Same
 right-click actions, renamed inline the same way. The choice
 is remembered. By universe, only the universes **in use** are listed — a
 fixture patched into it, an output or an input — with a line at the foot
@@ -47,17 +71,19 @@ Detail and Carries describe the row and aren't text to type over. By
 universe has no Detail column: Output stands in its place.
 
 By universe, the rows carry the whole patch as columns: **Output**
-(protocol, interface and the universe at the far end; always shown, second
+(protocol, destination and the universe at the far end; always shown, second
 from the left), **IP** (the node's address, the sACN
 unicast address, or broadcast/multicast), **U** (the universe on the far
-end: net:subnet:universe for Art-Net, the sACN universe), **Mode** (the
+end: for Art-Net the universe alone while net and subnet are 0, "15", else
+net:subnet:universe, "0:1:3"; the sACN universe), **Mode** (the
 transmit mode, or a MIDI output's mode), **Input** (with its Art-Net
 universe or MIDI channel), **Profile**, **Feedback** (with its address) and
 **PT** (passthrough). Right-click the list's header, or use **Columns**, to
-show or hide each of the others; the choice is remembered. IP, U, Mode,
-Input and PT are on to begin with.
+show or hide each of the others; the choice is remembered. Mode, Input and
+PT are on to begin with; IP and U are off, as Output already reads them —
+turn them on to type a node's address or universe straight into the list.
 
-A WLED output reads **WLED:** and the lantern's hardware (MAC) address once
+A WLED output reads **WLED** and the lantern's hardware (MAC) address once
 it is known — from its fixture, or from the lantern itself on the network —
 else its IP, else just **WLED**: the MAC stays the lantern's when its IP
 changes. **Patching a universe to a WLED sets the WLED up** in the same

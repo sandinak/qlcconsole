@@ -196,6 +196,7 @@
 #include "scene.h"
 #include "qlcfile.h"
 #include "legacysettings.h"
+#include <QToolTip>
 #include "apputil.h"
 #include "windowspace.h"
 #include "windowplacement.h"
@@ -9960,6 +9961,10 @@ void App::applyTheme()
     // uses the native widget style outside of default.qss's reach — a
     // known Qt/macOS behavior, not a bug here.
     qApp->setPalette(themePalette(m_theme, m_defaultPalette));
+    /* Tooltips have a palette of their own (the platform's, which a theme
+       never reached), and stay up while they are pointed at. */
+    QToolTip::setPalette(toolTipPalette(qApp->palette()));
+    AppUtil::installToolTipKeeper();
 
     // Qt doesn't always re-evaluate palette(...)-based QSS on a palette
     // change alone — force the chrome stylesheet to re-polish against it.
@@ -10012,6 +10017,43 @@ QColor readableLink(QColor link, const QColor &window, const QColor &base)
     return link;
 }
 } // namespace
+
+QPalette App::toolTipPalette(const QPalette &themed)
+{
+    QPalette tip = themed;
+    const bool dark = themeLuminance(themed.color(QPalette::Window)) < 0.18;
+    QColor base = themed.color(QPalette::ToolTipBase);
+    QColor text = themed.color(QPalette::ToolTipText);
+    /* macOS (Dark mode) gives a 25% white wash with black text: unreadable
+       on a dark window, and a theme's colours never reached it. Kept when
+       the theme's are solid, of the page's family and 7:1. */
+    if (base.alpha() < 255 || text.alpha() < 255 || themeContrast(base, text) < 7.0
+        || (themeLuminance(base) < 0.18) != dark)
+    {
+        const QColor page = themed.color(QPalette::Base);
+        const QColor ink = themed.color(QPalette::Text);
+        const qreal k = dark ? 0.10 : 0.0;
+        base = dark ? QColor::fromRgbF(page.redF() + (ink.redF() - page.redF()) * k,
+                                       page.greenF() + (ink.greenF() - page.greenF()) * k,
+                                       page.blueF() + (ink.blueF() - page.blueF()) * k)
+                    : QColor("#fbfbf8");
+        base.setAlpha(255);
+        text = dark ? QColor("#f0f0f0") : QColor("#1a1a1a");
+    }
+    if (themeContrast(base, text) < 7.0)
+        text = dark ? QColor(Qt::white) : QColor(Qt::black);
+    const QPalette::ColorGroup groups[] = { QPalette::Active, QPalette::Inactive,
+                                            QPalette::Disabled };
+    for (QPalette::ColorGroup g : groups)
+    {
+        tip.setColor(g, QPalette::ToolTipBase, base);
+        tip.setColor(g, QPalette::ToolTipText, text);
+        tip.setColor(g, QPalette::Window, base);
+        tip.setColor(g, QPalette::WindowText, text);
+        tip.setColor(g, QPalette::Text, text);
+    }
+    return tip;
+}
 
 QPalette App::themePalette(int theme, const QPalette &base)
 {
@@ -10125,6 +10167,32 @@ QPalette App::themePalette(int theme, const QPalette &base)
     }
     default: // ThemeDefault
         break;
+    }
+
+    /* A list's alternate row: a shade of its Base, never a light grey on a
+       dark one. macOS in Dark mode gives the application palette an
+       AlternateBase of #8e8e8e beside a #171717 Base (its item views' own
+       is a 5% white the trees never get), so on the Default theme every
+       other row of an alternating list -- Connections' By universe list --
+       was light grey, and the red "⚠ Not connected" and grey "not patched"
+       on it all but unreadable. Base moved 6% toward Text instead, as the
+       dark themes' own alternates are. */
+    {
+        const QPalette::ColorGroup groups[] = { QPalette::Active, QPalette::Inactive,
+                                                QPalette::Disabled };
+        for (QPalette::ColorGroup g : groups)
+        {
+            const QColor b = pal.color(g, QPalette::Base);
+            const QColor alt = pal.color(g, QPalette::AlternateBase);
+            if (themeLuminance(b) >= 0.18 || themeContrast(b, alt) <= 1.3)
+                continue;
+            const QColor t = pal.color(g, QPalette::Text);
+            const qreal k = 0.06;
+            pal.setColor(g, QPalette::AlternateBase,
+                         QColor::fromRgbF(b.redF() + (t.redF() - b.redF()) * k,
+                                          b.greenF() + (t.greenF() - b.greenF()) * k,
+                                          b.blueF() + (t.blueF() - b.blueF()) * k));
+        }
     }
 
     /* Off macOS the app runs on Fusion (main.cpp; offscreen renders do too),

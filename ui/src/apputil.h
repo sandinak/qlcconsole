@@ -133,6 +133,13 @@ namespace AppUtil
      *  platform's, as App::startup() puts it; idempotent. */
     void installAppStyle();
     bool hasAppStyle();
+    /** Tooltips stay up while the pointer is on what they explain: Qt hides
+     *  one after about 10 s (longer for a long one), before the Send To or
+     *  Output explanations can be read. Installed once on the application
+     *  (an event filter): a widget's tooltip lasts toolTipKeepMs(), an item
+     *  view's row tooltip too; leaving it still hides it at once. Idempotent. */
+    void installToolTipKeeper();
+    int toolTipKeepMs();
     /** How much wider the app style makes a tool button whose menu opens
      *  on a click (its arrow drawn in its corner), so the arrow never sits
      *  on its text; 0 for any other button, or one showing only an icon. */
