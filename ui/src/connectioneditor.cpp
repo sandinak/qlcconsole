@@ -244,9 +244,13 @@ void ConnectionEditor::buildForm()
         /* Broadcast is the empty field, so typing an address starts
            clean -- there is no "Broadcast" to delete first. */
         m_targetIP->setPlaceholderText(tr("Broadcast — type a node's IP to send to it"));
-        m_targetCombo->setToolTip(tr("Where this universe is sent: type a node's IP address, "
-                                     "or open the list for Broadcast and the nodes heard on "
-                                     "the network"));
+        m_targetCombo->setToolTip(tr("Where this universe is sent. Type a node's IP address to "
+                                     "send to that node only, or open the list for Broadcast and "
+                                     "the nodes heard on the network. A universe newly given "
+                                     "Art-Net sends nothing until you do one or the other. Any IP "
+                                     "is accepted and saved; \"Not connected\" beside it means "
+                                     "this computer is not on that IP's network right now, and "
+                                     "nothing is sent until it is."));
         /* A short status beside the address: it is never a reason to refuse it. */
         QWidget *sendRow = new QWidget(page);
         QHBoxLayout *sendLay = new QHBoxLayout(sendRow);
@@ -272,8 +276,9 @@ void ConnectionEditor::buildForm()
         m_transmitMode->setObjectName(QStringLiteral("connTransmitMode"));
         m_transmitMode->addItems(QStringList() << QStringLiteral("Standard")
                                  << QStringLiteral("Full") << QStringLiteral("Partial"));
-        m_transmitMode->setToolTip(tr("Standard sends on change plus a refresh; Full sends "
-                                      "every frame; Partial only the channels in use"));
+        m_transmitMode->setToolTip(tr("Standard sends the universe when a channel changes, plus a "
+                                      "refresh every few seconds; Full sends every frame; Partial "
+                                      "sends only the channels in use."));
         f->addRow(tr("Transmit Mode:"), m_transmitMode);
         m_settings->addWidget(page);
     }
@@ -368,7 +373,7 @@ void ConnectionEditor::buildForm()
        window of its own -- the plugins only have it as one. */
     m_configureButton = new QPushButton(m_settingsBox);
     m_configureButton->setObjectName(QStringLiteral("connConfigurePlugin"));
-    m_configureButton->setToolTip(tr("Opens the protocol's own settings window"));
+    m_configureButton->setToolTip(tr("Opens the protocol's own settings window."));
     sv->addWidget(m_configureButton, 0, Qt::AlignLeft);
     vl->addWidget(m_settingsBox);
 
@@ -467,7 +472,7 @@ void ConnectionEditor::buildForm()
     m_artnetInUni = new QSpinBox(m_inputBox);
     m_artnetInUni->setObjectName(QStringLiteral("connArtNetInputUniverse"));
     m_artnetInUni->setRange(0, 32767);
-    m_artnetInUni->setToolTip(tr("Which Art-Net universe this input listens to"));
+    m_artnetInUni->setToolTip(tr("Which Art-Net universe this input listens to."));
     inf->addRow(tr("Art-Net Input Universe:"), m_artnetInUni);
     inf->addRow(tr("Feedback To:"), m_feedbackCombo);
     m_feedbackIP = new QLineEdit(m_inputBox);
@@ -1244,8 +1249,8 @@ void ConnectionEditor::updateTargetNote()
     const bool broadcast = d.kind == UniversePatcher::Destination::Broadcast;
     m_targetPort->setEnabled(broadcast == false);
     m_targetPort->setToolTip(broadcast
-        ? tr("Broadcast goes out as this universe's own number; type a node's IP in Send To "
-             "to choose the universe on the node")
+        ? tr("Broadcast goes out as this universe's own number. Type a node's IP in Send To "
+             "to choose the universe on the node.")
         : tr("The Art-Net universe on the node: a number from 0 to 32767, or "
              "net:subnet:universe (net 0-127, subnet and universe 0-15). 15 is 0:0:15, "
              "300 is 1:2:12."));

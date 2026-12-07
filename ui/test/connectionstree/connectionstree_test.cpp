@@ -48,6 +48,7 @@
 #include <QToolTip>
 #include <QHelpEvent>
 #include <QMouseEvent>
+#include <QtMath>
 
 // Their public faces only: included before the define below.
 #include "controllertestpanel.h"
@@ -65,6 +66,8 @@
 #include "padrun.h"
 #include "controllerjobs.h"
 #include "connectionstree.h"
+#include "app.h"
+#include "apputil.h"
 #include "universeoutputview.h"
 #include "fixture.h"
 #include "testchannels.h"
@@ -2804,19 +2807,19 @@ void ConnectionsTree_Test::byUniverseOutputSaysWhereEachProtocolGoes()
     stub->m_nameOverride = "E1.31";
     QVERIFY(iom->setOutputPatch(0, stub->name(), "", 0, false, 0));
     iom->universe(0)->outputPatch(0)->setPluginParameter("universe", 7);
-    QCOMPARE(outputOf(0), QString("E1.31 (sACN) · %1 · universe 7").arg(stub->outputs().at(0)));
+    QCOMPARE(outputOf(0), QString("sACN multicast U7"));
 
     // A USB widget: the interface is the device; no universe of its own.
     stub->m_nameOverride = "DMX USB";
     QVERIFY(iom->setOutputPatch(2, stub->name(), "", 1, false, 0));
-    QCOMPARE(outputOf(2), QString("DMX USB · %1").arg(stub->outputs().at(1)));
+    QCOMPARE(outputOf(2), QString("DMX USB %1").arg(stub->outputs().at(1)));
 
     // WLED: by the lantern, never the plugin's one interface.
     stub->m_nameOverride = "WLED";
     QVERIFY(iom->setOutputPatch(1, stub->name(), "", 0, false, 0));
     QCOMPARE(outputOf(1), QString("WLED"));                      // nothing known yet
     iom->universe(1)->outputPatch(0)->setPluginParameter("outputIP", "172.18.2.50");
-    QCOMPARE(outputOf(1), QString("WLED: 172.18.2.50"));         // its IP
+    QCOMPARE(outputOf(1), QString("WLED 172.18.2.50"));         // its IP
     Fixture *fx = new Fixture(m_doc);
     fx->setChannels(15);
     fx->setUniverse(1);
@@ -2824,7 +2827,7 @@ void ConnectionsTree_Test::byUniverseOutputSaysWhereEachProtocolGoes()
     fx->setIPAddress("172.18.2.50");
     fx->setMacAddress("e08cfef992e0");
     QVERIFY(m_doc->addFixture(fx));
-    QCOMPARE(outputOf(1), QString("WLED: e0:8c:fe:f9:92:e0"));   // its MAC, once known
+    QCOMPARE(outputOf(1), QString("WLED e0:8c:fe:f9:92:e0"));   // its MAC, once known
     QVERIFY(outputOf(1).contains("JSON") == false);
 }
 
@@ -2852,14 +2855,14 @@ void ConnectionsTree_Test::aWledNotSetUpSaysWhyOnItsUniverse()
     check.noteWrite("172.18.2.187", "Set up WLED 172.18.2.187 for this show: Name: Staff.", false);
     QTreeWidgetItem *row = universeRow(tree.m_tree, 1);
     QVERIFY(row != NULL);
-    QCOMPARE(row->text(COL_OUTPUT), QString("WLED: 172.18.2.187"));
+    QCOMPARE(row->text(COL_OUTPUT), QString("WLED 172.18.2.187"));
     QVERIFY(row->foreground(COL_OUTPUT).color() != QColor(220, 90, 90));
 
     // Not set up: the row says why (refreshed by itself), and so does the pane.
     const QString why("WLED 172.18.2.187 was not set up: it did not answer (Connection refused).");
     check.noteWrite("172.18.2.187", why, false, true);
     row = universeRow(tree.m_tree, 1);
-    QVERIFY2(row->text(COL_OUTPUT).startsWith(QString::fromUtf8("⚠ WLED: 172.18.2.187")),
+    QVERIFY2(row->text(COL_OUTPUT).startsWith(QString::fromUtf8("⚠ WLED 172.18.2.187")),
              qPrintable(row->text(COL_OUTPUT)));
     QCOMPARE(row->foreground(COL_OUTPUT).color(), QColor(220, 90, 90));
     QVERIFY2(row->toolTip(COL_OUTPUT).contains(why), qPrintable(row->toolTip(COL_OUTPUT)));
@@ -3590,11 +3593,11 @@ void ConnectionsTree_Test::outputCellNamesTheDestinationNotTheLocalIp()
     tree.m_refreshTimer->stop();
     QTreeWidgetItem *one = universeRow(tree.m_tree, 0);
     QVERIFY(one != nullptr);
-    QCOMPARE(one->text(COL_OUTPUT), QString("ArtNet · 192.0.2.77 · universe 0:0:5"));
+    QCOMPARE(one->text(COL_OUTPUT), QString("ArtNet 192.0.2.77 U5"));
     QVERIFY(one->text(COL_OUTPUT).contains("10.254.2.1") == false);
     QTreeWidgetItem *two = universeRow(tree.m_tree, 1);
     QVERIFY(two != nullptr);
-    QVERIFY2(two->text(COL_OUTPUT).startsWith("ArtNet · broadcast"), qPrintable(two->text(COL_OUTPUT)));
+    QVERIFY2(two->text(COL_OUTPUT).startsWith("ArtNet broadcast U1"), qPrintable(two->text(COL_OUTPUT)));
     QVERIFY(two->text(COL_OUTPUT).contains("10.254.1.1") == false);
 
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
@@ -3741,8 +3744,9 @@ void ConnectionsTree_Test::aPatchOnAnAbsentInterfaceStillReadsAndEdits()
         QTreeWidgetItem *a = universeRow(tree.m_tree, 0);
         QTreeWidgetItem *b = universeRow(tree.m_tree, 1);
         QVERIFY(a != nullptr && b != nullptr);
-        QCOMPARE(a->text(COL_OUTPUT), QString::fromUtf8("⚠ ArtNet · 192.0.2.77 · universe 0:0:1"));
-        QVERIFY2(b->text(COL_OUTPUT).contains("broadcast 10.254.9.255"), qPrintable(b->text(COL_OUTPUT)));
+        QCOMPARE(a->text(COL_OUTPUT), QString::fromUtf8("⚠ ArtNet 192.0.2.77 U1"));
+        QCOMPARE(b->text(COL_OUTPUT), QString::fromUtf8("⚠ ArtNet broadcast U1"));
+        QVERIFY2(b->toolTip(COL_OUTPUT).contains("broadcast 10.254.9.255"), qPrintable(b->toolTip(COL_OUTPUT)));
         QVERIFY(a->text(COL_OUTPUT).contains("10.254.9.126") == false);
         QVERIFY(b->text(COL_OUTPUT).contains("10.254.9.126") == false);
         QVERIFY2(a->toolTip(COL_OUTPUT).contains("Not connected"), qPrintable(a->toolTip(COL_OUTPUT)));
@@ -3834,6 +3838,412 @@ void ConnectionsTree_Test::aPatchOnAnAbsentInterfaceStillReadsAndEdits()
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
     if (dir.isEmpty() == false)
         QDir().mkpath(dir);
+}
+
+/* evoms, build 6208: universe 3 "U3-WDMX" goes out twice on Art-Net -- a
+   broadcast from this Mac's wifi, live, and a unicast to 172.18.2.7 0:0:1
+   on the show VLAN. The Output cell named the live broadcast by the other
+   leg's IP: the plugin keeps one parameter store per universe, and a leg
+   opened on a second line took over the first line's target with it
+   (QLCIOPlugin::addToMap()), kept after that leg's interface went. */
+namespace
+{
+NetworkRoute::LocalAddress localAddress(const char *iface, const char *ip, int prefix)
+{
+    NetworkRoute::LocalAddress a;
+    a.iface = iface; a.ip = QHostAddress(QString(ip)); a.prefix = prefix;
+    return a;
+}
+
+/* This Mac: wifi 192.168.20.157/23, the default route; with @p showVlan the
+   show VLAN's 172.18.2.126/24 too. */
+void evoms(bool showVlan)
+{
+    QList<NetworkRoute::LocalAddress> here;
+    here << localAddress("lo0", "127.0.0.1", 8) << localAddress("en0", "192.168.20.157", 23);
+    if (showVlan)
+        here << localAddress("en7", "172.18.2.126", 24);
+    NetworkRoute::setResolverForTest(
+        [here]() { return here; },
+        [showVlan](const QHostAddress &to) {
+            if (to.isLoopback())
+                return QHostAddress("127.0.0.1");
+            if (showVlan && to.isInSubnet(QHostAddress("172.18.2.0"), 24))
+                return QHostAddress("172.18.2.126");
+            return QHostAddress("192.168.20.157");
+        });
+}
+
+Universe::OfflinePatch wifiBroadcastLeg()
+{
+    Universe::OfflinePatch p;
+    p.tag = Universe::OutputPatchTag;
+    p.plugin = "ArtNet";
+    p.uid = "192.168.20.157";
+    p.line = 1;
+    p.network = "192.168.20.0/23";
+    p.params["UniverseChannels"] = "393";
+    p.params["transmitMode"] = "Standard";
+    return p;
+}
+
+Universe::OfflinePatch showVlanLeg()
+{
+    Universe::OfflinePatch p;
+    p.tag = Universe::OutputPatchTag;
+    p.plugin = "ArtNet";
+    p.uid = "172.18.2.126";
+    p.line = 1;
+    p.network = "172.18.2.0/24";
+    p.params["outputIP"] = "172.18.2.7";
+    p.params["outputUni"] = "1";
+    return p;
+}
+
+QString legDump(Universe *u)
+{
+    QStringList out;
+    for (int i = 0; u != nullptr && i < u->outputPatchesCount(); i++)
+    {
+        OutputPatch *op = u->outputPatch(i);
+        QStringList kv;
+        const QMap<QString, QVariant> pp = op->getPluginParameters();
+        for (auto it = pp.constBegin(); it != pp.constEnd(); ++it)
+            kv << it.key() + "=" + it.value().toString();
+        out << QString("leg %1 %2 line %3 pending %4 {%5}").arg(i).arg(op->outputName())
+                   .arg(op->output()).arg(op->isPending()).arg(kv.join(","));
+    }
+    return out.join("\n");
+}
+} // namespace
+
+void ConnectionsTree_Test::eachOutputLegReadsItsOwnDestination()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "127.0.0.1" << "192.168.20.157" << "172.18.2.126";
+    auto reset = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const quint32 U3 = 2;
+    Universe *u = iom->universe(U3);
+
+    /* Docked: both legs live, the show VLAN's opened first (the order a
+       reconnect of the wifi leg leaves them in). */
+    evoms(true);
+    iom->loadPatch(U3, showVlanLeg());
+    iom->loadPatch(U3, wifiBroadcastLeg());
+    QCOMPARE(u->outputPatchesCount(), 2);
+    QVERIFY2(u->outputPatch(0)->isPending() == false && u->outputPatch(0)->output() == 2, qPrintable(legDump(u)));
+    QVERIFY2(u->outputPatch(1)->isPending() == false && u->outputPatch(1)->output() == 1, qPrintable(legDump(u)));
+    // Live + live: each its own target.
+    QVERIFY2(u->outputPatch(1)->getPluginParameters().contains("outputIP") == false, qPrintable(legDump(u)));
+    QCOMPARE(u->outputPatch(0)->getPluginParameters().value("outputIP").toString(), QString("172.18.2.7"));
+
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    const QString vlan = QString::fromUtf8("ArtNet 172.18.2.7 U1");
+    const QString wifi = QString::fromUtf8("ArtNet broadcast U2");
+    auto row = [&]() {
+        tree.refresh();
+        QApplication::processEvents();
+        return universeRow(tree.m_tree, U3);
+    };
+    {
+        QTreeWidgetItem *r = row();
+        QVERIFY(r != nullptr);
+        QCOMPARE(r->text(COL_OUTPUT), vlan + ", " + wifi);
+        QCOMPARE(r->text(COL_IP), QString("172.18.2.7, broadcast"));
+        QCOMPARE(r->text(COL_U), QString("1, 2"));
+        QVERIFY2(r->toolTip(COL_OUTPUT).contains("broadcast"), qPrintable(r->toolTip(COL_OUTPUT)));
+        QVERIFY2(r->toolTip(COL_OUTPUT).contains("Not connected") == false, qPrintable(r->toolTip(COL_OUTPUT)));
+    }
+
+    // Undocked: the show VLAN's leg is kept for its interface, the broadcast goes on.
+    evoms(false);
+    u->outputPatch(0)->setPending(u->outputPatch(0)->plugin(), "172.18.2.126", 2, "172.18.2.0/24");
+    iom->retryOfflinePatches();
+    QVERIFY2(u->outputPatch(0)->isPending() && u->outputPatch(1)->isPending() == false, qPrintable(legDump(u)));
+    QVERIFY2(u->outputPatch(1)->getPluginParameters().contains("outputIP") == false, qPrintable(legDump(u)));
+    auto check = [&](const QString &when) {
+        QTreeWidgetItem *r = row();
+        QVERIFY(r != nullptr);
+        const QString why = when + ": " + r->text(COL_OUTPUT) + "\n" + legDump(u);
+        // The live broadcast is named as such, unmarked; only the kept leg says ⚠.
+        QVERIFY2(r->text(COL_OUTPUT) == QString::fromUtf8("⚠ ") + vlan + ", " + wifi, qPrintable(why));
+        QCOMPARE(r->text(COL_OUTPUT).count("172.18.2.7"), 1);
+        QCOMPARE(r->text(COL_IP), QString("172.18.2.7, broadcast"));
+        QCOMPARE(r->text(COL_U), QString("1, 2"));
+        const QString tip = r->toolTip(COL_OUTPUT);
+        QVERIFY2(tip.contains("Not connected: 172.18.2.126 not present"), qPrintable(when + ": " + tip));
+        QVERIFY2(tip.contains("broadcast"), qPrintable(when + ": " + tip));
+    };
+    check("undocked");
+    // The list as it reads now: live broadcast + kept unicast on one universe.
+    if (qEnvironmentVariableIsEmpty("QLC_SHOT_DIR") == false)
+    {
+        const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+        QDir().mkpath(dir);
+        tree.m_tree->setCurrentItem(universeRow(tree.m_tree, U3));
+        foreach (const QSize &sz, QList<QSize>() << QSize(1024, 640) << QSize(1440, 900) << QSize(1920, 1080))
+        {
+            tree.resize(sz);
+            QApplication::processEvents();
+            tree.grab().save(QString("%1/two-outputs-%2x%3.png").arg(dir).arg(sz.width()).arg(sz.height()));
+        }
+        tree.resize(1000, 600);
+        QApplication::processEvents();
+    }
+    // The pane edits the live leg: Send To empty (broadcast); the kept one is named beside it.
+    clickUniverse(tree, U3);
+    QApplication::processEvents();
+    QVERIFY2(tree.m_connPane->m_targetIP->text().isEmpty(),
+             qPrintable(tree.m_connPane->m_targetIP->text() + "\n" + legDump(u)));
+    QVERIFY(tree.m_connPane->m_pendingNote->isHidden() == false);
+    check("after the pane");
+
+    // Kept + kept: each its own destination, both marked.
+    u->outputPatch(1)->setPending(u->outputPatch(1)->plugin(), "192.168.20.157", 1, "192.168.20.0/23");
+    {
+        QTreeWidgetItem *r = row();
+        QCOMPARE(r->text(COL_OUTPUT), QString::fromUtf8("⚠ ") + vlan + QString::fromUtf8(", ⚠ ") + wifi);
+        QCOMPARE(r->text(COL_IP), QString("172.18.2.7, broadcast"));
+    }
+}
+
+/* evoms, 6208, Default theme on macOS in Dark mode: every other row of the
+   By universe list (the empty filler below it too) was a light grey
+   (#8e8e8e, the native application palette's AlternateBase) on a #171717
+   Base, and the red "⚠ Not connected" and grey "not patched" on it all but
+   unreadable. The alternate row is a shade of Base, a few percent lighter,
+   on the Default theme over a dark native palette and on every dark theme;
+   the light ones are left as they were. Shots: the native palette as it was
+   (before) and as the theme gives it now (after), Devices ▸ By universe
+   with Show unused universes. */
+void ConnectionsTree_Test::darkListsAlternateBySubtleShade()
+{
+    auto lum = [](const QColor &c) {
+        auto lin = [](qreal v) { return v <= 0.03928 ? v / 12.92 : qPow((v + 0.055) / 1.055, 2.4); };
+        return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+    };
+    auto contrast = [&lum](const QColor &a, const QColor &b) {
+        const double la = lum(a), lb = lum(b);
+        return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
+    };
+    const QColor trouble(220, 90, 90), notPatched(138, 142, 153);   // setUniverseColumns()
+
+    // macOS 26/27, Dark mode: the application palette Qt reads from it.
+    const QPalette before = QApplication::palette();
+    QPalette macDark = before;
+    macDark.setColor(QPalette::Window, QColor("#1e1e1e"));
+    macDark.setColor(QPalette::WindowText, QColor("#dfdfdf"));
+    macDark.setColor(QPalette::Base, QColor("#171717"));
+    macDark.setColor(QPalette::AlternateBase, QColor("#8e8e8e"));
+    macDark.setColor(QPalette::Text, QColor("#dfdfdf"));
+
+    struct Case { const char *name; int theme; QPalette base; bool dark; };
+    const QList<Case> cases = {
+        { "default-on-macos-dark", int(App::ThemeDefault), macDark, true },
+        { "tan", int(App::ThemeTan), before, true },
+        { "blue", int(App::ThemeBlue), before, true },
+        { "redshift", int(App::ThemeRedShift), before, true },
+        { "vscode-dark", int(App::ThemeVSCodeDark), before, true },
+        { "qlc-original", int(App::ThemeQLCOriginal), before, false },
+        { "default-light", int(App::ThemeDefault), before, false },
+    };
+    for (const Case &c : cases)
+    {
+        const QPalette pal = App::themePalette(c.theme, c.base);
+        const QColor b = pal.color(QPalette::Base), alt = pal.color(QPalette::AlternateBase);
+        const QString what = QString("%1: base %2, alternate %3").arg(c.name, b.name(), alt.name());
+        if (c.dark)
+        {
+            QVERIFY2(contrast(b, alt) <= 1.25 && lum(alt) >= lum(b), qPrintable(what));
+            foreach (const QColor &bg, QList<QColor>() << b << alt)
+            {
+                QVERIFY2(contrast(trouble, bg) >= 3.0, qPrintable(what + " (red)"));
+                QVERIFY2(contrast(notPatched, bg) >= 3.0, qPrintable(what + " (grey)"));
+                QVERIFY2(contrast(pal.color(QPalette::Text), bg) >= 4.5, qPrintable(what + " (text)"));
+            }
+        }
+        else
+        {
+            // Left as the theme or the system has it.
+            const QPalette as = c.theme == int(App::ThemeDefault) ? c.base : pal;
+            QCOMPARE(alt, as.color(QPalette::AlternateBase));
+            QVERIFY2(contrast(pal.color(QPalette::Text), alt) >= 4.5, qPrintable(what));
+        }
+    }
+
+    // The view itself, as drawn: its alternate rows are dark.
+    keptLegsShow(m_doc);
+    auto reset = qScopeGuard([before]() {
+        QApplication::setPalette(before);
+        NetworkRoute::setResolverForTest(nullptr, nullptr);
+    });
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    const QStringList passes = QStringList() << "before" << "after";
+    for (const QString &when : passes)
+    {
+        QApplication::setPalette(when == "before" ? macDark : App::themePalette(App::ThemeDefault, macDark));
+        ConnectionsTree tree(m_doc);
+        showUniverseList(tree);
+        tree.m_refreshTimer->stop();
+        foreach (const QSize &sz, QList<QSize>() << QSize(1024, 640) << QSize(1440, 900) << QSize(1920, 1080))
+        {
+            tree.resize(sz);
+            QApplication::processEvents();
+            if (dir.isEmpty() == false)
+            {
+                QDir().mkpath(dir);
+                tree.grab().save(QString("%1/%2-by-universe-dark-%3x%4.png").arg(dir, when)
+                                 .arg(sz.width()).arg(sz.height()));
+            }
+            if (when == "before")
+                continue;
+            // Row 2 (an alternate one).
+            QTreeWidgetItem *second = tree.m_tree->topLevelItem(1);
+            QVERIFY(second != nullptr);
+            const QRect r = tree.m_tree->visualItemRect(second);
+            const QImage img = tree.m_tree->viewport()->grab().toImage();
+            const qreal dpr = img.devicePixelRatio();
+            // At the row's left edge, ahead of its name: the row's own fill.
+            const int x = r.left() + 2;
+            const QColor px = img.pixelColor(qRound(x * dpr), qRound(r.center().y() * dpr));
+            QVERIFY2(lum(px) < 0.05, qPrintable(QString("alternate row drawn %1 at %2x%3")
+                                                   .arg(px.name()).arg(sz.width()).arg(sz.height())));
+        }
+    }
+}
+
+/* evoms, 6208, dark: "the tooltip is too brief and hard to read". macOS's
+   own tooltip palette (Dark mode) is black text on a 25% white wash, and no
+   theme reached it; Qt hid a tooltip after about 10 s. Now: a solid panel
+   with text at 7:1 or better on every theme (the planted macOS one too),
+   lasting while it is pointed at -- a widget's and an item view's row's
+   alike, the text unchanged. Shots: Send To's tooltip before and after. */
+void ConnectionsTree_Test::tooltipsReadAndStayUp()
+{
+    auto lum = [](const QColor &c) {
+        auto lin = [](qreal v) { return v <= 0.03928 ? v / 12.92 : qPow((v + 0.055) / 1.055, 2.4); };
+        return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+    };
+    auto contrast = [&lum](const QColor &a, const QColor &b) {
+        const double la = lum(a), lb = lum(b);
+        return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
+    };
+    const QPalette appBefore = QApplication::palette();
+    const QPalette tipBefore = QToolTip::palette();
+    auto reset = qScopeGuard([appBefore, tipBefore]() {
+        QApplication::setPalette(appBefore);
+        QToolTip::setPalette(tipBefore);
+        QToolTip::hideText();
+        NetworkRoute::setResolverForTest(nullptr, nullptr);
+    });
+    QPalette macDark = appBefore;
+    macDark.setColor(QPalette::Window, QColor("#1e1e1e"));
+    macDark.setColor(QPalette::WindowText, QColor("#dfdfdf"));
+    macDark.setColor(QPalette::Base, QColor("#171717"));
+    macDark.setColor(QPalette::AlternateBase, QColor("#8e8e8e"));
+    macDark.setColor(QPalette::Text, QColor("#dfdfdf"));
+    macDark.setColor(QPalette::ToolTipBase, QColor(255, 255, 255, 63));
+    macDark.setColor(QPalette::ToolTipText, QColor("#000000"));
+
+    struct Case { const char *name; int theme; QPalette base; };
+    const QList<Case> cases = {
+        { "default-on-macos-dark", int(App::ThemeDefault), macDark },
+        { "tan", int(App::ThemeTan), appBefore },
+        { "blue", int(App::ThemeBlue), appBefore },
+        { "qlc-original", int(App::ThemeQLCOriginal), appBefore },
+        { "redshift", int(App::ThemeRedShift), appBefore },
+        { "vscode-dark", int(App::ThemeVSCodeDark), appBefore },
+        { "default", int(App::ThemeDefault), appBefore },
+    };
+    for (const Case &c : cases)
+    {
+        const QPalette page = App::themePalette(c.theme, c.base);
+        const QPalette tip = App::toolTipPalette(page);
+        const QColor b = tip.color(QPalette::ToolTipBase), t = tip.color(QPalette::ToolTipText);
+        const QString what = QString("%1: %2 on %3").arg(c.name, t.name(QColor::HexArgb), b.name(QColor::HexArgb));
+        QVERIFY2(b.alpha() == 255 && t.alpha() == 255, qPrintable(what));
+        QVERIFY2(contrast(b, t) >= 7.0, qPrintable(what));
+        QCOMPARE(tip.color(QPalette::WindowText), t);       // a rich-text tooltip's body
+        // Of the page's family: dark on a dark page, light on a light one.
+        QVERIFY2((lum(b) < 0.18) == (lum(page.color(QPalette::Window)) < 0.18), qPrintable(what));
+    }
+
+    // Stays up: a widget's duration, an item view's row re-shown, text as it was.
+    AppUtil::installToolTipKeeper();
+    keptLegsShow(m_doc);
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    clickUniverse(tree, 0);
+    QComboBox *sendTo = tree.m_connPane->m_targetCombo;
+    QVERIFY(sendTo != nullptr && sendTo->isVisible());
+    QVERIFY2(sendTo->toolTip().count(QLatin1Char('.')) >= 3, qPrintable(sendTo->toolTip()));   // whole sentences
+    {
+        QHelpEvent he(QEvent::ToolTip, QPoint(5, 5), sendTo->mapToGlobal(QPoint(5, 5)));
+        QApplication::sendEvent(sendTo, &he);
+        QApplication::processEvents();
+        QCOMPARE(sendTo->toolTipDuration(), AppUtil::toolTipKeepMs());
+        QTRY_VERIFY(QToolTip::isVisible());
+        QCOMPARE(QToolTip::text(), sendTo->toolTip());
+        QToolTip::hideText();
+    }
+    {
+        QTreeWidgetItem *row = universeRow(tree.m_tree, 0);
+        const QPoint at = tree.m_tree->visualItemRect(row).center();
+        QHelpEvent he(QEvent::ToolTip, at, tree.m_tree->viewport()->mapToGlobal(at));
+        QApplication::sendEvent(tree.m_tree->viewport(), &he);
+        QApplication::processEvents();
+        QApplication::processEvents();
+        const QString expected = tree.m_tree->model()->data(tree.m_tree->indexAt(at), Qt::ToolTipRole).toString();
+        QVERIFY(expected.isEmpty() == false);
+        QTRY_VERIFY(QToolTip::isVisible());
+        QCOMPARE(QToolTip::text(), expected);
+        QToolTip::hideText();
+    }
+
+    // Send To's tooltip as drawn: before (macOS's palette), after (the theme's).
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    const QStringList passes = QStringList() << "before" << "after";
+    for (const QString &when : passes)
+    {
+        const QPalette page = when == "before" ? macDark : App::themePalette(App::ThemeDefault, macDark);
+        QApplication::setPalette(page);
+        QToolTip::setPalette(when == "before" ? macDark : App::toolTipPalette(page));
+        QToolTip::hideText();
+        QApplication::processEvents();
+        QToolTip::showText(sendTo->mapToGlobal(QPoint(10, 10)), sendTo->toolTip(), sendTo);
+        QTRY_VERIFY(QToolTip::isVisible());
+        QWidget *label = nullptr;
+        foreach (QWidget *w, QApplication::topLevelWidgets())
+            if (w->objectName() == QLatin1String("qtooltip_label") && w->isVisible())
+                label = w;
+        QVERIFY(label != nullptr);
+        const QImage img = label->grab().toImage();
+        if (dir.isEmpty() == false)
+        {
+            QDir().mkpath(dir);
+            img.save(QString("%1/%2-sendto-tooltip-dark.png").arg(dir, when));
+            // In place: the pane with the tooltip over it.
+            QImage whole = tree.grab().toImage();
+            QPainter p(&whole);
+            const QPoint off = tree.mapFromGlobal(label->mapToGlobal(QPoint(0, 0)));
+            p.drawImage(off, img);
+            p.end();
+            whole.save(QString("%1/%2-sendto-tooltip-dark-pane.png").arg(dir, when));
+        }
+        if (when == "after")
+        {
+            const qreal dpr = img.devicePixelRatio();
+            const QColor fill = img.pixelColor(qRound(3 * dpr), qRound(3 * dpr));
+            QVERIFY2(contrast(fill, QToolTip::palette().color(QPalette::ToolTipText)) >= 7.0,
+                     qPrintable(fill.name()));
+        }
+        QToolTip::hideText();
+    }
 }
 
 /* Review of a1164b8bc, blocker 1: the pane commits on any field. A rename, a
@@ -4605,8 +5015,9 @@ void ConnectionsTree_Test::byUniverseColumnsShowHideAndAreRemembered()
     tree.m_byUniverse->setChecked(true);
     QVERIFY(tree.m_columnsButton->isVisibleTo(&tree));
     QVERIFY(tree.m_tree->isColumnHidden(COL_OUTPUT) == false);
-    QVERIFY(tree.m_tree->isColumnHidden(COL_IP) == false);
-    QVERIFY(tree.m_tree->isColumnHidden(COL_U) == false);
+    // IP and U are in Output itself ("ArtNet 172.18.2.62 U1"): off until asked for.
+    QVERIFY(tree.m_tree->isColumnHidden(COL_IP));
+    QVERIFY(tree.m_tree->isColumnHidden(COL_U));
     QVERIFY(tree.m_tree->isColumnHidden(COL_MODE) == false);
     QVERIFY(tree.m_tree->isColumnHidden(COL_INPUT) == false);
     QVERIFY(tree.m_tree->isColumnHidden(COL_PROFILE));
@@ -4708,7 +5119,7 @@ void ConnectionsTree_Test::byUniverseColumnsReadThePatch()
     QTreeWidgetItem *one = universeRow(tree.m_tree, 0);
     QVERIFY(one != NULL);
     // The whole destination: protocol, interface, the universe on the node.
-    QCOMPARE(one->text(COL_OUTPUT), QString("ArtNet · %1 · universe 0:1:2").arg(stub->outputs().at(1)));
+    QCOMPARE(one->text(COL_OUTPUT), QString("ArtNet 172.18.2.50 U0:1:2"));
     QCOMPARE(one->text(COL_IP), QString("172.18.2.50"));
     QCOMPARE(one->text(COL_U), QString("0:1:2"));
     QCOMPARE(one->text(COL_MODE), QString("Full"));
@@ -4725,7 +5136,7 @@ void ConnectionsTree_Test::byUniverseColumnsReadThePatch()
     QTreeWidgetItem *two = universeRow(tree.m_tree, 1);
     QVERIFY(two != NULL);
     // No port address set: Art-Net's is the universe's own number.
-    QCOMPARE(two->text(COL_OUTPUT), QString("ArtNet · %1 · universe 0:0:1").arg(stub->outputs().at(0)));
+    QCOMPARE(two->text(COL_OUTPUT), QString("ArtNet broadcast U1"));
     QCOMPARE(two->text(COL_IP), QString("broadcast"));
     QCOMPARE(two->text(COL_U), QString());
     QCOMPARE(two->text(COL_MODE), QString("Standard"));
@@ -5342,6 +5753,9 @@ bool editCellByHand(ConnectionsTree &tree, quint32 universe, int column, const Q
 void ConnectionsTree_Test::byUniverseCellsEditThePatch()
 {
     ResolverReset reset;
+    // The IP and U fields, turned on (Columns): off by default.
+    QSettings().setValue(QStringLiteral("connections/universeColumns"),
+                         QStringList() << "output" << "ip" << "u" << "mode" << "input" << "pt");
     networkMachine(m_doc);
     InputOutputMap *iom = m_doc->inputOutputMap();
     QVERIFY(iom->setOutputPatch(1, "ArtNet", "", 1, false, 0));
