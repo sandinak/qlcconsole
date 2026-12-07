@@ -76,6 +76,15 @@
 
 using namespace ShowTree;
 
+static QStringList g_diag;     // DIAGNOSTIC (fix/053zzj-gate)
+
+void EffectDesigner_Test::cleanupTestCase()
+{
+    const QStringList d = g_diag.mid(0, 72);
+    for (const QString &l : d)
+        qWarning().noquote() << l;
+}
+
 void EffectDesigner_Test::initTestCase()
 {
     // Presets are written under the user's folder: a throwaway one here.
@@ -1074,8 +1083,11 @@ void EffectDesigner_Test::theDesignerFitsTheSmallestWindow()
         QTest::qWait(250);
         if (view.width() <= plain.width() && view.height() <= plain.height())
             return;
-        qDebug().noquote() << "DIAG grew:" << watch->said.join(QStringLiteral("\n----\n"));
-        qDebug().noquote() << "DIAG now:\n" << heightDump(&view);
+        g_diag << QStringLiteral("DIAG %1 (%2 events):").arg(QString::fromLatin1(what)).arg(watch->said.size());
+        if (!watch->said.isEmpty())
+            g_diag << watch->said.first().split(QLatin1Char('\n')).mid(0, 45);
+        g_diag << QStringLiteral("DIAG now:");
+        g_diag << heightDump(&view).split(QLatin1Char('\n')).mid(0, 20);
         // Say which children are holding it open, widest first.
         QList<QPair<int, QString>> wide;
         if (Workbench *b = view.dockedWorkbench())

@@ -32,6 +32,7 @@ class EffectDesigner_Test final : public QObject
 
 private slots:
     void initTestCase();
+    void cleanupTestCase();
     void init();
     void cleanup();
 
