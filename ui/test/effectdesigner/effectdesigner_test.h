@@ -91,6 +91,7 @@ private slots:
      *  (1024x640): opening it on a cue layer's Effect row, and on the
      *  bench from the Library, leaves the window no wider than the page
      *  itself needs -- and no control in it is cut mid-word. */
+    void theDesignerFitsTheSmallestWindow_data();
     void theDesignerFitsTheSmallestWindow();
     void theDesignerControlsAreWhollyVisible_data();
     void theDesignerControlsAreWhollyVisible();

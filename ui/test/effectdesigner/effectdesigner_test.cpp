@@ -968,10 +968,83 @@ void EffectDesigner_Test::theLibrarysEffectDoorsOpenTheDesigner()
              "the designer was left in the pane under the Look Editor");
 }
 
+/* DIAGNOSTIC (fix/053zzj-gate): what made the window taller, at the moment it did. */
+#include <QScrollBar>
+#include <QLayout>
+#include "shrinkablebar.h"
+static QString heightDump(QWidget *top)
+{
+    QStringList out;
+    auto name = [](const QWidget *w) {
+        return QStringLiteral("%1(%2)").arg(QString::fromLatin1(w->metaObject()->className()), w->objectName());
+    };
+    out << QStringLiteral("top %1 %2x%3 minSH %4 min %5 layoutMin %6")
+               .arg(name(top)).arg(top->width()).arg(top->height())
+               .arg(top->minimumSizeHint().height()).arg(top->minimumHeight())
+               .arg(top->layout() ? top->layout()->minimumSize().height() : -1);
+    for (QWidget *w : top->findChildren<QWidget *>())
+    {
+        if (!w->isVisibleTo(top))
+            continue;
+        if (ShrinkableBar *b = dynamic_cast<ShrinkableBar *>(w))
+            out << QStringLiteral("  BAR in %1: %2x%3 sh.h %4 minsh.h %5 sbmax %6 sbvis %7 sbsh.h %8 rowMinW %9 rowSH %10x%11 rowGeom %12x%13")
+                       .arg(name(w->parentWidget())).arg(w->width()).arg(w->height())
+                       .arg(w->sizeHint().height()).arg(w->minimumSizeHint().height())
+                       .arg(b->horizontalScrollBar()->maximum()).arg(b->horizontalScrollBar()->isVisible())
+                       .arg(b->horizontalScrollBar()->sizeHint().height())
+                       .arg(b->widget() ? b->widget()->minimumSizeHint().width() : -1)
+                       .arg(b->widget() ? b->widget()->sizeHint().width() : -1)
+                       .arg(b->widget() ? b->widget()->sizeHint().height() : -1)
+                       .arg(b->widget() ? b->widget()->width() : -1)
+                       .arg(b->widget() ? b->widget()->height() : -1);
+        const int lm = w->layout() ? w->layout()->minimumSize().height() : -1;
+        const int msh = w->minimumSizeHint().height();
+        const int mh = w->minimumHeight();
+        if (qMax(qMax(lm, msh), mh) > w->height())
+            out << QStringLiteral("  OVER %1: h %2 w %3 minSH %4 min %5 layoutMin %6 hfw %7 parent %8")
+                       .arg(name(w)).arg(w->height()).arg(w->width()).arg(msh).arg(mh).arg(lm)
+                       .arg(w->hasHeightForWidth() ? w->heightForWidth(w->width()) : -1)
+                       .arg(w->parentWidget() ? name(w->parentWidget()) : QString());
+    }
+    return out.join(QLatin1Char('\n'));
+}
+
+class GrowWatch final : public QObject
+{
+public:
+    GrowWatch(QWidget *w, int limit) : QObject(w), m_w(w), m_limit(limit) { w->installEventFilter(this); }
+    QStringList said;
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        if (o == m_w && said.size() < 4)
+        {
+            if (e->type() == QEvent::LayoutRequest && m_w->layout() != nullptr
+                && m_w->layout()->minimumSize().height() > m_limit)
+                said << QStringLiteral("LayoutRequest, layout min %1:\n%2")
+                            .arg(m_w->layout()->minimumSize().height()).arg(heightDump(m_w));
+            else if (e->type() == QEvent::Resize && m_w->height() > m_limit)
+                said << QStringLiteral("Resize to %1x%2:\n%3").arg(m_w->width()).arg(m_w->height()).arg(heightDump(m_w));
+        }
+        return false;
+    }
+private:
+    QWidget *m_w;
+    int m_limit;
+};
+
 /* The headline of board Q263 is a pane in the Workbench, so it has to fit
    the window the product calls its smallest (1024x640). The designer's
    rows of controls scroll sideways (ShrinkableBar) instead of holding the
    window open, and no combo is cut mid-word. */
+void EffectDesigner_Test::theDesignerFitsTheSmallestWindow_data()
+{
+    QTest::addColumn<int>("run");
+    const int n = qMax(1, qEnvironmentVariableIntValue("QLC_ED_FIT_REPEAT"));
+    for (int i = 0; i < n; ++i)
+        QTest::newRow(qPrintable(QString::number(i))) << i;
+}
+
 void EffectDesigner_Test::theDesignerFitsTheSmallestWindow()
 {
     FixtureGroup *towers = group("Towers", 0, 3);
@@ -994,11 +1067,15 @@ void EffectDesigner_Test::theDesignerFitsTheSmallestWindow()
     QVERIFY(view.openInWorkbench(c1, l1));
     QTest::qWait(150);
     const QSize plain = view.size();
+    GrowWatch *watch = new GrowWatch(&view, plain.height());
+    qDebug().noquote() << "DIAG plain:\n" << heightDump(&view);
 
-    auto fits = [&view, plain](const char *what) {
+    auto fits = [&view, plain, watch](const char *what) {
         QTest::qWait(250);
         if (view.width() <= plain.width() && view.height() <= plain.height())
             return;
+        qDebug().noquote() << "DIAG grew:" << watch->said.join(QStringLiteral("\n----\n"));
+        qDebug().noquote() << "DIAG now:\n" << heightDump(&view);
         // Say which children are holding it open, widest first.
         QList<QPair<int, QString>> wide;
         if (Workbench *b = view.dockedWorkbench())

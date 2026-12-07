@@ -375,6 +375,11 @@ void VideoViewer::slotOwnFrame(const QVideoFrame &frame)
 {
     if (!m_followed.isNull() || !frame.isValid())
         return;
+    /* The sink's frames come queued from the backend's thread: one of the
+       clip shown before may land after the source was cleared (or a still
+       put in its place). It is not this source's picture. */
+    if (m_source.isEmpty() || m_isPicture)
+        return;
     const qint64 pos = frame.startTime() >= 0 ? frame.startTime() / 1000 : m_player->position();
     // The picture asked for came: no playing on. (A late one of the seek
     // or creep before is not it.)
