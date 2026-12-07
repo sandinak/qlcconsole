@@ -10219,15 +10219,37 @@ QPalette App::themePalette(int theme, const QPalette &base)
                draws a gradient from that colour lightened ~24% at the top.
                Measuring ButtonText against Button alone passed against a
                fill that is never drawn (3.2-3.9:1 on vscode-dark, blue and
-               redshift). Taken here as the lightest fill the face reaches. */
-            QColor face = pal.color(g, QPalette::Button);
-            {
-                face = face.lighter(100 + qMax(1, (180 - qGray(face.rgb())) / 6));
+               redshift). Here: the lightest fill the face reaches. */
+            auto fusionFace = [](const QColor &button) {
+                QColor f = button.lighter(100 + qMax(1, (180 - qGray(button.rgb())) / 6));
                 int h, sat, v;
-                face.getHsv(&h, &sat, &v);
-                face.setHsv(h, int(sat * 0.75), v);
-                face = face.lighter(124);
+                f.getHsv(&h, &sat, &v);
+                f.setHsv(h, int(sat * 0.75), v);
+                return f.lighter(124);
+            };
+            auto mix = [](const QColor &a, const QColor &b, qreal k) {
+                return QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * k,
+                                        a.greenF() + (b.greenF() - a.greenF()) * k,
+                                        a.blueF() + (b.blueF() - a.blueF()) * k);
+            };
+            /* Even the enabled ButtonText only clears ~4.6-5.4:1 on that
+               face, so a disabled text that is both 4.6:1 and dimmer has no
+               room. A disabled button recedes instead: its face (the
+               Disabled group's Button) moves toward Base just far enough
+               that the text, dimmed a quarter of the way to Base, reads. */
+            if (g == QPalette::Disabled)
+            {
+                const QColor text0 = mix(pal.color(QPalette::Active, QPalette::ButtonText), fills[0], 0.25);
+                QColor btn = pal.color(g, QPalette::Button);
+                for (qreal k = 0; k <= 0.7; k += 0.05)
+                {
+                    btn = mix(pal.color(g, QPalette::Button), fills[0], k);
+                    if (themeContrast(text0, fusionFace(btn)) >= 4.6)
+                        break;
+                }
+                pal.setColor(g, QPalette::Button, btn);
             }
+            const QColor face = fusionFace(pal.color(g, QPalette::Button));
             auto worst = [&fills](const QColor &c, const QColor *extra = nullptr) {
                 qreal w = 1000;
                 for (const QColor &f : fills)

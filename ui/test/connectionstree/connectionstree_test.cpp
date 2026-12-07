@@ -4135,6 +4135,7 @@ void ConnectionsTree_Test::darkDisabledButtonTextReads()
         const QPalette pal = App::themePalette(c.theme, orig);
         QApplication::setPalette(pal);
         qreal seen[2] = { 0, 0 };
+        QColor shown[2];
         for (int on = 0; on < 2; on++)
         {
             QPushButton b("Disabled button");
@@ -4145,8 +4146,8 @@ void ConnectionsTree_Test::darkDisabledButtonTextReads()
             QApplication::processEvents();
             const QImage img = b.grab().toImage().convertToFormat(QImage::Format_RGB32);
             // The face: the lightest of the interior corners' rows (top and bottom, clear of the text).
-            QColor face = img.pixelColor(12, 6);
-            for (int y : { 6, 12, img.height() / 2, img.height() - 12, img.height() - 7 })
+            QColor face = img.pixelColor(12, 3);
+            for (int y : { 3, 4, 6, 12, img.height() / 2, img.height() - 12, img.height() - 7 })
             {
                 const QColor f = img.pixelColor(12, y);
                 if (lum(f) > lum(face))
@@ -4162,14 +4163,13 @@ void ConnectionsTree_Test::darkDisabledButtonTextReads()
                         text = p;
                 }
             seen[on] = contrast(text, face);
-            qWarning("DARKBUTTON %s %s text %s face %s %.2f:1", c.name, on ? "enabled" : "disabled",
-                  qPrintable(text.name()), qPrintable(face.name()), double(seen[on]));
+            shown[on] = text;
             if (on == 0)
                 QVERIFY2(seen[0] >= 4.6,
                          qPrintable(QString("%1: disabled button text %2 on face %3 is %4:1")
                                     .arg(c.name, text.name(), face.name()).arg(seen[0])));
             else
-                QVERIFY2(seen[1] > seen[0], c.name);
+                QVERIFY2(lum(shown[0]) < lum(shown[1]), c.name);
         }
     }
 }
