@@ -778,6 +778,22 @@ int outputValue(Doc *doc, const QString &fixture, const QString &name)
 
 }
 
+// TEMPORARY (fix/060-windows-flakes): where the time goes.
+static qint64 s_openMs = 0, s_settleMs = 0;
+static int s_opens = 0;
+static QElapsedTimer s_fnTimer;
+static QStringList s_fnTimes;
+
+void CourseShow_Test::init()
+{
+    s_fnTimer.start();
+}
+
+void CourseShow_Test::cleanup()
+{
+    s_fnTimes << QStringLiteral("%1=%2").arg(QString::fromLatin1(QTest::currentTestFunction())).arg(s_fnTimer.elapsed());
+}
+
 void CourseShow_Test::initTestCase()
 {
     // The effect scripts that ship with the app, as a student's install
@@ -801,6 +817,13 @@ void CourseShow_Test::initTestCase()
 
 void CourseShow_Test::cleanupTestCase()
 {
+    if (qEnvironmentVariableIsSet("QLC_LOAD_TIMING"))
+    {
+        const QString report = QStringLiteral("TIMING opens=%1 openMs=%2 settleMs=%3 | FN %4 | LOAD %5")
+            .arg(s_opens).arg(s_openMs).arg(s_settleMs).arg(s_fnTimes.join(' ')).arg(App::loadTimingReport());
+        fprintf(stderr, "%s\n", qPrintable(report));
+        QFAIL(qPrintable(report));
+    }
     if (Monitor *mon = Monitor::instance())
         if (mon->m_overviewDlg != nullptr)
             mon->m_overviewDlg->close();
@@ -826,8 +849,9 @@ bool CourseShow_Test::open(const QString &path)
         Monitor::instance()->updateView();
     const qint64 beforeSettle = openTimer.elapsed();
     settle(50);
-    qInfo("[OPENTIME] %s %lld ms (settle %lld)", qPrintable(QFileInfo(path).fileName()), openTimer.elapsed(),
-          openTimer.elapsed() - beforeSettle);
+    s_openMs += openTimer.elapsed();
+    s_settleMs += openTimer.elapsed() - beforeSettle;
+    ++s_opens;
     return ok;
 }
 

@@ -37,6 +37,8 @@ class CourseShow_Test : public QObject
 private slots:
     void initTestCase();
     void cleanupTestCase();
+    void init();
+    void cleanup();
 
     /** COURSE_RIG=<rig.qxw from derive-classroom-rig.py>: opens it, adds
      *  the base palettes with the Show Tree's command line, and saves

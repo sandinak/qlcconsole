@@ -1647,8 +1647,33 @@ struct LoadLap
     const char *what;
     bool on;
     explicit LoadLap(const char *w) : what(w), on(qEnvironmentVariableIsSet("QLC_LOAD_TIMING")) { t.start(); }
-    void lap(const char *step) { if (on) qInfo("[LOADTIME] %s %s %lld ms", what, step, t.restart()); }
+    void lap(const char *step)
+    {
+        if (!on)
+            return;
+        auto &e = loadTimes()[QStringLiteral("%1.%2").arg(what, step)];
+        e.first += t.restart();
+        e.second += 1;
+    }
+    static QHash<QString, QPair<qint64, int>> &loadTimes()
+    {
+        static QHash<QString, QPair<qint64, int>> times;
+        return times;
+    }
 };
+}
+
+QString App::loadTimingReport()
+{
+    QList<QPair<qint64, QString>> rows;
+    const auto &times = LoadLap::loadTimes();
+    for (auto it = times.cbegin(); it != times.cend(); ++it)
+        rows << qMakePair(it.value().first, QStringLiteral("%1=%2ms/%3").arg(it.key()).arg(it.value().first).arg(it.value().second));
+    std::sort(rows.begin(), rows.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+    QStringList out;
+    for (const auto &r : rows)
+        out << r.second;
+    return out.join(QStringLiteral(" "));
 }
 
 void App::clearDocument()

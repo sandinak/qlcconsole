@@ -106,6 +106,8 @@ class QLC_UI_EXPORT App final : public QMainWindow
      * Initialization
      *********************************************************************/
 public:
+    /** TEMPORARY (fix/060-windows-flakes): QLC_LOAD_TIMING sums */
+    static QString loadTimingReport();
     App();
     ~App();
     /** @param workspaceFile If non-empty, loaded through the same
