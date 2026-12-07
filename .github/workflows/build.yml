@@ -594,7 +594,10 @@ jobs:
       # runner goes in SKIP below, with its reason, never silently.
       # (unittest.sh itself also works under MSYS2: ./unittest.sh ui build.)
       - name: Test
-        timeout-minutes: 45
+        # Not a hang: the 335 test programs take 37-41 minutes here (the
+        # per-program seconds are printed), runner speed varies by a third,
+        # and 45 left no margin once the train added tests (2026-12-07).
+        timeout-minutes: 60
         run: |
           # name:reason, one per line. Nothing skipped yet.
           SKIP=""
