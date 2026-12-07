@@ -189,7 +189,7 @@ static QString portAddressText(quint32 pa)
     return UniversePatcher::portAddressText(pa);
 }
 
-/** By universe's Output cell, short: "ArtNet 172.18.2.62 U0.0.1" -- the
+/** By universe's Output cell, short: "ArtNet 172.18.2.62 U1" -- the
  *  protocol (sACN by that name), where it goes, the far end's universe;
  *  the whole sentence is on hover. */
 static QString shortProtocol(const QString &pluginName)
@@ -197,10 +197,19 @@ static QString shortProtocol(const QString &pluginName)
     return pluginName == QLatin1String("E1.31") ? QObject::tr("sACN") : pluginName;
 }
 
+/** An Art-Net port address, short: the universe alone while net and
+ *  subnet are 0 ("1" for 0:0:1, "15" for 0:0:15), else net.subnet.universe
+ *  ("0.1.3"). The tooltip and the pane keep the full 0:0:1. */
+static QString shortPortAddress(quint32 pa)
+{
+    if ((pa & 0x7FF0) == 0)
+        return QString::number(pa & 0x0F);
+    return UniversePatcher::portAddressText(pa).replace(QLatin1Char(':'), QLatin1Char('.'));
+}
+
 static QString shortUniverse(quint32 pa)
 {
-    return QObject::tr("U%1").arg(UniversePatcher::portAddressText(pa).replace(QLatin1Char(':'),
-                                                                              QLatin1Char('.')));
+    return QObject::tr("U%1").arg(shortPortAddress(pa));
 }
 
 /* A list whose rows are what gets picked: bringing an item into view moves
@@ -268,7 +277,7 @@ public:
         return w;
     }
     void setEditorData(QWidget *, const QModelIndex &) const override {}
-    /* Output, cut short: "⚠ ArtNet 172…62 U0.0.15" -- its mark,
+    /* Output, cut short: "⚠ ArtNet 172…62 U15" -- its mark,
        protocol and far-end universe kept, the whole of it on hover. */
     void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const override
     {
@@ -5841,7 +5850,7 @@ QStringList ConnectionsTree::shownUniverseColumns() const
        universe's settings beside it, and a column away. */
     const QVariant v = QSettings().value(QStringLiteral(SETTINGS_UNIVERSE_COLUMNS));
     if (v.isValid() == false)
-        /* IP and U are in Output itself ("ArtNet 172.18.2.62 U0.0.1"): off until
+        /* IP and U are in Output itself ("ArtNet 172.18.2.62 U1"): off until
            asked for (Columns), where they are fields to type into. */
         return QStringList() << QStringLiteral("output") << QStringLiteral("mode")
                              << QStringLiteral("input") << QStringLiteral("pt");
@@ -6028,7 +6037,7 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
     };
 
     /* One value per output leg; a universe sent two ways lists both. The
-       Output cell reads the destination, short: "ArtNet 172.18.2.62 U0.0.15"
+       Output cell reads the destination, short: "ArtNet 172.18.2.62 U15"
        -- the far end's own universe, as that protocol numbers it. */
     QStringList outs, ips, unis, modes;
     QStringList trouble;                    // why it cannot be reached now
@@ -6070,13 +6079,13 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
                 ips << (pp.contains(QStringLiteral("outputIP"))
                         ? pp.value(QStringLiteral("outputIP")).toString() : tr("broadcast"));
                 unis << (pp.contains(QStringLiteral("outputUni"))
-                         ? portAddressText(pp.value(QStringLiteral("outputUni")).toUInt())
+                         ? shortPortAddress(pp.value(QStringLiteral("outputUni")).toUInt())
                          : manyLegs && op->pluginName() == QLatin1String("ArtNet")
-                           ? portAddressText(u->id()) : QString());
+                           ? shortPortAddress(u->id()) : QString());
                 modes << pp.value(QStringLiteral("transmitMode"), QStringLiteral("Standard")).toString();
                 /* Only what is needed: the protocol, where it goes and the
-                   far end's universe, "ArtNet 172.18.2.62 U0.0.1" or
-                   "ArtNet broadcast U0.0.0" -- never this computer's
+                   far end's universe, "ArtNet 172.18.2.62 U1" or
+                   "ArtNet broadcast U0" -- never this computer's
                    interface IP; the whole sentence on hover.
                    Art-Net's port address is the QLC+ universe's own number
                    until one is set (ArtNetController::addUniverse()). */
@@ -6133,8 +6142,8 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
         {
             ips << p.params.value(QStringLiteral("outputIP"), tr("broadcast")).toString();
             unis << (p.params.contains(QStringLiteral("outputUni"))
-                     ? portAddressText(p.params.value(QStringLiteral("outputUni")).toUInt())
-                     : p.plugin == QLatin1String("ArtNet") ? portAddressText(u->id()) : QString());
+                     ? shortPortAddress(p.params.value(QStringLiteral("outputUni")).toUInt())
+                     : p.plugin == QLatin1String("ArtNet") ? shortPortAddress(u->id()) : QString());
         }
         if (p.uid.isEmpty() && p.params.contains(QStringLiteral("outputIP")))
             trouble << tr("Not connected: %1 — sends when this computer is on that network")

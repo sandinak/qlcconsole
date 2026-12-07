@@ -3593,11 +3593,11 @@ void ConnectionsTree_Test::outputCellNamesTheDestinationNotTheLocalIp()
     tree.m_refreshTimer->stop();
     QTreeWidgetItem *one = universeRow(tree.m_tree, 0);
     QVERIFY(one != nullptr);
-    QCOMPARE(one->text(COL_OUTPUT), QString("ArtNet 192.0.2.77 U0.0.5"));
+    QCOMPARE(one->text(COL_OUTPUT), QString("ArtNet 192.0.2.77 U5"));
     QVERIFY(one->text(COL_OUTPUT).contains("10.254.2.1") == false);
     QTreeWidgetItem *two = universeRow(tree.m_tree, 1);
     QVERIFY(two != nullptr);
-    QVERIFY2(two->text(COL_OUTPUT).startsWith("ArtNet broadcast U0.0.1"), qPrintable(two->text(COL_OUTPUT)));
+    QVERIFY2(two->text(COL_OUTPUT).startsWith("ArtNet broadcast U1"), qPrintable(two->text(COL_OUTPUT)));
     QVERIFY(two->text(COL_OUTPUT).contains("10.254.1.1") == false);
 
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
@@ -3744,8 +3744,8 @@ void ConnectionsTree_Test::aPatchOnAnAbsentInterfaceStillReadsAndEdits()
         QTreeWidgetItem *a = universeRow(tree.m_tree, 0);
         QTreeWidgetItem *b = universeRow(tree.m_tree, 1);
         QVERIFY(a != nullptr && b != nullptr);
-        QCOMPARE(a->text(COL_OUTPUT), QString::fromUtf8("⚠ ArtNet 192.0.2.77 U0.0.1"));
-        QCOMPARE(b->text(COL_OUTPUT), QString::fromUtf8("⚠ ArtNet broadcast U0.0.1"));
+        QCOMPARE(a->text(COL_OUTPUT), QString::fromUtf8("⚠ ArtNet 192.0.2.77 U1"));
+        QCOMPARE(b->text(COL_OUTPUT), QString::fromUtf8("⚠ ArtNet broadcast U1"));
         QVERIFY2(b->toolTip(COL_OUTPUT).contains("broadcast 10.254.9.255"), qPrintable(b->toolTip(COL_OUTPUT)));
         QVERIFY(a->text(COL_OUTPUT).contains("10.254.9.126") == false);
         QVERIFY(b->text(COL_OUTPUT).contains("10.254.9.126") == false);
@@ -3942,8 +3942,8 @@ void ConnectionsTree_Test::eachOutputLegReadsItsOwnDestination()
     ConnectionsTree tree(m_doc);
     showUniverseList(tree);
     tree.m_refreshTimer->stop();
-    const QString vlan = QString::fromUtf8("ArtNet 172.18.2.7 U0.0.1");
-    const QString wifi = QString::fromUtf8("ArtNet broadcast U0.0.2");
+    const QString vlan = QString::fromUtf8("ArtNet 172.18.2.7 U1");
+    const QString wifi = QString::fromUtf8("ArtNet broadcast U2");
     auto row = [&]() {
         tree.refresh();
         QApplication::processEvents();
@@ -3954,7 +3954,7 @@ void ConnectionsTree_Test::eachOutputLegReadsItsOwnDestination()
         QVERIFY(r != nullptr);
         QCOMPARE(r->text(COL_OUTPUT), vlan + ", " + wifi);
         QCOMPARE(r->text(COL_IP), QString("172.18.2.7, broadcast"));
-        QCOMPARE(r->text(COL_U), QString("0:0:1, 0:0:2"));
+        QCOMPARE(r->text(COL_U), QString("1, 2"));
         QVERIFY2(r->toolTip(COL_OUTPUT).contains("broadcast"), qPrintable(r->toolTip(COL_OUTPUT)));
         QVERIFY2(r->toolTip(COL_OUTPUT).contains("Not connected") == false, qPrintable(r->toolTip(COL_OUTPUT)));
     }
@@ -3973,7 +3973,7 @@ void ConnectionsTree_Test::eachOutputLegReadsItsOwnDestination()
         QVERIFY2(r->text(COL_OUTPUT) == QString::fromUtf8("⚠ ") + vlan + ", " + wifi, qPrintable(why));
         QCOMPARE(r->text(COL_OUTPUT).count("172.18.2.7"), 1);
         QCOMPARE(r->text(COL_IP), QString("172.18.2.7, broadcast"));
-        QCOMPARE(r->text(COL_U), QString("0:0:1, 0:0:2"));
+        QCOMPARE(r->text(COL_U), QString("1, 2"));
         const QString tip = r->toolTip(COL_OUTPUT);
         QVERIFY2(tip.contains("Not connected: 172.18.2.126 not present"), qPrintable(when + ": " + tip));
         QVERIFY2(tip.contains("broadcast"), qPrintable(when + ": " + tip));
@@ -4101,13 +4101,14 @@ void ConnectionsTree_Test::darkListsAlternateBySubtleShade()
             }
             if (when == "before")
                 continue;
-            // Row 2 (an alternate one), past its text: the row's own fill.
+            // Row 2 (an alternate one).
             QTreeWidgetItem *second = tree.m_tree->topLevelItem(1);
             QVERIFY(second != nullptr);
             const QRect r = tree.m_tree->visualItemRect(second);
             const QImage img = tree.m_tree->viewport()->grab().toImage();
             const qreal dpr = img.devicePixelRatio();
-            const int x = qMin(r.right(), tree.m_tree->viewport()->width() - 1) - 4;
+            // At the row's left edge, ahead of its name: the row's own fill.
+            const int x = r.left() + 2;
             const QColor px = img.pixelColor(qRound(x * dpr), qRound(r.center().y() * dpr));
             QVERIFY2(lum(px) < 0.05, qPrintable(QString("alternate row drawn %1 at %2x%3")
                                                    .arg(px.name()).arg(sz.width()).arg(sz.height())));
@@ -5014,7 +5015,7 @@ void ConnectionsTree_Test::byUniverseColumnsShowHideAndAreRemembered()
     tree.m_byUniverse->setChecked(true);
     QVERIFY(tree.m_columnsButton->isVisibleTo(&tree));
     QVERIFY(tree.m_tree->isColumnHidden(COL_OUTPUT) == false);
-    // IP and U are in Output itself ("ArtNet 172.18.2.62 U0.0.1"): off until asked for.
+    // IP and U are in Output itself ("ArtNet 172.18.2.62 U1"): off until asked for.
     QVERIFY(tree.m_tree->isColumnHidden(COL_IP));
     QVERIFY(tree.m_tree->isColumnHidden(COL_U));
     QVERIFY(tree.m_tree->isColumnHidden(COL_MODE) == false);
@@ -5120,7 +5121,7 @@ void ConnectionsTree_Test::byUniverseColumnsReadThePatch()
     // The whole destination: protocol, interface, the universe on the node.
     QCOMPARE(one->text(COL_OUTPUT), QString("ArtNet 172.18.2.50 U0.1.2"));
     QCOMPARE(one->text(COL_IP), QString("172.18.2.50"));
-    QCOMPARE(one->text(COL_U), QString("0:1:2"));
+    QCOMPARE(one->text(COL_U), QString("0.1.2"));
     QCOMPARE(one->text(COL_MODE), QString("Full"));
     QCOMPARE(one->text(COL_INPUT), QString("ArtNet · %1 · universe 5").arg(stub->inputs().at(2)));
     QCOMPARE(one->text(COL_PROFILE), QString());
@@ -5135,7 +5136,7 @@ void ConnectionsTree_Test::byUniverseColumnsReadThePatch()
     QTreeWidgetItem *two = universeRow(tree.m_tree, 1);
     QVERIFY(two != NULL);
     // No port address set: Art-Net's is the universe's own number.
-    QCOMPARE(two->text(COL_OUTPUT), QString("ArtNet broadcast U0.0.1"));
+    QCOMPARE(two->text(COL_OUTPUT), QString("ArtNet broadcast U1"));
     QCOMPARE(two->text(COL_IP), QString("broadcast"));
     QCOMPARE(two->text(COL_U), QString());
     QCOMPARE(two->text(COL_MODE), QString("Standard"));
@@ -5594,7 +5595,7 @@ void ConnectionsTree_Test::byUniverseShowsTheSelectedUniversesSettings()
     QApplication::processEvents();
     QCOMPARE(iom->universe(1)->outputPatch(0)->getPluginParameters().value("outputUni").toUInt(),
              quint32(17));
-    QCOMPARE(universeRow(tree.m_tree, 1)->text(COL_U), QString("0:1:1"));
+    QCOMPARE(universeRow(tree.m_tree, 1)->text(COL_U), QString("0.1.1"));
     QCOMPARE(tree.m_connPane->m_targetPort->text(), QString("0:1:1"));
     // Refused in the pane: it says why there; nothing changes.
     typeInto(tree.m_connPane->m_targetPort, "40000");
@@ -5790,7 +5791,7 @@ void ConnectionsTree_Test::byUniverseCellsEditThePatch()
     QVERIFY(editCellByHand(tree, 1, COL_U, "16"));
     OutputPatch *op = iom->universe(1)->outputPatch(0);
     QCOMPARE(op->getPluginParameters().value("outputUni").toUInt(), quint32(16));
-    QCOMPARE(universeRow(tree.m_tree, 1)->text(COL_U), QString("0:1:0"));
+    QCOMPARE(universeRow(tree.m_tree, 1)->text(COL_U), QString("0.1.0"));
     // The pane beside it shows it too.
     QCOMPARE(tree.m_connPane->m_targetPort->text(), QString("0:1:0"));
     // An IP: sent there, out of the interface on its network.
