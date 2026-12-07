@@ -82,7 +82,8 @@ void EffectDesigner_Test::cleanupTestCase()
 {
     const QStringList d = g_diag.mid(0, 72);
     for (const QString &l : d)
-        qWarning().noquote() << l;
+        fprintf(stdout, "%s\n", qPrintable(l));
+    fflush(stdout);
 }
 
 void EffectDesigner_Test::initTestCase()
