@@ -7246,13 +7246,42 @@ void App::applyWorkspaceTabs()
         return false;
     };
 
-    /* Every tab off the bar (the widgets live on), then the view's back on in
-       its order. Signals held so the bar doesn't hand its tools round for
-       each step. */
+    /* The bar already shows the view's tabs, in its order (a show opened in
+       the view the last one had, a level that hides no tab): left as it is.
+       Taking every page off and putting it back lays each one out again --
+       about a tenth of a second, and an open did it three times. */
+    QStringList onBar, wanted;
+    for (int t = 0; t < m_tab->count(); ++t)
+        onBar << m_tab->tabBar()->tabData(t).toString();
+    foreach (const QString &label, order)
+    {
+        bool known = false;
+        for (const auto &original : m_tabOriginals)
+            known = known || original.first == label;
+        QWidget *w = known ? contextWidget(label) : nullptr;
+        if (w != nullptr && !inWindow(w))
+            wanted << label;
+    }
+    bool keepBar = onBar == wanted;
+    foreach (const QString &label, wanted)
+        keepBar = keepBar && !m_openTabs.contains(label);   // its close button: put on afresh below
+
+    /* Otherwise every tab off the bar (the widgets live on), then the view's
+       back on in its order. Signals held so the bar doesn't hand its tools
+       round for each step. */
     LoadLap L("tabs");
     const bool blocked = m_tab->blockSignals(true);
     QHash<QString, QWidget *> docked;
-    while (m_tab->count() > 0)
+    if (keepBar)
+    {
+        for (int t = 0; t < m_tab->count(); ++t)
+        {
+            QWidget *w = m_tab->widget(t);
+            w->setProperty("tabLabel", onBar.at(t));
+            docked.insert(onBar.at(t), w);
+        }
+    }
+    while (!keepBar && m_tab->count() > 0)
     {
         const QString label = m_tab->tabBar()->tabData(0).toString();
         QWidget *w = m_tab->widget(0);
@@ -7299,7 +7328,13 @@ void App::applyWorkspaceTabs()
         }
     }
 
-    foreach (const QString &label, order)
+    for (int t = 0; keepBar && t < m_tab->count(); ++t)
+    {
+        // As the add below leaves it: only a tab opened on demand has a close button.
+        m_tab->widget(t)->setProperty("tabIndex", t);
+        m_tab->tabBar()->setTabButton(t, QTabBar::RightSide, nullptr);
+    }
+    foreach (const QString &label, keepBar ? QStringList() : order)
     {
         // Docked, or put away until now: on the bar. In a window: stays.
         QWidget *w = widgets.value(label, nullptr);
