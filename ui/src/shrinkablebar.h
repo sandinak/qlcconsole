@@ -79,16 +79,23 @@ protected:
     void resizeEvent(QResizeEvent *e) override
     {
         QScrollArea::resizeEvent(e);
+        m_sized = true;
         updateGeometry();       // the scroll bar comes or goes: so does its height
     }
 
 private:
+    bool m_sized = false;
     int barHeight() const
     {
         if (widget() == nullptr)
             return 0;
         int h = widget()->sizeHint().height();
-        if (horizontalScrollBar()->maximum() > 0 || widget()->minimumSizeHint().width() > width())
+        /* Only once a layout has given the bar its real width: before that
+           it is the 100 px a new child starts with, the row "does not fit",
+           and the extra scroll-bar height would grow the window for good (a
+           window never shrinks back). Whether that first pass came before or
+           after the parent's layout depended on load. */
+        if (m_sized && (horizontalScrollBar()->maximum() > 0 || widget()->minimumSizeHint().width() > width()))
             h += horizontalScrollBar()->sizeHint().height();
         return h;
     }
