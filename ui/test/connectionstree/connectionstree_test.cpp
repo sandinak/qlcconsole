@@ -4011,6 +4011,97 @@ void ConnectionsTree_Test::eachOutputLegReadsItsOwnDestination()
     }
 }
 
+/* UX-37: in a dark theme a disabled field drew dark text on a dark fill --
+   the Connections pane's Send To placeholder, "Universe on the Node" and
+   Feedback Address were nearly unreadable. Disabled text and the placeholder
+   read at 4.5:1 or better against every fill they sit on, on every dark theme,
+   and still dimmer than the enabled text; the light themes keep their
+   colours. Shots: the Connection editor with Send To and the node's universe
+   disabled, as the native dark palette had it (before) and as the theme gives
+   it now (after). */
+void ConnectionsTree_Test::darkDisabledAndPlaceholderTextReads()
+{
+    auto lum = [](const QColor &c) {
+        auto lin = [](qreal v) { return v <= 0.03928 ? v / 12.92 : qPow((v + 0.055) / 1.055, 2.4); };
+        return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+    };
+    auto contrast = [&lum](const QColor &a, const QColor &b) {
+        const double la = lum(a), lb = lum(b);
+        return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
+    };
+    const QPalette before = QApplication::palette();
+    QPalette macDark = before;
+    macDark.setColor(QPalette::Window, QColor("#1e1e1e"));
+    macDark.setColor(QPalette::WindowText, QColor("#dfdfdf"));
+    macDark.setColor(QPalette::Base, QColor("#171717"));
+    macDark.setColor(QPalette::Text, QColor("#dfdfdf"));
+    macDark.setColor(QPalette::Disabled, QPalette::Text, QColor("#5a5a5a"));
+    macDark.setColor(QPalette::Disabled, QPalette::WindowText, QColor("#5a5a5a"));
+    macDark.setColor(QPalette::Disabled, QPalette::ButtonText, QColor("#5a5a5a"));
+    macDark.setColor(QPalette::PlaceholderText, QColor(223, 223, 223, 90));
+
+    struct Case { const char *name; int theme; QPalette base; };
+    const QList<Case> cases = {
+        { "default-on-macos-dark", int(App::ThemeDefault), macDark },
+        { "tan", int(App::ThemeTan), before },
+        { "blue", int(App::ThemeBlue), before },
+        { "redshift", int(App::ThemeRedShift), before },
+        { "vscode-dark", int(App::ThemeVSCodeDark), before },
+    };
+    for (const Case &c : cases)
+    {
+        const QPalette pal = App::themePalette(c.theme, c.base);
+        const QPalette::ColorGroup groups[] = { QPalette::Active, QPalette::Inactive, QPalette::Disabled };
+        for (QPalette::ColorGroup g : groups)
+        {
+            const QList<QColor> fills = { pal.color(g, QPalette::Base), pal.color(g, QPalette::AlternateBase),
+                                          pal.color(g, QPalette::Window), pal.color(g, QPalette::Button) };
+            QList<QPalette::ColorRole> roles = { QPalette::PlaceholderText };
+            if (g == QPalette::Disabled)
+                roles << QPalette::Text << QPalette::WindowText << QPalette::ButtonText;
+            for (QPalette::ColorRole r : roles)
+                for (const QColor &f : fills)
+                {
+                    QColor t = pal.color(g, r);
+                    QVERIFY2(t.alpha() == 255, qPrintable(QString("%1: role %2 translucent").arg(c.name).arg(r)));
+                    QVERIFY2(contrast(t, f) >= 4.5,
+                             qPrintable(QString("%1 group %2 role %3: %4 on %5 is %6:1")
+                                        .arg(c.name).arg(g).arg(r).arg(t.name(), f.name()).arg(contrast(t, f))));
+                }
+        }
+        // Still visibly disabled: dimmer than the enabled text.
+        QVERIFY2(lum(pal.color(QPalette::Disabled, QPalette::Text)) < lum(pal.color(QPalette::Active, QPalette::Text)),
+                 c.name);
+    }
+    // Light themes keep what they had.
+    QCOMPARE(App::themePalette(App::ThemeQLCOriginal, before).color(QPalette::Disabled, QPalette::Text),
+             QColor("#8a8a8a"));
+
+    // The editor, as drawn.
+    auto reset = qScopeGuard([before]() { QApplication::setPalette(before); });
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    foreach (const QString &when, QStringList() << "before" << "after")
+    {
+        QApplication::setPalette(when == "before" ? macDark : App::themePalette(App::ThemeVSCodeDark, before));
+        ConnectionEditor ed(m_doc, 3);
+        ed.m_targetCombo->setEnabled(false);
+        ed.m_targetPort->setEnabled(false);
+        ed.m_targetPort->setPlaceholderText("A number (15) or 0:0:15");
+        ed.show();
+        foreach (const QSize &sz, QList<QSize>() << QSize(1024, 640) << QSize(1440, 900) << QSize(1920, 1080))
+        {
+            ed.resize(sz);
+            QApplication::processEvents();
+            if (dir.isEmpty() == false)
+            {
+                QDir().mkpath(dir);
+                ed.grab().save(QString("%1/%2-disabled-sendto-dark-%3x%4.png").arg(dir, when)
+                               .arg(sz.width()).arg(sz.height()));
+            }
+        }
+    }
+}
+
 /* evoms, 6208, Default theme on macOS in Dark mode: every other row of the
    By universe list (the empty filler below it too) was a light grey
    (#8e8e8e, the native application palette's AlternateBase) on a #171717

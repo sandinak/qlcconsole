@@ -196,6 +196,7 @@ private slots:
     void aPatchOnAnAbsentInterfaceStillReadsAndEdits();
     void eachOutputLegReadsItsOwnDestination();
     void darkListsAlternateBySubtleShade();
+    void darkDisabledAndPlaceholderTextReads();
     void tooltipsReadAndStayUp();
     /** Review of a1164b8bc (independent): red on it */
     void aKeptLegIsLeftAsSavedByAnUnrelatedEdit();

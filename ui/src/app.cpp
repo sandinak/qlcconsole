@@ -10195,6 +10195,55 @@ QPalette App::themePalette(int theme, const QPalette &base)
         }
     }
 
+    /* Disabled and placeholder text on a dark theme: dark text on a dark
+       fill (UX-37). The themes' disabled greys (#6a6a6a on #252526 is 3:1)
+       and Qt's placeholder (the Text colour at half alpha, then dimmed again
+       by a disabled field) left Connections' disabled Send To, "Universe on
+       the Node" and Feedback Address nearly unreadable. Each is moved from
+       the Text colour toward its fill only as far as 4.6:1 against the
+       worst of the fills it can sit on (Base, AlternateBase, Window, Button),
+       so it still reads dimmer than the enabled text. Light themes are
+       left as they are. */
+    {
+        const QPalette::ColorGroup groups[] = { QPalette::Active, QPalette::Inactive,
+                                                QPalette::Disabled };
+        for (QPalette::ColorGroup g : groups)
+        {
+            const QColor fills[] = { pal.color(g, QPalette::Base), pal.color(g, QPalette::AlternateBase),
+                                     pal.color(g, QPalette::Window), pal.color(g, QPalette::Button) };
+            if (themeLuminance(pal.color(g, QPalette::Base)) >= 0.18)
+                continue;
+            auto worst = [&fills](const QColor &c) {
+                qreal w = 1000;
+                for (const QColor &f : fills)
+                    w = qMin(w, themeContrast(c, f));
+                return w;
+            };
+            auto readable = [&](QPalette::ColorRole role, const QColor &text, qreal dim) {
+                // dim: how far from the full text colour toward the fill (0..1).
+                const QColor f = fills[0];
+                QColor c = text;
+                for (qreal k = dim; k >= 0; k -= 0.02)
+                {
+                    c = QColor::fromRgbF(text.redF() + (f.redF() - text.redF()) * k,
+                                         text.greenF() + (f.greenF() - text.greenF()) * k,
+                                         text.blueF() + (f.blueF() - text.blueF()) * k);
+                    if (worst(c) >= 4.6)
+                        break;
+                }
+                pal.setColor(g, role, c);
+            };
+            const bool off = (g == QPalette::Disabled);
+            readable(QPalette::PlaceholderText, pal.color(QPalette::Active, QPalette::Text), 0.45);
+            if (off)
+            {
+                readable(QPalette::Text, pal.color(QPalette::Active, QPalette::Text), 0.40);
+                readable(QPalette::WindowText, pal.color(QPalette::Active, QPalette::WindowText), 0.40);
+                readable(QPalette::ButtonText, pal.color(QPalette::Active, QPalette::ButtonText), 0.40);
+            }
+        }
+    }
+
     /* Off macOS the app runs on Fusion (main.cpp; offscreen renders do too),
        which draws bevels, frames, separators and default.qss's palette(mid)/
        palette(midlight) borders and hovers from the shade roles. Left at the
