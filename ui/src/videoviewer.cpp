@@ -366,6 +366,19 @@ void VideoViewer::slotMediaStatus(QMediaPlayer::MediaStatus status)
             m_target = 0;
         slotIssueSeek();
     }
+    else if (status == QMediaPlayer::BufferedMedia && m_loaded && !m_held && m_followed.isNull()
+             && m_seekTo >= 0 && m_seekRetries < 3 && !m_creeping
+             && qAbs(m_player->position() - m_seekTo) > CreepToleranceMs
+             && (m_ownPos < 0 || qAbs(m_ownPos - m_seekTo) > CreepToleranceMs))
+    {
+        /* Buffered after a seek that did not take: Windows' backend drops a
+           seek sent while it is still filling its buffers and sits at the
+           first picture (position 0, no frame at the time). Send it again. */
+        ++m_seekRetries;
+        const qint64 duration = m_player->duration();
+        m_player->setPosition(duration > 0 ? qMin(m_seekTo, qMax<qint64>(0, duration - EndMarginMs)) : m_seekTo);
+        m_seekGuard->start();
+    }
     else if (status == QMediaPlayer::EndOfMedia)
     {
         /* Played on to the end (a time past its last frame): it stopped
