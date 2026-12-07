@@ -4283,11 +4283,11 @@ void ConnectionsTree_Test::removeOutputFindsItAgainAfterACommit()
     evoms(true);
     iom->loadPatch(U3, showVlanLeg());          // 0: unicast, show VLAN
     iom->loadPatch(U3, wifiBroadcastLeg());     // 1: broadcast, wifi
-    Universe::OfflinePatch far = showVlanLeg(); // 2: unicast, an interface not here
-    far.uid = "10.9.9.1";
-    far.network = "10.9.9.0/24";
-    far.params["outputIP"] = "10.9.9.50";
-    iom->loadPatch(U3, far);
+    Universe::OfflinePatch absent = showVlanLeg(); // 2: unicast, an interface not here
+    absent.uid = "10.9.9.1";
+    absent.network = "10.9.9.0/24";
+    absent.params["outputIP"] = "10.9.9.50";
+    iom->loadPatch(U3, absent);
     QVERIFY2(u->outputPatchesCount() == 3 && u->outputPatch(2)->isPending(), qPrintable(legDump(u)));
 
     ConnectionsTree tree(m_doc);
