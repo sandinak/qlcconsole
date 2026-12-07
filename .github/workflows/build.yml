@@ -624,9 +624,16 @@ jobs:
               FAILED="$FAILED $(basename "$t" .exe)($rc)"
               echo "=== $t exit $rc"
               grep -a -E -A12 "^FAIL!|^QFATAL" /tmp/t.log | head -60 || true
-              # A crash: which test function it was in, then the trace.
-              [ $rc -gt 128 ] && { grep -a -E "^(PASS|FAIL!|SKIP|QDEBUG|QINFO|QWARN|QCRITICAL)" /tmp/t.log \
-                                     | tail -n 12; tail -n 30 /tmp/t.log; } || true
+              # No FAIL! line: a crash, a hang (124: the timeout) or a native
+              # crash MSYS2 reports as 127 -- Cygwin maps a Windows exit status
+              # it has no signal for (heap corruption 0xC0000374, a fast fail
+              # or abort() 0xC0000409, a stack overflow 0xC00000FD) to 127, as
+              # it does a missing DLL. Which test function it was in, then the
+              # trace: the log's tail (main's 2026-12-07 run showed nothing).
+              if [ $rc -gt 128 ] || ! grep -a -q "^FAIL!" /tmp/t.log; then
+                grep -a -E "^(PASS|FAIL!|SKIP|QDEBUG|QINFO|QWARN|QCRITICAL)" /tmp/t.log | tail -n 12
+                tail -n 30 /tmp/t.log
+              fi
             else
               PASSED=$((PASSED + 1))
             fi
@@ -635,6 +642,20 @@ jobs:
           echo "Skipped:$SKIPPED"
           echo "Failed:$FAILED"
           [ -z "$FAILED" ]
+
+      # A test program that died of a native crash (MSYS2 reports 127, or
+      # 128+n) leaves its exception code, faulting module and offset in the
+      # Windows event log: the one record of a fast fail or heap corruption,
+      # which no handler in the program sees. main's 2026-12-07 run lost
+      # webaccess_test's (127 after 37 s) for want of it.
+      - name: Crash records (when Test failed)
+        if: ${{ failure() }}
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error', 'Windows Error Reporting'; StartTime = (Get-Date).AddHours(-3) } -MaxEvents 20 -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -match '_test\.exe' } |
+            Format-List TimeCreated, ProviderName, Message
 
       # The rig view on Direct3D 11 (the runner has no GPU: WARP), drawn
       # both ways, the pictures kept to look at: the GPU-vs-CPU test, and a

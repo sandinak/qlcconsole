@@ -2085,11 +2085,22 @@ void WebAccess_Test::aPageFromTheCrewNetworkGetsThePhonePagesOnly()
     };
     /* The spotter's PIN is a secret: never in the -d log (safety review N3), now that the spotter page
        sends it as QLC+SPOT|pin| (train 053zze). */
+    /* The handler runs on whichever thread logs, and web access's network thread logs each
+       WebSocket write while this one logs too: the list is appended under a lock. Without it the
+       two threads appended at once (main's Windows run of f87308028: the heap corrupted, the
+       program gone with exit 127 in this test). */
     static QStringList logged;
+    static QMutex loggedLock;
     static QtMessageHandler before = nullptr;
-    logged.clear();
+    {
+        QMutexLocker locker(&loggedLock);
+        logged.clear();
+    }
     before = qInstallMessageHandler([](QtMsgType type, const QMessageLogContext &ctx, const QString &msg) {
-        logged << msg;
+        {
+            QMutexLocker locker(&loggedLock);
+            logged << msg;
+        }
         if (before != nullptr)
             before(type, ctx, msg);
     });
@@ -2099,7 +2110,12 @@ void WebAccess_Test::aPageFromTheCrewNetworkGetsThePhonePagesOnly()
     QTRY_COMPARE(pinAnswers().count(), int(CrewPinGate::kTries));
     unhook.dismiss();
     qInstallMessageHandler(before);
-    QVERIFY2(logged.filter(QStringLiteral("SPOT|pin|0000")).isEmpty(), qPrintable(logged.join(QLatin1Char('\n'))));
+    QStringList seen;
+    {
+        QMutexLocker locker(&loggedLock);
+        seen = logged;
+    }
+    QVERIFY2(seen.filter(QStringLiteral("SPOT|pin|0000")).isEmpty(), qPrintable(seen.join(QLatin1Char('\n'))));
     QCOMPARE(pinAnswers().last(), QStringLiteral("locked"));
     QCOMPARE(pinAnswers().first(), QStringLiteral("bad"));
     board->sendTextMessage(QStringLiteral("QLC+RUN|pin|4321"));
