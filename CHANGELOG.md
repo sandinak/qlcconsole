@@ -57,6 +57,12 @@ own tempo, cue lists and video.
 - **Fixture Properties in tabs, Levels (Student, Standard, Advanced) and
   Lighting Studio views** make the big windows fit a laptop and the course.
 - **The web editor** at qlcconsole.org/edit/ looks and works like the app.
+- **A row per output:** Connections ▸ Devices, By universe, a universe sent
+  two or more ways reads "2 outputs" with a row for each under it (its own
+  cells, ⚠ and settings); right-click for Remove This Output (undoable) or,
+  on the universe, Add Another Output… (sends nothing until Send To is
+  filled in). A duplicate output, or a broadcast beside an output to a node,
+  is warned about with a one-click fix, never removed by itself.
 - Fixture library: 0 definitions from QLC+ upstream this release (1,792
   checked, base 8f6de725d). Translation catalogues refreshed.
 

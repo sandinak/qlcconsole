@@ -36,9 +36,22 @@ net or subnet isn't 0, "sACN multicast U7",
 "WLED e0:8c:fe:f9:92:e0", "DMX USB" and the widget's name, or "not
 patched") — and what it carries; hover the Output for the whole
 sentence ("ArtNet → CS1 (172.18.2.211) · port 1 · universe 0:0:0", with
-"· via" the interface it leaves by when there is more than one). A universe sent two ways lists both outputs, each its own destination;
-the ⚠ marks only the one that can't be reached now (a kept output for an
-interface this computer doesn't have), never a live one beside it. Same
+"· via" the interface it leaves by when there is more than one). A universe sent two or more ways reads "2 outputs" and has a
+row for each under it (the arrow beside it folds them), each with its own
+Output, IP, U and Mode and its own ⚠: in red for one that can't be reached
+now (a kept output for an interface this computer doesn't have), never a
+live one beside it. Click an output's row and the settings on the right
+edit that output; right-click it for **Remove This Output** (a live one is
+closed, a kept one forgotten; **Undo Patch Change** brings it back).
+Right-click a universe for **Add Another Output…**: the settings open on a
+new output that sends nothing until you fill in **Send To** (a node's IP,
+or Broadcast picked from its list) — never a broadcast by itself. Two
+things are said with a ⚠ on the output and its universe, never fixed by
+themselves: an output **the same as another** (protocol, interface,
+destination and universe), with **Remove the Duplicate Output** on the
+universe's right-click, and **a broadcast beside an output to a node**
+(it reaches every node on its network, not only that one), with **Remove
+the Broadcast Output**. Same
 right-click actions, renamed inline the same way. The choice
 is remembered. By universe, only the universes **in use** are listed — a
 fixture patched into it, an output or an input — with a line at the foot
