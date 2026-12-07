@@ -396,6 +396,7 @@ private:
     struct OutputLegCells
     {
         QString out, ip, uni, uniDefault, mode, tip, key, plugin;
+        QString id;                 //!< ConnectionEditor::legIdentity()
         QStringList trouble, warnings;
         int pick = 0;               //!< ConnectionEditor::LegPick
         int index = -1;
@@ -403,9 +404,12 @@ private:
         bool broadcast = false, unicast = false;
     };
     QList<OutputLegCells> outputLegCells(class Universe *universe) const;
-    /** Remove one output of @p universe (a live one closed, a kept one or
-     *  its record dropped), one step of Undo Patch Change. */
-    void removeOutputLeg(quint32 universe, int pick, int index);
+    /** Remove the output of @p universe that @p identity names
+     *  (ConnectionEditor::legIdentity(): a live one closed, a kept one or its
+     *  record dropped), one step of Undo Patch Change. Found again after the
+     *  pane's edit is made, by what it is; gone or changed, nothing is
+     *  removed and the note says so. */
+    void removeOutputLeg(quint32 universe, const QString &identity);
     /** The pane beside the list on a new output for @p universe: nothing
      *  is sent until it is told where. */
     void addAnotherOutput(quint32 universe);

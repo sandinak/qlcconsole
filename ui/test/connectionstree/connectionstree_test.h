@@ -196,6 +196,8 @@ private slots:
     void aPatchOnAnAbsentInterfaceStillReadsAndEdits();
     void eachOutputLegReadsItsOwnDestination();
     void removeThisOutputTakesOnlyThatOne();
+    void removeOutputFindsItAgainAfterACommit();
+    void removeOutputRefusesWhenItReconnected();
     void addAnotherOutputWaitsForSendTo();
     void duplicateOutputWarnsWithOneClickFix();
     void darkListsAlternateBySubtleShade();

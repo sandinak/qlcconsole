@@ -98,6 +98,7 @@
    output, as ConnectionEditor::setLeg() takes it. */
 #define ROLE_LEGPICK    (Qt::UserRole + 9)
 #define ROLE_LEGINDEX   (Qt::UserRole + 10)
+#define ROLE_LEGID      (Qt::UserRole + 11)
 
 #define KIND_PLUGIN   1
 #define KIND_LINE     2
@@ -3380,8 +3381,7 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
         if (handleUniversalMenuAction(chosen, item, collapseAll, expandAll, addUniv, delUniv))
             return;
         if (chosen != NULL && chosen == rm)
-            removeOutputLeg(uni, item->data(COL_NAME, ROLE_LEGPICK).toInt(),
-                            item->data(COL_NAME, ROLE_LEGINDEX).toInt());
+            removeOutputLeg(uni, item->data(COL_NAME, ROLE_LEGID).toString());
         return;
     }
 
@@ -3446,12 +3446,12 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
         }
         if (rmDup != NULL && chosen == rmDup)
         {
-            removeOutputLeg(uni, legs.at(duplicate).pick, legs.at(duplicate).index);
+            removeOutputLeg(uni, legs.at(duplicate).id);
             return;
         }
         if (rmBc != NULL && chosen == rmBc)
         {
-            removeOutputLeg(uni, legs.at(broadcast).pick, legs.at(broadcast).index);
+            removeOutputLeg(uni, legs.at(broadcast).id);
             return;
         }
         if (chosen == ren)
@@ -5362,11 +5362,10 @@ void ConnectionsTree::buildUniverseList()
     const quint32 current = m_tree->currentItem() != NULL
         ? m_tree->currentItem()->data(COL_NAME, ROLE_UNIVERSE).toUInt() : Universe::invalid();
     /* An output row picked under its universe: that row again, not its universe's. */
-    QPair<int, int> currentLeg(-1, -1);
+    QString currentLeg;
     if (m_tree->currentItem() != NULL
             && m_tree->currentItem()->data(COL_NAME, ROLE_KIND).toInt() == KIND_OUTPUT_LEG)
-        currentLeg = qMakePair(m_tree->currentItem()->data(COL_NAME, ROLE_LEGPICK).toInt(),
-                               m_tree->currentItem()->data(COL_NAME, ROLE_LEGINDEX).toInt());
+        currentLeg = m_tree->currentItem()->data(COL_NAME, ROLE_LEGID).toString();
     QString currentShowControl;
     if (m_tree->currentItem() != NULL && m_tree->currentItem()->isSelected())
     {
@@ -5459,9 +5458,8 @@ void ConnectionsTree::buildUniverseList()
             for (int c = 0; c < item->childCount(); c++)
             {
                 QTreeWidgetItem *leg = item->child(c);
-                if (current == u->id() && currentLeg.first >= 0
-                        && leg->data(COL_NAME, ROLE_LEGPICK).toInt() == currentLeg.first
-                        && leg->data(COL_NAME, ROLE_LEGINDEX).toInt() == currentLeg.second)
+                if (current == u->id() && currentLeg.isEmpty() == false
+                        && leg->data(COL_NAME, ROLE_LEGID).toString() == currentLeg)
                     pick = leg;
             }
         }
@@ -6134,22 +6132,31 @@ void ConnectionsTree::markWarning(QTreeWidgetItem *item, const QStringList &reas
     item->setToolTip(COL_OUTPUT, tip);
 }
 
-void ConnectionsTree::removeOutputLeg(quint32 universe, int pick, int index)
+void ConnectionsTree::removeOutputLeg(quint32 universe, const QString &identity)
 {
     InputOutputMap *iom = m_doc->inputOutputMap();
     Universe *u = iom != NULL ? iom->universe(universe) : NULL;
-    if (u == NULL || index < 0)
+    if (u == NULL || identity.isEmpty())
         return;
     if (m_connPane != nullptr && m_paneStack != nullptr && m_paneStack->currentWidget() == m_connPane
             && m_connPane->universe() == universe && m_connPane->commitPending() == false)
         return;
-    const bool record = pick == ConnectionEditor::PickRecord;
-    if ((record && index >= u->offlinePatches().count())
-            || (record == false && index >= u->outputPatchesCount()))
+    /* Found again by what it is, after the pane's edit and whatever the
+       kept-patch retry did while the menu was open: never another output
+       that has come to sit at the old place in the list. */
+    ConnectionEditor::LegPick pick = ConnectionEditor::PickAuto;
+    int index = -1;
+    if (ConnectionEditor::findLeg(u, identity, &pick, &index) == false)
+    {
+        postNote(tr("That output changed while the menu was open, so nothing was removed. "
+                    "Check it and try again."));
+        refresh();
         return;
+    }
+    const bool record = pick == ConnectionEditor::PickRecord;
     if (iom->patchUndo() != NULL)
         iom->patchUndo()->capture(QList<quint32>() << universe,
-                                  tr("remove output %1 of universe %2").arg(index + 1).arg(universe + 1));
+                                  tr("remove an output of universe %1").arg(universe + 1));
     if (record)
     {
         u->removeOfflinePatch(index);
@@ -6277,6 +6284,7 @@ QList<ConnectionsTree::OutputLegCells> ConnectionsTree::outputLegCells(Universe 
         if (op->isPending() || op->plugin() == NULL)
             l.trouble << tr("Not connected: %1 not present — kept, will reconnect")
                              .arg(op->outputName().isEmpty() ? op->pluginName() : op->outputName());
+        l.id = ConnectionEditor::legIdentity(u, ConnectionEditor::LegPick(l.pick), l.index);
         legs << l;
     }
     /* A patch kept by where it goes, or whose protocol is not here at all. */
@@ -6311,6 +6319,7 @@ QList<ConnectionsTree::OutputLegCells> ConnectionsTree::outputLegCells(Universe 
         else
             l.trouble << tr("Not connected: %1 \"%2\" not present — kept, will reconnect")
                              .arg(p.plugin, p.uid.isEmpty() ? p.plugin : p.uid);
+        l.id = ConnectionEditor::legIdentity(u, ConnectionEditor::PickRecord, r);
         legs << l;
     }
     /* Said, with its one-click fix on the universe's menu; never removed by
@@ -6392,6 +6401,8 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
             child->setData(COL_NAME, ROLE_UNIVERSE, u->id());
             child->setData(COL_NAME, ROLE_LEGPICK, l.pick);
             child->setData(COL_NAME, ROLE_LEGINDEX, l.index);
+            child->setData(COL_NAME, ROLE_LEGID, l.id);
+            child->setToolTip(COL_MODE, l.mode);
             child->setData(COL_NAME, ROLE_PLUGIN, l.plugin);
             child->setText(COL_OUTPUT, l.out);
             child->setToolTip(COL_OUTPUT, l.tip.isEmpty() ? l.out : l.tip);
@@ -6509,15 +6520,23 @@ void ConnectionsTree::showConnectionOf(QTreeWidgetItem *item)
     /* An output row: the pane edits that output, not the universe's first. */
     if (kind == KIND_OUTPUT_LEG)
     {
-        const ConnectionEditor::LegPick pick =
-            ConnectionEditor::LegPick(item->data(COL_NAME, ROLE_LEGPICK).toInt());
-        const int index = item->data(COL_NAME, ROLE_LEGINDEX).toInt();
+        const QString id = item->data(COL_NAME, ROLE_LEGID).toString();
         const bool shownLeg = m_paneStack->currentWidget() == m_connPane;
-        if (shownLeg && m_connPane->universe() == universe && m_connPane->legPick() == pick
-                && m_connPane->legPickIndex() == index)
+        if (shownLeg && m_connPane->universe() == universe && m_connPane->legId() == id)
             return;
         if (shownLeg && m_connPane->commitPending() == false)
             return;
+        /* Where it is now (the edit just made may have moved it). */
+        InputOutputMap *iom = m_doc->inputOutputMap();
+        ConnectionEditor::LegPick pick = ConnectionEditor::PickAuto;
+        int index = -1;
+        if (ConnectionEditor::findLeg(iom != nullptr ? iom->universe(universe) : nullptr, id, &pick, &index) == false)
+        {
+            m_connPane->setUniverse(universe);
+            m_paneStack->setCurrentWidget(m_connPane);
+            QTimer::singleShot(0, this, [this]() { refresh(); });
+            return;
+        }
         m_connPane->setLeg(universe, pick, index);
         m_paneStack->setCurrentWidget(m_connPane);
         return;
@@ -6596,7 +6615,12 @@ void ConnectionsTree::fitOutputColumn()
         return;
     /* Ahead of the optional columns: the room after the name is Output's;
        IP, U and the rest scroll in beyond it when the list is narrow. */
-    const int others = m_tree->header()->sectionSize(COL_NAME);
+    /* Carries and Mode beside it too, when shown: their text whole, never
+       cut by the list's edge ("Standar"); Output elides in the middle first. */
+    int others = m_tree->header()->sectionSize(COL_NAME);
+    foreach (int c, QList<int>() << COL_CARRIES << COL_MODE)
+        if (m_tree->isColumnHidden(c) == false)
+            others += m_tree->header()->sectionSize(c);
     int need = m_tree->header()->sectionSizeHint(COL_OUTPUT);
     const QFontMetrics fm(m_tree->font());
     const int indent = m_tree->indentation();

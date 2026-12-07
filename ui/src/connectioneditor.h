@@ -97,6 +97,20 @@ public:
     void setLeg(quint32 universe, LegPick pick, int index = -1);
     LegPick legPick() const { return m_legPick; }
     int legPickIndex() const { return m_legPickIndex; }
+    /** The output the form edits, by what it is (legIdentity()). */
+    QString legId() const { return m_legPickId; }
+    /** Which output a row or the form means, by what it is rather than
+     *  where it sits in the lists -- apply() and the kept-patch retry
+     *  reorder them: a patch (live or kept) or a record, its protocol,
+     *  interface, destination and universe, and "#n" for the n-th the
+     *  same. Empty when @p index names none. */
+    static QString legIdentity(class Universe *u, LegPick pick, int index);
+    /** Where the output @p identity names is now: live, kept or a record,
+     *  and its index there. False when it is gone or has changed. */
+    static bool findLeg(class Universe *u, const QString &identity, LegPick *pick, int *index);
+    /** The universe's outputs in the order Connections lists them (its
+     *  patches, then its output records): each one's pick and index. */
+    static QList<QPair<LegPick, int> > outputLegs(class Universe *u);
     /** Fill again from the patch, unless something typed is not made yet. */
     void reloadIfClean();
     /** Make what is typed but not made yet, now. False if it is refused
@@ -236,6 +250,7 @@ private:
     int m_origIndex = -1;
     LegPick m_legPick = PickAuto;           //!< see setLeg()
     int m_legPickIndex = -1;
+    QString m_legPickId;                    //!< legIdentity() of the pick
     /** A leg patched on an interface that is not on this computer now (a show
      *  made on another Mac), or held off the rig network: what it was saved
      *  as, shown and editable here. Left exactly as saved (its interface

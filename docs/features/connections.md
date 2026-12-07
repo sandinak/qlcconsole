@@ -41,11 +41,19 @@ row for each under it (the arrow beside it folds them), each with its own
 Output, IP, U and Mode and its own ⚠: in red for one that can't be reached
 now (a kept output for an interface this computer doesn't have), never a
 live one beside it. Click an output's row and the settings on the right
-edit that output; right-click it for **Remove This Output** (a live one is
-closed, a kept one forgotten; **Undo Patch Change** brings it back).
+edit that output (their heading says which: "Universe 3: Universe 3 ·
+Output 2 of 2"); right-click it for **Remove This Output** (a live one is
+closed, a kept one forgotten; **Undo Patch Change** brings it back). If that
+output changed while the menu was open (it reconnected, or your edit in the
+settings moved it), nothing is removed and the note at the top says so.
 Right-click a universe for **Add Another Output…**: the settings open on a
 new output that sends nothing until you fill in **Send To** (a node's IP,
-or Broadcast picked from its list) — never a broadcast by itself. Two
+or Broadcast picked from its list) — never a broadcast by itself. Each
+output needs its own network interface: a node reached through the
+interface another output of the universe already sends from is refused
+("This universe already sends from en0…"), because the protocol keeps one
+destination per universe on an interface and the first node would go dark.
+Two
 things are said with a ⚠ on the output and its universe, never fixed by
 themselves: an output **the same as another** (protocol, interface,
 destination and universe), with **Remove the Duplicate Output** on the

@@ -725,6 +725,20 @@ void ConnectionEditor::load()
                && m_doc->ioPluginCache() != nullptr
                && m_doc->ioPluginCache()->plugin(records.at(i).plugin) != nullptr;
     };
+    /* By what it is, not where it was: the kept-patch retry or an apply
+       may have moved it (a record opened, another output gone before it). */
+    if (m_legPick == PickLive || m_legPick == PickKept || m_legPick == PickRecord)
+    {
+        LegPick now = PickAuto;
+        int at = -1;
+        if (m_legPickId.isEmpty() == false && findLeg(u, m_legPickId, &now, &at))
+        {
+            m_legPick = now;
+            m_legPickIndex = at;
+        }
+        else
+            m_legPick = PickAuto;
+    }
     if ((m_legPick == PickLive && livePick(m_legPickIndex) == false)
             || (m_legPick == PickKept && keptPick(m_legPickIndex) == false)
             || (m_legPick == PickRecord && recordPick(m_legPickIndex) == false))
@@ -827,7 +841,29 @@ void ConnectionEditor::load()
 
     m_universeCombo->setCurrentIndex(qMax(0, m_universeCombo->findData(m_universe)));
     if (m_paneTitle != nullptr)
-        m_paneTitle->setText(tr("Universe %1: %2").arg(m_universe + 1).arg(u->name()));
+    {
+        /* Sent two or more ways: which of them the form is on, numbered as
+           the list's rows are. */
+        const QList<QPair<LegPick, int> > legs = outputLegs(u);
+        QString which;
+        if (m_legPick == PickNew)
+            which = tr(" · New output");
+        else if (legs.count() > 1)
+        {
+            int n = -1;
+            for (int i = 0; n < 0 && i < legs.count(); i++)
+            {
+                const bool record = legs.at(i).first == PickRecord;
+                const int at = legs.at(i).second;
+                if ((record == false && (at == m_origIndex || (m_origIndex < 0 && at == m_pend.opIndex)))
+                        || (record && m_origIndex < 0 && at == m_pend.offlineIndex))
+                    n = i;
+            }
+            if (n >= 0)
+                which = tr(" · Output %1 of %2").arg(n + 1).arg(legs.count());
+        }
+        m_paneTitle->setText(tr("Universe %1: %2").arg(m_universe + 1).arg(u->name()) + which);
+    }
     m_nameEdit->setText(u->name());
     m_slotCombo->setCurrentIndex(qMax(0, m_slotCombo->findData(int(iom->universeSlotOwner(int(m_universe))))));
     m_protocolCombo->setCurrentIndex(qMax(0, m_protocolCombo->findData(
@@ -1839,6 +1875,36 @@ bool ConnectionEditor::apply()
         return false;
     }
 
+    /* One output per interface per universe: the protocol keeps one
+       destination for a universe on an interface (Art-Net's controller), so
+       a second output there would re-aim the first and leave its node dark.
+       Another interface, or this output edited instead. */
+    if (doOutput && p != nullptr && holdLeg == false)
+    {
+        const int editing = m_origIndex >= 0 ? m_origIndex
+                          : m_pend.opIndex >= 0 ? m_pend.opIndex
+                          : (m_pend.offlineIndex >= 0 || m_legPick == PickNew) ? -1 : 0;
+        const QString lineName = p->outputs().value(int(line));
+        for (int j = 0; j < u->outputPatchesCount(); j++)
+        {
+            OutputPatch *other = u->outputPatch(j);
+            if (j == editing || other == nullptr || other->plugin() != p)
+                continue;
+            const bool sameLine = other->isPending()
+                                  ? (lineName.isEmpty() == false && other->outputName() == lineName)
+                                  : other->output() == line;
+            if (sameLine)
+            {
+                const QString alias = iom->lineAlias(plugin, lineName);
+                m_error = tr("This universe already sends from %1 (output %2); a second output "
+                             "needs another network interface. Pick another interface, or edit "
+                             "output %2 instead.")
+                              .arg(alias.isEmpty() ? lineName : alias).arg(j + 1);
+                return false;
+            }
+        }
+    }
+
     // One step for all of it.
     if (iom->patchUndo() != nullptr)
         iom->patchUndo()->capture(QList<quint32>() << m_universe,
@@ -1935,6 +2001,7 @@ bool ConnectionEditor::apply()
             {
                 m_legPick = PickRecord;
                 m_legPickIndex = u->offlinePatches().count() - 1;
+                m_legPickId = legIdentity(u, m_legPick, m_legPickIndex);
             }
             emit iom->offlinePatchesChanged();
         }
@@ -1979,6 +2046,7 @@ bool ConnectionEditor::apply()
             {
                 m_legPick = PickLive;
                 m_legPickIndex = index;
+                m_legPickId = legIdentity(u, m_legPick, m_legPickIndex);
             }
         }
     }
@@ -2158,11 +2226,109 @@ ConnectionEditor *ConnectionEditor::createPane(Doc *doc, QWidget *parent)
     return ed;
 }
 
+QList<QPair<ConnectionEditor::LegPick, int> > ConnectionEditor::outputLegs(Universe *u)
+{
+    QList<QPair<LegPick, int> > legs;
+    if (u == nullptr)
+        return legs;
+    for (int i = 0; i < u->outputPatchesCount(); i++)
+    {
+        OutputPatch *op = u->outputPatch(i);
+        if (op != nullptr)
+            legs << qMakePair(op->isPending() || op->plugin() == nullptr ? PickKept : PickLive, i);
+    }
+    const QList<Universe::OfflinePatch> records = u->offlinePatches();
+    for (int r = 0; r < records.count(); r++)
+        if (records.at(r).tag == Universe::OutputPatchTag)
+            legs << qMakePair(PickRecord, r);
+    return legs;
+}
+
+namespace
+{
+/* What one output is: patch or record, protocol, interface, destination,
+   universe at the far end. */
+QString legBase(Universe *u, ConnectionEditor::LegPick pick, int index)
+{
+    QString plugin, name;
+    QMap<QString, QVariant> pp;
+    if (pick == ConnectionEditor::PickRecord)
+    {
+        const QList<Universe::OfflinePatch> records = u->offlinePatches();
+        if (index < 0 || index >= records.count())
+            return QString();
+        plugin = records.at(index).plugin;
+        name = records.at(index).uid;
+        pp = records.at(index).params;
+    }
+    else
+    {
+        OutputPatch *op = index >= 0 && index < u->outputPatchesCount() ? u->outputPatch(index) : nullptr;
+        if (op == nullptr)
+            return QString();
+        plugin = op->pluginName();
+        name = op->outputName();
+        pp = op->getPluginParameters();
+    }
+    QStringList v;
+    v << (pick == ConnectionEditor::PickRecord ? QStringLiteral("R") : QStringLiteral("P"))
+      << plugin << name
+      << pp.value(QStringLiteral("outputIP")).toString()
+      << pp.value(QStringLiteral("outputUni")).toString()
+      << pp.value(QStringLiteral("ucastIP")).toString()
+      << pp.value(QStringLiteral("universe")).toString();
+    return v.join(QChar(0x1f));
+}
+}
+
+QString ConnectionEditor::legIdentity(Universe *u, LegPick pick, int index)
+{
+    if (u == nullptr || pick == PickAuto || pick == PickNew)
+        return QString();
+    const bool record = pick == PickRecord;
+    const QList<QPair<LegPick, int> > legs = outputLegs(u);
+    QStringList bases;
+    for (int i = 0; i < legs.count(); i++)
+    {
+        const QString base = legBase(u, legs.at(i).first, legs.at(i).second);
+        if ((legs.at(i).first == PickRecord) == record && legs.at(i).second == index)
+            return base + QLatin1Char('#') + QString::number(bases.count(base));
+        bases << base;
+    }
+    return QString();
+}
+
+bool ConnectionEditor::findLeg(Universe *u, const QString &identity, LegPick *pick, int *index)
+{
+    if (u == nullptr || identity.isEmpty())
+        return false;
+    const QList<QPair<LegPick, int> > legs = outputLegs(u);
+    QStringList bases;
+    for (int i = 0; i < legs.count(); i++)
+    {
+        const QString base = legBase(u, legs.at(i).first, legs.at(i).second);
+        if (base + QLatin1Char('#') + QString::number(bases.count(base)) == identity)
+        {
+            if (pick != nullptr)
+                *pick = legs.at(i).first;
+            if (index != nullptr)
+                *index = legs.at(i).second;
+            return true;
+        }
+        bases << base;
+    }
+    return false;
+}
+
 void ConnectionEditor::setLeg(quint32 universe, LegPick pick, int index)
 {
     m_universe = universe;
     m_legPick = pick;
     m_legPickIndex = index;
+    {
+        InputOutputMap *iom = m_doc->inputOutputMap();
+        m_legPickId = legIdentity(iom != nullptr ? iom->universe(universe) : nullptr, pick, index);
+    }
     m_origPlugin.clear();
     m_origLine = 0;
     m_paneNote->hide();
@@ -2173,6 +2339,7 @@ void ConnectionEditor::setUniverse(quint32 universe, const QString &pluginName, 
 {
     m_legPick = PickAuto;
     m_legPickIndex = -1;
+    m_legPickId.clear();
     m_universe = universe;
     m_origPlugin = pluginName;
     m_origLine = line;
