@@ -54,6 +54,7 @@ private slots:
      *  player paused; small moves after it still show new frames */
     void pastItsEndThenALittleOn();
     void playedOnPastItsEndKeepsItsPicture();
+    void aCreepStoppedLateComesBack();
     /** No video under the playhead: no picture, and it says so */
     void noVideoUnderThePlayheadSaysSo();
     /** Two videos at once: the top track's, and the title says which */

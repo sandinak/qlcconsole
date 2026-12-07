@@ -172,6 +172,7 @@ private:
     qint64 m_lastSeek = -1;     //!< the time last asked of the player
     qint64 m_seekTo = -1;       //!< ... in the source (clamped to its end)
     bool m_creeping = false;    //!< playing on from a short seek
+    bool m_creepCorrected = false; //!< a creep stopped past m_seekTo was sought back
     bool m_held = false;        //!< hold(): no seek, no creep till asked again
     qint64 m_ownPos = -1;       //!< the time of the last frame decoded here
 

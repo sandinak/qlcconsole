@@ -500,6 +500,36 @@ void TimelineViewer_Test::playedOnPastItsEndKeepsItsPicture()
     QCOMPARE(colourAt(v.frame()), QLatin1Char('G'));
 }
 
+void TimelineViewer_Test::aCreepStoppedLateComesBack()
+{
+    if (!m_canDecode)
+        QSKIP(qPrintable(QStringLiteral("Qt Multimedia can't decode the test clip on this platform: ") + m_whyNot));
+    /* A short step on is played to (a creep); on a busy GUI thread its
+       frames queue up while the player runs on, so it is stopped well past
+       the time. It comes back to the time asked for (pastItsEndThenALittleOn
+       once showed 2.7 s for 2.5 s under load). */
+    VideoViewer v;
+    v.resize(160, 90);
+    v.show();
+    v.setSource(QStringLiteral(TIMELINEVIEWER_CLIP));
+    v.showFrameAt(300);
+    QVERIFY2(waitUntil([&]() { return qAbs(v.framePosition() - 300) <= 120; }, 8000),
+             qPrintable(QString::number(v.framePosition())));
+    QVERIFY(waitUntil([&]() { return !v.m_creeping; }, 4000));
+    pump(200);
+    v.showFrameAt(700);
+    QVERIFY(v.m_creeping);
+    QThread::msleep(400);       // the GUI thread busy while it plays on
+    QVERIFY2(waitUntil([&]() { return !v.m_creeping; }, 4000), "the creep never stopped");
+    pump(500);
+    const QString state = QStringLiteral("position %1, frame at %2")
+                              .arg(v.m_player->position()).arg(v.framePosition());
+    QVERIFY2(waitUntil([&]() { return qAbs(v.framePosition() - 700) <= 120; }, 4000), qPrintable(state));
+    QVERIFY2(qAbs(v.m_player->position() - 700) <= 120, qPrintable(state));
+    QCOMPARE(colourAt(v.frame()), QLatin1Char('R'));
+    QVERIFY(v.m_player->playbackState() != QMediaPlayer::PlayingState);
+}
+
 void TimelineViewer_Test::noVideoUnderThePlayheadSaysSo()
 {
     QVERIFY(makeShowWithClip() != nullptr);
