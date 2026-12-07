@@ -26,6 +26,7 @@
 #include <QScrollBar>
 #include <QMenu>
 #include <QDir>
+#include <QVBoxLayout>
 #include <QBuffer>
 #include <QXmlStreamWriter>
 #include <QXmlStreamReader>
