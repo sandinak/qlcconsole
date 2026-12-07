@@ -212,12 +212,22 @@ void QLCIOPlugin::addToMap(quint32 universe, quint32 line,
         desc.outputLine = UINT_MAX;
     }
 
+    /* The parameters stored are the line's that set them. A universe opened
+       on another line too (a second output leg, on another interface) starts
+       that line with nothing: never the first line's target, which it does
+       not send to -- read back, a live broadcast leg was named by its
+       sibling's unicast IP (evoms, 6208), and kept so after that sibling
+       closed (removeFromMap() clears only its owner's). */
     if (type == Input)
     {
+        if (desc.inputLine != line)
+            desc.inputParameters.clear();
         desc.inputLine = line;
     }
     else if (type == Output)
     {
+        if (desc.outputLine != line)
+            desc.outputParameters.clear();
         desc.outputLine = line;
     }
     qDebug() << "[QLCIOPlugin] setting lines:" << universe << desc.inputLine << desc.outputLine;

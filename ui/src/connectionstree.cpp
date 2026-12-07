@@ -5979,7 +5979,8 @@ void ConnectionsTree::markUnreachable(QTreeWidgetItem *item, const QStringList &
         return;
     static const QString mark = QStringLiteral("⚠ ");
     const QString text = item->text(COL_OUTPUT);
-    if (text.startsWith(mark) == false)
+    // A leg already marked (setUniverseColumns()): the mark stays on it.
+    if (text.contains(mark) == false)
         item->setText(COL_OUTPUT, mark + text);
     item->setForeground(COL_OUTPUT, QBrush(QColor(220, 90, 90)));
     static const QString head = tr("Cannot be reached now:");
@@ -6011,11 +6012,23 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
        0:0:15" -- the far end's own universe, as that protocol numbers it. */
     QStringList outs, ips, unis, modes;
     QStringList trouble;                    // why it cannot be reached now
+    /* Two or more legs: each one's cells in its own place (an IP, U or Mode
+       a leg leaves at its default reads as that default, not as nothing,
+       or the next leg's value would sit under the first leg's name), and
+       the ⚠ on the leg that cannot be reached, never on the live one
+       beside it (evoms, 6208: a live broadcast read as Not connected). */
+    int legCount = u->outputPatchesCount();
+    foreach (const Universe::OfflinePatch &p, u->offlinePatches())
+        if (p.tag != Universe::InputPatchTag && p.tag != Universe::FeedbackPatchTag)
+            legCount++;
+    const bool manyLegs = legCount > 1;
+    static const QString legMark = QStringLiteral("⚠ ");
     for (int i = 0; i < u->outputPatchesCount(); i++)
     {
         OutputPatch *op = u->outputPatch(i);
         if (op == NULL)
             continue;
+        const int troubleBefore = trouble.count();
         const QMap<QString, QVariant> pp = op->getPluginParameters();
         QString out = op->pluginName() == QLatin1String("WLED")
                       ? wledOutputText(op, u->id())
@@ -6044,7 +6057,9 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
                             ? pp.value(QStringLiteral("outputIP")).toString()
                             : broadcastText(op->outputName(), op->pendingNetwork()));
                 unis << (pp.contains(QStringLiteral("outputUni"))
-                         ? portAddressText(pp.value(QStringLiteral("outputUni")).toUInt()) : QString());
+                         ? portAddressText(pp.value(QStringLiteral("outputUni")).toUInt())
+                         : manyLegs && op->pluginName() == QLatin1String("ArtNet")
+                           ? portAddressText(u->id()) : QString());
                 modes << pp.value(QStringLiteral("transmitMode"), QStringLiteral("Standard")).toString();
                 /* Art-Net's port address is the QLC+ universe's own number
                    until one is set (ArtNetController::addUniverse()). */
@@ -6076,6 +6091,8 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
         if (op->isPending() || op->plugin() == NULL)
             trouble << tr("Not connected: %1 not present — kept, will reconnect")
                            .arg(op->outputName().isEmpty() ? op->pluginName() : op->outputName());
+        if (manyLegs && trouble.count() > troubleBefore)
+            out.prepend(legMark);
         outs << out;
     }
     /* A patch whose protocol is not here at all. */
@@ -6083,12 +6100,20 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
     {
         if (p.tag == Universe::InputPatchTag || p.tag == Universe::FeedbackPatchTag)
             continue;
+        const QString mark = manyLegs ? legMark : QString();
         if (p.params.contains(QStringLiteral("outputIP")))
-            outs << tr("%1 · %2 · universe %3").arg(displayPluginName(p.plugin),
+            outs << mark + tr("%1 · %2 · universe %3").arg(displayPluginName(p.plugin),
                 p.params.value(QStringLiteral("outputIP")).toString(),
                 portAddressText(p.params.value(QStringLiteral("outputUni"), u->id()).toUInt()));
         else
-            outs << tr("%1 \"%2\"").arg(p.plugin, p.uid.isEmpty() ? p.plugin : p.uid);
+            outs << mark + tr("%1 \"%2\"").arg(p.plugin, p.uid.isEmpty() ? p.plugin : p.uid);
+        if (manyLegs)
+        {
+            ips << p.params.value(QStringLiteral("outputIP"), tr("broadcast")).toString();
+            unis << (p.params.contains(QStringLiteral("outputUni"))
+                     ? portAddressText(p.params.value(QStringLiteral("outputUni")).toUInt())
+                     : p.plugin == QLatin1String("ArtNet") ? portAddressText(u->id()) : QString());
+        }
         if (p.uid.isEmpty() && p.params.contains(QStringLiteral("outputIP")))
             trouble << tr("Not connected: %1 — sends when this computer is on that network")
                            .arg(p.params.value(QStringLiteral("outputIP")).toString());

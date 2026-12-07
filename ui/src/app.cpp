@@ -10127,6 +10127,32 @@ QPalette App::themePalette(int theme, const QPalette &base)
         break;
     }
 
+    /* A list's alternate row: a shade of its Base, never a light grey on a
+       dark one. macOS in Dark mode gives the application palette an
+       AlternateBase of #8e8e8e beside a #171717 Base (its item views' own
+       is a 5% white the trees never get), so on the Default theme every
+       other row of an alternating list -- Connections' By universe list --
+       was light grey, and the red "⚠ Not connected" and grey "not patched"
+       on it all but unreadable. Base moved 6% toward Text instead, as the
+       dark themes' own alternates are. */
+    {
+        const QPalette::ColorGroup groups[] = { QPalette::Active, QPalette::Inactive,
+                                                QPalette::Disabled };
+        for (QPalette::ColorGroup g : groups)
+        {
+            const QColor b = pal.color(g, QPalette::Base);
+            const QColor alt = pal.color(g, QPalette::AlternateBase);
+            if (themeLuminance(b) >= 0.18 || themeContrast(b, alt) <= 1.3)
+                continue;
+            const QColor t = pal.color(g, QPalette::Text);
+            const qreal k = 0.06;
+            pal.setColor(g, QPalette::AlternateBase,
+                         QColor::fromRgbF(b.redF() + (t.redF() - b.redF()) * k,
+                                          b.greenF() + (t.greenF() - b.greenF()) * k,
+                                          b.blueF() + (t.blueF() - b.blueF()) * k));
+        }
+    }
+
     /* Off macOS the app runs on Fusion (main.cpp; offscreen renders do too),
        which draws bevels, frames, separators and default.qss's palette(mid)/
        palette(midlight) borders and hovers from the shade roles. Left at the
