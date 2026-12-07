@@ -425,6 +425,17 @@ bool P1mScreen::isWriting(quint32 universe) const
     return !m_boards.value(universe).queue.isEmpty();
 }
 
+bool P1mScreen::isCurrent(quint32 universe) const
+{
+    if (isWriting(universe) || m_soon->isActive())
+        return false;
+    const auto it = m_boards.constFind(universe);
+    if (it == m_boards.constEnd())
+        return false;
+    const QHash<int, Label> labels = labelsFor(universe);
+    return !it->force && labels == it->last && it->wrote == !labels.isEmpty();
+}
+
 void P1mScreen::refreshSoon()
 {
     if (!m_soon->isActive())

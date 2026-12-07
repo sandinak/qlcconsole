@@ -129,6 +129,9 @@ public:
     QHash<int, Label> labelsFor(quint32 universe) const;
     /** A write to @p universe's board is under way */
     bool isWriting(quint32 universe) const;
+    /** @p universe's board shows what labelsFor() says now: no write under
+     *  way, none waiting its turn and no change not yet looked at */
+    bool isCurrent(quint32 universe) const;
     /** Test hook: the pace and the least time between writes, ms */
     void setPacing(int gapMs, int minIntervalMs);
 

@@ -33,6 +33,16 @@
  * holding the whole window wide, or being cut off on the right when the
  * window is made narrower anyway. As tall as the row, plus the scroll bar
  * while there is one.
+ *
+ * The scroll bar's height is in its sizeHint() only, never in its
+ * minimumSizeHint(): whether it scrolls depends on its own width, and the
+ * first layout passes after a bar is put in a page see a stale one (a new
+ * child's 100 px). A minimum that counted the scroll bar then reached the
+ * window, which grew to it for good -- a window never shrinks back
+ * (6-24 px on the effect designer at 1024x640, depending on the order the
+ * posted layout events ran in under load). Vertically Maximum: the layout
+ * gives it its sizeHint() wherever there is room, which is everywhere the
+ * page fits.
  */
 class ShrinkableBar final : public QScrollArea
 {
@@ -45,7 +55,7 @@ public:
         setFrameShape(QFrame::NoFrame);
         setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
         setBackgroundRole(bar->backgroundRole());
         setAutoFillBackground(bar->autoFillBackground());
         setPalette(bar->palette());
@@ -58,7 +68,7 @@ public:
 
     QSize minimumSizeHint() const override
     {
-        return QSize(120, barHeight());
+        return QSize(120, widget() != nullptr ? widget()->sizeHint().height() : 0);
     }
 
     QSize sizeHint() const override
@@ -79,23 +89,16 @@ protected:
     void resizeEvent(QResizeEvent *e) override
     {
         QScrollArea::resizeEvent(e);
-        m_sized = true;
         updateGeometry();       // the scroll bar comes or goes: so does its height
     }
 
 private:
-    bool m_sized = false;
     int barHeight() const
     {
         if (widget() == nullptr)
             return 0;
         int h = widget()->sizeHint().height();
-        /* Only once a layout has given the bar its real width: before that
-           it is the 100 px a new child starts with, the row "does not fit",
-           and the extra scroll-bar height would grow the window for good (a
-           window never shrinks back). Whether that first pass came before or
-           after the parent's layout depended on load. */
-        if (m_sized && (horizontalScrollBar()->maximum() > 0 || widget()->minimumSizeHint().width() > width()))
+        if (horizontalScrollBar()->maximum() > 0 || widget()->minimumSizeHint().width() > width())
             h += horizontalScrollBar()->sizeHint().height();
         return h;
     }

@@ -92,6 +92,7 @@ private slots:
      *  bench from the Library, leaves the window no wider than the page
      *  itself needs -- and no control in it is cut mid-word. */
     void theDesignerFitsTheSmallestWindow();
+    void aScrollingRowNeverGrowsTheWindow();
     void theDesignerControlsAreWhollyVisible_data();
     void theDesignerControlsAreWhollyVisible();
     /** Pictures for the UX review (QLC_SHOT_DIR), at three window sizes:

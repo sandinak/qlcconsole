@@ -201,7 +201,10 @@ void TimelineCues::slotStopped(quint32 fid)
 
 void TimelineCues::slotPlayhead(quint32 ms)
 {
-    if (sender() != m_fed.data())
+    /* Queued: the show may be gone by the time it lands (a show deleted, or
+       the workspace cleared, while it played). sender() is then null too, so
+       it would match the null m_fed. */
+    if (m_fed.isNull() || sender() != m_fed.data())
         return;
     m_clock->setTimelineStamp(m_fed->showStamp()->load(std::memory_order_relaxed));
     m_clock->feed(ms);

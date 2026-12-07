@@ -22,6 +22,8 @@
 #include <QApplication>
 #include <QMenu>
 #include <QSplitter>
+#include <QVBoxLayout>
+#include <QHBoxLayout>
 #include <QTreeWidget>
 #include <QPushButton>
 #include <QComboBox>
@@ -57,6 +59,7 @@
 #include "rgbmatrix.h"
 #include "effectbrowser.h"
 #include "effectfit.h"
+#include "shrinkablebar.h"
 #include "lookeditor.h"
 #include "contextmenus.h"
 #include "efxeditor.h"
@@ -1068,6 +1071,47 @@ void EffectDesigner_Test::theDesignerFitsTheSmallestWindow()
     QVERIFY(view.designEffectPalette(QLCPalette::invalidId()));
     QVERIFY(qobject_cast<EffectDesigner *>(view.dockedWorkbench()->effectPane()) != nullptr);
     fits("the bench");
+}
+
+/* Why the designer grew the window 6-24 px now and then, under load: a
+   row of controls (ShrinkableBar) counted its scroll bar in its MINIMUM
+   height whenever it was narrower than its row. The Workbench puts the
+   designer into a page that is not showing yet, so the rows' first layout
+   is at a stale, narrow width; if that minimum reached the window before
+   the rows had their real width (where they fit), the window grew to it
+   and never shrank back. The scroll bar belongs in the preferred height
+   only: a minimum must not depend on the bar's own width of the moment. */
+void EffectDesigner_Test::aScrollingRowNeverGrowsTheWindow()
+{
+    QWidget win;
+    QVBoxLayout *v = new QVBoxLayout(&win);
+    QWidget *row = new QWidget;
+    QHBoxLayout *h = new QHBoxLayout(row);
+    h->setContentsMargins(0, 0, 0, 0);
+    for (int i = 0; i < 4; ++i)
+        h->addWidget(new QPushButton(QStringLiteral("Button %1").arg(i + 1), row));
+    ShrinkableBar *bar = new ShrinkableBar(row, &win);
+    v->addWidget(bar);
+    v->addStretch(1);
+    win.resize(640, 300);
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QTest::qWait(50);
+    const int rowH = row->sizeHint().height();
+    const int sbH = bar->horizontalScrollBar()->sizeHint().height();
+    QCOMPARE(bar->horizontalScrollBar()->maximum(), 0);
+    QCOMPARE(bar->height(), rowH);
+
+    // Narrower than its row (as on a stale first pass): it scrolls, and asks
+    // for the scroll bar's room -- but its minimum stays the row's height.
+    const int narrow = row->minimumSizeHint().width() / 2;
+    win.resize(narrow + 2 * v->contentsMargins().left(), 300);
+    QTest::qWait(100);
+    QVERIFY2(bar->width() < row->minimumSizeHint().width(), qPrintable(QString::number(bar->width())));
+    QCOMPARE(bar->minimumSizeHint().height(), rowH);
+    QCOMPARE(bar->sizeHint().height(), rowH + sbH);
+    // With the room there, the layout gives it the scroll bar's height too.
+    QTRY_COMPARE(bar->height(), rowH + sbH);
 }
 
 /* UX-34 / UX-36: the designer pane's width is what the Workbench gives it,

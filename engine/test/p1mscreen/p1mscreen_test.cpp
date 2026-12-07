@@ -20,6 +20,7 @@
 #include <QtTest>
 #include <QSettings>
 #include <QSignalSpy>
+#include <QElapsedTimer>
 #include <QDir>
 #include <QCryptographicHash>
 
@@ -404,16 +405,26 @@ void P1mScreen_Test::labelsFollowStateAndRenameRateLimited()
     settle(interval + 50);
     const int before = screen.writes();
     const int startsBefore = int(screen.writeStarts().size());
+    QElapsedTimer burst;
+    burst.start();
     for (int i = 0; i < 20; ++i)
     {
         k->setSpotterPhones(i % 2 == 0 ? QSet<quint32>({ ana }) : QSet<quint32>());
         settle(10);
     }
     k->setSpotterPhones({ ana });
-    QTRY_COMPARE_WITH_TIMEOUT(screen.label(16).second, QStringLiteral("SAFE"), 3000);
+    /* Until the board is current, a SAFE shown is an earlier write's: the
+       burst's last write (NO PHONE) may still be under way or waiting its
+       turn, and the final one comes after it (on a loaded machine, later
+       than any fixed wait). */
+    QTRY_VERIFY_WITH_TIMEOUT(cm->p1mScreen()->isCurrent(0), 5000);
+    const qint64 took = burst.elapsed();
+    QCOMPARE(screen.label(16).second, QStringLiteral("SAFE"));
     settle(interval * 2);
     QCOMPARE(screen.label(16).second, QStringLiteral("SAFE"));
-    QVERIFY2(screen.writes() - before <= 4, qPrintable(QString::number(screen.writes() - before)));
+    // At most one write an interval (two besides: the one under way, the last).
+    QVERIFY2(screen.writes() - before <= 2 + took / interval,
+             qPrintable(QStringLiteral("%1 writes in %2 ms").arg(screen.writes() - before).arg(took)));
     const QList<qint64> starts = screen.writeStarts();
     for (int i = qMax(1, startsBefore); i < starts.size(); ++i)
         QVERIFY2(starts.at(i) - starts.at(i - 1) >= interval - 15,
