@@ -31,7 +31,7 @@ the output it goes to, and only unpatched ones gather in their own
 **Unpatched** folder. Tick **By universe** for the other way round: every
 universe in number order, each with its **Output** — the protocol, where
 it goes and the far end's own universe, and nothing more ("ArtNet
-172.18.2.50 U15", "ArtNet broadcast U0", "ArtNet 10.0.0.9 U0.1.3" when the
+172.18.2.50 U15", "ArtNet broadcast U0", "ArtNet 10.0.0.9 U0:1:3" when the
 net or subnet isn't 0, "sACN multicast U7",
 "WLED e0:8c:fe:f9:92:e0", "DMX USB" and the widget's name, or "not
 patched") — and what it carries; hover the Output for the whole
@@ -54,7 +54,7 @@ By universe, the rows carry the whole patch as columns: **Output**
 from the left), **IP** (the node's address, the sACN
 unicast address, or broadcast/multicast), **U** (the universe on the far
 end: for Art-Net the universe alone while net and subnet are 0, "15", else
-net.subnet.universe, "0.1.3"; the sACN universe), **Mode** (the
+net:subnet:universe, "0:1:3"; the sACN universe), **Mode** (the
 transmit mode, or a MIDI output's mode), **Input** (with its Art-Net
 universe or MIDI channel), **Profile**, **Feedback** (with its address) and
 **PT** (passthrough). Right-click the list's header, or use **Columns**, to

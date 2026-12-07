@@ -198,13 +198,13 @@ static QString shortProtocol(const QString &pluginName)
 }
 
 /** An Art-Net port address, short: the universe alone while net and
- *  subnet are 0 ("1" for 0:0:1, "15" for 0:0:15), else net.subnet.universe
- *  ("0.1.3"). The tooltip and the pane keep the full 0:0:1. */
+ *  subnet are 0 ("1" for 0:0:1, "15" for 0:0:15), else the app's
+ *  net:subnet:universe ("0:1:3"). The tooltip and the pane keep 0:0:1. */
 static QString shortPortAddress(quint32 pa)
 {
     if ((pa & 0x7FF0) == 0)
         return QString::number(pa & 0x0F);
-    return UniversePatcher::portAddressText(pa).replace(QLatin1Char(':'), QLatin1Char('.'));
+    return UniversePatcher::portAddressText(pa);
 }
 
 static QString shortUniverse(quint32 pa)

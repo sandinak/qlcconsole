@@ -5119,9 +5119,9 @@ void ConnectionsTree_Test::byUniverseColumnsReadThePatch()
     QTreeWidgetItem *one = universeRow(tree.m_tree, 0);
     QVERIFY(one != NULL);
     // The whole destination: protocol, interface, the universe on the node.
-    QCOMPARE(one->text(COL_OUTPUT), QString("ArtNet 172.18.2.50 U0.1.2"));
+    QCOMPARE(one->text(COL_OUTPUT), QString("ArtNet 172.18.2.50 U0:1:2"));
     QCOMPARE(one->text(COL_IP), QString("172.18.2.50"));
-    QCOMPARE(one->text(COL_U), QString("0.1.2"));
+    QCOMPARE(one->text(COL_U), QString("0:1:2"));
     QCOMPARE(one->text(COL_MODE), QString("Full"));
     QCOMPARE(one->text(COL_INPUT), QString("ArtNet · %1 · universe 5").arg(stub->inputs().at(2)));
     QCOMPARE(one->text(COL_PROFILE), QString());
@@ -5595,7 +5595,7 @@ void ConnectionsTree_Test::byUniverseShowsTheSelectedUniversesSettings()
     QApplication::processEvents();
     QCOMPARE(iom->universe(1)->outputPatch(0)->getPluginParameters().value("outputUni").toUInt(),
              quint32(17));
-    QCOMPARE(universeRow(tree.m_tree, 1)->text(COL_U), QString("0.1.1"));
+    QCOMPARE(universeRow(tree.m_tree, 1)->text(COL_U), QString("0:1:1"));
     QCOMPARE(tree.m_connPane->m_targetPort->text(), QString("0:1:1"));
     // Refused in the pane: it says why there; nothing changes.
     typeInto(tree.m_connPane->m_targetPort, "40000");
@@ -5791,7 +5791,7 @@ void ConnectionsTree_Test::byUniverseCellsEditThePatch()
     QVERIFY(editCellByHand(tree, 1, COL_U, "16"));
     OutputPatch *op = iom->universe(1)->outputPatch(0);
     QCOMPARE(op->getPluginParameters().value("outputUni").toUInt(), quint32(16));
-    QCOMPARE(universeRow(tree.m_tree, 1)->text(COL_U), QString("0.1.0"));
+    QCOMPARE(universeRow(tree.m_tree, 1)->text(COL_U), QString("0:1:0"));
     // The pane beside it shows it too.
     QCOMPARE(tree.m_connPane->m_targetPort->text(), QString("0:1:0"));
     // An IP: sent there, out of the interface on its network.
