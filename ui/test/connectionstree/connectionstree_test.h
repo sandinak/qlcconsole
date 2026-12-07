@@ -197,6 +197,7 @@ private slots:
     void eachOutputLegReadsItsOwnDestination();
     void darkListsAlternateBySubtleShade();
     void darkDisabledAndPlaceholderTextReads();
+    void darkThemeDisabledTextShots();
     void tooltipsReadAndStayUp();
     /** Review of a1164b8bc (independent): red on it */
     void aKeptLegIsLeftAsSavedByAnUnrelatedEdit();

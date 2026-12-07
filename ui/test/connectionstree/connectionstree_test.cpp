@@ -4210,6 +4210,56 @@ void ConnectionsTree_Test::darkListsAlternateBySubtleShade()
     }
 }
 
+/* UX-37 shots, the same on either side of the change: a panel of disabled
+   fields, buttons and labels, placeholders and a tooltip, drawn with the
+   palette App::themePalette gives a dark theme (and App::toolTipPalette for
+   the tip). Run it at the parent and at the fix and compare. */
+void ConnectionsTree_Test::darkThemeDisabledTextShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR is not set");
+    QDir().mkpath(dir);
+    const QPalette orig = QApplication::palette();
+    auto reset = qScopeGuard([orig]() { QApplication::setPalette(orig); });
+
+    struct Case { const char *name; int theme; };
+    const QList<Case> cases = { { "vscode-dark", int(App::ThemeVSCodeDark) },
+                                { "blue", int(App::ThemeBlue) },
+                                { "redshift", int(App::ThemeRedShift) } };
+    for (const Case &c : cases)
+    {
+        const QPalette pal = App::themePalette(c.theme, orig);
+        QApplication::setPalette(pal);
+        QWidget w;
+        w.setPalette(pal);
+        QVBoxLayout *lay = new QVBoxLayout(&w);
+        QLineEdit *ph = new QLineEdit; ph->setPlaceholderText("Placeholder: a number (15) or 0:0:15");
+        QLineEdit *phOff = new QLineEdit; phOff->setPlaceholderText("Disabled placeholder: universe on the node");
+        phOff->setEnabled(false);
+        QLineEdit *txtOff = new QLineEdit("Disabled text 192.168.1.20"); txtOff->setEnabled(false);
+        QCheckBox *cbOff = new QCheckBox("Disabled checkbox"); cbOff->setEnabled(false);
+        QPushButton *btnOff = new QPushButton("Disabled button"); btnOff->setEnabled(false);
+        QLabel *lblOff = new QLabel("Disabled label: Feedback Address"); lblOff->setEnabled(false);
+        QLabel *tip = new QLabel("Tooltip: what this control does", nullptr, Qt::ToolTip);
+        tip->setPalette(App::toolTipPalette(pal));
+        tip->setAutoFillBackground(true);
+        tip->setMargin(4);
+        lay->addWidget(ph); lay->addWidget(phOff); lay->addWidget(txtOff);
+        lay->addWidget(cbOff); lay->addWidget(btnOff); lay->addWidget(lblOff);
+        w.show();
+        foreach (const QSize &sz, QList<QSize>() << QSize(1024, 640) << QSize(1440, 900) << QSize(1920, 1080))
+        {
+            w.resize(sz);
+            tip->adjustSize();
+            QApplication::processEvents();
+            w.grab().save(QString("%1/darktext-%2-panel-%3x%4.png").arg(dir, c.name).arg(sz.width()).arg(sz.height()));
+            tip->grab().save(QString("%1/darktext-%2-tooltip-%3x%4.png").arg(dir, c.name).arg(sz.width()).arg(sz.height()));
+        }
+        delete tip;
+    }
+}
+
 /* evoms, 6208, dark: "the tooltip is too brief and hard to read". macOS's
    own tooltip palette (Dark mode) is black text on a 25% white wash, and no
    theme reached it; Qt hid a tooltip after about 10 s. Now: a solid panel
