@@ -598,40 +598,31 @@ jobs:
       # exit status over repeated runs. Removed before the branch merges.
       - name: Diagnose courseshow and webaccess (temporary)
         continue-on-error: true
-        timeout-minutes: 45
+        timeout-minutes: 50
         run: |
-          QLC_TEST_PHASE=stage ./unittest.sh ui build > /tmp/unittest-diag.log 2>&1 || true
+          set +e +o pipefail
+          QLC_TEST_PHASE=stage ./unittest.sh ui build > /tmp/unittest-diag.log 2>&1
           DLLDIRS=$(find "$PWD/build" -name '*.dll' -not -path '*/CMakeFiles/*' -exec dirname {} \; | sort -u | tr '\n' ':')
           times() { sed -n 's/.*<testcase name="\([^"]*\)".* time="\([^"]*\)".*/\2 \1/p' "$1"; }
-          CS=$(find build -name 'courseshow_test.exe' -not -path '*/CMakeFiles/*' | head -n1)
-          ( cd "$(dirname "$CS")" && PATH="${DLLDIRS}${PATH}" QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 QLC_LOAD_TIMING=1 \
-              /usr/bin/timeout 900 ./courseshow_test.exe -o /tmp/cs.xml,junitxml -o -,txt > /tmp/cs.log 2>&1 ); echo "courseshow rc=$?"
-          echo "courseshow: slowest functions (s)"; times /tmp/cs.xml | sort -rn | head -n 12
-          grep -a -E "^(FAIL!|QFATAL|Totals)" /tmp/cs.log || true
-          echo "opens: $(grep -a -c '\[OPENTIME\]' /tmp/cs.log), ms in all: $(grep -a '\[OPENTIME\]' /tmp/cs.log | awk '{s+=$(NF-3)} END {print s}')"
-          grep -a '\[OPENTIME\]' /tmp/cs.log | head -n 12
-          echo "load steps, ms summed over every open:"
-          grep -a '\[LOADTIME\]' /tmp/cs.log | sed 's/.*\[LOADTIME\] //' \
-            | awk '{k=$1" "$2; s[k]+=$3; n[k]++} END {for (k in s) printf "%7d ms %4d x %s\n", s[k], n[k], k}' | sort -rn | head -n 30
           WA=$(find build -name 'webaccess_test.exe' -not -path '*/CMakeFiles/*' | head -n1)
           cd "$(dirname "$WA")"
           for i in 1 2 3 4; do
             printf '@echo off\r\nwebaccess_test.exe -o wa%s.xml,junitxml -o -,txt > wa%s.log 2>&1\r\necho exitcode=%%ERRORLEVEL%%\r\n' $i $i > wa$i.cmd
           done
-          for round in 1 2; do
+          for round in 1 2 3; do
             for i in 1 2 3 4; do
-              ( PATH="${DLLDIRS}${PATH}" QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 /usr/bin/timeout 600 cmd //c wa$i.cmd > wa$i.rc 2>&1 ) &
+              ( PATH="${DLLDIRS}${PATH}" QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 /usr/bin/timeout 900 cmd //c wa$i.cmd > wa$i.rc 2>&1 ) &
             done
             wait
             for i in 1 2 3 4; do
               echo "webaccess round $round copy $i: $(tr -d '\r' < wa$i.rc)"
               if ! grep -q "exitcode=0" wa$i.rc; then
                 grep -a -E "^(PASS|FAIL!|SKIP|QFATAL)" wa$i.log | tail -n 8
-                tail -n 60 wa$i.log
+                tail -n 80 wa$i.log
               fi
             done
           done
-          echo "webaccess (round 2, copy 1): every function in order, cumulative s"
+          echo "webaccess (last round, copy 1): every function in order, cumulative s"
           times wa1.xml | awk '{c+=$1; printf "%7.1f %6.2f %s\n", c, $1, $2}'
 
       - name: Test
