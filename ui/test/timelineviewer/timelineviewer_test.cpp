@@ -420,19 +420,29 @@ void TimelineViewer_Test::pastItsEndThenALittleOn()
     v.resize(160, 90);
     v.show();
     v.setSource(QStringLiteral(TIMELINEVIEWER_CLIP));
+    // What the player did, said if it fails: its statuses with the position then.
+    QStringList trace;
+    connect(v.m_player, &QMediaPlayer::mediaStatusChanged, this, [&](QMediaPlayer::MediaStatus st)
+    {
+        trace << QStringLiteral("s%1@%2").arg(int(st)).arg(v.m_player->position());
+    });
+    connect(v.m_player, &QMediaPlayer::playbackStateChanged, this, [&](QMediaPlayer::PlaybackState st)
+    {
+        trace << QStringLiteral("p%1@%2").arg(int(st)).arg(v.m_player->position());
+    });
     v.showFrameAt(5000);
     const bool reached = waitUntil([&]() { return v.framePosition() >= 2800; }, 8000);
     if (!reached)
     {
         const QString why = QStringLiteral("frame at %1, %2 frames, state %3, status %4; duration %5, position %6, "
                                            "target %7, seekTo %8, lastSeek %9, ownPos %10, loaded %11, held %12, "
-                                           "creeping %13, error '%14'")
+                                           "creeping %13, error '%14'; player: %15")
                                 .arg(v.framePosition()).arg(v.framesShown())
                                 .arg(int(v.m_player->playbackState())).arg(int(v.m_player->mediaStatus()))
                                 .arg(v.m_player->duration()).arg(v.m_player->position())
                                 .arg(v.m_target).arg(v.m_seekTo).arg(v.m_lastSeek).arg(v.m_ownPos)
                                 .arg(v.m_loaded).arg(v.m_held).arg(v.m_creeping)
-                                .arg(v.m_player->errorString());
+                                .arg(v.m_player->errorString(), trace.join(QLatin1Char(' ')));
 #ifdef Q_OS_WIN
         /* Windows' Qt Multimedia drops a seek to the last picture about half
            the time on CI (position stays 0, status Buffered, no error; seen
