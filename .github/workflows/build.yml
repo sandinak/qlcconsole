@@ -593,6 +593,35 @@ jobs:
       # timeout and lists the failures. A program that cannot run on this
       # runner goes in SKIP below, with its reason, never silently.
       # (unittest.sh itself also works under MSYS2: ./unittest.sh ui build.)
+      # TEMPORARY (fix/060-windows-flakes): per-function seconds of
+      # courseshow_test and webaccess_test, and webaccess_test's real Windows
+      # exit status over repeated runs. Removed before the branch merges.
+      - name: Diagnose courseshow and webaccess (temporary)
+        continue-on-error: true
+        timeout-minutes: 45
+        run: |
+          QLC_TEST_PHASE=stage ./unittest.sh ui build > /tmp/unittest-diag.log 2>&1 || true
+          DLLDIRS=$(find "$PWD/build" -name '*.dll' -not -path '*/CMakeFiles/*' -exec dirname {} \; | sort -u | tr '\n' ':')
+          times() { sed -n 's/.*<testcase name="\([^"]*\)".* time="\([^"]*\)".*/\2 \1/p' "$1" | sort -rn | head -n "$2"; }
+          CS=$(find build -name 'courseshow_test.exe' -not -path '*/CMakeFiles/*' | head -n1)
+          ( cd "$(dirname "$CS")" && PATH="${DLLDIRS}${PATH}" QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 \
+              /usr/bin/timeout 900 ./courseshow_test.exe -o /tmp/cs.xml,junitxml -o -,txt > /tmp/cs.log 2>&1 ); echo "courseshow rc=$?"
+          echo "courseshow: slowest functions (s)"; times /tmp/cs.xml 40
+          grep -a -E "^(FAIL!|QFATAL|Totals)" /tmp/cs.log || true
+          WA=$(find build -name 'webaccess_test.exe' -not -path '*/CMakeFiles/*' | head -n1)
+          cd "$(dirname "$WA")"
+          printf '@echo off\r\nwebaccess_test.exe -o wa.xml,junitxml -o -,txt > wa.log 2>&1\r\necho exitcode=%%ERRORLEVEL%%\r\n' > wa.cmd
+          for i in 1 2 3 4 5 6; do
+            t0=$SECONDS
+            PATH="${DLLDIRS}${PATH}" QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 /usr/bin/timeout 400 cmd //c wa.cmd > wa.rc 2>&1
+            echo "webaccess run $i: $(tr -d '\r' < wa.rc) $((SECONDS - t0))s"
+            if ! grep -q "exitcode=0" wa.rc; then
+              grep -a -E "^(PASS|FAIL!|SKIP|QFATAL)" wa.log | tail -n 8
+              tail -n 60 wa.log
+            fi
+            [ $i -eq 1 ] && { echo "webaccess: slowest functions (s)"; times wa.xml 25; }
+          done
+
       - name: Test
         # Not a hang: the 335 test programs take 37-41 minutes here (the
         # per-program seconds are printed), runner speed varies by a third,
@@ -624,9 +653,16 @@ jobs:
               FAILED="$FAILED $(basename "$t" .exe)($rc)"
               echo "=== $t exit $rc"
               grep -a -E -A12 "^FAIL!|^QFATAL" /tmp/t.log | head -60 || true
-              # A crash: which test function it was in, then the trace.
-              [ $rc -gt 128 ] && { grep -a -E "^(PASS|FAIL!|SKIP|QDEBUG|QINFO|QWARN|QCRITICAL)" /tmp/t.log \
-                                     | tail -n 12; tail -n 30 /tmp/t.log; } || true
+              # No FAIL! line: a crash, a hang (124: the timeout) or a native
+              # crash MSYS2 reports as 127 -- Cygwin maps a Windows exit status
+              # it has no signal for (heap corruption 0xC0000374, a fast fail
+              # or abort() 0xC0000409, a stack overflow 0xC00000FD) to 127, as
+              # it does a missing DLL. Which test function it was in, then the
+              # trace: the log's tail (main's 2026-12-07 run showed nothing).
+              if [ $rc -gt 128 ] || ! grep -a -q "^FAIL!" /tmp/t.log; then
+                grep -a -E "^(PASS|FAIL!|SKIP|QDEBUG|QINFO|QWARN|QCRITICAL)" /tmp/t.log | tail -n 12
+                tail -n 30 /tmp/t.log
+              fi
             else
               PASSED=$((PASSED + 1))
             fi
