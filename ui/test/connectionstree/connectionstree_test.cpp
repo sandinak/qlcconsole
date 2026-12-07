@@ -4035,6 +4035,9 @@ void ConnectionsTree_Test::darkDisabledAndPlaceholderTextReads()
     macDark.setColor(QPalette::WindowText, QColor("#dfdfdf"));
     macDark.setColor(QPalette::Base, QColor("#171717"));
     macDark.setColor(QPalette::Text, QColor("#dfdfdf"));
+    macDark.setColor(QPalette::AlternateBase, QColor("#8e8e8e"));
+    macDark.setColor(QPalette::Button, QColor("#3a3a3a"));
+    macDark.setColor(QPalette::ButtonText, QColor("#dfdfdf"));
     macDark.setColor(QPalette::Disabled, QPalette::Text, QColor("#5a5a5a"));
     macDark.setColor(QPalette::Disabled, QPalette::WindowText, QColor("#5a5a5a"));
     macDark.setColor(QPalette::Disabled, QPalette::ButtonText, QColor("#5a5a5a"));
