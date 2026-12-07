@@ -812,6 +812,8 @@ void CourseShow_Test::cleanupTestCase()
 
 bool CourseShow_Test::open(const QString &path)
 {
+    QElapsedTimer openTimer;    // TEMPORARY (fix/060-windows-flakes)
+    openTimer.start();
     // As File -> Open does: the show before goes first.
     m_app->doc()->resetModified();
     m_app->clearDocument();
@@ -822,7 +824,10 @@ bool CourseShow_Test::open(const QString &path)
     m_app->doc()->resetModified();
     if (Monitor::instance() != nullptr)
         Monitor::instance()->updateView();
+    const qint64 beforeSettle = openTimer.elapsed();
     settle(50);
+    qInfo("[OPENTIME] %s %lld ms (settle %lld)", qPrintable(QFileInfo(path).fileName()), openTimer.elapsed(),
+          openTimer.elapsed() - beforeSettle);
     return ok;
 }
 
