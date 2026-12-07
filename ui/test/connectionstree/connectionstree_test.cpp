@@ -4066,7 +4066,8 @@ void ConnectionsTree_Test::darkListsAlternateBySubtleShade()
         NetworkRoute::setResolverForTest(nullptr, nullptr);
     });
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
-    for (const QString &when : QStringList() << "before" << "after")
+    const QStringList passes = QStringList() << "before" << "after";
+    for (const QString &when : passes)
     {
         QApplication::setPalette(when == "before" ? macDark : App::themePalette(App::ThemeDefault, macDark));
         ConnectionsTree tree(m_doc);
@@ -4189,7 +4190,8 @@ void ConnectionsTree_Test::tooltipsReadAndStayUp()
 
     // Send To's tooltip as drawn: before (macOS's palette), after (the theme's).
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
-    for (const QString &when : QStringList() << "before" << "after")
+    const QStringList passes = QStringList() << "before" << "after";
+    for (const QString &when : passes)
     {
         const QPalette page = when == "before" ? macDark : App::themePalette(App::ThemeDefault, macDark);
         QApplication::setPalette(page);
