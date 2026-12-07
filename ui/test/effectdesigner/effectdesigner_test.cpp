@@ -23,6 +23,7 @@
 #include <QMenu>
 #include <QSplitter>
 #include <QVBoxLayout>
+#include <QStackedWidget>
 #include <QHBoxLayout>
 #include <QTreeWidget>
 #include <QPushButton>
@@ -1073,40 +1074,62 @@ void EffectDesigner_Test::theDesignerFitsTheSmallestWindow()
     fits("the bench");
 }
 
-/* Why the designer grew the window 6-24 px now and then, under load: a
-   row of controls (ShrinkableBar) put into a page that is showing starts at
-   the 100 px every new child has, so on its first layout pass it "does not
-   fit" and would need its scroll bar. That height must never reach the
-   window's minimum -- the window grows to it and never shrinks back once
-   the row has its real width, where it fits. Here the window is at its
-   smallest, with no room to spare, so any such pass shows. */
+/* Why the designer grew the window 6-24 px now and then, under load: the
+   Workbench puts the designer into its function page while that page is
+   not the one showing (showPage() comes after), so its rows of controls
+   (ShrinkableBar) are laid out at a stale, narrow width first and "do not
+   fit" there. A scroll bar's height counted in their minimum then reached
+   the window, which grew to it and never shrank back once the rows had
+   their real width, where they fit. The same steps here, with the window
+   at its smallest so that any such pass shows. */
 void EffectDesigner_Test::aScrollingRowNeverGrowsTheWindow()
 {
     QWidget win;
     QVBoxLayout *v = new QVBoxLayout(&win);
-    v->addWidget(new QLabel(QStringLiteral("A page"), &win));
+    QStackedWidget *pages = new QStackedWidget(&win);
+    v->addWidget(pages);
+    pages->addWidget(new QLabel(QStringLiteral("A page"), pages));
+    QWidget *other = new QWidget(pages);
+    QVBoxLayout *ov = new QVBoxLayout(other);
+    pages->addWidget(other);
     win.resize(640, 100);
     win.show();
     QVERIFY(QTest::qWaitForWindowExposed(&win));
     QTest::qWait(50);
     win.resize(640, win.minimumSizeHint().height());
     QTest::qWait(50);
+    const int before = win.height();
 
-    QWidget *row = new QWidget;
-    QHBoxLayout *h = new QHBoxLayout(row);
-    h->setContentsMargins(0, 0, 0, 0);
-    for (int i = 0; i < 4; ++i)
-        h->addWidget(new QPushButton(QStringLiteral("Button %1").arg(i + 1), row));
-    QVERIFY2(row->minimumSizeHint().width() < 600, "the row fits the window once it is laid out");
-    ShrinkableBar *bar = new ShrinkableBar(row, &win);
-    v->addWidget(bar);
-    bar->show();
+    // A pane of three rows, each fitting the window once laid out.
+    QWidget *pane = new QWidget;
+    QVBoxLayout *pv = new QVBoxLayout(pane);
+    pv->setContentsMargins(0, 0, 0, 0);
+    QList<ShrinkableBar *> bars;
+    for (int b = 0; b < 3; ++b)
+    {
+        QWidget *row = new QWidget;
+        QHBoxLayout *h = new QHBoxLayout(row);
+        h->setContentsMargins(0, 0, 0, 0);
+        for (int i = 0; i < 4; ++i)
+            h->addWidget(new QPushButton(QStringLiteral("Button %1").arg(i + 1), row));
+        QVERIFY2(row->minimumSizeHint().width() < 600, "the row fits the window once it is laid out");
+        bars << new ShrinkableBar(row, pane);
+        pv->addWidget(bars.last());
+    }
+    ov->addWidget(pane, 1);
+    pane->show();
+    pages->setCurrentWidget(other);
     QTest::qWait(300);
 
-    // It fits: no scroll bar, and the window is what the page needs now, no more.
-    QCOMPARE(bar->horizontalScrollBar()->maximum(), 0);
-    QCOMPARE(win.height(), win.minimumSizeHint().height());
-    QVERIFY2(bar->height() >= row->sizeHint().height(), qPrintable(QString::number(bar->height())));
+    // They fit: no scroll bar, and the window is what the page needs now, no more.
+    for (ShrinkableBar *bar : std::as_const(bars))
+    {
+        QCOMPARE(bar->horizontalScrollBar()->maximum(), 0);
+        QVERIFY2(bar->height() >= bar->widget()->sizeHint().height(), qPrintable(QString::number(bar->height())));
+    }
+    QVERIFY2(win.height() <= qMax(before, win.minimumSizeHint().height()),
+             qPrintable(QStringLiteral("the window grew to %1 tall; the page needs %2")
+                            .arg(win.height()).arg(win.minimumSizeHint().height())));
 }
 
 /* UX-34 / UX-36: the designer pane's width is what the Workbench gives it,
