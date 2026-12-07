@@ -434,7 +434,7 @@ bool InputOutputMap::removeAllUniverses()
 void InputOutputMap::startUniverses()
 {
     foreach (Universe *uni, m_universeArray)
-        uni->start();
+        uni->startThread();
 }
 
 quint32 InputOutputMap::getUniverseID(int index)
