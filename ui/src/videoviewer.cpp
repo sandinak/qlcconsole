@@ -242,6 +242,7 @@ void VideoViewer::slotIssueSeek()
         return;
     m_lastSeek = at;
     m_seekTo = at;
+    m_creepStopped = false;
     m_creepCorrected = false;
     /* A little further on from the picture shown (a playhead dragged
        forward): the paused player plays on to it, muted and fast, instead
@@ -414,19 +415,21 @@ void VideoViewer::slotOwnFrame(const QVideoFrame &frame)
         if (m_creeping && pos + CreepToleranceMs >= m_seekTo)
         {
             stopCreeping();
-            /* Stopped late: on a busy GUI thread the creep's frames queue up
-               while it plays on, so it is paused well past the time (the
-               picture after it came next, 2.7 s for 2.5 s). Back to the
-               time asked for, once per seek, by a seek. */
-            const qint64 now = qMax(pos, m_player->position());
-            if (!m_creepCorrected && now - m_seekTo > CreepToleranceMs)
-            {
-                m_creepCorrected = true;
-                m_player->setPosition(m_seekTo);
-            }
+            m_creepStopped = true;
         }
         else if (!m_creeping && m_seekTo - pos > CreepToleranceMs && m_seekTo - pos <= CreepMaxMs)
             startCreeping();
+    }
+    /* Stopped late: on a busy GUI thread a creep's frames queue up while
+       the player plays on, so after the stop come pictures well past the
+       time (2.7 s for 2.5 s), and the player is paused there. (Its
+       position() is no help: it is updated on this thread's timer, which
+       was as late.) Back to the time asked for by a seek, once per seek. */
+    if (m_creepStopped && !m_creeping && !m_creepCorrected && m_seekTo >= 0
+        && pos - m_seekTo > CreepToleranceMs)
+    {
+        m_creepCorrected = true;
+        m_player->setPosition(m_seekTo);
     }
     convert(frame, true);
 }
