@@ -194,6 +194,7 @@ private slots:
     void deviceTreeNamesTheDestinationNotTheLocalIp();
     void offNetworkIpCommitsFromTheTreeCell();
     void aPatchOnAnAbsentInterfaceStillReadsAndEdits();
+    void eachOutputLegReadsItsOwnDestination();
     /** Review of a1164b8bc (independent): red on it */
     void aKeptLegIsLeftAsSavedByAnUnrelatedEdit();
     void aBroadcastKeptLegIsPatchedAgainOnlyOnAYes();

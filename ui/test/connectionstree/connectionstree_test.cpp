@@ -3836,6 +3836,124 @@ void ConnectionsTree_Test::aPatchOnAnAbsentInterfaceStillReadsAndEdits()
         QDir().mkpath(dir);
 }
 
+/* evoms, build 6208: universe 3 "U3-WDMX" goes out twice on Art-Net -- a
+   broadcast from this Mac's wifi (0:0:0's office rig when it is universe 1,
+   here the universe's own port) that is live, and a unicast to 172.18.2.7
+   0:0:1 saved on another Mac's show-VLAN interface, kept. Each leg reads its
+   own destination in the Output, IP and U cells and the tooltip; only the
+   kept one is marked Not connected; the live broadcast is never hidden or
+   named by the other leg's IP. */
+static IOPluginStub *wifiMac(Doc *doc)
+{
+    IOPluginStub *stub = fourPortNode(doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "127.0.0.1" << "192.168.20.157";
+    NetworkRoute::LocalAddress lo, wifi;
+    lo.iface = "lo0"; lo.ip = QHostAddress("127.0.0.1"); lo.prefix = 8;
+    wifi.iface = "en0"; wifi.ip = QHostAddress("192.168.20.157"); wifi.prefix = 23;
+    /* Everything but loopback by the wifi: the default route. */
+    NetworkRoute::setResolverForTest(
+        [lo, wifi]() { return QList<NetworkRoute::LocalAddress>() << lo << wifi; },
+        [](const QHostAddress &to) {
+            return to.isLoopback() ? QHostAddress("127.0.0.1") : QHostAddress("192.168.20.157");
+        });
+    return stub;
+}
+
+static Universe::OfflinePatch wifiBroadcastLeg()
+{
+    Universe::OfflinePatch p;
+    p.tag = Universe::OutputPatchTag;
+    p.plugin = "ArtNet";
+    p.uid = "192.168.20.157";
+    p.line = 1;
+    p.network = "192.168.20.0/23";
+    p.params["UniverseChannels"] = "393";
+    p.params["transmitMode"] = "Standard";
+    return p;
+}
+
+static Universe::OfflinePatch showVlanLeg(const QString &ip = "172.18.2.7", int port = 1)
+{
+    Universe::OfflinePatch p;
+    p.tag = Universe::OutputPatchTag;
+    p.plugin = "ArtNet";
+    p.uid = "172.18.2.126";
+    p.line = 1;
+    p.network = "172.18.2.0/24";
+    p.params["outputIP"] = ip;
+    p.params["outputUni"] = QString::number(port);
+    return p;
+}
+
+static QString legDump(Universe *u)
+{
+    QStringList out;
+    for (int i = 0; u != nullptr && i < u->outputPatchesCount(); i++)
+    {
+        OutputPatch *op = u->outputPatch(i);
+        QStringList kv;
+        const QMap<QString, QVariant> pp = op->getPluginParameters();
+        for (auto it = pp.constBegin(); it != pp.constEnd(); ++it)
+            kv << it.key() + "=" + it.value().toString();
+        out << QString("leg %1 %2 line %3 pending %4 {%5}").arg(i).arg(op->outputName())
+                   .arg(op->output()).arg(op->isPending()).arg(kv.join(","));
+    }
+    foreach (const Universe::OfflinePatch &p, u->offlinePatches())
+        out << QString("offline %1 %2").arg(p.plugin, p.uid);
+    return out.join("\n");
+}
+
+void ConnectionsTree_Test::eachOutputLegReadsItsOwnDestination()
+{
+    IOPluginStub *stub = wifiMac(m_doc);
+    auto reset = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    Q_UNUSED(stub)
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const quint32 U3 = 2;
+    iom->loadPatch(U3, wifiBroadcastLeg());
+    iom->loadPatch(U3, showVlanLeg());
+    Universe *u = iom->universe(U3);
+    QCOMPARE(u->outputPatchesCount(), 2);
+    QVERIFY2(u->outputPatch(0)->isPending() == false, qPrintable(legDump(u)));
+    QVERIFY2(u->outputPatch(1)->isPending(), qPrintable(legDump(u)));
+    QVERIFY2(u->outputPatch(0)->getPluginParameters().contains("outputIP") == false, qPrintable(legDump(u)));
+
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    auto check = [&](const QString &when) {
+        QTreeWidgetItem *row = universeRow(tree.m_tree, U3);
+        QVERIFY(row != nullptr);
+        const QString out = row->text(COL_OUTPUT);
+        const QString why = when + ": " + out + "\n" + legDump(u);
+        qWarning().noquote() << "[outcell]" << why << "| IP" << row->text(COL_IP) << "| U" << row->text(COL_U) << "| tip" << row->toolTip(COL_OUTPUT);
+        QVERIFY2(out.contains(QString::fromUtf8("ArtNet · broadcast 192.168.21.255 · universe 0:0:2")), qPrintable(why));
+        QVERIFY2(out.contains(QString::fromUtf8("⚠ ArtNet · 172.18.2.7 · universe 0:0:1")), qPrintable(why));
+        QVERIFY2(out.startsWith(QString::fromUtf8("⚠")) == false, qPrintable(why));
+        QCOMPARE(out.count("172.18.2.7"), 1);
+        QCOMPARE(row->text(COL_IP), QString("broadcast, 172.18.2.7"));
+        QCOMPARE(row->text(COL_U), QString(", 0:0:1"));
+        const QString tip = row->toolTip(COL_OUTPUT);
+        QVERIFY2(tip.count("172.18.2.7") >= 1 && tip.contains("broadcast"), qPrintable(when + ": " + tip));
+        QVERIFY2(tip.contains("Not connected"), qPrintable(tip));
+    };
+    check("loaded");
+    // The pane on that universe edits the live leg; the kept one stays as saved.
+    clickUniverse(tree, U3);
+    QApplication::processEvents();
+    QVERIFY2(tree.m_connPane->m_targetIP->text().isEmpty(),
+             qPrintable(tree.m_connPane->m_targetIP->text() + "\n" + legDump(u)));
+    tree.refresh();
+    QApplication::processEvents();
+    check("after the pane");
+    // The 5 s retry of kept legs changes neither.
+    iom->retryOfflinePatches();
+    tree.refresh();
+    QApplication::processEvents();
+    check("after a retry");
+}
+
 /* Review of a1164b8bc, blocker 1: the pane commits on any field. A rename, a
    slot, the passthrough or an input on a universe whose leg is kept for an
    absent interface leave that leg -- its saved interface, its target, the
