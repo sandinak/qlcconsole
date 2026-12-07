@@ -343,13 +343,31 @@ void VideoViewer::slotMediaStatus(QMediaPlayer::MediaStatus status)
     }
     else if (status == QMediaPlayer::EndOfMedia)
     {
-        /* Played on to the end (a time past its last frame): it stopped
-           there, so the next time asked for is a seek, not a creep. */
+        /* Played on to the end: a creep to a time near it went past (the
+           GUI thread late to stop it, or a seek guard's creep from there).
+           Qt's backends (FFmpeg's, macOS's AVFoundation one) rewind to 0 on
+           a pause() at EndOfMedia, which put the clip's first picture up
+           for a time at its end, and every seek after it to the same time
+           was skipped. A seek first leaves EndOfMedia, so the pause after
+           it stays put: the picture of the time asked for (at most the
+           last one), and a paused player for the next seek. */
         m_creeping = false;
         m_creepGuard->stop();
+        m_seekGuard->stop();    // creeping again would only end here again
         m_player->setPlaybackRate(1.0);
-        m_player->pause();
-        m_ownPos = -1;
+        m_ownPos = -1;          // the next time asked for is a seek
+        const qint64 duration = m_player->duration();
+        qint64 at = m_seekTo >= 0 ? m_seekTo : duration - EndMarginMs;
+        if (duration > 0)
+            at = qMin(at, duration - EndMarginMs);
+        at = qMax<qint64>(0, at);
+        if (m_seekTo >= 0)
+            m_seekTo = at;
+        m_player->setPosition(at);
+        // (A backend that ignored the seek is still at EndOfMedia: left
+        // stopped there, not rewound.)
+        if (m_player->mediaStatus() != QMediaPlayer::EndOfMedia)
+            m_player->pause();
     }
     else if (status == QMediaPlayer::InvalidMedia)
     {

@@ -443,16 +443,7 @@ void TimelineViewer_Test::pastItsEndThenALittleOn()
                                 .arg(v.m_target).arg(v.m_seekTo).arg(v.m_lastSeek).arg(v.m_ownPos)
                                 .arg(v.m_loaded).arg(v.m_held).arg(v.m_creeping)
                                 .arg(v.m_player->errorString(), trace.join(QLatin1Char(' ')));
-#ifdef Q_OS_WIN
-        /* Windows' Qt Multimedia drops a seek to the last picture about half
-           the time on CI (position stays 0, status Buffered, no error; seen
-           2026-12-06/07, three product retries did not change it). The
-           other seek tests pass there: skipped with its state said, not
-           silently. */
-        QSKIP(qPrintable(QStringLiteral("this backend did not seek to the clip's last picture: ") + why));
-#else
         QFAIL(qPrintable(why));
-#endif
     }
     QCOMPARE(colourAt(v.frame()), QLatin1Char('B'));
     QVERIFY(waitUntil([&]() { return v.m_player->playbackState() != QMediaPlayer::PlayingState; }, 4000));
@@ -464,6 +455,49 @@ void TimelineViewer_Test::pastItsEndThenALittleOn()
     QVERIFY2(waitUntil([&]() { return qAbs(v.framePosition() - 2500) <= 120; }, 8000),
              qPrintable(QString::number(v.framePosition())));
     QVERIFY(waitUntil([&]() { return v.m_player->playbackState() != QMediaPlayer::PlayingState; }, 4000));
+}
+
+void TimelineViewer_Test::playedOnPastItsEndKeepsItsPicture()
+{
+    if (!m_canDecode)
+        QSKIP(qPrintable(QStringLiteral("Qt Multimedia can't decode the test clip on this platform: ") + m_whyNot));
+    /* The player played on past the clip's end (a creep to a time near it
+       stopped late, on a busy GUI thread): it stays at the time asked for.
+       A pause() at EndOfMedia rewinds every Qt backend to 0, which put the
+       clip's first picture up and left it there
+       (pastItsEndThenALittleOn's "frame at 0 ... position 0" failures). */
+    VideoViewer v;
+    v.resize(160, 90);
+    v.show();
+    v.setSource(QStringLiteral(TIMELINEVIEWER_CLIP));
+    v.showFrameAt(2500);
+    QVERIFY2(waitUntil([&]() { return qAbs(v.framePosition() - 2500) <= 120; }, 8000),
+             qPrintable(QString::number(v.framePosition())));
+    QVERIFY(waitUntil([&]() { return !v.m_creeping; }, 4000));
+    bool ended = false;
+    connect(v.m_player, &QMediaPlayer::mediaStatusChanged, this, [&](QMediaPlayer::MediaStatus st)
+    {
+        if (st == QMediaPlayer::EndOfMedia)
+            ended = true;
+    });
+    // On past the end, fast, as a creep the GUI thread was late to stop.
+    v.m_player->setPlaybackRate(VideoViewer::CreepRate);
+    v.m_player->play();
+    QVERIFY(waitUntil([&]() { return ended; }, 8000));
+    QVERIFY(waitUntil([&]() { return v.m_player->mediaStatus() != QMediaPlayer::EndOfMedia
+                                     && v.m_player->playbackState() != QMediaPlayer::PlayingState; }, 4000));
+    pump(300);
+    const QString state = QStringLiteral("position %1, frame at %2, colour %3")
+                              .arg(v.m_player->position()).arg(v.framePosition()).arg(colourAt(v.frame()));
+    QVERIFY2(qAbs(v.m_player->position() - 2500) <= 120, qPrintable(state));
+    QVERIFY2(waitUntil([&]() { return qAbs(v.framePosition() - 2500) <= 120; }, 4000), qPrintable(state));
+    QCOMPARE(colourAt(v.frame()), QLatin1Char('B'));
+    QCOMPARE(v.m_player->playbackRate(), 1.0);
+    // And a seek after it lands, as any other.
+    v.showFrameAt(1500);
+    QVERIFY2(waitUntil([&]() { return qAbs(v.framePosition() - 1500) <= 120; }, 8000),
+             qPrintable(QString::number(v.framePosition())));
+    QCOMPARE(colourAt(v.frame()), QLatin1Char('G'));
 }
 
 void TimelineViewer_Test::noVideoUnderThePlayheadSaysSo()
