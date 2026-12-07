@@ -23,6 +23,10 @@
 #include <QXmlStreamReader>
 #include <QElapsedTimer>
 #include <thread>
+#if !defined(Q_OS_WIN)
+#include <sys/resource.h>
+#include <fcntl.h>
+#endif
 
 #include "../common/stdprelude.h"
 #define private public
@@ -1293,6 +1297,59 @@ void InputOutputMap_Test::addUniverseInBlind()
     QVERIFY(im.addUniverse());
     for (Universe *u : im.universes())
         QVERIFY(u->inhibitOutput() == false);
+}
+
+/* Show Review on a 79-universe show (CoupDeGras, build 6228) aborted in a
+   new thread's QEventDispatcherUNIXPrivate: the computer's file table had
+   361 of 122880 left, and each of the 79 universe threads held a wakeup pipe
+   it never uses. Here the descriptors are held to just above those in use,
+   as the full table did: the old start aborts the whole program. */
+void InputOutputMap_Test::universeThreadsOpenNoDescriptors()
+{
+#if defined(Q_OS_WIN)
+    QSKIP("POSIX descriptors");
+#else
+    auto openDescriptors = []() {
+        int n = 0;
+        for (int fd = 0; fd < 4096; fd++)
+            if (fcntl(fd, F_GETFD) != -1)
+                n++;
+        return n;
+    };
+
+    InputOutputMap iom(m_doc, 79);
+    QCOMPARE(iom.universesCount(), quint32(79));
+
+    struct rlimit saved;
+    QVERIFY(getrlimit(RLIMIT_NOFILE, &saved) == 0);
+    const int before = openDescriptors();
+    struct rlimit tight = saved;
+    tight.rlim_cur = rlim_t(before + 16);
+    QVERIFY(setrlimit(RLIMIT_NOFILE, &tight) == 0);
+
+    iom.startUniverses();
+    bool allRunning = false;
+    QElapsedTimer t;
+    t.start();
+    while (!allRunning && t.elapsed() < 5000)
+    {
+        allRunning = true;
+        for (Universe *u : iom.universes())
+            allRunning = allRunning && u->isRunning();
+        if (!allRunning)
+            QTest::qWait(10);
+    }
+    const int after = openDescriptors();
+    QVERIFY(setrlimit(RLIMIT_NOFILE, &saved) == 0);
+
+    QVERIFY(allRunning);
+    // Was 158 on macOS (a pipe each), 79 on Linux (an eventfd each).
+    QVERIFY2(after - before <= 4, qPrintable(QString("%1 descriptors for 79 universe threads").arg(after - before)));
+
+    // Started again: still none, and still running.
+    iom.startUniverses();
+    QVERIFY(openDescriptors() - before <= 4);
+#endif
 }
 
 void InputOutputMap_Test::removeUniverse()

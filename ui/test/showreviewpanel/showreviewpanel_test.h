@@ -52,6 +52,9 @@ private slots:
     void footerEntriesFoldIn();
     /** The Show readiness dialog shows design entries' ids and opens the panel */
     void readinessDialogLeadsHere();
+    /** Opening Show Review again and again on a 79-universe show holds no
+     *  more descriptors or threads (the 6228 abort at open, evoms). */
+    void openingHoldsNoDescriptorsOrThreads();
     /** PWR-12: I Meant It and Not Meant from the row; Show Me goes to the layer */
     void iMeantItFromTheRow();
     /** PWR-12: each breaching cue is marked in the Show Tree; a click opens its row */

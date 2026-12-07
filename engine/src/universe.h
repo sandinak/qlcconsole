@@ -594,6 +594,16 @@ public:
 public slots:
     void tick();
 
+public:
+    /** Start the DMX writer thread without an event loop's wakeup pipe.
+     *  run() never runs an event loop (a semaphore paces it), yet every
+     *  QThread's default event dispatcher opens a pipe (two descriptors on
+     *  macOS, an eventfd on Linux): 158 descriptors for a 79-universe show,
+     *  2048 at universe 1024. When the computer's file table is all but full,
+     *  that pipe fails and Qt aborts ("Cannot continue without a thread
+     *  pipe"). Use this, not start(). */
+    void startThread();
+
 protected:
     void processFaders();
     friend class ShowTree_Test; // drives frames by hand, no `#define protected public`

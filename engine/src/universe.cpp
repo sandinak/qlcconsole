@@ -21,6 +21,7 @@
 #include <QXmlStreamWriter>
 #include <QDebug>
 #include <QVarLengthArray>
+#include <QAbstractEventDispatcher>
 #include <chrono>
 #include <algorithm>
 #include <cstring>
@@ -1595,6 +1596,40 @@ void Universe::applyThreadPriority()
     m_priorityApplied = generation;
     m_priorityAsked = threadPriority();
     applyUniverseThreadScheduling(ThreadPriority(m_priorityAsked), previous);
+}
+
+namespace
+{
+/* The universe thread's event dispatcher: run() paces itself on a semaphore
+   and never runs an event loop, so nothing here is ever dispatched, exactly
+   as with Qt's own dispatcher on this thread -- only without the wakeup pipe
+   that one opens. A timer or socket notifier made on this thread would never
+   fire either way. */
+class NoEventLoopDispatcher final : public QAbstractEventDispatcher
+{
+public:
+    bool processEvents(QEventLoop::ProcessEventsFlags) override { return false; }
+    void registerSocketNotifier(QSocketNotifier *) override {}
+    void unregisterSocketNotifier(QSocketNotifier *) override {}
+    void registerTimer(int, qint64, Qt::TimerType, QObject *) override {}
+    bool unregisterTimer(int) override { return false; }
+    bool unregisterTimers(QObject *) override { return false; }
+    QList<TimerInfo> registeredTimers(QObject *) const override { return {}; }
+    int remainingTime(int) override { return -1; }
+    void wakeUp() override {}
+    void interrupt() override {}
+};
+}
+
+void Universe::startThread()
+{
+    if (isRunning())
+        return;
+    /* Qt deletes the dispatcher when the thread finishes; a fresh one for
+       each start. Only possible while the thread has none. */
+    if (eventDispatcher() == nullptr)
+        setEventDispatcher(new NoEventLoopDispatcher);
+    start();
 }
 
 void Universe::run()
