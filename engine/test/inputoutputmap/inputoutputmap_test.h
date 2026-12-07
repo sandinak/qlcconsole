@@ -113,6 +113,10 @@ private slots:
     void universeNames();
     void addUniverse();
     void addUniverseInBlind();
+    /** A universe thread opens no descriptor (no event loop wakeup pipe):
+     *  a 79-universe show started with the computer's file table all but
+     *  full aborted with "Cannot continue without a thread pipe". */
+    void universeThreadsOpenNoDescriptors();
     /** A held-up GUI thread gets each universe's newest frame once, not a
      *  queue of every frame since; a frame made on it is never followed by
      *  an older one. */

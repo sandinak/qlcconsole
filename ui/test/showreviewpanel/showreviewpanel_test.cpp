@@ -55,6 +55,15 @@
 #include <QSettings>
 #include "fixture.h"
 #include "doc.h"
+#include "inputoutputmap.h"
+#include "universe.h"
+#if defined(Q_OS_MACOS)
+#include <mach/mach.h>
+#endif
+#if !defined(Q_OS_WIN)
+#include <fcntl.h>
+#endif
+#include <QDir>
 
 namespace
 {
@@ -626,6 +635,63 @@ void ShowReviewPanel_Test::readinessDialogLeadsHere()
     QVERIFY(m_doc->showReview()->lastResult().ran);         // opened: checked
     ShowReviewPanel::shared()->close();
     ShowReviewPanel::setShared(nullptr, nullptr);
+}
+
+void ShowReviewPanel_Test::openingHoldsNoDescriptorsOrThreads()
+{
+#if defined(Q_OS_WIN)
+    QSKIP("POSIX descriptors");
+#else
+    auto descriptors = []() {
+        int n = 0;
+        for (int fd = 0; fd < 4096; fd++)
+            if (fcntl(fd, F_GETFD) != -1)
+                n++;
+        return n;
+    };
+    auto threads = []() {
+#if defined(Q_OS_MACOS)
+        thread_act_array_t list;
+        mach_msg_type_number_t count = 0;
+        if (task_threads(mach_task_self(), &list, &count) != KERN_SUCCESS)
+            return -1;
+        for (mach_msg_type_number_t i = 0; i < count; i++)
+            mach_port_deallocate(mach_task_self(), list[i]);
+        vm_deallocate(mach_task_self(), vm_address_t(list), count * sizeof(thread_act_t));
+        return int(count);
+#else
+        return int(QDir(QStringLiteral("/proc/self/task")).entryList(QDir::Dirs | QDir::NoDotAndDotDot).count());
+#endif
+    };
+
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    while (iom->universesCount() < 79)
+        QVERIFY(iom->addUniverse());
+    const int beforeStart = descriptors();
+    iom->startUniverses();
+    QTRY_VERIFY([&]() { for (Universe *u : iom->universes()) if (!u->isRunning()) return false; return true; }());
+    QVERIFY2(descriptors() - beforeStart <= 4, "the universe threads hold no descriptors");
+
+    QWidget host;
+    ShowReviewPanel::setShared(m_doc, &host);
+    auto openAndClose = [&]() {
+        ShowReviewPanel *panel = ShowReviewPanel::openShared();
+        QVERIFY(panel != nullptr);
+        m_doc->showReview()->run();                 // and Re-check, each time
+        QVERIFY(m_doc->showReview()->lastResult().ran);
+        QCoreApplication::processEvents();
+        panel->close();                             // WA_DeleteOnClose
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QCoreApplication::processEvents();
+    };
+    openAndClose();                                 // the first one warms Qt's caches
+    const int fds = descriptors(), thr = threads();
+    for (int i = 0; i < 3; i++)
+        openAndClose();
+    ShowReviewPanel::setShared(nullptr, nullptr);
+    QVERIFY2(descriptors() <= fds + 2, qPrintable(QString("descriptors %1 -> %2").arg(fds).arg(descriptors())));
+    QVERIFY2(threads() <= thr + 2, qPrintable(QString("threads %1 -> %2").arg(thr).arg(threads())));
+#endif
 }
 
 namespace
