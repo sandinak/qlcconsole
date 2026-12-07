@@ -4106,6 +4106,72 @@ void ConnectionsTree_Test::darkDisabledAndPlaceholderTextReads()
     }
 }
 
+/* UX review: a disabled push button's text measured 3.2-3.9:1 on vscode-dark,
+   blue and redshift. The palette check used Button, but Fusion draws the face
+   lighter than Button (a lightened gradient), so it passed against a fill that
+   is never drawn. Rendered: a disabled QPushButton's text against the lightest
+   face pixel it sits on is 4.6:1 or better on every dark theme, and still
+   dimmer than the enabled button's text. */
+void ConnectionsTree_Test::darkDisabledButtonTextReads()
+{
+    auto lum = [](const QColor &c) {
+        auto lin = [](qreal v) { return v <= 0.03928 ? v / 12.92 : qPow((v + 0.055) / 1.055, 2.4); };
+        return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+    };
+    auto contrast = [&lum](const QColor &a, const QColor &b) {
+        const double la = lum(a), lb = lum(b);
+        return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
+    };
+    const QPalette orig = QApplication::palette();
+    auto reset = qScopeGuard([orig]() { QApplication::setPalette(orig); });
+
+    struct Case { const char *name; int theme; };
+    const QList<Case> cases = { { "vscode-dark", int(App::ThemeVSCodeDark) },
+                                { "blue", int(App::ThemeBlue) },
+                                { "redshift", int(App::ThemeRedShift) },
+                                { "tan", int(App::ThemeTan) } };
+    for (const Case &c : cases)
+    {
+        const QPalette pal = App::themePalette(c.theme, orig);
+        QApplication::setPalette(pal);
+        qreal seen[2] = { 0, 0 };
+        for (int on = 0; on < 2; on++)
+        {
+            QPushButton b("Disabled button");
+            b.setPalette(pal);
+            b.setEnabled(on == 1);
+            b.resize(200, 40);
+            b.show();
+            QApplication::processEvents();
+            const QImage img = b.grab().toImage().convertToFormat(QImage::Format_RGB32);
+            // The face: the lightest of the interior corners' rows (top and bottom, clear of the text).
+            QColor face = img.pixelColor(12, 6);
+            for (int y : { 6, 12, img.height() / 2, img.height() - 12, img.height() - 7 })
+            {
+                const QColor f = img.pixelColor(12, y);
+                if (lum(f) > lum(face))
+                    face = f;
+            }
+            // The text: the pixel that differs most from the face, inside the middle third.
+            QColor text = face;
+            for (int y = 8; y < img.height() - 8; y++)
+                for (int x = img.width() / 6; x < img.width() * 5 / 6; x++)
+                {
+                    const QColor p = img.pixelColor(x, y);
+                    if (contrast(p, face) > contrast(text, face))
+                        text = p;
+                }
+            seen[on] = contrast(text, face);
+            if (on == 0)
+                QVERIFY2(seen[0] >= 4.6,
+                         qPrintable(QString("%1: disabled button text %2 on face %3 is %4:1")
+                                    .arg(c.name, text.name(), face.name()).arg(seen[0])));
+            else
+                QVERIFY2(seen[1] > seen[0], c.name);
+        }
+    }
+}
+
 /* evoms, 6208, Default theme on macOS in Dark mode: every other row of the
    By universe list (the empty filler below it too) was a light grey
    (#8e8e8e, the native application palette's AlternateBase) on a #171717
