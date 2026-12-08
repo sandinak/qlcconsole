@@ -51,6 +51,9 @@
 #include "surfacechips.h"
 #include "newboarddialog.h"
 #include "controlsurfaceboards.h"
+#include "../common/shotdark.h"
+#include <QStyle>
+#include <QStyleFactory>
 #include <QListWidget>
 #include <QTableWidget>
 #include <QComboBox>
@@ -4338,6 +4341,26 @@ void SurfaceMap_Test::theBoardsTabListsEachBoardOnceBySection()
         QCoreApplication::processEvents();
         QTest::qWait(60);
         QVERIFY(w->grab().save(QStringLiteral("%1/boards-tree-narrow-560x600.png").arg(dir)));
+        // Dark, as the lead reviews them; the style and palette put back after.
+        const QPalette palette = qApp->palette();
+        const QString style = qApp->style()->name();
+        auto restore = qScopeGuard([palette, style]() {
+            qApp->setStyle(QStyleFactory::create(style));
+            qApp->setPalette(palette);
+        });
+        shotUseDarkTheme();
+        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        {
+            w->resize(qMin(sz.width() - 100, 980), qMin(sz.height() - 110, 700));
+            for (int row : { apcAway, shared })
+            {
+                boards->setCurrentRow(row);
+                QCoreApplication::processEvents();
+                QTest::qWait(60);
+                QVERIFY(w->grab().save(QStringLiteral("%1/boards-tree-dark-row%2-%3x%4.png")
+                                           .arg(dir).arg(row).arg(sz.width()).arg(sz.height())));
+            }
+        }
     }
 }
 
