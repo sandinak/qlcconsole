@@ -384,10 +384,12 @@ Timeline at Playhead**).
 **What it shows.** The list's name (and *N GO-only cues* for cues with no
 time) on top; a band per song section, from its start to the next (a
 solid edge when the section has a start of its own, dotted when it is
-just its first cue); a tick per timed cue with its number under it (a
-dashed tick counts from its section or an anchor, a diamond marks an
-anchor cue, a grey tick is skipped). Hover a tick for the cue's name and
-time, and what it counts from.
+just its first cue); a tick per timed cue with its number and name beside
+it, such as **1.0.2 Ahhs** (a dashed tick counts from its section or an
+anchor, a diamond marks an anchor cue, a grey tick is skipped). Where two
+cues sit close, the name is cut short with **…** first, then only the
+number shows. Hover a tick or its label for the cue's whole number and
+name, its time, and what it counts from.
 
 **Changing times on the clip** (Design only; each one ⌘Z on the Shows
 tab, which takes back clip changes and timeline changes in the order you
