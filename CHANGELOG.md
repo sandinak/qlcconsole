@@ -12,6 +12,12 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ## [Unreleased]
 
+### Added
+- **Timeline markers: ⌥← / ⌥→, double-click to jump, and Stop Here** (his ask, 2026-12-07): with the timeline focused ⌥← / ⌥→ (Alt+Left / Alt+Right) move the playhead to the previous / next marker (just after one, ⌥← goes to the one before it, as a DAW; the same path as a board's Rewind / FF); double-click a marker to go to it (rename is now in its right-click menu); a playing show jumps and plays on. Right-click a marker ▸ **Stop Here** makes it a break: playback stops on it, the playhead on the marker, and Play carries on from there; drawn as a red stop sign and a solid line; a running Cycle plays over one inside it; saved with the show (older shows open with none), one ⌘Z step.
+
+### Changed
+- **The timeline's choices are menu buttons, as the Rig Overview's footer** (his ask, 2026-12-07): the show list, Count-in, Snap and Time division were combos; each is now a button reading what is set (**Snap: Beat ▾**, **Count-in: 1 bar ▾**, the show's name) with the choices ticked in its menu, so the bar holds more at 1024 wide. One style app-wide: the rig footer and the timeline share it (MenuButton). The timecode offset's menu ticks the offset that is set.
+
 ### Fixed
 - **Fixed: opening Show Review on a 79-universe show aborted the app** (his bench, build 6228, evoms): the computer's open-file table was all but full (122519 of 122880, held by other programs), and the next thread Qt started could not get its wakeup pipe ("Cannot continue without a thread pipe"). Each universe's output thread held such a pipe it never uses (two descriptors on macOS, 158 for 79 universes, 2048 at universe 1024); the universe threads now start without one, so a big show leaves that many more for everything else. `InputOutputMap_Test::universeThreadsOpenNoDescriptors`, `ShowReviewPanel_Test::openingHoldsNoDescriptorsOrThreads`.
 - **Fixed: a universe sent two ways named its live broadcast by the other leg's IP, and marked it Not connected** (his bench, build 6208, evoms): with two Art-Net outputs on two interfaces, the plugin's one parameter store per universe carried the first leg's target over to the second line opened, so By universe's Output, IP and U cells (and what was saved) read the unicast address under the broadcast leg; the stored target now belongs to the line that set it. The ⚠ sits on the leg that cannot be reached, not across the cell, and each leg's IP and universe line up with it.

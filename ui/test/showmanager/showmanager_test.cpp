@@ -1638,32 +1638,32 @@ void ShowManager_Test::theMarkerKeysAndADoubleClickMoveThePlayhead()
     MultiTrackView *view = m_manager->m_showview;
     view->setFocus();
     auto at = [view]() { return int(view->getTimeFromCursor()); };
-    auto near = [](int got, int want) { return qAbs(got - want) < 60; };
+    auto closeTo = [](int got, int want) { return qAbs(got - want) < 60; };
     auto key = [view](Qt::Key k) { QTest::keyClick(view, k, Qt::AltModifier); };
 
     view->moveCursor(3000);
     key(Qt::Key_Right);
-    QVERIFY2(near(at(), 5000), qPrintable(QString::number(at())));
+    QVERIFY2(closeTo(at(), 5000), qPrintable(QString::number(at())));
     key(Qt::Key_Right);                         // past the last: stays
-    QVERIFY2(near(at(), 5000), qPrintable(QString::number(at())));
+    QVERIFY2(closeTo(at(), 5000), qPrintable(QString::number(at())));
     key(Qt::Key_Left);
-    QVERIFY2(near(at(), 2000), qPrintable(QString::number(at())));
+    QVERIFY2(closeTo(at(), 2000), qPrintable(QString::number(at())));
     key(Qt::Key_Left);                          // before the first: the start
-    QVERIFY2(near(at(), 0), qPrintable(QString::number(at())));
+    QVERIFY2(closeTo(at(), 0), qPrintable(QString::number(at())));
     // Just after a marker, back goes to the one before it (a DAW's).
     view->moveCursor(5200);
     key(Qt::Key_Left);
-    QVERIFY2(near(at(), 2000), qPrintable(QString::number(at())));
+    QVERIFY2(closeTo(at(), 2000), qPrintable(QString::number(at())));
     // Well past it, back goes to that marker.
     view->moveCursor(6000);
     key(Qt::Key_Left);
-    QVERIFY2(near(at(), 5000), qPrintable(QString::number(at())));
+    QVERIFY2(closeTo(at(), 5000), qPrintable(QString::number(at())));
 
     // A double-click on a marker in the lane: the playhead to it.
     view->moveCursor(0);
     const QPoint p = view->mapFromScene(QPointF(view->getPositionFromTime(2000) + 12, HEADER_HEIGHT + 6));
     QTest::mouseDClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, p);
-    QVERIFY2(near(at(), 2000), qPrintable(QString::number(at())));
+    QVERIFY2(closeTo(at(), 2000), qPrintable(QString::number(at())));
     QVERIFY(view->m_markerEditProxy == nullptr);     // no rename on a double-click
 
     // Playing, a jump plays on from the marker.
