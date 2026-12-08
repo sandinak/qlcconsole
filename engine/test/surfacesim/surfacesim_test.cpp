@@ -4398,7 +4398,10 @@ void SurfaceSim_Test::aJogSpinKeepsItsClicksWhileTheShowRestarts()
         QVERIFY(xt.cc(1, 60, 1));
     }
     QTRY_COMPARE(seeks, 1);
-    QVERIFY2(position >= 11000u && qint64(position) <= 11000 + spun.elapsed(), qPrintable(QString::number(position)));
+    // + kMsSlack: the transport's own elapsed timer and this one each round down to whole ms.
+    const qint64 kMsSlack = 5;
+    QVERIFY2(position >= 11000u && qint64(position) <= 11000 + spun.elapsed() + kMsSlack,
+             qPrintable(QString::number(position)));
     // The show not running yet, the screen still reading the stopped show's place: ten more clicks.
     QTest::qWait(300);
     position = 10000;
@@ -4412,7 +4415,7 @@ void SurfaceSim_Test::aJogSpinKeepsItsClicksWhileTheShowRestarts()
     // The tick: running again, and the one seek lands at the twenty clicks' sum.
     tl.playing = true;
     QTRY_COMPARE(seeks, 2);
-    QVERIFY2(position >= 12000u && qint64(position) <= 12000 + spun.elapsed(),
+    QVERIFY2(position >= 12000u && qint64(position) <= 12000 + spun.elapsed() + kMsSlack,
              qPrintable(QStringLiteral("%1 after %2 ms").arg(position).arg(spun.elapsed())));
 }
 
