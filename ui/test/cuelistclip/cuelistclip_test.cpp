@@ -632,7 +632,13 @@ void CueListClip_Test::shots()
     {
         m_manager->resize(sz);
         m_manager->show();
-        QCoreApplication::processEvents();
+        // the bar fits itself on the next turn of the loop (a queued fit
+        // after the resize): shoot what a person sees, not the frame before
+        for (int i = 0; i < 4; ++i)
+        {
+            QCoreApplication::processEvents();
+            QTest::qWait(10);
+        }
         QVERIFY(m_manager->grab().save(QDir(dir).filePath(
             QString("cuelist-clip-%1x%2.png").arg(sz.width()).arg(sz.height()))));
     }
