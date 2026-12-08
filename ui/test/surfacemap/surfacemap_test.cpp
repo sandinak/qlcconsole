@@ -147,6 +147,19 @@ void settle()
     }
 }
 
+/* A mixer board's strips given the show's first groups as group masters,
+   as a person gives them (its map, or SEL + V-Pot): a strip is never a
+   group's by itself (2026-12-07). Returns how many. */
+int giveStrips(Doc *doc, quint32 universe)
+{
+    BoardTransport *bt = doc->controlMap()->transport();
+    const QList<quint32> groups = bt->groupIds();
+    int n = 0;
+    for (int i = 0; i < 8 && i < groups.size(); ++i)
+        n += bt->assignStripGroup(universe, i, groups.at(i)) ? 1 : 0;
+    return n;
+}
+
 int g_pinAsked = 0;
 bool g_pinAnswer = false;
 bool pinAsker(QWidget *, const QString &)
@@ -258,15 +271,22 @@ void SurfaceMap_Test::theP1mMapSaysItsModeAndItsJobs()
         m_doc->addFixtureGroup(g);
     }
     ControlMap *cm = m_doc->controlMap();
-    QVERIFY(!cm->seedBoardJobs(0).isEmpty());       // what the auto-setup gives it
+    QVERIFY(cm->seedBoardJobs(0).isEmpty());        // the set-up gives its strips no group
     SurfaceMaps maps(m_doc);
     settle();
     SurfaceMapView *mv = maps.view(0);
     QVERIFY(mv != nullptr);
     const quint32 fader1 = 513, mute1 = 128 + 16, sel1 = 128 + 24, play = 128 + 94, track = 128 + 50;   // FLIP: the mode key
-    QVERIFY2(maps.titleText(0).contains(QStringLiteral("Cues · 1-8")), qPrintable(maps.titleText(0)));
+    // No strip is a group master until a person gives it one: the header says how.
+    QVERIFY2(maps.titleText(0).contains(QStringLiteral("No group masters assigned: pick a strip")),
+             qPrintable(maps.titleText(0)));
+    QCOMPARE(giveStrips(m_doc, 0), 2);
+    settle();
+    QVERIFY2(maps.titleText(0).contains(QStringLiteral("Cues")) && !maps.titleText(0).contains(QStringLiteral("No group")),
+             qPrintable(maps.titleText(0)));
     QCOMPARE(mv->jobText(fader1), QStringLiteral("Level: Front"));
-    QCOMPARE(mv->jobText(mute1), QStringLiteral("Flash: Front"));
+    QCOMPARE(mv->jobText(mute1), QStringLiteral("Flash"));
+    QVERIFY2(mv->toolTipFor(mute1).contains(QStringLiteral("Flash Front")), qPrintable(mv->toolTipFor(mute1)));
     QCOMPARE(mv->jobText(sel1), QStringLiteral("Select"));
     QVERIFY(mv->toolTipFor(sel1).contains(QStringLiteral("Select Front")));
     QCOMPARE(mv->jobText(track), QStringLiteral("Timeline"));
@@ -276,7 +296,7 @@ void SurfaceMap_Test::theP1mMapSaysItsModeAndItsJobs()
     // The table says the same.
     bool rowSays = false;
     for (const SurfaceMapView::Row &r : mv->rows())
-        rowSays = rowSays || (r.channel == mute1 && r.job == QStringLiteral("Flash: Front"));
+        rowSays = rowSays || (r.channel == mute1 && r.job == QStringLiteral("Flash"));
     QVERIFY(rowSays);
 
     // In the Timeline the strips are tracks, live, header and labels.
@@ -302,7 +322,7 @@ void SurfaceMap_Test::theP1mMapSaysItsModeAndItsJobs()
     QVERIFY2(mv->toolTipFor(sel1).contains(QStringLiteral("In Cues: Select Front")), qPrintable(mv->toolTipFor(sel1)));
     cm->transport()->clearTimeline();
     settle();
-    QVERIFY(maps.titleText(0).contains(QStringLiteral("Cues · 1-8")));
+    QVERIFY(maps.titleText(0).contains(QStringLiteral("Cues")));
 
     // It fits beside Connections' list in a 1024 px window, as the other boards do.
     QVERIFY2(mv->minimumSizeHint().width() <= 1024 - 240 - 40,
@@ -716,7 +736,7 @@ void SurfaceMap_Test::theP1mLabelsAreNeverCut()
         m_doc->addFixtureGroup(g);
     }
     ControlMap *cm = m_doc->controlMap();
-    QVERIFY(!cm->seedBoardJobs(0).isEmpty());
+    QCOMPARE(giveStrips(m_doc, 0), 8);
     Show *show = new Show(m_doc);
     QVERIFY(m_doc->addFunction(show));
     for (const char *name : { "Drums", "Vocals", "Keys" })
@@ -3571,7 +3591,7 @@ void SurfaceMap_Test::sendToBoardAgainPutsTheP1mRight()
     FixtureGroup *g = new FixtureGroup(m_doc);
     g->setName(QStringLiteral("Front"));
     m_doc->addFixtureGroup(g);
-    QVERIFY(!m_doc->controlMap()->seedBoardJobs(0).isEmpty());
+    QCOMPARE(giveStrips(m_doc, 0), 1);
     DeskRecord *desk = m_doc->deskRecord();
     const quint32 master = (8u << 12) | 513u;
     desk->rebind();
@@ -4965,14 +4985,14 @@ void SurfaceMap_Test::shots()
     SimMidiDevice p1m(m_doc, m_stub, QStringLiteral("iCON P1-M Port 1"), 7, QStringLiteral("iCON P1-M"),
                       profile("iCON-P1-M.qxi"));
     QVERIFY2(p1m.plug(), qPrintable(p1m.lastError()));
-    // The P1-M as its auto-setup leaves it: groups' levels and flashes on its strips.
+    // The P1-M with its strips given the groups (as a person gives them).
     for (const char *name : { "Front", "Back", "Sides", "Cyc" })
     {
         FixtureGroup *g = new FixtureGroup(m_doc);
         g->setName(QString::fromLatin1(name));
         m_doc->addFixtureGroup(g);
     }
-    m_doc->controlMap()->seedBoardJobs(7);
+    giveStrips(m_doc, 7);
     // A Timeline of three tracks for its Timeline mode.
     Show *p1mShow = new Show(m_doc);
     QVERIFY(m_doc->addFunction(p1mShow));

@@ -20,6 +20,7 @@
 #include <QInputDialog>
 #include <QColorDialog>
 #include <QElapsedTimer>
+#include <QDateTime>
 #include <QFile>
 #include <QTextStream>
 #include <QToolButton>
@@ -3651,6 +3652,8 @@ void ShowManager::registerBoardTransport()
         return m_show != NULL && m_show->timecodeFollow() && m_doc->timecodeSource() != NULL
                && m_doc->timecodeSource()->isRunning();
     };
+    h.position = [this]() { return m_show != NULL ? m_showview->cursorTime() : 0u; };
+    h.seek = [this](quint32 ms) { boardSeek(ms); };
     h.cycleOn = [this]() { return m_cycleAction != nullptr && m_cycleAction->isChecked(); };
     // A board's CYCLE key and the map's Cycle (Timeline) job: as C.
     h.toggleCycle = [this]() {
@@ -3704,9 +3707,12 @@ void ShowManager::boardSeek(quint32 ms)
         m_show->stopAndWait();
         m_show->start(m_doc->masterTimer(), functionParent(), ms);
         claimForShow();
+        m_boardSeekTo = ms;
+        m_boardSeekAtMs = QDateTime::currentMSecsSinceEpoch();
     }
     m_showview->resumeFollow();
-    m_showview->moveCursor(ms);
+    // The eased playhead too: its next frame must not ease it back to where the show was.
+    m_showview->locatePlayhead(ms);
     slotUpdateTime(ms);
 }
 
@@ -4524,6 +4530,16 @@ void ShowManager::slotUpdateTimeAndCursor(quint32 msec_time)
         et.restart();
     }
 
+    /* Just after a board's seek restarted the show, a time far from where
+       it went is the stopped show's, queued before the stop: not where the
+       show is now (it would put the playhead back, and a jog spin's next
+       click would count from there). */
+    if (m_boardSeekAtMs > 0)
+    {
+        const qint64 since = QDateTime::currentMSecsSinceEpoch() - m_boardSeekAtMs;
+        if (since >= 0 && since < 1000 && qAbs(qint64(msec_time) - qint64(m_boardSeekTo)) > 1000)
+            return;
+    }
     slotUpdateTime(msec_time);
     m_showview->setPlayheadTarget(msec_time);
     clickOnBeat(msec_time);

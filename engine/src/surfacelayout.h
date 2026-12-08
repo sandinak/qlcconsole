@@ -27,6 +27,7 @@
 #include <QColor>
 #include <QList>
 #include <QHash>
+#include <QMap>
 
 #include "qlcengine_export.h"
 
@@ -184,6 +185,9 @@ public:
     struct Strips
     {
         QList<quint32> faders, sel, mute, solo, rec;
+        /** "vpots" / "vpush": each strip's V-Pot (turned) and its push: SEL
+         *  held + the V-Pot picks the strip's group master (BoardTransport). */
+        QList<quint32> vpots, vpush;
         /** "display": "mcu": a Mackie Control scribble strip (the P1-M's
          *  D2 / D4) is written with the strips' names. */
         bool mcuDisplay = false;
@@ -295,6 +299,13 @@ public:
     quint32 transportKey(const QString &name) const { return m_transport.value(name, 0xFFFFFFFF); }
     /** Every transport key's name, as the layout gives them. */
     QStringList transportKeys() const { return m_transport.keys(); }
+    /** The board's run-mode keys ("modeKeys": {"190": "cues", "191":
+     *  "timeline"}: the X-Touch's view row, docs/design/XTOUCH_RUN_MODES.md):
+     *  channel -> mode name. Empty: the board has only its "mode" toggle. */
+    const QMap<quint32, QString> &modeKeys() const { return m_modeKeys; }
+    /** "timecodeDisplay": "mcu": a Mackie Control timecode display (CC 64-73)
+     *  and two-letter assignment display (CC 74-75). */
+    bool mcuTimecode() const { return m_mcuTimecode; }
     /** The Encoder bank preset (EncoderBank::presetKeys()) the board is set
      *  up with when the show has no Encoder bank yet; empty: none. */
     QString encoderPreset() const { return m_encoderPreset; }
@@ -425,6 +436,8 @@ private:
     QList<JobSeed> m_jobSeeds;
     Strips m_strips;
     QHash<QString, quint32> m_transport;
+    QMap<quint32, QString> m_modeKeys;
+    bool m_mcuTimecode = false;
     QString m_encoderPreset;
     QList<QColor> m_lampColours;
     QHash<quint32, int> m_index;

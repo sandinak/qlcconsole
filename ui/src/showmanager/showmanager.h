@@ -301,6 +301,11 @@ protected:
      *  board's Rewind / FF. */
     void jumpToMarker(int dir);
     QPointer<BoardTransport> m_boardTransport;
+    /** A board's seek restarted the running show: where to, and when (ms
+     *  since the epoch). The stopped show's last times arrive queued after
+     *  it, and are not where the show is (slotUpdateTimeAndCursor()). */
+    quint32 m_boardSeekTo = 0;
+    qint64 m_boardSeekAtMs = 0;
 
 private:
     bool checkOverlapping(quint32 startTime, quint32 duration);

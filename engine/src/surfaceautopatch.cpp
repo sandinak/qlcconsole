@@ -512,8 +512,14 @@ void SurfaceAutoPatch::seedIfNeverGiven(quint32 u)
     if (ip == nullptr || cm == nullptr || m_doc->loadStatus() == Doc::Loading)
         return;
     const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
-    if (!layout.isValid() || layout.jobSeeds().isEmpty())
+    /* A mixer board's strips are no group's by themselves (2026-12-07): it
+       has no jobs to seed, but its V-Pots still turn the Build selection
+       when the show has no Encoder bank. */
+    const bool strips = layout.isValid() && layout.strips().count() > 0 && !layout.encoderPreset().isEmpty();
+    if (!layout.isValid() || (layout.jobSeeds().isEmpty() && !strips))
         return;
+    if (layout.jobSeeds().isEmpty() && cm->encoderBank() != nullptr && cm->encoderBank()->device().encoders >= 0)
+        return;             // its encoders (or the show's) are set up already
     for (const SurfaceLayout::JobSeed &seed : layout.jobSeeds())
         if (cm->isPlaced(u, seed.channel) || !cm->bindingsOn(u, seed.channel).isEmpty())
             return;         // given before (or the show's own): left as it is

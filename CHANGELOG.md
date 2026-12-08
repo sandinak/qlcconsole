@@ -13,6 +13,10 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 ## [Unreleased]
 
 ### Added
+- **The X-Touch's view keys pick its run mode, and its Timeline transport works as a DAW's** (his bench, build 6262): **MIDI** is Cues (PLAY GO, REW Back), **INPUTS** the Timeline (Shift + the key in Operate), the mode's key lit and *CU* / *TL* on its display; in the Timeline PLAY plays it, a lone STOP stops it (Shift + STOP is still the emergency stop), CYCLE loops, MARKER marks, NUDGE makes REW / FF step a beat, CLICK flashes on the beat, the jog moves the playhead (faster as it turns faster, a frame a click with SCRUB lit), and the timecode display counts bars and beats or shows the time (SMPTE/BEATS). Design note: docs/design/XTOUCH_RUN_MODES.md.
+
+### Changed
+- **A mixer board's faders are group masters only when you give them one** (his bench, build 6262: "uniquely assigned, not just randomly"): the P1-M and X-Touch no longer put the show's first eight groups on their faders by themselves; give a strip its group on the board's map or, in Design, hold its SEL, turn its V-Pot and push it. Until then the board says *No group masters assigned: pick a strip*, an empty strip shows *--* with its motor down, and BANK pages only the Timeline's tracks. An older show keeps the groups it had on its strips; deleting a group empties its strip.
 - **Timeline markers: ⌥← / ⌥→, double-click to jump, and Stop Here** (his ask, 2026-12-07): with the timeline focused ⌥← / ⌥→ (Alt+Left / Alt+Right) move the playhead to the previous / next marker (just after one, ⌥← goes to the one before it, as a DAW; the same path as a board's Rewind / FF); double-click a marker to go to it (rename is now in its right-click menu); a playing show jumps and plays on. Right-click a marker ▸ **Stop Here** makes it a break: playback stops on it, the playhead on the marker, and Play carries on from there; drawn as a red stop sign and a solid line; a running Cycle plays over one inside it; saved with the show (older shows open with none), one ⌘Z step.
 
 ### Changed

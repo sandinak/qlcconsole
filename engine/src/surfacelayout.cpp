@@ -477,10 +477,21 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
     l.m_strips.mute = chans("mute");
     l.m_strips.solo = chans("solo");
     l.m_strips.rec = chans("rec");
+    l.m_strips.vpots = chans("vpots");
+    l.m_strips.vpush = chans("vpush");
     l.m_strips.mcuDisplay = strips.value(QStringLiteral("display")).toString() == QLatin1String("mcu");
     const QJsonObject transport = root.value(QStringLiteral("transport")).toObject();
     for (auto it = transport.begin(); it != transport.end(); ++it)
         l.m_transport.insert(it.key(), quint32(it.value().toInt(-1)));
+    const QJsonObject modeKeys = root.value(QStringLiteral("modeKeys")).toObject();
+    for (auto it = modeKeys.begin(); it != modeKeys.end(); ++it)
+    {
+        bool ok = false;
+        const quint32 ch = it.key().toUInt(&ok);
+        if (ok)
+            l.m_modeKeys.insert(ch, it.value().toString());
+    }
+    l.m_mcuTimecode = root.value(QStringLiteral("timecodeDisplay")).toString() == QLatin1String("mcu");
     for (const QJsonValue &v : root.value(QStringLiteral("pages")).toArray())
     {
         const QJsonObject o = v.toObject();
@@ -642,7 +653,8 @@ QStringList SurfaceLayout::selfTest(const QLCInputProfile *profile) const
         if (indexOf(c.touch) < 0)
             out << QStringLiteral("channel %1's touch is on channel %2, which no control has").arg(c.channel).arg(c.touch);
     }
-    for (const QList<quint32> *keys : { &m_strips.faders, &m_strips.sel, &m_strips.mute, &m_strips.solo, &m_strips.rec })
+    for (const QList<quint32> *keys : { &m_strips.faders, &m_strips.sel, &m_strips.mute, &m_strips.solo, &m_strips.rec,
+                                        &m_strips.vpots, &m_strips.vpush })
     {
         if (!keys->isEmpty() && keys->size() != m_strips.faders.size())
             out << QStringLiteral("strips: %1 keys for %2 faders").arg(keys->size()).arg(m_strips.faders.size());
@@ -653,6 +665,13 @@ QStringList SurfaceLayout::selfTest(const QLCInputProfile *profile) const
     for (auto it = m_transport.begin(); it != m_transport.end(); ++it)
         if (indexOf(it.value()) < 0)
             out << QStringLiteral("transport '%1' is on channel %2, which no control has").arg(it.key()).arg(it.value());
+    for (auto it = m_modeKeys.begin(); it != m_modeKeys.end(); ++it)
+    {
+        if (indexOf(it.key()) < 0)
+            out << QStringLiteral("modeKeys: channel %1, which no control has").arg(it.key());
+        if (it.value() != QLatin1String("cues") && it.value() != QLatin1String("timeline"))
+            out << QStringLiteral("modeKeys: unknown mode '%1' on channel %2").arg(it.value()).arg(it.key());
+    }
     for (const JobSeed &j : m_jobSeeds)
     {
         const bool takesGroup = j.job == QLatin1String("groupLevel") || j.job == QLatin1String("flashGroup");
