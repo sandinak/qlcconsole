@@ -2974,6 +2974,8 @@ void SurfaceSim_Test::theIconP1mGrandMasterIsFader8OnlyWhileMasterIsLit()
     QCOMPARE(layout.indexOf(layout.roleChannel(QStringLiteral("gm"))), layout.indexOf(29185));
 
     FixtureGroup *eighth = groups.last();
+    // Strip 8 is group 8's master because a person gave it (2026-12-07: never by itself).
+    QVERIFY(m_doc->controlMap()->transport()->assignStripGroup(u, 7, eighth->id()));
     eighth->setMasterLevel(100);
     iom->setGrandMasterValue(200);
     settle();
