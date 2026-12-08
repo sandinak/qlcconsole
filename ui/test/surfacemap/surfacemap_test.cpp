@@ -4249,7 +4249,10 @@ void SurfaceMap_Test::theBoardsTabListsEachBoardOnceBySection()
     });
     ControlSurfaceBoards *boards = w->boards();
     // No table of the same boards over the list (the old What's configured).
-    QVERIFY(boards->findChildren<QTableWidget *>().isEmpty());
+    QWidget *detail = boards->findChild<QWidget *>(QStringLiteral("controlSurfaceBoardsDetail"));
+    QVERIFY(detail != nullptr);
+    for (QTableWidget *t : boards->findChildren<QTableWidget *>())
+        QVERIFY2(detail->isAncestorOf(t), qPrintable(t->objectName()));      // the map's own tables only
     QVERIFY(boards->findChild<QWidget *>(QStringLiteral("controlSurfaceOverview")) == nullptr);
     // Three boards: the APC plugged in, the show's APC not here, the port of universes 2 and 4 once.
     QCOMPARE(boards->rowCount(), 3);
