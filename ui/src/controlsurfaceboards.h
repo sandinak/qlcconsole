@@ -269,6 +269,10 @@ private:
     /** The tree beside the workspace, or above it when narrow. */
     void fitDirection();
     void resizeEvent(QResizeEvent *event) override;
+    void showEvent(QShowEvent *event) override;
+    /** The scroll area's viewport it is in: its width says narrow or not. */
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    QPointer<QWidget> m_viewport;
     /** A game controller's page: its jobs, how it is told apart, its test. */
     void buildPadPage(Row &r);
     void refreshJobs();

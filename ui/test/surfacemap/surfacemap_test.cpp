@@ -4216,7 +4216,7 @@ void aSharedPortTheShowHas(Doc *doc)
         doc->inputOutputMap()->universe(u)->addOfflinePatch(op);
     }
     emit doc->inputOutputMap()->offlinePatchesChanged();
-    doc->controlMap()->setBinding(ControlMap::Binding(1, 32898, ControlMap::job(ControlMap::BlackoutTarget),
+    doc->controlMap()->setBinding(ControlMap::Binding(1, 32898, ControlMap::job(ControlMap::BlindTarget),
                                                      ControlMap::StartOnly));
 }
 

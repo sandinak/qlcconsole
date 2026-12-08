@@ -24,6 +24,7 @@
 #include <QTreeWidget>
 #include <QHeaderView>
 #include <QResizeEvent>
+#include <QScrollArea>
 #include <QLabel>
 #include <QPointer>
 #include <QSet>
@@ -922,7 +923,8 @@ void ControlSurfaceBoards::refresh()
         const Board &b = boards.at(i);
         Row r;
         r.board = b;
-        const QString glyph = b.warns ? QStringLiteral("⚠ ") : QString();
+        // On its status only where the status says what is wrong (a shared port says so below).
+        const QString glyph = b.warns && b.shared.isEmpty() ? QStringLiteral("⚠ ") : QString();
         r.page = new QWidget(m_stack);
         r.page->setObjectName(QStringLiteral("controlSurfaceBoardPage"));
         if (keyOf(b) == keep)
@@ -1123,6 +1125,7 @@ void ControlSurfaceBoards::refresh()
             r.mapped->setTextInteractionFlags(Qt::TextSelectableByMouse);
             grid->addWidget(r.mapped, 7, 0, 1, 2);
         }
+        grid->setRowStretch(8, 1);      // its lines at the top, never spread down the page
         connect(r.setUp, &QPushButton::clicked, this, [this, i]() { setUpRow(i); });
         connect(r.remove, &QPushButton::clicked, this, [this, i]() { removeRow(i); });
         connect(r.never, &QPushButton::clicked, this, [this, i]() { neverRow(i); });
@@ -1187,8 +1190,11 @@ void ControlSurfaceBoards::fillTree(int pick)
 
 void ControlSurfaceBoards::fitDirection()
 {
-    // Narrow (a small window, or the tab split): the workspace under the tree.
-    const bool narrow = width() < fontMetrics().averageCharWidth() * 90;
+    /* Narrow (a small window): the workspace under the tree. The tab
+       scrolls, so it is the room it is shown in that says, not its own
+       width (never under what it needs). */
+    const int room = m_viewport != nullptr ? m_viewport->width() : width();
+    const bool narrow = room < fontMetrics().averageCharWidth() * 90;
     m_cols->setDirection(narrow ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
     const int frame = 2 * m_tree->frameWidth();
     if (narrow)
@@ -1230,6 +1236,27 @@ void ControlSurfaceBoards::fitDirection()
         m_tree->setMinimumHeight(fontMetrics().height() * 10);
         m_tree->setMaximumHeight(QWIDGETSIZE_MAX);
     }
+}
+
+void ControlSurfaceBoards::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    if (m_viewport == nullptr)
+        for (QWidget *p = parentWidget(); p != nullptr; p = p->parentWidget())
+            if (QScrollArea *area = qobject_cast<QScrollArea *>(p))
+            {
+                m_viewport = area->viewport();
+                m_viewport->installEventFilter(this);
+                break;
+            }
+    fitDirection();
+}
+
+bool ControlSurfaceBoards::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_viewport && event->type() == QEvent::Resize && m_tree != nullptr)
+        fitDirection();
+    return QWidget::eventFilter(watched, event);
 }
 
 void ControlSurfaceBoards::resizeEvent(QResizeEvent *event)
