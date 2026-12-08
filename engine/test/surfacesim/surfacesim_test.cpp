@@ -2974,6 +2974,8 @@ void SurfaceSim_Test::theIconP1mGrandMasterIsFader8OnlyWhileMasterIsLit()
     QCOMPARE(layout.indexOf(layout.roleChannel(QStringLiteral("gm"))), layout.indexOf(29185));
 
     FixtureGroup *eighth = groups.last();
+    // Strip 8 is group 8's master because a person gave it (2026-12-07: never by itself).
+    QVERIFY(m_doc->controlMap()->transport()->assignStripGroup(u, 7, eighth->id()));
     eighth->setMasterLevel(100);
     iom->setGrandMasterValue(200);
     settle();
@@ -3019,9 +3021,10 @@ void SurfaceSim_Test::theIconP1mGrandMasterIsFader8OnlyWhileMasterIsLit()
     m_stub->m_hasFeedback = false;
 }
 
-/* The strips bank by the board's eight faders (not seven, not nine) and the
-   Grand Master is never banked: 20 groups, three banks, the last one short. */
-void SurfaceSim_Test::theIconP1mBanksByEightAndNeverBanksTheMaster()
+/* 2026-12-07: a strip is a group master only when a person gives it one
+   (20 groups in the show, none on a strip after the set-up), and the Grand
+   Master is never a strip's. */
+void SurfaceSim_Test::theIconP1mStripsAreGroupMastersOnlyWhenGiven()
 {
     loadAllProfiles(m_doc);
     QList<quint32> groups;
@@ -3059,44 +3062,42 @@ void SurfaceSim_Test::theIconP1mBanksByEightAndNeverBanksTheMaster()
     QCOMPARE(layout.strips().count(), 8);       // every drawn fader is a strip: the bank is as wide as the board
 
     auto levelOf = [&](int strip) { return cm->bindingOn(u, (quint32(strip) << 12) | 513u); };
-    for (int bank = 0; bank < 3; ++bank)
-    {
-        QCOMPARE(bt->bankOffset(u), bank * 8);
-        for (int strip = 0; strip < 8; ++strip)
-        {
-            const int g = bank * 8 + strip;
-            if (g < groups.size())
-            {
-                QVERIFY2(levelOf(strip) != nullptr, qPrintable(QStringLiteral("bank %1 strip %2").arg(bank).arg(strip)));
-                QCOMPARE(levelOf(strip)->target, ControlMap::job(ControlMap::GroupLevelTarget, groups.at(g)));
-            }
-            else
-                QVERIFY(levelOf(strip) == nullptr);
-        }
-        // The master channel is the desk's in every bank, never a group's.
-        QVERIFY(m_doc->deskRecord()->isLive(DeskRecord::GrandMaster));
-        QCOMPARE(m_doc->deskRecord()->binding(DeskRecord::GrandMaster).channel, kP1mMaster);
-        QVERIFY(cm->bindingsOn(u, kP1mMaster).isEmpty());
-        QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Cues · %1-%2").arg(bank * 8 + 1).arg(bank * 8 + 8));
-        if (bank < 2)
-        {
-            QVERIFY(p1m.tap(QStringLiteral("Bank right")));
-            settle();
-        }
-    }
-    // The last bank is short (groups 17-20): the next one is refused, and back is 8 again.
+    for (int strip = 0; strip < 8; ++strip)
+        QVERIFY2(levelOf(strip) == nullptr, qPrintable(QStringLiteral("strip %1 was given a group by itself").arg(strip + 1)));
+    QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Cues · no group masters"));
+    QVERIFY2(bt->modeText(u).contains(QStringLiteral("No group masters assigned: pick a strip")), qPrintable(bt->modeText(u)));
+    // An empty strip's motor is parked at 0.
+    p1m.takeOutput();
+    bt->resend(u);
+    settle();
+    const QList<int> parked = sentTo(p1m, kP1mFader1);
+    QVERIFY2(!parked.isEmpty() && parked.last() == 0, "an empty strip's motor was not parked at 0");
+    // BANK pages no groups in Cues: said, nothing moves.
+    QSignalSpy said(bt, &BoardTransport::said);
     QVERIFY(p1m.tap(QStringLiteral("Bank right")));
     settle();
-    QCOMPARE(bt->bankOffset(u), 16);
-    for (int bank = 1; bank >= 0; --bank)
-    {
-        QVERIFY(p1m.tap(QStringLiteral("Bank left")));
-        settle();
-        QCOMPARE(bt->bankOffset(u), bank * 8);
-    }
-    QVERIFY(p1m.tap(QStringLiteral("Bank left")));       // already at the first
-    settle();
     QCOMPARE(bt->bankOffset(u), 0);
+    QVERIFY(levelOf(0) == nullptr);
+    QVERIFY2(!said.isEmpty() && said.last().first().toString().contains(QStringLiteral("no banks")),
+             qPrintable(said.isEmpty() ? QString() : said.last().first().toString()));
+    // Given by a person: group 5 on strip 1; the chip loses its warning.
+    QVERIFY(bt->assignStripGroup(u, 0, groups.at(4)));
+    QCOMPARE(levelOf(0)->target, ControlMap::job(ControlMap::GroupLevelTarget, groups.at(4)));
+    QCOMPARE(bt->stripGroup(u, 0), groups.at(4));
+    QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Cues"));
+    // A group is on one strip at most: given to strip 2, strip 1 lets it go.
+    QVERIFY(bt->assignStripGroup(u, 1, groups.at(4)));
+    QVERIFY(levelOf(0) == nullptr);
+    QCOMPARE(bt->stripGroup(u, 1), groups.at(4));
+    QCOMPARE(bt->stripGroup(u, 0), FixtureGroup::invalidId());
+    // Let go of: the strip is free again.
+    QVERIFY(bt->assignStripGroup(u, 1, FixtureGroup::invalidId()));
+    QVERIFY(levelOf(1) == nullptr);
+    QVERIFY(!bt->hasGroupMasters(u));
+    // The master channel is the desk's, never a group's.
+    QVERIFY(m_doc->deskRecord()->isLive(DeskRecord::GrandMaster));
+    QCOMPARE(m_doc->deskRecord()->binding(DeskRecord::GrandMaster).channel, kP1mMaster);
+    QVERIFY(cm->bindingsOn(u, kP1mMaster).isEmpty());
 
     QVERIFY(ap->undo(u));
     for (const QString &port : kP1mPorts)
@@ -3152,10 +3153,13 @@ void SurfaceSim_Test::theIconP1mSetsItselfUpAndItsMotorsFollow()
     QCOMPARE(desk->binding(DeskRecord::Back).channel, 219u);
     QCOMPARE(desk->binding(DeskRecord::Stop).channel, 221u);
     QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, kP1mMaster);
-    // Faders 1-3: the show's three groups' levels; fader 4 is free (no fourth group).
+    // No strip is given a group by the set-up (2026-12-07): a person gives faders 1-3 theirs.
     ControlMap *cm = m_doc->controlMap();
+    for (int i = 0; i < 4; ++i)
+        QVERIFY(cm->bindingsOn(u, (quint32(i) << 12) | 513u).isEmpty());
     for (int i = 0; i < 3; ++i)
     {
+        QVERIFY(cm->transport()->assignStripGroup(u, i, groups.at(i)));
         const ControlMap::Binding *b = cm->bindingOn(u, (quint32(i) << 12) | 513u);
         QVERIFY2(b != nullptr, qPrintable(QStringLiteral("fader %1 has no job").arg(i + 1)));
         QCOMPARE(b->target, ControlMap::job(ControlMap::GroupLevelTarget, groups.at(i)));
@@ -3168,7 +3172,7 @@ void SurfaceSim_Test::theIconP1mSetsItselfUpAndItsMotorsFollow()
     QCOMPARE(enc->device().encoders, 16);
     const QString log = m_doc->surfaceSetup()->boardLog()->text(u);
     QVERIFY2(log.contains("Recognised iCON P1-M Port 1 as iCON P1-M"), qPrintable(log));
-    QVERIFY2(log.contains("Faders given:"), qPrintable(log));
+    QVERIFY2(!log.contains("Faders given:"), qPrintable(log));
 
     // The board as the test drives it: the same port, its output read back.
     SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
@@ -3253,11 +3257,11 @@ void SurfaceSim_Test::theIconP1mSetsItselfUpAndItsMotorsFollow()
     QVERIFY2(refused.isEmpty(), qPrintable(refused.isEmpty() ? QString() : refused.last().first().toString()));
     QCOMPARE(int(commands.count(int(ShowControl::Go))), 2);
 
-    // Undo: let go, and what the set-up gave the show goes too.
+    // Undo: let go, and what the set-up gave the show goes too; the group masters a person gave stay.
     QVERIFY(ap->undo(u));
     QVERIFY(iom->inputPatch(u) == nullptr || iom->inputPatch(u)->plugin() == nullptr);
     for (int i = 0; i < 3; ++i)
-        QVERIFY(cm->binding(ControlMap::job(ControlMap::GroupLevelTarget, groups.at(i))) == nullptr);
+        QVERIFY(cm->binding(ControlMap::job(ControlMap::GroupLevelTarget, groups.at(i))) != nullptr);
     QVERIFY(enc->device().encoders < 0);
     for (const QString &port : kP1mPorts)
         SurfaceAutoPatch::setDeclined(port, false);
@@ -3381,9 +3385,9 @@ void SurfaceSim_Test::theXTouchSetsItselfUpAndItsMotorsFollow()
     QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, kP1mMaster);
     QVERIFY(desk->shiftGuardsStop(u));         // "Stop needs Shift" is on by default for it
     ControlMap *cm = m_doc->controlMap();
-    const ControlMap::Binding *b = cm->bindingOn(u, kP1mFader1);
-    QVERIFY(b != nullptr);
-    QCOMPARE(b->target, ControlMap::job(ControlMap::GroupLevelTarget, groups.first()));
+    // Its strips are no group's until a person gives them one (2026-12-07).
+    QVERIFY(cm->bindingsOn(u, kP1mFader1).isEmpty());
+    QCOMPARE(cm->transport()->chipText(u), QStringLiteral("X-Touch: Cues · no group masters"));
     QCOMPARE(cm->encoderBank()->presetKey(), QString("xtouch"));
     const QString log = m_doc->surfaceSetup()->boardLog()->text(u);
     QVERIFY2(log.contains("Recognised X-TOUCH as Behringer X-Touch"), qPrintable(log));
@@ -3543,38 +3547,29 @@ void SurfaceSim_Test::theIconP1mPagesItsStripsAndPlaysTheTimeline()
     BoardTransport *bt = cm->transport();
     QSignalSpy said(bt, &BoardTransport::said);
 
-    // Cues: MUTE 1 flashes group 1; F1 Sub GO; F6 Blackout (Shift+, the one Blackout path).
-    QCOMPARE(cm->bindingOn(u, 144)->target, ControlMap::job(ControlMap::FlashGroupTarget, groups.at(0)));
+    // Cues: F1 Sub GO; F6 Blackout (Shift+, the one Blackout path); no strip is a group's yet.
     QCOMPARE(cm->bindingOn(u, 182)->target, ControlMap::job(ControlMap::SubGoTarget));
     QCOMPARE(cm->bindingOn(u, 187)->target, ControlMap::job(ControlMap::BlackoutTarget));
-    QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Cues · 1-8"));
+    QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Cues · no group masters"));
+    for (int i = 0; i < 8; ++i)
+        QVERIFY(bt->assignStripGroup(u, i, groups.at(i)));
+    QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Cues"));
 
-    // BANK ▶ (note 47): the strips are groups 9-10; the rest free. ◀ BANK back.
+    // MUTE 1 flashes group 1 while held.
+    QVERIFY(p1m.press(QStringLiteral("Mute 1")));
+    settle();
+    QVERIFY(cm->isFlashing(groups.at(0)));
+    QVERIFY(p1m.release(QStringLiteral("Mute 1")));
+    settle();
+    QVERIFY(!cm->isFlashing(groups.at(0)));
+
+    // BANK and CHANNEL page no groups in Cues: said, the strips keep theirs.
     QVERIFY(p1m.tap(QStringLiteral("Bank right")));
     settle();
-    QCOMPARE(bt->bankOffset(u), 8);
-    QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Cues · 9-16"));
-    QCOMPARE(cm->bindingOn(u, kP1mFader1)->target, ControlMap::job(ControlMap::GroupLevelTarget, groups.at(8)));
-    QCOMPARE(cm->bindingOn(u, 4609)->target, ControlMap::job(ControlMap::GroupLevelTarget, groups.at(9)));
-    QVERIFY(cm->bindingsOn(u, 8705).isEmpty());
-    QCOMPARE(cm->bindingOn(u, 145)->target, ControlMap::job(ControlMap::FlashGroupTarget, groups.at(9)));
-    QVERIFY2(m_doc->surfaceSetup()->boardLog()->text(u).contains("Bank: groups 9-10"),
-             qPrintable(m_doc->surfaceSetup()->boardLog()->text(u)));
-    QVERIFY(p1m.tap(QStringLiteral("Bank right")));     // no more: said, nothing moves
-    QCOMPARE(bt->bankOffset(u), 8);
-    QVERIFY(said.last().first().toString().contains("no more groups"));
-    QVERIFY(p1m.tap(QStringLiteral("Bank left")));
-    settle();
     QCOMPARE(bt->bankOffset(u), 0);
+    QVERIFY(said.last().first().toString().contains("no banks"));
     QCOMPARE(cm->bindingOn(u, kP1mFader1)->target, ControlMap::job(ControlMap::GroupLevelTarget, groups.at(0)));
-    // CHANNEL ▶ moves every strip by one group (group 2 goes from fader 2 to fader 1).
     QVERIFY(p1m.tap(QStringLiteral("Channel right")));
-    settle();
-    QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Cues · 2-9"));
-    for (int i = 0; i < 8; ++i)
-        QCOMPARE(cm->bindingOn(u, (quint32(i) << 12) | 513u)->target,
-                 ControlMap::job(ControlMap::GroupLevelTarget, groups.at(i + 1)));
-    QVERIFY(p1m.tap(QStringLiteral("Channel left")));
     settle();
     QCOMPARE(bt->bankOffset(u), 0);
 
@@ -3719,7 +3714,7 @@ void SurfaceSim_Test::theIconP1mPagesItsStripsAndPlaysTheTimeline()
     QVERIFY(p1m.chord({ QStringLiteral("Latch"), QStringLiteral("Flip") }));
     settle();
     QCOMPARE(bt->mode(u), BoardTransport::Cues);
-    QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Cues · 1-8"));
+    QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Cues"));
     // Cues again: PLAY is GO.
     QVERIFY(p1m.tap(QStringLiteral("Play")));
     settle();
@@ -4000,7 +3995,7 @@ void SurfaceSim_Test::theP1mTimelineModeEndsWithItsTimeline()
     bt->setTimeline(b.handler());
     QCOMPARE(bt->mode(u), BoardTransport::Cues);
     QVERIFY(!bt->owns(u, 128 + 94));
-    QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Cues · 1-8"));
+    QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Cues · no group masters"));
     // Back in it, then a new show: Cues, said, and nothing of it kept.
     bt->setTimeline(a.handler());
     QVERIFY(bt->setMode(u, BoardTransport::Timeline));
@@ -4019,6 +4014,8 @@ void SurfaceSim_Test::aStuckTouchLetsTheMotorGo()
     QVERIFY(u != UINT_MAX);
     SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
     ControlMap *cm = m_doc->controlMap();
+    // Fader 1 a group master (a person gives it: never by itself since 2026-12-07).
+    QVERIFY(cm->transport()->assignStripGroup(u, 0, sortedGroups(m_doc).first()));
     cm->setTouchExpiryMs(150);
     p1m.takeOutput();
     QVERIFY(p1m.noteOn(1, 104, 127));
@@ -4039,53 +4036,599 @@ void SurfaceSim_Test::aStuckTouchLetsTheMotorGo()
     bt->clearTimeline();
 }
 
-/* Safety review F5, F6: paging moves only what the board placed (a job a
-   person gave a strip stays, said); the bank and the record survive a save
-   and a reload; Undo takes off everything the set-up and the paging gave. */
-void SurfaceSim_Test::pagingMovesOnlyWhatTheBoardPlaced()
+namespace
+{
+const QString kXTouchPort = QStringLiteral("X-TOUCH");
+// The X-Touch's MC notes (QLC+ channel 128 + note).
+const int kXtMidi = 62, kXtInputs = 63, kXtShift = 70, kXtPlay = 94, kXtStop = 93, kXtFf = 92;
+const int kXtCycle = 86, kXtMarker = 84, kXtNudge = 85, kXtClick = 89, kXtSmpte = 53;
+
+quint32 plugXTouch(Doc *doc, IOPluginStub *stub)
+{
+    loadAllProfiles(doc);
+    runList(doc);
+    doc->controlMap()->setDumpWindowMs(0);
+    SurfaceAutoPatch *ap = doc->surfaceSetup()->autoPatch();
+    SurfaceAutoPatch::setDeclined(kXTouchPort, false);
+    ap->setDelay(0);
+    ap->setEnabled(true, false);
+    stub->m_linesAreHardware = true;
+    stub->m_networkDmx = false;
+    stub->m_hasFeedback = true;
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    stub->m_lineNames = QStringList() << kXTouchPort;
+    emit stub->configurationChanged();
+    if (!patched.wait(2000) && patched.isEmpty())
+        return UINT_MAX;
+    settle();
+    return patched.first().at(0).toUInt();
+}
+
+bool xtKey(SimMidiDevice &xt, int note)
+{
+    return xt.noteOn(1, note, 127) && xt.noteOn(1, note, 0);
+}
+}
+
+void SurfaceSim_Test::theXTouchsModeKeysPickTheRunModeAndLightIt()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    QSignalSpy said(bt, &BoardTransport::said);
+    FakeTimeline tl;
+    tl.show = FakeTimeline::make(m_doc, 3);
+    bt->setTimeline(tl.handler());
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });
+    const quint32 midiKey = 128 + kXtMidi, inputsKey = 128 + kXtInputs;
+    QVERIFY(bt->owns(u, midiKey) && bt->owns(u, inputsKey));
+    // Cues: MIDI lit, INPUTS dark, "CU" on the assignment display (CC 75 the left letter).
+    bt->resend(u);
+    QCOMPARE(xt.lamp(midiKey), 127);
+    QCOMPARE(xt.lamp(inputsKey), 0);
+    QCOMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('C'))));
+    QCOMPARE(xt.lamp(74u), int(BoardTransport::mcuSegment(QLatin1Char('U'))));
+    // INPUTS: the Timeline, one press in Design.
+    QVERIFY(xtKey(xt, kXtInputs));
+    QCOMPARE(bt->mode(u), BoardTransport::Timeline);
+    QCOMPARE(bt->chipText(u), QStringLiteral("X-Touch: Timeline · 1-8"));
+    QCOMPARE(xt.lamp(inputsKey), 127);
+    QCOMPARE(xt.lamp(midiKey), 0);
+    QCOMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('T'))));
+    QCOMPARE(xt.lamp(74u), int(BoardTransport::mcuSegment(QLatin1Char('L'))));
+    // INPUTS again: stays, said.
+    QVERIFY(xtKey(xt, kXtInputs));
+    QCOMPARE(bt->mode(u), BoardTransport::Timeline);
+    // MIDI: Cues.
+    QVERIFY(xtKey(xt, kXtMidi));
+    QCOMPARE(bt->mode(u), BoardTransport::Cues);
+    QCOMPARE(xt.lamp(midiKey), 127);
+    QCOMPARE(xt.lamp(inputsKey), 0);
+    // Operate: INPUTS alone does not switch; SHIFT + INPUTS does.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(xtKey(xt, kXtInputs));
+    QCOMPARE(bt->mode(u), BoardTransport::Cues);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("hold SHIFT and press INPUTS")), qPrintable(lastSaid(said)));
+    QVERIFY(xt.noteOn(1, kXtShift, 127));
+    QVERIFY(xtKey(xt, kXtInputs));
+    QVERIFY(xt.noteOn(1, kXtShift, 0));
+    QCOMPARE(bt->mode(u), BoardTransport::Timeline);
+    QVERIFY(xt.noteOn(1, kXtShift, 127));
+    QVERIFY(xtKey(xt, kXtMidi));
+    QVERIFY(xt.noteOn(1, kXtShift, 0));
+    QCOMPARE(bt->mode(u), BoardTransport::Cues);
+    m_doc->setMode(Doc::Design);
+    // No Timeline open: INPUTS refused, said, MIDI still the lit one.
+    bt->clearTimeline();
+    QVERIFY(xtKey(xt, kXtInputs));
+    QCOMPARE(bt->mode(u), BoardTransport::Cues);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("no Timeline")), qPrintable(lastSaid(said)));
+    QCOMPARE(xt.lamp(midiKey), 127);
+    QCOMPARE(xt.lamp(inputsKey), 0);
+}
+
+void SurfaceSim_Test::theXTouchsTimelineTransportIsADawsAndCounts()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    FakeTimeline tl;
+    tl.show = FakeTimeline::make(m_doc, 2);
+    tl.show->setTimeDivision(Show::BPM_4_4, 120);      // a beat is half a second
+    int marks = 0;
+    quint32 position = 1000;
+    QList<quint32> seeks;
+    BoardTransport::TimelineHandler h = tl.handler();
+    h.addMarker = [&marks]() { ++marks; };
+    h.position = [&position]() { return position; };
+    h.seek = [&seeks, &position](quint32 ms) { seeks << ms; position = ms; };
+    bt->setTimeline(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });
+    QList<int> commands;
+    ShowControl *sc = m_doc->showControl();
+    sc->setGoGuardMs(0);
+    sc->setRunHandler([&commands, sc](const ShowControl::Request &r, ShowControl::Route) {
+        commands << int(r.command);
+        return r.command == ShowControl::AllOff ? sc->execute(r) : true;
+    });
+
+    // Cues: PLAY is GO, the Timeline untouched; the display dark.
+    QVERIFY(xtKey(xt, kXtPlay));
+    settle();
+    QCOMPARE(int(commands.count(int(ShowControl::Go))), 1);
+    QCOMPARE(tl.plays, 0);
+    QCOMPARE(xt.lamp(73u), int(BoardTransport::mcuSegment(QLatin1Char(' '))));
+
+    // INPUTS: the Timeline. PLAY plays it, never GO.
+    QVERIFY(xtKey(xt, kXtInputs));
+    QVERIFY(xtKey(xt, kXtPlay));
+    settle();
+    QCOMPARE(tl.plays, 1);
+    QCOMPARE(int(commands.count(int(ShowControl::Go))), 1);
+    // A lone STOP stops the Timeline, never the emergency stop.
+    QVERIFY(xtKey(xt, kXtStop));
+    settle();
+    QCOMPARE(tl.stops, 1);
+    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
+    // CYCLE loops, lit; MARKER marks.
+    QVERIFY(xtKey(xt, kXtCycle));
+    settle();
+    QVERIFY(tl.cycle);
+    QCOMPARE(xt.lamp(quint32(128 + kXtCycle)), 127);
+    QVERIFY(xtKey(xt, kXtMarker));
+    QCOMPARE(marks, 1);
+    /* Running in Operate, CYCLE alone would loop the show A-B under the
+       operator: refused and said; with SHIFT it toggles. */
+    m_doc->setMode(Doc::Operate);
+    tl.playing = true;
+    QVERIFY(xtKey(xt, kXtCycle));
+    settle();
+    QVERIFY2(tl.cycle, "a lone CYCLE changed a running Timeline's loop in Operate");
+    QVERIFY(xt.raw(QByteArray::fromHex("90467f90567f905600904600")));
+    settle();
+    QVERIFY(!tl.cycle);
+    QVERIFY(xt.raw(QByteArray::fromHex("90467f90567f905600904600")));
+    settle();
+    QVERIFY(tl.cycle);
+    tl.playing = false;
+    m_doc->setMode(Doc::Design);
+
+    // The counts: 1000 ms at 120 4/4 is bar 1 beat 3 ("  1. 3. 1.000"); BEATS lit.
+    bt->refreshDisplay(u);
+    QVERIFY(bt->showsBeats(u));
+    QCOMPARE(BoardTransport::timecodeText(tl.show, 1000, true), QStringLiteral("  1 3 1000"));
+    QCOMPARE(xt.lamp(71u), int(BoardTransport::mcuSegment(QLatin1Char('1'), true)));
+    QCOMPARE(xt.lamp(69u), int(BoardTransport::mcuSegment(QLatin1Char('3'), true)));
+    QCOMPARE(xt.lamp(64u), int(BoardTransport::mcuSegment(QLatin1Char('0'))));
+    QCOMPARE(xt.lamp(242u), 127);
+    QCOMPARE(xt.lamp(241u), 0);
+    // SMPTE/BEATS: the time, SMPTE lit.
+    QVERIFY(xtKey(xt, kXtSmpte));
+    QVERIFY(!bt->showsBeats(u));
+    QCOMPARE(BoardTransport::timecodeText(tl.show, 1000, false), QStringLiteral("  00001  0"));
+    QCOMPARE(xt.lamp(67u), int(BoardTransport::mcuSegment(QLatin1Char('1'), true)));
+    QCOMPARE(xt.lamp(241u), 127);
+    QCOMPARE(xt.lamp(242u), 0);
+    QVERIFY(xtKey(xt, kXtSmpte));
+    QVERIFY(bt->showsBeats(u));
+
+    // NUDGE lit: FF steps a beat (500 ms), not to a marker.
+    QVERIFY(xtKey(xt, kXtNudge));
+    settle();
+    QVERIFY(bt->nudgeOn(u));
+    QCOMPARE(xt.lamp(quint32(128 + kXtNudge)), 127);
+    QVERIFY(xtKey(xt, kXtFf));
+    QCOMPARE(seeks, QList<quint32>({ 1500u }));
+    QVERIFY(tl.jumps.isEmpty());
+    QVERIFY(xtKey(xt, kXtNudge));
+    QVERIFY(xtKey(xt, kXtFf));
+    QCOMPARE(tl.jumps, QList<int>({ 1 }));
+
+    // CLICK: its lamp flashes on the beat (lit on the beat, dark past its first quarter).
+    QVERIFY(xtKey(xt, kXtClick));
+    QVERIFY(bt->clickOn(u));
+    position = 2000;
+    bt->refreshDisplay(u);
+    QCOMPARE(xt.lamp(quint32(128 + kXtClick)), 127);
+    position = 2300;
+    bt->refreshDisplay(u);
+    QCOMPARE(xt.lamp(quint32(128 + kXtClick)), 0);
+
+    // MIDI: Cues again; PLAY is GO; the display dark, "CU".
+    QVERIFY(xtKey(xt, kXtMidi));
+    QCOMPARE(bt->mode(u), BoardTransport::Cues);
+    QCOMPARE(xt.lamp(71u), int(BoardTransport::mcuSegment(QLatin1Char(' '))));
+    QCOMPARE(xt.lamp(242u), 0);
+    QVERIFY(xtKey(xt, kXtPlay));
+    settle();
+    QCOMPARE(int(commands.count(int(ShowControl::Go))), 2);
+    QCOMPARE(tl.plays, 1);
+    // In Cues the Timeline's keys are not the board's (free for the map).
+    QVERIFY(!bt->owns(u, quint32(128 + kXtNudge)));
+    QVERIFY(!bt->owns(u, quint32(128 + kXtMarker)));
+}
+
+void SurfaceSim_Test::theXTouchsJogMovesThePlayhead()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    QSignalSpy said(bt, &BoardTransport::said);
+    FakeTimeline tl;
+    tl.show = FakeTimeline::make(m_doc, 2);     // plain Time: the display shows the time
+    quint32 position = 1000;
+    int zoomed = 0;
+    bool follows = false;
+    BoardTransport::TimelineHandler h = tl.handler();
+    h.position = [&position]() { return position; };
+    h.seek = [&position](quint32 ms) { position = ms; };
+    h.zoom = [&zoomed](int z) { zoomed += z; };
+    h.followsTimecode = [&follows]() { return follows; };
+    bt->setTimeline(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });
+    qint64 now = 100000;
+    bt->setClock([&now]() { return now; });
+    const int jogCc = 60, scrubNote = 101;
+    QVERIFY(xtKey(xt, kXtInputs));
+    QCOMPARE(bt->mode(u), BoardTransport::Timeline);
+
+    // Turned slowly: a tenth of a second a click (CC 60: 1 clockwise, 65 one counter-clockwise).
+    for (int i = 0; i < 3; ++i)
+    {
+        now += 500;
+        QVERIFY(xt.cc(1, jogCc, 1));
+    }
+    QCOMPARE(position, 1300u);
+    // The display follows at once: 1.3 s is frame 9 of second 1.
+    QCOMPARE(BoardTransport::timecodeText(tl.show, position, false), QStringLiteral("  00001  9"));
+    QCOMPARE(xt.lamp(64u), int(BoardTransport::mcuSegment(QLatin1Char('9'))));
+    QCOMPARE(xt.lamp(67u), int(BoardTransport::mcuSegment(QLatin1Char('1'), true)));
+    now += 500;
+    QVERIFY(xt.cc(1, jogCc, 65));
+    QCOMPARE(position, 1200u);
+    // Turned fast (clicks 10 ms apart): eight times as far.
+    now += 500;
+    QVERIFY(xt.cc(1, jogCc, 1));
+    QCOMPARE(position, 1300u);
+    now += 10;
+    QVERIFY(xt.cc(1, jogCc, 1));
+    QCOMPARE(position, 2100u);
+    // Turned slowly, then clicks arriving together (held up behind the GUI): the hand's speed, not x8.
+    now += 500;
+    QVERIFY(xt.cc(1, jogCc, 1));
+    QCOMPARE(position, 2200u);
+    now += 1;
+    QVERIFY(xt.cc(1, jogCc, 1));
+    QVERIFY2(position == 2300u, qPrintable(QStringLiteral("a burst click went to %1").arg(position)));
+    position = 2100;
+    // SCRUB lit: a frame a click, however fast.
+    QVERIFY(xtKey(xt, scrubNote));
+    QVERIFY(bt->fineJog(u));
+    QCOMPARE(xt.lamp(quint32(128 + scrubNote)), 127);
+    now += 10;
+    QVERIFY(xt.cc(1, jogCc, 1));
+    QCOMPARE(position, 2133u);
+    QVERIFY(xtKey(xt, scrubNote));
+    QVERIFY(!bt->fineJog(u));
+    // Never before the start.
+    now += 500;
+    QVERIFY(xt.cc(1, jogCc, 64 + 60));
+    QCOMPARE(position, 0u);
+    // SHIFT + jog zooms; the playhead stays.
+    QVERIFY(xt.noteOn(1, kXtShift, 127));
+    QVERIFY(xt.cc(1, jogCc, 2));
+    QVERIFY(xt.noteOn(1, kXtShift, 0));
+    QCOMPARE(zoomed, 2);
+    QCOMPARE(position, 0u);
+    /* Playing in Design: the playhead moves and it plays on (a DAW's jog).
+       Each seek restarts a running show, so a spin's clicks are gathered
+       into one seek a window. */
+    tl.playing = true;
+    int seeks = 0;
+    h.seek = [&position, &seeks](quint32 ms) { position = ms; ++seeks; };
+    bt->setTimeline(h);
+    QVERIFY(xtKey(xt, kXtInputs));
+    QCOMPARE(bt->mode(u), BoardTransport::Timeline);
+    now += 500;
+    QVERIFY(xt.cc(1, jogCc, 2));
+    now += 500;
+    QVERIFY(xt.cc(1, jogCc, 3));
+    QCOMPARE(seeks, 0);             // gathered, not yet moved
+    QTRY_COMPARE(seeks, 1);
+    QCOMPARE(position, 500u);
+    QVERIFY(tl.playing);
+    // Playing in Operate: not moved, said.
+    m_doc->setMode(Doc::Operate);
+    now += 500;
+    QVERIFY(xt.cc(1, jogCc, 5));
+    QCOMPARE(position, 500u);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("running")), qPrintable(lastSaid(said)));
+    m_doc->setMode(Doc::Design);
+    // Following timecode: never moved from the board.
+    tl.playing = false;
+    follows = true;
+    now += 500;
+    QVERIFY(xt.cc(1, jogCc, 5));
+    QCOMPARE(position, 500u);
+    QVERIFY(lastSaid(said).contains(QStringLiteral("timecode")));
+}
+
+void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode_data()
+{
+    QTest::addColumn<bool>("timeline");
+    QTest::newRow("Cues") << false;
+    QTest::newRow("Timeline") << true;
+}
+
+void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode()
+{
+    QFETCH(bool, timeline);
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    FakeTimeline tl;
+    tl.show = FakeTimeline::make(m_doc, 2);
+    bt->setTimeline(tl.handler());
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });
+    QVERIFY(xtKey(xt, timeline ? kXtInputs : kXtMidi));
+    QCOMPARE(bt->mode(u), timeline ? BoardTransport::Timeline : BoardTransport::Cues);
+    // A lone STOP, in Design and in Operate, the Timeline running or not: never the emergency stop.
+    for (const Doc::Mode m : { Doc::Design, Doc::Operate })
+        for (const bool running : { false, true })
+        {
+            m_doc->setMode(m);
+            tl.playing = running;
+            QVERIFY(xtKey(xt, kXtStop));
+            settle();
+            QVERIFY2(!m_doc->outputRuleKeeper()->emergencyStopped(), "a lone STOP was the emergency stop");
+        }
+    settle(50);
+    /* In Design, the Timeline running, keys held: in Cues a MUTE flashing
+       its strip's group and another strip's group half picked (SEL held,
+       V-Pot turned). SHIFT + STOP stops; the flash goes and its lamp too. */
+    m_doc->setMode(Doc::Design);
+    tl.playing = true;
+    ControlMap *cm = m_doc->controlMap();
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("Front"));
+    QVERIFY(m_doc->addFixtureGroup(g));
+    const quint32 gid = g->id();
+    const int mute1 = 16, sel2 = 25, vpot2 = 17;
+    if (!timeline)
+    {
+        QVERIFY(bt->assignStripGroup(u, 0, gid));
+        QVERIFY(xt.noteOn(1, mute1, 127));
+        QVERIFY(cm->isFlashing(gid));
+        QCOMPARE(xt.lamp(quint32(128 + mute1)), 127);
+        QVERIFY(xt.noteOn(1, sel2, 127));
+        QVERIFY(xt.cc(1, vpot2, 1));
+        QCOMPARE(bt->assigningStrip(u), 1);
+    }
+    QVERIFY(xt.raw(QByteArray::fromHex("90467f905d7f905d00904600")));
+    settle();
+    QVERIFY2(m_doc->outputRuleKeeper()->emergencyStopped(), "SHIFT + STOP in Design was not the emergency stop");
+    if (!timeline)
+    {
+        QVERIFY2(!cm->isFlashing(gid), "the flash outlived the emergency stop");
+        QTRY_COMPARE(xt.lamp(quint32(128 + mute1)), 0);     // the lamp follows the map, not the key
+        QVERIFY(xt.noteOn(1, mute1, 0));
+        QVERIFY(xt.noteOn(1, sel2, 0));
+        QVERIFY(!cm->isFlashing(gid));
+        QCOMPARE(bt->stripGroup(u, 1), FixtureGroup::invalidId());   // the pick was never pushed
+    }
+    m_doc->outputRuleKeeper()->noteGo();
+    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
+    // The Timeline's hold (Operate, running) let go of before anything happens.
+    m_doc->setMode(Doc::Operate);
+    tl.playing = true;
+    // SHIFT + STOP: the emergency stop, in this mode too.
+    QVERIFY(xt.raw(QByteArray::fromHex("90467f905d7f905d00904600")));
+    settle();
+    QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
+    QCOMPARE(bt->mode(u), timeline ? BoardTransport::Timeline : BoardTransport::Cues);
+    m_doc->setMode(Doc::Design);
+}
+
+/* Review of feat/060-xtouch-modes, finding 2 and 8: the board unplugged
+   with MUTE held left the group flashed at full (the release never comes);
+   a half-made pick stayed on the scribble strip across a mode change. */
+void SurfaceSim_Test::unpluggingTheXTouchLetsGoOfWhatItHeld()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ControlMap *cm = m_doc->controlMap();
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("Front"));
+    QVERIFY(m_doc->addFixtureGroup(g));
+    const quint32 gid = g->id();
+    const int mute1 = 16, sel2 = 25, vpot2 = 17;
+    QVERIFY(bt->assignStripGroup(u, 0, gid));
+
+    // A pick half made, then the app to Operate: dropped.
+    QVERIFY(xt.noteOn(1, sel2, 127));
+    QVERIFY(xt.cc(1, vpot2, 1));
+    QCOMPARE(bt->assigningStrip(u), 1);
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(bt->assigningStrip(u), -1);
+    QVERIFY(xt.noteOn(1, sel2, 0));
+    m_doc->setMode(Doc::Design);
+
+    // MUTE and SEL held, a pick under way, and the cable goes.
+    QVERIFY(xt.noteOn(1, mute1, 127));
+    QVERIFY(cm->isFlashing(gid));
+    QVERIFY(xt.noteOn(1, sel2, 127));
+    QVERIFY(xt.cc(1, vpot2, 1));
+    QCOMPARE(bt->assigningStrip(u), 1);
+    QVERIFY(xt.unplug());
+    settle();
+    QVERIFY2(!cm->isFlashing(gid), "the group stayed flashed at full with its board unplugged");
+    QCOMPARE(bt->assigningStrip(u), -1);
+    QCOMPARE(bt->stripGroup(u, 1), FixtureGroup::invalidId());
+}
+
+/* An older show: its P1-M's strips were given its groups by the board
+   (BoardJob records, a bank of 1). Loaded now, the groups stay on their
+   strips as the show's own jobs: not the board's to page or Undo. */
+void SurfaceSim_Test::anOldShowsStripGroupsStayAsItsOwnJobs()
 {
     const quint32 u = plugP1m(m_doc, m_stub, 10);
     QVERIFY(u != UINT_MAX);
-    SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
     ControlMap *cm = m_doc->controlMap();
     const QList<quint32> groups = sortedGroups(m_doc);
-    const quint32 fader3 = (2u << 12) | 513u;
-    // A person's own job on fader 3.
-    cm->setBinding(ControlMap::Binding(u, fader3, ControlMap::job(ControlMap::EffectSizeTarget)));
-    QVERIFY(p1m.tap(QStringLiteral("Channel right")));
-    settle();
-    QCOMPARE(cm->bindingOn(u, fader3)->target, ControlMap::job(ControlMap::EffectSizeTarget));
-    QCOMPARE(cm->bindingOn(u, kP1mFader1)->target, ControlMap::job(ControlMap::GroupLevelTarget, groups.at(1)));
-    QVERIFY(m_doc->surfaceSetup()->boardLog()->text(u).contains(QStringLiteral("kept their own jobs")));
-    // Saved and loaded: the bank and what the board placed come back.
+    // As a build before 0.6.0 left it: group 2 on fader 1, placed by the board, bank 1.
+    const ControlMap::Target level = ControlMap::job(ControlMap::GroupLevelTarget, groups.at(1));
+    cm->setBinding(ControlMap::Binding(u, kP1mFader1, level));
+    cm->notePlaced(u, kP1mFader1, level);
+    cm->notePlaced(u, (1u << 12) | 513u, ControlMap::Target());     // a strip held empty
+    cm->setBoardBank(u, 1);
     QBuffer buf;
     buf.open(QIODevice::WriteOnly);
     QXmlStreamWriter w(&buf);
     QVERIFY(cm->saveXML(&w));
     buf.close();
-    QVERIFY(buf.data().contains("BoardBank"));
+    QVERIFY(buf.data().contains("BoardJob"));
     cm->reset();
-    QCOMPARE(cm->boardBank(u), 0);
     QXmlStreamReader r(buf.data());
     r.readNextStartElement();
     QVERIFY(cm->loadXML(r));
-    QCOMPARE(cm->boardBank(u), 1);
-    QCOMPARE(cm->transport()->bankOffset(u), 1);
-    QVERIFY(cm->stillPlaced(u, kP1mFader1));
-    QVERIFY(!cm->isPlaced(u, fader3));
-    QVERIFY(p1m.tap(QStringLiteral("Bank right")));
-    settle();
-    QCOMPARE(cm->bindingOn(u, kP1mFader1)->target, ControlMap::job(ControlMap::GroupLevelTarget, groups.at(9)));
-    // Undo: every job the set-up and the paging gave goes; the person's stays.
+    // The group stays on its strip, the show's own job now.
+    QVERIFY(cm->bindingOn(u, kP1mFader1) != nullptr);
+    QCOMPARE(cm->bindingOn(u, kP1mFader1)->target, level);
+    QVERIFY2(!cm->isPlaced(u, kP1mFader1), "an older show's strip group is still the board's to page");
+    QVERIFY(!cm->isPlaced(u, (1u << 12) | 513u));
+    BoardTransport *bt = cm->transport();
+    QCOMPARE(bt->bankOffset(u), 0);
+    QCOMPARE(bt->stripGroup(u, 0), groups.at(1));
+    QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Cues"));
+    // Undo of the set-up leaves it: it is the show's.
     QVERIFY(m_doc->surfaceSetup()->autoPatch()->undo(u));
-    for (const ControlMap::Binding &b : cm->bindings())
-        QVERIFY2(b.universe != u || b.target.type == ControlMap::EffectSizeTarget,
-                 qPrintable(cm->targetName(b.target)));
-    QVERIFY(cm->bindingOn(u, fader3) != nullptr);
+    QVERIFY(cm->binding(level) != nullptr);
     SurfaceAutoPatch::setDeclined(kP1mPorts.first(), false);
 }
 
-/* Safety review F8: BANK pages the strips only; Shift + BANK steps the
+/* On the board: SEL 3 held, V-Pot 3 turned through the show's groups (the
+   scribble strip shows the pick), pushed: strip 3 is that group's master. */
+void SurfaceSim_Test::selAndVPotGiveAStripItsGroupMaster()
+{
+    const quint32 u = plugP1m(m_doc, m_stub, 4);
+    QVERIFY(u != UINT_MAX);
+    m_stub->m_acceptShowControl = true;
+    const auto restore = qScopeGuard([this]() { m_stub->m_acceptShowControl = false; });
+    QList<QByteArray> strips;
+    m_stub->m_onShowControl = [&strips](quint32, const QByteArray &m) { strips << m; return true; };
+    const auto letGo = qScopeGuard([this]() { m_stub->m_onShowControl = nullptr; });
+    SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
+    ControlMap *cm = m_doc->controlMap();
+    BoardTransport *bt = cm->transport();
+    EncoderBank *enc = cm->encoderBank();
+    const QList<quint32> groups = sortedGroups(m_doc);
+    const quint32 fader3 = (2u << 12) | 513u;
+    QVERIFY(cm->bindingsOn(u, fader3).isEmpty());
+    // SEL 3 (note 26) held, V-Pot 3 (CC 18) two steps clockwise: the second group, shown on strip 3.
+    QVERIFY(p1m.noteOn(1, 26, 127));
+    QVERIFY(bt->owns(u, 18));
+    QVERIFY2(enc->device().universe != u || bt->owns(u, 18), "the V-Pot is still the Encoder bank's");
+    QVERIFY(p1m.cc(1, 18, 2));
+    settle();
+    QCOMPARE(bt->assigningStrip(u), 2);
+    QVERIFY(!strips.isEmpty());
+    const FixtureGroup *second = m_doc->fixtureGroup(groups.at(1));
+    QCOMPARE(strips.last().size(), 64);        // the lower line follows the names
+    bool shown = false;
+    for (const QByteArray &m : strips)
+        shown = shown || (m.mid(6, 1) == QByteArray(1, 0) && m.mid(7 + 14, 6).trimmed() == second->name().left(6).toLatin1());
+    QVERIFY2(shown, "the scribble strip did not show the group being picked");
+    QVERIFY(cm->bindingsOn(u, fader3).isEmpty());     // not given until the push
+    // Pushed (note 34): given.
+    QVERIFY(p1m.noteOn(1, 34, 127));
+    QVERIFY(p1m.noteOn(1, 34, 0));
+    settle();
+    QCOMPARE(bt->stripGroup(u, 2), groups.at(1));
+    QCOMPARE(bt->assigningStrip(u), -1);
+    QVERIFY(p1m.noteOn(1, 26, 0));
+    QCOMPARE(bt->stripGroup(u, 2), groups.at(1));
+    // Turned again, SEL let go before the push: nothing changes.
+    QVERIFY(p1m.noteOn(1, 26, 127));
+    QVERIFY(p1m.cc(1, 18, 1));
+    QCOMPARE(bt->assigningStrip(u), 2);
+    QVERIFY(p1m.noteOn(1, 26, 0));
+    QCOMPARE(bt->assigningStrip(u), -1);
+    QCOMPARE(bt->stripGroup(u, 2), groups.at(1));
+    // Turned back past the first group: "no group", pushed: the strip is free.
+    QVERIFY(p1m.noteOn(1, 26, 127));
+    QVERIFY(p1m.cc(1, 18, 64 + 5));     // five steps counter-clockwise
+    QVERIFY(p1m.noteOn(1, 34, 127));
+    QVERIFY(p1m.noteOn(1, 34, 0));
+    QVERIFY(p1m.noteOn(1, 26, 0));
+    QCOMPARE(bt->stripGroup(u, 2), FixtureGroup::invalidId());
+    // In Operate the V-Pot is never the strip's: SEL held, it is not taken.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(p1m.noteOn(1, 26, 127));
+    QVERIFY(!bt->owns(u, 18));
+    QVERIFY(p1m.cc(1, 18, 1));
+    QCOMPARE(bt->assigningStrip(u), -1);
+    QVERIFY(p1m.noteOn(1, 26, 0));
+    m_doc->setMode(Doc::Design);
+    QVERIFY(cm->bindingsOn(u, fader3).isEmpty());
+}
+
+/* A group deleted (coordinator's default, 2026-12-07): the strip that was its
+   master goes empty -- "--" on its scribble strip, motor parked at 0 -- and
+   a group given that id later never takes it over. A job a person gave the
+   group off the strips is not the board's to clear. */
+void SurfaceSim_Test::deletingAGroupEmptiesItsStrip()
+{
+    const quint32 u = plugP1m(m_doc, m_stub, 3);
+    QVERIFY(u != UINT_MAX);
+    m_stub->m_acceptShowControl = true;
+    const auto restore = qScopeGuard([this]() { m_stub->m_acceptShowControl = false; });
+    QList<QByteArray> strips;
+    m_stub->m_onShowControl = [&strips](quint32, const QByteArray &m) { strips << m; return true; };
+    const auto letGo = qScopeGuard([this]() { m_stub->m_onShowControl = nullptr; });
+    SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
+    ControlMap *cm = m_doc->controlMap();
+    BoardTransport *bt = cm->transport();
+    const QList<quint32> groups = sortedGroups(m_doc);
+    const quint32 gone = groups.at(0), kept = groups.at(1);
+    QVERIFY(bt->assignStripGroup(u, 0, gone));
+    QVERIFY(bt->assignStripGroup(u, 1, kept));
+    // The deleted group's flash on a control that is no strip's (F1, note 54).
+    const quint32 f1 = 128 + 54;
+    cm->setBinding(ControlMap::Binding(u, f1, ControlMap::job(ControlMap::FlashGroupTarget, gone)));
+    settle();
+    p1m.takeOutput();
+    strips.clear();
+
+    QVERIFY(m_doc->deleteFixtureGroup(gone));
+    settle();
+    QVERIFY2(cm->bindingsOn(u, kP1mFader1).isEmpty(), "the strip still holds a job to a deleted group");
+    QCOMPARE(bt->stripGroup(u, 0), FixtureGroup::invalidId());
+    QCOMPARE(bt->stripGroup(u, 1), kept);         // another strip's group stays
+    QVERIFY2(!cm->bindingsOn(u, f1).isEmpty(), "a job off the strips was cleared by the board");
+    const QList<int> parked = sentTo(p1m, kP1mFader1);
+    QVERIFY2(!parked.isEmpty() && parked.last() == 0, "the emptied strip's motor was not parked at 0");
+    bool dashes = false;
+    for (const QByteArray &m : strips)
+        dashes = dashes || (m.size() > 7 && m.mid(6, 1) == QByteArray(1, 0) && m.mid(7, 7).trimmed() == "--");
+    QVERIFY2(dashes, "the emptied strip's scribble strip did not say --");
+
+    // A new group that happens to get that id is no strip's.
+    FixtureGroup *again = new FixtureGroup(m_doc);
+    again->setName(QStringLiteral("Again"));
+    QVERIFY(m_doc->addFixtureGroup(again, gone));
+    QCOMPARE(again->id(), gone);
+    QVERIFY(cm->bindingsOn(u, kP1mFader1).isEmpty());
+    QCOMPARE(bt->stripGroup(u, 0), FixtureGroup::invalidId());
+}
+
+/* Safety review F8, amended 2026-12-07: in Cues BANK pages nothing (the
+   strips are the group masters a person gave them); Shift + BANK steps the
    V-Pots' Encoder bank. */
 void SurfaceSim_Test::bankKeysPageAndShiftBankStepsTheVPots()
 {
@@ -4098,11 +4641,11 @@ void SurfaceSim_Test::bankKeysPageAndShiftBankStepsTheVPots()
     QVERIFY(p1m.tap(QStringLiteral("Bank right")));
     settle();
     QCOMPARE(enc->bank(), bank);
-    QCOMPARE(m_doc->controlMap()->transport()->bankOffset(u), 8);
+    QCOMPARE(m_doc->controlMap()->transport()->bankOffset(u), 0);
     QVERIFY(p1m.chord({ QStringLiteral("Latch"), QStringLiteral("Bank right") }));
     settle();
     QCOMPARE(enc->bank(), (bank + 1) % EncoderBank::bankCount());
-    QCOMPARE(m_doc->controlMap()->transport()->bankOffset(u), 8);
+    QCOMPARE(m_doc->controlMap()->transport()->bankOffset(u), 0);
 }
 
 /* Review minors: a key the board keeps can't be learned (and Learn says
@@ -4199,6 +4742,8 @@ void SurfaceSim_Test::aTouchInTheTimelineNeverDrivesTheGroupLevel()
     SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
     ControlMap *cm = m_doc->controlMap();
     BoardTransport *bt = cm->transport();
+    // Fader 1 group 1's master in Cues (given by a person).
+    QVERIFY(bt->assignStripGroup(u, 0, sortedGroups(m_doc).first()));
     FakeTimeline tl;
     tl.show = FakeTimeline::make(m_doc, 2);
     tl.show->tracks().first()->setIntensity(0.2);
@@ -4316,6 +4861,10 @@ void SurfaceSim_Test::theBoardRecordIsTheBoardsOwn()
     const quint32 u = plugP1m(m_doc, m_stub, 3);
     QVERIFY(u != UINT_MAX);
     ControlMap *cm = m_doc->controlMap();
+    // A strip the P1-M placed (as an older build's set-up did; it gives none now).
+    const ControlMap::Target level = ControlMap::job(ControlMap::GroupLevelTarget, sortedGroups(m_doc).first());
+    cm->setBinding(ControlMap::Binding(u, kP1mFader1, level));
+    cm->notePlaced(u, kP1mFader1, level);
     // Another board's record on the same universe (a hand-set entry).
     const quint32 other = 5000;
     cm->notePlaced(u, other, ControlMap::Target());
@@ -4324,9 +4873,9 @@ void SurfaceSim_Test::theBoardRecordIsTheBoardsOwn()
     QVERIFY(cm->isPlaced(u, kP1mFader1));     // the P1-M's entries stay for another board's undo
     QVERIFY(cm->removePlaced(u, QStringLiteral("iCON P1-M")) > 0);
     QVERIFY(!cm->isPlaced(u, kP1mFader1));
-    // A bank past the last group: clamped.
+    // A saved bank is never a page in Cues (the strips are the groups a person gave them).
     cm->setBoardBank(u, 40);
-    QCOMPARE(cm->transport()->bankOffset(u), 2);
+    QCOMPARE(cm->transport()->bankOffset(u), 0);
 }
 
 void SurfaceSim_Test::theMcuScribbleStripSaysTheNames()

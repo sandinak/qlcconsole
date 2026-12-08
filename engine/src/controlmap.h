@@ -1031,6 +1031,9 @@ public:
     /** The Shift key's channel on @a universe's board (its layout's), or
      *  invalid when it has none. */
     quint32 shiftChannelOf(quint32 universe) const;
+    /** Flash group @a groupId at full (on) or let go: a mixer board's MUTE
+     *  on a strip whose group master it is (BoardTransport, Cues). */
+    void setGroupFlash(quint32 groupId, bool on) { flashGroup(groupId, on); }
     /** Whether the Flash of group @a groupId is held now. */
     bool isFlashing(quint32 groupId) const { return m_flashHeld.contains(groupId); }
     /** The light pass, asked from outside (the Blind button toggled). */

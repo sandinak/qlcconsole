@@ -5059,6 +5059,18 @@ bool ControlMap::loadXML(QXmlStreamReader &root)
                 const quint32 id = a.value(KXMLID).toUInt(&okId);
                 if (a.hasAttribute(KXMLTarget) && stringToType(a.value(KXMLTarget).toString(), &type) && okId)
                     t = Target{ type, id };
+                /* A mixer board's strips (the P1-M's, the X-Touch's) were given
+                   the show's groups in order before 0.6.0; now a strip is a group
+                   master only by a person's choice (BoardTransport). The groups an
+                   older show has on its strips stay there as its own jobs (their
+                   bindings are kept), no longer the board's to page; a strip held
+                   empty is just free. */
+                const bool groupStrip = !t.isValid() || t.type == GroupLevelTarget || t.type == FlashGroupTarget;
+                if (groupStrip && SurfaceLayout::forProfile(a.value(KXMLBoardProfile).toString()).strips().count() > 0)
+                {
+                    root.skipCurrentElement();
+                    continue;
+                }
                 m_placed.insert(key(u, a.value(KXMLChannel).toUInt()), t);
                 m_placedBy.insert(key(u, a.value(KXMLChannel).toUInt()), a.value(KXMLBoardProfile).toString());
             }

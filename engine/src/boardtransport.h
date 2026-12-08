@@ -28,6 +28,7 @@
 
 #include "qlcengine_export.h"
 
+class QTimer;
 class Doc;
 class Show;
 class Track;
@@ -61,9 +62,25 @@ class SurfaceLayout;
  *    the Timeline's Cycle on / off and is lit while it is on, the jog
  *    scrubs (Shift: zooms).
  *
- * BANK and CHANNEL left / right page the strips by 8 and by 1, in both
- * modes; the page is said in the Board Log and on the chip, and a board
+ * BANK and CHANNEL left / right page the tracks by 8 and by 1 in the
+ * Timeline; the page is said in the Board Log and on the chip, and a board
  * with a Mackie scribble strip is written with the strips' names.
+ *
+ * Group masters (2026-12-07, Branson: "uniquely assigned, not just
+ * randomly"): in Cues a strip's fader is a group master only for the group
+ * a person gave it (a GroupLevel binding on the fader: the board's map, or
+ * SEL held + the strip's V-Pot turned through the groups and pushed, in
+ * Design). An unassigned strip does nothing: "--" on its scribble strip,
+ * its motor parked at 0. MUTE flashes the strip's group, SEL selects it.
+ *
+ * Run-mode keys (docs/design/XTOUCH_RUN_MODES.md): a layout's "modeKeys"
+ * (the X-Touch's MIDI = Cues, INPUTS = Timeline) pick a mode with one key
+ * (SHIFT + the key in Operate), lit while it is the mode. In the Timeline
+ * a board with "timecodeDisplay": "mcu" shows the playhead as time or bars
+ * and beats (SMPTE/BEATS flips it), NUDGE makes REW / FF step a beat (or a
+ * second), CLICK flashes its lamp on the beat, MARKER drops a marker.
+ * Shift + STOP stays the emergency stop and the master the Grand Master
+ * in every mode: neither is ever this object's.
  *
  * What it owns() in a mode, ControlMap and DeskRecord leave alone (their
  * lights included). GUI thread only.
@@ -71,6 +88,7 @@ class SurfaceLayout;
 class QLC_ENGINE_EXPORT BoardTransport final : public QObject
 {
     Q_OBJECT
+    friend class ShowManager_Test;     // the jog on a real running show
 
 public:
     explicit BoardTransport(Doc *doc, QObject *parent = nullptr);
@@ -96,6 +114,9 @@ public:
         /** The transport's Cycle (A-B repeat): on, and the toggle (as C). */
         std::function<bool()> cycleOn;
         std::function<void()> toggleCycle;
+        /** The playhead (ms), and moved to (NUDGE). */
+        std::function<quint32()> position;
+        std::function<void(quint32)> seek;
     };
     void setTimeline(const TimelineHandler &handler);
     /** The Timeline went away: every board in Timeline mode goes back to Cues, and says so. */
@@ -107,6 +128,34 @@ public:
      *  Timeline open. */
     bool timelineCycleOn() const;
     bool toggleTimelineCycle();
+
+    /** The group whose master strip @p strip of @p universe's board is
+     *  (a GroupLevel binding on its fader); FixtureGroup::invalidId(): none. */
+    quint32 stripGroup(quint32 universe, int strip) const;
+    /** Whether any strip of the board is a group master. */
+    bool hasGroupMasters(quint32 universe) const;
+    /** Strip @p strip's fader made group @p groupId's master (taken from any
+     *  other control that had it); invalidId(): the strip let go of. */
+    bool assignStripGroup(quint32 universe, int strip, quint32 groupId);
+    /** The strip being given a group on the board (SEL held + V-Pot), -1: none. */
+    int assigningStrip(quint32 universe) const;
+
+    /** The timecode display shows bars and beats (else time). */
+    bool showsBeats(quint32 universe) const;
+    bool nudgeOn(quint32 universe) const { return m_nudge.contains(universe); }
+    bool clickOn(quint32 universe) const { return m_click.contains(universe); }
+    /** SCRUB lit: the jog moves a frame a click (else it speeds up as it turns faster). */
+    bool fineJog(quint32 universe) const { return m_fineJog.contains(universe); }
+    /** The clock the jog's speed is read from (ms; the tests set it). */
+    void setClock(const std::function<qint64()> &clock) { m_clock = clock; }
+    /** The ten characters of a Mackie timecode display for @p ms of @p show:
+     *  "  1 1 1000" style (bars, beat, sixteenth, ticks) or time (hours,
+     *  minutes, seconds, frames at 30 per second). */
+    static QString timecodeText(Show *show, quint32 ms, bool beats);
+    /** The beat (from bar 1 beat 1) and beats in a bar at @p ms of @p show. */
+    static double beatAt(Show *show, quint32 ms, int *beatsPerBar = nullptr, double *beatMs = nullptr);
+    /** The display, the assignment letters and the click sent again. */
+    void refreshDisplay(quint32 universe);
 
     /** Whether @p universe's board has strips or transport keys. */
     bool isBoard(quint32 universe) const;
@@ -142,8 +191,12 @@ public:
     QList<quint32> groupIds() const;
 
     /** The Mackie Control scribble strip's message: @p names, 7 characters
-     *  each, on its top line (F0 00 00 66 14 12 00 ... F7). */
-    static QByteArray mcuStripText(const QStringList &names);
+     *  each, on its top line (F0 00 00 66 14 12 00 ... F7), or its lower
+     *  one (@p line 1: offset 38). */
+    static QByteArray mcuStripText(const QStringList &names, int line = 0);
+    /** A Mackie seven-segment character (the timecode and assignment
+     *  displays' CC value, 0-127; @p dot lights its point). */
+    static uchar mcuSegment(QChar c, bool dot = false);
 
     /** Every strip's lights, motors and names sent again (a page, a mode,
      *  the Timeline changing under it). */
@@ -158,6 +211,8 @@ public:
     void reset();
     /** How long STOP is held to stop a running Timeline in Operate (ms). */
     void setStopHoldMs(int ms) { m_stopHoldMs = ms; }
+    /** How long a running show's jog clicks are gathered into one seek (ms). */
+    void setJogWindowMs(int ms) { m_jogWindowMs = ms; }
     /** Whether a STOP held on @p universe is arming the Timeline's stop. */
     bool isStopArming(quint32 universe) const { return m_stopArmed.contains(universe); }
     /** "P1-M": for what is said about a board. */
@@ -174,6 +229,13 @@ signals:
     void said(const QString &text);
 
 private:
+    /** A fixture group deleted: the strips that were its master and flash
+     *  are left empty. */
+    void groupRemoved(quint32 groupId);
+    /** A board gone or patched again: what its held keys did is let go of. */
+    void letGoOfHeld(quint32 universe);
+    /** A running show's gathered jog clicks: one seek. */
+    void flushJog();
     SurfaceLayout layoutOf(quint32 universe) const;
     void send(quint32 universe, quint32 channel, uchar value);
     void note(quint32 universe, const QString &text);
@@ -183,8 +245,14 @@ private:
     void stripLights(quint32 universe);
     void stripNames(quint32 universe);
     void watchTracks();
-    /** Cues: the board's fader and mute jobs moved to the groups from @p first. */
-    void pageGroups(quint32 universe, int first);
+    bool pressModeKey(quint32 universe, const SurfaceLayout &l, quint32 channel);
+    /** SEL held + V-Pot / push on a strip (Cues, Design): true when taken. */
+    bool assignInput(quint32 universe, const SurfaceLayout &l, quint32 channel, uchar value);
+    void sendCached(quint32 universe, quint32 channel, uchar value);
+    /** The jog in the Timeline: the playhead by @p steps clicks (seek()). */
+    void jog(quint32 universe, const SurfaceLayout &l, int steps);
+    void updateDisplayTimer();
+    void displayTick();
     QString shortName(quint32 universe) const;
 
     Doc *m_doc;
@@ -196,6 +264,22 @@ private:
     QSet<quint64> m_touched;            ///< Timeline faders a hand is on
     QHash<quint64, int> m_sent;         ///< the last value sent to a control
     QHash<quint32, QByteArray> m_names;   ///< the scribble strip's last message
+    QHash<quint32, int> m_counter;      ///< 1 beats, 0 time: a board's own choice (else the show's)
+    QSet<quint32> m_nudge;
+    QSet<quint32> m_click;
+    QSet<quint32> m_fineJog;
+    QHash<quint32, qint64> m_lastJog;
+    QHash<quint32, int> m_jogSpeed;     ///< the last click's speed (x1-x8): a burst keeps it
+    QHash<quint32, qint64> m_jogTo;     ///< a running show's gathered jog: where it goes
+    QTimer *m_jogTimer = nullptr;
+    int m_jogWindowMs = 90;
+    std::function<qint64()> m_clock;
+    QSet<quint64> m_selHeld;            ///< SEL keys held (universe, strip)
+    /** A strip being given a group: universe -> (strip, the candidate's
+     *  place in groupIds(), -1 none) */
+    QHash<quint32, QPair<int, int>> m_assign;
+    QHash<quint64, quint32> m_flashing;  ///< a MUTE held: the group it flashes
+    QTimer *m_displayTimer = nullptr;
     bool m_refreshQueued = false;
     /** the context of the tracks' connections: one set at a time */
     QObject *m_trackWatch = nullptr;

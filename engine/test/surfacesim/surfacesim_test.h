@@ -188,7 +188,12 @@ private slots:
     void theIconP1mIsDrawnWithEightFadersAndItsRightHandSection();
     void everyP1mBindingIsAKeyTheBoardHas();
     void theIconP1mGrandMasterIsFader8OnlyWhileMasterIsLit();
-    void theIconP1mBanksByEightAndNeverBanksTheMaster();
+    /** 2026-12-07 ("uniquely assigned, not just randomly"): a strip is a
+     *  group master only when a person gives it one; set up, none is; the
+     *  chip and the map's header say so, an empty strip's motor is parked
+     *  at 0, BANK does not page groups, a group is on one strip at most and
+     *  the master is the desk's always. */
+    void theIconP1mStripsAreGroupMastersOnlyWhenGiven();
     void theIconP1mSetsItselfUpAndItsMotorsFollow();
     /** ... over a show that has its own job on fader 1 and its own Encoder
      *  bank: both left, and left by Undo. */
@@ -201,6 +206,32 @@ private slots:
     void theXTouchIsDrawnWithNineFadersAtItsPublishedSize();
     void theXTouchSetsItselfUpAndItsMotorsFollow();
     void theXTouchsMasterFaderPicksUpAndItsShiftLights();
+    /** X-Touch run modes (docs/design/XTOUCH_RUN_MODES.md): MIDI picks Cues,
+     *  INPUTS the Timeline, the mode's key lit and the other dark, the
+     *  assignment display says CU / TL; in Operate it takes SHIFT; with no
+     *  Timeline open INPUTS is refused and MIDI stays lit. */
+    void theXTouchsModeKeysPickTheRunModeAndLightIt();
+    /** Timeline mode is a DAW's transport: PLAY plays the Timeline (never
+     *  GO; in Cues it is GO), a lone STOP stops it (no emergency stop),
+     *  CYCLE loops, MARKER marks, NUDGE makes FF step a beat, the display
+     *  counts bars and beats or shows the time (SMPTE/BEATS, lamps), CLICK
+     *  flashes on the beat; back in Cues the display goes dark. */
+    void theXTouchsTimelineTransportIsADawsAndCounts();
+    /** The jog in the Timeline moves the playhead (seek(), the app's own),
+     *  a tenth of a second a click, faster the faster it turns (a burst of
+     *  clicks held up behind the GUI keeps the hand's speed); SCRUB lit: a
+     *  frame a click; SHIFT: zoom; the display follows; playing in Design
+     *  the clicks are gathered into one seek; running in Operate or under
+     *  timecode it does not move. */
+    void theXTouchsJogMovesThePlayhead();
+    /** Shift + STOP is the emergency stop in every mode, Design and Operate,
+     *  with a MUTE's flash held and a strip's group half picked (the flash
+     *  and its lamp go); a lone STOP never is. */
+    void theXTouchsShiftStopIsTheStopInEveryMode_data();
+    void theXTouchsShiftStopIsTheStopInEveryMode();
+    /** The board unplugged with MUTE and SEL held: the flash is let go of,
+     *  the half-made pick dropped; the app changing mode drops a pick too. */
+    void unpluggingTheXTouchLetsGoOfWhatItHeld();
     /** The P1-M's strips and transport (BoardTransport): BANK and CHANNEL
      *  page the groups (their jobs move) and the tracks, said on the chip
      *  and in the Board Log; SEL selects a group in Cues, lit; TRACK
@@ -223,10 +254,18 @@ private slots:
     void theP1mTimelineModeEndsWithItsTimeline();
     /** F4: a stuck touch lets the motor go; a touch-off always reaches the map. */
     void aStuckTouchLetsTheMotorGo();
-    /** F5, F6: paging moves only what the board placed; saved and loaded;
-     *  Undo takes it all off. */
-    void pagingMovesOnlyWhatTheBoardPlaced();
-    /** F8: BANK pages, Shift + BANK steps the V-Pots' banks. */
+    /** An older show whose strips the board gave its groups (BoardJob,
+     *  BoardBank): loaded, the groups stay on their strips as the show's
+     *  own jobs, no longer the board's to page or to Undo. */
+    void anOldShowsStripGroupsStayAsItsOwnJobs();
+    /** On the board itself (Design): SEL held + its V-Pot turned picks a
+     *  group (the scribble strip shows it), the push gives it; SEL let go
+     *  first changes nothing; in Operate the V-Pot is the Encoder bank's. */
+    void selAndVPotGiveAStripItsGroupMaster();
+    /** A group deleted: its strip goes empty ("--", motor at 0); a job a
+     *  person gave the group off the strips stays. */
+    void deletingAGroupEmptiesItsStrip();
+    /** F8, amended 2026-12-07: in Cues BANK pages nothing (said); Shift + BANK steps the V-Pots' banks. */
     void bankKeysPageAndShiftBankStepsTheVPots();
     /** Minors: an owned key's Learn says why; the lights come back after a lamp test. */
     void theP1msOwnKeysSayWhyAndAreRelit();
@@ -240,7 +279,7 @@ private slots:
     void theP1mHoldsStopToStopARunningTimeline();
     /** Re-review 4: F6 Blackout held in Operate. */
     void theP1msF6BlackoutIsHeldInOperate();
-    /** Re-review 2, 3: the placed record is the board's own; the bank clamped. */
+    /** Re-review 2, 3: the placed record is the board's own; Cues never pages. */
     void theBoardRecordIsTheBoardsOwn();
     /** The Mackie Control scribble strip's message: 8 cells of 7 characters. */
     void theMcuScribbleStripSaysTheNames();
