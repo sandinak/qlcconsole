@@ -2291,6 +2291,11 @@ is never set up by itself. The notice asks *USB2.0-MIDI Port 1: is this a
 MaizeDMX Playback Controller?* with **Use It**; one click sets it up and
 this computer remembers the answer.
 
+A MIDI input that no profile claims (a board qlcconsole does not know by name) is a row of
+**Boards** too, *Connected, Not Set Up*: its **Layout** box says *Pick a profile…*, and **Set Up** patches it
+with the profile you pick (this computer remembers the answer). **Never for This Board** works on it. A port that
+is part of a board that is set up (*X-Touch EXT*, *APC64 Notes*) is not a row.
+
 **Connections ▸ Devices ▸ Control surfaces** lists every MIDI input device plugged
 in, patched or not (the devices stay there; what a board does is in **Control ▸ Control Surfaces…**): the boards set up, each with its universe, profile,
 feedback line and init; a known board not set up yet (*APC64 DAW (APC64):

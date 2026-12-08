@@ -264,15 +264,32 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
     // Known boards plugged in that no universe has yet.
     for (const ControlSurfacesPanel::FreeDevice &d : ControlSurfacesPanel::freeDevices(doc))
     {
-        if (d.pad || d.profile.isEmpty())
+        if (d.pad)
             continue;
         Board b;
         b.plugged = true;
         b.device = d.name;
         b.plugin = d.plugin != nullptr ? d.plugin->name() : QString();
-        b.name = shortNameOf(d.profile, d.name);
+        b.name = d.profile.isEmpty() ? d.name : shortNameOf(d.profile, d.name);
         b.declined = SurfaceAutoPatch::isDeclined(d.name);
         layoutsOf(b);
+        if (d.profile.isEmpty())
+        {
+            /* A name no profile claims ("X-Touch INT" before it had a Match):
+               listed as Connections lists it, and Set Up asks which profile
+               it is: the one it may be first, then every MIDI profile. */
+            b.unknown = true;
+            b.layouts.clear();
+            if (!d.maybe.isEmpty())
+                b.layouts << d.maybe;
+            else
+                b.layouts << QString();     // "Pick a profile…": Set Up waits for a pick
+            for (const QString &pn : iom->profileNames())
+                if (QLCInputProfile *p = iom->profile(pn))
+                    if (p->type() == QLCInputProfile::MIDI && !b.layouts.contains(pn))
+                        b.layouts << pn;
+            b.defaultLayout = d.maybe;
+        }
         b.status = b.declined ? tr("Connected, Never Set Up by Itself") : tr("Connected, Not Set Up");
         b.state = tr("Not Set Up");
         out << b;
@@ -822,14 +839,23 @@ void ControlSurfaceBoards::refresh()
         r.layout->setSizeAdjustPolicy(QComboBox::AdjustToContents);     // "(Default)" is never cut off
         for (const QString &l : b.layouts)
         {
-            r.layout->addItem(l == b.defaultLayout ? tr("%1 (Default)").arg(l) : l, l);
+            r.layout->addItem(l.isEmpty() ? tr("Pick a profile…")
+                              : (l == b.defaultLayout ? tr("%1 (Default)").arg(l) : l), l);
             if (l == (b.current.isEmpty() ? b.defaultLayout : b.current))
                 r.layout->setCurrentIndex(r.layout->count() - 1);
         }
         r.layout->setEnabled(!b.layouts.isEmpty());
         r.setUp = new QPushButton(tr("Set Up"), r.page);
         r.setUp->setObjectName(QStringLiteral("controlSurfaceBoardSetUp"));
-        r.setUp->setEnabled(b.plugged && !b.layouts.isEmpty());
+        r.setUp->setEnabled(b.plugged && !b.layouts.isEmpty()
+                            && !(b.unknown && r.layout->currentData().toString().isEmpty()));
+        if (b.unknown)
+        {
+            QPushButton *setUp = r.setUp;
+            connect(r.layout, QOverload<int>::of(&QComboBox::currentIndexChanged), setUp, [setUp, layout = r.layout]() {
+                setUp->setEnabled(!layout->currentData().toString().isEmpty());
+            });
+        }
         r.setUp->setToolTip(!b.plugged ? tr("Plug it in to set it up.")
                             : b.universe == UINT_MAX ? tr("Patch it with the layout picked.")
                                                      : tr("Give it the layout picked (or send its set-up to the board again)."));
@@ -1017,7 +1043,14 @@ void ControlSurfaceBoards::setUpRow(int row)
     if (r.board.universe == UINT_MAX)
     {
         QLCIOPlugin *plugin = m_doc->ioPluginCache() != nullptr ? m_doc->ioPluginCache()->plugin(r.board.plugin) : nullptr;
-        ap->setUp(plugin, r.board.device, picked);
+        if (r.board.unknown)
+        {
+            if (picked.isEmpty())
+                return;
+            ap->useAs(plugin, r.board.device, picked);     // and this computer remembers the answer
+        }
+        else
+            ap->setUp(plugin, r.board.device, picked);
     }
     else if (picked != r.board.current)
         ap->setProfile(r.board.universe, picked);
