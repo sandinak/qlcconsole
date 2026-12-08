@@ -1310,7 +1310,13 @@ void BoardTransport::jog(quint32 universe, const SurfaceLayout &l, int steps)
     }
     const double stepMs = fine ? 1000.0 / 30.0 : 100.0;     // a frame, or a tenth of a second
     const qint64 delta = qint64(qRound(double(steps) * stepMs * speed));
-    if (playing)
+    /* A show just restarted by a gathered seek is not running again until
+       the master timer's next tick: a click in that gap belongs to the spin,
+       not to a stopped Timeline (moved alone, the restarted show's time
+       would put the playhead back over it). */
+    const qint64 sinceSeek = QDateTime::currentMSecsSinceEpoch() - m_jogSeekAt;
+    const bool restarting = !m_jogTo.isEmpty() || (m_jogLastTo >= 0 && sinceSeek >= 0 && sinceSeek < 250);
+    if (playing || restarting)
     {
         /* A running show is restarted at the new place (ShowManager::
            boardSeek): a spin's clicks are gathered and it is moved once a
@@ -1321,9 +1327,8 @@ void BoardTransport::jog(quint32 universe, const SurfaceLayout &l, int steps)
            old place (the restarted show's time arrives queued behind the
            stopped one's): a window opened within a second of the last seek
            counts from where that seek put it, plus what has played since. */
-        const qint64 since = QDateTime::currentMSecsSinceEpoch() - m_jogSeekAt;
-        if (!m_jogTo.contains(universe) && m_jogLastTo >= 0 && since >= 0 && since < 1000)
-            from = qMax(from, m_jogLastTo + since);
+        if (!m_jogTo.contains(universe) && m_jogLastTo >= 0 && sinceSeek >= 0 && sinceSeek < 1000)
+            from = qMax(from, m_jogLastTo + (playing ? sinceSeek : 0));
         m_jogTo.insert(universe, qMax(qint64(0), from + delta));
         if (m_jogTimer == nullptr)
         {
