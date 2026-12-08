@@ -1249,6 +1249,16 @@ void ShowManager_Test::theChoicesFitTheBarAt1024()
         QVERIFY2(tb->rect().contains(QRect(w->mapTo(tb, QPoint(0, 0)), w->size())), qPrintable(w->objectName()));
     }
     QVERIFY(m_manager->m_showsButton->text().startsWith(QStringLiteral("04.02")));
+    // Whole words: no menu button squeezed under its own width (Qt would cut
+    // "Count-in: Off" to "Count-... Off"), and the clock clear of To Start.
+    for (ComboMenuButton *b : m_manager->findChildren<ComboMenuButton *>())
+        if (b->isVisible())
+            QVERIFY2(b->width() >= b->sizeHint().width(),
+                     qPrintable(QStringLiteral("%1 is %2 wide, needs %3").arg(b->objectName())
+                                    .arg(b->width()).arg(b->sizeHint().width())));
+    QVERIFY(!m_manager->m_timeLabel->geometry().intersects(m_manager->m_goStartButton->geometry()));
+    QVERIFY(m_manager->m_timeLabel->width()
+            >= m_manager->m_timeLabel->fontMetrics().horizontalAdvance(m_manager->m_timeLabel->text()));
     m_manager->hide();
 }
 
