@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <cmath>
 #include <tuple>
+#include <QDateTime>
 #include <QTimer>
 
 #include "boardtransport.h"
@@ -72,6 +73,8 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
             m_names.remove(u);
             m_counter.remove(u);
             m_nudge.remove(u);
+            m_fineJog.remove(u);
+            m_lastJog.remove(u);
             m_click.remove(u);
             m_assign.remove(u);
             for (const quint64 k : m_selHeld.values())
@@ -117,6 +120,8 @@ void BoardTransport::reset()
     m_names.clear();
     m_counter.clear();
     m_nudge.clear();
+    m_fineJog.clear();
+    m_lastJog.clear();
     m_click.clear();
     m_assign.clear();
     m_selHeld.clear();
@@ -417,6 +422,8 @@ QString BoardTransport::jobWords(quint32 universe, quint32 channel, Mode in, boo
         return say(tr("Mark ▶"), tr("Next marker"));
     if (is("record") || is("marker"))
         return say(tr("+ Mark"), tr("Marker here"));
+    if (is("scrub"))
+        return say(tr("Fine"), tr("SCRUB: the jog a frame a click (else faster as it turns faster)"));
     if (is("nudge"))
         return say(tr("Nudge"), tr("Nudge: REW / FF step a beat (a second in SMPTE)"));
     if (is("click"))
@@ -475,7 +482,7 @@ bool BoardTransport::owns(quint32 universe, quint32 channel) const
        chordInput()): a no here is what gives PLAY to the desk. */
     if (channel == l.transportKey(QStringLiteral("play")))
         return !(m_doc->outputRuleKeeper() != nullptr && m_doc->outputRuleKeeper()->emergencyStopped());
-    for (const char *k : { "rewind", "ff", "record", "cycle", "jog", "marker", "nudge", "click", "timecode" })
+    for (const char *k : { "rewind", "ff", "record", "cycle", "jog", "marker", "nudge", "click", "timecode", "scrub" })
         if (l.transportKey(QLatin1String(k)) == channel)
             return true;
     return false;
@@ -635,6 +642,8 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
                 if (m_timeline.zoom)
                     m_timeline.zoom(steps);
             }
+            else if (m_timeline.position && m_timeline.seek)
+                jog(universe, l, steps);
             else if (m_timeline.scrub)
                 m_timeline.scrub(steps);
             return;
@@ -1007,6 +1016,13 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
         m_timeline.jumpMarker(-1);
     else if (is("ff") && m_timeline.jumpMarker)
         m_timeline.jumpMarker(1);
+    else if (is("scrub"))
+    {
+        if (!m_fineJog.remove(universe))
+            m_fineJog.insert(universe);
+        emit said(m_fineJog.contains(universe) ? tr("%1: SCRUB lit: the jog moves a frame a click.").arg(l.shortName())
+                                               : tr("%1: SCRUB dark: the jog moves faster the faster it turns.").arg(l.shortName()));
+    }
     else if (is("nudge"))
     {
         if (!m_nudge.remove(universe))
@@ -1160,8 +1176,44 @@ void BoardTransport::stripLights(quint32 universe)
     send(universe, l.transportKey(QStringLiteral("play")), playing ? 255 : 0);
     send(universe, l.transportKey(QStringLiteral("cycle")), timelineCycleOn() ? 255 : 0);
     send(universe, l.transportKey(QStringLiteral("nudge")), m_nudge.contains(universe) ? 255 : 0);
+    send(universe, l.transportKey(QStringLiteral("scrub")), m_fineJog.contains(universe) ? 255 : 0);
     if (!m_click.contains(universe))
         send(universe, l.transportKey(QStringLiteral("click")), 0);
+}
+
+void BoardTransport::jog(quint32 universe, const SurfaceLayout &l, int steps)
+{
+    if (!hasTimeline())
+        return;
+    // A show slaved to timecode is never moved from a board.
+    if (m_timeline.followsTimecode && m_timeline.followsTimecode())
+    {
+        emit said(tr("%1: the Timeline follows timecode: it is not moved from here.").arg(l.shortName()));
+        return;
+    }
+    /* Running in Operate: the playhead is not moved under the show by a
+       brush of the wheel (as REW / FF take SHIFT there). In Design the jog
+       moves a running Timeline's playhead and it plays on from there, as a
+       DAW's does. */
+    const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
+    if (playing && m_doc->mode() == Doc::Operate)
+    {
+        emit said(tr("%1: the Timeline is running: pause it (%2 + PLAY) to move it with the jog.")
+                      .arg(l.shortName(), shiftFace(l)));
+        return;
+    }
+    // The faster it turns the further a click goes (clicks closer than 30, 60, 120 ms: x8, x4, x2).
+    const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+    const qint64 gap = m_lastJog.contains(universe) ? now - m_lastJog.value(universe) : 1000;
+    m_lastJog.insert(universe, now);
+    const bool fine = m_fineJog.contains(universe);
+    const int speed = fine ? 1 : (gap < 30 ? 8 : gap < 60 ? 4 : gap < 120 ? 2 : 1);
+    const double stepMs = fine ? 1000.0 / 30.0 : 100.0;     // a frame, or a tenth of a second
+    const qint64 at = qint64(m_timeline.position());
+    const qint64 to = qMax(qint64(0), at + qint64(qRound(double(steps) * stepMs * speed)));
+    if (to != at)
+        m_timeline.seek(quint32(to));
+    refreshDisplay(universe);
 }
 
 void BoardTransport::sendCached(quint32 universe, quint32 channel, uchar value)

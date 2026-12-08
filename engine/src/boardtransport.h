@@ -143,6 +143,10 @@ public:
     bool showsBeats(quint32 universe) const;
     bool nudgeOn(quint32 universe) const { return m_nudge.contains(universe); }
     bool clickOn(quint32 universe) const { return m_click.contains(universe); }
+    /** SCRUB lit: the jog moves a frame a click (else it speeds up as it turns faster). */
+    bool fineJog(quint32 universe) const { return m_fineJog.contains(universe); }
+    /** The clock the jog's speed is read from (ms; the tests set it). */
+    void setClock(const std::function<qint64()> &clock) { m_clock = clock; }
     /** The ten characters of a Mackie timecode display for @p ms of @p show:
      *  "  1 1 1000" style (bars, beat, sixteenth, ticks) or time (hours,
      *  minutes, seconds, frames at 30 per second). */
@@ -235,6 +239,8 @@ private:
     /** SEL held + V-Pot / push on a strip (Cues, Design): true when taken. */
     bool assignInput(quint32 universe, const SurfaceLayout &l, quint32 channel, uchar value);
     void sendCached(quint32 universe, quint32 channel, uchar value);
+    /** The jog in the Timeline: the playhead by @p steps clicks (seek()). */
+    void jog(quint32 universe, const SurfaceLayout &l, int steps);
     void updateDisplayTimer();
     void displayTick();
     QString shortName(quint32 universe) const;
@@ -251,6 +257,9 @@ private:
     QHash<quint32, int> m_counter;      ///< 1 beats, 0 time: a board's own choice (else the show's)
     QSet<quint32> m_nudge;
     QSet<quint32> m_click;
+    QSet<quint32> m_fineJog;
+    QHash<quint32, qint64> m_lastJog;
+    std::function<qint64()> m_clock;
     QSet<quint64> m_selHeld;            ///< SEL keys held (universe, strip)
     /** A strip being given a group: universe -> (strip, the candidate's
      *  place in groupIds(), -1 none) */

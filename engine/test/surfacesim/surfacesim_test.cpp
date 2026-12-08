@@ -4222,6 +4222,93 @@ void SurfaceSim_Test::theXTouchsTimelineTransportIsADawsAndCounts()
     QVERIFY(!bt->owns(u, quint32(128 + kXtMarker)));
 }
 
+void SurfaceSim_Test::theXTouchsJogMovesThePlayhead()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    QSignalSpy said(bt, &BoardTransport::said);
+    FakeTimeline tl;
+    tl.show = FakeTimeline::make(m_doc, 2);     // plain Time: the display shows the time
+    quint32 position = 1000;
+    int zoomed = 0;
+    bool follows = false;
+    BoardTransport::TimelineHandler h = tl.handler();
+    h.position = [&position]() { return position; };
+    h.seek = [&position](quint32 ms) { position = ms; };
+    h.zoom = [&zoomed](int z) { zoomed += z; };
+    h.followsTimecode = [&follows]() { return follows; };
+    bt->setTimeline(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });
+    qint64 now = 100000;
+    bt->setClock([&now]() { return now; });
+    const int jogCc = 60, scrubNote = 101;
+    QVERIFY(xtKey(xt, kXtInputs));
+    QCOMPARE(bt->mode(u), BoardTransport::Timeline);
+
+    // Turned slowly: a tenth of a second a click (CC 60: 1 clockwise, 65 one counter-clockwise).
+    for (int i = 0; i < 3; ++i)
+    {
+        now += 500;
+        QVERIFY(xt.cc(1, jogCc, 1));
+    }
+    QCOMPARE(position, 1300u);
+    // The display follows at once: 1.3 s is frame 9 of second 1.
+    QCOMPARE(BoardTransport::timecodeText(tl.show, position, false), QStringLiteral("  00001  9"));
+    QCOMPARE(xt.lamp(64u), int(BoardTransport::mcuSegment(QLatin1Char('9'))));
+    QCOMPARE(xt.lamp(67u), int(BoardTransport::mcuSegment(QLatin1Char('1'), true)));
+    now += 500;
+    QVERIFY(xt.cc(1, jogCc, 65));
+    QCOMPARE(position, 1200u);
+    // Turned fast (clicks 10 ms apart): eight times as far.
+    now += 500;
+    QVERIFY(xt.cc(1, jogCc, 1));
+    QCOMPARE(position, 1300u);
+    now += 10;
+    QVERIFY(xt.cc(1, jogCc, 1));
+    QCOMPARE(position, 2100u);
+    // SCRUB lit: a frame a click, however fast.
+    QVERIFY(xtKey(xt, scrubNote));
+    QVERIFY(bt->fineJog(u));
+    QCOMPARE(xt.lamp(quint32(128 + scrubNote)), 127);
+    now += 10;
+    QVERIFY(xt.cc(1, jogCc, 1));
+    QCOMPARE(position, 2133u);
+    QVERIFY(xtKey(xt, scrubNote));
+    QVERIFY(!bt->fineJog(u));
+    // Never before the start.
+    now += 500;
+    QVERIFY(xt.cc(1, jogCc, 64 + 60));
+    QCOMPARE(position, 0u);
+    // SHIFT + jog zooms; the playhead stays.
+    QVERIFY(xt.noteOn(1, kXtShift, 127));
+    QVERIFY(xt.cc(1, jogCc, 2));
+    QVERIFY(xt.noteOn(1, kXtShift, 0));
+    QCOMPARE(zoomed, 2);
+    QCOMPARE(position, 0u);
+    // Playing in Design: the playhead moves and it plays on (a DAW's jog).
+    tl.playing = true;
+    now += 500;
+    QVERIFY(xt.cc(1, jogCc, 5));
+    QCOMPARE(position, 500u);
+    QVERIFY(tl.playing);
+    // Playing in Operate: not moved, said.
+    m_doc->setMode(Doc::Operate);
+    now += 500;
+    QVERIFY(xt.cc(1, jogCc, 5));
+    QCOMPARE(position, 500u);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("running")), qPrintable(lastSaid(said)));
+    m_doc->setMode(Doc::Design);
+    // Following timecode: never moved from the board.
+    tl.playing = false;
+    follows = true;
+    now += 500;
+    QVERIFY(xt.cc(1, jogCc, 5));
+    QCOMPARE(position, 500u);
+    QVERIFY(lastSaid(said).contains(QStringLiteral("timecode")));
+}
+
 void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode_data()
 {
     QTest::addColumn<bool>("timeline");

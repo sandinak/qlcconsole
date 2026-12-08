@@ -1578,7 +1578,11 @@ rings stay dark). What differs:
   shows the time). **CYCLE** turns the Timeline's Cycle on and off and is
   lit while on. **MARKER** (or **REC**) drops a marker at the playhead, in
   Design. **CLICK** flashes its own lamp on every beat (there is no audio
-  click). The jog scrubs, **SHIFT +** jog zooms.
+  click). **The jog moves the playhead** (the video viewer and the display
+  follow): a tenth of a second a click, further the faster you turn it;
+  with **SCRUB** lit, one frame a click. Playing, it moves the playhead and
+  the Timeline plays on from there (in Design; in Operate pause first).
+  **SHIFT +** jog zooms.
 - **The display counts.** In the Timeline the timecode display shows the
   playhead: bars, beat, sixteenth and ticks (**BEATS** lit) when the show
   has a tempo (a song's, or a 4/4, 3/4 or 2/4 time division), else hours,

@@ -218,6 +218,11 @@ private slots:
      *  flashes on the beat; back in Cues the display goes dark. */
     void theXTouchsTimelineTransportIsADawsAndCounts();
     /** Shift + STOP is the emergency stop in every mode; a lone STOP never is. */
+    /** The jog in the Timeline moves the playhead (seek(), the app's own),
+     *  a tenth of a second a click, faster the faster it turns; SCRUB lit:
+     *  a frame a click; SHIFT: zoom; the display follows; running in
+     *  Operate or under timecode it does not move. */
+    void theXTouchsJogMovesThePlayhead();
     void theXTouchsShiftStopIsTheStopInEveryMode_data();
     void theXTouchsShiftStopIsTheStopInEveryMode();
     /** The P1-M's strips and transport (BoardTransport): BANK and CHANNEL

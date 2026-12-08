@@ -140,7 +140,22 @@ board map starts with no group masters.
 | MARKER, REC | a marker at the playhead | refused: Design only |
 | CLICK (lamp) | the lamp flashes on each beat (visual: no audio engine) | -- |
 | SMPTE/BEATS | the display: HHH.MM.SS.FF or BAR.BT.16.TCK; SMPTE / BEATS lamps | -- |
-| jog | scrub (stopped or paused); Shift: zoom | -- |
+| jog | moves the playhead (the app's own seek: the video viewer and the display follow); a tenth of a second a click, x2 / x4 / x8 as it turns faster; Shift: zoom | refused, said: pause first |
+| SCRUB (lamp) | fine jog: a frame a click, no speed-up | -- |
+
+**The jog** (his 21:xx ask, a must for phase 1). Stopped or paused it
+seeks the playhead through `TimelineHandler::seek` (`ShowManager::boardSeek`,
+the same call the app's own marker jumps and keys use, so the video viewer
+and the timecode display follow). Playing **in Design** it moves the
+playhead and the Timeline plays on from there, as Logic's and Cubase's jog
+does while playing; **in Operate** with the Timeline running it does not
+move it (said), as REW / FF there take SHIFT. Speed follows the hand:
+clicks under 120 / 60 / 30 ms apart go two, four, eight times as far.
+**SCRUB** lit makes it fine: one frame a click. Under the jog a *Stop
+Here* marker (feat/060-timeline-menus) does nothing special; under PLAY it
+pauses as on the app side, because the board's PLAY is the app's own
+play. REW / FF are `jumpMarker(±1)`, the same call as the app's ⌥← / ⌥→.
+A show following live timecode is never moved from the board.
 
 **The counts.** BEATS reads the song under the playhead
 (`Show::songTempoAt`, its own beats per bar), else the show's time division

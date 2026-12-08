@@ -15,7 +15,7 @@
   "pages": [],
   "encoderBank": "xtouch",
   "strips": {"faders": [513, 4609, 8705, 12801, 16897, 20993, 25089, 29185], "sel": [152, 153, 154, 155, 156, 157, 158, 159], "mute": [144, 145, 146, 147, 148, 149, 150, 151], "solo": [136, 137, 138, 139, 140, 141, 142, 143], "rec": [128, 129, 130, 131, 132, 133, 134, 135], "vpots": [16, 17, 18, 19, 20, 21, 22, 23], "vpush": [160, 161, 162, 163, 164, 165, 166, 167], "display": "mcu"},
-  "transport": {"mode": 168, "play": 222, "stop": 221, "rewind": 219, "ff": 220, "record": 223, "cycle": 214, "marker": 212, "nudge": 213, "click": 217, "timecode": 181, "jog": 60, "bankLeft": 174, "bankRight": 175, "channelLeft": 176, "channelRight": 177},
+  "transport": {"mode": 168, "play": 222, "stop": 221, "rewind": 219, "ff": 220, "record": 223, "cycle": 214, "marker": 212, "nudge": 213, "click": 217, "timecode": 181, "scrub": 229, "jog": 60, "bankLeft": 174, "bankRight": 175, "channelLeft": 176, "channelRight": 177},
   "modeKeys": {"190": "cues", "191": "timeline"},
   "timecodeDisplay": "mcu",
   "published": {"source": "Behringer X-TOUCH specifications (retailer data sheets: 100 x 452 x 301 mm, H x W x D, 4.3 kg; 9 touch-sensitive 100 mm motor faders, 8 rotary encoders with LED rings, 8 LCD scribble strips). Top face taken as 452 x 301 mm; positions of the keys not yet measured on the unit", "widthMm": 452, "heightMm": 301, "counts": {"fader": 9, "encoder": 9}},
