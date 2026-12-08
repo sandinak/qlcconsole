@@ -795,6 +795,14 @@ void MultiTrackView::stopPlayhead()
         m_playheadTimer->stop();
 }
 
+void MultiTrackView::locatePlayhead(quint32 timePos)
+{
+    m_playheadTarget = timePos;
+    m_playheadDisplay = timePos;
+    m_playheadIdleFrames = 0;
+    moveCursor(timePos);
+}
+
 void MultiTrackView::slotAnimatePlayhead()
 {
     double diff = double(m_playheadTarget) - m_playheadDisplay;

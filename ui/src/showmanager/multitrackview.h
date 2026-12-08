@@ -260,6 +260,10 @@ public:
 
     /** Stop the smooth playhead animator (on playback stop). */
     void stopPlayhead();
+    /** A locate (a board's seek, a marker jump): the playhead there at once,
+     *  the animator's target and its eased place with it, so the next frame
+     *  does not ease it back toward where the show was. */
+    void locatePlayhead(quint32 timePos);
 
     /** Reset cursor to initial position */
     void rewindCursor();
