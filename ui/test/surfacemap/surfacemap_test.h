@@ -215,8 +215,14 @@ private slots:
     void theBoardsTabPicksABoardAndShowsItsMap();
     /** Opened with no board, then one plugged in: its map and jobs show at once, not at the next opening. */
     void theBoardsTabShowsTheFirstBoardPluggedIn();
-    /** A board the show has and this computer does not (his bench, build 5765): its row, the What's configured line, Patch It…. */
+    /** A board the show has and this computer does not (his bench, build 5765): its row, said calmly, its patch and jobs, Patch It…. */
     void theBoardsTabListsEveryBoardTheShowHas();
+    /** 2026-12-07 ("the format shows the same board twice"): one tree, by section, each board once, no table. */
+    void theBoardsTabListsEachBoardOnceBySection();
+    /** His show: universes 2 and 79 on one port are one row, with a warning and Unpatch Universe 2 (undoable). */
+    void theBoardsTabFoldsTwoUniversesOnOnePort();
+    /** The same, plugged in: Unpatch takes the live patch off; Undo (and Edit ▸ Undo) puts it back. */
+    void theBoardsTabUnpatchesASharedLivePort();
     /** The footer's "not connected" line opens the window on that board's row. */
     void theNotConnectedWarningOpensItsBoard();
     /** Triggers and Jobs and Board Options are tabs of Control ▸ Control Surfaces…; Connections keeps a pointer and the device rows. */
