@@ -41,6 +41,7 @@
 #include "qlcui_export.h"
 
 class QComboBox;
+class ComboMenuButton;
 class QHBoxLayout;
 class QVBoxLayout;
 class QXmlStreamWriter;
@@ -351,7 +352,6 @@ private:
     QAction *m_transportMtcAction;
     QAction *m_lengthAction = nullptr;  //!< the transport sits before it on the clock's row
     QAction *m_editAction = nullptr;
-    QLabel *m_timeDivisionLabel = nullptr;
     /** The transport on the clock's row, compacted step by step as the row
      *  narrows (applyTransportCompaction()), then the lower-use controls
      *  fold into its ⋯ (applyTransportOverflow()). Never a second row. */
@@ -369,7 +369,10 @@ private:
     int m_transportFitWidth = -1;
     Qt::ToolButtonStyle m_baseToolStyle = Qt::ToolButtonTextUnderIcon;
     QToolButton *m_followMtcButton; //!< authoritative Timer/MTC toggle for this show (m_followMtcAction)
+    /** The shows, the model of m_showsButton (hidden) */
     QComboBox *m_showsCombo;
+    /** Which show the timeline is on: its name, the shows in its menu */
+    ComboMenuButton *m_showsButton = nullptr;
     QLabel *m_timeLabel;
     /** The timeline's status line: what a drop did, or why it didn't. */
     QLabel *m_statusLabel = nullptr;
@@ -411,7 +414,8 @@ private:
     QAction *m_snapGridAction;
     QAction *m_stopAction;
     QAction *m_playAction;
-    QComboBox *m_timeDivisionCombo;
+    QComboBox *m_timeDivisionCombo;     //!< the model of m_timeDivisionButton (hidden)
+    ComboMenuButton *m_timeDivisionButton = nullptr;
     QSpinBox *m_bpmField;
 
     /*********************************************************************
@@ -452,8 +456,10 @@ private:
     quint32 nextBeatAt(quint32 ms) const;
     /** Find the tempo of the audio items just placed for @p functions */
     void detectSongTempos(const QList<quint32> &functions);
-    /** The snap menu on the transport bar: Bar, Beat, 1/2, 1/4, Off */
+    /** The snap menu on the transport bar: Bar, Beat, 1/2, 1/4, Off
+     *  (the button; the combo is its hidden model) */
     QComboBox *m_snapCombo = nullptr;
+    ComboMenuButton *m_snapButton = nullptr;
     void slotSnapChosen(int index);
     /** The cycle to the show, the ruler and the buttons */
     void applyCycle();
@@ -472,7 +478,8 @@ private:
     QToolButton *m_cycleButton = nullptr;
     QToolButton *m_cycleAButton = nullptr;
     QToolButton *m_cycleBButton = nullptr;
-    QComboBox *m_countInCombo = nullptr;
+    QComboBox *m_countInCombo = nullptr;        //!< the model of m_countInButton (hidden)
+    ComboMenuButton *m_countInButton = nullptr;
     QToolButton *m_clickButton = nullptr;
     QAction *m_goStartAction = nullptr;
     QAction *m_cycleAction = nullptr;

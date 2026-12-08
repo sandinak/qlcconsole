@@ -74,6 +74,13 @@ private slots:
      *  1024x640, 1440x900 and 1920x1080, on the clock's row, never folded;
      *  greyed with the reason while following, working when not. */
     void theTransportStaysOnTheBarInEveryTimecodeMode();
+    /** The transport's and the shows' choices are menu buttons (MenuButton,
+     *  as the Rig Overview's footer): "Label: Current", the model's items
+     *  ticked in the menu, greyed and tipped with the hidden model. */
+    void everyChoiceOnTheBarIsAMenuButton();
+    /** At 1024 wide nothing is in the toolbar's », the count-in and Snap
+     *  are on the row and the show's name is read. */
+    void theChoicesFitTheBarAt1024();
     void aNarrowBarFoldsIntoTheMoreMenuNeverASecondRow();
     /** Bench 9.13: following MTC, Space (and Return, C, the chip) start
      *  nothing -- no song with a frozen playhead -- and the footer says why
