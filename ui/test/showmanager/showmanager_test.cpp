@@ -1628,6 +1628,7 @@ static void shiftDragOnTheRuler(ShowHeaderItem *ruler, qreal x0, qreal x1)
 
 void ShowManager_Test::theMarkerKeysAndADoubleClickMoveThePlayhead()
 {
+    addSong(0, 60000);          // the show runs past its markers (the playhead parks at its end)
     m_show->setMarker(2000, 4000, QStringLiteral("Verse"));
     m_show->setMarker(5000, 8000, QStringLiteral("Chorus"));
     m_manager->updateMultiTrackView();
@@ -1690,6 +1691,7 @@ void ShowManager_Test::theMarkerKeysAndADoubleClickMoveThePlayhead()
 
 void ShowManager_Test::aStopHereMarkerStopsThePlayheadOnIt()
 {
+    addSong(0, 60000);
     m_show->setMarker(1000, 2000, QStringLiteral("Break"));
     m_manager->updateMultiTrackView();
     m_manager->resize(1400, 600);
@@ -1707,7 +1709,9 @@ void ShowManager_Test::aStopHereMarkerStopsThePlayheadOnIt()
     view->moveCursor(0);
     QSignalSpy here(m_show, SIGNAL(stoppedHere(quint32)));
     m_manager->slotPlayStop();
-    int n = 0;
+    ticks(1);                   // it starts on the first tick
+    QVERIFY(m_show->isRunning());
+    int n = 1;
     while (m_show->isRunning() && n < 120)
     {
         ticks(1);

@@ -25,6 +25,7 @@
 
 #include <QGraphicsSceneMouseEvent>
 #include <QGraphicsSceneHoverEvent>
+#include <QtMath>
 #include <QGraphicsScene>
 #include <QXmlStreamWriter>
 #include <QXmlStreamReader>
@@ -466,15 +467,21 @@ void CueListClip_Test::aCueReadsItsNumberAndName()
     QVERIFY2(item->toolTip().contains(QStringLiteral("0.0.11 Announcer")), qPrintable(item->toolTip()));
 
     // Close together: the number first, then the name cut; never the name alone.
-    QVERIFY(st->setCueTimecode(ids.at(1), 1300));
-    const QString first = labels().at(0);
-    QVERIFY2(first.startsWith(QStringLiteral("0.0.11")), qPrintable(first));
-    QVERIFY2(first == QStringLiteral("0.0.11") || first.endsWith(QChar(0x2026)), qPrintable(first));
-
-    // The rule, width by width.
     QFont small = qApp->font();
     small.setPixelSize(10);
     const QFontMetrics fm(small);
+    const qreal pxPerMs = (item->xOf(11000) - item->xOf(1000)) / 10000.0;
+    QVERIFY(pxPerMs > 0);
+    const qreal room = fm.horizontalAdvance(QStringLiteral("0.0.11 Ann")) + 6;   // a tick 3 px each side
+    QVERIFY(st->setCueTimecode(ids.at(1), 1000 + qCeil(room / pxPerMs)));
+    const QString first = labels().at(0);
+    QVERIFY2(first.startsWith(QStringLiteral("0.0.11 ")) && first.endsWith(QChar(0x2026)), qPrintable(first));
+    QVERIFY2(item->tickLabels().at(0).second.right() <= item->xOf(1000 + qCeil(room / pxPerMs)), qPrintable(first));
+    // Closer still: the number alone, then nothing (the tooltip has it).
+    QVERIFY(st->setCueTimecode(ids.at(1), 1000 + qCeil((fm.horizontalAdvance(QStringLiteral("0.0.11")) + 8) / pxPerMs)));
+    QCOMPARE(labels().at(0), QStringLiteral("0.0.11"));
+
+    // The rule, width by width.
     const QString num = QStringLiteral("1.0.2"), name = QStringLiteral("Ahhs and the long goodbye");
     const qreal full = fm.horizontalAdvance(num + QLatin1Char(' ') + name);
     QCOMPARE(CueListItem::tickLabel(fm, num, name, full), num + QLatin1Char(' ') + name);
