@@ -24,6 +24,7 @@
 #include <QString>
 #include <QStringList>
 #include <QWidget>
+#include <climits>
 
 #include "qlcui_export.h"
 #include "universe.h"
