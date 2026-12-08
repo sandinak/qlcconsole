@@ -1651,7 +1651,8 @@ void ShowManager_Test::theMarkerKeysAndADoubleClickMoveThePlayhead()
     view->setFocus();
     auto at = [view]() { return int(view->getTimeFromCursor()); };
     auto closeTo = [](int got, int want) { return qAbs(got - want) < 60; };
-    QSignalSpy steps(view, &MultiTrackView::markerStepRequested);
+    // By name: MultiTrackView is not exported from the ui DLL (dllsignals_test).
+    QSignalSpy steps(view, SIGNAL(markerStepRequested(int)));
     auto key = [view](Qt::Key k) { QTest::keyClick(view, k, Qt::AltModifier); };
 
     view->moveCursor(3000);
