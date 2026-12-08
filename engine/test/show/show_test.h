@@ -46,6 +46,9 @@ private slots:
     void save();
     void followTimecode();
     void markers();
+    /** Stop Here: on a marker, kept across a relabel, saved and loaded
+     *  (an older show loads with none) */
+    void stopHereMarkers();
 
 private:
     Doc *m_doc;

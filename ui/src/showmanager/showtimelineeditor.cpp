@@ -181,6 +181,17 @@ ShowTimelineEditor::ShowTimelineEditor(QWidget *parent, Show *show, Doc *doc)
             this, SLOT(slotMarkerMoved(quint32,quint32,quint32,QString,QColor)));
     connect(m_showview, SIGNAL(markerSetCueListRequested(quint32)),
             this, SLOT(slotMarkerSetCueList(quint32)));
+    connect(m_showview, &MultiTrackView::markerStopHereRequested, this, [this](quint32 time, bool on) {
+        if (m_show == NULL)
+            return;
+        m_show->setMarkerStopHere(time, on);
+        m_showview->setMarkers(m_show->markers());
+        m_doc->setModified();
+    });
+    // Double-click a marker: the playhead to it.
+    connect(m_showview, &MultiTrackView::markerJumpRequested, this, [this](quint32 time) {
+        m_showview->moveCursor(time);
+    });
     connect(m_showview, SIGNAL(showLengthChangeRequested(quint32)),
             this, SLOT(slotShowLengthChangeRequested(quint32)));
 
@@ -738,12 +749,14 @@ void ShowTimelineEditor::slotMarkerMoved(quint32 oldStart, quint32 newStart,
 {
     if (m_show == NULL || oldStart == UINT_MAX || label.isEmpty())
         return;
-    // Carry the manual-cue-list link across the move (new start = new key).
+    // Carry the manual-cue-list link and Stop Here across the move (new start = new key).
     const quint32 cue = m_show->markerCueList(oldStart);
+    const bool stop = m_show->markerStopHere(oldStart);
     m_show->removeMarker(oldStart);
     m_show->setMarker(newStart, newEnd, label, color);
     if (cue != Function::invalidId())
         m_show->setMarkerCueList(newStart, cue);
+    m_show->setMarkerStopHere(newStart, stop);
     m_showview->setMarkers(m_show->markers());
     m_doc->setModified();
 }

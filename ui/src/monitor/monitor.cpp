@@ -71,6 +71,7 @@
 #include "studiotemplate.h"
 #include "showsettingsdialog.h"
 #include "mainbar.h"
+#include "menubutton.h"
 #include <QLineEdit>
 #include <QListWidget>
 #include <QTreeWidget>
@@ -3723,63 +3724,10 @@ StructureStudioView *Monitor::stageOverviewView(bool open)
 /* The Rig Overview's footer is a row of menu buttons, as its Show button is:
    a labelled combo there ("View: Angled" and the like) cost 150 px each and
    pushed the bar off a laptop's window. The combo stays as the control's model
-   (hidden, same name, same signals, so everything that sets or reads it works
-   as before); the button carries the short label, its menu lists the
-   choices as exclusive ticked items, and its tooltip says what is chosen. */
-static QToolButton *rigMenuButton(QWidget *footer, const char *name, const QString &label, const QString &tip)
-{
-    QToolButton *b = new QToolButton(footer);
-    b->setObjectName(QString::fromLatin1(name));
-    b->setText(label);
-    b->setPopupMode(QToolButton::InstantPopup);
-    b->setToolTip(tip);
-    b->setMenu(new QMenu(b));
-    return b;
-}
-
-// The combo's items as exclusive ticked actions; choosing one sets the combo.
-static void rigAddComboChoices(QMenu *menu, QComboBox *combo)
-{
-    QActionGroup *group = new QActionGroup(menu);
-    group->setExclusive(true);
-    QPointer<QComboBox> cb(combo);
-    for (int i = 0; i < combo->count(); ++i)
-    {
-        QAction *a = menu->addAction(combo->itemText(i));
-        a->setCheckable(true);
-        a->setActionGroup(group);
-        a->setChecked(i == combo->currentIndex());
-        QObject::connect(a, &QAction::triggered, menu, [cb, i]() {
-            if (cb != nullptr)
-                cb->setCurrentIndex(i);
-        });
-    }
-}
-
-// A combo that now sits behind a menu button: out of the bar, kept as its model.
-static void rigHideModel(QComboBox *combo, QToolButton *btn, const QString &tip,
-                         const std::function<void(QMenu *)> &build,
-                         const std::function<void()> &before = std::function<void()>())
-{
-    combo->hide();
-    QPointer<QComboBox> cb(combo);
-    QMenu *menu = btn->menu();
-    QObject::connect(menu, &QMenu::aboutToShow, menu, [menu, cb, before, build]() {
-        if (cb == nullptr)
-            return;
-        if (before)
-            before();
-        menu->clear();
-        build(menu);
-    });
-    auto say = [btn, cb, tip]() {
-        if (cb != nullptr)
-            btn->setToolTip(tip + QStringLiteral("\n") + QObject::tr("Now: %1").arg(cb->currentText()));
-    };
-    QObject::connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), btn, say);
-    say();
-}
-
+   (hidden, same name, same signals); the button carries the short label, its
+   menu lists the choices as exclusive ticked items, and its tooltip says what
+   is chosen. The helpers are MenuButton's (menubutton.h), the same style the
+   Shows timeline's transport uses. */
 void Monitor::showStageOverview()
 {
     /* A read-only angled look at the whole rig. StructureStudioView already
@@ -4136,10 +4084,10 @@ void Monitor::showStageOverview()
        views, saved with the show; the Notes' "Snapshot the view" is the same
        Camera) -- one button, not a combo and a second button. */
     {
-        QToolButton *viewBtn = rigMenuButton(footer, "rigViewMenu", tr("View"), QString());
+        QToolButton *viewBtn = MenuButton::create(footer, QStringLiteral("rigViewMenu"), tr("View"), QString());
         QPointer<StructureStudioView> cv(view);
         auto build = [this, planeCombo, cv](QMenu *camMenu) {
-            rigAddComboChoices(camMenu, planeCombo);
+            MenuButton::addComboChoices(camMenu, planeCombo);
             camMenu->addSeparator();
             MonitorProperties *props = m_doc->monitorProperties();
             const QList<MonitorProperties::CameraView> views = props->cameraViews();
@@ -4186,9 +4134,9 @@ void Monitor::showStageOverview()
             }
         };
         // The follow spot's Operator views, as the show is now, when it opens.
-        rigHideModel(planeCombo, viewBtn,
-                     tr("Point of view, and your saved views (From FOH, Director's seat) to come back to"),
-                     build, [this]() { applyShowFeatures(); });
+        MenuButton::hideModel(planeCombo, viewBtn,
+                              tr("Point of view, and your saved views (From FOH, Director's seat) to come back to"),
+                              build, [this]() { applyShowFeatures(); });
         bar->addWidget(viewBtn);
     }
 
@@ -4394,9 +4342,9 @@ void Monitor::showStageOverview()
     });
 
     {
-        QToolButton *b = rigMenuButton(footer, "rigRoomMenu", tr("Room"), QString());
-        rigHideModel(ambientCombo, b, ambientCombo->toolTip(),
-                     [ambientCombo](QMenu *m) { rigAddComboChoices(m, ambientCombo); });
+        QToolButton *b = MenuButton::create(footer, QStringLiteral("rigRoomMenu"), tr("Room"), QString());
+        MenuButton::hideModel(ambientCombo, b, ambientCombo->toolTip(),
+                              [ambientCombo](QMenu *m) { MenuButton::addComboChoices(m, ambientCombo); });
         bar->addWidget(b);
     }
 
@@ -4413,9 +4361,9 @@ void Monitor::showStageOverview()
                              "beams are between the fixture and where they "
                              "land"));
     {
-        QToolButton *b = rigMenuButton(footer, "rigHazeMenu", tr("Haze"), QString());
-        rigHideModel(hazeCombo, b, hazeCombo->toolTip(),
-                     [hazeCombo](QMenu *m) { rigAddComboChoices(m, hazeCombo); });
+        QToolButton *b = MenuButton::create(footer, QStringLiteral("rigHazeMenu"), tr("Haze"), QString());
+        MenuButton::hideModel(hazeCombo, b, hazeCombo->toolTip(),
+                              [hazeCombo](QMenu *m) { MenuButton::addComboChoices(m, hazeCombo); });
         bar->addWidget(b);
     }
     connect(hazeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg,
@@ -4434,9 +4382,9 @@ void Monitor::showStageOverview()
     ownerCombo->setToolTip(tr("Whose fixtures are drawn: all, only the house rig, or only ours "
                               "(tour and rental)"));
     {
-        QToolButton *b = rigMenuButton(footer, "rigOwnerMenu", tr("Owner"), QString());
-        rigHideModel(ownerCombo, b, ownerCombo->toolTip(),
-                     [ownerCombo](QMenu *m) { rigAddComboChoices(m, ownerCombo); });
+        QToolButton *b = MenuButton::create(footer, QStringLiteral("rigOwnerMenu"), tr("Owner"), QString());
+        MenuButton::hideModel(ownerCombo, b, ownerCombo->toolTip(),
+                              [ownerCombo](QMenu *m) { MenuButton::addComboChoices(m, ownerCombo); });
         bar->addWidget(b);
     }
     connect(ownerCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg,
@@ -4504,7 +4452,7 @@ void Monitor::showStageOverview()
     /* Drawing: edge quality, the graphics card and the frame ceiling, one
        menu (they are set once for a machine, not touched during a show). */
     {
-        QToolButton *b = rigMenuButton(footer, "rigRenderMenu", tr("Drawing"), QString());
+        QToolButton *b = MenuButton::create(footer, QStringLiteral("rigRenderMenu"), tr("Drawing"), QString());
         const QString tip = tr("How the rig is drawn on this computer: edge smoothing, the graphics "
                                "card, the most repaints per second");
         QMenu *rm = b->menu();
@@ -4515,7 +4463,7 @@ void Monitor::showStageOverview()
                 return;
             rm->clear();
             rm->addSection(tr("Edge smoothing"));
-            rigAddComboChoices(rm, qp);
+            MenuButton::addComboChoices(rm, qp);
             rm->addSection(tr("Graphics card"));
             QAction *g = rm->addAction(gp->text());
             g->setCheckable(true);
@@ -4524,7 +4472,7 @@ void Monitor::showStageOverview()
             g->setToolTip(gp->toolTip());
             connect(g, &QAction::toggled, rm, [gp](bool on) { if (gp != nullptr) gp->setChecked(on); });
             rm->addSection(tr("Repaints per second"));
-            rigAddComboChoices(rm, rp);
+            MenuButton::addComboChoices(rm, rp);
         });
         auto say = [b, tip, qualityCombo, rateCombo]() {
             b->setToolTip(tip + QStringLiteral("\n")

@@ -15,6 +15,7 @@
 #define private public
 #define protected public
 #include "showmanager.h"
+#include "menubutton.h"
 #include "multitrackview.h"
 #include "sequenceitem.h"
 #include "trackitem.h"
@@ -1189,6 +1190,149 @@ static QList<QWidget *> transportControls(QWidget *manager)
     return out;
 }
 
+/* Pick the @p index-th choice in a menu button's menu, as a click would:
+   the menu fills itself when it opens (aboutToShow), then the item fires. */
+static void chooseInMenu(QToolButton *button, int index)
+{
+    QVERIFY(button != nullptr && button->menu() != nullptr);
+    emit button->menu()->aboutToShow();
+    const QList<QAction *> acts = button->menu()->actions();
+    QVERIFY(index >= 0 && index < acts.size());
+    acts.at(index)->trigger();
+}
+
+void ShowManager_Test::everyChoiceOnTheBarIsAMenuButton()
+{
+    /* As the Rig Overview's footer (MenuButton): each choice that was a
+       combo is a button reading "Label: Current" whose menu ticks the
+       current item. The combo stays as the hidden model, and the button
+       follows it: its value, its greyed state and its tip. */
+    addSong(0, 60000);
+    m_manager->resize(1920, 1080);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    struct Choice { const char *name; QComboBox *model; QString label; };
+    const QList<Choice> choices = {
+        { "showsMenu", m_manager->m_showsCombo, QString() },
+        { "transportCountIn", m_manager->m_countInCombo, QStringLiteral("Count-in") },
+        { "transportSnap", m_manager->m_snapCombo, QStringLiteral("Snap") },
+        { "transportTimeDivision", m_manager->m_timeDivisionCombo, QStringLiteral("Time division") },
+    };
+    for (const Choice &c : choices)
+    {
+        const QString n = QString::fromLatin1(c.name);
+        ComboMenuButton *b = m_manager->findChild<ComboMenuButton *>(n);
+        QVERIFY2(b != nullptr, c.name);
+        QCOMPARE(b->combo(), c.model);
+        QVERIFY2(b->isVisible() && !c.model->isVisible(), c.name);
+        QCOMPARE(b->popupMode(), QToolButton::InstantPopup);
+        // No combo left on the bar.
+        for (QComboBox *cb : m_manager->m_toolbar->findChildren<QComboBox *>())
+            QVERIFY2(!cb->isVisible(), qPrintable("a combo is still on the bar: " + cb->objectName()));
+        auto expect = [&]() {
+            return (c.label.isEmpty() ? c.model->currentText()
+                                      : c.label + QStringLiteral(": ") + c.model->currentText())
+                   + QStringLiteral(" \u25BE");
+        };
+        QCOMPARE(b->text(), expect());
+        // The menu: the model's items, exclusive and ticked on the current one.
+        emit b->menu()->aboutToShow();
+        const QList<QAction *> acts = b->menu()->actions();
+        QCOMPARE(acts.size(), c.model->count());
+        for (int i = 0; i < acts.size(); ++i)
+        {
+            QCOMPARE(acts.at(i)->text(), c.model->itemText(i));
+            QVERIFY(acts.at(i)->isCheckable());
+            QCOMPARE(acts.at(i)->isChecked(), i == c.model->currentIndex());
+        }
+        // Choosing in the menu sets the model, and the button reads it.
+        if (c.model->count() > 1)
+        {
+            const int other = c.model->currentIndex() == 0 ? 1 : 0;
+            chooseInMenu(b, other);
+            QCOMPARE(c.model->currentIndex(), other);
+            QCOMPARE(b->text(), expect());
+            emit b->menu()->aboutToShow();
+            QVERIFY(b->menu()->actions().at(other)->isChecked());
+        }
+        // Greyed with its model, the model's tip word for word.
+        c.model->setEnabled(false);
+        QVERIFY(!b->isEnabled());
+        c.model->setEnabled(true);
+        QVERIFY(b->isEnabled());
+        QCOMPARE(b->toolTip(), c.model->toolTip());
+        QVERIFY2(!b->toolTip().isEmpty(), c.name);
+    }
+    // Snap from the menu drives the grid (activated, as a pick in the combo).
+    QToolButton *snap = m_manager->m_snapButton;
+    chooseInMenu(snap, m_manager->m_snapCombo->findData(int(MultiTrackView::SnapBeat)));
+    QVERIFY(m_manager->m_showview->snapToGrid());
+    QVERIFY(m_manager->m_snapGridAction->isChecked());
+    QCOMPARE(snap->text(), QStringLiteral("Snap: Beat \u25BE"));
+    // Cmd+G (the combo set with its signals blocked) still shows on the button.
+    m_manager->m_snapGridAction->setChecked(false);
+    m_manager->slotToggleSnapToGrid(false);
+    QCOMPARE(snap->text(), QStringLiteral("Snap: Off \u25BE"));
+    // Following MTC the count-in is greyed and says why, on the button.
+    m_manager->setFollowTimecode(true);
+    QVERIFY(!m_manager->m_countInButton->isEnabled());
+    QCOMPARE(m_manager->m_countInButton->toolTip(), ShowManager::followingTimecodeWhy());
+    m_manager->setFollowTimecode(false);
+    QVERIFY(m_manager->m_countInButton->isEnabled());
+    // The shows list follows a renamed or added show.
+    m_show->setName(QStringLiteral("Zebra"));
+    m_manager->updateShowsCombo();
+    QCOMPARE(m_manager->m_showsButton->text(), m_manager->m_showsCombo->currentText() + QStringLiteral(" \u25BE"));
+    m_manager->hide();
+}
+
+void ShowManager_Test::theChoicesFitTheBarAt1024()
+{
+    /* The menu buttons are narrower than the combos were: at 1024 wide the
+       Shows bar holds everything with nothing in the toolbar's », the
+       count-in and Snap on the transport's row, and the show's name read. */
+    addSong(0, 60000);
+    m_show->setName(QStringLiteral("04.02.01-Opening Number Reprise (long)"));
+    m_manager->updateShowsCombo();
+    m_manager->resize(1024, 640);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    for (int i = 0; i < 4; ++i)
+    {
+        QCoreApplication::processEvents();
+        QTest::qWait(10);
+    }
+    QToolBar *tb = m_manager->m_toolbar;
+    for (QAction *a : tb->actions())
+    {
+        if (a->isSeparator() || !a->isVisible())
+            continue;
+        QWidget *w = tb->widgetForAction(a);
+        QVERIFY(w != nullptr);
+        QVERIFY2(w->isVisibleTo(tb), qPrintable("folded into the »: " + a->text() + w->objectName()));
+        QVERIFY2(tb->rect().contains(QRect(w->mapTo(tb, QPoint(0, 0)), w->size())),
+                 qPrintable("cut off the bar: " + a->text() + w->objectName()));
+    }
+    for (QWidget *w : QList<QWidget *>{ m_manager->m_showsButton, m_manager->m_countInButton,
+                                        m_manager->m_snapButton })
+    {
+        QVERIFY2(w->isVisible() && w->parentWidget() != m_manager->m_morePanel, qPrintable(w->objectName()));
+        QVERIFY2(tb->rect().contains(QRect(w->mapTo(tb, QPoint(0, 0)), w->size())), qPrintable(w->objectName()));
+    }
+    QVERIFY(m_manager->m_showsButton->text().startsWith(QStringLiteral("04.02")));
+    // Whole words: no menu button squeezed under its own width (Qt would cut
+    // "Count-in: Off" to "Count-... Off"), and the clock clear of To Start.
+    for (ComboMenuButton *b : m_manager->findChildren<ComboMenuButton *>())
+        if (b->isVisible())
+            QVERIFY2(b->width() >= b->sizeHint().width(),
+                     qPrintable(QStringLiteral("%1 is %2 wide, needs %3").arg(b->objectName())
+                                    .arg(b->width()).arg(b->sizeHint().width())));
+    QVERIFY(!m_manager->m_timeLabel->geometry().intersects(m_manager->m_goStartButton->geometry()));
+    QVERIFY(m_manager->m_timeLabel->width()
+            >= m_manager->m_timeLabel->fontMetrics().horizontalAdvance(m_manager->m_timeLabel->text()));
+    m_manager->hide();
+}
+
 void ShowManager_Test::theTransportStaysOnTheBarInEveryTimecodeMode()
 {
     addSong(0, 60000);
@@ -1322,7 +1466,7 @@ void ShowManager_Test::aNarrowBarFoldsIntoTheMoreMenuNeverASecondRow()
                      qPrintable(tag + " cut or folded: " + n));
         }
         QVERIFY2(m_manager->m_timeLabel->isVisible(), qPrintable(tag + " clock"));
-        QCOMPARE(m_manager->m_moreButton->isVisible(), folded > 0 || m_manager->m_timeDivisionCombo->parentWidget() == panel);
+        QCOMPARE(m_manager->m_moreButton->isVisible(), folded > 0 || m_manager->m_timeDivisionButton->parentWidget() == panel);
         // Wider never folds more than narrower.
         QVERIFY2(lastFolded < 0 || folded >= lastFolded || w >= 1100, qPrintable(tag));
         lastFolded = folded;
@@ -1335,7 +1479,7 @@ void ShowManager_Test::aNarrowBarFoldsIntoTheMoreMenuNeverASecondRow()
         QTest::qWait(10);
     }
     QVERIFY(!m_manager->m_moreButton->isVisible());
-    QVERIFY(m_manager->m_snapCombo->isVisible() && m_manager->m_snapCombo->parentWidget() != m_manager->m_morePanel);
+    QVERIFY(m_manager->m_snapButton->isVisible() && m_manager->m_snapButton->parentWidget() != m_manager->m_morePanel);
 }
 
 /* For the UX review: the dark theme (own clock and following MTC), Cycle on
@@ -1563,6 +1707,183 @@ static void shiftDragOnTheRuler(ShowHeaderItem *ruler, qreal x0, qreal x1)
     send(QEvent::GraphicsSceneMouseRelease, x1);
 }
 
+void ShowManager_Test::theMarkerKeysAndADoubleClickMoveThePlayhead()
+{
+    addSong(0, 60000);          // the show runs past its markers (the playhead parks at its end)
+    m_show->setMarker(2000, 4000, QStringLiteral("Verse"));
+    m_show->setMarker(5000, 8000, QStringLiteral("Chorus"));
+    m_manager->updateMultiTrackView();
+    m_manager->resize(1400, 600);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    m_manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_manager));
+    MultiTrackView *view = m_manager->m_showview;
+    view->setFocus();
+    auto at = [view]() { return int(view->getTimeFromCursor()); };
+    auto closeTo = [](int got, int want) { return qAbs(got - want) < 60; };
+    // By name: MultiTrackView is not exported from the ui DLL (dllsignals_test).
+    QSignalSpy steps(view, SIGNAL(markerStepRequested(int)));
+    auto key = [view](Qt::Key k) { QTest::keyClick(view, k, Qt::AltModifier); };
+
+    view->moveCursor(3000);
+    key(Qt::Key_Right);
+    QVERIFY2(steps.count() == 1, qPrintable(QStringLiteral("the view saw %1 marker keys; focus %2")
+                                               .arg(steps.count())
+                                               .arg(QApplication::focusWidget() != nullptr
+                                                        ? QString::fromLatin1(QApplication::focusWidget()->metaObject()->className())
+                                                        : QStringLiteral("none"))));
+    QVERIFY2(closeTo(at(), 5000), qPrintable(QString::number(at())));
+    key(Qt::Key_Right);                         // past the last: stays
+    QVERIFY2(closeTo(at(), 5000), qPrintable(QString::number(at())));
+    key(Qt::Key_Left);
+    QVERIFY2(closeTo(at(), 2000), qPrintable(QString::number(at())));
+    key(Qt::Key_Left);                          // before the first: the start
+    QVERIFY2(closeTo(at(), 0), qPrintable(QString::number(at())));
+    // Just after a marker, back goes to the one before it (a DAW's).
+    view->moveCursor(5200);
+    key(Qt::Key_Left);
+    QVERIFY2(closeTo(at(), 2000), qPrintable(QString::number(at())));
+    // Well past it, back goes to that marker.
+    view->moveCursor(6000);
+    key(Qt::Key_Left);
+    QVERIFY2(closeTo(at(), 5000), qPrintable(QString::number(at())));
+
+    // A double-click on a marker in the lane: the playhead to it.
+    view->moveCursor(0);
+    const QPoint p = view->mapFromScene(QPointF(view->getPositionFromTime(2000) + 12, HEADER_HEIGHT + 6));
+    QTest::mouseDClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, p);
+    QVERIFY2(closeTo(at(), 2000), qPrintable(QString::number(at())));
+    QVERIFY(view->m_markerEditProxy == nullptr);     // no rename on a double-click
+
+    // Playing, a jump plays on from the marker.
+    view->moveCursor(0);
+    m_manager->slotPlayStop();
+    ticks(10);
+    QVERIFY(m_show->isRunning());
+    key(Qt::Key_Right);
+    ticks(2);
+    QVERIFY(m_show->isRunning());
+    QVERIFY2(m_show->runningTime() >= 2000 && m_show->runningTime() < 2300,
+             qPrintable(QString::number(m_show->runningTime())));
+    m_manager->slotPlayStop();
+    ticks(3);
+    m_manager->hide();
+}
+
+void ShowManager_Test::aStopHereMarkerStopsThePlayheadOnIt()
+{
+    addSong(0, 60000);
+    m_show->setMarker(1000, 2000, QStringLiteral("Break"));
+    m_manager->updateMultiTrackView();
+    m_manager->resize(1400, 600);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    MultiTrackView *view = m_manager->m_showview;
+
+    // Stop Here from the marker's menu: one undo step.
+    const int undo = m_manager->m_undoStack.size();
+    emit view->markerStopHereRequested(1000, true);
+    QVERIFY(m_show->markerStopHere(1000));
+    QCOMPARE(m_manager->m_undoStack.size(), undo + 1);
+    QVERIFY(view->m_markers.value(1000).stopHere);
+
+    view->moveCursor(0);
+    QSignalSpy here(m_show, SIGNAL(stoppedHere(quint32)));
+    m_manager->slotPlayStop();
+    ticks(1);                   // it starts on the first tick
+    QVERIFY(m_show->isRunning());
+    int n = 1;
+    while (m_show->isRunning() && n < 120)
+    {
+        ticks(1);
+        ++n;
+    }
+    QVERIFY2(!m_show->isRunning(), "played through the Stop Here marker");
+    QCOMPARE(here.count(), 1);
+    QVERIFY2(n <= 1000 / int(MasterTimer::tick()) + 4, qPrintable(QString::number(n)));
+    // The playhead on the marker exactly (its pixel within a pixel's rounding),
+    // and it stays there: the eased playhead must not pull it back.
+    QTest::qWait(120);
+    QCOMPARE(view->m_cursor->getTime(), quint32(1000));
+    QCOMPARE(view->cursorTime(), quint32(1000));
+    QVERIFY2(qAbs(int(view->getTimeFromCursor()) - 1000) < 60,
+             qPrintable(QString::number(view->getTimeFromCursor())));
+    QCOMPARE(chipWord(m_manager->m_playStopButton), QStringLiteral("Play"));
+
+    // Play carries on from the marker.
+    m_manager->slotPlayStop();
+    ticks(10);
+    QVERIFY(m_show->isRunning());
+    QVERIFY2(m_show->runningTime() > 1000, qPrintable(QString::number(m_show->runningTime())));
+    m_manager->slotPlayStop();
+    ticks(3);
+
+    // Inside a running cycle the cycle wins: it loops over the marker.
+    m_manager->m_cycleStart = 500;
+    m_manager->m_cycleEnd = 1500;
+    m_manager->m_cycleAction->setChecked(true);
+    QVERIFY(m_show->cycle());
+    view->moveCursor(500);
+    m_manager->slotPlayStop();
+    ticks(100);
+    QVERIFY(m_show->isRunning());
+    m_manager->slotPlayStop();
+    ticks(3);
+    m_manager->m_cycleAction->setChecked(false);
+
+    // Undo takes Stop Here off again.
+    m_manager->slotUndo();
+    QVERIFY(!m_show->markerStopHere(1000));
+    m_manager->hide();
+}
+
+void ShowManager_Test::shootsTheMenusAndMarkersForReview()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR unset");
+    addSong(0, 60000);
+    m_show->setTimeDivision(Show::BPM_4_4, 120);
+    m_show->setMarker(2000, 6000, QStringLiteral("Verse"));
+    m_show->setMarker(8000, 12000, QStringLiteral("Interval"));
+    m_show->setMarkerStopHere(8000, true);
+    m_manager->updateMultiTrackView();
+    m_manager->m_countInCombo->setCurrentIndex(1);
+    for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+    {
+        m_manager->resize(sz);
+        m_manager->show();
+        QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+        for (int i = 0; i < 4; ++i)
+            QCoreApplication::processEvents();
+        const QString tag = QStringLiteral("%1x%2").arg(sz.width()).arg(sz.height());
+        QVERIFY(m_manager->grab().save(QDir(dir).filePath(QStringLiteral("menus-markers-%1.png").arg(tag))));
+        // Each menu open, as a click shows it, with the bar above it.
+        for (ComboMenuButton *b : { m_manager->m_snapButton, m_manager->m_countInButton, m_manager->m_showsButton })
+        {
+            if (!b->isVisible())
+                continue;
+            QMenu *menu = b->menu();
+            emit menu->aboutToShow();
+            menu->popup(b->mapToGlobal(QPoint(0, b->height())));
+            QCoreApplication::processEvents();
+            QPixmap bar = m_manager->grab(QRect(0, 0, sz.width(), 80));
+            QPixmap list = menu->grab();
+            QPixmap out(qMax(bar.width(), list.width()), bar.height() + list.height());
+            out.fill(Qt::black);
+            {
+                QPainter p(&out);
+                p.drawPixmap(0, 0, bar);
+                p.drawPixmap(qMax(0, b->mapTo(m_manager, QPoint(0, 0)).x()), bar.height(), list);
+            }
+            QVERIFY(out.save(QDir(dir).filePath(QStringLiteral("menu-%1-%2.png").arg(b->objectName(), tag))));
+            menu->hide();
+        }
+    }
+    m_manager->hide();
+}
+
 void ShowManager_Test::theCycleLoopsTheSongBetweenAAndB()
 {
     Audio *song = addSong(0, 60000);
@@ -1656,9 +1977,10 @@ void ShowManager_Test::theCountInClicksThenPlays()
     m_manager->resize(1200, 500);
     m_manager->show();
     QVERIFY(QTest::qWaitForWindowExposed(m_manager));
-    QComboBox *countIn = m_manager->findChild<QComboBox *>(QStringLiteral("transportCountIn"));
+    QToolButton *countIn = m_manager->findChild<QToolButton *>(QStringLiteral("transportCountIn"));
     QVERIFY(countIn != nullptr && countIn->isVisible());
-    countIn->setCurrentIndex(countIn->findData(1));      // one bar
+    chooseInMenu(countIn, m_manager->m_countInCombo->findData(1));      // one bar
+    QCOMPARE(m_manager->countInBars(), 1);
     QToolButton *chip = m_manager->m_playStopButton;
     TransportClick *click = m_manager->m_click;
     QCOMPARE(click->count(), 0);
@@ -1684,7 +2006,7 @@ void ShowManager_Test::theCountInClicksThenPlays()
     QVERIFY(!song->isRunning());
 
     // A Stop (Space) during the count-in cancels it: nothing plays.
-    countIn->setCurrentIndex(countIn->findData(2));
+    chooseInMenu(countIn, m_manager->m_countInCombo->findData(2));
     m_manager->activateWindow();
     QVERIFY(QTest::qWaitForWindowActive(m_manager));
     m_manager->m_showview->setFocus();
@@ -2062,8 +2384,8 @@ void ShowManager_Test::shootsTheTransportBar()
         // Every transport control on the bar, none folded away.
         for (QWidget *w : QList<QWidget *>{ m_manager->m_goStartButton, m_manager->m_playStopButton,
                                             m_manager->m_cycleButton, m_manager->m_cycleAButton,
-                                            m_manager->m_cycleBButton, m_manager->m_countInCombo,
-                                            m_manager->m_clickButton, m_manager->m_snapCombo })
+                                            m_manager->m_cycleBButton, m_manager->m_countInButton,
+                                            m_manager->m_clickButton, m_manager->m_snapButton })
             QVERIFY2(w->isVisible() && w->width() > 0, qPrintable(tag + " " + w->objectName()));
         QVERIFY(m_manager->grab().save(QDir(dir).filePath(QString("transport-bar-%1.png").arg(tag))));
     }
@@ -2203,16 +2525,16 @@ void ShowManager_Test::theSnapMenuSnapsToTheSongsBeats()
     m_manager->updateMultiTrackView();
     songItemOf(m_show)->setTempo(100, 370, ShowFunction::TempoDetected);
     MultiTrackView *v = m_manager->m_showview;
-    QComboBox *snap = m_manager->findChild<QComboBox *>(QStringLiteral("transportSnap"));
-    QVERIFY(snap != nullptr);
+    QToolButton *snapButton = m_manager->findChild<QToolButton *>(QStringLiteral("transportSnap"));
+    QVERIFY(snapButton != nullptr);
+    QComboBox *snap = m_manager->m_snapCombo;
     QCOMPARE(snap->currentData().toInt(), -1);            // off, as before
     QVERIFY(!v->snapToGrid());
 
+    // Chosen in the Snap button's menu, as a click does.
     auto choose = [&](int division)
     {
-        const int i = snap->findData(division);
-        snap->setCurrentIndex(i);
-        emit snap->activated(i);
+        chooseInMenu(snapButton, snap->findData(division));
     };
     choose(MultiTrackView::SnapBeat);
     QVERIFY(v->snapToGrid());
@@ -2432,7 +2754,7 @@ void ShowManager_Test::shootsTheSongTempo()
         QVERIFY(QTest::qWaitForWindowExposed(m_manager));
         QCoreApplication::processEvents();
         const QString tag = QString("%1x%2").arg(sz.width()).arg(sz.height());
-        QVERIFY2(snap->isVisible() && snap->width() > 0, qPrintable(tag));
+        QVERIFY2(m_manager->m_snapButton->isVisible() && m_manager->m_snapButton->width() > 0, qPrintable(tag));
         QVERIFY(m_manager->grab().save(QDir(dir).filePath(QString("song-tempo-%1.png").arg(tag))));
     }
     m_manager->hide();

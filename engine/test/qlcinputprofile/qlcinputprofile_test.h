@@ -28,6 +28,7 @@ class QLCInputProfile_Test final : public QObject
 
 private slots:
     void deviceMatch();
+    void devicePorts();
     void manufacturer();
     void model();
     void name();

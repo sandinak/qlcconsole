@@ -24,17 +24,20 @@
 #include <QString>
 #include <QStringList>
 #include <QWidget>
+#include <climits>
 
 #include "qlcui_export.h"
+#include "universe.h"
 
 class ControllerTestPanel;
 class Doc;
 class QCheckBox;
 class QComboBox;
 class QGridLayout;
-class QListWidget;
-class QTableWidget;
+class QBoxLayout;
 class QStackedWidget;
+class QTreeWidget;
+class QTreeWidgetItem;
 class QVBoxLayout;
 class QLabel;
 class QPushButton;
@@ -46,14 +49,21 @@ class QPushButton;
 /**
  * The Boards tab of Control ▸ Control Surfaces…: every control surface this
  * computer has found, connected or not -- the boards the show has patched
- * (plugged in or not), and the known boards that are plugged in with no
- * universe yet. Pick a board in the list on the left (its name and its status
- * in words: Connected, Not Connected, Not Set Up, with a warning sign when a
- * DAW may drive it too -- never colour alone); on the right is what it does,
- * as the footer chip shows it: its layout (a menu of the layouts that fit,
- * the default marked "(Default)") and its buttons Set Up, Remove (an
- * unplugged board), Never for This Board, then the detail widget the window
- * gives it (the board's map, with its jobs, Lamp Test, Board Log and
+ * (plugged in or not), and the boards plugged in with no universe yet. It is
+ * laid out as the rest of the app is: a tree on the left (below the
+ * workspace when the window is narrow), its sections Plugged in, Not set up,
+ * This show's boards, not plugged in here, and Game controllers, one row a
+ * board (its name and its status in words, a warning sign only where
+ * something is wrong -- never colour alone; a board's other ports folded
+ * under it). Each board is listed once: two universes on one port are one
+ * row, which says so and offers to unpatch the extra one.
+ *
+ * The workspace on the right is the board picked, as the footer chip shows
+ * it: its name and status, its layout (a menu of the layouts that fit, the
+ * default marked "(Default)") and its buttons Set Up, Remove (an unplugged
+ * board), Never for This Board, Patch It… (a board not here), its patch in
+ * one line, the show's and this computer's jobs on it, then the detail
+ * widget the window gives it (the board's map, with Lamp Test, Board Log and
  * pages). It keeps nothing of its own: SurfaceAutoPatch does each act, and
  * the rows are read again whenever a board comes or goes.
  *
@@ -75,9 +85,15 @@ class QLC_UI_EXPORT ControlSurfaceBoards final : public QWidget
 public:
     explicit ControlSurfaceBoards(Doc *doc, QWidget *parent = nullptr);
 
+    /** The tree's sections, in their order. */
+    enum Section { PluggedIn, NotSetUp, NotHere, Controllers, Sections };
+    /** A section's title: "Plugged in", "Not set up"... */
+    static QString sectionTitle(Section section);
+
     /** One board, as a row says it. */
     struct Board
     {
+        Section section = PluggedIn;   ///< where the tree lists it
         quint32 universe = UINT_MAX;   ///< its universe; UINT_MAX: none yet (plugged in, not set up)
         bool plugged = true;
         QString name;                  ///< "APC40 mkII"
@@ -89,6 +105,7 @@ public:
         QString status;                ///< "Connected", "Not Connected"... in words
         bool warns = false;            ///< a DAW may drive it too, or a control has two jobs
         bool declined = false;         ///< Never for This Board
+        bool unknown = false;          ///< plugged in, no profile claims its name: Set Up asks which one it is
         bool pad = false;              ///< a game controller (its jobs and test, no layout)
         QString identity;              ///< a game controller's (ControllerJobs)
         quint32 line = UINT_MAX;       ///< a connected game controller's input line on its plugin
@@ -96,9 +113,11 @@ public:
         QString patch;                 ///< how it is patched, in words: "MIDI · APC40 mkII · universe 3 · Akai APC40 mkII"
         QString showJobs;              ///< what this show gives it: "12 triggers, the Encoder bank"
         QString computerJobs;          ///< what this computer gives it: desk roles, a controller's jobs
-        QString state;                 ///< the overview's word: OK, Check, Not Connected, Not Set Up, Profile Missing
+        QString state;                 ///< the tree's word: Connected, Check, Not set up, Not plugged in here...
         bool profileMissing = false;   ///< its profile is not installed on this computer
         QStringList mapped;            ///< the show's Control Map entries on it, one line each
+        QList<quint32> shared;         ///< other universes listening to its port (one row: a warning, a fix)
+        QStringList otherPorts;        ///< its other ports plugged in here, not used ("APC64 Notes (APC64)")
     };
     /** Every board this computer has found, by universe, then the free
      *  ones; and every board the show has (a patch kept for a device not
@@ -132,17 +151,39 @@ public:
      *  is locked. Never in Operate. Returns how many were learned. */
     static int useTypeRoles(Doc *doc, quint32 universe, QWidget *parent, QStringList *notes = nullptr);
     QLabel *emptyLine() const { return m_empty; }
-    /** What's configured: one line per board (name, connected, patch, the
-     *  show's jobs, this computer's, its status, the fix); a line picks its row. */
-    QTableWidget *overview() const { return m_overview; }
-    enum OverviewColumn { OverviewBoard, OverviewConnected, OverviewPatch, OverviewShowJobs,
-                          OverviewComputerJobs, OverviewStatus, OverviewFix, OverviewColumns };
-    /** Patch It… on @p row's page (a board not connected); null otherwise. */
+    /** Patch It… on @p row's page (a board not connected, or its profile
+     *  missing); null otherwise. The only one: the tree has none. */
     QPushButton *patchButton(int row) const { return m_rows.at(row).patch; }
     /** "What the show maps on it" on @p row's page (a board with no map drawn); null otherwise. */
     QLabel *mappedLabel(int row) const { return m_rows.at(row).mapped; }
-    /** The list of boards on the left. */
-    QListWidget *list() const { return m_list; }
+    /** The one-line patch on @p row's page: "MIDI · APC40 mkII · universe 1". */
+    QLabel *patchLabel(int row) const { return m_rows.at(row).patchLine; }
+    /** The show's and this computer's jobs on @p row's page. */
+    QLabel *jobsLabel(int row) const { return m_rows.at(row).jobsLine; }
+    /** "Universe 2 and universe 79 both listen to …" on @p row's page; null
+     *  when one universe has its port. */
+    QLabel *sharedLabel(int row) const { return m_rows.at(row).shared; }
+    /** Unpatch Universe N (the extra one on @p row's port), by universe. */
+    QList<QPushButton *> unpatchButtons(int row) const { return m_rows.at(row).unpatch; }
+    /** Undo of the last Unpatch Universe N, on the page of the board it
+     *  was on; null elsewhere. */
+    QPushButton *undoUnpatchButton(int row) const { return m_rows.at(row).undoUnpatch; }
+    /** Take @p universe off the port it shares with another (live or kept
+     *  for a board not here); Undo is offered on the board's page (and, live,
+     *  Edit ▸ Undo). False: it shares no port. */
+    bool unpatchShared(quint32 universe);
+    /** Put back what the last unpatchShared() took. */
+    bool undoUnpatchShared();
+    /** The tree of boards on the left. */
+    QTreeWidget *tree() const { return m_tree; }
+    /** @p row's line in the tree (its other ports are its children). */
+    QTreeWidgetItem *itemOf(int row) const;
+    /** @p section's title line; null when nothing is listed in it. */
+    QTreeWidgetItem *sectionItem(Section section) const;
+    /** @p row's line as the tree says it: "APC40 mkII  Connected". */
+    QString rowText(int row) const;
+    /** Pick @p row (as a click on its line does). */
+    void setCurrentRow(int row);
     /** The board picked (-1: none). */
     int currentRow() const;
     /** Pick the board of @p universe; false when no row has it. */
@@ -205,11 +246,33 @@ private:
         QPushButton *test = nullptr;
         QPushButton *patch = nullptr;
         QLabel *mapped = nullptr;
+        QLabel *patchLine = nullptr;
+        QLabel *jobsLine = nullptr;
+        QLabel *shared = nullptr;
+        QList<QPushButton *> unpatch;
+        QPushButton *undoUnpatch = nullptr;
+        QTreeWidgetItem *item = nullptr;
     };
-    /** The overview's lines, from m_rows. */
-    void fillOverview();
-    /** Its rows as tall as their words, the table as tall as its rows. */
-    void fitOverview();
+    /** What unpatchShared() took, for its Undo. */
+    struct Unpatched
+    {
+        quint32 universe = UINT_MAX;
+        QString device;
+        bool live = false;
+        QString plugin;
+        quint32 line = 0;
+        QString profile;
+        QList<Universe::OfflinePatch> kept;    ///< a board not here: its kept input patches
+    };
+    /** The tree's lines, from m_rows. */
+    void fillTree(int pick);
+    /** The tree beside the workspace, or above it when narrow. */
+    void fitDirection();
+    void resizeEvent(QResizeEvent *event) override;
+    void showEvent(QShowEvent *event) override;
+    /** The scroll area's viewport it is in: its width says narrow or not. */
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    QPointer<QWidget> m_viewport;
     /** A game controller's page: its jobs, how it is told apart, its test. */
     void buildPadPage(Row &r);
     void refreshJobs();
@@ -220,20 +283,22 @@ private:
     void announce();
 
     Doc *m_doc;
-    QListWidget *m_list = nullptr;
+    QTreeWidget *m_tree = nullptr;
     QStackedWidget *m_stack = nullptr;
     QVBoxLayout *m_right = nullptr;
     QWidget *m_detail = nullptr;
     QWidget *m_body = nullptr;
     QLabel *m_empty;
-    QWidget *m_overviewBox = nullptr;
-    QTableWidget *m_overview = nullptr;
+    QBoxLayout *m_cols = nullptr;
+    QWidget *m_workspace = nullptr;
     QList<Row> m_rows;
+    QList<QTreeWidgetItem *> m_sections;    ///< by Section; null: nothing in it
+    Unpatched m_unpatched;
+    int m_current = -1;                     ///< the row picked (a port under it picks it too)
     QWidget *m_testBox = nullptr;           ///< under the pages: the test, while one is on
     QPointer<QWidget> m_test;               ///< a ControllerTestPanel (QPointer of the whole type only in the .cpp)
     QString m_testKey;                      ///< the row it tests (keyOf() in the .cpp)
     bool m_queued = false;
-    bool m_syncing = false;                 ///< the list and the overview are being matched
 };
 
 /** @} */

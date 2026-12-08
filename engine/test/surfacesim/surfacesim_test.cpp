@@ -3278,8 +3278,21 @@ void SurfaceSim_Test::theXTouchIsFoundByItsPortAndNotMistakenForItsSmallerSiblin
     InputOutputMap *iom = m_doc->inputOutputMap();
     for (const char *name : { "X-TOUCH", "x-touch", "X-TOUCH (X-TOUCH)", "Behringer X-TOUCH" })
         QCOMPARE(iom->profileForDevice(QString::fromLatin1(name)), QString("Behringer X-Touch"));
-    for (const char *name : { "X-TOUCH COMPACT", "X-TOUCH MINI", "X-TOUCH EXT", "X-TOUCH INT", "MIDIIN2 (X-TOUCH COMPACT)" })
+    for (const char *name : { "X-TOUCH COMPACT", "X-TOUCH MINI", "X-TOUCH EXTENDER", "X-TOUCH-EXT", "MIDIIN2 (X-TOUCH COMPACT)" })
         QVERIFY2(iom->profileForDevice(QString::fromLatin1(name)) != QString("Behringer X-Touch"), name);
+    // CoreMIDI names the full-size board's two ports "X-Touch INT" (the board)
+    // and "X-Touch EXT" (its 5-pin DIN jacks), seen on dink 2026-12-07.
+    for (const char *name : { "X-Touch INT", "X-TOUCH INT", "2- X-Touch INT" })
+        QCOMPARE(iom->profileForDevice(QString::fromLatin1(name)), QString("Behringer X-Touch"));
+    for (const char *name : { "X-Touch EXT", "X-TOUCH EXT" })
+    {
+        QCOMPARE(iom->profileForDevice(QString::fromLatin1(name)), QString());
+        QCOMPARE(iom->profileOfOtherPort(QString::fromLatin1(name)), QString("Behringer X-Touch"));
+        QCOMPARE(iom->profileToAskFor(QString::fromLatin1(name)), QString());
+    }
+    // The siblings are no port of it.
+    for (const char *name : { "X-TOUCH COMPACT", "X-TOUCH MINI", "X-TOUCH EXTENDER", "X-TOUCH-EXT" })
+        QCOMPARE(iom->profileOfOtherPort(QString::fromLatin1(name)), QString());
 }
 
 /* The X-Touch's drawing: nine faders (eight strips and the master), nine

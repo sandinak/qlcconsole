@@ -717,4 +717,34 @@ void QLCInputProfile_Test::deviceMatch()
     QVERIFY(back->matchesDevice("APC64 DAW (APC64)"));
 }
 
+void QLCInputProfile_Test::devicePorts()
+{
+    QLCInputProfile ip;
+    ip.setManufacturer("Behringer");
+    ip.setModel("X-Touch");
+    ip.setDeviceMatches(QStringList() << "X-TOUCH" << "X-TOUCH INT");
+    ip.setDevicePorts(QStringList() << "X-TOUCH EXT");
+    QVERIFY(ip.matchesDevice("X-Touch INT"));
+    QVERIFY(!ip.matchesDevice("X-Touch EXT"));
+    QVERIFY(ip.isOtherPortOf("x-touch ext"));
+    QVERIFY(!ip.isOtherPortOf("X-Touch INT"));          // that one is the board
+    QVERIFY(!ip.isOtherPortOf("X-Touch Extender"));
+    QVERIFY(!ip.isOtherPortOf("X-Touch Compact"));
+
+    QScopedPointer<QLCInputProfile> copy(ip.createCopy());
+    QCOMPARE(copy->devicePorts(), ip.devicePorts());
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath("port.qxi");
+    QLCInputChannel *ich = new QLCInputChannel();
+    ich->setName("Button");
+    ich->setType(QLCInputChannel::Button);
+    ip.insertChannel(0, ich);
+    QVERIFY(ip.saveXML(path));
+    QScopedPointer<QLCInputProfile> back(QLCInputProfile::loader(path));
+    QVERIFY(!back.isNull());
+    QCOMPARE(back->devicePorts(), QStringList() << "X-TOUCH EXT");
+    QVERIFY(back->isOtherPortOf("X-Touch EXT"));
+}
+
 QTEST_APPLESS_MAIN(QLCInputProfile_Test)

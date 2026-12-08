@@ -21,6 +21,8 @@
 #define CUELISTITEM_H
 
 #include <QPointer>
+#include <QFontMetrics>
+#include <QPair>
 
 #include "showitem.h"
 #include "cuelistclip.h"
@@ -94,6 +96,15 @@ public:
      *  placed by a drop). */
     static void noteTimelineStep(quint64 stamp);
 
+    /** A cue's label in @a width px: "1.0.2 Ahhs" whole if it fits, else
+     *  the number and as much of the name as fits with an ellipsis, else
+     *  the number alone, else nothing (the tooltip always has it whole). */
+    static QString tickLabel(const QFontMetrics &fm, const QString &number,
+                             const QString &name, qreal width);
+    /** What is drawn beside each tick now (for the tests): the label and
+     *  where, in item coordinates */
+    QList<QPair<QString, QRectF>> tickLabels() const { return m_labels; }
+
     /** The lane the bands and ticks are drawn in (item y). */
     static const int kBandTop = 18;
     static const int kBandHeight = 15;
@@ -118,6 +129,9 @@ protected:
 private:
     bool readOnly() const;
     int tickAt(const QPointF &p) const;
+    /** The tick whose drawn label is under @a p, else -1 */
+    int labelAt(const QPointF &p) const;
+    void layoutLabels(const QFontMetrics &fm);
     int bandEdgeAt(const QPointF &p) const;
     qreal pxPerMs() const;
     void stepTaken(quint64 before, const QString &text);
@@ -128,6 +142,8 @@ private:
     QPointer<Show> m_show;
     qint32 m_base = 0;
     CueListClip::Layout m_layout;
+    /** Each tick's label and its place (empty text: no room) */
+    QList<QPair<QString, QRectF>> m_labels;
     quint32 m_start = 0;
 
     enum Drag { NoDrag, TickDrag, BandDrag };

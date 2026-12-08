@@ -44,9 +44,11 @@ struct ShowMarker
     QString label;
     QColor color;
     quint32 cueListId;
+    /** "Stop Here": playback stops on the marker's start, Play carries on */
+    bool stopHere;
     ShowMarker(quint32 e = 0, const QString &l = QString(), const QColor &c = QColor(),
-               quint32 cue = Function::invalidId())
-        : end(e), label(l), color(c), cueListId(cue) {}
+               quint32 cue = Function::invalidId(), bool stop = false)
+        : end(e), label(l), color(c), cueListId(cue), stopHere(stop) {}
 };
 
 /** @addtogroup engine_functions Functions
@@ -238,11 +240,24 @@ public:
     /** Remove the marker whose start time is the given value, if any. */
     void removeMarker(quint32 start);
 
+    /** "Stop Here" on the marker at @p start: playback stops (the show is
+     *  stopped) with the playhead on it. No-op if there is no marker there. */
+    void setMarkerStopHere(quint32 start, bool on);
+    bool markerStopHere(quint32 start) const;
+
+    /** The first Stop Here marker with @p after < start <= @p upTo, in @p at.
+     *  Thread-safe: the runner asks it each tick. */
+    bool stopHereBetween(quint32 after, quint32 upTo, quint32 *at) const;
+
     /** All markers as start(ms) -> ShowMarker, sorted by start. */
     QMap<quint32, ShowMarker> markers() const;
 
 private:
     QMap<quint32, ShowMarker> m_markers;
+    /** The Stop Here markers' starts, sorted, for the runner's thread */
+    QList<quint32> m_stopHereTimes;
+    mutable QMutex m_stopHereMutex;
+    void refreshStopHere();
 
     /*********************************************************************
      * Song tempos
@@ -352,6 +367,8 @@ protected slots:
 signals:
     void timeChanged(quint32);
     void showFinished();
+    /** Playback reached a Stop Here marker at @p ms and the show stopped there */
+    void stoppedHere(quint32 ms);
 
 protected:
     ShowRunner *m_runner;

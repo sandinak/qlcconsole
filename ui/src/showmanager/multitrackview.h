@@ -266,6 +266,9 @@ public:
 
     /** Get time in milliseconds of the current cursor position */
     quint32 getTimeFromCursor() const;
+    /** The playhead's time to the ms where it was placed (a stop on a
+     *  Stop Here marker), else the time its pixel reads. */
+    quint32 cursorTime() const;
 
     /** Return position in pixel of a given time (in msec) */
     quint32 getPositionFromTime(quint32 time) const;
@@ -404,8 +407,12 @@ protected:
     void dragMoveEvent(QDragMoveEvent *event) override;
     void dragLeaveEvent(QDragLeaveEvent *event) override;
     void dropEvent(QDropEvent *event) override;
-    /** ⌫ (Delete on a Mac) or Delete with items selected: deleteSelectedRequested() */
+    /** ⌫ (Delete on a Mac) or Delete with items selected: deleteSelectedRequested();
+     *  ⌥← / ⌥→: markerStepRequested() */
     void keyPressEvent(QKeyEvent *event) override;
+    /** ⌥← / ⌥→ are the timeline's while it has the focus (not a shortcut's
+     *  elsewhere in the window, e.g. a scene editor's tab keys) */
+    bool event(QEvent *event) override;
 
     /** Right-click on an empty part of the timeline to insert a function at
      *  that track row / time position. */
@@ -484,6 +491,12 @@ signals:
     void markerDeleteRequested(quint32 time);
     void markerColorRequested(quint32 time);
     void markerSetCueListRequested(quint32 time);
+    /** Stop Here on the marker at @p time turned on or off (its right-click menu) */
+    void markerStopHereRequested(quint32 time, bool on);
+    /** A marker double-clicked: the playhead to its start */
+    void markerJumpRequested(quint32 time);
+    /** ⌥← (-1) / ⌥→ (+1): the playhead to the previous / next marker */
+    void markerStepRequested(int dir);
     /** Inline rename committed: set the marker's label. */
     void markerRelabelRequested(quint32 time, QString label);
     /** A marker was dragged/resized: replace oldStart with [newStart,newEnd]. */

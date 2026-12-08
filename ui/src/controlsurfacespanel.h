@@ -164,10 +164,12 @@ public:
         bool pad = false;
         QString profile;    ///< the known board it is (its name fits); empty: unknown
         QString maybe;      ///< a board it may be (a shared port name): ask
+        bool network = false;   ///< a network (RTP) MIDI session: never set up by itself
     };
     /** Every such device (not another port of a known board, nor one said
-     *  not to be a control surface). */
-    static QList<FreeDevice> freeDevices(Doc *doc);
+     *  not to be a control surface). @p withNetwork also lists a network
+     *  MIDI session (the Boards tab does: it can be set up by hand). */
+    static QList<FreeDevice> freeDevices(Doc *doc, bool withNetwork = false);
 private:
     QString webText() const;
     QString encoderText() const;

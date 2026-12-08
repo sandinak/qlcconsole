@@ -75,6 +75,23 @@ private slots:
      *  1024x640, 1440x900 and 1920x1080, on the clock's row, never folded;
      *  greyed with the reason while following, working when not. */
     void theTransportStaysOnTheBarInEveryTimecodeMode();
+    /** The transport's and the shows' choices are menu buttons (MenuButton,
+     *  as the Rig Overview's footer): "Label: Current", the model's items
+     *  ticked in the menu, greyed and tipped with the hidden model. */
+    void everyChoiceOnTheBarIsAMenuButton();
+    /** ⌥← / ⌥→ to the previous / next marker (back from just after one goes
+     *  to the one before it); a double-click on a marker moves the playhead
+     *  to it; a playing show jumps and plays on. */
+    void theMarkerKeysAndADoubleClickMoveThePlayhead();
+    /** A Stop Here marker (its menu, one undo step) stops playback with the
+     *  playhead on it; Play carries on; a running cycle wins. */
+    void aStopHereMarkerStopsThePlayheadOnIt();
+    /** For the UX review: the bar with its menu buttons, each menu open, and
+     *  a Stop Here marker beside a plain one, at the three sizes */
+    void shootsTheMenusAndMarkersForReview();
+    /** At 1024 wide nothing is in the toolbar's », the count-in and Snap
+     *  are on the row and the show's name is read. */
+    void theChoicesFitTheBarAt1024();
     void aNarrowBarFoldsIntoTheMoreMenuNeverASecondRow();
     /** Bench 9.13: following MTC, Space (and Return, C, the chip) start
      *  nothing -- no song with a frozen playhead -- and the footer says why

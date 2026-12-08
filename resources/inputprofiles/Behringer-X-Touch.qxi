@@ -6,12 +6,14 @@
   <Version>4.14.4</Version>
   <Author>Branson Matheson</Author>
  </Creator>
- <!-- The Behringer X-Touch (the full-size one: nine touch-sensitive 100 mm motor faders) in its default MC (Mackie Control) mode over USB. Every number is the Mackie Control protocol's, which the X-Touch speaks in MC mode: faders 1-8 and the master are pitch bend on MIDI channels 1-9 (both ways: the same message moves the motor), their touch sensors notes 104-112 (0x68-0x70), the V-Pots CC 16-23 (relative: bit 6 the direction, the low bits the steps) and their pushes notes 32-39, REC/SOLO/MUTE/SELECT notes 0-7 / 8-15 / 16-23 / 24-31, the assign, view, function, modifier, automation, utility and transport keys notes 40-101 as the Mackie Control sets them out (Shift 70, Cycle 86, Rewind 91, Fast Forward 92, Stop 93, Play 94, Record 95), the jog wheel CC 60. Not yet checked on the unit: docs/features/control-surfaces.md, "The Behringer X-Touch". Its Compact, Extender and Mini have profiles of their own and no Match: a name starting X-TOUCH is not enough. -->
+ <!-- The Behringer X-Touch (the full-size one: nine touch-sensitive 100 mm motor faders) in its default MC (Mackie Control) mode over USB. Every number is the Mackie Control protocol's, which the X-Touch speaks in MC mode: faders 1-8 and the master are pitch bend on MIDI channels 1-9 (both ways: the same message moves the motor), their touch sensors notes 104-112 (0x68-0x70), the V-Pots CC 16-23 (relative: bit 6 the direction, the low bits the steps) and their pushes notes 32-39, REC/SOLO/MUTE/SELECT notes 0-7 / 8-15 / 16-23 / 24-31, the assign, view, function, modifier, automation, utility and transport keys notes 40-101 as the Mackie Control sets them out (Shift 70, Cycle 86, Rewind 91, Fast Forward 92, Stop 93, Play 94, Record 95), the jog wheel CC 60. Not yet checked on the unit: docs/features/control-surfaces.md, "The Behringer X-Touch". Its Compact, Extender and Mini have profiles of their own and no Match: a name starting X-TOUCH is not enough. On macOS the full-size X-Touch shows two ports, "X-Touch INT" (the board) and "X-Touch EXT" (its 5-pin DIN jacks: another port of the board, never set up). -->
  <Manufacturer>Behringer</Manufacturer>
  <Model>X-Touch</Model>
  <Type>MIDI</Type>
  <Match>X-TOUCH</Match>
  <Match>X-TOUCH (X-TOUCH)</Match>
+ <Match>X-TOUCH INT</Match>
+ <MatchPort>X-TOUCH EXT</MatchPort>
  <Surface Version="1"/>
  <MIDISendNoteOff>False</MIDISendNoteOff>
  <Channel Number="16">

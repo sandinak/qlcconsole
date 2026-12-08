@@ -220,6 +220,8 @@ private:
 signals:
     void timeChanged(quint32 time);
     void showFinished();
+    /** A Stop Here marker at @p ms was reached: the show is stopped there */
+    void stoppedHere(quint32 ms);
 
     /************************************************************************
      * Intensity

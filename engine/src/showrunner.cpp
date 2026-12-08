@@ -943,7 +943,27 @@ void ShowRunner::write(MasterTimer *timer, const QList<Universe*> &universes)
             return;
         }
 
-        m_elapsedTime += MasterTimer::tick();
+        /* A Stop Here marker in the next tick: the show stops with its clock
+           on the marker (Play carries on from there). Inside a running
+           cycle (A to B, both ends included) the cycle wins: it rehearses
+           over the marker. */
+        const quint32 next = m_elapsedTime + MasterTimer::tick();
+        quint32 stopAt = 0;
+        if (m_show != NULL && m_show->stopHereBetween(m_elapsedTime, next, &stopAt))
+        {
+            quint32 a = 0, b = 0;
+            const bool inCycle = m_show->cycle(&a, &b) && stopAt >= a && stopAt <= b;
+            if (inCycle == false)
+            {
+                m_elapsedTime = stopAt;
+                emit timeChanged(m_elapsedTime);
+                m_show->stop(functionParent());
+                emit stoppedHere(stopAt);
+                return;
+            }
+        }
+
+        m_elapsedTime = next;
     }
 
     emit timeChanged(m_elapsedTime);
