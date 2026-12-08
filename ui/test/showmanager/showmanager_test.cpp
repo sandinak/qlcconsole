@@ -1625,6 +1625,119 @@ static void shiftDragOnTheRuler(ShowHeaderItem *ruler, qreal x0, qreal x1)
     send(QEvent::GraphicsSceneMouseRelease, x1);
 }
 
+void ShowManager_Test::theMarkerKeysAndADoubleClickMoveThePlayhead()
+{
+    m_show->setMarker(2000, 4000, QStringLiteral("Verse"));
+    m_show->setMarker(5000, 8000, QStringLiteral("Chorus"));
+    m_manager->updateMultiTrackView();
+    m_manager->resize(1400, 600);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    m_manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_manager));
+    MultiTrackView *view = m_manager->m_showview;
+    view->setFocus();
+    auto at = [view]() { return int(view->getTimeFromCursor()); };
+    auto near = [](int got, int want) { return qAbs(got - want) < 60; };
+    auto key = [view](Qt::Key k) { QTest::keyClick(view, k, Qt::AltModifier); };
+
+    view->moveCursor(3000);
+    key(Qt::Key_Right);
+    QVERIFY2(near(at(), 5000), qPrintable(QString::number(at())));
+    key(Qt::Key_Right);                         // past the last: stays
+    QVERIFY2(near(at(), 5000), qPrintable(QString::number(at())));
+    key(Qt::Key_Left);
+    QVERIFY2(near(at(), 2000), qPrintable(QString::number(at())));
+    key(Qt::Key_Left);                          // before the first: the start
+    QVERIFY2(near(at(), 0), qPrintable(QString::number(at())));
+    // Just after a marker, back goes to the one before it (a DAW's).
+    view->moveCursor(5200);
+    key(Qt::Key_Left);
+    QVERIFY2(near(at(), 2000), qPrintable(QString::number(at())));
+    // Well past it, back goes to that marker.
+    view->moveCursor(6000);
+    key(Qt::Key_Left);
+    QVERIFY2(near(at(), 5000), qPrintable(QString::number(at())));
+
+    // A double-click on a marker in the lane: the playhead to it.
+    view->moveCursor(0);
+    const QPoint p = view->mapFromScene(QPointF(view->getPositionFromTime(2000) + 12, HEADER_HEIGHT + 6));
+    QTest::mouseDClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, p);
+    QVERIFY2(near(at(), 2000), qPrintable(QString::number(at())));
+    QVERIFY(view->m_markerEditProxy == nullptr);     // no rename on a double-click
+
+    // Playing, a jump plays on from the marker.
+    view->moveCursor(0);
+    m_manager->slotPlayStop();
+    ticks(10);
+    QVERIFY(m_show->isRunning());
+    key(Qt::Key_Right);
+    ticks(2);
+    QVERIFY(m_show->isRunning());
+    QVERIFY2(m_show->runningTime() >= 2000 && m_show->runningTime() < 2300,
+             qPrintable(QString::number(m_show->runningTime())));
+    m_manager->slotPlayStop();
+    ticks(3);
+    m_manager->hide();
+}
+
+void ShowManager_Test::aStopHereMarkerStopsThePlayheadOnIt()
+{
+    m_show->setMarker(1000, 2000, QStringLiteral("Break"));
+    m_manager->updateMultiTrackView();
+    m_manager->resize(1400, 600);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    MultiTrackView *view = m_manager->m_showview;
+
+    // Stop Here from the marker's menu: one undo step.
+    const int undo = m_manager->m_undoStack.size();
+    emit view->markerStopHereRequested(1000, true);
+    QVERIFY(m_show->markerStopHere(1000));
+    QCOMPARE(m_manager->m_undoStack.size(), undo + 1);
+    QVERIFY(view->m_markers.value(1000).stopHere);
+
+    view->moveCursor(0);
+    m_manager->slotPlayStop();
+    int n = 0;
+    while (m_show->isRunning() && n < 120)
+    {
+        ticks(1);
+        ++n;
+    }
+    QVERIFY2(!m_show->isRunning(), "played through the Stop Here marker");
+    QVERIFY2(n <= 1000 / int(MasterTimer::tick()) + 4, qPrintable(QString::number(n)));
+    QVERIFY2(qAbs(int(view->getTimeFromCursor()) - 1000) < 30,
+             qPrintable(QString::number(view->getTimeFromCursor())));
+    QCOMPARE(chipWord(m_manager->m_playStopButton), QStringLiteral("Play"));
+
+    // Play carries on from the marker.
+    m_manager->slotPlayStop();
+    ticks(10);
+    QVERIFY(m_show->isRunning());
+    QVERIFY2(m_show->runningTime() > 1000, qPrintable(QString::number(m_show->runningTime())));
+    m_manager->slotPlayStop();
+    ticks(3);
+
+    // Inside a running cycle the cycle wins: it loops over the marker.
+    m_manager->m_cycleStart = 500;
+    m_manager->m_cycleEnd = 1500;
+    m_manager->m_cycleAction->setChecked(true);
+    QVERIFY(m_show->cycle());
+    view->moveCursor(500);
+    m_manager->slotPlayStop();
+    ticks(100);
+    QVERIFY(m_show->isRunning());
+    m_manager->slotPlayStop();
+    ticks(3);
+    m_manager->m_cycleAction->setChecked(false);
+
+    // Undo takes Stop Here off again.
+    m_manager->slotUndo();
+    QVERIFY(!m_show->markerStopHere(1000));
+    m_manager->hide();
+}
+
 void ShowManager_Test::theCycleLoopsTheSongBetweenAAndB()
 {
     Audio *song = addSong(0, 60000);

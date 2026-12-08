@@ -75,6 +75,10 @@ private slots:
     /** The show's configured length ends playback there, items running past
      *  it or not, and the look parks. */
     void theShowStopsAtItsConfiguredEnd();
+    /** A Stop Here marker stops the show within a tick, its clock on the
+     *  marker; started on it, it plays on; inside a running cycle the cycle
+     *  wins. */
+    void aStopHereMarkerStopsTheShowOnIt();
 
 private:
     Doc *m_doc;

@@ -376,6 +376,9 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
             this, SLOT(slotMarkerSetCueList(quint32)));
     connect(m_showview, SIGNAL(markerRelabelRequested(quint32,QString)),
             this, SLOT(slotMarkerRelabel(quint32,QString)));
+    connect(m_showview, &MultiTrackView::markerStopHereRequested, this, &ShowManager::slotMarkerStopHere);
+    connect(m_showview, &MultiTrackView::markerJumpRequested, this, &ShowManager::boardSeek);
+    connect(m_showview, &MultiTrackView::markerStepRequested, this, &ShowManager::jumpToMarker);
     connect(m_showview, SIGNAL(markerMovedRequested(quint32,quint32,quint32,QString,QColor)),
             this, SLOT(slotMarkerMoved(quint32,quint32,quint32,QString,QColor)));
     connect(m_showview, SIGNAL(showLengthChangeRequested(quint32)),
@@ -1556,6 +1559,7 @@ void ShowManager::restoreSnapshot(const TimelineSnapshot &snap)
         // setMarker() keeps no cue-list link; put the marker's back.
         if (mit.value().cueListId != Function::invalidId())
             m_show->setMarkerCueList(mit.key(), mit.value().cueListId);
+        m_show->setMarkerStopHere(mit.key(), mit.value().stopHere);
     }
 
     m_doc->setModified();
@@ -3612,33 +3616,7 @@ void ShowManager::registerBoardTransport()
     h.isPlaying = [this]() { return m_show != NULL && m_show->isRunning() && !m_show->isPaused(); };
     h.playPause = [this]() { slotStartPlayback(); };
     h.stop = [this]() { slotStopPlayback(); };
-    h.jumpMarker = [this](int dir) {
-        if (m_show == NULL)
-            return;
-        const quint32 now = m_showview->getTimeFromCursor();
-        quint32 to = 0;
-        bool found = dir < 0;   // back past the first marker: the start
-        const QList<quint32> starts = m_show->markers().keys();
-        if (dir < 0)
-        {
-            // A press just after a marker goes to the one before it, as a DAW's.
-            for (quint32 t : starts)
-                if (t + 500 < now)
-                    to = t;
-        }
-        else
-        {
-            for (quint32 t : starts)
-                if (t > now)
-                {
-                    to = t;
-                    found = true;
-                    break;
-                }
-        }
-        if (found)
-            boardSeek(to);
-    };
+    h.jumpMarker = [this](int dir) { jumpToMarker(dir); };
     h.addMarker = [this]() {
         if (m_show == NULL)
             return;
@@ -3682,6 +3660,35 @@ void ShowManager::registerBoardTransport()
             m_cycleAction->toggle();
     };
     m_boardTransport->setTimeline(h);
+}
+
+void ShowManager::jumpToMarker(int dir)
+{
+    if (m_show == NULL)
+        return;
+    const quint32 now = m_showview->getTimeFromCursor();
+    quint32 to = 0;
+    bool found = dir < 0;   // back past the first marker: the start
+    const QList<quint32> starts = m_show->markers().keys();
+    if (dir < 0)
+    {
+        // A press just after a marker goes to the one before it, as a DAW's.
+        for (quint32 t : starts)
+            if (t + 500 < now)
+                to = t;
+    }
+    else
+    {
+        for (quint32 t : starts)
+            if (t > now)
+            {
+                to = t;
+                found = true;
+                break;
+            }
+    }
+    if (found)
+        boardSeek(to);
 }
 
 void ShowManager::boardSeek(quint32 ms)
@@ -4023,6 +4030,34 @@ void ShowManager::slotMarkerColorRequested(quint32 time)
     m_doc->setModified();
 }
 
+void ShowManager::slotMarkerStopHere(quint32 time, bool on)
+{
+    if (m_show == NULL || time == UINT_MAX || m_show->markers().contains(time) == false
+        || m_show->markerStopHere(time) == on)
+        return;
+    pushUndoSnapshot();
+    m_show->setMarkerStopHere(time, on);
+    m_showview->setMarkers(m_show->markers());
+    m_doc->setModified();
+}
+
+void ShowManager::slotStoppedHere(quint32 ms)
+{
+    // The runner stopped the show on the marker: a normal stop (the songs,
+    // cue lists following the timeline), the playhead left on the marker
+    // so Play carries on from it.
+    if (m_show == NULL || sender() != m_show)
+        return;
+    m_lastBeat = -1;
+    if (m_show->isRunning())
+        m_show->stop(functionParent());
+    updatePlayStopChip();
+    m_showview->moveCursor(ms);
+    slotUpdateTime(ms);
+    const QString label = m_show->markers().value(ms).label;
+    setStatus(tr("Stopped at \"%1\" (Stop Here). Play carries on from it.").arg(label));
+}
+
 void ShowManager::slotMarkerDeleteRequested(quint32 time)
 {
     if (m_show == NULL || time == UINT_MAX)
@@ -4039,12 +4074,14 @@ void ShowManager::slotMarkerMoved(quint32 oldStart, quint32 newStart, quint32 ne
     if (m_show == NULL || oldStart == UINT_MAX || label.isEmpty())
         return;
     pushUndoSnapshot();
-    // Carry the manual-cue-list link across the move (new start = new key).
+    // Carry the manual-cue-list link and Stop Here across the move (new start = new key).
     const quint32 cue = m_show->markerCueList(oldStart);
+    const bool stop = m_show->markerStopHere(oldStart);
     m_show->removeMarker(oldStart);
     m_show->setMarker(newStart, newEnd, label, color);
     if (cue != Function::invalidId())
         m_show->setMarkerCueList(newStart, cue);
+    m_show->setMarkerStopHere(newStart, stop);
     m_showview->setMarkers(m_show->markers());
     m_doc->setModified();
 }
@@ -4902,6 +4939,7 @@ void ShowManager::updateMultiTrackView()
     // connections (which would move the cursor N times per tick — choppy).
     connect(m_show, SIGNAL(timeChanged(quint32)), this, SLOT(slotUpdateTimeAndCursor(quint32)), Qt::UniqueConnection);
     connect(m_show, SIGNAL(showFinished()), this, SLOT(slotStopPlayback()), Qt::UniqueConnection);
+    connect(m_show, SIGNAL(stoppedHere(quint32)), this, SLOT(slotStoppedHere(quint32)), Qt::UniqueConnection);
     connect(m_show, SIGNAL(stopped(quint32)), this, SLOT(slotShowStopped()), Qt::UniqueConnection);
     // Refresh the global timeline-control indicator when the show starts (e.g.
     // via MTC auto-start, not just the Play button).

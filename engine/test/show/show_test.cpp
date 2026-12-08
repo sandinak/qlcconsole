@@ -637,5 +637,58 @@ void Show_Test::markers()
     QCOMPARE(s2.markerCueList(0), Function::invalidId());
 }
 
+void Show_Test::stopHereMarkers()
+{
+    Show s(m_doc);
+    s.setID(12);
+    s.setMarker(1000, 2000, "Break");
+    s.setMarker(5000, 6000, "Verse");
+    QVERIFY(!s.markerStopHere(1000));
+    s.setMarkerStopHere(1000, true);
+    s.setMarkerStopHere(9000, true);                 // no marker there: nothing
+    QVERIFY(s.markerStopHere(1000));
+    QVERIFY(!s.markerStopHere(9000));
+    // Kept across a relabel / recolour, as the cue-list link is.
+    s.setMarker(1000, 2000, "Interval", QColor("#654321"));
+    QVERIFY(s.markerStopHere(1000));
+    quint32 at = 0;
+    QVERIFY(s.stopHereBetween(980, 1000, &at));
+    QCOMPARE(at, quint32(1000));
+    QVERIFY(!s.stopHereBetween(1000, 1020, &at));    // starting on it: plays on
+    QVERIFY(!s.stopHereBetween(4990, 5010, &at));    // not a stop
+
+    QBuffer buffer;
+    buffer.open(QIODevice::WriteOnly | QIODevice::Text);
+    QXmlStreamWriter xmlWriter(&buffer);
+    QVERIFY(s.saveXML(&xmlWriter));
+    xmlWriter.setDevice(NULL);
+    buffer.close();
+    QVERIFY(buffer.data().contains("StopHere=\"True\""));
+
+    buffer.open(QIODevice::ReadOnly | QIODevice::Text);
+    QXmlStreamReader xmlReader(&buffer);
+    xmlReader.readNextStartElement();
+    Show s2(m_doc);
+    QVERIFY(s2.loadXML(xmlReader));
+    QVERIFY(s2.markerStopHere(1000));
+    QVERIFY(!s2.markerStopHere(5000));
+    QVERIFY(s2.stopHereBetween(990, 1010, &at));
+    s2.removeMarker(1000);
+    QVERIFY(!s2.stopHereBetween(990, 1010, &at));
+
+    // An older show (no StopHere attribute) loads with every marker playing through.
+    QByteArray old = buffer.data();
+    old.replace(" StopHere=\"True\"", "");
+    QVERIFY(!old.contains("StopHere"));
+    QBuffer oldBuf(&old);
+    oldBuf.open(QIODevice::ReadOnly | QIODevice::Text);
+    QXmlStreamReader oldReader(&oldBuf);
+    oldReader.readNextStartElement();
+    Show s3(m_doc);
+    QVERIFY(s3.loadXML(oldReader));
+    QCOMPARE(s3.markers().count(), 2);
+    QVERIFY(!s3.markerStopHere(1000));
+}
+
 
 QTEST_APPLESS_MAIN(Show_Test)

@@ -38,18 +38,18 @@ class QMenu;
 namespace MenuButton
 {
     /** A text button that opens its (empty) menu at once. */
-    QLCUI_EXPORT QToolButton *create(QWidget *parent, const QString &objectName,
+    QLC_UI_EXPORT QToolButton *create(QWidget *parent, const QString &objectName,
                                      const QString &label, const QString &tip);
 
     /** The combo's items as exclusive ticked actions in @a menu; choosing
         one sets the combo and emits its activated(), as picking the item
         in the combo would. */
-    QLCUI_EXPORT void addComboChoices(QMenu *menu, QComboBox *combo);
+    QLC_UI_EXPORT void addComboChoices(QMenu *menu, QComboBox *combo);
 
     /** A combo that now sits behind @a btn: hidden, kept as the model. The
         menu is rebuilt by @a build each time it opens (after @a before),
         and the button's tip says @a tip and what is chosen now. */
-    QLCUI_EXPORT void hideModel(QComboBox *combo, QToolButton *btn, const QString &tip,
+    QLC_UI_EXPORT void hideModel(QComboBox *combo, QToolButton *btn, const QString &tip,
                                 const std::function<void(QMenu *)> &build,
                                 const std::function<void()> &before = std::function<void()>());
 }
@@ -58,7 +58,7 @@ namespace MenuButton
    its menu the combo's items, ticked. The combo is hidden and stays the
    model: the button follows its current item, its enabled state and its
    tooltip (the combo's tooltip is the button's, word for word). */
-class QLCUI_EXPORT ComboMenuButton : public QToolButton
+class QLC_UI_EXPORT ComboMenuButton final : public QToolButton
 {
     Q_OBJECT
 

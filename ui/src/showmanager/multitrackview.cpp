@@ -46,6 +46,7 @@
 #include <QGuiApplication>
 #include <algorithm>
 #include <cmath>
+#include <QtMath>
 
 #include "showitem.h"
 #include "cuelistitem.h"
@@ -1429,8 +1430,41 @@ void MultiTrackView::dragMoveEvent(QDragMoveEvent *event)
         event->ignore();
 }
 
+static int markerStepOf(const QKeyEvent *event)
+{
+    if ((event->modifiers() & ~Qt::KeypadModifier) != Qt::AltModifier)
+        return 0;
+    if (event->key() == Qt::Key_Left)
+        return -1;
+    if (event->key() == Qt::Key_Right)
+        return 1;
+    return 0;
+}
+
+bool MultiTrackView::event(QEvent *event)
+{
+    // ⌥← / ⌥→ here go to the markers, not to a window shortcut.
+    if (event->type() == QEvent::ShortcutOverride
+        && markerStepOf(static_cast<QKeyEvent *>(event)) != 0)
+    {
+        event->accept();
+        return true;
+    }
+    return QGraphicsView::event(event);
+}
+
 void MultiTrackView::keyPressEvent(QKeyEvent *event)
 {
+    if (const int dir = markerStepOf(event))
+    {
+        // Not while a marker's name is being typed (⌥← moves by word there).
+        if (m_markerEditProxy == NULL)
+        {
+            event->accept();
+            emit markerStepRequested(dir);
+            return;
+        }
+    }
     // ⌫ (the Mac's delete key) or Delete on the selected items -- a song's
     // clip as much as a scene. Not while a marker's name is being typed
     // (its editor in the scene has the focus) and not on a locked timeline.
@@ -1605,6 +1639,7 @@ void MultiTrackView::contextMenuEvent(QContextMenuEvent *event)
         QAction *renAct = NULL;
         QAction *colAct = NULL;
         QAction *cueAct = NULL;
+        QAction *stopAct = NULL;
         QAction *delAct = NULL;
         if (hit != UINT_MAX)
         {
@@ -1612,10 +1647,16 @@ void MultiTrackView::contextMenuEvent(QContextMenuEvent *event)
             renAct = mmenu.addAction(tr("Rename Marker…"));
             colAct = mmenu.addAction(tr("Change Colour…"));
             cueAct = mmenu.addAction(tr("Link Manual Cue List…"));
+            stopAct = mmenu.addAction(tr("Stop Here"));
+            stopAct->setCheckable(true);
+            stopAct->setChecked(m_markers.value(hit).stopHere);
+            stopAct->setToolTip(tr("Playback stops on this marker; Play carries on from it"));
             delAct = mmenu.addAction(tr("Delete Marker"));
         }
         QAction *chosen = mmenu.exec(event->globalPos());
-        if (chosen == addAct)
+        if (chosen != NULL && chosen == stopAct)
+            emit markerStopHereRequested(hit, stopAct->isChecked());
+        else if (chosen == addAct)
             emit markerAddRequested(startTime);
         else if (chosen != NULL && chosen == renAct)
             emit markerEditRequested(hit);
@@ -1829,8 +1870,9 @@ void MultiTrackView::drawForeground(QPainter *painter, const QRectF &rect)
     QMap<quint32, ShowMarker> toDraw = m_markers;
     if (m_markerDragMode != 0)
     {
-        toDraw.remove(m_markerOrigStart);
-        toDraw.insert(m_dragStart, ShowMarker(m_dragEnd, m_dragLabel, m_dragColor));
+        const ShowMarker orig = toDraw.take(m_markerOrigStart);
+        toDraw.insert(m_dragStart, ShowMarker(m_dragEnd, m_dragLabel, m_dragColor,
+                                              orig.cueListId, orig.stopHere));
     }
 
     QMapIterator<quint32, ShowMarker> it(toDraw);
@@ -1868,8 +1910,29 @@ void MultiTrackView::drawForeground(QPainter *painter, const QRectF &rect)
         // Label clipped to the band, in a contrasting colour. A link glyph marks
         // a section that has a manual GO cue list attached (the timecode↔manual
         // seam), so the run-of-show is visible at a glance.
+        /* Stop Here: a stop sign (an octagon with a bar) at the start and a
+           solid line through the tracks -- a shape, not a colour alone. */
+        qreal textLeft = sx + 4;
+        if (it.value().stopHere)
+        {
+            const qreal r = (MARKER_LANE_HEIGHT - 4) / 2.0;
+            const QPointF c(sx + 2 + r, laneTop + MARKER_LANE_HEIGHT / 2.0);
+            QPolygonF oct;
+            for (int k = 0; k < 8; ++k)
+            {
+                const qreal a = qDegreesToRadians(22.5 + 45.0 * k);
+                oct << QPointF(c.x() + r * std::cos(a), c.y() + r * std::sin(a));
+            }
+            painter->setPen(QPen(Qt::white, 1));
+            painter->setBrush(QColor(200, 40, 40));
+            painter->drawPolygon(oct);
+            painter->fillRect(QRectF(c.x() - r * 0.55, c.y() - 1, r * 1.1, 2), Qt::white);
+            painter->setPen(QPen(QColor(220, 60, 60), 2));
+            painter->drawLine(QPointF(sx, TRACKS_TOP), QPointF(sx, bottom));
+            textLeft = sx + 2 * r + 6;
+        }
         painter->setPen(QPen(col.lightnessF() > 0.6 ? Qt::black : Qt::white, 1));
-        QRectF textRect(sx + 4, laneTop + 1, (ex - sx) - 6, MARKER_LANE_HEIGHT - 2);
+        QRectF textRect(textLeft, laneTop + 1, qMax<qreal>(0, ex - textLeft - 2), MARKER_LANE_HEIGHT - 2);
         const bool linked = (it.value().cueListId != Function::invalidId());
         const QString lbl = linked ? (QString("\xE2\x8F\xB5 ") + it.value().label)
                                    : it.value().label;
@@ -2286,13 +2349,14 @@ void MultiTrackView::mouseReleaseEvent(QMouseEvent * e)
 void MultiTrackView::mouseDoubleClickEvent(QMouseEvent *e)
 {
     QPointF sp = mapToScene(e->pos());
-    // Double-click a marker in the lane => inline rename.
+    // Double-click a marker in the lane => the playhead to it (rename is in
+    // its right-click menu).
     if (sp.x() >= TRACK_WIDTH && sp.y() >= HEADER_HEIGHT && sp.y() < TRACKS_TOP)
     {
         quint32 key = markerAt(sp.x());
         if (key != UINT_MAX)
         {
-            startMarkerEdit(key);
+            emit markerJumpRequested(key);
             e->accept();
             return;
         }

@@ -295,6 +295,11 @@ protected:
     /** The playhead to @p ms: a running show is restarted there, a stopped
      *  or paused one has its cursor moved (the board's REW, FF and jog). */
     void boardSeek(quint32 ms);
+    /** The playhead to the previous (-1) or next (+1) marker; back from
+     *  just after a marker (under half a second) goes to the one before it,
+     *  as a DAW's. A playing show jumps and plays on. ⌥← / ⌥→ and a
+     *  board's Rewind / FF. */
+    void jumpToMarker(int dir);
     QPointer<BoardTransport> m_boardTransport;
 
 private:
@@ -619,6 +624,10 @@ protected slots:
     void slotMarkerDeleteRequested(quint32 time);
     void slotMarkerColorRequested(quint32 time);
     void slotMarkerSetCueList(quint32 time);
+    /** Stop Here on the marker at @p time on or off: one undo step */
+    void slotMarkerStopHere(quint32 time, bool on);
+    /** Playback reached a Stop Here marker: stopped, the playhead on it */
+    void slotStoppedHere(quint32 ms);
     void slotMarkerRelabel(quint32 time, QString label);
     void slotMarkerMoved(quint32 oldStart, quint32 newStart, quint32 newEnd,
                          QString label, QColor color);

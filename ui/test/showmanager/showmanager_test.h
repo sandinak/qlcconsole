@@ -78,6 +78,13 @@ private slots:
      *  as the Rig Overview's footer): "Label: Current", the model's items
      *  ticked in the menu, greyed and tipped with the hidden model. */
     void everyChoiceOnTheBarIsAMenuButton();
+    /** ⌥← / ⌥→ to the previous / next marker (back from just after one goes
+     *  to the one before it); a double-click on a marker moves the playhead
+     *  to it; a playing show jumps and plays on. */
+    void theMarkerKeysAndADoubleClickMoveThePlayhead();
+    /** A Stop Here marker (its menu, one undo step) stops playback with the
+     *  playhead on it; Play carries on; a running cycle wins. */
+    void aStopHereMarkerStopsThePlayheadOnIt();
     /** At 1024 wide nothing is in the toolbar's », the count-in and Snap
      *  are on the row and the show's name is read. */
     void theChoicesFitTheBarAt1024();
