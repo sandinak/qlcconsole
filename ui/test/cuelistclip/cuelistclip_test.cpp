@@ -24,6 +24,8 @@
 #undef protected
 
 #include <QGraphicsSceneMouseEvent>
+#include <QGraphicsSceneHoverEvent>
+#include <QtMath>
 #include <QGraphicsScene>
 #include <QXmlStreamWriter>
 #include <QXmlStreamReader>
@@ -420,6 +422,77 @@ void CueListClip_Test::anEditInTheTreeRedrawsTheClip()
     QVERIFY(!m_manager->treeStepIsNewer());
 }
 
+void CueListClip_Test::aCueReadsItsNumberAndName()
+{
+    // Coup De Gras's numbering: show position . part . iteration.
+    ShowTreeController *st = m_doc->showTree();
+    st->setNumbering(m_prod, Numbering::ShowPartIteration);
+    const quint32 list = st->addCueList(m_prod, "Act 1");
+    QList<quint32> ids;
+    const QStringList numbers = { "0.0.11", "1.0.2", "2.0.1" };
+    const QStringList names = { "Announcer", "Ahhs", "Bows" };
+    const QList<int> times = { 1000, 12000, 24000 };
+    for (int i = 0; i < numbers.count(); ++i)
+    {
+        const quint32 id = st->addCue(list, i - 1, names.at(i));
+        Cue c = *st->cue(id);
+        c.number = numbers.at(i);
+        QVERIFY(st->setCue(c));
+        QVERIFY(st->setCueTimecode(id, times.at(i)));
+        ids << id;
+    }
+    m_manager->slotFunctionDropped(chaserOf(list), 0, m_cuesTrack);
+    CueListItem *item = clipItem();
+    QVERIFY(item != nullptr);
+    auto labels = [item]() {
+        QStringList out;
+        for (const auto &l : item->tickLabels())
+            out << l.first;
+        return out;
+    };
+    QCOMPARE(labels().mid(0, 2), QStringList({ "0.0.11 Announcer", "1.0.2 Ahhs" }));
+    QVERIFY(labels().at(2).startsWith(QStringLiteral("2.0.1")));
+
+    // A rename reads at once.
+    Cue c = *st->cue(ids.at(1));
+    c.name = QStringLiteral("Ahhs (reprise)");
+    QVERIFY(st->setCue(c));
+    QCOMPARE(labels().at(1), QStringLiteral("1.0.2 Ahhs (reprise)"));
+
+    // The tooltip over a label gives the whole "number name".
+    const QRectF r = item->tickLabels().at(0).second;
+    QGraphicsSceneHoverEvent hover(QEvent::GraphicsSceneHoverMove);
+    hover.setPos(r.center());
+    item->scene()->sendEvent(item, &hover);
+    QVERIFY2(item->toolTip().contains(QStringLiteral("0.0.11 Announcer")), qPrintable(item->toolTip()));
+
+    // Close together: the number first, then the name cut; never the name alone.
+    QFont small = qApp->font();
+    small.setPixelSize(10);
+    const QFontMetrics fm(small);
+    const qreal pxPerMs = (item->xOf(11000) - item->xOf(1000)) / 10000.0;
+    QVERIFY(pxPerMs > 0);
+    const qreal room = fm.horizontalAdvance(QStringLiteral("0.0.11 Ann")) + 6;   // a tick 3 px each side
+    QVERIFY(st->setCueTimecode(ids.at(1), 1000 + qCeil(room / pxPerMs)));
+    const QString first = labels().at(0);
+    QVERIFY2(first.startsWith(QStringLiteral("0.0.11 ")) && first.endsWith(QChar(0x2026)), qPrintable(first));
+    QVERIFY2(item->tickLabels().at(0).second.right() <= item->xOf(1000 + qCeil(room / pxPerMs)), qPrintable(first));
+    // Closer still: the number alone, then nothing (the tooltip has it).
+    QVERIFY(st->setCueTimecode(ids.at(1), 1000 + qCeil((fm.horizontalAdvance(QStringLiteral("0.0.11")) + 8) / pxPerMs)));
+    QCOMPARE(labels().at(0), QStringLiteral("0.0.11"));
+
+    // The rule, width by width.
+    const QString num = QStringLiteral("1.0.2"), name = QStringLiteral("Ahhs and the long goodbye");
+    const qreal full = fm.horizontalAdvance(num + QLatin1Char(' ') + name);
+    QCOMPARE(CueListItem::tickLabel(fm, num, name, full), num + QLatin1Char(' ') + name);
+    const QString cut = CueListItem::tickLabel(fm, num, name, fm.horizontalAdvance(num + QStringLiteral(" Ahhs")) + 2);
+    QVERIFY2(cut.startsWith(num + QLatin1Char(' ')) && cut.endsWith(QChar(0x2026)) && cut.size() < full, qPrintable(cut));
+    QVERIFY2(fm.horizontalAdvance(cut) <= fm.horizontalAdvance(num + QStringLiteral(" Ahhs")) + 2, qPrintable(cut));
+    QCOMPARE(CueListItem::tickLabel(fm, num, name, fm.horizontalAdvance(num) + 2), num);
+    QCOMPARE(CueListItem::tickLabel(fm, num, name, fm.horizontalAdvance(num) - 2), QString());
+    QCOMPARE(CueListItem::tickLabel(fm, num, QString(), 200), num);
+}
+
 /****************************************************************************
  * P2: the timeline's playhead is the list's clock
  ****************************************************************************/
@@ -553,12 +626,19 @@ void CueListClip_Test::shots()
     QVERIFY(clipItem() != nullptr);
     m_manager->setStatus(QString());
 
-    static const QSize sizes[] = { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) };
+    static const QSize sizes[] = { QSize(1024, 640), QSize(1280, 800), QSize(1440, 900), QSize(1470, 956),
+                                   QSize(1920, 1080) };
     for (const QSize &sz : sizes)
     {
         m_manager->resize(sz);
         m_manager->show();
-        QCoreApplication::processEvents();
+        // the bar fits itself on the next turn of the loop (a queued fit
+        // after the resize): shoot what a person sees, not the frame before
+        for (int i = 0; i < 4; ++i)
+        {
+            QCoreApplication::processEvents();
+            QTest::qWait(10);
+        }
         QVERIFY(m_manager->grab().save(QDir(dir).filePath(
             QString("cuelist-clip-%1x%2.png").arg(sz.width()).arg(sz.height()))));
     }

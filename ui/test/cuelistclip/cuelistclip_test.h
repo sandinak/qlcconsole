@@ -57,6 +57,10 @@ private slots:
     /** An edit in the Show Tree redraws the clip: a cue's new time moves
      *  its tick, a ripple moves the clip. */
     void anEditInTheTreeRedrawsTheClip();
+    /** Each cue on the clip reads "1.0.2 Ahhs" (its number, then its name;
+     *  a rename at once); narrow, the name is cut first, then only the
+     *  number; the tooltip over the label has it whole. */
+    void aCueReadsItsNumberAndName();
     /** Playing the Show fires the list's cues at their times, in order,
      *  through the one GO path (RouteTimecode). */
     void playingTheShowFiresTheCuesAtTheirTimes();

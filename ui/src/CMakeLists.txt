@@ -31,6 +31,7 @@ add_library(${module_name}
     controllertestpanel.cpp controllertestpanel.h
     mappingcheck.cpp mappingcheck.h
     apputil.cpp apputil.h
+    menubutton.cpp menubutton.h
     windowspace.cpp windowspace.h
     contextmenus.cpp contextmenus.h
     editkeys.cpp editkeys.h

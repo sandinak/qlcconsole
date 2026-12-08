@@ -185,7 +185,12 @@ does nothing.
 ## The transport bar
 
 The transport sits on the toolbar's top row, in one panel with the clock,
-as a DAW's control bar, for rehearsing a song. It is always there, in every
+as a DAW's control bar, for rehearsing a song. Its choices (the count-in,
+Snap, the time division) are menu buttons that read what is set, such as
+**Snap: Beat ▾**: click one for its list, the current choice ticked. They
+look and work as the Rig Overview's footer does. The show on the timeline is
+the same: the button beside **Show** reads its name, and its menu lists the
+shows. It is always there, in every
 timecode mode and at every window size: on a narrow window the row's
 buttons show their icons only and the words around them get shorter
 before anything else gives way. Past that, the lower-use controls fold
@@ -214,10 +219,10 @@ narrowest window does it shorten to **TC 0…**.
 | **Play / Stop** | The play chip says what a press does: **Play** while the show is stopped, **Stop** while it plays (or counts in). Stop stops the songs with the playhead; Play runs on from the playhead. A playing show keeps playing when you go to another tab (in Design and Operate alike), and the timeline is where it plays when you come back. **Space** anywhere in the tab but a text field. **Stop** in its ▾ menu (⌘Space) is the same stop, and on a stopped show goes back to 0. **Rehearse…** in the same menu plays the show as a calling practice ([Rehearse](#rehearse)). A board's play/pause pauses the songs with the playhead. |
 | **Cycle** (⧓) | Plays from **A** to **B** over and over, songs and cues together, the band on the ruler showing where. The button shows the mode: its hourglass is in the accent colour while Cycle is on, dim while off. **C** while the timeline has the focus. Turned on with no range set, it takes the section the playhead is in (else four bars from it). On a control surface: give any key the job **Cycle (Timeline)** (Connections ▸ Control surfaces), lit while it is on; the iCON P1-M's **LOOP** key is Cycle in its Timeline mode. |
 | **A** / **B** | The cycle's start / end at the playhead. Or **Shift-drag on the time ruler**: that sets both and turns Cycle on. |
-| **Count-in** | None, 1, 2 or 4 bars of clicks at the tempo before Play rolls; the first click of each bar is higher. With the playhead in a song that has its own tempo, at the song's tempo. The music comes in under the clicks, as a pre-roll: the song under the playhead plays from the length of the count before the start, so you hear it arrive, and the cues and lights start on the beat the count ends on. Near the start of the song, where there is less than a count of it before the start, what exists plays and silence fills the front. While it counts the song's sound output is open and read ahead, so it carries on at the start with no pause; each click keeps its own time, so a late one never delays the start. With the playhead between beats, the count-in first moves it to the next beat (a song's own beats inside it, in 3/4 or any meter) and Play rolls from there; a playhead on a beat starts on that beat. A Stop (the chip or Space) during the count-in cancels it and the music with it. |
+| **Count-in** | A menu button reading what is set (**Count-in: Off**, **Count-in: 1 bar**): Off, 1, 2 or 4 bars of clicks at the tempo before Play rolls; the first click of each bar is higher. With the playhead in a song that has its own tempo, at the song's tempo. The music comes in under the clicks, as a pre-roll: the song under the playhead plays from the length of the count before the start, so you hear it arrive, and the cues and lights start on the beat the count ends on. Near the start of the song, where there is less than a count of it before the start, what exists plays and silence fills the front. While it counts the song's sound output is open and read ahead, so it carries on at the start with no pause; each click keeps its own time, so a late one never delays the start. With the playhead between beats, the count-in first moves it to the next beat (a song's own beats inside it, in 3/4 or any meter) and Play rolls from there; a playhead on a beat starts on that beat. A Stop (the chip or Space) during the count-in cancels it and the music with it. |
 | **Click** (metronome) | A click on every beat while the show plays, higher on the first of the bar; inside a song with its own tempo, on the song's beats and bars (a song in 3 accents every third). Off until you turn it on; its icon is in the accent colour while on. |
-| **Snap** | What a dragged or dropped item, a cue edge or the show end lands on: **Bar**, **Beat**, **1/2** or **1/4** of a beat, or **Off**. At the tempo where it lands: a song's own beats inside the song, the show's outside it. A section's edge or the playhead close by wins. **⌘G** turns it on and off. Hold **Shift** while you drag (or drop) to place an item exactly where you let go. |
-| **Time division**, **BPM** | The ruler in time or in bars, and the show's tempo. The count-in and the click use the BPM (also at Time) outside any song with its own tempo. |
+| **Snap** | A menu button reading what is set (**Snap: Beat**). What a dragged or dropped item, a cue edge or the show end lands on: **Bar**, **Beat**, **1/2** or **1/4** of a beat, or **Off**. At the tempo where it lands: a song's own beats inside the song, the show's outside it. A section's edge or the playhead close by wins. **⌘G** turns it on and off. Hold **Shift** while you drag (or drop) to place an item exactly where you let go. |
+| **Time division**, **BPM** | A menu button (**Time division: BPM 4/4**; on a narrow window only its value) and the tempo field: the ruler in time or in bars, and the show's tempo. The count-in and the click use the BPM (also at Time) outside any song with its own tempo. |
 
 The cycle is not saved with the show. The timeline has no record: it
 doesn't capture playback into items, so there is no record button.
@@ -236,10 +241,28 @@ channels**, or **Hide waveform**. Zooming and scrolling draw only what is on
 screen, so a 5-minute song stays smooth.
 
 - **Sections (markers)** — right-click the markers lane: **Add Marker Here…**;
-  drag a marker or its edges, double-click to rename. They are saved in the
-  show and ⌘Z takes back each edit. A section's start is also where a dropped
-  item snaps: with **Snap to grid** on (⌘G), an item dropped within about 8
-  pixels of a section's start or end lands exactly on it, ahead of the grid.
+  drag a marker or its edges; right-click a marker ▸ **Rename Marker…** to
+  rename it. They are saved in the show and ⌘Z takes back each edit. A
+  section's start is also where a dropped item snaps: with **Snap to grid**
+  on (⌘G), an item dropped within about 8 pixels of a section's start or end
+  lands exactly on it, ahead of the grid.
+- **Go to a marker** — **double-click** a marker in the lane, or press
+  **⌥←** / **⌥→** (Alt+Left / Alt+Right) while the timeline has the focus
+  for the previous / next one. Pressed just after a marker (under half a
+  second), ⌥← goes to the one before it, as in a DAW, so pressing it twice
+  steps back two sections; before the first marker it goes to the start. A
+  stopped show just moves its playhead; a playing one jumps and plays on. A
+  board's **Rewind** / **FF** in its Timeline mode do the same.
+- **Stop Here** — right-click a marker ▸ **Stop Here** (ticked when on): a
+  break in the show, such as an interval or a scene change. When playback
+  reaches the marker the show stops there with the playhead on it, as a
+  press of Stop would (the songs, and cue lists following the timeline, stop
+  too); press **Play** to carry on from the marker. The marker shows a red
+  stop sign at its start and a solid line through the tracks. A count-in
+  counts in from it as from any stopped playhead. Inside a running
+  **Cycle** the cycle wins: a Stop Here marker between A and B is played
+  over while you loop. Saved with the show, one ⌘Z step; a show from an
+  older version opens with none.
 
 ### A song's own tempo
 
@@ -361,10 +384,12 @@ Timeline at Playhead**).
 **What it shows.** The list's name (and *N GO-only cues* for cues with no
 time) on top; a band per song section, from its start to the next (a
 solid edge when the section has a start of its own, dotted when it is
-just its first cue); a tick per timed cue with its number under it (a
-dashed tick counts from its section or an anchor, a diamond marks an
-anchor cue, a grey tick is skipped). Hover a tick for the cue's name and
-time, and what it counts from.
+just its first cue); a tick per timed cue with its number and name beside
+it, such as **1.0.2 Ahhs** (a dashed tick counts from its section or an
+anchor, a diamond marks an anchor cue, a grey tick is skipped). Where two
+cues sit close, the name is cut short with **…** first, then only the
+number shows. Hover a tick or its label for the cue's whole number and
+name, its time, and what it counts from.
 
 **Changing times on the clip** (Design only; each one ⌘Z on the Shows
 tab, which takes back clip changes and timeline changes in the order you

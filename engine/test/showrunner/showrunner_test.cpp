@@ -677,4 +677,53 @@ void ShowRunner_Test::theShowStopsAtItsConfiguredEnd()
     rig.doc->setMode(Doc::Design);
 }
 
+void ShowRunner_Test::aStopHereMarkerStopsTheShowOnIt()
+{
+    Rig rig(this);
+    Scene *s = rig.scene(rig.dims[0], 200);
+    rig.track(s, 0, 3000);
+    rig.show->setMarker(500, 1500, QStringLiteral("Break"));
+    rig.show->setMarker(2000, 2500, QStringLiteral("Plain"));     // not a stop
+    rig.show->setMarkerStopHere(500, true);
+    QSignalSpy here(rig.show, SIGNAL(stoppedHere(quint32)));
+    QSignalSpy finished(rig.show, SIGNAL(showFinished()));
+
+    rig.start();
+    rig.playTo(400);
+    QVERIFY(rig.show->isRunning());
+    QCOMPARE(here.count(), 0);
+    // Within the next tick: stopped, its clock on the marker, not past it.
+    QList<quint32> seen;
+    QObject::connect(rig.show, &Show::timeChanged, rig.show, [&seen](quint32 t) { seen << t; },
+                     Qt::DirectConnection);
+    rig.playTo(200);
+    QCOMPARE(here.count(), 1);
+    QCOMPARE(here.first().first().toUInt(), quint32(500));
+    QCOMPARE(finished.count(), 0);                  // a stop, not the end
+    QVERIFY(!rig.show->isRunning());
+    QVERIFY(!seen.isEmpty());
+    for (quint32 t : seen)
+        QVERIFY2(t <= 500, qPrintable(QString::number(t)));
+    QCOMPARE(seen.last(), quint32(500));
+
+    // Started again on the marker (Play from the playhead), it plays on.
+    rig.show->start(rig.doc->masterTimer(), FunctionParent::master(), 500);
+    rig.playTo(400);
+    QVERIFY(rig.show->isRunning());
+    QCOMPARE(here.count(), 1);
+    QVERIFY(rig.show->runningTime() > 500);
+    rig.show->stop(FunctionParent::master());
+    rig.tick(2);
+
+    // Inside a running cycle the cycle wins: it loops over the marker.
+    rig.show->setCycle(true, 300, 800);
+    rig.start();
+    rig.playTo(2000);
+    QVERIFY(rig.show->isRunning());
+    QCOMPARE(here.count(), 1);
+    rig.show->setCycle(false, 300, 800);
+    rig.show->stop(FunctionParent::master());
+    rig.tick(2);
+}
+
 QTEST_APPLESS_MAIN(ShowRunner_Test)

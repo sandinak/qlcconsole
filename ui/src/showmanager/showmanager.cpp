@@ -90,6 +90,7 @@
 #include "efx.h"
 #include "scene.h"
 #include "programmingmanager.h"
+#include "menubutton.h"
 #include "functionstreewidget.h"
 #include "timecodesource.h"
 #include "mastertimer.h"
@@ -375,6 +376,9 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
             this, SLOT(slotMarkerSetCueList(quint32)));
     connect(m_showview, SIGNAL(markerRelabelRequested(quint32,QString)),
             this, SLOT(slotMarkerRelabel(quint32,QString)));
+    connect(m_showview, &MultiTrackView::markerStopHereRequested, this, &ShowManager::slotMarkerStopHere);
+    connect(m_showview, &MultiTrackView::markerJumpRequested, this, &ShowManager::boardSeek);
+    connect(m_showview, &MultiTrackView::markerStepRequested, this, &ShowManager::jumpToMarker);
     connect(m_showview, SIGNAL(markerMovedRequested(quint32,quint32,quint32,QString,QColor)),
             this, SLOT(slotMarkerMoved(quint32,quint32,quint32,QString,QColor)));
     connect(m_showview, SIGNAL(showLengthChangeRequested(quint32)),
@@ -682,12 +686,19 @@ void ShowManager::initToolbar()
     m_showButton->setMenu(showButtonMenu);
     m_toolbar->addWidget(m_showButton);
 
-    m_showsCombo = new QComboBox();
-    m_showsCombo->setFixedWidth(250);
-    m_showsCombo->setMaxVisibleItems(30);
+    /* Which show: a menu button reading the show's name, the shows ticked
+       in its menu (MenuButton's style, as the Rig Overview's footer). The
+       combo stays as the list's model, hidden. */
+    m_showsCombo = new QComboBox(this);
+    m_showsCombo->setObjectName(QStringLiteral("showsModel"));
+    m_showsCombo->setPlaceholderText(tr("No show"));
+    m_showsCombo->setToolTip(tr("The show on the timeline: pick another from the list"));
     connect(m_showsCombo, SIGNAL(currentIndexChanged(int)),
             this, SLOT(slotShowsComboChanged(int)));
-    m_toolbar->addWidget(m_showsCombo);
+    m_showsButton = new ComboMenuButton(m_showsCombo, QString(), this);
+    m_showsButton->setObjectName(QStringLiteral("showsMenu"));
+    m_showsButton->setMaxValueWidth(220);
+    m_toolbar->addWidget(m_showsButton);
     m_toolbar->addSeparator();
 
     // "Edit" — everything that touches the open show's contents: adding a
@@ -809,18 +820,18 @@ void ShowManager::initToolbar()
     manualLay->insertWidget(0, m_timeLabel);
     manualLay->insertSpacing(1, 4);
 
-    m_timeDivisionLabel = new QLabel(tr("Time division:"), m_transportManualWidget);
-    manualLay->addWidget(m_timeDivisionLabel);
-
     m_timeDivisionCombo = new QComboBox(m_transportManualWidget);
-    m_timeDivisionCombo->setFixedWidth(100);
+    m_timeDivisionCombo->setObjectName(QStringLiteral("transportTimeDivisionModel"));
     m_timeDivisionCombo->addItem(tr("Time"), Show::Time);
     m_timeDivisionCombo->addItem("BPM 4/4", Show::BPM_4_4);
     m_timeDivisionCombo->addItem("BPM 3/4", Show::BPM_3_4);
     m_timeDivisionCombo->addItem("BPM 2/4", Show::BPM_2_4);
+    m_timeDivisionCombo->setToolTip(tr("Time division: the ruler in time, or in bars of 4/4, 3/4 or 2/4"));
     connect(m_timeDivisionCombo, SIGNAL(currentIndexChanged(int)),
             this, SLOT(slotTimeDivisionTypeChanged(int)));
-    manualLay->addWidget(m_timeDivisionCombo);
+    m_timeDivisionButton = new ComboMenuButton(m_timeDivisionCombo, tr("Time division"), m_transportManualWidget);
+    m_timeDivisionButton->setObjectName(QStringLiteral("transportTimeDivision"));
+    manualLay->addWidget(m_timeDivisionButton);
 
     m_bpmField = new QSpinBox(m_transportManualWidget);
     m_bpmField->setFixedWidth(70);
@@ -886,6 +897,14 @@ void ShowManager::initToolbar()
     connect(tcZero, &QAction::triggered, this, [this]() {
         if (m_show) { m_show->setTimecodeOffset(0); m_doc->setModified(); }
         updateTcOffsetText(); });
+    // Ticked as the other menus' choices are: the offset it is set to.
+    tcHour->setCheckable(true);
+    tcZero->setCheckable(true);
+    connect(tcMenu, &QMenu::aboutToShow, this, [this, tcHour, tcZero]() {
+        const quint32 off = m_show != NULL ? m_show->timecodeOffset() : 0;
+        tcHour->setChecked(off == 3600000);
+        tcZero->setChecked(off == 0);
+    });
     tcOffBtn->setMenu(tcMenu);
     mtcLay->addWidget(tcOffBtn);
 
@@ -964,18 +983,16 @@ void ShowManager::applyToolbarLabelMode()
 void ShowManager::applyTransportCompaction(int level)
 {
     /* Each step makes the row narrower, the controls all staying: 1 the
-       "Time division:" words go (its box says it in a tooltip) and the
-       shows list narrows, 2 the row's buttons show their icons only, 3 the
-       count-in's words shorten, the clock and the shows list narrow again,
+       "Time division:" words go (its button's tip says it) and the show's
+       name narrows, 2 the row's buttons show their icons only, 3 the
+       count-in's words shorten, the clock and the show's name narrow again,
        4 the timecode offset's "Timeline 0 = 01:00:00" becomes "TC 0…". */
     const bool iconsOnly = level >= 2 && m_baseToolStyle != Qt::ToolButtonTextOnly;
     const Qt::ToolButtonStyle style = iconsOnly ? Qt::ToolButtonIconOnly : m_baseToolStyle;
-    if (m_timeDivisionLabel != nullptr)
-        m_timeDivisionLabel->setVisible(level < 1 || m_overflowStage >= 1);
-    if (m_timeDivisionCombo != nullptr)
-        m_timeDivisionCombo->setToolTip(level >= 1 ? tr("Time division") : QString());
-    if (m_showsCombo != nullptr)
-        m_showsCombo->setFixedWidth(level >= 3 ? 130 : level >= 1 ? 170 : 250);
+    if (m_timeDivisionButton != nullptr)
+        m_timeDivisionButton->setLabel(level < 1 || m_overflowStage >= 1 ? tr("Time division") : QString());
+    if (m_showsButton != nullptr)
+        m_showsButton->setMaxValueWidth(level >= 3 ? 110 : level >= 1 ? 150 : 220);
     for (QToolButton *b : { m_showButton, m_editButton, m_playStopButton, m_followMtcButton })
         if (b != nullptr)
             b->setToolButtonStyle(style);
@@ -985,26 +1002,9 @@ void ShowManager::applyTransportCompaction(int level)
         m_lengthButton->setText(level >= 3 ? tr("Len…") : tr("Length…"));
     m_tcOffsetShort = level >= 4;     // the offset's words go last
     updateTcOffsetText();
-    if (m_countInCombo != nullptr)
-    {
-        static const char *const longWords[] = { QT_TR_NOOP("No count-in"), QT_TR_NOOP("Count 1 bar"),
-                                                 QT_TR_NOOP("Count 2 bars"), QT_TR_NOOP("Count 4 bars") };
-        static const char *const shortWords[] = { QT_TR_NOOP("No count"), QT_TR_NOOP("1 bar"),
-                                                  QT_TR_NOOP("2 bars"), QT_TR_NOOP("4 bars") };
-        for (int i = 0; i < m_countInCombo->count() && i < 4; ++i)
-            m_countInCombo->setItemText(i, tr(level >= 3 ? shortWords[i] : longWords[i]));
-    }
-    if (m_snapCombo != nullptr)
-    {
-        static const char *const longSnap[] = { QT_TR_NOOP("Snap: Bar"), QT_TR_NOOP("Snap: Beat"),
-                                                QT_TR_NOOP("Snap: 1/2"), QT_TR_NOOP("Snap: 1/4"),
-                                                QT_TR_NOOP("Snap: Off") };
-        static const char *const shortSnap[] = { QT_TR_NOOP("Bar"), QT_TR_NOOP("Beat"),
-                                                 QT_TR_NOOP("1/2"), QT_TR_NOOP("1/4"),
-                                                 QT_TR_NOOP("No snap") };
-        for (int i = 0; i < m_snapCombo->count() && i < 5; ++i)
-            m_snapCombo->setItemText(i, tr(level >= 3 ? shortSnap[i] : longSnap[i]));
-    }
+    // The menu buttons' own words: the value always shows.
+    if (m_countInButton != nullptr)
+        m_countInButton->setLabel(level >= 3 ? tr("Count") : tr("Count-in"));
     if (m_timeLabel != nullptr)
     {
         /* Never narrower than the clock itself in its own font: Linux's
@@ -1043,16 +1043,15 @@ void ShowManager::applyTransportOverflow(int stage)
         bar(m_cycleBButton);
     }
     if (stage < 4)
-        bar(m_countInCombo);
+        bar(m_countInButton);
     if (stage < 2)
     {
         bar(m_clickButton);
-        bar(m_snapCombo);
+        bar(m_snapButton);
     }
     if (stage < 1)
     {
-        bar(m_timeDivisionLabel);
-        bar(m_timeDivisionCombo);
+        bar(m_timeDivisionButton);
         bar(m_bpmField);
     }
     lay->addWidget(m_moreButton);
@@ -1068,16 +1067,15 @@ void ShowManager::applyTransportOverflow(int stage)
             w->show();
     };
     if (stage >= 4)
-        row({ m_cycleButton, m_countInCombo });
+        row({ m_cycleButton, m_countInButton });
     if (stage >= 3)
         row({ m_cycleAButton, m_cycleBButton });
     if (stage >= 2)
-        row({ m_clickButton, m_snapCombo });
+        row({ m_clickButton, m_snapButton });
     if (stage >= 1)
-        row({ m_timeDivisionLabel, m_timeDivisionCombo, m_bpmField });
+        row({ m_timeDivisionButton, m_bpmField });
     for (QWidget *w : shown)
-        if (w != m_timeDivisionLabel)
-            w->show();
+        w->show();
     m_transportLay->activate();
 }
 
@@ -1561,6 +1559,7 @@ void ShowManager::restoreSnapshot(const TimelineSnapshot &snap)
         // setMarker() keeps no cue-list link; put the marker's back.
         if (mit.value().cueListId != Function::invalidId())
             m_show->setMarkerCueList(mit.key(), mit.value().cueListId);
+        m_show->setMarkerStopHere(mit.key(), mit.value().stopHere);
     }
 
     m_doc->setModified();
@@ -2819,7 +2818,7 @@ void ShowManager::slotStartPlayback()
     {
         cursorMovedDuringPause = false;
         // the count-in's bar, to the ms; else the playhead
-        const quint32 from = m_rollFromCountIn ? m_countInFrom : m_showview->getTimeFromCursor();
+        const quint32 from = m_rollFromCountIn ? m_countInFrom : m_showview->cursorTime();
         m_rollFromCountIn = false;
         m_show->start(m_doc->masterTimer(), functionParent(), from);
         updatePlayStopChip();
@@ -3145,15 +3144,20 @@ void ShowManager::initTransportBar(QHBoxLayout *lay)
     connect(m_cycleBButton, &QToolButton::clicked, this, &ShowManager::slotSetCycleB);
     lay->addWidget(m_cycleBButton);
 
+    /* The choices are menu buttons reading "Count-in: 1 bar", "Snap: Beat"
+       (MenuButton's style, as the Rig Overview's footer): a combo cost its
+       widest item and a label. Each combo stays as the hidden model; the
+       button follows its value, its enabled state and its tip. */
     m_countInCombo = new QComboBox(host);
-    m_countInCombo->setObjectName(QStringLiteral("transportCountIn"));
-    m_countInCombo->addItem(tr("No count-in"), 0);
-    m_countInCombo->addItem(tr("Count 1 bar"), 1);
-    m_countInCombo->addItem(tr("Count 2 bars"), 2);
-    m_countInCombo->addItem(tr("Count 4 bars"), 4);
+    m_countInCombo->setObjectName(QStringLiteral("transportCountInModel"));
+    m_countInCombo->addItem(tr("Off"), 0);
+    m_countInCombo->addItem(tr("1 bar"), 1);
+    m_countInCombo->addItem(tr("2 bars"), 2);
+    m_countInCombo->addItem(tr("4 bars"), 4);
     m_countInCombo->setToolTip(tr("Count-in: bars of clicks at the tempo before Play rolls"));
-    m_countInCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-    lay->addWidget(m_countInCombo);
+    m_countInButton = new ComboMenuButton(m_countInCombo, tr("Count-in"), host);
+    m_countInButton->setObjectName(QStringLiteral("transportCountIn"));
+    lay->addWidget(m_countInButton);
 
     m_clickAction = new QAction(transportIcon(QStringLiteral("click")), tr("Click"), this);
     m_clickAction->setCheckable(true);
@@ -3170,19 +3174,20 @@ void ShowManager::initTransportBar(QHBoxLayout *lay)
     // Snap: what a dragged or dropped item lands on, at the tempo where it
     // lands (a song's own beats inside it). Shift-drag places it freely.
     m_snapCombo = new QComboBox(host);
-    m_snapCombo->setObjectName(QStringLiteral("transportSnap"));
-    m_snapCombo->addItem(tr("Snap: Bar"), int(MultiTrackView::SnapBar));
-    m_snapCombo->addItem(tr("Snap: Beat"), int(MultiTrackView::SnapBeat));
-    m_snapCombo->addItem(tr("Snap: 1/2"), int(MultiTrackView::SnapHalf));
-    m_snapCombo->addItem(tr("Snap: 1/4"), int(MultiTrackView::SnapQuarter));
-    m_snapCombo->addItem(tr("Snap: Off"), -1);
+    m_snapCombo->setObjectName(QStringLiteral("transportSnapModel"));
+    m_snapCombo->addItem(tr("Bar"), int(MultiTrackView::SnapBar));
+    m_snapCombo->addItem(tr("Beat"), int(MultiTrackView::SnapBeat));
+    m_snapCombo->addItem(tr("1/2"), int(MultiTrackView::SnapHalf));
+    m_snapCombo->addItem(tr("1/4"), int(MultiTrackView::SnapQuarter));
+    m_snapCombo->addItem(tr("Off"), -1);
     m_snapCombo->setCurrentIndex(4);
     m_snapCombo->setToolTip(tr("Snap: dragged and dropped items land on a bar, a beat, or half or a "
                                "quarter of one, at the song's own tempo inside a song "
                                "(Cmd+G on and off). Hold Shift to place one freely."));
-    m_snapCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     connect(m_snapCombo, &QComboBox::activated, this, &ShowManager::slotSnapChosen);
-    lay->addWidget(m_snapCombo);
+    m_snapButton = new ComboMenuButton(m_snapCombo, tr("Snap"), host);
+    m_snapButton->setObjectName(QStringLiteral("transportSnap"));
+    lay->addWidget(m_snapButton);
 
     m_click = new TransportClick(this);
     // Each click flashes the position display.
@@ -3611,33 +3616,7 @@ void ShowManager::registerBoardTransport()
     h.isPlaying = [this]() { return m_show != NULL && m_show->isRunning() && !m_show->isPaused(); };
     h.playPause = [this]() { slotStartPlayback(); };
     h.stop = [this]() { slotStopPlayback(); };
-    h.jumpMarker = [this](int dir) {
-        if (m_show == NULL)
-            return;
-        const quint32 now = m_showview->getTimeFromCursor();
-        quint32 to = 0;
-        bool found = dir < 0;   // back past the first marker: the start
-        const QList<quint32> starts = m_show->markers().keys();
-        if (dir < 0)
-        {
-            // A press just after a marker goes to the one before it, as a DAW's.
-            for (quint32 t : starts)
-                if (t + 500 < now)
-                    to = t;
-        }
-        else
-        {
-            for (quint32 t : starts)
-                if (t > now)
-                {
-                    to = t;
-                    found = true;
-                    break;
-                }
-        }
-        if (found)
-            boardSeek(to);
-    };
+    h.jumpMarker = [this](int dir) { jumpToMarker(dir); };
     h.addMarker = [this]() {
         if (m_show == NULL)
             return;
@@ -3681,6 +3660,35 @@ void ShowManager::registerBoardTransport()
             m_cycleAction->toggle();
     };
     m_boardTransport->setTimeline(h);
+}
+
+void ShowManager::jumpToMarker(int dir)
+{
+    if (m_show == NULL)
+        return;
+    const quint32 now = m_showview->getTimeFromCursor();
+    quint32 to = 0;
+    bool found = dir < 0;   // back past the first marker: the start
+    const QList<quint32> starts = m_show->markers().keys();
+    if (dir < 0)
+    {
+        // A press just after a marker goes to the one before it, as a DAW's.
+        for (quint32 t : starts)
+            if (t + 500 < now)
+                to = t;
+    }
+    else
+    {
+        for (quint32 t : starts)
+            if (t > now)
+            {
+                to = t;
+                found = true;
+                break;
+            }
+    }
+    if (found)
+        boardSeek(to);
 }
 
 void ShowManager::boardSeek(quint32 ms)
@@ -4022,6 +4030,37 @@ void ShowManager::slotMarkerColorRequested(quint32 time)
     m_doc->setModified();
 }
 
+void ShowManager::slotMarkerStopHere(quint32 time, bool on)
+{
+    if (m_show == NULL || time == UINT_MAX || m_show->markers().contains(time) == false
+        || m_show->markerStopHere(time) == on)
+        return;
+    pushUndoSnapshot();
+    m_show->setMarkerStopHere(time, on);
+    m_showview->setMarkers(m_show->markers());
+    m_doc->setModified();
+}
+
+void ShowManager::slotStoppedHere(quint32 ms)
+{
+    // The runner stopped the show on the marker: a normal stop (the songs,
+    // cue lists following the timeline), the playhead left on the marker
+    // so Play carries on from it.
+    if (m_show == NULL)
+        return;
+    m_lastBeat = -1;
+    if (m_show->isRunning())
+        m_show->stop(functionParent());
+    updatePlayStopChip();
+    // The eased playhead still chasing an earlier tick must not pull the
+    // cursor back off the marker.
+    m_showview->stopPlayhead();
+    m_showview->moveCursor(ms);
+    slotUpdateTime(ms);
+    const QString label = m_show->markers().value(ms).label;
+    setStatus(tr("Stopped at \"%1\" (Stop Here). Play carries on from it.").arg(label));
+}
+
 void ShowManager::slotMarkerDeleteRequested(quint32 time)
 {
     if (m_show == NULL || time == UINT_MAX)
@@ -4038,12 +4077,14 @@ void ShowManager::slotMarkerMoved(quint32 oldStart, quint32 newStart, quint32 ne
     if (m_show == NULL || oldStart == UINT_MAX || label.isEmpty())
         return;
     pushUndoSnapshot();
-    // Carry the manual-cue-list link across the move (new start = new key).
+    // Carry the manual-cue-list link and Stop Here across the move (new start = new key).
     const quint32 cue = m_show->markerCueList(oldStart);
+    const bool stop = m_show->markerStopHere(oldStart);
     m_show->removeMarker(oldStart);
     m_show->setMarker(newStart, newEnd, label, color);
     if (cue != Function::invalidId())
         m_show->setMarkerCueList(newStart, cue);
+    m_show->setMarkerStopHere(newStart, stop);
     m_showview->setMarkers(m_show->markers());
     m_doc->setModified();
 }
@@ -4693,6 +4734,8 @@ void ShowManager::slotToggleSnapToGrid(bool enable)
         m_snapCombo->setCurrentIndex(enable ? m_snapCombo->findData(int(m_showview->snapDivision()))
                                             : m_snapCombo->findData(-1));
     }
+    if (m_snapButton != nullptr)
+        m_snapButton->sync();       // the combo said nothing (blocked)
 }
 
 void ShowManager::slotSnapChosen(int index)
@@ -4899,6 +4942,7 @@ void ShowManager::updateMultiTrackView()
     // connections (which would move the cursor N times per tick — choppy).
     connect(m_show, SIGNAL(timeChanged(quint32)), this, SLOT(slotUpdateTimeAndCursor(quint32)), Qt::UniqueConnection);
     connect(m_show, SIGNAL(showFinished()), this, SLOT(slotStopPlayback()), Qt::UniqueConnection);
+    connect(m_show, SIGNAL(stoppedHere(quint32)), this, SLOT(slotStoppedHere(quint32)), Qt::UniqueConnection);
     connect(m_show, SIGNAL(stopped(quint32)), this, SLOT(slotShowStopped()), Qt::UniqueConnection);
     // Refresh the global timeline-control indicator when the show starts (e.g.
     // via MTC auto-start, not just the Play button).

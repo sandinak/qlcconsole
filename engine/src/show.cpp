@@ -49,6 +49,7 @@
 #define KXMLQLCShowMarkerEnd    QStringLiteral("End")
 #define KXMLQLCShowMarkerColor  QStringLiteral("Color")
 #define KXMLQLCShowMarkerCueList QStringLiteral("CueList")
+#define KXMLQLCShowMarkerStopHere QStringLiteral("StopHere")
 
 /*****************************************************************************
  * Initialization
@@ -203,6 +204,7 @@ bool Show::copyExactlyFrom(const Show *show)
             removeTrack(id);
     }
     m_markers.clear();
+    refreshStopHere();
     m_timecodeFollow = false;
     m_timecodeOffset = 0;
     m_configuredDuration = 0;
@@ -565,6 +567,8 @@ bool Show::saveXML(QXmlStreamWriter *doc) const
         if (mit.value().cueListId != Function::invalidId())
             doc->writeAttribute(KXMLQLCShowMarkerCueList,
                                 QString::number(mit.value().cueListId));
+        if (mit.value().stopHere)
+            doc->writeAttribute(KXMLQLCShowMarkerStopHere, KXMLQLCTrue);
         doc->writeCharacters(mit.value().label);
         doc->writeEndElement();
     }
@@ -631,9 +635,11 @@ bool Show::loadXML(QXmlStreamReader &root)
             quint32 cue = Function::invalidId();
             if (a.hasAttribute(KXMLQLCShowMarkerCueList))
                 cue = a.value(KXMLQLCShowMarkerCueList).toString().toUInt();
+            const bool stop = a.value(KXMLQLCShowMarkerStopHere).toString() == KXMLQLCTrue;
             QString label = root.readElementText();
             if (label.isEmpty() == false)
-                m_markers.insert(start, ShowMarker(end < start ? start : end, label, color, cue));
+                m_markers.insert(start, ShowMarker(end < start ? start : end, label, color, cue, stop));
+            refreshStopHere();
         }
         else if (root.name() == KXMLQLCTrack)
         {
@@ -725,6 +731,7 @@ void Show::preRun(MasterTimer* timer)
 
     connect(m_runner, SIGNAL(timeChanged(quint32)), this, SIGNAL(timeChanged(quint32)));
     connect(m_runner, SIGNAL(showFinished()), this, SIGNAL(showFinished()));
+    connect(m_runner, SIGNAL(stoppedHere(quint32)), this, SIGNAL(stoppedHere(quint32)));
     m_runner->start();
 }
 
@@ -823,12 +830,56 @@ void Show::setMarker(quint32 start, quint32 end, const QString &label, const QCo
     if (label.isEmpty())
     {
         m_markers.remove(start);
+        refreshStopHere();
         return;
     }
-    // Preserve an existing marker's cue-list link across relabel/recolour edits.
-    const quint32 cue = m_markers.contains(start) ? m_markers.value(start).cueListId
-                                                  : Function::invalidId();
-    m_markers.insert(start, ShowMarker(end < start ? start : end, label, color, cue));
+    // Preserve an existing marker's cue-list link and Stop Here across
+    // relabel/recolour edits.
+    const bool had = m_markers.contains(start);
+    const quint32 cue = had ? m_markers.value(start).cueListId : Function::invalidId();
+    const bool stop = had && m_markers.value(start).stopHere;
+    m_markers.insert(start, ShowMarker(end < start ? start : end, label, color, cue, stop));
+    refreshStopHere();
+}
+
+void Show::setMarkerStopHere(quint32 start, bool on)
+{
+    if (m_markers.contains(start) == false)
+        return;
+    m_markers[start].stopHere = on;
+    refreshStopHere();
+}
+
+bool Show::markerStopHere(quint32 start) const
+{
+    return m_markers.contains(start) && m_markers.value(start).stopHere;
+}
+
+void Show::refreshStopHere()
+{
+    QList<quint32> times;
+    for (auto it = m_markers.cbegin(); it != m_markers.cend(); ++it)
+        if (it.value().stopHere)
+            times << it.key();          // the map is sorted: so is the list
+    QMutexLocker locker(&m_stopHereMutex);
+    m_stopHereTimes = times;
+}
+
+bool Show::stopHereBetween(quint32 after, quint32 upTo, quint32 *at) const
+{
+    QMutexLocker locker(&m_stopHereMutex);
+    for (quint32 t : m_stopHereTimes)
+    {
+        if (t > upTo)
+            break;
+        if (t > after)
+        {
+            if (at != nullptr)
+                *at = t;
+            return true;
+        }
+    }
+    return false;
 }
 
 void Show::setMarkerCueList(quint32 start, quint32 cueListId)
@@ -850,6 +901,7 @@ quint32 Show::markerCueList(quint32 start) const
 void Show::removeMarker(quint32 start)
 {
     m_markers.remove(start);
+    refreshStopHere();
 }
 
 QList<ShowSongTempo> Show::songTempos() const
