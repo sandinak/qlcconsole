@@ -1159,8 +1159,9 @@ void ShowManager_Test::everyChoiceOnTheBarIsAMenuButton()
         for (QComboBox *cb : m_manager->m_toolbar->findChildren<QComboBox *>())
             QVERIFY2(!cb->isVisible(), qPrintable("a combo is still on the bar: " + cb->objectName()));
         auto expect = [&]() {
-            return c.label.isEmpty() ? c.model->currentText()
-                                     : c.label + QStringLiteral(": ") + c.model->currentText();
+            return (c.label.isEmpty() ? c.model->currentText()
+                                      : c.label + QStringLiteral(": ") + c.model->currentText())
+                   + QStringLiteral(" \u25BE");
         };
         QCOMPARE(b->text(), expect());
         // The menu: the model's items, exclusive and ticked on the current one.
@@ -1196,11 +1197,11 @@ void ShowManager_Test::everyChoiceOnTheBarIsAMenuButton()
     chooseInMenu(snap, m_manager->m_snapCombo->findData(int(MultiTrackView::SnapBeat)));
     QVERIFY(m_manager->m_showview->snapToGrid());
     QVERIFY(m_manager->m_snapGridAction->isChecked());
-    QCOMPARE(snap->text(), QStringLiteral("Snap: Beat"));
+    QCOMPARE(snap->text(), QStringLiteral("Snap: Beat \u25BE"));
     // Cmd+G (the combo set with its signals blocked) still shows on the button.
     m_manager->m_snapGridAction->setChecked(false);
     m_manager->slotToggleSnapToGrid(false);
-    QCOMPARE(snap->text(), QStringLiteral("Snap: Off"));
+    QCOMPARE(snap->text(), QStringLiteral("Snap: Off \u25BE"));
     // Following MTC the count-in is greyed and says why, on the button.
     m_manager->setFollowTimecode(true);
     QVERIFY(!m_manager->m_countInButton->isEnabled());
@@ -1210,7 +1211,7 @@ void ShowManager_Test::everyChoiceOnTheBarIsAMenuButton()
     // The shows list follows a renamed or added show.
     m_show->setName(QStringLiteral("Zebra"));
     m_manager->updateShowsCombo();
-    QCOMPARE(m_manager->m_showsButton->text(), m_manager->m_showsCombo->currentText());
+    QCOMPARE(m_manager->m_showsButton->text(), m_manager->m_showsCombo->currentText() + QStringLiteral(" \u25BE"));
     m_manager->hide();
 }
 

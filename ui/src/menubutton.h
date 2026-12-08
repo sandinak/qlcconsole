@@ -54,7 +54,7 @@ namespace MenuButton
                                 const std::function<void()> &before = std::function<void()>());
 }
 
-/* A whole choice combo as one button reading "Label: Current" with a ▾,
+/* A whole choice combo as one button reading "Label: Current ▾",
    its menu the combo's items, ticked. The combo is hidden and stays the
    model: the button follows its current item, its enabled state and its
    tooltip (the combo's tooltip is the button's, word for word). */

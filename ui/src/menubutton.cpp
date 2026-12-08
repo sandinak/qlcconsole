@@ -91,6 +91,9 @@ ComboMenuButton::ComboMenuButton(QComboBox *combo, const QString &label, QWidget
 {
     setPopupMode(QToolButton::InstantPopup);
     setToolButtonStyle(Qt::ToolButtonTextOnly);
+    /* The ▾ is part of the words ("Snap: Beat ▾"): the style's own menu
+       arrow sat over the value's last letters on a text-only button. */
+    setStyleSheet(QStringLiteral("QToolButton::menu-indicator { image: none; width: 0px; }"));
     QMenu *menu = new QMenu(this);
     setMenu(menu);
     combo->hide();
@@ -136,9 +139,10 @@ void ComboMenuButton::sync()
     QString value = m_combo->currentIndex() >= 0 ? m_combo->currentText() : m_combo->placeholderText();
     if (m_maxValueWidth > 0)
         value = fontMetrics().elidedText(value, Qt::ElideRight, m_maxValueWidth);
-    const QString text = m_label.isEmpty() ? value
-                                           : tr("%1: %2", "a menu button: its label, then what is chosen")
-                                                 .arg(m_label, value);
+    const QString shown = m_label.isEmpty() ? value
+                                            : tr("%1: %2", "a menu button: its label, then what is chosen")
+                                                  .arg(m_label, value);
+    const QString text = shown + QStringLiteral(" \u25BE");
     if (text != this->text())
         setText(text);
     setEnabled(m_combo->isEnabled());
