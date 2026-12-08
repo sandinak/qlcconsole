@@ -201,8 +201,8 @@ line.
 <!-- ratings:begin (generated from the layouts' "ratings"; QLC_REGEN_RATINGS=1 surfaceratings_test rewrites it) -->
 | Board | GO / Back | E-stop | GM | Group levels | Cue list | Timeline | Programming |
 |---|---|---|---|---|---|---|---|
-| **iCON P1-M** | **5**: big lit Play/Rew | **4**: STOP + RECORD together, on every layer | **3**: fader 8 is the GM only while Master is lit, else group 8 | **5**: 8 motor faders, pages of 8 groups, level lights | **4**: touchscreen buttons for songs and the sub-cue GO | **5**: a track per fader, transport, jog | **4**: 8 turn knobs (no light rings) |
-| **Behringer X-Touch** | **4**: lit Play/Rew | **4**: Shift + Stop | **5**: own motor master fader, touch | **5**: 8 motor faders, pages of 8 groups, level lights | **3**: F-keys for songs and the sub-cue GO | **5**: a track per fader, transport, jog | **4**: 8 turn knobs (no ring lights yet) |
+| **iCON P1-M** | **5**: big lit Play/Rew | **4**: STOP + RECORD together, on every layer | **3**: fader 8 is the GM only while Master is lit, else its group master | **5**: 8 motor faders, the group masters you assign, level lights | **4**: touchscreen buttons for songs and the sub-cue GO | **5**: a track per fader, transport, jog | **4**: 8 turn knobs (no light rings) |
+| **Behringer X-Touch** | **4**: lit Play/Rew | **4**: Shift + Stop | **5**: own motor master fader, touch | **5**: 8 motor faders, the group masters you assign, level lights | **3**: F-keys for songs and the sub-cue GO | **5**: a track per fader, DAW transport, counts on its display, jog | **4**: 8 turn knobs (no ring lights yet) |
 | **APC40 mkII** | **4**: Play/Record, DAW labels (sticker) | **4**: Shift + Stop All Clips, away from GO | **4**: Master fader, picks up | **4**: 8 faders, no motors | **5**: 40 RGB pads | **1**: no scrub | **5**: 16 knobs with light rings + faders |
 | **APC64** | **4**: Play/Record | **4**: Shift + Stop All Clips | **3**: touch strip, follows only near the dot | **3**: touch strips | **5**: 64 pads + display | **1**: no scrub | **3**: touch strips + 1 turn knob |
 | **APC mini mk2** | **3**: small scene keys | **4**: Shift + Scene 8, the release guarded too | **4**: fader 9, short throw | **4**: 8 faders, short throw | **4**: 64 pads | **0**: no transport | **2**: faders only |
@@ -238,7 +238,7 @@ These come as surface types:
 | **Akai APC mini** | Slider 9 = Grand Master; scene keys: **Clip Stop** = GO, **Solo** = Back, **Stop All Clips** = stop | plain |
 | **Akai APC mini mk2** | Slider 9 = Grand Master; scene keys: **Clip Stop** (Scene 1) = GO, **Solo** = Back, **Shift + Stop All Clips** (Scene 8) = stop (Shift + Scene 1 releases it); **Shift** is a Shift | plain |
 | **PreSonus FaderPort 2** | Fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop (Shift+Play releases it) | motor |
-| **iCON P1-M** | Fader 8 = Grand Master while the board's **Master** key is lit (group 8 otherwise); **Play** = GO, **Rewind** = Back, **STOP + RECORD** pressed together = stop on every screen layer (PLAY releases it, once both are let go); faders 1-8 = the show's groups' levels, MUTE their Flash, SEL their selection; **F1-F8** = this computer's console keys: Sub GO, Previous Song, Next Song, Blind, Edit Live: Store, Blackout, Fade and stop (5 s, LATCH+), Clear the Selection (LATCH+); **LOOP** = Record into Cue, **LATCH + FF** = Update Cue; V-Pots = the Encoder bank; **FLIP** switches to the Timeline | motor |
+| **iCON P1-M** | Fader 8 = Grand Master while the board's **Master** key is lit (its group master otherwise); **Play** = GO, **Rewind** = Back, **STOP + RECORD** pressed together = stop on every screen layer (PLAY releases it, once both are let go); faders 1-8 = the show's groups' levels, MUTE their Flash, SEL their selection; **F1-F8** = this computer's console keys: Sub GO, Previous Song, Next Song, Blind, Edit Live: Store, Blackout, Fade and stop (5 s, LATCH+), Clear the Selection (LATCH+); **LOOP** = Record into Cue, **LATCH + FF** = Update Cue; V-Pots = the Encoder bank; **FLIP** switches to the Timeline | motor |
 | **Behringer X-Touch** | The master fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop; **F1-F8** = this computer's console keys, as the P1-M's (Shift+ for the two dangerous ones) | motor |
 | **Akai APC40 mkII** | Master = Grand Master; **Play** = GO, **Record** = Back, **Shift + Stop All Clips** = stop | plain |
 | **Akai APC64** | Touch strip 8 = Grand Master; **Play** = GO, **Record** = Back, **Shift + Stop All Clips** = stop | touch strip |
@@ -1315,7 +1315,7 @@ the first thing to check (see the Board Log, below).
 
 **Two modes, said on its chip.** The board works the show's cues and
 groups (**Cues**) or the **Timeline**. The footer chip always says which,
-and which strips are on the faders: *P1-M: Cues · 1-8*, *P1-M: Timeline ·
+and which strips are on the faders: *P1-M: Cues*, *P1-M: Timeline ·
 1-8*. Its **FLIP** key switches; in Operate it takes **LATCH + FLIP** (hold LATCH, press FLIP), so
 one stray press never changes what **PLAY** does under a running show. The
 mode never follows where the mouse is: clicking the Timeline does not move
@@ -1324,10 +1324,11 @@ and the footer says so. **FLIP** is lit in Timeline mode.
 
 **In both modes:**
 
-- **There are eight faders, not nine.** Fader 8 is **group 8's level**.
+- **There are eight faders, not nine.** Fader 8 is a strip like the
+  others (in Cues, the group master you gave it, if any).
   It is the **Grand Master** only while the board's own **Master** key is
   lit: the board then sends fader 8 as its master fader (MIDI channel 9),
-  and that moves the Grand Master and not group 8; with **Master** off the
+  and that moves the Grand Master and not its group; with **Master** off the
   Grand Master stays where it was. The map draws fader 8 once and says both
   jobs. The Grand Master has its motor: when it moves anywhere else (the
   footer, a fade, a VC slider) the fader is sent there while Master is lit;
@@ -1353,37 +1354,45 @@ and the footer says so. **FLIP** is lit in Timeline mode.
   option (in Connections ▸ Devices its stop reads *Stop takes two keys*, with
   nothing to untick). The keyboard's and
   the footer's stop stay one press.
-- **BANK ◀ ▶** move the strips by eight, **CHANNEL ◀ ▶** by one;
-  **LATCH + BANK ◀ ▶** step the V-Pots' banks instead (below). The chip
-  says the strips now, the Board Log has a *Bank:* line, and with a D2 or D4
-  display on the board its scribble strip shows their names (a board with
-  no display ignores the message). Past the last group or track the footer
-  says *no more groups that way*.
+- In the Timeline **BANK ◀ ▶** move the tracks by eight, **CHANNEL ◀ ▶**
+  by one; in Cues they page nothing (the footer says so: each strip is the
+  group master you gave it). **LATCH + BANK ◀ ▶** step the V-Pots' banks
+  instead (below). The chip says the strips now, the Board Log has a
+  *Bank:* line, and with a D2 or D4 display on the board its scribble strip
+  shows their names (a board with no display ignores the message). Past the
+  last track the footer says *no more tracks that way*.
 
-**Cues mode** (the strips are the show's fixture groups, in the order they
-were made):
+**Cues mode** (the strips are the group masters **you** give them):
 
-- **Fader** = the group's level (**A Group's Level**), its motor following
-  the level when it is moved on the screen, never while your hand is on it,
-  and sent the level when you let go. **MUTE** = **Flash a Group** (full
-  while held). **SEL** selects the group's fixtures in Build and is lit
-  while they are selected; press it again to let them go. **SOLO** and
-  **REC** are free.
-- These jobs are given the first time the board is set up here, as far as
-  the show has groups (the Board Log says which: *Faders given: …*, or
-  that the show has no group yet; a group made later goes onto the strip
-  the board held empty for it, on the first bank). A board the show had
-  patched already with none of its jobs (patched by hand, or saved by an
-  older build) is given them when it is found. GO, Back, STOP or the Grand
-  Master that this computer has on another board stay there, and the
-  Board Log names that board (its PLAY then says so in the footer). A
-  control that already has a job in the show keeps it, and a group whose
-  level is already on another control is left there. **BANK** moves only
-  the jobs the board placed itself to the next eight groups: a strip you
-  gave a job of your own keeps it (the Board Log says *kept their own
-  jobs*). What the board placed and its bank are saved with the show, so
-  a reopened show is on the same bank; **Undo** on the notice takes off
-  every job the board placed, paged or not.
+- **A strip is a group master only when you give it one.** Setting the
+  board up gives its strips nothing, so no group lands on a fader because
+  of the order the groups were made in. Until you give one, the chip says
+  *P1-M: Cues · no group masters* and the board's map (**Control ▸ Control
+  Surfaces… ▸ Boards**) says *No group masters assigned: pick a strip* in
+  its header. A strip with no group does nothing: its scribble strip
+  shows *--* and its motor rests at the bottom.
+- **To give a strip its group**, either:
+  - on the board's map, click the strip's fader and pick the group under
+    **A Group's Level**; or
+  - on the board, in Design: hold the strip's **SEL**, turn its **V-Pot**
+    through the show's groups (the scribble strip shows the one you are
+    on, *push* under it; turned all the way left it is *--*, no group), and
+    push the **V-Pot** to give it. Letting go of **SEL** first changes
+    nothing.
+  A group is on one strip at most: giving it to another strip takes it
+  from the first. The choice is the show's, saved with it.
+- **Fader** = the group's level, its motor following the level when it is
+  moved on the screen, never while your hand is on it, and sent the level
+  when you let go. **MUTE** = flash the strip's group (full while held).
+  **SEL** selects the group's fixtures in Build and is lit while they are
+  selected; press it again to let them go. **SOLO** and **REC** are free.
+- **A show saved by an older build** had the board put its first groups
+  on the strips by itself. Opened now, those groups stay on their strips as
+  the show's own choice (nothing moves), and its old bank is dropped. A
+  show with no saved board map starts with no group masters.
+- GO, Back, STOP or the Grand Master that this computer has on another
+  board stay there, and the Board Log names that board (its PLAY then says
+  so in the footer).
 - **PLAY** is GO and **REW** is Back on the Run tab's list (this computer's
   desk).
 - **F1** to **F8**: **Sub GO**, **Previous Song**, **Next Song**, **Blind**,
@@ -1544,11 +1553,37 @@ when you plug it in (*Behringer X-Touch ready on universe 5*, with **Undo**),
 with its feedback line (the lamps, the motors and the scribble strips need it).
 
 It works as the iCON P1-M does ([above](#the-icon-p1-m)): the same two modes,
-**Cues** and **Timeline** (**TRACK** switches; in Operate it takes **SHIFT +
-TRACK**), faders 1-8 are groups 1-8 (**MUTE** flashes the group, **SEL**
-selects it), **BANK** and **CHANNEL** move the strips by eight and one, **F1**
-to **F8** do the P1-M's jobs, and the V-Pots turn the Build selection (preset
-**Behringer X-Touch (V-Pots)**; the rings stay dark). What differs:
+**Cues** and **Timeline**, faders 1-8 are the group masters **you** give them
+(on its map, or hold **SEL** and turn the strip's **V-Pot**, push to give it;
+until then the chip says *X-Touch: Cues · no group masters*; **MUTE** flashes
+the strip's group, **SEL** selects it), **BANK** and **CHANNEL** move the
+Timeline's tracks by eight and one, **F1** to **F8** do the P1-M's jobs, and
+the V-Pots turn the Build selection (preset **Behringer X-Touch (V-Pots)**; the
+rings stay dark). What differs:
+
+- **The mode keys pick the run mode.** In the view row, **MIDI** is
+  **Cues** and **INPUTS** is the **Timeline**: one press in Design, **SHIFT
+  +** the key in Operate (so a running show never changes under one press).
+  The mode's key is lit and the other dark; the two-letter display beside
+  the timecode says **CU** or **TL**, and the scribble strips' lower line
+  names the mode on strip 1. **TRACK** still switches back and forth. With
+  no Timeline open, **INPUTS** says so and the board stays in Cues. The other
+  view keys (**AUDIO**, **A.INST**, **AUX**, **BUSES**, **OUTPUTS**,
+  **USER**) are free to assign for now.
+- **In the Timeline the transport is a DAW's.** **PLAY** plays (or pauses)
+  the Timeline, never GO; a lone **STOP** stops the Timeline (in Operate
+  with it running, hold **STOP** a second), and **SHIFT + STOP** is still
+  the emergency stop. **REW** and **FF** go to the previous and next marker;
+  with **NUDGE** lit they step one beat instead (one second when the display
+  shows the time). **CYCLE** turns the Timeline's Cycle on and off and is
+  lit while on. **MARKER** (or **REC**) drops a marker at the playhead, in
+  Design. **CLICK** flashes its own lamp on every beat (there is no audio
+  click). The jog scrubs, **SHIFT +** jog zooms.
+- **The display counts.** In the Timeline the timecode display shows the
+  playhead: bars, beat, sixteenth and ticks (**BEATS** lit) when the show
+  has a tempo (a song's, or a 4/4, 3/4 or 2/4 time division), else hours,
+  minutes, seconds and frames (**SMPTE** lit). **SMPTE/BEATS** flips it. In
+  Cues the display is dark.
 
 - **The master fader is the Grand Master**, always, and it is a motor
   fader with a touch sensor, as the FaderPort 2's: when the Grand Master moves
@@ -1556,7 +1591,7 @@ to **F8** do the P1-M's jobs, and the V-Pots turn the Build selection (preset
   to the motor, and when the hand lets go it is sent the Grand Master, so it
   stays where you left it. After a load, a replug or a wake the first move
   picks up when it starts within 10 % of the master
-  ([above](#a-fader-is-picked-up-before-it-follows)). Fader 8 is only group 8.
+  ([above](#a-fader-is-picked-up-before-it-follows)). Fader 8 is only strip 8.
 - **The stop is Shift + STOP**, never one key. **SHIFT** is a real key on
   this board. **STOP** alone only releases the running cue lists (rule 10)
   and, with nothing running, the footer says *X-Touch: Shift+Stop stops.* After a stop the GO that releases it is **Shift + PLAY**;
@@ -1570,12 +1605,14 @@ to **F8** do the P1-M's jobs, and the V-Pots turn the Build selection (preset
   the V-Pots' turns on the layer open in the Show Tree are kept in its cue
   ([Record into a cue from a board](#record-into-a-cue-from-a-board)). **PLAY**, **STOP**, **REC**, **REW**, **FF** and **CYCLE** and
   the other keys have lamps and follow [the lamp rule](#what-a-controls-light-says).
-- **The scribble strips** show the names of the groups (Cues) or tracks
-  (Timeline) on the eight strips, six characters each, with the Mackie Control
-  message the P1-M sends; the Board Log has a *scribble strip:* line.
-- The other keys (assign, view, automation, utility, cursor, **ZOOM**,
-  **SCRUB**, **OPTION**, **CONTROL**, **ALT**) are drawn on the map and free
-  to assign.
+- **The scribble strips** show the names of the strips' groups (Cues; *--*
+  for a strip with none) or tracks (Timeline) on the eight strips, six
+  characters each, with the Mackie Control message the P1-M sends; the
+  lower line names the mode. The Board Log has a *scribble strip:* line.
+- The other keys (assign, the view keys other than **MIDI** and **INPUTS**,
+  automation, utility, cursor, **ZOOM**, **SCRUB**, **OPTION**, **CONTROL**,
+  **ALT**) are drawn on the map and free to assign. In Cues **NUDGE**,
+  **MARKER**, **CLICK** and **SMPTE/BEATS** are free too.
 
 **What is known, and from where.** Every MIDI number in the profile is the
 Mackie Control protocol's, which the X-Touch speaks in its MC mode: faders 1-8 and the master are pitch bend on MIDI
@@ -3119,7 +3156,7 @@ Unplug the board first if it is plugged in.
    close iMap (it uses the board's ports). Press **DAW 1** on the board.
    Unplug it.
 2. **Set up by itself.** Plug in the P1-M. *Expect:* the notice *iCON P1-M
-   ready on universe N* with **Undo**, and a chip *P1-M: Cues · 1-8* in the
+   ready on universe N* with **Undo**, and a chip *P1-M: Cues · no group masters* in the
    footer. Open **Connections ▸ Devices ▸ Control surfaces**. *Expect:* one **iCON
    P1-M Port 1** row with its universe and feedback **iCON P1-M Port 1**;
    **Port 2**, **Port 3** and **Port 4** listed under it as part of it, not
@@ -3143,11 +3180,16 @@ Unplug the board first if it is plugged in.
    other number, or nothing at all: the board is not in a Mackie Control
    layer (step 1); **Copy** the log and attach it to a bug report. (Pressing **BANK ▶** here
    pages the strips: press **◀ BANK** once to come back.)
-5. **The faders are the groups.** *Expect:* the Board Log has *Faders
-   given: Level of …* naming your first eight groups in order. In Fixture
-   Manager (or the group master strip), pull the first group's master to
-   about half. *Expect:* fader 1 drives to about half by itself. With a
-   D2 or D4 attached: the first eight group names on the scribble strip.
+5. **The faders are the groups you give them.** *Expect:* the chip says
+   *P1-M: Cues · no group masters*; with a D2 or D4 attached, *--* on every
+   scribble strip; faders 1-8 rest at the bottom. Hold **SEL 1**, turn
+   **V-Pot 1** right one click at a time. *Expect:* the scribble strip over
+   strip 1 shows your groups one by one, *push* under it. Stop on your first
+   group and push **V-Pot 1**, then let go of **SEL 1**. Do the same on
+   strips 2 to 8 with your next groups. *Expect:* the chip says *P1-M:
+   Cues*. In Fixture Manager (or the group master strip), pull the first
+   group's master to about half. *Expect:* fader 1 drives to about half by
+   itself.
 6. **The hand wins.** Put your hand on fader 1 and move it up slowly.
    *Expect:* the motor does not push back; the group's level follows once
    the fader has passed where it was (the footer says where to bring it
@@ -3155,19 +3197,17 @@ Unplug the board first if it is plugged in.
 7. **The master, only while Master is lit.** Press the board's **Master**
    key so it lights. Move the footer's Grand Master to about 30 %. *Expect:*
    fader 8 drives to about 30 %. Move it to full by hand. *Expect:* the Grand
-   Master follows (the footer) and group 8's level does not; let go and it
+   Master follows (the footer) and strip 8's group level does not; let go and it
    stays. Press **Master** again so it goes dark and move fader 8. *Expect:*
-   group 8's level follows (the group master in Fixture Manager) and
+   strip 8's group level follows (the group master in Fixture Manager) and
    the Grand Master does not move. The Board Log shows the lines for each, and which message the **Master**
    key itself sends.
 8. **SEL and MUTE.** Press **SEL 2**. *Expect:* group 2's fixtures are
    selected in Build and SEL 2 is lit; press it again: let go, dark. Hold
    **MUTE 1**. *Expect:* group 1 at full while held, back when let go.
-9. **Bank.** Press **BANK ▶**. *Expect:* the chip *P1-M: Cues · 9-16*, the
-   Board Log *Bank: groups 9-10*, faders 1 and 2 drive to groups 9 and 10's
-   levels, faders 3-8 have nothing. Press **BANK ▶** again. *Expect:* the
-   footer *no more groups that way*. Press **◀ BANK**. *Expect:* *Cues ·
-   1-8* again. **CHANNEL ▶** moves by one: *Cues · 2-9*; **◀ CHANNEL** back.
+9. **No banks in Cues.** Press **BANK ▶**. *Expect:* nothing moves; the
+   footer says *in Cues each fader is the group master you gave it (no
+   banks)*. Press **CHANNEL ▶**. *Expect:* the same.
 10. **GO and Back.** Press **PLAY**. *Expect:* GO on the Run tab's list.
    Press **REW**. *Expect:* Back.
 11. **The stop takes two keys.** In Operate, nothing running, press
@@ -3236,12 +3276,12 @@ Unplug the board first if it is plugged in.
     **LATCH + FF**: it jumps to the next marker. **LATCH +
     PLAY**: paused; now **REW** alone moves it. Switch back to Design.
 19. **Another show.** In the Timeline pick another show in its show list.
-    *Expect:* the chip *P1-M: Cues · 1-8*, the footer *another show in the
+    *Expect:* the chip *P1-M: Cues*, the footer *another show in the
     Timeline: back to Cues*; **PLAY** is GO.
 20. **Back to Cues in Operate.** Switch to Operate. Press **FLIP** alone.
     *Expect:* no switch; the footer says *P1-M: hold LATCH and press FLIP
     to switch to Cues.* Hold **LATCH** and press **FLIP**. *Expect:* *P1-M:
-    Cues · 1-8*; **PLAY** is GO again; the faders drive back to the groups.
+    Cues*; **PLAY** is GO again; the faders drive back to their groups.
 21. **The hand on the master is never fought** (bench 5414). Quit every
     DAW first. Press **Master** so it lights. **▾ ▸ Board Log…**, **Clear**.
     Move fader 8 slowly up by hand over about five seconds, pausing twice

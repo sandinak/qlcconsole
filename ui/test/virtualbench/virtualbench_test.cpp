@@ -75,6 +75,7 @@
 #include "outputpatch.h"
 #include "showcontrol.h"
 #include "controlmap.h"
+#include "boardtransport.h"
 #include "encoderbank.h"
 #include "fixturegroup.h"
 #include "universe.h"
@@ -1403,7 +1404,6 @@ void VirtualBench_Test::theP1mSaysWhatWaitsAndTakesANewGroup()
     settle(800);
     const QString log = m_app->doc()->surfaceSetup()->boardLog()->text(u);
     qInfo().noquote() << "[VirtualBench] P1-M's Board Log:" << log;
-    QVERIFY2(log.contains(QStringLiteral("no fixture group yet")), qPrintable(log));
     QVERIFY2(log.contains(QStringLiteral("Not given here")) && log.contains(QStringLiteral("PreSonus FP2")), qPrintable(log));
     QVERIFY2(log.contains(QStringLiteral("Master key")) && log.contains(QStringLiteral("LATCH")), qPrintable(log));
     // PLAY: GO is on the FaderPort, and the footer says so.
@@ -1415,12 +1415,14 @@ void VirtualBench_Test::theP1mSaysWhatWaitsAndTakesANewGroup()
     QTRY_VERIFY_WITH_TIMEOUT(!refused.isEmpty(), 2000);
     QVERIFY2(refused.last().first().toString().contains(QStringLiteral("GO is on")),
              qPrintable(refused.last().first().toString()));
-    // A group made now: fader 1 is its level.
+    // A group made now is no strip's until a person gives it one (2026-12-07).
     QVERIFY(cm->bindingsOn(u, 513).isEmpty());
     FixtureGroup *g = new FixtureGroup(m_app->doc());
     g->setName(QStringLiteral("Front"));
     QVERIFY(m_app->doc()->addFixtureGroup(g));
-    QTRY_VERIFY2_WITH_TIMEOUT(!cm->bindingsOn(u, 513).isEmpty(), "a group made later stayed off the P1-M's fader 1", 2000);
+    settle(300);
+    QVERIFY2(cm->bindingsOn(u, 513).isEmpty(), "a group made later was put on the P1-M's fader 1 by itself");
+    QVERIFY(cm->transport()->assignStripGroup(u, 0, g->id()));
     QCOMPARE(int(cm->bindingsOn(u, 513).first().target.type), int(ControlMap::GroupLevelTarget));
     QCOMPARE(cm->bindingsOn(u, 513).first().target.id, g->id());
 }
@@ -1446,7 +1448,7 @@ void VirtualBench_Test::theP1mPatchedBeforeGetsItsJobs()
     QTRY_VERIFY2_WITH_TIMEOUT(cm->deskJobOn(2, 182) != nullptr, "F1 got no job: the P1-M's defaults never landed", 2000);
     QCOMPARE(int(cm->deskJobOn(2, 182)->target.type), int(ControlMap::SubGoTarget));
     QVERIFY(cm->bindingsOn(2, 182).isEmpty());
-    QVERIFY(cm->isPlaced(2, 513));
+    QVERIFY(cm->bindingsOn(2, 513).isEmpty());     // its strips are no group's by themselves
 }
 
 /****************************************************************************
