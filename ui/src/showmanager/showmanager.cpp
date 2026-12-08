@@ -4046,7 +4046,7 @@ void ShowManager::slotStoppedHere(quint32 ms)
     // The runner stopped the show on the marker: a normal stop (the songs,
     // cue lists following the timeline), the playhead left on the marker
     // so Play carries on from it.
-    if (m_show == NULL || sender() != m_show)
+    if (m_show == NULL)
         return;
     m_lastBeat = -1;
     if (m_show->isRunning())

@@ -1639,10 +1639,16 @@ void ShowManager_Test::theMarkerKeysAndADoubleClickMoveThePlayhead()
     view->setFocus();
     auto at = [view]() { return int(view->getTimeFromCursor()); };
     auto closeTo = [](int got, int want) { return qAbs(got - want) < 60; };
+    QSignalSpy steps(view, &MultiTrackView::markerStepRequested);
     auto key = [view](Qt::Key k) { QTest::keyClick(view, k, Qt::AltModifier); };
 
     view->moveCursor(3000);
     key(Qt::Key_Right);
+    QVERIFY2(steps.count() == 1, qPrintable(QStringLiteral("the view saw %1 marker keys; focus %2")
+                                               .arg(steps.count())
+                                               .arg(QApplication::focusWidget() != nullptr
+                                                        ? QString::fromLatin1(QApplication::focusWidget()->metaObject()->className())
+                                                        : QStringLiteral("none"))));
     QVERIFY2(closeTo(at(), 5000), qPrintable(QString::number(at())));
     key(Qt::Key_Right);                         // past the last: stays
     QVERIFY2(closeTo(at(), 5000), qPrintable(QString::number(at())));
@@ -1698,6 +1704,7 @@ void ShowManager_Test::aStopHereMarkerStopsThePlayheadOnIt()
     QVERIFY(view->m_markers.value(1000).stopHere);
 
     view->moveCursor(0);
+    QSignalSpy here(m_show, SIGNAL(stoppedHere(quint32)));
     m_manager->slotPlayStop();
     int n = 0;
     while (m_show->isRunning() && n < 120)
@@ -1706,6 +1713,7 @@ void ShowManager_Test::aStopHereMarkerStopsThePlayheadOnIt()
         ++n;
     }
     QVERIFY2(!m_show->isRunning(), "played through the Stop Here marker");
+    QCOMPARE(here.count(), 1);
     QVERIFY2(n <= 1000 / int(MasterTimer::tick()) + 4, qPrintable(QString::number(n)));
     QVERIFY2(qAbs(int(view->getTimeFromCursor()) - 1000) < 30,
              qPrintable(QString::number(view->getTimeFromCursor())));

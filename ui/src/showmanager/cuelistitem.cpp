@@ -22,6 +22,7 @@
 #include <QApplication>
 #include <QPainter>
 #include <QPolygonF>
+#include <algorithm>
 
 #include "cuelistitem.h"
 #include "headeritems.h"
@@ -115,6 +116,10 @@ void CueListItem::refresh()
     setWidth(qMax(8, int(double(dur) * pxPerMs())));
     if (scene() != nullptr && m_drag == NoDrag)
         setPos(TRACK_WIDTH + double(m_start) * pxPerMs() + 2, y());
+    // The labels now, not only at the next paint (a rename reads at once).
+    QFont small = qApp->font();
+    small.setPixelSize(10);
+    layoutLabels(QFontMetrics(small));
     updateTooltip();
     update();
 }
@@ -203,6 +208,62 @@ int CueListItem::tickAt(const QPointF &p) const
         }
     }
     return best;
+}
+
+QString CueListItem::tickLabel(const QFontMetrics &fm, const QString &number,
+                               const QString &name, qreal width)
+{
+    const QString full = name.isEmpty() ? number : number + QLatin1Char(' ') + name;
+    if (fm.horizontalAdvance(full) <= width)
+        return full;
+    if (fm.horizontalAdvance(number) > width)
+        return QString();               // no room: the tooltip says it
+    // The number first, whole; then the name, cut with an ellipsis.
+    const QString head = number + QLatin1Char(' ');
+    const int room = int(width) - fm.horizontalAdvance(head);
+    const QString cut = room > 0 ? fm.elidedText(name, Qt::ElideRight, room) : QString();
+    if (cut.isEmpty() || cut == QStringLiteral("\u2026") || cut == QStringLiteral("..."))
+        return number;
+    return head + cut;
+}
+
+void CueListItem::layoutLabels(const QFontMetrics &fm)
+{
+    /* Each label starts just right of its tick and may run to the next
+       tick to its right (or the clip's end). */
+    const int h = TRACK_HEIGHT - 3;
+    const int n = m_layout.ticks.count();
+    QVector<qreal> xs(n);
+    QVector<int> order(n);
+    for (int i = 0; i < n; ++i)
+    {
+        const bool dragged = m_drag == TickDrag && m_dragIndex == i;
+        xs[i] = dragged ? m_dragX : xOf(qMax(0, m_layout.ticks.at(i).ms));
+        order[i] = i;
+    }
+    std::sort(order.begin(), order.end(), [&xs](int a, int b) { return xs[a] < xs[b]; });
+    m_labels.clear();
+    for (int i = 0; i < n; ++i)
+        m_labels << qMakePair(QString(), QRectF());
+    for (int k = 0; k < n; ++k)
+    {
+        const int i = order[k];
+        const qreal x = xs[i];
+        const qreal right = k + 1 < n ? xs[order[k + 1]] - 3 : qreal(m_width) - 2;
+        const qreal width = right - (x + 3);
+        const CueListClip::Tick &t = m_layout.ticks.at(i);
+        const QString text = tickLabel(fm, t.number, t.name, width);
+        m_labels[i] = qMakePair(text, QRectF(x + 3, h - fm.height() - 1,
+                                              text.isEmpty() ? 0 : fm.horizontalAdvance(text), fm.height()));
+    }
+}
+
+int CueListItem::labelAt(const QPointF &p) const
+{
+    for (int i = 0; i < m_labels.count(); ++i)
+        if (!m_labels.at(i).first.isEmpty() && m_labels.at(i).second.adjusted(-1, -1, 1, 1).contains(p))
+            return i;
+    return -1;
 }
 
 int CueListItem::bandEdgeAt(const QPointF &p) const
@@ -350,7 +411,9 @@ void CueListItem::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
 
 void CueListItem::hoverMoveEvent(QGraphicsSceneHoverEvent *event)
 {
-    const int tick = tickAt(event->pos());
+    int tick = tickAt(event->pos());
+    if (tick < 0)
+        tick = labelAt(event->pos());     // the label says it too
     const int band = tick < 0 ? bandEdgeAt(event->pos()) : -1;
     if (tick >= 0)
     {
@@ -411,9 +474,10 @@ void CueListItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *optio
                           fm.elidedText(b.title, Qt::ElideRight, int(qMax<qreal>(0, r.width() - 6))));
     }
 
-    // Cues: a tick each, its number under it where there is room.
+    // Cues: a tick each, its number and name beside it where there is room
+    // ("1.0.2 Ahhs", the name cut first, then the number alone).
     const int numY = h - fm.height() - 1;
-    qreal lastLabelEnd = -1e9;
+    layoutLabels(fm);
     for (int i = 0; i < m_layout.ticks.count(); ++i)
     {
         const CueListClip::Tick &t = m_layout.ticks.at(i);
@@ -433,14 +497,15 @@ void CueListItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *optio
             painter->setBrush(c);
             painter->drawPolygon(d);
         }
-        const QString label = dragged ? CueListClip::formatTime(msAt(m_dragX)) : t.number;
-        const qreal w = fm.horizontalAdvance(label);
-        if (dragged || x - w / 2 > lastLabelEnd + 3)
+        painter->setPen(c);
+        if (dragged)
         {
-            painter->setPen(c);
+            const QString label = CueListClip::formatTime(msAt(m_dragX));
+            const qreal w = fm.horizontalAdvance(label);
             painter->drawText(QPointF(qMax<qreal>(1, x - w / 2), h - 3), label);
-            lastLabelEnd = x + w / 2;
         }
+        else if (i < m_labels.count() && !m_labels.at(i).first.isEmpty())
+            painter->drawText(QPointF(m_labels.at(i).second.left(), h - 3), m_labels.at(i).first);
     }
 
     if (!m_layout.timed())
