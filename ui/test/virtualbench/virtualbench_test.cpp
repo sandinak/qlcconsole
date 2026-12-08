@@ -1425,6 +1425,11 @@ void VirtualBench_Test::theP1mSaysWhatWaitsAndTakesANewGroup()
     QVERIFY(cm->transport()->assignStripGroup(u, 0, g->id()));
     QCOMPARE(int(cm->bindingsOn(u, 513).first().target.type), int(ControlMap::GroupLevelTarget));
     QCOMPARE(cm->bindingsOn(u, 513).first().target.id, g->id());
+    /* A person's choice outlives cleanup()'s group delete (bindings follow a
+       removed function, not a removed group): taken off here, or the next
+       test's unplugged board on this universe reads as one the show uses. */
+    QVERIFY(cm->transport()->assignStripGroup(u, 0, FixtureGroup::invalidId()));
+    QVERIFY(cm->bindingsOn(u, 513).isEmpty());
 }
 
 void VirtualBench_Test::theP1mPatchedBeforeGetsItsJobs()
