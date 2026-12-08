@@ -4166,6 +4166,21 @@ void SurfaceSim_Test::theXTouchsTimelineTransportIsADawsAndCounts()
     QCOMPARE(xt.lamp(quint32(128 + kXtCycle)), 127);
     QVERIFY(xtKey(xt, kXtMarker));
     QCOMPARE(marks, 1);
+    /* Running in Operate, CYCLE alone would loop the show A-B under the
+       operator: refused and said; with SHIFT it toggles. */
+    m_doc->setMode(Doc::Operate);
+    tl.playing = true;
+    QVERIFY(xtKey(xt, kXtCycle));
+    settle();
+    QVERIFY2(tl.cycle, "a lone CYCLE changed a running Timeline's loop in Operate");
+    QVERIFY(xt.raw(QByteArray::fromHex("90467f90567f905600904600")));
+    settle();
+    QVERIFY(!tl.cycle);
+    QVERIFY(xt.raw(QByteArray::fromHex("90467f90567f905600904600")));
+    settle();
+    QVERIFY(tl.cycle);
+    tl.playing = false;
+    m_doc->setMode(Doc::Design);
 
     // The counts: 1000 ms at 120 4/4 is bar 1 beat 3 ("  1. 3. 1.000"); BEATS lit.
     bt->refreshDisplay(u);
@@ -4268,6 +4283,14 @@ void SurfaceSim_Test::theXTouchsJogMovesThePlayhead()
     now += 10;
     QVERIFY(xt.cc(1, jogCc, 1));
     QCOMPARE(position, 2100u);
+    // Turned slowly, then clicks arriving together (held up behind the GUI): the hand's speed, not x8.
+    now += 500;
+    QVERIFY(xt.cc(1, jogCc, 1));
+    QCOMPARE(position, 2200u);
+    now += 1;
+    QVERIFY(xt.cc(1, jogCc, 1));
+    QVERIFY2(position == 2300u, qPrintable(QStringLiteral("a burst click went to %1").arg(position)));
+    position = 2100;
     // SCRUB lit: a frame a click, however fast.
     QVERIFY(xtKey(xt, scrubNote));
     QVERIFY(bt->fineJog(u));
@@ -4287,10 +4310,21 @@ void SurfaceSim_Test::theXTouchsJogMovesThePlayhead()
     QVERIFY(xt.noteOn(1, kXtShift, 0));
     QCOMPARE(zoomed, 2);
     QCOMPARE(position, 0u);
-    // Playing in Design: the playhead moves and it plays on (a DAW's jog).
+    /* Playing in Design: the playhead moves and it plays on (a DAW's jog).
+       Each seek restarts a running show, so a spin's clicks are gathered
+       into one seek a window. */
     tl.playing = true;
+    int seeks = 0;
+    h.seek = [&position, &seeks](quint32 ms) { position = ms; ++seeks; };
+    bt->setTimeline(h);
+    QVERIFY(xtKey(xt, kXtInputs));
+    QCOMPARE(bt->mode(u), BoardTransport::Timeline);
     now += 500;
-    QVERIFY(xt.cc(1, jogCc, 5));
+    QVERIFY(xt.cc(1, jogCc, 2));
+    now += 500;
+    QVERIFY(xt.cc(1, jogCc, 3));
+    QCOMPARE(seeks, 0);             // gathered, not yet moved
+    QTRY_COMPARE(seeks, 1);
     QCOMPARE(position, 500u);
     QVERIFY(tl.playing);
     // Playing in Operate: not moved, said.
@@ -4339,8 +4373,43 @@ void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode()
             settle();
             QVERIFY2(!m_doc->outputRuleKeeper()->emergencyStopped(), "a lone STOP was the emergency stop");
         }
-    // The Timeline's hold (Operate, running) let go of before anything happens.
     settle(50);
+    /* In Design, the Timeline running, keys held: in Cues a MUTE flashing
+       its strip's group and another strip's group half picked (SEL held,
+       V-Pot turned). SHIFT + STOP stops; the flash goes and its lamp too. */
+    m_doc->setMode(Doc::Design);
+    tl.playing = true;
+    ControlMap *cm = m_doc->controlMap();
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("Front"));
+    QVERIFY(m_doc->addFixtureGroup(g));
+    const quint32 gid = g->id();
+    const int mute1 = 16, sel2 = 25, vpot2 = 17;
+    if (!timeline)
+    {
+        QVERIFY(bt->assignStripGroup(u, 0, gid));
+        QVERIFY(xt.noteOn(1, mute1, 127));
+        QVERIFY(cm->isFlashing(gid));
+        QCOMPARE(xt.lamp(quint32(128 + mute1)), 127);
+        QVERIFY(xt.noteOn(1, sel2, 127));
+        QVERIFY(xt.cc(1, vpot2, 1));
+        QCOMPARE(bt->assigningStrip(u), 1);
+    }
+    QVERIFY(xt.raw(QByteArray::fromHex("90467f905d7f905d00904600")));
+    settle();
+    QVERIFY2(m_doc->outputRuleKeeper()->emergencyStopped(), "SHIFT + STOP in Design was not the emergency stop");
+    if (!timeline)
+    {
+        QVERIFY2(!cm->isFlashing(gid), "the flash outlived the emergency stop");
+        QTRY_COMPARE(xt.lamp(quint32(128 + mute1)), 0);     // the lamp follows the map, not the key
+        QVERIFY(xt.noteOn(1, mute1, 0));
+        QVERIFY(xt.noteOn(1, sel2, 0));
+        QVERIFY(!cm->isFlashing(gid));
+        QCOMPARE(bt->stripGroup(u, 1), FixtureGroup::invalidId());   // the pick was never pushed
+    }
+    m_doc->outputRuleKeeper()->noteGo();
+    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
+    // The Timeline's hold (Operate, running) let go of before anything happens.
     m_doc->setMode(Doc::Operate);
     tl.playing = true;
     // SHIFT + STOP: the emergency stop, in this mode too.
@@ -4349,6 +4418,45 @@ void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode()
     QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
     QCOMPARE(bt->mode(u), timeline ? BoardTransport::Timeline : BoardTransport::Cues);
     m_doc->setMode(Doc::Design);
+}
+
+/* Review of feat/060-xtouch-modes, finding 2 and 8: the board unplugged
+   with MUTE held left the group flashed at full (the release never comes);
+   a half-made pick stayed on the scribble strip across a mode change. */
+void SurfaceSim_Test::unpluggingTheXTouchLetsGoOfWhatItHeld()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ControlMap *cm = m_doc->controlMap();
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("Front"));
+    QVERIFY(m_doc->addFixtureGroup(g));
+    const quint32 gid = g->id();
+    const int mute1 = 16, sel2 = 25, vpot2 = 17;
+    QVERIFY(bt->assignStripGroup(u, 0, gid));
+
+    // A pick half made, then the app to Operate: dropped.
+    QVERIFY(xt.noteOn(1, sel2, 127));
+    QVERIFY(xt.cc(1, vpot2, 1));
+    QCOMPARE(bt->assigningStrip(u), 1);
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(bt->assigningStrip(u), -1);
+    QVERIFY(xt.noteOn(1, sel2, 0));
+    m_doc->setMode(Doc::Design);
+
+    // MUTE and SEL held, a pick under way, and the cable goes.
+    QVERIFY(xt.noteOn(1, mute1, 127));
+    QVERIFY(cm->isFlashing(gid));
+    QVERIFY(xt.noteOn(1, sel2, 127));
+    QVERIFY(xt.cc(1, vpot2, 1));
+    QCOMPARE(bt->assigningStrip(u), 1);
+    QVERIFY(xt.unplug());
+    settle();
+    QVERIFY2(!cm->isFlashing(gid), "the group stayed flashed at full with its board unplugged");
+    QCOMPARE(bt->assigningStrip(u), -1);
+    QCOMPARE(bt->stripGroup(u, 1), FixtureGroup::invalidId());
 }
 
 /* An older show: its P1-M's strips were given its groups by the board

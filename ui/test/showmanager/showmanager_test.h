@@ -51,6 +51,7 @@ private slots:
     /** Show only: Play in Operate on a show left running from Design is
      *  a GO -- it is the show (its gate opens), not a pause */
     void playInOperateClaimsAShowRunningFromDesign();
+    void aJogSpinRestartsARunningShowOncePerWindow();
     void timecodeDrivesAShowOnlyFixtureOnlyWhenArmedInOperate();
     /** The transport (TIMELINE_TRANSPORT.md): the play chip is Play when
      *  stopped and Stop while it plays, and its Stop stops the song with the

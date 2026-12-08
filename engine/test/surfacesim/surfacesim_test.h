@@ -217,14 +217,21 @@ private slots:
      *  counts bars and beats or shows the time (SMPTE/BEATS, lamps), CLICK
      *  flashes on the beat; back in Cues the display goes dark. */
     void theXTouchsTimelineTransportIsADawsAndCounts();
-    /** Shift + STOP is the emergency stop in every mode; a lone STOP never is. */
     /** The jog in the Timeline moves the playhead (seek(), the app's own),
-     *  a tenth of a second a click, faster the faster it turns; SCRUB lit:
-     *  a frame a click; SHIFT: zoom; the display follows; running in
-     *  Operate or under timecode it does not move. */
+     *  a tenth of a second a click, faster the faster it turns (a burst of
+     *  clicks held up behind the GUI keeps the hand's speed); SCRUB lit: a
+     *  frame a click; SHIFT: zoom; the display follows; playing in Design
+     *  the clicks are gathered into one seek; running in Operate or under
+     *  timecode it does not move. */
     void theXTouchsJogMovesThePlayhead();
+    /** Shift + STOP is the emergency stop in every mode, Design and Operate,
+     *  with a MUTE's flash held and a strip's group half picked (the flash
+     *  and its lamp go); a lone STOP never is. */
     void theXTouchsShiftStopIsTheStopInEveryMode_data();
     void theXTouchsShiftStopIsTheStopInEveryMode();
+    /** The board unplugged with MUTE and SEL held: the flash is let go of,
+     *  the half-made pick dropped; the app changing mode drops a pick too. */
+    void unpluggingTheXTouchLetsGoOfWhatItHeld();
     /** The P1-M's strips and transport (BoardTransport): BANK and CHANNEL
      *  page the groups (their jobs move) and the tracks, said on the chip
      *  and in the Board Log; SEL selects a group in Cues, lit; TRACK
@@ -255,6 +262,8 @@ private slots:
      *  group (the scribble strip shows it), the push gives it; SEL let go
      *  first changes nothing; in Operate the V-Pot is the Encoder bank's. */
     void selAndVPotGiveAStripItsGroupMaster();
+    /** A group deleted: its strip goes empty ("--", motor at 0); a job a
+     *  person gave the group off the strips stays. */
     void deletingAGroupEmptiesItsStrip();
     /** F8, amended 2026-12-07: in Cues BANK pages nothing (said); Shift + BANK steps the V-Pots' banks. */
     void bankKeysPageAndShiftBankStepsTheVPots();

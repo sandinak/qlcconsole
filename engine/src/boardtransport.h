@@ -88,6 +88,7 @@ class SurfaceLayout;
 class QLC_ENGINE_EXPORT BoardTransport final : public QObject
 {
     Q_OBJECT
+    friend class ShowManager_Test;     // the jog on a real running show
 
 public:
     explicit BoardTransport(Doc *doc, QObject *parent = nullptr);
@@ -210,6 +211,8 @@ public:
     void reset();
     /** How long STOP is held to stop a running Timeline in Operate (ms). */
     void setStopHoldMs(int ms) { m_stopHoldMs = ms; }
+    /** How long a running show's jog clicks are gathered into one seek (ms). */
+    void setJogWindowMs(int ms) { m_jogWindowMs = ms; }
     /** Whether a STOP held on @p universe is arming the Timeline's stop. */
     bool isStopArming(quint32 universe) const { return m_stopArmed.contains(universe); }
     /** "P1-M": for what is said about a board. */
@@ -229,6 +232,10 @@ private:
     /** A fixture group deleted: the strips that were its master and flash
      *  are left empty. */
     void groupRemoved(quint32 groupId);
+    /** A board gone or patched again: what its held keys did is let go of. */
+    void letGoOfHeld(quint32 universe);
+    /** A running show's gathered jog clicks: one seek. */
+    void flushJog();
     SurfaceLayout layoutOf(quint32 universe) const;
     void send(quint32 universe, quint32 channel, uchar value);
     void note(quint32 universe, const QString &text);
@@ -262,6 +269,10 @@ private:
     QSet<quint32> m_click;
     QSet<quint32> m_fineJog;
     QHash<quint32, qint64> m_lastJog;
+    QHash<quint32, int> m_jogSpeed;     ///< the last click's speed (x1-x8): a burst keeps it
+    QHash<quint32, qint64> m_jogTo;     ///< a running show's gathered jog: where it goes
+    QTimer *m_jogTimer = nullptr;
+    int m_jogWindowMs = 90;
     std::function<qint64()> m_clock;
     QSet<quint64> m_selHeld;            ///< SEL keys held (universe, strip)
     /** A strip being given a group: universe -> (strip, the candidate's

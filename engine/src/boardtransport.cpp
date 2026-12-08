@@ -63,7 +63,10 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
         /* The board went away or came back: its modifier's release never comes,
            so a LATCH held as the cable went is let go (as ControlMap's Shift). */
         connect(iom, &InputOutputMap::inputDeviceConnected, this, [this](quint32 u) { m_shift.remove(u); });
-        connect(iom, &InputOutputMap::inputDeviceDisconnected, this, [this](quint32 u) { m_shift.remove(u); });
+        connect(iom, &InputOutputMap::inputDeviceDisconnected, this, [this](quint32 u) {
+            m_shift.remove(u);
+            letGoOfHeld(u);
+        });
         // A board patched, or its profile changed: back to Cues, its strips lit.
         connect(iom, &InputOutputMap::inputPatchChanged, this, [this](quint32 u) {
             m_mode.remove(u);
@@ -76,10 +79,7 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
             m_fineJog.remove(u);
             m_lastJog.remove(u);
             m_click.remove(u);
-            m_assign.remove(u);
-            for (const quint64 k : m_selHeld.values())
-                if (quint32(k >> 32) == u)
-                    m_selHeld.remove(k);
+            letGoOfHeld(u);
             for (const quint64 k : m_touched.values())
                 if (quint32(k >> 32) == u)
                     m_touched.remove(k);
@@ -91,7 +91,19 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
         });
     }
     // Entering Operate: no modifier counts as held (a lost release must not arm it).
-    connect(m_doc, &Doc::modeChanged, this, [this]() { m_shift.clear(); });
+    connect(m_doc, &Doc::modeChanged, this, [this]() {
+        m_shift.clear();
+        /* A strip's group half picked (SEL held, V-Pot turned) is a Design
+           edit: the mode changing drops it, and its scribble strip says the
+           strip's own group again. */
+        const QList<quint32> picking = m_assign.keys();
+        m_assign.clear();
+        for (const quint32 u : picking)
+        {
+            m_names.remove(u);
+            refresh(u);
+        }
+    });
     /* A group deleted: a strip that was its master goes empty ("--", motor
        parked), not left holding a job to a group that is gone (a later group
        given that id would take it over unasked). */
@@ -126,6 +138,8 @@ void BoardTransport::reset()
     m_nudge.clear();
     m_fineJog.clear();
     m_lastJog.clear();
+    m_jogSpeed.clear();
+    m_jogTo.clear();
     m_click.clear();
     m_assign.clear();
     m_selHeld.clear();
@@ -183,6 +197,7 @@ void BoardTransport::setTimeline(const TimelineHandler &handler)
 void BoardTransport::clearTimeline()
 {
     m_timeline = TimelineHandler();
+    m_jogTo.clear();
     delete m_trackWatch;
     m_trackWatch = nullptr;
     for (auto it = m_mode.begin(); it != m_mode.end(); ++it)
@@ -392,6 +407,26 @@ void BoardTransport::groupRemoved(quint32 groupId)
         emit modeChanged(u);            // the chip and the map's header
         refresh(u);
     }
+}
+
+void BoardTransport::letGoOfHeld(quint32 universe)
+{
+    /* The board went away (or was patched again) with keys down: their
+       releases never come. A MUTE's flash is let go of, SEL is up, a half
+       made pick is dropped. */
+    ControlMap *cm = m_doc->controlMap();
+    for (const quint64 k : m_flashing.keys())
+        if (quint32(k >> 32) == universe)
+        {
+            if (cm != nullptr)
+                cm->setGroupFlash(m_flashing.value(k), false);
+            m_flashing.remove(k);
+        }
+    for (const quint64 k : m_selHeld.values())
+        if (quint32(k >> 32) == universe)
+            m_selHeld.remove(k);
+    if (m_assign.remove(universe) > 0)
+        m_names.remove(universe);
 }
 
 int BoardTransport::assigningStrip(quint32 universe) const
@@ -710,6 +745,10 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
                 cm->setGroupFlash(g, true);
                 m_flashing.insert(k, g);
                 send(universe, channel, 255);
+                // The emergency stop lets the flash go: the lamp follows (after the map's own let-go).
+                if (OutputRuleKeeper *rules = m_doc->outputRuleKeeper())
+                    connect(rules, &OutputRuleKeeper::emergencyStopStruck, this, &BoardTransport::refreshAll,
+                            Qt::ConnectionType(Qt::QueuedConnection | Qt::UniqueConnection));
             }
         }
         else if (m_flashing.contains(k))
@@ -1015,6 +1054,9 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
         return false;
     if ((is("rewind") || is("ff")) && guardedInOperate(universe, l, is("ff") ? tr("FF") : tr("REW")))
         return false;
+    // CYCLE would loop a running show A-B under the operator: two controls there too.
+    if (is("cycle") && guardedInOperate(universe, l, tr("CYCLE")))
+        return false;
     // A show slaved to timecode is never moved from a board.
     if ((is("rewind") || is("ff")) && m_timeline.followsTimecode && m_timeline.followsTimecode())
     {
@@ -1190,8 +1232,11 @@ void BoardTransport::stripLights(quint32 universe)
             else
                 m_sent.remove(keyOf(universe, fader));
             const quint32 mute = s.mute.value(i, kNone);
+            /* Lit by what the map holds flashed, not by the key: an emergency
+               stop lets go of a flash under a MUTE still down. */
             if (mute != kNone && owns(universe, mute))
-                send(universe, mute, m_flashing.contains(keyOf(universe, mute)) ? 255 : 0);
+                send(universe, mute, cm != nullptr && m_flashing.contains(keyOf(universe, mute))
+                                             && cm->isFlashing(m_flashing.value(keyOf(universe, mute))) ? 255 : 0);
         }
         return;
     }
@@ -1251,13 +1296,64 @@ void BoardTransport::jog(quint32 universe, const SurfaceLayout &l, int steps)
     const qint64 gap = m_lastJog.contains(universe) ? now - m_lastJog.value(universe) : 1000;
     m_lastJog.insert(universe, now);
     const bool fine = m_fineJog.contains(universe);
-    const int speed = fine ? 1 : (gap < 30 ? 8 : gap < 60 ? 4 : gap < 120 ? 2 : 1);
+    int speed = 1;
+    if (!fine)
+    {
+        /* Clicks arriving together (under 4 ms apart) were held up behind
+           the GUI, not turned that fast: they keep the speed the hand had,
+           so a stall never sends the playhead away at x8. */
+        speed = gap < 4 && m_jogSpeed.contains(universe) ? m_jogSpeed.value(universe)
+                : gap < 30 ? 8 : gap < 60 ? 4 : gap < 120 ? 2 : 1;
+        m_jogSpeed.insert(universe, speed);
+    }
     const double stepMs = fine ? 1000.0 / 30.0 : 100.0;     // a frame, or a tenth of a second
+    const qint64 delta = qint64(qRound(double(steps) * stepMs * speed));
+    if (playing)
+    {
+        /* A running show is restarted at the new place (ShowManager::
+           boardSeek): a spin's clicks are gathered and it is moved once a
+           window, never restarted on every click (the GUI and the video
+           stalled, and the clicks queued behind them). */
+        const qint64 from = m_jogTo.contains(universe) ? m_jogTo.value(universe) : qint64(m_timeline.position());
+        m_jogTo.insert(universe, qMax(qint64(0), from + delta));
+        if (m_jogTimer == nullptr)
+        {
+            m_jogTimer = new QTimer(this);
+            m_jogTimer->setSingleShot(true);
+            connect(m_jogTimer, &QTimer::timeout, this, &BoardTransport::flushJog);
+        }
+        if (!m_jogTimer->isActive())
+        {
+            m_jogTimer->setInterval(m_jogWindowMs);
+            m_jogTimer->start();
+        }
+        return;
+    }
     const qint64 at = qint64(m_timeline.position());
-    const qint64 to = qMax(qint64(0), at + qint64(qRound(double(steps) * stepMs * speed)));
+    const qint64 to = qMax(qint64(0), at + delta);
     if (to != at)
         m_timeline.seek(quint32(to));
     refreshDisplay(universe);
+}
+
+void BoardTransport::flushJog()
+{
+    const QHash<quint32, qint64> gathered = m_jogTo;
+    m_jogTo.clear();
+    if (gathered.isEmpty() || !hasTimeline() || !m_timeline.seek || !m_timeline.position)
+        return;
+    // Since gathered: timecode took it, or it runs in Operate now: not moved.
+    if (m_timeline.followsTimecode && m_timeline.followsTimecode())
+        return;
+    const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
+    if (playing && m_doc->mode() == Doc::Operate)
+        return;
+    // One Timeline: one seek, the last board's (two boards spinning at once is no use).
+    const qint64 to = gathered.constBegin().value();
+    if (to != qint64(m_timeline.position()))
+        m_timeline.seek(quint32(to));
+    for (auto it = gathered.constBegin(); it != gathered.constEnd(); ++it)
+        refreshDisplay(it.key());
 }
 
 void BoardTransport::sendCached(quint32 universe, quint32 channel, uchar value)

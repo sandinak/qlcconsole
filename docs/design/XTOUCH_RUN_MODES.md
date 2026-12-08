@@ -136,7 +136,7 @@ board map starts with no group masters.
 | Shift + STOP | **emergency stop** | same |
 | REW / FF | previous / next marker | take SHIFT |
 | NUDGE (lamp) | REW / FF step one beat (BEATS) or one second (SMPTE) instead | as REW / FF |
-| CYCLE (lamp) | the Timeline's Cycle (A-B loop) | -- |
+| CYCLE (lamp) | the Timeline's Cycle (A-B loop) | takes SHIFT |
 | MARKER, REC | a marker at the playhead | refused: Design only |
 | CLICK (lamp) | the lamp flashes on each beat (visual: no audio engine) | -- |
 | SMPTE/BEATS | the display: HHH.MM.SS.FF or BAR.BT.16.TCK; SMPTE / BEATS lamps | -- |
@@ -150,7 +150,12 @@ and the timecode display follow). Playing **in Design** it moves the
 playhead and the Timeline plays on from there, as Logic's and Cubase's jog
 does while playing; **in Operate** with the Timeline running it does not
 move it (said), as REW / FF there take SHIFT. Speed follows the hand:
-clicks under 120 / 60 / 30 ms apart go two, four, eight times as far.
+clicks under 120 / 60 / 30 ms apart go two, four, eight times as far;
+clicks arriving under 4 ms apart were held up behind the GUI, not turned
+that fast, and keep the speed the hand had. While the show **plays** each
+seek restarts it (`boardSeek`: stop, wait, start), so a spin's clicks are
+gathered and applied as one seek every 90 ms: the show restarts at most
+once a window, never once a click (independent review, finding 1).
 **SCRUB** lit makes it fine: one frame a click. Under the jog a *Stop
 Here* marker (feat/060-timeline-menus) does nothing special; under PLAY it
 pauses as on the app side, because the board's PLAY is the app's own
@@ -232,6 +237,15 @@ key (PageSet's checker already refuses a page job on GM, STOP, GO, Back).
 
 The P1-M's notes 62-69 are its user keys (*Green 1-8*) with jobs, so it
 gets no `"modeKeys"`; it keeps FLIP.
+
+**MUTE's flash (follow-up).** A held MUTE flashes its strip's group
+through `ControlMap::setGroupFlash` directly, not through `ControlMap::press`
+with a FlashGroup binding, so it skips the place check a map job gets
+(`placeLive`, Q424). In Cues a strip's group master has no place (it is the
+show's, everywhere), so nothing is lost today; when per-cue faders (phase 2,
+CONTROL_MAP_PLACES Part B) give strips places, the flash goes through
+`press` with them. The flash is let go of when the board is unplugged or
+patched again, and its lamp follows the map (an emergency stop drops it).
 
 ## ROI and build order
 

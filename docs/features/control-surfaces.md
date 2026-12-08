@@ -1577,7 +1577,7 @@ rings stay dark). What differs:
   the emergency stop. **REW** and **FF** go to the previous and next marker;
   with **NUDGE** lit they step one beat instead (one second when the display
   shows the time). **CYCLE** turns the Timeline's Cycle on and off and is
-  lit while on. **MARKER** (or **REC**) drops a marker at the playhead, in
+  lit while on (in Operate with the Timeline running it takes **SHIFT**). **MARKER** (or **REC**) drops a marker at the playhead, in
   Design. **CLICK** flashes its own lamp on every beat (there is no audio
   click). **The jog moves the playhead** (the video viewer and the display
   follow): a tenth of a second a click, further the faster you turn it;
