@@ -2818,7 +2818,7 @@ void ShowManager::slotStartPlayback()
     {
         cursorMovedDuringPause = false;
         // the count-in's bar, to the ms; else the playhead
-        const quint32 from = m_rollFromCountIn ? m_countInFrom : m_showview->getTimeFromCursor();
+        const quint32 from = m_rollFromCountIn ? m_countInFrom : m_showview->cursorTime();
         m_rollFromCountIn = false;
         m_show->start(m_doc->masterTimer(), functionParent(), from);
         updatePlayStopChip();
@@ -4052,6 +4052,9 @@ void ShowManager::slotStoppedHere(quint32 ms)
     if (m_show->isRunning())
         m_show->stop(functionParent());
     updatePlayStopChip();
+    // The eased playhead still chasing an earlier tick must not pull the
+    // cursor back off the marker.
+    m_showview->stopPlayhead();
     m_showview->moveCursor(ms);
     slotUpdateTime(ms);
     const QString label = m_show->markers().value(ms).label;

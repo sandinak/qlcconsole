@@ -266,6 +266,9 @@ public:
 
     /** Get time in milliseconds of the current cursor position */
     quint32 getTimeFromCursor() const;
+    /** The playhead's time to the ms where it was placed (a stop on a
+     *  Stop Here marker), else the time its pixel reads. */
+    quint32 cursorTime() const;
 
     /** Return position in pixel of a given time (in msec) */
     quint32 getPositionFromTime(quint32 time) const;

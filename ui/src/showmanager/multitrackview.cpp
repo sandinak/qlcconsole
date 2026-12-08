@@ -934,6 +934,16 @@ quint32 MultiTrackView::getTimeFromCursor() const
     return s_time;
 }
 
+quint32 MultiTrackView::cursorTime() const
+{
+    // The pixel rounds: a playhead stopped on a marker at 1000 ms reads 960
+    // from its pixel, and Play from there would meet the marker again.
+    const quint32 placed = m_cursor->getTime();
+    if (int(getPositionFromTime(placed)) == int(m_cursor->x()))
+        return placed;
+    return getTimeFromCursor();
+}
+
 quint32 MultiTrackView::getTimeFromPosition(qreal pos) const
 {
     /* Left of the timeline's 0 (an item's left edge dragged past it, the
