@@ -736,6 +736,14 @@ void ShowManager_Test::aJogSpinRestartsARunningShowOncePerWindow()
 {
     BoardTransport *bt = m_doc->controlMap()->transport();
     QVERIFY(bt->hasTimeline());
+    // A minute of show: the spin's five seconds never run it off its end.
+    Track *bed = new Track();
+    bed->setName("Bed");
+    m_show->addTrack(bed);
+    ShowFunction *long1 = bed->createShowFunction(m_sceneB);
+    long1->setStartTime(0);
+    long1->setDuration(60000);
+    m_manager->updateMultiTrackView();
     MasterTimer *timer = m_doc->masterTimer();
     timer->start();
     qint64 now = 1000000;
