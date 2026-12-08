@@ -613,20 +613,35 @@ void Rehearse_Test::aGoOffTheUiThreadIsTakenAlike()
     Rehearsal *gone = new Rehearsal(m_doc, m_show, "Sam");
     QVERIFY(gone->begin(0));
     QAtomicInt stop(0);
+    QAtomicInt sent(0);
     QThread *t = QThread::create([&]() {
         // Naming no list: with two lists and no main one, a GO after the
         // rehearsal ends goes nowhere.
         const ShowControl::Request go = { ShowControl::Go, QString(), QString() };
         while (!stop.loadAcquire())
+        {
             sc->run(go, ShowControl::RouteMsc);
+            sent.fetchAndAddRelease(1);
+            /* Paced, as any real source is (a pad, MIDI, OSC: far fewer
+               than 5000 a second). Unpaced, each GO's queued score wakes the
+               main thread through the event dispatcher's pipe faster than
+               it drains it (glib's g_wakeup_acknowledge() read loop never
+               finds it empty), so the main thread never got back here: a
+               test-only livelock, Release under load (2026-12-08). */
+            QThread::usleep(200);
+        }
     });
     t->start();
-    QTest::qWait(20);
+    // GOs under way while it is live, as it ends, and after.
+    const bool before = QTest::qWaitFor([&]() { return sent.loadAcquire() >= 20; }, 10000);
     delete gone;                                // ends it: the hook cleared
-    QTest::qWait(20);
+    const int at = sent.loadAcquire();
+    const bool after = QTest::qWaitFor([&]() { return sent.loadAcquire() >= at + 20; }, 10000);
     stop.storeRelease(1);
     QVERIFY(t->wait(10000));
     delete t;
+    QVERIFY(before);
+    QVERIFY(after);
     QCoreApplication::processEvents();
     QVERIFY(!sc->rehearsing());
 }
