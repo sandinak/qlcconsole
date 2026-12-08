@@ -1539,7 +1539,9 @@ function (**F1**-**F8**), view, modifier (**SHIFT**, **OPTION**, **CONTROL**,
 jog wheel. It is 17.8 × 11.9 in (452 × 301 mm) and about 3.9 in
 (100 mm) high. Its **Compact**, **Mini** and **Extender** are other boards. It
 speaks Mackie Control in its **MC** mode, which is how it leaves the factory;
-qlcconsole uses that over USB. Its USB port is **X-TOUCH**: it is set up on it
+qlcconsole uses that over USB. Its USB port is **X-TOUCH** (macOS shows two ports:
+**X-Touch INT**, the board, and **X-Touch EXT**, its 5-pin MIDI DIN jacks, which
+qlcconsole knows as part of the same board and never sets up): it is set up on it
 when you plug it in (*Behringer X-Touch ready on universe 5*, with **Undo**),
 with its feedback line (the lamps, the motors and the scribble strips need it).
 
@@ -1587,7 +1589,7 @@ modifier, automation, utility, transport and cursor keys notes 40-101 (**Shift**
 **Record** 95, **Zoom** 100, **Scrub** 101); the jog wheel CC 60. **Not yet
 checked on the unit:** every one of those numbers (the profile was written from
 the Mackie Control protocol, not from a capture), the port name on each system
-(CoreMIDI *X-TOUCH*; Windows *X-TOUCH* and *MIDIIN2 (X-TOUCH)*), the scribble
+(CoreMIDI *X-Touch INT*, seen on a real unit 2026-12-07, and older firmware *X-TOUCH*; Windows *X-TOUCH* and *MIDIIN2 (X-TOUCH)*), the scribble
 strip message (`F0 00 00 66 14 12 00`, 8 names of 7 characters, `F7`: the
 Mackie one, with the device id 14 the X-Touch answers to in MC mode), and the
 sizes of the drawing, which are the 17.8 × 11.9 in (452 × 301 mm) overall size from retailers'
@@ -2288,6 +2290,11 @@ USB MIDI cables share (its chip, USB 1a86:752d, is a generic one), so it
 is never set up by itself. The notice asks *USB2.0-MIDI Port 1: is this a
 MaizeDMX Playback Controller?* with **Use It**; one click sets it up and
 this computer remembers the answer.
+
+A MIDI input that no profile claims (a board qlcconsole does not know by name) is a row of
+**Boards** too, *Connected, Not Set Up*: its **Layout** box says *Pick a profile…*, and **Set Up** patches it
+with the profile you pick (this computer remembers the answer). **Never for This Board** works on it. A port that
+is part of a board that is set up (*X-Touch EXT*, *APC64 Notes*) is not a row. A network MIDI session (*Network RTP Session 1*) is listed too, *Connected, Never Set Up by Itself*: **Set Up** it by hand if a tablet or computer there is a control surface.
 
 **Connections ▸ Devices ▸ Control surfaces** lists every MIDI input device plugged
 in, patched or not (the devices stay there; what a board does is in **Control ▸ Control Surfaces…**): the boards set up, each with its universe, profile,

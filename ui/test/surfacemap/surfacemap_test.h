@@ -210,6 +210,7 @@ private slots:
     void theChipMenuListsEveryBoardAsASubmenu();
     void theBoardsTabListsEveryBoardFound();
     void theBoardsTabRendersEachKindOfRow();
+    void theBoardsTabListsAnUnknownDeviceAndSetsItUp();
     /** Q417 refined 2026-12-04: pick a board on the left, its map (the footer chip's view) on the right. */
     void theBoardsTabPicksABoardAndShowsItsMap();
     /** Opened with no board, then one plugged in: its map and jobs show at once, not at the next opening. */

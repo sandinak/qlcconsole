@@ -872,6 +872,13 @@ bool isVirtualPort(const QString &name)
     return false;
 }
 
+/** A network (RTP) MIDI session, a virtual port that can still be a surface. */
+bool isNetworkSession(const QString &name)
+{
+    return name.contains(QLatin1String("RTP Session"), Qt::CaseInsensitive)
+           || name.contains(QLatin1String("Network Session"), Qt::CaseInsensitive);
+}
+
 /** Whether a line named @p name of @p plugin is patched as some universe's
     output or feedback: a device in use (a MIDI box that only gets feedback). */
 bool usedAsOutput(InputOutputMap *iom, QLCIOPlugin *plugin, const QString &name)
@@ -892,7 +899,7 @@ bool usedAsOutput(InputOutputMap *iom, QLCIOPlugin *plugin, const QString &name)
 }
 }
 
-QList<ControlSurfacesPanel::FreeDevice> ControlSurfacesPanel::freeDevices(Doc *doc)
+QList<ControlSurfacesPanel::FreeDevice> ControlSurfacesPanel::freeDevices(Doc *doc, bool withNetwork)
 {
     /* Every hardware input line plugged in now that no universe's input
        has (InputOutputMap::hasFreeInputDevice(): by device, so one of two
@@ -913,7 +920,8 @@ QList<ControlSurfacesPanel::FreeDevice> ControlSurfacesPanel::freeDevices(Doc *d
         for (int l = 0; l < lines.size(); ++l)
         {
             const QString &name = lines.at(l);
-            if (name.isEmpty() || isVirtualPort(name))
+            const bool network = withNetwork && isNetworkSession(name);
+            if (name.isEmpty() || (isVirtualPort(name) && !network))
                 continue;
             // A DMX interface's input, or a device used as an output or
             // feedback line, is not a control surface waiting to be set up.
@@ -938,6 +946,7 @@ QList<ControlSurfacesPanel::FreeDevice> ControlSurfacesPanel::freeDevices(Doc *d
                 d.plugin = plugin;
                 d.name = name;
                 d.pad = pad;
+                d.network = network;
                 d.profile = iom->profileForDevice(name);
                 d.maybe = d.profile.isEmpty() ? iom->profileToAskFor(name) : QString();
                 out << d;

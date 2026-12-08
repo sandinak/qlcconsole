@@ -3961,6 +3961,52 @@ void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
     m_stub->m_hasFeedback = false;
 }
 
+/* A MIDI device no profile claims (an X-Touch before it had a Match: the
+   board log said "Control Surfaces ▸ Boards, Set Up" and Boards listed
+   nothing) is a Boards row: Connected, Not Set Up, Set Up asks which
+   profile, and the pick patches it. */
+void SurfaceMap_Test::theBoardsTabListsAnUnknownDeviceAndSetsItUp()
+{
+    m_stub->m_hasFeedback = false;
+    SimMidiDevice dev(m_doc, m_stub, QStringLiteral("Mystery Pad 9"), 2, QStringLiteral("Akai APC Mini mk2"),
+                      profile("Akai-APCMini-mk2.qxi"));
+    QVERIFY2(dev.plug(), qPrintable(dev.lastError()));
+    m_doc->inputOutputMap()->setOutputPatch(2, KOutputNone, QString(), 0, true);
+    m_doc->inputOutputMap()->setInputPatch(2, KInputNone, QString(), QLCIOPlugin::invalidLine());
+    emit m_stub->configurationChanged();
+    settle();
+    QVERIFY(m_doc->inputOutputMap()->profileForDevice(QStringLiteral("Mystery Pad 9")).isEmpty());
+    // A network session is listed too, with its own wording (never set up by itself).
+    SimMidiDevice rtp(m_doc, m_stub, QStringLiteral("Network RTP Session 1"), 3, QStringLiteral("Akai APC Mini mk2"),
+                      profile("Akai-APCMini-mk2.qxi"));
+    QVERIFY2(rtp.plug(), qPrintable(rtp.lastError()));
+    m_doc->inputOutputMap()->setOutputPatch(3, KOutputNone, QString(), 0, true);
+    m_doc->inputOutputMap()->setInputPatch(3, KInputNone, QString(), QLCIOPlugin::invalidLine());
+    emit m_stub->configurationChanged();
+    settle();
+    ControlSurfaceBoards boards(m_doc);
+    QCOMPARE(boards.rowCount(), 2);
+    QCOMPARE(boards.board(1).device, QStringLiteral("Network RTP Session 1"));
+    QCOMPARE(boards.statusLabel(1)->text(), QStringLiteral("Connected, Never Set Up by Itself"));
+    QVERIFY(boards.board(1).unknown);
+    QVERIFY(boards.board(0).unknown);
+    QVERIFY(boards.nameLabel(0)->text().contains(QStringLiteral("Mystery Pad 9")));
+    QCOMPARE(boards.statusLabel(0)->text(), QStringLiteral("Connected, Not Set Up"));
+    QVERIFY(boards.layoutBox(0)->count() > 1);
+    QVERIFY2(!boards.setUpButton(0)->isEnabled(), "Set Up waits for a profile to be picked");
+    QCOMPARE(boards.neverButton(0)->text(), QStringLiteral("Never for This Board"));
+    const int at = boards.layoutBox(0)->findData(QStringLiteral("Akai APC Mini mk2"));
+    QVERIFY(at >= 0);
+    boards.layoutBox(0)->setCurrentIndex(at);
+    QVERIFY(boards.setUpButton(0)->isEnabled());
+    boards.setUpButton(0)->click();
+    settle();
+    QTRY_COMPARE(boards.rowCount(), 2);
+    QVERIFY(boards.board(0).universe != UINT_MAX);
+    QCOMPARE(boards.board(0).current, QStringLiteral("Akai APC Mini mk2"));
+    InputOutputMap::setConfirmedProfile(QStringLiteral("Mystery Pad 9"), QString());
+}
+
 /* Pick a board on the left of the Boards tab: the right side is what the footer
    chip's click shows -- that board's map alone, no other board's -- under its
    layout, Set Up, Remove and Never buttons. */

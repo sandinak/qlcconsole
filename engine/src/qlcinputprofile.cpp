@@ -40,6 +40,7 @@
 
 #define KXMLQLCInputProfileValue QStringLiteral("Value")
 #define KXMLQLCInputProfileMatch QStringLiteral("Match")
+#define KXMLQLCInputProfileMatchPort QStringLiteral("MatchPort")
 #define KXMLQLCInputProfileMatchAsk QStringLiteral("MatchAsk")
 #define KXMLQLCInputProfileLabel QStringLiteral("Label")
 #define KXMLQLCInputProfileColorRGB QStringLiteral("RGB")
@@ -77,6 +78,7 @@ QLCInputProfile *QLCInputProfile::createCopy()
     copy->setSurfaceColumns(this->surfaceColumns());
     copy->setDeviceMatches(this->deviceMatches());
     copy->setDeviceAsks(this->deviceAsks());
+    copy->setDevicePorts(this->devicePorts());
 
     /* Copy the other profile's channels */
     QMapIterator <quint32,QLCInputChannel*> it(this->channels());
@@ -122,6 +124,7 @@ QLCInputProfile& QLCInputProfile::operator=(const QLCInputProfile& profile)
         m_surfaceColumns = profile.m_surfaceColumns;
         m_deviceMatches = profile.m_deviceMatches;
         m_deviceAsks = profile.m_deviceAsks;
+        m_devicePorts = profile.m_devicePorts;
 
         /* Destroy all existing channels */
         destroyChannels();
@@ -642,6 +645,12 @@ bool QLCInputProfile::loadXML(QXmlStreamReader& doc)
                 if (!m.isEmpty())
                     m_deviceMatches << m;
             }
+            else if (doc.name() == KXMLQLCInputProfileMatchPort)
+            {
+                const QString m = doc.readElementText().trimmed();
+                if (!m.isEmpty())
+                    m_devicePorts << m;
+            }
             else if (doc.name() == KXMLQLCInputProfileMatchAsk)
             {
                 const QString m = doc.readElementText().trimmed();
@@ -701,6 +710,8 @@ bool QLCInputProfile::saveXML(const QString& fileName)
 
     for (const QString &m : std::as_const(m_deviceMatches))
         doc.writeTextElement(KXMLQLCInputProfileMatch, m);
+    for (const QString &m : std::as_const(m_devicePorts))
+        doc.writeTextElement(KXMLQLCInputProfileMatchPort, m);
     for (const QString &m : std::as_const(m_deviceAsks))
         doc.writeTextElement(KXMLQLCInputProfileMatchAsk, m);
 
@@ -878,6 +889,16 @@ bool QLCInputProfile::isOtherPortOf(const QString &deviceName) const
 {
     if (m_deviceMatches.isEmpty() || matchesDevice(deviceName))
         return false;
+    // A port the profile names outright ("X-Touch EXT": its 5-pin DIN jacks).
+    {
+        QString name = deviceName.trimmed();
+        static const QRegularExpression unit(QStringLiteral("^\\d+- "));
+        name.remove(unit);
+        for (const QString &m : m_devicePorts)
+            if (QRegularExpression(QRegularExpression::wildcardToRegularExpression(m.trimmed()),
+                                   QRegularExpression::CaseInsensitiveOption).match(name).hasMatch())
+                return true;
+    }
     const QStringList words = deviceWords(deviceName);
     for (const QString &m : m_deviceMatches)
     {
