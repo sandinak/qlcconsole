@@ -94,6 +94,10 @@ ComboMenuButton::ComboMenuButton(QComboBox *combo, const QString &label, QWidget
     /* The ▾ is part of the words ("Snap: Beat ▾"): the style's own menu
        arrow sat over the value's last letters on a text-only button. */
     setStyleSheet(QStringLiteral("QToolButton::menu-indicator { image: none; width: 0px; }"));
+    /* Its own width, never squeezed (Qt would cut "Count-in: Off" to
+       "Count-... Off") nor stretched: a bar short of room folds the
+       button away whole (the transport's ⋯) instead. */
+    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     QMenu *menu = new QMenu(this);
     setMenu(menu);
     combo->hide();
