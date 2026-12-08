@@ -226,6 +226,9 @@ signals:
     void said(const QString &text);
 
 private:
+    /** A fixture group deleted: the strips that were its master and flash
+     *  are left empty. */
+    void groupRemoved(quint32 groupId);
     SurfaceLayout layoutOf(quint32 universe) const;
     void send(quint32 universe, quint32 channel, uchar value);
     void note(quint32 universe, const QString &text);

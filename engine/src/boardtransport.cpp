@@ -92,6 +92,10 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
     }
     // Entering Operate: no modifier counts as held (a lost release must not arm it).
     connect(m_doc, &Doc::modeChanged, this, [this]() { m_shift.clear(); });
+    /* A group deleted: a strip that was its master goes empty ("--", motor
+       parked), not left holding a job to a group that is gone (a later group
+       given that id would take it over unasked). */
+    connect(m_doc, &Doc::fixtureGroupRemoved, this, &BoardTransport::groupRemoved);
     // SEL's lights follow the Build selection.
     if (ProgrammerController *pc = m_doc->programmer())
         connect(pc, &ProgrammerController::programmerSelectionChanged, this, &BoardTransport::refreshAll);
@@ -348,6 +352,46 @@ bool BoardTransport::assignStripGroup(quint32 universe, int strip, quint32 group
     emit modeChanged(universe);         // the chip and the map's header ("no group masters")
     refresh(universe);
     return true;
+}
+
+void BoardTransport::groupRemoved(quint32 groupId)
+{
+    ControlMap *cm = m_doc->controlMap();
+    if (cm == nullptr)
+        return;
+    QSet<quint32> boards;
+    for (const ControlMap::TargetType type : { ControlMap::GroupLevelTarget, ControlMap::FlashGroupTarget })
+    {
+        const ControlMap::Target t = ControlMap::job(type, groupId);
+        const ControlMap::Binding *b = cm->binding(t);
+        if (b == nullptr)
+            continue;
+        // The board may be unplugged: its kept (offline) patch says what it is.
+        QString profile;
+        InputOutputMap *iom = m_doc->inputOutputMap();
+        if (const InputPatch *ip = iom != nullptr ? iom->inputPatch(b->universe) : nullptr)
+            profile = ip->profileName();
+        if (profile.isEmpty() && iom != nullptr)
+            if (Universe *uni = iom->universe(b->universe))
+                for (const Universe::OfflinePatch &op : uni->offlinePatches())
+                    if (op.tag == Universe::InputPatchTag && !op.profile.isEmpty())
+                        profile = op.profile;
+        const SurfaceLayout::Strips s = SurfaceLayout::forProfile(profile).strips();
+        if (!s.faders.contains(b->channel) && !s.mute.contains(b->channel))
+            continue;       // not a strip's: a job a person gave elsewhere
+        const quint32 u = b->universe;
+        cm->forgetPlaced(u, b->channel);
+        cm->removeBinding(t);
+        boards << u;
+    }
+    for (const quint32 u : std::as_const(boards))
+    {
+        for (const quint64 k : m_sent.keys())
+            if (quint32(k >> 32) == u)
+                m_sent.remove(k);
+        emit modeChanged(u);            // the chip and the map's header
+        refresh(u);
+    }
 }
 
 int BoardTransport::assigningStrip(quint32 universe) const

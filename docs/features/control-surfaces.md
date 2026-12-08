@@ -1380,7 +1380,8 @@ and the footer says so. **FLIP** is lit in Timeline mode.
     push the **V-Pot** to give it. Letting go of **SEL** first changes
     nothing.
   A group is on one strip at most: giving it to another strip takes it
-  from the first. The choice is the show's, saved with it.
+  from the first. The choice is the show's, saved with it. Deleting a
+  group empties its strip (*--*, motor down); give the strip another one.
 - **Fader** = the group's level, its motor following the level when it is
   moved on the screen, never while your hand is on it, and sent the level
   when you let go. **MUTE** = flash the strip's group (full while held).

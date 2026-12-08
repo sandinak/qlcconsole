@@ -255,6 +255,7 @@ private slots:
      *  group (the scribble strip shows it), the push gives it; SEL let go
      *  first changes nothing; in Operate the V-Pot is the Encoder bank's. */
     void selAndVPotGiveAStripItsGroupMaster();
+    void deletingAGroupEmptiesItsStrip();
     /** F8, amended 2026-12-07: in Cues BANK pages nothing (said); Shift + BANK steps the V-Pots' banks. */
     void bankKeysPageAndShiftBankStepsTheVPots();
     /** Minors: an owned key's Learn says why; the lights come back after a lamp test. */

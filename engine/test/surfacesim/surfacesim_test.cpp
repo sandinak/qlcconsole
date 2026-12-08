@@ -4457,6 +4457,55 @@ void SurfaceSim_Test::selAndVPotGiveAStripItsGroupMaster()
     QVERIFY(cm->bindingsOn(u, fader3).isEmpty());
 }
 
+/* A group deleted (coordinator's default, 2026-12-07): the strip that was its
+   master goes empty -- "--" on its scribble strip, motor parked at 0 -- and
+   a group given that id later never takes it over. A job a person gave the
+   group off the strips is not the board's to clear. */
+void SurfaceSim_Test::deletingAGroupEmptiesItsStrip()
+{
+    const quint32 u = plugP1m(m_doc, m_stub, 3);
+    QVERIFY(u != UINT_MAX);
+    m_stub->m_acceptShowControl = true;
+    const auto restore = qScopeGuard([this]() { m_stub->m_acceptShowControl = false; });
+    QList<QByteArray> strips;
+    m_stub->m_onShowControl = [&strips](quint32, const QByteArray &m) { strips << m; return true; };
+    const auto letGo = qScopeGuard([this]() { m_stub->m_onShowControl = nullptr; });
+    SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
+    ControlMap *cm = m_doc->controlMap();
+    BoardTransport *bt = cm->transport();
+    const QList<quint32> groups = sortedGroups(m_doc);
+    const quint32 gone = groups.at(0), kept = groups.at(1);
+    QVERIFY(bt->assignStripGroup(u, 0, gone));
+    QVERIFY(bt->assignStripGroup(u, 1, kept));
+    // The deleted group's flash on a control that is no strip's (F1, note 54).
+    const quint32 f1 = 128 + 54;
+    cm->setBinding(ControlMap::Binding(u, f1, ControlMap::job(ControlMap::FlashGroupTarget, gone)));
+    settle();
+    p1m.takeOutput();
+    strips.clear();
+
+    QVERIFY(m_doc->deleteFixtureGroup(gone));
+    settle();
+    QVERIFY2(cm->bindingsOn(u, kP1mFader1).isEmpty(), "the strip still holds a job to a deleted group");
+    QCOMPARE(bt->stripGroup(u, 0), FixtureGroup::invalidId());
+    QCOMPARE(bt->stripGroup(u, 1), kept);         // another strip's group stays
+    QVERIFY2(!cm->bindingsOn(u, f1).isEmpty(), "a job off the strips was cleared by the board");
+    const QList<int> parked = sentTo(p1m, kP1mFader1);
+    QVERIFY2(!parked.isEmpty() && parked.last() == 0, "the emptied strip's motor was not parked at 0");
+    bool dashes = false;
+    for (const QByteArray &m : strips)
+        dashes = dashes || (m.size() > 7 && m.mid(6, 1) == QByteArray(1, 0) && m.mid(7, 7).trimmed() == "--");
+    QVERIFY2(dashes, "the emptied strip's scribble strip did not say --");
+
+    // A new group that happens to get that id is no strip's.
+    FixtureGroup *again = new FixtureGroup(m_doc);
+    again->setName(QStringLiteral("Again"));
+    QVERIFY(m_doc->addFixtureGroup(again, gone));
+    QCOMPARE(again->id(), gone);
+    QVERIFY(cm->bindingsOn(u, kP1mFader1).isEmpty());
+    QCOMPARE(bt->stripGroup(u, 0), FixtureGroup::invalidId());
+}
+
 /* Safety review F8, amended 2026-12-07: in Cues BANK pages nothing (the
    strips are the group masters a person gave them); Shift + BANK steps the
    V-Pots' Encoder bank. */
