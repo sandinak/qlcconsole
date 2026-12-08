@@ -500,7 +500,7 @@ void DeskJobs_Test::aNewShowHasNoConsoleJobs()
     }
     ControlMap *cm = m_doc->controlMap();
     const QList<CM::Target> given = cm->seedBoardJobs(0);
-    QVERIFY(!given.isEmpty());
+    QVERIFY(given.isEmpty());       // 2026-12-07: nor are its strips given the show's groups
     for (const CM::Target &t : given)
         QVERIFY2(!CM::isConsoleJob(t.type), qPrintable(cm->targetName(t)));
     QVERIFY(cm->showConsoleJobs().isEmpty());

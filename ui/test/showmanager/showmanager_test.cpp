@@ -76,6 +76,7 @@
 #include <QToolBar>
 #include "controlmap.h"
 #include "boardtransport.h"
+#include "surfacelayout.h"
 #include "timecodesource.h"
 #include "video.h"
 #include "audioplugincache.h"
@@ -724,6 +725,57 @@ void ShowManager_Test::playInOperateClaimsAShowRunningFromDesign()
     timer->timerTick();
     timer->timerTick();
     m_doc->setMode(Doc::Design);
+}
+
+/* Review of feat/060-xtouch-modes, finding 1: a fast jog spin while the
+   Timeline played in Design restarted the show on every click (boardSeek:
+   stop, wait, start, on the GUI thread), stalling the GUI and the video. The
+   clicks are gathered: a 50-click spin over half a second restarts the
+   running show a few times, not 50, and the playhead lands where the clicks
+   add up to. A real Show on a running master timer, not a fake Timeline. */
+void ShowManager_Test::aJogSpinRestartsARunningShowOncePerWindow()
+{
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    QVERIFY(bt->hasTimeline());
+    MasterTimer *timer = m_doc->masterTimer();
+    timer->start();
+    qint64 now = 1000000;
+    bt->setClock([&now]() { return now; });
+    std::atomic<int> starts(0);
+    const QMetaObject::Connection counting =
+        connect(m_show, &Function::running, this, [&starts](quint32) { ++starts; }, Qt::DirectConnection);
+    const auto done = qScopeGuard([&]() {
+        disconnect(counting);
+        bt->setClock(std::function<qint64()>());
+        m_show->stop(FunctionParent::master());
+        m_show->stopAndWait();
+        timer->stop();
+    });
+    m_manager->slotStartPlayback();
+    QTRY_VERIFY(m_show->isRunning() && starts.load() == 1);
+    QVERIFY(!m_show->isPaused());
+    const SurfaceLayout xt = SurfaceLayout::forProfile(QStringLiteral("Behringer X-Touch"));
+    QVERIFY(xt.isValid());
+    const quint32 from = m_manager->m_showview->getTimeFromCursor();
+    QElapsedTimer spin;
+    spin.start();
+    // 50 clicks, 10 ms apart on the GUI's clock, each a tenth of a second (the hand's clock: 200 ms, x1).
+    for (int i = 0; i < 50; ++i)
+    {
+        now += 200;
+        bt->jog(0, xt, 1);
+        QTest::qWait(10);
+    }
+    QTest::qWait(250);      // the last window's seek
+    const int restarts = starts.load() - 1;
+    QVERIFY2(restarts >= 1 && restarts <= 12,
+             qPrintable(QStringLiteral("a 50-click spin restarted the show %1 times").arg(restarts)));
+    QVERIFY(m_show->isRunning());
+    // Five seconds on from where it was, plus what it played meanwhile.
+    const quint32 to = m_manager->m_showview->getTimeFromCursor();
+    const qint64 played = spin.elapsed();
+    QVERIFY2(qint64(to) >= qint64(from) + 5000 - 200 && qint64(to) <= qint64(from) + 5000 + played + 500,
+             qPrintable(QStringLiteral("from %1 to %2 (%3 ms played)").arg(from).arg(to).arg(played)));
 }
 
 /* A song on its own track. No file: the Audio function runs, counts its

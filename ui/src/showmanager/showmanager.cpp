@@ -3651,6 +3651,8 @@ void ShowManager::registerBoardTransport()
         return m_show != NULL && m_show->timecodeFollow() && m_doc->timecodeSource() != NULL
                && m_doc->timecodeSource()->isRunning();
     };
+    h.position = [this]() { return m_show != NULL ? m_showview->getTimeFromCursor() : 0u; };
+    h.seek = [this](quint32 ms) { boardSeek(ms); };
     h.cycleOn = [this]() { return m_cycleAction != nullptr && m_cycleAction->isChecked(); };
     // A board's CYCLE key and the map's Cycle (Timeline) job: as C.
     h.toggleCycle = [this]() {

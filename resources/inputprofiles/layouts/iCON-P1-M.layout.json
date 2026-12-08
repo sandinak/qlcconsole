@@ -7,13 +7,13 @@
   "ratings": {"order": 1, "cells": {
     "go": [5, "big lit Play/Rew"],
     "stop": [4, "STOP + RECORD together, on every layer"],
-    "gm": [3, "fader 8 is the GM only while Master is lit, else group 8"],
-    "groups": [5, "8 motor faders, pages of 8 groups, level lights"],
+    "gm": [3, "fader 8 is the GM only while Master is lit, else its group master"],
+    "groups": [5, "8 motor faders, the group masters you assign, level lights"],
     "cues": [4, "touchscreen buttons for songs and the sub-cue GO"],
     "timeline": [5, "a track per fader, transport, jog"],
     "build": [4, "8 turn knobs (no light rings)"]
   }},
-  "setupNote": "On the P1-M fader 8 is group 8, and the strips bank by 8. The Grand Master works only while the board's Master key is lit: fader 8 then sends the master fader (MIDI channel 9) and moves the Grand Master, not group 8; with Master off the Grand Master stays where it was. The board has no Shift key and no TRACK key: LATCH (the automation row) is its Shift and FLIP is its Timeline key; F1-F8 are panels on its touchscreen, so the F-key jobs work only while the iMap layer showing those panels is up. STOP + RECORD, pressed together, stops on every layer, and one press of PLAY releases the stop.",
+  "setupNote": "On the P1-M faders 1-8 are the group masters you assign (on its map, or hold SEL and turn the strip's V-Pot). The Grand Master works only while the board's Master key is lit: fader 8 then sends the master fader (MIDI channel 9) and moves the Grand Master, not its group; with Master off the Grand Master stays where it was. The board has no Shift key and no TRACK key: LATCH (the automation row) is its Shift and FLIP is its Timeline key; F1-F8 are panels on its touchscreen, so the F-key jobs work only while the iMap layer showing those panels is up. STOP + RECORD, pressed together, stops on every layer, and one press of PLAY releases the stop.",
   "width": 18.0,
   "height": 9.07,
   "shift": 206,
@@ -22,7 +22,7 @@
   "stopChord": [221, 223],
   "pages": [],
   "encoderBank": "icon-p1m",
-  "strips": {"faders": [513, 4609, 8705, 12801, 16897, 20993, 25089, 29185], "sel": [152, 153, 154, 155, 156, 157, 158, 159], "mute": [144, 145, 146, 147, 148, 149, 150, 151], "solo": [136, 137, 138, 139, 140, 141, 142, 143], "rec": [128, 129, 130, 131, 132, 133, 134, 135], "display": "mcu"},
+  "strips": {"faders": [513, 4609, 8705, 12801, 16897, 20993, 25089, 29185], "sel": [152, 153, 154, 155, 156, 157, 158, 159], "mute": [144, 145, 146, 147, 148, 149, 150, 151], "solo": [136, 137, 138, 139, 140, 141, 142, 143], "rec": [128, 129, 130, 131, 132, 133, 134, 135], "vpots": [16, 17, 18, 19, 20, 21, 22, 23], "vpush": [160, 161, 162, 163, 164, 165, 166, 167], "display": "mcu"},
   "transport": {"mode": 178, "play": 222, "stop": 221, "rewind": 219, "ff": 220, "record": 223, "cycle": 214, "jog": 60, "bankLeft": 174, "bankRight": 175, "channelLeft": 176, "channelRight": 177},
   "published": {"source": "iCON Pro Audio P1-M manual P1M-PD3A102, p. 9 (top panel layout); product page", "widthMm": 405, "heightMm": 204, "counts": {"fader": 8, "encoder": 9, "panel": 16, "meter": 8, "layer": 5, "key": 65}},
   "sections": [
@@ -153,23 +153,5 @@
     {"kind": "key", "face": "▶", "x": 17.15, "y": 7.95, "w": 0.6, "h": 0.46},
     {"kind": "key", "face": "▲", "x": 16.5, "y": 8.45, "w": 0.6, "h": 0.46},
     {"kind": "key", "face": "▼", "x": 17.15, "y": 8.45, "w": 0.6, "h": 0.46}
-  ],
-  "jobs": [
-    {"ch": 513, "job": "groupLevel", "n": 1},
-    {"ch": 4609, "job": "groupLevel", "n": 2},
-    {"ch": 8705, "job": "groupLevel", "n": 3},
-    {"ch": 12801, "job": "groupLevel", "n": 4},
-    {"ch": 16897, "job": "groupLevel", "n": 5},
-    {"ch": 20993, "job": "groupLevel", "n": 6},
-    {"ch": 25089, "job": "groupLevel", "n": 7},
-    {"ch": 29185, "job": "groupLevel", "n": 8},
-    {"ch": 144, "job": "flashGroup", "n": 1},
-    {"ch": 145, "job": "flashGroup", "n": 2},
-    {"ch": 146, "job": "flashGroup", "n": 3},
-    {"ch": 147, "job": "flashGroup", "n": 4},
-    {"ch": 148, "job": "flashGroup", "n": 5},
-    {"ch": 149, "job": "flashGroup", "n": 6},
-    {"ch": 150, "job": "flashGroup", "n": 7},
-    {"ch": 151, "job": "flashGroup", "n": 8}
   ]
 }
