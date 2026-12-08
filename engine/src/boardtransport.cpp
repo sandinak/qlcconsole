@@ -140,6 +140,7 @@ void BoardTransport::reset()
     m_lastJog.clear();
     m_jogSpeed.clear();
     m_jogTo.clear();
+    m_jogLastTo = -1;
     m_click.clear();
     m_assign.clear();
     m_selHeld.clear();
@@ -198,6 +199,7 @@ void BoardTransport::clearTimeline()
 {
     m_timeline = TimelineHandler();
     m_jogTo.clear();
+    m_jogLastTo = -1;
     delete m_trackWatch;
     m_trackWatch = nullptr;
     for (auto it = m_mode.begin(); it != m_mode.end(); ++it)
@@ -1314,7 +1316,14 @@ void BoardTransport::jog(quint32 universe, const SurfaceLayout &l, int steps)
            boardSeek): a spin's clicks are gathered and it is moved once a
            window, never restarted on every click (the GUI and the video
            stalled, and the clicks queued behind them). */
-        const qint64 from = m_jogTo.contains(universe) ? m_jogTo.value(universe) : qint64(m_timeline.position());
+        qint64 from = m_jogTo.contains(universe) ? m_jogTo.value(universe) : qint64(m_timeline.position());
+        /* Just after a seek the playhead on the screen can still read the
+           old place (the restarted show's time arrives queued behind the
+           stopped one's): a window opened within a second of the last seek
+           counts from where that seek put it, plus what has played since. */
+        const qint64 since = QDateTime::currentMSecsSinceEpoch() - m_jogSeekAt;
+        if (!m_jogTo.contains(universe) && m_jogLastTo >= 0 && since >= 0 && since < 1000)
+            from = qMax(from, m_jogLastTo + since);
         m_jogTo.insert(universe, qMax(qint64(0), from + delta));
         if (m_jogTimer == nullptr)
         {
@@ -1352,6 +1361,8 @@ void BoardTransport::flushJog()
     const qint64 to = gathered.constBegin().value();
     if (to != qint64(m_timeline.position()))
         m_timeline.seek(quint32(to));
+    m_jogLastTo = to;
+    m_jogSeekAt = QDateTime::currentMSecsSinceEpoch();
     for (auto it = gathered.constBegin(); it != gathered.constEnd(); ++it)
         refreshDisplay(it.key());
 }

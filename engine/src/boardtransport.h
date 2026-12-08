@@ -273,6 +273,8 @@ private:
     QHash<quint32, qint64> m_jogTo;     ///< a running show's gathered jog: where it goes
     QTimer *m_jogTimer = nullptr;
     int m_jogWindowMs = 90;
+    qint64 m_jogLastTo = -1;            ///< where the last gathered seek put the playhead
+    qint64 m_jogSeekAt = 0;             ///< when (ms since the epoch)
     std::function<qint64()> m_clock;
     QSet<quint64> m_selHeld;            ///< SEL keys held (universe, strip)
     /** A strip being given a group: universe -> (strip, the candidate's
