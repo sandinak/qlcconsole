@@ -1906,7 +1906,7 @@ void ShowManager_Test::theCountInClicksThenPlays()
     QVERIFY(!song->isRunning());
 
     // A Stop (Space) during the count-in cancels it: nothing plays.
-    countIn->setCurrentIndex(countIn->findData(2));
+    chooseInMenu(countIn, m_manager->m_countInCombo->findData(2));
     m_manager->activateWindow();
     QVERIFY(QTest::qWaitForWindowActive(m_manager));
     m_manager->m_showview->setFocus();
