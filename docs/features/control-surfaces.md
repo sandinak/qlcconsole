@@ -2294,7 +2294,7 @@ this computer remembers the answer.
 A MIDI input that no profile claims (a board qlcconsole does not know by name) is a row of
 **Boards** too, *Connected, Not Set Up*: its **Layout** box says *Pick a profile…*, and **Set Up** patches it
 with the profile you pick (this computer remembers the answer). **Never for This Board** works on it. A port that
-is part of a board that is set up (*X-Touch EXT*, *APC64 Notes*) is not a row.
+is part of a board that is set up (*X-Touch EXT*, *APC64 Notes*) is not a row. A network MIDI session (*Network RTP Session 1*) is listed too, *Connected, Never Set Up by Itself*: **Set Up** it by hand if a tablet or computer there is a control surface.
 
 **Connections ▸ Devices ▸ Control surfaces** lists every MIDI input device plugged
 in, patched or not (the devices stay there; what a board does is in **Control ▸ Control Surfaces…**): the boards set up, each with its universe, profile,

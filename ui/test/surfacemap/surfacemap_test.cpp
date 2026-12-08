@@ -3976,8 +3976,19 @@ void SurfaceMap_Test::theBoardsTabListsAnUnknownDeviceAndSetsItUp()
     emit m_stub->configurationChanged();
     settle();
     QVERIFY(m_doc->inputOutputMap()->profileForDevice(QStringLiteral("Mystery Pad 9")).isEmpty());
+    // A network session is listed too, with its own wording (never set up by itself).
+    SimMidiDevice rtp(m_doc, m_stub, QStringLiteral("Network RTP Session 1"), 3, QStringLiteral("Akai APC Mini mk2"),
+                      profile("Akai-APCMini-mk2.qxi"));
+    QVERIFY2(rtp.plug(), qPrintable(rtp.lastError()));
+    m_doc->inputOutputMap()->setOutputPatch(3, KOutputNone, QString(), 0, true);
+    m_doc->inputOutputMap()->setInputPatch(3, KInputNone, QString(), QLCIOPlugin::invalidLine());
+    emit m_stub->configurationChanged();
+    settle();
     ControlSurfaceBoards boards(m_doc);
-    QCOMPARE(boards.rowCount(), 1);
+    QCOMPARE(boards.rowCount(), 2);
+    QCOMPARE(boards.board(1).device, QStringLiteral("Network RTP Session 1"));
+    QCOMPARE(boards.statusLabel(1)->text(), QStringLiteral("Connected, Never Set Up by Itself"));
+    QVERIFY(boards.board(1).unknown);
     QVERIFY(boards.board(0).unknown);
     QVERIFY(boards.nameLabel(0)->text().contains(QStringLiteral("Mystery Pad 9")));
     QCOMPARE(boards.statusLabel(0)->text(), QStringLiteral("Connected, Not Set Up"));
@@ -3990,7 +4001,7 @@ void SurfaceMap_Test::theBoardsTabListsAnUnknownDeviceAndSetsItUp()
     QVERIFY(boards.setUpButton(0)->isEnabled());
     boards.setUpButton(0)->click();
     settle();
-    QCOMPARE(boards.rowCount(), 1);
+    QTRY_COMPARE(boards.rowCount(), 2);
     QVERIFY(boards.board(0).universe != UINT_MAX);
     QCOMPARE(boards.board(0).current, QStringLiteral("Akai APC Mini mk2"));
     InputOutputMap::setConfirmedProfile(QStringLiteral("Mystery Pad 9"), QString());

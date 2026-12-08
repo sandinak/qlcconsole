@@ -262,7 +262,7 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
         }
     }
     // Known boards plugged in that no universe has yet.
-    for (const ControlSurfacesPanel::FreeDevice &d : ControlSurfacesPanel::freeDevices(doc))
+    for (const ControlSurfacesPanel::FreeDevice &d : ControlSurfacesPanel::freeDevices(doc, true))
     {
         if (d.pad)
             continue;
@@ -290,7 +290,7 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
                         b.layouts << pn;
             b.defaultLayout = d.maybe;
         }
-        b.status = b.declined ? tr("Connected, Never Set Up by Itself") : tr("Connected, Not Set Up");
+        b.status = (b.declined || d.network) ? tr("Connected, Never Set Up by Itself") : tr("Connected, Not Set Up");
         b.state = tr("Not Set Up");
         out << b;
     }
