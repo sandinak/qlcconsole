@@ -374,48 +374,62 @@ from **Controller Test…** in Quick focus's setup, and from the **Set up
 APC40 on this computer?** window. The window is not modal: the Run tab stays usable.
 It remembers its tab.
 
-- **Boards.** Pick a board in the list on the left (plugged in or not);
-  what it does is on the right, the same view the footer's Surfaces chip
-  opens. The list says each board's name and its status in words
-  (**Connected**, **Not Connected**, **Connected, Not Set Up**,
-  **Connected, Never Set Up by Itself**; a warning sign and the reason when
-  a DAW may drive it too; never colour alone). On the right: the **Layout**
-  it has in a menu (the default is marked **(Default)**) and three buttons.
+- **Boards.** The boards are a tree on the left, the board picked is the
+  workspace beside it (under it when the window is narrow), as in
+  Connections ▸ Devices and the Show Tree. The tree has a section for each
+  kind of board, and each board is in it once:
+  - **Plugged in**: the boards set up and connected here.
+  - **Not set up**: a MIDI device plugged in with no universe yet, a known
+    board or one no profile claims (**Set Up** asks which profile it is).
+  - **This show's boards, not plugged in here**: a board the show has
+    that this computer does not see, as when a show is opened on another
+    computer. That is not a fault: these rows say **Not plugged in here**,
+    with no warning sign.
+  - **Game controllers**: see [Game controllers](#game-controllers) below.
+
+  Each line is the board's name and its status in words (**Connected**,
+  **Not set up**, **Not plugged in here**). A warning sign marks only
+  something wrong: **Check** (a DAW may drive it too), **Profile missing**
+  (its profile is not on this computer), **Port shared** (below). A board's
+  other ports plugged in here (its DAW port, say) are folded under it,
+  marked **Not used**.
+
+  The workspace has the board's name and status, then its **Layout** menu
+  (the default is marked **(Default)**) and its buttons, once each.
   **Set Up** gives a board the layout picked (a board already set up with
   that layout has its set-up sent to it again); it is off for a board that
   is not plugged in. **Remove** takes an unplugged board out of the show
   (Undo is offered); it is off while the board is plugged in. **Never for
   This Board** keeps this computer from setting the board up by itself; the
   button then says **Allow Set-Up by Itself**. **Set Up** still works for a
-  board marked Never. Under them is the board's map, which shrinks to the window
-  (the page never scrolls sideways), with its jobs (click a
-  control for its menu), **Lamp Test…**, **Board
-  Log…**, its pages and the *Press or move any control* line. A board that
-  is not set up yet, or has no drawing, says so there. The game
-  controllers are listed after the boards: see
-  [Game controllers](#game-controllers) below.
+  board marked Never. **Patch It…**, on a board not plugged in here or
+  whose profile is missing, opens Connections on its universe's input: plug
+  the board in (it takes its patch back by itself), or patch the universe
+  to the port it is on. Under the buttons: its **Patch** in one line
+  (*MIDI · APC40 mkII · universe 1*; the profile is the Layout menu's), **The
+  show's jobs on it** (its triggers, the Encoder bank, a page set) and
+  **This computer's jobs on it** (its desk roles). Then the board's map,
+  which shrinks to the window (the page never scrolls sideways), with its
+  jobs (click a control for its menu), **Lamp Test…**, **Board Log…**, its
+  pages and the *Press or move any control* line. A board that is not set
+  up yet, has no drawing or is not plugged in here says so there, and its
+  page lists what the show maps on it (one line a trigger: the control,
+  what it fires and how).
 
-  The list has every board the **show** has, not only the ones this
-  computer sees: a board patched on another computer and not here, or one
-  patched with a profile that has no drawing, is a row too (**In This
-  Show, Not Connected**). Its page says what the show maps on it (its
-  triggers, one line each: the control, what it fires and how) and this
-  computer's desk roles on it, and **Patch It…** opens Connections on its
-  universe's input: plug the board in (it takes its patch back by itself),
-  or patch the universe to the port it is on.
+  **Two universes on one port.** When two universes listen to the same
+  port (a show with universe 2, no profile, and universe 79, the MaizeDMX,
+  both on *USB2.0-MIDI Port 1*), each message from the port reaches both.
+  The port is one row (the board with the profile), marked **Port shared**,
+  and its workspace says *Universe 2 and universe 79 both listen to
+  USB2.0-MIDI Port 1*, with **Unpatch Universe 2**: one click takes that
+  universe off the port (its triggers stay in the Control Map, hearing
+  nothing until it is patched again). **Undo** is offered on the board's
+  page; plugged in, **Edit ▸ Undo** has the step too.
 
-  Above the list, **What's configured** is the overview: one line a board,
-  with its name, whether it is **Connected**, how it is **Patched** (input
-  plugin, port, universe, profile), the **Show's Jobs** (its triggers, the
-  Encoder bank, a page set), **This Computer's Jobs** (its desk roles; a
-  game controller's jobs) and its **Status** (**OK**, **Check**, **Not
-  Connected**, **Not Set Up**, **Profile Missing**). Pick a line to see its
-  board below. Its last column is the fix: **Set Up** for a board plugged
-  in and not set up, **Patch It…** for one not connected or with a profile
-  this computer does not have. The footer's warnings land here too: the
-  readiness line *MIDI device 'APC40 mkII' not connected — universe 3*
-  has **Show in Control Surfaces…** in its details, and a click on a red
-  Surfaces chip opens the missing board's row.
+  The footer's warnings land here too: the readiness line *MIDI device
+  'APC40 mkII' not connected — universe 3* has **Show in Control
+  Surfaces…** in its details, and a click on a red Surfaces chip opens the
+  missing board's row.
 - **Control Map.** The one table of what each control fires (a scene, an
   effect, a cue list, a cue or a hit), with its **Works** place, mode and
   light, **Remove Trigger**, **Emergency Stop…** and the Encoder bank. It
@@ -448,10 +462,10 @@ Connections ▸ Devices has no Control Map row.
 ### Game controllers
 
 Game controllers (an Xbox pad, a DualSense or DualShock 4, a Steam Deck
-used as a pad) are rows of the **Boards** list too, after the boards: each
-one connected (*Game Controller, Connected*), and each one this computer
-keeps jobs for that is switched off or unplugged (*Game Controller, Not
-Connected*). Two of one model are named apart by the end of their
+used as a pad) are rows of the **Boards** tree too, in its **Game
+controllers** section: each one connected (*Connected*), and each one this
+computer keeps jobs for that is switched off or unplugged (*Not
+connected*). Two of one model are named apart by the end of their
 Bluetooth address or their USB port. Everything a pad does is set here;
 Connections keeps only its patch (the universe and input slot it is on).
 

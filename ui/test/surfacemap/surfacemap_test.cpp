@@ -51,7 +51,11 @@
 #include "surfacechips.h"
 #include "newboarddialog.h"
 #include "controlsurfaceboards.h"
+#include "../common/shotdark.h"
+#include <QStyle>
+#include <QStyleFactory>
 #include <QListWidget>
+#include <QTableWidget>
 #include <QComboBox>
 #include "controlsurfaceswindow.h"
 #include "surfacemap.h"
@@ -84,6 +88,7 @@
 #include "inputpatch.h"
 #include "outputpatch.h"
 #include <QTreeWidget>
+#include "patchundo.h"
 #include <QVBoxLayout>
 #include <QPlainTextEdit>
 #include <QClipboard>
@@ -3869,14 +3874,15 @@ void SurfaceMap_Test::theBoardsTabListsEveryBoardFound()
     QVERIFY(!boards.removeButton(0)->isEnabled());           // plugged in: unplug it first
     QCOMPARE(boards.neverButton(0)->text(), QStringLiteral("Never for This Board"));
 
-    // An unplugged board stays listed, said in words with a warning sign, and Remove takes it out.
+    // An unplugged board stays listed, said calmly in words (nothing is wrong), and Remove takes it out.
     QVERIFY(p1m.unplug());
     m_doc->controlMap()->setBinding(ControlMap::Binding(1, 100, ControlMap::job(ControlMap::BlackoutTarget),
                                                        ControlMap::StartOnly));
     settle();
     QTRY_COMPARE(boards.rowCount(), 2);
     QTRY_VERIFY(!boards.board(1).plugged);
-    QCOMPARE(boards.statusLabel(1)->text(), QString::fromUtf8("\u26A0 Not Connected"));
+    QCOMPARE(boards.statusLabel(1)->text(), QStringLiteral("Not plugged in here"));
+    QCOMPARE(boards.board(1).section, ControlSurfaceBoards::NotHere);
     QVERIFY(!boards.setUpButton(1)->isEnabled());
     QVERIFY(boards.removeButton(1)->isEnabled());
     boards.removeButton(1)->click();
@@ -3914,21 +3920,25 @@ void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
 
     ControlSurfaceBoards boards(m_doc);
     QCOMPARE(boards.rowCount(), 3);
+    // In the tree's order: Plugged in, Not set up, not plugged in here.
     // Connected and set up.
     QVERIFY(boards.nameLabel(0)->text().contains(QStringLiteral("APC40")));
     QCOMPARE(boards.statusLabel(0)->text(), QStringLiteral("Connected"));
     QVERIFY(boards.setUpButton(0)->isEnabled() && !boards.removeButton(0)->isEnabled());
     QCOMPARE(boards.removeButton(0)->toolTip(), QStringLiteral("Unplug the board to remove it from this show"));
-    // Unplugged.
-    QVERIFY(boards.nameLabel(1)->text().contains(QStringLiteral("P1-M")));
-    QCOMPARE(boards.statusLabel(1)->text(), QString::fromUtf8("\u26A0 Not Connected"));
-    QVERIFY(!boards.setUpButton(1)->isEnabled() && boards.removeButton(1)->isEnabled());
+    QCOMPARE(boards.board(0).section, ControlSurfaceBoards::PluggedIn);
     // Connected, not set up.
-    QVERIFY(boards.nameLabel(2)->text().contains(QStringLiteral("mini"), Qt::CaseInsensitive));
-    QCOMPARE(boards.statusLabel(2)->text(), QStringLiteral("Connected, Not Set Up"));
-    QCOMPARE(boards.board(2).universe, UINT_MAX);
-    QVERIFY(boards.setUpButton(2)->isEnabled() && !boards.removeButton(2)->isEnabled());
-    QCOMPARE(boards.neverButton(2)->text(), QStringLiteral("Never for This Board"));
+    QVERIFY(boards.nameLabel(1)->text().contains(QStringLiteral("mini"), Qt::CaseInsensitive));
+    QCOMPARE(boards.statusLabel(1)->text(), QStringLiteral("Connected, Not Set Up"));
+    QCOMPARE(boards.board(1).universe, UINT_MAX);
+    QVERIFY(boards.setUpButton(1)->isEnabled() && !boards.removeButton(1)->isEnabled());
+    QCOMPARE(boards.neverButton(1)->text(), QStringLiteral("Never for This Board"));
+    QCOMPARE(boards.board(1).section, ControlSurfaceBoards::NotSetUp);
+    // Unplugged.
+    QVERIFY(boards.nameLabel(2)->text().contains(QStringLiteral("P1-M")));
+    QCOMPARE(boards.statusLabel(2)->text(), QStringLiteral("Not plugged in here"));
+    QVERIFY(!boards.setUpButton(2)->isEnabled() && boards.removeButton(2)->isEnabled());
+    QCOMPARE(boards.board(2).section, ControlSurfaceBoards::NotHere);
     for (int i = 0; i < 3; ++i)
         QVERIFY(boards.layoutBox(i)->count() >= 1);
 
@@ -3947,12 +3957,11 @@ void SurfaceMap_Test::theBoardsTabRendersEachKindOfRow()
             // The unplugged board and the one not set up: said in words where the map would be.
             for (int row : { 1, 2 })
             {
-                w->boards()->list()->setCurrentRow(row);
+                w->boards()->setCurrentRow(row);
                 QCoreApplication::processEvents();
-                // The list, the overview and the page agree on the board picked.
+                // The tree and the page agree on the board picked.
                 QCOMPARE(w->boards()->currentRow(), row);
-                QCOMPARE(w->boards()->overview()->currentRow(), row);
-                QCOMPARE(w->boards()->list()->selectedItems(), QList<QListWidgetItem *>({ w->boards()->list()->item(row) }));
+                QCOMPARE(w->boards()->tree()->selectedItems(), QList<QTreeWidgetItem *>({ w->boards()->itemOf(row) }));
                 QVERIFY(w->grab().save(QStringLiteral("%1/boards-row%2-%3x%4.png").arg(dir).arg(row).arg(sz.width()).arg(sz.height())));
             }
             w->close();
@@ -4022,9 +4031,9 @@ void SurfaceMap_Test::theBoardsTabPicksABoardAndShowsItsMap()
     ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
     QVERIFY(w != nullptr);
     ControlSurfaceBoards *boards = w->boards();
-    QCOMPARE(boards->list()->count(), 2);
-    QVERIFY(boards->list()->item(0)->text().contains(QStringLiteral("APC40")));
-    QVERIFY(boards->list()->item(0)->text().contains(QStringLiteral("Connected")));     // its status, in words
+    QCOMPARE(boards->rowCount(), 2);
+    QVERIFY(boards->rowText(0).contains(QStringLiteral("APC40")));
+    QVERIFY(boards->rowText(0).contains(QStringLiteral("Connected")));     // its status, in words
     SurfaceMaps *maps = w->panel()->surfaceMaps();
     QVERIFY(maps->parentWidget() != nullptr && boards->isAncestorOf(maps));            // the map is in the Boards tab
     // The first board is picked; its map alone is shown, with no "All Boards" button.
@@ -4036,21 +4045,22 @@ void SurfaceMap_Test::theBoardsTabPicksABoardAndShowsItsMap()
     // The page of the picked board has the layout, Set Up and Never.
     QVERIFY(boards->layoutBox(0)->isVisibleTo(boards));
     QVERIFY(!boards->layoutBox(1)->isVisibleTo(boards));
-    boards->list()->setCurrentRow(1);
+    boards->setCurrentRow(1);
     QCOMPARE(maps->onlyUniverse(), boards->board(1).universe);
     QVERIFY(maps->isBoardShown(boards->board(1).universe));
     QVERIFY(!maps->isBoardShown(boards->board(0).universe));
     QVERIFY(boards->layoutBox(1)->isVisibleTo(boards));
-    // What's configured follows the list, and a line picks its board: the list, the page and the map agree.
-    QCOMPARE(boards->overview()->currentRow(), 1);
-    QCOMPARE(boards->list()->selectedItems(), QList<QListWidgetItem *>({ boards->list()->item(1) }));
-    boards->overview()->setCurrentCell(0, ControlSurfaceBoards::OverviewPatch);
+    // A line of the tree picks its board: the tree, the page and the map agree.
+    QCOMPARE(boards->tree()->selectedItems(), QList<QTreeWidgetItem *>({ boards->itemOf(1) }));
+    boards->tree()->setCurrentItem(boards->itemOf(0));
     QCOMPARE(boards->currentRow(), 0);
-    QCOMPARE(boards->list()->selectedItems(), QList<QListWidgetItem *>({ boards->list()->item(0) }));
+    QCOMPARE(boards->tree()->selectedItems(), QList<QTreeWidgetItem *>({ boards->itemOf(0) }));
     QCOMPARE(maps->onlyUniverse(), boards->board(0).universe);
     QVERIFY(boards->layoutBox(0)->isVisibleTo(boards));
-    boards->list()->setCurrentRow(1);
-    QCOMPARE(boards->overview()->currentRow(), 1);
+    // A section's title is not a board: picking it picks its first board.
+    boards->tree()->setCurrentItem(boards->sectionItem(ControlSurfaceBoards::PluggedIn));
+    QCOMPARE(boards->tree()->currentItem(), boards->itemOf(0));
+    boards->setCurrentRow(1);
     QCOMPARE(maps->onlyUniverse(), boards->board(1).universe);
     // The footer chip's board button, the "Set up <board>?" window and Show Review all use openBoard().
     QCOMPARE(ControlSurfacesWindow::openBoard(m_doc, nullptr, boards->board(0).universe), w);
@@ -4125,9 +4135,10 @@ int rowOfUniverse(ControlSurfaceBoards *boards, quint32 universe)
 /* His bench (build 5765): "the show file has mapped surfaces ... I don't see
    their configuration in the control surfaces .. I'd have expected a list
    somewhere with what is configured and how it's patched". A board the show
-   has and this computer does not is a row (Not Connected), with what the
-   show maps on it and Patch It…; What's configured has its line: not
-   connected, how it is patched, its jobs, its status and the fix. */
+   has and this computer does not is a row of This show's boards, not
+   plugged in here, said calmly; its page has how it is patched (one line),
+   the show's jobs and this computer's, what the show maps on it and its one
+   Patch It…. */
 void SurfaceMap_Test::theBoardsTabListsEveryBoardTheShowHas()
 {
     anApcTheShowHas(m_doc, QStringLiteral("MIDI"));
@@ -4142,40 +4153,36 @@ void SurfaceMap_Test::theBoardsTabListsEveryBoardTheShowHas()
     QVERIFY2(row >= 0, "the show's APC40 is not listed");
     QCOMPARE(boards->board(row).device, QStringLiteral("APC40 mkII"));
     QVERIFY(!boards->board(row).plugged);
-    QVERIFY2(boards->statusLabel(row)->text().contains(QStringLiteral("Not Connected")),
-             qPrintable(boards->statusLabel(row)->text()));
-    QVERIFY(boards->list()->item(row)->text().contains(QStringLiteral("Not Connected")));
+    // Said calmly: not plugged in here, no warning sign (nothing is wrong), in its own section.
+    QCOMPARE(boards->statusLabel(row)->text(), QStringLiteral("Not plugged in here"));
+    QCOMPARE(boards->board(row).section, ControlSurfaceBoards::NotHere);
+    QVERIFY(!boards->rowText(row).contains(QString::fromUtf8("\u26A0")));
+    QVERIFY(boards->rowText(row).contains(QStringLiteral("Not plugged in here")));
+    QTreeWidgetItem *section = boards->sectionItem(ControlSurfaceBoards::NotHere);
+    QVERIFY(section != nullptr);
+    QVERIFY2(section->text(0).startsWith(QStringLiteral("This show's boards, not plugged in here")), qPrintable(section->text(0)));
+    QCOMPARE(boards->itemOf(row)->parent(), section);
 
-    // What's configured: its line, said in words.
-    QTableWidget *ov = boards->overview();
-    QVERIFY(ov != nullptr && ov->isVisibleTo(boards));
-    QCOMPARE(ov->rowCount(), boards->rowCount());
-    QVERIFY(ov->item(row, ControlSurfaceBoards::OverviewBoard)->text().contains(QStringLiteral("APC40 mkII")));
-    QCOMPARE(ov->item(row, ControlSurfaceBoards::OverviewConnected)->text(), QStringLiteral("No"));
-    QCOMPARE(ov->item(row, ControlSurfaceBoards::OverviewPatch)->text(),
-             QString::fromUtf8("MIDI · APC40 mkII · universe 3 · APC40 mkII (my own)"));
-    QCOMPARE(ov->item(row, ControlSurfaceBoards::OverviewShowJobs)->text(), QStringLiteral("1 trigger"));
-    QCOMPARE(ov->item(row, ControlSurfaceBoards::OverviewComputerJobs)->text(), QStringLiteral("None"));
-    QCOMPARE(ov->item(row, ControlSurfaceBoards::OverviewStatus)->text(), QStringLiteral("Not Connected"));
-
-    // Its page: what the show maps on it, in words, and Patch It….
+    // Its page: its patch in one line, the show's jobs and this computer's, what the show maps on it.
+    QCOMPARE(boards->patchLabel(row)->text(), QString::fromUtf8("<b>Patch:</b> MIDI · APC40 mkII · universe 3"));
+    QVERIFY2(boards->jobsLabel(row)->text().contains(QStringLiteral("1 trigger")), qPrintable(boards->jobsLabel(row)->text()));
     QVERIFY(boards->mappedLabel(row) != nullptr);
-    QVERIFY2(boards->mappedLabel(row)->text().contains(QStringLiteral("1 trigger")), qPrintable(boards->mappedLabel(row)->text()));
-    QVERIFY(boards->patchButton(row) != nullptr);
+    QVERIFY2(boards->mappedLabel(row)->text().contains(QStringLiteral("What this show maps on it")),
+             qPrintable(boards->mappedLabel(row)->text()));
 
-    // A line picks its board; its fix goes to Connections, on universe 3's input.
-    ov->setCurrentCell(row, ControlSurfaceBoards::OverviewBoard);
+    // Picked, its page is shown; Patch It… (its only one) goes to Connections, on universe 3's input.
+    boards->setCurrentRow(row);
     QCOMPARE(boards->currentRow(), row);
     QVERIFY(boards->mappedLabel(row)->isVisibleTo(boards));
     QSignalSpy patch(boards, &ControlSurfaceBoards::patchRequested);
-    QPushButton *fix = qobject_cast<QPushButton *>(ov->cellWidget(row, ControlSurfaceBoards::OverviewFix));
-    QVERIFY(fix != nullptr);
-    QCOMPARE(fix->text(), QString::fromUtf8("Patch It…"));
-    fix->click();
+    QVERIFY(boards->patchButton(row) != nullptr && boards->patchButton(row)->isVisibleTo(boards));
+    int patchIts = 0;
+    for (QPushButton *b : boards->findChildren<QPushButton *>())
+        patchIts += b->isVisibleTo(boards) && b->text() == QString::fromUtf8("Patch It…") ? 1 : 0;
+    QCOMPARE(patchIts, 1);
+    boards->patchButton(row)->click();
     QCOMPARE(patch.count(), 1);
     QCOMPARE(patch.first().first().toUInt(), 2u);
-    boards->patchButton(row)->click();
-    QCOMPARE(patch.count(), 2);
 
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
     if (!dir.isEmpty())
@@ -4189,6 +4196,254 @@ void SurfaceMap_Test::theBoardsTabListsEveryBoardTheShowHas()
             QVERIFY(w->grab().save(QStringLiteral("%1/boards-configured-%2x%3.png").arg(dir).arg(sz.width()).arg(sz.height())));
         }
     }
+}
+
+namespace
+{
+/* His show on a computer without its boards (evoms, 2026-12-07): universe 2
+   (no profile) and universe 4 (the MaizeDMX's) kept on one port, a trigger on
+   universe 2. */
+void aSharedPortTheShowHas(Doc *doc)
+{
+    for (quint32 u : { 1u, 3u })
+    {
+        Universe::OfflinePatch op;
+        op.tag = Universe::InputPatchTag;
+        op.plugin = QStringLiteral("MIDI");
+        op.uid = QStringLiteral("USB2.0-MIDI Port 1");
+        op.line = 0;
+        op.profile = u == 3 ? QStringLiteral("MaizeDMX Playback Controller") : QString();
+        doc->inputOutputMap()->universe(u)->addOfflinePatch(op);
+    }
+    emit doc->inputOutputMap()->offlinePatchesChanged();
+    doc->controlMap()->setBinding(ControlMap::Binding(1, 32898, ControlMap::job(ControlMap::BlindTarget),
+                                                     ControlMap::StartOnly));
+}
+
+bool hasKeptInput(Doc *doc, quint32 universe)
+{
+    for (const Universe::OfflinePatch &op : doc->inputOutputMap()->universe(universe)->offlinePatches())
+        if (op.tag == Universe::InputPatchTag)
+            return true;
+    return false;
+}
+}
+
+/* His bench, 2026-12-07: "on the boards list .. the format shows the same
+   board twice .. can we make it more tree style with a workspace to the
+   right". One tree, by section (Plugged in / Not set up / This show's
+   boards, not plugged in here); each board once in it; no table of the same
+   boards; a board not here said calmly (no warning sign); the one fault, a
+   port two universes share, with one. Shot at three sizes and narrow. */
+void SurfaceMap_Test::theBoardsTabListsEachBoardOnceBySection()
+{
+    m_stub->m_hasFeedback = true;
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    m_stub->m_hasFeedback = false;
+    anApcTheShowHas(m_doc, QStringLiteral("MIDI"));
+    aSharedPortTheShowHas(m_doc);
+    settle();
+    ControlSurfacesWindow *w = ControlSurfacesWindow::open(m_doc, nullptr, ControlSurfacesWindow::BoardsTab);
+    QVERIFY(w != nullptr);
+    auto closeIt = qScopeGuard([w]() {
+        w->close();
+        QCoreApplication::processEvents();
+    });
+    ControlSurfaceBoards *boards = w->boards();
+    // No table of the same boards over the list (the old What's configured).
+    QWidget *detail = boards->findChild<QWidget *>(QStringLiteral("controlSurfaceBoardsDetail"));
+    QVERIFY(detail != nullptr);
+    for (QTableWidget *t : boards->findChildren<QTableWidget *>())
+        QVERIFY2(detail->isAncestorOf(t), qPrintable(t->objectName()));      // the map's own tables only
+    QVERIFY(boards->findChild<QWidget *>(QStringLiteral("controlSurfaceOverview")) == nullptr);
+    // Three boards: the APC plugged in, the show's APC not here, the port of universes 2 and 4 once.
+    QCOMPARE(boards->rowCount(), 3);
+    QStringList devices;
+    for (int i = 0; i < boards->rowCount(); ++i)
+        devices << boards->board(i).device + QLatin1Char('@') + boards->board(i).plugin;
+    QCOMPARE(devices.removeDuplicates(), qsizetype(0));
+    int usb = 0;
+    for (int i = 0; i < boards->rowCount(); ++i)
+        usb += boards->board(i).device == QStringLiteral("USB2.0-MIDI Port 1") ? 1 : 0;
+    QCOMPARE(usb, 1);
+    // Each board is one line of the tree, under its section; nothing else lists it.
+    QTreeWidget *tree = boards->tree();
+    QCOMPARE(tree->objectName(), QStringLiteral("controlSurfaceBoardList"));
+    QCOMPARE(tree->accessibleName(), QStringLiteral("Boards"));
+    QSet<int> rows;
+    int boardLines = 0;
+    for (QTreeWidgetItemIterator it(tree); *it != nullptr; ++it)
+    {
+        const int row = (*it)->data(0, Qt::UserRole + 1).toInt();
+        if ((*it)->parent() == nullptr)
+        {
+            QCOMPARE(row, -1);                                  // a section's title
+            QVERIFY(!((*it)->flags() & Qt::ItemIsSelectable));
+            continue;
+        }
+        if ((*it)->parent()->parent() != nullptr)
+            continue;                                           // another port of a board, under it
+        ++boardLines;
+        QVERIFY2(!rows.contains(row), qPrintable((*it)->text(0)));
+        rows << row;
+        QCOMPARE(boards->itemOf(row), *it);
+    }
+    QCOMPARE(boardLines, boards->rowCount());
+    // The sections, in order, each with its boards.
+    QTreeWidgetItem *in = boards->sectionItem(ControlSurfaceBoards::PluggedIn);
+    QTreeWidgetItem *away = boards->sectionItem(ControlSurfaceBoards::NotHere);
+    QVERIFY(in != nullptr && away != nullptr);
+    QVERIFY(boards->sectionItem(ControlSurfaceBoards::NotSetUp) == nullptr);   // nothing in it: not shown
+    QCOMPARE(tree->indexOfTopLevelItem(in), 0);
+    QCOMPARE(tree->indexOfTopLevelItem(away), 1);
+    QCOMPARE(in->text(0), QStringLiteral("Plugged in (1)"));
+    QCOMPARE(away->text(0), QStringLiteral("This show's boards, not plugged in here (2)"));
+    QCOMPARE(boards->itemOf(0)->parent(), in);
+    QVERIFY(boards->rowText(0).contains(QStringLiteral("Connected")));
+    // Not here, said calmly: no warning sign on the APC not plugged in; one on the shared port.
+    const int apcAway = rowOfUniverse(boards, 2);
+    const int shared = rowOfUniverse(boards, 3);
+    QVERIFY(apcAway >= 0 && shared >= 0);
+    QCOMPARE(boards->itemOf(apcAway)->parent(), away);
+    QCOMPARE(boards->itemOf(apcAway)->text(1), QStringLiteral("Not plugged in here"));
+    QVERIFY(boards->itemOf(shared)->text(1).startsWith(QString::fromUtf8("⚠")));
+    // Narrow columns: the tree's lines never wrap; the patch is the workspace's, in one line.
+    QVERIFY(!tree->wordWrap());
+    QVERIFY(!boards->itemOf(0)->text(1).contains(QStringLiteral("universe")));
+    // The workspace beside the tree (or under it when the window is narrow).
+    QWidget *workspace = boards->findChild<QWidget *>(QStringLiteral("controlSurfaceBoardWorkspace"));
+    QVERIFY(workspace != nullptr);
+    w->resize(960, 680);
+    QCoreApplication::processEvents();
+    QVERIFY2(workspace->mapTo(boards, QPoint(0, 0)).x() >= tree->mapTo(boards, QPoint(tree->width(), 0)).x(),
+             "the workspace is not beside the tree");
+
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+    {
+        QDir().mkpath(dir);
+        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        {
+            w->resize(qMin(sz.width() - 100, 980), qMin(sz.height() - 110, 700));
+            for (int row : { 0, apcAway, shared })
+            {
+                boards->setCurrentRow(row);
+                QCoreApplication::processEvents();
+                QTest::qWait(60);
+                QVERIFY(w->grab().save(QStringLiteral("%1/boards-tree-row%2-%3x%4.png")
+                                           .arg(dir).arg(row).arg(sz.width()).arg(sz.height())));
+            }
+        }
+        // Narrow: the workspace under the tree.
+        w->resize(560, 600);
+        boards->setCurrentRow(shared);
+        QCoreApplication::processEvents();
+        QTest::qWait(60);
+        QVERIFY(w->grab().save(QStringLiteral("%1/boards-tree-narrow-560x600.png").arg(dir)));
+        // Dark, as the lead reviews them; the style and palette put back after.
+        const QPalette palette = qApp->palette();
+        const QString style = qApp->style()->name();
+        auto restore = qScopeGuard([palette, style]() {
+            qApp->setStyle(QStyleFactory::create(style));
+            qApp->setPalette(palette);
+        });
+        shotUseDarkTheme();
+        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        {
+            w->resize(qMin(sz.width() - 100, 980), qMin(sz.height() - 110, 700));
+            for (int row : { apcAway, shared })
+            {
+                boards->setCurrentRow(row);
+                QCoreApplication::processEvents();
+                QTest::qWait(60);
+                QVERIFY(w->grab().save(QStringLiteral("%1/boards-tree-dark-row%2-%3x%4.png")
+                                           .arg(dir).arg(row).arg(sz.width()).arg(sz.height())));
+            }
+        }
+    }
+}
+
+/* His show on evoms (2026-12-07): universe 2 (no profile) and universe 79
+   (the MaizeDMX's) both on USB2.0-MIDI Port 1 were two boards, the port's
+   name a "mystery board" of its own. One row: the MaizeDMX's, with the
+   warning in words and Unpatch Universe 2; Undo puts it back. */
+void SurfaceMap_Test::theBoardsTabFoldsTwoUniversesOnOnePort()
+{
+    aSharedPortTheShowHas(m_doc);
+    ControlSurfaceBoards boards(m_doc);
+    QCOMPARE(boards.rowCount(), 1);
+    const ControlSurfaceBoards::Board b = boards.board(0);
+    QCOMPARE(b.universe, 3u);                                   // the one with a profile is the board
+    QCOMPARE(b.current, QStringLiteral("MaizeDMX Playback Controller"));
+    QCOMPARE(b.shared, QList<quint32>({ 1u }));
+    QCOMPARE(b.section, ControlSurfaceBoards::NotHere);
+    QCOMPARE(boards.selectUniverse(1), true);                   // universe 2's own entry points land on it
+    QCOMPARE(boards.currentRow(), 0);
+    QLabel *warn = boards.sharedLabel(0);
+    QVERIFY(warn != nullptr);
+    QVERIFY2(warn->text().startsWith(QString::fromUtf8("⚠ Universe 2 and universe 4 both listen to USB2.0-MIDI Port 1")),
+             qPrintable(warn->text()));
+    QVERIFY(boards.rowText(0).contains(QStringLiteral("Port shared")));
+    QCOMPARE(boards.unpatchButtons(0).size(), 1);
+    QPushButton *fix = boards.unpatchButtons(0).first();
+    QCOMPARE(fix->text(), QStringLiteral("Unpatch Universe 2"));
+    QVERIFY2(fix->toolTip().contains(QStringLiteral("1 trigger")), qPrintable(fix->toolTip()));
+    QVERIFY(boards.undoUnpatchButton(0) == nullptr);
+
+    fix->click();
+    QVERIFY(!hasKeptInput(m_doc, 1));
+    QVERIFY(hasKeptInput(m_doc, 3));
+    QCOMPARE(boards.rowCount(), 1);
+    QVERIFY(boards.board(0).shared.isEmpty());
+    QVERIFY(boards.sharedLabel(0) == nullptr);
+    QVERIFY(!boards.rowText(0).contains(QString::fromUtf8("⚠")));
+    QVERIFY(m_doc->isModified());
+    // Its trigger stays in the Control Map.
+    QCOMPARE(ControlSurfaceBoards::mappedOf(m_doc, 1).size(), 1);
+    // Undo, on the board's page.
+    QPushButton *undo = boards.undoUnpatchButton(0);
+    QVERIFY(undo != nullptr);
+    undo->click();
+    QVERIFY(hasKeptInput(m_doc, 1));
+    QCOMPARE(boards.rowCount(), 1);
+    QCOMPARE(boards.board(0).shared, QList<quint32>({ 1u }));
+    QVERIFY(boards.undoUnpatchButton(0) == nullptr);
+}
+
+/* Plugged in: two universes on the APC's one port. Unpatch takes universe
+   2's live patch off (Edit ▸ Undo has the step too); Undo puts it back. */
+void SurfaceMap_Test::theBoardsTabUnpatchesASharedLivePort()
+{
+    m_stub->m_hasFeedback = false;
+    SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));
+    QVERIFY2(apc.plug(), qPrintable(apc.lastError()));
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const quint32 line = iom->inputPatch(0)->input();
+    QVERIFY(iom->setInputPatch(1, m_stub->name(), QString(), line));
+    settle();
+    ControlSurfaceBoards boards(m_doc);
+    int apcRows = 0;
+    for (int i = 0; i < boards.rowCount(); ++i)
+        apcRows += boards.board(i).device == QStringLiteral("APC40 mkII") ? 1 : 0;
+    QCOMPARE(apcRows, 1);
+    const int row = rowOfUniverse(&boards, 0);
+    QVERIFY(row >= 0);
+    QCOMPARE(boards.board(row).shared, QList<quint32>({ 1u }));
+    QCOMPARE(boards.board(row).section, ControlSurfaceBoards::PluggedIn);
+    QVERIFY(boards.sharedLabel(row) != nullptr);
+    QCOMPARE(boards.unpatchButtons(row).first()->text(), QStringLiteral("Unpatch Universe 2"));
+    boards.unpatchButtons(row).first()->click();
+    QVERIFY(iom->inputPatch(1) == nullptr || iom->inputPatch(1)->plugin() == nullptr);
+    QVERIFY(iom->inputPatch(0) != nullptr && iom->inputPatch(0)->plugin() != nullptr);
+    QVERIFY(iom->patchUndo()->canUndo());
+    const int after = rowOfUniverse(&boards, 0);
+    QVERIFY(boards.sharedLabel(after) == nullptr);
+    QVERIFY(boards.undoUnpatchButton(after) != nullptr);
+    boards.undoUnpatchButton(after)->click();
+    QVERIFY(iom->inputPatch(1) != nullptr && iom->inputPatch(1)->plugin() != nullptr);
+    QCOMPARE(iom->inputPatch(1)->input(), line);
+    QCOMPARE(boards.board(rowOfUniverse(&boards, 0)).shared, QList<quint32>({ 1u }));
 }
 
 /* The footer's "not connected" line (the readiness entry input.devices)

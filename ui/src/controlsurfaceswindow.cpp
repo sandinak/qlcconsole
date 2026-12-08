@@ -116,7 +116,7 @@ ControlSurfacesWindow::ControlSurfacesWindow(Doc *doc, QWidget *parent)
                 ? tr("Not set up yet. Set Up gives this board the layout picked: its map, jobs and "
                      "options show here.")
                 : plugged ? tr("There is no drawing of this board yet. What its controls do is in Triggers and Jobs.")
-                          : tr("Not connected. Plug it in to see its map; Remove takes it out of this show."));
+                          : tr("Not plugged in here. Plug it in to see its map; Remove takes it out of this show."));
             unmapped->show();
         }
     };
