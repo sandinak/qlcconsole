@@ -642,8 +642,10 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
     }
     if (!timeline && assignInput(universe, l, channel, value))
         return;
-    // Cues: MUTE flashes its strip's group master while it is held.
-    if (!timeline && s.mute.contains(channel) && owns(universe, channel))
+    /* Cues: MUTE flashes its strip's group master while it is held (its
+       release always lets go, whatever the mode is by then). */
+    if ((!timeline && s.mute.contains(channel) && owns(universe, channel))
+        || (value == 0 && m_flashing.contains(keyOf(universe, channel))))
     {
         ControlMap *cm = m_doc->controlMap();
         const quint64 k = keyOf(universe, channel);
