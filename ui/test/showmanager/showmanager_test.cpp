@@ -1720,7 +1720,9 @@ void ShowManager_Test::aStopHereMarkerStopsThePlayheadOnIt()
     QVERIFY2(!m_show->isRunning(), "played through the Stop Here marker");
     QCOMPARE(here.count(), 1);
     QVERIFY2(n <= 1000 / int(MasterTimer::tick()) + 4, qPrintable(QString::number(n)));
-    QVERIFY2(qAbs(int(view->getTimeFromCursor()) - 1000) < 30,
+    // The playhead on the marker exactly (its pixel within a pixel's rounding).
+    QCOMPARE(view->m_cursor->getTime(), quint32(1000));
+    QVERIFY2(qAbs(int(view->getTimeFromCursor()) - 1000) < 60,
              qPrintable(QString::number(view->getTimeFromCursor())));
     QCOMPARE(chipWord(m_manager->m_playStopButton), QStringLiteral("Play"));
 
