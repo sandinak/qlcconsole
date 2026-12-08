@@ -1539,7 +1539,9 @@ function (**F1**-**F8**), view, modifier (**SHIFT**, **OPTION**, **CONTROL**,
 jog wheel. It is 17.8 × 11.9 in (452 × 301 mm) and about 3.9 in
 (100 mm) high. Its **Compact**, **Mini** and **Extender** are other boards. It
 speaks Mackie Control in its **MC** mode, which is how it leaves the factory;
-qlcconsole uses that over USB. Its USB port is **X-TOUCH**: it is set up on it
+qlcconsole uses that over USB. Its USB port is **X-TOUCH** (macOS shows two ports:
+**X-Touch INT**, the board, and **X-Touch EXT**, its 5-pin MIDI DIN jacks, which
+qlcconsole knows as part of the same board and never sets up): it is set up on it
 when you plug it in (*Behringer X-Touch ready on universe 5*, with **Undo**),
 with its feedback line (the lamps, the motors and the scribble strips need it).
 
@@ -1587,7 +1589,7 @@ modifier, automation, utility, transport and cursor keys notes 40-101 (**Shift**
 **Record** 95, **Zoom** 100, **Scrub** 101); the jog wheel CC 60. **Not yet
 checked on the unit:** every one of those numbers (the profile was written from
 the Mackie Control protocol, not from a capture), the port name on each system
-(CoreMIDI *X-TOUCH*; Windows *X-TOUCH* and *MIDIIN2 (X-TOUCH)*), the scribble
+(CoreMIDI *X-Touch INT*, seen on a real unit 2026-12-07, and older firmware *X-TOUCH*; Windows *X-TOUCH* and *MIDIIN2 (X-TOUCH)*), the scribble
 strip message (`F0 00 00 66 14 12 00`, 8 names of 7 characters, `F7`: the
 Mackie one, with the device id 14 the X-Touch answers to in MC mode), and the
 sizes of the drawing, which are the 17.8 × 11.9 in (452 × 301 mm) overall size from retailers'

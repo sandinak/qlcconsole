@@ -176,11 +176,19 @@ public:
      *  the answer is kept on this computer. */
     QStringList deviceAsks() const { return m_deviceAsks; }
     void setDeviceAsks(const QStringList &asks) { m_deviceAsks = asks; }
+
+    /** Names of this board's other ports that are not the board itself, one
+     *  <MatchPort>X-TOUCH EXT</MatchPort> each (a glob, like <Match>):
+     *  isOtherPortOf() is true for them, so they are never set up or asked
+     *  about. */
+    QStringList devicePorts() const { return m_devicePorts; }
+    void setDevicePorts(const QStringList &ports) { m_devicePorts = ports; }
     bool asksForDevice(const QString &deviceName) const;
 
 protected:
     QStringList m_deviceMatches;
     QStringList m_deviceAsks;
+    QStringList m_devicePorts;
 
     /********************************************************************
      * Plugin-specific global settings
