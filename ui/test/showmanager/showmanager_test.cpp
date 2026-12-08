@@ -1738,6 +1738,52 @@ void ShowManager_Test::aStopHereMarkerStopsThePlayheadOnIt()
     m_manager->hide();
 }
 
+void ShowManager_Test::shootsTheMenusAndMarkersForReview()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR unset");
+    addSong(0, 60000);
+    m_show->setTimeDivision(Show::BPM_4_4, 120);
+    m_show->setMarker(2000, 6000, QStringLiteral("Verse"));
+    m_show->setMarker(8000, 12000, QStringLiteral("Interval"));
+    m_show->setMarkerStopHere(8000, true);
+    m_manager->updateMultiTrackView();
+    m_manager->m_countInCombo->setCurrentIndex(1);
+    for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+    {
+        m_manager->resize(sz);
+        m_manager->show();
+        QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+        for (int i = 0; i < 4; ++i)
+            QCoreApplication::processEvents();
+        const QString tag = QStringLiteral("%1x%2").arg(sz.width()).arg(sz.height());
+        QVERIFY(m_manager->grab().save(QDir(dir).filePath(QStringLiteral("menus-markers-%1.png").arg(tag))));
+        // Each menu open, as a click shows it, with the bar above it.
+        for (ComboMenuButton *b : { m_manager->m_snapButton, m_manager->m_countInButton, m_manager->m_showsButton })
+        {
+            if (!b->isVisible())
+                continue;
+            QMenu *menu = b->menu();
+            emit menu->aboutToShow();
+            menu->popup(b->mapToGlobal(QPoint(0, b->height())));
+            QCoreApplication::processEvents();
+            QPixmap bar = m_manager->grab(QRect(0, 0, sz.width(), 80));
+            QPixmap list = menu->grab();
+            QPixmap out(qMax(bar.width(), list.width()), bar.height() + list.height());
+            out.fill(Qt::black);
+            {
+                QPainter p(&out);
+                p.drawPixmap(0, 0, bar);
+                p.drawPixmap(qMax(0, b->mapTo(m_manager, QPoint(0, 0)).x()), bar.height(), list);
+            }
+            QVERIFY(out.save(QDir(dir).filePath(QStringLiteral("menu-%1-%2.png").arg(b->objectName(), tag))));
+            menu->hide();
+        }
+    }
+    m_manager->hide();
+}
+
 void ShowManager_Test::theCycleLoopsTheSongBetweenAAndB()
 {
     Audio *song = addSong(0, 60000);

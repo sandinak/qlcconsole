@@ -85,6 +85,9 @@ private slots:
     /** A Stop Here marker (its menu, one undo step) stops playback with the
      *  playhead on it; Play carries on; a running cycle wins. */
     void aStopHereMarkerStopsThePlayheadOnIt();
+    /** For the UX review: the bar with its menu buttons, each menu open, and
+     *  a Stop Here marker beside a plain one, at the three sizes */
+    void shootsTheMenusAndMarkersForReview();
     /** At 1024 wide nothing is in the toolbar's », the count-in and Snap
      *  are on the row and the show's name is read. */
     void theChoicesFitTheBarAt1024();
