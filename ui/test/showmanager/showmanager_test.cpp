@@ -766,23 +766,34 @@ void ShowManager_Test::aJogSpinRestartsARunningShowOncePerWindow()
     const quint32 from = m_manager->m_showview->getTimeFromCursor();
     QElapsedTimer spin;
     spin.start();
-    // 50 clicks, 10 ms apart on the GUI's clock, each a tenth of a second (the hand's clock: 200 ms, x1).
-    for (int i = 0; i < 50; ++i)
+    /* 50 clicks in five bursts of ten (the hand's clock: 200 ms apart, x1, a
+       tenth of a second each), the GUI busy between them: however late the
+       clicks come, the show restarts about once a burst, never once a click,
+       and lands where the 50 clicks add up to. */
+    for (int burst = 0; burst < 5; ++burst)
     {
-        now += 200;
-        bt->jog(0, xt, 1);
-        QTest::qWait(10);
+        for (int i = 0; i < 10; ++i)
+        {
+            now += 200;
+            bt->jog(0, xt, 1);
+        }
+        QTest::qWait(30);
     }
     QTest::qWait(250);      // the last window's seek
     const int restarts = starts.load() - 1;
-    QVERIFY2(restarts >= 1 && restarts <= 12,
+    QVERIFY2(restarts >= 1 && restarts <= 6,
              qPrintable(QStringLiteral("a 50-click spin restarted the show %1 times").arg(restarts)));
     QVERIFY(m_show->isRunning());
     // Five seconds on from where it was, plus what it played meanwhile.
-    const quint32 to = m_manager->m_showview->getTimeFromCursor();
-    const qint64 played = spin.elapsed();
-    QVERIFY2(qint64(to) >= qint64(from) + 5000 - 200 && qint64(to) <= qint64(from) + 5000 + played + 500,
-             qPrintable(QStringLiteral("from %1 to %2 (%3 ms played)").arg(from).arg(to).arg(played)));
+    auto landed = [&]() {
+        const qint64 to = m_manager->m_showview->getTimeFromCursor();
+        return to >= qint64(from) + 5000 - 200 && to <= qint64(from) + 5000 + spin.elapsed() + 500;
+    };
+    /* The playhead on the screen follows the restarted show's time, which
+       arrives queued (a reading of the stopped show's may come first). */
+    QTest::qWaitFor([&]() { return landed(); }, 3000);
+    QVERIFY2(landed(), qPrintable(QStringLiteral("from %1 to %2 (%3 ms played)")
+                                      .arg(from).arg(m_manager->m_showview->getTimeFromCursor()).arg(spin.elapsed())));
 }
 
 /* A song on its own track. No file: the Audio function runs, counts its

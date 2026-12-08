@@ -227,6 +227,10 @@ private slots:
     /** Shift + STOP is the emergency stop in every mode, Design and Operate,
      *  with a MUTE's flash held and a strip's group half picked (the flash
      *  and its lamp go); a lone STOP never is. */
+    /** A spin while the show plays keeps every click through a restart:
+     *  the show not running yet and the screen reading the old place, the
+     *  seek waits and lands at the clicks' sum. */
+    void aJogSpinKeepsItsClicksWhileTheShowRestarts();
     void theXTouchsShiftStopIsTheStopInEveryMode_data();
     void theXTouchsShiftStopIsTheStopInEveryMode();
     /** The board unplugged with MUTE and SEL held: the flash is let go of,

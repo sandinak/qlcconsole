@@ -139,8 +139,10 @@ void BoardTransport::reset()
     m_fineJog.clear();
     m_lastJog.clear();
     m_jogSpeed.clear();
-    m_jogTo.clear();
-    m_jogLastTo = -1;
+    m_jogPending.clear();
+    m_spinTo = -1;
+    m_spinPlaying = false;
+    m_jogSeekAt = 0;
     m_click.clear();
     m_assign.clear();
     m_selHeld.clear();
@@ -198,8 +200,10 @@ void BoardTransport::setTimeline(const TimelineHandler &handler)
 void BoardTransport::clearTimeline()
 {
     m_timeline = TimelineHandler();
-    m_jogTo.clear();
-    m_jogLastTo = -1;
+    m_jogPending.clear();
+    m_spinTo = -1;
+    m_spinPlaying = false;
+    m_jogSeekAt = 0;
     delete m_trackWatch;
     m_trackWatch = nullptr;
     for (auto it = m_mode.begin(); it != m_mode.end(); ++it)
@@ -1310,26 +1314,30 @@ void BoardTransport::jog(quint32 universe, const SurfaceLayout &l, int steps)
     }
     const double stepMs = fine ? 1000.0 / 30.0 : 100.0;     // a frame, or a tenth of a second
     const qint64 delta = qint64(qRound(double(steps) * stepMs * speed));
-    /* A show just restarted by a gathered seek is not running again until
-       the master timer's next tick: a click in that gap belongs to the spin,
-       not to a stopped Timeline (moved alone, the restarted show's time
-       would put the playhead back over it). */
-    const qint64 sinceSeek = QDateTime::currentMSecsSinceEpoch() - m_jogSeekAt;
-    const bool restarting = !m_jogTo.isEmpty() || (m_jogLastTo >= 0 && sinceSeek >= 0 && sinceSeek < 250);
-    if (playing || restarting)
+    /* Playing, a seek restarts the show (ShowManager::boardSeek: stop, wait,
+       start), so a spin's clicks are gathered and the show is moved once a
+       window, never restarted on every click (the GUI and the video stalled,
+       and the clicks queued behind them).
+
+       Where it goes is the spin's own count, never the playhead read again
+       mid-spin: just after a restart the screen can still show the old place
+       (the restarted show's time arrives queued behind the stopped one's),
+       and until the master timer's next tick the show is not running at all.
+       The first click of a spin reads the playhead; each later one (within a
+       second of the last) adds to where the spin has it, plus what has
+       played since on the wall clock. However late the clicks arrive, the
+       seek lands at their sum. */
+    const qint64 wall = QDateTime::currentMSecsSinceEpoch();
+    const bool inSpin = m_spinTo >= 0 && wall - m_spinLast >= 0 && wall - m_spinLast < 1000;
+    if (playing || (inSpin && m_spinPlaying))
     {
-        /* A running show is restarted at the new place (ShowManager::
-           boardSeek): a spin's clicks are gathered and it is moved once a
-           window, never restarted on every click (the GUI and the video
-           stalled, and the clicks queued behind them). */
-        qint64 from = m_jogTo.contains(universe) ? m_jogTo.value(universe) : qint64(m_timeline.position());
-        /* Just after a seek the playhead on the screen can still read the
-           old place (the restarted show's time arrives queued behind the
-           stopped one's): a window opened within a second of the last seek
-           counts from where that seek put it, plus what has played since. */
-        if (!m_jogTo.contains(universe) && m_jogLastTo >= 0 && sinceSeek >= 0 && sinceSeek < 1000)
-            from = qMax(from, m_jogLastTo + (playing ? sinceSeek : 0));
-        m_jogTo.insert(universe, qMax(qint64(0), from + delta));
+        const qint64 at = inSpin && m_spinPlaying ? m_spinTo + (wall - m_spinWall)
+                                                  : qint64(m_timeline.position());
+        m_spinTo = qMax(qint64(0), at + delta);
+        m_spinWall = wall;
+        m_spinLast = wall;
+        m_spinPlaying = true;
+        m_jogPending.insert(universe);
         if (m_jogTimer == nullptr)
         {
             m_jogTimer = new QTimer(this);
@@ -1343,6 +1351,10 @@ void BoardTransport::jog(quint32 universe, const SurfaceLayout &l, int steps)
         }
         return;
     }
+    // Stopped: moved at once (nothing restarts), and any spin is over.
+    m_spinTo = -1;
+    m_spinPlaying = false;
+    m_jogSeekAt = 0;
     const qint64 at = qint64(m_timeline.position());
     const qint64 to = qMax(qint64(0), at + delta);
     if (to != at)
@@ -1352,9 +1364,9 @@ void BoardTransport::jog(quint32 universe, const SurfaceLayout &l, int steps)
 
 void BoardTransport::flushJog()
 {
-    const QHash<quint32, qint64> gathered = m_jogTo;
-    m_jogTo.clear();
-    if (gathered.isEmpty() || !hasTimeline() || !m_timeline.seek || !m_timeline.position)
+    const QSet<quint32> pending = m_jogPending;
+    m_jogPending.clear();
+    if (pending.isEmpty() || m_spinTo < 0 || !hasTimeline() || !m_timeline.seek || !m_timeline.position)
         return;
     // Since gathered: timecode took it, or it runs in Operate now: not moved.
     if (m_timeline.followsTimecode && m_timeline.followsTimecode())
@@ -1362,14 +1374,28 @@ void BoardTransport::flushJog()
     const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
     if (playing && m_doc->mode() == Doc::Operate)
         return;
-    // One Timeline: one seek, the last board's (two boards spinning at once is no use).
-    const qint64 to = gathered.constBegin().value();
+    const qint64 wall = QDateTime::currentMSecsSinceEpoch();
+    /* The last seek restarted the show and it is not running again yet (the
+       master timer's next tick, late under load): a seek now would only move
+       the cursor and the show would start at the old place. Wait for it (a
+       second at most), the clicks kept in the spin's count. */
+    if (!playing && m_spinPlaying && m_jogSeekAt > 0 && wall - m_jogSeekAt >= 0 && wall - m_jogSeekAt < 1000)
+    {
+        m_jogPending.unite(pending);
+        m_jogTimer->start(qMax(10, m_jogWindowMs / 3));
+        return;
+    }
+    // Where the spin has it now (it played on while gathered); one Timeline, one seek.
+    const qint64 to = m_spinTo + qMax(qint64(0), wall - m_spinWall);
+    m_spinTo = to;
+    m_spinWall = wall;
     if (to != qint64(m_timeline.position()))
+    {
         m_timeline.seek(quint32(to));
-    m_jogLastTo = to;
-    m_jogSeekAt = QDateTime::currentMSecsSinceEpoch();
-    for (auto it = gathered.constBegin(); it != gathered.constEnd(); ++it)
-        refreshDisplay(it.key());
+        m_jogSeekAt = wall;
+    }
+    for (const quint32 u : pending)
+        refreshDisplay(u);
 }
 
 void BoardTransport::sendCached(quint32 universe, quint32 channel, uchar value)

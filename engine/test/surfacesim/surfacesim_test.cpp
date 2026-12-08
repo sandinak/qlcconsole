@@ -18,6 +18,7 @@
 */
 
 #include <QtTest>
+#include <QElapsedTimer>
 #include <QSignalSpy>
 #include <QScopeGuard>
 #include <QSettings>
@@ -4319,14 +4320,19 @@ void SurfaceSim_Test::theXTouchsJogMovesThePlayhead()
     bt->setTimeline(h);
     QVERIFY(xtKey(xt, kXtInputs));
     QCOMPARE(bt->mode(u), BoardTransport::Timeline);
+    QElapsedTimer spun;
+    spun.start();
     now += 500;
     QVERIFY(xt.cc(1, jogCc, 2));
     now += 500;
     QVERIFY(xt.cc(1, jogCc, 3));
     QCOMPARE(seeks, 0);             // gathered, not yet moved
     QTRY_COMPARE(seeks, 1);
-    QCOMPARE(position, 500u);
+    // The clicks' sum, plus what the show played meanwhile (on the wall clock).
+    QVERIFY2(position >= 500u && qint64(position) <= 500 + spun.elapsed(),
+             qPrintable(QStringLiteral("%1 after %2 ms").arg(position).arg(spun.elapsed())));
     QVERIFY(tl.playing);
+    position = 500;
     // Playing in Operate: not moved, said.
     m_doc->setMode(Doc::Operate);
     now += 500;
@@ -4341,6 +4347,60 @@ void SurfaceSim_Test::theXTouchsJogMovesThePlayhead()
     QVERIFY(xt.cc(1, jogCc, 5));
     QCOMPARE(position, 500u);
     QVERIFY(lastSaid(said).contains(QStringLiteral("timecode")));
+}
+
+/* Train 053zzm, strict under load: a spin while the show played lost
+   clicks. A gathered seek restarts the show, which is not running again
+   until the master timer's next tick (late under load), and the playhead on
+   the screen can still read the stopped show's place. Clicks in that gap
+   are the spin's: counted from where the spin has the playhead, and the
+   seek waits for the show to run again, landing at the clicks' sum. */
+void SurfaceSim_Test::aJogSpinKeepsItsClicksWhileTheShowRestarts()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    FakeTimeline tl;
+    tl.show = FakeTimeline::make(m_doc, 2);
+    quint32 position = 10000;
+    int seeks = 0;
+    BoardTransport::TimelineHandler h = tl.handler();
+    h.position = [&position]() { return position; };
+    // A seek of a running show restarts it: not running until the test says the timer ticked.
+    h.seek = [&](quint32 ms) { position = ms; ++seeks; tl.playing = false; };
+    bt->setTimeline(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });
+    qint64 now = 100000;
+    bt->setClock([&now]() { return now; });
+    QVERIFY(xtKey(xt, kXtInputs));
+    QCOMPARE(bt->mode(u), BoardTransport::Timeline);
+    QElapsedTimer spun;
+    spun.start();
+    tl.playing = true;
+    // Ten clicks (x1, a tenth of a second each): one seek, a second on.
+    for (int i = 0; i < 10; ++i)
+    {
+        now += 200;
+        QVERIFY(xt.cc(1, 60, 1));
+    }
+    QTRY_COMPARE(seeks, 1);
+    QVERIFY2(position >= 11000u && qint64(position) <= 11000 + spun.elapsed(), qPrintable(QString::number(position)));
+    // The show not running yet, the screen still reading the stopped show's place: ten more clicks.
+    QTest::qWait(300);
+    position = 10000;
+    for (int i = 0; i < 10; ++i)
+    {
+        now += 200;
+        QVERIFY(xt.cc(1, 60, 1));
+    }
+    QTest::qWait(200);
+    QVERIFY2(seeks == 1, qPrintable(QStringLiteral("%1 seeks while the show was restarting").arg(seeks)));
+    // The tick: running again, and the one seek lands at the twenty clicks' sum.
+    tl.playing = true;
+    QTRY_COMPARE(seeks, 2);
+    QVERIFY2(position >= 12000u && qint64(position) <= 12000 + spun.elapsed(),
+             qPrintable(QStringLiteral("%1 after %2 ms").arg(position).arg(spun.elapsed())));
 }
 
 void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode_data()

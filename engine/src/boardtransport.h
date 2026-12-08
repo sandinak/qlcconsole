@@ -270,11 +270,16 @@ private:
     QSet<quint32> m_fineJog;
     QHash<quint32, qint64> m_lastJog;
     QHash<quint32, int> m_jogSpeed;     ///< the last click's speed (x1-x8): a burst keeps it
-    QHash<quint32, qint64> m_jogTo;     ///< a running show's gathered jog: where it goes
+    QSet<quint32> m_jogPending;         ///< boards whose clicks wait for the window's seek
     QTimer *m_jogTimer = nullptr;
     int m_jogWindowMs = 90;
-    qint64 m_jogLastTo = -1;            ///< where the last gathered seek put the playhead
-    qint64 m_jogSeekAt = 0;             ///< when (ms since the epoch)
+    /** A spin of the jog while the show plays: where it has the playhead
+     *  (ms, -1 none), when that was (wall ms), its last click (wall ms). */
+    qint64 m_spinTo = -1;
+    qint64 m_spinWall = 0;
+    qint64 m_spinLast = 0;
+    bool m_spinPlaying = false;
+    qint64 m_jogSeekAt = 0;             ///< when the spin's last seek restarted the show (wall ms)
     std::function<qint64()> m_clock;
     QSet<quint64> m_selHeld;            ///< SEL keys held (universe, strip)
     /** A strip being given a group: universe -> (strip, the candidate's
