@@ -4001,6 +4001,8 @@ void SurfaceSim_Test::aStuckTouchLetsTheMotorGo()
     QVERIFY(u != UINT_MAX);
     SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
     ControlMap *cm = m_doc->controlMap();
+    // Fader 1 a group master (a person gives it: never by itself since 2026-12-07).
+    QVERIFY(cm->transport()->assignStripGroup(u, 0, sortedGroups(m_doc).first()));
     cm->setTouchExpiryMs(150);
     p1m.takeOutput();
     QVERIFY(p1m.noteOn(1, 104, 127));
@@ -4483,6 +4485,8 @@ void SurfaceSim_Test::aTouchInTheTimelineNeverDrivesTheGroupLevel()
     SimMidiDevice p1m(m_doc, m_stub, kP1mPorts.first(), u, QStringLiteral("iCON P1-M"));
     ControlMap *cm = m_doc->controlMap();
     BoardTransport *bt = cm->transport();
+    // Fader 1 group 1's master in Cues (given by a person).
+    QVERIFY(bt->assignStripGroup(u, 0, sortedGroups(m_doc).first()));
     FakeTimeline tl;
     tl.show = FakeTimeline::make(m_doc, 2);
     tl.show->tracks().first()->setIntensity(0.2);
@@ -4600,7 +4604,10 @@ void SurfaceSim_Test::theBoardRecordIsTheBoardsOwn()
     const quint32 u = plugP1m(m_doc, m_stub, 3);
     QVERIFY(u != UINT_MAX);
     ControlMap *cm = m_doc->controlMap();
-    cm->notePlaced(u, kP1mFader1, ControlMap::Target());     // a strip the P1-M placed (its set-up gives none now)
+    // A strip the P1-M placed (as an older build's set-up did; it gives none now).
+    const ControlMap::Target level = ControlMap::job(ControlMap::GroupLevelTarget, sortedGroups(m_doc).first());
+    cm->setBinding(ControlMap::Binding(u, kP1mFader1, level));
+    cm->notePlaced(u, kP1mFader1, level);
     // Another board's record on the same universe (a hand-set entry).
     const quint32 other = 5000;
     cm->notePlaced(u, other, ControlMap::Target());
