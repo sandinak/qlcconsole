@@ -791,7 +791,7 @@ void ShowManager_Test::aJogSpinRestartsARunningShowOncePerWindow()
     };
     /* The playhead on the screen follows the restarted show's time, which
        arrives queued (a reading of the stopped show's may come first). */
-    QTest::qWaitFor([&]() { return landed(); }, 3000);
+    (void)QTest::qWaitFor([&]() { return landed(); }, 3000);
     QVERIFY2(landed(), qPrintable(QStringLiteral("from %1 to %2 (%3 ms played)")
                                       .arg(from).arg(m_manager->m_showview->getTimeFromCursor()).arg(spin.elapsed())));
 }
