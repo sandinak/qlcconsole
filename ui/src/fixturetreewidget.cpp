@@ -726,7 +726,7 @@ void FixtureTreeWidget::updateUsesColumn(QTreeWidgetItem *item, quint32 groupId)
     const QString text = unused ? QString::fromUtf8("\xe2\x80\x94") : QString::number(uses.size());
     if (item->text(m_usesColumn) != text)
         item->setText(m_usesColumn, text);
-    item->setTextAlignment(m_usesColumn, Qt::AlignRight | Qt::AlignVCenter);
+    item->setTextAlignment(m_usesColumn, Qt::AlignLeft | Qt::AlignVCenter);   // under its header: the last column is wide
     item->setForeground(m_usesColumn, unused ? palette().placeholderText() : palette().text());
     item->setToolTip(m_usesColumn, usesToolTip(uses));
 }
