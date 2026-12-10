@@ -116,8 +116,10 @@ void DmxMapGroups_Test::runsAreComputedPerFixtureWithWrapAndOverlap()
 {
     Fixture *a = plain(m_doc, "Wash A", 10, 12);         // 11-22: wraps at 16
     Fixture *b = plain(m_doc, "Spot B", 40, 4);          // 41-44
-    Fixture *c = plain(m_doc, "Spot C", 42, 4);          // 43-46, on B's 43-44
+    // Doc refuses an overlap when adding, but a patch edited later can make one.
+    Fixture *c = plain(m_doc, "Spot C", 60, 4);
     QVERIFY(a != nullptr && b != nullptr && c != nullptr);
+    c->setAddress(42);                                   // 43-46, on B's 43-44
     QScopedPointer<UniverseOutputView> v(viewOf(m_doc));
 
     const QVector<UniverseOutputView::Run> &runs = v->runs();
@@ -176,9 +178,10 @@ void DmxMapGroups_Test::theLabelShowsWhenItFits()
     QScopedPointer<UniverseOutputView> v(viewOf(m_doc));
     const QVector<UniverseOutputView::Run> &runs = v->runs();
     QCOMPARE(runs.at(0).label, QString("Wash"));
-    // One cell holds no name: the id, or nothing, never a clipped name.
+    // One cell holds no whole name: a cut one ends in an ellipsis, or the id, or nothing.
     const QString t = runs.at(1).label;
-    QVERIFY2(t.isEmpty() || t == QString("#%1").arg(thin->id()), qPrintable(t));
+    QVERIFY2(t.isEmpty() || t == QString("#%1").arg(thin->id()) || t.endsWith(QChar(0x2026)), qPrintable(t));
+    QVERIFY(t != thin->name());
     // Three cells: the name is cut short with an ellipsis, or whole if it fits.
     const QString m = runs.at(2).label;
     QVERIFY2(m == "Moving Head Left" || (m.endsWith(QChar(0x2026)) && m.size() >= 4), qPrintable(m));

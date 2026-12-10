@@ -13,6 +13,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 ## [Unreleased]
 
 ### Added
+- **The DMX map groups channels by fixture** (his ask, 2026-12-10: "clear by more than mouseover"): Connections' map outlines each fixture's run of channels (an open bracket where it wraps to the next row), alternates a tint between neighbours, writes the fixture's name above its first block when it fits (else cut short, else its id), draws two fixtures on one address in red, and lights the whole fixture when you point at any channel of it (a click keeps it lit); unpatched channels stay plain, the legend has the new marks. Rows are a little taller for the name strip.
 - **The X-Touch's view keys pick its run mode, and its Timeline transport works as a DAW's** (his bench, build 6262): **MIDI** is Cues (PLAY GO, REW Back), **INPUTS** the Timeline (Shift + the key in Operate), the mode's key lit and *CU* / *TL* on its display; in the Timeline PLAY plays it, a lone STOP stops it (Shift + STOP is still the emergency stop), CYCLE loops, MARKER marks, NUDGE makes REW / FF step a beat, CLICK flashes on the beat, the jog moves the playhead (faster as it turns faster, a frame a click with SCRUB lit), and the timecode display counts bars and beats or shows the time (SMPTE/BEATS). Design note: docs/design/XTOUCH_RUN_MODES.md.
 
 ### Changed
