@@ -254,7 +254,9 @@ void DmxMapGroups_Test::shots()
     colourHead(m_doc, "Moving Bar", at, 4);                // 24 channels, wraps
     at += 24;
     colourHead(m_doc, "Spot", at);
-    colourHead(m_doc, "Spot Twin", at + 3);                // overlaps the Spot
+    // Doc refuses an overlap when adding; a patch edited later makes one.
+    if (Fixture *twin = colourHead(m_doc, "Spot Twin", at + 20))
+        twin->setAddress(at + 3);                           // overlaps the Spot
     at += 12;
     for (int i = 1; i <= 8; ++i)
     {
