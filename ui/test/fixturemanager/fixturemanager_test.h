@@ -114,6 +114,15 @@ private slots:
      *  new empty group in that folder, selected, its name ready to type;
      *  a loose fixture -- nothing. */
     void newHereMakesAGroupInTheFolder();
+    /** Each group row's Used column: the count, a dim dash for none. */
+    void theUsedColumnCountsWhereAGroupIsUsed();
+    /** Its tooltip lists the uses by kind, ten, then "and N more"; a
+     *  double-click on the count opens the whole list. */
+    void theUsedColumnTooltipListsByKind();
+    /** A scene deleted drops the count on the row (no reopening the tab). */
+    void theUsedColumnFollowsADeletedScene();
+    /** Shots of the Fixtures tab with groups in use and not (QLC_SHOT_DIR). */
+    void usedColumnShots();
     /** Output Rules…: a group's members with mixed rules (tri-state), the
      *  Fixture Manager's and Build's menus, the row's tooltip. */
     /** Duplicate, a new group and a group renamed: each one ⌘Z on the

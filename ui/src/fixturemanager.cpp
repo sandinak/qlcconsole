@@ -113,6 +113,7 @@
 #include "fixturegroupusage.h"
 #include "virtualconsole.h"
 #include "vcslider.h"
+#include "vcframe.h"
 #include <QDialog>
 #include <QDialogButtonBox>
 

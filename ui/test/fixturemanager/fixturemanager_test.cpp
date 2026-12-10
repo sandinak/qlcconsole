@@ -1773,6 +1773,150 @@ void FixtureManager_Test::groupToolsOnARealShow()
         QCOMPARE(it->parent(), srcRow);
 }
 
+namespace
+{
+Scene *sceneOnGroup(Doc *doc, const QString &name, quint32 gid)
+{
+    Scene *s = new Scene(doc);
+    s->setName(name);
+    s->addFixtureGroup(gid);
+    doc->addFunction(s);
+    return s;
+}
+
+const QString kUnusedDash = QString::fromUtf8("\xe2\x80\x94");
+}
+
+void FixtureManager_Test::theUsedColumnCountsWhereAGroupIsUsed()
+{
+    const QList<quint32> fids = addDimmers(m_doc, 4, 1, "Dim");
+    FixtureGroup *front = addGroup(m_doc, "Front", "Movers", fids.mid(0, 2));
+    FixtureGroup *idle = addGroup(m_doc, "Idle", "Movers", fids.mid(2, 2));
+    sceneOnGroup(m_doc, "Wash", front->id());
+    sceneOnGroup(m_doc, "Warm", front->id());
+    front->setMaster(true);
+
+    FixtureManager mgr(nullptr, m_doc);
+    mgr.resize(1000, 700);
+    mgr.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&mgr));
+    const int col = mgr.m_fixtures_tree->usesColumn();
+    QVERIFY(col > 0);
+    QCOMPARE(mgr.m_fixtures_tree->headerItem()->text(col), QString("Used"));
+    QVERIFY(!mgr.m_fixtures_tree->isColumnHidden(col));
+
+    QTreeWidgetItem *rf = groupRow(mgr, front->id());
+    QTreeWidgetItem *ri = groupRow(mgr, idle->id());
+    QVERIFY(rf != nullptr && ri != nullptr);
+    QCOMPARE(rf->text(col), QString("3"));          // two scenes and its master
+    QCOMPARE(ri->text(col), kUnusedDash);           // nothing: a dash, not "0"
+    // Unused reads dim: the placeholder colour, not the text's.
+    QCOMPARE(ri->foreground(col).color(), mgr.m_fixtures_tree->palette().placeholderText().color());
+    QCOMPARE(rf->foreground(col).color(), mgr.m_fixtures_tree->palette().text().color());
+    QVERIFY(ri->toolTip(col).contains("Not used anywhere"));
+    // A fixture row has no count.
+    QTreeWidgetItem *fx = rf->child(0);
+    QVERIFY(fx != nullptr);
+    QVERIFY(fx->text(col).isEmpty());
+}
+
+void FixtureManager_Test::theUsedColumnTooltipListsByKind()
+{
+    const QList<quint32> fids = addDimmers(m_doc, 2, 1, "Dim");
+    FixtureGroup *g = addGroup(m_doc, "Front", "Movers", fids);
+    for (int i = 1; i <= 12; ++i)
+        sceneOnGroup(m_doc, QString("Scene %1").arg(i, 2, 10, QLatin1Char('0')), g->id());
+    g->setMaster(true);
+
+    FixtureManager mgr(nullptr, m_doc);
+    mgr.resize(1000, 700);
+    mgr.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&mgr));
+    const int col = mgr.m_fixtures_tree->usesColumn();
+    QTreeWidgetItem *row = groupRow(mgr, g->id());
+    QVERIFY(row != nullptr);
+    QCOMPARE(row->text(col), QString("13"));
+    const QString tip = row->toolTip(col);
+    QVERIFY2(tip.contains("Scenes (12)"), qPrintable(tip));
+    QVERIFY(tip.contains("Scene 01"));
+    QVERIFY(tip.contains("Scene 10"));
+    QVERIFY(!tip.contains("Scene 11"));             // ten, then the rest as a number
+    QVERIFY2(tip.contains("and 3 more"), qPrintable(tip));
+
+    // A double-click on the count lists them all, by kind.
+    int scenes = -1, kinds = -1;
+    QTimer::singleShot(0, [&]() {
+        QWidget *modal = QApplication::activeModalWidget();
+        QVERIFY(modal != nullptr);
+        QTreeWidget *list = modal->findChild<QTreeWidget *>("groupUsesList");
+        QVERIFY(list != nullptr);
+        kinds = list->topLevelItemCount();
+        scenes = list->topLevelItem(0)->childCount();
+        modal->close();
+    });
+    emit mgr.m_fixtures_tree->itemDoubleClicked(row, col);
+    QCOMPARE(kinds, 2);                             // Scenes, Group master
+    QCOMPARE(scenes, 12);
+}
+
+void FixtureManager_Test::theUsedColumnFollowsADeletedScene()
+{
+    const QList<quint32> fids = addDimmers(m_doc, 2, 1, "Dim");
+    FixtureGroup *g = addGroup(m_doc, "Front", "Movers", fids);
+    Scene *a = sceneOnGroup(m_doc, "A", g->id());
+    sceneOnGroup(m_doc, "B", g->id());
+
+    FixtureManager mgr(nullptr, m_doc);
+    mgr.resize(1000, 700);
+    mgr.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&mgr));
+    const int col = mgr.m_fixtures_tree->usesColumn();
+    QCOMPARE(groupRow(mgr, g->id())->text(col), QString("2"));
+    QVERIFY(m_doc->deleteFunction(a->id()));
+    QTRY_COMPARE(groupRow(mgr, g->id())->text(col), QString("1"));
+    // A scene added meanwhile shows too.
+    sceneOnGroup(m_doc, "C", g->id());
+    QTRY_COMPARE(groupRow(mgr, g->id())->text(col), QString("2"));
+    // And while the tab is hidden the row is brought up to date as it shows.
+    mgr.hide();
+    sceneOnGroup(m_doc, "D", g->id());
+    QTest::qWait(300);
+    mgr.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&mgr));
+    QTRY_COMPARE(groupRow(mgr, g->id())->text(col), QString("3"));
+}
+
+void FixtureManager_Test::usedColumnShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    shotUseDarkTheme();
+    const QList<quint32> fids = addDimmers(m_doc, 8, 1, "Dim");
+    FixtureGroup *front = addGroup(m_doc, "Front Wash", "Movers", fids.mid(0, 2));
+    addGroup(m_doc, "Back Wash", "Movers", fids.mid(2, 2));
+    FixtureGroup *spots = addGroup(m_doc, "Spots", "Specials", fids.mid(4, 2));
+    addGroup(m_doc, "Old Test Group", "Specials", fids.mid(6, 2));
+    for (int i = 1; i <= 4; ++i)
+        sceneOnGroup(m_doc, QString("Front %1").arg(i), front->id());
+    sceneOnGroup(m_doc, "Spot Look", spots->id());
+    spots->setMaster(true);
+
+    FixtureManager mgr(nullptr, m_doc);
+    mgr.resize(1000, 700);
+    mgr.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&mgr));
+    mgr.m_fixtures_tree->expandAll();
+    QDir().mkpath(dir);
+    const QString name = qEnvironmentVariable("QLC_SHOT_NAME", "fixtures-used");
+    for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+    {
+        mgr.resize(sz);
+        QTest::qWait(60);
+        mgr.grab().save(QString("%1/%2-%3x%4.png").arg(dir, name).arg(sz.width()).arg(sz.height()));
+    }
+}
+
 void FixtureManager_Test::newHereMakesAGroupInTheFolder()
 {
     const QList<quint32> fids = addDimmers(m_doc, 3, 1, "Dim");
