@@ -5977,7 +5977,6 @@ QStringList ConnectionsTree::shownUniverseColumns() const
         /* IP and U are in Output itself ("ArtNet 172.18.2.62 U1"): off until
            asked for (Columns), where they are fields to type into. */
         return QStringList() << QStringLiteral("output") << QStringLiteral("proto")
-                             << QStringLiteral("ip") << QStringLiteral("u")
                              << QStringLiteral("mode")
                              << QStringLiteral("input") << QStringLiteral("pt");
     return v.toStringList();

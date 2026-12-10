@@ -5899,11 +5899,11 @@ void ConnectionsTree_Test::connectionEditorRefusesATakenPortAndChangesNothing()
 void ConnectionsTree_Test::byUniverseColumnsShowHideAndAreRemembered()
 {
     ConnectionsTree tree(m_doc);
-    QCOMPARE(tree.m_tree->columnCount(), 11);
+    QCOMPARE(tree.m_tree->columnCount(), 12);
 
     // The wiring has none of them, and no Columns button.
     tree.m_byUniverse->setChecked(false);
-    for (int c = COL_OUTPUT; c <= COL_PT; c++)
+    for (int c = COL_OUTPUT; c <= COL_PROTO; c++)
         QVERIFY2(tree.m_tree->isColumnHidden(c), qPrintable(QString::number(c)));
     QVERIFY(tree.m_columnsButton->isVisibleTo(&tree) == false);
 
@@ -5914,6 +5914,7 @@ void ConnectionsTree_Test::byUniverseColumnsShowHideAndAreRemembered()
     // IP and U are in Output itself ("ArtNet 172.18.2.62 U1"): off until asked for.
     QVERIFY(tree.m_tree->isColumnHidden(COL_IP));
     QVERIFY(tree.m_tree->isColumnHidden(COL_U));
+    QVERIFY(tree.m_tree->isColumnHidden(COL_PROTO) == false);
     QVERIFY(tree.m_tree->isColumnHidden(COL_MODE) == false);
     QVERIFY(tree.m_tree->isColumnHidden(COL_INPUT) == false);
     QVERIFY(tree.m_tree->isColumnHidden(COL_PROFILE));

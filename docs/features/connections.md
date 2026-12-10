@@ -88,8 +88,8 @@ net:subnet:universe, "0:1:3"; the sACN universe), **Mode** (the
 transmit mode, or a MIDI output's mode), **Input** (with its Art-Net
 universe or MIDI channel), **Profile**, **Feedback** (with its address) and
 **PT** (passthrough). Right-click the list's header, or use **Columns**, to
-show or hide each of the others; the choice is remembered. The first
-look has **P**, **IP**, **U**, **Mode**, **Input** and **PT** on. **P** is the
+show or hide each of the others; the choice is remembered. **P**, **Mode**, **Input** and **PT** are on to begin with; **IP** and **U** are
+off (Output already reads them: turn them on to type into them). **P** is the
 protocol as one letter (A Art-Net, S sACN, W WLED, M MIDI, D DMX USB, O OSC;
 hover a letter for the name; click it to change the protocol) and **Mode** is
 one letter too (S Standard, F Full, P Partial; hover for the name). A
