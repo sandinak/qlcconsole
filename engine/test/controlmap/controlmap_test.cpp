@@ -4470,6 +4470,20 @@ void ControlMap_Test::subGoSaysWhyItDidNothing()
     QVERIFY2(second.startsWith("Sub GO: ") && second.contains("no sub-cues"), qPrintable(second));
 }
 
+/* Hit @a hitId given a layer (the cue list's All at Full): an empty hit's
+   collection ends on its first tick. */
+static void litHit(Doc *doc, quint32 hitId)
+{
+    ShowTreeController *st = doc->showTree();
+    ShowTree::Target t;
+    for (FixtureGroup *g : doc->fixtureGroups())
+        if (g->name() == "All")
+            t.groups << g->id();
+    for (QLCPalette *p : doc->palettes())
+        if (p->name() == "Full")
+            st->setLayerLook(hitId, st->addLayer(hitId, t), st->lookForPalette(p->id()));
+}
+
 /* Sub GO fires a cue's hits when the cue has no sub-cues (the one control,
    used as the cue needs it): one hit each press as its own trigger would
    (Toggle here), several in turn with wrap, never a hit of another cue, and
@@ -4484,6 +4498,8 @@ void ControlMap_Test::subGoFiresTheCuesHits()
     const quint32 one = st->addHit(ShowTree::HitScope::Cue, cues.at(1), "Ooh");
     const quint32 two = st->addHit(ShowTree::HitScope::Cue, cues.at(1), "Aah");
     const quint32 later = st->addHit(ShowTree::HitScope::Cue, cues.at(2), "Later");
+    for (quint32 h : { stab, one, two, later })
+        litHit(m_doc, h);
     for (quint32 h : { stab, one, two, later })
         QVERIFY(m_doc->function(st->lookFunction(h)) != nullptr);
     auto on = [this, st](quint32 h) { return m_doc->function(st->lookFunction(h))->isRunning(); };
@@ -4539,6 +4555,7 @@ void ControlMap_Test::subGoHoldsAFlashHit()
     ShowTreeController *st = m_doc->showTree();
     ControlMap *cm = m_doc->controlMap();
     const quint32 hit = st->addHit(ShowTree::HitScope::Cue, cues.at(0), "Blinder");
+    litHit(m_doc, hit);
     Function *f = m_doc->function(st->lookFunction(hit));
     QVERIFY(f != nullptr);
     const quint32 kSub = kNote + 6;

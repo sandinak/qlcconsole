@@ -4463,10 +4463,26 @@ void SurfaceSim_Test::theXTouchsF1FiresTheCuesHit()
     const ControlMap::Binding *f1 = cm->bindingOn(u, 182);
     QVERIFY(f1 != nullptr);
     QCOMPARE(f1->target, ControlMap::job(ControlMap::SubGoTarget));
-    const quint32 list = runList(m_doc);
+    // The show's own fixtures (the board's setup made them): a list and a lit hit.
     ShowTreeController *st = m_doc->showTree();
-    const quint32 cue = st->cueList(list)->cues.first().id;
+    QVERIFY(!m_doc->fixtures().isEmpty());
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("Vox"));
+    QVERIFY(m_doc->addFixtureGroup(g));
+    g->assignFixture(m_doc->fixtures().first()->id());
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    full->setName(QStringLiteral("Vox full"));
+    full->setValue(255);
+    m_doc->addPalette(full);
+    ShowTree::Target t;
+    t.groups << g->id();
+    const quint32 list = st->addCueList(st->addProduction(QStringLiteral("Show")), QStringLiteral("Main"));
+    const quint32 cue = st->addCue(list, -1, QStringLiteral("Solo Start"));
+    st->setLayerLook(cue, st->addLayer(cue, t), st->lookForPalette(full->id()));
+    st->addCue(list, 0, QStringLiteral("Solo End"));
+    cm->setRunTabList(list);
     const quint32 hit = st->addHit(ShowTree::HitScope::Cue, cue, QStringLiteral("Vocal"));
+    st->setLayerLook(hit, st->addLayer(hit, t), st->lookForPalette(full->id()));
     Function *f = m_doc->function(st->lookFunction(hit));
     QVERIFY(f != nullptr);
     QSignalSpy fired(cm, &ControlMap::fired);
