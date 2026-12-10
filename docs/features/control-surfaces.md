@@ -1448,16 +1448,16 @@ and the footer says so. **FLIP** is lit in Timeline mode.
   playhead a tenth of a second a step while the Timeline is stopped or
   paused; **LATCH + jog** zooms. A Timeline that follows live timecode is
   never moved from the board.
-- **In Operate, while the Timeline runs**, nothing stops or moves it on one
-  press: **LATCH + PLAY** pauses, **LATCH + REW** and **LATCH + FF** jump
-  (alone the footer says *hold LATCH and press …*), and **STOP** stops it
-  only when **held for a second** (the footer says *hold STOP to stop the
-  Timeline*; let go sooner and nothing happens, as a Blackout key).
-  **STOP + RECORD** is still the emergency stop, at once; pressing LATCH or
-  RECORD while STOP is held lets the hold go (RECORD then stops everything).
-- **A paused Timeline, or one stopped, takes one press in Operate too**:
-  STOP, REW, FF, the jog and PLAY (which plays it again from the playhead).
-  In Design every key is one press.
+- **In Operate, while the Timeline runs**, **STOP** alone **pauses** it (the
+  playhead stops and the look holds; the footer says *Timeline paused: PLAY
+  resumes it*), and **PLAY** alone resumes a paused one. **Starting** a
+  stopped Timeline takes **LATCH + PLAY** (alone the footer says *hold LATCH
+  and press PLAY*); **LATCH + REW** and **LATCH + FF** jump while it runs
+  (alone the footer says *hold LATCH and press …*). **STOP + RECORD** is
+  still the emergency stop, at once.
+- **A paused Timeline takes one press in Operate too**: REW, FF, the jog and
+  PLAY (which resumes it from the playhead). In Design every key is one
+  press, and STOP stops.
 - **The mode ends with its Timeline.** Opening another show in the
   Timeline, a new or another show file, or closing the Timeline puts the
   board back in Cues, and the footer says so.
@@ -1589,7 +1589,7 @@ rings stay dark). What differs:
   **USER**) are free to assign for now.
 - **In the Timeline the transport is a DAW's.** **PLAY** plays (or pauses)
   the Timeline, never GO; a lone **STOP** stops the Timeline where it is
-  (in Operate with it running, hold **STOP** a second; a second **STOP**
+  (in Operate with it running, **STOP** pauses it and **PLAY** resumes; a second **STOP**
   does nothing more: it never rewinds), and **SHIFT + STOP** is still
   the emergency stop. **REW** and **FF** go to the previous and next marker
   (**REW** with no marker before the playhead goes to the start, so a few
@@ -3297,13 +3297,14 @@ Unplug the board first if it is plugged in.
 18. **Operate while it runs.** Switch to Operate and press **PLAY**
     (stopped, one press plays it).
     Press **REW**, **FF** and **PLAY** one by one. *Expect:* none moves or
-    pauses it; the footer says to hold LATCH. Tap **STOP**. *Expect:* it plays
-    on; the footer says to hold STOP. Hold **STOP** for a second. *Expect:*
-    the Timeline stops. Play it again, hold **STOP** and press **LATCH**
-    before the second is up. *Expect:* it plays on and nothing is stopped
-    (no ALL OFF); holding **STOP** and pressing **RECORD** is the stop.
-    **LATCH + FF**: it jumps to the next marker. **LATCH +
-    PLAY**: paused; now **REW** alone moves it. Switch back to Design.
+    pauses it; the footer says to hold LATCH. Tap **STOP**. *Expect:* it
+    pauses (the look holds, nothing goes dark); the footer says *Timeline
+    paused: PLAY resumes it*. Tap **STOP** again: nothing more happens. Tap
+    **PLAY**: it resumes. Stop it on the screen and tap **PLAY**: the footer
+    says *hold LATCH and press PLAY*; **LATCH + PLAY** starts it. **STOP +
+    RECORD** is the stop (ALL OFF). **LATCH + FF**: it jumps to the next
+    marker. Pause it with **STOP**; now **REW** alone moves it. Switch back
+    to Design.
 19. **Another show.** In the Timeline pick another show in its show list.
     *Expect:* the chip *P1-M: Cues*, the footer *another show in the
     Timeline: back to Cues*; **PLAY** is GO.

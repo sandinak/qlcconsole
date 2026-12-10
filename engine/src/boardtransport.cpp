@@ -1056,16 +1056,36 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
 {
     auto is = [&l, channel](const char *k) { return channel == l.transportKey(QLatin1String(k)); };
     const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
-    /* Operate, the Timeline running: what would stop, pause or move it takes
-       two controls. STOP alone is never the Timeline's then (Shift+STOP is the
-       emergency stop): it is stopped on the screen. */
-    if (is("stop") && m_doc->mode() == Doc::Operate && playing)
+    const bool paused = m_timeline.isPaused && m_timeline.isPaused();
+    const bool operate = m_doc->mode() == Doc::Operate;
+    /* Operate (bench X24, his decision): STOP alone PAUSES the Timeline (the
+       playhead stops, the look holds, nothing goes dark) and PLAY alone
+       resumes a paused one; starting one that is stopped (at the start, or
+       after a locate) takes SHIFT + PLAY. Shift + STOP is the emergency
+       stop. In Design every key is one press. */
+    if (is("stop") && operate)
     {
-        // Held for a second, as a Blackout key: a tap stops nothing.
-        armStop(universe, l);
+        if (playing && m_timeline.playPause)
+        {
+            m_timeline.playPause();
+            note(universe, tr("STOP: the Timeline paused (PLAY resumes it)"));
+            emit said(tr("%1: Timeline paused: PLAY resumes it (%2 stops everything).")
+                          .arg(l.shortName(), m_doc->deskRecord() != nullptr ? m_doc->deskRecord()->stopWords(universe)
+                                                                               : tr("Shift + STOP")));
+        }
+        else
+            emit said(paused ? tr("%1: the Timeline is paused: PLAY resumes it.").arg(l.shortName())
+                             : tr("%1: the Timeline is not running.").arg(l.shortName()));
+        refresh(universe);
         return false;
     }
-    if (is("play") && guardedInOperate(universe, l, tr("PLAY to pause it")))
+    if (is("play") && operate && !playing && !paused && !m_shift.contains(universe))
+    {
+        emit said(tr("%1: starting the Timeline in Operate: hold %2 and press PLAY.").arg(l.shortName(), shiftFace(l)));
+        note(universe, tr("PLAY refused: the Timeline is stopped in Operate and %1 is not held").arg(shiftFace(l)));
+        return false;
+    }
+    if (is("play") && guardedInOperate(universe, l, tr("PLAY to pause it, or press STOP")))
         return false;
     if ((is("rewind") || is("ff")) && guardedInOperate(universe, l, is("ff") ? tr("FF") : tr("REW")))
         return false;

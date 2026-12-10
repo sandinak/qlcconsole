@@ -61,10 +61,13 @@ top-level model, tab or playback path; no menu item.
    button I'd expect << to go to beginning and STOP just stop"; REW is the
    way back to the start). This does not break the operator control rules: they forbid
    a single-control *emergency* stop and a single-control *disarm*; the
-   Timeline's stop is neither. In **Operate with the Timeline running** a
-   lone STOP must be **held for a second** (the Blackout key's hold), and
-   PLAY (pause), REW and FF take SHIFT, so a brush never stops or moves a
-   show.
+   Timeline's stop is neither. **In Operate** (his decision, bench X24,
+   build 6334) a lone STOP does not stop the Timeline: it **pauses** it (the
+   playhead stops, the look holds, nothing goes dark), and a lone PLAY
+   **resumes** a paused one; **starting** a stopped Timeline (at the start,
+   or after a locate) takes **SHIFT + PLAY**, so a brush never starts or
+   darkens a show; REW, FF and CYCLE take SHIFT while it runs; SHIFT + STOP
+   is the emergency stop. The old *hold STOP for a second* is gone.
 6. **A strip is a group master only when a person gives it one**: never by
    the order groups were made in (his 20:05 answer).
 7. **Editing from the board is Design only** (rule 8 of a surface): giving
@@ -134,8 +137,8 @@ board map starts with no group masters.
 |---|---|---|
 | faders 1-8, MUTE, SOLO, REC, SEL | the tracks: level (motor), mute, solo, arm, select | -- |
 | BANK / CHANNEL | tracks by 8 / 1 | -- |
-| PLAY | play / pause the Timeline | pause takes SHIFT |
-| STOP | stop the Timeline where it is (never the e-stop; a second STOP does nothing more: no rewind) | hold 1 s |
+| PLAY | play / pause the Timeline | resumes a paused one; starting a stopped one takes SHIFT; pausing a running one is STOP's (SHIFT + PLAY too) |
+| STOP | stop the Timeline where it is (never the e-stop; a second STOP does nothing more: no rewind) | pauses it at once (PLAY resumes); stopped or paused: nothing, said |
 | Shift + STOP | **emergency stop** | same |
 | REW / FF | previous / next marker; REW before the first marker goes to the start, so REW reaches the start from anywhere in at most as many presses as there are markers before the playhead | take SHIFT |
 | NUDGE (lamp) | REW / FF step one beat (BEATS) or one second (SMPTE) instead | as REW / FF |

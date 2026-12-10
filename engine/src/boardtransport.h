@@ -100,7 +100,8 @@ public:
     struct TimelineHandler
     {
         std::function<Show *()> show;       ///< the timeline's show (null: none open)
-        std::function<bool()> isPlaying;
+        std::function<bool()> isPlaying;    ///< running and not paused
+        std::function<bool()> isPaused;     ///< paused (the look is held); null: never
         std::function<void()> playPause;
         std::function<void()> stop;
         std::function<void(int)> jumpMarker; ///< -1 the previous marker (or the start), +1 the next
