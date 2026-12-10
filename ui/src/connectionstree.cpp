@@ -6017,10 +6017,11 @@ void ConnectionsTree::applyUniverseColumns()
     if (header->visualIndex(COL_OUTPUT) != at)
         header->moveSection(header->visualIndex(COL_OUTPUT), at);
     /* The protocol's letter sits just after the output, then IP, U, Mode. */
-    if (header->visualIndex(COL_PROTO) != header->visualIndex(COL_OUTPUT) + 1)
+    const int protoAt = byUniverse ? header->visualIndex(COL_OUTPUT) + 1 : COL_COUNT - 1;
+    if (header->visualIndex(COL_PROTO) != protoAt)
         header->moveSection(header->visualIndex(COL_PROTO),
-                            header->visualIndex(COL_PROTO) < header->visualIndex(COL_OUTPUT)
-                                ? header->visualIndex(COL_OUTPUT) : header->visualIndex(COL_OUTPUT) + 1);
+                            header->visualIndex(COL_PROTO) < protoAt && byUniverse
+                                ? protoAt - 1 : protoAt);
     /* The spare width: Carries' in the wiring (its last column); By
        universe, Output's -- the one cell that says where a universe goes,
        elided in the middle when even that is short (PatchCellDelegate), so
