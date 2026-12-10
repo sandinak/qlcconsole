@@ -4623,6 +4623,86 @@ void SurfaceSim_Test::onlyAStripBoundToAGroupFollowsItsMaster()
     }
 }
 
+/* Bench X28, his show's way: both of the board's USB ports (macOS lists
+   "X-Touch INT" and "X-Touch EXT") are universes of the show, each with the
+   X-Touch profile. The cable pulled takes both away, put back they return in
+   either order; the board is on its own universe again, heard, its lights
+   sent again, with no set-up step. */
+void SurfaceSim_Test::theXTouchsTwoPortsComeBackInAnyOrder_data()
+{
+    QTest::addColumn<bool>("extFirst");
+    QTest::addColumn<bool>("oneAtATime");
+    QTest::newRow("INT then EXT, together") << false << false;
+    QTest::newRow("EXT then INT, together") << true << false;
+    QTest::newRow("INT then EXT, one at a time") << false << true;
+    QTest::newRow("EXT then INT, one at a time") << true << true;
+}
+
+void SurfaceSim_Test::theXTouchsTwoPortsComeBackInAnyOrder()
+{
+    QFETCH(bool, extFirst);
+    QFETCH(bool, oneAtATime);
+    loadAllProfiles(m_doc);
+    runList(m_doc);
+    m_doc->controlMap()->setDumpWindowMs(0);
+    const QString intPort = QStringLiteral("X-Touch INT"), extPort = QStringLiteral("X-Touch EXT");
+    const quint32 uInt = 3, uExt = 6;
+    SimMidiDevice xt(m_doc, m_stub, intPort, uInt, QStringLiteral("Behringer X-Touch"));
+    SimMidiDevice ext(m_doc, m_stub, extPort, uExt, QStringLiteral("Behringer X-Touch"));
+    QVERIFY2(xt.plug(), qPrintable(xt.lastError()));
+    QVERIFY2(ext.plug(), qPrintable(ext.lastError()));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("Front"));
+    QVERIFY(m_doc->addFixtureGroup(g));
+    QVERIFY(bt->assignStripGroup(uInt, 0, g->id()));
+    bt->resend(uInt);
+    const quint32 midiKey = 128 + kXtMidi;
+    QCOMPARE(xt.lamp(midiKey), 127);
+
+    // The cable: both ports go.
+    if (oneAtATime)
+    {
+        QVERIFY(xt.unplug());
+        QVERIFY(ext.unplug());
+    }
+    else
+    {
+        m_stub->m_lineNames.clear();
+        m_stub->m_lineNames << QStringLiteral("(no device)");
+        emit m_stub->configurationChanged();
+        settle();
+    }
+    QTRY_VERIFY(iom->inputPatch(uInt) == nullptr || iom->inputPatch(uInt)->plugin() == nullptr);
+    xt.forgetLamps();
+    // Put back: both ports, in the order this row says.
+    SimMidiDevice &first = extFirst ? ext : xt;
+    SimMidiDevice &second = extFirst ? xt : ext;
+    if (oneAtATime)
+    {
+        QVERIFY(first.replug());
+        QVERIFY(second.replug());
+    }
+    else
+    {
+        m_stub->m_lineNames.removeAll(QStringLiteral("(no device)"));
+        m_stub->m_lineNames << (extFirst ? extPort : intPort) << (extFirst ? intPort : extPort);
+        emit m_stub->configurationChanged();
+        settle();
+    }
+    QTRY_VERIFY(iom->inputPatch(uInt) != nullptr && iom->inputPatch(uInt)->plugin() != nullptr);
+    QTRY_VERIFY(iom->inputPatch(uExt) != nullptr && iom->inputPatch(uExt)->plugin() != nullptr);
+    QCOMPARE(int(iom->inputPatch(uInt)->inputName() == intPort), 1);
+    QCOMPARE(int(iom->inputPatch(uExt)->inputName() == extPort), 1);
+    QCOMPARE(iom->universesCount(), quint32(7));            // no extra universe made by the replug
+    QTRY_COMPARE(xt.lamp(midiKey), 127);
+    // Heard: MUTE 1 flashes the strip's group.
+    QVERIFY(xt.noteOn(1, 16, 127));
+    QVERIFY2(m_doc->controlMap()->isFlashing(g->id()), "the board is not heard after the replug");
+    QVERIFY(xt.noteOn(1, 16, 0));
+}
+
 void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode_data()
 {
     QTest::addColumn<bool>("timeline");

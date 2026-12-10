@@ -235,6 +235,8 @@ private slots:
     void theXTouchsShiftStopIsTheStopInEveryMode();
     void theXTouchsMuteSaysWhatItFlashes();
     void theXTouchComesBackByItselfAfterAReplug();
+    void theXTouchsTwoPortsComeBackInAnyOrder();
+    void theXTouchsTwoPortsComeBackInAnyOrder_data();
     void theXTouchsStopPausesAndPlayResumesInOperate();
     void onlyAStripBoundToAGroupFollowsItsMaster();
     /** The board unplugged with MUTE and SEL held: the flash is let go of,
