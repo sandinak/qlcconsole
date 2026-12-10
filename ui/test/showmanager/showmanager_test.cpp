@@ -1838,9 +1838,12 @@ void ShowManager_Test::markerDragSnapsAndShowsAGrabCursor()
     QVERIFY(QTest::qWaitForWindowExposed(m_manager));
     MultiTrackView *view = m_manager->m_showview;
     const quint32 len = 2000;
+    // the middle of the marker's body, whatever the zoom
+    const int mid = int((view->getPositionFromTime(4000) - view->getPositionFromTime(2000)) / 2);
+    QVERIFY(mid > 15);
 
     // Hover: a hand over the body, a resize arrow on an edge, none off it.
-    QTest::mouseMove(view->viewport(), markerLanePoint(view, 2000, 60));
+    QTest::mouseMove(view->viewport(), markerLanePoint(view, 2000, mid));
     QCOMPARE(view->viewport()->cursor().shape(), Qt::OpenHandCursor);
     QTest::mouseMove(view->viewport(), markerLanePoint(view, 2000, 3));
     QCOMPARE(view->viewport()->cursor().shape(), Qt::SizeHorCursor);
@@ -1850,7 +1853,7 @@ void ShowManager_Test::markerDragSnapsAndShowsAGrabCursor()
     // A drag lands on the snap division when Snap is on: pick a pixel that is
     // off the grid and see it come to the line.
     view->setSnapToGrid(true);
-    const QPoint from = markerLanePoint(view, 2000, 60);
+    const QPoint from = markerLanePoint(view, 2000, mid);
     const qreal grab = view->getPositionFromTime(2000) + 60 - view->getPositionFromTime(2000);
     Q_UNUSED(grab)
     // ~3.2 s of the ruler, a few pixels past a beat
