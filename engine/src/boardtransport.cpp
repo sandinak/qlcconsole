@@ -512,7 +512,7 @@ QString BoardTransport::jobWords(quint32 universe, quint32 channel, Mode in, boo
     if (is("nudge"))
         return say(tr("Nudge"), tr("Nudge: REW / FF step a beat (a second in SMPTE)"));
     if (is("click"))
-        return say(tr("Click"), tr("Click: the lamp flashes on the beat"));
+        return say(tr("Click"), tr("Click: the lamp flashes and the Timeline clicks on the beat"));
     if (is("timecode"))
         return say(tr("SMPTE/Beats"), tr("The display: time or bars and beats"));
     if (is("cycle"))
@@ -1127,7 +1127,7 @@ bool BoardTransport::pressTransport(quint32 universe, const SurfaceLayout &l, qu
     {
         if (!m_click.remove(universe))
             m_click.insert(universe);
-        emit said(m_click.contains(universe) ? tr("%1: CLICK on: its lamp flashes on the beat.").arg(l.shortName())
+        emit said(m_click.contains(universe) ? tr("%1: CLICK on: its lamp flashes and the Timeline clicks on the beat.").arg(l.shortName())
                                              : tr("%1: CLICK off.").arg(l.shortName()));
         updateDisplayTimer();
     }

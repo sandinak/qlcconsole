@@ -55,6 +55,7 @@
 #include "legacysettings.h"
 #include "systemtuningpage.h"
 #include "apputil.h"
+#include "transportclick.h"
 #ifdef QLC_AI_ASSIST
 #include "aisettingspage.h"
 #endif
@@ -448,6 +449,37 @@ AppSettings::AppSettings(App *app, QWidget *parent)
     }
     mainLayout->addWidget(scGroupBox);
 
+    /* The Timeline's click (the transport's Click, a board's CLICK key): a
+       short tone on each beat, higher on the downbeat, through the default
+       audio output. A sound effect, not an audio engine: no routing, no
+       device choice. This computer's, applied on OK. */
+    {
+        QGroupBox *clickGroup = new QGroupBox(tr("Timeline Click"), this);
+        clickGroup->setObjectName(QStringLiteral("settingsTimelineClick"));
+        clickGroup->setProperty("helpTopic", QStringLiteral("timeline-transport.md#click"));
+        QHBoxLayout *clickRow = new QHBoxLayout(clickGroup);
+        m_clickSoundCheck = new QCheckBox(tr("Sound"), clickGroup);
+        m_clickSoundCheck->setObjectName(QStringLiteral("settingsClickSound"));
+        m_clickSoundCheck->setChecked(TransportClick::soundOn());
+        m_clickSoundCheck->setToolTip(tr("When Click is on (the transport's Click, or CLICK on a board), "
+                                         "play a short tone on each beat, higher on the first of a bar. "
+                                         "Off, Click only flashes the position display."));
+        clickRow->addWidget(m_clickSoundCheck);
+        QLabel *volLabel = new QLabel(tr("Volume:"), clickGroup);
+        clickRow->addWidget(volLabel);
+        m_clickVolumeSpin = new QSpinBox(clickGroup);
+        m_clickVolumeSpin->setObjectName(QStringLiteral("settingsClickVolume"));
+        m_clickVolumeSpin->setRange(0, 100);
+        m_clickVolumeSpin->setSuffix(QStringLiteral(" %"));
+        m_clickVolumeSpin->setValue(TransportClick::volume());
+        m_clickVolumeSpin->setEnabled(m_clickSoundCheck->isChecked());
+        volLabel->setBuddy(m_clickVolumeSpin);
+        connect(m_clickSoundCheck, &QCheckBox::toggled, m_clickVolumeSpin, &QWidget::setEnabled);
+        clickRow->addWidget(m_clickVolumeSpin);
+        clickRow->addStretch();
+        mainLayout->addWidget(clickGroup);
+    }
+
     // --- Units ---
     // One choice for the person, whatever show is open: fixture dimensions
     // and weights (here and in the fixture definition editor) and the
@@ -819,6 +851,9 @@ void AppSettings::accept()
         SpeedMastersFooter::setBeatWhen(when);
         m_app->reloadFooterBeatOptions();
     }
+
+    TransportClick::setSoundOn(m_clickSoundCheck->isChecked());
+    TransportClick::setVolume(m_clickVolumeSpin->value());
 
     // Where the show controls sit (live)
     m_app->setShowControlsPlacement(m_showControlsCombo->currentData().toInt());

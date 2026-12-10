@@ -45,6 +45,18 @@ public:
     /** False on the offscreen platform (tests): counted, not played. */
     bool audible() const;
 
+    /** Settings > Timeline click: the sound on or off (default on) and its
+     *  volume, 0-100 (default 70). This computer's (QSettings). Off, a click
+     *  still counts and flashes the display; it makes no sound. */
+    static bool soundOn();
+    static void setSoundOn(bool on);
+    static int volume();
+    static void setVolume(int percent);
+
+    /** Clicks that were asked to sound (sound on): what the tests read, since
+     *  the offscreen platform plays nothing. */
+    int sounded() const { return m_sounded; }
+
 signals:
     /** Every click, for the position display's flash. */
     void clicked(bool accent);
@@ -55,6 +67,7 @@ private:
 
     int m_count = 0;
     int m_accents = 0;
+    int m_sounded = 0;
     bool m_tried = false;
     QTemporaryDir *m_dir = nullptr;
     QSoundEffect *m_high = nullptr;

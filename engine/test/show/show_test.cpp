@@ -690,5 +690,81 @@ void Show_Test::stopHereMarkers()
     QVERIFY(!s3.markerStopHere(1000));
 }
 
+void Show_Test::markersFollowACue()
+{
+    Show s(m_doc);
+    s.setID(13);
+    Track *t = new Track();
+    s.addTrack(t);
+    ShowFunction *clip = t->createShowFunction(77);
+    clip->setStartTime(10000);
+    clip->setDuration(4000);
+    s.setMarker(9000, 12000, "Ahead");       // 1 s before the clip
+    s.setMarker(20000, 20000, "Loose");
+
+    QVERIFY(!s.setMarkerFollow(9000, 5));    // no clip of Function 5: no change
+    QCOMPARE(s.markers().value(9000).followFunction, Function::invalidId());
+    QVERIFY(!s.setMarkerFollow(1234, 77));   // no marker there
+    QVERIFY(s.setMarkerFollow(9000, 77));
+    QCOMPARE(s.markers().value(9000).followOffset, qint64(-1000));
+
+    // The clip moves: the marker keeps its offset and its length.
+    clip->setStartTime(30000);
+    QCOMPARE(s.syncFollowedMarkers(), 1);
+    QVERIFY(!s.markers().contains(9000));
+    QCOMPARE(s.markers().value(29000).end, quint32(32000));
+    QCOMPARE(s.markers().value(29000).label, QString("Ahead"));
+    QCOMPARE(s.syncFollowedMarkers(), 0);    // nothing more to do
+    QVERIFY(s.markers().contains(20000));    // the free marker stayed
+
+    // Kept across a relabel, saved and loaded.
+    s.setMarker(29000, 32000, "Renamed");
+    QCOMPARE(s.markers().value(29000).followFunction, quint32(77));
+    QBuffer buffer;
+    buffer.open(QIODevice::WriteOnly | QIODevice::Text);
+    QXmlStreamWriter xmlWriter(&buffer);
+    QVERIFY(s.saveXML(&xmlWriter));
+    xmlWriter.setDevice(NULL);
+    buffer.close();
+    QVERIFY(buffer.data().contains("FollowCue=\"77\""));
+    QVERIFY(buffer.data().contains("FollowOffset=\"-1000\""));
+    buffer.open(QIODevice::ReadOnly | QIODevice::Text);
+    QXmlStreamReader xmlReader(&buffer);
+    xmlReader.readNextStartElement();
+    Show s2(m_doc);
+    QVERIFY(s2.loadXML(xmlReader));
+    QCOMPARE(s2.markers().value(29000).followFunction, quint32(77));
+    QCOMPARE(s2.markers().value(29000).followOffset, qint64(-1000));
+    QCOMPARE(s2.markers().value(20000).followFunction, Function::invalidId());
+
+    // An older show (no FollowCue) loads with every marker free; an unknown
+    // attribute is ignored.
+    QByteArray old = buffer.data();
+    old.replace(" FollowCue=\"77\"", "").replace(" FollowOffset=\"-1000\"", "");
+    old.replace("<Marker ", "<Marker FutureThing=\"x\" ");
+    QBuffer oldBuf(&old);
+    oldBuf.open(QIODevice::ReadOnly | QIODevice::Text);
+    QXmlStreamReader oldReader(&oldBuf);
+    oldReader.readNextStartElement();
+    Show s3(m_doc);
+    QVERIFY(s3.loadXML(oldReader));
+    QCOMPARE(s3.markers().count(), 2);
+    QCOMPARE(s3.markers().value(29000).followFunction, Function::invalidId());
+
+    // Unbind: the marker stays and no longer moves.
+    s.clearMarkerFollow(29000);
+    clip->setStartTime(1000);
+    QCOMPARE(s.syncFollowedMarkers(), 0);
+    QVERIFY(s.markers().contains(29000));
+
+    // The cue is deleted: the marker stays at its last time, free.
+    QVERIFY(s.setMarkerFollow(29000, 77));
+    t->removeShowFunction(clip);
+    QStringList gone;
+    QCOMPARE(s.syncFollowedMarkers(&gone), 1);
+    QCOMPARE(gone, QStringList() << "Renamed");
+    QVERIFY(s.markers().contains(29000));
+    QCOMPARE(s.markers().value(29000).followFunction, Function::invalidId());
+}
 
 QTEST_APPLESS_MAIN(Show_Test)

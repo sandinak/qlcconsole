@@ -379,6 +379,9 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
             this, SLOT(slotMarkerRelabel(quint32,QString)));
     connect(m_showview, &MultiTrackView::markerStopHereRequested, this, &ShowManager::slotMarkerStopHere);
     connect(m_showview, &MultiTrackView::markerJumpRequested, this, &ShowManager::boardSeek);
+    m_showview->setMarkerFollowEnabled(true);
+    connect(m_showview, &MultiTrackView::markerFollowRequested, this, &ShowManager::slotMarkerFollow);
+    connect(m_showview, &MultiTrackView::markerUnfollowRequested, this, &ShowManager::slotMarkerUnfollow);
     connect(m_showview, &MultiTrackView::markerStepRequested, this, &ShowManager::jumpToMarker);
     connect(m_showview, SIGNAL(markerMovedRequested(quint32,quint32,quint32,QString,QColor)),
             this, SLOT(slotMarkerMoved(quint32,quint32,quint32,QString,QColor)));
@@ -1556,11 +1559,8 @@ void ShowManager::restoreSnapshot(const TimelineSnapshot &snap)
     while (mit.hasNext())
     {
         mit.next();
-        m_show->setMarker(mit.key(), mit.value().end, mit.value().label, mit.value().color);
-        // setMarker() keeps no cue-list link; put the marker's back.
-        if (mit.value().cueListId != Function::invalidId())
-            m_show->setMarkerCueList(mit.key(), mit.value().cueListId);
-        m_show->setMarkerStopHere(mit.key(), mit.value().stopHere);
+        // Whole: the cue-list link, Stop Here and the follow binding too.
+        m_show->setMarkerData(mit.key(), mit.value());
     }
 
     m_doc->setModified();
@@ -3456,7 +3456,11 @@ void ShowManager::slotCountInBeat()
 
 void ShowManager::clickOnBeat(quint32 ms)
 {
-    if (m_clickAction == nullptr || m_clickAction->isChecked() == false || transportPlaying() == false)
+    // The Click button, or CLICK lit on a board (it flashes its lamp; the
+    // Timeline sounds the beat for it).
+    const bool boardClick = !m_boardTransport.isNull() && m_boardTransport->anyClickOn();
+    if (m_clickAction == nullptr || (m_clickAction->isChecked() == false && boardClick == false)
+        || transportPlaying() == false)
         return;
     const ShowSongTempo *song = songAt(ms);
     const qint64 songKey = song != NULL ? qint64(song->start) : -1;
@@ -4084,13 +4088,16 @@ void ShowManager::slotMarkerMoved(quint32 oldStart, quint32 newStart, quint32 ne
         return;
     pushUndoSnapshot();
     // Carry the manual-cue-list link and Stop Here across the move (new start = new key).
-    const quint32 cue = m_show->markerCueList(oldStart);
-    const bool stop = m_show->markerStopHere(oldStart);
+    ShowMarker m = m_show->markers().value(oldStart);
     m_show->removeMarker(oldStart);
-    m_show->setMarker(newStart, newEnd, label, color);
-    if (cue != Function::invalidId())
-        m_show->setMarkerCueList(newStart, cue);
-    m_show->setMarkerStopHere(newStart, stop);
+    m.end = newEnd;
+    m.label = label;
+    m.color = color;
+    m_show->setMarkerData(newStart, m);
+    // A bound marker keeps following, from its new offset.
+    if (m.followFunction != Function::invalidId()
+        && m_show->setMarkerFollow(newStart, m.followFunction) == false)
+        m_show->clearMarkerFollow(newStart);
     m_showview->setMarkers(m_show->markers());
     m_doc->setModified();
 }
@@ -4113,6 +4120,35 @@ void ShowManager::slotShowEndAtSmpteRequested(quint32 smpteMs)
     const quint32 offset = m_show->timecodeOffset();
     const quint32 ms = (smpteMs > offset) ? (smpteMs - offset) : 0;
     slotShowLengthChangeRequested(ms);
+}
+
+void ShowManager::slotMarkerFollow(quint32 time, quint32 functionId)
+{
+    if (m_show == NULL || time == UINT_MAX || m_show->markers().contains(time) == false)
+        return;
+    pushUndoSnapshot();
+    if (m_show->setMarkerFollow(time, functionId) == false)
+    {
+        // Nothing changed: take the step back.
+        m_undoStack.removeLast();
+        return;
+    }
+    m_showview->setMarkers(m_show->markers());
+    m_doc->setModified();
+    const Function *f = m_doc->function(functionId);
+    setStatus(tr("\"%1\" now follows %2.").arg(m_show->markers().value(time).label,
+                                              f != NULL ? f->name() : QString()));
+}
+
+void ShowManager::slotMarkerUnfollow(quint32 time)
+{
+    if (m_show == NULL || time == UINT_MAX || m_show->markers().contains(time) == false
+        || m_show->markers().value(time).followFunction == Function::invalidId())
+        return;
+    pushUndoSnapshot();
+    m_show->clearMarkerFollow(time);
+    m_showview->setMarkers(m_show->markers());
+    m_doc->setModified();
 }
 
 void ShowManager::slotMarkerSetCueList(quint32 time)
@@ -4458,6 +4494,13 @@ void ShowManager::slotShowItemMoved(ShowItem *item, quint32 time, bool moved)
         pushUndoSnapshot();
 
     Q_UNUSED(time)
+
+    // Markers that follow this clip move with it.
+    if (moved && m_show != NULL && m_show->syncFollowedMarkers() > 0)
+    {
+        m_showview->setMarkers(m_show->markers());
+        m_doc->setModified();
+    }
 
     quint32 fid = item->functionID();
     Function *f = m_doc->function(fid);
@@ -4941,6 +4984,16 @@ void ShowManager::updateMultiTrackView()
     emit followTimecodeChanged(m_show->timecodeFollow());
     // The active show changed — its running state defines timeline control.
     emit timelineControlChanged();
+    // A cue a marker followed may be gone (deleted, undone away): the marker
+    // stays at its last time, free.
+    QStringList unbound;
+    if (m_show->syncFollowedMarkers(&unbound) > 0)
+    {
+        m_doc->setModified();
+        if (unbound.isEmpty() == false)
+            setStatus(tr("Marker %1 no longer follows a cue (it was removed); it stays where it was.")
+                          .arg(unbound.join(QStringLiteral(", "))));
+    }
     m_showview->setMarkers(m_show->markers());
     m_showview->setConfiguredLength(m_show->configuredDuration());
 

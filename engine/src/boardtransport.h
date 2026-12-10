@@ -144,6 +144,8 @@ public:
     bool showsBeats(quint32 universe) const;
     bool nudgeOn(quint32 universe) const { return m_nudge.contains(universe); }
     bool clickOn(quint32 universe) const { return m_click.contains(universe); }
+    /** CLICK is lit on any board: the Timeline sounds the beat too. */
+    bool anyClickOn() const { return !m_click.isEmpty(); }
     /** SCRUB lit: the jog moves a frame a click (else it speeds up as it turns faster). */
     bool fineJog(quint32 universe) const { return m_fineJog.contains(universe); }
     /** The clock the jog's speed is read from (ms; the tests set it). */

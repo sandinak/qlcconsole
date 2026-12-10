@@ -1749,12 +1749,12 @@ void ShowManager_Test::theMarkerKeysAndADoubleClickMoveThePlayhead()
     key(Qt::Key_Left);
     QVERIFY2(closeTo(at(), 5000), qPrintable(QString::number(at())));
 
-    // A double-click on a marker in the lane: the playhead to it.
+    // Go to Marker (its right-click menu) moves the playhead to it; a
+    // double-click now renames it in place (markerDoubleClickRenamesInPlace).
     view->moveCursor(0);
-    const QPoint p = view->mapFromScene(QPointF(view->getPositionFromTime(2000) + 12, HEADER_HEIGHT + 6));
-    QTest::mouseDClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, p);
+    emit view->markerJumpRequested(2000);
     QVERIFY2(closeTo(at(), 2000), qPrintable(QString::number(at())));
-    QVERIFY(view->m_markerEditProxy == nullptr);     // no rename on a double-click
+    QVERIFY(view->m_markerEditProxy == nullptr);
 
     // Playing, a jump plays on from the marker.
     view->moveCursor(0);
@@ -1769,6 +1769,215 @@ void ShowManager_Test::theMarkerKeysAndADoubleClickMoveThePlayhead()
     m_manager->slotPlayStop();
     ticks(3);
     m_manager->hide();
+}
+
+/* The marker lane point of a time, a few pixels inside its start */
+static QPoint markerLanePoint(MultiTrackView *view, quint32 ms, int dx = 12)
+{
+    return view->mapFromScene(QPointF(view->getPositionFromTime(ms) + dx, HEADER_HEIGHT + 6));
+}
+
+void ShowManager_Test::markerDoubleClickRenamesInPlace()
+{
+    addSong(0, 60000);
+    m_show->setMarker(2000, 6000, QStringLiteral("Verse"));
+    m_manager->updateMultiTrackView();
+    m_manager->resize(1400, 600);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    MultiTrackView *view = m_manager->m_showview;
+    const int undo = m_manager->m_undoStack.size();
+
+    // A plain click on a marker is not an edit: no undo step.
+    QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, markerLanePoint(view, 2000, 40));
+    QCOMPARE(m_manager->m_undoStack.size(), undo);
+
+    // Double-click: a name box in place.
+    QTest::mouseDClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, markerLanePoint(view, 2000, 40));
+    QVERIFY(view->markerEditActive());
+    QLineEdit *edit = qobject_cast<QLineEdit *>(view->m_markerEditProxy->widget());
+    QVERIFY(edit != nullptr);
+    QCOMPARE(edit->text(), QStringLiteral("Verse"));
+
+    // Esc cancels: the name and the undo stack are as they were.
+    edit->setText(QStringLiteral("Nope"));
+    QTest::keyClick(edit, Qt::Key_Escape);
+    QVERIFY(!view->markerEditActive());
+    QCOMPARE(m_show->markers().value(2000).label, QStringLiteral("Verse"));
+    QCOMPARE(m_manager->m_undoStack.size(), undo);
+
+    // Enter commits: one undo step.
+    QTest::mouseDClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, markerLanePoint(view, 2000, 40));
+    QVERIFY(view->markerEditActive());
+    edit = qobject_cast<QLineEdit *>(view->m_markerEditProxy->widget());
+    edit->setText(QStringLiteral("Chorus"));
+    QTest::keyClick(edit, Qt::Key_Return);
+    QVERIFY(!view->markerEditActive());
+    QCOMPARE(m_show->markers().value(2000).label, QStringLiteral("Chorus"));
+    QCOMPARE(m_manager->m_undoStack.size(), undo + 1);
+    m_manager->slotUndo();
+    QCOMPARE(m_show->markers().value(2000).label, QStringLiteral("Verse"));
+
+    // An empty name does not delete the marker (Delete Marker does that).
+    QTest::mouseDClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, markerLanePoint(view, 2000, 40));
+    edit = qobject_cast<QLineEdit *>(view->m_markerEditProxy->widget());
+    edit->setText(QString());
+    QTest::keyClick(edit, Qt::Key_Return);
+    QCOMPARE(m_show->markers().value(2000).label, QStringLiteral("Verse"));
+    m_manager->hide();
+}
+
+void ShowManager_Test::markerDragSnapsAndShowsAGrabCursor()
+{
+    addSong(0, 60000);
+    m_show->setTimeDivision(Show::BPM_4_4, 120);          // a beat every 500 ms
+    m_show->setMarker(2000, 4000, QStringLiteral("Verse"));
+    m_manager->updateMultiTrackView();
+    m_manager->resize(1400, 600);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    MultiTrackView *view = m_manager->m_showview;
+    const quint32 len = 2000;
+
+    // Hover: a hand over the body, a resize arrow on an edge, none off it.
+    QTest::mouseMove(view->viewport(), markerLanePoint(view, 2000, 60));
+    QCOMPARE(view->viewport()->cursor().shape(), Qt::OpenHandCursor);
+    QTest::mouseMove(view->viewport(), markerLanePoint(view, 2000, 3));
+    QCOMPARE(view->viewport()->cursor().shape(), Qt::SizeHorCursor);
+    QTest::mouseMove(view->viewport(), markerLanePoint(view, 20000, 0));
+    QVERIFY(view->viewport()->cursor().shape() != Qt::OpenHandCursor);
+
+    // A drag lands on the snap division when Snap is on: pick a pixel that is
+    // off the grid and see it come to the line.
+    view->setSnapToGrid(true);
+    const QPoint from = markerLanePoint(view, 2000, 60);
+    const qreal grab = view->getPositionFromTime(2000) + 60 - view->getPositionFromTime(2000);
+    Q_UNUSED(grab)
+    // ~3.2 s of the ruler, a few pixels past a beat
+    const quint32 rawTime = view->getTimeFromPosition(view->getPositionFromTime(2000) + 60 + 0.0);
+    Q_UNUSED(rawTime)
+    const int dxPx = int(view->getPositionFromTime(3170) - view->getPositionFromTime(2000));
+    const quint32 raw = view->getTimeFromPosition(view->getPositionFromTime(2000) + dxPx);
+    const quint32 snapped = view->snapToDivision(raw);
+    QVERIFY2(snapped != raw, qPrintable(QString::number(raw)));
+    QTest::mousePress(view->viewport(), Qt::LeftButton, Qt::NoModifier, from);
+    QCOMPARE(view->viewport()->cursor().shape(), Qt::ClosedHandCursor);
+    QTest::mouseMove(view->viewport(), from + QPoint(dxPx / 2, 0));
+    QTest::mouseMove(view->viewport(), from + QPoint(dxPx, 0));
+    const int undo = m_manager->m_undoStack.size();
+    QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::NoModifier, from + QPoint(dxPx, 0));
+    QVERIFY(!m_show->markers().contains(2000));
+    QVERIFY2(m_show->markers().contains(snapped), qPrintable(QString::number(snapped)));
+    QCOMPARE(m_show->markers().value(snapped).end, snapped + len);
+    QCOMPARE(m_manager->m_undoStack.size(), undo + 1);        // undoable
+    m_manager->slotUndo();
+    QVERIFY(m_show->markers().contains(2000));
+    QCOMPARE(m_show->markers().value(2000).end, quint32(4000));
+
+    // Snap off: it lands where the pointer put it (to the pixel).
+    view->setSnapToGrid(false);
+    QTest::mousePress(view->viewport(), Qt::LeftButton, Qt::NoModifier, from);
+    QTest::mouseMove(view->viewport(), from + QPoint(dxPx / 2, 0));
+    QTest::mouseMove(view->viewport(), from + QPoint(dxPx, 0));
+    QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::NoModifier, from + QPoint(dxPx, 0));
+    QVERIFY(!m_show->markers().contains(2000));
+    QVERIFY(m_show->markers().contains(raw) || qAbs(int(m_show->markers().firstKey()) - int(raw)) < 40);
+    QVERIFY(m_show->markers().firstKey() != snapped);
+    m_manager->hide();
+}
+
+void ShowManager_Test::markersFollowACueInTheTimeline()
+{
+    // The "Lights" track has scene A's clip at 1000 ms.
+    m_show->setMarker(500, 900, QStringLiteral("Before A"));
+    m_manager->updateMultiTrackView();
+    m_manager->resize(1400, 600);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    MultiTrackView *view = m_manager->m_showview;
+    ShowFunction *clip = m_show->tracks().first()->showFunctions().first();
+    QCOMPARE(clip->functionID(), m_sceneA);
+
+    // The menu's cues: one per Function on the timeline.
+    const QList<QPair<quint32, QString> > cues = view->followableCues();
+    QCOMPARE(cues.count(), 1);
+    QCOMPARE(cues.first().first, m_sceneA);
+
+    const int undo = m_manager->m_undoStack.size();
+    emit view->markerFollowRequested(500, m_sceneA);
+    QCOMPARE(m_show->markers().value(500).followFunction, m_sceneA);
+    QCOMPARE(m_show->markers().value(500).followOffset, qint64(-500));
+    QCOMPARE(m_manager->m_undoStack.size(), undo + 1);
+
+    // The clip moves (a drag ends in slotShowItemMoved): the marker goes along.
+    clip->setStartTime(4000);
+    m_manager->slotShowItemMoved(view->getItems().first(), 4000, true);
+    QVERIFY(!m_show->markers().contains(500));
+    QCOMPARE(m_show->markers().value(3500).end, quint32(3900));
+    QVERIFY(view->m_markers.contains(3500));
+
+    // Unbind: it stays and no longer follows.
+    emit view->markerUnfollowRequested(3500);
+    QCOMPARE(m_show->markers().value(3500).followFunction, Function::invalidId());
+    clip->setStartTime(6000);
+    m_manager->slotShowItemMoved(view->getItems().first(), 6000, true);
+    QVERIFY(m_show->markers().contains(3500));
+
+    // Dragging a bound marker keeps it bound, from its new offset.
+    emit view->markerFollowRequested(3500, m_sceneA);
+    QCOMPARE(m_show->markers().value(3500).followOffset, qint64(-2500));
+    emit view->markerMovedRequested(3500, 5000, 5400, QStringLiteral("Before A"), QColor());
+    QCOMPARE(m_show->markers().value(5000).followFunction, m_sceneA);
+    QCOMPARE(m_show->markers().value(5000).followOffset, qint64(-1000));
+
+    // Undo brings back the binding with the marker.
+    m_manager->slotUndo();
+    QCOMPARE(m_show->markers().value(3500).followFunction, m_sceneA);
+
+    // The cue is deleted: the marker stays at its last time, free.
+    clip = nullptr;
+    Track *t = m_show->tracks().first();
+    t->removeShowFunction(t->showFunctions().first());
+    m_manager->updateMultiTrackView();
+    QVERIFY(m_show->markers().contains(3500));
+    QCOMPARE(m_show->markers().value(3500).followFunction, Function::invalidId());
+    m_manager->hide();
+}
+
+void ShowManager_Test::theClickSoundsForABoardsClickAndTheSetting()
+{
+    addSong(0, 60000);
+    m_show->setTimeDivision(Show::BPM_4_4, 120);
+    m_manager->updateMultiTrackView();
+    TransportClick *click = m_manager->m_click;
+    QVERIFY(TransportClick::soundOn());                   // on by default
+    QCOMPARE(TransportClick::volume(), 70);
+
+    // CLICK lit on a board (the Click button is off): the beat sounds too.
+    QVERIFY(!m_manager->m_clickAction->isChecked());
+    QVERIFY(!m_manager->m_boardTransport.isNull());
+    m_manager->m_boardTransport->m_click.insert(1);
+    QVERIFY(m_manager->m_boardTransport->anyClickOn());
+    m_manager->slotPlayStop();
+    ticks(110);
+    QVERIFY2(click->count() >= 4, qPrintable(QString::number(click->count())));
+    QCOMPARE(click->sounded(), click->count());
+    QVERIFY(click->accents() >= 1);
+    m_manager->slotStopPlayback();
+    ticks(3);
+    m_manager->m_showview->rewindCursor();
+
+    // Sound off (Settings): the beat is counted and flashes, makes no sound.
+    TransportClick::setSoundOn(false);
+    const int was = click->count();
+    const int soundedWas = click->sounded();
+    m_manager->slotPlayStop();
+    ticks(110);
+    QVERIFY(click->count() > was);
+    QCOMPARE(click->sounded(), soundedWas);
+    m_manager->slotStopPlayback();
+    TransportClick::setSoundOn(true);
+    m_manager->m_boardTransport->m_click.clear();
 }
 
 void ShowManager_Test::aStopHereMarkerStopsThePlayheadOnIt()

@@ -40,6 +40,8 @@
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QGraphicsProxyWidget>
+#include <QSet>
+#include <QHash>
 #include <QDebug>
 #include <QFileInfo>
 #include <QUrl>
@@ -1659,9 +1661,13 @@ void MultiTrackView::contextMenuEvent(QContextMenuEvent *event)
         QAction *cueAct = NULL;
         QAction *stopAct = NULL;
         QAction *delAct = NULL;
+        QAction *jumpAct = NULL;
+        QAction *unbindAct = NULL;
+        QHash<QAction *, quint32> followActs;
         if (hit != UINT_MAX)
         {
             mmenu.addSeparator();
+            jumpAct = mmenu.addAction(tr("Go to Marker"));
             renAct = mmenu.addAction(tr("Rename Marker…"));
             colAct = mmenu.addAction(tr("Change Colour…"));
             cueAct = mmenu.addAction(tr("Link Manual Cue List…"));
@@ -1669,6 +1675,25 @@ void MultiTrackView::contextMenuEvent(QContextMenuEvent *event)
             stopAct->setCheckable(true);
             stopAct->setChecked(m_markers.value(hit).stopHere);
             stopAct->setToolTip(tr("Playback stops on this marker; Play carries on from it"));
+            if (m_markerFollowEnabled)
+            {
+                QMenu *fm = mmenu.addMenu(tr("Follow cue"));
+                fm->setObjectName("markerFollowMenu");
+                const QList<QPair<quint32, QString> > cues = followableCues();
+                for (const QPair<quint32, QString> &c : cues)
+                {
+                    QAction *a = fm->addAction(c.second);
+                    a->setCheckable(true);
+                    a->setChecked(m_markers.value(hit).followFunction == c.first);
+                    followActs.insert(a, c.first);
+                }
+                fm->setEnabled(cues.isEmpty() == false);
+                if (m_markers.value(hit).followFunction != Function::invalidId())
+                {
+                    unbindAct = mmenu.addAction(tr("Unbind"));
+                    unbindAct->setToolTip(tr("The marker stays where it is and no longer follows its cue"));
+                }
+            }
             delAct = mmenu.addAction(tr("Delete Marker"));
         }
         QAction *chosen = mmenu.exec(event->globalPos());
@@ -1684,6 +1709,12 @@ void MultiTrackView::contextMenuEvent(QContextMenuEvent *event)
             emit markerSetCueListRequested(hit);
         else if (chosen != NULL && chosen == delAct)
             emit markerDeleteRequested(hit);
+        else if (chosen != NULL && chosen == jumpAct)
+            emit markerJumpRequested(hit);
+        else if (chosen != NULL && chosen == unbindAct)
+            emit markerUnfollowRequested(hit);
+        else if (chosen != NULL && followActs.contains(chosen))
+            emit markerFollowRequested(hit, followActs.value(chosen));
         return;
     }
 
@@ -2152,9 +2183,9 @@ void MultiTrackView::mousePressEvent(QMouseEvent *e)
 
             // Generous edge zones so stretching is easy to grab.
             const qreal edge = 10.0;
-            if (end <= key || qAbs(sp.x() - ex) <= edge)
-                m_markerDragMode = 3;                 // resize right (or extend a point)
-            else if (qAbs(sp.x() - sx) <= edge)
+            if (end > key && qAbs(sp.x() - ex) <= edge)
+                m_markerDragMode = 3;                 // resize right
+            else if (end > key && qAbs(sp.x() - sx) <= edge)
                 m_markerDragMode = 2;                 // resize left
             else
                 m_markerDragMode = 1;                 // move
@@ -2165,6 +2196,8 @@ void MultiTrackView::mousePressEvent(QMouseEvent *e)
             m_dragLabel = m.label;
             m_dragColor = m.color;
             m_markerGrabDx = sp.x() - sx;
+            if (m_markerDragMode == 1)
+                viewport()->setCursor(Qt::ClosedHandCursor);
             viewport()->update();
             e->accept();
             return;
@@ -2224,12 +2257,14 @@ void MultiTrackView::mouseMoveEvent(QMouseEvent *e)
             quint32 dur = (m_dragEnd > m_dragStart) ? m_dragEnd - m_dragStart : 0;
             qreal startX = sp.x() - m_markerGrabDx;
             quint32 ns = (startX > TRACK_WIDTH) ? getTimeFromPosition(startX) : 0;
+            ns = snapMarkerTime(ns);
             m_dragStart = ns;
             m_dragEnd = ns + dur;
         }
         else if (m_markerDragMode == 2) // resize left edge
         {
             quint32 t = (sp.x() > TRACK_WIDTH) ? getTimeFromPosition(sp.x()) : 0;
+            t = snapMarkerTime(t);
             if (t + minLen > m_dragEnd)
                 t = (m_dragEnd > minLen) ? m_dragEnd - minLen : 0;
             m_dragStart = t;
@@ -2237,6 +2272,7 @@ void MultiTrackView::mouseMoveEvent(QMouseEvent *e)
         else // resize right edge
         {
             quint32 t = (sp.x() > TRACK_WIDTH) ? getTimeFromPosition(sp.x()) : 0;
+            t = snapMarkerTime(t);
             if (t < m_dragStart + minLen)
                 t = m_dragStart + minLen;
             m_dragEnd = t;
@@ -2245,6 +2281,30 @@ void MultiTrackView::mouseMoveEvent(QMouseEvent *e)
         viewport()->update();
         e->accept();
         return;
+    }
+
+    // A marker in the lane: a hand over its body (drag to move), a resize
+    // arrow on its edges.
+    if (m_editable && m_rubberActive == false && m_endDrag == false)
+    {
+        const QPointF mp = mapToScene(e->pos());
+        const Qt::CursorShape want = markerCursorAt(mp);
+        if (want != Qt::ArrowCursor)
+        {
+            m_markerHoverCursor = true;
+            viewport()->setCursor(want);
+            setToolTip(want == Qt::OpenHandCursor
+                ? tr("Drag to move this marker, double-click to rename it")
+                : tr("Drag to change this marker's length"));
+            QGraphicsView::mouseMoveEvent(e);
+            return;
+        }
+        if (m_markerHoverCursor)
+        {
+            viewport()->unsetCursor();
+            setToolTip(QString());
+        }
+        m_markerHoverCursor = false;
     }
 
     // Hover feedback over the end handle so it's discoverable as draggable —
@@ -2336,9 +2396,17 @@ void MultiTrackView::mouseReleaseEvent(QMouseEvent * e)
     if (m_markerDragMode != 0)
     {
         m_markerDragMode = 0;
-        emit markerMovedRequested(m_markerOrigStart, m_dragStart, m_dragEnd,
-                                  m_dragLabel, m_dragColor);
+        viewport()->unsetCursor();
+        m_markerHoverCursor = false;
+        // A plain click on a marker (it never moved) is not an edit: no
+        // undo step, no "modified".
+        const ShowMarker was = m_markers.value(m_markerOrigStart);
+        if (m_markers.contains(m_markerOrigStart) == false
+            || m_dragStart != m_markerOrigStart || m_dragEnd != was.end)
+            emit markerMovedRequested(m_markerOrigStart, m_dragStart, m_dragEnd,
+                                      m_dragLabel, m_dragColor);
         m_markerOrigStart = UINT_MAX;
+        viewport()->update();
         QGraphicsView::mouseReleaseEvent(e);
         return;
     }
@@ -2367,19 +2435,42 @@ void MultiTrackView::mouseReleaseEvent(QMouseEvent * e)
 void MultiTrackView::mouseDoubleClickEvent(QMouseEvent *e)
 {
     QPointF sp = mapToScene(e->pos());
-    // Double-click a marker in the lane => the playhead to it (rename is in
-    // its right-click menu).
+    // Double-click a marker in the lane => rename it in place (the playhead
+    // to it is in its right-click menu: Go to Marker).
     if (sp.x() >= TRACK_WIDTH && sp.y() >= HEADER_HEIGHT && sp.y() < TRACKS_TOP)
     {
         quint32 key = markerAt(sp.x());
         if (key != UINT_MAX)
         {
-            emit markerJumpRequested(key);
+            if (m_editable)
+                startMarkerEdit(key);
             e->accept();
             return;
         }
     }
     QGraphicsView::mouseDoubleClickEvent(e);
+}
+
+namespace {
+/** A marker's in-place name: Esc leaves the name as it was */
+class MarkerNameEdit : public QLineEdit
+{
+public:
+    using QLineEdit::QLineEdit;
+    bool cancelled = false;
+protected:
+    void keyPressEvent(QKeyEvent *e) override
+    {
+        if (e->key() == Qt::Key_Escape)
+        {
+            cancelled = true;
+            e->accept();
+            emit editingFinished();
+            return;
+        }
+        QLineEdit::keyPressEvent(e);
+    }
+};
 }
 
 void MultiTrackView::startMarkerEdit(quint32 key)
@@ -2388,7 +2479,8 @@ void MultiTrackView::startMarkerEdit(quint32 key)
         return;
 
     m_markerEditKey = key;
-    QLineEdit *edit = new QLineEdit(m_markers.value(key).label);
+    MarkerNameEdit *edit = new MarkerNameEdit(m_markers.value(key).label);
+    edit->setObjectName("markerNameEdit");
     edit->selectAll();
     m_markerEditProxy = m_scene->addWidget(edit);
     m_markerEditProxy->setZValue(1500);
@@ -2403,10 +2495,21 @@ void MultiTrackView::slotMarkerEditCommitted()
 {
     if (m_markerEditProxy == NULL)
         return;
+    MarkerNameEdit *edit = static_cast<MarkerNameEdit *>(m_markerEditProxy->widget());
+    finishMarkerEdit(edit != NULL && edit->cancelled == false);
+}
+
+void MultiTrackView::finishMarkerEdit(bool commit)
+{
+    if (m_markerEditProxy == NULL)
+        return;
 
     QLineEdit *edit = qobject_cast<QLineEdit *>(m_markerEditProxy->widget());
-    if (edit != NULL)
-        emit markerRelabelRequested(m_markerEditKey, edit->text().trimmed());
+    const quint32 key = m_markerEditKey;
+    // An empty name would delete the marker: that is the menu's job.
+    const QString text = edit != NULL ? edit->text().trimmed() : QString();
+    const bool changed = commit && text.isEmpty() == false
+        && m_markers.contains(key) && text != m_markers.value(key).label;
 
     // Tear down (guard against editingFinished firing twice).
     QGraphicsProxyWidget *proxy = m_markerEditProxy;
@@ -2415,6 +2518,53 @@ void MultiTrackView::slotMarkerEditCommitted()
     m_scene->removeItem(proxy);
     proxy->deleteLater();
     viewport()->update();
+    setFocus();
+
+    if (changed)
+        emit markerRelabelRequested(key, text);
+}
+
+quint32 MultiTrackView::snapMarkerTime(quint32 ms) const
+{
+    if (m_snapToGrid == false || m_header == NULL || snapBypassed())
+        return ms;
+    return snapToDivision(ms);
+}
+
+Qt::CursorShape MultiTrackView::markerCursorAt(const QPointF &sp) const
+{
+    if (sp.x() < TRACK_WIDTH || sp.y() < HEADER_HEIGHT || sp.y() >= TRACKS_TOP)
+        return Qt::ArrowCursor;
+    // The show's end handle wins where it overlaps (as on a press)
+    if (qAbs(sp.x() - getPositionFromTime(effectiveEndMs())) <= 21.0)
+        return Qt::ArrowCursor;
+    const quint32 key = markerAt(sp.x());
+    if (key == UINT_MAX)
+        return Qt::ArrowCursor;
+    const quint32 end = m_markers.value(key).end;
+    const qreal edge = 10.0;
+    if (end > key && (qAbs(sp.x() - getPositionFromTime(end)) <= edge
+                      || qAbs(sp.x() - getPositionFromTime(key)) <= edge))
+        return Qt::SizeHorCursor;
+    return Qt::OpenHandCursor;
+}
+
+QList<QPair<quint32, QString> > MultiTrackView::followableCues() const
+{
+    QList<ShowItem *> items = m_items;
+    std::sort(items.begin(), items.end(), [](const ShowItem *a, const ShowItem *b)
+              { return a->getStartTime() < b->getStartTime(); });
+    QList<QPair<quint32, QString> > out;
+    QSet<quint32> seen;
+    for (ShowItem *it : items)
+    {
+        const quint32 id = it->functionID();
+        if (id == Function::invalidId() || seen.contains(id))
+            continue;
+        seen.insert(id);
+        out.append(qMakePair(id, it->functionName()));
+    }
+    return out;
 }
 
 void MultiTrackView::wheelEvent(QWheelEvent *event)

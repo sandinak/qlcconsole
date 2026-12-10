@@ -49,6 +49,7 @@ private slots:
     /** Stop Here: on a marker, kept across a relabel, saved and loaded
      *  (an older show loads with none) */
     void stopHereMarkers();
+    void markersFollowACue();
 
 private:
     Doc *m_doc;

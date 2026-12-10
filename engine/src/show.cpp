@@ -50,6 +50,8 @@
 #define KXMLQLCShowMarkerColor  QStringLiteral("Color")
 #define KXMLQLCShowMarkerCueList QStringLiteral("CueList")
 #define KXMLQLCShowMarkerStopHere QStringLiteral("StopHere")
+#define KXMLQLCShowMarkerFollow QStringLiteral("FollowCue")
+#define KXMLQLCShowMarkerFollowOffset QStringLiteral("FollowOffset")
 
 /*****************************************************************************
  * Initialization
@@ -569,6 +571,13 @@ bool Show::saveXML(QXmlStreamWriter *doc) const
                                 QString::number(mit.value().cueListId));
         if (mit.value().stopHere)
             doc->writeAttribute(KXMLQLCShowMarkerStopHere, KXMLQLCTrue);
+        if (mit.value().followFunction != Function::invalidId())
+        {
+            doc->writeAttribute(KXMLQLCShowMarkerFollow,
+                                QString::number(mit.value().followFunction));
+            doc->writeAttribute(KXMLQLCShowMarkerFollowOffset,
+                                QString::number(mit.value().followOffset));
+        }
         doc->writeCharacters(mit.value().label);
         doc->writeEndElement();
     }
@@ -636,9 +645,21 @@ bool Show::loadXML(QXmlStreamReader &root)
             if (a.hasAttribute(KXMLQLCShowMarkerCueList))
                 cue = a.value(KXMLQLCShowMarkerCueList).toString().toUInt();
             const bool stop = a.value(KXMLQLCShowMarkerStopHere).toString() == KXMLQLCTrue;
+            quint32 follow = Function::invalidId();
+            qint64 followOffset = 0;
+            if (a.hasAttribute(KXMLQLCShowMarkerFollow))
+            {
+                follow = a.value(KXMLQLCShowMarkerFollow).toString().toUInt();
+                followOffset = a.value(KXMLQLCShowMarkerFollowOffset).toString().toLongLong();
+            }
             QString label = root.readElementText();
             if (label.isEmpty() == false)
-                m_markers.insert(start, ShowMarker(end < start ? start : end, label, color, cue, stop));
+            {
+                ShowMarker m(end < start ? start : end, label, color, cue, stop);
+                m.followFunction = follow;
+                m.followOffset = followOffset;
+                m_markers.insert(start, m);
+            }
             refreshStopHere();
         }
         else if (root.name() == KXMLQLCTrack)
@@ -838,8 +859,110 @@ void Show::setMarker(quint32 start, quint32 end, const QString &label, const QCo
     const bool had = m_markers.contains(start);
     const quint32 cue = had ? m_markers.value(start).cueListId : Function::invalidId();
     const bool stop = had && m_markers.value(start).stopHere;
-    m_markers.insert(start, ShowMarker(end < start ? start : end, label, color, cue, stop));
+    ShowMarker m(end < start ? start : end, label, color, cue, stop);
+    if (had)
+    {
+        m.followFunction = m_markers.value(start).followFunction;
+        m.followOffset = m_markers.value(start).followOffset;
+    }
+    m_markers.insert(start, m);
     refreshStopHere();
+}
+
+void Show::setMarkerData(quint32 start, const ShowMarker &marker)
+{
+    if (marker.label.isEmpty())
+        m_markers.remove(start);
+    else
+    {
+        ShowMarker m = marker;
+        if (m.end < start)
+            m.end = start;
+        m_markers.insert(start, m);
+    }
+    refreshStopHere();
+}
+
+bool Show::firstClipStart(quint32 functionId, quint32 *start) const
+{
+    bool found = false;
+    quint32 best = 0;
+    foreach (Track *track, tracks())
+    {
+        foreach (ShowFunction *sf, track->showFunctions())
+        {
+            if (sf->functionID() == functionId && (found == false || sf->startTime() < best))
+            {
+                best = sf->startTime();
+                found = true;
+            }
+        }
+    }
+    if (found && start != nullptr)
+        *start = best;
+    return found;
+}
+
+bool Show::setMarkerFollow(quint32 start, quint32 functionId)
+{
+    quint32 clip = 0;
+    if (m_markers.contains(start) == false || firstClipStart(functionId, &clip) == false)
+        return false;
+    m_markers[start].followFunction = functionId;
+    m_markers[start].followOffset = qint64(start) - qint64(clip);
+    return true;
+}
+
+void Show::clearMarkerFollow(quint32 start)
+{
+    if (m_markers.contains(start))
+        m_markers[start].followFunction = Function::invalidId();
+}
+
+int Show::syncFollowedMarkers(QStringList *unbound)
+{
+    int changed = 0;
+    QList<ShowMarker> moved;
+    QList<quint32> movedFrom;
+    QList<quint32> movedTo;
+    for (auto it = m_markers.begin(); it != m_markers.end(); ++it)
+    {
+        if (it.value().followFunction == Function::invalidId())
+            continue;
+        quint32 clip = 0;
+        if (firstClipStart(it.value().followFunction, &clip) == false)
+        {
+            // The cue is gone: the marker stays at its last time, free.
+            it.value().followFunction = Function::invalidId();
+            if (unbound != nullptr)
+                unbound->append(it.value().label);
+            changed++;
+            continue;
+        }
+        const qint64 t = qMax<qint64>(0, qint64(clip) + it.value().followOffset);
+        if (quint32(t) != it.key())
+        {
+            moved << it.value();
+            movedFrom << it.key();
+            movedTo << quint32(t);
+        }
+    }
+    for (int i = 0; i < movedFrom.count(); ++i)
+        m_markers.remove(movedFrom.at(i));
+    for (int i = 0; i < movedFrom.count(); ++i)
+    {
+        ShowMarker m = moved.at(i);
+        const quint32 len = m.end - movedFrom.at(i);
+        quint32 to = movedTo.at(i);
+        while (m_markers.contains(to))   // never on top of another marker
+            to++;
+        m.end = to + len;
+        m_markers.insert(to, m);
+        changed++;
+    }
+    if (changed > 0)
+        refreshStopHere();
+    return changed;
 }
 
 void Show::setMarkerStopHere(quint32 start, bool on)
