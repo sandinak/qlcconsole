@@ -37,6 +37,7 @@
 #include "mastertimer.h"
 
 #include <QJSValueIterator>
+#include <algorithm>
 #include <QVarLengthArray>
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -459,7 +460,11 @@ void EffectInstance::runTick()
         bool ok = false;
         const double rate = paramValue(m_script.cycleParam(), &ok);
         if (ok && rate > 0.0)
+        {
             m_cycleEnd = runs.runs / rate;
+            m_cycleRate = rate;
+            m_cycleRuns = runs.runs;
+        }
     }
     m_runLenMs = m_cycleEnd >= 0.0 ? 0
                : (!runs.loops() || m_script.isOneShot()) ? resolvedDurationMs() : 0;
@@ -477,6 +482,26 @@ void EffectInstance::runTick()
 
     QJSValue fixtures = buildFixturesArray(cells, gridCols, gridRows);
     QJSValue inputs   = buildInputsObject();
+    /* Whole cycles with the host's spread: each head waits its spread at
+       the floor, then plays its cycles floor to floor and holds there
+       (phaseFull = _time × rate + phase is then the run's start plus the
+       head's own cycles so far). Only while such a run plays. */
+    if (m_delayCycles >= 0.0)
+    {
+        const double c = m_delayCycles;
+        for (int i = 0; i < m_cellObjects.size() && i < m_cellPhase.size(); ++i)
+            if (!m_cellObjects.at(i).isUndefined())
+                m_cellObjects[i].setProperty("phase",
+                    qBound(0.0, c - m_cellPhase.at(i), double(m_cycleRuns)) - c);
+        m_phaseDelayed = true;
+    }
+    else if (m_phaseDelayed)
+    {
+        for (int i = 0; i < m_cellObjects.size() && i < m_cellPhase.size(); ++i)
+            if (!m_cellObjects.at(i).isUndefined())
+                m_cellObjects[i].setProperty("phase", m_cellPhase.at(i));
+        m_phaseDelayed = false;
+    }
     QJSValue palettes = buildPalettesObject();
     QJSValue params   = buildParamsObject();
     QJSValue data     = buildDataChannelsObject();
@@ -1693,6 +1718,8 @@ QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCe
             const QVector<double> ph = SpreadLayer::phases(pts, spread, &centre);
             m_spreadCentre = centre;
             m_spreadHadCentre = hasCentre;
+            m_cellPhase = ph;
+            m_cellPhaseMax = ph.isEmpty() ? 0.0 : *std::max_element(ph.constBegin(), ph.constEnd());
             for (int i = 0; i < m_cellObjects.size() && i < ph.size(); ++i)
                 if (!m_cellObjects.at(i).isUndefined())
                     m_cellObjects[i].setProperty("phase", ph.at(i));
@@ -2332,17 +2359,28 @@ QJSValue EffectInstance::buildInputsObject() const
     m_ownMs += double(now - m_ownLastMs) * ownRate;
     m_ownLastMs = now;
     double time = onMaster ? pos : m_ownMs / 1000.0;
+    // The host's spread is on: read fixture.phase, not the script's own.
+    QLCPalette *spreadPal = m_doc->palette(m_effectPaletteId);
+    const SpreadLayer::Settings spreadNow = spreadSettings(spreadPal);
+    m_delayCycles = -1.0;
     if (m_cycleEnd >= 0.0)
     {
         // Whole cycles (runTick): counted from where it started, and the
-        // tick that reaches the end plays the wave exactly there.
+        // tick that reaches the end plays the wave exactly there. With the
+        // host's spread each head starts its spread later (a delay, so it
+        // plays whole cycles too): the run ends when the last one is done.
+        const bool delayed = spreadNow.isActive() && m_script.takesHostSpread()
+                             && m_cellPhaseMax > 0.0 && m_cycleRate > 0.0;
+        const double end = delayed ? m_cycleEnd + m_cellPhaseMax / m_cycleRate : m_cycleEnd;
         if (m_cycleStart < 0.0)
             m_cycleStart = onMaster ? pos : 0.0;
-        if (time - m_cycleStart >= m_cycleEnd)
+        if (time - m_cycleStart >= end)
         {
-            time = m_cycleStart + m_cycleEnd;
+            time = m_cycleStart + end;
             m_cycleDone = true;
         }
+        if (delayed)
+            m_delayCycles = (time - m_cycleStart) * m_cycleRate;
     }
     obj.setProperty("_time",      time);
     obj.setProperty("_bpm",       bpm);
@@ -2350,9 +2388,6 @@ QJSValue EffectInstance::buildInputsObject() const
     obj.setProperty("_beatCount", int(std::floor(pos) - m_startBeat));
     obj.setProperty("_beatPos",   pos);
 
-    // The host's spread is on: read fixture.phase, not the script's own.
-    QLCPalette *spreadPal = m_doc->palette(m_effectPaletteId);
-    const SpreadLayer::Settings spreadNow = spreadSettings(spreadPal);
     // How far in it is (its fade in / out): an effect whose output means
     // nothing part way (a spin speed) eases itself by it.
     obj.setProperty("_fade", double(m_depthFade ? depth() : m_envelope));

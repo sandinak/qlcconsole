@@ -18,6 +18,7 @@
 */
 
 #include <QJsonDocument>
+#include <cmath>
 #include <QJSEngine>
 #include <QtTest>
 #include <QDir>
@@ -30,6 +31,7 @@
 #include "stagetarget.h"
 #include "fixturegroup.h"
 #include "effectscript.h"
+#include "effectruns.h"
 #include "spreadlayer.h"
 #include "qlcpalette.h"
 #include "fixture.h"
@@ -315,6 +317,121 @@ void SpreadLayer_Test::theHostSpreadReachesTheScript()
     QCOMPARE(inst.buildInputsObject().property("_spread").toBool(), true);
     pal->setEffectParamValue(SpreadLayer::paramName("Direction"), SpreadLayer::Reverse);
     QCOMPARE(phases(), PHASES(0.75, 0.5, 0.25, 0));
+}
+
+void SpreadLayer_Test::aSpreadWaveRunOnceDelaysEachHead_data()
+{
+    QTest::addColumn<int>("runs");
+    QTest::newRow("Once") << 1;
+    QTest::newRow("3 times") << 3;
+    QTest::newRow("Loop") << 0;
+}
+
+/* Four pars under Dimmer Phaser (a sine Breathe, 1 s a cycle), spread 0.25
+   across them: phases 0, 1/16, 2/16, 3/16. Played frame by frame on the
+   instance's own clock (setOffStageClock). The user's show: Once with the
+   spread played each head a cut piece of the wave (it started and ended
+   part way up). */
+void SpreadLayer_Test::aSpreadWaveRunOnceDelaysEachHead()
+{
+    QFETCH(int, runs);
+    Doc doc(this);
+    Scene *scene = new Scene(&doc);
+    QList<quint32> ids;
+    for (int i = 0; i < 4; ++i)
+    {
+        Fixture *fx = new Fixture(&doc);
+        fx->setName(QString("Par %1").arg(i + 1));
+        fx->setChannels(1);
+        fx->setAddress(quint32(i));
+        QVERIFY(doc.addFixture(fx));
+        scene->addFixture(fx->id());
+        ids << fx->id();
+    }
+    doc.addFunction(scene);
+    QLCPalette *pal = new QLCPalette(QLCPalette::Effect, &doc);
+    pal->setScriptPath(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/dimmer-phaser.js");
+    pal->setEffectParamValue("waveform", 0);
+    pal->setEffectParamValue("rate", 1.0);
+    pal->setEffectParamValue("minDim", 0.0);
+    pal->setEffectParamValue("maxDim", 1.0);
+    pal->setEffectParamValue(EffectRuns::runsKey(), runs);
+    pal->setEffectParamValue(EffectRuns::atEndKey(), 0);         // Hold
+    pal->setEffectParamValue(SpreadLayer::paramName("Amount"), 0.25);
+    QVERIFY(doc.addPalette(pal));
+    scene->addPalette(pal->id());
+
+    EffectInstance inst(&doc, scene->id(), pal->id());
+    QVERIFY(inst.isValid());
+    const double offsets[4] = { 0.0, 1.0 / 16, 2.0 / 16, 3.0 / 16 };
+    const qint64 stepMs = 5;
+    const qint64 totalMs = runs > 0 ? qint64(1000.0 * (runs + offsets[3]) + 0.5) : 3000;
+
+    QVector<QList<int>> seen(4);
+    qint64 doneAt = -1;
+    for (qint64 ms = 0; ms <= totalMs + 300; ms += stepMs)
+    {
+        inst.setOffStageClock(ms);
+        inst.runTick();
+        QVector<int> v(4, 0);
+        for (const EffectInstance::DmxWrite &w : inst.dmxWrites())
+            if (w.addr >= 0 && w.addr < 4)
+                v[w.addr] = w.value;
+        for (int h = 0; h < 4; ++h)
+            seen[h] << v.at(h);
+        if (doneAt < 0 && inst.runDone())
+            doneAt = ms;
+        if (runs == 0)
+        {
+            // Loop: as before, each head offset in phase from the first.
+            for (int h = 0; h < 4; ++h)
+            {
+                const double p = ms / 1000.0 + offsets[h];
+                const int want = qRound(255.0 * (0.5 - 0.5 * std::cos(2 * M_PI * p)));
+                QVERIFY2(qAbs(v.at(h) - want) <= 2,
+                         qPrintable(QString("loop head %1 at %2 ms: %3, want %4").arg(h).arg(ms).arg(v.at(h)).arg(want)));
+            }
+        }
+    }
+    if (runs == 0)
+    {
+        QCOMPARE(doneAt, qint64(-1));
+        return;
+    }
+
+    // The run as a whole ends when the last head has played its cycles.
+    QVERIFY2(doneAt >= totalMs && doneAt < totalMs + stepMs,
+             qPrintable(QString("done at %1 ms, want %2").arg(doneAt).arg(totalMs)));
+    for (int h = 0; h < 4; ++h)
+    {
+        const QList<int> &s = seen.at(h);
+        QString all;
+        for (int x : s)
+            all += QString::number(x) + QLatin1Char(' ');
+        // Starts and ends on its floor, and holds it
+        QVERIFY2(s.first() <= 1, qPrintable(QString("head %1 starts %2: %3").arg(h).arg(s.first()).arg(all)));
+        QVERIFY2(s.last() <= 1, qPrintable(QString("head %1 ends %2: %3").arg(h).arg(s.last()).arg(all)));
+        // Waits its spread at the floor
+        const int waitFrames = int(1000.0 * offsets[h] / stepMs);
+        for (int f = 0; f < waitFrames; ++f)
+            QVERIFY2(s.at(f) <= 1, qPrintable(QString("head %1 frame %2: %3").arg(h).arg(f).arg(all)));
+        // Peaks once a cycle, half a cycle after its start
+        int peaks = 0;
+        bool high = false;
+        for (int x : s)
+        {
+            if (!high && x >= 250)
+            {
+                ++peaks;
+                high = true;
+            }
+            else if (x < 128)
+                high = false;
+        }
+        QVERIFY2(peaks == runs, qPrintable(QString("head %1 peaked %2 times: %3").arg(h).arg(peaks).arg(all)));
+        const int peakFrame = int((1000.0 * offsets[h] + 500.0) / stepMs + 0.5);
+        QVERIFY2(s.at(peakFrame) >= 253, qPrintable(QString("head %1 at its peak: %2").arg(h).arg(s.at(peakFrame))));
+    }
 }
 
 /* What the look editor draws is what the effect gets: each head's phase, and
