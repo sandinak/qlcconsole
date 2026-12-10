@@ -1750,13 +1750,10 @@ QString ConnectionEditor::validate(QString &address, quint32 &portAddress,
         portAddress = m_universe;
         if (txt.isEmpty() == false && UniversePatcher::parsePortAddress(txt, portAddress) == false)
             return UniversePatcher::portAddressError(txt);
-        /* One node port, one universe (UniversePatcher::applyTarget()). */
-        const quint32 owner = m_patcher->universeOnTarget(p->name(), pickedLine(), address,
-                                                          portAddress, m_universe);
-        if (owner != InputOutputMap::invalidUniverse())
-            return tr("Universe %1 already sends to %2 %3.\n\nOne port carries one universe. "
-                      "Move universe %1 first, or pick another port.")
-                .arg(owner + 1).arg(address, UniversePatcher::portAddressText(portAddress));
+        /* Another universe on the same node port is a warning in the list
+           (ConnectionsTree::outputLegCells), never a refusal: two
+           universes patched the wrong way round are swapped in two edits,
+           the first one leaving the clash until the second. */
     }
     if (kind == KindSacn && m_sacnMulticast->isChecked() == false
             && m_sacnIP->text().trimmed().isEmpty())

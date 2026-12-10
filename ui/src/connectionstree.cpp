@@ -6353,6 +6353,41 @@ QList<ConnectionsTree::OutputLegCells> ConnectionsTree::outputLegCells(Universe 
     bool anyUnicast = false;
     foreach (const OutputLegCells &l, legs)
         anyUnicast = anyUnicast || l.unicast;
+    /* Another universe sending the same universe to the same node: said on
+       both, never refused (a swap is two edits); the one that is edited
+       last clears it. */
+    if (InputOutputMap *iomap = m_doc->inputOutputMap())
+        for (int n = 0; n < legs.count(); n++)
+        {
+            if (legs.at(n).unicast == false || legs.at(n).pick == ConnectionEditor::PickRecord)
+                continue;
+            OutputPatch *mine = u->outputPatch(legs.at(n).index);
+            if (mine == NULL)
+                continue;
+            const QMap<QString, QVariant> mp = mine->getPluginParameters();
+            const QString ip = mp.value(QStringLiteral("outputIP")).toString();
+            const quint32 pa = mp.value(QStringLiteral("outputUni"), u->id()).toUInt();
+            for (quint32 v = 0; v < iomap->universesCount(); v++)
+            {
+                Universe *ou = v == u->id() ? NULL : iomap->universe(v);
+                for (int k = 0; ou != NULL && k < ou->outputPatchesCount(); k++)
+                {
+                    OutputPatch *op = ou->outputPatch(k);
+                    if (op == NULL || op->pluginName() != mine->pluginName())
+                        continue;
+                    const QMap<QString, QVariant> pp = op->getPluginParameters();
+                    if (pp.value(QStringLiteral("outputIP")).toString() == ip
+                            && pp.value(QStringLiteral("outputUni"), v).toUInt() == pa)
+                    {
+                        legs[n].warnings << tr("Universe %1 also sends to %2 %3: the node gets both. "
+                                               "Change one of them (swapping two universes takes "
+                                               "two edits; this clears after the second).")
+                                                .arg(v + 1).arg(ip, portAddressText(pa));
+                        break;
+                    }
+                }
+            }
+        }
     for (int n = 0; n < legs.count(); n++)
     {
         for (int m = 0; m < n; m++)

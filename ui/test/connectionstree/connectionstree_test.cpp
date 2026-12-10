@@ -5778,31 +5778,47 @@ void ConnectionsTree_Test::connectionEditorPatchesAUsbWidget()
     QVERIFY(plain.m_configureButton->isVisibleTo(&plain) == false);
 }
 
+/* 060: a node port another universe sends to is a warning in the list, not a
+   refusal: two universes patched backwards are swapped in two edits. */
 void ConnectionsTree_Test::connectionEditorRefusesATakenPortAndChangesNothing()
 {
     IOPluginStub *stub = fourPortNode(m_doc);
     stub->m_nameOverride = "ArtNet";
     InputOutputMap *iom = m_doc->inputOutputMap();
+    auto setTo = [&](quint32 uni, const QString &ip, int port) {
+        iom->universe(uni)->outputPatch(0)->setPluginParameter("outputIP", ip);
+        iom->universe(uni)->outputPatch(0)->setPluginParameter("outputUni", port);
+    };
     QVERIFY(iom->setOutputPatch(0, stub->name(), "", 0, false, 0));
-    iom->universe(0)->outputPatch(0)->setPluginParameter("outputIP", "172.18.2.50");
-    iom->universe(0)->outputPatch(0)->setPluginParameter("outputUni", 0);
-    QVERIFY(iom->setOutputPatch(1, stub->name(), "", 2, false, 0));
+    QVERIFY(iom->setOutputPatch(1, stub->name(), "", 0, false, 0));
+    setTo(0, "172.18.2.62", 1);     // backwards: U1 should go to .61
+    setTo(1, "172.18.2.61", 1);
 
-    ConnectionEditor ed(m_doc, 1);
-    QCOMPARE(ed.m_interfaceCombo->currentIndex(), 2);
-    ed.m_interfaceCombo->setCurrentIndex(0);
-    // Port 1 is universe 1's: listed after the free ones, saying whose.
-    int taken = -1;
-    for (int i = 0; i < ed.m_targetCombo->count(); i++)
-        if (ed.m_targetCombo->itemText(i).contains("used by"))
-            taken = i;
-    QVERIFY(taken > 0);
-    ed.m_targetCombo->setCurrentIndex(taken);
-    QVERIFY(ed.apply() == false);
-    QVERIFY2(ed.error().contains("already sends"), qPrintable(ed.error()));
-    // Universe 2 is still on interface 3, untargeted.
-    QCOMPARE(iom->universe(1)->outputPatch(0)->output(), quint32(2));
-    QVERIFY(iom->universe(1)->outputPatch(0)->getPluginParameters().contains("outputIP") == false);
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    auto warnings = [&](quint32 uni) {
+        QString all;
+        foreach (const ConnectionsTree::OutputLegCells &l, tree.outputLegCells(iom->universe(uni)))
+            all += l.warnings.join(" ");
+        return all;
+    };
+    QVERIFY(warnings(0).isEmpty() && warnings(1).isEmpty());
+
+    ConnectionEditor ed0(m_doc, 0);
+    ed0.m_targetIP->setText("172.18.2.61");
+    ed0.m_targetPort->setText("1");
+    QVERIFY2(ed0.apply(), qPrintable(ed0.error()));          // the clash, between the edits
+    QVERIFY2(warnings(0).contains("Universe 2 also sends"), qPrintable(warnings(0)));
+    QVERIFY2(warnings(1).contains("Universe 1 also sends"), qPrintable(warnings(1)));
+
+    ConnectionEditor ed1(m_doc, 1);
+    ed1.m_targetIP->setText("172.18.2.62");
+    ed1.m_targetPort->setText("1");
+    QVERIFY2(ed1.apply(), qPrintable(ed1.error()));
+    QVERIFY2(warnings(0).isEmpty() && warnings(1).isEmpty(), qPrintable(warnings(0) + warnings(1)));
+    QCOMPARE(iom->universe(0)->outputPatch(0)->getPluginParameters().value("outputIP").toString(), QString("172.18.2.61"));
+    QCOMPARE(iom->universe(1)->outputPatch(0)->getPluginParameters().value("outputIP").toString(), QString("172.18.2.62"));
 }
 
 /****************************************************************************
