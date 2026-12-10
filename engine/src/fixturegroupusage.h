@@ -27,7 +27,7 @@
 #include <QHash>
 #include <functional>
 
-#include "qlcglobal.h"
+#include "qlcengine_export.h"
 
 class Doc;
 
