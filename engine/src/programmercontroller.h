@@ -49,6 +49,7 @@ class ProgrammerFlasher;
 class HighlightEffect;
 class FocusSession;
 class FocusCalls;
+class FixtureGroupUsage;
 class FocusCallCue;
 class RefineSession;
 class BoardCueEdit;
@@ -192,6 +193,9 @@ public:
 
     /** The show's focus calls (saved with it). Never null. */
     FocusCalls *focusCalls() const { return m_focusCalls; }
+    /** Where each fixture group is used in the show (the Fixtures tab's
+     *  Used column), built on first use. Never null. */
+    FixtureGroupUsage *groupUsage();
     /** The venue corrections beside the show file (board Q105). Never null. */
     VenueCorrections *venueCorrections() const { return m_venues; }
     /** A focus-call cue in a playing list: armed, Start begins the calls.
@@ -986,6 +990,7 @@ private:
     /** Focus mode: see focusSession(). */
     FocusSession *m_focusSession = nullptr;
     FocusCalls *m_focusCalls = nullptr;
+    FixtureGroupUsage *m_groupUsage = nullptr;
     FocusCallCue *m_focusCallCue = nullptr;
     ControllerScheme::Feedback m_feedback = ControllerScheme::BothFeedback;
     ControllerScheme::VoiceDetail m_voiceDetail = ControllerScheme::StandardVoice;

@@ -201,6 +201,7 @@ add_library(${module_name} SHARED
     followspotmover.cpp followspotmover.h
     followspotoperator.cpp followspotoperator.h
     focuscalls.cpp focuscalls.h
+    fixturegroupusage.cpp fixturegroupusage.h
     focuscallcue.cpp focuscallcue.h
     venuecorrections.cpp venuecorrections.h
     venuerig.cpp venuerig.h

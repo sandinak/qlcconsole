@@ -26,6 +26,7 @@
 #include <QPersistentModelIndex>
 
 #include "grouphead.h"
+#include "fixturegroupusage.h"
 
 class FixtureGroup;
 class Fixture;
@@ -103,6 +104,15 @@ public:
      *  for it (a fixture can be listed under its universe and in groups),
      *  and the icons of the groups it is in. On Doc::fixtureChanged(). */
     void refreshFixtureName(quint32 id);
+
+    /** The Used column of every group row again, from FixtureGroupUsage
+     *  (GroupUses): in place, no rebuild, no loss of selection. */
+    void refreshGroupUses();
+    /** The Used column's index; -1 without GroupUses */
+    int usesColumn() const { return m_usesColumn; }
+    /** Group row @a groupId's uses as a tooltip: by kind, the first ten
+     *  names, then "and N more"; "Not used anywhere in the show" for none. */
+    static QString usesToolTip(const QList<FixtureGroupUsage::Use> &uses);
 
     /** Every fixture and group row's icon again: what Auto fixtures are
      *  shown as changed (Doc::stageLooksChanged()). */
@@ -238,7 +248,10 @@ public:
         ChannelSelection = 1 << 8,
         ShowPower        = 1 << 9,
         /** A "Behaves as" column (Fixture::Behaviour, board Q351) */
-        BehavesAs        = 1 << 10
+        BehavesAs        = 1 << 10,
+        /** A "Used" column on each fixture group's row: how many places in
+         *  the show use it (FixtureGroupUsage), the places in its tooltip */
+        GroupUses        = 1 << 11
     };
 
     void setFlags(quint32 flags);
@@ -253,8 +266,11 @@ private:
     int m_manufColumn;
     int m_modelColumn;
     int m_behavesColumn = -1;
+    int m_usesColumn = -1;
     /** The Behaves as column of fixture @p fixture's row (BehavesAs) */
     void updateBehavesColumn(QTreeWidgetItem *item, const Fixture *fixture);
+    /** The Used column of group row @a item (GroupUses) */
+    void updateUsesColumn(QTreeWidgetItem *item, quint32 groupId);
     /** The column hidden while every fixture is a light, unparked (UX-23) */
     void updateBehavesColumnShown();
     bool m_showGroups;

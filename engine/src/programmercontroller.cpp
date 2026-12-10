@@ -44,6 +44,7 @@
 #include "boardcueedit.h"
 #include "focussession.h"
 #include "focuscalls.h"
+#include "fixturegroupusage.h"
 #include "focuscallcue.h"
 #include "gamepadrole.h"
 
@@ -1983,6 +1984,13 @@ void ProgrammerController::setPadTriggers(const PadTriggers::State &state, bool 
             sendPadFeedback(p);
     }
     emit padTriggersChanged();
+}
+
+FixtureGroupUsage *ProgrammerController::groupUsage()
+{
+    if (m_groupUsage == nullptr)
+        m_groupUsage = new FixtureGroupUsage(m_doc);
+    return m_groupUsage;
 }
 
 ProgrammerController::~ProgrammerController()
