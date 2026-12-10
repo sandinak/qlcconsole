@@ -40,6 +40,7 @@
 #include "monitorlayerspanel.h"
 #include "showtreecontroller.h"
 #include <QLabel>
+#include <QDialog>
 #include <QPushButton>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>

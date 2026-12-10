@@ -7164,7 +7164,7 @@ QWidget *ShowTreeView::effectRowControl(const EffectRows::Row &r, quint32 cueId,
         QList<const StageTarget *> targets;
         if (const MonitorProperties *mp = m_doc->monitorProperties())
             for (const StageTarget *t : mp->stageTargets())
-                if (!t->name().isEmpty())
+                if (!t->name().isEmpty() && (mp->targetOnStage(t) || t->id() == r.targetId))
                     targets << t;
         std::sort(targets.begin(), targets.end(), [](const StageTarget *a, const StageTarget *b) {
             return a->name().compare(b->name(), Qt::CaseInsensitive) < 0;
@@ -12239,6 +12239,7 @@ QString ShowTreeView::targetSignature() const
         for (const StageTarget *t : mp->stageTargets())
             sig += QString::number(t->id()) + QLatin1Char('|') + t->name() + QLatin1Char('|')
                    + QString::number(int(t->kind())) + QLatin1Char('|') + QString::number(t->isLine() ? 1 : 0)
+                   + QLatin1Char('|') + QString::number(mp->targetOnStage(t) ? 1 : 0)
                    + QLatin1Char('\n');
     return sig;
 }
@@ -12450,6 +12451,8 @@ void ShowTreeView::reloadLibrary()
     {
         const MonitorProperties *mp = m_doc->monitorProperties();
         QList<StageTarget *> tl = mp == nullptr ? QList<StageTarget *>() : mp->stageTargets();
+        // Not who the blocking in edit has off stage: nothing to aim at there.
+        tl.removeIf([mp](const StageTarget *t) { return !mp->targetOnStage(t); });
         std::sort(tl.begin(), tl.end(), [](const StageTarget *a, const StageTarget *b) {
             return a->name().compare(b->name(), Qt::CaseInsensitive) < 0;
         });
