@@ -34,6 +34,17 @@ private slots:
     void candleStatesDrawDifferently();
     /** The rig view draws a held staff, and nothing when it is off stage. */
     void drawnInTheRigView();
+    /** Not on Stage / Back on Stage in the blocking shown: one undo step,
+     *  the item gone from the plot and ghosted in the list. */
+    void rightClickPutsAPersonOffStage();
+    /** In Default the menu says so and offers Move in Blocking / Not on
+     *  Stage in; Move in switches the plot to the set and selects it. */
+    void defaultMenuReachesABlocking();
+    /** Edit Target says it edits Default, names the cue's blocking, and the
+     *  button switches the plot to it. */
+    void editTargetPointsToTheBlocking();
+    /** QLC_SHOT_DIR: the announcer on stage in Default, gone in 1.1.2. */
+    void offStageShots();
     /** QLC_HELDPROPS_SHOTS=dir: before/after pictures at three sizes. */
     void shots();
 };
