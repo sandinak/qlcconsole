@@ -4540,7 +4540,9 @@ void ControlMap_Test::subGoFiresTheCuesHits()
     // GO on: the hits Sub GO left on end with their cue.
     send(kNote, 127); send(kNote, 0); tick(6);
     QCOMPARE(st->runningCue(listId), cues.at(2));
-    QTRY_VERIFY(!on(two));
+    for (int i = 0; i < 20 && on(two); ++i)
+        tick(1);
+    QVERIFY2(!on(two), "a hit Sub GO left on outlived its cue");
     m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
     tick(3);
     m_doc->setMode(Doc::Design);
