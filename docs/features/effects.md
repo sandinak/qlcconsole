@@ -173,7 +173,12 @@ peaks and comes back down, and it ends on its floor rather than wherever
 a time cut it off. Its **Length** is one cycle, in seconds. Type **5.5**
 for a five-and-a-half-second breath. The Length sets the wave's rate
 (1 ÷ length), so the rate setting above moves with it, and moving the
-rate changes the Length. N times plays that many cycles. Setting Runs
+rate changes the Length. N times plays that many cycles. With a **Spread**, Once and N times still
+play whole cycles on every head: the spread becomes each head's start
+delay (a head with a quarter-cycle spread waits a quarter of a cycle on
+its floor, then breathes), and the run ends when the last head finishes,
+then holds its floor or releases. Looping, the spread stays an offset in
+the wave. Setting Runs
 while it plays starts the run again, so you see the change at once.
 
 A **Toggle** button on a hit that carries a Once or N times effect plays
