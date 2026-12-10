@@ -181,6 +181,7 @@ protected:
     /** Looks for WLEDs on the network again as the tab opens. */
     void showEvent(QShowEvent *event) override;
 
+public:
     /** A small list of where group @a groupId is used (a double-click on
      *  its Used count). Reading only: the places live in other tabs. */
     void showGroupUses(quint32 groupId);

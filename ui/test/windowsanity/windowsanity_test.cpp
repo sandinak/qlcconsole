@@ -96,6 +96,8 @@
 #include "cuecallsdialog.h"
 #include "crewcalls.h"
 #include "showtreecontroller.h"
+#include "fixturemanager.h"
+#include "fixturegroup.h"
 
 #include "windowsanity_test.h"
 
@@ -320,6 +322,23 @@ QList<Row> windows()
                 [](App *a) { a->slotFunctionLiveEdit(); }, RemembersPlace)
          << row("app.cpp#Tabs & Features", QStringLiteral("Tabs and Features"),
                 [](App *a) { a->slotChooseTabs(); })
+         << row("fixturemanager.cpp#Where a group is used", QStringLiteral("Where a group is used"), [](App *a) {
+                // The Fixtures tab's Used count, double-clicked: the list opens over the app.
+                FixtureGroup *g = a->doc()->fixtureGroups().isEmpty() ? nullptr : a->doc()->fixtureGroups().first();
+                if (g == nullptr)
+                {
+                    g = new FixtureGroup(a->doc());
+                    g->setName(QStringLiteral("Front wash"));
+                    a->doc()->addFixtureGroup(g);
+                }
+                if (FixtureManager *open = FixtureManager::instance())
+                {
+                    open->showGroupUses(g->id());
+                    return;
+                }
+                FixtureManager fm(a, a->doc());
+                fm.showGroupUses(g->id());
+            })
          << row("DefinitionUpdatesDialog", QStringLiteral("Definition Updates"),
                 [](App *a) { QVERIFY(trigger(a->menuBar(), QStringLiteral("Definition Updates…"))); })
          << row("PreshowCheck", QStringLiteral("Preshow check"),
