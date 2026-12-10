@@ -18,6 +18,8 @@
 
 #include <QTimer>
 #include <cmath>
+#include <QInputDialog>
+#include <QMenu>
 
 #include "monitorgraphicsview.h"
 #include "monitorproperties.h"
@@ -132,12 +134,123 @@ bool MonitorGraphicsView::dropHandProp(TargetItem *item, const QList<TargetItem 
     return true;
 }
 
+bool MonitorGraphicsView::setTargetsOffStage(const QList<quint32> &ids, quint32 set, bool off)
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    if (props == nullptr || set == MonitorProperties::defaultBlocking() || !props->hasBlockingSet(set))
+        return false;
+    UndoEntry e;
+    e.type = UndoEntry::TargetBlock;
+    e.blockingSet = set;
+    for (quint32 id : ids)
+    {
+        StageTarget *t = props->stageTarget(id);
+        if (t == nullptr)
+            continue;
+        const StageTarget::Blocked before = t->blocked(set);
+        props->setTargetOffStage(t, set, off);
+        if (t->blocked(set).hold != before.hold)
+            e.targetBlocked.insert(id, before);
+    }
+    if (e.targetBlocked.isEmpty())
+        return false;
+    pushUndo(e);                        // one step, however many were picked
+    m_doc->setModified();
+    props->notifyStageTargetsChanged();
+    updateTargets();
+    return true;
+}
+
+void MonitorGraphicsView::moveTargetInBlocking(quint32 id, quint32 set)
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    BlockingView *bv = BlockingView::of(m_doc);
+    if (props == nullptr || bv == nullptr || !props->hasBlockingSet(set))
+        return;
+    bv->setPick(set);                   // the plot now edits that set: a drag moves it there
+    updateTargets();
+    if (m_scene != nullptr)
+        m_scene->clearSelection();
+    if (TargetItem *ti = m_targetItems.value(id, nullptr))
+        ti->setSelected(true);
+}
+
+void MonitorGraphicsView::addOffStageItems(ContextMenu &cm, const QList<quint32> &targets)
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    BlockingView *bv = BlockingView::of(m_doc);
+    if (props == nullptr || bv == nullptr || targets.isEmpty())
+        return;
+    QList<quint32> ids;                 // a hand prop has its own Held By menu
+    for (quint32 id : targets)
+        if (const StageTarget *t = props->stageTarget(id); t != nullptr && !StageTarget::isHandPropKind(t->kind()))
+            ids << id;
+    if (ids.isEmpty())
+        return;
+    const quint32 set = bv->blocking();
+    const quint32 first = ids.first();
+    QAction *now = cm.add(ContextMenu::Kind, tr("Blocking: %1").arg(bv->blockingName()), []() {},
+                          QStringLiteral("ctxBlockingNow"));
+    now->setEnabled(false);
+    now->setToolTip(set == 0 ? tr("The plot shows Default: where every target stands unless a blocking moves it.")
+                             : tr("The plot shows %1: a drag moves a target in this blocking only.")
+                                   .arg(bv->blockingName()));
+    const QList<MonitorProperties::BlockingSet> sets = props->blockingSets();
+    if (set != MonitorProperties::defaultBlocking())
+    {
+        const bool anyOn = std::any_of(ids.cbegin(), ids.cend(), [&](quint32 i) {
+            const StageTarget *t = props->stageTarget(i);
+            return t != nullptr && props->targetOnStage(t, set);
+        });
+        if (anyOn)
+            cm.add(ContextMenu::Kind, tr("Not on Stage in %1").arg(bv->blockingName()),
+                   [this, ids, set]() { setTargetsOffStage(ids, set, true); },
+                   QStringLiteral("ctxNotOnStage"));
+        else
+            cm.add(ContextMenu::Kind, tr("Back on Stage"),
+                   [this, ids, set]() { setTargetsOffStage(ids, set, false); },
+                   QStringLiteral("ctxBackOnStage"));
+        return;
+    }
+    /* In Default: reach a blocking without knowing the Blocking button. */
+    QMenu *move = cm.addMenu(ContextMenu::Kind, tr("Move in Blocking"), QStringLiteral("ctxMoveInBlocking"));
+    move->setToolTip(tr("Switch the plot to a blocking and select this target: drag it to place it there."));
+    for (const MonitorProperties::BlockingSet &b : sets)
+    {
+        const quint32 bid = b.id;
+        QAction *a = move->addAction(b.name, this, [this, first, bid]() { moveTargetInBlocking(first, bid); });
+        a->setObjectName(QStringLiteral("ctxMoveIn%1").arg(bid));
+    }
+    if (!sets.isEmpty())
+        move->addSeparator();
+    QAction *fresh = move->addAction(tr("New Blocking\u2026"), this, [this, first]() {
+        bool ok = false;
+        const QString name = QInputDialog::getText(this, tr("New Blocking"), tr("Name:"),
+                                                   QLineEdit::Normal, QString(), &ok).trimmed();
+        if (ok && !name.isEmpty())
+            moveTargetInBlocking(first, BlockingView::savePositionsAs(m_doc, name, 0));
+    });
+    fresh->setObjectName(QStringLiteral("ctxNewBlocking"));
+    if (!sets.isEmpty())
+    {
+        QMenu *off = cm.addMenu(ContextMenu::Kind, tr("Not on Stage in"), QStringLiteral("ctxNotOnStageIn"));
+        off->setToolTip(tr("Take this target off the stage for the cues that use a blocking."));
+        for (const MonitorProperties::BlockingSet &b : sets)
+        {
+            const quint32 bid = b.id;
+            QAction *a = off->addAction(b.name, this, [this, ids, bid]() { setTargetsOffStage(ids, bid, true); });
+            a->setObjectName(QStringLiteral("ctxNotOnStageIn%1").arg(bid));
+        }
+    }
+}
+
 void MonitorGraphicsView::addHandPropItems(ContextMenu &cm, quint32 id)
 {
     QList<quint32> targets { id };
     for (const QPair<QString, quint32> &o : menuObjects(QStringLiteral("target"), id))
         if (o.first == QLatin1String("target") && !targets.contains(o.second))
             targets << o.second;
+    addOffStageItems(cm, targets);
     BlockingView *bv = BlockingView::of(m_doc);
     const quint32 set = bv != nullptr ? bv->blocking() : MonitorProperties::defaultBlocking();
     HandProps::fillMenu(cm, m_doc, targets, set, [this](const std::function<void()> &fn) {

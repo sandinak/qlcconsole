@@ -126,6 +126,7 @@ const QHash<QString, Row> &rows()
     { "MOV-13", { F::GoThere, tr("Light the dark part of the area with another light, or narrow the area.") } },
     { "MOV-14", { F::GoThere, tr("Centre the pan on stage: the head takes the turn that keeps the seam off the stage (it says what changes first).") } },
     { "BLK-01", { F::GoThere, tr("Change the blocking so the target is reachable, or move the target onto the stage.") } },
+    { "BLK-02", { F::GoThere, tr("Aim the look at a target that is on stage in this blocking, or bring the target back on stage (right-click it in the Lighting Studio).") } },
     { "VEN-01", { F::GoThere, tr("Give the focus call a target (a fixture, a group or a spot on the plot), or delete the call.") } },
     { "VEN-02", { F::GoThere, tr("Put the lights the focus call names on the plot, with their beam data, so it can aim them.") } },
     { "VEN-05", { F::GoThere, tr("The fixtures were swapped: run focus again for them.") } },

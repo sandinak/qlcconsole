@@ -22,6 +22,7 @@
 #include "stagetarget.h"
 #include "collection.h"
 #include "aimsolver.h"
+#include "qlcpalette.h"
 #include "blocking.h"
 #include "scene.h"
 #include "doc.h"
@@ -121,6 +122,68 @@ static void blk01(ReviewContext &ctx, QList<ReviewFinding> &out)
         }
 }
 
+/* BLK-02: a look aims a light at a target the cue's blocking has put off
+   stage (the announcer who left after the opening). The lights keep their
+   stored pan and tilt, so the beam lands on an empty mark. Said once per
+   list, blocking and target, in the first cue that plays it. */
+static void blk02(ReviewContext &ctx, QList<ReviewFinding> &out)
+{
+    Doc *doc = ctx.doc();
+    MonitorProperties *mp = doc->monitorProperties();
+    ShowTreeController *st = doc->showTree();
+    if (mp == nullptr || st == nullptr || mp->blockingSets().isEmpty())
+        return;
+    QSet<QString> said;
+    for (const Production &p : st->productions())
+        for (const CueList &list : p.lists)
+        {
+            if (list.looks)
+                continue;
+            const QList<ResolvedCue> &res = ctx.resolved(list);
+            if (res.count() != list.cues.count())
+                continue;
+            for (int ci = 0; ci < list.cues.count(); ++ci)
+            {
+                const Cue &cue = list.cues.at(ci);
+                if (cue.skip)
+                    continue;
+                const quint32 set = st->cueBlocking(cue.id);
+                if (set == 0 || set == invalidId() || !mp->hasBlockingSet(set))
+                    continue;
+                for (const ResolvedLayer &layer : res.at(ci).layers)
+                {
+                    if (layer.release)
+                        continue;
+                    const auto posIt = layer.values.constFind(KeyPosition);
+                    if (posIt == layer.values.constEnd() || posIt.value().look.none)
+                        continue;
+                    for (quint32 pid : posIt.value().look.palettes)
+                    {
+                        const QLCPalette *pal = doc->palette(pid);
+                        if (pal == nullptr || pal->type() != QLCPalette::Aim)
+                            continue;
+                        const StageTarget *t = mp->stageTarget(pal->stageTargetId());
+                        if (t == nullptr || mp->targetOnStage(t, set))
+                            continue;
+                        const QString key = QStringLiteral("%1/%2/%3").arg(list.id).arg(set).arg(t->id());
+                        if (said.contains(key))
+                            continue;
+                        said.insert(key);
+                        QStringList keys { QStringLiteral("list:%1/cue:%2").arg(list.id).arg(cue.id),
+                                           QStringLiteral("blocking:%1").arg(set),
+                                           QStringLiteral("target:%1").arg(t->id()) };
+                        out << ReviewContext::make(QStringLiteral("BLK-02"), ReviewFinding::Warning,
+                            tr("%1 aims at %2, who is off stage in %3. The lights keep their stored "
+                               "pan and tilt, so the beam lands on an empty mark. Aim them somewhere "
+                               "else here, or bring %2 back on stage.")
+                                .arg(ctx.cueText(list, ci), t->name(), mp->blockingName(set)),
+                            keys, key.toUtf8(), QStringLiteral("cue"), QVariantList() << cue.id);
+                    }
+                }
+            }
+        }
+}
+
 QList<ShowReview::Check> ShowReviewChecks::blockingChecks()
 {
     typedef ShowReview S;
@@ -129,5 +192,9 @@ QList<ShowReview::Check> ShowReviewChecks::blockingChecks()
           tr("A blocking moves the stage targets for the cues that use it: the performers on the "
              "apron for one number. A light that reaches the target where it usually stands may "
              "not reach it there, and the look goes dark or aims short on the night."), blk01 },
+        { QStringLiteral("BLK-02"), tr("A look aims at a target that is off stage"), S::Movement,
+          tr("A blocking can take a target off the stage for the cues that use it: the announcer "
+             "who leaves after the opening. A look that still aims at them leaves its lights on "
+             "their stored pan and tilt, pointing at an empty mark."), blk02 },
     };
 }

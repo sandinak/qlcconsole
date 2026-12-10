@@ -3500,7 +3500,8 @@ void MonitorGraphicsView::refreshItemLayerState()
         StageTarget *t = ti->target();
         const MonitorProperties::MonitorLayer lyr = props->layer(t ? t->layerId() : 0);
         const bool grpLock = props->groupChainLocked(t ? t->groupId() : 0);
-        ti->setVisible(lyr.visible && !m_stageOnly && (ti->isSelected() || targetInScope(ti->targetId())));
+        ti->setVisible(lyr.visible && !m_stageOnly && targetOnStageNow(ti->targetId())
+                       && (ti->isSelected() || targetInScope(ti->targetId())));
         /* t->locked() belongs in here. It was left out, so the per-target
            "Lock Target" menu item set a flag that this function overwrote on
            the very next refresh -- locking a target did nothing at all, while
@@ -7916,6 +7917,13 @@ void MonitorGraphicsView::setTargetScope(bool all, const QSet<quint32> &ids)
     refreshTargetVisibility();
 }
 
+bool MonitorGraphicsView::targetOnStageNow(quint32 targetId) const
+{
+    const MonitorProperties *mp = m_doc->monitorProperties();
+    const StageTarget *t = mp != nullptr ? mp->stageTarget(targetId) : nullptr;
+    return t == nullptr || mp->targetOnStage(t);
+}
+
 bool MonitorGraphicsView::targetInScope(quint32 targetId) const
 {
     // A hand prop the blocking shown puts off stage is not drawn at all.
@@ -7938,7 +7946,8 @@ void MonitorGraphicsView::refreshTargetVisibility()
     {
         StageTarget *t = ti->target();
         const MonitorProperties::MonitorLayer lyr = props->layer(t ? t->layerId() : 0);
-        ti->setVisible(lyr.visible && !m_stageOnly && (ti->isSelected() || targetInScope(ti->targetId())));
+        ti->setVisible(lyr.visible && !m_stageOnly && targetOnStageNow(ti->targetId())
+                       && (ti->isSelected() || targetInScope(ti->targetId())));
     }
 }
 

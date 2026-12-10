@@ -630,6 +630,13 @@ public:
      *  default / Track / Block / Cue-only for cues @a cueIds, the one they
      *  all have ticked. One undo step. */
     void cueModeMenu(QMenu *menu, const QList<quint32> &cueIds);
+    /** Blocking ▸ on a cue's right-click: Tracks (...), Default, each set
+     *  (the current one ticked), then New Blocking from Positions Now...
+     *  Sets the same value as the cue page's Blocking row, for all of
+     *  @p cueIds in one step (ShowTreeController::setCuesBlocking). */
+    void cueBlockingMenu(QMenu *menu, const QList<quint32> &cueIds);
+    /** What an unset @p cueId tracks: the blocking of the cue before it. */
+    quint32 cueTrackedBlocking(quint32 cueId) const;
     /** Cues @a cueIds to mode @a mode: one undo step. */
     bool setCuesMode(const QList<quint32> &cueIds, ShowTree::CueMode mode);
     /** Release (leaving cue @a cueId) on its layer @a layerId -- or, that

@@ -3076,9 +3076,19 @@ bool MonitorProperties::targetOnStage(const StageTarget *t, quint32 blocking) co
 {
     if (t == nullptr)
         return false;
-    if (!StageTarget::isHandPropKind(t->kind()))
-        return true;
-    return t->holdIn(resolveBlocking(blocking)) != StageTarget::Hold::OffStage;
+    const quint32 set = resolveBlocking(blocking);
+    if (StageTarget::isHandPropKind(t->kind()))
+    {
+        if (t->holdIn(set) == StageTarget::Hold::OffStage)
+            return false;
+    }
+    else if (set != defaultBlocking() && t->blocked(set).hold == StageTarget::Hold::OffStage)
+        return false;       // only a blocking's own say: Default is always on stage
+    /* A prop in the hand of someone who is off stage goes with them. */
+    if (StageTarget::isHandPropKind(t->kind()))
+        if (const StageTarget *holder = targetHolder(t, set))
+            return targetOnStage(holder, set);
+    return true;
 }
 
 QVector3D MonitorProperties::holderFeet(const StageTarget *p, quint32 blocking) const
@@ -3100,10 +3110,22 @@ QVector3D MonitorProperties::handPoint(const StageTarget *p, quint32 blocking) c
 
 void MonitorProperties::setTargetHold(StageTarget *t, quint32 blocking, int hold, quint32 holder)
 {
-    if (t == nullptr || !StageTarget::isHandPropKind(t->kind()))
+    if (t == nullptr)
         return;
     if (blocking != defaultBlocking() && !m_blockingSets.contains(blocking))
         blocking = defaultBlocking();
+    const bool prop = StageTarget::isHandPropKind(t->kind());
+    if (!prop)
+    {
+        /* Anything else is on stage unless a blocking says it is not: no
+           holding, and Default is always on stage (BLOCKING.md, "Off the
+           stage"). "Back on stage" is no hold at all. */
+        const bool off = StageTarget::Hold(hold) == StageTarget::Hold::OffStage;
+        if (off && blocking == defaultBlocking())
+            return;
+        hold = int(off ? StageTarget::Hold::OffStage : StageTarget::Hold::Unset);
+        holder = UINT_MAX;
+    }
     StageTarget::Blocked b = t->blocked(blocking);
     b.hold = StageTarget::Hold(hold);
     b.holder = b.hold == StageTarget::Hold::HeldBy ? holder : UINT_MAX;
@@ -3111,6 +3133,16 @@ void MonitorProperties::setTargetHold(StageTarget *t, quint32 blocking, int hold
     if (blocking == defaultBlocking() && b.hold == StageTarget::Hold::OwnPlace)
         b.hold = StageTarget::Hold::Unset;
     t->setBlocked(blocking, b);
+}
+
+void MonitorProperties::setTargetOffStage(StageTarget *t, quint32 blocking, bool off)
+{
+    if (t == nullptr || blocking == defaultBlocking())
+        return;
+    if (StageTarget::isHandPropKind(t->kind()))
+        setTargetHold(t, blocking, int(off ? StageTarget::Hold::OffStage : StageTarget::Hold::OwnPlace));
+    else
+        setTargetHold(t, blocking, int(off ? StageTarget::Hold::OffStage : StageTarget::Hold::Unset));
 }
 
 QSizeF MonitorProperties::targetFootprint(const StageTarget *t, quint32 blocking) const

@@ -1134,6 +1134,10 @@ bool StructureStudioView::layerShown(quint32 layerId) const
    (they came and went with whatever cue was on show). */
 bool StructureStudioView::targetInScope(quint32 targetId) const
 {
+    // Off stage in the blocking shown (BLOCKING.md): not drawn at all.
+    if (const MonitorProperties *mp = m_doc->monitorProperties())
+        if (const StageTarget *t = mp->stageTarget(targetId); t != nullptr && !mp->targetOnStage(t))
+            return false;
     if (m_targetScopeAll || m_targetScope.contains(targetId))
         return true;
     const MonitorProperties *props = m_doc->monitorProperties();

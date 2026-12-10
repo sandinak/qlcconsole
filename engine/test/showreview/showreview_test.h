@@ -162,6 +162,7 @@ private slots:
      *  venue applied; one with a light is not said */
     void ven11();
     void blk01();
+    void blk02();
     /** CUE-12's Virtual Console button */
     void cue12Vc();
 

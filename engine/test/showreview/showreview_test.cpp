@@ -4154,6 +4154,76 @@ void ShowReview_Test::blk01()
     QVERIFY(quiet("BLK-01"));
 }
 
+/* BLK-02: a look still aims at the announcer, whom the cue's blocking has
+   taken off the stage. Said in the cue that plays it, not the one before. */
+void ShowReview_Test::blk02()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test"); def->setModel("Spot BLK2");
+    def->setType(QLCFixtureDef::MovingHead);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("2ch");
+    for (int k = 0; k < 2; ++k)
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(k == 0 ? "Pan" : "Tilt");
+        ch->setGroup(k == 0 ? QLCChannel::Pan : QLCChannel::Tilt);
+        ch->setControlByte(QLCChannel::MSB);
+        def->addChannel(ch);
+        mode->insertChannel(ch, k);
+    }
+    QLCPhysical ph;
+    ph.setFocusPanMax(540);
+    ph.setFocusTiltMax(270);
+    mode->setPhysical(ph);
+    QLCFixtureHead head;
+    head.addChannel(0); head.addChannel(1);
+    mode->insertHead(-1, head);
+    def->addMode(mode);
+    Fixture *spot = new Fixture(m_doc);
+    spot->setName("Spot");
+    spot->setFixtureDefinition(def, mode);
+    QVERIFY(m_doc->addFixture(spot));
+    FixtureGroup *grp = new FixtureGroup(m_doc);
+    grp->setSize(QSize(1, 1));
+    grp->assignFixture(spot->id());
+    m_doc->addFixtureGroup(grp);
+
+    StageTarget *announcer = mp->addStageTarget();
+    announcer->setName("Announcer");
+    announcer->setKind(StageTarget::Kind::Person);
+    announcer->setPosition(QVector3D(0, 2, 0));
+    QLCPalette *aim = new QLCPalette(QLCPalette::Aim, m_doc);
+    aim->setName("Announcer");
+    aim->setStageTargetId(announcer->id());
+    QVERIFY(m_doc->addPalette(aim));
+
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "Main", ListMode::Tracking);
+    const quint32 c1 = st->addCue(listId, -1, "1.1.1");
+    const quint32 c2 = st->addCue(listId, 0, "1.1.2");
+    Target t;
+    t.groups << grp->id();
+    st->setLayerLook(c1, st->addLayer(c1, t), st->lookForPalette(aim->id()));
+
+    QVERIFY(quiet("BLK-02"));                   // no blocking at all
+    const quint32 solo = mp->addBlockingSet("Witch solo");
+    QVERIFY(st->setCuesBlocking({ c2 }, solo));
+    QVERIFY(quiet("BLK-02"));                   // he is still on stage in it
+    mp->setTargetOffStage(announcer, solo, true);
+    QVERIFY(fires("BLK-02"));
+    const ReviewFinding f = findings("BLK-02").first();
+    QCOMPARE(f.severity, ReviewFinding::Warning);
+    QVERIFY2(f.message.contains("Announcer") && f.message.contains("off stage in Witch solo"),
+             qPrintable(f.message));
+    QVERIFY(f.targets.contains(QString("blocking:%1").arg(solo)));
+    QCOMPARE(findings("BLK-02").count(), 1);    // once, however many cues track it
+    // Back on stage: quiet.
+    mp->setTargetOffStage(announcer, solo, false);
+    QVERIFY(quiet("BLK-02"));
+}
+
 void ShowReview_Test::everyCheckIsTested()
 {
     for (const ShowReview::Check &c : ShowReview::catalog())

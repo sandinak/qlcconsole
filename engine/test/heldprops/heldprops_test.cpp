@@ -659,3 +659,91 @@ void HeldProps_Test::candleRemoteDefinitionMatchesTheChart()
 }
 
 QTEST_MAIN(HeldProps_Test)
+
+/* Off the stage (BLOCKING.md): any target, not only a hand prop, can leave
+   the stage in a blocking. The announcer who opens the show is not there in
+   the witch's number; Default is where everyone stands. */
+void HeldProps_Test::aPersonOffStageInABlockingIsNotOnStage()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    StageTarget *announcer = person(mp, "Announcer", 2, 2);
+    StageTarget *witch = person(mp, "Witch", 6, 2);
+    StageTarget *staff = prop(mp, StageTarget::Kind::Staff, "Broom", 0, 0);
+    const quint32 solo = mp->addBlockingSet("Witch solo");
+    mp->setTargetHold(staff, solo, int(StageTarget::Hold::HeldBy), announcer->id());
+    QVERIFY(mp->targetOnStage(staff, solo));
+
+    mp->setTargetOffStage(announcer, solo, true);
+    QVERIFY(!mp->targetOnStage(announcer, solo));
+    QVERIFY(mp->targetOnStage(announcer, 0));            // Default: back
+    QVERIFY(mp->targetOnStage(witch, solo));             // only the one asked
+    QVERIFY(!mp->targetOnStage(staff, solo));            // the broom left in their hand
+    QVERIFY(mp->targetOnStage(staff, 0));
+
+    // Default is always on stage: asking changes nothing there.
+    mp->setTargetOffStage(witch, 0, true);
+    mp->setTargetHold(witch, 0, int(StageTarget::Hold::OffStage));
+    QVERIFY(mp->targetOnStage(witch, 0));
+    QVERIFY(!witch->isBlockedIn(0));
+    // A person is never held: the hold says only off or not.
+    mp->setTargetHold(witch, solo, int(StageTarget::Hold::HeldBy), announcer->id());
+    QVERIFY(mp->targetOnStage(witch, solo));
+    QVERIFY(mp->targetHolder(witch, solo) == nullptr);
+
+    mp->setTargetOffStage(announcer, solo, false);
+    QVERIFY(mp->targetOnStage(announcer, solo));
+    QVERIFY(!announcer->isBlockedIn(solo));              // nothing left stored
+    QVERIFY(mp->targetOnStage(staff, solo));
+}
+
+void HeldProps_Test::trackingCuesInheritOffStage()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    StageTarget *announcer = person(mp, "Announcer", 2, 2);
+    const quint32 solo = mp->addBlockingSet("Witch solo");
+    mp->setTargetOffStage(announcer, solo, true);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "Main", ListMode::Tracking);
+    QList<quint32> c;
+    for (int i = 0; i < 4; ++i)
+        c << st->addCue(listId, i - 1, QString("1.1.%1").arg(i + 1));
+    QVERIFY(st->setCuesBlocking({ c[1] }, solo));
+    auto here = [&](int i) { return mp->targetOnStage(announcer, st->cueBlocking(c[i])); };
+    QVERIFY(here(0));
+    QVERIFY(!here(1));                  // 1.1.2: gone
+    QVERIFY(!here(2));                  // 1.1.3 says nothing: still gone
+    QVERIFY(st->setCuesBlocking({ c[3] }, 0));
+    QVERIFY(here(3));                   // Default again: back
+}
+
+void HeldProps_Test::offStageSurvivesSaveAndOldFilesLoad()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    StageTarget *announcer = person(mp, "Announcer", 2, 2);
+    StageTarget *witch = person(mp, "Witch", 6, 2);
+    const quint32 solo = mp->addBlockingSet("Witch solo");
+    StageTarget::Blocked moved = witch->blocked(solo);          // a plain old blocking: an offset only
+    moved.hasOffset = true;
+    moved.offset = QVector3D(1, 0, 0);
+    witch->setBlocked(solo, moved);
+    mp->setTargetOffStage(announcer, solo, true);
+
+    const QByteArray snap = mp->snapshot(m_doc);
+    QVERIFY(snap.contains("Hold=\"off\""));
+    Doc other(this);
+    MonitorProperties *mp2 = other.monitorProperties();
+    QVERIFY(mp2->restoreSnapshot(snap, &other));
+    QVERIFY(!mp2->targetOnStage(mp2->stageTarget(announcer->id()), solo));
+    QVERIFY(mp2->targetOnStage(mp2->stageTarget(announcer->id()), 0));
+    QVERIFY(mp2->targetOnStage(mp2->stageTarget(witch->id()), solo));
+
+    // A file from before off-stage people: Blocked with an offset only.
+    QByteArray old = snap;
+    old.replace(" Hold=\"off\"", "");
+    Doc older(this);
+    MonitorProperties *mp3 = older.monitorProperties();
+    QVERIFY(mp3->restoreSnapshot(old, &older));
+    QVERIFY(mp3->targetOnStage(mp3->stageTarget(announcer->id()), solo));
+    QVERIFY(mp3->targetOnStage(mp3->stageTarget(witch->id()), solo));
+    QVERIFY(near3(mp3->targetPosition(mp3->stageTarget(witch->id()), solo), QVector3D(7, 2, 0)));
+}

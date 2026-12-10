@@ -5810,8 +5810,8 @@ void ShowTreeView::registerCueTabs()
             m_cueRowTab.insert(w, int(t));
     };
     put({ m_cueNumber, m_cueName, m_cueFadeIn, m_cueFadeOut, m_cueFollowRow, m_cueColour, m_lookFiredBy, m_hitWhen, m_cueControls, m_cueReuse, m_hitOverride,
-          m_cueLooks->parentWidget(), m_cueLayers->parentWidget() }, CueEditTab);
-    put({ m_cueMode, m_cueBlockingRow, m_cueBase, m_cueMix, m_cueIncludes->parentWidget(), m_cueTracked,
+          m_cueLooks->parentWidget(), m_cueLayers->parentWidget(), m_cueBlockingRow }, CueEditTab);
+    put({ m_cueMode, m_cueBase, m_cueMix, m_cueIncludes->parentWidget(), m_cueTracked,
           m_cueNext }, CueTrackingTab);
     put({ m_cueAdvanceRow, m_cueSubCues, m_cueTcRow, m_cueTlRow, m_cueNoMib, m_cueSkip,
           m_cueFast, m_cueSpotterResume, m_cueBurstLimit, m_cueSpotters }, CueTimingTab);
@@ -11000,6 +11000,10 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
                                    QStringLiteral("stCueNoMib"));
             nm->setCheckable(true);
             nm->setChecked(no);
+            // Blocking ▸ (the selected cues): the cue page's Blocking row, here.
+            cueBlockingMenu(menu.addMenu(ContextMenu::Kind, cues.count() == 1 ? tr("Blocking")
+                                                                              : tr("Blocking (%1 Cues)").arg(cues.count()),
+                                         QStringLiteral("stCueBlockingMenu")), cues);
             // Mode ▸ Track / Block / Cue-only (the selected cues).
             if (!list->isSubCues())
                 cueModeMenu(menu.addMenu(ContextMenu::Kind, cues.count() == 1 ? tr("Mode")
@@ -15138,6 +15142,67 @@ CallingScriptView *ShowTreeView::showCallingScript()
     return m_scriptView;
 }
 
+quint32 ShowTreeView::cueTrackedBlocking(quint32 cueId) const
+{
+    const ShowTree::CueList *list = m_st->listOfCue(cueId);
+    quint32 tracked = 0;
+    if (list != nullptr)
+    {
+        const int at = list->indexOf(cueId);
+        for (int i = at - 1; i >= 0; --i)
+            if (!list->cues.at(i).skip)
+            {
+                tracked = m_st->cueBlocking(list->cues.at(i).id);
+                break;
+            }
+        if (at <= 0 && list->isSubCues())
+            tracked = m_st->cueBlocking(list->subOf);
+    }
+    return tracked == invalidId() ? 0 : tracked;
+}
+
+void ShowTreeView::cueBlockingMenu(QMenu *menu, const QList<quint32> &cueIds)
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    if (mp == nullptr || cueIds.isEmpty())
+        return;
+    // Ticked: the value all of them share (several differing: none).
+    quint32 own = m_st->cueOwnBlocking(cueIds.first());
+    for (quint32 c : cueIds)
+        if (m_st->cueOwnBlocking(c) != own)
+            own = invalidId() - 1;
+    QActionGroup *group = new QActionGroup(menu);
+    auto item = [&](const QString &text, quint32 set, const QString &name) {
+        QAction *a = menu->addAction(text);
+        a->setObjectName(name);
+        a->setCheckable(true);
+        a->setChecked(own == set);
+        group->addAction(a);
+        connect(a, &QAction::triggered, this, [this, cueIds, set]() { m_st->setCuesBlocking(cueIds, set); });
+    };
+    item(tr("Tracks (%1)").arg(mp->blockingName(cueTrackedBlocking(cueIds.first()))), invalidId(),
+         QStringLiteral("stCueBlockingTracks"));
+    item(mp->blockingName(MonitorProperties::defaultBlocking()), MonitorProperties::defaultBlocking(),
+         QStringLiteral("stCueBlockingDefault"));
+    for (const MonitorProperties::BlockingSet &b : mp->blockingSets())
+        item(b.name, b.id, QStringLiteral("stCueBlockingSet%1").arg(b.id));
+    menu->addSeparator();
+    QAction *fresh = menu->addAction(tr("New Blocking from Positions Now\u2026"));
+    fresh->setObjectName(QStringLiteral("stCueBlockingNewMenu"));
+    connect(fresh, &QAction::triggered, this, [this, cueIds]() {
+        bool ok = false;
+        const QString name = QInputDialog::getText(this, tr("Save Positions as Blocking"),
+                tr("Name (where the people stand, e.g. \"Apron number\"):"),
+                QLineEdit::Normal, QString(), &ok);
+        if (!ok || name.trimmed().isEmpty())
+            return;
+        const quint32 from = m_st->cueBlocking(cueIds.first());
+        const quint32 id = BlockingView::savePositionsAs(m_doc, name, from == invalidId() ? 0 : from);
+        m_st->setCuesBlocking(cueIds, id);
+        fillCueBlocking();
+    });
+}
+
 void ShowTreeView::fillCueBlocking()
 {
     if (m_cueBlocking == nullptr)
@@ -15149,22 +15214,7 @@ void ShowTreeView::fillCueBlocking()
         return;
     MonitorProperties *mp = m_doc->monitorProperties();
     // Unset: it tracks -- say from what, as a tracked value does.
-    const ShowTree::CueList *list = m_st->listOfCue(cue->id);
-    quint32 tracked = 0;
-    if (list != nullptr)
-    {
-        const int at = list->indexOf(cue->id);
-        for (int i = at - 1; i >= 0; --i)
-            if (!list->cues.at(i).skip)
-            {
-                tracked = m_st->cueBlocking(list->cues.at(i).id);
-                break;
-            }
-        if (at <= 0 && list->isSubCues())
-            tracked = m_st->cueBlocking(list->subOf);
-    }
-    if (tracked == invalidId())
-        tracked = 0;
+    const quint32 tracked = cueTrackedBlocking(cue->id);
     m_cueBlocking->addItem(tr("Tracks (%1)").arg(mp->blockingName(tracked)), invalidId());
     m_cueBlocking->addItem(mp->blockingName(MonitorProperties::defaultBlocking()),
                            MonitorProperties::defaultBlocking());
