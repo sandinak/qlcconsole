@@ -220,7 +220,7 @@ narrowest window does it shorten to **TC 0…**.
 | **Cycle** (⧓) | Plays from **A** to **B** over and over, songs and cues together, the band on the ruler showing where. The button shows the mode: its hourglass is in the accent colour while Cycle is on, dim while off. **C** while the timeline has the focus. Turned on with no range set, it takes the section the playhead is in (else four bars from it). On a control surface: give any key the job **Cycle (Timeline)** (Connections ▸ Control surfaces), lit while it is on; the iCON P1-M's **LOOP** key is Cycle in its Timeline mode. |
 | **A** / **B** | The cycle's start / end at the playhead. Or **Shift-drag on the time ruler**: that sets both and turns Cycle on. |
 | **Count-in** | A menu button reading what is set (**Count-in: Off**, **Count-in: 1 bar**): Off, 1, 2 or 4 bars of clicks at the tempo before Play rolls; the first click of each bar is higher. With the playhead in a song that has its own tempo, at the song's tempo. The music comes in under the clicks, as a pre-roll: the song under the playhead plays from the length of the count before the start, so you hear it arrive, and the cues and lights start on the beat the count ends on. Near the start of the song, where there is less than a count of it before the start, what exists plays and silence fills the front. While it counts the song's sound output is open and read ahead, so it carries on at the start with no pause; each click keeps its own time, so a late one never delays the start. With the playhead between beats, the count-in first moves it to the next beat (a song's own beats inside it, in 3/4 or any meter) and Play rolls from there; a playhead on a beat starts on that beat. A Stop (the chip or Space) during the count-in cancels it and the music with it. |
-| **Click** (metronome) | A click on every beat while the show plays, higher on the first of the bar; inside a song with its own tempo, on the song's beats and bars (a song in 3 accents every third). Off until you turn it on; its icon is in the accent colour while on. |
+| **Click** (metronome) | A click on every beat while the show plays, higher on the first of the bar; inside a song with its own tempo, on the song's beats and bars (a song in 3 accents every third). Off until you turn it on; its icon is in the accent colour while on. A board's **CLICK** key (X-Touch) sounds it too, as well as lighting its lamp. It plays a short tone through the computer's default sound output: **Settings ▸ Timeline Click** turns the sound off (the display still flashes) and sets its volume. It is a click, not an audio engine: no device choice or routing. |
 | **Snap** | A menu button reading what is set (**Snap: Beat**). What a dragged or dropped item, a cue edge or the show end lands on: **Bar**, **Beat**, **1/2** or **1/4** of a beat, or **Off**. At the tempo where it lands: a song's own beats inside the song, the show's outside it. A section's edge or the playhead close by wins. **⌘G** turns it on and off. Hold **Shift** while you drag (or drop) to place an item exactly where you let go. |
 | **Time division**, **BPM** | A menu button (**Time division: BPM 4/4**; on a narrow window only its value) and the tempo field: the ruler in time or in bars, and the show's tempo. The count-in and the click use the BPM (also at Time) outside any song with its own tempo. |
 
@@ -241,12 +241,25 @@ channels**, or **Hide waveform**. Zooming and scrolling draw only what is on
 screen, so a 5-minute song stays smooth.
 
 - **Sections (markers)** — right-click the markers lane: **Add Marker Here…**;
-  drag a marker or its edges; right-click a marker ▸ **Rename Marker…** to
-  rename it. They are saved in the show and ⌘Z takes back each edit. A
+  drag a marker (the hand cursor) or its edges (the arrow); **double-click**
+  a marker to rename it in place (**Enter** keeps the name, **Esc** leaves
+  it; an empty name is ignored, **Delete Marker** removes one). A drag lands
+  on the **Snap** division (a bar, a beat, half or a quarter of one, as the
+  clips do; hold **Shift** to place it freely). They are saved in the show
+  and ⌘Z takes back each edit. A
   section's start is also where a dropped item snaps: with **Snap to grid**
   on (⌘G), an item dropped within about 8 pixels of a section's start or end
   lands exactly on it, ahead of the grid.
-- **Go to a marker** — **double-click** a marker in the lane, or press
+- **Follow cue** — right-click a marker ▸ **Follow cue ▸** *a clip on the
+  timeline*. The marker keeps its distance from that clip's start and moves
+  when the clip moves (drag it, nudge it, resize its start), so a section
+  label stays with its cue. A followed marker shows its cue ticked in the
+  menu; **Unbind** frees it where it is. Dragging a followed marker moves it
+  and it follows from there. If the clip is placed more than once, the
+  earliest one is followed. If the cue is removed from the timeline, the
+  marker stays at the time it had, is unbound, and the status line says so.
+  Saved with the show (older versions of the program ignore it); one ⌘Z step.
+- **Go to a marker** — right-click a marker ▸ **Go to Marker**, or press
   **⌥←** / **⌥→** (Alt+Left / Alt+Right) while the timeline has the focus
   for the previous / next one. Pressed just after a marker (under half a
   second), ⌥← goes to the one before it, as in a DAW, so pressing it twice

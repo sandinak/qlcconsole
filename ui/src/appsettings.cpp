@@ -456,7 +456,7 @@ AppSettings::AppSettings(App *app, QWidget *parent)
     {
         QGroupBox *clickGroup = new QGroupBox(tr("Timeline Click"), this);
         clickGroup->setObjectName(QStringLiteral("settingsTimelineClick"));
-        clickGroup->setProperty("helpTopic", QStringLiteral("timeline-transport.md#click"));
+        clickGroup->setProperty("helpTopic", QStringLiteral("shows.md"));
         QHBoxLayout *clickRow = new QHBoxLayout(clickGroup);
         m_clickSoundCheck = new QCheckBox(tr("Sound"), clickGroup);
         m_clickSoundCheck->setObjectName(QStringLiteral("settingsClickSound"));

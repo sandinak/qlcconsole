@@ -82,8 +82,36 @@ Not built:
   while playing, one click (accent on beat 1).
 - The **sound** is two short generated tones played with `QSoundEffect`.
   Under the offscreen test platform no sound device is opened; the clicks
-  are counted (`TransportClick::count()`) and the position display shows
-  them.
+  are counted (`TransportClick::count()`), the ones asked to sound are
+  counted (`sounded()`, off when Settings ▸ Timeline Click ▸ Sound is off)
+  and the position display shows them. The sound is on by default at 70 %
+  (`timeline/clickSound`, `timeline/clickVolume`, this computer's). Click
+  runs when the Click button is on **or** CLICK is lit on a board
+  (`BoardTransport::anyClickOn()`); the board still flashes its lamp. No
+  mixing, routing or device choice: one `QSoundEffect` per tone on the
+  default output (STRATEGY: no audio engine).
+
+## Markers: rename, drag, follow cue
+
+- A marker is a labelled `[start, end]` section keyed by its start. A
+  **double-click** on it opens a name box in place (Enter commits one undo
+  step, Esc or an empty name leaves it); "Go to Marker" is in its menu.
+- A **drag** moves it (a body drag keeps its length; an edge drag resizes).
+  With Snap on it lands on `snapToDivision()` (Shift frees it), as clips do;
+  a click that never moves is not an edit (no undo step). The hover cursor is
+  an open hand on the body, a resize arrow on an edge.
+- **Follow cue**: `ShowMarker::followFunction` (a Function id) and
+  `followOffset` (marker start minus the first clip of that Function, ms,
+  signed). `Show::syncFollowedMarkers()` moves every bound marker to
+  clip + offset, keeping its length; the Timeline calls it after a clip
+  moves and whenever the view is rebuilt (undo, delete, load). One clip per
+  Function: the earliest if it is placed more than once.
+- **When the cue goes** (its last clip deleted, or the Function removed): the
+  marker stays at its last time and is unbound; the status line names it.
+  Undo restores clip and binding together (the undo snapshot carries both).
+- Saved as `FollowCue="<function id>"` and `FollowOffset="<ms>"` on the
+  `<Marker>`; a show without them loads with free markers and an unknown
+  attribute is ignored, as the loader reads the attributes it knows.
 
 ## A song's own tempo (board Q400)
 
