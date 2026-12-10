@@ -1777,6 +1777,15 @@ static QPoint markerLanePoint(MultiTrackView *view, quint32 ms, int dx = 12)
     return view->mapFromScene(QPointF(view->getPositionFromTime(ms) + dx, HEADER_HEIGHT + 6));
 }
 
+/* A pointer move delivered straight to the viewport (QTest::mouseMove goes
+   through QCursor::setPos, which a test platform may not report) */
+static void movePointer(MultiTrackView *view, const QPoint &p, Qt::MouseButtons down = Qt::NoButton)
+{
+    QMouseEvent e(QEvent::MouseMove, QPointF(p), QPointF(view->viewport()->mapToGlobal(p)),
+                  Qt::NoButton, down, Qt::NoModifier);
+    QApplication::sendEvent(view->viewport(), &e);
+}
+
 void ShowManager_Test::markerDoubleClickRenamesInPlace()
 {
     addSong(0, 60000);
@@ -1843,11 +1852,11 @@ void ShowManager_Test::markerDragSnapsAndShowsAGrabCursor()
     QVERIFY(mid > 15);
 
     // Hover: a hand over the body, a resize arrow on an edge, none off it.
-    QTest::mouseMove(view->viewport(), markerLanePoint(view, 2000, mid));
+    movePointer(view, markerLanePoint(view, 2000, mid));
     QCOMPARE(view->viewport()->cursor().shape(), Qt::OpenHandCursor);
-    QTest::mouseMove(view->viewport(), markerLanePoint(view, 2000, 3));
+    movePointer(view, markerLanePoint(view, 2000, 3));
     QCOMPARE(view->viewport()->cursor().shape(), Qt::SizeHorCursor);
-    QTest::mouseMove(view->viewport(), markerLanePoint(view, 20000, 0));
+    movePointer(view, markerLanePoint(view, 20000, 0));
     QVERIFY(view->viewport()->cursor().shape() != Qt::OpenHandCursor);
 
     // A drag lands on the snap division when Snap is on: pick a pixel that is
@@ -1865,8 +1874,8 @@ void ShowManager_Test::markerDragSnapsAndShowsAGrabCursor()
     QVERIFY2(snapped != raw, qPrintable(QString::number(raw)));
     QTest::mousePress(view->viewport(), Qt::LeftButton, Qt::NoModifier, from);
     QCOMPARE(view->viewport()->cursor().shape(), Qt::ClosedHandCursor);
-    QTest::mouseMove(view->viewport(), from + QPoint(dxPx / 2, 0));
-    QTest::mouseMove(view->viewport(), from + QPoint(dxPx, 0));
+    movePointer(view, from + QPoint(dxPx / 2, 0), Qt::LeftButton);
+    movePointer(view, from + QPoint(dxPx, 0), Qt::LeftButton);
     const int undo = m_manager->m_undoStack.size();
     QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::NoModifier, from + QPoint(dxPx, 0));
     QVERIFY(!m_show->markers().contains(2000));
@@ -1880,8 +1889,8 @@ void ShowManager_Test::markerDragSnapsAndShowsAGrabCursor()
     // Snap off: it lands where the pointer put it (to the pixel).
     view->setSnapToGrid(false);
     QTest::mousePress(view->viewport(), Qt::LeftButton, Qt::NoModifier, from);
-    QTest::mouseMove(view->viewport(), from + QPoint(dxPx / 2, 0));
-    QTest::mouseMove(view->viewport(), from + QPoint(dxPx, 0));
+    movePointer(view, from + QPoint(dxPx / 2, 0), Qt::LeftButton);
+    movePointer(view, from + QPoint(dxPx, 0), Qt::LeftButton);
     QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::NoModifier, from + QPoint(dxPx, 0));
     QVERIFY(!m_show->markers().contains(2000));
     QVERIFY(m_show->markers().contains(raw) || qAbs(int(m_show->markers().firstKey()) - int(raw)) < 40);
