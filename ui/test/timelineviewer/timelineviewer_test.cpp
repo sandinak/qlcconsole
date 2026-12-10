@@ -924,6 +924,10 @@ void TimelineViewer_Test::thePictureMovesWhileTheShowPlays()
         QVERIFY2(waitUntil([&]() { return colourAt(viewer()->frame()) == QLatin1Char('R'); }, 6000),
                  qPrintable(what + QStringLiteral(": the stopped frame never showed")));
         sm()->slotStartPlayback();
+        QVERIFY(waitUntil([&]() { return viewer()->following() != nullptr; }, 6000));
+        /* Its frames do not reach the screen (as on the bench: the playhead
+           moved and the picture stood still): none are taken from the gate. */
+        viewer()->m_gate->seen.store(false);
         QString seen;
         const bool moved = waitUntil([&]() {
             const QChar c = colourAt(viewer()->frame());
