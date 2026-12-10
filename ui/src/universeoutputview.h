@@ -22,6 +22,8 @@
 
 #include <QByteArray>
 #include <QColor>
+#include <QVector>
+#include <QString>
 #include <QRect>
 #include <QWidget>
 
@@ -38,7 +40,10 @@ class Doc;
  * sent out on a U if selected"): its 512 channels as a grid, each with its
  * value, coloured by the kind of channel (red, green, blue ... a dimmer, pan
  * and tilt arrows) and brighter the higher the value, with a legend under
- * it; a fixture's name is on the hover, not in the blocks. Values are what goes out -- after the grand master -- as
+ * it. A fixture's channels are grouped: an outline round each contiguous run
+ * (an open-ended bracket where it wraps to the next row), neighbours tinted
+ * alternately, its name at the start of the run when it fits, an overlap in
+ * red, and the whole run lit while the pointer is on any channel of it. Values are what goes out -- after the grand master -- as
  * the universe writes them; a hover says whose channel it is and what.
  */
 class UniverseOutputView final : public QWidget
@@ -84,6 +89,41 @@ public:
     /** The address the label at the left of grid row @p row reads (the
      *  row's first channel, from the live column count). */
     int rowStart(int row) const { return row * m_cols + 1; }
+    /** One fixture's contiguous run of channels on this universe (0-based,
+     *  inclusive). Computed once per universe and patch change, not per paint. */
+    struct Run
+    {
+        quint32 fixtureId = 0;
+        QString name;
+        int first = 0;
+        int last = 0;
+        /** Another fixture's channels sit on some of these. */
+        bool overlaps = false;
+        /** What the label at its start says ("" when it does not fit). */
+        QString label;
+    };
+    /** The runs, by first channel. */
+    const QVector<Run> &runs() const;
+    /** The index into runs() of the run channel @p channel belongs to (the
+     *  later one of two that overlap), or -1 for an unpatched channel. */
+    int runAt(int channel) const;
+    /** Whether two fixtures are patched on @p channel. */
+    bool overlapsAt(int channel) const;
+    /** Whether @p run is lit: the one under the pointer, and the selected one. */
+    bool isHighlighted(int run) const;
+    /** The run under the pointer, or -1. */
+    int hoveredRun() const;
+    /** Click a channel (outside Test mode) selects its fixture's run; a click
+     *  elsewhere clears it. */
+    void selectFixture(quint32 fixtureId);
+    int selectedRun() const;
+    /** The outline of the segment of @p run in grid row @p row: its cells,
+     *  and whether it is open at the left / right (continues from / onto
+     *  another row). An empty rect when the run is not on that row. */
+    QRect segmentRect(int run, int row, bool *openLeft = nullptr, bool *openRight = nullptr) const;
+    /** The colour a run's outline is drawn in (red when it overlaps). */
+    QColor outlineColour(int run) const;
+
     /** Test mode on the map (Doc::testChannels()): a click or a drag on a
      *  block sets that channel's value (top of the block 255, bottom 0), a
      *  double-click asks for a number 0-255, a right-click lets that channel
@@ -127,6 +167,17 @@ private:
     int m_pressY = 0;
     bool m_pendingClick = false;
     void applyTest(int channel, int y);
+
+    void rebuildRuns() const;
+    void invalidateRuns();
+    void paintRuns(class QPainter &p, const QRect &clip, bool outlines) const;
+    mutable bool m_runsDirty = true;
+    mutable QVector<Run> m_runs;
+    mutable QVector<int> m_runOf;          // per channel: index into m_runs, -1 free
+    mutable QVector<quint8> m_overlap;     // per channel: how many fixtures beyond the first
+    mutable QVector<quint8> m_kind;        // per channel: Kind of the owning fixture's channel
+    quint32 m_selectedId = 0;
+    bool m_hasSelected = false;
 
     Doc *m_doc;
     quint32 m_universe;
