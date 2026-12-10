@@ -2056,7 +2056,7 @@ bool ConnectionEditor::apply()
            universe's first, as patching it always has. */
         /* A new output (setLeg(PickNew)): beside the others, never in
            place of the first. */
-        const int index = m_origIndex >= 0 ? m_origIndex
+        int index = m_origIndex >= 0 ? m_origIndex
                         : m_pend.opIndex >= 0 ? m_pend.opIndex
                         : (m_pend.offlineIndex >= 0 || m_legPick == PickNew) ? u->outputPatchesCount() : 0;
         const bool samePlugin = m_origIndex >= 0 && plugin == m_origPlugin;
