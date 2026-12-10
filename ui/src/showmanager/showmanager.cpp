@@ -5471,7 +5471,12 @@ void ShowManager::updateViewer(qint64 ms)
     {
         QVideoSink *output = video->isRunning() ? VideoProvider::outputSink(video->id()) : nullptr;
         if (output != nullptr)
+        {
             viewer->follow(output);
+            /* Should its frames not reach the screen, the viewer decodes the
+               time under the playhead itself rather than stand still. */
+            viewer->setFallback(video->sourceUrl(), pos);
+        }
         else
             viewer->hold();
         return;

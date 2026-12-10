@@ -86,6 +86,10 @@ VideoViewer::VideoViewer(QWidget *parent)
     m_creepGuard->setInterval(CreepMaxMs / CreepRate + 1000);
     connect(m_creepGuard, &QTimer::timeout, this, [this]() { stopCreeping(); });
 
+    m_staleTimer = new QTimer(this);
+    m_staleTimer->setInterval(StaleCheckMs);
+    connect(m_staleTimer, &QTimer::timeout, this, &VideoViewer::slotStaleCheck);
+
     /* A seek with no picture after it: some backends give none while paused
        (macOS's with Qt 6.12, offscreen at least). Then it plays on to the
        time, as a short seek does, and stops there. */
@@ -94,7 +98,7 @@ VideoViewer::VideoViewer(QWidget *parent)
     m_seekGuard->setInterval(SeekGuardMs);
     connect(m_seekGuard, &QTimer::timeout, this, [this]()
     {
-        if (!m_held && m_followed.isNull() && m_seekTo >= 0 && m_player != nullptr && m_loaded)
+        if (!m_held && (m_followed.isNull() || m_fallback) && m_seekTo >= 0 && m_player != nullptr && m_loaded)
             startCreeping();
     });
 }
@@ -219,7 +223,7 @@ void VideoViewer::showFrameAt(qint64 ms)
         return;
     m_target = qMax<qint64>(0, ms);
     m_held = false;
-    if (!m_followed.isNull() || !m_loaded)
+    if ((!m_followed.isNull() && !m_fallback) || !m_loaded)
         return;                 // sent when it loads, or when following ends
     if (!m_seekTimer->isActive())
     {
@@ -231,7 +235,7 @@ void VideoViewer::showFrameAt(qint64 ms)
 
 void VideoViewer::slotIssueSeek()
 {
-    if (m_held || m_player == nullptr || !m_loaded || m_target < 0 || !m_followed.isNull())
+    if (m_held || m_player == nullptr || !m_loaded || m_target < 0 || (!m_followed.isNull() && !m_fallback))
         return;
     qint64 at = m_target;
     const qint64 duration = m_player->duration();
@@ -273,9 +277,16 @@ void VideoViewer::follow(QVideoSink *sink)
     ++m_generation;
     stopCreeping();
     m_gate->lastMs.store(-1);
+    m_fallback = false;
+    m_fbSource.clear();
+    m_fbMs = -1;
+    if (sink == nullptr)
+        m_staleTimer->stop();
     if (sink != nullptr)
     {
         hold();
+        m_followShown.start();
+        m_staleTimer->start();
         /* Direct: run on whatever thread the output hands its frames out on,
            so a frame nobody sees, or one inside the interval, costs nothing
            and is never queued (a queue of the output's frames would hold its
@@ -293,9 +304,51 @@ void VideoViewer::follow(QVideoSink *sink)
         slotIssueSeek();
 }
 
+void VideoViewer::setFallback(const QString &source, qint64 ms)
+{
+    if (m_followed.isNull())
+        return;
+    m_fbSource = source;
+    m_fbMs = qMax<qint64>(0, ms);
+}
+
+void VideoViewer::slotStaleCheck()
+{
+    if (m_followed.isNull() || m_fbSource.isEmpty() || m_fbMs < 0)
+        return;
+    // Hidden: nothing is shown, so nothing is wrong (and nothing to decode).
+    if (!isVisible())
+    {
+        m_followShown.restart();
+        return;
+    }
+    const bool stale = !m_followShown.isValid() || m_followShown.elapsed() > StaleMs;
+    if (!stale)
+    {
+        if (m_fallback)
+        {
+            // The output's pictures came back: they are the show's.
+            m_fallback = false;
+            hold();
+        }
+        return;
+    }
+    if (!m_fallback)
+    {
+        m_fallback = true;
+        m_held = false;
+        setSource(m_fbSource);
+    }
+    // The time under the playhead now (the same time again sends nothing).
+    m_target = m_fbMs;
+    if (m_loaded)
+        slotIssueSeek();
+}
+
 void VideoViewer::hold()
 {
     m_held = true;
+    m_fallback = false;
     stopCreeping();
     m_seekGuard->stop();
     m_seekTimer->stop();
@@ -393,7 +446,7 @@ void VideoViewer::slotError(QMediaPlayer::Error error, const QString &text)
 
 void VideoViewer::slotOwnFrame(const QVideoFrame &frame)
 {
-    if (!m_followed.isNull() || !frame.isValid())
+    if ((!m_followed.isNull() && !m_fallback) || !frame.isValid())
         return;
     /* The sink's frames come queued from the backend's thread: one of the
        clip shown before may land after the source was cleared (or a still
@@ -533,6 +586,8 @@ void VideoViewer::conversionDone(const QImage &image, quint64 generation, qint64
         if (own)
             m_framePosition = posMs;
         ++m_framesShown;
+        if (!own)
+            m_followShown.restart();
         update();
         emit frameShown();
     }
