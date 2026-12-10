@@ -443,8 +443,19 @@ void MainBar_Test::theModeButtonSwitchesBothWaysAndKeepsItsGuards()
     QVERIFY(b->accessibleName().contains(QStringLiteral("Operate")));
 
     // The way out of a PIN-locked Operate: asked; wrong stays, right goes.
+    m_app->slotModeDesign();
+    QCOMPARE(doc->mode(), Doc::Design);
+    ShowSettingsDialog::setTestMode(true);
+    auto cleanup = qScopeGuard([this]() {
+        ShowSettingsDialog::setTestMode(false);
+        ShowSettingsDialog::testAnswers().clear();
+        if (m_app->doc()->mode() == Doc::Operate)
+        {
+            m_app->doc()->operateSettings()->setPin(QString());
+            m_app->slotModeDesign();
+        }
+    });
     doc->operateSettings()->setPin("2468");
-    m_app->slotModeDesign();     // from Operate with no lock yet: allowed
     m_app->slotModeOperate();
     QCOMPARE(doc->mode(), Doc::Operate);
     ShowSettingsDialog::testAnswers() = { "1111" };
@@ -455,8 +466,6 @@ void MainBar_Test::theModeButtonSwitchesBothWaysAndKeepsItsGuards()
     b->click();
     QCOMPARE(doc->mode(), Doc::Design);
     QCOMPARE(b->text(), QStringLiteral("Design"));
-    doc->operateSettings()->setPin(QString());
-    ShowSettingsDialog::testAnswers().clear();
 }
 
 /* Bench T1 (1024 wide): nothing the operator needs goes into a » -- the
