@@ -105,10 +105,10 @@ ShowControls::ShowControls(Doc *doc, QAction *stopAll, QAction *blackout, QActio
     modeSwitch->setStyleSheet(QStringLiteral(
         "QWidget#modeSwitch { background: palette(window); }"
         "QToolButton#modeToggle { padding: 2px 9px; border: 1px solid palette(mid);"
-        "  border-radius: 5px; background: palette(highlight); color: palette(highlighted-text); }"
+        "  border-radius: 5px; background: transparent; color: palette(window-text); }"
         "QToolButton#modeToggle:hover { border-color: palette(window-text); }"
         "QToolButton#modeToggle:checked { background: #2e7d32; color: #ffffff; }"
-        "QToolButton#modeToggle:disabled { background: transparent; color: palette(mid); }"
+        "QToolButton#modeToggle:disabled { color: palette(mid); }"
         // Tighter in the status bar, which is short of room.
         "QWidget#modeSwitch[inStatusBar=\"true\"] QToolButton { padding: 1px 5px; }"));
 

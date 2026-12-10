@@ -2091,6 +2091,9 @@ void LayoutSanity_Test::menuButtonsKeepTheirArrowOffTheText()
     settle();
     QVERIFY2(stopAll->isVisible() && stopAll->width() >= menuArrowNeeds(stopAll) - kTol,
              qPrintable(QStringLiteral("Stop All is %1 wide, needs %2").arg(stopAll->width()).arg(menuArrowNeeds(stopAll))));
+    // Icon only (the word is in the tooltip): the arrow sits on the icon's
+    // corner, as on any icon button, so there is no text to clear it.
+    if (stopAll->toolButtonStyle() != Qt::ToolButtonIconOnly)
     {
         const QString bad = clearOfArrow(stopAll, false);
         QVERIFY2(bad.isEmpty(), qPrintable(bad));
