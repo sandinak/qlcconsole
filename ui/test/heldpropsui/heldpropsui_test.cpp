@@ -448,7 +448,7 @@ void HeldPropsUi_Test::rightClickPutsAPersonOffStage()
         QVERIFY(findAction(&menu, "ctxBackOnStage") == nullptr);
         QAction *off = findAction(&menu, "ctxNotOnStage");
         QVERIFY(off != nullptr);
-        QCOMPARE(off->text(), QString("Not on Stage in Witch solo"));
+        QCOMPARE(off->text(), QString::fromUtf8("Not on Stage in \u201cWitch solo\u201d"));
         const int undoBefore = plot.gv->m_moveUndo.size();
         off->trigger();
         QCOMPARE(plot.gv->m_moveUndo.size(), undoBefore + 1);          // one step

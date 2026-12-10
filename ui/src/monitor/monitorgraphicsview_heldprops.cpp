@@ -189,7 +189,7 @@ void MonitorGraphicsView::addOffStageItems(ContextMenu &cm, const QList<quint32>
         return;
     const quint32 set = bv->blocking();
     const quint32 first = ids.first();
-    QAction *now = cm.add(ContextMenu::Kind, tr("Blocking: %1").arg(bv->blockingName()), []() {},
+    QAction *now = cm.add(ContextMenu::Kind, tr("Blocking: \u201c%1\u201d").arg(bv->blockingName()), []() {},
                           QStringLiteral("ctxBlockingNow"));
     now->setEnabled(false);
     now->setToolTip(set == 0 ? tr("The plot shows Default: where every target stands unless a blocking moves it.")
@@ -203,7 +203,7 @@ void MonitorGraphicsView::addOffStageItems(ContextMenu &cm, const QList<quint32>
             return t != nullptr && props->targetOnStage(t, set);
         });
         if (anyOn)
-            cm.add(ContextMenu::Kind, tr("Not on Stage in %1").arg(bv->blockingName()),
+            cm.add(ContextMenu::Kind, tr("Not on Stage in \u201c%1\u201d").arg(bv->blockingName()),
                    [this, ids, set]() { setTargetsOffStage(ids, set, true); },
                    QStringLiteral("ctxNotOnStage"));
         else
