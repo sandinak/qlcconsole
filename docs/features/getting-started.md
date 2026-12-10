@@ -178,7 +178,7 @@ Control Surfaces…**, first in the Control menu.
 - **Open this show in Operate**: opening the show goes straight to
   Operate, ready to run, as the **-p** command-line option does.
 - **Set PIN…**: a PIN of 4 to 8 digits. In Operate, going back to Design
-  (the Design button, the footer switch, Control ▸ Design, ⌘F12) asks for
+  (the mode button, the footer switch, Control ▸ Design, ⌘F12) asks for
   it, and Live Edit is off. Use it to keep a running show safe from a
   curious click at the desk: a school concert, a lobby left running.
   **Change PIN…** and **Remove PIN** ask for the current PIN first.
@@ -234,8 +234,10 @@ The measurements, charts and method are on the
    programmer strip's Highlight, Flash, Park…); in a narrow window, what
    doesn't fit is under **»**. On the right, the show controls:
    **Stop All** (the panic button; hold it for **Fade and stop**),
-   **Blackout**, **Blind**, and the **Design | Operate** switch, the mode
-   you are in lit. **Blackout** lights red and **Blind** blue while they
+   **Blackout** and **Blind** (icons only, so they fit at 1024 wide: hover
+   one for its name and shortcut), and one **mode button** that reads the
+   mode you are in, **Design** or **Operate** (green), and switches to the
+   other when clicked. **Blackout** lights red and **Blind** blue while they
    are on (in Operate, Blind shows the cue you are editing on the screens
    only: the Blind view).
 2. **The open tab** — here the Show Tree.
@@ -268,7 +270,7 @@ The measurements, charts and method are on the
    **STUDENT** mark are greyed and ticked: they are always shown. When the
    window is narrow the footer drops the least important chips first; a
    chip that loses its room shrinks to its icon before it goes. The mode
-   is the **Design** / **Operate** switch, not a footer chip.
+   is the top bar's one **Design** / **Operate** button, not a footer chip.
 
 **Settings ▸ General ▸ Show Controls** can put the show controls in the status bar
 instead, at its right end beside Ready and the other show chips: the top
@@ -302,7 +304,7 @@ The app is always in one of two modes, and the mode decides what a click
 can do. **Design** is for building: you see what you make, and nothing
 you didn't start runs. **Operate** is for the show: it runs for real and
 the things that could spoil it are locked. Switch with **⌘F12**, the top
-bar's **Design | Operate** switch or the footer's mode chip; a show can
+bar's mode button or the footer's mode chip; a show can
 open straight into Operate (**File ▸ Show Settings ▸ Open this show in
 Operate**, or **-p**).
 
@@ -388,7 +390,7 @@ footer's **STUDENT** mark, or use View ▸ Workspace, for the three levels.
 What a level puts away is **hidden, never stopped**. A cue that uses an
 effect still plays it at Student. These are never put away, at any
 level: **Stop All**, **GO**, **Back**, **Sub GO**, **Sub Back**,
-**Blackout**, **Blind**, **Design | Operate**, the **Grand Master** and the
+**Blackout**, **Blind**, the mode button, the **Grand Master** and the
 footer's readiness.
 
 Levels don't apply in **Classic QLC+**, which shows QLC+'s own tabs in
@@ -734,7 +736,7 @@ Steps, towers and booms usually come in sets that should all be the same:
 - **The Run tab** (⇧⌘7 in the qlcconsole view, ⇧⌘0 in Everything) is
   where a show is played: the cue list, GO and Back, and nothing that
   edits ([The Run tab](show-tree.md#the-run-tab)).
-- **Operate** (⌘F12, or the top bar's **Design | Operate** switch) — the show runs; editing that would disturb it is
+- **Operate** (⌘F12, or the top bar's mode button) — the show runs; editing that would disturb it is
   locked, including programmer faders on the Virtual Console and the Shows
   timeline. The Grand Master still works. GO works in Design too, for
   trying a list out; the first time you press it there in a session, a

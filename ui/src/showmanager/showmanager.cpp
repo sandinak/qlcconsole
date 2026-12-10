@@ -847,14 +847,15 @@ void ShowManager::initToolbar()
     manualLay->addWidget(m_bpmField);
 
     /* The lower-use controls fold into this ⋯ menu as the row narrows, in
-       steps (applyTransportOverflow()); Play, the clock, To Start, Cycle and
-       the count-in never do. Nothing is dropped: the panel in the menu holds
+       steps (applyTransportOverflow(): Time division and tempo, Count-in,
+       Click and Snap, A / B, Cycle, To Start); Play / Stop and the clock
+       never do. Nothing is dropped: the panel in the menu holds
        the very same widgets. */
     m_transportLay = manualLay;
     m_moreButton = new QToolButton(m_transportManualWidget);
     m_moreButton->setObjectName(QStringLiteral("transportMore"));
     m_moreButton->setText(QStringLiteral("\u22EF"));
-    m_moreButton->setToolTip(tr("More transport controls: A / B, Click, Snap, time division and tempo"));
+    m_moreButton->setToolTip(tr("More transport controls: time division and tempo, count-in, Click, Snap, A / B, Cycle and To Start"));
     m_moreButton->setPopupMode(QToolButton::InstantPopup);
     m_moreButton->setAutoRaise(true);
     m_moreButton->setStyleSheet(QStringLiteral("QToolButton::menu-indicator { image: none; width: 0px; }"));
@@ -1017,9 +1018,17 @@ void ShowManager::applyTransportCompaction(int level)
 
 void ShowManager::applyTransportOverflow(int stage)
 {
-    /* 1 the time division and tempo, 2 + Click and Snap, 3 + the cycle's A
-       and B, 4 (a window under the 1280 floor only) + Cycle and the count-in go into the ⋯ menu. Rebuilt whole in the canonical order so the
-       row reads the same whichever are out. */
+    /* The fold priority, least used first; each stage folds one more group
+       into the ⋯ menu:
+         1 Time division and tempo
+         2 Count-in
+         3 Click and Snap
+         4 the cycle's A and B
+         5 Cycle
+         6 To Start
+       Play / Stop (and the clock) are never folded: they are the last thing
+       standing, at every width the window allows. Rebuilt whole in the
+       canonical order so the row reads the same whichever are out. */
     if (stage == m_overflowStage || m_transportLay == nullptr)
         return;
     m_overflowStage = stage;
@@ -1034,18 +1043,19 @@ void ShowManager::applyTransportOverflow(int stage)
     auto bar = [&](QWidget *w) { if (w != nullptr) { lay->addWidget(w); shown << w; } };
     lay->addWidget(m_timeLabel);
     lay->addSpacing(4);
-    bar(m_goStartButton);
+    if (stage < 6)
+        bar(m_goStartButton);
     bar(m_playStopButton);
-    if (stage < 4)
+    if (stage < 5)
         bar(m_cycleButton);
-    if (stage < 3)
+    if (stage < 4)
     {
         bar(m_cycleAButton);
         bar(m_cycleBButton);
     }
-    if (stage < 4)
-        bar(m_countInButton);
     if (stage < 2)
+        bar(m_countInButton);
+    if (stage < 3)
     {
         bar(m_clickButton);
         bar(m_snapButton);
@@ -1067,12 +1077,16 @@ void ShowManager::applyTransportOverflow(int stage)
         for (QWidget *w : ws)
             w->show();
     };
+    if (stage >= 6)
+        row({ m_goStartButton });
+    if (stage >= 5)
+        row({ m_cycleButton });
     if (stage >= 4)
-        row({ m_cycleButton, m_countInButton });
-    if (stage >= 3)
         row({ m_cycleAButton, m_cycleBButton });
-    if (stage >= 2)
+    if (stage >= 3)
         row({ m_clickButton, m_snapButton });
+    if (stage >= 2)
+        row({ m_countInButton });
     if (stage >= 1)
         row({ m_timeDivisionButton, m_bpmField });
     for (QWidget *w : shown)
@@ -1100,7 +1114,7 @@ void ShowManager::updateTransportFit()
        second row is never made. */
     int level = 0;
     bool fits = false;
-    for (int stage = 0; stage <= 4 && !fits; ++stage)
+    for (int stage = 0; stage <= 6 && !fits; ++stage)
     {
         applyTransportOverflow(stage);
         for (level = 0; level <= 3 && !fits; ++level)

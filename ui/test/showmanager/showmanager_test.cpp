@@ -1313,8 +1313,7 @@ void ShowManager_Test::theChoicesFitTheBarAt1024()
         QVERIFY2(tb->rect().contains(QRect(w->mapTo(tb, QPoint(0, 0)), w->size())),
                  qPrintable("cut off the bar: " + a->text() + w->objectName()));
     }
-    for (QWidget *w : QList<QWidget *>{ m_manager->m_showsButton, m_manager->m_countInButton,
-                                        m_manager->m_snapButton })
+    for (QWidget *w : QList<QWidget *>{ m_manager->m_showsButton })
     {
         QVERIFY2(w->isVisible() && w->parentWidget() != m_manager->m_morePanel, qPrintable(w->objectName()));
         QVERIFY2(tb->rect().contains(QRect(w->mapTo(tb, QPoint(0, 0)), w->size())), qPrintable(w->objectName()));
@@ -1330,6 +1329,70 @@ void ShowManager_Test::theChoicesFitTheBarAt1024()
     QVERIFY(!m_manager->m_timeLabel->geometry().intersects(m_manager->m_goStartButton->geometry()));
     QVERIFY(m_manager->m_timeLabel->width()
             >= m_manager->m_timeLabel->fontMetrics().horizontalAdvance(m_manager->m_timeLabel->text()));
+    m_manager->hide();
+}
+
+/* The fold priority: least used first (Time division and tempo, Count-in,
+   Click and Snap, A / B, Cycle, To Start); Play / Stop never fold, at any
+   width the window allows -- not into the ⋯, not into the toolbar's ». */
+void ShowManager_Test::playStopIsTheLastTransportControlToFold()
+{
+    addSong(0, 60000);
+    const QList<QStringList> order = {
+        { "transportTimeDivision" }, { "transportCountIn" }, { "transportClick", "transportSnap" },
+        { "transportCycleA", "transportCycleB" }, { "transportCycle" }, { "transportStart" } };
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    int lastFoldedGroups = -1;
+    for (const int w : { 1800, 1280, 1024, 900, 760, 640, 520, 420 })
+    {
+        m_manager->resize(w, 600);
+        m_manager->show();
+        QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+        for (int i = 0; i < 6; ++i)
+        {
+            QCoreApplication::processEvents();
+            QTest::qWait(10);
+        }
+        const QString tag = QStringLiteral("%1 wide").arg(w);
+        QToolBar *tb = m_manager->m_toolbar;
+        QWidget *play = m_manager->findChild<QWidget *>(QStringLiteral("transportPlay"));
+        QVERIFY2(play != nullptr && play->isVisible() && play->width() > 0, qPrintable(tag + ": Play hidden"));
+        QVERIFY2(play->parentWidget() != m_manager->m_morePanel, qPrintable(tag + ": Play in the more menu"));
+        QVERIFY2(tb->rect().contains(QRect(play->mapTo(tb, QPoint(0, 0)), play->size())),
+                 qPrintable(tag + ": Play cut off or in the »"));
+        QVERIFY2(m_manager->m_timeLabel->isVisible(), qPrintable(tag + ": clock"));
+        // The folded ones are a run from the front of the order: nothing
+        // folds while something used less stays on the bar.
+        int groups = 0;
+        bool seenOnBar = false;
+        for (const QStringList &g : order)
+        {
+            bool folded = false;
+            for (const QString &n : g)
+            {
+                QWidget *c = m_manager->findChild<QWidget *>(n);
+                QVERIFY2(c != nullptr, qPrintable(n));
+                if (c->parentWidget() == m_manager->m_morePanel)
+                    folded = true;
+            }
+            if (folded)
+            {
+                QVERIFY2(!seenOnBar, qPrintable(tag + ": " + g.first() + " folded before a less used one"));
+                ++groups;
+            }
+            else
+                seenOnBar = true;
+        }
+        QVERIFY2(lastFoldedGroups < 0 || groups >= lastFoldedGroups, qPrintable(tag + ": narrower folds less"));
+        lastFoldedGroups = groups;
+        if (w >= 1800)
+            QCOMPARE(groups, 0);
+        if (w <= 640)
+            QVERIFY2(groups >= 1, qPrintable(tag));
+        if (!dir.isEmpty())
+            QVERIFY(m_manager->grab().save(QDir(dir).filePath(QStringLiteral("transport-fold-%1.png").arg(w))));
+    }
+    m_manager->resize(1800, 600);
     m_manager->hide();
 }
 
@@ -1369,7 +1432,9 @@ void ShowManager_Test::theTransportStaysOnTheBarInEveryTimecodeMode()
                                  || w->objectName() == QLatin1String("transportCycleB")
                                  || w->objectName() == QLatin1String("transportClick")
                                  || w->objectName() == QLatin1String("transportCycle")
-                                 || w->objectName() == QLatin1String("transportCountIn"),
+                                 || w->objectName() == QLatin1String("transportCountIn")
+                                 || w->objectName() == QLatin1String("transportSnap")
+                                 || w->objectName() == QLatin1String("transportStart"),
                              qPrintable(tag + " folded into the more menu: " + w->objectName()));
                     QVERIFY2(m_manager->m_moreButton->isVisible(), qPrintable(tag + " no more button"));
                 }
@@ -1455,9 +1520,9 @@ void ShowManager_Test::aNarrowBarFoldsIntoTheMoreMenuNeverASecondRow()
             if (c->parentWidget() == panel)
                 ++folded;
         }
-        QStringList keep = { "transportStart", "transportPlay" };
+        QStringList keep = { "transportPlay" };
         if (w >= 1100)
-            keep << "transportCycle" << "transportCountIn";
+            keep << "transportStart" << "transportCycle";
         for (const QString &n : keep)
         {
             QWidget *c = m_manager->findChild<QWidget *>(n);
