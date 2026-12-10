@@ -13,6 +13,7 @@
 
 #include "doc.h"
 #include "scene.h"
+#include "fixturegroup.h"
 #include "collection.h"
 #include "qlcpalette.h"
 #include "mastertimer.h"
@@ -78,12 +79,16 @@ static Scene *takingOver(const Doc *doc, const Scene *gone, const EffectInstance
             continue;
         if (best != nullptr && s->elapsed() >= best->elapsed())
             continue;
+        bool plays = false;
         for (quint32 fid : s->fixtures())
-            if (fixtures.contains(fid))
-            {
-                best = s;
-                break;
-            }
+            plays = plays || fixtures.contains(fid);
+        // A layer's scene plays its group (the Show Tree's).
+        for (quint32 gid : s->fixtureGroups())
+            if (const FixtureGroup *g = plays ? nullptr : doc->fixtureGroup(gid))
+                for (quint32 fid : g->fixtureList())
+                    plays = plays || fixtures.contains(fid);
+        if (plays)
+            best = s;
     }
     return best;
 }
