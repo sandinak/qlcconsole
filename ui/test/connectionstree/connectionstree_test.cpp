@@ -5941,7 +5941,7 @@ void ConnectionsTree_Test::byUniverseColumnsShowHideAndAreRemembered()
     QApplication::processEvents();
     // Output is always there (in Detail's place): not one to hide.
     QCOMPARE(seen, QStringList() << "IP" << "U" << "Mode" << "Input"
-                                 << "Profile" << "Feedback" << "PT");
+                                 << "Profile" << "Feedback" << "PT" << "P");
     QVERIFY(tree.m_tree->isColumnHidden(COL_FEEDBACK) == false);
     QVERIFY(tree.m_tree->isColumnHidden(COL_PT));
 
