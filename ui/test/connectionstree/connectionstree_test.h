@@ -204,6 +204,7 @@ private slots:
     void editingACopyOfADuplicatedOutputKeepsOne();
     void removeWinsOverARefusedEditInThePane();
     void aNewNodeTakesTheFirstFreePortAddress();
+    void anOutputRowsCellsAreFields();
     void darkListsAlternateBySubtleShade();
     void darkDisabledAndPlaceholderTextReads();
     void darkDisabledButtonTextReads();

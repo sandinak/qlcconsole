@@ -134,6 +134,7 @@
 #define COL_PROFILE  8
 #define COL_FEEDBACK 9
 #define COL_PT       10
+#define COL_PROTO    11
 
 #define TESTPLUGINDIR "../../../engine/test/iopluginstub"
 
@@ -4638,6 +4639,46 @@ void ConnectionsTree_Test::aNewNodeTakesTheFirstFreePortAddress()
     QCOMPARE(ed.firstFreePort("ArtNet", "172.18.2.71"), 0u);
 }
 
+/* 060: an output row's own cells are fields: the protocol letter, the IP, the
+   universe on the node and the mode edit that output; the short cells say
+   their full names on hover. */
+void ConnectionsTree_Test::anOutputRowsCellsAreFields()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "127.0.0.1" << "192.168.20.157" << "172.18.2.126";
+    auto reset = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const quint32 U3 = 2;
+    Universe *u = iom->universe(U3);
+    evoms(true);
+    iom->loadPatch(U3, showVlanLeg());
+    iom->loadPatch(U3, wifiBroadcastLeg());
+    QVERIFY2(u->outputPatchesCount() == 2, qPrintable(legDump(u)));
+
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    tree.refresh();
+    QApplication::processEvents();
+    QTreeWidgetItem *row = universeRow(tree.m_tree, U3);
+    QVERIFY(row != nullptr && row->childCount() == 2);
+    QTreeWidgetItem *leg = row->child(0);
+    QCOMPARE(leg->text(COL_PROTO), QString("A"));
+    QCOMPARE(leg->toolTip(COL_PROTO), QString("ArtNet"));
+    QVERIFY2(leg->toolTip(COL_MODE).isEmpty() == false, "mode tooltip");
+    QCOMPARE(leg->text(COL_MODE).size(), 1);
+    QVERIFY(tree.isGridCell(tree.m_tree->indexFromItem(leg, COL_IP)));
+    QVERIFY(tree.isGridCell(tree.m_tree->indexFromItem(leg, COL_PROTO)));
+
+    // Typing an IP in the output row's cell retargets that output.
+    const QString id = leg->data(COL_NAME, ROLE_LEGID).toString();
+    QString err;
+    QVERIFY2(tree.commitCell(U3, COL_IP, "172.18.2.99", &err, id), qPrintable(err));
+    QCOMPARE(u->outputPatch(0)->getPluginParameters().value("outputIP").toString(), QString("172.18.2.99"));
+    QCOMPARE(u->outputPatchesCount(), 2);
+}
+
 /* UX-37: in a dark theme a disabled field drew dark text on a dark fill --
    the Connections pane's Send To placeholder, "Universe on the Node" and
    Feedback Address were nearly unreadable. Disabled text and the placeholder
@@ -5977,7 +6018,7 @@ void ConnectionsTree_Test::byUniverseColumnsReadThePatch()
     QCOMPARE(one->text(COL_OUTPUT), QString("ArtNet 172.18.2.50 U0:1:2"));
     QCOMPARE(one->text(COL_IP), QString("172.18.2.50"));
     QCOMPARE(one->text(COL_U), QString("0:1:2"));
-    QCOMPARE(one->text(COL_MODE), QString("Full"));
+    QCOMPARE(one->text(COL_MODE), QString("F"));
     QCOMPARE(one->text(COL_INPUT), QString("ArtNet · %1 · universe 5").arg(stub->inputs().at(2)));
     QCOMPARE(one->text(COL_PROFILE), QString());
     QCOMPARE(one->text(COL_FEEDBACK), QString());
@@ -5994,7 +6035,7 @@ void ConnectionsTree_Test::byUniverseColumnsReadThePatch()
     QCOMPARE(two->text(COL_OUTPUT), QString("ArtNet broadcast U1"));
     QCOMPARE(two->text(COL_IP), QString("broadcast"));
     QCOMPARE(two->text(COL_U), QString());
-    QCOMPARE(two->text(COL_MODE), QString("Standard"));
+    QCOMPARE(two->text(COL_MODE), QString("S"));
     QCOMPARE(two->text(COL_INPUT), QString());
     QCOMPARE(two->text(COL_FEEDBACK), QString());
     QCOMPARE(two->text(COL_PT), QString());
@@ -6016,7 +6057,7 @@ void ConnectionsTree_Test::byUniverseColumnsReadThePatch()
     // A change of patch shows at the next rebuild.
     op->setPluginParameter("transmitMode", "Partial");
     tree.refresh();
-    QCOMPARE(universeRow(tree.m_tree, 0)->text(COL_MODE), QString("Partial"));
+    QCOMPARE(universeRow(tree.m_tree, 0)->text(COL_MODE), QString("P"));
 }
 
 void ConnectionsTree_Test::severalSelectedTakeOneTransmitMode()
