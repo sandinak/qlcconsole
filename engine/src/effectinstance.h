@@ -23,6 +23,7 @@
 #include "beamocclusion.h"
 #include <QColor>
 #include <QHash>
+#include <QSet>
 #include <QList>
 #include <QPair>
 #include <QPointF>
@@ -130,7 +131,20 @@ public:
     // unless the look sets a Fade Out time. With a depth fade (fadeDepthIn())
     // it is the depth that goes, from where it is, over @p ms.
     void startFadeOut(uint ms);
-    void cancelFadeOut()       { m_fadingOut = false; }
+    /** A release that goes both ways (a later cue removed or replaced it,
+     *  its fades following the cue's): the channels in @p upKeys (upKey())
+     *  -- where letting the effect go raises the level -- go over @p upMs,
+     *  the rest over @p downMs, each from where it is. Depth fades only. */
+    void startFadeOut(uint downMs, uint upMs, const QSet<quint64> &upKeys);
+    void cancelFadeOut()       { m_fadingOut = false; m_splitRelease = false; }
+    /** The key of a fixture's channel in startFadeOut()'s @p upKeys. */
+    static quint64 upKey(quint32 fixtureId, quint32 channel)
+        { return (quint64(fixtureId) << 32) | channel; }
+    /** In a release that goes both ways (startFadeOut() with up keys). */
+    bool splitRelease() const { return m_splitRelease; }
+    /** The depth of a fixture's channel: depth(), or in a release that goes
+     *  both ways, the up ramp's for a channel that goes up. */
+    float depthFor(quint32 fixtureId, quint32 channel) const;
     bool isFadingOut() const   { return m_fadingOut; }
     bool fadeOutDone() const;
 
@@ -150,7 +164,8 @@ public:
     /** On a depth fade (fadeDepthIn() was called). */
     bool hasDepthFade() const { return m_depthFade; }
     /** Its depth is still on its way in or out. */
-    bool depthMoving() const { return m_depthFade && depth() != m_depthTo; }
+    bool depthMoving() const
+        { return m_depthFade && (depth() != m_depthTo || (m_splitRelease && upDepth() != m_depthTo)); }
     /** The depth fade's clock, ms (tests: pinned with setDepthClock()). */
     qint64 depthClockMs() const { return m_depthTestMs >= 0 ? m_depthTestMs : m_depthClock.elapsed(); }
     /** Pin the depth fade's clock at @p ms (tests); -1: its own again. */
@@ -605,6 +620,13 @@ private:
     uint             m_depthMs = 0;
     QElapsedTimer    m_depthClock;
     qint64           m_depthTestMs = -1;    //!< setDepthClock()
+    /* A release that goes both ways (startFadeOut(down, up, keys)): the
+       channels in m_upKeys go from m_depthFrom to 0 over m_depthUpMs. */
+    bool             m_splitRelease = false;
+    uint             m_depthUpMs = 0;
+    QSet<quint64>    m_upKeys;
+    float rampDepth(uint ms) const;
+    float upDepth() const;
 
     float m_envelope = 1.0f; //!< host-scene actuation level, applied per tick
     QString m_wledEffect;    //!< QLCPalette::wledEffect(), at construction

@@ -34,11 +34,9 @@ static const int GC_EVERY_TICKS = 5;
 /* An effect's fade in (@p in) or out on scene @p sc, ms (Scene::
    setPaletteFade): its own time, or (FadeFollow) the fade the scene is
    started / stopped with -- a Show Tree cue's. -1: none. */
-static int effectFade(const Scene *sc, quint32 paletteId, bool in, const Doc *doc)
+/* A function's fade in or out as it was started (its cue's), ms. */
+static int startedFade(const Function *sc, bool in, const Doc *doc)
 {
-    const int set = in ? sc->paletteFadeIn(paletteId) : sc->paletteFadeOut(paletteId);
-    if (set != Scene::FadeFollow)
-        return set;
     uint ms = in ? sc->overrideFadeInSpeed() : sc->overrideFadeOutSpeed();
     if (ms == Function::defaultSpeed())
         ms = in ? sc->fadeInSpeed() : sc->fadeOutSpeed();
@@ -50,6 +48,44 @@ static int effectFade(const Scene *sc, quint32 paletteId, bool in, const Doc *do
         ms = timer != nullptr ? Function::beatsToTime(ms, timer->beatTimeDuration()) : 0;
     }
     return int(qMin<uint>(ms, uint(INT_MAX)));
+}
+
+static int effectFade(const Scene *sc, quint32 paletteId, bool in, const Doc *doc)
+{
+    const int set = in ? sc->paletteFadeIn(paletteId) : sc->paletteFadeOut(paletteId);
+    if (set != Scene::FadeFollow)
+        return set;
+    return startedFade(sc, in, doc);
+}
+
+/* The scene that takes over from @p gone on @p inst's fixtures: the one
+   started last (after @p gone) that plays any of them -- the next cue's
+   layer that removed or replaced the effect. Null: none (a plain stop). */
+static Scene *takingOver(const Doc *doc, const Scene *gone, const EffectInstance *inst,
+                         const QList<EffectInstance::DmxWrite> &writes)
+{
+    QSet<quint32> fixtures;
+    for (const EffectInstance::DmxWrite &w : writes)
+        fixtures.insert(w.fixtureId);
+    if (fixtures.isEmpty())
+        return nullptr;
+    Scene *best = nullptr;
+    for (Function *f : doc->functions())
+    {
+        Scene *s = qobject_cast<Scene *>(f);
+        if (s == nullptr || s == gone || !s->isRunning() || s->elapsed() > gone->elapsed()
+            || inst->sceneIds().contains(s->id()))
+            continue;
+        if (best != nullptr && s->elapsed() >= best->elapsed())
+            continue;
+        for (quint32 fid : s->fixtures())
+            if (fixtures.contains(fid))
+            {
+                best = s;
+                break;
+            }
+    }
+    return best;
 }
 
 EffectScriptRunner::EffectScriptRunner(Doc *doc)
@@ -438,9 +474,50 @@ void EffectScriptRunner::destroyInstancesForScene(quint32 sceneId, bool release)
                     fadeOutMs = qMax(fadeOutMs, int(sc->transitionOut().time));
             }
             const bool persistent = (pal != nullptr && pal->persistent());
-            if (!persistent && fadeOutMs > 0 && !inst->isFadingOut())
+            /* Following the cue's fades and a later cue taking over (it
+               removed or replaced the effect): each channel goes like any
+               level change, from where it is, on that cue's time -- its
+               fade in where the level goes up without the effect (a held
+               breath at its floor), its fade out where it goes down. */
+            int upMs = -1;
+            QSet<quint64> upKeys;
+            if (sc != nullptr && !persistent && !inst->isFadingOut() && inst->hasDepthFade()
+                && sc->paletteFadeOut(inst->effectPaletteId()) == Scene::FadeFollow
+                && !(sc->transitionOut().isActive() && sc->tempoType() != Function::Beats))
             {
-                inst->startFadeOut(uint(fadeOutMs));
+                const QList<EffectInstance::DmxWrite> writes = inst->dmxWrites();
+                if (Scene *next = takingOver(m_doc, sc, inst, writes))
+                {
+                    fadeOutMs = startedFade(next, false, m_doc);
+                    upMs = startedFade(next, true, m_doc);
+                    for (const EffectInstance::DmxWrite &w : writes)
+                    {
+                        if (w.snap)
+                            continue;
+                        // The level without it: the next cue's, else the
+                        // look's own under it.
+                        int without;
+                        if (next->checkValue(SceneValue(w.fixtureId, w.channel)))
+                            without = next->value(w.fixtureId, w.channel);
+                        else if (w.scale >= 0.0f && !w.multiply)
+                            without = w.base;
+                        else if (sc->checkValue(SceneValue(w.fixtureId, w.channel)))
+                            without = sc->value(w.fixtureId, w.channel);
+                        else
+                            continue;
+                        if (int(w.value) < without)
+                            upKeys.insert(EffectInstance::upKey(w.fixtureId, w.channel));
+                    }
+                    if (upKeys.isEmpty())
+                        upMs = -1;
+                }
+            }
+            if (!persistent && qMax(fadeOutMs, upMs) > 0 && !inst->isFadingOut())
+            {
+                if (upMs >= 0)
+                    inst->startFadeOut(uint(qMax(0, fadeOutMs)), uint(upMs), upKeys);
+                else
+                    inst->startFadeOut(uint(fadeOutMs));
                 stopped << inst->effectPaletteId();
                 continue;   // leave it in m_instances, ticking + fading
             }
@@ -889,7 +966,15 @@ void EffectScriptRunner::publishWrites()
             // Part way in or out: each write that far over what is under it.
             // The board's Effect size fader takes every effect down with it.
             const float depth = inst->depth() * m_sizeMaster;
-            if (depth < 1.0f)
+            if (inst->splitRelease())
+            {
+                // Let go of both ways: each channel on its own ramp.
+                for (int i = from; i < int(combined.size()); ++i)
+                    if (!combined.at(i).snap)
+                        combined[i].depth = inst->depthFor(combined.at(i).fixtureId,
+                                                           combined.at(i).channel) * m_sizeMaster;
+            }
+            else if (depth < 1.0f)
                 for (int i = from; i < int(combined.size()); ++i)
                     if (!combined.at(i).snap)
                         combined[i].depth = depth;

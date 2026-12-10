@@ -190,6 +190,8 @@ void EffectInstance::reloadParamsFromPalette()
 
 void EffectInstance::startFadeOut(uint ms)
 {
+    m_splitRelease = false;
+    m_upKeys.clear();
     if (m_depthFade)
     {
         // From where it is (part way in, if it was still coming up).
@@ -203,18 +205,42 @@ void EffectInstance::startFadeOut(uint ms)
     m_fadeOutStartMs = nowMs();
 }
 
+void EffectInstance::startFadeOut(uint downMs, uint upMs, const QSet<quint64> &upKeys)
+{
+    if (!m_depthFade || upKeys.isEmpty() || upMs == downMs)
+    {
+        startFadeOut(upKeys.isEmpty() ? downMs : upMs);
+        return;
+    }
+    // Both from where it is now, each on its own time.
+    startFadeOut(downMs);
+    m_splitRelease = true;
+    m_upKeys = upKeys;
+    m_depthUpMs = qMax(1u, upMs);
+}
+
+float EffectInstance::depthFor(quint32 fixtureId, quint32 channel) const
+{
+    if (m_splitRelease && m_upKeys.contains(upKey(fixtureId, channel)))
+        return upDepth();
+    return depth();
+}
+
 bool EffectInstance::fadeOutDone() const
 {
     if (!m_fadingOut)
         return false;
     if (m_depthFade)
-        return depthClockMs() - m_depthStartMs >= qint64(m_depthMs);
+        return depthClockMs() - m_depthStartMs
+               >= qint64(m_splitRelease ? qMax(m_depthMs, m_depthUpMs) : m_depthMs);
     return (nowMs() - m_fadeOutStartMs) >= qint64(m_fadeOutMs);
 }
 
 void EffectInstance::fadeDepthIn(uint ms, qint64 alreadyMs, bool fromZero)
 {
     m_depthFrom = fromZero || !m_depthFade ? 0.0f : depth();
+    m_splitRelease = false;
+    m_upKeys.clear();
     m_depthFade = true;
     m_depthTo = 1.0f;
     m_depthMs = ms;
@@ -223,19 +249,29 @@ void EffectInstance::fadeDepthIn(uint ms, qint64 alreadyMs, bool fromZero)
         m_depthFrom = 1.0f;
 }
 
-float EffectInstance::depth() const
+float EffectInstance::rampDepth(uint ms) const
 {
     // Off the stage (the Blind view) it plays as if its cue were up.
     if (!m_depthFade || m_offStageMs >= 0)
         return 1.0f;
-    if (m_depthMs == 0)
+    if (ms == 0)
         return m_depthTo;
     const qint64 el = depthClockMs() - m_depthStartMs;
     if (el <= 0)
         return m_depthFrom;
-    if (el >= qint64(m_depthMs))
+    if (el >= qint64(ms))
         return m_depthTo;
-    return m_depthFrom + (m_depthTo - m_depthFrom) * float(el) / float(m_depthMs);
+    return m_depthFrom + (m_depthTo - m_depthFrom) * float(el) / float(ms);
+}
+
+float EffectInstance::depth() const
+{
+    return rampDepth(m_depthMs);
+}
+
+float EffectInstance::upDepth() const
+{
+    return rampDepth(m_depthUpMs);
 }
 
 void EffectInstance::sceneStarted()

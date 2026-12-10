@@ -4131,6 +4131,227 @@ void EffectInstance_Test::anEffectFollowsItsScenesFades()
     QCOMPARE(back.paletteFadeOut(m_palette->id()), Scene::FadeFollow);
 }
 
+static constexpr int kNoEffectFades = -100;   // At Once: no fades on the scene
+
+static QString dimmerAtScript(const QTemporaryDir &dir, const char *level)
+{
+    QFile js(dir.filePath(QString("dim%1.js").arg(level)));
+    if (!js.open(QIODevice::WriteOnly))
+        return QString();
+    js.write(QByteArray("(function() { var e = {}; e.apiVersion = 1; e.name = 'At';"
+             " e.tick = function(fixtures) { var out = [];"
+             " for (var i = 0; i < fixtures.length; i++) out.push({ dimmer: ") + level + " });"
+             " return out; }; return e; })()");
+    js.close();
+    return js.fileName();
+}
+
+/* The two cues of a removal: @p from plays the effect at @p level over
+   its own @p fromLevel (its cue's fades in 1 s, out 0 -- as the user's
+   show resolved it), @p next takes over the head at @p nextLevel with its
+   cue's @p nextIn / @p nextOut and no effect. Returns the frame reader
+   (ms on the depth clock -> the head's DMX), the release at @p releaseMs. */
+struct RemovalRig
+{
+    Doc *doc;
+    Fixture *fx;
+    Scene *from;
+    Scene *next;
+    EffectInstance *inst = nullptr;
+    QSharedPointer<GenericFader> look;
+    MasterTimer *timer;
+    void setUnder(int v)
+    {
+        FadeChannel fc(doc, fx->id(), 0);
+        fc.setTarget(uint(v));
+        fc.setCurrent(uint(v));
+        fc.setFadeTime(0);
+        look->replaceAll({ fc });
+    }
+    int frame(qint64 ms)
+    {
+        EffectScriptRunner *runner = doc->effectScriptRunner();
+        if (runner->instanceForPalette(inst->effectPaletteId()) == inst)
+        {
+            inst->setDepthClock(ms);
+            inst->runTick();
+        }
+        runner->publishWrites();
+        QList<Universe *> u = doc->inputOutputMap()->claimUniverses();
+        runner->writeDMX(timer, u);
+        u.first()->processFaders();
+        const int v = uchar(u.first()->preGMValues().at(fx->address()));
+        doc->inputOutputMap()->releaseUniverses(false);
+        return v;
+    }
+    void done()
+    {
+        QList<Universe *> ua = doc->inputOutputMap()->claimUniverses();
+        ua.first()->dismissFader(look);
+        doc->inputOutputMap()->releaseUniverses(false);
+    }
+};
+
+static void setUpRemoval(RemovalRig &r, Doc *doc, QLCPalette *pal, MasterTimer *timer,
+                         int fromLevel, int nextLevel, uint nextIn, uint nextOut,
+                         int effIn = Scene::FadeFollow, int effOut = Scene::FadeFollow)
+{
+    r.doc = doc;
+    r.timer = timer;
+    r.fx = oneDimmerFixture(doc, 300);
+    r.from = new Scene(doc);
+    doc->addFunction(r.from);
+    r.from->addFixture(r.fx->id());
+    r.from->setValue(r.fx->id(), 0, uchar(fromLevel));
+    r.from->addPalette(pal->id());
+    if (effIn != kNoEffectFades)
+        r.from->setPaletteFade(pal->id(), effIn, effOut);
+    r.from->m_overrideFadeInSpeed = 1000;
+    r.from->m_overrideFadeOutSpeed = 0;
+    r.from->m_running = true;
+    r.from->m_elapsed.store(10000);
+
+    r.next = new Scene(doc);
+    doc->addFunction(r.next);
+    r.next->addFixture(r.fx->id());
+    r.next->setValue(r.fx->id(), 0, uchar(nextLevel));
+    r.next->m_overrideFadeInSpeed = nextIn;
+    r.next->m_overrideFadeOutSpeed = nextOut;
+    r.next->m_running = true;
+    r.next->m_elapsed.store(0);
+
+    EffectScriptRunner *runner = doc->effectScriptRunner();
+    runner->createInstancesForScene(r.from->id());
+    r.inst = runner->instanceForPalette(pal->id());
+    if (r.inst != nullptr && r.inst->hasDepthFade())
+    {
+        r.inst->setDepthClock(0);
+        r.inst->m_depthStartMs = -100000;               // all the way in
+    }
+    QList<Universe *> ua = doc->inputOutputMap()->claimUniverses();
+    r.look = ua.first()->requestFader(Universe::Auto);
+    doc->inputOutputMap()->releaseUniverses(false);
+}
+
+void EffectInstance_Test::aRemovedEffectGoesUpOnTheNextCuesFadeIn()
+{
+    // The user's "Third Ahhs" -> "Final": a breath held at its 5% floor
+    // over a level of 250; the next cue the same level, in 3 s, out 0.
+    QTemporaryDir dir;
+    m_palette->setScriptPath(dimmerAtScript(dir, "0.05"));
+    MasterTimer timer(m_doc);
+    RemovalRig r;
+    setUpRemoval(r, m_doc, m_palette, &timer, 250, 250, 3000, 0);
+    QVERIFY(r.inst != nullptr);
+    r.setUnder(250);
+    const int held = r.frame(1000);
+    QVERIFY2(qAbs(held - 13) <= 1, qPrintable(QString::number(held)));
+
+    r.from->m_running = false;
+    m_doc->effectScriptRunner()->destroyInstancesForScene(r.from->id(), true);
+    // It stays, going up over the next cue's fade in: no jump.
+    QCOMPARE(m_doc->effectScriptRunner()->instanceForPalette(m_palette->id()), r.inst);
+    QVERIFY(r.inst->isFadingOut());
+    QVERIFY(r.inst->splitRelease());
+    r.inst->m_depthStartMs = 1000;
+    int last = r.frame(1000);
+    QVERIFY2(qAbs(last - held) <= 1, qPrintable(QString("first frame %1").arg(last)));
+    for (int ms = 1100; ms <= 4000; ms += 100)
+    {
+        const int v = r.frame(ms);
+        const float d = 1.0f - (ms - 1000) / 3000.0f;
+        const int want = qRound(250 * (1.0f - d) + 12.5f * d);
+        QVERIFY2(qAbs(v - want) <= 2, qPrintable(QString("%1 ms: %2, wanted %3").arg(ms).arg(v).arg(want)));
+        QVERIFY2(v >= last && v - last <= 10, qPrintable(QString("%1 ms: %2 after %3").arg(ms).arg(v).arg(last)));
+        last = v;
+    }
+    QCOMPARE(last, 250);
+    QVERIFY(r.inst->fadeOutDone());
+    m_doc->effectScriptRunner()->slotTick();
+    QVERIFY(m_doc->effectScriptRunner()->instanceForPalette(m_palette->id()) == nullptr);
+    r.done();
+}
+
+void EffectInstance_Test::aRemovedEffectGoesDownOnTheNextCuesFadeOut()
+{
+    // At 80% of 250 (200); the next cue at 100, in 3 s, out 1 s: down.
+    QTemporaryDir dir;
+    m_palette->setScriptPath(dimmerAtScript(dir, "0.8"));
+    MasterTimer timer(m_doc);
+    RemovalRig r;
+    setUpRemoval(r, m_doc, m_palette, &timer, 250, 100, 3000, 1000);
+    QVERIFY(r.inst != nullptr);
+    r.setUnder(100);
+    QCOMPARE(r.frame(0), 200);
+    r.from->m_running = false;
+    m_doc->effectScriptRunner()->destroyInstancesForScene(r.from->id(), true);
+    QVERIFY(r.inst->isFadingOut());
+    QVERIFY(!r.inst->splitRelease());
+    QCOMPARE(r.inst->m_depthMs, 1000u);
+    r.inst->m_depthStartMs = 0;
+    QCOMPARE(r.frame(0), 200);
+    QVERIFY(qAbs(r.frame(500) - 150) <= 2);
+    QCOMPARE(r.frame(1000), 100);
+    QVERIFY(r.inst->fadeOutDone());
+    m_doc->effectScriptRunner()->slotTick();
+    r.done();
+}
+
+void EffectInstance_Test::aRemovedLoopFadesFromItsCurrentValue()
+{
+    // A loop caught at 40% (100 of 250), the next cue at 250 in 2 s.
+    QTemporaryDir dir;
+    m_palette->setScriptPath(dimmerAtScript(dir, "0.4"));
+    MasterTimer timer(m_doc);
+    RemovalRig r;
+    setUpRemoval(r, m_doc, m_palette, &timer, 250, 250, 2000, 0);
+    QVERIFY(r.inst != nullptr);
+    r.setUnder(250);
+    QCOMPARE(r.frame(0), 100);
+    r.from->m_running = false;
+    m_doc->effectScriptRunner()->destroyInstancesForScene(r.from->id(), true);
+    QVERIFY(r.inst->isFadingOut());
+    r.inst->m_depthStartMs = 0;
+    QCOMPARE(r.frame(0), 100);
+    QVERIFY(qAbs(r.frame(1000) - 175) <= 2);
+    QCOMPARE(r.frame(2000), 250);
+    m_doc->effectScriptRunner()->slotTick();
+    r.done();
+}
+
+void EffectInstance_Test::aRemovedEffectWithOwnTimesOrAtOnceKeepsThem()
+{
+    QTemporaryDir dir;
+    m_palette->setScriptPath(dimmerAtScript(dir, "0.05"));
+    MasterTimer timer(m_doc);
+    {
+        // Own Times: in 0.5 s, out 2 s -- out over its 2 s, whatever the next cue's.
+        RemovalRig r;
+        setUpRemoval(r, m_doc, m_palette, &timer, 250, 250, 3000, 0, 500, 2000);
+        QVERIFY(r.inst != nullptr);
+        r.from->m_running = false;
+        m_doc->effectScriptRunner()->destroyInstancesForScene(r.from->id(), true);
+        QVERIFY(r.inst->isFadingOut());
+        QVERIFY(!r.inst->splitRelease());
+        QCOMPARE(r.inst->m_depthMs, 2000u);
+        r.inst->setDepthClock(100000);
+        m_doc->effectScriptRunner()->slotTick();
+        QVERIFY(m_doc->effectScriptRunner()->instanceForPalette(m_palette->id()) == nullptr);
+        r.done();
+    }
+    {
+        // At Once: no fades on its scene -- gone at once, as before.
+        RemovalRig r;
+        setUpRemoval(r, m_doc, m_palette, &timer, 250, 250, 3000, 0, kNoEffectFades, kNoEffectFades);
+        QVERIFY(r.inst != nullptr);
+        QVERIFY(!r.inst->hasDepthFade());
+        r.from->m_running = false;
+        m_doc->effectScriptRunner()->destroyInstancesForScene(r.from->id(), true);
+        QVERIFY(m_doc->effectScriptRunner()->instanceForPalette(m_palette->id()) == nullptr);
+        r.done();
+    }
+}
+
 void EffectInstance_Test::anEffectWithNoFadeTimesPlaysAsBefore()
 {
     Fixture *fx = oneDimmerFixture(m_doc, 200);
