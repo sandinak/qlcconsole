@@ -23,6 +23,7 @@
 #include <QMediaPlayer>
 #include <QVideoFrame>
 #include <QVideoSink>
+#include <QElapsedTimer>
 #include <QThreadPool>
 #include <QPointer>
 #include <QWidget>
