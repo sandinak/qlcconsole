@@ -43,20 +43,37 @@ ShowHeaderItem::ShowHeaderItem(int width)
 
 void ShowHeaderItem::mousePressEvent(QGraphicsSceneMouseEvent *event)
 {
-    // Shift-drag sets the transport's cycle (as a DAW's ruler); a plain
-    // click moves the playhead.
-    if (event->button() == Qt::LeftButton && (event->modifiers() & Qt::ShiftModifier))
+    // A drag on the cycle strip (the band along the ruler's top) sets the
+    // transport's cycle; so does Shift-drag anywhere on the ruler (as a
+    // DAW's). Grabbing an edge of the cycle that is there moves that edge.
+    // A plain click elsewhere moves the playhead.
+    if (event->button() == Qt::LeftButton)
     {
-        m_cycleDragging = true;
-        m_beforeX0 = m_cycleX0;
-        m_beforeX1 = m_cycleX1;
-        m_beforeOn = m_cycleOn;
-        m_dragFrom = qMax<qreal>(0, event->pos().x());
-        m_cycleX0 = m_cycleX1 = m_dragFrom;
-        m_cycleOn = true;
-        event->accept();
-        update();
-        return;
+        const qreal px = qMax<qreal>(0, event->pos().x());
+        const bool inStrip = event->pos().y() < CYCLE_STRIP_HEIGHT;
+        const bool hasCycle = m_cycleX1 > m_cycleX0;
+        const bool nearA = hasCycle && event->pos().y() < 20 && qAbs(px - m_cycleX0) <= 6;
+        const bool nearB = hasCycle && event->pos().y() < 20 && qAbs(px - m_cycleX1) <= 6;
+        if (inStrip || nearA || nearB || (event->modifiers() & Qt::ShiftModifier))
+        {
+            m_cycleDragging = true;
+            m_beforeX0 = m_cycleX0;
+            m_beforeX1 = m_cycleX1;
+            m_beforeOn = m_cycleOn;
+            if (nearA && !(nearB && qAbs(px - m_cycleX1) < qAbs(px - m_cycleX0)))
+                m_dragFrom = m_cycleX1;         // the A edge: the B edge stays
+            else if (nearB)
+                m_dragFrom = m_cycleX0;         // the B edge: the A edge stays
+            else
+            {
+                m_dragFrom = px;
+                m_cycleX0 = m_cycleX1 = m_dragFrom;
+            }
+            m_cycleOn = true;
+            event->accept();
+            update();
+            return;
+        }
     }
     QGraphicsItem::mousePressEvent(event);
     emit itemClicked(event);
@@ -85,7 +102,7 @@ void ShowHeaderItem::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
     m_cycleDragging = false;
     const qreal x = qMax<qreal>(0, event->pos().x());
     const qreal x0 = qMin(m_dragFrom, x), x1 = qMax(m_dragFrom, x);
-    if (x1 - x0 >= 4)            // a Shift-click is not a cycle
+    if (x1 - x0 >= 4)            // a click is not a cycle
     {
         emit cycleDragged(x0, x1);
     }

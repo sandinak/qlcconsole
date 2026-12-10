@@ -47,6 +47,9 @@
  *
  */
 
+/** Height of the ruler's cycle strip (a drag there sets the cycle) */
+static const int CYCLE_STRIP_HEIGHT = 12;
+
 class ShowHeaderItem final : public QObject, public QGraphicsItem
 {
     Q_OBJECT

@@ -348,6 +348,11 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
     }
     // The transport's keys on the timeline: Return to the start, C cycle.
     m_showview->installEventFilter(this);
+    // A click on the ruler or a track while it plays: seek, and play on
+    connect(m_showview, &MultiTrackView::playheadSought, this, [this](quint32 ms) {
+        if (m_show != NULL && m_show->isRunning() && !m_show->isPaused())
+            boardSeek(ms);
+    });
     connect(m_showview, &MultiTrackView::cycleRangeDragged,
             this, &ShowManager::slotCycleDragged);
     // A song's own tempo (Q400): its dialog, and the position follows it.
@@ -3880,7 +3885,25 @@ void ShowManager::slotFunctionDropped(quint32 funcID, quint32 startTime, Track *
 
     // Forbid dropping the show into itself (directly or transitively).
     if (f->id() == m_show->id() || f->contains(m_show->id()))
+    {
+        setStatus(tr("\"%1\" can't go on its own timeline.").arg(f->name()));
         return;
+    }
+
+    // What a timeline holds: say so when it cannot hold this (a show was
+    // refused with no word, and a new track made for it stayed empty).
+    switch (f->type())
+    {
+        case Function::SceneType: case Function::ChaserType: case Function::SequenceType:
+        case Function::AudioType: case Function::VideoType: case Function::RGBMatrixType:
+        case Function::EFXType: case Function::CollectionType:
+            break;
+        default:
+            setStatus(tr("\"%1\" is a %2: a timeline holds scenes, cue lists, effects, collections, "
+                         "songs and videos, not another %2. Add what is in it instead.")
+                          .arg(f->name(), Function::typeToString(f->type()).toLower()));
+            return;
+    }
 
     // One clip per cue list in a show: its times are the list's own.
     Track *clipTrack = NULL;

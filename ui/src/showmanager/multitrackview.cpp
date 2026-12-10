@@ -112,8 +112,9 @@ MultiTrackView::MultiTrackView(QWidget *parent) :
     connect(m_header, SIGNAL(itemClicked(QGraphicsSceneMouseEvent *)),
             this, SLOT(slotHeaderClicked(QGraphicsSceneMouseEvent *)));
     connect(m_header, &ShowHeaderItem::cycleDragged, this, [this](qreal x0, qreal x1) {
-        emit cycleRangeDragged(getTimeFromPosition(TRACK_WIDTH + x0),
-                               getTimeFromPosition(TRACK_WIDTH + x1));
+        // On the snap division, as a marker's drag (Shift frees it)
+        emit cycleRangeDragged(snapMarkerTime(getTimeFromPosition(TRACK_WIDTH + x0)),
+                               snapMarkerTime(getTimeFromPosition(TRACK_WIDTH + x1)));
     });
     m_scene->addItem(m_header);
     m_snapToGrid = false;
@@ -1653,7 +1654,10 @@ void MultiTrackView::contextMenuEvent(QContextMenuEvent *event)
     // add / rename / delete a section marker.
     if (scenePos.y() < TRACKS_TOP)
     {
-        quint32 hit = markerAt(scenePos.x());
+        // A marker is hit in the marker lane only: the ruler above it, and
+        // empty space in the lane, offer just Add Marker Here.
+        const bool inLane = scenePos.y() >= HEADER_HEIGHT;
+        quint32 hit = inLane ? markerAt(scenePos.x()) : UINT_MAX;
         QMenu mmenu;
         QAction *addAct = mmenu.addAction(tr("Add Marker Here…"));
         QAction *renAct = NULL;
@@ -2196,8 +2200,8 @@ void MultiTrackView::mousePressEvent(QMouseEvent *e)
             m_dragLabel = m.label;
             m_dragColor = m.color;
             m_markerGrabDx = sp.x() - sx;
-            if (m_markerDragMode == 1)
-                viewport()->setCursor(Qt::ClosedHandCursor);
+            // <-> while it moves, the split arrow while an edge sets its length
+            viewport()->setCursor(m_markerDragMode == 1 ? Qt::SizeHorCursor : Qt::SplitHCursor);
             viewport()->update();
             e->accept();
             return;
@@ -2293,7 +2297,7 @@ void MultiTrackView::mouseMoveEvent(QMouseEvent *e)
         {
             m_markerHoverCursor = true;
             viewport()->setCursor(want);
-            setToolTip(want == Qt::OpenHandCursor
+            setToolTip(want == Qt::SizeHorCursor
                 ? tr("Drag to move this marker, double-click to rename it")
                 : tr("Drag to change this marker's length"));
             QGraphicsView::mouseMoveEvent(e);
@@ -2354,6 +2358,7 @@ void MultiTrackView::mouseReleaseEvent(QMouseEvent * e)
                 m_cursor->setTime(getTimeFromCursor());
                 m_followPlayhead = true;
                 emit timeChanged(m_cursor->getTime());
+                emit playheadSought(m_cursor->getTime());
             }
             // Select every ShowItem whose viewport rect intersects the marquee.
             foreach (ShowItem *item, m_items)
@@ -2424,6 +2429,7 @@ void MultiTrackView::mouseReleaseEvent(QMouseEvent * e)
             m_cursor->setTime(getTimeFromCursor());
             m_followPlayhead = true;
             emit timeChanged(m_cursor->getTime());
+            emit playheadSought(m_cursor->getTime());
         }
         emit viewClicked(e);
     }
@@ -2545,8 +2551,8 @@ Qt::CursorShape MultiTrackView::markerCursorAt(const QPointF &sp) const
     const qreal edge = 10.0;
     if (end > key && (qAbs(sp.x() - getPositionFromTime(end)) <= edge
                       || qAbs(sp.x() - getPositionFromTime(key)) <= edge))
-        return Qt::SizeHorCursor;
-    return Qt::OpenHandCursor;
+        return Qt::SplitHCursor;
+    return Qt::SizeHorCursor;
 }
 
 QList<QPair<quint32, QString> > MultiTrackView::followableCues() const
@@ -2596,6 +2602,7 @@ void MultiTrackView::slotHeaderClicked(QGraphicsSceneMouseEvent *event)
     m_cursor->setTime(getTimeFromCursor());
     qDebug() << Q_FUNC_INFO << "Cursor moved to time:" << m_cursor->getTime();
     emit timeChanged(m_cursor->getTime());
+    emit playheadSought(m_cursor->getTime());
 }
 
 void MultiTrackView::slotTimeScaleChanged(int val)

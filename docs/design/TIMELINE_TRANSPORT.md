@@ -52,7 +52,7 @@ From left to right, in the centre cluster after the position display:
 | Go to start | The playhead to 0, only when stopped or paused (bench 9.14, as Logic): while playing the button is greyed and Return does nothing. | Return (timeline focused) |
 | Play / Stop | The play chip: **Play** stopped, **Stop** playing (word and icon follow the real state). Its ▾ keeps **Stop**, which on a stopped show goes back to 0. | Space (anywhere in the tab but a text field) |
 | Cycle | On: playback loops from B back to A, songs and cues together. On with no range: the section under the playhead, else four bars from it. The button is checkable and shows the mode: a sideways hourglass (⧓) in the palette's Highlight while on, dim while off; tooltip "Cycle A-B (C)". A surface: the board job **Cycle (Timeline)** (`ControlMap::CycleTimelineTarget`, any key, lit while on) and the P1-M's LOOP in its Timeline mode (`"cycle"` in the layout's transport keys, `BoardTransport::toggleTimelineCycle()`). | C (timeline focused) |
-| A / B | Set the cycle's start / end at the playhead. **Shift-drag on the time ruler** sets both and turns the cycle on. The cycle shows as a band on the ruler. | |
+| A / B | Set the cycle's start / end at the playhead. **A drag on the ruler's cycle strip** (its top 12 px; Shift-drag anywhere on the ruler too) sets both, on the snap division, and an edge of the band drags alone; and turns the cycle on. The cycle shows as a band on the ruler. | |
 | Count-in | None, 1, 2 or 4 bars of clicks at the show's tempo before Play rolls; the position counts them in. A press of Stop during the count-in cancels it. | |
 | Click | Metronome: a click on every beat while playing (the first beat of a bar is higher). | |
 | Snap | Bar, Beat, 1/2, 1/4 or Off (`transportSnap`; was the toolbar's Snap to Grid button, Cmd+G kept): what a dragged or dropped item lands on, at the tempo where it lands. Shift-drag (or Shift held at a drop) places freely. | Cmd+G |
@@ -91,6 +91,18 @@ Not built:
   mixing, routing or device choice: one `QSoundEffect` per tone on the
   default output (STRATEGY: no audio engine).
 
+## Seek on click, drops
+
+- A click on the ruler or an empty part of a track emits `playheadSought`;
+  while the show runs, ShowManager seeks there (`boardSeek`, as ⌥← / ⌥→) and
+  it plays on. We chose to seek on both the ruler and the tracks (a click
+  there already moved the playhead; selecting a clip is a click on the clip).
+- A drop that a timeline cannot hold (a Show: the type has no clip) says why
+  in the footer, before any track or undo step is made. A drop below the last
+  track makes the new track by itself, one undo step.
+- The marker lane's right-click offers marker actions only over a marker in
+  the lane; the ruler and empty lane space offer Add Marker Here.
+
 ## Markers: rename, drag, follow cue
 
 - A marker is a labelled `[start, end]` section keyed by its start. A
@@ -99,7 +111,7 @@ Not built:
 - A **drag** moves it (a body drag keeps its length; an edge drag resizes).
   With Snap on it lands on `snapToDivision()` (Shift frees it), as clips do;
   a click that never moves is not an edit (no undo step). The hover cursor is
-  an open hand on the body, a resize arrow on an edge.
+  a <-> arrow (`SizeHorCursor`) on the body and while it moves, the split arrow (`SplitHCursor`) on an edge and while its length changes.
 - **Follow cue**: `ShowMarker::followFunction` (a Function id) and
   `followOffset` (marker start minus the first clip of that Function, ms,
   signed). `Show::syncFollowedMarkers()` moves every bound marker to

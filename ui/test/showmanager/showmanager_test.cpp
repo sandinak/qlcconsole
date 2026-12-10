@@ -10,6 +10,7 @@
 */
 
 #include <QtTest>
+#include <functional>
 
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
@@ -1851,13 +1852,15 @@ void ShowManager_Test::markerDragSnapsAndShowsAGrabCursor()
     const int mid = int((view->getPositionFromTime(4000) - view->getPositionFromTime(2000)) / 2);
     QVERIFY(mid > 15);
 
-    // Hover: a hand over the body, a resize arrow on an edge, none off it.
+    // Hover: <-> over the body (move), the split arrow on an edge (length),
+    // neither off it.
     movePointer(view, markerLanePoint(view, 2000, mid));
-    QCOMPARE(view->viewport()->cursor().shape(), Qt::OpenHandCursor);
-    movePointer(view, markerLanePoint(view, 2000, 3));
     QCOMPARE(view->viewport()->cursor().shape(), Qt::SizeHorCursor);
+    movePointer(view, markerLanePoint(view, 2000, 3));
+    QCOMPARE(view->viewport()->cursor().shape(), Qt::SplitHCursor);
     movePointer(view, markerLanePoint(view, 20000, 0));
-    QVERIFY(view->viewport()->cursor().shape() != Qt::OpenHandCursor);
+    QVERIFY(view->viewport()->cursor().shape() != Qt::SizeHorCursor);
+    QVERIFY(view->viewport()->cursor().shape() != Qt::SplitHCursor);
 
     // A drag lands on the snap division when Snap is on: pick a pixel that is
     // off the grid and see it come to the line.
@@ -1873,7 +1876,7 @@ void ShowManager_Test::markerDragSnapsAndShowsAGrabCursor()
     const quint32 snapped = view->snapToDivision(raw);
     QVERIFY2(snapped != raw, qPrintable(QString::number(raw)));
     QTest::mousePress(view->viewport(), Qt::LeftButton, Qt::NoModifier, from);
-    QCOMPARE(view->viewport()->cursor().shape(), Qt::ClosedHandCursor);
+    QCOMPARE(view->viewport()->cursor().shape(), Qt::SizeHorCursor);    // <-> on press, not a fist
     movePointer(view, from + QPoint(dxPx / 2, 0), Qt::LeftButton);
     movePointer(view, from + QPoint(dxPx, 0), Qt::LeftButton);
     const int undo = m_manager->m_undoStack.size();
@@ -1895,6 +1898,186 @@ void ShowManager_Test::markerDragSnapsAndShowsAGrabCursor()
     QVERIFY(!m_show->markers().contains(2000));
     QVERIFY(m_show->markers().contains(raw) || qAbs(int(m_show->markers().firstKey()) - int(raw)) < 40);
     QVERIFY(m_show->markers().firstKey() != snapped);
+    m_manager->hide();
+}
+
+static QStringList popupTexts(const std::function<void()> &open)
+{
+    QStringList texts;
+    QTimer::singleShot(150, [&texts]() {
+        QMenu *m = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        if (m == nullptr)
+            return;
+        for (QAction *a : m->actions())
+            if (a->isSeparator() == false)
+                texts << a->text();
+        m->close();
+    });
+    open();
+    return texts;
+}
+
+void ShowManager_Test::theMarkerLaneMenuOffersOnlyWhatApplies()
+{
+    addSong(0, 60000);
+    m_show->setMarker(2000, 6000, QStringLiteral("Verse"));
+    m_manager->updateMultiTrackView();
+    m_manager->resize(1400, 600);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    MultiTrackView *view = m_manager->m_showview;
+    auto menuAt = [view](const QPointF &scene) {
+        const QPoint vp = view->mapFromScene(scene);
+        QContextMenuEvent ev(QContextMenuEvent::Mouse, vp, view->viewport()->mapToGlobal(vp));
+        return popupTexts([&]() { view->contextMenuEvent(&ev); });
+    };
+    const qreal x = view->getPositionFromTime(2000) + 20;
+    const qreal xEmpty = view->getPositionFromTime(30000);
+
+    // Over a marker, in the lane: its own actions.
+    QStringList onMarker = menuAt(QPointF(x, HEADER_HEIGHT + 6));
+    QVERIFY2(onMarker.contains(QStringLiteral("Rename Marker…")), qPrintable(onMarker.join('|')));
+    QVERIFY(onMarker.contains(QStringLiteral("Add Marker Here…")));
+    // Empty space in the lane: only what is lane-wide.
+    QStringList empty = menuAt(QPointF(xEmpty, HEADER_HEIGHT + 6));
+    QCOMPARE(empty, QStringList() << QStringLiteral("Add Marker Here…"));
+    // The ruler above a marker is not the marker.
+    QStringList ruler = menuAt(QPointF(x, HEADER_HEIGHT - 8));
+    QCOMPARE(ruler, QStringList() << QStringLiteral("Add Marker Here…"));
+    m_manager->hide();
+}
+
+void ShowManager_Test::aDragOnTheCycleStripSetsTheLoopAndItsEdgesMove()
+{
+    addSong(0, 60000);
+    m_show->setTimeDivision(Show::BPM_4_4, 120);          // a beat every 500 ms
+    m_manager->updateMultiTrackView();
+    m_manager->resize(1400, 600);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    MultiTrackView *view = m_manager->m_showview;
+    ShowHeaderItem *hdr = view->m_header;
+    view->setSnapToGrid(true);
+    QSignalSpy dragged(view, SIGNAL(cycleRangeDragged(quint32,quint32)));
+    auto drag = [hdr](qreal x0, qreal x1, qreal y) {
+        auto send = [hdr, y](QEvent::Type t, qreal x) {
+            QGraphicsSceneMouseEvent e(t);
+            e.setButton(Qt::LeftButton);
+            e.setButtons(t == QEvent::GraphicsSceneMouseRelease ? Qt::NoButton : Qt::LeftButton);
+            e.setModifiers(Qt::NoModifier);
+            e.setPos(QPointF(x, y));
+            e.setScenePos(hdr->mapToScene(QPointF(x, y)));
+            if (t == QEvent::GraphicsSceneMousePress)
+                hdr->mousePressEvent(&e);
+            else if (t == QEvent::GraphicsSceneMouseMove)
+                hdr->mouseMoveEvent(&e);
+            else
+                hdr->mouseReleaseEvent(&e);
+        };
+        send(QEvent::GraphicsSceneMousePress, x0);
+        send(QEvent::GraphicsSceneMouseMove, (x0 + x1) / 2);
+        send(QEvent::GraphicsSceneMouseRelease, x1);
+    };
+    auto px = [view](quint32 ms) { return qreal(view->getPositionFromTime(ms)) - TRACK_WIDTH; };
+
+    // No Shift: a drag along the strip sets a loop, on the beat grid.
+    drag(px(2130), px(4870), 4);
+    QCOMPARE(dragged.count(), 1);
+    const quint32 a = dragged.last().at(0).toUInt(), b = dragged.last().at(1).toUInt();
+    QCOMPARE(a, view->snapToDivision(a));
+    QCOMPARE(b, view->snapToDivision(b));
+    QVERIFY2(a >= 2000 && a <= 2250 && b >= 4750 && b <= 5000,
+             qPrintable(QString("%1 %2").arg(a).arg(b)));
+    QCOMPARE(m_manager->m_cycleStart, a);
+    QCOMPARE(m_manager->m_cycleEnd, b);
+
+    // A drag on the numbers (below the strip) is not a loop: it moves the playhead.
+    drag(px(8000), px(9000), 25);
+    QCOMPARE(dragged.count(), 1);
+
+    // The loop's edge is draggable: its end moves, its start stays.
+    drag(px(b), px(8000), 4);
+    QCOMPARE(dragged.count(), 2);
+    QCOMPARE(dragged.last().at(0).toUInt(), a);
+    const quint32 b2 = dragged.last().at(1).toUInt();
+    QVERIFY2(b2 >= 7750 && b2 <= 8250, qPrintable(QString::number(b2)));
+    m_manager->hide();
+}
+
+void ShowManager_Test::aClickOnTheRulerSeeksAPlayingShow()
+{
+    addSong(0, 60000);
+    m_manager->updateMultiTrackView();
+    m_manager->resize(1400, 600);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    MultiTrackView *view = m_manager->m_showview;
+    m_manager->slotPlayStop();
+    ticks(10);
+    QVERIFY(m_show->isRunning());
+    QVERIFY(m_show->runningTime() < 2000);
+
+    QGraphicsSceneMouseEvent e(QEvent::GraphicsSceneMousePress);
+    e.setButton(Qt::LeftButton);
+    e.setButtons(Qt::LeftButton);
+    const qreal x = qreal(view->getPositionFromTime(20000)) - TRACK_WIDTH;
+    e.setPos(QPointF(x, 25));
+    e.setScenePos(view->m_header->mapToScene(QPointF(x, 25)));
+    view->m_header->mousePressEvent(&e);
+    ticks(3);
+    QVERIFY(m_show->isRunning());                         // it plays on
+    QVERIFY2(m_show->runningTime() >= 19900 && m_show->runningTime() < 20500,
+             qPrintable(QString::number(m_show->runningTime())));
+    m_manager->slotPlayStop();
+    ticks(3);
+    m_manager->hide();
+}
+
+void ShowManager_Test::aShowCannotGoOnATimelineAndSaysWhy()
+{
+    Show *other = new Show(m_doc);
+    other->setName("full show");
+    m_doc->addFunction(other);
+    m_manager->updateMultiTrackView();
+    m_manager->resize(1400, 600);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    const int tracks = m_show->tracks().count();
+    const int undo = m_manager->m_undoStack.size();
+
+    // Onto an existing track, and onto no track (a new one): refused, with
+    // the reason in the footer, and no empty track left behind.
+    m_manager->slotFunctionDropped(other->id(), 4000, m_show->tracks().first());
+    QVERIFY2(m_manager->m_statusLabel->text().contains(QStringLiteral("full show")),
+             qPrintable(m_manager->m_statusLabel->text()));
+    QVERIFY(m_manager->m_statusLabel->isVisible() || m_manager->m_statusLabel->text().isEmpty() == false);
+    m_manager->slotFunctionDropped(other->id(), 4000, nullptr);
+    QCOMPARE(m_show->tracks().count(), tracks);
+    QCOMPARE(m_manager->m_undoStack.size(), undo);
+    m_manager->hide();
+}
+
+void ShowManager_Test::aDropBelowTheLastTrackMakesANewTrack()
+{
+    m_manager->resize(1400, 600);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    MultiTrackView *v = m_manager->m_showview;
+    const int tracks = m_show->tracks().count();
+    const int undo = m_manager->m_undoStack.size();
+    QMimeData md;
+    QByteArray data;
+    QDataStream out(&data, QIODevice::WriteOnly);
+    out << m_sceneB;
+    md.setData("application/x-qlcplus-functions", data);
+    const QPoint vp = v->mapFromScene(QPointF(TRACK_WIDTH + 200, TRACKS_TOP + TRACK_HEIGHT * (tracks + 1) + 5));
+    QDropEvent drop(QPointF(vp), Qt::CopyAction, &md, Qt::LeftButton, Qt::NoModifier);
+    v->dropEvent(&drop);
+    QCOMPARE(m_show->tracks().count(), tracks + 1);       // automatic, no prompt
+    QCOMPARE(m_show->tracks().last()->showFunctions().count(), 1);
+    QCOMPARE(m_manager->m_undoStack.size(), undo + 1);    // one undo step
+    m_manager->slotUndo();
+    QCOMPARE(m_show->tracks().count(), tracks);
     m_manager->hide();
 }
 

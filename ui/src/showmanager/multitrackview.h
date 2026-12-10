@@ -484,7 +484,10 @@ signals:
     /** An audio item's song has a silent lead-in of @p ms to skip */
     void silentLeadInFound(AudioItem *item, qint32 ms);
 
-    /** Shift-drag on the time ruler: the cycle from @p startMs to @p endMs. */
+    /** A click on the ruler or the tracks put the playhead at @p ms: a
+     *  running show seeks there and plays on */
+    void playheadSought(quint32 ms);
+    /** A drag on the ruler's cycle strip (or Shift-drag): the cycle from @p startMs to @p endMs. */
     void cycleRangeDragged(quint32 startMs, quint32 endMs);
 
     /** Files were dragged onto the timeline (first time they enter): the

@@ -89,6 +89,11 @@ private slots:
     void markerDoubleClickRenamesInPlace();
     void markerDragSnapsAndShowsAGrabCursor();
     void markersFollowACueInTheTimeline();
+    void theMarkerLaneMenuOffersOnlyWhatApplies();
+    void aDragOnTheCycleStripSetsTheLoopAndItsEdgesMove();
+    void aClickOnTheRulerSeeksAPlayingShow();
+    void aShowCannotGoOnATimelineAndSaysWhy();
+    void aDropBelowTheLastTrackMakesANewTrack();
     void theClickSoundsForABoardsClickAndTheSetting();
     /** For the UX review: the bar with its menu buttons, each menu open, and
      *  a Stop Here marker beside a plain one, at the three sizes */
