@@ -4528,6 +4528,87 @@ void ConnectionsTree_Test::duplicateOutputWarnsWithOneClickFix()
     QVERIFY2(r->toolTip(COL_OUTPUT).contains("The same as") == false, qPrintable(r->toolTip(COL_OUTPUT)));
 }
 
+/* 060: a universe with the same output twice (a show that came in so) could
+   not be edited: each copy's edit clashed with the other. The edit goes
+   through and the copy goes in the same undo step, from either copy. */
+void ConnectionsTree_Test::editingACopyOfADuplicatedOutputKeepsOne()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "127.0.0.1" << "192.168.20.157" << "172.18.2.126";
+    auto reset = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const quint32 U3 = 2;
+    Universe *u = iom->universe(U3);
+    for (int which = 0; which < 2; which++)
+    {
+        evoms(true);
+        while (u->outputPatchesCount() > 0)
+            iom->setOutputPatch(U3, QString(), QString(), 0, false, 0);
+        iom->loadPatch(U3, showVlanLeg());
+        iom->loadPatch(U3, showVlanLeg());
+        QVERIFY2(u->outputPatchesCount() == 2, qPrintable(legDump(u)));
+
+        ConnectionsTree tree(m_doc);
+        showUniverseList(tree);
+        tree.m_refreshTimer->stop();
+        tree.refresh();
+        QApplication::processEvents();
+        ConnectionEditor *pane = tree.m_connPane;
+        pane->setLeg(U3, ConnectionEditor::PickLive, which);
+        pane->m_targetIP->setText("172.18.2.99");
+        pane->updateInterface();
+        QVERIFY2(pane->commitPending(), qPrintable(pane->m_paneNote->text()));
+        QApplication::processEvents();
+        QVERIFY2(u->outputPatchesCount() == 1, qPrintable(legDump(u)));
+        QCOMPARE(u->outputPatch(0)->getPluginParameters().value("outputIP").toString(), QString("172.18.2.99"));
+    }
+}
+
+/* 060: a refused edit in the pane no longer blocks Remove This Output, and
+   the refusal's note carries a button to the output it names. */
+void ConnectionsTree_Test::removeWinsOverARefusedEditInThePane()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "127.0.0.1" << "192.168.20.157" << "172.18.2.126";
+    auto reset = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const quint32 U3 = 2;
+    Universe *u = iom->universe(U3);
+    evoms(true);
+    iom->loadPatch(U3, showVlanLeg());          // 0: unicast, show VLAN
+    iom->loadPatch(U3, wifiBroadcastLeg());     // 1: wifi
+    QVERIFY2(u->outputPatchesCount() == 2, qPrintable(legDump(u)));
+
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    tree.refresh();
+    QApplication::processEvents();
+    ConnectionEditor *pane = tree.m_connPane;
+    tree.m_paneStack->setCurrentWidget(pane);
+    pane->setLeg(U3, ConnectionEditor::PickLive, 1);
+    pane->m_targetIP->setText("172.18.2.9");
+    pane->updateInterface();
+    QVERIFY(pane->commitPending() == false);
+    QVERIFY2(pane->m_paneNote->text().contains("already sends from"), qPrintable(pane->m_paneNote->text()));
+    QVERIFY(pane->m_goOutputButton->isVisibleTo(pane));
+    QCOMPARE(pane->m_goOutputButton->text(), QString("Edit output 1"));
+    pane->m_goOutputButton->click();
+    QCOMPARE(int(pane->legPick()), int(ConnectionEditor::PickLive));
+    QVERIFY2(pane->legId() == ConnectionEditor::legIdentity(u, ConnectionEditor::PickLive, 0),
+             qPrintable(pane->legId()));
+
+    // Refused again, then the menu's Remove on the other output.
+    pane->setLeg(U3, ConnectionEditor::PickLive, 1);
+    pane->m_targetIP->setText("172.18.2.9");
+    pane->updateInterface();
+    QVERIFY(pane->commitPending() == false);
+    tree.removeOutputLeg(U3, ConnectionEditor::legIdentity(u, ConnectionEditor::PickLive, 0));
+    QVERIFY2(u->outputPatchesCount() == 1, qPrintable(legDump(u)));
+}
+
 /* UX-37: in a dark theme a disabled field drew dark text on a dark fill --
    the Connections pane's Send To placeholder, "Universe on the Node" and
    Feedback Address were nearly unreadable. Disabled text and the placeholder

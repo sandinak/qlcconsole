@@ -138,6 +138,18 @@ void ConnectionEditor::buildForm()
     m_paneNote->setStyleSheet(QStringLiteral("QLabel { color: #d05a5a; }"));
     m_paneNote->hide();
     vl->addWidget(m_paneNote);
+    /* The way out of a refusal that names another output: one click to it. */
+    m_goOutputButton = new QPushButton(this);
+    m_goOutputButton->setObjectName(QStringLiteral("connPaneGoOutput"));
+    m_goOutputButton->hide();
+    vl->addWidget(m_goOutputButton, 0, Qt::AlignLeft);
+    connect(m_goOutputButton, &QPushButton::clicked, this, [this]() {
+        const QString id = m_errorGoLeg;
+        m_goOutputButton->hide();
+        if (id.isEmpty() == false)
+            emit showOutputRequested(m_universe, id);
+    });
+    m_paneNote->installEventFilter(this);
 
     QFormLayout *top = new QFormLayout;
     m_topForm = top;
@@ -1761,9 +1773,29 @@ QString ConnectionEditor::validate(QString &address, quint32 &portAddress,
     return QString();
 }
 
+bool ConnectionEditor::isExactCopy(OutputPatch *a, OutputPatch *b)
+{
+    if (a == nullptr || b == nullptr || a->plugin() != b->plugin())
+        return false;
+    const QMap<QString, QVariant> pa = a->getPluginParameters();
+    const QMap<QString, QVariant> pb = b->getPluginParameters();
+    return pa.value(QStringLiteral("outputIP")).toString() == pb.value(QStringLiteral("outputIP")).toString()
+        && pa.value(QStringLiteral("outputUni")).toString() == pb.value(QStringLiteral("outputUni")).toString();
+}
+
+bool ConnectionEditor::eventFilter(QObject *o, QEvent *e)
+{
+    if (o == m_paneNote && e->type() == QEvent::Hide && m_goOutputButton != nullptr)
+        m_goOutputButton->hide();
+    return QDialog::eventFilter(o, e);
+}
+
 bool ConnectionEditor::apply()
 {
     m_error.clear();
+    m_errorGoLeg.clear();
+    m_errorGoText.clear();
+    m_dropCopies.clear();
     InputOutputMap *iom = m_doc->inputOutputMap();
     Universe *u = iom != nullptr ? iom->universe(m_universe) : nullptr;
     if (u == nullptr)
@@ -1925,6 +1957,7 @@ bool ConnectionEditor::apply()
                           : m_pend.opIndex >= 0 ? m_pend.opIndex
                           : (m_pend.offlineIndex >= 0 || m_legPick == PickNew) ? -1 : 0;
         const QString lineName = p->outputs().value(int(line));
+        OutputPatch *mineNow = editing >= 0 ? u->outputPatch(editing) : nullptr;
         for (int j = 0; j < u->outputPatchesCount(); j++)
         {
             OutputPatch *other = u->outputPatch(j);
@@ -1935,11 +1968,22 @@ bool ConnectionEditor::apply()
                                   : other->output() == line;
             if (sameLine)
             {
+                /* An exact copy of the output being edited (a show that
+                   came in with the same output twice): never a dead end.
+                   The edit goes through and the copy goes in the same
+                   step, said in the footer. */
+                if (mineNow != nullptr && isExactCopy(mineNow, other))
+                {
+                    m_dropCopies << j;
+                    continue;
+                }
                 const QString alias = iom->lineAlias(plugin, lineName);
                 m_error = tr("This universe already sends from %1 (output %2); a second output "
                              "needs another network interface. Pick another interface, or edit "
                              "output %2 instead.")
                               .arg(alias.isEmpty() ? lineName : alias).arg(j + 1);
+                m_errorGoLeg = legIdentity(u, PickLive, j);
+                m_errorGoText = tr("Edit output %1").arg(j + 1);
                 return false;
             }
         }
@@ -2081,6 +2125,25 @@ bool ConnectionEditor::apply()
             }
             if (values.isEmpty() == false || unset.isEmpty() == false)
                 op->setPluginParameters(values, unset);
+            /* The exact copies of this output, gone in this same step. */
+            if (m_dropCopies.isEmpty() == false)
+            {
+                QList<int> drop = m_dropCopies;
+                std::sort(drop.begin(), drop.end());
+                for (int k = drop.count() - 1; k >= 0; k--)
+                {
+                    iom->setOutputPatch(m_universe, QString(), QString(), 0, false, drop.at(k));
+                    if (drop.at(k) < index)
+                        index--;
+                    if (drop.at(k) < m_origIndex)
+                        m_origIndex--;
+                }
+                emit footerNote(drop.count() == 1
+                    ? tr("Output %1 was a copy of this one: it is gone, and this output is changed.")
+                          .arg(drop.first() + 1)
+                    : tr("%1 copies of this output are gone, and this output is changed.").arg(drop.count()));
+                m_dropCopies.clear();
+            }
             // The form goes on with the output it made or changed.
             if (m_legPick != PickAuto)
             {
@@ -2462,6 +2525,13 @@ bool ConnectionEditor::commitPending()
     return m_paneNote->isHidden();
 }
 
+void ConnectionEditor::discardPending()
+{
+    m_commitQueued = false;
+    m_paneNote->hide();
+    load();
+}
+
 void ConnectionEditor::reloadIfClean()
 {
     /* A commit queued with nothing changed (a fill's own) is no edit. */
@@ -2549,6 +2619,8 @@ void ConnectionEditor::slotCommit()
     {
         m_paneNote->setText(m_error);
         m_paneNote->show();
+        m_goOutputButton->setText(m_errorGoText);
+        m_goOutputButton->setVisible(m_errorGoLeg.isEmpty() == false);
         return;
     }
     m_paneNote->hide();

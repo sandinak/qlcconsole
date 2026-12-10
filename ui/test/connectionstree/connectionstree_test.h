@@ -201,6 +201,8 @@ private slots:
     void broadcastAndUnicastNeverShareANetwork();
     void addAnotherOutputWaitsForSendTo();
     void duplicateOutputWarnsWithOneClickFix();
+    void editingACopyOfADuplicatedOutputKeepsOne();
+    void removeWinsOverARefusedEditInThePane();
     void darkListsAlternateBySubtleShade();
     void darkDisabledAndPlaceholderTextReads();
     void darkDisabledButtonTextReads();

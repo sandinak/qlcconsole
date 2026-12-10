@@ -631,6 +631,25 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
        address grid to the right and the settings in the middle"). */
     m_connPane = ConnectionEditor::createPane(m_doc, this);
     connect(m_connPane, &ConnectionEditor::changed, this, &ConnectionsTree::refresh);
+    connect(m_connPane, &ConnectionEditor::footerNote, this, &ConnectionsTree::postNote);
+    connect(m_connPane, &ConnectionEditor::showOutputRequested, this,
+            [this](quint32 universe, const QString &legId) {
+        InputOutputMap *iom = m_doc->inputOutputMap();
+        ConnectionEditor::LegPick pick = ConnectionEditor::PickAuto;
+        int index = -1;
+        if (iom == nullptr || ConnectionEditor::findLeg(iom->universe(universe), legId, &pick, &index) == false)
+            return;
+        m_connPane->setLeg(universe, pick, index);
+        m_paneStack->setCurrentWidget(m_connPane);
+        const QList<QTreeWidgetItem *> all = m_tree->findItems(QString(), Qt::MatchContains | Qt::MatchRecursive);
+        for (QTreeWidgetItem *it : all)
+            if (it->data(COL_NAME, ROLE_LEGID).toString() == legId)
+            {
+                const QSignalBlocker b(m_tree);
+                m_tree->setCurrentItem(it);
+                break;
+            }
+    });
     /* A WLED set up (or not) after its patch: the universe's Output says so. */
     if (WledConfigCheck *check = WledConfigCheck::instance())
         connect(check, &WledConfigCheck::writeChanged, this, [this]() {
@@ -6140,7 +6159,12 @@ void ConnectionsTree::removeOutputLeg(quint32 universe, const QString &identity)
         return;
     if (m_connPane != nullptr && m_paneStack != nullptr && m_paneStack->currentWidget() == m_connPane
             && m_connPane->universe() == universe && m_connPane->commitPending() == false)
-        return;
+    {
+        /* The pane's edit was refused (a clash with the very output being
+           removed, say): the Remove wins, the unsaved edit is let go, said. */
+        m_connPane->discardPending();
+        postNote(tr("The edit in the pane was not saved: the output is removed instead."));
+    }
     /* Found again by what it is, after the pane's edit and whatever the
        kept-patch retry did while the menu was open: never another output
        that has come to sit at the old place in the list. */
