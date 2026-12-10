@@ -1792,11 +1792,12 @@ void MainBar_Test::blackoutAndBlindLightUpInEveryTheme()
             QRgb bg = background(sc->blackoutButton()->grab().toImage(), &best);
             QVERIFY2(qRed(bg) > 150 && qGreen(bg) < 90 && qBlue(bg) < 90,
                      qPrintable(where + ": Blackout not lit red " + QColor(bg).name()));
-            QVERIFY2(best >= 4.5, qPrintable(where + QString(": Blackout words %1").arg(best)));
+            // An icon now, not words: 3:1, the bar for a graphic (WCAG 1.4.11).
+            QVERIFY2(best >= 3.0, qPrintable(where + QString(": Blackout icon %1").arg(best)));
             bg = background(sc->blindButton()->grab().toImage(), &best);
             QVERIFY2(qBlue(bg) > 150 && qRed(bg) < 90,
                      qPrintable(where + ": Blind not lit blue " + QColor(bg).name()));
-            QVERIFY2(best >= 4.5, qPrintable(where + QString(": Blind words %1").arg(best)));
+            QVERIFY2(best >= 3.0, qPrintable(where + QString(": Blind icon %1").arg(best)));
             // ...and the mode button, on the blue footer too.
             for (QToolButton *b : { sc->modeButton() })
             {
@@ -1814,7 +1815,7 @@ void MainBar_Test::blackoutAndBlindLightUpInEveryTheme()
                 bg = background(b->grab().toImage(), &best);
                 QVERIFY2(!(qRed(bg) > 150 && qGreen(bg) < 90 && qBlue(bg) < 90),
                          qPrintable(where + ": " + b->objectName() + " lit while off"));
-                QVERIFY2(best >= 4.5, qPrintable(where + QString(": %1 off, words %2")
+                QVERIFY2(best >= 3.0, qPrintable(where + QString(": %1 off, icon %2")
                                                  .arg(b->objectName()).arg(best)));
             }
         }
