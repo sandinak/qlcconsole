@@ -88,6 +88,7 @@
 #include "vcslider.h"
 #include "vcframe.h"
 #include "showsettingsdialog.h"
+#include "showoperate.h"
 
 /* The mode button follows the mode: a click switches only when it is not
    there already (what the two halves did by their names). */
