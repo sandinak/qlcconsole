@@ -234,6 +234,7 @@ private slots:
     void theXTouchsShiftStopIsTheStopInEveryMode_data();
     void theXTouchsShiftStopIsTheStopInEveryMode();
     void theXTouchsMuteSaysWhatItFlashes();
+    void theXTouchComesBackByItselfAfterAReplug();
     /** The board unplugged with MUTE and SEL held: the flash is let go of,
      *  the half-made pick dropped; the app changing mode drops a pick too. */
     void unpluggingTheXTouchLetsGoOfWhatItHeld();

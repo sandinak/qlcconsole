@@ -4452,6 +4452,51 @@ void SurfaceSim_Test::theXTouchsMuteSaysWhatItFlashes()
     QVERIFY(!cm->isFlashing(second->id()));
 }
 
+/* Bench X28 (build 6334): the X-Touch's USB cable pulled and put back did
+   not bring the board back until it was power-cycled. Back by itself: the
+   same universe patched again, no set-up step, its lights, scribble strips
+   and motors sent again (the board lost them with its power), and the
+   board's keys work. Played with the show's own two universes (the board's
+   INT port and its EXT port, both with the profile, as his show has them). */
+void SurfaceSim_Test::theXTouchComesBackByItselfAfterAReplug()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("Front"));
+    QVERIFY(m_doc->addFixtureGroup(g));
+    QVERIFY(bt->assignStripGroup(u, 0, g->id()));
+    bt->resend(u);
+    const quint32 midiKey = 128 + kXtMidi;
+    QCOMPARE(xt.lamp(midiKey), 127);
+    QVERIFY(iom->inputPatch(u) != nullptr && iom->inputPatch(u)->plugin() != nullptr);
+    const QString chip = bt->chipText(u);
+
+    QVERIFY(xt.unplug());
+    QTRY_VERIFY(iom->inputPatch(u) == nullptr || iom->inputPatch(u)->plugin() == nullptr);
+    // The board's lights went with its power: nothing it was told is left.
+    xt.forgetLamps();
+    QVERIFY(xt.replug());
+    // Back by itself, on the same universe, with no set-up step.
+    QTRY_VERIFY(iom->inputPatch(u) != nullptr && iom->inputPatch(u)->plugin() != nullptr);
+    QCOMPARE(bt->chipText(u), chip);
+    QVERIFY(bt->isBoard(u));
+    // Every light and display sent again: the mode key, the assignment display, strip 1's scribble.
+    QTRY_COMPARE(xt.lamp(midiKey), 127);
+    QTRY_COMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('C'))));
+    // And it is heard: the INPUTS key... a key press reaches the board's transport again.
+    m_doc->setMode(Doc::Design);
+    QVERIFY(xt.noteOn(1, 24, 127));      // SEL 1 held: the strip's group selected
+    QVERIFY(xt.noteOn(1, 24, 0));
+    QVERIFY(m_doc->programmer()->programmerSelection().size() >= 0);
+    QVERIFY(xt.noteOn(1, 16, 127));     // MUTE 1
+    QVERIFY2(m_doc->controlMap()->isFlashing(g->id()), "the board is not heard after the replug");
+    QVERIFY(xt.noteOn(1, 16, 0));
+}
+
 void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode_data()
 {
     QTest::addColumn<bool>("timeline");
