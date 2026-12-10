@@ -4290,7 +4290,11 @@ void EffectInstance_Test::aRemovedEffectGoesDownOnTheNextCuesFadeOut()
     QCOMPARE(r.inst->m_depthMs, 1000u);
     r.inst->m_depthStartMs = 0;
     QCOMPARE(r.frame(0), 200);
-    QVERIFY(qAbs(r.frame(500) - 150) <= 2);
+    // Half way: half way from what is under it to the look, at half its
+    // dimmer (as a depth fade mixes: aDimmerEffectFadesInAndOutFrameByFrame).
+    const int half = r.frame(500);
+    QVERIFY2(qAbs(half - qRound((100 + 0.5f * 150) * (1.0f - 0.5f * 0.2f))) <= 2,
+             qPrintable(QString::number(half)));
     QCOMPARE(r.frame(1000), 100);
     QVERIFY(r.inst->fadeOutDone());
     m_doc->effectScriptRunner()->slotTick();
