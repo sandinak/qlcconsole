@@ -2917,6 +2917,24 @@ called them looks; they open as they were.)
   only; in Design they are dimmed. With the Teaching show on, a press is
   written to *What just happened*, as a VC button's is. The strip wraps
   (two rows, then it scrolls) and never takes the keyboard from GO.
+- **Sub GO fires a cue's hits.** On a cue with **no sub-cues**, Sub GO
+  (the Run tab's, the X-Touch's or P1-M's **F1**, any control given Sub
+  GO) fires the hits made with **+ Hit for This Cue**, while that cue is
+  live: one hit, each Sub GO plays it as its own trigger would (a
+  **Toggle** turns it on and off; a **Flash** -- a VC button holds it as
+  Flash, or its control is held as Flash -- plays while Sub GO is held);
+  several, each Sub GO fires the next in tree order and wraps, the footer
+  saying *Sub GO: hit Ooh (1 of 2)*. Only that cue's own hits count, not
+  the list's, the production's or those for everywhere. A cue with
+  sub-cues steps them as always; a cue with neither says *Sub GO: cue
+  1.1.2 has no sub-cues and no hits on Sub GO*. Like every hit, it fires in
+  **Operate** only; GO to another cue lets go of what Sub GO left on, and
+  the emergency stop stops it. The cue's page says what Sub GO does there
+  (*Sub GO: fires hit Vocal*, *…its 3 hits in turn*, *…its sub-cues*), the
+  hit's page *Sub GO fires this while cue 1.1.2 is live*.
+- **Give it a control from its page.** A hit's page has **Assign to
+  Control…** (**Trigger: <key>…** once it has one): the same Learn window
+  as the right-click's, for this hit at its own place.
 - **Folders.** **New Folder…** on Hits or a folder; drag hits onto a
   folder (or onto *Hits* for none), or **Move to Folder**. **F2** renames
   a folder; **Delete** moves what is in it up.

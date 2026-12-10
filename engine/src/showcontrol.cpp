@@ -38,6 +38,7 @@
 #include "padrun.h"
 #include "teachingsettings.h"
 #include "showtreecontroller.h"
+#include "controlmap.h"
 
 #define KXMLQLCShowControlMainCueList QStringLiteral("MainCueList")
 #define KXMLQLCShowControlOut QStringLiteral("Out")
@@ -552,6 +553,8 @@ bool ShowControl::execute(const Request &request)
         // MasterTimer::stopAllFunctions(), which waits for the timer
         // thread, here on the thread a command arrives on.
         m_loaded.clear();
+        m_subGoHeld = UINT_MAX;         // the hits Sub GO started stop with everything
+        m_subGoStarted.clear();
         /* Show only (OutputRuleKeeper, E1-E7): a new session, every function
            stopped (queued ones too), lasers, fog and flame cut at once. */
         if (OutputRuleKeeper *rules = m_doc->outputRuleKeeper())
@@ -733,7 +736,24 @@ bool ShowControl::execute(const Request &request)
             const int current = chaser->currentStepIndex();
             const QString parent = chaser->stepCue(current);
             if (!chaser->isSubGoStep(current))
+            {
+                /* No sub-cues: Sub GO fires the hits armed for this cue (the
+                   one control, used as the cue needs it). Sub Back never does. */
+                if (request.command == SubGo)
+                {
+                    QString line;
+                    const bool fired = subGoHit(chaser, parent, &line);
+                    if (fired)
+                    {
+                        what = line;
+                        return finish(true, QString());
+                    }
+                    if (!line.isEmpty())
+                        return finish(false, line);
+                    return finish(false, tr("cue %1 has no sub-cues and no hits on Sub GO").arg(parent));
+                }
                 return finish(false, tr("cue %1 has no sub-cues on Sub GO").arg(parent));
+            }
             // Not yet started (GO into the cue this very moment): the
             // runner steps it once it has, so there's nothing to check.
             if (chaser->currentSubCueIndex() >= 0)
@@ -759,6 +779,130 @@ bool ShowControl::execute(const Request &request)
             break;
     }
     return false;
+}
+
+bool ShowControl::hitIsFlash(quint32 hitId) const
+{
+    if (m_hitFlashOf && m_hitFlashOf(hitId))
+        return true;
+    // A Control Map trigger on the hit, held as Momentary: a Flash.
+    if (const ControlMap *cm = m_doc != nullptr ? m_doc->controlMap() : nullptr)
+        for (const ControlMap::Binding &b : cm->bindings())
+            if (b.target.type == ControlMap::HitTarget && b.target.id == hitId && b.mode == ControlMap::Momentary)
+                return true;
+    return false;
+}
+
+QList<quint32> ShowControl::subGoHitsNow(const Chaser *chaser) const
+{
+    QList<quint32> hits;
+    ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
+    if (st == nullptr || chaser == nullptr || !chaser->isRunning()
+        || chaser->isSubGoStep(chaser->currentStepIndex()))
+        return hits;
+    quint32 listId = ShowTree::invalidId();
+    if (st->productionOfChaser(chaser->id(), &listId) == ShowTree::invalidId())
+        return hits;
+    const quint32 cueId = st->runningCue(listId);
+    if (cueId == ShowTree::invalidId())
+        return hits;
+    // Only the hits armed at this cue, and only while it is live.
+    for (quint32 h : st->subGoHits(cueId))
+        if (st->isHitArmed(h))
+            hits << h;
+    return hits;
+}
+
+bool ShowControl::subGoHit(Chaser *chaser, const QString &cue, QString *line)
+{
+    ShowTreeController *st = m_doc->showTree();
+    const QList<quint32> hits = subGoHitsNow(chaser);
+    if (st == nullptr || hits.isEmpty())
+        return false;
+    quint32 listId = ShowTree::invalidId();
+    st->productionOfChaser(chaser->id(), &listId);
+    const quint32 cueId = st->runningCue(listId);
+    // Like every hit: it fires in Operate only.
+    if (m_doc->mode() != Doc::Operate)
+    {
+        *line = tr("cue %1 has no sub-cues; its hits fire in Operate").arg(cue);
+        return false;
+    }
+    if (m_subGoCue != cueId)
+    {
+        m_subGoCue = cueId;
+        m_subGoTurn = 0;
+    }
+    const int at = m_subGoTurn % hits.count();
+    const quint32 hit = hits.at(at);
+    Function *f = m_doc->function(st->lookFunction(hit));
+    const ShowTree::Cue *c = st->cue(hit);
+    const QString name = c != nullptr ? c->name : QString();
+    if (f == nullptr)
+    {
+        *line = tr("hit %1 has nothing to play").arg(name);
+        return false;
+    }
+    connect(st, &ShowTreeController::hitArmingChanged, this, &ShowControl::letGoDisarmedHits,
+            Qt::UniqueConnection);
+    const QString of = hits.count() > 1 ? tr(" (%1 of %2)").arg(at + 1).arg(hits.count()) : QString();
+    const bool flash = hitIsFlash(hit);
+    if (f->isRunning() && !flash)
+    {
+        // A Toggle hit that is on: this press turns it off (its fade out).
+        f->stop(FunctionParent::master());
+        m_subGoStarted.remove(hit);
+        if (hits.count() > 1)
+            ++m_subGoTurn;
+        *line = tr("Sub GO: hit %1 off%2").arg(name, of);
+        return true;
+    }
+    if (!f->isRunning())
+    {
+        f->start(m_doc->masterTimer(), FunctionParent::master());
+        m_subGoStarted.insert(hit);
+        if (flash)
+            m_subGoHeld = hit;
+    }
+    // One hit: each press acts on it; several: the next press takes the next.
+    if (hits.count() > 1)
+        ++m_subGoTurn;
+    *line = tr("Sub GO: hit %1%2").arg(name, of);
+    return true;
+}
+
+bool ShowControl::subGoRelease()
+{
+    if (m_subGoHeld == UINT_MAX)
+        return false;
+    const quint32 hit = m_subGoHeld;
+    m_subGoHeld = UINT_MAX;
+    ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
+    Function *f = st == nullptr ? nullptr : m_doc->function(st->lookFunction(hit));
+    m_subGoStarted.remove(hit);
+    if (f == nullptr || !f->isRunning())
+        return false;
+    f->stop(FunctionParent::master());
+    return true;
+}
+
+void ShowControl::letGoDisarmedHits()
+{
+    ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
+    if (st == nullptr)
+        return;
+    const QSet<quint32> started = m_subGoStarted;
+    for (quint32 hit : started)
+    {
+        if (st->isHitArmed(hit))
+            continue;
+        m_subGoStarted.remove(hit);
+        if (m_subGoHeld == hit)
+            m_subGoHeld = UINT_MAX;
+        Function *f = m_doc->function(st->lookFunction(hit));
+        if (f != nullptr && f->isRunning())
+            f->stop(FunctionParent::master());
+    }
 }
 
 void ShowControl::slotFunctionRemoved(quint32 id)

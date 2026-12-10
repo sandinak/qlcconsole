@@ -4452,6 +4452,50 @@ void SurfaceSim_Test::theXTouchsMuteSaysWhatItFlashes()
     QVERIFY(!cm->isFlashing(second->id()));
 }
 
+/* The X-Touch's F1 (Sub GO) on a cue with no sub-cues fires the hit armed
+   for that cue, and the footer names it; a second press turns it off. */
+void SurfaceSim_Test::theXTouchsF1FiresTheCuesHit()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    ControlMap *cm = m_doc->controlMap();
+    const ControlMap::Binding *f1 = cm->bindingOn(u, 182);
+    QVERIFY(f1 != nullptr);
+    QCOMPARE(f1->target, ControlMap::job(ControlMap::SubGoTarget));
+    const quint32 list = runList(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 cue = st->cueList(list)->cues.first().id;
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, cue, QStringLiteral("Vocal"));
+    Function *f = m_doc->function(st->lookFunction(hit));
+    QVERIFY(f != nullptr);
+    QSignalSpy fired(cm, &ControlMap::fired);
+    m_doc->setMode(Doc::Operate);
+    ShowControl::Request go;
+    go.command = ShowControl::Go;
+    go.chaser = st->cueList(list)->chaser;
+    QVERIFY(m_doc->showControl()->run(go, ShowControl::RouteOther));
+    m_doc->masterTimer()->timerTick();
+    settle();
+    QTRY_COMPARE(st->runningCue(list), cue);
+    QVERIFY(xt.noteOn(1, 54, 127));
+    QVERIFY(xt.noteOn(1, 54, 0));
+    m_doc->masterTimer()->timerTick();
+    settle();
+    QTRY_VERIFY2(f->isRunning(), "F1 did not fire the cue's hit");
+    QVERIFY(!fired.isEmpty());
+    QCOMPARE(fired.last().at(0).toString(), QStringLiteral("Sub GO: hit Vocal"));
+    QVERIFY(xt.noteOn(1, 54, 127));
+    QVERIFY(xt.noteOn(1, 54, 0));
+    m_doc->masterTimer()->timerTick();
+    m_doc->masterTimer()->timerTick();
+    settle();
+    QTRY_VERIFY(!f->isRunning());
+    m_doc->function(go.chaser)->stop(FunctionParent::master());
+    settle();
+    m_doc->setMode(Doc::Design);
+}
+
 void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode_data()
 {
     QTest::addColumn<bool>("timeline");

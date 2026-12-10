@@ -414,6 +414,34 @@ QString ShowTreeController::hitPlace(quint32 hitId) const
     return p == nullptr ? QString() : tr("in %1").arg(p->name);
 }
 
+QString ShowTreeController::subGoText(quint32 cueId) const
+{
+    if (subCueList(cueId) != invalidId())
+        return tr("Sub GO: fires its sub-cues");
+    const QList<quint32> hits = subGoHits(cueId);
+    if (hits.isEmpty())
+        return QString();
+    if (hits.count() == 1)
+    {
+        const Cue *c = cue(hits.first());
+        return tr("Sub GO: fires hit %1").arg(c != nullptr ? c->name : QString());
+    }
+    return tr("Sub GO: fires its %1 hits in turn").arg(hits.count());
+}
+
+QString ShowTreeController::hitSubGoText(quint32 hitId) const
+{
+    quint32 cueId = invalidId();
+    if (hitScope(hitId, &cueId) != HitScope::Cue || cueId == invalidId())
+        return QString();
+    if (subCueList(cueId) != invalidId())
+        return QString();
+    const CueList *l = listOfCue(cueId);
+    if (l == nullptr || l->isSubCues())
+        return QString();
+    return tr("Sub GO fires this while cue %1 is live").arg(cueLabel(*l, l->indexOf(cueId)));
+}
+
 bool ShowTreeController::isHitPlaceLive(HitScope scope, quint32 placeId, const QString &songKey) const
 {
     auto productionLive = [this](quint32 prod) {

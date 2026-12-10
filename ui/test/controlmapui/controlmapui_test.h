@@ -90,6 +90,7 @@ private slots:
     void shiftAndChordKeysAreRefused();
     void aSongIsOfferedFromACueOfASong();
     void aHitDroppedOnASongLivesInIt();
+    void aHitsPageLearnsAndSaysSubGo();
     void controlsHereNamesEachTrigger();
     void theTableListsAKeptTrigger();
     void theWorksColumnNeverShadowsAGo();

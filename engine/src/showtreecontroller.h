@@ -1275,6 +1275,17 @@ public:
      *  their sections' order. Section: list @a placeId's song @a songKey
      *  (empty: every song of the list). */
     QList<quint32> hitsAt(ShowTree::HitScope scope, quint32 placeId, const QString &songKey = QString()) const;
+    /** The hits Sub GO fires on cue @a cueId when it has no sub-cues: those
+     *  living exactly at that cue, in tree order (armed or not). */
+    QList<quint32> subGoHits(quint32 cueId) const { return hitsAt(ShowTree::HitScope::Cue, cueId); }
+    /** What Sub GO does on cue @a cueId, for its page: "Sub GO: fires its
+     *  sub-cues", "Sub GO: fires hit Stab", "Sub GO: fires its 3 hits in
+     *  turn"; empty when it does nothing there. */
+    QString subGoText(quint32 cueId) const;
+    /** For hit @a hitId's page: "Sub GO fires this while cue 1.2 is live",
+     *  empty when Sub GO never fires it (not a cue's hit, or the cue has
+     *  sub-cues, which Sub GO steps instead). */
+    QString hitSubGoText(quint32 hitId) const;
     /** Where hit @a hitId lives, as a sentence ends: "in cue 2.3 Chorus",
      *  "in cue list Main", "in DanceHysteria", "everywhere". */
     QString hitPlace(quint32 hitId) const;

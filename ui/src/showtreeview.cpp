@@ -2514,6 +2514,27 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                                  "change when (⌥ copies). Outside, its VC buttons do nothing (or fire "
                                  "another of their hits)."));
         f->addRow(tr("When"), m_hitWhen);
+        // A hit's own Learn: the right-click's Assign to Control…, on its page.
+        m_hitLearn = new QToolButton(inner);
+        m_hitLearn->setObjectName("stHitLearn");
+        m_hitLearn->setText(tr("Assign to Control…"));
+        connect(m_hitLearn, &QToolButton::clicked, this, [this]() {
+            const quint32 hit = m_hitLearn->property("hitId").toUInt();
+            if (m_st->cue(hit) == nullptr)
+                return;
+            ControlLearnDialog d(m_doc, ControlMap::hit(hit), this, m_doc->controlMap()->placeOfHit(hit));
+            d.exec();
+            refreshHitLearn(hit);
+        });
+        f->addRow(tr("Control"), m_hitLearn);
+        // What Sub GO does at this cue (or with this hit).
+        m_cueSubGo = new QLabel(inner);
+        m_cueSubGo->setObjectName("stCueSubGo");
+        m_cueSubGo->setWordWrap(true);
+        m_cueSubGo->setToolTip(tr("Sub GO (the Run tab's, a board's, a control's) steps a cue's sub-cues; "
+                                  "on a cue with none it fires the hits for that cue, one each press in "
+                                  "turn, while the cue is live."));
+        f->addRow(tr("Sub GO"), m_cueSubGo);
         // A5: the triggers that work at this cue (hidden when none).
         m_cueControls = makeControlsHereLabel(inner, QStringLiteral("stCueControlsHere"));
         f->addRow(tr("Controls here"), m_cueControls);
@@ -5533,6 +5554,16 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         m_cueCalls->setText(CueCallsDialog::summary(m_doc, cue.id));
         setCueRow(m_lookFiredBy, list.looks);
         setCueRow(m_hitWhen, list.looks);
+        {
+            const QString subGo = list.looks ? m_st->hitSubGoText(cue.id)
+                                  : list.isSubCues() ? QString() : m_st->subGoText(cue.id);
+            m_cueSubGo->setText(subGo);
+            setCueRow(m_cueSubGo, !subGo.isEmpty());
+        }
+        if (list.looks)
+            refreshHitLearn(cue.id);
+        else
+            setCueRow(m_hitLearn, false);
         setCueRow(m_hitOverride, list.looks);
         // A5: the triggers that work at this cue (a hit is no place: none).
         if (list.looks)
@@ -5809,13 +5840,30 @@ void ShowTreeView::registerCueTabs()
         for (QWidget *w : ws)
             m_cueRowTab.insert(w, int(t));
     };
-    put({ m_cueNumber, m_cueName, m_cueFadeIn, m_cueFadeOut, m_cueFollowRow, m_cueColour, m_lookFiredBy, m_hitWhen, m_cueControls, m_cueReuse, m_hitOverride,
+    put({ m_cueNumber, m_cueName, m_cueFadeIn, m_cueFadeOut, m_cueFollowRow, m_cueColour, m_lookFiredBy, m_hitWhen, m_hitLearn, m_cueSubGo, m_cueControls, m_cueReuse, m_hitOverride,
           m_cueLooks->parentWidget(), m_cueLayers->parentWidget() }, CueEditTab);
     put({ m_cueMode, m_cueBlockingRow, m_cueBase, m_cueMix, m_cueIncludes->parentWidget(), m_cueTracked,
           m_cueNext }, CueTrackingTab);
     put({ m_cueAdvanceRow, m_cueSubCues, m_cueTcRow, m_cueTlRow, m_cueNoMib, m_cueSkip,
           m_cueFast, m_cueSpotterResume, m_cueBurstLimit, m_cueSpotters }, CueTimingTab);
     put({ m_cueNote, m_cueNeedsWork, m_cueCallsRow, m_cueFocusCall, m_cueFocusState, m_cueRefine }, CueNotesTab);
+}
+
+void ShowTreeView::refreshHitLearn(quint32 hitId)
+{
+    if (m_hitLearn == nullptr)
+        return;
+    m_hitLearn->setProperty("hitId", hitId);
+    // The right-click's own words (and its rules: hidden where it isn't offered).
+    QMenu staging;
+    QAction *a = ControlLearnDialog::addTo(&staging, m_doc, ControlMap::hit(hitId), this,
+                                           m_doc->controlMap()->placeOfHit(hitId));
+    if (a != nullptr)
+    {
+        m_hitLearn->setText(a->text());
+        m_hitLearn->setToolTip(a->toolTip());
+    }
+    setCueRow(m_hitLearn, a != nullptr);
 }
 
 void ShowTreeView::setCueRow(QWidget *w, bool wanted)

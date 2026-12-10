@@ -161,6 +161,9 @@ private slots:
     void aFlashGroupJobKeepsItsPlace();
     void aListGoIsNeverShadowed();
     void subGoSaysWhyItDidNothing();
+    void subGoFiresTheCuesHits();
+    void subGoHoldsAFlashHit();
+    void subGoSubCuesWinOverHits();
     void aTriggerOnABoardKeyIsKeptAndNeverFires();
     void aSongPlaceInAFileIsKeptUnused();
     void aSongPlaceInAFileLoadsLive();

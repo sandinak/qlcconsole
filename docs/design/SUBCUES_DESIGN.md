@@ -48,6 +48,11 @@ With cue 4 a `SubGo` chase step:
   counted while it is a sub-cue list. Fades are the inner steps' own.
 - **Sub GO**: the inner chase's next playable step, with that step's fade.
   At the last sub-cue, Sub GO does nothing (the footer says *end of 4*).
+  A cue with **no** sub-cues: Sub GO fires the hits armed at that cue (2026-12-10,
+  his ask: one button used as the cue needs it) -- one hit as its own trigger
+  (Toggle, or Flash held with the control), several in turn with wrap; only
+  hits living at that cue, Operate only, let go when the cue ends
+  (`ShowControl::subGoHit()`, `subGoRelease()`). Sub-cues always win.
 - **Sub Back**: the previous sub-cue.
 - **GO** (main): cue 5, with cue 5's transition; the inner chase stops with
   cue 4 as any step's function does.
