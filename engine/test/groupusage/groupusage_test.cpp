@@ -198,6 +198,7 @@ void GroupUsage_Test::subGroupsAndStageGroupsCount()
     MonitorProperties *mp = m_doc->monitorProperties();
     mp->createGroup(7, "Left stack", 1);
     mp->setGroupBinding(7, outer->id(), 0.5f, 0.5f);
+    m_doc->setModified();           // as the stage's own edit does
     QCOMPARE(names(use->uses(outer->id()), FixtureGroupUsage::StageUse), QStringList({ "Left stack" }));
 }
 

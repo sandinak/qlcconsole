@@ -345,6 +345,9 @@ FixtureManager::FixtureManager(QWidget* parent, Doc* doc)
                 m_usesStale = true;
         });
         connect(usage, &FixtureGroupUsage::changed, m_usesTimer, qOverload<>(&QTimer::start));
+        /* addSource() left the index stale with nobody told: read it, so the
+           next edit says so (changed() comes once per read). */
+        m_fixtures_tree->refreshGroupUses();
     }
 
     QSettings settings;
