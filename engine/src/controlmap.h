@@ -1036,6 +1036,10 @@ public:
     void setGroupFlash(quint32 groupId, bool on) { flashGroup(groupId, on); }
     /** Whether the Flash of group @a groupId is held now. */
     bool isFlashing(quint32 groupId) const { return m_flashHeld.contains(groupId); }
+    /** How many channels the held Flashes put at full now (0: they have no
+     *  dimmer or colour to light, or no patched fixture): what a board
+     *  says when a MUTE flashes nothing. */
+    int flashedChannels() const { return m_flashChannels; }
     /** The light pass, asked from outside (the Blind button toggled). */
     void refreshLamps() { slotLampsMayHaveChanged(); }
     /** The cue of the Run tab's list Next song (@a dir 1) or Previous song
@@ -1573,6 +1577,7 @@ private:
     int m_faderJobs = 0;
     /** groups whose Flash is held, and the layer it writes on */
     QSet<quint32> m_flashHeld;
+    int m_flashChannels = 0;        //!< the channels of the held Flashes put at full
     OutputLayer *m_flashLayer = nullptr;
     /** each fader job's pick-up (control key), and the job it picks up for
      *  (type << 32 | id): another job on the control starts over */

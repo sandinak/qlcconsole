@@ -1123,6 +1123,61 @@ void ShowManager_Test::aPauseHoldsTheSongToo()
 
 static void shiftDragOnTheRuler(ShowHeaderItem *ruler, qreal x0, qreal x1);
 
+/* Bench X13 (build 6334): pressing the board's STOP twice sent the playhead
+   back to the start. STOP only stops (a second one does nothing more); the
+   board's << (REW) goes to the previous marker, or the start, so it gets
+   there from anywhere in as many presses as there are markers before the
+   playhead. */
+void ShowManager_Test::aBoardsStopOnlyStopsAndRewGoesToTheStart()
+{
+    Audio *song = addSong(0, 60000);
+    m_manager->resize(1200, 500);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    QVERIFY(bt->hasTimeline());
+    MultiTrackView *view = m_manager->m_showview;
+
+    // Stopped, the playhead at 5 s: STOP once, STOP again: it stays.
+    view->moveCursor(5000);
+    const quint32 at = view->getTimeFromCursor();
+    QVERIFY(at > 4900);
+    bt->m_timeline.stop();
+    bt->m_timeline.stop();
+    QCOMPARE(view->getTimeFromCursor(), at);
+
+    // Playing: the first STOP stops it where it is, the second does nothing more.
+    m_manager->slotStartPlayback();
+    ticks(20);
+    QVERIFY(m_show->isRunning());
+    QVERIFY(song->isRunning());
+    bt->m_timeline.stop();
+    ticks(3);
+    QVERIFY(!m_show->isRunning());
+    const quint32 stoppedAt = view->getTimeFromCursor();
+    QVERIFY(stoppedAt + 100 >= at);
+    bt->m_timeline.stop();
+    ticks(3);
+    QCOMPARE(view->getTimeFromCursor(), stoppedAt);
+
+    // REW: marker by marker, then the start; it never needs more presses than markers before it.
+    m_show->setMarker(1000, 2000, QStringLiteral("One"));
+    m_show->setMarker(3000, 4000, QStringLiteral("Two"));
+    view->setMarkers(m_show->markers());
+    view->moveCursor(5000);
+    auto now = [view]() { return int(view->getTimeFromCursor()); };
+    QVERIFY(now() > 4900);
+    bt->m_timeline.jumpMarker(-1);
+    QVERIFY2(qAbs(now() - 3000) < 100, qPrintable(QString::number(now())));
+    bt->m_timeline.jumpMarker(-1);
+    QVERIFY2(qAbs(now() - 1000) < 100, qPrintable(QString::number(now())));
+    bt->m_timeline.jumpMarker(-1);
+    QVERIFY2(now() < 100, qPrintable(QString::number(now())));
+    bt->m_timeline.jumpMarker(-1);
+    QVERIFY(now() < 100);
+    m_manager->hide();
+}
+
 void ShowManager_Test::goToStartFromTheButtonAndReturn()
 {
     Audio *song = addSong(0, 60000);

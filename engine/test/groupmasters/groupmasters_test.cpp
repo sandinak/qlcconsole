@@ -33,6 +33,7 @@
 #include "groupmasters_test.h"
 #include "inputoutputmap.h"
 #include "groupmasters.h"
+#include "controlmap.h"
 #include "fixturegroup.h"
 #include "mastertimer.h"
 #include "parkeffect.h"
@@ -215,6 +216,53 @@ void GroupMasters_Test::theGrandMasterMultipliesWithIt()
     m_doc->inputOutputMap()->setGrandMasterValue(255);
     frame();
     QCOMPARE(out(uni(), kDimmer), 128);
+}
+
+/* Bench X7 (build 6334): a Flash (an X-Touch MUTE, a pad, a Flash a Group
+   job) is "the group's lights at full while held", but a group master under
+   it scaled it too: with the group's fader at the bottom (or the show's
+   118 of 255) the flash came out dark or dim. It goes to full whatever the
+   master says -- the Grand Master still applies -- and the master is back
+   the moment it is let go. */
+void GroupMasters_Test::aFlashIsAtFullWhateverTheGroupMasterSays()
+{
+    FixtureGroup *front = group("Front", { m_movers[0] }, 64);
+    FixtureGroup *back = group("Back", { m_movers[1] }, 255);
+    ControlMap *cm = m_doc->controlMap();
+    Scene *s = look({ m_movers[0], m_movers[1] }, 200, 10);
+    s->start(m_doc->masterTimer(), FunctionParent::master());
+    frame(3);
+    QCOMPARE(out(uni(), kDimmer), 50);                      // 200 under a 64/255 master
+
+    cm->setGroupFlash(front->id(), true);
+    frame(3);
+    QVERIFY(cm->isFlashing(front->id()));
+    QCOMPARE(out(uni(), kDimmer), 255);                     // full, not 64
+    QCOMPARE(out(uni(), kMoverStride + kDimmer), 200);      // the other group is as it was
+    cm->setGroupFlash(front->id(), false);
+    frame(3);
+    QCOMPARE(out(uni(), kDimmer), 50);                      // the master is back
+
+    // With the master all the way down (the fader at the bottom): still full while held.
+    front->setMasterLevel(0);
+    frame(3);
+    QCOMPARE(out(uni(), kDimmer), 0);
+    cm->setGroupFlash(front->id(), true);
+    frame(3);
+    QCOMPARE(out(uni(), kDimmer), 255);
+    // The Grand Master still has its say over a Flash.
+    m_doc->inputOutputMap()->setGrandMasterValue(128);
+    frame(3);
+    QCOMPARE(out(uni(), kDimmer), 128);
+    m_doc->inputOutputMap()->setGrandMasterValue(255);
+    // A flash of a group without a master changes nothing about another group's.
+    cm->setGroupFlash(back->id(), true);
+    frame(3);
+    QCOMPARE(out(uni(), kDimmer), 255);
+    cm->setGroupFlash(front->id(), false);
+    cm->setGroupFlash(back->id(), false);
+    frame(3);
+    QCOMPARE(out(uni(), kDimmer), 0);
 }
 
 /* An override hit wins over the show on its channels, and a master scales

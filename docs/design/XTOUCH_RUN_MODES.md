@@ -56,7 +56,10 @@ top-level model, tab or playback path; no menu item.
 4. **A mode switch in Operate takes two controls** (SHIFT + the mode key),
    as TRACK already did.
 5. **In Timeline mode a lone STOP stops the Timeline's transport**, as a
-   DAW's does. This does not break the operator control rules: they forbid
+   DAW's does, and only stops it: the playhead stays where it stopped and a
+   second STOP does nothing more (his bench, build 6334: "given we have a <<
+   button I'd expect << to go to beginning and STOP just stop"; REW is the
+   way back to the start). This does not break the operator control rules: they forbid
    a single-control *emergency* stop and a single-control *disarm*; the
    Timeline's stop is neither. In **Operate with the Timeline running** a
    lone STOP must be **held for a second** (the Blackout key's hold), and
@@ -132,9 +135,9 @@ board map starts with no group masters.
 | faders 1-8, MUTE, SOLO, REC, SEL | the tracks: level (motor), mute, solo, arm, select | -- |
 | BANK / CHANNEL | tracks by 8 / 1 | -- |
 | PLAY | play / pause the Timeline | pause takes SHIFT |
-| STOP | stop the Timeline (never the e-stop) | hold 1 s |
+| STOP | stop the Timeline where it is (never the e-stop; a second STOP does nothing more: no rewind) | hold 1 s |
 | Shift + STOP | **emergency stop** | same |
-| REW / FF | previous / next marker | take SHIFT |
+| REW / FF | previous / next marker; REW before the first marker goes to the start, so REW reaches the start from anywhere in at most as many presses as there are markers before the playhead | take SHIFT |
 | NUDGE (lamp) | REW / FF step one beat (BEATS) or one second (SMPTE) instead | as REW / FF |
 | CYCLE (lamp) | the Timeline's Cycle (A-B loop) | takes SHIFT |
 | MARKER, REC | a marker at the playhead | refused: Design only |
@@ -237,6 +240,13 @@ key (PageSet's checker already refuses a page job on GM, STOP, GO, Back).
 
 The P1-M's notes 62-69 are its user keys (*Green 1-8*) with jobs, so it
 gets no `"modeKeys"`; it keeps FLIP.
+
+**MUTE's flash is at full whatever the group's master says** (bench X7,
+build 6334). A group master scales every layer, so a Flash under a master at
+118 of 255 (or at the bottom) came out dim or dark; `GroupMasters::setFlashed()`
+now lifts the master off the channels of a group while it is flashed (the
+Grand Master still applies), and the footer says what a held MUTE flashes, or
+that its group has no dimmer or colour channel to flash.
 
 **MUTE's flash (follow-up).** A held MUTE flashes its strip's group
 through `ControlMap::setGroupFlash` directly, not through `ControlMap::press`

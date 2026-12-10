@@ -4419,6 +4419,39 @@ void SurfaceSim_Test::aJogSpinKeepsItsClicksWhileTheShowRestarts()
              qPrintable(QStringLiteral("%1 after %2 ms").arg(position).arg(spun.elapsed())));
 }
 
+/* Bench X7 (build 6334): holding MUTE on strip 2 gave the person nothing
+   to see. The footer now says what the key flashes while it is held (or why
+   there is nothing to light) and the group is flashed, strip 2 as strip 1. */
+void SurfaceSim_Test::theXTouchsMuteSaysWhatItFlashes()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ControlMap *cm = m_doc->controlMap();
+    m_doc->setMode(Doc::Design);
+    FixtureGroup *first = new FixtureGroup(m_doc);
+    first->setName(QStringLiteral("Front"));
+    QVERIFY(m_doc->addFixtureGroup(first));
+    FixtureGroup *second = new FixtureGroup(m_doc);
+    second->setName(QStringLiteral("USt-W-ALL"));
+    QVERIFY(m_doc->addFixtureGroup(second));
+    QVERIFY(bt->assignStripGroup(u, 0, first->id()));
+    QVERIFY(bt->assignStripGroup(u, 1, second->id()));
+    QSignalSpy said(bt, &BoardTransport::said);
+    const int mute2 = 17;       // MUTE of strip 2 (note 16 + 1)
+    QVERIFY(xt.noteOn(1, mute2, 127));
+    QVERIFY(cm->isFlashing(second->id()));
+    QVERIFY2(!cm->isFlashing(first->id()), "MUTE 2 flashed strip 1's group");
+    QCOMPARE(said.count(), 1);
+    const QString line = said.last().at(0).toString();
+    QVERIFY2(line.contains(QStringLiteral("MUTE 2")) && line.contains(QStringLiteral("USt-W-ALL")), qPrintable(line));
+    // This group holds no fixture: the line says there is nothing to light, not a silent key.
+    QVERIFY2(line.contains(QStringLiteral("no dimmer or colour channel")), qPrintable(line));
+    QVERIFY(xt.noteOn(1, mute2, 0));
+    QVERIFY(!cm->isFlashing(second->id()));
+}
+
 void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode_data()
 {
     QTest::addColumn<bool>("timeline");

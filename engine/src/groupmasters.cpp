@@ -59,6 +59,14 @@ void GroupMasters::resetLevels()
         grp->setMasterLevel(UCHAR_MAX);
 }
 
+void GroupMasters::setFlashed(const QSet<quint32> &groupIds)
+{
+    if (groupIds == m_flashed)
+        return;
+    m_flashed = groupIds;
+    rebuild();      // at once: a Flash is a hand on a key
+}
+
 void GroupMasters::slotGroupAdded(quint32 id)
 {
     FixtureGroup *grp = m_doc->fixtureGroup(id);
@@ -93,13 +101,11 @@ void GroupMasters::rebuild()
        channel twice in one group (its head and the fixture's master
        dimmer) is scaled once; in two groups, by both. */
     QHash<quint32, QByteArray> scales;
-    foreach (FixtureGroup *grp, groups())
+    /* The channels of a group (absolute addresses): every channel of each
+       head, and a master dimmer of a fixture the group holds whole. */
+    auto channelsOf = [this](const FixtureGroup *grp)
     {
-        const uint level = grp->masterLevel();
-        if (level == UCHAR_MAX)
-            continue;
-
-        QSet<quint32> channels;              // absolute addresses
+        QSet<quint32> channels;
         QHash<quint32, int> headsOf;         // fixture -> heads of it in the group
         foreach (const GroupHead &gh, grp->headList())
         {
@@ -123,9 +129,26 @@ void GroupMasters::rebuild()
                 if (!inHeads.contains(ch))
                     channels.insert(fxi->universeAddress() + ch);
         }
+        return channels;
+    };
 
-        foreach (quint32 abs, channels)
+    /* A group held in a Flash is at full: no master scales its channels
+       while it is (its own, or another group's that shares them). */
+    QSet<quint32> exempt;
+    foreach (const quint32 id, m_flashed)
+        if (const FixtureGroup *fg = m_doc->fixtureGroup(id))
+            exempt.unite(channelsOf(fg));
+
+    foreach (FixtureGroup *grp, groups())
+    {
+        const uint level = grp->masterLevel();
+        if (level == UCHAR_MAX)
+            continue;
+
+        foreach (quint32 abs, channelsOf(grp))
         {
+            if (exempt.contains(abs))
+                continue;
             const quint32 uni = abs >> 9;
             const int c = int(abs & 0x1FF);
             QByteArray &bytes = scales[uni];

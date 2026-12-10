@@ -160,6 +160,7 @@ private slots:
     void aHitInASongIsArmedOnlyInItsCues();
     void aFlashGroupJobKeepsItsPlace();
     void aListGoIsNeverShadowed();
+    void subGoSaysWhyItDidNothing();
     void aTriggerOnABoardKeyIsKeptAndNeverFires();
     void aSongPlaceInAFileIsKeptUnused();
     void aSongPlaceInAFileLoadsLive();

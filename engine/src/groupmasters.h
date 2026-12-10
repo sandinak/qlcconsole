@@ -65,6 +65,11 @@ public:
      *  (normally done for you: at once for a level, coalesced for an edit) */
     void rebuild();
 
+    /** The groups held in a Flash now (ControlMap::flashGroup()): their
+     *  channels are not scaled by any master while they are, so a Flash
+     *  is at full whatever the group's fader says. */
+    void setFlashed(const QSet<quint32> &groupIds);
+
 signals:
     /** A group got or lost its master, or was renamed or removed */
     void changed();
@@ -80,6 +85,7 @@ private:
 
     Doc *m_doc;
     bool m_pending = false;
+    QSet<quint32> m_flashed;
     /** The universes handed scales last time (to clear them when a master goes) */
     QSet<quint32> m_scaled;
 };
