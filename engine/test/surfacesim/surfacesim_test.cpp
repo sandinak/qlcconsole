@@ -4515,6 +4515,11 @@ void SurfaceSim_Test::theXTouchComesBackByItselfAfterAReplug()
     // Every light and display sent again: the mode key, the assignment display, strip 1's scribble.
     QTRY_COMPARE(xt.lamp(midiKey), 127);
     QTRY_COMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('C'))));
+    /* A real board's port is up before its firmware listens: what was sent in
+       that first moment can be lost. Sent again once it has had time to start. */
+    xt.forgetLamps();
+    QTRY_COMPARE_WITH_TIMEOUT(xt.lamp(midiKey), 127, 4000);
+    QTRY_COMPARE_WITH_TIMEOUT(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('C'))), 4000);
     // And it is heard: the INPUTS key... a key press reaches the board's transport again.
     m_doc->setMode(Doc::Design);
     QVERIFY(xt.noteOn(1, 24, 127));      // SEL 1 held: the strip's group selected

@@ -62,7 +62,18 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
                 [this](quint32 u, quint32 ch, uchar v, const QString &) { handleInput(u, ch, v); });
         /* The board went away or came back: its modifier's release never comes,
            so a LATCH held as the cable went is let go (as ControlMap's Shift). */
-        connect(iom, &InputOutputMap::inputDeviceConnected, this, [this](quint32 u) { m_shift.remove(u); });
+        connect(iom, &InputOutputMap::inputDeviceConnected, this, [this](quint32 u) {
+            m_shift.remove(u);
+            /* A board just plugged back (bench X28): its USB port is up before
+               its firmware listens, so the lights, scribble strips and motors
+               sent the moment the port opened can fall on deaf ears. Sent
+               again once it has had time to start (the first send stays: a board
+               that is ready needs no wait). */
+            QTimer::singleShot(kReplugResendMs, this, [this, u]() {
+                if (isBoard(u))
+                    resend(u);
+            });
+        });
         connect(iom, &InputOutputMap::inputDeviceDisconnected, this, [this](quint32 u) {
             m_shift.remove(u);
             letGoOfHeld(u);

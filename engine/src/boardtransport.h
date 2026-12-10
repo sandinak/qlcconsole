@@ -295,6 +295,7 @@ private:
     /** each board's STOP hold: universe -> its arming (one per board) */
     QHash<quint32, quint64> m_stopArmed;
     quint64 m_stopArmings = 0;
+    static constexpr int kReplugResendMs = 1500;    ///< a replugged board is sent its lights again after this
     int m_stopHoldMs = 1000;
     void armStop(quint32 universe, const SurfaceLayout &l);
     void cancelStop(quint32 universe, const QString &why);
