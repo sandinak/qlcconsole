@@ -203,6 +203,7 @@ private slots:
     void duplicateOutputWarnsWithOneClickFix();
     void editingACopyOfADuplicatedOutputKeepsOne();
     void removeWinsOverARefusedEditInThePane();
+    void aNewNodeTakesTheFirstFreePortAddress();
     void darkListsAlternateBySubtleShade();
     void darkDisabledAndPlaceholderTextReads();
     void darkDisabledButtonTextReads();

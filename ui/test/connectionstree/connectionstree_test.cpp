@@ -4609,6 +4609,35 @@ void ConnectionsTree_Test::removeWinsOverARefusedEditInThePane()
     QVERIFY2(u->outputPatchesCount() == 1, qPrintable(legDump(u)));
 }
 
+/* 060: a new node IP with the universe left empty takes the first free port
+   address on that node (gaps first), kept records counted. */
+void ConnectionsTree_Test::aNewNodeTakesTheFirstFreePortAddress()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    for (quint32 uni = 0; uni < 3; uni++)
+        QVERIFY(iom->setOutputPatch(uni, stub->name(), "", 0, false, 0));
+    auto to = [&](quint32 uni, int port) {
+        iom->universe(uni)->outputPatch(0)->setPluginParameter("outputIP", "172.18.2.70");
+        iom->universe(uni)->outputPatch(0)->setPluginParameter("outputUni", port);
+    };
+    to(0, 0);
+    to(1, 2);
+    ConnectionEditor ed(m_doc, 2);
+    ed.m_targetIP->setText("172.18.2.70");
+    ed.m_targetPort->clear();
+    ed.updateInterface();
+    ed.slotTargetTyped();
+    QVERIFY2(ed.m_targetPort->placeholderText().startsWith("0:0:1 "), qPrintable(ed.m_targetPort->placeholderText()));
+    QVERIFY2(ed.apply(), qPrintable(ed.error()));
+    QCOMPARE(iom->universe(2)->outputPatch(0)->getPluginParameters().value("outputUni").toUInt(), 1u);
+    // A fresh node starts at 0.
+    ed.m_targetIP->setText("172.18.2.71");
+    ed.m_targetPort->clear();
+    QCOMPARE(ed.firstFreePort("ArtNet", "172.18.2.71"), 0u);
+}
+
 /* UX-37: in a dark theme a disabled field drew dark text on a dark fill --
    the Connections pane's Send To placeholder, "Universe on the Node" and
    Feedback Address were nearly unreadable. Disabled text and the placeholder

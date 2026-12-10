@@ -313,6 +313,7 @@ private:
     class QPushButton *m_goOutputButton = nullptr;
     QString m_errorGoLeg, m_errorGoText;    //!< the output a refusal names, and its button
     QList<int> m_dropCopies;                //!< exact copies of the edited output, removed with the edit
+    quint32 firstFreePort(const QString &plugin, const QString &address) const;
     static bool isExactCopy(class OutputPatch *a, class OutputPatch *b);
     bool eventFilter(QObject *o, QEvent *e) override;
     QLabel *m_paneTitle = nullptr;

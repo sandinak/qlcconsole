@@ -1519,10 +1519,52 @@ void ConnectionEditor::slotTargetChanged()
     schedulePaneCommit();
 }
 
+quint32 ConnectionEditor::firstFreePort(const QString &plugin, const QString &address) const
+{
+    /* The lowest port address no other universe (live or kept) already sends
+       to on that node: 0 for a fresh one, gaps first. */
+    QSet<quint32> used;
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    for (quint32 v = 0; iom != nullptr && v < iom->universesCount(); v++)
+    {
+        Universe *ou = iom->universe(v);
+        if (ou == nullptr)
+            continue;
+        for (int k = 0; k < ou->outputPatchesCount(); k++)
+        {
+            OutputPatch *op = ou->outputPatch(k);
+            if (op == nullptr || op->pluginName() != plugin || (v == m_universe && k == m_origIndex))
+                continue;
+            const QMap<QString, QVariant> pp = op->getPluginParameters();
+            if (pp.value(QStringLiteral("outputIP")).toString() == address)
+                used.insert(pp.value(QStringLiteral("outputUni"), v).toUInt());
+        }
+        foreach (const Universe::OfflinePatch &r, ou->offlinePatches())
+            if (r.tag == Universe::OutputPatchTag && r.plugin == plugin
+                    && r.params.value(QStringLiteral("outputIP")).toString() == address)
+                used.insert(r.params.value(QStringLiteral("outputUni"), v).toUInt());
+    }
+    quint32 pa = 0;
+    while (used.contains(pa))
+        pa++;
+    return pa;
+}
+
 void ConnectionEditor::slotTargetTyped()
 {
     if (m_loading)
         return;
+    /* The Universe on the Node left empty says what it will be. */
+    {
+        QLCIOPlugin *pl = pickedPlugin();
+        const UniversePatcher::Destination d = destination();
+        if (pl != nullptr && kindOf(pl) == KindTargets && d.kind == UniversePatcher::Destination::Unicast
+                && m_targetPort->text().trimmed().isEmpty())
+            m_targetPort->setPlaceholderText(tr("%1 (first free on that node)")
+                .arg(UniversePatcher::portAddressText(firstFreePort(pl->name(), d.address))));
+        else
+            m_targetPort->setPlaceholderText(tr("A number (15) or 0:0:15"));
+    }
     /* Typed: Send To is that address now, whatever the list had picked --
        an IP is unicast, a broadcast address broadcast; the interface
        follows it. */
@@ -1747,7 +1789,7 @@ QString ConnectionEditor::validate(QString &address, quint32 &portAddress,
         /* Nothing typed: this universe's own number, as the plugin sends
            when it is not told one. */
         const QString txt = m_targetPort->text().trimmed();
-        portAddress = m_universe;
+        portAddress = txt.isEmpty() ? firstFreePort(p->name(), address) : m_universe;
         if (txt.isEmpty() == false && UniversePatcher::parsePortAddress(txt, portAddress) == false)
             return UniversePatcher::portAddressError(txt);
         /* Another universe on the same node port is a warning in the list
