@@ -5955,7 +5955,7 @@ void ConnectionsTree_Test::byUniverseColumnsShowHideAndAreRemembered()
     // The Columns button is the same menu.
     QMenu menu;
     again.fillColumnsMenu(&menu);
-    QCOMPARE(menu.actions().count(), 7);
+    QCOMPARE(menu.actions().count(), 8);
     QVERIFY(menu.actions().at(5)->isChecked());         // Feedback
     QVERIFY(menu.actions().at(6)->isChecked() == false); // PT
 
