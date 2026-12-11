@@ -1924,7 +1924,7 @@ void LayoutSanity_Test::theRecordPointerReadsAsALink()
     Scene *scene = nullptr;
     for (Function *f : m_app->doc()->functions())
         if (Scene *s = qobject_cast<Scene *>(f))
-            if (scene == nullptr && !s->values().isEmpty())
+            if (scene == nullptr && (!s->values().isEmpty() || !s->palettes().isEmpty()))
                 scene = s;
     QVERIFY(scene != nullptr);
     ProgrammingManager::openFunction(scene->id());
