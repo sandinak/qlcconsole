@@ -34,6 +34,7 @@
 #include <QMessageBox>
 #include <QScrollBar>
 #include <QPainter>
+#include <QPainterPath>
 #include <QSlider>
 #include <QTimer>
 #include <QMenu>
@@ -1824,7 +1825,7 @@ QList<MultiTrackView::MarkerLabel> MultiTrackView::markerLabels(
         qreal textLeft = clampLeft + 4;
         if (sx >= clampLeft)
         {
-            const qreal iconW = m.stopHere ? MARKER_LANE_HEIGHT : 9;
+            const qreal iconW = m.stopHere ? MARKER_LANE_HEIGHT : 11;
             ml.icon = QRectF(sx, top, iconW, h);
             textLeft = ml.icon.right() + 3;
             iconsRight = qMax(iconsRight, ml.icon.right());
@@ -2057,6 +2058,15 @@ void MultiTrackView::drawForeground(QPainter *painter, const QRectF &rect)
     for (const MarkerLabel &ml : markerLabels(toDraw, QFontMetricsF(mfont), leftX + TRACK_WIDTH))
         layout.insert(ml.key, ml);
 
+    struct MarkerPaint
+    {
+        MarkerLabel ml;
+        bool stopHere;
+        QColor ink;
+        QColor halo;
+    };
+    QList<MarkerPaint> icons;
+
     QMapIterator<quint32, ShowMarker> it(toDraw);
     while (it.hasNext())
     {
@@ -2098,53 +2108,68 @@ void MultiTrackView::drawForeground(QPainter *painter, const QRectF &rect)
             painter->drawRect(QRectF(sx + 0.5, laneTop + 1.5, ex - sx - 1, MARKER_LANE_HEIGHT - 3));
         }
 
-        const MarkerLabel ml = layout.value(it.key());
-        const QColor ink = col.lightnessF() > 0.6 ? QColor(Qt::black) : QColor(Qt::white);
-        if (ml.icon.isEmpty() == false)
-        {
-            if (it.value().stopHere)
-            {
-                /* Stop Here: a stop sign (an octagon with a bar) at the start
-                   and a solid line through the tracks -- a shape, not a
-                   colour alone. */
-                const qreal r = (MARKER_LANE_HEIGHT - 4) / 2.0;
-                const QPointF c(ml.icon.left() + 2 + r, laneTop + MARKER_LANE_HEIGHT / 2.0);
-                QPolygonF oct;
-                for (int k = 0; k < 8; ++k)
-                {
-                    const qreal a = qDegreesToRadians(22.5 + 45.0 * k);
-                    oct << QPointF(c.x() + r * std::cos(a), c.y() + r * std::sin(a));
-                }
-                painter->setPen(QPen(Qt::white, 1));
-                painter->setBrush(QColor(200, 40, 40));
-                painter->drawPolygon(oct);
-                painter->fillRect(QRectF(c.x() - r * 0.55, c.y() - 1, r * 1.1, 2), Qt::white);
-                painter->setPen(QPen(QColor(220, 60, 60), 2));
-                painter->drawLine(QPointF(ml.icon.left(), TRACKS_TOP), QPointF(ml.icon.left(), bottom));
-            }
-            else
-            {
-                // A flag on a pole at the marker's start.
-                const qreal x = ml.icon.left();
-                painter->setPen(QPen(ink, 1.5));
-                painter->drawLine(QPointF(x + 0.75, ml.icon.top()), QPointF(x + 0.75, ml.icon.bottom()));
-                painter->setPen(Qt::NoPen);
-                painter->setBrush(ink);
-                QPolygonF flag;
-                flag << QPointF(x + 1.5, ml.icon.top() + 1)
-                     << QPointF(ml.icon.right(), ml.icon.top() + 4.5)
-                     << QPointF(x + 1.5, ml.icon.top() + 8);
-                painter->drawPolygon(flag);
-            }
-        }
+        // Black or white on the band, by its luminance; the other one
+        // outlines the flag so it reads on a pale band too.
+        const qreal luma = 0.299 * col.redF() + 0.587 * col.greenF() + 0.114 * col.blueF();
+        MarkerPaint mp;
+        mp.ml = layout.value(it.key());
+        mp.stopHere = it.value().stopHere;
+        mp.ink = luma > 0.6 ? QColor(Qt::black) : QColor(Qt::white);
+        mp.halo = luma > 0.6 ? QColor(255, 255, 255, 200) : QColor(0, 0, 0, 200);
+        icons.append(mp);
+    }
 
-        // The name (a ⏵ marks a linked manual GO cue list -- the
-        // timecode↔manual seam), in a contrasting colour.
-        if (ml.label.isEmpty() == false)
+    /* Icons and names over every band, stop signs under the flags: a stop
+       sign is wider than a short section zoomed out, and a neighbour's flag
+       stays visible on top of it. */
+    for (const MarkerPaint &mp : icons)
+    {
+        if (mp.stopHere == false || mp.ml.icon.isEmpty())
+            continue;
+        /* Stop Here: a stop sign (an octagon with a bar) at the start and a
+           solid line through the tracks -- a shape, not a colour alone. */
+        const qreal r = (MARKER_LANE_HEIGHT - 4) / 2.0;
+        const QPointF c(mp.ml.icon.left() + 2 + r, laneTop + MARKER_LANE_HEIGHT / 2.0);
+        QPolygonF oct;
+        for (int k = 0; k < 8; ++k)
         {
-            painter->setPen(QPen(ink, 1));
-            painter->drawText(ml.label, Qt::AlignVCenter | Qt::AlignLeft, ml.text);
+            const qreal a = qDegreesToRadians(22.5 + 45.0 * k);
+            oct << QPointF(c.x() + r * std::cos(a), c.y() + r * std::sin(a));
         }
+        painter->setPen(QPen(Qt::white, 1));
+        painter->setBrush(QColor(200, 40, 40));
+        painter->drawPolygon(oct);
+        painter->fillRect(QRectF(c.x() - r * 0.55, c.y() - 1, r * 1.1, 2), Qt::white);
+        painter->setPen(QPen(QColor(220, 60, 60), 2));
+        painter->drawLine(QPointF(mp.ml.icon.left(), TRACKS_TOP), QPointF(mp.ml.icon.left(), bottom));
+    }
+    for (const MarkerPaint &mp : icons)
+    {
+        if (mp.stopHere || mp.ml.icon.isEmpty())
+            continue;
+        // A flag on a pole at the marker's start, outlined.
+        const QRectF &ic = mp.ml.icon;
+        const qreal x = ic.left();
+        QPainterPath flag;
+        flag.addRect(QRectF(x, ic.top(), 2, ic.height()));
+        QPolygonF pennant;
+        pennant << QPointF(x + 2, ic.top() + 1) << QPointF(ic.right(), ic.top() + 5.5)
+                << QPointF(x + 2, ic.top() + 10) << QPointF(x + 2, ic.top() + 1);
+        flag.addPolygon(pennant);
+        flag = flag.simplified();
+        painter->setPen(QPen(mp.halo, 1));
+        painter->setBrush(mp.ink);
+        painter->drawPath(flag);
+    }
+
+    // The names (a ⏵ marks a linked manual GO cue list -- the
+    // timecode↔manual seam), in a contrasting colour.
+    for (const MarkerPaint &mp : icons)
+    {
+        if (mp.ml.label.isEmpty())
+            continue;
+        painter->setPen(QPen(mp.ink, 1));
+        painter->drawText(mp.ml.label, Qt::AlignVCenter | Qt::AlignLeft, mp.ml.text);
     }
 
     // --- Show END handle (Logic-style): a draggable length marker with past-end
