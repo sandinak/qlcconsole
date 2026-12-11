@@ -1546,16 +1546,22 @@ void TimelineViewer_Test::aNewVideoPlaysThroughTheAppsPath()
 
     // Edit ▸ New video: its file window, the clip picked there.
     QTimer picker;
+    bool picked = false;
     connect(&picker, &QTimer::timeout, this, [&]() {
-        if (QFileDialog *fd = qobject_cast<QFileDialog *>(QApplication::activeModalWidget()))
+        for (QWidget *w : QApplication::topLevelWidgets())
         {
+            QFileDialog *fd = qobject_cast<QFileDialog *>(w);
+            if (fd == nullptr || !fd->isVisible() || picked)
+                continue;
+            picked = true;
             fd->selectFile(QStringLiteral(TIMELINEVIEWER_CLIP));
-            QMetaObject::invokeMethod(fd, "accept");
+            fd->done(QDialog::Accepted);
         }
     });
     picker.start(50);
     sm()->m_addVideoAction->trigger();
     picker.stop();
+    QVERIFY2(picked, "the New video file window never showed");
     QCOMPARE(track->showFunctions().count(), 1);
     ShowFunction *sf = track->showFunctions().first();
     m_video = qobject_cast<Video *>(doc->function(sf->functionID()));
