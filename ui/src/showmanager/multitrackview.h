@@ -387,6 +387,13 @@ private:
 
     bool m_markerFollowEnabled = false;
     bool m_markerHoverCursor = false;   ///< the marker hand / arrow is showing
+    /** Locked (Operate): a press on something an edit would grab (a clip,
+     *  a marker, the END handle), waiting to see if it becomes a drag */
+    bool m_lockedPress = false;
+    QPoint m_lockedPressPos;
+    bool m_lockedHoverCursor = false;   ///< the forbidden cursor is showing
+    /** Locked: is there something under @p viewPos an edit would grab? */
+    bool lockedTargetAt(const QPoint &viewPos) const;
     /** A time dragged to on the marker lane: onto the snap division when
      *  Snap is on (Shift lets go), as the clips and the playhead do */
     quint32 snapMarkerTime(quint32 ms) const;
@@ -475,6 +482,10 @@ protected slots:
     void slotAnimatePlayhead();
 
 signals:
+    /** An edit (a drag, a drop, a marker's rename, an edit menu, Delete)
+     *  met the Operate lock (setEditable(false)): once per attempt, so the
+     *  screen can say why nothing happened */
+    void editRefused();
     /** ⌫ or Delete with items selected (not while a name is being typed) */
     void deleteSelectedRequested();
     /** The songs' tempos changed (refreshSongTempos) */

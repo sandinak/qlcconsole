@@ -102,6 +102,7 @@
 #include "rehearsal.h"
 #include "videoviewer.h"
 #include "viewerdock.h"
+#include "operatelock.h"
 #include "video.h"
 #include <QXmlStreamWriter>
 #include <QXmlStreamAttributes>
@@ -348,6 +349,8 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
     }
     // The transport's keys on the timeline: Return to the start, C cycle.
     m_showview->installEventFilter(this);
+    // An edit the Operate lock refused (a drag, a drop, a marker, a menu)
+    connect(m_showview, &MultiTrackView::editRefused, this, [this]() { refuseWhileLocked(); });
     // A click on the ruler or a track while it plays: seek, and play on
     connect(m_showview, &MultiTrackView::playheadSought, this, [this](quint32 ms) {
         if (m_show != NULL && m_show->isRunning() && !m_show->isPaused())
@@ -1399,7 +1402,7 @@ void ShowManager::slotAddShow()
 
 void ShowManager::slotRenameShow()
 {
-    if (m_show == NULL || m_doc->isShowLocked())
+    if (m_show == NULL || refuseWhileLocked())
         return;
 
     bool ok = false;
@@ -1421,7 +1424,7 @@ void ShowManager::slotRenameShow()
 
 void ShowManager::slotDeleteShow()
 {
-    if (m_show == NULL || m_doc->isShowLocked())
+    if (m_show == NULL || refuseWhileLocked())
         return;
 
     if (QMessageBox::question(this, tr("Delete show"),
@@ -1621,7 +1624,7 @@ void ShowManager::slotUndo()
 
 void ShowManager::slotAddItem()
 {
-    if (m_show == NULL || m_doc->isShowLocked())
+    if (m_show == NULL || refuseWhileLocked())
         return;
 
     FunctionSelection fs(this, m_doc);
@@ -2078,6 +2081,16 @@ void ShowManager::slotAddVideo()
  * Files dropped from the desktop
  *****************************************************************************/
 
+bool ShowManager::refuseWhileLocked()
+{
+    if (m_doc->isShowLocked() == false)
+        return false;
+    const QString text = OperateLock::refusedText();
+    setStatus(text);
+    emit said(text);
+    return true;
+}
+
 void ShowManager::setStatus(const QString &text)
 {
     if (m_statusLabel == NULL)
@@ -2104,11 +2117,8 @@ void ShowManager::slotFilesDragEntered(const QStringList &paths)
 
 void ShowManager::slotFilesDropped(const QStringList &paths, quint32 startTime, Track *track)
 {
-    if (m_doc->isShowLocked())
-    {
-        setStatus(tr("Can't add files: the show is locked."));
+    if (refuseWhileLocked())
         return;
-    }
     if (track != NULL && track->isLocked())
     {
         setStatus(tr("Can't add files: track \"%1\" is locked.").arg(track->name()));
@@ -2198,6 +2208,9 @@ void ShowManager::addEditAddActions(QMenu *menu)
 void ShowManager::fillContextMenu(QMenu *menu, Track *track, ShowItem *item)
 {
     const bool editable = (m_show != NULL && m_doc->isShowLocked() == false);
+    // Its edits are greyed while Operate locks the show: say why
+    if (m_show != NULL)
+        refuseWhileLocked();
     auto mk = [menu](const QString &text, const char *name) {
         QAction *a = menu->addAction(text);
         a->setObjectName(name);
@@ -2319,6 +2332,8 @@ void ShowManager::fillContextMenu(QMenu *menu, Track *track, ShowItem *item)
 void ShowManager::fillFunctionTreeMenu(QMenu *menu, QTreeWidgetItem *item)
 {
     const bool editable = (m_show != NULL && m_doc->isShowLocked() == false);
+    if (m_show != NULL)
+        refuseWhileLocked();
     auto mk = [menu](const QString &text, const char *name) {
         QAction *a = menu->addAction(text);
         a->setObjectName(name);
@@ -2438,7 +2453,7 @@ void ShowManager::openFunctionEditor(quint32 fid)
 
 void ShowManager::slotDuplicate()
 {
-    if (m_show == NULL || m_doc->isShowLocked())
+    if (m_show == NULL || refuseWhileLocked())
         return;
     ShowItem *item = m_showview->getSelectedItem();
     if (item != NULL)
@@ -2449,7 +2464,7 @@ void ShowManager::slotDuplicate()
 
 void ShowManager::duplicateTrack(Track *track)
 {
-    if (track == NULL || m_show == NULL || m_doc->isShowLocked())
+    if (track == NULL || m_show == NULL || refuseWhileLocked())
         return;
     stopForStructuralEdit();
     pushUndoSnapshot();
@@ -2481,7 +2496,7 @@ void ShowManager::duplicateTrack(Track *track)
 
 void ShowManager::duplicateItem(ShowItem *item)
 {
-    if (item == NULL || item->showFunction() == NULL || m_show == NULL || m_doc->isShowLocked())
+    if (item == NULL || item->showFunction() == NULL || m_show == NULL || refuseWhileLocked())
         return;
     ShowFunction *sf = item->showFunction();
     if (sf->cueTimes())
@@ -2521,7 +2536,7 @@ void ShowManager::duplicateItem(ShowItem *item)
 
 void ShowManager::renameItem(ShowItem *item)
 {
-    if (item == NULL || m_show == NULL || m_doc->isShowLocked())
+    if (item == NULL || m_show == NULL || refuseWhileLocked())
         return;
     Function *f = m_doc->function(item->functionID());
     if (f == NULL)
@@ -2542,7 +2557,7 @@ void ShowManager::renameItem(ShowItem *item)
 void ShowManager::moveItemToTrack(ShowItem *item, Track *dest)
 {
     if (item == NULL || dest == NULL || item->showFunction() == NULL
-        || m_show == NULL || m_doc->isShowLocked())
+        || m_show == NULL || refuseWhileLocked())
         return;
     ShowFunction *sf = item->showFunction();
     foreach (ShowFunction *o, dest->showFunctions())
@@ -2739,7 +2754,7 @@ void ShowManager::stopForStructuralEdit()
 
 void ShowManager::slotDelete()
 {
-    if (m_show == NULL || m_doc->isShowLocked())
+    if (m_show == NULL || refuseWhileLocked())
         return;
     stopForStructuralEdit();
 
@@ -3308,11 +3323,8 @@ void ShowManager::editSongTempo(AudioItem *item)
 {
     if (item == NULL || item->showFunction() == NULL || m_show == NULL)
         return;
-    if (m_doc->isShowLocked())
-    {
-        setStatus(tr("Can't change the tempo: the show is locked."));
+    if (refuseWhileLocked())
         return;
-    }
     if (SongTempoDialog::editItem(item, beatsPerBar(), transportBpm(), m_showview->getTimeFromCursor(),
                                   this, [this]() { pushUndoSnapshot(); }) == false)
         return;
@@ -3905,7 +3917,7 @@ ShowFunction *ShowManager::addFunctionToTrack(Function *f, Track *track, quint32
 
 void ShowManager::slotFunctionDropped(quint32 funcID, quint32 startTime, Track *track)
 {
-    if (m_show == NULL || m_doc->isShowLocked())
+    if (m_show == NULL || refuseWhileLocked())
         return;
     stopForStructuralEdit();
 
@@ -3977,7 +3989,7 @@ void ShowManager::slotFunctionDropped(quint32 funcID, quint32 startTime, Track *
 
 void ShowManager::slotAddAtRequested(quint32 startTime, Track *track)
 {
-    if (m_show == NULL || m_doc->isShowLocked())
+    if (m_show == NULL || refuseWhileLocked())
         return;
     stopForStructuralEdit();
 
@@ -4230,7 +4242,7 @@ void ShowManager::slotMarkerSetCueList(quint32 time)
 
 void ShowManager::slotNewTrackRequested()
 {
-    if (m_show == NULL || m_doc->isShowLocked())
+    if (m_show == NULL || refuseWhileLocked())
         return;
     stopForStructuralEdit();
 
@@ -4248,7 +4260,7 @@ void ShowManager::slotNewTrackRequested()
 
 void ShowManager::slotItemDroppedBelowTracks(ShowItem *item)
 {
-    if (item == NULL || m_show == NULL || m_doc->isShowLocked())
+    if (item == NULL || m_show == NULL || refuseWhileLocked())
         return;
 
     if (QMessageBox::question(this, tr("New Track"),
@@ -4732,7 +4744,7 @@ void ShowManager::slotTrackMoved(Track *track, int direction)
 
 void ShowManager::slotTrackDelete(Track *track)
 {
-    if (track == NULL || m_show == NULL || m_doc->isShowLocked())
+    if (track == NULL || m_show == NULL || refuseWhileLocked())
         return;
     stopForStructuralEdit();
 

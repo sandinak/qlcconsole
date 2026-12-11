@@ -111,6 +111,9 @@ private:
     QAction *m_deleteAction;
     QLabel *m_statusLabel = nullptr;
     void setStatus(const QString &text);
+    /** Operate locks the show: true, and the status line says so, when an
+     *  edit must be refused */
+    bool refuseWhileLocked();
 };
 
 /** @} */

@@ -93,6 +93,13 @@ private slots:
     void theModePickerOnTheTrack();
     /** Going to Operate with a video track in Build says so, naming it */
     void operateWarnsOfAVideoTrackInBuild();
+    /** Operate locks the Timeline (bench R2, 6432): a clip dragged, a
+     *  marker dragged or double-clicked and the marker lane's right-click,
+     *  each by mouse events at the main window's own coordinates, leave the
+     *  show as it was and the footer says why, once per attempt; the
+     *  pointer is the forbidden one over them. Back in Design the same
+     *  drag moves the clip and the marker. */
+    void operateLockSaysWhy();
     /** A video clip on the track shows thumbnails along it (the test
      *  clip's red, green, blue), built off the GUI thread and kept */
     void aVideoClipShowsAFilmstrip();

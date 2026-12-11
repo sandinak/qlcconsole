@@ -387,6 +387,9 @@ private:
     /** The timeline's status line: what a drop did, or why it didn't. */
     QLabel *m_statusLabel = nullptr;
     void setStatus(const QString &text);
+    /** Operate locks the show: true (and the status line and the footer
+     *  say so, OperateLock::refusedText()) when an edit must be refused */
+    bool refuseWhileLocked();
     /** The New Show dialog (the show's name, @p suggested filled in):
      *  false when cancelled */
     bool askShowName(const QString &suggested, QString *name);

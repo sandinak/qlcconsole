@@ -18,6 +18,10 @@
 */
 
 #include <QtTest>
+#include <QPointer>
+#include <QContextMenuEvent>
+#include <QScopeGuard>
+#include <QStatusBar>
 #include <QAction>
 #include <QComboBox>
 #include <QApplication>
@@ -44,6 +48,7 @@
 #endif
 
 #include "timelineviewer_test.h"
+#include "operatelock.h"
 #include "showtreecontroller.h"
 #include "teachingsettings.h"
 #include "inputoutputmap.h"
@@ -1307,6 +1312,126 @@ void TimelineViewer_Test::operateWarnsOfAVideoTrackInBuild()
     QVERIFY(!m_app->m_viewNotice->isVisible() || !m_app->m_viewNoticeText->text().contains(QStringLiteral("Big screen")));
     m_app->doc()->setMode(Doc::Design);
     settle();
+}
+
+void TimelineViewer_Test::operateLockSaysWhy()
+{
+    ShowFunction *sf = makeShowWithClip(QStringLiteral("Locked"), 2000);
+    QVERIFY(sf != nullptr);
+    // Over the clip's time (2 s to 5 s), in the lane above it; the show's
+    // END far off, so its handle is nowhere near.
+    m_show->setMarker(2500, 4500, QStringLiteral("Bench"));
+    sm()->m_showview->setMarkers(m_show->markers());
+    sm()->m_showview->setConfiguredLength(60000);
+    settle();
+
+    MultiTrackView *view = sm()->m_showview;
+    QWidget *vp = view->viewport();
+    QWindow *win = m_app->windowHandle();
+    QVERIFY(win != nullptr);
+    QVERIFY(!view->m_items.isEmpty());
+    ShowItem *clip = view->m_items.first();
+    view->centerOn(clip);
+    settle();
+
+    // A point of the view's viewport in the main window's coordinates:
+    // what the window system hands the app, not an event sent to a widget.
+    auto inWindow = [&](const QPointF &scenePos) {
+        return vp->mapTo(m_app, view->mapFromScene(scenePos));
+    };
+    const QPoint clipAt = inWindow(clip->mapToScene(clip->boundingRect().center()));
+    const qreal laneY = (HEADER_HEIGHT + TRACKS_TOP) / 2.0;
+    const QPoint markerAt = inWindow(QPointF((view->getPositionFromTime(2500)
+                                              + view->getPositionFromTime(4500)) / 2.0, laneY));
+    // What is under those points really is the timeline.
+    QCOMPARE(m_app->childAt(clipAt), vp);
+    QCOMPARE(m_app->childAt(markerAt), vp);
+
+    int saidCount = 0;
+    QMetaObject::Connection c = connect(sm(), &ShowManager::said, this, [&](const QString &) { ++saidCount; });
+    auto cleanup = qScopeGuard([&]() { disconnect(c); m_app->doc()->setMode(Doc::Design); settle(); });
+    const QString why = QStringLiteral("Operate: the show is locked. Switch to Design");
+
+    auto drag = [&](const QPoint &from, int dx) {
+        QTest::mouseMove(win, from);
+        settle();
+        QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, from);
+        for (int step = 1; step <= 6; ++step)
+        {
+            QTest::mouseMove(win, from + QPoint(dx * step / 6, 0));
+            pump(5);
+        }
+        QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, from + QPoint(dx, 0));
+        settle();
+    };
+
+    m_app->doc()->setMode(Doc::Operate);
+    settle();
+    QVERIFY(m_app->doc()->isShowLocked());
+    m_app->statusBar()->clearMessage();
+
+    // The pointer over a clip and a marker: forbidden.
+    QTest::mouseMove(win, clipAt);
+    settle();
+    QCOMPARE(vp->cursor().shape(), Qt::ForbiddenCursor);
+
+    // A clip dragged: it stays, and the footer says why, once.
+    const quint32 clipStart = sf->startTime();
+    drag(clipAt, 120);
+    QCOMPARE(sf->startTime(), clipStart);
+    QVERIFY2(m_app->statusBar()->currentMessage().startsWith(why),
+             qPrintable(m_app->statusBar()->currentMessage()));
+    QVERIFY(m_app->statusBar()->currentMessage().contains(
+        OperateLock::modeShortcut().toString(QKeySequence::NativeText)));
+    QVERIFY(sm()->m_statusLabel->text().startsWith(why));
+    QCOMPARE(saidCount, 1);
+
+    // A marker dragged: it stays, said once more.
+    m_app->statusBar()->clearMessage();
+    drag(markerAt, 120);
+    QVERIFY(m_show->markers().contains(2500));
+    QCOMPARE(m_show->markers().value(2500).end, quint32(4500));
+    QVERIFY(m_app->statusBar()->currentMessage().startsWith(why));
+    QCOMPARE(saidCount, 2);
+
+    // A marker double-clicked: no name field, said.
+    QTest::mouseDClick(win, Qt::LeftButton, Qt::NoModifier, markerAt);
+    settle();
+    QVERIFY(!view->markerEditActive());
+    QCOMPARE(saidCount, 3);
+
+    // The marker lane's right-click: no menu (Operate), said.
+    QPointer<QMenu> opened;
+    QTimer closer;
+    connect(&closer, &QTimer::timeout, this, [&]() {
+        if (QWidget *pop = QApplication::activePopupWidget())
+        {
+            opened = qobject_cast<QMenu *>(pop);
+            pop->close();
+        }
+    });
+    closer.start(20);
+    const QPoint emptyLane = inWindow(QPointF(view->getPositionFromTime(5500), laneY));
+    QContextMenuEvent menuAt(QContextMenuEvent::Mouse, vp->mapFrom(m_app, emptyLane),
+                             m_app->mapToGlobal(emptyLane));
+    QCoreApplication::sendEvent(vp, &menuAt);
+    settle();
+    closer.stop();
+    QVERIFY(opened.isNull());
+    QCOMPARE(saidCount, 4);
+
+    // Design: the same drags move the clip and the marker, and say nothing.
+    m_app->doc()->setMode(Doc::Design);
+    settle();
+    QVERIFY(!m_app->doc()->isShowLocked());
+    QTest::mouseMove(win, clipAt);
+    settle();
+    QVERIFY(vp->cursor().shape() != Qt::ForbiddenCursor);
+    drag(clipAt, 120);
+    QVERIFY2(sf->startTime() > clipStart, qPrintable(QString::number(sf->startTime())));
+    drag(markerAt, 120);
+    QVERIFY(!m_show->markers().contains(2500));
+    QCOMPARE(saidCount, 4);
 }
 
 void TimelineViewer_Test::aVideoClipShowsAFilmstrip()

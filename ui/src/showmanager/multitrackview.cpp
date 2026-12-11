@@ -40,6 +40,7 @@
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QGraphicsProxyWidget>
+#include <QApplication>
 #include <QSet>
 #include <QHash>
 #include <QDebug>
@@ -360,7 +361,30 @@ void MultiTrackView::slotTrackLockFlagChanged(TrackItem *, bool)
 void MultiTrackView::setEditable(bool editable)
 {
     m_editable = editable;
+    m_lockedPress = false;
+    if (editable && m_lockedHoverCursor)
+    {
+        viewport()->unsetCursor();
+        m_lockedHoverCursor = false;
+    }
     updateItemsEditability();
+}
+
+bool MultiTrackView::lockedTargetAt(const QPoint &viewPos) const
+{
+    if (viewPos.x() < TRACK_WIDTH)
+        return false;
+    if (dynamic_cast<ShowItem *>(itemAt(viewPos)) != NULL)
+        return true;
+    const QPointF sp = mapToScene(viewPos);
+    if (sp.y() >= HEADER_HEIGHT && sp.y() < TRACKS_TOP)
+    {
+        // A marker, or the show's END handle where it crosses the lane
+        if (markerAt(sp.x()) != UINT_MAX)
+            return true;
+        return qAbs(sp.x() - getPositionFromTime(effectiveEndMs())) <= 21.0;
+    }
+    return false;
 }
 
 void MultiTrackView::updateItemsEditability()
@@ -1410,7 +1434,12 @@ void MultiTrackView::dragEnterEvent(QDragEnterEvent *event)
         event->accept();
     }
     else
+    {
+        // Locked (Operate): the drop is refused; say why, once as it enters
+        if (m_editable == false && event->mimeData()->hasFormat(SM_FUNCTION_MIME))
+            emit editRefused();
         event->ignore();
+    }
 }
 
 void MultiTrackView::dragLeaveEvent(QDragLeaveEvent *event)
@@ -1500,6 +1529,12 @@ void MultiTrackView::keyPressEvent(QKeyEvent *event)
         emit deleteSelectedRequested();
         return;
     }
+    if (delKey && m_editable == false && typing == false && selectedItems().isEmpty() == false)
+    {
+        event->accept();
+        emit editRefused();
+        return;
+    }
     QGraphicsView::keyPressEvent(event);
 }
 
@@ -1578,9 +1613,13 @@ void MultiTrackView::contextMenuEvent(QContextMenuEvent *event)
         return;
     }
 
-    // Read-only timeline: no add/track menus.
+    // Read-only timeline (Operate): no add/track/marker menus, and the
+    // footer says why.
     if (m_editable == false)
+    {
+        emit editRefused();
         return;
+    }
 
     QPointF scenePos = mapToScene(event->pos());
 
@@ -2122,6 +2161,16 @@ void MultiTrackView::mousePressEvent(QMouseEvent *e)
 {
     QPointF sp = mapToScene(e->pos());
 
+    // Locked (Operate): a press on a clip, a marker or the END handle may
+    // be the start of a drag the lock refuses; mouseMoveEvent says so once
+    // it moves. A click alone still selects, and the ruler still seeks.
+    m_lockedPress = false;
+    if (m_editable == false && e->button() == Qt::LeftButton && lockedTargetAt(e->pos()))
+    {
+        m_lockedPress = true;
+        m_lockedPressPos = e->pos();
+    }
+
     // Grab the off-screen END edge indicator (in the marker lane). Checked
     // BEFORE marker drag: the chip is drawn on top of the marker lane, so a
     // press on it must act on the handle even if a marker underlies it. The
@@ -2232,6 +2281,31 @@ void MultiTrackView::mousePressEvent(QMouseEvent *e)
 
 void MultiTrackView::mouseMoveEvent(QMouseEvent *e)
 {
+    if (m_editable == false)
+    {
+        // A drag the lock refuses: said once, when it starts to move
+        if (m_lockedPress && (e->buttons() & Qt::LeftButton)
+            && (e->pos() - m_lockedPressPos).manhattanLength() >= QApplication::startDragDistance())
+        {
+            m_lockedPress = false;
+            emit editRefused();
+        }
+        // The forbidden cursor over what an edit would grab
+        if (e->buttons() == Qt::NoButton)
+        {
+            const bool target = lockedTargetAt(e->pos());
+            if (target && m_lockedHoverCursor == false)
+            {
+                viewport()->setCursor(Qt::ForbiddenCursor);
+                m_lockedHoverCursor = true;
+            }
+            else if (target == false && m_lockedHoverCursor)
+            {
+                viewport()->unsetCursor();
+                m_lockedHoverCursor = false;
+            }
+        }
+    }
     if (m_rubberActive && m_rubberBand != NULL)
     {
         m_rubberBand->setGeometry(QRect(m_rubberOrigin, e->pos()).normalized());
@@ -2343,6 +2417,7 @@ void MultiTrackView::mouseMoveEvent(QMouseEvent *e)
 
 void MultiTrackView::mouseReleaseEvent(QMouseEvent * e)
 {
+    m_lockedPress = false;
     // Commit a marquee selection.
     if (m_rubberActive)
     {
@@ -2450,6 +2525,8 @@ void MultiTrackView::mouseDoubleClickEvent(QMouseEvent *e)
         {
             if (m_editable)
                 startMarkerEdit(key);
+            else
+                emit editRefused();
             e->accept();
             return;
         }
