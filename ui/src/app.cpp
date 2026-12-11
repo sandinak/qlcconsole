@@ -119,6 +119,7 @@
 #include "monitorproperties.h"
 #include "vcframe.h"
 #include "vcbutton.h"
+#include "usedby.h"
 #include "speedmastersfooter.h"
 #include "updatemanager.h"
 #include "app.h"
@@ -469,6 +470,7 @@ App::~App()
     if (m_doc != NULL)
     {
         m_doc->showControl()->setRunHandler(nullptr);
+        m_doc->showControl()->setHitFlashOf(nullptr);
         m_doc->controlMap()->setBlindHandler(nullptr, nullptr);
     }
 
@@ -3376,6 +3378,15 @@ void App::initActions()
     });
     m_doc->showControl()->setRunHandler([this](const ShowControl::Request &r, ShowControl::Route route) {
         return runCommand(r, route);
+    });
+    /* Sub GO on a cue with no sub-cues fires its hits as their own buttons
+       would: a Flash when a VC button holds the hit as Flash (the Run tab's
+       hit strip reads it the same way). */
+    m_doc->showControl()->setHitFlashOf([](quint32 hit) {
+        for (const VCButton *b : UsedBy::allVcButtons())
+            if (b->hits().contains(hit))
+                return b->action() == VCButton::Flash;
+        return false;
     });
     /* A board's Blind job (Q355) is the console's Blind button: one rule,
        a mute in Design and the Blind view in Operate. Its light follows it. */

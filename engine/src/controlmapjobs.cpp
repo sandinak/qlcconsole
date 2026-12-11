@@ -321,17 +321,23 @@ bool ControlMap::pressJob(const Binding &b)
             /* A refusal is said, never a silent key (bench X10): the run's
                own reason ("cue 1.0.2 has no sub-cues on Sub GO", "... isn't
                playing", "end of ...") is caught as it is given. */
-            QString refusal;
+            QString refusal, hitLine;
             QMetaObject::Connection reason;
             if (sc != nullptr)
                 reason = connect(sc, &ShowControl::commandHandled, this,
-                                 [&refusal](const QString &line, bool done)
-                                 { if (!done) refusal = line.section(QStringLiteral(" — "), -1); });
+                                 [&refusal, &hitLine](const QString &line, bool done)
+                                 {
+                                     if (!done)
+                                         refusal = line.section(QStringLiteral(" — "), -1);
+                                     else if (line.startsWith(QStringLiteral("Sub GO: hit")))
+                                         hitLine = line;
+                                 });
             const bool ran = sc != nullptr && sc->run(r, ShowControl::RouteControlMap);
             disconnect(reason);
             if (ran)
             {
-                emit fired(tr("Sub GO"));
+                // A cue with no sub-cues fired its hit: the footer names it.
+                emit fired(hitLine.isEmpty() ? tr("Sub GO") : hitLine);
                 acted = true;
             }
             else
@@ -491,6 +497,13 @@ void ControlMap::releaseJob(const Binding &b)
         flashGroup(b.target.id, false);
     else if (b.target.type == BlackoutTarget)
         m_blackoutGuard->release(QStringLiteral("map:%1").arg(key(b.universe, b.channel)));
+    else if (b.target.type == SubGoTarget)
+    {
+        // A Flash hit Sub GO fired plays while the control is held.
+        ShowControl *sc = m_doc->showControl();
+        if (sc != nullptr && sc->subGoRelease())
+            emit fired(tr("Sub GO: let go"));
+    }
 }
 
 void ControlMap::faderJob(const Binding &b, uchar value)

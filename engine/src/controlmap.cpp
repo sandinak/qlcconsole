@@ -2167,8 +2167,9 @@ bool ControlMap::press(const Binding &b, bool placeLive)
 
 void ControlMap::release(const Binding &b)
 {
-    // A held Blackout key's release lets go of its arming, whatever its mode (Q369).
-    if (b.target.type == BlackoutTarget)
+    /* A held Blackout key's release lets go of its arming, whatever its mode
+       (Q369); a Sub GO's lets go of the Flash hit it fired, whatever its mode. */
+    if (b.target.type == BlackoutTarget || b.target.type == SubGoTarget)
     {
         releaseJob(b);
         return;

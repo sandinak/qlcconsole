@@ -29,6 +29,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QTimer>
+#include <QToolButton>
 #include <QPointer>
 #include <QMenu>
 #include <QXmlStreamReader>
@@ -1954,6 +1955,59 @@ void ControlMapUi_Test::aHitDroppedOnASongLivesInIt()
     QVERIFY(made != ShowTree::invalidId());
     QCOMPARE(st->hitScope(made, nullptr, &key), ShowTree::HitScope::Section);
     QCOMPARE(key, QString("1"));
+}
+
+/* A hit's page has the right-click's Assign to Control… as a button (the
+   same dialog, on ControlMap::hit(id)), and says that Sub GO fires it while
+   its cue is live; the cue's page says Sub GO fires the hit. */
+void ControlMapUi_Test::aHitsPageLearnsAndSaysSubGo()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Show");
+    const quint32 list = st->addCueList(prod, "Act 1");
+    const quint32 cue = st->addCue(list, -1, "Solo Start");
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, cue, "Vocal");
+    QVERIFY(hit != ShowTree::invalidId());
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(900, 700);
+    view.show();
+    QCoreApplication::processEvents();
+    view.tree()->expandAll();
+
+    QVERIFY(view.selectNode(cue));
+    QCoreApplication::processEvents();
+    QLabel *subGo = view.findChild<QLabel *>("stCueSubGo");
+    QVERIFY(subGo != nullptr);
+    QCOMPARE(subGo->text(), QString("Sub GO: fires hit Vocal"));
+    QToolButton *learn = view.findChild<QToolButton *>("stHitLearn");
+    QVERIFY(learn != nullptr);
+    QVERIFY2(!learn->isVisibleTo(&view), "a cue's page shows the hit's Learn");
+
+    QVERIFY(view.selectNode(hit));
+    QCoreApplication::processEvents();
+    QVERIFY2(subGo->text().startsWith("Sub GO fires this while cue "), qPrintable(subGo->text()));
+    QVERIFY(learn->isVisibleTo(&view));
+    QCOMPARE(learn->text(), QString("Assign to Control…"));
+    bool opened = false;
+    ControlMap::Target seen;
+    QTimer::singleShot(0, this, [&]() {
+        if (auto *d = qobject_cast<ControlLearnDialog *>(QApplication::activeModalWidget()))
+        {
+            opened = true;
+            seen = d->target();
+            d->reject();
+        }
+    });
+    learn->click();
+    QVERIFY2(opened, "the hit page's button opened no Learn dialog");
+    QVERIFY(seen == ControlMap::hit(hit));
+
+    // Assigned: it says so, as the right-click does.
+    m_doc->controlMap()->setBinding({ 0, 60, ControlMap::hit(hit), ControlMap::Toggle });
+    QVERIFY(view.selectNode(cue));
+    QVERIFY(view.selectNode(hit));
+    QCoreApplication::processEvents();
+    QVERIFY2(learn->text().startsWith("Trigger: "), qPrintable(learn->text()));
 }
 
 /* A5: the Show Tree's page of a cue, a song and a list says which

@@ -582,7 +582,10 @@ void CueRunner::makeButtons()
     TeachingTips::attach(m_doc, m_subGo, m_subGo->toolTip(), { QStringLiteral("sub-cue") });
     TeachingTips::attach(m_doc, m_back, m_back->toolTip(), { QStringLiteral("back") });
     connect(m_go, &QToolButton::clicked, this, &CueRunner::go);
-    connect(m_subGo, &QToolButton::clicked, this, &CueRunner::subGo);
+    /* On the press (a Flash hit Sub GO fires plays while it is held); the
+       release lets that hit go. A cue's sub-cues step on the press too. */
+    connect(m_subGo, &QToolButton::pressed, this, &CueRunner::subGo);
+    connect(m_subGo, &QToolButton::released, this, [this]() { m_doc->showControl()->subGoRelease(); });
     connect(m_subBack, &QToolButton::clicked, this, &CueRunner::subBack);
     connect(m_back, &QToolButton::clicked, this, &CueRunner::back);
     connect(m_pause, &QToolButton::clicked, this, &CueRunner::pauseResume);
@@ -2716,7 +2719,21 @@ void CueRunner::updateStates()
 
     // Buttons.
     m_go->setEnabled(canGo(m_doc, ch));     // = ch && standby >= 0; a desk's Go lamp reads it too
-    m_subGo->setEnabled(subNext >= 0);
+    // No sub-cues, but hits armed at the cue: Sub GO fires them (in Operate, as every hit).
+    const QList<quint32> subHits = subNext >= 0 || m_doc->mode() != Doc::Operate ? QList<quint32>()
+                                                                                  : sc->subGoHitsNow(ch);
+    m_subGo->setEnabled(subNext >= 0 || !subHits.isEmpty());
+    {
+        QString tip = tr("Sub GO (⌥⌘↩): the next sub-cue of the cue playing");
+        if (!subHits.isEmpty())
+        {
+            const ShowTree::Cue *hc = st->cue(subHits.first());
+            tip = subHits.count() == 1 ? tr("Sub GO (⌥⌘↩): fires hit %1 of this cue").arg(hc != nullptr ? hc->name : QString())
+                                       : tr("Sub GO (⌥⌘↩): fires this cue's %1 hits in turn").arg(subHits.count());
+        }
+        if (m_subGo->toolTip() != tip)
+            m_subGo->setToolTip(tip);
+    }
     m_subBack->setEnabled(running && ch->isSubGoStep(cur) && ch->previousSubCueIndex() >= 0);
     m_back->setEnabled(canBack(ch));        // = running
     m_pause->setEnabled(running);

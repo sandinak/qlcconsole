@@ -4470,6 +4470,153 @@ void ControlMap_Test::subGoSaysWhyItDidNothing()
     QVERIFY2(second.startsWith("Sub GO: ") && second.contains("no sub-cues"), qPrintable(second));
 }
 
+/* Hit @a hitId given a layer (the cue list's All at Full): an empty hit's
+   collection ends on its first tick. */
+static void litHit(Doc *doc, quint32 hitId)
+{
+    ShowTreeController *st = doc->showTree();
+    ShowTree::Target t;
+    for (FixtureGroup *g : doc->fixtureGroups())
+        if (g->name() == "All")
+            t.groups << g->id();
+    for (QLCPalette *p : doc->palettes())
+        if (p->name() == "Full")
+            st->setLayerLook(hitId, st->addLayer(hitId, t), st->lookForPalette(p->id()));
+}
+
+/* Sub GO fires a cue's hits when the cue has no sub-cues (the one control,
+   used as the cue needs it): one hit each press as its own trigger would
+   (Toggle here), several in turn with wrap, never a hit of another cue, and
+   the footer names it. */
+void ControlMap_Test::subGoFiresTheCuesHits()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(3, &cues);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 stab = st->addHit(ShowTree::HitScope::Cue, cues.at(0), "Stab");
+    const quint32 one = st->addHit(ShowTree::HitScope::Cue, cues.at(1), "Ooh");
+    const quint32 two = st->addHit(ShowTree::HitScope::Cue, cues.at(1), "Aah");
+    const quint32 later = st->addHit(ShowTree::HitScope::Cue, cues.at(2), "Later");
+    for (quint32 h : { stab, one, two, later })
+        litHit(m_doc, h);
+    for (quint32 h : { stab, one, two, later })
+        QVERIFY(m_doc->function(st->lookFunction(h)) != nullptr);
+    auto on = [this, st](quint32 h) { return m_doc->function(st->lookFunction(h))->isRunning(); };
+    QCOMPARE(st->subGoText(cues.at(0)), QString("Sub GO: fires hit Stab"));
+    QCOMPARE(st->subGoText(cues.at(1)), QString("Sub GO: fires its 2 hits in turn"));
+    QVERIFY(st->hitSubGoText(stab).startsWith("Sub GO fires this while cue "));
+
+    const quint32 kSub = kNote + 6;
+    cm->setBinding({ 0, kNote, ControlMap::cueList(listId), ControlMap::Toggle });
+    cm->setBinding({ 0, kSub, ControlMap::job(ControlMap::SubGoTarget), ControlMap::Toggle });
+    QSignalSpy fired(cm, &ControlMap::fired);
+    m_doc->setMode(Doc::Operate);
+    send(kNote, 127); send(kNote, 0); tick(3);
+    QCOMPARE(st->runningCue(listId), cues.at(0));
+
+    // One hit: on, then off; the hit of cue 3 is never fired from cue 1.
+    send(kSub, 127); send(kSub, 0); tick(2);
+    QVERIFY(on(stab));
+    QVERIFY(!on(later));
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Stab"));
+    send(kSub, 127); send(kSub, 0); tick(4);
+    QVERIFY(!on(stab));
+    QVERIFY(!on(later));
+
+    // Several: each press the next, in tree order, wrapping.
+    send(kNote, 127); send(kNote, 0); tick(3);
+    QCOMPARE(st->runningCue(listId), cues.at(1));
+    send(kSub, 127); send(kSub, 0); tick(2);
+    QVERIFY(on(one) && !on(two));
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh (1 of 2)"));
+    send(kSub, 127); send(kSub, 0); tick(2);
+    QVERIFY(on(two));
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Aah (2 of 2)"));
+    send(kSub, 127); send(kSub, 0); tick(4);
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh off (1 of 2)"));
+    QVERIFY(!on(one));
+
+    // GO on: the hits Sub GO left on end with their cue.
+    send(kNote, 127); send(kNote, 0); tick(6);
+    QCOMPARE(st->runningCue(listId), cues.at(2));
+    for (int i = 0; i < 20 && on(two); ++i)
+        tick(1);
+    QVERIFY2(!on(two), "a hit Sub GO left on outlived its cue");
+    m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
+    tick(3);
+    m_doc->setMode(Doc::Design);
+}
+
+/* A Flash hit (its trigger held as Momentary) fired by Sub GO plays while
+   the Sub GO control is held and lets go on its release. */
+void ControlMap_Test::subGoHoldsAFlashHit()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(2, &cues);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, cues.at(0), "Blinder");
+    litHit(m_doc, hit);
+    Function *f = m_doc->function(st->lookFunction(hit));
+    QVERIFY(f != nullptr);
+    const quint32 kSub = kNote + 6;
+    cm->setBinding({ 0, kNote, ControlMap::cueList(listId), ControlMap::Toggle });
+    cm->setBinding({ 0, kSub, ControlMap::job(ControlMap::SubGoTarget), ControlMap::Toggle });
+    cm->setBinding({ 0, kNote + 9, ControlMap::hit(hit), ControlMap::Momentary });
+    QVERIFY(m_doc->showControl()->hitIsFlash(hit));
+    m_doc->setMode(Doc::Operate);
+    send(kNote, 127); send(kNote, 0); tick(3);
+    send(kSub, 127); tick(2);
+    QVERIFY(f->isRunning());
+    tick(3);
+    QVERIFY2(f->isRunning(), "a held Flash let go before its release");
+    send(kSub, 0); tick(4);
+    QVERIFY(!f->isRunning());
+    m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
+    tick(3);
+    m_doc->setMode(Doc::Design);
+}
+
+/* Sub-cues win: a cue with sub-cues steps them, its hit is not fired; a
+   cue with neither says so, "and no hits". */
+void ControlMap_Test::subGoSubCuesWinOverHits()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(4, &cues);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    QString msg;
+    QVERIFY2(st->makeSubCues({ cues.at(1) }, cues.at(0), &msg), qPrintable(msg));
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, cues.at(0), "Not me");
+    QCOMPARE(st->subGoText(cues.at(0)), QString("Sub GO: fires its sub-cues"));
+    QVERIFY(st->hitSubGoText(hit).isEmpty());
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
+    const quint32 kSub = kNote + 6;
+    cm->setBinding({ 0, kNote, ControlMap::cueList(listId), ControlMap::Toggle });
+    cm->setBinding({ 0, kSub, ControlMap::job(ControlMap::SubGoTarget), ControlMap::Toggle });
+    QSignalSpy blocked(cm, &ControlMap::blocked);
+    m_doc->setMode(Doc::Operate);
+    send(kNote, 127); send(kNote, 0); tick(3);
+    QCOMPARE(chaser->currentStepIndex(), 0);
+    const int sub = chaser->currentSubCueIndex();
+    send(kSub, 127); send(kSub, 0); tick(3);
+    QVERIFY(!m_doc->function(st->lookFunction(hit))->isRunning());
+    QVERIFY(chaser->currentSubCueIndex() != sub);
+
+    // The next cue has neither: said.
+    send(kNote, 127); send(kNote, 0); tick(3);
+    QCOMPARE(chaser->currentStepIndex(), 1);
+    const int before = blocked.count();
+    send(kSub, 127); send(kSub, 0); tick(2);
+    QCOMPARE(blocked.count(), before + 1);
+    const QString line = blocked.last().at(0).toString();
+    QVERIFY2(line.startsWith("Sub GO: ") && line.contains("no sub-cues and no hits"), qPrintable(line));
+    chaser->stop(FunctionParent::master());
+    tick(3);
+    m_doc->setMode(Doc::Design);
+}
+
 /* Q423 A: a show list's GO (or Back) is never shadowed. A narrower trigger
    on its control that a file holds (an older build, a hand edit) is kept,
    never armed, and said: the GO GOes in every cue. */

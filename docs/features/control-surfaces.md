@@ -844,7 +844,7 @@ Status are **this show's**.
 |---|---|---|
 | **GO**, **Back** | GO or Back on the Run tab's list (this computer's desk). | Ready while there is a cue to play. |
 | **STOP (all off)** | The emergency stop. On a board that asks for it (the FaderPort 2, the APC mini mk2), only with Shift held: **Shift+Stop**; the P1-M and the PMJ take two keys pressed together (**STOP + RECORD**, **Seq + O**), see their sections. | Lit; blinks after a stop. |
-| **Sub GO** | Sub GO on the Run tab's list: the next sub-cue of the cue playing. | Ready while the cue playing has sub-cues. |
+| **Sub GO** | Sub GO on the Run tab's list: the next sub-cue of the cue playing; on a cue with no sub-cues, its hits ([Sub GO fires a cue's hits](show-tree.md#hits-busking)). | Ready while the cue playing has sub-cues. |
 | **Next Song**, **Previous Song** | The next (or previous) song's first cue is put on standby in the Run tab's list. Nothing plays until GO. | Dark when there is no song that way. |
 | **Jump to Cue ▸ N** | GO cue N of the Run tab's list. | Ready while it can play. |
 | **Flash a Group ▸ N** | While held, the group's lights are at full (the dimmer, or red, green, blue and white). Let go, they are back. It may work in one place only -- a song, a cue, a list -- set in the Control Map table's **Works**, so pad 5 can flash the truss in song 2 and the floor in song 3 ([Where a trigger works](#where-a-trigger-works)). | Bright while held; dark where it does not work now. |
@@ -1410,7 +1410,7 @@ and the footer says so. **FLIP** is lit in Timeline mode.
   so in the footer).
 - **PLAY** is GO and **REW** is Back on the Run tab's list (this computer's
   desk).
-- **F1** to **F8**: **Sub GO**, **Previous Song**, **Next Song**, **Blind**,
+- **F1** to **F8**: **Sub GO** (on a cue with no sub-cues it fires that cue's hits: one hit as its own trigger would, a Flash while F1 is held; several in turn, the footer saying *Sub GO: hit Ooh (1 of 2)*), **Previous Song**, **Next Song**, **Blind**,
   **Edit Live: Store**, **F6** Blackout, and two that take **Shift**:
   **F7** Fade and Stop (5 s), **F8** Clear the Selection (alone they do
   nothing and the footer says *… takes two controls*). **F6** is every

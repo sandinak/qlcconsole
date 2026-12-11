@@ -24,6 +24,7 @@
 #include <QByteArray>
 #include "qlcengine_export.h"
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <QList>
 #include <QHash>
@@ -559,6 +560,38 @@ public:
     void reset();
     bool loadXML(QXmlStreamReader &root);
     bool saveXML(QXmlStreamWriter *doc) const;
+
+    /*********************************************************************
+     * Sub GO fires the cue's hits (a cue with no sub-cues)
+     *********************************************************************/
+public:
+    /** Whether a hit plays as a Flash (held while the control is down)
+     *  rather than a Toggle: the console sets it (a VC button holding the
+     *  hit as Flash). Unset, or a Control Map trigger on the hit held as
+     *  Momentary, decides alone. */
+    using HitFlashOf = std::function<bool(quint32 hitId)>;
+    void setHitFlashOf(const HitFlashOf &flashOf) { m_hitFlashOf = flashOf; }
+    bool hitIsFlash(quint32 hitId) const;
+    /** The release of a Sub GO control (a board key, the Run tab's button):
+     *  a Flash hit the press started lets go. False: it held none. */
+    bool subGoRelease();
+    /** The hits Sub GO fires on @a chaser now: its live cue has no Sub GO
+     *  sub-cues, and these hits are armed at that cue (tree order). */
+    QList<quint32> subGoHitsNow(const Chaser *chaser) const;
+    /** The hit Sub GO holds down now (a Flash), else invalid. */
+    quint32 subGoHeldHit() const { return m_subGoHeld; }
+
+private:
+    /** Sub GO on @a chaser's cue @a step, which has no sub-cues: its hits. */
+    bool subGoHit(Chaser *chaser, const QString &cue, QString *line);
+    /** Hits Sub GO started whose cue is no longer live: let go. */
+    void letGoDisarmedHits();
+
+    HitFlashOf m_hitFlashOf;
+    quint32 m_subGoCue = UINT_MAX;      ///< the cue whose hits take turns
+    int m_subGoTurn = 0;                ///< the next of them
+    quint32 m_subGoHeld = UINT_MAX;     ///< the Flash hit a held Sub GO plays
+    QSet<quint32> m_subGoStarted;       ///< hits Sub GO started (they end with their cue)
 
 private slots:
     void slotFunctionRemoved(quint32 id);

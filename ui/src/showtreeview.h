@@ -1659,6 +1659,13 @@ private:
     QFormLayout *m_listForm = nullptr;
     QLabel *m_lookFiredBy = nullptr;
     QLabel *m_hitWhen = nullptr;        //!< a hit's place: when it fires (Q154)
+    /** A hit's page: Assign to Control… / Trigger: <control>… (the same
+     *  dialog, target and place as the right-click's). */
+    QToolButton *m_hitLearn = nullptr;
+    void refreshHitLearn(quint32 hitId);
+    /** What Sub GO does here: a cue's page (its sub-cues, or its hits) and
+     *  a hit's ("Sub GO fires this while cue 1.2 is live"); hidden when none. */
+    QLabel *m_cueSubGo = nullptr;
 
     /* "Controls here" (docs/design/CONTROL_MAP_PLACES.md A5;
        showtreecontrolshere.cpp): one read-only line on the page of a cue,
