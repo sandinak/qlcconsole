@@ -482,17 +482,20 @@ void EffectInstance::runTick()
 
     QJSValue fixtures = buildFixturesArray(cells, gridCols, gridRows);
     QJSValue inputs   = buildInputsObject();
-    /* Whole cycles with the host's spread: each head waits its spread at
-       the floor, then plays its cycles floor to floor and holds there
-       (phaseFull = _time × rate + phase is then the run's start plus the
-       head's own cycles so far). Only while such a run plays. */
+    /* Whole cycles with the host's spread: each head waits at the floor,
+       then plays its cycles floor to floor and holds there (phaseFull =
+       _time × rate + phase is then the run's start plus the head's own
+       cycles so far). The order is Loop's: looping, the head with the
+       largest phase leads, so here it starts first and each other head
+       waits the phase it is behind it (max - its own). Only while such a
+       run plays. */
     if (m_delayCycles >= 0.0)
     {
         const double c = m_delayCycles;
         for (int i = 0; i < m_cellObjects.size() && i < m_cellPhase.size(); ++i)
             if (!m_cellObjects.at(i).isUndefined())
                 m_cellObjects[i].setProperty("phase",
-                    qBound(0.0, c - m_cellPhase.at(i), double(m_cycleRuns)) - c);
+                    qBound(0.0, c - (m_cellPhaseMax - m_cellPhase.at(i)), double(m_cycleRuns)) - c);
         m_phaseDelayed = true;
     }
     else if (m_phaseDelayed)
