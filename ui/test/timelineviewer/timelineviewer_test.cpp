@@ -18,6 +18,7 @@
 */
 
 #include <QtTest>
+#include <QGraphicsProxyWidget>
 #include <QLineEdit>
 #include <QInputDialog>
 #include <QFileDialog>
@@ -1466,7 +1467,7 @@ void TimelineViewer_Test::aNewVideoPlaysThroughTheAppsPath()
         if (QFileDialog *fd = qobject_cast<QFileDialog *>(QApplication::activeModalWidget()))
         {
             fd->selectFile(QStringLiteral(TIMELINEVIEWER_CLIP));
-            fd->accept();
+            QMetaObject::invokeMethod(fd, "accept");
         }
     });
     picker.start(50);
