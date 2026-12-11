@@ -5954,6 +5954,218 @@ void ConnectionsTree_Test::byUniverseOutputSideIsWholeAndInputSideScrolls()
     }
 }
 
+/* The By universe list with every column shown and narrowed, scrolled to
+   its right end: the input side on screen, the names (column 0) scrolled
+   away under the frozen name column. */
+static QTreeView *scrolledRightByUniverse(Doc *doc, ConnectionsTree &tree)
+{
+    IOPluginStub *stub = fourPortNode(doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "127.0.0.1" << "172.18.2.17";
+    InputOutputMap *iom = doc->inputOutputMap();
+    const char *names[] = { "U01-Office", "U02-UST", "U03-T2-Ext", "U04-Staff" };
+    for (int i = 0; i < 4; i++)
+        iom->setUniverseName(i, names[i]);
+    for (quint32 u = 0; u < 3; u++)
+    {
+        if (iom->setOutputPatch(u, stub->name(), "", 1, false, 0) == false
+                || tree.applyTarget(u, stub->name(), 1, "172.18.2.50", u) == false)
+            return nullptr;
+    }
+    foreach (const QString &key, ConnectionsTree::universeColumnKeys())
+        tree.setUniverseColumnShown(key, true);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    QSplitter *split = qobject_cast<QSplitter *>(tree.m_tree->parentWidget());
+    if (split == nullptr)
+        return nullptr;
+    split->setSizes(QList<int>() << 500 << 500);
+    for (int i = 0; i < 5; i++)
+        QApplication::processEvents();
+    QScrollBar *h = tree.m_tree->horizontalScrollBar();
+    h->setValue(h->maximum());
+    for (int i = 0; i < 5; i++)
+        QApplication::processEvents();
+    return tree.m_tree->findChild<QTreeView *>(QStringLiteral("connectionsFrozenName"));
+}
+
+/* "keep the universe name visible when scrolling right": By universe, the
+   name stays at the list's left edge, row for row, while the input side is
+   read; back at the left edge, and in the wiring, the list is as it was. */
+void ConnectionsTree_Test::byUniverseNameStaysWhenScrolledRight()
+{
+    ConnectionsTree tree(m_doc);
+    QTreeView *frozen = scrolledRightByUniverse(m_doc, tree);
+    QVERIFY(frozen != nullptr);
+    QScrollBar *h = tree.m_tree->horizontalScrollBar();
+    QVERIFY(h->maximum() > 0);
+    QCOMPARE(h->value(), h->maximum());
+    QVERIFY(frozen->isVisible());
+
+    QTreeWidgetItem *row = universeRow(tree.m_tree, 1);
+    QVERIFY(row != nullptr);
+    const QModelIndex name = tree.m_tree->indexFromItem(row, COL_NAME);
+    // The list's own name cell has gone off its left edge...
+    QVERIFY(tree.m_tree->visualRect(name).left() < 0);
+    // ...and the frozen one is at the edge, level with the row, the name whole.
+    const QRect cell = frozen->visualRect(name);
+    QVERIFY(cell.isValid());
+    const QPoint inList = tree.m_tree->viewport()->mapFromGlobal(
+        frozen->viewport()->mapToGlobal(cell.center()));
+    QVERIFY2(inList.x() >= 0 && inList.x() < tree.m_tree->columnWidth(COL_NAME),
+             qPrintable(QString::number(inList.x())));
+    QCOMPARE(tree.m_tree->itemAt(inList), row);
+    QCOMPARE(frozen->width(), tree.m_tree->columnWidth(COL_NAME));
+    QCOMPARE(frozen->indexAt(cell.center()).data().toString(), row->text(COL_NAME));
+    QVERIFY(row->text(COL_NAME).contains("U02-UST"));
+    for (int c = 1; c < COL_COUNT; c++)
+        QVERIFY2(frozen->isColumnHidden(c), qPrintable(QString::number(c)));
+
+    // Scrolled down, it follows; the periodic rebuild keeps both.
+    tree.resize(1000, 150);
+    qobject_cast<QSplitter *>(tree.m_tree->parentWidget())->setSizes(QList<int>() << 500 << 500);
+    for (int i = 0; i < 5; i++)
+        QApplication::processEvents();
+    QVERIFY(h->maximum() > 0);
+    h->setValue(h->maximum());
+    QScrollBar *v = tree.m_tree->verticalScrollBar();
+    if (v->maximum() > 0)
+    {
+        v->setValue(v->maximum());
+        QApplication::processEvents();
+        QCOMPARE(frozen->verticalScrollBar()->value(), v->value());
+    }
+    const int side = h->value();
+    tree.refresh();
+    for (int i = 0; i < 5; i++)
+        QApplication::processEvents();
+    QCOMPARE(h->value(), side);
+    QVERIFY(frozen->isVisible());
+    QCOMPARE(frozen->verticalScrollBar()->value(), v->value());
+    row = universeRow(tree.m_tree, 3);
+    QVERIFY(row != nullptr);
+    tree.m_tree->scrollToItem(row);
+    QApplication::processEvents();
+    QCOMPARE(h->value(), side);
+    const QRect last = frozen->visualRect(tree.m_tree->indexFromItem(row, COL_NAME));
+    QCOMPARE(last.top(), tree.m_tree->visualItemRect(row).top());
+
+    // Back at the left edge it is not needed; the wiring has none.
+    h->setValue(0);
+    QApplication::processEvents();
+    QVERIFY(frozen->isVisible() == false);
+    h->setValue(h->maximum());
+    QApplication::processEvents();
+    QVERIFY(frozen->isVisible());
+    tree.m_byUniverse->setChecked(false);
+    tree.refresh();
+    for (int i = 0; i < 5; i++)
+        QApplication::processEvents();
+    h->setValue(h->maximum());
+    QApplication::processEvents();
+    QVERIFY(frozen->isVisible() == false);
+}
+
+/* The frozen name is the row's own: a click selects that row (Ctrl adds,
+   in the order picked), a double-click renames it where it is seen, and the
+   list never moves sideways for either. */
+void ConnectionsTree_Test::clickingTheFrozenNameSelectsItsRow()
+{
+    ConnectionsTree tree(m_doc);
+    QTreeView *frozen = scrolledRightByUniverse(m_doc, tree);
+    QVERIFY(frozen != nullptr);
+    QVERIFY(frozen->isVisible());
+    QScrollBar *h = tree.m_tree->horizontalScrollBar();
+    const int side = h->value();
+
+    QTreeWidgetItem *two = universeRow(tree.m_tree, 1);
+    QTreeWidgetItem *one = universeRow(tree.m_tree, 0);
+    QVERIFY(two != nullptr && one != nullptr);
+    const QPoint atTwo = frozen->visualRect(tree.m_tree->indexFromItem(two, COL_NAME)).center();
+    const QPoint atOne = frozen->visualRect(tree.m_tree->indexFromItem(one, COL_NAME)).center();
+    QTest::mouseClick(frozen->viewport(), Qt::LeftButton, Qt::NoModifier, atTwo);
+    QApplication::processEvents();
+    QCOMPARE(tree.m_tree->currentItem(), two);
+    QVERIFY(two->isSelected());
+    QCOMPARE(h->value(), side);
+    QTest::mouseClick(frozen->viewport(), Qt::LeftButton, Qt::ControlModifier, atOne);
+    QApplication::processEvents();
+    QVERIFY(one->isSelected() && two->isSelected());
+    QCOMPARE(tree.orderedSelectedUniverses(), QList<quint32>({ 1, 0 }));
+    QCOMPARE(h->value(), side);
+
+    // The keyboard stays with the list: Down goes to the row below.
+    QTest::mouseClick(frozen->viewport(), Qt::LeftButton, Qt::NoModifier, atOne);
+    QApplication::processEvents();
+    QCOMPARE(tree.m_tree->currentItem(), one);
+    QTest::keyClick(tree.m_tree, Qt::Key_Down);
+    QApplication::processEvents();
+    QCOMPARE(tree.m_tree->currentItem(), tree.m_tree->itemBelow(one));
+    QCOMPARE(h->value(), side);
+
+    // A double-click on the name renames it, in the frozen column.
+    QVERIFY(two->flags() & Qt::ItemIsEditable);
+    QTest::mouseDClick(frozen->viewport(), Qt::LeftButton, Qt::NoModifier, atTwo);
+    for (int i = 0; i < 3; i++)
+        QApplication::processEvents();
+    QLineEdit *editor = frozen->viewport()->findChild<QLineEdit *>();
+    QVERIFY(editor != nullptr);
+    QVERIFY(editor->isVisible());
+    QCOMPARE(editor->text(), two->text(COL_NAME));
+    QTest::keyClick(editor, Qt::Key_Escape);
+    QApplication::processEvents();
+    QCOMPARE(h->value(), side);
+}
+
+/* A right-click on the frozen name is the row's own menu. */
+void ConnectionsTree_Test::contextMenuOnTheFrozenName()
+{
+    ConnectionsTree tree(m_doc);
+    QTreeView *frozen = scrolledRightByUniverse(m_doc, tree);
+    QVERIFY(frozen != nullptr);
+    QVERIFY(frozen->isVisible());
+    QScrollBar *h = tree.m_tree->horizontalScrollBar();
+    const int side = h->value();
+    QTreeWidgetItem *two = universeRow(tree.m_tree, 1);
+    QVERIFY(two != nullptr);
+    const QPoint at = frozen->visualRect(tree.m_tree->indexFromItem(two, COL_NAME)).center();
+
+    QStringList seen;
+    QTimer::singleShot(0, [&seen]() {
+        QMenu *m = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        if (m == NULL)
+            return;
+        foreach (QAction *a, m->actions())
+            seen << a->text();
+        m->close();
+    });
+    QWidget *vp = frozen->viewport();
+    QTest::mousePress(vp, Qt::RightButton, Qt::NoModifier, at);
+    QContextMenuEvent ev(QContextMenuEvent::Mouse, at, vp->mapToGlobal(at));
+    QApplication::sendEvent(vp, &ev);
+    QTest::mouseRelease(vp, Qt::RightButton, Qt::NoModifier, at);
+    QApplication::processEvents();
+    QVERIFY2(seen.contains("Patch List for U2…"), qPrintable(seen.join(" | ")));
+    QVERIFY2(seen.contains("Rename Universe…"), qPrintable(seen.join(" | ")));
+    QCOMPARE(h->value(), side);
+
+    // The header's right-click is the list's: the columns to show.
+    QStringList columns;
+    QTimer::singleShot(0, [&columns]() {
+        QMenu *m = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        if (m == NULL)
+            return;
+        foreach (QAction *a, m->actions())
+            columns << a->text();
+        m->close();
+    });
+    QWidget *hv = frozen->header()->viewport();
+    QContextMenuEvent hev(QContextMenuEvent::Mouse, QPoint(4, 4), hv->mapToGlobal(QPoint(4, 4)));
+    QApplication::sendEvent(hv, &hev);
+    QApplication::processEvents();
+    QVERIFY2(columns.contains("Input"), qPrintable(columns.join(" | ")));
+}
+
 void ConnectionsTree_Test::byUniverseColumnsShowHideAndAreRemembered()
 {
     ConnectionsTree tree(m_doc);
