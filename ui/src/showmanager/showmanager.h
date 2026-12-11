@@ -41,6 +41,7 @@
 #include "qlcui_export.h"
 
 class QComboBox;
+class QKeyEvent;
 class ComboMenuButton;
 class QHBoxLayout;
 class QVBoxLayout;
@@ -234,6 +235,12 @@ protected:
 
     /** @reimp */
     void hideEvent(QHideEvent* ev) override;
+
+    /** @reimp: the page's own keys (pageKeyAction()) */
+    bool event(QEvent *ev) override;
+    /** The add action (New video ⌘D, New sequence ⌘E, New audio ⌘A, Add a
+     *  track ⌘N) whose key @a ke is, while it can act; null otherwise. */
+    QAction *pageKeyAction(const QKeyEvent *ke) const;
 
 protected:
     static ShowManager *s_instance;

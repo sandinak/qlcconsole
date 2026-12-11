@@ -113,7 +113,7 @@ Show Review lists it (**FILE-08**).
   (Scene, Chaser…): **New Scene**, **New Chaser**… of that kind; empty
   space: all of them, then the Edit menu's add entries (New sequence, audio, video, Add a track). A new one is selected in the list, ready to drag or
   add.
-- **New sequence on a track** — ⌘E; **audio** — ⌘A; **video** — ⌘D.
+- **New sequence on a track** — ⌘E; **audio** — ⌘A; **video** — ⌘D; **Add a track** — ⌘N. They work anywhere on the Shows page (on this page ⌘N is Add a track, not File ▸ New). With the timeline itself focused ⌘D is Duplicate (above): click the Functions list first for New video. A text field keeps ⌘A for Select All.
 - **Several songs on a track** — songs sit one after another on a lane, never over each other. A new, existing or pasted audio goes at the playhead, or right after the clip in the way (the footer says so); touching clips are fine. To fit a song into the space left by a longer one, drag the longer one's right edge in: the trimmed-off part is free again.
 - **Edit an item** — double-click it (a scene clip opens its scene).
 - **Time an item exactly** — ⌘T: its start and length. A sequence or

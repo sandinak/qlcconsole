@@ -2301,6 +2301,16 @@ void App::initDoc()
     // A mixer board's mode, page or a refused key ("P1-M: Timeline · 1-8").
     connect(m_doc->controlMap()->transport(), &BoardTransport::said, this,
             [this](const QString &what) { statusBar()->showMessage(what, 4000); });
+    /* A press that did its job says what it did, once per press (bench 060b
+       R1.9, R10.4-6): a board key's job ("GO Act 1", "Blind on", "Sub GO: hit
+       Stab", "ALL OFF"), this computer's desk roles ("ALL OFF", "Hazards
+       killed"), and a Sub GO hit from the Run tab, ⌥⌘↩ or anywhere else. */
+    connect(m_doc->controlMap(), &ControlMap::fired, this,
+            [this](const QString &what) { statusBar()->showMessage(what, 8000); });
+    connect(m_doc->deskRecord(), &DeskRecord::fired, this,
+            [this](const QString &what) { statusBar()->showMessage(what, 8000); });
+    connect(m_doc->showControl(), &ShowControl::subGoSaid, this,
+            [this](const QString &what) { statusBar()->showMessage(what, 8000); });
 }
 
 void App::watchDefinitionFolder()

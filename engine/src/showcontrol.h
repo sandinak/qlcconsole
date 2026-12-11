@@ -408,6 +408,12 @@ signals:
     void commandFrom(ShowControl::Source source, quint32 universe,
                      const QString &what, bool done);
 
+    /** A Sub GO fired a hit, turned one off or let a held one go: the
+     *  footer's line ("Sub GO: hit Stab", "Sub GO: hit Ooh off (1 of 2)",
+     *  "Sub GO: let go"), once per press. Not for a Control Map press run at
+     *  once: the map says its own (ControlMap::fired). */
+    void subGoSaid(const QString &what);
+
     /** A GO or Back is carried out (not on a refusal): @a chaserId's list
      *  went from step @a fromStep (sub-cue @a fromSub; -1: not playing) to
      *  @a step (sub-cue @a sub, -1: the cue itself). Emitted once per
