@@ -2534,6 +2534,10 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         {
             QVBoxLayout *v = new QVBoxLayout(m_cueSubGoRow);
             v->setContentsMargins(0, 0, 0, 0);
+            // Only as tall as its line and ticks: the form's spare height
+            // must not push the line down from its label (UX-34).
+            v->setAlignment(Qt::AlignTop);
+            m_cueSubGoRow->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
             m_cueSubGo = new QLabel(m_cueSubGoRow);
             m_cueSubGo->setObjectName("stCueSubGo");
             m_cueSubGo->setWordWrap(true);

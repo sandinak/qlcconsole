@@ -77,6 +77,8 @@
 #include <QScrollArea>
 #include <QGroupBox>
 #include "showtreeview.h"
+#include <QFormLayout>
+#include "app.h"
 #include "keytriggers.h"
 #include "cuerunner.h"
 #include "inputoutputmap.h"
@@ -2040,6 +2042,35 @@ void ControlMapUi_Test::subGoHitTicksOnTheCuePage()
     QCOMPARE(ticks->item(0)->checkState(), Qt::Checked);
     QCOMPARE(ticks->item(1)->checkState(), Qt::Checked);
     QCOMPARE(line->text(), QString("Sub GO: fires Ooh, Aah in turn"));
+    // The line sits on its label's line at every size, the ticks right
+    // under it: the row never takes the form's spare height (UX-34).
+    {
+        QWidget *row = view.findChild<QWidget *>("stCueSubGoRow");
+        QVERIFY(row != nullptr);
+        QFormLayout *form = nullptr;
+        for (QWidget *w = row->parentWidget(); w != nullptr && form == nullptr; w = w->parentWidget())
+            form = qobject_cast<QFormLayout *>(w->layout());
+        QVERIFY(form != nullptr);
+        QWidget *label = form->labelForField(row);
+        QVERIFY(label != nullptr);
+        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        {
+            view.resize(sz);
+            QCoreApplication::processEvents();
+            const int labelTop = label->mapTo(&view, QPoint(0, 0)).y();
+            const int lineTop = line->mapTo(&view, QPoint(0, 0)).y();
+            const int lineBottom = lineTop + line->height();
+            const int ticksTop = ticks->mapTo(&view, QPoint(0, 0)).y();
+            QVERIFY2(qAbs(lineTop - labelTop) <= 6,
+                     qPrintable(QString("at %1x%2 the line is at %3, its label at %4")
+                                .arg(sz.width()).arg(sz.height()).arg(lineTop).arg(labelTop)));
+            QVERIFY2(ticksTop - lineBottom <= 12,
+                     qPrintable(QString("at %1x%2 the ticks start %3 px under the line")
+                                .arg(sz.width()).arg(sz.height()).arg(ticksTop - lineBottom)));
+        }
+        view.resize(900, 700);
+        QCoreApplication::processEvents();
+    }
 
     // Untick Aah: saved on the hit, the line follows (the page is rebuilt).
     ticks->item(1)->setCheckState(Qt::Unchecked);
@@ -2070,8 +2101,9 @@ void ControlMapUi_Test::subGoHitTicksOnTheCuePage()
     QVERIFY(!ticks->isVisibleTo(&view));
 }
 
-/* With QLC_SHOT_DIR: the cue page's Sub GO row (its hits, Aah unticked)
-   and a hit's page, at three sizes (UX review). */
+/* With QLC_SHOT_DIR: the cue page's Sub GO row (its hits, Aah unticked),
+   a hit's page, a cue with none chosen and one with seven hits (the ticks
+   scroll), at three sizes, light and dark (UX review). */
 void ControlMapUi_Test::subGoPageShots()
 {
     const QByteArray env = qgetenv("QLC_SHOT_DIR");
@@ -2084,31 +2116,46 @@ void ControlMapUi_Test::subGoPageShots()
     const quint32 list = st->addCueList(prod, "Act 1");
     st->addCue(list, -1, "Opening");
     const quint32 cue = st->addCue(list, -1, "Chorus");
-    st->addCue(list, -1, "Bows");
+    const quint32 none = st->addCue(list, -1, "Bridge");
+    const quint32 many = st->addCue(list, -1, "Finale");
     st->addHit(ShowTree::HitScope::Cue, cue, "Ooh");
     const quint32 aah = st->addHit(ShowTree::HitScope::Cue, cue, "Aah");
     st->addHit(ShowTree::HitScope::Cue, cue, "Blinder");
     QVERIFY(st->setHitsOnSubGo({ aah }, false));
+    // None chosen: both of the Bridge's hits unticked.
+    QVERIFY(st->setHitsOnSubGo({ st->addHit(ShowTree::HitScope::Cue, none, "Stab"),
+                                 st->addHit(ShowTree::HitScope::Cue, none, "Sting") }, false));
+    // More than five: the ticks scroll.
+    for (const char *n : { "Pop 1", "Pop 2", "Pop 3", "Pop 4", "Pop 5", "Pop 6", "Confetti" })
+        st->addHit(ShowTree::HitScope::Cue, many, n);
     ShowTreeView view(nullptr, m_doc);
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(&view));
     view.tree()->expandAll();
+    const QPalette was = QApplication::palette();
+    auto back = qScopeGuard([was]() { QApplication::setPalette(was); });
     const QList<QSize> sizes = { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
-    for (const auto &page : { qMakePair(cue, QStringLiteral("cue")), qMakePair(aah, QStringLiteral("hit")) })
+    const QList<QPair<quint32, QString>> pages = { { cue, QStringLiteral("cue") }, { aah, QStringLiteral("hit") },
+                                                   { none, QStringLiteral("none") }, { many, QStringLiteral("many") } };
+    for (const QString &theme : { QStringLiteral("light"), QStringLiteral("dark") })
     {
-        QVERIFY(view.selectNode(page.first));
-        for (const QSize &sz : sizes)
+        QApplication::setPalette(theme == QLatin1String("dark") ? App::themePalette(App::ThemeVSCodeDark, was) : was);
+        for (const auto &page : pages)
         {
-            view.resize(sz);
-            QCoreApplication::processEvents();
-            // The Sub GO row in sight (the page scrolls at the smaller sizes).
-            if (QLabel *row = view.findChild<QLabel *>("stCueSubGo"))
-                for (QScrollArea *sa : view.findChildren<QScrollArea *>())
-                    if (sa->isAncestorOf(row) && sa->isVisible())
-                        sa->ensureWidgetVisible(row, 0, 120);
-            QCoreApplication::processEvents();
-            QVERIFY(view.grab().save(dir.absoluteFilePath(
-                QStringLiteral("subgo-%1-%2x%3.png").arg(page.second).arg(sz.width()).arg(sz.height()))));
+            QVERIFY(view.selectNode(page.first));
+            for (const QSize &sz : sizes)
+            {
+                view.resize(sz);
+                QCoreApplication::processEvents();
+                // The Sub GO row in sight (the page scrolls at the smaller sizes).
+                if (QWidget *row = view.findChild<QWidget *>("stCueSubGoRow"))
+                    for (QScrollArea *sa : view.findChildren<QScrollArea *>())
+                        if (sa->isAncestorOf(row) && sa->isVisible())
+                            sa->ensureWidgetVisible(row, 0, 120);
+                QCoreApplication::processEvents();
+                QVERIFY(view.grab().save(dir.absoluteFilePath(QStringLiteral("subgo-%1-%2-%3x%4.png")
+                    .arg(page.second, theme).arg(sz.width()).arg(sz.height()))));
+            }
         }
     }
 }
