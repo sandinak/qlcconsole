@@ -387,7 +387,7 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
     m_showview->setMarkerFollowEnabled(true);
     connect(m_showview, &MultiTrackView::markerFollowRequested, this, &ShowManager::slotMarkerFollow);
     connect(m_showview, &MultiTrackView::markerUnfollowRequested, this, &ShowManager::slotMarkerUnfollow);
-    connect(m_showview, &MultiTrackView::markerStepRequested, this, &ShowManager::jumpToMarker);
+    connect(m_showview, &MultiTrackView::markerStepRequested, this, [this](int dir) { jumpToMarker(dir); });
     connect(m_showview, SIGNAL(markerMovedRequested(quint32,quint32,quint32,QString,QColor)),
             this, SLOT(slotMarkerMoved(quint32,quint32,quint32,QString,QColor)));
     connect(m_showview, SIGNAL(showLengthChangeRequested(quint32)),
@@ -3660,7 +3660,7 @@ void ShowManager::registerBoardTransport()
     h.isPaused = [this]() { return m_show != NULL && m_show->isRunning() && m_show->isPaused(); };
     h.playPause = [this]() { slotStartPlayback(); };
     h.stop = [this]() { boardStop(); };
-    h.jumpMarker = [this](int dir) { jumpToMarker(dir); };
+    h.jumpMarker = [this](int dir) { jumpToMarker(dir, true); };
     h.addMarker = [this]() {
         if (m_show == NULL)
             return;
@@ -3708,7 +3708,7 @@ void ShowManager::registerBoardTransport()
     m_boardTransport->setTimeline(h);
 }
 
-void ShowManager::jumpToMarker(int dir)
+void ShowManager::jumpToMarker(int dir, bool toEnd)
 {
     constexpr quint32 kMarkerSlackMs = 100;     // as BoardTransport::seekWouldAct()
     if (m_show == NULL)
@@ -3736,7 +3736,7 @@ void ShowManager::jumpToMarker(int dir)
             }
         /* No marker ahead: to the end of the show, as REW goes to the start
            (FF is lit while it would move: BoardTransport::seekWouldAct()). */
-        if (!found && m_show->totalDuration() > now + kMarkerSlackMs)
+        if (toEnd && !found && m_show->totalDuration() > now + kMarkerSlackMs)
         {
             to = m_show->totalDuration();
             found = true;
