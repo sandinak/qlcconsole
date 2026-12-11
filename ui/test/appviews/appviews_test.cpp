@@ -8682,7 +8682,8 @@ void AppViews_Test::ctrlDOnThePlotDuplicates()
     m_app->clearDocument();
 }
 
-/* A notice above the tabs (showViewNotice) pushes the page down: at each
+/* A notice above the tabs (showViewNotice) pushes the page down (on the Run
+   tab it sits in the tab's message row instead): at each
    window size the bar ends where the tabs begin, and no button or box of the
    page on show is cut off by the edge of the widget holding it. */
 void AppViews_Test::theViewNoticePushesThePageDown()
@@ -8708,8 +8709,21 @@ void AppViews_Test::theViewNoticePushesThePageDown()
             QVERIFY(m_app->m_viewNotice->isVisible());
             const QRect bar(m_app->m_viewNotice->mapTo(m_app, QPoint(0, 0)), m_app->m_viewNotice->size());
             const QRect tab(tabs->mapTo(m_app, QPoint(0, 0)), tabs->size());
-            QVERIFY2(bar.bottom() < tab.top(), qPrintable(QString("%1 %2x%3: bar %4-%5, tabs from %6")
-                         .arg(label).arg(sz.width()).arg(sz.height()).arg(bar.top()).arg(bar.bottom()).arg(tab.top())));
+            /* On Run it is in the tab's message row instead, which is always
+               there: a notice never moves GO (fix/060-run-tab-stable-layout). */
+            if (label == QLatin1String("Run"))
+            {
+                QWidget *row = tabs->currentWidget()->findChild<QWidget *>(QStringLiteral("crMessages"));
+                QVERIFY(row != nullptr);
+                QVERIFY2(row->isAncestorOf(m_app->m_viewNotice) && row->rect().contains(QRect(
+                             m_app->m_viewNotice->mapTo(row, QPoint(0, 0)), m_app->m_viewNotice->size())),
+                         qPrintable(QString("Run %1x%2: the notice is not in the message row").arg(sz.width()).arg(sz.height())));
+            }
+            else
+            {
+                QVERIFY2(bar.bottom() < tab.top(), qPrintable(QString("%1 %2x%3: bar %4-%5, tabs from %6")
+                             .arg(label).arg(sz.width()).arg(sz.height()).arg(bar.top()).arg(bar.bottom()).arg(tab.top())));
+            }
             QWidget *page = tabs->currentWidget();
             // (at the window's minimum, pages are squeezed by their own design: only the bar is checked)
             const auto buttons = sz.width() >= 1280 ? page->findChildren<QAbstractButton *>() : QList<QAbstractButton *>();
