@@ -751,6 +751,15 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
                 cm->setGroupFlash(g, true);
                 m_flashing.insert(k, g);
                 send(universe, channel, 255);
+                /* Said on the screen, never a silent key (bench X7): what is held, or why
+                   there is nothing to see. */
+                const FixtureGroup *fg = m_doc->fixtureGroup(g);
+                const QString name = fg != nullptr ? fg->name() : QString();
+                const int strip = int(s.mute.indexOf(channel)) + 1;
+                emit said(cm->flashedChannels() > 0
+                              ? tr("%1: MUTE %2 flashes %3 at full while you hold it.").arg(l.shortName()).arg(strip).arg(name)
+                              : tr("%1: MUTE %2: %3 has no dimmer or colour channel to flash (is it patched?).")
+                                    .arg(l.shortName()).arg(strip).arg(name));
                 // The emergency stop lets the flash go: the lamp follows (after the map's own let-go).
                 if (OutputRuleKeeper *rules = m_doc->outputRuleKeeper())
                     connect(rules, &OutputRuleKeeper::emergencyStopStruck, this, &BoardTransport::refreshAll,

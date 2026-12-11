@@ -2789,6 +2789,25 @@ void ShowManager::slotStopPlayback()
     m_timeLabel->setText("00:00:00.00");
 }
 
+/* A board's STOP only stops (bench X13): the playhead stays where it
+   stopped, and a second STOP does nothing more -- the board's REW goes to
+   the start (jumpToMarker(-1)). The screen's own Stop still goes back to
+   the start when pressed on a stopped show. */
+void ShowManager::boardStop()
+{
+    m_lastBeat = -1;
+    if (countingIn())
+    {
+        cancelCountIn();
+        return;
+    }
+    if (m_show != NULL && m_show->isRunning())
+    {
+        m_show->stop(functionParent());
+        updatePlayStopChip();
+    }
+}
+
 void ShowManager::slotStartPlayback()
 {
     if (m_showsCombo->count() == 0 || m_show == NULL)
@@ -3616,7 +3635,7 @@ void ShowManager::registerBoardTransport()
     h.show = [this]() { return m_show; };
     h.isPlaying = [this]() { return m_show != NULL && m_show->isRunning() && !m_show->isPaused(); };
     h.playPause = [this]() { slotStartPlayback(); };
-    h.stop = [this]() { slotStopPlayback(); };
+    h.stop = [this]() { boardStop(); };
     h.jumpMarker = [this](int dir) { jumpToMarker(dir); };
     h.addMarker = [this]() {
         if (m_show == NULL)

@@ -1442,7 +1442,7 @@ and the footer says so. **FLIP** is lit in Timeline mode.
   the Timeline has no recording into a track yet, so an armed track is a
   mark for now, not a take.
 - **PLAY** plays the Timeline from the playhead (again: pause), **STOP**
-  stops it, **REW** and **FF** jump to the previous and next section
+  stops it where it is (a second STOP does nothing more), **REW** and **FF** jump to the previous and next section
   marker (REW past the first goes to the start), **RECORD** drops a marker
   at the playhead (in Design: a marker is an edit). The **jog** moves the
   playhead a tenth of a second a step while the Timeline is stopped or
@@ -1588,9 +1588,12 @@ rings stay dark). What differs:
   view keys (**AUDIO**, **A.INST**, **AUX**, **BUSES**, **OUTPUTS**,
   **USER**) are free to assign for now.
 - **In the Timeline the transport is a DAW's.** **PLAY** plays (or pauses)
-  the Timeline, never GO; a lone **STOP** stops the Timeline (in Operate
-  with it running, hold **STOP** a second), and **SHIFT + STOP** is still
-  the emergency stop. **REW** and **FF** go to the previous and next marker;
+  the Timeline, never GO; a lone **STOP** stops the Timeline where it is
+  (in Operate with it running, hold **STOP** a second; a second **STOP**
+  does nothing more: it never rewinds), and **SHIFT + STOP** is still
+  the emergency stop. **REW** and **FF** go to the previous and next marker
+  (**REW** with no marker before the playhead goes to the start, so a few
+  presses of it always get there);
   with **NUDGE** lit they step one beat instead (one second when the display
   shows the time). **CYCLE** turns the Timeline's Cycle on and off and is
   lit while on (in Operate with the Timeline running it takes **SHIFT**). **MARKER** (or **REC**) drops a marker at the playhead, in

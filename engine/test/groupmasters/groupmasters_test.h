@@ -40,6 +40,7 @@ private slots:
     void aMasterMovesTheStageWithoutAFrame();
     void theGrandMasterMultipliesWithIt();
     void anOverrideHitIsScaledToo();
+    void aFlashIsAtFullWhateverTheGroupMasterSays();
     void overlappingGroupsMultiply();
     void partOfAFixtureLeavesItsOtherHeads();
     void parkAndIgnoreGmAreNotScaled();

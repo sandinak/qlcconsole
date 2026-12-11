@@ -34,6 +34,7 @@
 #include <climits>
 
 #include "outputrulekeeper.h"
+#include "groupmasters.h"
 #include "showtreecontroller.h"
 #include "effectscriptrunner.h"
 #include "programmercontroller.h"
@@ -179,6 +180,9 @@ void ControlMap::flashGroup(quint32 groupId, bool on)
         m_flashHeld.insert(groupId);
     else if (!m_flashHeld.remove(groupId))
         return;
+    /* A Flash is at full: the group's master does not scale it while it is held. */
+    if (GroupMasters *gm = m_doc->groupMasters())
+        gm->setFlashed(m_flashHeld);
     if (m_flashLayer == nullptr)
     {
         if (m_flashHeld.isEmpty())
@@ -231,6 +235,7 @@ void ControlMap::flashGroup(quint32 groupId, bool on)
             }
         }
     }
+    m_flashChannels = int(levels.size());
     if (levels.isEmpty())
         m_flashLayer->clear();
     else
@@ -243,6 +248,9 @@ void ControlMap::dropFlashes()
     if (m_flashHeld.isEmpty())
         return;
     m_flashHeld.clear();
+    m_flashChannels = 0;
+    if (GroupMasters *gm = m_doc->groupMasters())
+        gm->setFlashed(m_flashHeld);
     if (m_flashLayer != nullptr)
         m_flashLayer->clear();
     slotLampsMayHaveChanged();
@@ -310,11 +318,24 @@ bool ControlMap::pressJob(const Binding &b)
             r.command = ShowControl::SubGo;
             r.chaser = chaser->id();
             // The one run path, and its double-GO guard (ShowControl::run()).
-            if (sc != nullptr && sc->run(r, ShowControl::RouteControlMap))
+            /* A refusal is said, never a silent key (bench X10): the run's
+               own reason ("cue 1.0.2 has no sub-cues on Sub GO", "... isn't
+               playing", "end of ...") is caught as it is given. */
+            QString refusal;
+            QMetaObject::Connection reason;
+            if (sc != nullptr)
+                reason = connect(sc, &ShowControl::commandHandled, this,
+                                 [&refusal](const QString &line, bool done)
+                                 { if (!done) refusal = line.section(QStringLiteral(" — "), -1); });
+            const bool ran = sc != nullptr && sc->run(r, ShowControl::RouteControlMap);
+            disconnect(reason);
+            if (ran)
             {
                 emit fired(tr("Sub GO"));
                 acted = true;
             }
+            else
+                say(k, refusal.isEmpty() ? tr("Sub GO: nothing to Sub GO.") : tr("Sub GO: %1.").arg(refusal));
             break;
         }
         case FadeStopTarget:

@@ -575,8 +575,11 @@ protected slots:
 protected slots:
     /** The one stop: the show and everything it runs (songs included). A
      *  stopped show goes back to the start. Every Stop calls it: the play
-     *  chip while it runs, Space, the ▾ menu, a board, the show's end. */
+     *  chip while it runs, Space, the ▾ menu, the show's end (a board's STOP is boardStop()). */
     void slotStopPlayback();
+    /** A board's STOP: stops a running show (or a count-in) and nothing
+     *  else; a stopped show's playhead stays (REW goes to the start). */
+    void boardStop();
     /** Play, or resume a paused show (a board's play/pause pauses). */
     void slotStartPlayback();
     /** The play chip and Space: Stop while the show plays, else Play. */

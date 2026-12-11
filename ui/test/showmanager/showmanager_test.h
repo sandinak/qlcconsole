@@ -70,6 +70,7 @@ private slots:
      *  bench 9.14, as Logic): its button is greyed and Return does nothing.
      *  Space plays and the playhead moves with the song. */
     void goToStartFromTheButtonAndReturn();
+    void aBoardsStopOnlyStopsAndRewGoesToTheStart();
     /** Bench 9.16: the transport is on the bar in every timecode mode (not
      *  following; following, no timecode; following, timecode arriving) at
      *  1024x640, 1440x900 and 1920x1080, on the clock's row, never folded;

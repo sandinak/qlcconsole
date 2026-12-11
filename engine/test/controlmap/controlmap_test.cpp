@@ -4439,6 +4439,37 @@ void ControlMap_Test::aFlashGroupJobKeepsItsPlace()
     m_doc->setMode(Doc::Design);
 }
 
+/* Bench X10 (build 6334): F1 (Sub GO) did nothing and said nothing: the
+   run refused (the list was not playing, or the cue had no sub-cues) and
+   the key stayed silent. Each refusal is said, with its reason. */
+void ControlMap_Test::subGoSaysWhyItDidNothing()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(3, &cues);
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 kSubOne = kNote + 6, kSubTwo = kNote + 7;
+    cm->setBinding({ 0, kSubOne, ControlMap::job(ControlMap::SubGoTarget), ControlMap::Toggle });
+    QSignalSpy blocked(cm, &ControlMap::blocked);
+    m_doc->setMode(Doc::Operate);
+
+    // The list is not playing: said.
+    send(kSubOne, 127); send(kSubOne, 0); tick(2);
+    QCOMPARE(blocked.count(), 1);
+    const QString first = blocked.last().at(0).toString();
+    QVERIFY2(first.startsWith("Sub GO: ") && first.contains("isn't playing"), qPrintable(first));
+
+    // Playing a cue with no sub-cues: said, naming the cue.
+    cm->setBinding({ 0, kNote, ControlMap::cueList(listId), ControlMap::Toggle });
+    send(kNote, 127); send(kNote, 0); tick(3);
+    QCOMPARE(m_doc->showTree()->runningCue(listId), cues.first());
+    cm->removeBinding(ControlMap::job(ControlMap::SubGoTarget));
+    cm->setBinding({ 0, kSubTwo, ControlMap::job(ControlMap::SubGoTarget), ControlMap::Toggle });
+    send(kSubTwo, 127); send(kSubTwo, 0); tick(2);
+    QCOMPARE(blocked.count(), 2);
+    const QString second = blocked.last().at(0).toString();
+    QVERIFY2(second.startsWith("Sub GO: ") && second.contains("no sub-cues"), qPrintable(second));
+}
+
 /* Q423 A: a show list's GO (or Back) is never shadowed. A narrower trigger
    on its control that a file holds (an older build, a hand edit) is kept,
    never armed, and said: the GO GOes in every cue. */
