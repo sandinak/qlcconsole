@@ -286,6 +286,7 @@ void VideoViewer::follow(QVideoSink *sink)
     {
         hold();
         m_followShown.start();
+        m_followLastPos = -1;
         m_staleTimer->start();
         /* Direct: run on whatever thread the output hands its frames out on,
            so a frame nobody sees, or one inside the interval, costs nothing
@@ -538,6 +539,10 @@ void VideoViewer::followedFrameHere(QVideoSink *sink, const QVideoFrame &frame)
     GuiClock clock(&m_maxGuiMicros);
     if (sink != m_followed.data())
         return;             // followed no more
+    // Decoding here for want of its pictures: the stuck one stays off.
+    const qint64 posMs = frame.startTime() >= 0 ? frame.startTime() / 1000 : -1;
+    if (m_fallback && posMs >= 0 && posMs == m_followLastPos)
+        return;
     convert(frame, false);
 }
 
@@ -586,8 +591,14 @@ void VideoViewer::conversionDone(const QImage &image, quint64 generation, qint64
         if (own)
             m_framePosition = posMs;
         ++m_framesShown;
-        if (!own)
+        /* A followed picture counts only when it moves on: an output that
+           stalls and hands out its one frame again (the clip's own player
+           stuck on its first frame, the playhead running on) is as stale as
+           one that hands out none. */
+        if (!own && (posMs < 0 || posMs != m_followLastPos))
             m_followShown.restart();
+        if (!own)
+            m_followLastPos = posMs;
         update();
         emit frameShown();
     }

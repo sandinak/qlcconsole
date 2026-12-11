@@ -76,6 +76,10 @@ private slots:
      *  (its loading finishing sends none) */
     void playWhileItsClipLoads();
     void thePictureMovesWhileTheShowPlays();
+    /** An output that hands out its one picture again and again (stalled
+     *  on its first frame while the playhead runs on) counts as stale: the
+     *  viewer decodes the time itself, and the stuck picture stays off */
+    void aStuckOutputFallsBack();
     /** Rehearse (Q445): the clip plays inline in the viewer and never
      *  opens on the audience screen; after it, Play opens it as before */
     void rehearseKeepsVideoOffTheAudienceScreen();

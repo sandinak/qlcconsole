@@ -980,6 +980,47 @@ void TimelineViewer_Test::thePictureMovesWhileTheShowPlays()
     }
 }
 
+void TimelineViewer_Test::aStuckOutputFallsBack()
+{
+    VideoViewer v;
+    v.resize(320, 180);
+    v.show();
+    settle();
+    QVideoSink output;
+    v.follow(&output);
+    v.setFallback(QStringLiteral(TIMELINEVIEWER_CLIP), 1500);
+    // The same picture, the same time in the clip, over and over.
+    QImage still(64, 36, QImage::Format_RGB32);
+    still.fill(Qt::magenta);
+    QVideoFrame stuck(still);
+    stuck.setStartTime(0);
+    QElapsedTimer t;
+    t.start();
+    bool fellBack = false;
+    while (t.elapsed() < 2500 && !fellBack)
+    {
+        output.setVideoFrame(stuck);
+        pump(30);
+        fellBack = v.fallingBack();
+    }
+    QVERIFY2(fellBack, "a stuck output's repeated picture kept the viewer from decoding the time itself");
+    if (m_canDecode)
+    {
+        // The time asked for (1.5 s: green), and the stuck one kept off.
+        bool green = false;
+        t.restart();
+        while (t.elapsed() < 6000 && !green)
+        {
+            output.setVideoFrame(stuck);
+            pump(30);
+            green = colourAt(v.frame()) == QLatin1Char('G');
+        }
+        QVERIFY2(green, qPrintable(QStringLiteral("the viewer shows %1, not the clip at 1.5 s")
+                                   .arg(colourAt(v.frame()))));
+    }
+    v.follow(nullptr);
+}
+
 void TimelineViewer_Test::playWhileItsClipLoads()
 {
     if (!m_canDecode)
