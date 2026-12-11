@@ -7160,8 +7160,10 @@ QWidget *ShowTreeView::effectRowControl(const EffectRows::Row &r, quint32 cueId,
                 b->setIcon(QIcon(pm));
                 // Elided: a long one-off name ("Purple · 2 Oohs Lanterns") made the page
                 // wider than its pane at 1024 px (UX-34); the tooltip has it whole.
+                // 105 px each still left the pair 13 px too wide on Qt 6.12's
+                // macOS font (effectRowLiveShots, now in every gate run).
                 b->setText(b->fontMetrics().elidedText(QStringLiteral("%1: %2").arg(name, c->name()),
-                                                       Qt::ElideRight, 105));
+                                                       Qt::ElideRight, 80));
             }
             else
                 b->setText(QStringLiteral("+ ") + name);
