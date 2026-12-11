@@ -250,7 +250,7 @@ screen, so a 5-minute song stays smooth.
   section's start is also where a dropped item snaps: with **Snap to grid**
   on (⌘G), an item dropped within about 8 pixels of a section's start or end
   lands exactly on it, ahead of the grid.
-- **Follow cue** — right-click a marker ▸ **Follow cue ▸** *a clip on the
+- **Follow Cue** — right-click a marker ▸ **Follow Cue ▸** *a clip on the
   timeline*. The marker keeps its distance from that clip's start and moves
   when the clip moves (drag it, nudge it, resize its start), so a section
   label stays with its cue. A followed marker shows its cue ticked in the

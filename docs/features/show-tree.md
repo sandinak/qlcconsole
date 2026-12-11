@@ -2945,7 +2945,7 @@ called them looks; they open as they were.)
   (*Sub GO: fires hit Vocal*, *…its 3 hits in turn*, *…its sub-cues*), the
   hit's page *Sub GO fires this while cue 1.1.2 is live*.
 - **Give it a control from its page.** A hit's page has **Assign to
-  Control…** (**Trigger: <key>…** once it has one): the same Learn window
+  Control…** (it reads **Trigger:** and the control once it has one): the same Learn window
   as the right-click's, for this hit at its own place.
 - **Folders.** **New Folder…** on Hits or a folder; drag hits onto a
   folder (or onto *Hits* for none), or **Move to Folder**. **F2** renames

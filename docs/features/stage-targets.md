@@ -370,7 +370,7 @@ Right-click a target on the plot (or its row in the list):
   Blocking…**; picking one switches the plot to it and selects the target,
   so the next drag places it there. **Not on Stage in ▸** takes it off the
   stage for one set without leaving Default.
-- In a set: **Not on Stage in <set>**, or **Back on Stage** when it is off.
+- In a set: **Not on Stage in** and the set's name, or **Back on Stage** when it is off.
 
 ### Off the stage: the announcer who leaves
 

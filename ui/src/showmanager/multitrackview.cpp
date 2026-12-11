@@ -1681,7 +1681,7 @@ void MultiTrackView::contextMenuEvent(QContextMenuEvent *event)
             stopAct->setToolTip(tr("Playback stops on this marker; Play carries on from it"));
             if (m_markerFollowEnabled)
             {
-                QMenu *fm = mmenu.addMenu(tr("Follow cue"));
+                QMenu *fm = mmenu.addMenu(tr("Follow Cue"));
                 fm->setObjectName("markerFollowMenu");
                 const QList<QPair<quint32, QString> > cues = followableCues();
                 for (const QPair<quint32, QString> &c : cues)
