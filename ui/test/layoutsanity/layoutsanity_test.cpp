@@ -1879,8 +1879,10 @@ void LayoutSanity_Test::everyLinkReadsInBothThemes()
     QStringList failures, checked;
     for (const Screen &s : screens())
     {
-        if (s.owned)
-            continue;       // the app window's pages
+        /* The app window's pages; not the two that add to the show (a
+           followspot scene left open, a note), which later tests read. */
+        if (s.owned || s.name.contains(QLatin1String("followspot")) || s.name.contains(QLatin1String("notes")))
+            continue;
         QWidget *top = s.make(m_app);
         if (top == nullptr)
             continue;
