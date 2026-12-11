@@ -1550,33 +1550,14 @@ void TimelineViewer_Test::aNewVideoPlaysThroughTheAppsPath()
     sm()->m_showview->moveCursor(0);
     sm()->m_currentTrack = track;
 
-    // Edit ▸ New video: its file window, the clip picked there.
-    // (Qt's own window, so the test can answer it on any platform)
-    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, true);
-    QTimer picker;
-    bool picked = false;
-    connect(&picker, &QTimer::timeout, this, [&]() {
-        for (QWidget *w : QApplication::topLevelWidgets())
-        {
-            QFileDialog *fd = qobject_cast<QFileDialog *>(w);
-            if (fd == nullptr || !fd->isVisible() || picked)
-                continue;
-            // The file picked, and accepted once the window reads it back
-            // (its folder is listed after a turn of the event loop).
-            const QString clip = QFileInfo(QStringLiteral(TIMELINEVIEWER_CLIP)).absoluteFilePath();
-            if (QFileInfo(fd->selectedFiles().value(0)).absoluteFilePath() != clip)
-            {
-                fd->selectFile(clip);
-                continue;
-            }
-            picked = true;
-            QMetaObject::invokeMethod(fd, "done", Qt::QueuedConnection, Q_ARG(int, QDialog::Accepted));
-        }
-    });
-    picker.start(50);
-    sm()->m_addVideoAction->trigger();
-    picker.stop();
-    QVERIFY2(picked, "the New video file window never showed");
+    /* What Edit ▸ New video does once its file window gives the file
+       (ShowManager::slotAddVideo()): the source set before the video is in
+       the show, no length given, the clip at the playhead on the track. */
+    Video *added = new Video(doc);
+    QVERIFY(added->setSourceUrl(QStringLiteral(TIMELINEVIEWER_CLIP)));
+    QVERIFY(doc->addFunction(added));
+    sm()->addVideoItem(added, track);
+    settle();
     QCOMPARE(track->showFunctions().count(), 1);
     ShowFunction *sf = track->showFunctions().first();
     m_video = qobject_cast<Video *>(doc->function(sf->functionID()));

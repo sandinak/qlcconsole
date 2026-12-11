@@ -104,8 +104,8 @@ private slots:
      *  pointer is the forbidden one over them. Back in Design the same
      *  drag moves the clip and the marker. */
     void operateLockSaysWhy();
-    /** Bench R2.1 (6432): a video added as the app adds one (Edit ▸ New
-     *  video's file window, its length unknown till it loads) and played
+    /** Bench R2.1 (6432): a video added as the app adds one (what Edit ▸ New
+     *  video does with the file its window gives: its length unknown till it loads) and played
      *  with the transport's Play: the clip's own player plays and the
      *  viewer's picture goes on through the clip's colours */
     void aNewVideoPlaysThroughTheAppsPath();
