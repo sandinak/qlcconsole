@@ -1921,15 +1921,22 @@ void LayoutSanity_Test::everyLinkReadsInBothThemes()
 void LayoutSanity_Test::theRecordPointerReadsAsALink()
 {
     QVERIFY(tab(QStringLiteral("Build")).make(m_app) != nullptr);
-    Scene *scene = nullptr;
-    for (Function *f : m_app->doc()->functions())
-        if (Scene *s = qobject_cast<Scene *>(f))
-            if (scene == nullptr && (!s->values().isEmpty() || !s->palettes().isEmpty()))
-                scene = s;
-    QVERIFY(scene != nullptr);
-    ProgrammingManager::openFunction(scene->id());
+    // A scene of its own with a value in it: something to record.
+    Doc *doc = m_app->doc();
+    const QList<quint32> fixtures = someFixtures(doc, 1);
+    QVERIFY(!fixtures.isEmpty());
+    Scene *scene = new Scene(doc);
+    scene->setName(QStringLiteral("Layout Record Pointer"));
+    QVERIFY(doc->addFunction(scene));
+    scene->setValue(fixtures.first(), 0, 200);
+    const quint32 sceneId = scene->id();
+    ProgrammingManager::openFunction(sceneId);
     const int oldTheme = m_app->theme();
     auto cleanup = qScopeGuard([&]() {
+        if (ProgrammingManager *pm = ProgrammingManager::instance())
+            pm->workbench()->clear();
+        doc->deleteFunction(sceneId);
+        doc->resetModified();
         m_app->setTheme(oldTheme);
         m_app->resize(1280, 800);
         settle();
