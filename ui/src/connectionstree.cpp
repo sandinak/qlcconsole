@@ -6018,14 +6018,6 @@ void ConnectionsTree::applyUniverseColumns()
     /* In the wiring the hidden P rests at the end, before Output goes home. */
     if (byUniverse == false && header->visualIndex(COL_PROTO) != COL_COUNT - 1)
         header->moveSection(header->visualIndex(COL_PROTO), COL_COUNT - 1);
-    const int at = byUniverse ? COL_DETAIL : COL_OUTPUT;
-    if (header->visualIndex(COL_OUTPUT) != at)
-        header->moveSection(header->visualIndex(COL_OUTPUT), at);
-    /* The protocol's letter sits just after the output, then IP, U, Mode. */
-    if (byUniverse && header->visualIndex(COL_PROTO) != header->visualIndex(COL_OUTPUT) + 1)
-        header->moveSection(header->visualIndex(COL_PROTO),
-                            header->visualIndex(COL_PROTO) < header->visualIndex(COL_OUTPUT)
-                                ? header->visualIndex(COL_OUTPUT) : header->visualIndex(COL_OUTPUT) + 1);
     /* Carries describes the row: by universe it is the last column (the
        input side stays next to the output side), in the wiring it follows
        Detail, which is second. */
@@ -6036,6 +6028,14 @@ void ConnectionsTree::applyUniverseColumns()
         if (header->visualIndex(COL_CARRIES) != carriesAt)
             header->moveSection(header->visualIndex(COL_CARRIES), carriesAt);
     }
+    const int at = byUniverse ? COL_DETAIL : COL_OUTPUT;
+    if (header->visualIndex(COL_OUTPUT) != at)
+        header->moveSection(header->visualIndex(COL_OUTPUT), at);
+    /* The protocol's letter sits just after the output, then IP, U, Mode. */
+    if (byUniverse && header->visualIndex(COL_PROTO) != header->visualIndex(COL_OUTPUT) + 1)
+        header->moveSection(header->visualIndex(COL_PROTO),
+                            header->visualIndex(COL_PROTO) < header->visualIndex(COL_OUTPUT)
+                                ? header->visualIndex(COL_OUTPUT) : header->visualIndex(COL_OUTPUT) + 1);
     /* The spare width: Carries' in the wiring (its last column); By
        universe, Output's -- the one cell that says where a universe goes,
        elided in the middle when even that is short (PatchCellDelegate), so
