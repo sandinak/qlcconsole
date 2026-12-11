@@ -1557,7 +1557,7 @@ void TimelineViewer_Test::aNewVideoPlaysThroughTheAppsPath()
                 continue;
             picked = true;
             fd->selectFile(QStringLiteral(TIMELINEVIEWER_CLIP));
-            fd->done(QDialog::Accepted);
+            QMetaObject::invokeMethod(fd, "done", Qt::QueuedConnection, Q_ARG(int, QDialog::Accepted));
         }
     });
     picker.start(50);
