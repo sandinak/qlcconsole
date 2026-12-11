@@ -216,6 +216,19 @@ private slots:
      *  CYCLE loops, MARKER marks, NUDGE makes FF step a beat, the display
      *  counts bars and beats or shows the time (SMPTE/BEATS, lamps), CLICK
      *  flashes on the beat; back in Cues the display goes dark. */
+    /** The lamp rule (2026-12-11), every drawn board: no job dark, a
+     *  press that would fire live (the board's dim, or on), running engaged
+     *  (bright, or its blink), a mode change followed, and on every lamp
+     *  key lit == a press acts. */
+    void everyBoardsKeysFollowTheLampRule_data();
+    void everyBoardsKeysFollowTheLampRule();
+    /** ... and on the X-Touch's and P1-M's own strip and transport keys,
+     *  across Design / Operate, Cues / Timeline, playing, Shift held. */
+    void aMixerBoardsKeysLightWhatAPressDoes_data();
+    void aMixerBoardsKeysLightWhatAPressDoes();
+    /** The X-Touch's values: on for live, the board's blink for engaged,
+     *  dark without SHIFT in Operate; only changes sent, a resend all. */
+    void theXTouchsKeysAreLitByWhatTheyDo();
     void theXTouchsTimelineTransportIsADawsAndCounts();
     /** The jog in the Timeline moves the playhead (seek(), the app's own),
      *  a tenth of a second a click, faster the faster it turns (a burst of
