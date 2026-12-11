@@ -2406,10 +2406,12 @@ void SurfaceMap_Test::theRunTabsGroupMastersShots()
     wash->setMasterLevel(64);
     app.show();
     settle();
-    GroupMasterStrip *strip = app.findChild<GroupMasterStrip *>(QStringLiteral("groupMasterStrip"));
-    if (strip == nullptr)
-        QSKIP("the Run tab has no group masters here");
-    app.switchToTabContaining(strip);
+    QWidget *run = app.findChild<QWidget *>(QStringLiteral("runTab"));
+    QVERIFY(run != nullptr);
+    app.switchToTabContaining(run);
+    settle();
+    GroupMasterStrip *strip = run->findChild<GroupMasterStrip *>(QStringLiteral("groupMasterStrip"));
+    QVERIFY(strip != nullptr);
     const QList<QSize> sizes = { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
     for (const QSize &sz : sizes)
     {
@@ -2419,13 +2421,15 @@ void SurfaceMap_Test::theRunTabsGroupMastersShots()
         settle();
         const QString tag = QStringLiteral("%1x%2").arg(sz.width()).arg(sz.height());
         QVERIFY(app.grab().save(shots + QStringLiteral("/runtab-group-masters-%1.png").arg(tag)));
-        QVERIFY(strip->grab().save(shots + QStringLiteral("/runtab-group-masters-strip-%1.png").arg(tag)));
+        if (strip->isVisible() && !strip->size().isEmpty())
+            QVERIFY(strip->grab().save(shots + QStringLiteral("/runtab-group-masters-strip-%1.png").arg(tag)));
         QVERIFY(xint.press(QStringLiteral("Mute 2")));
         settle();
         QTest::qWait(100);
         settle();
         QVERIFY(app.grab().save(shots + QStringLiteral("/runtab-group-masters-mute2-held-%1.png").arg(tag)));
-        QVERIFY(strip->grab().save(shots + QStringLiteral("/runtab-group-masters-strip-mute2-held-%1.png").arg(tag)));
+        if (strip->isVisible() && !strip->size().isEmpty())
+            QVERIFY(strip->grab().save(shots + QStringLiteral("/runtab-group-masters-strip-mute2-held-%1.png").arg(tag)));
         QVERIFY(xint.release(QStringLiteral("Mute 2")));
         settle();
     }

@@ -4902,7 +4902,7 @@ void SurfaceSim_Test::anOlderShowsXTouchExtBoardIsMovedToInt()
              "a job INT could not take was lost");
     // EXT keeps its patch (the DIN jacks) and its feedback line, but is no board.
     QCOMPARE(iom->inputPatch(uExt)->inputName(), QStringLiteral("X-Touch EXT"));
-    QVERIFY(iom->inputPatch(uExt)->profileName().isEmpty());
+    QVERIFY2(iom->inputPatch(uExt)->profile() == nullptr, qPrintable(iom->inputPatch(uExt)->profileName()));
     QVERIFY(iom->feedbackPatch(uExt) != nullptr && iom->feedbackPatch(uExt)->isPatched());
     QVERIFY(cm->transport()->chipText(uExt).isEmpty());
     QCOMPARE(iom->inputPatch(uInt)->profileName(), profile);
