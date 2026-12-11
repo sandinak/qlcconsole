@@ -1529,7 +1529,7 @@ void VirtualBench_Test::theXTouchComesBackLitAfterACableReplug()
     QVERIFY(m_app->doc()->addFixtureGroup(g));
     QVERIFY(cm->transport()->assignStripGroup(u, 0, g->id()));
     // Strip 1's scribble strip: "Front".
-    auto named = [xint]() {
+    auto named = [&xint]() {
         for (const QByteArray &m : xint->received())
             if (m.startsWith(QByteArray::fromHex("F0000066141200")) && m.contains("Front"))
                 return true;
@@ -1556,7 +1556,7 @@ void VirtualBench_Test::theXTouchComesBackLitAfterACableReplug()
     QTRY_COMPARE_WITH_TIMEOUT(universeOf(kXtInt), u, 5000);
     // Its scribble strips reach it again, and again once its firmware is up (the resend).
     QTRY_VERIFY_WITH_TIMEOUT(named(), 3000);
-    auto stripsSent = [xint]() {
+    auto stripsSent = [&xint]() {
         int n = 0;
         for (const QByteArray &m : xint->received())
             if (m.startsWith(QByteArray::fromHex("F0000066141200")) && m.contains("Front"))
@@ -1569,6 +1569,25 @@ void VirtualBench_Test::theXTouchComesBackLitAfterACableReplug()
     // Its keys are heard again: MUTE 1 flashes.
     QVERIFY(xint->send("90 10 7F"));
     QTRY_VERIFY2_WITH_TIMEOUT(cm->isFlashing(g->id()), "a key pressed after the replug was not heard", 2000);
+    QVERIFY(xint->send("90 10 00"));
+    QTRY_VERIFY_WITH_TIMEOUT(!cm->isFlashing(g->id()), 2000);
+
+    /* The other way CoreMIDI can bring a board back: its ports gone and new
+       ones made (new endpoints, so a listener kept on the old source would
+       hear nothing: the lead's (a) and (b)). The new port is listened to and
+       written to. */
+    m_bench->unplugBoard(QStringLiteral("X-Touch"));
+    QTRY_VERIFY_WITH_TIMEOUT(!midi()->inputs().contains(kXtInt) && !midi()->outputs().contains(kXtInt), 3000);
+    settle(500);
+    const QList<VirtualMidiPort *> again = m_bench->plugBoard(QStringLiteral("X-Touch"));
+    QVERIFY(!again.contains(nullptr));
+    xint = again.first();
+    QTRY_COMPARE_WITH_TIMEOUT(universeOf(kXtInt), u, 5000);
+    QTRY_VERIFY2_WITH_TIMEOUT(named(), "the new port was never sent the scribble strip", 3000);
+    // Asked whether it is there (Mackie Control device query), on the new port.
+    QTRY_VERIFY_WITH_TIMEOUT(xint->count(QByteArray::fromHex("F00000661400F7")) >= 1, 3000);
+    QVERIFY(xint->send("90 10 7F"));
+    QTRY_VERIFY2_WITH_TIMEOUT(cm->isFlashing(g->id()), "a key on the new port was not heard", 2000);
     QVERIFY(xint->send("90 10 00"));
     QTRY_VERIFY_WITH_TIMEOUT(!cm->isFlashing(g->id()), 2000);
 }

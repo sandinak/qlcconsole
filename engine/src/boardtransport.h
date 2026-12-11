@@ -197,11 +197,23 @@ public:
      *  the boards in universe order. The Run tab's group masters are laid
      *  out in it, so fader 1 on the board is the leftmost there too. */
     QList<quint32> stripOrderedGroups() const;
+    /** Transport key @p key's lamp now ("play", "rewind", "ff", "record",
+     *  "marker", "cycle", "nudge", "scrub", "click"): 0 when a press would
+     *  do nothing, the ready (dim) level when it would act, 255 while what
+     *  it turns on is on; -1 when this object does not light it (the
+     *  desk's or a job's, or CLICK flashing the beat). */
+    int transportLamp(quint32 universe, const QString &key) const;
 
     /** The Mackie Control scribble strip's message: @p names, 7 characters
      *  each, on its top line (F0 00 00 66 14 12 00 ... F7), or its lower
      *  one (@p line 1: offset 38). */
     static QByteArray mcuStripText(const QStringList &names, int line = 0);
+    /** The Mackie Control host connection reply to a board's 4-byte
+     *  @p challenge (its "host connection query"): 4 bytes. */
+    static QByteArray mcuChallengeResponse(const QByteArray &challenge);
+    /** A SysEx from @p universe's board: a Mackie Control connection query
+     *  is answered, its confirmation has the board's lights sent again. */
+    void handleSysEx(quint32 universe, const QByteArray &sysEx);
     /** A Mackie seven-segment character (the timecode and assignment
      *  displays' CC value, 0-127; @p dot lights its point). */
     static uchar mcuSegment(QChar c, bool dot = false);
@@ -251,12 +263,17 @@ private:
     bool pressTransport(quint32 universe, const SurfaceLayout &l, quint32 channel);
     void moveFader(quint32 universe, int strip, uchar value);
     void stripLights(quint32 universe);
+    /** A board that speaks Mackie Control (the X-Touch) */
+    bool speaksMackie(quint32 universe) const;
+    /** The device query sent to a Mackie Control board: "are you there?" */
+    void mcuHello(quint32 universe);
+    void mcuSysEx(quint32 universe, const QByteArray &msg, const QString &why);
     /** Whether REW (@p forward false) or FF would move the Timeline's
-     *  playhead now (bench R1.5: lit while they would act). */
+     *  playhead now (SHIFT where it takes it counts: it can be used). */
     bool seekWouldAct(quint32 universe, bool forward) const;
-    /** REW and FF lamps: lit (the ready level) while seekWouldAct(), dark
-     *  otherwise; @p force resends, else only a change is sent. */
-    void seekLamps(quint32 universe, const SurfaceLayout &l, bool force);
+    /** The transport keys' lamps: transportLamp() each, @p force resends,
+     *  else only a change is sent. */
+    void transportLamps(quint32 universe, const SurfaceLayout &l, bool force);
     void stripNames(quint32 universe);
     void watchTracks();
     bool pressModeKey(quint32 universe, const SurfaceLayout &l, quint32 channel);

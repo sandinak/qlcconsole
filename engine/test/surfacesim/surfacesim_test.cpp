@@ -3469,83 +3469,6 @@ void SurfaceSim_Test::theXTouchsMasterFaderPicksUpAndItsShiftLights()
     QVERIFY(!desk->shiftHeld(0));
 }
 
-/* Bench R1.5 (build 6432): REW (<<) moved the Timeline's playhead but its
-   lamp stayed dark, so nothing said it would. REW and FF are lit while a
-   press would move the playhead, dark while it would not. */
-void SurfaceSim_Test::theXTouchsRewAndFfAreLitWhileTheyWouldMove()
-{
-    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("Behringer-X-Touch.qxi")) != nullptr);
-    SimMidiDevice xt(m_doc, m_stub, QStringLiteral("X-TOUCH"), 0, QStringLiteral("Behringer X-Touch"));
-    QVERIFY2(xt.plug(), qPrintable(xt.lastError()));
-    BoardTransport *bt = m_doc->controlMap()->transport();
-    Show *show = new Show(m_doc);
-    QVERIFY(m_doc->addFunction(show));
-    quint32 pos = 0;
-    bool playing = false;
-    BoardTransport::TimelineHandler h;
-    h.show = [show]() { return show; };
-    h.isPlaying = [&playing]() { return playing; };
-    h.playPause = [&playing]() { playing = !playing; };
-    h.stop = [&playing]() { playing = false; };
-    h.position = [&pos]() { return pos; };
-    h.seek = [&pos](quint32 ms) { pos = ms; };
-    // As the Shows tab: back to the marker before (or the start), on to the next.
-    h.jumpMarker = [&pos, show](int dir) {
-        quint32 to = 0;
-        bool found = dir < 0;
-        for (const quint32 t : show->markers().keys())
-        {
-            if (dir < 0 && t + 500 < pos)
-                to = t;
-            if (dir > 0 && t > pos && !found)
-            {
-                to = t;
-                found = true;
-            }
-        }
-        if (found)
-            pos = to;
-    };
-    bt->setTimeline(h);
-    QString why;
-    QVERIFY2(bt->setMode(0, BoardTransport::Timeline, &why), qPrintable(why));
-    settle();
-
-    // At the start, no marker: neither would move the playhead.
-    QCOMPARE(xt.lamp(QStringLiteral("Rewind")), 0);
-    QCOMPARE(xt.lamp(QStringLiteral("Fast Forward")), 0);
-    // A marker ahead: FF would go to it.
-    show->setMarker(5000, 6000, QStringLiteral("Chorus"));
-    bt->refreshAll();
-    settle();
-    QCOMPARE(xt.lamp(QStringLiteral("Rewind")), 0);
-    QVERIFY2(xt.lamp(QStringLiteral("Fast Forward")) > 0, "FF dark with a marker ahead of the playhead");
-    // Past it: REW would go back to it; nothing ahead for FF.
-    pos = 7000;
-    bt->refreshAll();
-    settle();
-    QVERIFY2(xt.lamp(QStringLiteral("Rewind")) > 0, "REW dark with the playhead off the start (R1.5)");
-    QCOMPARE(xt.lamp(QStringLiteral("Fast Forward")), 0);
-    // REW pressed: on the marker, still lit (the start is before it); again: at the start, dark.
-    QVERIFY(xt.tap(QStringLiteral("Rewind")));
-    settle();
-    QCOMPARE(pos, 5000u);
-    QVERIFY(xt.lamp(QStringLiteral("Rewind")) > 0);
-    QVERIFY(xt.tap(QStringLiteral("Rewind")));
-    settle();
-    QCOMPARE(pos, 0u);
-    QCOMPARE(xt.lamp(QStringLiteral("Rewind")), 0);
-    QVERIFY(xt.lamp(QStringLiteral("Fast Forward")) > 0);
-    // The playhead moved by the Shows tab (no key pressed): the lamps follow by themselves.
-    pos = 9000;
-    QTRY_VERIFY_WITH_TIMEOUT(xt.lamp(QStringLiteral("Rewind")) > 0, 2000);
-    QTRY_COMPARE_WITH_TIMEOUT(xt.lamp(QStringLiteral("Fast Forward")), 0, 2000);
-    // Cues: REW is the desk's again (Back), not this.
-    QVERIFY(bt->setMode(0, BoardTransport::Cues, &why));
-    QVERIFY(!bt->owns(0, 128 + 91));
-    bt->setTimeline(BoardTransport::TimelineHandler());
-}
-
 void SurfaceSim_Test::theIconP1mLeavesAShowsOwnJobsAlone()
 {
     loadAllProfiles(m_doc);
@@ -4174,6 +4097,219 @@ bool xtKey(SimMidiDevice &xt, int note)
 {
     return xt.noteOn(1, note, 127) && xt.noteOn(1, note, 0);
 }
+}
+
+/* His rule (2026-12-11): "for any control that can be used the button must
+   be lit (dim if possible)". Every X-Touch transport key, in the Timeline
+   and in Cues, in Design and Operate, stopped, playing and paused, at the
+   start, between markers and at the end: lit exactly when a press would act
+   (with SHIFT where the board asks for it), dark when it would do nothing.
+   Bench R1.5: REW worked dark; on 6432 FF was dark with somewhere to go. */
+void SurfaceSim_Test::everyXTouchTransportKeyIsLitExactlyWhenItWouldAct()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    Show *show = new Show(m_doc);
+    QVERIFY(m_doc->addFunction(show));
+    show->setConfiguredDuration(60000);
+    struct State
+    {
+        quint32 pos = 0;
+        bool playing = false, paused = false, cycle = false;
+        int plays = 0, stops = 0, marks = 0;
+        bool operator==(const State &o) const
+        {
+            return pos == o.pos && playing == o.playing && paused == o.paused && cycle == o.cycle
+                   && plays == o.plays && stops == o.stops && marks == o.marks;
+        }
+    } tl;
+    BoardTransport::TimelineHandler h;
+    h.show = [show]() { return show; };
+    h.isPlaying = [&tl]() { return tl.playing; };
+    h.isPaused = [&tl]() { return tl.paused; };
+    h.playPause = [&tl]() { ++tl.plays; tl.paused = tl.playing; tl.playing = !tl.playing; };
+    h.stop = [&tl]() { ++tl.stops; tl.playing = false; tl.paused = false; };
+    h.position = [&tl]() { return tl.pos; };
+    h.seek = [&tl](quint32 ms) { tl.pos = ms; };
+    h.addMarker = [&tl]() { ++tl.marks; };
+    h.cycleOn = [&tl]() { return tl.cycle; };
+    h.toggleCycle = [&tl]() { tl.cycle = !tl.cycle; };
+    // As the Shows tab (ShowManager::jumpToMarker()): markers, then the start or the end.
+    h.jumpMarker = [&tl, show](int dir) {
+        quint32 to = 0;
+        bool found = dir < 0;
+        for (const quint32 t : show->markers().keys())
+        {
+            if (dir < 0 && t + 500 < tl.pos)
+                to = t;
+            if (dir > 0 && t > tl.pos && !found)
+            {
+                to = t;
+                found = true;
+            }
+        }
+        if (dir > 0 && !found && show->totalDuration() > tl.pos)
+        {
+            to = show->totalDuration();
+            found = true;
+        }
+        if (found)
+            tl.pos = to;
+    };
+    h.scrub = [](int) {};
+    h.zoom = [](int) {};
+    h.selectTrack = [](Track *) {};
+    h.selectedTrack = []() { return static_cast<Track *>(nullptr); };
+    bt->setTimeline(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });
+    show->setMarker(5000, 6000, QStringLiteral("Verse"));
+    show->setMarker(20000, 21000, QStringLiteral("Chorus"));
+
+    struct Key { const char *name; int note; const char *key; };
+    const QList<Key> keys = { { "REW", 91, "rewind" }, { "FF", 92, "ff" }, { "PLAY", 94, "play" },
+                              { "RECORD", 95, "record" }, { "MARKER", 84, "marker" }, { "CYCLE", 86, "cycle" },
+                              { "NUDGE", 85, "nudge" }, { "CLICK", 89, "click" }, { "SCRUB", 101, "scrub" } };
+    struct Toggles
+    {
+        bool nudge, click, scrub;
+        bool operator==(const Toggles &o) const { return nudge == o.nudge && click == o.click && scrub == o.scrub; }
+    };
+    auto toggles = [bt, u]() { return Toggles{ bt->nudgeOn(u), bt->clickOn(u), bt->fineJog(u) }; };
+    // One press (with SHIFT held where the board asks for it): did anything happen?
+    auto pressActs = [&](int note) {
+        const State before = tl;
+        const Toggles tb = toggles();
+        const BoardTransport::Mode mb = bt->mode(u);
+        QSignalSpy said(bt, &BoardTransport::said);
+        xtKey(xt, note);
+        settle();
+        bool acted = !(tl == before) || !(toggles() == tb) || bt->mode(u) != mb;
+        bool askedShift = false;
+        for (const QList<QVariant> &l : said)
+            askedShift = askedShift || l.first().toString().contains(QStringLiteral("hold SHIFT"));
+        if (!acted && askedShift)
+        {
+            xt.noteOn(1, kXtShift, 127);
+            xtKey(xt, note);
+            xt.noteOn(1, kXtShift, 0);
+            settle();
+            acted = !(tl == before) || !(toggles() == tb);
+        }
+        return acted;
+    };
+    // Put a toggle back as it was (NUDGE, CLICK, SCRUB, CYCLE are pressed again).
+    auto restore = [&](const State &s, const Toggles &t) {
+        if (bt->nudgeOn(u) != t.nudge)
+            xtKey(xt, 85);
+        if (bt->clickOn(u) != t.click)
+            xtKey(xt, 89);
+        if (bt->fineJog(u) != t.scrub)
+            xtKey(xt, 101);
+        tl = s;
+        bt->refreshAll();
+        settle();
+    };
+    struct Case { const char *what; bool timeline; Doc::Mode mode; quint32 pos; bool playing, paused, nudge; };
+    const QList<Case> cases = {
+        { "TL Design, at the start", true, Doc::Design, 0, false, false, false },
+        { "TL Design, between markers", true, Doc::Design, 7000, false, false, false },
+        { "TL Design, at the end", true, Doc::Design, 60000, false, false, false },
+        { "TL Design, playing", true, Doc::Design, 7000, true, false, false },
+        { "TL Design, NUDGE on, at the start", true, Doc::Design, 0, false, false, true },
+        { "TL Operate, stopped at the start", true, Doc::Operate, 0, false, false, false },
+        { "TL Operate, playing", true, Doc::Operate, 7000, true, false, false },
+        { "TL Operate, paused", true, Doc::Operate, 7000, false, true, false },
+        { "CU Design", false, Doc::Design, 7000, false, false, false },
+        { "CU Operate", false, Doc::Operate, 7000, false, false, false },
+    };
+    QString why;
+    for (const Case &c : cases)
+    {
+        m_doc->setMode(Doc::Design);
+        QVERIFY(bt->setMode(u, c.timeline ? BoardTransport::Timeline : BoardTransport::Cues, &why));
+        if (bt->nudgeOn(u) != c.nudge)
+            xtKey(xt, 85);
+        m_doc->setMode(c.mode);
+        State s;
+        s.pos = c.pos;
+        s.playing = c.playing;
+        s.paused = c.paused;
+        for (const Key &k : keys)
+        {
+            /* In Cues PLAY and REW are this computer's GO and Back, and a key with
+               a job (RECORD: Record into Cue) is the job's: their lamps are the
+               desk's and the map's. Every other transport key is dark there. */
+            if (!c.timeline && bt->transportLamp(u, QLatin1String(k.key)) < 0)
+                continue;
+            restore(s, Toggles{ c.nudge, false, false });
+            const int lamp = xt.lamp(quint32(128 + k.note));
+            const bool acts = pressActs(k.note);
+            QVERIFY2((lamp > 0) == acts,
+                     qPrintable(QStringLiteral("%1: %2 is %3 but a press %4")
+                                    .arg(QLatin1String(c.what), QLatin1String(k.name),
+                                         lamp > 0 ? QStringLiteral("lit") : QStringLiteral("dark"),
+                                         acts ? QStringLiteral("acts") : QStringLiteral("does nothing"))));
+        }
+        restore(s, Toggles{ false, false, false });
+    }
+    m_doc->setMode(Doc::Design);
+    QVERIFY(bt->setMode(u, BoardTransport::Cues, &why));
+}
+
+/* Bench R1.10, the lead's (c): a Mackie Control board may wait for its host
+   to answer a connection query after its cable is put back. On patching and
+   on coming back the X-Touch is asked "are you there?" (device query); its
+   host connection query is answered (serial number back, the challenge's
+   response); its confirmation has its lights sent again; and the Board Log
+   says each step, and that it now listens for 10 s. */
+void SurfaceSim_Test::theXTouchIsAskedAndAnsweredInMackieControl()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const QByteArray query = QByteArray::fromHex("F00000661400F7");
+    auto sent = [this](const QByteArray &prefix) {
+        QList<QByteArray> out;
+        for (const auto &p : std::as_const(m_stub->m_showControlSent))
+            if (p.second.startsWith(prefix))
+                out << p.second;
+        return out;
+    };
+    QVERIFY2(!sent(query).isEmpty(), "the X-Touch was never asked whether it is there when patched");
+    m_stub->m_showControlSent.clear();
+    // Its cable put back: asked again at once.
+    emit iom->inputDeviceConnected(u, QStringLiteral("I/O Plugin Stub"), kXTouchPort);
+    settle();
+    QCOMPARE(sent(query).size(), 1);
+    // It asks to connect: serial number and challenge, answered.
+    const QByteArray serial = QByteArray::fromHex("01020304050607");
+    const QByteArray challenge = QByteArray::fromHex("11223344");
+    emit iom->inputSysExReceived(u, QByteArray::fromHex("F000006614") + QByteArray(1, char(0x01)) + serial + challenge
+                                        + QByteArray(1, char(0xF7)));
+    settle();
+    const QList<QByteArray> replies = sent(QByteArray::fromHex("F00000661402"));
+    QCOMPARE(replies.size(), 1);
+    const QByteArray response = BoardTransport::mcuChallengeResponse(challenge);
+    QCOMPARE(response.size(), 4);
+    for (const char c : response)
+        QVERIFY(uchar(c) < 0x80);       // data bytes
+    QCOMPARE(replies.first(), QByteArray::fromHex("F00000661402") + serial + response + QByteArray(1, char(0xF7)));
+    // Confirmed: its lights again (the scribble strips among them).
+    m_stub->m_showControlSent.clear();
+    emit iom->inputSysExReceived(u, QByteArray::fromHex("F00000661403") + serial + QByteArray(1, char(0xF7)));
+    settle();
+    QVERIFY2(!sent(QByteArray::fromHex("F0000066141200")).isEmpty(), "the board's lights were not sent on its confirmation");
+    const QString log = m_doc->surfaceSetup()->boardLog()->text(u);
+    for (const char *line : { "device query", "Listening for 10 s", "asks the host to connect: answered",
+                              "host connection reply", "confirmed the connection" })
+        QVERIFY2(log.contains(QLatin1String(line)), qPrintable(QStringLiteral("no \"%1\" in:\n%2").arg(QLatin1String(line), log.right(1500))));
+    // Another board's SysEx is not this protocol's: nothing answered.
+    m_stub->m_showControlSent.clear();
+    emit iom->inputSysExReceived(u, QByteArray::fromHex("F0002032410001F7"));
+    settle();
+    QVERIFY(sent(QByteArray::fromHex("F000006614")).isEmpty());
 }
 
 void SurfaceSim_Test::theXTouchsModeKeysPickTheRunModeAndLightIt()

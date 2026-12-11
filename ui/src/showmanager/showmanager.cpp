@@ -3732,6 +3732,13 @@ void ShowManager::jumpToMarker(int dir)
                 found = true;
                 break;
             }
+        /* No marker ahead: to the end of the show, as REW goes to the start
+           (FF is lit while it would move: BoardTransport::seekWouldAct()). */
+        if (!found && m_show->totalDuration() > now)
+        {
+            to = m_show->totalDuration();
+            found = true;
+        }
     }
     if (found)
         boardSeek(to);

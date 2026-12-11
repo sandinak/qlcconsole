@@ -2320,11 +2320,32 @@ void SurfaceMap_Test::anXTouchsMuteAndSubGoSpeakInTheFooterAsOnDink()
     wash->setMasterLevel(64);
     settle();
     QCOMPARE(levelOf(wash->id()), QStringLiteral("25%"));
+    // Where the app last put each motor fader (0..255 as sent).
+    QHash<quint32, int> motor;
+    auto motors = [&xint, &motor]() {
+        for (const SimMidiDevice::Out &o : xint.takeOutput())
+            motor.insert(o.channel, o.value);
+    };
+    auto runFader = [&strip](quint32 id) {
+        QWidget *col = strip.findChild<QWidget *>(QStringLiteral("groupMaster%1").arg(id));
+        QSlider *f = col != nullptr ? col->findChild<QSlider *>() : nullptr;
+        return f != nullptr ? f->value() : -1;
+    };
+    motors();
     QVERIFY(xint.press(QStringLiteral("Mute 2")));
     settle();
     QVERIFY(cm->isFlashing(wash->id()));
     QVERIFY2(footerSays().contains(QStringLiteral("MUTE 2 flashes USt-W-ALL at full")), qPrintable(footerSays()));
     QCOMPARE(levelOf(wash->id()), QStringLiteral("FLASH"));
+    // The flash shows on both faders, the master's own level untouched (his 2026-12-11 retest).
+    motors();
+    QCOMPARE(motor.value(4609, -1), 255);
+    QCOMPARE(runFader(wash->id()), 255);
+    QCOMPARE(int(wash->masterLevel()), 64);
+    // The motor's travel to the top, sent back by the board with no hand on it: no move of the master.
+    QVERIFY(xint.raw(QByteArray::fromHex("E17F7F")));
+    settle();
+    QCOMPARE(int(wash->masterLevel()), 64);
     const QString log = doc->surfaceSetup()->boardLog()->text(3);
     QVERIFY2(log.contains(QStringLiteral("MUTE 2: USt-W-ALL flashed at full")), qPrintable(log.right(600)));
     // R1.2: MUTE 1 as well; each let go goes back to its own master.
@@ -2336,9 +2357,18 @@ void SurfaceMap_Test::anXTouchsMuteAndSubGoSpeakInTheFooterAsOnDink()
     QVERIFY(!cm->isFlashing(wash->id()));
     QVERIFY(cm->isFlashing(spots->id()));
     QCOMPARE(levelOf(wash->id()), QStringLiteral("25%"));
+    // Let go: both faders back at the master's level, which never moved.
+    motors();
+    QCOMPARE(motor.value(4609, -1), 64);
+    QCOMPARE(runFader(wash->id()), 64);
+    QCOMPARE(int(wash->masterLevel()), 64);
+    QCOMPARE(motor.value(513, -1), 255);        // strip 1 still held
     QVERIFY(xint.release(QStringLiteral("Mute 1")));
     settle();
     QVERIFY(!cm->isFlashing(spots->id()));
+    motors();
+    QCOMPARE(motor.value(513, -1), 255);        // AT-Spots' master is at full: back to it
+    QCOMPARE(int(spots->masterLevel()), 255);
 
     // R1.3: F1 (Sub GO) with the Run tab's list not playing: never silent.
     QTest::qWait(1100);         // one line a second per key (ControlMap::say())

@@ -57,6 +57,8 @@ class QLC_ENGINE_EXPORT SurfaceBoardLog final : public QObject
 
 public:
     static constexpr int kSize = 500;
+    /** How long after a board is found again its messages are counted (ms). */
+    static constexpr int kListenMs = 10000;
 
     enum Direction { In, Out, Note };
 
@@ -148,6 +150,10 @@ private:
     BoardLogWriter *m_writer = nullptr;
     bool m_keepOnDisk = true;
     QHash<quint32, QList<Entry>> m_entries;
+    /** A board just found again: until when (ms since the epoch) every message
+     *  it sends is counted, and how many came (bench R1.10). */
+    QHash<quint32, qint64> m_listenUntil;
+    QHash<quint32, int> m_heardAfterReplug;
     QList<Entry> m_ports;
     QList<QPointer<QLCIOPlugin>> m_watched;
 };

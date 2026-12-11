@@ -150,14 +150,19 @@ void GroupMasterStrip::showLevel(quint32 groupId, uchar level)
     QLabel *label = m_levels.value(groupId);
     if (fader == nullptr || label == nullptr)
         return;
-    if (fader->value() != level && !fader->isSliderDown())
+    /* Held in a Flash the group plays at full: the fader shows it (moved
+       with its signal blocked, so the master is not changed), and goes back
+       to the master's level when the flash is let go. */
+    const bool flashed = m_doc->groupMasters()->isFlashed(groupId);
+    const int shown = flashed ? int(UCHAR_MAX) : int(level);
+    if (fader->value() != shown && !fader->isSliderDown())
     {
         const QSignalBlocker block(fader);
-        fader->setValue(level);
+        fader->setValue(shown);
     }
     /* Held in a Flash (a board's MUTE): at full whatever its master says,
        and said so here -- the rig may be dark on the bench (R1.1). */
-    if (m_doc->groupMasters()->isFlashed(groupId))
+    if (flashed)
     {
         label->setText(tr("FLASH"));
         label->setToolTip(tr("Held at full by a Flash (a board's MUTE) while it is held; "

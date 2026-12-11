@@ -69,11 +69,18 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
                sent the moment the port opened can fall on deaf ears. Sent
                again once it has had time to start (the first send stays: a board
                that is ready needs no wait). */
+            // A Mackie Control board is asked whether it is there (bench R1.10).
+            mcuHello(u);
             QTimer::singleShot(kReplugResendMs, this, [this, u]() {
                 if (isBoard(u))
+                {
+                    mcuHello(u);
                     resend(u);
+                }
             });
         });
+        // What a Mackie Control board says of itself: its connection query is answered.
+        connect(iom, &InputOutputMap::inputSysExReceived, this, &BoardTransport::handleSysEx);
         connect(iom, &InputOutputMap::inputDeviceDisconnected, this, [this](quint32 u) {
             m_shift.remove(u);
             letGoOfHeld(u);
@@ -98,7 +105,10 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
                 if (quint32(k >> 32) == u)
                     m_sent.remove(k);
             if (isBoard(u))
+            {
+                mcuHello(u);
                 refresh(u);
+            }
         });
     }
     // Entering Operate: no modifier counts as held (a lost release must not arm it).
@@ -1310,6 +1320,7 @@ void BoardTransport::stripLights(quint32 universe)
                 send(universe, mute, cm != nullptr && m_flashing.contains(keyOf(universe, mute))
                                              && cm->isFlashing(m_flashing.value(keyOf(universe, mute))) ? 255 : 0);
         }
+        transportLamps(universe, l, true);
         return;
     }
     Track *selected = m_timeline.selectedTrack ? m_timeline.selectedTrack() : nullptr;
@@ -1333,19 +1344,16 @@ void BoardTransport::stripLights(quint32 universe)
         send(universe, s.solo.value(i, kNone), t != nullptr && t->isSolo() ? 255 : 0);
         send(universe, s.rec.value(i, kNone), t != nullptr && t->isArmed() ? 255 : 0);
     }
-    const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
-    send(universe, l.transportKey(QStringLiteral("play")), playing ? 255 : 0);
-    send(universe, l.transportKey(QStringLiteral("cycle")), timelineCycleOn() ? 255 : 0);
-    send(universe, l.transportKey(QStringLiteral("nudge")), m_nudge.contains(universe) ? 255 : 0);
-    send(universe, l.transportKey(QStringLiteral("scrub")), m_fineJog.contains(universe) ? 255 : 0);
-    if (!m_click.contains(universe))
-        send(universe, l.transportKey(QStringLiteral("click")), 0);
-    seekLamps(universe, l, true);
+    transportLamps(universe, l, true);
 }
 
-/* REW and FF lit while a press would move the playhead (bench R1.5), dark
-   when it would do nothing. Kept apart on purpose: the boards' one "is this
-   key live?" check (feat/060-board-lamps) takes it over. */
+/* The transport keys' lamps (his rule, 2026-12-11: "for any control that
+   can be used the button must be lit, dim if possible"): lit dim while a
+   press would act, bright while what it turns on is on, dark when a press
+   would do nothing. A key that takes SHIFT where it is (REW / FF / CYCLE on
+   a running Timeline in Operate, PLAY to start one) can be used: dim. Kept
+   apart on purpose: the boards' one "is this key live?" check
+   (feat/060-board-lamps) takes it over. */
 bool BoardTransport::seekWouldAct(quint32 universe, bool forward) const
 {
     if (mode(universe) != Timeline || !hasTimeline() || !m_timeline.position)
@@ -1353,35 +1361,77 @@ bool BoardTransport::seekWouldAct(quint32 universe, bool forward) const
     if (m_timeline.followsTimecode && m_timeline.followsTimecode())
         return false;       // never moved from a board (pressTransport())
     const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
-    // Operate, running: REW / FF take SHIFT (guardedInOperate()).
-    if (m_doc->mode() == Doc::Operate && playing && !m_shift.contains(universe))
-        return false;
     const quint32 now = m_timeline.position();
     if (m_nudge.contains(universe))
-        return forward || now > 0 || playing;
-    if (!forward)
-        return now > 0 || playing;      // to the marker before, or the start
+        return (forward && m_timeline.seek) || (!forward && (now > 0 || playing));
     if (!m_timeline.jumpMarker)
         return false;
-    for (const quint32 t : m_timeline.show()->markers().keys())
+    if (!forward)
+        return now > 0 || playing;      // to the marker before, or the start
+    // To the next marker, or to the end of the show when there is none ahead.
+    Show *show = m_timeline.show();
+    for (const quint32 t : show->markers().keys())
         if (t > now)
-            return true;               // a marker after the playhead
-    return false;
+            return true;
+    return show->totalDuration() > now;
 }
 
-void BoardTransport::seekLamps(quint32 universe, const SurfaceLayout &l, bool force)
+int BoardTransport::transportLamp(quint32 universe, const QString &key) const
 {
+    const SurfaceLayout l = layoutOf(universe);
+    const quint32 ch = l.transportKey(key);
+    if (ch == kNone)
+        return -1;
     ControlMap *cm = m_doc->controlMap();
-    const uchar ready = ControlMap::lampValue(ControlMap::LampStandby, cm == nullptr || cm->dimWhenReady());
-    for (const bool forward : { false, true })
+    const int ready = ControlMap::lampValue(ControlMap::LampStandby, cm == nullptr || cm->dimWhenReady());
+    if (mode(universe) != Timeline)
     {
-        const quint32 key = l.transportKey(forward ? QStringLiteral("ff") : QStringLiteral("rewind"));
-        if (key == kNone)
+        /* Cues: the transport is the desk's (PLAY GO, REW Back, STOP) and a
+           job's where a person gave one; a key that is neither does nothing
+           here: dark (FF, NUDGE, SCRUB, CLICK, MARKER...). */
+        if (key == QLatin1String("play") || key == QLatin1String("stop") || key == QLatin1String("rewind"))
+            return -1;
+        const bool desk = m_doc->deskRecord() != nullptr && m_doc->deskRecord()->isDeskControl(universe, ch);
+        if (desk || (cm != nullptr && (!cm->bindingsOn(universe, ch).isEmpty() || cm->deskJobOn(universe, ch) != nullptr)))
+            return -1;
+        return 0;
+    }
+    if (!hasTimeline())
+        return 0;
+    const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
+    if (key == QLatin1String("play"))
+    {
+        // After an emergency stop PLAY is the desk's (owns()).
+        if (m_doc->outputRuleKeeper() != nullptr && m_doc->outputRuleKeeper()->emergencyStopped())
+            return -1;
+        return m_timeline.playPause ? (playing ? 255 : ready) : 0;
+    }
+    if (key == QLatin1String("rewind") || key == QLatin1String("ff"))
+        return seekWouldAct(universe, key == QLatin1String("ff")) ? ready : 0;
+    if (key == QLatin1String("record") || key == QLatin1String("marker"))
+        return m_doc->mode() == Doc::Design && m_timeline.addMarker ? ready : 0;     // an edit: Design only
+    if (key == QLatin1String("cycle"))
+        return m_timeline.toggleCycle ? (timelineCycleOn() ? 255 : ready) : 0;
+    if (key == QLatin1String("nudge"))
+        return m_nudge.contains(universe) ? 255 : ready;
+    if (key == QLatin1String("scrub"))
+        return m_fineJog.contains(universe) ? 255 : ready;
+    if (key == QLatin1String("click"))
+        return m_click.contains(universe) ? -1 : ready;     // on: it flashes on the beat (refreshDisplay())
+    return -1;
+}
+
+void BoardTransport::transportLamps(quint32 universe, const SurfaceLayout &l, bool force)
+{
+    for (const char *k : { "play", "rewind", "ff", "record", "marker", "cycle", "nudge", "scrub", "click" })
+    {
+        const quint32 ch = l.transportKey(QLatin1String(k));
+        const int v = transportLamp(universe, QLatin1String(k));
+        if (ch == kNone || v < 0)
             continue;
-        const uchar v = seekWouldAct(universe, forward) ? ready : 0;
         if (force)
-            m_sent.remove(keyOf(universe, key));
-        sendCached(universe, key, v);
+            m_sent.remove(keyOf(universe, ch));
+        sendCached(universe, ch, uchar(v));
     }
 }
 
@@ -1659,11 +1709,86 @@ void BoardTransport::displayTick()
         {
             refreshDisplay(it.key());
             // The playhead moved past a marker, or off the start: REW / FF follow.
-            seekLamps(it.key(), layoutOf(it.key()), false);
+            transportLamps(it.key(), layoutOf(it.key()), false);
             any = true;
         }
     if (!any)
         updateDisplayTimer();
+}
+
+/*****************************************************************************
+ * The Mackie Control handshake (bench R1.10)
+ *****************************************************************************/
+
+/* A Mackie Control surface can ask its host to prove it is one ("host
+   connection query": serial number and a four-byte challenge) and wait for
+   the answer before it talks. A power-cycled X-Touch talks without it; one
+   whose USB cable was pulled and put back stayed dark and silent on his
+   bench. So a board in that protocol is asked whether it is there (device
+   query) when it is patched and when it comes back, and a query is answered.
+   The answer is the protocol's, as Logic documents it (and Ardour, among
+   others, sends it). Every message both ways is in the Board Log. */
+bool BoardTransport::speaksMackie(quint32 universe) const
+{
+    return isBoard(universe) && layoutOf(universe).mcuTimecode();
+}
+
+void BoardTransport::mcuSysEx(quint32 universe, const QByteArray &msg, const QString &why)
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    OutputPatch *fb = iom != nullptr ? iom->feedbackPatch(universe) : nullptr;
+    const bool can = fb != nullptr && fb->plugin() != nullptr && fb->output() != QLCIOPlugin::invalidLine();
+    const bool ok = can && fb->plugin()->sendShowControl(fb->output(), msg, QString(), 0);
+    if (SurfaceSetup *ss = m_doc->surfaceSetup())
+        ss->boardLog()->logSysExOut(universe, msg, ok, can ? why : tr("%1 (no feedback line)").arg(why));
+}
+
+void BoardTransport::mcuHello(quint32 universe)
+{
+    if (!speaksMackie(universe))
+        return;
+    mcuSysEx(universe, QByteArray::fromHex("F000006614" "00" "F7"),
+             tr("Mackie Control device query: is the board there?"));
+}
+
+QByteArray BoardTransport::mcuChallengeResponse(const QByteArray &challenge)
+{
+    if (challenge.size() < 4)
+        return QByteArray();
+    const int l0 = uchar(challenge.at(0)), l1 = uchar(challenge.at(1));
+    const int l2 = uchar(challenge.at(2)), l3 = uchar(challenge.at(3));
+    QByteArray r;
+    r.append(char(0x7F & (l0 + (l1 ^ 0x0A) - l3)));
+    r.append(char(0x7F & ((l3 < 31 ? (l2 >> l3) : 0) ^ (l0 + l3))));
+    r.append(char(0x7F & ((l3 - (l2 << 2)) ^ (l0 | l1))));
+    r.append(char(0x7F & (l1 - l2 + (0xF0 ^ (l3 << 4)))));
+    return r;
+}
+
+void BoardTransport::handleSysEx(quint32 universe, const QByteArray &sysEx)
+{
+    if (!speaksMackie(universe))
+        return;
+    static const QByteArray kHead = QByteArray::fromHex("F000006614");
+    if (!sysEx.startsWith(kHead) || sysEx.size() < kHead.size() + 1)
+        return;
+    const uchar what = uchar(sysEx.at(kHead.size()));
+    if (what == 0x01 && sysEx.size() >= kHead.size() + 1 + 7 + 4)
+    {
+        // Host connection query: its serial number (7 bytes) and a challenge (4).
+        const QByteArray serial = sysEx.mid(kHead.size() + 1, 7);
+        const QByteArray challenge = sysEx.mid(kHead.size() + 8, 4);
+        note(universe, tr("Mackie Control: the board asks the host to connect: answered"));
+        mcuSysEx(universe, kHead + QByteArray(1, char(0x02)) + serial + mcuChallengeResponse(challenge) + QByteArray(1, char(0xF7)),
+                 tr("Mackie Control host connection reply"));
+    }
+    else if (what == 0x03)
+    {
+        note(universe, tr("Mackie Control: the board confirmed the connection: its lights sent again"));
+        resend(universe);
+    }
+    else if (what == 0x04)
+        note(universe, tr("Mackie Control: the board refused the connection reply (connection error)"));
 }
 
 QByteArray BoardTransport::mcuStripText(const QStringList &names, int line)
