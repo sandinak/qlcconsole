@@ -327,9 +327,10 @@ void SurfacePages_Test::theApc40SwitchesPages()
     QCOMPARE(changed.first().at(1).toString(), QStringLiteral("Beam"));
     QCOMPARE(pages->labels(0).value(16), QStringLiteral("Zoom"));
     QCOMPARE(pages->labels(0).value(7), QStringLiteral("Red"));
-    // Its lamp lit, Pan's dark.
-    QCOMPARE(apc->lamp(QStringLiteral("#216")), 127);
-    QCOMPARE(apc->lamp(QStringLiteral("#215")), 0);
+    /* The lamp rule on its on / off buttons: the page in use engaged (2,
+       the APC's blink), Pan live (1, on: a press switches to Move). */
+    QCOMPARE(apc->lamp(QStringLiteral("#216")), 2);
+    QCOMPARE(apc->lamp(QStringLiteral("#215")), 1);
 
     // Device ▶ steps round; Device ◀ back; Pan is Move.
     QVERIFY(apc->tap(QStringLiteral("#187")));
@@ -643,9 +644,9 @@ void SurfacePages_Test::thePageKeysLightsAreThePagesInDesignOnly()
     QCoreApplication::processEvents();
     QVERIFY(apc->tap(QStringLiteral("#215")));         // heard: its keys light
     QVERIFY(stab->isRunning());
-    // Design, on Move: Pan is lit, Sends is the page's (dark), whatever the show says.
-    QCOMPARE(apc->lamp(QStringLiteral("#215")), 127);
-    QCOMPARE(apc->lamp(QStringLiteral("#216")), 0);
+    // Design, on Move: Pan is the page in use (2), Sends the page's (1: a press switches), whatever the show says.
+    QCOMPARE(apc->lamp(QStringLiteral("#215")), 2);
+    QCOMPARE(apc->lamp(QStringLiteral("#216")), 1);
     // Operate: the page's light goes, the show's comes back.
     m_doc->setMode(Doc::Operate);
     QCoreApplication::processEvents();
