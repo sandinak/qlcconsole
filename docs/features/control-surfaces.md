@@ -2169,6 +2169,36 @@ control, and comes before every trigger and every place.
 
 ## What a control's light says
 
+**The lamp rule: every key that would do something now is lit.** On every
+board with lamps (and a feedback line), a key that a press would act on is
+lit **dim** (or **on**, where the board's lamps are on / off only); a key
+whose job is on now -- a list running, the mode it picks, a track muted, a
+toggle that is on -- is **bright** (or the board's own **blink**, where
+**on** already means "ready"); a key that would do nothing -- no job,
+refused in this mode, nothing to act on -- is **dark**. The lamps follow
+every change: Design and Operate, a board's own mode (the X-Touch's Cues
+and Timeline), its page, **Shift held** (a key that works only with Shift
+lights while Shift is down), a list starting or stopping, a Timeline
+playing. A key's lamp is read from the same answer its press reads, so a
+lit key always acts and a dark one never does. Shift itself is a modifier:
+it does nothing alone, so it is dark at rest and lit while held. The one
+exception is the emergency stop: it is always lit, so it can be found on
+a dark stage, even where Shift is needed with it.
+
+| Board | Ready (a press acts) | On now (engaged) | Can it dim? |
+|---|---|---|---|
+| **APC mini mk2**, **APC64** pads | the job's colour, dim (25 %) | the same colour, full | yes |
+| **APC40 mkII** pads | the job's colour, its dim shade | the colour, full | yes (a darker colour) |
+| **APC mini mk2**, **APC64**, **APC40 mkII** buttons | on | blinking | no: on / off |
+| **X-Touch**, **P1-M**, **FaderPort 2** | on | blinking (the board's own blink) | no: on / off |
+| **LPD8 mk2** | the job's colour, dim | the colour, bright | yes |
+| **LPD8** | on | on | no: on / off, no blink |
+| **MaizeDMX** | dim | bright | as the board shows its levels |
+| **PMJ Black 1** | lit | blinking | idles dim by itself (below) |
+
+The colours on a colour pad are the LPD8 mk2's: **GO green**, **Back
+amber**, **STOP red**, **Shift white**, any other job **blue**.
+
 A desk with a feedback line gets its lights from the show, so a button says
 what it would do **before** you press it. Every light is read from the one
 place that owns the answer -- the same place the Run tab, the footer and the
@@ -2177,8 +2207,8 @@ pad read -- so no two surfaces can disagree.
 | The light | What it means |
 |---|---|
 | **dark** | Pressing it does nothing here, now: a hit whose place is not live, a cue list or cue that is not armed in Design (rules 2 and 3 above), a *Stop only* control with nothing to stop, a cue list with every cue cut, or the thing it fired is gone. The footer says which when you press it. |
-| **dim** | Ready: a press would fire it. |
-| **bright** | What it fires is running. |
+| **dim** (on, on a board that cannot dim) | Ready: a press would fire it. |
+| **bright** (the board's blink, on a board that cannot dim) | What it fires is running. |
 | **no light** | A trigger learned on another board (the PMJ's channel 9 note 1) on a universe whose drawn board has no such control: it sends no lamp, so an APC pad never blinks for a control it does not have. |
 | **two blinks** | The double-GO guard held a command on that cue list ([Two GOs at once](show-control.md#two-gos-at-once)). The light then goes back to what it was saying. |
 | **the emergency stop's button** | Dim at every other moment -- it always works, so it is always findable on a dark stage -- and **lit** from an ALL OFF until the next GO. Every other light is dark while it is lit: after an ALL OFF nothing is ready until the show runs again. |
@@ -2202,12 +2232,13 @@ every other moment. The emergency stop's button is **lit at every moment**
 the next GO. Two blinks are still two blinks. Pads whose low level is a
 colour (the APC mini mk2, the Launchpad Mini MK3) keep the table above.
 
-**A pad whose lights are colours, not brightnesses.** Some pads (the APCs)
-read the velocity of a light message as a *colour index*, so a dim level
-there is another colour, or nothing at all. Switch **Dim a control that is
-ready** off, under the Control Map table: a ready control then stays dark,
-and running, GO held and stopped are unchanged. The setting is saved with
-the show.
+**A pad whose lights are colours, not brightnesses.** Some pads read the
+velocity of a light message as a *colour index*, so a dim level there is
+another colour, or nothing at all. The drawn APCs are dimmed their own way
+(the table above); for a pad the app has no drawing of (the APC mini mk1, a
+Launchpad), switch **Dim a control that is ready** off, under the Control
+Map table: a ready control then stays dark, and running, GO held and
+stopped are unchanged. The setting is saved with the show.
 
 A computer key has no light, and nor has a control on a universe with no
 feedback line: the table says so on that row.
@@ -2680,6 +2711,61 @@ Start with the app open and a show loaded, every board unplugged.
    with the board's input selected and says *Right-click the board's output,
    Patch a Universe Here (feedback)*; nothing is patched by guess.
 
+### The lamp rule, board by board
+
+Every key that would do something now is lit; one that would not is dark
+([What a control's light says](#what-a-controls-light-says)). Check it on
+each board you use, one or two boards plugged in at a time, each with its
+feedback line, the app in **Design** with a show open (one cue list on the
+Run tab), no scene running. Give each board a scene key first: **View ▸
+Workspace ▸ Classic QLC+**, the **Functions** tab, right-click any scene ▸
+**Assign to Control…**, press a key on the board that has no job yet (a
+pad, or the key named in the step), then **View ▸ Workspace ▸ qlcconsole**.
+That key is called *the scene key* below.
+
+1. **APC mini mk2.** *Expect:* the scene key glows **dim blue**; a pad with
+   no job is **dark**; **Scene 1** (GO) is on. Press the scene key.
+   *Expect:* it turns **full blue** while the scene runs; press it again:
+   dim blue.
+2. **APC64.** The same as step 1 on its pads. *Expect:* dim blue, full blue
+   while running, dark with no job; **PLAY** (GO) on.
+3. **APC40 mkII.** The same on a clip pad. *Expect:* a **dark blue** pad
+   (the colour's dim shade), **bright blue** while running, dark with no
+   job; **PLAY** (GO) on; after **Shift + STOP ALL CLIPS** (the stop) the
+   stop's key **blinks** until the next GO.
+4. **Behringer X-Touch** (MC mode). *Expect:* in Cues, **MIDI** blinks (the
+   mode in use) and **INPUTS** is **on** (a press switches); a strip you
+   gave a group (SEL held + its V-Pot pushed) has **SEL** and **MUTE** on, a
+   strip with none has them dark; **PLAY** (GO) on. Open the **Timeline**
+   tab with a show in it and press **INPUTS**. *Expect:* INPUTS blinks, MIDI on; **PLAY**,
+   **STOP**, **REW**, **FF**, **CYCLE**, **NUDGE**, **CLICK**, **SCRUB**,
+   **MARKER** on; a strip with a track has **SEL**, **MUTE**, **SOLO**,
+   **REC** on, one past the last track dark. Press **PLAY**. *Expect:* PLAY
+   blinks while the Timeline plays. Switch to **Operate**. *Expect:* **MIDI**
+   goes dark; hold **SHIFT**: MIDI is on while it is held, dark again when
+   you let go.
+5. **iCON P1-M.** *Expect:* in Cues **FLIP** is on (a show open in the
+   **Timeline** tab) or dark (none open); press **FLIP**: it blinks, and the
+   Timeline keys light as in step 4. **Play** (GO) on; in Operate **FLIP**
+   is dark until **LATCH** is held.
+6. **PreSonus FaderPort 2.** *Expect:* **PLAY** (GO) on; **STOP** on (the
+   stop, with Shift); hold **Shift**: it lights while held. Give **LOOP** a
+   scene. *Expect:* on, and blinking while the scene runs.
+7. **Akai LPD8.** *Expect:* the scene pad **on**, a pad with no job dark;
+   the pad stays on while the scene runs (this board has no dim and no
+   blink).
+8. **Akai LPD8 mk2.** *Expect:* the scene pad **dim blue**, **bright blue**
+   while it runs; **GO** dim green, **Back** dim amber; a pad with no job dark.
+9. **MaizeDMX Playback Controller.** *Expect:* the scene key **dim**,
+   **bright** while it runs, a key with no job dark. *If a ready key is
+   dark instead:* this board's lamps are on / off; **▾ ▸ Board Log…**,
+   **Copy** the log and attach it to a bug report.
+10. **The page keys** (Design). The MaizeDMX's **X7** (Colour) and **X9**
+    (Move), the APC40 mkII's **Pan** (Move) and **Sends** (Beam): *Expect:*
+    the key of the page in use is bright (blinks, on a key that cannot dim),
+    the other page's key dim (on). The APC mini mk2's **Left** and **Right**
+    (page back, page on): *Expect:* on.
+
 ### Akai APC40 mkII
 
 **Set up by itself**
@@ -2766,11 +2852,10 @@ songs as the Run tab's list, in Design, the APC40 mkII plugged in.
    next press fires.
 7. **Does this pad dim?** With *Dim a control that is ready* on (the
    default), look at a pad learned on a scene that is not running.
-   *Expect, if the APC dims:* it glows faintly, and brightly while the scene
-   runs. *If instead it is dark, or a surprising colour:* this pad reads the
-   velocity as a colour -- switch **Dim a control that is ready** off and
-   check that a ready pad is dark and a running one is bright. Say which it
-   was in a bug report: it decides whether the APC gets the dim light by default.
+   *Expect:* it glows faintly blue (the dim shade of the colour), and full
+   blue while the scene runs. *If instead it is dark, or a surprising colour:*
+   **▾ ▸ Board Log…**, **Copy** the log and attach it to a bug report (the
+   lamp's velocity is its colour, its MIDI channel its brightness).
 
 **A pad bank per song, a GO never shadowed, Shift kept (ctlmap-3)**
 

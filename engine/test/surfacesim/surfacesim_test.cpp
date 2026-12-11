@@ -4394,9 +4394,11 @@ void SurfaceSim_Test::aMixerBoardsKeysLightWhatAPressDoes()
             QVERIFY2(acted == (lamp == SurfaceLamps::Live),
                      qPrintable(QStringLiteral("%1 %2 (%3, %4%5%6): lamp %7, a press %8")
                                     .arg(l.shortName(), i >= 0 ? l.controls().at(i).face : QString::number(ch))
-                                    .arg(operate ? "Operate" : "Design", timeline ? ", Timeline" : ", Cues",
-                                         playing ? ", playing" : "", shift ? ", Shift held" : "")
-                                    .arg(SurfaceLamps::stateName(lamp), acted ? "acted" : "did nothing")));
+                                    .arg(QLatin1String(operate ? "Operate" : "Design"),
+                                         QLatin1String(timeline ? ", Timeline" : ", Cues"),
+                                         QLatin1String(playing ? ", playing" : ""),
+                                         QLatin1String(shift ? ", Shift held" : ""))
+                                    .arg(SurfaceLamps::stateName(lamp), QLatin1String(acted ? "acted" : "did nothing"))));
             (lamp == SurfaceLamps::Live ? live : dark)++;
         }
     }
