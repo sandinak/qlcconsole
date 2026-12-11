@@ -461,6 +461,26 @@ void RunTabStable_Test::noMessageMovesAControl()
         settle(m_app);
         for (const Message &m : all)
             check(m, at + QStringLiteral(", together"));
+        // By priority: nothing folds while a less important message shows.
+        if (more != nullptr && more->isVisible())
+        {
+            const QStringList folded = more->property("folded").toStringList();
+            const QStringList rank { QStringLiteral("crGoHeld"), QStringLiteral("viewNotice"),
+                                     QStringLiteral("crResume"), QStringLiteral("crFocusArmed"),
+                                     QStringLiteral("crPadHit") };
+            int firstFolded = int(rank.size());
+            for (int i = 0; i < rank.size(); ++i)
+                if (folded.contains(rank.at(i)))
+                {
+                    firstFolded = i;
+                    break;
+                }
+            for (int i = firstFolded + 1; i < rank.size(); ++i)
+                if (QWidget *w = row->findChild<QWidget *>(rank.at(i)))
+                    if (w->isVisible())
+                        failures << QStringLiteral("%1, together: %2 shows while %3 is folded")
+                                        .arg(at, rank.at(i), rank.at(firstFolded));
+        }
         // The crash offer's buttons never show without its sentence.
         if (rt->m_resumeLoad->isVisible() && !(rt->m_resumeText->isVisible()
                 && rt->m_resumeText->width() >= rt->m_resumeText->sizeHint().width()))

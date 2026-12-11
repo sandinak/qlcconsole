@@ -436,7 +436,7 @@ private:
     void fitMessages();
     void scheduleFitMessages();
     void fillMoreMenu(class QMenu *menu);
-    /** 0 safety (a GO held, a controller unplugged), 1 the crash offer, 3 the rest. */
+    /** 0 a GO held, 1 a controller unplugged, 2 the crash offer, 3 the rest. */
     int messagePriority(const QWidget *w) const;
     static QString messageText(const QWidget *w);
     /** A message in the row on or off (wanted; fitMessages() decides if it is

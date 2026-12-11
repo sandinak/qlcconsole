@@ -288,14 +288,14 @@ void CueRunner::scheduleFitMessages()
 
 int CueRunner::messagePriority(const QWidget *w) const
 {
-    // Safety first: a GO held, a controller unplugged (the amber notice).
+    // Safety first: a GO held (about the very button), a controller unplugged (the amber notice).
     if (w == m_goHeld)
         return 0;
     if (w->objectName() == QLatin1String("viewNotice"))
-        return w->styleSheet().contains(QLatin1String("#f5a623")) ? 0 : 3;
+        return w->styleSheet().contains(QLatin1String("#f5a623")) ? 1 : 3;
     // Then the crash offer, whose buttons need their sentence.
     if (w == m_resumeBar)
-        return 1;
+        return 2;
     return 3;
 }
 
@@ -351,11 +351,11 @@ void CueRunner::fitMessages()
         for (QWidget *w : std::as_const(wanted))
         {
             const int need = w->sizeHint().width() + (used > 0 ? gap : 0);
-            if (used + need <= left)
-            {
-                shown << w;
-                used += need;
-            }
+            // Strictly by priority: one that does not fit folds all after it.
+            if (used + need > left)
+                break;
+            shown << w;
+            used += need;
         }
     }
     m_fittingMessages = true;
