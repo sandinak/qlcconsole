@@ -1718,6 +1718,55 @@ void LayoutSanity_Test::theLayerPageShowsItsSections()
     }
 }
 
+void LayoutSanity_Test::theCueReuseRowShots()
+{
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (shots.isEmpty())
+        QSKIP("QLC_SHOT_DIR is not set");
+    QDir().mkpath(shots);
+    QVERIFY(tab(QStringLiteral("Show Tree")).make(m_app) != nullptr);
+    ShowTreeView *view = ShowTreeView::instance();
+    QVERIFY(view != nullptr);
+    // A cue that is not reusable: its Reuse row offers "Make reusable…".
+    ShowTreeController *st = m_app->doc()->showTree();
+    quint32 cue = ShowTree::invalidId();
+    for (const ShowTree::Production &p : st->productions())
+        for (const ShowTree::CueList &l : p.lists)
+            for (const ShowTree::Cue &c : l.cues)
+                if (cue == ShowTree::invalidId() && c.reusable == ShowTree::invalidId())
+                    cue = c.id;
+    QVERIFY(cue != ShowTree::invalidId());
+    QVERIFY(view->selectNode(cue));
+    const int oldTheme = m_app->theme();
+    const QPalette light = QApplication::palette();
+    auto cleanup = qScopeGuard([&]() {
+        QApplication::setPalette(light);
+        m_app->setTheme(oldTheme);
+        m_app->resize(1280, 800);
+        settle();
+    });
+    m_app->resize(1440, 900);
+    settle();
+    QLabel *reuse = view->findChild<QLabel *>(QStringLiteral("stCueReuse"));
+    QVERIFY(reuse != nullptr && reuse->isVisible());
+    QVERIFY2(reuse->text().contains(QLatin1String("<a ")), qPrintable(reuse->text()));
+    auto shoot = [&](const QString &name) {
+        settle();
+        for (QScrollArea *sa : view->findChildren<QScrollArea *>())
+            if (sa->isAncestorOf(reuse) && sa->isVisible())
+                sa->ensureWidgetVisible(reuse, 0, 120);
+        settle();
+        QVERIFY(m_app->grab().save(QStringLiteral("%1/cue-reuse-%2-1440x900.png").arg(shots, name)));
+    };
+    shoot(QStringLiteral("light"));
+    QApplication::setPalette(App::themePalette(App::ThemeVSCodeDark, light));
+    shoot(QStringLiteral("dark"));
+    QApplication::setPalette(light);
+    shoot(QStringLiteral("light-again"));
+    m_app->setTheme(App::ThemeVSCodeDark);
+    shoot(QStringLiteral("dark-theme"));
+}
+
 void LayoutSanity_Test::aLongBuildBarReplyWrapsAndLeavesTheLine()
 {
     BuildCommandBar::Host host;

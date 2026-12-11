@@ -60,6 +60,12 @@ private slots:
      *  show without scrolling. */
     void theLayerPageShowsItsSections();
 
+    /** With QLC_SHOT_DIR: the Show Tree's cue page and its Reuse row ("Make
+     *  reusable…") at 1440x900: light, dark after a palette change alone (as
+     *  a macOS appearance switch or a test's setPalette makes it), light
+     *  again, and dark from Settings ▸ Appearance (UX review). */
+    void theCueReuseRowShots();
+
     /** The Lighting Studio editors (Tower, Truss, Platform, Pipe) on a
      *  1024x640 laptop: the dialog fits the screen with OK and Cancel in
      *  view, its sides scroll, nothing in it is cut or laid over another,
