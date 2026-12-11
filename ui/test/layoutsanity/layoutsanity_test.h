@@ -72,6 +72,11 @@ private slots:
      *  the light theme and a dark one (the cue page's "Make reusable…" was
      *  the light theme's blue on dark grey). */
     void everyLinkReadsInBothThemes();
+    /** Build with a scene open: the Workbench's "Record it as a cue in the
+     *  Show Tree ▸" pointer shows, in the Link colour with no underline, and
+     *  is underlined while the pointer is on it; with QLC_SHOT_DIR, pictures
+     *  of it light and dark, plain and hovered, at 1440x900 and 1024x640. */
+    void theRecordPointerReadsAsALink();
 
     /** The Lighting Studio editors (Tower, Truss, Platform, Pipe) on a
      *  1024x640 laptop: the dialog fits the screen with OK and Cancel in

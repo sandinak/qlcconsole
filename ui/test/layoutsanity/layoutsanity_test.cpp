@@ -1918,6 +1918,65 @@ void LayoutSanity_Test::everyLinkReadsInBothThemes()
     QVERIFY2(failures.isEmpty(), qPrintable(QLatin1Char('\n') + failures.join(QLatin1Char('\n'))));
 }
 
+void LayoutSanity_Test::theRecordPointerReadsAsALink()
+{
+    QVERIFY(tab(QStringLiteral("Build")).make(m_app) != nullptr);
+    Scene *scene = nullptr;
+    for (Function *f : m_app->doc()->functions())
+        if (Scene *s = qobject_cast<Scene *>(f))
+            if (scene == nullptr && !s->values().isEmpty())
+                scene = s;
+    QVERIFY(scene != nullptr);
+    ProgrammingManager::openFunction(scene->id());
+    const int oldTheme = m_app->theme();
+    auto cleanup = qScopeGuard([&]() {
+        m_app->setTheme(oldTheme);
+        m_app->resize(1280, 800);
+        settle();
+    });
+    settle();
+    QLabel *pointer = nullptr;
+    for (QLabel *l : m_app->findChildren<QLabel *>(QStringLiteral("workbenchRecordPointer")))
+        if (l->isVisible())
+            pointer = l;
+    QVERIFY2(pointer != nullptr, "no Record it as a cue pointer in Build with a scene open");
+    auto underlined = [pointer]() {
+        QTextDocument doc;
+        doc.setHtml(pointer->text());
+        for (QTextBlock::iterator it = doc.begin().begin(); !it.atEnd(); ++it)
+            if (it.fragment().charFormat().isAnchor())
+                return it.fragment().charFormat().fontUnderline();
+        return false;
+    };
+    QVERIFY2(!underlined(), qPrintable(pointer->text()));
+    emit pointer->linkHovered(QStringLiteral("record"));
+    QVERIFY2(underlined(), qPrintable(pointer->text()));
+    emit pointer->linkHovered(QString());
+    QVERIFY2(!underlined(), qPrintable(pointer->text()));
+
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (shots.isEmpty())
+        return;
+    QDir().mkpath(shots);
+    for (const QString &theme : { QStringLiteral("light"), QStringLiteral("dark") })
+    {
+        m_app->setTheme(theme == QLatin1String("dark") ? int(App::ThemeVSCodeDark) : oldTheme);
+        for (const QSize &sz : { QSize(1440, 900), QSize(1024, 640) })
+        {
+            m_app->resize(sz);
+            settle();
+            QVERIFY(pointer->isVisible());
+            const QString size = QStringLiteral("%1x%2").arg(sz.width()).arg(sz.height());
+            QVERIFY(m_app->grab().save(QStringLiteral("%1/record-pointer-%2-%3.png").arg(shots, theme, size)));
+            emit pointer->linkHovered(QStringLiteral("record"));
+            settle();
+            QVERIFY(m_app->grab().save(QStringLiteral("%1/record-pointer-%2-hover-%3.png").arg(shots, theme, size)));
+            emit pointer->linkHovered(QString());
+            settle();
+        }
+    }
+}
+
 void LayoutSanity_Test::aLongBuildBarReplyWrapsAndLeavesTheLine()
 {
     BuildCommandBar::Host host;
