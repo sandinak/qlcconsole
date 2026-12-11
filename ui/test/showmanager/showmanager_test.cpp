@@ -177,6 +177,47 @@ void ShowManager_Test::aCueSnapsToAMarker()
     QVERIFY(!snapped);
 }
 
+/* Five sections inside a dozen seconds, as a song's hits and fills are
+   marked: a Stop Here, a cue-list link, short and long names. */
+static void addCloseMarkers(Show *show, quint32 cueList)
+{
+    show->setMarker(0, 6000, QStringLiteral("Intro"), QColor("#e0a820"));
+    show->setMarker(6000, 8000, QStringLiteral("Verse 1"), QColor("#4a90d9"));
+    show->setMarker(8000, 9500, QStringLiteral("Pre-Chorus build"), QColor("#5aa469"));
+    show->setMarker(9500, 10300, QStringLiteral("Chorus big drop"), QColor("#c0504d"));
+    show->setMarker(10300, 11300, QStringLiteral("Hit"), QColor("#8e6fb0"));
+    show->setMarkerStopHere(10300, true);
+    show->setMarker(11300, 30000, QStringLiteral("Bridge"), QColor("#3fa8a0"));
+    show->setMarkerCueList(11300, cueList);
+}
+
+void ShowManager_Test::closeMarkersShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    addSong(0, 60000);
+    addCloseMarkers(m_show, m_sceneB);
+    MultiTrackView *v = m_manager->m_showview;
+    v->setMarkers(m_show->markers());
+    for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+    {
+        m_manager->resize(sz);
+        m_manager->show();
+        QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+        for (const int zoom : { 3, 6 })
+        {
+            v->m_timeSlider->setValue(zoom);
+            v->horizontalScrollBar()->setValue(0);
+            for (int i = 0; i < 4; ++i)
+                QCoreApplication::processEvents();
+            QVERIFY(m_manager->grab().save(QDir(dir).filePath(
+                QStringLiteral("markers-close-zoom%1-%2x%3.png").arg(zoom).arg(sz.width()).arg(sz.height()))));
+        }
+    }
+    m_manager->hide();
+}
+
 void ShowManager_Test::severalSongsInlineOnATrack()
 {
     Audio *a = new Audio(m_doc);
