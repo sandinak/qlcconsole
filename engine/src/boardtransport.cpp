@@ -79,6 +79,8 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
                 }
             });
         });
+        // Its feedback line given (the set-up pairs it just after the input): asked then.
+        connect(iom, &InputOutputMap::feedbackPatchChanged, this, [this](quint32 u) { mcuHello(u); });
         // What a Mackie Control board says of itself: its connection query is answered.
         connect(iom, &InputOutputMap::inputSysExReceived, this, &BoardTransport::handleSysEx);
         connect(iom, &InputOutputMap::inputDeviceDisconnected, this, [this](quint32 u) {
@@ -1369,11 +1371,12 @@ bool BoardTransport::seekWouldAct(quint32 universe, bool forward) const
     if (!forward)
         return now > 0 || playing;      // to the marker before, or the start
     // To the next marker, or to the end of the show when there is none ahead.
+    // A frame short of a marker is on it (ShowManager::jumpToMarker()'s slack).
     Show *show = m_timeline.show();
     for (const quint32 t : show->markers().keys())
-        if (t > now)
+        if (t > now + 100)
             return true;
-    return show->totalDuration() > now;
+    return show->totalDuration() > now + 100;
 }
 
 int BoardTransport::transportLamp(quint32 universe, const QString &key) const

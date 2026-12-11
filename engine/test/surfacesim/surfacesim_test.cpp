@@ -4144,7 +4144,7 @@ void SurfaceSim_Test::everyXTouchTransportKeyIsLitExactlyWhenItWouldAct()
         {
             if (dir < 0 && t + 500 < tl.pos)
                 to = t;
-            if (dir > 0 && t > tl.pos && !found)
+            if (dir > 0 && t > tl.pos + 100 && !found)
             {
                 to = t;
                 found = true;
@@ -5408,11 +5408,12 @@ void SurfaceSim_Test::theP1mLoopKeyCyclesTheTimeline()
     QVERIFY(p1m.tap(QStringLiteral("Loop")));
     settle();
     QVERIFY(!tl.cycle);
-    bool dark = false;
+    // Off, it can still be used: dim, never bright (his rule, 2026-12-11: a key that can be used is lit dim).
+    bool dim = false;
     for (const SimMidiDevice::Out &o : p1m.takeOutput())
         if (o.channel == loop)
-            dark = o.value == 0;
-    QVERIFY2(dark, "LOOP stayed lit with the cycle off");
+            dim = o.value > 0 && o.value < 255;
+    QVERIFY2(dim, "LOOP not dim with the cycle off");
     // The screen's toggle (C, the button): the lamp follows on a refresh.
     QVERIFY(bt->toggleTimelineCycle());
     settle();

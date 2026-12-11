@@ -3710,6 +3710,7 @@ void ShowManager::registerBoardTransport()
 
 void ShowManager::jumpToMarker(int dir)
 {
+    constexpr quint32 kMarkerSlackMs = 100;     // as BoardTransport::seekWouldAct()
     if (m_show == NULL)
         return;
     const quint32 now = m_showview->getTimeFromCursor();
@@ -3725,8 +3726,9 @@ void ShowManager::jumpToMarker(int dir)
     }
     else
     {
+        // A press just before a marker (the playhead put a frame short of it) goes on past it.
         for (quint32 t : starts)
-            if (t > now)
+            if (t > now + kMarkerSlackMs)
             {
                 to = t;
                 found = true;
@@ -3734,7 +3736,7 @@ void ShowManager::jumpToMarker(int dir)
             }
         /* No marker ahead: to the end of the show, as REW goes to the start
            (FF is lit while it would move: BoardTransport::seekWouldAct()). */
-        if (!found && m_show->totalDuration() > now)
+        if (!found && m_show->totalDuration() > now + kMarkerSlackMs)
         {
             to = m_show->totalDuration();
             found = true;
