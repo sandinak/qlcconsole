@@ -82,6 +82,9 @@
 #include "universe.h"
 #include "boardlogdialog.h"
 #include "footerbar.h"
+#include "groupmasterstrip.h"
+#include "groupmasters.h"
+#include <QSlider>
 #include <QMainWindow>
 #include "connectionstree.h"
 #include "connectioneditor.h"
@@ -2211,6 +2214,150 @@ bool saidContains(const QSignalSpy &spy, const QString &text)
             return true;
     return false;
 }
+}
+
+/* Bench R1.1-R1.4 (build 6432, dink): the X-Touch as his show has it -- its
+   INT port and its EXT port each a board, the strips given groups on the
+   Boards tab (fader 1 a group made after fader 2's) -- in the whole app.
+   MUTE and F1 are said in the footer the operator reads (not only by a
+   signal), a held MUTE shows on the Run tab's group masters even with the
+   rig dark, and those masters are laid out as the board's strips: fader 1
+   leftmost. */
+void SurfaceMap_Test::anXTouchsMuteAndSubGoSpeakInTheFooterAsOnDink()
+{
+    dropDoc();
+    App app;
+    app.init();
+    Doc *doc = app.doc();
+    QDir dir(QStringLiteral("../../../engine/test/iopluginstub"));
+    dir.setFilter(QDir::Files);
+    dir.setNameFilters(QStringList() << QString("*%1").arg(KExtPlugin));
+    doc->ioPluginCache()->load(dir);
+    IOPluginStub *stub = stubOf(doc);
+    QVERIFY(stub != nullptr);
+    stub->m_lineNames.clear();
+    stub->m_hasFeedback = true;
+    auto stubBack = qScopeGuard([stub]() { stub->m_hasFeedback = false; });
+
+    // His groups: USt-W-ALL (made first) on fader 2, AT-Spots (made later) on fader 1.
+    JobShow show = jobShow(doc);
+    FixtureGroup *wash = show.front;
+    wash->setName(QStringLiteral("USt-W-ALL"));
+    Fixture *spot = new Fixture(doc);
+    spot->setName(QStringLiteral("Spot"));
+    spot->setAddress(1);
+    spot->setUniverse(0);
+    spot->setChannels(1);
+    doc->addFixture(spot);
+    FixtureGroup *spots = new FixtureGroup(doc);
+    spots->setName(QStringLiteral("AT-Spots"));
+    QVERIFY(doc->addFixtureGroup(spots));
+    spots->assignFixture(spot->id());
+    QVERIFY(spots->id() > wash->id());
+    wash->setMaster(true);
+    spots->setMaster(true);
+
+    // The two ports as CoreMIDI lists them on dink, on his show's universes 4 and 7.
+    const QString xtProfile = QStringLiteral("Behringer X-Touch");
+    SimMidiDevice xint(doc, stub, QStringLiteral("X-Touch INT"), 3, xtProfile, profile("Behringer-X-Touch.qxi"));
+    SimMidiDevice xext(doc, stub, QStringLiteral("X-Touch EXT"), 6, xtProfile, profile("Behringer-X-Touch.qxi"));
+    QVERIFY2(xint.plug(), qPrintable(xint.lastError()));
+    QVERIFY2(xext.plug(), qPrintable(xext.lastError()));
+    // Found by the set-up as on his start: "the show's patch has it".
+    SurfaceAutoPatch *ap = doc->surfaceSetup()->autoPatch();
+    ap->setDelay(0);
+    ap->setEnabled(true, true);
+    settle();
+    ControlMap *cm = doc->controlMap();
+    DeskRecord *desk = doc->deskRecord();
+    // F1 is Sub GO on this computer (the X-Touch's own default).
+    if (cm->deskJobOn(3, 182) == nullptr)
+    {
+        desk->setUnlocked(true);
+        QVERIFY(desk->setJob(3, 182, ControlMap::consoleJobKey(ControlMap::job(ControlMap::SubGoTarget))));
+        desk->relock();
+    }
+    QTRY_VERIFY(cm->deskJobOn(3, 182) != nullptr);
+    // The strips as the Boards tab's job menu gives them (his show: StartOnly).
+    ControlMap::Binding f1(3, 513, ControlMap::job(ControlMap::GroupLevelTarget, spots->id()));
+    f1.mode = ControlMap::StartOnly;
+    cm->setBinding(f1);
+    ControlMap::Binding f2(3, 4609, ControlMap::job(ControlMap::GroupLevelTarget, wash->id()));
+    f2.mode = ControlMap::StartOnly;
+    cm->setBinding(f2);
+    BoardTransport *bt = cm->transport();
+    QCOMPARE(bt->chipText(3), QStringLiteral("X-Touch: Cues"));
+
+    app.show();
+    app.resize(1440, 900);
+    // The Run tab's group masters.
+    GroupMasterStrip strip(doc);
+    settle();
+    FooterBar *footer = qobject_cast<FooterBar *>(app.statusBar());
+    QVERIFY(footer != nullptr);
+    auto footerSays = [footer]() {
+        QLabel *l = footer->messageLabel();
+        return l != nullptr && l->isVisible() ? l->text() : QString();
+    };
+    auto stripOrder = [&strip]() {
+        QStringList out;
+        for (int i = 0; i < strip.layout()->count(); ++i)
+            if (QWidget *w = strip.layout()->itemAt(i)->widget())
+                out << w->objectName();
+        return out;
+    };
+    auto levelOf = [&strip](quint32 id) {
+        QWidget *col = strip.findChild<QWidget *>(QStringLiteral("groupMaster%1").arg(id));
+        QLabel *l = col != nullptr ? col->findChild<QLabel *>() : nullptr;
+        return l != nullptr ? l->text() : QString();
+    };
+
+    // R1.2's second half: fader 1 on the board is the leftmost master on the Run tab.
+    QCOMPARE(stripOrder(), QStringList({ QStringLiteral("groupMaster%1").arg(spots->id()),
+                                         QStringLiteral("groupMaster%1").arg(wash->id()) }));
+
+    // R1.1: strip 2's master at a quarter; MUTE 2 held flashes it at full, and says so where he reads it.
+    wash->setMasterLevel(64);
+    settle();
+    QCOMPARE(levelOf(wash->id()), QStringLiteral("25%"));
+    QVERIFY(xint.press(QStringLiteral("Mute 2")));
+    settle();
+    QVERIFY(cm->isFlashing(wash->id()));
+    QVERIFY2(footerSays().contains(QStringLiteral("MUTE 2 flashes USt-W-ALL at full")), qPrintable(footerSays()));
+    QCOMPARE(levelOf(wash->id()), QStringLiteral("FLASH"));
+    const QString log = doc->surfaceSetup()->boardLog()->text(3);
+    QVERIFY2(log.contains(QStringLiteral("MUTE 2: USt-W-ALL flashed at full")), qPrintable(log.right(600)));
+    // R1.2: MUTE 1 as well; each let go goes back to its own master.
+    QVERIFY(xint.press(QStringLiteral("Mute 1")));
+    settle();
+    QVERIFY(cm->isFlashing(spots->id()) && cm->isFlashing(wash->id()));
+    QVERIFY(xint.release(QStringLiteral("Mute 2")));
+    settle();
+    QVERIFY(!cm->isFlashing(wash->id()));
+    QVERIFY(cm->isFlashing(spots->id()));
+    QCOMPARE(levelOf(wash->id()), QStringLiteral("25%"));
+    QVERIFY(xint.release(QStringLiteral("Mute 1")));
+    settle();
+    QVERIFY(!cm->isFlashing(spots->id()));
+
+    // R1.3: F1 (Sub GO) with the Run tab's list not playing: never silent.
+    QTest::qWait(1100);         // one line a second per key (ControlMap::say())
+    QVERIFY(xint.press(QStringLiteral("F1")));
+    settle();
+    QVERIFY(xint.release(QStringLiteral("F1")));
+    settle();
+    QVERIFY2(footerSays().startsWith(QStringLiteral("Sub GO: ")), qPrintable(footerSays()));
+    QVERIFY2(footerSays().contains(QStringLiteral("isn't playing")), qPrintable(footerSays()));
+    QVERIFY2(doc->surfaceSetup()->boardLog()->text(3).contains(QStringLiteral("Footer: Sub GO: ")),
+             qPrintable(doc->surfaceSetup()->boardLog()->text(3).right(600)));
+
+    // A strip given another group moves the Run tab's masters with it.
+    QVERIFY(bt->assignStripGroup(3, 0, wash->id()));
+    QVERIFY(bt->assignStripGroup(3, 1, spots->id()));
+    settle();
+    QCOMPARE(stripOrder(), QStringList({ QStringLiteral("groupMaster%1").arg(wash->id()),
+                                         QStringLiteral("groupMaster%1").arg(spots->id()) }));
+    doc->resetModified();
 }
 
 void SurfaceMap_Test::theBoardJobsAreInThePicker()

@@ -341,12 +341,15 @@ QList<VirtualMidiBench::PortSpec> VirtualMidiBench::board(const QString &b)
                  { "iCON P1-M Port 3", true, true }, { "iCON P1-M Port 4", true, true } };
     if (b == QLatin1String("RTP"))
         return { { "Network RTP Session 1", true, true } };
+    // The Behringer X-Touch in MC mode (his, on dink 2026-12-11: two entities, INT and EXT).
+    if (b == QLatin1String("X-Touch"))
+        return { { "X-Touch INT", true, true }, { "X-Touch EXT", true, true } };
     return {};
 }
 
 QStringList VirtualMidiBench::boards()
 {
-    return { "APC40 mkII", "APC64", "APC mini mk2", "FaderPort 2", "MaizeDMX", "PMJ Black 1", "RTP" };
+    return { "APC40 mkII", "APC64", "APC mini mk2", "FaderPort 2", "MaizeDMX", "PMJ Black 1", "RTP", "X-Touch" };
 }
 
 QStringList VirtualMidiBench::systemSources()

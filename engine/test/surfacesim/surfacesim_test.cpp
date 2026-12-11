@@ -3469,6 +3469,83 @@ void SurfaceSim_Test::theXTouchsMasterFaderPicksUpAndItsShiftLights()
     QVERIFY(!desk->shiftHeld(0));
 }
 
+/* Bench R1.5 (build 6432): REW (<<) moved the Timeline's playhead but its
+   lamp stayed dark, so nothing said it would. REW and FF are lit while a
+   press would move the playhead, dark while it would not. */
+void SurfaceSim_Test::theXTouchsRewAndFfAreLitWhileTheyWouldMove()
+{
+    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("Behringer-X-Touch.qxi")) != nullptr);
+    SimMidiDevice xt(m_doc, m_stub, QStringLiteral("X-TOUCH"), 0, QStringLiteral("Behringer X-Touch"));
+    QVERIFY2(xt.plug(), qPrintable(xt.lastError()));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    Show *show = new Show(m_doc);
+    QVERIFY(m_doc->addFunction(show));
+    quint32 pos = 0;
+    bool playing = false;
+    BoardTransport::TimelineHandler h;
+    h.show = [show]() { return show; };
+    h.isPlaying = [&playing]() { return playing; };
+    h.playPause = [&playing]() { playing = !playing; };
+    h.stop = [&playing]() { playing = false; };
+    h.position = [&pos]() { return pos; };
+    h.seek = [&pos](quint32 ms) { pos = ms; };
+    // As the Shows tab: back to the marker before (or the start), on to the next.
+    h.jumpMarker = [&pos, show](int dir) {
+        quint32 to = 0;
+        bool found = dir < 0;
+        for (const quint32 t : show->markers().keys())
+        {
+            if (dir < 0 && t + 500 < pos)
+                to = t;
+            if (dir > 0 && t > pos && !found)
+            {
+                to = t;
+                found = true;
+            }
+        }
+        if (found)
+            pos = to;
+    };
+    bt->setTimeline(h);
+    QString why;
+    QVERIFY2(bt->setMode(0, BoardTransport::Timeline, &why), qPrintable(why));
+    settle();
+
+    // At the start, no marker: neither would move the playhead.
+    QCOMPARE(xt.lamp(QStringLiteral("Rewind")), 0);
+    QCOMPARE(xt.lamp(QStringLiteral("Fast Forward")), 0);
+    // A marker ahead: FF would go to it.
+    show->setMarker(5000, 6000, QStringLiteral("Chorus"));
+    bt->refreshAll();
+    settle();
+    QCOMPARE(xt.lamp(QStringLiteral("Rewind")), 0);
+    QVERIFY2(xt.lamp(QStringLiteral("Fast Forward")) > 0, "FF dark with a marker ahead of the playhead");
+    // Past it: REW would go back to it; nothing ahead for FF.
+    pos = 7000;
+    bt->refreshAll();
+    settle();
+    QVERIFY2(xt.lamp(QStringLiteral("Rewind")) > 0, "REW dark with the playhead off the start (R1.5)");
+    QCOMPARE(xt.lamp(QStringLiteral("Fast Forward")), 0);
+    // REW pressed: on the marker, still lit (the start is before it); again: at the start, dark.
+    QVERIFY(xt.tap(QStringLiteral("Rewind")));
+    settle();
+    QCOMPARE(pos, 5000u);
+    QVERIFY(xt.lamp(QStringLiteral("Rewind")) > 0);
+    QVERIFY(xt.tap(QStringLiteral("Rewind")));
+    settle();
+    QCOMPARE(pos, 0u);
+    QCOMPARE(xt.lamp(QStringLiteral("Rewind")), 0);
+    QVERIFY(xt.lamp(QStringLiteral("Fast Forward")) > 0);
+    // The playhead moved by the Shows tab (no key pressed): the lamps follow by themselves.
+    pos = 9000;
+    QTRY_VERIFY_WITH_TIMEOUT(xt.lamp(QStringLiteral("Rewind")) > 0, 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(xt.lamp(QStringLiteral("Fast Forward")), 0, 2000);
+    // Cues: REW is the desk's again (Back), not this.
+    QVERIFY(bt->setMode(0, BoardTransport::Cues, &why));
+    QVERIFY(!bt->owns(0, 128 + 91));
+    bt->setTimeline(BoardTransport::TimelineHandler());
+}
+
 void SurfaceSim_Test::theIconP1mLeavesAShowsOwnJobsAlone()
 {
     loadAllProfiles(m_doc);

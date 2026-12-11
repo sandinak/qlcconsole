@@ -206,6 +206,7 @@ private slots:
     void theXTouchIsDrawnWithNineFadersAtItsPublishedSize();
     void theXTouchSetsItselfUpAndItsMotorsFollow();
     void theXTouchsMasterFaderPicksUpAndItsShiftLights();
+    void theXTouchsRewAndFfAreLitWhileTheyWouldMove();
     /** X-Touch run modes (docs/design/XTOUCH_RUN_MODES.md): MIDI picks Cues,
      *  INPUTS the Timeline, the mode's key lit and the other dark, the
      *  assignment display says CU / TL; in Operate it takes SHIFT; with no

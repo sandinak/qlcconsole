@@ -100,6 +100,8 @@ const QString kRtp = QStringLiteral("Network RTP Session 1");
 const QString kLpd8Mk2 = QStringLiteral("LPD8 mk2");
 const QString kLpd8 = QStringLiteral("LPD8");
 const QString kP1m = QStringLiteral("iCON P1-M Port 1");
+const QString kXtInt = QStringLiteral("X-Touch INT");
+const QString kXtExt = QStringLiteral("X-Touch EXT");
 
 QByteArray hex(const char *s)
 {
@@ -311,7 +313,7 @@ void VirtualBench_Test::cleanup()
     auto benchLines = [this]() {
         const QStringList lines = midi()->inputs();
         return QSet<QString>(lines.begin(), lines.end())
-            .intersect(QSet<QString>({ kApc40, kApc64Daw, kFp2, kMaize, kPmj, kRtp, kLpd8Mk2, kLpd8, kP1m,
+            .intersect(QSet<QString>({ kApc40, kApc64Daw, kFp2, kMaize, kPmj, kRtp, kLpd8Mk2, kLpd8, kP1m, kXtInt, kXtExt,
                                        QStringLiteral("Port 1") }));
     };
     QTRY_VERIFY_WITH_TIMEOUT(benchLines().isEmpty(), 5000);
@@ -1503,6 +1505,69 @@ void VirtualBench_Test::anUnpluggedBoardIsGreyAndComesBackWithItsInit()
     QVERIFY2(ss->startLampTest(u, &why), qPrintable(why));
     QTRY_VERIFY_WITH_TIMEOUT(apc->receivedOfType(0x90).size() >= 3, 5000);
     ss->stopLampTest();
+}
+
+/* Bench R1.10 / X28 (build 6432, dink): the X-Touch's USB cable out and back
+   in (no power cycle). CoreMIDI keeps the board and marks its two ports
+   offline, then online. The board must get its scribble strips and lamps
+   again, every byte reaching its port (not only a patch that names it), and
+   its keys must be heard again. */
+void VirtualBench_Test::theXTouchComesBackLitAfterACableReplug()
+{
+    ControlMap *cm = m_app->doc()->controlMap();
+    const QList<VirtualMidiPort *> ports = m_bench->plugBoard(QStringLiteral("X-Touch"));
+    QVERIFY(!ports.contains(nullptr));
+    QTRY_VERIFY_WITH_TIMEOUT(universeOf(kXtInt) != UINT_MAX && universeOf(kXtExt) != UINT_MAX, 5000);
+    const quint32 u = universeOf(kXtInt);
+    VirtualMidiPort *xint = ports.first();
+    settle(800);
+    FixtureGroup *g = new FixtureGroup(m_app->doc());
+    g->setName(QStringLiteral("Front"));
+    QVERIFY(m_app->doc()->addFixtureGroup(g));
+    QVERIFY(cm->transport()->assignStripGroup(u, 0, g->id()));
+    // Strip 1's scribble strip: "Front".
+    auto named = [xint]() {
+        for (const QByteArray &m : xint->received())
+            if (m.startsWith(QByteArray::fromHex("F0000066141200")) && m.contains("Front"))
+                return true;
+        return false;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(named(), 3000);
+    // A key heard before: MUTE 1 held flashes strip 1's group.
+    QVERIFY(xint->send("90 10 7F"));
+    QTRY_VERIFY_WITH_TIMEOUT(cm->isFlashing(g->id()), 2000);
+    QVERIFY(xint->send("90 10 00"));
+    QTRY_VERIFY_WITH_TIMEOUT(!cm->isFlashing(g->id()), 2000);
+
+    // The cable out: CoreMIDI marks both ports offline.
+    for (VirtualMidiPort *p : ports)
+        QVERIFY(p->setOffline(true));
+    QTRY_VERIFY_WITH_TIMEOUT(!midi()->inputs().contains(kXtInt) && !midi()->outputs().contains(kXtInt), 3000);
+    settle(500);
+    for (VirtualMidiPort *p : ports)
+        p->clear();
+    // And back in.
+    for (VirtualMidiPort *p : ports)
+        QVERIFY(p->setOffline(false));
+    QTRY_VERIFY_WITH_TIMEOUT(midi()->inputs().contains(kXtInt) && midi()->outputs().contains(kXtInt), 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(universeOf(kXtInt), u, 5000);
+    // Its scribble strips reach it again, and again once its firmware is up (the resend).
+    QTRY_VERIFY_WITH_TIMEOUT(named(), 3000);
+    auto stripsSent = [xint]() {
+        int n = 0;
+        for (const QByteArray &m : xint->received())
+            if (m.startsWith(QByteArray::fromHex("F0000066141200")) && m.contains("Front"))
+                ++n;
+        return n;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(stripsSent() >= 2, 4000);
+    const int strips = stripsSent();
+    qInfo().noquote() << "[VirtualBench] X-Touch replugged: its scribble strip sent" << strips << "times";
+    // Its keys are heard again: MUTE 1 flashes.
+    QVERIFY(xint->send("90 10 7F"));
+    QTRY_VERIFY2_WITH_TIMEOUT(cm->isFlashing(g->id()), "a key pressed after the replug was not heard", 2000);
+    QVERIFY(xint->send("90 10 00"));
+    QTRY_VERIFY_WITH_TIMEOUT(!cm->isFlashing(g->id()), 2000);
 }
 
 void VirtualBench_Test::twoBoardsEachGetOnlyTheirOwnLamps()
