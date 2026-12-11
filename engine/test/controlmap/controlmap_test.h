@@ -163,6 +163,13 @@ private slots:
     void subGoSaysWhyItDidNothing();
     void subGoFiresTheCuesHits();
     void subGoHoldsAFlashHit();
+    /** Review C1-C3: a Flash hit is a Toggle from a Sub GO with no release;
+     *  two held Flashes both let go; the hits' turns start over when GO
+     *  comes back to the cue; a Sub GO off the main thread fires there. */
+    void subGoFlashHitIsAToggleWithoutARelease();
+    void subGoTwoHeldFlashHitsBothLetGo();
+    void subGoTurnsStartOverWhenTheCueComesBack();
+    void subGoFromAnotherThreadFiresTheHitOnTheMainThread();
     void subGoSubCuesWinOverHits();
     void aTriggerOnABoardKeyIsKeptAndNeverFires();
     void aSongPlaceInAFileIsKeptUnused();

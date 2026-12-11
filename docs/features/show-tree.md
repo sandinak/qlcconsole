@@ -2934,7 +2934,10 @@ called them looks; they open as they were.)
   GO) fires the hits made with **+ Hit for This Cue**, while that cue is
   live: one hit, each Sub GO plays it as its own trigger would (a
   **Toggle** turns it on and off; a **Flash** -- a VC button holds it as
-  Flash, or its control is held as Flash -- plays while Sub GO is held);
+  Flash, or its control is held as Flash -- plays while Sub GO is held,
+  from a board's Sub GO key or the Run tab's button; from ⌥⌘↩, the pad,
+  a VC cue list, the phone page or OSC, which never say they are let go,
+  a Flash hit plays as a Toggle instead);
   several, each Sub GO fires the next in tree order and wraps, the footer
   saying *Sub GO: hit Ooh (1 of 2)*. Only that cue's own hits count, not
   the list's, the production's or those for everywhere. A cue with

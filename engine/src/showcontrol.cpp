@@ -21,6 +21,7 @@
 #include <QXmlStreamWriter>
 #include <QtEndian>
 #include <QThread>
+#include <QPointer>
 #include <cstring>
 
 #include "functionparent.h"
@@ -553,7 +554,7 @@ bool ShowControl::execute(const Request &request)
         // MasterTimer::stopAllFunctions(), which waits for the timer
         // thread, here on the thread a command arrives on.
         m_loaded.clear();
-        m_subGoHeld = UINT_MAX;         // the hits Sub GO started stop with everything
+        m_subGoHeld.clear();            // the hits Sub GO started stop with everything
         m_subGoStarted.clear();
         /* Show only (OutputRuleKeeper, E1-E7): a new session, every function
            stopped (queued ones too), lasers, fog and flame cut at once. */
@@ -741,16 +742,34 @@ bool ShowControl::execute(const Request &request)
                    one control, used as the cue needs it). Sub Back never does. */
                 if (request.command == SubGo)
                 {
-                    QString line;
-                    const bool fired = subGoHit(chaser, parent, &line);
-                    if (fired)
+                    const Route route = t_runRoute;
+                    if (QThread::currentThread() != thread())
                     {
-                        what = line;
-                        return finish(true, QString());
+                        /* A command off this object's thread (OSC, MSC, a
+                           plugin's): a hit is the Show Tree's and starts
+                           functions, both only here. Queued; its outcome is
+                           said (commandHandled) once it has run. */
+                        const QPointer<Chaser> ch(chaser);
+                        const Source source = m_source;
+                        const quint32 universe = m_sourceUniverse;
+                        const quint32 list = listId;
+                        QMetaObject::invokeMethod(this, [this, ch, parent, route, source, universe, list]() {
+                            if (ch.isNull())
+                                return;
+                            const RouteScope scope(route);
+                            QString line;
+                            const bool fired = subGoHitOutcome(ch, parent, route, &line);
+                            if (fired)
+                                markTaken(list, SubGo);
+                            emit commandHandled(line, fired);
+                            emit commandFrom(source, universe, line, fired);
+                        }, Qt::QueuedConnection);
+                        return true;
                     }
-                    if (!line.isEmpty())
-                        return finish(false, line);
-                    return finish(false, tr("cue %1 has no sub-cues and no hits on Sub GO").arg(parent));
+                    QString line;
+                    const bool fired = subGoHitOutcome(chaser, parent, route, &line);
+                    what = line;
+                    return finish(fired, QString());
                 }
                 return finish(false, tr("cue %1 has no sub-cues on Sub GO").arg(parent));
             }
@@ -813,7 +832,24 @@ QList<quint32> ShowControl::subGoHitsNow(const Chaser *chaser) const
     return hits;
 }
 
-bool ShowControl::subGoHit(Chaser *chaser, const QString &cue, QString *line)
+bool ShowControl::subGoHitOutcome(Chaser *chaser, const QString &cue, Route route, QString *line)
+{
+    QString how;
+    const bool fired = subGoHit(chaser, cue, route, &how);
+    if (fired)
+        *line = how;
+    else
+        *line = commandName(SubGo) + QStringLiteral(" — ")
+              + (how.isEmpty() ? tr("cue %1 has no sub-cues and no hits on Sub GO").arg(cue) : how);
+    return fired;
+}
+
+bool ShowControl::subGoReleases(Route route)
+{
+    return route == RouteControlMap || route == RouteRunTab;
+}
+
+bool ShowControl::subGoHit(Chaser *chaser, const QString &cue, Route route, QString *line)
 {
     ShowTreeController *st = m_doc->showTree();
     const QList<quint32> hits = subGoHitsNow(chaser);
@@ -828,9 +864,10 @@ bool ShowControl::subGoHit(Chaser *chaser, const QString &cue, QString *line)
         *line = tr("cue %1 has no sub-cues; its hits fire in Operate").arg(cue);
         return false;
     }
-    if (m_subGoCue != cueId)
+    if (m_subGoCue != cueId || m_subGoList != listId)
     {
         m_subGoCue = cueId;
+        m_subGoList = listId;
         m_subGoTurn = 0;
     }
     const int at = m_subGoTurn % hits.count();
@@ -846,8 +883,18 @@ bool ShowControl::subGoHit(Chaser *chaser, const QString &cue, QString *line)
     connect(st, &ShowTreeController::hitArmingChanged, this, &ShowControl::letGoDisarmedHits,
             Qt::UniqueConnection);
     const QString of = hits.count() > 1 ? tr(" (%1 of %2)").arg(at + 1).arg(hits.count()) : QString();
-    const bool flash = hitIsFlash(hit);
-    if (f->isRunning() && !flash)
+    /* A Flash plays while the control is held: only from a control that
+       says when it is let go (a board's key, the Run tab's button). From any
+       other (⌥⌘↩, the pad, a VC cue list, the web page, OSC) nothing would
+       ever let it go, so it plays as a Toggle there. */
+    const bool flash = hitIsFlash(hit) && subGoReleases(route);
+    if (f->isRunning() && flash)
+    {
+        // Held on already (another control holds it): this press does nothing.
+        *line = tr("hit %1 is already held on").arg(name);
+        return false;
+    }
+    if (f->isRunning())
     {
         // A Toggle hit that is on: this press turns it off (its fade out).
         f->stop(FunctionParent::master());
@@ -857,13 +904,10 @@ bool ShowControl::subGoHit(Chaser *chaser, const QString &cue, QString *line)
         *line = tr("Sub GO: hit %1 off%2").arg(name, of);
         return true;
     }
-    if (!f->isRunning())
-    {
-        f->start(m_doc->masterTimer(), FunctionParent::master());
-        m_subGoStarted.insert(hit);
-        if (flash)
-            m_subGoHeld = hit;
-    }
+    f->start(m_doc->masterTimer(), FunctionParent::master());
+    m_subGoStarted.insert(hit);
+    if (flash)
+        m_subGoHeld.append(qMakePair(hit, route));
     // One hit: each press acts on it; several: the next press takes the next.
     if (hits.count() > 1)
         ++m_subGoTurn;
@@ -871,12 +915,16 @@ bool ShowControl::subGoHit(Chaser *chaser, const QString &cue, QString *line)
     return true;
 }
 
-bool ShowControl::subGoRelease()
+bool ShowControl::subGoRelease(Route route)
 {
-    if (m_subGoHeld == UINT_MAX)
+    // The last Flash this route's control holds (each held one lets go on its own release).
+    int at = -1;
+    for (int i = m_subGoHeld.size() - 1; i >= 0 && at < 0; --i)
+        if (m_subGoHeld.at(i).second == route)
+            at = i;
+    if (at < 0)
         return false;
-    const quint32 hit = m_subGoHeld;
-    m_subGoHeld = UINT_MAX;
+    const quint32 hit = m_subGoHeld.takeAt(at).first;
     ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
     Function *f = st == nullptr ? nullptr : m_doc->function(st->lookFunction(hit));
     m_subGoStarted.remove(hit);
@@ -891,14 +939,21 @@ void ShowControl::letGoDisarmedHits()
     ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
     if (st == nullptr)
         return;
+    // GO left the cue: its hits take turns from the first when it is back.
+    if (m_subGoCue != UINT_MAX && st->runningCue(m_subGoList) != m_subGoCue)
+    {
+        m_subGoCue = UINT_MAX;
+        m_subGoTurn = 0;
+    }
     const QSet<quint32> started = m_subGoStarted;
     for (quint32 hit : started)
     {
         if (st->isHitArmed(hit))
             continue;
         m_subGoStarted.remove(hit);
-        if (m_subGoHeld == hit)
-            m_subGoHeld = UINT_MAX;
+        for (int i = m_subGoHeld.size() - 1; i >= 0; --i)
+            if (m_subGoHeld.at(i).first == hit)
+                m_subGoHeld.removeAt(i);
         Function *f = m_doc->function(st->lookFunction(hit));
         if (f != nullptr && f->isRunning())
             f->stop(FunctionParent::master());

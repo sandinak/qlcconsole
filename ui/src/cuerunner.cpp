@@ -585,7 +585,9 @@ void CueRunner::makeButtons()
     /* On the press (a Flash hit Sub GO fires plays while it is held); the
        release lets that hit go. A cue's sub-cues step on the press too. */
     connect(m_subGo, &QToolButton::pressed, this, &CueRunner::subGo);
-    connect(m_subGo, &QToolButton::released, this, [this]() { m_doc->showControl()->subGoRelease(); });
+    connect(m_subGo, &QToolButton::released, this, [this]() {
+        m_doc->showControl()->subGoRelease(m_size == Full ? ShowControl::RouteRunTab : ShowControl::RouteVcRunner);
+    });
     connect(m_subBack, &QToolButton::clicked, this, &CueRunner::subBack);
     connect(m_back, &QToolButton::clicked, this, &CueRunner::back);
     connect(m_pause, &QToolButton::clicked, this, &CueRunner::pauseResume);

@@ -501,7 +501,7 @@ void ControlMap::releaseJob(const Binding &b)
     {
         // A Flash hit Sub GO fired plays while the control is held.
         ShowControl *sc = m_doc->showControl();
-        if (sc != nullptr && sc->subGoRelease())
+        if (sc != nullptr && sc->subGoRelease(ShowControl::RouteControlMap))
             emit fired(tr("Sub GO: let go"));
     }
 }
