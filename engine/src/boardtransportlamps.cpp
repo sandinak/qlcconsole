@@ -176,13 +176,7 @@ SurfaceLamps::State BoardTransport::keyLamp(quint32 universe, quint32 channel) c
     }
     const bool guarded = operate && playing && !shift;    // guardedInOperate()
     if (is("rewind") || is("ff"))
-    {
-        if (guarded || (m_timeline.followsTimecode && m_timeline.followsTimecode()))
-            return L::Dark;
-        if (m_nudge.contains(universe))
-            return m_timeline.position && m_timeline.seek && hasTimeline() ? L::Live : L::Dark;
-        return m_timeline.jumpMarker ? L::Live : L::Dark;
-    }
+        return seekWouldAct(universe, is("ff")) ? L::Live : L::Dark;
     if (is("cycle"))
     {
         if (timelineCycleOn())
@@ -200,6 +194,35 @@ SurfaceLamps::State BoardTransport::keyLamp(quint32 universe, quint32 channel) c
     if (is("record") || is("marker"))
         return !operate && m_timeline.addMarker ? L::Live : L::Dark;   // a marker is an edit: Design
     return L::Dark;
+}
+
+/* REW and FF (bench R1.5, fix/060-xtouch-bench2's seekWouldAct(), taken
+   over here): live while a press would move the playhead -- REW anywhere
+   past the start (or playing), FF only with a marker after the playhead
+   (or NUDGE lit: a beat on) -- and dark otherwise, as pressTransport()
+   refuses or moves nothing. */
+bool BoardTransport::seekWouldAct(quint32 universe, bool forward) const
+{
+    if (mode(universe) != Timeline || !hasTimeline() || !m_timeline.position)
+        return false;
+    if (m_timeline.followsTimecode && m_timeline.followsTimecode())
+        return false;       // never moved from a board
+    const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
+    // Operate, running: REW / FF take SHIFT (guardedInOperate()).
+    if (m_doc->mode() == Doc::Operate && playing && !m_shift.contains(universe))
+        return false;
+    const quint32 now = m_timeline.position();
+    if (m_nudge.contains(universe))
+        return m_timeline.seek && (forward || now > 0 || playing);
+    if (!m_timeline.jumpMarker)
+        return false;
+    if (!forward)
+        return now > 0 || playing;      // to the marker before, or the start
+    const QList<quint32> marks = m_timeline.show()->markers().keys();
+    for (const quint32 t : marks)
+        if (t > now)
+            return true;                // a marker after the playhead
+    return false;
 }
 
 void BoardTransport::lampKeys(quint32 universe, bool force)

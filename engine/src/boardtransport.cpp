@@ -1569,6 +1569,8 @@ void BoardTransport::displayTick()
         if (mode(it.key()) == Timeline)
         {
             refreshDisplay(it.key());
+            // The playhead passed a marker or left the start: REW / FF follow (only a change is sent).
+            lampKeys(it.key());
             any = true;
         }
     if (!any)

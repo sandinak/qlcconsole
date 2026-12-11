@@ -271,6 +271,9 @@ private:
     QString shortName(quint32 universe) const;
     /** Every key's lamp (keyLamp()), sent where it changed (all with @p force). */
     void lampKeys(quint32 universe, bool force = false);
+    /** Whether REW (@p forward false) or FF would move the Timeline's
+     *  playhead now (boardtransportlamps.cpp; keyLamp() reads it). */
+    bool seekWouldAct(quint32 universe, bool forward) const;
 
     Doc *m_doc;
     /** The keys' lamps as sent (the lamp rule: only a change goes out). */

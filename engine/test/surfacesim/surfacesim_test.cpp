@@ -4330,6 +4330,36 @@ void SurfaceSim_Test::aMixerBoardsKeysLightWhatAPressDoes()
     h.addMarker = [&marks]() { ++marks; };
     h.selectTrack = [&selected](Track *t) { selected = t; };
     h.selectedTrack = [&selected]() { return selected; };
+    /* The playhead, and a marker jump as the Timeline does it: to the next
+       marker after the playhead (none: nothing), back to the one before or
+       the start. A marker at 2 s; the playhead starts between. */
+    tl.show->setMarker(2000, 2000, QStringLiteral("A"));
+    quint32 position = 1000;
+    h.position = [&position]() { return position; };
+    h.seek = [&position](quint32 ms) { position = ms; };
+    h.jumpMarker = [&tl, &position](int d) {
+        const QList<quint32> marks = tl.show->markers().keys();
+        quint32 to = position;
+        if (d > 0)
+        {
+            for (quint32 t : marks)
+                if (t > position)
+                {
+                    to = t;
+                    break;
+                }
+        }
+        else
+        {
+            to = 0;
+            for (quint32 t : marks)
+                if (t < position)
+                    to = t;
+        }
+        if (to != position)
+            tl.jumps << d;
+        position = to;
+    };
     bt->setTimeline(h);
     const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });
     // Strip 1 is a group's master; the others are no one's.
@@ -4342,7 +4372,8 @@ void SurfaceSim_Test::aMixerBoardsKeysLightWhatAPressDoes()
           << QString::number(bt->nudgeOn(u)) << QString::number(bt->clickOn(u)) << QString::number(bt->fineJog(u))
           << QString::number(bt->showsBeats(u)) << QString::number(tl.plays) << QString::number(tl.stops)
           << QString::number(tl.jumps.size()) << QString::number(tl.cycle) << QString::number(tl.playing)
-          << QString::number(tl.paused) << QString::number(marks) << (selected != nullptr ? selected->name() : QString())
+          << QString::number(tl.paused) << QString::number(marks) << QString::number(position)
+          << (selected != nullptr ? selected->name() : QString())
           << QString::number(pc != nullptr ? pc->programmerSelection().size() : -1)
           << QString::number(enc != nullptr ? enc->bank() : -1)
           << QString::number(m_doc->controlMap()->isFlashing(m_doc->fixtureGroups().first()->id()));
@@ -4352,7 +4383,7 @@ void SurfaceSim_Test::aMixerBoardsKeysLightWhatAPressDoes()
     };
     const quint32 shiftCh = l.shiftChannel();
     bool shiftDown = false;
-    auto configure = [&](bool operate, bool timeline, bool playing, bool shift) {
+    auto configure = [&](bool operate, bool timeline, bool playing, bool shift, bool past) {
         if (shiftDown)
             QVERIFY(dev.raw(SimMidiDevice::bytesFor(shiftCh, 0)));
         shiftDown = false;
@@ -4360,6 +4391,7 @@ void SurfaceSim_Test::aMixerBoardsKeysLightWhatAPressDoes()
         QVERIFY(bt->setMode(u, timeline ? BoardTransport::Timeline : BoardTransport::Cues));
         tl.playing = playing;
         tl.paused = false;
+        position = past ? 3000 : 1000;      // before the marker (FF has one to go to), or past it (none)
         if (operate)
             m_doc->setMode(Doc::Operate);
         if (shift && shiftCh != 0xFFFFFFFF)
@@ -4371,14 +4403,14 @@ void SurfaceSim_Test::aMixerBoardsKeysLightWhatAPressDoes()
         settle();
     };
     int live = 0, dark = 0;
-    for (int bits = 0; bits < 16; ++bits)
+    for (int bits = 0; bits < 32; ++bits)
     {
-        const bool operate = bits & 1, timeline = bits & 2, playing = bits & 4, shift = bits & 8;
+        const bool operate = bits & 1, timeline = bits & 2, playing = bits & 4, shift = bits & 8, past = bits & 16;
         if (playing && !timeline)
             continue;       // the Timeline plays only in its mode here
         for (quint32 ch : BoardTransport::lampKeysOf(l))
         {
-            configure(operate, timeline, playing, shift);
+            configure(operate, timeline, playing, shift, past);
             if (!bt->owns(u, ch))
                 continue;
             const SurfaceLamps::State lamp = bt->keyLamp(u, ch);
@@ -4397,12 +4429,13 @@ void SurfaceSim_Test::aMixerBoardsKeysLightWhatAPressDoes()
                                     .arg(QLatin1String(operate ? "Operate" : "Design"),
                                          QLatin1String(timeline ? ", Timeline" : ", Cues"),
                                          QLatin1String(playing ? ", playing" : ""),
-                                         QLatin1String(shift ? ", Shift held" : ""))
+                                         QLatin1String(shift ? (past ? ", Shift held, past the marker" : ", Shift held")
+                                                             : (past ? ", past the marker" : "")))
                                     .arg(SurfaceLamps::stateName(lamp), QLatin1String(acted ? "acted" : "did nothing"))));
             (lamp == SurfaceLamps::Live ? live : dark)++;
         }
     }
-    configure(false, false, false, false);
+    configure(false, false, false, false, false);
     QVERIFY(live > 5);
     QVERIFY(dark > 5);
 }
@@ -4421,7 +4454,11 @@ void SurfaceSim_Test::theXTouchsKeysAreLitByWhatTheyDo()
     const SurfaceLayout l = SurfaceLayout::forProfile(QStringLiteral("Behringer X-Touch"));
     FakeTimeline tl;
     tl.show = FakeTimeline::make(m_doc, 2);
-    bt->setTimeline(tl.handler());
+    tl.show->setMarker(2000, 2000, QStringLiteral("A"));
+    quint32 position = 1000;
+    BoardTransport::TimelineHandler h = tl.handler();
+    h.position = [&position]() { return position; };
+    bt->setTimeline(h);
     const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });
     const quint32 midiKey = 128 + kXtMidi, inputsKey = 128 + kXtInputs;
     const quint32 sel1 = l.strips().sel.at(0), sel2 = l.strips().sel.at(1), mute1 = l.strips().mute.at(0);
@@ -4454,6 +4491,21 @@ void SurfaceSim_Test::theXTouchsKeysAreLitByWhatTheyDo()
     QVERIFY(xtKey(xt, kXtNudge));
     settle();
     QCOMPARE(xt.lamp(quint32(128 + kXtNudge)), 1);
+    QVERIFY(xtKey(xt, kXtNudge));       // NUDGE off: REW / FF go to the markers
+    settle();
+    // FF (the bench): lit while a marker is ahead of the playhead, dark past the last; REW past the start.
+    const quint32 ff = 128 + kXtFf, rew = l.transportKey(QStringLiteral("rewind"));
+    bt->refreshAll();
+    QCOMPARE(xt.lamp(ff), 127);
+    QCOMPARE(xt.lamp(rew), 127);
+    position = 3000;
+    bt->refreshAll();
+    QCOMPARE(xt.lamp(ff), 0);
+    QCOMPARE(xt.lamp(rew), 127);
+    position = 0;
+    bt->refreshAll();
+    QCOMPARE(xt.lamp(ff), 127);
+    QCOMPARE(xt.lamp(rew), 0);
     // Nothing new: nothing sent. A replug's resend: everything.
     const int before = bt->lampMessages();
     bt->refreshAll();
