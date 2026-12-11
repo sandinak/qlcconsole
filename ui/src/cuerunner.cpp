@@ -2729,8 +2729,7 @@ void CueRunner::updateStates()
         QString tip = tr("Sub GO (⌥⌘↩): the next sub-cue of the cue playing");
         if (!subHits.isEmpty())
         {
-            const ShowTree::Cue *hc = st->cue(subHits.first());
-            tip = subHits.count() == 1 ? tr("Sub GO (⌥⌘↩): fires hit %1 of this cue").arg(hc != nullptr ? hc->name : QString())
+            tip = subHits.count() == 1 ? tr("Sub GO (⌥⌘↩): fires hit %1 of this cue").arg(st->hitName(subHits.first()))
                                        : tr("Sub GO (⌥⌘↩): fires this cue's %1 hits in turn").arg(subHits.count());
         }
         if (m_subGo->toolTip() != tip)
@@ -2873,7 +2872,7 @@ void CueRunner::refreshHitStrip()
         QToolButton *b = new QToolButton(m_hitStrip);
         b->setObjectName(QStringLiteral("crHit"));
         b->setProperty("hitId", h);
-        b->setText(c->name);
+        b->setText(st->hitName(h));
         b->setFocusPolicy(Qt::NoFocus);
         b->setMinimumHeight(40);
         b->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
@@ -2889,7 +2888,7 @@ void CueRunner::refreshHitStrip()
                                             "border-radius: 4px; padding: 2px 10px; }"
                                             "QToolButton[hitOn=\"true\"] { border-color: palette(highlight); font-weight: bold; }"));
         b->setEnabled(operate && !proxy.isNull());
-        b->setToolTip(operate ? tr("%1, %2: %3").arg(c->name, st->hitPlace(h),
+        b->setToolTip(operate ? tr("%1, %2: %3").arg(st->hitName(h), st->hitPlace(h),
                                                       action == VCButton::Flash ? tr("held down, plays while pressed")
                                                                                 : tr("press to start, press again to turn off"))
                               : tr("Hits fire in Operate."));

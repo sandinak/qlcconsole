@@ -4615,6 +4615,38 @@ void ControlMap_Test::subGoSkipsHitsNotChosen()
     m_doc->setMode(Doc::Design);
 }
 
+/* Bench R10.1 (build 6432): a hit with no name (the tree shows it as
+   "Hit 4") left a blank in every Sub GO line: the cue page's "Sub GO: fires
+   hit ", the footer's "Sub GO: hit ". Each says the tree's label instead. */
+void ControlMap_Test::subGoNamesAnUnnamedHit()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(2, &cues);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, cues.at(0), QString());
+    litHit(m_doc, hit);
+    QVERIFY(st->cue(hit) != nullptr && st->cue(hit)->name.isEmpty());
+    const QString label = st->hitName(hit);
+    QVERIFY2(QRegularExpression("^Hit \\d+$").match(label).hasMatch(), qPrintable(label));
+    QCOMPARE(st->subGoText(cues.at(0)), QString("Sub GO: fires hit %1").arg(label));
+
+    const quint32 kSub = kNote + 6;
+    cm->setBinding({ 0, kNote, ControlMap::cueList(listId), ControlMap::Toggle });
+    cm->setBinding({ 0, kSub, ControlMap::job(ControlMap::SubGoTarget), ControlMap::Toggle });
+    QSignalSpy fired(cm, &ControlMap::fired);
+    m_doc->setMode(Doc::Operate);
+    send(kNote, 127); send(kNote, 0); tick(3);
+    QCOMPARE(st->runningCue(listId), cues.at(0));
+    send(kSub, 127); send(kSub, 0); tick(2);
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit %1").arg(label));
+    send(kSub, 127); send(kSub, 0); tick(4);
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit %1 off").arg(label));
+    m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
+    tick(3);
+    m_doc->setMode(Doc::Design);
+}
+
 /* A Flash hit (its trigger held as Momentary) fired by Sub GO plays while
    the Sub GO control is held and lets go on its release. */
 void ControlMap_Test::subGoHoldsAFlashHit()

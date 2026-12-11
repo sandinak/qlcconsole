@@ -1300,6 +1300,9 @@ public:
      *  empty when Sub GO never fires it (not a cue's hit, or the cue has
      *  sub-cues, which Sub GO steps instead). */
     QString hitSubGoText(quint32 hitId) const;
+    /** Hit @a hitId as the tree names it: its name, or "Hit 4" when it has
+     *  none (never an empty string in a sentence or on a button). */
+    QString hitName(quint32 hitId) const;
     /** Where hit @a hitId lives, as a sentence ends: "in cue 2.3 Chorus",
      *  "in cue list Main", "in DanceHysteria", "everywhere". */
     QString hitPlace(quint32 hitId) const;

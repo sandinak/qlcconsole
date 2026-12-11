@@ -163,6 +163,7 @@ private slots:
     void subGoSaysWhyItDidNothing();
     void subGoFiresTheCuesHits();
     void subGoSkipsHitsNotChosen();
+    void subGoNamesAnUnnamedHit();
     void subGoHoldsAFlashHit();
     /** Review C1-C3: a Flash hit is a Toggle from a Sub GO with no release;
      *  two held Flashes both let go; the hits' turns start over when GO
