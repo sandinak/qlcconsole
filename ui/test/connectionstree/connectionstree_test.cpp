@@ -4718,6 +4718,28 @@ void ConnectionsTree_Test::anOutputRowsCellsAreFields()
     QCOMPARE(u->outputPatchesCount(), 2);
 }
 
+namespace {
+/* A WLED beside the stub's Art-Net: a second protocol in the same show, for
+   the pictures (the plugin directory holds the one stub). */
+class ShotWled : public QLCIOPlugin
+{
+public:
+    void init() override {}
+    QString name() const override { return QStringLiteral("WLED"); }
+    int capabilities() const override { return QLCIOPlugin::Output; }
+    QString pluginInfo() const override { return QString(); }
+    QStringList outputs() override { return QStringList() << QStringLiteral("WLED (JSON over Wi-Fi)"); }
+    bool openOutput(quint32 output, quint32 universe) override
+    {
+        addToMap(universe, output, Output);     // where its parameters are kept
+        return true;
+    }
+    void closeOutput(quint32 output, quint32 universe) override { removeFromMap(universe, output, Output); }
+    bool supportsOutputTargets() const override { return true; }
+    void writeUniverse(quint32, quint32, const QByteArray &, bool) override {}
+};
+}
+
 /* Review 060a: a protocol picked in the P cell of an output that has nowhere
    to send yet opens the pane on that output's row -- it opened on the
    universe's first output, and the pick landed there. */
@@ -4726,61 +4748,39 @@ void ConnectionsTree_Test::aProtocolPickWithNowhereToSendOpensItsOwnRow()
     IOPluginStub *stub = fourPortNode(m_doc);
     stub->m_nameOverride = "ArtNet";
     stub->m_lineNames = QStringList() << "127.0.0.1" << "192.168.20.157" << "172.18.2.126";
+    m_doc->ioPluginCache()->m_plugins << new ShotWled;    // the cache deletes it
     auto reset = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
     InputOutputMap *iom = m_doc->inputOutputMap();
     const quint32 U3 = 2;
     Universe *u = iom->universe(U3);
     evoms(true);
-    iom->loadPatch(U3, showVlanLeg());          // 1: Art-Net to a node
-    Universe::OfflinePatch sacn;                // 2: kept, its plugin not here
-    sacn.tag = Universe::OutputPatchTag;
-    sacn.plugin = "E1.31";
-    sacn.uid = "172.18.2.126";
-    sacn.line = 1;
-    sacn.params["universe"] = "9";
-    u->addOfflinePatch(sacn);
+    iom->loadPatch(U3, showVlanLeg());                          // 1: Art-Net to a node
+    QVERIFY(iom->setOutputPatch(U3, "WLED", "", 0, false, 1));  // 2: a WLED
+    u->outputPatch(1)->setPluginParameter("outputIP", "172.18.2.60");
+    QVERIFY2(u->outputPatchesCount() == 2, qPrintable(legDump(u)));
 
     ConnectionsTree tree(m_doc);
     showUniverseList(tree);
     tree.m_refreshTimer->stop();
     tree.refresh();
     QApplication::processEvents();
-    QTreeWidgetItem *row = universeRow(tree.m_tree, U3);
-    QVERIFY2(row != nullptr && row->childCount() == 2, qPrintable(legDump(u)));
-    // The rows' order is the tree's: tell them apart by what they are.
     const QString first = ConnectionEditor::legIdentity(u, ConnectionEditor::PickLive, 0);
-    QString second;
-    for (int i = 0; i < row->childCount(); i++)
-    {
-        const QString id = row->child(i)->data(COL_NAME, ROLE_LEGID).toString();
-        if (id != first)
-            second = id;
-    }
-    QVERIFY2(first.isEmpty() == false && second.isEmpty() == false, qPrintable(first + " / " + second));
-    {
-        // The case: Art-Net picked on the kept row has nowhere to send yet.
-        ConnectionEditor::LegPick pick = ConnectionEditor::PickAuto;
-        int at = -1;
-        QVERIFY(ConnectionEditor::findLeg(u, second, &pick, &at));
-        ConnectionEditor form(m_doc, U3, "ArtNet", 1, nullptr);
-        form.setLeg(U3, pick, at);
-        const QString before = form.m_protocolCombo->currentData().toString();
-        form.m_protocolCombo->setCurrentIndex(form.m_protocolCombo->findData("ArtNet"));
-        QVERIFY2(form.awaitingDestination(),
-                 qPrintable(QString("pick %1 at %2, protocol was %3, ip '%4', target %5; %6")
-                            .arg(int(pick)).arg(at).arg(before, form.m_targetIP->text())
-                            .arg(form.m_targetCombo->currentIndex()).arg(legDump(u))));
-    }
+    const QString second = ConnectionEditor::legIdentity(u, ConnectionEditor::PickLive, 1);
+    QVERIFY2(first.isEmpty() == false && second.isEmpty() == false && first != second,
+             qPrintable(first + " / " + second));
 
+    // Art-Net picked on the WLED's row: nowhere to send yet, so the pane.
     QString err;
     QVERIFY2(tree.commitCell(U3, COL_PROTO, "ArtNet", &err, second), qPrintable(err));
     QVERIFY(tree.m_paneStack->currentWidget() == tree.m_connPane);
     QVERIFY2(tree.m_connPane->legId() == second,
              qPrintable(tree.m_connPane->legId() + " is not " + second));
     QCOMPARE(tree.m_connPane->m_protocolCombo->currentData().toString(), QString("ArtNet"));
-    // Output 1 as it was.
-    QCOMPARE(u->outputPatchesCount(), 1);
+    // Nothing applied yet: both outputs as they were.
+    QCOMPARE(u->outputPatchesCount(), 2);
+    QCOMPARE(u->outputPatch(0)->pluginName(), QString("ArtNet"));
     QCOMPARE(u->outputPatch(0)->getPluginParameters().value("outputIP").toString(), QString("172.18.2.7"));
+    QCOMPARE(u->outputPatch(1)->pluginName(), QString("WLED"));
 
     // The pane already open on output 1: the pick still moves it to its row.
     tree.m_connPane->setLeg(U3, ConnectionEditor::PickLive, 0);
@@ -4788,6 +4788,7 @@ void ConnectionsTree_Test::aProtocolPickWithNowhereToSendOpensItsOwnRow()
     QVERIFY2(tree.commitCell(U3, COL_PROTO, "ArtNet", &err, second), qPrintable(err));
     QVERIFY2(tree.m_connPane->legId() == second,
              qPrintable(tree.m_connPane->legId() + " is not " + second));
+    QCOMPARE(u->outputPatch(1)->pluginName(), QString("WLED"));
 }
 
 /* UX-37: in a dark theme a disabled field drew dark text on a dark fill --
@@ -7311,27 +7312,6 @@ void ConnectionsTree_Test::everyConnectionsBranchIsExplained()
  * Pictures: By universe (QLC_SHOT_DIR)
  ****************************************************************************/
 
-namespace {
-/* A WLED beside the stub's Art-Net: a second protocol in the same show, for
-   the pictures (the plugin directory holds the one stub). */
-class ShotWled : public QLCIOPlugin
-{
-public:
-    void init() override {}
-    QString name() const override { return QStringLiteral("WLED"); }
-    int capabilities() const override { return QLCIOPlugin::Output; }
-    QString pluginInfo() const override { return QString(); }
-    QStringList outputs() override { return QStringList() << QStringLiteral("WLED (JSON over Wi-Fi)"); }
-    bool openOutput(quint32 output, quint32 universe) override
-    {
-        addToMap(universe, output, Output);     // where its parameters are kept
-        return true;
-    }
-    void closeOutput(quint32 output, quint32 universe) override { removeFromMap(universe, output, Output); }
-    bool supportsOutputTargets() const override { return true; }
-    void writeUniverse(quint32, quint32, const QByteArray &, bool) override {}
-};
-}
 
 /* With QLC_SHOT_DIR: Connections ▸ By universe, a universe selected, at three
    sizes, light and dark: Art-Net to a node, one whose node stopped
