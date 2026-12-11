@@ -1228,16 +1228,16 @@ void EditLive_Test::aSetupHoldGivesThePageLampsBack()
     go();
     QVERIFY(m_live->setOn(true));
     QCoreApplication::processEvents();
-    // The Move page: its key (Pan) lit.
-    QCOMPARE(m_apc->lamp(QStringLiteral("#215")), 127);
+    // The Move page: its key (Pan) engaged (2: the APC's blink on a button that cannot dim).
+    QCOMPARE(m_apc->lamp(QStringLiteral("#215")), 2);
     InputOutputMap *iom = m_doc->inputOutputMap();
     iom->setSetupListening(0);
     // Identify flashed lamp after lamp: what the board shows is not the page's.
     m_apc->forgetLamps();
     iom->setSetupListening(UINT_MAX);
     QCoreApplication::processEvents();
-    QCOMPARE(m_apc->lamp(QStringLiteral("#215")), 127);
-    QCOMPARE(m_apc->lamp(QStringLiteral("#216")), 0);
+    QCOMPARE(m_apc->lamp(QStringLiteral("#215")), 2);
+    QCOMPARE(m_apc->lamp(QStringLiteral("#216")), 1);    // the other page: a press switches (on)
 }
 
 QTEST_MAIN(EditLive_Test)

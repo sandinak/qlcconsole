@@ -33,6 +33,7 @@
 
 #include "faderpickup.h"
 #include "spotterstatus.h"
+#include "surfacelamps.h"
 #include "qlcengine_export.h"
 
 class QXmlStreamReader;
@@ -1304,6 +1305,12 @@ private:
     /** @a behaviour: a MIDI channel offset for the pad's own pattern (a
      *  status pad's pulse and blink); -1: the profile's. */
     void sendLampValue(const Binding &b, uchar value, bool force, int behaviour = -1);
+    /** The lamp rule's state of @a lamp on @a owner's control (SurfaceLamps). */
+    SurfaceLamps::State lampState(const Binding &owner, Lamp lamp) const;
+    /** What @a state is sent as on @a owner's control by its board's
+     *  layout ("lampLevels"); false: the board has none (the old levels,
+     *  lampValueOn()) or idles dim (the PMJ's profile range). */
+    bool layoutWire(const Binding &owner, SurfaceLamps::State state, SurfaceLamps::Wire *w) const;
     /** A status job's pad: its state's colour and pattern (SpotterStatus). */
     void sendStatusLamp(const Binding &b, bool force);
     /** One step of the console's own blink for the status pads that need it. */

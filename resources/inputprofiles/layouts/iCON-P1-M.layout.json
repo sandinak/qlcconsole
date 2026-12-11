@@ -1,6 +1,7 @@
 {
   "format": 1,
   "profile": "iCON P1-M",
+  "lampLevels": {"led": {"live": 127, "engaged": 1, "on": 127, "dims": false, "engagedBlinks": true}},
   "name": "iCON P1-M",
   "short": "P1-M",
   "daw": "Mackie Control",

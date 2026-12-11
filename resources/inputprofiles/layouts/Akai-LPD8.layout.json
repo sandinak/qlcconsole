@@ -1,6 +1,7 @@
 {
   "format": 1,
   "profile": "Akai LPD8",
+  "lampLevels": {"led": {"live": 127, "engaged": 127, "dims": false}},
   "name": "Akai LPD8",
   "short": "LPD8",
   "width": 30.6,

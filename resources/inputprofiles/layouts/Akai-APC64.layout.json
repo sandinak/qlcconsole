@@ -1,6 +1,7 @@
 {
   "format": 1,
   "profile": "Akai APC64",
+  "lampLevels": {"led": {"live": 1, "engaged": 2, "on": 1, "dims": false, "engagedBlinks": true}, "rgb": {"liveChannel": 1, "engagedChannel": 6, "dims": true}},
   "name": "APC64",
   "short": "APC64",
   "ratings": {"order": 4, "cells": {

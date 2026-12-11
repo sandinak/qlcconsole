@@ -1,0 +1,257 @@
+/*
+  Q Light Controller Plus - qlcconsole
+  boardtransportlamps.cpp
+
+  Copyright (C) Branson Matheson
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+/* The lamp rule on a mixer board's strips and transport keys (2026-12-11:
+   every key that would do something now is lit, dim where the board can;
+   SurfaceLamps). Kept apart from boardtransport.cpp: keyLamp() answers from
+   the same state the press handlers read (handleInput(), pressModeKey(),
+   page(), pressStrip(), pressTransport()), key by key, so a lamp and a
+   press never disagree; lampKeys() sends only what changed. */
+
+#include "boardtransport.h"
+#include "programmercontroller.h"
+#include "outputrulekeeper.h"
+#include "surfacelayout.h"
+#include "fixturegroup.h"
+#include "encoderbank.h"
+#include "controlmap.h"
+#include "track.h"
+#include "show.h"
+#include "doc.h"
+
+namespace
+{
+const quint32 kNone = 0xFFFFFFFF;
+}
+
+QList<quint32> BoardTransport::lampKeysOf(const SurfaceLayout &l)
+{
+    QList<quint32> out;
+    auto add = [&out, &l](quint32 ch) {
+        // Only a key with a lamp; a fader, a touch sensor or the jog has none.
+        const int i = l.indexOf(ch);
+        if (ch != kNone && i >= 0 && l.controls().at(i).lamp != SurfaceLayout::NoLamp && !out.contains(ch))
+            out << ch;
+    };
+    for (const QString &k : l.transportKeys())
+        add(l.transportKey(k));
+    for (auto it = l.modeKeys().constBegin(); it != l.modeKeys().constEnd(); ++it)
+        add(it.key());
+    const SurfaceLayout::Strips &s = l.strips();
+    for (const QList<quint32> *keys : { &s.sel, &s.mute, &s.solo, &s.rec })
+        for (quint32 ch : *keys)
+            add(ch);
+    return out;
+}
+
+SurfaceLamps::State BoardTransport::keyLamp(quint32 universe, quint32 channel) const
+{
+    using L = SurfaceLamps;
+    if (!owns(universe, channel))
+        return L::Dark;     // not this object's now (the desk's or the show's, or nobody's)
+    const SurfaceLayout l = layoutOf(universe);
+    const SurfaceLayout::Strips &s = l.strips();
+    const bool timeline = mode(universe) == Timeline;
+    const bool shift = m_shift.contains(universe);
+    const bool operate = m_doc->mode() == Doc::Operate;
+    const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
+    const bool paused = m_timeline.isPaused && m_timeline.isPaused();
+    auto is = [&l, channel](const char *k) { return channel == l.transportKey(QLatin1String(k)); };
+
+    // The run-mode keys (pressModeKey()): the mode's own is engaged; another switches.
+    if (l.modeKeys().contains(channel))
+    {
+        const Mode want = l.modeKeys().value(channel) == QLatin1String("timeline") ? Timeline : Cues;
+        if (mode(universe) == want)
+            return L::Engaged;
+        if (operate && !shift)
+            return L::Dark;     // two controls in Operate: alone it is refused
+        return want == Timeline && !hasTimeline() ? L::Dark : L::Live;
+    }
+    // The mode toggle (the P1-M's FLIP): engaged in the Timeline; from Cues only with one open.
+    if (is("mode"))
+    {
+        if (timeline)
+            return L::Engaged;
+        if (operate && !shift)
+            return L::Dark;
+        return hasTimeline() ? L::Live : L::Dark;
+    }
+    // BANK and CHANNEL (the page loop in handleInput(), page()).
+    const QList<QPair<const char *, int>> pages = { { "bankLeft", -8 }, { "bankRight", 8 },
+                                                     { "channelLeft", -1 }, { "channelRight", 1 } };
+    for (const auto &p : pages)
+        if (is(p.first))
+        {
+            if (shift && qAbs(p.second) == 8)
+            {
+                // Shift + BANK steps the V-Pots' Encoder bank, when they are it.
+                const EncoderBank *enc = m_doc->controlMap() != nullptr ? m_doc->controlMap()->encoderBank() : nullptr;
+                return enc != nullptr && enc->isEnabled() && enc->device().universe == universe ? L::Live : L::Dark;
+            }
+            if (!timeline)
+                return L::Dark;     // Cues: nothing to page (said)
+            const int count = hasTimeline() ? int(m_timeline.show()->tracks().size()) : 0;
+            const int now = bankOffset(universe);
+            int next = qMax(0, now + p.second);
+            if (next >= count)
+                next = now;
+            return next != now ? L::Live : L::Dark;
+        }
+    // The strips (pressStrip(), the MUTE flash in handleInput()).
+    const int sel = int(s.sel.indexOf(channel));
+    if (!timeline)
+    {
+        if (sel >= 0)
+        {
+            const FixtureGroup *group = m_doc->fixtureGroup(stripGroup(universe, sel));
+            const ProgrammerController *pc = m_doc->programmer();
+            if (group == nullptr || pc == nullptr)
+                return L::Dark;     // no group's master: said, nothing selected
+            return !group->fixtureList().isEmpty() && pc->allInProgrammerSelection(group->fixtureList())
+                       ? L::Engaged : L::Live;
+        }
+        const int mute = int(s.mute.indexOf(channel));
+        if (mute >= 0)
+        {
+            const ControlMap *cm = m_doc->controlMap();
+            const quint64 k = (quint64(universe) << 32) | channel;
+            if (cm != nullptr && m_flashing.contains(k) && cm->isFlashing(m_flashing.value(k)))
+                return L::Engaged;
+            return stripGroup(universe, mute) != FixtureGroup::invalidId() ? L::Live : L::Dark;
+        }
+        return L::Dark;
+    }
+    for (const QList<quint32> *keys : { &s.sel, &s.mute, &s.solo, &s.rec })
+    {
+        const int strip = int(keys->indexOf(channel));
+        if (strip < 0)
+            continue;
+        Track *t = trackOn(universe, strip);
+        if (t == nullptr)
+            return L::Dark;     // "strip N has no track"
+        bool on = false;
+        if (keys == &s.sel)
+            on = m_timeline.selectedTrack && m_timeline.selectedTrack() == t;
+        else if (keys == &s.mute)
+            on = t->isMute();
+        else if (keys == &s.solo)
+            on = t->isSolo();
+        else
+            on = t->isArmed();
+        return on ? L::Engaged : L::Live;
+    }
+    // The Timeline's transport (pressTransport()).
+    if (is("stop"))
+    {
+        if (operate)
+            return playing && m_timeline.playPause ? L::Live : L::Dark;   // STOP pauses a running one
+        return m_timeline.stop ? L::Live : L::Dark;
+    }
+    if (is("play"))
+    {
+        if (!m_timeline.playPause)
+            return L::Dark;
+        if (playing)
+            return L::Engaged;
+        if (operate && !paused && !shift)
+            return L::Dark;     // starting one in Operate takes Shift + PLAY
+        return L::Live;
+    }
+    const bool guarded = operate && playing && !shift;    // guardedInOperate()
+    if (is("rewind") || is("ff"))
+        return seekWouldAct(universe, is("ff")) ? L::Live : L::Dark;
+    if (is("cycle"))
+    {
+        if (timelineCycleOn())
+            return L::Engaged;
+        return !guarded && m_timeline.toggleCycle ? L::Live : L::Dark;
+    }
+    if (is("scrub"))
+        return m_fineJog.contains(universe) ? L::Engaged : L::Live;
+    if (is("nudge"))
+        return m_nudge.contains(universe) ? L::Engaged : L::Live;
+    if (is("click"))
+        return m_click.contains(universe) ? L::Engaged : L::Live;
+    if (is("timecode"))
+        return L::Live;
+    if (is("record") || is("marker"))
+        return !operate && m_timeline.addMarker ? L::Live : L::Dark;   // a marker is an edit: Design
+    return L::Dark;
+}
+
+/* REW and FF (bench R1.5, fix/060-xtouch-bench2's seekWouldAct(), taken
+   over here): live while a press would move the playhead -- REW anywhere
+   past the start (or playing), FF only with a marker after the playhead
+   (or NUDGE lit: a beat on) -- and dark otherwise, as pressTransport()
+   refuses or moves nothing. */
+bool BoardTransport::seekWouldAct(quint32 universe, bool forward) const
+{
+    if (mode(universe) != Timeline || !hasTimeline() || !m_timeline.position)
+        return false;
+    if (m_timeline.followsTimecode && m_timeline.followsTimecode())
+        return false;       // never moved from a board
+    const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
+    // Operate, running: REW / FF take SHIFT (guardedInOperate()).
+    if (m_doc->mode() == Doc::Operate && playing && !m_shift.contains(universe))
+        return false;
+    const quint32 now = m_timeline.position();
+    if (m_nudge.contains(universe))
+        return m_timeline.seek && (forward || now > 0 || playing);
+    if (!m_timeline.jumpMarker)
+        return false;
+    if (!forward)
+        return now > 0 || playing;      // to the marker before, or the start
+    const QList<quint32> marks = m_timeline.show()->markers().keys();
+    for (const quint32 t : marks)
+        if (t > now)
+            return true;                // a marker after the playhead
+    return false;
+}
+
+void BoardTransport::lampKeys(quint32 universe, bool force)
+{
+    if (!isBoard(universe))
+        return;
+    const SurfaceLayout l = layoutOf(universe);
+    const quint32 click = l.transportKey(QStringLiteral("click"));
+    const ControlMap *cm = m_doc->controlMap();
+    for (quint32 ch : lampKeysOf(l))
+    {
+        if (!owns(universe, ch))
+        {
+            /* Ours before and not now (back to Cues): dark, unless the show
+               or the desk lights it there (the Control Map has sent it). */
+            if (m_lamps.hasSent(universe, ch))
+            {
+                if (cm == nullptr || cm->controlLamp(universe, ch) == ControlMap::LampOff)
+                    m_lamps.set(universe, ch, SurfaceLamps::Dark, SurfaceLamps::Neutral, true);
+                m_lamps.forget(universe, ch);
+            }
+            continue;
+        }
+        // CLICK on: its lamp flashes on the beat (refreshDisplay()); its state is sent when it goes off.
+        if (ch == click && m_click.contains(universe) && mode(universe) == Timeline)
+        {
+            m_lamps.forget(universe, ch);
+            continue;
+        }
+        m_lamps.set(universe, ch, keyLamp(universe, ch), SurfaceLamps::Neutral, force);
+    }
+}

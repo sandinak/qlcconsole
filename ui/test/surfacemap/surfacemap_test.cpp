@@ -2738,7 +2738,14 @@ void SurfaceMap_Test::everyBoardJobFiresFromTheBoard()
     // Clear the selection: alone nothing, with Shift the selection goes.
     m_doc->programmer()->setProgrammerSelection({ show.dimmer->id() });
     settle();
-    QCOMPARE(cm->controlLamp(0, kClear), ControlMap::LampStandby);
+    // The lamp rule: alone it does nothing, so it is dark; lit on the Shift layer.
+    QCOMPARE(cm->controlLamp(0, kClear), ControlMap::LampOff);
+    QVERIFY(apc.press(shift));
+    settle();
+    QTRY_COMPARE(cm->controlLamp(0, kClear), ControlMap::LampStandby);
+    QVERIFY(apc.release(shift));
+    settle();
+    QTRY_COMPARE(cm->controlLamp(0, kClear), ControlMap::LampOff);
     QVERIFY(apc.tap(key(kClear)));
     settle();
     QCOMPARE(m_doc->programmer()->programmerSelection().size(), 1);

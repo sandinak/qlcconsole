@@ -599,14 +599,26 @@ void ControlMap_Test::hitLampLitOnlyInItsPlace()
 
 /* Only the PMJ idles dim. The APC mini mk2 (Feedback 1/26) and the
    Launchpad Mini MK3 (LowerValue 100) give a lower value too, but it is a
-   colour: their lamps are what 63dafbfa467c sent -- 30 ready, 0 ready with
-   Lights="onoff", 255 running, 0 for a press that would do nothing, the
-   stop 30 at rest whatever the switch and 255 stopped. Their real profiles. */
+   colour: the Launchpad's lamps are what 63dafbfa467c sent -- 30 ready, 0
+   ready with Lights="onoff", 255 running, 0 for a press that would do
+   nothing, the stop 30 at rest whatever the switch and 255 stopped. The
+   APC mini mk2 has its layout's levels (the lamp rule, SurfaceLamps): the
+   job's colour (blue 45, the stop red 5, sent doubled) on its 25 %
+   channel when ready, its 100 % one when running. Their real profiles. */
 void ControlMap_Test::padsWithALowerValueKeepTheirLamps()
 {
-    const struct { const char *file; quint32 channel; } pads[] = {
-        { "Akai-APCMini-mk2.qxi", 128 },
-        { "Novation-LaunchPadMiniMK3.qxi", 99 },
+    const struct { const char *file; quint32 channel; int ready, running, stopReady, stopped, readyCh, runningCh; } pads[] = {
+        { "Akai-APCMini-mk2.qxi", 128, 90, 90, 10, 10, 1, 6 },
+        { "Novation-LaunchPadMiniMK3.qxi", 99, 30, 255, 30, 255, -1, -1 },
+    };
+    auto lastChannel = [this](quint32 channel) {
+        for (int i = int(m_stub->m_feedback.count()) - 1; i >= 0; --i)
+            if (m_stub->m_feedback.at(i).first == channel)
+            {
+                const QVariant p = m_stub->m_feedbackParams.value(i);
+                return p.isValid() ? p.toInt() : -1;
+            }
+        return -2;
     };
     InputOutputMap *iom = m_doc->inputOutputMap();
     ControlMap *cm = m_doc->controlMap();
@@ -634,15 +646,19 @@ void ControlMap_Test::padsWithALowerValueKeepTheirLamps()
         const quint32 ch = pad.channel;
         const ControlMap::Target target = ControlMap::function(a->id());
         cm->setBinding({ 0, ch, target, ControlMap::Toggle });
-        QCOMPARE(lastLight(m_stub, ch), 30);                // ready, dim
+        QCOMPARE(lastLight(m_stub, ch), pad.ready);         // ready, dim
+        if (pad.readyCh >= 0)
+            QCOMPARE(lastChannel(ch), pad.readyCh);
         cm->setDimWhenReady(false);
         QCOMPARE(lastLight(m_stub, ch), 0);                 // Lights="onoff"
         cm->setDimWhenReady(true);
-        QCOMPARE(lastLight(m_stub, ch), 30);
+        QCOMPARE(lastLight(m_stub, ch), pad.ready);
         send(ch, 127);
         tick(3);
         QVERIFY(a->isRunning());
-        QCOMPARE(lastLight(m_stub, ch), 255);               // running
+        QCOMPARE(lastLight(m_stub, ch), pad.running);       // running
+        if (pad.runningCh >= 0)
+            QCOMPARE(lastChannel(ch), pad.runningCh);
         send(ch, 0);
         send(ch, 127);
         send(ch, 0);
@@ -654,14 +670,14 @@ void ControlMap_Test::padsWithALowerValueKeepTheirLamps()
 
         cm->setBinding({ 0, ch, ControlMap::emergencyStop(), ControlMap::StartOnly });
         cm->setDimWhenReady(false);
-        QCOMPARE(lastLight(m_stub, ch), 30);                // the stop: never dimmed away
+        QCOMPARE(lastLight(m_stub, ch), pad.stopReady);     // the stop: never dimmed away
         cm->setDimWhenReady(true);
-        QCOMPARE(lastLight(m_stub, ch), 30);
+        QCOMPARE(lastLight(m_stub, ch), pad.stopReady);
         m_doc->outputRuleKeeper()->emergencyStop();
         tick(3);
-        QCOMPARE(lastLight(m_stub, ch), 255);               // stopped: lit and still
+        QCOMPARE(lastLight(m_stub, ch), pad.stopped);       // stopped: lit and still
         QTest::qWait(100);
-        QCOMPARE(lastLight(m_stub, ch), 255);
+        QCOMPARE(lastLight(m_stub, ch), pad.stopped);
         m_doc->outputRuleKeeper()->noteGo();
         tick(3);
         QVERIFY(cm->removeBinding(ControlMap::emergencyStop()));

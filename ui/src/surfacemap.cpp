@@ -46,6 +46,7 @@
 #include <QFrame>
 
 #include "surfacemap.h"
+#include "surfacelamps.h"
 #include "flowlayout.h"
 #include "surfaceratings.h"
 #include "helpbrowser.h"
@@ -2026,9 +2027,14 @@ SurfaceMaps::SurfaceMaps(Doc *doc, QWidget *parent)
                     }
             });
     connect(iom, &InputOutputMap::feedbackSent, this,
-            [this](quint32 u, quint32 ch, uchar v) {
+            [this, iom](quint32 u, quint32 ch, uchar v, const QVariant &params) {
                 if (SurfaceMapView *mv = m_views.value(u))
-                    mv->noteLamp(u, ch, v);
+                {
+                    // Drawn by the lamp rule's state: live dim, engaged bright (SurfaceLamps).
+                    InputPatch *ip = iom->inputPatch(u);
+                    const SurfaceLayout lay = SurfaceLayout::forProfile(ip != nullptr ? ip->profileName() : QString());
+                    mv->noteLamp(u, ch, SurfaceLamps::shownValue(lay, ch, v, params));
+                }
             });
     rebuild();
 }

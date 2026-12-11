@@ -53,6 +53,8 @@
 #include "controlmap.h"
 #include "deskrecord.h"
 #include "surfacelayout.h"
+#include "surfacelamps.h"
+#include "blackoutkeyguard.h"
 #include "pageset.h"
 #include "surfacepages.h"
 #include <QTemporaryDir>
@@ -3579,11 +3581,11 @@ void SurfaceSim_Test::theIconP1mPagesItsStripsAndPlaysTheTimeline()
     QVERIFY(p1m.tap(QStringLiteral("Sel 2")));
     settle();
     QCOMPARE(m_doc->programmer()->programmerSelection(), m_doc->fixtureGroup(groups.at(1))->fixtureList());
-    QCOMPARE(p1m.lamp(QStringLiteral("Sel 2")), 127);
+    QCOMPARE(p1m.lamp(QStringLiteral("Sel 2")), 1)   /* selected: engaged, the Mackie blink */;
     QVERIFY(p1m.tap(QStringLiteral("Sel 2")));
     settle();
     QVERIFY(m_doc->programmer()->programmerSelection().isEmpty());
-    QCOMPARE(p1m.lamp(QStringLiteral("Sel 2")), 0);
+    QCOMPARE(p1m.lamp(QStringLiteral("Sel 2")), 127) /* a press selects it: live, on */;
 
     // TRACK with no Timeline open: refused, said.
     QVERIFY(p1m.tap(QStringLiteral("Flip")));
@@ -3632,14 +3634,14 @@ void SurfaceSim_Test::theIconP1mPagesItsStripsAndPlaysTheTimeline()
     QCOMPARE(bt->mode(u), BoardTransport::Timeline);
     QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Timeline · 1-8"));
     QCOMPARE(sentTo(p1m, 4609).value(0, -1), 128);          // track 2 at half
-    QCOMPARE(p1m.lamp(QStringLiteral("Flip")), 127);
+    QCOMPARE(p1m.lamp(QStringLiteral("Flip")), 1);
 
     // PLAY plays the Timeline, not the cue list; STOP stops it; Shift+STOP is still the stop.
     QVERIFY(p1m.tap(QStringLiteral("Play")));
     settle();
     QCOMPARE(plays, 1);
     QCOMPARE(int(commands.count(int(ShowControl::Go))), 0);
-    QCOMPARE(p1m.lamp(QStringLiteral("Play")), 127);
+    QCOMPARE(p1m.lamp(QStringLiteral("Play")), 1);
     QVERIFY(p1m.tap(QStringLiteral("Stop")));
     settle();
     QCOMPARE(stops, 1);
@@ -3669,11 +3671,11 @@ void SurfaceSim_Test::theIconP1mPagesItsStripsAndPlaysTheTimeline()
     QVERIFY(tracks.at(1)->isSolo());
     QVERIFY(tracks.at(2)->isArmed());
     QCOMPARE(selected, tracks.at(2));
-    QCOMPARE(p1m.lamp(QStringLiteral("Mute 1")), 127);
-    QCOMPARE(p1m.lamp(QStringLiteral("Solo 2")), 127);
-    QCOMPARE(p1m.lamp(QStringLiteral("Rec 3")), 127);
-    QCOMPARE(p1m.lamp(QStringLiteral("Sel 3")), 127);
-    QCOMPARE(p1m.lamp(QStringLiteral("Sel 1")), 0);
+    QCOMPARE(p1m.lamp(QStringLiteral("Mute 1")), 1);
+    QCOMPARE(p1m.lamp(QStringLiteral("Solo 2")), 1);
+    QCOMPARE(p1m.lamp(QStringLiteral("Rec 3")), 1);
+    QCOMPARE(p1m.lamp(QStringLiteral("Sel 3")), 1);
+    QCOMPARE(p1m.lamp(QStringLiteral("Sel 1")), 127)  /* a track there: live */;
     QVERIFY2(!cm->isFlashing(groups.at(0)), "the Timeline's MUTE 1 flashed a group");
     // A strip past the last track: said, nothing changes.
     QVERIFY(p1m.tap(QStringLiteral("Mute 5")));
@@ -4127,18 +4129,18 @@ void SurfaceSim_Test::theXTouchsModeKeysPickTheRunModeAndLightIt()
     const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });
     const quint32 midiKey = 128 + kXtMidi, inputsKey = 128 + kXtInputs;
     QVERIFY(bt->owns(u, midiKey) && bt->owns(u, inputsKey));
-    // Cues: MIDI lit, INPUTS dark, "CU" on the assignment display (CC 75 the left letter).
+    // Cues: MIDI engaged (the board's blink, 1), INPUTS live (on: a press switches), "CU" on the assignment display (CC 75 the left letter).
     bt->resend(u);
-    QCOMPARE(xt.lamp(midiKey), 127);
-    QCOMPARE(xt.lamp(inputsKey), 0);
+    QCOMPARE(xt.lamp(midiKey), 1);
+    QCOMPARE(xt.lamp(inputsKey), 127);
     QCOMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('C'))));
     QCOMPARE(xt.lamp(74u), int(BoardTransport::mcuSegment(QLatin1Char('U'))));
     // INPUTS: the Timeline, one press in Design.
     QVERIFY(xtKey(xt, kXtInputs));
     QCOMPARE(bt->mode(u), BoardTransport::Timeline);
     QCOMPARE(bt->chipText(u), QStringLiteral("X-Touch: Timeline · 1-8"));
-    QCOMPARE(xt.lamp(inputsKey), 127);
-    QCOMPARE(xt.lamp(midiKey), 0);
+    QCOMPARE(xt.lamp(inputsKey), 1);
+    QCOMPARE(xt.lamp(midiKey), 127);
     QCOMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('T'))));
     QCOMPARE(xt.lamp(74u), int(BoardTransport::mcuSegment(QLatin1Char('L'))));
     // INPUTS again: stays, said.
@@ -4147,8 +4149,8 @@ void SurfaceSim_Test::theXTouchsModeKeysPickTheRunModeAndLightIt()
     // MIDI: Cues.
     QVERIFY(xtKey(xt, kXtMidi));
     QCOMPARE(bt->mode(u), BoardTransport::Cues);
-    QCOMPARE(xt.lamp(midiKey), 127);
-    QCOMPARE(xt.lamp(inputsKey), 0);
+    QCOMPARE(xt.lamp(midiKey), 1);
+    QCOMPARE(xt.lamp(inputsKey), 127);
     // Operate: INPUTS alone does not switch; SHIFT + INPUTS does.
     m_doc->setMode(Doc::Operate);
     QVERIFY(xtKey(xt, kXtInputs));
@@ -4168,8 +4170,379 @@ void SurfaceSim_Test::theXTouchsModeKeysPickTheRunModeAndLightIt()
     QVERIFY(xtKey(xt, kXtInputs));
     QCOMPARE(bt->mode(u), BoardTransport::Cues);
     QVERIFY2(lastSaid(said).contains(QStringLiteral("no Timeline")), qPrintable(lastSaid(said)));
-    QCOMPARE(xt.lamp(midiKey), 127);
+    QCOMPARE(xt.lamp(midiKey), 1);
+    QCOMPARE(xt.lamp(inputsKey), 0)    /* no Timeline: a press does nothing */;
+}
+
+/* The lamp rule (2026-12-11: "indicator lights must be lit (dim if
+   possible) on any functional button"), on every drawn board: a key with
+   no job is dark, one a press would fire is live (the board's dim, or on),
+   one whose job runs is engaged (bright, or the board's blink); a Design-
+   only refusal follows the mode; and on every lamp key of the board a lit
+   lamp and a press that acts are the same thing. */
+void SurfaceSim_Test::everyBoardsKeysFollowTheLampRule_data()
+{
+    QTest::addColumn<QString>("file");
+    QTest::newRow("FaderPort 2") << QStringLiteral("PreSonus-FaderPort-2.qxi");
+    QTest::newRow("LPD8") << QStringLiteral("Akai-LPD8.qxi");
+    QTest::newRow("LPD8 mk2") << QStringLiteral("Akai-LPD8-mk2.qxi");
+    QTest::newRow("P1-M") << QStringLiteral("iCON-P1-M.qxi");
+    QTest::newRow("X-Touch") << QStringLiteral("Behringer-X-Touch.qxi");
+    QTest::newRow("APC40 mkII") << QStringLiteral("Akai-APC40-mkII.qxi");
+    QTest::newRow("APC64") << QStringLiteral("Akai-APC64.qxi");
+    QTest::newRow("APC mini mk2") << QStringLiteral("Akai-APCMini-mk2.qxi");
+    QTest::newRow("MaizeDMX") << QStringLiteral("MaizeDMX-Playback-Controller.qxi");
+}
+
+void SurfaceSim_Test::everyBoardsKeysFollowTheLampRule()
+{
+    QFETCH(QString, file);
+    QLCInputProfile *p = mapProfile(m_doc, profileDir() + file);
+    QVERIFY(p != nullptr);
+    const SurfaceLayout layout = SurfaceLayout::forProfile(p->name());
+    QVERIFY(layout.isValid());
+    QVERIFY2(layout.hasLampLevels(), "a drawn board says how its lamps show the rule (lampLevels)");
+    SimMidiDevice dev(m_doc, m_stub, p->name(), 0, p->name());
+    QVERIFY2(dev.plug(), qPrintable(dev.lastError()));
+    deskClear(m_doc);
+    runList(m_doc);         // the Run tab's list: another list's cue is armed in Design only when selected
+    ControlMap *cm = m_doc->controlMap();
+    cm->setDumpWindowMs(0);
+    settle();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    // The keys the Control Map lights here: a lamp, and nobody else's (Shift, a stop chord, the pages, the transport).
+    auto mapKey = [&](const SurfaceLayout::Control &c) {
+        const quint32 ch = c.channel;
+        return c.lamp != SurfaceLayout::NoLamp
+               && (c.kind == SurfaceLayout::Button || c.kind == SurfaceLayout::Pad)
+               && p->channel(ch) != nullptr && ch != layout.shiftChannel() && !layout.stopChord().contains(ch)
+               && !iom->isPageControl(0, ch)
+               && (cm->surfacePages() == nullptr || cm->surfacePages()->keyJob(0, ch).isEmpty())
+               && (cm->transport() == nullptr || !cm->transport()->owns(0, ch));
+    };
+    QList<quint32> free;
+    for (const SurfaceLayout::Control &c : layout.controls())
+        if (mapKey(c) && cm->bindingsOn(0, c.channel).isEmpty())
+            free << c.channel;
+    QVERIFY2(free.size() >= 3, qPrintable(QStringLiteral("%1 free lamp keys").arg(free.size())));
+    auto scene = [this]() {
+        Fixture *fxi = new Fixture(m_doc);
+        fxi->setAddress(quint32(m_doc->fixtures().size()));
+        fxi->setUniverse(0);
+        fxi->setChannels(1);
+        m_doc->addFixture(fxi);
+        Scene *sc = new Scene(m_doc);
+        sc->addFixture(fxi->id());
+        sc->setValue(fxi->id(), 0, 255);
+        m_doc->addFunction(sc);
+        return sc;
+    };
+    auto velocity = [&layout](quint32 ch, SurfaceLamps::State s) {
+        const int v = SurfaceLamps::wire(layout, ch, s).value;
+        return v >= 255 ? 127 : v / 2;
+    };
+    auto press = [this, &dev](quint32 ch) {
+        QVERIFY(dev.raw(SimMidiDevice::bytesFor(ch, 127)));
+        settle();       // held a moment: a hold-guarded key's hold (set to none below) is done
+        QVERIFY(dev.raw(SimMidiDevice::bytesFor(ch, 0)));
+        for (int i = 0; i < 3; ++i)
+            m_doc->masterTimer()->timerTick();
+        settle();
+    };
+    Scene *a = scene();
+    Scene *b = scene();
+    const quint32 live = free.at(0), idle = free.at(1), none = free.at(2);
+    cm->setBinding({ 0, live, ControlMap::function(a->id()), ControlMap::Toggle });
+    cm->setBinding({ 0, idle, ControlMap::function(b->id()), ControlMap::StopOnly });
+    settle();
+
+    // No job: dark. A Stop only with nothing running: dark.
+    QVERIFY2(dev.lamp(none) <= 0, qPrintable(QStringLiteral("unbound key lit at %1").arg(dev.lamp(none))));
+    QCOMPARE(cm->controlLamp(0, idle), ControlMap::LampOff);
+    QVERIFY(dev.lamp(idle) <= 0);
+    // A press would fire it: live, the board's dim (or on).
+    QCOMPARE(cm->controlLamp(0, live), ControlMap::LampStandby);
+    QVERIFY(dev.lamp(live) > 0);
+    QCOMPARE(dev.lamp(live), velocity(live, SurfaceLamps::Live));
+    const SurfaceLamps::Wire liveWire = SurfaceLamps::wire(layout, live, SurfaceLamps::Live);
+    if (liveWire.midiChannel >= 0)
+        QCOMPARE(int(uchar(dev.lastMidi(live).at(0)) & 0x0F), liveWire.midiChannel);
+    // Running: engaged, bright (or the board's blink); told apart from live where the board can.
+    press(live);
+    QTRY_COMPARE(cm->controlLamp(0, live), ControlMap::LampRunning);
+    settle();
+    QCOMPARE(dev.lamp(live), velocity(live, SurfaceLamps::Engaged));
+    const SurfaceLayout::LampLevels lv = layout.lampLevels(live);
+    if (lv.dims || lv.engagedBlinks)
+        QVERIFY(SurfaceLamps::wire(layout, live, SurfaceLamps::Engaged) != liveWire);
+    QCOMPARE(SurfaceLamps::stateOf(layout, live, SurfaceLamps::wire(layout, live, SurfaceLamps::Live).value,
+                                   liveWire.midiChannel >= 0 ? QVariant(liveWire.midiChannel) : QVariant()),
+             SurfaceLamps::Live);
+    press(live);
+    QTRY_COMPARE(cm->controlLamp(0, live), ControlMap::LampStandby);
+
+    // A mode change: a cue of a list that is not the Run tab's fires only in Operate (Design: armed by selection).
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction(QStringLiteral("Lamps"));
+    const quint32 other = st->addCueList(prod, QStringLiteral("Other"));
+    const quint32 cue = st->addCue(other, -1, QStringLiteral("X"));
+    cm->setBinding({ 0, none, ControlMap::cue(cue), ControlMap::Toggle });
+    settle();
+    QCOMPARE(cm->controlLamp(0, none), ControlMap::LampOff);
+    QVERIFY(dev.lamp(none) <= 0);
+    m_doc->setMode(Doc::Operate);
+    settle();
+    QTRY_COMPARE(cm->controlLamp(0, none), ControlMap::LampStandby);
+    QTRY_COMPARE(dev.lamp(none), velocity(none, SurfaceLamps::Live));
+    m_doc->setMode(Doc::Design);
+    settle();
+    QTRY_COMPARE(dev.lamp(none), 0);
+
+    // The property, on every lamp key of the board: lit (live or engaged) == a press acts.
+    m_doc->showControl()->setGoGuardMs(0);      // the real run path: a refused GO or Sub GO fires nothing
+    /* A Blackout key in Operate acts when held (the Blackout key guard): the
+       tap here stands for that hold, so the hold is no time at all. */
+    cm->blackoutGuard()->setHoldMs(0);
+    int checked = 0;
+    for (const Doc::Mode mode : { Doc::Design, Doc::Operate })
+    {
+        m_doc->setMode(mode);
+        settle();
+        for (const SurfaceLayout::Control &c : layout.controls())
+        {
+            if (!mapKey(c))
+                continue;
+            const ControlMap::Lamp before = cm->controlLamp(0, c.channel);
+            QSignalSpy fired(cm, &ControlMap::fired);
+            press(c.channel);
+            QVERIFY2((fired.count() > 0) == (before != ControlMap::LampOff),
+                     qPrintable(QStringLiteral("%1 (%2, %3): its lamp said %4, a press %5")
+                                    .arg(c.face).arg(c.channel)
+                                    .arg(mode == Doc::Design ? QStringLiteral("Design") : QStringLiteral("Operate"),
+                                         ControlMap::lampName(before),
+                                         fired.isEmpty() ? QStringLiteral("did nothing") : QStringLiteral("fired"))));
+            ++checked;
+        }
+    }
+    m_doc->setMode(Doc::Design);
+    cm->blackoutGuard()->setHoldMs(BlackoutKeyGuard::kHoldMs);
+    QVERIFY(checked >= 6);
+}
+
+/* The lamp rule on a mixer board's own keys (BoardTransport::keyLamp()):
+   for every strip and transport key, in Design and Operate, Cues and the
+   Timeline, the Timeline playing or not, Shift held or not, a live lamp is
+   a press that changes something and a dark one a press that changes
+   nothing (an engaged lamp says what is on, and may do either). */
+void SurfaceSim_Test::aMixerBoardsKeysLightWhatAPressDoes_data()
+{
+    QTest::addColumn<bool>("xtouch");
+    QTest::newRow("X-Touch") << true;
+    QTest::newRow("P1-M") << false;
+}
+
+void SurfaceSim_Test::aMixerBoardsKeysLightWhatAPressDoes()
+{
+    QFETCH(bool, xtouch);
+    const quint32 u = xtouch ? plugXTouch(m_doc, m_stub) : plugP1m(m_doc, m_stub, 3);
+    QVERIFY(u != UINT_MAX);
+    const QString profile = xtouch ? QStringLiteral("Behringer X-Touch") : QStringLiteral("iCON P1-M");
+    SimMidiDevice dev(m_doc, m_stub, xtouch ? kXTouchPort : kP1mPorts.first(), u, profile);
+    deskClear(m_doc);
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    const SurfaceLayout l = SurfaceLayout::forProfile(profile);
+    FakeTimeline tl;
+    tl.show = FakeTimeline::make(m_doc, 2);
+    int marks = 0;
+    Track *selected = nullptr;
+    BoardTransport::TimelineHandler h = tl.handler();
+    h.addMarker = [&marks]() { ++marks; };
+    h.selectTrack = [&selected](Track *t) { selected = t; };
+    h.selectedTrack = [&selected]() { return selected; };
+    /* The playhead, and a marker jump as the Timeline does it: to the next
+       marker after the playhead (none: nothing), back to the one before or
+       the start. A marker at 2 s; the playhead starts between. */
+    tl.show->setMarker(2000, 2000, QStringLiteral("A"));
+    quint32 position = 1000;
+    h.position = [&position]() { return position; };
+    h.seek = [&position](quint32 ms) { position = ms; };
+    h.jumpMarker = [&tl, &position](int d) {
+        const QList<quint32> marks = tl.show->markers().keys();
+        quint32 to = position;
+        if (d > 0)
+        {
+            for (quint32 t : marks)
+                if (t > position)
+                {
+                    to = t;
+                    break;
+                }
+        }
+        else
+        {
+            to = 0;
+            for (quint32 t : marks)
+                if (t < position)
+                    to = t;
+        }
+        if (to != position)
+            tl.jumps << d;
+        position = to;
+    };
+    bt->setTimeline(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });
+    // Strip 1 is a group's master; the others are no one's.
+    QVERIFY(bt->assignStripGroup(u, 0, m_doc->fixtureGroups().first()->id()));
+    ProgrammerController *pc = m_doc->programmer();
+    EncoderBank *enc = m_doc->controlMap()->encoderBank();
+    auto snap = [&]() {
+        QStringList s;
+        s << QString::number(int(bt->mode(u))) << QString::number(bt->bankOffset(u))
+          << QString::number(bt->nudgeOn(u)) << QString::number(bt->clickOn(u)) << QString::number(bt->fineJog(u))
+          << QString::number(bt->showsBeats(u)) << QString::number(tl.plays) << QString::number(tl.stops)
+          << QString::number(tl.jumps.size()) << QString::number(tl.cycle) << QString::number(tl.playing)
+          << QString::number(tl.paused) << QString::number(marks) << QString::number(position)
+          << (selected != nullptr ? selected->name() : QString())
+          << QString::number(pc != nullptr ? pc->programmerSelection().size() : -1)
+          << QString::number(enc != nullptr ? enc->bank() : -1)
+          << QString::number(m_doc->controlMap()->isFlashing(m_doc->fixtureGroups().first()->id()));
+        for (Track *t : tl.show->tracks())
+            s << QStringLiteral("%1%2%3").arg(t->isMute()).arg(t->isSolo()).arg(t->isArmed());
+        return s.join(QLatin1Char(','));
+    };
+    const quint32 shiftCh = l.shiftChannel();
+    bool shiftDown = false;
+    auto configure = [&](bool operate, bool timeline, bool playing, bool shift, bool past) {
+        if (shiftDown)
+            QVERIFY(dev.raw(SimMidiDevice::bytesFor(shiftCh, 0)));
+        shiftDown = false;
+        m_doc->setMode(Doc::Design);
+        QVERIFY(bt->setMode(u, timeline ? BoardTransport::Timeline : BoardTransport::Cues));
+        tl.playing = playing;
+        tl.paused = false;
+        position = past ? 3000 : 1000;      // before the marker (FF has one to go to), or past it (none)
+        if (operate)
+            m_doc->setMode(Doc::Operate);
+        if (shift && shiftCh != 0xFFFFFFFF)
+        {
+            QVERIFY(dev.raw(SimMidiDevice::bytesFor(shiftCh, 127)));
+            shiftDown = true;
+        }
+        bt->refreshAll();
+        settle();
+    };
+    int live = 0, dark = 0;
+    for (int bits = 0; bits < 32; ++bits)
+    {
+        const bool operate = bits & 1, timeline = bits & 2, playing = bits & 4, shift = bits & 8, past = bits & 16;
+        if (playing && !timeline)
+            continue;       // the Timeline plays only in its mode here
+        for (quint32 ch : BoardTransport::lampKeysOf(l))
+        {
+            configure(operate, timeline, playing, shift, past);
+            if (!bt->owns(u, ch))
+                continue;
+            const SurfaceLamps::State lamp = bt->keyLamp(u, ch);
+            if (lamp == SurfaceLamps::Engaged)
+                continue;
+            const QString before = snap();
+            QVERIFY(dev.raw(SimMidiDevice::bytesFor(ch, 127)));
+            const QString held = snap();
+            QVERIFY(dev.raw(SimMidiDevice::bytesFor(ch, 0)));
+            settle();
+            const bool acted = held != before || snap() != before;
+            const int i = l.indexOf(ch);
+            QVERIFY2(acted == (lamp == SurfaceLamps::Live),
+                     qPrintable(QStringLiteral("%1 %2 (%3, %4%5%6): lamp %7, a press %8")
+                                    .arg(l.shortName(), i >= 0 ? l.controls().at(i).face : QString::number(ch))
+                                    .arg(QLatin1String(operate ? "Operate" : "Design"),
+                                         QLatin1String(timeline ? ", Timeline" : ", Cues"),
+                                         QLatin1String(playing ? ", playing" : ""),
+                                         QLatin1String(shift ? (past ? ", Shift held, past the marker" : ", Shift held")
+                                                             : (past ? ", past the marker" : "")))
+                                    .arg(SurfaceLamps::stateName(lamp), QLatin1String(acted ? "acted" : "did nothing"))));
+            (lamp == SurfaceLamps::Live ? live : dark)++;
+        }
+    }
+    configure(false, false, false, false, false);
+    QVERIFY(live > 5);
+    QVERIFY(dark > 5);
+}
+
+/* The X-Touch's lamps by the rule: the mode's key engaged (its blink: the
+   Mackie LEDs are on / off, velocity 1 the board's own flash), the other
+   live (on); dark in Operate until SHIFT is held; a strip with a group
+   lit; the Timeline's keys live; a refresh with nothing new sends nothing,
+   a replug's resend sends them all. */
+void SurfaceSim_Test::theXTouchsKeysAreLitByWhatTheyDo()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    const SurfaceLayout l = SurfaceLayout::forProfile(QStringLiteral("Behringer X-Touch"));
+    FakeTimeline tl;
+    tl.show = FakeTimeline::make(m_doc, 2);
+    tl.show->setMarker(2000, 2000, QStringLiteral("A"));
+    quint32 position = 1000;
+    BoardTransport::TimelineHandler h = tl.handler();
+    h.position = [&position]() { return position; };
+    bt->setTimeline(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });
+    const quint32 midiKey = 128 + kXtMidi, inputsKey = 128 + kXtInputs;
+    const quint32 sel1 = l.strips().sel.at(0), sel2 = l.strips().sel.at(1), mute1 = l.strips().mute.at(0);
+    bt->resend(u);
+    QCOMPARE(xt.lamp(midiKey), 1);          // Cues: engaged, the board's blink
+    QCOMPARE(xt.lamp(inputsKey), 127);      // a press switches: live, on
+    QVERIFY(xt.lamp(sel1) <= 0);            // no group's master: dark
+    QVERIFY(bt->assignStripGroup(u, 0, m_doc->fixtureGroups().first()->id()));
+    settle();
+    QCOMPARE(xt.lamp(sel1), 127);
+    QCOMPARE(xt.lamp(mute1), 127);
+    QVERIFY(xt.lamp(sel2) <= 0);
+    // Operate: one key does not switch the mode: dark until SHIFT is held.
+    m_doc->setMode(Doc::Operate);
+    settle();
     QCOMPARE(xt.lamp(inputsKey), 0);
+    QVERIFY(xt.noteOn(1, kXtShift, 127));
+    QCOMPARE(xt.lamp(inputsKey), 127);
+    QVERIFY(xt.noteOn(1, kXtShift, 0));
+    QCOMPARE(xt.lamp(inputsKey), 0);
+    m_doc->setMode(Doc::Design);
+    settle();
+    // The Timeline: its keys are this board's now.
+    QVERIFY(xtKey(xt, kXtInputs));
+    settle();
+    QCOMPARE(xt.lamp(inputsKey), 1);
+    QCOMPARE(xt.lamp(midiKey), 127);
+    QCOMPARE(xt.lamp(quint32(128 + kXtPlay)), 127);
+    QCOMPARE(xt.lamp(quint32(128 + kXtNudge)), 127);
+    QVERIFY(xtKey(xt, kXtNudge));
+    settle();
+    QCOMPARE(xt.lamp(quint32(128 + kXtNudge)), 1);
+    QVERIFY(xtKey(xt, kXtNudge));       // NUDGE off: REW / FF go to the markers
+    settle();
+    // FF (the bench): lit while a marker is ahead of the playhead, dark past the last; REW past the start.
+    const quint32 ff = 128 + kXtFf, rew = l.transportKey(QStringLiteral("rewind"));
+    bt->refreshAll();
+    QCOMPARE(xt.lamp(ff), 127);
+    QCOMPARE(xt.lamp(rew), 127);
+    position = 3000;
+    bt->refreshAll();
+    QCOMPARE(xt.lamp(ff), 0);
+    QCOMPARE(xt.lamp(rew), 127);
+    position = 0;
+    bt->refreshAll();
+    QCOMPARE(xt.lamp(ff), 127);
+    QCOMPARE(xt.lamp(rew), 0);
+    // Nothing new: nothing sent. A replug's resend: everything.
+    const int before = bt->lampMessages();
+    bt->refreshAll();
+    settle();
+    QCOMPARE(bt->lampMessages(), before);
+    bt->resend(u);
+    settle();
+    QVERIFY(bt->lampMessages() - before >= 10);
 }
 
 void SurfaceSim_Test::theXTouchsTimelineTransportIsADawsAndCounts()
@@ -4220,7 +4593,7 @@ void SurfaceSim_Test::theXTouchsTimelineTransportIsADawsAndCounts()
     QVERIFY(xtKey(xt, kXtCycle));
     settle();
     QVERIFY(tl.cycle);
-    QCOMPARE(xt.lamp(quint32(128 + kXtCycle)), 127);
+    QCOMPARE(xt.lamp(quint32(128 + kXtCycle)), 1)   /* on: engaged */;
     QVERIFY(xtKey(xt, kXtMarker));
     QCOMPARE(marks, 1);
     /* Running in Operate, CYCLE alone would loop the show A-B under the
@@ -4262,7 +4635,7 @@ void SurfaceSim_Test::theXTouchsTimelineTransportIsADawsAndCounts()
     QVERIFY(xtKey(xt, kXtNudge));
     settle();
     QVERIFY(bt->nudgeOn(u));
-    QCOMPARE(xt.lamp(quint32(128 + kXtNudge)), 127);
+    QCOMPARE(xt.lamp(quint32(128 + kXtNudge)), 1);
     QVERIFY(xtKey(xt, kXtFf));
     QCOMPARE(seeks, QList<quint32>({ 1500u }));
     QVERIFY(tl.jumps.isEmpty());
@@ -4351,7 +4724,7 @@ void SurfaceSim_Test::theXTouchsJogMovesThePlayhead()
     // SCRUB lit: a frame a click, however fast.
     QVERIFY(xtKey(xt, scrubNote));
     QVERIFY(bt->fineJog(u));
-    QCOMPARE(xt.lamp(quint32(128 + scrubNote)), 127);
+    QCOMPARE(xt.lamp(quint32(128 + scrubNote)), 1);
     now += 10;
     QVERIFY(xt.cc(1, jogCc, 1));
     QCOMPARE(position, 2133u);
@@ -4574,7 +4947,7 @@ void SurfaceSim_Test::theXTouchComesBackByItselfAfterAReplug()
     QVERIFY(bt->assignStripGroup(u, 0, g->id()));
     bt->resend(u);
     const quint32 midiKey = 128 + kXtMidi;
-    QCOMPARE(xt.lamp(midiKey), 127);
+    QCOMPARE(xt.lamp(midiKey), 1);
     QVERIFY(iom->inputPatch(u) != nullptr && iom->inputPatch(u)->plugin() != nullptr);
     const QString chip = bt->chipText(u);
 
@@ -4588,12 +4961,12 @@ void SurfaceSim_Test::theXTouchComesBackByItselfAfterAReplug()
     QCOMPARE(bt->chipText(u), chip);
     QVERIFY(bt->isBoard(u));
     // Every light and display sent again: the mode key, the assignment display, strip 1's scribble.
-    QTRY_COMPARE(xt.lamp(midiKey), 127);
+    QTRY_COMPARE(xt.lamp(midiKey), 1);
     QTRY_COMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('C'))));
     /* A real board's port is up before its firmware listens: what was sent in
        that first moment can be lost. Sent again once it has had time to start. */
     xt.forgetLamps();
-    QTRY_COMPARE_WITH_TIMEOUT(xt.lamp(midiKey), 127, 4000);
+    QTRY_COMPARE_WITH_TIMEOUT(xt.lamp(midiKey), 1, 4000);
     QTRY_COMPARE_WITH_TIMEOUT(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('C'))), 4000);
     // And it is heard: the INPUTS key... a key press reaches the board's transport again.
     m_doc->setMode(Doc::Design);
@@ -4818,7 +5191,7 @@ void SurfaceSim_Test::theXTouchsTwoPortsComeBackInAnyOrder()
     QVERIFY(bt->assignStripGroup(uInt, 0, g->id()));
     bt->resend(uInt);
     const quint32 midiKey = 128 + kXtMidi;
-    QCOMPARE(xt.lamp(midiKey), 127);
+    QCOMPARE(xt.lamp(midiKey), 1);
 
     // The cable: both ports go.
     if (oneAtATime)
@@ -4855,7 +5228,7 @@ void SurfaceSim_Test::theXTouchsTwoPortsComeBackInAnyOrder()
     QCOMPARE(int(iom->inputPatch(uInt)->inputName() == intPort), 1);
     QCOMPARE(int(iom->inputPatch(uExt)->inputName() == extPort), 1);
     QCOMPARE(iom->universesCount(), quint32(7));            // no extra universe made by the replug
-    QTRY_COMPARE(xt.lamp(midiKey), 127);
+    QTRY_COMPARE(xt.lamp(midiKey), 1);
     // Heard: MUTE 1 flashes the strip's group.
     QVERIFY(xt.noteOn(1, 16, 127));
     QVERIFY2(m_doc->controlMap()->isFlashing(g->id()), "the board is not heard after the replug");
@@ -4909,7 +5282,7 @@ void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode()
         QVERIFY(bt->assignStripGroup(u, 0, gid));
         QVERIFY(xt.noteOn(1, mute1, 127));
         QVERIFY(cm->isFlashing(gid));
-        QCOMPARE(xt.lamp(quint32(128 + mute1)), 127);
+        QCOMPARE(xt.lamp(quint32(128 + mute1)), 1)   /* held: engaged */;
         QVERIFY(xt.noteOn(1, sel2, 127));
         QVERIFY(xt.cc(1, vpot2, 1));
         QCOMPARE(bt->assigningStrip(u), 1);
@@ -4920,7 +5293,7 @@ void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode()
     if (!timeline)
     {
         QVERIFY2(!cm->isFlashing(gid), "the flash outlived the emergency stop");
-        QTRY_COMPARE(xt.lamp(quint32(128 + mute1)), 0);     // the lamp follows the map, not the key
+        QTRY_COMPARE(xt.lamp(quint32(128 + mute1)), 127);   // the lamp follows the map, not the key: live again
         QVERIFY(xt.noteOn(1, mute1, 0));
         QVERIFY(xt.noteOn(1, sel2, 0));
         QVERIFY(!cm->isFlashing(gid));
@@ -5184,7 +5557,7 @@ void SurfaceSim_Test::theP1msOwnKeysSayWhyAndAreRelit()
     settle();
     bool relit = false;
     for (const SimMidiDevice::Out &o : p1m.takeOutput())
-        relit = relit || (o.channel == 128 + 16 && o.value == 255);
+        relit = relit || (o.channel == 128 + 16 && o.value == 2);     // muted: engaged, the Mackie blink
     QVERIFY2(relit, "MUTE 1 was not lit again after the board was given back");
     bt->clearTimeline();
 }
@@ -5216,7 +5589,7 @@ void SurfaceSim_Test::theP1mLoopKeyCyclesTheTimeline()
     bool lit = false;
     for (const SimMidiDevice::Out &o : p1m.takeOutput())
         if (o.channel == loop)
-            lit = o.value == 255;
+            lit = o.value == 2;         // on: engaged, the Mackie blink
     QVERIFY2(lit, "LOOP was not lit with the cycle on");
     QVERIFY(p1m.tap(QStringLiteral("Loop")));
     settle();
@@ -5224,8 +5597,8 @@ void SurfaceSim_Test::theP1mLoopKeyCyclesTheTimeline()
     bool dark = false;
     for (const SimMidiDevice::Out &o : p1m.takeOutput())
         if (o.channel == loop)
-            dark = o.value == 0;
-    QVERIFY2(dark, "LOOP stayed lit with the cycle off");
+            dark = o.value == 255;      // off: live (on), a press turns it on
+    QVERIFY2(dark, "LOOP stayed engaged with the cycle off");
     // The screen's toggle (C, the button): the lamp follows on a refresh.
     QVERIFY(bt->toggleTimelineCycle());
     settle();
@@ -5233,7 +5606,7 @@ void SurfaceSim_Test::theP1mLoopKeyCyclesTheTimeline()
     lit = false;
     for (const SimMidiDevice::Out &o : p1m.takeOutput())
         if (o.channel == loop)
-            lit = o.value == 255;
+            lit = o.value == 2;
     QVERIFY(lit);
     bt->clearTimeline();
 }

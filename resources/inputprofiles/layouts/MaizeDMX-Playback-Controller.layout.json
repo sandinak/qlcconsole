@@ -1,6 +1,7 @@
 {
   "format": 1,
   "profile": "MaizeDMX Playback Controller",
+  "lampLevels": {"led": {"live": 15, "engaged": 127, "dims": true}},
   "name": "MaizeDMX Playback Controller",
   "short": "MaizeDMX",
   "ratings": {"order": 7, "cells": {
