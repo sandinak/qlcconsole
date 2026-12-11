@@ -97,6 +97,7 @@ private slots:
     void aClickOnTheRulerSeeksAPlayingShow();
     /** In Operate (or locked) a click alone never jumps a running show; ⌥ + click does. */
     void aClickInOperateDoesNotJumpARunningShow();
+    void theEmptyTimelineNamesTheShowMenu();
     void aShowCannotGoOnATimelineAndSaysWhy();
     void aDropBelowTheLastTrackMakesANewTrack();
     void theClickSoundsForABoardsClickAndTheSetting();

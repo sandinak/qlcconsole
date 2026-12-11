@@ -1194,9 +1194,12 @@ void ShowManager::updateShowsCombo()
     if (m_showsCombo->count() == 0)
     {
         m_showview->resetView();
-        m_showview->setEmptyMessage(tr("No show yet.\n\nClick the “New Show” button "
-            "(top-left) to create one, then drop scenes, chasers or collections "
-            "onto its tracks -- or drop a song here to start a show with it."));
+        // Named as on screen: the Show button's menu (there is no "New Show" button).
+        m_showview->setEmptyMessage(tr("No show yet.\n\nChoose %1 ▸ %2 (top-left) to create one, "
+            "then drop scenes, chasers or collections onto its tracks -- or drop a song "
+            "here to start a show with it.")
+            .arg(m_showButton != NULL ? m_showButton->text() : tr("Show"),
+                 m_addShowAction != NULL ? m_addShowAction->text().remove(QLatin1Char('&')) : tr("New show")));
         m_show = NULL;
         m_currentScene = NULL;
         m_currentTrack = NULL;
