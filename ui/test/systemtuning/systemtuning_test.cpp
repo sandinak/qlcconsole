@@ -19,6 +19,7 @@
 #include <sys/resource.h>
 #endif
 #include <cerrno>
+#include <memory>
 #include <QtTest>
 #include <QComboBox>
 #include <QClipboard>
@@ -1113,6 +1114,26 @@ void SystemTuning_Test::hostLookRunsOffTheUiThread()
     QVERIFY(hasStatus(SystemTuning::statusKey()) == false);
     settleLooks();
     QVERIFY(hasStatus(SystemTuning::statusKey()) == false);
+}
+
+void SystemTuning_Test::aLookNeverOutlivesItsOwner()
+{
+    /* The gather may capture what its owner's owner holds (a test's
+       stack): gone with the SystemTuning, it must not be called after */
+    auto finished = std::make_shared<QAtomicInt>(0);
+    {
+        SystemTuning tuning(m_doc);
+        tuning.setHold([](bool, bool) {});
+        tuning.setProbe([]() { return macProbe(); });
+        tuning.setHostGather([finished](SystemTuning::Probe *p, bool deep) {
+            QThread::msleep(300);
+            p->deepLooked = deep;
+            finished->storeRelaxed(1);
+        });
+        tuning.recheckNow();
+    }
+    QCOMPARE(finished->loadRelaxed(), 1);
+    settleLooks();
 }
 
 void SystemTuning_Test::aLightLookKeepsTheDeepAnswers()
