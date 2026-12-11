@@ -474,6 +474,11 @@ void HeldPropsUi_Test::rightClickPutsAPersonOffStage()
             row = *it;
     QVERIFY(row != nullptr);
     QVERIFY(row->font(0).italic());
+    // Bench R7.1: grey too, and its tooltip says why and what to do.
+    QCOMPARE(row->foreground(0).color(), QColor(140, 140, 146));
+    QVERIFY2(row->toolTip(0).startsWith("Announcer: not on stage in ")
+             && row->toolTip(0).contains("Witch solo")
+             && row->toolTip(0).endsWith("Right-click for Back on Stage."), qPrintable(row->toolTip(0)));
     {
         QMenu menu;
         targetMenu(plot.gv, announcer->id(), &menu);
@@ -493,6 +498,55 @@ void HeldPropsUi_Test::rightClickPutsAPersonOffStage()
     QVERIFY(props->targetOnStage(announcer, solo));
     QVERIFY(!announcer->isBlockedIn(solo));
     BlockingView::of(&doc)->setPick(BlockingView::followCue());
+}
+
+/* Bench R7.3 (build 6432): the plot follows the Show Tree's cue in edit
+   only with Blocking on "Cue in Edit"; then a cue whose blocking puts the
+   announcer off stage hides him, a cue after it with none of its own tracks
+   that blocking (still hidden), and only a cue that resolves to Default (a
+   cue before, or one set to Default) shows him. Pinned to Default, he shows
+   on every cue. */
+void HeldPropsUi_Test::benchTheCueInEditTakesAnOffStageTargetOffThePlot()
+{
+    Doc doc(this);
+    MonitorProperties *props = doc.monitorProperties();
+    StageTarget *announcer = add(props, StageTarget::Kind::Person, 2.0f, 3.0f, "Announcer");
+    StageTarget *witch = add(props, StageTarget::Kind::Person, 6.0f, 3.0f, "Witch");
+    const quint32 post = props->addBlockingSet("Post Announcer");
+    props->setTargetHold(announcer, post, int(StageTarget::Hold::OffStage));
+    ShowTreeController *st = doc.showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "Main", ShowTree::ListMode::Tracking);
+    const quint32 pre = st->addCue(listId, -1, "Preshow");
+    const quint32 solo = st->addCue(listId, 0, "Solo Start");
+    const quint32 after = st->addCue(listId, 1, "Solo End");
+    const quint32 back = st->addCue(listId, 2, "Music Start");
+    QVERIFY(st->setCuesBlocking({ solo }, post));
+    QVERIFY(st->setCuesBlocking({ back }, 0));
+    QCOMPARE(st->cueBlocking(after), post);                     // tracks
+
+    Plot plot(&doc);
+    auto shown = [&](StageTarget *t) {
+        QApplication::processEvents();
+        return plot.gv->m_targetItems.value(t->id()) != nullptr && plot.gv->m_targetItems.value(t->id())->isVisible();
+    };
+    BlockingView *bv = BlockingView::of(&doc);
+    bv->setPick(BlockingView::followCue());
+    st->pickCue(pre);
+    QVERIFY(shown(announcer));
+    st->pickCue(solo);
+    QCOMPARE(bv->blocking(), post);
+    QVERIFY2(!shown(announcer), "off stage in the cue's blocking, still drawn");
+    QVERIFY(shown(witch));
+    st->pickCue(after);
+    QVERIFY2(!shown(announcer), "a cue tracking the blocking brought him back");
+    st->pickCue(back);
+    QVERIFY(shown(announcer));
+
+    // Pinned to Default (as R7.2 leaves it): the cue does not change it.
+    bv->setPick(0);
+    st->pickCue(solo);
+    QVERIFY(shown(announcer));
+    bv->setPick(BlockingView::followCue());
 }
 
 void HeldPropsUi_Test::defaultMenuReachesABlocking()

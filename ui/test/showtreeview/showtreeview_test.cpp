@@ -1577,6 +1577,79 @@ void ShowTreeView_Test::anEffectRowSaysOneOffAndHowItRuns()
     QCOMPARE(m_doc->palette(pid)->effectParamValues().value("__runs"), 0.0);
 }
 
+/* Bench R9.2 / R8.1 (build 6432), R9.2 UNCONFIRMED there: the effect row's
+   ⋯ on the cue page is where "Fade In / Out" is, offering "With the Cue's
+   Fades", "At Once" and "Own Times…" (the current one ticked), beside
+   "Runs: …". At Once is kept, and back again. */
+void ShowTreeView_Test::benchTheEffectRowsMoreMenuOffersFadeInOut()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::NonTracking);
+    const quint32 c1 = st->addCue(list, -1, "Third Ahhs");
+    Target t;
+    t.groups << towers->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    const quint32 pid = st->createInlinePalette(QLCPalette::Effect, QVariantList(), "Breathe · Third Ahhs Towers");
+    QVERIFY(pid != QLCPalette::invalidId());
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.dropPalettes(c1, l1, { pid }));
+    const QString key = st->keyForPalette(pid);
+
+    struct Seen { QString runs; QString fades; QStringList items; QStringList ticked; };
+    auto openMore = [&](const QString &pick) {
+        Seen seen;
+        QTimer driver;
+        driver.setInterval(20);
+        bool done = false;
+        connect(&driver, &QTimer::timeout, this, [&]() {
+            QMenu *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (menu == nullptr)
+                return;
+            driver.stop();
+            if (QMenu *runs = menu->findChild<QMenu *>("effectRunsMenu"))
+                seen.runs = runs->title();
+            QAction *chosen = nullptr;
+            if (QMenu *fades = menu->findChild<QMenu *>("stEffectFades"))
+            {
+                seen.fades = fades->title();
+                for (QAction *a : fades->actions())
+                {
+                    seen.items << a->text();
+                    if (a->isChecked())
+                        seen.ticked << a->text();
+                    if (a->text() == pick)
+                        chosen = a;
+                }
+            }
+            menu->close();
+            if (chosen != nullptr)
+                chosen->trigger();
+            done = true;
+        });
+        driver.start();
+        view.selectNode(l1, c1);
+        QToolButton *more = view.findChild<QToolButton *>(QStringLiteral("stMore:%1").arg(key));
+        if (more != nullptr)
+            more->click();
+        for (int i = 0; i < 200 && !done; ++i)
+            QTest::qWait(10);
+        return seen;
+    };
+    Seen s = openMore(QString());
+    QVERIFY2(s.runs.startsWith("Runs: "), qPrintable(s.runs));
+    QCOMPARE(s.fades, QString("Fade In / Out"));
+    QCOMPARE(s.items, QStringList() << QString("With the Cue's Fades") << QString("At Once")
+                                    << QString::fromUtf8("Own Times\u2026"));
+    QCOMPARE(s.ticked, QStringList() << QString("With the Cue's Fades"));
+    openMore("At Once");
+    s = openMore(QString());
+    QCOMPARE(s.ticked, QStringList() << QString("At Once"));
+    openMore("With the Cue's Fades");
+    s = openMore(QString());
+    QCOMPARE(s.ticked, QStringList() << QString("With the Cue's Fades"));
+}
+
 /* The Runs info row of an effect is clickable: it offers Loop / Once / N
    times, and choosing Once sets it (one undo step). */
 void ShowTreeView_Test::theRunsRowOffersLoopOnceNTimes()

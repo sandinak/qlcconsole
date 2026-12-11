@@ -5457,6 +5457,41 @@ void ConnectionsTree_Test::aShowWithAnAbsentInterfaceSavesAsItLoaded()
    for a universe applies nothing -- no broadcast by default -- until Send
    To says where: an IP, or Broadcast picked from its list. The pick stays on
    screen meanwhile, and stays after a patch the rig network holds. */
+/* Bench R4.9 (build 6432), UNCONFIRMED there: in the pane, typing a node's
+   IP into Send To with "Universe on the Node:" empty shows the grey hint
+   "0:0:0 (first free on that node)" and applies nothing while typing; the
+   edit goes in when the field is left (Return / Tab / a click away). */
+void ConnectionsTree_Test::benchSendToAppliesWhenLeftAndHintsTheFirstFreePort()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "10.254.1.1";
+    officeMac();                            // this Mac reaches the node's network
+    auto reset = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    clickUniverse(tree, 1);
+    ConnectionEditor *pane = tree.m_connPane;
+    pickProtocol(*pane, "ArtNet");
+    QApplication::processEvents();
+    QCOMPARE(iom->universe(1)->outputPatchesCount(), 0);
+    pane->m_targetPort->clear();
+    pane->m_targetIP->clear();
+    QTest::keyClicks(pane->m_targetIP, "10.254.1.99");
+    QApplication::processEvents();
+    QCOMPARE(pane->m_targetIP->text(), QString("10.254.1.99"));
+    QCOMPARE(pane->m_targetPort->placeholderText(), QString("0:0:0 (first free on that node)"));
+    QCOMPARE(iom->universe(1)->outputPatchesCount(), 0);       // typed: nothing applied yet
+    emit pane->m_targetIP->editingFinished();                   // left the field
+    QApplication::processEvents();
+    QCOMPARE(iom->universe(1)->outputPatchesCount(), 1);
+    QCOMPARE(iom->universe(1)->outputPatch(0)->getPluginParameters().value("outputIP").toString(),
+             QString("10.254.1.99"));
+    QCOMPARE(iom->universe(1)->outputPatch(0)->getPluginParameters().value("outputUni").toUInt(), 0u);
+}
+
 void ConnectionsTree_Test::pickingArtNetAppliesNothingUntilSendToSays()
 {
     IOPluginStub *stub = fourPortNode(m_doc);

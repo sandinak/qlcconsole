@@ -4474,6 +4474,8 @@ void ControlMap_Test::subGoSaysWhyItDidNothing()
     QCOMPARE(blocked.count(), 1);
     const QString first = blocked.last().at(0).toString();
     QVERIFY2(first.startsWith("Sub GO: ") && first.contains("isn't playing"), qPrintable(first));
+    // Bench R1.3 (build 6432): nothing before "Sub GO:", the run's reason, a full stop.
+    QVERIFY2(QRegularExpression("^Sub GO: .+ isn't playing\\.$").match(first).hasMatch(), qPrintable(first));
 
     // Playing a cue with no sub-cues: said, naming the cue.
     cm->setBinding({ 0, kNote, ControlMap::cueList(listId), ControlMap::Toggle });
@@ -4912,6 +4914,9 @@ void ControlMap_Test::subGoSubCuesWinOverHits()
     QCOMPARE(blocked.count(), before + 1);
     const QString line = blocked.last().at(0).toString();
     QVERIFY2(line.startsWith("Sub GO: ") && line.contains("no sub-cues and no hits"), qPrintable(line));
+    // Bench R1.4 / R10.9: word for word.
+    QVERIFY2(QRegularExpression("^Sub GO: cue \\S+ has no sub-cues and no hits on Sub GO\\.$").match(line).hasMatch(),
+             qPrintable(line));
     chaser->stop(FunctionParent::master());
     tick(3);
     m_doc->setMode(Doc::Design);

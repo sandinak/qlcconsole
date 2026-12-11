@@ -1859,6 +1859,52 @@ void FixtureManager_Test::theUsedColumnTooltipListsByKind()
     QCOMPARE(scenes, 12);
 }
 
+/* Bench R6.2 / R6.3 (build 6432), word for word: the Used tooltip's first
+   line, an unused group's tooltip, and the window's title and heading. */
+void FixtureManager_Test::benchTheUsedTooltipAndWindowSayTheirWords()
+{
+    const QList<quint32> fids = addDimmers(m_doc, 2, 1, "Dim");
+    FixtureGroup *g = addGroup(m_doc, "Front", "Movers", fids);
+    FixtureGroup *idle = addGroup(m_doc, "Idle", "Movers", addDimmers(m_doc, 1, 1, "Spare"));
+    sceneOnGroup(m_doc, QString("Scene A"), g->id());
+    sceneOnGroup(m_doc, QString("Scene B"), g->id());
+
+    FixtureManager mgr(nullptr, m_doc);
+    mgr.resize(1000, 700);
+    mgr.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&mgr));
+    const int col = mgr.m_fixtures_tree->usesColumn();
+    QTreeWidgetItem *row = groupRow(mgr, g->id());
+    QVERIFY(row != nullptr);
+    QCOMPARE(row->text(col), QString("2"));
+    QVERIFY2(row->toolTip(col).startsWith("Used in 2 place(s)\nScenes (2)"), qPrintable(row->toolTip(col)));
+    QTreeWidgetItem *idleRow = groupRow(mgr, idle->id());
+    QVERIFY(idleRow != nullptr);
+    QCOMPARE(idleRow->toolTip(col), QString("Not used anywhere in the show"));
+
+    QString title, heading;
+    auto grab = [&]() {
+        QWidget *modal = QApplication::activeModalWidget();
+        if (modal == nullptr)
+            return;
+        title = modal->windowTitle();
+        for (QLabel *l : modal->findChildren<QLabel *>())
+            if (heading.isEmpty() && !l->text().isEmpty())
+                heading = l->text();
+        modal->close();
+    };
+    QTimer::singleShot(0, grab);
+    emit mgr.m_fixtures_tree->itemDoubleClicked(row, col);
+    QCOMPARE(title, QString("Where Front is used"));
+    QCOMPARE(heading, QString("Used in 2 place(s):"));
+    title.clear();
+    heading.clear();
+    QTimer::singleShot(0, grab);
+    emit mgr.m_fixtures_tree->itemDoubleClicked(idleRow, col);
+    QCOMPARE(title, QString("Where Idle is used"));
+    QCOMPARE(heading, QString("Not used anywhere in the show."));
+}
+
 void FixtureManager_Test::theUsedColumnFollowsADeletedScene()
 {
     const QList<quint32> fids = addDimmers(m_doc, 2, 1, "Dim");

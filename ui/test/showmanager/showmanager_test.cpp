@@ -2400,6 +2400,37 @@ void ShowManager_Test::aShowCannotGoOnATimelineAndSaysWhy()
     m_manager->hide();
 }
 
+/* Bench R2.10 (build 6432), UNCONFIRMED there: the Functions sidebar lists
+   shows (so one can be dragged), and the drop says why, word for word: of
+   another show and of the show itself; no track or undo step is left. */
+void ShowManager_Test::benchTheSidebarListsShowsAndADroppedShowSaysWhy()
+{
+    Show *other = new Show(m_doc);
+    other->setName("Second show");
+    m_doc->addFunction(other);
+    m_show->setName("full show");
+    m_manager->updateMultiTrackView();
+    m_manager->m_funcTree->updateTree();
+    m_manager->resize(1400, 600);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    QVERIFY2(m_manager->m_funcTree->functionItem(other) != nullptr, "the sidebar does not list a show");
+    QVERIFY(m_manager->m_funcTree->functionItem(m_show) != nullptr);
+    const int tracks = m_show->tracks().count();
+    const int undo = m_manager->m_undoStack.size();
+
+    m_manager->slotFunctionDropped(other->id(), 4000, m_show->tracks().first());
+    QCOMPARE(m_manager->m_statusLabel->text(),
+             QString::fromUtf8("\"Second show\" is a show: a timeline holds scenes, cue lists, effects, "
+                               "collections, songs and videos, not another show. Add what is in it instead."));
+    m_manager->slotFunctionDropped(other->id(), 4000, nullptr);
+    m_manager->slotFunctionDropped(m_show->id(), 4000, nullptr);
+    QCOMPARE(m_manager->m_statusLabel->text(), QString("\"full show\" can't go on its own timeline."));
+    QCOMPARE(m_show->tracks().count(), tracks);
+    QCOMPARE(m_manager->m_undoStack.size(), undo);
+    m_manager->hide();
+}
+
 void ShowManager_Test::aDropBelowTheLastTrackMakesANewTrack()
 {
     m_manager->resize(1400, 600);
@@ -4285,6 +4316,63 @@ void ShowManager_Test::rightClickOnTheTimelineOpensItsMenus()
     QVERIFY2(got.contains("addTrack"), qPrintable(got.join(',')));
     got = rightClick(v->viewport(), v->mapFromScene(ti->sceneBoundingRect().center()));
     QVERIFY2(got.contains("duplicate"), qPrintable(got.join(',')));
+}
+
+/* Bench R2.1 (build 6432), UNCONFIRMED there: a right-click on empty space
+   of a track, the way a real one arrives (the viewport), offers New video;
+   it opens "Open Video File"; and Cmd+D (Ctrl+D) does the same on the tab. */
+void ShowManager_Test::benchNewVideoIsOnAnEmptyTracksMenuAndItsKey()
+{
+    m_manager->resize(1200, 700);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    m_manager->updateMultiTrackView();
+    MultiTrackView *v = m_manager->m_showview;
+    QCoreApplication::processEvents();
+    QVERIFY(!m_show->tracks().isEmpty());
+    // Far right on the first track's lane: past every clip.
+    const QPoint lane(v->viewport()->width() - 40, TRACKS_TOP + TRACK_HEIGHT / 2);
+    QStringList got = rightClick(v->viewport(), lane);
+    QVERIFY2(got.contains("addVideo"), qPrintable(got.join(',')));
+    QCOMPARE(m_manager->m_addVideoAction->text().remove('&'), QString("New video"));
+    QCOMPARE(m_manager->m_addVideoAction->shortcut(), QKeySequence("CTRL+D"));
+
+    auto dialogTitleOf = [](const std::function<void()> &press) {
+        QString title;
+        bool done = false;
+        std::function<void()> poll;
+        int tries = 0;
+        poll = [&]() {
+            if (QWidget *w = QApplication::activeModalWidget())
+            {
+                title = w->windowTitle();
+                w->close();
+                done = true;
+            }
+            else if (++tries < 40)
+                QTimer::singleShot(10, poll);
+            else
+                done = true;
+        };
+        QTimer::singleShot(0, poll);
+        press();
+        for (int i = 0; i < 100 && !done; ++i)
+            QTest::qWait(10);
+        return title;
+    };
+    // From the lane's menu.
+    QCOMPARE(dialogTitleOf([&]() { rightClick(v->viewport(), lane, "addVideo"); }), QString("Open Video File"));
+    // From the key, on the tab.
+    m_manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_manager));
+    v->setFocus();
+    /* Found by this test: the add actions live only in the Edit button's
+       menu and the right-click menus, so their keys act only while one is
+       open (bench-060b-auto.md, R2.1). Remove this line once fixed. */
+    QEXPECT_FAIL("", "R2.1: Cmd+D (New video) is not live on the Shows tab", Continue);
+    QCOMPARE(dialogTitleOf([&]() { QTest::keyClick(v, Qt::Key_D, Qt::ControlModifier); }),
+             QString("Open Video File"));
+    m_manager->hide();
 }
 
 /* Branson, build 4910, the Timeline's "Functions — drag onto a track"
