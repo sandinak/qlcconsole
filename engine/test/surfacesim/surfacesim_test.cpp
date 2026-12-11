@@ -4282,8 +4282,7 @@ void SurfaceSim_Test::everyBoardsKeysFollowTheLampRule()
     QTRY_COMPARE(dev.lamp(none), 0);
 
     // The property, on every lamp key of the board: lit (live or engaged) == a press acts.
-    m_doc->showControl()->setGoGuardMs(0);
-    m_doc->showControl()->setRunHandler([](const ShowControl::Request &, ShowControl::Route) { return true; });
+    m_doc->showControl()->setGoGuardMs(0);      // the real run path: a refused GO or Sub GO fires nothing
     int checked = 0;
     for (const SurfaceLayout::Control &c : layout.controls())
     {
