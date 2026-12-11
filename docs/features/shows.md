@@ -265,7 +265,7 @@ screen, so a 5-minute song stays smooth.
   earliest one is followed. If the cue is removed from the timeline, the
   marker stays at the time it had, is unbound, and the status line says so.
   Saved with the show (older versions of the program ignore it); one ⌘Z step.
-- **Click to seek** — click the ruler or an empty part of a track while the show plays: the playhead jumps there and it plays on (stopped, it only moves the playhead).
+- **Click to seek** — click the ruler or an empty part of a track while the show plays: the playhead jumps there and it plays on (stopped, it only moves the playhead). In **Operate**, or with the show locked, a click alone never moves a running show (a stray click must not jump a live show): hold **⌥** (Alt) and click to jump; a click alone leaves it playing where it was, and the status line says so.
 - **Go to a marker** — right-click a marker ▸ **Go to Marker**, or press
   **⌥←** / **⌥→** (Alt+Left / Alt+Right) while the timeline has the focus
   for the previous / next one. Pressed just after a marker (under half a

@@ -92,6 +92,8 @@ public:
      *  where it is, the seek asked for is dropped and none is sent, even
      *  when the source finishes loading meanwhile; the picture stays. */
     void hold();
+    /** Held by hold() (not by following): the fallback stays off. */
+    bool heldOutside() const { return m_heldOutside; }
 
     /** The quiet line shown when there is no picture ("No video under the
      *  playhead") */
@@ -163,6 +165,8 @@ private:
     void followedFrameHere(QVideoSink *sink, const QVideoFrame &frame);
     void startCreeping();
     void stopCreeping();
+    /** hold() without marking it an outside hold (following, or its frames back). */
+    void holdHere();
     void clearPicture();
     /** Hand @p frame to the worker (one at a time; the latest waits) */
     void convert(const QVideoFrame &frame, bool own);
@@ -187,6 +191,7 @@ private:
     bool m_creepStopped = false;   //!< a creep reached m_seekTo (late frames may follow)
     bool m_creepCorrected = false; //!< ... and one past it was sought back
     bool m_held = false;        //!< hold(): no seek, no creep till asked again
+    bool m_heldOutside = false; //!< hold() from outside: no fallback decode either
     qint64 m_ownPos = -1;       //!< the time of the last frame decoded here
 
     QPointer<QVideoSink> m_followed;

@@ -10,6 +10,7 @@
 */
 
 #include <QtTest>
+#include <QScopeGuard>
 #include <functional>
 
 #include "../../../engine/test/common/stdprelude.h"
@@ -2302,6 +2303,64 @@ void ShowManager_Test::aClickOnTheRulerSeeksAPlayingShow()
     m_manager->hide();
 }
 
+/* Review 060a (1): in Operate, or with the show locked, a stray click on
+   the ruler never jumps a running show; ⌥ and the click does, and the footer
+   says so. */
+void ShowManager_Test::aClickInOperateDoesNotJumpARunningShow()
+{
+    addSong(0, 60000);
+    m_manager->updateMultiTrackView();
+    m_manager->resize(1400, 600);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    MultiTrackView *view = m_manager->m_showview;
+    m_doc->setMode(Doc::Operate);
+    m_manager->slotStartPlayback();
+    ticks(10);
+    QVERIFY(m_show->isRunning());
+    QVERIFY(m_show->runningTime() < 2000);
+
+    auto clickAt = [view](quint32 ms, Qt::KeyboardModifiers mods) {
+        QGraphicsSceneMouseEvent e(QEvent::GraphicsSceneMousePress);
+        e.setButton(Qt::LeftButton);
+        e.setButtons(Qt::LeftButton);
+        e.setModifiers(mods);
+        const qreal x = qreal(view->getPositionFromTime(ms)) - TRACK_WIDTH;
+        e.setPos(QPointF(x, 25));
+        e.setScenePos(view->m_header->mapToScene(QPointF(x, 25)));
+        view->m_header->mousePressEvent(&e);
+    };
+
+    // A click alone: the show plays on where it was, and the footer says how.
+    clickAt(20000, Qt::NoModifier);
+    ticks(3);
+    QVERIFY(m_show->isRunning());
+    QVERIFY2(m_show->runningTime() < 5000, qPrintable(QString::number(m_show->runningTime())));
+    QVERIFY2(view->getTimeFromCursor() < 5000, qPrintable(QString::number(view->getTimeFromCursor())));
+    QVERIFY2(m_manager->m_statusLabel->text().contains(QStringLiteral("click to jump")),
+             qPrintable(m_manager->m_statusLabel->text()));
+
+    // ⌥ and the click: it jumps and plays on.
+    clickAt(20000, Qt::AltModifier);
+    ticks(3);
+    QVERIFY(m_show->isRunning());
+    QVERIFY2(m_show->runningTime() >= 19900 && m_show->runningTime() < 20500,
+             qPrintable(QString::number(m_show->runningTime())));
+
+    // Design with the show locked: a click alone does not jump it either.
+    m_doc->setMode(Doc::Design);
+    m_doc->setShowLocked(true);
+    const auto unlock = qScopeGuard([this]() { m_doc->setShowLocked(false); });
+    clickAt(40000, Qt::NoModifier);
+    ticks(3);
+    QVERIFY2(m_show->runningTime() < 25000, qPrintable(QString::number(m_show->runningTime())));
+    QVERIFY2(m_manager->m_statusLabel->text().contains(QStringLiteral("locked")),
+             qPrintable(m_manager->m_statusLabel->text()));
+    m_manager->slotStopPlayback();
+    ticks(3);
+    m_manager->hide();
+}
+
 void ShowManager_Test::aShowCannotGoOnATimelineAndSaysWhy()
 {
     Show *other = new Show(m_doc);
@@ -2405,6 +2464,52 @@ void ShowManager_Test::markersFollowACueInTheTimeline()
     m_manager->updateMultiTrackView();
     QVERIFY(m_show->markers().contains(3500));
     QCOMPARE(m_show->markers().value(3500).followFunction, Function::invalidId());
+    m_manager->hide();
+}
+
+/* Review 060a (4): a clip placed or moved by any edit -- its start typed,
+   a duplicate that is now the cue's first clip -- takes its followed markers
+   with it in the same undo step; rebuilding the view alone never marks the
+   show modified. */
+void ShowManager_Test::followedMarkersMoveWithEveryClipEdit()
+{
+    // Scene A's clip at 1000 ms; a marker 500 ms before it follows it.
+    m_show->setMarker(500, 900, QStringLiteral("Before A"));
+    m_manager->updateMultiTrackView();
+    m_manager->resize(1400, 600);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    MultiTrackView *view = m_manager->m_showview;
+    emit view->markerFollowRequested(500, m_sceneA);
+    QCOMPARE(m_show->markers().value(500).followFunction, m_sceneA);
+
+    // The start typed (the clip's Timings): the marker moves at once.
+    ShowItem *item = view->getItems().first();
+    const int undo = m_manager->m_undoStack.size();
+    m_manager->slotShowItemStartTimeChanged(item, 6000);
+    QVERIFY2(m_show->markers().contains(5500), "the marker did not follow a typed start");
+    QVERIFY(view->m_markers.contains(5500));
+    QCOMPARE(m_manager->m_undoStack.size(), undo + 1);    // one step, marker in it
+    m_manager->slotUndo();
+    QVERIFY(m_show->markers().contains(500));
+    QCOMPARE(m_show->tracks().first()->showFunctions().first()->startTime(), quint32(1000));
+
+    // A rebuild with nothing moved leaves the show unmodified.
+    m_doc->resetModified();
+    m_manager->updateMultiTrackView();
+    QVERIFY(!m_doc->isModified());
+
+    // The clip later on; then the cue dropped before it is its first clip
+    // now: the marker goes with it, in the drop's undo step.
+    m_manager->slotShowItemStartTimeChanged(view->getItems().first(), 20000);
+    QVERIFY(m_show->markers().contains(19500));
+    const int undo2 = m_manager->m_undoStack.size();
+    m_manager->slotFunctionDropped(m_sceneA, 4000, m_show->tracks().first());
+    QVERIFY2(m_show->markers().contains(3500), "the marker did not go to the cue's new first clip");
+    QVERIFY(view->m_markers.contains(3500));
+    QCOMPARE(m_manager->m_undoStack.size(), undo2 + 1);
+    m_manager->slotUndo();
+    QVERIFY(m_show->markers().contains(19500));
     m_manager->hide();
 }
 

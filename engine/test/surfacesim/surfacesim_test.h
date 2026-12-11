@@ -239,6 +239,11 @@ private slots:
     void theXTouchsTwoPortsComeBackInAnyOrder();
     void theXTouchsTwoPortsComeBackInAnyOrder_data();
     void theXTouchsStopPausesAndPlayResumesInOperate();
+    /** Review 060a: STOP in Operate refuses under timecode, pauses through
+     *  the pause hook, and never says "paused" while the show runs on. */
+    void theBoardsStopNeverSaysPausedWhileTheShowRunsOn();
+    /** Review 060a: STOP during a count-in in Operate cancels it. */
+    void theBoardsStopCancelsACountInInOperate();
     void onlyAStripBoundToAGroupFollowsItsMaster();
     /** The board unplugged with MUTE and SEL held: the flash is let go of,
      *  the half-made pick dropped; the app changing mode drops a pick too. */

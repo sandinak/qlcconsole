@@ -103,6 +103,11 @@ public:
         std::function<bool()> isPlaying;    ///< running and not paused
         std::function<bool()> isPaused;     ///< paused (the look is held); null: never
         std::function<void()> playPause;
+        /** Pause a running show (the look holds) and nothing else: a board's
+         *  STOP in Operate. Never claims or resumes; null: STOP cannot pause. */
+        std::function<void()> pause;
+        /** The count-in before the show starts is running (a STOP cancels it). */
+        std::function<bool()> countingIn;
         std::function<void()> stop;
         std::function<void(int)> jumpMarker; ///< -1 the previous marker (or the start), +1 the next
         std::function<void()> addMarker;     ///< a marker at the playhead, no dialog
@@ -212,12 +217,8 @@ public:
     /** A new show (ControlMap::reset()): every board back to Cues, said;
      *  nothing of the old show's kept (touches, banks, what was sent). */
     void reset();
-    /** How long STOP is held to stop a running Timeline in Operate (ms). */
-    void setStopHoldMs(int ms) { m_stopHoldMs = ms; }
     /** How long a running show's jog clicks are gathered into one seek (ms). */
     void setJogWindowMs(int ms) { m_jogWindowMs = ms; }
-    /** Whether a STOP held on @p universe is arming the Timeline's stop. */
-    bool isStopArming(quint32 universe) const { return m_stopArmed.contains(universe); }
     /** "P1-M": for what is said about a board. */
     QString boardName(quint32 universe) const { return shortName(universe); }
 
@@ -293,15 +294,7 @@ private:
     bool m_refreshQueued = false;
     /** the context of the tracks' connections: one set at a time */
     QObject *m_trackWatch = nullptr;
-    /** STOP held to stop a running Timeline in Operate (the Blackout key's hold rule). */
-    /** each board's STOP hold: universe -> its arming (one per board) */
-    QHash<quint32, quint64> m_stopArmed;
-    quint64 m_stopArmings = 0;
     static constexpr int kReplugResendMs = 1500;    ///< a replugged board is sent its lights again after this
-    int m_stopHoldMs = 1000;
-    void armStop(quint32 universe, const SurfaceLayout &l);
-    void cancelStop(quint32 universe, const QString &why);
-    void stopHeld(quint32 universe, quint64 arming);
     /** In Operate with the Timeline running, a key that changes what it does
      *  (STOP, pause, REW, FF) takes Shift: alone it is refused and said. */
     bool guardedInOperate(quint32 universe, const SurfaceLayout &l, const QString &what);

@@ -295,6 +295,14 @@ protected:
     /** The playhead to @p ms: a running show is restarted there, a stopped
      *  or paused one has its cursor moved (the board's REW, FF and jog). */
     void boardSeek(quint32 ms);
+    /** A click on the ruler or a track put the playhead at @p ms. A running
+     *  show seeks there and plays on in Design; in Operate, or with the show
+     *  locked, only with ⌥ held (two controls, as a board's SHIFT + FF):
+     *  a click alone leaves the show where it plays and the footer says how. */
+    void clickSeek(quint32 ms, Qt::KeyboardModifiers mods);
+    /** Markers that follow a cue go to its first clip's start: called by
+     *  every edit that moves or places a clip, inside its undo step. */
+    void syncFollowedMarkers();
     /** The playhead to the previous (-1) or next (+1) marker; back from
      *  just after a marker (under half a second) goes to the one before it,
      *  as a DAW's. A playing show jumps and plays on. ⌥← / ⌥→ and a
@@ -580,6 +588,9 @@ protected slots:
     /** A board's STOP: stops a running show (or a count-in) and nothing
      *  else; a stopped show's playhead stays (REW goes to the start). */
     void boardStop();
+    /** A board's STOP in Operate: a running show is paused (the look holds)
+     *  and nothing else -- never claimed, never resumed. */
+    void boardPause();
     /** Play, or resume a paused show (a board's play/pause pauses). */
     void slotStartPlayback();
     /** The play chip and Space: Stop while the show plays, else Play. */

@@ -37,6 +37,7 @@
 #include <QPainter>
 #include <QStyleOptionGraphicsItem>
 #include <QVideoWidget>
+#include <QVideoSink>
 #include <functional>
 
 #ifdef Q_OS_MACOS
@@ -941,6 +942,31 @@ void TimelineViewer_Test::thePictureMovesWhileTheShowPlays()
         waitUntil([&]() { return !m_video->isRunning(); }, 4000);
         settle();
     }
+}
+
+/* Review 060a (5): held from outside (the show plays, the clip's output
+   not open yet) the viewer decodes nothing, even with a followed output
+   whose frames stopped and a time to fall back on; a fallback set again
+   (following again) lets the stale check count once more. */
+void TimelineViewer_Test::anOutsideHoldNeverFallsBackToDecoding()
+{
+    VideoViewer v;
+    v.resize(160, 90);
+    v.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&v));
+    QVideoSink sink;                 // an output that never sends a frame
+    v.follow(&sink);
+    v.setFallback(QStringLiteral(TIMELINEVIEWER_CLIP), 1500);
+    v.hold();
+    QTest::qWait(VideoViewer::StaleMs + 3 * VideoViewer::StaleCheckMs);
+    QVERIFY2(!v.fallingBack(), "the stale check decoded here through an outside hold");
+    QVERIFY(v.m_held);
+    QVERIFY(v.heldOutside());
+    // Following again with its time: the frames still do not come, so it falls back.
+    v.setFallback(QStringLiteral(TIMELINEVIEWER_CLIP), 1500);
+    QVERIFY(!v.heldOutside());
+    QTRY_VERIFY_WITH_TIMEOUT(v.fallingBack(), 3000);
+    v.follow(nullptr);
 }
 
 void TimelineViewer_Test::playWhileItsClipLoads()

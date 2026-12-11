@@ -75,6 +75,8 @@ private slots:
      *  the viewer's own player never plays, and no seek is left pending
      *  (its loading finishing sends none) */
     void playWhileItsClipLoads();
+    /** An outside hold() keeps the fallback decode off (review 060a, 5) */
+    void anOutsideHoldNeverFallsBackToDecoding();
     void thePictureMovesWhileTheShowPlays();
     /** Rehearse (Q445): the clip plays inline in the viewer and never
      *  opens on the audience screen; after it, Play opens it as before */

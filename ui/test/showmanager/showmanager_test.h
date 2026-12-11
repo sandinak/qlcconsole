@@ -90,9 +90,13 @@ private slots:
     void markerDoubleClickRenamesInPlace();
     void markerDragSnapsAndShowsAGrabCursor();
     void markersFollowACueInTheTimeline();
+    /** A typed start or a new first clip takes its followed markers, in one undo step. */
+    void followedMarkersMoveWithEveryClipEdit();
     void theMarkerLaneMenuOffersOnlyWhatApplies();
     void aDragOnTheCycleStripSetsTheLoopAndItsEdgesMove();
     void aClickOnTheRulerSeeksAPlayingShow();
+    /** In Operate (or locked) a click alone never jumps a running show; ⌥ + click does. */
+    void aClickInOperateDoesNotJumpARunningShow();
     void aShowCannotGoOnATimelineAndSaysWhy();
     void aDropBelowTheLastTrackMakesANewTrack();
     void theClickSoundsForABoardsClickAndTheSetting();
