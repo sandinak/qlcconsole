@@ -466,6 +466,16 @@ App::~App()
     // The Hazards tab's opener points at this App: not once it is gone.
     ShowSettingsDialog::setOpener(nullptr);
 
+    // The notice line back home from the Run tab's message row (keepViewNoticeRoom()).
+    if (m_viewNotice != nullptr && centralWidget() != nullptr && m_viewNotice->parentWidget() != centralWidget())
+    {
+        if (QWidget *from = m_viewNotice->parentWidget())
+            if (from->layout() != nullptr)
+                from->layout()->removeWidget(m_viewNotice);
+        m_viewNotice->hide();
+        m_viewNotice->setParent(centralWidget());
+    }
+
     // The one GO path points at this App: not once it is gone.
     if (m_doc != NULL)
     {
@@ -7606,30 +7616,33 @@ void App::showViewNotice(const QString &text, const QString &buttonText,
 
 void App::keepViewNoticeRoom()
 {
-    if (m_viewNotice == nullptr || m_tab == nullptr)
+    if (m_viewNotice == nullptr || m_tab == nullptr || centralWidget() == nullptr)
         return;
-    const QWidget *cur = m_tab->currentWidget();
-    const bool keep = cur != nullptr && cur->objectName() == QLatin1String("runTab");
-    QSizePolicy sp = m_viewNotice->sizePolicy();
-    if (sp.retainSizeWhenHidden() != keep)
+    QWidget *cur = m_tab->currentWidget();
+    QWidget *row = cur != nullptr && cur->objectName() == QLatin1String("runTab")
+                   ? cur->findChild<QWidget *>(QStringLiteral("crMessages")) : nullptr;
+    QBoxLayout *home = qobject_cast<QBoxLayout *>(centralWidget()->layout());
+    QBoxLayout *there = row != nullptr ? qobject_cast<QBoxLayout *>(row->layout()) : nullptr;
+    QBoxLayout *to = there != nullptr ? there : home;
+    if (to == nullptr || to->indexOf(m_viewNotice) >= 0)
+        return;
+    // Moving it hides it: it shows again where it goes if it showed.
+    const bool shown = !m_viewNotice->isHidden();
+    if (QWidget *from = m_viewNotice->parentWidget())
+        if (from->layout() != nullptr)
+            from->layout()->removeWidget(m_viewNotice);
+    if (to == there)
     {
-        sp.setRetainSizeWhenHidden(keep);
-        m_viewNotice->setSizePolicy(sp);
-    }
-    if (keep)
-    {
-        // Two lines of its words, or its buttons, in its frame and margins.
-        const QFrame *box = qobject_cast<QFrame *>(m_viewNotice);
-        const int frame = (box != nullptr ? 2 * box->frameWidth() : 0) + 4;
-        const int words = 2 * m_viewNoticeText->fontMetrics().lineSpacing();
-        m_viewNotice->setFixedHeight(frame + qMax(words, m_viewNoticeButton->sizeHint().height()));
-        m_viewNoticeText->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        // After venue focus (the row's left end), before the GO-held line.
+        m_viewNotice->setProperty("runRowGuest", true);
+        there->insertWidget(qMin(1, there->count()), m_viewNotice, 2);
     }
     else
     {
-        m_viewNotice->setMinimumHeight(0);
-        m_viewNotice->setMaximumHeight(QWIDGETSIZE_MAX);
+        m_viewNotice->setProperty("runRowGuest", false);
+        home->insertWidget(0, m_viewNotice);
     }
+    m_viewNotice->setVisible(shown);
 }
 
 void App::hideViewNotice()

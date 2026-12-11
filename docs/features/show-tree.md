@@ -3240,10 +3240,10 @@ In more detail:
   focus waiting for its Start and what the pad's RT fires all show there,
   so GO, Back, Sub GO, Stop, the list and the group masters stay exactly
   where they are when a message comes or goes, even one that appears just
-  as you click. The notice line above the tabs (the Operate offer, a
-  controller unplugged) keeps its room in the same way while the Run tab
-  is showing; a long notice is cut at two lines, and hovering it shows the
-  rest. A hazard's standby call keeps its room in the Hazards box, and in a
+  as you click. While the Run tab is showing, the notice line that is
+  otherwise above the tabs (the Operate offer, a controller unplugged)
+  shows in this row too. A message too long for the row is cut short;
+  hover it for the rest. A hazard's standby call keeps its room in the Hazards box, and in a
   show with hits the hit strip under GO keeps its room too. The header's
   buttons that come and go (the timecode, **Pad**, **Edit Live**) sit at
   its left, next to the name, so the list box, **Phone GO** and **LIVE /

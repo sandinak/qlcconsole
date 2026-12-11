@@ -424,6 +424,9 @@ private:
      *  that comes or goes never moves a control (GO held, the crash offer,
      *  venue focus, the pad's hit). */
     QWidget *m_messages = nullptr;
+    /** The window's notice line, lent to the message row: handed back
+     *  (parentless) before the row goes. */
+    void releaseGuests();
     /** Scoped hits (Q157): the VC buttons whose armed hit overrides a
      *  wider one now -- "HIT 1: Strobe ↳ overrides Blackout" (Run tab). */
     void refreshHitsNow();

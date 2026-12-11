@@ -237,10 +237,25 @@ CueRunner::CueRunner(Doc *doc, Size size, QWidget *parent)
 
 CueRunner::~CueRunner()
 {
+    releaseGuests();
     // What a hit button holds on does not outlive the Run tab.
     for (const QPointer<VCButton> &proxy : std::as_const(m_hitProxies))
         letGoProxy(proxy);
     delete m_hitHome;
+}
+
+void CueRunner::releaseGuests()
+{
+    // The window's notice line, lent to the message row (App::keepViewNoticeRoom()): not ours to delete.
+    if (m_messages == nullptr)
+        return;
+    for (QWidget *w : m_messages->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+        if (w->property("runRowGuest").toBool())
+        {
+            m_messages->layout()->removeWidget(w);
+            w->hide();
+            w->setParent(nullptr);
+        }
 }
 
 void CueRunner::letGoProxy(VCButton *proxy)
@@ -1284,10 +1299,21 @@ void CueRunner::buildFullLayout()
         v->addWidget(log);
     }
 
-    /* The row's one height: two lines of its words (a GO held, venue
-       focus) in their frame, or the crash offer's buttons, the taller. */
-    m_messages->setFixedHeight(qMax(2 * QFontMetrics(hf).lineSpacing() + 16,
-                                    m_resumeLoad->sizeHint().height() + 16));
+    /* The row's one height, the tallest of: a line of its words (a GO
+       held, venue focus) in their frame, the crash offer's buttons, or two
+       lines of the notice line, which moves in here while the Run tab
+       shows (App::keepViewNoticeRoom()). Its words are one line each: one
+       cut short says the rest on hover. */
+    m_messages->setFixedHeight(qMax(qMax(QFontMetrics(hf).lineSpacing() + 16,
+                                         m_resumeLoad->sizeHint().height() + 16),
+                                    2 * QFontMetrics(font()).lineSpacing() + 10));
+    for (QLabel *l : { m_goHeld, m_resumeText, m_focusArmedLabel })
+    {
+        l->setWordWrap(false);
+        // Never what widens the Run tab: cut short in a narrow one.
+        l->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        l->setMinimumWidth(0);
+    }
 
     makeButtons();
     // Green only when GO has something to play (Q62).
@@ -1688,6 +1714,7 @@ void CueRunner::setRunnerSize(Size size)
     if (size == m_size)
         return;
     m_size = size;
+    releaseGuests();
     qDeleteAll(findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly));
     for (QShortcut *s : findChildren<QShortcut *>(QString(), Qt::FindDirectChildrenOnly))
         delete s;
@@ -2998,7 +3025,10 @@ void CueRunner::fitHitStrip()
     if (m_hitScroll == nullptr || m_hitStrip == nullptr)
         return;
     const int row = 46;
-    const int w = qMax(1, m_hitScroll->viewport()->width());
+    // Hidden, the viewport keeps whatever width it last had: the tab's own.
+    const QMargins mg = layout() != nullptr ? layout()->contentsMargins() : QMargins();
+    const int w = qMax(1, m_hitScroll->isVisible() ? m_hitScroll->viewport()->width()
+                                                   : width() - mg.left() - mg.right() - 4);
     const int h = m_hitStrip->layout()->heightForWidth(w);
     int want = qMin(h > 0 ? h : row, 2 * row + 6);
     /* Its room is kept while the show has any hit, shown or not, as tall as

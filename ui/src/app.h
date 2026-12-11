@@ -274,10 +274,11 @@ public:
                         const QString &button2Text = QString(),
                         const std::function<void()> &action2 = nullptr);
     void hideViewNotice();
-    /** On the Run tab the notice line keeps its room, at one height, shown
-     *  or not: a notice coming or going never moves GO or the list under
-     *  the operator's click (fix/060-run-tab-stable-layout). Elsewhere it
-     *  takes room only while it shows. */
+    /** On the Run tab the notice line lives in the tab's message row
+     *  (CueRunner, always there at one height): a notice coming or going
+     *  never moves GO or the list under the operator's click
+     *  (fix/060-run-tab-stable-layout). Elsewhere it is the line above the
+     *  tabs, taking room only while it shows. */
     void keepViewNoticeRoom();
     /** Quitting with a game controller still stuck being opened (the HID
      *  plugin's openingCount()): logged, and one line on the status bar --
