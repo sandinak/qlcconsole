@@ -229,8 +229,11 @@ private slots:
     void aCueEffectIsOneAcrossItsLayers();
     /** Effect fades (0.4): a new effect follows its cue's fades, an own
      *  time or "at once" on its row; baked onto the generated scene;
-     *  saved, with an older show's (none) playing as it did. */
+     *  saved; one saved with no fade setting follows its cue. */
     void anEffectFadesWithItsCue();
+    /** No FadeIn / FadeOut on an effect's look loads as With the Cue's
+     *  Fades; a chosen At Once is written and round-trips. */
+    void anEffectSavedWithNoFadeFollowsTheCue();
     void cueSpreadReachesOnlyLineAims();
     void aCueAimIsOneFormationByPosition();
     void saveAsFormationKeepsTheRowsAndLinksTheLayer();
