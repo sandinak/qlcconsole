@@ -54,6 +54,7 @@
 #include "deskrecord.h"
 #include "surfacelayout.h"
 #include "surfacelamps.h"
+#include "blackoutkeyguard.h"
 #include "pageset.h"
 #include "surfacepages.h"
 #include <QTemporaryDir>
@@ -4227,6 +4228,7 @@ void SurfaceSim_Test::everyBoardsKeysFollowTheLampRule()
     };
     auto press = [this, &dev](quint32 ch) {
         QVERIFY(dev.raw(SimMidiDevice::bytesFor(ch, 127)));
+        settle();       // held a moment: a hold-guarded key's hold (set to none below) is done
         QVERIFY(dev.raw(SimMidiDevice::bytesFor(ch, 0)));
         for (int i = 0; i < 3; ++i)
             m_doc->masterTimer()->timerTick();
@@ -4283,6 +4285,9 @@ void SurfaceSim_Test::everyBoardsKeysFollowTheLampRule()
 
     // The property, on every lamp key of the board: lit (live or engaged) == a press acts.
     m_doc->showControl()->setGoGuardMs(0);      // the real run path: a refused GO or Sub GO fires nothing
+    /* A Blackout key in Operate acts when held (the Blackout key guard): the
+       tap here stands for that hold, so the hold is no time at all. */
+    cm->blackoutGuard()->setHoldMs(0);
     int checked = 0;
     for (const Doc::Mode mode : { Doc::Design, Doc::Operate })
     {
@@ -4305,6 +4310,7 @@ void SurfaceSim_Test::everyBoardsKeysFollowTheLampRule()
         }
     }
     m_doc->setMode(Doc::Design);
+    cm->blackoutGuard()->setHoldMs(BlackoutKeyGuard::kHoldMs);
     QVERIFY(checked >= 6);
 }
 
