@@ -1545,6 +1545,8 @@ void TimelineViewer_Test::aNewVideoPlaysThroughTheAppsPath()
     sm()->m_currentTrack = track;
 
     // Edit ▸ New video: its file window, the clip picked there.
+    // (Qt's own window, so the test can answer it on any platform)
+    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, true);
     QTimer picker;
     bool picked = false;
     connect(&picker, &QTimer::timeout, this, [&]() {
