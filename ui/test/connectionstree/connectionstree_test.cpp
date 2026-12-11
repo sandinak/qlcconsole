@@ -7309,6 +7309,31 @@ void ConnectionsTree_Test::byUniverseShots()
             QVERIFY(tree.grab().save(QDir(dir).filePath(file)));
         }
     }
+
+    /* Every column shown and the list scrolled to its right end: the
+       input side read beside the universe's name, which stays put. */
+    foreach (const QString &key, ConnectionsTree::universeColumnKeys())
+        tree.setUniverseColumnShown(key, true);
+    for (int theme = 0; theme < 2; theme++)
+    {
+        QApplication::setPalette(theme == 0 ? light : dark);
+        for (const QSize &z : sizes)
+        {
+            tree.resize(z);
+            for (int i = 0; i < 5; i++)
+                QApplication::processEvents();
+            QScrollBar *bar = tree.m_tree->horizontalScrollBar();
+            bar->setValue(bar->maximum());
+            for (int i = 0; i < 5; i++)
+                QApplication::processEvents();
+            QTest::qWait(30);
+            const QString file = QStringLiteral("%1-byuniverse-scrolled-%2-%3x%4.png")
+                                     .arg(prefix, theme == 0 ? "light" : "dark")
+                                     .arg(z.width()).arg(z.height());
+            QVERIFY(tree.grab().save(QDir(dir).filePath(file)));
+            bar->setValue(0);
+        }
+    }
     QApplication::setPalette(light);
 }
 
