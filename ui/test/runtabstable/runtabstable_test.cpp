@@ -1,0 +1,459 @@
+/*
+  Q Light Controller Plus
+  runtabstable_test.cpp
+
+  Copyright (C) Branson Matheson
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+#include <QApplication>
+#include <QTemporaryDir>
+#include <QTreeWidget>
+#include <QToolButton>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QTabWidget>
+#include <QLineEdit>
+#include <QComboBox>
+#include <QSlider>
+#include <QLayout>
+#include <QTimer>
+#include <QLabel>
+#include <QHash>
+#include <QDir>
+#include <QtTest>
+
+#include "../../../engine/test/common/stdprelude.h"
+#define private public
+#define protected public
+#include "app.h"
+#include "cuerunner.h"
+#undef protected
+#undef private
+#include "showtreecontroller.h"
+#include "outputrulekeeper.h"
+#include "groupmasterstrip.h"
+#include "fixturegroup.h"
+#include "showcontrol.h"
+#include "mastertimer.h"
+#include "qlcfixturedef.h"
+#include "qlcfixturemode.h"
+#include "qlcfixturehead.h"
+#include "qlcchannel.h"
+#include "qlcpalette.h"
+#include "fixture.h"
+#include "chaser.h"
+#include "doc.h"
+
+#include "runtabstable_test.h"
+#include "../common/shotdark.h"
+
+namespace
+{
+void settle(QWidget *window, int ms = 0)
+{
+    for (int i = 0; i < 4; ++i)
+    {
+        QCoreApplication::sendPostedEvents();
+        QCoreApplication::processEvents();
+        if (window != nullptr && window->layout() != nullptr)
+            window->layout()->activate();
+    }
+    if (ms > 0)
+        QTest::qWait(ms);
+}
+
+QRect onScreen(const QWidget *w)
+{
+    return w != nullptr && w->isVisible() ? QRect(w->mapToGlobal(QPoint(0, 0)), w->size()) : QRect();
+}
+}
+
+void RunTabStable_Test::initTestCase()
+{
+    shotUseDarkTheme();
+    // No real plugin (and so no real controller of this machine).
+    m_pluginDir = new QTemporaryDir();
+    QVERIFY(m_pluginDir->isValid());
+    qputenv("QLC_IOPLUGIN_DIR", m_pluginDir->path().toLocal8Bit());
+    m_app = new App();
+    m_app->init();
+    m_app->showNormal();
+    m_app->resize(1440, 900);
+    makeShow();
+    CueRunner *runTab = m_app->findChild<CueRunner *>(QStringLiteral("runTab"));
+    QVERIFY(runTab != nullptr);
+    m_app->m_tab->setCurrentWidget(runTab);
+    settle(m_app, 50);
+}
+
+void RunTabStable_Test::cleanupTestCase()
+{
+    settle(m_app);
+    if (m_app != nullptr)
+    {
+        m_app->doc()->showControl()->setGuardClock(ShowControl::GuardClock());   // NEW-API
+        m_app->doc()->masterTimer()->stopAllFunctions();
+        settle(m_app, 50);
+        m_app->doc()->resetModified();
+    }
+    delete m_app;
+    m_app = nullptr;
+    delete m_pluginDir;
+    m_pluginDir = nullptr;
+}
+
+void RunTabStable_Test::makeShow()
+{
+    Doc *doc = m_app->doc();
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel("Stable Dimmer");
+    def->setType(QLCFixtureDef::Dimmer);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("1ch");
+    QLCChannel *ch = new QLCChannel();
+    ch->setName("Dimmer");
+    ch->setGroup(QLCChannel::Intensity);
+    ch->setControlByte(QLCChannel::MSB);
+    def->addChannel(ch);
+    mode->insertChannel(ch, 0);
+    QLCFixtureHead head;
+    head.addChannel(0);
+    mode->insertHead(-1, head);
+    def->addMode(mode);
+    QList<quint32> dimmers;
+    for (int i = 0; i < 2; ++i)
+    {
+        Fixture *fxi = new Fixture(doc);
+        fxi->setName(QStringLiteral("Dimmer %1").arg(i + 1));
+        fxi->setFixtureDefinition(def, mode);
+        fxi->setUniverse(0);
+        fxi->setAddress(i);
+        QVERIFY(doc->addFixture(fxi));
+        dimmers << fxi->id();
+        // A group master each (the strip beside the list).
+        FixtureGroup *g = new FixtureGroup(doc);
+        g->setName(i == 0 ? QStringLiteral("Front") : QStringLiteral("Back"));
+        doc->addFixtureGroup(g);
+        g->assignFixture(fxi->id());
+        g->setMaster(true);
+    }
+    // A Burst hazard: the Hazards box is there, its call comes and goes.
+    Fixture *jet = new Fixture(doc);
+    jet->setName(QStringLiteral("CO2 Jet"));
+    jet->setChannels(1);
+    jet->setUniverse(0);
+    jet->setAddress(10);
+    QVERIFY(doc->addFixture(jet));
+    jet->setBehaviourSetting(Fixture::HazardBurstBehaviour);
+
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer);
+    full->setName("Full");
+    full->setValue(255);
+    doc->addPalette(full);
+    ShowTreeController *st = doc->showTree();
+    m_production = st->addProduction("Macbeth");
+    m_list = st->addCueList(m_production, "Act One", ShowTree::ListMode::NonTracking);
+    QList<quint32> cues;
+    for (const char *name : { "Thunder", "Witches", "Heath", "Castle" })
+        cues << st->addCue(m_list, int(cues.size()) - 1, QString::fromUtf8(name));
+    ShowTree::Target t;
+    t.fixtures = dimmers;
+    for (quint32 cue : cues)
+        QVERIFY(st->setLayerLook(cue, st->addLayer(cue, t, "Front"), st->lookForPalette(full->id())));
+    // A hit under the last cue: the show has hits, none armed on the first.
+    QVERIFY(st->addHit(ShowTree::HitScope::Cue, cues.last(), QStringLiteral("Thunder Crack")) != ShowTree::invalidId());
+    QVERIFY(st->setCurrentProduction(m_production) || st->currentProduction() == m_production);
+    doc->showControl()->setMainCueList(st->cueList(m_list)->chaser);
+    settle(m_app, 50);
+}
+
+QList<RunTabStable_Test::Message> RunTabStable_Test::messages()
+{
+    App *app = m_app;
+    Doc *doc = app->doc();
+    CueRunner *rt = app->findChild<CueRunner *>(QStringLiteral("runTab"));
+    Chaser *list = qobject_cast<Chaser *>(doc->function(doc->showTree()->cueList(m_list)->chaser));
+    QList<Message> out;
+
+    // The notice line over the tabs, as GO in Design offers Operate (Q92).
+    out << Message{ QStringLiteral("operate-offer"),
+                    [app]() {
+                        app->m_operateOffered = false;
+                        QVERIFY(app->offerOperateAfterGo(false));
+                    },
+                    [app]() { app->hideViewNotice(); },
+                    [app]() { return app->m_viewNotice; } };
+    // ... and amber, a controller unplugged mid-show (InputDeviceNotices).
+    out << Message{ QStringLiteral("controller-unplugged"),
+                    [app]() {
+                        app->showInputDeviceNotice(QStringLiteral("Wireless Controller unplugged: it no longer runs "
+                                                                  "the show. Plug it back in, or GO from the laptop."),
+                                                   true);
+                        QVERIFY(app->m_viewNotice->styleSheet().contains(QStringLiteral("#f5a623")));
+                    },
+                    [app]() { app->hideViewNotice(); },
+                    [app]() { return app->m_viewNotice; } };
+    // A second GO a moment after the first: held, said in amber (the real path).
+    out << Message{ QStringLiteral("go-held"),
+                    [this, rt, list]() {
+                        m_now = m_firstGo + 200;
+                        rt->go();
+                        QCOMPARE(list->currentStepIndex(), 0);
+                        QVERIFY(!rt->goHeldText().isEmpty());
+                        QVERIFY(rt->m_goHeld->styleSheet().contains(QStringLiteral("#d08a1c")));
+                    },
+                    [this, rt]() {
+                        m_now = m_firstGo + 200 + ShowControl::heldNoticeMs();
+                        rt->refresh();
+                    },
+                    [rt]() { return rt->m_goHeld; } };
+    // After a crash: the cue each list was on, offered back.
+    out << Message{ QStringLiteral("crash-offer"),
+                    [rt]() {
+                        rt->m_resumeText->setText(QStringLiteral("The show stopped unexpectedly at 21:14: Act One "
+                                                                 "was on cue 3 Heath."));
+                        rt->m_resumeLoad->show();
+                        rt->m_resumeBar->show();
+                    },
+                    [rt]() { rt->refreshResume(); },
+                    [rt]() { return rt->m_resumeBar; } };
+    // Venue focus armed, waiting for the controller's Start.
+    out << Message{ QStringLiteral("venue-focus"),
+                    [rt]() {
+                        rt->m_focusArmedLabel->setText(QStringLiteral("Venue focus: waiting for the controller "
+                                                                      "— press Start"));
+                        rt->m_focusStart->show();
+                        rt->m_focusArmed->show();
+                    },
+                    [rt]() { rt->refreshFocusArmed(); },
+                    [rt]() { return rt->m_focusArmed; } };
+    // What the pad's RT fires, armed.
+    out << Message{ QStringLiteral("pad-hit"),
+                    [rt]() {
+                        rt->m_padHit->setText(QStringLiteral("Hit ▸ Thunder Crack (1 of 2)"));
+                        rt->m_padHit->show();
+                    },
+                    [rt]() { rt->refreshPadHit(); },
+                    [rt]() { return rt->m_padHit; } };
+    // A Burst hazard's standby call, after a GO into the cue before it.
+    out << Message{ QStringLiteral("hazard-call"),
+                    [rt]() {
+                        rt->m_hazardCall->setText(QStringLiteral("Standby CO2 Jet: cue 4 fires it"));
+                        rt->m_hazardCall->show();
+                        rt->m_hazardBadge->setText(QStringLiteral("STANDBY"));
+                        rt->m_hazardBadge->setStyleSheet(QStringLiteral("QLabel { background: #b26a00; color: #ffffff; "
+                                                                        "border-radius: 3px; padding: 2px 8px; }"));
+                        rt->m_hazardBadge->show();
+                    },
+                    [rt]() { rt->refreshHazards(); },
+                    [rt]() { return rt->m_hazardCall; } };
+    // The hits armed now, under GO.
+    out << Message{ QStringLiteral("hit-strip"),
+                    [rt]() {
+                        QToolButton *b = new QToolButton(rt->m_hitStrip);
+                        b->setObjectName(QStringLiteral("crHit"));
+                        b->setText(QStringLiteral("Thunder Crack"));
+                        b->setMinimumHeight(40);
+                        rt->m_hitStrip->layout()->addWidget(b);
+                        rt->m_hitScroll->show();
+                        rt->fitHitStrip();
+                    },
+                    [rt]() {
+                        rt->m_hitStripKey.clear();
+                        rt->refreshHitStrip();
+                    },
+                    [rt]() { return rt->m_hitScroll; } };
+    // The header's chips: the timecode as its source comes back ...
+    out << Message{ QStringLiteral("timecode"),
+                    [rt]() {
+                        rt->m_timecode->setText(QStringLiteral("01:02:03:04"));
+                        rt->m_timecode->show();
+                    },
+                    [rt]() { rt->m_timecode->hide(); },
+                    [rt]() { return rt->m_timecode; } };
+    // ... the Pad button saying the pad's state ...
+    out << Message{ QStringLiteral("pad-state"),
+                    [rt]() {
+                        rt->m_padRunBtn->setText(QStringLiteral("Pad: ARMED · LT + A is GO"));
+                        rt->m_padRunBtn->show();
+                    },
+                    [rt]() { rt->refreshPadRun(); },
+                    [rt]() { return rt->m_padRunBtn; } };
+    // ... and Edit Live, there in Operate with a paged board.
+    out << Message{ QStringLiteral("edit-live"),
+                    [rt]() { rt->m_editLiveBtn->show(); },
+                    [rt]() { rt->refreshEditLive(); },
+                    [rt]() { return rt->m_editLiveBtn; } };
+    return out;
+}
+
+void RunTabStable_Test::noMessageMovesAControl()
+{
+    Doc *doc = m_app->doc();
+    CueRunner *rt = m_app->findChild<CueRunner *>(QStringLiteral("runTab"));
+    QVERIFY(rt != nullptr);
+    QVERIFY(m_app->m_tab->currentWidget() == rt);
+    Chaser *list = qobject_cast<Chaser *>(doc->function(doc->showTree()->cueList(m_list)->chaser));
+    QVERIFY(list != nullptr);
+    GroupMasterStrip *masters = rt->findChild<GroupMasterStrip *>(QStringLiteral("groupMasterStrip"));
+    QVERIFY(masters != nullptr);
+    QTRY_COMPARE(masters->faderCount(), 2);
+    rt->refreshHazards();
+    QVERIFY(rt->m_hazardBox->isVisibleTo(rt));
+
+    // The list playing its first cue (the guard's clock is the test's), the
+    // Operate offer that GO made put away: quiet.
+    doc->showControl()->setGuardClock([this]() { return m_now; });
+    m_firstGo = m_now;
+    rt->go();
+    QTRY_VERIFY_WITH_TIMEOUT(list->isRunning() && list->currentStepIndex() == 0, 3000);
+    settle(m_app, 100);
+    m_app->hideViewNotice();
+    // Its own clock would redo the header's chips between a message and the look.
+    rt->m_timer->stop();
+
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+        QDir().mkpath(dir);
+
+    // The controls, by name: where each is on the screen.
+    auto controls = [rt, masters]() {
+        QHash<QString, QWidget *> c {
+            { QStringLiteral("GO"), rt->m_go },
+            { QStringLiteral("Back"), rt->m_back },
+            { QStringLiteral("Sub GO"), rt->m_subGo },
+            { QStringLiteral("Sub Back"), rt->m_subBack },
+            { QStringLiteral("Pause"), rt->m_pause },
+            { QStringLiteral("Stop"), rt->m_stop },
+            { QStringLiteral("Load"), rt->m_loadBtn },
+            { QStringLiteral("Load cue box"), rt->m_loadCue },
+            { QStringLiteral("cue list"), rt->m_tree },
+            { QStringLiteral("follow box"), rt->m_followBox },
+            { QStringLiteral("Phone GO"), rt->m_phoneGoBtn },
+            { QStringLiteral("LIVE/DESIGN"), rt->m_mode },
+            { QStringLiteral("Spotters"), rt->m_hazardSpotters },
+            { QStringLiteral("Hazard Buttons"), rt->m_hazardSetUp },
+        };
+        for (QSlider *f : masters->findChildren<QSlider *>(QStringLiteral("groupMasterFader")))
+            c.insert(QStringLiteral("group master %1").arg(f->accessibleName()), f);
+        for (QWidget *col : masters->findChildren<QWidget *>())
+            if (col->objectName().startsWith(QStringLiteral("groupMaster")) && col->objectName() != QLatin1String("groupMasterFader"))
+                c.insert(QStringLiteral("group master strip %1").arg(col->objectName()), col);
+        return c;
+    };
+    auto snapshot = [&controls]() {
+        QHash<QString, QRect> s;
+        const QHash<QString, QWidget *> c = controls();
+        for (auto it = c.constBegin(); it != c.constEnd(); ++it)
+            s.insert(it.key(), onScreen(it.value()));
+        return s;
+    };
+    auto moved = [](const QHash<QString, QRect> &before, const QHash<QString, QRect> &now) {
+        QStringList out;
+        for (auto it = before.constBegin(); it != before.constEnd(); ++it)
+            if (now.value(it.key()) != it.value())
+            {
+                const QRect a = it.value(), b = now.value(it.key());
+                out << QStringLiteral("%1 (%2,%3 %4x%5) -> (%6,%7 %8x%9)").arg(it.key())
+                           .arg(a.x()).arg(a.y()).arg(a.width()).arg(a.height())
+                           .arg(b.x()).arg(b.y()).arg(b.width()).arg(b.height());
+            }
+        return out.join(QStringLiteral("; "));
+    };
+    const QList<Message> all = messages();
+    QStringList failures;
+    // A message on the screen, readable and over no control.
+    auto check = [&](const Message &m, const QString &where) {
+        QWidget *w = m.seen();
+        if (w == nullptr || !w->isVisible() || w->height() < w->fontMetrics().height())
+        {
+            failures << QStringLiteral("%1: %2 is not on the screen").arg(where, m.name);
+            return;
+        }
+        const QRect r = onScreen(w);
+        const QHash<QString, QWidget *> c = controls();
+        for (auto it = c.constBegin(); it != c.constEnd(); ++it)
+            if (onScreen(it.value()).intersects(r) && !it.value()->isAncestorOf(w) && !w->isAncestorOf(it.value()))
+                failures << QStringLiteral("%1: %2 covers %3").arg(where, m.name, it.key());
+    };
+
+    const QList<QSize> sizes { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
+    for (const QSize &size : sizes)
+    {
+        m_app->resize(size);
+        settle(m_app, 100);
+        const QString at = QStringLiteral("%1x%2").arg(size.width()).arg(size.height());
+        if (m_app->size() != size)
+            qWarning("%s: the window is %dx%d", qPrintable(at), m_app->width(), m_app->height());
+        auto shot = [&](const QString &name) {
+            if (!dir.isEmpty())
+                m_app->grab().save(QStringLiteral("%1/runtab-%2-%3.png").arg(dir, at, name));
+        };
+        const QHash<QString, QRect> quiet = snapshot();
+        for (const char *name : { "GO", "Back", "Sub GO", "Stop", "cue list" })
+            if (quiet.value(QString::fromLatin1(name)).isEmpty())
+                failures << QStringLiteral("%1: %2 is not on the screen with no message").arg(at, QString::fromLatin1(name));
+        if (masters->findChildren<QSlider *>(QStringLiteral("groupMasterFader")).size() != 2
+                || !masters->isVisible())
+            failures << QStringLiteral("%1: the group masters are not on the screen").arg(at);
+        shot(QStringLiteral("00-quiet"));
+
+        int n = 1;
+        for (const Message &m : all)
+        {
+            m.show();
+            settle(m_app);
+            const QString step = QStringLiteral("%1, %2").arg(at, m.name);
+            check(m, step);
+            const QString what = moved(quiet, snapshot());
+            if (!what.isEmpty())
+                failures << QStringLiteral("%1 moved: %2").arg(step, what);
+            shot(QStringLiteral("%1-%2").arg(n++, 2, 10, QLatin1Char('0')).arg(m.name));
+            m.hide();
+            settle(m_app);
+            const QString back = moved(quiet, snapshot());
+            if (!back.isEmpty())
+                failures << QStringLiteral("%1, gone again, moved: %2").arg(step, back);
+        }
+
+        // All of them at once.
+        for (const Message &m : all)
+            m.show();
+        settle(m_app);
+        for (const Message &m : all)
+            check(m, at + QStringLiteral(", together"));
+        const QString what = moved(quiet, snapshot());
+        if (!what.isEmpty())
+            failures << QStringLiteral("%1, all together, moved: %2").arg(at, what);
+        shot(QStringLiteral("99-together"));
+        for (const Message &m : all)
+            m.hide();
+        settle(m_app);
+    }
+
+    rt->m_timer->start();
+    doc->masterTimer()->stopAllFunctions();
+    settle(m_app, 50);
+    QVERIFY2(failures.isEmpty(), qPrintable(failures.join(QLatin1Char('\n'))));
+}
+
+int main(int argc, char **argv)
+{
+    QApplication app(argc, argv);
+    QCoreApplication::setOrganizationName(QStringLiteral("qlcconsole-test"));
+    RunTabStable_Test test;
+    return QTest::qExec(&test, argc, argv);
+}
