@@ -4641,8 +4641,9 @@ void ControlMap_Test::subGoFlashHitIsAToggleWithoutARelease()
     m_doc->setMode(Doc::Design);
 }
 
-/* Review C3: two Flash hits held by two Sub GO keys at once: each lets go
-   (the second used to overwrite the first, which then never let go). */
+/* Review C3: two Flash hits held at once by two Sub GO controls (a board's
+   key and the Run tab's button): each lets go on its own release (the
+   second used to overwrite the first, which then never let go). */
 void ControlMap_Test::subGoTwoHeldFlashHitsBothLetGo()
 {
     QList<quint32> cues;
@@ -4656,23 +4657,30 @@ void ControlMap_Test::subGoTwoHeldFlashHitsBothLetGo()
     Function *f1 = m_doc->function(st->lookFunction(one));
     Function *f2 = m_doc->function(st->lookFunction(two));
     QVERIFY(f1 != nullptr && f2 != nullptr);
-    const quint32 kSubA = kNote + 6, kSubB = kNote + 7;
+    const quint32 kSub = kNote + 6;
+    ShowControl *sc = m_doc->showControl();
     cm->setBinding({ 0, kNote, ControlMap::cueList(listId), ControlMap::Toggle });
-    cm->setBinding({ 0, kSubA, ControlMap::job(ControlMap::SubGoTarget), ControlMap::Toggle });
-    cm->setBinding({ 0, kSubB, ControlMap::job(ControlMap::SubGoTarget), ControlMap::Toggle });
+    cm->setBinding({ 0, kSub, ControlMap::job(ControlMap::SubGoTarget), ControlMap::Toggle });
     cm->setBinding({ 0, kNote + 9, ControlMap::hit(one), ControlMap::Momentary });
     cm->setBinding({ 0, kNote + 10, ControlMap::hit(two), ControlMap::Momentary });
     m_doc->showControl()->setGoGuardMs(0);
     m_doc->setMode(Doc::Operate);
     send(kNote, 127); send(kNote, 0); tick(3);
-    send(kSubA, 127); tick(2);
-    send(kSubB, 127); tick(2);
+    send(kSub, 127); tick(2);                       // the board's key: Ooh
+    QVERIFY(f1->isRunning());
+    ShowControl::Request r;
+    r.command = ShowControl::SubGo;
+    r.chaser = st->cueList(listId)->chaser;
+    QVERIFY(sc->run(r, ShowControl::RouteRunTab));  // the Run tab's button: Aah
+    tick(2);
     QVERIFY(f1->isRunning() && f2->isRunning());
-    QCOMPARE(m_doc->showControl()->subGoHeldCount(), 2);
-    send(kSubA, 0); tick(4);
-    QCOMPARE(m_doc->showControl()->subGoHeldCount(), 1);
-    QVERIFY(f1->isRunning() != f2->isRunning());
-    send(kSubB, 0); tick(4);
+    QCOMPARE(sc->subGoHeldCount(), 2);
+    send(kSub, 0); tick(4);                         // the board's key let go: Ooh
+    QCOMPARE(sc->subGoHeldCount(), 1);
+    QVERIFY(!f1->isRunning());
+    QVERIFY(f2->isRunning());
+    QVERIFY(sc->subGoRelease(ShowControl::RouteRunTab));
+    tick(4);
     QVERIFY2(!f1->isRunning() && !f2->isRunning(), "a held Flash never let go");
     QCOMPARE(m_doc->showControl()->subGoHeldCount(), 0);
     m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
@@ -4761,7 +4769,8 @@ void ControlMap_Test::subGoFromAnotherThreadFiresTheHitOnTheMainThread()
     delete osc;
     QVERIFY(ran);
     QVERIFY2(!runningInThread, "the hit was started on the OSC thread");
-    tick(3);
+    tick(1);                                        // the queued Sub GO runs: it starts the hit
+    tick(3);                                        // which the timer then plays
     QVERIFY(f->isRunning());
     QVERIFY2(saidOn == mainThread, "the hit's outcome was said off the main thread");
     QCOMPARE(said, QString("Sub GO: hit Stab"));
