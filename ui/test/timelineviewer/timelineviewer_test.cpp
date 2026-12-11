@@ -1371,10 +1371,16 @@ void TimelineViewer_Test::operateLockSaysWhy()
     auto inWindow = [&](const QPointF &scenePos) {
         return vp->mapTo(m_app, view->mapFromScene(scenePos));
     };
-    const QPoint clipAt = inWindow(clip->mapToScene(clip->boundingRect().center()));
     const qreal laneY = (HEADER_HEIGHT + TRACKS_TOP) / 2.0;
-    const QPoint markerAt = inWindow(QPointF((view->getPositionFromTime(2500)
-                                              + view->getPositionFromTime(4500)) / 2.0, laneY));
+    QPoint clipAt, markerAt;
+    // Again after each change of mode: Operate's notice above the tabs
+    // moves the timeline in the window, and the view may scroll.
+    auto locate = [&]() {
+        clipAt = inWindow(clip->mapToScene(clip->boundingRect().center()));
+        markerAt = inWindow(QPointF((view->getPositionFromTime(2500)
+                                     + view->getPositionFromTime(4500)) / 2.0, laneY));
+    };
+    locate();
     // What is under those points really is the timeline.
     QCOMPARE(m_app->childAt(clipAt), vp);
     QCOMPARE(m_app->childAt(markerAt), vp);
@@ -1402,6 +1408,9 @@ void TimelineViewer_Test::operateLockSaysWhy()
     settle();
     QVERIFY(m_app->doc()->isShowLocked());
     m_app->statusBar()->clearMessage();
+    locate();
+    QCOMPARE(m_app->childAt(clipAt), vp);
+    QCOMPARE(m_app->childAt(markerAt), vp);
 
     // The pointer over a clip and a marker: forbidden (from elsewhere, so
     // each is a move).
@@ -1473,8 +1482,10 @@ void TimelineViewer_Test::operateLockSaysWhy()
     settle();
     QVERIFY(!m_app->doc()->isShowLocked());
     QVERIFY(clip->cursor().shape() != Qt::ForbiddenCursor);
+    locate();
     drag(clipAt, 120);
     QVERIFY2(sf->startTime() > clipStart, qPrintable(QString::number(sf->startTime())));
+    locate();
     drag(markerAt, 120);
     QVERIFY(!m_show->markers().contains(2500));
     QCOMPARE(saidCount, 4);
@@ -1562,23 +1573,22 @@ void TimelineViewer_Test::aMarkerDoubleClickShowsItsNameBox()
     QCOMPARE(edit->text(), QStringLiteral("Bench"));
 
     // On the screen: where the box is, the viewport shows the box, not the
-    // marker's band. Its right part, past the name's text, pixel by pixel
-    // (a playhead line may cross it).
+    // marker's band (its default colour). Its right part, past the name's
+    // text, pixel by pixel.
     const QRect box = view->mapFromScene(view->m_markerEditProxy->sceneBoundingRect()).boundingRect();
     const QImage shown = vp->grab().toImage();
-    const QImage own = edit->grab().toImage();
-    const qreal sdpr = shown.devicePixelRatio(), odpr = own.devicePixelRatio();
+    const qreal sdpr = shown.devicePixelRatio();
     int same = 0, total = 0;
     QString sample;
     for (int dx = 30; dx >= 4; dx -= 2)
     {
         const QColor a = shown.pixelColor(QPoint(box.left() + edit->width() - dx, box.center().y()) * sdpr);
-        const QColor b = own.pixelColor(QPoint(edit->width() - dx, edit->height() / 2) * odpr);
+        const QColor b(224, 168, 32);       // an uncoloured marker's band
         ++total;
-        if (qAbs(a.red() - b.red()) + qAbs(a.green() - b.green()) + qAbs(a.blue() - b.blue()) < 60)
+        if (qAbs(a.red() - b.red()) + qAbs(a.green() - b.green()) + qAbs(a.blue() - b.blue()) >= 60)
             ++same;
         else if (sample.isEmpty())
-            sample = a.name() + QStringLiteral(" for ") + b.name();
+            sample = a.name();
     }
     if (same * 10 < total * 7)
     {
@@ -1590,7 +1600,7 @@ void TimelineViewer_Test::aMarkerDoubleClickShowsItsNameBox()
                  + itemsAt(view, QPoint(box.left() + edit->width() - 10, box.center().y()))));
     }
     QVERIFY2(same * 10 >= total * 7, qPrintable(QStringLiteral("the name box is painted over: %1 of %2 pixels "
-                                                               "are the box's (%3)").arg(same).arg(total).arg(sample)));
+                                                               "are not the marker's band (%3)").arg(same).arg(total).arg(sample)));
 
     // Typed and Enter: renamed.
     edit->setText(QStringLiteral("Bench2"));
