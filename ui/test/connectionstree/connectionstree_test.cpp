@@ -4184,6 +4184,7 @@ void ConnectionsTree_Test::removeThisOutputTakesOnlyThatOne()
                              "menu-output-row");
     QVERIFY2(seen.contains("Remove This Output"), qPrintable(seen.join(" | ")));
     QVERIFY2(u->outputPatchesCount() == 1, qPrintable(legDump(u)));
+    QVERIFY2(tree.m_note->text().endsWith("is removed: Undo Patch Change puts it back."), qPrintable(tree.m_note->text()));
     QCOMPARE(u->outputPatch(0)->getPluginParameters().value("outputIP").toString(), QString("172.18.2.7"));
     QVERIFY(u->outputPatch(0)->isPending() == false);
     QCOMPARE(row()->childCount(), 0);
@@ -4522,6 +4523,9 @@ void ConnectionsTree_Test::duplicateOutputWarnsWithOneClickFix()
                                                std::function<void()>(), "menu-duplicate");
     QVERIFY2(seen.contains("Remove the Duplicate Output"), qPrintable(seen.join(" | ")));
     QVERIFY2(u->outputPatchesCount() + u->offlinePatches().count() == 1, qPrintable(legDump(u)));
+    // Bench R4.6: the footer says it, and how to take it back.
+    QCOMPARE(tree.m_note->text(), QString("Output 2 of universe 3 is removed: Undo Patch Change puts it back."));
+    QVERIFY(tree.m_note->isVisibleTo(&tree));
     tree.refresh();
     QApplication::processEvents();
     r = universeRow(tree.m_tree, U3);
