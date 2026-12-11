@@ -6015,14 +6015,6 @@ void ConnectionsTree::applyUniverseColumns()
     }
     m_tree->setColumnHidden(COL_DETAIL, byUniverse);
     QHeaderView *header = m_tree->header();
-    /* Carries describes the row: by universe it is the last column (the
-       input side is next to the output side's), in the wiring it follows
-       Detail. */
-    {
-        const int carriesAt = byUniverse ? COL_COUNT - 1 : 2;
-        if (header->visualIndex(COL_CARRIES) != carriesAt)
-            header->moveSection(header->visualIndex(COL_CARRIES), carriesAt);
-    }
     /* In the wiring the hidden P rests at the end, before Output goes home. */
     if (byUniverse == false && header->visualIndex(COL_PROTO) != COL_COUNT - 1)
         header->moveSection(header->visualIndex(COL_PROTO), COL_COUNT - 1);
@@ -6034,6 +6026,16 @@ void ConnectionsTree::applyUniverseColumns()
         header->moveSection(header->visualIndex(COL_PROTO),
                             header->visualIndex(COL_PROTO) < header->visualIndex(COL_OUTPUT)
                                 ? header->visualIndex(COL_OUTPUT) : header->visualIndex(COL_OUTPUT) + 1);
+    /* Carries describes the row: by universe it is the last column (the
+       input side stays next to the output side), in the wiring it follows
+       Detail, which is second. */
+    {
+        if (byUniverse == false && header->visualIndex(COL_DETAIL) != 1)
+            header->moveSection(header->visualIndex(COL_DETAIL), 1);
+        const int carriesAt = byUniverse ? COL_COUNT - 1 : 2;
+        if (header->visualIndex(COL_CARRIES) != carriesAt)
+            header->moveSection(header->visualIndex(COL_CARRIES), carriesAt);
+    }
     /* The spare width: Carries' in the wiring (its last column); By
        universe, Output's -- the one cell that says where a universe goes,
        elided in the middle when even that is short (PatchCellDelegate), so
