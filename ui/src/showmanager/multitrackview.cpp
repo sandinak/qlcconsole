@@ -2296,8 +2296,8 @@ void MultiTrackView::mouseMoveEvent(QMouseEvent *e)
         if (e->buttons() == Qt::NoButton)
         {
             QGraphicsView::mouseMoveEvent(e);
-            const bool target = lockedTargetAt(e->pos())
-                && dynamic_cast<ShowItem *>(itemAt(e->pos())) == NULL;
+            const bool onClip = dynamic_cast<ShowItem *>(itemAt(e->pos())) != NULL;
+            const bool target = !onClip && lockedTargetAt(e->pos());
             if (target)
             {
                 viewport()->setCursor(Qt::ForbiddenCursor);
@@ -2305,7 +2305,9 @@ void MultiTrackView::mouseMoveEvent(QMouseEvent *e)
             }
             else if (m_lockedHoverCursor)
             {
-                viewport()->unsetCursor();
+                // Over a clip the view shows the clip's own cursor
+                if (!onClip)
+                    viewport()->unsetCursor();
                 m_lockedHoverCursor = false;
             }
             return;
