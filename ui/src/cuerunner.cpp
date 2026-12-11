@@ -324,6 +324,10 @@ void CueRunner::fitMessages()
         if (w == nullptr || w == m_messagesMore || w == m_messagesQuiet)
             continue;
         items << w;
+        /* No stretch: a stretch shares the room by its factor, under what a
+           message asks; without, each gets at least its whole width. */
+        if (lay->stretch(i) != 0)
+            lay->setStretch(i, 0);
         if (w->property("wanted").toBool())
             wanted << w;
     }
