@@ -511,10 +511,16 @@ private:
     void updateTestBanner();
     bool m_userSplit = false;
     int m_laidOutWidth = 0;
+    int m_laidOutWanted = 0;
     /** Show @p item's universe (and leg) in the pane. */
     void showConnectionOf(QTreeWidgetItem *item);
     /** Share the width: list, settings, then the DMX grid (which gives way). */
     void layoutSide();
+    /** The width the list wants By universe: the name and the output side's
+     *  columns (Output, P, IP, U, Mode) whole, never scrolled to. 0 in the
+     *  wiring. */
+    int outputSideWidth() const;
+    int outputColumnNeed() const;
 public:
     /** By universe: Output has the width the other columns leave (see the
      *  .cpp). */
