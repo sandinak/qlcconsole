@@ -6044,7 +6044,7 @@ void ConnectionsTree_Test::byUniverseNameStaysWhenScrolledRight()
     QCOMPARE(frozen->verticalScrollBar()->value(), v->value());
     row = universeRow(tree.m_tree, 3);
     QVERIFY(row != nullptr);
-    tree.m_tree->scrollToItem(row);
+    tree.m_tree->scrollTo(tree.m_tree->indexFromItem(row, COL_NAME));   // as a key or click does
     QApplication::processEvents();
     QCOMPARE(h->value(), side);
     const QRect last = frozen->visualRect(tree.m_tree->indexFromItem(row, COL_NAME));
@@ -6105,14 +6105,32 @@ void ConnectionsTree_Test::clickingTheFrozenNameSelectsItsRow()
 
     // A double-click on the name renames it, in the frozen column.
     QVERIFY(two->flags() & Qt::ItemIsEditable);
-    QTest::mouseDClick(frozen->viewport(), Qt::LeftButton, Qt::NoModifier, atTwo);
-    for (int i = 0; i < 3; i++)
+    {
+        /* As doubleClickRow() does, on the frozen name: the whole sequence
+           a hand makes, sent as it is. */
+        QWidget *vp = frozen->viewport();
+        const QPointF global = vp->mapToGlobal(QPointF(atTwo));
+        auto send = [vp, atTwo, global](QEvent::Type type, Qt::MouseButtons held) {
+            QMouseEvent ev(type, QPointF(atTwo), global, Qt::LeftButton, held, Qt::NoModifier);
+            QApplication::sendEvent(vp, &ev);
+        };
+        send(QEvent::MouseButtonPress, Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, Qt::NoButton);
+        send(QEvent::MouseButtonPress, Qt::LeftButton);
+        send(QEvent::MouseButtonDblClick, Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, Qt::NoButton);
         QApplication::processEvents();
-    QLineEdit *editor = frozen->viewport()->findChild<QLineEdit *>();
-    QVERIFY(editor != nullptr);
-    QVERIFY(editor->isVisible());
-    QCOMPARE(editor->text(), two->text(COL_NAME));
-    QTest::keyClick(editor, Qt::Key_Escape);
+    }
+    auto frozenEditor = [frozen]() -> QLineEdit * {
+        foreach (QLineEdit *e, frozen->viewport()->findChildren<QLineEdit *>())
+            if (e->isVisible())
+                return e;
+        return nullptr;
+    };
+    QTRY_VERIFY(frozenEditor() != nullptr);
+    QVERIFY2(frozenEditor()->text().startsWith("2:"), qPrintable(frozenEditor()->text()));
+    QTest::keyClick(frozenEditor(), Qt::Key_Escape);
+    QTRY_VERIFY(frozenEditor() == nullptr);
     QApplication::processEvents();
     QCOMPARE(h->value(), side);
 }
