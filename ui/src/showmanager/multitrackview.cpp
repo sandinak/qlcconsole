@@ -34,6 +34,7 @@
 #include <QMessageBox>
 #include <QScrollBar>
 #include <QPainter>
+#include <QPainterPath>
 #include <QSlider>
 #include <QTimer>
 #include <QMenu>
@@ -708,6 +709,9 @@ void MultiTrackView::zoomKey(int steps)
 
 bool MultiTrackView::viewportEvent(QEvent *event)
 {
+    // The pointer left the timeline: no marker stays lit.
+    if (event->type() == QEvent::Leave)
+        setMarkerHover(UINT_MAX);
     // Trackpad pinch (macOS native gesture): zoom about the pointer.
     if (event->type() == QEvent::NativeGesture)
     {
@@ -1743,6 +1747,8 @@ void MultiTrackView::contextMenuEvent(QContextMenuEvent *event)
 void MultiTrackView::setMarkers(const QMap<quint32, ShowMarker> &markers)
 {
     m_markers = markers;
+    if (m_markers.contains(m_markerHoverKey) == false)
+        m_markerHoverKey = UINT_MAX;
     if (viewport() != NULL)
         viewport()->update();
 }
@@ -1785,6 +1791,122 @@ quint32 MultiTrackView::markerAt(qreal sceneX) const
             best = it.key();
     }
     return best;
+}
+
+QFont MultiTrackView::markerFont() const
+{
+    QFont f = font();
+    f.setPixelSize(11);
+    f.setBold(true);
+    return f;
+}
+
+QList<MultiTrackView::MarkerLabel> MultiTrackView::markerLabels(
+        const QMap<quint32, ShowMarker> &markers, const QFontMetricsF &fm, qreal clampLeft) const
+{
+    QList<MarkerLabel> out;
+    const qreal top = HEADER_HEIGHT + 1;
+    const qreal h = MARKER_LANE_HEIGHT - 2;
+    const QString ellipsis = QString(QChar(0x2026));
+    const qreal minRoom = fm.horizontalAdvance(QStringLiteral("Mm") + ellipsis);
+    const QList<quint32> keys = markers.keys();
+    qreal iconsRight = clampLeft;   // the furthest an earlier marker's flag reaches
+    for (int i = 0; i < keys.count(); ++i)
+    {
+        const ShowMarker m = markers.value(keys.at(i));
+        MarkerLabel ml;
+        ml.key = keys.at(i);
+        ml.full = false;
+        const qreal sx = getPositionFromTime(ml.key);
+        // A name has its own section, up to where the next marker starts.
+        qreal room = qMax<qreal>(getPositionFromTime(m.end), sx + 4);
+        if (i + 1 < keys.count())
+            room = qMin<qreal>(room, getPositionFromTime(keys.at(i + 1)));
+        qreal textLeft = clampLeft + 4;
+        if (sx >= clampLeft)
+        {
+            const qreal iconW = m.stopHere ? MARKER_LANE_HEIGHT : 11;
+            ml.icon = QRectF(sx, top, iconW, h);
+            textLeft = ml.icon.right() + 3;
+            iconsRight = qMax(iconsRight, ml.icon.right());
+        }
+        // Never under an earlier marker's flag (a stop sign is wider than
+        // a short section zoomed out)
+        textLeft = qMax(textLeft, iconsRight + 3);
+        room -= textLeft + 3;
+        const QString name = (m.cueListId != Function::invalidId())
+                ? QString("\xE2\x8F\xB5 ") + m.label : m.label;
+        if (name.isEmpty() == false && room > 0)
+        {
+            if (fm.horizontalAdvance(name) <= room)
+            {
+                ml.text = name;
+                ml.full = true;
+            }
+            else if (room >= minRoom)
+            {
+                ml.text = fm.elidedText(name, Qt::ElideRight, room);
+                if (ml.text == ellipsis)
+                    ml.text.clear();
+            }
+        }
+        if (ml.text.isEmpty() == false)
+            ml.label = QRectF(textLeft, top, qMin(fm.horizontalAdvance(ml.text) + 1, room), h);
+        out.append(ml);
+    }
+    return out;
+}
+
+static QString markerClock(quint32 ms)
+{
+    return QString("%1:%2.%3").arg(ms / 60000).arg((ms / 1000) % 60, 2, 10, QChar('0'))
+                              .arg((ms / 100) % 10);
+}
+
+QString MultiTrackView::markerToolTip(quint32 key) const
+{
+    if (m_markers.contains(key) == false)
+        return QString();
+    const ShowMarker m = m_markers.value(key);
+    QString tip = m.label.isEmpty() ? tr("Marker") : m.label;
+    tip += QString("\n%1 \xE2\x80\x93 %2").arg(markerClock(key)).arg(markerClock(qMax(m.end, key)));
+    if (m.stopHere)
+        tip += "\n" + tr("Stop Here");
+    if (m.cueListId != Function::invalidId())
+        tip += "\n" + tr("Linked to a manual cue list");
+    return tip;
+}
+
+quint32 MultiTrackView::markerHoverAt(const QPointF &sp) const
+{
+    if (sp.x() < TRACK_WIDTH || sp.y() < 0 || sp.y() >= TRACKS_TOP || m_markers.isEmpty())
+        return UINT_MAX;
+    if (sp.y() >= HEADER_HEIGHT)
+        return markerAt(sp.x());
+    // On the ruler: the nearest marker start within a few pixels whose
+    // name the lane can't show in full.
+    const qreal clampLeft = mapToScene(0, 0).x() + TRACK_WIDTH;
+    quint32 best = UINT_MAX;
+    qreal bestDx = 8.0;
+    for (const MarkerLabel &ml : markerLabels(m_markers, QFontMetricsF(markerFont()), clampLeft))
+    {
+        const qreal dx = qAbs(getPositionFromTime(ml.key) - sp.x());
+        if (ml.full == false && dx <= bestDx)
+        {
+            best = ml.key;
+            bestDx = dx;
+        }
+    }
+    return best;
+}
+
+void MultiTrackView::setMarkerHover(quint32 key)
+{
+    if (key == m_markerHoverKey)
+        return;
+    m_markerHoverKey = key;
+    if (viewport() != NULL)
+        viewport()->update();
 }
 
 void MultiTrackView::setEmptyMessage(const QString &msg)
@@ -1928,6 +2050,23 @@ void MultiTrackView::drawForeground(QPainter *painter, const QRectF &rect)
                                               orig.cueListId, orig.stopHere));
     }
 
+    // Where each marker's flag and name go: a name only where it fits
+    // before the next marker, so close markers never draw over each other.
+    const QFont mfont = markerFont();
+    painter->setFont(mfont);
+    QHash<quint32, MarkerLabel> layout;
+    for (const MarkerLabel &ml : markerLabels(toDraw, QFontMetricsF(mfont), leftX + TRACK_WIDTH))
+        layout.insert(ml.key, ml);
+
+    struct MarkerPaint
+    {
+        MarkerLabel ml;
+        bool stopHere;
+        QColor ink;
+        QColor halo;
+    };
+    QList<MarkerPaint> icons;
+
     QMapIterator<quint32, ShowMarker> it(toDraw);
     while (it.hasNext())
     {
@@ -1943,53 +2082,94 @@ void MultiTrackView::drawForeground(QPainter *painter, const QRectF &rect)
         sx = qMax<qreal>(sx, leftX + TRACK_WIDTH);
 
         QColor col = it.value().color.isValid() ? it.value().color : QColor(224, 168, 32);
+        const bool hovered = (it.key() == m_markerHoverKey && m_markerDragMode == 0);
+        if (hovered)
+            col = col.lighter(125);
 
         // Region band in the lane + boundary lines through the tracks.
         painter->setPen(Qt::NoPen);
         QColor band = col;
-        if (waveInLane)
+        if (waveInLane && !hovered)
             band.setAlpha(150);
         painter->setBrush(band);
         painter->drawRect(QRectF(sx, laneTop + 1, ex - sx, MARKER_LANE_HEIGHT - 2));
         QColor line = col.lighter(130);
-        line.setAlpha(120);
+        line.setAlpha(hovered ? 230 : 120);
         painter->setPen(QPen(line, 1));
         painter->drawLine(QPointF(sx, TRACKS_TOP), QPointF(sx, bottom));
         painter->drawLine(QPointF(ex, TRACKS_TOP), QPointF(ex, bottom));
         QColor fill = col;
-        fill.setAlpha(16);
+        fill.setAlpha(hovered ? 32 : 16);
         painter->fillRect(QRectF(sx, TRACKS_TOP, ex - sx, bottom - TRACKS_TOP), fill);
+        if (hovered)
+        {
+            painter->setPen(QPen(Qt::white, 1));
+            painter->setBrush(Qt::NoBrush);
+            painter->drawRect(QRectF(sx + 0.5, laneTop + 1.5, ex - sx - 1, MARKER_LANE_HEIGHT - 3));
+        }
 
-        // Label clipped to the band, in a contrasting colour. A link glyph marks
-        // a section that has a manual GO cue list attached (the timecode↔manual
-        // seam), so the run-of-show is visible at a glance.
+        // Black or white on the band, by its luminance; the other one
+        // outlines the flag so it reads on a pale band too.
+        const qreal luma = 0.299 * col.redF() + 0.587 * col.greenF() + 0.114 * col.blueF();
+        MarkerPaint mp;
+        mp.ml = layout.value(it.key());
+        mp.stopHere = it.value().stopHere;
+        mp.ink = luma > 0.6 ? QColor(Qt::black) : QColor(Qt::white);
+        mp.halo = luma > 0.6 ? QColor(255, 255, 255, 200) : QColor(0, 0, 0, 200);
+        icons.append(mp);
+    }
+
+    /* Icons and names over every band, stop signs under the flags: a stop
+       sign is wider than a short section zoomed out, and a neighbour's flag
+       stays visible on top of it. */
+    for (const MarkerPaint &mp : icons)
+    {
+        if (mp.stopHere == false || mp.ml.icon.isEmpty())
+            continue;
         /* Stop Here: a stop sign (an octagon with a bar) at the start and a
            solid line through the tracks -- a shape, not a colour alone. */
-        qreal textLeft = sx + 4;
-        if (it.value().stopHere)
+        const qreal r = (MARKER_LANE_HEIGHT - 4) / 2.0;
+        const QPointF c(mp.ml.icon.left() + 2 + r, laneTop + MARKER_LANE_HEIGHT / 2.0);
+        QPolygonF oct;
+        for (int k = 0; k < 8; ++k)
         {
-            const qreal r = (MARKER_LANE_HEIGHT - 4) / 2.0;
-            const QPointF c(sx + 2 + r, laneTop + MARKER_LANE_HEIGHT / 2.0);
-            QPolygonF oct;
-            for (int k = 0; k < 8; ++k)
-            {
-                const qreal a = qDegreesToRadians(22.5 + 45.0 * k);
-                oct << QPointF(c.x() + r * std::cos(a), c.y() + r * std::sin(a));
-            }
-            painter->setPen(QPen(Qt::white, 1));
-            painter->setBrush(QColor(200, 40, 40));
-            painter->drawPolygon(oct);
-            painter->fillRect(QRectF(c.x() - r * 0.55, c.y() - 1, r * 1.1, 2), Qt::white);
-            painter->setPen(QPen(QColor(220, 60, 60), 2));
-            painter->drawLine(QPointF(sx, TRACKS_TOP), QPointF(sx, bottom));
-            textLeft = sx + 2 * r + 6;
+            const qreal a = qDegreesToRadians(22.5 + 45.0 * k);
+            oct << QPointF(c.x() + r * std::cos(a), c.y() + r * std::sin(a));
         }
-        painter->setPen(QPen(col.lightnessF() > 0.6 ? Qt::black : Qt::white, 1));
-        QRectF textRect(textLeft, laneTop + 1, qMax<qreal>(0, ex - textLeft - 2), MARKER_LANE_HEIGHT - 2);
-        const bool linked = (it.value().cueListId != Function::invalidId());
-        const QString lbl = linked ? (QString("\xE2\x8F\xB5 ") + it.value().label)
-                                   : it.value().label;
-        painter->drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft, lbl);
+        painter->setPen(QPen(Qt::white, 1));
+        painter->setBrush(QColor(200, 40, 40));
+        painter->drawPolygon(oct);
+        painter->fillRect(QRectF(c.x() - r * 0.55, c.y() - 1, r * 1.1, 2), Qt::white);
+        painter->setPen(QPen(QColor(220, 60, 60), 2));
+        painter->drawLine(QPointF(mp.ml.icon.left(), TRACKS_TOP), QPointF(mp.ml.icon.left(), bottom));
+    }
+    for (const MarkerPaint &mp : icons)
+    {
+        if (mp.stopHere || mp.ml.icon.isEmpty())
+            continue;
+        // A flag on a pole at the marker's start, outlined.
+        const QRectF &ic = mp.ml.icon;
+        const qreal x = ic.left();
+        QPainterPath flag;
+        flag.addRect(QRectF(x, ic.top(), 2, ic.height()));
+        QPolygonF pennant;
+        pennant << QPointF(x + 2, ic.top() + 1) << QPointF(ic.right(), ic.top() + 5.5)
+                << QPointF(x + 2, ic.top() + 10) << QPointF(x + 2, ic.top() + 1);
+        flag.addPolygon(pennant);
+        flag = flag.simplified();
+        painter->setPen(QPen(mp.halo, 1));
+        painter->setBrush(mp.ink);
+        painter->drawPath(flag);
+    }
+
+    // The names (a ⏵ marks a linked manual GO cue list -- the
+    // timecode↔manual seam), in a contrasting colour.
+    for (const MarkerPaint &mp : icons)
+    {
+        if (mp.ml.label.isEmpty())
+            continue;
+        painter->setPen(QPen(mp.ink, 1));
+        painter->drawText(mp.ml.label, Qt::AlignVCenter | Qt::AlignLeft, mp.ml.text);
     }
 
     // --- Show END handle (Logic-style): a draggable length marker with past-end
@@ -2287,6 +2467,18 @@ void MultiTrackView::mouseMoveEvent(QMouseEvent *e)
         return;
     }
 
+    // A marker under the pointer is lit and its tooltip names it (and its
+    // times): a name the lane has no room for is read here.
+    if (m_rubberActive == false && m_endDrag == false)
+    {
+        const quint32 was = m_markerHoverKey;
+        setMarkerHover(markerHoverAt(mapToScene(e->pos())));
+        if (was != UINT_MAX && m_markerHoverKey == UINT_MAX && m_markerHoverCursor == false)
+            setToolTip(QString());
+        else if (m_markerHoverKey != UINT_MAX && m_editable == false)
+            setToolTip(markerToolTip(m_markerHoverKey));
+    }
+
     // A marker in the lane: a hand over its body (drag to move), a resize
     // arrow on its edges.
     if (m_editable && m_rubberActive == false && m_endDrag == false)
@@ -2297,9 +2489,9 @@ void MultiTrackView::mouseMoveEvent(QMouseEvent *e)
         {
             m_markerHoverCursor = true;
             viewport()->setCursor(want);
-            setToolTip(want == Qt::SizeHorCursor
+            setToolTip(markerToolTip(m_markerHoverKey) + "\n" + (want == Qt::SizeHorCursor
                 ? tr("Drag to move this marker, double-click to rename it")
-                : tr("Drag to change this marker's length"));
+                : tr("Drag to change this marker's length")));
             QGraphicsView::mouseMoveEvent(e);
             return;
         }
@@ -2309,6 +2501,9 @@ void MultiTrackView::mouseMoveEvent(QMouseEvent *e)
             setToolTip(QString());
         }
         m_markerHoverCursor = false;
+        // On the ruler next to a marker whose name is hidden
+        if (m_markerHoverKey != UINT_MAX)
+            setToolTip(markerToolTip(m_markerHoverKey));
     }
 
     // Hover feedback over the end handle so it's discoverable as draggable —

@@ -29,6 +29,8 @@
 #include <QWidget>
 #include <QMap>
 #include <QColor>
+#include <QFontMetricsF>
+#include <climits>
 
 #include "rgbmatrixitem.h"
 #include "collectionitem.h"
@@ -76,6 +78,28 @@ public:
 
     /** Start-key of the marker region under the given scene X, else UINT_MAX. */
     quint32 markerAt(qreal sceneX) const;
+
+    /** Where one marker's icon and name sit in the marker lane (scene
+     *  coordinates). The name is the whole label when it fits before the
+     *  next marker, shortened with … when only part fits, and empty (hover
+     *  shows it) when there is no room: names never overlap. */
+    struct MarkerLabel
+    {
+        quint32 key;        ///< the marker's start (ms)
+        QRectF icon;        ///< its flag (or Stop Here sign); empty when scrolled off
+        QRectF label;       ///< the name's box; empty when the name is hidden
+        QString text;       ///< what is drawn there (may end in …)
+        bool full;          ///< the whole name is drawn
+    };
+    /** The lane's markers laid out at the current zoom; @p clampLeft is the
+     *  scene x the frozen track-header column ends at. */
+    QList<MarkerLabel> markerLabels(const QMap<quint32, ShowMarker> &markers,
+                                    const QFontMetricsF &fm, qreal clampLeft) const;
+    /** A marker's hover text: its name, its start and end time */
+    QString markerToolTip(quint32 key) const;
+    /** Start-key of the marker under the pointer in the lane (or on the
+     *  ruler near one whose name is hidden), else UINT_MAX */
+    quint32 hoveredMarker() const { return m_markerHoverKey; }
 
     /** Auto calculation of view size based on items */
     void updateViewSize();
@@ -387,6 +411,13 @@ private:
 
     bool m_markerFollowEnabled = false;
     bool m_markerHoverCursor = false;   ///< the marker hand / arrow is showing
+    quint32 m_markerHoverKey = UINT_MAX; ///< the marker the pointer is on (drawn lit)
+    /** The font the marker names are drawn in */
+    QFont markerFont() const;
+    /** The marker the pointer at @p scenePos points at (the lane, or the
+     *  ruler next to a marker whose name is not shown in full) */
+    quint32 markerHoverAt(const QPointF &scenePos) const;
+    void setMarkerHover(quint32 key);
     /** A time dragged to on the marker lane: onto the snap division when
      *  Snap is on (Shift lets go), as the clips and the playhead do */
     quint32 snapMarkerTime(quint32 ms) const;

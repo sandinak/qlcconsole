@@ -250,6 +250,12 @@ screen, so a 5-minute song stays smooth.
   section's start is also where a dropped item snaps: with **Snap to grid**
   on (⌘G), an item dropped within about 8 pixels of a section's start or end
   lands exactly on it, ahead of the grid.
+- **Close markers** — each marker starts with a small flag; its name sits
+  beside the flag when it fits before the next marker (shortened with …
+  when only part fits) and is hidden when there is no room, so names never
+  run over each other. Point at a marker (or at the ruler just above its
+  flag) and it lights up, and its tooltip gives the name and its start and
+  end times. Zoom in (⌥-scroll or pinch) to read every name in the lane.
 - **Follow Cue** — right-click a marker ▸ **Follow Cue ▸** *a clip on the
   timeline*. The marker keeps its distance from that clip's start and moves
   when the clip moves (drag it, nudge it, resize its start), so a section
