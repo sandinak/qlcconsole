@@ -1593,7 +1593,9 @@ rings stay dark). What differs:
   does nothing more: it never rewinds), and **SHIFT + STOP** is still
   the emergency stop. **REW** and **FF** go to the previous and next marker
   (**REW** with no marker before the playhead goes to the start, so a few
-  presses of it always get there);
+  presses of it always get there); each is lit (dim) while a press would
+  move the playhead and dark when it would not (**REW** at the start, **FF**
+  past the last marker);
   with **NUDGE** lit they step one beat instead (one second when the display
   shows the time). **CYCLE** turns the Timeline's Cycle on and off and is
   lit while on (in Operate with the Timeline running it takes **SHIFT**). **MARKER** (or **REC**) drops a marker at the playhead, in
@@ -3404,6 +3406,40 @@ Unplug the board first if it is plugged in.
     *Updated cue …*.
 17. If anything above does nothing, open **▾ ▸ Board Log…**, press the key
     and copy the log (its **IN** lines say what the board sent) for a bug report.
+
+**Group masters, MUTE, Sub GO, REW / FF and a replug** (bench R1, build 6432)
+
+18. In **Control ▸ Control Surfaces…** click the **Boards** tab, click the
+    X-Touch, click fader 1 on its drawing and in the job menu choose **A
+    Group's Level** and a group; give fader 2 another group the same way.
+    Close the window and click the **Run** tab. *Expect:* the leftmost
+    group-master fader beside the cue list is fader 1's group, the next is
+    fader 2's (whichever group was made first).
+19. Still on the **Run** tab, in Design, hold **MUTE** on strip 2. *Expect:*
+    that group's master level reads **FLASH** while held and goes back to
+    its percentage when you let go; the footer says *X-Touch: MUTE 2 flashes
+    (its name) at full while you hold it.* Open the footer's **X-Touch** chip
+    **▾ ▸ Board Log…**. *Expect:* a line *MUTE 2: (its name) flashed at full, N
+    channel(s); footer: …* and, on let go, *MUTE 2 let go: the flash ends*.
+    If the Board Log has the line and the footer showed nothing, say so: that
+    is the footer, not the board.
+20. With the Run tab's list not playing, press **F1** (Sub GO). *Expect:* the
+    footer says *Sub GO:* and the reason (*… isn't playing.*); the Board Log
+    has a line *Footer: Sub GO: …*.
+21. Click the **Shows** tab, pick a show, press **INPUTS** (the display says
+    **TL**) and stop with the playhead at the start. *Expect:* **REW** dark.
+    Put a marker after the playhead (press **PLAY**, **MARKER**, **STOP**,
+    then **REW** until the playhead is at the start). *Expect:* **FF** lit
+    dim, **REW** dark. Press **FF**. *Expect:* the playhead on the marker,
+    **REW** lit dim, **FF** dark (no marker after it).
+22. **The cable out and back in** (no power cycle). Unplug the X-Touch's USB
+    cable, wait 5 seconds, plug it back, wait 5 seconds. Then press **MUTE
+    1** on the board and open **▾ ▸ Board Log…**. *Expect:* the lights and
+    scribble strips back and MUTE 1 flashing its group. If the board stays
+    dark: copy the Board Log from *Found again: X-Touch INT* to the end. An
+    **IN** line for your MUTE press means the computer hears the board (the
+    lights are the board's to take); no **IN** line means nothing reaches
+    the computer from the board after the replug.
 
 ### PMJ Black 1
 

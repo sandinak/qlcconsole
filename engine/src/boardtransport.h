@@ -192,6 +192,11 @@ public:
     Track *trackOn(quint32 universe, int strip) const;
     /** The show's fixture groups in id order. */
     QList<quint32> groupIds() const;
+    /** The groups that are a board strip's master (the Cues strips a
+     *  person gave a group), in the board's strip order: strip 1 first,
+     *  the boards in universe order. The Run tab's group masters are laid
+     *  out in it, so fader 1 on the board is the leftmost there too. */
+    QList<quint32> stripOrderedGroups() const;
 
     /** The Mackie Control scribble strip's message: @p names, 7 characters
      *  each, on its top line (F0 00 00 66 14 12 00 ... F7), or its lower
@@ -246,6 +251,12 @@ private:
     bool pressTransport(quint32 universe, const SurfaceLayout &l, quint32 channel);
     void moveFader(quint32 universe, int strip, uchar value);
     void stripLights(quint32 universe);
+    /** Whether REW (@p forward false) or FF would move the Timeline's
+     *  playhead now (bench R1.5: lit while they would act). */
+    bool seekWouldAct(quint32 universe, bool forward) const;
+    /** REW and FF lamps: lit (the ready level) while seekWouldAct(), dark
+     *  otherwise; @p force resends, else only a change is sent. */
+    void seekLamps(quint32 universe, const SurfaceLayout &l, bool force);
     void stripNames(quint32 universe);
     void watchTracks();
     bool pressModeKey(quint32 universe, const SurfaceLayout &l, quint32 channel);

@@ -297,6 +297,27 @@ QList<quint32> BoardTransport::groupIds() const
     return ids;
 }
 
+QList<quint32> BoardTransport::stripOrderedGroups() const
+{
+    QList<quint32> out;
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    if (iom == nullptr)
+        return out;
+    for (quint32 u = 0; u < iom->universesCount(); ++u)
+    {
+        if (!isBoard(u))
+            continue;
+        const int n = layoutOf(u).strips().count();
+        for (int i = 0; i < n; ++i)
+        {
+            const quint32 g = stripGroup(u, i);
+            if (g != FixtureGroup::invalidId() && !out.contains(g))
+                out << g;
+        }
+    }
+    return out;
+}
+
 Track *BoardTransport::trackOn(quint32 universe, int strip) const
 {
     Show *show = hasTimeline() ? m_timeline.show() : nullptr;
@@ -767,10 +788,14 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
                 const FixtureGroup *fg = m_doc->fixtureGroup(g);
                 const QString name = fg != nullptr ? fg->name() : QString();
                 const int strip = int(s.mute.indexOf(channel)) + 1;
-                emit said(cm->flashedChannels() > 0
+                const QString line = cm->flashedChannels() > 0
                               ? tr("%1: MUTE %2 flashes %3 at full while you hold it.").arg(l.shortName()).arg(strip).arg(name)
                               : tr("%1: MUTE %2: %3 has no dimmer or colour channel to flash (is it patched?).")
-                                    .arg(l.shortName()).arg(strip).arg(name));
+                                    .arg(l.shortName()).arg(strip).arg(name);
+                // The Board Log has what the footer was told (bench R1.1: it had nothing of a MUTE).
+                note(universe, tr("MUTE %1: %2 flashed at full, %3 channel(s); footer: %4")
+                                   .arg(strip).arg(name).arg(cm->flashedChannels()).arg(line));
+                emit said(line);
                 // The emergency stop lets the flash go: the lamp follows (after the map's own let-go).
                 if (OutputRuleKeeper *rules = m_doc->outputRuleKeeper())
                     connect(rules, &OutputRuleKeeper::emergencyStopStruck, this, &BoardTransport::refreshAll,
@@ -783,6 +808,7 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
                 cm->setGroupFlash(m_flashing.value(k), false);
             m_flashing.remove(k);
             send(universe, channel, 0);
+            note(universe, tr("MUTE %1 let go: the flash ends").arg(s.mute.indexOf(channel) + 1));
         }
         return;
     }
@@ -1314,6 +1340,49 @@ void BoardTransport::stripLights(quint32 universe)
     send(universe, l.transportKey(QStringLiteral("scrub")), m_fineJog.contains(universe) ? 255 : 0);
     if (!m_click.contains(universe))
         send(universe, l.transportKey(QStringLiteral("click")), 0);
+    seekLamps(universe, l, true);
+}
+
+/* REW and FF lit while a press would move the playhead (bench R1.5), dark
+   when it would do nothing. Kept apart on purpose: the boards' one "is this
+   key live?" check (feat/060-board-lamps) takes it over. */
+bool BoardTransport::seekWouldAct(quint32 universe, bool forward) const
+{
+    if (mode(universe) != Timeline || !hasTimeline() || !m_timeline.position)
+        return false;
+    if (m_timeline.followsTimecode && m_timeline.followsTimecode())
+        return false;       // never moved from a board (pressTransport())
+    const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
+    // Operate, running: REW / FF take SHIFT (guardedInOperate()).
+    if (m_doc->mode() == Doc::Operate && playing && !m_shift.contains(universe))
+        return false;
+    const quint32 now = m_timeline.position();
+    if (m_nudge.contains(universe))
+        return forward || now > 0 || playing;
+    if (!forward)
+        return now > 0 || playing;      // to the marker before, or the start
+    if (!m_timeline.jumpMarker)
+        return false;
+    for (const quint32 t : m_timeline.show()->markers().keys())
+        if (t > now)
+            return true;               // a marker after the playhead
+    return false;
+}
+
+void BoardTransport::seekLamps(quint32 universe, const SurfaceLayout &l, bool force)
+{
+    ControlMap *cm = m_doc->controlMap();
+    const uchar ready = ControlMap::lampValue(ControlMap::LampStandby, cm == nullptr || cm->dimWhenReady());
+    for (const bool forward : { false, true })
+    {
+        const quint32 key = l.transportKey(forward ? QStringLiteral("ff") : QStringLiteral("rewind"));
+        if (key == kNone)
+            continue;
+        const uchar v = seekWouldAct(universe, forward) ? ready : 0;
+        if (force)
+            m_sent.remove(keyOf(universe, key));
+        sendCached(universe, key, v);
+    }
 }
 
 void BoardTransport::jog(quint32 universe, const SurfaceLayout &l, int steps)
@@ -1589,6 +1658,8 @@ void BoardTransport::displayTick()
         if (mode(it.key()) == Timeline)
         {
             refreshDisplay(it.key());
+            // The playhead moved past a marker, or off the start: REW / FF follow.
+            seekLamps(it.key(), layoutOf(it.key()), false);
             any = true;
         }
     if (!any)

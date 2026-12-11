@@ -24,8 +24,10 @@
 #include <QLabel>
 
 #include "groupmasterstrip.h"
+#include "boardtransport.h"
 #include "groupmasters.h"
 #include "fixturegroup.h"
+#include "controlmap.h"
 #include "doc.h"
 
 #define KPropGroup "groupMasterId"
@@ -43,7 +45,47 @@ GroupMasterStrip::GroupMasterStrip(Doc *doc, QWidget *parent)
     row->setSpacing(6);
     connect(doc->groupMasters(), &GroupMasters::changed, this, &GroupMasterStrip::rebuild);
     connect(doc->groupMasters(), &GroupMasters::levelChanged, this, &GroupMasterStrip::slotLevelChanged);
+    // A board's MUTE (or a Flash key) holding a group at full: said on its fader's level.
+    connect(doc->groupMasters(), &GroupMasters::flashedChanged, this, [this]() {
+        for (auto it = m_levels.constBegin(); it != m_levels.constEnd(); ++it)
+            if (const FixtureGroup *g = m_doc->fixtureGroup(it.key()))
+                showLevel(it.key(), g->masterLevel());
+    });
+    /* The board's strips are laid out here as on the board (bench R1.2):
+       a strip given a group, or taken from it, moves the faders. */
+    if (ControlMap *cm = doc->controlMap())
+    {
+        connect(cm, &ControlMap::bindingsChanged, this, &GroupMasterStrip::rebuildIfReordered);
+        if (BoardTransport *bt = cm->transport())
+            connect(bt, &BoardTransport::modeChanged, this, &GroupMasterStrip::rebuildIfReordered);
+    }
     rebuild();
+}
+
+QList<quint32> GroupMasterStrip::order() const
+{
+    /* The groups on a board's strips first, in the board's strip order
+       (fader 1 leftmost, as the operator's hand finds it), then the rest
+       in id order. */
+    QList<quint32> mastered;
+    for (const FixtureGroup *grp : m_doc->groupMasters()->groups())
+        mastered << grp->id();
+    QList<quint32> out;
+    ControlMap *cm = m_doc->controlMap();
+    if (cm != nullptr && cm->transport() != nullptr)
+        for (const quint32 id : cm->transport()->stripOrderedGroups())
+            if (mastered.contains(id))
+                out << id;
+    for (const quint32 id : std::as_const(mastered))
+        if (!out.contains(id))
+            out << id;
+    return out;
+}
+
+void GroupMasterStrip::rebuildIfReordered()
+{
+    if (order() != m_order)
+        rebuild();
 }
 
 void GroupMasterStrip::rebuild()
@@ -57,10 +99,12 @@ void GroupMasterStrip::rebuild()
     m_faders.clear();
     m_levels.clear();
 
-    const QList<FixtureGroup *> groups = m_doc->groupMasters()->groups();
-    for (FixtureGroup *grp : groups)
+    m_order = order();
+    for (const quint32 id : std::as_const(m_order))
     {
-        const quint32 id = grp->id();
+        FixtureGroup *grp = m_doc->fixtureGroup(id);
+        if (grp == nullptr)
+            continue;
         QWidget *col = new QWidget(this);
         col->setObjectName(QStringLiteral("groupMaster%1").arg(id));
         QVBoxLayout *v = new QVBoxLayout(col);
@@ -97,7 +141,7 @@ void GroupMasterStrip::rebuild()
         m_levels.insert(id, level);
         showLevel(id, grp->masterLevel());
     }
-    setVisible(!groups.isEmpty());
+    setVisible(!m_order.isEmpty());
 }
 
 void GroupMasterStrip::showLevel(quint32 groupId, uchar level)
@@ -111,10 +155,27 @@ void GroupMasterStrip::showLevel(quint32 groupId, uchar level)
         const QSignalBlocker block(fader);
         fader->setValue(level);
     }
+    /* Held in a Flash (a board's MUTE): at full whatever its master says,
+       and said so here -- the rig may be dark on the bench (R1.1). */
+    if (m_doc->groupMasters()->isFlashed(groupId))
+    {
+        label->setText(tr("FLASH"));
+        label->setToolTip(tr("Held at full by a Flash (a board's MUTE) while it is held; "
+                             "the master is %1% again when it is let go.").arg(qRound(level * 100.0 / UCHAR_MAX)));
+        label->setStyleSheet(QStringLiteral("font-weight: bold;"));
+        return;
+    }
+    label->setToolTip(QString());
     label->setText(QStringLiteral("%1%").arg(qRound(level * 100.0 / UCHAR_MAX)));
     // Below full reads as held back: the operator sees it from the GO button.
     label->setStyleSheet(level < UCHAR_MAX ? QStringLiteral("color: #d08a1c; font-weight: bold;")
                                            : QString());
+}
+
+QString GroupMasterStrip::levelText(quint32 groupId) const
+{
+    const QLabel *label = m_levels.value(groupId);
+    return label != nullptr ? label->text() : QString();
 }
 
 void GroupMasterStrip::slotLevelChanged(quint32 groupId, uchar level)
