@@ -87,6 +87,19 @@
 #include "multitrackview.h"
 #include "vcslider.h"
 #include "vcframe.h"
+#include "showsettingsdialog.h"
+#include "showoperate.h"
+
+/* The mode button follows the mode: a click switches only when it is not
+   there already (what the two halves did by their names). */
+static void goMode(ShowControls *sc, Doc::Mode want)
+{
+    QToolButton *b = sc->modeButton();
+    const bool inOperate = b->text() == QStringLiteral("Operate");
+    if (inOperate != (want == Doc::Operate))
+        b->click();
+}
+
 #undef protected
 #undef private
 
@@ -320,17 +333,31 @@ void MainBar_Test::theShowControlsWorkInBothPlacements()
         QCOMPARE(sc->blindButton()->defaultAction(), m_app->m_controlBlindAction);
         QCOMPARE(m_app->m_controlPanicAction->shortcut(), App::stopAllShortcut());
         QCOMPARE(m_app->m_modeToggleAction->shortcut(), QKeySequence("CTRL+F12"));
+        // Icons only, the word and the shortcut in the tooltip and the accessible name.
+        for (QToolButton *b : { sc->stopAllButton(), sc->blackoutButton(), sc->blindButton() })
+        {
+            QCOMPARE(b->toolButtonStyle(), Qt::ToolButtonIconOnly);
+            QVERIFY2(!b->icon().isNull(), qPrintable(b->objectName()));
+        }
+        QVERIFY(sc->stopAllButton()->toolTip().contains(
+            App::stopAllShortcut().toString(QKeySequence::NativeText)));
+        QVERIFY(sc->stopAllButton()->accessibleName().startsWith(QStringLiteral("Stop All")));
+        QVERIFY(sc->stopAllButton()->accessibleName().contains(
+            App::stopAllShortcut().toString(QKeySequence::NativeText)));
+        QVERIFY(sc->blackoutButton()->accessibleName().startsWith(QStringLiteral("Blackout")));
+        QVERIFY(sc->blindButton()->accessibleName().startsWith(QStringLiteral("Blind")));
+        QVERIFY(sc->blackoutButton()->toolTip().contains(QStringLiteral("Blackout")));
         QCOMPARE(sc->stopAllButton()->text(), QStringLiteral("Stop All"));
         QCOMPARE(sc->blackoutButton()->text(), QStringLiteral("Blackout"));
         QCOMPARE(sc->blindButton()->text(), QStringLiteral("Blind"));
         for (QWidget *w : QList<QWidget *>{ sc->stopAllButton(), sc->blackoutButton(), sc->blindButton(),
-                                            sc->designButton(), sc->operateButton() })
+                                            sc->modeButton() })
             QVERIFY2(w->isVisible(), qPrintable(w->objectName()));
         // None of them folded away into a » menu, even in a full footer.
         QToolButton *ext = sc->findChild<QToolButton *>(QStringLiteral("qt_toolbar_ext_button"));
         QVERIFY(ext == nullptr || !ext->isVisible());
         // Words beside the icons at the top; icons alone in the status bar.
-        QCOMPARE(sc->toolButtonStyle(), top ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
+        QCOMPARE(sc->toolButtonStyle(), Qt::ToolButtonIconOnly);
 
         // Blackout and Blind: click on, click off.
         QVERIFY(!io->blackout());
@@ -348,21 +375,29 @@ void MainBar_Test::theShowControlsWorkInBothPlacements()
         sc->blindButton()->click();
         QVERIFY(!io->outputInhibited());
 
-        // Design | Operate: the one you're in is lit; a click switches.
+        // The one mode button: its word is the mode you are in, a click
+        // switches to the other, both ways.
         QCOMPARE(m_app->doc()->mode(), Doc::Design);
-        QVERIFY(sc->designButton()->isChecked());
-        QVERIFY(!sc->operateButton()->isChecked());
-        sc->designButton()->click();                   // already there: stays
-        QCOMPARE(m_app->doc()->mode(), Doc::Design);
-        QVERIFY(sc->designButton()->isChecked());
-        sc->operateButton()->click();
+        QToolButton *modeBtn = sc->modeButton();
+        QCOMPARE(modeBtn->text(), QStringLiteral("Design"));
+        QVERIFY(!modeBtn->isChecked());
+        modeBtn->click();
         QCOMPARE(m_app->doc()->mode(), Doc::Operate);
-        QVERIFY(sc->operateButton()->isChecked());
-        QVERIFY(!sc->designButton()->isChecked());
+        QCOMPARE(modeBtn->text(), QStringLiteral("Operate"));
+        QVERIFY(modeBtn->isChecked());
+        QVERIFY(modeBtn->toolTip().contains(QStringLiteral("Design")));   // where a click goes
+        QVERIFY(modeBtn->toolTip().contains(QKeySequence("CTRL+F12").toString(QKeySequence::NativeText)));
+        modeBtn->click();
+        QCOMPARE(m_app->doc()->mode(), Doc::Design);
+        QCOMPARE(modeBtn->text(), QStringLiteral("Design"));
+        QVERIFY(!modeBtn->isChecked());
         // Changed from elsewhere (the Control menu, the footer): it follows.
         m_app->m_modeToggleAction->trigger();
+        QCOMPARE(m_app->doc()->mode(), Doc::Operate);
+        QCOMPARE(modeBtn->text(), QStringLiteral("Operate"));
+        m_app->m_modeToggleAction->trigger();
         QCOMPARE(m_app->doc()->mode(), Doc::Design);
-        QVERIFY(sc->designButton()->isChecked());
+        QCOMPARE(modeBtn->text(), QStringLiteral("Design"));
 
         // Stop all: greyed with nothing running, like the action; hold for
         // the fade menu.
@@ -378,6 +413,110 @@ void MainBar_Test::theShowControlsWorkInBothPlacements()
    the remote toggle, the Design/Operate switch, loading a show), the status
    bar is exactly what it was before -- stylesheet, palette, the pixels it
    draws -- and the stage chip reads "Stage: ..." again. */
+/* The one Design / Operate button: a click goes to the other mode, both
+   ways, and the guards are the action's -- a show locked in Operate with a
+   PIN asks it on the way back to Design, and a wrong one stays. */
+void MainBar_Test::theModeButtonSwitchesBothWaysAndKeepsItsGuards()
+{
+    ShowControls *sc = m_app->m_showControls;
+    Doc *doc = m_app->doc();
+    QToolButton *b = sc->modeButton();
+    QVERIFY(b != nullptr);
+    QVERIFY(sc->findChild<QToolButton *>(QStringLiteral("modeOperate")) == nullptr);   // one button, not two
+    QVERIFY(m_app->findChild<QToolButton *>(QStringLiteral("modeDesign")) == nullptr);
+    QCOMPARE(doc->mode(), Doc::Design);
+    QCOMPARE(b->text(), QStringLiteral("Design"));
+
+    b->click();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    QCOMPARE(b->text(), QStringLiteral("Operate"));
+    b->click();
+    QCOMPARE(doc->mode(), Doc::Design);
+    QCOMPARE(b->text(), QStringLiteral("Design"));
+
+    // The menu item and Ctrl+F12 are the same action; the button follows.
+    QCOMPARE(m_app->m_modeToggleAction->shortcut(), QKeySequence("CTRL+F12"));
+    QVERIFY(b->toolTip().contains(m_app->m_modeToggleAction->shortcut().toString(QKeySequence::NativeText)));
+    QVERIFY(b->accessibleName().contains(QStringLiteral("Design")));
+    m_app->m_modeToggleAction->trigger();
+    QCOMPARE(b->text(), QStringLiteral("Operate"));
+    QVERIFY(b->accessibleName().contains(QStringLiteral("Operate")));
+
+    // The way out of a PIN-locked Operate: asked; wrong stays, right goes.
+    m_app->slotModeDesign();
+    QCOMPARE(doc->mode(), Doc::Design);
+    ShowSettingsDialog::setTestMode(true);
+    auto cleanup = qScopeGuard([this]() {
+        ShowSettingsDialog::setTestMode(false);
+        ShowSettingsDialog::testAnswers().clear();
+        m_app->doc()->operateSettings()->setPin(QString());     // always: a PIN left behind asks in every later test
+        if (m_app->doc()->mode() == Doc::Operate)
+            m_app->slotModeDesign();
+    });
+    doc->operateSettings()->setPin("2468");
+    m_app->slotModeOperate();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    ShowSettingsDialog::testAnswers() = { "1111" };
+    b->click();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    QCOMPARE(b->text(), QStringLiteral("Operate"));      // still says where it is
+    ShowSettingsDialog::testAnswers() = { "2468" };
+    b->click();
+    QCOMPARE(doc->mode(), Doc::Design);
+    QCOMPARE(b->text(), QStringLiteral("Design"));
+}
+
+/* Bench T1 (1024 wide): nothing the operator needs goes into a » -- the
+   show controls are icons, the one mode button, and on the Shows tab the
+   transport's Play / Stop is on the bar at every width, the lower-use ones
+   (time division, count-in, Snap) folding into the transport's ⋯ first. */
+void MainBar_Test::theKeyActionsStayOnTheBarAt1024()
+{
+    ShowControls *sc = m_app->m_showControls;
+    QVERIFY(sc != nullptr);
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    showTab(QStringLiteral("Shows"));
+    QWidget *play = m_app->findChild<QWidget *>(QStringLiteral("transportPlay"));
+    QVERIFY(play != nullptr);
+    for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080), QSize(800, 600) })
+    {
+        m_app->resize(sz);
+        for (int i = 0; i < 6; ++i)
+        {
+            QCoreApplication::processEvents();
+            QTest::qWait(20);
+        }
+        const QString at = QStringLiteral("%1x%2").arg(sz.width()).arg(sz.height());
+        for (QWidget *w : QList<QWidget *>{ sc->stopAllButton(), sc->blackoutButton(), sc->blindButton(),
+                                            sc->modeButton(), play })
+        {
+            QVERIFY2(w->isVisible() && w->width() > 0, qPrintable(at + ": hidden " + w->objectName()));
+            const QRect r(w->mapTo(m_app, QPoint(0, 0)), w->size());
+            QVERIFY2(m_app->rect().contains(r), qPrintable(at + ": cut off " + w->objectName()));
+        }
+        // The icons are small: no word beside Stop, Blackout or Blind.
+        QVERIFY2(sc->width() < 200, qPrintable(at + QStringLiteral(": show controls %1 wide").arg(sc->width())));
+        // Nothing of the controls folded into a » menu.
+        QToolButton *ext = sc->findChild<QToolButton *>(QStringLiteral("qt_toolbar_ext_button"));
+        QVERIFY2(ext == nullptr || !ext->isVisible(), qPrintable(at));
+        // The Shows tab's own bar: the transport is on it, not in its ».
+        QWidget *tools = MainBar::tabTools(m_app->m_tab->currentWidget());
+        QVERIFY(tools != nullptr);
+        for (QToolButton *tb : tools->findChildren<QToolButton *>(QStringLiteral("qt_toolbar_ext_button")))
+            if (tb->isVisible())
+            {
+                // Whatever is in the » is not the transport's Play / Stop.
+                QVERIFY2(play->isVisibleTo(tools) && tools->rect().contains(QRect(play->mapTo(tools, QPoint(0, 0)), play->size())),
+                         qPrintable(at + ": Play went into the »"));
+            }
+        qInfo("%s: show controls %d wide, Play at x=%d", qPrintable(at), sc->width(),
+              play->mapTo(m_app, QPoint(0, 0)).x());
+        if (!dir.isEmpty())
+            QVERIFY(m_app->grab().save(QDir(dir).filePath(QStringLiteral("toolbar-%1.png").arg(at))));
+    }
+    m_app->resize(1440, 900);
+}
+
 void MainBar_Test::leavingBlindRestoresTheFooter_data()
 {
     QTest::addColumn<int>("theme");
@@ -532,7 +671,7 @@ void MainBar_Test::operateClearsBlindAndMakesItAView()
     const quint32 layer = st->addLayer(cue, t);
     st->setLayerLook(cue, layer, st->lookForPalette(dim->id()));
 
-    sc->operateButton()->click();
+    goMode(sc, Doc::Operate);
     QCOMPARE(doc->mode(), Doc::Operate);
     QVERIFY(!io->outputInhibited());                    // the rig speaks again
     QVERIFY(m_app->m_controlBlindAction->isEnabled());  // now the Blind view
@@ -601,7 +740,7 @@ void MainBar_Test::operateClearsBlindAndMakesItAView()
     // Into Design with the view on: it goes, and nothing is muted.
     sc->blindButton()->click();
     QVERIFY(m_app->blindView());
-    sc->designButton()->click();
+    goMode(sc, Doc::Design);
     QCOMPARE(doc->mode(), Doc::Design);
     QVERIFY(!m_app->blindView());
     QVERIFY(!io->outputInhibited());
@@ -659,14 +798,14 @@ void MainBar_Test::blindInOperateLeavesAPlayingCuesBytesAlone()
         doc->showControl()->execute(stop);
         QTest::qWait(100);                              // the timer thread takes the stop
         if (doc->mode() != Doc::Design)
-            sc->designButton()->click();
+            goMode(sc, Doc::Design);
         st->removeProduction(prod);
         doc->deleteFixtureGroup(grp->id());
         doc->deletePalette(live->id());
         doc->deletePalette(edit->id());
     });
 
-    sc->operateButton()->click();
+    goMode(sc, Doc::Operate);
     QCOMPARE(doc->mode(), Doc::Operate);
     ShowControl::Request go;
     go.command = ShowControl::Go;
@@ -758,14 +897,14 @@ void MainBar_Test::theBlindViewMovesTheCuesEffects()
         if (m_app->blindView())
             sc->blindButton()->click();
         if (doc->mode() != Doc::Design)
-            sc->designButton()->click();
+            goMode(sc, Doc::Design);
         st->removeProduction(prod);
         doc->deleteFixtureGroup(grp->id());
         doc->deletePalette(pulse->id());
         doc->deletePalette(dim->id());
     });
 
-    sc->operateButton()->click();
+    goMode(sc, Doc::Operate);
     QCOMPARE(doc->mode(), Doc::Operate);
     st->previewCue(moving);                             // the tree's selection, blind in Operate
     QCOMPARE(st->editedCue(), moving);
@@ -1651,13 +1790,14 @@ void MainBar_Test::blackoutAndBlindLightUpInEveryTheme()
             QRgb bg = background(sc->blackoutButton()->grab().toImage(), &best);
             QVERIFY2(qRed(bg) > 150 && qGreen(bg) < 90 && qBlue(bg) < 90,
                      qPrintable(where + ": Blackout not lit red " + QColor(bg).name()));
-            QVERIFY2(best >= 4.5, qPrintable(where + QString(": Blackout words %1").arg(best)));
+            // An icon now, not words: 3:1, the bar for a graphic (WCAG 1.4.11).
+            QVERIFY2(best >= 3.0, qPrintable(where + QString(": Blackout icon %1").arg(best)));
             bg = background(sc->blindButton()->grab().toImage(), &best);
             QVERIFY2(qBlue(bg) > 150 && qRed(bg) < 90,
                      qPrintable(where + ": Blind not lit blue " + QColor(bg).name()));
-            QVERIFY2(best >= 4.5, qPrintable(where + QString(": Blind words %1").arg(best)));
-            // ...and the switch, both halves, on the blue footer too.
-            for (QToolButton *b : { sc->designButton(), sc->operateButton() })
+            QVERIFY2(best >= 3.0, qPrintable(where + QString(": Blind icon %1").arg(best)));
+            // ...and the mode button, on the blue footer too.
+            for (QToolButton *b : { sc->modeButton() })
             {
                 background(b->grab().toImage(), &best);
                 QVERIFY2(best >= 4.5, qPrintable(where + QString(": %1 words %2")
@@ -1673,7 +1813,7 @@ void MainBar_Test::blackoutAndBlindLightUpInEveryTheme()
                 bg = background(b->grab().toImage(), &best);
                 QVERIFY2(!(qRed(bg) > 150 && qGreen(bg) < 90 && qBlue(bg) < 90),
                          qPrintable(where + ": " + b->objectName() + " lit while off"));
-                QVERIFY2(best >= 4.5, qPrintable(where + QString(": %1 off, words %2")
+                QVERIFY2(best >= 3.0, qPrintable(where + QString(": %1 off, icon %2")
                                                  .arg(b->objectName()).arg(best)));
             }
         }
@@ -1770,7 +1910,7 @@ void MainBar_Test::aNarrowWindowFoldsTheTabsTools()
     // The show controls whole, and inside the window.
     ShowControls *sc = m_app->m_showControls;
     for (QWidget *w : QList<QWidget *>{ sc->stopAllButton(), sc->blackoutButton(), sc->blindButton(),
-                                        sc->designButton(), sc->operateButton() })
+                                        sc->modeButton() })
     {
         QVERIFY2(w->isVisible(), qPrintable(w->objectName()));
         const QRect r(w->mapTo(m_app, QPoint(0, 0)), w->size());
@@ -1833,7 +1973,7 @@ void MainBar_Test::operateModeStillHidesTheConsolesTools()
     QCoreApplication::processEvents();
     QVERIFY(!tools->isVisible());
     QVERIFY(m_app->m_showControls->isVisible());
-    QVERIFY(m_app->m_showControls->operateButton()->isChecked());
+    QVERIFY(m_app->m_showControls->modeButton()->isChecked());
     // Hidden it goes home, and hidden it stays there.
     showTab(QStringLiteral("Run"));
     QVERIFY(VirtualConsole::instance()->isAncestorOf(tools));

@@ -102,6 +102,7 @@ private slots:
     /** At 1024 wide nothing is in the toolbar's », the count-in and Snap
      *  are on the row and the show's name is read. */
     void theChoicesFitTheBarAt1024();
+    void playStopIsTheLastTransportControlToFold();
     void aNarrowBarFoldsIntoTheMoreMenuNeverASecondRow();
     /** Bench 9.13: following MTC, Space (and Return, C, the chip) start
      *  nothing -- no song with a frozen playhead -- and the footer says why

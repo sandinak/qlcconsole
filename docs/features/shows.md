@@ -194,14 +194,14 @@ shows. It is always there, in every
 timecode mode and at every window size: on a narrow window the row's
 buttons show their icons only and the words around them get shorter
 before anything else gives way. Past that, the lower-use controls fold
-into a **⋯** button at the end of the transport, one step at a time: first
-the **Time division** and tempo, then **Click** and **Snap**, last the
-cycle's **A** and **B**. They are the same controls, in the menu the ⋯
-opens. The position, **To Start**, **Play / Stop**, **Cycle** and the
-**Count-in** stay on the bar from 1280 pixels wide up; in a window narrower
-than that Cycle and the count-in go into the ⋯ too, leaving the position,
-**To Start** and **Play / Stop**. The transport is never put on a row of its
-own.
+into a **⋯** button at the end of the transport, one step at a time, the
+least used first: the **Time division** and tempo, then the **Count-in**,
+then **Click** and **Snap**, then the cycle's **A** and **B**, then
+**Cycle**, then **To Start**. They are the same controls, in the menu the ⋯
+opens. **Play / Stop** and the clock are the last to go and never do: they
+are on the bar at every width the window allows. **Cycle** and **To Start**
+stay on the bar from 1280 pixels wide up. The transport is never put on a
+row of its own.
 
 **Following timecode** (the toolbar says **● FOLLOWING MTC**) the timecode
 drives the show, so the transport is greyed out, each control's tip saying

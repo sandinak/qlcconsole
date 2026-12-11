@@ -35,8 +35,8 @@ class Doc;
  */
 
 /**
- * The show controls: Stop all, Blackout, Blind and the Design | Operate
- * switch. Small icon-and-word buttons, so they fit beside a tab's own tools
+ * The show controls: Stop all, Blackout, Blind (icons, the word and
+ * shortcut in the tooltip) and the one Design / Operate button, so they fit beside a tab's own tools
  * in the one top bar, or in the status bar. Blackout lights red and Blind
  * blue while they are on, so their state reads at this size.
  *
@@ -55,14 +55,15 @@ public:
     QToolButton *stopAllButton() const { return m_stopAll; }
     QToolButton *blackoutButton() const { return m_blackout; }
     QToolButton *blindButton() const { return m_blind; }
-    QToolButton *designButton() const { return m_design; }
-    QToolButton *operateButton() const { return m_operate; }
-    /** The Design | Operate switch: a widget of its own, placed beside this
-     *  bar (by the top bar, or the status bar) */
+    /** The one mode button: its word is the mode you are in, a click goes
+     *  to the other */
+    QToolButton *modeButton() const { return m_mode; }
+    /** The mode button's own widget, placed beside this bar (by the top
+     *  bar, or the status bar) */
     QWidget *modeSwitch() const { return m_modeSwitch; }
 
     /** App::TabLabelMode: icons and words, icons only or words only.
-     *  The Design | Operate switch is words either way. */
+     *  Stop, Blackout and Blind are icons either way. */
     void setLabelMode(int mode);
 
     /** For the status bar: smaller icons, and no words beside them (the
@@ -79,14 +80,14 @@ private slots:
 private:
     QToolButton *buttonFor(QAction *action, const char *name);
     void applyStyle();
+    static void describeButton(QToolButton *b, QAction *a);
 
     Doc *m_doc;
     QAction *m_modeAction;
     QToolButton *m_stopAll;
     QToolButton *m_blackout;
     QToolButton *m_blind;
-    QToolButton *m_design;
-    QToolButton *m_operate;
+    QToolButton *m_mode;
     QPointer<QWidget> m_modeSwitch;
     int m_labelMode;
     bool m_inStatusBar = false;

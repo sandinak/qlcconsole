@@ -42,6 +42,8 @@ private slots:
     /** Stop all / Blackout / Blind / Design|Operate, in the top bar and in
      *  the status bar: the same actions either way */
     void theShowControlsWorkInBothPlacements();
+    void theModeButtonSwitchesBothWaysAndKeepsItsGuards();
+    void theKeyActionsStayOnTheBarAt1024();
     /** Settings → Show Controls: saved, read back, applied at once */
     void thePlacementRoundTripsAndSwitchesLive();
     /** Blackout lit red, Blind blue, the switch on its mode: readable in

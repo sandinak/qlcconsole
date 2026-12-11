@@ -2091,6 +2091,9 @@ void LayoutSanity_Test::menuButtonsKeepTheirArrowOffTheText()
     settle();
     QVERIFY2(stopAll->isVisible() && stopAll->width() >= menuArrowNeeds(stopAll) - kTol,
              qPrintable(QStringLiteral("Stop All is %1 wide, needs %2").arg(stopAll->width()).arg(menuArrowNeeds(stopAll))));
+    // Icon only (the word is in the tooltip): the arrow sits on the icon's
+    // corner, as on any icon button, so there is no text to clear it.
+    if (stopAll->toolButtonStyle() != Qt::ToolButtonIconOnly)
     {
         const QString bad = clearOfArrow(stopAll, false);
         QVERIFY2(bad.isEmpty(), qPrintable(bad));
@@ -2316,10 +2319,11 @@ void LayoutSanity_Test::theTimelineTransportStaysOnTheBar()
                     // Only the lower-use ones fold, and the ⋯ is on the bar to say so.
                     QVERIFY2(QByteArray(n) == "transportCycleA" || QByteArray(n) == "transportCycleB"
                                  || QByteArray(n) == "transportClick" || QByteArray(n) == "transportSnap"
-                                 || QByteArray(n) == "transportCycle" || QByteArray(n) == "transportCountIn",
+                                 || QByteArray(n) == "transportCycle" || QByteArray(n) == "transportCountIn"
+                                 || QByteArray(n) == "transportStart",
                              qPrintable(QStringLiteral("%1: \"%2\" folded into the ⋯").arg(at, QLatin1String(n))));
                     QVERIFY2(sm->m_moreButton->isVisible(), qPrintable(at + ": folded with no ⋯ button"));
-                    QVERIFY2(z.width() < 1280 || (QByteArray(n) != "transportCycle" && QByteArray(n) != "transportCountIn"),
+                    QVERIFY2(z.width() < 1280 || (QByteArray(n) != "transportCycle" && QByteArray(n) != "transportStart"),
                              qPrintable(QStringLiteral("%1: \"%2\" is folded away at 1280 or more").arg(at, QLatin1String(n))));
                     continue;
                 }
@@ -2331,7 +2335,7 @@ void LayoutSanity_Test::theTimelineTransportStaysOnTheBar()
                 controls << w;
             }
             // Whatever the width, the clock, To Start and Play are on the bar, never in the ».
-            for (const char *n : { "transportStart", "transportPlay" })
+            for (const char *n : { "transportPlay" })
             {
                 QWidget *w = m_app->findChild<QWidget *>(QString::fromLatin1(n));
                 QVERIFY2(w != nullptr && w->isVisible() && w->parentWidget() != sm->m_morePanel,

@@ -44,7 +44,7 @@ ShowControls::ShowControls(Doc *doc, QAction *stopAll, QAction *blackout, QActio
     setMovable(false);
     setFloatable(false);
     setIconSize(QSize(18, 18));
-    setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    setToolButtonStyle(Qt::ToolButtonIconOnly);
 
     m_stopAll = buttonFor(stopAll, "showStopAll");
     if (m_stopAll != nullptr)
@@ -55,9 +55,10 @@ ShowControls::ShowControls(Doc *doc, QAction *stopAll, QAction *blackout, QActio
     m_blackout = buttonFor(blackout, "showBlackout");
     m_blind = buttonFor(blind, "showBlind");
 
-    /* Design | Operate: two states, both named, the one you are in lit.
-       The toolbar's old single button said where a click would TAKE you,
-       which read as the mode you were in about half the time.
+    /* One button for the mode, its word the mode you are in (Design, or
+       Operate lit green); a click switches to the other. Two named halves
+       cost a second button's width in a bar that is short of it. The
+       tooltip says where a click takes you.
 
        A widget of its own beside this bar, not in it: in a status bar too
        full for everything, the layout squeezes its widest items first, and
@@ -69,22 +70,25 @@ ShowControls::ShowControls(Doc *doc, QAction *stopAll, QAction *blackout, QActio
     QHBoxLayout *ml = new QHBoxLayout(modeSwitch);
     ml->setContentsMargins(0, 0, 0, 0);
     ml->setSpacing(0);
-    const QString keys = mode != nullptr ? mode->shortcut().toString(QKeySequence::NativeText) : QString();
-    auto half = [&](const QString &text, const QString &tip, const char *name) {
-        QToolButton *b = new QToolButton(modeSwitch);
-        b->setObjectName(QLatin1String(name));
-        b->setText(text);
-        b->setToolTip(keys.isEmpty() ? tip : tr("%1 (%2)").arg(tip, keys));
-        b->setCheckable(true);
-        b->setToolButtonStyle(Qt::ToolButtonTextOnly);
-        b->setFocusPolicy(Qt::NoFocus);
-        connect(b, &QToolButton::clicked, this, &ShowControls::slotModeClicked);
-        ml->addWidget(b);
-        return b;
-    };
-    m_design = half(tr("Design"), tr("Design mode: build and edit the show"), "modeDesign");
-    m_operate = half(tr("Operate"), tr("Operate mode: run the show"), "modeOperate");
+    m_mode = new QToolButton(modeSwitch);
+    m_mode->setObjectName(QStringLiteral("modeToggle"));
+    m_mode->setCheckable(true);          // lit while in Operate; syncMode() owns it
+    m_mode->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    m_mode->setFocusPolicy(Qt::NoFocus);
+    connect(m_mode, &QToolButton::clicked, this, &ShowControls::slotModeClicked);
+    ml->addWidget(m_mode);
     modeSwitch->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+
+    // Stop, Blackout and Blind: the icon alone; the tooltip and the
+    // accessible name carry the word and the shortcut.
+    for (QToolButton *b : { m_stopAll, m_blackout, m_blind })
+        if (b != nullptr && b->defaultAction() != nullptr)
+        {
+            QAction *a = b->defaultAction();
+            auto refresh = [b, a]() { describeButton(b, a); };
+            connect(a, &QAction::changed, b, refresh);
+            refresh();
+        }
 
     /* Lit while on: red for Blackout, blue for Blind -- the colours the
        footer and the Blind/Park docs already use. Colours of their own with
@@ -100,16 +104,11 @@ ShowControls::ShowControls(Doc *doc, QAction *stopAll, QAction *blackout, QActio
         "  border: 1px solid " + BlindStyle::edge() + "; border-radius: 4px; }"));
     modeSwitch->setStyleSheet(QStringLiteral(
         "QWidget#modeSwitch { background: palette(window); }"
-        "QToolButton#modeDesign, QToolButton#modeOperate { padding: 2px 9px;"
-        "  border: 1px solid palette(mid); background: transparent; color: palette(window-text); }"
-        "QToolButton#modeDesign { border-top-left-radius: 5px; border-bottom-left-radius: 5px; }"
-        "QToolButton#modeOperate { border-left: none;"
-        "  border-top-right-radius: 5px; border-bottom-right-radius: 5px; }"
-        "QToolButton#modeDesign:hover:!checked, QToolButton#modeOperate:hover:!checked {"
-        "  background: rgba(128, 128, 128, 60); }"
-        "QToolButton#modeDesign:checked { background: palette(highlight); color: palette(highlighted-text); }"
-        "QToolButton#modeOperate:checked { background: #2e7d32; color: #ffffff; }"
-        "QToolButton#modeDesign:disabled, QToolButton#modeOperate:disabled { color: palette(mid); }"
+        "QToolButton#modeToggle { padding: 2px 9px; border: 1px solid palette(mid);"
+        "  border-radius: 5px; background: transparent; color: palette(window-text); }"
+        "QToolButton#modeToggle:hover { border-color: palette(window-text); }"
+        "QToolButton#modeToggle:checked { background: #2e7d32; color: #ffffff; }"
+        "QToolButton#modeToggle:disabled { color: palette(mid); }"
         // Tighter in the status bar, which is short of room.
         "QWidget#modeSwitch[inStatusBar=\"true\"] QToolButton { padding: 1px 5px; }"));
 
@@ -160,35 +159,50 @@ void ShowControls::setInStatusBar(bool on)
 
 void ShowControls::applyStyle()
 {
-    // App::TabLabelMode: 0 icons and words, 1 icons only, 2 words only.
-    // The status bar is already full of chips: there, icons and words is
-    // icons only -- the tooltips name them, and Blackout and Blind light
-    // up all the same. Words only stays words, by request.
-    if (m_labelMode == 2)
-        setToolButtonStyle(Qt::ToolButtonTextOnly);
-    else if (m_labelMode == 1 || m_inStatusBar)
-        setToolButtonStyle(Qt::ToolButtonIconOnly);
-    else
-        setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    // Stop, Blackout and Blind are icons at every setting (the word and the
+    // shortcut are in the tooltip; Blackout and Blind light up all the same).
+    setToolButtonStyle(Qt::ToolButtonIconOnly);
+}
+
+void ShowControls::describeButton(QToolButton *b, QAction *a)
+{
+    QString name = a->iconText();
+    if (name.isEmpty())
+        name = a->text();
+    name.remove(QLatin1Char('&'));
+    const QString keys = a->shortcut().toString(QKeySequence::NativeText);
+    QString tip = a->toolTip();
+    if (tip.isEmpty() || tip == a->text())
+        tip = name;
+    if (!keys.isEmpty() && !tip.contains(keys))
+        tip = tr("%1 (%2)").arg(tip, keys);
+    b->setToolTip(tip);
+    b->setAccessibleName(keys.isEmpty() ? name : tr("%1 (%2)").arg(name, keys));
 }
 
 void ShowControls::syncMode()
 {
     const bool operate = m_doc != nullptr && m_doc->mode() == Doc::Operate;
-    m_design->setChecked(!operate);
-    m_operate->setChecked(operate);
-    const bool enabled = m_modeAction != nullptr && m_modeAction->isEnabled();
-    m_design->setEnabled(enabled);
-    m_operate->setEnabled(enabled);
+    const QString keys = m_modeAction != nullptr
+            ? m_modeAction->shortcut().toString(QKeySequence::NativeText) : QString();
+    const QString now = operate ? tr("Operate") : tr("Design");
+    m_mode->setText(now);
+    m_mode->setChecked(operate);
+    QString tip = operate ? tr("Operate mode: the show runs. Click to go back to Design.")
+                          : tr("Design mode: build and edit the show. Click to switch to Operate.");
+    if (!keys.isEmpty())
+        tip = tr("%1 (%2)").arg(tip, keys);
+    m_mode->setToolTip(tip);
+    m_mode->setAccessibleName(tr("Mode: %1").arg(now));
+    m_mode->setEnabled(m_modeAction != nullptr && m_modeAction->isEnabled());
 }
 
 void ShowControls::slotModeClicked()
 {
-    const bool wantOperate = (sender() == m_operate);
-    const bool inOperate = m_doc != nullptr && m_doc->mode() == Doc::Operate;
-    // The action, not Doc::setMode(): its checks (unsaved programmer values,
-    // a running show) come with it, and it may say no.
-    if (wantOperate != inOperate && m_modeAction != nullptr)
+    // The action, not Doc::setMode(): it toggles with the guards both ways
+    // (unsaved programmer values, a running show, the Design PIN), and it
+    // may say no.
+    if (m_modeAction != nullptr)
         m_modeAction->trigger();
     syncMode();
 }

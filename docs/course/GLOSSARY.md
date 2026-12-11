@@ -124,7 +124,7 @@ brackets.
 | **S / T / R / M / F** | The Show Tree's columns, each named when you hover its header. On a cue, **S** (Sets) counts the layers it sets, **T** (Tracks in) the layers tracking in, **R** (Releases) the layers it lets go; on a layer, a dot marks which. **M** (Mode): **B** Block, **C** Cue-only. **F** (Flags): base, skip, no MIB and the like. [1.1] |
 | **GO** | Plays the next cue. In the **Run** tab: the green button or Space. [1.1] |
 | **Run tab** | The operator's screen: the cue list, NEXT, and big GO / Back / Stop buttons. [1.1] |
-| **Design / Operate** | Design: you build, and the selected cue shows on the stage. Operate (the Run tab says **LIVE**): you run the show; only GO changes the stage. The button is at the top right. [1.5] |
+| **Design / Operate** | Design: you build, and the selected cue shows on the stage. Operate (the Run tab says **LIVE**): you run the show; only GO changes the stage. One button at the top right reads the mode you are in; click it to switch. [1.5] |
 | **Standby / LOAD** | The warning before a call [0.7]. In the Run tab, click a cue and press **Load** (or Enter) to LOAD it as **▷ STANDBY**, the cue the next GO plays; in Operate the click alone only picks it. [1.5] |
 | **Back / Stop** | Back: the cue before. Stop: stops the list; the stage goes dark. [1.5] |
 | **Stage target** | A named place on stage (Soloist DS, Center) that moving lights can aim at. Library → All → Targets. [1.3] |
