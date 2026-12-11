@@ -612,6 +612,13 @@ public:
     bool dropHandProp(class TargetItem *item, const QList<class TargetItem *> &moved);
     /** Held By, Give Each a Prop, Lit By on a target's right-click. */
     void addHandPropItems(ContextMenu &cm, quint32 id);
+    /** Not on Stage / Back on Stage in the blocking shown, and in Default
+     *  Move in Blocking and Not on Stage in (BLOCKING.md, "Off the stage"). */
+    void addOffStageItems(ContextMenu &cm, const QList<quint32> &targets);
+    /** One undo step (TargetBlock): @p ids off stage in @p set, or back on. */
+    bool setTargetsOffStage(const QList<quint32> &ids, quint32 set, bool off);
+    /** Switch the plot to blocking @p set and select target @p id there. */
+    void moveTargetInBlocking(quint32 id, quint32 set);
     /** Whether any hand prop is held by someone (their items follow a move). */
     bool anyPropHeld() const;
 
@@ -977,6 +984,8 @@ public:
      *  down never vanishes). */
     void setTargetScope(bool all, const QSet<quint32> &ids);
     bool targetInScope(quint32 targetId) const;
+    /** False when the blocking shown puts the target off stage (BLOCKING.md). */
+    bool targetOnStageNow(quint32 targetId) const;
     /** Another show: none of its targets is newly placed. */
     void forgetPlacedTargets() { m_knownTargets.clear(); m_placedTargets.clear(); m_targetsSeen = false; }
 

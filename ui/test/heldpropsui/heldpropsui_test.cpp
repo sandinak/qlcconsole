@@ -37,6 +37,13 @@
 #include "heldprops.h"
 #include "fixture.h"
 #include "doc.h"
+#include "monitorlayerspanel.h"
+#include "showtreecontroller.h"
+#include <QLabel>
+#include <QDialog>
+#include <QPushButton>
+#include <QTreeWidget>
+#include <QTreeWidgetItemIterator>
 
 namespace
 {
@@ -417,6 +424,178 @@ void HeldPropsUi_Test::shots()
             v.setPlane(StructureStudioView::Angled);
             QTest::qWait(150);
             QVERIFY(v.grab().save(QStringLiteral("%1/%2-45deg-%3-%4.png").arg(dir, tag, cue.name, sn[i])));
+        }
+    BlockingView::of(&doc)->setPick(BlockingView::followCue());
+}
+
+void HeldPropsUi_Test::rightClickPutsAPersonOffStage()
+{
+    Doc doc(this);
+    MonitorProperties *props = doc.monitorProperties();
+    StageTarget *announcer = add(props, StageTarget::Kind::Person, 2.0f, 3.0f, "Announcer");
+    StageTarget *witch = add(props, StageTarget::Kind::Person, 6.0f, 3.0f, "Witch");
+    const quint32 solo = props->addBlockingSet("Witch solo");
+    BlockingView::of(&doc)->setPick(solo);
+    Plot plot(&doc);
+    QVERIFY(plot.gv->m_targetItems.value(announcer->id())->isVisible());
+
+    {
+        QMenu menu;
+        targetMenu(plot.gv, announcer->id(), &menu);
+        QVERIFY(ContextMenu::checkCanon(&menu).isEmpty());
+        QAction *now = findAction(&menu, "ctxBlockingNow");
+        QVERIFY(now != nullptr && now->text().contains("Witch solo") && !now->isEnabled());
+        QVERIFY(findAction(&menu, "ctxBackOnStage") == nullptr);
+        QAction *off = findAction(&menu, "ctxNotOnStage");
+        QVERIFY(off != nullptr);
+        QCOMPARE(off->text(), QString::fromUtf8("Not on Stage in \u201cWitch solo\u201d"));
+        const int undoBefore = plot.gv->m_moveUndo.size();
+        off->trigger();
+        QCOMPARE(plot.gv->m_moveUndo.size(), undoBefore + 1);          // one step
+        QCOMPARE(plot.gv->m_moveUndo.last().type, MonitorGraphicsView::UndoEntry::TargetBlock);
+    }
+    QVERIFY(!props->targetOnStage(announcer, solo));
+    QVERIFY(props->targetOnStage(announcer, 0));
+    QVERIFY(!plot.gv->m_targetItems.value(announcer->id())->isVisible());   // not drawn
+    QVERIFY(plot.gv->m_targetItems.value(witch->id())->isVisible());        // she is
+
+    // A selected one is not drawn either.
+    plot.gv->m_targetItems.value(announcer->id())->setSelected(true);
+    plot.gv->refreshTargetVisibility();
+    QVERIFY(!plot.gv->m_targetItems.value(announcer->id())->isVisible());
+
+    // In the list: still there, ghosted, and its menu says Back on Stage.
+    MonitorLayersPanel panel(&doc, plot.gv);
+    panel.reload();
+    QTreeWidgetItem *row = nullptr;
+    QTreeWidgetItemIterator it(panel.findChild<QTreeWidget *>());
+    for (; *it; ++it)
+        if ((*it)->text(0).contains("Announcer"))
+            row = *it;
+    QVERIFY(row != nullptr);
+    QVERIFY(row->font(0).italic());
+    {
+        QMenu menu;
+        targetMenu(plot.gv, announcer->id(), &menu);
+        QVERIFY(findAction(&menu, "ctxNotOnStage") == nullptr);
+        QAction *back = findAction(&menu, "ctxBackOnStage");
+        QVERIFY(back != nullptr);
+        QCOMPARE(back->text(), QString("Back on Stage"));
+        back->trigger();
+    }
+    QVERIFY(props->targetOnStage(announcer, solo));
+    QVERIFY(plot.gv->m_targetItems.value(announcer->id())->isVisible());
+
+    // Undo walks it back (the step before the Back on Stage, then that one).
+    plot.gv->undoLastMove();
+    QVERIFY(!props->targetOnStage(announcer, solo));
+    plot.gv->undoLastMove();
+    QVERIFY(props->targetOnStage(announcer, solo));
+    QVERIFY(!announcer->isBlockedIn(solo));
+    BlockingView::of(&doc)->setPick(BlockingView::followCue());
+}
+
+void HeldPropsUi_Test::defaultMenuReachesABlocking()
+{
+    Doc doc(this);
+    MonitorProperties *props = doc.monitorProperties();
+    StageTarget *announcer = add(props, StageTarget::Kind::Person, 2.0f, 3.0f, "Announcer");
+    const quint32 solo = props->addBlockingSet("Witch solo");
+    BlockingView::of(&doc)->setPick(0);
+    Plot plot(&doc);
+    QMenu menu;
+    targetMenu(plot.gv, announcer->id(), &menu);
+    QVERIFY(ContextMenu::checkCanon(&menu).isEmpty());
+    QAction *now = findAction(&menu, "ctxBlockingNow");
+    QVERIFY(now != nullptr && now->text().contains("Default"));
+    QVERIFY(findAction(&menu, "ctxNotOnStage") == nullptr);          // Default is always on stage
+    QAction *offIn = findAction(&menu, QString("ctxNotOnStageIn%1").arg(solo));
+    QVERIFY(offIn != nullptr);
+    QVERIFY(findAction(&menu, "ctxNewBlocking") != nullptr);
+    QAction *move = findAction(&menu, QString("ctxMoveIn%1").arg(solo));
+    QVERIFY(move != nullptr);
+    move->trigger();
+    QCOMPARE(BlockingView::of(&doc)->blocking(), solo);              // the plot is in it now
+    QVERIFY(plot.gv->m_targetItems.value(announcer->id())->isSelected());
+    QVERIFY(BlockingView::of(&doc)->editsSet());                     // a drag moves it there
+    BlockingView::of(&doc)->setPick(0);
+    offIn->trigger();                                               // without leaving Default
+    QVERIFY(!props->targetOnStage(announcer, solo));
+    QVERIFY(props->targetOnStage(announcer, 0));
+    BlockingView::of(&doc)->setPick(BlockingView::followCue());
+}
+
+void HeldPropsUi_Test::editTargetPointsToTheBlocking()
+{
+    Doc doc(this);
+    MonitorProperties *props = doc.monitorProperties();
+    StageTarget *announcer = add(props, StageTarget::Kind::Person, 2.0f, 3.0f, "Announcer");
+    const quint32 solo = props->addBlockingSet("Witch solo");
+    ShowTreeController *st = doc.showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "Main", ShowTree::ListMode::Tracking);
+    const quint32 c1 = st->addCue(listId, -1, "1.1.1");
+    const quint32 c2 = st->addCue(listId, 0, "1.1.2");
+    QVERIFY(st->setCuesBlocking({ c2 }, solo));
+    doc.setMode(Doc::Design);
+    Plot plot(&doc);
+
+    // The cue in edit plays Default: it edits Default, and says how to reach a blocking.
+    st->pickCue(c1);
+    {
+        QDialog dlg;
+        quint32 go = UINT_MAX;
+        QWidget *box = plot.mon->targetBlockingNote(announcer->id(), &dlg, &go);
+        QLabel *text = box->findChild<QLabel *>("targetBlockingNoteText");
+        QVERIFY(text != nullptr && text->text().startsWith("Edits Default"));
+        QPushButton *btn = box->findChild<QPushButton *>("targetBlockingGo");
+        QVERIFY(btn != nullptr && btn->menu() != nullptr);
+        QVERIFY(findAction(btn->menu(), QString("targetBlockingGo%1").arg(solo)) != nullptr);
+    }
+    // Cue 1.1.2 is in Witch solo: the line names it, the button goes there.
+    st->pickCue(c2);
+    QDialog dlg;
+    quint32 go = UINT_MAX;
+    QWidget *box = plot.mon->targetBlockingNote(announcer->id(), &dlg, &go);
+    QLabel *text = box->findChild<QLabel *>("targetBlockingNoteText");
+    QVERIFY2(text->text().contains("Edits Default. This cue's blocking: Witch solo; drag the target in the "
+                                   "Studio with Blocking"), qPrintable(text->text()));
+    QPushButton *btn = box->findChild<QPushButton *>("targetBlockingGo");
+    QVERIFY(btn != nullptr && btn->text().contains("Witch solo"));
+    btn->click();
+    QCOMPARE(go, solo);
+    QCOMPARE(dlg.result(), int(QDialog::Accepted));
+    plot.gv->moveTargetInBlocking(announcer->id(), go);
+    QCOMPARE(BlockingView::of(&doc)->blocking(), solo);
+    BlockingView::of(&doc)->setPick(BlockingView::followCue());
+}
+
+void HeldPropsUi_Test::offStageShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR is not set");
+    QDir().mkpath(dir);
+    Doc doc(this);
+    MonitorProperties *props = doc.monitorProperties();
+    props->setGridSize(QVector3D(11.0f, 6.0f, 5.0f));
+    StageTarget *announcer = add(props, StageTarget::Kind::Person, 2.0f, 3.0f, "Announcer");
+    add(props, StageTarget::Kind::Person, 6.0f, 3.0f, "Witch");
+    const quint32 solo = props->addBlockingSet("Witch solo");
+    props->setTargetOffStage(announcer, solo, true);
+    const QSize sizes[] = { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
+    for (const QSize &sz : sizes)
+        for (quint32 set : { quint32(0), solo })
+        {
+            BlockingView::of(&doc)->setPick(set);
+            Monitor mon(nullptr, &doc);
+            mon.resize(sz);
+            mon.show();
+            QTest::qWait(150);
+            mon.findChild<MonitorGraphicsView *>()->updateTargets();
+            QTest::qWait(100);
+            QVERIFY(mon.grab().save(QStringLiteral("%1/offstage-%2-%3x%4.png")
+                                        .arg(dir, set == 0 ? "default" : "cue-1.1.2")
+                                        .arg(sz.width()).arg(sz.height())));
         }
     BlockingView::of(&doc)->setPick(BlockingView::followCue());
 }

@@ -104,13 +104,16 @@ one.
 1. Open the Lighting Studio (⇧⌘3) and its **Blocking ▾** button: it says
    which blocking the plot shows. **Default** is where the targets stand
    when nothing says otherwise.
-2. Click a cue, then its **Blocking** row on the cue page: **Default**, or
-   a set. **Save Positions as Blocking…** makes a set from where the
+2. Click a cue, then its **Blocking** row on the cue page's **Edit** tab
+   (or right-click the cue ▸ **Blocking ▸**): **Default**, or a set. **Save Positions as Blocking…** makes a set from where the
    targets stand now and uses it from this cue on.
 3. Pick the new set in **Blocking ▾**: a blue banner reads *Moving targets
    in …*, and a drag moves the selected targets in that blocking only. A
    dashed ring shows where Default puts each one.
-4. Every look aimed at a target follows: the Aim looks, the line spreads,
+4. Someone who leaves the stage for a number: right-click them ▸ **Not on
+   Stage in <set>**. Choose that cue and the stage is drawn without them;
+   Default is still where they start.
+5. Every look aimed at a target follows: the Aim looks, the line spreads,
    the follow spot. A cue keeps its blocking for the cues after it, until
    one sets its own.
 

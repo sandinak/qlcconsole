@@ -9865,6 +9865,104 @@ void ShowTreeView_Test::theCuePagePicksTheBlocking()
     QCOMPARE(st->cueOwnBlocking(c[1]), ShowTree::invalidId());
 }
 
+/* A cue's right-click ▸ Blocking: the cue page's row, from the tree. Tracks
+   (...), Default, each set with the current one ticked; several selected
+   cues are one step; New Blocking from Positions Now... makes a set and
+   uses it. */
+void ShowTreeView_Test::theCueRightClickPicksTheBlocking()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    const quint32 apron = mp->addBlockingSet("Apron number");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    QList<quint32> c;
+    for (int i = 0; i < 4; ++i)
+        c << st->addCue(list, i - 1, QString("C%1").arg(i + 1));
+    QVERIFY(st->setCuesBlocking({ c[0] }, apron));
+    st->clearUndo();
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1280, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+    auto actionOf = [](QMenu &m, const QString &name) -> QAction * {
+        for (QAction *a : m.actions())
+            if (a->objectName() == name)
+                return a;
+        return nullptr;
+    };
+    {
+        QMenu menu;
+        view.cueBlockingMenu(&menu, { c[1] });
+        QAction *tracks = actionOf(menu, "stCueBlockingTracks");
+        QVERIFY(tracks != nullptr);
+        QCOMPARE(tracks->text(), QString("Tracks (Apron number)"));
+        QVERIFY(tracks->isChecked());                       // it sets nothing of its own
+        QVERIFY(actionOf(menu, "stCueBlockingDefault") != nullptr);
+        QAction *set = actionOf(menu, QString("stCueBlockingSet%1").arg(apron));
+        QVERIFY(set != nullptr && !set->isChecked());
+        QVERIFY(actionOf(menu, "stCueBlockingNewMenu") != nullptr);
+    }
+    QMenu menu;
+    view.cueBlockingMenu(&menu, { c[1], c[2] });
+    QAction *def = actionOf(menu, "stCueBlockingDefault");
+    QVERIFY(def != nullptr);
+    def->trigger();
+    QCOMPARE(st->cueOwnBlocking(c[1]), quint32(0));
+    QCOMPARE(st->cueOwnBlocking(c[2]), quint32(0));
+    QCOMPARE(st->cueBlocking(c[3]), quint32(0));            // the one after tracks it
+    QVERIFY(st->undo());                                    // both in one step
+    QCOMPARE(st->cueOwnBlocking(c[1]), ShowTree::invalidId());
+    QCOMPARE(st->cueOwnBlocking(c[2]), ShowTree::invalidId());
+    // Ticked: the set the cue has.
+    QMenu again;
+    view.cueBlockingMenu(&again, { c[0] });
+    QVERIFY(actionOf(again, QString("stCueBlockingSet%1").arg(apron))->isChecked());
+
+    // The same value as the cue page's row.
+    QMenu pick;
+    view.cueBlockingMenu(&pick, { c[1] });
+    actionOf(pick, QString("stCueBlockingSet%1").arg(apron))->trigger();
+    QCOMPARE(st->cueOwnBlocking(c[1]), apron);
+    QCOMPARE(st->undoText(), QString("Set cue blocking"));
+
+    {
+        ModalCloser closer([](QWidget *w) {
+            QInputDialog *d = qobject_cast<QInputDialog *>(w);
+            if (d == nullptr)
+                return false;
+            d->setTextValue("Finale");
+            d->accept();
+            return true;
+        });
+        QMenu fresh;
+        view.cueBlockingMenu(&fresh, { c[2], c[3] });
+        actionOf(fresh, "stCueBlockingNewMenu")->trigger();
+    }
+    const quint32 finale = st->cueOwnBlocking(c[2]);
+    QVERIFY(mp->hasBlockingSet(finale) && mp->blockingName(finale) == "Finale");
+    QCOMPARE(st->cueOwnBlocking(c[3]), finale);
+}
+
+/* Blocking is a per-cue staging choice: its row is on the Edit tab, where the
+   cue page opens, not behind Tracking. */
+void ShowTreeView_Test::theBlockingRowIsOnTheEditTab()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c = st->addCue(list, -1, "C1");
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1280, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.showCueTab(ShowTreeView::CueEditTab);
+    QVERIFY(view.selectNode(c));
+    QWidget *row = view.findChild<QWidget *>("stCueBlocking");
+    QVERIFY(row != nullptr && row->isVisibleTo(&view));
+    view.showCueTab(ShowTreeView::CueTrackingTab);
+    QVERIFY(!row->isVisibleTo(&view));
+}
+
 /* The Library's row @a text under heading @a heading (nullptr if not there). */
 static QTreeWidgetItem *libraryRowUnder(QTreeWidget *lib, const QString &heading, const QString &text)
 {

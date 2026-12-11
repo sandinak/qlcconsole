@@ -174,6 +174,22 @@ blocking stores them as they are (a shape, not a place).
   are checked with the existing reach logic (`AimSolver::reach`) under that
   blocking.
 
+## Off the stage (2026-12-10)
+
+`Blocked::hold = OffStage` applies to any target, not only a hand prop, in a
+non-Default set: `MonitorProperties::targetOnStage()` is false for it there,
+and for a hand prop whose holder is off stage. Default is always on stage
+for a non-prop (setTargetHold refuses it; only the set's own hold is read,
+so a damaged file cannot take someone off in Default). "Back on stage" is no
+hold at all (nothing stored). Everything that draws or offers a target asks
+`targetOnStage()`: the plot (`targetInScope`), the rig view, the plan views,
+the Library's Targets and the effect's Starts From pickers, the follow-spot
+mover; the Layers list greys it. A look aimed at it keeps the target's
+position, so the lights do not move: Show Review BLK-02 warns. Undo is a
+TargetBlock step on the plot. Files: `Hold="off"` on the target's
+`<Blocked Set=...>`; an older build reads such an entry as empty and shows
+the target on stage.
+
 ## File format
 
 ```xml

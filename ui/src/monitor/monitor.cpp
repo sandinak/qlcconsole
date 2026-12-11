@@ -8501,6 +8501,8 @@ void Monitor::slotEditTarget(quint32 tid)
     dlg.setMinimumWidth(320);
 
     QVBoxLayout *vl   = new QVBoxLayout(&dlg);
+    quint32 moveInSet = UINT_MAX;       // a set picked by the blocking note: the plot goes there
+    vl->addWidget(targetBlockingNote(tid, &dlg, &moveInSet));
     QFormLayout *form = new QFormLayout;
 
     QLineEdit *nameEdit = new QLineEdit(t->name(), &dlg);
@@ -8825,6 +8827,74 @@ void Monitor::slotEditTarget(quint32 tid)
     }
     m_doc->setModified();
     edit.accept();
+    if (moveInSet != UINT_MAX)
+        m_graphicsView->moveTargetInBlocking(tid, moveInSet);
+}
+
+/* This dialog edits Default. Where a target stands in a blocking is moved by
+   dragging it in the Studio with Blocking set to that blocking: say so, and
+   do it (BLOCKING.md, "Off the stage"). */
+QWidget *Monitor::targetBlockingNote(quint32 tid, QDialog *dlg, quint32 *moveInSet)
+{
+    QWidget *box = new QWidget(dlg);
+    box->setObjectName(QStringLiteral("targetBlockingNote"));
+    QVBoxLayout *bl = new QVBoxLayout(box);
+    bl->setContentsMargins(0, 0, 0, 6);
+    QLabel *text = new QLabel(box);
+    text->setObjectName(QStringLiteral("targetBlockingNoteText"));
+    text->setWordWrap(true);
+    bl->addWidget(text);
+    BlockingView *bv = BlockingView::of(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 cueSet = bv->blocking();        // the plot shows it: the cue in edit's, or the live cue's
+    if (st != nullptr && m_doc->mode() == Doc::Design && st->editedCue() != ShowTree::invalidId())
+        if (const quint32 c = st->cueBlocking(st->editedCue()); c != ShowTree::invalidId())
+            cueSet = c;
+    if (!m_props->hasBlockingSet(cueSet))
+        cueSet = 0;
+    QPushButton *go = new QPushButton(box);
+    go->setObjectName(QStringLiteral("targetBlockingGo"));
+    bl->addWidget(go, 0, Qt::AlignLeft);
+    if (cueSet != 0)
+    {
+        const QString name = m_props->blockingName(cueSet);
+        text->setText(tr("Edits Default. This cue's blocking: %1; drag the target in the Studio with "
+                         "Blocking \u25be = %1 to move it there.").arg(name));
+        go->setText(tr("Move in %1").arg(name));
+        connect(go, &QPushButton::clicked, dlg, [dlg, moveInSet, cueSet]() {
+            *moveInSet = cueSet;
+            dlg->accept();
+        });
+        return box;
+    }
+    text->setText(tr("Edits Default, where this target stands in every cue unless a blocking moves it. "
+                     "To place it in a blocking, drag it in the Studio with Blocking \u25be set to that blocking."));
+    go->setText(tr("Move in Blocking"));
+    QMenu *menu = new QMenu(go);
+    for (const MonitorProperties::BlockingSet &b : m_props->blockingSets())
+    {
+        const quint32 bid = b.id;
+        QAction *a = menu->addAction(b.name, dlg, [dlg, moveInSet, bid]() {
+            *moveInSet = bid;
+            dlg->accept();
+        });
+        a->setObjectName(QStringLiteral("targetBlockingGo%1").arg(bid));
+    }
+    if (!menu->isEmpty())
+        menu->addSeparator();
+    QAction *fresh = menu->addAction(tr("New Blocking\u2026"), dlg, [this, dlg, moveInSet]() {
+        bool ok = false;
+        const QString name = QInputDialog::getText(dlg, tr("New Blocking"), tr("Name:"),
+                                                   QLineEdit::Normal, QString(), &ok).trimmed();
+        if (!ok || name.isEmpty())
+            return;
+        *moveInSet = BlockingView::savePositionsAs(m_doc, name, 0);
+        dlg->accept();
+    });
+    fresh->setObjectName(QStringLiteral("targetBlockingGoNew"));
+    go->setMenu(menu);
+    Q_UNUSED(tid)
+    return box;
 }
 
 void Monitor::slotAddPipe()
@@ -15541,6 +15611,8 @@ void Monitor::refreshBlocking()
 {
     fillBlockingCombo();
     BlockingView *bv = BlockingView::of(m_doc);
+    if (m_layersPanel != nullptr)
+        m_layersPanel->reload();        // who is off stage in it, ghosted
     if (m_blockingBanner != nullptr)
     {
         m_blockingBanner->setText(bv->bannerText());

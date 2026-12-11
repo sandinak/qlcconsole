@@ -70,6 +70,7 @@ static QIcon glyphIcon(const QString &glyph, const QColor &c)
 }
 
 #include "monitorlayerspanel.h"
+#include "blockingview.h"
 #include "contextmenus.h"
 #include "monitorgraphicsview.h"
 #include "hanger.h"
@@ -996,6 +997,18 @@ void MonitorLayersPanel::addItemLeaf(QTreeWidgetItem *parent, const ItemDesc &d)
         node->setIcon(0, kindIcon(d.kind, d.color));
     if (d.kind == QStringLiteral("stage"))
         addStagePieceToggles(node, MonitorProperties::StagePiece(d.id));
+    /* A target the blocking shown puts off stage stays in the list, ghosted:
+       right-click it for Back on Stage. */
+    if (d.kind == QStringLiteral("target") && m_props != nullptr)
+        if (const StageTarget *t = m_props->stageTarget(d.id); t != nullptr && !m_props->targetOnStage(t))
+        {
+            QFont f = node->font(0);
+            f.setItalic(true);
+            node->setFont(0, f);
+            node->setForeground(0, QBrush(QColor(140, 140, 146)));
+            node->setToolTip(0, tr("%1: not on stage in %2. Right-click for Back on Stage.")
+                                    .arg(d.name, BlockingView::of(m_doc)->blockingName()));
+        }
 }
 
 /* A stage piece's row: its own eye and lock, beside the name, as a layer

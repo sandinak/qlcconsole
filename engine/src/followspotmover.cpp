@@ -192,6 +192,9 @@ void FollowSpotMover::step(double dt)
     /* Across the floor at its own height, in the live cue's blocking (a
        person on a riser stays on it; Default stays where it was). */
     const quint32 blocking = mp->liveBlocking();
+    /* Not a subject when the live cue's blocking has them off stage. */
+    if (!mp->targetOnStage(t, blocking))
+        return;
     QVector3D p = t->positionIn(blocking);
     /* The stick as the operator stands: up is the way they face, right
        their right (a turn worked out once, in setFacing()). */

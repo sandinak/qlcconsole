@@ -1093,8 +1093,11 @@ public:
      *  a hand prop, or its holder gone or not a Person). */
     const class StageTarget *targetHolder(const class StageTarget *t,
                                           quint32 blocking = currentBlockingMarker()) const;
-    /** Whether @p t is on stage in @p blocking: false for a hand prop the
-     *  blocking puts off stage. Views do not draw what is not. */
+    /** Whether @p t is on stage in @p blocking: false for any target the
+     *  blocking puts off stage (a Person who leaves after the announcement),
+     *  and for a prop held by one who is. Default never puts one off, except
+     *  a hand prop put down off stage. Views do not draw what is not, and
+     *  nothing aims at it. */
     bool targetOnStage(const class StageTarget *t, quint32 blocking = currentBlockingMarker()) const;
     /** Where person @p p's feet are in @p blocking: their place, on the deck
      *  under it (where the figure stands). Everything a person holds -- a
@@ -1107,6 +1110,9 @@ public:
     /** Put hand prop @p t in @p blocking: at its own place, held by
      *  @p holder, or off stage. Undo is the caller's (TargetBlock). */
     void setTargetHold(class StageTarget *t, quint32 blocking, int hold, quint32 holder = UINT_MAX);
+    /** Put any target @p t off stage in @p blocking (or back on it): a no-op
+     *  in Default, which is always on stage. Undo is the caller's (TargetBlock). */
+    void setTargetOffStage(class StageTarget *t, quint32 blocking, bool off);
 
     /** A target's footprint (area, kit) in @p blocking. */
     QSizeF targetFootprint(const class StageTarget *t,

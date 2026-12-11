@@ -352,10 +352,57 @@ wherever they are. Theatre calls the places *spike marks*.
   Default place, not a stage position. A venue that moves a Default mark
   moves the blocked one with it.
 - **Show Review** says when a blocking puts a target where a light aimed
-  at it can't reach (**BLK-01**).
+  at it can't reach (**BLK-01**), or aims a look at one that is off stage
+  in it (**BLK-02**, [Off the stage](#off-the-stage-the-announcer-who-leaves)).
 
 Not yet: an area's size in a blocking is set by file or test only (no
-editor yet); the target's own dialog edits Default.
+editor yet); the target's own dialog edits Default (it says so at the top,
+names the cue's blocking and has a **Move in …** button that switches the
+plot to it).
+
+### Placing a target in a blocking
+
+Right-click a target on the plot (or its row in the list):
+
+- The menu's first line says which blocking the plot is in
+  (**Blocking: Default**, or the set).
+- In **Default**: **Move in Blocking ▸** lists the sets and **New
+  Blocking…**; picking one switches the plot to it and selects the target,
+  so the next drag places it there. **Not on Stage in ▸** takes it off the
+  stage for one set without leaving Default.
+- In a set: **Not on Stage in <set>**, or **Back on Stage** when it is off.
+
+### Off the stage: the announcer who leaves
+
+A target stays on stage in every cue unless a blocking says otherwise. A
+**Person** is the persisting kind: the witch stands where Default puts her
+in every cue, and in a blocking she can stand somewhere else (**Moving
+targets in a blocking**, above). To take someone away for a number, put
+them **Not on Stage** in the blocking the number uses: the announcer who
+opens the show is on stage in Default and in the cue that opens it, and in
+the blocking for cue 1.1.2 he is **Not on Stage**. Choose the cue 1.1.2 in
+the Show Tree and the Lighting Studio shows the stage that cue's blocking
+says: the witch at her solo mark, the announcer gone.
+
+Off stage means, in that blocking and the cues that track it:
+
+- the target is not drawn in the plot, the rig view or the plan views;
+- it is still listed in the Layers list, greyed and in italics, so it can be
+  brought back (right-click ▸ **Back on Stage**);
+- the Library's Targets list and an effect's *Starts from* do not offer it
+  to aim at;
+- a follow spot does not move it;
+- a prop held by someone who is off stage goes with them.
+
+**Default is always on stage.** Each choice is one undo step. The files
+keep it as a `Hold="off"` on that blocking's entry for the target; a build
+before this one shows the target on stage everywhere.
+
+Show Review's **BLK-02** warns when a look in a cue still aims at a target
+that is off stage in that cue's blocking ("aims at the Announcer, who is
+off stage in Witch solo"): the lights keep their stored pan and tilt, so
+the beam lands on an empty mark. Aim them somewhere else in that cue, or
+bring the target back.
 
 ### Props someone holds
 

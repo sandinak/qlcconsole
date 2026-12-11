@@ -416,6 +416,11 @@ both give the same answer.
   nothing ([Roles](venues.md#roles-house-lights-and-stage-light-in-any-room)).
 - **BLK-01** A [blocking](stage-targets.md#blocking) puts a target where a
   light aimed at it reaches in Default but can't reach there.
+- **BLK-02** A look in a cue aims at a target that is
+  [off stage](stage-targets.md#off-the-stage-the-announcer-who-leaves) in
+  that cue's blocking ("aims at the Announcer, who is off stage in Witch
+  solo"). The lights keep their stored pan and tilt. Once per list, blocking
+  and target.
 
 **Effects, power and safety**
 

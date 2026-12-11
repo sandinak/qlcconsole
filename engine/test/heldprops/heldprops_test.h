@@ -34,6 +34,9 @@ private slots:
     void anAimAtThePersonIgnoresTheProp();
     void candleStateFollowsSelect();
     void candleRemoteDefinitionMatchesTheChart();
+    void aPersonOffStageInABlockingIsNotOnStage();
+    void trackingCuesInheritOffStage();
+    void offStageSurvivesSaveAndOldFilesLoad();
 
 private:
     Doc *m_doc = nullptr;

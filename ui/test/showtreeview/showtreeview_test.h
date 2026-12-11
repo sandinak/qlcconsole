@@ -198,6 +198,8 @@ private slots:
     void followSpotRowsTheFramingDecidesAreGreyed();
     void moveInBlackPerListAndCueInTheTree();
     void theCuePagePicksTheBlocking();
+    void theCueRightClickPicksTheBlocking();
+    void theBlockingRowIsOnTheEditTab();
     /** The Library offers Formation palettes under a Formation heading
      *  (not Effects) and the blocking sets under Blocking; dropped on a
      *  cue, a layer or the selected cues they set the formation / the

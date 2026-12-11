@@ -767,6 +767,10 @@ protected slots:
     void slotEditTarget(quint32 tid);
 
 private:
+    /** The line at the top of Edit Target: it edits Default; this cue's
+     *  blocking, and a button that switches the plot to it. A set picked
+     *  goes to @p moveInSet and the dialog accepts. */
+    QWidget *targetBlockingNote(quint32 tid, class QDialog *dlg, quint32 *moveInSet);
     /** slotAddTarget() and slotAddTargetLine(): place, edit, link an Aim. */
     quint32 addTarget(bool line, bool edit = true);
 

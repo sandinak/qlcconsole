@@ -2029,8 +2029,8 @@ void ShowTreeWorkbench_Test::theCuePageIsTabbedInTheWorkbench()
 
     const QMap<ShowTreeView::CueTab, QStringList> byTab = {
         { ShowTreeView::CueEditTab, { "stCueNumber", "stCueName", "stCueColour", "stCueLayers", "stCueFadeIn", "stCueFadeOut",
-                                      "stCueFollowRow" } },
-        { ShowTreeView::CueTrackingTab, { "stCueMode", "stCueBlocking", "stCueBase", "stCueMix", "stCueIncludes",
+                                      "stCueFollowRow", "stCueBlocking" } },
+        { ShowTreeView::CueTrackingTab, { "stCueMode", "stCueBase", "stCueMix", "stCueIncludes",
                                           "stIncludeAdd", "stCueTracked" } },
         { ShowTreeView::CueTimingTab, { "stCueTimecode", "stCueSkip",
                                         "stCueFast", "stCueNoMib" } },

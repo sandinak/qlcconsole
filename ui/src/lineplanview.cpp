@@ -179,7 +179,7 @@ void LinePlanView::collectAreas(const StageTarget *except)
     if (!m_areaPlan || props == nullptr)
         return;
     for (const StageTarget *t : props->stageTargets())
-        if (t != nullptr && t != except && AreaCover::covers(t))
+        if (t != nullptr && t != except && AreaCover::covers(t) && props->targetOnStage(t))
             m_areas << qMakePair(AreaCover::areaRect(props, t), t->name());
 }
 
@@ -203,7 +203,7 @@ void LinePlanView::setPositions(const QList<QList<quint32>> &groups,
             m_stage = QRectF(0.0, 0.0, width, front);
         for (const StageTarget *t : props->stageTargets())
         {
-            if (t == nullptr)
+            if (t == nullptr || !props->targetOnStage(t))
                 continue;
             if (t->isLine())
             {

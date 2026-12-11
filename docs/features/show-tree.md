@@ -1526,11 +1526,18 @@ A cue's **Blocking** says where the stage targets stand from that cue on
 ([Blocking](stage-targets.md#blocking)): the apron number moves the front
 rank downstage, and every look aimed at them follows, with no second look.
 
-- **On the cue page.** Pick **Tracks (…)**, **Default** or a set from the
-  **Blocking** row. **Save Positions as Blocking…** makes a set from where
+- **On the cue page.** The **Blocking** row is on the **Edit** tab (the
+  one the page opens on): pick **Tracks (…)**, **Default** or a set. **Save Positions as Blocking…** makes a set from where
   the targets stand in this cue now (a formation) and uses it from this
   cue on; **Rename…** renames the one
   the cue plays.
+- **By right-click.** Right-click a cue ▸ **Blocking ▸**: **Tracks (…)**,
+  **Default**, each set (the cue's own ticked), then **New Blocking from
+  Positions Now…**. With several cues selected it sets all of them, in one
+  undo step; it is the same choice as the cue page's row.
+- **Taking someone off the stage.** A blocking can put a target (the
+  announcer) **Not on Stage**; choosing that cue shows the stage without
+  them ([Off the stage](stage-targets.md#off-the-stage-the-announcer-who-leaves)).
 - **From the Library.** **All ▸ Blocking** lists Default and every set. Drag
   one onto a cue (onto one of several selected cues: all of them) and it
   uses it from there on, the same as the cue page; **Return**, a double-click
