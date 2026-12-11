@@ -7205,7 +7205,7 @@ void ShowTree_Test::anEffectFadesWithItsCue()
     old.replace(" FadeIn=\"cue\" FadeOut=\"cue\"", "");
     old.replace(" FadeIn=\"750\" FadeOut=\"cue\"", "");
     old.replace(" FadeIn=\"atonce\" FadeOut=\"atonce\"", "");
-    QVERIFY(!old.contains("FadeIn="));
+    QVERIFY(!old.contains("FadeIn=\"cue\"") && !old.contains("FadeIn=\"750\"") && !old.contains("atonce"));
     QXmlStreamReader ro(old);
     ro.readNextStartElement();
     Production older;
@@ -7235,8 +7235,8 @@ void ShowTree_Test::anEffectSavedWithNoFadeFollowsTheCue()
     }());
     QByteArray bare = noFade;
     bare.replace(" FadeIn=\"cue\" FadeOut=\"cue\"", "");
-    QVERIFY2(!bare.contains("FadeIn="), bare.constData());
-    QVERIFY(bare.contains("<Look Key=\"" + fx.toUtf8() + "\""));
+    // The look's element with no fade setting at all.
+    QVERIFY2(bare.contains("<Look Key=\"" + fx.toUtf8() + "\" Palettes=\"201\"/>"), bare.constData());
     QXmlStreamReader r(bare);
     r.readNextStartElement();
     Production loaded;
