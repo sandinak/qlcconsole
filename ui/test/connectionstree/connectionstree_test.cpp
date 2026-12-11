@@ -7229,7 +7229,7 @@ void ConnectionsTree_Test::byUniverseShots()
     dark.setColor(QPalette::ButtonText, QColor(212, 212, 212));
     dark.setColor(QPalette::Highlight, QColor(38, 79, 120));
     dark.setColor(QPalette::HighlightedText, Qt::white);
-    const QList<QSize> sizes { QSize(900, 560), QSize(1280, 720), QSize(1920, 1080) };
+    const QList<QSize> sizes { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
     for (int theme = 0; theme < 2; theme++)
     {
         QApplication::setPalette(theme == 0 ? light : dark);
