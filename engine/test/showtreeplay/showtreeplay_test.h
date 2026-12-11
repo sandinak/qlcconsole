@@ -85,6 +85,7 @@ private slots:
     void stackedOverridesLastFiredWins();
     void stopAllAndAllOffReleaseOverrides();
     void overrideHitsSaveLoadUndoAndBlind();
+    void subGoHitChoiceSavesLoadsAndUndoes();
 
     /* 0.4 coverage */
     void aPreviewOrBlindEditSendsNothingToQLab();

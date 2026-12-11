@@ -2106,6 +2106,67 @@ void ShowTreePlay_Test::overrideHitsSaveLoadUndoAndBlind()
     delete other;
 }
 
+/* Sub GO's choice of a cue's hits: on by default (nothing saved, so an
+   older show takes every hit as before), SubGo="0" when unticked, read
+   back; a missing attribute is on; undo takes the tick back. */
+void ShowTreePlay_Test::subGoHitChoiceSavesLoadsAndUndoes()
+{
+    FixtureGroup *a = group("A", { m_fixtures[0] });
+    const quint32 full = dimmer(255, "Full");
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = 0;
+    const quint32 listId = oneListProduction("Dance", a->id(), 1, full, &prod);
+    const quint32 cueId = st->cueList(listId)->cues.at(0).id;
+    const quint32 ooh = st->addHit(HitScope::Cue, cueId, "Ooh");
+    const quint32 aah = st->addHit(HitScope::Cue, cueId, "Aah");
+    QVERIFY(st->isHitOnSubGo(ooh) && st->isHitOnSubGo(aah));
+    QVERIFY(!st->isHitOnSubGo(cueId));                       // a cue is no hit
+    QVERIFY(!engineXml(m_doc).contains("SubGo=\"0\""));
+    QCOMPARE(st->subGoChosenHits(cueId), QList<quint32>({ ooh, aah }));
+
+    QVERIFY(st->setHitsOnSubGo({ aah }, false));
+    QVERIFY(!st->setHitsOnSubGo({ aah }, false));            // nothing to change
+    QVERIFY(!st->setHitsOnSubGo({ cueId }, false));          // a cue is no hit
+    QCOMPARE(st->subGoChosenHits(cueId), QList<quint32>({ ooh }));
+    QCOMPARE(st->subGoHits(cueId), QList<quint32>({ ooh, aah }));
+    QCOMPARE(st->subGoText(cueId), QString("Sub GO: fires hit Ooh"));
+    QVERIFY2(st->hitSubGoText(aah).startsWith("Sub GO skips this on cue "), qPrintable(st->hitSubGoText(aah)));
+    QVERIFY(st->undo());
+    QVERIFY(st->isHitOnSubGo(aah));
+    QCOMPARE(st->subGoText(cueId), QString("Sub GO: fires Ooh, Aah in turn"));
+    QVERIFY(st->redo());
+    QVERIFY(!st->isHitOnSubGo(aah));
+
+    // Saved and loaded: only the unticked hit carries it.
+    const QByteArray xml = engineXml(m_doc);
+    QCOMPARE(xml.count("SubGo=\"0\""), 1);
+    {
+        Doc *other = new Doc(this);
+        QXmlStreamReader r(xml);
+        r.readNextStartElement();
+        QVERIFY(other->loadXML(r, false));
+        QVERIFY(other->showTree()->isHitOnSubGo(ooh));
+        QVERIFY(!other->showTree()->isHitOnSubGo(aah));
+        delete other;
+    }
+    // An older show (no attribute at all): every hit is on Sub GO.
+    {
+        QByteArray old = xml;
+        old.replace("SubGo=\"0\"", "");
+        Doc *other = new Doc(this);
+        QXmlStreamReader r(old);
+        r.readNextStartElement();
+        QVERIFY(other->loadXML(r, false));
+        QVERIFY(other->showTree()->isHitOnSubGo(aah));
+        QCOMPARE(other->showTree()->subGoChosenHits(cueId), QList<quint32>({ ooh, aah }));
+        delete other;
+    }
+
+    // None ticked: the page says so rather than going blank.
+    QVERIFY(st->setHitsOnSubGo({ ooh }, false));
+    QCOMPARE(st->subGoText(cueId), QString("Sub GO: no hits chosen, it does nothing here"));
+}
+
 /****************************************************************************
  * 0.4 coverage
  ****************************************************************************/

@@ -812,7 +812,7 @@ bool ShowControl::hitIsFlash(quint32 hitId) const
     return false;
 }
 
-QList<quint32> ShowControl::subGoHitsNow(const Chaser *chaser) const
+QList<quint32> ShowControl::subGoHitsNow(const Chaser *chaser, bool chosenOnly) const
 {
     QList<quint32> hits;
     ShowTreeController *st = m_doc != nullptr ? m_doc->showTree() : nullptr;
@@ -826,7 +826,7 @@ QList<quint32> ShowControl::subGoHitsNow(const Chaser *chaser) const
     if (cueId == ShowTree::invalidId())
         return hits;
     // Only the hits armed at this cue, and only while it is live.
-    for (quint32 h : st->subGoHits(cueId))
+    for (quint32 h : chosenOnly ? st->subGoChosenHits(cueId) : st->subGoHits(cueId))
         if (st->isHitArmed(h))
             hits << h;
     return hits;
@@ -853,8 +853,15 @@ bool ShowControl::subGoHit(Chaser *chaser, const QString &cue, Route route, QStr
 {
     ShowTreeController *st = m_doc->showTree();
     const QList<quint32> hits = subGoHitsNow(chaser);
-    if (st == nullptr || hits.isEmpty())
+    if (st == nullptr)
         return false;
+    if (hits.isEmpty())
+    {
+        // Hits there, but none ticked for Sub GO on the cue's page.
+        if (!subGoHitsNow(chaser, false).isEmpty())
+            *line = tr("cue %1 has no hits chosen for Sub GO").arg(cue);
+        return false;
+    }
     quint32 listId = ShowTree::invalidId();
     st->productionOfChaser(chaser->id(), &listId);
     const quint32 cueId = st->runningCue(listId);

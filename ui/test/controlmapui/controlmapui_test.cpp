@@ -71,11 +71,14 @@
 #include "showfeatures.h"
 #include "showwebaccess.h"
 #include <QTreeWidget>
+#include <QListWidget>
 #include <QFontMetrics>
 #include <QHeaderView>
 #include <QScrollArea>
 #include <QGroupBox>
 #include "showtreeview.h"
+#include <QFormLayout>
+#include "app.h"
 #include "keytriggers.h"
 #include "cuerunner.h"
 #include "inputoutputmap.h"
@@ -2008,6 +2011,153 @@ void ControlMapUi_Test::aHitsPageLearnsAndSaysSubGo()
     QVERIFY(view.selectNode(hit));
     QCoreApplication::processEvents();
     QVERIFY2(learn->text().startsWith("Trigger: "), qPrintable(learn->text()));
+}
+
+/* The cue page's Sub GO row ticks the cue's hits: unticking one is a
+   tree step (undo ticks it back), the line says what Sub GO fires, none
+   ticked says so; the hit's page says Sub GO skips it. */
+void ControlMapUi_Test::subGoHitTicksOnTheCuePage()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Show");
+    const quint32 list = st->addCueList(prod, "Act 1");
+    const quint32 cue = st->addCue(list, -1, "Chorus");
+    const quint32 ooh = st->addHit(ShowTree::HitScope::Cue, cue, "Ooh");
+    const quint32 aah = st->addHit(ShowTree::HitScope::Cue, cue, "Aah");
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(900, 700);
+    view.show();
+    QCoreApplication::processEvents();
+    view.tree()->expandAll();
+
+    QVERIFY(view.selectNode(cue));
+    QCoreApplication::processEvents();
+    QLabel *line = view.findChild<QLabel *>("stCueSubGo");
+    QListWidget *ticks = view.findChild<QListWidget *>("stCueSubGoHits");
+    QVERIFY(line != nullptr && ticks != nullptr);
+    QVERIFY(ticks->isVisibleTo(&view));
+    QCOMPARE(ticks->count(), 2);
+    QCOMPARE(ticks->item(0)->text(), QString("Ooh"));
+    QCOMPARE(ticks->item(1)->text(), QString("Aah"));
+    QCOMPARE(ticks->item(0)->checkState(), Qt::Checked);
+    QCOMPARE(ticks->item(1)->checkState(), Qt::Checked);
+    QCOMPARE(line->text(), QString("Sub GO: fires Ooh, Aah in turn"));
+    // The line sits on its label's line at every size, the ticks right
+    // under it: the row never takes the form's spare height (UX-34).
+    {
+        QWidget *row = view.findChild<QWidget *>("stCueSubGoRow");
+        QVERIFY(row != nullptr);
+        QFormLayout *form = nullptr;
+        for (QWidget *w = row->parentWidget(); w != nullptr && form == nullptr; w = w->parentWidget())
+            form = qobject_cast<QFormLayout *>(w->layout());
+        QVERIFY(form != nullptr);
+        QWidget *label = form->labelForField(row);
+        QVERIFY(label != nullptr);
+        for (const QSize &sz : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
+        {
+            view.resize(sz);
+            QCoreApplication::processEvents();
+            const int labelTop = label->mapTo(&view, QPoint(0, 0)).y();
+            const int lineTop = line->mapTo(&view, QPoint(0, 0)).y();
+            const int lineBottom = lineTop + line->height();
+            const int ticksTop = ticks->mapTo(&view, QPoint(0, 0)).y();
+            QVERIFY2(qAbs(lineTop - labelTop) <= 6,
+                     qPrintable(QString("at %1x%2 the line is at %3, its label at %4")
+                                .arg(sz.width()).arg(sz.height()).arg(lineTop).arg(labelTop)));
+            QVERIFY2(ticksTop - lineBottom <= 12,
+                     qPrintable(QString("at %1x%2 the ticks start %3 px under the line")
+                                .arg(sz.width()).arg(sz.height()).arg(ticksTop - lineBottom)));
+        }
+        view.resize(900, 700);
+        QCoreApplication::processEvents();
+    }
+
+    // Untick Aah: saved on the hit, the line follows (the page is rebuilt).
+    ticks->item(1)->setCheckState(Qt::Unchecked);
+    QTRY_VERIFY(!st->isHitOnSubGo(aah));
+    QVERIFY(st->isHitOnSubGo(ooh));
+    QTRY_COMPARE(line->text(), QString("Sub GO: fires hit Ooh"));
+    QCOMPARE(ticks->item(1)->checkState(), Qt::Unchecked);
+
+    // Undo: ticked again, on the page too.
+    QVERIFY(st->undo());
+    QCoreApplication::processEvents();
+    QVERIFY(st->isHitOnSubGo(aah));
+    QTRY_COMPARE(ticks->item(1)->checkState(), Qt::Checked);
+    QCOMPARE(line->text(), QString("Sub GO: fires Ooh, Aah in turn"));
+
+    // None ticked: said, not a blank row.
+    ticks->item(0)->setCheckState(Qt::Unchecked);
+    QTRY_VERIFY(!st->isHitOnSubGo(ooh));
+    ticks->item(1)->setCheckState(Qt::Unchecked);
+    QTRY_VERIFY(!st->isHitOnSubGo(aah));
+    QTRY_COMPARE(line->text(), QString("Sub GO: no hits chosen, it does nothing here"));
+    QVERIFY(line->isVisibleTo(&view));
+
+    // The hit's page: Sub GO skips it; no ticks there.
+    QVERIFY(view.selectNode(aah));
+    QCoreApplication::processEvents();
+    QVERIFY2(line->text().startsWith("Sub GO skips this on cue "), qPrintable(line->text()));
+    QVERIFY(!ticks->isVisibleTo(&view));
+}
+
+/* With QLC_SHOT_DIR: the cue page's Sub GO row (its hits, Aah unticked),
+   a hit's page, a cue with none chosen and one with seven hits (the ticks
+   scroll), at three sizes, light and dark (UX review). */
+void ControlMapUi_Test::subGoPageShots()
+{
+    const QByteArray env = qgetenv("QLC_SHOT_DIR");
+    if (env.isEmpty())
+        QSKIP("QLC_SHOT_DIR is not set");
+    const QDir dir(QString::fromLocal8Bit(env));
+    QDir().mkpath(dir.absolutePath());
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Show");
+    const quint32 list = st->addCueList(prod, "Act 1");
+    st->addCue(list, -1, "Opening");
+    const quint32 cue = st->addCue(list, -1, "Chorus");
+    const quint32 none = st->addCue(list, -1, "Bridge");
+    const quint32 many = st->addCue(list, -1, "Finale");
+    st->addHit(ShowTree::HitScope::Cue, cue, "Ooh");
+    const quint32 aah = st->addHit(ShowTree::HitScope::Cue, cue, "Aah");
+    st->addHit(ShowTree::HitScope::Cue, cue, "Blinder");
+    QVERIFY(st->setHitsOnSubGo({ aah }, false));
+    // None chosen: both of the Bridge's hits unticked.
+    QVERIFY(st->setHitsOnSubGo({ st->addHit(ShowTree::HitScope::Cue, none, "Stab"),
+                                 st->addHit(ShowTree::HitScope::Cue, none, "Sting") }, false));
+    // More than five: the ticks scroll.
+    for (const char *n : { "Pop 1", "Pop 2", "Pop 3", "Pop 4", "Pop 5", "Pop 6", "Confetti" })
+        st->addHit(ShowTree::HitScope::Cue, many, n);
+    ShowTreeView view(nullptr, m_doc);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.tree()->expandAll();
+    const QPalette was = QApplication::palette();
+    auto back = qScopeGuard([was]() { QApplication::setPalette(was); });
+    const QList<QSize> sizes = { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
+    const QList<QPair<quint32, QString>> pages = { { cue, QStringLiteral("cue") }, { aah, QStringLiteral("hit") },
+                                                   { none, QStringLiteral("none") }, { many, QStringLiteral("many") } };
+    for (const QString &theme : { QStringLiteral("light"), QStringLiteral("dark") })
+    {
+        QApplication::setPalette(theme == QLatin1String("dark") ? App::themePalette(App::ThemeVSCodeDark, was) : was);
+        for (const auto &page : pages)
+        {
+            QVERIFY(view.selectNode(page.first));
+            for (const QSize &sz : sizes)
+            {
+                view.resize(sz);
+                QCoreApplication::processEvents();
+                // The Sub GO row in sight (the page scrolls at the smaller sizes).
+                if (QWidget *row = view.findChild<QWidget *>("stCueSubGoRow"))
+                    for (QScrollArea *sa : view.findChildren<QScrollArea *>())
+                        if (sa->isAncestorOf(row) && sa->isVisible())
+                            sa->ensureWidgetVisible(row, 0, 120);
+                QCoreApplication::processEvents();
+                QVERIFY(view.grab().save(dir.absoluteFilePath(QStringLiteral("subgo-%1-%2-%3x%4.png")
+                    .arg(page.second, theme).arg(sz.width()).arg(sz.height()))));
+            }
+        }
+    }
 }
 
 /* A5: the Show Tree's page of a cue, a song and a list says which

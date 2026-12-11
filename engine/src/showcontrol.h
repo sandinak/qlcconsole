@@ -581,8 +581,9 @@ public:
      *  only then does a Flash hit play as a Flash; elsewhere as a Toggle. */
     static bool subGoReleases(Route route);
     /** The hits Sub GO fires on @a chaser now: its live cue has no Sub GO
-     *  sub-cues, and these hits are armed at that cue (tree order). */
-    QList<quint32> subGoHitsNow(const Chaser *chaser) const;
+     *  sub-cues, and these hits are armed at that cue (tree order) and
+     *  chosen for Sub GO on its page (@a chosenOnly false: chosen or not). */
+    QList<quint32> subGoHitsNow(const Chaser *chaser, bool chosenOnly = true) const;
     /** The hit Sub GO last held down (a Flash) and still holds, else invalid. */
     quint32 subGoHeldHit() const { return m_subGoHeld.isEmpty() ? UINT_MAX : m_subGoHeld.last().first; }
     /** How many Flash hits Sub GO holds down now. */

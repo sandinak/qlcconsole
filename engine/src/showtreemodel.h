@@ -428,6 +428,11 @@ namespace ShowTree
          *  (Collection::setHitOverride). Hits only. Saved as Override="1",
          *  which an older build ignores (there it mixes as any hit). */
         bool override = false;
+        /** A hit living at a cue: Sub GO takes it in its turn on that cue
+         *  (ShowTreeController::subGoHits()). Hits only, on by default;
+         *  saved as SubGo="0" when off, which an older build ignores (there
+         *  Sub GO takes every hit of the cue). */
+        bool subGo = true;
         /** "Cue N at 00:01:23:10": the incoming timecode (ms) at which a
          *  list that follows timecode GOes to this cue (TimecodeCues).
          *  -1: none -- timecode skips it, GO still plays it. This use's,
