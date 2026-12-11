@@ -5544,6 +5544,7 @@ void ConnectionsTree::buildUniverseList()
     m_rebuilding = false;
     m_populatedOnce = true;
     fitOutputColumn();
+    layoutSide();
     restoreScroll(scroll);
     if (m_status != NULL)
         m_status->hide();
@@ -5974,10 +5975,11 @@ QStringList ConnectionsTree::shownUniverseColumns() const
        universe's settings beside it, and a column away. */
     const QVariant v = QSettings().value(QStringLiteral(SETTINGS_UNIVERSE_COLUMNS));
     if (v.isValid() == false)
-        /* IP and U are in Output itself ("ArtNet 172.18.2.62 U1"): off until
-           asked for (Columns), where they are fields to type into. */
+        /* The output side: P, IP, Mode beside Output (U, in Output's own
+           text too, is opt-in); then the input side, which scrolls in from
+           the right. A saved set is kept as it was. */
         return QStringList() << QStringLiteral("output") << QStringLiteral("proto")
-                             << QStringLiteral("mode")
+                             << QStringLiteral("ip") << QStringLiteral("mode")
                              << QStringLiteral("input") << QStringLiteral("pt");
     return v.toStringList();
 }
@@ -6035,6 +6037,7 @@ void ConnectionsTree::applyUniverseColumns()
     fitOutputColumn();
     if (m_columnsButton != NULL)
         m_columnsButton->setVisible(byUniverse);
+    layoutSide();
 }
 
 void ConnectionsTree::fillColumnsMenu(QMenu *menu)
@@ -6713,9 +6716,11 @@ void ConnectionsTree::layoutSide()
        (fewer to a row when it is narrow, gone only when not even four fit:
        its handle at the right edge brings it back). */
     const int w = width() - 12;
-    if (w <= 0 || w == m_laidOutWidth)
+    const int wanted = outputSideWidth();
+    if (w <= 0 || (w == m_laidOutWidth && wanted == m_laidOutWanted))
         return;
     m_laidOutWidth = w;
+    m_laidOutWanted = wanted;
     const int handles = m_outerSplit->handleWidth() + m_universeSplit->handleWidth();
     const int bar = style()->pixelMetric(QStyle::PM_ScrollBarExtent) + 4;
     /* The settings never narrower than their fields need (they'd be cut). */
@@ -6725,6 +6730,10 @@ void ConnectionsTree::layoutSide()
     const int gridFull = UniverseOutputView::widthFor(16) + bar + 8;   // + its frame
     const int gridMin = UniverseOutputView::widthFor(4) + bar;
     int list = qMax(w * 36 / 100, w - pane - gridFull - handles);
+    /* The output side (name, Output, P, IP, Mode) is what is worked on:
+       it has its width before the grid does; the input side's columns
+       scroll in from the right. */
+    list = qMax(list, wanted);
     list = qMax(w / 4, qMin(list, w - pane - gridMin - handles));
     const int right = w - list - m_outerSplit->handleWidth();
     int grid = qMin(gridFull, right - pane - m_universeSplit->handleWidth());
@@ -6732,6 +6741,34 @@ void ConnectionsTree::layoutSide()
         grid = 0;
     m_outerSplit->setSizes(QList<int>() << list << right);
     m_universeSplit->setSizes(QList<int>() << right - grid - m_universeSplit->handleWidth() << grid);
+}
+
+int ConnectionsTree::outputColumnNeed() const
+{
+    int need = m_tree->header()->sectionSizeHint(COL_OUTPUT);
+    const QFontMetrics fm(m_tree->font());
+    const int indent = m_tree->indentation();
+    for (int i = 0; i < m_tree->topLevelItemCount(); i++)
+    {
+        QTreeWidgetItem *row = m_tree->topLevelItem(i);
+        need = qMax(need, fm.horizontalAdvance(row->text(COL_OUTPUT)) + 16);
+        for (int c = 0; row->isExpanded() && c < row->childCount(); c++)
+            need = qMax(need, fm.horizontalAdvance(row->child(c)->text(COL_OUTPUT)) + 16 + indent / 4);
+    }
+    return need;
+}
+
+int ConnectionsTree::outputSideWidth() const
+{
+    if (m_tree == nullptr || m_byUniverse == nullptr || m_byUniverse->isChecked() == false)
+        return 0;
+    QHeaderView *h = m_tree->header();
+    int wanted = qMin(h->sectionSize(COL_NAME), 220) + qMin(outputColumnNeed(), 220);
+    foreach (int c, QList<int>() << COL_PROTO << COL_IP << COL_U << COL_MODE)
+        if (m_tree->isColumnHidden(c) == false)
+            wanted += h->sectionSize(c);
+    return wanted + 2 * m_tree->frameWidth()
+           + style()->pixelMetric(QStyle::PM_ScrollBarExtent) + 4;
 }
 
 void ConnectionsTree::fitOutputColumn()
@@ -6751,16 +6788,7 @@ void ConnectionsTree::fitOutputColumn()
     foreach (int c, QList<int>() << COL_CARRIES << COL_MODE)
         if (m_tree->isColumnHidden(c) == false)
             others += m_tree->header()->sectionSize(c);
-    int need = m_tree->header()->sectionSizeHint(COL_OUTPUT);
-    const QFontMetrics fm(m_tree->font());
-    const int indent = m_tree->indentation();
-    for (int i = 0; i < m_tree->topLevelItemCount(); i++)
-    {
-        QTreeWidgetItem *row = m_tree->topLevelItem(i);
-        need = qMax(need, fm.horizontalAdvance(row->text(COL_OUTPUT)) + 16);
-        for (int c = 0; row->isExpanded() && c < row->childCount(); c++)
-            need = qMax(need, fm.horizontalAdvance(row->child(c)->text(COL_OUTPUT)) + 16 + indent / 4);
-    }
+    const int need = outputColumnNeed();
     const int floor = qMin(need, 120);
     const int room = m_tree->viewport()->width() - others;
     m_tree->setColumnWidth(COL_OUTPUT, qBound(floor, room, qMax(floor, need)));

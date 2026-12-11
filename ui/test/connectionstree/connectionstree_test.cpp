@@ -5895,6 +5895,63 @@ void ConnectionsTree_Test::connectionEditorRefusesATakenPortAndChangesNothing()
  * By universe: the patch as columns (the Overview sub-tab's, board Q153)
  ****************************************************************************/
 
+/* The output side (name, Output, P, IP, Mode) comes first and is whole at
+   1024x640; the input side (Input, Profile, Feedback, PT) follows to the
+   right and is reached by scrolling. */
+void ConnectionsTree_Test::byUniverseOutputSideIsWholeAndInputSideScrolls()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "127.0.0.1" << "172.18.2.17";
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const char *names[] = { "U01-Office", "U02-UST", "U03-T2-Ext", "U04-Staff" };
+    for (int i = 0; i < 4; i++)
+        iom->setUniverseName(i, names[i]);
+    ConnectionsTree tree(m_doc);
+    for (quint32 u = 0; u < 3; u++)
+    {
+        QVERIFY(iom->setOutputPatch(u, stub->name(), "", 1, false, 0));
+        QVERIFY(tree.applyTarget(u, stub->name(), 1, "172.18.2.50", u));
+    }
+    tree.m_showUnused->setChecked(false);
+    tree.m_byUniverse->setChecked(true);
+    tree.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tree));
+    tree.m_refreshTimer->stop();
+    tree.refresh();
+
+    // Order: the name, then the output side, then the input side.
+    QHeaderView *h = tree.m_tree->header();
+    const int order[] = { COL_NAME, COL_OUTPUT, COL_PROTO, COL_IP, COL_MODE, COL_INPUT, COL_PT };
+    for (int i = 0; i < 6; i++)
+        QVERIFY2(h->visualIndex(order[i]) < h->visualIndex(order[i + 1]), qPrintable(QString::number(i)));
+    QVERIFY(h->visualIndex(COL_PROFILE) > h->visualIndex(COL_MODE));
+    QVERIFY(h->visualIndex(COL_FEEDBACK) > h->visualIndex(COL_MODE));
+
+    foreach (const QSize &size, QList<QSize>() << QSize(1024, 640) << QSize(1440, 900) << QSize(1920, 1080))
+    {
+        tree.resize(size);
+        for (int i = 0; i < 5; i++)
+            QApplication::processEvents();
+        QTest::qWait(30);
+        const QString at = QString("%1x%2").arg(size.width()).arg(size.height());
+        const int vp = tree.m_tree->viewport()->width();
+        QCOMPARE(tree.m_tree->horizontalScrollBar()->value(), 0);
+        foreach (int c, QList<int>() << COL_NAME << COL_OUTPUT << COL_PROTO << COL_IP << COL_MODE)
+        {
+            QVERIFY2(tree.m_tree->isColumnHidden(c) == false, qPrintable(at));
+            const int right = h->sectionViewportPosition(c) + h->sectionSize(c);
+            QVERIFY2(right <= vp, qPrintable(QString("%1: column %2 ends at %3 of %4 (widths name %5 out %6 P %7 IP %8 mode %9)")
+                     .arg(at).arg(c).arg(right).arg(vp).arg(h->sectionSize(COL_NAME))
+                     .arg(h->sectionSize(COL_OUTPUT)).arg(h->sectionSize(COL_PROTO))
+                     .arg(h->sectionSize(COL_IP)).arg(h->sectionSize(COL_MODE))));
+        }
+        // Output is whole (not elided) on the rows shown.
+        QVERIFY2(h->sectionSize(COL_OUTPUT) >= qMin(tree.outputColumnNeed(), 220), qPrintable(at));
+        // The grid of channels is still there at every size.
+        QVERIFY2(tree.m_outScroll->isVisible() && tree.m_outScroll->width() > 100, qPrintable(at));
+    }
+}
 
 void ConnectionsTree_Test::byUniverseColumnsShowHideAndAreRemembered()
 {
@@ -5911,8 +5968,8 @@ void ConnectionsTree_Test::byUniverseColumnsShowHideAndAreRemembered()
     tree.m_byUniverse->setChecked(true);
     QVERIFY(tree.m_columnsButton->isVisibleTo(&tree));
     QVERIFY(tree.m_tree->isColumnHidden(COL_OUTPUT) == false);
-    // IP and U are in Output itself ("ArtNet 172.18.2.62 U1"): off until asked for.
-    QVERIFY(tree.m_tree->isColumnHidden(COL_IP));
+    // IP is on (a field to type into on every output row); U is opt-in.
+    QVERIFY(tree.m_tree->isColumnHidden(COL_IP) == false);
     QVERIFY(tree.m_tree->isColumnHidden(COL_U));
     QVERIFY(tree.m_tree->isColumnHidden(COL_PROTO) == false);
     QVERIFY(tree.m_tree->isColumnHidden(COL_MODE) == false);

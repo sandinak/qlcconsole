@@ -233,6 +233,7 @@ private slots:
        header's right-click and remembered; read-only, edited through the
        connection window (board Q153: the Overview sub-tab folded in). */
     void byUniverseColumnsShowHideAndAreRemembered();
+    void byUniverseOutputSideIsWholeAndInputSideScrolls();
     void byUniverseColumnsReadThePatch();
     void severalSelectedTakeOneTransmitMode();
 
