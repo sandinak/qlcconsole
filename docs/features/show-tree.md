@@ -1081,8 +1081,11 @@ say *"one effect with Towers + USTs"*. It carries on as one into the cues
 it tracks into, until a later cue changes some of those layers.
 
 **Effects fade in and out with the cue.** When a cue starts an effect,
-the effect comes up over the cue's fade in, and when a later cue releases
-or replaces it, it goes over that cue's fade out. Only how much the
+the effect comes up over the cue's fade in. When a later cue releases
+or replaces it, it goes like any level change on that cue, from where it
+is, with no jump: over that cue's fade in where the level comes up without
+it (a breath held at its floor), over its fade out where it goes down.
+Only how much the
 effect does fades: a dimmer pulse starts as a gentle wobble and grows to
 its full swing, while the layer's own level fades on the cue's time as
 usual. An effect that carries on into the next cue just keeps running. A

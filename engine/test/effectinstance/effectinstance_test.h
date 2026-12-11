@@ -131,6 +131,14 @@ private slots:
      *  none (0) plays as before, at full at once. */
     void anEffectFollowsItsScenesFades();
     void anEffectWithNoFadeTimesPlaysAsBefore();
+    /** A later cue removing an effect that follows the cue's fades: each
+     *  channel from where it is, over that cue's fade in where the level
+     *  goes up (a held breath at its floor), its fade out where it goes
+     *  down; Own Times and At Once keep theirs. */
+    void aRemovedEffectGoesUpOnTheNextCuesFadeIn();
+    void aRemovedEffectGoesDownOnTheNextCuesFadeOut();
+    void aRemovedLoopFadesFromItsCurrentValue();
+    void aRemovedEffectWithOwnTimesOrAtOnceKeepsThem();
     /** A scene held off stage (the Show Tree preview over a running list,
      *  ShowTreeController::runHeldOffStage): its effect draws nothing, and
      *  draws again, still running, once it is let go of. */
