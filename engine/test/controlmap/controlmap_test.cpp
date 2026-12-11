@@ -24,6 +24,7 @@
 #include <QRegularExpression>
 #include <QBuffer>
 #include <QScopeGuard>
+#include <QThread>
 #include <QtTest>
 
 #include "../common/stdprelude.h"
@@ -4573,6 +4574,198 @@ void ControlMap_Test::subGoHoldsAFlashHit()
     QVERIFY2(f->isRunning(), "a held Flash let go before its release");
     send(kSub, 0); tick(4);
     QVERIFY(!f->isRunning());
+    m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
+    tick(3);
+    m_doc->setMode(Doc::Design);
+}
+
+/* Review C1: a Flash hit fired by a Sub GO that never says it is let go
+   (⌥⌘↩, the pad, a VC cue list, the web page, OSC) stuck on, and every
+   later press said it fired while it did nothing. Only a control that
+   sends a release (a board, the Run tab's button) holds it as a Flash;
+   from the rest it plays as a Toggle. */
+void ControlMap_Test::subGoFlashHitIsAToggleWithoutARelease()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(2, &cues);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    ShowControl *sc = m_doc->showControl();
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, cues.at(0), "Blinder");
+    litHit(m_doc, hit);
+    Function *f = m_doc->function(st->lookFunction(hit));
+    QVERIFY(f != nullptr);
+    cm->setBinding({ 0, kNote, ControlMap::cueList(listId), ControlMap::Toggle });
+    cm->setBinding({ 0, kNote + 9, ControlMap::hit(hit), ControlMap::Momentary });
+    QVERIFY(sc->hitIsFlash(hit));
+    QVERIFY(!ShowControl::subGoReleases(ShowControl::RouteKey));
+    QVERIFY(ShowControl::subGoReleases(ShowControl::RouteControlMap));
+    QVERIFY(ShowControl::subGoReleases(ShowControl::RouteRunTab));
+    sc->setGoGuardMs(0);
+    m_doc->setMode(Doc::Operate);
+    send(kNote, 127); send(kNote, 0); tick(3);
+    QCOMPARE(st->runningCue(listId), cues.at(0));
+
+    ShowControl::Request r;
+    r.command = ShowControl::SubGo;
+    r.chaser = st->cueList(listId)->chaser;
+    QSignalSpy handled(sc, &ShowControl::commandHandled);
+    for (ShowControl::Route route : { ShowControl::RouteKey, ShowControl::RoutePad, ShowControl::RouteVcCueList,
+                                      ShowControl::RouteWeb, ShowControl::RouteOsc })
+    {
+        QVERIFY(sc->run(r, route));
+        tick(2);
+        QVERIFY2(f->isRunning(), qPrintable(ShowControl::routeName(route)));
+        QCOMPARE(sc->subGoHeldHit(), UINT_MAX);     // nothing waits for a release
+        QVERIFY2(sc->run(r, route), qPrintable(ShowControl::routeName(route)));
+        tick(4);
+        QVERIFY2(!f->isRunning(), qPrintable("the second press did nothing: " + ShowControl::routeName(route)));
+        QCOMPARE(handled.last().at(0).toString(), QString("Sub GO: hit Blinder off"));
+    }
+
+    // The Run tab's button: a Flash. A second press while it is held says it did nothing.
+    QVERIFY(sc->run(r, ShowControl::RouteRunTab));
+    tick(2);
+    QVERIFY(f->isRunning());
+    QCOMPARE(sc->subGoHeldHit(), hit);
+    QVERIFY(!sc->run(r, ShowControl::RouteRunTab));
+    QVERIFY(!handled.last().at(1).toBool());
+    QVERIFY2(handled.last().at(0).toString().contains("already held on"), qPrintable(handled.last().at(0).toString()));
+    QVERIFY(!sc->subGoRelease(ShowControl::RouteKey));  // another route's release: not this one's
+    QVERIFY(f->isRunning());
+    QVERIFY(sc->subGoRelease(ShowControl::RouteRunTab));
+    tick(4);
+    QVERIFY(!f->isRunning());
+    m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
+    tick(3);
+    m_doc->setMode(Doc::Design);
+}
+
+/* Review C3: two Flash hits held by two Sub GO keys at once: each lets go
+   (the second used to overwrite the first, which then never let go). */
+void ControlMap_Test::subGoTwoHeldFlashHitsBothLetGo()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(2, &cues);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 one = st->addHit(ShowTree::HitScope::Cue, cues.at(0), "Ooh");
+    const quint32 two = st->addHit(ShowTree::HitScope::Cue, cues.at(0), "Aah");
+    litHit(m_doc, one);
+    litHit(m_doc, two);
+    Function *f1 = m_doc->function(st->lookFunction(one));
+    Function *f2 = m_doc->function(st->lookFunction(two));
+    QVERIFY(f1 != nullptr && f2 != nullptr);
+    const quint32 kSubA = kNote + 6, kSubB = kNote + 7;
+    cm->setBinding({ 0, kNote, ControlMap::cueList(listId), ControlMap::Toggle });
+    cm->setBinding({ 0, kSubA, ControlMap::job(ControlMap::SubGoTarget), ControlMap::Toggle });
+    cm->setBinding({ 0, kSubB, ControlMap::job(ControlMap::SubGoTarget), ControlMap::Toggle });
+    cm->setBinding({ 0, kNote + 9, ControlMap::hit(one), ControlMap::Momentary });
+    cm->setBinding({ 0, kNote + 10, ControlMap::hit(two), ControlMap::Momentary });
+    m_doc->showControl()->setGoGuardMs(0);
+    m_doc->setMode(Doc::Operate);
+    send(kNote, 127); send(kNote, 0); tick(3);
+    send(kSubA, 127); tick(2);
+    send(kSubB, 127); tick(2);
+    QVERIFY(f1->isRunning() && f2->isRunning());
+    QCOMPARE(m_doc->showControl()->subGoHeldCount(), 2);
+    send(kSubA, 0); tick(4);
+    QCOMPARE(m_doc->showControl()->subGoHeldCount(), 1);
+    QVERIFY(f1->isRunning() != f2->isRunning());
+    send(kSubB, 0); tick(4);
+    QVERIFY2(!f1->isRunning() && !f2->isRunning(), "a held Flash never let go");
+    QCOMPARE(m_doc->showControl()->subGoHeldCount(), 0);
+    m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
+    tick(3);
+    m_doc->setMode(Doc::Design);
+}
+
+/* Review C3: a cue's hits take turns from the first again once GO has left
+   the cue and come back to it. */
+void ControlMap_Test::subGoTurnsStartOverWhenTheCueComesBack()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(2, &cues);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 one = st->addHit(ShowTree::HitScope::Cue, cues.at(0), "Ooh");
+    const quint32 two = st->addHit(ShowTree::HitScope::Cue, cues.at(0), "Aah");
+    litHit(m_doc, one);
+    litHit(m_doc, two);
+    const quint32 kSub = kNote + 6;
+    cm->setBinding({ 0, kNote, ControlMap::cueList(listId), ControlMap::Toggle });
+    cm->setBinding({ 0, kSub, ControlMap::job(ControlMap::SubGoTarget), ControlMap::Toggle });
+    QSignalSpy fired(cm, &ControlMap::fired);
+    ShowControl *sc = m_doc->showControl();
+    sc->setGoGuardMs(0);
+    m_doc->setMode(Doc::Operate);
+    send(kNote, 127); send(kNote, 0); tick(3);
+    QCOMPARE(st->runningCue(listId), cues.at(0));
+    send(kSub, 127); send(kSub, 0); tick(2);
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh (1 of 2)"));
+
+    // GO on, then Back to the cue: Ooh again, not Aah.
+    send(kNote, 127); send(kNote, 0); tick(6);
+    QCOMPARE(st->runningCue(listId), cues.at(1));
+    ShowControl::Request back;
+    back.command = ShowControl::Back;
+    back.chaser = st->cueList(listId)->chaser;
+    QVERIFY(sc->run(back, ShowControl::RouteOther));
+    tick(6);
+    QCOMPARE(st->runningCue(listId), cues.at(0));
+    send(kSub, 127); send(kSub, 0); tick(2);
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh (1 of 2)"));
+    m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
+    tick(3);
+    m_doc->setMode(Doc::Design);
+}
+
+/* Review C2: a Sub GO arriving on another thread (OSC, MSC: a plugin's)
+   fired the hit there -- the Show Tree read, a function started and a
+   connect() made off the main thread. It is queued to the main thread; its
+   outcome is said from there. */
+void ControlMap_Test::subGoFromAnotherThreadFiresTheHitOnTheMainThread()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(2, &cues);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    ShowControl *sc = m_doc->showControl();
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, cues.at(0), "Stab");
+    litHit(m_doc, hit);
+    Function *f = m_doc->function(st->lookFunction(hit));
+    QVERIFY(f != nullptr);
+    cm->setBinding({ 0, kNote, ControlMap::cueList(listId), ControlMap::Toggle });
+    m_doc->setMode(Doc::Operate);
+    send(kNote, 127); send(kNote, 0); tick(3);
+    QCOMPARE(st->runningCue(listId), cues.at(0));
+
+    QThread *mainThread = QThread::currentThread();
+    QThread *saidOn = nullptr;
+    QString said;
+    connect(sc, &ShowControl::commandHandled, this, [&](const QString &line, bool) {
+        saidOn = QThread::currentThread();
+        said = line;
+    }, Qt::DirectConnection);
+    ShowControl::Request r;
+    r.command = ShowControl::SubGo;
+    r.chaser = st->cueList(listId)->chaser;
+    bool ran = false;
+    bool runningInThread = true;
+    QThread *osc = QThread::create([&]() {
+        ran = sc->run(r, ShowControl::RouteOsc);
+        runningInThread = f->isRunning();
+    });
+    osc->start();
+    QVERIFY(osc->wait(5000));
+    delete osc;
+    QVERIFY(ran);
+    QVERIFY2(!runningInThread, "the hit was started on the OSC thread");
+    tick(3);
+    QVERIFY(f->isRunning());
+    QVERIFY2(saidOn == mainThread, "the hit's outcome was said off the main thread");
+    QCOMPARE(said, QString("Sub GO: hit Stab"));
+    disconnect(sc, &ShowControl::commandHandled, this, nullptr);
     m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
     tick(3);
     m_doc->setMode(Doc::Design);

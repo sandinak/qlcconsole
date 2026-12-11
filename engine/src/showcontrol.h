@@ -25,6 +25,7 @@
 #include "qlcengine_export.h"
 #include <QObject>
 #include <QSet>
+#include <QPair>
 #include <QString>
 #include <QList>
 #include <QHash>
@@ -572,25 +573,36 @@ public:
     using HitFlashOf = std::function<bool(quint32 hitId)>;
     void setHitFlashOf(const HitFlashOf &flashOf) { m_hitFlashOf = flashOf; }
     bool hitIsFlash(quint32 hitId) const;
-    /** The release of a Sub GO control (a board key, the Run tab's button):
-     *  a Flash hit the press started lets go. False: it held none. */
-    bool subGoRelease();
+    /** The release of a Sub GO control on @a route (a board key: RouteControlMap,
+     *  the Run tab's button: RouteRunTab): the last Flash hit a press on that
+     *  route started lets go. False: it held none. */
+    bool subGoRelease(Route route);
+    /** Whether a Sub GO from @a route says when it is let go (subGoRelease()):
+     *  only then does a Flash hit play as a Flash; elsewhere as a Toggle. */
+    static bool subGoReleases(Route route);
     /** The hits Sub GO fires on @a chaser now: its live cue has no Sub GO
      *  sub-cues, and these hits are armed at that cue (tree order). */
     QList<quint32> subGoHitsNow(const Chaser *chaser) const;
-    /** The hit Sub GO holds down now (a Flash), else invalid. */
-    quint32 subGoHeldHit() const { return m_subGoHeld; }
+    /** The hit Sub GO last held down (a Flash) and still holds, else invalid. */
+    quint32 subGoHeldHit() const { return m_subGoHeld.isEmpty() ? UINT_MAX : m_subGoHeld.last().first; }
+    /** How many Flash hits Sub GO holds down now. */
+    int subGoHeldCount() const { return m_subGoHeld.size(); }
 
 private:
-    /** Sub GO on @a chaser's cue @a step, which has no sub-cues: its hits. */
-    bool subGoHit(Chaser *chaser, const QString &cue, QString *line);
-    /** Hits Sub GO started whose cue is no longer live: let go. */
+    /** Sub GO on @a chaser's cue @a cue, which has no sub-cues: its hits,
+     *  from @a route. Main thread only. */
+    bool subGoHit(Chaser *chaser, const QString &cue, Route route, QString *line);
+    /** subGoHit(), with the line said for it: what it fired, or why not. */
+    bool subGoHitOutcome(Chaser *chaser, const QString &cue, Route route, QString *line);
+    /** Hits Sub GO started whose cue is no longer live: let go; and GO
+     *  leaving the cue starts its hits' turns over. */
     void letGoDisarmedHits();
 
     HitFlashOf m_hitFlashOf;
     quint32 m_subGoCue = UINT_MAX;      ///< the cue whose hits take turns
+    quint32 m_subGoList = UINT_MAX;     ///< its cue list
     int m_subGoTurn = 0;                ///< the next of them
-    quint32 m_subGoHeld = UINT_MAX;     ///< the Flash hit a held Sub GO plays
+    QList<QPair<quint32, Route>> m_subGoHeld;   ///< Flash hits held Sub GOs play, and their routes
     QSet<quint32> m_subGoStarted;       ///< hits Sub GO started (they end with their cue)
 
 private slots:
