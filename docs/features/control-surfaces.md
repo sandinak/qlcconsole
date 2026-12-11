@@ -1565,7 +1565,12 @@ jog wheel. It is 17.8 × 11.9 in (452 × 301 mm) and about 3.9 in
 speaks Mackie Control in its **MC** mode, which is how it leaves the factory;
 qlcconsole uses that over USB. Its USB port is **X-TOUCH** (macOS shows two ports:
 **X-Touch INT**, the board, and **X-Touch EXT**, its 5-pin MIDI DIN jacks, which
-qlcconsole knows as part of the same board and never sets up): it is set up on it
+qlcconsole knows as part of the same board and never sets up; a show saved
+before that, which set **X-Touch EXT** up as a board too, is put right when
+it opens: the V-Pots' Encoder bank and any job on EXT's controls move to the
+X-Touch's own universe (a job whose control is already used there stays on
+EXT), EXT keeps its patch for its DIN jacks but is no longer a board, and the
+footer and the Board Log say so once): it is set up on it
 when you plug it in (*Behringer X-Touch ready on universe 5*, with **Undo**),
 with its feedback line (the lamps, the motors and the scribble strips need it).
 

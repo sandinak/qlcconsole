@@ -2360,6 +2360,78 @@ void SurfaceMap_Test::anXTouchsMuteAndSubGoSpeakInTheFooterAsOnDink()
     doc->resetModified();
 }
 
+/* Shots for review (QLC_SHOT_DIR): the Run tab's group masters with his
+   X-Touch's strips (fader 1 a group made after fader 2's), idle and with
+   MUTE 2 held, at the three window sizes. */
+void SurfaceMap_Test::theRunTabsGroupMastersShots()
+{
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (shots.isEmpty())
+        QSKIP("QLC_SHOT_DIR is not set");
+    shotUseDarkTheme();
+    dropDoc();
+    App app;
+    app.init();
+    Doc *doc = app.doc();
+    QDir dir(QStringLiteral("../../../engine/test/iopluginstub"));
+    dir.setFilter(QDir::Files);
+    dir.setNameFilters(QStringList() << QString("*%1").arg(KExtPlugin));
+    doc->ioPluginCache()->load(dir);
+    IOPluginStub *stub = stubOf(doc);
+    QVERIFY(stub != nullptr);
+    stub->m_lineNames.clear();
+    JobShow show = jobShow(doc);
+    FixtureGroup *wash = show.front;
+    wash->setName(QStringLiteral("USt-W-ALL"));
+    Fixture *spot = new Fixture(doc);
+    spot->setName(QStringLiteral("Spot"));
+    spot->setAddress(1);
+    spot->setUniverse(0);
+    spot->setChannels(1);
+    doc->addFixture(spot);
+    FixtureGroup *spots = new FixtureGroup(doc);
+    spots->setName(QStringLiteral("AT-Spots"));
+    QVERIFY(doc->addFixtureGroup(spots));
+    spots->assignFixture(spot->id());
+    wash->setMaster(true);
+    spots->setMaster(true);
+    SimMidiDevice xint(doc, stub, QStringLiteral("X-Touch INT"), 3, QStringLiteral("Behringer X-Touch"),
+                       profile("Behringer-X-Touch.qxi"));
+    QVERIFY2(xint.plug(), qPrintable(xint.lastError()));
+    ControlMap *cm = doc->controlMap();
+    cm->setBinding(ControlMap::Binding(3, 513, ControlMap::job(ControlMap::GroupLevelTarget, spots->id()),
+                                       ControlMap::StartOnly));
+    cm->setBinding(ControlMap::Binding(3, 4609, ControlMap::job(ControlMap::GroupLevelTarget, wash->id()),
+                                       ControlMap::StartOnly));
+    wash->setMasterLevel(64);
+    app.show();
+    settle();
+    GroupMasterStrip *strip = app.findChild<GroupMasterStrip *>(QStringLiteral("groupMasterStrip"));
+    if (strip == nullptr)
+        QSKIP("the Run tab has no group masters here");
+    app.switchToTabContaining(strip);
+    const QList<QSize> sizes = { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) };
+    for (const QSize &sz : sizes)
+    {
+        app.resize(sz);
+        settle();
+        QTest::qWait(150);
+        settle();
+        const QString tag = QStringLiteral("%1x%2").arg(sz.width()).arg(sz.height());
+        QVERIFY(app.grab().save(shots + QStringLiteral("/runtab-group-masters-%1.png").arg(tag)));
+        QVERIFY(strip->grab().save(shots + QStringLiteral("/runtab-group-masters-strip-%1.png").arg(tag)));
+        QVERIFY(xint.press(QStringLiteral("Mute 2")));
+        settle();
+        QTest::qWait(100);
+        settle();
+        QVERIFY(app.grab().save(shots + QStringLiteral("/runtab-group-masters-mute2-held-%1.png").arg(tag)));
+        QVERIFY(strip->grab().save(shots + QStringLiteral("/runtab-group-masters-strip-mute2-held-%1.png").arg(tag)));
+        QVERIFY(xint.release(QStringLiteral("Mute 2")));
+        settle();
+    }
+    doc->resetModified();
+}
+
 void SurfaceMap_Test::theBoardJobsAreInThePicker()
 {
     SimMidiDevice apc(m_doc, m_stub, QStringLiteral("APC40 mkII"), 0, kApc, profile("Akai-APC40-mkII.qxi"));

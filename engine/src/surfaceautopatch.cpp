@@ -91,6 +91,7 @@ SurfaceAutoPatch::SurfaceAutoPatch(Doc *doc, QObject *parent)
             fillEmptyStrips();
     });
     connect(m_doc, &Doc::loaded, this, [this]() {
+        moveOtherPortsOff();
         snapshot();
         if (m_enabled)
             QTimer::singleShot(m_delayMs, this, &SurfaceAutoPatch::scanNow);
@@ -214,10 +215,123 @@ void SurfaceAutoPatch::forgetGoneAsks()
             m_askedNew.remove(d);
 }
 
+QString SurfaceAutoPatch::moveOtherPortsOff()
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    if (iom == nullptr)
+        return QString();
+    // Each universe's input: its port and profile, plugged in or kept offline.
+    struct In { QString port, profile; int offline = -1; };
+    auto inputOf = [iom](quint32 u) {
+        In in;
+        InputPatch *ip = iom->inputPatch(u);
+        if (ip != nullptr && ip->plugin() != nullptr && !ip->inputName().isEmpty())
+        {
+            in.port = ip->inputName();
+            in.profile = ip->profileName();
+            return in;
+        }
+        if (Universe *uni = iom->universe(u))
+        {
+            const QList<Universe::OfflinePatch> ops = uni->offlinePatches();
+            for (int i = 0; i < ops.size(); ++i)
+                if (ops.at(i).tag == Universe::InputPatchTag)
+                {
+                    in.port = ops.at(i).uid;
+                    in.profile = ops.at(i).profile;
+                    in.offline = i;
+                }
+        }
+        return in;
+    };
+    ControlMap *cm = m_doc->controlMap();
+    QStringList said;
+    for (quint32 e = 0; e < iom->universesCount(); ++e)
+    {
+        const In ext = inputOf(e);
+        const QLCInputProfile *p = ext.profile.isEmpty() ? nullptr : iom->profile(ext.profile);
+        if (p == nullptr || ext.port.isEmpty() || !p->isOtherPortOf(ext.port))
+            continue;
+        // The board's own port in this show (X-Touch INT), if it has one.
+        quint32 board = UINT_MAX;
+        for (quint32 u = 0; u < iom->universesCount() && board == UINT_MAX; ++u)
+        {
+            const In in = inputOf(u);
+            if (u != e && in.profile == ext.profile && !in.port.isEmpty() && !p->isOtherPortOf(in.port))
+                board = u;
+        }
+        QStringList moved;
+        int kept = 0;
+        if (EncoderBank *enc = cm != nullptr ? cm->encoderBank() : nullptr)
+        {
+            EncoderBank::Device d = enc->device();
+            if (d.universe == e && board != UINT_MAX)
+            {
+                d.universe = board;
+                enc->setDevice(d, enc->presetKey());
+                moved << tr("the Encoder bank (V-Pots)");
+            }
+        }
+        if (cm != nullptr)
+        {
+            int jobs = 0;
+            for (const ControlMap::Binding &b : cm->bindings())
+            {
+                if (b.universe != e)
+                    continue;
+                if (board != UINT_MAX && cm->bindingsOn(board, b.channel).isEmpty())
+                {
+                    ControlMap::Binding to = b;
+                    to.universe = board;
+                    cm->setBinding(to);
+                    ++jobs;
+                }
+                else
+                    ++kept;     // the board's own port has a job there: this one stays on the DIN port
+            }
+            if (jobs > 0)
+                moved << tr("%n job(s)", "", jobs);
+        }
+        // No longer a board; its patch (the DIN jacks) stays.
+        if (ext.offline >= 0)
+        {
+            Universe *uni = iom->universe(e);
+            Universe::OfflinePatch op = uni->offlinePatches().at(ext.offline);
+            op.profile.clear();
+            uni->removeOfflinePatch(ext.offline);
+            uni->addOfflinePatch(op);
+        }
+        else
+            iom->setInputProfile(e, QString());
+        const QString boardName = p->model().isEmpty() ? ext.profile : p->model();
+        QString text = tr("%1 on universe %2 is the %3's MIDI DIN port, not a board: it keeps its patch but is "
+                          "no longer set up as one").arg(ext.port).arg(e + 1).arg(boardName);
+        if (!moved.isEmpty())
+            text += tr("; %1 moved to universe %2, the %3 itself").arg(moved.join(tr(" and "))).arg(board + 1).arg(boardName);
+        if (kept > 0)
+            text += tr("; %n job(s) left on it (the board's port has a job on the same control)", "", kept);
+        text += QLatin1Char('.');
+        if (SurfaceSetup *ss = m_doc->surfaceSetup())
+        {
+            ss->boardLog()->note(e, text);
+            if (board != UINT_MAX)
+                ss->boardLog()->note(board, text);
+        }
+        said << text;
+    }
+    if (said.isEmpty())
+        return QString();
+    m_doc->setModified();
+    const QString all = said.join(QLatin1Char(' '));
+    emit otherPortMoved(all);
+    return all;
+}
+
 void SurfaceAutoPatch::scanNow()
 {
     if (m_doc->ioPluginCache() == nullptr)
         return;
+    moveOtherPortsOff();
     forgetGoneAsks();
     for (QLCIOPlugin *p : m_doc->ioPluginCache()->plugins())
         if (p != nullptr && p->linesAreHardware() && (p->capabilities() & QLCIOPlugin::Input))

@@ -4845,6 +4845,74 @@ void SurfaceSim_Test::theXTouchsTwoPortsComeBackInAnyOrder()
     QVERIFY(xt.noteOn(1, 16, 0));
 }
 
+/* An older show (his, built before the X-Touch's EXT port was known as its
+   MIDI DIN jacks) set EXT up as a board of its own: INT on universe 4, EXT
+   on universe 7, the V-Pots' Encoder bank on EXT's universe (so they were
+   dead). On load: the Encoder bank and EXT's jobs go to INT's universe
+   (a job whose control INT already uses stays, not lost), EXT keeps its
+   patch but is no longer a board, and it is said once. */
+void SurfaceSim_Test::anOlderShowsXTouchExtBoardIsMovedToInt()
+{
+    loadAllProfiles(m_doc);
+    const QString profile = QStringLiteral("Behringer X-Touch");
+    const quint32 uInt = 3, uExt = 6;
+    SimMidiDevice xt(m_doc, m_stub, QStringLiteral("X-Touch INT"), uInt, profile);
+    SimMidiDevice ext(m_doc, m_stub, QStringLiteral("X-Touch EXT"), uExt, profile);
+    QVERIFY2(xt.plug(), qPrintable(xt.lastError()));
+    QVERIFY2(ext.plug(), qPrintable(ext.lastError()));
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QCOMPARE(iom->inputPatch(uExt)->profileName(), profile);
+    QList<FixtureGroup *> groups;
+    for (const char *name : { "Wash", "Spots", "Back" })
+    {
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(QString::fromLatin1(name));
+        QVERIFY(m_doc->addFixtureGroup(g));
+        groups << g;
+    }
+    ControlMap *cm = m_doc->controlMap();
+    EncoderBank::Device d;
+    QVERIFY(EncoderBank::preset(QStringLiteral("xtouch"), &d));
+    d.universe = uExt;
+    cm->encoderBank()->setDevice(d, QStringLiteral("xtouch"));
+    const ControlMap::Target wash = ControlMap::job(ControlMap::GroupLevelTarget, groups.at(0)->id());
+    const ControlMap::Target spots = ControlMap::job(ControlMap::GroupLevelTarget, groups.at(1)->id());
+    const ControlMap::Target back = ControlMap::job(ControlMap::GroupLevelTarget, groups.at(2)->id());
+    cm->setBinding(ControlMap::Binding(uInt, 513, back));           // INT's fader 1
+    cm->setBinding(ControlMap::Binding(uExt, 513, wash));           // EXT's fader 1: INT's is taken
+    cm->setBinding(ControlMap::Binding(uExt, 4609, spots));         // EXT's fader 2: free on INT
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    QSignalSpy moved(ap, &SurfaceAutoPatch::otherPortMoved);
+
+    emit m_doc->loaded();
+    settle();
+
+    QCOMPARE(moved.count(), 1);
+    const QString line = moved.first().first().toString();
+    QVERIFY2(line.contains(QStringLiteral("X-Touch EXT on universe 7")) && line.contains(QStringLiteral("universe 4"))
+                 && line.contains(QStringLiteral("Encoder bank")), qPrintable(line));
+    // The V-Pots on the board's own port; the free job moved, the taken one kept.
+    QCOMPARE(cm->encoderBank()->device().universe, uInt);
+    QCOMPARE(cm->encoderBank()->presetKey(), QStringLiteral("xtouch"));
+    QVERIFY(cm->bindingOn(uInt, 4609) != nullptr);
+    QCOMPARE(cm->bindingOn(uInt, 4609)->target, spots);
+    QVERIFY(cm->bindingOn(uExt, 4609) == nullptr);
+    QCOMPARE(cm->bindingOn(uInt, 513)->target, back);
+    QVERIFY2(cm->bindingOn(uExt, 513) != nullptr && cm->bindingOn(uExt, 513)->target == wash,
+             "a job INT could not take was lost");
+    // EXT keeps its patch (the DIN jacks) and its feedback line, but is no board.
+    QCOMPARE(iom->inputPatch(uExt)->inputName(), QStringLiteral("X-Touch EXT"));
+    QVERIFY(iom->inputPatch(uExt)->profileName().isEmpty());
+    QVERIFY(iom->feedbackPatch(uExt) != nullptr && iom->feedbackPatch(uExt)->isPatched());
+    QVERIFY(cm->transport()->chipText(uExt).isEmpty());
+    QCOMPARE(iom->inputPatch(uInt)->profileName(), profile);
+    QVERIFY(m_doc->surfaceSetup()->boardLog()->text(uInt).contains(QStringLiteral("MIDI DIN port")));
+    // Said once: loaded again, nothing more to move.
+    emit m_doc->loaded();
+    settle();
+    QCOMPARE(moved.count(), 1);
+}
+
 void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode_data()
 {
     QTest::addColumn<bool>("timeline");

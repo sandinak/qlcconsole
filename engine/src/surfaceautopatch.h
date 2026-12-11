@@ -77,6 +77,17 @@ public:
     /** Set up every known board that is here and no universe has. */
     void scanNow();
 
+    /** A show from before a board's other port was known (the X-Touch's
+     *  EXT, its MIDI DIN jacks: <MatchPort>) may have that port set up as a
+     *  board of its own. Put right, once, on a load and a scan: what the
+     *  show gave the other port as a board (the V-Pots' Encoder bank, a
+     *  job on one of its controls) goes to the board's own port's universe
+     *  when the show has it there, and the other port keeps its patch (its
+     *  DIN jacks still work) but is no longer a board (no profile). Said in
+     *  the Board Log and by otherPortMoved(). Returns what was done, in
+     *  words (empty: nothing). */
+    QString moveOtherPortsOff();
+
     /** Set up @p device of @p plugin now, as if it had just appeared
      *  (@p profile: this one; empty: the one its name fits). Returns the
      *  universe, or UINT_MAX when nothing was done (@p why says why). */
@@ -192,6 +203,8 @@ signals:
     /** @p universe's board (@p profile) had its patch put right: @p what
      *  ("feedback repaired to its own port"). */
     void repaired(quint32 universe, const QString &profile, const QString &what);
+    /** moveOtherPortsOff() put an older show right: @p what in plain words. */
+    void otherPortMoved(const QString &what);
     /** The game pad @p device was set up on @p universe: "DUALSHOCK 4
      *  ready as the pad" (with Undo: undo()). @p name: its short name. */
     void padPatched(quint32 universe, const QString &name, const QString &device);
