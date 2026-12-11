@@ -556,6 +556,15 @@ SystemTuning::SystemTuning(Doc *doc, QObject *parent)
 
 SystemTuning::~SystemTuning()
 {
+    /* A look still queued or running on the pool calls m_gather's copy,
+       and whatever that captured must outlive it: wait for it here. At
+       quit Qt waits for the global pool anyway, so this costs nothing
+       more there. */
+    m_recheck.stop();
+    m_gatherAgain = false;
+    m_watcher.disconnect(this);
+    m_watcher.waitForFinished();
+
     if (m_held && m_hold)
         m_hold(false, false);
     if (s_instance == this)
