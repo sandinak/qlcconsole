@@ -215,6 +215,7 @@ private slots:
     void aBroadcastKeptLegIsPatchedAgainOnlyOnAYes();
     void editingOneKeptLegLeavesTheOthers();
     void aShowWithAnAbsentInterfaceSavesAsItLoaded();
+    void benchSendToAppliesWhenLeftAndHintsTheFirstFreePort();
     void pickingArtNetAppliesNothingUntilSendToSays();
     /** Review of c3e4ac31d (independent): red on it */
     void anOffNetworkIpSendsNothingUntilItsNetworkIsHere();
