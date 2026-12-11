@@ -1334,7 +1334,9 @@ and which strips are on the faders: *P1-M: Cues*, *P1-M: Timeline ·
 one stray press never changes what **PLAY** does under a running show. The
 mode never follows where the mouse is: clicking the Timeline does not move
 the board into it. Closing the Timeline puts a board in it back to Cues,
-and the footer says so. **FLIP** is lit in Timeline mode.
+and the footer says so. **FLIP** blinks in Timeline mode, and is on in Cues
+when a press would switch (a show open in the Timeline, Design or **LATCH**
+held).
 
 **In both modes:**
 
@@ -1581,7 +1583,9 @@ rings stay dark). What differs:
 - **The mode keys pick the run mode.** In the view row, **MIDI** is
   **Cues** and **INPUTS** is the **Timeline**: one press in Design, **SHIFT
   +** the key in Operate (so a running show never changes under one press).
-  The mode's key is lit and the other dark; the two-letter display beside
+  The mode's key blinks (in use) and the other is on when a press would
+  switch to it (dark in Operate until **SHIFT** is held, or with no Timeline
+  open), by [the lamp rule](#what-a-controls-light-says); the two-letter display beside
   the timecode says **CU** or **TL**, and the scribble strips' lower line
   names the mode on strip 1. **TRACK** still switches back and forth. With
   no Timeline open, **INPUTS** says so and the board stays in Cues. The other
