@@ -825,6 +825,34 @@ master: a fader on the Run tab (and one a Virtual Console slider can
 take) that scales the group's dimmers as the Grand Master does everything.
 See [Group masters](show-tree.md#group-masters).
 
+## Where a group is used
+
+Each fixture-group row has a **Used** column: how many places in the show use
+that group. A group nothing uses reads as a dim dash, which makes the
+leftovers easy to find when you clean up a show.
+
+A place is counted once, however many times it names the group:
+
+- **Scenes**: a scene that holds the group, or a look scoped to it. A scene
+  the Show Tree makes for its own layers is not counted; its layer is.
+- **Effects**: an RGB Matrix on the group.
+- **Show Tree cues**: a cue with a layer on the group, directly or through a
+  group set it is in. Two layers of one cue on the group are one use.
+- **Looks**: a look in a Looks section with a layer on it.
+- **Group sets**: each set that has it as a member.
+- **Group master**: the group's own master, if it has one.
+- **Control surface**: each fader or flash button a board has on the group.
+- **Virtual Console**: each slider that is the group's master or an effect
+  control on it.
+- **Focus calls**: each call that names it.
+- **In groups**: each group that holds it as a sub-group.
+- **Stage groups**: a stage group bound to it (Lay Out from the Stage).
+
+Hover the count for the list, by kind, with the first ten places and "and N
+more"; **double-click the count** for the whole list in a small window. The
+counts update as you edit the show; opening the tab does not walk the show
+again unless something changed.
+
 ## Sub-groups: pasted blocks with provenance
 
 When you paste one group's layout into another as a block (via "Add group as

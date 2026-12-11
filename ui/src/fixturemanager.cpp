@@ -110,6 +110,12 @@
 #include "itemicons.h"
 #include "scenery.h"
 #include "editkeys.h"
+#include "fixturegroupusage.h"
+#include "virtualconsole.h"
+#include "vcslider.h"
+#include "vcframe.h"
+#include <QDialog>
+#include <QDialogButtonBox>
 
 // Bumped when the power pane was added as a third section: an older 2-section
 // saved state would collapse the new pane to zero width and hide it.
@@ -302,6 +308,47 @@ FixtureManager::FixtureManager(QWidget* parent, Doc* doc)
         });
 
     slotModeChanged(m_doc->mode());
+
+    /* The Used column: what the Virtual Console adds to the engine's index,
+       and a refresh of the counts once an edit settles -- only while this
+       is shown, else the next time it is. */
+    if (m_doc->programmer() != nullptr)
+    {
+        FixtureGroupUsage *usage = m_doc->programmer()->groupUsage();
+        usage->addSource(this, [](QList<QPair<quint32, FixtureGroupUsage::Use>> &out) {
+            VirtualConsole *vc = VirtualConsole::instance();
+            if (vc == nullptr || vc->contents() == nullptr)
+                return;
+            for (VCSlider *sl : vc->contents()->findChildren<VCSlider *>())
+            {
+                quint32 group = FixtureGroup::invalidId();
+                if (sl->sliderMode() == VCSlider::GroupMaster)
+                    group = sl->groupMasterGroup();
+                else if (sl->sliderMode() == VCSlider::EffectControl
+                         && sl->effectControl().target == VCEffectControl::TargetGroup)
+                    group = sl->effectControl().group;
+                if (group == FixtureGroup::invalidId() || group == 0xFFFFFFFF)
+                    continue;
+                FixtureGroupUsage::Use u;
+                u.kind = FixtureGroupUsage::VirtualConsoleUse;
+                u.name = sl->caption();
+                out.append({ group, u });
+            }
+        });
+        m_usesTimer = new QTimer(this);
+        m_usesTimer->setSingleShot(true);
+        m_usesTimer->setInterval(150);
+        connect(m_usesTimer, &QTimer::timeout, this, [this]() {
+            if (isVisible())
+                m_fixtures_tree->refreshGroupUses();
+            else
+                m_usesStale = true;
+        });
+        connect(usage, &FixtureGroupUsage::changed, m_usesTimer, qOverload<>(&QTimer::start));
+        /* addSource() left the index stale with nobody told: read it, so the
+           next edit says so (changed() comes once per read). */
+        m_fixtures_tree->refreshGroupUses();
+    }
 
     QSettings settings;
     QVariant var = settings.value(SETTINGS_SPLITTER);
@@ -599,7 +646,8 @@ void FixtureManager::initDataView()
                         FixtureTreeWidget::AddressRange |
                         FixtureTreeWidget::ShowGroups |
                         FixtureTreeWidget::ShowPower |
-                        FixtureTreeWidget::BehavesAs;
+                        FixtureTreeWidget::BehavesAs |
+                        FixtureTreeWidget::GroupUses;
 
     m_fixtures_tree = new FixtureTreeWidget(m_doc, treeFlags, this);
     /* WLEDs found on the network and not in the show: in the Inventory,
@@ -659,8 +707,16 @@ void FixtureManager::initDataView()
     connect(m_fixtures_tree, SIGNAL(itemSelectionChanged()),
             this, SLOT(slotSelectionChanged()));
 
-    connect(m_fixtures_tree, SIGNAL(itemDoubleClicked(QTreeWidgetItem*,int)),
-            this, SLOT(slotDoubleClicked(QTreeWidgetItem*)));
+    /* A double-click on a group's Used count lists where it is used; on
+       anything else it is what it always was (the editor, the properties). */
+    connect(m_fixtures_tree, &QTreeWidget::itemDoubleClicked, this,
+            [this](QTreeWidgetItem *item, int column) {
+        if (item != nullptr && column == m_fixtures_tree->usesColumn() && column > 0
+            && item->data(KColumnName, PROP_GROUP).isValid() && !item->data(KColumnName, PROP_ID).isValid())
+            showGroupUses(item->data(KColumnName, PROP_GROUP).toUInt());
+        else
+            slotDoubleClicked(item);
+    });
 
     connect(m_fixtures_tree, SIGNAL(customContextMenuRequested(const QPoint&)),
             this, SLOT(slotContextMenuRequested(const QPoint&)));
@@ -749,9 +805,54 @@ void FixtureManager::initDataView()
     slotSelectionChanged();
 }
 
+void FixtureManager::showGroupUses(quint32 groupId)
+{
+    FixtureGroup *grp = m_doc->fixtureGroup(groupId);
+    if (grp == nullptr || m_doc->programmer() == nullptr)
+        return;
+    const QList<FixtureGroupUsage::Use> uses = m_doc->programmer()->groupUsage()->uses(groupId);
+    QDialog dlg(this);
+    dlg.setObjectName(QStringLiteral("groupUsesDialog"));
+    dlg.setWindowTitle(tr("Where %1 is used").arg(grp->name()));
+    QVBoxLayout *lay = new QVBoxLayout(&dlg);
+    QLabel *head = new QLabel(uses.isEmpty() ? tr("Not used anywhere in the show.")
+                                             : tr("Used in %n place(s):", nullptr, uses.size()), &dlg);
+    lay->addWidget(head);
+    QTreeWidget *list = new QTreeWidget(&dlg);
+    list->setObjectName(QStringLiteral("groupUsesList"));
+    list->setHeaderHidden(true);
+    list->setRootIsDecorated(true);
+    QTreeWidgetItem *kindItem = nullptr;
+    int kind = -1;
+    for (const FixtureGroupUsage::Use &u : uses)
+    {
+        if (int(u.kind) != kind || kindItem == nullptr)
+        {
+            kind = int(u.kind);
+            kindItem = new QTreeWidgetItem(list, QStringList(FixtureGroupUsage::kindName(u.kind)));
+            QFont f = kindItem->font(0);
+            f.setBold(true);
+            kindItem->setFont(0, f);
+            kindItem->setExpanded(true);
+        }
+        new QTreeWidgetItem(kindItem, QStringList(u.name));
+    }
+    lay->addWidget(list, 1);
+    QDialogButtonBox *box = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+    connect(box, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    lay->addWidget(box);
+    dlg.resize(420, 360);
+    dlg.exec();
+}
+
 void FixtureManager::showEvent(QShowEvent *event)
 {
     QWidget::showEvent(event);
+    if (m_usesStale && m_fixtures_tree != nullptr)
+    {
+        m_usesStale = false;
+        m_fixtures_tree->refreshGroupUses();
+    }
     if (WledDiscovery *found = WledDiscovery::instance())
     {
         connect(found, &WledDiscovery::changed, this, &FixtureManager::updateView, Qt::UniqueConnection);

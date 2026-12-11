@@ -687,6 +687,64 @@ void FixtureTreeWidget::updateBehavesColumn(QTreeWidgetItem *item, const Fixture
         : tr("Guessed from its definition and plot symbol -- change it in Fixture Properties"));
 }
 
+QString FixtureTreeWidget::usesToolTip(const QList<FixtureGroupUsage::Use> &uses)
+{
+    if (uses.isEmpty())
+        return tr("Not used anywhere in the show");
+    const int kMax = 10;
+    QStringList lines;
+    lines << tr("Used in %n place(s)", nullptr, uses.size());
+    int shown = 0;
+    int kind = -1;
+    for (const FixtureGroupUsage::Use &u : uses)
+    {
+        if (shown >= kMax)
+            break;
+        if (int(u.kind) != kind)
+        {
+            kind = int(u.kind);
+            int n = 0;
+            for (const FixtureGroupUsage::Use &o : uses)
+                n += (o.kind == u.kind);
+            lines << QStringLiteral("%1 (%2)").arg(FixtureGroupUsage::kindName(u.kind)).arg(n);
+        }
+        lines << QStringLiteral("  ") + u.name;
+        ++shown;
+    }
+    if (uses.size() > shown)
+        lines << tr("and %1 more").arg(uses.size() - shown);
+    return lines.join(QLatin1Char('\n'));
+}
+
+void FixtureTreeWidget::updateUsesColumn(QTreeWidgetItem *item, quint32 groupId)
+{
+    if (m_usesColumn <= 0 || item == nullptr || m_doc->programmer() == nullptr)
+        return;
+    const QList<FixtureGroupUsage::Use> uses = m_doc->programmer()->groupUsage()->uses(groupId);
+    const bool unused = uses.isEmpty();
+    // Unused reads as a dim dash: the cleanup candidates stand out by not standing out.
+    const QString text = unused ? QString::fromUtf8("\xe2\x80\x94") : QString::number(uses.size());
+    if (item->text(m_usesColumn) != text)
+        item->setText(m_usesColumn, text);
+    item->setTextAlignment(m_usesColumn, Qt::AlignLeft | Qt::AlignVCenter);   // under its header: the last column is wide
+    item->setForeground(m_usesColumn, unused ? palette().placeholderText() : palette().text());
+    item->setToolTip(m_usesColumn, usesToolTip(uses));
+}
+
+void FixtureTreeWidget::refreshGroupUses()
+{
+    if (m_usesColumn <= 0)
+        return;
+    const bool was = blockSignals(true);      // not an edit: no itemChanged
+    for (QTreeWidgetItemIterator it(this); *it != NULL; ++it)
+    {
+        QTreeWidgetItem *item = *it;
+        if (item->data(KColumnName, PROP_GROUP).isValid() && !item->data(KColumnName, PROP_ID).isValid())
+            updateUsesColumn(item, item->data(KColumnName, PROP_GROUP).toUInt());
+    }
+    blockSignals(was);
+}
+
 void FixtureTreeWidget::refreshStageLookIcons()
 {
     const bool was = blockSignals(true);      // not an edit: no itemChanged
@@ -754,6 +812,11 @@ void FixtureTreeWidget::setFlags(quint32 flags)
     {
         m_behavesColumn = columnIdx++;
         labels << tr("Behaves as");
+    }
+    if (flags & GroupUses)
+    {
+        m_usesColumn = columnIdx++;
+        labels << tr("Used");
     }
     if (flags & ShowGroups)
         m_showGroups = true;
@@ -1045,6 +1108,7 @@ void FixtureTreeWidget::updateGroupItem(QTreeWidgetItem* item, const FixtureGrou
     item->setText(KColumnName, grp->name());
     item->setIcon(KColumnName, ItemIcons::groupIcon(m_doc, grp));
     item->setData(KColumnName, PROP_GROUP, grp->id());
+    updateUsesColumn(item, grp->id());
 
     // This should be a safe check because simultaneous add/removal is not possible,
     // which could result in changes in fixtures but with the same fixture count.

@@ -30,6 +30,7 @@ class QLCFixtureDefCache;
 class FixtureGroupEditor;
 class FixtureTreeWidget;
 class QTreeWidgetItem;
+class QTimer;
 class QLineEdit;
 class QLabel;
 class QTextBrowser;
@@ -179,6 +180,11 @@ private:
 protected:
     /** Looks for WLEDs on the network again as the tab opens. */
     void showEvent(QShowEvent *event) override;
+
+public:
+    /** A small list of where group @a groupId is used (a double-click on
+     *  its Used count). Reading only: the places live in other tabs. */
+    void showGroupUses(quint32 groupId);
 
     /********************************************************************
      * Doc signal handlers
@@ -390,6 +396,8 @@ private:
     QSplitter* m_splitter;
     FixtureTreeWidget* m_fixtures_tree;
     QLineEdit* m_fixturesSearch;
+    QTimer *m_usesTimer = nullptr;    //!< settles the Used counts after an edit
+    bool m_usesStale = false;         //!< an edit came while hidden
     QLabel* m_fixturesNote = NULL;   //!< why a drop was refused, for a few seconds
     void sayFixturesNote(const QString &text);
     QTreeWidget* m_channel_groups_tree;
