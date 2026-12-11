@@ -1509,7 +1509,9 @@ void VirtualBench_Test::anUnpluggedBoardIsGreyAndComesBackWithItsInit()
 
 /* Bench R1.10 / X28 (build 6432, dink): the X-Touch's USB cable out and back
    in (no power cycle). CoreMIDI keeps the board and marks its two ports
-   offline, then online. The board must get its scribble strips and lamps
+   offline, then online (a new show sets up INT only; his older show has EXT
+   patched too, covered by SurfaceSim_Test::theXTouchsTwoPortsComeBackInAnyOrder).
+   The board must get its scribble strips and lamps
    again, every byte reaching its port (not only a patch that names it), and
    its keys must be heard again. */
 void VirtualBench_Test::theXTouchComesBackLitAfterACableReplug()
@@ -1517,7 +1519,8 @@ void VirtualBench_Test::theXTouchComesBackLitAfterACableReplug()
     ControlMap *cm = m_app->doc()->controlMap();
     const QList<VirtualMidiPort *> ports = m_bench->plugBoard(QStringLiteral("X-Touch"));
     QVERIFY(!ports.contains(nullptr));
-    QTRY_VERIFY_WITH_TIMEOUT(universeOf(kXtInt) != UINT_MAX && universeOf(kXtExt) != UINT_MAX, 5000);
+    // INT is the board; EXT (its DIN jacks) is its other port, never set up (MatchPort).
+    QTRY_VERIFY_WITH_TIMEOUT(universeOf(kXtInt) != UINT_MAX, 5000);
     const quint32 u = universeOf(kXtInt);
     VirtualMidiPort *xint = ports.first();
     settle(800);
