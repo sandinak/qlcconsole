@@ -1370,8 +1370,16 @@ void TimelineViewer_Test::operateLockSaysWhy()
     QVERIFY(m_app->doc()->isShowLocked());
     m_app->statusBar()->clearMessage();
 
-    // The pointer over a clip and a marker: forbidden.
+    // The pointer over a clip and a marker: forbidden (from elsewhere, so
+    // each is a move).
+    const QPoint emptyLane = inWindow(QPointF(view->getPositionFromTime(5500), laneY));
+    QTest::mouseMove(win, emptyLane - QPoint(0, 4));
+    settle();
     QTest::mouseMove(win, clipAt);
+    settle();
+    QCOMPARE(clip->cursor().shape(), Qt::ForbiddenCursor);
+    QCOMPARE(vp->cursor().shape(), Qt::ForbiddenCursor);
+    QTest::mouseMove(win, markerAt);
     settle();
     QCOMPARE(vp->cursor().shape(), Qt::ForbiddenCursor);
 
@@ -1411,7 +1419,6 @@ void TimelineViewer_Test::operateLockSaysWhy()
         }
     });
     closer.start(20);
-    const QPoint emptyLane = inWindow(QPointF(view->getPositionFromTime(5500), laneY));
     QContextMenuEvent menuAt(QContextMenuEvent::Mouse, vp->mapFrom(m_app, emptyLane),
                              m_app->mapToGlobal(emptyLane));
     QCoreApplication::sendEvent(vp, &menuAt);
@@ -1424,9 +1431,7 @@ void TimelineViewer_Test::operateLockSaysWhy()
     m_app->doc()->setMode(Doc::Design);
     settle();
     QVERIFY(!m_app->doc()->isShowLocked());
-    QTest::mouseMove(win, clipAt);
-    settle();
-    QVERIFY(vp->cursor().shape() != Qt::ForbiddenCursor);
+    QVERIFY(clip->cursor().shape() != Qt::ForbiddenCursor);
     drag(clipAt, 120);
     QVERIFY2(sf->startTime() > clipStart, qPrintable(QString::number(sf->startTime())));
     drag(markerAt, 120);

@@ -2290,20 +2290,25 @@ void MultiTrackView::mouseMoveEvent(QMouseEvent *e)
             m_lockedPress = false;
             emit editRefused();
         }
-        // The forbidden cursor over what an edit would grab
+        // The forbidden cursor over a marker or the END handle (a clip
+        // sets its own: ShowItem::hoverMoveEvent). After the view's own
+        // handling, which puts back the cursor it had before a clip's.
         if (e->buttons() == Qt::NoButton)
         {
-            const bool target = lockedTargetAt(e->pos());
-            if (target && m_lockedHoverCursor == false)
+            QGraphicsView::mouseMoveEvent(e);
+            const bool target = lockedTargetAt(e->pos())
+                && dynamic_cast<ShowItem *>(itemAt(e->pos())) == NULL;
+            if (target)
             {
                 viewport()->setCursor(Qt::ForbiddenCursor);
                 m_lockedHoverCursor = true;
             }
-            else if (target == false && m_lockedHoverCursor)
+            else if (m_lockedHoverCursor)
             {
                 viewport()->unsetCursor();
                 m_lockedHoverCursor = false;
             }
+            return;
         }
     }
     if (m_rubberActive && m_rubberBand != NULL)

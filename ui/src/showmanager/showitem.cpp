@@ -201,6 +201,13 @@ void ShowItem::setEditable(bool editable)
         return;
     m_editable = editable;
     updateMovable();
+    // The pointer says so before it moves again (Operate, a locked track)
+    if (editable == false)
+        setCursor(Qt::ForbiddenCursor);
+    else if (m_locked == false)
+        setCursor(Qt::OpenHandCursor);
+    else
+        setCursor(Qt::ArrowCursor);
     update();
 }
 
@@ -377,6 +384,8 @@ void ShowItem::hoverMoveEvent(QGraphicsSceneHoverEvent *event)
         setCursor(Qt::SizeHorCursor);
     else if (m_editable && m_locked == false)
         setCursor(Qt::OpenHandCursor);
+    else if (m_editable == false)
+        setCursor(Qt::ForbiddenCursor);     // the show or its track is locked
     else
         setCursor(Qt::ArrowCursor);
     QGraphicsItem::hoverMoveEvent(event);
