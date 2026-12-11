@@ -19,6 +19,7 @@
 #include <sys/resource.h>
 #endif
 #include <cerrno>
+#include <memory>
 #include <QtTest>
 #include <QComboBox>
 #include <QClipboard>
@@ -46,6 +47,18 @@
 
 namespace
 {
+/* The host look runs at the lowest priority (on macOS a background QoS
+   thread), so a loaded gate host may leave it waiting for many seconds:
+   wait for it to happen, not for a time */
+const int kLookTimeout = 60000;
+
+/** Every look on the pool has finished and its answer is published */
+void settleLooks()
+{
+    QThreadPool::globalInstance()->waitForDone();
+    QTest::qWait(50);
+}
+
 const SystemTuning::Item *find(const QList<SystemTuning::Item> &items, const QString &key)
 {
     for (const SystemTuning::Item &it : items)
@@ -1045,9 +1058,9 @@ void SystemTuning_Test::theLookRunsBelowTheShow()
         p->deepLooked = deep;
     });
     m_doc->setMode(Doc::Operate);
-    QTRY_COMPARE(priority.loadRelaxed(), int(QThread::LowestPriority));
+    QTRY_COMPARE_WITH_TIMEOUT(priority.loadRelaxed(), int(QThread::LowestPriority), kLookTimeout);
     m_doc->setMode(Doc::Design);
-    QThreadPool::globalInstance()->waitForDone(2000);
+    settleLooks();
 
 #if defined(Q_OS_WIN)
     QSKIP("Windows runs no tools");
@@ -1090,7 +1103,7 @@ void SystemTuning_Test::hostLookRunsOffTheUiThread()
 
     m_doc->setMode(Doc::Operate);
     QVERIFY(hasStatus(SystemTuning::statusKey()) == false); /* not yet: it is on the worker */
-    QTRY_VERIFY(hasStatus(SystemTuning::statusKey()));
+    QTRY_VERIFY_WITH_TIMEOUT(hasStatus(SystemTuning::statusKey()), kLookTimeout);
     QVERIFY(ranOn.loadRelaxed() != nullptr);
     QVERIFY(ranOn.loadRelaxed() != QThread::currentThread());
     QVERIFY(statusEntry(SystemTuning::statusKey()).items.first().startsWith(QLatin1String("Mains power")));
@@ -1099,8 +1112,28 @@ void SystemTuning_Test::hostLookRunsOffTheUiThread()
     tuning.recheckNow();
     m_doc->setMode(Doc::Design);
     QVERIFY(hasStatus(SystemTuning::statusKey()) == false);
-    QTest::qWait(100);
+    settleLooks();
     QVERIFY(hasStatus(SystemTuning::statusKey()) == false);
+}
+
+void SystemTuning_Test::aLookNeverOutlivesItsOwner()
+{
+    /* The gather may capture what its owner's owner holds (a test's
+       stack): gone with the SystemTuning, it must not be called after */
+    auto finished = std::make_shared<QAtomicInt>(0);
+    {
+        SystemTuning tuning(m_doc);
+        tuning.setHold([](bool, bool) {});
+        tuning.setProbe([]() { return macProbe(); });
+        tuning.setHostGather([finished](SystemTuning::Probe *p, bool deep) {
+            QThread::msleep(300);
+            p->deepLooked = deep;
+            finished->storeRelaxed(1);
+        });
+        tuning.recheckNow();
+    }
+    QCOMPARE(finished->loadRelaxed(), 1);
+    settleLooks();
 }
 
 void SystemTuning_Test::aLightLookKeepsTheDeepAnswers()
@@ -1116,14 +1149,13 @@ void SystemTuning_Test::aLightLookKeepsTheDeepAnswers()
 
     /* The full look runs outside Operate */
     tuning.recheckNow();
-    QThreadPool::globalInstance()->waitForDone(2000);
-    QTest::qWait(50);
+    settleLooks();
 
     /* Operate's looks are light: they don't run tmutil. Not knowing isn't
        "it stopped". */
     m_doc->setMode(Doc::Operate);
     const QString key = SystemTuning::statusKey();
-    QTRY_VERIFY(hasStatus(key));
+    QTRY_VERIFY_WITH_TIMEOUT(hasStatus(key), kLookTimeout);
     QVERIFY(statusEntry(key).items.first().contains(QLatin1String("Time Machine")));
     tuning.recheckNow();
     QTest::qWait(150);
@@ -1149,13 +1181,11 @@ void SystemTuning_Test::operateRunsNoToolsAndDesignDoes()
     /* Operate: light looks only, and nothing may start a process */
     m_doc->setMode(Doc::Operate);
     QVERIFY(SystemProbe::toolsAllowed() == false);
-    QTRY_COMPARE(lookCount(), 1);
-    QThreadPool::globalInstance()->waitForDone(2000);
-    QTest::qWait(50);
+    QTRY_COMPARE_WITH_TIMEOUT(lookCount(), 1, kLookTimeout);
+    settleLooks();
     tuning.recheckNow();
-    QTRY_COMPARE(lookCount(), 2);
-    QThreadPool::globalInstance()->waitForDone(2000);
-    QTest::qWait(50);
+    QTRY_COMPARE_WITH_TIMEOUT(lookCount(), 2, kLookTimeout);
+    settleLooks();
     {
         QMutexLocker locker(&mutex);
         QCOMPARE(looks, QList<bool>() << false << false);
@@ -1176,12 +1206,12 @@ void SystemTuning_Test::operateRunsNoToolsAndDesignDoes()
     /* Back in Design the full look runs again, at once */
     m_doc->setMode(Doc::Design);
     QVERIFY(SystemProbe::toolsAllowed());
-    QTRY_COMPARE(lookCount(), 3);
+    QTRY_COMPARE_WITH_TIMEOUT(lookCount(), 3, kLookTimeout);
     {
         QMutexLocker locker(&mutex);
         QCOMPARE(looks.last(), true);
     }
-    QThreadPool::globalInstance()->waitForDone(2000);
+    settleLooks();
 #if !defined(Q_OS_WIN)
     QCOMPARE(SystemProbe::runTool(QStringLiteral("/bin/echo"), QStringList() << QStringLiteral("hi"),
                                   QDeadlineTimer(5000)).trimmed(), QStringLiteral("hi"));
