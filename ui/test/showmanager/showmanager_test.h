@@ -87,6 +87,15 @@ private slots:
     /** A Stop Here marker (its menu, one undo step) stops playback with the
      *  playhead on it; Play carries on; a running cycle wins. */
     void aStopHereMarkerStopsThePlayheadOnIt();
+    void markerDoubleClickRenamesInPlace();
+    void markerDragSnapsAndShowsAGrabCursor();
+    void markersFollowACueInTheTimeline();
+    void theMarkerLaneMenuOffersOnlyWhatApplies();
+    void aDragOnTheCycleStripSetsTheLoopAndItsEdgesMove();
+    void aClickOnTheRulerSeeksAPlayingShow();
+    void aShowCannotGoOnATimelineAndSaysWhy();
+    void aDropBelowTheLastTrackMakesANewTrack();
+    void theClickSoundsForABoardsClickAndTheSetting();
     /** For the UX review: the bar with its menu buttons, each menu open, and
      *  a Stop Here marker beside a plain one, at the three sizes */
     void shootsTheMenusAndMarkersForReview();

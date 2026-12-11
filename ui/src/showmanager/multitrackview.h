@@ -385,6 +385,13 @@ private:
     QColor m_dragColor;        // working colour during drag
     qreal m_markerGrabDx;      // px between grab point and marker start (move)
 
+    bool m_markerFollowEnabled = false;
+    bool m_markerHoverCursor = false;   ///< the marker hand / arrow is showing
+    /** A time dragged to on the marker lane: onto the snap division when
+     *  Snap is on (Shift lets go), as the clips and the playhead do */
+    quint32 snapMarkerTime(quint32 ms) const;
+    /** The cursor a marker under @p scenePos asks for (ArrowCursor: none) */
+    Qt::CursorShape markerCursorAt(const QPointF &scenePos) const;
     /** Inline marker rename state */
     QGraphicsProxyWidget *m_markerEditProxy;
     quint32 m_markerEditKey;
@@ -434,8 +441,19 @@ private:
     /** Keep the track-header column, the vertical divider and the zoom slider
      *  frozen at the viewport's left edge (called on scroll + layout change). */
     void pinLeftColumn();
+public:
     /** Begin an inline (embedded line-edit) rename of a marker. */
     void startMarkerEdit(quint32 key);
+    /** True while a marker's name is being typed in place */
+    bool markerEditActive() const { return m_markerEditProxy != NULL; }
+    /** Enter / focus-out commits the name, Esc leaves it as it was */
+    void finishMarkerEdit(bool commit);
+    /** Offer "Follow cue" in a marker's right-click menu (the Timeline tab
+     *  handles it; the Workbench's embedded timeline does not) */
+    void setMarkerFollowEnabled(bool on) { m_markerFollowEnabled = on; }
+    /** The clip each marker could follow, one per Function: id -> name,
+     *  in timeline order */
+    QList<QPair<quint32, QString> > followableCues() const;
 private slots:
     void slotDragAutoScroll();
     void slotMarkerEditCommitted();
@@ -466,7 +484,10 @@ signals:
     /** An audio item's song has a silent lead-in of @p ms to skip */
     void silentLeadInFound(AudioItem *item, qint32 ms);
 
-    /** Shift-drag on the time ruler: the cycle from @p startMs to @p endMs. */
+    /** A click on the ruler or the tracks put the playhead at @p ms: a
+     *  running show seeks there and plays on */
+    void playheadSought(quint32 ms);
+    /** A drag on the ruler's cycle strip (or Shift-drag): the cycle from @p startMs to @p endMs. */
     void cycleRangeDragged(quint32 startMs, quint32 endMs);
 
     /** Files were dragged onto the timeline (first time they enter): the
@@ -499,6 +520,10 @@ signals:
     void markerStopHereRequested(quint32 time, bool on);
     /** A marker double-clicked: the playhead to its start */
     void markerJumpRequested(quint32 time);
+    /** Follow cue ▸ @p functionId chosen on the marker at @p time */
+    void markerFollowRequested(quint32 time, quint32 functionId);
+    /** Unbind chosen on the marker at @p time */
+    void markerUnfollowRequested(quint32 time);
     /** ⌥← (-1) / ⌥→ (+1): the playhead to the previous / next marker */
     void markerStepRequested(int dir);
     /** Inline rename committed: set the marker's label. */

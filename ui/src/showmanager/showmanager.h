@@ -632,6 +632,10 @@ protected slots:
     void slotMarkerDeleteRequested(quint32 time);
     void slotMarkerColorRequested(quint32 time);
     void slotMarkerSetCueList(quint32 time);
+    /** Follow cue ▸ @p functionId: one undo step */
+    void slotMarkerFollow(quint32 time, quint32 functionId);
+    /** Unbind: one undo step */
+    void slotMarkerUnfollow(quint32 time);
     /** Stop Here on the marker at @p time on or off: one undo step */
     void slotMarkerStopHere(quint32 time, bool on);
     /** Playback reached a Stop Here marker: stopped, the playhead on it */

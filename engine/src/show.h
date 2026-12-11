@@ -31,6 +31,8 @@
 #include "track.h"
 #include "showsongtempo.h"
 
+#include <QStringList>
+
 class QXmlStreamReader;
 class ShowRunner;
 
@@ -46,9 +48,15 @@ struct ShowMarker
     quint32 cueListId;
     /** "Stop Here": playback stops on the marker's start, Play carries on */
     bool stopHere;
+    /** "Follow cue": the Function whose first clip on the timeline this
+     *  marker keeps its offset from (invalidId = free). followOffset is the
+     *  marker's start minus that clip's start, in ms (may be negative). */
+    quint32 followFunction;
+    qint64 followOffset;
     ShowMarker(quint32 e = 0, const QString &l = QString(), const QColor &c = QColor(),
                quint32 cue = Function::invalidId(), bool stop = false)
-        : end(e), label(l), color(c), cueListId(cue), stopHere(stop) {}
+        : end(e), label(l), color(c), cueListId(cue), stopHere(stop),
+          followFunction(Function::invalidId()), followOffset(0) {}
 };
 
 /** @addtogroup engine_functions Functions
@@ -248,6 +256,27 @@ public:
     /** The first Stop Here marker with @p after < start <= @p upTo, in @p at.
      *  Thread-safe: the runner asks it each tick. */
     bool stopHereBetween(quint32 after, quint32 upTo, quint32 *at) const;
+
+    /** Replace the marker at @p start with @p marker whole (every field,
+     *  the follow binding included): undo snapshots and moves use it. */
+    void setMarkerData(quint32 start, const ShowMarker &marker);
+
+    /** Start time of the first clip of Function @p functionId on any track;
+     *  false when none is placed. */
+    bool firstClipStart(quint32 functionId, quint32 *start) const;
+
+    /** "Follow cue": bind the marker at @p start to Function @p functionId's
+     *  first clip, keeping its current offset from it. False (and no change)
+     *  when there is no such marker or no clip of that Function. */
+    bool setMarkerFollow(quint32 start, quint32 functionId);
+
+    /** "Unbind": the marker stays where it is. */
+    void clearMarkerFollow(quint32 start);
+
+    /** Move every bound marker to its clip's start + offset (its length kept).
+     *  A marker whose Function has no clip left is unbound where it is; their
+     *  labels go to @p unbound. Returns how many markers moved or unbound. */
+    int syncFollowedMarkers(QStringList *unbound = nullptr);
 
     /** All markers as start(ms) -> ShowMarker, sorted by start. */
     QMap<quint32, ShowMarker> markers() const;

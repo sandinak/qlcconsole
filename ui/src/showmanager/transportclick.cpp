@@ -10,6 +10,7 @@
 */
 
 #include <QGuiApplication>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QSoundEffect>
 #include <QDataStream>
@@ -64,6 +65,29 @@ TransportClick::~TransportClick()
     delete m_dir;   // the sounds are children
 }
 
+#define SETTINGS_CLICK_SOUND "timeline/clickSound"
+#define SETTINGS_CLICK_VOLUME "timeline/clickVolume"
+
+bool TransportClick::soundOn()
+{
+    return QSettings().value(SETTINGS_CLICK_SOUND, true).toBool();
+}
+
+void TransportClick::setSoundOn(bool on)
+{
+    QSettings().setValue(SETTINGS_CLICK_SOUND, on);
+}
+
+int TransportClick::volume()
+{
+    return qBound(0, QSettings().value(SETTINGS_CLICK_VOLUME, 70).toInt(), 100);
+}
+
+void TransportClick::setVolume(int percent)
+{
+    QSettings().setValue(SETTINGS_CLICK_VOLUME, qBound(0, percent, 100));
+}
+
 bool TransportClick::audible() const
 {
     return QGuiApplication::platformName() != QLatin1String("offscreen");
@@ -97,10 +121,16 @@ void TransportClick::click(bool accent)
     if (accent)
         m_accents++;
 
-    ensureSounds();
-    QSoundEffect *fx = accent ? m_high : m_low;
+    const bool sound = soundOn() && volume() > 0;
+    if (sound)
+    {
+        m_sounded++;
+        ensureSounds();
+    }
+    QSoundEffect *fx = sound ? (accent ? m_high : m_low) : nullptr;
     if (fx != nullptr)
     {
+        fx->setVolume(volume() / 100.0);
         if (fx->isPlaying())
             fx->stop();
         fx->play();
