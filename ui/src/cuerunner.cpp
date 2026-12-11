@@ -373,7 +373,7 @@ void CueRunner::fitMessages()
             foldedText << messageText(w);
         }
     }
-    m_messagesMore->setText(tr("+%1 more").arg(folded.size()));
+    m_messagesMore->setText(tr("+%1 More").arg(folded.size()));
     m_messagesMore->setProperty("folded", folded);
     m_messagesMore->setToolTip(foldedText.join(QLatin1Char('\n')));
     m_messagesMore->setVisible(!folded.isEmpty());
@@ -1119,7 +1119,7 @@ void CueRunner::buildFullLayout()
     m_messagesMore->setStyleSheet(QStringLiteral("QToolButton#crMessagesMore { color: #d08a1c; "
                                                  "border: 2px solid #d08a1c; border-radius: 6px; padding: 2px 8px; }"
                                                  "QToolButton#crMessagesMore::menu-indicator { image: none; }"));
-    m_messagesMore->setText(tr("+%1 more").arg(9));
+    m_messagesMore->setText(tr("+%1 More").arg(9));
     m_messagesMore->setFixedWidth(m_messagesMore->sizeHint().width());
     {
         QMenu *menu = new QMenu(m_messagesMore);

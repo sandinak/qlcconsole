@@ -378,7 +378,7 @@ void RunTabStable_Test::noMessageMovesAControl()
     QWidget *row = rt->findChild<QWidget *>(QStringLiteral("crMessages"));
     QToolButton *more = rt->findChild<QToolButton *>(QStringLiteral("crMessagesMore"));
     /* A message on the screen, whole (never cut short), readable and over
-       no control -- or, in a row too full, listed under "+N more". */
+       no control -- or, in a row too full, listed under "+N More". */
     auto check = [&](const Message &m, const QString &where) {
         QWidget *w = m.seen();
         const bool inRow = w != nullptr && row != nullptr && w->parentWidget() == row;
@@ -472,7 +472,7 @@ void RunTabStable_Test::noMessageMovesAControl()
                 if (w->isVisible())
                     need += w->sizeHint().width();
             if (need > row->width())
-                failures << QStringLiteral("%1, together: the row is over full with no +N more").arg(at);
+                failures << QStringLiteral("%1, together: the row is over full with no +N More").arg(at);
         }
         const QString what = moved(quiet, snapshot());
         if (!what.isEmpty())

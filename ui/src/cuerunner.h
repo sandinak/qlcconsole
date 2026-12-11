@@ -432,7 +432,7 @@ private:
     bool m_fittingMessages = false;
     bool m_fitMessagesPending = false;
     /** Shows the row's messages by priority, each whole or folded under
-     *  +N more; never resizes the row. */
+     *  +N More; never resizes the row. */
     void fitMessages();
     void scheduleFitMessages();
     void fillMoreMenu(class QMenu *menu);

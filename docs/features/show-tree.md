@@ -3245,7 +3245,7 @@ In more detail:
   shows in this row too. Every message is shown whole, never cut short.
   When there are more than the row holds, the most important are shown
   first: a GO held or a controller unplugged, then the crash offer, then
-  the rest. The others fold into a **+N more** button at the row's left
+  the rest. The others fold into a **+N More** button at the row's left
   end; hover it to read them, or click it for each one with its buttons
   (**Load as Standby**, **Dismiss**). With nothing to say the row reads
   *No messages*, dimly. A hazard's standby call keeps its room in the Hazards box, and in a
