@@ -218,6 +218,114 @@ void ShowManager_Test::closeMarkersShots()
     m_manager->hide();
 }
 
+void ShowManager_Test::closeMarkerNamesNeverOverlap()
+{
+    addSong(0, 60000);
+    addCloseMarkers(m_show, m_sceneB);
+    MultiTrackView *v = m_manager->m_showview;
+    v->setMarkers(m_show->markers());
+    m_manager->resize(1024, 640);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    const QFontMetricsF fm(v->markerFont());
+    const QList<quint32> keys = m_show->markers().keys();
+    for (int zoom = v->m_timeSlider->minimum(); zoom <= v->m_timeSlider->maximum(); ++zoom)
+    {
+        v->m_timeSlider->setValue(zoom);
+        for (const int scroll : { 0, 40 })
+        {
+            v->horizontalScrollBar()->setValue(scroll);
+            const qreal clampLeft = v->mapToScene(0, 0).x() + TRACK_WIDTH;
+            const QList<MultiTrackView::MarkerLabel> l = v->markerLabels(m_show->markers(), fm, clampLeft);
+            QCOMPARE(l.count(), keys.count());
+            for (int i = 0; i < l.count(); ++i)
+            {
+                const QString tag = QStringLiteral("zoom %1 scroll %2 marker %3").arg(zoom).arg(scroll).arg(l[i].key);
+                if (l[i].label.isEmpty())
+                    QVERIFY2(l[i].text.isEmpty(), qPrintable(tag));
+                else
+                {
+                    QVERIFY2(fm.horizontalAdvance(l[i].text) <= l[i].label.width() + 0.01, qPrintable(tag + " cut"));
+                    QVERIFY2(l[i].label.left() >= clampLeft, qPrintable(tag + " under the track names"));
+                    if (i + 1 < l.count())
+                        QVERIFY2(l[i].label.right() <= v->getPositionFromTime(l[i + 1].key),
+                                 qPrintable(tag + " runs into the next marker"));
+                }
+                for (int j = 0; j < l.count(); ++j)
+                {
+                    if (j == i)
+                        continue;
+                    QVERIFY2(!l[i].label.intersects(l[j].label), qPrintable(tag + " overlaps a name"));
+                    QVERIFY2(!l[i].label.intersects(l[j].icon), qPrintable(tag + " overlaps a flag"));
+                }
+            }
+        }
+    }
+
+    // Zoomed in, a long section shows its whole name; zoomed out, the short
+    // one hides its name and keeps its flag.
+    v->horizontalScrollBar()->setValue(0);
+    v->m_timeSlider->setValue(v->m_timeSlider->minimum());
+    QList<MultiTrackView::MarkerLabel> l = v->markerLabels(m_show->markers(), fm, TRACK_WIDTH);
+    QVERIFY(l.first().full);
+    QCOMPARE(l.first().text, QStringLiteral("Intro"));
+    QVERIFY(l.last().text.endsWith(QStringLiteral("Bridge")));   // ⏵ Bridge: a linked cue list
+    v->m_timeSlider->setValue(6);
+    l = v->markerLabels(m_show->markers(), fm, TRACK_WIDTH);
+    QCOMPARE(l.at(3).key, quint32(9500));
+    QVERIFY(l.at(3).text.isEmpty());
+    QVERIFY(l.at(3).label.isEmpty());
+    QVERIFY(!l.at(3).icon.isEmpty());
+    m_manager->hide();
+}
+
+void ShowManager_Test::hoveringAMarkerNamesIt()
+{
+    addSong(0, 60000);
+    addCloseMarkers(m_show, m_sceneB);
+    MultiTrackView *v = m_manager->m_showview;
+    v->setMarkers(m_show->markers());
+    m_manager->resize(1024, 640);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    v->m_timeSlider->setValue(3);
+    v->horizontalScrollBar()->setValue(0);
+    QCoreApplication::processEvents();
+
+    const QString tip = v->markerToolTip(9500);
+    QVERIFY2(tip.startsWith(QStringLiteral("Chorus big drop\n")), qPrintable(tip));
+    QVERIFY2(tip.contains(QStringLiteral("0:09.5")) && tip.contains(QStringLiteral("0:10.3")), qPrintable(tip));
+    QVERIFY(v->markerToolTip(10300).contains(QStringLiteral("Stop Here")));
+    QVERIFY(v->markerToolTip(77).isEmpty());
+
+    auto moveTo = [v](const QPointF &scenePt) {
+        const QPoint vp = v->mapFromScene(scenePt);
+        QMouseEvent me(QEvent::MouseMove, QPointF(vp), QPointF(v->viewport()->mapToGlobal(vp)),
+                       Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        v->mouseMoveEvent(&me);
+    };
+    // In the lane, the middle of the short Chorus section
+    const qreal mid = (v->getPositionFromTime(9500) + v->getPositionFromTime(10300)) / 2.0;
+    moveTo(QPointF(mid, HEADER_HEIGHT + MARKER_LANE_HEIGHT / 2.0));
+    QCOMPARE(v->hoveredMarker(), quint32(9500));
+    QVERIFY2(v->toolTip().startsWith(tip), qPrintable(v->toolTip()));
+
+    // On the ruler, at its flag (its name is hidden at this zoom)
+    moveTo(QPointF(v->getPositionFromTime(9500) + 1, HEADER_HEIGHT / 2.0));
+    QCOMPARE(v->hoveredMarker(), quint32(9500));
+    QCOMPARE(v->toolTip(), tip);
+
+    // Away from every marker, then out of the view: nothing lit
+    moveTo(QPointF(v->getPositionFromTime(50000), TRACKS_TOP + 5));
+    QCOMPARE(v->hoveredMarker(), quint32(UINT_MAX));
+    moveTo(QPointF(mid, HEADER_HEIGHT + 4));
+    QCOMPARE(v->hoveredMarker(), quint32(9500));
+    QEvent leave(QEvent::Leave);
+    v->viewportEvent(&leave);
+    QCOMPARE(v->hoveredMarker(), quint32(UINT_MAX));
+    m_manager->hide();
+}
+
 void ShowManager_Test::severalSongsInlineOnATrack()
 {
     Audio *a = new Audio(m_doc);

@@ -201,6 +201,12 @@ private slots:
      *  timeline, at the default zoom and zoomed out, at 1024x640,
      *  1440x900 and 1920x1080. */
     void closeMarkersShots();
+    /** Close markers: at every zoom no two names (or a name and another
+     *  marker's flag) overlap; a name with no room is hidden, its flag stays */
+    void closeMarkerNamesNeverOverlap();
+    /** Hovering a marker lights it and its tooltip gives its name and
+     *  times; on the ruler next to a hidden name too; leaving clears it */
+    void hoveringAMarkerNamesIt();
     /** The timeline paints with an audio clip whose file is missing */
     void drawsWithoutTheAudioFile();
     /** Undo keeps which track is soloed (and which isn't) */
