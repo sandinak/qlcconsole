@@ -345,6 +345,9 @@ public:
      *  last bake, or as the show was opened: learnLayerScenes(); invalid:
      *  none), for the order strip. */
     quint32 layerScene(quint32 cueId, const ShowTree::Target &target) const;
+    /** Whether @a sceneId is the generated scene of some cue's layer (not a
+     *  hit's or a scene of the show's own). */
+    bool isLayerScene(quint32 sceneId) const;
     /** A show opened plays its functions as saved, with no bake: which
      *  generated scene each cue's layer plays is found again by what the
      *  scene plays (the bake's own match), so layerScene() -- and what

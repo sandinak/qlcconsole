@@ -1074,6 +1074,9 @@ void Function::preRun(MasterTimer *timer)
     Q_UNUSED(timer);
 
     qDebug() << "Function preRun. Name:" << m_name << "ID:" << m_id << "type:" << typeToString(type());
+    static std::atomic<quint64> s_lastStart { 0 };
+    m_startOrder.store(s_lastStart.fetch_add(1, std::memory_order_relaxed) + 1,
+                       std::memory_order_relaxed);
     m_running = true;
 
     emit running(m_id);
