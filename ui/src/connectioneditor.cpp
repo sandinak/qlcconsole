@@ -1816,10 +1816,24 @@ bool ConnectionEditor::isExactCopy(OutputPatch *a, OutputPatch *b)
 {
     if (a == nullptr || b == nullptr || a->plugin() != b->plugin())
         return false;
+    /* The same line, and every parameter the same, whatever the plugin
+       keeps them under (Art-Net outputIP/outputUni, sACN universe/ucastIP/
+       multicast, WLED's ...): two sACN outputs to different universes are
+       two outputs, never a copy. Compared as text: a show's "1" and a
+       typed 1 are one value. */
+    const bool pending = a->isPending() || b->isPending();
+    if (pending ? a->outputName() != b->outputName() : a->output() != b->output())
+        return false;
     const QMap<QString, QVariant> pa = a->getPluginParameters();
     const QMap<QString, QVariant> pb = b->getPluginParameters();
-    return pa.value(QStringLiteral("outputIP")).toString() == pb.value(QStringLiteral("outputIP")).toString()
-        && pa.value(QStringLiteral("outputUni")).toString() == pb.value(QStringLiteral("outputUni")).toString();
+    if (pa.size() != pb.size())
+        return false;
+    for (auto it = pa.constBegin(); it != pa.constEnd(); ++it)
+    {
+        if (pb.contains(it.key()) == false || pb.value(it.key()).toString() != it.value().toString())
+            return false;
+    }
+    return true;
 }
 
 bool ConnectionEditor::eventFilter(QObject *o, QEvent *e)

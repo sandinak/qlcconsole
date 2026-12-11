@@ -535,7 +535,10 @@ SystemTuning::SystemTuning(Doc *doc, QObject *parent)
     /* Offscreen there is no operator, and a test must not depend on what
        else its host happens to be doing */
     if (QGuiApplication::platformName() != QLatin1String("offscreen"))
+    {
         m_gather = [](Probe *p, bool deep) { probeHost(p, deep); };
+        m_gatherHoldsNothing = true;
+    }
     connect(&m_watcher, &QFutureWatcher<Probe>::finished, this, [this]() {
         if (m_watcher.isCanceled() == false && m_watcher.future().resultCount() > 0)
             publish(m_watcher.result());
@@ -556,14 +559,18 @@ SystemTuning::SystemTuning(Doc *doc, QObject *parent)
 
 SystemTuning::~SystemTuning()
 {
-    /* A look still queued or running on the pool calls m_gather's copy,
-       and whatever that captured must outlive it: wait for it here. At
-       quit Qt waits for the global pool anyway, so this costs nothing
-       more there. */
+    /* A look not yet started never calls m_gather's copy now. One already
+       running: probeHost() (a deep look runs tools for seconds) holds
+       nothing of ours -- its answer goes to a promise nobody reads -- so
+       it is not waited for and the window never freezes; a gather that
+       captured what its caller holds (a test's) is, so nothing it holds
+       is used after it goes. At quit Qt waits for the global pool. */
     m_recheck.stop();
     m_gatherAgain = false;
+    m_gone->storeRelease(1);
     m_watcher.disconnect(this);
-    m_watcher.waitForFinished();
+    if (m_gatherHoldsNothing == false)
+        m_watcher.waitForFinished();
 
     if (m_held && m_hold)
         m_hold(false, false);
@@ -588,11 +595,14 @@ void SystemTuning::setProbe(const std::function<Probe()> &probeFn)
 {
     m_probe = probeFn;
     m_gather = nullptr;
+    m_gatherHoldsNothing = false;
 }
 
-void SystemTuning::setHostGather(const std::function<void(Probe *, bool)> &gatherFn)
+void SystemTuning::setHostGather(const std::function<void(Probe *, bool)> &gatherFn,
+                                 bool holdsNothing)
 {
     m_gather = gatherFn;
+    m_gatherHoldsNothing = holdsNothing;
 }
 
 void SystemTuning::recheckNow()
@@ -715,7 +725,13 @@ void SystemTuning::updateStatus()
     promise->start();
     const std::function<void(Probe *, bool)> gather = m_gather;
     const bool deep = operate == false;
-    QThreadPool::globalInstance()->start([promise, p, deep, gather]() mutable {
+    const std::shared_ptr<QAtomicInt> gone = m_gone;
+    QThreadPool::globalInstance()->start([promise, p, deep, gather, gone]() mutable {
+        if (gone->loadAcquire() != 0)
+        {
+            promise->finish();
+            return;
+        }
         /* The show comes first. A pool thread goes back to work for others
            afterwards, and may not be handed back as "inherit". */
         QThread *thread = QThread::currentThread();

@@ -76,6 +76,8 @@ private slots:
     void memoryDiskAndRigSettings();
     void hostLookRunsOffTheUiThread();
     void aLookNeverOutlivesItsOwner();
+    void aQueuedLookIsDroppedWithItsOwner();
+    void theHostLookNeverHoldsUpItsOwner();
     void aLightLookKeepsTheDeepAnswers();
     void operateRunsNoToolsAndDesignDoes();
     void thePageLooksLightlyInOperate();

@@ -4566,6 +4566,45 @@ void ConnectionsTree_Test::editingACopyOfADuplicatedOutputKeepsOne()
     }
 }
 
+/* Review 060a: an exact copy is the whole output -- line and every
+   parameter -- never Art-Net's outputIP/outputUni alone. sACN keeps neither,
+   so two sACN outputs to different universes on one interface compared
+   equal, and editing one removed the other as "a copy". */
+void ConnectionsTree_Test::twoSacnOutputsAreNeverACopy()
+{
+    IOPluginStub *stub = stubOf(m_doc);
+    stub->m_nameOverride = "E1.31";
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    Universe *u = iom->universe(1);
+    QVERIFY(iom->setOutputPatch(1, stub->name(), "", 1, false, 0));
+    u->outputPatch(0)->setPluginParameter("universe", 5);
+    /* Two open outputs of a universe on one line share the plugin's one
+       entry; a second one there that differs is one waiting for its line
+       (a show that came in so): its own settings, on the same interface. */
+    const QString lineName = stub->outputs().value(1);
+    QVERIFY(u->setOutputPatchPending(stub, lineName, 1, 1, QString(), false));
+    QCOMPARE(u->outputPatchesCount(), 2);
+    QVERIFY(u->outputPatch(1)->isPending());
+    u->outputPatch(1)->setPluginParameter("universe", 6);
+    QVERIFY(ConnectionEditor::isExactCopy(u->outputPatch(0), u->outputPatch(1)) == false);
+
+    // Editing the open one is the one-output-per-interface refusal, not a removal.
+    ConnectionEditor ed(m_doc, 1);
+    ed.setLeg(1, ConnectionEditor::PickLive, 0);
+    ed.m_sacnUniverse->setValue(7);
+    QVERIFY(ed.apply() == false);
+    QVERIFY2(ed.error().contains("already sends from"), qPrintable(ed.error()));
+    QCOMPARE(u->outputPatchesCount(), 2);
+    QCOMPARE(u->outputPatch(1)->getPluginParameters().value("universe").toInt(), 6);
+
+    // Every setting the same: a copy ("5" from a show and a typed 5 are one value).
+    const QMap<QString, QVariant> open = u->outputPatch(0)->getPluginParameters();
+    for (auto it = open.constBegin(); it != open.constEnd(); ++it)
+        u->outputPatch(1)->setPluginParameter(it.key(), it.value().toString());
+    QVERIFY2(ConnectionEditor::isExactCopy(u->outputPatch(0), u->outputPatch(1)),
+             qPrintable(legDump(u)));
+}
+
 /* 060: a refused edit in the pane no longer blocks Remove This Output, and
    the refusal's note carries a button to the output it names. */
 void ConnectionsTree_Test::removeWinsOverARefusedEditInThePane()
@@ -4677,6 +4716,79 @@ void ConnectionsTree_Test::anOutputRowsCellsAreFields()
     QVERIFY2(tree.commitCell(U3, COL_IP, "172.18.2.99", &err, id), qPrintable(err));
     QCOMPARE(u->outputPatch(0)->getPluginParameters().value("outputIP").toString(), QString("172.18.2.99"));
     QCOMPARE(u->outputPatchesCount(), 2);
+}
+
+namespace {
+/* A WLED beside the stub's Art-Net: a second protocol in the same show, for
+   the pictures (the plugin directory holds the one stub). */
+class ShotWled : public QLCIOPlugin
+{
+public:
+    void init() override {}
+    QString name() const override { return QStringLiteral("WLED"); }
+    int capabilities() const override { return QLCIOPlugin::Output; }
+    QString pluginInfo() const override { return QString(); }
+    QStringList outputs() override { return QStringList() << QStringLiteral("WLED (JSON over Wi-Fi)"); }
+    bool openOutput(quint32 output, quint32 universe) override
+    {
+        addToMap(universe, output, Output);     // where its parameters are kept
+        return true;
+    }
+    void closeOutput(quint32 output, quint32 universe) override { removeFromMap(universe, output, Output); }
+    bool supportsOutputTargets() const override { return true; }
+    void writeUniverse(quint32, quint32, const QByteArray &, bool) override {}
+};
+}
+
+/* Review 060a: a protocol picked in the P cell of an output that has nowhere
+   to send yet opens the pane on that output's row -- it opened on the
+   universe's first output, and the pick landed there. */
+void ConnectionsTree_Test::aProtocolPickWithNowhereToSendOpensItsOwnRow()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "127.0.0.1" << "192.168.20.157" << "172.18.2.126";
+    m_doc->ioPluginCache()->m_plugins << new ShotWled;    // the cache deletes it
+    auto reset = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const quint32 U3 = 2;
+    Universe *u = iom->universe(U3);
+    evoms(true);
+    iom->loadPatch(U3, showVlanLeg());                          // 1: Art-Net to a node
+    QVERIFY(iom->setOutputPatch(U3, "WLED", "", 0, false, 1));  // 2: a WLED
+    u->outputPatch(1)->setPluginParameter("outputIP", "172.18.2.60");
+    QVERIFY2(u->outputPatchesCount() == 2, qPrintable(legDump(u)));
+
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    tree.refresh();
+    QApplication::processEvents();
+    const QString first = ConnectionEditor::legIdentity(u, ConnectionEditor::PickLive, 0);
+    const QString second = ConnectionEditor::legIdentity(u, ConnectionEditor::PickLive, 1);
+    QVERIFY2(first.isEmpty() == false && second.isEmpty() == false && first != second,
+             qPrintable(first + " / " + second));
+
+    // Art-Net picked on the WLED's row: nowhere to send yet, so the pane.
+    QString err;
+    QVERIFY2(tree.commitCell(U3, COL_PROTO, "ArtNet", &err, second), qPrintable(err));
+    QVERIFY(tree.m_paneStack->currentWidget() == tree.m_connPane);
+    QVERIFY2(tree.m_connPane->legId() == second,
+             qPrintable(tree.m_connPane->legId() + " is not " + second));
+    QCOMPARE(tree.m_connPane->m_protocolCombo->currentData().toString(), QString("ArtNet"));
+    // Nothing applied yet: both outputs as they were.
+    QCOMPARE(u->outputPatchesCount(), 2);
+    QCOMPARE(u->outputPatch(0)->pluginName(), QString("ArtNet"));
+    QCOMPARE(u->outputPatch(0)->getPluginParameters().value("outputIP").toString(), QString("172.18.2.7"));
+    QCOMPARE(u->outputPatch(1)->pluginName(), QString("WLED"));
+
+    // The pane already open on output 1: the pick still moves it to its row.
+    tree.m_connPane->setLeg(U3, ConnectionEditor::PickLive, 0);
+    QVERIFY(tree.m_connPane->legId() == first);
+    QVERIFY2(tree.commitCell(U3, COL_PROTO, "ArtNet", &err, second), qPrintable(err));
+    QVERIFY2(tree.m_connPane->legId() == second,
+             qPrintable(tree.m_connPane->legId() + " is not " + second));
+    QCOMPARE(u->outputPatch(1)->pluginName(), QString("WLED"));
 }
 
 /* UX-37: in a dark theme a disabled field drew dark text on a dark fill --
@@ -7430,27 +7542,6 @@ void ConnectionsTree_Test::everyConnectionsBranchIsExplained()
  * Pictures: By universe (QLC_SHOT_DIR)
  ****************************************************************************/
 
-namespace {
-/* A WLED beside the stub's Art-Net: a second protocol in the same show, for
-   the pictures (the plugin directory holds the one stub). */
-class ShotWled : public QLCIOPlugin
-{
-public:
-    void init() override {}
-    QString name() const override { return QStringLiteral("WLED"); }
-    int capabilities() const override { return QLCIOPlugin::Output; }
-    QString pluginInfo() const override { return QString(); }
-    QStringList outputs() override { return QStringList() << QStringLiteral("WLED (JSON over Wi-Fi)"); }
-    bool openOutput(quint32 output, quint32 universe) override
-    {
-        addToMap(universe, output, Output);     // where its parameters are kept
-        return true;
-    }
-    void closeOutput(quint32 output, quint32 universe) override { removeFromMap(universe, output, Output); }
-    bool supportsOutputTargets() const override { return true; }
-    void writeUniverse(quint32, quint32, const QByteArray &, bool) override {}
-};
-}
 
 /* With QLC_SHOT_DIR: Connections ▸ By universe, a universe selected, at three
    sizes, light and dark: Art-Net to a node, one whose node stopped

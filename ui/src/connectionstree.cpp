@@ -7274,10 +7274,10 @@ bool ConnectionsTree::commitCell(quint32 universe, int column, const QString &va
         }
     }
     ConnectionEditor form(m_doc, universe, plugin, line, nullptr);
+    ConnectionEditor::LegPick pick = ConnectionEditor::PickAuto;
+    int at = -1;
     if (legId.isEmpty() == false)
     {
-        ConnectionEditor::LegPick pick = ConnectionEditor::PickAuto;
-        int at = -1;
         if (ConnectionEditor::findLeg(u, legId, &pick, &at) == false)
         {
             if (error != nullptr)
@@ -7360,11 +7360,17 @@ bool ConnectionsTree::commitCell(quint32 universe, int column, const QString &va
             && m_connPane != nullptr && m_paneStack != nullptr)
     {
         const bool shown = m_paneStack->currentWidget() == m_connPane;
-        if (shown == false || m_connPane->universe() != universe)
+        /* On this row's output, as commitCell's form is: never the
+           universe's first output when the pick was on another. */
+        if (shown == false || m_connPane->universe() != universe
+                || (legId.isEmpty() == false && m_connPane->legId() != legId))
         {
             if (shown && m_connPane->commitPending() == false)
                 return false;
-            m_connPane->setUniverse(universe, plugin, line);
+            if (legId.isEmpty() == false)
+                m_connPane->setLeg(universe, pick, at);
+            else
+                m_connPane->setUniverse(universe, plugin, line);
             m_paneStack->setCurrentWidget(m_connPane);
         }
         m_connPane->m_protocolCombo->setCurrentIndex(m_connPane->m_protocolCombo->findData(value));
