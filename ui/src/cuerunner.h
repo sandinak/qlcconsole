@@ -424,6 +424,25 @@ private:
      *  that comes or goes never moves a control (GO held, the crash offer,
      *  venue focus, the pad's hit). */
     QWidget *m_messages = nullptr;
+    /** More messages than the row holds: the rest folded here (listed on
+     *  hover and click, with their buttons). */
+    QToolButton *m_messagesMore = nullptr;
+    /** "No messages", dim, while the row is empty. */
+    QLabel *m_messagesQuiet = nullptr;
+    bool m_fittingMessages = false;
+    bool m_fitMessagesPending = false;
+    /** Shows the row's messages by priority, each whole or folded under
+     *  +N more; never resizes the row. */
+    void fitMessages();
+    void scheduleFitMessages();
+    void fillMoreMenu(class QMenu *menu);
+    /** 0 safety (a GO held, a controller unplugged), 1 the crash offer, 3 the rest. */
+    int messagePriority(const QWidget *w) const;
+    static QString messageText(const QWidget *w);
+    /** A message in the row on or off (wanted; fitMessages() decides if it is
+     *  shown whole or folded). */
+    void setMessageShown(QWidget *w, bool on);
+    bool isMessageShown(const QWidget *w) const;
     /** The window's notice line, lent to the message row: handed back
      *  (parentless) before the row goes. */
     void releaseGuests();

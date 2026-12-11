@@ -375,13 +375,32 @@ void RunTabStable_Test::noMessageMovesAControl()
     };
     const QList<Message> all = messages();
     QStringList failures;
-    // A message on the screen, readable and over no control.
+    QWidget *row = rt->findChild<QWidget *>(QStringLiteral("crMessages"));
+    QToolButton *more = rt->findChild<QToolButton *>(QStringLiteral("crMessagesMore"));
+    /* A message on the screen, whole (never cut short), readable and over
+       no control -- or, in a row too full, listed under "+N more". */
     auto check = [&](const Message &m, const QString &where) {
         QWidget *w = m.seen();
+        const bool inRow = w != nullptr && row != nullptr && w->parentWidget() == row;
+        if (inRow && !w->isVisible() && more != nullptr && more->isVisible()
+            && more->property("folded").toStringList().contains(w->objectName()))
+            return;
         if (w == nullptr || !w->isVisible() || w->height() < w->fontMetrics().height())
         {
             failures << QStringLiteral("%1: %2 is not on the screen").arg(where, m.name);
             return;
+        }
+        if (inRow)
+        {
+            // Whole: as wide as it asks, each of its words too.
+            QList<QWidget *> parts { w };
+            for (QLabel *l : w->findChildren<QLabel *>())
+                if (l->isVisible() && !l->text().isEmpty())
+                    parts << l;
+            for (QWidget *p : parts)
+                if (p->width() < p->sizeHint().width())
+                    failures << QStringLiteral("%1: %2 is cut short (%3 of %4 px)")
+                                    .arg(where, m.name).arg(p->width()).arg(p->sizeHint().width());
         }
         const QRect r = onScreen(w);
         const QHash<QString, QWidget *> c = controls();
@@ -410,6 +429,13 @@ void RunTabStable_Test::noMessageMovesAControl()
                 || !masters->isVisible())
             failures << QStringLiteral("%1: the group masters are not on the screen").arg(at);
         shot(QStringLiteral("00-quiet"));
+        // The empty row says so, dimly: a place, not a gap.
+        if (row != nullptr)
+        {
+            QWidget *quietLabel = row->findChild<QWidget *>(QStringLiteral("crMessagesQuiet"));
+            if (quietLabel == nullptr || !quietLabel->isVisible())
+                failures << QStringLiteral("%1: the empty message row does not say so").arg(at);
+        }
 
         int n = 1;
         for (const Message &m : all)
@@ -435,6 +461,19 @@ void RunTabStable_Test::noMessageMovesAControl()
         settle(m_app);
         for (const Message &m : all)
             check(m, at + QStringLiteral(", together"));
+        // The crash offer's buttons never show without its sentence.
+        if (rt->m_resumeLoad->isVisible() && !(rt->m_resumeText->isVisible()
+                && rt->m_resumeText->width() >= rt->m_resumeText->sizeHint().width()))
+            failures << QStringLiteral("%1, together: Load as Standby without the crash offer's words").arg(at);
+        if (row != nullptr && more != nullptr && !more->isVisible())
+        {
+            int need = 0;
+            for (QWidget *w : row->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+                if (w->isVisible())
+                    need += w->sizeHint().width();
+            if (need > row->width())
+                failures << QStringLiteral("%1, together: the row is over full with no +N more").arg(at);
+        }
         const QString what = moved(quiet, snapshot());
         if (!what.isEmpty())
             failures << QStringLiteral("%1, all together, moved: %2").arg(at, what);

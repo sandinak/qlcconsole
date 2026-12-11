@@ -40,6 +40,7 @@
 #include <QAction>
 #include <QLabel>
 #include <QListWidget>
+#include <QMenu>
 #include <QStyle>
 #include <QTimer>
 #include <QSet>
@@ -164,7 +165,7 @@ bool CueRunner::isEmptyStateShown() const
 
 bool CueRunner::isResumeOfferShown() const
 {
-    return m_resumeBar != nullptr && !m_resumeBar->isHidden();
+    return m_resumeBar != nullptr && isMessageShown(m_resumeBar);
 }
 
 QString CueRunner::resumeOfferText() const
@@ -195,7 +196,7 @@ void CueRunner::refreshResume()
         m_resumeLoad->setVisible(resume->loadableCount() > 0);
     }
     if (shown != isResumeOfferShown())
-        m_resumeBar->setVisible(shown);
+        setMessageShown(m_resumeBar, shown);
 }
 
 CueRunner::CueRunner(Doc *doc, Size size, QWidget *parent)
@@ -256,6 +257,152 @@ void CueRunner::releaseGuests()
             w->hide();
             w->setParent(nullptr);
         }
+}
+
+bool CueRunner::isMessageShown(const QWidget *w) const
+{
+    if (w == nullptr)
+        return false;
+    return w->parentWidget() == m_messages && m_messages != nullptr ? w->property("wanted").toBool() : !w->isHidden();
+}
+
+void CueRunner::setMessageShown(QWidget *w, bool on)
+{
+    if (w == nullptr)
+        return;
+    w->setProperty("wanted", on);
+    if (!on)
+        w->setProperty("folded", false);
+    if (w->isHidden() == on)
+        w->setVisible(on);
+    scheduleFitMessages();
+}
+
+void CueRunner::scheduleFitMessages()
+{
+    if (m_messages == nullptr || m_fitMessagesPending)
+        return;
+    m_fitMessagesPending = true;
+    QMetaObject::invokeMethod(this, [this]() { fitMessages(); }, Qt::QueuedConnection);
+}
+
+int CueRunner::messagePriority(const QWidget *w) const
+{
+    // Safety first: a GO held, a controller unplugged (the amber notice).
+    if (w == m_goHeld)
+        return 0;
+    if (w->objectName() == QLatin1String("viewNotice"))
+        return w->styleSheet().contains(QLatin1String("#f5a623")) ? 0 : 3;
+    // Then the crash offer, whose buttons need their sentence.
+    if (w == m_resumeBar)
+        return 1;
+    return 3;
+}
+
+QString CueRunner::messageText(const QWidget *w)
+{
+    QStringList out;
+    if (const QLabel *l = qobject_cast<const QLabel *>(w))
+        out << l->text();
+    for (const QLabel *l : w->findChildren<QLabel *>())
+        if (!l->text().isEmpty() && !l->isHidden())
+            out << l->text();
+    return out.join(QLatin1Char(' '));
+}
+
+void CueRunner::fitMessages()
+{
+    m_fitMessagesPending = false;
+    if (m_messages == nullptr)
+        return;
+    QBoxLayout *lay = static_cast<QBoxLayout *>(m_messages->layout());
+    QList<QWidget *> wanted;
+    QList<QWidget *> items;
+    for (int i = 0; i < lay->count(); ++i)
+    {
+        QWidget *w = lay->itemAt(i)->widget();
+        if (w == nullptr || w == m_messagesMore || w == m_messagesQuiet)
+            continue;
+        items << w;
+        if (w->property("wanted").toBool())
+            wanted << w;
+    }
+    std::stable_sort(wanted.begin(), wanted.end(), [this](const QWidget *a, const QWidget *b) {
+        return messagePriority(a) < messagePriority(b);
+    });
+    /* Each shown whole or not at all, by priority: never cut short, never
+       squeezed, the row's height and place the same either way. */
+    const int room = m_messages->width();
+    const int gap = lay->spacing();
+    int total = 0;
+    for (QWidget *w : std::as_const(wanted))
+        total += w->sizeHint().width() + (total > 0 ? gap : 0);
+    QSet<QWidget *> shown;
+    if (total <= room)
+        shown = QSet<QWidget *>(wanted.begin(), wanted.end());
+    else
+    {
+        const int left = room - m_messagesMore->width() - gap;
+        int used = 0;
+        for (QWidget *w : std::as_const(wanted))
+        {
+            const int need = w->sizeHint().width() + (used > 0 ? gap : 0);
+            if (used + need <= left)
+            {
+                shown << w;
+                used += need;
+            }
+        }
+    }
+    m_fittingMessages = true;
+    QStringList folded, foldedText;
+    for (QWidget *w : std::as_const(items))
+    {
+        const bool want = w->property("wanted").toBool();
+        const bool on = shown.contains(w);
+        w->setProperty("folded", want && !on);
+        if (w->isHidden() == on)
+            w->setVisible(on);
+        if (want && !on)
+        {
+            folded << w->objectName();
+            foldedText << messageText(w);
+        }
+    }
+    m_messagesMore->setText(tr("+%1 more").arg(folded.size()));
+    m_messagesMore->setProperty("folded", folded);
+    m_messagesMore->setToolTip(foldedText.join(QLatin1Char('\n')));
+    m_messagesMore->setVisible(!folded.isEmpty());
+    m_messagesQuiet->setVisible(wanted.isEmpty());
+    m_fittingMessages = false;
+}
+
+void CueRunner::fillMoreMenu(QMenu *menu)
+{
+    menu->clear();
+    if (m_messages == nullptr)
+        return;
+    for (QWidget *w : m_messages->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+    {
+        if (!w->property("folded").toBool())
+            continue;
+        if (!menu->isEmpty())
+            menu->addSeparator();
+        QAction *say = menu->addAction(messageText(w));
+        say->setEnabled(false);
+        // Its buttons, as on the row: a folded crash offer still loads.
+        for (QAbstractButton *b : w->findChildren<QAbstractButton *>())
+        {
+            if (b->isHidden())
+                continue;
+            const QString name = b->text() == QStringLiteral("×") ? tr("Dismiss") : b->text();
+            QPointer<QAbstractButton> guard(b);
+            connect(menu->addAction(name), &QAction::triggered, b, [guard]() {
+                if (!guard.isNull())
+                    guard->click();
+            });
+        }
+    }
 }
 
 void CueRunner::letGoProxy(VCButton *proxy)
@@ -955,6 +1102,39 @@ void CueRunner::buildFullLayout()
     msg->setContentsMargins(0, 0, 0, 0);
     msg->setSpacing(6);
     v->addWidget(m_messages);
+    m_messages->installEventFilter(this);
+    /* More messages than the row holds: the most important in full (a GO
+       held or a controller unplugged, then the crash offer, then the rest),
+       the others folded here -- listed on hover and on click, with their
+       buttons. At the row's left end, one width, so it moves nothing. */
+    m_messagesMore = new QToolButton(m_messages);
+    m_messagesMore->setObjectName(QStringLiteral("crMessagesMore"));
+    m_messagesMore->setFont(hf);
+    m_messagesMore->setPopupMode(QToolButton::InstantPopup);
+    m_messagesMore->setFocusPolicy(Qt::NoFocus);
+    m_messagesMore->setStyleSheet(QStringLiteral("QToolButton#crMessagesMore { color: #d08a1c; "
+                                                 "border: 2px solid #d08a1c; border-radius: 6px; padding: 2px 8px; }"
+                                                 "QToolButton#crMessagesMore::menu-indicator { image: none; }"));
+    m_messagesMore->setText(tr("+%1 more").arg(9));
+    m_messagesMore->setFixedWidth(m_messagesMore->sizeHint().width());
+    {
+        QMenu *menu = new QMenu(m_messagesMore);
+        connect(menu, &QMenu::aboutToShow, this, [this, menu]() { fillMoreMenu(menu); });
+        m_messagesMore->setMenu(menu);
+    }
+    m_messagesMore->hide();
+    msg->addWidget(m_messagesMore, 0, Qt::AlignVCenter);
+    // Quiet: the row says so, dimly, so it reads as a place, not a gap.
+    m_messagesQuiet = new QLabel(tr("No messages"), m_messages);
+    m_messagesQuiet->setObjectName(QStringLiteral("crMessagesQuiet"));
+    {
+        QPalette dim = m_messagesQuiet->palette();
+        dim.setColor(QPalette::WindowText, dim.color(QPalette::Disabled, QPalette::WindowText));
+        m_messagesQuiet->setPalette(dim);
+    }
+    m_messagesQuiet->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    m_messagesQuiet->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    msg->addWidget(m_messagesQuiet, 1);
 
     /* The double-GO guard's hold (ShowControl::run(), rule 2), in the
        message row: whose GO was taken and that the second was held,
@@ -1083,7 +1263,7 @@ void CueRunner::buildFullLayout()
         // Start first: the row's left end, where no other message moves it.
         fh->addWidget(m_focusStart);
         fh->addWidget(m_focusArmedLabel, 1);
-        msg->insertWidget(0, m_focusArmed, 1);
+        msg->insertWidget(msg->indexOf(m_messagesMore) + 1, m_focusArmed, 1);
         connect(m_doc->programmer()->focusCallCue(), &FocusCallCue::stateChanged,
                 this, &CueRunner::refreshFocusArmed);
         // Done, the list waits on the cue; the words follow the pad's role.
@@ -1307,13 +1487,14 @@ void CueRunner::buildFullLayout()
     m_messages->setFixedHeight(qMax(qMax(QFontMetrics(hf).lineSpacing() + 16,
                                          m_resumeLoad->sizeHint().height() + 16),
                                     2 * QFontMetrics(font()).lineSpacing() + 10));
-    for (QLabel *l : { m_goHeld, m_resumeText, m_focusArmedLabel })
+    /* One line each, asking its whole width (fitMessages() shows only
+       what fits whole); never what widens the Run tab. */
+    for (QLabel *l : { m_goHeld, m_resumeText, m_focusArmedLabel, m_padHit })
     {
         l->setWordWrap(false);
-        // Never what widens the Run tab: cut short in a narrow one.
-        l->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-        l->setMinimumWidth(0);
+        l->setMinimumWidth(1);
     }
+    scheduleFitMessages();
 
     makeButtons();
     // Green only when GO has something to play (Q62).
@@ -1751,6 +1932,8 @@ void CueRunner::setRunnerSize(Size size)
     m_focusArmed = nullptr;
     m_focusArmedLabel = nullptr;
     m_messages = nullptr;
+    m_messagesMore = nullptr;
+    m_messagesQuiet = nullptr;
     m_hitsNow = nullptr;
     m_hitScroll = nullptr;
     m_hitStrip = nullptr;
@@ -1969,7 +2152,7 @@ void CueRunner::refreshPadHit()
     m_padHit->setToolTip(m_doc->programmer()->padText(
         tr("What {RT} fires now, armed and pulled on its own: the hit armed at the narrowest place. "
            "Two or more there take turns, one a pull; on, the pull lets it go.")));
-    m_padHit->setVisible(!text.isEmpty());
+    setMessageShown(m_padHit, !text.isEmpty());
 }
 
 void CueRunner::refreshFocusArmed()
@@ -2015,12 +2198,12 @@ void CueRunner::refreshFocusArmed()
             }
             break;
     }
-    m_focusArmed->setVisible(fcc->state() != FocusCallCue::Idle || fcc->isDone());
+    setMessageShown(m_focusArmed, fcc->state() != FocusCallCue::Idle || fcc->isDone());
 }
 
 QString CueRunner::focusArmedText() const
 {
-    return m_focusArmed != nullptr && !m_focusArmed->isHidden() ? m_focusArmedLabel->text() : QString();
+    return m_focusArmed != nullptr && isMessageShown(m_focusArmed) ? m_focusArmedLabel->text() : QString();
 }
 
 void CueRunner::go()
@@ -2184,6 +2367,36 @@ void CueRunner::refreshLoadButton()
 
 bool CueRunner::eventFilter(QObject *watched, QEvent *ev)
 {
+    if (m_messages != nullptr && watched == m_messages)
+    {
+        if (ev->type() == QEvent::ChildAdded)
+            if (QWidget *w = qobject_cast<QWidget *>(static_cast<QChildEvent *>(ev)->child()))
+            {
+                w->installEventFilter(this);
+                scheduleFitMessages();
+            }
+        if (ev->type() == QEvent::ChildRemoved || ev->type() == QEvent::Resize)
+            scheduleFitMessages();
+        return QWidget::eventFilter(watched, ev);
+    }
+    if (m_messages != nullptr && watched->parent() == m_messages && watched != m_messagesMore
+        && watched != m_messagesQuiet)
+    {
+        QWidget *w = static_cast<QWidget *>(watched);
+        // Shown or hidden by anyone but fitMessages(): what is wanted.
+        if (!m_fittingMessages && (ev->type() == QEvent::ShowToParent || ev->type() == QEvent::HideToParent))
+        {
+            const bool on = ev->type() == QEvent::ShowToParent;
+            if (w->property("wanted").toBool() != on)
+                w->setProperty("wanted", on);   // schedules the fit (below)
+            if (!on)
+                w->setProperty("folded", false);
+            scheduleFitMessages();
+        }
+        else if (ev->type() == QEvent::DynamicPropertyChange || ev->type() == QEvent::LayoutRequest)
+            scheduleFitMessages();
+        return QWidget::eventFilter(watched, ev);
+    }
     if (ev->type() != QEvent::KeyPress)
         return QWidget::eventFilter(watched, ev);
     QKeyEvent *key = static_cast<QKeyEvent *>(ev);
@@ -3104,12 +3317,12 @@ void CueRunner::refreshGoHeld()
     const QString text = m_doc->showControl()->heldNotice();
     if (m_goHeld->text() != text)
         m_goHeld->setText(text);
-    m_goHeld->setVisible(!text.isEmpty());
+    setMessageShown(m_goHeld, !text.isEmpty());
 }
 
 QString CueRunner::goHeldText() const
 {
-    return m_goHeld != nullptr && !m_goHeld->isHidden() ? m_goHeld->text() : QString();
+    return m_goHeld != nullptr && isMessageShown(m_goHeld) ? m_goHeld->text() : QString();
 }
 
 QString CueRunner::headerText() const

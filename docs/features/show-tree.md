@@ -3242,8 +3242,13 @@ In more detail:
   where they are when a message comes or goes, even one that appears just
   as you click. While the Run tab is showing, the notice line that is
   otherwise above the tabs (the Operate offer, a controller unplugged)
-  shows in this row too. A message too long for the row is cut short;
-  hover it for the rest. A hazard's standby call keeps its room in the Hazards box, and in a
+  shows in this row too. Every message is shown whole, never cut short.
+  When there are more than the row holds, the most important are shown
+  first: a GO held or a controller unplugged, then the crash offer, then
+  the rest. The others fold into a **+N more** button at the row's left
+  end; hover it to read them, or click it for each one with its buttons
+  (**Load as Standby**, **Dismiss**). With nothing to say the row reads
+  *No messages*, dimly. A hazard's standby call keeps its room in the Hazards box, and in a
   show with hits the hit strip under GO keeps its room too. The header's
   buttons that come and go (the timecode, **Pad**, **Edit Live**) sit at
   its left, next to the name, so the list box, **Phone GO** and **LIVE /
