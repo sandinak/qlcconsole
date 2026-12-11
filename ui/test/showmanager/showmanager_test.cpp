@@ -4051,7 +4051,8 @@ void ShowManager_Test::rightClickOnTheTimelineOpensItsMenus()
 
 /* Bench R2.1 (build 6432), UNCONFIRMED there: a right-click on empty space
    of a track, the way a real one arrives (the viewport), offers New video;
-   it opens "Open Video File"; and Cmd+D (Ctrl+D) does the same on the tab. */
+   it opens "Open Video File"; and Cmd+D (Ctrl+D) does the same on the tab
+   (outside the timeline, where Cmd+D is Duplicate). */
 void ShowManager_Test::benchNewVideoIsOnAnEmptyTracksMenuAndItsKey()
 {
     m_manager->resize(1200, 700);
@@ -4093,15 +4094,13 @@ void ShowManager_Test::benchNewVideoIsOnAnEmptyTracksMenuAndItsKey()
     };
     // From the lane's menu.
     QCOMPARE(dialogTitleOf([&]() { rightClick(v->viewport(), lane, "addVideo"); }), QString("Open Video File"));
-    // From the key, on the tab.
+    // From the key, on the tab (it lived only in the menus: bench R2.1).
+    // In the timeline itself Cmd+D is Duplicate, so from the Functions list.
     m_manager->activateWindow();
     QVERIFY(QTest::qWaitForWindowActive(m_manager));
-    v->setFocus();
-    /* Found by this test: the add actions live only in the Edit button's
-       menu and the right-click menus, so their keys act only while one is
-       open (bench-060b-auto.md, R2.1). Remove this line once fixed. */
-    QEXPECT_FAIL("", "R2.1: Cmd+D (New video) is not live on the Shows tab", Continue);
-    QCOMPARE(dialogTitleOf([&]() { QTest::keyClick(v, Qt::Key_D, Qt::ControlModifier); }),
+    m_manager->m_funcTree->setFocus();
+    QTRY_VERIFY(m_manager->m_funcTree->hasFocus());
+    QCOMPARE(dialogTitleOf([&]() { QTest::keyClick(m_manager->m_funcTree, Qt::Key_D, Qt::ControlModifier); }),
              QString("Open Video File"));
     m_manager->hide();
 }
