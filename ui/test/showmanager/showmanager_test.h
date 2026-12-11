@@ -94,6 +94,7 @@ private slots:
     void aDragOnTheCycleStripSetsTheLoopAndItsEdgesMove();
     void aClickOnTheRulerSeeksAPlayingShow();
     void aShowCannotGoOnATimelineAndSaysWhy();
+    void benchTheSidebarListsShowsAndADroppedShowSaysWhy();
     void aDropBelowTheLastTrackMakesANewTrack();
     void theClickSoundsForABoardsClickAndTheSetting();
     /** For the UX review: the bar with its menu buttons, each menu open, and
@@ -240,6 +241,7 @@ private slots:
     /** The sidebar's right-click menus offer what can act on the row. */
     void sidebarMenusOfferWhatCanAct();
     void everyRightClickOffersTheEditMenusAddActions();
+    void benchNewVideoIsOnAnEmptyTracksMenuAndItsKey();
     /** The Timeline embedded in Build takes the same drops. */
     void theEmbeddedTimelineTakesTheSameDrops();
     /** UX shots (QLC_SHOT_DIR): the drop ghost, the dropped items and the

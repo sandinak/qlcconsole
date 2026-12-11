@@ -39,6 +39,7 @@ private slots:
     void rightClickPutsAPersonOffStage();
     /** In Default the menu says so and offers Move in Blocking / Not on
      *  Stage in; Move in switches the plot to the set and selects it. */
+    void benchTheCueInEditTakesAnOffStageTargetOffThePlot();
     void defaultMenuReachesABlocking();
     /** Edit Target says it edits Default, names the cue's blocking, and the
      *  button switches the plot to it. */

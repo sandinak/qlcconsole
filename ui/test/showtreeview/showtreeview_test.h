@@ -286,6 +286,7 @@ private slots:
     void aLayerRowIsDraggableAndAClickOnlySelects();
     void layersIntoAHitLoseTheirRelease();
     void effectRunsIsAnUndoStep();
+    void benchTheEffectRowsMoreMenuOffersFadeInOut();
     void theRunsRowOffersLoopOnceNTimes();
     void releaseTakesAFunctionLayer();
     void theEditTabHasFadesAndTheNextCueRow();

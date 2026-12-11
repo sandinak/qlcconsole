@@ -120,6 +120,7 @@ private slots:
      *  double-click on the count opens the whole list. */
     void theUsedColumnTooltipListsByKind();
     /** A scene deleted drops the count on the row (no reopening the tab). */
+    void benchTheUsedTooltipAndWindowSayTheirWords();
     void theUsedColumnFollowsADeletedScene();
     /** Shots of the Fixtures tab with groups in use and not (QLC_SHOT_DIR). */
     void usedColumnShots();
