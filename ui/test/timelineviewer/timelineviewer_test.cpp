@@ -18,6 +18,7 @@
 */
 
 #include <QtTest>
+#include <QFileInfo>
 #include <QGraphicsProxyWidget>
 #include <QLineEdit>
 #include <QInputDialog>
@@ -1560,8 +1561,15 @@ void TimelineViewer_Test::aNewVideoPlaysThroughTheAppsPath()
             QFileDialog *fd = qobject_cast<QFileDialog *>(w);
             if (fd == nullptr || !fd->isVisible() || picked)
                 continue;
+            // The file picked, and accepted once the window reads it back
+            // (its folder is listed after a turn of the event loop).
+            const QString clip = QFileInfo(QStringLiteral(TIMELINEVIEWER_CLIP)).absoluteFilePath();
+            if (QFileInfo(fd->selectedFiles().value(0)).absoluteFilePath() != clip)
+            {
+                fd->selectFile(clip);
+                continue;
+            }
             picked = true;
-            fd->selectFile(QStringLiteral(TIMELINEVIEWER_CLIP));
             QMetaObject::invokeMethod(fd, "done", Qt::QueuedConnection, Q_ARG(int, QDialog::Accepted));
         }
     });
