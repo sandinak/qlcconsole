@@ -1464,15 +1464,9 @@ void TimelineViewer_Test::operateLockSaysWhy()
     QCOMPARE(vp->cursor().shape(), Qt::ForbiddenCursor);
     QTest::mouseMove(win, markerAt);
     settle();
-    {
-        const QPoint vpAt = vp->mapFrom(m_app, markerAt);
-        QGraphicsItem *under = view->itemAt(vpAt);
-        QVERIFY2(vp->cursor().shape() == Qt::ForbiddenCursor,
-                 qPrintable(QStringLiteral("marker lane cursor %1: target %2, flag %3, item %4, under mouse %5; %6")
-                            .arg(int(vp->cursor().shape())).arg(view->lockedTargetAt(vpAt))
-                            .arg(view->m_lockedHoverCursor).arg(under != nullptr ? under->type() : -1)
-                            .arg(vp->underMouse()).arg(itemsAt(view, vpAt))));
-    }
+    QVERIFY2(vp->cursor().shape() == Qt::ForbiddenCursor,
+             qPrintable(QStringLiteral("the pointer over a marker is %1; ").arg(int(vp->cursor().shape()))
+                        + itemsAt(view, vp->mapFrom(m_app, markerAt))));
 
     // A clip dragged: it stays, and the footer says why, once.
     const quint32 clipStart = sf->startTime();
