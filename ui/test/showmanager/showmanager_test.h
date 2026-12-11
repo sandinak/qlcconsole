@@ -93,6 +93,7 @@ private slots:
     void theMarkerLaneMenuOffersOnlyWhatApplies();
     void aDragOnTheCycleStripSetsTheLoopAndItsEdgesMove();
     void aClickOnTheRulerSeeksAPlayingShow();
+    void theEmptyTimelineNamesTheShowMenu();
     void aShowCannotGoOnATimelineAndSaysWhy();
     void aDropBelowTheLastTrackMakesANewTrack();
     void theClickSoundsForABoardsClickAndTheSetting();

@@ -2153,6 +2153,21 @@ void ShowManager_Test::aClickOnTheRulerSeeksAPlayingShow()
     m_manager->hide();
 }
 
+/* Bench R2.10 (build 6432): with no show the timeline said "Click the
+   “New Show” button (top-left)", a button that is not there: it is the Show
+   button's New show. */
+void ShowManager_Test::theEmptyTimelineNamesTheShowMenu()
+{
+    m_doc->deleteFunction(m_show->id());
+    m_show = nullptr;
+    m_manager->updateShowsCombo();
+    const QString msg = m_manager->m_showview->m_emptyMessage;
+    QVERIFY2(msg.contains(QString::fromUtf8("Choose Show \u25b8 New show (top-left)")), qPrintable(msg));
+    QVERIFY(!msg.contains("New Show"));
+    QCOMPARE(m_manager->m_showButton->text(), QString("Show"));
+    QVERIFY(m_manager->m_showButton->menu()->actions().contains(m_manager->m_addShowAction));
+}
+
 void ShowManager_Test::aShowCannotGoOnATimelineAndSaysWhy()
 {
     Show *other = new Show(m_doc);
