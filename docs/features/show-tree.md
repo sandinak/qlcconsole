@@ -1107,9 +1107,11 @@ Design mode only (typed in Operate it is refused, "Changes can't be made in
 Operate mode", as an AI plan is), and AI Assist can propose it.
 
 If an effect is let go while it is still fading in, it fades out from
-the point it had reached. Effect fades are saved with the show. A show
-saved before effect fades opens with its effects set to **At Once**, so
-it plays as it did. An EFX or RGB Matrix played as a layer keeps QLC+'s
+the point it had reached. Effect fades are saved with the show. An
+effect saved with no fade setting (a show from before effect fades, or one
+written by another tool) opens set to **With the Cue's Fades**, like a new
+effect; choose **At Once** on its row if it should snap. A chosen **At
+Once** is saved and stays At Once. An EFX or RGB Matrix played as a layer keeps QLC+'s
 own handling of the cue's fades: an EFX grows from nothing over the fade
 in and stops at once, and an RGB Matrix fades in and out.
 

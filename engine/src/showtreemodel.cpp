@@ -1449,18 +1449,22 @@ static void saveLooks(QXmlStreamWriter *doc, const QList<Look> &looks)
             doc->writeAttribute(QStringLiteral("None"), QStringLiteral("1"));
         if (!l.value.isEmpty())
             doc->writeAttribute(QStringLiteral("Value"), l.value);
-        // An effect's fades: absent is FadeSnap, as a show saved before
-        // them plays (an older build ignores both). A None effect keeps
-        // its own too, so it reloads as it was saved.
+        // An effect's fades, always written: "cue" (the cue's), "atonce"
+        // or the time. Absent loads as the cue's, so At Once must be
+        // written to survive a reload (an older build reads "atonce" as
+        // at once too). A None effect keeps its own, so it reloads as it
+        // was saved.
         if (isEffectKey(l.key))
         {
             auto fade = [](int ms) {
-                return ms == Look::FadeFollowCue ? QStringLiteral("cue") : QString::number(ms);
+                if (ms == Look::FadeFollowCue)
+                    return QStringLiteral("cue");
+                if (ms == Look::FadeSnap)
+                    return QStringLiteral("atonce");
+                return QString::number(ms);
             };
-            if (l.fadeIn != Look::FadeSnap)
-                doc->writeAttribute(QStringLiteral("FadeIn"), fade(l.fadeIn));
-            if (l.fadeOut != Look::FadeSnap)
-                doc->writeAttribute(QStringLiteral("FadeOut"), fade(l.fadeOut));
+            doc->writeAttribute(QStringLiteral("FadeIn"), fade(l.fadeIn));
+            doc->writeAttribute(QStringLiteral("FadeOut"), fade(l.fadeOut));
         }
         doc->writeEndElement();
     }
@@ -1468,11 +1472,13 @@ static void saveLooks(QXmlStreamWriter *doc, const QList<Look> &looks)
 
 static int loadEffectFade(const QXmlStreamAttributes &a, const QString &name)
 {
+    // Absent (an effect saved with no fade setting): the cue's fades,
+    // as a new effect has.
     const QString v = a.value(name).toString();
-    if (v.isEmpty())
-        return Look::FadeSnap;
-    if (v == QLatin1String("cue"))
+    if (v.isEmpty() || v == QLatin1String("cue"))
         return Look::FadeFollowCue;
+    if (v == QLatin1String("atonce"))
+        return Look::FadeSnap;
     bool ok = false;
     const int ms = v.toInt(&ok);
     return ok && ms >= 0 ? ms : Look::FadeSnap;

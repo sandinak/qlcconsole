@@ -7167,7 +7167,7 @@ void ShowTree_Test::anEffectFadesWithItsCue()
     s1 = sceneOf(st, m_doc, c1, groupTarget(a->id()));
     QVERIFY(s1->paletteFades().isEmpty());
 
-    // Saved: "cue" for the cue's, the time for its own, nothing for at once.
+    // Saved: "cue" for the cue's, the time for its own, "atonce" for at once.
     Production p;
     p.id = 1;
     CueList list;
@@ -7185,6 +7185,7 @@ void ShowTree_Test::anEffectFadesWithItsCue()
     const QByteArray xml = productionXml(p);
     QVERIFY(xml.contains("FadeIn=\"cue\" FadeOut=\"cue\""));
     QVERIFY(xml.contains("FadeIn=\"750\" FadeOut=\"cue\""));
+    QVERIFY(xml.contains("FadeIn=\"atonce\" FadeOut=\"atonce\""));
     QXmlStreamReader r(xml);
     r.readNextStartElement();
     Production back;
@@ -7198,21 +7199,66 @@ void ShowTree_Test::anEffectFadesWithItsCue()
     QCOMPARE(bl.at(2).fadeOut, int(Look::FadeSnap));
     QVERIFY(bl.at(0) != bl.at(1));
 
-    // A show saved before effect fades: no FadeIn / FadeOut -- at once,
-    // as it always played.
+    // An effect saved with no fade setting (no FadeIn / FadeOut): with
+    // the cue's fades, as a new effect has.
     QByteArray old = xml;
     old.replace(" FadeIn=\"cue\" FadeOut=\"cue\"", "");
     old.replace(" FadeIn=\"750\" FadeOut=\"cue\"", "");
-    QVERIFY(!old.contains("FadeIn=\"cue\"") && !old.contains("FadeIn=\"750\""));
+    old.replace(" FadeIn=\"atonce\" FadeOut=\"atonce\"", "");
+    QVERIFY(!old.contains("FadeIn="));
     QXmlStreamReader ro(old);
     ro.readNextStartElement();
     Production older;
     QVERIFY(ShowTree::loadXML(ro, older));
+    QCOMPARE(older.lists.first().cues.first().layers.first().looks.count(), 3);
     for (const Look &l : older.lists.first().cues.first().layers.first().looks)
     {
-        QCOMPARE(l.fadeIn, int(Look::FadeSnap));
-        QCOMPARE(l.fadeOut, int(Look::FadeSnap));
+        QCOMPARE(l.fadeIn, int(Look::FadeFollowCue));
+        QCOMPARE(l.fadeOut, int(Look::FadeFollowCue));
     }
+}
+
+void ShowTree_Test::anEffectSavedWithNoFadeFollowsTheCue()
+{
+    /* The effect's look as a show file has it, written by hand: no
+       FadeIn / FadeOut loads as With the Cue's Fades (it used to load as
+       At Once); a chosen At Once is written and comes back as At Once. */
+    const QString fx = effectKey("Dimmer");
+    const QByteArray noFade = productionXml([&]() {
+        Production p;
+        p.id = 1;
+        CueList list;
+        list.id = 2;
+        list.cues << cue(3, "1", CueMode::ListDefault, { layer(4, ATSpots, { look(fx, { Confetti }) }) }, {}, {});
+        p.lists << list;
+        return p;
+    }());
+    QByteArray bare = noFade;
+    bare.replace(" FadeIn=\"cue\" FadeOut=\"cue\"", "");
+    QVERIFY2(!bare.contains("FadeIn="), bare.constData());
+    QVERIFY(bare.contains("<Look Key=\"" + fx.toUtf8() + "\""));
+    QXmlStreamReader r(bare);
+    r.readNextStartElement();
+    Production loaded;
+    QVERIFY(ShowTree::loadXML(r, loaded));
+    Look l = loaded.lists.first().cues.first().layers.first().looks.first();
+    QCOMPARE(l.key, fx);
+    QCOMPARE(l.fadeIn, int(Look::FadeFollowCue));
+    QCOMPARE(l.fadeOut, int(Look::FadeFollowCue));
+
+    // At Once, chosen on its row: saved explicitly, reloads as At Once.
+    loaded.lists.first().cues.first().layers.first().looks.first().fadeIn = Look::FadeSnap;
+    loaded.lists.first().cues.first().layers.first().looks.first().fadeOut = Look::FadeSnap;
+    const QByteArray snapped = productionXml(loaded);
+    QVERIFY2(snapped.contains("FadeIn=\"atonce\" FadeOut=\"atonce\""), snapped.constData());
+    QXmlStreamReader r2(snapped);
+    r2.readNextStartElement();
+    Production again;
+    QVERIFY(ShowTree::loadXML(r2, again));
+    l = again.lists.first().cues.first().layers.first().looks.first();
+    QCOMPARE(l.fadeIn, int(Look::FadeSnap));
+    QCOMPARE(l.fadeOut, int(Look::FadeSnap));
+    QCOMPARE(productionXml(again), snapped);
 }
 
 /* D10: an effect set on the cue is ONE effect across the cue's own layers
