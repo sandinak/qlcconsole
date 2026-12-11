@@ -6018,7 +6018,7 @@ void ConnectionsTree_Test::byUniverseNameStaysWhenScrolledRight()
     QCOMPARE(frozen->width(), tree.m_tree->columnWidth(COL_NAME));
     QCOMPARE(frozen->indexAt(cell.center()).data().toString(), row->text(COL_NAME));
     QVERIFY(row->text(COL_NAME).contains("U02-UST"));
-    for (int c = 1; c < COL_COUNT; c++)
+    for (int c = 1; c < tree.m_tree->columnCount(); c++)
         QVERIFY2(frozen->isColumnHidden(c), qPrintable(QString::number(c)));
 
     // Scrolled down, it follows; the periodic rebuild keeps both.
