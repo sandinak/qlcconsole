@@ -125,6 +125,13 @@ Show Review lists it (**FILE-08**).
   Build ▸ Scenes deletes the function itself).
 - **Play / stop** — the play chip, or Space: see the transport bar below.
 - **Undo** — ⌘Z.
+- **In Operate the timeline is locked** — the show is running for real, so
+  clips, markers and tracks take no edits: the pointer over a clip or a
+  marker is the no-entry sign, and a drag, a drop, a marker's double-click,
+  the marker lane's right-click or Delete leaves everything where it was
+  and the footer says *Operate: the show is locked. Switch to Design (the
+  mode button, or ⌘F12) to edit.* Playing, seeking and ⌥← / ⌥→ to the
+  markers still work.
 
 ## Following, scrolling and zooming
 
