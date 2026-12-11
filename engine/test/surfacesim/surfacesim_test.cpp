@@ -4284,20 +4284,28 @@ void SurfaceSim_Test::everyBoardsKeysFollowTheLampRule()
     // The property, on every lamp key of the board: lit (live or engaged) == a press acts.
     m_doc->showControl()->setGoGuardMs(0);      // the real run path: a refused GO or Sub GO fires nothing
     int checked = 0;
-    for (const SurfaceLayout::Control &c : layout.controls())
+    for (const Doc::Mode mode : { Doc::Design, Doc::Operate })
     {
-        if (!mapKey(c))
-            continue;
-        const ControlMap::Lamp before = cm->controlLamp(0, c.channel);
-        QSignalSpy fired(cm, &ControlMap::fired);
-        press(c.channel);
-        QVERIFY2((fired.count() > 0) == (before != ControlMap::LampOff),
-                 qPrintable(QStringLiteral("%1 (%2): its lamp said %3, a press %4")
-                                .arg(c.face).arg(c.channel).arg(ControlMap::lampName(before),
-                                     fired.isEmpty() ? QStringLiteral("did nothing") : QStringLiteral("fired"))));
-        ++checked;
+        m_doc->setMode(mode);
+        settle();
+        for (const SurfaceLayout::Control &c : layout.controls())
+        {
+            if (!mapKey(c))
+                continue;
+            const ControlMap::Lamp before = cm->controlLamp(0, c.channel);
+            QSignalSpy fired(cm, &ControlMap::fired);
+            press(c.channel);
+            QVERIFY2((fired.count() > 0) == (before != ControlMap::LampOff),
+                     qPrintable(QStringLiteral("%1 (%2, %3): its lamp said %4, a press %5")
+                                    .arg(c.face).arg(c.channel)
+                                    .arg(mode == Doc::Design ? QStringLiteral("Design") : QStringLiteral("Operate"),
+                                         ControlMap::lampName(before),
+                                         fired.isEmpty() ? QStringLiteral("did nothing") : QStringLiteral("fired"))));
+            ++checked;
+        }
     }
-    QVERIFY(checked >= 3);
+    m_doc->setMode(Doc::Design);
+    QVERIFY(checked >= 6);
 }
 
 /* The lamp rule on a mixer board's own keys (BoardTransport::keyLamp()):
