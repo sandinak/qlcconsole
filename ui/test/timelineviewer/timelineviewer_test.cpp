@@ -18,6 +18,9 @@
 */
 
 #include <QtTest>
+#include <QLineEdit>
+#include <QInputDialog>
+#include <QFileDialog>
 #include <QPointer>
 #include <QContextMenuEvent>
 #include <QScopeGuard>
@@ -1437,6 +1440,153 @@ void TimelineViewer_Test::operateLockSaysWhy()
     drag(markerAt, 120);
     QVERIFY(!m_show->markers().contains(2500));
     QCOMPARE(saidCount, 4);
+}
+
+void TimelineViewer_Test::aNewVideoPlaysThroughTheAppsPath()
+{
+    if (!m_canDecode)
+        QSKIP(qPrintable(QStringLiteral("Qt Multimedia can't decode the test clip on this platform: ") + m_whyNot));
+    Doc *doc = m_app->doc();
+    m_show = new Show(doc);
+    m_show->setName(QStringLiteral("New video"));
+    QVERIFY(doc->addFunction(m_show));
+    Track *track = new Track();
+    track->setName(QStringLiteral("Picture"));
+    m_show->addTrack(track);
+    sm()->updateShowsCombo();
+    sm()->m_showsCombo->setCurrentIndex(sm()->m_showsCombo->findData(m_show->id()));
+    settle();
+    QCOMPARE(sm()->m_show, m_show);
+    sm()->m_showview->moveCursor(0);
+    sm()->m_currentTrack = track;
+
+    // Edit ▸ New video: its file window, the clip picked there.
+    QTimer picker;
+    connect(&picker, &QTimer::timeout, this, [&]() {
+        if (QFileDialog *fd = qobject_cast<QFileDialog *>(QApplication::activeModalWidget()))
+        {
+            fd->selectFile(QStringLiteral(TIMELINEVIEWER_CLIP));
+            fd->accept();
+        }
+    });
+    picker.start(50);
+    sm()->m_addVideoAction->trigger();
+    picker.stop();
+    QCOMPARE(track->showFunctions().count(), 1);
+    ShowFunction *sf = track->showFunctions().first();
+    m_video = qobject_cast<Video *>(doc->function(sf->functionID()));
+    QVERIFY(m_video != nullptr);
+    // Its length comes when it loads, as in the app.
+    QVERIFY(waitUntil([&]() { return sf->duration(doc) >= 2900; }, 8000));
+    QCOMPARE(sf->startTime(), quint32(0));
+
+    // The transport's Play, as the chip or Space does it.
+    sm()->m_playAction->trigger();
+    QString seen;
+    bool clipPlayed = false;
+    const bool moved = waitUntil([&]() {
+        clipPlayed = clipPlayed || VideoProvider::outputSink(m_video->id()) != nullptr;
+        const QChar c = colourAt(viewer()->frame());
+        if (seen.isEmpty() || seen.right(1) != QString(c))
+            seen += c;
+        return c == QLatin1Char('B');
+    }, 8000);
+    sm()->slotStopPlayback();
+    waitUntil([&]() { return !m_video->isRunning(); }, 4000);
+    settle();
+    QVERIFY2(clipPlayed, "the clip's own player never played");
+    QVERIFY2(moved, qPrintable(QStringLiteral("the picture stayed (saw %1)").arg(seen)));
+}
+
+void TimelineViewer_Test::aMarkerDoubleClickShowsItsNameBox()
+{
+    QVERIFY(makeShowWithClip(QStringLiteral("Names"), 2000) != nullptr);
+    // A long marker: its band runs well past where the name box sits.
+    m_show->setMarker(2000, 30000, QStringLiteral("Bench"));
+    MultiTrackView *view = sm()->m_showview;
+    view->setMarkers(m_show->markers());
+    view->setConfiguredLength(60000);
+    view->centerOn(QPointF(view->getPositionFromTime(4000), TRACKS_TOP));
+    settle();
+    QWidget *vp = view->viewport();
+    QWindow *win = m_app->windowHandle();
+    const qreal laneY = (HEADER_HEIGHT + TRACKS_TOP) / 2.0;
+    const QPoint at = vp->mapTo(m_app, view->mapFromScene(QPointF(view->getPositionFromTime(2000) + 40, laneY)));
+    QCOMPARE(m_app->childAt(at), vp);
+
+    QTest::mouseMove(win, at);
+    settle();
+    QTest::mouseDClick(win, Qt::LeftButton, Qt::NoModifier, at);
+    settle();
+    QVERIFY2(view->markerEditActive(), "a double-click on the marker opened no name box");
+    QLineEdit *edit = qobject_cast<QLineEdit *>(view->m_markerEditProxy->widget());
+    QVERIFY(edit != nullptr);
+    QCOMPARE(edit->text(), QStringLiteral("Bench"));
+
+    // On the screen: where the box is, the viewport shows the box, not the
+    // marker's band. A point at its right end, past the name's text.
+    const QRect box = view->mapFromScene(view->m_markerEditProxy->sceneBoundingRect()).boundingRect();
+    const QPoint probe(box.right() - 6, box.center().y());
+    const QImage shown = vp->grab().toImage();
+    const QImage own = edit->grab().toImage();
+    const QColor onScreen = shown.pixelColor(probe * shown.devicePixelRatio());
+    const QColor inBox = own.pixelColor(QPoint(edit->width() - 6, edit->height() / 2) * own.devicePixelRatio());
+    const int diff = qAbs(onScreen.red() - inBox.red()) + qAbs(onScreen.green() - inBox.green())
+                     + qAbs(onScreen.blue() - inBox.blue());
+    QVERIFY2(diff < 60, qPrintable(QStringLiteral("the name box is painted over: %1 on screen, %2 in the box")
+                                   .arg(onScreen.name(), inBox.name())));
+
+    // Typed and Enter: renamed.
+    edit->setText(QStringLiteral("Bench2"));
+    QTest::keyClick(edit, Qt::Key_Return);
+    settle();
+    QVERIFY(!view->markerEditActive());
+    QCOMPARE(m_show->markers().value(2000).label, QStringLiteral("Bench2"));
+}
+
+void TimelineViewer_Test::newShowIsTheOneOnTheTimeline()
+{
+    Doc *doc = m_app->doc();
+    // Two shows, the second in the list on the timeline, with a track.
+    Show *first = new Show(doc);
+    first->setName(QStringLiteral("full show"));
+    QVERIFY(doc->addFunction(first));
+    Show *shown = new Show(doc);
+    shown->setName(QStringLiteral("zz show"));
+    QVERIFY(doc->addFunction(shown));
+    Track *old = new Track();
+    old->setName(QStringLiteral("Old track"));
+    shown->addTrack(old);
+    sm()->updateShowsCombo();
+    sm()->m_showsCombo->setCurrentIndex(sm()->m_showsCombo->findData(shown->id()));
+    settle();
+    QCOMPARE(sm()->m_show, shown);
+    QCOMPARE(sm()->m_showsCombo->currentIndex(), 1);
+
+    // Show ▸ New Show…, its name window answered: "New Show" sorts between them.
+    QTimer namer;
+    connect(&namer, &QTimer::timeout, this, [&]() {
+        if (QInputDialog *d = qobject_cast<QInputDialog *>(QApplication::activeModalWidget()))
+        {
+            d->setTextValue(QStringLiteral("New Show"));
+            d->accept();
+        }
+    });
+    namer.start(50);
+    sm()->m_addShowAction->trigger();
+    namer.stop();
+    settle();
+
+    Show *made = nullptr;
+    for (Function *f : doc->functionsByType(Function::ShowType))
+        if (f->name() == QLatin1String("New Show"))
+            made = qobject_cast<Show *>(f);
+    QVERIFY(made != nullptr);
+    QCOMPARE(sm()->m_show, made);
+    QCOMPARE(sm()->m_showsCombo->currentData().toUInt(), made->id());
+    // What the timeline draws is the new show: none of the old one's tracks.
+    for (TrackItem *ti : sm()->m_showview->m_tracks)
+        QVERIFY2(ti->getTrack() != old, "the timeline still shows the old show's track");
 }
 
 void TimelineViewer_Test::aVideoClipShowsAFilmstrip()

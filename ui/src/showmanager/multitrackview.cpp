@@ -1955,6 +1955,14 @@ void MultiTrackView::drawForeground(QPainter *painter, const QRectF &rect)
 
     // The show's audio as a waveform strip in the marker lane, so a section
     // can be placed on the song itself. The bands below are translucent.
+    /* A marker's name being typed in place: its box is an item, and the
+       foreground paints over items, so the lane is painted around it
+       (bench R2.4, build 6432: the box opened under the marker's band and
+       a double-click looked like it did nothing). */
+    painter->save();
+    if (m_markerEditProxy != NULL)
+        painter->setClipRegion(QRegion(rect.toAlignedRect())
+                                   .subtracted(m_markerEditProxy->sceneBoundingRect().toAlignedRect()));
     const bool waveInLane = paintLaneWaveform(painter, rect, leftX);
 
     // Collect the markers to draw (the map is never mutated by dragging; we
@@ -2030,6 +2038,7 @@ void MultiTrackView::drawForeground(QPainter *painter, const QRectF &rect)
                                    : it.value().label;
         painter->drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft, lbl);
     }
+    painter->restore();
 
     // --- Show END handle (Logic-style): a draggable length marker with past-end
     // shading and a warning zone over any content clamped beyond it. ---

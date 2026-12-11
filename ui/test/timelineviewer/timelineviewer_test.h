@@ -100,6 +100,18 @@ private slots:
      *  pointer is the forbidden one over them. Back in Design the same
      *  drag moves the clip and the marker. */
     void operateLockSaysWhy();
+    /** Bench R2.1 (6432): a video added as the app adds one (Edit ▸ New
+     *  video's file window, its length unknown till it loads) and played
+     *  with the transport's Play: the clip's own player plays and the
+     *  viewer's picture goes on through the clip's colours */
+    void aNewVideoPlaysThroughTheAppsPath();
+    /** Bench R2.4 (6432): a marker double-clicked at the window's own
+     *  coordinates opens its name box, and the box is on the screen, not
+     *  painted over by the marker lane */
+    void aMarkerDoubleClickShowsItsNameBox();
+    /** Bench R2.10 (6432): New Show makes the new show the one on the
+     *  timeline at once, also when it sorts just before the one shown */
+    void newShowIsTheOneOnTheTimeline();
     /** A video clip on the track shows thumbnails along it (the test
      *  clip's red, green, blue), built off the GUI thread and kept */
     void aVideoClipShowsAFilmstrip();

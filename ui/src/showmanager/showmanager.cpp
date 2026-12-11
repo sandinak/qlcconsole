@@ -1382,6 +1382,12 @@ Show *ShowManager::createShow(const QString &name)
         ++insertPosition;
     m_selectedShowIndex = insertPosition;
     updateShowsCombo();
+    /* The new show at the list place of the one shown (it sorts just
+       before it) leaves the combo's index as it was, and updateShowsCombo()
+       redraws only on a change: the timeline kept the old show's tracks
+       while every edit went to the new one (bench R2.10, build 6432). */
+    if (m_undoShowId != show->id())
+        updateMultiTrackView();
     m_copyAction->setEnabled(false);
     if (m_doc->clipboard()->hasFunction())
         m_pasteAction->setEnabled(true);
