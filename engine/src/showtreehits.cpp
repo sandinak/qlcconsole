@@ -422,11 +422,17 @@ QString ShowTreeController::subGoText(quint32 cueId) const
     if (hits.isEmpty())
         return QString();
     if (hits.count() == 1)
-    {
-        const Cue *c = cue(hits.first());
-        return tr("Sub GO: fires hit %1").arg(c != nullptr ? c->name : QString());
-    }
+        return tr("Sub GO: fires hit %1").arg(hitName(hits.first()));
     return tr("Sub GO: fires its %1 hits in turn").arg(hits.count());
+}
+
+QString ShowTreeController::hitName(quint32 hitId) const
+{
+    // As the tree labels it: an unnamed hit is "Hit N" (bench R10.1).
+    if (const CueList *l = listOfCue(hitId))
+        return cueLabel(*l, l->indexOf(hitId));
+    const Cue *c = cue(hitId);
+    return c != nullptr ? c->name : QString();
 }
 
 QString ShowTreeController::hitSubGoText(quint32 hitId) const

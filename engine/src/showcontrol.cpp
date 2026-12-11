@@ -873,8 +873,7 @@ bool ShowControl::subGoHit(Chaser *chaser, const QString &cue, Route route, QStr
     const int at = m_subGoTurn % hits.count();
     const quint32 hit = hits.at(at);
     Function *f = m_doc->function(st->lookFunction(hit));
-    const ShowTree::Cue *c = st->cue(hit);
-    const QString name = c != nullptr ? c->name : QString();
+    const QString name = st->hitName(hit);
     if (f == nullptr)
     {
         *line = tr("hit %1 has nothing to play").arg(name);
