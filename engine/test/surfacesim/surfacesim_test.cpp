@@ -6797,7 +6797,7 @@ void SurfaceSim_Test::theP1mStopIsStopAndRecordTogether()
     m_doc->setMode(Doc::Operate);
     tl.playing = true;
     QVERIFY(p1m.press(QStringLiteral("Stop")));
-    QCOMPARE(tl.plays, 1);          // the STOP paused it at once
+    QCOMPARE(tl.pauses, 1);         // the STOP paused it at once (the pause hook)
     QVERIFY2(said.last().first().toString().contains(QStringLiteral("STOP + RECORD")),
              qPrintable(said.last().first().toString()));
     QVERIFY2(!said.last().first().toString().contains(QStringLiteral("SHIFT")), "the footer names Shift");
