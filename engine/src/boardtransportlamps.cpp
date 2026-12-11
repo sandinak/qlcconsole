@@ -143,7 +143,7 @@ SurfaceLamps::State BoardTransport::keyLamp(quint32 universe, quint32 channel) c
         const int strip = int(keys->indexOf(channel));
         if (strip < 0)
             continue;
-        const Track *t = trackOn(universe, strip);
+        Track *t = trackOn(universe, strip);
         if (t == nullptr)
             return L::Dark;     // "strip N has no track"
         bool on = false;
