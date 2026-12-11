@@ -1121,17 +1121,22 @@ void SystemTuning_Test::aLookNeverOutlivesItsOwner()
 {
     /* The gather may capture what its owner's owner holds (a test's
        stack): gone with the SystemTuning, it must not be called after */
+    auto started = std::make_shared<QAtomicInt>(0);
     auto finished = std::make_shared<QAtomicInt>(0);
     {
         SystemTuning tuning(m_doc);
         tuning.setHold([](bool, bool) {});
         tuning.setProbe([]() { return macProbe(); });
-        tuning.setHostGather([finished](SystemTuning::Probe *p, bool deep) {
+        tuning.setHostGather([started, finished](SystemTuning::Probe *p, bool deep) {
+            started->storeRelaxed(1);
             QThread::msleep(300);
             p->deepLooked = deep;
             finished->storeRelaxed(1);
         });
         tuning.recheckNow();
+        // Under way when its owner goes (one still queued is dropped:
+        // aQueuedLookIsDroppedWithItsOwner).
+        QTRY_VERIFY_WITH_TIMEOUT(started->loadRelaxed() == 1, 10000);
     }
     QCOMPARE(finished->loadRelaxed(), 1);
     settleLooks();

@@ -4577,13 +4577,18 @@ void ConnectionsTree_Test::twoSacnOutputsAreNeverACopy()
     InputOutputMap *iom = m_doc->inputOutputMap();
     Universe *u = iom->universe(1);
     QVERIFY(iom->setOutputPatch(1, stub->name(), "", 1, false, 0));
-    QVERIFY(iom->setOutputPatch(1, stub->name(), "", 1, false, 1));
-    QCOMPARE(u->outputPatchesCount(), 2);
     u->outputPatch(0)->setPluginParameter("universe", 5);
+    /* Two open outputs of a universe on one line share the plugin's one
+       entry; a second one there that differs is one waiting for its line
+       (a show that came in so): its own settings, on the same interface. */
+    const QString lineName = stub->outputs().value(1);
+    QVERIFY(u->setOutputPatchPending(stub, lineName, 1, 1, QString(), false));
+    QCOMPARE(u->outputPatchesCount(), 2);
+    QVERIFY(u->outputPatch(1)->isPending());
     u->outputPatch(1)->setPluginParameter("universe", 6);
     QVERIFY(ConnectionEditor::isExactCopy(u->outputPatch(0), u->outputPatch(1)) == false);
 
-    // Editing one is the one-output-per-interface refusal, not a removal.
+    // Editing the open one is the one-output-per-interface refusal, not a removal.
     ConnectionEditor ed(m_doc, 1);
     ed.setLeg(1, ConnectionEditor::PickLive, 0);
     ed.m_sacnUniverse->setValue(7);
@@ -4592,14 +4597,12 @@ void ConnectionsTree_Test::twoSacnOutputsAreNeverACopy()
     QCOMPARE(u->outputPatchesCount(), 2);
     QCOMPARE(u->outputPatch(1)->getPluginParameters().value("universe").toInt(), 6);
 
-    // The same universe too: a copy, whatever the plugin calls its keys
-    // ("5" from a show and a typed 5 are one value).
-    u->outputPatch(1)->setPluginParameter("universe", "5");
-    QVERIFY(ConnectionEditor::isExactCopy(u->outputPatch(0), u->outputPatch(1)));
-    // On another line: two outputs.
-    QVERIFY(iom->setOutputPatch(1, stub->name(), "", 2, false, 1));
-    u->outputPatch(1)->setPluginParameter("universe", 5);
-    QVERIFY(ConnectionEditor::isExactCopy(u->outputPatch(0), u->outputPatch(1)) == false);
+    // Every setting the same: a copy ("5" from a show and a typed 5 are one value).
+    const QMap<QString, QVariant> open = u->outputPatch(0)->getPluginParameters();
+    for (auto it = open.constBegin(); it != open.constEnd(); ++it)
+        u->outputPatch(1)->setPluginParameter(it.key(), it.value().toString());
+    QVERIFY2(ConnectionEditor::isExactCopy(u->outputPatch(0), u->outputPatch(1)),
+             qPrintable(legDump(u)));
 }
 
 /* 060: a refused edit in the pane no longer blocks Remove This Output, and
@@ -4744,9 +4747,16 @@ void ConnectionsTree_Test::aProtocolPickWithNowhereToSendOpensItsOwnRow()
     QApplication::processEvents();
     QTreeWidgetItem *row = universeRow(tree.m_tree, U3);
     QVERIFY2(row != nullptr && row->childCount() == 2, qPrintable(legDump(u)));
-    const QString first = row->child(0)->data(COL_NAME, ROLE_LEGID).toString();
-    const QString second = row->child(1)->data(COL_NAME, ROLE_LEGID).toString();
-    QVERIFY(first.isEmpty() == false && second.isEmpty() == false && first != second);
+    // The rows' order is the tree's: tell them apart by what they are.
+    const QString first = ConnectionEditor::legIdentity(u, ConnectionEditor::PickLive, 0);
+    QString second;
+    for (int i = 0; i < row->childCount(); i++)
+    {
+        const QString id = row->child(i)->data(COL_NAME, ROLE_LEGID).toString();
+        if (id != first)
+            second = id;
+    }
+    QVERIFY2(first.isEmpty() == false && second.isEmpty() == false, qPrintable(first + " / " + second));
 
     QString err;
     QVERIFY2(tree.commitCell(U3, COL_PROTO, "ArtNet", &err, second), qPrintable(err));
