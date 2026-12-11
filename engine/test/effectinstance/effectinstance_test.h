@@ -136,6 +136,11 @@ private slots:
      *  goes up (a held breath at its floor), its fade out where it goes
      *  down; Own Times and At Once keep theirs. */
     void aRemovedEffectGoesUpOnTheNextCuesFadeIn();
+    /** Through the timer, as live: the stopped cue's elapsed() is 0 by the
+     *  time its stop arrives; the next cue is still found (by start order),
+     *  and a cue's layer comes before a hit on the same heads. */
+    void aRemovedEffectFindsTheNextCueThroughTheTimer();
+    void aRemovedEffectPrefersTheNextCuesLayerToAHit();
     void aRemovedEffectGoesDownOnTheNextCuesFadeOut();
     void aRemovedLoopFadesFromItsCurrentValue();
     void aRemovedEffectWithOwnTimesOrAtOnceKeepsThem();

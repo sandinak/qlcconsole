@@ -59,9 +59,12 @@ static int effectFade(const Scene *sc, quint32 paletteId, bool in, const Doc *do
     return startedFade(sc, in, doc);
 }
 
-/* The scene that takes over from @p gone on @p inst's fixtures: the one
-   started last (after @p gone) that plays any of them -- the next cue's
-   layer that removed or replaced the effect. Null: none (a plain stop). */
+/* The scene that takes over from @p gone on @p inst's fixtures: a running
+   one started after it that plays any of them -- the next cue's layer that
+   removed or replaced the effect. A cue's layer scene comes before any
+   other (a hit fired on the same heads), then the one started last. By
+   start order, not elapsed(): @p gone has stopped, and its postRun() reset
+   its elapsed() before the stop reached us. Null: none (a plain stop). */
 static Scene *takingOver(const Doc *doc, const Scene *gone, const EffectInstance *inst,
                          const QList<EffectInstance::DmxWrite> &writes)
 {
@@ -70,14 +73,19 @@ static Scene *takingOver(const Doc *doc, const Scene *gone, const EffectInstance
         fixtures.insert(w.fixtureId);
     if (fixtures.isEmpty())
         return nullptr;
+    const ShowTreeController *tree = doc->showTree();
     Scene *best = nullptr;
+    bool bestIsLayer = false;
     for (Function *f : doc->functions())
     {
         Scene *s = qobject_cast<Scene *>(f);
-        if (s == nullptr || s == gone || !s->isRunning() || s->elapsed() > gone->elapsed()
+        if (s == nullptr || s == gone || !s->isRunning() || s->startOrder() <= gone->startOrder()
             || inst->sceneIds().contains(s->id()))
             continue;
-        if (best != nullptr && s->elapsed() >= best->elapsed())
+        const bool isLayer = tree != nullptr && tree->isLayerScene(s->id());
+        if (best != nullptr && (bestIsLayer && !isLayer))
+            continue;
+        if (best != nullptr && bestIsLayer == isLayer && s->startOrder() <= best->startOrder())
             continue;
         bool plays = false;
         for (quint32 fid : s->fixtures())
@@ -88,7 +96,10 @@ static Scene *takingOver(const Doc *doc, const Scene *gone, const EffectInstance
                 for (quint32 fid : g->fixtureList())
                     plays = plays || fixtures.contains(fid);
         if (plays)
+        {
             best = s;
+            bestIsLayer = isLayer;
+        }
     }
     return best;
 }

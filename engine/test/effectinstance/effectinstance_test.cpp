@@ -58,6 +58,7 @@
 #include "fadechannel.h"
 #include "programmercontroller.h"
 #include "collection.h"
+#include "showtreecontroller.h"
 #undef protected
 #undef private
 #include "monitorproperties.h"
@@ -4210,6 +4211,7 @@ static void setUpRemoval(RemovalRig &r, Doc *doc, QLCPalette *pal, MasterTimer *
     r.from->m_overrideFadeOutSpeed = 0;
     r.from->m_running = true;
     r.from->m_elapsed.store(10000);
+    r.from->m_startOrder.store(1);
 
     r.next = new Scene(doc);
     doc->addFunction(r.next);
@@ -4219,6 +4221,7 @@ static void setUpRemoval(RemovalRig &r, Doc *doc, QLCPalette *pal, MasterTimer *
     r.next->m_overrideFadeOutSpeed = nextOut;
     r.next->m_running = true;
     r.next->m_elapsed.store(0);
+    r.next->m_startOrder.store(2);
 
     EffectScriptRunner *runner = doc->effectScriptRunner();
     runner->createInstancesForScene(r.from->id());
@@ -4269,6 +4272,102 @@ void EffectInstance_Test::aRemovedEffectGoesUpOnTheNextCuesFadeIn()
     QVERIFY(r.inst->fadeOutDone());
     m_doc->effectScriptRunner()->slotTick();
     QVERIFY(m_doc->effectScriptRunner()->instanceForPalette(m_palette->id()) == nullptr);
+    r.done();
+}
+
+/* The same removal through the real path: both cues started by the timer,
+   the first stopped by it, its stop reaching the runner as it does live.
+   Function::postRun() resets the stopped scene's elapsed() before it says
+   it stopped, so the scene taking over (which has ticked) was never found
+   by elapsed time: the release went at the old cue's own fade out (none). */
+void EffectInstance_Test::aRemovedEffectFindsTheNextCueThroughTheTimer()
+{
+    QTemporaryDir dir;
+    m_palette->setScriptPath(dimmerAtScript(dir, "0.05"));
+    Fixture *fx = oneDimmerFixture(m_doc, 300);
+    Scene *from = new Scene(m_doc);
+    m_doc->addFunction(from);
+    from->addFixture(fx->id());
+    from->setValue(fx->id(), 0, 250);
+    from->addPalette(m_palette->id());
+    from->setPaletteFade(m_palette->id(), Scene::FadeFollow, Scene::FadeFollow);
+    Scene *next = new Scene(m_doc);
+    m_doc->addFunction(next);
+    next->addFixture(fx->id());
+    next->setValue(fx->id(), 0, 250);
+
+    MasterTimer *timer = m_doc->masterTimer();
+    EffectScriptRunner *runner = m_doc->effectScriptRunner();
+    from->start(timer, FunctionParent::master(), 0, 1000, 0);
+    for (int i = 0; i < 3; ++i)
+        timer->timerTick();
+    QCoreApplication::processEvents();
+    EffectInstance *inst = runner->instanceForPalette(m_palette->id());
+    QVERIFY(inst != nullptr);
+    QVERIFY(inst->hasDepthFade());
+    inst->setDepthClock(0);
+    inst->m_depthStartMs = -100000;                 // all the way in
+    inst->runTick();                                // held at its floor
+
+    // GO: the next cue in 3 s, out 0; the first one stops.
+    next->start(timer, FunctionParent::master(), 0, 3000, 0);
+    for (int i = 0; i < 3; ++i)
+        timer->timerTick();
+    QVERIFY(next->isRunning());
+    QVERIFY(next->elapsed() > 0);
+    from->stop(FunctionParent::master());
+    timer->timerTick();
+    QCoreApplication::processEvents();
+    QVERIFY(!from->isRunning());
+    QCOMPARE(from->elapsed(), 0u);                  // what hid it
+
+    // The release goes up on the next cue's 3 s, not out at once.
+    QCOMPARE(runner->instanceForPalette(m_palette->id()), inst);
+    QVERIFY(inst->isFadingOut());
+    QVERIFY(inst->splitRelease());
+    QCOMPARE(inst->m_depthUpMs, 3000u);
+
+    inst->setDepthClock(100000);
+    runner->slotTick();
+    QVERIFY(runner->instanceForPalette(m_palette->id()) == nullptr);
+    next->stop(FunctionParent::master());
+    timer->timerTick();
+}
+
+/* A hit fired on the same head after the GO is not the cue taking over:
+   the next cue's layer is, though the hit started later. */
+void EffectInstance_Test::aRemovedEffectPrefersTheNextCuesLayerToAHit()
+{
+    QTemporaryDir dir;
+    m_palette->setScriptPath(dimmerAtScript(dir, "0.05"));
+    MasterTimer timer(m_doc);
+    RemovalRig r;
+    setUpRemoval(r, m_doc, m_palette, &timer, 250, 250, 3000, 0);
+    QVERIFY(r.inst != nullptr);
+    Scene *hit = new Scene(m_doc);
+    m_doc->addFunction(hit);
+    hit->addFixture(r.fx->id());
+    hit->setValue(r.fx->id(), 0, 255);
+    hit->m_overrideFadeInSpeed = 0;
+    hit->m_overrideFadeOutSpeed = 0;
+    hit->m_running = true;
+    hit->m_startOrder.store(3);                     // after the cue's layer
+    ShowTreeController *tree = m_doc->showTree();
+    tree->m_layerScenes.insert(QStringLiteral("test-layer"), r.next->id());
+    tree->m_layerScenesKnown = true;
+    QVERIFY(tree->isLayerScene(r.next->id()));
+    QVERIFY(!tree->isLayerScene(hit->id()));
+
+    r.setUnder(250);
+    r.frame(1000);
+    r.from->m_running = false;
+    m_doc->effectScriptRunner()->destroyInstancesForScene(r.from->id(), true);
+    QVERIFY(r.inst->isFadingOut());
+    QVERIFY(r.inst->splitRelease());
+    QCOMPARE(r.inst->m_depthUpMs, 3000u);           // the layer's, not the hit's 0
+    r.inst->setDepthClock(100000);
+    m_doc->effectScriptRunner()->slotTick();
+    hit->m_running = false;
     r.done();
 }
 
