@@ -91,7 +91,8 @@ universe or MIDI channel), **Profile**, **Feedback** (with its address) and
 show or hide each of the others; the choice is remembered. The columns run
 output side first: name, **Output**, **P**, **IP**, **U**, **Mode**; then the
 input side (**Input**, **Profile**, **Feedback**, **PT**), which is used far less and
-scrolls in from the right (scroll the list sideways). **P**, **IP**, **Mode**, **Input** and
+scrolls in from the right (scroll the list sideways; the universe's name stays at the
+left edge while you do, so you always know which row you are reading). **P**, **IP**, **Mode**, **Input** and
 **PT** are on to begin with; **U** is off (Output already reads it: turn it on to type
 into it). At 1024x640 the name and the whole output side are in view without
 scrolling. Settings you saved keep the columns you chose. **P** is the

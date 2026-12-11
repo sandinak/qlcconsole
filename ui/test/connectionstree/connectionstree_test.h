@@ -234,6 +234,11 @@ private slots:
        connection window (board Q153: the Overview sub-tab folded in). */
     void byUniverseColumnsShowHideAndAreRemembered();
     void byUniverseOutputSideIsWholeAndInputSideScrolls();
+    /* By universe: the name (column 0) stays put while the list scrolls
+       right, and is the row's own to click, rename and right-click. */
+    void byUniverseNameStaysWhenScrolledRight();
+    void clickingTheFrozenNameSelectsItsRow();
+    void contextMenuOnTheFrozenName();
     void byUniverseColumnsReadThePatch();
     void severalSelectedTakeOneTransmitMode();
 

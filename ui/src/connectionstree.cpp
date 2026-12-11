@@ -52,6 +52,7 @@
 #include <QStyle>
 #include <QRegularExpression>
 #include <QFontMetrics>
+#include <QPainter>
 
 #include "connectionstree.h"
 #include "qlcinputprofile.h"
@@ -246,16 +247,280 @@ void showGridBars(QSplitter *split)
    the connections list scrolls right"). Left/Right on a row-selecting tree
    scroll the bar themselves, so nothing here needs scrollTo to go sideways. */
 namespace {
+/* The frozen name column's rows are as tall as the list's: a row's height is
+   the tallest of its shown cells, and the overlay shows only the name. */
+class FrozenRowHeight : public QStyledItemDelegate
+{
+public:
+    FrozenRowHeight(QTreeView *owner, QObject *parent)
+        : QStyledItemDelegate(parent), m_owner(owner) {}
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        QSize size = QStyledItemDelegate::sizeHint(option, index);
+        const int columns = index.model() != nullptr ? index.model()->columnCount(index.parent()) : 0;
+        for (int c = 1; c < columns; c++)
+        {
+            if (m_owner->isColumnHidden(c))
+                continue;
+            const QModelIndex cell = index.sibling(index.row(), c);
+            if (QAbstractItemDelegate *d = m_owner->itemDelegateForIndex(cell))
+                size.setHeight(qMax(size.height(), d->sizeHint(option, cell).height()));
+        }
+        return size;
+    }
+private:
+    QTreeView *m_owner;
+};
+
+/* The name column, frozen: an overlay over the list's left edge showing
+   only column 0 of the same model and selection, so the name stays put
+   while the list scrolls right (Qt's "Frozen Column" example). It never
+   scrolls by itself: the list's vertical bar drives it, wheel turns go to
+   the list, and the keyboard stays with the list (its focus proxy). */
+class FrozenNameView : public QTreeView
+{
+public:
+    FrozenNameView(QTreeView *owner)
+        : QTreeView(owner), m_owner(owner) {}
+    bool editFrozen(const QModelIndex &index, EditTrigger trigger, QEvent *event)
+    {
+        return QTreeView::edit(index, trigger, event);
+    }
+    bool editing() const { return state() == EditingState; }
+    void scrollTo(const QModelIndex &index, ScrollHint hint = EnsureVisible) override
+    {
+        m_owner->scrollTo(index, hint);       // the list scrolls; this follows
+    }
+protected:
+    void paintEvent(QPaintEvent *ev) override
+    {
+        QTreeView::paintEvent(ev);
+        /* Its edge, so the columns sliding under it read as going under. */
+        QPainter p(viewport());
+        p.setPen(palette().color(QPalette::Mid));
+        p.drawLine(viewport()->width() - 1, 0, viewport()->width() - 1, viewport()->height());
+    }
+private:
+    QTreeView *m_owner;
+};
+
 class RowTree : public QTreeWidget
 {
 public:
     using QTreeWidget::QTreeWidget;
+    ~RowTree() override
+    {
+        delete m_frozen;                // before the model it shares goes
+        m_frozen = nullptr;
+    }
     void scrollTo(const QModelIndex &index, ScrollHint hint = EnsureVisible) override
     {
         const int side = horizontalScrollBar()->value();
         QTreeWidget::scrollTo(index, hint);
         horizontalScrollBar()->setValue(side);
     }
+
+    /** By universe: the name (column 0) stays put while the list scrolls
+     *  right ("keep the universe name visible when scrolling"). Shown only
+     *  while the list is scrolled away from its left edge. */
+    void setFrozenFirstColumn(bool on)
+    {
+        m_frozenOn = on;
+        if (on && m_frozen == nullptr)
+            createFrozen();
+        if (on)
+            m_frozenSync->start();
+        placeFrozen();
+    }
+
+protected:
+    /* A name edited (F2, a double-click, a rename) while the name is frozen
+       is edited where it is seen: in the overlay. */
+    bool edit(const QModelIndex &index, EditTrigger trigger, QEvent *event) override
+    {
+        if (index.column() == 0 && m_frozen != nullptr && m_frozen->isVisible())
+            return m_frozen->editFrozen(index, trigger, event);
+        return QTreeWidget::edit(index, trigger, event);
+    }
+    void resizeEvent(QResizeEvent *ev) override
+    {
+        QTreeWidget::resizeEvent(ev);
+        placeFrozen();
+    }
+    bool eventFilter(QObject *watched, QEvent *ev) override
+    {
+        /* The wheel over the name scrolls the list, either way. */
+        if (m_frozen != nullptr && watched == m_frozen->viewport() && ev->type() == QEvent::Wheel)
+        {
+            QCoreApplication::sendEvent(viewport(), ev);
+            return true;
+        }
+        return QTreeWidget::eventFilter(watched, ev);
+    }
+
+private:
+    void createFrozen()
+    {
+        m_frozen = new FrozenNameView(this);
+        m_frozen->setObjectName(QStringLiteral("connectionsFrozenName"));
+        m_frozen->setModel(model());
+        QItemSelectionModel *own = m_frozen->selectionModel();
+        m_frozen->setSelectionModel(selectionModel());
+        delete own;
+        m_frozen->setItemDelegate(new FrozenRowHeight(this, m_frozen));
+        m_frozen->setFrameShape(QFrame::NoFrame);
+        m_frozen->setFocusPolicy(Qt::ClickFocus);
+        m_frozen->setFocusProxy(this);
+        m_frozen->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        m_frozen->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        m_frozen->setContextMenuPolicy(Qt::CustomContextMenu);
+        m_frozen->header()->setContextMenuPolicy(Qt::CustomContextMenu);
+        m_frozen->header()->setStretchLastSection(false);
+        m_frozen->header()->setSectionsMovable(false);
+        m_frozen->header()->setSectionResizeMode(QHeaderView::Fixed);
+        m_frozen->viewport()->installEventFilter(this);
+        m_frozen->hide();
+
+        m_frozenSync = new QTimer(this);
+        m_frozenSync->setSingleShot(true);
+        m_frozenSync->setInterval(0);
+        connect(m_frozenSync, &QTimer::timeout, this, [this]() { syncFrozen(); });
+
+        /* Up and down: the list leads. The overlay's own bar is followed
+           only while both have the same range (a wheel, a drag's
+           autoscroll), never when its range lags a rebuild's. */
+        QScrollBar *mine = verticalScrollBar();
+        QScrollBar *its = m_frozen->verticalScrollBar();
+        connect(mine, &QScrollBar::valueChanged, its, &QScrollBar::setValue);
+        connect(mine, &QScrollBar::rangeChanged, this, [mine, its]() { its->setValue(mine->value()); });
+        connect(its, &QScrollBar::rangeChanged, this, [mine, its]() { its->setValue(mine->value()); });
+        connect(its, &QScrollBar::valueChanged, this, [mine, its](int v) {
+            if (its->maximum() == mine->maximum())
+                mine->setValue(v);
+            else
+                its->setValue(mine->value());
+        });
+
+        /* Sideways and the name's width: where it sits, and whether. */
+        connect(horizontalScrollBar(), &QScrollBar::valueChanged, this, [this]() { placeFrozen(); });
+        connect(horizontalScrollBar(), &QScrollBar::rangeChanged, this, [this]() { placeFrozen(); });
+        connect(header(), &QHeaderView::geometriesChanged, this, [this]() { placeFrozen(); });
+        connect(header(), &QHeaderView::sectionResized, this, [this](int logical) {
+            if (logical == 0)
+                placeFrozen();
+            else
+                m_frozenSync->start();      // a column shown or hidden: row heights
+        });
+
+        /* A branch opened or folded on either side is so on both. */
+        connect(this, &QTreeView::expanded, m_frozen, [this](const QModelIndex &i) {
+            if (m_frozen->isExpanded(i) == false)
+                m_frozen->expand(i);
+        });
+        connect(this, &QTreeView::collapsed, m_frozen, [this](const QModelIndex &i) {
+            if (m_frozen->isExpanded(i))
+                m_frozen->collapse(i);
+        });
+        connect(m_frozen, &QTreeView::expanded, this, [this](const QModelIndex &i) {
+            if (isExpanded(i) == false)
+                expand(i);
+        });
+        connect(m_frozen, &QTreeView::collapsed, this, [this](const QModelIndex &i) {
+            if (isExpanded(i))
+                collapse(i);
+        });
+        /* A rebuild: everything again once it is through. */
+        connect(model(), &QAbstractItemModel::modelReset, m_frozenSync, qOverload<>(&QTimer::start));
+        connect(model(), &QAbstractItemModel::rowsInserted, m_frozenSync, qOverload<>(&QTimer::start));
+        connect(model(), &QAbstractItemModel::layoutChanged, m_frozenSync, qOverload<>(&QTimer::start));
+
+        /* A click, a double-click and a right-click on the name are the
+           list's own, as if made on its name cell. */
+        connect(m_frozen, &QAbstractItemView::clicked, this, [this](const QModelIndex &i) {
+            if (QTreeWidgetItem *item = itemFromIndex(i))
+                emit itemClicked(item, i.column());
+        });
+        connect(m_frozen, &QAbstractItemView::doubleClicked, this, [this](const QModelIndex &i) {
+            if (QTreeWidgetItem *item = itemFromIndex(i))
+                emit itemDoubleClicked(item, i.column());
+        });
+        connect(m_frozen, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
+            if (contextMenuPolicy() == Qt::CustomContextMenu)
+                emit customContextMenuRequested(
+                    viewport()->mapFromGlobal(m_frozen->viewport()->mapToGlobal(pos)));
+        });
+        connect(m_frozen->header(), &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
+            if (header()->contextMenuPolicy() == Qt::CustomContextMenu)
+                emit header()->customContextMenuRequested(
+                    header()->viewport()->mapFromGlobal(m_frozen->header()->viewport()->mapToGlobal(pos)));
+        });
+    }
+
+    /** Over column 0 while the list is scrolled right (and the name is no
+     *  more than half the list), hidden otherwise -- never while its name
+     *  is being typed. */
+    void placeFrozen()
+    {
+        if (m_frozen == nullptr)
+            return;
+        const int width = columnWidth(0);
+        const QRect vp = viewport()->geometry();
+        const bool wanted = m_frozenOn && isColumnHidden(0) == false && width > 0
+                            && horizontalScrollBar()->value() > 0 && width * 2 <= vp.width();
+        if (wanted == false && (m_frozen->isVisible() == false || m_frozen->editing() == false))
+        {
+            m_frozen->hide();
+            return;
+        }
+        const int headerHeight = header()->isHidden() ? 0 : header()->height();
+        m_frozen->header()->setVisible(headerHeight > 0);
+        m_frozen->header()->setFixedHeight(headerHeight);
+        m_frozen->setColumnWidth(0, width);
+        m_frozen->setGeometry(vp.x(), vp.y() - headerHeight, width, vp.height() + headerHeight);
+        if (m_frozen->isVisible() == false)
+        {
+            m_frozen->show();
+            m_frozen->raise();
+        }
+        m_frozen->verticalScrollBar()->setValue(verticalScrollBar()->value());
+    }
+
+    /** The overlay set out as the list is: its columns, look, open
+     *  branches and row heights. */
+    void syncFrozen()
+    {
+        if (m_frozen == nullptr || m_frozenOn == false)
+            return;
+        for (int c = 1; c < model()->columnCount(); c++)
+            m_frozen->setColumnHidden(c, true);
+        m_frozen->setColumnHidden(0, false);
+        m_frozen->setRootIsDecorated(rootIsDecorated());
+        m_frozen->setIndentation(indentation());
+        m_frozen->setIconSize(iconSize());
+        m_frozen->setAlternatingRowColors(alternatingRowColors());
+        m_frozen->setUniformRowHeights(uniformRowHeights());
+        m_frozen->setItemsExpandable(itemsExpandable());
+        m_frozen->setExpandsOnDoubleClick(expandsOnDoubleClick());
+        m_frozen->setSelectionMode(selectionMode());
+        m_frozen->setSelectionBehavior(selectionBehavior());
+        m_frozen->setEditTriggers(editTriggers());
+        m_frozen->setVerticalScrollMode(verticalScrollMode());
+        m_frozen->setTextElideMode(textElideMode());
+        for (QTreeWidgetItemIterator it(this); *it; ++it)
+        {
+            if ((*it)->childCount() == 0)
+                continue;
+            const QModelIndex i = indexFromItem(*it);
+            if (m_frozen->isExpanded(i) != isExpanded(i))
+                m_frozen->setExpanded(i, isExpanded(i));
+        }
+        m_frozen->doItemsLayout();
+        placeFrozen();
+    }
+
+    FrozenNameView *m_frozen = nullptr;
+    QTimer *m_frozenSync = nullptr;
+    bool m_frozenOn = false;
 };
 }
 
@@ -6065,6 +6330,10 @@ void ConnectionsTree::applyUniverseColumns()
     header->setSectionResizeMode(COL_OUTPUT, byUniverse ? QHeaderView::Interactive
                                                         : QHeaderView::ResizeToContents);
     fitOutputColumn();
+    /* By universe, the name stays put while the list scrolls right to the
+       input side; the wiring has no columns to scroll to. */
+    if (RowTree *rows = dynamic_cast<RowTree *>(m_tree))
+        rows->setFrozenFirstColumn(byUniverse);
     if (m_columnsButton != NULL)
         m_columnsButton->setVisible(byUniverse);
     layoutSide();
