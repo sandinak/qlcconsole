@@ -1281,11 +1281,22 @@ public:
     /** The hits Sub GO fires on cue @a cueId when it has no sub-cues: those
      *  living exactly at that cue, in tree order (armed or not). */
     QList<quint32> subGoHits(quint32 cueId) const { return hitsAt(ShowTree::HitScope::Cue, cueId); }
+    /** subGoHits() that Sub GO takes in turn: those chosen on the cue's page
+     *  (ShowTree::Cue::subGo; every hit unless one was unticked). */
+    QList<quint32> subGoChosenHits(quint32 cueId) const;
+    /** Whether Sub GO takes hit @a hitId in its turn (a hit's own flag:
+     *  true unless unticked; false for anything not a hit). */
+    bool isHitOnSubGo(quint32 hitId) const;
+    /** Choose whether Sub GO takes hits @a hitIds in their cue's turn
+     *  (ShowTree::Cue::subGo). One undo step; false when none changed. */
+    bool setHitsOnSubGo(const QList<quint32> &hitIds, bool on);
     /** What Sub GO does on cue @a cueId, for its page: "Sub GO: fires its
-     *  sub-cues", "Sub GO: fires hit Stab", "Sub GO: fires its 3 hits in
-     *  turn"; empty when it does nothing there. */
+     *  sub-cues", "Sub GO: fires hit Stab", "Sub GO: fires Stab, Ooh in
+     *  turn", "Sub GO: no hits chosen, it does nothing here"; empty when
+     *  the cue has neither sub-cues nor hits. */
     QString subGoText(quint32 cueId) const;
-    /** For hit @a hitId's page: "Sub GO fires this while cue 1.2 is live",
+    /** For hit @a hitId's page: "Sub GO fires this while cue 1.2 is live"
+     *  ("Sub GO skips this on cue 1.2" when unticked on the cue's page),
      *  empty when Sub GO never fires it (not a cue's hit, or the cue has
      *  sub-cues, which Sub GO steps instead). */
     QString hitSubGoText(quint32 hitId) const;

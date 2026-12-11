@@ -414,19 +414,56 @@ QString ShowTreeController::hitPlace(quint32 hitId) const
     return p == nullptr ? QString() : tr("in %1").arg(p->name);
 }
 
+QList<quint32> ShowTreeController::subGoChosenHits(quint32 cueId) const
+{
+    QList<quint32> hits;
+    for (quint32 h : subGoHits(cueId))
+        if (isHitOnSubGo(h))
+            hits << h;
+    return hits;
+}
+
+bool ShowTreeController::isHitOnSubGo(quint32 hitId) const
+{
+    const Cue *c = cue(hitId);
+    return c != nullptr && isLook(hitId) && c->subGo;
+}
+
+bool ShowTreeController::setHitsOnSubGo(const QList<quint32> &hitIds, bool on)
+{
+    const QString label = on ? tr("Sub GO takes hit") : tr("Sub GO skips hit");
+    return edit(label, [&](QList<Production> &ps) {
+        bool changed = false;
+        for (Production &p : ps)
+            if (CueList *l = p.looks())
+                for (Cue &c : l->cues)
+                    if (hitIds.contains(c.id) && c.subGo != on)
+                    {
+                        c.subGo = on;
+                        changed = true;
+                    }
+        return changed;
+    });
+}
+
 QString ShowTreeController::subGoText(quint32 cueId) const
 {
     if (subCueList(cueId) != invalidId())
         return tr("Sub GO: fires its sub-cues");
-    const QList<quint32> hits = subGoHits(cueId);
-    if (hits.isEmpty())
+    if (subGoHits(cueId).isEmpty())
         return QString();
-    if (hits.count() == 1)
+    const QList<quint32> hits = subGoChosenHits(cueId);
+    if (hits.isEmpty())
+        return tr("Sub GO: no hits chosen, it does nothing here");
+    QStringList names;
+    for (quint32 h : hits)
     {
-        const Cue *c = cue(hits.first());
-        return tr("Sub GO: fires hit %1").arg(c != nullptr ? c->name : QString());
+        const Cue *c = cue(h);
+        names << (c != nullptr ? c->name : QString());
     }
-    return tr("Sub GO: fires its %1 hits in turn").arg(hits.count());
+    if (hits.count() == 1)
+        return tr("Sub GO: fires hit %1").arg(names.first());
+    return tr("Sub GO: fires %1 in turn").arg(names.join(QStringLiteral(", ")));
 }
 
 QString ShowTreeController::hitSubGoText(quint32 hitId) const
@@ -439,7 +476,10 @@ QString ShowTreeController::hitSubGoText(quint32 hitId) const
     const CueList *l = listOfCue(cueId);
     if (l == nullptr || l->isSubCues())
         return QString();
-    return tr("Sub GO fires this while cue %1 is live").arg(cueLabel(*l, l->indexOf(cueId)));
+    const QString label = cueLabel(*l, l->indexOf(cueId));
+    if (!isHitOnSubGo(hitId))
+        return tr("Sub GO skips this on cue %1 (tick it on the cue's page)").arg(label);
+    return tr("Sub GO fires this while cue %1 is live").arg(label);
 }
 
 bool ShowTreeController::isHitPlaceLive(HitScope scope, quint32 placeId, const QString &songKey) const

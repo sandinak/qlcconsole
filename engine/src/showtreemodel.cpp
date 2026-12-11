@@ -1762,6 +1762,8 @@ void saveXML(QXmlStreamWriter *doc, const Production &production)
                 doc->writeAttribute(QStringLiteral("Folder"), cue.folder);
             if (list.looks && cue.override)
                 doc->writeAttribute(QStringLiteral("Override"), QStringLiteral("1"));
+            if (list.looks && !cue.subGo)
+                doc->writeAttribute(QStringLiteral("SubGo"), QStringLiteral("0"));
             if (list.looks && cue.scope != HitScope::Production)
             {
                 doc->writeAttribute(QStringLiteral("Scope"), cue.scope == HitScope::Global ? QStringLiteral("Global")
@@ -2101,6 +2103,7 @@ bool loadXML(QXmlStreamReader &root, Production &production)
             {
                 cue.folder = a.value(QStringLiteral("Folder")).toString();
                 cue.override = a.value(QStringLiteral("Override")).toString() == QLatin1String("1");
+                cue.subGo = a.value(QStringLiteral("SubGo")).toString() != QLatin1String("0");
                 const QString scope = a.value(QStringLiteral("Scope")).toString();
                 cue.scope = scope == QLatin1String("Global") ? HitScope::Global
                             : scope == QLatin1String("List") ? HitScope::List

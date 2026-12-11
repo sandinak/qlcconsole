@@ -4505,7 +4505,7 @@ void ControlMap_Test::subGoFiresTheCuesHits()
         QVERIFY(m_doc->function(st->lookFunction(h)) != nullptr);
     auto on = [this, st](quint32 h) { return m_doc->function(st->lookFunction(h))->isRunning(); };
     QCOMPARE(st->subGoText(cues.at(0)), QString("Sub GO: fires hit Stab"));
-    QCOMPARE(st->subGoText(cues.at(1)), QString("Sub GO: fires its 2 hits in turn"));
+    QCOMPARE(st->subGoText(cues.at(1)), QString("Sub GO: fires Ooh, Aah in turn"));
     QVERIFY(st->hitSubGoText(stab).startsWith("Sub GO fires this while cue "));
 
     const quint32 kSub = kNote + 6;
@@ -4544,6 +4544,56 @@ void ControlMap_Test::subGoFiresTheCuesHits()
     for (int i = 0; i < 20 && on(two); ++i)
         tick(1);
     QVERIFY2(!on(two), "a hit Sub GO left on outlived its cue");
+    m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
+    tick(3);
+    m_doc->setMode(Doc::Design);
+}
+
+/* The cue's page picks which hits Sub GO takes: the turn skips an
+   unticked one (it never fires), and with none ticked Sub GO refuses and
+   says why. */
+void ControlMap_Test::subGoSkipsHitsNotChosen()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(2, &cues);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 a = st->addHit(ShowTree::HitScope::Cue, cues.at(0), "Ooh");
+    const quint32 b = st->addHit(ShowTree::HitScope::Cue, cues.at(0), "Aah");
+    const quint32 c = st->addHit(ShowTree::HitScope::Cue, cues.at(0), "Yeah");
+    for (quint32 h : { a, b, c })
+        litHit(m_doc, h);
+    auto on = [this, st](quint32 h) { return m_doc->function(st->lookFunction(h))->isRunning(); };
+    QVERIFY(st->setHitsOnSubGo({ b }, false));
+    QCOMPARE(st->subGoText(cues.at(0)), QString("Sub GO: fires Ooh, Yeah in turn"));
+
+    const quint32 kSub = kNote + 6;
+    cm->setBinding({ 0, kNote, ControlMap::cueList(listId), ControlMap::Toggle });
+    cm->setBinding({ 0, kSub, ControlMap::job(ControlMap::SubGoTarget), ControlMap::Toggle });
+    QSignalSpy fired(cm, &ControlMap::fired);
+    QSignalSpy blocked(cm, &ControlMap::blocked);
+    m_doc->setMode(Doc::Operate);
+    send(kNote, 127); send(kNote, 0); tick(3);
+    QCOMPARE(st->runningCue(listId), cues.at(0));
+
+    send(kSub, 127); send(kSub, 0); tick(2);
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh (1 of 2)"));
+    send(kSub, 127); send(kSub, 0); tick(2);
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Yeah (2 of 2)"));
+    QVERIFY(on(a) && on(c));
+    QVERIFY2(!on(b), "Sub GO fired a hit not chosen for it");
+    send(kSub, 127); send(kSub, 0); tick(4);
+    QCOMPARE(fired.last().at(0).toString(), QString("Sub GO: hit Ooh off (1 of 2)"));
+    QVERIFY(!on(b));
+
+    // None chosen: refused, with the reason on the footer.
+    QVERIFY(st->setHitsOnSubGo({ a, c }, false));
+    const int before = blocked.count();
+    send(kSub, 127); send(kSub, 0); tick(2);
+    QCOMPARE(blocked.count(), before + 1);
+    const QString why = blocked.last().at(0).toString();
+    QVERIFY2(why.startsWith("Sub GO: ") && why.contains("no hits chosen for Sub GO"), qPrintable(why));
+    QVERIFY(!on(b));
     m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
     tick(3);
     m_doc->setMode(Doc::Design);

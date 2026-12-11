@@ -91,6 +91,8 @@ private slots:
     void aSongIsOfferedFromACueOfASong();
     void aHitDroppedOnASongLivesInIt();
     void aHitsPageLearnsAndSaysSubGo();
+    void subGoHitTicksOnTheCuePage();
+    void subGoPageShots();
     void controlsHereNamesEachTrigger();
     void theTableListsAKeptTrigger();
     void theWorksColumnNeverShadowsAGo();

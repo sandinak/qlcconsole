@@ -2527,14 +2527,39 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             refreshHitLearn(hit);
         });
         f->addRow(tr("Control"), m_hitLearn);
-        // What Sub GO does at this cue (or with this hit).
-        m_cueSubGo = new QLabel(inner);
-        m_cueSubGo->setObjectName("stCueSubGo");
-        m_cueSubGo->setWordWrap(true);
-        m_cueSubGo->setToolTip(tr("Sub GO (the Run tab's, a board's, a control's) steps a cue's sub-cues; "
-                                  "on a cue with none it fires the hits for that cue, one each press in "
-                                  "turn, while the cue is live."));
-        f->addRow(tr("Sub GO"), m_cueSubGo);
+        /* What Sub GO does at this cue (or with this hit); on a cue with
+           hits and no sub-cues, a tick per hit picks those it takes in turn. */
+        m_cueSubGoRow = new QWidget(inner);
+        m_cueSubGoRow->setObjectName("stCueSubGoRow");
+        {
+            QVBoxLayout *v = new QVBoxLayout(m_cueSubGoRow);
+            v->setContentsMargins(0, 0, 0, 0);
+            m_cueSubGo = new QLabel(m_cueSubGoRow);
+            m_cueSubGo->setObjectName("stCueSubGo");
+            m_cueSubGo->setWordWrap(true);
+            m_cueSubGo->setToolTip(tr("Sub GO (the Run tab's, a board's, a control's) steps a cue's sub-cues; "
+                                      "on a cue with none it fires the ticked hits for that cue, one each "
+                                      "press in turn, while the cue is live."));
+            v->addWidget(m_cueSubGo);
+            m_cueSubGoHits = new QListWidget(m_cueSubGoRow);
+            m_cueSubGoHits->setObjectName("stCueSubGoHits");
+            m_cueSubGoHits->setToolTip(tr("The hits of this cue: Sub GO fires the ticked ones in this order, "
+                                          "one each press, and skips the rest."));
+            m_cueSubGoHits->setSelectionMode(QAbstractItemView::NoSelection);
+            v->addWidget(m_cueSubGoHits);
+            connect(m_cueSubGoHits, &QListWidget::itemChanged, this, [this](QListWidgetItem *item) {
+                if (m_inspectorUpdating || m_cueSubGoFilling || item == nullptr)
+                    return;
+                const quint32 hit = item->data(Qt::UserRole).toUInt();
+                const bool on = item->checkState() == Qt::Checked;
+                /* Queued: the edit rebuilds the page, which refills this list,
+                   and an item must not be deleted inside its own signal. */
+                QMetaObject::invokeMethod(this, [this, hit, on]() {
+                    m_st->setHitsOnSubGo({ hit }, on);
+                }, Qt::QueuedConnection);
+            });
+        }
+        f->addRow(tr("Sub GO"), m_cueSubGoRow);
         // A5: the triggers that work at this cue (hidden when none).
         m_cueControls = makeControlsHereLabel(inner, QStringLiteral("stCueControlsHere"));
         f->addRow(tr("Controls here"), m_cueControls);
@@ -5558,7 +5583,9 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
             const QString subGo = list.looks ? m_st->hitSubGoText(cue.id)
                                   : list.isSubCues() ? QString() : m_st->subGoText(cue.id);
             m_cueSubGo->setText(subGo);
-            setCueRow(m_cueSubGo, !subGo.isEmpty());
+            setCueRow(m_cueSubGoRow, !subGo.isEmpty());
+            fillSubGoHits(!list.looks && !list.isSubCues() && m_st->subCueList(cue.id) == invalidId()
+                          ? m_st->subGoHits(cue.id) : QList<quint32>());
         }
         if (list.looks)
             refreshHitLearn(cue.id);
@@ -5840,13 +5867,36 @@ void ShowTreeView::registerCueTabs()
         for (QWidget *w : ws)
             m_cueRowTab.insert(w, int(t));
     };
-    put({ m_cueNumber, m_cueName, m_cueFadeIn, m_cueFadeOut, m_cueFollowRow, m_cueColour, m_lookFiredBy, m_hitWhen, m_hitLearn, m_cueSubGo, m_cueControls, m_cueReuse, m_hitOverride,
+    put({ m_cueNumber, m_cueName, m_cueFadeIn, m_cueFadeOut, m_cueFollowRow, m_cueColour, m_lookFiredBy, m_hitWhen, m_hitLearn, m_cueSubGoRow, m_cueControls, m_cueReuse, m_hitOverride,
           m_cueLooks->parentWidget(), m_cueLayers->parentWidget(), m_cueBlockingRow }, CueEditTab);
     put({ m_cueMode, m_cueBase, m_cueMix, m_cueIncludes->parentWidget(), m_cueTracked,
           m_cueNext }, CueTrackingTab);
     put({ m_cueAdvanceRow, m_cueSubCues, m_cueTcRow, m_cueTlRow, m_cueNoMib, m_cueSkip,
           m_cueFast, m_cueSpotterResume, m_cueBurstLimit, m_cueSpotters }, CueTimingTab);
     put({ m_cueNote, m_cueNeedsWork, m_cueCallsRow, m_cueFocusCall, m_cueFocusState, m_cueRefine }, CueNotesTab);
+}
+
+void ShowTreeView::fillSubGoHits(const QList<quint32> &hits)
+{
+    if (m_cueSubGoHits == nullptr)
+        return;
+    m_cueSubGoFilling = true;
+    m_cueSubGoHits->clear();
+    for (quint32 h : hits)
+    {
+        const ShowTree::Cue *c = m_st->cue(h);
+        QListWidgetItem *item = new QListWidgetItem(c != nullptr ? c->name : QString(), m_cueSubGoHits);
+        item->setData(Qt::UserRole, h);
+        item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
+        item->setCheckState(m_st->isHitOnSubGo(h) ? Qt::Checked : Qt::Unchecked);
+    }
+    // As tall as its hits (up to five, then it scrolls): never a big empty box.
+    const int rows = qBound(1, int(hits.count()), 5);
+    const int rowH = m_cueSubGoHits->sizeHintForRow(0) > 0 ? m_cueSubGoHits->sizeHintForRow(0)
+                                                            : m_cueSubGoHits->fontMetrics().height() + 4;
+    m_cueSubGoHits->setFixedHeight(rows * rowH + 2 * m_cueSubGoHits->frameWidth() + 2);
+    m_cueSubGoHits->setVisible(!hits.isEmpty());
+    m_cueSubGoFilling = false;
 }
 
 void ShowTreeView::refreshHitLearn(quint32 hitId)

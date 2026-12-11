@@ -1673,6 +1673,13 @@ private:
     /** What Sub GO does here: a cue's page (its sub-cues, or its hits) and
      *  a hit's ("Sub GO fires this while cue 1.2 is live"); hidden when none. */
     QLabel *m_cueSubGo = nullptr;
+    /** The Sub GO row (m_cueSubGo over m_cueSubGoHits), and on a cue with
+     *  hits and no sub-cues a tick per hit: those Sub GO takes in turn
+     *  (ShowTreeController::setHitsOnSubGo, an undo step each). */
+    QWidget *m_cueSubGoRow = nullptr;
+    QListWidget *m_cueSubGoHits = nullptr;
+    bool m_cueSubGoFilling = false;
+    void fillSubGoHits(const QList<quint32> &hits);
 
     /* "Controls here" (docs/design/CONTROL_MAP_PLACES.md A5;
        showtreecontrolshere.cpp): one read-only line on the page of a cue,

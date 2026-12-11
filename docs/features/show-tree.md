@@ -2945,8 +2945,17 @@ called them looks; they open as they were.)
   1.1.2 has no sub-cues and no hits on Sub GO*. Like every hit, it fires in
   **Operate** only; GO to another cue lets go of what Sub GO left on, and
   the emergency stop stops it. The cue's page says what Sub GO does there
-  (*Sub GO: fires hit Vocal*, *…its 3 hits in turn*, *…its sub-cues*), the
-  hit's page *Sub GO fires this while cue 1.1.2 is live*.
+  (*Sub GO: fires hit Vocal*, *Sub GO: fires Ooh, Aah in turn*, *…its
+  sub-cues*), the hit's page *Sub GO fires this while cue 1.1.2 is live*.
+- **Choose which hits Sub GO takes.** On that cue's page, under the
+  **Sub GO** line, each of the cue's hits has a tick: Sub GO fires only
+  the ticked ones, in the order shown, and skips the rest (they still fire
+  from their own buttons and controls). A new hit is ticked, so a cue's
+  hits all take turns until you untick one. Each tick is an edit **Undo**
+  takes back, and it is saved with the show. With none ticked the line
+  reads *Sub GO: no hits chosen, it does nothing here*, and a Sub GO there
+  says *Sub GO: cue 1.1.2 has no hits chosen for Sub GO*. An unticked
+  hit's own page says *Sub GO skips this on cue 1.1.2*.
 - **Give it a control from its page.** A hit's page has **Assign to
   Control…** (it reads **Trigger:** and the control once it has one): the same Learn window
   as the right-click's, for this hit at its own place.
