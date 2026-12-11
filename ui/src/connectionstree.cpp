@@ -6515,6 +6515,9 @@ void ConnectionsTree::removeOutputLeg(quint32 universe, const QString &identity)
     if (m_connPane != nullptr && m_connPane->universe() == universe)
         m_connPane->setUniverse(universe);
     refresh();
+    // Said, as every patch change is (bench R4.6: it was silent).
+    postNote(tr("Output %1 of universe %2 is removed: Undo Patch Change puts it back.")
+                 .arg(index + 1).arg(universe + 1));
 }
 
 void ConnectionsTree::addAnotherOutput(quint32 universe)
