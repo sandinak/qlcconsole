@@ -908,6 +908,41 @@ void TimelineViewer_Test::playbackOutputIsUnchanged()
 
 }
 
+void TimelineViewer_Test::thePictureMovesWhileTheShowPlays()
+{
+    if (!m_canDecode)
+        QSKIP(qPrintable(QStringLiteral("Qt Multimedia can't decode the test clip on this platform: ") + m_whyNot));
+    QVERIFY(makeShowWithClip(QStringLiteral("Picture"), 0) != nullptr);
+    /* A board's jog seeks the stopped show (the viewer shows the frame
+       there); then Play: the picture must go on through the clip's colours
+       (red, green, blue, a second each), not stay on the one shown. */
+    for (Track::PlayMode mode : { Track::PlayBuild, Track::PlayOperate })
+    {
+        m_show->tracks().first()->setPlayMode(mode);
+        const QString what = mode == Track::PlayBuild ? QStringLiteral("Build") : QStringLiteral("Operate");
+        sm()->boardSeek(300);
+        QVERIFY2(waitUntil([&]() { return colourAt(viewer()->frame()) == QLatin1Char('R'); }, 6000),
+                 qPrintable(what + QStringLiteral(": the stopped frame never showed")));
+        sm()->slotStartPlayback();
+        QVERIFY(waitUntil([&]() { return viewer()->following() != nullptr; }, 6000));
+        /* Its frames do not reach the screen (as on the bench: the playhead
+           moved and the picture stood still): the viewer's gate takes none. */
+        QHideEvent hidden;
+        QCoreApplication::sendEvent(viewer(), &hidden);   // (the viewer's own gate: seen = false)
+        QString seen;
+        const bool moved = waitUntil([&]() {
+            const QChar c = colourAt(viewer()->frame());
+            if (seen.isEmpty() || seen.right(1) != QString(c))
+                seen += c;
+            return c == QLatin1Char('B');
+        }, 8000);
+        sm()->slotStopPlayback();
+        QVERIFY2(moved, qPrintable(what + QStringLiteral(": the picture stayed (saw ") + seen + QLatin1Char(')')));
+        waitUntil([&]() { return !m_video->isRunning(); }, 4000);
+        settle();
+    }
+}
+
 void TimelineViewer_Test::playWhileItsClipLoads()
 {
     if (!m_canDecode)

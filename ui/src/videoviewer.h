@@ -23,6 +23,7 @@
 #include <QMediaPlayer>
 #include <QVideoFrame>
 #include <QVideoSink>
+#include <QElapsedTimer>
 #include <QThreadPool>
 #include <QPointer>
 #include <QWidget>
@@ -76,6 +77,16 @@ public:
     void follow(QVideoSink *sink);
     QVideoSink *following() const { return m_followed.data(); }
 
+    /** While following: the clip and the time in it the picture should show
+     *  (set again as the playhead moves). When the followed output's frames
+     *  stop reaching the screen -- none come, or none can be converted --
+     *  for StaleMs, the viewer decodes this time here, as when stopped,
+     *  until they come again. A picture that stands still while the
+     *  playhead moves is worse than a second decode. */
+    void setFallback(const QString &source, qint64 ms);
+    /** Decoding here for want of the followed output's frames */
+    bool fallingBack() const { return m_fallback; }
+
     /** Decode nothing here until the next showFrameAt() or follow(nullptr)
      *  (a show playing, its output not open yet): the own player pauses
      *  where it is, the seek asked for is dropped and none is sent, even
@@ -106,7 +117,7 @@ public:
     /** At most this often a followed output's frame is shown, and a seek
      *  sent while the playhead is dragged (ms). An enum, not a static
      *  member: those bound to a reference fail to link on Windows. */
-    enum { FollowIntervalMs = 66, SeekIntervalMs = 40 };
+    enum { FollowIntervalMs = 66, SeekIntervalMs = 40, StaleMs = 600, StaleCheckMs = 200 };
     /** A time asked for more than CreepToleranceMs and at most CreepMaxMs
      *  after the frame shown (or after where a seek landed) is played on
      *  to at CreepRate (muted), and the player stops there */
@@ -136,6 +147,7 @@ private slots:
     void slotMediaStatus(QMediaPlayer::MediaStatus status);
     void slotError(QMediaPlayer::Error error, const QString &text);
     void slotIssueSeek();
+    void slotStaleCheck();
 
 private:
     void ensurePlayer();
@@ -178,6 +190,12 @@ private:
     qint64 m_ownPos = -1;       //!< the time of the last frame decoded here
 
     QPointer<QVideoSink> m_followed;
+    /** What the followed output does not show: decode it here (setFallback()) */
+    QString m_fbSource;
+    qint64 m_fbMs = -1;
+    bool m_fallback = false;
+    QTimer *m_staleTimer = nullptr;
+    QElapsedTimer m_followShown;    //!< since the last followed picture reached the screen
     std::shared_ptr<FollowGate> m_gate;
     QTimer *m_creepGuard = nullptr;
     QTimer *m_seekGuard = nullptr;
