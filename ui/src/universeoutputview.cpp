@@ -20,6 +20,8 @@
 #include <QHelpEvent>
 #include <QVBoxLayout>
 #include <QPainter>
+#include <QPaintEvent>
+#include <algorithm>
 #include <QToolTip>
 #include <QLabel>
 #include <QTimer>
@@ -39,7 +41,8 @@
 static const int MAX_COLS = 16;
 static const int MIN_COLS = 4;
 static const int CELL_W = 34;
-static const int CELL_H = 34;          // number, a fixture's name, the value
+static const int LABEL_H = 10;         // a strip over each row: the fixtures' names
+static const int CELL_H = 34 + LABEL_H; // the strip, then number, the value
 static const int TOP = 34;          // under the header
 static const int LEFT = 34;         // room for the row's first channel number
 static const int LEGEND_ROW = 16;   // one line of the legend under the grid
@@ -75,6 +78,11 @@ UniverseOutputView::UniverseOutputView(Doc *doc, QWidget *parent)
             m_dragChannel = -1;
         update();
     });
+    // A patch change redraws the groups; the runs are worked out once, then.
+    connect(m_doc, &Doc::fixtureAdded, this, [this]() { invalidateRuns(); });
+    connect(m_doc, &Doc::fixtureRemoved, this, [this]() { invalidateRuns(); });
+    connect(m_doc, &Doc::fixtureChanged, this, [this]() { invalidateRuns(); });
+    connect(m_doc, &Doc::fixturesPatched, this, [this]() { invalidateRuns(); });
     connect(m_doc->inputOutputMap(), &InputOutputMap::universeWritten,
             this, &UniverseOutputView::slotUniverseWritten);
     updateHeader();
@@ -108,6 +116,7 @@ void UniverseOutputView::fitWidth(int width)
     if (cols == m_cols)
         return;
     m_cols = cols;
+    invalidateRuns();
     m_header->setGeometry(6, 4, LEFT + m_cols * CELL_W - 4, 24);
     showHeader(m_headerText);
     resize(sizeHint());
@@ -118,6 +127,8 @@ void UniverseOutputView::fitWidth(int width)
 void UniverseOutputView::setUniverse(quint32 universe)
 {
     m_universe = universe;
+    m_hasSelected = false;
+    invalidateRuns();
     m_values = QByteArray(512, char(0));
     // What it is sending now, not only once it next changes.
     InputOutputMap *io = m_doc->inputOutputMap();
@@ -166,7 +177,10 @@ void UniverseOutputView::updateHeader()
 void UniverseOutputView::showHeader(const QString &text)
 {
     m_headerText = text;
+    const bool wasLit = hoveredRun() >= 0;
     m_hovered = -1;
+    if (wasLit)
+        update();
     const QString shown = m_header->fontMetrics().elidedText(text, Qt::ElideRight,
                                                              m_header->width());
     m_header->setText(shown);
@@ -175,7 +189,8 @@ void UniverseOutputView::showHeader(const QString &text)
 
 QRect UniverseOutputView::cellRect(int channel) const
 {
-    return QRect(LEFT + (channel % m_cols) * CELL_W, TOP + (channel / m_cols) * CELL_H, CELL_W - 2, CELL_H - 2);
+    return QRect(LEFT + (channel % m_cols) * CELL_W, TOP + (channel / m_cols) * CELL_H + LABEL_H,
+                 CELL_W - 2, CELL_H - LABEL_H - 2);
 }
 
 int UniverseOutputView::channelAt(const QPoint &pos) const
@@ -187,24 +202,6 @@ int UniverseOutputView::channelAt(const QPoint &pos) const
         return -1;
     const int ch = r * m_cols + c;
     return (ch >= 0 && ch < 512) ? ch : -1;
-}
-
-/* Whose channel @p ch of @p universe is: the fixture and the channel's name. */
-static Fixture *ownerOf(Doc *doc, quint32 universe, int ch, int *offset)
-{
-    foreach (Fixture *fx, doc->fixtures())
-    {
-        if (!fx->isPatched() || fx->universe() != universe)
-            continue;
-        const int a = int(fx->address());
-        if (ch >= a && ch < a + int(fx->channels()))
-        {
-            if (offset != nullptr)
-                *offset = ch - a;
-            return fx;
-        }
-    }
-    return nullptr;
 }
 
 /* What a channel is, from its definition's group and colour the way the
@@ -384,6 +381,8 @@ static const LegendEntry *legendEntries(int *n)
         { UniverseOutputView::Pan, QT_TRANSLATE_NOOP("UniverseOutputView", "Pan") },
         { UniverseOutputView::Tilt, QT_TRANSLATE_NOOP("UniverseOutputView", "Tilt") },
         { UniverseOutputView::Gobo, QT_TRANSLATE_NOOP("UniverseOutputView", "Other (gobo, mode…)") },
+        { UniverseOutputView::Kind(-1), QT_TRANSLATE_NOOP("UniverseOutputView", "One fixture (outlined)") },
+        { UniverseOutputView::Kind(-2), QT_TRANSLATE_NOOP("UniverseOutputView", "Overlap (two fixtures)") },
     };
     *n = int(sizeof(e) / sizeof(e[0]));
     return e;
@@ -428,7 +427,22 @@ void UniverseOutputView::paintLegend(QPainter &p, int top)
         }
         const QRect sw(x, y + 2, 12, 12);
         const Kind k = e[i].kind;
-        if (k == Pan || k == Tilt || k == Gobo)
+        if (int(k) == -1)
+        {
+            // A fixture's outline round its run of channels.
+            p.fillRect(sw, QColor(34, 36, 42));
+            p.setPen(QPen(QColor(140, 170, 215), 1));
+            p.setBrush(Qt::NoBrush);
+            p.drawRect(sw.adjusted(0, 0, -1, -1));
+        }
+        else if (int(k) == -2)
+        {
+            p.fillRect(sw, QColor(235, 60, 60, 110));
+            p.setPen(QPen(QColor(235, 60, 60), 2));
+            p.setBrush(Qt::NoBrush);
+            p.drawRect(sw.adjusted(1, 1, -1, -1));
+        }
+        else if (k == Pan || k == Tilt || k == Gobo)
         {
             p.fillRect(sw, QColor(44, 48, 58));
             paintMark(p, k == Gobo ? OtherKind : k, sw, 128);
@@ -443,7 +457,7 @@ void UniverseOutputView::paintLegend(QPainter &p, int top)
     }
     // What the shapes and shades mean.
     p.setPen(QColor(120, 124, 134));
-    const QString note = fm.elidedText(tr("Arrows: pan (left-right) and tilt (up-down). The shade is the value."),
+    const QString note = fm.elidedText(tr("Arrows: pan (left-right) and tilt (up-down). The shade is the value. Click a fixture to light its run."),
                                        Qt::ElideRight, widthFor(m_cols) - LEFT - 8);
     p.drawText(QRect(LEFT, y + LEGEND_ROW, widthFor(m_cols) - LEFT - 8, LEGEND_ROW),
                Qt::AlignLeft | Qt::AlignVCenter, note);
@@ -453,9 +467,11 @@ QString UniverseOutputView::describe(int ch) const
 {
     if (ch < 0 || ch >= 512 || m_universe == Universe::invalid())
         return QString();
-    int off = 0;
-    if (Fixture *fx = ownerOf(m_doc, m_universe, ch, &off))
+    const int ri = runAt(ch);
+    Fixture *fx = ri >= 0 ? m_doc->fixture(m_runs.at(ri).fixtureId) : nullptr;
+    if (fx != nullptr)
     {
+        const int off = ch - int(fx->address());
         const int a = int(fx->address()) + 1;
         const int last = qMin(512, a + int(fx->channels()) - 1);
         const QLCChannel *qc = fx->channel(quint32(off));
@@ -466,21 +482,22 @@ QString UniverseOutputView::describe(int ch) const
         // And the mode it is in, as the Simple Desk names it.
         if (fx->fixtureMode() != nullptr && !fx->fixtureMode()->name().isEmpty())
             text += tr(" · mode %1").arg(fx->fixtureMode()->name());
+        // Two fixtures on one address: say whose.
+        if (overlapsAt(ch))
+        {
+            QStringList others;
+            for (int i = 0; i < m_runs.size(); ++i)
+                if (i != ri && m_runs.at(i).first <= ch && ch <= m_runs.at(i).last)
+                    others << m_runs.at(i).name;
+            text += tr(" · OVERLAPS %1").arg(others.join(QStringLiteral(", ")));
+        }
         return text;
     }
     // The free run it sits in: what someone patching is looking for.
-    QVector<bool> used(512, false);
-    foreach (Fixture *fx, m_doc->fixtures())
-    {
-        if (!fx->isPatched() || fx->universe() != m_universe)
-            continue;
-        for (quint32 i = 0; i < fx->channels() && fx->address() + i < 512; ++i)
-            used[int(fx->address() + i)] = true;
-    }
     int from = ch, to = ch;
-    while (from > 0 && !used.at(from - 1))
+    while (from > 0 && m_runOf.at(from - 1) < 0)
         --from;
-    while (to < 511 && !used.at(to + 1))
+    while (to < 511 && m_runOf.at(to + 1) < 0)
         ++to;
     const int n = to - from + 1;
     return tr("%1 · free %2-%3, %4").arg(ch + 1).arg(from + 1).arg(to + 1)
@@ -496,7 +513,10 @@ void UniverseOutputView::hoverChannel(int ch)
         showHeader(m_headerText);           // its own line back
         return;
     }
+    const int before = hoveredRun();
     m_hovered = ch;
+    if (hoveredRun() != before)
+        update();
     const QString text = describe(ch);
     m_header->setText(m_header->fontMetrics().elidedText(text, Qt::ElideRight, m_header->width()));
     m_header->setToolTip(QString());
@@ -547,6 +567,11 @@ void UniverseOutputView::mousePressEvent(QMouseEvent *e)
     {
         m_doc->testChannels()->release(m_universe, quint32(ch));
         return;
+    }
+    if (!m_testMode && e->button() == Qt::LeftButton)
+    {
+        const int ri = ch >= 0 ? runAt(ch) : -1;
+        selectFixture(ri >= 0 ? m_runs.at(ri).fixtureId : quint32(0xffffffff));
     }
     QWidget::mousePressEvent(e);
 }
@@ -614,38 +639,243 @@ bool UniverseOutputView::event(QEvent *e)
     return QWidget::event(e);
 }
 
-void UniverseOutputView::paintEvent(QPaintEvent *)
+/* ---- fixture runs: worked out once per universe / patch change ---- */
+
+static QFont labelFont(const QFont &base)
 {
-    QPainter p(this);
-    p.fillRect(rect(), QColor(24, 26, 31));
+    QFont f = base;
+    f.setPointSizeF(qMax(6.5, f.pointSizeF() - 3.0));
+    return f;
+}
+
+/* What a run's label says in @p width pixels: the name, else the name cut
+   short with "…" (at least three letters), else "#id", else nothing. */
+static QString fitLabel(const QString &name, quint32 id, int width, const QFontMetrics &fm)
+{
+    if (width <= 0)
+        return QString();
+    if (!name.isEmpty() && fm.horizontalAdvance(name) <= width)
+        return name;
+    const QString cut = fm.elidedText(name, Qt::ElideRight, width);
+    if (cut.size() >= 4 && cut.endsWith(QChar(0x2026)))
+        return cut;
+    const QString tag = QStringLiteral("#%1").arg(id);
+    return fm.horizontalAdvance(tag) <= width ? tag : QString();
+}
+
+void UniverseOutputView::invalidateRuns()
+{
+    m_runsDirty = true;
+    update();
+}
+
+void UniverseOutputView::rebuildRuns() const
+{
+    if (!m_runsDirty)
+        return;
+    m_runsDirty = false;
+    m_runs.clear();
+    m_runOf = QVector<int>(512, -1);
+    m_overlap = QVector<quint8>(512, 0);
+    m_kind = QVector<quint8>(512, quint8(Plain));
     if (m_universe == Universe::invalid())
         return;
-
-    // Each fixture's span, shaded in turn so neighbours are told apart.
-    QVector<int> owner(512, -1);
-    QVector<QString> startName(512);
-    QVector<const QLCChannel *> chan(512, nullptr);
-    int nth = 0;
     QList<Fixture *> fixtures;
     foreach (Fixture *fx, m_doc->fixtures())
-        if (fx->isPatched() && fx->universe() == m_universe)
+        if (fx->isPatched() && fx->universe() == m_universe && fx->channels() > 0 && fx->address() < 512)
             fixtures << fx;
-    std::sort(fixtures.begin(), fixtures.end(), [](Fixture *a, Fixture *b) { return a->address() < b->address(); });
+    std::stable_sort(fixtures.begin(), fixtures.end(),
+                     [](Fixture *a, Fixture *b) { return a->address() < b->address(); });
+    const QFontMetrics fm(labelFont(font()));
     foreach (Fixture *fx, fixtures)
     {
-        const int a = int(fx->address());
-        for (int i = 0; i < int(fx->channels()) && a + i < 512; ++i)
+        Run r;
+        r.fixtureId = fx->id();
+        r.name = fx->name();
+        r.first = int(fx->address());
+        r.last = qMin(511, r.first + int(fx->channels()) - 1);
+        const int idx = m_runs.size();
+        for (int ch = r.first; ch <= r.last; ++ch)
         {
-            owner[a + i] = nth;
-            chan[a + i] = fx->channel(quint32(i));
+            if (m_runOf.at(ch) >= 0)
+            {
+                // Two fixtures on this address.
+                m_overlap[ch] = quint8(qMin(255, m_overlap.at(ch) + 1));
+                r.overlaps = true;
+                m_runs[m_runOf.at(ch)].overlaps = true;
+            }
+            m_runOf[ch] = idx;
+            m_kind[ch] = quint8(kindOf(fx->channel(quint32(ch - r.first))));
         }
-        if (a < 512)
-            startName[a] = fx->name();
-        ++nth;
+        // The label has the first row's share of the run to sit in.
+        const int firstCol = r.first % m_cols;
+        const int onRow = qMin(r.last - r.first + 1, m_cols - firstCol);
+        r.label = fitLabel(r.name, r.fixtureId, onRow * CELL_W - 6, fm);
+        m_runs.append(r);
     }
+}
 
-    QFont tiny = font();
-    tiny.setPointSizeF(qMax(6.5, tiny.pointSizeF() - 3.0));
+const QVector<UniverseOutputView::Run> &UniverseOutputView::runs() const
+{
+    rebuildRuns();
+    return m_runs;
+}
+
+int UniverseOutputView::runAt(int channel) const
+{
+    rebuildRuns();
+    return (channel >= 0 && channel < 512) ? m_runOf.at(channel) : -1;
+}
+
+bool UniverseOutputView::overlapsAt(int channel) const
+{
+    rebuildRuns();
+    return channel >= 0 && channel < 512 && m_overlap.at(channel) > 0;
+}
+
+int UniverseOutputView::hoveredRun() const
+{
+    return m_hovered >= 0 ? runAt(m_hovered) : -1;
+}
+
+int UniverseOutputView::selectedRun() const
+{
+    rebuildRuns();
+    if (!m_hasSelected)
+        return -1;
+    for (int i = 0; i < m_runs.size(); ++i)
+        if (m_runs.at(i).fixtureId == m_selectedId)
+            return i;
+    return -1;
+}
+
+void UniverseOutputView::selectFixture(quint32 fixtureId)
+{
+    const bool same = m_hasSelected && m_selectedId == fixtureId;
+    const int before = selectedRun();
+    m_hasSelected = false;
+    for (const Run &r : runs())
+        if (r.fixtureId == fixtureId && !same)
+        {
+            m_hasSelected = true;
+            m_selectedId = fixtureId;
+        }
+    if (selectedRun() != before)
+        update();
+}
+
+bool UniverseOutputView::isHighlighted(int run) const
+{
+    return run >= 0 && (run == hoveredRun() || run == selectedRun());
+}
+
+QRect UniverseOutputView::segmentRect(int run, int row, bool *openLeft, bool *openRight) const
+{
+    rebuildRuns();
+    if (run < 0 || run >= m_runs.size())
+        return QRect();
+    const Run &r = m_runs.at(run);
+    const int rowFirst = r.first / m_cols, rowLast = r.last / m_cols;
+    if (row < rowFirst || row > rowLast)
+        return QRect();
+    const int c0 = (row == rowFirst) ? r.first % m_cols : 0;
+    const int c1 = (row == rowLast) ? r.last % m_cols : m_cols - 1;
+    if (openLeft != nullptr)
+        *openLeft = row > rowFirst;
+    if (openRight != nullptr)
+        *openRight = row < rowLast;
+    return cellRect(row * m_cols + c0).united(cellRect(row * m_cols + c1));
+}
+
+QColor UniverseOutputView::outlineColour(int run) const
+{
+    rebuildRuns();
+    if (run >= 0 && run < m_runs.size() && m_runs.at(run).overlaps)
+        return QColor(235, 60, 60);
+    return (run % 2) ? QColor(225, 185, 120) : QColor(140, 170, 215);
+}
+
+/* The grid sits on a dark canvas in both themes; what follows the app is the
+   lit run's colour (the palette's highlight, brightened to stay visible). */
+static QColor litColour(const QPalette &pal)
+{
+    QColor c = pal.color(QPalette::Highlight);
+    if (c.lightness() < 170)
+        c.setHsl(c.hslHue(), qMax(120, c.hslSaturation()), 170);
+    return c;
+}
+
+/* Under the blocks: each fixture's tint (alternating, so neighbours are told
+   apart); over them: the outline, an open-ended bracket where a run wraps, the
+   lit run's veil, and its name in the strip above. */
+void UniverseOutputView::paintRuns(QPainter &p, const QRect &clip, bool outlines) const
+{
+    rebuildRuns();
+    if (m_runs.isEmpty())
+        return;
+    const int rowLo = qMax(0, (clip.top() - TOP) / CELL_H);
+    const int rowHi = qMin(rows() - 1, (clip.bottom() - TOP) / CELL_H);
+    const QFont lf = labelFont(font());
+    const QFontMetrics fm(lf);
+    const QColor lit = litColour(palette());
+    if (outlines)
+        p.setFont(lf);
+    for (int i = 0; i < m_runs.size(); ++i)
+    {
+        const Run &r = m_runs.at(i);
+        const int r0 = qMax(rowLo, r.first / m_cols), r1 = qMin(rowHi, r.last / m_cols);
+        if (r0 > r1)
+            continue;
+        const bool on = isHighlighted(i);
+        QColor edge = outlineColour(i);
+        QColor tint = edge;
+        tint.setAlpha(r.overlaps ? 70 : 38);
+        for (int row = r0; row <= r1; ++row)
+        {
+            bool openL = false, openR = false;
+            const QRect seg = segmentRect(i, row, &openL, &openR);
+            const QRect outer = seg.adjusted(-1, -1, 1, 1);
+            if (!outlines)
+            {
+                // The tint takes the name's strip too, so a tab reads as part of the run.
+                p.fillRect(outer.adjusted(0, -LABEL_H + 1, 0, 0), tint);
+                continue;
+            }
+            const int w = on ? 2 : 1;
+            const QColor line = on ? lit : edge;
+            if (on)
+                p.fillRect(seg, QColor(lit.red(), lit.green(), lit.blue(), 40));
+            p.fillRect(QRect(outer.left(), outer.top(), outer.width(), w), line);
+            p.fillRect(QRect(outer.left(), outer.bottom() - w + 1, outer.width(), w), line);
+            if (!openL)
+                p.fillRect(QRect(outer.left(), outer.top(), w, outer.height()), line);
+            if (!openR)
+                p.fillRect(QRect(outer.right() - w + 1, outer.top(), w, outer.height()), line);
+            // The name: the run's own at its start, repeated where it wraps.
+            QString label = (row == r.first / m_cols) ? r.label
+                                                      : fitLabel(r.name, r.fixtureId, seg.width() - 4, fm);
+            if (label.isEmpty() && on)
+                label = fitLabel(r.name, r.fixtureId, seg.width() - 4, fm);
+            if (!label.isEmpty())
+            {
+                p.setPen(on ? lit : edge.lighter(120));
+                p.drawText(QRect(seg.left() + 1, seg.top() - LABEL_H, seg.width() - 2, LABEL_H),
+                           Qt::AlignLeft | Qt::AlignVCenter, label);
+            }
+        }
+    }
+}
+
+void UniverseOutputView::paintEvent(QPaintEvent *ev)
+{
+    QPainter p(this);
+    p.fillRect(ev->rect(), QColor(24, 26, 31));
+    if (m_universe == Universe::invalid())
+        return;
+    rebuildRuns();
+    const QRect clip = ev->rect();
+
+    QFont tiny = labelFont(font());
     QFont val = font();
     val.setPointSizeF(qMax(7.5, val.pointSizeF() - 1.5));
     val.setBold(true);
@@ -654,15 +884,23 @@ void UniverseOutputView::paintEvent(QPaintEvent *)
     p.setFont(tiny);
     p.setPen(QColor(120, 124, 134));
     for (int r = 0; r < rows(); ++r)
-        p.drawText(QRect(0, TOP + r * CELL_H, LEFT - 4, CELL_H), Qt::AlignRight | Qt::AlignVCenter,
-                   QString::number(rowStart(r)));
+    {
+        const QRect lab(0, TOP + r * CELL_H + LABEL_H, LEFT - 4, CELL_H - LABEL_H);
+        if (lab.intersects(clip))
+            p.drawText(lab, Qt::AlignRight | Qt::AlignVCenter, QString::number(rowStart(r)));
+    }
 
-    for (int ch = 0; ch < 512; ++ch)
+    paintRuns(p, clip, false);
+    const int first = qMax(0, (clip.top() - TOP) / CELL_H * m_cols);
+    const int lastCh = qMin(511, ((clip.bottom() - TOP) / CELL_H + 1) * m_cols - 1);
+    for (int ch = first; ch <= lastCh; ++ch)
     {
         const QRect cell = cellRect(ch);
-        const int o = owner.at(ch);
+        if (!cell.intersects(clip))
+            continue;
+        const int o = m_runOf.at(ch);
         const int v = uchar(ch < m_values.size() ? m_values.at(ch) : char(0));
-        const Kind kind = (o < 0) ? Plain : kindOf(chan.at(ch));
+        const Kind kind = (o < 0) ? Plain : Kind(m_kind.at(ch));
         QColor bg = (o < 0) ? QColor(34, 36, 42) : fillFor(kind, v);
         if (o >= 0 && kind == Plain)
             bg = (o % 2) ? QColor(40, 54, 74) : QColor(52, 46, 70);
@@ -682,11 +920,6 @@ void UniverseOutputView::paintEvent(QPaintEvent *)
             p.setBrush(Qt::NoBrush);
             p.drawRect(cell.adjusted(1, 1, -1, -1));
         }
-        // A fixture's first channel: a mark (its name is on the hover, not in the block).
-        if (!startName.at(ch).isEmpty())
-        {
-            p.fillRect(QRect(cell.left(), cell.top(), 2, cell.height()), QColor(255, 190, 60));
-        }
         p.setFont(tiny);
         p.setPen(o >= 0 && bg.lightness() > 150 ? QColor(40, 44, 52) : QColor(130, 134, 146));
         p.drawText(cell.adjusted(2, 0, 0, 0), Qt::AlignLeft | Qt::AlignTop, QString::number(ch + 1));
@@ -695,7 +928,16 @@ void UniverseOutputView::paintEvent(QPaintEvent *)
         const bool bright = o >= 0 && bg.lightness() > 150;
         p.setPen(bright ? QColor(20, 22, 27) : (v > 0 ? QColor(235, 238, 244) : QColor(110, 114, 124)));
         p.drawText(cell.adjusted(0, 0, -2, 0), Qt::AlignRight | Qt::AlignBottom, QString::number(v));
+        if (m_overlap.at(ch) > 0)
+        {
+            // Two fixtures on this address: red over the block.
+            p.fillRect(cell, QColor(235, 60, 60, 110));
+            p.setPen(QPen(QColor(235, 60, 60), 2));
+            p.setBrush(Qt::NoBrush);
+            p.drawRect(cell.adjusted(1, 1, -1, -1));
+        }
     }
+    paintRuns(p, clip, true);
     // What the colours mean, under the grid.
     paintLegend(p, TOP + rows() * CELL_H + 6);
 }

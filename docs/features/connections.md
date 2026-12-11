@@ -189,10 +189,29 @@ is a grey ramp; a **pan** channel draws a left-right arrow that moves along
 the block with its value, a **tilt** channel an up-down arrow that moves up
 with it; gobo, colour wheel, shutter, speed, prism, beam and effect channels
 each have a small mark that brightens with the value. A channel nothing is
-patched to stays plain. Fixture names are not written in the blocks: point at
-one and the line above (and the tooltip) names its fixture, mode and channel,
-as the Simple Desk does. A small legend under the grid says what the colours
-and marks are. They are the
+patched to stays plain, with no outline. Point at a block and the line above
+(and the tooltip) names its fixture, mode and channel, as the Simple Desk
+does. A small legend under the grid says what the colours and marks are.
+
+**Which channels are one fixture.** Each fixture's channels are drawn as one
+group, so a long row is not a wall of blocks:
+
+- An **outline** runs round the fixture's channels. Where they wrap onto the
+  next row the outline is an open bracket: no side at the wrap, so the two
+  pieces read as one.
+- Neighbouring fixtures alternate between two outline colours and a faint
+  tint, so two fixtures side by side are never one.
+- The fixture's **name** is written in the strip above its first block when it
+  fits; a narrow fixture shows its name cut short, or only its id (#12), and a
+  wrapped one repeats its name on the next row. The line above the grid and
+  the tooltip always have the whole name.
+- **Two fixtures on one address** (an overlap) are drawn in **red**: the
+  blocks that are shared are red-washed and boxed, the outlines are red, and
+  the line above says "OVERLAPS" and whose. Move one of the two in the
+  patch.
+- **Point at any channel** of a fixture and the whole fixture lights up in the
+  theme's highlight colour. **Click** a channel (when Test is off) to keep it
+  lit; click it again, or an empty channel, to let it go. They are the
 universe's editor: no window opens on top of them. A double-click edits in
 place what is under it — a patch cell, or the universe's name (to rename
 it).

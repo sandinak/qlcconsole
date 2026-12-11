@@ -60,7 +60,9 @@ The first public release since 0.4.3: it carries 0.4.4 through 0.4.13
   Desk opens when you want it: **Window ▸ Simple Desk**. See
   [Views](getting-started.md#views).
 - **Connections' DMX map** shows what each block is, with a legend and
-  hover, and **Test** brings channels up by hand. See
+  hover, outlines each fixture's channels (name on the run, overlaps in red,
+  the whole fixture lit when you point at it), and **Test** brings channels up
+  by hand. See
   [Connections and patch](connections.md).
 - **The patch list** shows one universe and prints; right-click a universe
   in Connections for its Patch List. A multi-universe address reads
