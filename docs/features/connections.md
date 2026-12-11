@@ -88,9 +88,18 @@ net:subnet:universe, "0:1:3"; the sACN universe), **Mode** (the
 transmit mode, or a MIDI output's mode), **Input** (with its Art-Net
 universe or MIDI channel), **Profile**, **Feedback** (with its address) and
 **PT** (passthrough). Right-click the list's header, or use **Columns**, to
-show or hide each of the others; the choice is remembered. Mode, Input and
-PT are on to begin with; IP and U are off, as Output already reads them —
-turn them on to type a node's address or universe straight into the list.
+show or hide each of the others; the choice is remembered. **P**, **Mode**, **Input** and **PT** are on to begin with; **IP** and **U** are
+off (Output already reads them: turn them on to type into them). **P** is the
+protocol as one letter (A Art-Net, S sACN, W WLED, M MIDI, D DMX USB, O OSC;
+hover a letter for the name; click it to change the protocol) and **Mode** is
+one letter too (S Standard, F Full, P Partial; hover for the name). A
+universe sent two ways has a row for each output, and each output row's own
+**P**, **IP**, **U** and **Mode** are fields: click the selected row's cell and
+type (a node's IP, a universe on it); Enter or leaving the cell makes it, Esc
+cancels. A clash with another universe's node port is a warning on both
+universes, not a refusal, so two universes patched backwards are swapped in
+two edits; an output that exists twice is edited from either copy (the copy
+goes in the same step), and Remove This Output always works.
 
 A WLED output reads **WLED** and the lantern's hardware (MAC) address once
 it is known — from its fixture, or from the lantern itself on the network —

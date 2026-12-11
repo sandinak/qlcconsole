@@ -171,7 +171,8 @@ static QString broadcastText(const QString &lineName, const QString &network = Q
 #define COL_PROFILE  8
 #define COL_FEEDBACK 9
 #define COL_PT       10
-#define COL_COUNT    11
+#define COL_PROTO    11   // appended: moved beside Output (applyUniverseColumns)
+#define COL_COUNT   12
 
 #define SETTINGS_UNIVERSE_COLUMNS "connections/universeColumns"
 
@@ -305,14 +306,15 @@ public:
         if (editor->property("startValue").toString() == value)
             return;                         // left as it was
         const quint32 universe = index.sibling(index.row(), COL_NAME).data(ROLE_UNIVERSE).toUInt();
+        const QString legId = index.sibling(index.row(), COL_NAME).data(ROLE_LEGID).toString();
         const int column = index.column();
         QPointer<ConnectionsTree> ct(m_ct);
         /* After the editor has gone: the change rebuilds the list. */
-        QTimer::singleShot(0, m_ct, [ct, universe, column, value]() {
+        QTimer::singleShot(0, m_ct, [ct, universe, column, value, legId]() {
             if (ct == nullptr)
                 return;
             QString error;
-            if (ct->commitCell(universe, column, value, &error) == false && error.isEmpty() == false)
+            if (ct->commitCell(universe, column, value, &error, legId) == false && error.isEmpty() == false)
                 QMessageBox::warning(ct, ConnectionsTree::tr("Universe %1").arg(universe + 1), error);
         });
     }
@@ -539,7 +541,7 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
     m_tree->setHeaderLabels(QStringList()
                             << tr("Device") << tr("Detail") << tr("Carries")
                             << tr("Output") << tr("IP") << tr("U") << tr("Mode")
-                            << tr("Input") << tr("Profile") << tr("Feedback") << tr("PT"));
+                            << tr("Input") << tr("Profile") << tr("Feedback") << tr("PT") << tr("P"));
     {
         const char *tips[COL_COUNT - COL_OUTPUT] = {
             QT_TR_NOOP("Output: the protocol and interface this universe goes out on, and "
@@ -555,6 +557,8 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
             QT_TR_NOOP("The input profile on that input"),
             QT_TR_NOOP("Feedback: where values are sent back to, with its address"),
             QT_TR_NOOP("Passthrough: input forwarded straight to the output"),
+            QT_TR_NOOP("Protocol, one letter: A Art-Net, S sACN, W WLED, M MIDI, D DMX USB, "
+                       "O OSC. Click to change it; hover a letter for the name"),
         };
         for (int c = COL_OUTPUT; c < COL_COUNT; c++)
             m_tree->headerItem()->setToolTip(c, tr(tips[c - COL_OUTPUT]));
@@ -599,7 +603,7 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
        quickly ("I really miss the ability to edit fields in a grid"): a
        click on a selected row's cell edits it, through the same form as the
        pane beside the list. */
-    foreach (int c, QList<int>() << COL_OUTPUT << COL_IP << COL_U << COL_MODE
+    foreach (int c, QList<int>() << COL_OUTPUT << COL_PROTO << COL_IP << COL_U << COL_MODE
                                  << COL_INPUT << COL_PROFILE << COL_PT)
         m_tree->setItemDelegateForColumn(c, new PatchCellDelegate(this, m_tree));
     applyUniverseColumns();
@@ -631,6 +635,25 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
        address grid to the right and the settings in the middle"). */
     m_connPane = ConnectionEditor::createPane(m_doc, this);
     connect(m_connPane, &ConnectionEditor::changed, this, &ConnectionsTree::refresh);
+    connect(m_connPane, &ConnectionEditor::footerNote, this, &ConnectionsTree::postNote);
+    connect(m_connPane, &ConnectionEditor::showOutputRequested, this,
+            [this](quint32 universe, const QString &legId) {
+        InputOutputMap *iom = m_doc->inputOutputMap();
+        ConnectionEditor::LegPick pick = ConnectionEditor::PickAuto;
+        int index = -1;
+        if (iom == nullptr || ConnectionEditor::findLeg(iom->universe(universe), legId, &pick, &index) == false)
+            return;
+        m_connPane->setLeg(universe, pick, index);
+        m_paneStack->setCurrentWidget(m_connPane);
+        const QList<QTreeWidgetItem *> all = m_tree->findItems(QString(), Qt::MatchContains | Qt::MatchRecursive);
+        for (QTreeWidgetItem *it : all)
+            if (it->data(COL_NAME, ROLE_LEGID).toString() == legId)
+            {
+                const QSignalBlocker b(m_tree);
+                m_tree->setCurrentItem(it);
+                break;
+            }
+    });
     /* A WLED set up (or not) after its patch: the universe's Output says so. */
     if (WledConfigCheck *check = WledConfigCheck::instance())
         connect(check, &WledConfigCheck::writeChanged, this, [this]() {
@@ -5262,6 +5285,12 @@ void ConnectionsTree::slotItemChanged(QTreeWidgetItem *item, int column)
     if (m_rebuilding || item == NULL || column != COL_NAME)
         return;
     const int ekind = item->data(COL_NAME, ROLE_KIND).toInt();
+    if (ekind == KIND_OUTPUT_LEG)
+    {
+        /* "Output 2" is not a name to type over. */
+        QTimer::singleShot(0, this, [this]() { refresh(); });
+        return;
+    }
     if (ekind != KIND_DEVICE && ekind != KIND_LINE && ekind != KIND_UNIVERSE
             && ekind != KIND_PENDING_UNIVERSE && ekind != KIND_UNPATCHED_UNIVERSE)
         return;
@@ -5934,7 +5963,8 @@ QStringList ConnectionsTree::universeColumnKeys()
     return QStringList() << QStringLiteral("output") << QStringLiteral("ip")
                          << QStringLiteral("u") << QStringLiteral("mode")
                          << QStringLiteral("input") << QStringLiteral("profile")
-                         << QStringLiteral("feedback") << QStringLiteral("pt");
+                         << QStringLiteral("feedback") << QStringLiteral("pt")
+                         << QStringLiteral("proto");
 }
 
 QStringList ConnectionsTree::shownUniverseColumns() const
@@ -5946,7 +5976,8 @@ QStringList ConnectionsTree::shownUniverseColumns() const
     if (v.isValid() == false)
         /* IP and U are in Output itself ("ArtNet 172.18.2.62 U1"): off until
            asked for (Columns), where they are fields to type into. */
-        return QStringList() << QStringLiteral("output") << QStringLiteral("mode")
+        return QStringList() << QStringLiteral("output") << QStringLiteral("proto")
+                             << QStringLiteral("mode")
                              << QStringLiteral("input") << QStringLiteral("pt");
     return v.toStringList();
 }
@@ -5982,9 +6013,17 @@ void ConnectionsTree::applyUniverseColumns()
     }
     m_tree->setColumnHidden(COL_DETAIL, byUniverse);
     QHeaderView *header = m_tree->header();
+    /* In the wiring the hidden P rests at the end, before Output goes home. */
+    if (byUniverse == false && header->visualIndex(COL_PROTO) != COL_COUNT - 1)
+        header->moveSection(header->visualIndex(COL_PROTO), COL_COUNT - 1);
     const int at = byUniverse ? COL_DETAIL : COL_OUTPUT;
     if (header->visualIndex(COL_OUTPUT) != at)
         header->moveSection(header->visualIndex(COL_OUTPUT), at);
+    /* The protocol's letter sits just after the output, then IP, U, Mode. */
+    if (byUniverse && header->visualIndex(COL_PROTO) != header->visualIndex(COL_OUTPUT) + 1)
+        header->moveSection(header->visualIndex(COL_PROTO),
+                            header->visualIndex(COL_PROTO) < header->visualIndex(COL_OUTPUT)
+                                ? header->visualIndex(COL_OUTPUT) : header->visualIndex(COL_OUTPUT) + 1);
     /* The spare width: Carries' in the wiring (its last column); By
        universe, Output's -- the one cell that says where a universe goes,
        elided in the middle when even that is short (PatchCellDelegate), so
@@ -6140,7 +6179,12 @@ void ConnectionsTree::removeOutputLeg(quint32 universe, const QString &identity)
         return;
     if (m_connPane != nullptr && m_paneStack != nullptr && m_paneStack->currentWidget() == m_connPane
             && m_connPane->universe() == universe && m_connPane->commitPending() == false)
-        return;
+    {
+        /* The pane's edit was refused (a clash with the very output being
+           removed, say): the Remove wins, the unsaved edit is let go, said. */
+        m_connPane->discardPending();
+        postNote(tr("The edit in the pane was not saved: the output is removed instead."));
+    }
     /* Found again by what it is, after the pane's edit and whatever the
        kept-patch retry did while the menu was open: never another output
        that has come to sit at the old place in the list. */
@@ -6329,6 +6373,41 @@ QList<ConnectionsTree::OutputLegCells> ConnectionsTree::outputLegCells(Universe 
     bool anyUnicast = false;
     foreach (const OutputLegCells &l, legs)
         anyUnicast = anyUnicast || l.unicast;
+    /* Another universe sending the same universe to the same node: said on
+       both, never refused (a swap is two edits); the one that is edited
+       last clears it. */
+    if (InputOutputMap *iomap = m_doc->inputOutputMap())
+        for (int n = 0; n < legs.count(); n++)
+        {
+            if (legs.at(n).unicast == false || legs.at(n).pick == ConnectionEditor::PickRecord)
+                continue;
+            OutputPatch *mine = u->outputPatch(legs.at(n).index);
+            if (mine == NULL)
+                continue;
+            const QMap<QString, QVariant> mp = mine->getPluginParameters();
+            const QString ip = mp.value(QStringLiteral("outputIP")).toString();
+            const quint32 pa = mp.value(QStringLiteral("outputUni"), u->id()).toUInt();
+            for (quint32 v = 0; v < iomap->universesCount(); v++)
+            {
+                Universe *ou = v == u->id() ? NULL : iomap->universe(v);
+                for (int k = 0; ou != NULL && k < ou->outputPatchesCount(); k++)
+                {
+                    OutputPatch *op = ou->outputPatch(k);
+                    if (op == NULL || op->pluginName() != mine->pluginName())
+                        continue;
+                    const QMap<QString, QVariant> pp = op->getPluginParameters();
+                    if (pp.value(QStringLiteral("outputIP")).toString() == ip
+                            && pp.value(QStringLiteral("outputUni"), v).toUInt() == pa)
+                    {
+                        legs[n].warnings << tr("Universe %1 also sends to %2 %3: the node gets both. "
+                                               "Change one of them (swapping two universes takes "
+                                               "two edits; this clears after the second).")
+                                                .arg(v + 1).arg(ip, portAddressText(pa));
+                        break;
+                    }
+                }
+            }
+        }
     for (int n = 0; n < legs.count(); n++)
     {
         for (int m = 0; m < n; m++)
@@ -6365,6 +6444,32 @@ QList<ConnectionsTree::OutputLegCells> ConnectionsTree::outputLegCells(Universe 
         }
     }
     return legs;
+}
+
+/** A protocol as one letter (A Art-Net, S sACN, W WLED, M MIDI, D DMX USB,
+    O OSC; any other its first letter), the full name for the tooltip. */
+static QString protocolLetter(const QString &plugin)
+{
+    const QString n = plugin.toLower();
+    if (n.contains(QLatin1String("artnet")) || n.contains(QLatin1String("art-net")))
+        return QStringLiteral("A");
+    if (n.contains(QLatin1String("e1.31")) || n.contains(QLatin1String("sacn")))
+        return QStringLiteral("S");
+    if (n.contains(QLatin1String("wled")))
+        return QStringLiteral("W");
+    if (n.contains(QLatin1String("midi")))
+        return QStringLiteral("M");
+    if (n.contains(QLatin1String("dmx usb")) || n.contains(QLatin1String("dmxusb")))
+        return QStringLiteral("D");
+    if (n.contains(QLatin1String("osc")))
+        return QStringLiteral("O");
+    return plugin.isEmpty() ? QString() : plugin.left(1).toUpper();
+}
+
+/** A transmit mode as one letter (Standard S, Full F, Partial P). */
+static QString modeLetter(const QString &mode)
+{
+    return mode.isEmpty() ? QString() : mode.left(1).toUpper();
 }
 
 void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) const
@@ -6405,7 +6510,10 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
         markWarning(item, l.warnings);
         item->setText(COL_IP, l.ip);
         item->setText(COL_U, l.uni);
-        item->setText(COL_MODE, l.mode);
+        item->setText(COL_MODE, modeLetter(l.mode));
+        item->setToolTip(COL_MODE, l.mode);
+        item->setText(COL_PROTO, protocolLetter(l.plugin));
+        item->setToolTip(COL_PROTO, displayPluginName(l.plugin));
     }
     else
     {
@@ -6422,6 +6530,9 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
             child->setData(COL_NAME, ROLE_LEGINDEX, l.index);
             child->setData(COL_NAME, ROLE_LEGID, l.id);
             child->setToolTip(COL_MODE, l.mode);
+            child->setText(COL_PROTO, protocolLetter(l.plugin));
+            child->setToolTip(COL_PROTO, displayPluginName(l.plugin));
+            child->setFlags(child->flags() | Qt::ItemIsEditable);
             child->setData(COL_NAME, ROLE_PLUGIN, l.plugin);
             child->setText(COL_OUTPUT, l.out);
             child->setToolTip(COL_OUTPUT, l.tip.isEmpty() ? l.out : l.tip);
@@ -6429,7 +6540,7 @@ void ConnectionsTree::setUniverseColumns(QTreeWidgetItem *item, Universe *u) con
             child->setText(COL_IP, l.ip);
             // Beside another output, an Art-Net one's own number is said.
             child->setText(COL_U, l.uni.isEmpty() ? l.uniDefault : l.uni);
-            child->setText(COL_MODE, l.mode);
+            child->setText(COL_MODE, modeLetter(l.mode));
             markUnreachable(child, l.trouble);
             markWarning(child, l.warnings);
             foreach (const QString &t, l.trouble)
@@ -6661,6 +6772,29 @@ bool ConnectionsTree::isGridCell(const QModelIndex &index) const
         return false;
     const QModelIndex name = index.sibling(index.row(), COL_NAME);
     const int kind = name.data(ROLE_KIND).toInt();
+    if (kind == KIND_OUTPUT_LEG)
+    {
+        /* One of a universe's outputs: its protocol, IP, universe on the
+           node and mode are fields of its own. */
+        const QString pname = name.data(ROLE_PLUGIN).toString();
+        QLCIOPlugin *pl = nullptr;
+        foreach (QLCIOPlugin *c, m_doc->ioPluginCache()->plugins())
+            if (c->name() == pname)
+                pl = c;
+        const ConnectionEditor::Kind lk = ConnectionEditor::kindOf(pl);
+        switch (index.column())
+        {
+            case COL_OUTPUT: case COL_PROTO:
+                return true;
+            case COL_IP: case COL_U:
+                return lk == ConnectionEditor::KindTargets || lk == ConnectionEditor::KindSacn;
+            case COL_MODE:
+                return lk == ConnectionEditor::KindTargets || lk == ConnectionEditor::KindSacn
+                       || lk == ConnectionEditor::KindMidi;
+            default:
+                return false;
+        }
+    }
     if (kind != KIND_UNIVERSE && kind != KIND_UNPATCHED_UNIVERSE)
         return false;
     const quint32 universe = name.data(ROLE_UNIVERSE).toUInt();
@@ -6678,12 +6812,13 @@ bool ConnectionsTree::isGridCell(const QModelIndex &index) const
     const bool manyOutputs = index.sibling(index.row(), COL_NAME).model() != nullptr
                              && m_tree->itemFromIndex(name) != nullptr
                              && m_tree->itemFromIndex(name)->childCount() > 0;
-    if (manyOutputs && (index.column() == COL_OUTPUT || index.column() == COL_IP
+    if (manyOutputs && (index.column() == COL_OUTPUT || index.column() == COL_PROTO
+                        || index.column() == COL_IP
                         || index.column() == COL_U || index.column() == COL_MODE))
         return false;
     switch (index.column())
     {
-        case COL_OUTPUT: case COL_INPUT: case COL_PT:
+        case COL_OUTPUT: case COL_PROTO: case COL_INPUT: case COL_PT:
             return true;
         case COL_IP: case COL_U:
             return k == ConnectionEditor::KindTargets || k == ConnectionEditor::KindSacn;
@@ -6704,6 +6839,15 @@ QWidget *ConnectionsTree::createCellEditor(QWidget *parent, const QModelIndex &i
     /* The lists are the form's own, so a cell offers exactly what the pane
        does. */
     ConnectionEditor form(m_doc, universe, QString(), 0, nullptr);
+    {
+        /* An output row: the form on that output. */
+        const QString legId = index.sibling(index.row(), COL_NAME).data(ROLE_LEGID).toString();
+        ConnectionEditor::LegPick pick = ConnectionEditor::PickAuto;
+        int at = -1;
+        if (legId.isEmpty() == false
+                && ConnectionEditor::findLeg(m_doc->inputOutputMap()->universe(universe), legId, &pick, &at))
+            form.setLeg(universe, pick, at);
+    }
     auto copyList = [parent](QComboBox *from, const QString &current) {
         QComboBox *combo = new QComboBox(parent);
         for (int i = 0; i < from->count(); i++)
@@ -6716,6 +6860,7 @@ QWidget *ConnectionsTree::createCellEditor(QWidget *parent, const QModelIndex &i
     switch (index.column())
     {
         case COL_OUTPUT:
+        case COL_PROTO:
             return copyList(form.m_protocolCombo, form.pickedPluginName());
         case COL_MODE:
         {
@@ -6775,8 +6920,11 @@ QWidget *ConnectionsTree::createCellEditor(QWidget *parent, const QModelIndex &i
     }
 }
 
-bool ConnectionsTree::commitCell(quint32 universe, int column, const QString &value, QString *error)
+bool ConnectionsTree::commitCell(quint32 universe, int column, const QString &value, QString *error,
+                                 const QString &legId)
 {
+    if (column == COL_PROTO)
+        column = COL_OUTPUT;
     InputOutputMap *iom = m_doc->inputOutputMap();
     Universe *u = iom != nullptr ? iom->universe(universe) : nullptr;
     if (u == nullptr)
@@ -6794,6 +6942,18 @@ bool ConnectionsTree::commitCell(quint32 universe, int column, const QString &va
         }
     }
     ConnectionEditor form(m_doc, universe, plugin, line, nullptr);
+    if (legId.isEmpty() == false)
+    {
+        ConnectionEditor::LegPick pick = ConnectionEditor::PickAuto;
+        int at = -1;
+        if (ConnectionEditor::findLeg(u, legId, &pick, &at) == false)
+        {
+            if (error != nullptr)
+                *error = tr("That output changed: nothing was done.");
+            return false;
+        }
+        form.setLeg(universe, pick, at);
+    }
     const ConnectionEditor::Kind kind = ConnectionEditor::kindOf(form.pickedPlugin());
     switch (column)
     {

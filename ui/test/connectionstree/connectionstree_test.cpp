@@ -134,6 +134,7 @@
 #define COL_PROFILE  8
 #define COL_FEEDBACK 9
 #define COL_PT       10
+#define COL_PROTO    11
 
 #define TESTPLUGINDIR "../../../engine/test/iopluginstub"
 
@@ -4528,6 +4529,156 @@ void ConnectionsTree_Test::duplicateOutputWarnsWithOneClickFix()
     QVERIFY2(r->toolTip(COL_OUTPUT).contains("The same as") == false, qPrintable(r->toolTip(COL_OUTPUT)));
 }
 
+/* 060: a universe with the same output twice (a show that came in so) could
+   not be edited: each copy's edit clashed with the other. The edit goes
+   through and the copy goes in the same undo step, from either copy. */
+void ConnectionsTree_Test::editingACopyOfADuplicatedOutputKeepsOne()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "127.0.0.1" << "192.168.20.157" << "172.18.2.126";
+    auto reset = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const quint32 U3 = 2;
+    Universe *u = iom->universe(U3);
+    for (int which = 0; which < 2; which++)
+    {
+        evoms(true);
+        while (u->outputPatchesCount() > 0)
+            iom->setOutputPatch(U3, QString(), QString(), 0, false, 0);
+        iom->loadPatch(U3, showVlanLeg());
+        iom->loadPatch(U3, showVlanLeg());
+        QVERIFY2(u->outputPatchesCount() == 2, qPrintable(legDump(u)));
+
+        ConnectionsTree tree(m_doc);
+        showUniverseList(tree);
+        tree.m_refreshTimer->stop();
+        tree.refresh();
+        QApplication::processEvents();
+        ConnectionEditor *pane = tree.m_connPane;
+        pane->setLeg(U3, ConnectionEditor::PickLive, which);
+        pane->m_targetIP->setText("172.18.2.99");
+        pane->updateInterface();
+        QVERIFY2(pane->commitPending(), qPrintable(pane->m_paneNote->text()));
+        QApplication::processEvents();
+        QVERIFY2(u->outputPatchesCount() == 1, qPrintable(legDump(u)));
+        QCOMPARE(u->outputPatch(0)->getPluginParameters().value("outputIP").toString(), QString("172.18.2.99"));
+    }
+}
+
+/* 060: a refused edit in the pane no longer blocks Remove This Output, and
+   the refusal's note carries a button to the output it names. */
+void ConnectionsTree_Test::removeWinsOverARefusedEditInThePane()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "127.0.0.1" << "192.168.20.157" << "172.18.2.126";
+    auto reset = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const quint32 U3 = 2;
+    Universe *u = iom->universe(U3);
+    evoms(true);
+    iom->loadPatch(U3, showVlanLeg());          // 0: unicast, show VLAN
+    iom->loadPatch(U3, wifiBroadcastLeg());     // 1: wifi
+    QVERIFY2(u->outputPatchesCount() == 2, qPrintable(legDump(u)));
+
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    tree.refresh();
+    QApplication::processEvents();
+    ConnectionEditor *pane = tree.m_connPane;
+    tree.m_paneStack->setCurrentWidget(pane);
+    pane->setLeg(U3, ConnectionEditor::PickLive, 1);
+    pane->m_targetIP->setText("172.18.2.9");
+    pane->updateInterface();
+    QVERIFY(pane->commitPending() == false);
+    QVERIFY2(pane->m_paneNote->text().contains("already sends from"), qPrintable(pane->m_paneNote->text()));
+    QVERIFY(pane->m_goOutputButton->isVisibleTo(pane));
+    QCOMPARE(pane->m_goOutputButton->text(), QString("Edit output 1"));
+    pane->m_goOutputButton->click();
+    QCOMPARE(int(pane->legPick()), int(ConnectionEditor::PickLive));
+    QVERIFY2(pane->legId() == ConnectionEditor::legIdentity(u, ConnectionEditor::PickLive, 0),
+             qPrintable(pane->legId()));
+
+    // Refused again, then the menu's Remove on the other output.
+    pane->setLeg(U3, ConnectionEditor::PickLive, 1);
+    pane->m_targetIP->setText("172.18.2.9");
+    pane->updateInterface();
+    QVERIFY(pane->commitPending() == false);
+    tree.removeOutputLeg(U3, ConnectionEditor::legIdentity(u, ConnectionEditor::PickLive, 0));
+    QVERIFY2(u->outputPatchesCount() == 1, qPrintable(legDump(u)));
+}
+
+/* 060: a new node IP with the universe left empty takes the first free port
+   address on that node (gaps first), kept records counted. */
+void ConnectionsTree_Test::aNewNodeTakesTheFirstFreePortAddress()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    for (quint32 uni = 0; uni < 3; uni++)
+        QVERIFY(iom->setOutputPatch(uni, stub->name(), "", 0, false, 0));
+    auto to = [&](quint32 uni, int port) {
+        iom->universe(uni)->outputPatch(0)->setPluginParameter("outputIP", "172.18.2.70");
+        iom->universe(uni)->outputPatch(0)->setPluginParameter("outputUni", port);
+    };
+    to(0, 0);
+    to(1, 2);
+    ConnectionEditor ed(m_doc, 2);
+    ed.m_targetIP->setText("172.18.2.70");
+    ed.m_targetPort->clear();
+    ed.updateInterface();
+    ed.slotTargetTyped();
+    QVERIFY2(ed.m_targetPort->placeholderText().startsWith("0:0:1 "), qPrintable(ed.m_targetPort->placeholderText()));
+    QVERIFY2(ed.apply(), qPrintable(ed.error()));
+    QCOMPARE(iom->universe(2)->outputPatch(0)->getPluginParameters().value("outputUni").toUInt(), 1u);
+    // A fresh node starts at 0.
+    ed.m_targetIP->setText("172.18.2.71");
+    ed.m_targetPort->clear();
+    QCOMPARE(ed.firstFreePort("ArtNet", "172.18.2.71"), 0u);
+}
+
+/* 060: an output row's own cells are fields: the protocol letter, the IP, the
+   universe on the node and the mode edit that output; the short cells say
+   their full names on hover. */
+void ConnectionsTree_Test::anOutputRowsCellsAreFields()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "127.0.0.1" << "192.168.20.157" << "172.18.2.126";
+    auto reset = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const quint32 U3 = 2;
+    Universe *u = iom->universe(U3);
+    evoms(true);
+    iom->loadPatch(U3, showVlanLeg());
+    iom->loadPatch(U3, wifiBroadcastLeg());
+    QVERIFY2(u->outputPatchesCount() == 2, qPrintable(legDump(u)));
+
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    tree.refresh();
+    QApplication::processEvents();
+    QTreeWidgetItem *row = universeRow(tree.m_tree, U3);
+    QVERIFY(row != nullptr && row->childCount() == 2);
+    QTreeWidgetItem *leg = row->child(0);
+    QCOMPARE(leg->text(COL_PROTO), QString("A"));
+    QCOMPARE(leg->toolTip(COL_PROTO), QString("ArtNet"));
+    QVERIFY2(leg->toolTip(COL_MODE).isEmpty() == false, "mode tooltip");
+    QCOMPARE(leg->text(COL_MODE).size(), 1);
+    QVERIFY(tree.isGridCell(tree.m_tree->indexFromItem(leg, COL_IP)));
+    QVERIFY(tree.isGridCell(tree.m_tree->indexFromItem(leg, COL_PROTO)));
+
+    // Typing an IP in the output row's cell retargets that output.
+    const QString id = leg->data(COL_NAME, ROLE_LEGID).toString();
+    QString err;
+    QVERIFY2(tree.commitCell(U3, COL_IP, "172.18.2.99", &err, id), qPrintable(err));
+    QCOMPARE(u->outputPatch(0)->getPluginParameters().value("outputIP").toString(), QString("172.18.2.99"));
+    QCOMPARE(u->outputPatchesCount(), 2);
+}
+
 /* UX-37: in a dark theme a disabled field drew dark text on a dark fill --
    the Connections pane's Send To placeholder, "Universe on the Node" and
    Feedback Address were nearly unreadable. Disabled text and the placeholder
@@ -5697,31 +5848,47 @@ void ConnectionsTree_Test::connectionEditorPatchesAUsbWidget()
     QVERIFY(plain.m_configureButton->isVisibleTo(&plain) == false);
 }
 
+/* 060: a node port another universe sends to is a warning in the list, not a
+   refusal: two universes patched backwards are swapped in two edits. */
 void ConnectionsTree_Test::connectionEditorRefusesATakenPortAndChangesNothing()
 {
     IOPluginStub *stub = fourPortNode(m_doc);
     stub->m_nameOverride = "ArtNet";
     InputOutputMap *iom = m_doc->inputOutputMap();
+    auto setTo = [&](quint32 uni, const QString &ip, int port) {
+        iom->universe(uni)->outputPatch(0)->setPluginParameter("outputIP", ip);
+        iom->universe(uni)->outputPatch(0)->setPluginParameter("outputUni", port);
+    };
     QVERIFY(iom->setOutputPatch(0, stub->name(), "", 0, false, 0));
-    iom->universe(0)->outputPatch(0)->setPluginParameter("outputIP", "172.18.2.50");
-    iom->universe(0)->outputPatch(0)->setPluginParameter("outputUni", 0);
-    QVERIFY(iom->setOutputPatch(1, stub->name(), "", 2, false, 0));
+    QVERIFY(iom->setOutputPatch(1, stub->name(), "", 0, false, 0));
+    setTo(0, "172.18.2.62", 1);     // backwards: U1 should go to .61
+    setTo(1, "172.18.2.61", 1);
 
-    ConnectionEditor ed(m_doc, 1);
-    QCOMPARE(ed.m_interfaceCombo->currentIndex(), 2);
-    ed.m_interfaceCombo->setCurrentIndex(0);
-    // Port 1 is universe 1's: listed after the free ones, saying whose.
-    int taken = -1;
-    for (int i = 0; i < ed.m_targetCombo->count(); i++)
-        if (ed.m_targetCombo->itemText(i).contains("used by"))
-            taken = i;
-    QVERIFY(taken > 0);
-    ed.m_targetCombo->setCurrentIndex(taken);
-    QVERIFY(ed.apply() == false);
-    QVERIFY2(ed.error().contains("already sends"), qPrintable(ed.error()));
-    // Universe 2 is still on interface 3, untargeted.
-    QCOMPARE(iom->universe(1)->outputPatch(0)->output(), quint32(2));
-    QVERIFY(iom->universe(1)->outputPatch(0)->getPluginParameters().contains("outputIP") == false);
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    auto warnings = [&](quint32 uni) {
+        QString all;
+        foreach (const ConnectionsTree::OutputLegCells &l, tree.outputLegCells(iom->universe(uni)))
+            all += l.warnings.join(" ");
+        return all;
+    };
+    QVERIFY(warnings(0).isEmpty() && warnings(1).isEmpty());
+
+    ConnectionEditor ed0(m_doc, 0);
+    ed0.m_targetIP->setText("172.18.2.61");
+    ed0.m_targetPort->setText("1");
+    QVERIFY2(ed0.apply(), qPrintable(ed0.error()));          // the clash, between the edits
+    QVERIFY2(warnings(0).contains("Universe 2 also sends"), qPrintable(warnings(0)));
+    QVERIFY2(warnings(1).contains("Universe 1 also sends"), qPrintable(warnings(1)));
+
+    ConnectionEditor ed1(m_doc, 1);
+    ed1.m_targetIP->setText("172.18.2.62");
+    ed1.m_targetPort->setText("1");
+    QVERIFY2(ed1.apply(), qPrintable(ed1.error()));
+    QVERIFY2(warnings(0).isEmpty() && warnings(1).isEmpty(), qPrintable(warnings(0) + warnings(1)));
+    QCOMPARE(iom->universe(0)->outputPatch(0)->getPluginParameters().value("outputIP").toString(), QString("172.18.2.61"));
+    QCOMPARE(iom->universe(1)->outputPatch(0)->getPluginParameters().value("outputIP").toString(), QString("172.18.2.62"));
 }
 
 /****************************************************************************
@@ -5732,11 +5899,11 @@ void ConnectionsTree_Test::connectionEditorRefusesATakenPortAndChangesNothing()
 void ConnectionsTree_Test::byUniverseColumnsShowHideAndAreRemembered()
 {
     ConnectionsTree tree(m_doc);
-    QCOMPARE(tree.m_tree->columnCount(), 11);
+    QCOMPARE(tree.m_tree->columnCount(), 12);
 
     // The wiring has none of them, and no Columns button.
     tree.m_byUniverse->setChecked(false);
-    for (int c = COL_OUTPUT; c <= COL_PT; c++)
+    for (int c = COL_OUTPUT; c <= COL_PROTO; c++)
         QVERIFY2(tree.m_tree->isColumnHidden(c), qPrintable(QString::number(c)));
     QVERIFY(tree.m_columnsButton->isVisibleTo(&tree) == false);
 
@@ -5747,6 +5914,7 @@ void ConnectionsTree_Test::byUniverseColumnsShowHideAndAreRemembered()
     // IP and U are in Output itself ("ArtNet 172.18.2.62 U1"): off until asked for.
     QVERIFY(tree.m_tree->isColumnHidden(COL_IP));
     QVERIFY(tree.m_tree->isColumnHidden(COL_U));
+    QVERIFY(tree.m_tree->isColumnHidden(COL_PROTO) == false);
     QVERIFY(tree.m_tree->isColumnHidden(COL_MODE) == false);
     QVERIFY(tree.m_tree->isColumnHidden(COL_INPUT) == false);
     QVERIFY(tree.m_tree->isColumnHidden(COL_PROFILE));
@@ -5773,7 +5941,7 @@ void ConnectionsTree_Test::byUniverseColumnsShowHideAndAreRemembered()
     QApplication::processEvents();
     // Output is always there (in Detail's place): not one to hide.
     QCOMPARE(seen, QStringList() << "IP" << "U" << "Mode" << "Input"
-                                 << "Profile" << "Feedback" << "PT");
+                                 << "Profile" << "Feedback" << "PT" << "P");
     QVERIFY(tree.m_tree->isColumnHidden(COL_FEEDBACK) == false);
     QVERIFY(tree.m_tree->isColumnHidden(COL_PT));
 
@@ -5787,7 +5955,7 @@ void ConnectionsTree_Test::byUniverseColumnsShowHideAndAreRemembered()
     // The Columns button is the same menu.
     QMenu menu;
     again.fillColumnsMenu(&menu);
-    QCOMPARE(menu.actions().count(), 7);
+    QCOMPARE(menu.actions().count(), 8);
     QVERIFY(menu.actions().at(5)->isChecked());         // Feedback
     QVERIFY(menu.actions().at(6)->isChecked() == false); // PT
 
@@ -5851,7 +6019,7 @@ void ConnectionsTree_Test::byUniverseColumnsReadThePatch()
     QCOMPARE(one->text(COL_OUTPUT), QString("ArtNet 172.18.2.50 U0:1:2"));
     QCOMPARE(one->text(COL_IP), QString("172.18.2.50"));
     QCOMPARE(one->text(COL_U), QString("0:1:2"));
-    QCOMPARE(one->text(COL_MODE), QString("Full"));
+    QCOMPARE(one->text(COL_MODE), QString("F"));
     QCOMPARE(one->text(COL_INPUT), QString("ArtNet · %1 · universe 5").arg(stub->inputs().at(2)));
     QCOMPARE(one->text(COL_PROFILE), QString());
     QCOMPARE(one->text(COL_FEEDBACK), QString());
@@ -5868,7 +6036,7 @@ void ConnectionsTree_Test::byUniverseColumnsReadThePatch()
     QCOMPARE(two->text(COL_OUTPUT), QString("ArtNet broadcast U1"));
     QCOMPARE(two->text(COL_IP), QString("broadcast"));
     QCOMPARE(two->text(COL_U), QString());
-    QCOMPARE(two->text(COL_MODE), QString("Standard"));
+    QCOMPARE(two->text(COL_MODE), QString("S"));
     QCOMPARE(two->text(COL_INPUT), QString());
     QCOMPARE(two->text(COL_FEEDBACK), QString());
     QCOMPARE(two->text(COL_PT), QString());
@@ -5890,7 +6058,7 @@ void ConnectionsTree_Test::byUniverseColumnsReadThePatch()
     // A change of patch shows at the next rebuild.
     op->setPluginParameter("transmitMode", "Partial");
     tree.refresh();
-    QCOMPARE(universeRow(tree.m_tree, 0)->text(COL_MODE), QString("Partial"));
+    QCOMPARE(universeRow(tree.m_tree, 0)->text(COL_MODE), QString("P"));
 }
 
 void ConnectionsTree_Test::severalSelectedTakeOneTransmitMode()

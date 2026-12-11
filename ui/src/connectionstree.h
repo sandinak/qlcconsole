@@ -527,7 +527,8 @@ private:
      *  Connection… use: @p value is the protocol's name (Output), the text
      *  typed (IP, U), the mode, the input's label, the profile's name, or
      *  "on"/"off" (PT). False and @p error when it is refused. */
-    bool commitCell(quint32 universe, int column, const QString &value, QString *error = nullptr);
+    bool commitCell(quint32 universe, int column, const QString &value, QString *error = nullptr,
+                    const QString &legId = QString());
     QWidget *m_showControlPanel = nullptr;
     QList<QStringList> m_showControlRows;
     /* Nodes announce themselves about once a second, so a periodic rebuild

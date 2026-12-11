@@ -130,6 +130,9 @@ public:
     static QString broadcastClash(const LegReach &added, const LegReach &other);
     /** Fill again from the patch, unless something typed is not made yet. */
     void reloadIfClean();
+    /** Let go of what was typed and show the universe as it is (a Remove
+     *  from a menu wins over an edit the pane refused). */
+    void discardPending();
     /** Make what is typed but not made yet, now. False if it is refused
      *  (the pane says why). */
     bool commitPending();
@@ -159,6 +162,10 @@ public:
 signals:
     /** A pane made a change (after it, once). */
     void changed();
+    /** A refusal named another output of the universe: the tree shows it. */
+    void showOutputRequested(quint32 universe, const QString &legId);
+    /** Something done beside the edit, for the list's footer. */
+    void footerNote(const QString &text);
 
 public slots:
     void accept() override;
@@ -303,6 +310,12 @@ private:
     QPushButton *m_interfaceChoose = nullptr;
     QWidget *m_interfaceRow = nullptr;
     QLabel *m_paneNote = nullptr;
+    class QPushButton *m_goOutputButton = nullptr;
+    QString m_errorGoLeg, m_errorGoText;    //!< the output a refusal names, and its button
+    QList<int> m_dropCopies;                //!< exact copies of the edited output, removed with the edit
+    quint32 firstFreePort(const QString &plugin, const QString &address) const;
+    static bool isExactCopy(class OutputPatch *a, class OutputPatch *b);
+    bool eventFilter(QObject *o, QEvent *e) override;
     QLabel *m_paneTitle = nullptr;
     class QDialogButtonBox *m_buttons = nullptr;
     class QFormLayout *m_topForm = nullptr;
