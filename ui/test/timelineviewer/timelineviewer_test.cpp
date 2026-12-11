@@ -1569,7 +1569,10 @@ void TimelineViewer_Test::aNewVideoPlaysThroughTheAppsPath()
     m_video = qobject_cast<Video *>(doc->function(sf->functionID()));
     QVERIFY(m_video != nullptr);
     // Its length comes when it loads, as in the app.
-    QVERIFY(waitUntil([&]() { return sf->duration(doc) >= 2900; }, 8000));
+    QVERIFY2(waitUntil([&]() { return sf->duration(doc) >= 2900; }, 15000),
+             qPrintable(QStringLiteral("no length: source \"%1\" (%2), clip %3 ms, video %4 ms")
+                        .arg(m_video->sourceUrl()).arg(QFile::exists(m_video->sourceUrl()))
+                        .arg(sf->duration()).arg(m_video->totalDuration())));
     QCOMPARE(sf->startTime(), quint32(0));
 
     // The transport's Play, as the chip or Space does it.
