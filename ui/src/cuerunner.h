@@ -420,6 +420,10 @@ private:
     CueRunnerFrame *m_padFrame = nullptr;
     QWidget *m_focusArmed = nullptr;
     QLabel *m_focusArmedLabel = nullptr;
+    /** The Run tab's message row: always there at one height, so a message
+     *  that comes or goes never moves a control (GO held, the crash offer,
+     *  venue focus, the pad's hit). */
+    QWidget *m_messages = nullptr;
     /** Scoped hits (Q157): the VC buttons whose armed hit overrides a
      *  wider one now -- "HIT 1: Strobe ↳ overrides Blackout" (Run tab). */
     void refreshHitsNow();

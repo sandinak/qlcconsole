@@ -911,10 +911,38 @@ void CueRunner::buildFullLayout()
     m_mode->setToolTip(tr("LIVE (Operate): the cue lists own the stage. DESIGN: the Show Tree previews what "
                           "is selected. ⌘F12 switches."));
     head->addWidget(m_mode);
+    /* Nothing that comes and goes at run time moves another control: the
+       header's buttons line up from the right, so the ones that appear,
+       hide or change their words while the show runs (the timecode chip
+       as its source comes and goes, the Pad button with the pad's state,
+       Edit Live from Operate) sit leftmost, next to the name, and the
+       follow box and the steady buttons keep their place. */
+    for (QWidget *w : { static_cast<QWidget *>(m_timecode), static_cast<QWidget *>(m_padRunBtn),
+                        static_cast<QWidget *>(m_editLiveBtn), static_cast<QWidget *>(m_followBox),
+                        static_cast<QWidget *>(m_focusCallsBtn), static_cast<QWidget *>(m_phoneGoBtn),
+                        static_cast<QWidget *>(m_mode) })
+    {
+        head->removeWidget(w);
+        head->addWidget(w);
+    }
     v->addLayout(head);
 
-    /* The double-GO guard's hold (ShowControl::run(), rule 2), under the
-       Pad: role button: whose GO was taken and that the second was held,
+    /* The message row (fix/060-run-tab-stable-layout): always there, one
+       height, empty while there is nothing to say. A message that comes or
+       goes -- a GO held, the crash offer, venue focus waiting, what the
+       pad's RT fires -- never moves GO, the list or a group master under
+       the operator's click. The focus call's Start sits at the row's left
+       end and the crash offer's buttons at its right, so one message never
+       moves another's button either. */
+    m_messages = new QWidget(this);
+    m_messages->setObjectName(QStringLiteral("crMessages"));
+    QHBoxLayout *msg = new QHBoxLayout(m_messages);
+    msg->setContentsMargins(0, 0, 0, 0);
+    msg->setSpacing(6);
+    v->addWidget(m_messages);
+
+    /* The double-GO guard's hold (ShowControl::run(), rule 2), in the
+       message row: whose GO was taken and that the second was held,
        in the words the footer, the phone page and the pad say. Gone once
        ShowControl::heldNotice() is. */
     m_goHeld = new QLabel(this);
@@ -927,7 +955,7 @@ void CueRunner::buildFullLayout()
     m_goHeld->setToolTip(tr("Two GOs a moment apart on one cue list: the first plays, the second is held "
                             "(Settings ▸ General ▸ Show Controls, Double-GO guard)."));
     m_goHeld->hide();
-    v->addWidget(m_goHeld);
+    msg->addWidget(m_goHeld, 1);
     connect(m_doc->showControl(), &ShowControl::commandHeld, this, &CueRunner::refreshGoHeld);
 
     /* After a crash (crash-resume-cue): the cue each list was on, offered
@@ -971,7 +999,7 @@ void CueRunner::buildFullLayout()
         });
         rh->addWidget(m_resumeDismiss);
         m_resumeBar->hide();
-        v->addWidget(m_resumeBar);
+        msg->addWidget(m_resumeBar, 1);
         connect(m_doc, &Doc::modeChanged, this, &CueRunner::refreshResume);
     }
 
@@ -1029,7 +1057,6 @@ void CueRunner::buildFullLayout()
         m_focusArmedLabel->setObjectName(QStringLiteral("crFocusArmedText"));
         m_focusArmedLabel->setFont(hf);
         m_focusArmedLabel->setStyleSheet(QStringLiteral("color: #d08a1c;"));
-        fh->addWidget(m_focusArmedLabel, 1);
         m_focusStart = new QToolButton(m_focusArmed);
         m_focusStart->setObjectName(QStringLiteral("crFocusStart"));
         m_focusStart->setText(tr("Start Venue Focus"));
@@ -1038,8 +1065,10 @@ void CueRunner::buildFullLayout()
         connect(m_focusStart, &QToolButton::clicked, this, [this]() {
             m_doc->programmer()->focusCallCue()->start();
         });
+        // Start first: the row's left end, where no other message moves it.
         fh->addWidget(m_focusStart);
-        v->addWidget(m_focusArmed);
+        fh->addWidget(m_focusArmedLabel, 1);
+        msg->insertWidget(0, m_focusArmed, 1);
         connect(m_doc->programmer()->focusCallCue(), &FocusCallCue::stateChanged,
                 this, &CueRunner::refreshFocusArmed);
         // Done, the list waits on the cue; the words follow the pad's role.
@@ -1085,7 +1114,7 @@ void CueRunner::buildFullLayout()
     m_padHit->setObjectName(QStringLiteral("crPadHit"));
     m_padHit->setFont(hf);
     m_padHit->hide();
-    v->addWidget(m_padHit, 0, Qt::AlignLeft);
+    msg->insertWidget(msg->indexOf(m_resumeBar), m_padHit, 0, Qt::AlignLeft | Qt::AlignVCenter);
     connect(m_doc->programmer()->padRun(), &PadRun::hitChanged, this, &CueRunner::refreshPadHit);
     connect(m_doc->programmer(), &ProgrammerController::focusControllerChanged, this, &CueRunner::refreshPadHit);
     refreshPadHit();
@@ -1188,6 +1217,17 @@ void CueRunner::buildFullLayout()
         const QFont bf = scaled(cf, 0.85);
         m_hazardBadge->setFont(bf);
         callRow->addWidget(m_hazardCall, 1);
+        /* The call keeps its room while the box is there (two lines, the
+           badge beside it): a standby call coming up after a GO never
+           moves the list or GO. */
+        m_hazardCall->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+        m_hazardCall->setFixedHeight(2 * QFontMetrics(cf).lineSpacing());
+        for (QWidget *w : { static_cast<QWidget *>(m_hazardBadge), static_cast<QWidget *>(m_hazardCall) })
+        {
+            QSizePolicy keep = w->sizePolicy();
+            keep.setRetainSizeWhenHidden(true);
+            w->setSizePolicy(keep);
+        }
         m_hazardCall->setToolTip(tr("Call the spotter on standby when this shows. Their Hazard hold counts only "
                                     "when pressed after the call: one held down before it (taped down) never "
                                     "fires anything until it is let go and pressed again."));
@@ -1243,6 +1283,11 @@ void CueRunner::buildFullLayout()
         });
         v->addWidget(log);
     }
+
+    /* The row's one height: two lines of its words (a GO held, venue
+       focus) in their frame, or the crash offer's buttons, the taller. */
+    m_messages->setFixedHeight(qMax(2 * QFontMetrics(hf).lineSpacing() + 16,
+                                    m_resumeLoad->sizeHint().height() + 16));
 
     makeButtons();
     // Green only when GO has something to play (Q62).
@@ -1678,6 +1723,7 @@ void CueRunner::setRunnerSize(Size size)
     m_padFrame = nullptr;
     m_focusArmed = nullptr;
     m_focusArmedLabel = nullptr;
+    m_messages = nullptr;
     m_hitsNow = nullptr;
     m_hitScroll = nullptr;
     m_hitStrip = nullptr;
@@ -2818,7 +2864,10 @@ void CueRunner::refreshHitStrip()
                                                         st->hitColour(h).name())
                    .arg(int(actionOf(h)));
     if (key == m_hitStripKey && !m_hitStripKey.isEmpty())
+    {
+        fitHitStrip();          // the show's hits may have changed: its room
         return;
+    }
     m_hitStripKey = key;
 
     // Out of Operate nothing is held by this strip: a Flash still down lets go.
@@ -2948,9 +2997,30 @@ void CueRunner::fitHitStrip()
 {
     if (m_hitScroll == nullptr || m_hitStrip == nullptr)
         return;
+    const int row = 46;
     const int w = qMax(1, m_hitScroll->viewport()->width());
     const int h = m_hitStrip->layout()->heightForWidth(w);
-    m_hitScroll->setFixedHeight(qMin(h > 0 ? h : 46, 2 * 46 + 6) + 2);
+    int want = qMin(h > 0 ? h : row, 2 * row + 6);
+    /* Its room is kept while the show has any hit, shown or not, as tall as
+       all of them would need (two rows at most): the strip coming and going
+       from cue to cue never moves GO above it (fix/060-run-tab-stable-layout). */
+    const QList<quint32> all = m_doc->showTree()->allHits();
+    if (!all.isEmpty())
+    {
+        const QFontMetrics fm(m_hitStrip->font());
+        int line = 0;
+        for (quint32 id : all)
+            if (const ShowTree::Cue *c = m_doc->showTree()->cue(id))
+                line += fm.horizontalAdvance(c->name) + 32 + 6;
+        want = qMax(want, line > w ? 2 * row + 6 : row);
+    }
+    QSizePolicy keep = m_hitScroll->sizePolicy();
+    if (keep.retainSizeWhenHidden() != !all.isEmpty())
+    {
+        keep.setRetainSizeWhenHidden(!all.isEmpty());
+        m_hitScroll->setSizePolicy(keep);
+    }
+    m_hitScroll->setFixedHeight(want + 2);
 }
 
 void CueRunner::refreshHitsNow()

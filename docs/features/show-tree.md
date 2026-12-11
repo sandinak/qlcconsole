@@ -3234,6 +3234,20 @@ In more detail:
   [venue focus cue](focus-calls.md#a-venue-focus-cue-pre-show) armed, a
   line says *Venue focus: waiting for the controller — press Start*, with
   **Start Venue Focus**.
+- **Nothing moves under your click.** Under the header is a message row
+  that is always there, at one height, and empty while there is nothing
+  to say. A GO held by the double-GO guard, the offer after a crash, venue
+  focus waiting for its Start and what the pad's RT fires all show there,
+  so GO, Back, Sub GO, Stop, the list and the group masters stay exactly
+  where they are when a message comes or goes, even one that appears just
+  as you click. The notice line above the tabs (the Operate offer, a
+  controller unplugged) keeps its room in the same way while the Run tab
+  is showing; a long notice is cut at two lines, and hovering it shows the
+  rest. A hazard's standby call keeps its room in the Hazards box, and in a
+  show with hits the hit strip under GO keeps its room too. The header's
+  buttons that come and go (the timecode, **Pad**, **Edit Live**) sit at
+  its left, next to the name, so the list box, **Phone GO** and **LIVE /
+  DESIGN** stay put.
 - **The list:** every cue, its sub-cues under it, each with its state —
   **▶** running (with its fade's progress), **▷ STANDBY** (loaded), **NEXT**,
   **SUB NEXT** — its timing (fade; *with GO*, *Sub GO* or *auto 0.5s*) and

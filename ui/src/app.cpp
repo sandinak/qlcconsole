@@ -736,6 +736,7 @@ void App::init()
         centralLayout->addWidget(notice);
     }
     centralLayout->addWidget(m_tab, 1);
+    connect(m_tab, &QTabWidget::currentChanged, this, &App::keepViewNoticeRoom);
     setCentralWidget(central);
     // A hit dragged from the Show Tree onto a VC button (Q154): hovering a
     // tab opens it.
@@ -7598,7 +7599,37 @@ void App::showViewNotice(const QString &text, const QString &buttonText,
     m_viewNoticeAction2 = action2;
     m_viewNoticeButton2->setText(button2Text);
     m_viewNoticeButton2->setVisible(!button2Text.isEmpty() && action2 != nullptr);
+    // A long one is cut at the Run tab's two lines: the whole of it on hover.
+    m_viewNoticeText->setToolTip(text);
     m_viewNotice->show();
+}
+
+void App::keepViewNoticeRoom()
+{
+    if (m_viewNotice == nullptr || m_tab == nullptr)
+        return;
+    const QWidget *cur = m_tab->currentWidget();
+    const bool keep = cur != nullptr && cur->objectName() == QLatin1String("runTab");
+    QSizePolicy sp = m_viewNotice->sizePolicy();
+    if (sp.retainSizeWhenHidden() != keep)
+    {
+        sp.setRetainSizeWhenHidden(keep);
+        m_viewNotice->setSizePolicy(sp);
+    }
+    if (keep)
+    {
+        // Two lines of its words, or its buttons, in its frame and margins.
+        const QFrame *box = qobject_cast<QFrame *>(m_viewNotice);
+        const int frame = (box != nullptr ? 2 * box->frameWidth() : 0) + 4;
+        const int words = 2 * m_viewNoticeText->fontMetrics().lineSpacing();
+        m_viewNotice->setFixedHeight(frame + qMax(words, m_viewNoticeButton->sizeHint().height()));
+        m_viewNoticeText->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    }
+    else
+    {
+        m_viewNotice->setMinimumHeight(0);
+        m_viewNotice->setMaximumHeight(QWIDGETSIZE_MAX);
+    }
 }
 
 void App::hideViewNotice()
