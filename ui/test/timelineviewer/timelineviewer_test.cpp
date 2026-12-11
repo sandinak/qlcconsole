@@ -992,14 +992,19 @@ void TimelineViewer_Test::aStuckOutputFallsBack()
     // The same picture, the same time in the clip, over and over.
     QImage still(64, 36, QImage::Format_RGB32);
     still.fill(Qt::magenta);
-    QVideoFrame stuck(still);
-    stuck.setStartTime(0);
+    // A new frame each time (a sink hands out an equal one only once), at
+    // the same time in the clip: a decoder stuck on its first picture.
+    auto stuck = [&still]() {
+        QVideoFrame f(still);
+        f.setStartTime(0);
+        return f;
+    };
     QElapsedTimer t;
     t.start();
     bool fellBack = false;
     while (t.elapsed() < 2500 && !fellBack)
     {
-        output.setVideoFrame(stuck);
+        output.setVideoFrame(stuck());
         pump(30);
         fellBack = v.fallingBack();
     }
@@ -1011,7 +1016,7 @@ void TimelineViewer_Test::aStuckOutputFallsBack()
         t.restart();
         while (t.elapsed() < 6000 && !green)
         {
-            output.setVideoFrame(stuck);
+            output.setVideoFrame(stuck());
             pump(30);
             green = colourAt(v.frame()) == QLatin1Char('G');
         }
