@@ -181,6 +181,34 @@ void measured(const QString &line)
         f.write((line + QLatin1Char('\n')).toUtf8());
 }
 
+/* What is at @p p in @p view: each item's kind, z and scene rect */
+QString itemsAt(QGraphicsView *view, const QPoint &p)
+{
+    QStringList out;
+    for (QGraphicsItem *it : view->items(p))
+    {
+        QString kind = QString::number(it->type());
+        if (QGraphicsObject *o = it->toGraphicsObject())
+            kind = QString::fromLatin1(o->metaObject()->className());
+        else if (dynamic_cast<ShowItem *>(it) != nullptr)
+            kind = QStringLiteral("ShowItem");
+        else if (dynamic_cast<TrackItem *>(it) != nullptr)
+            kind = QStringLiteral("TrackItem");
+        const QRectF r = it->sceneBoundingRect();
+        out << QStringLiteral("%1 z%2 [%3,%4 %5x%6]").arg(kind).arg(it->zValue())
+                   .arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height());
+    }
+    return QStringLiteral("viewport %1, scene at %2,%3: ").arg(QPoint(p.x(), p.y()).x())
+               .arg(view->mapToScene(p).x()).arg(view->mapToScene(p).y()) + out.join(QStringLiteral("; "));
+}
+
+void saveShot(QWidget *w, const QString &name)
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty() && QDir().mkpath(dir))
+        w->grab().save(QDir(dir).filePath(name));
+}
+
 ShowManager *sm()
 {
     return ShowManager::instance();
@@ -1350,6 +1378,7 @@ void TimelineViewer_Test::operateLockSaysWhy()
     // What is under those points really is the timeline.
     QCOMPARE(m_app->childAt(clipAt), vp);
     QCOMPARE(m_app->childAt(markerAt), vp);
+    qInfo("%s", qPrintable(QStringLiteral("operateLock: marker point ") + itemsAt(view, vp->mapFrom(m_app, markerAt))));
 
     int saidCount = 0;
     QMetaObject::Connection c = connect(sm(), &ShowManager::said, this, [&](const QString &) { ++saidCount; });
@@ -1389,10 +1418,10 @@ void TimelineViewer_Test::operateLockSaysWhy()
         const QPoint vpAt = vp->mapFrom(m_app, markerAt);
         QGraphicsItem *under = view->itemAt(vpAt);
         QVERIFY2(vp->cursor().shape() == Qt::ForbiddenCursor,
-                 qPrintable(QStringLiteral("marker lane cursor %1: target %2, flag %3, item %4, under mouse %5")
+                 qPrintable(QStringLiteral("marker lane cursor %1: target %2, flag %3, item %4, under mouse %5; %6")
                             .arg(int(vp->cursor().shape())).arg(view->lockedTargetAt(vpAt))
                             .arg(view->m_lockedHoverCursor).arg(under != nullptr ? under->type() : -1)
-                            .arg(vp->underMouse())));
+                            .arg(vp->underMouse()).arg(itemsAt(view, vpAt))));
     }
 
     // A clip dragged: it stays, and the footer says why, once.
@@ -1550,6 +1579,15 @@ void TimelineViewer_Test::aMarkerDoubleClickShowsItsNameBox()
             ++same;
         else if (sample.isEmpty())
             sample = a.name() + QStringLiteral(" for ") + b.name();
+    }
+    if (same * 10 < total * 7)
+    {
+        saveShot(vp, QStringLiteral("namebox-viewport.png"));
+        saveShot(m_app, QStringLiteral("namebox-window.png"));
+        qWarning("%s", qPrintable(QStringLiteral("box %1,%2 %3x%4 viewport %5x%6 proxy %7: ")
+                 .arg(box.x()).arg(box.y()).arg(box.width()).arg(box.height())
+                 .arg(vp->width()).arg(vp->height()).arg(view->m_markerEditProxy->isVisible())
+                 + itemsAt(view, QPoint(box.left() + edit->width() - 10, box.center().y()))));
     }
     QVERIFY2(same * 10 >= total * 7, qPrintable(QStringLiteral("the name box is painted over: %1 of %2 pixels "
                                                                "are the box's (%3)").arg(same).arg(total).arg(sample)));
