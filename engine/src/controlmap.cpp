@@ -38,6 +38,7 @@
 #include "controlmap.h"
 #include "p1mscreen.h"
 #include "boardtransport.h"
+#include "surfacelamps.h"
 #include "surfacelayout.h"
 #include "surfacesetup.h"
 #include "surfaceboardlog.h"
@@ -4542,7 +4543,53 @@ void ControlMap::sendControlLamp(quint32 universe, quint32 channel, bool force)
             m_stopBlink->start(m_blinkMs);
         }
     }
-    sendLampValue(at, lampValueOn(*owner, now), force);
+    // The board's own levels where its layout gives them (SurfaceLamps: dim, on, the board's blink).
+    SurfaceLamps::Wire w;
+    if (layoutWire(*owner, lampState(*owner, now), &w))
+        sendLampValue(at, w.value, force, w.midiChannel);
+    else
+        sendLampValue(at, lampValueOn(*owner, now), force);
+}
+
+SurfaceLamps::State ControlMap::lampState(const Binding &owner, Lamp lamp) const
+{
+    switch (lamp)
+    {
+        case LampOff:
+            return SurfaceLamps::Dark;
+        case LampStandby:
+            // The Dim switch off: a ready control stays dark (never the stop: it is always findable).
+            return m_dimWhenReady || owner.target.type == EmergencyStopTarget ? SurfaceLamps::Live
+                                                                              : SurfaceLamps::Dark;
+        case LampRunning:
+        case LampHeld:
+        case LampStopped:
+            break;
+    }
+    return SurfaceLamps::Engaged;
+}
+
+bool ControlMap::layoutWire(const Binding &owner, SurfaceLamps::State state, SurfaceLamps::Wire *w) const
+{
+    // A desk that idles dim has its profile's two levels (the PMJ: profileLampRange()).
+    if (isComputerControl(owner.universe) || profileLampRange(owner.universe, owner.channel, nullptr, nullptr))
+        return false;
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    InputPatch *ip = iom != nullptr ? iom->inputPatch(owner.universe) : nullptr;
+    const SurfaceLayout layout = SurfaceLayout::forProfile(ip != nullptr ? ip->profileName() : QString());
+    if (!layout.isValid() || !layout.lampLevels(owner.channel).given)
+        return false;
+    SurfaceLamps::Hue hue = SurfaceLamps::Neutral;
+    switch (owner.target.type)
+    {
+        case EmergencyStopTarget: hue = SurfaceLamps::Stop; break;
+        case CueListTarget:       hue = SurfaceLamps::Go; break;
+        case CueListBackTarget:   hue = SurfaceLamps::Back; break;
+        default:                  break;
+    }
+    if (w != nullptr)
+        *w = SurfaceLamps::wire(layout, owner.channel, state, hue);
+    return true;
 }
 
 void ControlMap::sendLamps(bool force, quint32 onlyUniverse)
@@ -4714,7 +4761,11 @@ void ControlMap::blinkStep()
         // Off is the profile's dim level on a desk that idles there.
         uchar dim = 0;
         const uchar off = profileLampRange(b.universe, b.channel, &dim, nullptr) ? dim : 0;
-        sendLampValue(b, on ? lampValueOn(b, LampHeld) : off, true);
+        SurfaceLamps::Wire w;
+        if (on && layoutWire(b, SurfaceLamps::On, &w))
+            sendLampValue(b, w.value, true, w.midiChannel);     // the board's steady full, never its own blink
+        else
+            sendLampValue(b, on ? lampValueOn(b, LampHeld) : off, true);
     }
     --m_blinkLeft;
     QTimer::singleShot(m_blinkMs, this, &ControlMap::blinkStep);

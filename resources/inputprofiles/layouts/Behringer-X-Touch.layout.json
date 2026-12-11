@@ -1,6 +1,7 @@
 {
   "format": 1,
   "profile": "Behringer X-Touch",
+  "lampLevels": {"led": {"live": 127, "engaged": 1, "on": 127, "dims": false, "engagedBlinks": true}},
   "name": "Behringer X-Touch",
   "short": "X-Touch",
   "ratings": {"order": 2, "cells": {"go": [4, "lit Play/Rew"], "stop": [4, "Shift + Stop"], "gm": [5, "own motor master fader, touch"], "groups": [5, "8 motor faders, the group masters you assign, level lights"], "cues": [3, "F-keys for songs and the sub-cue GO"], "timeline": [5, "a track per fader, DAW transport, counts on its display, jog"], "build": [4, "8 turn knobs (no ring lights yet)"]}},

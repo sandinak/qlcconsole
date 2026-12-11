@@ -34,6 +34,7 @@ add_library(${module_name} SHARED
     controlmap.cpp controlmap.h controlmapjobs.cpp
     deskrecord.cpp deskrecord.h
     surfacelayout.cpp surfacelayout.h
+    surfacelamps.cpp surfacelamps.h
     surfaceratings.cpp surfaceratings.h
     spotterstatus.cpp spotterstatus.h
     p1mscreen.cpp p1mscreen.h
@@ -47,7 +48,7 @@ add_library(${module_name} SHARED
     editlive.cpp editlive.h
     grandmasterpickup.h
     encoderbank.cpp encoderbank.h
-    boardtransport.cpp boardtransport.h
+    boardtransport.cpp boardtransport.h boardtransportlamps.cpp
     encoderattributes.cpp encoderattributes.h
     showoperate.cpp showoperate.h
     crewcalls.cpp crewcalls.h

@@ -1,6 +1,7 @@
 {
   "format": 1,
   "profile": "PreSonus FaderPort 2",
+  "lampLevels": {"led": {"live": 127, "engaged": 1, "on": 127, "dims": false, "engagedBlinks": true}},
   "name": "PreSonus FaderPort 2",
   "short": "FaderPort",
   "daw": "FaderPort",

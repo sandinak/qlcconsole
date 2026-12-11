@@ -27,6 +27,7 @@
 #include <QString>
 
 #include "qlcengine_export.h"
+#include "surfacelamps.h"
 
 class QTimer;
 class Doc;
@@ -221,6 +222,17 @@ public:
     /** "P1-M": for what is said about a board. */
     QString boardName(quint32 universe) const { return shortName(universe); }
 
+    /** The lamp rule on @p channel of @p universe's board (boardtransportlamps.cpp):
+     *  Dark when a press would do nothing now (not this object's key, or
+     *  refused: no track, no Timeline, Shift needed in Operate), Live when
+     *  it would act, Engaged when what it does is on (the mode, a track
+     *  muted, the Timeline playing). Read from the state its press reads. */
+    SurfaceLamps::State keyLamp(quint32 universe, quint32 channel) const;
+    /** The strip and transport keys of a board (those with a lamp). */
+    static QList<quint32> lampKeysOf(const SurfaceLayout &l);
+    /** How many lamp messages this object's keys were sent (tests). */
+    int lampMessages() const { return m_lamps.messages(); }
+
 public slots:
     /** One input value (InputOutputMap::inputValueChanged). */
     void handleInput(quint32 universe, quint32 channel, uchar value);
@@ -257,8 +269,12 @@ private:
     void updateDisplayTimer();
     void displayTick();
     QString shortName(quint32 universe) const;
+    /** Every key's lamp (keyLamp()), sent where it changed (all with @p force). */
+    void lampKeys(quint32 universe, bool force = false);
 
     Doc *m_doc;
+    /** The keys' lamps as sent (the lamp rule: only a change goes out). */
+    SurfaceLampWriter m_lamps { m_doc };
     TimelineHandler m_timeline;
     QHash<quint32, int> m_mode;
     QHash<quint32, int> m_trackOffset;

@@ -1,6 +1,7 @@
 {
   "format": 1,
   "profile": "Akai LPD8 mk2",
+  "lampLevels": {"led": {"live": 15, "engaged": 127, "dims": true}},
   "name": "Akai LPD8 mk2",
   "short": "LPD8 mk2",
   "ratings": {"order": 6, "cells": {

@@ -97,6 +97,7 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
             for (const quint64 k : m_sent.keys())
                 if (quint32(k >> 32) == u)
                     m_sent.remove(k);
+            m_lamps.forget(u);
             if (isBoard(u))
                 refresh(u);
         });
@@ -114,6 +115,10 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
             m_names.remove(u);
             refresh(u);
         }
+        // What a key does follows the mode (Operate refuses some): the lamps follow too.
+        if (InputOutputMap *map = m_doc->inputOutputMap())
+            for (quint32 u = 0; u < map->universesCount(); ++u)
+                lampKeys(u);
     });
     /* A group deleted: a strip that was its master goes empty ("--", motor
        parked), not left holding a job to a group that is gone (a later group
@@ -158,6 +163,7 @@ void BoardTransport::reset()
     m_assign.clear();
     m_selHeld.clear();
     m_flashing.clear();
+    m_lamps.clear();
     for (quint32 u : were)
         emit modeChanged(u);
     updateDisplayTimer();
@@ -177,6 +183,7 @@ void BoardTransport::resend(quint32 universe)
         if (quint32(k >> 32) == universe)
             m_sent.remove(k);
     m_names.remove(universe);
+    m_lamps.forget(universe);       // a board that came back: every lamp again
     refresh(universe);
 }
 
@@ -184,6 +191,7 @@ void BoardTransport::resendAll()
 {
     m_sent.clear();
     m_names.clear();
+    m_lamps.clear();
     refreshAll();
 }
 
@@ -689,6 +697,7 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
         }
         else
             m_shift.remove(universe);
+        lampKeys(universe);     // the shift layer: what a key does now, lit
         return;
     }
     /* The board's stop chord (the P1-M's STOP + RECORD, DeskRecord::chordInput()):
@@ -761,7 +770,7 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
             {
                 cm->setGroupFlash(g, true);
                 m_flashing.insert(k, g);
-                send(universe, channel, 255);
+                lampKeys(universe);
                 /* Said on the screen, never a silent key (bench X7): what is held, or why
                    there is nothing to see. */
                 const FixtureGroup *fg = m_doc->fixtureGroup(g);
@@ -782,7 +791,7 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
             if (cm != nullptr)
                 cm->setGroupFlash(m_flashing.value(k), false);
             m_flashing.remove(k);
-            send(universe, channel, 0);
+            lampKeys(universe);
         }
         return;
     }
@@ -1253,22 +1262,11 @@ void BoardTransport::stripLights(quint32 universe)
     const SurfaceLayout l = layoutOf(universe);
     const SurfaceLayout::Strips &s = l.strips();
     const bool timeline = mode(universe) == Timeline;
-    send(universe, l.transportKey(QStringLiteral("mode")), timeline ? 255 : 0);
-    // The run-mode keys: the mode's lit, the others dark (one source: mode()).
-    for (auto it = l.modeKeys().constBegin(); it != l.modeKeys().constEnd(); ++it)
-        send(universe, it.key(), (it.value() == QLatin1String("timeline")) == timeline ? 255 : 0);
+    // Every key's lamp, by the lamp rule (boardtransportlamps.cpp): only a change is sent.
+    lampKeys(universe);
     if (!timeline)
     {
-        // SEL lit while its strip's group is what Build has selected.
-        ProgrammerController *pc = m_doc->programmer();
         ControlMap *cm = m_doc->controlMap();
-        for (int i = 0; i < s.sel.size(); ++i)
-        {
-            const FixtureGroup *group = m_doc->fixtureGroup(stripGroup(universe, i));
-            const bool lit = group != nullptr && pc != nullptr && !group->fixtureList().isEmpty()
-                             && pc->allInProgrammerSelection(group->fixtureList());
-            send(universe, s.sel.at(i), lit ? 255 : 0);
-        }
         for (int i = 0; i < s.count(); ++i)
         {
             // A strip that is nobody's master: its motor parked at 0 (its own job's feedback otherwise).
@@ -1277,16 +1275,9 @@ void BoardTransport::stripLights(quint32 universe)
                 sendCached(universe, fader, 0);
             else
                 m_sent.remove(keyOf(universe, fader));
-            const quint32 mute = s.mute.value(i, kNone);
-            /* Lit by what the map holds flashed, not by the key: an emergency
-               stop lets go of a flash under a MUTE still down. */
-            if (mute != kNone && owns(universe, mute))
-                send(universe, mute, cm != nullptr && m_flashing.contains(keyOf(universe, mute))
-                                             && cm->isFlashing(m_flashing.value(keyOf(universe, mute))) ? 255 : 0);
         }
         return;
     }
-    Track *selected = m_timeline.selectedTrack ? m_timeline.selectedTrack() : nullptr;
     for (int i = 0; i < s.count(); ++i)
     {
         Track *t = trackOn(universe, i);
@@ -1302,18 +1293,7 @@ void BoardTransport::stripLights(quint32 universe)
                 send(universe, fader, uchar(level));
             }
         }
-        send(universe, s.sel.value(i, kNone), t != nullptr && t == selected ? 255 : 0);
-        send(universe, s.mute.value(i, kNone), t != nullptr && t->isMute() ? 255 : 0);
-        send(universe, s.solo.value(i, kNone), t != nullptr && t->isSolo() ? 255 : 0);
-        send(universe, s.rec.value(i, kNone), t != nullptr && t->isArmed() ? 255 : 0);
     }
-    const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
-    send(universe, l.transportKey(QStringLiteral("play")), playing ? 255 : 0);
-    send(universe, l.transportKey(QStringLiteral("cycle")), timelineCycleOn() ? 255 : 0);
-    send(universe, l.transportKey(QStringLiteral("nudge")), m_nudge.contains(universe) ? 255 : 0);
-    send(universe, l.transportKey(QStringLiteral("scrub")), m_fineJog.contains(universe) ? 255 : 0);
-    if (!m_click.contains(universe))
-        send(universe, l.transportKey(QStringLiteral("click")), 0);
 }
 
 void BoardTransport::jog(quint32 universe, const SurfaceLayout &l, int steps)

@@ -167,6 +167,12 @@ QColor SurfaceLayout::lampColour(uchar sent) const
     return m_lampColours.at(v);
 }
 
+SurfaceLayout::LampLevels SurfaceLayout::lampLevels(quint32 channel) const
+{
+    const int i = indexOf(channel);
+    return i >= 0 && m_controls.at(i).lamp == Rgb ? m_rgbLevels : m_ledLevels;
+}
+
 int SurfaceLayout::keySizeIndex(const Control &c) const
 {
     const QString kind = c.kind == Pad ? QStringLiteral("pad") : c.kind == Button ? QStringLiteral("button") : QString();
@@ -504,6 +510,24 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
     }
     for (const QJsonValue &v : root.value(QStringLiteral("lampColours")).toArray())
         l.m_lampColours << QColor(v.toString());
+    // "lampLevels": what each kind of lamp is sent for dark / live / engaged (lampLevels()).
+    const QJsonObject levels = root.value(QStringLiteral("lampLevels")).toObject();
+    auto readLevels = [&levels](const QString &kind, LampLevels *out) {
+        if (!levels.contains(kind))
+            return;
+        const QJsonObject o = levels.value(kind).toObject();
+        out->given = true;
+        out->live = o.value(QStringLiteral("live")).toInt(out->live);
+        out->engaged = o.value(QStringLiteral("engaged")).toInt(out->engaged);
+        out->on = o.value(QStringLiteral("on")).toInt(qMax(out->live, out->engaged));
+        out->liveChannel = o.value(QStringLiteral("liveChannel")).toInt(-1);
+        out->engagedChannel = o.value(QStringLiteral("engagedChannel")).toInt(-1);
+        out->dimColour = o.value(QStringLiteral("dimColour")).toBool();
+        out->dims = o.value(QStringLiteral("dims")).toBool(true);
+        out->engagedBlinks = o.value(QStringLiteral("engagedBlinks")).toBool();
+    };
+    readLevels(QStringLiteral("led"), &l.m_ledLevels);
+    readLevels(QStringLiteral("rgb"), &l.m_rgbLevels);
 
     if (!l.isValid() && error != nullptr)
         *error = QStringLiteral("a layout names its profile and has controls");

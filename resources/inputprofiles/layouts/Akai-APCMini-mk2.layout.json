@@ -1,6 +1,7 @@
 {
   "format": 1,
   "profile": "Akai APC Mini mk2",
+  "lampLevels": {"led": {"live": 1, "engaged": 2, "on": 1, "dims": false, "engagedBlinks": true}, "rgb": {"liveChannel": 1, "engagedChannel": 6, "dims": true}},
   "name": "APC mini mk2",
   "short": "APC mini",
   "ratings": {"order": 5, "cells": {

@@ -373,6 +373,35 @@ public:
     QString lampKind() const { return m_lampKind; }
     bool lampsOnOff() const { return m_lampKind == QLatin1String("onOff"); }
 
+    /** What a lamp of one kind (Led or Rgb) is sent for each state of the
+     *  lamp rule (SurfaceLamps: dark / live / engaged), from the layout's
+     *  "lampLevels": {"led": {...}, "rgb": {...}} (docs/features/
+     *  control-surfaces.md, "What a control's light says"). Velocities are
+     *  MIDI's 0..127; a channel is the MIDI channel offset a lamp is sent
+     *  on (the APCs' brightness or blink), -1 the control's own. */
+    struct LampLevels
+    {
+        /** The layout gives them; else the app's old levels (15 / 127). */
+        bool given = false;
+        int live = 15;              ///< "live": a press would act (led)
+        int engaged = 127;          ///< "engaged": what it does is on (led)
+        int on = 127;               ///< "on": the steady full light (the console's own blinks)
+        int liveChannel = -1;       ///< "liveChannel" (rgb: a lower brightness)
+        int engagedChannel = -1;    ///< "engagedChannel"
+        /** "dimColour" (rgb): live is the hue's dim colour (the APC40 mkII,
+         *  whose channel is a behaviour, never a brightness). */
+        bool dimColour = false;
+        /** "dims": live is shown dimmer than engaged on the hardware.
+         *  False: on / off only (live on, engaged the board's blink or on). */
+        bool dims = true;
+        /** "engagedBlinks": engaged is the board's own blink. */
+        bool engagedBlinks = false;
+    };
+    /** The levels of @p channel's lamp (by its kind; Led for a channel the
+     *  drawing lacks). */
+    LampLevels lampLevels(quint32 channel) const;
+    bool hasLampLevels() const { return m_ledLevels.given || m_rgbLevels.given; }
+
     /** The board's own screen, when it has one (the APC64's: 3 lines of 8
      *  characters): its size, and what each line shows (device setup
      *  writes them). 0 lines: no screen. */
@@ -440,6 +469,8 @@ private:
     bool m_mcuTimecode = false;
     QString m_encoderPreset;
     QList<QColor> m_lampColours;
+    LampLevels m_ledLevels;
+    LampLevels m_rgbLevels;
     QHash<quint32, int> m_index;
 };
 

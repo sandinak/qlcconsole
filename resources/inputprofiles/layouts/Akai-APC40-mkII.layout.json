@@ -1,6 +1,7 @@
 {
   "format": 1,
   "profile": "Akai APC40 mkII",
+  "lampLevels": {"led": {"live": 1, "engaged": 2, "on": 1, "dims": false, "engagedBlinks": true}, "rgb": {"dimColour": true, "dims": true}},
   "name": "APC40 mkII",
   "short": "APC40",
   "ratings": {"order": 3, "cells": {

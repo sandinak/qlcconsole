@@ -995,6 +995,11 @@ ControlMap::Lamp ControlMap::jobLamp(const Binding &b) const
     if (isGuardedJob(b.target.type) && !isKey(b)
         && (shiftChannelOf(b.universe) == kNone || shiftChannelOf(b.universe) == b.channel))
         return LampOff;
+    /* A guarded job alone does nothing (pressJob() refuses it): dark, and
+       lit on the Shift layer, while the board's Shift is held (noteShift()
+       asks for a light pass). */
+    if (isGuardedJob(b.target.type) && !isKey(b) && !isShiftHeld(b.universe))
+        return LampOff;
     // Blackout on the Shift key itself never fires: dark.
     if (b.target.type == BlackoutTarget && !isKey(b) && shiftChannelOf(b.universe) == b.channel)
         return LampOff;

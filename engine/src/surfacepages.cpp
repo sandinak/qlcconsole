@@ -24,6 +24,7 @@
 #include <climits>
 
 #include "surfacepages.h"
+#include "surfacelamps.h"
 #include "editlive.h"
 #include "inputoutputmap.h"
 #include "qlcinputprofile.h"
@@ -364,10 +365,12 @@ void SurfacePages::sendLamps(quint32 universe)
     /* A key this computer's console job has live is that job's light (the
        Control Map's): the page never lights it nor darkens it (Surfaces S3). */
     DeskRecord *desk = m_doc->deskRecord();
-    auto send = [&](quint32 k, uchar v) {
+    // The lamp rule (SurfaceLamps): the board's own dim, bright and blink for each state.
+    auto send = [&](quint32 k, SurfaceLamps::State state) {
         if (k == kNone || (desk != nullptr && desk->isDeskJobControl(universe, k)))
             return;
-        iom->sendFeedBack(universe, k, v, QVariant());
+        const SurfaceLamps::Wire w = SurfaceLamps::wire(b->layout, k, state);
+        iom->sendFeedBack(universe, k, w.value, w.midiChannel >= 0 ? QVariant(w.midiChannel) : QVariant());
     };
     /* One owner per light: in Design the page has its keys' lights (the
        Control Map leaves a page control alone); out of Design they go
@@ -378,19 +381,21 @@ void SurfacePages::sendLamps(quint32 universe)
             return;
         b->lampsOurs = false;
         for (const PageSet::Page &p : b->set.pages())
-            send(p.key, 0);
+            send(p.key, SurfaceLamps::Dark);
         for (quint32 k : { b->set.nextKey(), b->set.previousKey() })
-            send(k, 0);
+            send(k, SurfaceLamps::Dark);
         if (ControlMap *cm = m_doc->controlMap())
             cm->resendFeedback();
         return;
     }
     b->lampsOurs = true;
     const quint32 on = b->page >= 0 && b->page < b->set.pages().size() ? b->set.pages().at(b->page).key : kNone;
+    /* The page on now is engaged; every other page key would switch to its
+       page, so it is live (dim, or on where the board cannot dim). */
     for (const PageSet::Page &p : b->set.pages())
-        send(p.key, p.key == on ? 255 : 0);
-    // Page ◀ and ▶ (the APC mini's Left and Right) are lit while there is a page that way (the pages go round).
-    const uchar step = b->set.pages().size() > 1 ? 255 : 0;
+        send(p.key, p.key == on ? SurfaceLamps::Engaged : SurfaceLamps::Live);
+    // Page ◀ and ▶ (the APC mini's Left and Right) are live while there is a page that way (the pages go round).
+    const SurfaceLamps::State step = b->set.pages().size() > 1 ? SurfaceLamps::Live : SurfaceLamps::Dark;
     for (quint32 k : { b->set.previousKey(), b->set.nextKey() })
         send(k, step);
 }
