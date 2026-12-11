@@ -1385,7 +1385,15 @@ void TimelineViewer_Test::operateLockSaysWhy()
     QCOMPARE(vp->cursor().shape(), Qt::ForbiddenCursor);
     QTest::mouseMove(win, markerAt);
     settle();
-    QCOMPARE(vp->cursor().shape(), Qt::ForbiddenCursor);
+    {
+        const QPoint vpAt = vp->mapFrom(m_app, markerAt);
+        QGraphicsItem *under = view->itemAt(vpAt);
+        QVERIFY2(vp->cursor().shape() == Qt::ForbiddenCursor,
+                 qPrintable(QStringLiteral("marker lane cursor %1: target %2, flag %3, item %4, under mouse %5")
+                            .arg(int(vp->cursor().shape())).arg(view->lockedTargetAt(vpAt))
+                            .arg(view->m_lockedHoverCursor).arg(under != nullptr ? under->type() : -1)
+                            .arg(vp->underMouse())));
+    }
 
     // A clip dragged: it stays, and the footer says why, once.
     const quint32 clipStart = sf->startTime();
@@ -1525,17 +1533,26 @@ void TimelineViewer_Test::aMarkerDoubleClickShowsItsNameBox()
     QCOMPARE(edit->text(), QStringLiteral("Bench"));
 
     // On the screen: where the box is, the viewport shows the box, not the
-    // marker's band. A point at its right end, past the name's text.
+    // marker's band. Its right part, past the name's text, pixel by pixel
+    // (a playhead line may cross it).
     const QRect box = view->mapFromScene(view->m_markerEditProxy->sceneBoundingRect()).boundingRect();
-    const QPoint probe(box.right() - 6, box.center().y());
     const QImage shown = vp->grab().toImage();
     const QImage own = edit->grab().toImage();
-    const QColor onScreen = shown.pixelColor(probe * shown.devicePixelRatio());
-    const QColor inBox = own.pixelColor(QPoint(edit->width() - 6, edit->height() / 2) * own.devicePixelRatio());
-    const int diff = qAbs(onScreen.red() - inBox.red()) + qAbs(onScreen.green() - inBox.green())
-                     + qAbs(onScreen.blue() - inBox.blue());
-    QVERIFY2(diff < 60, qPrintable(QStringLiteral("the name box is painted over: %1 on screen, %2 in the box")
-                                   .arg(onScreen.name(), inBox.name())));
+    const qreal sdpr = shown.devicePixelRatio(), odpr = own.devicePixelRatio();
+    int same = 0, total = 0;
+    QString sample;
+    for (int dx = 30; dx >= 4; dx -= 2)
+    {
+        const QColor a = shown.pixelColor(QPoint(box.left() + edit->width() - dx, box.center().y()) * sdpr);
+        const QColor b = own.pixelColor(QPoint(edit->width() - dx, edit->height() / 2) * odpr);
+        ++total;
+        if (qAbs(a.red() - b.red()) + qAbs(a.green() - b.green()) + qAbs(a.blue() - b.blue()) < 60)
+            ++same;
+        else if (sample.isEmpty())
+            sample = a.name() + QStringLiteral(" for ") + b.name();
+    }
+    QVERIFY2(same * 10 >= total * 7, qPrintable(QStringLiteral("the name box is painted over: %1 of %2 pixels "
+                                                               "are the box's (%3)").arg(same).arg(total).arg(sample)));
 
     // Typed and Enter: renamed.
     edit->setText(QStringLiteral("Bench2"));
