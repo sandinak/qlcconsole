@@ -4757,6 +4757,20 @@ void ConnectionsTree_Test::aProtocolPickWithNowhereToSendOpensItsOwnRow()
             second = id;
     }
     QVERIFY2(first.isEmpty() == false && second.isEmpty() == false, qPrintable(first + " / " + second));
+    {
+        // The case: Art-Net picked on the kept row has nowhere to send yet.
+        ConnectionEditor::LegPick pick = ConnectionEditor::PickAuto;
+        int at = -1;
+        QVERIFY(ConnectionEditor::findLeg(u, second, &pick, &at));
+        ConnectionEditor form(m_doc, U3, "ArtNet", 1, nullptr);
+        form.setLeg(U3, pick, at);
+        const QString before = form.m_protocolCombo->currentData().toString();
+        form.m_protocolCombo->setCurrentIndex(form.m_protocolCombo->findData("ArtNet"));
+        QVERIFY2(form.awaitingDestination(),
+                 qPrintable(QString("pick %1 at %2, protocol was %3, ip '%4', target %5; %6")
+                            .arg(int(pick)).arg(at).arg(before, form.m_targetIP->text())
+                            .arg(form.m_targetCombo->currentIndex()).arg(legDump(u))));
+    }
 
     QString err;
     QVERIFY2(tree.commitCell(U3, COL_PROTO, "ArtNet", &err, second), qPrintable(err));
