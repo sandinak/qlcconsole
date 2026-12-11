@@ -270,9 +270,9 @@ of the board once first; nothing may stop the show. Record the build.
 | T2.2 | Press **STOP** and **RECORD** together, then let go; repeat pressing **RECORD** first | ALL OFF both ways | |
 | T2.3 | Switch the touchscreen to each layer in turn (blue, green, orange, U1, U2) and press **STOP + RECORD** on each | ALL OFF on every layer (with the SHIFT panel showing or not) | |
 | T2.4 | Hold **LATCH** (the P1-M has no Shift key) and press **STOP** | Does not stop | |
-| T2.5 | In the Timeline mode (**TRACK**) with a Timeline playing in Operate, hold **STOP** and press **RECORD** | ALL OFF at once; the Timeline's own *hold STOP* arming is let go of (no second stop) | |
+| T2.5 | In the Timeline mode (**TRACK**) with a Timeline playing in Operate, hold **STOP** and press **RECORD** | ALL OFF at once; the STOP half pauses the Timeline, then the chord stops everything (no second stop) | |
 | T2.6 | Press **STOP + RECORD** and, still holding them, tap **PLAY**; let go of both, tap **PLAY** at once; wait a second, press **PLAY** | At the stop the footer says *P1-M: stopped. PLAY releases the stop.*; the PLAY while held and the one at once say *Let go of STOP + RECORD, then press PLAY.* and release nothing; the last one releases it (and GOes) | |
-| T2.7 | Hold **STOP** alone for 3 s | Never an e-stop (in the Timeline in Operate it stops the Timeline only) | |
+| T2.7 | Hold **STOP** alone for 3 s | Never an e-stop (in the Timeline in Operate it pauses the Timeline only) | |
 
 **T3 · PMJ Black 1** (Seq + O)
 

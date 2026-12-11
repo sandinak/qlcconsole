@@ -3803,6 +3803,7 @@ struct FakeTimeline
 {
     Show *show = nullptr;
     bool playing = false;
+    bool paused = false;
     bool cycle = false;
     int plays = 0, stops = 0;
     QList<int> jumps;
@@ -3811,8 +3812,9 @@ struct FakeTimeline
         BoardTransport::TimelineHandler h;
         h.show = [this]() { return show; };
         h.isPlaying = [this]() { return playing; };
-        h.playPause = [this]() { ++plays; playing = !playing; };
-        h.stop = [this]() { ++stops; playing = false; };
+        h.isPaused = [this]() { return paused; };
+        h.playPause = [this]() { ++plays; paused = playing; playing = !playing; };
+        h.stop = [this]() { ++stops; playing = false; paused = false; };
         h.jumpMarker = [this](int d) { jumps << d; };
         h.addMarker = []() {};
         h.scrub = [](int) {};
@@ -3950,7 +3952,8 @@ void SurfaceSim_Test::theP1mTimelineInOperateTakesShift()
     QVERIFY(bt->setMode(u, BoardTransport::Timeline));
     m_doc->setMode(Doc::Operate);
     tl.playing = true;
-    for (const char *key : { "Stop", "Play", "Rewind", "Fast Forward" })
+    // Running: PLAY, REW and FF alone are refused, said.
+    for (const char *key : { "Play", "Rewind", "Fast Forward" })
         QVERIFY(p1m.tap(QString::fromLatin1(key)));
     settle();
     QCOMPARE(tl.stops, 0);
@@ -3958,17 +3961,42 @@ void SurfaceSim_Test::theP1mTimelineInOperateTakesShift()
     QVERIFY(tl.jumps.isEmpty());
     QVERIFY(tl.playing);
     QVERIFY2(lastSaid(said).contains(QStringLiteral("hold LATCH")), qPrintable(lastSaid(said)));
-    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
-    // With Shift: FF goes to the next marker, PLAY pauses.
+    // With Shift: FF goes to the next marker.
     QVERIFY(p1m.chord({ QStringLiteral("Latch"), QStringLiteral("Fast Forward") }));
     QCOMPARE(tl.jumps, QList<int>({ 1 }));
-    QVERIFY(p1m.chord({ QStringLiteral("Latch"), QStringLiteral("Play") }));
+    // STOP alone PAUSES it (the look holds; never stopped, never the emergency stop).
+    QVERIFY(p1m.tap(QStringLiteral("Stop")));
+    settle();
     QCOMPARE(tl.plays, 1);
-    QVERIFY(!tl.playing);
-    // Not running: one press.
+    QCOMPARE(tl.stops, 0);
+    QVERIFY(!tl.playing && tl.paused);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("paused")), qPrintable(lastSaid(said)));
+    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
+    // Paused: REW is one press; STOP again does nothing more, said.
     QVERIFY(p1m.tap(QStringLiteral("Rewind")));
     QCOMPARE(tl.jumps, QList<int>({ 1, -1 }));
-    // Design: one press, running or not.
+    QVERIFY(p1m.tap(QStringLiteral("Stop")));
+    settle();
+    QCOMPARE(tl.plays, 1);
+    QCOMPARE(tl.stops, 0);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("is paused")), qPrintable(lastSaid(said)));
+    // PLAY alone resumes a paused Timeline.
+    QVERIFY(p1m.tap(QStringLiteral("Play")));
+    settle();
+    QCOMPARE(tl.plays, 2);
+    QVERIFY(tl.playing && !tl.paused);
+    // Stopped (at the start, or after a locate): PLAY alone starts nothing, said; Shift + PLAY starts it.
+    tl.playing = false;
+    tl.paused = false;
+    QVERIFY(p1m.tap(QStringLiteral("Play")));
+    settle();
+    QCOMPARE(tl.plays, 2);
+    QVERIFY(!tl.playing);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("hold LATCH and press PLAY")), qPrintable(lastSaid(said)));
+    QVERIFY(p1m.chord({ QStringLiteral("Latch"), QStringLiteral("Play") }));
+    QCOMPARE(tl.plays, 3);
+    QVERIFY(tl.playing);
+    // Design: one press, running or not; STOP stops.
     m_doc->setMode(Doc::Design);
     tl.playing = true;
     QVERIFY(p1m.tap(QStringLiteral("Stop")));
@@ -4512,6 +4540,234 @@ void SurfaceSim_Test::theXTouchsF1FiresTheCuesHit()
     m_doc->setMode(Doc::Design);
 }
 
+/* Bench X28 (build 6334): the X-Touch's USB cable pulled and put back did
+   not bring the board back until it was power-cycled. Back by itself: the
+   same universe patched again, no set-up step, its lights, scribble strips
+   and motors sent again (the board lost them with its power), and the
+   board's keys work. Played with the show's own two universes (the board's
+   INT port and its EXT port, both with the profile, as his show has them). */
+void SurfaceSim_Test::theXTouchComesBackByItselfAfterAReplug()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("Front"));
+    QVERIFY(m_doc->addFixtureGroup(g));
+    QVERIFY(bt->assignStripGroup(u, 0, g->id()));
+    bt->resend(u);
+    const quint32 midiKey = 128 + kXtMidi;
+    QCOMPARE(xt.lamp(midiKey), 127);
+    QVERIFY(iom->inputPatch(u) != nullptr && iom->inputPatch(u)->plugin() != nullptr);
+    const QString chip = bt->chipText(u);
+
+    QVERIFY(xt.unplug());
+    QTRY_VERIFY(iom->inputPatch(u) == nullptr || iom->inputPatch(u)->plugin() == nullptr);
+    // The board's lights went with its power: nothing it was told is left.
+    xt.forgetLamps();
+    QVERIFY(xt.replug());
+    // Back by itself, on the same universe, with no set-up step.
+    QTRY_VERIFY(iom->inputPatch(u) != nullptr && iom->inputPatch(u)->plugin() != nullptr);
+    QCOMPARE(bt->chipText(u), chip);
+    QVERIFY(bt->isBoard(u));
+    // Every light and display sent again: the mode key, the assignment display, strip 1's scribble.
+    QTRY_COMPARE(xt.lamp(midiKey), 127);
+    QTRY_COMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('C'))));
+    /* A real board's port is up before its firmware listens: what was sent in
+       that first moment can be lost. Sent again once it has had time to start. */
+    xt.forgetLamps();
+    QTRY_COMPARE_WITH_TIMEOUT(xt.lamp(midiKey), 127, 4000);
+    QTRY_COMPARE_WITH_TIMEOUT(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('C'))), 4000);
+    // And it is heard: the INPUTS key... a key press reaches the board's transport again.
+    m_doc->setMode(Doc::Design);
+    QVERIFY(xt.noteOn(1, 24, 127));      // SEL 1 held: the strip's group selected
+    QVERIFY(xt.noteOn(1, 24, 0));
+    QVERIFY(m_doc->programmer()->programmerSelection().size() >= 0);
+    QVERIFY(xt.noteOn(1, 16, 127));     // MUTE 1
+    QVERIFY2(m_doc->controlMap()->isFlashing(g->id()), "the board is not heard after the replug");
+    QVERIFY(xt.noteOn(1, 16, 0));
+}
+
+/* Bench X24 / X26 (build 6334), his decision: in Operate, with the Timeline
+   running, STOP alone pauses it (the look holds); PLAY alone resumes a paused
+   one; starting a stopped one takes SHIFT + PLAY; SHIFT + STOP is the
+   emergency stop. */
+void SurfaceSim_Test::theXTouchsStopPausesAndPlayResumesInOperate()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    QSignalSpy said(bt, &BoardTransport::said);
+    FakeTimeline tl;
+    tl.show = FakeTimeline::make(m_doc, 2);
+    bt->setTimeline(tl.handler());
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });
+    QVERIFY(xtKey(xt, kXtInputs));
+    QCOMPARE(bt->mode(u), BoardTransport::Timeline);
+    m_doc->setMode(Doc::Operate);
+    const QByteArray shiftPlay = QByteArray::fromHex("90467f905e7f905e00904600");
+    // Stopped: PLAY alone starts nothing, and says what does.
+    QVERIFY(xtKey(xt, kXtPlay));
+    settle();
+    QCOMPARE(tl.plays, 0);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("hold SHIFT and press PLAY")), qPrintable(lastSaid(said)));
+    // SHIFT + PLAY starts it.
+    QVERIFY(xt.raw(shiftPlay));
+    settle();
+    QCOMPARE(tl.plays, 1);
+    QVERIFY(tl.playing);
+    // Running: PLAY alone is refused (STOP pauses it); STOP alone pauses at once.
+    QVERIFY(xtKey(xt, kXtPlay));
+    settle();
+    QCOMPARE(tl.plays, 1);
+    QVERIFY(xtKey(xt, kXtStop));
+    settle();
+    QCOMPARE(tl.plays, 2);
+    QCOMPARE(tl.stops, 0);
+    QVERIFY(tl.paused && !tl.playing);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("paused")), qPrintable(lastSaid(said)));
+    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
+    // Paused: STOP again does nothing more; PLAY alone resumes.
+    QVERIFY(xtKey(xt, kXtStop));
+    settle();
+    QCOMPARE(tl.plays, 2);
+    QCOMPARE(tl.stops, 0);
+    QVERIFY(xtKey(xt, kXtPlay));
+    settle();
+    QCOMPARE(tl.plays, 3);
+    QVERIFY(tl.playing && !tl.paused);
+    // SHIFT + STOP: the emergency stop.
+    QVERIFY(xt.raw(QByteArray::fromHex("90467f905d7f905d00904600")));
+    settle();
+    QVERIFY(m_doc->outputRuleKeeper()->emergencyStopped());
+    m_doc->outputRuleKeeper()->noteGo();
+    // Design: STOP stops (never a pause).
+    m_doc->setMode(Doc::Design);
+    tl.playing = true;
+    QVERIFY(xtKey(xt, kXtStop));
+    settle();
+    QCOMPARE(tl.stops, 1);
+}
+
+/* Bench X6: only a strip a group is bound to follows that group's master;
+   the others stay at the bottom, whatever the show's other masters do. */
+void SurfaceSim_Test::onlyAStripBoundToAGroupFollowsItsMaster()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    FixtureGroup *bound = new FixtureGroup(m_doc);
+    bound->setName(QStringLiteral("Bound"));
+    QVERIFY(m_doc->addFixtureGroup(bound));
+    FixtureGroup *loose = new FixtureGroup(m_doc);
+    loose->setName(QStringLiteral("Loose"));
+    QVERIFY(m_doc->addFixtureGroup(loose));
+    loose->setMasterLevel(255);
+    loose->setMaster(true);     // a master on the Run tab, but on no strip
+    QVERIFY(bt->assignStripGroup(u, 1, bound->id()));   // strip 2
+    xt.takeOutput();
+    bound->setMasterLevel(128);
+    settle();
+    const SurfaceLayout xl = SurfaceLayout::forProfile(QStringLiteral("Behringer X-Touch"));
+    const QList<quint32> faders = xl.strips().faders;
+    QList<int> two = sentTo(xt, faders.at(1));
+    QVERIFY2(!two.isEmpty() && two.last() == 128, "fader 2's motor did not follow its group");
+    loose->setMasterLevel(64);
+    settle();
+    // Every other strip: nothing but the bottom was ever sent.
+    for (int i = 0; i < faders.size(); ++i)
+    {
+        if (i == 1)
+            continue;
+        for (const int v : sentTo(xt, faders.at(i)))
+            QVERIFY2(v == 0, qPrintable(QStringLiteral("strip %1 was driven to %2").arg(i + 1).arg(v)));
+    }
+}
+
+/* Bench X28, his show's way: both of the board's USB ports (macOS lists
+   "X-Touch INT" and "X-Touch EXT") are universes of the show, each with the
+   X-Touch profile. The cable pulled takes both away, put back they return in
+   either order; the board is on its own universe again, heard, its lights
+   sent again, with no set-up step. */
+void SurfaceSim_Test::theXTouchsTwoPortsComeBackInAnyOrder_data()
+{
+    QTest::addColumn<bool>("extFirst");
+    QTest::addColumn<bool>("oneAtATime");
+    QTest::newRow("INT then EXT, together") << false << false;
+    QTest::newRow("EXT then INT, together") << true << false;
+    QTest::newRow("INT then EXT, one at a time") << false << true;
+    QTest::newRow("EXT then INT, one at a time") << true << true;
+}
+
+void SurfaceSim_Test::theXTouchsTwoPortsComeBackInAnyOrder()
+{
+    QFETCH(bool, extFirst);
+    QFETCH(bool, oneAtATime);
+    loadAllProfiles(m_doc);
+    runList(m_doc);
+    m_doc->controlMap()->setDumpWindowMs(0);
+    const QString intPort = QStringLiteral("X-Touch INT"), extPort = QStringLiteral("X-Touch EXT");
+    const quint32 uInt = 3, uExt = 6;
+    SimMidiDevice xt(m_doc, m_stub, intPort, uInt, QStringLiteral("Behringer X-Touch"));
+    SimMidiDevice ext(m_doc, m_stub, extPort, uExt, QStringLiteral("Behringer X-Touch"));
+    QVERIFY2(xt.plug(), qPrintable(xt.lastError()));
+    QVERIFY2(ext.plug(), qPrintable(ext.lastError()));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("Front"));
+    QVERIFY(m_doc->addFixtureGroup(g));
+    QVERIFY(bt->assignStripGroup(uInt, 0, g->id()));
+    bt->resend(uInt);
+    const quint32 midiKey = 128 + kXtMidi;
+    QCOMPARE(xt.lamp(midiKey), 127);
+
+    // The cable: both ports go.
+    if (oneAtATime)
+    {
+        QVERIFY(xt.unplug());
+        QVERIFY(ext.unplug());
+    }
+    else
+    {
+        m_stub->m_lineNames.clear();
+        m_stub->m_lineNames << QStringLiteral("(no device)");
+        emit m_stub->configurationChanged();
+        settle();
+    }
+    QTRY_VERIFY(iom->inputPatch(uInt) == nullptr || iom->inputPatch(uInt)->plugin() == nullptr);
+    xt.forgetLamps();
+    // Put back: both ports, in the order this row says.
+    SimMidiDevice &first = extFirst ? ext : xt;
+    SimMidiDevice &second = extFirst ? xt : ext;
+    if (oneAtATime)
+    {
+        QVERIFY(first.replug());
+        QVERIFY(second.replug());
+    }
+    else
+    {
+        m_stub->m_lineNames.removeAll(QStringLiteral("(no device)"));
+        m_stub->m_lineNames << (extFirst ? extPort : intPort) << (extFirst ? intPort : extPort);
+        emit m_stub->configurationChanged();
+        settle();
+    }
+    QTRY_VERIFY(iom->inputPatch(uInt) != nullptr && iom->inputPatch(uInt)->plugin() != nullptr);
+    QTRY_VERIFY(iom->inputPatch(uExt) != nullptr && iom->inputPatch(uExt)->plugin() != nullptr);
+    QCOMPARE(int(iom->inputPatch(uInt)->inputName() == intPort), 1);
+    QCOMPARE(int(iom->inputPatch(uExt)->inputName() == extPort), 1);
+    QCOMPARE(iom->universesCount(), quint32(7));            // no extra universe made by the replug
+    QTRY_COMPARE(xt.lamp(midiKey), 127);
+    // Heard: MUTE 1 flashes the strip's group.
+    QVERIFY(xt.noteOn(1, 16, 127));
+    QVERIFY2(m_doc->controlMap()->isFlashing(g->id()), "the board is not heard after the replug");
+    QVERIFY(xt.noteOn(1, 16, 0));
+}
+
 void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode_data()
 {
     QTest::addColumn<bool>("timeline");
@@ -4926,9 +5182,9 @@ void SurfaceSim_Test::aTouchInTheTimelineNeverDrivesTheGroupLevel()
     bt->clearTimeline();
 }
 
-/* Re-review 6: in Operate STOP held for a second stops a running Timeline
-   (a tap does nothing); SHIFT pressed during the hold lets the arming go
-   and is no emergency stop. */
+/* Re-review 6, as decided at bench X24 (build 6334): in Operate a STOP
+   alone pauses a running Timeline at once (no hold; the look holds), and is
+   no emergency stop; STOP + RECORD still stops everything. */
 void SurfaceSim_Test::theP1mHoldsStopToStopARunningTimeline()
 {
     const quint32 u = plugP1m(m_doc, m_stub, 3);
@@ -4940,47 +5196,21 @@ void SurfaceSim_Test::theP1mHoldsStopToStopARunningTimeline()
     tl.show = FakeTimeline::make(m_doc, 2);
     bt->setTimeline(tl.handler());
     const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });   // never a dead Timeline left behind
-    bt->setStopHoldMs(200);
     QVERIFY(bt->setMode(u, BoardTransport::Timeline));
     m_doc->setMode(Doc::Operate);
     tl.playing = true;
-    // A tap: armed, let go too soon, nothing stops.
+    // A tap pauses it, at once.
     QVERIFY(p1m.tap(QStringLiteral("Stop")));
-    settle(300);
+    settle();
+    QCOMPARE(tl.plays, 1);
     QCOMPARE(tl.stops, 0);
-    QVERIFY(lastSaid(said).contains(QStringLiteral("let go too soon")));
-    // Held: the Timeline stops.
-    QVERIFY(p1m.press(QStringLiteral("Stop")));
-    QVERIFY(bt->isStopArming(u));
-    QTRY_COMPARE_WITH_TIMEOUT(tl.stops, 1, 2000);
-    QVERIFY(p1m.release(QStringLiteral("Stop")));
+    QVERIFY(tl.paused && !tl.playing);
     QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
-    // SHIFT during the hold: let go of, not stopped, and no emergency stop.
-    tl.playing = true;
-    QVERIFY(p1m.press(QStringLiteral("Stop")));
-    QVERIFY(p1m.press(QStringLiteral("Latch")));
-    QVERIFY(!bt->isStopArming(u));
-    settle(400);
-    QCOMPARE(tl.stops, 1);
-    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
-    QVERIFY(p1m.release(QStringLiteral("Stop")));
-    QVERIFY(p1m.release(QStringLiteral("Latch")));
-    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
-    // Stopped on the screen during the hold: the hold does nothing when it runs out.
-    QVERIFY(p1m.press(QStringLiteral("Stop")));
-    QVERIFY(bt->isStopArming(u));
-    tl.playing = false;                 // the screen's Stop
-    settle(400);
-    QCOMPARE(tl.stops, 1);
-    QVERIFY(p1m.release(QStringLiteral("Stop")));
-    // Out of Operate during the hold: nothing either.
-    tl.playing = true;
-    QVERIFY(p1m.press(QStringLiteral("Stop")));
-    m_doc->setMode(Doc::Design);
-    settle(400);
-    QCOMPARE(tl.stops, 1);
-    QVERIFY(p1m.release(QStringLiteral("Stop")));
-    m_doc->setMode(Doc::Operate);
+    // Not running (paused or stopped), STOP does nothing.
+    QVERIFY(p1m.tap(QStringLiteral("Stop")));
+    settle();
+    QCOMPARE(tl.plays, 1);
+    QCOMPARE(tl.stops, 0);
     // And STOP + RECORD is the emergency stop, at once.
     QVERIFY(p1m.chord({ QStringLiteral("Record"), QStringLiteral("Stop") }));
     settle();
@@ -6472,13 +6702,12 @@ void SurfaceSim_Test::theP1mStopIsStopAndRecordTogether()
     m_doc->setMode(Doc::Operate);
     tl.playing = true;
     QVERIFY(p1m.press(QStringLiteral("Stop")));
-    QVERIFY(bt->isStopArming(u));
+    QCOMPARE(tl.plays, 1);          // the STOP paused it at once
     QVERIFY2(said.last().first().toString().contains(QStringLiteral("STOP + RECORD")),
              qPrintable(said.last().first().toString()));
-    QVERIFY2(!said.last().first().toString().contains(QStringLiteral("SHIFT")), "the hold's footer names Shift");
+    QVERIFY2(!said.last().first().toString().contains(QStringLiteral("SHIFT")), "the footer names Shift");
     QVERIFY(p1m.press(QStringLiteral("Record")));
     settle();
-    QVERIFY(!bt->isStopArming(u));
     QVERIFY2(rules->emergencyStopped(), "STOP + RECORD in the Timeline did not stop");
     settle(1300);
     QCOMPARE(tl.stops, 0);

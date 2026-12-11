@@ -3657,6 +3657,7 @@ void ShowManager::registerBoardTransport()
     BoardTransport::TimelineHandler h;
     h.show = [this]() { return m_show; };
     h.isPlaying = [this]() { return m_show != NULL && m_show->isRunning() && !m_show->isPaused(); };
+    h.isPaused = [this]() { return m_show != NULL && m_show->isRunning() && m_show->isPaused(); };
     h.playPause = [this]() { slotStartPlayback(); };
     h.stop = [this]() { boardStop(); };
     h.jumpMarker = [this](int dir) { jumpToMarker(dir); };
