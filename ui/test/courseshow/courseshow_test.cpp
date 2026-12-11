@@ -1584,13 +1584,24 @@ static bool lessonThreeByMouse(Doc *doc, ShowTreeView *view, const QString &shot
 
 /* Types @a seconds into a time box on the cue page, as a student does:
    select what's there, type, Return. */
-static void typeSeconds(QDoubleSpinBox *box, const QString &seconds)
+/* Types @a seconds into @a box as a student would. False when the box isn't
+   on show: a lesson that types into a hidden box (one the page no longer
+   shows, or on another tab) would pass while the handout's step can't be
+   done. */
+static bool typeSeconds(QDoubleSpinBox *box, const QString &seconds)
 {
+    if (box == nullptr || !box->isVisible())
+    {
+        s_shotWhy = QStringLiteral("typeSeconds: (%1) is not on show")
+                        .arg(box == nullptr ? QStringLiteral("no box") : box->objectName());
+        return false;
+    }
     box->setFocus();
     box->selectAll();
     QTest::keyClicks(box, seconds);
     QTest::keyClick(box, Qt::Key_Return);
     settle();
+    return true;
 }
 
 /* Lesson 1.4 with the mouse: fades and a hold, typed on each cue's page. */
@@ -1610,11 +1621,19 @@ static bool lessonFourByMouse(Doc *doc, ShowTreeView *view)
         LESSON_STEP(view->selectNode(cueNumbered(doc, t.cue)), "select " + t.cue);
         settle(50);
         if (!t.fadeIn.isEmpty())
-            typeSeconds(view->m_cueFadeIn, t.fadeIn);
+            LESSON_STEP(typeSeconds(view->m_cueFadeIn, t.fadeIn), "type the fade in of " + t.cue);
         if (!t.fadeOut.isEmpty())
-            typeSeconds(view->m_cueFadeOut, t.fadeOut);
+            LESSON_STEP(typeSeconds(view->m_cueFadeOut, t.fadeOut), "type the fade out of " + t.cue);
         if (!t.hold.isEmpty())
-            typeSeconds(view->m_cueHold, t.hold);
+        {
+            // The hold is the Edit tab's "Next cue plays on" row: Auto-follow
+            // after N s (the Hold box itself is never shown).
+            QComboBox *mode = view->m_cueFollowMode;
+            LESSON_STEP(mode->isVisibleTo(view), "the Next cue plays on row is on show for " + t.cue);
+            mode->setCurrentIndex(mode->findData(1));
+            emit mode->activated(mode->currentIndex());
+            LESSON_STEP(typeSeconds(view->m_cueFollowSecs, t.hold), "type the auto-follow of " + t.cue);
+        }
         const Cue *c = st->cue(cueNumbered(doc, t.cue));
         qInfo().noquote() << "[L4]" << t.cue << c->fadeIn << c->fadeOut << c->hold << "|" << hintOf(view)->text();
         LESSON_STEP(t.fadeIn.isEmpty() || c->fadeIn == uint(t.fadeIn.toInt() * 1000), "fade in " + t.cue);
@@ -3797,7 +3816,7 @@ void CourseShow_Test::lessonPictures()
             QVERIFY(clickCueTabOf(v, v->m_cueFadeIn));
             settle(100);
             HelpShots::Frame f = showTreeFrame(m_app, v);
-            f.callouts << mark(v->m_cueFadeIn, 1) << mark(v->m_cueFadeOut, 2) << mark(v->m_cueHold, 3);
+            f.callouts << mark(v->m_cueFadeIn, 1) << mark(v->m_cueFadeOut, 2) << mark(v->m_cueFollowRow, 3);
             QVERIFY2(shoot(f, d, "cue-timing"), qPrintable(s_shotWhy));
         }
         CueRunner *run = runTab(m_app);
@@ -5161,7 +5180,7 @@ static bool lessonTwoFiveByMouse(Doc *doc, ShowTreeView *view, const QString &sh
         qInfo().noquote() << "[2.5] Red:" << said << "| rows" << view->cueLayerItems().join(" | ");
         LESSON_STEP(said.startsWith(QStringLiteral("Red → layer Truss-Spots in 1.0.8 Button")), said);
     }
-    typeSeconds(view->m_cueFadeIn, "1");
+    LESSON_STEP(typeSeconds(view->m_cueFadeIn, "1"), "type the button's fade in");
     settle(400);
     const QString crossPans = pans();
     qInfo().noquote() << "[2.5] crossed:" << crossPans << "| fade" << st->cue(button)->fadeIn;
@@ -5377,7 +5396,7 @@ static bool lessonTwoSevenByMouse(Doc *doc, ShowTreeView *view, const QString &s
             adv->setCurrentIndex(1);
             emit adv->activated(1);
             settle(50);
-            typeSeconds(view->m_cueWait, sb.wait);
+            LESSON_STEP(typeSeconds(view->m_cueWait, sb.wait), "type the sub-cue's wait");
             LESSON_STEP(st->cue(view->currentCueId())->follow && st->cue(view->currentCueId())->wait == 500,
                         "auto-follow 0.5");
         }

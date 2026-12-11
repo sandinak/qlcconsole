@@ -16,7 +16,7 @@ Do **one** of these.
    (on GitHub, open it and click **Download raw file**).
 3. Play "Everybody Scream" (or another song) and run the cue list along
    with it from the **Run** tab, pressing **GO** on each moment.
-4. Adjust the **Fade in**, **Fade out** and **Hold** times until the
+4. Adjust the **Fade in**, **Fade out** and **Next cue plays on** times until the
    lighting moves with the music, and note what you changed and why.
 5. Save it as `Lesson1-4-Home-yourname.qlcc` and bring it in (on a USB
    stick or in the class folder) with your notes.

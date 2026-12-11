@@ -35,7 +35,8 @@ teacher says. It can be turned into a deck as it is.*
 ## 5. On the cue's page
 
 - Picture: `images/lesson-1-4/cue-timing.png`
-- **Fade in** · **Fade out** · **Hold** (∞ waits for GO).
+- **Fade in** · **Fade out** · **Next cue plays on** (the hold: **GO** waits,
+  **Auto-follow after** N s plays on).
 
 ## 6. Fades play on GO
 
