@@ -538,11 +538,12 @@ void Workbench::buildHeader(QWidget *column)
     m_headerLayout->addLayout(rigRow);
 
     // UX-61: a look built here is recorded as a cue in the Show Tree. One
-    // quiet line says so, only while there is something to record.
+    // quiet line (no underline) says so, only while there is something to
+    // record; in the theme's link colour, which reads on its page (a
+    // palette(mid) grey did not, on the dark themes).
     m_recordPointer = new QLabel(head);
     m_recordPointer->setObjectName(QStringLiteral("workbenchRecordPointer"));
-    m_recordPointer->setText(QStringLiteral("<a href=\"record\" style=\"color: palette(mid); "
-                                            "text-decoration: none;\">%1</a>")
+    m_recordPointer->setText(QStringLiteral("<a href=\"record\" style=\"text-decoration: none;\">%1</a>")
                                  .arg(tr("Record it as a cue in the Show Tree ▸").toHtmlEscaped()));
     m_recordPointer->setTextFormat(Qt::RichText);
     m_recordPointer->setToolTip(tr("Open the Show Tree with Record ready: what is on stage becomes a new cue"));

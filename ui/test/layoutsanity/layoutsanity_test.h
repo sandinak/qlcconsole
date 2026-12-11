@@ -65,6 +65,13 @@ private slots:
      *  a macOS appearance switch or a test's setPalette makes it), light
      *  again, and dark from Settings ▸ Appearance (UX review). */
     void theCueReuseRowShots();
+    /** Every theme's Link colour is 4.5:1 on its page and in a field; on
+     *  each page of the app window every visible label with a link draws it
+     *  in the Link colour its text reads now, after a theme switch and after
+     *  a palette change alone, and at 4.5:1 on what is drawn behind it, in
+     *  the light theme and a dark one (the cue page's "Make reusable…" was
+     *  the light theme's blue on dark grey). */
+    void everyLinkReadsInBothThemes();
 
     /** The Lighting Studio editors (Tower, Truss, Platform, Pipe) on a
      *  1024x640 laptop: the dialog fits the screen with OK and Cancel in

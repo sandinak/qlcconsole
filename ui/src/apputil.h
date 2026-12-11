@@ -140,6 +140,16 @@ namespace AppUtil
      *  view's row tooltip too; leaving it still hides it at once. Idempotent. */
     void installToolTipKeeper();
     int toolTipKeepMs();
+    /** A rich-text label's links take the application palette's Link
+     *  colour when its text is read (QTextHtmlParser), not when it is drawn:
+     *  one read under another palette keeps that palette's link colour --
+     *  the light theme's dark blue on a dark page. Reads every QLabel that
+     *  holds a link again, so it takes the current one. */
+    void refreshLinkLabels();
+    /** Calls refreshLinkLabels() on every change of the application palette
+     *  (a theme, a test's setPalette, the system's light/dark switch):
+     *  installed with this library on every QApplication. Idempotent. */
+    void installLinkRefresher();
     /** How much wider the app style makes a tool button whose menu opens
      *  on a click (its arrow drawn in its corner), so the arrow never sits
      *  on its text; 0 for any other button, or one showing only an icon. */
