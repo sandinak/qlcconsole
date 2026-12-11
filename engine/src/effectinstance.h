@@ -563,6 +563,16 @@ private:
     mutable double   m_cycleEnd = -1.0;
     mutable double   m_cycleStart = -1.0;       //!< < 0: not yet (the first tick sets it)
     mutable bool     m_cycleDone = false;
+    double           m_cycleRate = 0.0;         //!< the wave's rate (cycles per _time unit) when m_cycleEnd >= 0
+    int              m_cycleRuns = 0;           //!< how many cycles each head plays then
+    /** Whole cycles with the host's spread: the spread is each head's start
+     *  delay, not a cut into its wave (every head plays floor to floor).
+     *  Cycles since the run started, as this tick's inputs counted them;
+     *  < 0 when no head is delayed. runTick() hands each head its phase. */
+    mutable double   m_delayCycles = -1.0;
+    bool             m_phaseDelayed = false;    //!< the cells' "phase" holds a delayed one, not m_cellPhase
+    QVector<double>  m_cellPhase;               //!< each cell's spread phase (cycles), as last worked out
+    double           m_cellPhaseMax = 0.0;      //!< the largest of them
     /** Start the run again from its beginning (a changed Runs setting). */
     void restartRun();
     /** The scenes the last tick played (scene ids): what the runner tells

@@ -38,6 +38,12 @@ private slots:
     void thePreviewSeesWhatTheEffectGets();
     void everyScriptThatTakesItUsesIt();
     void theHostSpreadReachesTheScript();
+    /** A wave run Once or N times with the host's spread: the spread is
+     *  each head's start delay, so every head plays whole cycles floor to
+     *  floor, and the run ends when the last head is done. Loop keeps the
+     *  phase offset. */
+    void aSpreadWaveRunOnceDelaysEachHead_data();
+    void aSpreadWaveRunOnceDelaysEachHead();
 };
 
 #endif
