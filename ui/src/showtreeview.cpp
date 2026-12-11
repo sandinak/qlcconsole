@@ -5888,8 +5888,7 @@ void ShowTreeView::fillSubGoHits(const QList<quint32> &hits)
     m_cueSubGoHits->clear();
     for (quint32 h : hits)
     {
-        const ShowTree::Cue *c = m_st->cue(h);
-        QListWidgetItem *item = new QListWidgetItem(c != nullptr ? c->name : QString(), m_cueSubGoHits);
+        QListWidgetItem *item = new QListWidgetItem(m_st->hitName(h), m_cueSubGoHits);
         item->setData(Qt::UserRole, h);
         item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
         item->setCheckState(m_st->isHitOnSubGo(h) ? Qt::Checked : Qt::Unchecked);
