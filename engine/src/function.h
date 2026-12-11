@@ -752,6 +752,13 @@ public:
 
     quint32 elapsedBeats() const;
 
+    /** When it last started, as an order shared by every function (each
+     *  preRun() takes the next number; 0: never started). Unlike elapsed()
+     *  it stays once the function stops (postRun() resets elapsed() before
+     *  it says so), so a stopped function can still be told from one that
+     *  started after it. */
+    quint64 startOrder() const { return m_startOrder.load(std::memory_order_relaxed); }
+
     /** The timer restarts a running function in place (stopped and started
         again before its next tick): postRun(), then back to where start()
         put it -- a show's song relocated mid-way plays on from there */
@@ -778,6 +785,8 @@ private:
     std::atomic<quint32> m_startElapsed { 0 };
     /* The elapsed beats when tempoType is Beats */
     std::atomic<quint32> m_elapsedBeats;
+    /* startOrder(): written by preRun() (the MasterTimer thread), read by the GUI */
+    std::atomic<quint64> m_startOrder { 0 };
 
     /*********************************************************************
      * Start & Stop

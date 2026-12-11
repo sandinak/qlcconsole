@@ -368,6 +368,7 @@ void SpreadLayer_Test::aSpreadWaveRunOnceDelaysEachHead()
     const qint64 totalMs = runs > 0 ? qint64(1000.0 * (runs + offsets[3]) + 0.5) : 3000;
 
     QVector<QList<int>> seen(4);
+    QVector<qint64> firstPeak(4, -1);
     qint64 doneAt = -1;
     for (qint64 ms = 0; ms <= totalMs + 300; ms += stepMs)
     {
@@ -378,7 +379,11 @@ void SpreadLayer_Test::aSpreadWaveRunOnceDelaysEachHead()
             if (w.addr >= 0 && w.addr < 4)
                 v[w.addr] = w.value;
         for (int h = 0; h < 4; ++h)
+        {
             seen[h] << v.at(h);
+            if (firstPeak.at(h) < 0 && v.at(h) >= 253)
+                firstPeak[h] = ms;
+        }
         if (doneAt < 0 && inst.runDone())
             doneAt = ms;
         if (runs == 0)
@@ -393,6 +398,15 @@ void SpreadLayer_Test::aSpreadWaveRunOnceDelaysEachHead()
             }
         }
     }
+    /* Same direction looping or not: the head the spread puts ahead (the
+       largest phase, the last par here) peaks first, then each one before
+       it. Once used to run it backwards (the largest phase started last). */
+    for (int h = 0; h < 4; ++h)
+        QVERIFY2(firstPeak.at(h) >= 0, qPrintable(QString("head %1 never peaked").arg(h)));
+    for (int h = 3; h > 0; --h)
+        QVERIFY2(firstPeak.at(h) < firstPeak.at(h - 1),
+                 qPrintable(QString("head %1 peaks at %2 ms, head %3 at %4 ms: the spread runs backwards")
+                            .arg(h).arg(firstPeak.at(h)).arg(h - 1).arg(firstPeak.at(h - 1))));
     if (runs == 0)
     {
         QCOMPARE(doneAt, qint64(-1));
@@ -411,8 +425,9 @@ void SpreadLayer_Test::aSpreadWaveRunOnceDelaysEachHead()
         // Starts and ends on its floor, and holds it
         QVERIFY2(s.first() <= 1, qPrintable(QString("head %1 starts %2: %3").arg(h).arg(s.first()).arg(all)));
         QVERIFY2(s.last() <= 1, qPrintable(QString("head %1 ends %2: %3").arg(h).arg(s.last()).arg(all)));
-        // Waits its spread at the floor
-        const int waitFrames = int(1000.0 * offsets[h] / stepMs);
+        // Waits at the floor for the phase it is behind the leading head
+        const double delay = offsets[3] - offsets[h];
+        const int waitFrames = int(1000.0 * delay / stepMs);
         for (int f = 0; f < waitFrames; ++f)
             QVERIFY2(s.at(f) <= 1, qPrintable(QString("head %1 frame %2: %3").arg(h).arg(f).arg(all)));
         // Peaks once a cycle, half a cycle after its start
@@ -429,7 +444,7 @@ void SpreadLayer_Test::aSpreadWaveRunOnceDelaysEachHead()
                 high = false;
         }
         QVERIFY2(peaks == runs, qPrintable(QString("head %1 peaked %2 times: %3").arg(h).arg(peaks).arg(all)));
-        const int peakFrame = int((1000.0 * offsets[h] + 500.0) / stepMs + 0.5);
+        const int peakFrame = int((1000.0 * delay + 500.0) / stepMs + 0.5);
         QVERIFY2(s.at(peakFrame) >= 253, qPrintable(QString("head %1 at its peak: %2").arg(h).arg(s.at(peakFrame))));
     }
 }

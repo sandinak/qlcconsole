@@ -3572,6 +3572,16 @@ quint32 ShowTreeController::layerScene(quint32 cueId, const Target &target) cons
     return m_layerScenes.value(layerKey(cueId, target), Function::invalidId());
 }
 
+bool ShowTreeController::isLayerScene(quint32 sceneId) const
+{
+    if (!m_layerScenesKnown)
+        learnLayerScenes();
+    for (auto it = m_layerScenes.constBegin(); it != m_layerScenes.constEnd(); ++it)
+        if (it.value() == sceneId)
+            return true;
+    return false;
+}
+
 void ShowTreeController::learnLayerScenes(bool fresh) const
 {
     /* As bake() finds a layer's scene again (by what it plays), without
