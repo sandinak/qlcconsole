@@ -26,6 +26,8 @@
 #include <QFutureWatcher>
 #include <QDateTime>
 #include <functional>
+#include <memory>
+#include <QAtomicInt>
 
 #include "mastertimer.h"
 #include "systemprobe.h"
@@ -220,8 +222,12 @@ public:
     /** Tests: what probe() returns, and what holding calls */
     void setProbe(const std::function<Probe()> &probeFn);
     void setHold(const std::function<void(bool on, bool keepDisplayAwake)> &holdFn);
-    /** Tests: run this on the worker in place of probeHost() */
-    void setHostGather(const std::function<void(Probe *, bool)> &gatherFn);
+    /** Tests: run this on the worker in place of probeHost(). One that
+     *  captures what its caller holds is waited for when this object goes
+     *  (never called after it); @a holdsNothing says it captures nothing
+     *  that can go first, as probeHost(), and is not waited for. */
+    void setHostGather(const std::function<void(Probe *, bool)> &gatherFn,
+                       bool holdsNothing = false);
     /** Tests: one look, as the timer makes: light in Operate, full outside */
     void recheckNow();
 
@@ -249,6 +255,12 @@ private:
     std::function<void(bool, bool)> m_hold;
     /** Empty: everything comes from m_probe, at once (tests, offscreen) */
     std::function<void(Probe *, bool)> m_gather;
+    /** m_gather captures nothing that can go before it runs (probeHost):
+     *  this object's end never waits for its look */
+    bool m_gatherHoldsNothing = false;
+    /** Set when this object goes: a look not yet started never calls
+     *  m_gather's copy */
+    std::shared_ptr<QAtomicInt> m_gone = std::make_shared<QAtomicInt>(0);
     QFutureWatcher<Probe> m_watcher;
     bool m_gatherAgain = false;
     QTimer m_recheck;

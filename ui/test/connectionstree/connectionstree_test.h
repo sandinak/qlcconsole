@@ -202,9 +202,11 @@ private slots:
     void addAnotherOutputWaitsForSendTo();
     void duplicateOutputWarnsWithOneClickFix();
     void editingACopyOfADuplicatedOutputKeepsOne();
+    void twoSacnOutputsAreNeverACopy();
     void removeWinsOverARefusedEditInThePane();
     void aNewNodeTakesTheFirstFreePortAddress();
     void anOutputRowsCellsAreFields();
+    void aProtocolPickWithNowhereToSendOpensItsOwnRow();
     void darkListsAlternateBySubtleShade();
     void darkDisabledAndPlaceholderTextReads();
     void darkDisabledButtonTextReads();

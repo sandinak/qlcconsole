@@ -33,6 +33,7 @@
 #include <QMutex>
 #include <QThread>
 #include <QThreadPool>
+#include <QSemaphore>
 #include <QDeadlineTimer>
 #include <QTemporaryDir>
 #include <QDir>
@@ -1134,6 +1135,59 @@ void SystemTuning_Test::aLookNeverOutlivesItsOwner()
     }
     QCOMPARE(finished->loadRelaxed(), 1);
     settleLooks();
+}
+
+/* Review 060a: a look still queued on the pool when its SystemTuning goes
+   never calls the gather (whatever it captured may be gone with it) */
+void SystemTuning_Test::aQueuedLookIsDroppedWithItsOwner()
+{
+    QThreadPool *pool = QThreadPool::globalInstance();
+    settleLooks();
+    const int threads = pool->maxThreadCount();
+    auto restore = qScopeGuard([pool, threads]() { pool->setMaxThreadCount(threads); });
+    pool->setMaxThreadCount(1);
+    auto gate = std::make_shared<QSemaphore>(0);
+    pool->start([gate]() { gate->acquire(); });     // the pool's one thread, busy
+    auto called = std::make_shared<QAtomicInt>(0);
+    QThread *opener = QThread::create([gate]() { QThread::msleep(200); gate->release(); });
+    {
+        SystemTuning tuning(m_doc);
+        tuning.setHold([](bool, bool) {});
+        tuning.setProbe([]() { return macProbe(); });
+        tuning.setHostGather([called](SystemTuning::Probe *, bool) { called->storeRelaxed(1); });
+        tuning.recheckNow();                        // queued behind the busy thread
+        opener->start();
+    }
+    opener->wait();
+    delete opener;
+    settleLooks();
+    QCOMPARE(called->loadRelaxed(), 0);
+}
+
+/* Review 060a: the real look (probeHost: tools for seconds) holds nothing of
+   its owner's, so the owner's end does not wait for it: no frozen window */
+void SystemTuning_Test::theHostLookNeverHoldsUpItsOwner()
+{
+    auto started = std::make_shared<QAtomicInt>(0);
+    auto finished = std::make_shared<QAtomicInt>(0);
+    QElapsedTimer took;
+    {
+        SystemTuning tuning(m_doc);
+        tuning.setHold([](bool, bool) {});
+        tuning.setProbe([]() { return macProbe(); });
+        tuning.setHostGather([started, finished](SystemTuning::Probe *p, bool deep) {
+            started->storeRelaxed(1);
+            QThread::msleep(1500);
+            p->deepLooked = deep;
+            finished->storeRelaxed(1);
+        }, true);
+        tuning.recheckNow();
+        QTRY_VERIFY_WITH_TIMEOUT(started->loadRelaxed() == 1, 10000);   // under way on the pool
+        took.start();
+    }
+    QVERIFY2(took.elapsed() < 1000, qPrintable(QString::number(took.elapsed())));
+    settleLooks();
+    QCOMPARE(finished->loadRelaxed(), 1);
 }
 
 void SystemTuning_Test::aLightLookKeepsTheDeepAnswers()

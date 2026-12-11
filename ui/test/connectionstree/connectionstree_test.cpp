@@ -4566,6 +4566,42 @@ void ConnectionsTree_Test::editingACopyOfADuplicatedOutputKeepsOne()
     }
 }
 
+/* Review 060a: an exact copy is the whole output -- line and every
+   parameter -- never Art-Net's outputIP/outputUni alone. sACN keeps neither,
+   so two sACN outputs to different universes on one interface compared
+   equal, and editing one removed the other as "a copy". */
+void ConnectionsTree_Test::twoSacnOutputsAreNeverACopy()
+{
+    IOPluginStub *stub = stubOf(m_doc);
+    stub->m_nameOverride = "E1.31";
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    Universe *u = iom->universe(1);
+    QVERIFY(iom->setOutputPatch(1, stub->name(), "", 1, false, 0));
+    QVERIFY(iom->setOutputPatch(1, stub->name(), "", 1, false, 1));
+    QCOMPARE(u->outputPatchesCount(), 2);
+    u->outputPatch(0)->setPluginParameter("universe", 5);
+    u->outputPatch(1)->setPluginParameter("universe", 6);
+    QVERIFY(ConnectionEditor::isExactCopy(u->outputPatch(0), u->outputPatch(1)) == false);
+
+    // Editing one is the one-output-per-interface refusal, not a removal.
+    ConnectionEditor ed(m_doc, 1);
+    ed.setLeg(1, ConnectionEditor::PickLive, 0);
+    ed.m_sacnUniverse->setValue(7);
+    QVERIFY(ed.apply() == false);
+    QVERIFY2(ed.error().contains("already sends from"), qPrintable(ed.error()));
+    QCOMPARE(u->outputPatchesCount(), 2);
+    QCOMPARE(u->outputPatch(1)->getPluginParameters().value("universe").toInt(), 6);
+
+    // The same universe too: a copy, whatever the plugin calls its keys
+    // ("5" from a show and a typed 5 are one value).
+    u->outputPatch(1)->setPluginParameter("universe", "5");
+    QVERIFY(ConnectionEditor::isExactCopy(u->outputPatch(0), u->outputPatch(1)));
+    // On another line: two outputs.
+    QVERIFY(iom->setOutputPatch(1, stub->name(), "", 2, false, 1));
+    u->outputPatch(1)->setPluginParameter("universe", 5);
+    QVERIFY(ConnectionEditor::isExactCopy(u->outputPatch(0), u->outputPatch(1)) == false);
+}
+
 /* 060: a refused edit in the pane no longer blocks Remove This Output, and
    the refusal's note carries a button to the output it names. */
 void ConnectionsTree_Test::removeWinsOverARefusedEditInThePane()
@@ -4677,6 +4713,57 @@ void ConnectionsTree_Test::anOutputRowsCellsAreFields()
     QVERIFY2(tree.commitCell(U3, COL_IP, "172.18.2.99", &err, id), qPrintable(err));
     QCOMPARE(u->outputPatch(0)->getPluginParameters().value("outputIP").toString(), QString("172.18.2.99"));
     QCOMPARE(u->outputPatchesCount(), 2);
+}
+
+/* Review 060a: a protocol picked in the P cell of an output that has nowhere
+   to send yet opens the pane on that output's row -- it opened on the
+   universe's first output, and the pick landed there. */
+void ConnectionsTree_Test::aProtocolPickWithNowhereToSendOpensItsOwnRow()
+{
+    IOPluginStub *stub = fourPortNode(m_doc);
+    stub->m_nameOverride = "ArtNet";
+    stub->m_lineNames = QStringList() << "127.0.0.1" << "192.168.20.157" << "172.18.2.126";
+    auto reset = qScopeGuard([]() { NetworkRoute::setResolverForTest(nullptr, nullptr); });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const quint32 U3 = 2;
+    Universe *u = iom->universe(U3);
+    evoms(true);
+    iom->loadPatch(U3, showVlanLeg());          // 1: Art-Net to a node
+    Universe::OfflinePatch sacn;                // 2: kept, its plugin not here
+    sacn.tag = Universe::OutputPatchTag;
+    sacn.plugin = "E1.31";
+    sacn.uid = "172.18.2.126";
+    sacn.line = 1;
+    sacn.params["universe"] = "9";
+    u->addOfflinePatch(sacn);
+
+    ConnectionsTree tree(m_doc);
+    showUniverseList(tree);
+    tree.m_refreshTimer->stop();
+    tree.refresh();
+    QApplication::processEvents();
+    QTreeWidgetItem *row = universeRow(tree.m_tree, U3);
+    QVERIFY2(row != nullptr && row->childCount() == 2, qPrintable(legDump(u)));
+    const QString first = row->child(0)->data(COL_NAME, ROLE_LEGID).toString();
+    const QString second = row->child(1)->data(COL_NAME, ROLE_LEGID).toString();
+    QVERIFY(first.isEmpty() == false && second.isEmpty() == false && first != second);
+
+    QString err;
+    QVERIFY2(tree.commitCell(U3, COL_PROTO, "ArtNet", &err, second), qPrintable(err));
+    QVERIFY(tree.m_paneStack->currentWidget() == tree.m_connPane);
+    QVERIFY2(tree.m_connPane->legId() == second,
+             qPrintable(tree.m_connPane->legId() + " is not " + second));
+    QCOMPARE(tree.m_connPane->m_protocolCombo->currentData().toString(), QString("ArtNet"));
+    // Output 1 as it was.
+    QCOMPARE(u->outputPatchesCount(), 1);
+    QCOMPARE(u->outputPatch(0)->getPluginParameters().value("outputIP").toString(), QString("172.18.2.7"));
+
+    // The pane already open on output 1: the pick still moves it to its row.
+    tree.m_connPane->setLeg(U3, ConnectionEditor::PickLive, 0);
+    QVERIFY(tree.m_connPane->legId() == first);
+    QVERIFY2(tree.commitCell(U3, COL_PROTO, "ArtNet", &err, second), qPrintable(err));
+    QVERIFY2(tree.m_connPane->legId() == second,
+             qPrintable(tree.m_connPane->legId() + " is not " + second));
 }
 
 /* UX-37: in a dark theme a disabled field drew dark text on a dark fill --
