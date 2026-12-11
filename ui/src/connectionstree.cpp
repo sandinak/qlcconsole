@@ -220,6 +220,23 @@ static QString shortUniverse(quint32 pa)
     return QObject::tr("U%1").arg(shortPortAddress(pa));
 }
 
+namespace
+{
+/* A folded-away grid keeps no scroll bars: with nothing to scroll they would
+   sit squeezed to nothing beside it (Linux's bars are not overlays). */
+void showGridBars(QSplitter *split)
+{
+    QScrollArea *area = split != nullptr && split->count() > 1
+                            ? qobject_cast<QScrollArea *>(split->widget(1)) : nullptr;
+    if (area == nullptr)
+        return;
+    const Qt::ScrollBarPolicy policy = split->sizes().value(1) > 0 ? Qt::ScrollBarAsNeeded
+                                                                   : Qt::ScrollBarAlwaysOff;
+    area->setHorizontalScrollBarPolicy(policy);
+    area->setVerticalScrollBarPolicy(policy);
+}
+}
+
 /* A list whose rows are what gets picked: bringing an item into view moves
    it up or down, never sideways. QTreeView::scrollTo() also scrolls to show
    the item's CELL -- and the rebuild re-sets the current row on column 0, so
@@ -715,7 +732,10 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
     lay->addWidget(split, 1);           // every spare pixel goes to the list
     /* Dragged by hand: kept, not laid out again on the next resize. */
     connect(split, &QSplitter::splitterMoved, this, [this]() { m_userSplit = true; });
-    connect(m_universeSplit, &QSplitter::splitterMoved, this, [this]() { m_userSplit = true; });
+    connect(m_universeSplit, &QSplitter::splitterMoved, this, [this]() {
+        m_userSplit = true;
+        showGridBars(m_universeSplit);
+    });
     /* Recorded as it happens: see m_selectionOrder. A rebuild clears and
        restores the same selection, which must not reshuffle it. */
     connect(m_tree, &QTreeWidget::itemSelectionChanged, this, [this]() {
@@ -6754,6 +6774,7 @@ void ConnectionsTree::layoutSide()
         grid = 0;
     m_outerSplit->setSizes(QList<int>() << list << right);
     m_universeSplit->setSizes(QList<int>() << right - grid - m_universeSplit->handleWidth() << grid);
+    showGridBars(m_universeSplit);
 }
 
 int ConnectionsTree::outputColumnNeed() const
