@@ -8489,21 +8489,28 @@ void AppViews_Test::theShowsPagesAddKeysActThereOnly()
     QGraphicsView *lanes = sm->findChild<MultiTrackView *>();
     QWidget *functions = sm->findChild<FunctionsTreeWidget *>();
     QVERIFY(lanes != nullptr && functions != nullptr);
+    // A picker a key opened (closed by DumpWatch) takes the window's
+    // activation with it: the next key goes to the main window again.
+    auto press = [this](QWidget *w, Qt::Key key) {
+        m_app->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(m_app));
+        typeKey(w, key, Qt::ControlModifier);
+    };
     // Cmd+D on the page (here its Functions list): New video.
-    typeKey(functions, Qt::Key_D, Qt::ControlModifier);
+    press(functions, Qt::Key_D);
     QTRY_COMPARE(videoSpy.count(), 1);
     // In the timeline itself Cmd+D stays Duplicate (the track here).
-    typeKey(lanes, Qt::Key_D, Qt::ControlModifier);
+    press(lanes, Qt::Key_D);
     QTRY_COMPARE(show->tracks().count(), 2);
     QCOMPARE(videoSpy.count(), 1);
-    typeKey(lanes, Qt::Key_A, Qt::ControlModifier);
+    press(lanes, Qt::Key_A);
     QTRY_COMPARE(audioSpy.count(), 1);
-    typeKey(lanes, Qt::Key_N, Qt::ControlModifier);
+    press(lanes, Qt::Key_N);
     QTRY_COMPARE(trackSpy.count(), 1);
     QCOMPARE(fileNew.count(), 0);
     if (sequence->isEnabled())
     {
-        typeKey(lanes, Qt::Key_E, Qt::ControlModifier);
+        press(lanes, Qt::Key_E);
         QTRY_COMPARE(sequenceSpy.count(), 1);
     }
     QCOMPARE(dump.dumped.count(), 0);
@@ -8512,7 +8519,7 @@ void AppViews_Test::theShowsPagesAddKeysActThereOnly()
     QLineEdit *field = new QLineEdit(QStringLiteral("a name"), sm);
     auto dropField = qScopeGuard([field]() { delete field; });
     field->show();
-    typeKey(field, Qt::Key_A, Qt::ControlModifier);
+    press(field, Qt::Key_A);
     QCOMPARE(field->selectedText(), QString("a name"));
     QCOMPARE(audioSpy.count(), 1);
 
