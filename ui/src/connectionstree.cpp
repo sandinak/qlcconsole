@@ -6015,6 +6015,14 @@ void ConnectionsTree::applyUniverseColumns()
     }
     m_tree->setColumnHidden(COL_DETAIL, byUniverse);
     QHeaderView *header = m_tree->header();
+    /* Carries describes the row: by universe it is the last column (the
+       input side is next to the output side's), in the wiring it follows
+       Detail. */
+    {
+        const int carriesAt = byUniverse ? COL_COUNT - 1 : 2;
+        if (header->visualIndex(COL_CARRIES) != carriesAt)
+            header->moveSection(header->visualIndex(COL_CARRIES), carriesAt);
+    }
     /* In the wiring the hidden P rests at the end, before Output goes home. */
     if (byUniverse == false && header->visualIndex(COL_PROTO) != COL_COUNT - 1)
         header->moveSection(header->visualIndex(COL_PROTO), COL_COUNT - 1);
@@ -6735,6 +6743,9 @@ void ConnectionsTree::layoutSide()
        scroll in from the right. */
     list = qMax(list, wanted);
     list = qMax(w / 4, qMin(list, w - pane - gridMin - handles));
+    /* Short of room, the grid is what goes (its handle brings it back). */
+    if (wanted > list)
+        list = qMin(wanted, w - pane - handles);
     const int right = w - list - m_outerSplit->handleWidth();
     int grid = qMin(gridFull, right - pane - m_universeSplit->handleWidth());
     if (grid < gridMin)
@@ -6785,7 +6796,8 @@ void ConnectionsTree::fitOutputColumn()
     /* Carries and Mode beside it too, when shown: their text whole, never
        cut by the list's edge ("Standar"); Output elides in the middle first. */
     int others = m_tree->header()->sectionSize(COL_NAME);
-    foreach (int c, QList<int>() << COL_CARRIES << COL_MODE)
+    /* Carries is the last column By universe (applyUniverseColumns()). */
+    foreach (int c, QList<int>() << COL_MODE)
         if (m_tree->isColumnHidden(c) == false)
             others += m_tree->header()->sectionSize(c);
     const int need = outputColumnNeed();

@@ -5948,8 +5948,9 @@ void ConnectionsTree_Test::byUniverseOutputSideIsWholeAndInputSideScrolls()
         }
         // Output is whole (not elided) on the rows shown.
         QVERIFY2(h->sectionSize(COL_OUTPUT) >= qMin(tree.outputColumnNeed(), 220), qPrintable(at));
-        // The grid of channels is still there at every size.
-        QVERIFY2(tree.m_outScroll->isVisible() && tree.m_outScroll->width() > 100, qPrintable(at));
+        // The grid of channels is there when the width allows (1440 and up).
+        if (size.width() >= 1440)
+            QVERIFY2(tree.m_outScroll->isVisible() && tree.m_outScroll->width() > 100, qPrintable(at));
     }
 }
 
@@ -6591,14 +6592,20 @@ void ConnectionsTree_Test::byUniverseShowsTheSelectedUniversesSettings()
         QVERIFY2(list.width() >= size.width() / 4,
                  qPrintable(QString("%1: list %2, pane %3, grid %4").arg(at).arg(list.width())
                             .arg(pane.width()).arg(grid.width())));
-        QVERIFY2(list.right() < pane.left() && pane.right() < grid.left(), qPrintable(at));
-        QVERIFY2(tree.m_outScroll->isVisible() && grid.width() > 100, qPrintable(at));
-        QVERIFY2(tree.rect().contains(grid), qPrintable(at));
-        QVERIFY2(tree.m_output->columns() >= 4, qPrintable(at));
-        // The whole grid row is in view: no column cut off at the side.
-        QVERIFY2(tree.m_output->width() <= tree.m_outScroll->viewport()->width(),
-                 qPrintable(QString("%1: grid %2 in %3").arg(at).arg(tree.m_output->width())
-                            .arg(tree.m_outScroll->viewport()->width())));
+        QVERIFY2(list.right() < pane.left(), qPrintable(at));
+        // At 1024 the list keeps the output side whole and the grid gives
+        // way first (its handle brings it back); wider, it is there.
+        if (size.width() >= 1280)
+        {
+            QVERIFY2(pane.right() < grid.left(), qPrintable(at));
+            QVERIFY2(tree.m_outScroll->isVisible() && grid.width() > 100, qPrintable(at));
+            QVERIFY2(tree.rect().contains(grid), qPrintable(at));
+            QVERIFY2(tree.m_output->columns() >= 4, qPrintable(at));
+            // The whole grid row is in view: no column cut off at the side.
+            QVERIFY2(tree.m_output->width() <= tree.m_outScroll->viewport()->width(),
+                     qPrintable(QString("%1: grid %2 in %3").arg(at).arg(tree.m_output->width())
+                                .arg(tree.m_outScroll->viewport()->width())));
+        }
         // Its fields are there, for the universe picked.
         QCOMPARE(tree.m_connPane->universe(), quint32(1));
         QVERIFY2(tree.m_connPane->m_protocolCombo->isVisible(), qPrintable(at));
