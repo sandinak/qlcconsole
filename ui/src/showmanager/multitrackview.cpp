@@ -1817,9 +1817,9 @@ QList<MultiTrackView::MarkerLabel> MultiTrackView::markerLabels(
         ml.full = false;
         const qreal sx = getPositionFromTime(ml.key);
         // A name has its own section, up to where the next marker starts.
-        qreal room = qMax(getPositionFromTime(m.end), sx + 4);
+        qreal room = qMax<qreal>(getPositionFromTime(m.end), sx + 4);
         if (i + 1 < keys.count())
-            room = qMin(room, getPositionFromTime(keys.at(i + 1)));
+            room = qMin<qreal>(room, getPositionFromTime(keys.at(i + 1)));
         qreal textLeft = clampLeft + 4;
         if (sx >= clampLeft)
         {
