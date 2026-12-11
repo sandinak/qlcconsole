@@ -2358,7 +2358,7 @@ void MultiTrackView::mouseReleaseEvent(QMouseEvent * e)
                 m_cursor->setTime(getTimeFromCursor());
                 m_followPlayhead = true;
                 emit timeChanged(m_cursor->getTime());
-                emit playheadSought(m_cursor->getTime());
+                emit playheadSought(m_cursor->getTime(), e->modifiers());
             }
             // Select every ShowItem whose viewport rect intersects the marquee.
             foreach (ShowItem *item, m_items)
@@ -2429,7 +2429,7 @@ void MultiTrackView::mouseReleaseEvent(QMouseEvent * e)
             m_cursor->setTime(getTimeFromCursor());
             m_followPlayhead = true;
             emit timeChanged(m_cursor->getTime());
-            emit playheadSought(m_cursor->getTime());
+            emit playheadSought(m_cursor->getTime(), e->modifiers());
         }
         emit viewClicked(e);
     }
@@ -2602,7 +2602,7 @@ void MultiTrackView::slotHeaderClicked(QGraphicsSceneMouseEvent *event)
     m_cursor->setTime(getTimeFromCursor());
     qDebug() << Q_FUNC_INFO << "Cursor moved to time:" << m_cursor->getTime();
     emit timeChanged(m_cursor->getTime());
-    emit playheadSought(m_cursor->getTime());
+    emit playheadSought(m_cursor->getTime(), event->modifiers());
 }
 
 void MultiTrackView::slotTimeScaleChanged(int val)

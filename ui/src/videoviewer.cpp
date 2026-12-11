@@ -223,6 +223,7 @@ void VideoViewer::showFrameAt(qint64 ms)
         return;
     m_target = qMax<qint64>(0, ms);
     m_held = false;
+    m_heldOutside = false;
     if ((!m_followed.isNull() && !m_fallback) || !m_loaded)
         return;                 // sent when it loads, or when following ends
     if (!m_seekTimer->isActive())
@@ -282,9 +283,10 @@ void VideoViewer::follow(QVideoSink *sink)
     m_fbMs = -1;
     if (sink == nullptr)
         m_staleTimer->stop();
+    m_heldOutside = false;
     if (sink != nullptr)
     {
-        hold();
+        holdHere();
         m_followShown.start();
         m_staleTimer->start();
         /* Direct: run on whatever thread the output hands its frames out on,
@@ -310,12 +312,26 @@ void VideoViewer::setFallback(const QString &source, qint64 ms)
         return;
     m_fbSource = source;
     m_fbMs = qMax<qint64>(0, ms);
+    // Following again with a time to fall back on: the stale check counts.
+    if (m_heldOutside)
+    {
+        m_heldOutside = false;
+        m_followShown.restart();
+    }
 }
 
 void VideoViewer::slotStaleCheck()
 {
     if (m_followed.isNull() || m_fbSource.isEmpty() || m_fbMs < 0)
         return;
+    /* Held from outside (the show plays, the clip's output not open): decode
+       nothing here, fallback or not, till asked again (setFallback(),
+       showFrameAt(), follow()); the wait starts over then. */
+    if (m_heldOutside)
+    {
+        m_followShown.restart();
+        return;
+    }
     // Hidden: nothing is shown, so nothing is wrong (and nothing to decode).
     if (!isVisible())
     {
@@ -329,7 +345,7 @@ void VideoViewer::slotStaleCheck()
         {
             // The output's pictures came back: they are the show's.
             m_fallback = false;
-            hold();
+            holdHere();
         }
         return;
     }
@@ -346,6 +362,12 @@ void VideoViewer::slotStaleCheck()
 }
 
 void VideoViewer::hold()
+{
+    m_heldOutside = true;
+    holdHere();
+}
+
+void VideoViewer::holdHere()
 {
     m_held = true;
     m_fallback = false;

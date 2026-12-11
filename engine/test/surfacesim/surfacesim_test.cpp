@@ -3805,7 +3805,12 @@ struct FakeTimeline
     bool playing = false;
     bool paused = false;
     bool cycle = false;
-    int plays = 0, stops = 0;
+    bool countIn = false;       ///< counting in: not playing yet
+    bool timecode = false;      ///< slaved to live timecode
+    /** playPause() as ShowManager's under live timecode or on a show left
+     *  running from Design: it only makes sure the show rolls. */
+    bool playPauseOnlyRolls = false;
+    int plays = 0, stops = 0, pauses = 0;
     QList<int> jumps;
     BoardTransport::TimelineHandler handler()
     {
@@ -3813,8 +3818,17 @@ struct FakeTimeline
         h.show = [this]() { return show; };
         h.isPlaying = [this]() { return playing; };
         h.isPaused = [this]() { return paused; };
-        h.playPause = [this]() { ++plays; paused = playing; playing = !playing; };
-        h.stop = [this]() { ++stops; playing = false; paused = false; };
+        h.playPause = [this]() {
+            ++plays;
+            if (playPauseOnlyRolls && playing)
+                return;
+            paused = playing;
+            playing = !playing;
+        };
+        h.pause = [this]() { ++pauses; if (playing) { playing = false; paused = true; } };
+        h.countingIn = [this]() { return countIn; };
+        h.followsTimecode = [this]() { return timecode; };
+        h.stop = [this]() { ++stops; playing = false; paused = false; countIn = false; };
         h.jumpMarker = [this](int d) { jumps << d; };
         h.addMarker = []() {};
         h.scrub = [](int) {};
@@ -3967,7 +3981,8 @@ void SurfaceSim_Test::theP1mTimelineInOperateTakesShift()
     // STOP alone PAUSES it (the look holds; never stopped, never the emergency stop).
     QVERIFY(p1m.tap(QStringLiteral("Stop")));
     settle();
-    QCOMPARE(tl.plays, 1);
+    QCOMPARE(tl.pauses, 1);
+    QCOMPARE(tl.plays, 0);
     QCOMPARE(tl.stops, 0);
     QVERIFY(!tl.playing && tl.paused);
     QVERIFY2(lastSaid(said).contains(QStringLiteral("paused")), qPrintable(lastSaid(said)));
@@ -3977,24 +3992,24 @@ void SurfaceSim_Test::theP1mTimelineInOperateTakesShift()
     QCOMPARE(tl.jumps, QList<int>({ 1, -1 }));
     QVERIFY(p1m.tap(QStringLiteral("Stop")));
     settle();
-    QCOMPARE(tl.plays, 1);
+    QCOMPARE(tl.pauses, 1);
     QCOMPARE(tl.stops, 0);
     QVERIFY2(lastSaid(said).contains(QStringLiteral("is paused")), qPrintable(lastSaid(said)));
     // PLAY alone resumes a paused Timeline.
     QVERIFY(p1m.tap(QStringLiteral("Play")));
     settle();
-    QCOMPARE(tl.plays, 2);
+    QCOMPARE(tl.plays, 1);
     QVERIFY(tl.playing && !tl.paused);
     // Stopped (at the start, or after a locate): PLAY alone starts nothing, said; Shift + PLAY starts it.
     tl.playing = false;
     tl.paused = false;
     QVERIFY(p1m.tap(QStringLiteral("Play")));
     settle();
-    QCOMPARE(tl.plays, 2);
+    QCOMPARE(tl.plays, 1);
     QVERIFY(!tl.playing);
     QVERIFY2(lastSaid(said).contains(QStringLiteral("hold LATCH and press PLAY")), qPrintable(lastSaid(said)));
     QVERIFY(p1m.chord({ QStringLiteral("Latch"), QStringLiteral("Play") }));
-    QCOMPARE(tl.plays, 3);
+    QCOMPARE(tl.plays, 2);
     QVERIFY(tl.playing);
     // Design: one press, running or not; STOP stops.
     m_doc->setMode(Doc::Design);
@@ -4625,7 +4640,8 @@ void SurfaceSim_Test::theXTouchsStopPausesAndPlayResumesInOperate()
     QCOMPARE(tl.plays, 1);
     QVERIFY(xtKey(xt, kXtStop));
     settle();
-    QCOMPARE(tl.plays, 2);
+    QCOMPARE(tl.pauses, 1);
+    QCOMPARE(tl.plays, 1);
     QCOMPARE(tl.stops, 0);
     QVERIFY(tl.paused && !tl.playing);
     QVERIFY2(lastSaid(said).contains(QStringLiteral("paused")), qPrintable(lastSaid(said)));
@@ -4633,11 +4649,11 @@ void SurfaceSim_Test::theXTouchsStopPausesAndPlayResumesInOperate()
     // Paused: STOP again does nothing more; PLAY alone resumes.
     QVERIFY(xtKey(xt, kXtStop));
     settle();
-    QCOMPARE(tl.plays, 2);
+    QCOMPARE(tl.pauses, 1);
     QCOMPARE(tl.stops, 0);
     QVERIFY(xtKey(xt, kXtPlay));
     settle();
-    QCOMPARE(tl.plays, 3);
+    QCOMPARE(tl.plays, 2);
     QVERIFY(tl.playing && !tl.paused);
     // SHIFT + STOP: the emergency stop.
     QVERIFY(xt.raw(QByteArray::fromHex("90467f905d7f905d00904600")));
@@ -4650,6 +4666,84 @@ void SurfaceSim_Test::theXTouchsStopPausesAndPlayResumesInOperate()
     QVERIFY(xtKey(xt, kXtStop));
     settle();
     QCOMPARE(tl.stops, 1);
+}
+
+/* Review 060a (2): STOP in Operate says what happened, not what was asked.
+   Under live timecode it refuses plainly (the code is the transport); on a
+   show whose play/pause only makes it roll (left running from Design) it
+   pauses through the pause hook, never playPause; a pause that does not
+   take is never called "paused". */
+void SurfaceSim_Test::theBoardsStopNeverSaysPausedWhileTheShowRunsOn()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    QSignalSpy said(bt, &BoardTransport::said);
+    FakeTimeline tl;
+    tl.show = FakeTimeline::make(m_doc, 2);
+    tl.playPauseOnlyRolls = true;
+    bt->setTimeline(tl.handler());
+    const auto letGo = qScopeGuard([this, bt]() { bt->clearTimeline(); m_doc->setMode(Doc::Design); });
+    QVERIFY(xtKey(xt, kXtInputs));
+    QCOMPARE(bt->mode(u), BoardTransport::Timeline);
+    m_doc->setMode(Doc::Operate);
+    tl.playing = true;
+
+    // Following live timecode: refused, said; it runs on.
+    tl.timecode = true;
+    QVERIFY(xtKey(xt, kXtStop));
+    settle();
+    QVERIFY(tl.playing);
+    QCOMPARE(tl.pauses, 0);
+    QCOMPARE(tl.stops, 0);
+    QVERIFY2(!lastSaid(said).contains(QStringLiteral("Timeline paused")), qPrintable(lastSaid(said)));
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("follows timecode")), qPrintable(lastSaid(said)));
+
+    // Left running from Design (play/pause only rolls it): STOP pauses it.
+    tl.timecode = false;
+    QVERIFY(xtKey(xt, kXtStop));
+    settle();
+    QCOMPARE(tl.pauses, 1);
+    QVERIFY(tl.paused && !tl.playing);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("Timeline paused")), qPrintable(lastSaid(said)));
+
+    // A pause that does not take: never "paused".
+    BoardTransport::TimelineHandler h = tl.handler();
+    h.pause = []() {};
+    bt->setTimeline(h);
+    QVERIFY(bt->setMode(u, BoardTransport::Timeline));
+    tl.playing = true;
+    tl.paused = false;
+    QVERIFY(xtKey(xt, kXtStop));
+    settle();
+    QVERIFY(tl.playing);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("did not pause")), qPrintable(lastSaid(said)));
+}
+
+/* Review 060a (3): STOP during the count-in in Operate cancels it (the show
+   never starts), as it did before STOP paused. */
+void SurfaceSim_Test::theBoardsStopCancelsACountInInOperate()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    QSignalSpy said(bt, &BoardTransport::said);
+    FakeTimeline tl;
+    tl.show = FakeTimeline::make(m_doc, 2);
+    bt->setTimeline(tl.handler());
+    const auto letGo = qScopeGuard([this, bt]() { bt->clearTimeline(); m_doc->setMode(Doc::Design); });
+    QVERIFY(xtKey(xt, kXtInputs));
+    m_doc->setMode(Doc::Operate);
+    tl.countIn = true;              // SHIFT + PLAY counted in; not playing yet
+    QVERIFY(xtKey(xt, kXtStop));
+    settle();
+    QCOMPARE(tl.stops, 1);
+    QVERIFY(!tl.countIn);
+    QVERIFY(!tl.playing);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("count-in cancelled")), qPrintable(lastSaid(said)));
+    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
 }
 
 /* Bench X6: only a strip a group is bound to follows that group's master;
@@ -5202,14 +5296,15 @@ void SurfaceSim_Test::theP1mHoldsStopToStopARunningTimeline()
     // A tap pauses it, at once.
     QVERIFY(p1m.tap(QStringLiteral("Stop")));
     settle();
-    QCOMPARE(tl.plays, 1);
+    QCOMPARE(tl.pauses, 1);
+    QCOMPARE(tl.plays, 0);
     QCOMPARE(tl.stops, 0);
     QVERIFY(tl.paused && !tl.playing);
     QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
     // Not running (paused or stopped), STOP does nothing.
     QVERIFY(p1m.tap(QStringLiteral("Stop")));
     settle();
-    QCOMPARE(tl.plays, 1);
+    QCOMPARE(tl.pauses, 1);
     QCOMPARE(tl.stops, 0);
     // And STOP + RECORD is the emergency stop, at once.
     QVERIFY(p1m.chord({ QStringLiteral("Record"), QStringLiteral("Stop") }));

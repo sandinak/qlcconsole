@@ -1454,7 +1454,11 @@ and the footer says so. **FLIP** is lit in Timeline mode.
   stopped Timeline takes **LATCH + PLAY** (alone the footer says *hold LATCH
   and press PLAY*); **LATCH + REW** and **LATCH + FF** jump while it runs
   (alone the footer says *hold LATCH and press …*). **STOP + RECORD** is
-  still the emergency stop, at once.
+  still the emergency stop, at once. The footer says what STOP did, never
+  only what was asked: a Timeline that follows live timecode is not paused
+  from the board (*the Timeline follows timecode: it is not paused from
+  here*), and STOP during the **count-in** cancels it (*count-in cancelled:
+  the Timeline did not start*).
 - **A paused Timeline takes one press in Operate too**: REW, FF, the jog and
   PLAY (which resumes it from the playhead). In Design every key is one
   press, and STOP stops.
@@ -1590,7 +1594,8 @@ rings stay dark). What differs:
 - **In the Timeline the transport is a DAW's.** **PLAY** plays (or pauses)
   the Timeline, never GO; a lone **STOP** stops the Timeline where it is
   (in Operate with it running, **STOP** pauses it and **PLAY** resumes; a second **STOP**
-  does nothing more: it never rewinds), and **SHIFT + STOP** is still
+  does nothing more: it never rewinds; during the count-in **STOP** cancels it;
+  a Timeline that follows live timecode is not paused from here, said), and **SHIFT + STOP** is still
   the emergency stop. **REW** and **FF** go to the previous and next marker
   (**REW** with no marker before the playhead goes to the start, so a few
   presses of it always get there);
@@ -3303,7 +3308,10 @@ Unplug the board first if it is plugged in.
     **PLAY**: it resumes. Stop it on the screen and tap **PLAY**: the footer
     says *hold LATCH and press PLAY*; **LATCH + PLAY** starts it. **STOP +
     RECORD** is the stop (ALL OFF). **LATCH + FF**: it jumps to the next
-    marker. Pause it with **STOP**; now **REW** alone moves it. Switch back
+    marker. Pause it with **STOP**; now **REW** alone moves it. Stop it on
+    the screen, set the Timeline's count-in to 1 bar and press **Play** on
+    the screen (or Space); while it counts in, tap the board's **STOP**. *Expect:* the count-in ends, the Timeline
+    does not start; the footer says *count-in cancelled*. Switch back
     to Design.
 19. **Another show.** In the Timeline pick another show in its show list.
     *Expect:* the chip *P1-M: Cues*, the footer *another show in the

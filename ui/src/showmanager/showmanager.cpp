@@ -51,6 +51,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QApplication>
 
 #include <cmath>
@@ -348,11 +349,8 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
     }
     // The transport's keys on the timeline: Return to the start, C cycle.
     m_showview->installEventFilter(this);
-    // A click on the ruler or a track while it plays: seek, and play on
-    connect(m_showview, &MultiTrackView::playheadSought, this, [this](quint32 ms) {
-        if (m_show != NULL && m_show->isRunning() && !m_show->isPaused())
-            boardSeek(ms);
-    });
+    // A click on the ruler or a track while it plays: seek, and play on (Design)
+    connect(m_showview, &MultiTrackView::playheadSought, this, &ShowManager::clickSeek);
     connect(m_showview, &MultiTrackView::cycleRangeDragged,
             this, &ShowManager::slotCycleDragged);
     // A song's own tempo (Q400): its dialog, and the position follows it.
@@ -2516,6 +2514,8 @@ void ShowManager::duplicateItem(ShowItem *item)
     n->setColor(sf->color());
     n->copyTempoFrom(sf);
     m_doc->setModified();
+    // An earlier copy is the cue's first clip now: its markers go with it.
+    syncFollowedMarkers();
     updateMultiTrackView();
 }
 
@@ -2786,6 +2786,7 @@ void ShowManager::slotDelete()
 
     m_currentScene = NULL;
     m_doc->setModified();
+    syncFollowedMarkers();    // a cue's first clip may be another now
     updateMultiTrackView();   // rebuild cleanly (keeps view/model in sync)
 }
 
@@ -2825,6 +2826,14 @@ void ShowManager::boardStop()
         m_show->stop(functionParent());
         updatePlayStopChip();
     }
+}
+
+void ShowManager::boardPause()
+{
+    if (m_show == NULL || !m_show->isRunning() || m_show->isPaused())
+        return;
+    m_show->setPause(true);
+    updatePlayStopChip();
 }
 
 void ShowManager::slotStartPlayback()
@@ -3659,6 +3668,8 @@ void ShowManager::registerBoardTransport()
     h.isPlaying = [this]() { return m_show != NULL && m_show->isRunning() && !m_show->isPaused(); };
     h.isPaused = [this]() { return m_show != NULL && m_show->isRunning() && m_show->isPaused(); };
     h.playPause = [this]() { slotStartPlayback(); };
+    h.pause = [this]() { boardPause(); };
+    h.countingIn = [this]() { return countingIn(); };
     h.stop = [this]() { boardStop(); };
     h.jumpMarker = [this](int dir) { jumpToMarker(dir); };
     h.addMarker = [this]() {
@@ -3735,6 +3746,35 @@ void ShowManager::jumpToMarker(int dir)
     }
     if (found)
         boardSeek(to);
+}
+
+void ShowManager::syncFollowedMarkers()
+{
+    if (m_show != NULL && m_show->syncFollowedMarkers() > 0)
+    {
+        m_showview->setMarkers(m_show->markers());
+        m_doc->setModified();
+    }
+}
+
+void ShowManager::clickSeek(quint32 ms, Qt::KeyboardModifiers mods)
+{
+    if (m_show == NULL || !m_show->isRunning() || m_show->isPaused())
+        return;
+    /* A stray click must not jump a live show: in Operate (or with the show
+       locked) it takes ⌥ and the click, as the board's REW / FF take SHIFT. */
+    const bool guarded = m_doc->mode() == Doc::Operate || m_doc->isShowLocked();
+    if (guarded && (mods & Qt::AltModifier) == 0)
+    {
+        // The playhead back where the show plays; the next tick keeps it there.
+        m_showview->locatePlayhead(m_show->runningTime());
+        const QString alt = QKeySequence(Qt::Key_Alt).toString(QKeySequence::NativeText);
+        setStatus(m_doc->mode() == Doc::Operate
+                      ? tr("In Operate a click does not move the running show: hold %1 and click to jump.").arg(alt)
+                      : tr("The show is locked: a click does not move the running show. Hold %1 and click to jump.").arg(alt));
+        return;
+    }
+    boardSeek(ms);
 }
 
 void ShowManager::boardSeek(quint32 ms)
@@ -3968,6 +4008,8 @@ void ShowManager::slotFunctionDropped(quint32 funcID, quint32 startTime, Track *
 
     m_showview->setEmptyMessage(QString());
     m_doc->setModified();
+    // A new first clip of a cue, or clips pushed along: their markers follow.
+    syncFollowedMarkers();
     m_addSequenceAction->setEnabled(true);
     m_addAudioAction->setEnabled(true);
     m_addVideoAction->setEnabled(true);
@@ -4553,11 +4595,8 @@ void ShowManager::slotShowItemMoved(ShowItem *item, quint32 time, bool moved)
     Q_UNUSED(time)
 
     // Markers that follow this clip move with it.
-    if (moved && m_show != NULL && m_show->syncFollowedMarkers() > 0)
-    {
-        m_showview->setMarkers(m_show->markers());
-        m_doc->setModified();
-    }
+    if (moved)
+        syncFollowedMarkers();
 
     quint32 fid = item->functionID();
     Function *f = m_doc->function(fid);
@@ -4761,6 +4800,7 @@ void ShowManager::slotTrackDelete(Track *track)
         m_currentTrack = NULL;
     m_show->removeTrack(track->id());
     m_doc->setModified();
+    syncFollowedMarkers();
     updateMultiTrackView();
 }
 
@@ -4828,6 +4868,8 @@ void ShowManager::slotShowItemStartTimeChanged(ShowItem *item, int msec)
         item->setStartTime(msec);
         item->setPos(m_showview->getPositionFromTime(msec), item->y());
         m_doc->setModified();
+        // Markers that follow this clip move with it, in the same undo step.
+        syncFollowedMarkers();
     }
 }
 
@@ -5043,14 +5085,12 @@ void ShowManager::updateMultiTrackView()
     emit timelineControlChanged();
     // A cue a marker followed may be gone (deleted, undone away): the marker
     // stays at its last time, free.
+    // Every edit that moves a clip syncs its markers itself (in its undo
+    // step), so rebuilding the view never marks the show modified.
     QStringList unbound;
-    if (m_show->syncFollowedMarkers(&unbound) > 0)
-    {
-        m_doc->setModified();
-        if (unbound.isEmpty() == false)
-            setStatus(tr("Marker %1 no longer follows a cue (it was removed); it stays where it was.")
-                          .arg(unbound.join(QStringLiteral(", "))));
-    }
+    if (m_show->syncFollowedMarkers(&unbound) > 0 && unbound.isEmpty() == false)
+        setStatus(tr("Marker %1 no longer follows a cue (it was removed); it stays where it was.")
+                      .arg(unbound.join(QStringLiteral(", "))));
     m_showview->setMarkers(m_show->markers());
     m_showview->setConfiguredLength(m_show->configuredDuration());
 

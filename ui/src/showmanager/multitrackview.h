@@ -485,8 +485,9 @@ signals:
     void silentLeadInFound(AudioItem *item, qint32 ms);
 
     /** A click on the ruler or the tracks put the playhead at @p ms: a
-     *  running show seeks there and plays on */
-    void playheadSought(quint32 ms);
+     *  running show seeks there and plays on (in Operate, or with the show
+     *  locked, only with ⌥ in @p mods: ShowManager) */
+    void playheadSought(quint32 ms, Qt::KeyboardModifiers mods);
     /** A drag on the ruler's cycle strip (or Shift-drag): the cycle from @p startMs to @p endMs. */
     void cycleRangeDragged(quint32 startMs, quint32 endMs);
 
