@@ -1809,6 +1809,7 @@ QList<MultiTrackView::MarkerLabel> MultiTrackView::markerLabels(
     const QString ellipsis = QString(QChar(0x2026));
     const qreal minRoom = fm.horizontalAdvance(QStringLiteral("Mm") + ellipsis);
     const QList<quint32> keys = markers.keys();
+    qreal iconsRight = clampLeft;   // the furthest an earlier marker's flag reaches
     for (int i = 0; i < keys.count(); ++i)
     {
         const ShowMarker m = markers.value(keys.at(i));
@@ -1826,7 +1827,11 @@ QList<MultiTrackView::MarkerLabel> MultiTrackView::markerLabels(
             const qreal iconW = m.stopHere ? MARKER_LANE_HEIGHT : 9;
             ml.icon = QRectF(sx, top, iconW, h);
             textLeft = ml.icon.right() + 3;
+            iconsRight = qMax(iconsRight, ml.icon.right());
         }
+        // Never under an earlier marker's flag (a stop sign is wider than
+        // a short section zoomed out)
+        textLeft = qMax(textLeft, iconsRight + 3);
         room -= textLeft + 3;
         const QString name = (m.cueListId != Function::invalidId())
                 ? QString("\xE2\x8F\xB5 ") + m.label : m.label;
