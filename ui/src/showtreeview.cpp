@@ -6652,6 +6652,11 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
 
         QLabel *reach = new QLabel(m_rowsHost);
         reach->setObjectName(QStringLiteral("stReach:%1").arg(key));
+        /* Wraps: on one line "applies to 0 of 2" held its column at its whole
+           width, and with the value's "Make reusable" and the title that put
+           Fire Spread's layer page 10-13 px past its pane at 1024 px
+           (effectRowLiveShots). */
+        reach->setWordWrap(true);
         if (!addEffect && !isEffectKey(key))
         {
             // What it applies to: the value itself where there is one (a
@@ -7160,8 +7165,7 @@ QWidget *ShowTreeView::effectRowControl(const EffectRows::Row &r, quint32 cueId,
                 b->setIcon(QIcon(pm));
                 // Elided: a long one-off name ("Purple · 2 Oohs Lanterns") made the page
                 // wider than its pane at 1024 px (UX-34); the tooltip has it whole.
-                // 105 px each still left the pair 13 px too wide on Qt 6.12's
-                // macOS font (effectRowLiveShots, now in every gate run).
+                // 80 px each, not 105: the pair spans the value's columns.
                 b->setText(b->fontMetrics().elidedText(QStringLiteral("%1: %2").arg(name, c->name()),
                                                        Qt::ElideRight, 80));
             }
