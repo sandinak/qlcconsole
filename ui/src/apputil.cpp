@@ -50,6 +50,7 @@
 #include <QTimer>
 #include <QToolTip>
 #include <QHelpEvent>
+#include <QLabel>
 #include <QAbstractItemView>
 #include <algorithm>
 
@@ -436,6 +437,59 @@ void AppUtil::installToolTipKeeper()
         return;
     keeper = new ToolTipKeeper(qApp);
     qApp->installEventFilter(keeper);
+}
+
+namespace
+{
+/* See AppUtil::installLinkRefresher(). */
+class LinkRefresher final : public QObject
+{
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject *obj, QEvent *event) override
+    {
+        if (event->type() == QEvent::ApplicationPaletteChange && obj == QCoreApplication::instance())
+            AppUtil::refreshLinkLabels();
+        return false;
+    }
+};
+
+void installLinkRefresherAtStartup()
+{
+    AppUtil::installLinkRefresher();
+}
+} // namespace
+
+/* Every QApplication made with this library loaded, the app's and each
+   test's alike: a palette change anywhere re-colours the links. */
+Q_COREAPP_STARTUP_FUNCTION(installLinkRefresherAtStartup)
+
+void AppUtil::refreshLinkLabels()
+{
+    if (qobject_cast<QApplication *>(QCoreApplication::instance()) == nullptr)
+        return;
+    for (QWidget *w : QApplication::allWidgets())
+    {
+        QLabel *label = qobject_cast<QLabel *>(w);
+        if (label == nullptr || label->textFormat() == Qt::PlainText
+            || !label->text().contains(QLatin1String("<a "), Qt::CaseInsensitive))
+            continue;
+        // setText() with the text it has does nothing: clear it first.
+        const QString text = label->text();
+        label->clear();
+        label->setText(text);
+    }
+}
+
+void AppUtil::installLinkRefresher()
+{
+    static QPointer<LinkRefresher> refresher;
+    if (refresher != nullptr || QCoreApplication::instance() == nullptr)
+        return;
+    refresher = new LinkRefresher(QCoreApplication::instance());
+    QCoreApplication::instance()->installEventFilter(refresher);
 }
 
 /*****************************************************************************

@@ -9988,6 +9988,11 @@ void App::applyTheme()
     // boxes with no QSS of their own) only partially does, since this app
     // uses the native widget style outside of default.qss's reach — a
     // known Qt/macOS behavior, not a bug here.
+    /* A rich-text label's links take the application's Link colour when its
+       text is read, not when it is drawn: the palette change has every label
+       that holds a link read again (AppUtil::installLinkRefresher(), on any
+       palette change, not only a theme's). */
+    AppUtil::installLinkRefresher();
     qApp->setPalette(themePalette(m_theme, m_defaultPalette));
     /* Tooltips have a palette of their own (the platform's, which a theme
        never reached), and stay up while they are pointed at. */
@@ -9997,21 +10002,6 @@ void App::applyTheme()
     // Qt doesn't always re-evaluate palette(...)-based QSS on a palette
     // change alone — force the chrome stylesheet to re-polish against it.
     this->setStyleSheet(AppUtil::getStyleSheet("MAIN"));
-
-    /* A rich-text label's links take the application's Link colour when its
-       text is read (QTextHtmlParser), not when it is drawn: one set before
-       the theme kept the old theme's blue -- dark blue on a dark page. Read
-       again, they take the new one. */
-    for (QWidget *w : QApplication::allWidgets())
-    {
-        QLabel *label = qobject_cast<QLabel *>(w);
-        if (label == nullptr || label->textFormat() == Qt::PlainText
-            || !label->text().contains(QLatin1String("<a "), Qt::CaseInsensitive))
-            continue;
-        const QString text = label->text();
-        label->clear();
-        label->setText(text);
-    }
 }
 
 namespace

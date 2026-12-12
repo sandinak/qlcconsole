@@ -538,16 +538,25 @@ void Workbench::buildHeader(QWidget *column)
     m_headerLayout->addLayout(rigRow);
 
     // UX-61: a look built here is recorded as a cue in the Show Tree. One
-    // quiet line says so, only while there is something to record.
+    // quiet line says so, only while there is something to record: in the
+    // theme's link colour, which reads on its page (a palette(mid) grey did
+    // not, on the dark themes), with no underline until the pointer is on it
+    // -- then underlined, as a link is, with the pointing hand.
     m_recordPointer = new QLabel(head);
     m_recordPointer->setObjectName(QStringLiteral("workbenchRecordPointer"));
-    m_recordPointer->setText(QStringLiteral("<a href=\"record\" style=\"color: palette(mid); "
-                                            "text-decoration: none;\">%1</a>")
-                                 .arg(tr("Record it as a cue in the Show Tree ▸").toHtmlEscaped()));
+    auto pointerText = [](bool hovered) {
+        return QStringLiteral("<a href=\"record\" style=\"text-decoration: %1;\">%2</a>")
+            .arg(hovered ? QStringLiteral("underline") : QStringLiteral("none"),
+                 tr("Record it as a cue in the Show Tree ▸").toHtmlEscaped());
+    };
+    m_recordPointer->setText(pointerText(false));
     m_recordPointer->setTextFormat(Qt::RichText);
     m_recordPointer->setToolTip(tr("Open the Show Tree with Record ready: what is on stage becomes a new cue"));
     m_recordPointer->hide();
     connect(m_recordPointer, &QLabel::linkActivated, this, [this]() { emit recordPointerClicked(); });
+    connect(m_recordPointer, &QLabel::linkHovered, this, [this, pointerText](const QString &link) {
+        m_recordPointer->setText(pointerText(!link.isEmpty()));
+    });
     m_headerLayout->addWidget(m_recordPointer);
 
     col->addWidget(head);

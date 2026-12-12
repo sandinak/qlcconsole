@@ -60,6 +60,24 @@ private slots:
      *  show without scrolling. */
     void theLayerPageShowsItsSections();
 
+    /** With QLC_SHOT_DIR: the Show Tree's cue page and its Reuse row ("Make
+     *  reusable…") at 1440x900: light, dark after a palette change alone (as
+     *  a macOS appearance switch or a test's setPalette makes it), light
+     *  again, and dark from Settings ▸ Appearance (UX review). */
+    void theCueReuseRowShots();
+    /** Every theme's Link colour is 4.5:1 on its page and in a field; on
+     *  each page of the app window every visible label with a link draws it
+     *  in the Link colour its text reads now, after a theme switch and after
+     *  a palette change alone, and at 4.5:1 on what is drawn behind it, in
+     *  the light theme and a dark one (the cue page's "Make reusable…" was
+     *  the light theme's blue on dark grey). */
+    void everyLinkReadsInBothThemes();
+    /** Build with a scene open: the Workbench's "Record it as a cue in the
+     *  Show Tree ▸" pointer shows, in the Link colour with no underline, and
+     *  is underlined while the pointer is on it; with QLC_SHOT_DIR, pictures
+     *  of it light and dark, plain and hovered, at 1440x900 and 1024x640. */
+    void theRecordPointerReadsAsALink();
+
     /** The Lighting Studio editors (Tower, Truss, Platform, Pipe) on a
      *  1024x640 laptop: the dialog fits the screen with OK and Cancel in
      *  view, its sides scroll, nothing in it is cut or laid over another,

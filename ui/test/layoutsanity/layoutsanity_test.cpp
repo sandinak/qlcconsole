@@ -58,6 +58,7 @@
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTemporaryDir>
+#include <QTextBlock>
 #include <QTextDocument>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
@@ -1713,6 +1714,271 @@ void LayoutSanity_Test::theLayerPageShowsItsSections()
             if (QTest::currentTestFailed())
                 return;
             view->closeWorkbench();
+            settle();
+        }
+    }
+}
+
+void LayoutSanity_Test::theCueReuseRowShots()
+{
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (shots.isEmpty())
+        QSKIP("QLC_SHOT_DIR is not set");
+    QDir().mkpath(shots);
+    QVERIFY(tab(QStringLiteral("Show Tree")).make(m_app) != nullptr);
+    ShowTreeView *view = ShowTreeView::instance();
+    QVERIFY(view != nullptr);
+    // A cue that is not reusable: its Reuse row offers "Make reusable…".
+    ShowTreeController *st = m_app->doc()->showTree();
+    quint32 cue = ShowTree::invalidId();
+    for (const ShowTree::Production &p : st->productions())
+        for (const ShowTree::CueList &l : p.lists)
+            for (const ShowTree::Cue &c : l.cues)
+                if (cue == ShowTree::invalidId() && c.reusable == ShowTree::invalidId())
+                    cue = c.id;
+    QVERIFY(cue != ShowTree::invalidId());
+    QVERIFY(view->selectNode(cue));
+    const int oldTheme = m_app->theme();
+    const QPalette light = QApplication::palette();
+    auto cleanup = qScopeGuard([&]() {
+        QApplication::setPalette(light);
+        m_app->setTheme(oldTheme);
+        m_app->resize(1280, 800);
+        settle();
+    });
+    m_app->resize(1440, 900);
+    settle();
+    QLabel *reuse = view->findChild<QLabel *>(QStringLiteral("stCueReuse"));
+    QVERIFY(reuse != nullptr && reuse->isVisible());
+    QVERIFY2(reuse->text().contains(QLatin1String("<a ")), qPrintable(reuse->text()));
+    auto shoot = [&](const QString &name) {
+        settle();
+        for (QScrollArea *sa : view->findChildren<QScrollArea *>())
+            if (sa->isAncestorOf(reuse) && sa->isVisible())
+                sa->ensureWidgetVisible(reuse, 0, 120);
+        settle();
+        QVERIFY(m_app->grab().save(QStringLiteral("%1/cue-reuse-%2-1440x900.png").arg(shots, name)));
+    };
+    shoot(QStringLiteral("light"));
+    QApplication::setPalette(App::themePalette(App::ThemeVSCodeDark, light));
+    shoot(QStringLiteral("dark"));
+    QApplication::setPalette(light);
+    shoot(QStringLiteral("light-again"));
+    m_app->setTheme(App::ThemeVSCodeDark);
+    shoot(QStringLiteral("dark-theme"));
+}
+
+namespace
+{
+/** The colours @p label's links are drawn in, as its text reads under the
+ *  application palette now (an anchor takes the palette's Link colour, or
+ *  its own style's). */
+QList<QColor> linkColours(const QLabel *label)
+{
+    QTextDocument doc;
+    doc.setHtml(label->text());
+    QList<QColor> out;
+    for (QTextBlock b = doc.begin(); b.isValid(); b = b.next())
+        for (QTextBlock::iterator it = b.begin(); !it.atEnd(); ++it)
+        {
+            const QTextCharFormat f = it.fragment().charFormat();
+            if (!f.isAnchor() || f.anchorHref().isEmpty() || it.fragment().text().trimmed().isEmpty())
+                continue;
+            const QColor c = f.foreground().style() == Qt::NoBrush
+                                 ? label->palette().color(label->foregroundRole()) : f.foreground().color();
+            if (!out.contains(c))
+                out << c;
+        }
+    return out;
+}
+
+/** Each visible label with a link in @p top: its links are drawn in the
+ *  colour their text reads now (not one left from the palette before) and,
+ *  with @p onBackground, at 4.5:1 or better on what is drawn behind them
+ *  (the label's most common colour). @p checked gets each label's name. */
+QStringList unreadableLinks(QWidget *top, const QString &where, bool onBackground, QStringList *checked)
+{
+    QStringList bad;
+    const QImage shot = top->grab().toImage();
+    const qreal dpr = shot.devicePixelRatio();
+    for (QLabel *l : top->findChildren<QLabel *>())
+    {
+        if (!l->isVisible() || l->window() != top->window() || l->textFormat() == Qt::PlainText
+            || !l->text().contains(QLatin1String("<a "), Qt::CaseInsensitive))
+            continue;
+        const QRect vis = l->visibleRegion().boundingRect();
+        if (vis.width() < 8 || vis.height() < 6)
+            continue;
+        const QRect r(l->mapTo(top, vis.topLeft()), vis.size());
+        const QRect px = QRect(qRound(r.x() * dpr), qRound(r.y() * dpr), qRound(r.width() * dpr),
+                               qRound(r.height() * dpr)).intersected(shot.rect());
+        QHash<QRgb, int> counts;
+        for (int y = px.top(); y <= px.bottom(); ++y)
+            for (int x = px.left(); x <= px.right(); ++x)
+                ++counts[shot.pixel(x, y) | 0xff000000];
+        QRgb bg = 0;
+        int most = -1;
+        for (auto it = counts.cbegin(); it != counts.cend(); ++it)
+            if (it.value() > most)
+            {
+                most = it.value();
+                bg = it.key();
+            }
+        QTextDocument plain;
+        plain.setHtml(l->text());
+        const QString name = (l->objectName().isEmpty() ? QStringLiteral("\"%1\"").arg(plain.toPlainText().left(40))
+                                                        : l->objectName());
+        if (checked != nullptr)
+            *checked << name;
+        for (const QColor &c : linkColours(l))
+        {
+            const double ratio = contrast(c.rgb(), bg);
+            if (onBackground && ratio < 4.5)
+                bad << QStringLiteral("%1: %2's link %3 is %4:1 on %5")
+                           .arg(where, name, c.name()).arg(ratio, 0, 'f', 2).arg(QColor(bg).name());
+            int drawn = 0;
+            for (int y = px.top(); y <= px.bottom(); ++y)
+                for (int x = px.left(); x <= px.right(); ++x)
+                    if (closeTo(shot.pixel(x, y), c.rgb(), 8))
+                        ++drawn;
+            if (drawn < 4)
+                bad << QStringLiteral("%1: %2's link is not drawn in %3 (its text reads it so now)")
+                           .arg(where, name, c.name());
+        }
+    }
+    return bad;
+}
+} // namespace
+
+void LayoutSanity_Test::everyLinkReadsInBothThemes()
+{
+    // Every theme's Link: 4.5:1 on its page (Window) and in a field (Base).
+    for (const QPair<int, QString> &t : App::themeChoices())
+    {
+        const QPalette pal = App::themePalette(t.first, m_app->m_defaultPalette);
+        for (QPalette::ColorGroup g : { QPalette::Active, QPalette::Inactive })
+            for (QPalette::ColorRole role : { QPalette::Link, QPalette::LinkVisited })
+                for (QPalette::ColorRole on : { QPalette::Window, QPalette::Base })
+                {
+                    const double ratio = contrast(pal.color(g, role).rgb(), pal.color(g, on).rgb());
+                    QVERIFY2(ratio >= 4.5, qPrintable(QStringLiteral("theme %1: %2 %3 is %4:1 on %5 %6")
+                                                          .arg(t.second).arg(int(role))
+                                                          .arg(pal.color(g, role).name()).arg(ratio, 0, 'f', 2)
+                                                          .arg(int(on)).arg(pal.color(g, on).name())));
+                }
+    }
+
+    const int oldTheme = m_app->theme();
+    const QPalette light = QApplication::palette();
+    auto cleanup = qScopeGuard([&]() {
+        QApplication::setPalette(light);
+        m_app->setTheme(oldTheme);
+        m_app->resize(1280, 800);
+        settle();
+    });
+    QStringList failures, checked;
+    for (const Screen &s : screens())
+    {
+        /* The app window's pages; not the two that add to the show (a
+           followspot scene left open, a note), which later tests read. */
+        if (s.owned || s.name.contains(QLatin1String("followspot")) || s.name.contains(QLatin1String("notes")))
+            continue;
+        QWidget *top = s.make(m_app);
+        if (top == nullptr)
+            continue;
+        m_app->resize(1440, 900);
+        settle();
+        if (s.prepare)
+        {
+            s.prepare(m_app, top);
+            settle();
+        }
+        // The light theme the page was built in.
+        failures << unreadableLinks(top, s.name + QStringLiteral(" light"), true, &checked);
+        /* A palette change alone (macOS's appearance switch, a test's
+           setPalette): the links follow it, there and back. Behind them the
+           chrome's palette(...) stylesheet may not have caught up, so only
+           the colour they are drawn in is checked. */
+        QApplication::setPalette(App::themePalette(App::ThemeVSCodeDark, m_app->m_defaultPalette));
+        settle();
+        failures << unreadableLinks(top, s.name + QStringLiteral(" dark (palette)"), false, nullptr);
+        QApplication::setPalette(light);
+        settle();
+        failures << unreadableLinks(top, s.name + QStringLiteral(" light again (palette)"), false, nullptr);
+        // Settings > Appearance: a dark theme, then back.
+        m_app->setTheme(App::ThemeVSCodeDark);
+        settle();
+        failures << unreadableLinks(top, s.name + QStringLiteral(" dark"), true, nullptr);
+        m_app->setTheme(oldTheme);
+        settle();
+    }
+    qInfo().noquote() << "links checked:" << checked.join(QStringLiteral(", "));
+    // The UX review's case is among them: the cue page's "Make reusable…".
+    QVERIFY2(checked.contains(QStringLiteral("stCueReuse")), qPrintable(checked.join(QStringLiteral(", "))));
+    QVERIFY2(failures.isEmpty(), qPrintable(QLatin1Char('\n') + failures.join(QLatin1Char('\n'))));
+}
+
+void LayoutSanity_Test::theRecordPointerReadsAsALink()
+{
+    QVERIFY(tab(QStringLiteral("Build")).make(m_app) != nullptr);
+    // A scene of its own with a value in it: something to record.
+    Doc *doc = m_app->doc();
+    const QList<quint32> fixtures = someFixtures(doc, 1);
+    QVERIFY(!fixtures.isEmpty());
+    Scene *scene = new Scene(doc);
+    scene->setName(QStringLiteral("Layout Record Pointer"));
+    QVERIFY(doc->addFunction(scene));
+    scene->setValue(fixtures.first(), 0, 200);
+    const quint32 sceneId = scene->id();
+    ProgrammingManager::openFunction(sceneId);
+    const int oldTheme = m_app->theme();
+    auto cleanup = qScopeGuard([&]() {
+        if (ProgrammingManager *pm = ProgrammingManager::instance())
+            pm->workbench()->clear();
+        doc->deleteFunction(sceneId);
+        doc->resetModified();
+        m_app->setTheme(oldTheme);
+        m_app->resize(1280, 800);
+        settle();
+    });
+    settle();
+    QLabel *pointer = nullptr;
+    for (QLabel *l : m_app->findChildren<QLabel *>(QStringLiteral("workbenchRecordPointer")))
+        if (l->isVisible())
+            pointer = l;
+    QVERIFY2(pointer != nullptr, "no Record it as a cue pointer in Build with a scene open");
+    auto underlined = [pointer]() {
+        QTextDocument doc;
+        doc.setHtml(pointer->text());
+        for (QTextBlock::iterator it = doc.begin().begin(); !it.atEnd(); ++it)
+            if (it.fragment().charFormat().isAnchor())
+                return it.fragment().charFormat().fontUnderline();
+        return false;
+    };
+    QVERIFY2(!underlined(), qPrintable(pointer->text()));
+    emit pointer->linkHovered(QStringLiteral("record"));
+    QVERIFY2(underlined(), qPrintable(pointer->text()));
+    emit pointer->linkHovered(QString());
+    QVERIFY2(!underlined(), qPrintable(pointer->text()));
+
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (shots.isEmpty())
+        return;
+    QDir().mkpath(shots);
+    for (const QString &theme : { QStringLiteral("light"), QStringLiteral("dark") })
+    {
+        m_app->setTheme(theme == QLatin1String("dark") ? int(App::ThemeVSCodeDark) : oldTheme);
+        for (const QSize &sz : { QSize(1440, 900), QSize(1024, 640) })
+        {
+            m_app->resize(sz);
+            settle();
+            QVERIFY(pointer->isVisible());
+            const QString size = QStringLiteral("%1x%2").arg(sz.width()).arg(sz.height());
+            QVERIFY(m_app->grab().save(QStringLiteral("%1/record-pointer-%2-%3.png").arg(shots, theme, size)));
+            emit pointer->linkHovered(QStringLiteral("record"));
+            settle();
+            QVERIFY(m_app->grab().save(QStringLiteral("%1/record-pointer-%2-hover-%3.png").arg(shots, theme, size)));
+            emit pointer->linkHovered(QString());
             settle();
         }
     }
