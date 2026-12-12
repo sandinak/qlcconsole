@@ -467,6 +467,16 @@ App::~App()
     // The Hazards tab's opener points at this App: not once it is gone.
     ShowSettingsDialog::setOpener(nullptr);
 
+    // The notice line back home from the Run tab's message row (keepViewNoticeRoom()).
+    if (m_viewNotice != nullptr && centralWidget() != nullptr && m_viewNotice->parentWidget() != centralWidget())
+    {
+        if (QWidget *from = m_viewNotice->parentWidget())
+            if (from->layout() != nullptr)
+                from->layout()->removeWidget(m_viewNotice);
+        m_viewNotice->hide();
+        m_viewNotice->setParent(centralWidget());
+    }
+
     // The one GO path points at this App: not once it is gone.
     if (m_doc != NULL)
     {
@@ -737,6 +747,7 @@ void App::init()
         centralLayout->addWidget(notice);
     }
     centralLayout->addWidget(m_tab, 1);
+    connect(m_tab, &QTabWidget::currentChanged, this, &App::keepViewNoticeRoom);
     setCentralWidget(central);
     // A hit dragged from the Show Tree onto a VC button (Q154): hovering a
     // tab opens it.
@@ -7615,13 +7626,58 @@ void App::showViewNotice(const QString &text, const QString &buttonText,
     m_viewNoticeAction2 = action2;
     m_viewNoticeButton2->setText(button2Text);
     m_viewNoticeButton2->setVisible(!button2Text.isEmpty() && action2 != nullptr);
+    m_viewNoticeText->setToolTip(text);
+    // Wanted (the Run tab's message row shows it whole or under +N more).
+    m_viewNotice->setProperty("wanted", true);
     m_viewNotice->show();
+}
+
+void App::keepViewNoticeRoom()
+{
+    if (m_viewNotice == nullptr || m_tab == nullptr || centralWidget() == nullptr)
+        return;
+    QWidget *cur = m_tab->currentWidget();
+    QWidget *row = cur != nullptr && cur->objectName() == QLatin1String("runTab")
+                   ? cur->findChild<QWidget *>(QStringLiteral("crMessages")) : nullptr;
+    QBoxLayout *home = qobject_cast<QBoxLayout *>(centralWidget()->layout());
+    QBoxLayout *there = row != nullptr ? qobject_cast<QBoxLayout *>(row->layout()) : nullptr;
+    QBoxLayout *to = there != nullptr ? there : home;
+    if (to == nullptr || to->indexOf(m_viewNotice) >= 0)
+        return;
+    // Moving it hides it: it shows again where it goes if it showed (or waited under +N more).
+    const bool shown = !m_viewNotice->isHidden() || m_viewNotice->property("folded").toBool();
+    m_viewNotice->setProperty("folded", false);
+    if (QWidget *from = m_viewNotice->parentWidget())
+        if (from->layout() != nullptr)
+            from->layout()->removeWidget(m_viewNotice);
+    if (to == there)
+    {
+        // After venue focus (the row's left end), before the GO-held line.
+        m_viewNotice->setProperty("runRowGuest", true);
+        // One line there, asking its whole width: shown whole or folded, never cut.
+        m_viewNoticeText->setWordWrap(false);
+        m_viewNoticeText->setMinimumWidth(1);
+        QWidget *focus = row->findChild<QWidget *>(QStringLiteral("crFocusArmed"), Qt::FindDirectChildrenOnly);
+        const int at = focus != nullptr ? there->indexOf(focus) + 1 : 0;
+        there->insertWidget(at, m_viewNotice, 2);
+    }
+    else
+    {
+        m_viewNotice->setProperty("runRowGuest", false);
+        m_viewNoticeText->setWordWrap(true);
+        m_viewNoticeText->setMinimumWidth(0);
+        home->insertWidget(0, m_viewNotice);
+    }
+    m_viewNotice->setProperty("wanted", shown);
+    m_viewNotice->setVisible(shown);
 }
 
 void App::hideViewNotice()
 {
     if (m_viewNotice == nullptr)
         return;
+    m_viewNotice->setProperty("wanted", false);
+    m_viewNotice->setProperty("folded", false);
     m_viewNotice->hide();
     m_viewNoticeAction = nullptr;
     m_viewNoticeAction2 = nullptr;
@@ -7648,7 +7704,7 @@ void App::showInputDeviceNotice(const QString &text, bool warning)
     }
     // Good news needs no dismissing: it goes, unless something else is said by then.
     QTimer::singleShot(8000, this, [this, text]() {
-        if (m_viewNotice != nullptr && m_viewNotice->isVisible()
+        if (m_viewNotice != nullptr && m_viewNotice->property("wanted").toBool()
                 && m_viewNoticeText->text() == text)
             hideViewNotice();
     });
@@ -7699,7 +7755,7 @@ bool App::noticeWebEditsRebuilt()
         return false;
     // Another notice in the bar (one with a button to act on, said as the
     // show opened): this one follows when it is closed, not over it.
-    if (m_viewNotice != nullptr && !m_viewNotice->isHidden())
+    if (m_viewNotice != nullptr && m_viewNotice->property("wanted").toBool())
         m_webNoticePending = text;
     else
         showViewNotice(text);
@@ -7815,7 +7871,7 @@ void App::expireHeldNotice(bool force)
         return;
     const QString text = m_heldNoticeText;
     m_heldNoticeText.clear();
-    if (m_viewNotice != nullptr && m_viewNotice->isVisible() && m_viewNoticeText->text() == text)
+    if (m_viewNotice != nullptr && m_viewNotice->property("wanted").toBool() && m_viewNoticeText->text() == text)
         hideViewNotice();
 }
 

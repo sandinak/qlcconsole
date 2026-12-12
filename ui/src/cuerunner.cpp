@@ -32,6 +32,7 @@
 #include <QPainter>
 #include <QPointer>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QPushButton>
 #include <QLineEdit>
 #include <QKeyEvent>
@@ -40,6 +41,7 @@
 #include <QAction>
 #include <QLabel>
 #include <QListWidget>
+#include <QMenu>
 #include <QStyle>
 #include <QTimer>
 #include <QSet>
@@ -164,7 +166,7 @@ bool CueRunner::isEmptyStateShown() const
 
 bool CueRunner::isResumeOfferShown() const
 {
-    return m_resumeBar != nullptr && !m_resumeBar->isHidden();
+    return m_resumeBar != nullptr && isMessageShown(m_resumeBar);
 }
 
 QString CueRunner::resumeOfferText() const
@@ -195,7 +197,7 @@ void CueRunner::refreshResume()
         m_resumeLoad->setVisible(resume->loadableCount() > 0);
     }
     if (shown != isResumeOfferShown())
-        m_resumeBar->setVisible(shown);
+        setMessageShown(m_resumeBar, shown);
 }
 
 CueRunner::CueRunner(Doc *doc, Size size, QWidget *parent)
@@ -237,10 +239,302 @@ CueRunner::CueRunner(Doc *doc, Size size, QWidget *parent)
 
 CueRunner::~CueRunner()
 {
+    releaseGuests();
     // What a hit button holds on does not outlive the Run tab.
     for (const QPointer<VCButton> &proxy : std::as_const(m_hitProxies))
         letGoProxy(proxy);
     delete m_hitHome;
+}
+
+void CueRunner::releaseGuests()
+{
+    // The window's notice line, lent to the message row (App::keepViewNoticeRoom()): not ours to delete.
+    if (m_messages == nullptr)
+        return;
+    for (QWidget *w : m_messages->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+        if (w->property("runRowGuest").toBool())
+        {
+            m_messages->layout()->removeWidget(w);
+            w->hide();
+            w->setParent(nullptr);
+        }
+}
+
+bool CueRunner::isMessageShown(const QWidget *w) const
+{
+    if (w == nullptr)
+        return false;
+    return w->parentWidget() == m_messages && m_messages != nullptr ? w->property("wanted").toBool() : !w->isHidden();
+}
+
+void CueRunner::setMessageShown(QWidget *w, bool on)
+{
+    if (w == nullptr)
+        return;
+    w->setProperty("wanted", on);
+    if (!on)
+        w->setProperty("folded", false);
+    if (w->isHidden() == on)
+        w->setVisible(on);
+    scheduleFitMessages();
+}
+
+void CueRunner::scheduleFitMessages()
+{
+    if (m_messages == nullptr || m_fitMessagesPending)
+        return;
+    m_fitMessagesPending = true;
+    QMetaObject::invokeMethod(this, [this]() { fitMessages(); }, Qt::QueuedConnection);
+}
+
+int CueRunner::messagePriority(const QWidget *w) const
+{
+    // Safety first: a GO held (about the very button), a controller unplugged (the amber notice).
+    if (w == m_goHeld)
+        return 0;
+    if (w->objectName() == QLatin1String("viewNotice"))
+        return w->styleSheet().contains(QLatin1String("#f5a623")) ? 1 : 3;
+    // Then the crash offer, whose buttons need their sentence.
+    if (w == m_resumeBar)
+        return 2;
+    return 3;
+}
+
+QString CueRunner::messageText(const QWidget *w)
+{
+    QStringList out;
+    if (const QLabel *l = qobject_cast<const QLabel *>(w))
+        out << l->text();
+    for (const QLabel *l : w->findChildren<QLabel *>())
+        if (!l->text().isEmpty() && !l->isHidden())
+            out << l->text();
+    return out.join(QLatin1Char(' '));
+}
+
+void CueRunner::fitMessages()
+{
+    m_fitMessagesPending = false;
+    if (m_messages == nullptr)
+        return;
+    QBoxLayout *lay = static_cast<QBoxLayout *>(m_messages->layout());
+    QList<QWidget *> wanted;
+    QList<QWidget *> items;
+    for (int i = 0; i < lay->count(); ++i)
+    {
+        QWidget *w = lay->itemAt(i)->widget();
+        if (w == nullptr || w == m_messagesMore || w == m_messagesQuiet)
+            continue;
+        items << w;
+        /* No stretch: a stretch shares the room by its factor, under what a
+           message asks; without, each gets at least its whole width. */
+        if (lay->stretch(i) != 0)
+            lay->setStretch(i, 0);
+        if (w->property("wanted").toBool())
+            wanted << w;
+    }
+    std::stable_sort(wanted.begin(), wanted.end(), [this](const QWidget *a, const QWidget *b) {
+        return messagePriority(a) < messagePriority(b);
+    });
+    /* Each shown whole or not at all, by priority: never cut short, never
+       squeezed, the row's height and place the same either way. */
+    const int room = m_messages->width();
+    const int gap = lay->spacing();
+    int total = 0;
+    for (QWidget *w : std::as_const(wanted))
+        total += w->sizeHint().width() + (total > 0 ? gap : 0);
+    QSet<QWidget *> shown;
+    if (total <= room)
+        shown = QSet<QWidget *>(wanted.begin(), wanted.end());
+    else
+    {
+        const int left = room - m_messagesMore->width() - gap;
+        int used = 0;
+        for (QWidget *w : std::as_const(wanted))
+        {
+            const int need = w->sizeHint().width() + (used > 0 ? gap : 0);
+            // Strictly by priority: one that does not fit folds all after it.
+            if (used + need > left)
+                break;
+            shown << w;
+            used += need;
+        }
+    }
+    m_fittingMessages = true;
+    QStringList folded, foldedText;
+    for (QWidget *w : std::as_const(items))
+    {
+        const bool want = w->property("wanted").toBool();
+        const bool on = shown.contains(w);
+        w->setProperty("folded", want && !on);
+        if (w->isHidden() == on)
+            w->setVisible(on);
+        if (want && !on)
+        {
+            folded << w->objectName();
+            foldedText << messageText(w);
+        }
+    }
+    m_messagesMore->setText(tr("+%1 More").arg(folded.size()));
+    m_messagesMore->setProperty("folded", folded);
+    m_messagesMore->setToolTip(foldedText.join(QLatin1Char('\n')));
+    m_messagesMore->setVisible(!folded.isEmpty());
+    m_messagesQuiet->setVisible(wanted.isEmpty());
+    m_fittingMessages = false;
+    // The open panel follows: what is folded now, where the list is now.
+    if (!m_morePanel.isNull() && m_morePanel->isVisible())
+    {
+        if (folded.isEmpty())
+            closeMorePanel();
+        else
+            fillMorePanel();
+    }
+}
+
+void CueRunner::closeMorePanel()
+{
+    if (!m_morePanel.isNull())
+        m_morePanel->hide();
+}
+
+void CueRunner::toggleMorePanel()
+{
+    if (m_messages == nullptr)
+        return;
+    if (!m_morePanel.isNull() && m_morePanel->isVisible())
+    {
+        closeMorePanel();
+        return;
+    }
+    if (m_morePanel.isNull())
+    {
+        QFrame *panel = new QFrame(this);
+        panel->setObjectName(QStringLiteral("crMessagesMorePanel"));
+        panel->setAutoFillBackground(true);
+        panel->setStyleSheet(QStringLiteral("QFrame#crMessagesMorePanel { border: 2px solid #d08a1c; "
+                                            "border-radius: 6px; }"));
+        QVBoxLayout *pv = new QVBoxLayout(panel);
+        pv->setContentsMargins(8, 6, 8, 8);
+        pv->setSpacing(6);
+        QHBoxLayout *head = new QHBoxLayout();
+        QLabel *title = new QLabel(tr("More Messages"), panel);
+        title->setObjectName(QStringLiteral("crMoreTitle"));
+        title->setFont(m_messagesMore->font());
+        head->addWidget(title, 1);
+        QToolButton *close = new QToolButton(panel);
+        close->setObjectName(QStringLiteral("crMoreClose"));
+        close->setText(QStringLiteral("×"));
+        close->setToolTip(tr("Close (Esc)"));
+        close->setFocusPolicy(Qt::NoFocus);
+        connect(close, &QToolButton::clicked, this, &CueRunner::closeMorePanel);
+        head->addWidget(close);
+        pv->addLayout(head);
+        QScrollArea *scroll = new QScrollArea(panel);
+        scroll->setObjectName(QStringLiteral("crMoreScroll"));
+        scroll->setWidgetResizable(true);
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        pv->addWidget(scroll, 1);
+        // Esc closes it, only while it shows (a hidden widget's shortcut never fires).
+        QShortcut *esc = new QShortcut(QKeySequence(Qt::Key_Escape), panel, nullptr, nullptr, Qt::WindowShortcut);
+        connect(esc, &QShortcut::activated, this, &CueRunner::closeMorePanel);
+        m_morePanel = panel;
+    }
+    fillMorePanel();
+    m_morePanel->show();
+    m_morePanel->raise();
+}
+
+void CueRunner::fillMorePanel()
+{
+    if (m_morePanel.isNull() || m_messages == nullptr)
+        return;
+    QScrollArea *scroll = m_morePanel->findChild<QScrollArea *>(QStringLiteral("crMoreScroll"));
+    if (scroll == nullptr)
+        return;
+    QWidget *content = new QWidget();
+    content->setObjectName(QStringLiteral("crMoreContent"));
+    QVBoxLayout *v = new QVBoxLayout(content);
+    v->setContentsMargins(0, 0, 0, 0);
+    v->setSpacing(8);
+    // In the row's order of importance: a controller unplugged first, then the crash offer, the rest.
+    QList<QWidget *> folded;
+    for (QWidget *w : m_messages->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+        if (w->property("folded").toBool())
+            folded << w;
+    std::stable_sort(folded.begin(), folded.end(), [this](const QWidget *a, const QWidget *b) {
+        return messagePriority(a) < messagePriority(b);
+    });
+    // One size for every button here, whatever the row's own use.
+    QFont buttonFont = m_messagesMore->font();
+    for (QWidget *w : std::as_const(folded))
+    {
+        QFrame *item = new QFrame(content);
+        item->setObjectName(QStringLiteral("crMoreItem"));
+        item->setProperty("message", w->objectName());
+        item->setStyleSheet(QStringLiteral("QFrame#crMoreItem { border: 1px solid #d08a1c; border-radius: 6px; }"));
+        QVBoxLayout *iv = new QVBoxLayout(item);
+        iv->setContentsMargins(10, 6, 10, 6);
+        const QString text = messageText(w);
+        if (!text.isEmpty())
+        {
+            QLabel *say = new QLabel(text, item);
+            say->setObjectName(QStringLiteral("crMoreText"));
+            say->setFont(m_messagesMore->font());
+            say->setWordWrap(true);
+            say->setToolTip(w->toolTip());
+            iv->addWidget(say);
+        }
+        // Its buttons, as on the row, each clicking the row's own.
+        QList<QAbstractButton *> buttons;
+        if (QAbstractButton *self = qobject_cast<QAbstractButton *>(w))
+            buttons << self;
+        for (QAbstractButton *b : w->findChildren<QAbstractButton *>())
+            if (!b->isHidden())
+                buttons << b;
+        if (!buttons.isEmpty())
+        {
+            QHBoxLayout *bh = new QHBoxLayout();
+            bh->addStretch(1);
+            for (QAbstractButton *b : std::as_const(buttons))
+            {
+                const QString name = b->text() == QStringLiteral("×") ? tr("Dismiss") : b->text();
+                QPushButton *mirror = new QPushButton(name, item);
+                mirror->setObjectName(b->objectName().isEmpty() ? QStringLiteral("crMoreButton")
+                                                                : b->objectName() + QStringLiteral("More"));
+                mirror->setProperty("moreButton", true);
+                mirror->setFont(buttonFont);
+                mirror->setToolTip(b->toolTip());
+                mirror->setFocusPolicy(Qt::NoFocus);
+                QPointer<QAbstractButton> guard(b);
+                connect(mirror, &QPushButton::clicked, this, [this, guard]() {
+                    closeMorePanel();
+                    if (!guard.isNull())
+                        guard->click();
+                });
+                bh->addWidget(mirror);
+            }
+            iv->addLayout(bh);
+        }
+        v->addWidget(item);
+    }
+    v->addStretch(1);
+    scroll->setWidget(content);   // deletes the last one
+    m_moreContent = content;
+
+    /* Over the cue list only: under the message row, left of the group
+       masters and above NOW/NEXT and the transport. Never over GO, so it
+       is not modal and a click on GO is GO; what does not fit scrolls. */
+    QWidget *list = (m_tree != nullptr && m_tree->isVisible()) ? static_cast<QWidget *>(m_tree)
+                  : (m_empty != nullptr && m_empty->isVisible()) ? m_empty : static_cast<QWidget *>(m_tree);
+    QRect area = list != nullptr ? QRect(list->mapTo(this, QPoint(0, 0)), list->size()) : rect();
+    const int width = qMin(area.width(), 640);
+    QLayout *pl = m_morePanel->layout();
+    const QMargins pm = pl->contentsMargins();
+    const int inner = width - pm.left() - pm.right() - scroll->verticalScrollBar()->sizeHint().width();
+    const int head = pl->itemAt(0)->sizeHint().height();
+    const int body = v->hasHeightForWidth() ? v->totalHeightForWidth(inner) : v->totalSizeHint().height();
+    const int want = pm.top() + head + pl->spacing() + body + pm.bottom();
+    m_morePanel->setGeometry(area.x(), area.y(), width, qMax(qMin(area.height(), want), qMin(area.height(), 80)));
 }
 
 void CueRunner::letGoProxy(VCButton *proxy)
@@ -911,10 +1205,65 @@ void CueRunner::buildFullLayout()
     m_mode->setToolTip(tr("LIVE (Operate): the cue lists own the stage. DESIGN: the Show Tree previews what "
                           "is selected. ⌘F12 switches."));
     head->addWidget(m_mode);
+    /* Nothing that comes and goes at run time moves another control: the
+       header's buttons line up from the right, so the ones that appear,
+       hide or change their words while the show runs (the timecode chip
+       as its source comes and goes, the Pad button with the pad's state,
+       Edit Live from Operate) sit leftmost, next to the name, and the
+       follow box and the steady buttons keep their place. */
+    for (QWidget *w : { static_cast<QWidget *>(m_timecode), static_cast<QWidget *>(m_padRunBtn),
+                        static_cast<QWidget *>(m_editLiveBtn), static_cast<QWidget *>(m_followBox),
+                        static_cast<QWidget *>(m_focusCallsBtn), static_cast<QWidget *>(m_phoneGoBtn),
+                        static_cast<QWidget *>(m_mode) })
+    {
+        head->removeWidget(w);
+        head->addWidget(w);
+    }
     v->addLayout(head);
 
-    /* The double-GO guard's hold (ShowControl::run(), rule 2), under the
-       Pad: role button: whose GO was taken and that the second was held,
+    /* The message row (fix/060-run-tab-stable-layout): always there, one
+       height, empty while there is nothing to say. A message that comes or
+       goes -- a GO held, the crash offer, venue focus waiting, what the
+       pad's RT fires -- never moves GO, the list or a group master under
+       the operator's click. The focus call's Start sits at the row's left
+       end and the crash offer's buttons at its right, so one message never
+       moves another's button either. */
+    m_messages = new QWidget(this);
+    m_messages->setObjectName(QStringLiteral("crMessages"));
+    QHBoxLayout *msg = new QHBoxLayout(m_messages);
+    msg->setContentsMargins(0, 0, 0, 0);
+    msg->setSpacing(6);
+    v->addWidget(m_messages);
+    m_messages->installEventFilter(this);
+    /* More messages than the row holds: the most important in full (a GO
+       held or a controller unplugged, then the crash offer, then the rest),
+       the others folded here -- listed on hover and on click, with their
+       buttons. At the row's left end, one width, so it moves nothing. */
+    m_messagesMore = new QToolButton(m_messages);
+    m_messagesMore->setObjectName(QStringLiteral("crMessagesMore"));
+    m_messagesMore->setFont(hf);
+    m_messagesMore->setFocusPolicy(Qt::NoFocus);
+    m_messagesMore->setStyleSheet(QStringLiteral("QToolButton#crMessagesMore { color: #d08a1c; "
+                                                 "border: 2px solid #d08a1c; border-radius: 6px; padding: 2px 8px; }"));
+    m_messagesMore->setText(tr("+%1 More").arg(9));
+    m_messagesMore->setFixedWidth(m_messagesMore->sizeHint().width());
+    connect(m_messagesMore, &QToolButton::clicked, this, &CueRunner::toggleMorePanel);
+    m_messagesMore->hide();
+    msg->addWidget(m_messagesMore, 0, Qt::AlignVCenter);
+    // Quiet: the row says so, dimly, so it reads as a place, not a gap.
+    m_messagesQuiet = new QLabel(tr("No messages"), m_messages);
+    m_messagesQuiet->setObjectName(QStringLiteral("crMessagesQuiet"));
+    {
+        QPalette dim = m_messagesQuiet->palette();
+        dim.setColor(QPalette::WindowText, dim.color(QPalette::Disabled, QPalette::WindowText));
+        m_messagesQuiet->setPalette(dim);
+    }
+    m_messagesQuiet->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    m_messagesQuiet->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    msg->addWidget(m_messagesQuiet, 1);
+
+    /* The double-GO guard's hold (ShowControl::run(), rule 2), in the
+       message row: whose GO was taken and that the second was held,
        in the words the footer, the phone page and the pad say. Gone once
        ShowControl::heldNotice() is. */
     m_goHeld = new QLabel(this);
@@ -927,7 +1276,7 @@ void CueRunner::buildFullLayout()
     m_goHeld->setToolTip(tr("Two GOs a moment apart on one cue list: the first plays, the second is held "
                             "(Settings ▸ General ▸ Show Controls, Double-GO guard)."));
     m_goHeld->hide();
-    v->addWidget(m_goHeld);
+    msg->addWidget(m_goHeld, 1);
     connect(m_doc->showControl(), &ShowControl::commandHeld, this, &CueRunner::refreshGoHeld);
 
     /* After a crash (crash-resume-cue): the cue each list was on, offered
@@ -971,7 +1320,7 @@ void CueRunner::buildFullLayout()
         });
         rh->addWidget(m_resumeDismiss);
         m_resumeBar->hide();
-        v->addWidget(m_resumeBar);
+        msg->addWidget(m_resumeBar, 1);
         connect(m_doc, &Doc::modeChanged, this, &CueRunner::refreshResume);
     }
 
@@ -1029,7 +1378,6 @@ void CueRunner::buildFullLayout()
         m_focusArmedLabel->setObjectName(QStringLiteral("crFocusArmedText"));
         m_focusArmedLabel->setFont(hf);
         m_focusArmedLabel->setStyleSheet(QStringLiteral("color: #d08a1c;"));
-        fh->addWidget(m_focusArmedLabel, 1);
         m_focusStart = new QToolButton(m_focusArmed);
         m_focusStart->setObjectName(QStringLiteral("crFocusStart"));
         m_focusStart->setText(tr("Start Venue Focus"));
@@ -1038,8 +1386,10 @@ void CueRunner::buildFullLayout()
         connect(m_focusStart, &QToolButton::clicked, this, [this]() {
             m_doc->programmer()->focusCallCue()->start();
         });
+        // Start first: the row's left end, where no other message moves it.
         fh->addWidget(m_focusStart);
-        v->addWidget(m_focusArmed);
+        fh->addWidget(m_focusArmedLabel, 1);
+        msg->insertWidget(msg->indexOf(m_messagesMore) + 1, m_focusArmed, 1);
         connect(m_doc->programmer()->focusCallCue(), &FocusCallCue::stateChanged,
                 this, &CueRunner::refreshFocusArmed);
         // Done, the list waits on the cue; the words follow the pad's role.
@@ -1085,7 +1435,7 @@ void CueRunner::buildFullLayout()
     m_padHit->setObjectName(QStringLiteral("crPadHit"));
     m_padHit->setFont(hf);
     m_padHit->hide();
-    v->addWidget(m_padHit, 0, Qt::AlignLeft);
+    msg->insertWidget(msg->indexOf(m_resumeBar), m_padHit, 0, Qt::AlignLeft | Qt::AlignVCenter);
     connect(m_doc->programmer()->padRun(), &PadRun::hitChanged, this, &CueRunner::refreshPadHit);
     connect(m_doc->programmer(), &ProgrammerController::focusControllerChanged, this, &CueRunner::refreshPadHit);
     refreshPadHit();
@@ -1188,6 +1538,17 @@ void CueRunner::buildFullLayout()
         const QFont bf = scaled(cf, 0.85);
         m_hazardBadge->setFont(bf);
         callRow->addWidget(m_hazardCall, 1);
+        /* The call keeps its room while the box is there (two lines, the
+           badge beside it): a standby call coming up after a GO never
+           moves the list or GO. */
+        m_hazardCall->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+        m_hazardCall->setFixedHeight(2 * QFontMetrics(cf).lineSpacing());
+        for (QWidget *w : { static_cast<QWidget *>(m_hazardBadge), static_cast<QWidget *>(m_hazardCall) })
+        {
+            QSizePolicy keep = w->sizePolicy();
+            keep.setRetainSizeWhenHidden(true);
+            w->setSizePolicy(keep);
+        }
         m_hazardCall->setToolTip(tr("Call the spotter on standby when this shows. Their Hazard hold counts only "
                                     "when pressed after the call: one held down before it (taped down) never "
                                     "fires anything until it is let go and pressed again."));
@@ -1243,6 +1604,23 @@ void CueRunner::buildFullLayout()
         });
         v->addWidget(log);
     }
+
+    /* The row's one height, the tallest of: a line of its words (a GO
+       held, venue focus) in their frame, the crash offer's buttons, or two
+       lines of the notice line, which moves in here while the Run tab
+       shows (App::keepViewNoticeRoom()). Its words are one line each: one
+       cut short says the rest on hover. */
+    m_messages->setFixedHeight(qMax(qMax(QFontMetrics(hf).lineSpacing() + 16,
+                                         m_resumeLoad->sizeHint().height() + 16),
+                                    2 * QFontMetrics(font()).lineSpacing() + 10));
+    /* One line each, asking its whole width (fitMessages() shows only
+       what fits whole); never what widens the Run tab. */
+    for (QLabel *l : { m_goHeld, m_resumeText, m_focusArmedLabel, m_padHit })
+    {
+        l->setWordWrap(false);
+        l->setMinimumWidth(1);
+    }
+    scheduleFitMessages();
 
     makeButtons();
     // Green only when GO has something to play (Q62).
@@ -1636,6 +2014,8 @@ void CueRunner::resizeEvent(QResizeEvent *ev)
     }
     layoutPanel();
     fitHitStrip();
+    if (!m_morePanel.isNull() && m_morePanel->isVisible())
+        fillMorePanel();
 }
 
 void CueRunner::setRunnerSize(Size size)
@@ -1643,6 +2023,7 @@ void CueRunner::setRunnerSize(Size size)
     if (size == m_size)
         return;
     m_size = size;
+    releaseGuests();
     qDeleteAll(findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly));
     for (QShortcut *s : findChildren<QShortcut *>(QString(), Qt::FindDirectChildrenOnly))
         delete s;
@@ -1678,6 +2059,9 @@ void CueRunner::setRunnerSize(Size size)
     m_padFrame = nullptr;
     m_focusArmed = nullptr;
     m_focusArmedLabel = nullptr;
+    m_messages = nullptr;
+    m_messagesMore = nullptr;
+    m_messagesQuiet = nullptr;
     m_hitsNow = nullptr;
     m_hitScroll = nullptr;
     m_hitStrip = nullptr;
@@ -1896,7 +2280,7 @@ void CueRunner::refreshPadHit()
     m_padHit->setToolTip(m_doc->programmer()->padText(
         tr("What {RT} fires now, armed and pulled on its own: the hit armed at the narrowest place. "
            "Two or more there take turns, one a pull; on, the pull lets it go.")));
-    m_padHit->setVisible(!text.isEmpty());
+    setMessageShown(m_padHit, !text.isEmpty());
 }
 
 void CueRunner::refreshFocusArmed()
@@ -1942,12 +2326,12 @@ void CueRunner::refreshFocusArmed()
             }
             break;
     }
-    m_focusArmed->setVisible(fcc->state() != FocusCallCue::Idle || fcc->isDone());
+    setMessageShown(m_focusArmed, fcc->state() != FocusCallCue::Idle || fcc->isDone());
 }
 
 QString CueRunner::focusArmedText() const
 {
-    return m_focusArmed != nullptr && !m_focusArmed->isHidden() ? m_focusArmedLabel->text() : QString();
+    return m_focusArmed != nullptr && isMessageShown(m_focusArmed) ? m_focusArmedLabel->text() : QString();
 }
 
 void CueRunner::go()
@@ -2111,6 +2495,36 @@ void CueRunner::refreshLoadButton()
 
 bool CueRunner::eventFilter(QObject *watched, QEvent *ev)
 {
+    if (m_messages != nullptr && watched == m_messages)
+    {
+        if (ev->type() == QEvent::ChildAdded)
+            if (QWidget *w = qobject_cast<QWidget *>(static_cast<QChildEvent *>(ev)->child()))
+            {
+                w->installEventFilter(this);
+                scheduleFitMessages();
+            }
+        if (ev->type() == QEvent::ChildRemoved || ev->type() == QEvent::Resize)
+            scheduleFitMessages();
+        return QWidget::eventFilter(watched, ev);
+    }
+    if (m_messages != nullptr && watched->parent() == m_messages && watched != m_messagesMore
+        && watched != m_messagesQuiet)
+    {
+        QWidget *w = static_cast<QWidget *>(watched);
+        // Shown or hidden by anyone but fitMessages(): what is wanted.
+        if (!m_fittingMessages && (ev->type() == QEvent::ShowToParent || ev->type() == QEvent::HideToParent))
+        {
+            const bool on = ev->type() == QEvent::ShowToParent;
+            if (w->property("wanted").toBool() != on)
+                w->setProperty("wanted", on);   // schedules the fit (below)
+            if (!on)
+                w->setProperty("folded", false);
+            scheduleFitMessages();
+        }
+        else if (ev->type() == QEvent::DynamicPropertyChange || ev->type() == QEvent::LayoutRequest)
+            scheduleFitMessages();
+        return QWidget::eventFilter(watched, ev);
+    }
     if (ev->type() != QEvent::KeyPress)
         return QWidget::eventFilter(watched, ev);
     QKeyEvent *key = static_cast<QKeyEvent *>(ev);
@@ -2817,7 +3231,10 @@ void CueRunner::refreshHitStrip()
                                                         st->hitColour(h).name())
                    .arg(int(actionOf(h)));
     if (key == m_hitStripKey && !m_hitStripKey.isEmpty())
+    {
+        fitHitStrip();          // the show's hits may have changed: its room
         return;
+    }
     m_hitStripKey = key;
 
     // Out of Operate nothing is held by this strip: a Flash still down lets go.
@@ -2947,9 +3364,33 @@ void CueRunner::fitHitStrip()
 {
     if (m_hitScroll == nullptr || m_hitStrip == nullptr)
         return;
-    const int w = qMax(1, m_hitScroll->viewport()->width());
+    const int row = 46;
+    // Hidden, the viewport keeps whatever width it last had: the tab's own.
+    const QMargins mg = layout() != nullptr ? layout()->contentsMargins() : QMargins();
+    const int w = qMax(1, m_hitScroll->isVisible() ? m_hitScroll->viewport()->width()
+                                                   : width() - mg.left() - mg.right() - 4);
     const int h = m_hitStrip->layout()->heightForWidth(w);
-    m_hitScroll->setFixedHeight(qMin(h > 0 ? h : 46, 2 * 46 + 6) + 2);
+    int want = qMin(h > 0 ? h : row, 2 * row + 6);
+    /* Its room is kept while the show has any hit, shown or not, as tall as
+       all of them would need (two rows at most): the strip coming and going
+       from cue to cue never moves GO above it (fix/060-run-tab-stable-layout). */
+    const QList<quint32> all = m_doc->showTree()->allHits();
+    if (!all.isEmpty())
+    {
+        const QFontMetrics fm(m_hitStrip->font());
+        int line = 0;
+        for (quint32 id : all)
+            if (const ShowTree::Cue *c = m_doc->showTree()->cue(id))
+                line += fm.horizontalAdvance(c->name) + 32 + 6;
+        want = qMax(want, line > w ? 2 * row + 6 : row);
+    }
+    QSizePolicy keep = m_hitScroll->sizePolicy();
+    if (keep.retainSizeWhenHidden() != !all.isEmpty())
+    {
+        keep.setRetainSizeWhenHidden(!all.isEmpty());
+        m_hitScroll->setSizePolicy(keep);
+    }
+    m_hitScroll->setFixedHeight(want + 2);
 }
 
 void CueRunner::refreshHitsNow()
@@ -3003,12 +3444,12 @@ void CueRunner::refreshGoHeld()
     const QString text = m_doc->showControl()->heldNotice();
     if (m_goHeld->text() != text)
         m_goHeld->setText(text);
-    m_goHeld->setVisible(!text.isEmpty());
+    setMessageShown(m_goHeld, !text.isEmpty());
 }
 
 QString CueRunner::goHeldText() const
 {
-    return m_goHeld != nullptr && !m_goHeld->isHidden() ? m_goHeld->text() : QString();
+    return m_goHeld != nullptr && isMessageShown(m_goHeld) ? m_goHeld->text() : QString();
 }
 
 QString CueRunner::headerText() const

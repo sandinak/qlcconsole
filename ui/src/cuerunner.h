@@ -21,6 +21,7 @@
 #define CUERUNNER_H
 
 #include <QPointer>
+#include <QFrame>
 #include <QHash>
 #include <QWidget>
 
@@ -420,6 +421,43 @@ private:
     CueRunnerFrame *m_padFrame = nullptr;
     QWidget *m_focusArmed = nullptr;
     QLabel *m_focusArmedLabel = nullptr;
+    /** The Run tab's message row: always there at one height, so a message
+     *  that comes or goes never moves a control (GO held, the crash offer,
+     *  venue focus, the pad's hit). */
+    QWidget *m_messages = nullptr;
+    /** More messages than the row holds: the rest folded here (listed on
+     *  hover and click, with their buttons). */
+    QToolButton *m_messagesMore = nullptr;
+    /** "No messages", dim, while the row is empty. */
+    QLabel *m_messagesQuiet = nullptr;
+    bool m_fittingMessages = false;
+    bool m_fitMessagesPending = false;
+    /** Shows the row's messages by priority, each whole or folded under
+     *  +N More; never resizes the row. */
+    void fitMessages();
+    void scheduleFitMessages();
+    /** Clicking +N More: a panel with each folded message whole (its full
+     *  sentence, wrapped) and its own buttons, each clicking the row's
+     *  button -- the same slot, so a folded crash offer still loads. Not a
+     *  popup: a child over the cue list only (never over GO, the transport
+     *  or the group masters, scrolling inside), so a click on GO is GO.
+     *  Closes on its ×, Esc, a second click on +N More or after an action. */
+    void toggleMorePanel();
+    /** Fills and places the open panel (again when the folded set changes). */
+    void fillMorePanel();
+    void closeMorePanel();
+    QPointer<QFrame> m_morePanel;
+    QPointer<QWidget> m_moreContent;
+    /** 0 a GO held, 1 a controller unplugged, 2 the crash offer, 3 the rest. */
+    int messagePriority(const QWidget *w) const;
+    static QString messageText(const QWidget *w);
+    /** A message in the row on or off (wanted; fitMessages() decides if it is
+     *  shown whole or folded). */
+    void setMessageShown(QWidget *w, bool on);
+    bool isMessageShown(const QWidget *w) const;
+    /** The window's notice line, lent to the message row: handed back
+     *  (parentless) before the row goes. */
+    void releaseGuests();
     /** Scoped hits (Q157): the VC buttons whose armed hit overrides a
      *  wider one now -- "HIT 1: Strobe ↳ overrides Blackout" (Run tab). */
     void refreshHitsNow();
