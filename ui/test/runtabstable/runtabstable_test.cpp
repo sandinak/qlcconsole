@@ -24,6 +24,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <algorithm>
 #include <QTabWidget>
 #include <QLineEdit>
 #include <QComboBox>
@@ -689,6 +690,46 @@ void RunTabStable_Test::foldedMessageKeepsItsButtons()
         QVERIFY(!panel.isNull());
         if (!dir.isEmpty())
             m_app->grab().save(QStringLiteral("%1/runtab-%2-more-panel.png").arg(dir, at));
+        /* Opaque, by its pixels on the window (a grab of the panel alone
+           paints no siblings): beside its title and in the gap between
+           two messages it is the panel's own colour, never the cue list. */
+        {
+            const QImage win = m_app->grab().toImage();
+            const qreal dpr = win.devicePixelRatio();
+            const QColor bg = panel->palette().color(QPalette::Window);
+            auto px = [&](QWidget *w, const QPoint &p) {
+                const QPoint g = w->mapTo(m_app, p);
+                return win.pixelColor(qRound(g.x() * dpr), qRound(g.y() * dpr));
+            };
+            auto alike = [](const QColor &a, const QColor &b) {
+                return qAbs(a.red() - b.red()) + qAbs(a.green() - b.green()) + qAbs(a.blue() - b.blue()) <= 24;
+            };
+            QStringList where;
+            QLabel *title = panel->findChild<QLabel *>(QStringLiteral("crMoreTitle"));
+            QVERIFY(title != nullptr);
+            // Past the title's words, inside its own row.
+            const int tx = title->fontMetrics().horizontalAdvance(title->text()) + 12;
+            for (int dy : { 3, title->height() / 2, title->height() - 3 })
+                if (tx < title->width() && !alike(px(title, QPoint(tx, dy)), bg))
+                    where << QStringLiteral("beside the title (y %1): %2").arg(dy).arg(px(title, QPoint(tx, dy)).name());
+            // Between the first two messages.
+            QList<QFrame *> items = panel->findChildren<QFrame *>(QStringLiteral("crMoreItem"));
+            std::sort(items.begin(), items.end(), [](QFrame *a, QFrame *b) { return a->y() < b->y(); });
+            if (items.size() >= 2 && items.at(1)->y() - (items.at(0)->y() + items.at(0)->height()) >= 3)
+            {
+                QWidget *c = items.at(0)->parentWidget();
+                const QPoint gap(items.at(0)->x() + items.at(0)->width() / 2,
+                                 (items.at(0)->y() + items.at(0)->height() + items.at(1)->y()) / 2);
+                // Only where the scroll area shows it (at 1024x640 the second message may be scrolled off).
+                QScrollArea *sa = panel->findChild<QScrollArea *>(QStringLiteral("crMoreScroll"));
+                QWidget *vp = sa != nullptr ? sa->viewport() : nullptr;
+                const bool seen = vp != nullptr && vp->rect().adjusted(2, 2, -2, -2).contains(c->mapTo(vp, gap));
+                if (seen && !alike(px(c, gap), bg))
+                    where << QStringLiteral("between two messages: %1").arg(px(c, gap).name());
+            }
+            QVERIFY2(where.isEmpty(), qPrintable(at + QStringLiteral(": the +N More panel is not opaque (panel ")
+                                                 + bg.name() + QStringLiteral("): ") + where.join(QStringLiteral("; "))));
+        }
         const int goes = gos.count();
         m_now += 100000;   // well past the double-GO guard
         QTest::mouseClick(rt->m_go, Qt::LeftButton);

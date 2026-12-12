@@ -410,6 +410,7 @@ void CueRunner::toggleMorePanel()
         QFrame *panel = new QFrame(this);
         panel->setObjectName(QStringLiteral("crMessagesMorePanel"));
         panel->setAutoFillBackground(true);
+        panel->setAttribute(Qt::WA_StyledBackground, true);
         // Opaque: a style sheet's border drops autoFillBackground, and the list showed through.
         panel->setStyleSheet(QStringLiteral("QFrame#crMessagesMorePanel { border: 2px solid #d08a1c; "
                                             "border-radius: 6px; background-color: palette(window); }"));
@@ -433,6 +434,8 @@ void CueRunner::toggleMorePanel()
         scroll->setObjectName(QStringLiteral("crMoreScroll"));
         scroll->setWidgetResizable(true);
         scroll->setFrameShape(QFrame::NoFrame);
+        scroll->viewport()->setAutoFillBackground(true);
+        scroll->viewport()->setBackgroundRole(QPalette::Window);
         scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         pv->addWidget(scroll, 1);
         // Esc closes it, only while it shows (a hidden widget's shortcut never fires).
@@ -454,6 +457,8 @@ void CueRunner::fillMorePanel()
         return;
     QWidget *content = new QWidget();
     content->setObjectName(QStringLiteral("crMoreContent"));
+    content->setAutoFillBackground(true);
+    content->setBackgroundRole(QPalette::Window);
     QVBoxLayout *v = new QVBoxLayout(content);
     v->setContentsMargins(0, 0, 0, 0);
     v->setSpacing(8);
