@@ -477,8 +477,62 @@ QImage HelpShots::annotate(const QImage &image, const Frame &frame, QStringList 
                     break;
                 }
             }
+            /* None of those is free (a tight form: a label left, a button
+               right, rows above and below): the nearest free place on rings
+               further out round the control, then inside its own box along
+               its edge (a field's empty end), nearest the first choice. */
+            if (!found)
+            {
+                const QPoint want = placed(first).center();
+                const int step = qMax(4, badge / 3);
+                QRect best;
+                qint64 bestD = -1;
+                auto consider = [&](const QPoint &centre) {
+                    QRect alt(0, 0, badge, badge);
+                    alt.moveCenter(centre);
+                    if (!bounds.adjusted(1, 1, -1, -1).contains(alt) || !clash(alt).isEmpty())
+                        return;
+                    const QPoint d = centre - want;
+                    const qint64 dd = qint64(d.x()) * d.x() + qint64(d.y()) * d.y();
+                    if (bestD < 0 || dd < bestD)
+                    {
+                        best = alt;
+                        bestD = dd;
+                    }
+                };
+                auto ring = [&](const QRect &o) {
+                    for (int x = o.left(); x <= o.right(); x += step)
+                    {
+                        consider(QPoint(x, o.top()));
+                        consider(QPoint(x, o.bottom()));
+                    }
+                    for (int y = o.top(); y <= o.bottom(); y += step)
+                    {
+                        consider(QPoint(o.left(), y));
+                        consider(QPoint(o.right(), y));
+                    }
+                };
+                for (int k = 0; k < 3 && bestD < 0; ++k)
+                {
+                    const int out = badge / 2 + 3 + k * badge;
+                    ring(r.adjusted(-out, -out, out, out));
+                }
+                if (bestD < 0 && r.width() > badge + 6 && r.height() > badge + 6)
+                    ring(r.adjusted(badge / 2 + 3, badge / 2 + 3, -badge / 2 - 3, -badge / 2 - 3));
+                if (bestD >= 0)
+                {
+                    b = best;
+                    found = true;
+                }
+            }
             if (!found && covers != NULL)
-                *covers << QStringLiteral("callout %1's number covers %2").arg(c.number).arg(firstClash);
+            {
+                QStringList why;
+                for (int at : { AtCorner, AtAbove, AtLeft, AtRight, AtBelow })
+                    why << QString::number(at) + QLatin1Char(':') + clash(placed(at));
+                *covers << QStringLiteral("callout %1's number covers %2 (places %3)")
+                               .arg(c.number).arg(firstClash, why.join(QLatin1Char(' ')));
+            }
         }
         taken << b;
 
