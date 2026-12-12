@@ -3692,6 +3692,11 @@ void CourseShow_Test::lessonPictures()
                        << mark(moreButton(v, KeyColour), 2)
                        << mark(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyDimmer)), 3)
                        << mark(moreButton(v, KeyDimmer), 4);
+            /* 2 and 4 mark the ⋯ of two rows at the page's right edge, a
+               ✎ to their left and each other's rows above and below:
+               their numbers go in a strip beside the page. */
+            f.pad = QMargins(0, 0, 36, 0);
+            f.crop.setRight(f.crop.right() + f.pad.right());
             QVERIFY2(shoot(f, d, "layer-page"), qPrintable(s_shotWhy));
         }
         QVERIFY(rowMenu(v, KeyColour, "Set to", "Lavender"));
