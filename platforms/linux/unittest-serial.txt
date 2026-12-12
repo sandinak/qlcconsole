@@ -115,3 +115,8 @@ ui/test/showtreesearch
 # the scrub case the frames a timed drag shows: both wall-clock, and both
 # compare a run with the viewer against one without.
 ui/test/timelineviewer
+
+# aHundredHeadsAndFiftyFeaturesFitATick holds the occlusion pass to a
+# wall-clock budget per tick (4 ms); next to the other legs' tests on val a
+# tick measured 4.28 ms (train 060d's full gate).
+engine/test/beamocclusion
