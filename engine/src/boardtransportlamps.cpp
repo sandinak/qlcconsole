@@ -218,7 +218,7 @@ bool BoardTransport::seekWouldAct(quint32 universe, bool forward) const
         return now > 0 || playing;      // to the marker before, or the start
     // A frame short of a marker is on it (ShowManager::jumpToMarker()'s slack).
     constexpr quint32 kSlackMs = 100;
-    const Show *show = m_timeline.show();
+    Show *show = m_timeline.show();     // totalDuration() is not const
     const QList<quint32> marks = show->markers().keys();
     for (const quint32 t : marks)
         if (t > now + kSlackMs)
