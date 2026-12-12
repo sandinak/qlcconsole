@@ -621,12 +621,12 @@ void RunTabStable_Test::foldedMessageKeepsItsButtons()
             }
             // It scrolls only when the cue list has no more room for it.
             QScrollArea *scroll = panel->findChild<QScrollArea *>(QStringLiteral("crMoreScroll"));
-            QWidget *list = rt->m_tree;
-            if (scroll != nullptr && list != nullptr && scroll->verticalScrollBar()->isVisible()
-                    && panel->height() + 4 < list->height())
+            QWidget *cueList = rt->m_tree;
+            if (scroll != nullptr && cueList != nullptr && scroll->verticalScrollBar()->isVisible()
+                    && panel->height() + 4 < cueList->height())
             {
                 qWarning("%s: the +N More panel scrolls (%d px tall) with the cue list's %d px to grow into",
-                         qPrintable(at), panel->height(), list->height());
+                         qPrintable(at), panel->height(), cueList->height());
                 return nullptr;
             }
             // Opaque, so the list never shows through it.
