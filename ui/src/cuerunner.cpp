@@ -397,10 +397,16 @@ void CueRunner::showMorePanel()
     QVBoxLayout *v = new QVBoxLayout(panel);
     v->setContentsMargins(10, 8, 10, 8);
     v->setSpacing(8);
+    // In the row's order of importance: a controller unplugged first, then the crash offer, the rest.
+    QList<QWidget *> folded;
     for (QWidget *w : m_messages->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+        if (w->property("folded").toBool())
+            folded << w;
+    std::stable_sort(folded.begin(), folded.end(), [this](const QWidget *a, const QWidget *b) {
+        return messagePriority(a) < messagePriority(b);
+    });
+    for (QWidget *w : std::as_const(folded))
     {
-        if (!w->property("folded").toBool())
-            continue;
         QFrame *item = new QFrame(panel);
         item->setObjectName(QStringLiteral("crMoreItem"));
         item->setProperty("message", w->objectName());
