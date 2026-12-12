@@ -69,11 +69,20 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
                sent the moment the port opened can fall on deaf ears. Sent
                again once it has had time to start (the first send stays: a board
                that is ready needs no wait). */
+            // A Mackie Control board is asked whether it is there (bench R1.10).
+            mcuHello(u);
             QTimer::singleShot(kReplugResendMs, this, [this, u]() {
                 if (isBoard(u))
+                {
+                    mcuHello(u);
                     resend(u);
+                }
             });
         });
+        // Its feedback line given (the set-up pairs it just after the input): asked then.
+        connect(iom, &InputOutputMap::feedbackPatchChanged, this, [this](quint32 u) { mcuHello(u); });
+        // What a Mackie Control board says of itself: its connection query is answered.
+        connect(iom, &InputOutputMap::inputSysExReceived, this, &BoardTransport::handleSysEx);
         connect(iom, &InputOutputMap::inputDeviceDisconnected, this, [this](quint32 u) {
             m_shift.remove(u);
             letGoOfHeld(u);
@@ -99,7 +108,10 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
                     m_sent.remove(k);
             m_lamps.forget(u);
             if (isBoard(u))
+            {
+                mcuHello(u);
                 refresh(u);
+            }
         });
     }
     // Entering Operate: no modifier counts as held (a lost release must not arm it).
@@ -302,6 +314,27 @@ QList<quint32> BoardTransport::groupIds() const
         ids << g->id();
     std::sort(ids.begin(), ids.end());
     return ids;
+}
+
+QList<quint32> BoardTransport::stripOrderedGroups() const
+{
+    QList<quint32> out;
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    if (iom == nullptr)
+        return out;
+    for (quint32 u = 0; u < iom->universesCount(); ++u)
+    {
+        if (!isBoard(u))
+            continue;
+        const int n = layoutOf(u).strips().count();
+        for (int i = 0; i < n; ++i)
+        {
+            const quint32 g = stripGroup(u, i);
+            if (g != FixtureGroup::invalidId() && !out.contains(g))
+                out << g;
+        }
+    }
+    return out;
 }
 
 Track *BoardTransport::trackOn(quint32 universe, int strip) const
@@ -760,10 +793,14 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
                 const FixtureGroup *fg = m_doc->fixtureGroup(g);
                 const QString name = fg != nullptr ? fg->name() : QString();
                 const int strip = int(s.mute.indexOf(channel)) + 1;
-                emit said(cm->flashedChannels() > 0
+                const QString line = cm->flashedChannels() > 0
                               ? tr("%1: MUTE %2 flashes %3 at full while you hold it.").arg(l.shortName()).arg(strip).arg(name)
                               : tr("%1: MUTE %2: %3 has no dimmer or colour channel to flash (is it patched?).")
-                                    .arg(l.shortName()).arg(strip).arg(name));
+                                    .arg(l.shortName()).arg(strip).arg(name);
+                // The Board Log has what the footer was told (bench R1.1: it had nothing of a MUTE).
+                note(universe, tr("MUTE %1: %2 flashed at full, %3 channel(s); footer: %4")
+                                   .arg(strip).arg(name).arg(cm->flashedChannels()).arg(line));
+                emit said(line);
                 // The emergency stop lets the flash go: the lamp follows (after the map's own let-go).
                 if (OutputRuleKeeper *rules = m_doc->outputRuleKeeper())
                     connect(rules, &OutputRuleKeeper::emergencyStopStruck, this, &BoardTransport::refreshAll,
@@ -775,6 +812,7 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
             if (cm != nullptr)
                 cm->setGroupFlash(m_flashing.value(k), false);
             m_flashing.remove(k);
+            note(universe, tr("MUTE %1 let go: the flash ends").arg(s.mute.indexOf(channel) + 1));
             lampKeys(universe);
         }
         return;
@@ -1544,6 +1582,81 @@ void BoardTransport::displayTick()
         }
     if (!any)
         updateDisplayTimer();
+}
+
+/*****************************************************************************
+ * The Mackie Control handshake (bench R1.10)
+ *****************************************************************************/
+
+/* A Mackie Control surface can ask its host to prove it is one ("host
+   connection query": serial number and a four-byte challenge) and wait for
+   the answer before it talks. A power-cycled X-Touch talks without it; one
+   whose USB cable was pulled and put back stayed dark and silent on his
+   bench. So a board in that protocol is asked whether it is there (device
+   query) when it is patched and when it comes back, and a query is answered.
+   The answer is the protocol's, as Logic documents it (and Ardour, among
+   others, sends it). Every message both ways is in the Board Log. */
+bool BoardTransport::speaksMackie(quint32 universe) const
+{
+    return isBoard(universe) && layoutOf(universe).mcuTimecode();
+}
+
+void BoardTransport::mcuSysEx(quint32 universe, const QByteArray &msg, const QString &why)
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    OutputPatch *fb = iom != nullptr ? iom->feedbackPatch(universe) : nullptr;
+    const bool can = fb != nullptr && fb->plugin() != nullptr && fb->output() != QLCIOPlugin::invalidLine();
+    const bool ok = can && fb->plugin()->sendShowControl(fb->output(), msg, QString(), 0);
+    if (SurfaceSetup *ss = m_doc->surfaceSetup())
+        ss->boardLog()->logSysExOut(universe, msg, ok, can ? why : tr("%1 (no feedback line)").arg(why));
+}
+
+void BoardTransport::mcuHello(quint32 universe)
+{
+    if (!speaksMackie(universe))
+        return;
+    mcuSysEx(universe, QByteArray::fromHex("F000006614" "00" "F7"),
+             tr("Mackie Control device query: is the board there?"));
+}
+
+QByteArray BoardTransport::mcuChallengeResponse(const QByteArray &challenge)
+{
+    if (challenge.size() < 4)
+        return QByteArray();
+    const int l0 = uchar(challenge.at(0)), l1 = uchar(challenge.at(1));
+    const int l2 = uchar(challenge.at(2)), l3 = uchar(challenge.at(3));
+    QByteArray r;
+    r.append(char(0x7F & (l0 + (l1 ^ 0x0A) - l3)));
+    r.append(char(0x7F & ((l3 < 31 ? (l2 >> l3) : 0) ^ (l0 + l3))));
+    r.append(char(0x7F & ((l3 - (l2 << 2)) ^ (l0 | l1))));
+    r.append(char(0x7F & (l1 - l2 + (0xF0 ^ (l3 << 4)))));
+    return r;
+}
+
+void BoardTransport::handleSysEx(quint32 universe, const QByteArray &sysEx)
+{
+    if (!speaksMackie(universe))
+        return;
+    static const QByteArray kHead = QByteArray::fromHex("F000006614");
+    if (!sysEx.startsWith(kHead) || sysEx.size() < kHead.size() + 1)
+        return;
+    const uchar what = uchar(sysEx.at(kHead.size()));
+    if (what == 0x01 && sysEx.size() >= kHead.size() + 1 + 7 + 4)
+    {
+        // Host connection query: its serial number (7 bytes) and a challenge (4).
+        const QByteArray serial = sysEx.mid(kHead.size() + 1, 7);
+        const QByteArray challenge = sysEx.mid(kHead.size() + 8, 4);
+        note(universe, tr("Mackie Control: the board asks the host to connect: answered"));
+        mcuSysEx(universe, kHead + QByteArray(1, char(0x02)) + serial + mcuChallengeResponse(challenge) + QByteArray(1, char(0xF7)),
+                 tr("Mackie Control host connection reply"));
+    }
+    else if (what == 0x03)
+    {
+        note(universe, tr("Mackie Control: the board confirmed the connection: its lights sent again"));
+        resend(universe);
+    }
+    else if (what == 0x04)
+        note(universe, tr("Mackie Control: the board refused the connection reply (connection error)"));
 }
 
 QByteArray BoardTransport::mcuStripText(const QStringList &names, int line)

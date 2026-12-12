@@ -307,7 +307,10 @@ protected:
      *  just after a marker (under half a second) goes to the one before it,
      *  as a DAW's. A playing show jumps and plays on. ⌥← / ⌥→ and a
      *  board's Rewind / FF. */
-    void jumpToMarker(int dir);
+    /** @p dir -1: the marker before the playhead, or the start; +1: the
+     *  next marker, and with @p toEnd (the board's FF) the end of the show
+     *  when there is none ahead (the keyboard's Alt+Right stays). */
+    void jumpToMarker(int dir, bool toEnd = false);
     QPointer<BoardTransport> m_boardTransport;
     /** A board's seek restarted the running show: where to, and when (ms
      *  since the epoch). The stopped show's last times arrive queued after

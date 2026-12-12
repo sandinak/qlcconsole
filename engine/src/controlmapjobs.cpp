@@ -240,6 +240,10 @@ void ControlMap::flashGroup(quint32 groupId, bool on)
         m_flashLayer->clear();
     else
         m_flashLayer->set(levels);
+    // The group's motor fader shows the flash (full), and its level again after.
+    for (const Binding &b : std::as_const(m_bindings))
+        if (b.target.type == GroupLevelTarget && b.target.id == groupId)
+            sendFaderToMotor(b, false);
     slotLampsMayHaveChanged();
 }
 
@@ -247,12 +251,17 @@ void ControlMap::dropFlashes()
 {
     if (m_flashHeld.isEmpty())
         return;
+    const QSet<quint32> were = m_flashHeld;
     m_flashHeld.clear();
     m_flashChannels = 0;
     if (GroupMasters *gm = m_doc->groupMasters())
         gm->setFlashed(m_flashHeld);
     if (m_flashLayer != nullptr)
         m_flashLayer->clear();
+    // The motors back at their masters' levels.
+    for (const Binding &b : std::as_const(m_bindings))
+        if (b.target.type == GroupLevelTarget && were.contains(b.target.id))
+            sendFaderToMotor(b, false);
     slotLampsMayHaveChanged();
 }
 
@@ -531,6 +540,11 @@ void ControlMap::faderJob(const Binding &b, uchar value)
             FixtureGroup *g = m_doc->fixtureGroup(b.target.id);
             if (g == nullptr)
                 return;
+            /* Held in a Flash, the motor shows full (sendFaderToMotor()): what
+               the fader sends with no hand on it is the motor's travel, never
+               a move of the master (bench R1.1, 2026-12-11). */
+            if (m_flashHeld.contains(b.target.id) && !m_faderTouched.contains(k))
+                return;
             /* A fader parked at the bottom while the group is up must not
                black it out on the first brush (Q316's rule for the Grand
                Master): it is picked up first. All the way down is the safe
@@ -617,9 +631,14 @@ void ControlMap::sendFaderToMotor(const Binding &owner, bool force)
     // A mixer board's strip in its Timeline: the track's fader, not this job's.
     if (m_transport != nullptr && m_transport->owns(owner.universe, owner.channel))
         return;
-    const int value = faderJobValue(owner.target);
+    int value = faderJobValue(owner.target);
     if (value < 0)
         return;
+    /* A group held in a Flash (a board's MUTE) plays at full: its motor shows
+       it, and goes back to the master's level when the flash is let go. The
+       master itself is not moved. */
+    if (owner.target.type == GroupLevelTarget && m_flashHeld.contains(owner.target.id))
+        value = UCHAR_MAX;
     if (!force && m_lampSent.value(k, -1) == value)
         return;
     if (SurfaceSetup *ss = m_doc->surfaceSetup())

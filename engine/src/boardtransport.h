@@ -198,11 +198,22 @@ public:
     Track *trackOn(quint32 universe, int strip) const;
     /** The show's fixture groups in id order. */
     QList<quint32> groupIds() const;
+    /** The groups that are a board strip's master (the Cues strips a
+     *  person gave a group), in the board's strip order: strip 1 first,
+     *  the boards in universe order. The Run tab's group masters are laid
+     *  out in it, so fader 1 on the board is the leftmost there too. */
+    QList<quint32> stripOrderedGroups() const;
 
     /** The Mackie Control scribble strip's message: @p names, 7 characters
      *  each, on its top line (F0 00 00 66 14 12 00 ... F7), or its lower
      *  one (@p line 1: offset 38). */
     static QByteArray mcuStripText(const QStringList &names, int line = 0);
+    /** The Mackie Control host connection reply to a board's 4-byte
+     *  @p challenge (its "host connection query"): 4 bytes. */
+    static QByteArray mcuChallengeResponse(const QByteArray &challenge);
+    /** A SysEx from @p universe's board: a Mackie Control connection query
+     *  is answered, its confirmation has the board's lights sent again. */
+    void handleSysEx(quint32 universe, const QByteArray &sysEx);
     /** A Mackie seven-segment character (the timecode and assignment
      *  displays' CC value, 0-127; @p dot lights its point). */
     static uchar mcuSegment(QChar c, bool dot = false);
@@ -225,9 +236,11 @@ public:
 
     /** The lamp rule on @p channel of @p universe's board (boardtransportlamps.cpp):
      *  Dark when a press would do nothing now (not this object's key, or
-     *  refused: no track, no Timeline, Shift needed in Operate), Live when
-     *  it would act, Engaged when what it does is on (the mode, a track
-     *  muted, the Timeline playing). Read from the state its press reads. */
+     *  refused: no track, no Timeline, nothing to go to), Live when it
+     *  would act -- a key that takes SHIFT where it is (Operate's two
+     *  controls) can be used, so it is Live too -- and Engaged when what it
+     *  does is on (the mode, a track muted, the Timeline playing). Read
+     *  from the state its press reads. */
     SurfaceLamps::State keyLamp(quint32 universe, quint32 channel) const;
     /** The strip and transport keys of a board (those with a lamp). */
     static QList<quint32> lampKeysOf(const SurfaceLayout &l);
@@ -259,6 +272,11 @@ private:
     bool pressTransport(quint32 universe, const SurfaceLayout &l, quint32 channel);
     void moveFader(quint32 universe, int strip, uchar value);
     void stripLights(quint32 universe);
+    /** A board that speaks Mackie Control (the X-Touch) */
+    bool speaksMackie(quint32 universe) const;
+    /** The device query sent to a Mackie Control board: "are you there?" */
+    void mcuHello(quint32 universe);
+    void mcuSysEx(quint32 universe, const QByteArray &msg, const QString &why);
     void stripNames(quint32 universe);
     void watchTracks();
     bool pressModeKey(quint32 universe, const SurfaceLayout &l, quint32 channel);
@@ -273,7 +291,8 @@ private:
     /** Every key's lamp (keyLamp()), sent where it changed (all with @p force). */
     void lampKeys(quint32 universe, bool force = false);
     /** Whether REW (@p forward false) or FF would move the Timeline's
-     *  playhead now (boardtransportlamps.cpp; keyLamp() reads it). */
+     *  playhead now, with SHIFT where it takes it (boardtransportlamps.cpp;
+     *  keyLamp() reads it). */
     bool seekWouldAct(quint32 universe, bool forward) const;
 
     Doc *m_doc;

@@ -3372,7 +3372,10 @@ fader, not an edit to every cue.
 - **The Run tab** shows a fader for each group with a master, beside the
   cue list, its level over it (orange below full) and its name under it.
   **Double-click the name** for full. A show without group masters has no
-  strip.
+  strip. The groups on a board's faders (the X-Touch's or the P1-M's
+  strips) come first, in the board's order: fader 1 is the leftmost, as
+  your hand finds it; the others follow. While a board's **MUTE** (or a
+  Flash key) holds a group at full, its level reads **FLASH**.
 - **The command line:** `master Backs 50` moves the master of the group
   called Backs to 50%; `master "Front Wash" full`, `master Backs off`.
   It works in Operate and is not an undo step: moving a master is playing.

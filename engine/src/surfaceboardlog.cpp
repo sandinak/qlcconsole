@@ -23,6 +23,7 @@
 
 #include <QSettings>
 #include <QThread>
+#include <QTimer>
 
 #include "surfaceboardlog.h"
 #include "boardlogfile.h"
@@ -89,6 +90,19 @@ SurfaceBoardLog::SurfaceBoardLog(Doc *doc, QObject *parent)
     connect(iom, &InputOutputMap::inputDeviceConnected, this,
             [this](quint32 universe, const QString &, const QString &device) {
                 note(universe, tr("Found again: %1").arg(device));
+                /* Bench R1.10: did the board say anything after it came back?
+                   Every message it sends is an IN line; for 10 s they are
+                   counted, and the count said, so "nothing" is written down too. */
+                note(universe, tr("Listening for 10 s: every message %1 sends now is an IN line below").arg(device));
+                m_listenUntil.insert(universe, QDateTime::currentMSecsSinceEpoch() + kListenMs);
+                m_heardAfterReplug.insert(universe, 0);
+                QTimer::singleShot(kListenMs + 50, this, [this, universe, device]() {
+                    const int n = m_heardAfterReplug.take(universe);
+                    m_listenUntil.remove(universe);
+                    note(universe, n > 0 ? tr("%n message(s) from %1 in the 10 s after it came back", "", n).arg(device)
+                                         : tr("Nothing from %1 in the 10 s after it came back: no key, fader or "
+                                              "SysEx of it reached this computer").arg(device));
+                });
             });
     connect(iom, &InputOutputMap::inputDeviceDisconnected, this,
             [this](quint32 universe, const QString &, const QString &device) {
@@ -196,6 +210,12 @@ QString SurfaceBoardLog::controlName(quint32 universe, quint32 channel) const
 
 void SurfaceBoardLog::add(quint32 universe, Direction dir, const QByteArray &bytes, const QString &text)
 {
+    if (dir == In)
+    {
+        auto until = m_listenUntil.constFind(universe);
+        if (until != m_listenUntil.constEnd() && QDateTime::currentMSecsSinceEpoch() <= *until)
+            m_heardAfterReplug[universe] += 1;
+    }
     QList<Entry> &list = m_entries[universe];
     Entry e;
     e.msecs = QDateTime::currentMSecsSinceEpoch();

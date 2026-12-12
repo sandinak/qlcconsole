@@ -69,12 +69,18 @@ public:
      *  channels are not scaled by any master while they are, so a Flash
      *  is at full whatever the group's fader says. */
     void setFlashed(const QSet<quint32> &groupIds);
+    /** Whether group @a groupId is held in a Flash now (a board's MUTE,
+     *  a Flash key): the Run tab's group masters show it, so a Flash is
+     *  seen on the screen even with the rig dark. */
+    bool isFlashed(quint32 groupId) const { return m_flashed.contains(groupId); }
 
 signals:
     /** A group got or lost its master, or was renamed or removed */
     void changed();
     /** A master's level moved */
     void levelChanged(quint32 groupId, uchar level);
+    /** The groups held in a Flash changed (setFlashed()) */
+    void flashedChanged();
 
 private slots:
     void slotGroupAdded(quint32 id);

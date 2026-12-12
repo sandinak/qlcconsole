@@ -50,6 +50,11 @@ public:
     /** The fader of group @a groupId, or null (tests) */
     QSlider *fader(quint32 groupId) const { return m_faders.value(groupId); }
     int faderCount() const { return m_faders.size(); }
+    /** The groups left to right: the board strips' first, in their
+     *  order (fader 1 leftmost), then the others in id order (tests) */
+    QList<quint32> groupOrder() const { return m_order; }
+    /** What group @a groupId's level reads ("66%", "FLASH"; tests) */
+    QString levelText(quint32 groupId) const;
 
 protected:
     bool eventFilter(QObject *obj, QEvent *ev) override;
@@ -58,13 +63,17 @@ private slots:
     /** The groups with a master changed: the faders again */
     void rebuild();
     void slotLevelChanged(quint32 groupId, uchar level);
+    /** A strip given a group or taken from it: laid out again if the order moved */
+    void rebuildIfReordered();
 
 private:
     void showLevel(quint32 groupId, uchar level);
+    QList<quint32> order() const;
 
     Doc *m_doc;
     QHash<quint32, QSlider *> m_faders;
     QHash<quint32, QLabel *> m_levels;
+    QList<quint32> m_order;
 };
 
 /** @} */

@@ -65,6 +65,7 @@ void GroupMasters::setFlashed(const QSet<quint32> &groupIds)
         return;
     m_flashed = groupIds;
     rebuild();      // at once: a Flash is a hand on a key
+    emit flashedChanged();
 }
 
 void GroupMasters::slotGroupAdded(quint32 id)

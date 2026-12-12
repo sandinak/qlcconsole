@@ -1571,7 +1571,12 @@ jog wheel. It is 17.8 × 11.9 in (452 × 301 mm) and about 3.9 in
 speaks Mackie Control in its **MC** mode, which is how it leaves the factory;
 qlcconsole uses that over USB. Its USB port is **X-TOUCH** (macOS shows two ports:
 **X-Touch INT**, the board, and **X-Touch EXT**, its 5-pin MIDI DIN jacks, which
-qlcconsole knows as part of the same board and never sets up): it is set up on it
+qlcconsole knows as part of the same board and never sets up; a show saved
+before that, which set **X-Touch EXT** up as a board too, is put right when
+it opens: the V-Pots' Encoder bank and any job on EXT's controls move to the
+X-Touch's own universe (a job whose control is already used there stays on
+EXT), EXT keeps its patch for its DIN jacks but is no longer a board, and the
+footer and the Board Log say so once): it is set up on it
 when you plug it in (*Behringer X-Touch ready on universe 5*, with **Undo**),
 with its feedback line (the lamps, the motors and the scribble strips need it).
 
@@ -1588,8 +1593,8 @@ rings stay dark). What differs:
   **Cues** and **INPUTS** is the **Timeline**: one press in Design, **SHIFT
   +** the key in Operate (so a running show never changes under one press).
   The mode's key blinks (in use) and the other is on when a press would
-  switch to it (dark in Operate until **SHIFT** is held, or with no Timeline
-  open), by [the lamp rule](#what-a-controls-light-says); the two-letter display beside
+  switch to it (in Operate too, where it takes **SHIFT**: it can be used;
+  dark with no Timeline open), by [the lamp rule](#what-a-controls-light-says); the two-letter display beside
   the timecode says **CU** or **TL**, and the scribble strips' lower line
   names the mode on strip 1. **TRACK** still switches back and forth. With
   no Timeline open, **INPUTS** says so and the board stays in Cues. The other
@@ -1602,7 +1607,17 @@ rings stay dark). What differs:
   a Timeline that follows live timecode is not paused from here, said), and **SHIFT + STOP** is still
   the emergency stop. **REW** and **FF** go to the previous and next marker
   (**REW** with no marker before the playhead goes to the start, so a few
-  presses of it always get there);
+  presses of it always get there; **FF** with no marker after the playhead
+  goes to the end of the show); each is lit (dim) while a press would move
+  the playhead and dark when it would not (**REW** at the start, **FF** at
+  the end). Every transport key follows that rule in the Timeline: lit dim
+  while a press would do something, bright while what it turns on is on
+  (**PLAY** playing, **CYCLE**, **NUDGE**, **SCRUB**), dark when a press
+  would do nothing (**MARKER** and **REC** in Operate, where markers are not
+  added). A key that takes **SHIFT** in Operate (**PLAY** to start the
+  Timeline; **REW**, **FF** and **CYCLE** while it runs) can be used, so it
+  is lit too; in Cues a transport key with no job (**FF**, **NUDGE**, **SCRUB**,
+  **CLICK**, **MARKER**) is dark;
   with **NUDGE** lit they step one beat instead (one second when the display
   shows the time). **CYCLE** turns the Timeline's Cycle on and off and is
   lit while on (in Operate with the Timeline running it takes **SHIFT**). **MARKER** (or **REC**) drops a marker at the playhead, in
@@ -2187,7 +2202,9 @@ toggle that is on -- is **bright** (or the board's own **blink**, where
 refused in this mode, nothing to act on -- is **dark**. The lamps follow
 every change: Design and Operate, a board's own mode (the X-Touch's Cues
 and Timeline), its page, **Shift held** (a key that works only with Shift
-lights while Shift is down), a list starting or stopping, a Timeline
+lights while Shift is down; a key that Operate asks to be pressed *with*
+Shift -- a mode key, **PLAY** to start the Timeline -- can be used, so it
+is lit with Shift up too), a list starting or stopping, a Timeline
 playing. A key's lamp is read from the same answer its press reads, so a
 lit key always acts and a dark one never does. Shift itself is a modifier:
 it does nothing alone, so it is dark at rest and lit while held. The one
@@ -2751,12 +2768,12 @@ That key is called *the scene key* below.
    **MARKER** on; a strip with a track has **SEL**, **MUTE**, **SOLO**,
    **REC** on, one past the last track dark. Press **PLAY**. *Expect:* PLAY
    blinks while the Timeline plays. Switch to **Operate**. *Expect:* **MIDI**
-   goes dark; hold **SHIFT**: MIDI is on while it is held, dark again when
-   you let go.
+   stays on (in Operate it takes **SHIFT** + **MIDI**, so it can be used);
+   hold **SHIFT**: MIDI still on; let go: still on.
 5. **iCON P1-M.** *Expect:* in Cues **FLIP** is on (a show open in the
    **Timeline** tab) or dark (none open); press **FLIP**: it blinks, and the
    Timeline keys light as in step 4. **Play** (GO) on; in Operate **FLIP**
-   is dark until **LATCH** is held.
+   stays on (it takes **LATCH** + **FLIP** there, so it can be used).
 6. **PreSonus FaderPort 2.** *Expect:* **PLAY** (GO) on; **STOP** on (the
    stop, with Shift); hold **Shift**: it lights while held. Give **LOOP** a
    scene. *Expect:* on, and blinking while the scene runs.
@@ -3501,6 +3518,58 @@ Unplug the board first if it is plugged in.
     *Updated cue …*.
 17. If anything above does nothing, open **▾ ▸ Board Log…**, press the key
     and copy the log (its **IN** lines say what the board sent) for a bug report.
+
+**Group masters, MUTE, Sub GO, the transport lamps and a replug** (bench R1, build 6432)
+
+18. Choose **Control ▸ Control Surfaces…** and click the **Boards** tab. In
+    the list of boards click the X-Touch; its drawing shows beside it. Click
+    fader 1 on the drawing; in the menu that opens point at **A Group's
+    Level** and click a group. Click fader 2 and give it another group the
+    same way. Close the window and click the **Run** tab. *Expect:* beside
+    the cue list a fader for each of the two groups (giving a fader a group
+    gives the group a master); the leftmost is fader 1's group, the next
+    fader 2's, whichever group was made first.
+19. On the **Run** tab drag fader 2's group master (the second fader beside
+    the cue list) down to about 25 %; the X-Touch's fader 2 follows it. In
+    Design hold **MUTE** on strip 2 of the board. *Expect:* while held, that
+    group's lights at full, the Run tab's fader for it at the top with
+    **FLASH** over it, the X-Touch's fader 2 driven to the top, and the
+    footer *X-Touch: MUTE 2 flashes (its name) at full while you hold it.*
+    Let go. *Expect:* both faders back at about 25 % (the master did not
+    change) and the level reads 25 % again.
+20. Hold **MUTE** on strip 2, then **MUTE** on strip 1 too. *Expect:* both
+    groups and both pairs of faders at the top; let go of one: only its
+    faders go back to its master. Then click the footer's **X-Touch** chip's
+    **▾** and choose **Board Log…**. *Expect:* lines *MUTE 2: (its name)
+    flashed at full, N channel(s); footer: …* and *MUTE 2 let go: the flash
+    ends*.
+21. With the Run tab's list not playing, press **F1** (Sub GO). *Expect:* the
+    footer says *Sub GO:* and the reason (*… isn't playing.*); the Board Log
+    has *Footer: Sub GO: …*.
+22. **The transport lamps.** Click the **Timeline** tab and choose a show in
+    its show list at the top. On the board press **INPUTS** (the small
+    display shows **TL**). With the playhead at the start and the show
+    stopped, in Design: *Expect:* **PLAY**, **FF**, **MARKER**, **REC**,
+    **CYCLE**, **NUDGE**, **SCRUB** and **CLICK** lit dim, **REW** dark (it
+    has nowhere to go). Press **FF** until the playhead is at the end of the
+    show. *Expect:* **FF** dark there, **REW** lit. Press **PLAY**. *Expect:*
+    **PLAY** bright while it plays. Switch the app to Operate (the Design /
+    Operate button at the top right). *Expect:* **MARKER** and **REC** dark
+    (markers are added in Design), the others as before. Press **MIDI** with
+    **SHIFT** held (the display shows **CU**). *Expect:* **FF**, **NUDGE**,
+    **SCRUB**, **CLICK** and **MARKER** dark. Switch back to Design.
+23. **The cable out and back in** (no power cycle). Unplug the X-Touch's USB
+    cable, wait 5 seconds, plug it back, wait 5 seconds, press **MUTE 1** on
+    the board, then wait another 10 seconds and open **▾ ▸ Board Log…**.
+    *Expect:* the lights and scribble strips back and MUTE 1 flashing its
+    group. Whatever happens, copy the Board Log from *Found again: X-Touch
+    INT* to the end and send it: it has *Mackie Control device query* (the
+    app asking the board whether it is there), any answer of the board's
+    (*the board asks the host to connect: answered*, *confirmed the
+    connection*), an **IN** line for every message the board sent, and
+    after 10 s either *N message(s) from X-Touch INT in the 10 s after it
+    came back* or *Nothing from X-Touch INT …*, which says whether the
+    board talked to the computer at all after the replug.
 
 ### PMJ Black 1
 

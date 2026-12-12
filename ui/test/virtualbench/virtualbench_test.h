@@ -143,6 +143,9 @@ private slots:
     /** Unplugged: "not connected", greyed; plugged back: on its universe
      *  again, its init sent again. */
     void anUnpluggedBoardIsGreyAndComesBackWithItsInit();
+    /** Bench R1.10 / X28: the X-Touch's two ports offline and back: its
+     *  scribble strips reach it again (and the resend), its keys are heard. */
+    void theXTouchComesBackLitAfterACableReplug();
     /** Bench 5 (5.2), board Q393 A: unplugged, its chip folds into the one
      *  grey "1 board unplugged: APC40" chip, and goes when its set-up is undone (the notice's
      *  Undo); undone while unplugged, set up again it is back on its own

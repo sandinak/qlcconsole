@@ -68,6 +68,8 @@ private slots:
     void theFaderPortChipIsInTheFooterAtSmallSizes();
     /** A bare Stop says "Shift+Stop stops" in the footer; Shift+Stop stops. */
     void aBareStopSaysShiftStopInTheFooter();
+    void anXTouchsMuteAndSubGoSpeakInTheFooterAsOnDink();
+    void theRunTabsGroupMastersShots();
     /** Board Q373, Q374: the APC mini mk2's bare Scene 8 and the P1-M's
      *  bare STOP stop nothing and the footer says how they do stop. */
     void aBareStopKeySaysHowItStopsOnTheMiniAndTheP1m();

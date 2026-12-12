@@ -1326,6 +1326,17 @@ void ShowManager_Test::aBoardsStopOnlyStopsAndRewGoesToTheStart()
     QVERIFY2(now() < 100, qPrintable(QString::number(now())));
     bt->m_timeline.jumpMarker(-1);
     QVERIFY(now() < 100);
+    // FF: marker by marker, then the end of the show (no marker ahead), then nothing more (his rule, 2026-12-11).
+    bt->m_timeline.jumpMarker(1);
+    QVERIFY2(qAbs(now() - 1000) < 100, qPrintable(QString::number(now())));
+    bt->m_timeline.jumpMarker(1);
+    QVERIFY2(qAbs(now() - 3000) < 100, qPrintable(QString::number(now())));
+    const int end = int(m_show->totalDuration());
+    QVERIFY(end > 4000);
+    bt->m_timeline.jumpMarker(1);
+    QVERIFY2(qAbs(now() - end) < 100, qPrintable(QStringLiteral("%1 of %2").arg(now()).arg(end)));
+    bt->m_timeline.jumpMarker(1);
+    QVERIFY2(qAbs(now() - end) < 100, qPrintable(QString::number(now())));
     m_manager->hide();
 }
 

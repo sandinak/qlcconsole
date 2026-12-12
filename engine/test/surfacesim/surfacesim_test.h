@@ -206,11 +206,14 @@ private slots:
     void theXTouchIsDrawnWithNineFadersAtItsPublishedSize();
     void theXTouchSetsItselfUpAndItsMotorsFollow();
     void theXTouchsMasterFaderPicksUpAndItsShiftLights();
+    void anOlderShowsXTouchExtBoardIsMovedToInt();
     /** X-Touch run modes (docs/design/XTOUCH_RUN_MODES.md): MIDI picks Cues,
      *  INPUTS the Timeline, the mode's key lit and the other dark, the
      *  assignment display says CU / TL; in Operate it takes SHIFT; with no
      *  Timeline open INPUTS is refused and MIDI stays lit. */
     void theXTouchsModeKeysPickTheRunModeAndLightIt();
+    void everyXTouchTransportKeyIsLitExactlyWhenItWouldAct();
+    void theXTouchIsAskedAndAnsweredInMackieControl();
     /** Timeline mode is a DAW's transport: PLAY plays the Timeline (never
      *  GO; in Cues it is GO), a lone STOP stops it (no emergency stop),
      *  CYCLE loops, MARKER marks, NUDGE makes FF step a beat, the display

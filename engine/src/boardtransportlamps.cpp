@@ -22,7 +22,12 @@
    SurfaceLamps). Kept apart from boardtransport.cpp: keyLamp() answers from
    the same state the press handlers read (handleInput(), pressModeKey(),
    page(), pressStrip(), pressTransport()), key by key, so a lamp and a
-   press never disagree; lampKeys() sends only what changed. */
+   press never disagree; lampKeys() sends only what changed. A key that
+   takes SHIFT where it is (Operate's two controls: a mode key, PLAY to
+   start the Timeline, REW / FF / CYCLE on a running one) can be used: it
+   is live, as a guarded job on the Control Map is (ControlMap::surfaceMayFire()).
+   This is the one lamp decision for a mixer board's keys (the X-Touch's
+   transport rules of fix/060-xtouch-bench2 folded in). */
 
 #include "boardtransport.h"
 #include "programmercontroller.h"
@@ -71,7 +76,6 @@ SurfaceLamps::State BoardTransport::keyLamp(quint32 universe, quint32 channel) c
     const bool shift = m_shift.contains(universe);
     const bool operate = m_doc->mode() == Doc::Operate;
     const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
-    const bool paused = m_timeline.isPaused && m_timeline.isPaused();
     auto is = [&l, channel](const char *k) { return channel == l.transportKey(QLatin1String(k)); };
 
     // The run-mode keys (pressModeKey()): the mode's own is engaged; another switches.
@@ -80,8 +84,7 @@ SurfaceLamps::State BoardTransport::keyLamp(quint32 universe, quint32 channel) c
         const Mode want = l.modeKeys().value(channel) == QLatin1String("timeline") ? Timeline : Cues;
         if (mode(universe) == want)
             return L::Engaged;
-        if (operate && !shift)
-            return L::Dark;     // two controls in Operate: alone it is refused
+        // In Operate it takes SHIFT (two controls): it can be used, live.
         return want == Timeline && !hasTimeline() ? L::Dark : L::Live;
     }
     // The mode toggle (the P1-M's FLIP): engaged in the Timeline; from Cues only with one open.
@@ -89,9 +92,7 @@ SurfaceLamps::State BoardTransport::keyLamp(quint32 universe, quint32 channel) c
     {
         if (timeline)
             return L::Engaged;
-        if (operate && !shift)
-            return L::Dark;
-        return hasTimeline() ? L::Live : L::Dark;
+        return hasTimeline() ? L::Live : L::Dark;     // SHIFT + it in Operate: live
     }
     // BANK and CHANNEL (the page loop in handleInput(), page()).
     const QList<QPair<const char *, int>> pages = { { "bankLeft", -8 }, { "bankRight", 8 },
@@ -170,18 +171,16 @@ SurfaceLamps::State BoardTransport::keyLamp(quint32 universe, quint32 channel) c
             return L::Dark;
         if (playing)
             return L::Engaged;
-        if (operate && !paused && !shift)
-            return L::Dark;     // starting one in Operate takes Shift + PLAY
-        return L::Live;
+        return L::Live;     // starting one in Operate takes SHIFT + PLAY: it can be used
     }
-    const bool guarded = operate && playing && !shift;    // guardedInOperate()
+    // REW / FF / CYCLE on a running Timeline in Operate take SHIFT (guardedInOperate()): usable.
     if (is("rewind") || is("ff"))
         return seekWouldAct(universe, is("ff")) ? L::Live : L::Dark;
     if (is("cycle"))
     {
         if (timelineCycleOn())
             return L::Engaged;
-        return !guarded && m_timeline.toggleCycle ? L::Live : L::Dark;
+        return m_timeline.toggleCycle ? L::Live : L::Dark;
     }
     if (is("scrub"))
         return m_fineJog.contains(universe) ? L::Engaged : L::Live;
@@ -198,9 +197,11 @@ SurfaceLamps::State BoardTransport::keyLamp(quint32 universe, quint32 channel) c
 
 /* REW and FF (bench R1.5, fix/060-xtouch-bench2's seekWouldAct(), taken
    over here): live while a press would move the playhead -- REW anywhere
-   past the start (or playing), FF only with a marker after the playhead
-   (or NUDGE lit: a beat on) -- and dark otherwise, as pressTransport()
-   refuses or moves nothing. */
+   past the start (or playing), FF to a marker more than a frame ahead or,
+   with none, to the end of the show (ShowManager::jumpToMarker(), the
+   board's FF; NUDGE lit: a beat on) -- and dark otherwise, as
+   pressTransport() refuses or moves nothing. In Operate with the Timeline
+   running they take SHIFT: they can be used, so that does not darken them. */
 bool BoardTransport::seekWouldAct(quint32 universe, bool forward) const
 {
     if (mode(universe) != Timeline || !hasTimeline() || !m_timeline.position)
@@ -208,9 +209,6 @@ bool BoardTransport::seekWouldAct(quint32 universe, bool forward) const
     if (m_timeline.followsTimecode && m_timeline.followsTimecode())
         return false;       // never moved from a board
     const bool playing = m_timeline.isPlaying && m_timeline.isPlaying();
-    // Operate, running: REW / FF take SHIFT (guardedInOperate()).
-    if (m_doc->mode() == Doc::Operate && playing && !m_shift.contains(universe))
-        return false;
     const quint32 now = m_timeline.position();
     if (m_nudge.contains(universe))
         return m_timeline.seek && (forward || now > 0 || playing);
@@ -218,11 +216,14 @@ bool BoardTransport::seekWouldAct(quint32 universe, bool forward) const
         return false;
     if (!forward)
         return now > 0 || playing;      // to the marker before, or the start
-    const QList<quint32> marks = m_timeline.show()->markers().keys();
+    // A frame short of a marker is on it (ShowManager::jumpToMarker()'s slack).
+    constexpr quint32 kSlackMs = 100;
+    const Show *show = m_timeline.show();
+    const QList<quint32> marks = show->markers().keys();
     for (const quint32 t : marks)
-        if (t > now)
-            return true;                // a marker after the playhead
-    return false;
+        if (t > now + kSlackMs)
+            return true;                // a marker ahead
+    return show->totalDuration() > now + kSlackMs;     // none: to the end of the show
 }
 
 void BoardTransport::lampKeys(quint32 universe, bool force)

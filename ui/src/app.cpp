@@ -1201,6 +1201,12 @@ void App::init()
                 ap->undoRemove(universe);
             });
         });
+        /* An older show that set a board's other port up as a board (the
+           X-Touch's EXT, its DIN jacks): put right on load, said once. After
+           the load's own lines, so it is not covered at once. */
+        connect(ap, &SurfaceAutoPatch::otherPortMoved, this, [this](const QString &what) {
+            QTimer::singleShot(0, this, [this, what]() { statusBar()->showMessage(what, 20000); });
+        });
         // A board back with a wrong patch, put right: "PMJ Black 1: feedback
         // repaired to its own port", with Undo (it is then left as it is).
         connect(ap, &SurfaceAutoPatch::repaired, this,

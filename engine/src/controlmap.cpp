@@ -1772,6 +1772,10 @@ void ControlMap::say(quint64 k, const QString &why)
     if (it != m_blockedHeld.end() && it->elapsed() < 1000)
         return;
     m_blockedHeld[k].start();
+    // A board's key: its Board Log has what the footer was told (bench R1.3: F1 left no trace of it).
+    const quint32 universe = quint32(k >> 32);
+    if (universe != KeyboardUniverse && universe != PadUniverse && m_doc->surfaceSetup() != nullptr)
+        m_doc->surfaceSetup()->boardLog()->note(universe, tr("Footer: %1").arg(why));
     emit blocked(why);
 }
 
