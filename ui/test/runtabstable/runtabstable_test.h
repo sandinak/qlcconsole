@@ -50,10 +50,13 @@ private slots:
      *  message is on the screen, amber stays amber, and none covers a
      *  control. Pictures of each into QLC_SHOT_DIR when it is set. */
     void noMessageMovesAControl();
-    /** All messages at 1024x640, the crash offer folded under +N More:
-     *  clicking +N More (QTest) opens a panel with the offer's whole
-     *  sentence and its Load as Standby and Dismiss, each clicking the row's
-     *  own button (same slot, same effect); opening it moves no control. */
+    /** All messages at 1024x640 and 1440x900: clicking +N More (QTest)
+     *  opens a panel that moves no control and lies over neither the
+     *  transport nor the group masters; GO clicked while it is open plays
+     *  the next cue; Esc, its × and +N More close it. At 1024x640 (the
+     *  crash offer folded) it has the offer's whole sentence and its Load as
+     *  Standby and Dismiss, each clicking the row's own button (same slot,
+     *  same effect). Its buttons share one font size. */
     void foldedMessageKeepsItsButtons();
 
 private:

@@ -3246,10 +3246,12 @@ In more detail:
   When there are more than the row holds, the most important are shown
   first: a GO held, then a controller unplugged, then the crash offer,
   then the rest; once one does not fit, all after it fold. The others fold into a **+N More** button at the row's left
-  end; hover it to read them, or click it: a panel opens under it with
-  each folded message whole and its own buttons (**Load as Standby**,
-  **Dismiss**), which do exactly what the row's would. Nothing on the Run
-  tab moves while it is open. With nothing to say the row reads
+  end; hover it to read them, or click it: a panel opens over the cue
+  list with each folded message whole and its own buttons (**Load as
+  Standby**, **Dismiss**), which do exactly what the row's would. It never
+  covers GO, the other transport buttons or the group masters, and GO
+  still works while it is open; nothing on the Run tab moves. Close it
+  with its **×**, Esc, **+N More** again, or by using one of its buttons. With nothing to say the row reads
   *No messages*, dimly. A hazard's standby call keeps its room in the Hazards box, and in a
   show with hits the hit strip under GO keeps its room too. The header's
   buttons that come and go (the timecode, **Pad**, **Edit Live**) sit at

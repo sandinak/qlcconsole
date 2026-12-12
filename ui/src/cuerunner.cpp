@@ -32,6 +32,7 @@
 #include <QPainter>
 #include <QPointer>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QPushButton>
 #include <QLineEdit>
 #include <QKeyEvent>
@@ -379,23 +380,81 @@ void CueRunner::fitMessages()
     m_messagesMore->setVisible(!folded.isEmpty());
     m_messagesQuiet->setVisible(wanted.isEmpty());
     m_fittingMessages = false;
+    // The open panel follows: what is folded now, where the list is now.
+    if (!m_morePanel.isNull() && m_morePanel->isVisible())
+    {
+        if (folded.isEmpty())
+            closeMorePanel();
+        else
+            fillMorePanel();
+    }
 }
 
-void CueRunner::showMorePanel()
+void CueRunner::closeMorePanel()
+{
+    if (!m_morePanel.isNull())
+        m_morePanel->hide();
+}
+
+void CueRunner::toggleMorePanel()
 {
     if (m_messages == nullptr)
         return;
-    if (!m_morePanel.isNull())
-        m_morePanel->close();
-    QFrame *panel = new QFrame(this, Qt::Popup);
-    panel->setObjectName(QStringLiteral("crMessagesMorePanel"));
-    panel->setAttribute(Qt::WA_DeleteOnClose);
-    panel->setFrameShape(QFrame::StyledPanel);
-    m_morePanel = panel;
-    // As wide as the row lets it, never wider than the window.
-    const int width = qMax(320, qMin(m_messages->width(), 640));
-    QVBoxLayout *v = new QVBoxLayout(panel);
-    v->setContentsMargins(10, 8, 10, 8);
+    if (!m_morePanel.isNull() && m_morePanel->isVisible())
+    {
+        closeMorePanel();
+        return;
+    }
+    if (m_morePanel.isNull())
+    {
+        QFrame *panel = new QFrame(this);
+        panel->setObjectName(QStringLiteral("crMessagesMorePanel"));
+        panel->setAutoFillBackground(true);
+        panel->setStyleSheet(QStringLiteral("QFrame#crMessagesMorePanel { border: 2px solid #d08a1c; "
+                                            "border-radius: 6px; }"));
+        QVBoxLayout *pv = new QVBoxLayout(panel);
+        pv->setContentsMargins(8, 6, 8, 8);
+        pv->setSpacing(6);
+        QHBoxLayout *head = new QHBoxLayout();
+        QLabel *title = new QLabel(tr("More Messages"), panel);
+        title->setObjectName(QStringLiteral("crMoreTitle"));
+        title->setFont(m_messagesMore->font());
+        head->addWidget(title, 1);
+        QToolButton *close = new QToolButton(panel);
+        close->setObjectName(QStringLiteral("crMoreClose"));
+        close->setText(QStringLiteral("×"));
+        close->setToolTip(tr("Close (Esc)"));
+        close->setFocusPolicy(Qt::NoFocus);
+        connect(close, &QToolButton::clicked, this, &CueRunner::closeMorePanel);
+        head->addWidget(close);
+        pv->addLayout(head);
+        QScrollArea *scroll = new QScrollArea(panel);
+        scroll->setObjectName(QStringLiteral("crMoreScroll"));
+        scroll->setWidgetResizable(true);
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        pv->addWidget(scroll, 1);
+        // Esc closes it, only while it shows (a hidden widget's shortcut never fires).
+        QShortcut *esc = new QShortcut(QKeySequence(Qt::Key_Escape), panel, nullptr, nullptr, Qt::WindowShortcut);
+        connect(esc, &QShortcut::activated, this, &CueRunner::closeMorePanel);
+        m_morePanel = panel;
+    }
+    fillMorePanel();
+    m_morePanel->show();
+    m_morePanel->raise();
+}
+
+void CueRunner::fillMorePanel()
+{
+    if (m_morePanel.isNull() || m_messages == nullptr)
+        return;
+    QScrollArea *scroll = m_morePanel->findChild<QScrollArea *>(QStringLiteral("crMoreScroll"));
+    if (scroll == nullptr)
+        return;
+    QWidget *content = new QWidget();
+    content->setObjectName(QStringLiteral("crMoreContent"));
+    QVBoxLayout *v = new QVBoxLayout(content);
+    v->setContentsMargins(0, 0, 0, 0);
     v->setSpacing(8);
     // In the row's order of importance: a controller unplugged first, then the crash offer, the rest.
     QList<QWidget *> folded;
@@ -405,12 +464,14 @@ void CueRunner::showMorePanel()
     std::stable_sort(folded.begin(), folded.end(), [this](const QWidget *a, const QWidget *b) {
         return messagePriority(a) < messagePriority(b);
     });
+    // One size for every button here, whatever the row's own use.
+    QFont buttonFont = m_messagesMore->font();
     for (QWidget *w : std::as_const(folded))
     {
-        QFrame *item = new QFrame(panel);
+        QFrame *item = new QFrame(content);
         item->setObjectName(QStringLiteral("crMoreItem"));
         item->setProperty("message", w->objectName());
-        item->setStyleSheet(QStringLiteral("QFrame#crMoreItem { border: 2px solid #d08a1c; border-radius: 6px; }"));
+        item->setStyleSheet(QStringLiteral("QFrame#crMoreItem { border: 1px solid #d08a1c; border-radius: 6px; }"));
         QVBoxLayout *iv = new QVBoxLayout(item);
         iv->setContentsMargins(10, 6, 10, 6);
         const QString text = messageText(w);
@@ -440,14 +501,13 @@ void CueRunner::showMorePanel()
                 QPushButton *mirror = new QPushButton(name, item);
                 mirror->setObjectName(b->objectName().isEmpty() ? QStringLiteral("crMoreButton")
                                                                 : b->objectName() + QStringLiteral("More"));
-                mirror->setFont(b->font());
+                mirror->setProperty("moreButton", true);
+                mirror->setFont(buttonFont);
                 mirror->setToolTip(b->toolTip());
                 mirror->setFocusPolicy(Qt::NoFocus);
                 QPointer<QAbstractButton> guard(b);
-                QPointer<QFrame> panelGuard(panel);
-                connect(mirror, &QPushButton::clicked, this, [guard, panelGuard]() {
-                    if (!panelGuard.isNull())
-                        panelGuard->close();
+                connect(mirror, &QPushButton::clicked, this, [this, guard]() {
+                    closeMorePanel();
                     if (!guard.isNull())
                         guard->click();
                 });
@@ -457,15 +517,24 @@ void CueRunner::showMorePanel()
         }
         v->addWidget(item);
     }
-    panel->setFixedWidth(width);
-    panel->adjustSize();
-    // Under the button, inside the window; a window of its own, so nothing on the Run tab moves.
-    QPoint at = m_messagesMore->mapToGlobal(QPoint(0, m_messagesMore->height()));
-    const QRect win = window()->geometry();
-    if (at.x() + panel->width() > win.right())
-        at.setX(qMax(win.left(), win.right() - panel->width()));
-    panel->move(at);
-    panel->show();
+    v->addStretch(1);
+    scroll->setWidget(content);   // deletes the last one
+    m_moreContent = content;
+
+    /* Over the cue list only: under the message row, left of the group
+       masters and above NOW/NEXT and the transport. Never over GO, so it
+       is not modal and a click on GO is GO; what does not fit scrolls. */
+    QWidget *list = (m_tree != nullptr && m_tree->isVisible()) ? static_cast<QWidget *>(m_tree)
+                  : (m_empty != nullptr && m_empty->isVisible()) ? m_empty : static_cast<QWidget *>(m_tree);
+    QRect area = list != nullptr ? QRect(list->mapTo(this, QPoint(0, 0)), list->size()) : rect();
+    const int width = qMin(area.width(), 640);
+    QLayout *pl = m_morePanel->layout();
+    const QMargins pm = pl->contentsMargins();
+    const int inner = width - pm.left() - pm.right() - scroll->verticalScrollBar()->sizeHint().width();
+    const int head = pl->itemAt(0)->sizeHint().height();
+    const int body = v->hasHeightForWidth() ? v->totalHeightForWidth(inner) : v->totalSizeHint().height();
+    const int want = pm.top() + head + pl->spacing() + body + pm.bottom();
+    m_morePanel->setGeometry(area.x(), area.y(), width, qMax(qMin(area.height(), want), qMin(area.height(), 80)));
 }
 
 void CueRunner::letGoProxy(VCButton *proxy)
@@ -1178,7 +1247,7 @@ void CueRunner::buildFullLayout()
                                                  "border: 2px solid #d08a1c; border-radius: 6px; padding: 2px 8px; }"));
     m_messagesMore->setText(tr("+%1 More").arg(9));
     m_messagesMore->setFixedWidth(m_messagesMore->sizeHint().width());
-    connect(m_messagesMore, &QToolButton::clicked, this, &CueRunner::showMorePanel);
+    connect(m_messagesMore, &QToolButton::clicked, this, &CueRunner::toggleMorePanel);
     m_messagesMore->hide();
     msg->addWidget(m_messagesMore, 0, Qt::AlignVCenter);
     // Quiet: the row says so, dimly, so it reads as a place, not a gap.
@@ -1945,6 +2014,8 @@ void CueRunner::resizeEvent(QResizeEvent *ev)
     }
     layoutPanel();
     fitHitStrip();
+    if (!m_morePanel.isNull() && m_morePanel->isVisible())
+        fillMorePanel();
 }
 
 void CueRunner::setRunnerSize(Size size)

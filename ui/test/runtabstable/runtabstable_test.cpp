@@ -31,6 +31,7 @@
 #include <QTimer>
 #include <QLabel>
 #include <QHash>
+#include <QSet>
 #include <QDir>
 #include <QSignalSpy>
 #include <QPointer>
@@ -525,18 +526,12 @@ void RunTabStable_Test::foldedMessageKeepsItsButtons()
     QVERIFY(list != nullptr);
     QToolButton *more = rt->findChild<QToolButton *>(QStringLiteral("crMessagesMore"));
     QVERIFY(more != nullptr);
-
-    m_app->resize(1024, 640);
-    settle(m_app, 100);
-    // The list playing (a fresh first GO, so the second is held), quiet.
+    GroupMasterStrip *masters = rt->findChild<GroupMasterStrip *>(QStringLiteral("groupMasterStrip"));
+    QVERIFY(masters != nullptr);
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+        QDir().mkpath(dir);
     doc->showControl()->setGuardClock([this]() { return m_now; });
-    m_now += 100000;
-    m_firstGo = m_now;
-    rt->go();
-    QTRY_VERIFY_WITH_TIMEOUT(list->isRunning() && list->currentStepIndex() == 0, 3000);
-    settle(m_app, 100);
-    m_app->hideViewNotice();
-    rt->m_timer->stop();
 
     const QList<Message> all = messages();
     const Message *crash = nullptr;
@@ -544,106 +539,193 @@ void RunTabStable_Test::foldedMessageKeepsItsButtons()
         if (m.name == QLatin1String("crash-offer"))
             crash = &m;
     QVERIFY(crash != nullptr);
-    for (const Message &m : all)
-        m.show();
-    settle(m_app);
-    QVERIFY(more->isVisible());
-    QVERIFY2(more->property("folded").toStringList().contains(QStringLiteral("crResume")),
-             qPrintable(QStringLiteral("the crash offer is not folded at 1024x640: %1")
-                            .arg(more->property("folded").toStringList().join(QStringLiteral(", ")))));
-    QVERIFY(!rt->m_resumeBar->isVisible());
-    const QString sentence = rt->m_resumeText->text();
 
     QSignalSpy loads(rt->m_resumeLoad, &QPushButton::clicked);
     QSignalSpy dismisses(rt->m_resumeDismiss, &QPushButton::clicked);
+    QSignalSpy gos(rt->m_go, &QAbstractButton::clicked);
 
-    // Opens the panel the way a click does; checks the offer is there whole, with both buttons.
-    auto open = [&](QPushButton *&load, QPushButton *&dismiss) -> QFrame * {
-        QHash<QString, QRect> before;
-        QHash<QString, QWidget *> c = runControls();
-        c.insert(QStringLiteral("+N More"), more);
-        for (auto it = c.constBegin(); it != c.constEnd(); ++it)
-            before.insert(it.key(), onScreen(it.value()));
-        QTest::mouseClick(more, Qt::LeftButton);
-        settle(m_app);
-        QFrame *panel = rt->m_morePanel.data();
-        if (panel == nullptr || !panel->isVisible())
-            return nullptr;
-        QStringList moved;
-        for (auto it = c.constBegin(); it != c.constEnd(); ++it)
-            if (onScreen(it.value()) != before.value(it.key()))
-                moved << it.key();
-        if (!moved.isEmpty())
-            qWarning("opening +N More moved: %s", qPrintable(moved.join(QStringLiteral(", "))));
-        if (!moved.isEmpty())
-            return nullptr;
-        QFrame *item = nullptr;
-        for (QFrame *f : panel->findChildren<QFrame *>(QStringLiteral("crMoreItem")))
-            if (f->property("message").toString() == QLatin1String("crResume"))
-                item = f;
-        if (item == nullptr)
-            return nullptr;
-        QLabel *say = item->findChild<QLabel *>(QStringLiteral("crMoreText"));
-        if (say == nullptr || !say->isVisible() || say->text() != sentence
-                || say->height() < say->heightForWidth(say->width()))
-        {
-            qWarning("the crash offer's sentence is not shown whole in the panel");
-            return nullptr;
-        }
-        load = item->findChild<QPushButton *>(QStringLiteral("crResumeLoadMore"));
-        dismiss = item->findChild<QPushButton *>(QStringLiteral("crResumeDismissMore"));
-        if (load == nullptr || dismiss == nullptr || !load->isVisible() || !dismiss->isVisible()
-                || load->text() != rt->m_resumeLoad->text() || dismiss->text() != rt->m_resumeDismiss->text())
-        {
-            qWarning("the crash offer's buttons are not in the panel");
-            return nullptr;
-        }
-        // Inside the window, under the button.
-        const QRect win = m_app->geometry();
-        if (panel->geometry().left() < win.left() || panel->geometry().right() > win.right())
-            qWarning("the panel leaves the window");
-        if (!win.contains(panel->geometry().topLeft()))
-            return nullptr;
-        return panel;
+    // What the panel must never lie over: the transport and the group masters.
+    auto keepClear = [rt, masters]() {
+        QHash<QString, QWidget *> c {
+            { QStringLiteral("GO"), rt->m_go }, { QStringLiteral("Back"), rt->m_back },
+            { QStringLiteral("Sub GO"), rt->m_subGo }, { QStringLiteral("Sub Back"), rt->m_subBack },
+            { QStringLiteral("Pause"), rt->m_pause }, { QStringLiteral("Stop"), rt->m_stop },
+            { QStringLiteral("Load"), rt->m_loadBtn }, { QStringLiteral("Load cue box"), rt->m_loadCue },
+            { QStringLiteral("group masters"), masters },
+        };
+        return c;
     };
 
-    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
-    QPushButton *load = nullptr, *dismiss = nullptr;
-    QPointer<QFrame> panel = open(load, dismiss);
-    QVERIFY(!panel.isNull());
-    if (!dir.isEmpty())
+    for (const QSize &size : { QSize(1024, 640), QSize(1440, 900) })
     {
-        QDir().mkpath(dir);
-        panel->grab().save(QStringLiteral("%1/runtab-1024x640-more-panel.png").arg(dir));
+        const QString at = QStringLiteral("%1x%2").arg(size.width()).arg(size.height());
+        m_app->resize(size);
+        settle(m_app, 100);
+        // The list playing its first cue (a fresh first GO, so the second is held), quiet.
+        doc->masterTimer()->stopAllFunctions();
+        settle(m_app, 50);
+        m_now += 100000;
+        m_firstGo = m_now;
+        rt->go();
+        QTRY_VERIFY_WITH_TIMEOUT(list->isRunning() && list->currentStepIndex() == 0, 3000);
+        settle(m_app, 100);
+        m_app->hideViewNotice();
+        rt->m_timer->stop();
+
+        for (const Message &m : all)
+            m.show();
+        settle(m_app);
+        QVERIFY2(more->isVisible(), qPrintable(at + QStringLiteral(": no +N More")));
+        const bool crashFolded = more->property("folded").toStringList().contains(QStringLiteral("crResume"));
+        if (size.width() == 1024)
+            QVERIFY2(crashFolded, qPrintable(QStringLiteral("the crash offer is not folded at 1024x640: %1")
+                                                 .arg(more->property("folded").toStringList().join(QStringLiteral(", ")))));
+        const QString sentence = rt->m_resumeText->text();
+
+        // Opens the panel the way a click does: nothing on the Run tab moves, and it lies over none of keepClear().
+        auto open = [&]() -> QFrame * {
+            QHash<QString, QRect> before;
+            QHash<QString, QWidget *> c = runControls();
+            c.insert(QStringLiteral("+N More"), more);
+            for (auto it = c.constBegin(); it != c.constEnd(); ++it)
+                before.insert(it.key(), onScreen(it.value()));
+            QTest::mouseClick(more, Qt::LeftButton);
+            settle(m_app);
+            QFrame *panel = rt->m_morePanel.data();
+            if (panel == nullptr || !panel->isVisible())
+            {
+                qWarning("%s: +N More opened nothing", qPrintable(at));
+                return nullptr;
+            }
+            QStringList moved;
+            for (auto it = c.constBegin(); it != c.constEnd(); ++it)
+                if (onScreen(it.value()) != before.value(it.key()))
+                    moved << it.key();
+            if (!moved.isEmpty())
+            {
+                qWarning("%s: opening +N More moved: %s", qPrintable(at), qPrintable(moved.join(QStringLiteral(", "))));
+                return nullptr;
+            }
+            const QHash<QString, QWidget *> clear = keepClear();
+            for (auto it = clear.constBegin(); it != clear.constEnd(); ++it)
+                if (onScreen(it.value()).intersects(onScreen(panel)))
+                {
+                    qWarning("%s: the +N More panel lies over %s", qPrintable(at), qPrintable(it.key()));
+                    return nullptr;
+                }
+            if (!onScreen(rt).contains(onScreen(panel)))
+            {
+                qWarning("%s: the +N More panel leaves the Run tab", qPrintable(at));
+                return nullptr;
+            }
+            // One size for every button in it.
+            QSet<int> sizes;
+            for (QPushButton *b : panel->findChildren<QPushButton *>())
+                if (b->property("moreButton").toBool())
+                    sizes << QFontInfo(b->font()).pixelSize();
+            if (sizes.size() > 1)
+            {
+                qWarning("%s: the panel's buttons are in %d sizes", qPrintable(at), int(sizes.size()));
+                return nullptr;
+            }
+            return panel;
+        };
+        auto crashItem = [&](QFrame *panel, QPushButton *&load, QPushButton *&dismiss) -> bool {
+            QFrame *item = nullptr;
+            for (QFrame *f : panel->findChildren<QFrame *>(QStringLiteral("crMoreItem")))
+                if (f->property("message").toString() == QLatin1String("crResume"))
+                    item = f;
+            if (item == nullptr)
+                return false;
+            QScrollArea *scroll = panel->findChild<QScrollArea *>(QStringLiteral("crMoreScroll"));
+            if (scroll != nullptr)
+                scroll->ensureWidgetVisible(item);
+            settle(m_app);
+            QLabel *say = item->findChild<QLabel *>(QStringLiteral("crMoreText"));
+            if (say == nullptr || !say->isVisible() || say->text() != sentence
+                    || say->height() < say->heightForWidth(say->width()))
+            {
+                qWarning("%s: the crash offer's sentence is not shown whole in the panel", qPrintable(at));
+                return false;
+            }
+            load = item->findChild<QPushButton *>(QStringLiteral("crResumeLoadMore"));
+            dismiss = item->findChild<QPushButton *>(QStringLiteral("crResumeDismissMore"));
+            if (load == nullptr || dismiss == nullptr || !load->isVisible() || !dismiss->isVisible()
+                    || load->text() != rt->m_resumeLoad->text() || dismiss->text() != rt->m_resumeDismiss->text())
+            {
+                qWarning("%s: the crash offer's buttons are not in the panel", qPrintable(at));
+                return false;
+            }
+            return true;
+        };
+
+        // Open: GO stays GO. A click on it plays the next cue, and is not eaten closing the panel.
+        QPointer<QFrame> panel = open();
+        QVERIFY(!panel.isNull());
+        if (!dir.isEmpty())
+            m_app->grab().save(QStringLiteral("%1/runtab-%2-more-panel.png").arg(dir, at));
+        const int goes = gos.count();
+        m_now += 100000;   // well past the double-GO guard
+        QTest::mouseClick(rt->m_go, Qt::LeftButton);
+        settle(m_app);
+        QCOMPARE(gos.count(), goes + 1);
+        QTRY_COMPARE_WITH_TIMEOUT(list->currentStepIndex(), 1, 3000);
+        // Esc closes it; a second click on +N More does too.
+        QVERIFY(!panel.isNull() && panel->isVisible());
+        m_app->activateWindow();
+        QTest::keyClick(m_app, Qt::Key_Escape);
+        settle(m_app);
+        if (!panel.isNull() && panel->isVisible())
+            QTest::mouseClick(more, Qt::LeftButton);   // offscreen may not hand the window the key
+        settle(m_app);
+        QVERIFY(panel.isNull() || !panel->isVisible());
+        // Its ×.
+        panel = open();
+        QVERIFY(!panel.isNull());
+        QToolButton *x = panel->findChild<QToolButton *>(QStringLiteral("crMoreClose"));
+        QVERIFY(x != nullptr && x->isVisible());
+        QTest::mouseClick(x, Qt::LeftButton);
+        settle(m_app);
+        QVERIFY(!panel->isVisible());
+
+        if (crashFolded)
+        {
+            // Load as Standby there: the row's own button, so the same slot runs (CueResume::accept(), refresh()).
+            panel = open();
+            QVERIFY(!panel.isNull());
+            QPushButton *load = nullptr, *dismiss = nullptr;
+            QVERIFY(crashItem(panel, load, dismiss));
+            const int l0 = loads.count(), d0 = dismisses.count();
+            QTest::mouseClick(load, Qt::LeftButton);
+            settle(m_app);
+            QCOMPARE(loads.count(), l0 + 1);
+            QCOMPARE(dismisses.count(), d0);
+            QTRY_VERIFY(panel.isNull() || !panel->isVisible());
+            // No crash pending in this show: as the row's button, the refresh takes the offer away.
+            QTRY_VERIFY(!rt->isResumeOfferShown());
+
+            // Offered again, folded again: Dismiss there.
+            crash->show();
+            settle(m_app);
+            QVERIFY(more->property("folded").toStringList().contains(QStringLiteral("crResume")));
+            panel = open();
+            QVERIFY(!panel.isNull());
+            load = dismiss = nullptr;
+            QVERIFY(crashItem(panel, load, dismiss));
+            QTest::mouseClick(dismiss, Qt::LeftButton);
+            settle(m_app);
+            QCOMPARE(dismisses.count(), d0 + 1);
+            QCOMPARE(loads.count(), l0 + 1);
+            QTRY_VERIFY(panel.isNull() || !panel->isVisible());
+            QTRY_VERIFY(!rt->isResumeOfferShown());
+            QVERIFY(!more->property("folded").toStringList().contains(QStringLiteral("crResume")));
+        }
+
+        for (const Message &m : all)
+            m.hide();
+        settle(m_app);
+        rt->m_timer->start();
     }
-    // Load as Standby there: the row's own button, so the same slot runs (CueResume::accept(), refresh()).
-    QTest::mouseClick(load, Qt::LeftButton);
-    settle(m_app);
-    QCOMPARE(loads.count(), 1);
-    QCOMPARE(dismisses.count(), 0);
-    QTRY_VERIFY(panel.isNull() || !panel->isVisible());
-    // No crash pending in this show: as the row's button, the refresh takes the offer away.
-    QTRY_VERIFY(!rt->isResumeOfferShown());
-
-    // Offered again, folded again: Dismiss there.
-    crash->show();
-    settle(m_app);
-    QVERIFY(more->property("folded").toStringList().contains(QStringLiteral("crResume")));
-    load = dismiss = nullptr;
-    panel = open(load, dismiss);
-    QVERIFY(!panel.isNull());
-    QTest::mouseClick(dismiss, Qt::LeftButton);
-    settle(m_app);
-    QCOMPARE(dismisses.count(), 1);
-    QCOMPARE(loads.count(), 1);
-    QTRY_VERIFY(panel.isNull() || !panel->isVisible());
-    QTRY_VERIFY(!rt->isResumeOfferShown());
-    QVERIFY(!more->property("folded").toStringList().contains(QStringLiteral("crResume")));
-
-    for (const Message &m : all)
-        m.hide();
-    settle(m_app);
-    rt->m_timer->start();
     doc->masterTimer()->stopAllFunctions();
     settle(m_app, 50);
 }

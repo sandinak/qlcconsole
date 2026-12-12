@@ -436,11 +436,18 @@ private:
      *  +N More; never resizes the row. */
     void fitMessages();
     void scheduleFitMessages();
-    /** Clicking +N More: a panel under it with each folded message whole
-     *  (its full sentence, wrapped) and its own buttons, each clicking the
-     *  row's button -- the same slot, so a folded crash offer still loads. */
-    void showMorePanel();
+    /** Clicking +N More: a panel with each folded message whole (its full
+     *  sentence, wrapped) and its own buttons, each clicking the row's
+     *  button -- the same slot, so a folded crash offer still loads. Not a
+     *  popup: a child over the cue list only (never over GO, the transport
+     *  or the group masters, scrolling inside), so a click on GO is GO.
+     *  Closes on its ×, Esc, a second click on +N More or after an action. */
+    void toggleMorePanel();
+    /** Fills and places the open panel (again when the folded set changes). */
+    void fillMorePanel();
+    void closeMorePanel();
     QPointer<QFrame> m_morePanel;
+    QPointer<QWidget> m_moreContent;
     /** 0 a GO held, 1 a controller unplugged, 2 the crash offer, 3 the rest. */
     int messagePriority(const QWidget *w) const;
     static QString messageText(const QWidget *w);
