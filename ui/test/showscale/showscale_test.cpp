@@ -245,12 +245,27 @@ double slowFactor()
 /* A wall-clock budget. Asserted in a Release build -- what a show runs --
    and only reported in a Debug one (the gate's Qt6 and Werror legs), whose
    unoptimised frames say nothing about the product; the work counts (every
-   universe every frame, the cap, memory) are asserted in both. */
+   universe every frame, the cap, memory) are asserted in both.
+   QLC_SLOW_BUILD (CI's coverage leg and its Windows runner) reports them
+   too: Windows CI's four shared vCPUs ran this program in 61-64 s on a good
+   day and 116 s on main b266b5aaf's (2026-12-11), and there a Rig Overview
+   frame held the UI thread 1868 ms (1260 ms on 2026-12-08) where the same
+   code passed two hours later -- the runner's neighbours, not the show. The
+   budgets stay asserted on the gate's Release leg (scaled by HostSpeed) and
+   on CI's Linux job. */
+static bool budgetsAsserted()
+{
 #if defined(QT_NO_DEBUG)
-#define BUDGET(cond, msg) QVERIFY2(cond, msg)
+    static const bool slow = qEnvironmentVariableIsSet("QLC_SLOW_BUILD");
+    return !slow;
 #else
-#define BUDGET(cond, msg) do { if (!(cond)) qWarning("over budget (Debug build, not asserted): %s", msg); } while (0)
+    return false;
 #endif
+}
+#define BUDGET(cond, msg) do { \
+        if (budgetsAsserted()) { QVERIFY2(cond, msg); } \
+        else if (!(cond)) qWarning("over budget (Debug or slow build, not asserted): %s", msg); \
+    } while (0)
 
 #if defined(Q_OS_UNIX) && defined(CLOCK_THREAD_CPUTIME_ID)
 static constexpr bool kThreadCpuClock = true;

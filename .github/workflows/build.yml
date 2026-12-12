@@ -196,7 +196,8 @@ jobs:
         # normal builds keep 300 s. coverage.sh sets the same default.
         env:
           QTEST_FUNCTION_TIMEOUT: 1500000
-          # timing asserts relax (QLC_SLOW_BUILD) on the instrumented leg only
+          # timing asserts relax (QLC_SLOW_BUILD) on the instrumented leg
+          # (and on the Windows runner's Test step)
           QLC_SLOW_BUILD: 1
         run: cmake --build build --target lcov
 
@@ -598,6 +599,13 @@ jobs:
         # per-program seconds are printed), runner speed varies by a third,
         # and 45 left no margin once the train added tests (2026-12-07).
         timeout-minutes: 60
+        env:
+          # The wall-clock asserts relax here as on the coverage leg: four
+          # shared vCPUs whose speed swings ~2x within a day (showscale_test
+          # 61 s one run, 116 s the next; its UI-stall and frame budgets
+          # failed on main b266b5aaf and passed on the same code 2 h later).
+          # The budgets stay asserted on the pool gate and CI's Linux job.
+          QLC_SLOW_BUILD: 1
         run: |
           # name:reason, one per line. Nothing skipped yet.
           SKIP=""

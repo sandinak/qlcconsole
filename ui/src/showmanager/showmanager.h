@@ -396,6 +396,10 @@ private:
     int m_transportFitLevel = -1;
     int m_transportFitWidth = -1;
     Qt::ToolButtonStyle m_baseToolStyle = Qt::ToolButtonTextUnderIcon;
+    /** @a style as the toolbar's buttons take it where the toolbar is now:
+     *  in the top bar (MainBar hosts it) words go beside the icons, never
+     *  under them -- one slim row (MainBar::restyleHostedTools()) */
+    Qt::ToolButtonStyle styleWhereShown(Qt::ToolButtonStyle style) const;
     QToolButton *m_followMtcButton; //!< authoritative Timer/MTC toggle for this show (m_followMtcAction)
     /** The shows, the model of m_showsButton (hidden) */
     QComboBox *m_showsCombo;

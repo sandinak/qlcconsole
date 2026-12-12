@@ -972,29 +972,43 @@ void ShowManager::applyToolbarLabelMode()
     else if (mode == 2)
         style = Qt::ToolButtonTextOnly;
 
+    m_baseToolStyle = style;
+    // In the top bar, words beside the icons (styleWhereShown()).
+    const Qt::ToolButtonStyle shown = styleWhereShown(style);
     if (m_toolbar)
-        m_toolbar->setToolButtonStyle(style);
+        m_toolbar->setToolButtonStyle(shown);
     if (m_bottomToolbar)
         m_bottomToolbar->setToolButtonStyle(style);
     // QToolBar::setToolButtonStyle only auto-applies to buttons it creates
     // from addAction(); a QToolButton added via addWidget() needs it set
     // directly.
     if (m_showButton)
-        m_showButton->setToolButtonStyle(style);
+        m_showButton->setToolButtonStyle(shown);
     if (m_editButton)
-        m_editButton->setToolButtonStyle(style);
+        m_editButton->setToolButtonStyle(shown);
     if (m_lengthButton)
-        m_lengthButton->setToolButtonStyle(style);
+        m_lengthButton->setToolButtonStyle(shown);
     if (m_playStopButton)
-        m_playStopButton->setToolButtonStyle(style);
+        m_playStopButton->setToolButtonStyle(shown);
     for (QToolButton *b : { m_goStartButton, m_cycleButton, m_clickButton })
         if (b != nullptr)
             b->setToolButtonStyle(style == Qt::ToolButtonTextOnly ? style : Qt::ToolButtonIconOnly);
     if (m_followMtcButton)
-        m_followMtcButton->setToolButtonStyle(style);
-    m_baseToolStyle = style;
+        m_followMtcButton->setToolButtonStyle(shown);
     m_transportFitWidth = -1;
     updateTransportFit();
+}
+
+Qt::ToolButtonStyle ShowManager::styleWhereShown(Qt::ToolButtonStyle style) const
+{
+    /* MainBar takes the toolbar into the top bar (out from under this
+       page) and puts the words beside the icons once; a compaction or
+       label-mode pass after that must not put them back under (Windows CI,
+       2026-12-11: the row fitted at level 0 there and "Show" sat under its
+       icon in the top bar). */
+    if (style == Qt::ToolButtonTextUnderIcon && m_toolbar != nullptr && !isAncestorOf(m_toolbar))
+        return Qt::ToolButtonTextBesideIcon;
+    return style;
 }
 
 void ShowManager::applyTransportCompaction(int level)
@@ -1005,7 +1019,7 @@ void ShowManager::applyTransportCompaction(int level)
        count-in's words shorten, the clock and the show's name narrow again,
        4 the timecode offset's "Timeline 0 = 01:00:00" becomes "TC 0…". */
     const bool iconsOnly = level >= 2 && m_baseToolStyle != Qt::ToolButtonTextOnly;
-    const Qt::ToolButtonStyle style = iconsOnly ? Qt::ToolButtonIconOnly : m_baseToolStyle;
+    const Qt::ToolButtonStyle style = iconsOnly ? Qt::ToolButtonIconOnly : styleWhereShown(m_baseToolStyle);
     if (m_timeDivisionButton != nullptr)
         m_timeDivisionButton->setLabel(level < 1 || m_overflowStage >= 1 ? tr("Time division") : QString());
     if (m_showsButton != nullptr)
@@ -3669,6 +3683,13 @@ bool ShowManager::eventFilter(QObject *obj, QEvent *ev)
 {
     if (obj == m_toolbar && ev->type() == QEvent::Resize)
         QTimer::singleShot(0, this, [this]() { updateTransportFit(); });
+    // Into the top bar or home again: the words' place changes
+    // (styleWhereShown()), so the row is fitted again whatever its width.
+    if (obj == m_toolbar && ev->type() == QEvent::ParentChange)
+        QTimer::singleShot(0, this, [this]() {
+            m_transportFitWidth = -1;
+            updateTransportFit();
+        });
     if (obj == m_showview && ev->type() == QEvent::KeyPress)
     {
         QKeyEvent *ke = static_cast<QKeyEvent *>(ev);

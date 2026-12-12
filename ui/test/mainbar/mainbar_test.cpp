@@ -281,6 +281,51 @@ void MainBar_Test::everyTabsToolsAreInTheTopBar()
     QCOMPARE(fmBar->toolButtonStyle(), Qt::ToolButtonTextUnderIcon);
 }
 
+/* Windows CI, 2026-12-11 (main b266b5aaf): with more of the transport able
+   to fold (060a), its row fitted at compaction level 0 in Windows' narrower
+   font, and the fit put "Show" back under its icon in the top bar after
+   MainBar had moved the words beside it. A window wide enough to hold the
+   row whole does the same here on any platform. */
+static bool textHasRealWidths();
+void MainBar_Test::theShowsToolsKeepTheirWordsBesideInTheTopBar()
+{
+    if (!textHasRealWidths())
+        QSKIP("the minimal platform has no real font metrics");
+    ShowManager *sm = ShowManager::instance();
+    QVERIFY(sm != nullptr);
+    const QSize was = m_app->size();
+    showTab(QStringLiteral("Shows"));
+    QCOMPARE(m_app->m_mainBar->hostedPage(), static_cast<QWidget *>(sm));
+    QWidget *tools = m_app->m_mainBar->hostedTools();
+    QVERIFY(tools != nullptr);
+
+    for (int width : { 2560, 1280 })
+    {
+        m_app->resize(qMax(m_app->minimumSizeHint().width(), width), was.height());
+        // The fit runs a turn after the toolbar's resize.
+        QTRY_COMPARE(sm->m_transportFitWidth, sm->m_toolbar->width());
+        QCoreApplication::processEvents();
+        if (width == 2560)
+            QVERIFY2(sm->m_transportFitLevel < 2,
+                     qPrintable(QString("the transport needed level %1 at %2 px")
+                                    .arg(sm->m_transportFitLevel).arg(sm->m_toolbar->width())));
+        for (QToolButton *b : tools->findChildren<QToolButton *>())
+            QVERIFY2(b->toolButtonStyle() != Qt::ToolButtonTextUnderIcon,
+                     qPrintable(QString("%1 px: %2").arg(width).arg(b->text())));
+        QTRY_VERIFY2(m_app->m_toolbar->height() <= 44,
+                     qPrintable(QString("%1 px: top bar %2 px").arg(width).arg(m_app->m_toolbar->height())));
+    }
+
+    // Home again, wide: the words under the icons, as the tab has them.
+    m_app->resize(qMax(m_app->minimumSizeHint().width(), 2560), was.height());
+    QCoreApplication::processEvents();
+    showTab(QStringLiteral("Simple Desk"));
+    QVERIFY(sm->isAncestorOf(sm->m_toolbar));
+    QTRY_COMPARE(sm->m_showButton->toolButtonStyle(), Qt::ToolButtonTextUnderIcon);
+    m_app->resize(was);
+    QCoreApplication::processEvents();
+}
+
 void MainBar_Test::aDetachedTabKeepsItsTools()
 {
     QTabWidget *tabs = m_app->m_tab;
@@ -1948,8 +1993,25 @@ void MainBar_Test::theShowTreesHintIsNeverFolded()
                                 .arg(hint->sizeHint().width())));
         const QRect r(hint->mapTo(m_app, QPoint(0, 0)), hint->size());
         QVERIFY2(m_app->rect().contains(r), qPrintable(QString::number(width)));
-        QToolButton *more = tools->findChild<QToolButton *>(QStringLiteral("qt_toolbar_ext_button"));
-        QVERIFY(more != nullptr && more->isVisible());
+        /* The buttons fold where the row is short of room, and only there:
+           in Windows' narrower font, with the show controls icons only
+           (060a), every button fits at 1280 and at 1024. Either way none is
+           lost: with no » every one of them is on the bar. */
+        QToolBar *bar = qobject_cast<QToolBar *>(tools);
+        if (bar == nullptr)
+            bar = tools->findChild<QToolBar *>();
+        QVERIFY(bar != nullptr);
+        QToolButton *more = bar->findChild<QToolButton *>(QStringLiteral("qt_toolbar_ext_button"));
+        QVERIFY(more != nullptr);
+        if (!more->isVisible())
+            for (QAction *a : bar->actions())
+                if (a->isVisible())
+                {
+                    QWidget *w = bar->widgetForAction(a);
+                    QVERIFY2(w != nullptr && w->isVisible(),
+                             qPrintable(QString("%1: \"%2\" neither on the bar nor in its »")
+                                            .arg(width).arg(a->text())));
+                }
     }
     /* ...and they don't hold the window wide: the Show Tree's tools ask for
        no more than the hint, MIB and » plus a button or two. Measured on the
