@@ -23,6 +23,7 @@
 #include <QToolButton>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QTabWidget>
 #include <QLineEdit>
 #include <QComboBox>
@@ -616,6 +617,22 @@ void RunTabStable_Test::foldedMessageKeepsItsButtons()
             if (!onScreen(rt).contains(onScreen(panel)))
             {
                 qWarning("%s: the +N More panel leaves the Run tab", qPrintable(at));
+                return nullptr;
+            }
+            // It scrolls only when the cue list has no more room for it.
+            QScrollArea *scroll = panel->findChild<QScrollArea *>(QStringLiteral("crMoreScroll"));
+            QWidget *cueList = rt->m_tree;
+            if (scroll != nullptr && cueList != nullptr && scroll->verticalScrollBar()->isVisible()
+                    && panel->height() + 4 < cueList->height())
+            {
+                qWarning("%s: the +N More panel scrolls (%d px tall) with the cue list's %d px to grow into",
+                         qPrintable(at), panel->height(), cueList->height());
+                return nullptr;
+            }
+            // Opaque, so the list never shows through it.
+            if (!panel->styleSheet().contains(QStringLiteral("background")))
+            {
+                qWarning("%s: the +N More panel has no background", qPrintable(at));
                 return nullptr;
             }
             // One size for every button in it.
