@@ -720,7 +720,11 @@ void RunTabStable_Test::foldedMessageKeepsItsButtons()
                 QWidget *c = items.at(0)->parentWidget();
                 const QPoint gap(items.at(0)->x() + items.at(0)->width() / 2,
                                  (items.at(0)->y() + items.at(0)->height() + items.at(1)->y()) / 2);
-                if (!alike(px(c, gap), bg))
+                // Only where the scroll area shows it (at 1024x640 the second message may be scrolled off).
+                QScrollArea *sa = panel->findChild<QScrollArea *>(QStringLiteral("crMoreScroll"));
+                QWidget *vp = sa != nullptr ? sa->viewport() : nullptr;
+                const bool seen = vp != nullptr && vp->rect().adjusted(2, 2, -2, -2).contains(c->mapTo(vp, gap));
+                if (seen && !alike(px(c, gap), bg))
                     where << QStringLiteral("between two messages: %1").arg(px(c, gap).name());
             }
             QVERIFY2(where.isEmpty(), qPrintable(at + QStringLiteral(": the +N More panel is not opaque (panel ")
