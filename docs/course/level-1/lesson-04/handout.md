@@ -29,7 +29,7 @@ and a cue a beat late feels wrong
 | **Fade** | A change that happens over time, like a breath. |
 | **Fade in** | How long a cue takes to arrive. |
 | **Fade out** | How long a cue's lights take to go out when the next cue takes over. |
-| **Hold** | How long a cue waits before the next cue plays **on its own**. **∞** means it waits for GO. |
+| **Hold** | How long a cue waits before the next cue plays **on its own**. On the cue's page it is the **Next cue plays on** row: **GO** waits for you, **Auto-follow after** a number of seconds plays the next cue by itself. |
 | **Follow** | A cue that plays on its own after the previous cue's hold. The Run tab shows it as *follow 2s*. |
 
 ## Part 1 — Design it (on paper, everyone)
@@ -65,20 +65,21 @@ To enter a time, click in the box, select what's there (⌘A), type the
 number and press **Return**. Tab, or clicking the next cue, keeps it too;
 **Esc** puts the old time back.
 
-3. Click **1.0.0 Pose**, then click the **Timing** tab on its page
-   (the times live there; the tab stays picked as you click other cues).
-   In **Fade in** type **3** and press **Return**.
+3. Click **1.0.0 Pose**. The times are on the **Edit** tab of its page
+   (the first tab). In **Fade in** type **3** and press **Return**.
    - *You should see:* **Fade in 3.00 s**.
 4. Click **1.0.1 Verse** and set **Fade in** to **2** (press Return).
 5. Leave **1.0.2 Chorus** at **0.00 s**, so it snaps.
-6. Click **1.0.3 Scream** and set **Hold** to **2** and **Fade out** to
-   **3**, pressing Return after each.
-   - *You should see:* **Fade in 0.00 s**, **Fade out 3.00 s** and **Hold
-     2.00 s**, where Hold read *∞ — waits for GO* before.
+6. Click **1.0.3 Scream**. Set **Fade out** to **3** (press Return).
+   Then, in the **Next cue plays on** row, pick **Auto-follow after**
+   instead of **GO**, type **2** in the box beside it and press Return.
+   - *You should see:* **Fade in 0.00 s**, **Fade out 3.00 s** and **Next
+     cue plays on: Auto-follow after 2.00 s**, where it read **GO**
+     before. The tree marks the Scream **↧ 2 s**.
 
 ![The Scream's timing](../../images/lesson-1-4/cue-timing.png)
 
-   **(1)** Fade in, **(2)** Fade out and **(3)** Hold.
+   **(1)** Fade in, **(2)** Fade out and **(3)** Next cue plays on (the hold).
 
 7. Click **1.0.4 Solo** and set **Fade in** to **3** (press Return).
 
@@ -118,7 +119,7 @@ only play when you run the cues with **GO**.
 | The box went back to its old time | **Esc** puts the old time back. Type it again, then press **Return** or click the next cue. |
 | Nothing fades when you click cues | That's expected: fades only play with **GO** in the Run tab. |
 | GO starts in the middle | Press **Stop**; the next **GO** starts from 1.0.0. |
-| The Solo never follows on its own | Check that the Scream's **Hold** is 2.00 s, not ∞. |
+| The Solo never follows on its own | Check that the Scream's **Next cue plays on** reads **Auto-follow after 2.00 s**, not **GO**. |
 
 ## Done early? (Extension)
 

@@ -18,6 +18,7 @@
 */
 
 #include <QScrollArea>
+#include <QGridLayout>
 #include "../common/fixtureeditor.h"
 #include <QPainter>
 #include <QDir>
@@ -13978,13 +13979,12 @@ void ShowTreeView_Test::anEffectRowEditUndoesAsOneStep()
     QCOMPARE(st->cue(c1)->layer(l3)->look(fkey)->own.count(), 1);
 }
 
-/* With QLC_SHOT_DIR: Fire Spread's layer page (scope, live sliders,
-   Front / Behind, Starts from) at three sizes. */
+/* Fire Spread's layer page (scope, live sliders, Front / Behind, Starts
+   from) at three sizes: never a sideways scroll, in every run (the gate
+   too); with QLC_SHOT_DIR it also saves the pictures. */
 void ShowTreeView_Test::effectRowLiveShots()
 {
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
-    if (dir.isEmpty())
-        QSKIP("QLC_SHOT_DIR not set");
     m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
     FixtureGroup *lanterns = group("Lanterns", 0, 2);
     QLCPalette *fx = scriptEffect(m_doc, "Fire Spread", "fire-spread.js");
@@ -14007,7 +14007,8 @@ void ShowTreeView_Test::effectRowLiveShots()
     QVERIFY(EffectRows::setStartsFrom(m_doc, c2, l2, Target(), mark->id()));
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(&view));
-    QDir().mkpath(dir);
+    if (!dir.isEmpty())
+        QDir().mkpath(dir);
     const QString tag = qEnvironmentVariable("QLC_SHOT_TAG", "after");
     for (const QSize &sz : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
     {
@@ -14025,23 +14026,82 @@ void ShowTreeView_Test::effectRowLiveShots()
             if (!fxRows.isEmpty())
                 for (QScrollArea *sa : view.findChildren<QScrollArea *>())
                     if (sa->widget() != nullptr && sa->widget()->isAncestorOf(fxRows.first()))
-                        sa->ensureWidgetVisible(fxRows.first(), 50, 10);
+                    {
+                        // The effect's row at the top: its value, its link and
+                        // the settings under it in the picture.
+                        int top = fxRows.first()->mapTo(sa->widget(), QPoint(0, 0)).y();
+                        for (QWidget *w : fxRows)
+                            top = qMin(top, w->mapTo(sa->widget(), QPoint(0, 0)).y());
+                        sa->verticalScrollBar()->setValue(top - 10);
+                    }
             QTest::qWait(50);
+            QVERIFY2(!fxRows.isEmpty(), qPrintable(shot.second + " shows no effect rows"));
+            if (!dir.isEmpty())
+                QVERIFY(view.grab().save(QString("%1/%2-%3-%4x%5.png").arg(dir, tag, shot.second)
+                                             .arg(sz.width()).arg(sz.height())));
+            /* The forked effect's value reads in a few lines, not a word or
+               two a line beside "Make reusable" (UX-34, 1024 px: 11 lines). */
+            if (QWidget *cell = view.findChild<QWidget *>("stValueCell:" + key))
+            {
+                QLabel *reuse = cell->findChild<QLabel *>("stReuse:" + key);
+                QLabel *value = nullptr;
+                for (QLabel *l : cell->findChildren<QLabel *>())
+                    if (l != reuse)
+                        value = l;
+                QVERIFY(reuse != nullptr && value != nullptr);
+                const int lines = qRound(double(value->height()) / value->fontMetrics().lineSpacing());
+                QVERIFY2(lines <= 3, qPrintable(QString("%1 at %2: the value takes %3 lines, %4 px wide")
+                                                    .arg(shot.second).arg(sz.width()).arg(lines)
+                                                    .arg(value->width())));
+                // Its link stays whole and never sits on the value's text.
+                QVERIFY(reuse->width() >= reuse->sizeHint().width());
+                QVERIFY(!reuse->geometry().intersects(value->geometry()));
+            }
+            else
+            {
+                QVERIFY2(shot.second != "fire-spread-fork", "the fork's value has no Make reusable");
+            }
             // A long one-off name is elided, not a sideways scroll (UX-34).
             for (QScrollArea *sa : view.findChildren<QScrollArea *>())
                 if (!fxRows.isEmpty() && sa->widget() != nullptr && sa->widget()->isAncestorOf(fxRows.first()))
                 {
                     QString diag;
                     if (sa->horizontalScrollBar()->isVisible())
-                        for (QWidget *w : sa->widget()->findChildren<QWidget *>())
-                            if (w->isVisible() && w->minimumSizeHint().width() > 150)
-                                diag += QString("\n%1 %2 min=%3 w=%4").arg(w->metaObject()->className(), w->objectName())
-                                            .arg(w->minimumSizeHint().width()).arg(w->width());
+                    {
+                        // What is wider than the page can show: each widget
+                        // whose right edge passes the viewport, outermost first.
+                        const int room = sa->viewport()->width();
+                        diag += QString("\n%1 viewport=%2 content min=%3 w=%4").arg(sa->objectName()).arg(room)
+                                    .arg(sa->widget()->minimumSizeHint().width()).arg(sa->widget()->width());
+                        // The grid's columns, and what sets each one's minimum.
+                        if (QGridLayout *g = qobject_cast<QGridLayout *>(sa->widget()->layout()))
+                            for (int c = 0; c < g->columnCount(); ++c)
+                            {
+                                int widest = 0;
+                                QString who;
+                                for (int i = 0; i < g->count(); ++i)
+                                {
+                                    int r, col, rs, cs;
+                                    g->getItemPosition(i, &r, &col, &rs, &cs);
+                                    QWidget *w = g->itemAt(i)->widget();
+                                    if (col != c || w == nullptr || !w->isVisible())
+                                        continue;
+                                    const int m = qMax(w->minimumSizeHint().width(), w->minimumWidth());
+                                    if (m > widest)
+                                    {
+                                        widest = m;
+                                        QLabel *l = qobject_cast<QLabel *>(w);
+                                        who = QString("%1 \"%2\" span %3 %4").arg(w->metaObject()->className(),
+                                                  w->objectName()).arg(cs).arg(l ? l->text().left(40) : QString());
+                                    }
+                                }
+                                diag += QString("\ncol %1 w=%2 widest min=%3 %4").arg(c)
+                                            .arg(g->cellRect(0, c).width()).arg(widest).arg(who);
+                            }
+                    }
                     QVERIFY2(!sa->horizontalScrollBar()->isVisible(),
                              qPrintable(QString("%1 at %2 scrolls sideways%3").arg(shot.second).arg(sz.width()).arg(diag)));
                 }
-            QVERIFY(view.grab().save(QString("%1/%2-%3-%4x%5.png").arg(dir, tag, shot.second)
-                                         .arg(sz.width()).arg(sz.height())));
         }
     }
 }
@@ -14267,8 +14327,6 @@ void ShowTreeView_Test::effectRowsShots()
                         sa->ensureWidgetVisible(fxRows.first(), 50, 10);
                     }
             QTest::qWait(50);
-            QVERIFY(view.grab().save(QString("%1/%2-%3-%4x%5.png").arg(dir, tag, shot.second)
-                                         .arg(sz.width()).arg(sz.height())));
         }
     }
 }

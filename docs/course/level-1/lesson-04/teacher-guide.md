@@ -69,7 +69,7 @@ music, then choose.
 
 ## 2. Teacher demo (10 min)
 
-1. Click **1.0.0 Pose**. On its page's **Timing** tab, click in **Fade in**, select what's
+1. Click **1.0.0 Pose**. On its page's **Edit** tab, click in **Fade in**, select what's
    there, type **3**, press **Return**.
 2. "Clicking cues in the tree shows each one at once. Fades play when you
    press **GO**." Click the production, so nothing is previewed.
@@ -94,7 +94,7 @@ music, then choose.
 | "My fade doesn't fade!" | They are clicking cues in the tree | "Fades play with **GO** in the Run tab." |
 | The time went on the wrong cue | Another cue was selected | "Check the **Name** box at the top of the page." |
 | The Solo came without GO | Expected: the Scream's **Hold** is 2 s | "That's the hold: it follows on by itself." |
-| Hold shows **∞ — waits for GO** | The default | "Type 2 to make it follow on." |
+| **Next cue plays on** reads **GO** | The default | "Pick **Auto-follow after** and type 2 to make it follow on." |
 
 ## 4. Check for understanding (while circulating)
 
@@ -134,7 +134,8 @@ better; time the whole list to the song.
 
 Every step of the handout is run by the course test (`ui/test/courseshow`,
 `lessonsOneTwoToOneFourWithTheMouse` and `lessonFourPlaysTheFades`): the
-times typed into each cue's Fade in, Fade out and Hold boxes, then GO in
+times typed into each cue's Fade in and Fade out boxes and the Scream's
+**Next cue plays on ▸ Auto-follow after**, then GO in
 the Run tab — the cyc half way after a second, full after three; the
 Scream following on to the Solo by itself after its hold, the red fading
 out as the spots fade up. It also checks that a click on a cue in the

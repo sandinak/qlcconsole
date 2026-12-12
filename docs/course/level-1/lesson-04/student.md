@@ -14,7 +14,7 @@ words:
   - term: Fade in / fade out
     means: "How long a cue takes to arrive / how long its lights take to go when the next cue takes over."
   - term: Hold
-    means: "How long a cue waits before the next one plays **on its own**. **∞** waits for GO."
+    means: "How long a cue waits before the next one plays **on its own**: the cue page's **Next cue plays on** row (**GO** waits for you)."
   - term: Follow
     means: "A cue that plays on its own after the previous cue's hold: *follow 2s* in the Run tab."
 ---
@@ -44,11 +44,11 @@ To enter a time: click the box, **⌘A**, type the number, press
 1. **File ▸ Open** → `lesson-1-4-start.qlcc`.
 2. Click the **Show Tree** tab (⇧⌘4); open **View ▸ Rig Overview** (⇧⌘R)
    beside it.
-3. Click **1.0.0 Pose**; on its **Timing** tab set **Fade in** to **3**.
+3. Click **1.0.0 Pose**; on its **Edit** tab set **Fade in** to **3**.
 4. Click **1.0.1 Verse**; set **Fade in** to **2**.
 5. Leave **1.0.2 Chorus** at 0.00 s, so it snaps.
-6. Click **1.0.3 Scream**; set **Hold** to **2** and **Fade out** to
-   **3**.
+6. Click **1.0.3 Scream**; set **Fade out** to **3**. In **Next cue
+   plays on** pick **Auto-follow after** and type **2** beside it.
 
    ![The Scream's timing](../../images/lesson-1-4/cue-timing.png)
 
@@ -69,7 +69,8 @@ To enter a time: click the box, **⌘A**, type the number, press
 13. **File ▸ Save As** → `Lesson1-4-yourname.qlcc`.
 
 **Stuck?** GO starts in the middle: **Stop**, then GO starts from 1.0.0.
-The Solo never follows: the Scream's **Hold** must be 2.00 s, not ∞.
+The Solo never follows: the Scream's **Next cue plays on** must read
+**Auto-follow after 2.00 s**, not **GO**.
 
 ## On a Chromebook
 

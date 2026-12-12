@@ -570,7 +570,7 @@ drape, proscenium). Run it again whenever the teaching show changes.
 |---|---|
 | 1.2 | ⋯ → **Set to** / **Level…** (any level, not only palettes), **Make reusable** into a palette, **cue looks** (a palette dropped on the cue); a fourth cue. |
 | 1.3 | Already has aim, Targets and the AT-Spots' shutter (auto-open, as the app); add **Block** cues (the Solo is one), and check the beams against the app's pictures. |
-| 1.4 | Fade out and **Hold** (auto-follow), shown in the Run tab's Timing column. |
+| 1.4 | Fade out and **Next cue plays on ▸ Auto-follow after** (the hold), shown in the Run tab's Timing column. |
 | 1.5 | Operate (LIVE) vs Design, **LOAD**/STANDBY and jump, which the runner mostly has; a "call the cues" mode for pairs. |
 | Level 2 | Cue modes (Track / Block / Cue-only), Release and the base cue (2.1); editing a palette everywhere (2.2); child layers and group sets (2.3); a simple pixel effect on the steps and truss boxes (2.4); lines, spread and cross for the movers (2.5); hits fired from buttons (2.6); sub-cues (2.7). Past 2.4 the stage drawing needs per-pixel heads, which the exporter already counts. |
 
