@@ -13953,7 +13953,14 @@ void ShowTreeView_Test::effectRowLiveShots()
             if (!fxRows.isEmpty())
                 for (QScrollArea *sa : view.findChildren<QScrollArea *>())
                     if (sa->widget() != nullptr && sa->widget()->isAncestorOf(fxRows.first()))
-                        sa->ensureWidgetVisible(fxRows.first(), 50, 10);
+                    {
+                        // The effect's row at the top: its value, its link and
+                        // the settings under it in the picture.
+                        int top = fxRows.first()->mapTo(sa->widget(), QPoint(0, 0)).y();
+                        for (QWidget *w : fxRows)
+                            top = qMin(top, w->mapTo(sa->widget(), QPoint(0, 0)).y());
+                        sa->verticalScrollBar()->setValue(top - 10);
+                    }
             QTest::qWait(50);
             QVERIFY2(!fxRows.isEmpty(), qPrintable(shot.second + " shows no effect rows"));
             if (!dir.isEmpty())

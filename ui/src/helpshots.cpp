@@ -50,6 +50,7 @@
 #include <QDir>
 #include <QLabel>
 #include <QAbstractButton>
+#include <QRadioButton>
 #include <QAbstractSpinBox>
 #include <QStyle>
 
@@ -319,6 +320,9 @@ QList<QPair<QRect, QWidget *>> textOnShow(QWidget *grab)
                 || qobject_cast<QComboBox *>(w->parentWidget()) != NULL)
                 continue;
             r = w->rect();
+            // A tick box's words end where its text does, not at its column's edge.
+            if (qobject_cast<QCheckBox *>(w) != NULL || qobject_cast<QRadioButton *>(w) != NULL)
+                r.setWidth(qMin(r.width(), w->sizeHint().width()));
         }
         else
         {
@@ -399,31 +403,44 @@ QImage HelpShots::annotate(const QImage &image, const Frame &frame, QStringList 
            show (a form's label beside the control: lesson 1.4's "Next cue
            plays on"), nor on another number: the next free place round the
            control is taken, and with none free @a covers says so. */
-        auto placed = [&](Place at) {
+        /* The places round the control, by number: 0 its top-left corner,
+           1 above, 2 left, 3 right, then below, and above / below at its
+           left and right ends. */
+        enum { AtCorner, AtAbove, AtLeft, AtRight, AtBelow, AtAboveLeft, AtBelowLeft, AtAboveRight,
+               AtBelowRight };
+        auto placed = [&](int at) {
             QRect b(0, 0, badge, badge);
-            if (at == Above)
-                b.moveCenter(QPoint(r.center().x(), r.top() - badge / 2 - 2));
-            else if (at == Left)
-                b.moveCenter(QPoint(r.left() - badge / 2 - 3, r.center().y()));
-            else if (at == Right)
-                b.moveCenter(QPoint(r.right() + badge / 2 + 3, r.center().y()));
-            else
-                b.moveCenter(r.topLeft());
+            const int above = r.top() - badge / 2 - 2, below = r.bottom() + badge / 2 + 2;
+            const int left = r.left() + badge / 2, right = r.right() - badge / 2;
+            switch (at)
+            {
+                case AtAbove: b.moveCenter(QPoint(r.center().x(), above)); break;
+                case AtLeft: b.moveCenter(QPoint(r.left() - badge / 2 - 3, r.center().y())); break;
+                case AtRight: b.moveCenter(QPoint(r.right() + badge / 2 + 3, r.center().y())); break;
+                case AtBelow: b.moveCenter(QPoint(r.center().x(), below)); break;
+                case AtAboveLeft: b.moveCenter(QPoint(left, above)); break;
+                case AtBelowLeft: b.moveCenter(QPoint(left, below)); break;
+                case AtAboveRight: b.moveCenter(QPoint(right, above)); break;
+                case AtBelowRight: b.moveCenter(QPoint(right, below)); break;
+                default: b.moveCenter(r.topLeft()); break;
+            }
             b.moveLeft(qBound(bounds.left() + 1, b.left(), bounds.right() - badge - 1));
             b.moveTop(qBound(bounds.top() + 1, b.top(), bounds.bottom() - badge - 1));
             return b;
         };
-        Place first;
-        if (c.place == Above || c.place == Left)
-            first = c.place;
+        int first;
+        if (c.place == Above)
+            first = AtAbove;
+        else if (c.place == Left)
+            first = AtLeft;
         else if (r.height() >= 3 * badge || c.place == Corner)
-            first = Corner;
+            first = AtCorner;
         else if (c.place == Right)
-            first = Right;
+            first = AtRight;
         else if (r.left() - badge - 3 >= bounds.left())
-            first = Left;
+            first = AtLeft;
         else
-            first = Corner;
+            first = AtCorner;
         QWidget *target = c.widget.data();
         auto clash = [&](const QRect &b) -> QString {
             for (const QRect &o : taken)
@@ -431,10 +448,15 @@ QImage HelpShots::annotate(const QImage &image, const Frame &frame, QStringList 
                     return QStringLiteral("another callout's number");
             for (const QPair<QRect, QWidget *> &t : text)
             {
+                // The control's own words (a callout round a row of
+                // buttons holds them) are what it marks, not in the way.
+                const QRect at = t.first.translated(pad.left(), pad.top());
+                if (r.contains(at))
+                    continue;
                 if (target != NULL && (t.second == target || target->isAncestorOf(t.second)
                                        || t.second->isAncestorOf(target)))
                     continue;
-                if (t.first.translated(pad.left(), pad.top()).intersects(b))
+                if (at.intersects(b))
                     return QStringLiteral("\"%1\"").arg(textOf(t.second).left(40));
             }
             return QString();
@@ -444,7 +466,8 @@ QImage HelpShots::annotate(const QImage &image, const Frame &frame, QStringList 
         if (!firstClash.isEmpty())
         {
             bool found = false;
-            for (Place at : { Right, Above, Left, Corner })
+            for (int at : { AtRight, AtAbove, AtLeft, AtBelow, AtAboveLeft, AtBelowLeft, AtAboveRight,
+                            AtBelowRight, AtCorner })
             {
                 const QRect alt = placed(at);
                 if (at != first && clash(alt).isEmpty())
