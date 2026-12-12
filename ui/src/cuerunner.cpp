@@ -410,8 +410,9 @@ void CueRunner::toggleMorePanel()
         QFrame *panel = new QFrame(this);
         panel->setObjectName(QStringLiteral("crMessagesMorePanel"));
         panel->setAutoFillBackground(true);
+        // Opaque: a style sheet's border drops autoFillBackground, and the list showed through.
         panel->setStyleSheet(QStringLiteral("QFrame#crMessagesMorePanel { border: 2px solid #d08a1c; "
-                                            "border-radius: 6px; }"));
+                                            "border-radius: 6px; background-color: palette(window); }"));
         QVBoxLayout *pv = new QVBoxLayout(panel);
         pv->setContentsMargins(8, 6, 8, 8);
         pv->setSpacing(6);
@@ -531,9 +532,17 @@ void CueRunner::fillMorePanel()
     QLayout *pl = m_morePanel->layout();
     const QMargins pm = pl->contentsMargins();
     const int inner = width - pm.left() - pm.right() - scroll->verticalScrollBar()->sizeHint().width();
+    // Measured as drawn: style sheets polished (buttons' padding), the layouts current.
+    content->ensurePolished();
+    for (QWidget *w : content->findChildren<QWidget *>())
+        w->ensurePolished();
+    for (QLayout *l : content->findChildren<QLayout *>())
+        l->invalidate();
+    v->invalidate();
     const int head = pl->itemAt(0)->sizeHint().height();
-    const int body = v->hasHeightForWidth() ? v->totalHeightForWidth(inner) : v->totalSizeHint().height();
-    const int want = pm.top() + head + pl->spacing() + body + pm.bottom();
+    const int body = content->hasHeightForWidth() ? content->heightForWidth(inner)
+                   : v->hasHeightForWidth() ? v->totalHeightForWidth(inner) : v->totalSizeHint().height();
+    const int want = pm.top() + head + pl->spacing() + body + pm.bottom() + 2 * v->spacing();
     m_morePanel->setGeometry(area.x(), area.y(), width, qMax(qMin(area.height(), want), qMin(area.height(), 80)));
 }
 
