@@ -13959,6 +13959,28 @@ void ShowTreeView_Test::effectRowLiveShots()
             if (!dir.isEmpty())
                 QVERIFY(view.grab().save(QString("%1/%2-%3-%4x%5.png").arg(dir, tag, shot.second)
                                              .arg(sz.width()).arg(sz.height())));
+            /* The forked effect's value reads in a few lines, not a word or
+               two a line beside "Make reusable" (UX-34, 1024 px: 11 lines). */
+            if (QWidget *cell = view.findChild<QWidget *>("stValueCell:" + key))
+            {
+                QLabel *reuse = cell->findChild<QLabel *>("stReuse:" + key);
+                QLabel *value = nullptr;
+                for (QLabel *l : cell->findChildren<QLabel *>())
+                    if (l != reuse)
+                        value = l;
+                QVERIFY(reuse != nullptr && value != nullptr);
+                const int lines = qRound(double(value->height()) / value->fontMetrics().lineSpacing());
+                QVERIFY2(lines <= 3, qPrintable(QString("%1 at %2: the value takes %3 lines, %4 px wide")
+                                                    .arg(shot.second).arg(sz.width()).arg(lines)
+                                                    .arg(value->width())));
+                // Its link stays whole and never sits on the value's text.
+                QVERIFY(reuse->width() >= reuse->sizeHint().width());
+                QVERIFY(!reuse->geometry().intersects(value->geometry()));
+            }
+            else
+            {
+                QVERIFY2(shot.second != "fire-spread-fork", "the fork's value has no Make reusable");
+            }
             // A long one-off name is elided, not a sideways scroll (UX-34).
             for (QScrollArea *sa : view.findChildren<QScrollArea *>())
                 if (!fxRows.isEmpty() && sa->widget() != nullptr && sa->widget()->isAncestorOf(fxRows.first()))

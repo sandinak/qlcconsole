@@ -3131,9 +3131,18 @@ bool shoot(const HelpShots::Frame &f, const QString &dir, const QString &name)
         qWarning().noquote() << s_shotWhy;
         return false;
     }
-    if (!save(HelpShots::annotate(f.grab->grab().toImage(), f), dir, name))
+    // A callout's number never hides words on show (lesson 1.4's badge 3
+    // sat on "Next cue plays on").
+    QStringList covers;
+    if (!save(HelpShots::annotate(f.grab->grab().toImage(), f, &covers), dir, name))
     {
         s_shotWhy = "shoot(" + name + "): can't write it in " + dir;
+        return false;
+    }
+    if (!covers.isEmpty())
+    {
+        s_shotWhy = "shoot(" + name + "): " + covers.join(QStringLiteral("; "));
+        qWarning().noquote() << s_shotWhy;
         return false;
     }
     return true;

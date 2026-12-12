@@ -26,6 +26,7 @@
 #include <QImage>
 #include <QList>
 #include <QRect>
+#include <QStringList>
 #include <QPoint>
 
 #include <functional>
@@ -86,8 +87,10 @@ public:
     /** Starts the shots if QLC_HELP_SHOTS is set; does nothing otherwise. */
     static void runIfRequested(App *app);
 
-    /** Draws @a frame's callouts onto @a image (a grab of frame.grab). */
-    static QImage annotate(const QImage &image, const Frame &frame);
+    /** Draws @a frame's callouts onto @a image (a grab of frame.grab). A
+        number never sits on other text on show; one with no free place
+        round its control is named in @a covers (CourseShow_Test fails it). */
+    static QImage annotate(const QImage &image, const Frame &frame, QStringList *covers = nullptr);
 
 private:
     HelpShots(App *app, const QString &outDir, const QString &only);

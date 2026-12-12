@@ -166,6 +166,89 @@ using namespace ShowTree;
 // sizes saved for the old order are not read back.
 #define SETTINGS_SPLITTER QStringLiteral("showtree/splitter2")
 
+/* A row's value and its "Make reusable" link: side by side while the value
+   fits in two lines beside it, else the link under the value at the row's
+   full width. Beside, at 1024 px a long one-off effect's name wrapped a word
+   or two a line over 11 lines and pushed the row's settings out of view
+   (effectRowLiveShots). */
+namespace
+{
+class ValueWithLink : public QWidget
+{
+public:
+    ValueWithLink(QWidget *parent) : QWidget(parent)
+    {
+        QSizePolicy sp(QSizePolicy::Preferred, QSizePolicy::Preferred);
+        sp.setHeightForWidth(true);
+        setSizePolicy(sp);
+    }
+    void set(QLabel *value, QLabel *link)
+    {
+        m_value = value;
+        m_link = link;
+        m_value->setParent(this);
+        m_link->setParent(this);
+        m_value->show();
+        m_link->show();
+        updateGeometry();
+    }
+    bool stacked(int w) const
+    {
+        const int beside = w - m_link->sizeHint().width() - kGap;
+        if (beside < 40)
+            return true;
+        const int besideH = m_value->heightForWidth(beside);
+        if (besideH <= 2 * m_value->fontMetrics().lineSpacing() + 2)
+            return false;
+        return m_value->heightForWidth(w) < besideH;
+    }
+    bool hasHeightForWidth() const override { return true; }
+    int heightForWidth(int w) const override
+    {
+        if (stacked(w))
+            return m_value->heightForWidth(w) + kGap / 2 + m_link->sizeHint().height();
+        return qMax(m_value->heightForWidth(w - m_link->sizeHint().width() - kGap), m_link->sizeHint().height());
+    }
+    QSize sizeHint() const override
+    {
+        const QSize v = m_value->sizeHint(), l = m_link->sizeHint();
+        return QSize(v.width() + kGap + l.width(), qMax(v.height(), l.height()));
+    }
+    QSize minimumSizeHint() const override
+    {
+        const QSize v = m_value->minimumSizeHint(), l = m_link->sizeHint();
+        const int w = qMax(v.width(), l.width());
+        return QSize(w, heightForWidth(w));
+    }
+
+protected:
+    void resizeEvent(QResizeEvent *) override
+    {
+        const int w = width();
+        const QSize l = m_link->sizeHint();
+        if (stacked(w))
+        {
+            const int vh = m_value->heightForWidth(w);
+            m_value->setGeometry(0, 0, w, vh);
+            m_link->setGeometry(0, vh + kGap / 2, l.width(), l.height());
+        }
+        else
+        {
+            const int vw = w - l.width() - kGap;
+            const int vh = m_value->heightForWidth(vw);
+            const int h = qMax(vh, l.height());
+            m_value->setGeometry(0, (h - vh) / 2, vw, vh);
+            m_link->setGeometry(vw + kGap, (h - l.height()) / 2, l.width(), l.height());
+        }
+    }
+
+private:
+    enum { kGap = 6 };
+    QLabel *m_value = nullptr;
+    QLabel *m_link = nullptr;
+};
+}
+
 /* Is a saved QSplitter state one for @p panes panes, with pane @p mustShow
    wider than nothing? (QSplitter::saveState(): a marker, a version, then the
    sizes.) */
@@ -6627,11 +6710,9 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
                     value->setText(value->text().toHtmlEscaped()
                                    + QStringLiteral(" · <i>%1</i>").arg(tr("one-off")));
                 }
-                valueCell = new QWidget(m_rowsHost);
-                QHBoxLayout *h = new QHBoxLayout(valueCell);
-                h->setContentsMargins(0, 0, 0, 0);
-                value->setParent(valueCell);
-                h->addWidget(value, 1);
+                ValueWithLink *pair = new ValueWithLink(m_rowsHost);
+                pair->setObjectName(QStringLiteral("stValueCell:%1").arg(key));
+                valueCell = pair;
                 QLabel *reuse = new QLabel(QStringLiteral("<a href=\"reuse\">%1</a>").arg(tr("Make reusable")),
                                            valueCell);
                 reuse->setObjectName(QStringLiteral("stReuse:%1").arg(key));
@@ -6646,7 +6727,7 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
                     m_st->makeReusable(oneOffs);    // one undo step, however many
                     reloadLibrary();
                 });
-                h->addWidget(reuse);
+                pair->set(value, reuse);
             }
         }
 
@@ -6745,8 +6826,18 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
         });
 
         m_rows->addWidget(titleCell, row, 0);
-        m_rows->addWidget(valueCell, row, 1);
-        m_rows->addWidget(reach, row, 2);
+        // Nothing to say about its reach (an effect): the value takes that
+        // column too, rather than wrapping in half the row.
+        if (reach->text().isEmpty())
+        {
+            delete reach;
+            m_rows->addWidget(valueCell, row, 1, 1, 2);
+        }
+        else
+        {
+            m_rows->addWidget(valueCell, row, 1);
+            m_rows->addWidget(reach, row, 2);
+        }
         m_rows->addWidget(editBtn, row, 3);
         m_rows->addWidget(more, row, 4);
         m_rowText << QStringLiteral("%1 | %2 | %3").arg(label->text().trimmed(), text, origin);

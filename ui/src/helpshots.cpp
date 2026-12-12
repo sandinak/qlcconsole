@@ -48,6 +48,10 @@
 #include <QTextBrowser>
 #include <QTableWidget>
 #include <QDir>
+#include <QLabel>
+#include <QAbstractButton>
+#include <QAbstractSpinBox>
+#include <QStyle>
 
 #include "programmingmanager.h"
 #include "fixturemanager.h"
@@ -284,7 +288,69 @@ bool HelpShots::save(const QString &name, const Frame &frame)
     return ok;
 }
 
-QImage HelpShots::annotate(const QImage &image, const Frame &frame)
+namespace
+{
+/* The text on show in @a grab, each with where it sits (grab coordinates),
+   for keeping callout numbers off it: a label's own text (one line: just
+   the words; wrapped or rich: the whole label), a button, a field. */
+QList<QPair<QRect, QWidget *>> textOnShow(QWidget *grab)
+{
+    QList<QPair<QRect, QWidget *>> out;
+    if (grab == NULL)
+        return out;
+    for (QWidget *w : grab->findChildren<QWidget *>())
+    {
+        QRect r;
+        if (QLabel *l = qobject_cast<QLabel *>(w))
+        {
+            if (l->text().trimmed().isEmpty())
+                continue;
+            const bool plain = l->textFormat() == Qt::PlainText
+                               || (l->textFormat() == Qt::AutoText && !Qt::mightBeRichText(l->text()));
+            r = l->contentsRect();
+            if (plain && !l->wordWrap())
+                r = l->style()->itemTextRect(l->fontMetrics(), r, int(l->alignment()), l->isEnabled(), l->text());
+        }
+        else if (qobject_cast<QAbstractButton *>(w) != NULL || qobject_cast<QComboBox *>(w) != NULL
+                 || qobject_cast<QLineEdit *>(w) != NULL || qobject_cast<QAbstractSpinBox *>(w) != NULL)
+        {
+            // A spin box's own line edit is its text too: the box covers it.
+            if (qobject_cast<QAbstractSpinBox *>(w->parentWidget()) != NULL
+                || qobject_cast<QComboBox *>(w->parentWidget()) != NULL)
+                continue;
+            r = w->rect();
+        }
+        else
+        {
+            continue;
+        }
+        const QRect seen = seenRect(w, grab);
+        if (seen.isEmpty())
+            continue;
+        r = QRect(w->mapTo(grab, r.topLeft()), r.size()).intersected(seen);
+        if (!r.isEmpty())
+            out << qMakePair(r, w);
+    }
+    return out;
+}
+
+QString textOf(QWidget *w)
+{
+    if (QLabel *l = qobject_cast<QLabel *>(w))
+        return l->text();
+    if (QAbstractButton *b = qobject_cast<QAbstractButton *>(w))
+        return b->text();
+    if (QComboBox *c = qobject_cast<QComboBox *>(w))
+        return c->currentText();
+    if (QLineEdit *e = qobject_cast<QLineEdit *>(w))
+        return e->text();
+    if (QAbstractSpinBox *b = qobject_cast<QAbstractSpinBox *>(w))
+        return b->text();
+    return QString();
+}
+}
+
+QImage HelpShots::annotate(const QImage &image, const Frame &frame, QStringList *covers)
 {
     const qreal dpr = image.devicePixelRatio();
     const QMargins pad = frame.pad;
@@ -310,6 +376,8 @@ QImage HelpShots::annotate(const QImage &image, const Frame &frame)
     f.setPixelSize(qRound(14 * scale));
     p.setFont(f);
 
+    const QList<QPair<QRect, QWidget *>> text = textOnShow(frame.grab.data());
+    QList<QRect> taken;
     for (const Callout &c : frame.callouts)
     {
         QRect r = c.rect;
@@ -324,25 +392,72 @@ QImage HelpShots::annotate(const QImage &image, const Frame &frame)
         p.setPen(QPen(kCallout, 2.5 * scale));
         p.drawRoundedRect(QRectF(r), 5, 5);
 
-        // Where the number goes: on a big control, its top-left corner; on a
-        // short one, outside it so it hides none of its text: to its left, or
-        // where the shot asks (above, right); at its corner when there's no
-        // room to its left.
-        QRect b(0, 0, badge, badge);
-        if (c.place == Above)
-            b.moveCenter(QPoint(r.center().x(), r.top() - badge / 2 - 2));
-        else if (c.place == Left)
-            b.moveCenter(QPoint(r.left() - badge / 2 - 3, r.center().y()));
+        /* Where the number goes: on a big control, its top-left corner; on a
+           short one, outside it so it hides none of its text: to its left, or
+           where the shot asks (above, right); at its corner when there's no
+           room to its left. Wherever that is, it never sits on other text on
+           show (a form's label beside the control: lesson 1.4's "Next cue
+           plays on"), nor on another number: the next free place round the
+           control is taken, and with none free @a covers says so. */
+        auto placed = [&](Place at) {
+            QRect b(0, 0, badge, badge);
+            if (at == Above)
+                b.moveCenter(QPoint(r.center().x(), r.top() - badge / 2 - 2));
+            else if (at == Left)
+                b.moveCenter(QPoint(r.left() - badge / 2 - 3, r.center().y()));
+            else if (at == Right)
+                b.moveCenter(QPoint(r.right() + badge / 2 + 3, r.center().y()));
+            else
+                b.moveCenter(r.topLeft());
+            b.moveLeft(qBound(bounds.left() + 1, b.left(), bounds.right() - badge - 1));
+            b.moveTop(qBound(bounds.top() + 1, b.top(), bounds.bottom() - badge - 1));
+            return b;
+        };
+        Place first;
+        if (c.place == Above || c.place == Left)
+            first = c.place;
         else if (r.height() >= 3 * badge || c.place == Corner)
-            b.moveCenter(r.topLeft());
+            first = Corner;
         else if (c.place == Right)
-            b.moveCenter(QPoint(r.right() + badge / 2 + 3, r.center().y()));
+            first = Right;
         else if (r.left() - badge - 3 >= bounds.left())
-            b.moveCenter(QPoint(r.left() - badge / 2 - 3, r.center().y()));
+            first = Left;
         else
-            b.moveCenter(r.topLeft());
-        b.moveLeft(qBound(bounds.left() + 1, b.left(), bounds.right() - badge - 1));
-        b.moveTop(qBound(bounds.top() + 1, b.top(), bounds.bottom() - badge - 1));
+            first = Corner;
+        QWidget *target = c.widget.data();
+        auto clash = [&](const QRect &b) -> QString {
+            for (const QRect &o : taken)
+                if (o.intersects(b))
+                    return QStringLiteral("another callout's number");
+            for (const QPair<QRect, QWidget *> &t : text)
+            {
+                if (target != NULL && (t.second == target || target->isAncestorOf(t.second)
+                                       || t.second->isAncestorOf(target)))
+                    continue;
+                if (t.first.translated(pad.left(), pad.top()).intersects(b))
+                    return QStringLiteral("\"%1\"").arg(textOf(t.second).left(40));
+            }
+            return QString();
+        };
+        QRect b = placed(first);
+        const QString firstClash = clash(b);
+        if (!firstClash.isEmpty())
+        {
+            bool found = false;
+            for (Place at : { Right, Above, Left, Corner })
+            {
+                const QRect alt = placed(at);
+                if (at != first && clash(alt).isEmpty())
+                {
+                    b = alt;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found && covers != NULL)
+                *covers << QStringLiteral("callout %1's number covers %2").arg(c.number).arg(firstClash);
+        }
+        taken << b;
 
         p.setPen(QPen(Qt::white, 1.5));
         p.setBrush(kCallout);
