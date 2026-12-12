@@ -636,7 +636,15 @@ void RunTabStable_Test::foldedMessageKeepsItsButtons()
                 if (f->property("message").toString() == QLatin1String("crResume"))
                     item = f;
             if (item == nullptr)
+            {
+                QStringList held;
+                for (QFrame *f : panel->findChildren<QFrame *>(QStringLiteral("crMoreItem")))
+                    held << f->property("message").toString();
+                qWarning("%s: the crash offer is not in the panel (it holds: %s; folded: %s)", qPrintable(at),
+                         qPrintable(held.join(QStringLiteral(", "))),
+                         qPrintable(more->property("folded").toStringList().join(QStringLiteral(", "))));
                 return false;
+            }
             QScrollArea *scroll = panel->findChild<QScrollArea *>(QStringLiteral("crMoreScroll"));
             if (scroll != nullptr)
                 scroll->ensureWidgetVisible(item);
@@ -688,7 +696,29 @@ void RunTabStable_Test::foldedMessageKeepsItsButtons()
         settle(m_app);
         QVERIFY(!panel->isVisible());
 
-        if (crashFolded)
+        /* GO played the next cue, which changes what the row holds (a
+           message can go, and the crash offer then fits): back to the
+           first cue as at the start (a fresh first GO, which the held
+           second GO needs), every message on, and the offer's fold read
+           again. */
+        for (const Message &m : all)
+            m.hide();
+        doc->masterTimer()->stopAllFunctions();
+        settle(m_app, 50);
+        m_now += 100000;
+        m_firstGo = m_now;
+        rt->go();
+        QTRY_VERIFY_WITH_TIMEOUT(list->isRunning() && list->currentStepIndex() == 0, 3000);
+        settle(m_app, 100);
+        m_app->hideViewNotice();
+        for (const Message &m : all)
+            m.show();
+        settle(m_app);
+        const bool crashFoldedNow = more->property("folded").toStringList().contains(QStringLiteral("crResume"));
+        if (size.width() == 1024)
+            QVERIFY2(crashFoldedNow, qPrintable(QStringLiteral("after GO, the crash offer is not folded at 1024x640: %1")
+                                                    .arg(more->property("folded").toStringList().join(QStringLiteral(", ")))));
+        if (crashFoldedNow)
         {
             // Load as Standby there: the row's own button, so the same slot runs (CueResume::accept(), refresh()).
             panel = open();
