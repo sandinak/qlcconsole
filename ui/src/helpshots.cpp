@@ -540,8 +540,8 @@ QImage HelpShots::annotate(const QImage &image, const Frame &frame, QStringList 
         taken << b;
 
         // A number set away from its control: a line from it to the box.
-        const QRect near = r.adjusted(-badge, -badge, badge, badge);
-        if (!near.contains(b.center()))
+        const QRect closeBy = r.adjusted(-badge, -badge, badge, badge);
+        if (!closeBy.contains(b.center()))
         {
             const QPoint from = b.center();
             const QPoint to(qBound(r.left(), from.x(), r.right()), qBound(r.top(), from.y(), r.bottom()));
