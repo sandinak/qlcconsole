@@ -43,6 +43,7 @@
 #include "efx.h"
 #include "mastertimer.h"
 #include "doc.h"
+#include "operatelock.h"
 
 ShowTimelineEditor::ShowTimelineEditor(QWidget *parent, Show *show, Doc *doc)
     : QWidget(parent)
@@ -129,7 +130,7 @@ ShowTimelineEditor::ShowTimelineEditor(QWidget *parent, Show *show, Doc *doc)
     // An audio item's Song Tempo... (Q400)
     connect(m_showview, &MultiTrackView::songTempoRequested, this, [this](AudioItem *item)
     {
-        if (m_show == NULL || m_doc->isShowLocked())
+        if (m_show == NULL || refuseWhileLocked())
             return;
         const int bpb = m_show->timeDivisionType() == Show::BPM_3_4 ? 3
                       : m_show->timeDivisionType() == Show::BPM_2_4 ? 2 : 4;
@@ -384,7 +385,7 @@ ShowFunction *ShowTimelineEditor::addFunctionToTrack(Function *f, Track *track,
 void ShowTimelineEditor::slotFunctionDropped(quint32 funcID, quint32 startTime,
                                              Track *track)
 {
-    if (m_show == NULL || m_doc->isShowLocked())
+    if (m_show == NULL || refuseWhileLocked())
         return;
     stopForStructuralEdit();
 
@@ -428,6 +429,14 @@ void ShowTimelineEditor::slotFunctionDropped(quint32 funcID, quint32 startTime,
     m_showview->updateViewSize();
 }
 
+bool ShowTimelineEditor::refuseWhileLocked()
+{
+    if (m_doc->isShowLocked() == false)
+        return false;
+    setStatus(OperateLock::refusedText());
+    return true;
+}
+
 void ShowTimelineEditor::setStatus(const QString &text)
 {
     m_statusLabel->setText(text);
@@ -458,11 +467,8 @@ void ShowTimelineEditor::slotFilesDropped(const QStringList &paths, quint32 star
         setStatus(tr("Can't add files: no show is open."));
         return;
     }
-    if (m_doc->isShowLocked())
-    {
-        setStatus(tr("Can't add files: the show is locked."));
+    if (refuseWhileLocked())
         return;
-    }
     if (track != NULL && track->isLocked())
     {
         setStatus(tr("Can't add files: track \"%1\" is locked.").arg(track->name()));
@@ -510,7 +516,7 @@ void ShowTimelineEditor::slotFilesDropped(const QStringList &paths, quint32 star
 
 void ShowTimelineEditor::slotAddAtRequested(quint32 startTime, Track *track)
 {
-    if (m_show == NULL || m_doc->isShowLocked())
+    if (m_show == NULL || refuseWhileLocked())
         return;
 
     FunctionSelection fs(this, m_doc);
@@ -532,7 +538,7 @@ void ShowTimelineEditor::slotAddAtRequested(quint32 startTime, Track *track)
 
 void ShowTimelineEditor::slotNewTrackRequested()
 {
-    if (m_show == NULL || m_doc->isShowLocked())
+    if (m_show == NULL || refuseWhileLocked())
         return;
     stopForStructuralEdit();
 
@@ -549,7 +555,7 @@ void ShowTimelineEditor::slotNewTrackRequested()
 
 void ShowTimelineEditor::slotDeleteSelected()
 {
-    if (m_show == NULL || m_doc->isShowLocked())
+    if (m_show == NULL || refuseWhileLocked())
         return;
     stopForStructuralEdit();
 
@@ -598,7 +604,7 @@ void ShowTimelineEditor::slotShowItemMoved(ShowItem *item, quint32 time, bool mo
 
 void ShowTimelineEditor::slotTrackDelete(Track *track)
 {
-    if (track == NULL || m_show == NULL || m_doc->isShowLocked())
+    if (track == NULL || m_show == NULL || refuseWhileLocked())
         return;
     stopForStructuralEdit();
 

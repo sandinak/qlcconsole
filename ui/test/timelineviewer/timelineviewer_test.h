@@ -78,6 +78,10 @@ private slots:
     /** An outside hold() keeps the fallback decode off (review 060a, 5) */
     void anOutsideHoldNeverFallsBackToDecoding();
     void thePictureMovesWhileTheShowPlays();
+    /** An output that hands out its one picture again and again (stalled
+     *  on its first frame while the playhead runs on) counts as stale: the
+     *  viewer decodes the time itself, and the stuck picture stays off */
+    void aStuckOutputFallsBack();
     /** Rehearse (Q445): the clip plays inline in the viewer and never
      *  opens on the audience screen; after it, Play opens it as before */
     void rehearseKeepsVideoOffTheAudienceScreen();
@@ -95,6 +99,25 @@ private slots:
     void theModePickerOnTheTrack();
     /** Going to Operate with a video track in Build says so, naming it */
     void operateWarnsOfAVideoTrackInBuild();
+    /** Operate locks the Timeline (bench R2, 6432): a clip dragged, a
+     *  marker dragged or double-clicked and the marker lane's right-click,
+     *  each by mouse events at the main window's own coordinates, leave the
+     *  show as it was and the footer says why, once per attempt; the
+     *  pointer is the forbidden one over them. Back in Design the same
+     *  drag moves the clip and the marker. */
+    void operateLockSaysWhy();
+    /** Bench R2.1 (6432): a video added as the app adds one (what Edit ▸ New
+     *  video does with the file its window gives: its length unknown till it loads) and played
+     *  with the transport's Play: the clip's own player plays and the
+     *  viewer's picture goes on through the clip's colours */
+    void aNewVideoPlaysThroughTheAppsPath();
+    /** Bench R2.4 (6432): a marker double-clicked at the window's own
+     *  coordinates opens its name box, and the box is on the screen, not
+     *  painted over by the marker lane */
+    void aMarkerDoubleClickShowsItsNameBox();
+    /** Bench R2.10 (6432): New Show makes the new show the one on the
+     *  timeline at once, also when it sorts just before the one shown */
+    void newShowIsTheOneOnTheTimeline();
     /** A video clip on the track shows thumbnails along it (the test
      *  clip's red, green, blue), built off the GUI thread and kept */
     void aVideoClipShowsAFilmstrip();

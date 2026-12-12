@@ -201,6 +201,7 @@ private:
     bool m_fallback = false;
     QTimer *m_staleTimer = nullptr;
     QElapsedTimer m_followShown;    //!< since the last followed picture reached the screen
+    qint64 m_followLastPos = -1;    //!< the time of the last followed picture shown
     std::shared_ptr<FollowGate> m_gate;
     QTimer *m_creepGuard = nullptr;
     QTimer *m_seekGuard = nullptr;

@@ -25,6 +25,7 @@
 #include <QStatusBar>
 #include <QTranslator>
 #include <QContextMenuEvent>
+#include "operatelock.h"
 #include <QMenu>
 #include <QActionGroup>
 #include <QActionEvent>
@@ -3194,7 +3195,7 @@ void App::initActions()
     /* Control actions */
     m_modeToggleAction = new QAction(QIcon(":/operate.png"), tr("&Operate"), this);
     m_modeToggleAction->setToolTip(tr("Switch to operate mode"));
-    m_modeToggleAction->setShortcut(QKeySequence("CTRL+F12"));
+    m_modeToggleAction->setShortcut(OperateLock::modeShortcut());
     connect(m_modeToggleAction, SIGNAL(triggered(bool)), this, SLOT(slotModeToggle()));
 
     m_controlMonitorAction = new QAction(QIcon(":/grid.png"), tr("&Lighting Studio"), this);
