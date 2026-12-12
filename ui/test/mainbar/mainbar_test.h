@@ -37,6 +37,10 @@ private slots:
     /** Each tab with tools of its own lends them to the one top bar while it
      *  is on show, all of them, and gets them back after */
     void everyTabsToolsAreInTheTopBar();
+    /** The Shows tab's transport, fitted again in the top bar at any width
+     *  (a wide window holds it whole, words and all), keeps its words beside
+     *  the icons there, and has them under the icons again at home */
+    void theShowsToolsKeepTheirWordsBesideInTheTopBar();
     /** A tab moved to a window of its own keeps its tools at its own top */
     void aDetachedTabKeepsItsTools();
     /** Stop all / Blackout / Blind / Design|Operate, in the top bar and in
