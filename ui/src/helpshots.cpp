@@ -445,6 +445,7 @@ QImage HelpShots::annotate(const QImage &image, const Frame &frame, QStringList 
         else
             first = AtCorner;
         QWidget *target = c.widget.data();
+        const bool tall = r.height() >= 3 * badge;
         auto clash = [&](const QRect &b) -> QString {
             for (const QRect &o : taken)
                 if (o.intersects(b))
@@ -453,11 +454,13 @@ QImage HelpShots::annotate(const QImage &image, const Frame &frame, QStringList 
             {
                 // The control's own words (a callout round a row of
                 // buttons holds them) are what it marks, not in the way.
+                /* Only a big control's, whose number sits at its corner: a
+                   short one's number goes beside it, never on its words. */
                 const QRect at = t.first.translated(pad.left(), pad.top());
-                if (r.contains(at))
+                if (tall && r.contains(at))
                     continue;
-                if (target != NULL && (t.second == target || target->isAncestorOf(t.second)
-                                       || t.second->isAncestorOf(target)))
+                if (tall && target != NULL && (t.second == target || target->isAncestorOf(t.second)
+                                               || t.second->isAncestorOf(target)))
                     continue;
                 if (at.intersects(b))
                     return QStringLiteral("\"%1\"").arg(textOf(t.second).left(40));
