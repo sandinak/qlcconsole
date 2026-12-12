@@ -697,8 +697,20 @@ void RunTabStable_Test::foldedMessageKeepsItsButtons()
         QVERIFY(!panel->isVisible());
 
         /* GO played the next cue, which changes what the row holds (a
-           message can go, and the crash offer then fits): every message
-           back on, and the offer's fold read again. */
+           message can go, and the crash offer then fits): back to the
+           first cue as at the start (a fresh first GO, which the held
+           second GO needs), every message on, and the offer's fold read
+           again. */
+        for (const Message &m : all)
+            m.hide();
+        doc->masterTimer()->stopAllFunctions();
+        settle(m_app, 50);
+        m_now += 100000;
+        m_firstGo = m_now;
+        rt->go();
+        QTRY_VERIFY_WITH_TIMEOUT(list->isRunning() && list->currentStepIndex() == 0, 3000);
+        settle(m_app, 100);
+        m_app->hideViewNotice();
         for (const Message &m : all)
             m.show();
         settle(m_app);
