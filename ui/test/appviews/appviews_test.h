@@ -368,6 +368,11 @@ private slots:
      *  window: it duplicates the cue (Dump DMX's Ctrl+D made it ambiguous,
      *  and neither fired). Nothing selected: Dump DMX has the key. */
     void ctrlDOnTheShowTreeDuplicates();
+    /** Bench 060b R2.1: on the Shows page Cmd/Ctrl+D (New video), E (New
+     *  sequence), A (New audio) and N (Add a track, not File ▸ New) act; a
+     *  text field there keeps Cmd/Ctrl+A for Select All, and the Show Tree
+     *  keeps its Cmd/Ctrl+D. */
+    void theShowsPagesAddKeysActThereOnly();
     /** WF1-A: Cmd/Ctrl+D in Build's Palettes, Effects and Scenes lists
      *  duplicates the selection; Cmd/Ctrl+C then V in Effects copies the
      *  effect (it copied the outline's scene). */
@@ -404,6 +409,13 @@ private slots:
     void pmjGoLampLitWhenReady();
     void aSecondPmjBoardIsNamedNotIgnoredInSilence();
     void aRefusedSurfacePressSaysSoOnTheFooter();
+    /** Bench 060b R10.4-6: a Sub GO hit's lines ("Sub GO: hit Stab", "… off",
+     *  "Sub GO: let go") on the footer, from a board key, ⌥⌘↩ and the Run
+     *  tab, once per press. */
+    void aSubGoHitSaysSoOnTheFooter();
+    /** Bench 060b R1.9: the desk's STOP and a board's emergency-stop key
+     *  say "ALL OFF" on the footer; a board key's job says what it did. */
+    void anEmergencyStopSaysSoOnTheFooter();
     /** Q313: the Grand Master follows its fader at once, nothing waits. */
     void theGrandMasterFollowsItsFaderAtOnce();
 

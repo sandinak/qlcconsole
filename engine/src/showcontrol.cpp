@@ -760,7 +760,11 @@ bool ShowControl::execute(const Request &request)
                             QString line;
                             const bool fired = subGoHitOutcome(ch, parent, route, &line);
                             if (fired)
+                            {
                                 markTaken(list, SubGo);
+                                // Queued: the Control Map no longer listens, so said here for every route.
+                                emit subGoSaid(line);
+                            }
                             emit commandHandled(line, fired);
                             emit commandFrom(source, universe, line, fired);
                         }, Qt::QueuedConnection);
@@ -769,6 +773,8 @@ bool ShowControl::execute(const Request &request)
                     QString line;
                     const bool fired = subGoHitOutcome(chaser, parent, route, &line);
                     what = line;
+                    if (fired && route != RouteControlMap)
+                        emit subGoSaid(line);
                     return finish(fired, QString());
                 }
                 return finish(false, tr("cue %1 has no sub-cues on Sub GO").arg(parent));
@@ -937,6 +943,9 @@ bool ShowControl::subGoRelease(Route route)
     if (f == nullptr || !f->isRunning())
         return false;
     f->stop(FunctionParent::master());
+    // A board key's release is said by the Control Map (ControlMap::fired).
+    if (route != RouteControlMap)
+        emit subGoSaid(tr("Sub GO: let go"));
     return true;
 }
 

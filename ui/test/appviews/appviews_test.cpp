@@ -85,6 +85,9 @@
 #include "fixturegroup.h"
 #include "qlcpalette.h"
 #include "scene.h"
+#include "show.h"
+#include "track.h"
+#include "../../../engine/test/common/stdprelude.h"
 
 #define private public
 #include "qlcfixturedefcache.h"
@@ -129,6 +132,7 @@
 #include "timecodesource.h"
 #include "pmjoverlay.h"
 #include "controlmap.h"
+#include "deskrecord.h"
 #include "qlcinputprofile.h"
 #undef protected
 #undef private
@@ -3381,6 +3385,155 @@ void AppViews_Test::aRefusedSurfacePressSaysSoOnTheFooter()
              qPrintable(m_app->statusBar()->currentMessage()));
     QVERIFY(m_app->statusBar()->currentMessage().contains("armed"));
     cm->handleInput(0, 20, 0);
+}
+
+/* Bench 060b R10.4-R10.6: a Sub GO that fires a hit says so on the main
+   window's footer, from a board key, the Run tab's button and ⌥⌘↩ alike:
+   "Sub GO: hit …", "… off" and (a held Flash let go) "Sub GO: let go", once
+   per press. They went out only to the Control Surfaces window. */
+void AppViews_Test::aSubGoHitSaysSoOnTheFooter()
+{
+    Doc *doc = m_app->doc();
+    QList<quint32> fixtures, functions;
+    auto restore = qScopeGuard([this, doc]() {
+        for (Function *f : doc->functions())
+            f->stop(FunctionParent::master());
+        doc->setMode(Doc::Design);
+        m_app->clearDocument();
+    });
+    m_app->clearDocument();
+    QVERIFY(litScene(doc, 300, 200, &fixtures, &functions) != nullptr);
+    FixtureGroup *g = new FixtureGroup(doc);
+    g->setName(QStringLiteral("All"));
+    QVERIFY(doc->addFixtureGroup(g));
+    g->assignFixture(fixtures.first());
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer, doc);
+    full->setName(QStringLiteral("Full"));
+    full->setValue(255);
+    QVERIFY(doc->addPalette(full));
+    ShowTreeController *st = doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction(QStringLiteral("Show")), QStringLiteral("Act 1"));
+    ShowTree::Target t;
+    t.groups << g->id();
+    const quint32 cue = st->addCue(listId, -1, QStringLiteral("Cue 1"));
+    st->setLayerLook(cue, st->addLayer(cue, t), st->lookForPalette(full->id()));
+    const quint32 hit = st->addHit(ShowTree::HitScope::Cue, cue, QStringLiteral("Stab"));
+    st->setLayerLook(hit, st->addLayer(hit, t), st->lookForPalette(full->id()));
+    Function *look = doc->function(st->lookFunction(hit));
+    QVERIFY(look != nullptr);
+
+    ControlMap *cm = doc->controlMap();
+    ShowControl *sc = doc->showControl();
+    cm->setBinding({ 0, 40, ControlMap::cueList(listId), ControlMap::Toggle });
+    cm->setBinding({ 0, 41, ControlMap::job(ControlMap::SubGoTarget), ControlMap::Toggle });
+    doc->setMode(Doc::Operate);
+    cm->handleInput(0, 40, 127);
+    cm->handleInput(0, 40, 0);
+    QTRY_COMPARE_WITH_TIMEOUT(st->runningCue(listId), cue, 5000);
+
+    QStatusBar *footer = m_app->statusBar();
+    QSignalSpy lines(footer, &QStatusBar::messageChanged);
+    auto said = [&lines]() {
+        QStringList out;
+        for (const QList<QVariant> &l : lines)
+            if (!l.at(0).toString().isEmpty())
+                out << l.at(0).toString();
+        return out;
+    };
+
+    // A board key: on, then off.
+    footer->clearMessage();
+    lines.clear();
+    cm->handleInput(0, 41, 127);
+    cm->handleInput(0, 41, 0);
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
+    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab");
+    QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
+    footer->clearMessage();
+    lines.clear();
+    cm->handleInput(0, 41, 127);
+    cm->handleInput(0, 41, 0);
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab off"));
+    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab off");
+    QTRY_VERIFY_WITH_TIMEOUT(!look->isRunning(), 5000);
+
+    // ⌥⌘↩ (the Main Cue List's Sub GO, RouteKey): a Toggle.
+    sc->setMainCueList(st->cueList(listId)->chaser);
+    footer->clearMessage();
+    lines.clear();
+    const ShowControl::Request key = { ShowControl::SubGo, QString(), QString() };
+    QVERIFY(sc->run(key, ShowControl::RouteKey));       // what the action runs
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
+    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab");
+    QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
+    QVERIFY(sc->run(key, ShowControl::RouteKey));
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab off"));
+    QTRY_VERIFY_WITH_TIMEOUT(!look->isRunning(), 5000);
+
+    // The Run tab's button, the hit a Flash (its trigger held as Momentary):
+    // it plays while held and says when it is let go.
+    cm->setBinding({ 0, 42, ControlMap::hit(hit), ControlMap::Momentary });
+    QVERIFY(sc->hitIsFlash(hit));
+    ShowControl::Request r;
+    r.command = ShowControl::SubGo;
+    r.chaser = st->cueList(listId)->chaser;
+    footer->clearMessage();
+    lines.clear();
+    QVERIFY(sc->run(r, ShowControl::RouteRunTab));
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: hit Stab"));
+    QTRY_VERIFY_WITH_TIMEOUT(look->isRunning(), 5000);
+    QVERIFY(sc->subGoRelease(ShowControl::RouteRunTab));
+    QCOMPARE(footer->currentMessage(), QString("Sub GO: let go"));
+    QCOMPARE(said(), QStringList() << "Sub GO: hit Stab" << "Sub GO: let go");
+}
+
+/* Bench 060b R1.9: an emergency stop always says so on the footer: this
+   computer's desk STOP (the X-Touch's Shift + STOP) and a board key bound
+   to the emergency stop. Both stopped the show in silence. Also a board
+   key's other jobs (here GO on a cue list) say what they did. */
+void AppViews_Test::anEmergencyStopSaysSoOnTheFooter()
+{
+    Doc *doc = m_app->doc();
+    QList<quint32> fixtures, functions;
+    auto restore = qScopeGuard([this, doc]() {
+        for (Function *f : doc->functions())
+            f->stop(FunctionParent::master());
+        doc->setMode(Doc::Design);
+        m_app->clearDocument();
+    });
+    m_app->clearDocument();
+    Scene *s = litScene(doc, 310, 200, &fixtures, &functions);
+    QVERIFY(s != nullptr);
+    doc->setMode(Doc::Operate);
+    QStatusBar *footer = m_app->statusBar();
+
+    // This computer's desk STOP.
+    s->start(doc->masterTimer(), FunctionParent::master());
+    QTRY_VERIFY_WITH_TIMEOUT(s->isRunning(), 5000);
+    footer->clearMessage();
+    doc->deskRecord()->stopPressed(0x1234, 127);
+    QCOMPARE(footer->currentMessage(), QString("ALL OFF"));
+    QTRY_VERIFY_WITH_TIMEOUT(!s->isRunning(), 5000);
+    doc->outputRuleKeeper()->noteGo();     // let go of the stop
+
+    // A board key bound to the emergency stop.
+    ControlMap *cm = doc->controlMap();
+    cm->setBinding({ 0, 43, ControlMap::emergencyStop(), ControlMap::Toggle });
+    s->start(doc->masterTimer(), FunctionParent::master());
+    QTRY_VERIFY_WITH_TIMEOUT(s->isRunning(), 5000);
+    footer->clearMessage();
+    cm->handleInput(0, 43, 127);
+    cm->handleInput(0, 43, 0);
+    QCOMPARE(footer->currentMessage(), QString("ALL OFF"));
+    QTRY_VERIFY_WITH_TIMEOUT(!s->isRunning(), 5000);
+    doc->outputRuleKeeper()->noteGo();
+
+    // A board key's function toggle: what it started.
+    cm->setBinding({ 0, 44, ControlMap::function(s->id()), ControlMap::Toggle });
+    footer->clearMessage();
+    cm->handleInput(0, 44, 127);
+    cm->handleInput(0, 44, 0);
+    QVERIFY2(footer->currentMessage().startsWith("Started "), qPrintable(footer->currentMessage()));
 }
 
 /* Q313: the Grand Master follows its external fader at once, both ways: no
@@ -8283,6 +8436,103 @@ void AppViews_Test::ctrlDOnTheShowTreeDuplicates()
     QCOMPARE(st->cueList(list)->cues.count(), 2);
     QCOMPARE(dump.dumped.count(), 1);
     m_app->clearDocument();
+}
+
+/* Bench 060b R2.1: the Shows page's add keys lived only in menus, so
+   Cmd+D (New video) did nothing unless a menu was open. On the page they
+   act -- Cmd+N there is Add a track, not File ▸ New (both in reach made it
+   ambiguous) -- while the timeline keeps its own Cmd+D (Duplicate), a text
+   field on the page keeps Cmd+A, and the Show Tree keeps Cmd+D. */
+void AppViews_Test::theShowsPagesAddKeysActThereOnly()
+{
+    m_app->clearDocument();
+    Doc *doc = m_app->doc();
+    doc->setMode(Doc::Design);
+    auto restore = qScopeGuard([this]() { m_app->clearDocument(); });
+    Show *show = new Show(doc);
+    show->setName(QStringLiteral("Timeline"));
+    QVERIFY(doc->addFunction(show));
+    Track *track = new Track();
+    track->setName(QStringLiteral("Lights"));
+    show->addTrack(track);
+    ShowTreeController *st = doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction(QStringLiteral("P")), QStringLiteral("Main"));
+    const quint32 cue = st->addCue(list, -1, QStringLiteral("One"));
+
+    // From another tab, so the page's show event lists the new show.
+    QVERIFY(showFront(m_app, QStringLiteral("Show Tree")) != nullptr);
+    QVERIFY(showFront(m_app, QStringLiteral("Shows")) != nullptr);
+    ShowManager *sm = ShowManager::instance();
+    QVERIFY(sm != nullptr);
+    QCOMPARE(m_app->m_tab->currentWidget(), static_cast<QWidget *>(sm));
+    QCoreApplication::processEvents();
+    // The add actions, by their key and their words ("New video", "Add a track…").
+    auto actionOf = [sm](const char *keys) -> QAction * {
+        for (QAction *a : sm->findChildren<QAction *>())
+        {
+            const QString words = a->text().remove('&');
+            if (a->shortcut() == QKeySequence(QString::fromLatin1(keys))
+                && (words.startsWith(QStringLiteral("New ")) || words.startsWith(QStringLiteral("Add a "))))
+                return a;
+        }
+        return nullptr;
+    };
+    QAction *video = actionOf("CTRL+D"), *sequence = actionOf("CTRL+E"), *audio = actionOf("CTRL+A"),
+            *addTrack = actionOf("CTRL+N");
+    QVERIFY(video != nullptr && sequence != nullptr && audio != nullptr && addTrack != nullptr);
+    QVERIFY(video->isEnabled() && sequence->isEnabled() && audio->isEnabled() && addTrack->isEnabled());
+    QSignalSpy videoSpy(video, &QAction::triggered), sequenceSpy(sequence, &QAction::triggered),
+               audioSpy(audio, &QAction::triggered), trackSpy(addTrack, &QAction::triggered),
+               fileNew(m_app->m_fileNewAction, &QAction::triggered);
+    DumpWatch dump(m_app);      // closes the file and function pickers they open
+
+    QGraphicsView *lanes = sm->findChild<MultiTrackView *>();
+    QWidget *functions = sm->findChild<FunctionsTreeWidget *>();
+    QVERIFY(lanes != nullptr && functions != nullptr);
+    // A picker a key opened (closed by DumpWatch) takes the window's
+    // activation with it: the next key goes to the main window again.
+    auto press = [this](QWidget *w, Qt::Key key) {
+        m_app->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(m_app));
+        typeKey(w, key, Qt::ControlModifier);
+    };
+    // Cmd+D on the page (here its Functions list): New video.
+    press(functions, Qt::Key_D);
+    QTRY_COMPARE(videoSpy.count(), 1);
+    // In the timeline itself Cmd+D stays Duplicate (the track here).
+    press(lanes, Qt::Key_D);
+    QTRY_COMPARE(show->tracks().count(), 2);
+    QCOMPARE(videoSpy.count(), 1);
+    press(lanes, Qt::Key_A);
+    QTRY_COMPARE(audioSpy.count(), 1);
+    press(lanes, Qt::Key_N);
+    QTRY_COMPARE(trackSpy.count(), 1);
+    QCOMPARE(fileNew.count(), 0);
+    if (sequence->isEnabled())
+    {
+        press(lanes, Qt::Key_E);
+        QTRY_COMPARE(sequenceSpy.count(), 1);
+    }
+    QCOMPARE(dump.dumped.count(), 0);
+
+    // A text field on the page: Cmd+A selects its text, it adds no audio.
+    QLineEdit *field = new QLineEdit(QStringLiteral("a name"), sm);
+    auto dropField = qScopeGuard([field]() { delete field; });
+    field->show();
+    press(field, Qt::Key_A);
+    QCOMPARE(field->selectedText(), QString("a name"));
+    QCOMPARE(audioSpy.count(), 1);
+
+    // Elsewhere: the Show Tree's Cmd+D still duplicates its cue.
+    QVERIFY(showFront(m_app, QStringLiteral("Show Tree")) != nullptr);
+    ShowTreeView *view = ShowTreeView::instance();
+    QVERIFY(view != nullptr);
+    QTreeWidget *tree = view->findChild<QTreeWidget *>(QStringLiteral("stTree"));
+    QVERIFY(tree != nullptr);
+    QVERIFY(view->selectNode(cue));
+    typeKey(tree, Qt::Key_D, Qt::ControlModifier);
+    QTRY_COMPARE(st->cueList(list)->cues.count(), 2);
+    QCOMPARE(videoSpy.count(), 1);
 }
 
 void AppViews_Test::ctrlDInBuildListsDuplicates()

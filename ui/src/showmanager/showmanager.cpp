@@ -609,6 +609,15 @@ void ShowManager::initActions()
     // the chip is out of sight (a narrow window, timecode follow).
     addAction(m_playAction);
     addAction(m_stopAction);
+    /* The add actions' keys on the page too (bench 060b R2.1: they lived
+       only in menus, so ⌘D did nothing while no menu was open). Only with
+       the focus on the page, so the Show Tree's and the Studio's ⌘D stay
+       theirs; event() claims them before the window's own (File ▸ New's ⌘N). */
+    for (QAction *a : { m_addTrackAction, m_addSequenceAction, m_addAudioAction, m_addVideoAction })
+    {
+        a->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+        addAction(a);
+    }
     // Following timecode the chip is greyed (its Space with it): Space then
     // says why instead of doing nothing silently (updateTransportEnabled()).
     // Zoom the timeline with Logic's keys (no menu item: the count stays).
@@ -3623,6 +3632,37 @@ void ShowManager::slotCycleDragged(quint32 startMs, quint32 endMs)
         applyCycle();
     else
         m_cycleAction->setChecked(true);  // toggled() applies it
+}
+
+QAction *ShowManager::pageKeyAction(const QKeyEvent *ke) const
+{
+    const QKeySequence key(QKeyCombination(ke->modifiers() & ~Qt::KeypadModifier, Qt::Key(ke->key())));
+    for (QAction *a : { m_addTrackAction, m_addSequenceAction, m_addAudioAction, m_addVideoAction })
+        if (a != nullptr && a->isEnabled() && a->shortcut() == key)
+            return a;
+    return nullptr;
+}
+
+bool ShowManager::event(QEvent *ev)
+{
+    /* A page key comes here only when nothing on the page took it first: a
+       name being typed keeps ⌘A for Select All, the sidebar's list keeps
+       it for its own. Claimed on the override, so the window's action on
+       the same key (File ▸ New's ⌘N) is not asked: two actions in reach on
+       one key are ambiguous to Qt, and then neither runs. The press that
+       follows then triggers it. */
+    if (ev->type() == QEvent::ShortcutOverride || ev->type() == QEvent::KeyPress)
+    {
+        QKeyEvent *ke = static_cast<QKeyEvent *>(ev);
+        if (QAction *a = pageKeyAction(ke))
+        {
+            ke->accept();
+            if (ev->type() == QEvent::KeyPress)
+                a->trigger();
+            return true;
+        }
+    }
+    return QWidget::event(ev);
 }
 
 bool ShowManager::eventFilter(QObject *obj, QEvent *ev)
