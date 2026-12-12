@@ -372,8 +372,11 @@ QImage HelpShots::annotate(const QImage &image, const Frame &frame, QStringList 
 
     // Bigger marks on a bigger picture: the help shrinks a whole window to
     // fit its page, and the numbers must still read there.
-    const QRect bounds(QPoint(0, 0), out.size() / dpr);
-    const qreal scale = qBound(1.0, bounds.width() / 900.0, 1.6);
+    const QRect page(QPoint(0, 0), out.size() / dpr);
+    const qreal scale = qBound(1.0, page.width() / 900.0, 1.6);
+    // The numbers stay in what is kept: a cropped picture's crop.
+    const QRect bounds = frame.crop.isEmpty() ? page
+                                              : frame.crop.translated(pad.left(), pad.top()).intersected(page);
     const int badge = qRound(22 * scale);
     QFont f = QApplication::font();
     f.setBold(true);
@@ -512,7 +515,7 @@ QImage HelpShots::annotate(const QImage &image, const Frame &frame, QStringList 
                         consider(QPoint(o.right(), y));
                     }
                 };
-                for (int k = 0; k < 3 && bestD < 0; ++k)
+                for (int k = 0; k < 6 && bestD < 0; ++k)
                 {
                     const int out = badge / 2 + 3 + k * badge;
                     ring(r.adjusted(-out, -out, out, out));
@@ -535,6 +538,16 @@ QImage HelpShots::annotate(const QImage &image, const Frame &frame, QStringList 
             }
         }
         taken << b;
+
+        // A number set away from its control: a line from it to the box.
+        const QRect near = r.adjusted(-badge, -badge, badge, badge);
+        if (!near.contains(b.center()))
+        {
+            const QPoint from = b.center();
+            const QPoint to(qBound(r.left(), from.x(), r.right()), qBound(r.top(), from.y(), r.bottom()));
+            p.setPen(QPen(kCallout, 2 * scale));
+            p.drawLine(from, to);
+        }
 
         p.setPen(QPen(Qt::white, 1.5));
         p.setBrush(kCallout);
