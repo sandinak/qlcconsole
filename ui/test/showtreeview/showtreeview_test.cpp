@@ -18,6 +18,7 @@
 */
 
 #include <QScrollArea>
+#include <QGridLayout>
 #include "../common/fixtureeditor.h"
 #include <QPainter>
 #include <QDir>
@@ -13970,20 +13971,31 @@ void ShowTreeView_Test::effectRowLiveShots()
                         const int room = sa->viewport()->width();
                         diag += QString("\n%1 viewport=%2 content min=%3 w=%4").arg(sa->objectName()).arg(room)
                                     .arg(sa->widget()->minimumSizeHint().width()).arg(sa->widget()->width());
-                        for (QWidget *w : sa->widget()->findChildren<QWidget *>())
-                        {
-                            if (!w->isVisible())
-                                continue;
-                            const int right = w->mapTo(sa->widget(), QPoint(w->width(), 0)).x();
-                            if (right > room || w->minimumSizeHint().width() > room / 2)
-                                diag += QString("\n%1 \"%2\" in %3 \"%4\" x=%5 right=%6 min=%7 hint=%8 w=%9")
-                                            .arg(w->metaObject()->className(), w->objectName(),
-                                                 w->parentWidget()->metaObject()->className(),
-                                                 w->parentWidget()->objectName())
-                                            .arg(w->mapTo(sa->widget(), QPoint(0, 0)).x()).arg(right)
-                                            .arg(w->minimumSizeHint().width()).arg(w->sizeHint().width())
-                                            .arg(w->width());
-                        }
+                        // The grid's columns, and what sets each one's minimum.
+                        if (QGridLayout *g = qobject_cast<QGridLayout *>(sa->widget()->layout()))
+                            for (int c = 0; c < g->columnCount(); ++c)
+                            {
+                                int widest = 0;
+                                QString who;
+                                for (int i = 0; i < g->count(); ++i)
+                                {
+                                    int r, col, rs, cs;
+                                    g->getItemPosition(i, &r, &col, &rs, &cs);
+                                    QWidget *w = g->itemAt(i)->widget();
+                                    if (col != c || w == nullptr || !w->isVisible())
+                                        continue;
+                                    const int m = qMax(w->minimumSizeHint().width(), w->minimumWidth());
+                                    if (m > widest)
+                                    {
+                                        widest = m;
+                                        QLabel *l = qobject_cast<QLabel *>(w);
+                                        who = QString("%1 \"%2\" span %3 %4").arg(w->metaObject()->className(),
+                                                  w->objectName()).arg(cs).arg(l ? l->text().left(40) : QString());
+                                    }
+                                }
+                                diag += QString("\ncol %1 w=%2 widest min=%3 %4").arg(c)
+                                            .arg(g->cellRect(0, c).width()).arg(widest).arg(who);
+                            }
                     }
                     QVERIFY2(!sa->horizontalScrollBar()->isVisible(),
                              qPrintable(QString("%1 at %2 scrolls sideways%3").arg(shot.second).arg(sz.width()).arg(diag)));
