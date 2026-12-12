@@ -381,32 +381,85 @@ void CueRunner::fitMessages()
     m_fittingMessages = false;
 }
 
-void CueRunner::fillMoreMenu(QMenu *menu)
+void CueRunner::showMorePanel()
 {
-    menu->clear();
     if (m_messages == nullptr)
         return;
+    if (!m_morePanel.isNull())
+        m_morePanel->close();
+    QFrame *panel = new QFrame(this, Qt::Popup);
+    panel->setObjectName(QStringLiteral("crMessagesMorePanel"));
+    panel->setAttribute(Qt::WA_DeleteOnClose);
+    panel->setFrameShape(QFrame::StyledPanel);
+    m_morePanel = panel;
+    // As wide as the row lets it, never wider than the window.
+    const int width = qMax(320, qMin(m_messages->width(), 640));
+    QVBoxLayout *v = new QVBoxLayout(panel);
+    v->setContentsMargins(10, 8, 10, 8);
+    v->setSpacing(8);
     for (QWidget *w : m_messages->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
     {
         if (!w->property("folded").toBool())
             continue;
-        if (!menu->isEmpty())
-            menu->addSeparator();
-        QAction *say = menu->addAction(messageText(w));
-        say->setEnabled(false);
-        // Its buttons, as on the row: a folded crash offer still loads.
-        for (QAbstractButton *b : w->findChildren<QAbstractButton *>())
+        QFrame *item = new QFrame(panel);
+        item->setObjectName(QStringLiteral("crMoreItem"));
+        item->setProperty("message", w->objectName());
+        item->setStyleSheet(QStringLiteral("QFrame#crMoreItem { border: 2px solid #d08a1c; border-radius: 6px; }"));
+        QVBoxLayout *iv = new QVBoxLayout(item);
+        iv->setContentsMargins(10, 6, 10, 6);
+        const QString text = messageText(w);
+        if (!text.isEmpty())
         {
-            if (b->isHidden())
-                continue;
-            const QString name = b->text() == QStringLiteral("×") ? tr("Dismiss") : b->text();
-            QPointer<QAbstractButton> guard(b);
-            connect(menu->addAction(name), &QAction::triggered, b, [guard]() {
-                if (!guard.isNull())
-                    guard->click();
-            });
+            QLabel *say = new QLabel(text, item);
+            say->setObjectName(QStringLiteral("crMoreText"));
+            say->setFont(m_messagesMore->font());
+            say->setWordWrap(true);
+            say->setToolTip(w->toolTip());
+            iv->addWidget(say);
         }
+        // Its buttons, as on the row, each clicking the row's own.
+        QList<QAbstractButton *> buttons;
+        if (QAbstractButton *self = qobject_cast<QAbstractButton *>(w))
+            buttons << self;
+        for (QAbstractButton *b : w->findChildren<QAbstractButton *>())
+            if (!b->isHidden())
+                buttons << b;
+        if (!buttons.isEmpty())
+        {
+            QHBoxLayout *bh = new QHBoxLayout();
+            bh->addStretch(1);
+            for (QAbstractButton *b : std::as_const(buttons))
+            {
+                const QString name = b->text() == QStringLiteral("×") ? tr("Dismiss") : b->text();
+                QPushButton *mirror = new QPushButton(name, item);
+                mirror->setObjectName(b->objectName().isEmpty() ? QStringLiteral("crMoreButton")
+                                                                : b->objectName() + QStringLiteral("More"));
+                mirror->setFont(b->font());
+                mirror->setToolTip(b->toolTip());
+                mirror->setFocusPolicy(Qt::NoFocus);
+                QPointer<QAbstractButton> guard(b);
+                QPointer<QFrame> panelGuard(panel);
+                connect(mirror, &QPushButton::clicked, this, [guard, panelGuard]() {
+                    if (!panelGuard.isNull())
+                        panelGuard->close();
+                    if (!guard.isNull())
+                        guard->click();
+                });
+                bh->addWidget(mirror);
+            }
+            iv->addLayout(bh);
+        }
+        v->addWidget(item);
     }
+    panel->setFixedWidth(width);
+    panel->adjustSize();
+    // Under the button, inside the window; a window of its own, so nothing on the Run tab moves.
+    QPoint at = m_messagesMore->mapToGlobal(QPoint(0, m_messagesMore->height()));
+    const QRect win = window()->geometry();
+    if (at.x() + panel->width() > win.right())
+        at.setX(qMax(win.left(), win.right() - panel->width()));
+    panel->move(at);
+    panel->show();
 }
 
 void CueRunner::letGoProxy(VCButton *proxy)
@@ -1114,18 +1167,12 @@ void CueRunner::buildFullLayout()
     m_messagesMore = new QToolButton(m_messages);
     m_messagesMore->setObjectName(QStringLiteral("crMessagesMore"));
     m_messagesMore->setFont(hf);
-    m_messagesMore->setPopupMode(QToolButton::InstantPopup);
     m_messagesMore->setFocusPolicy(Qt::NoFocus);
     m_messagesMore->setStyleSheet(QStringLiteral("QToolButton#crMessagesMore { color: #d08a1c; "
-                                                 "border: 2px solid #d08a1c; border-radius: 6px; padding: 2px 8px; }"
-                                                 "QToolButton#crMessagesMore::menu-indicator { image: none; }"));
+                                                 "border: 2px solid #d08a1c; border-radius: 6px; padding: 2px 8px; }"));
     m_messagesMore->setText(tr("+%1 More").arg(9));
     m_messagesMore->setFixedWidth(m_messagesMore->sizeHint().width());
-    {
-        QMenu *menu = new QMenu(m_messagesMore);
-        connect(menu, &QMenu::aboutToShow, this, [this, menu]() { fillMoreMenu(menu); });
-        m_messagesMore->setMenu(menu);
-    }
+    connect(m_messagesMore, &QToolButton::clicked, this, &CueRunner::showMorePanel);
     m_messagesMore->hide();
     msg->addWidget(m_messagesMore, 0, Qt::AlignVCenter);
     // Quiet: the row says so, dimly, so it reads as a place, not a gap.

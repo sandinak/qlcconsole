@@ -32,6 +32,8 @@
 #include <QLabel>
 #include <QHash>
 #include <QDir>
+#include <QSignalSpy>
+#include <QPointer>
 #include <QtTest>
 
 #include "../../../engine/test/common/stdprelude.h"
@@ -300,6 +302,34 @@ QList<RunTabStable_Test::Message> RunTabStable_Test::messages()
     return out;
 }
 
+QHash<QString, QWidget *> RunTabStable_Test::runControls()
+{
+    CueRunner *rt = m_app->findChild<CueRunner *>(QStringLiteral("runTab"));
+    GroupMasterStrip *masters = rt->findChild<GroupMasterStrip *>(QStringLiteral("groupMasterStrip"));
+    QHash<QString, QWidget *> c {
+        { QStringLiteral("GO"), rt->m_go },
+        { QStringLiteral("Back"), rt->m_back },
+        { QStringLiteral("Sub GO"), rt->m_subGo },
+        { QStringLiteral("Sub Back"), rt->m_subBack },
+        { QStringLiteral("Pause"), rt->m_pause },
+        { QStringLiteral("Stop"), rt->m_stop },
+        { QStringLiteral("Load"), rt->m_loadBtn },
+        { QStringLiteral("Load cue box"), rt->m_loadCue },
+        { QStringLiteral("cue list"), rt->m_tree },
+        { QStringLiteral("follow box"), rt->m_followBox },
+        { QStringLiteral("Phone GO"), rt->m_phoneGoBtn },
+        { QStringLiteral("LIVE/DESIGN"), rt->m_mode },
+        { QStringLiteral("Spotters"), rt->m_hazardSpotters },
+        { QStringLiteral("Hazard Buttons"), rt->m_hazardSetUp },
+    };
+    for (QSlider *f : masters->findChildren<QSlider *>(QStringLiteral("groupMasterFader")))
+        c.insert(QStringLiteral("group master %1").arg(f->accessibleName()), f);
+    for (QWidget *col : masters->findChildren<QWidget *>())
+        if (col->objectName().startsWith(QStringLiteral("groupMaster")) && col->objectName() != QLatin1String("groupMasterFader"))
+            c.insert(QStringLiteral("group master strip %1").arg(col->objectName()), col);
+    return c;
+}
+
 void RunTabStable_Test::noMessageMovesAControl()
 {
     Doc *doc = m_app->doc();
@@ -330,30 +360,7 @@ void RunTabStable_Test::noMessageMovesAControl()
         QDir().mkpath(dir);
 
     // The controls, by name: where each is on the screen.
-    auto controls = [rt, masters]() {
-        QHash<QString, QWidget *> c {
-            { QStringLiteral("GO"), rt->m_go },
-            { QStringLiteral("Back"), rt->m_back },
-            { QStringLiteral("Sub GO"), rt->m_subGo },
-            { QStringLiteral("Sub Back"), rt->m_subBack },
-            { QStringLiteral("Pause"), rt->m_pause },
-            { QStringLiteral("Stop"), rt->m_stop },
-            { QStringLiteral("Load"), rt->m_loadBtn },
-            { QStringLiteral("Load cue box"), rt->m_loadCue },
-            { QStringLiteral("cue list"), rt->m_tree },
-            { QStringLiteral("follow box"), rt->m_followBox },
-            { QStringLiteral("Phone GO"), rt->m_phoneGoBtn },
-            { QStringLiteral("LIVE/DESIGN"), rt->m_mode },
-            { QStringLiteral("Spotters"), rt->m_hazardSpotters },
-            { QStringLiteral("Hazard Buttons"), rt->m_hazardSetUp },
-        };
-        for (QSlider *f : masters->findChildren<QSlider *>(QStringLiteral("groupMasterFader")))
-            c.insert(QStringLiteral("group master %1").arg(f->accessibleName()), f);
-        for (QWidget *col : masters->findChildren<QWidget *>())
-            if (col->objectName().startsWith(QStringLiteral("groupMaster")) && col->objectName() != QLatin1String("groupMasterFader"))
-                c.insert(QStringLiteral("group master strip %1").arg(col->objectName()), col);
-        return c;
-    };
+    auto controls = [this]() { return runControls(); };
     auto snapshot = [&controls]() {
         QHash<QString, QRect> s;
         const QHash<QString, QWidget *> c = controls();
@@ -507,6 +514,138 @@ void RunTabStable_Test::noMessageMovesAControl()
     doc->masterTimer()->stopAllFunctions();
     settle(m_app, 50);
     QVERIFY2(failures.isEmpty(), qPrintable(failures.join(QLatin1Char('\n'))));
+}
+
+void RunTabStable_Test::foldedMessageKeepsItsButtons()
+{
+    Doc *doc = m_app->doc();
+    CueRunner *rt = m_app->findChild<CueRunner *>(QStringLiteral("runTab"));
+    QVERIFY(rt != nullptr);
+    Chaser *list = qobject_cast<Chaser *>(doc->function(doc->showTree()->cueList(m_list)->chaser));
+    QVERIFY(list != nullptr);
+    QToolButton *more = rt->findChild<QToolButton *>(QStringLiteral("crMessagesMore"));
+    QVERIFY(more != nullptr);
+
+    m_app->resize(1024, 640);
+    settle(m_app, 100);
+    // The list playing (a fresh first GO, so the second is held), quiet.
+    doc->showControl()->setGuardClock([this]() { return m_now; });
+    m_now += 100000;
+    m_firstGo = m_now;
+    rt->go();
+    QTRY_VERIFY_WITH_TIMEOUT(list->isRunning() && list->currentStepIndex() == 0, 3000);
+    settle(m_app, 100);
+    m_app->hideViewNotice();
+    rt->m_timer->stop();
+
+    const QList<Message> all = messages();
+    const Message *crash = nullptr;
+    for (const Message &m : all)
+        if (m.name == QLatin1String("crash-offer"))
+            crash = &m;
+    QVERIFY(crash != nullptr);
+    for (const Message &m : all)
+        m.show();
+    settle(m_app);
+    QVERIFY(more->isVisible());
+    QVERIFY2(more->property("folded").toStringList().contains(QStringLiteral("crResume")),
+             qPrintable(QStringLiteral("the crash offer is not folded at 1024x640: %1")
+                            .arg(more->property("folded").toStringList().join(QStringLiteral(", ")))));
+    QVERIFY(!rt->m_resumeBar->isVisible());
+    const QString sentence = rt->m_resumeText->text();
+
+    QSignalSpy loads(rt->m_resumeLoad, &QPushButton::clicked);
+    QSignalSpy dismisses(rt->m_resumeDismiss, &QPushButton::clicked);
+
+    // Opens the panel the way a click does; checks the offer is there whole, with both buttons.
+    auto open = [&](QPushButton *&load, QPushButton *&dismiss) -> QFrame * {
+        QHash<QString, QRect> before;
+        QHash<QString, QWidget *> c = runControls();
+        c.insert(QStringLiteral("+N More"), more);
+        for (auto it = c.constBegin(); it != c.constEnd(); ++it)
+            before.insert(it.key(), onScreen(it.value()));
+        QTest::mouseClick(more, Qt::LeftButton);
+        settle(m_app);
+        QFrame *panel = rt->m_morePanel.data();
+        if (panel == nullptr || !panel->isVisible())
+            return nullptr;
+        QStringList moved;
+        for (auto it = c.constBegin(); it != c.constEnd(); ++it)
+            if (onScreen(it.value()) != before.value(it.key()))
+                moved << it.key();
+        if (!moved.isEmpty())
+            qWarning("opening +N More moved: %s", qPrintable(moved.join(QStringLiteral(", "))));
+        if (!moved.isEmpty())
+            return nullptr;
+        QFrame *item = nullptr;
+        for (QFrame *f : panel->findChildren<QFrame *>(QStringLiteral("crMoreItem")))
+            if (f->property("message").toString() == QLatin1String("crResume"))
+                item = f;
+        if (item == nullptr)
+            return nullptr;
+        QLabel *say = item->findChild<QLabel *>(QStringLiteral("crMoreText"));
+        if (say == nullptr || !say->isVisible() || say->text() != sentence
+                || say->height() < say->heightForWidth(say->width()))
+        {
+            qWarning("the crash offer's sentence is not shown whole in the panel");
+            return nullptr;
+        }
+        load = item->findChild<QPushButton *>(QStringLiteral("crResumeLoadMore"));
+        dismiss = item->findChild<QPushButton *>(QStringLiteral("crResumeDismissMore"));
+        if (load == nullptr || dismiss == nullptr || !load->isVisible() || !dismiss->isVisible()
+                || load->text() != rt->m_resumeLoad->text() || dismiss->text() != rt->m_resumeDismiss->text())
+        {
+            qWarning("the crash offer's buttons are not in the panel");
+            return nullptr;
+        }
+        // Inside the window, under the button.
+        const QRect win = m_app->geometry();
+        if (panel->geometry().left() < win.left() || panel->geometry().right() > win.right())
+            qWarning("the panel leaves the window");
+        if (!win.contains(panel->geometry().topLeft()))
+            return nullptr;
+        return panel;
+    };
+
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    QPushButton *load = nullptr, *dismiss = nullptr;
+    QPointer<QFrame> panel = open(load, dismiss);
+    QVERIFY(!panel.isNull());
+    if (!dir.isEmpty())
+    {
+        QDir().mkpath(dir);
+        panel->grab().save(QStringLiteral("%1/runtab-1024x640-more-panel.png").arg(dir));
+    }
+    // Load as Standby there: the row's own button, so the same slot runs (CueResume::accept(), refresh()).
+    QTest::mouseClick(load, Qt::LeftButton);
+    settle(m_app);
+    QCOMPARE(loads.count(), 1);
+    QCOMPARE(dismisses.count(), 0);
+    QTRY_VERIFY(panel.isNull() || !panel->isVisible());
+    // No crash pending in this show: as the row's button, the refresh takes the offer away.
+    QTRY_VERIFY(!rt->isResumeOfferShown());
+
+    // Offered again, folded again: Dismiss there.
+    crash->show();
+    settle(m_app);
+    QVERIFY(more->property("folded").toStringList().contains(QStringLiteral("crResume")));
+    load = dismiss = nullptr;
+    panel = open(load, dismiss);
+    QVERIFY(!panel.isNull());
+    QTest::mouseClick(dismiss, Qt::LeftButton);
+    settle(m_app);
+    QCOMPARE(dismisses.count(), 1);
+    QCOMPARE(loads.count(), 1);
+    QTRY_VERIFY(panel.isNull() || !panel->isVisible());
+    QTRY_VERIFY(!rt->isResumeOfferShown());
+    QVERIFY(!more->property("folded").toStringList().contains(QStringLiteral("crResume")));
+
+    for (const Message &m : all)
+        m.hide();
+    settle(m_app);
+    rt->m_timer->start();
+    doc->masterTimer()->stopAllFunctions();
+    settle(m_app, 50);
 }
 
 int main(int argc, char **argv)

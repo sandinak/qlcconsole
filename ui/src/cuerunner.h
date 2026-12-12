@@ -21,6 +21,7 @@
 #define CUERUNNER_H
 
 #include <QPointer>
+#include <QFrame>
 #include <QHash>
 #include <QWidget>
 
@@ -435,7 +436,11 @@ private:
      *  +N More; never resizes the row. */
     void fitMessages();
     void scheduleFitMessages();
-    void fillMoreMenu(class QMenu *menu);
+    /** Clicking +N More: a panel under it with each folded message whole
+     *  (its full sentence, wrapped) and its own buttons, each clicking the
+     *  row's button -- the same slot, so a folded crash offer still loads. */
+    void showMorePanel();
+    QPointer<QFrame> m_morePanel;
     /** 0 a GO held, 1 a controller unplugged, 2 the crash offer, 3 the rest. */
     int messagePriority(const QWidget *w) const;
     static QString messageText(const QWidget *w);

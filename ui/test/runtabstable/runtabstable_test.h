@@ -23,6 +23,7 @@
 #include <QObject>
 #include <QString>
 #include <QList>
+#include <QHash>
 
 #include <functional>
 
@@ -49,6 +50,11 @@ private slots:
      *  message is on the screen, amber stays amber, and none covers a
      *  control. Pictures of each into QLC_SHOT_DIR when it is set. */
     void noMessageMovesAControl();
+    /** All messages at 1024x640, the crash offer folded under +N More:
+     *  clicking +N More (QTest) opens a panel with the offer's whole
+     *  sentence and its Load as Standby and Dismiss, each clicking the row's
+     *  own button (same slot, same effect); opening it moves no control. */
+    void foldedMessageKeepsItsButtons();
 
 private:
     struct Message
@@ -63,6 +69,8 @@ private:
      *  hazard and a hit. */
     void makeShow();
     QList<Message> messages();
+    /** The Run tab's controls by name (GO, the list, each group master ...). */
+    QHash<QString, QWidget *> runControls();
 
     App *m_app = nullptr;
     QTemporaryDir *m_pluginDir = nullptr;
