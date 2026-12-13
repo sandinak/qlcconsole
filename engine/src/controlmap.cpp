@@ -47,6 +47,7 @@
 #include "surfacepages.h"
 #include "blackoutkeyguard.h"
 #include "editlive.h"
+#include "layerrides.h"
 #include "inputpatch.h"
 #include "universe.h"
 #include "qlcioplugin.h"
@@ -157,6 +158,7 @@ ControlMap::ControlMap(Doc *doc)
             m_transport->resend(universe);
     });
     m_editLive = new EditLive(doc, m_surfacePages, this);
+    m_layerRides = new LayerRides(doc, m_editLive, this);
     /* Every board key's Blackout (Q369): held where the guard says. What
        this map's own keys toggled is said as a fire; any toggle lights. */
     m_blackoutGuard = new BlackoutKeyGuard(doc, this);
