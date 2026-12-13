@@ -1,6 +1,7 @@
 # Workspace levels: Student, Standard, Advanced
 
-Status: **design, for the board** (2026-11-25). No code yet. It builds on
+Status: **L1 and L2 on main; L3 built** (2026-12-13, for the `next` line;
+"L3 as built" in §6). Designed 2026-11-25. It builds on
 board Q249 (2026-11-15) and on what is already shipped: the workspace views
 (Q35/Q36, `App::WorkspaceView` in [ui/src/app.h](../../ui/src/app.h)), Tabs &
 Features (Q262/Q293, [ui/src/showfeatures.h](../../ui/src/showfeatures.h)) and
@@ -468,6 +469,39 @@ existing show changes.
 | **L2 — the course path** | Show Tree, Run, Lighting Studio, Fixtures rows; command-line and shortcut answers; Make Student Handout's Level box; course text and start files re-saved | M | `levels_test::everyLevelHiddenItemHasASwitchPath`; the course tests at each lesson's level |
 | **L3 — the rest** | Connections and the hub, VC, Simple Desk, Settings pages, Show Review fix buttons; Advanced's §2.1 additions | M | `levels_test::advancedAddsOnlyInsideSettingsAndHelp` |
 | **L4 — help and shots** | `docs/features/getting-started.md` § Levels, teaching.md, help.qrc + kTopics, CHANGELOG, a course note; shots at 3 sizes per level for the ux-reviewer | S | `helpbrowser_test`, `menuwords_test` |
+
+### L3 as built (2026-12-13)
+
+Built on claude/project-thread-7giuaa for the `next` line. Where it differs
+from §2's tables, and why:
+
+- **Two new mechanisms.** `ShowLevel::bindPage()` greys a whole page under
+  a banner that says its level and has its own **Switch** (Settings ▸
+  Advanced, Performance, AI Assist; Connections ▸ Universes): the page's
+  values stay readable, so Auto-open shutters' tick is read out at
+  Student. A click on a greyed *action* (a menu item, its toolbar button)
+  now raises the notice, as a greyed widget already did; one filter on the
+  application, put on with the first greyed action, answers it.
+- **Connections ▸ Devices at Student** has a read-only right-click (the
+  patch list, and one greyed line for the rest), no edit in place, the
+  universe's pane, Undo Patch Change and Test greyed. **Rescan stays**: it
+  changes nothing and finds the interface a student just plugged in.
+- **Fixes to a hidden place**: `ShowStatus::setActionLevel()` gives a
+  footer fix a level key (one table in `App`), so the footer's list and
+  Show Review both say the level and open nothing. Opening Connections,
+  Release and Download Now keep no key: they read, or put the rig back.
+- **Assign to Control… stays at Student**, not Fold: lesson 2.6 (a Student
+  lesson) assigns a hit to a computer key (Q340).
+- **The production switcher stays at Student**: + Production is
+  Student's (L2's test), and the switcher only shows with two or more
+  productions, when a class needs it.
+- **The layer page's typed raw values**: nothing is left to grey. A ▣ row
+  opens in the Workbench, which is greyed at Student.
+- **Simple Desk** was L1's tab row; nothing more.
+- **Settings ▸ Advanced's Scripts and Effects boxes** go to Advanced with
+  the script editor (`settings.scripts`, Q343): greyed at Standard.
+- **Open**: the pad test lives in Control ▸ Control Surfaces…, folded at
+  Student since L1, so a student cannot test a pad yet.
 
 **Gate tests, per level (Student, Standard, Advanced) × (qlcconsole,
 Everything):**

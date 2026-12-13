@@ -50,6 +50,16 @@
 #include "focusreport.h"
 #include "teachingsettings.h"
 #include "qlcfixturedefcache.h"
+#include "showstatus.h"
+#include "showreviewpanel.h"
+#include "connectioneditor.h"
+#include <QToolBar>
+#include <QTreeWidget>
+#include <QSplitter>
+#include "shutterautoopen.h"
+#include <QVBoxLayout>
+#include <QFileInfo>
+#include <QGroupBox>
 
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
@@ -68,6 +78,11 @@
 #include "moveinblackbutton.h"
 #include "fixturemanager.h"
 #include "monitor.h"
+#include "inputoutputmanager.h"
+#include "connectionstree.h"
+#include "showcontrolsyncpage.h"
+#include "controlsurfacespanel.h"
+#include "appsettings.h"
 #undef private
 #undef protected
 
@@ -1040,10 +1055,12 @@ void Levels_Test::theRegistryIsWhole()
     // use (Q340), and the table only lists what is above it.
     for (const LevelRegistry::Row &r : LevelRegistry::rows())
         QVERIFY2(r.level > ShowLevel::Student, qPrintable(r.key));
-    // Standard stays today's surface but for the script editor (Q343).
+    // Standard stays today's surface but for the script editor and its
+    // settings (Q343).
     for (const LevelRegistry::Row &r : LevelRegistry::rows())
         if (r.level == ShowLevel::Advanced && !r.followUp)
-            QCOMPARE(r.key, QStringLiteral("effects.script"));
+            QVERIFY2(r.key == QLatin1String("effects.script") || r.key == QLatin1String("settings.scripts"),
+                     qPrintable(r.key));
 }
 
 void Levels_Test::classicActsAsAdvancedAndStudentLeavesIt()
@@ -1165,6 +1182,298 @@ void Levels_Test::theL2RowsGreyAndSayTheirLevel()
     QVERIFY(!view->m_cueMix->toolTip().contains(QStringLiteral("Standard level")));
     QVERIFY(fm->m_addInventoryAction->isEnabled());
     QCOMPARE(mon->m_overlayCombo->count(), 6 - (ShowFeatures::isOn(ShowFeatures::Power) ? 0 : 1));
+    m_app->doc()->resetModified();
+}
+
+void Levels_Test::theL3RowsGreyAndSayTheirLevel()
+{
+    const QString std = QStringLiteral("Standard level");
+    InputOutputManager *io = InputOutputManager::instance();
+    QVERIFY(io != nullptr);
+    ConnectionsTree *ct = io->m_devicesTree;
+    QVERIFY(ct != nullptr);
+    ShowControlSyncPage *sc = io->m_showControlPage;
+    QVERIFY(sc != nullptr);
+    ControlSurfacesPanel *hub = sc->surfaces();
+    QVERIFY(hub != nullptr);
+    VirtualConsole *vc = VirtualConsole::instance();
+    QVERIFY(vc != nullptr);
+    FixtureManager *fm = FixtureManager::instance();
+    QVERIFY(fm != nullptr);
+
+    QVERIFY(m_app->requestLevel(ShowLevel::Student));
+    settle();
+
+    // Connections: the wiring read, not changed. Rescan stays.
+    for (QWidget *w : std::initializer_list<QWidget *>{ ct->m_connPane, ct->m_undo, ct->m_testButton })
+    {
+        QVERIFY2(!w->isEnabled(), qPrintable(w->objectName()));
+        QVERIFY2(w->toolTip().contains(std), qPrintable(w->objectName() + ": " + w->toolTip()));
+    }
+    QVERIFY(ct->m_rescan->isEnabled());
+    QCOMPARE(ct->m_tree->editTriggers(), QAbstractItemView::NoEditTriggers);
+    {
+        QMenu *ro = ct->readOnlyMenu(nullptr);
+        QAction *edit = ro->findChild<QAction *>(QStringLiteral("connectionsEditLine"));
+        QVERIFY(edit != nullptr);
+        QVERIFY(!edit->isEnabled());
+        QVERIFY(edit->toolTip().contains(std));
+        QVERIFY(ro->toolTipsVisible());
+        delete ro;
+    }
+    // Its Universes page: greyed under a banner.
+    QWidget *uniPage = io->m_ioTabs->findChild<QWidget *>(QStringLiteral("ioUniversesPage"));
+    QVERIFY(uniPage != nullptr);
+    QWidget *banner = ShowLevel::banner(uniPage);
+    QVERIFY(banner != nullptr);
+    QVERIFY(!banner->isHidden());
+    QVERIFY(!io->m_splitter->isEnabled());
+    // Show control and web access: read, greyed.
+    for (const QString &key : { QStringLiteral("osc"), QStringLiteral("msc"), QStringLiteral("out"),
+                                QStringLiteral("mtc"), QStringLiteral("web") })
+    {
+        QWidget *g = sc->m_groups.value(key);
+        QVERIFY2(g != nullptr && !g->isEnabled(), qPrintable(key));
+        QVERIFY2(g->toolTip().contains(std), qPrintable(key + ": " + g->toolTip()));
+    }
+    QVERIFY(sc->m_groups.value(QStringLiteral("surfaces"))->isEnabled());
+    // The hub's rows read; every Set Up… greyed; Rescan stays.
+    QVERIFY(!hub->m_buttons.isEmpty());
+    for (auto it = hub->m_buttons.constBegin(); it != hub->m_buttons.constEnd(); ++it)
+    {
+        QVERIFY2(!it.value()->isEnabled(), qPrintable(it.key()));
+        QVERIFY2(it.value()->toolTip().contains(std), qPrintable(it.key()));
+    }
+    if (hub->m_rescan != nullptr)
+        QVERIFY(hub->m_rescan->isEnabled());
+
+    // The Virtual Console: pressed, not built.
+    for (QAction *a : { vc->m_addButtonAction, vc->m_addSliderAction, vc->m_editPropertiesAction,
+                        vc->m_editDeleteAction, vc->m_bgColorAction, vc->m_functionWizardAction })
+    {
+        QVERIFY2(!a->isEnabled(), qPrintable(a->text()));
+        QVERIFY2(a->toolTip().contains(std), qPrintable(a->text()));
+    }
+    QVERIFY(!vc->m_toolsSettingsAction->isEnabled());
+    {
+        // The hub's Grand Master Set Up… lands in editSettings(): said, not opened.
+        QSignalSpy offered(ShowLevel::instance(), &ShowLevel::switchOffered);
+        vc->editSettings(nullptr, QStringLiteral("GrandMaster"));
+        QCOMPARE(offered.count(), 1);
+    }
+    // Fixtures: making groups and the head-layout grid are Standard's.
+    for (QAction *a : { fm->m_groupAction, fm->m_newGroupAction, fm->m_unGroupAction })
+    {
+        QVERIFY2(!a->isEnabled(), qPrintable(a->text()));
+        QVERIFY2(a->toolTip().contains(std), qPrintable(a->text()));
+    }
+
+    // Settings: General and Appearance whole; the rest read under a banner.
+    {
+        AppSettings dlg(m_app, m_app);
+        QWidget *adv = dlg.m_advancedPage;
+        QVERIFY(ShowLevel::banner(adv) != nullptr);
+        QVERIFY(!ShowLevel::banner(adv)->isHidden());
+        QWidget *out = adv->findChild<QWidget *>(QStringLiteral("settingsOutput"));
+        QVERIFY(out != nullptr && !out->isEnabled());
+        // Auto-open shutters is still read out (lesson 1.3).
+        QCOMPARE(dlg.m_autoOpenCheck->isChecked(), m_app->doc()->shutterAutoOpen()->isEnabled());
+        QVERIFY(ShowLevel::banner(dlg.m_performancePage) != nullptr);
+        QVERIFY(!ShowLevel::banner(dlg.m_performancePage)->isHidden());
+        QWidget *general = dlg.m_tabs->findChild<QWidget *>(QStringLiteral("settingsGeneral"));
+        QVERIFY(general != nullptr && general->isEnabled());
+        QVERIFY(ShowLevel::banner(general) == nullptr);
+    }
+
+    // The footer's and Show Review's fixes: a hidden place says its level.
+    {
+        ShowStatus *ss = ShowStatus::instance();
+        bool ran = false;
+        const QString key = QStringLiteral("levels.testfix");
+        ss->setAction(key, QStringLiteral("Patch…"), [&ran](QWidget *, const QVariantList &) { ran = true; });
+        ss->setActionLevel(key, QStringLiteral("fixtures.inventory"));
+        QVERIFY(!ss->actionShown(key));
+        QSignalSpy offered(ShowLevel::instance(), &ShowLevel::switchOffered);
+        QVERIFY(ss->runAction(key, m_app, QVariantList()));
+        QVERIFY(!ran);
+        QCOMPARE(offered.count(), 1);
+        QCOMPARE(ShowReviewPanel::levelKeyOfJump(QStringLiteral("status:") + key),
+                 QStringLiteral("fixtures.inventory"));
+        QVERIFY(ShowReviewPanel::runJump(m_app, QStringLiteral("status:") + key, QVariantList()));
+        QVERIFY(!ran);
+        QCOMPARE(offered.count(), 2);
+        // The real ones: patching from the footer is Standard's; opening
+        // Connections to read the wiring is not.
+        QCOMPARE(ss->actionLevel(QStringLiteral("fixtures.unpatched")), QStringLiteral("fixtures.inventory"));
+        QVERIFY(ss->actionLevel(QStringLiteral("universes.nooutput")).isEmpty());
+
+        QVERIFY(m_app->requestLevel(ShowLevel::Standard));
+        QVERIFY(ss->runAction(key, m_app, QVariantList()));
+        QVERIFY(ran);
+        ss->setAction(key, QString(), ShowStatus::Action());
+        ss->setActionLevel(key, QString());
+    }
+    settle();
+
+    // Standard: all of it back.
+    for (QWidget *w : std::initializer_list<QWidget *>{ ct->m_connPane, ct->m_testButton })
+        QVERIFY2(w->isEnabled(), qPrintable(w->objectName()));
+    QVERIFY(ct->m_tree->editTriggers() != QAbstractItemView::NoEditTriggers);
+    QVERIFY(banner->isHidden());
+    QVERIFY(io->m_splitter->isEnabled() || m_app->doc()->mode() == Doc::Operate);
+    for (const QString &key : { QStringLiteral("osc"), QStringLiteral("web") })
+        QVERIFY2(sc->m_groups.value(key)->isEnabled(), qPrintable(key));
+    QVERIFY(vc->m_toolsSettingsAction->isEnabled());
+    QVERIFY(!vc->m_addButtonAction->toolTip().contains(std));
+    QVERIFY(fm->m_newGroupAction->isEnabled());
+    {
+        // At Standard the script settings stay greyed: they are Advanced's (Q343).
+        AppSettings dlg(m_app, m_app);
+        QVERIFY(ShowLevel::banner(dlg.m_advancedPage)->isHidden());
+        QVERIFY(dlg.m_advancedPage->findChild<QWidget *>(QStringLiteral("settingsOutput"))->isEnabled());
+        for (const QString &name : { QStringLiteral("settingsScripts"), QStringLiteral("settingsEffects") })
+        {
+            QWidget *w = dlg.m_advancedPage->findChild<QWidget *>(name);
+            QVERIFY2(w != nullptr && !w->isEnabled(), qPrintable(name));
+            QVERIFY2(w->toolTip().contains(QStringLiteral("Advanced level")), qPrintable(name + ": " + w->toolTip()));
+        }
+        QVERIFY(m_app->requestLevel(ShowLevel::Advanced));
+        for (const QString &name : { QStringLiteral("settingsScripts"), QStringLiteral("settingsEffects") })
+            QVERIFY2(dlg.m_advancedPage->findChild<QWidget *>(name)->isEnabled(), qPrintable(name));
+    }
+    m_app->doc()->resetModified();
+}
+
+void Levels_Test::aGreyedMenuItemOrToolButtonAnswersAClick()
+{
+    QVERIFY(m_app->requestLevel(ShowLevel::Student));
+    QSignalSpy offered(ShowLevel::instance(), &ShowLevel::switchOffered);
+
+    // A greyed menu item: the click is answered, the menu closes.
+    ConnectionsTree *ct = InputOutputManager::instance()->m_devicesTree;
+    QMenu *ro = ct->readOnlyMenu(nullptr);
+    QAction *edit = ro->findChild<QAction *>(QStringLiteral("connectionsEditLine"));
+    QVERIFY(edit != nullptr && !edit->isEnabled());
+    ro->popup(m_app->mapToGlobal(QPoint(40, 40)));
+    QVERIFY(QTest::qWaitForWindowExposed(ro));
+    const QPoint at = ro->actionGeometry(edit).center();
+    QTest::mouseClick(ro, Qt::LeftButton, Qt::NoModifier, at);
+    settle();
+    QCOMPARE(offered.count(), 1);
+    QCOMPARE(offered.first().at(0).toInt(), int(ShowLevel::Standard));
+    QVERIFY(offered.first().at(1).toString().contains(QStringLiteral("Standard level")));
+    QVERIFY(!ro->isVisible());
+    delete ro;
+
+    // A greyed action's toolbar button: the same.
+    QToolBar bar;
+    QAction *a = bar.addAction(QStringLiteral("Patch"));
+    ShowLevel::instance()->bind(a, QStringLiteral("connections.edit"));
+    QVERIFY(!a->isEnabled());
+    bar.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&bar));
+    QWidget *btn = bar.widgetForAction(a);
+    QVERIFY(btn != nullptr && !btn->isEnabled());
+    QTest::mouseClick(btn, Qt::LeftButton, Qt::NoModifier, btn->rect().center());
+    settle();
+    QCOMPARE(offered.count(), 2);
+
+    // An enabled item is left to do its job.
+    QVERIFY(m_app->requestLevel(ShowLevel::Standard));
+    bool triggered = false;
+    connect(a, &QAction::triggered, this, [&triggered]() { triggered = true; });
+    QTest::mouseClick(btn, Qt::LeftButton, Qt::NoModifier, btn->rect().center());
+    settle();
+    QVERIFY(triggered);
+    QCOMPARE(offered.count(), 2);
+    m_app->doc()->resetModified();
+}
+
+void Levels_Test::aGreyedPagesBannerSwitches()
+{
+    QWidget page;
+    QVBoxLayout *lay = new QVBoxLayout(&page);
+    QGroupBox *box = new QGroupBox(QStringLiteral("Box"), &page);
+    QCheckBox *tick = new QCheckBox(QStringLiteral("Tick"), box);
+    (new QVBoxLayout(box))->addWidget(tick);
+    tick->setChecked(true);
+    lay->addWidget(box);
+    ShowLevel::instance()->bindPage(&page, QStringLiteral("settings.performance"));
+    QWidget *banner = ShowLevel::banner(&page);
+    QVERIFY(banner != nullptr);
+    QCOMPARE(lay->indexOf(banner), 0);
+    QVERIFY(banner->isHidden());            // Standard: no banner
+    QVERIFY(box->isEnabled());
+
+    QVERIFY(m_app->requestLevel(ShowLevel::Student));
+    QVERIFY(!banner->isHidden());
+    QVERIFY(!box->isEnabled());
+    QVERIFY(tick->isChecked());             // read, not changed
+    QLabel *text = banner->findChild<QLabel *>(QStringLiteral("levelBannerText"));
+    QVERIFY(text != nullptr && text->text().contains(QStringLiteral("Standard level")));
+    QPushButton *sw = banner->findChild<QPushButton *>(QStringLiteral("levelBannerSwitch"));
+    QVERIFY(sw != nullptr && sw->isEnabled());
+    QCOMPARE(sw->text(), QStringLiteral("Switch to Standard"));
+    sw->click();
+    settle();
+    QCOMPARE(ShowLevel::instance()->chosenLevel(), ShowLevel::Standard);
+    QVERIFY(banner->isHidden());
+    QVERIFY(box->isEnabled());
+
+    // In a Teaching show (saved at Student) the banner's Switch asks the
+    // PIN, as every raise does; a wrong one changes nothing.
+    QVERIFY(m_app->requestLevel(ShowLevel::Student));
+    QCOMPARE(ShowLevel::instance()->level(), ShowLevel::Student);
+    m_app->doc()->teachingSettings()->setEnabled(true);
+    QVERIFY(m_app->doc()->operateSettings()->setPin(QStringLiteral("1234")));
+    ShowSettingsDialog::testAnswers() = { QStringLiteral("0000") };
+    sw->click();
+    settle();
+    QCOMPARE(ShowLevel::instance()->chosenLevel(), ShowLevel::Student);
+    QVERIFY(!banner->isHidden());
+    m_app->doc()->resetModified();
+}
+
+void Levels_Test::advancedAddsOnlyInsideSettingsAndHelp()
+{
+    // No Advanced tab, and no Advanced menu entry: Advanced's menus count
+    // as Standard's (theMenuCountFallsOrStaysFlat).
+    QStringList bound;
+    QDirIterator it(QStringLiteral(UI_SRC_DIR), { QStringLiteral("*.cpp") }, QDir::Files,
+                    QDirIterator::Subdirectories);
+    QHash<QString, QString> sources;
+    while (it.hasNext())
+    {
+        const QString path = it.next();
+        if (path.endsWith(QLatin1String("levelregistry.cpp")))
+            continue;
+        QFile f(path);
+        if (f.open(QIODevice::ReadOnly))
+            sources.insert(QFileInfo(path).fileName(), QString::fromUtf8(f.readAll()));
+    }
+    for (const LevelRegistry::Row &r : LevelRegistry::rows())
+    {
+        if (r.level != ShowLevel::Advanced)
+            continue;
+        QVERIFY2(r.treatment != ShowLevel::Tab, qPrintable(r.key));
+        // The script editor moved up (Q343), the follow-ups are switch points.
+        if (r.followUp || r.key == QLatin1String("effects.script"))
+            continue;
+        QStringList where;
+        for (auto s = sources.constBegin(); s != sources.constEnd(); ++s)
+            if (s.value().contains(QStringLiteral("\"%1\"").arg(r.key)))
+                where << s.key();
+        QVERIFY2(!where.isEmpty(), qPrintable(r.key));
+        for (const QString &file : where)
+            QVERIFY2(file == QLatin1String("appsettings.cpp"), qPrintable(r.key + " in " + file));
+        QCOMPARE(r.treatment, ShowLevel::Grey);
+    }
+    QVERIFY(m_app->requestLevel(ShowLevel::Standard));
+    const int standardMenus = menuCount(m_app);
+    const QStringList standardTabs = barTabs(m_app);
+    QVERIFY(m_app->requestLevel(ShowLevel::Advanced));
+    QCOMPARE(menuCount(m_app), standardMenus);
+    QCOMPARE(barTabs(m_app), standardTabs);
     m_app->doc()->resetModified();
 }
 

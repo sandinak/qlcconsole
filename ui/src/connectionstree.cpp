@@ -83,6 +83,7 @@
 #include <QLineEdit>
 #include "doc.h"
 #include "qlcconfig.h"
+#include "showlevel.h"
 
 /* What a row represents, and enough identity to act on it. Kept on the item
    rather than inferred from depth, because "device" and "universe" are both
@@ -953,6 +954,16 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
     m_paneStack->setObjectName(QStringLiteral("connectionsPaneStack"));
     m_paneStack->addWidget(m_panePlaceholder);
     m_paneStack->addWidget(m_connPane);
+    /* At Student the wiring is read, not changed (WORKSPACE_LEVELS.md §2,
+       Connections): the universe's pane greyed with its values in view,
+       the undo and test buttons greyed, nothing edited in place, and the
+       right-click a read-only menu (readOnlyMenu()). Rescan stays: it
+       changes nothing, and finds the interface a student just plugged in. */
+    ShowLevel::instance()->bind(m_connPane, QStringLiteral("connections.edit"));
+    ShowLevel::instance()->bind(m_undo, QStringLiteral("connections.edit"));
+    ShowLevel::instance()->bind(m_testButton, QStringLiteral("connections.test"));
+    connect(ShowLevel::instance(), &ShowLevel::changed, this, &ConnectionsTree::applyLevel);
+    applyLevel();
     /* Its own minimum height would hold the whole page tall; it scrolls.
        Its width: its fields' (layoutSide()). */
     m_paneStack->setMinimumSize(340, 1);
@@ -3065,6 +3076,13 @@ static bool pluginSupportsTargetsIn(Doc *doc, const QString &pluginName)
 void ConnectionsTree::slotContextMenu(const QPoint &pos)
 {
     QTreeWidgetItem *item = m_tree->itemAt(pos);
+    if (!ShowLevel::shown(QStringLiteral("connections.edit")))
+    {
+        QMenu *ro = readOnlyMenu(item);
+        ro->exec(m_tree->viewport()->mapToGlobal(pos));
+        delete ro;
+        return;
+    }
     if (item == NULL)
     {
         // Empty space — "add a universe" isn't a property of any existing
@@ -3798,6 +3816,11 @@ void ConnectionsTree::slotItemDoubleClicked(QTreeWidgetItem *item, int column)
 {
     if (isUniverseRow(item) == false)
         return;
+    if (!ShowLevel::shown(QStringLiteral("connections.edit")))
+    {
+        ShowLevel::instance()->offer(QStringLiteral("connections.edit"));
+        return;
+    }
     /* No window: the universe's whole connection is in the pane beside the
        list once the row is selected ("do not need to pop a window on double
        click of a universe if we have an editing window right there").
@@ -4201,6 +4224,33 @@ bool ConnectionsTree::handleUniversalMenuAction(QAction *chosen, QTreeWidgetItem
         return true;
     }
     return false;
+}
+
+void ConnectionsTree::applyLevel()
+{
+    const bool edit = ShowLevel::shown(QStringLiteral("connections.edit"));
+    m_tree->setEditTriggers(edit ? (QAbstractItemView::SelectedClicked | QAbstractItemView::EditKeyPressed)
+                                 : QAbstractItemView::NoEditTriggers);
+}
+
+QMenu *ConnectionsTree::readOnlyMenu(QTreeWidgetItem *item)
+{
+    /* What a student may do here: read the paperwork. The rest is one
+       greyed line that says its level and, clicked, offers the switch. */
+    QMenu *menu = new QMenu(this);
+    menu->setObjectName(QStringLiteral("connectionsReadOnlyMenu"));
+    menu->setToolTipsVisible(true);
+    const QVariant uniVar = item != nullptr ? item->data(COL_NAME, ROLE_UNIVERSE) : QVariant();
+    if (uniVar.isValid())
+    {
+        const quint32 uni = uniVar.toUInt();
+        menu->addAction(tr("Patch List for U%1…").arg(uni + 1), this, [this, uni]() { openPatchList(uni); });
+        menu->addSeparator();
+    }
+    QAction *edit = menu->addAction(tr("Patch, Rename, Add or Delete…"));
+    edit->setObjectName(QStringLiteral("connectionsEditLine"));
+    ShowLevel::instance()->bind(edit, QStringLiteral("connections.edit"));
+    return menu;
 }
 
 void ConnectionsTree::openPatchList(quint32 universe)

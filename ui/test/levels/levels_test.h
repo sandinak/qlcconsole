@@ -88,6 +88,18 @@ private slots:
      *  Studio's rows grey at Student with the level's words and come back at
      *  Standard, whatever re-enables them in between. */
     void theL2RowsGreyAndSayTheirLevel();
+    /** L3, the rest: Connections, the hub, the Virtual Console, the
+     *  Settings pages and the footer's and Show Review's fixes are read at
+     *  Student, greyed with the level's words, and whole at Standard. */
+    void theL3RowsGreyAndSayTheirLevel();
+    /** A greyed item in a menu or on a toolbar, clicked, says its level
+     *  with the switch (never a click that does nothing). */
+    void aGreyedMenuItemOrToolButtonAnswersAClick();
+    /** A greyed page's banner says its level, and its Switch raises it. */
+    void aGreyedPagesBannerSwitches();
+    /** Advanced adds no tab and no menu entry: its own rows are greyed
+     *  boxes in Settings (and the follow-ups' switch points). */
+    void advancedAddsOnlyInsideSettingsAndHelp();
     /** A command-line word, a double-click and a shortcut for a hidden item
      *  answer in the notice line with the level's words, never silently. */
     void aHiddenItemReachedByCommandOrShortcutAnswersOnScreen();

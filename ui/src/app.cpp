@@ -1076,6 +1076,8 @@ void App::init()
             Qt::UniqueConnection);
     connect(ShowLevel::instance(), &ShowLevel::switchOffered, this, &App::offerLevelSwitch,
             Qt::UniqueConnection);
+    connect(ShowLevel::instance(), &ShowLevel::switchRequested, this, &App::requestLevel,
+            Qt::UniqueConnection);
     setWorkspaceView(newShowView(), false);
     // Load and apply the tab label mode preference.
     {
@@ -2197,6 +2199,36 @@ void App::initDoc()
     ShowStatus::instance()->setAction("outputs.problems", tr("Open Connections"), openConnections);
     // The Fixture Manager's universe rows: "Show in Connections".
     ShowStatus::instance()->setAction("connections.universe", tr("Show in Connections"), openConnections);
+    /* The fixes that change what the level keeps for Standard (WORKSPACE_
+       LEVELS.md §2, Show Status and Review): below it, the footer's list and
+       Show Review say the level with the switch, and open nothing. Opening
+       Connections stays: a student reads the wiring there. Release and
+       Download Now stay: they put the rig back, or fetch a file. */
+    {
+        static const struct { const char *status; const char *level; } kFixLevels[] = {
+            { "wled.config",            "connections.edit" },
+            { "wled.moved",             "connections.edit" },
+            { "wled.route",             "connections.edit" },
+            { "network.route",          "connections.edit" },
+            { "artnet.ports",           "connections.edit" },
+            { "fixtures.unpatched",     "fixtures.inventory" },
+            { "fixtures.clash",         "fixtures.inventory" },
+            { "fixtures.duplicates",    "fixtures.inventory" },
+            { "fixtures.output",        "fixtures.rules" },
+            { "fixtures.buried",        "studio.structures" },
+            { "fixtures.offrow",        "studio.structures" },
+            { "definitions.failed",     "fixtures.tools" },
+            { "definitions.outofdate",  "fixtures.tools" },
+            { "definitions.duplicates", "fixtures.tools" },
+            { "embedded.showonly",      "fixtures.tools" },
+            { "embedded.differ",        "fixtures.tools" },
+            { "fixtures.nodefinition",  "fixtures.tools" },
+        };
+        for (const auto &f : kFixLevels)
+            ShowStatus::instance()->setActionLevel(QString::fromLatin1(f.status), QString::fromLatin1(f.level));
+        ShowStatus::instance()->setActionLevel(SystemTuning::statusKey(), QStringLiteral("settings.performance"));
+        ShowStatus::instance()->setActionLevel(QStringLiteral("input.devices"), QStringLiteral("surfaces.setup"));   // InputDeviceNotices
+    }
 #ifdef DEBUG_SPEED
     speedTime.start();
 #endif
@@ -7535,7 +7567,7 @@ void App::updateLevelActions()
                      "Everything else is one Switch away");
             break;
         case ShowLevel::Advanced:
-            tip = tr("Standard, and the expert tools: the effect script editor");
+            tip = tr("Standard, and the expert tools: the effect script editor and its settings");
             break;
         case ShowLevel::Standard:
         default:

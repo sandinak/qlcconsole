@@ -25,9 +25,24 @@ Still to do:
   for L3: the Show Tree's layer-page raw channel values, the production
   switcher, the head-layout grid editor's own Grey, Output rules in the
   shared rig menu, a click on a greyed control opening the notice.
-- **L3, the rest**: Connections and the hub, the VC, Simple Desk, the
-  Settings pages (Settings ▸ Advanced ▸ Scripts moves up with the script
-  editor), Show Review's fix buttons.
+- ~~**L3, the rest**~~ built on claude/project-thread-7giuaa (for the
+  `next` line, 0.7): Connections read-only at Student (pane, undo, Test,
+  Universes page under a banner, no rename in place, read-only right-click),
+  show control & sync and web access, the hub's Set Up…, the VC's design
+  actions and Settings, group making and the head-layout grid, Output
+  Rules… in the shared rig menu, Settings ▸ Advanced / Performance / AI
+  Assist as greyed pages with a Switch banner (`ShowLevel::bindPage()`),
+  Scripts and Effects up to Advanced, the footer's and Show Review's fixes
+  to a hidden place (`ShowStatus::setActionLevel()`), and a click on a
+  greyed menu item or toolbar button opening the notice. Decided while
+  building (WORKSPACE_LEVELS.md §6, "L3 as built"): Assign to Control…
+  stays at Student (lesson 2.6 uses it), the production switcher stays
+  (+ Production is Student's), the layer page has no typed raw value left
+  to grey, Simple Desk was the L1 tab row. Open: the pad test is in
+  Control ▸ Control Surfaces…, folded at Student since L1, so a student
+  cannot test a pad (the table wanted it shown).
+- **L4, help and shots**: teaching.md, help.qrc topics, a course note for
+  the teacher guide, per-level shots for the ux-reviewer.
 - **Advanced's expert settings (Q343)**: the registry has their switch
   points (`settings.engine.framerate`, `settings.engine.threads`,
   `settings.engine.priority`, `values.rawbesidenames`, `help.diagnostics`),

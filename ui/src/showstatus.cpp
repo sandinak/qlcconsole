@@ -18,6 +18,7 @@
 #include <algorithm>
 
 #include "showstatus.h"
+#include "showlevel.h"
 
 ShowStatus::ShowStatus()
     : QObject(nullptr)
@@ -115,11 +116,37 @@ QStringList ShowStatus::actionLabels(const QString &key) const
     return out;
 }
 
+void ShowStatus::setActionLevel(const QString &key, const QString &levelKey)
+{
+    if (levelKey.isEmpty())
+        m_actionLevels.remove(key);
+    else
+        m_actionLevels.insert(key, levelKey);
+}
+
+QString ShowStatus::actionLevel(const QString &key) const
+{
+    return m_actionLevels.value(key);
+}
+
+bool ShowStatus::actionShown(const QString &key) const
+{
+    const QString level = m_actionLevels.value(key);
+    return level.isEmpty() || ShowLevel::shown(level);
+}
+
 bool ShowStatus::runAction(const QString &key, QWidget *parent, const QVariantList &items, int index) const
 {
     const QList<QPair<QString, Action> > list = m_actions.value(key);
     if (index < 0 || index >= list.size() || !list.at(index).second)
         return false;
+    /* A fix that opens a place the level hides is never a dead end, and
+       never a way round the level: the notice says it, with the switch. */
+    if (!actionShown(key))
+    {
+        ShowLevel::instance()->offer(m_actionLevels.value(key));
+        return true;
+    }
     list.at(index).second(parent, items);
     return true;
 }

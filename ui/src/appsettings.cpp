@@ -56,6 +56,7 @@
 #include "systemtuningpage.h"
 #include "apputil.h"
 #include "transportclick.h"
+#include "showlevel.h"
 #ifdef QLC_AI_ASSIST
 #include "aisettingspage.h"
 #endif
@@ -517,6 +518,7 @@ AppSettings::AppSettings(App *app, QWidget *parent)
 
     // --- Effects ---
     QGroupBox *fxGroup = new QGroupBox(tr("Effects"), advancedPage);
+    fxGroup->setObjectName(QStringLiteral("settingsEffects"));
     QHBoxLayout *fxLayout = new QHBoxLayout(fxGroup);
     fxLayout->addWidget(new QLabel(tr("Effect script editor:"), fxGroup));
     m_scriptEditorCombo = new QComboBox(fxGroup);
@@ -702,6 +704,23 @@ AppSettings::AppSettings(App *app, QWidget *parent)
     connect(m_autosaveEnabledCheck, &QCheckBox::toggled,
             m_autosaveIntervalSpin, &QSpinBox::setEnabled);
     m_autosaveIntervalSpin->setEnabled(m_autosaveEnabledCheck->isChecked());
+
+    /* The level (WORKSPACE_LEVELS.md §2, Settings): General and Appearance
+       are everyone's. Advanced, Performance and AI Assist show at Student
+       greyed, under a banner with the switch, so a student can still read
+       what is set (Auto-open shutters' tick, lesson 1.3). At Standard the
+       effect script editor's choice and the Scripts box stay greyed: they
+       are Advanced's, with the script editor (Q343). */
+    ShowLevel *level = ShowLevel::instance();
+    level->bindPage(m_advancedPage, QStringLiteral("settings.advanced"));
+    level->bindPage(m_performancePage, QStringLiteral("settings.performance"));
+#ifdef QLC_AI_ASSIST
+    level->bindPage(m_aiPage, QStringLiteral("settings.ai"));
+#endif
+    if (QWidget *scripts = m_advancedPage->findChild<QWidget *>(QStringLiteral("settingsScripts")))
+        level->bind(scripts, QStringLiteral("settings.scripts"));
+    if (QWidget *fx = m_advancedPage->findChild<QWidget *>(QStringLiteral("settingsEffects")))
+        level->bind(fx, QStringLiteral("settings.scripts"));
 }
 
 AppSettings::~AppSettings()

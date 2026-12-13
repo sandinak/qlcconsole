@@ -1023,6 +1023,8 @@ void FixtureManager::fixtureGroupSelected(FixtureGroup* grp)
 
     m_groupEditor = new FixtureGroupEditor(grp, m_doc, this);
     m_groupEditorId = grp->id();
+    // The head-layout grid: read at Student, greyed with the level's words.
+    ShowLevel::instance()->bind(m_groupEditor, QStringLiteral("fixtures.groups"));
     m_splitter->insertWidget(1, m_groupEditor);
     // The editor's grid accepts per-head drops (see FixtureGroupEditor::
     // eventFilter()) — show each fixture's heads as draggable children in
@@ -2068,6 +2070,10 @@ void FixtureManager::initActions()
     for (QAction *a : { m_addAction, m_addInventoryAction, m_patchInventoryAction, m_addRGBAction,
                         m_removeAction })
         lv->bind(a, QStringLiteral("fixtures.inventory"));
+    // Making and editing groups (the head-layout grid's too) is Standard's:
+    // a class works with the groups its show has (L3).
+    for (QAction *a : { m_groupAction, m_unGroupAction, m_newGroupAction })
+        lv->bind(a, QStringLiteral("fixtures.groups"));
     // The patch list and Channel Behaviour… are in the Fixtures menu, which
     // folds them to its More line at Student (fixtures.tools).
 }

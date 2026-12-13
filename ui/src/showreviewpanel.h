@@ -62,6 +62,9 @@ public:
     /** Go where @a jump points (a finding's jump, or "status:<footer key>":
      *  the footer's own fix). True when it went. */
     static bool runJump(QWidget *parent, const QString &jump, const QVariantList &data);
+    /** The level key of the place @p jump opens, empty when every level
+     *  shows it (WORKSPACE_LEVELS.md §2, Show Status and Review). */
+    static QString levelKeyOfJump(const QString &jump);
     /** Ask why @a findings are on purpose (the Accept dialog): the note and
      *  who. False when cancelled. */
     static bool askAcceptNote(QWidget *parent, const QList<ReviewFinding> &findings,

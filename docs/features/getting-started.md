@@ -369,15 +369,33 @@ to a class carries its level to every student's computer.
   detaching a list; the Fixtures tab's inventory, patching, group folders,
   definitions, plot symbols and power; the Lighting Studio's
   Add menu, its Power, DMX, Network and Owner views, and **Edit Focus
-  Calls** and the Venues. **Venue Focus…** and **Practice** stay. The
-  footer shows **STUDENT**.
+  Calls** and the Venues. **Venue Focus…** and **Practice** stay.
+  Connections is read, not changed: the universe's settings, **Undo
+  Patch Change**, **Test** and the **Universes** page are greyed, nothing
+  is renamed in place, and the right-click offers the patch list (with one
+  greyed line for the rest); **Rescan** stays. Show control & sync (OSC,
+  MIDI Show Control, timecode) and web access are greyed, and so is each
+  control surface's **Set Up…**. The Virtual Console is pressed in
+  Operate, not built: its Add, Edit and look items and its Settings are
+  greyed, and a click on it in Design says so (**Make VC Page** builds a
+  class's pages). Making fixture groups and the head-layout grid are
+  greyed. In **Settings**, General and Appearance are whole; Advanced,
+  Performance and AI Assist show what is set, greyed, under a line with
+  **Switch to Standard**. A fix in the footer's list or in Show Review
+  that would open a put-away place (patching, a definition, this
+  computer's tuning) says its level on its button and, clicked, offers the
+  switch. The footer shows **STUDENT**.
 - **Standard** — every qlcconsole tool. A show made before levels opens
   at Standard, exactly as it did.
 - **Advanced** — Standard, and the expert tools: the Look Editor's
-  **Script ▾** (writing your own effect scripts) is here. The footer says nothing at Standard or Advanced:
+  **Script ▾** (writing your own effect scripts) is here, and so are
+  Settings ▸ Advanced's **Scripts** and **Effects** boxes (greyed at
+  Standard, with the level in their tooltip). The footer says nothing at Standard or Advanced:
   View ▸ Workspace has the ticked level.
 
-Nothing is ever a dead end. A menu that has items put away ends with
+Nothing is ever a dead end. A greyed item, in a menu, on a toolbar or on
+a page, says its level when you point at it and, clicked, offers the
+switch. A menu that has items put away ends with
 **More at Standard…**, and the **Window** menu has **More Tabs at
 Standard…**. Each one says what is there and offers **Switch to
 Standard** in the line above the tabs. A link or a button that leads to a

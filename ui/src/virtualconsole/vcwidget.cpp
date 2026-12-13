@@ -50,6 +50,7 @@
 #include "vcwidget.h"
 #include "doc.h"
 #include "apputil.h"
+#include "showlevel.h"
 
 #define GRID_RESOLUTION 5
 
@@ -1438,6 +1439,15 @@ void VCWidget::mousePressEvent(QMouseEvent* e)
         return;
     }
 
+    /* At Student the console is pressed in Operate, not built: a click in
+       Design says so, with the switch, and selects nothing. */
+    if (!ShowLevel::shown(QStringLiteral("vc.design")))
+    {
+        if (e->button() == Qt::LeftButton || e->button() == Qt::RightButton)
+            ShowLevel::instance()->offer(QStringLiteral("vc.design"));
+        return;
+    }
+
     /* Perform widget de/selection in virtualconsole's selection buffer */
     handleWidgetSelection(e);
 
@@ -1525,6 +1535,8 @@ void VCWidget::mouseReleaseEvent(QMouseEvent* e)
 
 void VCWidget::mouseDoubleClickEvent(QMouseEvent* e)
 {
+    if (mode() == Doc::Design && !ShowLevel::shown(QStringLiteral("vc.design")))
+        return;     // the press already said the level
     if (mode() == Doc::Design)
         editProperties();
     else

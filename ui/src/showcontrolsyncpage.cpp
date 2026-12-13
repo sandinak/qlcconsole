@@ -36,6 +36,7 @@
 #include <QPixmap>
 #include <QPointer>
 
+#include "showlevel.h"
 #include "showcontrolsyncpage.h"
 #include "controlsurfaceswindow.h"
 #include "qrencoder.h"
@@ -136,6 +137,15 @@ ShowControlSyncPage::ShowControlSyncPage(Doc *doc, QWidget *parent)
     for (const QString &key : { QStringLiteral("surfaces"), QStringLiteral("osc"), QStringLiteral("msc"), QStringLiteral("out"), QStringLiteral("mtc"),
                                 QStringLiteral("web") })
         lay->addWidget(m_groups.value(key));
+    /* At Student these are read, not set (WORKSPACE_LEVELS.md §2,
+       Connections): cue commands and timecode are course Level 3.5, web
+       access lets a phone press GO. Each box greyed, its settings in view;
+       a click on it says the level, with the switch. The surfaces box keeps
+       its rows: each Set Up… is greyed by itself (ControlSurfacesPanel). */
+    for (const QString &key : { QStringLiteral("osc"), QStringLiteral("msc"), QStringLiteral("out"),
+                                QStringLiteral("mtc") })
+        ShowLevel::instance()->bind(m_groups.value(key), QStringLiteral("connections.showcontrol"));
+    ShowLevel::instance()->bind(m_groups.value(QStringLiteral("web")), QStringLiteral("connections.webaccess"));
     lay->addStretch();
     scroll->setWidget(content);
 

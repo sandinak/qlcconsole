@@ -28,6 +28,7 @@
 #include <QSet>
 
 #include "contextmenus.h"
+#include "showlevel.h"
 #include "creategroupsdialog.h"
 #include "programmercontroller.h"
 #include "createfixturegroup.h"
@@ -602,12 +603,15 @@ void ContextMenus::rig(ContextMenu &menu, Doc *doc, const QList<quint32> &groupI
             ? ContextMenu::tr("See and name the glass loaded in each gobo slot, or fit your own picture")
             : why);
     }
-    menu.add(ContextMenu::Kind, OutputRulesDialog::actionText(), [doc, groups, fixtures, parent, changed]() {
+    QAction *rules = menu.add(ContextMenu::Kind, OutputRulesDialog::actionText(), [doc, groups, fixtures, parent, changed]() {
         if (OutputRulesDialog::edit(parent, doc, groups, fixtures) && changed)
             changed();
-    }, QStringLiteral("outputRulesAction"))
-        ->setToolTip(ContextMenu::tr("Power relays, house and work lights: ignore Blackout or the "
-                                     "Grand Master, switch instead of fade, on when not in use"));
+    }, QStringLiteral("outputRulesAction"));
+    rules->setToolTip(ContextMenu::tr("Power relays, house and work lights: ignore Blackout or the "
+                                      "Grand Master, switch instead of fade, on when not in use"));
+    // The rig's own rules are Standard's, greyed with the level's words
+    // (WORKSPACE_LEVELS.md §2, Fixtures), in every menu that shares them.
+    ShowLevel::instance()->bind(rules, QStringLiteral("fixtures.rules"));
     /* Park (board Q351): held where it is now, over every cue, edit hold
        and stop, until unparked; saved with the show. A hazard parks off.
        Filed in Selection ▸ where the place has it (the menu keeps to 14

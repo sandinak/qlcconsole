@@ -17,6 +17,7 @@
   limitations under the License.
 */
 
+#include "showlevel.h"
 #include "editkeys.h"
 #include <QListWidgetItem>
 #include <QListWidget>
@@ -396,6 +397,12 @@ InputOutputManager::InputOutputManager(QWidget* parent, Doc* doc)
 
     // Operate: the patch is locked (bar, greyed controls); gone in Design.
     PatchLock::attach(this, m_doc);
+
+    /* QLC+'s universe editor is all editing: at Student the page shows,
+       greyed, under a banner that says its level with the switch
+       (WORKSPACE_LEVELS.md §2, Connections). */
+    if (QWidget *page = m_ioTabs->findChild<QWidget *>(QStringLiteral("ioUniversesPage")))
+        ShowLevel::instance()->bindPage(page, QStringLiteral("connections.edit"));
 }
 
 InputOutputManager::~InputOutputManager()
