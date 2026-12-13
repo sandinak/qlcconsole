@@ -301,6 +301,44 @@ Steps:
 GitHub — real, visible actions, and the in-app updater offers the result
 to users. Run them deliberately, not as part of routine iteration.
 
+## Release lines
+
+Decided 2026-12-13, ahead of the February 2027 show and the announced
+release later in 2027. There are two lines:
+
+| Branch | Line | Takes | Published as |
+|---|---|---|---|
+| `main` | production (0.6.x) | fixes for shows in use: nits, bench fixes, stability | `make release` (Stable channel); `make beta` only for an RC of a 0.6.x |
+| `next` | the coming release (0.7.0) | new features: X-Touch phase 2, follow spot and floor work, anything that is not a fix | `make beta` (Pre-release channel) |
+
+- **One direction.** main is merged into next after every main train (a
+  train of its own: `--strict`, the full gate, `tools/gitsync.sh push-next`).
+  next is never merged into main. A fix both lines need lands on main first
+  and reaches next with the next merge; never cherry-pick it to both.
+- **The guards enforce it.** `push-next` refuses a SHA that lacks any of
+  origin/main; `push-main` refuses one holding a commit that is on next and
+  not on main. `tools/release-line.sh [REV]` says which line a commit is on
+  (its merge base with next is not on main → next); `check-all.sh --quick`,
+  the pool and `make rc` use it, so a branch off next is compared against
+  origin/next.
+- **CI** runs on pushes to both; neither line's runs are cancelled.
+- **Cutting next** (after 0.6.0 ships, decided): on the release commit, or
+  main's head if fixes landed since, `tools/gitsync.sh push-next --create
+  <SHA>` (that SHA's gate line is needed as for any push), then on next a
+  commit that sets `VERSION` to `0.7.0` so its betas carry their own
+  number; main's `VERSION` moves to `0.6.1` when the first fix lands after
+  0.6.0.
+- **When next becomes production** (0.7.0 ships): fast-forward main to the
+  release commit on next with `tools/gitsync.sh push-main --promote <SHA>`
+  (the one way main takes next's commits: the SHA must be on origin/next and
+  hold all of main, which the one-way rule guarantees), then move next on
+  from it.
+- **A production line before a show** freezes to stability work a few weeks
+  out: `make perf` on a quiet pool host against the baseline, an overnight
+  `tools/soak-mastertimer.sh` on ender with real ArtNet, a multi-hour
+  playback of the show file watching memory and late ticks, and the
+  pre-release checks below on a clean Mac.
+
 ## Process tools
 
 Made after 2026-11-13, when every one of these cost 20-60 minutes. Each has
@@ -315,7 +353,8 @@ a `--self-test` that the gate runs (check-all's preflight).
 | `.gitattributes` | `CHANGELOG.md` and `docs/dev/TEST_MAP.md` merge with git's union driver: both sides' added lines kept, no conflict |
 | `tools/test-map-ids.py` | branches write TEST_MAP rows as `\| Mnew \|`; `assign` numbers them once on the train (above every id on any branch here); `check` (in the gate) fails a duplicate; `next` for a lone change |
 | `tools/merge-check.py` | `resolve FILE…`: a hunk where both sides only added lines gets ours then theirs, real conflicts are left; `check [REV]`: no conflict marker, no C/C++/JS file whose `{}` `()` `[]` stopped balancing (over the last 150 merges on main it flags exactly the two that dropped a brace). `git config core.hooksPath tools/githooks` runs it on every merge commit |
-| `tools/gitsync.sh` | `fetch` (refreshes origin/*, port 443 when GitHub's 22 fails, says when origin is a local checkout), `status` (is origin/main here GitHub's?), `push-main SHA` (only with that SHA's `gate=0 … linux=0` pool line, a fresh fetch and a fast-forward; pushes to the remote name so origin/main follows, then checks) |
+| `tools/gitsync.sh` | `fetch` (refreshes origin/*, port 443 when GitHub's 22 fails, says when origin is a local checkout), `status` (is origin/main here GitHub's?), `push-main SHA` (only with that SHA's `gate=0 … linux=0` pool line, a fresh fetch and a fast-forward; pushes to the remote name so origin/main follows, then checks; refuses a SHA holding next-only commits unless `--promote`), `push-next SHA [--create]` (the same guards, and the SHA must hold all of origin/main) |
+| `tools/release-line.sh` | prints `main` or `next` for a commit ([Release lines](#release-lines)); the default `QUICK_BASE` and `make rc`'s "holds its line" check |
 
 Agent briefs start from [AGENT_BRIEF.md](AGENT_BRIEF.md).
 

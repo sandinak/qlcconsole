@@ -13,7 +13,11 @@ Where you work
 - Your own clone, never the primary checkout (/Users/branson/git/qlcconsole):
     git clone /Users/branson/git/qlcconsole /Volumes/Ext/git/qlcconsole-<tag>   (else ~/git/)
     cd there; git remote set-url origin ssh://git@ssh.github.com:443/sandinak/qlcconsole.git
-    tools/gitsync.sh fetch && git checkout -b <branch> origin/main
+    tools/gitsync.sh fetch && git checkout -b <branch> origin/<line>
+  <line> is main (production: a fix for the show) or next (the coming
+  release: new features). Your brief names it; if it does not, ask. Never
+  merge next into a branch meant for main (docs/dev/RELEASE.md, "Release
+  lines").
   If the clone or the fetch fails: STOP and report. Do not branch, commit or
   stash in the primary checkout.
 - Fetch with tools/gitsync.sh fetch (port 443 when 22 fails). Never trust
@@ -25,7 +29,7 @@ Builds and tests: on the pool, never on ender
   --quick builds with the -Werror set; before you call the work ready run the
   same with --strict (adds the Release leg: -O2 finds what Debug hides). Your
   report quotes the --strict result line.
-- GitHub CI runs only on main, train/** and ci/** (board Q255). Your
+- GitHub CI runs only on main, next, train/** and ci/** (board Q255). Your
   feature branch gets none; if it needs Windows, push it as ci/<name> as
   well (git push origin HEAD:refs/heads/ci/<name>) and delete that after.
 - On ender only `cmake --build build --target X -j2`. A hook blocks the rest;
@@ -96,6 +100,7 @@ is left open. Commit trailer: Co-Authored-By: <model line from the lead>.
 - A train: `tools/gitsync.sh fetch`, merge the branches (`--no-ff`),
   `tools/merge-check.py check`, `tools/test-map-ids.py assign` + commit,
   `--strict` on the merged SHA, the full gate, `tools/gitsync.sh push-main
-  <SHA>`. See CLAUDE.md, "Merging a train".
+  <SHA>` (a next train: `push-next`). After a main train, merge main into
+  next as its own train. See CLAUDE.md, "Merging a train".
 - An RC for the bench: `make rc HOSTS="<bench Mac>"` the moment the train is
   green; `make dmg` (notarized) only for what gets published.
