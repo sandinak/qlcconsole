@@ -426,6 +426,9 @@ private slots:
     void thePmjChordStopsWithNoRoleSet();
 
 private:
+    /** The first dimmer's pre-GM output level, frames driven by hand. */
+    static int dimLevel(Doc *doc);
+
     Doc *m_doc = nullptr;
     IOPluginStub *m_stub = nullptr;
     QTemporaryDir m_settings;

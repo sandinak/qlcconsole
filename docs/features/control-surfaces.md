@@ -1631,9 +1631,10 @@ rings stay dark). What differs:
   dark with no Timeline open), by [the lamp rule](#what-a-controls-light-says); the two-letter display beside
   the timecode says **CU** or **TL**, and the scribble strips' lower line
   names the mode on strip 1. **TRACK** still switches back and forth. With
-  no Timeline open, **INPUTS** says so and the board stays in Cues. The other
-  view keys (**AUDIO**, **A.INST**, **AUX**, **BUSES**, **OUTPUTS**,
-  **USER**) are free to assign for now.
+  no Timeline open, **INPUTS** says so and the board stays in Cues.
+  **AUDIO** is **Show Tree** mode ([below](#show-tree-mode-audio)), **ST**
+  on the display. The other view keys (**A.INST**, **AUX**, **BUSES**,
+  **OUTPUTS**, **USER**) are free to assign for now.
 - **In the Timeline the transport is a DAW's.** **PLAY** plays (or pauses)
   the Timeline, never GO; a lone **STOP** stops the Timeline where it is
   (in Operate with it running, **STOP** pauses it and **PLAY** resumes; a second **STOP**
@@ -1691,10 +1692,40 @@ rings stay dark). What differs:
   for a strip with none) or tracks (Timeline) on the eight strips, six
   characters each, with the Mackie Control message the P1-M sends; the
   lower line names the mode. The Board Log has a *scribble strip:* line.
-- The other keys (assign, the view keys other than **MIDI** and **INPUTS**,
+- The other keys (assign, the view keys other than **MIDI**, **INPUTS** and **AUDIO**,
   automation, utility, cursor, **ZOOM**, **SCRUB**, **OPTION**, **CONTROL**,
   **ALT**) are drawn on the map and free to assign. In Cues **NUDGE**,
   **MARKER**, **CLICK** and **SMPTE/BEATS** are free too.
+
+### Show Tree mode (AUDIO)
+
+**AUDIO** puts the cue selected in the **Show Tree** on the strips, to edit
+it from the board: one layer a strip, in the tree's order, eight at a time
+(**BANK** and **CHANNEL** move them by eight and one; the chip says
+*X-Touch: Show Tree · layers 1-8*, or *select a cue*). The two-letter display
+says **ST**; each scribble strip names its layer over the level it plays.
+
+| Control | In Show Tree mode |
+|---|---|
+| Fader 1-8 | **rides** that layer's level ([Riding a layer](#riding-a-layer)): picked up at the level it plays, then the layer's dimmers follow it, up to full; the motor is sent the layer's level and left alone under your hand |
+| **SOLO** | the preview's **Solo**: only that layer plays (again: the whole cue); lit while on |
+| **SEL** | opens the layer in the **Workbench** and selects its fixtures: the V-Pots turn it |
+| **REC**, **ENTER** | store: the rides (into the looks that set them) and the V-Pots' changes (Record into Cue), one undo step each |
+| **CANCEL** | lets the edit go: the rides drop and the V-Pots' changes not kept go |
+| **UNDO** | undoes the last Show Tree change |
+| **SAVE** | saves the show |
+| V-Pots | the open layer's attributes, through the Encoder bank ([Record into a cue from a board](#record-into-a-cue-from-a-board)); **SHIFT + BANK** steps their bank (intensity, colour, position, beam, gobo), a push held while you turn is fine, a tap is home |
+| jog | the next or previous cue selected **on the screen** (**SHIFT**: song to song); it never GOes and nothing goes live |
+| **MUTE** | no job yet: free to assign on the map |
+| **PLAY**, **REW**, **STOP**, master | as in Cues: GO, Back, **SHIFT + STOP** the emergency stop, the master the Grand Master |
+
+**Editing is Design only.** In Operate the strips still name the layers,
+but a fader, **SEL**, **SOLO**, **REC**, **ENTER** or **UNDO** does nothing
+and the footer says *Show Tree mode edits in Design only* (once every two
+seconds, not on every step of a fader); their lamps are dark. A switch of
+mode (**MIDI**, **INPUTS**, **TRACK**, or Design / Operate) drops the rides,
+as a GO does. The selected cue moving (the jog, a click in the tree) drops
+them too, once the new cue is on stage.
 
 **What is known, and from where.** Every MIDI number in the profile is the
 Mackie Control protocol's, which the X-Touch speaks in its MC mode: faders 1-8 and the master are pitch bend on MIDI
@@ -3604,6 +3635,25 @@ Unplug the board first if it is plugged in.
     after 10 s either *N message(s) from X-Touch INT in the 10 s after it
     came back* or *Nothing from X-Touch INT …*, which says whether the
     board talked to the computer at all after the replug.
+24. **Show Tree mode.** In Design, click a cue with two or more layers in
+    the **Show Tree**, then press **AUDIO**. *Expect:* **AUDIO** blinks,
+    the display says **ST**, the scribble strips name the cue's layers over
+    their levels, and faders 1-N drive to those levels (the rest to the
+    bottom).
+25. Move fader 1 down slowly. *Expect:* the first layer's lights dim with
+    it (nothing else changes); **ENTER** lights. Press **ENTER**. *Expect:*
+    the footer says *Stored Level of …*; the cue's layer shows the new level
+    in the tree. Press **UNDO**. *Expect:* the level is back in the tree.
+26. Press **CANCEL**. *Expect:* the lights go back to the cue at once.
+    Press **SOLO 1**. *Expect:* only the first layer plays; **SOLO 1** blinks.
+    Press it again: the whole cue. Press **SEL 1**. *Expect:* the layer
+    opens in the Workbench and its fixtures are selected; turning **V-Pot 1**
+    changes its intensity.
+27. Turn the jog one click each way. *Expect:* the next cue, then the cue
+    before, selected in the tree; nothing runs (**PLAY** does not light).
+28. Switch to **Operate**, move fader 1. *Expect:* nothing changes on stage
+    and the footer says *Show Tree mode edits in Design only*. **SHIFT +
+    STOP** still stops everything.
 
 ### PMJ Black 1
 

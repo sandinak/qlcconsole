@@ -4707,8 +4707,10 @@ namespace
 const int kXtAudio = 64, kXtSave = 80, kXtUndo = 81, kXtCancel = 82, kXtEnter = 83;
 const int kXtSel1 = 24, kXtSolo1 = 8, kXtMute1 = 16;
 
+}
+
 /* The first dimmer's level on the output (pre-GM), after a few frames. */
-int dimLevel(Doc *doc)
+int SurfaceSim_Test::dimLevel(Doc *doc)
 {
     for (int i = 0; i < 4; ++i)
     {
@@ -4724,6 +4726,8 @@ int dimLevel(Doc *doc)
     return frame.isEmpty() ? -1 : int(uchar(frame.at(0)));
 }
 
+namespace
+{
 /* The runList() cue's one layer and its Dimmer look's value. */
 int layerDimmer(Doc *doc, quint32 cueId)
 {
@@ -4753,7 +4757,7 @@ void SurfaceSim_Test::theXTouchsShowTreeModeRidesTheSelectedCuesLayers()
     h.openLayer = [&opened](quint32 cueId, quint32 layerId) { opened << qMakePair(cueId, layerId); };
     bt->setEditHandler(h);
     const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
-    const CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
     QVERIFY(list != nullptr && list->cues.size() == 2);
     const quint32 c1 = list->cues.at(0).id, c2 = list->cues.at(1).id;
     const quint32 layer1 = list->cues.at(0).layers.first().id;
@@ -4841,7 +4845,7 @@ void SurfaceSim_Test::theXTouchsShowTreeModeEditsInDesignOnly()
     ShowTreeController *st = m_doc->showTree();
     LayerRides *rides = m_doc->controlMap()->layerRides();
     QSignalSpy said(bt, &BoardTransport::said);
-    const CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
     QVERIFY(list != nullptr);
     const quint32 c1 = list->cues.at(0).id;
     st->pickCue(c1);

@@ -82,7 +82,7 @@ VIEW is note 51.
 |---|---|---|---|---|
 | **MIDI** (62) | **Cues** | 1 | the group masters you assign | PLAY GO, REW Back |
 | **INPUTS** (63) | **Timeline** | 1 | the Timeline's tracks (8 a bank) | a DAW's, counts on the display |
-| **AUDIO** (64) | **Show Tree** | 2 | the selected cue's layers / their attributes | cue to cue |
+| **AUDIO** (64) | **Show Tree** | 2 (built) | the selected cue's layers / their attributes | cue to cue |
 | **A.INST** (65) | **Build** | 2 | the Workbench's layers | as Cues |
 | AUX (66) | **Pages** (per user) | 3 | this computer's fader pages | as Cues |
 | BUSES, OUTPUTS, USER, GLOBAL | spare | -- | -- | -- |
@@ -187,7 +187,7 @@ docked there edits it):
 | strips 1-8 | the cue's layers, 8 a bank (BANK / CHANNEL) |
 | fader + motor | the layer's level (CONTROL_MAP_PLACES B3: picked up, able to go to full) |
 | SOLO | the layer's **Solo** (the existing per-layer Solo, a confirmed win) |
-| MUTE | the layer off / on in this cue |
+| MUTE | the layer off / on in this cue -- **not built: no model operation yet (open question 7)** |
 | SEL | the layer opened in the Workbench; its fixtures the selection |
 | REC | store the layer (Record into Cue) |
 | V-Pots + rings | the open layer's attributes: intensity, colour, shutter, pan / tilt ... (the encoder bank's banks; Shift + BANK steps them; rings follow the value) |
@@ -271,7 +271,50 @@ patched again, and its lamp follows the map (an emergency stop drops it).
 | 5 | 3 | per-user pages, Shift + F-key paging | 3 | Medium: power users; ships after 2 is benched |
 | 6 | 3 | strip colours, GLOBAL / spare keys | 1 | Low |
 
-## Open questions for Branson
+## Decided (Branson, 2026-12-13)
+
+The six questions below were answered:
+
+1. **Mode keys**: MIDI = Cues, INPUTS = Timeline, AUDIO = Show Tree,
+   A.INST = Build, AUX = Pages (the default).
+2. **NUDGE** stays a toggle.
+3. **CLICK** stays a beat on its own lamp.
+4. **Pages** (phase 3) use **BANK ◀ ▶** in Pages mode; SHIFT + F-keys
+   keep their jobs.
+5. **Show Tree mode's jog** steps cues on the screen only, never GO / Back.
+6. **Per-cue faders** (later): a strip with no job in the new cue falls
+   back to the next wider live binding; with none it is empty, "--" on its
+   scribble strip.
+
+The board is for editing convenience now (not in the February show's
+rack) and a selling point for the release later in 2027.
+
+**Built** on `feat/next-xtouch-edit-modes` (next release line): the
+layer-level ride engine (`LayerRides`, CONTROL_MAP_PLACES B3 without layer
+places yet) and Show Tree mode on AUDIO (`BoardTransport::ShowTree`,
+`engine/src/boardtransportedit.cpp`; the X-Touch layout's SAVE / UNDO /
+CANCEL / ENTER became transport keys, owned only in Show Tree mode). What
+the build settled that the table above left open: REC on any strip and
+ENTER store everything the board changed (the rides and the V-Pots' Record
+into Cue), not one strip's; the V-Pot push keeps the Encoder bank's rule
+(held while turning: fine; a tap: home), not "push twice"; the strips stay
+named in Operate but every edit there is refused, said, its lamp dark.
+
+## Still open
+
+7. **MUTE in Show Tree mode** ("the layer off / on in this cue"). The tree
+   has no operation that turns a layer off in one cue and back on: Release
+   (`setLayerRelease`) stops a layer *tracking on after* the cue, Untrack
+   From This Cue keeps it out of this cue and the ones after it, Delete
+   removes it, and the preview's Solo is the opposite (only that layer).
+   None is "off here, on again, the cues after unchanged". So MUTE is left
+   unassigned in Show Tree mode (free for the Control Map). Options: (a) a
+   new per-cue, per-layer *Off* flag in the model (a tree change, saved);
+   (b) MUTE = Untrack From This Cue / Track Again (exists, but changes the
+   cues after); (c) MUTE = a Design-only preview mute (the opposite of Solo,
+   not saved: nothing in the show changes); (d) leave it free.
+
+## Open questions for Branson (answered 2026-12-13, see above)
 
 1. **Which mode on which key?** Default: MIDI = Cues, INPUTS = Timeline,
    AUDIO = Show Tree, A.INST = Build, AUX = Pages.
