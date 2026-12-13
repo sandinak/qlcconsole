@@ -33,6 +33,7 @@
 #include "inputoutputmap.h"
 #include "outputpatch.h"
 #include "qlcioplugin.h"
+#include "structurestudioview.h"
 
 #define KEY_FULL_SPEED   QStringLiteral("tuning/fullSpeedInOperate")
 /* A new key since the default became on: pressing OK in Settings used to save
@@ -549,6 +550,15 @@ SystemTuning::SystemTuning(Doc *doc, QObject *parent)
         }
     });
     connect(&m_recheck, &QTimer::timeout, this, &SystemTuning::updateStatus);
+    /* The rig view's load: a look every 2 s in any mode, two atomic reads
+       and the views' own flags, nothing on the host */
+    m_rigProbe = [](double *frameMs) { return StructureStudioView::anyLiveOnScreen(frameMs); };
+    m_rigFrames = [this]() {
+        return m_doc->masterTimer() != nullptr ? m_doc->masterTimer()->frameTiming()
+                                               : MasterTimer::FrameTiming();
+    };
+    connect(&m_rigWatch, &QTimer::timeout, this, &SystemTuning::checkRigLoad);
+    m_rigWatch.start(2000);
     connect(m_doc, &Doc::modeChanged, this, &SystemTuning::slotModeChanged);
     if (s_instance == nullptr)
         s_instance = this;
@@ -767,5 +777,90 @@ void SystemTuning::publish(Probe p)
     status->setStatus(statusKey(), ShowStatus::Warning,
                       tr("This computer isn't set up for the show"),
                       tr("DMX frames may leave late, or the screen may lock. See Settings ▸ Performance."),
+                      lines);
+}
+
+/****************************************************************************
+ * Rig view load
+ ****************************************************************************/
+
+QString SystemTuning::rigLoadStatusKey()
+{
+    return QStringLiteral("tuning.rigload");
+}
+
+bool SystemTuning::rigLoadWarns(const MasterTimer::FrameTiming &window, bool rigLive,
+                                bool wasWarning)
+{
+    if (rigLive == false)
+        return false;
+    /* Under 4 s of frames at 50 Hz: too few to say either way */
+    if (window.frames < 200)
+        return wasWarning;
+    const double percent = double(window.late) * 100.0 / double(window.frames);
+    if (wasWarning)
+        return percent >= 0.5 || window.dropped > 0;
+    return percent >= 2.0 || window.dropped >= 3;
+}
+
+void SystemTuning::checkRigLoad()
+{
+    ShowStatus *status = ShowStatus::instance();
+    double frameMs = 0.0;
+    const bool live = m_rigProbe ? m_rigProbe(&frameMs) : false;
+    if (live == false)
+    {
+        /* Closed, covered or not live: its warning goes with it, and the
+           window starts again when it is back */
+        m_rigSamples.clear();
+        if (m_rigWarning)
+        {
+            m_rigWarning = false;
+            status->clearStatus(rigLoadStatusKey());
+        }
+        return;
+    }
+
+    const MasterTimer::FrameTiming now = m_rigFrames ? m_rigFrames() : MasterTimer::FrameTiming();
+    if (m_rigSamples.isEmpty() == false && now.frames < m_rigSamples.last().frames)
+        m_rigSamples.clear();                   // the count started again
+    m_rigSamples.append(now);
+    while (m_rigSamples.size() > kRigLoadSamples + 1)
+        m_rigSamples.removeFirst();
+    if (m_rigSamples.size() < 2)
+        return;
+
+    const MasterTimer::FrameTiming &from = m_rigSamples.first();
+    MasterTimer::FrameTiming window;
+    window.frames = now.frames - from.frames;
+    window.late = now.late >= from.late ? now.late - from.late : 0;
+    window.dropped = now.dropped >= from.dropped ? now.dropped - from.dropped : 0;
+
+    const bool warn = rigLoadWarns(window, true, m_rigWarning);
+    if (warn == false)
+    {
+        if (m_rigWarning)
+            status->clearStatus(rigLoadStatusKey());
+        m_rigWarning = false;
+        return;
+    }
+    if (window.frames == 0)
+        return;                                 // holding a warning on too few frames
+
+    m_rigWarning = true;
+    const double percent = double(window.late) * 100.0 / double(window.frames);
+    QStringList lines;
+    lines << tr("Late DMX frames: %1 of the last %2 (%3%), %4 dropped")
+                 .arg(window.late).arg(window.frames)
+                 .arg(percent, 0, 'f', 1).arg(window.dropped);
+    if (frameMs > 0.0)
+        lines << tr("Rig view: %1 ms a picture").arg(qRound(frameMs));
+    status->setStatus(rigLoadStatusKey(), ShowStatus::Warning,
+                      tr("The rig view is slowing the DMX output"),
+                      tr("This computer can't draw the rig live and keep the DMX on time, so the "
+                         "lights can lag and stutter. Lower the rig view's frame rate and "
+                         "supersample in its settings, turn off Live, or close it while the show "
+                         "runs. If the frames stay late with it closed, the show is more than this "
+                         "computer can compute in time: see Settings ▸ Performance."),
                       lines);
 }

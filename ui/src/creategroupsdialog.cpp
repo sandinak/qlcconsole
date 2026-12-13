@@ -52,6 +52,19 @@ QSize CreateGroupsDialog::minimumSizeHint() const
     return s;
 }
 
+QList<FixtureGroup *> CreateGroupsDialog::createFrom(Doc *doc, const QList<quint32> &fixtureIds,
+                                                    const QList<quint32> &groupIds,
+                                                    const QString &folder, QWidget *parent)
+{
+    if (doc == nullptr || (fixtureIds.isEmpty() && groupIds.isEmpty()))
+        return QList<FixtureGroup *>();
+    CreateGroupsDialog dlg(doc, fixtureIds, groupIds, QString(), parent);
+    dlg.setFolder(folder);
+    if (dlg.heads() == 0 || dlg.exec() != QDialog::Accepted)
+        return QList<FixtureGroup *>();
+    return dlg.createdGroups();
+}
+
 CreateGroupsDialog::CreateGroupsDialog(Doc *doc, const QList<quint32> &fixtureIds,
                                        const QList<quint32> &groupIds,
                                        const QString &baseName, QWidget *parent)

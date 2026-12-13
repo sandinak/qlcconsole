@@ -650,10 +650,14 @@ group in a sub-folder underneath it — gets its path updated to match.
   Groups" selected: an empty 4×4 group named *New Group* in that folder,
   selected, with its name in the editor ready to type. The **Edit** menu
   says where it goes (*New Group in Movers (⇧⌘N)*).
-- **Select fixtures and/or groups → right-click → "Create Fixture Group
-  from Selection…"** — one group of the selection, a group per head type, or a
-  group per head type for each fixture, previewed before any is made
-  (below).
+- **Select fixtures and/or groups → right-click → Selection ▸ "Create
+  Fixture Group from Selection…"**, or the toolbar's **Add Fixture to
+  Group** arrow ▸ the same item at the bottom — one group of the selection, a
+  group per head type, or a group per head type for each fixture, previewed
+  before any is made (below). Fixtures and groups picked together (⌘-click)
+  make one group: each group a block, each fixture whole. The Lighting
+  Studio's Plot Layers and Build ▸ Groups & fixtures offer the same item and
+  open the same window, a mix of fixtures and groups too.
 
 ### Create Fixture Group from Selection
 

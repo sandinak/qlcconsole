@@ -994,6 +994,7 @@ private slots:
     /** Fixture Properties → Test orientation → Aim at target sends the pan
      *  and tilt AimSolver gives a hung mover for that target */
     void testOrientationAimsWhereTheSolverSays();
+    void testMovesOnlyTheTestedHead();
     /** Edit Plot's lock refuses a drag of a placed fixture or truss; off,
      *  the same drag moves them */
     void aLockedPlotRefusesADrag();

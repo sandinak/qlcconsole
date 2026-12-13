@@ -238,6 +238,30 @@ public:
     /** The Show Status key */
     static QString statusKey();
 
+    /*********************************************************************
+     * Rig view load: is drawing the rig making the DMX late?
+     *********************************************************************/
+    /** Over one window of frames (about 10 s): warn while a rig view draws
+     *  the live output on screen (@a rigLive) and 2% or more of the frames
+     *  left late, or 3 or more were dropped. Once warning (@a wasWarning)
+     *  it holds until a window is clean (under 0.5% late, none dropped), so
+     *  it does not flicker. Too few frames to tell: as it was. */
+    static bool rigLoadWarns(const MasterTimer::FrameTiming &window, bool rigLive,
+                             bool wasWarning);
+    /** Its Show Status key, apart from the Operate check's: it is raised in
+     *  any mode, as the rig view is open in any */
+    static QString rigLoadStatusKey();
+    /** Samples in the window, one per look */
+    static constexpr int kRigLoadSamples = 5;
+    /** Tests: what says whether a live rig view is on screen (and its cost
+     *  a picture, ms); StructureStudioView::anyLiveOnScreen() by default */
+    void setRigProbe(const std::function<bool(double *frameMs)> &fn) { m_rigProbe = fn; }
+    /** Tests: what the frames did, in place of the master timer's count */
+    void setRigFrames(const std::function<MasterTimer::FrameTiming()> &fn) { m_rigFrames = fn; }
+    /** One rig-load look, as its timer makes every 2 s */
+    void checkRigLoad();
+    bool rigLoadWarning() const { return m_rigWarning; }
+
 private slots:
     void slotModeChanged(Doc::Mode mode);
 
@@ -264,6 +288,12 @@ private:
     QFutureWatcher<Probe> m_watcher;
     bool m_gatherAgain = false;
     QTimer m_recheck;
+    /** checkRigLoad(): its timer, the window's samples, raised or not */
+    QTimer m_rigWatch;
+    QList<MasterTimer::FrameTiming> m_rigSamples;
+    bool m_rigWarning = false;
+    std::function<bool(double *)> m_rigProbe;
+    std::function<MasterTimer::FrameTiming()> m_rigFrames;
     bool m_operateLooks = false;    ///< m_recheck runs at Operate's pace
     MasterTimer::FrameTiming m_baseline;
     Probe m_deep;   ///< the last deep look: what the light ones don't re-read

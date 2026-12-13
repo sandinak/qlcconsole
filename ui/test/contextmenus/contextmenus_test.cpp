@@ -52,6 +52,7 @@
 #include "treecuestack.h"
 #include "workbench.h"
 #include "monitorgraphicsview.h"
+#include "creategroupsdialog.h"
 #undef private
 #undef protected
 
@@ -509,6 +510,146 @@ void ContextMenus_Test::aFixtureGroupHasOneMenuEverywhere()
         QCOMPARE(canonItems(&menu), without({ "selectAllSimilar", "ctxMoveToFolder", "ctxDeleteGroup" }));
         QVERIFY(menu.findChild<QAction *>("outlineRemoveFromScene") != nullptr);
         QCOMPARE(menu.actions().first()->objectName(), QString("outlineRemoveFromScene"));
+    }
+}
+
+/* "There's no way to select multiple fixtures and groups -> New Group" and
+   "should be consistent look/behavior in both Fixtures and Studio tab" (his
+   show, 2026-12-13). A group picked beside a fixture from another group
+   makes one new group of both -- the group as a block, the fixture whole --
+   through the one dialog (CreateGroupsDialog) from the Fixtures tab's
+   toolbar, Plot Layers (right-click the fixture or the group) and Build.
+   Plot Layers took the group as its members from a fixture's row and
+   dropped the fixtures from a group's; the plot and Build had another
+   dialog for fixtures alone. */
+void ContextMenus_Test::fixturesAndGroupsMakeANewGroupEverywhere()
+{
+    QWidget host;
+    Monitor mon(&host, m_doc);
+    const quint32 loose = m_fixtures.at(3);         // in Back, picked alone
+    struct Seen { bool shown = false; QList<quint32> fixtures, groups; };
+    /* The dialog that opens: what it was given; cancelled, nothing made. */
+    auto watch = [](Seen *seen) {
+        QTimer::singleShot(0, [seen]() {
+            QWidget *w = modalOrFixtureEditor();
+            if (CreateGroupsDialog *dlg = qobject_cast<CreateGroupsDialog *>(w))
+            {
+                seen->shown = true;
+                seen->fixtures = dlg->m_loose;
+                seen->groups = dlg->m_groupIds;
+                dlg->reject();
+            }
+            else if (w != nullptr)
+                w->close();
+        });
+    };
+    const int groupsBefore = m_doc->fixtureGroups().size();
+    auto check = [&](const Seen &seen, const char *where) {
+        QVERIFY2(seen.shown, where);
+        QVERIFY2(seen.groups == QList<quint32>({ m_groupA }), where);
+        QVERIFY2(seen.fixtures == QList<quint32>({ loose }), where);
+        QCOMPARE(m_doc->fixtureGroups().size(), groupsBefore);
+    };
+
+    // The Fixtures tab: the toolbar's group menu ends with it.
+    {
+        FixtureManager mgr(nullptr, m_doc);
+        mgr.resize(900, 600);
+        mgr.show();
+        QTreeWidgetItem *grow = findRow(mgr.m_fixtures_tree, [this](QTreeWidgetItem *it) {
+            return it->data(0, PROP_GROUP).isValid() && it->data(0, PROP_GROUP).toUInt() == m_groupA;
+        });
+        QTreeWidgetItem *frow = findRow(mgr.m_fixtures_tree, [loose](QTreeWidgetItem *it) {
+            return it->data(0, PROP_ID).isValid() && it->data(0, PROP_ID).toUInt() == loose
+                   && !it->data(0, PROP_HEAD).isValid();
+        });
+        QVERIFY(grow != nullptr && frow != nullptr);
+        selectOnly(mgr.m_fixtures_tree, grow);
+        frow->setSelected(true);
+        mgr.slotSelectionChanged();
+        QVERIFY(mgr.m_groupAction->isEnabled());
+        mgr.updateGroupMenu();
+        QAction *make = nullptr;
+        for (QAction *a : mgr.m_groupMenu->actions())
+            if (a->objectName() == QLatin1String("groupMenuCreateFromSelection"))
+                make = a;
+        QVERIFY(make != nullptr);
+        QCOMPARE(make->text(), ContextMenus::createGroupFromSelectionText());
+        Seen seen;
+        watch(&seen);
+        mgr.slotGroupSelected(make);
+        check(seen, "Fixtures tab toolbar");
+
+        // Picking an existing group: the group picked goes in as a block too.
+        FixtureGroup *back = m_doc->fixtureGroup(m_groupB);
+        QAction *intoBack = nullptr;
+        for (QAction *a : mgr.m_groupMenu->actions())
+            if (a->data().isValid() && a->data().toULongLong() == qulonglong(back))
+                intoBack = a;
+        QVERIFY(intoBack != nullptr);
+        mgr.slotGroupSelected(intoBack);
+        back = m_doc->fixtureGroup(m_groupB);
+        QVERIFY(back != nullptr);
+        QVERIFY(back->headSubGroupMap().values().contains(FixtureGroup::subGroupTagFor(m_groupA)));
+    }
+
+    // Plot Layers: right-click the fixture, then the group.
+    {
+        MonitorLayersPanel *panel = mon.m_layersPanel;
+        QVERIFY(panel != nullptr);
+        panel->reload();
+        panel->m_tree->expandAll();
+        QTreeWidgetItem *grow = findRow(panel->m_tree, [this](QTreeWidgetItem *it) {
+            return it->data(0, Qt::UserRole).toInt() == MonitorLayersPanel::NodeFixtureGroup
+                   && it->data(0, Qt::UserRole + 1).toUInt() == m_groupA;
+        });
+        QTreeWidgetItem *frow = nullptr;
+        for (QTreeWidgetItemIterator it(panel->m_tree); *it && frow == nullptr; ++it)
+            if ((*it)->data(0, Qt::UserRole).toInt() == MonitorLayersPanel::NodeItem
+                && (*it)->data(0, Qt::UserRole + 2).toString() == QLatin1String("fixture")
+                && (*it)->data(0, Qt::UserRole + 1).toUInt() == loose)
+                frow = *it;
+        QVERIFY(grow != nullptr);
+        QVERIFY2(frow != nullptr, "Plot Layers lists no row for the fixture");
+        for (QTreeWidgetItem *clicked : { frow, grow })
+        {
+            selectOnly(panel->m_tree, grow);
+            frow->setSelected(true);
+            QMenu menu;
+            panel->buildContextMenu(&menu, clicked);
+            QAction *make = menu.findChild<QAction *>("ctxCreateGroupFromSelection");
+            QVERIFY(make != nullptr);
+            Seen seen;
+            watch(&seen);
+            make->trigger();
+            check(seen, clicked == frow ? "Plot Layers, the fixture's row" : "Plot Layers, the group's row");
+        }
+    }
+
+    // Build ▸ Groups & fixtures.
+    {
+        FixtureGroupSource src(m_doc);
+        src.reload();
+        src.expandAll();
+        QTreeWidgetItem *grow = findRow(&src, [this](QTreeWidgetItem *it) {
+            return it->data(0, FixtureGroupSource::KindRole).toInt() == FixtureGroupSource::GroupNode
+                   && it->data(0, FixtureGroupSource::IdRole).toUInt() == m_groupA;
+        });
+        QTreeWidgetItem *frow = findRow(&src, [loose](QTreeWidgetItem *it) {
+            return it->data(0, FixtureGroupSource::KindRole).toInt() == FixtureGroupSource::FixtureNode
+                   && it->data(0, FixtureGroupSource::IdRole).toUInt() == loose;
+        });
+        QVERIFY(grow != nullptr && frow != nullptr);
+        selectOnly(&src, grow);
+        frow->setSelected(true);
+        QMenu menu;
+        src.fillContextMenu(&menu, frow);
+        QAction *make = menu.findChild<QAction *>("ctxCreateGroupFromSelection");
+        QVERIFY(make != nullptr);
+        Seen seen;
+        watch(&seen);
+        make->trigger();
+        check(seen, "Build");
     }
 }
 

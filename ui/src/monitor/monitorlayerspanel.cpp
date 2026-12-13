@@ -85,6 +85,7 @@ static QIcon glyphIcon(const QString &glyph, const QColor &c)
 #include "tower.h"
 #include "fixturegroup.h"
 #include "createfixturegroup.h"
+#include "creategroupsdialog.h"
 #include "stagegroupdialog.h"
 #include "headtypesdialog.h"
 #include <QLineEdit>
@@ -897,7 +898,7 @@ void MonitorLayersPanel::createFixtureGroupFrom(const QList<quint32> &fixtureIds
         return;
     // Shared creator (grid heuristic + physical-order arrangement), consistent
     // with the Fixture Manager and Programming tab.
-    if (CreateFixtureGroup::createFromFixtures(m_doc, fixtureIds, this) != NULL)
+    if (!CreateGroupsDialog::createFrom(m_doc, fixtureIds, QList<quint32>(), QString(), this).isEmpty())
         reload();
 }
 
@@ -2442,6 +2443,21 @@ QList<QPair<QString, quint32> > MonitorLayersPanel::fixtureGroupMembers(quint32 
     return out;
 }
 
+void MonitorLayersPanel::pickedGroupsAndFixtures(QList<quint32> *groups,
+                                                 QList<quint32> *fixtures) const
+{
+    foreach (QTreeWidgetItem *it, m_tree->selectedItems())
+    {
+        const int type = it->data(0, NodeTypeRole).toInt();
+        const quint32 id = it->data(0, NodeIdRole).toUInt();
+        if (type == NodeFixtureGroup && !groups->contains(id))
+            groups->append(id);
+        else if (type == NodeItem && it->data(0, NodeKindRole).toString() == QLatin1String("fixture")
+                 && !fixtures->contains(id))
+            fixtures->append(id);
+    }
+}
+
 QList<QPair<QString, quint32> > MonitorLayersPanel::selectedObjects() const
 {
     QList<QPair<QString, quint32> > out;
@@ -2593,6 +2609,7 @@ void MonitorLayersPanel::buildContextMenu(QMenu *out, QTreeWidgetItem *item)
     place.inList = true;
     place.selection = selectedObjects();
     place.renameInPlace = [this, item]() { m_tree->editItem(item, 0); };
+    pickedGroupsAndFixtures(&place.fixtureGroups, &place.looseFixtures);
 
     if (type == NodeItem)
     {
@@ -2708,12 +2725,13 @@ void MonitorLayersPanel::buildFixtureGroupMenu(QMenu *out, QTreeWidgetItem *item
         return;
     ContextMenu menu(out);
 
-    QList<quint32> groups;
-    foreach (QTreeWidgetItem *sel, m_tree->selectedItems())
-        if (sel->data(0, NodeTypeRole).toInt() == NodeFixtureGroup)
-            groups << sel->data(0, NodeIdRole).toUInt();
+    QList<quint32> groups, fixtures;
+    pickedGroupsAndFixtures(&groups, &fixtures);
     if (!groups.contains(id))
+    {
         groups = { id };
+        fixtures.clear();
+    }
 
     /* The others like it: the step fronts are four groups of eight of the
        same bar, laid out the same -- select them all at once. When none
@@ -2736,7 +2754,9 @@ void MonitorLayersPanel::buildFixtureGroupMenu(QMenu *out, QTreeWidgetItem *item
     place.selectSimilar = [this, ids = idsOf(same)]() { selectFixtureGroups(ids); };
     place.similarCount = qMax(1, int(same.size()));
     place.offerMoveToFolder = false;    // the Plot's folders are its own (Organise, below)
-    ContextMenus::rig(menu, m_doc, groups, QList<quint32>(), place);
+    /* Fixture rows picked with it go in too (Create Fixture Group from
+       Selection… with both, each group a block), as in the Fixtures tab. */
+    ContextMenus::rig(menu, m_doc, groups, fixtures, place);
     if (sameFixtures.size() > same.size())
         menu.add(ContextMenu::Place,
                  tr("Select All with the Same Fixtures (%1)").arg(sameFixtures.size()),

@@ -118,6 +118,16 @@ Windows computer.
 
 ## How to tell it worked
 
+**The rig view slowing the DMX.** Drawing the rig live costs processor time
+on the same computer that sends the DMX. While a rig view draws the live
+output on screen and 2% or more of the DMX frames leave late (or several are
+dropped) over about ten seconds, the footer warns **The rig view is slowing
+the DMX output**, in any mode, with the late count and what a picture costs.
+Lower the rig view's frame rate and supersample in its settings, turn off
+Live, or close it while the show runs; the warning goes once a window of
+frames is on time again, or the view is closed. If the frames stay late with
+it closed, the show is more than this computer can compute in time.
+
 The footer's **Engine Load** chip (right-click the footer to turn it on) shows how long
 each frame takes to compute. Late frames, when the computer held the timer
 up, are what this page reduces. Click the chip to list the running functions

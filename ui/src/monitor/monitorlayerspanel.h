@@ -297,6 +297,9 @@ private:
     /** The selection when the last click began (see eventFilter()). */
     QList<QPair<QString, quint32> > m_pressSelection;
     QList<QPair<QString, quint32> > selectedObjects() const;
+    /** The fixture group rows and fixture rows picked, each once, in order:
+     *  a mix goes to the canon's menu as groups and fixtures */
+    void pickedGroupsAndFixtures(QList<quint32> *groups, QList<quint32> *fixtures) const;
     void collectLeaves(QTreeWidgetItem *node, QList<QPair<QString, quint32> > &out) const;
 
     /** Perform a drag-to-reparent drop of @p dragged onto @p target (layer /

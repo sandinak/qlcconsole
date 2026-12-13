@@ -517,12 +517,13 @@ void FixtureManager::slotModeChanged(Doc::Mode mode)
         }
         else if (item->data(KColumnName, PROP_GROUP).isValid() == true)
         {
-            // Fixture group selected
+            // Fixture group selected: it can go into another, as a block,
+            // or into a new group with whatever else is picked.
             m_addAction->setEnabled(true);
             m_addRGBAction->setEnabled(true);
             m_removeAction->setEnabled(true);
             m_propertiesAction->setEnabled(false);
-            m_groupAction->setEnabled(false);
+            m_groupAction->setEnabled(true);
             m_unGroupAction->setEnabled(false);
         }
         else
@@ -2004,9 +2005,10 @@ void FixtureManager::initActions()
     m_groupAction = new QAction(QIcon(":/group.png"),
                                 tr("Add Fixture to Group…"), this);
     m_groupAction->setToolTip(tr(
-        "Add the selected fixture(s) to an existing group, or create a new "
-        "one — click the dropdown arrow and pick \"New Group...\" at the "
-        "bottom of the list."));
+        "Add the selected fixtures and groups to an existing group (a group "
+        "comes in as a block), or make a new group of them: click the "
+        "dropdown arrow and pick \"Create Fixture Group from Selection…\" at "
+        "the bottom of the list."));
 
     m_unGroupAction = new QAction(QIcon(":/ungroup.png"),
                                 tr("Remove from Group"), this);
@@ -2099,6 +2101,12 @@ void FixtureManager::updateGroupMenu()
         QAction* a = m_groupMenu->addAction(grp->name());
         a->setData((qulonglong) grp);
     }
+    /* A new group of what is picked -- fixtures and groups together, each
+       group a block -- the one entry with no data (slotGroupSelected()). */
+    if (m_doc->fixtureGroups().isEmpty() == false)
+        m_groupMenu->addSeparator();
+    QAction *made = m_groupMenu->addAction(ContextMenus::createGroupFromSelectionText());
+    made->setObjectName(QStringLiteral("groupMenuCreateFromSelection"));
 
     // Put the group menu to the group action
     m_groupAction->setMenu(m_groupMenu);
@@ -3170,39 +3178,76 @@ QList<FixtureGroup *> FixtureManager::createGroupsFromSelection(const QList<quin
                                                                 const QList<quint32> &groupIds,
                                                                 const QString &folder)
 {
-    if (fixtureIds.isEmpty() && groupIds.isEmpty())
-        return QList<FixtureGroup *>();
-    CreateGroupsDialog dlg(m_doc, fixtureIds, groupIds, QString(), this);
-    dlg.setFolder(folder);
-    if (dlg.heads() == 0)
-        return QList<FixtureGroup *>();
-    if (dlg.exec() != QDialog::Accepted)
-        return QList<FixtureGroup *>();
+    const QList<FixtureGroup *> made =
+        CreateGroupsDialog::createFrom(m_doc, fixtureIds, groupIds, folder, this);
+    if (made.isEmpty())
+        return made;
     updateGroupMenu();
     updateView();
-    return dlg.createdGroups();
+    return made;
 }
 
 void FixtureManager::slotGroupSelected(QAction* action)
 {
-    // m_groupMenu (this action's origin) only ever lists real existing
-    // groups now -- "New Group..." creation moved to a right-click on the
-    // Fixture Groups root/a group folder (slotContextMenuRequested()).
-    Q_ASSERT(action->data().isValid());
-    FixtureGroup* grp = (FixtureGroup*) (action->data().toULongLong());
-    Q_ASSERT(grp != NULL);
-
-    // Assign selected fixture items to the group
-    foreach (QTreeWidgetItem* item, m_fixtures_tree->selectedItems())
+    // m_groupMenu (this action's origin): the existing groups, then
+    // Create Fixture Group from Selection… (no data).
+    if (action->data().isValid() == false)
     {
-        QVariant var = item->data(KColumnName, PROP_ID);
-        if (var.isValid() == false)
-            continue;
-
-        grp->assignFixture(var.toUInt());
+        createGroupFromTreeSelection();
+        return;
     }
+    FixtureGroup* grp = (FixtureGroup*) (action->data().toULongLong());
+    if (m_doc->fixtureGroups().contains(grp) == false)
+        return;
+
+    /* The selection joins it as the right-click's Add to Group does:
+       fixtures whole, a group picked as a block. It assigned the fixtures
+       only, so a group in the selection was dropped. */
+    QList<quint32> fixtureIds, groupIds;
+    selectedFixturesAndGroups(&fixtureIds, &groupIds);
+    groupIds.removeAll(grp->id());          // never into itself
+    if (fixtureIds.isEmpty() && groupIds.isEmpty())
+        return;
+    copySelectionIntoGroup(grp, fixtureIds, groupIds);
 
     updateView();
+}
+
+void FixtureManager::selectedFixturesAndGroups(QList<quint32> *fixtureIds,
+                                               QList<quint32> *groupIds) const
+{
+    foreach (QTreeWidgetItem *item, m_fixtures_tree->selectedItems())
+    {
+        const QVariant gv = item->data(KColumnName, PROP_GROUP);
+        if (gv.isValid())
+        {
+            if (groupIds != NULL && groupIds->contains(gv.toUInt()) == false)
+                groupIds->append(gv.toUInt());
+            continue;
+        }
+        // A fixture row (not a head row, which carries PROP_HEAD).
+        const QVariant fv = item->data(KColumnName, PROP_ID);
+        if (fv.isValid() && item->data(KColumnName, PROP_HEAD).isValid() == false
+            && fixtureIds != NULL && fixtureIds->contains(fv.toUInt()) == false)
+            fixtureIds->append(fv.toUInt());
+    }
+}
+
+QList<FixtureGroup *> FixtureManager::createGroupFromTreeSelection()
+{
+    QList<quint32> fixtureIds, groupIds;
+    selectedFixturesAndGroups(&fixtureIds, &groupIds);
+    /* Filed where the selection was made: the folder of the groups picked,
+       or of the group the fixtures were picked in. */
+    QList<quint32> where = groupIds;
+    foreach (QTreeWidgetItem *item, m_fixtures_tree->selectedItems())
+    {
+        const QVariant pg = item->parent() != NULL
+                                ? item->parent()->data(KColumnName, PROP_GROUP) : QVariant();
+        if (pg.isValid() && item->data(KColumnName, PROP_GROUP).isValid() == false)
+            where << pg.toUInt();
+    }
+    return createGroupsFromSelection(fixtureIds, groupIds, commonGroupFolder(m_doc, where));
 }
 
 void FixtureManager::slotMoveGroupUp()

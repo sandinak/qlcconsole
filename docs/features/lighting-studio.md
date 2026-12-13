@@ -1536,6 +1536,10 @@ Calibrate ▸ Test orientation**:
 the first pose centres pan and tilt, and is named for how the fixture is
 mounted — **Straight down** hung, **Straight up** upright, **Straight out**
 on a side arm — following Orientation as you change it.
+While **Test** is on, the tested head is the only thing that moves: every
+other fixture goes dark and holds where it was when you pressed it, so a cue
+that was live underneath (or a highlight, or a scene restarted as you adjust
+the calibration) moves nothing until you turn Test off.
 
 A fixture standing on a riser/deck, a truss face, a tower shelf, or a pipe
 each get their own mount fields, but only ever **one** primary mount at a

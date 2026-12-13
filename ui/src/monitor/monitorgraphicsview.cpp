@@ -122,6 +122,7 @@
 #include "scene.h"
 #include "fixturegroup.h"
 #include "createfixturegroup.h"
+#include "creategroupsdialog.h"
 #include "apputil.h"
 #include "function.h"
 #include "programmercontroller.h"
@@ -10046,6 +10047,17 @@ void MonitorGraphicsView::buildItemMenu(QMenu *menu, const QString &kind, quint3
         // ---- The fixture's own menu: the canon's (ContextMenus::rig) ----
         if (!fixtures.contains(id))
             fixtures = { id };
+        /* Fixture groups picked in the Layers list too: they stay groups (a
+           block each in Create Fixture Group from Selection…), beside the
+           fixture rows picked -- a mix, as in the Fixtures tab. */
+        QList<quint32> groups;
+        if (!place.fixtureGroups.isEmpty())
+        {
+            groups = place.fixtureGroups;
+            fixtures = place.looseFixtures;
+            if (!fixtures.contains(id))
+                fixtures.prepend(id);
+        }
         ContextMenus::RigPlace rig;
         rig.parent = this;
         rig.editable = design;
@@ -10070,8 +10082,9 @@ void MonitorGraphicsView::buildItemMenu(QMenu *menu, const QString &kind, quint3
                 updateFixture(f);
             emit mapStructureChanged();
         };
-        rig.createGroup = [this, fixtures]() {
-            if (CreateFixtureGroup::createFromFixtures(m_doc, fixtures, this) != nullptr)
+        rig.createGroup = [this, fixtures, groups]() {
+            // The one dialog, as the Fixtures tab: a mix of fixtures and groups too.
+            if (!CreateGroupsDialog::createFrom(m_doc, fixtures, groups, QString(), this).isEmpty())
                 emit mapStructureChanged();
         };
         if (place.renameInPlace)
@@ -10084,7 +10097,7 @@ void MonitorGraphicsView::buildItemMenu(QMenu *menu, const QString &kind, quint3
                 updateFixture(f);
             emit mapStructureChanged();
         };
-        ContextMenus::rig(cm, m_doc, QList<quint32>(), fixtures, rig);
+        ContextMenus::rig(cm, m_doc, groups, fixtures, rig);
         addSelectGroup(cm, kind, id);
         return;
     }
@@ -10455,7 +10468,8 @@ void MonitorGraphicsView::populateOrganiseMenu(QMenu *menu,
         {
             QAction *create = new QAction(tr("Create Fixture Group from Selection…"), menu);
             connect(create, &QAction::triggered, this, [this, fixtures]() {
-                if (CreateFixtureGroup::createFromFixtures(m_doc, fixtures, this) != nullptr)
+                if (!CreateGroupsDialog::createFrom(m_doc, fixtures, QList<quint32>(), QString(),
+                                                    this).isEmpty())
                     emit mapStructureChanged();
             });
             // On the plot it goes under Selection ▸ (Q201).

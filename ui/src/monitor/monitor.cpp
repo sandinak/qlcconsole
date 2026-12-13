@@ -205,6 +205,7 @@
 #include "fixturemanager.h"
 #include "patchinventorydialog.h"
 #include "createfixturegroup.h"
+#include "creategroupsdialog.h"
 #include "app.h"
 #include "apputil.h"
 #include "blockingwindowbanner.h"
@@ -6734,7 +6735,7 @@ void Monitor::studioCreateGroup(const QList<quint32> &fids, StructureStudioView 
     // Shared creator: grid suggested from the fixtures' 2-D layout, name/size
     // prompt, and fixtures arranged into the grid IN PHYSICAL ORDER (so a wide
     // panel maps left→right instead of being transposed by fixture order).
-    if (CreateFixtureGroup::createFromFixtures(m_doc, fids, this) == NULL)
+    if (CreateGroupsDialog::createFrom(m_doc, fids, QList<quint32>(), QString(), this).isEmpty())
         return;
     if (view)
         view->reload();
@@ -10903,10 +10904,19 @@ static void appendFixtureOnValues(Fixture *fxi, QList<SceneValue> &svs)
 
 /** Test-orientation override for a single fixture.
  *
- *  Acquires Override-priority GenericFaders for every universe with
- *  setZeroAll(true) so all other fixtures are blacked out while the test
- *  is active.  The test fixture's fader also writes pan/tilt + full
- *  intensity + open shutter so the fixture is visible on the rig. */
+ *  The tested head is the only thing that moves while the test is on. It
+ *  takes a fader on top of everything the show plays (Focus, the top one:
+ *  only a park is over it) in every universe, with setZeroAll(true) so
+ *  every other fixture is dark, and holds each other fixture's
+ *  non-intensity channels (pan, tilt, colour, gobo, zoom...) at what they
+ *  sent when the test began. A cue that was live underneath, a scene it
+ *  restarts as the calibration is adjusted (flushSceneCaches), an effect,
+ *  a highlight or a preview keeps running there but moves nothing until
+ *  the test ends (his show, 2026-12-13: "more than that head is moving as
+ *  I adjust" -- zeroAll had sent the other heads' pan and tilt to 0 and an
+ *  Override fader started after the test's wrote over it). The test
+ *  fixture's fader also writes pan/tilt + full intensity + open shutter so
+ *  the fixture is visible on the rig. */
 class FixtureOrientationTest
 {
 public:
@@ -10917,13 +10927,40 @@ public:
         QList<Universe*> ua = m_doc->inputOutputMap()->claimUniverses();
         for (int i = 0; i < ua.size(); ++i)
         {
-            QSharedPointer<GenericFader> fader = ua[i]->requestFader(Universe::Override);
+            QSharedPointer<GenericFader> fader = ua[i]->requestTopFader(Universe::Focus);
             fader->setName(QStringLiteral("FixtureTest"));
             fader->setHoldsShowOnly(true);      // a test never fires a Show-only fixture
             fader->setZeroAll(true);
             m_faders[i] = fader;
             m_universes[i] = ua[i];
         }
+        /* Every other fixture held where it is now: its intensity is left to
+           zeroAll (dark), everything else at the value it sends this
+           moment, so nothing under the test can move it. */
+        for (Fixture *other : m_doc->fixtures())
+        {
+            if (other == nullptr || other == fxi || !other->isPatched()
+                || other->fixtureMode() == nullptr)
+                continue;
+            const int idx = int(other->universe());
+            if (idx < 0 || idx >= ua.size())
+                continue;
+            for (quint32 c = 0; c < other->channels(); ++c)
+            {
+                const QLCChannel *ch = other->fixtureMode()->channel(c);
+                if (ch == nullptr || ch->group() == QLCChannel::Intensity)
+                    continue;
+                const uchar now = ua[idx]->preGMValue(int(other->address() + c));
+                FadeChannel fc(m_doc, other->id(), c);
+                fc.setTarget(now);
+                fc.setCurrent(now);
+                fc.setFadeTime(0);
+                m_held[idx] << fc;
+            }
+        }
+        for (auto it = m_held.constBegin(); it != m_held.constEnd(); ++it)
+            if (!m_faders.value(it.key()).isNull())
+                m_faders.value(it.key())->replaceAll(it.value());
         m_doc->inputOutputMap()->releaseUniverses(false);
         m_fixtureUniIdx = int(fxUni);
     }
@@ -10972,7 +11009,8 @@ public:
 
         // Swapped in whole: an emptied fader caught by its universe's thread
         // went out as a blank frame -- the beam blinked while being dragged.
-        QList<FadeChannel> fcs;
+        // The other fixtures' held channels go with it.
+        QList<FadeChannel> fcs = m_held.value(m_fixtureUniIdx);
         for (const SceneValue &sv : svs)
         {
             FadeChannel fc(m_doc, m_fxi->id(), sv.channel);
@@ -10990,6 +11028,8 @@ private:
     int      m_fixtureUniIdx = -1;
     QHash<int, QSharedPointer<GenericFader>> m_faders;
     QHash<int, Universe*>                    m_universes;
+    /** Per universe: the other fixtures' non-intensity channels, held */
+    QHash<int, QList<FadeChannel>>           m_held;
 };
 
 /* ---- Locate appearance, operator-configurable ----------------------------
@@ -14585,7 +14625,8 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
     testBtn->setCheckable(true);
     testBtn->setToolTip(tr("While checked, overrides fixture DMX with the selected test pose.\n"
                            "Changes to panZeroDir and offsets take effect immediately.\n"
-                           "Blacks out all other fixtures while active."));
+                           "Every other fixture goes dark and holds still while active,\n"
+                           "whatever cue is running underneath."));
     QPushButton *locateBtn = new QPushButton(tr("Locate"));
     locateBtn->setObjectName(QStringLiteral("fixtureLocate"));
     locateBtn->setToolTip(tr("Flash this fixture at full intensity 3 times to identify it on the rig.\n"

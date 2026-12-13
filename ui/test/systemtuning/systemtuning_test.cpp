@@ -646,6 +646,86 @@ void SystemTuning_Test::frameTimingCountsLateAndDropped()
     QCOMPARE(timer->frameTiming().frames, quint64(2));
 }
 
+/* "We probably need a warning when using rig view on a host that can't keep
+   output up" (his ask, 2026-12-13, on kronk): while a rig view draws the
+   live output on screen and the DMX frames leave late, the footer says the
+   rig view is the likely cause and what to do; it goes once the frames are
+   on time again or the view is closed, in any mode. */
+void SystemTuning_Test::aSlowRigViewWarnsThatTheDmxIsLate()
+{
+    SystemTuning tuning(m_doc);
+    const QString key = SystemTuning::rigLoadStatusKey();
+    ShowStatus::instance()->clearStatus(key);
+    bool live = true;
+    MasterTimer::FrameTiming count;
+    tuning.setRigProbe([&live](double *ms) { if (ms) *ms = 180.0; return live; });
+    tuning.setRigFrames([&count]() { return count; });
+    /* One look every 2 s: 100 frames at 50 Hz, @a late of them late */
+    auto look = [&](quint64 late, quint64 dropped = 0) {
+        count.frames += 100;
+        count.late += late;
+        count.dropped += dropped;
+        tuning.checkRigLoad();
+    };
+
+    QCOMPARE(m_doc->mode(), Doc::Design);      // not only in Operate
+    look(0);
+    for (int i = 0; i < SystemTuning::kRigLoadSamples; ++i)
+        look(0);
+    QVERIFY(hasStatus(key) == false);           // on time: nothing said
+
+    for (int i = 0; i < SystemTuning::kRigLoadSamples; ++i)
+        look(5);                                // 5% late
+    QVERIFY(hasStatus(key));
+    const ShowStatus::Entry e = statusEntry(key);
+    QCOMPARE(e.severity, ShowStatus::Warning);
+    QVERIFY2(e.summary.contains(QLatin1String("rig view")), qPrintable(e.summary));
+    QVERIFY2(e.detail.contains(QLatin1String("frame rate")), qPrintable(e.detail));
+    QVERIFY2(e.detail.contains(QLatin1String("close it")), qPrintable(e.detail));
+    QVERIFY2(e.items.join(' ').contains(QLatin1String("180 ms")), qPrintable(e.items.join(' ')));
+
+    // Back on time for a whole window: it goes.
+    for (int i = 0; i < SystemTuning::kRigLoadSamples; ++i)
+        look(0);
+    QVERIFY(hasStatus(key) == false);
+
+    // Late again, then the view closed: it goes at once.
+    for (int i = 0; i < SystemTuning::kRigLoadSamples; ++i)
+        look(5);
+    QVERIFY(hasStatus(key));
+    live = false;
+    look(5);
+    QVERIFY(hasStatus(key) == false);
+
+    // Late with no rig view on screen: not the rig view's warning.
+    for (int i = 0; i < SystemTuning::kRigLoadSamples + 1; ++i)
+        look(10);
+    QVERIFY(hasStatus(key) == false);
+}
+
+void SystemTuning_Test::theRigLoadVerdictHoldsUntilClean()
+{
+    auto window = [](quint64 frames, quint64 late, quint64 dropped) {
+        MasterTimer::FrameTiming w;
+        w.frames = frames; w.late = late; w.dropped = dropped;
+        return w;
+    };
+    // Raised at 2% late or 3 dropped, only with a live rig view.
+    QVERIFY(SystemTuning::rigLoadWarns(window(500, 10, 0), true, false));
+    QVERIFY(!SystemTuning::rigLoadWarns(window(500, 9, 0), true, false));
+    QVERIFY(SystemTuning::rigLoadWarns(window(500, 0, 3), true, false));
+    QVERIFY(!SystemTuning::rigLoadWarns(window(500, 0, 2), true, false));
+    QVERIFY(!SystemTuning::rigLoadWarns(window(500, 50, 9), false, false));
+    QVERIFY(!SystemTuning::rigLoadWarns(window(500, 50, 9), false, true));
+    // Held down to 0.5% late and no drop; one dropped frame keeps it.
+    QVERIFY(SystemTuning::rigLoadWarns(window(500, 3, 0), true, true));
+    QVERIFY(!SystemTuning::rigLoadWarns(window(500, 2, 0), true, true));
+    QVERIFY(SystemTuning::rigLoadWarns(window(500, 0, 1), true, true));
+    // Too few frames to tell: as it was.
+    QVERIFY(!SystemTuning::rigLoadWarns(window(100, 100, 10), true, false));
+    QVERIFY(SystemTuning::rigLoadWarns(window(100, 0, 0), true, true));
+}
+
 void SystemTuning_Test::measuredItemFollowsTheLateFrames()
 {
     SystemTuning::Probe p = macProbe();

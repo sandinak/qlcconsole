@@ -62,6 +62,8 @@ private slots:
     void aPadsBatteryIsNotTheComputers();
     void frameTimingCountsLateAndDropped();
     void measuredItemFollowsTheLateFrames();
+    void aSlowRigViewWarnsThatTheDmxIsLate();
+    void theRigLoadVerdictHoldsUntilClean();
     void universeThreadsAdviceFollowsTheNumbers();
     void universeThreadsAreSavedPerComputer();
     void theMachineItemKnowsTheArchitecture();
