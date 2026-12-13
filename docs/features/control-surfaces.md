@@ -1633,7 +1633,8 @@ rings stay dark). What differs:
   names the mode on strip 1. **TRACK** still switches back and forth. With
   no Timeline open, **INPUTS** says so and the board stays in Cues.
   **AUDIO** is **Show Tree** mode ([below](#show-tree-mode-audio)), **ST**
-  on the display. The other view keys (**A.INST**, **AUX**, **BUSES**,
+  on the display; **A.INST** is **Build** mode ([below](#build-mode-ainst)),
+  **BU** on the display. The other view keys (**AUX**, **BUSES**,
   **OUTPUTS**, **USER**) are free to assign for now.
 - **In the Timeline the transport is a DAW's.** **PLAY** plays (or pauses)
   the Timeline, never GO; a lone **STOP** stops the Timeline where it is
@@ -1726,6 +1727,30 @@ seconds, not on every step of a fader); their lamps are dark. A switch of
 mode (**MIDI**, **INPUTS**, **TRACK**, or Design / Operate) drops the rides,
 as a GO does. The selected cue moving (the jog, a click in the tree) drops
 them too, once the new cue is on stage.
+
+### Build mode (A.INST)
+
+**A.INST** puts what the **Workbench** holds on the strips: one layer a
+strip, in the Workbench's order, eight at a time (**BANK** and **CHANNEL**
+page them; the chip says *X-Touch: Build · layers 1-8*, or *nothing in the
+Workbench*). The display says **BU**; each scribble strip names its layer.
+
+| Control | In Build mode |
+|---|---|
+| Fader 1-8 | on a **Show Tree cue's own layer** (a cue open in the Workbench): **rides** its level, as in Show Tree mode. On a scene, a collection's member or an effect the fader has no job: its strip shows **--** and the footer says so |
+| **SEL** | selects that row in the Workbench, as a click on it: its fixtures the selection, the V-Pots turn it; lit on the row selected |
+| **SOLO**, **MUTE** | on a cue's layer, the preview's Solo and Mute, as in Show Tree mode; on any other row, no job (dark) |
+| **REC**, **ENTER**, **CANCEL**, **SAVE** | as in Show Tree mode |
+| **UNDO** | Build's undo (the same history as ⌘Z in Build) |
+| **SHIFT + F1** | **+ Scene**: a new empty scene layer, after the row selected |
+| **SHIFT + F2** | **+ EFX**: a new EFX on the row selected's fixtures |
+| **F1-F8** alone | this computer's console keys, as in every mode |
+| V-Pots | the Encoder bank, as in Show Tree mode |
+| jog | no job in Build mode |
+
+Editing is Design only, as in Show Tree mode: in Operate the strips name
+the layers, and every edit (a fader, **SEL**, **SHIFT + F1**...) is refused
+with *Build mode edits in Design only* on the footer.
 
 **What is known, and from where.** Every MIDI number in the profile is the
 Mackie Control protocol's, which the X-Touch speaks in its MC mode: faders 1-8 and the master are pitch bend on MIDI
@@ -3656,6 +3681,19 @@ Unplug the board first if it is plugged in.
 28. Switch to **Operate**, move fader 1. *Expect:* nothing changes on stage
     and the footer says *Show Tree mode edits in Design only*. **SHIFT +
     STOP** still stops everything.
+29. **Build mode.** Back in Design, open a collection with two scenes in
+    **Build** and press **A.INST**. *Expect:* **A.INST** blinks, the
+    display says **BU**, the scribble strips name the two scenes with
+    **--** under them. Move fader 1. *Expect:* nothing changes and the
+    footer says the fader has no job. Press **SEL 2**. *Expect:* the second
+    row is selected in the Workbench and **SEL 2** blinks.
+30. Hold **SHIFT** and press **F1**. *Expect:* a new empty scene layer
+    appears in the Workbench. Press **UNDO**. *Expect:* it goes. Press
+    **F1** alone. *Expect:* this computer's console key for F1 (Sub GO), as
+    before.
+31. Open a Show Tree cue in the Workbench (the tree's **Open in
+    Workbench**), press **A.INST**. *Expect:* the strips are the cue's own
+    layers; fader 1 rides the first, as in Show Tree mode.
 
 ### PMJ Black 1
 

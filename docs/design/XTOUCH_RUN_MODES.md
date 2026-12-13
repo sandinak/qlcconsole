@@ -83,7 +83,7 @@ VIEW is note 51.
 | **MIDI** (62) | **Cues** | 1 | the group masters you assign | PLAY GO, REW Back |
 | **INPUTS** (63) | **Timeline** | 1 | the Timeline's tracks (8 a bank) | a DAW's, counts on the display |
 | **AUDIO** (64) | **Show Tree** | 2 (built) | the selected cue's layers / their attributes | cue to cue |
-| **A.INST** (65) | **Build** | 2 | the Workbench's layers | as Cues |
+| **A.INST** (65) | **Build** | 2 (built) | the Workbench's layers | as Cues |
 | AUX (66) | **Pages** (per user) | 3 | this computer's fader pages | as Cues |
 | BUSES, OUTPUTS, USER, GLOBAL | spare | -- | -- | -- |
 | TRACK (40) | Cues / Timeline toggle | exists | -- | -- |
@@ -200,6 +200,13 @@ docked there edits it):
 
 The Workbench stack (`WorkbenchStack`): strips = its layers, as above,
 plus **+ Scene / + EFX** on F-keys with SHIFT. Same attribute V-Pots.
+
+**Built** (2026-12-13, `BoardTransport::Build`, `BuildHandler` installed by
+the app on Build's Workbench): **BU** on the display; a cue's own layer
+rides; a scene's, a member's or an effect's fader has no job ("--",
+question 8); SEL selects the row; SOLO / MUTE only on cue layers; UNDO is
+Build's shared undo; **SHIFT + F1** = + Scene (a new empty one, not the
+picker), **SHIFT + F2** = + EFX; F1-F8 alone stay the console keys; no jog.
 
 ### Run per cue: faders that change with the cue
 

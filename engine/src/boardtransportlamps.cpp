@@ -82,7 +82,9 @@ SurfaceLamps::State BoardTransport::keyLamp(quint32 universe, quint32 channel) c
     if (l.modeKeys().contains(channel))
     {
         const QString m = l.modeKeys().value(channel);
-        const Mode want = m == QLatin1String("timeline") ? Timeline : m == QLatin1String("showtree") ? ShowTree : Cues;
+        const Mode want = m == QLatin1String("timeline") ? Timeline
+                          : m == QLatin1String("showtree") ? ShowTree
+                          : m == QLatin1String("build") ? Build : Cues;
         if (mode(universe) == want)
             return L::Engaged;
         // In Operate it takes SHIFT (two controls): it can be used, live.
@@ -107,10 +109,10 @@ SurfaceLamps::State BoardTransport::keyLamp(quint32 universe, quint32 channel) c
                 const EncoderBank *enc = m_doc->controlMap() != nullptr ? m_doc->controlMap()->encoderBank() : nullptr;
                 return enc != nullptr && enc->isEnabled() && enc->device().universe == universe ? L::Live : L::Dark;
             }
-            const bool layers = mode(universe) == ShowTree;
+            const bool layers = isEditMode(mode(universe));
             if (!timeline && !layers)
                 return L::Dark;     // Cues: nothing to page (said)
-            const int count = layers ? int(editLayers().size())
+            const int count = layers ? editCount(universe)
                                      : hasTimeline() ? int(m_timeline.show()->tracks().size()) : 0;
             const int now = bankOffset(universe);
             int next = qMax(0, now + p.second);
@@ -118,8 +120,8 @@ SurfaceLamps::State BoardTransport::keyLamp(quint32 universe, quint32 channel) c
                 next = now;
             return next != now ? L::Live : L::Dark;
         }
-    // Show Tree mode's strips and keys (boardtransportedit.cpp).
-    if (mode(universe) == ShowTree)
+    // Show Tree / Build mode's strips and keys (boardtransportedit.cpp).
+    if (isEditMode(mode(universe)))
         return editLamp(universe, channel);
     // The strips (pressStrip(), the MUTE flash in handleInput()).
     const int sel = int(s.sel.indexOf(channel));

@@ -4895,6 +4895,117 @@ void SurfaceSim_Test::theXTouchsShowTreeModeEditsInDesignOnly()
     Q_UNUSED(kXtSave)
 }
 
+void SurfaceSim_Test::theXTouchsBuildModeIsTheWorkbenchsLayers()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    QSignalSpy said(bt, &BoardTransport::said);
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr);
+    const quint32 c1 = list->cues.at(0).id;
+    const quint32 layer1 = list->cues.at(0).layers.first().id;
+    // The Workbench as Build mode sees it: cue 1's layer, then a scene.
+    QString title = QStringLiteral("Cue 1");
+    int selected = -1, undone = 0;
+    QList<bool> added;
+    BoardTransport::BuildHandler h;
+    h.layers = [c1, layer1]() {
+        BoardTransport::BuildLayer cueLayer;
+        cueLayer.name = QStringLiteral("Pars");
+        cueLayer.cueId = c1;
+        cueLayer.layerId = layer1;
+        BoardTransport::BuildLayer scene;
+        scene.name = QStringLiteral("Wash");
+        return QList<BoardTransport::BuildLayer>{ cueLayer, scene };
+    };
+    h.title = [&title]() { return title; };
+    h.openLayer = [&selected](int index) { selected = index; };
+    h.openLayerIndex = [&selected]() { return selected; };
+    h.addNew = [&added](bool efx, QString *) { added << efx; return true; };
+    h.undoText = []() { return QStringLiteral("add Wash"); };
+    h.undo = [&undone]() { ++undone; return QStringLiteral("add Wash"); };
+    bt->setBuildHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearBuildHandler(); });
+    st->pickCue(c1);
+    // A.INST: Build mode, lit, BU on the assignment display, the two layers.
+    const quint32 ainst = 128 + 65;
+    QVERIFY(bt->owns(u, ainst));
+    QVERIFY(xtKey(xt, 65));
+    QCOMPARE(bt->mode(u), BoardTransport::Build);
+    QCOMPARE(xt.lamp(ainst), 1);
+    QCOMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('B'))));
+    QCOMPARE(xt.lamp(74u), int(BoardTransport::mcuSegment(QLatin1Char('U'))));
+    QCOMPARE(bt->chipText(u), QStringLiteral("X-Touch: Build · layers 1-2"));
+    QCOMPARE(bt->stripLayer(u, 0), layer1);
+    QCOMPARE(bt->stripLayer(u, 1), ShowTree::invalidId());     // a scene: no cue layer
+    BoardTransport::BuildLayer b;
+    QVERIFY(bt->buildLayerOn(u, 1, &b));
+    QCOMPARE(b.name, QStringLiteral("Wash"));
+    QVERIFY(!bt->buildLayerOn(u, 2, nullptr));
+    bt->refreshAll();
+    QCOMPARE(xt.lamp(128u + kXtSel1), 127);
+    QCOMPARE(xt.lamp(128u + kXtSel1 + 1), 127);     // a scene row can be selected
+    QCOMPARE(xt.lamp(128u + kXtSel1 + 2), 0);
+    QCOMPARE(xt.lamp(128u + kXtSolo1 + 1), 0);      // no Solo on a scene row
+    // Fader 2, the scene's: no job, said; nothing rides.
+    QVERIFY(xt.set(QStringLiteral("#514"), 127));
+    QVERIFY(xt.set(QStringLiteral("#514"), 40));
+    QVERIFY(!rides->hasRides());
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("no job")), qPrintable(lastSaid(said)));
+    // Fader 1, cue 1's layer: picked up, then it rides as in Show Tree mode.
+    QVERIFY(xt.set(QStringLiteral("#513"), 127));
+    QVERIFY(xt.set(QStringLiteral("#513"), 32));
+    QVERIFY(rides->isRiding(layer1));
+    QVERIFY(qAbs(dimLevel(m_doc) - 64) <= 1);
+    QVERIFY(xtKey(xt, kXtCancel));
+    QVERIFY(!rides->hasRides());
+    // SEL 2: the Workbench's row 2 selected, its lamp engaged.
+    QVERIFY(xtKey(xt, kXtSel1 + 1));
+    QCOMPARE(selected, 1);
+    QCOMPARE(xt.lamp(128u + kXtSel1 + 1), 1);
+    // SOLO 2: said, nothing soloed; SOLO 1: the cue layer's preview Solo.
+    QVERIFY(xtKey(xt, kXtSolo1 + 1));
+    QCOMPARE(st->previewSoloLayer(), ShowTree::invalidId());
+    QVERIFY(xtKey(xt, kXtSolo1));
+    QCOMPARE(st->previewSoloLayer(), layer1);
+    QVERIFY(xtKey(xt, kXtSolo1));
+    // UNDO: Build's own.
+    QVERIFY(xtKey(xt, kXtUndo));
+    QCOMPARE(undone, 1);
+    // F1 / F2 alone stay the console keys; SHIFT + F1 / F2: + Scene / + EFX.
+    QVERIFY(!bt->owns(u, 128 + 54));
+    QVERIFY(!bt->owns(u, 128 + 55));
+    QVERIFY(!bt->owns(u, 60));                      // no jog in Build
+    QVERIFY(xt.noteOn(1, kXtShift, 127));
+    QVERIFY(bt->owns(u, 128 + 54));
+    QVERIFY(xtKey(xt, 54));
+    QVERIFY(xtKey(xt, 55));
+    QVERIFY(xt.noteOn(1, kXtShift, 0));
+    QCOMPARE(added, (QList<bool>{ false, true }));
+    // Nothing loaded: the chip says so.
+    title.clear();
+    bt->buildChanged();
+    QCOMPARE(bt->chipText(u), QStringLiteral("X-Touch: Build · nothing in the Workbench"));
+    title = QStringLiteral("Cue 1");
+    bt->buildChanged();
+    // Operate: SHIFT + F1 and SEL refused, said.
+    m_doc->setMode(Doc::Operate);
+    said.clear();
+    QVERIFY(xt.noteOn(1, kXtShift, 127));
+    QVERIFY(xtKey(xt, 54));
+    QVERIFY(xt.noteOn(1, kXtShift, 0));
+    QCOMPARE(added.size(), 2);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("Design only")), qPrintable(lastSaid(said)));
+    m_doc->setMode(Doc::Design);
+    // AUDIO: from Build to Show Tree mode.
+    QVERIFY(xtKey(xt, kXtAudio));
+    QCOMPARE(bt->mode(u), BoardTransport::ShowTree);
+}
+
 /* The X-Touch's lamps by the rule: the mode's key engaged (its blink: the
    Mackie LEDs are on / off, velocity 1 the board's own flash), the other
    live (on), in Operate too (SHIFT + it switches: it can be used); a strip with a group

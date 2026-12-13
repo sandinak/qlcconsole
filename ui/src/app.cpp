@@ -65,6 +65,7 @@
 #include "pmjlamplogdialog.h"
 #include "deskrecord.h"
 #include "boardtransport.h"
+#include "workbenchstack.h"
 #include "editlivechip.h"
 #include "surfacemap.h"
 #include "functionselection.h"
@@ -911,6 +912,53 @@ void App::init()
         // Operate: the Workbench's Play Live is said in the footer (one status source).
         if (Workbench *bench = pm->workbench())
             connect(bench, &Workbench::playLiveChanged, this, [this]() { updateStageIndicator(); });
+        /* A board's Build mode (XTOUCH_RUN_MODES.md, A.INST on the X-Touch):
+           the strips are the Workbench's layers, SEL selects a row, UNDO is
+           Build's, SHIFT + F1 / F2 add a scene / an EFX. */
+        BoardTransport *bt = m_doc->controlMap() != nullptr ? m_doc->controlMap()->transport() : nullptr;
+        if (Workbench *bench = pm->workbench(); bench != nullptr && bt != nullptr)
+        {
+            QPointer<Workbench> b(bench);
+            QPointer<ProgrammingManager> p(pm);
+            BoardTransport::BuildHandler h;
+            h.layers = [b]() {
+                QList<BoardTransport::BuildLayer> out;
+                if (b.isNull() || b->stack() == nullptr)
+                    return out;
+                const Doc *doc = b->stack()->doc();
+                for (const WorkbenchStack::Layer &l : b->stack()->layers())
+                {
+                    BoardTransport::BuildLayer bl;
+                    const Function *f = doc->function(l.functionId);
+                    bl.name = !l.label.isEmpty() ? l.label : f != nullptr ? f->name() : QString();
+                    if (l.kind == WorkbenchStack::Layer::CueLayer && !l.tracked)
+                    {
+                        bl.cueId = l.cueId;
+                        bl.layerId = l.layerId;
+                    }
+                    out << bl;
+                }
+                return out;
+            };
+            h.title = [b]() { return b.isNull() || b->stack() == nullptr ? QString() : b->stack()->title(); };
+            h.openLayer = [b](int index) {
+                if (!b.isNull())
+                    b->boardSelectLayer(index);
+            };
+            h.openLayerIndex = [b]() { return b.isNull() ? -1 : b->boardSelectedLayer(); };
+            h.addNew = [b](bool efx, QString *why) { return !b.isNull() && b->boardAddNew(efx, why); };
+            h.undoText = [p]() { return p.isNull() ? QString() : p->undoText(); };
+            h.undo = [p]() {
+                if (p.isNull())
+                    return QString();
+                const QString what = p->undoText();
+                if (!what.isEmpty())
+                    QMetaObject::invokeMethod(p.data(), "slotUndo");
+                return what;
+            };
+            bt->setBuildHandler(h);
+            connect(bench, &Workbench::boardStateChanged, bt, &BoardTransport::buildChanged);
+        }
         connect(pm, &ProgrammingManager::powerEstimateChanged, this,
                 [this](double amps, double kw, bool overload, const QString &detail) {
             if (m_statusPowerLabel == NULL)

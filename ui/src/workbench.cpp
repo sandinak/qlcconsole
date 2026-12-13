@@ -198,6 +198,8 @@ Workbench::Workbench(Doc *doc, QWidget *parent)
     connect(m_rows, &QTreeWidget::itemSelectionChanged, this, &Workbench::slotRowsSelectionChanged);
     connect(m_rows, &ProgrammingOutline::scenesEdited, this, &Workbench::scenesEdited);
     connect(m_rows, &ProgrammingOutline::layersEdited, this, &Workbench::layersChanged);
+    connect(m_rows, &QTreeWidget::itemSelectionChanged, this, &Workbench::boardStateChanged);
+    connect(m_rows, &ProgrammingOutline::layersEdited, this, &Workbench::boardStateChanged);
     connect(m_rows, &ProgrammingOutline::openRequested, this, &Workbench::open);
     connect(m_rows, &ProgrammingOutline::editGroupLayoutRequested, this, &Workbench::showGroupLayout);
     connect(m_rows, &ProgrammingOutline::refineRequested, this,
@@ -909,6 +911,8 @@ void Workbench::setStackImpl(WorkbenchStack *stack, History history)
             }
         });
         connect(m_stack, &WorkbenchStack::layersReplaced, this, &Workbench::stackLayersReplaced);
+        connect(m_stack, &WorkbenchStack::changed, this, &Workbench::boardStateChanged);
+        connect(m_stack, &WorkbenchStack::layersReplaced, this, &Workbench::boardStateChanged);
     }
     {
         QSignalBlocker block(m_rows);
@@ -939,6 +943,7 @@ void Workbench::setStackImpl(WorkbenchStack *stack, History history)
     startOperate();
     updateOnRig();
     emit loaded(loadedFunction());
+    emit boardStateChanged();
 }
 
 void Workbench::clear()
@@ -1496,6 +1501,26 @@ quint32 Workbench::addNew(Function::Type type)
         }
     }
     return made;
+}
+
+bool Workbench::boardAddNew(bool efx, QString *why)
+{
+    QString no;
+    if (m_stack == nullptr)
+        no = tr("nothing is loaded in the Workbench");
+    else if (!m_stack->readOnlyReason().isEmpty())
+        no = m_stack->readOnlyReason();
+    else if (!m_stack->canAddLayers())
+        no = tr("%1 takes no new layers").arg(m_stack->title());
+    if (no.isEmpty() && addNew(efx ? Function::EFXType : Function::SceneType) != Function::invalidId())
+    {
+        emit boardStateChanged();
+        return true;
+    }
+    if (why != nullptr)
+        *why = no.isEmpty() ? (efx ? tr("no EFX made (select a layer with fixtures first)") : tr("no scene made"))
+                            : no;
+    return false;
 }
 
 QString Workbench::newHereLabel() const
