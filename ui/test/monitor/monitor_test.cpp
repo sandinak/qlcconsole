@@ -30915,6 +30915,87 @@ void Monitor_Test::testOrientationAimsWhereTheSolverSays()
     delete doc;
 }
 
+/* "When a fixture is in Test more than that head is moving as I adjust"
+   (his show, 2026-12-13: a cue was live when he went to Test). While Test is
+   on, every other fixture is dark and holds the pan, tilt and the rest it
+   had when the test began: a show layer started after the test (an Override
+   scene restarted by a calibration change) or above it (a highlight) moves
+   nothing. Test used to send their pan and tilt to 0, under any of those. */
+void Monitor_Test::testMovesOnlyTheTestedHead()
+{
+    Doc *doc = new Doc(this);
+    Fixture *tested = makeMover(doc, 14.0, 0, "Tested Head", QVector3D(2.0f, 3.0f, 3.0f));
+    Fixture *other = makeMover(doc, 14.0, 10, "Other Head", QVector3D(4.0f, 3.0f, 3.0f));
+    QVERIFY(tested != nullptr && other != nullptr);
+    const int pan = int(other->address()) + 0, tilt = int(other->address()) + 1;
+    const int dimmer = int(other->address()) + 2;
+    const int testedDimmer = int(tested->address()) + 2;
+
+    Universe *uni = doc->inputOutputMap()->universes().at(int(other->universe()));
+    auto fader = [doc, uni, other](Universe::FaderPriority prio, uchar p, uchar t, uchar d) {
+        QSharedPointer<GenericFader> f = uni->requestFader(prio);
+        QList<FadeChannel> fcs;
+        const quint32 chans[] = { 0, 1, 2 };
+        const uchar vals[] = { p, t, d };
+        for (int i = 0; i < 3; ++i)
+        {
+            FadeChannel fc(doc, other->id(), chans[i]);
+            fc.setTarget(vals[i]);
+            fc.setCurrent(vals[i]);
+            fc.setFadeTime(0);
+            fcs << fc;
+        }
+        f->replaceAll(fcs);
+        return f;
+    };
+    auto frame = [uni]() { uni->processFaders(); };
+
+    // The live cue: the other head at pan 200, tilt 90, lit.
+    QSharedPointer<GenericFader> cue = fader(Universe::Auto, 200, 90, 255);
+    frame();
+    QCOMPARE(int(uni->preGMValue(pan)), 200);
+
+    QSharedPointer<GenericFader> later, highlight;
+    int heldPan = -1, heldTilt = -1, otherLevel = -1, testedLevel = -1;
+    bool ran = false;
+    {
+        QWidget parent;
+        Monitor mon(&parent, doc);
+        driveDialog([&](QWidget *dlg) {
+            QPushButton *test = findButtonByText(dlg, "Test");
+            if (test == nullptr || !test->isCheckable())
+                return false;
+            test->setChecked(true);
+            /* What moves heads while testing: an Override scene started (or
+               restarted) after the test, and a highlight above it. */
+            later = fader(Universe::Override, 50, 20, 255);
+            highlight = fader(Universe::Highlight, 60, 30, 255);
+            frame();
+            heldPan = uni->preGMValue(pan);
+            heldTilt = uni->preGMValue(tilt);
+            otherLevel = uni->preGMValue(dimmer);
+            testedLevel = uni->preGMValue(testedDimmer);
+            test->setChecked(false);
+            ran = true;
+            return true;
+        }, false);
+        mon.showFixtureItemEditor(tested->id());
+    }
+    QVERIFY2(ran, "Fixture Properties' Test button was not found");
+    QCOMPARE(heldPan, 200);         // was 0 (zeroAll), or 60 under the highlight
+    QCOMPARE(heldTilt, 90);
+    QCOMPARE(otherLevel, 0);        // dark while the test is on
+    QCOMPARE(testedLevel, 255);     // the tested head lit
+
+    // Test off: the show's layers have it again.
+    frame();
+    QCOMPARE(int(uni->preGMValue(pan)), 60);
+    uni->dismissFader(highlight);
+    uni->dismissFader(later);
+    uni->dismissFader(cue);
+    delete doc;
+}
+
 /* A real drag on the plot's viewport, from the middle of @p item by
    @p delta pixels. */
 static void dragOnPlot(MonitorGraphicsView *gv, QGraphicsItem *item, const QPoint &delta)
