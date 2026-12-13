@@ -123,6 +123,7 @@ bool EffectScript::load(const QString &path)
     m_takesHostSpread = false;
     m_wantsTargetDistance = false;
     m_wantsFloorPlace = false;
+    m_wantsFloorFollow = false;
     m_wantsCueTime = false;
     m_endsWhenDone = false;
     m_hostSpreadParam.clear();
@@ -265,6 +266,7 @@ bool EffectScript::parseMeta()
     m_cycleParam = jsText(m_script.property("cycleParam"));
     m_wantsTargetDistance = m_script.property("targetDistance").toBool();
     m_wantsFloorPlace = m_script.property("floorPlace").toBool();
+    m_wantsFloorFollow = m_script.property("floorFollow").toBool();
     m_wantsCueTime = m_script.property("cueTime").toBool();
     m_endsWhenDone = m_script.property("endsWhenDone").toBool();
 

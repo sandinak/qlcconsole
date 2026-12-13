@@ -751,6 +751,34 @@ Let go and it holds.
   Top Speed, turned into a pan and tilt rate over each head's throw to the
   middle of the stage, the same both ways.
 
+### Floor lights under the subject
+
+A follow spot can bring up the lights **in the floor** as the subject
+walks over them: the LED bars in the steps, an uplight on the deck. Put
+those lights in the follow spot's look (beside the movers) and, on the
+Followspot effect, set **Floor Lights**:
+
+- **Within Radius** -- every floor light near the subject comes up, full
+  within the **Floor Radius** (18 in by default) and fading out by twice
+  it. A step bar is followed **cell by cell**: the part of the bar the
+  subject stands by lights, the rest of it stays down.
+- **Nearest** -- only the floor light nearest the subject, handed on to
+  the next as they walk (still dark when none is within reach).
+- **Off** (the default, and every older show) -- the follow spot leaves
+  them to the scene, as it always did.
+
+**Floor Fade** is how long a floor light takes to come up or go down (300
+ms by default; 0 is at once). It scales what the scene gives the light, so
+its colour and level stay the look's: a light right under the subject is
+handed straight back to the scene.
+
+A floor light is a light that **cannot point** (no pan or tilt) rigged in
+or on what people walk on: on a riser or a step (its face, its top, inside
+a clear-topped step), standing on a deck, or placed on the floor (no more
+than 1' 8" up). A light on a truss, a pipe, a tower or a hanger never is.
+A **mover on the floor** is not a floor light either: it points, so the
+Aim look aims it up at the subject like any other head.
+
 ### Where the operator stands
 
 A spot operator is not always out front: a side tower, a balcony rail, a
