@@ -951,6 +951,40 @@ mk2**'s **Scene 4** and **Shift + Scene 5**. Any other board: give them on
 its map. The P1-M's **RECORD** is half of its stop (**STOP + RECORD**), so
 it never records.
 
+### Riding a layer
+
+A fader can **ride a layer** of the Show Tree: it sets the intensity of
+that layer's fixtures in the cue on stage, as a value (the layer's level,
+not a scale of it). It is a live override, like a master: nothing is
+written into the show until you **Store** it.
+
+- **What it rides**: the dimmers of the layer's fixtures (its intensity
+  channels only; colour, position and beam are left as the cue plays
+  them). A fixture with no dimmer is not ridden.
+- **The cue on stage**: in **Operate** the running cue; in **Design** the
+  cue you have selected (its preview), or the running cue while a GO holds
+  the preview.
+- **Picked up first**: the fader does nothing until it reaches the level
+  the layer plays now, then follows ([pick-up](#a-fader-is-picked-up-before-it-follows)).
+  From there it can go anywhere, up to full, brighter than the cue was
+  written.
+- **On top of the cue**, at Edit Live's place: over the cue lists and the
+  preview, under Highlight, Flash, Focus and Park. The Grand Master and
+  Blackout still apply, and the cue list's master scales it as it scales
+  Edit Live's trims (from where the master was when you picked the layer
+  up), so a ride is never brighter at a lower master.
+- **It drops** -- at once, no fade, and the cue plays as written -- at a
+  GO or Back that changes the cue on stage, when the list stops, at ALL
+  OFF, at a switch between Design and Operate or of the board's mode, when
+  the show closes and when the layer leaves the cue. In Design, selecting
+  another cue (or none) drops it as a GO would. The fader is not followed
+  after that until it is picked up again.
+- **Store keeps it**: the level is written into the look that sets the
+  layer's dimmer in that cue -- the ridden layer when it sets it, the
+  earlier cue it tracks from when the level tracks -- the way Edit Live's
+  Store keeps a trim. **One undo step**; the footer names what was stored
+  where. The ride stays on stage until the cue changes.
+
 ### Spotter status on a board
 
 A pad can show **where a spotter is** for the whole crew to see: **Spotter
