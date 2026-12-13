@@ -40,7 +40,11 @@ rules in AppLocker / WDAC.
 | OV certificate from a CA | about $150-300 / year + a hardware token | your name | poor (the key must be on an HSM/token since 2023) | no SmartScreen advantage over the above |
 | EV certificate | $400+ / year | your name | poor | same SmartScreen treatment as OV since 2024 |
 
-**Recommendation: Azure Artifact Signing**, signing every Windows build in CI
+**Decided 2026-12-13: wait for a real school** (the owner's choice; STRATEGY.md's
+"price it when the first school on Windows appears" stands). The installer
+stays unsigned until then; when a school asks, the pick is below.
+
+**Recommendation then: Azure Artifact Signing**, signing every Windows build in CI
 (the release check already reports the signature). The steps once it is
 bought: create the Artifact Signing account and certificate profile in
 Azure, add the app registration's federated credential for this repository,
