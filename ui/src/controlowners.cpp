@@ -405,7 +405,7 @@ QList<ControlOwners::Owner> ControlOwners::ownersFrom(Doc *doc, quint32 universe
     }
     /* A game pad's button or trigger: its Run map (Q324). A trigger there
        would fire a cue or a hit on one press, with no arm and no safety.
-       Where the pad runs no cues (Windows) there is no Run map: the pad's
+       Where the pad runs no cues (padRunSupported() off) there is no Run map: the pad's
        buttons stay free for a Control Map trigger. */
     else if (ProgrammerController *pc = PadRun::padRunSupported() ? doc->programmer() : nullptr)
     {

@@ -272,7 +272,7 @@ QGroupBox *ShowControlSyncPage::buildMscGroup()
     m_mscLast->setWordWrap(true);
     form->addRow(tr("Last received:"), m_mscLast);
 
-    // Windows (board Q257): MSC in is refused, with the words, where it is turned on.
+    // Turned off (board Q257): MSC in is refused, with the words, where it is turned on.
     m_mscRefused = noteLabel(PadRun::notSupportedText(), box);
     m_mscRefused->setObjectName(QStringLiteral("scMscRefused"));
     m_mscRefused->setVisible(!PadRun::padRunSupported());
@@ -480,7 +480,7 @@ QGroupBox *ShowControlSyncPage::buildMtcGroup()
 
     form->addRow(noteLabel(tr("A show follows it when Follow MTC is on in Shows; its offset "
                               "is set there too."), box));
-    // Windows (board Q257): MIDI timecode in is refused, with the words, where it is chosen.
+    // Turned off (board Q257): MIDI timecode in is refused, with the words, where it is chosen.
     m_mtcRefused = noteLabel(tr("MIDI timecode in: %1").arg(PadRun::notSupportedText()), box);
     m_mtcRefused->setObjectName(QStringLiteral("scMtcRefused"));
     m_mtcRefused->setVisible(!PadRun::padRunSupported());

@@ -4159,7 +4159,7 @@ void ControlMapUi_Test::padRunButtonRefused()
 
     // Windows runs no cues from the pad: no Run map, so no Pad owner and a
     // trigger on a pad button is not refused.
-    PadRun::setPlatformForTest(PadRun::PlatformWindows);
+    PadRun::setPlatformForTest(PadRun::PlatformRefused);
     auto restore = qScopeGuard([]() { PadRun::setPlatformForTest(PadRun::PlatformAuto); });
     QVERIFY(job(7).isEmpty());
     QVERIFY(ControlOwners::owners(m_doc, 0, 7).isEmpty());

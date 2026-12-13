@@ -662,7 +662,7 @@ bool PadRun::padRunSupported()
 {
     switch (Platform(g_platform.load()))
     {
-    case PlatformWindows:
+    case PlatformRefused:
         return false;
     case PlatformOther:
         return true;
@@ -678,16 +678,13 @@ bool PadRun::padRunSupported()
     case PlatformReal:
         break;
     }
-#ifdef Q_OS_WIN
-    return false;
-#else
+    // Every platform since 0.7 (Windows was refused for 0.5/0.6, board Q257).
     return true;
-#endif
 }
 
 QString PadRun::notSupportedText()
 {
-    return tr("Running the show from a controller is macOS/Linux for now.");
+    return tr("Running the show from a controller is turned off on this computer.");
 }
 
 bool PadRun::setArmed(bool on, quint32 universe)

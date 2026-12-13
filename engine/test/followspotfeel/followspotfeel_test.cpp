@@ -1347,7 +1347,7 @@ void FollowSpotFeel_Test::windowsAPadsStickMovesNoSpot()
         return before != after;
     };
 
-    PadRun::setPlatformForTest(PadRun::PlatformWindows);
+    PadRun::setPlatformForTest(PadRun::PlatformRefused);
     QVERIFY2(!push(), "a pad's follow spot stick moved the spot's pan/tilt on Windows");
     // Control: the same push moves it on macOS and Linux.
     PadRun::setPlatformForTest(PadRun::PlatformOther);

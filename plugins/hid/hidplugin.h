@@ -39,6 +39,7 @@ class HIDDevice;
 class HIDVirtualPad;
 class HIDProfile;
 class HIDOSXHotplug;
+class HIDWinHotplug;
 class HIDBackend;
 class HIDTrace;
 struct HIDFound;
@@ -364,6 +365,7 @@ private:
     /** Asks every few seconds whether a device has gone unannounced. */
     QTimer *m_staleTimer = nullptr;
     HIDOSXHotplug *m_osxHotplug = nullptr;
+    HIDWinHotplug *m_winHotplug = nullptr;
     int m_diagnostics = 0;
     /** Devices started only for diagnostics. */
     QSet<HIDDevice *> m_diagnosticsStarted;
