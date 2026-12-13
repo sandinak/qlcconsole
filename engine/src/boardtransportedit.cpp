@@ -21,14 +21,14 @@
  * Show Tree mode (docs/design/XTOUCH_RUN_MODES.md, phase 2; the X-Touch's
  * AUDIO key): the strips are the selected cue's layers, eight a bank. The
  * fader rides the layer's level (LayerRides, CONTROL_MAP_PLACES B3), SOLO
- * is the preview's Solo, SEL opens the layer in the Workbench and selects
+ * is the preview's Solo, MUTE its opposite (the layer left out of the
+ * preview, nothing stored; decided 2026-12-13), SEL opens the layer in the Workbench and selects
  * its fixtures, REC and ENTER store, CANCEL lets the edit go, UNDO undoes,
  * SAVE saves the show, the jog steps the selected cue on the screen (never
  * GO), the V-Pots stay the Encoder bank (the open layer's attributes, as
- * "Record into a cue from a board"). MUTE has no job here (open question in
- * the design note): it stays free for the Control Map.
+ * "Record into a cue from a board").
  *
- * Editing is Design only: in Operate the faders, SEL, SOLO, REC, ENTER and
+ * Editing is Design only: in Operate the faders, SEL, MUTE, SOLO, REC, ENTER and
  * UNDO are refused, said on the footer. Shift + STOP stays the emergency
  * stop and the master the Grand Master (neither is ever this object's).
  */
@@ -170,10 +170,11 @@ void BoardTransport::pressLayerStrip(quint32 universe, const SurfaceLayout &l, q
 {
     const SurfaceLayout::Strips &s = l.strips();
     const int sel = int(s.sel.indexOf(channel));
+    const int mute = int(s.mute.indexOf(channel));
     const int solo = int(s.solo.indexOf(channel));
     const int rec = int(s.rec.indexOf(channel));
-    const int strip = qMax(sel, qMax(solo, rec));
-    const QString key = sel >= 0 ? tr("SEL %1") : solo >= 0 ? tr("SOLO %1") : tr("REC %1");
+    const int strip = qMax(qMax(sel, mute), qMax(solo, rec));
+    const QString key = sel >= 0 ? tr("SEL %1") : mute >= 0 ? tr("MUTE %1") : solo >= 0 ? tr("SOLO %1") : tr("REC %1");
     if (rec >= 0)
     {
         // REC stores what the board changed, whichever strip's.
@@ -209,6 +210,15 @@ void BoardTransport::pressLayerStrip(quint32 universe, const SurfaceLayout &l, q
             m_edit.openLayer(cue, layer);
         note(universe, tr("SEL %1: layer %2 opened").arg(strip + 1).arg(name));
         emit said(tr("%1: %2 open: the V-Pots turn it.").arg(l.shortName(), name));
+    }
+    else if (mute >= 0)
+    {
+        // The preview's Mute: the cue without that layer; again, with it.
+        const bool on = !st->isPreviewMuted(cue, layer);
+        st->setPreviewMute(cue, layer, on);
+        note(universe, tr("MUTE %1: %2 %3").arg(strip + 1).arg(name, on ? tr("muted") : tr("not muted")));
+        emit said(on ? tr("%1: the cue plays without %2 (Mute, nothing stored).").arg(l.shortName(), name)
+                     : tr("%1: %2 plays again.").arg(l.shortName(), name));
     }
     else
     {
@@ -385,7 +395,8 @@ void BoardTransport::layerMotors(quint32 universe)
 bool BoardTransport::ownsInShowTree(const SurfaceLayout &l, quint32 channel) const
 {
     const SurfaceLayout::Strips &s = l.strips();
-    if (s.faders.contains(channel) || s.sel.contains(channel) || s.solo.contains(channel) || s.rec.contains(channel))
+    if (s.faders.contains(channel) || s.sel.contains(channel) || s.mute.contains(channel)
+        || s.solo.contains(channel) || s.rec.contains(channel))
         return true;
     for (quint32 f : s.faders)
         if (l.touchOf(f) == channel)
@@ -403,6 +414,7 @@ QString BoardTransport::editJobWords(const SurfaceLayout &l, quint32 channel, bo
     auto is = [&l, channel](const char *k) { return channel == l.transportKey(QLatin1String(k)); };
     const QList<std::tuple<const QList<quint32> *, QString, QString>> keys = {
         { &s.faders, tr("Layer %1"), tr("Layer %1 level (ride)") }, { &s.sel, tr("Open %1"), tr("Open layer %1") },
+        { &s.mute, tr("Mute %1"), tr("Mute layer %1 in the preview") },
         { &s.solo, tr("Solo %1"), tr("Solo layer %1") }, { &s.rec, tr("Store"), tr("Store the edit") } };
     for (const auto &k : keys)
     {
@@ -446,7 +458,7 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel) 
         return design && pending ? L::Engaged : L::Dark;
     if (!design)
         return L::Dark;     // the strips' edits are refused in Operate
-    for (const QList<quint32> *keys : { &s.sel, &s.solo, &s.rec })
+    for (const QList<quint32> *keys : { &s.sel, &s.mute, &s.solo, &s.rec })
     {
         const int strip = int(keys->indexOf(channel));
         if (strip < 0)
@@ -456,6 +468,8 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel) 
             return L::Dark;
         if (keys == &s.sel)
             return m_edit.openLayerId && m_edit.openLayerId() == layer ? L::Engaged : L::Live;
+        if (keys == &s.mute)
+            return st != nullptr && st->isPreviewMuted(editCue(), layer) ? L::Engaged : L::Live;
         if (keys == &s.solo)
             return st != nullptr && st->previewSoloLayer() == layer && st->previewedCue() == editCue() ? L::Engaged
                                                                                                        : L::Live;

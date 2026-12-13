@@ -1716,11 +1716,11 @@ says **ST**; each scribble strip names its layer over the level it plays.
 | **SAVE** | saves the show |
 | V-Pots | the open layer's attributes, through the Encoder bank ([Record into a cue from a board](#record-into-a-cue-from-a-board)); **SHIFT + BANK** steps their bank (intensity, colour, position, beam, gobo), a push held while you turn is fine, a tap is home |
 | jog | the next or previous cue selected **on the screen** (**SHIFT**: song to song); it never GOes and nothing goes live |
-| **MUTE** | no job yet: free to assign on the map |
+| **MUTE** | the preview's **Mute**, Solo's opposite: the cue plays without that layer (and its child layers), again with it; several may be muted, another cue lets go of them. Nothing in the show changes and nothing is stored; lit while on |
 | **PLAY**, **REW**, **STOP**, master | as in Cues: GO, Back, **SHIFT + STOP** the emergency stop, the master the Grand Master |
 
 **Editing is Design only.** In Operate the strips still name the layers,
-but a fader, **SEL**, **SOLO**, **REC**, **ENTER** or **UNDO** does nothing
+but a fader, **SEL**, **MUTE**, **SOLO**, **REC**, **ENTER** or **UNDO** does nothing
 and the footer says *Show Tree mode edits in Design only* (once every two
 seconds, not on every step of a fader); their lamps are dark. A switch of
 mode (**MIDI**, **INPUTS**, **TRACK**, or Design / Operate) drops the rides,
@@ -3646,7 +3646,9 @@ Unplug the board first if it is plugged in.
     in the tree. Press **UNDO**. *Expect:* the level is back in the tree.
 26. Press **CANCEL**. *Expect:* the lights go back to the cue at once.
     Press **SOLO 1**. *Expect:* only the first layer plays; **SOLO 1** blinks.
-    Press it again: the whole cue. Press **SEL 1**. *Expect:* the layer
+    Press it again: the whole cue. Press **MUTE 1**. *Expect:* the cue
+    plays without its first layer, **MUTE 1** lights, nothing changes in
+    the tree; press it again: the layer is back. Press **SEL 1**. *Expect:* the layer
     opens in the Workbench and its fixtures are selected; turning **V-Pot 1**
     changes its intensity.
 27. Turn the jog one click each way. *Expect:* the next cue, then the cue

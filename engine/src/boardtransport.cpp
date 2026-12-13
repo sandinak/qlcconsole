@@ -953,7 +953,8 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
         }
     if (layers)
     {
-        if (s.sel.contains(channel) || s.solo.contains(channel) || s.rec.contains(channel))
+        if (s.sel.contains(channel) || s.mute.contains(channel) || s.solo.contains(channel)
+            || s.rec.contains(channel))
             pressLayerStrip(universe, l, channel);
         else if (owns(universe, channel))
             pressEditKey(universe, l, channel);

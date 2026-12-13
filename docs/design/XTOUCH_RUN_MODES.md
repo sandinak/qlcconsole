@@ -187,7 +187,7 @@ docked there edits it):
 | strips 1-8 | the cue's layers, 8 a bank (BANK / CHANNEL) |
 | fader + motor | the layer's level (CONTROL_MAP_PLACES B3: picked up, able to go to full) |
 | SOLO | the layer's **Solo** (the existing per-layer Solo, a confirmed win) |
-| MUTE | the layer off / on in this cue -- **not built: no model operation yet (open question 7)** |
+| MUTE | the layer left out of the **preview** (Solo's opposite; decided 2026-12-13, question 7): Design only, nothing saved |
 | SEL | the layer opened in the Workbench; its fixtures the selection |
 | REC | store the layer (Record into Cue) |
 | V-Pots + rings | the open layer's attributes: intensity, colour, shutter, pan / tilt ... (the encoder bank's banks; Shift + BANK steps them; rings follow the value) |
@@ -300,9 +300,22 @@ into Cue), not one strip's; the V-Pot push keeps the Encoder bank's rule
 (held while turning: fine; a tap: home), not "push twice"; the strips stay
 named in Operate but every edit there is refused, said, its lamp dark.
 
-## Still open
+7. **MUTE in Show Tree mode** (decided 2026-12-13): a Design-only
+   **preview mute**, the opposite of Solo. MUTE leaves that layer (and its
+   child layers) out of the cue preview, so you see the cue without it;
+   again, it is back. Several layers may be muted; another cue in preview
+   lets go of them. Nothing in the show changes and nothing is saved or
+   undone (`ShowTreeController::setPreviewMute`). Built.
+8. **Build mode's faders** (decided 2026-12-13): on a Show Tree cue loaded
+   in the Workbench the faders ride its layers as in Show Tree mode; on a
+   scene, collection or other function layer the fader does nothing and
+   the strip shows "--". SEL, the V-Pots and + Scene / + EFX work there.
+   Riding a scene layer's intensity (Store into the scene's dimmer values)
+   is a possible later slice.
 
-7. **MUTE in Show Tree mode** ("the layer off / on in this cue"). The tree
+## How question 7 was put (for the record)
+
+   The tree
    has no operation that turns a layer off in one cue and back on: Release
    (`setLayerRelease`) stops a layer *tracking on after* the cue, Untrack
    From This Cue keeps it out of this cue and the ones after it, Delete

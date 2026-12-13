@@ -4783,8 +4783,8 @@ void SurfaceSim_Test::theXTouchsShowTreeModeRidesTheSelectedCuesLayers()
     QCOMPARE(xt.lamp(128u + kXtSel1 + 1), 0);   // no layer: dark
     QCOMPARE(xt.lamp(128u + kXtSolo1), 127);
     QCOMPARE(xt.lamp(128u + kXtEnter), 0);      // nothing to store
-    // MUTE has no job in Show Tree mode: free for the map.
-    QVERIFY(!bt->owns(u, 128 + kXtMute1));
+    QCOMPARE(xt.lamp(128u + kXtMute1), 127);
+    QCOMPARE(xt.lamp(128u + kXtMute1 + 1), 0);
     // The fader: picked up at the layer's level (the bottom waits), then it rides.
     QVERIFY(xt.set(QStringLiteral("#513"), 0));
     QVERIFY(!rides->hasRides());
@@ -4814,6 +4814,20 @@ void SurfaceSim_Test::theXTouchsShowTreeModeRidesTheSelectedCuesLayers()
     QCOMPARE(xt.lamp(128u + kXtSolo1), 1);
     QVERIFY(xtKey(xt, kXtSolo1));
     QCOMPARE(st->previewSoloLayer(), ShowTree::invalidId());
+    // MUTE 1 (decided 2026-12-13): the preview without that layer -- its
+    // one layer, so dark -- and back; nothing stored, no ride.
+    const int before = st->undoSteps().size();
+    QVERIFY(bt->owns(u, 128 + kXtMute1));
+    QVERIFY(xtKey(xt, kXtMute1));
+    QVERIFY(st->isPreviewMuted(c1, layer1));
+    QCOMPARE(dimLevel(m_doc), 0);
+    QCOMPARE(xt.lamp(128u + kXtMute1), 1);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("without")), qPrintable(lastSaid(said)));
+    QVERIFY(xtKey(xt, kXtMute1));
+    QVERIFY(!st->isPreviewMuted(c1, layer1));
+    QCOMPARE(dimLevel(m_doc), 255);
+    QCOMPARE(st->undoSteps().size(), before);
+    QVERIFY(!rides->hasRides());
     // SEL 1: the layer's fixtures selected, the layer opened.
     QVERIFY(xtKey(xt, kXtSel1));
     QCOMPARE(m_doc->programmerSelection().size(), 1);
@@ -4821,8 +4835,10 @@ void SurfaceSim_Test::theXTouchsShowTreeModeRidesTheSelectedCuesLayers()
     QCOMPARE(opened.first(), qMakePair(c1, layer1));
     // The jog: cue 2 selected on the screen, nothing goes live; back to cue 1.
     QVERIFY(st->listsRunning().isEmpty());
+    QVERIFY(xtKey(xt, kXtMute1));                // muted, then the jog: let go of
     QVERIFY(xt.cc(1, 60, 1));
     QCOMPARE(bt->editCue(), c2);
+    QVERIFY(!st->isPreviewMuted(c1, layer1));
     QVERIFY(st->listsRunning().isEmpty());
     QVERIFY(xt.cc(1, 60, 65));
     QCOMPARE(bt->editCue(), c1);
@@ -4851,7 +4867,7 @@ void SurfaceSim_Test::theXTouchsShowTreeModeEditsInDesignOnly()
     st->pickCue(c1);
     QVERIFY(xtKey(xt, kXtAudio));
     QCOMPARE(bt->mode(u), BoardTransport::ShowTree);
-    // Operate: the faders, SEL, SOLO and ENTER refused and said; the strips still name the layers.
+    // Operate: the faders, SEL, MUTE, SOLO and ENTER refused and said; the strips still name the layers.
     m_doc->setMode(Doc::Operate);
     QCOMPARE(bt->mode(u), BoardTransport::ShowTree);
     QVERIFY(xt.set(QStringLiteral("#513"), 127));
@@ -4861,6 +4877,8 @@ void SurfaceSim_Test::theXTouchsShowTreeModeEditsInDesignOnly()
     said.clear();
     QVERIFY(xtKey(xt, kXtSolo1));
     QCOMPARE(st->previewSoloLayer(), ShowTree::invalidId());
+    QVERIFY(xtKey(xt, kXtMute1));
+    QVERIFY(!st->isPreviewMuted(c1, list->cues.at(0).layers.first().id));
     QVERIFY(xtKey(xt, kXtEnter));
     QCOMPARE(xt.lamp(128u + kXtSel1), 0);        // refused here: dark
     QCOMPARE(xt.lamp(128u + kXtEnter), 0);
