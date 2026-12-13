@@ -20,6 +20,8 @@
 #include <QDockWidget>
 #include "../common/fixtureeditor.h"
 #include <QMenuBar>
+#include <QtMath>
+#include <QTextDocument>
 #include <QTextBrowser>
 #include <QToolTip>
 #include <QPainter>
@@ -3029,7 +3031,33 @@ HelpShots::Callout markRect(QWidget *viewport, QRect r, QWidget *grab, int n,
     c.place = place;
     r.setLeft(0);
     r.setRight(viewport->width() - 1);
+    // Only what is on show of the row: a half-scrolled one isn't boxed past its list.
+    r = r.intersected(viewport->rect());
     c.rect = QRect(viewport->mapTo(grab, r.topLeft()), r.size());
+    return c;
+}
+
+/* A label's words only (from its left, as wide as they are laid out), for
+   a callout beside another on the same row: lesson 1.2's Make reusable link
+   to the right of the Dimmer value, under the Colour value. */
+HelpShots::Callout markWords(QLabel *l, QWidget *grab, int n,
+                             HelpShots::Place place = HelpShots::Auto)
+{
+    HelpShots::Callout c;
+    c.number = n;
+    c.place = place;
+    if (l == nullptr || grab == nullptr)
+        return c;
+    QTextDocument doc;
+    doc.setDefaultFont(l->font());
+    doc.setDocumentMargin(0);
+    if (l->textFormat() == Qt::RichText || (l->textFormat() == Qt::AutoText && Qt::mightBeRichText(l->text())))
+        doc.setHtml(l->text());
+    else
+        doc.setPlainText(l->text());
+    const QRect in = l->contentsRect();
+    const QRect r(in.topLeft(), QSize(qMin(in.width(), qCeil(doc.idealWidth()) + 6), in.height()));
+    c.rect = QRect(l->mapTo(grab, r.topLeft()), r.size());
     return c;
 }
 
@@ -3501,6 +3529,11 @@ void CourseShow_Test::lessonPictures()
         HelpShots::Callout bar;
         bar.rect = buttons;
         bar.number = 1;
+        /* Its number in a margin left of the buttons: under them is the
+           Highlight row and the Library, over them the menus, every place
+           round them holds words. */
+        bar.place = HelpShots::Left;
+        f.pad = QMargins(36, 0, 0, 0);
         f.callouts << bar << mark(view->library(), 2) << mark(tree, 3) << mark(view->m_pages, 4)
                    << mark(view->commandLine(), 5)
                    << mark(m_app->m_tab->tabBar(), 6);
@@ -3526,16 +3559,29 @@ void CourseShow_Test::lessonPictures()
     QTest::keyClick(name, Qt::Key_Return);
     settle(100);
     {
+        /* + Cue's number above it, in a margin over the top bar: beside it
+           are + Cue List and + Layer, under it the Highlight row and the
+           Library. The menus (cropped off anyway) are hidden so the top bar
+           is the picture's top edge. */
+        m_app->menuBar()->hide();
+        settle(50);
         HelpShots::Frame f = showTreeFrame(m_app, view);
-        f.callouts << mark(view->m_newCue, 1) << mark(name, 2)
+        f.pad = QMargins(0, 36, 0, 0);
+        f.crop.setTop(f.crop.top() - f.pad.top());
+        f.callouts << mark(view->m_newCue, 1, HelpShots::Above) << mark(name, 2)
                    << mark(stFind<QLabel>(view, "stCueDropZone"), 3);
         QTreeWidgetItem *cueRow = nullptr;
         for (QTreeWidgetItemIterator it(tree); *it; ++it)
             if ((*it)->text(0).contains(QLatin1String("Pose")))
                 cueRow = *it;
+        const bool shot = cueRow != nullptr;
+        if (shot)
+            f.callouts << markRect(tree->viewport(), tree->visualItemRect(cueRow), m_app, 4);
+        const bool ok = shot && shoot(f, dir, "new-cue");
+        m_app->menuBar()->show();
+        settle(50);
         QVERIFY(cueRow != nullptr);
-        f.callouts << markRect(tree->viewport(), tree->visualItemRect(cueRow), m_app, 4);
-        QVERIFY2(shoot(f, dir, "new-cue"), qPrintable(s_shotWhy));
+        QVERIFY2(ok, qPrintable(s_shotWhy));
     }
 
     // Drag TrussC-RGB onto the dashed area.
@@ -3587,6 +3633,9 @@ void CourseShow_Test::lessonPictures()
         (*it)->setExpanded(true);
     QVERIFY(view->selectNode(verse));
     settle(200);
+    // Both layer rows whole: the list kept the scroll of the cue before.
+    rows->scrollToTop();
+    settle(50);
     {
         HelpShots::Frame f = showTreeFrame(m_app, view);
         f.callouts << markRect(rows->viewport(), rowRect("⤳ TrussC-RGB"), m_app, 1)
@@ -3705,9 +3754,12 @@ void CourseShow_Test::lessonPictures()
         settle(100);
         {
             HelpShots::Frame f = showTreeFrame(m_app, v);
-            f.callouts << mark(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyColour)), 1)
-                       << mark(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyDimmer)), 2)
-                       << mark(stFind<QLabel>(v, QStringLiteral("stReuse:%1").arg(KeyDimmer)), 3)
+            /* 1 and 2 round the values' words, not their whole rows: 3, the
+               link at the end of the Dimmer row, has its own box, and its
+               number room above it (the Colour row is short). */
+            f.callouts << markWords(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyColour)), m_app, 1)
+                       << markWords(stFind<QLabel>(v, QStringLiteral("stRow:%1").arg(KeyDimmer)), m_app, 2)
+                       << mark(stFind<QLabel>(v, QStringLiteral("stReuse:%1").arg(KeyDimmer)), 3, HelpShots::Above)
                        << mark(hintOf(v), 4);
             QVERIFY2(shoot(f, d, "make-reusable"), qPrintable(s_shotWhy));
         }
@@ -7464,14 +7516,17 @@ void CourseShow_Test::levelThreePictures()
             settle(200);
             HelpShots::Frame f;
             f.grab = &dlg;
+            /* The buttons' numbers under them, in a margin: over them is the
+               sheet, whose last row they hid. */
+            f.pad = QMargins(0, 0, 0, 26);
             f.callouts << mark(dlg.findChild<QWidget *>("cueSheetPage"), 1, HelpShots::Above)
                        << mark(dlg.findChild<QWidget *>("cueSheetView"), 2)
-                       << mark(dlg.findChild<QWidget *>("cueSheetPdf"), 3, HelpShots::Above)
-                       << mark(dlg.findChild<QWidget *>("cueSheetCallingScript"), 4, HelpShots::Above);
-            QVERIFY(save(HelpShots::annotate(dlg.grab().toImage(), f), d, "cue-sheet"));
+                       << mark(dlg.findChild<QWidget *>("cueSheetPdf"), 3, HelpShots::Below)
+                       << mark(dlg.findChild<QWidget *>("cueSheetCallingScript"), 4, HelpShots::Below);
+            QVERIFY2(shoot(f, d, "cue-sheet"), qPrintable(s_shotWhy));
             dlg.setPage(CueSheetDialog::TrackingPage);
             settle(200);
-            QVERIFY(save(HelpShots::annotate(dlg.grab().toImage(), f), d, "tracking-sheet"));
+            QVERIFY2(shoot(f, d, "tracking-sheet"), qPrintable(s_shotWhy));
             dlg.close();
         }
         doc->resetModified();
@@ -7494,9 +7549,11 @@ void CourseShow_Test::levelThreePictures()
         {
             HelpShots::Frame f;
             f.grab = panel;
-            f.callouts << mark(panel->tree(), 1) << mark(panel->fixButton(), 2, HelpShots::Above)
-                       << mark(panel->acceptButton(), 3, HelpShots::Above);
-            QVERIFY(save(HelpShots::annotate(panel->grab().toImage(), f), d, "show-review"));
+            // The buttons' numbers under them, in a margin: over them is the list's last row.
+            f.pad = QMargins(0, 0, 0, 26);
+            f.callouts << mark(panel->tree(), 1) << mark(panel->fixButton(), 2, HelpShots::Below)
+                       << mark(panel->acceptButton(), 3, HelpShots::Below);
+            QVERIFY2(shoot(f, d, "show-review"), qPrintable(s_shotWhy));
         }
         panel->close();
 

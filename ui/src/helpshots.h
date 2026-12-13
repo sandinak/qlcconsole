@@ -48,7 +48,7 @@ class HelpShots final : public QObject
 
 public:
     /** Where a callout's number sits; Auto picks by the control's size. */
-    enum Place { Auto, Corner, Above, Left, Right };
+    enum Place { Auto, Corner, Above, Left, Right, Below };
 
     /** A numbered outline round a control. */
     struct Callout
