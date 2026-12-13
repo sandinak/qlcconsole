@@ -4952,8 +4952,8 @@ void SurfaceSim_Test::theXTouchsBuildModeIsTheWorkbenchsLayers()
     QCOMPARE(xt.lamp(128u + kXtSel1 + 2), 0);
     QCOMPARE(xt.lamp(128u + kXtSolo1 + 1), 0);      // no Solo on a scene row
     // Fader 2, the scene's: no job, said; nothing rides.
-    QVERIFY(xt.set(QStringLiteral("#514"), 127));
-    QVERIFY(xt.set(QStringLiteral("#514"), 40));
+    QVERIFY(xt.set(QStringLiteral("#4609"), 127));
+    QVERIFY(xt.set(QStringLiteral("#4609"), 40));
     QVERIFY(!rides->hasRides());
     QVERIFY2(lastSaid(said).contains(QStringLiteral("no job")), qPrintable(lastSaid(said)));
     // Fader 1, cue 1's layer: picked up, then it rides as in Show Tree mode.
