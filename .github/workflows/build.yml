@@ -771,9 +771,14 @@ jobs:
           if ($p.ExitCode -ne 0) { Get-Content msi-install.log -Tail 60; exit 1 }
           $d = "${env:ProgramFiles}\qlcconsole"
           if (-not (Test-Path "$d\qlcconsole.exe")) { Write-Error "MSI did not install qlcconsole.exe"; exit 1 }
-          $out = & "$d\qlcconsole.exe" --version 2>&1
+          # A GUI-subsystem program: PowerShell neither waits for it nor
+          # takes its output with &, so run it to the end, offscreen.
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          $v = Start-Process -FilePath "$d\qlcconsole.exe" -ArgumentList '--version' -Wait -PassThru -NoNewWindow `
+                 -RedirectStandardOutput version.txt -RedirectStandardError version-err.txt
+          $out = (Get-Content version.txt, version-err.txt -Raw -ErrorAction SilentlyContinue) -join ''
           Write-Host $out
-          if (-not ($out -match 'qlcconsole')) { Write-Error "--version did not answer under x64 emulation"; exit 1 }
+          if (-not ($out -match 'qlcconsole')) { Write-Error "--version did not answer under x64 emulation (exit $($v.ExitCode))"; exit 1 }
           $p = Start-Process msiexec.exe -ArgumentList @('/x', $msi.FullName, '/qn') -Wait -PassThru
           if ($p.ExitCode -ne 0) { exit 1 }
           if (Test-Path $d) { Write-Error "MSI uninstall left $d"; exit 1 }
