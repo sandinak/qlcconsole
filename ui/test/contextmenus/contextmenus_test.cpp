@@ -52,6 +52,7 @@
 #include "treecuestack.h"
 #include "workbench.h"
 #include "monitorgraphicsview.h"
+#include "creategroupsdialog.h"
 #undef private
 #undef protected
 
@@ -63,7 +64,6 @@
 #include "programmercontroller.h"
 #include "controllearndialog.h"
 #include "createfixturegroup.h"
-#include "creategroupsdialog.h"
 #include "fixturetreewidget.h"
 #include "fixturegroup.h"
 #include "qlcpalette.h"
