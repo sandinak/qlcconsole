@@ -14040,7 +14040,10 @@ void ShowTreeView_Test::effectRowLiveShots()
                 QVERIFY(view.grab().save(QString("%1/%2-%3-%4x%5.png").arg(dir, tag, shot.second)
                                              .arg(sz.width()).arg(sz.height())));
             /* The forked effect's value reads in a few lines, not a word or
-               two a line beside "Make reusable" (UX-34, 1024 px: 11 lines). */
+               two a line beside "Make reusable" (UX-34, 1024 px: 11 lines).
+               Said in the font's own measure, not a line count: Windows'
+               font is wider, and the same value at the same 1024 px takes
+               4 lines at its row's full width there (172 px), 3 elsewhere. */
             if (QWidget *cell = view.findChild<QWidget *>("stValueCell:" + key))
             {
                 QLabel *reuse = cell->findChild<QLabel *>("stReuse:" + key);
@@ -14049,10 +14052,22 @@ void ShowTreeView_Test::effectRowLiveShots()
                     if (l != reuse)
                         value = l;
                 QVERIFY(reuse != nullptr && value != nullptr);
-                const int lines = qRound(double(value->height()) / value->fontMetrics().lineSpacing());
-                QVERIFY2(lines <= 3, qPrintable(QString("%1 at %2: the value takes %3 lines, %4 px wide")
-                                                    .arg(shot.second).arg(sz.width()).arg(lines)
-                                                    .arg(value->width())));
+                const QFontMetrics fm = value->fontMetrics();
+                const int lines = qRound(double(value->height()) / fm.lineSpacing());
+                const bool beside = reuse->x() >= value->geometry().right();
+                const QString what = QString("%1 at %2: the value takes %3 lines, %4 px wide (cell %5 px, "
+                                             "%6 px a character, link %7)")
+                                         .arg(shot.second).arg(sz.width()).arg(lines).arg(value->width())
+                                         .arg(cell->width()).arg(fm.averageCharWidth())
+                                         .arg(beside ? "beside" : "under");
+                // Beside its link only while it fits in two lines there...
+                QVERIFY2(!beside || lines <= 2, qPrintable(what));
+                // ...else the link goes under it and it has the row's whole width,
+                QVERIFY2(beside || value->width() == cell->width(), qPrintable(what));
+                // and the row is wide enough for a phrase a line, not a word or two.
+                QVERIFY2(cell->width() >= 20 * fm.averageCharWidth(), qPrintable(what));
+                // No more lines than its text needs at that width.
+                QVERIFY2(value->height() <= value->heightForWidth(value->width()) + 2, qPrintable(what));
                 // Its link stays whole and never sits on the value's text.
                 QVERIFY(reuse->width() >= reuse->sizeHint().width());
                 QVERIFY(!reuse->geometry().intersects(value->geometry()));
