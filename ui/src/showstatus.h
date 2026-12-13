@@ -108,6 +108,12 @@ public:
      *  says the level in the notice line, with the switch, and opens
      *  nothing. */
     void setActionLevel(const QString &key, const QString &levelKey);
+    /** How a level key is read and offered (ShowLevel sets it; ShowStatus
+     *  is also built into the fixture editor, which has no levels, and
+     *  there every fix runs). */
+    typedef std::function<bool(const QString &levelKey)> LevelShown;
+    typedef std::function<void(const QString &levelKey)> LevelOffer;
+    static void setLevelGate(const LevelShown &shown, const LevelOffer &offer);
     /** The level key of @p key's fixes, empty when they open no hidden place. */
     QString actionLevel(const QString &key) const;
     /** Whether @p key's fixes can run at the level the show is at now. */

@@ -18,7 +18,6 @@
 #include <algorithm>
 
 #include "showstatus.h"
-#include "showlevel.h"
 
 ShowStatus::ShowStatus()
     : QObject(nullptr)
@@ -116,6 +115,18 @@ QStringList ShowStatus::actionLabels(const QString &key) const
     return out;
 }
 
+namespace
+{
+ShowStatus::LevelShown s_levelShown;
+ShowStatus::LevelOffer s_levelOffer;
+}
+
+void ShowStatus::setLevelGate(const LevelShown &shown, const LevelOffer &offer)
+{
+    s_levelShown = shown;
+    s_levelOffer = offer;
+}
+
 void ShowStatus::setActionLevel(const QString &key, const QString &levelKey)
 {
     if (levelKey.isEmpty())
@@ -132,7 +143,7 @@ QString ShowStatus::actionLevel(const QString &key) const
 bool ShowStatus::actionShown(const QString &key) const
 {
     const QString level = m_actionLevels.value(key);
-    return level.isEmpty() || ShowLevel::shown(level);
+    return level.isEmpty() || !s_levelShown || s_levelShown(level);
 }
 
 bool ShowStatus::runAction(const QString &key, QWidget *parent, const QVariantList &items, int index) const
@@ -144,7 +155,8 @@ bool ShowStatus::runAction(const QString &key, QWidget *parent, const QVariantLi
        never a way round the level: the notice says it, with the switch. */
     if (!actionShown(key))
     {
-        ShowLevel::instance()->offer(m_actionLevels.value(key));
+        if (s_levelOffer)
+            s_levelOffer(m_actionLevels.value(key));
         return true;
     }
     list.at(index).second(parent, items);

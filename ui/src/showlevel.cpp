@@ -34,6 +34,7 @@
 #include "levelregistry.h"
 #include "focusreport.h"
 #include "showtreecommand.h"
+#include "showstatus.h"
 #include "showlevel.h"
 
 Q_GLOBAL_STATIC(ShowLevel, s_level)
@@ -53,6 +54,10 @@ ShowLevel::ShowLevel(QObject *parent)
     /* The Show Tree's command line: a word the level hides answers with the
        level's words (WORKSPACE_LEVELS.md §4), not "don't know". */
     FocusReport::setLevelNameProvider([]() { return name(ShowLevel::instance()->effectiveLevel()); });
+    /* The footer's and Show Review's fixes to a place the level hides say
+       the level, with the switch (ShowStatus::setActionLevel()). */
+    ShowStatus::setLevelGate([](const QString &key) { return ShowLevel::shown(key); },
+                             [](const QString &key) { ShowLevel::instance()->offer(key); });
     ShowTreeCommand::setLevelGate([](const QString &word, QString *sentence) -> QString {
         static const QHash<QString, QString> words = {
             { QStringLiteral("wb"), QStringLiteral("showtree.workbench") },
