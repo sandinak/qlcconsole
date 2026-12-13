@@ -297,6 +297,13 @@ private:
                                                     const QList<quint32>& groupIds,
                                                     const QString& folder = QString());
 
+    /** The tree's selection: fixture rows (not head rows) and group rows,
+     *  each once, in the order picked */
+    void selectedFixturesAndGroups(QList<quint32> *fixtureIds, QList<quint32> *groupIds) const;
+    /** createGroupsFromSelection() on the tree's selection, filed where it
+     *  was made (the toolbar's group menu) */
+    QList<FixtureGroup *> createGroupFromTreeSelection();
+
     /** Create the text browser for displaying information */
     void createInfo();
 

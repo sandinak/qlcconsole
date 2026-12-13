@@ -65,6 +65,15 @@ public:
                        const QList<quint32> &groupIds = QList<quint32>(),
                        const QString &baseName = QString(), QWidget *parent = nullptr);
 
+    /** Create Fixture Group from Selection…, the same everywhere it is
+     *  offered (the Fixtures tab, the Lighting Studio's plot and Layers,
+     *  Build): this dialog on @p fixtureIds and @p groupIds (a mix of both
+     *  too, each group a block), starting in @p folder. Returns the groups
+     *  made; none when cancelled or there is nothing to make. */
+    static QList<FixtureGroup *> createFrom(Doc *doc, const QList<quint32> &fixtureIds,
+                                            const QList<quint32> &groupIds,
+                                            const QString &folder, QWidget *parent);
+
     /** How many heads the selection has (0: nothing to make). */
     int heads() const { return m_headCount; }
 

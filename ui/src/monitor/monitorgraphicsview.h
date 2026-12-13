@@ -826,6 +826,11 @@ public:
         bool inList = false;                            ///< opened in the Layers list
         QList<QPair<QString, quint32> > selection;      ///< what is selected THERE
         std::function<void()> renameInPlace;            ///< the list edits its row; unset = ask
+        /** Fixture groups picked in the Layers list beside fixtures: the
+         *  fixture's menu takes them as groups (each a block in a new group),
+         *  not as their members, as the Fixtures tab does */
+        QList<quint32> fixtureGroups;
+        QList<quint32> looseFixtures;                   ///< with them: the fixture rows picked
     };
 
     /** The WHOLE right-click menu for one item, identical in the plot and in

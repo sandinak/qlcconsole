@@ -400,19 +400,9 @@ void FixtureGroupSource::fillContextMenu(QMenu *out, QTreeWidgetItem *item)
                     && it->parent()->data(0, KindRole).toInt() == GroupNode)
                     where << it->parent()->data(0, IdRole).toUInt();
             const QString folder = FixtureManager::commonGroupFolder(m_doc, where);
-            if (groupIds.isEmpty())
-            {
-                FixtureGroup *g = CreateFixtureGroup::createFromFixtures(m_doc, fixtureIds, this);
-                if (g != NULL && g->path().isEmpty() && !folder.isEmpty())
-                    FixtureManager::moveGroupsToFolder(m_doc, QList<quint32>() << g->id(), folder);
-            }
-            else
-            {
-                CreateGroupsDialog dlg(m_doc, fixtureIds, groupIds, QString(), this);
-                dlg.setFolder(folder);
-                if (dlg.heads() > 0 && dlg.exec() == QDialog::Accepted)
-                    m_doc->setModified();
-            }
+            // The one dialog, as the Fixtures tab and the Lighting Studio.
+            if (!CreateGroupsDialog::createFrom(m_doc, fixtureIds, groupIds, folder, this).isEmpty())
+                m_doc->setModified();
         };
         ContextMenus::rig(cm, m_doc, groupIds, fixtureIds, place);
     }

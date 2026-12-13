@@ -205,6 +205,7 @@
 #include "fixturemanager.h"
 #include "patchinventorydialog.h"
 #include "createfixturegroup.h"
+#include "creategroupsdialog.h"
 #include "app.h"
 #include "apputil.h"
 #include "blockingwindowbanner.h"
@@ -6734,7 +6735,7 @@ void Monitor::studioCreateGroup(const QList<quint32> &fids, StructureStudioView 
     // Shared creator: grid suggested from the fixtures' 2-D layout, name/size
     // prompt, and fixtures arranged into the grid IN PHYSICAL ORDER (so a wide
     // panel maps left→right instead of being transposed by fixture order).
-    if (CreateFixtureGroup::createFromFixtures(m_doc, fids, this) == NULL)
+    if (CreateGroupsDialog::createFrom(m_doc, fids, QList<quint32>(), QString(), this).isEmpty())
         return;
     if (view)
         view->reload();

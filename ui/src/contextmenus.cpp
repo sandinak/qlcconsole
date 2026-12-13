@@ -28,6 +28,7 @@
 #include <QSet>
 
 #include "contextmenus.h"
+#include "creategroupsdialog.h"
 #include "programmercontroller.h"
 #include "createfixturegroup.h"
 #include "fixturegroupeditor.h"
@@ -690,10 +691,11 @@ void ContextMenus::rig(ContextMenu &menu, Doc *doc, const QList<quint32> &groupI
                 create();
                 return;
             }
-            FixtureGroup *made = groups.isEmpty()
-                ? CreateFixtureGroup::createFromFixtures(doc, fixtures, parent)
-                : CreateFixtureGroup::createFromGroups(doc, groups, parent);
-            if (made != nullptr && changed)
+            /* The one dialog, fixtures and groups alike (a mix too): the
+               Fixtures tab's, so it looks and acts the same wherever a
+               group is made from a selection. */
+            if (!CreateGroupsDialog::createFrom(doc, fixtures, groups, QString(), parent).isEmpty()
+                && changed)
                 changed();
         });
     }
