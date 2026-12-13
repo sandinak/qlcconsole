@@ -204,7 +204,6 @@ SectionEnd
 UninstPage uninstConfirm
 UninstPage instfiles
 Section "Uninstall"
-	Delete $INSTDIR\uninstall.exe
 	; Only what the installer put there -- never RMDir /r $INSTDIR, which
 	; would take the user's own files with it if they installed into a
 	; folder that was already in use.
@@ -215,6 +214,9 @@ Section "Uninstall"
 	; apart, for up to ten seconds, while the folder is still there.
 	StrCpy $R1 0
 	unretry:
+	; uninstall.exe too: on Arm it is held as the rest (the Windows 11
+	; check's second run left only it, deleted once at the start).
+	Delete $INSTDIR\uninstall.exe
 	!include "manifest-uninstall.nsh"
 	RMDir $INSTDIR
 	IfFileExists "$INSTDIR\*.*" 0 ungone
