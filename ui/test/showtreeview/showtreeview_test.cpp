@@ -14050,9 +14050,46 @@ void ShowTreeView_Test::effectRowLiveShots()
                         value = l;
                 QVERIFY(reuse != nullptr && value != nullptr);
                 const int lines = qRound(double(value->height()) / value->fontMetrics().lineSpacing());
-                QVERIFY2(lines <= 3, qPrintable(QString("%1 at %2: the value takes %3 lines, %4 px wide")
+                QString why;
+                if (lines > 3)
+                {
+                    // Where the row's width went (Windows' wider font, CI
+                    // run 48954442247): the text, the font, and each grid
+                    // column with what sets its minimum.
+                    why = QString("\ntext=\"%1\" font=%2 cell w=%3 link w=%4")
+                              .arg(value->text(), value->font().toString()).arg(cell->width())
+                              .arg(reuse->width());
+                    if (QWidget *host = cell->parentWidget())
+                        if (QGridLayout *g = qobject_cast<QGridLayout *>(host->layout()))
+                        {
+                            why += QString("\nhost w=%1 spacing=%2").arg(host->width()).arg(g->horizontalSpacing());
+                            for (int c = 0; c < g->columnCount(); ++c)
+                            {
+                                int widest = 0;
+                                QString who;
+                                for (int i = 0; i < g->count(); ++i)
+                                {
+                                    int r, col, rs, cs;
+                                    g->getItemPosition(i, &r, &col, &rs, &cs);
+                                    QWidget *w = g->itemAt(i)->widget();
+                                    if (col != c || cs != 1 || w == nullptr || !w->isVisible())
+                                        continue;
+                                    const int m = qMax(w->minimumSizeHint().width(), w->minimumWidth());
+                                    if (m > widest)
+                                    {
+                                        widest = m;
+                                        who = QString("%1 \"%2\"").arg(w->metaObject()->className(), w->objectName());
+                                    }
+                                }
+                                why += QString("\ncol %1 w=%2 stretch=%3 widest min=%4 %5").arg(c)
+                                           .arg(g->cellRect(0, c).width()).arg(g->columnStretch(c))
+                                           .arg(widest).arg(who);
+                            }
+                        }
+                }
+                QVERIFY2(lines <= 3, qPrintable(QString("%1 at %2: the value takes %3 lines, %4 px wide%5")
                                                     .arg(shot.second).arg(sz.width()).arg(lines)
-                                                    .arg(value->width())));
+                                                    .arg(value->width()).arg(why)));
                 // Its link stays whole and never sits on the value's text.
                 QVERIFY(reuse->width() >= reuse->sizeHint().width());
                 QVERIFY(!reuse->geometry().intersects(value->geometry()));
