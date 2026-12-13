@@ -233,6 +233,15 @@ private slots:
      *  dark without SHIFT in Operate; only changes sent, a resend all. */
     void theXTouchsKeysAreLitByWhatTheyDo();
     void theXTouchsTimelineTransportIsADawsAndCounts();
+    /** Show Tree mode (XTOUCH_RUN_MODES.md phase 2, AUDIO): the strips are
+     *  the selected cue's layers, ST on the display; the fader rides the
+     *  layer (picked up, the motor sent its level), ENTER stores it into
+     *  the cue, UNDO undoes, CANCEL lets it go, SOLO is the preview's Solo,
+     *  SEL selects the layer's fixtures and opens it, the jog steps the
+     *  selection (never GO), MUTE stays free; the mode key switch drops a
+     *  ride. In Operate the edits are refused, said. */
+    void theXTouchsShowTreeModeRidesTheSelectedCuesLayers();
+    void theXTouchsShowTreeModeEditsInDesignOnly();
     /** The jog in the Timeline moves the playhead (seek(), the app's own),
      *  a tenth of a second a click, faster the faster it turns (a burst of
      *  clicks held up behind the GUI keeps the hand's speed); SCRUB lit: a

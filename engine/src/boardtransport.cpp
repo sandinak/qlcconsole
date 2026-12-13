@@ -36,6 +36,8 @@
 #include "outputpatch.h"
 #include "inputpatch.h"
 #include "controlmap.h"
+#include "showtreecontroller.h"
+#include "layerrides.h"
 #include "qlcioplugin.h"
 #include "track.h"
 #include "show.h"
@@ -92,6 +94,7 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
             m_mode.remove(u);
             m_modeShow.remove(u);
             m_trackOffset.remove(u);
+            m_layerOffset.remove(u);
             m_shift.remove(u);
             m_names.remove(u);
             m_counter.remove(u);
@@ -139,6 +142,26 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
     // SEL's lights follow the Build selection.
     if (ProgrammerController *pc = m_doc->programmer())
         connect(pc, &ProgrammerController::programmerSelectionChanged, this, &BoardTransport::refreshAll);
+    /* Show Tree mode: the strips follow the selected cue, its layers, the
+       preview's Solo and the rides (once a turn). */
+    if (ShowTreeController *st = m_doc->showTree())
+    {
+        auto follow = [this]() {
+            for (auto it = m_mode.constBegin(); it != m_mode.constEnd(); ++it)
+                if (it.value() == ShowTree)
+                {
+                    queueRefresh();
+                    return;
+                }
+        };
+        connect(st, &ShowTreeController::editedCueChanged, this, follow);
+        connect(st, &ShowTreeController::previewChanged, this, follow);
+        connect(st, &ShowTreeController::changed, this, follow);
+        // The new cue reaches the stage a frame or two after it is picked: the motors once more then.
+        connect(st, &ShowTreeController::editedCueChanged, this, [this, follow]() {
+            QTimer::singleShot(150, this, follow);
+        });
+    }
 }
 
 /*****************************************************************************
@@ -148,7 +171,7 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
 void BoardTransport::reset()
 {
     for (auto it = m_mode.constBegin(); it != m_mode.constEnd(); ++it)
-        if (it.value() == Timeline)
+        if (it.value() != Cues)
         {
             note(it.key(), tr("Mode: Cues (a new show)"));
             emit said(tr("%1: a new show: back to Cues.").arg(shortName(it.key())));
@@ -157,6 +180,7 @@ void BoardTransport::reset()
     m_mode.clear();
     m_modeShow.clear();
     m_trackOffset.clear();
+    m_layerOffset.clear();
     m_shift.clear();
     m_touched.clear();
     m_sent.clear();
@@ -182,6 +206,8 @@ void BoardTransport::reset()
 
 BoardTransport::Mode BoardTransport::mode(quint32 universe) const
 {
+    if (m_mode.value(universe, Cues) == ShowTree)
+        return ShowTree;
     if (m_mode.value(universe, Cues) != Timeline || !hasTimeline())
         return Cues;
     // Only the Timeline it was switched into: another show opened there is not it.
@@ -350,6 +376,8 @@ Track *BoardTransport::trackOn(quint32 universe, int strip) const
 int BoardTransport::bankOffset(quint32 universe) const
 {
     // Cues: the strips are the group masters a person gave them, never paged.
+    if (mode(universe) == ShowTree)
+        return m_layerOffset.value(universe, 0);
     return mode(universe) == Timeline ? m_trackOffset.value(universe, 0) : 0;
 }
 
@@ -358,6 +386,16 @@ QString BoardTransport::modeText(quint32 universe) const
     if (!isBoard(universe))
         return QString();
     const int n = qMax(1, layoutOf(universe).strips().count());
+    if (mode(universe) == ShowTree)
+    {
+        const int count = int(editLayers().size());
+        if (editCue() == 0xFFFFFFFF)
+            return tr("Show Tree · select a cue");
+        if (count == 0)
+            return tr("Show Tree · no layers");
+        const int first = m_layerOffset.value(universe, 0) + 1;
+        return tr("%1 · layers %2-%3").arg(tr("Show Tree")).arg(first).arg(qMin(count, first + n - 1));
+    }
     if (mode(universe) == Cues)
     {
         if (layoutOf(universe).strips().count() == 0 || hasGroupMasters(universe))
@@ -373,7 +411,8 @@ QString BoardTransport::chipText(quint32 universe) const
     if (!isBoard(universe))
         return QString();
     // The footer's chip is short: the map's header says how to give a strip a group.
-    const QString words = mode(universe) == Cues
+    const QString words = mode(universe) == ShowTree ? modeText(universe)
+                          : mode(universe) == Cues
                               ? (layoutOf(universe).strips().count() == 0 || hasGroupMasters(universe)
                                      ? tr("Cues") : tr("Cues · no group masters"))
                               : modeText(universe);
@@ -502,8 +541,13 @@ QString BoardTransport::jobWords(quint32 universe, quint32 channel, Mode in, boo
     if (is("mode"))
         return in == Timeline ? say(tr("Cues"), tr("Back to Cues")) : say(tr("Timeline"), tr("To the Timeline"));
     if (l.modeKeys().contains(channel))
-        return l.modeKeys().value(channel) == QLatin1String("timeline") ? say(tr("Timeline"), tr("Run mode: Timeline"))
-                                                                       : say(tr("Cues"), tr("Run mode: Cues"));
+    {
+        const QString m = l.modeKeys().value(channel);
+        if (m == QLatin1String("showtree"))
+            return say(tr("Show Tree"), tr("Edit mode: the selected cue's layers"));
+        return m == QLatin1String("timeline") ? say(tr("Timeline"), tr("Run mode: Timeline"))
+                                              : say(tr("Cues"), tr("Run mode: Cues"));
+    }
     if (is("bankLeft"))
         return say(tr("◀ 8"), tr("Strips back 8"));
     if (is("bankRight"))
@@ -512,6 +556,8 @@ QString BoardTransport::jobWords(quint32 universe, quint32 channel, Mode in, boo
         return say(tr("◀ 1"), tr("Strips back 1"));
     if (is("channelRight"))
         return say(tr("1 ▶"), tr("Strips on 1"));
+    if (in == ShowTree)
+        return editJobWords(l, channel, brief);
     const int offset = in == Timeline ? m_trackOffset.value(universe, 0) : bankOffset(universe);
     if (in == Cues)
     {
@@ -584,6 +630,8 @@ bool BoardTransport::owns(quint32 universe, quint32 channel) const
             return true;
     if (l.modeKeys().contains(channel))
         return true;
+    if (mode(universe) == ShowTree)
+        return ownsInShowTree(l, channel);
     if (s.sel.contains(channel))
         return true;
     ControlMap *cm = m_doc->controlMap();
@@ -650,7 +698,12 @@ bool BoardTransport::setMode(quint32 universe, Mode to, QString *why)
     }
     if (mode(universe) == to)
         return true;
+    // A ride lives in Show Tree mode: a switch of the board's mode drops it (B3 rule 2).
+    if (to == ShowTree || mode(universe) == ShowTree)
+        if (LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr)
+            rides->drop(tr("board mode"));
     m_mode.insert(universe, to);
+    m_layerOffset.remove(universe);
     if (to == Timeline)
         m_modeShow.insert(universe, m_timeline.show()->id());
     else
@@ -664,11 +717,12 @@ bool BoardTransport::setMode(quint32 universe, Mode to, QString *why)
     m_names.remove(universe);
     m_assign.remove(universe);
     note(universe, to == Timeline ? tr("Mode: Timeline (the transport and the strips play the Timeline)")
+                   : to == ShowTree ? tr("Mode: Show Tree (the strips are the selected cue's layers)")
                                     : tr("Mode: Cues (the transport is GO / Back, the strips the groups)"));
     emit modeChanged(universe);
     if (to == Timeline)
         watchTracks();
-    else if (ControlMap *cm = m_doc->controlMap())
+    else if (ControlMap *cm = to == Cues ? m_doc->controlMap() : nullptr)
         cm->resendFeedback();       // the desk's and the show's lights and motors are theirs again
     refresh(universe);
     updateDisplayTimer();
@@ -682,26 +736,31 @@ bool BoardTransport::page(quint32 universe, int delta)
     const SurfaceLayout l = layoutOf(universe);
     const int n = qMax(1, l.strips().count());
     const bool timeline = mode(universe) == Timeline;
-    if (!timeline)
+    const bool layers = mode(universe) == ShowTree;
+    if (!timeline && !layers)
     {
         // Cues: each strip is the group master a person gave it; nothing to page.
         emit said(tr("%1: in Cues each fader is the group master you gave it (no banks): "
                      "hold SEL and turn its V-Pot, or pick it on the board's map.").arg(l.shortName()));
         return false;
     }
-    const int count = hasTimeline() ? int(m_timeline.show()->tracks().size()) : 0;
+    const int count = layers ? int(editLayers().size())
+                             : hasTimeline() ? int(m_timeline.show()->tracks().size()) : 0;
     const int now = bankOffset(universe);
     int next = qMax(0, now + delta);
     if (next >= count)
         next = now;
     if (next == now)
     {
-        emit said(delta > 0 ? tr("%1: no more %2 that way.").arg(l.shortName(), timeline ? tr("tracks") : tr("groups"))
-                            : tr("%1: already at the first %2.").arg(l.shortName(), timeline ? tr("track") : tr("group")));
+        emit said(delta > 0 ? tr("%1: no more %2 that way.").arg(l.shortName(), timeline ? tr("tracks") : tr("layers"))
+                            : tr("%1: already at the first %2.").arg(l.shortName(), timeline ? tr("track") : tr("layer")));
         return false;
     }
-    m_trackOffset.insert(universe, next);
-    note(universe, tr("Bank: %1 %2-%3").arg(tr("tracks")).arg(next + 1)
+    if (layers)
+        m_layerOffset.insert(universe, next);
+    else
+        m_trackOffset.insert(universe, next);
+    note(universe, tr("Bank: %1 %2-%3").arg(layers ? tr("layers") : tr("tracks")).arg(next + 1)
                        .arg(qMin(count, next + n)));
     emit pageChanged(universe);
     emit said(chipText(universe));
@@ -771,11 +830,38 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
             return;
         }
     }
-    if (!timeline && assignInput(universe, l, channel, value))
+    const bool layers = mode(universe) == ShowTree;
+    if (layers)
+    {
+        // Show Tree mode: a hand on a layer's fader leaves its motor alone, as in the Timeline.
+        const quint32 fader = l.faderOfTouch(channel);
+        if (s.faders.contains(fader))
+        {
+            if (value > 0)
+                m_touched.insert(keyOf(universe, fader));
+            else if (m_touched.remove(keyOf(universe, fader)))
+                refresh(universe);
+            return;
+        }
+        const int f = int(s.faders.indexOf(channel));
+        if (f >= 0)
+        {
+            moveLayerFader(universe, l, f, value);
+            return;
+        }
+        if (channel == l.transportKey(QStringLiteral("jog")))
+        {
+            const int steps = -EncoderBank::decode(EncoderBank::SignedBit, value);
+            if (steps != 0)
+                jogCues(universe, l, steps);
+            return;
+        }
+    }
+    if (mode(universe) == Cues && assignInput(universe, l, channel, value))
         return;
     /* Cues: MUTE flashes its strip's group master while it is held (its
        release always lets go, whatever the mode is by then). */
-    if ((!timeline && s.mute.contains(channel) && owns(universe, channel))
+    if ((mode(universe) == Cues && s.mute.contains(channel) && owns(universe, channel))
         || (value == 0 && m_flashing.contains(keyOf(universe, channel))))
     {
         ControlMap *cm = m_doc->controlMap();
@@ -865,6 +951,14 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
             page(universe, p.second);
             return;
         }
+    if (layers)
+    {
+        if (s.sel.contains(channel) || s.solo.contains(channel) || s.rec.contains(channel))
+            pressLayerStrip(universe, l, channel);
+        else if (owns(universe, channel))
+            pressEditKey(universe, l, channel);
+        return;
+    }
     if (s.sel.contains(channel) || (timeline && (s.mute.contains(channel) || s.solo.contains(channel)
                                                  || s.rec.contains(channel))))
     {
@@ -877,10 +971,11 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
 
 bool BoardTransport::pressModeKey(quint32 universe, const SurfaceLayout &l, quint32 channel)
 {
-    const Mode want = l.modeKeys().value(channel) == QLatin1String("timeline") ? Timeline : Cues;
+    const QString m = l.modeKeys().value(channel);
+    const Mode want = m == QLatin1String("timeline") ? Timeline : m == QLatin1String("showtree") ? ShowTree : Cues;
     const int i = l.indexOf(channel);
     const QString key = i >= 0 ? l.controls().at(i).face.toUpper() : QString();
-    const QString name = want == Timeline ? tr("the Timeline") : tr("Cues");
+    const QString name = want == Timeline ? tr("the Timeline") : want == ShowTree ? tr("the Show Tree") : tr("Cues");
     if (mode(universe) == want)
     {
         emit said(chipText(universe));
@@ -1271,6 +1366,11 @@ void BoardTransport::stripLights(quint32 universe)
     const bool timeline = mode(universe) == Timeline;
     // Every key's lamp, by the lamp rule (boardtransportlamps.cpp): only a change is sent.
     lampKeys(universe);
+    if (mode(universe) == ShowTree)
+    {
+        layerMotors(universe);
+        return;
+    }
     if (!timeline)
     {
         ControlMap *cm = m_doc->controlMap();
@@ -1518,7 +1618,8 @@ void BoardTransport::refreshDisplay(quint32 universe)
         return;
     const bool timeline = mode(universe) == Timeline;
     // The assignment display: the mode in two letters.
-    const QString two = timeline ? QStringLiteral("TL") : QStringLiteral("CU");
+    const QString two = timeline ? QStringLiteral("TL")
+                        : mode(universe) == ShowTree ? QStringLiteral("ST") : QStringLiteral("CU");
     sendCached(universe, 75, uchar(mcuSegment(two.at(0)) << 1));
     sendCached(universe, 74, uchar(mcuSegment(two.at(1)) << 1));
     const bool beats = timeline && showsBeats(universe);
@@ -1681,7 +1782,10 @@ void BoardTransport::stripNames(quint32 universe)
     if (!l.strips().mcuDisplay)
         return;
     QStringList names;
-    if (mode(universe) == Timeline)
+    QStringList levels;
+    if (mode(universe) == ShowTree)
+        names = layerNames(universe, &levels);
+    else if (mode(universe) == Timeline)
     {
         for (int i = 0; i < l.strips().count(); ++i)
         {
@@ -1708,9 +1812,14 @@ void BoardTransport::stripNames(quint32 universe)
     }
     // The lower line: the mode on strip 1; "push" under a strip being given a group.
     QStringList lower;
-    lower << (mode(universe) == Timeline ? tr("Timeln") : tr("Cues"));
-    for (int i = 1; i < l.strips().count(); ++i)
-        lower << QString();
+    if (mode(universe) == ShowTree)
+        lower = levels;     // each layer's level under its name
+    else
+    {
+        lower << (mode(universe) == Timeline ? tr("Timeln") : tr("Cues"));
+        for (int i = 1; i < l.strips().count(); ++i)
+            lower << QString();
+    }
     if (mode(universe) == Cues && assigningStrip(universe) >= 0)
         lower[assigningStrip(universe)] = tr("push");
     const QByteArray msg = mcuStripText(names) + mcuStripText(lower, 1);

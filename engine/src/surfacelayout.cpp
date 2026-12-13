@@ -693,7 +693,8 @@ QStringList SurfaceLayout::selfTest(const QLCInputProfile *profile) const
     {
         if (indexOf(it.key()) < 0)
             out << QStringLiteral("modeKeys: channel %1, which no control has").arg(it.key());
-        if (it.value() != QLatin1String("cues") && it.value() != QLatin1String("timeline"))
+        if (it.value() != QLatin1String("cues") && it.value() != QLatin1String("timeline")
+            && it.value() != QLatin1String("showtree"))
             out << QStringLiteral("modeKeys: unknown mode '%1' on channel %2").arg(it.value()).arg(it.key());
     }
     for (const JobSeed &j : m_jobSeeds)

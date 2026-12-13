@@ -1036,6 +1036,37 @@ void App::init()
             });
         // Its programmer strip's Save Positions saves, as Build's does.
         connect(tree->programmerStrip(), &ProgrammerStrip::requestSave, this, &App::slotFileSave);
+        /* A board's Show Tree mode (XTOUCH_RUN_MODES.md phase 2): its jog moves
+           the tree's selection, SEL opens a layer in the Workbench, SAVE saves. */
+        if (BoardTransport *bt = m_doc->controlMap() != nullptr ? m_doc->controlMap()->transport() : nullptr)
+        {
+            QPointer<ShowTreeView> t(tree);
+            BoardTransport::EditHandler h;
+            h.showCue = [t](quint32 cueId) {
+                if (!t.isNull())
+                    t->selectNode(cueId);
+            };
+            h.openLayer = [t](quint32 cueId, quint32 layerId) {
+                if (!t.isNull() && !t->openInWorkbench(cueId, layerId))
+                    t->selectNode(layerId, cueId);
+            };
+            h.openLayerId = [t]() -> quint32 {
+                if (t.isNull())
+                    return ShowTree::invalidId();
+                const QList<quint32> layers = t->selectedLayers();
+                return layers.size() == 1 ? layers.first() : ShowTree::invalidId();
+            };
+            QPointer<App> self(this);
+            h.save = [self](QString *why) {
+                if (self.isNull())
+                    return false;
+                const bool ok = self->slotFileSave() == QFile::NoError && !self->m_doc->isModified();
+                if (!ok && why != nullptr)
+                    *why = tr("the show was not saved (see the window)");
+                return ok;
+            };
+            bt->setEditHandler(h);
+        }
         w = tree;
     }
     addTab(w, ItemIcons::showTreeIcon(), tr("Show Tree"));
