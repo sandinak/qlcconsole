@@ -244,9 +244,9 @@ void BoardTransport::moveLayerFader(quint32 universe, const SurfaceLayout &l, in
     {
         // A scene's, an effect's... row: the fader has no job (decided 2026-12-13); said now and then.
         const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
-        if (!m_refusedAt.contains(universe) || now - m_refusedAt.value(universe) >= 2000)
+        if (!m_noJobAt.contains(universe) || now - m_noJobAt.value(universe) >= 2000)
         {
-            m_refusedAt.insert(universe, now);
+            m_noJobAt.insert(universe, now);
             emit said(tr("%1: fader %2: %3 is not a Show Tree cue's layer: its fader has no job.")
                           .arg(l.shortName()).arg(strip + 1).arg(stripName(universe, strip)));
         }

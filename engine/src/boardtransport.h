@@ -397,6 +397,7 @@ private:
     mutable bool m_buildCached = false;
     QHash<quint32, int> m_layerOffset;  ///< Show Tree mode: the first strip's index into editLayers()
     QHash<quint32, qint64> m_refusedAt; ///< designOnly()'s last word per board (wall ms)
+    QHash<quint32, qint64> m_noJobAt;   ///< Build mode's "this fader has no job", its last word per board
     QHash<quint32, int> m_mode;
     QHash<quint32, int> m_trackOffset;
     QHash<quint32, quint32> m_modeShow;  ///< the show a board was switched into the Timeline of
