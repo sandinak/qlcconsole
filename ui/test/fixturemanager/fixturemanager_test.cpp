@@ -2351,13 +2351,15 @@ void FixtureManager_Test::theGroupMenuKeepsOneActionPerGroup()
     mgr.updateGroupMenu();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     QVERIFY(mgr.m_groupMenu != nullptr);
-    QCOMPARE(mgr.m_groupMenu->actions().size(), 3);
+    // The three groups, a separator and Create Fixture Group from Selection…
+    const int perRefresh = 3 + 2;
+    QCOMPARE(mgr.m_groupMenu->actions().size(), perRefresh);
     // the menu's own menuAction() is a child too: count what a refresh adds
     const qsizetype once = mgr.m_groupMenu->findChildren<QAction *>(Qt::FindDirectChildrenOnly).size();
     for (int i = 0; i < 5; i++)
         mgr.updateGroupMenu();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-    QCOMPARE(mgr.m_groupMenu->actions().size(), 3);
+    QCOMPARE(mgr.m_groupMenu->actions().size(), perRefresh);
     QCOMPARE(mgr.m_groupMenu->findChildren<QAction *>(Qt::FindDirectChildrenOnly).size(), once);
 }
 
