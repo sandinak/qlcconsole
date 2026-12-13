@@ -208,8 +208,21 @@ Section "Uninstall"
 	; Only what the installer put there -- never RMDir /r $INSTDIR, which
 	; would take the user's own files with it if they installed into a
 	; folder that was already in use.
+	; A file still held a moment after the app quit is left by Delete
+	; without a word: on Windows on Arm the x64 emulator's translation
+	; cache (XtaCache) reads the DLLs a run loaded, and the Windows 11
+	; check found the plugins and FFmpeg left behind. So: again, a second
+	; apart, for up to ten seconds, while the folder is still there.
+	StrCpy $R1 0
+	unretry:
 	!include "manifest-uninstall.nsh"
 	RMDir $INSTDIR
+	IfFileExists "$INSTDIR\*.*" 0 ungone
+	IntOp $R1 $R1 + 1
+	IntCmp $R1 10 ungone 0 ungone
+	Sleep 1000
+	Goto unretry
+	ungone:
 
 	ReadRegStr $R0 HKCU "Software\qlcconsole" "StartMenu_Dir"
 	StrCmp $R0 "" nostartmenu
