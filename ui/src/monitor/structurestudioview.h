@@ -209,6 +209,11 @@ public:
     /** The ceiling on the live rate in Operate, whatever maxFrameRate()
      *  says: the show comes first (setting monitor/rig/operatefps, 15). */
     static int operateFrameRate();
+    /** Whether any rig view is drawing the live output on screen now, and
+     *  the worst smoothed cost of a picture among them in @a worstFrameMs
+     *  (SystemTuning's rig-load warning: a slow computer drawing the rig
+     *  can make the DMX late). UI thread. */
+    static bool anyLiveOnScreen(double *worstFrameMs = nullptr);
     /** The smoothed cost of a frame (the live rate follows it) after one
      *  that cost @a ms: down quickly, up slowly, one frame moving it by
      *  three times at most. */
@@ -1665,6 +1670,8 @@ private:
     QElapsedTimer m_lastFrameAt;     ///< when the last frame started
     class QTimer *m_degradeSettle = nullptr;  ///< the full-quality frame after values stop
     static qint64 processCpuNs();
+    /** Every view there is, for anyLiveOnScreen() (UI thread) */
+    static QSet<StructureStudioView *> s_views;
 public:
     /** @a light seen through a @a gel (a filter: each channel scaled by the gel's) */
     static QColor gelled(const QColor &light, const QColor &gel);

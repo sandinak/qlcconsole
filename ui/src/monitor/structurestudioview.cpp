@@ -101,6 +101,7 @@ StructureStudioView::StructureStudioView(Doc *doc, Kind kind, quint32 id, QWidge
     setProperty("helpTopic", kind == StageKind ? QStringLiteral("lighting-studio.md#angled--the-free-3d-view")
                                                : QStringLiteral("lighting-studio.md#mounting-a-fixture"));
     setMinimumSize(360, 320);
+    s_views.insert(this);
     m_hazards = new HazardViz(doc, this);
     connect(m_hazards, &HazardViz::changed, this, [this]() {
         m_valueFrame = true;        // a moving plume: the light frame, one full one after
@@ -3094,6 +3095,7 @@ void StructureStudioView::flushOps(QPainter &p) const
 
 StructureStudioView::~StructureStudioView()
 {
+    s_views.remove(this);
     if (m_lightCancel)
         m_lightCancel->store(true);    // a light map being worked out: let it go
     delete m_z;
@@ -11090,6 +11092,24 @@ void StructureStudioView::rebuildOverlapWarnings() const
             }
         }
     }
+}
+
+QSet<StructureStudioView *> StructureStudioView::s_views;
+
+bool StructureStudioView::anyLiveOnScreen(double *worstFrameMs)
+{
+    bool any = false;
+    double worst = 0.0;
+    for (const StructureStudioView *v : std::as_const(s_views))
+    {
+        if (!v->m_liveValues || !v->onScreen())
+            continue;
+        any = true;
+        worst = qMax(worst, v->m_frameMs);
+    }
+    if (worstFrameMs != nullptr)
+        *worstFrameMs = worst;
+    return any;
 }
 
 bool StructureStudioView::onScreen() const
