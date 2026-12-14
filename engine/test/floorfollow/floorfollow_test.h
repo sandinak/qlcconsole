@@ -45,6 +45,11 @@ private slots:
     void aFloorLightEasesOverFloorFade();
     void anUplightDimsByItsDimmer();
 
+    /* Phase 2: a target on a light, and what focusing to it keeps. */
+    void aTargetOnALightStandsOnItsTop();
+    void focusingToALightKeepsAnObservation();
+    void observationsAreKeptWithTheShow();
+
 private:
     Doc *m_doc = nullptr;
 };

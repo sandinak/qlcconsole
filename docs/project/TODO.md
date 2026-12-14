@@ -16,8 +16,10 @@ under `~/.claude/.../memory/`.
   claude/project-thread-oq1d2m (FloorFollow, followspot.js Floor Lights /
   Floor Radius / Floor Fade, engine/test/floorfollow). Needs `--strict` on
   the pool and a bench pass on the step bars.
-- Phase 2: a target bound to a fixture (an uplight as a focus point), the
-  focus observation record (in the show).
+- ~~Phase 2: a target bound to a fixture (an uplight as a focus point), the
+  focus observation record (in the show)~~ built on the same branch. Left:
+  a fit of a head's offsets from two or more observations; list them in the
+  focus report.
 - Phase 3: TargetFeed into FollowSpotMover (a tracker's positions, the
   stick a trim), driven by a test; a simple-camera reader later.
 - EffectFit's "Runs on N of M" does not count floor lights (it cannot know

@@ -21,6 +21,7 @@
 #define FLOORFOLLOW_H
 
 #include <QPointF>
+#include <QVector3D>
 #include <QString>
 #include <QVector>
 
@@ -111,6 +112,14 @@ namespace FloorFollow
      *  head: its cell along a bar, or the light's centre for a one-head
      *  light. Empty for an unknown fixture. */
     QLC_ENGINE_EXPORT QVector<QPointF> cellPoints(Doc *doc, quint32 fid);
+
+    /** Where a target on light @p fid stands (a target bound to a fixture,
+     *  docs/design/FLOOR_FOLLOW.md phase 2: an uplight as a focus point):
+     *  the middle of the top of its body, where a beam aimed at it lands on
+     *  it -- its centre, raised by half its height (the definition's, 0.1 m
+     *  when it gives none) unless it hangs. False for an unknown fixture or
+     *  one the plot does not have. */
+    QLC_ENGINE_EXPORT bool markPoint(Doc *doc, quint32 fid, QVector3D &at);
 
     /** The level for a cell @p distM from the subject: 1 within the radius,
      *  falling evenly to 0 at twice it. */

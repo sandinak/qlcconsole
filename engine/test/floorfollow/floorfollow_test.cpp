@@ -29,6 +29,16 @@
 #include "qlcfixturedef.h"
 #include "stageplatform.h"
 #include "floorfollow.h"
+#include "focusobservation.h"
+#include "focussession.h"
+#include "programmercontroller.h"
+#include "aimsolver.h"
+#include "qlcphysical.h"
+#include "righeads.h"
+#include <QTimeZone>
+#include <QXmlStreamReader>
+#include <QXmlStreamWriter>
+#include <QBuffer>
 #include "stagetarget.h"
 #include "effectruns.h"
 #include "qlcpalette.h"
@@ -187,6 +197,73 @@ QSet<quint32> cellFixtures(const EffectInstance &inst)
     for (const EffectInstance::EffectCell &c : inst.effectiveCells(cols, rows))
         out.insert(c.fixtureId);
     return out;
+}
+
+/* A 540/270 spot (pan, tilt, dimmer) hung on a pipe 5 m up, @p x metres
+   across. */
+Fixture *hungSpot(Doc *doc, Truss *pipe, float along)
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel(QString("Focus Spot %1").arg(along));
+    def->setType(QLCFixtureDef::MovingHead);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("3ch");
+    const QLCChannel::Group groups[] = { QLCChannel::Pan, QLCChannel::Tilt, QLCChannel::Intensity };
+    const char *names[] = { "Pan", "Tilt", "Dimmer" };
+    for (int k = 0; k < 3; ++k)
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(names[k]);
+        ch->setGroup(groups[k]);
+        ch->setControlByte(QLCChannel::MSB);
+        def->addChannel(ch);
+        mode->insertChannel(ch, quint32(k));
+    }
+    QLCPhysical ph;
+    ph.setFocusPanMax(540);
+    ph.setFocusTiltMax(270);
+    mode->setPhysical(ph);
+    QLCFixtureHead head;
+    head.addChannel(0); head.addChannel(1); head.addChannel(2);
+    mode->insertHead(-1, head);
+    def->addMode(mode);
+    doc->fixtureDefCache()->addFixtureDef(def);
+    Fixture *f = new Fixture(doc);
+    f->setName("Spot");
+    f->setFixtureDefinition(def, mode);
+    f->setUniverse(0);
+    f->setAddress(400);
+    if (!doc->addFixture(f))
+        return nullptr;
+    FixtureRigProps rp;
+    rp.trussId = pipe->id();
+    rp.trussOffset = along;
+    rp.mountingType = Truss::TopHung;
+    doc->monitorProperties()->setFixtureRigProps(f->id(), rp);
+    return f;
+}
+
+Truss *pipeAt(Doc *doc, float z)
+{
+    Truss *pipe = doc->monitorProperties()->addTruss();
+    pipe->setType(Truss::Horizontal);
+    pipe->setOrigin(QVector3D(-3.0f, 0.0f, z));
+    pipe->setDirection(QPointF(1.0, 0.0));
+    pipe->setLength(6.0f);
+    return pipe;
+}
+
+/* An uplight 200 mm tall. */
+QLCFixtureDef *tallUplightDef(Doc *doc)
+{
+    QLCFixtureDef *def = lightDef(doc, false);
+    QLCPhysical ph = def->modes().first()->physical();
+    ph.setWidth(150);
+    ph.setHeight(200);
+    ph.setDepth(150);
+    def->modes().first()->setPhysical(ph);
+    return def;
 }
 }
 
@@ -562,6 +639,186 @@ void FloorFollow_Test::anUplightDimsByItsDimmer()
     const QHash<quint64, double> g = scalesAt(inst, 1020);
     QCOMPARE(g.value(key(a->id(), 0), -1.0), 0.0);
     QVERIFY(!g.contains(key(b->id(), 0)));
+}
+
+void FloorFollow_Test::aTargetOnALightStandsOnItsTop()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    Fixture *up = add(m_doc, tallUplightDef(m_doc), QString(), "Uplight", 0, QVector3D(1000, 3000, 0));
+    QVERIFY(up != nullptr);
+    StageTarget *mark = mp->addStageTarget();
+    mark->setName("On the uplight");
+    mark->setPosition(QVector3D(-4.0f, 1.0f, 0.0f));
+    mark->setBinding(QStringLiteral("fixture"), up->id());
+
+    // The middle of the top of its body: its centre, raised half its 200 mm.
+    QVector3D top;
+    QVERIFY(FloorFollow::markPoint(m_doc, up->id(), top));
+    const QVector3D centre = RigHeads::fixtureCentre(m_doc, up->id());
+    QVERIFY(qAbs(top.x() - centre.x()) < 1e-5f && qAbs(top.y() - centre.y()) < 1e-5f);
+    QVERIFY(qAbs(top.z() - (centre.z() + 0.1f)) < 1e-5f);
+    QVERIFY(mp->targetPosition(mark).distanceToPoint(top) < 1e-5f);
+
+    // The light moves on the plot: the target goes with it.
+    mp->setFixturePosition(up->id(), 0, 0, QVector3D(-2000, 5000, 0));
+    QVERIFY(FloorFollow::markPoint(m_doc, up->id(), top));
+    QVERIFY(qAbs(top.y() - RigHeads::fixtureCentre(m_doc, up->id()).y()) < 1e-5f);
+    QVERIFY(mp->targetPosition(mark).distanceToPoint(top) < 1e-5f);
+
+    // A light that hangs: its centre, not raised.
+    Truss *pipe = pipeAt(m_doc, 5.0f);
+    Fixture *spot = hungSpot(m_doc, pipe, 3.0f);
+    QVERIFY(FloorFollow::markPoint(m_doc, spot->id(), top));
+    QVERIFY(top.distanceToPoint(RigHeads::fixtureCentre(m_doc, spot->id())) < 1e-5f);
+
+    // The light gone: the target stays where it was put.
+    QVERIFY(!FloorFollow::markPoint(m_doc, 9999, top));
+    mark->setBinding(QStringLiteral("fixture"), 9999);
+    QVERIFY(mp->targetPosition(mark).distanceToPoint(QVector3D(-4.0f, 1.0f, 0.0f)) < 1e-5f);
+
+    // Saved and read back as a binding like any other.
+    mark->setBinding(QStringLiteral("fixture"), up->id());
+    QBuffer buf;
+    buf.open(QIODevice::WriteOnly);
+    {
+        QXmlStreamWriter w(&buf);
+        mark->saveXML(&w);
+    }
+    buf.close();
+    QXmlStreamReader r(buf.data());
+    QVERIFY(r.readNextStartElement());
+    StageTarget back(77);
+    QVERIFY(back.loadXML(r));
+    QCOMPARE(back.boundType(), QString("fixture"));
+    QCOMPARE(back.boundId(), up->id());
+}
+
+void FloorFollow_Test::focusingToALightKeepsAnObservation()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    m_doc->programmer()->focusSession()->setFlashEnabled(false);
+    Truss *pipe = pipeAt(m_doc, 5.0f);
+    Fixture *spot = hungSpot(m_doc, pipe, 3.0f);
+    Fixture *up = add(m_doc, tallUplightDef(m_doc), QString(), "Uplight", 0, QVector3D(1000, 3000, 0));
+    StageTarget *onUp = mp->addStageTarget();
+    onUp->setName("On the uplight");
+    onUp->setBinding(QStringLiteral("fixture"), up->id());
+    StageTarget *byHand = mp->addStageTarget();
+    byHand->setName("DSC");
+    byHand->setPosition(QVector3D(0.0f, 5.0f, 0.0f));
+    QVERIFY(mp->focusObservations().isEmpty());
+
+    FocusSession *s = m_doc->programmer()->focusSession();
+    FocusSession::Options o;
+    o.fixtures = { spot->id() };
+    o.first.kind = FocusSession::Reference::Target;
+    o.first.id = onUp->id();
+    o.second.kind = FocusSession::Reference::Target;
+    o.second.id = byHand->id();
+    QVERIFY(s->start(o));
+
+    // Nudged onto the can and saved: what it was sent, where the can is.
+    s->nudge(2.0f, -1.0f);
+    s->save();
+    QList<FocusObservation> obs = mp->focusObservations();
+    QCOMPARE(obs.size(), 1);
+    FocusObservation ob = obs.first();
+    QCOMPARE(ob.fixtureId, spot->id());
+    QCOMPARE(ob.targetId, onUp->id());
+    QCOMPARE(ob.source, FocusObservation::Fixture);
+    QVector3D top;
+    QVERIFY(FloorFollow::markPoint(m_doc, up->id(), top));
+    QVERIFY2(ob.point.distanceToPoint(top) < 1e-4f, qPrintable(QString("%1 %2 %3").arg(ob.point.x()).arg(ob.point.y()).arg(ob.point.z())));
+    QCOMPARE(ob.panOffsetDeg, s->savedOffset(spot->id()).pan);
+    QCOMPARE(ob.tiltOffsetDeg, s->savedOffset(spot->id()).tilt);
+    AimSolver::Frame frame;
+    QVERIFY(AimSolver::frameFor(m_doc, spot->id(), frame));
+    const AimSolver::Solution sol = AimSolver::solve(frame, ob.point);
+    QVERIFY(qAbs(ob.panDeg - sol.panDeg) < 1e-3f);
+    QVERIFY(qAbs(ob.tiltDeg - sol.tiltDeg) < 1e-3f);
+    QVERIFY(ob.when.isValid());
+
+    // Saved again on the same target: the latest replaces it.
+    s->nudge(0.5f, 0.0f);
+    s->save();
+    obs = mp->focusObservationsFor(spot->id());
+    QCOMPARE(obs.size(), 1);
+    QCOMPARE(obs.first().panOffsetDeg, s->savedOffset(spot->id()).pan);
+
+    // To the mark placed by hand (the second reference): a second one, Manual.
+    QVERIFY(s->toggleReference());
+    s->nudge(0.0f, 0.5f);
+    s->save();
+    obs = mp->focusObservationsFor(spot->id());
+    QCOMPARE(obs.size(), 2);
+    QCOMPARE(obs.last().targetId, byHand->id());
+    QCOMPARE(obs.last().source, FocusObservation::Manual);
+    s->stop();
+
+    // The light gone, its observations with it.
+    QVERIFY(m_doc->deleteFixture(spot->id()));
+    QVERIFY(mp->focusObservations().isEmpty());
+}
+
+void FloorFollow_Test::observationsAreKeptWithTheShow()
+{
+    FocusObservation o;
+    o.fixtureId = 4;
+    o.targetId = 2;
+    o.point = QVector3D(1.234f, -3.5f, 0.2f);
+    o.panDeg = 271.25f;
+    o.tiltDeg = 40.5f;
+    o.panOffsetDeg = 1.5f;
+    o.tiltOffsetDeg = -0.75f;
+    o.source = FocusObservation::Fixture;
+    o.when = QDateTime(QDate(2026, 12, 14), QTime(15, 30, 0), QTimeZone::UTC);
+
+    // Through the show's <Monitor>: written, and read into another show.
+    m_doc->monitorProperties()->addFocusObservation(o);
+    FocusObservation cam = o;
+    cam.fixtureId = 5;
+    cam.targetId = UINT_MAX;
+    cam.source = FocusObservation::Camera;
+    cam.panOffsetDeg = cam.tiltOffsetDeg = 0.0f;
+    m_doc->monitorProperties()->addFocusObservation(cam);
+    QBuffer buf;
+    buf.open(QIODevice::WriteOnly);
+    {
+        QXmlStreamWriter w(&buf);
+        QVERIFY(m_doc->monitorProperties()->saveXML(&w, m_doc));
+    }
+    buf.close();
+    QVERIFY(buf.data().contains("<FocusObservation Fixture=\"4\" Target=\"2\""));
+    Doc *other = new Doc(this);
+    QXmlStreamReader r(buf.data());
+    QVERIFY(r.readNextStartElement());
+    QVERIFY(other->monitorProperties()->loadXML(r, other));
+    const QList<FocusObservation> back = other->monitorProperties()->focusObservations();
+    QCOMPARE(back.size(), 2);
+    QCOMPARE(back.at(0), o);
+    QCOMPARE(back.at(1), cam);
+
+    // A word from a newer build: Manual. No fixture: nothing kept.
+    QXmlStreamReader odd("<FocusObservation Fixture=\"3\" X=\"1000\" Y=\"0\" Z=\"0\" Pan=\"10\" Tilt=\"20\" Source=\"Lidar\"/>");
+    QVERIFY(odd.readNextStartElement());
+    FocusObservation f;
+    QVERIFY(f.loadXML(odd));
+    QCOMPARE(f.source, FocusObservation::Manual);
+    QCOMPARE(f.point, QVector3D(1.0f, 0.0f, 0.0f));
+    QCOMPARE(f.targetId, UINT_MAX);
+    QXmlStreamReader none("<FocusObservation X=\"1\"/>");
+    QVERIFY(none.readNextStartElement());
+    QVERIFY(!FocusObservation().loadXML(none));
+
+    // A show with none writes none.
+    m_doc->monitorProperties()->clearFocusObservations();
+    QBuffer empty;
+    empty.open(QIODevice::WriteOnly);
+    {
+        QXmlStreamWriter w(&empty);
+        QVERIFY(m_doc->monitorProperties()->saveXML(&w, m_doc));
+    }
+    QVERIFY(!empty.data().contains("FocusObservation"));
 }
 
 QTEST_MAIN(FloorFollow_Test)

@@ -55,8 +55,10 @@ Targets are created on the Lighting Studio plot (Top, Front or Side):
    stand, tower or truss ▸ **Add ▸ Target Here** (or **Person Here**). The
    toolbar's **Add ▸ Add Target Position** works too.
 2. The **Edit Target** dialog opens: name, X/Y/Z, a **Subject** kind
-   (None/Person/Drum Kit/Keyboard/Piano/Rack/Speaker/Structure/Area), a **Follows** structure picker
-   (for a Structure-kind target), a per-target aim-height override, size
+   (None/Person/Drum Kit/Keyboard/Piano/Rack/Speaker/Structure/Area), a **Follows** picker
+   (a structure, for a Structure-kind target; or, for a plain target, a
+   **Light** in the floor -- see [A target on a light](#a-target-on-a-light-a-focus-point)),
+   a per-target aim-height override, size
    (for Area, Drum Kit and the band kinds), and color.
 3. An Aim palette named after the target is created for you automatically
    (unless one already exists) — an **Aim** palette, not a Pan/Tilt one,
@@ -81,6 +83,25 @@ centre line, up or downstage of the number line), live while you drag
 it. The Rig Overview writes it too, and focus calls say it ("SL 2, US
 1"). **Show ▸ Target Positions** hides it. See
 [Stage marks](lighting-studio.md#stage-marks-centre-line-curtain-line-number-line).
+
+### A target on a light: a focus point
+
+An uplight or a step bar sits where the plot says, and the studio plot is
+measured: that makes it a point to focus to. In **Edit Target**, leave the
+Subject at **None** and set **Follows** to **Light — <name>** (the lights
+in the floor are listed). The target then stands on the middle of the top
+of that light, and moves with it when the light is moved on the plot. Use
+it in a focus call (**Focus to**) or Quick focus like any target: the
+overhead head is aimed at the can, you nudge it until it really lands
+there, and save.
+
+Each save to a target also keeps a **focus observation** with the show:
+the head, the target, the pan and tilt it was sent (its offsets in) and
+where the target was -- the latest for each head and target. A target on
+a light says so (*from a light*); one placed by hand is *by hand*. They are
+what a later fit of a head's offsets from several points, and a camera
+that sees where a beam lands, will use. Keeping one never marks the show
+modified: it is saved with the show the next time you save it.
 
 ## Which targets the rig shows
 

@@ -67,16 +67,36 @@ Tests: `engine/test/floorfollow` (the arithmetic, what counts as a floor
 light, the step bar cell by cell as the subject walks, Off as before, the
 fade, Nearest's hand-on).
 
-## Phase 2: a target on an uplight as a focus point (not built)
+## Phase 2: a target on an uplight as a focus point (built)
 
-- `StageTarget` binding type `"fixture"`: a target that sits on a fixture
-  and moves with it on the plot (typed by string, like the others).
-- Venue focus to that target aims an overhead head at the uplight; the
-  nudge saves the offset as today.
-- Each save also records an **observation**: fixture, pan/tilt sent, the
-  world point it hit, and where that came from (manual, uplight, camera).
-  Kept in the **show**. Two or more per head later allow a least-squares
-  fit of the offsets.
+- **A target on a light**: `StageTarget` binding type `"fixture"` (typed by
+  string like the others, so no file-format trap). `MonitorProperties::
+  targetPosition()` asks a resolver Doc sets
+  (`setFixturePointResolver()` -> `FloorFollow::markPoint()`): the middle
+  of the top of the light's body (its centre, raised half the definition's
+  height, 0.1 m when it gives none; a hung light's centre). Read every
+  time, so a light moved on the plot takes its target along; a light that
+  is gone leaves the target where it was put. A blocking's offset applies
+  as for any bound target.
+- **Edit Target** lists the lights in the floor under **Follows** ("Light
+  — Uplight 3"), for a Subject of None (a bare mark) as well as Structure.
+  No new menu item.
+- **Focus observations** (`FocusObservation`, `engine/src/focusobservation.*`):
+  `FocusSession::saveHead()` on a target keeps fixture, target, the pan and
+  tilt the head is sent (offsets in, `AimSolver::solve()` on the rig as
+  saved), the offsets, the point, the source (Fixture for a target on a
+  light, else Manual; Camera reserved) and the time. Latest per head and
+  target. Kept in the **show** (`<FocusObservation>` in `<Monitor>`, none
+  written when there are none); recording never marks the show modified
+  (a venue focus must not), so it is saved with the show next time.
+  Deleting a fixture forgets its observations. An undone save keeps its
+  observation (it was a real measurement).
+
+Tests: `FloorFollow_Test::aTargetOnALightStandsOnItsTop`,
+`::focusingToALightKeepsAnObservation`, `::observationsAreKeptWithTheShow`.
+
+Not yet: a fit of a head's offsets (or place) from two or more
+observations; showing them (the focus report is the natural place).
 
 ## Phase 3: the bones for cameras (not built)
 

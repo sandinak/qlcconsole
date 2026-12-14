@@ -90,6 +90,29 @@ QVector<QPointF> FloorFollow::cellPoints(Doc *doc, quint32 fid)
     return out;
 }
 
+bool FloorFollow::markPoint(Doc *doc, quint32 fid, QVector3D &at)
+{
+    Fixture *fx = doc != nullptr ? doc->fixture(fid) : nullptr;
+    if (fx == nullptr || doc->monitorProperties() == nullptr)
+        return false;
+    MonitorProperties *props = doc->monitorProperties();
+    const FixtureRigProps rp = props->fixtureRigProps(fid);
+    if (!props->containsFixture(fid) && rp.primaryMount() == FixtureRigProps::NoMount)
+        return false;
+    at = RigHeads::fixtureCentre(doc, fid);
+    const FixtureRigProps::MountKind mount = rp.primaryMount();
+    const bool hangs = mount == FixtureRigProps::HangerMount
+        || ((mount == FixtureRigProps::TrussMount || mount == FixtureRigProps::PipeMount)
+            && rp.mountingType == Truss::TopHung);
+    if (!hangs)
+    {
+        const QLCFixtureMode *mode = fx->fixtureMode();
+        const int mmHigh = mode != nullptr ? mode->physical().height() : 0;
+        at.setZ(at.z() + (mmHigh > 0 ? float(mmHigh) / 1000.0f : 0.1f) * 0.5f);
+    }
+    return true;
+}
+
 double FloorFollow::level(double distM, double radiusM)
 {
     const double r = qMax(kLeastRadiusM, radiusM);
