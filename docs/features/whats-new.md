@@ -4,6 +4,29 @@
 
 The latest changes, newest first. Each links to the guide with the detail.
 
+## 0.6.0 (December 2026)
+
+- **Spotters on phones.** A hazard can need several spotters, and each
+  holds it from a phone paired by a QR code; the show has a crew network
+  for the phones, and a board can show each spotter's status. See
+  [Spotters on phones](fixture-manager.md#spotters-on-phones).
+- **Control Surfaces in one window.** **Control ▸ Control Surfaces…** lists
+  every board, desk and game pad this computer and the show know, with
+  their maps, set-up, Board Log and per-board checks. See
+  [Control surfaces](control-surfaces.md).
+- **The Shows timeline.** Drop a song and it keeps its own tempo map, cue
+  lists lay out on a track and play, video plays inline while you build,
+  markers can follow a cue, and Rehearse scores your calling per cue. See
+  [Shows](shows.md).
+- **Sub GO picks its hits.** On a cue with no sub-cues, Sub GO fires the
+  cue's hits in turn; tick on the cue page which ones it takes.
+- **A row per output.** In Connections ▸ By universe a universe sent two
+  or more ways has a row for each output, with Remove This Output and Add
+  Another Output…. See [Connections](connections.md).
+- **Levels and laptop-sized windows.** Student, Standard and Advanced in
+  View ▸ Workspace trim the app to the course path, and Fixture Properties
+  is in tabs.
+
 ## 0.5.2 (November 2026)
 
 - **Lightning Spread**, a new effect: **One Burst** blasts out from the
