@@ -4231,6 +4231,11 @@ void ConnectionsTree::applyLevel()
     const bool edit = ShowLevel::shown(QStringLiteral("connections.edit"));
     m_tree->setEditTriggers(edit ? (QAbstractItemView::SelectedClicked | QAbstractItemView::EditKeyPressed)
                                  : QAbstractItemView::NoEditTriggers);
+    // At Student the pane is read: its hint says so.
+    if (m_panePlaceholder != nullptr)
+        m_panePlaceholder->setText(edit ? tr("Select a universe on the left to see and change where "
+                                             "it goes.")
+                                        : tr("Select a universe on the left to see where it goes."));
 }
 
 QMenu *ConnectionsTree::readOnlyMenu(QTreeWidgetItem *item)

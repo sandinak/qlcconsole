@@ -503,6 +503,24 @@ from §2's tables, and why:
 - **Open**: the pad test lives in Control ▸ Control Surfaces…, folded at
   Student since L1, so a student cannot test a pad yet.
 
+### L4 as built (2026-12-14)
+
+- **Help**: teaching.md ▸ *What each level lets a class do* (one table,
+  the teacher's view of §2); getting-started.md's Levels list was kept
+  current by L1–L3; system-tuning.md has the Engine box. Topics were
+  already in help.qrc and kTopics.
+- **Course**: COURSE_PLAN's Student note and shows/README say what a
+  class only reads; the teacher-guide template's *Before class* checks
+  the start file's level.
+- **Shots**: `Levels_Test::levelShots` (QLC_SHOT_DIR) at 1024×640,
+  1440×900 and 1920×1080 per level: Show Tree, Fixtures, Lighting Studio,
+  Connections, Virtual Console, the menus, Settings ▸ Advanced and
+  Performance, the notice and a Teaching footer.
+- **Fixed on the way**: L3 bound the whole group editor, greying the
+  **Group master** tick lesson 3.8 uses at Student; the grid, name and
+  owner are bound now, the tick is not. Connections' empty-pane hint no
+  longer says "change" at Student.
+
 ### Advanced's expert settings as built (2026-12-14, Q343)
 
 - **Settings ▸ Advanced ▸ Engine** (`settings.engine`, Advanced, Grey):

@@ -41,8 +41,12 @@ Still to do:
   to grey, Simple Desk was the L1 tab row. Open: the pad test is in
   Control ▸ Control Surfaces…, folded at Student since L1, so a student
   cannot test a pad (the table wanted it shown).
-- **L4, help and shots**: teaching.md, help.qrc topics, a course note for
-  the teacher guide, per-level shots for the ux-reviewer.
+- ~~**L4, help and shots**~~ built 2026-12-14 on the L3 branch:
+  teaching.md's per-level table, COURSE_PLAN and shows/README notes, the
+  teacher-guide template's level check, `Levels_Test::levelShots` adds
+  Connections, the Virtual Console and Settings ▸ Advanced / Performance
+  at each level. Found and fixed: L3 had greyed a group's Group master,
+  which lesson 3.8 ticks at Student.
 - ~~**Advanced's expert settings (Q343)**~~ built 2026-12-14 on the L3
   branch (for `next`): Settings ▸ Advanced ▸ **Engine** (frame rate
   25/40/50/100, output thread priority Real-time/Normal, Copy Engine

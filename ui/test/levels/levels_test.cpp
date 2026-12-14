@@ -69,6 +69,9 @@
 #define private public
 #define protected public
 #include "doc.h"
+#include "fixturegroupeditor.h"
+#include "helpbrowser.h"
+#include "fixturegroup.h"
 #include "controlmap.h"
 #include "editlive.h"
 #include "app.h"
@@ -1211,6 +1214,7 @@ void Levels_Test::theL3RowsGreyAndSayTheirLevel()
     settle();
 
     // Connections: the wiring read, not changed. Rescan stays.
+    QVERIFY(!ct->m_panePlaceholder->text().contains(QStringLiteral("change")));
     for (QWidget *w : std::initializer_list<QWidget *>{ ct->m_connPane, ct->m_undo, ct->m_testButton })
     {
         QVERIFY2(!w->isEnabled(), qPrintable(w->objectName()));
@@ -1272,6 +1276,29 @@ void Levels_Test::theL3RowsGreyAndSayTheirLevel()
     {
         QVERIFY2(!a->isEnabled(), qPrintable(a->text()));
         QVERIFY2(a->toolTip().contains(std), qPrintable(a->text()));
+    }
+    {
+        // A group's grid, name and owner are read; its Group master is
+        // ticked at Student (lesson 3.8).
+        FixtureGroup *grp = new FixtureGroup(m_app->doc());
+        grp->setName(QStringLiteral("L3 Lanterns"));
+        QVERIFY(m_app->doc()->addFixtureGroup(grp));
+        fm->fixtureGroupSelected(grp);
+        QWidget *ed = fm->m_groupEditor;
+        QVERIFY(ed != nullptr);
+        QWidget *grid = ed->findChild<QWidget *>(QStringLiteral("m_table"));
+        QVERIFY(grid != nullptr && !grid->isEnabled());
+        QVERIFY(grid->toolTip().contains(std));
+        QWidget *name = ed->findChild<QWidget *>(QStringLiteral("m_nameEdit"));
+        QVERIFY(name != nullptr && !name->isEnabled());
+        QCheckBox *master = ed->findChild<QCheckBox *>(QStringLiteral("fgMaster"));
+        QVERIFY(master != nullptr);
+        QVERIFY(master->isEnabled());
+        master->click();
+        QVERIFY(grp->hasMaster());
+        master->click();
+        QVERIFY(!grp->hasMaster());
+        QVERIFY(m_app->doc()->deleteFixtureGroup(grp->id()));
     }
 
     // Settings: General and Appearance whole; the rest read under a banner.
@@ -1524,6 +1551,9 @@ void Levels_Test::theEngineSettingsAreAdvancedAndApplyFromTheNextStart()
         AppSettings dlg(m_app, m_app);
         QWidget *engine = dlg.m_advancedPage->findChild<QWidget *>(QStringLiteral("settingsEngine"));
         QVERIFY(engine->isEnabled());
+        // Its help link lands on the heading (the ▸ drops, leaving "--").
+        QCOMPARE(engine->property("helpTopic").toString().section(QLatin1Char('#'), 1),
+                 HelpBrowser::headingSlug(QStringLiteral("The engine (Settings ▸ Advanced, Advanced level)")));
         QCOMPARE(dlg.m_frameRateCombo->currentData().toUInt(), 50u);
         dlg.m_frameRateCombo->setCurrentIndex(dlg.m_frameRateCombo->findData(100u));
         dlg.m_timerPriorityCombo->setCurrentIndex(dlg.m_timerPriorityCombo->findData(false));
@@ -1799,8 +1829,10 @@ void Levels_Test::levelShots()
             QVERIFY(m_app->grab().save(QStringLiteral("%1/level-%2-%3x%4.png")
                                        .arg(dir, QString::fromLatin1(l.name)).arg(size.width()).arg(size.height())));
         }
-        // L2: the Fixtures tab and the Lighting Studio, where the rows grey.
-        for (const QString &ctx : { QStringLiteral("Fixtures"), QStringLiteral("Lighting Studio") })
+        // L2: the Fixtures tab and the Lighting Studio, where the rows grey;
+        // L3: Connections and the Virtual Console.
+        for (const QString &ctx : { QStringLiteral("Fixtures"), QStringLiteral("Lighting Studio"),
+                                    QStringLiteral("Connections"), QStringLiteral("Virtual Console") })
         {
             m_app->showContext(ctx);
             for (const QSize &size : { QSize(1024, 640), QSize(1440, 900), QSize(1920, 1080) })
@@ -1815,6 +1847,24 @@ void Levels_Test::levelShots()
             }
         }
         m_app->showContext(QStringLiteral("Show Tree"));
+        // L3: Settings ▸ Advanced (the banner, the Engine box) and Performance.
+        {
+            AppSettings dlg(m_app, m_app);
+            dlg.resize(900, 700);
+            for (QWidget *page : { dlg.m_advancedPage, dlg.m_performancePage })
+            {
+                dlg.m_tabs->setCurrentWidget(page);
+                dlg.show();
+                settle();
+                QTest::qWait(60);
+                settle();
+                QVERIFY(dlg.grab().save(QStringLiteral("%1/level-%2-settings-%3.png")
+                                        .arg(dir, QString::fromLatin1(l.name),
+                                             page == dlg.m_advancedPage ? QStringLiteral("advanced")
+                                                                        : QStringLiteral("performance"))));
+            }
+            dlg.reject();
+        }
         // The menus as each level has them.
         for (QMenu *menu : topMenus(m_app))
         {

@@ -378,8 +378,8 @@ to a class carries its level to every student's computer.
   control surface's **Set Up…**. The Virtual Console is pressed in
   Operate, not built: its Add, Edit and look items and its Settings are
   greyed, and a click on it in Design says so (**Make VC Page** builds a
-  class's pages). Making fixture groups and the head-layout grid are
-  greyed. In **Settings**, General and Appearance are whole; Advanced,
+  class's pages). Making fixture groups and a group's head-layout grid, name
+  and owner are greyed; its **Group master** tick stays. In **Settings**, General and Appearance are whole; Advanced,
   Performance and AI Assist show what is set, greyed, under a line with
   **Switch to Standard**. A fix in the footer's list or in Show Review
   that would open a put-away place (patching, a definition, this
@@ -392,7 +392,7 @@ to a class carries its level to every student's computer.
   Settings ▸ Advanced's **Scripts** and **Effects** boxes (greyed at
   Standard, with the level in their tooltip), with its **Engine** box
   (frame rate, output thread priority, Copy Engine Diagnostics:
-  [system-tuning.md](system-tuning.md#the-engine-settings-advanced-advanced-level)).
+  [system-tuning.md](system-tuning.md#the-engine-settings--advanced-advanced-level)).
   The Show Tree's layer rows show the raw value beside a palette's name
   (*Warm Red [#FF2000]*, *Half [DMX 128]*). The footer says nothing at Standard or Advanced:
   View ▸ Workspace has the ticked level.

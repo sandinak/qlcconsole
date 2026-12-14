@@ -550,7 +550,7 @@ AppSettings::AppSettings(App *app, QWidget *parent)
     {
         QGroupBox *engineGroup = new QGroupBox(tr("Engine (this computer)"), advancedPage);
         engineGroup->setObjectName(QStringLiteral("settingsEngine"));
-        engineGroup->setProperty("helpTopic", QStringLiteral("system-tuning.md#the-engine-settings-advanced-advanced-level"));
+        engineGroup->setProperty("helpTopic", QStringLiteral("system-tuning.md#the-engine-settings--advanced-advanced-level"));
         QFormLayout *form = new QFormLayout(engineGroup);
         m_frameRateCombo = new QComboBox(engineGroup);
         m_frameRateCombo->setObjectName(QStringLiteral("settingsFrameRate"));
