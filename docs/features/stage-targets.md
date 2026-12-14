@@ -88,8 +88,8 @@ it. The Rig Overview writes it too, and focus calls say it ("SL 2, US
 
 An uplight or a step bar sits where the plot says, and the studio plot is
 measured: that makes it a point to focus to. In **Edit Target**, leave the
-Subject at **None** and set **Follows** to **Light — <name>** (the lights
-in the floor are listed). The target then stands on the middle of the top
+Subject at **None** and set **Follows** to the light (each light in the
+floor is listed as **Light —** and its name). The target then stands on the middle of the top
 of that light, and moves with it when the light is moved on the plot. Use
 it in a focus call (**Focus to**) or Quick focus like any target: the
 overhead head is aimed at the can, you nudge it until it really lands
@@ -101,7 +101,8 @@ where the target was -- the latest for each head and target. A target on
 a light says so (*from a light*); one placed by hand is *by hand*. They are
 what a later fit of a head's offsets from several points, and a camera
 that sees where a beam lands, will use. Keeping one never marks the show
-modified: it is saved with the show the next time you save it.
+modified: it is saved with the show the next time you save it. A save during a
+practice keeps none: its offsets are the practice's, not the rig's.
 
 ## Which targets the rig shows
 

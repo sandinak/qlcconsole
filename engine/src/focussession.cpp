@@ -1555,6 +1555,12 @@ void FocusSession::recordObservation(quint32 fid, const Offset &offset)
     MonitorProperties *mp = m_doc != nullptr ? m_doc->monitorProperties() : nullptr;
     if (mp == nullptr)
         return;
+    /* A practice's offsets are scrambled on purpose and live only in its
+       practice venue: nothing of it may reach the show file
+       (VenueRig_Test::aPracticeNeverReachesTheShowFile), so no observation. */
+    const VenueCorrections *venues = m_doc->programmer() != nullptr ? m_doc->programmer()->venueCorrections() : nullptr;
+    if (venues != nullptr && venues->isPracticeActive())
+        return;
     /* The reference this head was focused to: the call's (when it is one of
        the call's lights), else the one in use. */
     Reference ref;
