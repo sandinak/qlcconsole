@@ -498,7 +498,7 @@ if [ -n "$LXT" ]; then
     [ "$LXT" = linux ] || LXARGS+=(--name "$LXT")
     if [ -n "${QLC_TEST_ONLY:-}" ]; then
         LXARGS+=(--tests "$QLC_TEST_ONLY")
-    elif QMB=$(git -C "$REPO" merge-base "${QUICK_BASE:-origin/main}" "$SHA" 2>/dev/null); then
+    elif QMB=$(git -C "$REPO" merge-base "${QUICK_BASE:-origin/$(cd "$REPO" && bash tools/release-line.sh "$SHA" 2>/dev/null || echo main)}" "$SHA" 2>/dev/null); then
         git -C "$REPO" diff --name-only "$QMB" "$SHA" > "$PROBES/quick-changed"
         LXARGS+=(--changed "$PROBES/quick-changed")
     fi
@@ -619,14 +619,15 @@ else
     git -C "$REPO" archive "$SHA" | gzip -1 | ssh "${SSHOPT[@]}" "${DEST[H]}" "tar -xz -C \"\$HOME/gates/$ID\""
 fi || { on $H <<<"rm -rf \"\$HOME/gates/$ID\" \"\$HOME/gates/$ID.running\"" >/dev/null 2>&1; fail 99 "copy failed"; }
 
-# --quick picks its tests from what changed since QUICK_BASE, but the copy
+# --quick picks its tests from what changed since QUICK_BASE (origin/main, or
+# origin/next for a SHA on next: tools/release-line.sh), but the copy
 # has no .git: work the list out here and send it along (without it every
 # remote quick ran ALL of the Qt6 leg's tests). QLC_TEST_ONLY rides too.
 QENV=""
 case " ${ARGS[*]-} " in *" --quick "*)
     if [ -n "${QLC_TEST_ONLY:-}" ]; then
         QENV="QLC_TEST_ONLY=$(printf '%q' "$QLC_TEST_ONLY")"
-    elif QMB=$(git -C "$REPO" merge-base "${QUICK_BASE:-origin/main}" "$SHA" 2>/dev/null); then
+    elif QMB=$(git -C "$REPO" merge-base "${QUICK_BASE:-origin/$(cd "$REPO" && bash tools/release-line.sh "$SHA" 2>/dev/null || echo main)}" "$SHA" 2>/dev/null); then
         git -C "$REPO" diff --name-only "$QMB" "$SHA" > "$PROBES/quick-changed"
         if [ "${DEST[H]}" = local ]; then
             cp "$PROBES/quick-changed" "$HOME/gates/$ID/.quick-changed"

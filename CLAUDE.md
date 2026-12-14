@@ -9,10 +9,14 @@ scenes/"looks".
 
 ## Branching
 
-`main` is the trunk (GitHub default branch). Do new work on a feature branch
-cut from `main`, then merge it back with a local merge commit (`git merge
---no-ff`) and push directly — no PRs. Only commit/merge when the user asks;
-don't merge speculative or in-progress work.
+`main` is the trunk (GitHub default branch) and the **production** line
+(0.6.x: fixes for the show). **`next`** is the coming release (0.7.0: new
+features such as X-Touch phase 2), cut from main after 0.6.0 ships. Cut a fix
+from `main`, a feature from `next`; main is merged into next after every main
+train and **next is never merged into main** (`gitsync.sh` refuses both
+wrong ways; docs/dev/RELEASE.md "Release lines"). Merge a branch back with a
+local merge commit (`git merge --no-ff`) and push directly — no PRs. Only
+commit/merge when the user asks; don't merge speculative or in-progress work.
 
 ## Build & run
 
