@@ -411,6 +411,15 @@ private:
     quint64 m_powerKey = 0;
     bool    m_powerDirty = true;    ///< the show was edited since the last estimate
     int     m_powerRuns = 0;        ///< estimates made (recomputePower()), for tests
+    /* The Power window's defaults (power/defaultVoltage, power/powerFactor),
+       read from QSettings at most every 30 s rather than on every
+       500 ms tick: each miss leaves a CFPreferences error object behind on
+       macOS, which piled up (60+ MB/h) in an offscreen playback. */
+    void refreshPowerSettings();
+    double  m_powerDefaultVoltage = 120.0;
+    double  m_powerFactor = 0.9;
+    QElapsedTimer m_powerSettingsAge;
+    int     m_powerSettingsReads = 0;   ///< QSettings reads of the above, for tests
 
 public:
     /** The chip's tooltip: the biggest draws by fixture type, where each

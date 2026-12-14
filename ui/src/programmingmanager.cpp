@@ -2116,11 +2116,23 @@ quint64 ProgrammingManager::powerInputsKey() const
             h = qHashMulti(h, cir.voltage, cir.ratedAmps, cir.deratePercent,
                            cir.demandPercent, cir.fixtures);
     }
-    QSettings settings;
-    h = qHashMulti(h, settings.value(QStringLiteral("power/defaultVoltage"), 120.0).toDouble(),
-                   settings.value(QStringLiteral("power/powerFactor"), 0.9).toDouble(),
-                   m_doc->fixtures().size());
+    h = qHashMulti(h, m_powerDefaultVoltage, m_powerFactor, m_doc->fixtures().size());
     return quint64(h);
+}
+
+void ProgrammingManager::refreshPowerSettings()
+{
+    // Nothing in the app changes these while it runs (they are the Power
+    // window's defaults), so half a minute's lag is fine. Not "on every
+    // estimate" either: with cues running the levels move and recomputePower()
+    // runs on every tick.
+    if (m_powerSettingsAge.isValid() && m_powerSettingsAge.elapsed() < 30000)
+        return;
+    QSettings settings;
+    m_powerDefaultVoltage = settings.value(QStringLiteral("power/defaultVoltage"), 120.0).toDouble();
+    m_powerFactor = settings.value(QStringLiteral("power/powerFactor"), 0.9).toDouble();
+    m_powerSettingsAge.start();
+    ++m_powerSettingsReads;
 }
 
 void ProgrammingManager::powerTick()
@@ -2129,6 +2141,7 @@ void ProgrammingManager::powerTick()
         return;
     /* It used to re-estimate every half second whatever happened: a show left
        open and idle ran the whole rig's power model twice a second forever. */
+    refreshPowerSettings();
     if (!m_powerDirty && powerInputsKey() == m_powerKey)
         return;
     recomputePower();
@@ -2163,6 +2176,7 @@ void ProgrammingManager::recomputePower()
     if (m_doc->mode() != Doc::Design)
         return;
     // What this estimate is of (powerTick() skips the next if it is the same).
+    refreshPowerSettings();
     m_powerKey = powerInputsKey();
     m_powerDirty = false;
     ++m_powerRuns;
@@ -2194,11 +2208,8 @@ void ProgrammingManager::recomputePower()
     // Total amps: sum each source's watts / its own voltage (handles mixed
     // voltages), plus any unassigned fixtures at the global default voltage.
     PowerDistribution *pd = m_doc->powerDistribution();
-    QSettings settings;
-    const double defaultVoltage =
-        settings.value(QStringLiteral("power/defaultVoltage"), 120.0).toDouble();
-    const double powerFactor =
-        settings.value(QStringLiteral("power/powerFactor"), 0.9).toDouble();
+    const double defaultVoltage = m_powerDefaultVoltage;
+    const double powerFactor = m_powerFactor;
 
     double totalWatts = 0.0;
     double totalAmps = 0.0;
