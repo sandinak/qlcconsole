@@ -24,6 +24,7 @@
 #include <QTreeWidget>
 #include <QStatusBar>
 #include <QMenu>
+#include <QMenuBar>
 #include <QToolButton>
 #include <memory>
 #include <QTabWidget>
@@ -37,6 +38,16 @@
 #include <QAction>
 #include <QToolBar>
 #include <QTabBar>
+#include <QHeaderView>
+#include <QAbstractItemView>
+#include <QAbstractTextDocumentLayout>
+#include <QTextDocument>
+#include <QTextLayout>
+#include <QTextBlock>
+#include <QTextEdit>
+#include <QLineF>
+#include <QtMath>
+#include <QSet>
 #include <QComboBox>
 #include <QDialog>
 #include <QPainterPath>
@@ -291,6 +302,115 @@ bool HelpShots::save(const QString &name, const Frame &frame)
 
 namespace
 {
+/* Where @a w paints words of its own, in @a w's coordinates: a tab bar's
+   tabs, an item view's filled cells (each as wide as its icon and words,
+   on the side its alignment puts them), a header's sections, a text view's
+   laid-out lines. Empty for anything else. */
+QList<QRect> paintedText(QWidget *w)
+{
+    QList<QRect> out;
+    if (QMenuBar *bar = qobject_cast<QMenuBar *>(w))
+    {
+        for (QAction *a : bar->actions())
+            if (a->isVisible() && !a->text().isEmpty())
+                out << bar->actionGeometry(a);
+        return out;
+    }
+    if (QTabBar *bar = qobject_cast<QTabBar *>(w))
+    {
+        for (int i = 0; i < bar->count(); ++i)
+            if (bar->isTabVisible(i) && !bar->tabText(i).isEmpty())
+                out << bar->tabRect(i);
+        return out;
+    }
+    if (QHeaderView *h = qobject_cast<QHeaderView *>(w))
+    {
+        if (h->model() == NULL)
+            return out;
+        const QFontMetrics fm(h->font());
+        for (int s = 0; s < h->count(); ++s)
+        {
+            if (h->isSectionHidden(s))
+                continue;
+            const QString t = h->model()->headerData(s, h->orientation()).toString();
+            if (t.isEmpty())
+                continue;
+            const int pos = h->sectionViewportPosition(s), size = h->sectionSize(s);
+            QRect r = h->orientation() == Qt::Horizontal ? QRect(pos, 0, size, h->height())
+                                                         : QRect(0, pos, h->width(), size);
+            if (h->orientation() == Qt::Horizontal)
+                r.setWidth(qMin(r.width(), fm.horizontalAdvance(t) + 10));
+            out << r.translated(h->viewport()->pos());
+        }
+        return out;
+    }
+    if (QAbstractItemView *v = qobject_cast<QAbstractItemView *>(w))
+    {
+        QAbstractItemModel *m = v->model();
+        QWidget *vp = v->viewport();
+        if (m == NULL)
+            return out;
+        // The cells on show: whatever lies under a grid of points over the
+        // viewport (rows are never under 3 px, columns never under 12).
+        QSet<QModelIndex> seen;
+        for (int y = 1; y < vp->height(); y += 3)
+            for (int x = 1; x < vp->width(); x += 12)
+            {
+                const QModelIndex i = v->indexAt(QPoint(x, y));
+                if (!i.isValid() || seen.contains(i))
+                    continue;
+                seen.insert(i);
+                const QString t = m->data(i, Qt::DisplayRole).toString().section(QLatin1Char('\n'), 0, 0);
+                if (t.trimmed().isEmpty())
+                    continue;
+                QRect r = v->visualRect(i).intersected(vp->rect());
+                if (r.isEmpty())
+                    continue;
+                const QVariant fv = m->data(i, Qt::FontRole);
+                const QFontMetrics fm(fv.isValid() ? fv.value<QFont>() : v->font());
+                int width = fm.horizontalAdvance(t) + 10;
+                if (m->data(i, Qt::DecorationRole).isValid())
+                    width += v->iconSize().isValid() ? v->iconSize().width() + 6 : 22;
+                width = qMin(width, r.width());
+                const int align = m->data(i, Qt::TextAlignmentRole).toInt();
+                if (align & Qt::AlignRight)
+                    r.setLeft(r.right() - width + 1);
+                else if (align & Qt::AlignHCenter)
+                    r = QRect(r.center().x() - width / 2, r.top(), width, r.height());
+                else
+                    r.setWidth(width);
+                out << r.translated(vp->pos());
+            }
+        return out;
+    }
+    QTextDocument *doc = NULL;
+    QPoint scroll;
+    QWidget *vp = NULL;
+    if (QTextEdit *e = qobject_cast<QTextEdit *>(w))
+    {
+        doc = e->document();
+        vp = e->viewport();
+        scroll = QPoint(e->horizontalScrollBar()->value(), e->verticalScrollBar()->value());
+    }
+    if (doc == NULL || vp == NULL)
+        return out;
+    QAbstractTextDocumentLayout *layout = doc->documentLayout();
+    for (QTextBlock b = doc->begin(); b.isValid(); b = b.next())
+    {
+        if (b.text().trimmed().isEmpty() || b.layout() == NULL)
+            continue;
+        const QPointF origin = layout->blockBoundingRect(b).topLeft() - scroll;
+        for (int l = 0; l < b.layout()->lineCount(); ++l)
+        {
+            const QRect r = b.layout()->lineAt(l).naturalTextRect().translated(origin).toAlignedRect();
+            const QRect on = r.intersected(vp->rect());
+            if (!on.isEmpty())
+                out << on.translated(vp->pos());
+        }
+    }
+    return out;
+}
+
 /* The text on show in @a grab, each with where it sits (grab coordinates),
    for keeping callout numbers off it: a label's own text (one line: just
    the words; wrapped or rich: the whole label), a button, a field. */
@@ -311,9 +431,43 @@ QList<QPair<QRect, QWidget *>> textOnShow(QWidget *grab)
             r = l->contentsRect();
             if (plain && !l->wordWrap())
                 r = l->style()->itemTextRect(l->fontMetrics(), r, int(l->alignment()), l->isEnabled(), l->text());
+            else
+            {
+                // Wrapped or rich: as wide and tall as its laid-out words.
+                QTextDocument doc;
+                doc.setDefaultFont(l->font());
+                doc.setDocumentMargin(0);
+                if (plain)
+                    doc.setPlainText(l->text());
+                else
+                    doc.setHtml(l->text());
+                if (l->wordWrap())
+                    doc.setTextWidth(r.width());
+                const QSize size(qMin(r.width(), qCeil(doc.idealWidth()) + 2),
+                                 qMin(r.height(), qCeil(doc.size().height()) + 2));
+                r = QStyle::alignedRect(l->layoutDirection(), l->alignment(), size, r);
+            }
+        }
+        else if (QLineEdit *e = qobject_cast<QLineEdit *>(w))
+        {
+            // A field's words (or its grey hint) from its left; its empty end holds none.
+            if (qobject_cast<QAbstractSpinBox *>(w->parentWidget()) != NULL
+                || qobject_cast<QComboBox *>(w->parentWidget()) != NULL)
+                continue;
+            r = w->rect();
+            const QString t = e->text().isEmpty() ? e->placeholderText() : e->displayText();
+            if (t.isEmpty())
+                continue;
+            const int width = qMin(r.width(), e->fontMetrics().horizontalAdvance(t) + 16);
+            if (e->alignment() & Qt::AlignRight)
+                r.setLeft(r.right() - width + 1);
+            else if (e->alignment() & Qt::AlignHCenter)
+                r = QRect(r.center().x() - width / 2, r.top(), width, r.height());
+            else
+                r.setWidth(width);
         }
         else if (qobject_cast<QAbstractButton *>(w) != NULL || qobject_cast<QComboBox *>(w) != NULL
-                 || qobject_cast<QLineEdit *>(w) != NULL || qobject_cast<QAbstractSpinBox *>(w) != NULL)
+                 || qobject_cast<QAbstractSpinBox *>(w) != NULL)
         {
             // A spin box's own line edit is its text too: the box covers it.
             if (qobject_cast<QAbstractSpinBox *>(w->parentWidget()) != NULL
@@ -323,9 +477,49 @@ QList<QPair<QRect, QWidget *>> textOnShow(QWidget *grab)
             // A tick box's words end where its text does, not at its column's edge.
             if (qobject_cast<QCheckBox *>(w) != NULL || qobject_cast<QRadioButton *>(w) != NULL)
                 r.setWidth(qMin(r.width(), w->sizeHint().width()));
+            /* A push or tool button's words (and icon) sit in its middle; its
+               plain edges hold none, so a number may touch them (lesson 1.1's
+               + Cue: the Flash button under it, its word well to the right). */
+            else if (QAbstractButton *b = qobject_cast<QAbstractButton *>(w))
+            {
+                QToolButton *tb = qobject_cast<QToolButton *>(w);
+                // Words alone (no icon, whatever the style: the Run tab's GO) or beside one.
+                const bool beside = tb == NULL || b->icon().isNull()
+                                    || tb->toolButtonStyle() == Qt::ToolButtonTextOnly
+                                    || tb->toolButtonStyle() == Qt::ToolButtonTextBesideIcon;
+                if (!b->text().isEmpty() && beside)
+                {
+                    const QFontMetrics fm(b->font());
+                    int width = fm.horizontalAdvance(QString(b->text()).remove(QLatin1Char('&'))) + 8;
+                    if (!b->icon().isNull() && (tb == NULL || tb->toolButtonStyle() != Qt::ToolButtonTextOnly))
+                        width += b->iconSize().width() + 4;
+                    // A menu button's arrow is on its right: keep it in.
+                    if (tb != NULL && (tb->menu() != NULL || tb->popupMode() == QToolButton::MenuButtonPopup))
+                        width += 14;
+                    const int height = qMax(fm.height(), b->icon().isNull() ? 0 : b->iconSize().height()) + 2;
+                    if (width < r.width() || height < r.height())
+                    {
+                        QRect t(0, 0, qMin(width, r.width()), qMin(height, r.height()));
+                        t.moveCenter(r.center());
+                        r = t;
+                    }
+                }
+            }
         }
         else
         {
+            // Words a widget paints itself: tabs, list and table rows, a
+            // rich-text view's lines (lesson pictures 2026-12-12: numbers sat
+            // on "Virtual Console", "FIX-18", a tracking sheet's last row).
+            const QRect seen = seenRect(w, grab);
+            if (seen.isEmpty())
+                continue;
+            for (const QRect &t : paintedText(w))
+            {
+                const QRect at = QRect(w->mapTo(grab, t.topLeft()), t.size()).intersected(seen);
+                if (!at.isEmpty())
+                    out << qMakePair(at, w);
+            }
             continue;
         }
         const QRect seen = seenRect(w, grab);
@@ -384,47 +578,112 @@ QImage HelpShots::annotate(const QImage &image, const Frame &frame, QStringList 
     p.setFont(f);
 
     const QList<QPair<QRect, QWidget *>> text = textOnShow(frame.grab.data());
-    QList<QRect> taken;
+
+    /* Every callout's box first: a number keeps off the others' outlines
+       and is never nearer another box than its own. */
+    const int n = frame.callouts.size();
+    QList<QRect> raw, boxes;
     for (const Callout &c : frame.callouts)
     {
         QRect r = c.rect;
         if (!c.widget.isNull() && !frame.grab.isNull())
             r = seenRect(c.widget, frame.grab);
+        if (!r.isEmpty())
+            r.translate(pad.left(), pad.top());
+        raw << r;
+        boxes << (r.isEmpty() ? QRect() : r.adjusted(-3, -3, 3, 3).intersected(bounds.adjusted(1, 1, -1, -1)));
+    }
+    /* Two boxes that meet only by their margins (two rows one under the
+       other: lesson 2.6's hits) each draw back to their own control, so
+       they read as two outlines, not one box with two numbers. */
+    for (int i = 0; i < n; ++i)
+        for (int j = 0; j < n; ++j)
+        {
+            if (i == j || boxes[i].isEmpty() || boxes[j].isEmpty() || raw[i].intersects(raw[j])
+                || !boxes[i].intersects(boxes[j]))
+                continue;
+            if (raw[i].bottom() < raw[j].top())
+            {
+                const int gap = raw[j].top() - raw[i].bottom();
+                boxes[i].setBottom(qMin(boxes[i].bottom(), raw[i].bottom() + gap / 2 - 2));
+                boxes[j].setTop(qMax(boxes[j].top(), raw[j].top() - gap / 2 + 2));
+            }
+            else if (raw[i].right() < raw[j].left())
+            {
+                const int gap = raw[j].left() - raw[i].right();
+                boxes[i].setRight(qMin(boxes[i].right(), raw[i].right() + gap / 2 - 2));
+                boxes[j].setLeft(qMax(boxes[j].left(), raw[j].left() - gap / 2 + 2));
+            }
+        }
+
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(kCallout, 2.5 * scale));
+    for (const QRect &r : boxes)
+        if (!r.isEmpty())
+            p.drawRoundedRect(QRectF(r), 5, 5);
+
+    // A line from (a number) to (a box) crosses @a o.
+    auto crosses = [](const QLineF &l, const QRectF &o) {
+        if (o.contains(l.p1()) || o.contains(l.p2()))
+            return true;
+        const QLineF edges[] = { QLineF(o.topLeft(), o.topRight()), QLineF(o.topRight(), o.bottomRight()),
+                                 QLineF(o.bottomRight(), o.bottomLeft()), QLineF(o.bottomLeft(), o.topLeft()) };
+        for (const QLineF &e : edges)
+            if (l.intersects(e, NULL) == QLineF::BoundedIntersection)
+                return true;
+        return false;
+    };
+    auto distance = [](const QPoint &pt, const QRect &o) {
+        const int dx = qMax(0, qMax(o.left() - pt.x(), pt.x() - o.right()));
+        const int dy = qMax(0, qMax(o.top() - pt.y(), pt.y() - o.bottom()));
+        return qSqrt(qreal(dx) * dx + qreal(dy) * dy);
+    };
+
+    QList<QRect> taken;
+    QList<QLineF> leaders;
+    for (int ci = 0; ci < n; ++ci)
+    {
+        const Callout &c = frame.callouts.at(ci);
+        const QRect r = boxes.at(ci);
         if (r.isEmpty())
             continue;
-        r.translate(pad.left(), pad.top());
-        r = r.adjusted(-3, -3, 3, 3).intersected(bounds.adjusted(1, 1, -1, -1));
-
-        p.setBrush(Qt::NoBrush);
-        p.setPen(QPen(kCallout, 2.5 * scale));
-        p.drawRoundedRect(QRectF(r), 5, 5);
 
         /* Where the number goes: on a big control, its top-left corner; on a
            short one, outside it so it hides none of its text: to its left, or
            where the shot asks (above, right); at its corner when there's no
            room to its left. Wherever that is, it never sits on other text on
            show (a form's label beside the control: lesson 1.4's "Next cue
-           plays on"), nor on another number: the next free place round the
-           control is taken, and with none free @a covers says so. */
+           plays on"; a tab's name, a list's row, a sheet's line), on another
+           number or another callout's outline, nor nearer another box than
+           its own; a line to it crosses no text, number or other box. The
+           next free place round the control is taken, and with none free
+           @a covers says so. */
         /* The places round the control, by number: 0 its top-left corner,
            1 above, 2 left, 3 right, then below, and above / below at its
-           left and right ends. */
+           left and right ends. A number beside the box touches its outline. */
         enum { AtCorner, AtAbove, AtLeft, AtRight, AtBelow, AtAboveLeft, AtBelowLeft, AtAboveRight,
-               AtBelowRight };
+               AtBelowRight, InTopLeft, InTopRight, InBottomLeft, InBottomRight, InRightEnd, InLeftEnd };
         auto placed = [&](int at) {
             QRect b(0, 0, badge, badge);
-            const int above = r.top() - badge / 2 - 2, below = r.bottom() + badge / 2 + 2;
+            const int above = r.top() - badge / 2 + 1, below = r.bottom() + badge / 2 - 1;
             const int left = r.left() + badge / 2, right = r.right() - badge / 2;
             switch (at)
             {
                 case AtAbove: b.moveCenter(QPoint(r.center().x(), above)); break;
-                case AtLeft: b.moveCenter(QPoint(r.left() - badge / 2 - 3, r.center().y())); break;
-                case AtRight: b.moveCenter(QPoint(r.right() + badge / 2 + 3, r.center().y())); break;
+                case AtLeft: b.moveCenter(QPoint(r.left() - badge / 2 + 1, r.center().y())); break;
+                case AtRight: b.moveCenter(QPoint(r.right() + badge / 2 - 1, r.center().y())); break;
                 case AtBelow: b.moveCenter(QPoint(r.center().x(), below)); break;
                 case AtAboveLeft: b.moveCenter(QPoint(left, above)); break;
                 case AtBelowLeft: b.moveCenter(QPoint(left, below)); break;
                 case AtAboveRight: b.moveCenter(QPoint(right, above)); break;
                 case AtBelowRight: b.moveCenter(QPoint(right, below)); break;
+                // Inside the box: a big control's empty corner, a field's empty end.
+                case InTopLeft: b.moveCenter(r.topLeft() + QPoint(badge / 2 + 4, badge / 2 + 4)); break;
+                case InTopRight: b.moveCenter(r.topRight() + QPoint(-badge / 2 - 4, badge / 2 + 4)); break;
+                case InBottomLeft: b.moveCenter(r.bottomLeft() + QPoint(badge / 2 + 4, -badge / 2 - 4)); break;
+                case InBottomRight: b.moveCenter(r.bottomRight() + QPoint(-badge / 2 - 4, -badge / 2 - 4)); break;
+                case InRightEnd: b.moveCenter(QPoint(r.right() - badge / 2 - 4, r.center().y())); break;
+                case InLeftEnd: b.moveCenter(QPoint(r.left() + badge / 2 + 4, r.center().y())); break;
                 default: b.moveCenter(r.topLeft()); break;
             }
             b.moveLeft(qBound(bounds.left() + 1, b.left(), bounds.right() - badge - 1));
@@ -436,6 +695,8 @@ QImage HelpShots::annotate(const QImage &image, const Frame &frame, QStringList 
             first = AtAbove;
         else if (c.place == Left)
             first = AtLeft;
+        else if (c.place == Below)
+            first = AtBelow;
         else if (r.height() >= 3 * badge || c.place == Corner)
             first = AtCorner;
         else if (c.place == Right)
@@ -446,10 +707,45 @@ QImage HelpShots::annotate(const QImage &image, const Frame &frame, QStringList 
             first = AtCorner;
         QWidget *target = c.widget.data();
         const bool tall = r.height() >= 3 * badge;
-        auto clash = [&](const QRect &b) -> QString {
+        // A number set away from its control has a line to the box.
+        const QRect closeBy = r.adjusted(-badge, -badge, badge, badge);
+        auto leaderOf = [&](const QRect &b) {
+            const QPointF from = b.center();
+            const QPointF to(qBound(r.left(), b.center().x(), r.right()), qBound(r.top(), b.center().y(), r.bottom()));
+            return QLineF(from, to);
+        };
+        // @a inside: a place in the box, where its own words are in the way too.
+        auto clash = [&](const QRect &b, bool inside = false) -> QString {
             for (const QRect &o : taken)
                 if (o.intersects(b))
                     return QStringLiteral("another callout's number");
+            const bool away = !closeBy.contains(b.center());
+            for (int j = 0; j < n; ++j)
+            {
+                const QRect &o = boxes.at(j);
+                if (j == ci || o.isEmpty())
+                    continue;
+                /* The number is round: it is in another box's way when its
+                   circle (less a 2 px graze) reaches that box, so two
+                   numbers beside stacked fields both fit (lesson 1.4's
+                   Fade in and Fade out). */
+                const QPoint at = b.center();
+                const qreal reach = badge / 2.0 - 2;
+                if (o.contains(r))
+                {
+                    // Our control is inside that box: keep off its outline only.
+                    const qreal toEdge = o.contains(at) ? qMin(qMin(at.x() - o.left(), o.right() - at.x()),
+                                                              qMin(at.y() - o.top(), o.bottom() - at.y()))
+                                                        : -distance(at, o);
+                    if (qAbs(toEdge) < reach)
+                        return QStringLiteral("callout %1's outline").arg(frame.callouts.at(j).number);
+                    continue;
+                }
+                if (distance(at, o) < reach)
+                    return QStringLiteral("callout %1's box").arg(frame.callouts.at(j).number);
+                if (!away && distance(b.center(), o) <= distance(b.center(), r))
+                    return QStringLiteral("nearer callout %1's box").arg(frame.callouts.at(j).number);
+            }
             for (const QPair<QRect, QWidget *> &t : text)
             {
                 // The control's own words (a callout round a row of
@@ -457,13 +753,36 @@ QImage HelpShots::annotate(const QImage &image, const Frame &frame, QStringList 
                 /* Only a big control's, whose number sits at its corner: a
                    short one's number goes beside it, never on its words. */
                 const QRect at = t.first.translated(pad.left(), pad.top());
-                if (tall && r.contains(at))
+                if (!inside && tall && r.contains(at))
                     continue;
-                if (tall && target != NULL && (t.second == target || target->isAncestorOf(t.second)
+                if (!inside && tall && target != NULL && (t.second == target || target->isAncestorOf(t.second)
                                                || t.second->isAncestorOf(target)))
                     continue;
                 if (at.intersects(b))
                     return QStringLiteral("\"%1\"").arg(textOf(t.second).left(40));
+            }
+            if (away)
+            {
+                // The line from the number's edge to the box.
+                QLineF l = leaderOf(b);
+                if (l.length() > badge / 2.0)
+                    l.setP1(l.pointAt((badge / 2.0 + 1) / l.length()));
+                const QLineF inner(l.p1(), l.pointAt(qMax(0.0, 1.0 - 3.0 / qMax(1.0, l.length()))));
+                for (const QRect &o : taken)
+                    if (crosses(inner, o))
+                        return QStringLiteral("its line crosses another number");
+                for (int j = 0; j < n; ++j)
+                    if (j != ci && !boxes.at(j).isEmpty() && !boxes.at(j).contains(r)
+                        && crosses(inner, boxes.at(j)))
+                        return QStringLiteral("its line crosses callout %1").arg(frame.callouts.at(j).number);
+                for (const QPair<QRect, QWidget *> &t : text)
+                {
+                    const QRect at = t.first.translated(pad.left(), pad.top());
+                    if (r.contains(at))
+                        continue;
+                    if (crosses(inner, at))
+                        return QStringLiteral("its line crosses \"%1\"").arg(textOf(t.second).left(40));
+                }
             }
             return QString();
         };
@@ -472,11 +791,20 @@ QImage HelpShots::annotate(const QImage &image, const Frame &frame, QStringList 
         if (!firstClash.isEmpty())
         {
             bool found = false;
-            for (int at : { AtRight, AtAbove, AtLeft, AtBelow, AtAboveLeft, AtBelowLeft, AtAboveRight,
-                            AtBelowRight, AtCorner })
+            /* A big control: its own empty corners before places outside it
+               (lesson 1.5's GO: the message line's box right above it). A
+               short one: round it, then its own empty ends (a field). */
+            QList<int> order;
+            if (tall)
+                order << InTopLeft << InTopRight << InBottomLeft << InBottomRight;
+            order << AtRight << AtAbove << AtLeft << AtBelow << AtAboveLeft << AtBelowLeft << AtAboveRight
+                  << AtBelowRight << AtCorner;
+            if (!tall && r.width() > 4 * badge)
+                order << InRightEnd << InLeftEnd;
+            for (int at : order)
             {
                 const QRect alt = placed(at);
-                if (at != first && clash(alt).isEmpty())
+                if (at != first && clash(alt, at >= InTopLeft).isEmpty())
                 {
                     b = alt;
                     found = true;
@@ -496,15 +824,16 @@ QImage HelpShots::annotate(const QImage &image, const Frame &frame, QStringList 
                 auto consider = [&](const QPoint &centre) {
                     QRect alt(0, 0, badge, badge);
                     alt.moveCenter(centre);
-                    if (!bounds.adjusted(1, 1, -1, -1).contains(alt) || !clash(alt).isEmpty())
+                    if (!bounds.adjusted(1, 1, -1, -1).contains(alt))
                         return;
                     const QPoint d = centre - want;
                     const qint64 dd = qint64(d.x()) * d.x() + qint64(d.y()) * d.y();
-                    if (bestD < 0 || dd < bestD)
-                    {
-                        best = alt;
-                        bestD = dd;
-                    }
+                    if (bestD >= 0 && dd >= bestD)
+                        return;
+                    if (!clash(alt, r.adjusted(4, 4, -4, -4).contains(centre)).isEmpty())
+                        return;
+                    best = alt;
+                    bestD = dd;
                 };
                 auto ring = [&](const QRect &o) {
                     for (int x = o.left(); x <= o.right(); x += step)
@@ -518,9 +847,9 @@ QImage HelpShots::annotate(const QImage &image, const Frame &frame, QStringList 
                         consider(QPoint(o.right(), y));
                     }
                 };
-                for (int k = 0; k < 6 && bestD < 0; ++k)
+                for (int k = 0; k < 12 && bestD < 0; ++k)
                 {
-                    const int out = badge / 2 + 3 + k * badge;
+                    const int out = badge / 2 + k * badge / 2;
                     ring(r.adjusted(-out, -out, out, out));
                 }
                 if (bestD < 0 && r.width() > badge + 6 && r.height() > badge + 6)
@@ -541,22 +870,24 @@ QImage HelpShots::annotate(const QImage &image, const Frame &frame, QStringList 
             }
         }
         taken << b;
-
-        // A number set away from its control: a line from it to the box.
-        const QRect closeBy = r.adjusted(-badge, -badge, badge, badge);
         if (!closeBy.contains(b.center()))
-        {
-            const QPoint from = b.center();
-            const QPoint to(qBound(r.left(), from.x(), r.right()), qBound(r.top(), from.y(), r.bottom()));
-            p.setPen(QPen(kCallout, 2 * scale));
-            p.drawLine(from, to);
-        }
+            leaders << leaderOf(b);
+    }
 
+    // The lines under the numbers, the numbers on top of everything.
+    p.setPen(QPen(kCallout, 2 * scale));
+    for (const QLineF &l : leaders)
+        p.drawLine(l);
+    for (int k = 0, ci = 0; ci < n; ++ci)
+    {
+        if (boxes.at(ci).isEmpty())
+            continue;
+        const QRect b = taken.at(k++);
         p.setPen(QPen(Qt::white, 1.5));
         p.setBrush(kCallout);
         p.drawEllipse(b);
         p.setPen(Qt::white);
-        p.drawText(b, Qt::AlignCenter, QString::number(c.number));
+        p.drawText(b, Qt::AlignCenter, QString::number(frame.callouts.at(ci).number));
     }
     p.end();
 
