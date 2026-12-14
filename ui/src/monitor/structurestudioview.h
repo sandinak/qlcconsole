@@ -248,11 +248,16 @@ public:
     /** The rulers' tick spacing in metres: a foot for feet or inches
      *  (Settings > Units), else a metre */
     static double rulerStepMetres();
+    /** The same for @a lengthUnit (a MeasurementUnits::LengthUnit): what a
+     *  frame passes, having read Settings > Units once */
+    static double rulerStepMetres(int lengthUnit);
     /** What the rulers are labelled in: Settings > Units' own unit */
     static QString rulerUnitSymbol();
     /** Tick @a k (k steps from zero) as the rulers write it, in Settings >
      *  Units' unit: a millimetre show reads 1000, 2000, never 1, 2 */
     static QString rulerTickText(int k);
+    /** The same in @a lengthUnit (a MeasurementUnits::LengthUnit) */
+    static QString rulerTickText(int k, int lengthUnit);
     /** Walk every head toward where the output puts it, to @a nowMs (a
      *  clock in ms; the view's own when drawing), before the fixtures are
      *  drawn. Public so a test can walk the clock. */
