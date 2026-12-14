@@ -55,8 +55,10 @@ Targets are created on the Lighting Studio plot (Top, Front or Side):
    stand, tower or truss ▸ **Add ▸ Target Here** (or **Person Here**). The
    toolbar's **Add ▸ Add Target Position** works too.
 2. The **Edit Target** dialog opens: name, X/Y/Z, a **Subject** kind
-   (None/Person/Drum Kit/Keyboard/Piano/Rack/Speaker/Structure/Area), a **Follows** structure picker
-   (for a Structure-kind target), a per-target aim-height override, size
+   (None/Person/Drum Kit/Keyboard/Piano/Rack/Speaker/Structure/Area), a **Follows** picker
+   (a structure, for a Structure-kind target; or, for a plain target, a
+   **Light** in the floor -- see [A target on a light](#a-target-on-a-light-a-focus-point)),
+   a per-target aim-height override, size
    (for Area, Drum Kit and the band kinds), and color.
 3. An Aim palette named after the target is created for you automatically
    (unless one already exists) — an **Aim** palette, not a Pan/Tilt one,
@@ -81,6 +83,25 @@ centre line, up or downstage of the number line), live while you drag
 it. The Rig Overview writes it too, and focus calls say it ("SL 2, US
 1"). **Show ▸ Target Positions** hides it. See
 [Stage marks](lighting-studio.md#stage-marks-centre-line-curtain-line-number-line).
+
+### A target on a light: a focus point
+
+An uplight or a step bar sits where the plot says, and the studio plot is
+measured: that makes it a point to focus to. In **Edit Target**, leave the
+Subject at **None** and set **Follows** to **Light — <name>** (the lights
+in the floor are listed). The target then stands on the middle of the top
+of that light, and moves with it when the light is moved on the plot. Use
+it in a focus call (**Focus to**) or Quick focus like any target: the
+overhead head is aimed at the can, you nudge it until it really lands
+there, and save.
+
+Each save to a target also keeps a **focus observation** with the show:
+the head, the target, the pan and tilt it was sent (its offsets in) and
+where the target was -- the latest for each head and target. A target on
+a light says so (*from a light*); one placed by hand is *by hand*. They are
+what a later fit of a head's offsets from several points, and a camera
+that sees where a beam lands, will use. Keeping one never marks the show
+modified: it is saved with the show the next time you save it.
 
 ## Which targets the rig shows
 
@@ -750,6 +771,34 @@ Let go and it holds.
   (free-fly); good for one head, not for several. The speed is the same
   Top Speed, turned into a pan and tilt rate over each head's throw to the
   middle of the stage, the same both ways.
+
+### Floor lights under the subject
+
+A follow spot can bring up the lights **in the floor** as the subject
+walks over them: the LED bars in the steps, an uplight on the deck. Put
+those lights in the follow spot's look (beside the movers) and, on the
+Followspot effect, set **Floor Lights**:
+
+- **Within Radius** -- every floor light near the subject comes up, full
+  within the **Floor Radius** (18 in by default) and fading out by twice
+  it. A step bar is followed **cell by cell**: the part of the bar the
+  subject stands by lights, the rest of it stays down.
+- **Nearest** -- only the floor light nearest the subject, handed on to
+  the next as they walk (still dark when none is within reach).
+- **Off** (the default, and every older show) -- the follow spot leaves
+  them to the scene, as it always did.
+
+**Floor Fade** is how long a floor light takes to come up or go down (300
+ms by default; 0 is at once). It scales what the scene gives the light, so
+its colour and level stay the look's: a light right under the subject is
+handed straight back to the scene.
+
+A floor light is a light that **cannot point** (no pan or tilt) rigged in
+or on what people walk on: on a riser or a step (its face, its top, inside
+a clear-topped step), standing on a deck, or placed on the floor (no more
+than 1' 8" up). A light on a truss, a pipe, a tower or a hanger never is.
+A **mover on the floor** is not a floor light either: it points, so the
+Aim look aims it up at the subject like any other head.
 
 ### Where the operator stands
 

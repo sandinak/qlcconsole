@@ -45,6 +45,7 @@
 #include "tower.h"
 #include "stagetarget.h"
 #include "nolightzone.h"
+#include "focusobservation.h"
 
 class QXmlStreamReader;
 class QXmlStreamWriter;
@@ -1341,7 +1342,29 @@ public:
     /** Next unused target ID. */
     quint32 nextStageTargetId() const;
 
+    /** Where a target bound to a fixture (StageTarget boundType "fixture",
+     *  docs/design/FLOOR_FOLLOW.md phase 2) stands: the light's own place,
+     *  worked out by who owns the fixtures (Doc sets it: FloorFollow::
+     *  markPoint()). Unset, a fixture-bound target stays where it was put. */
+    void setFixturePointResolver(std::function<bool(quint32, QVector3D &)> resolver)
+    { m_fixturePoint = std::move(resolver); }
+
+    /********************************************************************
+     * Focus observations (FocusObservation): kept with the show
+     ********************************************************************/
+    /** Every one, oldest first. */
+    QList<FocusObservation> focusObservations() const { return m_focusObservations; }
+    /** Those of @p fixtureId, oldest first. */
+    QList<FocusObservation> focusObservationsFor(quint32 fixtureId) const;
+    /** Keep @p o: it replaces the one of the same fixture and target. Does
+     *  not mark the show modified (no signal): saved with it next time. */
+    void addFocusObservation(const FocusObservation &o);
+    /** Forget @p fixtureId's (all of them with UINT_MAX). */
+    void clearFocusObservations(quint32 fixtureId = UINT_MAX);
+
 private:
+    std::function<bool(quint32, QVector3D &)> m_fixturePoint;
+    QList<FocusObservation> m_focusObservations;
     QMap<quint32, StageTarget*> m_stageTargets;
     QMap<quint32, QString> m_blockingSets;          ///< id -> name; 0 (Default) never in it
     std::atomic<quint32> m_liveBlocking { 0 };

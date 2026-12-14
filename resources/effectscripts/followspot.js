@@ -15,8 +15,14 @@
     effect.name        = "Followspot";
     effect.description = "Pan/tilt fixtures with joystick X/Y axes";
     effect.author      = "QLC+";
-    effect.fixtureTypes = ["moving"];
-    effect.notes = "Maps joystick X/Y axes to pan and tilt so you can fly moving heads live. This effect controls POSITION — it never touches colour, and it touches the dimmer only when Fade Near Limit or Fade When Blocked is set, so the scene's own Color/Dimmer palettes otherwise retain control. Fade Near Limit dims a head as the target nears the edge of what it can point at, reaching dark where it cannot follow, so it goes out rather than sticking lit at its limit. Fade When Blocked takes a head out, over that many milliseconds, while something solid on stage -- a closed drape, a wall, a riser, a tower -- stands between it and the subject, and brings it back once the way is clear. Framing sizes the beam from the followed Person's Height -- Head & Shoulders, Waist Up or Full Body -- and keeps the top of the beam just over their head; Framing Size makes it looser or tighter; Custom uses the Width On Subject, which zooms each head that has a zoom so its beam is that wide where it lands on the subject, whatever the throw -- a near head zooms out, a far one in -- within the lens's range. D-pad Left and Right close and open the beam while it plays (the Framing Size, the Width on Subject, or the beam angle when no size is set); Save Positions keeps it. Top Speed is how fast the subject moves on the stage with the left stick at full throw (a brisk walk by default); the right stick moves it finer (Fine Stick, a share of Top Speed) and the two add; Response Curve makes the stick fine near the centre; D-pad Up and Down step the speed (x0.25 to x2) while it plays. Deadzone is the controller's (HID device profile). Person Height biases the tilt centre so the beam lands at the subject's head. Bind the followTarget slot to a stage target to seed the initial position from a pre-set Aim palette.";
+    // "floor": the lights in the floor under the subject (the host's
+    // FloorFollow) join it while Floor Lights is on; any other light that
+    // cannot point is left out, as it always was.
+    effect.fixtureTypes = ["moving", "floor"];
+    // Each floor cell gets fixture.floorLevel, 0..1: how far up it comes
+    // for where the subject stands (Floor Lights, Floor Radius).
+    effect.floorFollow = true;
+    effect.notes = "Maps joystick X/Y axes to pan and tilt so you can fly moving heads live. This effect controls POSITION — it never touches colour, and it touches the dimmer only when Fade Near Limit or Fade When Blocked is set, so the scene's own Color/Dimmer palettes otherwise retain control. Fade Near Limit dims a head as the target nears the edge of what it can point at, reaching dark where it cannot follow, so it goes out rather than sticking lit at its limit. Fade When Blocked takes a head out, over that many milliseconds, while something solid on stage -- a closed drape, a wall, a riser, a tower -- stands between it and the subject, and brings it back once the way is clear. Framing sizes the beam from the followed Person's Height -- Head & Shoulders, Waist Up or Full Body -- and keeps the top of the beam just over their head; Framing Size makes it looser or tighter; Custom uses the Width On Subject, which zooms each head that has a zoom so its beam is that wide where it lands on the subject, whatever the throw -- a near head zooms out, a far one in -- within the lens's range. D-pad Left and Right close and open the beam while it plays (the Framing Size, the Width on Subject, or the beam angle when no size is set); Save Positions keeps it. Top Speed is how fast the subject moves on the stage with the left stick at full throw (a brisk walk by default); the right stick moves it finer (Fine Stick, a share of Top Speed) and the two add; Response Curve makes the stick fine near the centre; D-pad Up and Down step the speed (x0.25 to x2) while it plays. Deadzone is the controller's (HID device profile). Person Height biases the tilt centre so the beam lands at the subject's head. Bind the followTarget slot to a stage target to seed the initial position from a pre-set Aim palette. Floor Lights brings up the lights in the floor under the subject as they walk -- LED bars in the steps, uplights on the deck: any light that cannot point and sits in or on what people walk on, put in this look. Within Radius lights every floor light (each cell of a bar on its own) near the subject, full within the Floor Radius and out at twice it; Nearest only the one nearest them, handed on as they walk. Floor Fade is how long a floor light takes to come up or go down. It scales what the scene gives those lights, so their colour and level stay the scene's.";
 
     // The host injects joystick data automatically when a HID profile is active.
     // Manual input bindings (x / y) are kept as a fallback for non-HID controllers.
@@ -67,6 +73,11 @@
         // A speed is kept in cm a second and shown in Settings > Units.
         { name: "topSpeed", description: "Top Speed (how fast the subject moves on the stage with the left stick at full throw: a brisk walk is the default)", unit: "cm/s", min: 15, max: 600, defaultValue: 182.88 },
         { name: "fineStick", description: "Fine Stick (the right stick's full throw, as a percentage of Top Speed: for small corrections)", unit: "%", min: 5, max: 100, defaultValue: 20 },
+        // Floor follow: the lights in the floor under the subject. A
+        // length is kept in cm and shown in Settings > Units.
+        { name: "floorLights", label: "Floor Lights", description: "Bring up the lights in the floor under the subject as they walk (step bars, uplights): every one within the radius, only the nearest, or none", values: ["off", "withinRadius", "nearest"], valueLabels: ["Off", "Within Radius", "Nearest"], defaultValue: 0 },
+        { name: "floorRadius", label: "Floor Radius", description: "How near the subject a floor light comes up full: it fades out by twice this distance", unit: "cm", min: 5, max: 600, defaultValue: 45.72, activeWhen: [{ param: "floorLights", not: [0] }] },
+        { name: "floorFade", label: "Floor Fade", description: "How long a floor light takes to come up or go down as the subject walks, in milliseconds (0 = at once)", min: 0, max: 5000, defaultValue: 300, activeWhen: [{ param: "floorLights", not: [0] }] },
         { name: "responseCurve", description: "Response Curve (0 = speed follows the stick evenly; higher = fine near the centre, Top Speed only at full throw)", unit: "%", min: 0, max: 100, defaultValue: 40 }
     ];
 
@@ -135,7 +146,36 @@
         // target case (the aim point moves in floor space, a straight line);
         // free-fly below simply integrates the stick from centre.
 
+        // Floor lights: each floor cell eases toward the level the host
+        // gives it (fixture.floorLevel) over Floor Fade, kept per cell.
+        var floorOn = params.floorLights !== undefined && params.floorLights > 0;
+        var floorFade = params.floorFade !== undefined ? params.floorFade : 300;
+        function floorIntent(f) {
+            var key = "floor_" + f.id + "_" + (f.head !== undefined ? f.head : -1);
+            if (!floorOn || f.floorLevel === undefined) {
+                delete state[key];
+                return {};
+            }
+            var want = Math.max(0, Math.min(1, f.floorLevel));
+            var lv = state[key] !== undefined ? state[key] : want;
+            if (floorFade > 0) {
+                var stepBy = dt * 1000 / floorFade;
+                lv = lv < want ? Math.min(want, lv + stepBy) : Math.max(want, lv - stepBy);
+            } else {
+                lv = want;
+            }
+            state[key] = lv;
+            // All the way up: nothing written, the scene's own level.
+            if (lv >= 1)
+                return {};
+            // A bar's cell by its own level (its dimmer, if any, is the
+            // whole bar's); a one-cell light by its dimmer.
+            return f.heads > 1 ? { level: lv } : { dimmer: lv };
+        }
+
         return fixtures.map(function(f) {
+            if (!f.hasPanTilt)
+                return floorIntent(f);
             var intent = {};
 
             if (f.hasPanTilt) {

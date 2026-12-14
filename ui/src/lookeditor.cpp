@@ -3734,6 +3734,7 @@ void LookEditor::rebuildEffectDynWidget()
         ftLabels["dimmer"]  = tr("Dimmer");
         ftLabels["shutter"] = tr("Strobe/Shutter");
         ftLabels["matrix"]  = tr("Pixel matrix");
+        ftLabels["floor"]   = tr("Floor lights under the subject");
         QStringList human;
         for (const QString &t : tmpScript.fixtureTypes())
             human << ftLabels.value(t, t);

@@ -1143,8 +1143,44 @@ QString MonitorProperties::formatCurtainLineOffset(float downstage, MeasurementU
                             : tr("%1 US of curtain line").arg(formatStageDistance(downstage, unit));
 }
 
+QList<FocusObservation> MonitorProperties::focusObservationsFor(quint32 fixtureId) const
+{
+    QList<FocusObservation> out;
+    for (const FocusObservation &o : m_focusObservations)
+        if (o.fixtureId == fixtureId)
+            out << o;
+    return out;
+}
+
+void MonitorProperties::addFocusObservation(const FocusObservation &o)
+{
+    if (!o.isValid())
+        return;
+    m_focusObservations.erase(std::remove_if(m_focusObservations.begin(), m_focusObservations.end(),
+                                             [&o](const FocusObservation &k) {
+                                                 return k.fixtureId == o.fixtureId && k.targetId == o.targetId;
+                                             }),
+                              m_focusObservations.end());
+    m_focusObservations.append(o);
+}
+
+void MonitorProperties::clearFocusObservations(quint32 fixtureId)
+{
+    if (fixtureId == UINT_MAX)
+    {
+        m_focusObservations.clear();
+        return;
+    }
+    m_focusObservations.erase(std::remove_if(m_focusObservations.begin(), m_focusObservations.end(),
+                                             [fixtureId](const FocusObservation &k) {
+                                                 return k.fixtureId == fixtureId;
+                                             }),
+                              m_focusObservations.end());
+}
+
 void MonitorProperties::reset()
 {
+    m_focusObservations.clear();
     m_blockingSets.clear();
     m_liveBlocking.store(defaultBlocking(), std::memory_order_release);
     m_gridSize = QVector3D(GRID_DEFAULT_WIDTH, GRID_DEFAULT_HEIGHT, GRID_DEFAULT_DEPTH);
@@ -3035,6 +3071,14 @@ QVector3D MonitorProperties::targetPosition(const StageTarget *t, quint32 blocki
             if (Tower *tw = tower(t->boundId()))
                 p = QVector3D(float(tw->centre().x()), float(tw->centre().y()), tw->height() * 0.5f);
         }
+        else if (type == QLatin1String("fixture"))
+        {
+            /* On a light (an uplight as a focus point): where the light is
+               now, so a light moved on the plot takes its target along. */
+            QVector3D at;
+            if (m_fixturePoint && m_fixturePoint(t->boundId(), at))
+                p = at;
+        }
         /* A blocking moves a bound target off its structure by its offset:
            "on the step, a metre to the left" in that number. */
         if (blocking != defaultBlocking() && t->isBlockedIn(blocking))
@@ -4340,6 +4384,12 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
                 m_blockingSets.insert(id, a.value(QStringLiteral("Name")).toString());
             root.skipCurrentElement();
         }
+        else if (root.name() == QStringLiteral("FocusObservation"))
+        {
+            FocusObservation o;
+            if (o.loadXML(root))
+                m_focusObservations.append(o);
+        }
         else if (root.name() == QStringLiteral("StageTarget"))
         {
             StageTarget *t = new StageTarget(nextStageTargetId(), this);
@@ -5311,6 +5361,10 @@ bool MonitorProperties::saveXML(QXmlStreamWriter *doc, const Doc *mainDocument, 
     // Stage targets
     foreach (const StageTarget *t, m_stageTargets)
         t->saveXML(doc);
+
+    // Focus observations (FocusObservation): none, nothing written.
+    for (const FocusObservation &o : m_focusObservations)
+        o.saveXML(doc);
 
     // Blocking sets (docs/design/BLOCKING.md): only when there are some, so
     // a show without blocking saves as it did.

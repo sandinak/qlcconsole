@@ -475,6 +475,10 @@ private:
        the mode it had: the answer walks every channel of every fixture, and
        effectiveCells() asks once a tick. */
     mutable QHash<quint32, QPair<const void *, bool>> m_typeMatch;
+    /* Which fixtures could be floor lights (FloorFollow::cannotPoint()),
+       by fixture and mode, for the type "floor": the same walk of every
+       channel, kept the same way. Where it stands is asked each time. */
+    mutable QHash<quint32, QPair<const void *, bool>> m_floorCandidate;
     mutable QStringList m_typesLower;       //!< fixtureTypes(), lowered once
     mutable bool m_typesLowerBuilt = false;
     /* A colour wheel's slots (ColourMix::wheels()), by fixture and the mode
@@ -523,6 +527,17 @@ private:
      *  {x0, y0, x1, y1} (metres), handed in as "_floorBox". */
     QJSValue         m_floorBox;
     quint64          m_placesWorkedOut = 0;
+    /** EffectScript::wantsFloorFollow(): the floor cells (indexes into the
+     *  cells) and where each stands on the floor (metres), found again when
+     *  the cells or where they stand change; their "floorLevel" was worked
+     *  out for this subject and these settings. */
+    QVector<int>     m_floorCells;
+    QVector<QPointF> m_floorPoints;
+    bool             m_floorBuilt = false;
+    bool             m_floorAimed = false;
+    QVector3D        m_floorSubject;
+    int              m_floorMode = -1;
+    double           m_floorRadius = -1.0;
     mutable double   m_startBeat = 0;
     /** Own speed: the effect's time, run at its "__ownRate" (×1 = as
      *  made). Summed tick by tick so a rate change never jumps the

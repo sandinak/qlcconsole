@@ -10,6 +10,22 @@ under `~/.claude/.../memory/`.
 
 ---
 
+## Floor follow (his ask 2026-12-13, 0.7; docs/design/FLOOR_FOLLOW.md)
+
+- ~~Phase 1: floor lights under the follow spot's subject~~ built on
+  claude/project-thread-oq1d2m (FloorFollow, followspot.js Floor Lights /
+  Floor Radius / Floor Fade, engine/test/floorfollow). Needs `--strict` on
+  the pool and a bench pass on the step bars.
+- ~~Phase 2: a target bound to a fixture (an uplight as a focus point), the
+  focus observation record (in the show)~~ built on the same branch. Left:
+  a fit of a head's offsets from two or more observations; list them in the
+  focus report.
+- Phase 3: TargetFeed into FollowSpotMover (a tracker's positions, the
+  stick a trim), driven by a test; a simple-camera reader later.
+- EffectFit's "Runs on N of M" does not count floor lights (it cannot know
+  where a fixture stands): a followspot look with step bars in it reads
+  "Runs on 2 of 6". Teach it the floor, or say why.
+
 ## Workspace levels: after L1 (board Q249, Q340–Q344)
 
 L1 is built (docs/design/WORKSPACE_LEVELS.md §6: the model, the registry
