@@ -35,6 +35,7 @@
 #include "editlive_test.h"
 #include "simmididevice.h"
 #include "editlive.h"
+#include "layerrides.h"
 #include "surfacepages.h"
 #include "controlmap.h"
 #include "deskrecord.h"
@@ -334,6 +335,20 @@ void EditLive_Test::trimRed(int from, int to)
 {
     QVERIFY(m_apc->set(QStringLiteral("#7"), from));
     QVERIFY(m_apc->set(QStringLiteral("#7"), to));
+}
+
+/** @p fixture's dimmer on the output (pre-GM). */
+int EditLive_Test::dimmerAt(quint32 fixture)
+{
+    Fixture *f = m_doc->fixture(fixture);
+    return int(uchar(frame().at(int(f->address() + f->masterIntensityChannel()))));
+}
+
+/** Cue @p cue's own layer on @p group. */
+quint32 EditLive_Test::layerId(quint32 cue, quint32 group) const
+{
+    const ShowTree::Layer *l = layerOn(m_doc->showTree()->cue(cue), groupTarget(group));
+    return l != nullptr ? l->id : 0xFFFFFFFF;
 }
 
 /*****************************************************************************
@@ -1238,6 +1253,161 @@ void EditLive_Test::aSetupHoldGivesThePageLampsBack()
     QCoreApplication::processEvents();
     QCOMPARE(m_apc->lamp(QStringLiteral("#215")), 2);
     QCOMPARE(m_apc->lamp(QStringLiteral("#216")), 1);    // the other page: a press switches (on)
+}
+
+/*****************************************************************************
+ * Layer rides (CONTROL_MAP_PLACES B3)
+ *****************************************************************************/
+
+void EditLive_Test::aLayerRideDropsAtGo()
+{
+    m_doc->setMode(Doc::Operate);
+    go();
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    QVERIFY(rides != nullptr);
+    QCOMPARE(rides->stageCue(), m_c1);
+    const quint32 pars = layerId(m_c1, m_pars);
+    QVERIFY(pars != 0xFFFFFFFF);
+    QCOMPARE(dimmerAt(m_par2), 255);
+    // Picked up at the level the layer plays now: a fader at the bottom waits.
+    QCOMPARE(rides->level(pars), 255);
+    QVERIFY(!rides->ride(pars, 0, 0, 900));
+    QCOMPARE(dimmerAt(m_par2), 255);
+    QVERIFY(rides->ride(pars, 253, 0, 900));
+    QVERIFY(rides->ride(pars, 64, 0, 900));
+    QVERIFY(rides->isRiding(pars));
+    QCOMPARE(dimmerAt(m_par2), 64);
+    QCOMPARE(dimmerAt(m_par1), 64);     // over Par 1's own Half layer too
+    // Only the dimmers: the colour is the cue's.
+    Fixture *p2 = m_doc->fixture(m_par2);
+    const int red = int(p2->address() + p2->channelNumber(QLCChannel::Red, QLCChannel::MSB));
+    QCOMPARE(uchar(frame().at(red)), uchar(255));
+
+    QSignalSpy dropped(rides, &LayerRides::dropped);
+    go();   // cue 2: the cue plays as written, at once
+    QVERIFY(!rides->hasRides());
+    QCOMPARE(dimmerAt(m_par2), 255);
+    QCOMPARE(dropped.count(), 1);
+    QCOMPARE(dropped.first().at(1).toString(), QStringLiteral("GO"));
+    // The held fader is not followed until it is picked up again.
+    const quint32 pars2 = layerId(m_c2, m_pars);
+    QVERIFY(!rides->ride(pars2, 64, 0, 900));
+    QCOMPARE(dimmerAt(m_par2), 255);
+    QVERIFY(!rides->hasRides());
+}
+
+void EditLive_Test::aRideIsGoneAtAllOffAndModeSwitch()
+{
+    m_doc->setMode(Doc::Operate);
+    go();
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    const quint32 pars = layerId(m_c1, m_pars);
+    QVERIFY(rides->ride(pars, 64));
+    QCOMPARE(dimmerAt(m_par2), 64);
+    // A switch of mode: gone.
+    m_doc->setMode(Doc::Design);
+    QVERIFY(!rides->hasRides());
+    QVERIFY(dimmerAt(m_par2) != 64);
+    // A Design ride over the preview is gone at the switch to Operate.
+    m_doc->showTree()->previewCue(m_c1);
+    QCOMPARE(rides->stageCue(), m_c1);
+    QVERIFY(rides->ride(pars, 40));
+    QCOMPARE(dimmerAt(m_par2), 40);
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!rides->hasRides());
+    QVERIFY(dimmerAt(m_par2) != 40);
+
+    go();
+    const quint32 cue = rides->stageCue();
+    QVERIFY(cue != 0xFFFFFFFF);
+    const quint32 layer = layerId(cue, m_pars);
+    // The board's own mode switch drops them (drop()).
+    QVERIFY(rides->ride(layer, 30));
+    QCOMPARE(dimmerAt(m_par2), 30);
+    rides->drop(QStringLiteral("board mode"));
+    QVERIFY(!rides->hasRides());
+    QVERIFY(dimmerAt(m_par2) != 30);
+    // ALL OFF: gone, and nothing of it on the output.
+    QVERIFY(rides->ride(layer, 30));
+    QCOMPARE(dimmerAt(m_par2), 30);
+    m_doc->outputRuleKeeper()->emergencyStop();
+    QVERIFY(!rides->hasRides());
+    QVERIFY(dimmerAt(m_par2) != 30);
+}
+
+void EditLive_Test::aRideWorksOverThePreviewInDesign()
+{
+    ShowTreeController *st = m_doc->showTree();
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    const quint32 pars = layerId(m_c1, m_pars);
+    // Nothing previewed: nothing to ride, and the footer says why.
+    QSignalSpy said(rides, &LayerRides::message);
+    QVERIFY(!rides->ride(pars, 64));
+    QVERIFY(!said.isEmpty());
+    st->previewCue(m_c1);
+    QCOMPARE(rides->stageCue(), m_c1);
+    QCOMPARE(dimmerAt(m_par2), 255);
+    QVERIFY(rides->ride(pars, 64));
+    QCOMPARE(dimmerAt(m_par2), 64);
+    // Another cue previewed is Design's GO: the ride drops.
+    st->previewCue(m_c2);
+    QVERIFY(!rides->hasRides());
+    QCOMPARE(dimmerAt(m_par2), 255);
+    // A layer of another cue is not this cue's.
+    QVERIFY(!rides->ride(layerId(m_c3, m_pars), 64));
+    // Stopped: dropped.
+    QVERIFY(rides->ride(layerId(m_c2, m_pars), 90));
+    st->stopPreview();
+    QVERIFY(!rides->hasRides());
+}
+
+void EditLive_Test::aLayerRideFollowsTheListMaster()
+{
+    m_doc->setMode(Doc::Operate);
+    go();
+    go();
+    m_chaser->adjustAttribute(0.5, Function::Intensity);
+    tick(5);
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    const quint32 pars = layerId(m_c2, m_pars);
+    // The pars track Full from cue 1: at the list's half, about 128 on stage.
+    QVERIFY(qAbs(rides->level(pars) - 128) <= 2);
+    QVERIFY(rides->ride(pars, 64));
+    QVERIFY(qAbs(dimmerAt(m_par2) - 64) <= 1);
+    // The master up: the ride follows it, from where it was picked up.
+    m_chaser->adjustAttribute(1.0, Function::Intensity);
+    QCoreApplication::processEvents();
+    QVERIFY2(qAbs(dimmerAt(m_par2) - 128) <= 2, qPrintable(QString::number(dimmerAt(m_par2))));
+}
+
+void EditLive_Test::storeKeepsALayerRide()
+{
+    m_doc->setMode(Doc::Operate);
+    go();
+    ShowTreeController *st = m_doc->showTree();
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    const quint32 pars = layerId(m_c1, m_pars);
+    QString why;
+    QVERIFY(!rides->store(&why));
+    QVERIFY(!why.isEmpty());
+    QVERIFY(rides->ride(pars, 128));
+    QVERIFY(rides->hasPending());
+    const int steps = st->undoSteps().size();
+    QVERIFY2(rides->store(&why), qPrintable(why));
+    // One undo step; the ridden layer's look changed, Par 1's own layer not.
+    QCOMPARE(st->undoSteps().size(), steps + 1);
+    QVERIFY(qAbs(lookValue(layerOn(st->cue(m_c1), groupTarget(m_pars)), KeyDimmer) - 128) <= 1);
+    QCOMPARE(lookValue(layerOn(st->cue(m_c1), groupTarget(m_par1Only)), KeyDimmer), 128);
+    QVERIFY(!rides->hasPending());
+    // Held on stage until the cue changes, gone at the next GO.
+    QCOMPARE(dimmerAt(m_par2), 128);
+    go();
+    QVERIFY(!rides->hasRides());
+    // Cue 2 tracks the stored level from cue 1.
+    QVERIFY(qAbs(dimmerAt(m_par2) - 128) <= 1);
+    // The one step undoes it.
+    QVERIFY(st->undo());
+    QCOMPARE(lookValue(layerOn(st->cue(m_c1), groupTarget(m_pars)), KeyDimmer), 255);
 }
 
 QTEST_MAIN(EditLive_Test)

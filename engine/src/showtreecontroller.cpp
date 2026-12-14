@@ -7703,18 +7703,21 @@ void ShowTreeController::setPreviewSolo(quint32 cueId, quint32 layerId)
     syncPreview();
 }
 
-QList<quint32> ShowTreeController::soloFunctions(quint32 cueId, const QList<quint32> &want) const
+QSet<quint32> ShowTreeController::layerFunctions(quint32 cueId, quint32 layerId, bool *found) const
 {
+    *found = false;
+    QSet<quint32> keep;
     ResolvedCue rc;
     if (!resolvedCue(cueId, &rc))
-        return want;
+        return keep;
     // The layer, then its child layers (and theirs), by target.
     QList<Target> targets;
     for (const ResolvedLayer &rl : rc.layers)
-        if (rl.layerId == m_soloLayer && rl.depth == 0)
+        if (rl.layerId == layerId && rl.depth == 0)
             targets << rl.target;
     if (targets.isEmpty())
-        return want;        // not a layer of this cue (any more): the whole cue
+        return keep;
+    *found = true;
     for (bool more = true; more; )
     {
         more = false;
@@ -7725,18 +7728,57 @@ QList<quint32> ShowTreeController::soloFunctions(quint32 cueId, const QList<quin
                 more = true;
             }
     }
-    QSet<quint32> keep;
     for (const Target &t : targets)
     {
         const quint32 sid = t.isOpaque() ? t.function : layerScene(cueId, t);
         if (sid != Function::invalidId())
             keep.insert(sid);
     }
+    return keep;
+}
+
+QList<quint32> ShowTreeController::soloFunctions(quint32 cueId, const QList<quint32> &want) const
+{
+    bool found = false;
+    const QSet<quint32> keep = layerFunctions(cueId, m_soloLayer, &found);
+    if (!found)
+        return want;        // not a layer of this cue (any more): the whole cue
     QList<quint32> out;
     for (quint32 fid : want)
         if (keep.contains(fid))
             out << fid;
     return out;
+}
+
+void ShowTreeController::setPreviewMute(quint32 cueId, quint32 layerId, bool on)
+{
+    if (cue(cueId) == nullptr || layerId == invalidId())
+        return;
+    if (cueId != m_muteCue)
+    {
+        if (!on)
+            return;
+        m_muteCue = cueId;
+        m_muteLayers.clear();
+    }
+    if (on == m_muteLayers.contains(layerId))
+        return;
+    if (on)
+        m_muteLayers.insert(layerId);
+    else
+        m_muteLayers.remove(layerId);
+    if (m_muteLayers.isEmpty())
+        m_muteCue = invalidId();
+    syncPreview();
+}
+
+void ShowTreeController::clearPreviewMutes()
+{
+    if (m_muteLayers.isEmpty() && m_muteCue == invalidId())
+        return;
+    m_muteLayers.clear();
+    m_muteCue = invalidId();
+    syncPreview();
 }
 
 void ShowTreeController::stopPreview()
@@ -7864,6 +7906,12 @@ void ShowTreeController::syncPreview()
 {
     const PreviewState before = m_previewState;
     const QList<quint32> runningBefore = m_previewRunning;
+    // Mutes are of the cue in preview: another cue (or none) lets go of them.
+    if (m_muteCue != invalidId() && m_muteCue != m_previewCue)
+    {
+        m_muteCue = invalidId();
+        m_muteLayers.clear();
+    }
 
     QList<quint32> want;
     PreviewState state = PreviewState::Off;
@@ -7894,6 +7942,15 @@ void ShowTreeController::syncPreview()
         // Solo (walking the show): one layer of the cue.
         if (m_soloLayer != invalidId() && m_soloCue == c->id)
             want = soloFunctions(c->id, want);
+        // Mute (Solo's opposite): those layers left out.
+        if (m_muteCue == c->id)
+            for (quint32 layer : std::as_const(m_muteLayers))
+            {
+                bool found = false;
+                const QSet<quint32> out = layerFunctions(c->id, layer, &found);
+                for (quint32 fid : out)
+                    want.removeAll(fid);
+            }
         state = want.isEmpty() ? PreviewState::Dark : PreviewState::Playing;
     }
 

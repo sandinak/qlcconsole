@@ -259,12 +259,17 @@ void EditLive::clearAll()
 
 qreal EditLive::listIntensity() const
 {
+    return listIntensityOf(m_cue);
+}
+
+qreal EditLive::listIntensityOf(quint32 cueId) const
+{
     ShowTreeController *st = m_doc->showTree();
-    if (st == nullptr || m_cue == kInvalid)
+    if (st == nullptr || cueId == kInvalid)
         return 1.0;
     // The cue's list (and, for a sub-cue, its cue's list): each one's master.
     qreal scale = 1.0;
-    quint32 cue = m_cue;
+    quint32 cue = cueId;
     for (int depth = 0; depth < 2 && cue != kInvalid; ++depth)
     {
         const CueList *list = st->listOfCue(cue);
@@ -738,6 +743,44 @@ bool EditLive::store(QString *why)
     return true;
 }
 
+bool EditLive::storeRide(quint32 cueId, const QList<RideLevel> &levels, QString *why)
+{
+    ShowTreeController *st = m_doc->showTree();
+    if (st == nullptr || levels.isEmpty())
+    {
+        if (why != nullptr)
+            *why = tr("Nothing to store.");
+        return false;
+    }
+    const QHash<quint32, QByteArray> cue = st->cueLevels(cueId);
+    Snapshot s;
+    s.cue = cueId;
+    s.label = tr("Store layer level (cue %1)").arg(cueText(cueId));
+    for (const RideLevel &r : levels)
+    {
+        Fixture *f = m_doc->fixture(r.fixture);
+        const quint32 ch = f != nullptr ? dimmerChannel(f) : QLCChannel::invalid();
+        if (ch == QLCChannel::invalid())
+            continue;
+        Trim t;
+        t.fixture = r.fixture;
+        t.bank = EncoderBank::IntensityBank;
+        t.slot = 0;
+        t.from = float(r.from) / 255.0f;
+        t.to = float(r.to) / 255.0f;
+        s.trims << t;
+        const quint64 k = chanKey(r.fixture, ch);
+        const QByteArray look = cue.value(r.fixture);
+        s.values.insert(k, r.to);
+        s.base.insert(k, r.from);
+        s.look.insert(k, int(ch) < look.size() ? int(uchar(look.at(int(ch)))) : 0);
+        s.scale.insert(r.fixture, r.scale);
+        if (r.layer != kInvalid)
+            s.layerOf.insert(r.fixture, r.layer);
+    }
+    return storeSnapshot(s, why);
+}
+
 bool EditLive::storeLeftBehind(QString *why)
 {
     if (!hasLeftBehind())
@@ -903,6 +946,20 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
        it (the lower layer wins what two set). None sets it: the most
        specific layer that lights the fixture. */
     auto layerFor = [&](quint32 fid, const QString &key) {
+        /* A layer ride: the ridden layer when it sets the key on the
+           fixture (two layers that both set a dimmer: the one ridden). */
+        int wantLit = -1;
+        const quint32 want = snap.layerOf.value(fid, kInvalid);
+        for (int i = 0; want != kInvalid && i < rc.layers.size(); ++i)
+        {
+            const ResolvedLayer &l = rc.layers.at(i);
+            if (l.layerId != want || l.target.isOpaque() || !st->targetFixtures(l.target).contains(fid))
+                continue;
+            const auto v = l.values.constFind(key);
+            if (v != l.values.constEnd() && !v->look.none)
+                return i;
+            wantLit = i;
+        }
         int best = -1, bestDepth = -1, lit = -1;
         for (int i = 0; i < rc.layers.size(); ++i)
         {
@@ -919,7 +976,7 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
                 bestDepth = l.depth;
             }
         }
-        return best >= 0 ? best : lit;
+        return best >= 0 ? best : wantLit >= 0 ? wantLit : lit;
     };
 
     struct Group
@@ -1190,7 +1247,7 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
     };
 
     QStringList notes;
-    st->beginBatch(tr("Store Edit Live trims (cue %1)").arg(cueText(snap.cue)));
+    st->beginBatch(snap.label.isEmpty() ? tr("Store Edit Live trims (cue %1)").arg(cueText(snap.cue)) : snap.label);
     bool ok = true;
     for (const Group &g : std::as_const(groups))
     {
