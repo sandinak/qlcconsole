@@ -203,6 +203,12 @@ public:
     /** Its name in the Settings page's list */
     static QString universeThreadsText(Universe::ThreadPriority priority);
 
+    /** The engine's diagnostics, as plain text to paste in a report
+     *  (Settings ▸ Advanced ▸ Engine ▸ Copy Engine Diagnostics): its frame
+     *  rate, the timer thread's scheduling, a frame's compute, late and
+     *  dropped frames, the universe threads and each universe's outputs. */
+    static QString engineDiagnostics(Doc *doc);
+
     /*********************************************************************
      * Runtime: one, made by App
      *********************************************************************/

@@ -33,6 +33,9 @@
 #include "inputoutputmap.h"
 #include "outputpatch.h"
 #include "qlcioplugin.h"
+#include "universe.h"
+#include "mastertimer.h"
+#include "doc.h"
 #include "structurestudioview.h"
 
 #define KEY_FULL_SPEED   QStringLiteral("tuning/fullSpeedInOperate")
@@ -214,6 +217,13 @@ QList<SystemTuning::Item> SystemTuning::check(const Probe &p)
             break;
             case MasterTimer::SchedulingNormal:
                 it.status = NotAvailable;
+            break;
+            case MasterTimer::SchedulingOff:
+                it.status = CanImprove;
+                it.important = true;
+                it.state = tr("turned off on this computer");
+                it.howTo = tr("Settings ▸ Advanced ▸ Engine ▸ Output thread priority: Real-time "
+                              "(Advanced level), then start the app again.");
             break;
             case MasterTimer::SchedulingRefused:
                 it.status = CanImprove;
@@ -863,4 +873,48 @@ void SystemTuning::checkRigLoad()
                          "runs. If the frames stay late with it closed, the show is more than this "
                          "computer can compute in time: see Settings ▸ Performance."),
                       lines);
+}
+
+QString SystemTuning::engineDiagnostics(Doc *doc)
+{
+    QStringList lines;
+    lines << QStringLiteral("qlcconsole %1 engine diagnostics, %2")
+             .arg(QCoreApplication::applicationVersion(), QSysInfo::prettyProductName());
+    const uint saved = MasterTimer::savedFrameRate();
+    lines << QStringLiteral("Frame rate: %1 Hz (a frame every %2 ms)%3")
+             .arg(MasterTimer::frequency()).arg(MasterTimer::tick())
+             .arg(saved != MasterTimer::frequency()
+                  ? QStringLiteral("; %1 Hz from the next start").arg(saved) : QString());
+    lines << QStringLiteral("Real-time timer thread: %1")
+             .arg(MasterTimer::realtimeWanted() ? QStringLiteral("wanted") : QStringLiteral("turned off"));
+    if (doc != nullptr && doc->masterTimer() != nullptr)
+    {
+        MasterTimer *mt = doc->masterTimer();
+        const QString sched = mt->timerSchedulingText();
+        lines << QStringLiteral("Timer scheduling: %1").arg(sched.isEmpty() ? QStringLiteral("not started") : sched);
+        lines << QStringLiteral("Frame compute: %1 ms wall, %2 ms CPU (last frame)")
+                 .arg(mt->tickComputeMs(), 0, 'f', 2).arg(mt->tickCpuMs(), 0, 'f', 2);
+        const MasterTimer::FrameTiming ft = mt->frameTiming();
+        lines << QStringLiteral("Frames: %1, late %2, dropped %3").arg(ft.frames).arg(ft.late).arg(ft.dropped);
+        lines << QStringLiteral("Running functions: %1").arg(mt->runningFunctions());
+    }
+    lines << QStringLiteral("Universe threads: %1").arg(universeThreadsText(universeThreads()));
+    InputOutputMap *iom = doc != nullptr ? doc->inputOutputMap() : nullptr;
+    if (iom != nullptr)
+    {
+        const QList<Universe *> unis = iom->universes();
+        lines << QStringLiteral("Universes: %1").arg(unis.count());
+        for (Universe *u : unis)
+        {
+            if (u == nullptr)
+                continue;
+            QStringList outs;
+            for (int i = 0; i < u->outputPatchesCount(); ++i)
+                if (OutputPatch *op = u->outputPatch(i))
+                    outs << QStringLiteral("%1: %2").arg(op->pluginName(), op->outputName());
+            lines << QStringLiteral("  U%1 %2: %3").arg(u->id() + 1).arg(u->name(),
+                         outs.isEmpty() ? QStringLiteral("no output") : outs.join(QStringLiteral(", ")));
+        }
+    }
+    return lines.join(QLatin1Char('\n')) + QLatin1Char('\n');
 }

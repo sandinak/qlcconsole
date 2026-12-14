@@ -44,7 +44,9 @@ Every lesson file opens at the level its lesson needs, saved in the show
 (`Level` on `<Workspace>`; nothing is written at Standard). **Student**
 covers Levels 0 to 2 and lessons 3.8 and 3.9: the Show Tree, the Library,
 Run, the Lighting Studio for looking and selecting, the Virtual Console for
-pressing, and Venue Focus. **Standard** is the whole app as the shipped
+pressing (Make VC Page builds its page), a group's Group master tick, and
+Venue Focus; Connections, surface Set Up… and the Virtual Console's own
+editing are read only. **Standard** is the whole app as the shipped
 view has it, and is what 3.5 (show control, timecode) and 3.6 (Focus This
 Cue, the Venues) start at, because those lessons edit what Student only
 reads.

@@ -49,6 +49,7 @@
 #include "monitor/monitor.h"
 #include "fixture.h"
 #include "doc.h"
+#include "showlevel.h"
 
 /* A one-click finding Fix All Safe (or a Fix over several rows) may do: never
    a hazard or safety one -- those are fixed one finding at a time. */
@@ -186,6 +187,8 @@ ShowReviewPanel::ShowReviewPanel(Doc *doc, QWidget *parent)
             connect(m_doc->deskRecord(), &DeskRecord::changed, this, &ShowReviewPanel::rebuild);
     }
     connect(ShowStatus::instance(), &ShowStatus::changed, this, &ShowReviewPanel::rebuild);
+    // A fix button says the level its place needs: read again on a switch.
+    connect(ShowLevel::instance(), &ShowLevel::changed, this, &ShowReviewPanel::rebuild);
 
     rebuild();
     resize(760, 480);
@@ -478,16 +481,29 @@ void ShowReviewPanel::rebuild()
         m_tree->setItemWidget(item, 2, b);
         return b;
     };
+    /* A fix whose place the level hides says the level on its face and in
+       its tooltip; a click raises the notice with the switch (runJump()). */
+    auto atLevel = [](QPushButton *b, const QString &levelKey) {
+        if (levelKey.isEmpty() || ShowLevel::shown(levelKey))
+            return;
+        b->setText(tr("%1 · %2").arg(b->text(), ShowLevel::name(ShowLevel::levelOf(levelKey))));
+        b->setToolTip(ShowLevel::whyHidden(levelKey));
+        b->setProperty("levelKey", levelKey);
+    };
     for (const QPair<QTreeWidgetItem *, int> &ri : rowItems)
     {
         const ReviewFinding &f = m_findings.at(ri.second);
         const bool one = f.fixKind == ReviewFinding::OneClick;
-        m_rowButtons.insert(f.key(), rowButton(ri.first, one ? tr("Fix") : tr("Go There"),
+        QPushButton *b = rowButton(ri.first, one ? tr("Fix") : tr("Go There"),
             one ? tr("Fix it now: one undo step, and this line says what it did")
-                : tr("Open the place to fix it, with the item selected")));
+                : tr("Open the place to fix it, with the item selected"));
+        if (!one)
+            atLevel(b, levelKeyOfJump(f.jump));
+        m_rowButtons.insert(f.key(), b);
     }
     for (const QPair<QTreeWidgetItem *, QString> &fb : footerButtons)
-        rowButton(fb.first, tr("Fix"), ShowStatus::instance()->actionLabel(fb.second));
+        atLevel(rowButton(fb.first, tr("Fix"), ShowStatus::instance()->actionLabel(fb.second)),
+                ShowStatus::instance()->actionLevel(fb.second));
 
     QTreeWidgetItemIterator it(m_tree);
     while (*it)
@@ -990,9 +1006,28 @@ void ShowReviewPanel::fixOrSay()
                            : QStringLiteral("⚠ ") + m_gone + QLatin1Char(' ') + tr("Re-check to clear it."));
 }
 
+QString ShowReviewPanel::levelKeyOfJump(const QString &jump)
+{
+    if (jump.startsWith(QStringLiteral("status:")))
+        return ShowStatus::instance()->actionLevel(jump.mid(7));
+    if (jump == QLatin1String("hazardkeys"))
+        return QStringLiteral("surfaces.setup");
+    if (jump == QLatin1String("gobowheels"))
+        return QStringLiteral("fixtures.rules");
+    return QString();
+}
+
 bool ShowReviewPanel::runJump(QWidget *parent, const QString &jumpTo, const QVariantList &data)
 {
     QString jump = jumpTo;
+    /* A fix whose place the level hides says so, with the switch: it is
+       not a way round the level, and not a click that does nothing. */
+    const QString levelKey = levelKeyOfJump(jump);
+    if (!levelKey.isEmpty() && !ShowLevel::shown(levelKey))
+    {
+        ShowLevel::instance()->offer(levelKey);
+        return true;
+    }
     // FIX-23's Confirm mark: as a place, the fixture.
     if (jump == QLatin1String("hazardtype"))
         jump = QStringLiteral("fixtures");

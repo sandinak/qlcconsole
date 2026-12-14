@@ -25,15 +25,35 @@ Still to do:
   for L3: the Show Tree's layer-page raw channel values, the production
   switcher, the head-layout grid editor's own Grey, Output rules in the
   shared rig menu, a click on a greyed control opening the notice.
-- **L3, the rest**: Connections and the hub, the VC, Simple Desk, the
-  Settings pages (Settings ▸ Advanced ▸ Scripts moves up with the script
-  editor), Show Review's fix buttons.
-- **Advanced's expert settings (Q343)**: the registry has their switch
-  points (`settings.engine.framerate`, `settings.engine.threads`,
-  `settings.engine.priority`, `values.rawbesidenames`, `help.diagnostics`),
-  marked follow-up; build the settings themselves: the engine frame rate,
-  real-time universe threads, output thread priority, DMX values beside
-  palette names, and the diagnostics in Help ▸ Troubleshooting.
+- ~~**L3, the rest**~~ built on claude/project-thread-7giuaa (for the
+  `next` line, 0.7): Connections read-only at Student (pane, undo, Test,
+  Universes page under a banner, no rename in place, read-only right-click),
+  show control & sync and web access, the hub's Set Up…, the VC's design
+  actions and Settings, group making and the head-layout grid, Output
+  Rules… in the shared rig menu, Settings ▸ Advanced / Performance / AI
+  Assist as greyed pages with a Switch banner (`ShowLevel::bindPage()`),
+  Scripts and Effects up to Advanced, the footer's and Show Review's fixes
+  to a hidden place (`ShowStatus::setActionLevel()`), and a click on a
+  greyed menu item or toolbar button opening the notice. Decided while
+  building (WORKSPACE_LEVELS.md §6, "L3 as built"): Assign to Control…
+  stays at Student (lesson 2.6 uses it), the production switcher stays
+  (+ Production is Student's), the layer page has no typed raw value left
+  to grey, Simple Desk was the L1 tab row. Open: the pad test is in
+  Control ▸ Control Surfaces…, folded at Student since L1, so a student
+  cannot test a pad (the table wanted it shown).
+- ~~**L4, help and shots**~~ built 2026-12-14 on the L3 branch:
+  teaching.md's per-level table, COURSE_PLAN and shows/README notes, the
+  teacher-guide template's level check, `Levels_Test::levelShots` adds
+  Connections, the Virtual Console and Settings ▸ Advanced / Performance
+  at each level. Found and fixed: L3 had greyed a group's Group master,
+  which lesson 3.8 ticks at Student.
+- ~~**Advanced's expert settings (Q343)**~~ built 2026-12-14 on the L3
+  branch (for `next`): Settings ▸ Advanced ▸ **Engine** (frame rate
+  25/40/50/100, output thread priority Real-time/Normal, Copy Engine
+  Diagnostics) at Advanced, from the next start; raw values beside palette
+  names in the Show Tree's layer rows at Advanced. Universe threads stay on
+  Settings ▸ Performance at Standard (already there); diagnostics went in
+  the Engine box, not Help ▸ Troubleshooting (menu count stays flat).
 - CS10 (retiring New Programmer Frame from Input Profile…) is done with the
   L1 cleanups: the counted-item-by-item total now holds.
 

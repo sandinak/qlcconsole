@@ -244,14 +244,18 @@ void MasterTimerPrivate::timerTick()
 
 void MasterTimerPrivate::run()
 {
-    HANDLE mmcss = setTimerThreadRealtime();
+    const bool wanted = MasterTimer::realtimeWanted();
+    HANDLE mmcss = wanted ? setTimerThreadRealtime() : NULL;
     {
         /* For the system check (MasterTimer::timerSchedulingText()); once per
            start, not per tick */
         const QString wake = (m_systemTimerResolution == 0)
                 ? QStringLiteral("high-resolution timer")
                 : QStringLiteral("%1 ms system timer").arg(m_systemTimerResolution);
-        if (mmcss != NULL)
+        if (!wanted)
+            m_masterTimer->setTimerScheduling(MasterTimer::SchedulingOff,
+                QStringLiteral("normal priority (real-time turned off in Settings), %1").arg(wake));
+        else if (mmcss != NULL)
             m_masterTimer->setTimerScheduling(MasterTimer::SchedulingRealtime,
                 QStringLiteral("MMCSS Pro Audio, %1").arg(wake));
         else
