@@ -390,7 +390,11 @@ to a class carries its level to every student's computer.
 - **Advanced** — Standard, and the expert tools: the Look Editor's
   **Script ▾** (writing your own effect scripts) is here, and so are
   Settings ▸ Advanced's **Scripts** and **Effects** boxes (greyed at
-  Standard, with the level in their tooltip). The footer says nothing at Standard or Advanced:
+  Standard, with the level in their tooltip), with its **Engine** box
+  (frame rate, output thread priority, Copy Engine Diagnostics:
+  [system-tuning.md](system-tuning.md#the-engine-settings-advanced-advanced-level)).
+  The Show Tree's layer rows show the raw value beside a palette's name
+  (*Warm Red [#FF2000]*, *Half [DMX 128]*). The footer says nothing at Standard or Advanced:
   View ▸ Workspace has the ticked level.
 
 Nothing is ever a dead end. A greyed item, in a menu, on a toolbar or on

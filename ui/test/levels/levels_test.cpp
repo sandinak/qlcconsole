@@ -57,6 +57,10 @@
 #include <QTreeWidget>
 #include <QSplitter>
 #include "shutterautoopen.h"
+#include "mastertimer.h"
+#include "systemtuning.h"
+#include "qlcpalette.h"
+#include <QSettings>
 #include <QVBoxLayout>
 #include <QFileInfo>
 #include <QGroupBox>
@@ -1059,7 +1063,9 @@ void Levels_Test::theRegistryIsWhole()
     // settings (Q343).
     for (const LevelRegistry::Row &r : LevelRegistry::rows())
         if (r.level == ShowLevel::Advanced && !r.followUp)
-            QVERIFY2(r.key == QLatin1String("effects.script") || r.key == QLatin1String("settings.scripts"),
+            QVERIFY2(QStringList({ QStringLiteral("effects.script"), QStringLiteral("settings.scripts"),
+                                   QStringLiteral("settings.engine"), QStringLiteral("values.rawbesidenames") })
+                         .contains(r.key),
                      qPrintable(r.key));
 }
 
@@ -1459,6 +1465,12 @@ void Levels_Test::advancedAddsOnlyInsideSettingsAndHelp()
         // The script editor moved up (Q343), the follow-ups are switch points.
         if (r.followUp || r.key == QLatin1String("effects.script"))
             continue;
+        // Raw values are a line beside a name (§2.1), not a control: nothing binds it.
+        if (r.key == QLatin1String("values.rawbesidenames"))
+        {
+            QVERIFY(!ShowLevel::instance()->boundKeys().contains(r.key));
+            continue;
+        }
         QStringList where;
         for (auto s = sources.constBegin(); s != sources.constEnd(); ++s)
             if (s.value().contains(QStringLiteral("\"%1\"").arg(r.key)))
@@ -1474,6 +1486,93 @@ void Levels_Test::advancedAddsOnlyInsideSettingsAndHelp()
     QVERIFY(m_app->requestLevel(ShowLevel::Advanced));
     QCOMPARE(menuCount(m_app), standardMenus);
     QCOMPARE(barTabs(m_app), standardTabs);
+    m_app->doc()->resetModified();
+}
+
+void Levels_Test::theEngineSettingsAreAdvancedAndApplyFromTheNextStart()
+{
+    // Only whole-ms frames: 60 Hz would be 16 ms and every fade 4% slow.
+    QCOMPARE(MasterTimer::snapFrameRate(0), 50u);
+    QCOMPARE(MasterTimer::snapFrameRate(50), 50u);
+    QCOMPARE(MasterTimer::snapFrameRate(60), 50u);
+    QCOMPARE(MasterTimer::snapFrameRate(44), 40u);
+    QCOMPARE(MasterTimer::snapFrameRate(30), 25u);
+    QCOMPARE(MasterTimer::snapFrameRate(1000), 250u);
+    for (uint hz : MasterTimer::frameRates())
+        QCOMPARE(1000 % hz, 0u);
+    for (uint hz : MasterTimer::offeredFrameRates())
+        QVERIFY(MasterTimer::frameRates().contains(hz));
+    QSettings().setValue(QStringLiteral("mastertimer/frequency"), 60);
+    QCOMPARE(MasterTimer::savedFrameRate(), 50u);
+    QSettings().remove(QStringLiteral("mastertimer/frequency"));
+
+    QCOMPARE(MasterTimer::savedFrameRate(), 50u);
+    QVERIFY(MasterTimer::realtimeWanted());
+    {
+        // Standard: the box is greyed, says Advanced, and OK writes nothing.
+        AppSettings dlg(m_app, m_app);
+        QWidget *engine = dlg.m_advancedPage->findChild<QWidget *>(QStringLiteral("settingsEngine"));
+        QVERIFY(engine != nullptr);
+        QVERIFY(!engine->isEnabled());
+        QVERIFY(engine->toolTip().contains(QStringLiteral("Advanced level")));
+        dlg.m_frameRateCombo->setCurrentIndex(dlg.m_frameRateCombo->findData(100u));
+        dlg.accept();
+        QCOMPARE(MasterTimer::savedFrameRate(), 50u);
+    }
+    QVERIFY(m_app->requestLevel(ShowLevel::Advanced));
+    {
+        AppSettings dlg(m_app, m_app);
+        QWidget *engine = dlg.m_advancedPage->findChild<QWidget *>(QStringLiteral("settingsEngine"));
+        QVERIFY(engine->isEnabled());
+        QCOMPARE(dlg.m_frameRateCombo->currentData().toUInt(), 50u);
+        dlg.m_frameRateCombo->setCurrentIndex(dlg.m_frameRateCombo->findData(100u));
+        dlg.m_timerPriorityCombo->setCurrentIndex(dlg.m_timerPriorityCombo->findData(false));
+        dlg.accept();
+    }
+    QCOMPARE(MasterTimer::savedFrameRate(), 100u);
+    QVERIFY(!MasterTimer::realtimeWanted());
+    // From the next start: the running engine keeps its frame.
+    QCOMPARE(MasterTimer::frequency(), 50u);
+    const QString diag = SystemTuning::engineDiagnostics(m_app->doc());
+    QVERIFY2(diag.contains(QStringLiteral("Frame rate: 50 Hz")), qPrintable(diag));
+    QVERIFY2(diag.contains(QStringLiteral("100 Hz from the next start")), qPrintable(diag));
+    QVERIFY2(diag.contains(QStringLiteral("Real-time timer thread: turned off")), qPrintable(diag));
+    QVERIFY2(diag.contains(QStringLiteral("Universes: %1").arg(m_app->doc()->inputOutputMap()->universesCount())),
+             qPrintable(diag));
+
+    // Back to the defaults: nothing kept in the settings.
+    MasterTimer::setSavedFrameRate(50);
+    MasterTimer::setRealtimeWanted(true);
+    QVERIFY(!QSettings().contains(QStringLiteral("mastertimer/frequency")));
+    QVERIFY(!QSettings().contains(QStringLiteral("mastertimer/realtime")));
+    m_app->doc()->resetModified();
+}
+
+void Levels_Test::rawValuesShowBesideNamesAtAdvanced()
+{
+    QLCPalette *dim = new QLCPalette(QLCPalette::Dimmer);
+    dim->setName(QStringLiteral("Half"));
+    dim->setValue(128);
+    QVERIFY(m_app->doc()->addPalette(dim));
+    QLCPalette *col = new QLCPalette(QLCPalette::Color);
+    col->setName(QStringLiteral("Amber"));
+    col->setValue(QLCPalette::colorToString(QColor(255, 136, 0), QColor(Qt::black)));
+    QVERIFY(m_app->doc()->addPalette(col));
+    QCOMPARE(ShowTreeView::rawPaletteText(dim), QStringLiteral("DMX 128"));
+    QCOMPARE(ShowTreeView::rawPaletteText(col), QStringLiteral("#FF8800"));
+
+    ShowTreeView *view = ShowTreeView::instance();
+    QVERIFY(view != nullptr);
+    ShowTree::Look look;
+    look.key = QStringLiteral("Dimmer");
+    look.palettes = { dim->id() };
+    QVERIFY(view->rawLookText(look).isEmpty());             // Standard: names only
+    QVERIFY(m_app->requestLevel(ShowLevel::Advanced));
+    QCOMPARE(view->rawLookText(look), QStringLiteral("DMX 128"));
+    look.palettes = { dim->id(), col->id() };
+    QCOMPARE(view->rawLookText(look), QStringLiteral("DMX 128 + #FF8800"));
+    look.none = true;
+    QVERIFY(view->rawLookText(look).isEmpty());
     m_app->doc()->resetModified();
 }
 

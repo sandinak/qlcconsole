@@ -33,6 +33,9 @@
 #include <QLineEdit>
 
 #include <QFormLayout>
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QTimer>
 #include <QTabWidget>
 
 #include "showfeatures.h"
@@ -54,6 +57,8 @@
 #include "speedmastersfooter.h"
 #include "legacysettings.h"
 #include "systemtuningpage.h"
+#include "systemtuning.h"
+#include "mastertimer.h"
 #include "apputil.h"
 #include "transportclick.h"
 #include "showlevel.h"
@@ -538,6 +543,57 @@ AppSettings::AppSettings(App *app, QWidget *parent)
     fxLayout->addStretch();
     advLayout->addWidget(fxGroup);
 
+    // --- Advanced: Engine (this computer; the Advanced level, Q343) ---
+    // The engine's timing: what the frame rate and the timer thread are
+    // here, and the diagnostics to paste in a report. Both settings apply
+    // from the app's next start: the engine's frame never changes mid-run.
+    {
+        QGroupBox *engineGroup = new QGroupBox(tr("Engine (this computer)"), advancedPage);
+        engineGroup->setObjectName(QStringLiteral("settingsEngine"));
+        engineGroup->setProperty("helpTopic", QStringLiteral("system-tuning.md#the-engine-settings-advanced-advanced-level"));
+        QFormLayout *form = new QFormLayout(engineGroup);
+        m_frameRateCombo = new QComboBox(engineGroup);
+        m_frameRateCombo->setObjectName(QStringLiteral("settingsFrameRate"));
+        const uint saved = MasterTimer::savedFrameRate();
+        for (uint hz : MasterTimer::offeredFrameRates())
+            m_frameRateCombo->addItem(hz == 50 ? tr("%1 frames a second (standard)").arg(hz)
+                                               : tr("%1 frames a second").arg(hz), hz);
+        if (m_frameRateCombo->findData(saved) < 0)      // set by hand, or the stress tool
+            m_frameRateCombo->addItem(tr("%1 frames a second").arg(saved), saved);
+        m_frameRateCombo->setCurrentIndex(m_frameRateCombo->findData(saved));
+        m_frameRateCombo->setToolTip(tr("How often the engine works out and sends every universe. More "
+                                        "frames make fast effects and fades smoother and cost more of "
+                                        "the computer in proportion (100 is twice 50's work); fewer "
+                                        "suit a slow computer or slow DMX interfaces. From the next start."));
+        form->addRow(tr("Frame rate"), m_frameRateCombo);
+        m_timerPriorityCombo = new QComboBox(engineGroup);
+        m_timerPriorityCombo->setObjectName(QStringLiteral("settingsTimerPriority"));
+        m_timerPriorityCombo->addItem(tr("Real-time (recommended)"), true);
+        m_timerPriorityCombo->addItem(tr("Normal"), false);
+        m_timerPriorityCombo->setCurrentIndex(MasterTimer::realtimeWanted() ? 0 : 1);
+        m_timerPriorityCombo->setToolTip(tr("Real-time: the thread that sends every frame runs ahead of "
+                                            "everything else, so frames leave on time on a busy computer. "
+                                            "Normal: it waits its turn like any program (for a computer "
+                                            "shared with audio software that needs it more). From the next start."));
+        form->addRow(tr("Output thread priority"), m_timerPriorityCombo);
+        QPushButton *diag = new QPushButton(tr("Copy Engine Diagnostics"), engineGroup);
+        diag->setObjectName(QStringLiteral("settingsCopyDiagnostics"));
+        diag->setToolTip(tr("Copies the engine's frame rate, its timer's scheduling, a frame's cost, late "
+                            "and dropped frames and each universe's outputs, to paste in a report."));
+        connect(diag, &QPushButton::clicked, this, [this, diag]() {
+            QGuiApplication::clipboard()->setText(SystemTuning::engineDiagnostics(m_app->doc()));
+            diag->setText(tr("Copied"));
+            QTimer::singleShot(1500, diag, [diag]() { diag->setText(tr("Copy Engine Diagnostics")); });
+        });
+        form->addRow(QString(), diag);
+        QLabel *engineInfo = new QLabel(tr("The frame rate and priority apply the next time the app starts."),
+                                        engineGroup);
+        engineInfo->setWordWrap(true);
+        engineInfo->setStyleSheet("color: gray; font-size: 10px;");
+        form->addRow(engineInfo);
+        advLayout->addWidget(engineGroup);
+    }
+
     // --- Show Tree ---
     // Record as new cue: what to record when the selected cue, the list's
     // running cue and everything lit differ. Ask, or one of them -- per mode.
@@ -721,6 +777,8 @@ AppSettings::AppSettings(App *app, QWidget *parent)
         level->bind(scripts, QStringLiteral("settings.scripts"));
     if (QWidget *fx = m_advancedPage->findChild<QWidget *>(QStringLiteral("settingsEffects")))
         level->bind(fx, QStringLiteral("settings.scripts"));
+    if (QWidget *engine = m_advancedPage->findChild<QWidget *>(QStringLiteral("settingsEngine")))
+        level->bind(engine, QStringLiteral("settings.engine"));
 }
 
 AppSettings::~AppSettings()
@@ -832,6 +890,18 @@ void AppSettings::accept()
     if (m_onAtOpenCombo != nullptr)
         m_app->doc()->outputRuleKeeper()->setOnAtOpenWhen(
             OutputRuleKeeper::OnAtOpenWhen(m_onAtOpenCombo->currentData().toInt()));
+
+    // The engine (this computer's; from the next start). Only when it is
+    // shown: a greyed box is read, never written.
+    if (m_frameRateCombo != nullptr && ShowLevel::shown(QStringLiteral("settings.engine")))
+    {
+        const uint hz = m_frameRateCombo->currentData().toUInt();
+        if (hz != MasterTimer::savedFrameRate())
+            MasterTimer::setSavedFrameRate(hz);
+        const bool rt = m_timerPriorityCombo->currentData().toBool();
+        if (rt != MasterTimer::realtimeWanted())
+            MasterTimer::setRealtimeWanted(rt);
+    }
 
     // Scripts: running programs (this computer's)
     if (m_allowProgramsCheck->isChecked() != Script::programsAllowed())

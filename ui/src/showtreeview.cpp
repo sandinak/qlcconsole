@@ -3588,6 +3588,11 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     {
         ShowLevel *lv = ShowLevel::instance();
         connect(lv, &ShowLevel::changed, this, &ShowTreeView::updateBridgeBanner);
+        // Advanced shows raw values beside palette names: read the page again.
+        connect(lv, &ShowLevel::changed, this, [this]() {
+            if (!m_reloading)
+                updateInspector();
+        });
         lv->bind(findChild<QWidget *>(QStringLiteral("stOpenWorkbench")), QStringLiteral("showtree.workbench"));
         for (QWidget *w : { static_cast<QWidget *>(m_listMib), static_cast<QWidget *>(m_cueNoMib),
                             static_cast<QWidget *>(m_moveInBlack) })
@@ -5244,6 +5249,53 @@ QString ShowTreeView::lookText(const Look &look) const
     return text;
 }
 
+QString ShowTreeView::rawPaletteText(const QLCPalette *p)
+{
+    if (p == nullptr || p->values().isEmpty())
+        return QString();
+    switch (p->type())
+    {
+        case QLCPalette::Dimmer:
+            return tr("DMX %1").arg(p->intValue1());
+        case QLCPalette::Color:
+        {
+            QString text = p->rgbValue().isValid() ? p->rgbValue().name(QColor::HexRgb).toUpper() : QString();
+            const QColor w = p->wauvValue();
+            if (w.isValid() && (w.red() || w.green() || w.blue()))
+                text += tr(" W%1 A%2 UV%3").arg(w.red()).arg(w.green()).arg(w.blue());
+            return text;
+        }
+        case QLCPalette::Pan:
+        case QLCPalette::Tilt:
+        case QLCPalette::Zoom:
+            return tr("%1°").arg(double(p->floatValue1()), 0, 'g', 4);
+        case QLCPalette::PanTilt:
+            return p->values().count() < 2 ? QString()
+                   : tr("pan %1°, tilt %2°").arg(p->values().at(0).toDouble(), 0, 'g', 4)
+                                            .arg(p->values().at(1).toDouble(), 0, 'g', 4);
+        default:
+            return QString();
+    }
+}
+
+QString ShowTreeView::rawLookText(const Look &look) const
+{
+    // Advanced only, and not in Classic QLC+ (which acts as Advanced for
+    // its own tabs, not for this line).
+    if (!ShowLevel::shown(QStringLiteral("values.rawbesidenames")) || !ShowLevel::instance()->applies())
+        return QString();
+    if (look.none || !look.value.isEmpty())
+        return QString();       // a typed value is already its value
+    QStringList raw;
+    for (quint32 pid : look.palettes)
+    {
+        const QString r = rawPaletteText(m_doc->palette(pid));
+        if (!r.isEmpty())
+            raw << r;
+    }
+    return raw.join(QStringLiteral(" + "));
+}
+
 QString ShowTreeView::originText(const CueList &list, const ResolvedValue &value) const
 {
     const int from = list.indexOf(value.fromCue);
@@ -6742,6 +6794,13 @@ void ShowTreeView::showLayerPage(const CueList &list, int index, const Layer *ow
                                                         : tr("one effect with %1").arg(others.join(QStringLiteral(" + ")));
                 origin = origin.isEmpty() ? with : QStringLiteral("%1 · %2").arg(origin, with);
             }
+        }
+        // Advanced (Q343): the raw value beside the palette's name.
+        if (!addEffect && rl->values.contains(key) && !rl->values.value(key).look.none)
+        {
+            const QString raw = rawLookText(rl->values.value(key).look);
+            if (!raw.isEmpty())
+                text = tr("%1 [%2]").arg(text, raw);
         }
         value->setText(origin.isEmpty() ? text : QStringLiteral("%1 — %2").arg(text, origin));
         value->setWordWrap(true);
@@ -10487,6 +10546,13 @@ void ShowTreeView::showMultiLayerPage(const QList<QPair<quint32, quint32>> &laye
             QFont f = value->font();
             f.setItalic(true);
             value->setFont(f);
+        }
+        // Advanced (Q343): the raw value beside the palette's name.
+        if (have > 0 && same && have == rls.count())
+        {
+            const QString raw = rawLookText(first);
+            if (!raw.isEmpty())
+                text = tr("%1 [%2]").arg(text, raw);
         }
         value->setText(origin.isEmpty() ? text : QStringLiteral("%1 — %2").arg(text, origin));
         value->setWordWrap(true);

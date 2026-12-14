@@ -43,12 +43,13 @@ Still to do:
   cannot test a pad (the table wanted it shown).
 - **L4, help and shots**: teaching.md, help.qrc topics, a course note for
   the teacher guide, per-level shots for the ux-reviewer.
-- **Advanced's expert settings (Q343)**: the registry has their switch
-  points (`settings.engine.framerate`, `settings.engine.threads`,
-  `settings.engine.priority`, `values.rawbesidenames`, `help.diagnostics`),
-  marked follow-up; build the settings themselves: the engine frame rate,
-  real-time universe threads, output thread priority, DMX values beside
-  palette names, and the diagnostics in Help ▸ Troubleshooting.
+- ~~**Advanced's expert settings (Q343)**~~ built 2026-12-14 on the L3
+  branch (for `next`): Settings ▸ Advanced ▸ **Engine** (frame rate
+  25/40/50/100, output thread priority Real-time/Normal, Copy Engine
+  Diagnostics) at Advanced, from the next start; raw values beside palette
+  names in the Show Tree's layer rows at Advanced. Universe threads stay on
+  Settings ▸ Performance at Standard (already there); diagnostics went in
+  the Engine box, not Help ▸ Troubleshooting (menu count stays flat).
 - CS10 (retiring New Programmer Frame from Input Profile…) is done with the
   L1 cleanups: the counted-item-by-item total now holds.
 

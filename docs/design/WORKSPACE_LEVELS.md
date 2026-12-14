@@ -503,6 +503,27 @@ from §2's tables, and why:
 - **Open**: the pad test lives in Control ▸ Control Surfaces…, folded at
   Student since L1, so a student cannot test a pad yet.
 
+### Advanced's expert settings as built (2026-12-14, Q343)
+
+- **Settings ▸ Advanced ▸ Engine** (`settings.engine`, Advanced, Grey):
+  frame rate (25 / 40 / 50 / 100 Hz, saved per computer as
+  `mastertimer/frequency`, no key at 50), output thread priority
+  (Real-time / Normal, `mastertimer/realtime`, no key when Real-time) and
+  **Copy Engine Diagnostics**. Both apply from the next start: the
+  MasterTimer reads them once, so the frame never changes mid-show.
+  Normal shows as the System Tuning check's *SchedulingOff* status, with
+  the way back.
+- **Only whole-millisecond frames run.** Every fade adds `tick()` in whole
+  ms, so a hand-set 60 Hz ran 16 ms frames and fades 4% slow; a saved
+  rate now snaps to the nearest of 10…250 that divides 1000.
+- **Universe threads** stay on Settings ▸ Performance at Standard: they
+  were already there and a Standard user tunes them; not moved.
+- **Diagnostics** went in the Engine box, not Help ▸ Troubleshooting, so
+  the menu count stays flat.
+- **Raw values beside names** (`values.rawbesidenames`): the Show Tree's
+  layer rows add *[DMX n]*, *[#RRGGBB W A UV]* or *[n°]* after a palette's
+  name at Advanced; a typed value already shows its own number.
+
 **Gate tests, per level (Student, Standard, Advanced) × (qlcconsole,
 Everything):**
 

@@ -112,18 +112,11 @@ const QList<LevelRegistry::Row> &LevelRegistry::rows()
         // ...and with it, Settings ▸ Advanced's Scripts and Effects boxes (Q343).
         makeRow("settings.scripts",     L::Advanced, L::Grey, tr("The script settings: which editor opens an effect script, "
                                                                  "and letting a show's scripts run programs")),
-        /* Advanced's new expert settings (Q343): the switch points only, the
-           settings themselves are follow-ups (docs/project/TODO.md). */
-        makeRow("settings.engine.framerate", L::Advanced, L::Grey, tr("The engine's frame rate"),
-                QString(), true),
-        makeRow("settings.engine.threads",   L::Advanced, L::Grey, tr("Real-time universe threads"),
-                QString(), true),
-        makeRow("settings.engine.priority",  L::Advanced, L::Grey, tr("Output thread priority"),
-                QString(), true),
-        makeRow("values.rawbesidenames",     L::Advanced, L::Grey, tr("DMX values beside palette names"),
-                QString(), true),
-        makeRow("help.diagnostics",          L::Advanced, L::Fold, tr("The engine's diagnostics"),
-                QString(), true),
+        /* Advanced's expert settings (Q343). The universe threads were
+           already on Settings ▸ Performance, at Standard: not moved up. */
+        makeRow("settings.engine",      L::Advanced, L::Grey, tr("The engine's timing: its frame rate, output thread "
+                                                                 "priority and diagnostics")),
+        makeRow("values.rawbesidenames", L::Advanced, L::Grey, tr("Raw values beside palette names")),
     };
     return table;
 }

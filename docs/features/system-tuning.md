@@ -40,6 +40,29 @@ An item marked **●** is important: the footer says so during Operate.
 The app never changes a system setting that needs an administrator, and
 never asks for a password. Those are yours to do, with the command shown.
 
+## The engine (Settings ▸ Advanced, Advanced level)
+
+At the **Advanced** level, **Settings ▸ Advanced ▸ Engine** sets two
+things for this computer, and both take effect the next time the app
+starts (the engine never changes its frame mid-show):
+
+- **Frame rate**: how often the engine works out and sends every
+  universe: **25**, **40**, **50** (the standard) or **100** frames a
+  second. More frames make fast effects and fades smoother and cost more
+  of the computer in proportion (100 is twice the work of 50); fewer suit a
+  slow computer or slow DMX interfaces. Only rates whose frame is a whole
+  number of milliseconds run: a rate set by hand that isn't one (60, say,
+  which made every fade 4% slow) runs at the nearest one that is.
+- **Output thread priority**: **Real-time** (recommended), so frames leave
+  on time on a busy computer, or **Normal**, for a computer shared with
+  audio software that needs real-time more. Turned to Normal, the
+  **Real-time DMX timer** check above says so, with the way back.
+
+**Copy Engine Diagnostics** puts the engine's frame rate, its timer's
+scheduling, a frame's cost, late and dropped frames and each universe's
+outputs on the clipboard, to paste in a report. At Standard the box shows,
+greyed, with the level in its tooltip.
+
 ## On every computer
 
 These look at what this computer is doing now. During Operate the app looks
