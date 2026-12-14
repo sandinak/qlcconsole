@@ -621,14 +621,14 @@ struct PlatformGuard
 
 void PadRunRules_Test::windowsRefusesTheArmChordAndSaysSo()
 {
-    const PlatformGuard guard(PadRun::PlatformWindows);
+    const PlatformGuard guard(PadRun::PlatformRefused);
     PadRun *run = m_doc->programmer()->padRun();
     run->setEnabled(true);
     run->setArmChordMs(15);
     hold(kLB, true);
     hold(kRB, true);
     QTRY_VERIFY2(run->notice() == PadRun::notSupportedText(), qPrintable(run->notice()));
-    QVERIFY(run->chipNotice().contains("macOS/Linux for now"));
+    QVERIFY(run->chipNotice().contains("turned off on this computer"));
     QVERIFY(!run->isArmed());
     hold(kRB, false);
     hold(kLB, false);
@@ -644,7 +644,7 @@ void PadRunRules_Test::windowsRefusesTheArmChordAndSaysSo()
 
 void PadRunRules_Test::windowsStillStopsFromThePad()
 {
-    const PlatformGuard guard(PadRun::PlatformWindows);
+    const PlatformGuard guard(PadRun::PlatformRefused);
     PadRun *run = m_doc->programmer()->padRun();
     run->setEnabled(true);
     const int before = stops();
@@ -664,7 +664,7 @@ void PadRunRules_Test::aToolsRolePadStillStops()
 {
     // The default Tools role: the pad is not enabled for Run, and it still
     // carries the emergency stop, on every platform.
-    for (PadRun::Platform platform : { PadRun::PlatformWindows, PadRun::PlatformOther })
+    for (PadRun::Platform platform : { PadRun::PlatformRefused, PadRun::PlatformOther })
     {
         const PlatformGuard guard(platform);
         PadRun *run = m_doc->programmer()->padRun();
@@ -684,7 +684,7 @@ void PadRunRules_Test::aToolsRolePadStillStops()
 
 void PadRunRules_Test::windowsRefusesMscCuesButNotItsStop()
 {
-    const PlatformGuard guard(PadRun::PlatformWindows);
+    const PlatformGuard guard(PadRun::PlatformRefused);
     ShowControl *sc = m_doc->showControl();
     sc->setMscEnabled(true);
     sc->setMscDeviceId(1);
@@ -715,7 +715,7 @@ void PadRunRules_Test::windowsAFocusPadStartsNoVenueFocus()
     // A pad with the Focus job and no Run cues: LT + Menu is its start.
     jobs->setJob(jobs->identityOfUniverse(0), ControllerJobs::RunCues, false);
     run->setEnabled(true);
-    const PlatformGuard guard(PadRun::PlatformWindows);
+    const PlatformGuard guard(PadRun::PlatformRefused);
     ltMenu(0);
     QVERIFY2(fcc->state() == FocusCallCue::Armed && !run->isFocusing(),
              "LT + Menu started the venue focus from a pad on Windows");
@@ -728,7 +728,7 @@ void PadRunRules_Test::windowsMenuWalksNothingAndTheStopStillStops()
     ProgrammerController *pc = m_doc->programmer();
     PadRun *run = pc->padRun();
     run->setEnabled(true);
-    const PlatformGuard guard(PadRun::PlatformWindows);
+    const PlatformGuard guard(PadRun::PlatformRefused);
     for (Doc::Mode mode : { Doc::Design, Doc::Operate })
     {
         // Operate: the walk is Quiet Refine on the running cue.
@@ -756,16 +756,11 @@ void PadRunRules_Test::theRealPlatformArmsOrRefusesAndAlwaysStops()
     const PlatformGuard guard(PadRun::PlatformReal);   // ignores the test guard's "any"
     PadRun *run = m_doc->programmer()->padRun();
     run->setEnabled(true);
-#ifdef Q_OS_WIN
-    QVERIFY(!PadRun::padRunSupported());
-    QVERIFY(!run->setArmed(true));
-    QCOMPARE(run->notice(), PadRun::notSupportedText());
-#else
+    // Every platform arms since 0.7, Windows too (board Q257).
     QVERIFY(PadRun::padRunSupported());
     QVERIFY(run->setArmed(true));
     QVERIFY(run->isArmed());
     run->setArmed(false);
-#endif
     const int before = stops();
     hold(kLB, true);
     hold(kRB, true);

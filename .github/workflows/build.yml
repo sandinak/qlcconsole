@@ -718,6 +718,81 @@ jobs:
           path: rig-test-bundle
           if-no-files-found: warn
 
+  # Windows 11 (docs/dev/WINDOWS_CLASSROOM.md): the installer built above,
+  # installed and checked on GitHub's Windows 11 runner -- the release
+  # check's every step, and the MSI installed /qn and removed -- since no
+  # Windows 11 machine is in the matrix. The runner is Arm64: the x64 app
+  # runs under Windows 11's own x64 emulation, as on a Surface or a Snapdragon
+  # laptop a school may hand out. Informational until it has been green a
+  # while (WIN11_CHECK_BLOCKING = 'true' makes it fail the run).
+  win11-install-check:
+    needs: build-windows
+    # The installers are stored before build-windows runs its tests: a red
+    # test there still leaves them to check here.
+    if: ${{ !cancelled() }}
+    runs-on: windows-11-arm
+    name: Windows 11 install check
+    continue-on-error: ${{ vars.WIN11_CHECK_BLOCKING != 'true' }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: platforms/windows
+
+      - name: Fetch the installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: qlcconsole-*-win64*
+          path: installers
+          merge-multiple: true
+
+      - name: Windows version
+        run: |
+          Get-ComputerInfo -Property OsName, OsVersion, OsBuildNumber, OsArchitecture | Format-List
+          Get-ChildItem installers | Format-Table Name, Length
+
+      - name: Release check (installer) on Windows 11
+        run: |
+          $setup = Get-ChildItem installers -Filter '*-win64-setup.exe' | Select-Object -First 1
+          if (-not $setup) { Write-Error "no installer artifact"; exit 2 }
+          ./platforms/windows/release-check.ps1 $setup.FullName -WorkDir "${env:RUNNER_TEMP}\relcheck"
+          $rc = $LASTEXITCODE
+          New-Item -ItemType Directory -Force release-check-win11 | Out-Null
+          Copy-Item "${env:RUNNER_TEMP}\relcheck\out\*" release-check-win11 -Recurse -ErrorAction SilentlyContinue
+          exit $rc
+
+      - name: MSI install and remove on Windows 11
+        run: |
+          $msi = Get-ChildItem installers -Filter '*-win64.msi' | Select-Object -First 1
+          if (-not $msi) { Write-Error "no MSI artifact"; exit 2 }
+          $p = Start-Process msiexec.exe -ArgumentList @('/i', $msi.FullName, '/qn', '/l*v', 'msi-install.log') -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content msi-install.log -Tail 60; exit 1 }
+          $d = "${env:ProgramFiles}\qlcconsole"
+          if (-not (Test-Path "$d\qlcconsole.exe")) { Write-Error "MSI did not install qlcconsole.exe"; exit 1 }
+          # A GUI-subsystem program: PowerShell neither waits for it nor
+          # takes its output with &, so run it to the end, offscreen.
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          $v = Start-Process -FilePath "$d\qlcconsole.exe" -ArgumentList '--version' -Wait -PassThru -NoNewWindow `
+                 -RedirectStandardOutput version.txt -RedirectStandardError version-err.txt
+          $out = (Get-Content version.txt, version-err.txt -Raw -ErrorAction SilentlyContinue) -join ''
+          Write-Host $out
+          if (-not ($out -match 'qlcconsole')) { Write-Error "--version did not answer under x64 emulation (exit $($v.ExitCode))"; exit 1 }
+          $p = Start-Process msiexec.exe -ArgumentList @('/x', $msi.FullName, '/qn') -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit 1 }
+          if (Test-Path $d) { Write-Error "MSI uninstall left $d"; exit 1 }
+
+      - name: Store release check results (Windows 11)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-check-win11
+          path: release-check-win11
+          if-no-files-found: warn
+
   build-macos:
     runs-on: macos-15
     name: QLCplus macOS ${{matrix.task}}

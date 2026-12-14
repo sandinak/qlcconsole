@@ -616,6 +616,135 @@ void GamepadLayout_Test::linuxJoystickControls()
     QVERIFY(!linuxHatToDpad(0x00, 100, dpad));
 }
 
+void GamepadLayout_Test::windowsXInputState()
+{
+    PadState s;
+    centre(&s);
+
+    // Nothing pressed: nothing down, sticks centred, triggers released.
+    XInputGamepad pad;
+    readXInput(pad, &s);
+    for (int b = 0; b < ButtonCount; ++b)
+        QVERIFY(!s.buttons[b]);
+    QVERIFY(qAbs(int(s.axes[LeftX]) - 128) <= 1);
+    QVERIFY(qAbs(int(s.axes[LeftY]) - 128) <= 1);
+    QCOMPARE(int(s.axes[LeftTrigger]), 0);
+    QCOMPARE(int(s.axes[RightTrigger]), 0);
+
+    // Each XInput bit is one control of the layout, and no other.
+    const struct { quint16 bit; Button button; } bits[] = {
+        { XiA, A }, { XiB, B }, { XiX, X }, { XiY, Y },
+        { XiLeftShoulder, LB }, { XiRightShoulder, RB },
+        { XiBack, View }, { XiStart, Menu }, { XiLeftThumb, LS }, { XiRightThumb, RS },
+        { XiGuide, Guide },
+        { XiDpadUp, DpadUp }, { XiDpadDown, DpadDown }, { XiDpadLeft, DpadLeft }, { XiDpadRight, DpadRight } };
+    for (const auto &bit : bits)
+    {
+        pad.buttons = bit.bit;
+        readXInput(pad, &s);
+        for (int b = 0; b < ButtonCount; ++b)
+            QVERIFY2(s.buttons[b] == (b == bit.button),
+                     qPrintable(QString("bit %1: %2 is %3").arg(bit.bit, 0, 16)
+                                .arg(buttonName(b)).arg(s.buttons[b] ? "down" : "up")));
+    }
+
+    // The emergency stop: LB + RB and BOTH triggers, each full on its own axis.
+    pad.buttons = XiLeftShoulder | XiRightShoulder;
+    pad.leftTrigger = 255;
+    pad.rightTrigger = 255;
+    readXInput(pad, &s);
+    QVERIFY(s.buttons[LB] && s.buttons[RB]);
+    QCOMPARE(int(s.axes[LeftTrigger]), 255);
+    QCOMPARE(int(s.axes[RightTrigger]), 255);
+    QCOMPARE(axisRole(LeftTrigger), QStringLiteral("lt"));
+    QCOMPARE(axisRole(RightTrigger), QStringLiteral("rt"));
+
+    // Sticks: right is high, UP is low (as HID) though XInput has up positive.
+    pad = XInputGamepad();
+    pad.thumbLX = 32767;
+    pad.thumbLY = 32767;
+    pad.thumbRX = -32768;
+    pad.thumbRY = -32768;
+    pad.rightTrigger = 128;
+    readXInput(pad, &s);
+    QCOMPARE(int(s.axes[LeftX]), 255);
+    QCOMPARE(int(s.axes[LeftY]), 0);
+    QCOMPARE(int(s.axes[RightX]), 0);
+    QCOMPARE(int(s.axes[RightY]), 255);
+    QCOMPARE(int(s.axes[LeftTrigger]), 0);
+    QCOMPARE(int(s.axes[RightTrigger]), 128);
+
+    // Share has no XInput bit; the touchpad is untouched.
+    QVERIFY(!s.buttons[Share]);
+    QCOMPARE(int(s.touch[Touch1X]), 128);
+    readXInput(pad, nullptr);    // no state: nothing happens
+}
+
+void GamepadLayout_Test::windowsPlayStationJoystick()
+{
+    PadState s;
+    centre(&s);
+
+    // At rest: nothing down, sticks centred, triggers released, D-pad centred.
+    WinmmJoystick joy;
+    readWinmmPlayStation(joy, &s);
+    for (int b = 0; b < ButtonCount; ++b)
+        QVERIFY2(!s.buttons[b], qPrintable(buttonName(b)));
+    QVERIFY(qAbs(int(s.axes[LeftX]) - 128) <= 1);
+    QVERIFY(qAbs(int(s.axes[RightY]) - 128) <= 1);
+    QCOMPARE(int(s.axes[LeftTrigger]), 0);
+    QCOMPARE(int(s.axes[RightTrigger]), 0);
+
+    // Buttons 1-14 in the HID order; L2/R2's digital half (7, 8) is no button.
+    const int wants[14] = { X, A, B, Y, LB, RB, -1, -1, View, Menu, LS, RS, Guide, Share };
+    for (int i = 0; i < 14; ++i)
+    {
+        joy.buttons = 1u << i;
+        readWinmmPlayStation(joy, &s);
+        for (int b = 0; b < ButtonCount; ++b)
+            QVERIFY2(s.buttons[b] == (b == wants[i]),
+                     qPrintable(QString("button %1: %2 is %3").arg(i + 1)
+                                .arg(buttonName(b)).arg(s.buttons[b] ? "down" : "up")));
+        // ...and the profile's role for it is the same as mapElement's.
+        if (wants[i] >= 0)
+            QCOMPARE(mapElement(PlayStation, 0x09, quint32(i + 1)).index, wants[i]);
+    }
+
+    // The stop: L1 + R1 + L2 + R2, each trigger on its own axis.
+    joy.buttons = (1u << 4) | (1u << 5) | (1u << 6) | (1u << 7);
+    joy.u = 65535;
+    joy.v = 65535;
+    readWinmmPlayStation(joy, &s);
+    QVERIFY(s.buttons[LB] && s.buttons[RB]);
+    QCOMPARE(int(s.axes[LeftTrigger]), 255);
+    QCOMPARE(int(s.axes[RightTrigger]), 255);
+
+    // Sticks: X Y the left one, Z R the right one; up and left are 0.
+    joy = WinmmJoystick();
+    joy.x = 65535; joy.y = 0; joy.z = 0; joy.r = 65535;
+    readWinmmPlayStation(joy, &s);
+    QCOMPARE(int(s.axes[LeftX]), 255);
+    QCOMPARE(int(s.axes[LeftY]), 0);
+    QCOMPARE(int(s.axes[RightX]), 0);
+    QCOMPARE(int(s.axes[RightY]), 255);
+
+    // The POV hat: hundredths of a degree, eight ways, 0xFFFF centred.
+    const struct { quint32 pov; bool up, down, left, right; } hats[] = {
+        { 0, true, false, false, false }, { 4500, true, false, false, true },
+        { 9000, false, false, false, true }, { 13500, false, true, false, true },
+        { 18000, false, true, false, false }, { 22500, false, true, true, false },
+        { 27000, false, false, true, false }, { 31500, true, false, true, false },
+        { 35900, true, false, false, false }, { 0xFFFF, false, false, false, false } };
+    for (const auto &h : hats)
+    {
+        joy.pov = h.pov;
+        readWinmmPlayStation(joy, &s);
+        QVERIFY2(s.buttons[DpadUp] == h.up && s.buttons[DpadDown] == h.down
+                 && s.buttons[DpadLeft] == h.left && s.buttons[DpadRight] == h.right,
+                 qPrintable(QString("POV %1").arg(h.pov)));
+    }
+}
+
 void GamepadLayout_Test::standardRolesMatchTheLayout()
 {
     const QStringList roles = InputOutputMap::standardChannelRoles();

@@ -3607,7 +3607,7 @@ void ProgrammerController::slotControllerInputChanged(quint32 universe, quint32 
         m_panBound    = true;
         m_capturingPan = false;
         if (m_padRun != nullptr && !PadRun::padRunSupported() && isPadUniverse(universe))
-            m_padRun->tellRefused(PadRun::notSupportedText());   // bound, but a pad's stick does nothing on Windows
+            m_padRun->tellRefused(PadRun::notSupportedText());   // bound, but a pad's stick does nothing where it is turned off
         updateFollowspotJsBindings();
         emit axisBindingChanged();
         return;
@@ -3620,7 +3620,7 @@ void ProgrammerController::slotControllerInputChanged(quint32 universe, quint32 
         m_tiltBound    = true;
         m_capturingTilt = false;
         if (m_padRun != nullptr && !PadRun::padRunSupported() && isPadUniverse(universe))
-            m_padRun->tellRefused(PadRun::notSupportedText());   // bound, but a pad's stick does nothing on Windows
+            m_padRun->tellRefused(PadRun::notSupportedText());   // bound, but a pad's stick does nothing where it is turned off
         updateFollowspotJsBindings();
         emit axisBindingChanged();
         return;
@@ -3658,7 +3658,7 @@ void ProgrammerController::slotControllerInputChanged(quint32 universe, quint32 
             return;
     }
 
-    /* Windows (board Q257, its follow-up): a game controller does nothing
+    /* Where it is turned off (board Q257, its follow-up; Windows until 0.7): a game controller does nothing
        but the emergency stop -- no venue focus, no walk or Quiet Refine,
        no follow spot, no tool, no profile action. Its bumpers and
        triggers still go to the Run map, which refuses the arm and the hit

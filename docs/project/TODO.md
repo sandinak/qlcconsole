@@ -157,14 +157,15 @@ touchpad, light bar). Asked: a look per controller type.
 
 ROI: findability for students on the pad they hold; no engine change.
 
-## Pad Run, MSC and MTC in on Windows (board Q257, for 0.5.x)
+## Pad Run, MSC and MTC in on Windows (board Q257) -- built for 0.7, bench left
 
-Refused on Windows for 0.5.0 (`PadRun::padRunSupported()`): arming, MSC cue
-commands and MIDI timecode in; the pad's emergency stop and MSC ALL OFF / STOP
-still work. The fix is a 0.5.x item: the HID plugin's hotplug and the MIDI
-SysEx input path behave differently there. **Needs a Windows bench check** (the
-Win10 VM and a real pad) of hotplug, the stop, and an MSC GO from QLab, then
-lift the refusal and drop the "Windows: not yet" notes in docs/features/show-control.md.
+Built on `claude/project-thread-madrlk` for the `next` line: the Win32 MIDI
+input takes SysEx (MIM_LONGDATA buffers: MSC, MTC full frames), Xbox pads
+through XInput (triggers apart: the emergency stop could not be made with
+winmm), DualShock 4 / DualSense through winmm into the layout, a pad's
+arrival seen (WM_DEVICECHANGE), and `PadRun::padRunSupported()` true on
+Windows. **Left: the Windows bench** in docs/dev/WINDOWS_CLASSROOM.md (Win11,
+a real Xbox and PlayStation pad, QLab MSC GO and MTC) before it rides a beta.
 
 ---
 

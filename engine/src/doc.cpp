@@ -265,7 +265,7 @@ Doc::Doc(QObject* parent, int universes)
     // timecode source that the Show timeline can follow.
     connect(m_ioMap, &InputOutputMap::inputTimeCodeChanged, this,
             [this](quint32 universe, quint32 ms, uchar fps) {
-        // Windows (board Q257): MIDI timecode in is refused; Art-Net and LTC are not.
+        // Turned off (board Q257): MIDI timecode in is refused; Art-Net and LTC are not.
         if (!PadRun::padRunSupported())
         {
             const InputPatch *ip = m_ioMap->inputPatch(universe);
