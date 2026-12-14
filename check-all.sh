@@ -7,6 +7,7 @@
 #                             -Werror set, so a new unused variable fails here,
 #                             not in the full gate), testing just the test dirs
 #                             your change touches (since origin/main, or
+#                             origin/next for a branch on next, or
 #                             QUICK_BASE) -- not a gate, never push on it
 #   ./check-all.sh --strict   --quick plus the Release leg: the same touched
 #                             tests also at -O2 (use-after-free and undefined
@@ -435,7 +436,7 @@ fi
 # id used twice.
 PROC_OUT=""
 for t in "platforms/macos/gate-pool.sh --self-test" "platforms/macos/notarize-lib.sh --self-test" \
-         "tools/gitsync.sh --self-test" "python3 -I tools/merge-check.py --self-test" \
+         "tools/gitsync.sh --self-test" "tools/release-line.sh --self-test" "python3 -I tools/merge-check.py --self-test" \
          "python3 -I tools/test-map-ids.py --self-test" "python3 -I tools/test-map-ids.py check"; do
     if ! o=$(cd "$REPO" && $t 2>&1); then PROC_OUT="$PROC_OUT
 == $t
@@ -558,11 +559,13 @@ if [ "$QUICK" = 1 ] && [ -n "${QLC_TEST_ONLY:-}" ]; then
     QUICK_TESTS="$QLC_TEST_ONLY"            # the caller picked them
     say "quick: testing $QUICK_TESTS"
 elif [ "$QUICK" = 1 ]; then
-    # The test dirs a change since QUICK_BASE (default origin/main) touches:
+    # The test dirs a change since QUICK_BASE (default origin/main, or
+    # origin/next when the change is on the next line: tools/release-line.sh)
+    # touches:
     # a test's own files; a test that #includes a changed source's header; a
     # plugin's test for its sources; everything when the build or the test
     # runner changed. Committed, staged, unstaged and untracked all count.
-    BASE="${QUICK_BASE:-origin/main}"
+    BASE="${QUICK_BASE:-origin/$(cd "$REPO" && bash tools/release-line.sh HEAD 2>/dev/null || echo main)}"
     if [ -n "${QUICK_CHANGED_FILE:-}" ] && [ -f "$REPO/$QUICK_CHANGED_FILE" ]; then
         # A pool copy (no .git): the pool sent what changed since $BASE.
         CHANGED=$(sort -u "$REPO/$QUICK_CHANGED_FILE")

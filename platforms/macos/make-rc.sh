@@ -13,7 +13,8 @@
 # testing does). On 2026-11-13 the test RC waited on notarytool for an hour.
 #
 # Pre-flight: committed tree (as make dmg), the signing identity, and HEAD
-# holding all of origin/main as GitHub has it now (fetched): an RC was nearly
+# holding all of origin/main (or origin/next, for a HEAD on next) as GitHub
+# has it now (fetched): an RC was nearly
 # built from a main a push behind, because the clone's origin/main was stale.
 # ALLOW_DIRTY=1 / ALLOW_BEHIND=1 build anyway.
 set -euo pipefail
@@ -31,14 +32,17 @@ if ! git diff --quiet HEAD -- . ':(exclude)test-workspaces'; then
   else echo "ERROR: uncommitted changes to tracked files (commit, or ALLOW_DIRTY=1)"; exit 1; fi
 fi
 if "$REPO/tools/gitsync.sh" fetch; then
-  if ! git merge-base --is-ancestor origin/main HEAD; then
-    n=$(git rev-list --count HEAD..origin/main)
-    if [ "${ALLOW_BEHIND:-0}" = 1 ]; then echo "WARNING: HEAD lacks $n commit(s) of origin/main (ALLOW_BEHIND=1)"
-    else echo "ERROR: HEAD lacks $n commit(s) of origin/main -- merge it first (or ALLOW_BEHIND=1)"; exit 1; fi
+  # The line HEAD is on (main = production, next = the coming release;
+  # docs/dev/RELEASE.md "Release lines"): HEAD must hold all of that line.
+  LINE=$(bash "$REPO/tools/release-line.sh" HEAD)
+  if ! git merge-base --is-ancestor "origin/$LINE" HEAD; then
+    n=$(git rev-list --count "HEAD..origin/$LINE")
+    if [ "${ALLOW_BEHIND:-0}" = 1 ]; then echo "WARNING: HEAD lacks $n commit(s) of origin/$LINE (ALLOW_BEHIND=1)"
+    else echo "ERROR: HEAD lacks $n commit(s) of origin/$LINE -- merge it first (or ALLOW_BEHIND=1)"; exit 1; fi
   fi
-  echo "  HEAD holds origin/main ($(git rev-parse --short origin/main))"
+  echo "  HEAD holds origin/$LINE ($(git rev-parse --short "origin/$LINE"))"
 else
-  [ "${ALLOW_BEHIND:-0}" = 1 ] || { echo "ERROR: could not fetch origin to check HEAD against main (ALLOW_BEHIND=1 to build anyway)"; exit 1; }
+  [ "${ALLOW_BEHIND:-0}" = 1 ] || { echo "ERROR: could not fetch origin to check HEAD against its line (ALLOW_BEHIND=1 to build anyway)"; exit 1; }
 fi
 security find-identity -v -p codesigning | grep -qF "$SIGN_ID" ||
   { echo "ERROR: no '$SIGN_ID' signing identity in the keychain"; exit 1; }
