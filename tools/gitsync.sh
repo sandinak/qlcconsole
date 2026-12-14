@@ -88,13 +88,21 @@ do_status() {
     else echo "$REMOTE/main here is ${here:0:12}, $REMOTE has ${there:0:12}: run tools/gitsync.sh fetch"; return 1; fi
 }
 
-# The gate line for <sha>: from FILE, or the newest pool summary naming it.
+# The gate line for <sha>: from FILE, or the newest pool summary naming it
+# that is a full gate's (it has a linux= field). A --strict or --quick run of
+# the same SHA (no Linux leg) can finish after the full gate when the two run
+# side by side; it never hides the full gate's line. With no full gate's line,
+# the newest line naming the SHA (refused below for its missing Linux leg).
 gate_line() { # <sha> [file]
-    local s12=${1:0:12} f
+    local s12=${1:0:12} f l any=""
     if [ -n "${2:-}" ]; then head -n 1 "$2"; return; fi
     for f in $(ls -t build-gate-logs/pool-*.txt 2>/dev/null); do
-        head -n 1 "$f" | grep -q " rev=$s12\( \|$\)" && { head -n 1 "$f"; return; }
+        l=$(head -n 1 "$f")
+        printf '%s\n' "$l" | grep -q " rev=$s12\( \|$\)" || continue
+        case " $l " in *" linux="*) printf '%s\n' "$l"; return ;; esac
+        [ -n "$any" ] || any=$l
     done
+    [ -z "$any" ] || printf '%s\n' "$any"
 }
 
 # push-main / push-next: the same guards, to refs/heads/<line>.
@@ -179,6 +187,9 @@ selftest() {
         echo "gate=0 host=x qt=6 rev=${a:0:12}" > build-gate-logs/pool-2.txt
         out=$("$S" push-main "$a" 2>&1) && no "no Linux leg: refused" || ok "no Linux leg: refused"
         sleep 1; echo "gate=0 host=x qt=6 rev=${a:0:12} linux=0 linux_qt=6.8.2" > build-gate-logs/pool-3.txt
+        # A strict run of the same SHA that ends after the full gate: the full gate's line still counts.
+        sleep 1; echo "gate=0 host=y qt=6 rev=${a:0:12}" > build-gate-logs/pool-3s.txt
+        out=$("$S" push-main --dry-run "$a" 2>&1) && ok "a newer strict line does not hide the full gate's" || no "a newer strict line does not hide the full gate's: $out"
         out=$("$S" push-main --dry-run "$a" 2>&1) && printf '%s' "$out" | grep -q "dry run" \
             && [ "$(git ls-remote "$tmp/gh.git" refs/heads/main | cut -c1-40)" != "$a" ] && ok "--dry-run pushes nothing" || no "--dry-run pushes nothing: $out"
         # Someone else lands first: not a fast-forward any more.
