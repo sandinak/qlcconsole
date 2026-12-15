@@ -56,7 +56,7 @@ Targets are created on the Lighting Studio plot (Top, Front or Side):
    toolbar's **Add ▸ Add Target Position** works too.
 2. The **Edit Target** dialog opens: name, X/Y/Z, a **Subject** kind
    (None/Person/Drum Kit/Keyboard/Piano/Rack/Speaker/Structure/Area), a **Follows** picker
-   (a structure, for a Structure-kind target; or, for a plain target, a
+   (a riser, truss or tower, for a plain or a Structure-kind target; or a
    **Light** in the floor -- see [A target on a light](#a-target-on-a-light-a-focus-point)),
    a per-target aim-height override, size
    (for Area, Drum Kit and the band kinds), and color.

@@ -6834,6 +6834,21 @@ void MonitorGraphicsView::dropTargetItems()
     m_aimLines.clear();
 }
 
+bool MonitorGraphicsView::updateTargetsOnLight(quint32 fixtureId)
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    if (props == nullptr)
+        return false;
+    for (const StageTarget *t : props->stageTargets())
+        if (t != nullptr && t->isBound() && t->boundId() == fixtureId
+            && t->boundType() == QLatin1String("fixture"))
+        {
+            updateTargets();
+            return true;
+        }
+    return false;
+}
+
 void MonitorGraphicsView::updateTargets()
 {
     QScopedValueRollback<bool> rb(m_itemsRebuilding); m_itemsRebuilding = true;

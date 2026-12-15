@@ -8799,10 +8799,13 @@ void Monitor::slotEditTarget(quint32 tid)
             || t->kind() == StageTarget::Kind::Staff)
             t->setPersonHeight(float(personSpin->value() * fromDisp_t));
         const QString bound = boundCombo->currentData().toString();
-        /* A structure kind follows a structure; any target can stand on a
-           light (a focus point). */
+        /* A structure kind or a bare mark follows what Follows names (the
+           list is offered to both: picking a riser for a mark and seeing it
+           stay put was bench NF1); any target can stand on a light (a focus
+           point). */
         if (bound.isEmpty() == false
-            && (t->kind() == StageTarget::Kind::Structure || bound.startsWith(QLatin1String("fixture:"))))
+            && (t->kind() == StageTarget::Kind::Structure || t->kind() == StageTarget::Kind::None
+                || bound.startsWith(QLatin1String("fixture:"))))
         {
             const QStringList parts = bound.split(QLatin1Char(':'));
             if (parts.size() == 2)
@@ -12654,6 +12657,9 @@ void Monitor::slotFixtureMoved(quint32 fid, QPointF pos)
     // The position is only now what the tally should be counting -- the view
     // emitted this before the store had it.
     m_graphicsView->refreshOffGridTally();
+    /* A target on this light stands where the light now is (NF1): the
+       store has it only now, so the target is redrawn here. */
+    m_graphicsView->updateTargetsOnLight(fid);
     /* The person put it there: a clear moment to look at its pan turn. Not
        an undo putting it back, nor a truss carrying it. */
     if (!m_graphicsView->quietMoves())

@@ -537,6 +537,9 @@ public:
        deleting itself -- tearing down the item from inside its own context
        menu handler is not survivable. */
     Q_INVOKABLE void updateTargets();
+    /** A light moved: a target that follows it (Follows = "Light --") is
+     *  redrawn on it. True when there was one. */
+    bool updateTargetsOnLight(quint32 fixtureId);
     /** The blocking the Studio shows changed: targets redrawn where they
      *  stand in it. */
     void blockingChanged();
