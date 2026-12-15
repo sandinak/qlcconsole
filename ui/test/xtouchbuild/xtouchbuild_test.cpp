@@ -131,7 +131,20 @@ void XTouchBuild_Test::initTestCase()
     QVERIFY2(m_xt->plug(), qPrintable(m_xt->lastError()));
     QVERIFY(m_app->doc()->controlMap()->transport()->isBoard(kUniverse));
     makeShow();
-    QCOMPARE(m_app->doc()->mode(), Doc::Design);
+    /* Opened from its file, as the bench opens CoupDeGras: saved, the
+       workspace cleared, the file loaded (the board patched by the show). */
+    QTemporaryDir showDir;
+    const QString path = QDir(showDir.path()).filePath(QStringLiteral("xtouchbuild.qxw"));
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    m_app->clearDocument();
+    settle(100);
+    QCOMPARE(m_app->loadXML(path), QFile::NoError);
+    settle(500);
+    Doc *doc = m_app->doc();
+    QVERIFY(doc->function(m_collection) != nullptr && doc->function(m_collection)->name() == QLatin1String("Both"));
+    QVERIFY(doc->showTree()->cue(m_cue) != nullptr);
+    QVERIFY2(doc->controlMap()->transport()->isBoard(kUniverse), "the show's X-Touch patch did not come back");
+    QCOMPARE(doc->mode(), Doc::Design);
     settle(50);
 }
 
