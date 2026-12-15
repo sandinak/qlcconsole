@@ -6303,7 +6303,10 @@ static QTreeView *scrolledRightByUniverse(Doc *doc, ConnectionsTree &tree)
     stub->m_nameOverride = "ArtNet";
     stub->m_lineNames = QStringList() << "127.0.0.1" << "172.18.2.17";
     InputOutputMap *iom = doc->inputOutputMap();
-    const char *names[] = { "U01-Office", "U02-UST", "U03-T2-Ext", "U04-Staff" };
+    /* Names as long as a show's: the output side (P, Target, U) is narrow
+       since bench M10, so short ones left nothing to scroll in 500 px. */
+    const char *names[] = { "U01-Office - house left booms", "U02-UST - upstage truss wash",
+                            "U03-T2-Ext - truss 2 extension", "U04-Staff - staff lanterns" };
     for (int i = 0; i < 4; i++)
         iom->setUniverseName(i, names[i]);
     for (quint32 u = 0; u < 3; u++)
