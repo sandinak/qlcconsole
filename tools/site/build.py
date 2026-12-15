@@ -82,6 +82,12 @@ STYLE = """<style>
 .qc-pagetoc ul{columns:2;margin:.3em 0 .8em}
 .qc-toc a{font-weight:600}
 .qc-toc span{display:block;font-size:.9em;opacity:.8;margin-top:.25em}
+.qc-group{margin:1.6em 0 .2em;font-size:1.35em}
+.qc-group a{text-decoration:none}
+.qc-gintro{margin:0 0 .6em;opacity:.85}
+.qc-gsec{margin-top:3.5em;scroll-margin-top:2em}
+.qc-rule{margin:3em 0 0;border:0;border-top:1px solid rgba(127,127,127,.35)}
+.qc-feature h3{font-size:1.5em}
 .qc-feature{scroll-margin-top:2em;margin-top:3em;padding-top:1.5em;border-top:1px solid rgba(127,127,127,.25)}
 .qc-top{font-size:.85em}
 .qc-example img{max-height:420px;width:auto}
@@ -234,19 +240,56 @@ for m in re.finditer(r"^### (.+)$", features_md, re.M):
     features.append({"title": title, "id": slug(title), "img": im.groups() if im else None,
                      "summary": first_sentences(body, 1), "blurb": first_sentences(body, 2), "body": body})
 
-# --- Features page: the list at the top, the details below
-toc = ['<ul class="qc-toc" id="top">']
-for f in features:
-    toc.append(f'<li><a href="#{f["id"]}">{f["title"]}</a><span>{inline(f["summary"])}</span></li>')
-toc.append("</ul>")
-details = []
-for f in features:
-    details.append(f'<section class="qc-feature" id="{f["id"]}"><h2>{f["title"]}</h2>'
-                   + md(f["body"], "README.md")
-                   + '<p class="qc-top"><a href="#top">↑ All features</a></p></section>')
-features_page = (STYLE + "<p>Everything QLC+ 4 does, plus a console-style way to work. Pick a feature "
-                 "for the details, or see it all in the <a href=\"/features/gallery/\">gallery</a>.</p>"
-                 + rewrite("".join(toc), "README.md") + "".join(details))
+# --- Features page: grouped by value, most first: first what a theatre
+# console does that QLC+ 4 never did (docs/features/coming-from-qlc4.md,
+# "What you'll notice that's better"), then the rest. The README keeps its
+# own order; every README feature must be in one group here.
+FEATURE_GROUPS = [
+    ("The console QLC+ 4 never had",
+     "What a theatre lighting console does and QLC+ 4 doesn't: the show as cue lists that track, "
+     "a full-screen Standby and GO, and looks built from palettes instead of channel values.",
+     ["the-show-tree-the-show-as-cues", "run-and-the-cue-runner", "build-and-the-workbench"]),
+    ("See the rig before you hang it",
+     "Plot the stage in 3D, aim at marks on the stage, focus from the stage itself, "
+     "and take the show to the next room with its focus.",
+     ["the-lighting-studio-and-the-rig-overview", "focus-from-the-stage", "venues-house-rig-and-tour-package"]),
+    ("Run it safely, from anywhere",
+     "Hazards that fire only in the show, one stop that always works, and GO from a board, "
+     "a game controller or a follow spot op's hands.",
+     ["safe-to-run", "control-boards-plug-in-and-run", "run-the-show-from-a-game-controller", "the-follow-spot"]),
+    ("Patch and connect",
+     "The rig's wiring as one tree, a patch list a crew can read, and WLED and candles on the same show.",
+     ["connections-devices-and-show-control", "the-patch-list-and-labels", "wled-and-hand-held-candles"]),
+    ("And everything QLC+ 4 does",
+     "QLC+'s own tabs are one click away, and the rest of what's new is listed below.",
+     ["three-views-classic-qlc-qlcconsole-everything", "and-more"]),
+]
+_by_id = {f["id"]: f for f in features}
+_placed = [i for _, _, ids in FEATURE_GROUPS for i in ids]
+_unknown = [i for i in _placed if i not in _by_id]
+_unplaced = [i for i in _by_id if i not in _placed]
+if _unknown or _unplaced or len(_placed) != len(set(_placed)):
+    raise SystemExit("FEATURE_GROUPS in build.py and README's features differ: "
+                     f"unknown {_unknown}, not placed {_unplaced}")
+toc, details = [], []
+for gi, (gtitle, gintro, ids) in enumerate(FEATURE_GROUPS):
+    gid = slug(gtitle)
+    toc.append(f'<h2 class="qc-group"><a href="#{gid}">{gtitle}</a></h2><p class="qc-gintro">{gintro}</p><ul class="qc-toc">')
+    for i in ids:
+        f = _by_id[i]
+        toc.append(f'<li><a href="#{f["id"]}">{f["title"]}</a><span>{inline(f["summary"])}</span></li>')
+    toc.append("</ul>")
+    details.append(f'<h2 class="qc-group qc-gsec" id="{gid}">{gtitle}</h2><p class="qc-gintro">{gintro}</p>')
+    for i in ids:
+        f = _by_id[i]
+        details.append(f'<section class="qc-feature" id="{f["id"]}"><h3>{f["title"]}</h3>'
+                       + md(f["body"], "README.md")
+                       + '<p class="qc-top"><a href="#top">↑ All features</a></p></section>')
+features_page = (STYLE + '<p id="top">Everything QLC+ 4 does, plus the console it never had. The features are '
+                 "grouped by what they add, most first. Pick one for the details, or see it all in the "
+                 "<a href=\"/features/gallery/\">gallery</a>.</p>"
+                 + rewrite("".join(toc), "README.md") + '<hr class="qc-rule">' + "".join(details))
+
 
 # --- Home page: tools/site/home.html (its own design, DESIGN.md), with the
 # newest release post as a line ({{NEWS}}, filled in once the posts are read).
