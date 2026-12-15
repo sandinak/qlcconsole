@@ -81,7 +81,13 @@ public:
     }
 };
 
-/* One row while both halves fit, two when they don't. */
+/* One row while both halves fit, two when they don't.
+
+   The move happens after the event, never inside it: a Resize or
+   LayoutRequest can arrive while the grid itself is mid-layout (setting
+   the bar's minimum size resizes the bar), and taking the tail out of the
+   grid then freed the item the layout was walking -- a heap corruption
+   only Windows' allocator caught (showtreeworkbench_test, 2026-12-15). */
 class BarWrap final : public QObject
 {
 public:
@@ -94,11 +100,20 @@ public:
     {
         if (o == m_bar && (e->type() == QEvent::Resize || e->type() == QEvent::LayoutRequest
                            || e->type() == QEvent::Show))
-            place();
+            schedule();
         return false;
+    }
+    void schedule()
+    {
+        if (m_pending)
+            return;
+        m_pending = true;
+        QMetaObject::invokeMethod(this, [this]() { m_pending = false; place(); }, Qt::QueuedConnection);
     }
     void place()
     {
+        if (m_bar.isNull() || m_grid.isNull() || m_head.isNull() || m_tail.isNull())
+            return;
         const int need = m_head->minimumSizeHint().width() + m_tail->sizeHint().width() + m_grid->horizontalSpacing();
         const bool wrap = m_bar->width() < need;
         if (wrap == m_wrapped && m_placed)
@@ -113,12 +128,13 @@ public:
     }
 
 private:
-    QWidget *m_bar;
-    QGridLayout *m_grid;
-    QWidget *m_head;
-    QWidget *m_tail;
+    QPointer<QWidget> m_bar;
+    QPointer<QGridLayout> m_grid;
+    QPointer<QWidget> m_head;
+    QPointer<QWidget> m_tail;
     bool m_wrapped = false;
     bool m_placed = false;
+    bool m_pending = false;
 };
 } // namespace
 
