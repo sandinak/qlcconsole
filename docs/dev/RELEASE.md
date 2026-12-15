@@ -70,7 +70,7 @@ this Mac; **`make beta`, `make release` and `make attach` are public**.
 - `make check` — `./check-all.sh`, the unit-test gate. `make quick` / `make strict`
   are its partial runs (one leg with the -Werror set; `strict` adds the
   Release leg); on ender, run them through the pool (`--remote`).
-- `make rc HOSTS="dink kronk local"` — a **test build**, not a release:
+- `make rc HOSTS="dink evoms local"` — a **test build**, not a release:
   `platforms/macos/make-rc.sh` checks the tree is committed and holds
   origin/main as GitHub has it now (`tools/gitsync.sh fetch`; `ALLOW_BEHIND=1`
   overrides), builds the app (`package-local.sh` with `NO_DMG=1`; `ARCH=native`
@@ -261,7 +261,7 @@ Steps:
    `release/0.1.0`) to `main`; release from `main`. Push it, so CI builds
    the Windows installer and the AppImage from that commit.
    Test the release commit on our own Macs while the rest goes on: `make rc
-   HOSTS="dink kronk"` (signed, not notarized; the hardware bench runs on it).
+   HOSTS="dink evoms"` (signed, not notarized; the hardware bench runs on it; evoms replaced kronk as the show Mac, 2026-12-15).
    Only the DMG that gets published waits on Apple.
 4. `DRYRUN=1 make beta` (or `make release`) to read the plan and notes,
    then `make beta` / `make release` (above). It runs the gate, builds,
