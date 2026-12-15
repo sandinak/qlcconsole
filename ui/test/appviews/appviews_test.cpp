@@ -6666,7 +6666,8 @@ void AppViews_Test::aPinKeepsTheShowInOperate()
 
 /* Board Q441 (the 2026-12-05 walk): going to Operate left you on the Show
    Tree. It lands on the Run tab -- when there is a list to run, the view
-   has the tab, and the Virtual Console (a VC show's surface) isn't in front. */
+   has the tab, and neither the Virtual Console (a VC show's surface) nor
+   the Timeline (a timeline show's) is in front. */
 void AppViews_Test::operateLandsOnTheRunTab()
 {
     m_app->clearDocument();
@@ -6702,6 +6703,16 @@ void AppViews_Test::operateLandsOnTheRunTab()
     m_app->showContext(QObject::tr("Virtual Console"));
     m_app->slotModeOperate();
     QCOMPARE(current(), QObject::tr("Virtual Console"));
+    m_app->slotModeDesign();
+
+    /* From the Timeline: it stays there too (bench 12-15 M8: Operate took
+       you off the Timeline to Run, so its Operate rules could not be tried
+       -- and a show played off the Timeline runs from there). */
+    m_app->showContext(QObject::tr("Shows"));
+    QCOMPARE(current(), QObject::tr("Shows"));
+    m_app->slotModeOperate();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    QCOMPARE(current(), QObject::tr("Shows"));
     m_app->slotModeDesign();
 
     // Classic has no Run tab: the view is never changed for it.
