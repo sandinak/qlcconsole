@@ -102,7 +102,58 @@ FOOTER = """<style>
 <div><h2>Teach</h2><ul><li><a href="/getting-started/teachers/">For teachers</a></li><li><a href="/course/">The course</a></li><li><a href="/edit/">Web editor</a></li><li><a href="/about/privacy-policy/">Privacy</a></li></ul></div>
 <div><h2>Project</h2><ul><li><a href="/about/news/">News</a></li><li><a href="/support/">Support</a></li><li><a href="/about/">About</a></li><li><a href="https://github.com/sandinak/qlcconsole">GitHub</a></li></ul></div>
 <p class="legal">qlcconsole is a fork of <a href="https://www.qlcplus.org/">QLC+</a>, maintained by one person, and is not affiliated with the QLC+ project. Free software under the Apache 2.0 licence.</p>
-</div></footer>"""
+</div></footer>
+<style>
+.qz-on{cursor:zoom-in}
+.qz{position:fixed;inset:0;z-index:100001;background:rgba(10,11,13,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:clamp(12px,3vw,40px);cursor:zoom-out}
+.qz img{max-width:100%;max-height:calc(100% - 3em);width:auto;height:auto;object-fit:contain;border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.5);background:#16181c}
+.qz p{color:#f1efe9;font:15px/1.4 Manrope,system-ui,sans-serif;margin:.8em 0 0;max-width:70ch;text-align:center}
+.qz button{position:absolute;top:12px;right:12px;font:700 15px Manrope,system-ui,sans-serif;background:#ff9f2e;color:#1b1206;border:0;border-radius:6px;padding:.5em .9em;cursor:pointer}
+.qz button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+</style>
+<script>
+/* Every picture in a page opens larger on a click (or Enter), as the
+   gallery's do: content pictures that aren't already a link, and links
+   straight to a picture file (news thumbnails). Cmd/Ctrl-click on such a
+   link still opens it in a tab. Header, footer and the gallery's own
+   lightbox are left alone. */
+(function(){
+  var last=null;
+  function open(src,alt){
+    var o=document.createElement('div');o.className='qz';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');
+    o.setAttribute('aria-label',alt||'Picture');
+    var b=document.createElement('button');b.type='button';b.textContent='Close';
+    var i=document.createElement('img');i.src=src;i.alt=alt||'';
+    o.appendChild(b);o.appendChild(i);
+    if(alt){var c=document.createElement('p');c.textContent=alt;o.appendChild(c);}
+    function close(){o.remove();document.removeEventListener('keydown',key);if(last)last.focus();}
+    function key(e){if(e.key==='Escape')close();if(e.key==='Tab'){e.preventDefault();b.focus();}}
+    o.addEventListener('click',close);document.addEventListener('keydown',key);
+    document.body.appendChild(o);b.focus();
+  }
+  function skip(el){return el.closest('.qh,.qf,.wp-lightbox-container,.wp-lightbox-overlay,.qz');}
+  function ready(){
+    document.querySelectorAll('.wp-site-blocks img').forEach(function(im){
+      if(skip(im)||im.closest('a'))return;
+      im.classList.add('qz-on');im.tabIndex=0;im.setAttribute('role','button');
+      var alt=im.getAttribute('alt')||'';
+      im.setAttribute('aria-label',(alt?alt+'. ':'')+'Open larger');
+      function go(){last=im;open(im.currentSrc||im.src,alt);}
+      im.addEventListener('click',go);
+      im.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();go();}});
+    });
+    document.querySelectorAll('.wp-site-blocks a[href]').forEach(function(a){
+      if(skip(a)||!/\\.(png|jpe?g|webp|gif)(\\?|$)/i.test(a.getAttribute('href')))return;
+      var im=a.querySelector('img');
+      a.addEventListener('click',function(e){
+        if(e.metaKey||e.ctrlKey||e.shiftKey||e.button!==0)return;
+        e.preventDefault();last=a;open(a.href,im?im.getAttribute('alt'):'');
+      });
+    });
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ready);else ready();
+})();
+</script>"""
 
 D = sys.argv[1]
 SITE = os.environ.get("WP_PATH", "/var/www/sites/qlcconsole.org")
