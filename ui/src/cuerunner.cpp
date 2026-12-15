@@ -1552,15 +1552,15 @@ void CueRunner::buildFullLayout()
         cap.setLetterSpacing(QFont::AbsoluteSpacing, 1.5);
         // The cue's name: large, a size under GO's own word.
         QFont glanceFont = font();
-        glanceFont.setPointSizeF(glanceFont.pointSizeF() * 2.2);
+        glanceFont.setPointSizeF(glanceFont.pointSizeF() * 2.0);
         glanceFont.setBold(true);
         auto pane = [&](const char *name, QLabel **caption, QLabel **title) {
             QFrame *f = new QFrame(glance);
             f->setObjectName(QLatin1String(name));
             f->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
             QVBoxLayout *l = new QVBoxLayout(f);
-            l->setContentsMargins(14, 4, 14, 4);
-            l->setSpacing(1);
+            l->setContentsMargins(14, 2, 14, 2);
+            l->setSpacing(0);
             *caption = new QLabel(f);
             (*caption)->setObjectName(QLatin1String(name) + QStringLiteral("Caption"));
             (*caption)->setFont(cap);
