@@ -1,0 +1,733 @@
+/*
+  Q Light Controller Plus
+  sitereel.cpp
+
+  Copyright (C) Branson Matheson
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+/* The website's video clips: the real app, offscreen, on the demo show, a
+   few seconds a feature. Each clip sets a view up, then moves it on frame by
+   frame (a camera swinging round the rig, a colour being picked, a command
+   typed, GO pressed, a stick pushed) while the engine plays in real time.
+   tools/site-reel.sh runs it and encodes the frames. */
+
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QColorDialog>
+#include <QDockWidget>
+#include <QToolButton>
+#include <QCheckBox>
+#include <QLineEdit>
+#include <QSplitter>
+#include <QTabWidget>
+#include <QTreeWidgetItemIterator>
+#include <QPainterPath>
+#include <QPainter>
+#include <QThread>
+#include <QTimer>
+#include <QFile>
+#include <QDir>
+#include <QtMath>
+#include <memory>
+
+#include "programmingmanager.h"
+#include "programmingoutline.h"
+#include "structurestudioview.h"
+#include "showtreecontroller.h"
+#include "monitorproperties.h"
+#include "focuscontrolmap.h"
+#include "focusmodepanel.h"
+#include "programmercontroller.h"
+#include "showtreeview.h"
+#include "showcontrol.h"
+#include "gamepadrole.h"
+#include "stagetarget.h"
+#include "fixturegroup.h"
+#include "mastertimer.h"
+#include "workbench.h"
+#include "cuerunner.h"
+#include "helpshots.h"
+#include "function.h"
+#include "chaser.h"
+#include "monitor.h"
+#include "app.h"
+#include "doc.h"
+
+namespace
+{
+// The clips' size: 16:10, as the site's montage. Run with
+// QT_SCALE_FACTOR=1.5 for 1920x1200 frames.
+const int kReelWidth = 1280;
+const int kReelHeight = 800;
+const int kFrameMs = 40;            // 25 frames a second of show time
+
+void settle()
+{
+    for (int i = 0; i < 2; ++i)
+    {
+        QCoreApplication::sendPostedEvents();
+        QCoreApplication::sendPostedEvents(NULL, QEvent::DeferredDelete);
+        QCoreApplication::processEvents();
+    }
+}
+
+/** 0 before @a from, 1 after @a to, eased between. */
+double ease(int ms, int from, int to)
+{
+    if (ms <= from)
+        return 0.0;
+    if (ms >= to)
+        return 1.0;
+    const double t = double(ms - from) / double(to - from);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+/** @a view's frame: the grab filling the clip's size, the picture-in-picture over its
+    lower right corner. */
+QImage compose(const HelpShots::ReelView &view)
+{
+    QImage base = view.grab->grab().toImage();
+    const qreal dpr = base.devicePixelRatio();
+    base.setDevicePixelRatio(1.0);
+    QImage out(QSize(qRound(kReelWidth * dpr), qRound(kReelHeight * dpr)), QImage::Format_RGB32);
+    out.fill(view.grab->palette().color(QPalette::Window));
+    QPainter p(&out);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    p.setRenderHint(QPainter::Antialiasing);
+    // Filled, its middle kept: a grab a little off its shape loses an edge.
+    const QSize fill = base.size().scaled(out.size(), Qt::KeepAspectRatioByExpanding);
+    p.drawImage(QRect(QPoint((out.width() - fill.width()) / 2, (out.height() - fill.height()) / 2), fill),
+                base);
+    if (!view.pip.isNull())
+    {
+        QImage pip = view.pip->grab().toImage();
+        pip.setDevicePixelRatio(1.0);
+        const int margin = qRound(out.width() * 0.02);
+        QRect at;
+        if (view.pipAt.isEmpty())
+        {
+            const QSize size = pip.size().scaled(QSize(qRound(out.width() * 0.38), qRound(out.height() * 0.46)),
+                                                 Qt::KeepAspectRatio);
+            at = QRect(out.width() - margin - size.width(), out.height() - margin - size.height(),
+                       size.width(), size.height());
+        }
+        else
+        {
+            const QRect box(qRound(view.pipAt.x() * out.width()), qRound(view.pipAt.y() * out.height()),
+                            qRound(view.pipAt.width() * out.width()), qRound(view.pipAt.height() * out.height()));
+            const QSize size = pip.size().scaled(box.size(), Qt::KeepAspectRatio);
+            at = QRect(box.topLeft(), size);
+        }
+        const qreal radius = 10 * dpr;
+        for (int i = 1; i <= 4; ++i)        // a soft shadow under it
+        {
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(0, 0, 0, 40));
+            p.drawRoundedRect(QRectF(at).adjusted(-i * 2, -i * 2 + 4, i * 2, i * 2 + 4), radius, radius);
+        }
+        QPainterPath clip;
+        clip.addRoundedRect(QRectF(at), radius, radius);
+        p.save();
+        p.setClipPath(clip);
+        p.drawImage(at, pip);
+        p.restore();
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(QColor(255, 255, 255, 70), 1.5 * dpr));
+        p.drawRoundedRect(QRectF(at), radius, radius);
+    }
+    p.end();
+    return out;
+}
+
+/* The Show Tree commands the tree and GO clips type and play: a production
+   of four cues on the demo's Pars and Movers. */
+const char *const kCommands[] = {
+    "cue + \"Opening\"",
+    "Pars colour Cyan dimmer Full",
+    "fade 2",
+    "cue + \"Movers in\"",
+    "Movers colour White dimmer Full aim Centre",
+    "fade 2",
+    "cue + \"Chorus\"",
+    "Pars colour Amber",
+    "Movers effect \"Movement - orbit, a ring of beams\"",
+    "fade 3",
+    "cue + \"Finale\"",
+    "Pars colour White",
+    "Movers effect \"Movement - ballyhoo on Speed 2\"",
+    "fade 1",
+};
+const int kCommandCount = int(sizeof(kCommands) / sizeof(kCommands[0]));
+const int kTypedCommands = 3;       // the tree clip types these; the rest go in at once
+}
+
+void HelpShots::nextClip()
+{
+    if (m_clips.isEmpty())
+    {
+        fprintf(stderr, "[REEL] done, %d failed\n", m_failed);
+        m_app->doc()->resetModified();
+        QCoreApplication::exit(m_failed == 0 ? 0 : 1);
+        return;
+    }
+    const Clip clip = m_clips.takeFirst();
+    if (!record(clip))
+        ++m_failed;
+    QTimer::singleShot(50, this, &HelpShots::nextClip);
+}
+
+bool HelpShots::record(const Clip &clip)
+{
+    const QString dir = m_outDir + QLatin1Char('/') + clip.name;
+    QDir(dir).removeRecursively();
+    QDir().mkpath(dir);
+
+    const ReelView view = clip.setup();
+    settle();
+    if (view.grab.isNull())
+    {
+        fprintf(stderr, "[REEL] %s: nothing to grab\n", qPrintable(clip.name));
+        if (clip.cleanup)
+            clip.cleanup();
+        return false;
+    }
+
+    QFile list(dir + QStringLiteral("/frames.txt"));
+    if (!list.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
+        return false;
+    list.write("ffconcat version 1.0\n");
+
+    /* Show time, not wall time: the engine's timer is stopped and driven
+       here, a frame's worth of ticks before each frame, so a clip moves as
+       smoothly as the show does however long a frame takes to draw (the
+       3D view, drawn in software, takes longer than a frame). */
+    MasterTimer *timer = m_app->doc()->masterTimer();
+    timer->setHandDriven(true);
+    const int tick = int(MasterTimer::tick());
+    int showMs = 0;                 // show time the engine has reached
+    int frames = 0;
+    QString prevName;
+    bool ok = true;
+    QElapsedTimer wall;
+    wall.start();
+    for (int ms = 0; ms < clip.lengthMs; ms += kFrameMs)
+    {
+        /* Off this thread, as the timer's own would: the engine's signals
+           then reach the UI queued, as they do in a show (direct, from
+           here, one waited on a lock this tick holds). */
+        int ticks = 0;
+        for (; showMs < ms; showMs += tick)
+            ++ticks;
+        if (ticks > 0)
+        {
+            QThread *worker = QThread::create([timer, ticks]() {
+                for (int i = 0; i < ticks; ++i)
+                    timer->handTick();
+            });
+            worker->start();
+            worker->wait();
+            delete worker;
+        }
+        // The universes compute the frame on their own threads.
+        QThread::msleep(4);
+        if (clip.at)
+            clip.at(ms);
+        settle();
+        if (view.grab.isNull())
+        {
+            fprintf(stderr, "[REEL] %s: the view went away\n", qPrintable(clip.name));
+            ok = false;
+            break;
+        }
+        const QImage img = compose(view);
+        const QString name = QStringLiteral("%1.jpg").arg(frames, 5, 10, QLatin1Char('0'));
+        if (!img.save(dir + QLatin1Char('/') + name, "JPG", 93))
+        {
+            fprintf(stderr, "[REEL] %s: can't write %s\n", qPrintable(clip.name), qPrintable(name));
+            ok = false;
+            break;
+        }
+        list.write(QStringLiteral("file '%1'\nduration %2\n")
+                   .arg(name).arg(kFrameMs / 1000.0, 0, 'f', 3).toUtf8());
+        prevName = name;
+        ++frames;
+    }
+    timer->setHandDriven(false);
+    if (!prevName.isEmpty())        // the concat demuxer's last entry has no duration
+        list.write(QStringLiteral("file '%1'\n").arg(prevName).toUtf8());
+    list.close();
+
+    if (clip.cleanup)
+        clip.cleanup();
+    settle();
+    fprintf(stderr, "[REEL] %s: %d frames, %.1f s of show, recorded in %.1f s\n", qPrintable(clip.name),
+            frames, clip.lengthMs / 1000.0, wall.elapsed() / 1000.0);
+    return ok && frames > 0;
+}
+
+QList<HelpShots::Clip> HelpShots::clips()
+{
+    App *app = m_app;
+    Doc *doc = app->doc();
+    ProgrammingManager *pm = app->findChild<ProgrammingManager *>();
+
+    auto function = [doc](const QString &name) -> Function * {
+        for (Function *f : doc->functions())
+            if (f != NULL && f->name().contains(name, Qt::CaseInsensitive))
+                return f;
+        fprintf(stderr, "[REEL] no function %s\n", qPrintable(name));
+        return NULL;
+    };
+    auto start = [doc, function](const QString &name) {
+        if (Function *f = function(name))
+            if (!f->isRunning())
+                f->start(doc->masterTimer(), FunctionParent::master());
+    };
+    auto stop = [function](const QString &name) {
+        if (Function *f = function(name))
+            f->stop(FunctionParent::master());
+    };
+    auto stopAll = [doc]() {
+        doc->masterTimer()->stopAllFunctions();
+        QThread::msleep(100);
+        settle();
+    };
+    auto window = [app]() {
+        app->showNormal();
+        app->resize(kReelWidth, kReelHeight);
+        settle();
+    };
+    auto showTab = [app](QWidget *w) {
+        while (w != NULL && app->m_tab->indexOf(w) < 0)
+            w = w->parentWidget();
+        if (w != NULL)
+            app->m_tab->setCurrentWidget(w);
+        settle();
+    };
+    /* The Rig Overview's 3D view, its window sized so the view itself is
+       @a size; the software renderer (offscreen there is no graphics card). */
+    auto overview = [](const QSize &size) -> StructureStudioView * {
+        Monitor *mon = Monitor::instance();
+        if (mon == NULL)
+        {
+            fprintf(stderr, "[REEL] no Lighting Studio\n");
+            return NULL;
+        }
+        mon->showStageOverview();
+        settle();
+        if (mon->m_overviewDlg == NULL || mon->m_overviewView == NULL)
+            return NULL;
+        if (QCheckBox *gpu = mon->m_overviewDlg->findChild<QCheckBox *>(QStringLiteral("rigGpu")))
+            gpu->setChecked(false);
+        mon->m_overviewDlg->setFloating(true);
+        mon->m_overviewDlg->resize(size);
+        settle();
+        StructureStudioView *view = mon->m_overviewView;
+        const QSize extra = mon->m_overviewDlg->size() - view->size();
+        mon->m_overviewDlg->resize(size + extra);
+        settle();
+        // Closer in than the fit: the rig, not the room round it.
+        view->setAngledView(-20.0, 28.0);
+        StructureStudioView::Camera cam = view->camera();
+        cam.zoomed = true;
+        cam.scale *= 1.15;
+        view->setCamera(cam);
+        settle();
+        return view;
+    };
+    auto closeOverview = []() {
+        Monitor *mon = Monitor::instance();
+        if (mon != NULL && mon->m_overviewDlg != NULL)
+            mon->m_overviewDlg->close();
+        settle();
+    };
+    // A scene in Build's Workbench, the look whose row holds @a look selected.
+    auto openScene = [pm, function, showTab](const QString &scene, const QString &look) {
+        if (pm == NULL)
+            return;
+        showTab(pm);
+        pm->setSection(ProgrammingManager::ScenesSection);
+        if (QSplitter *split = pm->findChild<QSplitter *>(QStringLiteral("programmingSplitter")))
+            split->setSizes(QList<int>() << 300 << split->width() - 300);
+        Function *f = function(scene);
+        if (f == NULL)
+            return;
+        pm->m_outline->rebuild();
+        pm->m_workbench->clear();
+        pm->showFunction(f->id());
+        settle();
+        ProgrammingOutline *rows = pm->m_workbench->rows();
+        QTreeWidgetItem *sceneRow = rows->sceneItem(f->id());
+        if (sceneRow == NULL || look.isEmpty())
+            return;
+        sceneRow->setExpanded(true);
+        for (QTreeWidgetItemIterator it(sceneRow); *it != NULL; ++it)
+            if ((*it)->text(0).contains(look, Qt::CaseInsensitive)
+                && (*it)->data(0, ProgrammingOutline::KindRole).toInt() == ProgrammingOutline::PaletteRow)
+            {
+                rows->selectRow(ProgrammingOutline::rowOf(*it));
+                break;
+            }
+        settle();
+    };
+
+    // The production the tree clip types and the GO clip plays.
+    struct Show
+    {
+        quint32 production = ShowTree::invalidId();
+        quint32 list = ShowTree::invalidId();
+        int done = 0;               // kCommands run so far
+    };
+    auto show = std::make_shared<Show>();
+    auto treeView = [app]() { return app->findChild<ShowTreeView *>(); };
+    // Starts the production, its list selected for the first cue.
+    auto newShow = [doc, show, treeView, showTab]() -> bool {
+        ShowTreeView *view = treeView();
+        if (view == NULL)
+            return false;
+        ShowTreeController *st = doc->showTree();
+        if (show->production == ShowTree::invalidId())
+        {
+            show->production = st->addProduction(QStringLiteral("Spring Dance"));
+            show->list = st->addCueList(show->production, QStringLiteral("Main"));
+            st->setCurrentProduction(show->production);
+            show->done = 0;
+        }
+        showTab(view);
+        view->selectNode(show->list);
+        settle();
+        return true;
+    };
+    auto runRest = [show, treeView]() {
+        ShowTreeView *view = treeView();
+        for (; view != NULL && show->done < kCommandCount; ++show->done)
+            if (!view->runCommand(QString::fromUtf8(kCommands[show->done])))
+                fprintf(stderr, "[REEL] command refused: %s (%s)\n", kCommands[show->done],
+                        qPrintable(view->commandMessage()));
+        settle();
+    };
+
+    QList<Clip> list;
+
+    /* The rig: movers sweeping a ring of beams over the pars' colour chase,
+       the camera swinging slowly round the stage; halfway, a ballyhoo. */
+    {
+        Clip c;
+        c.name = QStringLiteral("rig");
+        c.lengthMs = 6000;
+        auto view = std::make_shared<QPointer<StructureStudioView>>();
+        auto camera = std::make_shared<StructureStudioView::Camera>();
+        c.setup = [=]() {
+            ReelView v;
+            window();
+            *view = overview(QSize(kReelWidth, kReelHeight));
+            if (view->isNull())
+                return v;
+            start(QStringLiteral("12 Movement - orbit"));
+            start(QStringLiteral("10 Speed - colour chase"));
+            *camera = (*view)->camera();
+            v.grab = view->data();
+            return v;
+        };
+        c.at = [=](int ms) {
+            if (!view->isNull())
+            {
+                // Round the stage, keeping the zoom (setAngledView() refits).
+                StructureStudioView::Camera cam = *camera;
+                cam.azimuth = -24.0 + 40.0 * ms / 6000.0;
+                cam.elevation = 26.0 + 6.0 * qSin(ms / 6000.0 * M_PI);
+                (*view)->setCamera(cam);
+            }
+            static bool swapped = false;
+            if (ms < 100)
+                swapped = false;
+            if (ms >= 3000 && !swapped)
+            {
+                swapped = true;
+                stop(QStringLiteral("12 Movement - orbit"));
+                start(QStringLiteral("14 Movement - ballyhoo"));
+            }
+        };
+        c.cleanup = [=]() {
+            stopAll();
+            closeOverview();
+        };
+        list << c;
+    }
+
+    /* Building a look: Build's Workbench on a scene, its colour look open,
+       the colour picked round the wheel while the rig follows (small,
+       lower right). */
+    {
+        Clip c;
+        c.name = QStringLiteral("look");
+        c.lengthMs = 6000;
+        auto picker = std::make_shared<QPointer<QColorDialog>>();
+        auto from = std::make_shared<QColor>();
+        c.setup = [=]() {
+            ReelView v;
+            window();
+            // Build is a tab of the Everything view (Q228).
+            app->setWorkspaceView(App::EverythingView, false);
+            settle();
+            openScene(QStringLiteral("05 Stage Shape"), QStringLiteral("White"));
+            if (pm == NULL)
+                return v;
+            start(QStringLiteral("05 Stage Shape"));
+            *picker = pm->findChild<QColorDialog *>(QStringLiteral("lookColor"));
+            if (!picker->isNull())
+                *from = (*picker)->currentColor();
+            v.pip = overview(QSize(640, 400));
+            // Under the scene's rows, clear of the colour picker.
+            v.pipAt = QRectF(0.30, 0.56, 0.36, 0.30);
+            v.grab = app;
+            showTab(pm);
+            return v;
+        };
+        c.at = [=](int ms) {
+            if (picker->isNull() || ms < 700)
+                return;
+            // White to full colour, then once round the wheel.
+            const double sat = ease(ms, 700, 1500);
+            const int hue = qRound(300.0 + 360.0 * ease(ms, 900, 5600)) % 360;
+            (*picker)->setCurrentColor(QColor::fromHsv(hue, qRound(255 * sat), 255));
+        };
+        c.cleanup = [=]() {
+            if (!picker->isNull() && from->isValid())
+                (*picker)->setCurrentColor(*from);
+            stopAll();
+            closeOverview();
+            if (pm != NULL)
+                pm->m_workbench->clear();
+            app->setWorkspaceView(App::ConsoleView, false);
+            doc->resetModified();
+            settle();
+        };
+        list << c;
+    }
+
+    /* The Show Tree: a production written by typing, cue by cue, in its
+       command line. */
+    {
+        Clip c;
+        c.name = QStringLiteral("tree");
+        // Each command typed at a steady pace, Enter, a beat to read it.
+        const int perChar = 30, hold = 350, gap = 350;
+        auto plan = std::make_shared<QList<QPair<int, int>>>();    // start, end of each command
+        int t = 400;
+        for (int i = 0; i < kTypedCommands; ++i)
+        {
+            const int len = int(qstrlen(kCommands[i]));
+            *plan << qMakePair(t, t + len * perChar + hold);
+            t += len * perChar + hold + gap;
+        }
+        c.lengthMs = t + 700;
+        c.setup = [=]() {
+            ReelView v;
+            window();
+            if (!newShow())
+                return v;
+            ShowTreeView *view = treeView();
+            view->focusCommandLine();
+            v.grab = app;
+            return v;
+        };
+        c.at = [=](int ms) {
+            ShowTreeView *view = treeView();
+            if (view == NULL)
+                return;
+            QLineEdit *line = view->commandLine();
+            for (int i = show->done; i < kTypedCommands; ++i)
+            {
+                const QPair<int, int> span = plan->at(i);
+                if (ms < span.first)
+                    break;
+                const QString cmd = QString::fromUtf8(kCommands[i]);
+                if (ms < span.second)
+                {
+                    const int chars = qMin<int>(cmd.size(), (ms - span.first) / perChar);
+                    if (line->text() != cmd.left(chars))
+                        line->setText(cmd.left(chars));
+                    break;
+                }
+                if (!view->runCommand(cmd))
+                    fprintf(stderr, "[REEL] command refused: %s (%s)\n", qPrintable(cmd),
+                            qPrintable(view->commandMessage()));
+                line->clear();
+                show->done = i + 1;
+            }
+        };
+        c.cleanup = [=]() {
+            runRest();
+            doc->resetModified();
+        };
+        list << c;
+    }
+
+    /* Running it: the Run tab, GO pressed twice, the rig (small)
+       following each cue's fade. */
+    {
+        Clip c;
+        c.name = QStringLiteral("go");
+        c.lengthMs = 6000;
+        auto runner = std::make_shared<QPointer<CueRunner>>();
+        auto pressed = std::make_shared<int>(0);
+        c.setup = [=]() {
+            ReelView v;
+            window();
+            if (!newShow())
+                return v;
+            runRest();
+            ShowTreeController *st = doc->showTree();
+            if (const ShowTree::CueList *l = st->cueList(show->list))
+                doc->showControl()->setMainCueList(l->chaser);
+            *runner = app->findChild<CueRunner *>(QStringLiteral("runTab"));
+            if (runner->isNull())
+                return v;
+            showTab(runner->data());
+            // Operate, as a show is run: no offer to switch on the first GO.
+            doc->setMode(Doc::Operate);
+            settle();
+            v.pip = overview(QSize(640, 400));
+            showTab(runner->data());
+            // Over the empty part of the cue list, clear of GO and the timings.
+            v.pipAt = QRectF(0.43, 0.30, 0.40, 0.40);
+            v.grab = app;
+            *pressed = 0;
+            return v;
+        };
+        c.at = [=](int ms) {
+            if (runner->isNull())
+                return;
+            QToolButton *go = (*runner)->findChild<QToolButton *>(QStringLiteral("crGo"));
+            static const int kGoAt[] = { 600, 3300 };
+            if (*pressed < 2 && ms >= kGoAt[*pressed])
+            {
+                (*runner)->go();
+                ++*pressed;
+            }
+            // The button held down a moment, as a press shows it.
+            if (go != NULL)
+            {
+                bool down = false;
+                for (int i = 0; i < *pressed; ++i)
+                    down = down || (ms >= kGoAt[i] && ms < kGoAt[i] + 220);
+                go->setDown(down);
+            }
+        };
+        c.cleanup = [=]() {
+            doc->showControl()->setMainCueList(Function::invalidId());
+            doc->setMode(Doc::Design);
+            stopAll();
+            closeOverview();
+            doc->resetModified();
+        };
+        list << c;
+    }
+
+    /* Focus with a game controller: the rig large, a mover's beam pushed
+       round by the left stick, RB on to the next; the controller map
+       (small) showing what's pressed. */
+    {
+        Clip c;
+        c.name = QStringLiteral("focus");
+        c.lengthMs = 6000;
+        auto panel = std::make_shared<QPointer<FocusModePanel>>();
+        auto last = std::make_shared<int>(0);
+        auto nexted = std::make_shared<int>(0);
+        c.setup = [=]() {
+            ReelView v;
+            window();
+            StructureStudioView *rig = overview(QSize(kReelWidth, kReelHeight));
+            FocusSession::Options o;
+            for (const FixtureGroup *g : doc->fixtureGroups())
+                if (g->name() == QLatin1String("Movers"))
+                    o.fixtures = g->fixtureList();
+            if (MonitorProperties *props = doc->monitorProperties())
+                for (const StageTarget *t : props->stageTargets())
+                {
+                    o.first.kind = FocusSession::Reference::Target;
+                    o.first.id = t->id();
+                }
+            o.others = FocusSession::OthersDim;
+            QString why;
+            *panel = FocusModePanel::startWith(doc, app, o, &why, int(FocusSession::KeyboardInput));
+            if (panel->isNull() || rig == NULL)
+            {
+                fprintf(stderr, "[REEL] Focus mode did not start: %s\n", qPrintable(why));
+                return v;
+            }
+            if (FocusSession *s = doc->programmer()->focusSession())
+                s->setFlashEnabled(false);
+            (*panel)->resize(700, 720);
+            FocusControlMap *map = (*panel)->controlMap();
+            map->setMode(FocusControlMap::ControllerMap);
+            QMap<int, QString> all;
+            for (int r = GamepadRole::A; r <= GamepadRole::RightTrigger; ++r)
+                if (r != GamepadRole::Guide)
+                    all.insert(r, QString());
+            map->setControls(all);
+            settle();
+            *last = 0;
+            *nexted = 0;
+            v.grab = rig;
+            v.pip = map;
+            return v;
+        };
+        c.at = [=](int ms) {
+            FocusSession *s = doc->programmer()->focusSession();
+            if (panel->isNull() || s == NULL)
+                return;
+            FocusControlMap *map = (*panel)->controlMap();
+            const double dt = (ms - *last) / 1000.0;
+            *last = ms;
+            // The stick: two pushes, RB between them.
+            const bool pushing = (ms > 300 && ms < 3000) || (ms > 3700 && ms < 5800);
+            double x = 0.0, y = 0.0;
+            if (pushing)
+            {
+                const double a = ms / 1000.0;
+                x = 0.85 * qSin(a * 2.1);
+                y = 0.6 * qSin(a * 1.4 + 0.6);
+            }
+            map->setControlValue(GamepadRole::LeftX, float(x));
+            map->setControlValue(GamepadRole::LeftY, float(y));
+            if (pushing)
+                s->nudge(float(x * 24.0 * dt), float(-y * 18.0 * dt));
+            static const int kNextAt[] = { 3250 };
+            if (*nexted < 1 && ms >= kNextAt[*nexted])
+            {
+                s->next();
+                ++*nexted;
+            }
+            bool rb = false;
+            for (int i = 0; i < *nexted; ++i)
+                rb = rb || (ms >= kNextAt[i] && ms < kNextAt[i] + 300);
+            map->setControlValue(GamepadRole::RB, rb ? 1.0f : 0.0f);
+        };
+        c.cleanup = [=]() {
+            if (!panel->isNull())
+                (*panel)->controlMap()->clearInput();
+            if (FocusSession *s = doc->programmer()->focusSession())
+                s->stop();
+            stopAll();
+            closeOverview();
+            doc->resetModified();
+        };
+        list << c;
+    }
+
+    return list;
+}

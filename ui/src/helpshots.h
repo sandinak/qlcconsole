@@ -26,6 +26,7 @@
 #include <QImage>
 #include <QList>
 #include <QRect>
+#include <QRectF>
 #include <QStringList>
 #include <QPoint>
 
@@ -41,6 +42,10 @@ class App;
  * numbered outlines, then writes "<name>.png" there. The app quits after the
  * last one. QLC_HELP_SHOTS_ONLY=<name substring> runs only those that match.
  * tools/help-shots.sh runs it on the demo show into docs/images.
+ *
+ * QLC_SITE_REEL names a folder instead for the website's video clips: the
+ * same, but each clip is a few seconds of frames (sitereel.cpp;
+ * QLC_SITE_REEL_ONLY picks clips). tools/site-reel.sh runs and encodes it.
  */
 class HelpShots final : public QObject
 {
@@ -92,6 +97,27 @@ public:
         round its control is named in @a covers (CourseShow_Test fails it). */
     static QImage annotate(const QImage &image, const Frame &frame, QStringList *covers = nullptr);
 
+    /** What a clip of the site's reel shows: @a grab, and @a pip (the Rig
+        Overview, say) small in its lower right corner when set. */
+    struct ReelView
+    {
+        QPointer<QWidget> grab;
+        QPointer<QWidget> pip;
+        /** Where the pip sits, as fractions of the frame; empty: lower right. */
+        QRectF pipAt;
+    };
+
+    /** One clip of the site's reel (sitereel.cpp): @a setup sets the view
+        up, @a at moves it on, called each frame with the time into the clip. */
+    struct Clip
+    {
+        QString name;
+        int lengthMs = 6000;
+        std::function<ReelView()> setup;
+        std::function<void(int ms)> at;
+        std::function<void()> cleanup;
+    };
+
 private:
     HelpShots(App *app, const QString &outDir, const QString &only);
 
@@ -101,11 +127,19 @@ private:
     /** Grabs @a frame, marks it and writes "<name>.png"; false on a failure. */
     bool save(const QString &name, const Frame &frame);
 
+    /** The reel (QLC_SITE_REEL): the clips, and the recording of one into
+        "<name>/NNNNN.jpg" with "<name>/frames.txt", an ffmpeg concat list
+        holding each frame's time on screen (tools/site-reel.sh encodes it). */
+    QList<Clip> clips();
+    void nextClip();
+    bool record(const Clip &clip);
+
 private:
     App *m_app;
     QString m_outDir;
     QString m_only;
     QList<Shot> m_queue;
+    QList<Clip> m_clips;
     int m_failed;
 };
 
