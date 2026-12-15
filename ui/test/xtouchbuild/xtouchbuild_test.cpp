@@ -51,6 +51,7 @@
 #include "layerrides.h"
 #include "controlmap.h"
 #include "collection.h"
+#include "qlcfile.h"
 #include "qlcfixturedef.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturehead.h"
@@ -278,7 +279,8 @@ void XTouchBuild_Test::theStripsAreTheCollectionsScenes()
     const QStringList names = stripLine(0);
     QVERIFY2(names.size() == 8 && names.at(0) == QLatin1String("Red") && names.at(1) == QLatin1String("Blue")
                  && names.at(2).isEmpty(),
-             qPrintable(QStringLiteral("strips: [%1]").arg(names.join(QStringLiteral("|")))));
+             qPrintable(QStringLiteral("strips: [%1]; chip: %2; footer: %3")
+                           .arg(names.join(QStringLiteral("|")), bt->chipText(kUniverse), footer())));
     const QStringList levels = stripLine(1);
     QVERIFY2(levels.size() == 8 && levels.at(0) == QLatin1String("--") && levels.at(1) == QLatin1String("--"),
              qPrintable(QStringLiteral("lower line: [%1]").arg(levels.join(QStringLiteral("|")))));
@@ -364,7 +366,8 @@ void XTouchBuild_Test::aCueOpenedFromTheShowTreeIsOnTheStrips()
     // The strips are the cue's own layers.
     const QStringList names = stripLine(0);
     QVERIFY2(names.size() == 8 && names.at(0) == QLatin1String("Front") && names.at(1) == QLatin1String("Back"),
-             qPrintable(QStringLiteral("strips: [%1]").arg(names.join(QStringLiteral("|")))));
+             qPrintable(QStringLiteral("strips: [%1]; chip: %2; footer: %3")
+                           .arg(names.join(QStringLiteral("|")), bt->chipText(kUniverse), footer())));
     QCOMPARE(bt->stripLayer(kUniverse, 0), m_front);
 
     // Fader 1 rides the first layer: picked up at its level (full), then down.
