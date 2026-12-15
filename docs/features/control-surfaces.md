@@ -960,7 +960,12 @@ written into the show until you **Store** it.
 
 - **What it rides**: the dimmers of the layer's fixtures (its intensity
   channels only; colour, position and beam are left as the cue plays
-  them). A fixture with no dimmer is not ridden.
+  them). A fixture with **no dimmer** (an RGB bar, a pixel head) is ridden
+  by its colour, as its look's Dimmer dims it: its level is that Dimmer,
+  the ride scales what its colour plays (a colour effect keeps moving
+  under it), and Store writes a **Dimmer** look on it, never its colour.
+  A layer with pars and bars rides both. A layer with neither a dimmer nor
+  a colour is not ridden.
 - **The cue on stage**: in **Operate** the running cue; in **Design** the
   cue you have selected (its preview), or the running cue while a GO holds
   the preview.

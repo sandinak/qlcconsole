@@ -1410,4 +1410,199 @@ void EditLive_Test::storeKeepsALayerRide()
     QCOMPARE(lookValue(layerOn(st->cue(m_c1), groupTarget(m_pars)), KeyDimmer), 255);
 }
 
+/*****************************************************************************
+ * The virtual dimmer: a layer of fixtures with no dimmer
+ *****************************************************************************/
+
+/** Two RGB bars with no dimmer (Generic RGB, mode RGB) in a group "Bars",
+ *  Blue at @p dimmerPalette in cue 1 (cue 2 tracks them). Their group. */
+quint32 EditLive_Test::addBars(quint32 dimmerPalette)
+{
+    QLCFixtureDef *def = m_doc->fixtureDefCache()->fixtureDef("Generic", "Generic RGB");
+    if (def == nullptr)
+        return 0xFFFFFFFF;
+    quint32 address = 0;
+    for (Fixture *f : m_doc->fixtures())
+        address = qMax(address, f->address() + f->channels());
+    auto bar = [&]() {
+        Fixture *f = new Fixture(m_doc);
+        f->setName(QStringLiteral("Bar"));
+        f->setFixtureDefinition(def, def->mode("RGB"));
+        f->setAddress(address);
+        address += f->channels();
+        m_doc->addFixture(f);
+        return f->id();
+    };
+    m_bar1 = bar();
+    m_bar2 = bar();
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("Bars"));
+    m_doc->addFixtureGroup(g);
+    g->assignFixture(m_bar1);
+    g->assignFixture(m_bar2);
+    ShowTreeController *st = m_doc->showTree();
+    st->setTargetLook(m_c1, groupTarget(g->id()), st->lookForPalette(m_blue));
+    st->setTargetLook(m_c1, groupTarget(g->id()), st->lookForPalette(dimmerPalette));
+    return g->id();
+}
+
+int EditLive_Test::blueAt(quint32 fixture)
+{
+    Fixture *f = m_doc->fixture(fixture);
+    return int(uchar(frame().at(int(f->address() + f->channelNumber(QLCChannel::Blue, QLCChannel::MSB)))));
+}
+
+void EditLive_Test::aColourOnlyLayerRidesItsVirtualDimmer()
+{
+    const quint32 bars = addBars(m_half);
+    QVERIFY(bars != 0xFFFFFFFF);
+    QVERIFY(!m_doc->fixture(m_bar1)->hasDimmer());
+    m_doc->setMode(Doc::Operate);
+    go();
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    const quint32 layer = layerId(m_c1, bars);
+    QVERIFY(layer != 0xFFFFFFFF);
+    // Blue at Half on stage: the bars' level is the look's Dimmer.
+    QCOMPARE(blueAt(m_bar1), 128);
+    QCOMPARE(rides->layerFixtures(layer), QList<quint32>({ m_bar1, m_bar2 }));
+    QCOMPARE(rides->level(layer), 128);
+    // Picked up at that level, then ridden: the colour stays blue.
+    QVERIFY(!rides->ride(layer, 0, 0, 901));
+    QVERIFY(rides->ride(layer, 128, 0, 901));
+    QVERIFY(rides->ride(layer, 64, 0, 901));
+    QVERIFY(qAbs(blueAt(m_bar1) - 64) <= 1);
+    QVERIFY(qAbs(blueAt(m_bar2) - 64) <= 1);
+    Fixture *b = m_doc->fixture(m_bar1);
+    const int red = int(b->address() + b->channelNumber(QLCChannel::Red, QLCChannel::MSB));
+    QCOMPARE(uchar(frame().at(red)), uchar(0));
+    QCOMPARE(rides->level(layer), 64);
+    // Up past the look's level: to full blue.
+    QVERIFY(rides->ride(layer, 255, 0, 901));
+    QCOMPARE(blueAt(m_bar1), 255);
+    // GO: dropped, the cue plays as written (cue 2 tracks Half).
+    go();
+    QVERIFY(!rides->hasRides());
+    QCOMPARE(blueAt(m_bar1), 128);
+}
+
+void EditLive_Test::aVirtualDimmerRideScalesWhatPlaysUnderIt()
+{
+    /* The ride scales what plays under it, not a held copy: what is under
+       it changing (here the list master; a colour effect alike) shows
+       through. */
+    const quint32 bars = addBars(m_full);
+    m_doc->setMode(Doc::Operate);
+    go();
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    const quint32 layer = layerId(m_c1, bars);
+    QCOMPARE(rides->level(layer), 255);
+    QVERIFY(rides->ride(layer, 128));
+    QVERIFY(qAbs(blueAt(m_bar1) - 128) <= 1);
+    m_chaser->adjustAttribute(0.5, Function::Intensity);
+    tick(5);
+    QCoreApplication::processEvents();
+    QVERIFY2(qAbs(blueAt(m_bar1) - 64) <= 2, qPrintable(QString::number(blueAt(m_bar1))));
+    m_chaser->adjustAttribute(1.0, Function::Intensity);
+    tick(5);
+    QCoreApplication::processEvents();
+    QVERIFY(qAbs(blueAt(m_bar1) - 128) <= 1);
+    // Let go of: what plays under it, as it was.
+    rides->drop();
+    QCOMPARE(blueAt(m_bar1), 255);
+}
+
+void EditLive_Test::aVirtualDimmerRidesUpFromBlack()
+{
+    QLCPalette *out = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    out->setName(QStringLiteral("Out"));
+    out->setValues({ 0 });
+    m_doc->addPalette(out);
+    const quint32 bars = addBars(out->id());
+    m_doc->setMode(Doc::Operate);
+    go();
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    const quint32 layer = layerId(m_c1, bars);
+    QCOMPARE(blueAt(m_bar1), 0);
+    QCOMPARE(rides->level(layer), 0);
+    // Nothing on stage to scale: the cue's colour at the ride's level.
+    QVERIFY(rides->ride(layer, 0, 0, 902));
+    QVERIFY(rides->ride(layer, 128, 0, 902));
+    QVERIFY(qAbs(blueAt(m_bar1) - 128) <= 1);
+    Fixture *b = m_doc->fixture(m_bar1);
+    const int red = int(b->address() + b->channelNumber(QLCChannel::Red, QLCChannel::MSB));
+    QCOMPARE(uchar(frame().at(red)), uchar(0));
+}
+
+void EditLive_Test::aMixedLayerRidesDimmersAndColourTogether()
+{
+    addBars(m_full);
+    // Par 2 (a dimmer) and Bar 1 (none) in one layer of cue 1, at Half.
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("Wash"));
+    m_doc->addFixtureGroup(g);
+    g->assignFixture(m_par2);
+    g->assignFixture(m_bar1);
+    ShowTreeController *st = m_doc->showTree();
+    st->setTargetLook(m_c1, groupTarget(g->id()), st->lookForPalette(m_blue));
+    st->setTargetLook(m_c1, groupTarget(g->id()), st->lookForPalette(m_half));
+    m_doc->setMode(Doc::Operate);
+    go();
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    const quint32 layer = layerId(m_c1, g->id());
+    QCOMPARE(rides->layerFixtures(layer).size(), 2);
+    QCOMPARE(rides->level(layer), 128);
+    QVERIFY(rides->ride(layer, 64));
+    QVERIFY(qAbs(dimmerAt(m_par2) - 64) <= 1);
+    QVERIFY(qAbs(blueAt(m_bar1) - 64) <= 1);
+    // The par's colour is the cue's: only its dimmer moves.
+    QCOMPARE(blueAt(m_par2), 255);
+}
+
+void EditLive_Test::storeOfAVirtualDimmerWritesADimmerLook()
+{
+    const quint32 bars = addBars(m_half);
+    m_doc->setMode(Doc::Operate);
+    go();
+    ShowTreeController *st = m_doc->showTree();
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    const quint32 layer = layerId(m_c1, bars);
+    QVERIFY(rides->ride(layer, 64));
+    QVERIFY(rides->hasPending());
+    QString why;
+    QVERIFY2(rides->store(&why), qPrintable(why));
+    const ShowTree::Layer *l = layerOn(st->cue(m_c1), groupTarget(bars));
+    // The level is a Dimmer look; the colour stays Blue at full.
+    QVERIFY2(qAbs(lookValue(l, KeyDimmer) - 64) <= 1, qPrintable(QString::number(lookValue(l, KeyDimmer))));
+    QCOMPARE(lookValue(l, KeyColour, 2), 255);
+    QCOMPARE(lookValue(l, KeyColour, 0), 0);
+    QVERIFY(!rides->hasPending());
+    // Held on stage until the cue changes, then cue 2 tracks the stored level.
+    QVERIFY(qAbs(blueAt(m_bar1) - 64) <= 1);
+    go();
+    QVERIFY(!rides->hasRides());
+    QVERIFY(qAbs(blueAt(m_bar1) - 64) <= 1);
+}
+
+void EditLive_Test::aStoredVirtualDimmerHoldsInDesign()
+{
+    const quint32 bars = addBars(m_half);
+    ShowTreeController *st = m_doc->showTree();
+    st->previewCue(m_c1);
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    const quint32 layer = layerId(m_c1, bars);
+    QCOMPARE(rides->stageCue(), m_c1);
+    QCOMPARE(blueAt(m_bar1), 128);
+    QVERIFY(rides->ride(layer, 64));
+    QVERIFY(qAbs(blueAt(m_bar1) - 64) <= 1);
+    QString why;
+    QVERIFY2(rides->store(&why), qPrintable(why));
+    // Not scaled twice: the preview plays the stored look at once.
+    QVERIFY2(qAbs(blueAt(m_bar1) - 64) <= 1, qPrintable(QString::number(blueAt(m_bar1))));
+    QCoreApplication::processEvents();
+    QVERIFY2(qAbs(blueAt(m_bar1) - 64) <= 1, qPrintable(QString::number(blueAt(m_bar1))));
+    // Ridden on from there: the stored level is what is under it now.
+    QVERIFY(rides->ride(layer, 128));
+    QVERIFY2(qAbs(blueAt(m_bar1) - 128) <= 1, qPrintable(QString::number(blueAt(m_bar1))));
+}
+
 QTEST_MAIN(EditLive_Test)

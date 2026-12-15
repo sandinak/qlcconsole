@@ -4852,6 +4852,81 @@ void SurfaceSim_Test::theXTouchsShowTreeModeRidesTheSelectedCuesLayers()
     QCOMPARE(dimLevel(m_doc), 255);
 }
 
+void SurfaceSim_Test::theXTouchRidesALayerOfColourOnlyLights()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    // Washes: an RGB par with no dimmer, Blue at Half, a second layer of cue 1.
+    Fixture *wash = new Fixture(m_doc);
+    wash->setName(QStringLiteral("Wash"));
+    QLCFixtureDef *def = wash->genericRGBPanelDef(1, Fixture::RGB, false);
+    wash->setFixtureDefinition(def, wash->genericRGBPanelMode(def, Fixture::RGB, false, 100, 100));
+    wash->setUniverse(0);
+    wash->setAddress(10);
+    m_doc->addFixture(wash);
+    QVERIFY(!wash->hasDimmer());
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("Washes"));
+    m_doc->addFixtureGroup(g);
+    g->assignFixture(wash->id());
+    QLCPalette *blue = new QLCPalette(QLCPalette::Color, m_doc);
+    blue->setName(QStringLiteral("Blue"));
+    blue->setValues({ QLCPalette::colorToString(Qt::blue, Qt::black) });
+    m_doc->addPalette(blue);
+    QLCPalette *half = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    half->setName(QStringLiteral("Half"));
+    half->setValue(128);
+    m_doc->addPalette(half);
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr);
+    const quint32 c1 = list->cues.at(0).id;
+    ShowTree::Target t;
+    t.groups << g->id();
+    const quint32 washes = st->addLayer(c1, t);
+    QVERIFY(st->setLayerLook(c1, washes, st->lookForPalette(blue->id())));
+    QVERIFY(st->setLayerLook(c1, washes, st->lookForPalette(half->id())));
+    const quint32 blueCh = wash->address() + wash->channelNumber(QLCChannel::Blue, QLCChannel::MSB);
+    auto blueOut = [&]() {
+        dimLevel(m_doc);    // a few frames
+        QList<Universe *> ua = m_doc->inputOutputMap()->claimUniverses();
+        const int v = ua.isEmpty() ? -1 : int(uchar(ua.first()->preGMValues().at(int(blueCh))));
+        m_doc->inputOutputMap()->releaseUniverses(false);
+        return v;
+    };
+
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    QCOMPARE(bt->stripLayer(u, 1), washes);
+    QCOMPARE(blueOut(), 128);
+    // Strip 2's level is the layer's Dimmer, and its motor is sent it, not parked at 0.
+    QCOMPARE(rides->level(washes), 128);
+    const SurfaceLayout l = SurfaceLayout::forProfile(QStringLiteral("Behringer X-Touch"));
+    const quint32 fader2 = l.strips().faders.at(1);
+    xt.takeOutput();
+    bt->resend(u);
+    settle();
+    const QList<int> motor = sentTo(xt, fader2);
+    QVERIFY2(!motor.isEmpty() && qAbs(motor.last() - 128) <= 1,
+             qPrintable(QStringLiteral("strip 2's motor: %1").arg(motor.isEmpty() ? -1 : motor.last())));
+    // Picked up at the level, then ridden: the blue follows the fader.
+    const QString name = QStringLiteral("#%1").arg(fader2);
+    QVERIFY(xt.set(name, 64));
+    QVERIFY(xt.set(name, 32));
+    QVERIFY(rides->isRiding(washes));
+    QVERIFY2(qAbs(blueOut() - 64) <= 2, qPrintable(QString::number(blueOut())));
+    // ENTER stores a Dimmer look; the layer's colour stays Blue.
+    QVERIFY(xtKey(xt, kXtEnter));
+    const ShowTree::Layer *layer = st->cue(c1)->layer(washes);
+    QVERIFY(layer != nullptr && layer->look(ShowTree::KeyDimmer) != nullptr);
+    const QLCPalette *stored = m_doc->palette(layer->look(ShowTree::KeyDimmer)->palettes.first());
+    QVERIFY(stored != nullptr && qAbs(stored->value().toInt() - 64) <= 2);
+    QCOMPARE(layer->look(ShowTree::KeyColour)->palettes, QList<quint32>({ blue->id() }));
+}
+
 void SurfaceSim_Test::theXTouchsShowTreeModeEditsInDesignOnly()
 {
     const quint32 u = plugXTouch(m_doc, m_stub);

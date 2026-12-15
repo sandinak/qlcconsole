@@ -368,6 +368,8 @@ bool EditLive::begin(int bank, int slot, QList<quint32> *fixtures)
 
 bool EditLive::isIntensity(quint32 fixture, quint32 channel) const
 {
+    if (channel == VirtualDimmer)
+        return true;
     Fixture *f = m_doc->fixture(fixture);
     const QLCChannel *qch = f != nullptr ? f->channel(channel) : nullptr;
     return qch != nullptr && qch->group() == QLCChannel::Intensity;
@@ -743,6 +745,16 @@ bool EditLive::store(QString *why)
     return true;
 }
 
+quint32 EditLive::levelChannel(const Fixture *f)
+{
+    if (f == nullptr)
+        return QLCChannel::invalid();
+    const quint32 ch = dimmerChannel(f);
+    if (ch != QLCChannel::invalid())
+        return ch;
+    return QLCPalette::virtualDimmerChannels(f).isEmpty() ? QLCChannel::invalid() : VirtualDimmer;
+}
+
 bool EditLive::storeRide(quint32 cueId, const QList<RideLevel> &levels, QString *why)
 {
     ShowTreeController *st = m_doc->showTree();
@@ -753,15 +765,22 @@ bool EditLive::storeRide(quint32 cueId, const QList<RideLevel> &levels, QString 
         return false;
     }
     const QHash<quint32, QByteArray> cue = st->cueLevels(cueId);
+    QHash<quint32, ShowTreeController::VirtualDimmer> virtuals;
+    bool virtualsRead = false;
     Snapshot s;
     s.cue = cueId;
     s.label = tr("Store layer level (cue %1)").arg(cueText(cueId));
     for (const RideLevel &r : levels)
     {
         Fixture *f = m_doc->fixture(r.fixture);
-        const quint32 ch = f != nullptr ? dimmerChannel(f) : QLCChannel::invalid();
+        const quint32 ch = levelChannel(f);
         if (ch == QLCChannel::invalid())
             continue;
+        if (ch == VirtualDimmer && !virtualsRead)
+        {
+            virtuals = st->cueVirtualDimmers(cueId);
+            virtualsRead = true;
+        }
         Trim t;
         t.fixture = r.fixture;
         t.bank = EncoderBank::IntensityBank;
@@ -773,7 +792,11 @@ bool EditLive::storeRide(quint32 cueId, const QList<RideLevel> &levels, QString 
         const QByteArray look = cue.value(r.fixture);
         s.values.insert(k, r.to);
         s.base.insert(k, r.from);
-        s.look.insert(k, int(ch) < look.size() ? int(uchar(look.at(int(ch)))) : 0);
+        // A virtual dimmer's look is the level its Dimmer look gives it.
+        if (ch == VirtualDimmer)
+            s.look.insert(k, virtuals.contains(r.fixture) ? virtuals.value(r.fixture).level : int(r.from));
+        else
+            s.look.insert(k, int(ch) < look.size() ? int(uchar(look.at(int(ch)))) : 0);
         s.scale.insert(r.fixture, r.scale);
         if (r.layer != kInvalid)
             s.layerOf.insert(r.fixture, r.layer);
@@ -992,7 +1015,10 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
         Fixture *f = m_doc->fixture(t.fixture);
         if (f == nullptr)
             continue;
-        const QString key = lookKey(f, t.bank, t.slot);
+        // A ride on a fixture with no dimmer: its level, a Dimmer look.
+        const bool virtualLevel = t.bank == EncoderBank::IntensityBank
+                                  && snap.values.contains(chanKey(t.fixture, VirtualDimmer));
+        const QString key = virtualLevel ? KeyDimmer : lookKey(f, t.bank, t.slot);
         const int layer = key.isEmpty() ? -1 : layerFor(t.fixture, key);
         if (layer < 0)
         {
@@ -1021,8 +1047,8 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
             return out;
         if (key == KeyDimmer)
         {
-            const quint32 ch = dimmerChannel(f);
-            const QLCChannel *qch = f->channel(ch);
+            const quint32 ch = snap.values.contains(chanKey(fid, VirtualDimmer)) ? VirtualDimmer : dimmerChannel(f);
+            const QLCChannel *qch = ch == VirtualDimmer ? nullptr : f->channel(ch);
             const int ceiling = qch != nullptr && qch->dimmerCeiling() > 0 ? qch->dimmerCeiling() : 255;
             out.type = QLCPalette::Dimmer;
             out.values << qBound(0, lookNow(fid, ch) * 255 / ceiling, 255);
@@ -1092,8 +1118,8 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
             return d;
         if (key == KeyDimmer)
         {
-            const quint32 ch = dimmerChannel(f);
-            const QLCChannel *qch = f->channel(ch);
+            const quint32 ch = snap.values.contains(chanKey(fid, VirtualDimmer)) ? VirtualDimmer : dimmerChannel(f);
+            const QLCChannel *qch = ch == VirtualDimmer ? nullptr : f->channel(ch);
             const int ceiling = qch != nullptr && qch->dimmerCeiling() > 0 ? qch->dimmerCeiling() : 255;
             d << double(lookNow(fid, ch) - lookWas(fid, ch)) * 255.0 / ceiling;
         }

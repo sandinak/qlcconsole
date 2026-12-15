@@ -2019,6 +2019,18 @@ public:
      *  scene's; effects and other functions are not drawn (their base
      *  only). For a Blind rig view; UI thread. */
     QHash<quint32, QByteArray> cueLevels(quint32 cueId) const;
+    /** A fixture's virtual dimmer in a cue (docs/design/VIRTUAL_DIMMER.md):
+     *  the level its look's Dimmer gives it (0-255; 255 with none) and its
+     *  colour emitters at full, before that level dims them. */
+    struct VirtualDimmer
+    {
+        int level = 255;
+        QHash<quint32, uchar> full;     //!< emitter channel -> value at full
+    };
+    /** Each fixture with no dimmer that cue @a cueId lights a colour on:
+     *  its virtual dimmer there (as cueLevels() lays them; the highest
+     *  level where two scenes light it). UI thread. */
+    QHash<quint32, VirtualDimmer> cueVirtualDimmers(quint32 cueId) const;
 
 signals:
     /** The preview started, stopped or moved to another cue. */

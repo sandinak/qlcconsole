@@ -45,7 +45,9 @@ network. The **Rig Overview** (View → Rig Overview, ⇧⌘R) is the stage.
 | **Lantern 1–6** | 6 | hanging from the trusses (one on AT1) | LED lantern |
 
 "Colour only" lights have no dimmer of their own: a colour plays at full
-and a level dims the colour.
+and a level dims the colour. They take a level the same way as every
+other light: a Dimmer look, a fader riding their layer, the X-Touch's
+strip. The colour stays the colour; the level is the Dimmer.
 
 ## Groups (Library → All → Groups)
 
