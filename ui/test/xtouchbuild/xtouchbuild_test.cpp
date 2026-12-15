@@ -69,10 +69,10 @@ const QString kXTouch = QStringLiteral("X-Touch INT");
 const QString kProfile = QStringLiteral("Behringer X-Touch");
 const quint32 kUniverse = 3;
 // The X-Touch's Mackie Control notes.
-const int kAudioTracks = 64, kAudioInst = 65, kShift = 70, kF1 = 54, kUndo = 81, kCancel = 82;
+const int kAudioInst = 65, kShift = 70, kF1 = 54, kUndo = 81, kCancel = 82;
 const int kSel1 = 24;
-// Fader 1 and 2 (pitch bend on MIDI channels 1 and 2), as QLC+ channels.
-const QString kFader1 = QStringLiteral("#513"), kFader2 = QStringLiteral("#4609");
+// Fader 1 (pitch bend on MIDI channel 1), as a QLC+ channel.
+const QString kFader1 = QStringLiteral("#513");
 
 void settle(int ms = 0)
 {
