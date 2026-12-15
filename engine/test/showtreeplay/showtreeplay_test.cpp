@@ -611,10 +611,14 @@ void ShowTreePlay_Test::subCuesBakeToAHeldChaser()
     QCOMPARE(outer->subCue(1, 0), QString("2.1"));
     QCOMPARE(outer->subCue(1, 1), QString("2.2"));
     QCOMPARE(outer->steps().at(0).fid, song->cues[0].collection);
-    // Each sub-cue a Collection holding its full state; holds wait.
-    QCOMPARE(inner->stepsCount(), 2);
-    QCOMPARE(inner->steps().at(0).fid, subs->cues[0].collection);
+    // Step 0 is cue 2's own look (0.7: GO plays it by itself), then each
+    // sub-cue a Collection holding its full state; holds wait.
+    QCOMPARE(inner->stepsCount(), 3);
+    QVERIFY(inner->subCueHead());
+    QCOMPARE(inner->steps().at(0).fid, song->cues[1].collection);
     QCOMPARE(inner->steps().at(0).hold, Function::infiniteSpeed());
+    QCOMPARE(inner->steps().at(1).fid, subs->cues[0].collection);
+    QCOMPARE(inner->steps().at(1).hold, Function::infiniteSpeed());
     const Collection *c21 = qobject_cast<const Collection *>(m_doc->function(subs->cues[0].collection));
     QCOMPARE(c21->name(), QString("2.1-Hit"));
     QCOMPARE(c21->functions().count(), 2);      // A tracked, B its own
@@ -626,8 +630,8 @@ void ShowTreePlay_Test::subCuesBakeToAHeldChaser()
     // Auto-follow on 2.2 (0.5 s): 2.1's hold, and SubGoFollow.
     QVERIFY(st->setSubCueFollow(ids[5], true, 500));
     QCOMPARE(st->undoText(), QString("Auto-follow"));
-    QCOMPARE(inner->steps().at(0).hold, 500u);
-    QCOMPARE(inner->steps().at(1).hold, Function::infiniteSpeed());
+    QCOMPARE(inner->steps().at(1).hold, 500u);
+    QCOMPARE(inner->steps().at(2).hold, Function::infiniteSpeed());
     QCOMPARE(outer->steps().at(1).subCues, ChaserStep::SubGoFollow);
     QVERIFY(st->setSubCueFollow(ids[5], false, 0));
     QCOMPARE(outer->steps().at(1).subCues, ChaserStep::SubGo);
@@ -663,9 +667,14 @@ void ShowTreePlay_Test::subGoPlaysThemOnTheRig()
     QHash<quint32, uchar> v = settle();
     QCOMPARE(int(v[0]), 127);                   // cue 1
     QCOMPARE(int(v[1]), 0);
-    go(outer);                                  // cue 2 = 2.1 with GO
+    go(outer);                                  // cue 2's own look (0.7)
     v = settle();
     QCOMPARE(outer->currentStepIndex(), 1);
+    QCOMPARE(outer->currentSubCueIndex(), -1);
+    QCOMPARE(int(v[0]), 255);
+    QCOMPARE(int(v[1]), 127);
+    outer->subGo();                             // 2.1
+    v = settle();
     QCOMPARE(outer->currentSubCueIndex(), 0);
     QCOMPARE(int(v[0]), 255);
     QCOMPARE(int(v[1]), 255);
@@ -687,6 +696,284 @@ void ShowTreePlay_Test::subGoPlaysThemOnTheRig()
     QCOMPARE(int(v[1]), 127);
 }
 
+/* 0.7 (his words: "a cue is a cue"): GO to cue 2 plays cue 2's own look by
+   itself; Sub GO then plays 2.1, then 2.2; at the end (Stop) nothing; Sub
+   Back goes back through 2.1 to the cue's own look. */
+void ShowTreePlay_Test::goPlaysTheCueAloneThenSubGoStepsEach()
+{
+    const QList<quint32> ids = subCueShow();
+    ShowTreeController *st = m_doc->showTree();
+    Chaser *outer = qobject_cast<Chaser *>(m_doc->function(st->cueList(ids[0])->chaser));
+    QVERIFY(outer != nullptr);
+    QCOMPARE(outer->subCueCount(1), 2);         // the cue's own look is no sub-cue
+    QCOMPARE(outer->subCue(1, 0), QString("2.1"));
+    go(outer);
+    settle();
+    go(outer);                                  // cue 2, alone
+    QHash<quint32, uchar> v = settle();
+    QCOMPARE(outer->currentStepIndex(), 1);
+    QCOMPARE(outer->currentSubCueIndex(), -1);
+    QVERIFY(outer->isOnCueOwnLook());
+    QCOMPARE(outer->nextSubCueIndex(), 0);
+    QVERIFY(!outer->canSubBack());
+    QCOMPARE(int(v[0]), 255);
+    QCOMPARE(int(v[1]), 127);                   // not 2.1's B Full
+    QCOMPARE(st->cueOfStep(ids[0], outer->currentStepIndex(), outer->currentSubCueIndex()), ids[2]);
+    outer->subGo();                             // 2.1
+    v = settle();
+    QCOMPARE(outer->currentSubCueIndex(), 0);
+    QVERIFY(!outer->isOnCueOwnLook());
+    QCOMPARE(int(v[0]), 255);
+    QCOMPARE(int(v[1]), 255);
+    outer->subGo();                             // 2.2
+    v = settle();
+    QCOMPARE(outer->currentSubCueIndex(), 1);
+    QCOMPARE(int(v[0]), 127);
+    QCOMPARE(int(v[1]), 255);
+    QCOMPARE(outer->nextSubCueIndex(), -1);     // Stop, the default
+    outer->subGo();
+    v = settle();
+    QCOMPARE(outer->currentSubCueIndex(), 1);
+    QCOMPARE(int(v[0]), 127);
+    outer->subBack();                           // 2.1
+    settle();
+    QCOMPARE(outer->currentSubCueIndex(), 0);
+    QVERIFY(outer->canSubBack());
+    outer->subBack();                           // the cue's own look
+    v = settle();
+    QVERIFY(outer->isOnCueOwnLook());
+    QCOMPARE(int(v[0]), 255);
+    QCOMPARE(int(v[1]), 127);
+    // A jump to 2.2 by number (show control) plays it.
+    ShowControl::Request jump;
+    jump.command = ShowControl::Go;
+    jump.cue = QStringLiteral("2.2");
+    jump.chaser = outer->id();
+    QVERIFY(m_doc->showControl()->execute(jump));
+    v = settle();
+    QCOMPARE(outer->currentSubCueIndex(), 1);
+    QCOMPARE(int(v[0]), 127);
+    go(outer);                                  // cue 3: from cue 2's own state
+    v = settle();
+    QCOMPARE(outer->currentStepIndex(), 2);
+    QCOMPARE(int(v[0]), 255);
+    QCOMPARE(int(v[1]), 127);
+}
+
+/* "Looping should be a setting on the subcues": At the end, Stop (Sub GO at
+   the last does nothing) or Loop to .1; saved, undone, set by command. */
+void ShowTreePlay_Test::subCuesStopOrLoopAtTheEnd()
+{
+    const QList<quint32> ids = subCueShow();
+    ShowTreeController *st = m_doc->showTree();
+    QVERIFY(!st->subCueLoop(ids[2]));
+    QVERIFY(st->setSubCueLoop(ids[4], true));   // from a sub-cue: its cue's
+    QCOMPARE(st->undoText(), QString("Sub-cues loop"));
+    QVERIFY(st->subCueLoop(ids[2]));
+    QVERIFY(!st->setSubCueLoop(ids[2], true));  // nothing changed
+    Chaser *outer = qobject_cast<Chaser *>(m_doc->function(st->cueList(ids[0])->chaser));
+    go(outer);
+    settle();
+    go(outer);
+    settle();
+    outer->subGo();
+    settle();
+    outer->subGo();                             // 2.2, the last
+    QHash<quint32, uchar> v = settle();
+    QCOMPARE(outer->currentSubCueIndex(), 1);
+    QCOMPARE(outer->nextSubCueIndex(), 0);
+    outer->subGo();                             // Loop: 2.1 again, not the cue's own look
+    v = settle();
+    QCOMPARE(outer->currentSubCueIndex(), 0);
+    QCOMPARE(int(v[0]), 255);
+    QCOMPARE(int(v[1]), 255);
+
+    // Saved (End="Loop", which an older build ignores) and read back.
+    const QByteArray xml = engineXml(m_doc);
+    QVERIFY(xml.contains("End=\"Loop\""));
+    QVERIFY(xml.contains("Start=\"Cue\""));
+    QVERIFY(xml.contains("SubCueEnd=\"Loop\""));
+    {
+        Doc *other = new Doc(this);
+        QXmlStreamReader r(xml);
+        r.readNextStartElement();
+        QVERIFY(other->loadXML(r, false));
+        QVERIFY(other->showTree()->subCueLoop(ids[2]));
+        QVERIFY(!other->showTree()->subCuesFirstWithGo(ids[2]));
+        delete other;
+    }
+
+    // Undo: Stop again, and Sub GO at the last does nothing.
+    QVERIFY(st->undo());
+    QVERIFY(!st->subCueLoop(ids[2]));
+    outer->subGo();                             // 2.2
+    settle();
+    outer->subGo();
+    settle();
+    QCOMPARE(outer->currentSubCueIndex(), 1);
+
+    // The command line: subend loop | subend stop, on the cue or a sub-cue.
+    ShowTreeCommand cmd(m_doc, st);
+    ShowTreeCommand::Context ctx;
+    ctx.production = st->productions().first().id;
+    ctx.list = ids[0];
+    ctx.cue = ids[2];
+    ShowTreeCommand::Result r = cmd.run("subend loop", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY(st->subCueLoop(ids[2]));
+    ctx.cue = ids[5];
+    r = cmd.run("subend stop", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY(!st->subCueLoop(ids[2]));
+    ctx.cue = ids[1];                           // no sub-cues
+    r = cmd.run("subend loop", ctx);
+    QVERIFY(!r.ok);
+}
+
+void ShowTreePlay_Test::reopenAsOlderShow()
+{
+    for (Function *f : m_doc->functions())
+        f->stop(FunctionParent::master());
+    tick(5);
+    QByteArray xml = engineXml(m_doc);
+    // What a build before 0.7 wrote: no Start= on <SubCues>, chases
+    // without the cue's own look as a step.
+    xml.replace(" Start=\"Cue\"", "");
+    xml.replace(" Start=\"First\"", "");
+    xml.replace(" SubCueHead=\"1\"", "");
+    Doc *other = new Doc(this);
+    QDir dir(INTERNAL_FIXTUREDIR);
+    dir.setFilter(QDir::Files);
+    dir.setNameFilters(QStringList() << QString("*%1").arg(KExtFixture));
+    other->fixtureDefCache()->loadMap(dir);
+    QXmlStreamReader r(xml);
+    r.readNextStartElement();
+    QVERIFY(other->loadXML(r, false));
+    delete m_doc;
+    m_doc = other;
+}
+
+QList<QPair<int, int>> ShowTreePlay_Test::presses(quint32 listId, const QString &keys)
+{
+    QList<QPair<int, int>> out;
+    ShowTreeController *st = m_doc->showTree();
+    Chaser *outer = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
+    if (outer == nullptr)
+        return out;
+    for (const QChar k : keys)
+    {
+        if (k == QLatin1Char('g'))
+            go(outer);
+        else if (k == QLatin1Char('s'))
+            outer->subGo();
+        else if (k == QLatin1Char('b'))
+            outer->subBack();
+        const QHash<quint32, uchar> v = settle();
+        out << qMakePair(int(v[0]), int(v[1]));
+    }
+    return out;
+}
+
+/* An older show whose cue 2 has a sub-cue first that only stood for its own
+   look (Make Sub-cue made it): opened, the stand-in goes -- the cue's own
+   look is GO's step now -- and every press plays as it did. */
+void ShowTreePlay_Test::anOlderShowsStandInIsDropped()
+{
+    const QList<quint32> ids = subCueShow();
+    ShowTreeController *st = m_doc->showTree();
+    // The stand-in: first, nothing of its own, the cue's fades.
+    const quint32 stand = st->addSubCue(ids[2], QString(), invalidId());
+    QVERIFY(stand != invalidId());
+    QVERIFY(st->moveCue(stand, 0));
+    QCOMPARE(st->cueList(st->subCueList(ids[2]))->cues.first().id, stand);
+    reopenAsOlderShow();
+    st = m_doc->showTree();
+    const CueList *subs = st->cueList(st->subCueList(ids[2]));
+    QVERIFY(subs != nullptr);
+    QCOMPARE(subs->cues.count(), 2);            // the stand-in went
+    QCOMPARE(subs->cues.first().id, ids[4]);
+    QVERIFY(!subs->firstWithGo);
+    QVERIFY(st->cue(stand) == nullptr);
+    QCOMPARE(st->notesOfCue(ids[2]).count(), 1);
+    QVERIFY(st->notesOfCue(ids[2]).first().text.contains("only stood for"));
+    // Before: GO = the stand-in (cue 2's look), Sub GO 2.2 (Hit), 2.3 (Down).
+    const QList<QPair<int, int>> got = presses(ids[0], "ggssg");
+    const QList<QPair<int, int>> want = { { 127, 0 }, { 255, 127 }, { 255, 255 }, { 127, 255 }, { 255, 127 } };
+    QCOMPARE(got, want);
+    // Saved again, it is a show of this build: nothing more to migrate.
+    QVERIFY(engineXml(m_doc).contains("Start=\"Cue\""));
+}
+
+/* An older show where GO played cue 2 with its first sub-cue 2.1 (Hit, B
+   Full): opened, 2.1 is folded into cue 2 -- GO plays what it did, Sub GO
+   then 2.2 as before, cue 3 as before -- and a note on cue 2 says so. */
+void ShowTreePlay_Test::anOlderShowsFirstSubCueIsFoldedIn()
+{
+    const QList<quint32> ids = subCueShow();
+    reopenAsOlderShow();
+    ShowTreeController *st = m_doc->showTree();
+    const CueList *subs = st->cueList(st->subCueList(ids[2]));
+    QVERIFY(subs != nullptr);
+    QCOMPARE(subs->cues.count(), 1);            // 2.1 is part of cue 2 now
+    QCOMPARE(subs->cues.first().id, ids[5]);
+    QVERIFY(!subs->firstWithGo);
+    QVERIFY(st->cue(ids[4]) == nullptr);
+    QCOMPARE(st->notesOfCue(ids[2]).count(), 1);
+    QVERIFY2(st->notesOfCue(ids[2]).first().text.contains("2.1 Hit played with GO"),
+             qPrintable(st->notesOfCue(ids[2]).first().text));
+    // As before 0.7: GO cue 1, GO cue 2 (with 2.1: B Full), Sub GO 2.2,
+    // Sub GO (the end), Sub Back (2.1's look), GO cue 3 (cue 2's own state).
+    const QList<QPair<int, int>> got = presses(ids[0], "ggssbg");
+    const QList<QPair<int, int>> want = { { 127, 0 }, { 255, 255 }, { 127, 255 }, { 127, 255 }, { 255, 255 },
+                                          { 255, 127 } };
+    QCOMPARE(got, want);
+}
+
+/* An older cue whose first sub-cue has a hit of its own: folding would
+   change when the hit plays, so the cue keeps the old rule (2.1 plays with
+   GO), marked and noted; Make 2 a step of its own says why not, then folds
+   once the hit is moved. */
+void ShowTreePlay_Test::anOlderCueThatCantFoldKeepsTheOldRule()
+{
+    const QList<quint32> ids = subCueShow();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 hit = st->addHit(HitScope::Cue, ids[4], "Strobe");
+    QVERIFY(hit != invalidId());
+    reopenAsOlderShow();
+    st = m_doc->showTree();
+    const CueList *subs = st->cueList(st->subCueList(ids[2]));
+    QVERIFY(subs != nullptr);
+    QCOMPARE(subs->cues.count(), 2);
+    QVERIFY(subs->firstWithGo);
+    QVERIFY(st->subCuesFirstWithGo(ids[4]));
+    QCOMPARE(st->notesOfCue(ids[2]).count(), 1);
+    QVERIFY2(st->notesOfCue(ids[2]).first().text.startsWith("Older show: 2.1 plays with GO"),
+             qPrintable(st->notesOfCue(ids[2]).first().text));
+    QVERIFY(st->notesOfCue(ids[2]).first().text.contains("hits of its own"));
+    // Saved, it stays so (Start="First"), with no second note.
+    QVERIFY(engineXml(m_doc).contains("Start=\"First\""));
+    // It plays as before: GO = cue 2 with 2.1.
+    QCOMPARE(presses(ids[0], "ggs"), (QList<QPair<int, int>>{ { 127, 0 }, { 255, 255 }, { 127, 255 } }));
+
+    QString msg;
+    QVERIFY(!st->makeCueOwnStep(ids[2], &msg));
+    QVERIFY2(msg.contains("hits of its own"), qPrintable(msg));
+    QVERIFY(st->setHitScope({ hit }, HitScope::Cue, ids[2]));
+    QVERIFY(st->makeCueOwnStep(ids[4], &msg));
+    QVERIFY2(msg.startsWith("2.1 Hit is part of 2 now"), qPrintable(msg));
+    QCOMPARE(st->undoText(), QString("Make a step of its own"));
+    subs = st->cueList(st->subCueList(ids[2]));
+    QVERIFY(subs != nullptr && !subs->firstWithGo);
+    QCOMPARE(subs->cues.count(), 1);
+    for (Function *f : m_doc->functions())
+        f->stop(FunctionParent::master());
+    tick(5);
+    QCOMPARE(presses(ids[0], "ggsg"),
+             (QList<QPair<int, int>>{ { 127, 0 }, { 255, 255 }, { 127, 255 }, { 255, 127 } }));
+    QVERIFY(!st->makeCueOwnStep(ids[2], &msg));     // done already
+    QVERIFY2(msg.contains("a step of its own already"), qPrintable(msg));
+}
+
 void ShowTreePlay_Test::autoFollowSubCuesGoOnByThemselves()
 {
     const QList<quint32> ids = subCueShow();
@@ -695,7 +982,10 @@ void ShowTreePlay_Test::autoFollowSubCuesGoOnByThemselves()
     Chaser *outer = qobject_cast<Chaser *>(m_doc->function(st->cueList(ids[0])->chaser));
     go(outer);
     settle();
-    go(outer);                                  // 2.1, then 2.2 by itself 0.2 s later
+    go(outer);                                  // cue 2's own look, then Sub GO 2.1,
+    settle(3);                                  // then 2.2 by itself 0.2 s later
+    QCOMPARE(outer->currentSubCueIndex(), -1);
+    outer->subGo();
     QHash<quint32, uchar> v = settle(3);
     QCOMPARE(outer->currentSubCueIndex(), 0);
     QCOMPARE(int(v[0]), 255);
@@ -1014,7 +1304,7 @@ void ShowTreePlay_Test::subCuesBecomeInlineCuesAndBack()
     QVERIFY(st->setSubCueFollow(ids[5], true, 200));
     const QString xml = productionXml(st);
     const QHash<quint32, Stage> stages = stagesOf(st);
-    const QList<QHash<quint32, uchar>> before = walk(ids[0], "ggsg");   // 1, 2.1, 2.2, 3
+    const QList<QHash<quint32, uchar>> before = walk(ids[0], "ggssg");  // 1, 2, 2.1, 2.2, 3
 
     QString msg;
     QVERIFY2(st->makeInlineCues({ ids[5], ids[4] }, &msg), qPrintable(msg));   // in their order
@@ -1027,25 +1317,23 @@ void ShowTreePlay_Test::subCuesBecomeInlineCuesAndBack()
     QCOMPARE(st->cueNumber(*list, 2), QString("2.1"));
     QCOMPARE(st->cueNumber(*list, 3), QString("2.2"));
     QCOMPARE(st->subCueList(ids[2]), invalidId());
-    // Advance: 2.1 played with GO (cue 2 goes on at once), 2.2 auto-
-    // followed 0.2 s after 2.1, cue 3 on GO as before.
-    QCOMPARE(list->cues.at(1).hold, 0u);
+    // Advance: 2.1 was Sub GO (cue 2 waits for GO), 2.2 auto-followed
+    // 0.2 s after 2.1, cue 3 on GO as before.
+    QVERIFY(int(list->cues.at(1).hold) < 0);
     QCOMPARE(list->cues.at(2).hold, 200u);
     QVERIFY(int(list->cues.at(3).hold) < 0);
+    QVERIFY2(!msg.contains("at once"), qPrintable(msg));
     // Cue-only (sub-cue changes never passed on), 2.2 from 2.1's look.
     QCOMPARE(list->cues.at(3).mode, CueMode::CueOnly);
     QCOMPARE(list->cues.at(3).includes, QList<quint32>({ ids[4] }));
     QCOMPARE(stagesOf(st), stages);
-    const QList<QHash<quint32, uchar>> want { before[0], before[2], before[3] };
-    QCOMPARE(walk(ids[0], "ggg"), want);
-    const QList<QHash<quint32, uchar>> mid = walk(ids[0], "gg");
-    QCOMPARE(mid.last(), before[1]);    // GO into 2 lands on 2.1 (2.2 still 0.2 s away)
+    QCOMPARE(walk(ids[0], "ggggg"), before);
 
     // And back: the same show.
     QVERIFY2(st->makeSubCues({ ids[4], ids[5] }, ids[2], &msg), qPrintable(msg));
     QVERIFY2(msg.contains("sub-cues of 2"), qPrintable(msg));
     QCOMPARE(productionXml(st), xml);
-    QCOMPARE(walk(ids[0], "ggsg"), before);
+    QCOMPARE(walk(ids[0], "ggssg"), before);
 
     // One undo step each way.
     QVERIFY(st->undo());
@@ -1055,8 +1343,8 @@ void ShowTreePlay_Test::subCuesBecomeInlineCuesAndBack()
 }
 
 /* A point cue that tracks passes its changes on; as a sub-cue it wouldn't,
-   so they are carried into the cue after. Cue 2 had no sub-cues: 2.1 stands
-   for its own look (GO still plays it), 2.5 is Sub GO. */
+   so they are carried into the cue after. GO plays cue 2's own look (0.7:
+   nothing stands for it), 2.5 is Sub GO. */
 void ShowTreePlay_Test::aCueBecomesASubCueCarryingWhatItPassedOn()
 {
     FixtureGroup *a = group("A", { m_fixtures[0] });
@@ -1084,19 +1372,18 @@ void ShowTreePlay_Test::aCueBecomesASubCueCarryingWhatItPassedOn()
     QVERIFY2(msg.contains("carried into 3"), qPrintable(msg));
     const CueList *subs = st->cueList(st->subCueList(c2));
     QVERIFY(subs != nullptr);
-    QCOMPARE(subs->cues.count(), 2);
-    QCOMPARE(subs->cues.at(1).id, point);
-    QCOMPARE(st->cueNumber(*subs, 1), QString("2.5"));
-    QVERIFY(!subs->cues.at(1).follow);                 // it was GO: Sub GO now
-    QVERIFY(subs->cues.at(0).layers.isEmpty());        // cue 2's own look
+    QCOMPARE(subs->cues.count(), 1);                   // no stand-in for cue 2's look
+    QCOMPARE(subs->cues.at(0).id, point);
+    QCOMPARE(st->cueNumber(*subs, 0), QString("2.5"));
+    QVERIFY(!subs->cues.at(0).follow);                 // it was GO: Sub GO now
+    QVERIFY2(!msg.contains("own look"), qPrintable(msg));
     QVERIFY(!st->cue(c3)->layers.isEmpty());           // B carried into 3
     const QHash<quint32, Stage> now = stagesOf(st);
     for (auto it = stages.constBegin(); it != stages.constEnd(); ++it)
         QCOMPARE(now.value(it.key()), it.value());
-    QCOMPARE(now.value(subs->cues.at(0).id), stages.value(c2));
     QCOMPARE(walk(listId, "ggsg"), before);
 
-    // Back inline: the stand-in goes, 2.5 tracks again, cue 3 as before.
+    // Back inline: 2.5 tracks again, cue 3 as before.
     QVERIFY2(st->makeInlineCues({ point }, &msg), qPrintable(msg));
     QCOMPARE(st->subCueList(c2), invalidId());
     QCOMPARE(st->cueList(listId)->cues.count(), 4);
@@ -1134,12 +1421,14 @@ void ShowTreePlay_Test::aBlockCueBecomesASubCueAndBack()
     QVERIFY2(st->makeSubCues({ c3 }, invalidId(), &msg), qPrintable(msg));
     QVERIFY(st->isSubCue(c3));
     QCOMPARE(walk(listId, "ggsg"), before);
-    // 3 isn't a number under 2: it is numbered as + Sub-cue does (2.2, after
-    // the stand-in 2.1), and keeps that number back in the list.
+    // 3 isn't a number under 2: it is numbered as + Sub-cue does (2.1, the
+    // first: nothing stands for cue 2's own look), and keeps that number
+    // back in the list.
     QVERIFY2(msg.contains("Numbered as + Sub-cue does"), qPrintable(msg));
-    QCOMPARE(st->cueNumber(*st->cueList(st->subCueList(c2)), 1), QString("2.2"));
+    QCOMPARE(st->cueList(st->subCueList(c2))->cues.count(), 1);
+    QCOMPARE(st->cueNumber(*st->cueList(st->subCueList(c2)), 0), QString("2.1"));
     QVERIFY2(st->makeInlineCues({ c3 }, &msg), qPrintable(msg));
-    QCOMPARE(productionXml(st).replace("Number=\"2.2\" Name=\"Three\"", "Number=\"3\" Name=\"Three\""), xml);
+    QCOMPARE(productionXml(st).replace("Number=\"2.1\" Name=\"Three\"", "Number=\"3\" Name=\"Three\""), xml);
     QCOMPARE(walk(listId, "gggg"), before);
 }
 
@@ -1157,7 +1446,7 @@ void ShowTreePlay_Test::aMiddleSubCueMovesAloneTheOthersStay()
     QVERIFY(st->setCue(two));
     const QString xml = productionXml(st);
     const QHash<quint32, Stage> stages = stagesOf(st);
-    const QList<QHash<quint32, uchar>> before = walk(ids[0], "ggssg");  // 1, 2.1, 2.2, 2.3, 3
+    const QList<QHash<quint32, uchar>> before = walk(ids[0], "ggsssg"); // 1, 2, 2.1, 2.2, 2.3, 3
 
     QString msg;
     QVERIFY2(st->makeInlineCues({ ids[5] }, &msg), qPrintable(msg));
@@ -1178,9 +1467,9 @@ void ShowTreePlay_Test::aMiddleSubCueMovesAloneTheOthersStay()
     QVERIFY(int(list->cues.at(1).hold) < 0);                     // cue 2 waits for GO
     QCOMPARE(list->cues.at(2).hold, 3000u);                      // 2.2 has cue 2's hold
     QCOMPARE(stagesOf(st), stages);
-    // 1, 2 (2.1), Sub GO 2.3, GO 2.2, GO 3: each lights as it did.
-    const QList<QHash<quint32, uchar>> want { before[0], before[1], before[3], before[2], before[4] };
-    QCOMPARE(walk(ids[0], "ggsgg"), want);
+    // 1, 2, Sub GO 2.1, Sub GO 2.3, GO 2.2, GO 3: each lights as it did.
+    const QList<QHash<quint32, uchar>> want { before[0], before[1], before[2], before[4], before[3], before[5] };
+    QCOMPARE(walk(ids[0], "ggssgg"), want);
 
     QVERIFY(st->undo());
     QCOMPARE(productionXml(st), xml);
@@ -1212,10 +1501,9 @@ void ShowTreePlay_Test::severalCuesGoUnderTheFirstSelected()
     QList<quint32> order;
     for (const Cue &c : subs->cues)
         order << c.id;
-    // Cue 1's own look first (it had no sub-cues), then 2, its 2.1 and 2.2
-    // flattened after it, then 4.
-    QCOMPARE(order.count(), 5);
-    QCOMPARE(order.mid(1), QList<quint32>({ ids[2], ids[4], ids[5], c4 }));
+    // 2 (GO plays cue 1's own look: nothing stands for it), its 2.1 and
+    // 2.2 flattened after it, then 4.
+    QCOMPARE(order, QList<quint32>({ ids[2], ids[4], ids[5], c4 }));
     QCOMPARE(st->subCueList(ids[2]), invalidId());   // one level
     const QHash<quint32, Stage> now = stagesOf(st);
     for (auto it = stages.constBegin(); it != stages.constEnd(); ++it)

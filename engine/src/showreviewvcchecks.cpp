@@ -652,7 +652,9 @@ static void cue15(ReviewContext &ctx, QList<ReviewFinding> &out)
             if (!sub.isSubCues())
                 continue;
             int onSubGo = 0;
-            for (int i = 1; i < sub.cues.count(); ++i)     // the first plays with GO
+            // GO plays the cue's own look; Sub GO every sub-cue (an older
+            // show's firstWithGo cue: the first plays with GO).
+            for (int i = sub.firstWithGo ? 1 : 0; i < sub.cues.count(); ++i)
                 if (!sub.cues.at(i).follow && !sub.cues.at(i).skip)
                     ++onSubGo;
             if (onSubGo == 0)

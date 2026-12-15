@@ -48,7 +48,7 @@ const Entry kEntries[] = {
     { "fade", QT_TRANSLATE_NOOP("TeachingGlossary", "How long a change takes. Fade in is how long a cue takes to arrive; fade out how long its lights take to go.") },
     { "hold", QT_TRANSLATE_NOOP("TeachingGlossary", "How long a cue waits before the next one plays by itself. Infinite waits for GO.") },
     { "follow", QT_TRANSLATE_NOOP("TeachingGlossary", "A cue that plays by itself after its hold, without a GO.") },
-    { "sub-cue", QT_TRANSLATE_NOOP("TeachingGlossary", "A cue inside a cue (2.1, 2.2) for stomps and stings within a section. The first plays with GO.") },
+    { "sub-cue", QT_TRANSLATE_NOOP("TeachingGlossary", "A cue inside a cue (2.1, 2.2) for stomps and stings within a section. GO plays the cue itself; Sub GO steps 2.1, 2.2.") },
     { "base cue", QT_TRANSLATE_NOOP("TeachingGlossary", "The cue a list's released layers go back to.") },
     { "skip", QT_TRANSLATE_NOOP("TeachingGlossary", "GO passes over a skipped cue. It tracks as if it were not in the list.") },
     { "standby", QT_TRANSLATE_NOOP("TeachingGlossary", "The cue loaded to play on the next GO, shown in the Run tab as STANDBY.") },

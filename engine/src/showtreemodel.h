@@ -375,7 +375,9 @@ namespace ShowTree
         QString scopeKey;
         /** A sub-cue (P6, §3C): it goes on by itself @a wait ms after the
          *  sub-cue before it has faded in (Auto-follow, "auto 0.5s"); false:
-         *  it waits for Sub GO. The first sub-cue plays with GO. */
+         *  it waits for Sub GO. After the cue's own look (0.7): the first
+         *  follows the cue's own fade-in (CueList::firstWithGo: it plays
+         *  with GO, its Advance ignored). */
         bool follow = false;
         uint wait = 0;
         /** Skipped (rehearsals, a cut song): GO, auto-follow and Back pass
@@ -569,6 +571,21 @@ namespace ShowTree
          *  (docs/design/SUBCUES_DESIGN.md). Saved as <SubCues>. Invalid: a plain list. */
         quint32 subOf = 0xFFFFFFFF;
         bool isSubCues() const { return subOf != 0xFFFFFFFF; }
+        /** Sub-cues only (0.7, SUBCUES_DESIGN.md §2.1). A cue is a cue: GO
+         *  plays the cue's own look by itself and Sub GO steps .1, .2... --
+         *  unless @a firstWithGo, the rule before 0.7 that an older show's
+         *  cue keeps when its first sub-cue could not be folded into it on
+         *  opening (ShowTreeController::migrateSubCues()): GO plays the
+         *  first sub-cue. Saved as Start="Cue" / Start="First"; a <SubCues>
+         *  without Start= is from before 0.7, read as First and migrated. */
+        bool firstWithGo = false;
+        /** Read without Start= (before 0.7): migrateSubCues() looks at it
+         *  once after the show is read. Never saved. */
+        bool fromOlderShow = false;
+        /** At the end: Sub GO at the last sub-cue goes to .1 again (Loop),
+         *  or does nothing (Stop, the default). Saved as End="Loop", which an
+         *  older build ignores. */
+        bool loop = false;
 
         /** The chaser this list was imported from (W5, `Source=`): the link
          *  back that Restore original follows. Invalid: made in the tree. */

@@ -5766,10 +5766,23 @@ void ShowTreeController::bake()
                 // Fast (Q328): ShowControl's double-GO guard reads it.
                 step.fast = cue.fast;
                 // With sub-cues (P6): the step plays their chaser, held on
-                // Sub GO; the first sub-cue plays with GO.
+                // Sub GO; GO plays the cue's own look, its step 0 (0.7; an
+                // older show's firstWithGo cue: the first sub-cue).
                 for (const CueList &s : prod.lists)
                     if (s.subOf == cue.id && m_doc->function(s.chaser) != nullptr)
                     {
+                        // Its own look is the chase's step 0 (0.7): this
+                        // bake's Collection of it.
+                        Chaser *subChase = qobject_cast<Chaser *>(m_doc->function(s.chaser));
+                        if (subChase != nullptr && !s.firstWithGo && subChase->subCueHead())
+                        {
+                            QList<ChaserStep> inner = subChase->steps();
+                            if (!inner.isEmpty() && inner.first().fid != coll->id())
+                            {
+                                inner[0].fid = coll->id();
+                                subChase->setSteps(inner);
+                            }
+                        }
                         step.fid = s.chaser;
                         bool follows = false;
                         for (const Cue &sc : s.cues)
@@ -5781,6 +5794,26 @@ void ShowTreeController::bake()
 
             if (chaser == nullptr)
                 continue;
+            if (list.isSubCues() && parentList != nullptr)
+            {
+                // A cue is a cue (0.7): GO plays the cue's own look by
+                // itself, step 0 of its sub-cues' chase; Sub GO steps .1,
+                // .2... An older show's cue kept on the rule before
+                // (firstWithGo) has no such step: GO plays .1.
+                if (!list.firstWithGo)
+                {
+                    const Cue &pc = parentList->cues.at(parentIndex);
+                    const bool firstFollows = !list.cues.isEmpty() && list.cues.first().follow;
+                    const uint hold = firstFollows ? list.cues.first().wait : Function::infiniteSpeed();
+                    // Its Collection as last baked; the main list's pass
+                    // below puts the one it bakes now in (a first bake).
+                    ChaserStep head(pc.collection, pc.fadeIn, hold, pc.fadeOut);
+                    head.duration = firstFollows ? pc.fadeIn + hold : hold;
+                    steps.prepend(head);
+                }
+                chaser->setSubCueHead(!list.firstWithGo);
+                chaser->setSubCueLoop(list.loop);
+            }
             // Tonight's running order: the songs in that order, a song left
             // out skipped; the cues themselves stay as they are.
             if (!list.looks && !list.isSubCues() && !prod.runningOrder.isEmpty())

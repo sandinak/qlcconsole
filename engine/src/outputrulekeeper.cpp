@@ -4477,10 +4477,11 @@ void OutputRuleKeeper::updateHazardCall()
                         continue;
                     const quint32 cue = st->cueOfStep(l.id, step);
                     add(c->id(), step, cue);
-                    // The GO plays its first sub-cue with it.
+                    // The GO plays its sub-cues' chase from step 0: the cue's
+                    // own look (0.7), or an older show's first sub-cue.
                     if (const ShowTree::CueList *subs = st->cueList(st->subCueList(cue)))
                         if (!subs->cues.isEmpty() && m_doc->function(subs->chaser) != nullptr)
-                            add(subs->chaser, 0, subs->cues.first().id);
+                            add(subs->chaser, 0, subs->firstWithGo ? subs->cues.first().id : cue);
                     continue;
                 }
                 // Sub GO: the next sub-cue of the cue that is playing.
@@ -4489,9 +4490,12 @@ void OutputRuleKeeper::updateHazardCall()
                 if (pc == nullptr || !pc->isRunning() || !c->isRunning()
                     || st->cueOfStep(parent->id, pc->currentStepIndex()) != l.subOf)
                     continue;
+                // Its chase's step: the cue's own look first (a head), then
+                // the sub-cues.
                 const int step = sc->standbyStep(c);
-                if (step >= 0 && step < l.cues.count())
-                    add(c->id(), step, l.cues.at(step).id);
+                const int head = c->subCueHead() ? 1 : 0;
+                if (step >= head && step - head < l.cues.count())
+                    add(c->id(), step, l.cues.at(step - head).id);
             }
     /* Firing now, or about to from a step just reached held (its grant on
        its way): its span, no call -- a cue that tracks it on keeps it. */

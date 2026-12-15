@@ -1690,6 +1690,10 @@ void saveXML(QXmlStreamWriter *doc, const Production &production)
         if (list.isSubCues())
         {
             writeId(doc, QStringLiteral("Chaser"), list.chaser);
+            doc->writeAttribute(QStringLiteral("Start"), list.firstWithGo ? QStringLiteral("First")
+                                                                          : QStringLiteral("Cue"));
+            if (list.loop)
+                doc->writeAttribute(QStringLiteral("End"), QStringLiteral("Loop"));
         }
         else if (!list.looks)
         {
@@ -1995,6 +1999,10 @@ bool loadXML(QXmlStreamReader &root, Production &production)
         if (subs)
         {
             list.subOf = readId(a, QStringLiteral("Cue"));
+            const QString start = a.value(QStringLiteral("Start")).toString();
+            list.fromOlderShow = start.isEmpty();
+            list.firstWithGo = start.isEmpty() || start.compare(QLatin1String("First"), Qt::CaseInsensitive) == 0;
+            list.loop = a.value(QStringLiteral("End")).toString().compare(QLatin1String("Loop"), Qt::CaseInsensitive) == 0;
             list.mode = ListMode::Tracking;
             list.baseCue = invalidId();
             if (list.subOf == invalidId())

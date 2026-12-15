@@ -2351,6 +2351,7 @@ is always there and calls the same operations as the mouse.
 | `cue + "Verse"` | A new cue after the selected one, numbered as + Cue does (from a sub-cue: after its cue) |
 | `sub "Hit"` · `sub + "Sweep" follow 0.5` · `sub "Strobe" subgo` | A **sub-cue** of the selected cue (after the selected sub-cue); Auto-follow after 0.5 s, or Sub GO |
 | `follow 1.5` · `subgo` | The selected sub-cue auto-follows after 1.5 s, or waits for Sub GO |
+| `subend loop` · `subend stop` | At the end of the cue's sub-cues, Sub GO goes to .1 again, or does nothing |
 | `fade 3` · `fade in 1 out 3` · `fade out 2` | The selected cue's fade in and out, in seconds |
 | `hold 4` · `follow 4` · `hold go` | A main cue: the next cue plays by itself 4 s after this one has faded in; `go` waits for GO again |
 | `section "Everybody Scream"` | A new song section at the end of the list (+ Section); sets Show.Part.Iteration first if the show has no scheme |
@@ -2446,7 +2447,7 @@ command line reads, so it is always right. The table above is a summary.
 | `include` | the list's cue numbers |
 | `list` | the cue lists (the selected production's first) |
 | `production` | `current`, `none` and the productions; after a name, `current` |
-| `sub` (and a name) | `follow`, `subgo` |
+| `sub` (and a name) | `follow`, `subgo`, `subend` |
 | `function` | the functions |
 | `release` | groups and fixtures, and the functions of ▣ layers |
 | `record` | `selected`, `running`, `lit` |
@@ -3126,8 +3127,32 @@ strobe inside a chorus.
   cue has but a mode, base, includes or hold.
 - **Advance** (on its page): **Sub GO** waits for Sub GO; **Auto-follow
   after** a wait goes on by itself that long after the sub-cue before it has
-  faded in. The tree says *Sub GO* or *auto 0.5s*, and its fade. **The first
-  plays with GO**: GO into cue 4 plays 4.1 and holds there.
+  faded in (4.1: after cue 4's own look). The tree says *Sub GO* or *auto
+  0.5s*, and its fade.
+- **A cue is a cue** (0.7): **GO** into cue 4 plays cue 4's own look by
+  itself; **Sub GO** then plays 4.1, then 4.2, then 4.3. **Sub Back** from
+  4.1 goes back to cue 4's own look.
+- **At the end** (on the cue's page or any of its sub-cues', beside
+  Advance; `subend stop` / `subend loop`): **Stop**, the default, does
+  nothing at Sub GO past the last sub-cue (the footer says *end of 4*);
+  **Loop to .1** goes to 4.1 again. GO still goes to cue 5.
+- **Shows from before 0.7**, where GO played cue 4 together with 4.1, play
+  the same at every press when opened:
+  - a 4.1 that only stood for cue 4's own look (Make Sub-cue put one
+    first) is taken out;
+  - a 4.1 with looks of its own is **folded into cue 4** (its layers, its
+    looks and its fades, the ones GO used), so GO lights what it did and
+    Sub GO starts at 4.2 as before; what cue 5 would now pick up is carried
+    into it;
+  - when that can't be done without changing something -- 4.1 has hits
+    or a control-surface trigger of its own, is on the calling script, is
+    a reusable cue's use, or a cue would light differently -- cue 4 keeps
+    the old rule: its Sub-cues line reads *Older show: the first plays
+    with GO* with **Make 4 a step of its own**, which folds it once you
+    have moved what was in the way, and says what changed.
+
+  Each cue that changed (or didn't) gets a note saying so, and the show is
+  marked changed: save it to keep it.
 - **Tracking:** 4.1 starts from what cue 4 puts on stage, 4.2 from 4.1. A
   value set in 4.1 shows grey in 4.2, marked **↳ 4.1** (*from sub-cue 4.1*
   in its tooltip).
@@ -3164,9 +3189,8 @@ so). The menu has one item for it, its words following the selection.
     auto-follows after that wait, and its own hold becomes cue 4's.
   - **A selected cue's own sub-cues come along**, flattened after it
     (sub-cues are one level), the first following it at once.
-  - If cue 4 had no sub-cues, its own look was a step of its own: a
-    first sub-cue (4.1, cue 4's fades, nothing of its own) stands for it,
-    so GO still plays it — unless cue 4 went on to the cue at once.
+  - GO plays cue 4's own look by itself, so nothing stands for it: a
+    cue that came right after cue 4 at once (hold 0) auto-follows it.
   - **Carried looks:** a cue that tracked passed its changes on to the
     cue after; as a sub-cue it wouldn't, so they are set in that cue
     (*Looks carried into 5*). A Block cue started from nothing; as a
@@ -3182,15 +3206,13 @@ so). The menu has one item for it, its words following the selection.
     that moved, cue 4 now waits for GO (*4 waits for GO now*) so Sub GO
     still reaches them, and they get what the moved ones set carried in.
   - **Advance:** Sub GO becomes GO; Auto-follow after 0.5 s becomes the
-    hold of the cue before (*auto after 0.5s*). When the first sub-cue
-    moves with all after it, cue 4 goes on to it at once (hold 0; it
-    played with GO); cue 4's own hold moves to the last that moved.
+    hold of the cue before (*auto after 0.5s*); cue 4's own hold moves to
+    the last that moved. (An older show's cue that keeps the old rule:
+    its first sub-cue played with GO, so cue 4 goes on to it at once.)
   - **Tracking:** a sub-cue started from its cue's look and passed nothing
     on. When the list's own rule plays every cue the same, that is what
     they get; otherwise they are **Cue-only**, each **including** the one
     before (4.2 from 4.1's look, cue 5 still from cue 4's).
-  - A sub-cue that only stood for its cue's own look (Make Sub-cue puts
-    one first) goes when it is all that is left.
 - **A mixed selection** (cues with sub-cues, sub-cues of two cues, cues
   of two lists) greys the item; its tooltip, or the hint line for the
   keys, says what to select.
@@ -3268,13 +3290,14 @@ In more detail:
   DESIGN** stay put.
 - **The list:** every cue, its sub-cues under it, each with its state —
   **▶** running (with its fade's progress), **▷ STANDBY** (loaded), **NEXT**,
-  **SUB NEXT** — its timing (fade; *with GO*, *Sub GO* or *auto 0.5s*) and
+  **SUB NEXT** — its timing (fade; *Sub GO* or *auto 0.5s*; an older show's
+  kept first one *with GO*) and
   its note. Done cues are grey.
 - **What changes.** NEXT (or STANDBY) and SUB NEXT carry one line: only what
   differs between the stage now and that cue, from the tracking — *"Towers
   → Red, spread +5, gobo Breakup; BackStage in → Green, Intensity 45%;
-  USTs out"*. GO into a cue with sub-cues shows what its first sub-cue
-  brings.
+  USTs out"*. GO into a cue with sub-cues shows what the cue itself brings;
+  SUB NEXT then what 4.1 does.
 - **No main cue list** (a show from QLC+ 4, say): the Run tab says *This
   show has no cue list yet. Upgrade turns its chasers into one.* and has an
   **Upgrade This Show…** button (the File menu's, see
@@ -3623,8 +3646,8 @@ and *MIB · n* counts the lights a list set **On** is moving.
 - **Edits in Operate are blind** and reach the stage on the cue's next GO.
 - **Import** doesn't carry a step's own speed master or Sub GO steps (a
   chaser step plays as a function layer).
-- **Sub-cues are one level** (no 4.1.1), have no includes, mode or base, and
-  the first plays with GO (its Advance is ignored). Convert to tracking and
+- **Sub-cues are one level** (no 4.1.1) and have no includes, mode or base.
+  Convert to tracking and
   Detach to plain chaser leave a list with sub-cues alone.
 - **No tracking sheet** yet (so no sub-cue columns in it); the Run tab's
   list and *what changes* line read the tracking instead.
