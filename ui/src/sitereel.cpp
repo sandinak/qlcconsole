@@ -295,10 +295,6 @@ QList<HelpShots::Clip> HelpShots::clips()
             if (!f->isRunning())
                 f->start(doc->masterTimer(), FunctionParent::master());
     };
-    auto stop = [function](const QString &name) {
-        if (Function *f = function(name))
-            f->stop(FunctionParent::master());
-    };
     auto stopAll = [doc]() {
         doc->masterTimer()->stopAllFunctions();
         QThread::msleep(100);
@@ -421,8 +417,9 @@ QList<HelpShots::Clip> HelpShots::clips()
 
     QList<Clip> list;
 
-    /* The rig: movers sweeping a ring of beams over the pars' colour chase,
-       the camera swinging slowly round the stage; halfway, a ballyhoo. */
+    /* The rig: movers sweeping a slow ring of beams over a cyan wave on the
+       pars, the camera swinging slowly round the stage. Calm on purpose: a
+       ballyhoo and a colour chase read as noise in a few seconds. */
     {
         Clip c;
         c.name = QStringLiteral("rig");
@@ -436,7 +433,7 @@ QList<HelpShots::Clip> HelpShots::clips()
             if (view->isNull())
                 return v;
             start(QStringLiteral("12 Movement - orbit"));
-            start(QStringLiteral("10 Speed - colour chase"));
+            start(QStringLiteral("01 Spread - wave stage left to right"));
             *camera = (*view)->camera();
             v.grab = view->data();
             return v;
@@ -449,15 +446,6 @@ QList<HelpShots::Clip> HelpShots::clips()
                 cam.azimuth = -24.0 + 40.0 * ms / 6000.0;
                 cam.elevation = 26.0 + 6.0 * qSin(ms / 6000.0 * M_PI);
                 (*view)->setCamera(cam);
-            }
-            static bool swapped = false;
-            if (ms < 100)
-                swapped = false;
-            if (ms >= 3000 && !swapped)
-            {
-                swapped = true;
-                stop(QStringLiteral("12 Movement - orbit"));
-                start(QStringLiteral("14 Movement - ballyhoo"));
             }
         };
         c.cleanup = [=]() {
