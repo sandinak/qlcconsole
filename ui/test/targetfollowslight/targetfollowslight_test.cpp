@@ -15,6 +15,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QPushButton>
+#include <QDoubleSpinBox>
 #include <functional>
 
 #include "../../../engine/test/common/stdprelude.h"
@@ -24,6 +25,7 @@
 #include "monitorgraphicsview.h"
 #include "monitorfixtureitem.h"
 #include "targetitem.h"
+#include "platformitem.h"
 #undef private
 #undef protected
 
@@ -154,6 +156,16 @@ struct Rig
         TargetItem *ti = gv->m_targetItems.value(tid, nullptr);
         return ti != nullptr ? ti->pos() : QPointF(-1e6, -1e6);
     }
+    /* A mark already set to follow the light, drawn. */
+    quint32 markOnLight()
+    {
+        StageTarget *t = doc.monitorProperties()->addStageTarget();
+        t->setName("On the uplight");
+        t->setPosition(QVector3D(6.0f, 5.0f, 0.0f));
+        t->setBinding(QStringLiteral("fixture"), light->id());
+        gv->updateTargets();
+        return t->id();
+    }
     QPointF riserDrawnAt() const
     {
         return gv->realPositionToPixels((riser->originX() + riser->width() * 0.5) * 1000.0,
@@ -163,6 +175,7 @@ struct Rig
     void dragLight(qreal dx, qreal dy)
     {
         MonitorFixtureItem *mi = gv->fixtureItemForId(light->id());
+        gv->captureMoveUndo();                  // as the press does: one undo step
         mi->setPos(mi->pos() + QPointF(dx, dy) * g_ppm);
         gv->slotFixtureMoved(mi);
         QApplication::processEvents();
@@ -380,6 +393,124 @@ void TargetFollowsLight_Test::aNewMarkFollowsALight()
     rig.dragLight(0.8, -0.3);
     QVERIFY2(close(rig.targetDrawnAt(tid), rig.lightDrawnAt()),
              qPrintable("after the move: target " + at(rig.targetDrawnAt(tid)) + ", light " + at(rig.lightDrawnAt())));
+}
+
+/* The redraw comes from MonitorProperties::fixturePositionChanged() and
+   rigPropsChanged(), whatever moved the light: each way here. */
+#define ON_LIGHT(rig, tid, when) \
+    QVERIFY2(close((rig).targetDrawnAt(tid), (rig).lightDrawnAt()), \
+             qPrintable(QString(when) + ": target " + at((rig).targetDrawnAt(tid)) \
+                        + ", light " + at((rig).lightDrawnAt())))
+
+void TargetFollowsLight_Test::undoAndRestoreRigOfALightMove()
+{
+    Rig rig;
+    const quint32 tid = rig.markOnLight();
+    ON_LIGHT(rig, tid, "at first");
+    const QPointF first = rig.lightDrawnAt();
+    const QByteArray before = rig.mon->rigSnapshot();
+
+    // Dragged, then Undo: the light goes back and the target with it.
+    rig.dragLight(-0.6, 0.4);
+    QVERIFY(!close(rig.lightDrawnAt(), first));
+    ON_LIGHT(rig, tid, "dragged");
+    rig.mon->undo();
+    QApplication::processEvents();
+    QVERIFY2(close(rig.lightDrawnAt(), first), qPrintable("light after undo " + at(rig.lightDrawnAt())));
+    ON_LIGHT(rig, tid, "after undo");
+
+    // Dragged again, then the rig as it was (an edit dialog's Cancel, a rig
+    // undo step). The plot is rebuilt, at the show's own scale: compared in
+    // metres and on the new plot.
+    const QVector3D stored = rig.doc.monitorProperties()->fixturePosition(rig.light->id(), 0, 0);
+    rig.dragLight(0.7, -0.2);
+    ON_LIGHT(rig, tid, "dragged again");
+    rig.mon->restoreRig(before);
+    QApplication::processEvents();
+    g_ppm = QLineF(rig.gv->realPositionToPixels(0.0, 0.0), rig.gv->realPositionToPixels(1000.0, 0.0)).length();
+    QVERIFY((rig.doc.monitorProperties()->fixturePosition(rig.light->id(), 0, 0) - stored).length() < 1.0f);
+    ON_LIGHT(rig, tid, "after restoreRig");
+}
+
+void TargetFollowsLight_Test::theRiserCarriesItsLightAndTheTarget()
+{
+    Rig rig;
+    const quint32 tid = rig.markOnLight();
+    ON_LIGHT(rig, tid, "at first");
+    const QPointF first = rig.lightDrawnAt();
+
+    // The riser the uplight stands on, dragged on the plot: it rides along.
+    PlatformItem *pi = rig.gv->m_platformItems.value(rig.riser->id(), nullptr);
+    QVERIFY(pi != nullptr);
+    pi->setPos(pi->pos() + QPointF(1.0, 0.5) * g_ppm);
+    rig.gv->slotPlatformMoved(pi);
+    QApplication::processEvents();
+    QVERIFY2(!close(rig.lightDrawnAt(), first), qPrintable("the light did not ride the riser " + at(rig.lightDrawnAt())));
+    ON_LIGHT(rig, tid, "riser moved");
+
+}
+
+void TargetFollowsLight_Test::undoOfARiserMove()
+{
+    Rig rig;
+    const quint32 tid = rig.markOnLight();
+    const QPointF first = rig.lightDrawnAt();
+    PlatformItem *pi = rig.gv->m_platformItems.value(rig.riser->id(), nullptr);
+    QVERIFY(pi != nullptr);
+    pi->setPos(pi->pos() + QPointF(1.0, 0.5) * g_ppm);
+    rig.gv->slotPlatformMoved(pi);
+    QApplication::processEvents();
+    rig.gv->updateTargets();                    // drawn where the riser took it
+    ON_LIGHT(rig, tid, "riser moved");
+
+    // Undo puts the riser and its light back: the target goes back with them.
+    rig.mon->undo();
+    QApplication::processEvents();
+    QVERIFY2(close(rig.lightDrawnAt(), first), qPrintable("light after undo " + at(rig.lightDrawnAt())));
+    ON_LIGHT(rig, tid, "riser move undone");
+}
+
+void TargetFollowsLight_Test::fixturePropertiesMovesTheLightAndTheTarget()
+{
+    Rig rig;
+    const quint32 tid = rig.markOnLight();
+    const QPointF first = rig.lightDrawnAt();
+
+    // Fixture Properties: X and Y typed in, the target follows live and after OK.
+    QPointF liveTarget(-1e6, -1e6), liveLight(-1e6, -1e6);
+    bool typed = false;
+    QTimer::singleShot(0, [&]() {
+        QWidget *dlg = nullptr;
+        for (QWidget *w : QApplication::topLevelWidgets())
+            if (w->isVisible() && qobject_cast<QDialog *>(w) != nullptr
+                && w->windowTitle().startsWith(QStringLiteral("Fixture Properties")))
+                dlg = w;
+        QDoubleSpinBox *x = dlg != nullptr ? dlg->findChild<QDoubleSpinBox *>("fixtureX") : nullptr;
+        QDoubleSpinBox *y = dlg != nullptr ? dlg->findChild<QDoubleSpinBox *>("fixtureY") : nullptr;
+        if (x != nullptr && y != nullptr && x->isEnabled() && y->isEnabled())
+        {
+            x->setValue(x->value() + 1.5);
+            y->setValue(y->value() + 1.0);
+            QApplication::processEvents();
+            liveTarget = rig.targetDrawnAt(tid);
+            liveLight = rig.lightDrawnAt();
+            typed = true;
+        }
+        QDialogButtonBox *bb = dlg != nullptr ? dlg->findChild<QDialogButtonBox *>() : nullptr;
+        QPushButton *ok = bb != nullptr ? bb->button(QDialogButtonBox::Ok) : nullptr;
+        if (ok != nullptr)
+            ok->click();
+        else if (dlg != nullptr)
+            dlg->close();
+    });
+    rig.mon->editFixtureProperties(rig.light->id());
+    QApplication::processEvents();
+    QVERIFY2(typed, "Fixture Properties' X and Y were not found");
+    QVERIFY2(!close(liveLight, first), qPrintable("the light did not move " + at(liveLight)));
+    QVERIFY2(close(liveTarget, liveLight),
+             qPrintable("while editing: target " + at(liveTarget) + ", light " + at(liveLight)));
+    QVERIFY(!close(rig.lightDrawnAt(), first));
+    ON_LIGHT(rig, tid, "after OK");
 }
 
 QTEST_MAIN(TargetFollowsLight_Test)

@@ -12657,9 +12657,6 @@ void Monitor::slotFixtureMoved(quint32 fid, QPointF pos)
     // The position is only now what the tally should be counting -- the view
     // emitted this before the store had it.
     m_graphicsView->refreshOffGridTally();
-    /* A target on this light stands where the light now is (NF1): the
-       store has it only now, so the target is redrawn here. */
-    m_graphicsView->updateTargetsOnLight(fid);
     /* The person put it there: a clear moment to look at its pan turn. Not
        an undo putting it back, nor a truss carrying it. */
     if (!m_graphicsView->quietMoves())

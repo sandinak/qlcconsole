@@ -537,8 +537,10 @@ public:
        deleting itself -- tearing down the item from inside its own context
        menu handler is not survivable. */
     Q_INVOKABLE void updateTargets();
-    /** A light moved: a target that follows it (Follows = "Light --") is
-     *  redrawn on it. True when there was one. */
+    /** A light moved or was remounted: a target that follows it (Follows =
+     *  "Light --") is redrawn on it once the event loop next runs, however
+     *  many lights moved. True when one follows it. Called for every
+     *  MonitorProperties::fixturePositionChanged() and rigPropsChanged(). */
     bool updateTargetsOnLight(quint32 fixtureId);
     /** The blocking the Studio shows changed: targets redrawn where they
      *  stand in it. */
@@ -1609,6 +1611,7 @@ private:
 
     /** Interactive target marker items keyed by target ID. */
     QHash <quint32, TargetItem*> m_targetItems;
+    bool m_targetsOnLightPending = false;   ///< updateTargetsOnLight() queued a rebuild
     bool m_targetScopeAll = true;
     QSet<quint32> m_targetScope;
     /** Targets this view has seen (to tell a new one) and the ones placed

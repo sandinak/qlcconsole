@@ -34,6 +34,17 @@ private slots:
     void aTargetOnARiserFollowsALightOnItsFace();
     /** Add Target Position, Subject None, Follows the light: the same. */
     void aNewMarkFollowsALight();
+    /** A light dragged and Undone, then dragged and the rig put back
+     *  (restoreRig): the target is drawn on the light each time. */
+    void undoAndRestoreRigOfALightMove();
+    /** The riser an uplight stands on dragged: the light rides it, and the
+     *  target is drawn on the light. */
+    void theRiserCarriesItsLightAndTheTarget();
+    /** That move Undone: the light and the target go back with the riser. */
+    void undoOfARiserMove();
+    /** Fixture Properties' X and Y: the target is drawn on the light while
+     *  typing and after OK. */
+    void fixturePropertiesMovesTheLightAndTheTarget();
 };
 
 #endif
