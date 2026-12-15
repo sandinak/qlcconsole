@@ -54,6 +54,9 @@ private slots:
     /** NX9: a cue opened in the Workbench from the Show Tree: the strips
      *  are its layers, fader 1 rides the first, CANCEL lets it go. */
     void aCueOpenedFromTheShowTreeIsOnTheStrips();
+    /** Nothing in the Workbench: A.INST again, SEL and SHIFT + F1 say so
+     *  in the footer and the Board Log. */
+    void nothingInTheWorkbenchIsSaidInTheBoardLog();
 
 private:
     void makeShow();

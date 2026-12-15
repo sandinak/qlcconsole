@@ -50,6 +50,8 @@
 #include "ioplugincache.h"
 #include "layerrides.h"
 #include "controlmap.h"
+#include "surfacesetup.h"
+#include "surfaceboardlog.h"
 #include "collection.h"
 #include "qlcfile.h"
 #include "qlcfixturedef.h"
@@ -438,6 +440,42 @@ void XTouchBuild_Test::aCueOpenedFromTheShowTreeIsOnTheStrips()
     QVERIFY(!rides->hasRides());
     QVERIFY(tree->closeWorkbench());
     settle(50);
+}
+
+/* The bench's own case (NX7, NX8 on evoms): Build mode with nothing in the
+   Workbench. The strips are blank and nothing can be done -- said on the
+   footer and in the Board Log, the bench's record (it had no line for a
+   SEL, a SHIFT + F1 or A.INST again). */
+void XTouchBuild_Test::nothingInTheWorkbenchIsSaidInTheBoardLog()
+{
+    Workbench *bench = ProgrammingManager::instance()->workbench();
+    bench->clear();
+    settle(50);
+    QVERIFY(bench->stack() == nullptr);
+    BoardTransport *bt = m_app->doc()->controlMap()->transport();
+    auto logged = [this]() { return m_app->doc()->surfaceSetup()->boardLog()->text(kUniverse); };
+    QVERIFY(key(kAudioInst));
+    settle(50);
+    QCOMPARE(bt->mode(kUniverse), BoardTransport::Build);
+    QCOMPARE(bt->chipText(kUniverse), QStringLiteral("X-Touch: Build · nothing in the Workbench"));
+    // A.INST again: the chip, in the footer and the log.
+    QVERIFY(key(kAudioInst));
+    settle();
+    QVERIFY2(footer().contains(QStringLiteral("nothing in the Workbench")), qPrintable(footer()));
+    QVERIFY2(logged().contains(QStringLiteral("again: X-Touch: Build · nothing in the Workbench")),
+             qPrintable(logged().right(600)));
+    // SEL 2: no layer.
+    QVERIFY(key(kSel1 + 1));
+    settle();
+    QVERIFY2(footer().contains(QStringLiteral("load something in the Workbench")), qPrintable(footer()));
+    QVERIFY2(logged().contains(QStringLiteral("SEL 2: no layer")), qPrintable(logged().right(600)));
+    // SHIFT + F1: refused, why.
+    QVERIFY(m_xt->noteOn(1, kShift, 127));
+    QVERIFY(key(kF1));
+    QVERIFY(m_xt->noteOn(1, kShift, 0));
+    settle();
+    QVERIFY2(logged().contains(QStringLiteral("+ Scene refused: nothing is loaded in the Workbench")),
+             qPrintable(logged().right(600)));
 }
 
 int main(int argc, char **argv)
