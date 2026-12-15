@@ -416,6 +416,7 @@ private slots:
     /** Bench 060b R1.9: the desk's STOP and a board's emergency-stop key
      *  say "ALL OFF" on the footer; a board key's job says what it did. */
     void anEmergencyStopSaysSoOnTheFooter();
+    void leavingOperateMidShowKeepsTheShowByDefault();
     /** Q313: the Grand Master follows its fader at once, nothing waits. */
     void theGrandMasterFollowsItsFaderAtOnce();
 

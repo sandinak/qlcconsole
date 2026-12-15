@@ -49,8 +49,11 @@ ShowControls::ShowControls(Doc *doc, QAction *stopAll, QAction *blackout, QActio
     m_stopAll = buttonFor(stopAll, "showStopAll");
     if (m_stopAll != nullptr)
     {
-        m_stopAll->setPopupMode(QToolButton::DelayedPopup);  // click = stop, hold = fade menu
-        AppUtil::giveMenuArrowRoom(m_stopAll);                // its arrow beside "Stop All", not on it
+        /* UX review M4: the face always stops, a long press too (a panicked
+           touch is one); only the arrow, a part of its own, opens the fade
+           menu. It was DelayedPopup, where holding opened the menu instead
+           of stopping. */
+        m_stopAll->setPopupMode(QToolButton::MenuButtonPopup);
     }
     m_blackout = buttonFor(blackout, "showBlackout");
     m_blind = buttonFor(blind, "showBlind");

@@ -1292,7 +1292,12 @@ void CourseShow_Test::lessonOnePlaysInTheRunTab()
     }
     // Tracking: in the chorus the cyc is still blue (from 1.0.0).
     QTRY_COMPARE_WITH_TIMEOUT(sends(doc, "SR Truss Cyc 1"), QByteArray("\x00\x00\xff", 3), kRigWait);
-    run->findChild<QToolButton *>("crStop")->click();
+    {
+        QToolButton *stop = run->findChild<QToolButton *>("crStop");
+        stop->click();
+        if (stop->text() == QLatin1String("Press Again"))     // Operate: two presses (UX review M2)
+            stop->click();
+    }
     settle(100);
 }
 
@@ -1719,7 +1724,11 @@ static QTreeWidgetItem *runRow(CueRunner *run, const QString &number)
 
 static void press(CueRunner *run, const char *button)
 {
-    run->findChild<QToolButton *>(QLatin1String(button))->click();
+    QToolButton *b = run->findChild<QToolButton *>(QLatin1String(button));
+    b->click();
+    // In Operate the Run tab's Stop takes two presses (UX review M2).
+    if (qstrcmp(button, "crStop") == 0 && b->text() == QLatin1String("Press Again"))
+        b->click();
 }
 
 void CourseShow_Test::lessonFourPlaysTheFades()
@@ -1824,7 +1833,8 @@ void CourseShow_Test::lessonFiveRunsTheShow()
     QTRY_VERIFY_WITH_TIMEOUT(run->nowText().contains("1.0.2"), kRigWait);
     QTRY_COMPARE_WITH_TIMEOUT(sends(doc, "US Step 1"), QByteArray("\xff\x00\xff", 3), kRigWait);
 
-    // Double-click the Solo: jump there now.
+    // Double-click the Solo: in Operate it goes on STANDBY (UX review M1:
+    // a stray double-click must not play a cue mid-show), then GO plays it.
     QTreeWidgetItem *solo = runRow(run, "1.0.4");
     QVERIFY(solo != nullptr);
     // A double-click, as the mouse sends it: a click, then the second press.
@@ -1832,6 +1842,9 @@ void CourseShow_Test::lessonFiveRunsTheShow()
     QTest::mouseClick(run->cueTree()->viewport(), Qt::LeftButton, Qt::NoModifier, at);
     QTest::mouseDClick(run->cueTree()->viewport(), Qt::LeftButton, Qt::NoModifier, at);
     settle(50);
+    QTRY_VERIFY_WITH_TIMEOUT(run->nextText().contains("1.0.4"), kRigWait);
+    QVERIFY2(run->nowText().contains("1.0.2"), qPrintable(run->nowText()));
+    press(run, "crGo");
     QTRY_VERIFY_WITH_TIMEOUT(run->nowText().contains("1.0.4"), kRigWait);
     QTRY_COMPARE_WITH_TIMEOUT(channelValue(doc, "SR AT Spot", "Master Dimmer"), 255, 6000);
     qInfo().noquote() << "[L5] after the jump:" << run->nowText() << "| next:" << run->nextText();
@@ -6535,13 +6548,16 @@ void CourseShow_Test::lessonThreeEightRunsTheShow()
     m_app->m_modeToggleAction->trigger();
     settle(100);
     QCOMPARE(doc->mode(), Doc::Operate);
-    // Jump to the button, then GO: into the second song.
+    // Double-click the button: it goes on STANDBY (Operate, UX review M1),
+    // GO plays it, then GO again: into the second song.
     QTreeWidgetItem *button = runRow(run, "1.0.8");
     QVERIFY(button != nullptr);
     const QPoint at = run->cueTree()->visualItemRect(button).center();
     QTest::mouseClick(run->cueTree()->viewport(), Qt::LeftButton, Qt::NoModifier, at);
     QTest::mouseDClick(run->cueTree()->viewport(), Qt::LeftButton, Qt::NoModifier, at);
     settle(50);
+    QTRY_VERIFY_WITH_TIMEOUT(run->nextText().contains("1.0.8"), kRigWait);
+    press(run, "crGo");
     QTRY_VERIFY_WITH_TIMEOUT(run->nowText().contains("1.0.8"), kRigWait);
     QTest::qWait(1500);
     press(run, "crGo");

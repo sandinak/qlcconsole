@@ -23,7 +23,7 @@ Students can:
 1. call cues as a stage manager ("Standby lights cue…", "GO") and answer
    as a board operator ("Standing by");
 2. run a cue list in the Run tab: **GO**, **Back**, **LOAD** a cue
-   (STANDBY), jump to a cue, **Stop**;
+   (STANDBY), with a click and Load or a double-click, **Stop**;
 3. switch to **Operate** for the show (LIVE) and back to **Design**.
 
 ## Before class
@@ -105,7 +105,8 @@ A cue that goes early or late is as wrong as the wrong colour.
 | "The wrong cue went" | A row was loaded (Load or Enter) by mistake | "Read NEXT / STANDBY before you GO." |
 | Clicked a cue, nothing on STANDBY | In Operate a click only picks | "Now press **Load** (or Enter)." |
 | File → Open is greyed | They're in Operate | "Click **Design** at the top right first (Stop first)." |
-| A box asks "Really stop them…" | Going to Design while cues still run | "Yes is fine in class; Stop first next time." |
+| A box says "The show is running…" | Going to Design while cues still run | "**Stop the Show and Edit** is fine in class; Stop first next time." |
+| Stop reads **Press Again** | The first press of Stop in Operate | "Press it again: two presses, so a stray click can't end the show." |
 
 **For the real show:** a show with a PIN (**File → Show Settings**) stays
 in Operate until someone types the PIN, and can open straight into
@@ -170,7 +171,7 @@ Every step of the handout is run by the course test (`ui/test/courseshow`,
 `lessonFiveRunsTheShow` and `lessonFiveOperate`): Operate (the Run tab
 says LIVE, File → Open is greyed), GO twice, Back, a click that only
 picks 1.0.2 and Load that LOADs it (STANDBY), GO, a double-click that
-jumps to 1.0.4, Stop (the stage
+puts 1.0.4 on STANDBY and a GO that plays it, Stop (two presses in Operate) (the stage
 goes dark, NEXT is 1.0.0 again), Design again — and that in LIVE a click
 on a cue in the Show Tree leaves the stage alone. The late-cue extension is
 `lessonFiveLateCue`: + Cue after the Chorus gives 1.0.2.5 Fill, the drop
