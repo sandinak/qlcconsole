@@ -2559,8 +2559,9 @@ void App::slotDocModified(bool state)
                                     : QStringLiteral("QLabel { color: gray; }");
         if (m_statusDirtyLabel->text() != text)
             m_statusDirtyLabel->setText(text);
-        if (m_statusDirtyLabel->styleSheet() != sheet)
-            m_statusDirtyLabel->setStyleSheet(sheet);
+        // Through setChipStyle, as slotAutosave's writer is: two writers
+        // with different sheets restyled the chip on every autosave.
+        setChipStyle(m_statusDirtyLabel, sheet);
         if (state == true)
         {
             m_statusDirtyLabel->setCursor(Qt::PointingHandCursor);

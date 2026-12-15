@@ -2967,10 +2967,12 @@ void CourseShow_Test::lessonFromEos()
     doc->resetModified();
 }
 
-/* Answers the next modal question box with @a answer, and keeps its text. */
-static void answerNextQuestion(QMessageBox::StandardButton answer, QString *text)
+/* Answers the next modal box by the button named @a button (a box with its
+   own buttons, not standard ones), and keeps its text. A missing button
+   fails the check that follows rather than crashing. */
+static void answerNextBox(const QString &button, QString *text)
 {
-    QTimer::singleShot(0, [answer, text]() {
+    QTimer::singleShot(0, [button, text]() {
         QElapsedTimer t;
         t.start();
         while (t.elapsed() < 5000)
@@ -2979,7 +2981,10 @@ static void answerNextQuestion(QMessageBox::StandardButton answer, QString *text
             {
                 if (text != nullptr)
                     *text = box->text();
-                box->button(answer)->click();
+                if (QAbstractButton *b = box->findChild<QAbstractButton *>(button))
+                    b->click();
+                else
+                    box->reject();
                 return;
             }
             QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
@@ -3001,22 +3006,22 @@ void CourseShow_Test::lessonFiveDesignWhileRunningAsksFirst()
     QTRY_COMPARE_WITH_TIMEOUT(sends(doc, "SR Truss Cyc 1"), QByteArray("\x00\x00\xff", 3), kRigWait);
     QVERIFY(doc->masterTimer()->runningFunctions() > 0);
 
-    // No: still LIVE, the cue still on stage.
+    // Keep Running: still LIVE, the cue still on stage.
     QString asked;
-    answerNextQuestion(QMessageBox::No, &asked);
+    answerNextBox(QStringLiteral("keepRunning"), &asked);
     m_app->m_modeToggleAction->trigger();
     settle(200);
-    QVERIFY2(asked.contains(QStringLiteral("Really stop them")), qPrintable(asked));
+    QVERIFY2(asked.contains(QStringLiteral("stage goes dark")), qPrintable(asked));
     QCOMPARE(doc->mode(), Doc::Operate);
     QCOMPARE(run->modeText(), QStringLiteral("LIVE"));
     QCOMPARE(sends(doc, "SR Truss Cyc 1"), QByteArray("\x00\x00\xff", 3));
 
-    // Yes: everything stops, Design, a dark stage.
+    // Stop the Show and Edit: everything stops, Design, a dark stage.
     asked.clear();
-    answerNextQuestion(QMessageBox::Yes, &asked);
+    answerNextBox(QStringLiteral("stopTheShowAndEdit"), &asked);
     m_app->m_modeToggleAction->trigger();
     settle(200);
-    QVERIFY2(asked.contains(QStringLiteral("Really stop them")), qPrintable(asked));
+    QVERIFY2(asked.contains(QStringLiteral("stage goes dark")), qPrintable(asked));
     QCOMPARE(doc->mode(), Doc::Design);
     QTRY_COMPARE_WITH_TIMEOUT(run->modeText(), QStringLiteral("DESIGN"), kRigWait);
     QTRY_COMPARE_WITH_TIMEOUT(doc->masterTimer()->runningFunctions(), 0, kRigWait);
