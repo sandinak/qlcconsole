@@ -2105,10 +2105,13 @@ void ProgrammingManager_Test::anIdleShowIsNotReEstimated()
     const int runs = pm.m_powerRuns;
     QVERIFY(runs > 0);
 
-    // Nothing changes: no estimate, tick after tick.
+    // Nothing changes: no estimate, tick after tick -- and no QSettings
+    // read on each one either (CFPreferences garbage on macOS).
+    const int reads = pm.m_powerSettingsReads;
     for (int i = 0; i < 50; ++i)
         pm.powerTick();
     QCOMPARE(pm.m_powerRuns, runs);
+    QCOMPARE(pm.m_powerSettingsReads, reads);
 
     // A level moves: one estimate, then quiet again.
     QList<Universe *> us = m_doc->inputOutputMap()->claimUniverses();
@@ -2119,6 +2122,8 @@ void ProgrammingManager_Test::anIdleShowIsNotReEstimated()
     for (int i = 0; i < 10; ++i)
         pm.powerTick();
     QCOMPARE(pm.m_powerRuns, runs + 1);
+    // Re-estimating on a level change reads the cached defaults, not QSettings.
+    QCOMPARE(pm.m_powerSettingsReads, reads);
 
     // An edit to the show (a circuit, a definition): one estimate.
     m_doc->setModified();

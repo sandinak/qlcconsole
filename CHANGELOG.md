@@ -237,6 +237,9 @@ own tempo, cue lists and video.
   themes, links that kept an old colour, and the course and help pictures'
   numbered callouts; a message on the Run tab no longer moves GO under your
   click, and the Effect Designer no longer makes the window taller.
+- **Long runs:** the power readout reads its two settings at most every
+  30 s, not twice a second, so a show left running for hours on a Mac no
+  longer grows in memory from it.
 
 ### Docs
 
