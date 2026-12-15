@@ -1726,7 +1726,7 @@ void FocusCallsUi_Test::theFocusMenuGreysWhatCannotBeUsed()
         if (!a->isSeparator())
             vt << a->text();
     QCOMPARE(vt, QStringList({ "Switch Venue", "New Venue\342\200\246", "Rename\342\200\246",
-                               "Rig and Universes\342\200\246", "Venue Focus\342\200\246",
+                               "Rig and Universes\342\200\246 (apply a venue first)", "Venue Focus\342\200\246",
                                "Focus Report\342\200\246" }));
     QAction *newVenue = menuAction(venues, "venueNew");
     QVERIFY(!newVenue->isEnabled());
@@ -1983,7 +1983,7 @@ void FocusCallsUi_Test::theVenueChipSaysTheVenueAndOpensItsMenu()
     QVERIFY(menu != nullptr);
     QTRY_VERIFY(menu->isVisible());
     QCOMPARE(menuTexts(menu), QStringList({ "Switch Venue (off)", "New Venue\342\200\246 (off)",
-                                            "Rename\342\200\246 (off)", "Rig and Universes\342\200\246 (off)",
+                                            "Rename\342\200\246 (off)", "Rig and Universes\342\200\246 (apply a venue first) (off)",
                                             "Venue Focus\342\200\246 (off)", "Focus Report\342\200\246 (off)" }));
     menu->close();
 
@@ -1991,6 +1991,13 @@ void FocusCallsUi_Test::theVenueChipSaysTheVenueAndOpensItsMenu()
     vc->setShowFile(m_dir->filePath("Tour.qlcc"), false);
     vc->addVenue("Kennedy");
     QVERIFY(chip.wanted());                     // Classic too, now there are venues
+    /* Venues, none applied (bench 12-15 M3, CoupDeGras-0.2): Rig and
+       Universes is greyed, and says why on the item, not only in a tooltip. */
+    menu = chip.openMenu();
+    QVERIFY(menu != nullptr);
+    QVERIFY(!menuAction(menu, "venueRig")->isEnabled());
+    QCOMPARE(menuAction(menu, "venueRig")->text(), QString("Rig and Universes\342\200\246 (apply a venue first)"));
+    menu->close();
     QVERIFY(vc->setActiveVenue(vc->addVenue("Lincoln HS")));
     QCOMPARE(chip.text(), QString("Venue: Lincoln HS"));
     QVERIFY(chip.toolTip().contains("Lincoln HS is applied"));
