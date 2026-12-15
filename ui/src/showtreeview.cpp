@@ -62,6 +62,8 @@
 #include <QTextDocument>
 #include <QListWidget>
 #include <QKeyEvent>
+#include <QDateTime>
+#include <QTimer>
 #include <QSettings>
 #include <QMimeData>
 #include <QLabel>
@@ -135,6 +137,8 @@
 #include "programmingmanager.h"
 #include "inputoutputmap.h"
 #include "paletteops.h"
+#include "statecolours.h"
+#include "valuenudge.h"
 #include "palettenaming.h"
 #include "stagecolourpicker.h"
 #include "usedby.h"
@@ -315,6 +319,8 @@ class ShowTreeWidget;
 class ShowTreeWidget final : public QTreeWidget
 {
 public:
+    ShowTreeView *view() const { return m_view; }
+
     ShowTreeWidget(ShowTreeView *view, QWidget *parent)
         : QTreeWidget(parent), m_view(view)
     {
@@ -607,6 +613,7 @@ protected:
 
     void mousePressEvent(QMouseEvent *e) override
     {
+        m_view->noteTreeTouched();
         if (e->button() == Qt::LeftButton)
         {
             QTreeWidgetItem *item = itemAt(e->position().toPoint());
@@ -619,6 +626,45 @@ protected:
                 }
         }
         QTreeWidget::mousePressEvent(e);
+        /* A: a click on a layer's chip in the Looks column opens that
+           value's popover (B), once the row is selected. */
+        if (e->button() == Qt::LeftButton)
+            if (QTreeWidgetItem *item = itemAt(e->position().toPoint()))
+            {
+                const QModelIndex at = indexAt(e->position().toPoint());
+                const int kind = item->data(0, ShowTreeView::KindRole).toInt();
+                if (at.column() == ShowTreeView::LooksCol
+                    && (kind == ShowTreeView::LayerNode || kind == ShowTreeView::TrackedLayerNode))
+                {
+                    const QRect cell = visualRect(at);
+                    const auto chips = ShowTreeView::layoutLookChips(
+                        cell, item->data(ShowTreeView::LooksCol, ShowTreeView::LooksRole).toList(), fontMetrics());
+                    for (const auto &c : chips)
+                        if (c.first.contains(e->position().toPoint()))
+                        {
+                            const QString key = c.second.value(QStringLiteral("key")).toString();
+                            const QPersistentModelIndex row(at.siblingAtColumn(0));
+                            if (!key.isEmpty())
+                                QTimer::singleShot(0, this, [this, row, key]() {
+                                    if (QTreeWidgetItem *it = row.isValid() ? itemFromIndex(row) : nullptr)
+                                        m_view->openValuePopover(it, key);
+                                });
+                            break;
+                        }
+                }
+            }
+    }
+
+    void wheelEvent(QWheelEvent *e) override
+    {
+        m_view->noteTreeTouched();
+        QTreeWidget::wheelEvent(e);
+    }
+
+    void keyPressEvent(QKeyEvent *e) override
+    {
+        m_view->noteTreeTouched();
+        QTreeWidget::keyPressEvent(e);
     }
 
     bool viewportEvent(QEvent *e) override
@@ -956,9 +1002,93 @@ public:
         if (reserve > 0)
             option->text = option->fontMetrics.elidedText(option->text, Qt::ElideRight,
                                                           qMax(10, option->rect.width() - reserve - 8));
+        // A: the live cue's number has ▶ before it (and the bar, paint()).
+        if (index.column() == 0 && isLiveRow(index))
+            option->text = QStringLiteral("\u25b6 ") + option->text;
+    }
+
+    void paint(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        if (index.column() == ShowTreeView::LooksCol)
+        {
+            const QVariantList chips = index.data(ShowTreeView::LooksRole).toList();
+            QStyleOptionViewItem opt(option);
+            initStyleOption(&opt, index);
+            opt.text.clear();
+            const QWidget *w = opt.widget;
+            (w != nullptr ? w->style() : QApplication::style())->drawControl(QStyle::CE_ItemViewItem, &opt, p, w);
+            if (!chips.isEmpty())
+                paintChips(p, opt, chips);
+            return;
+        }
+        QStyledItemDelegate::paint(p, option, index);
+        /* A: the cue playing now -- a 4 px bar in the Live fill at the row's
+           left edge (with ▶ before its number): where the eyes are, not
+           only in the footer's Stage chip. */
+        if (index.column() == 0 && isLiveRow(index))
+            p->fillRect(QRect(0, option.rect.top(), 4, option.rect.height()),
+                        StateColours::fill(StateColours::Live, m_tree->palette()));
     }
 
 private:
+    bool isLiveRow(const QModelIndex &index) const
+    {
+        const QModelIndex first = index.siblingAtColumn(0);
+        return first.data(ShowTreeView::KindRole).toInt() == ShowTreeView::CueNode
+               && m_tree->view() != nullptr
+               && m_tree->view()->isLiveCue(first.data(ShowTreeView::IdRole).toUInt());
+    }
+
+    void paintChips(QPainter *p, const QStyleOptionViewItem &opt, const QVariantList &chips) const
+    {
+        p->save();
+        const bool selected = opt.state & QStyle::State_Selected;
+        QColor ink = opt.palette.color(selected ? QPalette::HighlightedText : QPalette::Text);
+        QFont f = opt.font;
+        const bool tracked = chips.first().toMap().value(QStringLiteral("tracked")).toBool();
+        if (tracked)
+        {
+            f.setItalic(true);
+            if (!selected)
+                ink = opt.palette.color(QPalette::Disabled, QPalette::Text);
+        }
+        p->setFont(f);
+        const QFontMetrics fm(f);
+        const QColor edge = opt.palette.color(QPalette::Mid);
+        for (const auto &c : ShowTreeView::layoutLookChips(opt.rect, chips, fm))
+        {
+            const QVariantMap m = c.second;
+            const QString kind = m.value(QStringLiteral("kind")).toString();
+            const QString text = m.value(QStringLiteral("drawn")).toString();
+            QRect r = c.first;
+            if (kind == QLatin1String("colour"))
+            {
+                const QRect sw(r.left(), r.center().y() - 6, 12, 12);
+                p->setPen(edge);
+                p->setBrush(m.value(QStringLiteral("colour")).value<QColor>());
+                p->drawRect(sw.adjusted(0, 0, -1, -1));
+                if (!text.isEmpty())
+                {
+                    p->setPen(ink);
+                    p->drawText(r.adjusted(16, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, text);
+                }
+            }
+            else if (kind == QLatin1String("level"))
+            {
+                p->setPen(QPen(ink, 1));
+                p->setBrush(Qt::NoBrush);
+                p->drawRoundedRect(QRectF(r).adjusted(0.5, 2.5, -0.5, -2.5), 3, 3);
+                p->drawText(r, Qt::AlignCenter | Qt::TextSingleLine, text);
+            }
+            else
+            {
+                p->setPen(ink);
+                p->drawText(r, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine, text);
+            }
+        }
+        p->restore();
+    }
+
     ShowTreeWidget *m_tree;
 };
 
@@ -2080,6 +2210,11 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     setupTreeSearch();
     tree->setItemDelegate(new ShowTreeDelegate(tree));
     m_tree->installEventFilter(this);
+    // A: the live bar follows what plays, on every list (4 a second, only
+    // while the tab shows).
+    m_liveTimer = new QTimer(this);
+    m_liveTimer->setInterval(250);
+    connect(m_liveTimer, &QTimer::timeout, this, &ShowTreeView::refreshLiveCues);
     // ⌘C / ⌘V / ⌘D: cues and layers, in the tree only -- the command line
     // and the page's fields keep their own copy and paste.
     {
@@ -2138,7 +2273,12 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     /* One letter each, the full name and meaning on hover ("the new
        columns are too wide .. S for sets .. T for tracks .. R for
        releases with mouseover on title"). */
-    m_tree->setHeaderLabels({ tr("Show"), tr(""), tr("S"), tr("T"), tr("R"), tr("M"), tr("F") });
+    m_tree->setHeaderLabels({ tr("Show"), tr(""), tr("S"), tr("T"), tr("R"), tr("M"), tr("F"), tr("Looks") });
+    // A: the Looks column reads after the info column, before the flags.
+    m_tree->header()->moveSection(LooksCol, SetsCol);
+    m_tree->headerItem()->setToolTip(LooksCol, tr("Looks. What each cue and layer looks like: its colours, "
+                                                  "level and position (grey: carried in). Click one to change "
+                                                  "it: this cue, from here on, or everywhere."));
     {
         // What each column is, on its header (Q104).
         const QStringList tips = {
@@ -2197,7 +2337,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         menu.exec(m_tree->header()->mapToGlobal(pos));
     });
     for (const QString &c : QSettings().value(QStringLiteral("showtree/hiddenColumns")).toStringList())
-        if (c.toInt() >= SetsCol && c.toInt() < TreeColumnCount)
+        if (c.toInt() >= SetsCol && c.toInt() < TreeColumnCount)   // LooksCol too: it can be hidden
             m_hiddenColumns.insert(c.toInt());
     // The names get the room (Branson, 2026-10-21: the "tracked from …"
     // column grew to its text and covered the layer names). The badge
@@ -2228,7 +2368,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         int flags = 0;
         for (int c = SetsCol; c < TreeColumnCount; ++c)
             if (!m_tree->header()->isSectionHidden(c))
-                flags += m_tree->header()->sectionSize(c);
+                flags += m_tree->header()->sectionSize(c);   // the Looks column's too
         m_badgeWidth = qMax(24, section == 0 ? m_tree->viewport()->width() - flags - size : size);
         QSettings().setValue(SETTINGS_BADGE_COLUMN, m_badgeWidth);
         m_badgeChosen = true;
@@ -4487,6 +4627,50 @@ void ShowTreeView::buildTree()
                     if (carried > 0)
                         ci->setText(TracksCol, QString::number(carried));
                 }
+                /* A: what the cue looks like, folded -- its layers' colours as
+                   swatches (six, then +N); each layer's row has its own. */
+                if (!list.looks && i < resolved.count())
+                {
+                    QVariantList chips;
+                    QStringList names;
+                    QSet<QRgb> seen;
+                    int more = 0;
+                    for (const ResolvedLayer &rl : resolved.at(i).layers)
+                    {
+                        if (rl.release)
+                            continue;
+                        QVariantList one;
+                        QStringList words;
+                        lookChipsFor(rl, false, &one, &words);
+                        for (const QVariant &v : std::as_const(one))
+                        {
+                            const QVariantMap m = v.toMap();
+                            if (m.value(QStringLiteral("kind")).toString() != QLatin1String("colour"))
+                                continue;
+                            const QColor c = m.value(QStringLiteral("colour")).value<QColor>();
+                            if (seen.contains(c.rgb()))
+                                continue;
+                            seen.insert(c.rgb());
+                            if (chips.count() >= 6)
+                            {
+                                ++more;
+                                continue;
+                            }
+                            QVariantMap swatch = m;
+                            swatch.insert(QStringLiteral("text"), QString());   // swatches only on a cue
+                            chips << swatch;
+                            names << m.value(QStringLiteral("text")).toString();
+                        }
+                    }
+                    if (more > 0)
+                        chips << QVariantMap({ { QStringLiteral("kind"), QStringLiteral("more") },
+                                               { QStringLiteral("text"), tr("+%1").arg(more) } });
+                    if (!chips.isEmpty())
+                    {
+                        ci->setData(LooksCol, LooksRole, chips);
+                        ci->setText(LooksCol, names.join(QStringLiteral(", ")));
+                    }
+                }
                 // A follow spot in it: "follow", lit while it follows.
                 QVariantList followPals;
                 for (const Layer &layer : cue.layers)
@@ -4663,6 +4847,20 @@ void ShowTreeView::buildTree()
                     yi->setData(0, KindRole, LayerNode);
                     yi->setData(0, IdRole, layer.id);
                     yi->setData(0, CueRole, cue.id);
+                    // A: its values at a glance, as it plays in this cue.
+                    if (i < resolved.count())
+                        if (const ResolvedLayer *rl = resolved.at(i).layer(layer.target))
+                        {
+                            QVariantList chips;
+                            QStringList words;
+                            lookChipsFor(*rl, false, &chips, &words);
+                            if (!chips.isEmpty())
+                            {
+                                yi->setData(LooksCol, LooksRole, chips);
+                                yi->setText(LooksCol, words.join(QStringLiteral(" · ")));
+                                yi->setToolTip(LooksCol, words.join(QStringLiteral("\n")));
+                            }
+                        }
                 }
                 // What else is on stage in this cue: tracked, included, base.
                 if (i < resolved.count())
@@ -4713,6 +4911,18 @@ void ShowTreeView::buildTree()
                         ti->setData(0, IdRole, rl.layerId);
                         ti->setData(0, CueRole, cue.id);
                         ti->setData(0, TargetRole, rl.target.signature());
+                        // A: what it carries in, grey and italic.
+                        {
+                            QVariantList chips;
+                            QStringList words;
+                            lookChipsFor(rl, true, &chips, &words);
+                            if (!chips.isEmpty())
+                            {
+                                ti->setData(LooksCol, LooksRole, chips);
+                                ti->setText(LooksCol, words.join(QStringLiteral(" · ")));
+                                ti->setToolTip(LooksCol, words.join(QStringLiteral("\n")));
+                            }
+                        }
                     }
                 }
 
@@ -5057,6 +5267,11 @@ void ShowTreeView::showEvent(QShowEvent *ev)
     returnLibrary();
     QWidget::showEvent(ev);
     syncPreview();
+    if (m_liveTimer != nullptr)
+    {
+        refreshLiveCues();
+        m_liveTimer->start();
+    }
     // W3: docked when the tab was left: docked again.
     if (m_wb != nullptr)
         QTimer::singleShot(0, this, [this]() {
@@ -5074,6 +5289,8 @@ void ShowTreeView::hideEvent(QHideEvent *ev)
         m_st->stopPreview();
     // W3: Build gets its Workbench back while the tab is away.
     suspendWorkbench();
+    if (m_liveTimer != nullptr)
+        m_liveTimer->stop();
     QWidget::hideEvent(ev);
 }
 
@@ -6336,7 +6553,7 @@ void ShowTreeView::fitTreeColumns()
     const QFontMetrics fm = m_tree->header()->fontMetrics();
     QHash<int, int> want;
     int total = 0;
-    for (int c = SetsCol; c < TreeColumnCount; ++c)
+    for (int c = SetsCol; c <= FlagsCol; ++c)
         if (m_hiddenColumns.contains(c))
             m_tree->header()->hideSection(c);
         else
@@ -6368,6 +6585,24 @@ void ShowTreeView::fitTreeColumns()
        set -- and, until its width is set by hand, InfoCol is no wider than
        the widest text in it: empty, it gave a layer's name nothing ("Tow…"
        at 1024 wide, UX-36). */
+    /* A: the Looks column takes a share of what is left, 160 px at least
+       (its chips fold from the right below that), up to 320; in a pane too
+       narrow for it and the names, it folds away (the row's tooltip keeps
+       the looks). */
+    if (m_hiddenColumns.contains(LooksCol))
+        m_tree->header()->hideSection(LooksCol);
+    else
+    {
+        const int looks = qBound(160, room * 3 / 10, 320);
+        if (room - looks < 220)
+            m_tree->header()->hideSection(LooksCol);
+        else
+        {
+            m_tree->header()->showSection(LooksCol);
+            m_tree->header()->resizeSection(LooksCol, looks);
+            room -= looks;
+        }
+    }
     const int infoWant = m_badgeChosen ? m_badgeWidth : qMin(m_badgeWidth, qMax(24, m_infoNeeds));
     const int badges = qBound(24, infoWant, qMax(24, room * 2 / 5));
     m_tree->header()->resizeSection(NameCol, qMax(40, room - badges));
@@ -15431,4 +15666,495 @@ void ShowTreeView::fillCueBlocking()
     m_cueBlocking->setCurrentIndex(qMax(0, at));
     if (m_cueBlockingRename != nullptr)
         m_cueBlockingRename->setEnabled(mp->hasBlockingSet(m_st->cueBlocking(cue->id)));
+}
+
+/****************************************************************************
+ * Cue at a glance (A): the Looks column, the live cue
+ ****************************************************************************/
+
+void ShowTreeView::lookChipsFor(const ResolvedLayer &rl, bool tracked, QVariantList *chips, QStringList *words) const
+{
+    auto chip = [tracked](const QString &kind, const QString &key, const QString &text, const QColor &c,
+                          quint32 pid) {
+        QVariantMap m;
+        m.insert(QStringLiteral("kind"), kind);
+        m.insert(QStringLiteral("key"), key);
+        m.insert(QStringLiteral("text"), text);
+        m.insert(QStringLiteral("tracked"), tracked);
+        m.insert(QStringLiteral("palette"), pid);
+        if (c.isValid())
+            m.insert(QStringLiteral("colour"), c);
+        return m;
+    };
+    // A one-off's name says where it was made ("#ff8000-ish · 1.0.1 Towers"):
+    // the chip says only its value.
+    auto shortName = [](const QString &name) { return name.section(QStringLiteral(" · "), 0, 0); };
+
+    // Colour: a swatch each (colour 1, 2, 3), the first named.
+    const ResolvedValue colour = rl.values.value(KeyColour);
+    if (!colour.look.none)
+    {
+        bool first = true;
+        for (quint32 pid : colour.look.palettes)
+        {
+            const QLCPalette *p = m_doc->palette(pid);
+            if (p == nullptr || p->type() != QLCPalette::Color)
+                continue;
+            chips->append(chip(QStringLiteral("colour"), KeyColour, first ? shortName(p->name()) : QString(),
+                               p->rgbValue(), pid));
+            if (first)
+                words->append(shortName(p->name()));
+            first = false;
+        }
+    }
+    // Dimmer: Full, Out or a percent.
+    const ResolvedValue dimmer = rl.values.value(KeyDimmer);
+    if (!dimmer.look.none && !dimmer.look.palettes.isEmpty())
+        if (const QLCPalette *p = m_doc->palette(dimmer.look.palettes.first()))
+            if (p->type() == QLCPalette::Dimmer && !p->values().isEmpty())
+            {
+                const int v = p->value().toInt();
+                const QString text = v >= 255 ? tr("Full") : v <= 0 ? tr("Out")
+                                                : tr("%1%").arg(qRound(v * 100.0 / 255.0));
+                chips->append(chip(QStringLiteral("level"), KeyDimmer, text, QColor(), p->id()));
+                words->append(text);
+            }
+    // Position: the aim or palette's name, with ◎.
+    const ResolvedValue pos = rl.values.value(KeyPosition);
+    if (!pos.look.none && !pos.look.palettes.isEmpty())
+        if (const QLCPalette *p = m_doc->palette(pos.look.palettes.first()))
+        {
+            const QString text = QStringLiteral("◎ ") + shortName(p->name());
+            chips->append(chip(QStringLiteral("position"), KeyPosition, text, QColor(), p->id()));
+            words->append(text);
+        }
+}
+
+QList<QPair<QRect, QVariantMap>> ShowTreeView::layoutLookChips(const QRect &rect, const QVariantList &chips,
+                                                               const QFontMetrics &fm)
+{
+    QList<QPair<QRect, QVariantMap>> out;
+    if (chips.isEmpty())
+        return out;
+    const int pad = 4, gap = 6, swatch = 12;
+    const int width = rect.width() - 2 * pad;
+    QList<QVariantMap> colours, rest;
+    for (const QVariant &v : chips)
+    {
+        const QVariantMap m = v.toMap();
+        (m.value(QStringLiteral("kind")).toString() == QLatin1String("colour") ? colours : rest) << m;
+    }
+    auto restWidth = [&fm](const QVariantMap &m) {
+        const QString t = m.value(QStringLiteral("text")).toString();
+        return fm.horizontalAdvance(t) + (m.value(QStringLiteral("kind")).toString() == QLatin1String("level") ? 10 : 2);
+    };
+    // Fold from the right: the position first, then the level; the swatches last.
+    QList<QVariantMap> shownRest = rest;
+    auto restTotal = [&]() {
+        int w = 0;
+        for (const QVariantMap &m : std::as_const(shownRest))
+            w += restWidth(m) + gap;
+        return w;
+    };
+    const int swatches = colours.count() * (swatch + 3);
+    while (!shownRest.isEmpty() && swatches + restTotal() > width)
+    {
+        int drop = -1;
+        for (int i = 0; i < shownRest.count(); ++i)
+            if (shownRest.at(i).value(QStringLiteral("kind")).toString() == QLatin1String("position"))
+                drop = i;
+        shownRest.removeAt(drop >= 0 ? drop : shownRest.count() - 1);
+    }
+    int x = rect.left() + pad;
+    const int textRoom = width - swatches - restTotal();
+    for (int i = 0; i < colours.count(); ++i)
+    {
+        QVariantMap m = colours.at(i);
+        const QString t = m.value(QStringLiteral("text")).toString();
+        int w = swatch + 3;
+        // The first colour's name after the swatches, elided to what is left.
+        if (i == colours.count() - 1)
+        {
+            const QString named = colours.first().value(QStringLiteral("text")).toString();
+            if (!named.isEmpty() && textRoom > 30)
+            {
+                const QString drawn = fm.elidedText(named, Qt::ElideRight, textRoom - 4);
+                m.insert(QStringLiteral("drawn"), drawn);
+                w += fm.horizontalAdvance(drawn) + 4;
+            }
+        }
+        Q_UNUSED(t)
+        if (x + swatch > rect.right())
+            break;
+        out << qMakePair(QRect(x, rect.top(), w, rect.height()), m);
+        x += w;
+    }
+    if (!colours.isEmpty())
+        x += gap;
+    for (QVariantMap m : std::as_const(shownRest))
+    {
+        const int w = restWidth(m);
+        m.insert(QStringLiteral("drawn"), m.value(QStringLiteral("text")));
+        out << qMakePair(QRect(x, rect.top(), w, rect.height()), m);
+        x += w + gap;
+    }
+    return out;
+}
+
+void ShowTreeView::noteTreeTouched()
+{
+    m_treeTouchedAt = QDateTime::currentMSecsSinceEpoch();
+}
+
+void ShowTreeView::refreshLiveCues()
+{
+    QSet<quint32> live;
+    for (const Production &p : m_st->productions())
+        for (const CueList &l : p.lists)
+        {
+            const quint32 c = m_st->runningCue(l.id);
+            if (c != invalidId())
+                live.insert(c);
+        }
+    if (live == m_liveCues)
+        return;
+    const QSet<quint32> fresh = live - m_liveCues;
+    m_liveCues = live;
+    if (m_tree == nullptr)
+        return;
+    m_tree->viewport()->update();
+    /* Auto-reveal: the new live cue scrolled into view -- never selected --
+       unless a hand was on the tree in the last kRevealQuietMs. */
+    const bool quiet = m_treeTouchedAt < 0
+                       || QDateTime::currentMSecsSinceEpoch() - m_treeTouchedAt > kRevealQuietMs;
+    if (!quiet || fresh.isEmpty())
+        return;
+    for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+        if ((*it)->data(0, KindRole).toInt() == CueNode && fresh.contains((*it)->data(0, IdRole).toUInt()))
+        {
+            bool shown = true;
+            for (QTreeWidgetItem *up = (*it)->parent(); up != nullptr; up = up->parent())
+                shown = shown && up->isExpanded();
+            if (shown)
+                m_tree->scrollToItem(*it, QAbstractItemView::EnsureVisible);
+            break;
+        }
+}
+
+/****************************************************************************
+ * The value popover (B): scope, nudge, done
+ ****************************************************************************/
+
+bool ShowTreeView::openValuePopover(QTreeWidgetItem *item, const QString &key)
+{
+    if (item == nullptr || (key != KeyColour && key != KeyDimmer))
+        return false;
+    const int kind = item->data(0, KindRole).toInt();
+    if (kind != LayerNode && kind != TrackedLayerNode)
+        return false;
+    const quint32 cueId = item->data(0, CueRole).toUInt();
+    const CueList *list = m_st->listOfCue(cueId);
+    const Cue *cue = m_st->cue(cueId);
+    if (list == nullptr || cue == nullptr)
+        return false;
+    const int at = list->indexOf(cueId);
+    const QList<ResolvedCue> resolved = m_st->resolved(*list);
+    if (at < 0 || at >= resolved.count())
+        return false;
+    quint32 layerId = invalidId();
+    const ResolvedLayer *rl = nullptr;
+    if (kind == LayerNode)
+    {
+        layerId = item->data(0, IdRole).toUInt();
+        const Layer *l = cue->layer(layerId);
+        if (l == nullptr)
+            return false;
+        rl = resolved.at(at).layer(l->target);
+    }
+    else
+    {
+        const QString sig = item->data(0, TargetRole).toString();
+        for (const ResolvedLayer &r : resolved.at(at).layers)
+            if (r.target.signature() == sig)
+                rl = &r;
+    }
+    if (rl == nullptr)
+        return false;
+    const ResolvedValue now = rl->values.value(key);
+    const QLCPalette *p = now.look.none || now.look.palettes.isEmpty() ? nullptr : m_doc->palette(now.look.palettes.first());
+
+    m_popCue = cueId;
+    m_popLayer = layerId;
+    m_popTarget = rl->target;
+    m_popKey = key;
+    m_popScope = ScopeThisCue;     // never remembered as Everywhere
+    m_popColour = m_popWas = QColor();
+    m_popLevel = m_popLevelWas = -1;
+    if (key == KeyColour)
+        m_popColour = m_popWas = p != nullptr && p->type() == QLCPalette::Color ? p->rgbValue() : QColor(Qt::white);
+    else
+        m_popLevel = m_popLevelWas = p != nullptr && p->type() == QLCPalette::Dimmer
+                                     ? qRound(p->value().toInt() * 100.0 / 255.0) : 100;
+
+    // Shared: a named palette used in more than this one place.
+    m_popShared = QLCPalette::invalidId();
+    m_popSharedUse.clear();
+    if (p != nullptr && !m_st->isInlinePalette(p->id()) && m_doc->paletteOps() != nullptr)
+    {
+        const QList<PaletteOps::Use> uses = m_doc->paletteOps()->usage(p->id());
+        if (uses.count() > 1)
+        {
+            m_popShared = p->id();
+            m_popSharedUse = PaletteOps::usageSummary(uses);
+        }
+    }
+
+    // Where a change here tracks to: the cues after it carrying the same value.
+    m_popTracksTo.clear();
+    if (list->mode == ListMode::Tracking && !list->looks)
+    {
+        int last = -1;
+        for (int j = at + 1; j < resolved.count(); ++j)
+        {
+            const ResolvedLayer *next = resolved.at(j).layer(rl->target);
+            if (next == nullptr || !next->values.contains(key))
+                break;
+            const ResolvedValue v = next->values.value(key);
+            if (v.origin != Origin::Tracked || v.look != now.look)
+                break;
+            last = j;
+        }
+        if (last >= 0)
+            m_popTracksTo = m_st->cueNumber(*list, last);
+    }
+
+    // The editor: the value now, the nudges, the scope.
+    QWidget *editor = new QWidget();
+    editor->setObjectName(QStringLiteral("stValuePopover"));
+    QVBoxLayout *v = new QVBoxLayout(editor);
+    v->setContentsMargins(0, 0, 0, 0);
+    QHBoxLayout *nowRow = new QHBoxLayout();
+    QWidget *swatch = new QWidget(editor);
+    swatch->setObjectName(QStringLiteral("stPopSwatch"));
+    swatch->setFixedSize(24, 24);
+    swatch->setVisible(key == KeyColour);
+    m_popSwatch = swatch;
+    nowRow->addWidget(swatch);
+    QLabel *nowText = new QLabel(editor);
+    nowText->setObjectName(QStringLiteral("stPopNow"));
+    m_popNow = nowText;
+    nowRow->addWidget(nowText, 1);
+    v->addLayout(nowRow);
+
+    QHBoxLayout *nudges = new QHBoxLayout();
+    auto nudgeButton = [this, editor, nudges](const QString &text, const QString &how, const QString &tip) {
+        QPushButton *b = new QPushButton(text, editor);
+        b->setObjectName(QStringLiteral("stNudge_") + how);
+        b->setToolTip(tip);
+        connect(b, &QPushButton::clicked, this, [this, how]() {
+            nudgePopover(how, QApplication::keyboardModifiers() & Qt::ShiftModifier);
+        });
+        nudges->addWidget(b);
+    };
+    if (key == KeyColour)
+    {
+        nudgeButton(tr("Cooler"), QStringLiteral("cooler"),
+                    tr("Toward blue: %1 K along the colour-temperature line").arg(ValueNudge::kKelvinStep));
+        nudgeButton(tr("Warmer"), QStringLiteral("warmer"),
+                    tr("Toward amber: %1 K along the colour-temperature line").arg(ValueNudge::kKelvinStep));
+        nudges->addSpacing(16);
+        nudgeButton(tr("Paler"), QStringLiteral("paler"), tr("Less saturated: %1%").arg(ValueNudge::kSaturationStep));
+        nudgeButton(tr("Deeper"), QStringLiteral("deeper"), tr("More saturated: %1%").arg(ValueNudge::kSaturationStep));
+    }
+    else
+    {
+        nudgeButton(tr("−%1%").arg(ValueNudge::kLevelStep), QStringLiteral("down"),
+                    tr("Down %1% (Shift: %2%)").arg(ValueNudge::kLevelStep).arg(ValueNudge::kFineLevelStep));
+        nudgeButton(tr("+%1%").arg(ValueNudge::kLevelStep), QStringLiteral("up"),
+                    tr("Up %1% (Shift: %2%)").arg(ValueNudge::kLevelStep).arg(ValueNudge::kFineLevelStep));
+    }
+    QPushButton *reset = new QPushButton(tr("↶ Reset"), editor);
+    reset->setObjectName(QStringLiteral("stNudge_reset"));
+    reset->setToolTip(tr("Back to the value it had when this opened"));
+    connect(reset, &QPushButton::clicked, this, [this]() { nudgePopover(QStringLiteral("reset")); });
+    nudges->addStretch(1);
+    nudges->addWidget(reset);
+    v->addLayout(nudges);
+
+    QHBoxLayout *scope = new QHBoxLayout();
+    scope->addWidget(new QLabel(tr("Apply to:"), editor));
+    m_popScopes.clear();
+    for (int sc : { int(ScopeThisCue), int(ScopeFromHere), int(ScopeEverywhere) })
+    {
+        QRadioButton *r = new QRadioButton(popoverScopeText(sc), editor);
+        r->setObjectName(QStringLiteral("stPopScope%1").arg(sc));
+        r->setChecked(sc == m_popScope);
+        r->setVisible(sc != ScopeEverywhere || popoverOffersEverywhere());
+        // This cue and From here on are one where nothing tracks on.
+        if (sc == ScopeFromHere && m_popTracksTo.isEmpty())
+            r->setVisible(false);
+        connect(r, &QRadioButton::toggled, this, [this, sc](bool on) {
+            if (on)
+                setPopoverScope(sc);
+        });
+        scope->addWidget(r);
+        m_popScopes << r;
+    }
+    scope->addStretch(1);
+    v->addLayout(scope);
+
+    const QString where = rl->name.isEmpty() ? m_st->targetLabel(rl->target) : rl->name;
+    QString title = tr("%1 · %2 in %3").arg(where, keyLabel(key), m_st->cueLabel(*list, at));
+    if (m_doc->mode() == Doc::Operate)
+        title = tr("Blind: reaches the stage on GO · %1").arg(title);
+    refreshPopover();
+    openDockedPicker(title, editor, nullptr, [this]() { applyPopover(); });
+    return true;
+}
+
+QString ShowTreeView::popoverScopeText(int scope) const
+{
+    switch (scope)
+    {
+    case ScopeThisCue:
+        return tr("This cue");
+    case ScopeFromHere:
+        return m_popTracksTo.isEmpty() ? tr("From here on") : tr("From here on (tracks to %1)").arg(m_popTracksTo);
+    case ScopeEverywhere:
+    {
+        const QLCPalette *p = m_doc->palette(m_popShared);
+        return p == nullptr ? tr("Everywhere")
+                            : tr("Everywhere “%1” (%2)").arg(p->name(), m_popSharedUse);
+    }
+    }
+    return QString();
+}
+
+void ShowTreeView::setPopoverScope(int scope)
+{
+    if (scope == ScopeEverywhere && !popoverOffersEverywhere())
+        return;
+    if (scope == ScopeFromHere && m_popTracksTo.isEmpty())
+        scope = ScopeThisCue;
+    m_popScope = scope;
+    for (int i = 0; i < m_popScopes.count(); ++i)
+        if (!m_popScopes.at(i).isNull() && m_popScopes.at(i)->isChecked() != (i == scope))
+            m_popScopes.at(i)->setChecked(i == scope);
+    refreshPopover();
+}
+
+void ShowTreeView::nudgePopover(const QString &how, bool fine)
+{
+    if (how == QLatin1String("reset"))
+    {
+        m_popColour = m_popWas;
+        m_popLevel = m_popLevelWas;
+    }
+    else if (m_popKey == KeyColour && m_popColour.isValid())
+    {
+        if (how == QLatin1String("warmer"))
+            m_popColour = ValueNudge::warmer(m_popColour);
+        else if (how == QLatin1String("cooler"))
+            m_popColour = ValueNudge::cooler(m_popColour);
+        else if (how == QLatin1String("paler"))
+            m_popColour = ValueNudge::paler(m_popColour);
+        else if (how == QLatin1String("deeper"))
+            m_popColour = ValueNudge::deeper(m_popColour);
+    }
+    else if (m_popKey == KeyDimmer && m_popLevel >= 0)
+    {
+        const int step = fine ? ValueNudge::kFineLevelStep : ValueNudge::kLevelStep;
+        if (how == QLatin1String("up"))
+            m_popLevel = ValueNudge::level(m_popLevel, step);
+        else if (how == QLatin1String("down"))
+            m_popLevel = ValueNudge::level(m_popLevel, -step);
+    }
+    refreshPopover();
+}
+
+void ShowTreeView::refreshPopover()
+{
+    if (m_popNow.isNull())
+        return;
+    QString text;
+    const QLCPalette *shared = m_doc->palette(m_popShared);
+    if (m_popKey == KeyColour)
+    {
+        text = m_popColour == m_popWas ? tr("Now: %1").arg(m_popWas.name())
+                                       : tr("Now: %1 → %2").arg(m_popWas.name(), m_popColour.name());
+        if (!m_popSwatch.isNull())
+            m_popSwatch->setStyleSheet(QStringLiteral("QWidget#stPopSwatch { background: %1; "   // colour-ok: the value itself
+                                                      "border: 1px solid palette(mid); }").arg(m_popColour.name()));
+    }
+    else
+        text = m_popLevel == m_popLevelWas ? tr("Now: %1%").arg(m_popLevelWas)
+                                           : tr("Now: %1% → %2%").arg(m_popLevelWas).arg(m_popLevel);
+    if (shared != nullptr)
+        text += QStringLiteral("  ") + tr("(shared “%1” · %2)").arg(shared->name(), m_popSharedUse);
+    m_popNow->setText(text);
+}
+
+void ShowTreeView::applyPopover()
+{
+    const bool changed = m_popKey == KeyColour ? m_popColour != m_popWas : m_popLevel != m_popLevelWas;
+    if (!changed || m_popCue == invalidId())
+        return;
+    const CueList *list = m_st->listOfCue(m_popCue);
+    if (list == nullptr)
+        return;
+    const QString what = keyLabel(m_popKey);
+
+    if (m_popScope == ScopeEverywhere)
+    {
+        QLCPalette *p = m_doc->palette(m_popShared);
+        if (p == nullptr || m_doc->paletteOps() == nullptr)
+            return;
+        const QColor colour = m_popColour;
+        const int level = m_popLevel;
+        const QString key = m_popKey;
+        m_doc->paletteOps()->valueStep(tr("Change %1 everywhere").arg(p->name()), p->id(), [p, colour, level, key]() {
+            if (key == KeyColour)
+                p->setValue(QLCPalette::colorToString(colour, QColor(Qt::black)));
+            else
+                p->setValue(qBound(0, qRound(level * 255.0 / 100.0), 255));
+        });
+        return;
+    }
+
+    // What the next cue carries now: put back after this one (This cue).
+    const int at = list->indexOf(m_popCue);
+    quint32 restoreCue = invalidId();
+    Look restore;
+    if (m_popScope == ScopeThisCue && list->mode == ListMode::Tracking && !list->looks && !m_popTracksTo.isEmpty())
+    {
+        const QList<ResolvedCue> resolved = m_st->resolved(*list);
+        const int next = playedAfter(*list, at);
+        if (at >= 0 && at < resolved.count() && next > at && next < resolved.count())
+            if (const ResolvedLayer *rl = resolved.at(at).layer(m_popTarget))
+            {
+                restore = rl->values.value(m_popKey).look;
+                restoreCue = list->cues.at(next).id;
+            }
+    }
+
+    m_st->beginBatch(m_popScope == ScopeThisCue ? tr("%1 in this cue only").arg(what)
+                                                : tr("%1 from here on").arg(what));
+    bool ok = false;
+    if (m_popLayer != invalidId())
+        ok = m_popKey == KeyColour ? setOneOffColour(m_popCue, m_popLayer, m_popColour)
+                                   : setOneOffDimmer(m_popCue, m_popLayer, m_popLevel);
+    else
+    {
+        // A carried-in layer: set in this cue, on its target.
+        const quint32 pid = m_popKey == KeyColour
+            ? valuePalette(m_popCue, invalidId(), m_popTarget, QLCPalette::Color,
+                           { QLCPalette::colorToString(m_popColour, QColor(Qt::black)) },
+                           tr("%1-ish").arg(m_popColour.name()))
+            : valuePalette(m_popCue, invalidId(), m_popTarget, QLCPalette::Dimmer,
+                           { qBound(0, qRound(m_popLevel * 255.0 / 100.0), 255) }, tr("%1%").arg(m_popLevel));
+        ok = pid != QLCPalette::invalidId() && applyLook(m_popCue, invalidId(), m_popTarget, m_st->lookForPalette(pid));
+    }
+    if (ok && restoreCue != invalidId() && !restore.palettes.isEmpty())
+        ok = m_st->setTargetLook(restoreCue, m_popTarget, restore) && ok;
+    m_st->endBatch(ok);
 }

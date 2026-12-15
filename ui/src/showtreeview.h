@@ -29,6 +29,8 @@
 #include <QPair>
 #include <QList>
 #include <QSet>
+#include <QRect>
+#include <QVariant>
 
 #include "showtreecontroller.h"
 #include "showtreemodel.h"
@@ -52,6 +54,7 @@ class ShowNotesList;
 class QMimeData;
 class QDoubleSpinBox;
 class QTreeWidgetItem;
+class QFontMetrics;
 class LookEditor;
 class CallingScriptView;
 class QTreeWidget;
@@ -146,7 +149,12 @@ public:
         SearchMarkRole = Qt::UserRole + 52,
         /** A layer's own row: what it holds (groups, fixtures, looks) -- the
          *  text the search matches besides its name. */
-        SearchHoldsRole = Qt::UserRole + 53
+        SearchHoldsRole = Qt::UserRole + 53,
+        /** A cue's or layer's looks at a glance (A, the Looks column): a
+         *  QVariantList of chips, each a QVariantMap -- "kind" (colour,
+         *  level, position, more), "colour" (a swatch's), "text", "key"
+         *  (the look's key) and "tracked" (carried in: grey, italic). */
+        LooksRole = Qt::UserRole + 54
     };
 
     /** The colour of a lit badge ("follow" while it follows). */
@@ -171,7 +179,12 @@ public:
     enum TreeColumn
     {
         NameCol = 0, InfoCol, SetsCol, TracksCol, ReleasesCol, ModeCol,
-        FlagsCol, TreeColumnCount
+        FlagsCol,
+        /** What the cue looks like (A, docs/design/CUE_AT_A_GLANCE.md):
+         *  swatches, a level chip and a position chip, shown after InfoCol.
+         *  Last in the model, so the flag columns keep their numbers. */
+        LooksCol,
+        TreeColumnCount
     };
 
     /** Library item kinds. */
@@ -179,6 +192,46 @@ public:
                        LibReusable, LibPaletteFolder, LibBlocking };
 
     QTreeWidget *tree() const { return m_tree; }
+
+    /************************************************************************
+     * Cue at a glance (A) and the value popover (B)
+     ************************************************************************/
+    /** The cues playing now, in any list (the green bar and ▶ on their
+     *  rows): looked at four times a second while the tree shows. */
+    bool isLiveCue(quint32 cueId) const { return m_liveCues.contains(cueId); }
+    QSet<quint32> liveCues() const { return m_liveCues; }
+    /** Look again now (the tests; the timer otherwise). On a new live cue
+     *  the tree scrolls to it -- never selecting it -- unless the tree was
+     *  touched in the last kRevealQuietMs. */
+    void refreshLiveCues();
+    /** The tree was clicked, scrolled or keyed: auto-reveal waits. */
+    void noteTreeTouched();
+    static constexpr int kRevealQuietMs = 10000;
+    /** The Looks column's chips of @a item, laid out in @a rect: where each
+     *  is drawn (the delegate) and what a click there opens. Chips that
+     *  don't fit fold away -- the position first, then the level, the
+     *  swatches last. */
+    static QList<QPair<QRect, QVariantMap>> layoutLookChips(const QRect &rect, const QVariantList &chips,
+                                                           const QFontMetrics &fm);
+    /** B: the value popover for @a key of the layer row @a item (an own
+     *  layer or one carried in), in the docked picker strip: the value now
+     *  and whether it is shared, Cooler / Warmer / Paler / Deeper (Colour)
+     *  or -5% / +5% (Dimmer), and where it applies -- This cue (default),
+     *  From here on (tracks to …), Everywhere (the shared palette; never
+     *  remembered). Apply is one undo step. False: nothing to edit there. */
+    bool openValuePopover(QTreeWidgetItem *item, const QString &key);
+    enum ValueScope { ScopeThisCue = 0, ScopeFromHere, ScopeEverywhere };
+    /** The open popover's pending value, its scope choice and nudges (the
+     *  tests drive these as the buttons do). */
+    QColor popoverColour() const { return m_popColour; }
+    int popoverLevel() const { return m_popLevel; }
+    void nudgePopover(const QString &how, bool fine = false);
+    void setPopoverScope(int scope);
+    int popoverScope() const { return m_popScope; }
+    /** The words beside each scope ("tracks to 1.0.15", "6 cues · 2 hits"),
+     *  and whether Everywhere is offered (a shared palette). */
+    QString popoverScopeText(int scope) const;
+    bool popoverOffersEverywhere() const { return m_popShared != QLCPalette::invalidId(); }
     /** The level buttons of a Production / Show row: fold everything under
      *  @a item to its songs / sections, or (@a openAll) open it all. The
      *  selected row stays in view. */
@@ -1825,6 +1878,30 @@ private:
     int m_learnSection = -1;
     int m_learnCount = 0;
     qint32 m_learnLast = -1;
+
+    /* A and B: the live cues, the tree's last touch, the popover. */
+    QSet<quint32> m_liveCues;
+    class QTimer *m_liveTimer = nullptr;
+    qint64 m_treeTouchedAt = -1;
+    void lookChipsFor(const ShowTree::ResolvedLayer &rl, bool tracked, QVariantList *chips,
+                      QStringList *words) const;
+    void applyPopover();
+    void refreshPopover();
+    quint32 m_popCue = 0xFFFFFFFF;
+    quint32 m_popLayer = 0xFFFFFFFF;
+    ShowTree::Target m_popTarget;
+    QString m_popKey;
+    QColor m_popColour;
+    QColor m_popWas;
+    int m_popLevel = -1;
+    int m_popLevelWas = -1;
+    int m_popScope = ScopeThisCue;
+    quint32 m_popShared = 0xFFFFFFFF;
+    QString m_popSharedUse;
+    QString m_popTracksTo;
+    QPointer<QLabel> m_popNow;
+    QPointer<QWidget> m_popSwatch;
+    QList<QPointer<class QRadioButton>> m_popScopes;
 };
 
 /** @} */
