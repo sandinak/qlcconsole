@@ -102,8 +102,11 @@ without scrolling.
 **Double-click a cell to change what it shows** (or click the selected
 row's cell, or press F2): **P** lists the protocols by letter and name;
 **Target** is a field for the IP (the nodes heard on the network drop down
-as you type; empty is broadcast for Art-Net, multicast for sACN), a list of
-the devices for USB and MIDI, and the **WLED devices** window for a WLED;
+as you type; empty is broadcast for Art-Net, multicast for sACN), the
+lantern's IP for a WLED (typed, so a lantern that is off or on a network
+this computer isn't on can be set while the show is written; its backups
+are in the **WLED devices** window, on the universe's right-click), and a
+list of the devices for USB and MIDI;
 **U** is a field for the universe. Enter or leaving the cell makes it, Esc
 cancels. A universe sent two ways has a row for each output, each with its
 own P, Target, U and Mode. A clash with another universe's node port is a

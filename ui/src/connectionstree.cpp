@@ -3819,11 +3819,6 @@ void ConnectionsTree::slotItemDoubleClicked(QTreeWidgetItem *item, int column)
        What a double-click does is edit the cell under it in place: a By
        universe patch cell is a field, the name is renamed. Anything else
        (Carries, a read-only column) does nothing more than select. */
-    /* A WLED's Target: its devices' own window (the IPs, the backups),
-       as the pane's button opens it. */
-    if (column == COL_OUTPUT && m_byUniverse != nullptr && m_byUniverse->isChecked()
-            && openWledTarget(item))
-        return;
     const QModelIndex cell = m_tree->indexFromItem(item, column);
     if (isGridCell(cell) == false
             && (column != COL_NAME || (item->flags() & Qt::ItemIsEditable) == 0))
@@ -3839,30 +3834,6 @@ void ConnectionsTree::slotItemDoubleClicked(QTreeWidgetItem *item, int column)
             tree->edit(at);
         }
     });
-}
-
-bool ConnectionsTree::openWledTarget(QTreeWidgetItem *item)
-{
-    if (item == nullptr || item->childCount() > 0)
-        return false;
-    const quint32 universe = item->data(COL_NAME, ROLE_UNIVERSE).toUInt();
-    InputOutputMap *iom = m_doc->inputOutputMap();
-    Universe *u = iom != nullptr ? iom->universe(universe) : nullptr;
-    if (u == nullptr)
-        return false;
-    /* The row's own output: an output row says which, a universe row is
-       its one output. */
-    const int legIndex = item->data(COL_NAME, ROLE_KIND).toInt() == KIND_OUTPUT_LEG
-                         ? item->data(COL_NAME, ROLE_LEGINDEX).toInt() : 0;
-    if (item->data(COL_NAME, ROLE_KIND).toInt() == KIND_OUTPUT_LEG
-            && item->data(COL_NAME, ROLE_LEGPICK).toInt() != ConnectionEditor::PickLive)
-        return false;
-    OutputPatch *op = legIndex >= 0 && legIndex < u->outputPatchesCount() ? u->outputPatch(legIndex) : nullptr;
-    if (op == nullptr || op->isPending() || op->pluginName() != QLatin1String("WLED"))
-        return false;
-    if (WledDevicesDialog::edit(m_doc, universe, op->output(), this))
-        refresh();
-    return true;
 }
 
 bool ConnectionsTree::pickPluginLine(QLCIOPlugin *p, bool output, quint32 &lineOut,
@@ -7231,8 +7202,8 @@ bool ConnectionsTree::isGridCell(const QModelIndex &index) const
         {
             case COL_PROTO:
                 return true;
-            case COL_OUTPUT:        // WLED's devices are a window of their own
-                return lk != ConnectionEditor::KindWled;
+            case COL_OUTPUT:
+                return true;
             case COL_IP: case COL_U:
                 return lk == ConnectionEditor::KindTargets || lk == ConnectionEditor::KindSacn;
             case COL_MODE:
@@ -7267,8 +7238,8 @@ bool ConnectionsTree::isGridCell(const QModelIndex &index) const
     {
         case COL_PROTO: case COL_INPUT: case COL_PT:
             return true;
-        case COL_OUTPUT:            // WLED's devices are a window of their own
-            return k != ConnectionEditor::KindWled;
+        case COL_OUTPUT:
+            return true;
         case COL_IP: case COL_U:
             return k == ConnectionEditor::KindTargets || k == ConnectionEditor::KindSacn;
         case COL_MODE:
@@ -7363,9 +7334,28 @@ QWidget *ConnectionsTree::createCellEditor(QWidget *parent, const QModelIndex &i
                 combo->setProperty("startValue", combo->currentData().toString());
                 return combo;
             }
-            if (kind == ConnectionEditor::KindNone)
-                return protocolList();      // nowhere yet: first, how it leaves
-            return nullptr;                 // WLED: its devices' window (slotItemDoubleClicked())
+            if (kind == ConnectionEditor::KindWled)
+            {
+                /* The primary lantern's address, typed: never waiting on
+                   discovery (this computer may not be on its network, or
+                   the lantern not on, while the show is written). Backups
+                   stay in the WLED devices window. */
+                QLineEdit *edit = new QLineEdit(parent);
+                const QString text = wledPrimaryIp(universe, index.sibling(index.row(), COL_NAME)
+                                                                  .data(ROLE_LEGID).toString());
+                edit->setPlaceholderText(tr("The WLED's IP, e.g. 172.18.2.187"));
+                const QStringList known = WledDevicesDialog::suggestionsFor(m_doc, QHash<QString, quint32>());
+                if (known.isEmpty() == false)
+                {
+                    QCompleter *completer = new QCompleter(known, edit);
+                    completer->setCompletionMode(QCompleter::UnfilteredPopupCompletion);
+                    edit->setCompleter(completer);
+                }
+                edit->setText(text);
+                edit->setProperty("startValue", text);
+                return edit;
+            }
+            return protocolList();          // nowhere yet: first, how it leaves
         case COL_MODE:
         {
             QComboBox *from = form.m_transmitMode;
@@ -7424,6 +7414,108 @@ QWidget *ConnectionsTree::createCellEditor(QWidget *parent, const QModelIndex &i
     }
 }
 
+OutputPatch *ConnectionsTree::wledPatch(quint32 universe, const QString &legId) const
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    Universe *u = iom != nullptr ? iom->universe(universe) : nullptr;
+    if (u == nullptr)
+        return nullptr;
+    for (int i = 0; i < u->outputPatchesCount(); i++)
+    {
+        OutputPatch *op = u->outputPatch(i);
+        if (op == nullptr || op->pluginName() != QLatin1String("WLED"))
+            continue;
+        if (legId.isEmpty() == false && ConnectionEditor::legIdentity(
+                u, op->isPending() ? ConnectionEditor::PickKept : ConnectionEditor::PickLive, i) != legId)
+            continue;
+        return op;
+    }
+    return nullptr;
+}
+
+QString ConnectionsTree::wledPrimaryIp(quint32 universe, const QString &legId) const
+{
+    OutputPatch *op = wledPatch(universe, legId);
+    if (op == nullptr)
+        return QString();
+    const QList<WledDevicesDialog::Device> devices =
+        WledDevicesDialog::fromParameters(op->getPluginParameters());
+    return devices.isEmpty() ? QString() : devices.first().ip;
+}
+
+bool ConnectionsTree::setWledPrimaryIp(quint32 universe, const QString &legId, const QString &value,
+                                       QString *error)
+{
+    OutputPatch *op = wledPatch(universe, legId);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    if (op == nullptr || iom == nullptr)
+    {
+        if (error != nullptr)
+            *error = tr("That output changed: nothing was done.");
+        return false;
+    }
+    const QString ip = value.trimmed();
+    if (WledDevicesDialog::validAddress(ip) == false)
+    {
+        if (error != nullptr)
+            *error = tr("\"%1\" is not an address a WLED can be reached at: type its IP, "
+                        "such as 172.18.2.187.").arg(ip);
+        return false;
+    }
+    /* Every other WLED universe's devices: one lantern, one universe. */
+    QHash<QString, quint32> elsewhere;
+    for (quint32 n = 0; n < iom->universesCount(); n++)
+    {
+        Universe *other = iom->universe(n);
+        if (n == universe || other == nullptr)
+            continue;
+        for (int i = 0; i < other->outputPatchesCount(); i++)
+        {
+            OutputPatch *p = other->outputPatch(i);
+            if (p == nullptr || p->pluginName() != QLatin1String("WLED"))
+                continue;
+            foreach (const WledDevicesDialog::Device &d,
+                     WledDevicesDialog::fromParameters(p->getPluginParameters()))
+            {
+                if (d.ip.isEmpty() == false)
+                    elsewhere.insert(d.ip, n);
+            }
+        }
+    }
+    QList<WledDevicesDialog::Device> devices =
+        WledDevicesDialog::fromParameters(op->getPluginParameters());
+    const QList<WledDevicesDialog::Device> before = devices;
+    if (devices.isEmpty())
+    {
+        WledDevicesDialog::Device d;
+        d.address = 1;
+        d.channels = 15;
+        devices << d;
+    }
+    devices[0].ip = ip;
+    if (devices == before)
+        return true;                        // as it was: no step
+    const QString problem = WledDevicesDialog::problem(devices, elsewhere);
+    if (problem.isEmpty() == false)
+    {
+        if (error != nullptr)
+            *error = problem;
+        return false;
+    }
+    if (iom->patchUndo() != nullptr)
+        iom->patchUndo()->capture(QList<quint32>() << universe,
+                                  tr("WLED address of universe %1").arg(universe + 1));
+    WledDevicesDialog::apply(op, devices);
+    m_doc->setModified();
+    /* As the WLED devices window does: set up for this show now, the pane
+       saying how that went -- or, the lantern not reachable yet, saying so
+       on the row, the address kept. */
+    if (WledConfigCheck *check = WledConfigCheck::instance())
+        check->setUpUniverse(universe);
+    refresh();
+    return true;
+}
+
 bool ConnectionsTree::commitCell(quint32 universe, int column, const QString &value, QString *error,
                                  const QString &legId)
 {
@@ -7459,6 +7551,8 @@ bool ConnectionsTree::commitCell(quint32 universe, int column, const QString &va
     const ConnectionEditor::Kind kind = ConnectionEditor::kindOf(form.pickedPlugin());
     /* Target is the IP for a network protocol, the device for USB and
        MIDI, and, with nothing patched, the protocol to start from. */
+    if (column == COL_OUTPUT && kind == ConnectionEditor::KindWled)
+        return setWledPrimaryIp(universe, legId, value, error);
     if (column == COL_OUTPUT)
         column = kind == ConnectionEditor::KindTargets || kind == ConnectionEditor::KindSacn ? COL_IP
                : kind == ConnectionEditor::KindNone ? COL_PROTO : COL_OUTPUT;

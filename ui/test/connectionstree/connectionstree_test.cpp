@@ -2957,8 +2957,8 @@ void ConnectionsTree_Test::targetSaysOnlyWhereItGoes()
 
 /* Bench M10: "double clicking to edit doesn't look right" -- the Output
    cell read "ArtNet 172.18.2.61 U0" and opened a list of protocols. Each
-   cell now edits what it shows: P the protocols by letter, Target the IP
-   (Art-Net, sACN), the device (USB, MIDI) or the WLED's devices window. */
+   cell now edits what it shows, in the cell: P the protocols by letter,
+   Target the IP (Art-Net, sACN, WLED) or the device (USB, MIDI). */
 void ConnectionsTree_Test::doubleClickEditsWhatTheCellShows()
 {
     IOPluginStub *stub = stubOf(m_doc);
@@ -2996,11 +2996,15 @@ void ConnectionsTree_Test::doubleClickEditsWhatTheCellShows()
         QCOMPARE(universeRow(tree.m_tree, 0)->text(COL_OUTPUT), stub->outputs().at(2));
     }
 
-    // WLED: Target is not a field; a double-click opens its devices' window.
+    // WLED: Target is the primary lantern's IP, typed in the cell -- no
+    // discovery needed (bench M10: "the host may not be on that network or
+    // device not up while programming"); its backups are kept.
     stub->m_nameOverride = "WLED";
     stub->m_supportsTargets = true;
     QVERIFY(iom->setOutputPatch(1, stub->name(), "", 0, false, 0));
-    iom->universe(1)->outputPatch(0)->setPluginParameter("outputIP", "172.18.2.187");
+    OutputPatch *wled = iom->universe(1)->outputPatch(0);
+    wled->setPluginParameter("outputIP", "172.18.2.187");
+    wled->setPluginParameter("outputIP2", "172.18.2.188");
     {
         ConnectionsTree tree(m_doc);
         showUniverseList(tree);
@@ -3009,21 +3013,27 @@ void ConnectionsTree_Test::doubleClickEditsWhatTheCellShows()
         QTreeWidgetItem *row = universeRow(tree.m_tree, 1);
         QVERIFY(row != nullptr);
         QCOMPARE(row->text(COL_PROTO), QString("W"));
-        QVERIFY(tree.isGridCell(tree.m_tree->indexFromItem(row, COL_OUTPUT)) == false);
-        QString opened;
-        QTimer closer;
-        closer.setInterval(10);
-        QObject::connect(&closer, &QTimer::timeout, [&opened]() {
-            if (QDialog *d = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
-            {
-                opened = d->metaObject()->className();
-                d->reject();
-            }
-        });
-        closer.start();
-        tree.slotItemDoubleClicked(row, COL_OUTPUT);
-        closer.stop();
-        QCOMPARE(opened, QString("WledDevicesDialog"));
+        QVERIFY(tree.isGridCell(tree.m_tree->indexFromItem(row, COL_OUTPUT)));
+        QWidget holder;
+        QLineEdit *edit = qobject_cast<QLineEdit *>(
+            tree.createCellEditor(&holder, tree.m_tree->indexFromItem(row, COL_OUTPUT)));
+        QVERIFY(edit != nullptr);
+        QCOMPARE(edit->text(), QString("172.18.2.187"));
+        // A lantern nothing has heard (192.0.2.x answers nobody): kept as typed.
+        QString err;
+        QVERIFY2(tree.commitCell(1, COL_OUTPUT, "192.0.2.41", &err), qPrintable(err));
+        const QMap<QString, QVariant> pp = iom->universe(1)->outputPatch(0)->getPluginParameters();
+        QCOMPARE(pp.value("outputIP").toString(), QString("192.0.2.41"));
+        QCOMPARE(pp.value("outputIP2").toString(), QString("172.18.2.188"));   // the backup stays
+        QVERIFY2(universeRow(tree.m_tree, 1)->text(COL_OUTPUT).contains("192.0.2.41"),
+                 qPrintable(universeRow(tree.m_tree, 1)->text(COL_OUTPUT)));
+        // One step back puts the old address back.
+        QVERIFY(iom->patchUndo()->undo());
+        QCOMPARE(iom->universe(1)->outputPatch(0)->getPluginParameters().value("outputIP").toString(),
+                 QString("172.18.2.187"));
+        // Not an address: said, nothing changed.
+        QVERIFY(tree.commitCell(1, COL_OUTPUT, "not an ip!", &err) == false);
+        QVERIFY2(err.contains("not an address"), qPrintable(err));
         QCOMPARE(iom->universe(1)->outputPatch(0)->getPluginParameters().value("outputIP").toString(),
                  QString("172.18.2.187"));
     }
