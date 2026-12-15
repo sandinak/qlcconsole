@@ -36,6 +36,7 @@
 #include <QDir>
 #include <QScopeGuard>
 #include <QHeaderView>
+#include <QtMath>
 #include <QtTest>
 
 #include "../../../engine/test/common/stdprelude.h"
@@ -1434,6 +1435,130 @@ void CueRunner_Test::clickLoadsDoubleClickJumps()
     QCOMPARE(ch->currentStepIndex(), 1);
     QCOMPARE(ch->currentSubCueIndex(), 0);
     runner.hide();
+}
+
+/* UX review M1: in Operate a double-click (a double-tap, a nervous second
+   click) puts the cue on STANDBY, as Enter does; the stage moves on GO. */
+void CueRunner_Test::operateDoubleClickOnlyLoads()
+{
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(800, 600);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    auto restore = qScopeGuard([this, &runner]() {
+        runner.stop();
+        m_doc->setMode(Doc::Design);
+        settle();
+    });
+    QTreeWidget *tree = runner.cueTree();
+    Chaser *ch = runner.chaser();
+    runner.go();
+    settle();
+    QCOMPARE(ch->currentStepIndex(), 0);
+
+    m_doc->setMode(Doc::Operate);
+    emit tree->itemDoubleClicked(rowFor(tree, "3"), 1);
+    settle();
+    QCOMPARE(ch->currentStepIndex(), 0);                       // the stage stayed
+    QCOMPARE(m_doc->showControl()->loadedStep(ch->id()), 2);   // 3 is on standby
+    runner.go();
+    settle();
+    QCOMPARE(ch->currentStepIndex(), 2);
+}
+
+/* UX review M2: in Operate the Run tab's Stop takes two presses -- the
+   first arms it ("Press Again", red), the second stops the list. Design
+   stops on one, and leaving Operate lets an armed Stop go. */
+void CueRunner_Test::operateStopTakesTwoPresses()
+{
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(800, 600);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    auto restore = qScopeGuard([this, &runner]() {
+        runner.stop();
+        m_doc->setMode(Doc::Design);
+        settle();
+    });
+    QToolButton *stop = runner.findChild<QToolButton *>(QStringLiteral("crStop"));
+    QVERIFY(stop != nullptr);
+    Chaser *ch = runner.chaser();
+
+    // Design: one press.
+    runner.go();
+    settle();
+    runner.refresh();
+    QVERIFY(ch->isRunning());
+    stop->click();
+    settle();
+    QVERIFY(!ch->isRunning());
+
+    // Operate: the first press only arms it.
+    m_doc->setMode(Doc::Operate);
+    runner.go();
+    settle();
+    runner.refresh();
+    QVERIFY(ch->isRunning());
+    stop->click();
+    settle();
+    QVERIFY(ch->isRunning());
+    QCOMPARE(stop->text(), QString("Press Again"));
+    stop->click();
+    settle();
+    runner.refresh();
+    QVERIFY(!ch->isRunning());
+    QCOMPARE(stop->text(), QString("Stop"));
+
+    // Armed, then back to Design: disarmed, the list still running.
+    runner.go();
+    settle();
+    runner.refresh();
+    stop->click();
+    QCOMPARE(stop->text(), QString("Press Again"));
+    m_doc->setMode(Doc::Design);
+    QCOMPARE(stop->text(), QString("Stop"));
+    QVERIFY(ch->isRunning());
+}
+
+/* UX review M6: a hit that is off (Design) recedes -- a dimmed fill -- and
+   keeps its name readable on it; it was grey text on the full colour,
+   1:1 on red. */
+void CueRunner_Test::anOffHitStaysReadable()
+{
+    const QList<quint32> ids = show();
+    ScopedVc vc(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = 0;
+    st->cueList(ids[0], &prod);
+    QLCPalette *red = new QLCPalette(QLCPalette::Color, m_doc);
+    red->setName("Red");
+    red->setValue(QColor(255, 0, 0));
+    m_doc->addPalette(red);
+    const quint32 hit = st->addHit(ShowTree::HitScope::Global, prod, "Red Stab");
+    const quint32 layer = st->addLayer(hit, groupTarget(m_doc->fixtureGroups().first()->id()), "Fronts");
+    QVERIFY(st->setLayerLook(hit, layer, st->lookForPalette(red->id())));
+    m_doc->setMode(Doc::Design);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1200, 700);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    QCoreApplication::processEvents();
+    const QList<QToolButton *> bs = hitButtons(runner);
+    QCOMPARE(bs.count(), 1);
+    QVERIFY(!bs.first()->isEnabled());
+    const QString sheet = bs.first()->styleSheet();
+    const QRegularExpressionMatch m = QRegularExpression(
+        QStringLiteral(":disabled \\{ background: (#[0-9a-f]{6}); color: (\\w+); \\}")).match(sheet);
+    QVERIFY2(m.hasMatch(), qPrintable(sheet));
+    auto lum = [](const QColor &c) {
+        auto lin = [](qreal v) { return v <= 0.03928 ? v / 12.92 : qPow((v + 0.055) / 1.055, 2.4); };
+        return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+    };
+    const qreal a = lum(QColor(m.captured(1))), b = lum(QColor(m.captured(2)));
+    const qreal ratio = (qMax(a, b) + 0.05) / (qMin(a, b) + 0.05);
+    QVERIFY2(ratio >= 4.5, qPrintable(QString("%1 on %2: %3:1").arg(m.captured(2), m.captured(1)).arg(ratio)));
 }
 
 /* LOAD next / previous with tonight's running order: they put on standby

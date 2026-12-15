@@ -3569,7 +3569,7 @@ and *MIB · n* counts the lights a list set **On** is moving.
 | **Space** (in the Run tab) | GO, for the list the Run tab plays |
 | Click a cue (Run tab) | Operate: pick it; Design: LOAD it (STANDBY) and show it |
 | **Enter** / **Load**, or a cue number + Enter (Run tab) | LOAD the picked (or typed) cue: STANDBY |
-| Click a cue (Cue Runner widget) / double-click (both) | LOAD it (STANDBY) / jump to it now |
+| Click a cue (Cue Runner widget) / double-click (both) | LOAD it (STANDBY) / jump to it now (in Operate a double-click only LOADs it; GO plays it) |
 | Drag from the Library onto a cue, a layer, or the page | One layer on everything dropped; onto a layer, added to it |
 | **⌥** held as you drop groups | A layer for each group (a set: each member) |
 | **⇧** held as you drop groups on a layer | A child layer on them (⌥⇧: one each) |

@@ -47,7 +47,8 @@ teacher says. It can be turned into a deck as it is.*
 
 - Click a cue, then **Load** (or Enter): **STANDBY** — the next GO plays it.
 - A click alone only picks it: a stray click never changes the next GO.
-- Double-click: jump there now.
+- Double-click (Operate): STANDBY too; GO plays it.
+- Stop in Operate: press twice (**Press Again**).
 
 ## 8. Your turn
 

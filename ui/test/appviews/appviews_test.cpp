@@ -1625,7 +1625,7 @@ void AppViews_Test::rigNetworkFooterSaysWhyOutputIsHeld()
     QVERIFY(chip->isHidden() == false);
     QCOMPARE(chip->text(), QString("Output held — not on the rig network (172.18.0.0/20). "
                                    "Connected: en0 10.4.12.7"));
-    QVERIFY(chip->styleSheet().contains("#e60000"));
+    QVERIFY(chip->property("chipSheet").toString().contains("#e60000"));
     QVERIFY(chip->toolTip().contains("Universe 1"));
 
     // Lifting it for the session: the line opens, and the chip says so
@@ -3534,6 +3534,66 @@ void AppViews_Test::anEmergencyStopSaysSoOnTheFooter()
     cm->handleInput(0, 44, 127);
     cm->handleInput(0, 44, 0);
     QVERIFY2(footer->currentMessage().startsWith("Started "), qPrintable(footer->currentMessage()));
+}
+
+/* UX review M3: Operate -> Design with the show running asks first, in
+   plain words, and the safe answer is the default: Return and Esc keep the
+   show on stage; only "Stop the Show and Edit" stops it and goes to Design. */
+void AppViews_Test::leavingOperateMidShowKeepsTheShowByDefault()
+{
+    Doc *doc = m_app->doc();
+    QList<quint32> fixtures, functions;
+    auto restore = qScopeGuard([this, doc]() {
+        for (Function *f : doc->functions())
+            f->stop(FunctionParent::master());
+        doc->setMode(Doc::Design);
+        m_app->clearDocument();
+    });
+    m_app->clearDocument();
+    Scene *s = litScene(doc, 330, 200, &fixtures, &functions);
+    QVERIFY(s != nullptr);
+    doc->setMode(Doc::Operate);
+    s->start(doc->masterTimer(), FunctionParent::master());
+    QTRY_VERIFY_WITH_TIMEOUT(s->isRunning(), 5000);
+
+    // Answers the next box: a key, or a click on the named button.
+    auto answer = [](int key, const char *button, QString *text) {
+        QTimer::singleShot(0, [key, button, text]() {
+            QElapsedTimer t;
+            t.start();
+            while (t.elapsed() < 5000)
+            {
+                if (QMessageBox *box = qobject_cast<QMessageBox *>(modalOrFixtureEditor()))
+                {
+                    if (text != nullptr)
+                        *text = box->text();
+                    if (button != nullptr)
+                        box->findChild<QPushButton *>(QLatin1String(button))->click();
+                    else
+                        QTest::keyClick(box, Qt::Key(key));
+                    return;
+                }
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+            }
+        });
+    };
+
+    QString asked;
+    answer(Qt::Key_Return, nullptr, &asked);
+    m_app->slotModeDesign();
+    QVERIFY2(asked.contains("stage goes dark"), qPrintable(asked));
+    QCOMPARE(doc->mode(), Doc::Operate);
+    QVERIFY(s->isRunning());
+
+    answer(Qt::Key_Escape, nullptr, nullptr);
+    m_app->slotModeDesign();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    QVERIFY(s->isRunning());
+
+    answer(0, "stopTheShowAndEdit", nullptr);
+    m_app->slotModeDesign();
+    QCOMPARE(doc->mode(), Doc::Design);
+    QTRY_VERIFY_WITH_TIMEOUT(!s->isRunning(), 5000);
 }
 
 /* Q313: the Grand Master follows its external fader at once, both ways: no
@@ -5959,7 +6019,7 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
     InputOutputMap *iom = m_app->doc()->inputOutputMap();
     ShowStatus *status = ShowStatus::instance();
     QVERIFY(m_app->rigHasOutputs() == false);
-    auto isRed = [chip]() { return chip->styleSheet().contains("#e04030"); };
+    auto isRed = [chip]() { return chip->property("chipSheet").toString().contains("#e04030"); };
 
     // Whatever an earlier test left registered goes first.
     const QList<ShowStatus::Entry> before = status->allEntries();
@@ -5972,7 +6032,7 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
     status->setStatus("universes.nooutput", ShowStatus::Warning,
                       "1 universe(s) with fixtures but no output");
     QCOMPARE(chip->text(), QString("No outputs: preview only"));
-    QVERIFY(chip->styleSheet().contains("#909090"));
+    QVERIFY(chip->property("chipSheet").toString().contains("#909090"));
     QVERIFY(!isRed());
     QVERIFY(chip->toolTip().contains("Nothing is patched to an output"));
 
