@@ -98,7 +98,11 @@ static void goMode(ShowControls *sc, Doc::Mode want)
     QToolButton *b = sc->modeButton();
     const bool inOperate = b->text() == QStringLiteral("Operate");
     if (inOperate != (want == Doc::Operate))
+    {
+        if (want == Doc::Design)
+            answerLeaveOperate();       // leaving Operate always asks (bench XT25)
         b->click();
+    }
 }
 
 #undef protected

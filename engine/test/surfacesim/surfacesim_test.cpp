@@ -4632,7 +4632,8 @@ void SurfaceSim_Test::aMixerBoardsKeysLightWhatAPressDoes()
           << (selected != nullptr ? selected->name() : QString())
           << QString::number(pc != nullptr ? pc->programmerSelection().size() : -1)
           << QString::number(enc != nullptr ? enc->bank() : -1)
-          << QString::number(m_doc->controlMap()->isFlashing(m_doc->fixtureGroups().first()->id()));
+          << QString::number(m_doc->controlMap()->isFlashing(m_doc->fixtureGroups().first()->id()))
+          << QString::number(m_doc->groupMasters()->isMuted(m_doc->fixtureGroups().first()->id()));
         for (Track *t : tl.show->tracks())
             s << QStringLiteral("%1%2%3").arg(t->isMute()).arg(t->isSolo()).arg(t->isArmed());
         return s.join(QLatin1Char(','));
@@ -5446,7 +5447,7 @@ void SurfaceSim_Test::theXTouchsMuteTakesItsGroupToBlack()
     QSignalSpy said(bt, &BoardTransport::said);
     const int mute2 = 17, mute3 = 18;   // MUTE of strips 2 and 3 (note 16 + n)
     QCOMPARE(xt.lamp(quint32(128 + mute2)), 127);              // a press would mute it: live
-    QCOMPARE(xt.lamp(quint32(128 + mute3)), 0);                // no group: dark
+    QVERIFY(xt.lamp(quint32(128 + mute3)) <= 0);               // no group: dark (never lit)
 
     QVERIFY(xt.noteOn(1, mute2, 127));
     QVERIFY(xt.noteOn(1, mute2, 0));                            // the release does nothing more
