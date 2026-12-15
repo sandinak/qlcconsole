@@ -33,7 +33,7 @@ with the real tool.
 | **GO** | Plays the next cue. The op presses it **on the word "GO"**, never before. |
 | **Back** | Returns to the previous cue. |
 | **LOAD (STANDBY)** | Click a cue in the Run tab, then **Load** (or Enter): it becomes **▷ STANDBY**, the cue the next GO plays, even if it isn't next in the list. In Operate the click alone only picks the row. |
-| **Stop** | Stops the cue list, and the stage goes dark. |
+| **Stop** | Stops the cue list, and the stage goes dark. In Operate it takes two presses: the first turns it red and reads **Press Again**, so a stray click never ends the show. |
 | **Design / Operate** | **Design** is for building the show: clicking a cue shows it on stage. **Operate** is for running it: the Run tab says **LIVE**, and only GO changes the stage. |
 | **Point cue** | A cue numbered between two others (1.0.2.5 between 1.0.2 and 1.0.3), so a late cue doesn't change anyone else's number. *(Extension.)* |
 
@@ -111,10 +111,12 @@ what it changes, **(3)** **GO** (or **Space**), **(4)** **Back**, **(5)**
 8. SM: "Lights cue one-oh-two… GO." Op: **GO**.
    - *You should see:* the chorus snap in, with magenta on the steps.
 9. SM: "Go straight to the solo!" The op **double-clicks the 1.0.4 Solo
-   row**.
-   - *You should see:* the Solo start immediately, fading up over its 3
-     seconds to a dark stage with the spots on the soloist.
-10. Press **Stop**.
+   row**, then presses **GO**.
+   - *You should see:* the double-click put the Solo on **▷ STANDBY** (in
+     Operate a double-click only loads, so it can't play a cue by
+     accident); GO starts it, fading up over its 3 seconds to a dark stage
+     with the spots on the soloist.
+10. Press **Stop**, and again when it reads **Press Again**.
     - *You should see:* the stage go dark, the line read **Stopped**, and
       NEXT return to *1.0.0 Pose*.
 
@@ -134,7 +136,8 @@ what it changes, **(3)** **GO** (or **Space**), **(4)** **Back**, **(5)**
 | GO does nothing | Check that the **Run** tab is showing and you aren't at the end of the list. **Stop**, and the next GO starts again from 1.0.0. |
 | The wrong cue played | Someone pressed **Load** (or Enter) on a row. Read the **NEXT / STANDBY** line before every GO. |
 | **File → Open** is greyed out | You're in Operate. Press **Stop**, then click **Design**. |
-| A box asks "Really stop them and switch back to Design mode?" | Cues are still running. Click **Yes** (or click **No** and press **Stop** first). |
+| A box says "The show is running. Going to Design stops every cue and the stage goes dark." | Cues are still running. Click **Stop the Show and Edit** (or **Keep Running**, and press **Stop** first). |
+| **Stop** turned red and reads **Press Again** | That is the first press in Operate. Press it again within 3 seconds to stop. |
 | Clicking cues in the Show Tree doesn't change the stage | That's LIVE working as intended: only GO changes the stage. Click **Design** to build again. |
 
 ## Done early? (Extension)

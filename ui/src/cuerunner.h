@@ -432,6 +432,14 @@ private:
     QToolButton *m_back = nullptr;
     QToolButton *m_pause = nullptr;
     QToolButton *m_stop = nullptr;
+    /** UX review M2: in Operate the Stop button takes two presses -- the
+     *  first arms it (red, "Press Again") for kStopArmMs, the second stops
+     *  the list. A missed Pause, beside it, must not end the show. The
+     *  keyboard Stop All and the pad's e-stop stay one action. */
+    QTimer *m_stopArm = nullptr;
+    static constexpr int kStopArmMs = 3000;
+    void stopPressed();
+    void disarmStop();
     /** Q62: no main cue list -- what that means, and Upgrade (Run tab). */
     QWidget *m_empty = nullptr;
     QPushButton *m_upgrade = nullptr;

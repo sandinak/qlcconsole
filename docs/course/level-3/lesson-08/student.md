@@ -78,8 +78,8 @@ Roles: **Driver** (mouse), **Navigator** (reads each step aloud and checks *You 
    - *You should see:* **Hush** marked **override** in the tree, and a
      button for it on the Virtual Console (⇧⌘6).
 9. **File ▸ Save As** → `Lesson3-8-yourname.qlcc`.
-10. Click **Operate** (**Before the House Opens** comes up first: press **Go to Operate**). In the **Run** tab (⇧⌘7), double-click **1.0.8 Button**: the
-    list jumps there. Then **GO**.
+10. Click **Operate** (**Before the House Opens** comes up first: press **Go to Operate**). In the **Run** tab (⇧⌘7), double-click **1.0.8 Button**: it
+    goes on **▷ STANDBY**. **GO** plays it; then **GO** again.
     - *You should see:* **2.0.1 Slow Dance**: blue cyc, amber lanterns,
       and none of the Button's red.
 11. Beside the cue list is a fader for **Lanterns**. Drag it to half. The

@@ -2352,14 +2352,16 @@ void LayoutSanity_Test::menuButtonsKeepTheirArrowOffTheText()
     // The app's own, in the main bar (an icon at its left: not centred).
     QToolButton *stopAll = m_app->findChild<QToolButton *>(QStringLiteral("showStopAll"));
     QVERIFY(stopAll != nullptr);
-    QVERIFY(stopAll->property("menuArrowRoom").toBool());
+    // A split button (UX review M4): the arrow is a part of its own.
+    QCOMPARE(stopAll->popupMode(), QToolButton::MenuButtonPopup);
     m_app->resize(kSmallestWindow);
     settle();
     QVERIFY2(stopAll->isVisible() && stopAll->width() >= menuArrowNeeds(stopAll) - kTol,
              qPrintable(QStringLiteral("Stop All is %1 wide, needs %2").arg(stopAll->width()).arg(menuArrowNeeds(stopAll))));
     // Icon only (the word is in the tooltip): the arrow sits on the icon's
     // corner, as on any icon button, so there is no text to clear it.
-    if (stopAll->toolButtonStyle() != Qt::ToolButtonIconOnly)
+    if (stopAll->toolButtonStyle() != Qt::ToolButtonIconOnly
+        && stopAll->popupMode() != QToolButton::MenuButtonPopup)
     {
         const QString bad = clearOfArrow(stopAll, false);
         QVERIFY2(bad.isEmpty(), qPrintable(bad));

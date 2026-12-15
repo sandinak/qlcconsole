@@ -375,10 +375,60 @@ void setChipText(QLabel *chip, const QString &text)
         chip->setText(text);
 }
 
-void setChipStyle(QLabel *chip, const QString &sheet)
+QColor readableLink(QColor link, const QColor &window, const QColor &base);
+
+/* UX review M5: a footer chip's coloured word (amber "Overrides", red "Not
+   ready", grey "No outputs") was a fixed hex -- #a06000 read 2.8:1 on a dark
+   theme. The hue is kept; its lightness moves until it reads 4.5:1 on the
+   app's window (readableLink()), on whichever theme is on now, and again on
+   a theme change (refreshChipColours()). A chip that paints its own
+   background keeps its colours. The sheet as written stays in "chipSheet". */
+QString readableChipSheet(const QString &sheet)
 {
-    if (chip != nullptr && chip->styleSheet() != sheet)
-        chip->setStyleSheet(sheet);
+    if (sheet.contains(QLatin1String("background")) || qApp == nullptr)
+        return sheet;
+    static const QRegularExpression re(QStringLiteral("(?<![-\\w])color:\\s*(#[0-9a-fA-F]{6})"));
+    const QRegularExpressionMatch m = re.match(sheet);
+    if (!m.hasMatch())
+        return sheet;
+    const QColor window = qApp->palette().color(QPalette::Window);
+    // The footer re-sets its chips on every refresh: worked out once a theme.
+    static QHash<QString, QString> cache;
+    const QString key = window.name() + sheet;
+    const auto hit = cache.constFind(key);
+    if (hit != cache.constEnd())
+        return hit.value();
+    const QColor c = readableLink(QColor(m.captured(1)), window, window);
+    QString out = sheet;
+    out.replace(m.capturedStart(1), m.capturedLength(1), c.name());
+    if (cache.size() > 512)
+        cache.clear();
+    cache.insert(key, out);
+    return out;
+}
+
+void setChipStyle(QWidget *chip, const QString &sheet)
+{
+    if (chip == nullptr)
+        return;
+    const QString readable = readableChipSheet(sheet);
+    if (chip->property("chipSheet").toString() != sheet)
+        chip->setProperty("chipSheet", sheet);
+    if (chip->styleSheet() != readable)
+        chip->setStyleSheet(readable);
+}
+
+/** Every chip under @p root read again against the theme now on. */
+void refreshChipColours(QWidget *root)
+{
+    if (root == nullptr)
+        return;
+    for (QWidget *w : root->findChildren<QWidget *>())
+    {
+        const QVariant sheet = w->property("chipSheet");
+        if (sheet.isValid())
+            setChipStyle(w, sheet.toString());
+    }
 }
 }
 
@@ -2511,8 +2561,9 @@ void App::slotDocModified(bool state)
                                     : QStringLiteral("QLabel { color: gray; }");
         if (m_statusDirtyLabel->text() != text)
             m_statusDirtyLabel->setText(text);
-        if (m_statusDirtyLabel->styleSheet() != sheet)
-            m_statusDirtyLabel->setStyleSheet(sheet);
+        // Through setChipStyle, as slotAutosave's writer is: two writers
+        // with different sheets restyled the chip on every autosave.
+        setChipStyle(m_statusDirtyLabel, sheet);
         if (state == true)
         {
             m_statusDirtyLabel->setCursor(Qt::PointingHandCursor);
@@ -3003,19 +3054,22 @@ void App::slotModeDesign()
 
     if (m_doc->masterTimer()->runningFunctions() > 0)
     {
-        int result = QMessageBox::warning(
-                         this,
-                         tr("Switch to Design Mode"),
-                         tr("There are still running functions.\n"
-                            "Really stop them and switch back to "
-                            "Design mode?"),
-                         QMessageBox::Yes,
-                         QMessageBox::No);
-
-        if (result == QMessageBox::No)
+        /* UX review M3: mid-show, this is one click from a dark stage. The
+           safe answer is the default (Return and Esc both keep the show),
+           and the words say what happens, not "running functions". */
+        QMessageBox box(QMessageBox::Warning, tr("Switch to Design"),
+                        tr("The show is running. Going to Design stops every cue and the stage goes dark."),
+                        QMessageBox::NoButton, this);
+        QPushButton *keep = box.addButton(tr("Keep Running"), QMessageBox::RejectRole);
+        QPushButton *stopEdit = box.addButton(tr("Stop the Show and Edit"), QMessageBox::DestructiveRole);
+        stopEdit->setObjectName(QStringLiteral("stopTheShowAndEdit"));
+        keep->setObjectName(QStringLiteral("keepRunning"));
+        box.setDefaultButton(keep);
+        box.setEscapeButton(keep);
+        box.exec();
+        if (box.clickedButton() != stopEdit)
             return;
-        else
-            m_doc->masterTimer()->stopAllFunctions();
+        m_doc->masterTimer()->stopAllFunctions();
     }
 
     m_liveEditVirtualConsoleAction->setChecked(false);
@@ -3346,7 +3400,7 @@ void App::initActions()
     // menu keeps the full name.
     m_controlPanicAction->setIconText(tr("Stop All"));
     m_controlPanicAction->setToolTip(tr("Stop ALL functions (%1) and put every fixture at rest: "
-                                        "fog and haze off, effects stopped. Hold for Fade and stop.")
+                                        "fog and haze off, effects stopped. Its arrow: Fade and Stop.")
             .arg(m_controlPanicAction->shortcut().toString(QKeySequence::NativeText)));
     connect(m_controlPanicAction, SIGNAL(triggered(bool)), this, SLOT(slotControlPanic()));
     // The Run tab's own STOP ALL and Blackout (R1) trigger these.
@@ -10066,6 +10120,8 @@ void App::applyTheme()
     // Qt doesn't always re-evaluate palette(...)-based QSS on a palette
     // change alone — force the chrome stylesheet to re-polish against it.
     this->setStyleSheet(AppUtil::getStyleSheet("MAIN"));
+    // The footer's coloured words, read again against the new window colour.
+    refreshChipColours(this);
 }
 
 namespace
@@ -11222,7 +11278,7 @@ void App::initStatusBar()
     }
     m_statusMastersHeldLabel = new QLabel(this);
     m_statusMastersHeldLabel->setObjectName(QStringLiteral("footerMastersHeld"));
-    m_statusMastersHeldLabel->setStyleSheet(QStringLiteral("QLabel { color: #b9770e; font-weight: bold; }"));
+    setChipStyle(m_statusMastersHeldLabel, QStringLiteral("QLabel { color: #b9770e; font-weight: bold; }"));
     m_statusMastersHeldLabel->hide();
     addFooterChip(sb, m_statusMastersHeldLabel, QStringLiteral("heldmasters"));
     if (m_doc != NULL)
@@ -11425,7 +11481,7 @@ void App::initStatusBar()
     m_statusOverridesChip = new QToolButton(this);
     m_statusOverridesChip->setObjectName("footerOverrides");
     m_statusOverridesChip->setAutoRaise(true);
-    m_statusOverridesChip->setStyleSheet("QToolButton { color: #a06000; font-weight: bold; padding: 0 6px; border: none; }");
+    setChipStyle(m_statusOverridesChip, QStringLiteral("QToolButton { color: #a06000; font-weight: bold; padding: 0 6px; border: none; }"));
     m_statusOverridesChip->hide();
     // A plain click lets go of everything, as it always did; while busking
     // over a cue the chip says "Park or Clear" and the click offers both.
@@ -11475,7 +11531,7 @@ void App::initStatusBar()
     m_statusTestChip = new QToolButton(this);
     m_statusTestChip->setObjectName("footerTestChannels");
     m_statusTestChip->setAutoRaise(true);
-    m_statusTestChip->setStyleSheet("QToolButton { color: #a06000; font-weight: bold; padding: 0 6px; border: none; }");
+    setChipStyle(m_statusTestChip, QStringLiteral("QToolButton { color: #a06000; font-weight: bold; padding: 0 6px; border: none; }"));
     m_statusTestChip->hide();
     connect(m_statusTestChip, &QToolButton::clicked, this, [this]() {
         if (m_doc != nullptr && m_doc->testChannels() != nullptr)

@@ -193,7 +193,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | Return / Esc (the Level… / Colour… strip) | Apply / cancel |
 | Click a cue (Run tab) | Operate: pick it; Design: LOAD it and show it |
 | **Enter** / **Load**, or a cue number + Enter (Run tab) | LOAD the picked (or typed) cue |
-| Click a cue (Cue Runner widget) / double-click (both) | LOAD it / jump to it now |
+| Click a cue (Cue Runner widget) / double-click (both) | LOAD it / jump to it now (in Operate a double-click only LOADs it; GO plays it) |
 
 ## Connections
 
