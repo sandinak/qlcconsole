@@ -71,13 +71,15 @@ page, the reading order) is `tools/site/guide.txt`.
 
 ## The hero montage
 
-The front page's hero is to become a silent 28-second loop (not on the page yet: it waits for recorded clips of the app, cut in between the stills), each picture pulling back to show all of it, captions in a strip beneath
-(`assets/hero-montage-N.mp4`, poster `-N-poster.jpg`) made by
-`python3 tools/site/montage.py` from the app's own pictures, each drifting
-with a caption. It is a stand-in until recorded clips of the app replace
-its scenes. A new cut needs a new N (load.py finds uploads by name), in
-montage.py and home.html. It pauses, with controls, for a visitor who
-asks for reduced motion.
+The front page's hero is a silent loop (`assets/hero-montage-N.mp4`,
+poster `-N-poster.jpg`, about 38 s) made by `tools/site/montage.py`:
+stills of the app, each pulling back to show all of it, take turns with
+clips recorded from the app by `tools/site-reel.sh` (1280x800, silent,
+no captions), with a caption strip beneath. Re-record the clips after a
+UI change, then `QC_REEL=<their folder> python3 tools/site/montage.py`.
+A new cut needs a new N (load.py finds uploads by name), in montage.py
+and home.html. It pauses, with controls, for a visitor who asks for
+reduced motion.
 
 ## Publishing
 

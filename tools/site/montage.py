@@ -6,31 +6,37 @@
 #
 #   python3 tools/site/montage.py            # writes tools/site/assets/hero-montage-N.mp4 and -N-poster.jpg
 #
-# A stand-in until real recordings of the app replace it: swap a scene's
-# picture for a clip's frames and keep the rest. Needs Pillow and ffmpeg.
+# Stills and clips recorded from the app (tools/site-reel.sh) take turns.
+# Needs Pillow and ffmpeg.
 
-import os, subprocess, sys
+import os, shutil, subprocess, sys
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
 # load.py finds an uploaded file by its name, so a new cut needs a new
 # name: bump CUT and change home.html to match.
-CUT = 2
+CUT = 3
 OUT = os.path.join(HERE, "assets", f"hero-montage-{CUT}")
 W, H, FPS = 1280, 800, 30
 HOLD, FADE = 3.4, 0.6          # seconds a scene is alone, seconds of crossfade
 STAGE = (22, 24, 28)
 AMBER = (255, 159, 46)
 
-# (picture, caption, where the close-up starts: (x, y) of the picture, 0..1)
+# Clips recorded from the app by tools/site-reel.sh (1280x800, silent, no
+# captions); QC_REEL names their folder.
+REEL = os.environ.get("QC_REEL", os.path.join(HERE, "reel"))
+
+# Stills: (picture, caption, where the close-up starts: (x, y), 0..1).
+# Clips:  ("clip:NAME", caption, seconds to skip at its start); NAME-1280.mp4 in REEL.
 SCENES = [
     ("docs/course/images/lesson-1-1/rig-chorus.png", "The rig, lit by the show", (0.5, 0.55)),
+    ("clip:rig", "See the whole rig move in 3D", 0.1),
     ("tools/site/news/images/v0.6.0-lighting-studio-rig.png", "Plot it in 3D, aim at the stage", (0.5, 0.45)),
-    ("docs/images/build-tab-layout.png", "Build looks from palettes", (0.35, 0.3)),
-    ("docs/course/images/lesson-1-1/showtree-tab.png", "Write the show as cues", (0.3, 0.3)),
-    ("docs/course/images/lesson-1-5/run-standby.png", "Standby. GO.", (0.5, 0.75)),
-    ("docs/images/focus-mode-controller-map.png", "Focus from the stage with a game controller", (0.5, 0.5)),
+    ("clip:look", "Build a look, watch it on the rig", 0.0),
+    ("clip:tree", "Write the show cue by cue", 0.0),
+    ("clip:go", "Run it: press GO", 0.0),
+    ("clip:focus", "Focus with a game controller", 0.0),
     ("docs/images/board-icon-p1-m.png", "Plug in a board and it sets itself up", (0.5, 0.5)),
 ]
 
@@ -76,11 +82,44 @@ def scene_frame(b, aim, t):
     return frame
 
 
+def clip_frames(name, skip, tmp):
+    """A clip's frames at the montage's rate, fitted whole above the caption
+    strip: a list of JPEG paths."""
+    d = os.path.join(tmp, name)
+    os.makedirs(d, exist_ok=True)
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-ss", str(skip), "-i", os.path.join(REEL, name + "-1280.mp4"),
+                    "-vf", f"fps={FPS},scale={W}:{H - BAR}:force_original_aspect_ratio=decrease,"
+                           f"pad={W}:{H - BAR}:(ow-iw)/2:(oh-ih)/2:color=0x16181c",
+                    "-q:v", "2", os.path.join(d, "%04d.jpg")], check=True)
+    return [os.path.join(d, f) for f in sorted(os.listdir(d))]
+
+
 def main():
-    bases = [base(p) for p, _, _ in SCENES]
-    life = HOLD + 2 * FADE
-    n_hold, n_fade = round(HOLD * FPS), round(FADE * FPS)
-    frames_dir = OUT + "-frames"
+    tmp = OUT + "-work"
+    os.makedirs(tmp, exist_ok=True)
+    scenes = []          # (life in seconds, frame(local, cap) function)
+    for src, cap, how in SCENES:
+        if src.startswith("clip:"):
+            files = clip_frames(src[5:], how, tmp)
+
+            def frame(local, with_cap=True, files=files, cap=cap):
+                f = Image.new("RGB", (W, H), STAGE)
+                f.paste(Image.open(files[min(len(files) - 1, int(local * FPS))]), (0, 0))
+                if with_cap:
+                    caption(f, cap)
+                return f
+            scenes.append((len(files) / FPS, frame))
+        else:
+            b = base(src)
+
+            def frame(local, with_cap=True, b=b, aim=how, cap=cap, life=HOLD + 2 * FADE):
+                f = scene_frame(b, aim, local / life)
+                if with_cap:
+                    caption(f, cap)
+                return f
+            scenes.append((HOLD + 2 * FADE, frame))
+
+    frames_dir = os.path.join(tmp, "out")
     os.makedirs(frames_dir, exist_ok=True)
     k = 0
 
@@ -89,31 +128,21 @@ def main():
         im.save(os.path.join(frames_dir, f"{k:05d}.jpg"), quality=90)
         k += 1
 
-    def at(i, local, cap=True):  # scene i at `local` seconds into its life
-        f = scene_frame(bases[i], SCENES[i][2], local / life)
-        if cap:
-            caption(f, SCENES[i][1])
-        return f
-
-    n = len(SCENES)
-    for i in range(n):
-        for j in range(n_hold):
-            put(at(i, FADE + j / FPS))
-        nxt = (i + 1) % n                      # the last fades into the first: a seamless loop
+    n_fade = round(FADE * FPS)
+    for i, (life, fr) in enumerate(scenes):
+        for j in range(round((life - 2 * FADE) * FPS)):     # alone
+            put(fr(FADE + j / FPS))
+        nlife, nfr = scenes[(i + 1) % len(scenes)]          # the last fades into the first: a seamless loop
         for j in range(n_fade):
             a = (j + 1) / (n_fade + 1)
-            f = Image.blend(at(i, FADE + HOLD + j / FPS, False), at(nxt, j / FPS, False), a)
-            caption(f, SCENES[i if a < 0.5 else nxt][1])   # one caption at a time, swapped mid-fade
+            f = Image.blend(fr(life - FADE + j / FPS, False), nfr(j / FPS, False), a)
+            caption(f, SCENES[i if a < 0.5 else (i + 1) % len(scenes)][1])   # one caption at a time
             put(f)
-    # Loop start: scene 0's first frames were not shown before its hold, so
-    # the fade from the last scene lands exactly where scene 0 begins.
-    at(0, life).save(OUT + "-poster.jpg", quality=85)   # the whole first picture
+    scenes[0][1](scenes[0][0]).save(OUT + "-poster.jpg", quality=85)   # the whole first picture
     src = ["-framerate", str(FPS), "-i", os.path.join(frames_dir, "%05d.jpg")]
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *src, "-c:v", "libx264", "-pix_fmt", "yuv420p",
                     "-crf", "28", "-preset", "slow", "-movflags", "+faststart", "-an", OUT + ".mp4"], check=True)
-    for f in os.listdir(frames_dir):
-        os.remove(os.path.join(frames_dir, f))
-    os.rmdir(frames_dir)
+    shutil.rmtree(tmp)
     for ext in (".mp4", "-poster.jpg"):
         print(OUT + ext, os.path.getsize(OUT + ext) // 1024, "KB")
 
