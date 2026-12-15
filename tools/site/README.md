@@ -12,7 +12,7 @@ step with the README and the docs:
 | Coming from QLC+ 4 | `docs/features/coming-from-qlc4.md` |
 | Support | `SUPPORT.md` |
 | Examples, Which board for which job, Privacy, Course feedback (and any other page) | `tools/site/pages/*.md` (front matter: slug, title, menu_order, parent) |
-| The ratings table on Which board for which job | `{{RATINGS}}` in a page, made at build time from the `"ratings"` in `resources/inputprofiles/layouts/*.json` (as the help's table is), so it can't go stale |
+| The role matrix on Which board for which job | `{{RATINGS}}` in a page: boards against roles (show caller, busking operator, programmer, playback to music, on the stage; `RATING_ROLES` in build.py, each the jobs it leans on with the main one counted twice), the best per role highlighted, and the per-job table with reasons folded under it. Made at build time from the `"ratings"` in `resources/inputprofiles/layouts/*.json` (as the help's table is), so it can't go stale |
 | User guide (`/guide/` and its ~90 pages) | the in-app help, `docs/features/*.md`, cut into pages as `tools/site/guide.txt` says (`tools/site/guide.py`); see *The user guide* below |
 | Gallery | `tools/site/gallery.txt` (groups of pictures; captions are the docs' alt text) |
 | News | `tools/site/news/<tag>.md`, one short post per GitHub release, dated from GitHub |

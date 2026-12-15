@@ -66,6 +66,26 @@ G_ANCHORS, G_FILES = guide.anchor_map(G_PAGES)
 G_DOCS = set(G_FILES) | {"docs/features/README.md"}
 
 STYLE = """<style>
+.qc-roles-wrap{overflow-x:auto;margin:1.2em 0}
+.qc-roles,.qc-jobs table{border-collapse:collapse;width:100%;font-size:.95em}
+.qc-roles caption{caption-side:top;text-align:left;font-size:.9em;color:#4f545c;margin-bottom:.6em}
+.qc-roles th,.qc-roles td,.qc-jobs th,.qc-jobs td{border:1px solid #dcdcd8;padding:.5em .6em;vertical-align:top}
+.qc-roles thead th{text-align:left;font-weight:800;background:#16181c;color:#f1efe9;min-width:7.5em}
+.qc-roles thead th span{display:block;font-weight:400;font-size:.8em;color:#b4b7bd;margin-top:.2em}
+.qc-roles tbody th{text-align:left;position:sticky;left:0;background:#fff;z-index:1;min-width:8em}
+.qc-roles thead th:first-child{position:sticky;left:0;z-index:2}
+@media (max-width:700px){.qc-roles{font-size:.85em}.qc-roles th,.qc-roles td{padding:.4em .45em}.qc-roles thead th{min-width:6.5em}.qc-roles tbody th{min-width:6.5em;max-width:8em}}
+.qc-roles td{text-align:center;font-size:1.15em}
+.qc-roles td.qc-best{background:#ff9f2e;color:#1b1206;box-shadow:inset 0 0 0 2px #1b1206}
+.qc-roles td.qc-s5,.qc-roles td.qc-s4{background:#fff1de}
+.qc-roles td.qc-s3{background:#f4f4f2}
+.qc-roles td.qc-s2,.qc-roles td.qc-s1,.qc-roles td.qc-s0,.qc-roles td.qc-na{color:#5c6169}
+.qc-best-key{background:#ff9f2e;color:#1b1206;padding:0 .35em;border-radius:3px;font-weight:700}
+.qc-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.qc-roles-how{font-size:.9em;color:#4f545c}
+.qc-jobs{margin:1.5em 0}
+.qc-jobs summary{cursor:pointer;font-weight:700}
+.qc-jobs td{font-size:.85em;min-width:11em}
 .qc-tag{font-size:1.25em;font-style:italic;opacity:.85}
 .qc-cta{display:flex;flex-wrap:wrap;gap:.6em;margin:1.2em 0}
 .qc-btn{display:inline-block;padding:.55em 1.1em;border:1px solid currentColor;border-radius:6px;text-decoration:none}
@@ -400,7 +420,22 @@ RATING_JOBS = [("go", "GO / Back"), ("stop", "E-stop"), ("gm", "GM"), ("groups",
                ("cues", "Cue list"), ("timeline", "Timeline"), ("build", "Programming")]
 
 
-def ratings_md():
+# The page is read by role, not by key: each role is the jobs it leans on,
+# the first one (the role's main job) counted twice, so it follows the
+# boards' own ratings. The best pick is the highest exact score; the cell
+# shows it rounded half up. A role with "only" counts just those boards (you can't carry a
+# desk board onto the stage); the rest show a dash with the reason.
+RATING_ROLES = [
+    ("Show caller", "Calls GO from the book in a theatre show", ("go", "stop", "cues"), None, ""),
+    ("Busking operator", "Rides levels live: concerts, bands, dance", ("groups", "gm", "stop"), None, ""),
+    ("Programmer", "Writes the looks and cues before the show", ("build", "groups", "cues"), None, ""),
+    ("Playback to music", "Runs a show laid out on the timeline", ("timeline", "go", "stop"), None, ""),
+    ("On the stage", "Focus calls, rehearsals, a tech working alone", ("go", "stop"),
+     ("DualSense / DS4",), "a desk board, it stays at the desk"),
+]
+
+
+def _board_ratings():
     d = os.path.join(REPO, "resources", "inputprofiles", "layouts")
     boards = []
     for fn in sorted(os.listdir(d)):
@@ -412,21 +447,68 @@ def ratings_md():
     if not boards:
         raise SystemExit("no board ratings in resources/inputprofiles/layouts")
     boards.sort(key=lambda b: b[0])
-    out = ["**The best boards for each job** (rated 4 or 5):", ""]
-    for key, label in RATING_JOBS:
-        groups = []
-        for score in (5, 4):
-            names = [n for _, n, c in boards if c.get(key, [-1])[0] == score]
-            if names:
-                groups.append(", ".join(names) + f" ({score})")
-        out.append(f"- **{label}:** " + ("; ".join(groups) if groups else "no board rates 4 or more"))
-    out += ["", "**Every board, every job**, with the reason for each number:", "",
-            "| Board | " + " | ".join(l for _, l in RATING_JOBS) + " |",
-            "|---|" + "---|" * len(RATING_JOBS)]
+    names = {n for _, n, _ in boards}
+    for role, _, jobs, only, _ in RATING_ROLES:
+        if only and not set(only) <= names:
+            raise SystemExit("RATING_ROLES: no board named " + ", ".join(set(only) - names))
+        for k in jobs:
+            if k not in dict(RATING_JOBS):
+                raise SystemExit("RATING_ROLES: unknown job " + k)
+    return boards
+
+
+def role_score(cells, jobs):
+    vals = [cells.get(k, [0, ""])[0] for k in jobs]
+    return (2 * vals[0] + sum(vals[1:])) / (len(vals) + 1)
+
+
+def ratings_html():
+    E = htmlmod.escape
+    boards = _board_ratings()
+    scores = {}
+    for role, _, jobs, only, _ in RATING_ROLES:
+        for _, name, cells in boards:
+            scores[role, name] = None if only and name not in only else role_score(cells, jobs)
+    best = {}
+    for role, *_ in RATING_ROLES:
+        top = max((v for (r, _), v in scores.items() if r == role and v is not None), default=0)
+        best[role] = top if top >= 3.5 else 99
+    out = ['<div class="qc-roles-wrap"><table class="qc-roles">',
+           '<caption>Each board for each role, 5 = the best way to do it, 0 = it can\'t. '
+           '<span class="qc-best-key">Highlighted</span> = the best pick for that role.</caption>',
+           '<thead><tr><th scope="col">Board</th>']
+    for role, what, *_ in RATING_ROLES:
+        out.append(f'<th scope="col">{E(role)}<span>{E(what)}</span></th>')
+    out.append('</tr></thead><tbody>')
     for _, name, cells in boards:
-        out.append(f"| **{name}** | " + " | ".join(
-            f"**{cells.get(k, [0, ''])[0]}**: {cells.get(k, [0, ''])[1]}" for k, _ in RATING_JOBS) + " |")
-    return "\n".join(out) + "\n"
+        out.append(f'<tr><th scope="row">{E(name)}</th>')
+        for role, _, jobs, only, why in RATING_ROLES:
+            exact = scores[role, name]
+            if exact is None:
+                out.append(f'<td class="qc-na" title="{E(why)}"><span aria-hidden="true">–</span>'
+                           f'<span class="qc-sr">not rated: {E(why)}</span></td>')
+                continue
+            detail = "; ".join(f"{dict(RATING_JOBS)[k]} {cells.get(k, [0])[0]}" for k in jobs)
+            v = int(exact + 0.5)
+            cls = "qc-best" if exact == best[role] else f"qc-s{v}"
+            star = '<span class="qc-sr">best pick, </span>' if cls == "qc-best" else ""
+            out.append(f'<td class="{cls}" title="{E(detail)}">{star}<b>{v}</b>'
+                       + (' <span aria-hidden="true">&#9733;</span>' if star else '') + '</td>')
+        out.append('</tr>')
+    out.append('</tbody></table></div>')
+    out.append('<p class="qc-roles-how">A role\'s number is the average of the jobs it leans on, '
+               'its main job (the first) counted twice; hover a number to see them: '
+               + "; ".join(f"<b>{E(r)}</b>: " + ", ".join(dict(RATING_JOBS)[k] for k in j)
+                           for r, _, j, _, _ in RATING_ROLES) + '.</p>')
+    # The per-job detail, with each reason, folded away under the matrix.
+    out.append('<details class="qc-jobs"><summary>Every board, every job, with the reason for each number</summary>'
+               '<div class="qc-roles-wrap"><table><thead><tr><th scope="col">Board</th>'
+               + "".join(f'<th scope="col">{E(l)}</th>' for _, l in RATING_JOBS) + '</tr></thead><tbody>')
+    for _, name, cells in boards:
+        out.append(f'<tr><th scope="row">{E(name)}</th>' + "".join(
+            f'<td><b>{cells.get(k, [0, ""])[0]}</b> {E(cells.get(k, [0, ""])[1])}</td>' for k, _ in RATING_JOBS) + '</tr>')
+    out.append('</tbody></table></div></details>')
+    return "".join(out)
 
 
 # A picture as a thumbnail: small, captioned with its alt text, and a click
@@ -451,9 +533,9 @@ extra_pages = []
 for fn in sorted(os.listdir(os.path.join(HERE, "pages"))):
     if fn.endswith(".md"):
         meta, body = front_matter(read("tools/site/pages/" + fn))
-        if "{{RATINGS}}" in body:
-            body = body.replace("{{RATINGS}}", ratings_md())
         html = md(body, "tools/site/pages/" + fn)
+        if "{{RATINGS}}" in html:
+            html = re.sub(r"(<p>)?\{\{RATINGS\}\}(</p>)?", lambda _: ratings_html(), html)
         if meta.get("toc") == "yes":
             # A contents list from the page's ## headings, then the ### items
             # under the first section that has them (the boards).
