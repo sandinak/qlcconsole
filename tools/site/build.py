@@ -248,30 +248,18 @@ features_page = (STYLE + "<p>Everything QLC+ 4 does, plus a console-style way to
                  "for the details, or see it all in the <a href=\"/features/gallery/\">gallery</a>.</p>"
                  + rewrite("".join(toc), "README.md") + "".join(details))
 
-# --- Home page
-intro = readme.split("**qlcconsole** is a lighting console", 1)[1]
-intro = "**qlcconsole** is a lighting console" + intro.split("**Contents:**", 1)[0]
-cards = ['<div class="qc-grid">']
-for f in features:
-    if f["img"]:
-        cards.append(f'<div class="qc-card"><a href="/features/#{f["id"]}"><img src="{f["img"][0]}" alt="{f["img"][1]}" /></a>'
-                     f'<div><h3><a href="/features/#{f["id"]}">{f["title"]}</a></h3><p>{inline(f["blurb"])}</p></div></div>')
-cards.append("</div>")
-# The buttons go right under what qlcconsole is (the first two paragraphs),
-# so a visitor on a phone meets Download before the long read.
-lead, _, rest = intro.partition("It is built for:")
-cta = ('<p class="qc-cta"><a class="qc-btn qc-primary" href="/download/">Download qlcconsole</a> '
-       '<a class="qc-btn" href="/getting-started/">Get started</a> '
-       '<a class="qc-btn" href="/course/">The course</a> '
-       '<a class="qc-btn" href="/features/examples/">Try an example show</a> '
-       '<a class="qc-btn" href="/features/gallery/">See it running</a></p>')
-home = (STYLE + '<p class="qc-tag">Design the rig, write the show as cues, focus it in every room, and run it live.</p>'
-        + rewrite('<p><img src="docs/course/images/lesson-1-1/rig-chorus.png" alt="The Rig Overview: a show choir stage '
-                  'lit by the show, with risers, trusses, towers and the cyc" /></p>', "README.md")
-        + md(lead, "README.md") + cta
-        + md("It is built for:" + rest, "README.md")
-        + "<h2>Major features</h2>" + rewrite("".join(cards), "README.md")
-        + '<p><a href="/features/">All features →</a></p>')
+# --- Home page: tools/site/home.html (its own design, DESIGN.md), with the
+# newest release post as a line ({{NEWS}}, filled in once the posts are read).
+home = read("tools/site/home.html")
+home = re.sub(r"\A<!--.*?-->\s*", "", home, flags=re.S).replace("{{COURSE}}", COURSE)
+for rp in re.findall(r"\{\{IMG:([^}]+)\}\}", home):
+    if rp not in images:
+        images.append(rp)
+_fids = {f["id"] for f in features}
+for fid in re.findall(r'href="/features/#([^"]+)"', home):
+    if fid not in _fids:
+        link_errors.append(f"tools/site/home.html: /features/#{fid}: no such feature in README.md")
+
 
 # --- Download page, with the latest release's files from GitHub
 def gh_json(*args):
@@ -766,6 +754,18 @@ missing = sorted(set(releases) - {m for m in (front_matter(read("tools/site/news
                  - {t for t, r in releases.items() if r["isDraft"]})
 if missing:
     print("note: releases with no post in tools/site/news/:", ", ".join(missing))
+
+# The front page's news line: the newest post, its title and first sentence.
+news_line = ""
+if posts:
+    newest = max(posts, key=lambda p: p["date_gmt"])
+    meta, body = front_matter(read("tools/site/news/" + newest["slug"].replace("release-", "").replace("-", ".") + ".md"))
+    lead = inline(first_sentences(body, 1))
+    news_line = (f'<p class="news"><b>New: {htmlmod.escape(newest["title"])}</b> {re.sub(r"<[^>]+>", "", lead)} '
+                 f'<a href="/{newest["slug"]}/">What\'s new</a></p>')
+for p in pages:
+    if p["slug"] == "home":
+        p["content"] = p["content"].replace("{{NEWS}}", news_line)
 
 # The logo: the header's site logo and the browser-tab icon (site icon).
 # Rendered from resources/icons/svg/qlcconsole.svg at 512 px (WordPress

@@ -6,7 +6,8 @@ step with the README and the docs:
 
 | Site page | Comes from |
 |---|---|
-| Home, Features, Download, Getting started, About | `README.md` (Features: the "Major features" section, a contents list at the top) |
+| Home | `tools/site/home.html`, its own design ([DESIGN.md](DESIGN.md)); facts from `README.md`, the news line from the newest post |
+| Features, Download, Getting started, About | `README.md` (Features: the "Major features" section, a contents list at the top) |
 | Coming from QLC+ 4 | `docs/features/coming-from-qlc4.md` |
 | Support | `SUPPORT.md` |
 | Examples, Which board for which job, Privacy, Course feedback (and any other page) | `tools/site/pages/*.md` (front matter: slug, title, menu_order, parent) |
@@ -15,13 +16,14 @@ step with the README and the docs:
 | Gallery | `tools/site/gallery.txt` (groups of pictures; captions are the docs' alt text) |
 | News | `tools/site/news/<tag>.md`, one short post per GitHub release, dated from GitHub |
 
-The top bar keeps eight tabs (Course, a page that sends a visitor to the
-course site, is one); the rest are dropdowns under them (a page's
-`parent` in build.py, or `parent:` in a page's front matter). The course
-feedback form keeps its own address, `/course-feedback/` (the course links
-to it), so it has no parent; the header's style keeps it off the top bar.
+The top bar is ours, not the theme's page list: `NAV` in load.py
+(Features ▾, Guide, Learn ▾, News, Support, About, and a Download
+button), so a new page stays off it until it is added there. A page's
+`parent` (in build.py, or `parent:` in a page's front matter) still sets
+its address. The course feedback form, `/course-feedback/`, is on no menu
+(students reach it from a lesson's link).
 
-The footer (links and the not-affiliated line) and the News page's
+The footer (`FOOTER` in load.py: four columns of links and the not-affiliated line), the front page's template (full width, no title) and the News page's
 template (headed *News*, not the theme's *Blog*) are ours too, rewritten
 on every publish by load.py like the header.
 

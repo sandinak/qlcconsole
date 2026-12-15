@@ -12,6 +12,93 @@
 import json, os, re, shutil, subprocess, sys, tempfile
 from html import escape
 
+# The top bar and the footer are ours (the design is tools/site/DESIGN.md):
+# the menus are written here, not the theme's page list, so the bar keeps
+# its order and a new page stays off it until it is added below.
+NAV = [
+    ("Features", "/features/", [("All features", "/features/"), ("Gallery", "/features/gallery/"),
+                                 ("Control surfaces", "/features/control-surfaces/"),
+                                 ("Which board for which job", "/features/which-board/"),
+                                 ("Example shows", "/features/examples/")]),
+    ("Guide", "/guide/", []),
+    ("Learn", "/getting-started/", [("Getting started", "/getting-started/"),
+                                     ("Coming from QLC+ 4", "/getting-started/coming-from-qlc-4/"),
+                                     ("For teachers", "/getting-started/teachers/"),
+                                     ("The course", "/course/"), ("Web editor", "/edit/")]),
+    ("News", "/about/news/", []),
+    ("Support", "/support/", []),
+    ("About", "/about/", []),
+]
+
+
+def _nav():
+    out = []
+    for label, href, sub in NAV:
+        if sub:
+            items = "".join(f'<li><a href="{h}">{t}</a></li>' for t, h in sub)
+            out.append(f'<li class="qh-sub"><a href="{href}">{label}<span aria-hidden="true"> ▾</span></a><ul>{items}</ul></li>')
+        else:
+            out.append(f'<li><a href="{href}">{label}</a></li>')
+    return "".join(out)
+
+
+HEADER = ("""<style>
+.wp-site-blocks>*{margin-block-start:0}
+.qh{background:#16181c;color:#f1efe9;font-size:16px;line-height:1.4;position:relative;z-index:50}
+.qh *{box-sizing:border-box}
+.qh .in{max-width:1240px;margin:0 auto;padding:12px max(5vw,16px);display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.qh a{color:#f1efe9;text-decoration:none}
+.qh a:focus-visible,.qh button:focus-visible{outline:3px solid #ff9f2e;outline-offset:2px;border-radius:6px}
+.qh .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;margin-right:auto}
+.qh .brand img{width:36px;height:36px;border-radius:8px}
+.qh nav>ul{list-style:none;margin:0;padding:0;display:flex;align-items:center;gap:2px;flex-wrap:wrap}
+.qh li{position:relative;margin:0}
+.qh nav a{display:block;padding:10px 12px;border-radius:8px;font-weight:500}
+.qh nav a:hover{background:#2a2d33}
+.qh .qh-sub>ul{display:none;position:absolute;left:0;top:100%;min-width:230px;list-style:none;margin:0;padding:6px;background:#202328;border:1px solid #33373e;border-radius:10px;box-shadow:0 18px 40px -12px rgba(0,0,0,.6)}
+.qh .qh-sub:hover>ul,.qh .qh-sub:focus-within>ul{display:block}
+.qh .dl{background:#ff9f2e;color:#1b1206!important;font-weight:800!important;margin-left:8px}
+.qh .dl:hover{background:#ffb257!important}
+.qh .menu{display:none;background:none;border:1px solid #3a3e45;color:#f1efe9;border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
+@media(max-width:900px){
+ .qh.js .menu{display:block}
+ .qh nav{width:100%}
+ .qh.js nav{display:none}.qh.js.open nav{display:block}
+ .qh nav>ul{flex-direction:column;align-items:stretch}
+ .qh .qh-sub>ul{display:block;position:static;border:0;box-shadow:none;background:none;padding:0 0 0 14px}
+ .qh .qh-sub>a span{display:none}
+ .qh .dl{margin:8px 0 0;text-align:center}
+}
+</style>
+<header class="qh" id="qh"><div class="in">
+<a class="brand" href="/"><img src="{{LOGO}}" alt="" width="36" height="36">qlcconsole</a>
+<button class="menu" type="button" aria-expanded="false" aria-controls="qh-nav">Menu</button>
+<nav id="qh-nav" aria-label="Main"><ul>""" + _nav() + """<li><a class="dl" href="/download/">Download</a></li></ul></nav>
+</div></header>
+<script>(function(){var h=document.getElementById("qh");h.classList.add("js");var b=h.querySelector(".menu");
+b.addEventListener("click",function(){var o=h.classList.toggle("open");b.setAttribute("aria-expanded",o)});})();</script>""")
+
+FOOTER = """<style>
+.qf{background:#16181c;color:#b4b7bd;font-size:15px;line-height:1.5;margin-top:0}
+.qf *{box-sizing:border-box}
+.qf .in{max-width:1240px;margin:0 auto;padding:clamp(40px,5vw,72px) max(5vw,16px);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px}
+.qf h2{color:#f1efe9;font-size:15px;margin:0 0 10px;font-weight:800}
+.qf ul{list-style:none;margin:0;padding:0}
+.qf li{margin:6px 0}
+.qf a{color:#b4b7bd;text-decoration:none}
+.qf a:hover{color:#f1efe9;text-decoration:underline}
+.qf a:focus-visible{outline:3px solid #ff9f2e;outline-offset:2px}
+.qf .legal{grid-column:1/-1;border-top:1px solid #2e3238;padding-top:20px;margin:0}
+@media(max-width:700px){.qf .in{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+</style>
+<footer class="qf"><div class="in">
+<div><h2>Product</h2><ul><li><a href="/features/">Features</a></li><li><a href="/features/gallery/">Gallery</a></li><li><a href="/features/control-surfaces/">Control surfaces</a></li><li><a href="/download/">Download</a></li></ul></div>
+<div><h2>Learn</h2><ul><li><a href="/getting-started/">Getting started</a></li><li><a href="/guide/">User guide</a></li><li><a href="/features/examples/">Example shows</a></li><li><a href="/getting-started/coming-from-qlc-4/">Coming from QLC+ 4</a></li></ul></div>
+<div><h2>Teach</h2><ul><li><a href="/getting-started/teachers/">For teachers</a></li><li><a href="/course/">The course</a></li><li><a href="/edit/">Web editor</a></li><li><a href="/about/privacy-policy/">Privacy</a></li></ul></div>
+<div><h2>Project</h2><ul><li><a href="/about/news/">News</a></li><li><a href="/support/">Support</a></li><li><a href="/about/">About</a></li><li><a href="https://github.com/sandinak/qlcconsole">GitHub</a></li></ul></div>
+<p class="legal">qlcconsole is a fork of <a href="https://www.qlcplus.org/">QLC+</a>, maintained by one person, and is not affiliated with the QLC+ project. Free software under the Apache 2.0 licence.</p>
+</div></footer>"""
+
 D = sys.argv[1]
 SITE = os.environ.get("WP_PATH", "/var/www/sites/qlcconsole.org")
 WEBUSER = os.environ.get("WP_USER", "apache")
@@ -34,7 +121,7 @@ try:
     site = json.load(open(os.path.join(D, "site.json")))
 
     wp("option", "update", "timezone_string", "America/New_York")
-    wp("option", "update", "blogdescription", "A lighting console for show choir, school theatre and touring shows")
+    wp("option", "update", "blogdescription", "A free lighting console that takes any show from an empty room to GO")
     wp("rewrite", "structure", "/%postname%/", "--hard")
 
     for name, ptype in (("hello-world", "post"), ("sample-page", "page")):
@@ -153,45 +240,12 @@ try:
         logo = att[site["logo"]]["id"]
         wp("option", "update", "site_logo", str(logo))
         wp("option", "update", "site_icon", str(logo))
-        header = (
-            # The course's feedback form is a page of its own (students reach
-            # it from a lesson's link), not a tab of the top bar.
-            # The guide's hundred pages stay under its tab, not in a dropdown.
-            '<!-- wp:html -->\n<style>.wp-block-navigation li:has(> a[href$="/course-feedback/"]){display:none}'
-            '.wp-block-navigation li:has(> a[href$="/guide/"]) > ul,'
-            '.wp-block-navigation li:has(> a[href$="/guide/"]) > .wp-block-navigation__submenu-icon{display:none}'
-            '.wp-block-navigation li.has-child:has(> a[href$="/guide/"]) > a{padding-right:0}</style>\n<!-- /wp:html -->\n'
-            '<!-- wp:group {"align":"full","layout":{"type":"default"}} -->\n'
-            '<div class="wp-block-group alignfull">'
-            '<!-- wp:group {"layout":{"type":"constrained"}} -->\n<div class="wp-block-group">'
-            '<!-- wp:group {"align":"wide","style":{"spacing":{"padding":{"top":"var:preset|spacing|30","bottom":"var:preset|spacing|30"}}},"layout":{"type":"flex","flexWrap":"nowrap","justifyContent":"space-between"}} -->\n'
-            '<div class="wp-block-group alignwide" style="padding-top:var(--wp--preset--spacing--30);padding-bottom:var(--wp--preset--spacing--30)">'
-            '<!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"flex","flexWrap":"nowrap","verticalAlignment":"center"}} -->\n<div class="wp-block-group">'
-            '<!-- wp:site-logo {"width":40,"shouldSyncIcon":true} /-->\n'
-            '<!-- wp:site-title {"level":0} /-->'
-            '</div>\n<!-- /wp:group -->\n'
-            '<!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|10"}},"layout":{"type":"flex","flexWrap":"nowrap","justifyContent":"right"}} -->\n<div class="wp-block-group">'
-            '<!-- wp:navigation {"overlayBackgroundColor":"base","overlayTextColor":"contrast","layout":{"type":"flex","justifyContent":"right","flexWrap":"wrap"}} /-->'
-            '</div>\n<!-- /wp:group -->'
-            '</div>\n<!-- /wp:group -->'
-            '</div>\n<!-- /wp:group -->'
-            '</div>\n<!-- /wp:group -->')
+        header = "<!-- wp:html -->\n" + HEADER.replace("{{LOGO}}", escape(att[site["logo"]]["url"])) + "\n<!-- /wp:html -->"
         print("logo", logo, "header part", put_template("wp_template_part", "header", "Header", header, "header"))
 
     # --- the footer: ours, not the theme's (whose footer is placeholder
     # links: Blog, FAQs, Shop... all to "#").
-    footer = (
-        '<!-- wp:group {"style":{"spacing":{"padding":{"top":"var:preset|spacing|50","bottom":"var:preset|spacing|50"}}},"layout":{"type":"constrained"}} -->\n'
-        '<div class="wp-block-group" style="padding-top:var(--wp--preset--spacing--50);padding-bottom:var(--wp--preset--spacing--50)">'
-        '<!-- wp:paragraph {"fontSize":"small"} -->\n<p class="has-small-font-size">'
-        '<a href="/download/">Download</a> &middot; <a href="/getting-started/">Getting started</a> &middot; '
-        '<a href="/getting-started/teachers/">For teachers</a> &middot; <a href="/support/">Support</a> &middot; '
-        '<a href="/about/privacy-policy/">Privacy</a> &middot; <a href="https://github.com/sandinak/qlcconsole">GitHub</a></p>\n'
-        '<!-- /wp:paragraph -->\n'
-        '<!-- wp:paragraph {"fontSize":"small"} -->\n<p class="has-small-font-size">qlcconsole is a fork of '
-        '<a href="https://www.qlcplus.org/">QLC+</a>, maintained by one person, and is not affiliated with the QLC+ '
-        'project. Apache 2.0 licence.</p>\n<!-- /wp:paragraph -->'
-        '</div>\n<!-- /wp:group -->')
+    footer = "<!-- wp:html -->\n" + FOOTER + "\n<!-- /wp:html -->"
     print("footer part", put_template("wp_template_part", "footer", "Footer", footer, "footer"))
 
     # --- the News page (the posts page): the theme's template heads it
@@ -206,6 +260,14 @@ try:
         '</main>\n<!-- /wp:group -->\n'
         '<!-- wp:template-part {"slug":"footer"} /-->')
     print("news template", put_template("wp_template", "home", "Blog Home", home_tpl))
+
+    # --- the front page: full-width bands (home.html), no page title.
+    front_tpl = ('<!-- wp:template-part {"slug":"header"} /-->\n'
+                 '<!-- wp:group {"tagName":"main","align":"full","layout":{"type":"default"}} -->\n'
+                 '<main class="wp-block-group alignfull"><!-- wp:post-content {"align":"full","layout":{"type":"default"}} /--></main>\n'
+                 '<!-- /wp:group -->\n'
+                 '<!-- wp:template-part {"slug":"footer"} /-->')
+    print("front page template", put_template("wp_template", "front-page", "Front Page", front_tpl))
 
     wp("option", "update", "show_on_front", "page")
     wp("option", "update", "page_on_front", page_ids["home"])
