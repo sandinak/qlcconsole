@@ -444,10 +444,11 @@ void MainBar_Test::theShowControlsWorkInBothPlacements()
         QCOMPARE(m_app->doc()->mode(), Doc::Design);
         QCOMPARE(modeBtn->text(), QStringLiteral("Design"));
 
-        // Stop all: greyed with nothing running, like the action; hold for
-        // the fade menu.
+        // Stop all: greyed with nothing running, like the action; its arrow
+        // opens the fade menu, and a long press on its face still stops
+        // (UX review M4: DelayedPopup opened the menu instead).
         QCOMPARE(sc->stopAllButton()->isEnabled(), m_app->m_controlPanicAction->isEnabled());
-        QCOMPARE(sc->stopAllButton()->popupMode(), QToolButton::DelayedPopup);
+        QCOMPARE(sc->stopAllButton()->popupMode(), QToolButton::MenuButtonPopup);
         QVERIFY(sc->stopAllButton()->defaultAction()->menu() != nullptr);
     }
 }
