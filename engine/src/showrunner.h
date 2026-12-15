@@ -178,9 +178,19 @@ private:
      *  lockstep state. */
     void releaseChild(Function *f);
 
-    /** True if @p track currently produces no output: muted, or (when any track
-     *  is soloed) neither soloed nor solo-safe. @p anySolo is precomputed once. */
+    /** True if @p track currently produces no output: muted, disabled, or
+     *  (when any track is soloed) neither soloed nor solo-safe. @p anySolo is
+     *  precomputed once. */
     bool trackSilent(Track *track, bool anySolo) const;
+
+    /** A video plays on through mute and solo with its sound cut (the
+     *  picture keeps time for cue timing / training); only a disabled track
+     *  stops it. Everything else stops when its track is silent. */
+    static bool ridesSilence(const Function *f);
+
+    /** Whether @p f, on @p track, plays given last frame's silent/disabled
+     *  sets (the Phase-1 start gate). */
+    bool playsOnTrack(const Function *f, const Track *track) const;
 
     /** The track owning the ShowFunction that references @p f, or NULL. */
     Track *trackForFunction(Function *f) const;
@@ -213,6 +223,8 @@ private:
     QHash<Function *, quint32> m_childStartMs;
     /** Track ids that were effectively silent last frame (live mute/solo diff). */
     QSet<quint32> m_lastSilent;
+    /** Track ids that were disabled last frame. */
+    QSet<quint32> m_lastDisabled;
 
 private:
     FunctionParent functionParent() const;

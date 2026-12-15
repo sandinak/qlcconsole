@@ -1306,6 +1306,72 @@ void TimelineViewer_Test::eachModesRouting()
     settle();
 }
 
+void TimelineViewer_Test::videoMuteCutsSoundAndDisableClearsTheViewer()
+{
+    QVERIFY(makeShowWithClip(QStringLiteral("Picture"), 0) != nullptr);
+    Track *track = m_show->tracks().first();
+    track->setPlayMode(Track::PlayBuild);
+    TrackItem *ti = trackItemOf(track);
+    QVERIFY(ti != nullptr);
+
+    // The right-click menu has Disable, off.
+    {
+        QMenu menu;
+        ti->buildContextMenu(&menu);
+        QAction *off = menu.findChild<QAction *>(QStringLiteral("trackDisabled"));
+        QVERIFY(off != nullptr);
+        QVERIFY(off->isCheckable() && !off->isChecked());
+    }
+
+    moveTo(0);
+    QVERIFY(activateMain());
+    sm()->slotStartPlayback();
+    QVERIFY(waitUntil([&]() { return m_video->isRunning(); }, 6000));
+    VideoWidget *out = VideoProvider::instance()->widget(m_video->id());
+    QVERIFY(out != nullptr);
+    QVERIFY(waitUntil([&]() { return out->isPlaying(); }, 4000) || !m_canDecode);
+    QVERIFY(!out->soundMuted());
+
+    // Mute: it plays on, its sound cut; the viewer still follows it.
+    ti->toggleMute();
+    QVERIFY(track->isMute());
+    QVERIFY(waitUntil([&]() { return out->soundMuted(); }, 2000));
+    pump(300);
+    QVERIFY2(m_video->isRunning(), "mute stopped the video");
+    if (m_canDecode)
+    {
+        QVERIFY(out->isPlaying());
+        QVERIFY2(viewer()->following() != nullptr, "the viewer stood still on a muted video");
+    }
+    // Unmute: heard again, never stopped.
+    ti->toggleMute();
+    QVERIFY(waitUntil([&]() { return !out->soundMuted(); }, 2000));
+    QVERIFY(m_video->isRunning());
+
+    // Disable (the menu's): it stops and the viewer lets go of it.
+    {
+        QMenu menu;
+        ti->buildContextMenu(&menu);
+        QAction *off = menu.findChild<QAction *>(QStringLiteral("trackDisabled"));
+        QVERIFY(off != nullptr);
+        off->trigger();
+    }
+    QVERIFY(track->isDisabled());
+    QVERIFY(m_app->doc()->isModified());
+    QVERIFY2(waitUntil([&]() { return !m_video->isRunning(); }, 3000), "a disabled track's video plays on");
+    QVERIFY(waitUntil([&]() { return viewer()->following() == nullptr; }, 2000));
+    QCOMPARE(viewer()->message(), tr("No video under the playhead"));
+    QVERIFY(!out->isPlaying());
+
+    // Enabled again: it comes back where the show is.
+    track->setDisabled(false);
+    QVERIFY(waitUntil([&]() { return m_video->isRunning(); }, 3000));
+    sm()->slotStopPlayback();
+    waitUntil([&]() { return !m_video->isRunning(); }, 4000);
+    QVERIFY(!m_video->isSoundMuted());
+    settle();
+}
+
 void TimelineViewer_Test::theModePickerOnTheTrack()
 {
     const int itemsBefore = menuItems(m_app);
