@@ -4852,6 +4852,40 @@ void SurfaceSim_Test::theXTouchsShowTreeModeRidesTheSelectedCuesLayers()
     QCOMPARE(dimLevel(m_doc), 255);
 }
 
+/* Bench NX2 (evoms, 0.7.0 6627): a ride on Spots went back to the cue's
+   level with no word anywhere -- LayerRides::dropped had no listener. A
+   ride let go of (another cue previewed) is said in the footer and in the
+   Board Log, with why. */
+void SurfaceSim_Test::aRideLetGoOfIsSaidOnTheBoardAndInTheFooter()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    QSignalSpy said(bt, &BoardTransport::said);
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && list->cues.size() == 2);
+    const quint32 c1 = list->cues.at(0).id, c2 = list->cues.at(1).id;
+    st->pickCue(c1);
+    QVERIFY(xtKey(xt, kXtAudio));
+    QCOMPARE(bt->mode(u), BoardTransport::ShowTree);
+    // Picked up at the top, ridden down: a ride that moved.
+    QVERIFY(xt.set(QStringLiteral("#513"), 127));
+    QVERIFY(xt.set(QStringLiteral("#513"), 32));
+    QVERIFY(rides->hasRides());
+    said.clear();
+    // Another cue previewed: the ride drops, and the operator is told.
+    st->pickCue(c2);
+    rides->checkCue();
+    QCoreApplication::processEvents();
+    QVERIFY(!rides->hasRides());
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("ride let go")), qPrintable(lastSaid(said)));
+    const QString log = m_doc->surfaceSetup()->boardLog()->text(u);
+    QVERIFY2(log.contains(QStringLiteral("Ride let go (")), qPrintable(log.right(800)));
+}
+
 void SurfaceSim_Test::theXTouchsShowTreeModeEditsInDesignOnly()
 {
     const quint32 u = plugXTouch(m_doc, m_stub);

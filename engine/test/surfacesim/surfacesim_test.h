@@ -242,6 +242,7 @@ private slots:
      *  switch drops a ride. In Operate the edits are refused, said. */
     void theXTouchsShowTreeModeRidesTheSelectedCuesLayers();
     void theXTouchsShowTreeModeEditsInDesignOnly();
+    void aRideLetGoOfIsSaidOnTheBoardAndInTheFooter();
     /** A.INST: Build mode, the Workbench's layers on the strips: a cue's
      *  layer rides, a scene's fader has no job ("--"), SEL selects the
      *  row, UNDO is Build's, SHIFT + F1 / F2 add a scene / an EFX (F1 / F2
