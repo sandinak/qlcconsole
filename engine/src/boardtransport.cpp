@@ -997,6 +997,8 @@ bool BoardTransport::pressModeKey(quint32 universe, const SurfaceLayout &l, quin
                          : want == Build ? tr("Build") : tr("Cues");
     if (mode(universe) == want)
     {
+        // Pressed again: what the footer says goes in the Board Log too (bench NX7).
+        note(universe, tr("%1 again: %2").arg(key, chipText(universe)));
         emit said(chipText(universe));
         refresh(universe);
         return true;

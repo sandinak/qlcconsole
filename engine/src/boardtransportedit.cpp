@@ -297,9 +297,12 @@ void BoardTransport::pressLayerStrip(quint32 universe, const SurfaceLayout &l, q
     {
         if (!buildLayerOn(universe, strip, nullptr))
         {
-            emit said(m_build.title && !m_build.title().isEmpty()
-                          ? tr("%1: strip %2 has no layer.").arg(l.shortName()).arg(strip + 1)
-                          : tr("%1: load something in the Workbench: its layers are the strips.").arg(l.shortName()));
+            const QString line = m_build.title && !m_build.title().isEmpty()
+                ? tr("%1: strip %2 has no layer.").arg(l.shortName()).arg(strip + 1)
+                : tr("%1: load something in the Workbench: its layers are the strips.").arg(l.shortName());
+            // The Board Log has what the footer was told (bench NX7: a SEL left no line).
+            note(universe, tr("%1: no layer; footer: %2").arg(key.arg(strip + 1), line));
+            emit said(line);
             return;
         }
         const QString name = stripName(universe, strip);
@@ -571,15 +574,19 @@ bool BoardTransport::pressBuildKey(quint32 universe, const SurfaceLayout &l, qui
     if (designOnly(universe, l, what))
         return true;
     QString why;
-    if (!m_build.addNew)
-        emit said(tr("%1: %2: the Workbench isn't open.").arg(l.shortName(), what));
-    else if (m_build.addNew(efx, &why))
+    if (m_build.addNew && m_build.addNew(efx, &why))
     {
         note(universe, tr("%1: a new layer in the Workbench").arg(what));
         emit said(tr("%1: %2: a new layer in the Workbench.").arg(l.shortName(), what));
     }
     else
+    {
+        if (!m_build.addNew)
+            why = tr("the Workbench isn't open");
+        // Said in the Board Log too (bench NX8: SHIFT + F1 left no line).
+        note(universe, tr("%1 refused: %2").arg(what, why.isEmpty() ? tr("nothing added") : why));
         emit said(tr("%1: %2: %3").arg(l.shortName(), what, why.isEmpty() ? tr("nothing added") : why));
+    }
     refresh(universe);
     return true;
 }
