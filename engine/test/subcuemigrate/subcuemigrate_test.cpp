@@ -223,7 +223,7 @@ void SubCueMigrate_Test::theOlderFixtureOpensAndPlaysAsBefore()
     // Opening wrote nothing: the file stays as it was until saved.
     QFile f(copy);
     QVERIFY(f.open(QIODevice::ReadOnly));
-    QVERIFY(!f.readAll().contains("Start=\""));    // the file as it was: nothing written
+    QVERIFY(!f.readAll().contains(" Start=\""));   // the file as it was: nothing written (not AutoStart=)
 }
 
 void SubCueMigrate_Test::theBenchShowPlaysTheSameAtEachGo()

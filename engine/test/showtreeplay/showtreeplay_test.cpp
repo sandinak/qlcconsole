@@ -653,8 +653,8 @@ void ShowTreePlay_Test::subCuesBakeToAHeldChaser()
     Chaser *song2 = qobject_cast<Chaser *>(m_doc->function(st->cueList(ids[0])->chaser));
     Chaser *subs2 = qobject_cast<Chaser *>(m_doc->function(st->cueList(st->subCueList(ids[2]))->chaser));
     QVERIFY(song2 != nullptr && subs2 != nullptr);
-    QCOMPARE(subs2->steps().at(0).note, QString("On the downbeat"));
-    QVERIFY(subs2->steps().at(1).note.isEmpty());
+    QCOMPARE(subs2->steps().at(1).note, QString("On the downbeat"));      // step 0: cue 2's own look
+    QVERIFY(subs2->steps().at(2).note.isEmpty());
     QCOMPARE(song2->steps().at(0).note, QString("House to half"));
 }
 
@@ -821,10 +821,12 @@ void ShowTreePlay_Test::subCuesStopOrLoopAtTheEnd()
     ShowTreeCommand::Result r = cmd.run("subend loop", ctx);
     QVERIFY2(r.ok, qPrintable(r.message));
     QVERIFY(st->subCueLoop(ids[2]));
+    ctx.list = st->subCueList(ids[2]);         // a sub-cue selected: its cue's
     ctx.cue = ids[5];
     r = cmd.run("subend stop", ctx);
     QVERIFY2(r.ok, qPrintable(r.message));
     QVERIFY(!st->subCueLoop(ids[2]));
+    ctx.list = ids[0];
     ctx.cue = ids[1];                           // no sub-cues
     r = cmd.run("subend loop", ctx);
     QVERIFY(!r.ok);
@@ -1327,7 +1329,9 @@ void ShowTreePlay_Test::subCuesBecomeInlineCuesAndBack()
     QCOMPARE(list->cues.at(3).mode, CueMode::CueOnly);
     QCOMPARE(list->cues.at(3).includes, QList<quint32>({ ids[4] }));
     QCOMPARE(stagesOf(st), stages);
-    QCOMPARE(walk(ids[0], "ggggg"), before);
+    // GO 1, 2, 2.1 (2.2 follows 0.2 s later by itself), 3.
+    const QList<QHash<quint32, uchar>> want { before[0], before[1], before[2], before[4] };
+    QCOMPARE(walk(ids[0], "gggg"), want);
 
     // And back: the same show.
     QVERIFY2(st->makeSubCues({ ids[4], ids[5] }, ids[2], &msg), qPrintable(msg));
@@ -1648,7 +1652,14 @@ void ShowTreePlay_Test::showControlStepsThroughSubCues()
     QCOMPARE(sc->handleOsc(osc("/subback")), 1);
     settle();
     QCOMPARE(outer->currentSubCueIndex(), 0);
+    // From 2.1, Sub Back is the cue's own look (0.7); from there, nothing.
+    QVERIFY(sc->execute({ ShowControl::SubBack, QString(), QString() }));
+    settle();
+    QVERIFY(outer->isOnCueOwnLook());
     QVERIFY(!sc->execute({ ShowControl::SubBack, QString(), QString() }));    // the start
+    QVERIFY(sc->execute({ ShowControl::SubGo, QString(), QString() }));
+    settle();
+    QCOMPARE(outer->currentSubCueIndex(), 0);
     QVERIFY(sc->execute({ ShowControl::SubGo, QString(), QString() }));
     settle();
     QCOMPARE(outer->currentSubCueIndex(), 1);
