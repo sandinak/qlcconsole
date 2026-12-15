@@ -1,0 +1,394 @@
+/*
+  Q Light Controller Plus - qlcconsole
+  xtouchbuild_test.cpp
+
+  Copyright (C) Branson Matheson
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+/* Bench NX7-NX9 (evoms, build 6627, the X-Touch on USB): A.INST said
+   "Mode: Build" and lit BU, then the scribble strips were sent blank and
+   SEL, SHIFT + F1 and the faders did nothing, silently. The engine's own
+   test (surfacesim) hands Build mode a fake Workbench; this one is the
+   whole app: the Build tab's Workbench, the Show Tree's Open in Workbench,
+   and the board's MIDI in and its SysEx out. */
+
+#include <QApplication>
+#include <QDialog>
+#include <QMessageBox>
+#include <QStatusBar>
+#include <QTabWidget>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <QtTest>
+
+#include "../../../engine/test/common/stdprelude.h"
+#define private public
+#define protected public
+#include "app.h"
+#include "programmingmanager.h"
+#include "workbench.h"
+#undef protected
+#undef private
+#include "simmididevice.h"
+#include "showtreecontroller.h"
+#include "showtreeview.h"
+#include "workbenchstack.h"
+#include "treecuestack.h"
+#include "boardtransport.h"
+#include "ioplugincache.h"
+#include "layerrides.h"
+#include "controlmap.h"
+#include "collection.h"
+#include "qlcfixturedef.h"
+#include "qlcfixturemode.h"
+#include "qlcfixturehead.h"
+#include "qlcchannel.h"
+#include "qlcpalette.h"
+#include "fixture.h"
+#include "scene.h"
+#include "doc.h"
+
+#include "xtouchbuild_test.h"
+
+namespace
+{
+const QString kXTouch = QStringLiteral("X-Touch INT");
+const QString kProfile = QStringLiteral("Behringer X-Touch");
+const quint32 kUniverse = 3;
+// The X-Touch's Mackie Control notes.
+const int kAudioTracks = 64, kAudioInst = 65, kShift = 70, kF1 = 54, kUndo = 81, kCancel = 82;
+const int kSel1 = 24;
+// Fader 1 and 2 (pitch bend on MIDI channels 1 and 2), as QLC+ channels.
+const QString kFader1 = QStringLiteral("#513"), kFader2 = QStringLiteral("#4609");
+
+void settle(int ms = 0)
+{
+    for (int i = 0; i < 3; ++i)
+    {
+        QCoreApplication::sendPostedEvents();
+        QCoreApplication::processEvents();
+    }
+    if (ms > 0)
+        QTest::qWait(ms);
+}
+
+void closeDialogs()
+{
+    QWidget *w = QApplication::activeModalWidget();
+    if (w == nullptr)
+        return;
+    QString text = w->windowTitle();
+    if (QMessageBox *mb = qobject_cast<QMessageBox *>(w))
+        text += QStringLiteral(": ") + mb->text();
+    qWarning().noquote() << "[XTouchBuild] closed" << w->metaObject()->className() << text;
+    if (QDialog *d = qobject_cast<QDialog *>(w))
+        d->reject();
+    else
+        w->close();
+}
+}
+
+void XTouchBuild_Test::initTestCase()
+{
+    // No real plugin (and so no real board of this machine): the stub only.
+    m_pluginDir = new QTemporaryDir();
+    QVERIFY(m_pluginDir->isValid());
+    qputenv("QLC_IOPLUGIN_DIR", m_pluginDir->path().toLocal8Bit());
+    QTimer *closer = new QTimer(this);
+    connect(closer, &QTimer::timeout, this, &closeDialogs);
+    closer->start(50);
+    m_app = new App();
+    m_app->init();
+    m_app->showNormal();
+    m_app->resize(1440, 900);
+    QDir stubDir(QStringLiteral("../../../engine/test/iopluginstub"));
+    stubDir.setFilter(QDir::Files);
+    stubDir.setNameFilters(QStringList() << QString("*%1").arg(KExtPlugin));
+    IOPluginCache *cache = m_app->doc()->ioPluginCache();
+    if (cache->plugin(QStringLiteral("I/O Plugin Stub")) == nullptr)
+        cache->load(stubDir);
+    m_stub = static_cast<IOPluginStub *>(cache->plugin(QStringLiteral("I/O Plugin Stub")));
+    QVERIFY2(m_stub != nullptr, "the I/O plugin stub did not load");
+    m_stub->m_acceptShowControl = true;     // the board takes its SysEx (the strips)
+
+    // The X-Touch on USB, its profile, its input and feedback patched on universe 4 (CoupDeGras).
+    m_xt = new SimMidiDevice(m_app->doc(), m_stub, kXTouch, kUniverse, kProfile,
+                             QStringLiteral(QLC_TEST_RESOURCE_ROOT) + QStringLiteral("inputprofiles/Behringer-X-Touch.qxi"));
+    QVERIFY2(m_xt->profile() != nullptr, "the X-Touch profile did not load");
+    QVERIFY2(m_xt->plug(), qPrintable(m_xt->lastError()));
+    QVERIFY(m_app->doc()->controlMap()->transport()->isBoard(kUniverse));
+    makeShow();
+    QCOMPARE(m_app->doc()->mode(), Doc::Design);
+    settle(50);
+}
+
+void XTouchBuild_Test::cleanupTestCase()
+{
+    settle();
+    if (m_app != nullptr)
+    {
+        m_app->doc()->setMode(Doc::Design);
+        settle(50);
+        m_app->doc()->resetModified();
+    }
+    delete m_xt;
+    m_xt = nullptr;
+    if (m_stub != nullptr)
+    {
+        m_stub->m_lineNames.clear();
+        m_stub->m_linesAreHardware = false;
+    }
+    delete m_app;
+    m_app = nullptr;
+    delete m_pluginDir;
+    m_pluginDir = nullptr;
+}
+
+void XTouchBuild_Test::init()
+{
+    // Each step starts in Cues, as the board does after a show is opened.
+    BoardTransport *bt = m_app->doc()->controlMap()->transport();
+    bt->setMode(kUniverse, BoardTransport::Cues);
+    settle();
+}
+
+/* Two dimmers; two scenes and a collection of them (NX7); a Show Tree cue
+   with two layers, Front and Back, at full (NX9). */
+void XTouchBuild_Test::makeShow()
+{
+    Doc *doc = m_app->doc();
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer("Test");
+    def->setModel("XT Dimmer");
+    def->setType(QLCFixtureDef::Dimmer);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName("1ch");
+    QLCChannel *ch = new QLCChannel();
+    ch->setName("Dimmer");
+    ch->setGroup(QLCChannel::Intensity);
+    ch->setControlByte(QLCChannel::MSB);
+    def->addChannel(ch);
+    mode->insertChannel(ch, 0);
+    QLCFixtureHead head;
+    head.addChannel(0);
+    mode->insertHead(-1, head);
+    def->addMode(mode);
+    QList<quint32> dimmers;
+    for (int i = 0; i < 2; ++i)
+    {
+        Fixture *fxi = new Fixture(doc);
+        fxi->setName(QString("Dimmer %1").arg(i + 1));
+        fxi->setFixtureDefinition(def, mode);
+        fxi->setUniverse(0);
+        fxi->setAddress(quint32(i));
+        doc->addFixture(fxi);
+        dimmers << fxi->id();
+    }
+
+    Collection *c = new Collection(doc);
+    c->setName(QStringLiteral("Both"));
+    for (int i = 0; i < 2; ++i)
+    {
+        Scene *s = new Scene(doc);
+        s->setName(i == 0 ? QStringLiteral("Red") : QStringLiteral("Blue"));
+        s->setValue(dimmers.at(i), 0, 255);
+        QVERIFY(doc->addFunction(s));
+        QVERIFY(c->addFunction(s->id()));
+    }
+    QVERIFY(doc->addFunction(c));
+    m_collection = c->id();
+
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer);
+    full->setName("Full");
+    full->setValue(255);
+    doc->addPalette(full);
+    ShowTreeController *st = doc->showTree();
+    const quint32 prod = st->addProduction("Coup");
+    const quint32 list = st->addCueList(prod, "Act One", ShowTree::ListMode::NonTracking);
+    m_cue = st->addCue(list, -1, QStringLiteral("SHOUT"));
+    ShowTree::Target front, back;
+    front.fixtures = { dimmers.first() };
+    back.fixtures = { dimmers.last() };
+    m_front = st->addLayer(m_cue, front, "Front");
+    QVERIFY(st->setLayerLook(m_cue, m_front, st->lookForPalette(full->id())));
+    QVERIFY(st->setLayerLook(m_cue, st->addLayer(m_cue, back, "Back"), st->lookForPalette(full->id())));
+    QVERIFY(st->setCurrentProduction(prod) || st->currentProduction() == prod);
+    settle(50);
+}
+
+bool XTouchBuild_Test::key(int note)
+{
+    return m_xt->noteOn(1, note, 127) && m_xt->noteOn(1, note, 0);
+}
+
+/* What the scribble strips say now: the last Mackie Control strip SysEx
+   sent for line @p line (0 the upper, 1 the lower), strip by strip. */
+QStringList XTouchBuild_Test::stripLine(int line) const
+{
+    const QByteArray head = QByteArray::fromHex("F00000661412");
+    for (int i = int(m_stub->m_showControlSent.size()) - 1; i >= 0; --i)
+    {
+        const QByteArray m = m_stub->m_showControlSent.at(i).second;
+        if (!m.startsWith(head) || m.size() < 7 + 56 || uchar(m.at(6)) != (line == 0 ? 0x00 : 0x38))
+            continue;
+        QStringList out;
+        for (int s = 0; s < 8; ++s)
+            out << QString::fromLatin1(m.mid(7 + s * 7, 7)).trimmed();
+        return out;
+    }
+    return QStringList();
+}
+
+QString XTouchBuild_Test::footer() const
+{
+    return m_app->statusBar()->currentMessage();
+}
+
+void XTouchBuild_Test::theStripsAreTheCollectionsScenes()
+{
+    ProgrammingManager *pm = ProgrammingManager::instance();
+    QVERIFY(pm != nullptr);
+    m_app->m_tab->setCurrentWidget(pm);
+    Workbench *bench = pm->workbench();
+    bench->load(m_collection);
+    settle(50);
+    QCOMPARE(bench->stack()->layers().size(), 2);
+    BoardTransport *bt = m_app->doc()->controlMap()->transport();
+
+    // A.INST: Build mode, its key blinking (velocity 1), BU on the display.
+    QVERIFY(key(kAudioInst));
+    settle(50);
+    QCOMPARE(bt->mode(kUniverse), BoardTransport::Build);
+    QCOMPARE(m_xt->lamp(quint32(128 + kAudioInst)), 1);
+    QCOMPARE(m_xt->lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('B'))));
+    QCOMPARE(m_xt->lamp(74u), int(BoardTransport::mcuSegment(QLatin1Char('U'))));
+    // The strips name the two scenes, "--" under each (a scene's fader has no job).
+    const QStringList names = stripLine(0);
+    QVERIFY2(names.size() == 8 && names.at(0) == QLatin1String("Red") && names.at(1) == QLatin1String("Blue")
+                 && names.at(2).isEmpty(),
+             qPrintable(QStringLiteral("strips: [%1]").arg(names.join(QStringLiteral("|")))));
+    const QStringList levels = stripLine(1);
+    QVERIFY2(levels.size() == 8 && levels.at(0) == QLatin1String("--") && levels.at(1) == QLatin1String("--"),
+             qPrintable(QStringLiteral("lower line: [%1]").arg(levels.join(QStringLiteral("|")))));
+    // SEL 1 and 2 lit (a row to select), SEL 3 dark.
+    QCOMPARE(m_xt->lamp(quint32(128 + kSel1)), 127);
+    QCOMPARE(m_xt->lamp(quint32(128 + kSel1 + 1)), 127);
+    QVERIFY(m_xt->lamp(quint32(128 + kSel1 + 2)) <= 0);
+
+    // Fader 1: nothing rides; the footer says it has no job.
+    QVERIFY(m_xt->set(kFader1, 127));
+    QVERIFY(m_xt->set(kFader1, 40));
+    settle();
+    QVERIFY(!m_app->doc()->controlMap()->layerRides()->hasRides());
+    QVERIFY2(footer().contains(QStringLiteral("no job")) && footer().contains(QStringLiteral("Red")),
+             qPrintable(footer()));
+
+    // SEL 2: row 2 selected in the Workbench, SEL 2 blinks.
+    QVERIFY(key(kSel1 + 1));
+    settle(50);
+    QCOMPARE(bench->boardSelectedLayer(), 1);
+    QCOMPARE(m_xt->lamp(quint32(128 + kSel1 + 1)), 1);
+    QCOMPARE(m_xt->lamp(quint32(128 + kSel1)), 127);
+}
+
+void XTouchBuild_Test::shiftF1AddsASceneAndUndoTakesItAway()
+{
+    ProgrammingManager *pm = ProgrammingManager::instance();
+    m_app->m_tab->setCurrentWidget(pm);
+    Workbench *bench = pm->workbench();
+    bench->load(m_collection);
+    settle(50);
+    BoardTransport *bt = m_app->doc()->controlMap()->transport();
+    QVERIFY(key(kAudioInst));
+    settle(50);
+    QCOMPARE(bt->mode(kUniverse), BoardTransport::Build);
+    Collection *c = qobject_cast<Collection *>(m_app->doc()->function(m_collection));
+    QVERIFY(c != nullptr);
+    QCOMPARE(c->functions().size(), 2);
+
+    // SHIFT held: F1 is + Scene, lit.
+    QVERIFY(m_xt->noteOn(1, kShift, 127));
+    settle();
+    QCOMPARE(m_xt->lamp(quint32(128 + kF1)), 127);
+    QVERIFY(key(kF1));
+    QVERIFY(m_xt->noteOn(1, kShift, 0));
+    settle(50);
+    QVERIFY2(c->functions().size() == 3, qPrintable(footer()));
+    QCOMPARE(bench->stack()->layers().size(), 3);
+    QCOMPARE(stripLine(0).at(2).isEmpty(), false);      // the new scene named on strip 3
+
+    // UNDO: it goes away.
+    QVERIFY(key(kUndo));
+    settle(50);
+    c = qobject_cast<Collection *>(m_app->doc()->function(m_collection));
+    QVERIFY(c != nullptr);
+    QVERIFY2(c->functions().size() == 2, qPrintable(footer()));
+    QCOMPARE(bench->stack()->layers().size(), 2);
+    QVERIFY2(stripLine(0).at(2).isEmpty(), qPrintable(stripLine(0).join(QStringLiteral("|"))));
+
+    // F1 alone: this computer's console key (Sub GO), not + Scene.
+    QVERIFY(!bt->owns(kUniverse, quint32(128 + kF1)));
+    QVERIFY(key(kF1));
+    settle(50);
+    QCOMPARE(c->functions().size(), 2);
+}
+
+void XTouchBuild_Test::aCueOpenedFromTheShowTreeIsOnTheStrips()
+{
+    ShowTreeView *tree = m_app->findChild<ShowTreeView *>();
+    QVERIFY(tree != nullptr);
+    m_app->m_tab->setCurrentWidget(tree);
+    settle(50);
+    QVERIFY(tree->openInWorkbench(m_cue));
+    settle(50);
+    Workbench *bench = tree->dockedWorkbench();
+    QVERIFY(bench != nullptr);
+    QVERIFY(qobject_cast<TreeCueStack *>(bench->stack()) != nullptr);
+    BoardTransport *bt = m_app->doc()->controlMap()->transport();
+
+    QVERIFY(key(kAudioInst));
+    settle(50);
+    QCOMPARE(bt->mode(kUniverse), BoardTransport::Build);
+    // The strips are the cue's own layers.
+    const QStringList names = stripLine(0);
+    QVERIFY2(names.size() == 8 && names.at(0) == QLatin1String("Front") && names.at(1) == QLatin1String("Back"),
+             qPrintable(QStringLiteral("strips: [%1]").arg(names.join(QStringLiteral("|")))));
+    QCOMPARE(bt->stripLayer(kUniverse, 0), m_front);
+
+    // Fader 1 rides the first layer: picked up at its level (full), then down.
+    LayerRides *rides = m_app->doc()->controlMap()->layerRides();
+    QVERIFY(m_xt->set(kFader1, 127));
+    QVERIFY(m_xt->set(kFader1, 32));
+    settle();
+    QVERIFY2(rides->isRiding(m_front), qPrintable(footer()));
+    // CANCEL lets it go.
+    QVERIFY(key(kCancel));
+    settle();
+    QVERIFY(!rides->hasRides());
+    QVERIFY(tree->closeWorkbench());
+    settle(50);
+}
+
+int main(int argc, char **argv)
+{
+    // A home of its own: nothing touches yours.
+    QTemporaryDir home;
+    qputenv("HOME", home.path().toUtf8());
+    qputenv("QLC_NO_RECOVERY_PROMPT", "1");
+    QApplication app(argc, argv);
+    QCoreApplication::setOrganizationName(QStringLiteral("qlcconsole-test"));
+    XTouchBuild_Test test;
+    return QTest::qExec(&test, argc, argv);
+}

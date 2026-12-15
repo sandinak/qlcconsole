@@ -98,6 +98,7 @@ add_subdirectory(hazardviz)
 add_subdirectory(padrunrules)
 add_subdirectory(padhit)
 add_subdirectory(pmjsim)
+add_subdirectory(xtouchbuild)
 # The virtual bench: his boards as CoreMIDI ports through the real MIDI plugin (macOS only).
 if(APPLE)
     add_subdirectory(virtualbench)
