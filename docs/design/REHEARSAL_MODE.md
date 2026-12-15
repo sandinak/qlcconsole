@@ -40,6 +40,7 @@ either.
 | Stop | one press | **one press** | two presses (3 s) |
 | Run tab double-click | jumps | **jumps** | loads (STANDBY) |
 | Leaving it | — | **no PIN, no prompt**; to Design asks Keep Running / Stop the Show and Edit, as Operate does | the show's PIN |
+| Before the House Opens offered on entering | — | **no** | yes |
 | Open the show in it | no | **yes** (Show Settings: Open in Design / Rehearsal / Operate) | yes |
 | Colour, word | theme | **amber, REHEARSAL** | green, LIVE |
 
@@ -173,6 +174,6 @@ About 7.5 days. ROI: high for the classroom (students rehearse the list
 they actually call, and tech rehearsals stop needing Design) and for the
 February show's tech week (Rehearsal mode).
 
-Help: features/run.md "Rehearsal mode", shows.md "Rehearse" (lists),
+Help: getting-started.md (the modes) "Rehearsal mode", dress-rehearsal.md, shows.md "Rehearse" (lists),
 show-tree.md; course: Level 1 lesson 5 (modes) gets Rehearsal, Level 3
 calling lesson uses Rehearse a list. CHANGELOG line each.
