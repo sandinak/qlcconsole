@@ -273,7 +273,8 @@ FEATURE_GROUPS = [
      "a game controller or a follow spot op's hands.",
      ["safe-to-run", "control-boards-plug-in-and-run", "run-the-show-from-a-game-controller", "the-follow-spot"]),
     ("patching", "Patch and connect",
-     "The rig's wiring as one tree, a patch list a crew can read, and WLED and candles on the same show.",
+     "The rig's wiring as one tree, new Art-Net nodes addressed from the app, a patch list a crew can read, "
+     "and WLED devices and candles on the same show.",
      ["connections-devices-and-show-control", "the-patch-list-and-labels", "wled-and-hand-held-candles"]),
     ("qlc-plus", "And everything QLC+ 4 does",
      "Everything QLC+ built is still here: its engine, plugins, fixture library, Virtual Console "
