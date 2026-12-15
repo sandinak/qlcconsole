@@ -288,6 +288,7 @@ add_library(${module_name}
     statecolours.cpp statecolours.h
     readylight.cpp readylight.h
     valuenudge.cpp valuenudge.h
+    stagepane.cpp stagepane.h
     cuelistfollow.cpp cuelistfollow.h
     groupmasterstrip.cpp groupmasterstrip.h
     teachingtips.cpp teachingtips.h

@@ -1998,6 +1998,9 @@ public:
      *  view shows. Kept when the preview stops (leaving the tab); invalid
      *  when none, or it was deleted. */
     quint32 editedCue() const;
+    /** The cue in edit without playing it (Screens only, C): the Blind rig
+     *  views follow it, the stage keeps what it had. */
+    void markEdited(quint32 cueId) { setEditedCue(cueId); }
     /** What cue @a cueId puts on stage, as levels: fixture id -> one byte
      *  per channel (0 where it sets nothing). Its scenes' own values and
      *  static looks, intensities HTP between scenes and the rest the later

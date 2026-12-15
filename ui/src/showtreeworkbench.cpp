@@ -276,7 +276,8 @@ bool ShowTreeView::openInWorkbench(quint32 cueId, quint32 layerId, const QString
         m_wb->syncing = false;
         bench->refreshEditor();           // the page for all of them
     }
-    m_hint->setText(tr("%1 is in the Workbench: ↩ Show Tree puts the page back").arg(bench->stack()->title()));
+    // C: the ↩ Show Tree button says it; the name is in the Workbench's header.
+    m_hint->clear();
     updateButtons();
     slotPreviewChanged();
     return true;

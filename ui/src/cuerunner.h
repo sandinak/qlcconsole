@@ -209,6 +209,8 @@ public:
     QToolButton *blackoutButton() const { return m_blackoutBtn; }
     /** The window's Stop All and Blackout actions, given once by the App. */
     static void setSafetyActions(QAction *stopAll, QAction *blackout);
+    /** S: the stage pane beside the list (Student level), or null. */
+    class StagePane *stagePane() const { return m_stagePane; }
     /** Whether the list has sub-cues: Sub GO and Sub Back are shown only
      *  then (or while Sub GO fires the cue's hits), keeping their room. */
     bool listHasSubCues() const { return m_hasSubCues; }
@@ -566,6 +568,10 @@ private:
     void onCueTaken(int command, quint32 chaserId, int fromStep, int step);
     void onListStopped(quint32 chaserId);
     void onBlackoutChanged(bool on);
+    /** S: the stage beside the list at Student level (Full only). */
+    void syncStagePane();
+    class QHBoxLayout *m_midRow = nullptr;
+    class StagePane *m_stagePane = nullptr;
     QFrame *m_recoverBar = nullptr;
     QLabel *m_recoverText = nullptr;
     QPushButton *m_recoverAct = nullptr;

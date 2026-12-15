@@ -12152,6 +12152,110 @@ void ShowTreeView_Test::theValuePopoverChangesASharedPaletteEverywhere()
     view.closeDockedPicker();
 }
 
+/* C: one context bar at the top of the cue page -- EDITING (green: on
+   stage; blue: blind; amber: held by a GO), the cue whole, what it is, ⓘ,
+   PREVIEW On stage | Screens only, Play, Solo -- and a STAGE line only while
+   the stage shows something else. */
+void ShowTreeView_Test::theContextBarSaysWhatIsInEditAndOnStage()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "Opening");
+    const quint32 c2 = st->addCue(list, 0, "Ballad");
+    const Target tgt = groupTarget(towers->id());
+    QVERIFY(st->setTargetLook(c1, tgt, st->lookForPalette(dimmer(255, "Full"))));
+    QVERIFY(st->setTargetLook(c2, tgt, st->lookForPalette(dimmer(128, "Half"))));
+    Cue *ballad = const_cast<Cue *>(st->cue(c2));
+    ballad->fadeIn = 3000;
+    ballad->fadeOut = 2000;
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(c2));
+    QCoreApplication::processEvents();
+    QWidget *bar = view.contextBar("stCue");
+    QVERIFY(bar != nullptr && bar->isVisible());
+    QLabel *editing = bar->findChild<QLabel *>("stCueEditing");
+    QLabel *name = bar->findChild<QLabel *>("stCueEditName");
+    QLabel *kind = bar->findChild<QLabel *>("stCueEditKind");
+    QToolButton *stage = bar->findChild<QToolButton *>("stCueStage");
+    QVERIFY(editing && name && kind && stage);
+    QVERIFY2(name->text().contains("Ballad"), qPrintable(name->text()));
+    QVERIFY2(kind->text().startsWith(QString::fromUtf8("CUE · ")), qPrintable(kind->text()));
+    QVERIFY2(kind->text().contains(QString::fromUtf8("↑3s ↓2s")), qPrintable(kind->text()));
+    QVERIFY(kind->text().endsWith("hold GO"));
+    // Design, on stage: green, no STAGE line.
+    QCOMPARE(view.contextEditingRole(), int(StateColours::Live));
+    QVERIFY(editing->styleSheet().contains(StateColours::fill(StateColours::Live).name()));
+    QVERIFY(stage->isHidden());
+    // The Play / Solo pair is in it; on a page this narrow it takes two
+    // short rows at most (one where both halves fit).
+    QVERIFY(bar->findChild<QToolButton *>("stCuePlay") != nullptr);
+    QVERIFY(bar->findChild<QWidget *>("stCueContext")->height() <= 2 * 32 + 4);
+    QVERIFY(bar->findChild<QToolButton *>("stCueFocusMenu") != nullptr);
+    QVERIFY(view.contextInfoText().contains("In Main"));
+
+    // GO plays the run: it holds the stage (amber), and STAGE names its cue.
+    QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, QString(), QString() }));
+    settleDmx(m_doc);
+    view.refreshLiveCues();
+    QTRY_COMPARE(view.contextEditingRole(), int(StateColours::Warn));
+    QTRY_VERIFY(stage->isVisible());
+    QVERIFY2(stage->text().contains("Opening") && stage->text().contains("Main"), qPrintable(stage->text()));
+    // Clicking it selects the live cue.
+    stage->click();
+    QCOMPARE(view.currentCueId(), c1);
+
+    // Operate: blind, blue, said in words.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(view.selectNode(c2));
+    QCoreApplication::processEvents();
+    QTRY_COMPARE(view.contextEditingRole(), int(StateColours::Blind));
+    QCOMPARE(editing->text(), QString::fromUtf8("EDITING · BLIND"));
+    QVERIFY(!bar->findChild<QToolButton *>("stCueScreensOnly")->isEnabled());
+    m_doc->setMode(Doc::Design);
+}
+
+void ShowTreeView_Test::screensOnlyKeepsTheStage()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const Target tgt = groupTarget(towers->id());
+    QVERIFY(st->setTargetLook(c1, tgt, st->lookForPalette(dimmer(255, "Full"))));
+    QVERIFY(st->setTargetLook(c2, tgt, st->lookForPalette(dimmer(128, "Half"))));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(c1));
+    QCoreApplication::processEvents();
+    QCOMPARE(st->previewedCue(), c1);
+    QCOMPARE(int(settleDmx(m_doc)[0]), 255);
+
+    QToolButton *screens = view.contextBar("stCue")->findChild<QToolButton *>("stCueScreensOnly");
+    screens->click();
+    QVERIFY(view.previewScreensOnly());
+    QCOMPARE(int(settleDmx(m_doc)[0]), 0);
+    QCOMPARE(view.contextEditingRole(), int(StateColours::Blind));
+    // A pick now goes to the rig views (Blind) only.
+    QVERIFY(view.selectNode(c2));
+    QCoreApplication::processEvents();
+    QCOMPARE(st->editedCue(), c2);
+    QCOMPARE(int(settleDmx(m_doc)[0]), 0);
+    // Play puts it on stage, and the choice back to On stage.
+    view.contextBar("stCue")->findChild<QToolButton *>("stCuePlay")->click();
+    QVERIFY(!view.previewScreensOnly());
+    QCOMPARE(int(settleDmx(m_doc)[0]), 128);
+    QVERIFY(view.contextBar("stCue")->findChild<QToolButton *>("stCueOnStage")->isChecked());
+}
+
 void ShowTreeView_Test::pickersOpenAtTheLayersValueShowLiveAndCancelReverts()
 {
     FixtureGroup *towers = group("Towers", 0, 2);

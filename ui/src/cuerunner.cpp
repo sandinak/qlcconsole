@@ -92,6 +92,8 @@
 #include "vcbutton.h"
 #include "usedby.h"
 #include "cueresume.h"
+#include "stagepane.h"
+#include "monitor.h"
 #include "statecolours.h"
 #include "readylight.h"
 #include "preshowcheck.h"
@@ -1519,6 +1521,7 @@ void CueRunner::buildFullLayout()
        first, never the panes or GO. */
     QVBoxLayout *onStageLay = nullptr;
     QVBoxLayout *standbyLay = nullptr;
+    QHBoxLayout *glanceRow = nullptr;
     {
         QWidget *glance = new QWidget(this);
         glance->setObjectName(QStringLiteral("crGlance"));
@@ -1528,20 +1531,24 @@ void CueRunner::buildFullLayout()
         QFont cap = font();
         cap.setBold(true);
         cap.setLetterSpacing(QFont::AbsoluteSpacing, 1.5);
+        // The cue's name: large, a size under GO's own word.
+        QFont glanceFont = font();
+        glanceFont.setPointSizeF(glanceFont.pointSizeF() * 2.2);
+        glanceFont.setBold(true);
         auto pane = [&](const char *name, QLabel **caption, QLabel **title) {
             QFrame *f = new QFrame(glance);
             f->setObjectName(QLatin1String(name));
             f->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
             QVBoxLayout *l = new QVBoxLayout(f);
-            l->setContentsMargins(16, 10, 16, 10);
-            l->setSpacing(4);
+            l->setContentsMargins(14, 4, 14, 4);
+            l->setSpacing(1);
             *caption = new QLabel(f);
             (*caption)->setObjectName(QLatin1String(name) + QStringLiteral("Caption"));
             (*caption)->setFont(cap);
             l->addWidget(*caption);
             *title = new QLabel(f);
             (*title)->setObjectName(QLatin1String(name) + QStringLiteral("Name"));
-            (*title)->setFont(huge);
+            (*title)->setFont(glanceFont);
             (*title)->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
             (*title)->setMinimumWidth(1);
             l->addWidget(*title);
@@ -1564,7 +1571,17 @@ void CueRunner::buildFullLayout()
         m_standbyInfo->setObjectName(QStringLiteral("crStandbyInfo"));
         m_standbyInfo->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         m_standbyInfo->setMinimumWidth(1);
-        standbyLay->addWidget(m_standbyInfo);
+        m_standbyInfo->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        {
+            // Its fade and note beside the caption: one line less.
+            standbyLay->removeWidget(m_standbyCaption);
+            QHBoxLayout *capRow = new QHBoxLayout();
+            capRow->setContentsMargins(0, 0, 0, 0);
+            capRow->addWidget(m_standbyCaption, 0);
+            capRow->addWidget(m_standbyInfo, 1);
+            standbyLay->insertLayout(0, capRow);
+        }
+        glanceRow = gl;
         v->addWidget(glance);
         connect(StateColours::instance(), &StateColours::changed, this, &CueRunner::applyGlanceColours);
     }
@@ -1606,6 +1623,11 @@ void CueRunner::buildFullLayout()
     m_empty->hide();
     mid->addWidget(m_empty, 1);
     mid->addWidget(new GroupMasterStrip(m_doc, this));
+    // S: at Student level the stage beside the list.
+    m_midRow = mid;
+    if (ShowLevel *lv = ShowLevel::instance())
+        connect(lv, &ShowLevel::changed, this, &CueRunner::syncStagePane, Qt::UniqueConnection);
+    syncStagePane();
 
     m_now = new QLabel(this);
     m_now->setObjectName(QStringLiteral("crNow"));
@@ -1617,7 +1639,16 @@ void CueRunner::buildFullLayout()
     m_now->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     m_now->setMinimumWidth(1);
     m_now->setFont(font());
-    onStageLay->addWidget(m_now);
+    m_now->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    {
+        // Beside the caption, not a line of its own: the list keeps the height.
+        onStageLay->removeWidget(m_onStageCaption);
+        QHBoxLayout *capRow = new QHBoxLayout();
+        capRow->setContentsMargins(0, 0, 0, 0);
+        capRow->addWidget(m_onStageCaption, 0);
+        capRow->addWidget(m_now, 1);
+        onStageLay->insertLayout(0, capRow);
+    }
     /* A focus-call cue armed (docs/design/FOCUS_REFINE_DESIGN.md section 7): waiting for
        the controller's Start; this button, or Cmd+Return, does the same. */
     {
@@ -1912,14 +1943,15 @@ void CueRunner::buildFullLayout()
     m_stop->setText(tr("Stop List"));
     v->addLayout(bar, 0);
 
-    /* Its own STOP ALL and Blackout, 44 pt and away from GO: the top bar's
-       are 20 pt icons. They trigger the window's own actions. */
+    /* Its own STOP ALL and Blackout, 44 px and away from GO (the top bar's
+       are 20 px icons), beside the glance panes so they cost the list no
+       height. They trigger the window's own actions. */
     {
         QWidget *strip = new QWidget(this);
         strip->setObjectName(QStringLiteral("crSafety"));
         QHBoxLayout *sl = new QHBoxLayout(strip);
         sl->setContentsMargins(0, 0, 0, 0);
-        sl->setSpacing(16);
+        sl->setSpacing(8);
         m_stopAllBtn = new QToolButton(strip);
         m_stopAllBtn->setObjectName(QStringLiteral("crStopAll"));
         m_stopAllBtn->setText(tr("STOP ALL"));
@@ -1938,9 +1970,9 @@ void CueRunner::buildFullLayout()
             QFont bf = big;
             bf.setBold(b == m_stopAllBtn);
             b->setFont(bf);
+            b->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
             sl->addWidget(b);
         }
-        sl->addStretch(1);
         connect(m_stopAllBtn, &QToolButton::clicked, this, [this]() {
             if (s_stopAllAction != nullptr)
                 s_stopAllAction->trigger();
@@ -1957,7 +1989,10 @@ void CueRunner::buildFullLayout()
         connect(m_doc->inputOutputMap(), &InputOutputMap::blackoutChanged, m_blackoutBtn,
                 &QToolButton::setChecked, Qt::QueuedConnection);
         m_blackoutBtn->setChecked(m_doc->inputOutputMap()->blackout());
-        v->addWidget(strip);
+        if (glanceRow != nullptr)
+            glanceRow->addWidget(strip, 0);
+        else
+            v->addWidget(strip);
     }
     applyGlanceColours();
 
@@ -2409,6 +2444,8 @@ void CueRunner::setRunnerSize(Size size)
     m_recoverAct = nullptr;
     m_recoverDismiss = nullptr;
     m_spaceGo = nullptr;
+    m_midRow = nullptr;
+    m_stagePane = nullptr;
     m_loadCue = nullptr;
     m_loadBtn = nullptr;
     m_phoneGoBtn = nullptr;
@@ -4182,4 +4219,25 @@ void CueRunner::onBlackoutChanged(bool on)
         setRecovery(RecoverBlackout, tr("BLACKOUT: every light at zero."), tr("Blackout Off"), QString());
     else if (!on && m_recovery == RecoverBlackout)
         clearRecovery();
+}
+
+/* S (docs/design/STUDENT_STAGE.md): the Rig Overview's picture beside the
+   list at Student level, so a GO is seen without a window to find. */
+void CueRunner::syncStagePane()
+{
+    if (m_size != Full || m_midRow == nullptr)
+        return;
+    const bool want = StagePane::wantedAtThisLevel();
+    if (want && m_stagePane == nullptr)
+    {
+        m_stagePane = new StagePane(m_doc, this);
+        // After the list (and its empty state): list and stage share the row.
+        m_midRow->insertWidget(m_midRow->indexOf(m_empty) + 1, m_stagePane, 1);
+        connect(m_stagePane, &StagePane::popOutRequested, this, []() {
+            if (Monitor *mon = Monitor::instance())
+                mon->showStageOverview();
+        });
+    }
+    if (m_stagePane != nullptr)
+        m_stagePane->setVisible(want);
 }

@@ -47,6 +47,7 @@ class QKeyEvent;
 class QListWidget;
 class ShowTreeCommand;
 class QBoxLayout;
+class QHBoxLayout;
 class QSplitter;
 class ShowNotesPane;
 class BoardCueEdit;
@@ -198,6 +199,20 @@ public:
      ************************************************************************/
     /** The cues playing now, in any list (the green bar and ▶ on their
      *  rows): looked at four times a second while the tree shows. */
+    /** C: where a picked cue previews in Design. On stage (the default):
+     *  it plays on the rig. Screens only: it shows in the rig views (Blind)
+     *  and the stage keeps what it had -- Operate's blind editing, in
+     *  Design. Kept for the session. */
+    bool previewScreensOnly() const { return m_screensOnly; }
+    void setPreviewScreensOnly(bool on);
+    /** C: what the bars say (the tests). */
+    QWidget *contextBar(const QString &prefix) const;
+
+    /** S: the stage under the cue page at Student level (null until the
+     *  level first asks for it). */
+    class StagePane *stagePane() const { return m_stagePane; }
+    void syncStagePane();
+
     bool isLiveCue(quint32 cueId) const { return m_liveCues.contains(cueId); }
     QSet<quint32> liveCues() const { return m_liveCues; }
     /** Look again now (the tests; the timer otherwise). On a new live cue
@@ -1307,8 +1322,16 @@ private:
     /** A page's Play / Stop and Solo row; @a prefix names them
      *  (prefix + "Play", prefix + "Solo"). */
     QWidget *makePageRig(QWidget *parent, const QString &prefix);
-    /** The pages' Play / Solo say what plays (Design), greyed in Operate. */
+    /** The pages' Play / Solo say what plays (Design), greyed in Operate;
+     *  the context bar (C) says what is in edit and what is on stage. */
     void updatePageRig();
+    /** C: the words of the bar's EDITING line, its role and the STAGE line
+     *  (empty: the stage shows what is in edit). */
+    QString contextEditingText() const;
+    QString contextKindText() const;
+    QString contextStageText(quint32 *stageCue = nullptr) const;
+    QString contextInfoText() const;
+    int contextEditingRole() const;
     void pagePlayClicked();
     void pageSoloToggled(bool on);
     /** Solo armed on cue @a m_soloCue: the selected layer of it plays
@@ -1338,6 +1361,22 @@ private:
     QList<QToolButton *> m_pagePlay;        //!< the cue and layer pages' Play / Stop
     QList<QToolButton *> m_pageSolo;        //!< ...and their Solo
     bool m_previewStopped = false;          //!< Stop pressed: held until Play or another cue
+    /** C: one bar per page (cue, layer): what is in edit, the preview's
+     *  place, Play / Solo, and the STAGE line under it. */
+    struct ContextBar
+    {
+        QWidget *box = nullptr;
+        QWidget *bar = nullptr;
+        QHBoxLayout *row = nullptr;
+        QLabel *editing = nullptr;
+        QLabel *name = nullptr;
+        QLabel *kind = nullptr;
+        QToolButton *info = nullptr;
+        QToolButton *onStage = nullptr;
+        QToolButton *screens = nullptr;
+        QToolButton *stage = nullptr;
+    };
+    QList<ContextBar> m_contextBars;
     quint32 m_soloCue = 0xFFFFFFFF;         //!< Solo armed on this cue (invalid: off)
     bool m_soloSet = false;                 //!< the controller's Solo is the pages' (not the pad walk's)
     QAction *m_previewPlayAction = nullptr; //!< ...its place on the bar
@@ -1881,6 +1920,9 @@ private:
 
     /* A and B: the live cues, the tree's last touch, the popover. */
     QSet<quint32> m_liveCues;
+    class StagePane *m_stagePane = nullptr;
+    class QSplitter *m_pageSplit = nullptr;
+    static bool m_screensOnly;
     class QTimer *m_liveTimer = nullptr;
     qint64 m_treeTouchedAt = -1;
     void lookChipsFor(const ShowTree::ResolvedLayer &rl, bool tracked, QVariantList *chips,

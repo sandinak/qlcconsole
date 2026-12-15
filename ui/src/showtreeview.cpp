@@ -137,6 +137,8 @@
 #include "programmingmanager.h"
 #include "inputoutputmap.h"
 #include "paletteops.h"
+#include "stagepane.h"
+#include "monitor.h"
 #include "statecolours.h"
 #include "valuenudge.h"
 #include "palettenaming.h"
@@ -2676,10 +2678,10 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             m->setToolTipsVisible(true);
             connect(m, &QMenu::aboutToShow, this, [this, m]() { fillCueFocusMenu(m); });
             focus->setMenu(m);
-            QHBoxLayout *head = new QHBoxLayout();
-            head->addStretch(1);
-            head->addWidget(focus);
-            f->addRow(head);
+            // C: in the context bar, before ⓘ (no row of its own).
+            ContextBar &cb = m_contextBars.last();
+            focus->setParent(cb.row->parentWidget());
+            cb.row->insertWidget(0, focus);
         }
         /* The cue page's many rows go in tabs (Edit | Tracking | Timing | Notes),
            wherever it shows: the tree's own inspector and the Workbench docked
@@ -3296,9 +3298,9 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     m_layerPage->setObjectName("stLayerPage");
     {
         QVBoxLayout *v = new QVBoxLayout(m_layerPage);
-        v->addWidget(makePageRig(m_layerPage, QStringLiteral("stLayer")));
-        // The title first (the page's first label), laid out under the strip.
+        // The title first (the page's first label), laid out under the bar.
         m_layerTitle = new QLabel(m_layerPage);
+        v->addWidget(makePageRig(m_layerPage, QStringLiteral("stLayer")));
         m_layerTitle->setObjectName("stLayerTitle");
         /* "This cue": what the layer does in this cue, right under Play /
            Solo but a strip of its own -- they preview, this programs. */
@@ -3534,6 +3536,11 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     split->setStretchFactor(1, kDefaultTreeShare);
     split->setStretchFactor(2, kDefaultPageShare);
     setupNotes(vsplit);     // Q212: notes under the page (showtreenotemarks.cpp)
+    // S: at Student level, the stage under the page.
+    m_pageSplit = vsplit;
+    if (ShowLevel *lv = ShowLevel::instance())
+        connect(lv, &ShowLevel::changed, this, &ShowTreeView::syncStagePane);
+    syncStagePane();
     {
         QSettings settings;
         const QVariant state = settings.value(SETTINGS_SPLITTER);
@@ -5213,7 +5220,12 @@ void ShowTreeView::slotTreeSelectionChanged()
     if (isPick)
         m_previewStopped = false;       // another cue picked plays (Stop was for the one before)
     if (isPick && !isWorkbenchDocked())
-        m_st->pickCue(picked);
+    {
+        if (m_screensOnly)
+            m_st->markEdited(picked);   // C: the rig views follow; the stage doesn't
+        else
+            m_st->pickCue(picked);
+    }
     syncPreview();
     if (currentListId() != m_libraryList || currentSectionKey() != m_librarySection)
         m_libraryTimer->start();
@@ -5231,6 +5243,8 @@ void ShowTreeView::pickCurrentCue()
     m_lastPickedCue = cueId;
     if (Workbench *bench = isWorkbenchDocked() ? dockedWorkbench() : nullptr)
         bench->playPicked();
+    else if (m_screensOnly)
+        m_st->markEdited(cueId);
     else
         m_st->pickCue(cueId);
 }
@@ -5347,7 +5361,7 @@ void ShowTreeView::syncPreview()
     const quint32 cueId = currentCueId();
     // Solo first: the cue then starts as only its layer, no flash of the rest.
     syncSolo(isVisible() ? cueId : invalidId());
-    if (!isVisible() || cueId == invalidId() || m_previewStopped)
+    if (!isVisible() || cueId == invalidId() || m_previewStopped || m_screensOnly)
         m_st->stopPreview();
     else
         m_st->previewCue(cueId);
@@ -16157,4 +16171,35 @@ void ShowTreeView::applyPopover()
     if (ok && restoreCue != invalidId() && !restore.palettes.isEmpty())
         ok = m_st->setTargetLook(restoreCue, m_popTarget, restore) && ok;
     m_st->endBatch(ok);
+}
+
+/* S (docs/design/STUDENT_STAGE.md): the Rig Overview's picture under the
+   cue page at Student level -- every pick shows there at once, with no
+   window to find. Made the first time the level asks for it. */
+void ShowTreeView::syncStagePane()
+{
+    const bool want = StagePane::wantedAtThisLevel();
+    if (want && m_stagePane == nullptr && m_pageSplit != nullptr)
+    {
+        m_stagePane = new StagePane(m_doc, m_pageSplit);
+        m_pageSplit->insertWidget(m_pageSplit->indexOf(m_pages) + 1, m_stagePane);
+        m_pageSplit->setStretchFactor(m_pageSplit->indexOf(m_stagePane), 2);
+        connect(m_stagePane, &StagePane::popOutRequested, this, []() {
+            if (Monitor *mon = Monitor::instance())
+                mon->showStageOverview();
+        });
+        QList<int> sizes = m_pageSplit->sizes();
+        const int at = m_pageSplit->indexOf(m_stagePane);
+        const int pages = m_pageSplit->indexOf(m_pages);
+        if (at >= 0 && pages >= 0 && sizes.value(pages) > 0)
+        {
+            // Cue page 60%, stage 40%.
+            const int both = sizes[pages];
+            sizes[pages] = both * 3 / 5;
+            sizes[at] = both - sizes[pages];
+            m_pageSplit->setSizes(sizes);
+        }
+    }
+    if (m_stagePane != nullptr)
+        m_stagePane->setVisible(want);
 }
