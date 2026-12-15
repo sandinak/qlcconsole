@@ -12,8 +12,9 @@ qlcconsole releases are published to
   (`build-v4`).
 - **Raspberry Pi (arm64)** — a `.deb` built on the Pi 5 by
   `platforms/linux/make-pi-deb.sh --remote rpi5` (recipe and install check in
-  [RASPI.md](RASPI.md)). Built by hand, **not** attached by `make attach` or
-  CI; decided (can change): a .deb, since the Pi's apt carries Qt 6.8.2.
+  [RASPI.md](RASPI.md)). Built by hand (not by CI) and attached with
+  `make attach` beside CI's files, as 0.5.2's was (owner, 2026-12-15);
+  decided (can change): a .deb, since the Pi's apt carries Qt 6.8.2.
 
 The Windows and Linux files are downloaded from the CI run of the release
 commit and attached afterwards with `make attach` (step 5 below).
@@ -143,7 +144,7 @@ this Mac; **`make beta`, `make release` and `make attach` are public**.
 - `make release` — **public**: a full GitHub release (Stable channel: every
   user is offered it), titled "qlcconsole <VERSION>".
 - `make attach FILES="…"` — **public**: add files (CI's Windows installer
-  and AppImage) to the v<VERSION> release, and their lines to its
+  and AppImage, the Pi .deb) to the v<VERSION> release, and their lines to its
   `SHA256SUMS` (re-uploaded). Asks you to type `attach`.
 
 `make beta` and `make release` run `platforms/macos/publish.sh`:
@@ -268,7 +269,8 @@ Steps:
    (`qlcconsole-<VERSION>-universal-<date>-<rev>.dmg`), tags `vX.Y.Z`,
    and publishes the release with the DMG and `SHA256SUMS`, verified by
    downloading them back.
-5. Attach the Windows installer and the Linux AppImage from CI. Wait for
+5. Attach the Windows installer and the Linux AppImage from CI, and the
+   Pi .deb built from the release commit (RASPI.md). Wait for
    the CI run of the release commit to finish (`build-windows` and the
    `build-v4` Linux job green), then:
 
@@ -279,7 +281,8 @@ Steps:
       -p 'qlcconsole-*-win64-setup.exe' -p 'build-v4-AppImage'
    cp dist/ci/qlcconsole-*-win64-setup.exe/*.exe dist/qlcconsole-X.Y.Z-win64-setup.exe
    cp dist/ci/build-v4-AppImage/*.AppImage dist/qlcconsole-X.Y.Z-x86_64.AppImage
-   make attach FILES="dist/qlcconsole-X.Y.Z-win64-setup.exe dist/qlcconsole-X.Y.Z-x86_64.AppImage"
+   cp dist/qlcconsole_X.Y.Z+git*_arm64.deb dist/qlcconsole-X.Y.Z-arm64.deb   # make-pi-deb.sh's output
+   make attach FILES="dist/qlcconsole-X.Y.Z-win64-setup.exe dist/qlcconsole-X.Y.Z-x86_64.AppImage dist/qlcconsole-X.Y.Z-arm64.deb"
    ```
 
    `attach` uploads the files (replacing any of the same name), adds their

@@ -142,19 +142,26 @@ verify_assets() { # <release-id> <local-sums-or-empty> <name>...
 }
 
 # The "Windows and Linux builds:" line of the notes, from what is attached.
+# The Raspberry Pi .deb (RELEASE.md: built by hand on the Pi, attached with
+# make attach as 0.5.2's was) is named when it is there (owner, 2026-12-15).
 platforms_line() { # <asset names...>
-  local win="" lin="" a
+  local win="" lin="" pi="" a pis
   for a in "$@"; do
-    case "$a" in *-win64-setup.exe) win=1 ;; *.AppImage) lin=1 ;; esac
+    case "$a" in *-win64-setup.exe) win=1 ;; *.AppImage) lin=1 ;; *-arm64.deb) pi=1 ;; esac
   done
-  if [ -n "$win" ] && [ -n "$lin" ]; then
-    echo "Windows and Linux builds: attached below — the Windows installer is not code-signed (SmartScreen warns on first run); the Linux AppImage is x86_64. Raspberry Pi users can build from source (tag $TAG)."
-  elif [ -n "$win" ]; then
-    echo "Windows and Linux builds: the Windows installer is attached below (not code-signed: SmartScreen warns on first run); Linux not attached yet — Linux / Raspberry Pi users can build from source (tag $TAG)."
-  elif [ -n "$lin" ]; then
-    echo "Windows and Linux builds: the Linux AppImage (x86_64) is attached below; Windows not attached yet. Raspberry Pi users can build from source (tag $TAG)."
+  if [ -n "$pi" ]; then
+    pis="The Raspberry Pi .deb (arm64, 64-bit Raspberry Pi OS) is attached below."
   else
-    echo "Windows and Linux builds: not attached yet; Linux / Raspberry Pi users can build from source (tag $TAG)."
+    pis="Raspberry Pi users can build from source (tag $TAG)."
+  fi
+  if [ -n "$win" ] && [ -n "$lin" ]; then
+    echo "Windows and Linux builds: attached below — the Windows installer is not code-signed (SmartScreen warns on first run); the Linux AppImage is x86_64. $pis"
+  elif [ -n "$win" ]; then
+    echo "Windows and Linux builds: the Windows installer is attached below (not code-signed: SmartScreen warns on first run); Linux not attached yet. $pis"
+  elif [ -n "$lin" ]; then
+    echo "Windows and Linux builds: the Linux AppImage (x86_64) is attached below; Windows not attached yet. $pis"
+  else
+    echo "Windows and Linux builds: not attached yet. $pis"
   fi
 }
 
@@ -301,7 +308,7 @@ if [ -n "${PERF_WAIVE:-}" ]; then
 elif grep -q "^perf=0 .*sha=$SHA " "$PERF_RESULT" 2>/dev/null; then
   echo "  performance guard: $(cut -d' ' -f1-3 "$PERF_RESULT") ($(sed -n 's/.*date=//p' "$PERF_RESULT"))"
 else
-  problems+=("no passing performance guard on $REV: run 'make perf' (docs/dev/RELEASE.md step 0)$([ -f "$PERF_RESULT" ] && echo "; $PERF_RESULT says: $(cut -d' ' -f1-3 "$PERF_RESULT")"), or PERF_WAIVE='reason'")
+  problems+=("no passing performance guard on $REV: run 'make perf' (docs/dev/RELEASE.md step 0)$([ -f "$PERF_RESULT" ] && echo "; $PERF_RESULT says: $(cut -d' ' -f1-3 "$PERF_RESULT")" || true), or PERF_WAIVE='reason'")
 fi
 
 if [ ${#problems[@]} -gt 0 ]; then
@@ -424,5 +431,5 @@ STAGE=""
 URL="$(gh api "repos/$GH_REPO/releases/$RELEASE_ID" --jq .html_url)"
 echo
 echo "Published $TITLE ($TAG): $URL"
-echo "Next: attach CI's Windows installer and AppImage (docs/dev/RELEASE.md step 5):"
-echo "  make attach FILES=\"dist/qlcconsole-$VERSION-win64-setup.exe dist/qlcconsole-$VERSION-x86_64.AppImage\""
+echo "Next: attach CI's Windows installer and AppImage, and the Pi .deb (docs/dev/RELEASE.md step 5):"
+echo "  make attach FILES=\"dist/qlcconsole-$VERSION-win64-setup.exe dist/qlcconsole-$VERSION-x86_64.AppImage dist/qlcconsole-$VERSION-arm64.deb\""
