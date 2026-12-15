@@ -4868,10 +4868,12 @@ void SurfaceSim_Test::aRideLetGoOfIsSaidOnTheBoardAndInTheFooter()
     const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
     QVERIFY(list != nullptr && list->cues.size() == 2);
     const quint32 c1 = list->cues.at(0).id, c2 = list->cues.at(1).id;
-    st->pickCue(c1);
     QVERIFY(xtKey(xt, kXtAudio));
     QCOMPARE(bt->mode(u), BoardTransport::ShowTree);
-    // Picked up at the top, ridden down: a ride that moved.
+    st->pickCue(c1);
+    QCOMPARE(bt->editCue(), c1);
+    // Picked up at the top (the bottom waits), ridden down: a ride that moved.
+    QVERIFY(xt.set(QStringLiteral("#513"), 0));
     QVERIFY(xt.set(QStringLiteral("#513"), 127));
     QVERIFY(xt.set(QStringLiteral("#513"), 32));
     QVERIFY(rides->hasRides());
