@@ -7,7 +7,7 @@ step with the README and the docs:
 | Site page | Comes from |
 |---|---|
 | Home | `tools/site/home.html`, its own design ([DESIGN.md](DESIGN.md)); facts from `README.md`, the news line from the newest post |
-| Features | `README.md`'s "Major features", grouped by value (most first) by `FEATURE_GROUPS` in build.py; a new feature must be placed there or the build stops |
+| Features (a hub) and a page per area (`/features/cue-lists/`, `/the-rig/`, `/running-the-show/`, `/patching/`, `/qlc-plus/`) | `README.md`'s "Major features", grouped by value (most first) by `FEATURE_GROUPS` in build.py; a new feature must be placed there or the build stops. Links to `/features/#feature` are pointed at its area's page, and the hub forwards old bookmarks |
 | Download, Getting started, About | `README.md` |
 | Coming from QLC+ 4 | `docs/features/coming-from-qlc4.md` |
 | Support | `SUPPORT.md` |

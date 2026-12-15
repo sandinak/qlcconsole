@@ -16,8 +16,13 @@ from html import escape
 # the menus are written here, not the theme's page list, so the bar keeps
 # its order and a new page stays off it until it is added below.
 NAV = [
-    ("Features", "/features/", [("All features", "/features/"), ("Gallery", "/features/gallery/"),
-                                 ("Control surfaces", "/features/control-surfaces/"),
+    ("Features", "/features/", [("All features", "/features/"),
+                                 ("Cue lists and GO", "/features/cue-lists/"),
+                                 ("The rig and focus", "/features/the-rig/"),
+                                 ("Running the show", "/features/running-the-show/"),
+                                 ("Patch and connect", "/features/patching/"),
+                                 ("Everything QLC+ 4 does", "/features/qlc-plus/"),
+                                 ("Gallery", "/features/gallery/"),
                                  ("Which board for which job", "/features/which-board/"),
                                  ("Example shows", "/features/examples/")]),
     ("Guide", "/guide/", []),

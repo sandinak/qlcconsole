@@ -82,12 +82,24 @@ STYLE = """<style>
 .qc-pagetoc ul{columns:2;margin:.3em 0 .8em}
 .qc-toc a{font-weight:600}
 .qc-toc span{display:block;font-size:.9em;opacity:.8;margin-top:.25em}
-.qc-group{margin:1.6em 0 .2em;font-size:1.35em}
-.qc-group a{text-decoration:none}
-.qc-gintro{margin:0 0 .6em;opacity:.85}
-.qc-gsec{margin-top:3.5em;scroll-margin-top:2em}
-.qc-rule{margin:3em 0 0;border:0;border-top:1px solid rgba(127,127,127,.35)}
-.qc-feature h3{font-size:1.5em}
+.qc-lead{font-size:1.15em;opacity:.9}
+.qc-areas{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:1.4em;margin:1.5em 0 2em}
+.qc-area{border:1px solid rgba(127,127,127,.3);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.qc-area img{width:100%;height:190px;object-fit:cover;object-position:top left;display:block;background:#16181c}
+.qc-area div{padding:1em 1.2em 1.2em}
+.qc-area h2{font-size:1.25em;margin:0 0 .4em;line-height:1.2}
+.qc-area h2 a{text-decoration:none}
+.qc-area p{margin:0 0 .6em;font-size:.95em;opacity:.85}
+.qc-area ul{margin:0;padding-left:1.1em;font-size:.95em}
+.qc-area li{margin:.2em 0}
+.qc-more{font-size:.95em}
+.qc-jump{border:1px solid rgba(127,127,127,.3);border-radius:10px;padding:.6em 1em;margin:1em 0 2em}
+.qc-jump ul{display:flex;flex-wrap:wrap;gap:.3em 1.4em;list-style:none;margin:0;padding:0}
+.qc-jump a{font-weight:600}
+.qc-prevnext{display:flex;justify-content:space-between;gap:1em;margin:3em 0 1em;padding-top:1em;border-top:1px solid rgba(127,127,127,.3)}
+.qc-prevnext a{text-decoration:none;font-weight:600}
+.qc-prevnext span{display:block;font-size:.8em;opacity:.7;font-weight:400}
+.qc-prevnext .qc-next{text-align:right;margin-left:auto}
 .qc-feature{scroll-margin-top:2em;margin-top:3em;padding-top:1.5em;border-top:1px solid rgba(127,127,127,.25)}
 .qc-top{font-size:.85em}
 .qc-example img{max-height:420px;width:auto}
@@ -247,51 +259,73 @@ for m in re.finditer(r"^### (.+)$", features_md, re.M):
 # what QLC+ lacks. The README keeps its
 # own order; every README feature must be in one group here.
 FEATURE_GROUPS = [
-    ("A theatre console's way of working",
+    # (page slug, title, one line, README feature ids)
+    ("cue-lists", "A theatre console's way of working",
      "What qlcconsole adds on top of QLC+ 4: the show as cue lists that track, "
      "a full-screen Standby and GO, and looks built from palettes on groups.",
      ["the-show-tree-the-show-as-cues", "run-and-the-cue-runner", "build-and-the-workbench"]),
-    ("See the rig before you hang it",
+    ("the-rig", "See the rig before you hang it",
      "Plot the stage in 3D, aim at marks on the stage, focus from the stage itself, "
      "and take the show to the next room with its focus.",
      ["the-lighting-studio-and-the-rig-overview", "focus-from-the-stage", "venues-house-rig-and-tour-package"]),
-    ("Run it safely, from anywhere",
+    ("running-the-show", "Run it safely, from anywhere",
      "Hazards that fire only in the show, one stop that always works, and GO from a board, "
      "a game controller or a follow spot op's hands.",
      ["safe-to-run", "control-boards-plug-in-and-run", "run-the-show-from-a-game-controller", "the-follow-spot"]),
-    ("Patch and connect",
+    ("patching", "Patch and connect",
      "The rig's wiring as one tree, a patch list a crew can read, and WLED and candles on the same show.",
      ["connections-devices-and-show-control", "the-patch-list-and-labels", "wled-and-hand-held-candles"]),
-    ("And everything QLC+ 4 does",
+    ("qlc-plus", "And everything QLC+ 4 does",
      "Everything QLC+ built is still here: its engine, plugins, fixture library, Virtual Console "
-     "and its own tabs, one click away. The rest of what qlcconsole adds is listed below.",
+     "and its own tabs, one click away, with the rest of what qlcconsole adds.",
      ["three-views-classic-qlc-qlcconsole-everything", "and-more"]),
 ]
 _by_id = {f["id"]: f for f in features}
-_placed = [i for _, _, ids in FEATURE_GROUPS for i in ids]
+_placed = [i for *_, ids in FEATURE_GROUPS for i in ids]
 _unknown = [i for i in _placed if i not in _by_id]
 _unplaced = [i for i in _by_id if i not in _placed]
 if _unknown or _unplaced or len(_placed) != len(set(_placed)):
     raise SystemExit("FEATURE_GROUPS in build.py and README's features differ: "
                      f"unknown {_unknown}, not placed {_unplaced}")
-toc, details = [], []
-for gi, (gtitle, gintro, ids) in enumerate(FEATURE_GROUPS):
-    gid = slug(gtitle)
-    toc.append(f'<h2 class="qc-group"><a href="#{gid}">{gtitle}</a></h2><p class="qc-gintro">{gintro}</p><ul class="qc-toc">')
+# Where each feature now lives: /features/<area>/#<feature>. Every link to
+# /features/#<feature> on the site is pointed there at the end of the build,
+# and the hub forwards an old bookmark (/features/#<feature>) the same way.
+FEATURE_URL = {i: f"/features/{g}/#{i}" for g, _, _, ids in FEATURE_GROUPS for i in ids}
+
+# The hub: a card per area (its first picture, its line, what's in it).
+cards = ['<div class="qc-areas">']
+for g, gtitle, gintro, ids in FEATURE_GROUPS:
+    pic = next((_by_id[i]["img"] for i in ids if _by_id[i]["img"]), None)
+    items = "".join(f'<li><a href="/features/{g}/#{i}">{_by_id[i]["title"]}</a></li>' for i in ids)
+    cards.append('<section class="qc-area">'
+                 + (f'<a href="/features/{g}/" tabindex="-1" aria-hidden="true"><img src="{pic[0]}" alt="" loading="lazy" /></a>' if pic else "")
+                 + f'<div><h2><a href="/features/{g}/">{gtitle}</a></h2><p>{gintro}</p><ul>{items}</ul></div></section>')
+cards.append("</div>")
+features_page = (STYLE + '<p class="qc-lead">qlcconsole keeps everything QLC+ 4 does, and adds a theatre console\'s '
+                 "way of working on top. Pick an area; each has its own page.</p>"
+                 + rewrite("".join(cards), "README.md")
+                 + '<p class="qc-more"><strong>See it:</strong> <a href="/features/gallery/">Gallery</a> · '
+                   '<a href="/features/examples/">Example shows</a> · <a href="/features/control-surfaces/">Control surfaces</a> · '
+                   '<a href="/features/which-board/">Which board for which job</a></p>'
+                 + "<script>(function(){var m=" + json.dumps({i: u for i, u in FEATURE_URL.items()})
+                 + ";var h=location.hash.slice(1);if(m[h])location.replace(m[h]);})();</script>")
+
+# A page per area: a jump list, the features, then the next area.
+group_pages = []
+for n, (g, gtitle, gintro, ids) in enumerate(FEATURE_GROUPS):
+    jump = "".join(f'<li><a href="#{i}">{_by_id[i]["title"]}</a></li>' for i in ids)
+    body = [f'<p class="qc-lead">{gintro}</p><nav class="qc-jump" aria-label="On this page"><ul>{jump}</ul></nav>']
     for i in ids:
         f = _by_id[i]
-        toc.append(f'<li><a href="#{f["id"]}">{f["title"]}</a><span>{inline(f["summary"])}</span></li>')
-    toc.append("</ul>")
-    details.append(f'<h2 class="qc-group qc-gsec" id="{gid}">{gtitle}</h2><p class="qc-gintro">{gintro}</p>')
-    for i in ids:
-        f = _by_id[i]
-        details.append(f'<section class="qc-feature" id="{f["id"]}"><h3>{f["title"]}</h3>'
-                       + md(f["body"], "README.md")
-                       + '<p class="qc-top"><a href="#top">↑ All features</a></p></section>')
-features_page = (STYLE + '<p id="top">qlcconsole keeps everything QLC+ 4 does, and adds a theatre console\'s '
-                 "way of working on top. The features are grouped by what they add, most first. Pick one for the details, or see it all in the "
-                 "<a href=\"/features/gallery/\">gallery</a>.</p>"
-                 + rewrite("".join(toc), "README.md") + '<hr class="qc-rule">' + "".join(details))
+        body.append(f'<section class="qc-feature" id="{i}"><h2>{f["title"]}</h2>' + md(f["body"], "README.md") + "</section>")
+    prev = FEATURE_GROUPS[n - 1] if n else None
+    nxt = FEATURE_GROUPS[n + 1] if n + 1 < len(FEATURE_GROUPS) else None
+    body.append('<nav class="qc-prevnext" aria-label="Areas">'
+                + (f'<a href="/features/{prev[0]}/"><span>Previous</span>{prev[1]}</a>' if prev else '<a href="/features/"><span>Back to</span>All features</a>')
+                + (f'<a class="qc-next" href="/features/{nxt[0]}/"><span>Next</span>{nxt[1]}</a>' if nxt else "")
+                + "</nav>")
+    group_pages.append({"slug": g, "title": gtitle, "menu_order": 10 + n, "parent": "features",
+                        "content": wrap(STYLE + "".join(body))})
 
 
 # --- Home page: tools/site/home.html (its own design, DESIGN.md), with the
@@ -741,6 +775,7 @@ guide_landing = (GUIDE_STYLE + STYLE + '<div class="qc-guide">'
 pages = [
     {"slug": "home", "title": "qlcconsole", "menu_order": 0, "content": wrap(home)},
     {"slug": "features", "title": "Features", "menu_order": 1, "content": wrap(features_page)},
+] + group_pages + [
     {"slug": "gallery", "title": "Gallery", "menu_order": 2, "parent": "features", "gallery": gallery,
      "content": wrap(STYLE + "<p>qlcconsole running, every picture taken from the app itself. "
                      "Click a picture to see it full size.</p>")},
@@ -847,6 +882,13 @@ for rp in images:
         im = im.resize((WEB_W, round(im.height * WEB_W / im.width)), Image.LANCZOS)
     im = im.convert("RGBA").quantize(256, method=Image.Quantize.FASTOCTREE)
     im.save(dst, optimize=True)
+
+# Links to a feature go to its area's page (see FEATURE_URL).
+def _feature_links(html):
+    return re.sub(r'href="/features/#([^"]+)"', lambda m: 'href="%s"' % FEATURE_URL.get(m.group(1), "/features/#" + m.group(1)), html)
+for _p in pages + posts:
+    if _p["slug"] != "features":
+        _p["content"] = _feature_links(_p["content"])
 
 os.makedirs(OUT, exist_ok=True)
 with open(os.path.join(OUT, "site.json"), "w") as f:
