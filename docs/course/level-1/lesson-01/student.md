@@ -75,8 +75,10 @@ Roles: **Driver** (mouse), **Navigator** (reads each step), **Designer**
 
    {% include inapp.html do="Add a second song later" path="+ Section" see="GO plays one list, so a show has one. Each song is a **section** of it, numbered from its own first number (2.… for song 2). **+ Section** starts the next; don't make a second list." %}
 8. In the Library, open **All → Groups → Trusses** and drag
-   **TrussC-RGB** onto the dashed box under **Layers**. The note in the
-   top bar says where the drop lands: read it before you let go.
+   **TrussC-RGB** onto the dashed box under **Layers**, right under the
+   name (at Student the page keeps its other settings behind **More cue
+   settings**). The note in the top bar says where the drop lands: read
+   it before you let go.
 
    ![Dragging a group onto the cue](../../images/lesson-1-1/drop-group.png)
 

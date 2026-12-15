@@ -1133,6 +1133,10 @@ public:
     /** Forget the tab kept for the session: the next cue page opens on Edit
      *  (a new show; a test starting clean). */
     static void forgetCueTab();
+    /** Redesign B: the cue page is in its Student form (More cue settings). */
+    bool studentCuePage() const { return m_cueStudent; }
+    /** Opens or closes More cue settings (the session keeps it). */
+    void setCueMoreOpen(bool open);
     bool cueTabsShown() const;              //!< the bar is up (more than one tab has content)
     /** The tab that holds the cue page's row of @a w (a field, or a widget
      *  inside one); -1: none (the header, or not the cue page's). */
@@ -1753,6 +1757,20 @@ private:
     void registerCueTabs();
     void setCueRow(QWidget *w, bool wanted);
     bool inCueTab(QWidget *w) const;
+    /* Redesign B (docs/design/STUDENT_CUE_PAGE.md): at Student the Edit tab
+       is the cue's name, its lights and its timing; the rest is behind one
+       closed "More cue settings" row, and Timing's rows are in it. */
+    class QToolButton *m_cueMore = nullptr;
+    QLabel *m_cueMoreLevel = nullptr;
+    QList<QWidget *> m_cueRowOrder;             //!< the page's rows, as built
+    QHash<QWidget *, int> m_cueRowTabBase;      //!< their tabs, as built
+    QSet<QWidget *> m_cueFoldRows;              //!< behind More cue settings (Student)
+    bool m_cueStudent = false;
+    static bool s_cueMoreOpen;                  //!< the fold, for the session
+    void applyStudentCuePage();
+    void orderCueRows(const QList<QWidget *> &order);
+    bool cueRowShown(QWidget *w) const;
+    void updateCueMore();
     void applyCueTabs();
     void updateCueTabTitles(int tracked, bool timing, bool notes);
     QFormLayout *m_listForm = nullptr;

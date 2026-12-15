@@ -92,7 +92,9 @@ handout up so they can read ahead):
 3. Library → **All → Groups → Trusses → TrussC-RGB**: drag it onto the
    dashed box under **Layers**. Read the note in the top bar (just left of **Stop All**) aloud while dragging
    (*"a new layer on TrussC-RGB in 1.0.1 Pose"*). "A **layer** is one group
-   doing one thing in this cue."
+   doing one thing in this cue." At Student the box sits under the name, no
+   scrolling; text colour, blocking, skip and the like are behind the closed
+   **More cue settings** row (0.7), so nobody drops onto the wrong row.
 4. **Blue** then **Full** onto the row. Watch the cyc turn blue.
 5. **Why a level too?** Undo (⌘Z) the Full: the cyc stays blue — these
    LED boxes have no dimmer, so a colour alone plays at full. Say: *on a

@@ -254,6 +254,7 @@ private slots:
     // C: one context bar.
     void theContextBarSaysWhatIsInEditAndOnStage();
     void screensOnlyKeepsTheStage();
+    void theStudentCuePageIsNameLightsTiming();
     /** Q60: a typed time is kept when focus leaves its field -- a click on
      *  another cue, Tab, the page changing; Esc puts it back. */
     void typedTimesAreKeptWhenFocusLeaves();

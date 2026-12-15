@@ -153,6 +153,15 @@ from the Library lands in the tree right beside it.
     ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)).
     The tab you pick stays picked as you click from cue to cue; a new cue
     opens on **Edit**, ready for its name.
+    **At the Student level** the **Edit** tab is the cue's three things in
+    order: its number and name, its **Layers** (the drop box in reach
+    without scrolling) and cue looks, then **Fade in**, **Fade out** and
+    **Next cue plays on**. The rest (text colour, reuse, blocking, controls
+    here, and the **Timing** tab's rows: skip, sub-cues, **At timecode**…)
+    is behind one closed row, **More cue settings (N) ▸**, and the tab bar
+    reads **Edit · Tracking · Notes**. Open it and they are under it; the
+    greyed ones say which level has them. It stays open or closed for the
+    session. Standard and Advanced keep the page as above.
     It shows its number, name, note, **Text colour**, mode, base
     check box, **Overlapping layers mix**, **Skip**, **Don't move in black
     into this cue**, **At timecode** with **Learn** (the time a list that

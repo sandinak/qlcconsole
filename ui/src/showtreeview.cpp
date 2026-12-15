@@ -3267,6 +3267,21 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_cueNext = new QLabel(inner);
         m_cueNext->setWordWrap(true);
         f->addRow(tr("Next cue receives"), m_cueNext);
+        // Redesign B: at Student, what the cue page keeps folded (closed).
+        m_cueMore = new QToolButton(inner);
+        m_cueMore->setObjectName("stCueMore");
+        m_cueMore->setCheckable(true);
+        m_cueMore->setAutoRaise(true);
+        m_cueMore->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        m_cueMore->setToolTip(tr("The cue's other settings: its text colour, reuse, blocking, "
+                                 "Skip and the rest. Most shows never need them."));
+        connect(m_cueMore, &QToolButton::toggled, this, &ShowTreeView::setCueMoreOpen);
+        f->addRow(QString(), m_cueMore);
+        m_cueMoreLevel = new QLabel(inner);
+        m_cueMoreLevel->setObjectName("stCueMoreLevel");
+        m_cueMoreLevel->setWordWrap(true);
+        m_cueMoreLevel->setText(tr("The greyed ones are Standard level: View \u25b8 Workspace \u25b8 Standard."));
+        f->addRow(QString(), m_cueMoreLevel);
         registerCueTabs();
         for (QLineEdit *e : { m_cueNumber, m_cueName })
             connect(e, &QLineEdit::editingFinished, this, &ShowTreeView::slotCueEdited);
@@ -3749,6 +3764,9 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             lv->bind(w, QStringLiteral("showtree.focuscue"));
         for (QWidget *w : { static_cast<QWidget *>(m_listConvert), static_cast<QWidget *>(m_listDetach) })
             lv->bind(w, QStringLiteral("showtree.reuse"));
+        // Redesign B: the cue page's Student form.
+        connect(lv, &ShowLevel::changed, this, &ShowTreeView::applyStudentCuePage);
+        applyStudentCuePage();
     }
 
     mirrorFormTips(m_listForm);
@@ -6192,6 +6210,136 @@ void ShowTreeView::registerCueTabs()
     put({ m_cueAdvanceRow, m_cueSubCues, m_cueTcRow, m_cueTlRow, m_cueNoMib, m_cueSkip,
           m_cueFast, m_cueSpotterResume, m_cueBurstLimit, m_cueSpotters }, CueTimingTab);
     put({ m_cueNote, m_cueNeedsWork, m_cueCallsRow, m_cueFocusCall, m_cueFocusState, m_cueRefine }, CueNotesTab);
+    put({ m_cueMore, m_cueMoreLevel }, CueEditTab);
+    m_cueRowTabBase = m_cueRowTab;
+    // The rows as built: Standard's order, and Student's starting point.
+    m_cueRowOrder.clear();
+    for (int r = 0; r < m_cueForm->rowCount(); ++r)
+    {
+        QLayoutItem *it = m_cueForm->itemAt(r, QFormLayout::SpanningRole);
+        if (it == nullptr)
+            it = m_cueForm->itemAt(r, QFormLayout::FieldRole);
+        QWidget *w = it != nullptr ? it->widget() : nullptr;
+        if (w == nullptr)
+        {
+            // A row of a bare layout can't be moved by its widget: keep the order as is.
+            qWarning() << "ShowTreeView: cue page row" << r << "has no widget; the Student page keeps it in place";
+            m_cueRowOrder.clear();
+            break;
+        }
+        m_cueRowOrder << w;
+    }
+    // What Student keeps behind More cue settings: not a lesson's, and
+    // Timing's rows (the tab folds; its fades are on Edit already).
+    m_cueFoldRows = { m_cueColour, m_cueSubGoRow, m_cueControls, m_cueReuse, m_cueBlockingRow,
+                      m_hitOverride, m_cueAdvanceRow, m_cueSubCues, m_cueTcRow, m_cueTlRow, m_cueNoMib,
+                      m_cueSkip, m_cueFast, m_cueSpotterResume, m_cueBurstLimit, m_cueSpotters };
+    m_cueFoldRows.remove(nullptr);
+}
+
+bool ShowTreeView::s_cueMoreOpen = false;
+
+void ShowTreeView::orderCueRows(const QList<QWidget *> &order)
+{
+    QFormLayout *f = m_cueForm;
+    for (int i = 0; i < order.count(); ++i)
+    {
+        int row = -1;
+        QFormLayout::ItemRole role = QFormLayout::FieldRole;
+        f->getWidgetPosition(order.at(i), &row, &role);
+        if (row < 0 || row == i)
+            continue;
+        const bool visible = f->isRowVisible(row);
+        QFormLayout::TakeRowResult taken = f->takeRow(row);
+        QWidget *label = taken.labelItem != nullptr ? taken.labelItem->widget() : nullptr;
+        QWidget *field = taken.fieldItem != nullptr ? taken.fieldItem->widget() : nullptr;
+        if (role == QFormLayout::SpanningRole)
+            f->insertRow(i, field != nullptr ? field : label);
+        else
+            f->insertRow(i, label, field);
+        delete taken.labelItem;
+        delete taken.fieldItem;
+        f->setRowVisible(i, visible);
+    }
+}
+
+void ShowTreeView::applyStudentCuePage()
+{
+    if (m_cueForm == nullptr || m_cueMore == nullptr)
+        return;
+    ShowLevel *lv = ShowLevel::instance();
+    const bool student = lv != nullptr && lv->applies() && lv->effectiveLevel() == ShowLevel::Student;
+    if (student == m_cueStudent && !m_cueRowOrder.isEmpty())
+    {
+        applyCueTabs();
+        return;
+    }
+    m_cueStudent = student;
+    // Timing's rows join Edit at Student (behind the fold); back as built after.
+    m_cueRowTab = m_cueRowTabBase;
+    if (student)
+        for (auto it = m_cueRowTab.begin(); it != m_cueRowTab.end(); ++it)
+            if (it.value() == CueTimingTab)
+                it.value() = CueEditTab;
+    if (!m_cueRowOrder.isEmpty())
+    {
+        QList<QWidget *> order = m_cueRowOrder;
+        if (student)
+        {
+            // Name, then the lights, then the timing, then the fold.
+            const QList<QWidget *> up = { m_cueLayers->parentWidget(), m_cueLooks->parentWidget(), m_cueFadeIn,
+                                          m_cueFadeOut, m_cueFollowRow, m_cueMore, m_cueMoreLevel };
+            for (QWidget *w : up)
+                order.removeAll(w);
+            int at = order.indexOf(m_cueName) + 1;
+            for (QWidget *w : up)
+                order.insert(at++, w);
+        }
+        orderCueRows(order);
+    }
+    QSignalBlocker block(m_cueMore);
+    m_cueMore->setChecked(s_cueMoreOpen);
+    applyCueTabs();
+}
+
+void ShowTreeView::setCueMoreOpen(bool open)
+{
+    s_cueMoreOpen = open;
+    if (m_cueMore != nullptr && m_cueMore->isChecked() != open)
+    {
+        QSignalBlocker block(m_cueMore);
+        m_cueMore->setChecked(open);
+    }
+    applyCueTabs();
+}
+
+bool ShowTreeView::cueRowShown(QWidget *w) const
+{
+    if (!m_cueRowWanted.value(w, true) || !inCueTab(w))
+        return false;
+    if (w == m_cueMore || w == m_cueMoreLevel)
+        return false;   // updateCueMore() decides
+    return !(m_cueStudent && !s_cueMoreOpen && m_cueFoldRows.contains(w));
+}
+
+void ShowTreeView::updateCueMore()
+{
+    if (m_cueMore == nullptr)
+        return;
+    int wanted = 0;
+    bool greyed = false;
+    for (QWidget *w : std::as_const(m_cueFoldRows))
+        if (m_cueRowWanted.value(w, true))
+        {
+            ++wanted;
+            greyed = greyed || w->property("levelGreyed").toBool();
+        }
+    const bool onEdit = !m_cueTabsFilter || s_cueTab == CueEditTab;
+    const bool show = m_cueStudent && wanted > 0 && onEdit;
+    m_cueMore->setText(s_cueMoreOpen ? tr("More cue settings \u25be")
+                                     : tr("More cue settings (%1) \u25b8").arg(wanted));
+    m_cueForm->setRowVisible(m_cueMore, show);
+    m_cueForm->setRowVisible(m_cueMoreLevel, show && s_cueMoreOpen && greyed);
 }
 
 void ShowTreeView::fillSubGoHits(const QList<quint32> &hits)
@@ -6238,7 +6386,11 @@ void ShowTreeView::setCueRow(QWidget *w, bool wanted)
     if (w == nullptr)
         return;
     m_cueRowWanted.insert(w, wanted);
-    m_cueForm->setRowVisible(w, wanted && inCueTab(w));
+    if (w == m_cueMore || w == m_cueMoreLevel)
+        return;
+    m_cueForm->setRowVisible(w, cueRowShown(w));
+    if (m_cueFoldRows.contains(w))
+        updateCueMore();
 }
 
 bool ShowTreeView::inCueTab(QWidget *w) const
@@ -6288,7 +6440,9 @@ void ShowTreeView::applyCueTabs()
     m_cueTabsSyncing = false;
     m_cueForm->setRowVisible(m_cueTabBar, m_cueTabsFilter);
     for (auto it = m_cueRowTab.constBegin(); it != m_cueRowTab.constEnd(); ++it)
-        m_cueForm->setRowVisible(it.key(), m_cueRowWanted.value(it.key(), true) && inCueTab(it.key()));
+        if (it.key() != m_cueMore && it.key() != m_cueMoreLevel)
+            m_cueForm->setRowVisible(it.key(), cueRowShown(it.key()));
+    updateCueMore();
 }
 
 void ShowTreeView::updateCueTabTitles(int tracked, bool timing, bool notes)
@@ -6307,6 +6461,17 @@ void ShowTreeView::showCueTab(CueTab tab)
 {
     if (tab < 0 || tab >= CueTabCount)
         return;
+    // Student: Timing's rows are on Edit, behind More cue settings.
+    if (m_cueStudent && tab == CueTimingTab)
+    {
+        tab = CueEditTab;
+        s_cueMoreOpen = true;
+        if (m_cueMore != nullptr)
+        {
+            QSignalBlocker block(m_cueMore);
+            m_cueMore->setChecked(true);
+        }
+    }
     s_cueTab = tab;
     applyCueTabs();
 }
