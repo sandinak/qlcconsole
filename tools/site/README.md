@@ -71,7 +71,7 @@ page, the reading order) is `tools/site/guide.txt`.
 
 ## The hero montage
 
-The front page's hero is a silent 28-second loop, each picture pulling back to show all of it, captions in a strip beneath
+The front page's hero is to become a silent 28-second loop (not on the page yet: it waits for recorded clips of the app, cut in between the stills), each picture pulling back to show all of it, captions in a strip beneath
 (`assets/hero-montage-N.mp4`, poster `-N-poster.jpg`) made by
 `python3 tools/site/montage.py` from the app's own pictures, each drifting
 with a caption. It is a stand-in until recorded clips of the app replace
