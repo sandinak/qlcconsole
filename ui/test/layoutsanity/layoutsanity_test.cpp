@@ -1957,9 +1957,11 @@ void LayoutSanity_Test::theRecordPointerReadsAsALink()
         return false;
     };
     QVERIFY2(!underlined(), qPrintable(pointer->text()));
-    emit pointer->linkHovered(QStringLiteral("record"));
+    // The pointer entering and leaving the label (as the mouse does).
+    QEvent enter(QEvent::Enter), leave(QEvent::Leave);
+    QCoreApplication::sendEvent(pointer, &enter);
     QVERIFY2(underlined(), qPrintable(pointer->text()));
-    emit pointer->linkHovered(QString());
+    QCoreApplication::sendEvent(pointer, &leave);
     QVERIFY2(!underlined(), qPrintable(pointer->text()));
 
     const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
