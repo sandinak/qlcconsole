@@ -13,6 +13,11 @@ on:
   # having to invent a commit. This workflow sat unregistered with GitHub for
   # weeks; being able to fire it on demand makes that state easy to spot.
   workflow_dispatch:
+    inputs:
+      windows_only:
+        description: "Windows: run only the test programs whose name matches this regex (a crash hunt); empty runs all"
+        required: false
+        default: ""
 
 # A newer push to the same train or ci/ branch replaces its queued or running
 # run; main's and next's runs are never cancelled (each SHA of a release line
@@ -385,6 +390,7 @@ jobs:
             python-lxml:p
             libxml2:p
             nsis:p
+            gdb:p
 
       - name: Set ENV variables
         run: |
@@ -608,6 +614,7 @@ jobs:
           # failed on main b266b5aaf and passed on the same code 2 h later).
           # The budgets stay asserted on the pool gate and CI's Linux job.
           QLC_SLOW_BUILD: 1
+          ONLY: ${{ github.event.inputs.windows_only }}
         run: |
           # name:reason, one per line. Nothing skipped yet.
           SKIP=""
@@ -619,6 +626,9 @@ jobs:
           SKIPPED=""
           PASSED=0
           for t in $(find build -name '*_test.exe' -not -path '*/CMakeFiles/*' | sort); do
+            if [ -n "$ONLY" ] && ! basename "$t" | grep -q -E "$ONLY"; then
+              continue
+            fi
             why=$(printf '%s\n' "$SKIP" | sed -n "s/^$(basename "$t" .exe):\(.*\)/\1/p")
             if [ -n "$why" ]; then
               echo "=== $t skipped: $why"
