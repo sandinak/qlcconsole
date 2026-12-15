@@ -7,7 +7,8 @@ step with the README and the docs:
 | Site page | Comes from |
 |---|---|
 | Home | `tools/site/home.html`, its own design ([DESIGN.md](DESIGN.md)); facts from `README.md`, the news line from the newest post |
-| Features, Download, Getting started, About | `README.md` (Features: the "Major features" section, a contents list at the top) |
+| Features | `README.md`'s "Major features", grouped by value (most first) by `FEATURE_GROUPS` in build.py; a new feature must be placed there or the build stops |
+| Download, Getting started, About | `README.md` |
 | Coming from QLC+ 4 | `docs/features/coming-from-qlc4.md` |
 | Support | `SUPPORT.md` |
 | Examples, Which board for which job, Privacy, Course feedback (and any other page) | `tools/site/pages/*.md` (front matter: slug, title, menu_order, parent) |
