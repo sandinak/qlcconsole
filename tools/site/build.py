@@ -240,14 +240,16 @@ for m in re.finditer(r"^### (.+)$", features_md, re.M):
     features.append({"title": title, "id": slug(title), "img": im.groups() if im else None,
                      "summary": first_sentences(body, 1), "blurb": first_sentences(body, 2), "body": body})
 
-# --- Features page: grouped by value, most first: first what a theatre
-# console does that QLC+ 4 never did (docs/features/coming-from-qlc4.md,
-# "What you'll notice that's better"), then the rest. The README keeps its
+# --- Features page: grouped by value, most first: first the theatre-console
+# workflows qlcconsole adds to QLC+ 4 (docs/features/coming-from-qlc4.md,
+# "What qlcconsole adds"), then the rest. The site always celebrates QLC+
+# (the owner's rule): it says what qlcconsole adds, never "better" or
+# what QLC+ lacks. The README keeps its
 # own order; every README feature must be in one group here.
 FEATURE_GROUPS = [
-    ("The console QLC+ 4 never had",
-     "What a theatre lighting console does and QLC+ 4 doesn't: the show as cue lists that track, "
-     "a full-screen Standby and GO, and looks built from palettes instead of channel values.",
+    ("A theatre console's way of working",
+     "What qlcconsole adds on top of QLC+ 4: the show as cue lists that track, "
+     "a full-screen Standby and GO, and looks built from palettes on groups.",
      ["the-show-tree-the-show-as-cues", "run-and-the-cue-runner", "build-and-the-workbench"]),
     ("See the rig before you hang it",
      "Plot the stage in 3D, aim at marks on the stage, focus from the stage itself, "
@@ -261,7 +263,8 @@ FEATURE_GROUPS = [
      "The rig's wiring as one tree, a patch list a crew can read, and WLED and candles on the same show.",
      ["connections-devices-and-show-control", "the-patch-list-and-labels", "wled-and-hand-held-candles"]),
     ("And everything QLC+ 4 does",
-     "QLC+'s own tabs are one click away, and the rest of what's new is listed below.",
+     "Everything QLC+ built is still here: its engine, plugins, fixture library, Virtual Console "
+     "and its own tabs, one click away. The rest of what qlcconsole adds is listed below.",
      ["three-views-classic-qlc-qlcconsole-everything", "and-more"]),
 ]
 _by_id = {f["id"]: f for f in features}
@@ -285,8 +288,8 @@ for gi, (gtitle, gintro, ids) in enumerate(FEATURE_GROUPS):
         details.append(f'<section class="qc-feature" id="{f["id"]}"><h3>{f["title"]}</h3>'
                        + md(f["body"], "README.md")
                        + '<p class="qc-top"><a href="#top">↑ All features</a></p></section>')
-features_page = (STYLE + '<p id="top">Everything QLC+ 4 does, plus the console it never had. The features are '
-                 "grouped by what they add, most first. Pick one for the details, or see it all in the "
+features_page = (STYLE + '<p id="top">qlcconsole keeps everything QLC+ 4 does, and adds a theatre console\'s '
+                 "way of working on top. The features are grouped by what they add, most first. Pick one for the details, or see it all in the "
                  "<a href=\"/features/gallery/\">gallery</a>.</p>"
                  + rewrite("".join(toc), "README.md") + '<hr class="qc-rule">' + "".join(details))
 

@@ -50,7 +50,7 @@ project**. If you want a general-purpose, cross-platform controller with a
 large community and forum, use [QLC+](https://www.qlcplus.org/) itself.
 QLC+ shows (.qxw) open in qlcconsole, and the **Classic QLC+** view keeps
 QLC+'s own tabs. **Coming from QLC+ 4?** [This page](docs/features/coming-from-qlc4.md)
-says what stays the same, what's better, how to move a show over (and
+says what stays the same, what qlcconsole adds, how to move a show over (and
 back), and where each old workflow lives now.
 
 If you use QLC+ 5 and it works for you, keep using it. QLC+ 4.x is in
