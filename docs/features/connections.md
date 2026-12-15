@@ -81,8 +81,8 @@ universe has no Detail column: P and Target stand in its place.
 
 By universe, the rows carry the whole patch as columns, output side first:
 **P**, the protocol as one letter (A Art-Net, S sACN, W WLED, U a USB DMX
-interface — DMX USB, uDMX, Peperoni, Velleman —, M MIDI, O OSC; any other
-its first letter; hover a letter for the name); **Target**, where it goes
+interface — DMX USB, uDMX, Peperoni, Velleman —, M MIDI, O OSC, L OLA, B Loopback;
+any other its first letter; hover a letter for the name); **Target**, where it goes
 (the node's IP or broadcast for Art-Net, the unicast address or multicast for
 sACN, the lantern for WLED, the device itself for USB and MIDI; ⚠ in red when
 it can't be reached now, with why on hover); and **U**, the universe on the

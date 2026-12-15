@@ -833,7 +833,7 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
             QT_TR_NOOP("Feedback: where values are sent back to, with its address"),
             QT_TR_NOOP("Passthrough: input forwarded straight to the output"),
             QT_TR_NOOP("Protocol, one letter: A Art-Net, S sACN, W WLED, U USB DMX, M MIDI, "
-                       "O OSC. Click to change it; hover a letter for the name"),
+                       "O OSC, L OLA, B Loopback. Click to change it; hover a letter for the name"),
         };
         for (int c = COL_OUTPUT; c < COL_COUNT; c++)
             m_tree->headerItem()->setToolTip(c, tr(tips[c - COL_OUTPUT]));
@@ -6822,8 +6822,8 @@ QList<ConnectionsTree::OutputLegCells> ConnectionsTree::outputLegCells(Universe 
 }
 
 /** A protocol as one letter (A Art-Net, S sACN, W WLED, U a USB DMX
-    interface -- DMX USB, uDMX, Peperoni, Velleman --, M MIDI, O OSC; any
-    other its first letter), the full name for the tooltip. The letter
+    interface -- DMX USB, uDMX, Peperoni, Velleman --, M MIDI, O OSC, L OLA,
+    B Loopback; any other its first letter), the full name for the tooltip. The letter
     says how a universe leaves; Target beside it says where. */
 static QString protocolLetter(const QString &plugin)
 {
@@ -6842,6 +6842,12 @@ static QString protocolLetter(const QString &plugin)
         return QStringLiteral("U");
     if (n.contains(QLatin1String("osc")))
         return QStringLiteral("O");
+    /* OLA is L (his pick, bench M10: O is OSC); Loopback, the one other
+       L, is B. */
+    if (n == QLatin1String("ola"))
+        return QStringLiteral("L");
+    if (n == QLatin1String("loopback"))
+        return QStringLiteral("B");
     return plugin.isEmpty() ? QString() : plugin.left(1).toUpper();
 }
 

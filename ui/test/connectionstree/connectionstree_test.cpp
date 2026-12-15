@@ -2910,7 +2910,7 @@ void ConnectionsTree_Test::targetSaysOnlyWhereItGoes()
     const Case cases[] = {
         { "ArtNet", "A" }, { "E1.31", "S" }, { "WLED", "W" },
         { "DMX USB", "U" }, { "uDMX", "U" }, { "Peperoni", "U" }, { "Velleman", "U" },
-        { "MIDI", "M" }, { "OSC", "O" }, { "Loopback", "L" },
+        { "MIDI", "M" }, { "OSC", "O" }, { "OLA", "L" }, { "Loopback", "B" },
     };
     for (const Case &c : cases)
     {
