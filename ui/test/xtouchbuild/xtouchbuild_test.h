@@ -57,6 +57,8 @@ private slots:
     /** Nothing in the Workbench: A.INST again, SEL and SHIFT + F1 say so
      *  in the footer and the Board Log. */
     void nothingInTheWorkbenchIsSaidInTheBoardLog();
+    /** The bench's CoupDeGras (XTOUCHBUILD_SHOW): NX7 and NX9 on it. */
+    void theBenchShowIsOnTheStrips();
 
 private:
     void makeShow();

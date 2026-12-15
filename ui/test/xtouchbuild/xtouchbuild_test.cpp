@@ -25,6 +25,7 @@
    and the board's MIDI in and its SysEx out. */
 
 #include <QApplication>
+#include <QFileInfo>
 #include <QDialog>
 #include <QMessageBox>
 #include <QStatusBar>
@@ -71,7 +72,7 @@ const QString kXTouch = QStringLiteral("X-Touch INT");
 const QString kProfile = QStringLiteral("Behringer X-Touch");
 const quint32 kUniverse = 3;
 // The X-Touch's Mackie Control notes.
-const int kAudioInst = 65, kShift = 70, kF1 = 54, kUndo = 81, kCancel = 82;
+const int kAudioTracks = 64, kAudioInst = 65, kShift = 70, kF1 = 54, kUndo = 81, kCancel = 82;
 const int kSel1 = 24;
 // Fader 1 (pitch bend on MIDI channel 1), as a QLC+ channel.
 const QString kFader1 = QStringLiteral("#513");
@@ -124,7 +125,8 @@ void XTouchBuild_Test::initTestCase()
         cache->load(stubDir);
     m_stub = static_cast<IOPluginStub *>(cache->plugin(QStringLiteral("I/O Plugin Stub")));
     QVERIFY2(m_stub != nullptr, "the I/O plugin stub did not load");
-    m_stub->m_acceptShowControl = true;     // the board takes its SysEx (the strips)
+    m_stub->m_acceptShowControl = true;
+    m_stub->m_nameOverride = QStringLiteral("MIDI");   // as macOS's MIDI plugin: the bench show patches "MIDI"     // the board takes its SysEx (the strips)
 
     // The X-Touch on USB, its profile, its input and feedback patched on universe 4 (CoupDeGras).
     m_xt = new SimMidiDevice(m_app->doc(), m_stub, kXTouch, kUniverse, kProfile,
@@ -476,6 +478,76 @@ void XTouchBuild_Test::nothingInTheWorkbenchIsSaidInTheBoardLog()
     settle();
     QVERIFY2(logged().contains(QStringLiteral("+ Scene refused: nothing is loaded in the Workbench")),
              qPrintable(logged().right(600)));
+}
+
+/* The bench's own show, where the host has it (XTOUCHBUILD_SHOW, through
+   GATE_ENV): CoupDeGras opened from a copy, its collection 0.0.4-SHOUT
+   (three scenes) opened as NX7 did, then cue 0.0.4 opened in the
+   Workbench (NX9). Its X-Touch INT is patched on universe 4 by the show. */
+void XTouchBuild_Test::theBenchShowIsOnTheStrips()
+{
+    const QString show = qEnvironmentVariable("XTOUCHBUILD_SHOW");
+    if (show.isEmpty() || !QFileInfo::exists(show))
+        QSKIP("no XTOUCHBUILD_SHOW here");
+    QTemporaryDir fresh;
+    const QString copy = QDir(fresh.path()).filePath(QFileInfo(show).fileName());
+    QVERIFY(QFile::copy(show, copy));
+    QFile::setPermissions(copy, QFile::ReadOwner | QFile::WriteOwner);
+    m_app->clearDocument();
+    settle(100);
+    QCOMPARE(m_app->loadXML(copy), QFile::NoError);
+    settle(1500);
+    Doc *doc = m_app->doc();
+    BoardTransport *bt = doc->controlMap()->transport();
+    QVERIFY2(bt->isBoard(kUniverse), "the show's X-Touch is not a board here");
+    bt->setMode(kUniverse, BoardTransport::Cues);
+    settle();
+    quint32 shout = Function::invalidId();
+    for (Function *f : doc->functions())
+        if (f->name() == QLatin1String("0.0.4-SHOUT") && f->type() == Function::CollectionType)
+            shout = f->id();
+    QVERIFY(shout != Function::invalidId());
+    ShowTreeView *tree = ShowTreeView::instance();
+    QVERIFY(ProgrammingManager::openFunction(shout));
+    settle(100);
+    Workbench *bench = tree->dockedWorkbench();
+    QVERIFY2(bench != nullptr && bench->loadedFunction() == shout, "0.0.4-SHOUT is not open in the Workbench");
+    const int n = int(bench->stack()->layers().size());
+    QVERIFY(n >= 2);
+    QVERIFY(key(kAudioInst));
+    settle(50);
+    QCOMPARE(bt->mode(kUniverse), BoardTransport::Build);
+    QStringList names = stripLine(0);
+    QVERIFY2(names.size() == 8 && !names.at(0).isEmpty() && !names.at(n - 1).isEmpty(),
+             qPrintable(QStringLiteral("strips: [%1]; chip: %2; footer: %3")
+                           .arg(names.join(QStringLiteral("|")), bt->chipText(kUniverse), footer())));
+    QVERIFY(tree->closeWorkbench());
+    settle(50);
+
+    // NX9: cue 0.0.4 opened in the Workbench, A.INST: its own layers.
+    QVERIFY(key(kAudioTracks));
+    settle(50);
+    quint32 cue = ShowTree::invalidId();
+    for (const ShowTree::Production &p : doc->showTree()->productions())
+        for (const ShowTree::CueList &l : p.lists)
+            for (const ShowTree::Cue &c : l.cues)
+                if (c.number == QLatin1String("0.0.4") && cue == ShowTree::invalidId())
+                    cue = c.id;
+    QVERIFY(cue != ShowTree::invalidId());
+    QVERIFY(tree->openInWorkbench(cue));
+    settle(100);
+    bench = tree->dockedWorkbench();
+    QVERIFY(bench != nullptr);
+    const int layers = int(bench->stack()->layers().size());
+    QVERIFY(key(kAudioInst));
+    settle(50);
+    QCOMPARE(bt->mode(kUniverse), BoardTransport::Build);
+    names = stripLine(0);
+    QVERIFY2(layers == 0 || (names.size() == 8 && !names.at(0).isEmpty()),
+             qPrintable(QStringLiteral("%1 layer(s); strips: [%2]; chip: %3")
+                           .arg(layers).arg(names.join(QStringLiteral("|")), bt->chipText(kUniverse))));
+    QVERIFY(tree->closeWorkbench());
+    settle(50);
 }
 
 int main(int argc, char **argv)
