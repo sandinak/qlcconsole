@@ -29,14 +29,14 @@ state; click one to set it up on the right. See
 Because Devices follows the wiring, a patched universe appears only under
 the output it goes to, and only unpatched ones gather in their own
 **Unpatched** folder. Tick **By universe** for the other way round: every
-universe in number order, each with its **Output** — the protocol, where
-it goes and the far end's own universe, and nothing more ("ArtNet
-172.18.2.50 U15", "ArtNet broadcast U0", "ArtNet 10.0.0.9 U0:1:3" when the
-net or subnet isn't 0, "sACN multicast U7",
-"WLED e0:8c:fe:f9:92:e0", "DMX USB" and the widget's name, or "not
-patched") — and what it carries; hover the Output for the whole
+universe in number order, each with its protocol's letter (**P**), its
+**Target** — where it goes, and nothing more ("172.18.2.50", "broadcast",
+"multicast", "e0:8c:fe:f9:92:e0" for a WLED, the widget's name for a USB
+interface, or "not patched") — and the far end's own universe (**U**:
+"15", "0:1:3" when the net or subnet isn't 0, "7" for sACN), and what it
+carries; hover the Target for the whole
 sentence ("ArtNet → CS1 (172.18.2.211) · port 1 · universe 0:0:0", with
-"· via" the interface it leaves by when there is more than one). A universe sent two or more ways reads "2 outputs" and has a
+"· via" the interface it leaves by when there is more than one). A universe sent two or more ways reads "2 outputs" (its P lists each protocol, "A·S") and has a
 row for each under it (the arrow beside it folds them), each with its own
 Output, IP, U and Mode and its own ⚠: in red for one that can't be reached
 now (a kept output for an interface this computer doesn't have), never a
@@ -77,39 +77,44 @@ saying how many are hidden; tick **Show unused universes** to see them all.
 refers to them, so one from the middle can't be removed without renumbering
 the rest.) In the wiring, only the **Device** column is edited in place;
 Detail and Carries describe the row and aren't text to type over. By
-universe has no Detail column: Output stands in its place.
+universe has no Detail column: P and Target stand in its place.
 
-By universe, the rows carry the whole patch as columns: **Output**
-(protocol, destination and the universe at the far end; always shown, second
-from the left), **IP** (the node's address, the sACN
-unicast address, or broadcast/multicast), **U** (the universe on the far
-end: for Art-Net the universe alone while net and subnet are 0, "15", else
-net:subnet:universe, "0:1:3"; the sACN universe), **Mode** (the
-transmit mode, or a MIDI output's mode), **Input** (with its Art-Net
-universe or MIDI channel), **Profile**, **Feedback** (with its address) and
-**PT** (passthrough). Right-click the list's header, or use **Columns**, to
-show or hide each of the others; the choice is remembered. The columns run
-output side first: name, **Output**, **P**, **IP**, **U**, **Mode**; then the
-input side (**Input**, **Profile**, **Feedback**, **PT**), which is used far less and
-scrolls in from the right (scroll the list sideways; the universe's name stays at the
-left edge while you do, so you always know which row you are reading). **P**, **IP**, **Mode**, **Input** and
-**PT** are on to begin with; **U** is off (Output already reads it: turn it on to type
-into it). At 1024x640 the name and the whole output side are in view without
-scrolling. Settings you saved keep the columns you chose. **P** is the
-protocol as one letter (A Art-Net, S sACN, W WLED, M MIDI, D DMX USB, O OSC;
-hover a letter for the name; click it to change the protocol) and **Mode** is
-one letter too (S Standard, F Full, P Partial; hover for the name). A
-universe sent two ways has a row for each output, and each output row's own
-**P**, **IP**, **U** and **Mode** are fields: click the selected row's cell and
-type (a node's IP, a universe on it); Enter or leaving the cell makes it, Esc
-cancels. A clash with another universe's node port is a warning on both
-universes, not a refusal, so two universes patched backwards are swapped in
-two edits; an output that exists twice is edited from either copy (the copy
-goes in the same step), and Remove This Output always works.
+By universe, the rows carry the whole patch as columns, output side first:
+**P**, the protocol as one letter (A Art-Net, S sACN, W WLED, U a USB DMX
+interface — DMX USB, uDMX, Peperoni, Velleman —, M MIDI, O OSC; any other
+its first letter; hover a letter for the name); **Target**, where it goes
+(the node's IP or broadcast for Art-Net, the unicast address or multicast for
+sACN, the lantern for WLED, the device itself for USB and MIDI; ⚠ in red when
+it can't be reached now, with why on hover); and **U**, the universe on the
+far end (for Art-Net the universe alone while net and subnet are 0, "15",
+else net:subnet:universe, "0:1:3"; the sACN universe). P, Target and U are
+always shown. Then the input side: **Input** (with its Art-Net universe or
+MIDI channel), **Profile**, **Feedback** (with its address) and **PT**
+(passthrough), used far less, which scrolls in from the right (the
+universe's name stays at the left edge while you do, so you always know
+which row you are reading). **Mode** (the transmit mode spelled out,
+Standard, Full or Partial, or a MIDI output's mode) is in the settings beside
+the list and off in the list to begin with. Right-click the list's header, or
+use **Columns**, to show or hide Mode and the input side; the choice is
+remembered. At 1024x640 the name and the whole output side are in view
+without scrolling.
 
-A WLED output reads **WLED** and the lantern's hardware (MAC) address once
+**Double-click a cell to change what it shows** (or click the selected
+row's cell, or press F2): **P** lists the protocols by letter and name;
+**Target** is a field for the IP (the nodes heard on the network drop down
+as you type; empty is broadcast for Art-Net, multicast for sACN), a list of
+the devices for USB and MIDI, and the **WLED devices** window for a WLED;
+**U** is a field for the universe. Enter or leaving the cell makes it, Esc
+cancels. A universe sent two ways has a row for each output, each with its
+own P, Target, U and Mode. A clash with another universe's node port is a
+warning on both universes, not a refusal, so two universes patched
+backwards are swapped in two edits; an output that exists twice is edited
+from either copy (the copy goes in the same step), and Remove This Output
+always works.
+
+A WLED output's Target is the lantern's hardware (MAC) address once
 it is known — from its fixture, or from the lantern itself on the network —
-else its IP, else just **WLED**: the MAC stays the lantern's when its IP
+else its IP: the MAC stays the lantern's when its IP
 changes. **Patching a universe to a WLED sets the WLED up** in the same
 step: once its devices are set (the **WLED devices** button in the
 settings beside the list), each one with a WLED fixture on that universe is
@@ -138,9 +143,9 @@ cell in red with a **⚠**; hover it for why. An input or feedback kept for
 a device that isn't here shows the same way in its own cell.
 
 **The columns are a grid you edit in place**, for setting many universes up
-quickly: double-click a cell (or click one on the selected row) — **Output** picks
-the protocol (or **Not patched**), **IP** takes a node's address (or
-empty to broadcast), **U** takes the universe on the node (a bare number works:
+quickly: double-click a cell (or click one on the selected row) — **P** picks
+the protocol (or **Not patched**), **Target** takes a node's address (or
+empty to broadcast) or picks the USB/MIDI device, **U** takes the universe on the node (a bare number works:
 `15` is 0:0:15), and **Mode**, **Input**, **Profile** and **PT** are lists.
 Each is made as you leave the cell, as one step of **Undo Patch Change**,
 through the same rules as the settings beside the list; one that is refused (a port

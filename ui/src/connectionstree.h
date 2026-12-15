@@ -152,9 +152,12 @@ private:
 
     /** A universe's row: a patched, pending or unpatched universe. */
     static bool isUniverseRow(const QTreeWidgetItem *item);
-    /** A WLED output leg as the By universe Output cell reads it: "WLED:
-     *  <MAC>", else "WLED: <IP>", else "WLED" (+ its backups). */
+    /** A WLED output leg as the By universe Target cell reads it: its
+     *  MAC, else its IP, else "no device yet" (+ its backups). */
     QString wledOutputText(class OutputPatch *op, quint32 universe) const;
+    /** A double-click on a WLED row's Target: its devices' window. False
+     *  (nothing done) if @p item is not one WLED output. */
+    bool openWledTarget(QTreeWidgetItem *item);
     /** A By universe row's Output it cannot reach now: ⚠, red, and why. */
     static void markUnreachable(QTreeWidgetItem *item, const QStringList &reasons);
     static void markWarning(QTreeWidgetItem *item, const QStringList &reasons);
