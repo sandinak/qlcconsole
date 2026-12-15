@@ -143,8 +143,6 @@ StagePane::~StagePane()
 
 bool StagePane::wantedAtThisLevel()
 {
-    if (qEnvironmentVariableIsSet("QLC_NO_STAGE_PANE"))   // TEMP: Windows crash bisect
-        return false;
     ShowLevel *lv = ShowLevel::instance();
     return lv != nullptr && lv->applies() && lv->effectiveLevel() == ShowLevel::Student;
 }
