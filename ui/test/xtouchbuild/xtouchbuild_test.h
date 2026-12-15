@@ -48,6 +48,9 @@ private slots:
     /** NX8: SHIFT + F1 adds a scene layer; UNDO takes it away; F1 alone
      *  adds nothing. */
     void shiftF1AddsASceneAndUndoTakesItAway();
+    /** NX7 / NX8 in the qlcconsole view (no Build tab): the collection
+     *  opened in the Show Tree's docked Workbench. */
+    void aCollectionOpenedInTheShowTreeIsOnTheStrips();
     /** NX9: a cue opened in the Workbench from the Show Tree: the strips
      *  are its layers, fader 1 rides the first, CANCEL lets it go. */
     void aCueOpenedFromTheShowTreeIsOnTheStrips();

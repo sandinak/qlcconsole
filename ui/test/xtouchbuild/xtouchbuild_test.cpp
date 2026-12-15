@@ -360,6 +360,49 @@ void XTouchBuild_Test::shiftF1AddsASceneAndUndoTakesItAway()
     QCOMPARE(c->functions().size(), 2);
 }
 
+/* NX7 as the bench did it: the qlcconsole view has no Build tab (Q228), so a
+   collection opened from anywhere (the Show Tree's Library, its ▣ Open)
+   opens in the Workbench docked in the Show Tree -- Build's, lent. */
+void XTouchBuild_Test::aCollectionOpenedInTheShowTreeIsOnTheStrips()
+{
+    QVERIFY2(m_app->workspaceView() == App::ConsoleView, "not the qlcconsole view");
+    ShowTreeView *tree = ShowTreeView::instance();
+    QVERIFY(tree != nullptr);
+    QVERIFY(ProgrammingManager::openFunction(m_collection));
+    settle(50);
+    Workbench *bench = tree->dockedWorkbench();
+    QVERIFY2(bench != nullptr, "the collection did not open in the Show Tree's Workbench");
+    QCOMPARE(bench->loadedFunction(), m_collection);
+    // The Workbench on screen is the one Build mode reads.
+    QVERIFY(bench == ProgrammingManager::instance()->workbench());
+    BoardTransport *bt = m_app->doc()->controlMap()->transport();
+
+    QVERIFY(key(kAudioInst));
+    settle(50);
+    QCOMPARE(bt->mode(kUniverse), BoardTransport::Build);
+    const QStringList names = stripLine(0);
+    QVERIFY2(names.size() == 8 && names.at(0) == QLatin1String("Red") && names.at(1) == QLatin1String("Blue"),
+             qPrintable(QStringLiteral("strips: [%1]; chip: %2; footer: %3")
+                           .arg(names.join(QStringLiteral("|")), bt->chipText(kUniverse), footer())));
+    QVERIFY(key(kSel1 + 1));
+    settle(50);
+    QCOMPARE(bench->boardSelectedLayer(), 1);
+    QCOMPARE(m_xt->lamp(quint32(128 + kSel1 + 1)), 1);
+    // SHIFT + F1: a new scene, on strip 3; UNDO: gone, from the strips too.
+    QVERIFY(m_xt->noteOn(1, kShift, 127));
+    QVERIFY(key(kF1));
+    QVERIFY(m_xt->noteOn(1, kShift, 0));
+    settle(50);
+    QVERIFY2(bench->stack()->layers().size() == 3, qPrintable(footer()));
+    QVERIFY(!stripLine(0).at(2).isEmpty());
+    QVERIFY(key(kUndo));
+    settle(50);
+    QCOMPARE(bench->stack()->layers().size(), 2);
+    QVERIFY2(stripLine(0).at(2).isEmpty(), qPrintable(stripLine(0).join(QStringLiteral("|"))));
+    QVERIFY(tree->closeWorkbench());
+    settle(50);
+}
+
 void XTouchBuild_Test::aCueOpenedFromTheShowTreeIsOnTheStrips()
 {
     ShowTreeView *tree = m_app->findChild<ShowTreeView *>();
