@@ -18,6 +18,7 @@
 */
 
 #include <QPointer>
+#include <QScopeGuard>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QTimer>
@@ -577,6 +578,18 @@ quint32 SurfaceAutoPatch::setUp(QLCIOPlugin *plugin, const QString &device, cons
 
 void SurfaceAutoPatch::seedJobs(quint32 u)
 {
+    /* A board's defaults (its faders' jobs, its V-Pots as the Encoder bank)
+       are given again every time the board is found, at start and at each
+       open, so giving them is never an edit to the show: a show nobody
+       changed is not asked about (bench 12-15, dink: the new workspace the
+       app starts with, and a show just opened, asked to be saved because
+       the X-Touch's V-Pots were seeded). What was given is in the Board Log,
+       and a board set up by itself says so in the notice line. */
+    const bool wasModified = m_doc->isModified();
+    auto keep = qScopeGuard([this, wasModified]() {
+        if (!wasModified && m_doc->isModified())
+            m_doc->resetModified();
+    });
     InputOutputMap *iom = m_doc->inputOutputMap();
     InputPatch *ip = iom->inputPatch(u);
     ControlMap *cm = m_doc->controlMap();
