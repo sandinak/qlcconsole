@@ -21,7 +21,7 @@ it changes doesn't pass on (the cue-only idea from Lesson 2.1).
 
 ## Today you will
 
-- give the chorus **sub-cues**: 1.0.2.1, 1.0.2.2, 1.0.2.3;
+- give the chorus **sub-cues**: 1.0.2.1 and 1.0.2.2;
 - set how each one goes on: **Sub GO**, or **auto-follow** after a wait;
 - play them in the Run tab with **GO** and **Sub GO**.
 
@@ -30,7 +30,7 @@ it changes doesn't pass on (the cue-only idea from Lesson 2.1).
 | Word | Means |
 |---|---|
 | **Sub-cue** | A cue inside a cue (1.0.2.1, 1.0.2.2…), for hits within a section. What it changes doesn't pass on to the next cue. |
-| **Sub GO** | Steps to the next sub-cue of the cue playing (⌥⌘↩, or the Run tab's button). **GO** still goes on to the next main cue. |
+| **Sub GO** | Steps to the next sub-cue of the cue playing (⌥⌘↩, or the Run tab's button). **GO** plays the cue itself, and goes on to the next main cue. |
 | **Auto-follow** | A sub-cue that goes on by itself, a set time after the one before it has faded in. |
 | **Advance** | On a sub-cue's page: **Sub GO** or **Auto-follow after** a wait. |
 
@@ -39,11 +39,11 @@ it changes doesn't pass on (the cue-only idea from Lesson 2.1).
 On the chorus's last line the choir stomps once. The lanterns hit white
 on the stomp and are gone half a second later.
 
-| Sub-cue | When | Advance | Lights |
+| Cue | When | Advance | Lights |
 |---|---|---|---|
-| 1.0.2.1 Chorus | The chorus starts (plays with GO) | — | nothing new: the chorus as it is |
-| 1.0.2.2 Stomp | The stomp | **Sub GO** | **Lanterns**: White, Full |
-| 1.0.2.3 Stomp Out | Half a second later | **Auto-follow after 0.5 s** | **Lanterns**: Out |
+| 1.0.2 Chorus | The chorus starts | **GO** | the chorus as it is |
+| 1.0.2.1 Stomp | The stomp | **Sub GO** | **Lanterns**: White, Full |
+| 1.0.2.2 Stomp Out | Half a second later | **Auto-follow after 0.5 s** | **Lanterns**: Out |
 
 Why is the stomp a Sub GO, and its end automatic? ______________________
 
@@ -67,45 +67,45 @@ Switch roles after each part.
 3. Click **1.0.2 Chorus**. On its page's **Timing** tab, in the **Sub-cues** row, click
    **+ Sub-cue**.
    - *You should see:* **1.0.2.1** under the chorus in the tree, its page
-     open. Name it `Chorus` and press **Return**.
-4. Click **More ▾ → + Sub-cue** in the header. Name it `Stomp`.
-5. Drag **Lanterns** onto the dashed box, then **White** and **Full**
+     open. Name it `Stomp` and press **Return**.
+4. Drag **Lanterns** onto the dashed box, then **White** and **Full**
    onto its row. Its **Advance** reads **Sub GO**.
-6. **More ▾ → + Sub-cue** again. Name it `Stomp Out`, drag **Out**
-   (Palettes → Dimmer) onto its **Lanterns** row.
-7. Set its **Advance** to **Auto-follow after**, type `0.5` in the box
+5. Click **More ▾ → + Sub-cue** in the header. Name it `Stomp Out`, drag
+   **Out** (Palettes → Dimmer) onto its **Lanterns** row.
+6. Set its **Advance** to **Auto-follow after**, type `0.5` in the box
    beside it and press **Return**.
-   - *You should see:* **auto 0.5s** beside 1.0.2.3 in the tree.
+   - *You should see:* **auto 0.5s** beside 1.0.2.2 in the tree.
 
 ![Stomp Out: auto-follow after 0.5 s](../../images/lesson-2-7/stomp-out.png)
 
    **(1)** Advance, **(2)** the wait, **(3)** the sub-cue in the tree.
 
-8. Click **1.0.2 Chorus**: its **Sub-cues** row lists all three.
+7. Click **1.0.2 Chorus**: its **Sub-cues** row lists both. **At the
+   end** reads **Stop**: after the last sub-cue, Sub GO does nothing.
 
 ![The chorus's sub-cues](../../images/lesson-2-7/chorus-subcues.png)
 
-9. Save with **File ▸ Save As** → `Lesson2-7-yourname.qlcc` in
+8. Save with **File ▸ Save As** → `Lesson2-7-yourname.qlcc` in
    **Documents → qlcconsole**.
 
 ### Play it
 
-10. In the **Run** tab (⇧⌘7), click **1.0.2 Chorus** to load it, then
+9. In the **Run** tab (⇧⌘7), click **1.0.2 Chorus** to load it, then
     press **GO**.
-    - *You should see:* the chorus, and **1.0.2.1 Chorus** with it: the
-      first sub-cue plays with GO. The lanterns are dark.
-11. Press **Sub GO** on the stomp.
+    - *You should see:* the chorus, as it is: GO plays the cue itself.
+      The lanterns are dark, and **SUB NEXT** reads **1.0.2.1 Stomp**.
+10. Press **Sub GO** on the stomp.
     - *You should see:* the lanterns flash white, then go out by
-      themselves half a second later (**1.0.2.3 Stomp Out**).
+      themselves half a second later (**1.0.2.2 Stomp Out**).
 
 ![Sub GO](../../images/lesson-2-7/run-subgo.png)
 
    **(1)** Sub GO, **(2)** what's playing, **(3)** the list with the
    sub-cues.
 
-12. Press **GO**: **1.0.2.5 Flash**. The lanterns stay dark: what the
+11. Press **GO**: **1.0.2.5 Flash**. The lanterns stay dark: what the
     sub-cues changed doesn't pass on.
-13. Press **Stop**.
+12. Press **Stop**.
 
 ## Stuck?
 
@@ -119,8 +119,11 @@ Switch roles after each part.
 
 ## Done early? (Extension)
 
-1. A second stomp: click **1.0.2.3 Stomp Out**, then **More ▾ → +
-   Sub-cue**. It's **1.0.2.4**; name it `Stomp 2` and drop **Red** and
+1. A second stomp: click **1.0.2.2 Stomp Out**, then **More ▾ → +
+   Sub-cue**. It's **1.0.2.3**; name it `Stomp 2` and drop **Red** and
    **Full** on its grey Lanterns row. It waits for **Sub GO**. Play the
    chorus again with two stomps.
-2. Start your [Level 2 check](level-check.md) cue sheet.
+2. A chorus that stomps again and again: on the chorus's page, set **At
+   the end** to **Loop to .1**. Now Sub GO after the last stomp goes back
+   to **1.0.2.1 Stomp**, as often as the choir stomps.
+3. Start your [Level 2 check](level-check.md) cue sheet.

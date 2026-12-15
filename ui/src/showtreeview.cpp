@@ -5785,6 +5785,11 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
                                          "highest intensity wins, the last started sets the rest."));
         }
     }
+    {
+        // At the end (0.7): the cue's sub-cues', on its page and each sub-cue's.
+        QSignalBlocker block(m_subEnd);
+        m_subEnd->setCurrentIndex(!list.looks && m_st->subCueLoop(cue.id) ? 1 : 0);
+    }
     m_cueNumber->setText(cue.number);
     m_cueNumber->setPlaceholderText(QString::number(index + 1));
     m_cueNumber->setToolTip(list.isSubCues() ? tr("Its number under its cue: %1").arg(m_st->cueNumber(list, index))
@@ -5803,10 +5808,6 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
                                         : tr("Sub GO: it waits for Sub GO. Auto-follow: it goes on by itself the "
                                              "wait after the one before it has faded in (the first: after the "
                                              "cue's own look, which GO plays by itself)."));
-    }
-    {
-        QSignalBlocker block(m_subEnd);
-        m_subEnd->setCurrentIndex(m_st->subCueLoop(cue.id) ? 1 : 0);
     }
     else if (!list.looks)
     {
