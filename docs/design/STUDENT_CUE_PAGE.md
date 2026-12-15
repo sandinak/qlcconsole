@@ -17,7 +17,7 @@ The cue page's **Edit** tab, top to bottom:
 2. **Number**, **Name**.
 3. **Layers** with its drop box, then **Cue looks**.
 4. **Fade in**, **Fade out**, **Next cue plays on**.
-5. **More cue settings (N) ▸**: one closed row (`stCueMore`). It holds Text
+5. **More Cue Settings (N) ▸**: one closed row (`stCueMore`). It holds Text
    colour, Sub GO, Controls here, Reuse, Blocking, the hit override and the
    **Timing** tab's rows (Advance, Sub-cues, At timecode, Timeline, Don't
    move in black, Skip, Fast, Spotter may resume, Burst limit, Needs). N

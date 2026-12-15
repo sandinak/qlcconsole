@@ -20,5 +20,5 @@ levels; hidden, it is not drawn (the view's live timer runs only on
 screen), so Standard and Advanced pay nothing.
 
 Not done here, for later: the Student cue page ("one cue, three things",
-More cue settings ▸) and the Rig Overview's own window becoming the docked
+More Cue Settings ▸) and the Rig Overview's own window becoming the docked
 pane's pop-out (they are two views of one renderer today).

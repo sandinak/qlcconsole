@@ -14692,7 +14692,7 @@ void ShowTreeView_Test::effectRowsShots()
 /* Redesign B (docs/design/STUDENT_CUE_PAGE.md): at Student the cue page's
    Edit tab is the cue's number and name, its lights (the drop box in
    reach), its looks and its timing; everything else is behind one closed
-   "More cue settings" row, Timing's rows with it (the tab folds). Standard
+   "More Cue Settings" row, Timing's rows with it (the tab folds). Standard
    gets the page back exactly as it was. */
 void ShowTreeView_Test::theStudentCuePageIsNameLightsTiming()
 {
@@ -14755,7 +14755,7 @@ void ShowTreeView_Test::theStudentCuePageIsNameLightsTiming()
     QVERIFY(fadeIn->isVisibleTo(&view));
     // Closed: the settings no lesson uses are out of the way, counted.
     QVERIFY(more->isVisibleTo(&view));
-    QVERIFY2(more->text().startsWith(QStringLiteral("More cue settings (")), qPrintable(more->text()));
+    QVERIFY2(more->text().startsWith(QStringLiteral("More Cue Settings (")), qPrintable(more->text()));
     QVERIFY(!colour->isVisibleTo(&view));
     QVERIFY(!skip->isVisibleTo(&view));
     // Timing is folded into Edit: its tab is gone, Edit · Tracking · Notes.
@@ -14765,7 +14765,7 @@ void ShowTreeView_Test::theStudentCuePageIsNameLightsTiming()
     more->click();
     QVERIFY(colour->isVisibleTo(&view));
     QVERIFY(skip->isVisibleTo(&view));
-    QVERIFY2(more->text().startsWith(QStringLiteral("More cue settings")), qPrintable(more->text()));
+    QVERIFY2(more->text().startsWith(QStringLiteral("More Cue Settings")), qPrintable(more->text()));
     QWidget *why = view.findChild<QWidget *>("stCueMoreLevel");
     QVERIFY(why != nullptr);
     QCOMPARE(why->isVisibleTo(&view), !colour->isEnabled());

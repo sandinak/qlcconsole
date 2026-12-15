@@ -158,7 +158,7 @@ from the Library lands in the tree right beside it.
     without scrolling) and cue looks, then **Fade in**, **Fade out** and
     **Next cue plays on**. The rest (text colour, reuse, blocking, controls
     here, and the **Timing** tab's rows: skip, sub-cues, **At timecode**…)
-    is behind one closed row, **More cue settings (N) ▸**, and the tab bar
+    is behind one closed row, **More Cue Settings (N) ▸**, and the tab bar
     reads **Edit · Tracking · Notes**. Open it and they are under it; the
     greyed ones say which level has them. It stays open or closed for the
     session. Standard and Advanced keep the page as above.

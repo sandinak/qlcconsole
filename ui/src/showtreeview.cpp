@@ -3280,7 +3280,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_cueMoreLevel = new QLabel(inner);
         m_cueMoreLevel->setObjectName("stCueMoreLevel");
         m_cueMoreLevel->setWordWrap(true);
-        m_cueMoreLevel->setText(tr("The greyed ones are Standard level: View \u25b8 Workspace \u25b8 Standard."));
+        m_cueMoreLevel->setText(tr("The greyed ones are Standard level: View ▸ Workspace ▸ Standard."));
         f->addRow(QString(), m_cueMoreLevel);
         registerCueTabs();
         for (QLineEdit *e : { m_cueNumber, m_cueName })
@@ -4989,7 +4989,7 @@ void ShowTreeView::buildTree()
                 {
                     ci->setIcon(0, style()->standardIcon(QStyle::SP_MediaSkipForward));
                     const QString why = tr("Skipped: GO passes over it. It tracks as if it weren't in the list; "
-                                           "a jump straight to it still plays it. Right-click \u25b8 Unskip cue "
+                                           "a jump straight to it still plays it. Right-click ▸ Unskip cue "
                                            "(or \u2318/) puts it back.");
                     for (int c = 0; c < TreeColumnCount; ++c)
                     {
@@ -6229,7 +6229,7 @@ void ShowTreeView::registerCueTabs()
         }
         m_cueRowOrder << w;
     }
-    // What Student keeps behind More cue settings: not a lesson's, and
+    // What Student keeps behind More Cue Settings: not a lesson's, and
     // Timing's rows (the tab folds; its fades are on Edit already).
     m_cueFoldRows = { m_cueColour, m_cueSubGoRow, m_cueControls, m_cueReuse, m_cueBlockingRow,
                       m_hitOverride, m_cueAdvanceRow, m_cueSubCues, m_cueTcRow, m_cueTlRow, m_cueNoMib,
@@ -6336,8 +6336,8 @@ void ShowTreeView::updateCueMore()
         }
     const bool onEdit = !m_cueTabsFilter || s_cueTab == CueEditTab;
     const bool show = m_cueStudent && wanted > 0 && onEdit;
-    m_cueMore->setText(s_cueMoreOpen ? tr("More cue settings \u25be")
-                                     : tr("More cue settings (%1) \u25b8").arg(wanted));
+    m_cueMore->setText(s_cueMoreOpen ? tr("More Cue Settings ▾")
+                                     : tr("More Cue Settings (%1) ▸").arg(wanted));
     m_cueForm->setRowVisible(m_cueMore, show);
     m_cueForm->setRowVisible(m_cueMoreLevel, show && s_cueMoreOpen && greyed);
 }
@@ -6461,7 +6461,7 @@ void ShowTreeView::showCueTab(CueTab tab)
 {
     if (tab < 0 || tab >= CueTabCount)
         return;
-    // Student: Timing's rows are on Edit, behind More cue settings.
+    // Student: Timing's rows are on Edit, behind More Cue Settings.
     if (m_cueStudent && tab == CueTimingTab)
     {
         tab = CueEditTab;
@@ -8948,7 +8948,7 @@ bool ShowTreeView::setCuesSkipped(const QList<quint32> &cueIds, bool skip)
 {
     if (cueIds.isEmpty() || !m_st->setCuesSkipped(cueIds, skip))
         return false;
-    m_hint->setText(skip ? tr("Skipped %1: GO passes over it (⌘/ or right-click \u25b8 Unskip puts it back; a jump "
+    m_hint->setText(skip ? tr("Skipped %1: GO passes over it (⌘/ or right-click ▸ Unskip puts it back; a jump "
                               "still plays it)")
                            .arg(cueIds.count() == 1 ? tr("1 cue") : tr("%1 cues").arg(cueIds.count()))
                          : tr("Unskipped %1: GO plays it again")
