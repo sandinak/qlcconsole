@@ -643,6 +643,16 @@ jobs:
               if [ $rc -gt 128 ] || ! grep -a -q "^FAIL!" /tmp/t.log; then
                 grep -a -E "^(PASS|FAIL!|SKIP|QDEBUG|QINFO|QWARN|QCRITICAL)" /tmp/t.log | tail -n 12
                 tail -n 30 /tmp/t.log
+                # The default 2000-message cap hides where a chatty test died
+                # (showtreeworkbench 2026-12-15): once more uncapped, the last
+                # finished function and the non-debug tail.
+                if [ $rc -gt 128 ] || [ $rc -eq 127 ]; then
+                  echo "=== $t once more, -maxwarnings 0"
+                  ( cd "$(dirname "$t")" && PATH="${DLLDIRS}${PATH}" QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 \
+                      /usr/bin/timeout 300 "./$(basename "$t")" -maxwarnings 0 > /tmp/t2.log 2>&1 ) || echo "rc=$?"
+                  grep -a -E "^(PASS|FAIL!|SKIP)" /tmp/t2.log | tail -n 3
+                  grep -a -v "^QDEBUG" /tmp/t2.log | tail -n 40
+                fi
               fi
             else
               PASSED=$((PASSED + 1))
