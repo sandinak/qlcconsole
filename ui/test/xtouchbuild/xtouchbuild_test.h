@@ -54,6 +54,9 @@ private slots:
     /** NX9: a cue opened in the Workbench from the Show Tree: the strips
      *  are its layers, fader 1 rides the first, CANCEL lets it go. */
     void aCueOpenedFromTheShowTreeIsOnTheStrips();
+    /** A collection open in the Show Tree's Workbench comes back with the
+     *  tab (left and come back to): Build mode's strips name its scenes. */
+    void aCollectionComesBackWithTheShowTreeTab();
     /** Nothing in the Workbench: A.INST again, SEL and SHIFT + F1 say so
      *  in the footer and the Board Log. */
     void nothingInTheWorkbenchIsSaidInTheBoardLog();

@@ -444,6 +444,45 @@ void XTouchBuild_Test::aCueOpenedFromTheShowTreeIsOnTheStrips()
     settle(50);
 }
 
+/* A collection opened in the Show Tree's Workbench, the tab left and come
+   back to: the Workbench has it again, and Build mode's strips name its
+   scenes (it came back empty: only a cue was reopened, never a function,
+   and the strips went blank). */
+void XTouchBuild_Test::aCollectionComesBackWithTheShowTreeTab()
+{
+    ShowTreeView *tree = ShowTreeView::instance();
+    QVERIFY(tree != nullptr);
+    m_app->m_tab->setCurrentWidget(tree);
+    settle(100);
+    QVERIFY(ProgrammingManager::openFunction(m_collection));
+    settle(100);
+    QVERIFY(tree->dockedWorkbench() != nullptr);
+    QCOMPARE(tree->dockedWorkbench()->loadedFunction(), m_collection);
+
+    // Another tab, then the Show Tree again.
+    QWidget *run = m_app->findChild<QWidget *>(QStringLiteral("runTab"));
+    QVERIFY(run != nullptr && m_app->m_tab->indexOf(run) >= 0);
+    m_app->m_tab->setCurrentWidget(run);
+    settle(100);
+    QVERIFY(!tree->isVisible());
+    m_app->m_tab->setCurrentWidget(tree);
+    settle(100);
+    Workbench *bench = tree->dockedWorkbench();
+    QVERIFY2(bench != nullptr, "the Workbench did not come back docked");
+    QCOMPARE(bench->loadedFunction(), m_collection);
+
+    BoardTransport *bt = m_app->doc()->controlMap()->transport();
+    QVERIFY(key(kAudioInst));
+    settle(50);
+    QCOMPARE(bt->mode(kUniverse), BoardTransport::Build);
+    const QStringList names = stripLine(0);
+    QVERIFY2(names.size() == 8 && names.at(0) == QLatin1String("Red") && names.at(1) == QLatin1String("Blue"),
+             qPrintable(QStringLiteral("strips: [%1]; chip: %2").arg(names.join(QStringLiteral("|")),
+                                                                     bt->chipText(kUniverse))));
+    QVERIFY(tree->closeWorkbench());
+    settle(50);
+}
+
 /* The bench's own case (NX7, NX8 on evoms): Build mode with nothing in the
    Workbench. The strips are blank and nothing can be done -- said on the
    footer and in the Board Log, the bench's record (it had no line for a
