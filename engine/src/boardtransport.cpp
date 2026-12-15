@@ -32,6 +32,7 @@
 #include "surfacelayout.h"
 #include "surfacesetup.h"
 #include "fixturegroup.h"
+#include "groupmasters.h"
 #include "encoderbank.h"
 #include "outputpatch.h"
 #include "inputpatch.h"
@@ -139,6 +140,9 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
        parked), not left holding a job to a group that is gone (a later group
        given that id would take it over unasked). */
     connect(m_doc, &Doc::fixtureGroupRemoved, this, &BoardTransport::groupRemoved);
+    // A strip's group muted or unmuted (its MUTE, the Run tab, a new show): MUTE's lamp follows.
+    if (GroupMasters *gm = m_doc->groupMasters())
+        connect(gm, &GroupMasters::mutedChanged, this, &BoardTransport::refreshAll);
     // SEL's lights follow the Build selection.
     if (ProgrammerController *pc = m_doc->programmer())
         connect(pc, &ProgrammerController::programmerSelectionChanged, this, &BoardTransport::refreshAll);
@@ -498,7 +502,7 @@ void BoardTransport::groupRemoved(quint32 groupId)
                     if (op.tag == Universe::InputPatchTag && !op.profile.isEmpty())
                         profile = op.profile;
         const SurfaceLayout::Strips s = SurfaceLayout::forProfile(profile).strips();
-        if (!s.faders.contains(b->channel) && !s.mute.contains(b->channel))
+        if (!s.faders.contains(b->channel) && !s.mute.contains(b->channel) && !s.solo.contains(b->channel))
             continue;       // not a strip's: a job a person gave elsewhere
         const quint32 u = b->universe;
         cm->forgetPlaced(u, b->channel);
@@ -518,7 +522,7 @@ void BoardTransport::groupRemoved(quint32 groupId)
 void BoardTransport::letGoOfHeld(quint32 universe)
 {
     /* The board went away (or was patched again) with keys down: their
-       releases never come. A MUTE's flash is let go of, SEL is up, a half
+       releases never come. A SOLO's flash is let go of, SEL is up, a half
        made pick is dropped. */
     ControlMap *cm = m_doc->controlMap();
     for (const quint64 k : m_flashing.keys())
@@ -575,8 +579,11 @@ QString BoardTransport::jobWords(quint32 universe, quint32 channel, Mode in, boo
     {
         int i = int(s.sel.indexOf(channel));
         const bool mute = i < 0 && s.mute.contains(channel);
+        const bool solo = i < 0 && !mute && s.solo.contains(channel);
         if (mute)
             i = int(s.mute.indexOf(channel));
+        else if (solo)
+            i = int(s.solo.indexOf(channel));
         if (i < 0)
         {
             const int v = int(s.vpots.indexOf(channel));
@@ -589,8 +596,16 @@ QString BoardTransport::jobWords(quint32 universe, quint32 channel, Mode in, boo
         }
         const FixtureGroup *g = m_doc->fixtureGroup(stripGroup(universe, i));
         if (g == nullptr)
-            return mute ? QString() : say(tr("Sel"), tr("Select (no group master: hold SEL and turn V-Pot %1)").arg(i + 1));
-        return mute ? say(tr("Flash"), tr("Flash %1").arg(g->name())) : say(tr("Select"), tr("Select %1").arg(g->name()));
+            return mute || solo ? QString()
+                                : say(tr("Sel"), tr("Select (no group master: hold SEL and turn V-Pot %1)").arg(i + 1));
+        // Bench XT5 / XT6: MUTE takes the group to black (a mixer's mute), SOLO flashes it.
+        if (mute)
+        {
+            const GroupMasters *gm = m_doc->groupMasters();
+            return gm != nullptr && gm->isMuted(g->id()) ? say(tr("Unmute"), tr("Unmute %1").arg(g->name()))
+                                                         : say(tr("Mute"), tr("Mute %1 (black)").arg(g->name()));
+        }
+        return solo ? say(tr("Flash"), tr("Flash %1").arg(g->name())) : say(tr("Select"), tr("Select %1").arg(g->name()));
     }
     // The Timeline: each strip is a track, by its place on the faders.
     const QList<std::tuple<const QList<quint32> *, QString, QString>> keys = {
@@ -649,12 +664,17 @@ bool BoardTransport::owns(quint32 universe, quint32 channel) const
     ControlMap *cm = m_doc->controlMap();
     if (mode(universe) != Timeline)
     {
-        // MUTE flashes the strip's group master, when a person gave it no job of its own.
+        /* MUTE takes the strip's group to black, SOLO flashes it (bench XT5 /
+           XT6), when a person gave the key no job of its own. */
         const int m = int(s.mute.indexOf(channel));
         if (m >= 0)
+            return cm != nullptr && cm->bindingsOn(universe, channel).isEmpty()
+                   && stripGroup(universe, m) != FixtureGroup::invalidId();
+        const int so = int(s.solo.indexOf(channel));
+        if (so >= 0)
             return m_flashing.contains(keyOf(universe, channel))
                    || (cm != nullptr && cm->bindingsOn(universe, channel).isEmpty()
-                       && stripGroup(universe, m) != FixtureGroup::invalidId());
+                       && stripGroup(universe, so) != FixtureGroup::invalidId());
         // SEL held, in Design: the strip's V-Pot and its push pick its group.
         const int v = qMax(int(s.vpots.indexOf(channel)), int(s.vpush.indexOf(channel)));
         if (v >= 0 && m_doc->mode() == Doc::Design && v < s.sel.size()
@@ -872,16 +892,42 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
     }
     if (mode(universe) == Cues && assignInput(universe, l, channel, value))
         return;
-    /* Cues: MUTE flashes its strip's group master while it is held (its
-       release always lets go, whatever the mode is by then). */
-    if ((mode(universe) == Cues && s.mute.contains(channel) && owns(universe, channel))
+    /* Cues: MUTE takes its strip's group to black, as a mixer's mute, and
+       again brings it back (bench XT5: "shouldn't mute black out, not
+       full?"). In Design and Operate alike: it darkens, it never starts
+       anything. Its lamp blinks while the group is muted. */
+    if (mode(universe) == Cues && s.mute.contains(channel) && owns(universe, channel))
+    {
+        if (value == 0)
+            return;
+        const int strip = int(s.mute.indexOf(channel));
+        const quint32 g = stripGroup(universe, strip);
+        GroupMasters *gm = m_doc->groupMasters();
+        const FixtureGroup *fg = m_doc->fixtureGroup(g);
+        if (gm == nullptr || fg == nullptr)
+            return;
+        const bool on = !gm->isMuted(g);
+        gm->setMuted(g, on);
+        const QString line = on ? tr("%1: MUTE %2: %3 is dark (MUTE again brings it back).")
+                                      .arg(l.shortName()).arg(strip + 1).arg(fg->name())
+                                : tr("%1: MUTE %2: %3 is back.").arg(l.shortName()).arg(strip + 1).arg(fg->name());
+        note(universe, on ? tr("MUTE %1: %2 muted (black)").arg(strip + 1).arg(fg->name())
+                          : tr("MUTE %1: %2 unmuted").arg(strip + 1).arg(fg->name()));
+        emit said(line);
+        lampKeys(universe);
+        return;
+    }
+    /* Cues: SOLO flashes its strip's group master while it is held (its
+       release always lets go, whatever the mode is by then). Bench XT6: it
+       was MUTE's job; MUTE now takes the group to black (above). */
+    if ((mode(universe) == Cues && s.solo.contains(channel) && owns(universe, channel))
         || (value == 0 && m_flashing.contains(keyOf(universe, channel))))
     {
         ControlMap *cm = m_doc->controlMap();
         const quint64 k = keyOf(universe, channel);
         if (value > 0)
         {
-            const quint32 g = stripGroup(universe, int(s.mute.indexOf(channel)));
+            const quint32 g = stripGroup(universe, int(s.solo.indexOf(channel)));
             if (cm != nullptr && g != FixtureGroup::invalidId() && !m_flashing.contains(k))
             {
                 cm->setGroupFlash(g, true);
@@ -891,13 +937,13 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
                    there is nothing to see. */
                 const FixtureGroup *fg = m_doc->fixtureGroup(g);
                 const QString name = fg != nullptr ? fg->name() : QString();
-                const int strip = int(s.mute.indexOf(channel)) + 1;
+                const int strip = int(s.solo.indexOf(channel)) + 1;
                 const QString line = cm->flashedChannels() > 0
-                              ? tr("%1: MUTE %2 flashes %3 at full while you hold it.").arg(l.shortName()).arg(strip).arg(name)
-                              : tr("%1: MUTE %2: %3 has no dimmer or colour channel to flash (is it patched?).")
+                              ? tr("%1: SOLO %2 flashes %3 at full while you hold it.").arg(l.shortName()).arg(strip).arg(name)
+                              : tr("%1: SOLO %2: %3 has no dimmer or colour channel to flash (is it patched?).")
                                     .arg(l.shortName()).arg(strip).arg(name);
-                // The Board Log has what the footer was told (bench R1.1: it had nothing of a MUTE).
-                note(universe, tr("MUTE %1: %2 flashed at full, %3 channel(s); footer: %4")
+                // The Board Log has what the footer was told (bench R1.1: it had nothing of a held key).
+                note(universe, tr("SOLO %1: %2 flashed at full, %3 channel(s); footer: %4")
                                    .arg(strip).arg(name).arg(cm->flashedChannels()).arg(line));
                 emit said(line);
                 // The emergency stop lets the flash go: the lamp follows (after the map's own let-go).
@@ -911,7 +957,7 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
             if (cm != nullptr)
                 cm->setGroupFlash(m_flashing.value(k), false);
             m_flashing.remove(k);
-            note(universe, tr("MUTE %1 let go: the flash ends").arg(s.mute.indexOf(channel) + 1));
+            note(universe, tr("SOLO %1 let go: the flash ends").arg(s.solo.indexOf(channel) + 1));
             lampKeys(universe);
         }
         return;

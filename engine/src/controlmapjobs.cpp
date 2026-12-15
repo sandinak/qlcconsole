@@ -273,8 +273,10 @@ bool ControlMap::pressJob(const Binding &b)
     SurfaceBoardLog *log = !isKey(b) && m_doc->surfaceSetup() != nullptr ? m_doc->surfaceSetup()->boardLog()
                                                                          : nullptr;
     /* Two controls for a dangerous job (the operator rules): the board's
-       Shift held, as Shift+STOP. Alone it does nothing, and says so. */
-    if (isGuardedJob(type))
+       Shift held, as Shift+STOP. Alone it does nothing, and says so. The
+       Design / Operate key is one in Operate (a mode switch there takes two
+       controls, as the board's own mode keys). */
+    if (isGuardedJob(type) || (type == DesignOperateTarget && m_doc->mode() == Doc::Operate))
     {
         /* On the Shift key itself (a show file's, a Learn's: the map never
            offers it) its own press would be both controls: never. */
@@ -481,6 +483,17 @@ bool ControlMap::pressJob(const Binding &b)
                 }
             }
             break;
+        case DesignOperateTarget:
+        {
+            /* The app's mode, its own way (bench XT25): Operate with its
+               checks, or back to Design with its question on the screen. */
+            const bool toOperate = m_doc->mode() != Doc::Operate;
+            emit fired(toOperate ? tr("Design / Operate: to Operate")
+                                 : tr("Design / Operate: back to Design? (answer on the screen)"));
+            emit modeSwitchAsked(toOperate);
+            acted = true;
+            break;
+        }
         case SpotterStatusTarget:
         {
             /* A lamp only (board Q413 A): a press never holds, arms or kills.
@@ -710,6 +723,7 @@ const ConsoleKey kConsoleKeys[] = {
     { "timelineCycle", ControlMap::CycleTimelineTarget, false },
     { "recordCue", ControlMap::RecordCueTarget, false },
     { "updateCue", ControlMap::UpdateCueTarget, false },
+    { "designOperate", ControlMap::DesignOperateTarget, false },
 };
 }
 
@@ -761,7 +775,7 @@ bool ControlMap::consoleJobFromRole(const QString &role, Target *target)
         { QStringLiteral("PrevSong"), PreviousSongTarget }, { QStringLiteral("ClearSelection"), ClearSelectionTarget },
         { QStringLiteral("EditLiveStore"), EditLiveStoreTarget }, { QStringLiteral("EffectSize"), EffectSizeTarget },
         { QStringLiteral("TimelineCycle"), CycleTimelineTarget }, { QStringLiteral("RecordCue"), RecordCueTarget },
-        { QStringLiteral("UpdateCue"), UpdateCueTarget } };
+        { QStringLiteral("UpdateCue"), UpdateCueTarget }, { QStringLiteral("DesignOperate"), DesignOperateTarget } };
     Target t;
     if (plain.contains(kind) && role == kind)
         t = job(plain.value(kind), 0);
@@ -1008,6 +1022,36 @@ void ControlMap::expireTouches()
         m_touchTimer->stop();
 }
 
+ControlMap::Lamp ControlMap::subGoLamp() const
+{
+    /* The same answers ShowControl::run() gives a Sub GO (bench XT15: F1 was
+       dark while it would fire the cue's hit). */
+    Chaser *chaser = targetChaser(Binding(0, 0, cueList(runList())));
+    if (chaser == nullptr || !chaser->isRunning())
+        return LampOff;
+    const int step = chaser->currentStepIndex();
+    if (chaser->isSubGoStep(step))
+    {
+        // Not started yet (GO into it this moment), or a next sub-cue: a press takes it.
+        return chaser->currentSubCueIndex() < 0 || chaser->nextSubCueIndex() >= 0 ? LampWaiting : LampOff;
+    }
+    // No sub-cues: the hits armed at the live cue and chosen for Sub GO, in Operate only.
+    const ShowControl *sc = m_doc->showControl();
+    const ShowTreeController *st = m_doc->showTree();
+    if (sc == nullptr || st == nullptr || m_doc->mode() != Doc::Operate)
+        return LampOff;
+    const QList<quint32> hits = sc->subGoHitsNow(chaser);
+    if (hits.isEmpty())
+        return LampOff;
+    for (const quint32 h : hits)
+    {
+        const Function *f = m_doc->function(st->lookFunction(h));
+        if (f != nullptr && !f->isRunning())
+            return LampWaiting;     // a press fires it
+    }
+    return LampStandby;             // every one on: a press turns one off
+}
+
 ControlMap::Lamp ControlMap::jobLamp(const Binding &b) const
 {
     // A job that takes Shift on a board with none never fires: dark.
@@ -1025,11 +1069,7 @@ ControlMap::Lamp ControlMap::jobLamp(const Binding &b) const
     switch (b.target.type)
     {
         case SubGoTarget:
-        {
-            Chaser *chaser = targetChaser(Binding(0, 0, cueList(runList())));
-            return chaser != nullptr && chaser->isRunning() && chaser->isSubGoStep(chaser->currentStepIndex())
-                       ? LampStandby : LampOff;
-        }
+            return subGoLamp();
         case FadeStopTarget:
             return m_doc->masterTimer() != nullptr && m_doc->masterTimer()->runningFunctions() > 0
                        ? LampStandby : LampOff;
@@ -1048,6 +1088,9 @@ ControlMap::Lamp ControlMap::jobLamp(const Binding &b) const
             return songStep(-1) >= 0 ? LampStandby : LampOff;
         case EditLiveStoreTarget:
             return m_editLive->isOn() && m_editLive->hasTrims() ? LampStandby : LampOff;
+        case DesignOperateTarget:
+            // Ready in Design; lit (the board's blink) while in Operate, as a mode key in use.
+            return m_doc->mode() == Doc::Operate ? LampRunning : LampStandby;
         case RecordCueTarget:
         case UpdateCueTarget:
             // Lit while a press would keep something: turns pending, in Design.

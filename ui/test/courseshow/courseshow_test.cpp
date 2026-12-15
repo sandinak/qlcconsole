@@ -19,6 +19,7 @@
 
 #include <QDockWidget>
 #include "../common/fixtureeditor.h"
+#include "../common/leaveoperate.h"
 #include <QMenuBar>
 #include <QtMath>
 #include <QTextDocument>
@@ -1885,8 +1886,9 @@ void CourseShow_Test::lessonFiveRunsTheShow()
     QTRY_COMPARE_WITH_TIMEOUT(sends(doc, "US Step 1"), QByteArray("\x00\x00\x00", 3), kRigWait);
     QTRY_VERIFY_WITH_TIMEOUT(run->nextText().contains("1.0.0"), kRigWait);
     qInfo().noquote() << "[L5] after Stop:" << run->nowText() << "| next:" << run->nextText();
-    // Back to Design: nothing runs, so it doesn't ask.
+    // Back to Design: nothing runs, and it still asks (bench XT25, 0.7).
     settle(300);
+    answerLeaveOperate();   // leaving Operate always asks (bench XT25)
     m_app->m_modeToggleAction->trigger();
     settle(100);
     QCOMPARE(doc->mode(), Doc::Design);
@@ -2170,6 +2172,7 @@ void CourseShow_Test::lessonFiveOperate()
                             .arg(sinceStop.elapsed())
                             .arg(running.isEmpty() ? QStringLiteral("nothing") : running.join(QStringLiteral(", ")))));
     settle(300);
+    answerLeaveOperate();   // leaving Operate always asks (bench XT25)
     m_app->m_modeToggleAction->trigger();
     settle(100);
     QCOMPARE(doc->mode(), Doc::Design);
@@ -2342,6 +2345,7 @@ void CourseShow_Test::lessonHouseLights()
     settle(100);
     QCOMPARE(doc->mode(), Doc::Operate);
     QTRY_COMPARE_WITH_TIMEOUT(out("Stage Power"), 255, kRigWait);
+    answerLeaveOperate();   // leaving Operate always asks (bench XT25)
     m_app->m_modeToggleAction->trigger();
     settle(100);
     QCOMPARE(doc->mode(), Doc::Design);
@@ -3949,6 +3953,7 @@ void CourseShow_Test::lessonPictures()
         }
         press(run, "crStop");
         QTest::qWait(800);
+        answerLeaveOperate();   // leaving Operate always asks (bench XT25)
         m_app->m_modeToggleAction->trigger();      // Design again
         settle(300);
         QCOMPARE(dc->mode(), Doc::Design);
@@ -5982,6 +5987,7 @@ void CourseShow_Test::lessonTwoSixFiresAHit()
     run = runTab(m_app);
     press(run, "crStop");
     QTest::qWait(500);
+    answerLeaveOperate();   // leaving Operate always asks (bench XT25)
     m_app->m_modeToggleAction->trigger();
     settle(100);
     QCOMPARE(doc->mode(), Doc::Design);
@@ -6517,6 +6523,7 @@ void CourseShow_Test::lessonThreeFiveFollowsTheTimecode()
     doc->operateSettings()->setRemoteGo(false);
     press(run, "crStop");
     settle(300);
+    answerLeaveOperate();   // leaving Operate always asks (bench XT25)
     m_app->m_modeToggleAction->trigger();
     settle(100);
     doc->resetModified();
@@ -6598,6 +6605,7 @@ void CourseShow_Test::lessonThreeEightRunsTheShow()
     run = runTab(m_app);
     press(run, "crStop");
     QTest::qWait(300);
+    answerLeaveOperate();   // leaving Operate always asks (bench XT25)
     m_app->m_modeToggleAction->trigger();
     settle(100);
     doc->resetModified();

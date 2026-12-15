@@ -18,6 +18,7 @@
 */
 
 #include <QtTest>
+#include "../common/leaveoperate.h"
 #include <QDir>
 #include <QTabWidget>
 #include <QTabBar>
@@ -432,6 +433,7 @@ void MainBar_Test::theShowControlsWorkInBothPlacements()
         QVERIFY(modeBtn->isChecked());
         QVERIFY(modeBtn->toolTip().contains(QStringLiteral("Design")));   // where a click goes
         QVERIFY(modeBtn->toolTip().contains(QKeySequence("CTRL+F12").toString(QKeySequence::NativeText)));
+        answerLeaveOperate();       // leaving Operate always asks (bench XT25)
         modeBtn->click();
         QCOMPARE(m_app->doc()->mode(), Doc::Design);
         QCOMPARE(modeBtn->text(), QStringLiteral("Design"));
@@ -440,6 +442,7 @@ void MainBar_Test::theShowControlsWorkInBothPlacements()
         m_app->m_modeToggleAction->trigger();
         QCOMPARE(m_app->doc()->mode(), Doc::Operate);
         QCOMPARE(modeBtn->text(), QStringLiteral("Operate"));
+        answerLeaveOperate();
         m_app->m_modeToggleAction->trigger();
         QCOMPARE(m_app->doc()->mode(), Doc::Design);
         QCOMPARE(modeBtn->text(), QStringLiteral("Design"));
@@ -476,7 +479,17 @@ void MainBar_Test::theModeButtonSwitchesBothWaysAndKeepsItsGuards()
     b->click();
     QCOMPARE(doc->mode(), Doc::Operate);
     QCOMPARE(b->text(), QStringLiteral("Operate"));
+    // Bench XT25: leaving Operate asks, even with nothing running; staying is the default.
+    QString asked;
+    answerLeaveOperate(false, &asked);
     b->click();
+    QVERIFY2(asked.contains(QStringLiteral("Go back to Design")), qPrintable(asked));
+    QCOMPARE(doc->mode(), Doc::Operate);
+    QCOMPARE(b->text(), QStringLiteral("Operate"));
+    asked.clear();
+    answerLeaveOperate(true, &asked);
+    b->click();
+    QVERIFY(!asked.isEmpty());
     QCOMPARE(doc->mode(), Doc::Design);
     QCOMPARE(b->text(), QStringLiteral("Design"));
 

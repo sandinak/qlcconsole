@@ -265,6 +265,74 @@ void GroupMasters_Test::aFlashIsAtFullWhateverTheGroupMasterSays()
     QCOMPARE(out(uni(), kDimmer), 0);
 }
 
+/* Bench XT5 (0.7, 2026-12-15): "shouldn't MUTE black out, not full?" A
+   board's MUTE takes its strip's group to black, as a mixer's mute: the
+   group's intensity is at 0 whatever its master or the cue says, with or
+   without a master of its own; its other channels (pan) are untouched; the
+   other groups are as they were. A Flash held over a mute is seen (the
+   hand on the key is the latest word), and the mute is back after it. A
+   deleted group, or a new show, lets go of its mute. */
+void GroupMasters_Test::aMutedGroupIsDarkWhateverItsMaster()
+{
+    FixtureGroup *front = group("Front", { m_movers[0] }, 255);
+    FixtureGroup *plain = group("Plain", { m_movers[1] });       // no master of its own
+    GroupMasters *gm = m_doc->groupMasters();
+    ControlMap *cm = m_doc->controlMap();
+    QSignalSpy muted(gm, &GroupMasters::mutedChanged);
+    Scene *s = look({ m_movers[0], m_movers[1], m_movers[2] }, 200, 10);
+    s->start(m_doc->masterTimer(), FunctionParent::master());
+    frame(3);
+    QCOMPARE(out(uni(), kDimmer), 200);
+
+    gm->setMuted(front->id(), true);
+    QVERIFY(gm->isMuted(front->id()));
+    QCOMPARE(muted.count(), 1);
+    frame();                                                    // at once: a hand on a key
+    QCOMPARE(out(uni(), kDimmer), 0);
+    QCOMPARE(out(uni(), kPan), 10);                             // only the intensity
+    QCOMPARE(out(uni(), kMoverStride + kDimmer), 200);          // the others as they were
+    gm->setMuted(front->id(), true);                            // again: nothing new
+    QCOMPARE(muted.count(), 1);
+
+    // A group with no master is muted too.
+    gm->setMuted(plain->id(), true);
+    frame();
+    QCOMPARE(out(uni(), kMoverStride + kDimmer), 0);
+    QCOMPARE(out(uni(), 2 * kMoverStride + kDimmer), 200);
+    QCOMPARE(gm->mutedGroups(), QSet<quint32>({ front->id(), plain->id() }));
+
+    // A Flash over a mute is seen while it is held; the mute is back after.
+    cm->setGroupFlash(front->id(), true);
+    frame(3);
+    QCOMPARE(out(uni(), kDimmer), 255);
+    cm->setGroupFlash(front->id(), false);
+    frame(3);
+    QCOMPARE(out(uni(), kDimmer), 0);
+
+    // Unmuted: the cue under its master again.
+    front->setMasterLevel(128);
+    gm->setMuted(front->id(), false);
+    frame();
+    QCOMPARE(out(uni(), kDimmer), 100);
+    QVERIFY(!gm->isMuted(front->id()));
+
+    // A deleted group lets go of its mute.
+    m_doc->deleteFixtureGroup(plain->id());
+    QCoreApplication::processEvents();
+    frame();
+    QVERIFY(gm->mutedGroups().isEmpty());
+    QCOMPARE(out(uni(), kMoverStride + kDimmer), 200);
+
+    // A cleared show keeps no mute.
+    gm->setMuted(front->id(), true);
+    QVERIFY(!gm->mutedGroups().isEmpty());
+    s->stop(FunctionParent::master());
+    frame(3);
+    m_doc->clearContents();
+    QCoreApplication::processEvents();
+    QVERIFY(gm->mutedGroups().isEmpty());
+}
+
 /* An override hit wins over the show on its channels, and a master scales
    what it sends too: "house to full" under a half master is half. */
 void GroupMasters_Test::anOverrideHitIsScaledToo()

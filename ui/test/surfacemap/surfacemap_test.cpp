@@ -288,8 +288,12 @@ void SurfaceMap_Test::theP1mMapSaysItsModeAndItsJobs()
     QVERIFY2(maps.titleText(0).contains(QStringLiteral("Cues")) && !maps.titleText(0).contains(QStringLiteral("No group")),
              qPrintable(maps.titleText(0)));
     QCOMPARE(mv->jobText(fader1), QStringLiteral("Level: Front"));
-    QCOMPARE(mv->jobText(mute1), QStringLiteral("Flash"));
-    QVERIFY2(mv->toolTipFor(mute1).contains(QStringLiteral("Flash Front")), qPrintable(mv->toolTipFor(mute1)));
+    // Bench XT5 / XT6: MUTE takes the group to black, SOLO flashes it.
+    const quint32 solo1 = 128 + 8;
+    QCOMPARE(mv->jobText(mute1), QStringLiteral("Mute"));
+    QVERIFY2(mv->toolTipFor(mute1).contains(QStringLiteral("Mute Front (black)")), qPrintable(mv->toolTipFor(mute1)));
+    QCOMPARE(mv->jobText(solo1), QStringLiteral("Flash"));
+    QVERIFY2(mv->toolTipFor(solo1).contains(QStringLiteral("Flash Front")), qPrintable(mv->toolTipFor(solo1)));
     QCOMPARE(mv->jobText(sel1), QStringLiteral("Select"));
     QVERIFY(mv->toolTipFor(sel1).contains(QStringLiteral("Select Front")));
     QCOMPARE(mv->jobText(track), QStringLiteral("Timeline"));
@@ -299,7 +303,7 @@ void SurfaceMap_Test::theP1mMapSaysItsModeAndItsJobs()
     // The table says the same.
     bool rowSays = false;
     for (const SurfaceMapView::Row &r : mv->rows())
-        rowSays = rowSays || (r.channel == mute1 && r.job == QStringLiteral("Flash"));
+        rowSays = rowSays || (r.channel == solo1 && r.job == QStringLiteral("Flash"));
     QVERIFY(rowSays);
 
     // In the Timeline the strips are tracks, live, header and labels.
@@ -786,7 +790,9 @@ void SurfaceMap_Test::theP1mLabelsAreNeverCut()
                     for (const QString &legend : { QStringLiteral("M"), QStringLiteral("□") })
                         QVERIFY2(mv->paintedLabel(144 + quint32(i)) != legend && mv->paintedLabel(152 + quint32(i)) != legend,
                                  "a key with a job shows its printed legend");
-                QVERIFY(mv->paintedLabel(144).startsWith(QStringLiteral("Fl")));
+                // Bench XT5 / XT6: MUTE mutes (black), SOLO flashes.
+                QVERIFY2(mv->paintedLabel(144).startsWith(QStringLiteral("Mu")), qPrintable(mv->paintedLabel(144)));
+                QVERIFY2(mv->paintedLabel(136).startsWith(QStringLiteral("Fl")), qPrintable(mv->paintedLabel(136)));
                 QVERIFY(mv->paintedLabel(152).startsWith(QStringLiteral("Sel")));
             }
             // UX-16: no two keys of one strip read the same (Flash and Select, not "Front" twice).
@@ -2316,7 +2322,7 @@ void SurfaceMap_Test::anXTouchsMuteAndSubGoSpeakInTheFooterAsOnDink()
     QCOMPARE(stripOrder(), QStringList({ QStringLiteral("groupMaster%1").arg(spots->id()),
                                          QStringLiteral("groupMaster%1").arg(wash->id()) }));
 
-    // R1.1: strip 2's master at a quarter; MUTE 2 held flashes it at full, and says so where he reads it.
+    // R1.1: strip 2's master at a quarter; SOLO 2 held (MUTE's job until bench XT6) flashes it at full, and says so.
     wash->setMasterLevel(64);
     settle();
     QCOMPARE(levelOf(wash->id()), QStringLiteral("25%"));
@@ -2332,10 +2338,10 @@ void SurfaceMap_Test::anXTouchsMuteAndSubGoSpeakInTheFooterAsOnDink()
         return f != nullptr ? f->value() : -1;
     };
     motors();
-    QVERIFY(xint.press(QStringLiteral("Mute 2")));
+    QVERIFY(xint.press(QStringLiteral("Solo 2")));
     settle();
     QVERIFY(cm->isFlashing(wash->id()));
-    QVERIFY2(footerSays().contains(QStringLiteral("MUTE 2 flashes USt-W-ALL at full")), qPrintable(footerSays()));
+    QVERIFY2(footerSays().contains(QStringLiteral("SOLO 2 flashes USt-W-ALL at full")), qPrintable(footerSays()));
     QCOMPARE(levelOf(wash->id()), QStringLiteral("FLASH"));
     // The flash shows on both faders, the master's own level untouched (his 2026-12-11 retest).
     motors();
@@ -2347,12 +2353,12 @@ void SurfaceMap_Test::anXTouchsMuteAndSubGoSpeakInTheFooterAsOnDink()
     settle();
     QCOMPARE(int(wash->masterLevel()), 64);
     const QString log = doc->surfaceSetup()->boardLog()->text(3);
-    QVERIFY2(log.contains(QStringLiteral("MUTE 2: USt-W-ALL flashed at full")), qPrintable(log.right(600)));
-    // R1.2: MUTE 1 as well; each let go goes back to its own master.
-    QVERIFY(xint.press(QStringLiteral("Mute 1")));
+    QVERIFY2(log.contains(QStringLiteral("SOLO 2: USt-W-ALL flashed at full")), qPrintable(log.right(600)));
+    // R1.2: SOLO 1 as well; each let go goes back to its own master.
+    QVERIFY(xint.press(QStringLiteral("Solo 1")));
     settle();
     QVERIFY(cm->isFlashing(spots->id()) && cm->isFlashing(wash->id()));
-    QVERIFY(xint.release(QStringLiteral("Mute 2")));
+    QVERIFY(xint.release(QStringLiteral("Solo 2")));
     settle();
     QVERIFY(!cm->isFlashing(wash->id()));
     QVERIFY(cm->isFlashing(spots->id()));
@@ -2363,12 +2369,33 @@ void SurfaceMap_Test::anXTouchsMuteAndSubGoSpeakInTheFooterAsOnDink()
     QCOMPARE(runFader(wash->id()), 64);
     QCOMPARE(int(wash->masterLevel()), 64);
     QCOMPARE(motor.value(513, -1), 255);        // strip 1 still held
-    QVERIFY(xint.release(QStringLiteral("Mute 1")));
+    QVERIFY(xint.release(QStringLiteral("Solo 1")));
     settle();
     QVERIFY(!cm->isFlashing(spots->id()));
     motors();
     QCOMPARE(motor.value(513, -1), 255);        // AT-Spots' master is at full: back to it
     QCOMPARE(int(spots->masterLevel()), 255);
+
+    /* Bench XT5: MUTE 2 takes the group to black, and again brings it back.
+       The Run tab says MUTED on its fader; the motor and the master stay
+       where they are (a mixer's mute: the fader keeps its place). */
+    motors();
+    motor.clear();
+    QVERIFY(xint.press(QStringLiteral("Mute 2")));
+    QVERIFY(xint.release(QStringLiteral("Mute 2")));
+    settle();
+    QVERIFY(doc->groupMasters()->isMuted(wash->id()));
+    QVERIFY(!cm->isFlashing(wash->id()));
+    QCOMPARE(levelOf(wash->id()), QStringLiteral("MUTED"));
+    QVERIFY2(footerSays().contains(QStringLiteral("MUTE 2: USt-W-ALL is dark")), qPrintable(footerSays()));
+    motors();
+    QCOMPARE(motor.value(4609, -1), -1);         // no motor sent: the fader stays put
+    QCOMPARE(int(wash->masterLevel()), 64);
+    QVERIFY(xint.press(QStringLiteral("Mute 2")));
+    QVERIFY(xint.release(QStringLiteral("Mute 2")));
+    settle();
+    QVERIFY(!doc->groupMasters()->isMuted(wash->id()));
+    QCOMPARE(levelOf(wash->id()), QStringLiteral("25%"));
 
     // R1.3: F1 (Sub GO) with the Run tab's list not playing: never silent.
     QTest::qWait(1100);         // one line a second per key (ControlMap::say())
@@ -2392,7 +2419,7 @@ void SurfaceMap_Test::anXTouchsMuteAndSubGoSpeakInTheFooterAsOnDink()
 
 /* Shots for review (QLC_SHOT_DIR): the Run tab's group masters with his
    X-Touch's strips (fader 1 a group made after fader 2's), idle and with
-   MUTE 2 held, at the three window sizes. */
+   SOLO 2 held (the flash, bench XT6), at the three window sizes. */
 void SurfaceMap_Test::theRunTabsGroupMastersShots()
 {
     const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
@@ -2453,14 +2480,14 @@ void SurfaceMap_Test::theRunTabsGroupMastersShots()
         QVERIFY(app.grab().save(shots + QStringLiteral("/runtab-group-masters-%1.png").arg(tag)));
         if (strip->isVisible() && !strip->size().isEmpty())
             QVERIFY(strip->grab().save(shots + QStringLiteral("/runtab-group-masters-strip-%1.png").arg(tag)));
-        QVERIFY(xint.press(QStringLiteral("Mute 2")));
+        QVERIFY(xint.press(QStringLiteral("Solo 2")));
         settle();
         QTest::qWait(100);
         settle();
         QVERIFY(app.grab().save(shots + QStringLiteral("/runtab-group-masters-mute2-held-%1.png").arg(tag)));
         if (strip->isVisible() && !strip->size().isEmpty())
             QVERIFY(strip->grab().save(shots + QStringLiteral("/runtab-group-masters-strip-mute2-held-%1.png").arg(tag)));
-        QVERIFY(xint.release(QStringLiteral("Mute 2")));
+        QVERIFY(xint.release(QStringLiteral("Solo 2")));
         settle();
     }
     doc->resetModified();

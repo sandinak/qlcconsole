@@ -34,6 +34,7 @@
 #include "outputrulekeeper.h"
 #include "surfacelayout.h"
 #include "fixturegroup.h"
+#include "groupmasters.h"
 #include "encoderbank.h"
 #include "controlmap.h"
 #include "track.h"
@@ -136,14 +137,25 @@ SurfaceLamps::State BoardTransport::keyLamp(quint32 universe, quint32 channel) c
             return !group->fixtureList().isEmpty() && pc->allInProgrammerSelection(group->fixtureList())
                        ? L::Engaged : L::Live;
         }
+        // MUTE: engaged (the Mackie blink) while its group is muted, black (bench XT5).
         const int mute = int(s.mute.indexOf(channel));
         if (mute >= 0)
+        {
+            const quint32 g = stripGroup(universe, mute);
+            if (g == FixtureGroup::invalidId())
+                return L::Dark;
+            const GroupMasters *gm = m_doc->groupMasters();
+            return gm != nullptr && gm->isMuted(g) ? L::Engaged : L::Live;
+        }
+        // SOLO: engaged while it holds its group's flash (bench XT6).
+        const int solo = int(s.solo.indexOf(channel));
+        if (solo >= 0)
         {
             const ControlMap *cm = m_doc->controlMap();
             const quint64 k = (quint64(universe) << 32) | channel;
             if (cm != nullptr && m_flashing.contains(k) && cm->isFlashing(m_flashing.value(k)))
                 return L::Engaged;
-            return stripGroup(universe, mute) != FixtureGroup::invalidId() ? L::Live : L::Dark;
+            return stripGroup(universe, solo) != FixtureGroup::invalidId() ? L::Live : L::Dark;
         }
         return L::Dark;
     }

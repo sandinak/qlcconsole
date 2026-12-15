@@ -45,12 +45,15 @@ GroupMasterStrip::GroupMasterStrip(Doc *doc, QWidget *parent)
     row->setSpacing(6);
     connect(doc->groupMasters(), &GroupMasters::changed, this, &GroupMasterStrip::rebuild);
     connect(doc->groupMasters(), &GroupMasters::levelChanged, this, &GroupMasterStrip::slotLevelChanged);
-    // A board's MUTE (or a Flash key) holding a group at full: said on its fader's level.
-    connect(doc->groupMasters(), &GroupMasters::flashedChanged, this, [this]() {
+    /* A board's SOLO (or a Flash key) holding a group at full, or its MUTE
+       taking it to black: said on its fader's level. */
+    auto showAll = [this]() {
         for (auto it = m_levels.constBegin(); it != m_levels.constEnd(); ++it)
             if (const FixtureGroup *g = m_doc->fixtureGroup(it.key()))
                 showLevel(it.key(), g->masterLevel());
-    });
+    };
+    connect(doc->groupMasters(), &GroupMasters::flashedChanged, this, showAll);
+    connect(doc->groupMasters(), &GroupMasters::mutedChanged, this, showAll);
     /* The board's strips are laid out here as on the board (bench R1.2):
        a strip given a group, or taken from it, moves the faders. */
     if (ControlMap *cm = doc->controlMap())
@@ -160,14 +163,24 @@ void GroupMasterStrip::showLevel(quint32 groupId, uchar level)
         const QSignalBlocker block(fader);
         fader->setValue(shown);
     }
-    /* Held in a Flash (a board's MUTE): at full whatever its master says,
+    /* Held in a Flash (a board's SOLO): at full whatever its master says,
        and said so here -- the rig may be dark on the bench (R1.1). */
     if (flashed)
     {
         label->setText(tr("FLASH"));
-        label->setToolTip(tr("Held at full by a Flash (a board's MUTE) while it is held; "
+        label->setToolTip(tr("Held at full by a Flash (a board's SOLO) while it is held; "
                              "the master is %1% again when it is let go.").arg(qRound(level * 100.0 / UCHAR_MAX)));
         label->setStyleSheet(QStringLiteral("font-weight: bold;"));
+        return;
+    }
+    /* Muted (a board's MUTE, bench XT5): black whatever its master says; the
+       fader keeps the master's level, which is back when it is unmuted. */
+    if (m_doc->groupMasters()->isMuted(groupId))
+    {
+        label->setText(tr("MUTED"));
+        label->setToolTip(tr("Black: muted by a board's MUTE. MUTE again brings it back at %1%.")
+                              .arg(qRound(level * 100.0 / UCHAR_MAX)));
+        label->setStyleSheet(QStringLiteral("color: #d08a1c; font-weight: bold;"));
         return;
     }
     label->setToolTip(QString());

@@ -51,6 +51,7 @@
 #include "gamepadlayout.h"
 #include "hidprofile.h"
 #include "controlmap.h"
+#include "groupmasters.h"
 #include "deskrecord.h"
 #include "surfacelayout.h"
 #include "surfacelamps.h"
@@ -3559,13 +3560,23 @@ void SurfaceSim_Test::theIconP1mPagesItsStripsAndPlaysTheTimeline()
         QVERIFY(bt->assignStripGroup(u, i, groups.at(i)));
     QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Cues"));
 
-    // MUTE 1 flashes group 1 while held.
-    QVERIFY(p1m.press(QStringLiteral("Mute 1")));
+    // SOLO 1 flashes group 1 while held (bench XT6: it was MUTE's).
+    QVERIFY(p1m.press(QStringLiteral("Solo 1")));
     settle();
     QVERIFY(cm->isFlashing(groups.at(0)));
-    QVERIFY(p1m.release(QStringLiteral("Mute 1")));
+    QVERIFY(p1m.release(QStringLiteral("Solo 1")));
     settle();
     QVERIFY(!cm->isFlashing(groups.at(0)));
+    // MUTE 1 takes group 1 to black, and again brings it back (bench XT5); it flashes nothing.
+    QVERIFY(p1m.tap(QStringLiteral("Mute 1")));
+    settle();
+    QVERIFY(m_doc->groupMasters()->isMuted(groups.at(0)));
+    QVERIFY(!cm->isFlashing(groups.at(0)));
+    QCOMPARE(p1m.lamp(QStringLiteral("Mute 1")), 1)   /* muted: engaged, the Mackie blink */;
+    QVERIFY(p1m.tap(QStringLiteral("Mute 1")));
+    settle();
+    QVERIFY(!m_doc->groupMasters()->isMuted(groups.at(0)));
+    QCOMPARE(p1m.lamp(QStringLiteral("Mute 1")), 127) /* a press mutes it: live, on */;
 
     // BANK and CHANNEL page no groups in Cues: said, the strips keep theirs.
     QVERIFY(p1m.tap(QStringLiteral("Bank right")));
@@ -5374,10 +5385,11 @@ void SurfaceSim_Test::aJogSpinKeepsItsClicksWhileTheShowRestarts()
              qPrintable(QStringLiteral("%1 after %2 ms").arg(position).arg(spun.elapsed())));
 }
 
-/* Bench X7 (build 6334): holding MUTE on strip 2 gave the person nothing
-   to see. The footer now says what the key flashes while it is held (or why
-   there is nothing to light) and the group is flashed, strip 2 as strip 1. */
-void SurfaceSim_Test::theXTouchsMuteSaysWhatItFlashes()
+/* Bench X7 (build 6334): holding the flash key on strip 2 gave the person
+   nothing to see. The footer now says what the key flashes while it is held
+   (or why there is nothing to light) and the group is flashed, strip 2 as
+   strip 1. Bench XT6 (0.7): the flash is SOLO's, no longer MUTE's. */
+void SurfaceSim_Test::theXTouchsSoloSaysWhatItFlashes()
 {
     const quint32 u = plugXTouch(m_doc, m_stub);
     QVERIFY(u != UINT_MAX);
@@ -5394,21 +5406,90 @@ void SurfaceSim_Test::theXTouchsMuteSaysWhatItFlashes()
     QVERIFY(bt->assignStripGroup(u, 0, first->id()));
     QVERIFY(bt->assignStripGroup(u, 1, second->id()));
     QSignalSpy said(bt, &BoardTransport::said);
-    const int mute2 = 17;       // MUTE of strip 2 (note 16 + 1)
-    QVERIFY(xt.noteOn(1, mute2, 127));
+    const int solo2 = 9;        // SOLO of strip 2 (note 8 + 1)
+    QVERIFY(xt.noteOn(1, solo2, 127));
     QVERIFY(cm->isFlashing(second->id()));
-    QVERIFY2(!cm->isFlashing(first->id()), "MUTE 2 flashed strip 1's group");
+    QVERIFY2(!cm->isFlashing(first->id()), "SOLO 2 flashed strip 1's group");
     QCOMPARE(said.count(), 1);
     const QString line = said.last().at(0).toString();
-    QVERIFY2(line.contains(QStringLiteral("MUTE 2")) && line.contains(QStringLiteral("USt-W-ALL")), qPrintable(line));
+    QVERIFY2(line.contains(QStringLiteral("SOLO 2")) && line.contains(QStringLiteral("USt-W-ALL")), qPrintable(line));
     // This group holds no fixture: the line says there is nothing to light, not a silent key.
     QVERIFY2(line.contains(QStringLiteral("no dimmer or colour channel")), qPrintable(line));
-    QVERIFY(xt.noteOn(1, mute2, 0));
+    QVERIFY(xt.noteOn(1, solo2, 0));
     QVERIFY(!cm->isFlashing(second->id()));
+    QVERIFY(!m_doc->groupMasters()->isMuted(second->id()));     // a flash mutes nothing
+}
+
+/* Bench XT5 (0.7): "shouldn't MUTE black out, not full?" In Cues the
+   X-Touch's MUTE takes its strip's group to black, as a mixer's mute: a
+   press mutes, the next brings it back, in Design and Operate alike, said
+   on the footer, its lamp blinking while it is muted (the Mackie blink is
+   velocity 1). MUTE 2 is strip 2's alone; a strip with no group has none. */
+void SurfaceSim_Test::theXTouchsMuteTakesItsGroupToBlack()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ControlMap *cm = m_doc->controlMap();
+    GroupMasters *gm = m_doc->groupMasters();
+    m_doc->setMode(Doc::Design);
+    FixtureGroup *first = new FixtureGroup(m_doc);
+    first->setName(QStringLiteral("Front"));
+    QVERIFY(m_doc->addFixtureGroup(first));
+    FixtureGroup *second = new FixtureGroup(m_doc);
+    second->setName(QStringLiteral("StepTops"));
+    QVERIFY(m_doc->addFixtureGroup(second));
+    QVERIFY(bt->assignStripGroup(u, 0, first->id()));
+    QVERIFY(bt->assignStripGroup(u, 1, second->id()));
+    settle();
+    QSignalSpy said(bt, &BoardTransport::said);
+    const int mute2 = 17, mute3 = 18;   // MUTE of strips 2 and 3 (note 16 + n)
+    QCOMPARE(xt.lamp(quint32(128 + mute2)), 127);              // a press would mute it: live
+    QCOMPARE(xt.lamp(quint32(128 + mute3)), 0);                // no group: dark
+
+    QVERIFY(xt.noteOn(1, mute2, 127));
+    QVERIFY(xt.noteOn(1, mute2, 0));                            // the release does nothing more
+    settle();
+    QVERIFY(gm->isMuted(second->id()));
+    QVERIFY(!gm->isMuted(first->id()));
+    QVERIFY(!cm->isFlashing(second->id()));
+    QVERIFY2(said.last().at(0).toString().contains(QStringLiteral("StepTops is dark")),
+             qPrintable(said.last().at(0).toString()));
+    QCOMPARE(xt.lamp(quint32(128 + mute2)), 1);                // muted: the Mackie blink
+    QCOMPARE(bt->jobWords(u, 128 + mute2, BoardTransport::Cues, true), QStringLiteral("Unmute"));
+
+    // In Operate too: a mute darkens, it never starts anything.
+    m_doc->setMode(Doc::Operate);
+    settle();
+    QVERIFY(xt.noteOn(1, mute2, 127));
+    QVERIFY(xt.noteOn(1, mute2, 0));
+    settle();
+    QVERIFY(!gm->isMuted(second->id()));
+    QVERIFY2(said.last().at(0).toString().contains(QStringLiteral("StepTops is back")),
+             qPrintable(said.last().at(0).toString()));
+    QCOMPARE(xt.lamp(quint32(128 + mute2)), 127);
+    QVERIFY(xt.noteOn(1, mute3, 127));                          // no group: nothing
+    QVERIFY(xt.noteOn(1, mute3, 0));
+    settle();
+    QVERIFY(gm->mutedGroups().isEmpty());
+
+    // Muted from elsewhere (the Run tab, a script): the lamp follows.
+    gm->setMuted(second->id(), true);
+    settle();
+    QCOMPARE(xt.lamp(quint32(128 + mute2)), 1);
+    gm->setMuted(second->id(), false);
+    settle();
+    QCOMPARE(xt.lamp(quint32(128 + mute2)), 127);
+    m_doc->setMode(Doc::Design);
 }
 
 /* The X-Touch's F1 (Sub GO) on a cue with no sub-cues fires the hit armed
-   for that cue, and the footer names it; a second press turns it off. */
+   for that cue, and the footer names it; a second press turns it off.
+   Bench XT15 (0.7): F1 was dark the whole time ("perhaps it should be
+   blinking?"). It blinks while a press would fire the hit (Operate, the cue
+   live), is on while the hit is on (a press turns it off), and is dark when
+   a press would do nothing (the list stopped, or Design). */
 void SurfaceSim_Test::theXTouchsF1FiresTheCuesHit()
 {
     const quint32 u = plugXTouch(m_doc, m_stub);
@@ -5441,6 +5522,9 @@ void SurfaceSim_Test::theXTouchsF1FiresTheCuesHit()
     Function *f = m_doc->function(st->lookFunction(hit));
     QVERIFY(f != nullptr);
     QSignalSpy fired(cm, &ControlMap::fired);
+    const quint32 f1Lamp = 128 + 54;
+    settle();
+    QCOMPARE(xt.lamp(f1Lamp), 0);                           // nothing playing: dark
     m_doc->setMode(Doc::Operate);
     ShowControl::Request go;
     go.command = ShowControl::Go;
@@ -5449,6 +5533,8 @@ void SurfaceSim_Test::theXTouchsF1FiresTheCuesHit()
     m_doc->masterTimer()->timerTick();
     settle();
     QTRY_COMPARE(st->runningCue(list), cue);
+    QTRY_COMPARE(xt.lamp(f1Lamp), 1);                       // a press would fire the hit: the Mackie blink
+    QCOMPARE(cm->lamp(*cm->bindingOn(u, 182)), ControlMap::LampWaiting);
     QVERIFY(xt.noteOn(1, 54, 127));
     QVERIFY(xt.noteOn(1, 54, 0));
     m_doc->masterTimer()->timerTick();
@@ -5456,15 +5542,20 @@ void SurfaceSim_Test::theXTouchsF1FiresTheCuesHit()
     QTRY_VERIFY2(f->isRunning(), "F1 did not fire the cue's hit");
     QVERIFY(!fired.isEmpty());
     QCOMPARE(fired.last().at(0).toString(), QStringLiteral("Sub GO: hit Vocal"));
+    QTRY_COMPARE(xt.lamp(f1Lamp), 127);                     // the hit is on: a press turns it off, on
     QVERIFY(xt.noteOn(1, 54, 127));
     QVERIFY(xt.noteOn(1, 54, 0));
     m_doc->masterTimer()->timerTick();
     m_doc->masterTimer()->timerTick();
     settle();
     QTRY_VERIFY(!f->isRunning());
+    QTRY_COMPARE(xt.lamp(f1Lamp), 1);                       // ready to fire it again
+    // In Design a hit never fires: dark, though the cue is live.
+    m_doc->setMode(Doc::Design);
+    settle();
+    QTRY_COMPARE(xt.lamp(f1Lamp), 0);
     m_doc->function(go.chaser)->stop(FunctionParent::master());
     settle();
-    m_doc->setMode(Doc::Design);
 }
 
 /* Bench X28 (build 6334): the X-Touch's USB cable pulled and put back did
@@ -5512,9 +5603,9 @@ void SurfaceSim_Test::theXTouchComesBackByItselfAfterAReplug()
     QVERIFY(xt.noteOn(1, 24, 127));      // SEL 1 held: the strip's group selected
     QVERIFY(xt.noteOn(1, 24, 0));
     QVERIFY(m_doc->programmer()->programmerSelection().size() >= 0);
-    QVERIFY(xt.noteOn(1, 16, 127));     // MUTE 1
+    QVERIFY(xt.noteOn(1, 8, 127));      // SOLO 1 (the flash since bench XT6)
     QVERIFY2(m_doc->controlMap()->isFlashing(g->id()), "the board is not heard after the replug");
-    QVERIFY(xt.noteOn(1, 16, 0));
+    QVERIFY(xt.noteOn(1, 8, 0));
 }
 
 /* Bench X24 / X26 (build 6334), his decision: in Operate, with the Timeline
@@ -5768,10 +5859,10 @@ void SurfaceSim_Test::theXTouchsTwoPortsComeBackInAnyOrder()
     QCOMPARE(int(iom->inputPatch(uExt)->inputName() == extPort), 1);
     QCOMPARE(iom->universesCount(), quint32(7));            // no extra universe made by the replug
     QTRY_COMPARE(xt.lamp(midiKey), 1);
-    // Heard: MUTE 1 flashes the strip's group.
-    QVERIFY(xt.noteOn(1, 16, 127));
+    // Heard: SOLO 1 flashes the strip's group.
+    QVERIFY(xt.noteOn(1, 8, 127));
     QVERIFY2(m_doc->controlMap()->isFlashing(g->id()), "the board is not heard after the replug");
-    QVERIFY(xt.noteOn(1, 16, 0));
+    QVERIFY(xt.noteOn(1, 8, 0));
 }
 
 /* An older show (his, built before the X-Touch's EXT port was known as its
@@ -5873,7 +5964,7 @@ void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode()
             QVERIFY2(!m_doc->outputRuleKeeper()->emergencyStopped(), "a lone STOP was the emergency stop");
         }
     settle(50);
-    /* In Design, the Timeline running, keys held: in Cues a MUTE flashing
+    /* In Design, the Timeline running, keys held: in Cues a SOLO flashing
        its strip's group and another strip's group half picked (SEL held,
        V-Pot turned). SHIFT + STOP stops; the flash goes and its lamp too. */
     m_doc->setMode(Doc::Design);
@@ -5883,13 +5974,13 @@ void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode()
     g->setName(QStringLiteral("Front"));
     QVERIFY(m_doc->addFixtureGroup(g));
     const quint32 gid = g->id();
-    const int mute1 = 16, sel2 = 25, vpot2 = 17;
+    const int solo1 = 8, sel2 = 25, vpot2 = 17;
     if (!timeline)
     {
         QVERIFY(bt->assignStripGroup(u, 0, gid));
-        QVERIFY(xt.noteOn(1, mute1, 127));
+        QVERIFY(xt.noteOn(1, solo1, 127));
         QVERIFY(cm->isFlashing(gid));
-        QCOMPARE(xt.lamp(quint32(128 + mute1)), 1)   /* held: engaged */;
+        QCOMPARE(xt.lamp(quint32(128 + solo1)), 1)   /* held: engaged */;
         QVERIFY(xt.noteOn(1, sel2, 127));
         QVERIFY(xt.cc(1, vpot2, 1));
         QCOMPARE(bt->assigningStrip(u), 1);
@@ -5900,8 +5991,8 @@ void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode()
     if (!timeline)
     {
         QVERIFY2(!cm->isFlashing(gid), "the flash outlived the emergency stop");
-        QTRY_COMPARE(xt.lamp(quint32(128 + mute1)), 127);   // the lamp follows the map, not the key: live again
-        QVERIFY(xt.noteOn(1, mute1, 0));
+        QTRY_COMPARE(xt.lamp(quint32(128 + solo1)), 127);   // the lamp follows the map, not the key: live again
+        QVERIFY(xt.noteOn(1, solo1, 0));
         QVERIFY(xt.noteOn(1, sel2, 0));
         QVERIFY(!cm->isFlashing(gid));
         QCOMPARE(bt->stripGroup(u, 1), FixtureGroup::invalidId());   // the pick was never pushed
@@ -5920,7 +6011,8 @@ void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode()
 }
 
 /* Review of feat/060-xtouch-modes, finding 2 and 8: the board unplugged
-   with MUTE held left the group flashed at full (the release never comes);
+   with the flash key held (SOLO since bench XT6) left the group flashed at
+   full (the release never comes);
    a half-made pick stayed on the scribble strip across a mode change. */
 void SurfaceSim_Test::unpluggingTheXTouchLetsGoOfWhatItHeld()
 {
@@ -5933,7 +6025,7 @@ void SurfaceSim_Test::unpluggingTheXTouchLetsGoOfWhatItHeld()
     g->setName(QStringLiteral("Front"));
     QVERIFY(m_doc->addFixtureGroup(g));
     const quint32 gid = g->id();
-    const int mute1 = 16, sel2 = 25, vpot2 = 17;
+    const int solo1 = 8, sel2 = 25, vpot2 = 17;
     QVERIFY(bt->assignStripGroup(u, 0, gid));
 
     // A pick half made, then the app to Operate: dropped.
@@ -5945,8 +6037,8 @@ void SurfaceSim_Test::unpluggingTheXTouchLetsGoOfWhatItHeld()
     QVERIFY(xt.noteOn(1, sel2, 0));
     m_doc->setMode(Doc::Design);
 
-    // MUTE and SEL held, a pick under way, and the cable goes.
-    QVERIFY(xt.noteOn(1, mute1, 127));
+    // SOLO and SEL held, a pick under way, and the cable goes.
+    QVERIFY(xt.noteOn(1, solo1, 127));
     QVERIFY(cm->isFlashing(gid));
     QVERIFY(xt.noteOn(1, sel2, 127));
     QVERIFY(xt.cc(1, vpot2, 1));

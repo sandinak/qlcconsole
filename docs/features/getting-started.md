@@ -319,8 +319,12 @@ Operate**, or **-p**).
 | Going back to the other mode | — | Asks for the show's PIN when one is set |
 
 The Grand Master, the emergency stop and the footer's **Stop** work in
-both. Going back to Design while cues run asks first: **Yes** stops them
-all. See [Running the show](#running-the-show) and
+both. Going back to Design always asks first (0.7): with nothing running,
+*Go back to Design?* (**Go to Design**, or **Stay in Operate**, the default
+for Return and Esc); while cues run, **Stop the Show and Edit** stops them
+all and **Keep Running** stays. A show locked with a PIN asks for the PIN
+instead. The phone's toggle (web access) skips the *Go back to Design?*
+question: nobody may be at the console to answer it. See [Running the show](#running-the-show) and
 [Show only](fixture-manager.md#output-rules).
 
 ### Views

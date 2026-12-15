@@ -238,7 +238,7 @@ These come as surface types:
 | **Akai APC mini** | Slider 9 = Grand Master; scene keys: **Clip Stop** = GO, **Solo** = Back, **Stop All Clips** = stop | plain |
 | **Akai APC mini mk2** | Slider 9 = Grand Master; scene keys: **Clip Stop** (Scene 1) = GO, **Solo** = Back, **Shift + Stop All Clips** (Scene 8) = stop (Shift + Scene 1 releases it); **Shift** is a Shift | plain |
 | **PreSonus FaderPort 2** | Fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop (Shift+Play releases it) | motor |
-| **iCON P1-M** | Fader 8 = Grand Master while the board's **Master** key is lit (its group master otherwise); **Play** = GO, **Rewind** = Back, **STOP + RECORD** pressed together = stop on every screen layer (PLAY releases it, once both are let go); faders 1-8 = the show's groups' levels, MUTE their Flash, SEL their selection; **F1-F8** = this computer's console keys: Sub GO, Previous Song, Next Song, Blind, Edit Live: Store, Blackout, Fade and stop (5 s, LATCH+), Clear the Selection (LATCH+); **LOOP** = Record into Cue, **LATCH + FF** = Update Cue; V-Pots = the Encoder bank; **FLIP** switches to the Timeline | motor |
+| **iCON P1-M** | Fader 8 = Grand Master while the board's **Master** key is lit (its group master otherwise); **Play** = GO, **Rewind** = Back, **STOP + RECORD** pressed together = stop on every screen layer (PLAY releases it, once both are let go); faders 1-8 = the show's groups' levels, MUTE their mute (black; again: back), SOLO their Flash, SEL their selection; **F1-F8** = this computer's console keys: Sub GO, Previous Song, Next Song, Blind, Edit Live: Store, Blackout, Fade and stop (5 s, LATCH+), Clear the Selection (LATCH+); **LOOP** = Record into Cue, **LATCH + FF** = Update Cue; V-Pots = the Encoder bank; **FLIP** switches to the Timeline | motor |
 | **Behringer X-Touch** | The master fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop; **F1-F8** = this computer's console keys, as the P1-M's (Shift+ for the two dangerous ones) | motor |
 | **Akai APC40 mkII** | Master = Grand Master; **Play** = GO, **Record** = Back, **Shift + Stop All Clips** = stop | plain |
 | **Akai APC64** | Touch strip 8 = Grand Master; **Play** = GO, **Record** = Back, **Shift + Stop All Clips** = stop | touch strip |
@@ -844,7 +844,7 @@ Status are **this show's**.
 |---|---|---|
 | **GO**, **Back** | GO or Back on the Run tab's list (this computer's desk). | Ready while there is a cue to play. |
 | **STOP (all off)** | The emergency stop. On a board that asks for it (the FaderPort 2, the APC mini mk2), only with Shift held: **Shift+Stop**; the P1-M and the PMJ take two keys pressed together (**STOP + RECORD**, **Seq + O**), see their sections. | Lit; blinks after a stop. |
-| **Sub GO** | Sub GO on the Run tab's list: the next sub-cue of the cue playing; on a cue with no sub-cues, its hits ([Sub GO fires a cue's hits](show-tree.md#hits-busking)). | Ready while the cue playing has sub-cues. |
+| **Sub GO** | Sub GO on the Run tab's list: the next sub-cue of the cue playing; on a cue with no sub-cues, its hits ([Sub GO fires a cue's hits](show-tree.md#hits-busking)). | Blinks (bright where the board has no blink) while a press would fire the next sub-cue or, in Operate, a hit; on while that hit is on (a press turns it off); dark when a press would do nothing. |
 | **Next Song**, **Previous Song** | The next (or previous) song's first cue is put on standby in the Run tab's list. Nothing plays until GO. | Dark when there is no song that way. |
 | **Jump to Cue ▸ N** | GO cue N of the Run tab's list. | Ready while it can play. |
 | **Flash a Group ▸ N** | While held, the group's lights are at full (the dimmer, or red, green, blue and white). Let go, they are back. It may work in one place only -- a song, a cue, a list -- set in the Control Map table's **Works**, so pad 5 can flash the truss in song 2 and the floor in song 3 ([Where a trigger works](#where-a-trigger-works)). | Bright while held; dark where it does not work now. |
@@ -857,6 +857,7 @@ Status are **this show's**.
 | **Blackout (Hold 1 s in Operate)** | Blackout on, the next one off. In Operate, **hold the key for 1 s**: the footer shows it arming. In Design one press. The hold follows the **Blackout key guard** ([A Blackout key](#a-blackout-key)). | Bright while blacked out. |
 | **Fade and Stop (Shift+) ▸ N s** | Everything fades out over N seconds and stops, as the toolbar's **Fade and stop**. **Hold Shift and press the key.** | Ready while something runs. |
 | **Clear the Selection (Shift+)** | The fixtures selected in Build are let go of. **Hold Shift and press the key.** | Ready while fixtures are selected. |
+| **Design / Operate** | The mode button's job. In Design a press goes to Operate (with the mode button's own checks). In Operate **hold Shift and press the key** (a mode switch there takes two controls); the screen then asks *Go back to Design?* (Stay in Operate is the default). Optional: no board has it until you give it a key. | Ready in Design; bright (the board's blink) in Operate. |
 | **Page ◀**, **Page ▶**, **Page: name** | The board's page (this computer's). | Lit while there is a page that way. |
 
 | On a fader (a knob: the Grand Master only) | What it does |
@@ -1434,9 +1435,13 @@ held).
   group empties its strip (*--*, motor down); give the strip another one.
 - **Fader** = the group's level, its motor following the level when it is
   moved on the screen, never while your hand is on it, and sent the level
-  when you let go. **MUTE** = flash the strip's group (full while held).
-  **SEL** selects the group's fixtures in Build and is lit while they are
-  selected; press it again to let them go. **SOLO** and **REC** are free.
+  when you let go. **MUTE** = mute the strip's group: it goes to black,
+  whatever its level or the cue says, and **MUTE** again brings it back (a
+  mixer's mute, in Design and Operate alike; its key blinks and the Run
+  tab's fader says *MUTED* while it is muted; the fader keeps its place).
+  **SOLO** = flash the strip's group (full while held). **SEL** selects the
+  group's fixtures in Build and is lit while they are selected; press it
+  again to let them go. **REC** is free.
 - **A show saved by an older build** had the board put its first groups
   on the strips by itself. Opened now, those groups stay on their strips as
   the show's own choice (nothing moves), and its old bank is dropped. A
@@ -1617,8 +1622,8 @@ with its feedback line (the lamps, the motors and the scribble strips need it).
 It works as the iCON P1-M does ([above](#the-icon-p1-m)): the same two modes,
 **Cues** and **Timeline**, faders 1-8 are the group masters **you** give them
 (on its map, or hold **SEL** and turn the strip's **V-Pot**, push to give it;
-until then the chip says *X-Touch: Cues · no group masters*; **MUTE** flashes
-the strip's group, **SEL** selects it), **BANK** and **CHANNEL** move the
+until then the chip says *X-Touch: Cues · no group masters*; **MUTE** takes
+the strip's group to black and back, **SOLO** flashes it, **SEL** selects it), **BANK** and **CHANNEL** move the
 Timeline's tracks by eight and one, **F1** to **F8** do the P1-M's jobs, and
 the V-Pots turn the Build selection (preset **Behringer X-Touch (V-Pots)**; the
 rings stay dark). What differs:
@@ -2851,8 +2856,8 @@ That key is called *the scene key* below.
    stop's key **blinks** until the next GO.
 4. **Behringer X-Touch** (MC mode). *Expect:* in Cues, **MIDI** blinks (the
    mode in use) and **INPUTS** is **on** (a press switches); a strip you
-   gave a group (SEL held + its V-Pot pushed) has **SEL** and **MUTE** on, a
-   strip with none has them dark; **PLAY** (GO) on. Open the **Timeline**
+   gave a group (SEL held + its V-Pot pushed) has **SEL**, **MUTE** and
+   **SOLO** on, a strip with none has them dark; **PLAY** (GO) on. Open the **Timeline**
    tab with a show in it and press **INPUTS**. *Expect:* INPUTS blinks, MIDI on; **PLAY**,
    **STOP**, **REW**, **FF**, **CYCLE**, **NUDGE**, **CLICK**, **SCRUB**,
    **MARKER** on; a strip with a track has **SEL**, **MUTE**, **SOLO**,
@@ -3432,9 +3437,11 @@ Unplug the board first if it is plugged in.
    strip 8's group level follows (the group master in Fixture Manager) and
    the Grand Master does not move. The Board Log shows the lines for each, and which message the **Master**
    key itself sends.
-8. **SEL and MUTE.** Press **SEL 2**. *Expect:* group 2's fixtures are
+8. **SEL, SOLO and MUTE.** Press **SEL 2**. *Expect:* group 2's fixtures are
    selected in Build and SEL 2 is lit; press it again: let go, dark. Hold
-   **MUTE 1**. *Expect:* group 1 at full while held, back when let go.
+   **SOLO 1**. *Expect:* group 1 at full while held, back when let go.
+   Press **MUTE 1**. *Expect:* group 1 goes black, MUTE 1 blinks; press it
+   again: back.
 9. **No banks in Cues.** Press **BANK ▶**. *Expect:* nothing moves; the
    footer says *in Cues each fader is the group master you gave it (no
    banks)*. Press **CHANNEL ▶**. *Expect:* the same.

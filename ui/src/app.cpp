@@ -936,11 +936,11 @@ void App::init()
     QWidget* w = new InputOutputManager(m_tab, m_doc);
     addTab(w, QIcon(":/input_output.png"), tr("Connections"));
     if (PatchLock *lock = PatchLock::of(w))
-        connect(lock, &PatchLock::designRequested, this, &App::slotModeDesign);
+        connect(lock, &PatchLock::designRequested, this, &App::slotModeDesignAsked);
     w = new FixtureManager(m_tab, m_doc);
     addTab(w, QIcon(":/fixture.png"), tr("Fixtures"));
     if (PatchLock *lock = PatchLock::of(w))
-        connect(lock, &PatchLock::designRequested, this, &App::slotModeDesign);
+        connect(lock, &PatchLock::designRequested, this, &App::slotModeDesignAsked);
     // Lighting Studio (Monitor) used to be a lazily-created standalone
     // window (Qt::Window flag), created on first use via createAndShow()
     // and destroyed on close (WA_DeleteOnClose) — inconsistent with every
@@ -2490,6 +2490,15 @@ void App::initDoc()
             [this](const QString &what) { statusBar()->showMessage(what, 8000); });
     connect(m_doc->showControl(), &ShowControl::subGoSaid, this,
             [this](const QString &what) { statusBar()->showMessage(what, 8000); });
+    /* A board's Design / Operate key (bench XT25): the mode button's own
+       way, questions and all. Queued: the question is never asked inside
+       the board's key handling. */
+    connect(m_doc->controlMap(), &ControlMap::modeSwitchAsked, this, [this](bool toOperate) {
+        if (toOperate && m_doc->mode() == Doc::Design)
+            slotModeOperate();
+        else if (!toOperate && m_doc->mode() == Doc::Operate)
+            slotModeDesignAsked();
+    }, Qt::QueuedConnection);
 }
 
 void App::watchDefinitionFolder()
@@ -3185,6 +3194,34 @@ void App::slotModeDesign()
     m_doc->setMode(Doc::Design);
 }
 
+void App::slotModeDesignAsked()
+{
+    ShowOperate *lock = m_doc->operateSettings();
+    const bool pinLocked = lock != nullptr && lock->locksDesign();
+    /* Bench XT25 (0.7): a press on Operate took a quiet show back to Design
+       with no word. Leaving Operate always asks now; a running show or a
+       PIN asks in slotModeDesign() instead, so the person meets one
+       question. Staying is the default (Return and Esc). */
+    if (m_doc->mode() == Doc::Operate && !pinLocked && m_doc->masterTimer()->runningFunctions() == 0)
+    {
+        QMessageBox box(QMessageBox::Question, tr("Leave Operate"),
+                        tr("Go back to Design? The console keys, the boards and the Run tab stop running "
+                           "the show and edit it instead."),
+                        QMessageBox::NoButton, this);
+        box.setObjectName(QStringLiteral("leaveOperateBox"));
+        QPushButton *stay = box.addButton(tr("Stay in Operate"), QMessageBox::RejectRole);
+        QPushButton *go = box.addButton(tr("Go to Design"), QMessageBox::AcceptRole);
+        stay->setObjectName(QStringLiteral("stayInOperate"));
+        go->setObjectName(QStringLiteral("goToDesign"));
+        box.setDefaultButton(stay);
+        box.setEscapeButton(stay);
+        box.exec();
+        if (box.clickedButton() != go)
+            return;
+    }
+    slotModeDesign();
+}
+
 void App::updateLiveEditActions()
 {
     /* Live Edit edits the show in Operate: not in Design, and not in a show
@@ -3218,8 +3255,10 @@ void App::slotModeToggle()
 {
     if (m_doc->mode() == Doc::Design)
         slotModeOperate();
+    else if (m_unattendedOperate)
+        slotModeDesign();           // the phone's toggle: nobody at the console to answer
     else
-        slotModeDesign();
+        slotModeDesignAsked();
 }
 
 void App::slotModeChanged(Doc::Mode mode)

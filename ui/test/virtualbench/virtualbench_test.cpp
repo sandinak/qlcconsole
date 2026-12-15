@@ -1536,10 +1536,10 @@ void VirtualBench_Test::theXTouchComesBackLitAfterACableReplug()
         return false;
     };
     QTRY_VERIFY_WITH_TIMEOUT(named(), 3000);
-    // A key heard before: MUTE 1 held flashes strip 1's group.
-    QVERIFY(xint->send("90 10 7F"));
+    // A key heard before: SOLO 1 held flashes strip 1's group.
+    QVERIFY(xint->send("90 08 7F"));
     QTRY_VERIFY_WITH_TIMEOUT(cm->isFlashing(g->id()), 2000);
-    QVERIFY(xint->send("90 10 00"));
+    QVERIFY(xint->send("90 08 00"));
     QTRY_VERIFY_WITH_TIMEOUT(!cm->isFlashing(g->id()), 2000);
 
     // The cable out: CoreMIDI marks both ports offline.
@@ -1566,10 +1566,10 @@ void VirtualBench_Test::theXTouchComesBackLitAfterACableReplug()
     QTRY_VERIFY_WITH_TIMEOUT(stripsSent() >= 2, 4000);
     const int strips = stripsSent();
     qInfo().noquote() << "[VirtualBench] X-Touch replugged: its scribble strip sent" << strips << "times";
-    // Its keys are heard again: MUTE 1 flashes.
-    QVERIFY(xint->send("90 10 7F"));
+    // Its keys are heard again: SOLO 1 flashes.
+    QVERIFY(xint->send("90 08 7F"));
     QTRY_VERIFY2_WITH_TIMEOUT(cm->isFlashing(g->id()), "a key pressed after the replug was not heard", 2000);
-    QVERIFY(xint->send("90 10 00"));
+    QVERIFY(xint->send("90 08 00"));
     QTRY_VERIFY_WITH_TIMEOUT(!cm->isFlashing(g->id()), 2000);
 
     /* The other way CoreMIDI can bring a board back: its ports gone and new
@@ -1586,9 +1586,9 @@ void VirtualBench_Test::theXTouchComesBackLitAfterACableReplug()
     QTRY_VERIFY2_WITH_TIMEOUT(named(), "the new port was never sent the scribble strip", 3000);
     // Asked whether it is there (Mackie Control device query), on the new port.
     QTRY_VERIFY_WITH_TIMEOUT(xint->count(QByteArray::fromHex("F00000661400F7")) >= 1, 3000);
-    QVERIFY(xint->send("90 10 7F"));
+    QVERIFY(xint->send("90 08 7F"));
     QTRY_VERIFY2_WITH_TIMEOUT(cm->isFlashing(g->id()), "a key on the new port was not heard", 2000);
-    QVERIFY(xint->send("90 10 00"));
+    QVERIFY(xint->send("90 08 00"));
     QTRY_VERIFY_WITH_TIMEOUT(!cm->isFlashing(g->id()), 2000);
 }
 

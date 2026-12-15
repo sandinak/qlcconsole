@@ -426,7 +426,7 @@ private:
     /** A strip being given a group: universe -> (strip, the candidate's
      *  place in groupIds(), -1 none) */
     QHash<quint32, QPair<int, int>> m_assign;
-    QHash<quint64, quint32> m_flashing;  ///< a MUTE held: the group it flashes
+    QHash<quint64, quint32> m_flashing;  ///< a SOLO held (Cues): the group it flashes
     QTimer *m_displayTimer = nullptr;
     bool m_refreshQueued = false;
     /** the context of the tracks' connections: one set at a time */

@@ -74,6 +74,15 @@ public:
      *  seen on the screen even with the rig dark. */
     bool isFlashed(quint32 groupId) const { return m_flashed.contains(groupId); }
 
+    /** A board's MUTE (bench XT5): group @a groupId's intensity at 0, as a
+     *  mixer's mute, whatever its master (it needs none) or the cues say,
+     *  until it is unmuted. Not saved: a hand on a key, as a Flash. A Flash
+     *  held over a muted group is seen while it is held. A deleted group or
+     *  a new show lets go of its mute. */
+    void setMuted(quint32 groupId, bool on);
+    bool isMuted(quint32 groupId) const { return m_muted.contains(groupId); }
+    QSet<quint32> mutedGroups() const { return m_muted; }
+
 signals:
     /** A group got or lost its master, or was renamed or removed */
     void changed();
@@ -81,6 +90,8 @@ signals:
     void levelChanged(quint32 groupId, uchar level);
     /** The groups held in a Flash changed (setFlashed()) */
     void flashedChanged();
+    /** A group was muted or unmuted (setMuted()) */
+    void mutedChanged();
 
 private slots:
     void slotGroupAdded(quint32 id);
@@ -92,6 +103,7 @@ private:
     Doc *m_doc;
     bool m_pending = false;
     QSet<quint32> m_flashed;
+    QSet<quint32> m_muted;
     /** The universes handed scales last time (to clear them when a master goes) */
     QSet<quint32> m_scaled;
 };

@@ -263,7 +263,8 @@ private slots:
     void aJogSpinKeepsItsClicksWhileTheShowRestarts();
     void theXTouchsShiftStopIsTheStopInEveryMode_data();
     void theXTouchsShiftStopIsTheStopInEveryMode();
-    void theXTouchsMuteSaysWhatItFlashes();
+    void theXTouchsSoloSaysWhatItFlashes();
+    void theXTouchsMuteTakesItsGroupToBlack();
     void theXTouchsF1FiresTheCuesHit();
     void theXTouchComesBackByItselfAfterAReplug();
     void theXTouchsTwoPortsComeBackInAnyOrder();
