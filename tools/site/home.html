@@ -29,6 +29,7 @@ color-scheme:light;background:var(--bg);color:var(--ink);font-size:17px;line-hei
 .qx .btn.p{background:var(--amber);color:var(--amberink)}
 .qx .btn.p:hover{background:var(--amberhi)}
 .qx .btn.s{border:2px solid currentColor;color:inherit}
+.qx video{display:block;width:100%;height:auto}
 .qx .shot{border-radius:12px;border:1px solid #33373e;box-shadow:0 30px 80px -20px rgba(0,0,0,.7);overflow:hidden;background:#000}
 .qx .dark{background:var(--stage);color:var(--stink)}
 .qx .dark .lede{color:var(--stsoft)}
@@ -99,7 +100,10 @@ color-scheme:light;background:var(--bg);color:var(--ink);font-size:17px;line-hei
       </div>
       <p class="fine"><b>Free and open source.</b> macOS 12 or later. Windows and Linux builds too.</p>
     </div>
-    <div class="shot"><img src="{{IMG:docs/course/images/lesson-1-1/rig-chorus.png}}" width="1100" height="700" alt="The Rig Overview: a show choir stage lit by the show, with risers, trusses, towers and a blue cyc"></div>
+    <div class="shot"><video id="qx-reel" width="1280" height="800" autoplay muted loop playsinline preload="metadata"
+      poster="{{IMG:tools/site/assets/hero-montage-1-poster.jpg}}"
+      aria-label="qlcconsole at work: the rig lit by the show, the 3D plot, building looks, the Show Tree's cues, Standby and GO, focus from a game controller, and a control board">
+      <source src="{{IMG:tools/site/assets/hero-montage-1.mp4}}" type="video/mp4"></video></div>
   </div>
   <div class="wrap">
     <ul class="uses" aria-label="Made for">
@@ -248,6 +252,8 @@ color-scheme:light;background:var(--bg);color:var(--ink);font-size:17px;line-hei
   </div>
 </section>
 
+<script>(function(){var v=document.getElementById("qx-reel");
+if(v&&window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches){v.removeAttribute("autoplay");v.pause();v.controls=true;}})();</script>
 <section class="note band">
   <div class="wrap">
     <h2>Built on QLC+</h2>

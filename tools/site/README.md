@@ -69,6 +69,16 @@ page, the reading order) is `tools/site/guide.txt`.
   `python3 -m http.server -d OUT/preview`, then open
   `http://localhost:8000/guide/`.
 
+## The hero montage
+
+The front page's hero is a silent 28-second loop
+(`assets/hero-montage-N.mp4`, poster `-N-poster.jpg`) made by
+`python3 tools/site/montage.py` from the app's own pictures, each drifting
+with a caption. It is a stand-in until recorded clips of the app replace
+its scenes. A new cut needs a new N (load.py finds uploads by name), in
+montage.py and home.html. It pauses, with controls, for a visitor who
+asks for reduced motion.
+
 ## Publishing
 
 ```sh
