@@ -13,6 +13,11 @@ on:
   # having to invent a commit. This workflow sat unregistered with GitHub for
   # weeks; being able to fire it on demand makes that state easy to spot.
   workflow_dispatch:
+    inputs:
+      windows_only:
+        description: "Windows: run only the test programs whose name matches this regex (a crash hunt); empty runs all"
+        required: false
+        default: ""
 
 # A newer push to the same train or ci/ branch replaces its queued or running
 # run; main's and next's runs are never cancelled (each SHA of a release line
@@ -385,6 +390,7 @@ jobs:
             python-lxml:p
             libxml2:p
             nsis:p
+            gdb:p
 
       - name: Set ENV variables
         run: |
@@ -608,6 +614,7 @@ jobs:
           # failed on main b266b5aaf and passed on the same code 2 h later).
           # The budgets stay asserted on the pool gate and CI's Linux job.
           QLC_SLOW_BUILD: 1
+          ONLY: ${{ github.event.inputs.windows_only }}
         run: |
           # name:reason, one per line. Nothing skipped yet.
           SKIP=""
@@ -619,6 +626,9 @@ jobs:
           SKIPPED=""
           PASSED=0
           for t in $(find build -name '*_test.exe' -not -path '*/CMakeFiles/*' | sort); do
+            if [ -n "$ONLY" ] && ! basename "$t" | grep -q -E "$ONLY"; then
+              continue
+            fi
             why=$(printf '%s\n' "$SKIP" | sed -n "s/^$(basename "$t" .exe):\(.*\)/\1/p")
             if [ -n "$why" ]; then
               echo "=== $t skipped: $why"
@@ -652,6 +662,12 @@ jobs:
                       /usr/bin/timeout 300 "./$(basename "$t")" -maxwarnings 0 > /tmp/t2.log 2>&1 ) || echo "rc=$?"
                   grep -a -E "^(PASS|FAIL!|SKIP)" /tmp/t2.log | tail -n 3
                   grep -a -v "^QDEBUG" /tmp/t2.log | tail -n 40
+                  # And where in the code: gdb's backtrace of the crash.
+                  echo "=== $t under gdb"
+                  ( cd "$(dirname "$t")" && PATH="${DLLDIRS}${PATH}" QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 \
+                      /usr/bin/timeout 400 gdb -q -batch -ex run -ex "bt 40" -ex "info registers rip" \
+                      --args "./$(basename "$t")" -maxwarnings 1 > /tmp/t3.log 2>&1 ) || true
+                  grep -a -E -A45 "received signal|Thread .* received" /tmp/t3.log | head -60 || true
                 fi
               fi
             else
