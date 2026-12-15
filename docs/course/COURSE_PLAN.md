@@ -254,7 +254,12 @@ Blank copies of the six files are in `_template/`.
   The footer says **STUDENT**. Build, Functions, Simple Desk, the Timeline
   and tools like importing or the DMX Monitor are put away, and each menu
   that lost something ends with **More at Standard…**, so nothing a
-  student finds is a dead end. **Make Student Handout** has a **Level**
+  student finds is a dead end. What a class only reads is greyed: the
+  patch and Connections, control surface Set Up…, building the Virtual
+  Console by hand (Make VC Page still builds a page), groups' layouts, and
+  Settings beyond General and Appearance; a group's Group master tick
+  stays (lesson 3.8). The full table is in
+  [Teaching mode ▸ What each level lets a class do](../features/teaching.md#what-each-level-lets-a-class-do). **Make Student Handout** has a **Level**
   box: leave it on Student for Levels 0 to 2, and choose **Standard** for
   Level 3 lessons that patch, import or use show control. Going up a
   level in a Teaching show asks for your PIN. It stays open until the

@@ -93,6 +93,10 @@ from → to* (**Front 1 · Red · 100% → 50%**), and:
   nothing pending, the stored ones held until GO go).
 - **Turn Edit Live Off**.
 
+A [layer ride](control-surfaces.md#riding-a-layer) is stored through the
+same path: its level goes into the look that sets the layer's dimmer, as
+one undo step.
+
 ## GO with trims not stored
 
 GO never waits for Edit Live. The trims drop with the old cue, and the

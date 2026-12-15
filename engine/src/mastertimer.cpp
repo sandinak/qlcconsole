@@ -20,6 +20,7 @@
 
 #include <QDebug>
 #include <QSettings>
+#include <climits>
 #include <time.h>
 #include <QMutexLocker>
 #include <cmath>
@@ -43,6 +44,7 @@
 #include "doc.h"
 
 #define MASTERTIMER_FREQUENCY "mastertimer/frequency"
+#define MASTERTIMER_REALTIME "mastertimer/realtime"
 #define LATE_TO_BEAT_THRESHOLD 25
 
 /* Optional tick-timing instrumentation for stress testing. Enabled at runtime
@@ -132,12 +134,10 @@ MasterTimer::MasterTimer(Doc* doc)
     m_tickCpuUs.storeRelaxed(0);
     m_tickCpuPeakUs.storeRelaxed(0);
 
-    QSettings settings;
-    QVariant var = settings.value(MASTERTIMER_FREQUENCY);
-    if (var.isValid() == true)
-        s_frequency = var.toUInt();
-
-    s_tick = uint(double(1000) / double(s_frequency));
+    /* A rate whose frame is not a whole number of ms is put to the nearest
+       one that is: tick() is in ms, so 60 Hz ran every fade 4% slow. */
+    s_frequency = savedFrameRate();
+    s_tick = 1000 / s_frequency;
 }
 
 MasterTimer::~MasterTimer()
@@ -330,6 +330,72 @@ void MasterTimer::timerTick(bool wakeUniverses)
 uint MasterTimer::frequency()
 {
     return s_frequency;
+}
+
+QList<uint> MasterTimer::frameRates()
+{
+    return { 10, 20, 25, 40, 50, 100, 125, 200, 250 };
+}
+
+QList<uint> MasterTimer::offeredFrameRates()
+{
+    return { 25, 40, 50, 100 };
+}
+
+uint MasterTimer::snapFrameRate(uint hz)
+{
+    if (hz == 0)
+        return 50;
+    uint best = 50;
+    uint bestDiff = UINT_MAX;
+    for (uint r : frameRates())
+    {
+        const uint diff = r > hz ? r - hz : hz - r;
+        if (diff < bestDiff)
+        {
+            best = r;
+            bestDiff = diff;
+        }
+    }
+    return best;
+}
+
+uint MasterTimer::savedFrameRate()
+{
+    QSettings settings;
+    const QVariant var = settings.value(MASTERTIMER_FREQUENCY);
+    if (!var.isValid())
+        return 50;
+    const uint want = var.toUInt();
+    const uint hz = snapFrameRate(want);
+    if (hz != want)
+        qWarning() << "MasterTimer: a frame rate of" << want << "Hz is not a whole number of ms;"
+                   << "running at" << hz << "Hz";
+    return hz;
+}
+
+void MasterTimer::setSavedFrameRate(uint hz)
+{
+    QSettings settings;
+    const uint snapped = snapFrameRate(hz);
+    if (snapped == 50)
+        settings.remove(MASTERTIMER_FREQUENCY);     // the default: nothing kept
+    else
+        settings.setValue(MASTERTIMER_FREQUENCY, snapped);
+}
+
+bool MasterTimer::realtimeWanted()
+{
+    return QSettings().value(MASTERTIMER_REALTIME, true).toBool();
+}
+
+void MasterTimer::setRealtimeWanted(bool on)
+{
+    QSettings settings;
+    if (on)
+        settings.remove(MASTERTIMER_REALTIME);
+    else
+        settings.setValue(MASTERTIMER_REALTIME, false);
 }
 
 uint MasterTimer::tick()

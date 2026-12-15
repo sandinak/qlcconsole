@@ -114,6 +114,27 @@ be saved at **Standard** (Make Student Handout's **Level** box, below).
 - **Classic QLC+** shows QLC+'s tabs in full, so a Student show opens
   in the qlcconsole view. **Back to Classic QLC+** asks for the PIN.
 
+### What each level lets a class do
+
+| | Student | Standard | Advanced |
+|---|---|---|---|
+| Show Tree, Library, Run, GO log | write cues, layers, hits, Make VC Page | + the Workbench, move in black, mixing, timecode, converting lists | same |
+| Lighting Studio | look, select, aim, Venue Focus, Practice | + Add, the Power/DMX/Network/Owner views, Edit Focus Calls, Venues | same |
+| Fixtures | read the rig; tick a group's **Group master** | + add, patch, groups and their grid, definitions, Output Rules | same |
+| Connections | read the patch and the universes; Rescan | + patch, rename, Test, show control, web access | same |
+| Control surfaces | play them | + **Set Up…** each one | same |
+| Virtual Console | press in Operate | + Add, Edit, Settings, building in Design | same |
+| Build, Functions, Simple Desk, Timeline | put away (**More Tabs at Standard…**) | here | same |
+| Settings | General, Appearance; the rest read under a banner | all but the expert boxes | + Scripts, Effects, **Engine** |
+| Look Editor | | | + **Script ▾** |
+| Show Tree layer rows | palette names | palette names | + the raw value beside each |
+
+Anything a level puts away is greyed or folded, never gone: it says its
+level when you point at it and, clicked, offers the switch (your PIN in a
+Teaching show). Pick the handout's level by the table: a lesson that
+patches, sets up a surface or builds a Virtual Console page by hand needs
+Standard.
+
 ## Running a Teaching show
 
 Operate is a lesson in itself (Level 1, lesson 5), so a Teaching show goes to

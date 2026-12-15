@@ -470,7 +470,7 @@ void PadRunRulesUi_Test::everySurfaceAgreesAtEveryStep()
 
 void PadRunRulesUi_Test::windowsRefusalShowsOnTheFooterChip()
 {
-    PadRun::setPlatformForTest(PadRun::PlatformWindows);
+    PadRun::setPlatformForTest(PadRun::PlatformRefused);
     auto restore = qScopeGuard([]() { PadRun::setPlatformForTest(PadRun::PlatformAuto); });
     Doc *doc = m_app->doc();
     InputOutputMap *iom = doc->inputOutputMap();
@@ -486,7 +486,7 @@ void PadRunRulesUi_Test::windowsRefusalShowsOnTheFooterChip()
     QTRY_VERIFY2(run->notice() == PadRun::notSupportedText(), qPrintable(run->notice()));
     settle();
     QVERIFY(chip->isVisible());
-    QVERIFY2(chip->text().contains(QStringLiteral("macOS/Linux for now")), qPrintable(chip->text()));
+    QVERIFY2(chip->text().contains(QStringLiteral("turned off on this computer")), qPrintable(chip->text()));
     QVERIFY(!run->isArmed());
     value(kRB, 0);
     value(kLB, 0);

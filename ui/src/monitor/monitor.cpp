@@ -224,6 +224,7 @@ static QList<quint32> studioMenuFixtures(const StructureStudioView *view, quint3
 #include "showtreecontroller.h"
 #include "blockingview.h"
 #include "monitorproperties.h"
+#include "floorfollow.h"
 
 #define SETTINGS_VSPLITTER "monitor/vsplitter2"
 #define SETTINGS_LAYERS_PANEL "monitor/layerspanel3"
@@ -8602,6 +8603,14 @@ void Monitor::slotEditTarget(quint32 tid)
         if (tw != nullptr)
             boundCombo->addItem(tr("Tower — %1").arg(tw->name()),
                                 QString("tower:%1").arg(tw->id()));
+    /* A light in the floor (an uplight, a step bar): a focus point on the
+       measured plot (docs/design/FLOOR_FOLLOW.md). Only those, so the list
+       stays short; one already followed stays listed whatever it is. */
+    for (Fixture *fx : m_doc->fixtures())
+        if (fx != nullptr && (FloorFollow::isFloorLight(m_doc, fx->id())
+                              || (t->boundType() == QLatin1String("fixture") && t->boundId() == fx->id())))
+            boundCombo->addItem(tr("Light — %1").arg(fx->name()),
+                                QString("fixture:%1").arg(fx->id()));
     if (t->isBound())
     {
         const int ix = boundCombo->findData(QString("%1:%2")
@@ -8645,7 +8654,8 @@ void Monitor::slotEditTarget(quint32 tid)
     auto syncRows = [&]() {
         const StageTarget::Kind k =
             StageTarget::Kind(kindCombo->currentData().toInt());
-        boundCombo->setEnabled(k == StageTarget::Kind::Structure);
+        // A bare mark can stand on a light (a focus point); a structure follows one.
+        boundCombo->setEnabled(k == StageTarget::Kind::Structure || k == StageTarget::Kind::None);
         const bool sized = StageTarget::hasFootprintKind(k);
         /* A band instrument has a size of its own: a footprint still empty, or
            still the last instrument's, becomes this one's. */
@@ -8789,7 +8799,10 @@ void Monitor::slotEditTarget(quint32 tid)
             || t->kind() == StageTarget::Kind::Staff)
             t->setPersonHeight(float(personSpin->value() * fromDisp_t));
         const QString bound = boundCombo->currentData().toString();
-        if (t->kind() == StageTarget::Kind::Structure && bound.isEmpty() == false)
+        /* A structure kind follows a structure; any target can stand on a
+           light (a focus point). */
+        if (bound.isEmpty() == false
+            && (t->kind() == StageTarget::Kind::Structure || bound.startsWith(QLatin1String("fixture:"))))
         {
             const QStringList parts = bound.split(QLatin1Char(':'));
             if (parts.size() == 2)

@@ -43,6 +43,7 @@
 #include "showembedding.h"
 
 #include "monitorproperties.h"
+#include "floorfollow.h"
 #include "blocking.h"
 #include "powerdistribution.h"
 #include "networktopology.h"
@@ -264,7 +265,7 @@ Doc::Doc(QObject* parent, int universes)
     // timecode source that the Show timeline can follow.
     connect(m_ioMap, &InputOutputMap::inputTimeCodeChanged, this,
             [this](quint32 universe, quint32 ms, uchar fps) {
-        // Windows (board Q257): MIDI timecode in is refused; Art-Net and LTC are not.
+        // Turned off (board Q257): MIDI timecode in is refused; Art-Net and LTC are not.
         if (!PadRun::padRunSupported())
         {
             const InputPatch *ip = m_ioMap->inputPatch(universe);
@@ -1833,6 +1834,7 @@ bool Doc::deleteFixture(quint32 id)
             m_monitorProps->removeFixture(id);
             // The glass goes with the unit; a reused id starts with none.
             m_monitorProps->clearGoboSwaps(id);
+            m_monitorProps->clearFocusObservations(id);
         }
 
         if (m_powerDist != NULL)
@@ -2675,6 +2677,10 @@ MonitorProperties *Doc::monitorProperties()
     if (m_monitorProps == NULL)
     {
         m_monitorProps = new MonitorProperties();
+        /* A target on a light stands where the light is (FloorFollow). */
+        m_monitorProps->setFixturePointResolver([this](quint32 fid, QVector3D &at) {
+            return FloorFollow::markPoint(this, fid, at);
+        });
         connect(m_monitorProps, &MonitorProperties::autoStageLooksChanged,
                 this, [this](bool) { emit stageLooksChanged(); });
         /* A cue went with another blocking (Collection::preRun(), on the

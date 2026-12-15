@@ -72,6 +72,14 @@ private slots:
     void anAttributeMovedBackIsNotPending();
     void aRefusedControlStaysTheShows();
 
+    /* Layer rides (CONTROL_MAP_PLACES B3, §5): each fails without
+       LayerRides' drop / follow / store */
+    void aLayerRideDropsAtGo();
+    void aRideIsGoneAtAllOffAndModeSwitch();
+    void aRideWorksOverThePreviewInDesign();
+    void aLayerRideFollowsTheListMaster();
+    void storeKeepsALayerRide();
+
     /* The review of 4835ca7c4: each fails there (anUnboundFaderStaysTheShows
        guards: an unbound control was never the page's) */
     void aWholeFanMovedAsOneMovesTheFan();
@@ -106,6 +114,8 @@ private:
     const ShowTree::Layer *childOf(quint32 cue, quint32 group, quint32 fixture) const;
     int lookValue(const ShowTree::Layer *layer, const QString &key, int index = 0) const;
     void trimRed(int from, int to);
+    int dimmerAt(quint32 fixture);
+    quint32 layerId(quint32 cue, quint32 group) const;
 
     Doc *m_doc = nullptr;
     IOPluginStub *m_stub = nullptr;

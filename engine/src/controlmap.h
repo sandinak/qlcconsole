@@ -43,6 +43,7 @@ class BoardTransport;
 class P1mScreen;
 class SurfacePages;
 class EditLive;
+class LayerRides;
 class BlackoutKeyGuard;
 class OutputLayer;
 class Chaser;
@@ -509,6 +510,8 @@ public:
     /** Edit Live (docs/features/edit-live.md): in Operate, the pages trim
      *  the running cue, and Store keeps the trims in its looks. */
     EditLive *editLive() const { return m_editLive; }
+    /** The layer rides (CONTROL_MAP_PLACES B3): a fader on a Show Tree layer. */
+    LayerRides *layerRides() const { return m_layerRides; }
     /** The Blackout key guard (board Q369): every board key that turns
      *  Blackout on or off goes through it -- this map's Blackout job, the
      *  PMJ's O, a VC Blackout button played from a board. */
@@ -1329,6 +1332,7 @@ private:
     SurfacePages *m_surfacePages = nullptr;
     P1mScreen *m_p1mScreen = nullptr;
     EditLive *m_editLive = nullptr;
+    LayerRides *m_layerRides = nullptr;
     BlackoutKeyGuard *m_blackoutGuard = nullptr;
     /** Bound controls seen as a game pad's (notePadControls()): sticky, so
      *  one stays refused after its pad has gone. */

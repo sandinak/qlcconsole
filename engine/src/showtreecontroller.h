@@ -1951,6 +1951,21 @@ public:
     void setPreviewSolo(quint32 cueId, quint32 layerId);
     /** The layer soloed (invalid: none, the whole cue plays). */
     quint32 previewSoloLayer() const { return m_soloLayer; }
+    /** Mute, Solo's opposite (the board's MUTE in Show Tree mode): while
+     *  cue @a cueId previews, layer @a layerId of it -- and its child
+     *  layers -- is left out, so the cue is seen without it (@a on), or
+     *  is back (@a on false). Several layers may be muted; muting a layer
+     *  of another cue lets go of the first cue's. Nothing in the show
+     *  changes and nothing is stored. Design only, as the preview. */
+    void setPreviewMute(quint32 cueId, quint32 layerId, bool on);
+    /** Unmute every layer. */
+    void clearPreviewMutes();
+    /** Layer @a layerId of cue @a cueId is muted in the preview. */
+    bool isPreviewMuted(quint32 cueId, quint32 layerId) const
+    { return cueId == m_muteCue && m_muteLayers.contains(layerId); }
+    /** The layers muted (of previewMuteCue()). */
+    QSet<quint32> previewMutedLayers() const { return m_muteLayers; }
+    quint32 previewMuteCue() const { return m_muteCue; }
     PreviewState previewState() const { return m_previewState; }
     /** What the preview runs now. */
     QList<quint32> previewFunctions() const { return m_previewRunning; }
@@ -2034,6 +2049,12 @@ private:
     quint32 m_soloLayer = 0xFFFFFFFF;
     /** What of @a want (cue @a cueId's functions) its solo layer plays. */
     QList<quint32> soloFunctions(quint32 cueId, const QList<quint32> &want) const;
+    /** setPreviewMute(): the cue and its layers muted. */
+    quint32 m_muteCue = 0xFFFFFFFF;
+    QSet<quint32> m_muteLayers;
+    /** The functions layer @a layerId of cue @a cueId and its child layers
+     *  bake to; @a found false when it is not a layer of the cue. */
+    QSet<quint32> layerFunctions(quint32 cueId, quint32 layerId, bool *found) const;
     /** editedCue(). */
     quint32 m_editedCue = 0xFFFFFFFF;
     void setEditedCue(quint32 cueId);

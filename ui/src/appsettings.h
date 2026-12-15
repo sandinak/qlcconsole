@@ -104,6 +104,9 @@ private:
     QDoubleSpinBox *m_goGuardSpin = nullptr;
     QComboBox *m_blackoutGuardCombo = nullptr;
     QComboBox *m_scriptEditorCombo;
+    /** Settings ▸ Advanced ▸ Engine (Advanced level, board Q343) */
+    QComboBox *m_frameRateCombo = nullptr;
+    QComboBox *m_timerPriorityCombo = nullptr;
 
     // Show Tree: Record as new cue, when the choices differ
     QComboBox *m_recordDesignCombo;

@@ -179,6 +179,14 @@ public:
     /** The layer Add to Current Layer adds to (-1: none). */
     int currentLayer() const;
 
+    /** A control surface's Build mode (BoardTransport, XTOUCH_RUN_MODES.md):
+     *  the row of layer @a index selected, as a click on it; the layer
+     *  selected (-1: none); + Scene (a new empty one) / + EFX on the
+     *  selected layer, as the add bar's (false, @a why: nothing made). */
+    void boardSelectLayer(int index) { selectLayer(index); }
+    int boardSelectedLayer() const { return selectedLayer(); }
+    bool boardAddNew(bool efx, QString *why);
+
     /** Scene @a sceneIds changed elsewhere (the navigator): show them. */
     void scenesEdited(const QList<quint32> &sceneIds);
     /** The scene being edited was changed from outside (a snapshot, a
@@ -284,6 +292,9 @@ public:
     QString selectionNote() const;
 
 signals:
+    /** What a board's Build mode shows changed: what is loaded, its
+     *  layers, the row selected. */
+    void boardStateChanged();
     /** What is loaded changed (its function; invalid: none or not one). */
     void loaded(quint32 functionId);
     void fixturesSelected(const QList<quint32> &fixtureIds);

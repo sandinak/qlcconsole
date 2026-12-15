@@ -2543,6 +2543,30 @@ void ShowTree_Test::anEmptyHitShowsNothingAndSoloShowsOnlyIt()
     st->setPreviewSolo(invalidId(), invalidId());
     QCOMPARE(int(settle(1)[0]), 255);
 
+    // Mute, Solo's opposite (the board's MUTE): the hit without its USTs
+    // layer, then with it again; nothing in the show changes.
+    const int undoBefore = st->undoSteps().size();
+    st->setPreviewMute(stab, stabUsts, true);
+    QVERIFY(st->isPreviewMuted(stab, stabUsts));
+    v = settle(3);
+    QCOMPARE(int(v[0]), 255);
+    QCOMPARE(int(v[2]), 0);
+    st->setPreviewMute(stab, stabTowers, true);     // both: dark
+    QCOMPARE(int(st->previewState()), int(ShowTreeController::PreviewState::Dark));
+    QCOMPARE(int(settle(3)[0]), 0);
+    st->setPreviewMute(stab, stabTowers, false);
+    st->setPreviewMute(stab, stabUsts, false);
+    v = settle(3);
+    QCOMPARE(int(v[0]), 255);
+    QCOMPARE(int(v[2]), 255);
+    QCOMPARE(st->undoSteps().size(), undoBefore);
+    // Another cue in preview lets go of the mutes: back on the hit, all of it.
+    st->setPreviewMute(stab, stabUsts, true);
+    st->pickCue(c1);
+    QVERIFY(!st->isPreviewMuted(stab, stabUsts));
+    st->pickCue(stab);
+    QCOMPARE(int(settle(3)[2]), 255);
+
     // The preview stopped: the run (One) is the stage again.
     st->stopPreview();
     v = settle(3);

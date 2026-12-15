@@ -94,7 +94,72 @@ class QLC_ENGINE_EXPORT BoardTransport final : public QObject
 public:
     explicit BoardTransport(Doc *doc, QObject *parent = nullptr);
 
-    enum Mode { Cues = 0, Timeline };
+    /** Cues and Timeline run the show; ShowTree edits the selected cue's
+     *  layers from the strips, Build the Workbench's layers
+     *  (docs/design/XTOUCH_RUN_MODES.md, phase 2). */
+    enum Mode { Cues = 0, Timeline, ShowTree, Build };
+    /** ShowTree or Build: the strips are layers to edit. */
+    static bool isEditMode(Mode m) { return m == ShowTree || m == Build; }
+
+    /** The Show Tree the UI shows (ShowTreeView): what Show Tree mode's
+     *  SEL, jog and SAVE reach. Any member may be empty. */
+    struct EditHandler
+    {
+        /** The jog: cue @a cueId selected on the screen (never GO). */
+        std::function<void(quint32 cueId)> showCue;
+        /** SEL: layer @a layerId of cue @a cueId opened in the Workbench. */
+        std::function<void(quint32 cueId, quint32 layerId)> openLayer;
+        /** The layer open in the Workbench or on the page (SEL's lamp). */
+        std::function<quint32()> openLayerId;
+        /** SAVE: the show saved. False (@a why): not saved. */
+        std::function<bool(QString *why)> save;
+    };
+    void setEditHandler(const EditHandler &handler);
+    void clearEditHandler() { setEditHandler(EditHandler()); }
+    /** The cue Show Tree mode edits: the Show Tree's selection (invalid: none). */
+    quint32 editCue() const;
+    /** The layers of editCue() in the Show Tree's order (each once). */
+    QList<quint32> editLayers() const;
+    /** The Show Tree layer on strip @p strip in Show Tree or Build mode
+     *  (invalid: none, or a Workbench layer that is not a cue's). */
+    quint32 stripLayer(quint32 universe, int strip) const;
+
+    /** One row of the Workbench's stack (Build mode's strips). */
+    struct BuildLayer
+    {
+        QString name;
+        /** A Show Tree cue's own layer: the fader rides it. Invalid: a
+         *  scene, a collection's member, an effect, a layer carried in
+         *  (the fader has no job: "--"). */
+        quint32 cueId = 0xFFFFFFFF;
+        quint32 layerId = 0xFFFFFFFF;
+    };
+    /** The Workbench the UI shows (Build's): what Build mode's strips are
+     *  and what SEL, UNDO and SHIFT + F1 / F2 reach. Any member may be
+     *  empty. */
+    struct BuildHandler
+    {
+        /** The stack's layers in its order (none: nothing loaded). */
+        std::function<QList<BuildLayer>()> layers;
+        /** What is loaded ("" nothing). */
+        std::function<QString()> title;
+        /** SEL: layer @a index selected in the Workbench (its fixtures the
+         *  selection, the V-Pots turn it). */
+        std::function<void(int index)> openLayer;
+        /** The layer selected in the Workbench (-1: none; SEL's lamp). */
+        std::function<int()> openLayerIndex;
+        /** SHIFT + F1 / F2: + Scene (a new empty one) / + EFX on the
+         *  selected layer. False (@a why): nothing made. */
+        std::function<bool(bool efx, QString *why)> addNew;
+        /** UNDO: Build's own undo; what it undid (""  nothing to undo). */
+        std::function<QString()> undo;
+        /** What UNDO would undo ("" nothing; its lamp). */
+        std::function<QString()> undoText;
+    };
+    void setBuildHandler(const BuildHandler &handler);
+    void clearBuildHandler() { setBuildHandler(BuildHandler()); }
+    /** Build mode's strip @p strip: its Workbench layer (false: none). */
+    bool buildLayerOn(quint32 universe, int strip, BuildLayer *layer) const;
 
     /** The Timeline the UI shows (ShowManager): what the transport plays
      *  in Timeline mode. Any member may be empty. */
@@ -248,6 +313,11 @@ public:
     int lampMessages() const { return m_lamps.messages(); }
 
 public slots:
+    /** Every board refreshed once this turn (many changes, one pass). */
+    void queueRefresh();
+    /** What the Workbench holds changed (its stack, its layers, the row
+     *  selected): Build mode's strips are read afresh. */
+    void buildChanged();
     /** One input value (InputOutputMap::inputValueChanged). */
     void handleInput(quint32 universe, quint32 channel, uchar value);
 
@@ -272,6 +342,28 @@ private:
     bool pressTransport(quint32 universe, const SurfaceLayout &l, quint32 channel);
     void moveFader(quint32 universe, int strip, uchar value);
     void stripLights(quint32 universe);
+    /** Show Tree mode (boardtransportedit.cpp). */
+    void moveLayerFader(quint32 universe, const SurfaceLayout &l, int strip, uchar value);
+    void pressLayerStrip(quint32 universe, const SurfaceLayout &l, quint32 channel);
+    bool pressEditKey(quint32 universe, const SurfaceLayout &l, quint32 channel);
+    void jogCues(quint32 universe, const SurfaceLayout &l, int steps);
+    QStringList layerNames(quint32 universe, QStringList *levels) const;
+    void layerMotors(quint32 universe);
+    SurfaceLamps::State editLamp(quint32 universe, quint32 channel) const;
+    bool ownsInShowTree(quint32 universe, const SurfaceLayout &l, quint32 channel) const;
+    QString editJobWords(const SurfaceLayout &l, quint32 channel, Mode in, bool brief) const;
+    /** Refused in Operate, said (at most every two seconds per board). */
+    bool designOnly(quint32 universe, const SurfaceLayout &l, const QString &what);
+    QString layerName(quint32 layerId) const;
+    /** Build mode (boardtransportedit.cpp). */
+    QList<BuildLayer> buildLayers() const;
+    /** The layers ShowTree or Build mode pages through. */
+    int editCount(quint32 universe) const;
+    /** The cue the strip's layer is of (Show Tree: editCue()). */
+    quint32 stripCue(quint32 universe, int strip) const;
+    /** The strip's layer name ("" none). */
+    QString stripName(quint32 universe, int strip) const;
+    bool pressBuildKey(quint32 universe, const SurfaceLayout &l, quint32 channel);
     /** A board that speaks Mackie Control (the X-Touch) */
     bool speaksMackie(quint32 universe) const;
     /** The device query sent to a Mackie Control board: "are you there?" */
@@ -299,6 +391,13 @@ private:
     /** The keys' lamps as sent (the lamp rule: only a change goes out). */
     SurfaceLampWriter m_lamps { m_doc };
     TimelineHandler m_timeline;
+    EditHandler m_edit;
+    BuildHandler m_build;
+    mutable QList<BuildLayer> m_buildLayers;    ///< buildLayers(), until buildChanged()
+    mutable bool m_buildCached = false;
+    QHash<quint32, int> m_layerOffset;  ///< Show Tree mode: the first strip's index into editLayers()
+    QHash<quint32, qint64> m_refusedAt; ///< designOnly()'s last word per board (wall ms)
+    QHash<quint32, qint64> m_noJobAt;   ///< Build mode's "this fader has no job", its last word per board
     QHash<quint32, int> m_mode;
     QHash<quint32, int> m_trackOffset;
     QHash<quint32, quint32> m_modeShow;  ///< the show a board was switched into the Timeline of

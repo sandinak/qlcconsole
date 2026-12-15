@@ -10,6 +10,22 @@ under `~/.claude/.../memory/`.
 
 ---
 
+## Floor follow (his ask 2026-12-13, 0.7; docs/design/FLOOR_FOLLOW.md)
+
+- ~~Phase 1: floor lights under the follow spot's subject~~ built on
+  claude/project-thread-oq1d2m (FloorFollow, followspot.js Floor Lights /
+  Floor Radius / Floor Fade, engine/test/floorfollow). Needs `--strict` on
+  the pool and a bench pass on the step bars.
+- ~~Phase 2: a target bound to a fixture (an uplight as a focus point), the
+  focus observation record (in the show)~~ built on the same branch. Left:
+  a fit of a head's offsets from two or more observations; list them in the
+  focus report.
+- Phase 3: TargetFeed into FollowSpotMover (a tracker's positions, the
+  stick a trim), driven by a test; a simple-camera reader later.
+- EffectFit's "Runs on N of M" does not count floor lights (it cannot know
+  where a fixture stands): a followspot look with step bars in it reads
+  "Runs on 2 of 6". Teach it the floor, or say why.
+
 ## Workspace levels: after L1 (board Q249, Q340–Q344)
 
 L1 is built (docs/design/WORKSPACE_LEVELS.md §6: the model, the registry
@@ -25,15 +41,35 @@ Still to do:
   for L3: the Show Tree's layer-page raw channel values, the production
   switcher, the head-layout grid editor's own Grey, Output rules in the
   shared rig menu, a click on a greyed control opening the notice.
-- **L3, the rest**: Connections and the hub, the VC, Simple Desk, the
-  Settings pages (Settings ▸ Advanced ▸ Scripts moves up with the script
-  editor), Show Review's fix buttons.
-- **Advanced's expert settings (Q343)**: the registry has their switch
-  points (`settings.engine.framerate`, `settings.engine.threads`,
-  `settings.engine.priority`, `values.rawbesidenames`, `help.diagnostics`),
-  marked follow-up; build the settings themselves: the engine frame rate,
-  real-time universe threads, output thread priority, DMX values beside
-  palette names, and the diagnostics in Help ▸ Troubleshooting.
+- ~~**L3, the rest**~~ built on claude/project-thread-7giuaa (for the
+  `next` line, 0.7): Connections read-only at Student (pane, undo, Test,
+  Universes page under a banner, no rename in place, read-only right-click),
+  show control & sync and web access, the hub's Set Up…, the VC's design
+  actions and Settings, group making and the head-layout grid, Output
+  Rules… in the shared rig menu, Settings ▸ Advanced / Performance / AI
+  Assist as greyed pages with a Switch banner (`ShowLevel::bindPage()`),
+  Scripts and Effects up to Advanced, the footer's and Show Review's fixes
+  to a hidden place (`ShowStatus::setActionLevel()`), and a click on a
+  greyed menu item or toolbar button opening the notice. Decided while
+  building (WORKSPACE_LEVELS.md §6, "L3 as built"): Assign to Control…
+  stays at Student (lesson 2.6 uses it), the production switcher stays
+  (+ Production is Student's), the layer page has no typed raw value left
+  to grey, Simple Desk was the L1 tab row. Open: the pad test is in
+  Control ▸ Control Surfaces…, folded at Student since L1, so a student
+  cannot test a pad (the table wanted it shown).
+- ~~**L4, help and shots**~~ built 2026-12-14 on the L3 branch:
+  teaching.md's per-level table, COURSE_PLAN and shows/README notes, the
+  teacher-guide template's level check, `Levels_Test::levelShots` adds
+  Connections, the Virtual Console and Settings ▸ Advanced / Performance
+  at each level. Found and fixed: L3 had greyed a group's Group master,
+  which lesson 3.8 ticks at Student.
+- ~~**Advanced's expert settings (Q343)**~~ built 2026-12-14 on the L3
+  branch (for `next`): Settings ▸ Advanced ▸ **Engine** (frame rate
+  25/40/50/100, output thread priority Real-time/Normal, Copy Engine
+  Diagnostics) at Advanced, from the next start; raw values beside palette
+  names in the Show Tree's layer rows at Advanced. Universe threads stay on
+  Settings ▸ Performance at Standard (already there); diagnostics went in
+  the Engine box, not Help ▸ Troubleshooting (menu count stays flat).
 - CS10 (retiring New Programmer Frame from Input Profile…) is done with the
   L1 cleanups: the counted-item-by-item total now holds.
 
@@ -121,14 +157,15 @@ touchpad, light bar). Asked: a look per controller type.
 
 ROI: findability for students on the pad they hold; no engine change.
 
-## Pad Run, MSC and MTC in on Windows (board Q257, for 0.5.x)
+## Pad Run, MSC and MTC in on Windows (board Q257) -- built for 0.7, bench left
 
-Refused on Windows for 0.5.0 (`PadRun::padRunSupported()`): arming, MSC cue
-commands and MIDI timecode in; the pad's emergency stop and MSC ALL OFF / STOP
-still work. The fix is a 0.5.x item: the HID plugin's hotplug and the MIDI
-SysEx input path behave differently there. **Needs a Windows bench check** (the
-Win10 VM and a real pad) of hotplug, the stop, and an MSC GO from QLab, then
-lift the refusal and drop the "Windows: not yet" notes in docs/features/show-control.md.
+Built on `claude/project-thread-madrlk` for the `next` line: the Win32 MIDI
+input takes SysEx (MIM_LONGDATA buffers: MSC, MTC full frames), Xbox pads
+through XInput (triggers apart: the emergency stop could not be made with
+winmm), DualShock 4 / DualSense through winmm into the layout, a pad's
+arrival seen (WM_DEVICECHANGE), and `PadRun::padRunSupported()` true on
+Windows. **Left: the Windows bench** in docs/dev/WINDOWS_CLASSROOM.md (Win11,
+a real Xbox and PlayStation pad, QLab MSC GO and MTC) before it rides a beta.
 
 ---
 

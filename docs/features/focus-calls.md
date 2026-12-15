@@ -23,7 +23,9 @@ focus calls…** opens the list.
   **Remove** takes one out.
 - **Groups** — tick the fixture groups the call focuses. Their fixtures
   are worked in stage order (front to back, then house left to right).
-- **Focus to** — a stage target (see [Stage targets](stage-targets.md)),
+- **Focus to** — a stage target (see [Stage targets](stage-targets.md);
+  a target on an uplight makes the light itself the point, see
+  [A target on a light](stage-targets.md#a-target-on-a-light-a-focus-point)),
   or **Where they land** for fixed lights, which are focused by moving
   where their beam lands (see
   [Fixed lights](lighting-studio.md#fixed-lights-pars-and-fixed-spots)).

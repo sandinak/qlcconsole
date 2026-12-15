@@ -233,6 +233,20 @@ private slots:
      *  dark without SHIFT in Operate; only changes sent, a resend all. */
     void theXTouchsKeysAreLitByWhatTheyDo();
     void theXTouchsTimelineTransportIsADawsAndCounts();
+    /** Show Tree mode (XTOUCH_RUN_MODES.md phase 2, AUDIO): the strips are
+     *  the selected cue's layers, ST on the display; the fader rides the
+     *  layer (picked up, the motor sent its level), ENTER stores it into
+     *  the cue, UNDO undoes, CANCEL lets it go, SOLO is the preview's Solo,
+     *  SEL selects the layer's fixtures and opens it, the jog steps the
+     *  selection (never GO), MUTE is the preview's Mute; the mode key
+     *  switch drops a ride. In Operate the edits are refused, said. */
+    void theXTouchsShowTreeModeRidesTheSelectedCuesLayers();
+    void theXTouchsShowTreeModeEditsInDesignOnly();
+    /** A.INST: Build mode, the Workbench's layers on the strips: a cue's
+     *  layer rides, a scene's fader has no job ("--"), SEL selects the
+     *  row, UNDO is Build's, SHIFT + F1 / F2 add a scene / an EFX (F1 / F2
+     *  alone stay the console keys); Operate refuses. */
+    void theXTouchsBuildModeIsTheWorkbenchsLayers();
     /** The jog in the Timeline moves the playhead (seek(), the app's own),
      *  a tenth of a second a click, faster the faster it turns (a burst of
      *  clicks held up behind the GUI keeps the hand's speed); SCRUB lit: a
@@ -417,6 +431,9 @@ private slots:
     void thePmjChordStopsWithNoRoleSet();
 
 private:
+    /** The first dimmer's pre-GM output level, frames driven by hand. */
+    static int dimLevel(Doc *doc);
+
     Doc *m_doc = nullptr;
     IOPluginStub *m_stub = nullptr;
     QTemporaryDir m_settings;

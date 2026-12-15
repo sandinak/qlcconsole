@@ -171,6 +171,13 @@ public:
      *  out with the target distances, only when the heads or where they
      *  stand change. Declared as `effect.floorPlace = true`. */
     bool        wantsFloorPlace() const { return m_wantsFloorPlace; }
+    /** It brings up the floor lights under the look's Aim target (the
+     *  follow spot's subject, FloorFollow): lights that cannot point, in or
+     *  on what people walk on, join it as the fixture type "floor", and
+     *  each such cell gets "floorLevel", 0..1, by the look's floorLights
+     *  and floorRadius -- worked out again when the subject or the heads
+     *  move. Declared as `effect.floorFollow = true`. */
+    bool        wantsFloorFollow() const { return m_wantsFloorFollow; }
     /** It reads the cue's time as "_cueTime" (seconds): the look's Length,
      *  else the chase step or Show Tree cue it plays in, else its
      *  naturalDurationMs -- what a one-shot's run length is. Declared as
@@ -325,6 +332,7 @@ private:
     bool        m_takesHostSpread = false;
     bool        m_wantsTargetDistance = false;
     bool        m_wantsFloorPlace = false;
+    bool        m_wantsFloorFollow = false;
     bool        m_wantsCueTime = false;
     bool        m_endsWhenDone = false;
     QString     m_hostSpreadParam;

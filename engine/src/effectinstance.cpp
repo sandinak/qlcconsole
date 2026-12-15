@@ -29,6 +29,7 @@
 #include "qlcphysical.h"
 #include "monitorproperties.h"
 #include "righeads.h"
+#include "floorfollow.h"
 #include "fountain.h"
 #include "stagetarget.h"
 #include "scenevalue.h"
@@ -572,9 +573,20 @@ void EffectInstance::runTick()
                     continue;
                 if (!own.isEmpty() && !o.hasProperty("r") && !o.hasProperty("g") && !o.hasProperty("b"))
                 {
-                    o.setProperty("r", own.first().red());
-                    o.setProperty("g", own.first().green());
-                    o.setProperty("b", own.first().blue());
+                    /* A "level" brightens and dims what is on the head; with
+                       the effect's own colour put on it here, that colour IS
+                       what is on it: scaled by the level, which then goes (a
+                       level beside a colour is not read, and the head stayed
+                       at full: a follow spot's floor light, a chase). */
+                    double lv = 1.0;
+                    if (o.hasProperty("level") && !o.hasProperty("dimmer"))
+                    {
+                        lv = qBound(0.0, o.property("level").toNumber(), 1.0);
+                        o.deleteProperty("level");
+                    }
+                    o.setProperty("r", qRound(own.first().red() * lv));
+                    o.setProperty("g", qRound(own.first().green() * lv));
+                    o.setProperty("b", qRound(own.first().blue() * lv));
                 }
                 if (ownDimmer >= 0.0 && !o.hasProperty("dimmer"))
                     o.setProperty("dimmer", ownDimmer);
@@ -1070,6 +1082,19 @@ QList<quint32> EffectInstance::typeFiltered(QList<quint32> fxIds) const
     const QStringList &types = m_typesLower;
     if (types.isEmpty())
         return fxIds;
+    /* "floor": the floor lights under the follow spot's subject
+       (FloorFollow), only while the look brings them up at all. */
+    const bool wantsFloor = types.contains(QLatin1String("floor"))
+        && FloorFollow::fromParams(m_paramValues).mode != FloorFollow::Off;
+    auto floorLight = [this, wantsFloor](quint32 fid, Fixture *fxi) {
+        if (!wantsFloor)
+            return false;
+        auto known = m_floorCandidate.constFind(fid);
+        if (known == m_floorCandidate.constEnd() || known->first != fxi->fixtureMode())
+            known = m_floorCandidate.insert(fid, qMakePair(static_cast<const void *>(fxi->fixtureMode()),
+                                                           FloorFollow::cannotPoint(fxi)));
+        return known->second && FloorFollow::isFloorLight(m_doc, fid);
+    };
 
     // Filter by the script's declared capability types.
     // A fixture matches if it has at least one of the declared capabilities.
@@ -1087,7 +1112,7 @@ QList<quint32> EffectInstance::typeFiltered(QList<quint32> fxIds) const
         const auto known = m_typeMatch.constFind(fid);
         if (known != m_typeMatch.constEnd() && known->first == fxi->fixtureMode())
         {
-            if (known->second)
+            if (known->second || floorLight(fid, fxi))
                 filtered.append(fid);
             continue;
         }
@@ -1168,7 +1193,7 @@ QList<quint32> EffectInstance::typeFiltered(QList<quint32> fxIds) const
                  tl == QLatin1String("uvonly"))  && hasUV)         { matches = true; break; }
         }
         m_typeMatch.insert(fid, qMakePair(static_cast<const void *>(fxi->fixtureMode()), matches));
-        if (matches)
+        if (matches || floorLight(fid, fxi))
             filtered.append(fid);
     }
     return filtered;
@@ -1841,6 +1866,66 @@ QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCe
         }
     }
 
+    /* The floor lights under the subject (effect.floorFollow: the follow
+       spot's): each floor cell's "floorLevel", 0..1, by the look's Floor
+       Lights and Floor Radius, from how much floor lies between it and the look's Aim
+       target on the floor. Which cells are floor lights, and where each
+       stands, found again only when the cells or where they stand change;
+       the levels when the subject moves or the settings change. */
+    if (m_script.wantsFloorFollow())
+    {
+        if (rebuild || moved || !m_floorBuilt)
+        {
+            for (int i : std::as_const(m_floorCells))
+                if (i < m_cellObjects.size() && !m_cellObjects.at(i).isUndefined())
+                    m_cellObjects[i].deleteProperty("floorLevel");
+            m_floorCells.clear();
+            m_floorPoints.clear();
+            QHash<quint32, QVector<QPointF>> pointsOf;
+            QHash<quint32, bool> floorOf;
+            for (int i = 0; i < cells.size() && i < m_cellObjects.size(); ++i)
+            {
+                if (m_cellObjects.at(i).isUndefined())
+                    continue;
+                const EffectCell &cell = cells.at(i);
+                auto fl = floorOf.constFind(cell.fixtureId);
+                if (fl == floorOf.constEnd())
+                    fl = floorOf.insert(cell.fixtureId, FloorFollow::isFloorLight(m_doc, cell.fixtureId));
+                if (!fl.value())
+                    continue;
+                auto pts = pointsOf.find(cell.fixtureId);
+                if (pts == pointsOf.end())
+                    pts = pointsOf.insert(cell.fixtureId, FloorFollow::cellPoints(m_doc, cell.fixtureId));
+                if (pts->isEmpty())
+                    continue;
+                const int h = (cell.head >= 0 && cell.head < pts->size()) ? cell.head : 0;
+                m_floorCells << i;
+                m_floorPoints << pts->at(h);
+            }
+            m_floorBuilt = true;
+            m_floorMode = -1;   // the levels again, below
+        }
+        QVector3D subject;
+        const bool aimed = aimCentre(&subject);
+        const FloorFollow::Settings fs = FloorFollow::fromParams(m_paramValues);
+        if (fs.mode != m_floorMode || fs.radiusM != m_floorRadius || aimed != m_floorAimed
+            || (aimed && subject != m_floorSubject))
+        {
+            QVector<double> dist(m_floorCells.size(), -1.0);
+            if (aimed)
+                for (int k = 0; k < m_floorCells.size(); ++k)
+                    dist[k] = std::hypot(m_floorPoints.at(k).x() - double(subject.x()),
+                                         m_floorPoints.at(k).y() - double(subject.y()));
+            const QVector<double> lv = FloorFollow::levels(fs, dist);
+            for (int k = 0; k < m_floorCells.size(); ++k)
+                m_cellObjects[m_floorCells.at(k)].setProperty("floorLevel", lv.at(k));
+            m_floorMode = fs.mode;
+            m_floorRadius = fs.radiusM;
+            m_floorAimed = aimed;
+            m_floorSubject = subject;
+        }
+    }
+
     /* What changes as it runs, worked out once a fixture. */
     const bool aiming = mp && effectPal && !m_script.targetDefs().isEmpty();
     StageTarget *sceneTarget = nullptr;
@@ -1879,6 +1964,9 @@ QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCe
             if (f.fixture == nullptr)
                 continue;
             if (!aiming && sceneTarget == nullptr)
+                continue;
+            /* A floor light (effect.floorFollow) has nothing to aim. */
+            if (!f.hasPanTilt && m_script.wantsFloorFollow())
                 continue;
             /* Each member's object is made once and changed in place, so
                the cells holding it are told once (f.aimAtSet below). The

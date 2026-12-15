@@ -137,8 +137,14 @@ private slots:
      *  universe patch cell, or the name). No window: the universe's
      *  connection is already in the pane beside the list. */
     void slotItemDoubleClicked(class QTreeWidgetItem *item, int column);
+    /** The level (WORKSPACE_LEVELS.md): at Student nothing is edited in
+     *  place. */
+    void applyLevel();
 
 private:
+    /** The right-click at Student: the patch list, and one greyed line for
+     *  the editing that is at Standard. The caller owns it. */
+    QMenu *readOnlyMenu(class QTreeWidgetItem *item);
     /** Universe ids patched to this plugin line. */
     QList<quint32> universesOn(const QString &pluginName, quint32 line, bool output) const;
     /** Universe ids whose FEEDBACK is routed to this plugin line. */

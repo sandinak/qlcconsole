@@ -1314,6 +1314,11 @@ private:
      *  every resize and doesn't walk the tree. */
     void measureInfoColumn();
     QString paletteName(quint32 id) const;
+    /** A palette's stored value, raw: "DMX 128", "#FF8800", "45°" (empty
+     *  for one that has none to say: an aim, an effect, a gobo by name). */
+    static QString rawPaletteText(const class QLCPalette *p);
+    /** At Advanced, @p look's palettes' raw values (Q343); empty otherwise. */
+    QString rawLookText(const ShowTree::Look &look) const;
     /** The Look Editor changed @a paletteId (@a full: its name/icon too). */
     void paletteEdited(quint32 paletteId, bool full);
     void noteRecent(int kind, quint32 id, const QString &label = QString());
