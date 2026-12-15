@@ -255,8 +255,15 @@ public:
     /** True if the script reacts to an input data channel (midi/audio/joystick):
      *  such an effect can safely idle when its frame is empty and wake on input.
      *  A purely time-driven effect (no data channels) returns false and always
-     *  ticks. */
-    bool canIdle() const { return !m_script.dataChannelKeys().isEmpty(); }
+     *  ticks. Nor does a follow spot that brings up the floor lights: those
+     *  follow the subject, which moves with no input of the runner's (the
+     *  pad's glide, a drag on the plot), and a Nearest frame is all zeros
+     *  but one cell -- it froze there (bench 0.7.0, NF4/NF5). */
+    bool canIdle() const;
+
+    /** Tick on the next frame even if the last one drove nothing: a setting
+     *  changed (reloadParamsFromPalette(), setOverride()). */
+    void wake();
 
     /** Drop the last tick's writes so writeDMX() stops asserting them. Any
         runTick() bail-out must call this, or the effect's final frame stays
