@@ -670,6 +670,42 @@ node, Rescan and opening the dialog send nothing to it. Nodes set from a
 front panel or a web page may ignore ArtIpProg — the dialog then says it
 got no answer.
 
+## OLA nodes
+
+A computer running [OLA](https://www.openlighting.org/ola/) (olad, the Open
+Lighting Architecture daemon, often a Raspberry Pi with USB DMX widgets on
+it) is reached like any Art-Net or sACN node: send the universe to its
+address. **The console checks that the node takes what it is sent.** Each
+universe sent to an address (Art-Net to a node's IP, or sACN unicast) is
+asked whether that address runs olad, on olad's web page (port 9090). When
+it does, the node's patch is read and compared with what this show sends:
+
+- an **input** on the node has to listen for exactly what the universe
+  sends — the same Art-Net net:subnet:universe, or the same sACN universe;
+- the OLA universe that input feeds has to have an **output** (a USB
+  widget, a DMX port, another protocol), or nothing reaches the fixtures.
+
+What doesn't match is said in three places: the footer (**N universe(s)
+not taken by their OLA node**, one line each, with **Open OLA Page** to
+patch it there), the universe's Output in **Connections** (in red with a
+⚠; hover it for why), and under the connection's settings as you type an
+address or a universe ("Nothing on OLA at 172.18.2.218 listens for Art-Net
+0:0:5 (it listens for Art-Net 0:0:2, 0:0:3)"). When all is well the
+settings say where it goes: "OLA universe 2 on 172.18.2.218 takes Art-Net
+0:0:2 and sends it out on Dummy Port". When another source feeds the same
+OLA universe, that is said too: OLA merges them (LTP unless set to HTP), so
+whatever else sends there mixes in.
+
+It only reads. Nothing is ever written to the node: patch it on its own OLA
+page (Open OLA Page, or `http://<its address>:9090`). OLA's Art-Net input
+listens on its universe's low four bits under the net and subnet in its
+Art-Net settings, so sACN is the simpler match: OLA's sACN input listens on
+the OLA universe's own number. Broadcast Art-Net and sACN multicast name no
+node, so they aren't checked; send to the node's address to have it
+checked. An address that isn't an OLA node is asked again every five
+minutes (or at once when its patch or settings change); one that stops
+answering is the output's own trouble, not a patch to fix.
+
 ## WLED output
 
 A new output plugin for Wi-Fi LED controllers running WLED (lanterns,

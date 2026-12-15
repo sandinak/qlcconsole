@@ -344,6 +344,13 @@ private:
     QSpinBox *m_sacnPriority = nullptr;
     QComboBox *m_sacnMode = nullptr;
 
+    /** Whether the OLA node at the address typed takes what this universe
+     *  sends (OlaNodeCheck), under Art-Net's and sACN's settings; hidden
+     *  when the address is not an OLA node (or names none). */
+    QLabel *m_targetOla = nullptr;
+    QLabel *m_sacnOla = nullptr;
+    void updateOlaStatus();
+
     // MIDI
     QComboBox *m_midiMode = nullptr;
 

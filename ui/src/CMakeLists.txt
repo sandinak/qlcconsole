@@ -51,6 +51,7 @@ add_library(${module_name}
     chaserwalker.cpp chaserwalker.h
     colourswatchbutton.cpp colourswatchbutton.h
     stagecolourpicker.cpp stagecolourpicker.h
+    olanodecheck.cpp olanodecheck.h
     wledconfigcheck.cpp wledconfigcheck.h
     wleddevicewrite.cpp wleddevicewrite.h
     wleddiscovery.cpp wleddiscovery.h

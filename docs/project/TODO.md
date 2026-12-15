@@ -10,6 +10,31 @@ under `~/.claude/.../memory/`.
 
 ---
 
+## OLA nodes: check now, more later (claude/project-thread-0cradu, 2026-12-15, for `next`/0.7)
+
+Built: the read-only check (`OlaNodeCheck`, ui/src/olanodecheck.*): every
+unicast Art-Net / sACN target that answers olad's web API on :9090 has its
+patch read and compared (an input listening for exactly what is sent, an
+output behind it); footer `ola.config` with Open OLA Page, the leg's ⚠ in
+Connections, live status in the connection settings. Help: connections.md
+"OLA nodes". Tested against a real olad 0.10.9's answers.
+
+ROI: reach = any show with a Pi/OLA node (the owner's rig has one on the show VLAN);
+cost ~1 day; it turns "why is that universe dark" into one footer line.
+
+Leftovers, not built (each its own yes):
+- **Bench on the real node** (the Pi's OLA, 172.18.2.218): open a show sending
+  it Art-Net, see the right line; unpatch its output on the OLA page, see the
+  footer within 30 s.
+- **Fix on Node**: write the missing input/output patch with olad's
+  `/new_universe` / `/modify_universe` POSTs after a confirmation, as WLED's
+  Fix on Device (~1-2 days). Art-Net net/subnet live in OLA's plugin config
+  files, not the web API, so only the universe's low nibble can be matched.
+- **Discovery**: olad registers its web page over DNS-SD; WledDiscovery's
+  mDNS browse could list OLA nodes, which would also cover multicast sACN
+  (no address in the patch today) (~1 day).
+- olad on another web port (`-p`): one setting, if anyone asks.
+
 ## Workspace levels: after L1 (board Q249, Q340–Q344)
 
 L1 is built (docs/design/WORKSPACE_LEVELS.md §6: the model, the registry
