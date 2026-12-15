@@ -4852,6 +4852,47 @@ void SurfaceSim_Test::theXTouchsShowTreeModeRidesTheSelectedCuesLayers()
     QCOMPARE(dimLevel(m_doc), 255);
 }
 
+/* Bench 12-15 NX2: a ride let go of where the hand left it stayed there
+   on the screen, but the X-Touch drove its motor back to the last level it
+   was SENT: Mackie Control boards take the host's word for where a fader is
+   once the hand is off it, and the fader's own move was never sent back. On
+   letting go, the motor is sent where the hand left it. */
+void SurfaceSim_Test::theXTouchsFaderStaysWhereTheHandLeftIt()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && !list->cues.isEmpty());
+    const quint32 c1 = list->cues.at(0).id;
+    const quint32 layer1 = list->cues.at(0).layers.first().id;
+    QVERIFY(xtKey(xt, kXtAudio));
+    QCOMPARE(bt->mode(u), BoardTransport::ShowTree);
+    st->pickCue(c1);
+    QCOMPARE(bt->stripLayer(u, 0), layer1);
+    bt->refreshAll();
+    // The hand on fader 1 (its touch, note 104): picked up at the top, ridden to a quarter.
+    QVERIFY(xt.noteOn(1, 104, 127));
+    QVERIFY(xt.set(QStringLiteral("#513"), 0));
+    QVERIFY(xt.set(QStringLiteral("#513"), 127));
+    QVERIFY(xt.set(QStringLiteral("#513"), 32));
+    QVERIFY(rides->isRiding(layer1));
+    xt.takeOutput();
+    // Let go: the motor is told it is at a quarter, so it stays there.
+    QVERIFY(xt.noteOn(1, 104, 0));
+    const QList<int> after = sentTo(xt, 513);
+    QVERIFY2(!after.isEmpty(), "the motor was not sent where the hand left it");
+    QVERIFY2(qAbs(after.last() - 64) <= 1, qPrintable(QString::number(after.last())));
+    QVERIFY(rides->isRiding(layer1));
+}
+
 void SurfaceSim_Test::theXTouchsShowTreeModeEditsInDesignOnly()
 {
     const quint32 u = plugXTouch(m_doc, m_stub);

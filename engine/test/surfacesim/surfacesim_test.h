@@ -241,6 +241,7 @@ private slots:
      *  selection (never GO), MUTE is the preview's Mute; the mode key
      *  switch drops a ride. In Operate the edits are refused, said. */
     void theXTouchsShowTreeModeRidesTheSelectedCuesLayers();
+    void theXTouchsFaderStaysWhereTheHandLeftIt();
     void theXTouchsShowTreeModeEditsInDesignOnly();
     /** A.INST: Build mode, the Workbench's layers on the strips: a cue's
      *  layer rides, a scene's fader has no job ("--"), SEL selects the
