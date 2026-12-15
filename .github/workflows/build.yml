@@ -662,16 +662,6 @@ jobs:
                       /usr/bin/timeout 300 "./$(basename "$t")" -maxwarnings 0 > /tmp/t2.log 2>&1 ) || echo "rc=$?"
                   grep -a -E "^(PASS|FAIL!|SKIP)" /tmp/t2.log | tail -n 3
                   grep -a -v "^QDEBUG" /tmp/t2.log | tail -n 40
-                  # TEMP bisect: which 0.7 change it is.
-                  for v in QLC_BISECT_A QLC_BISECT_C QLC_BISECT_F "QLC_BISECT_A QLC_BISECT_C QLC_BISECT_F"; do
-                    envs=""; for x in $v; do envs="$envs $x=1"; done
-                    ( cd "$(dirname "$t")" && env $envs PATH="${DLLDIRS}${PATH}" QT_QPA_PLATFORM=offscreen \
-                        /usr/bin/timeout 300 "./$(basename "$t")" aBusyCourseCueAtThreeSizes > /tmp/t4.log 2>&1 ); echo "=== BISECT [$v] rc=$?"
-                    ( cd "$(dirname "$t")" && env $envs PATH="${DLLDIRS}${PATH}" QT_QPA_PLATFORM=offscreen \
-                        /usr/bin/timeout 300 "./$(basename "$t")" aBusyCourseCueAtThreeSizes > /tmp/t4.log 2>&1 ); echo "=== BISECT [$v] again rc=$?"
-                  done
-                  ( cd "$(dirname "$t")" && PATH="${DLLDIRS}${PATH}" QT_QPA_PLATFORM=offscreen \
-                      /usr/bin/timeout 300 "./$(basename "$t")" aBusyCourseCueAtThreeSizes > /tmp/t4.log 2>&1 ); echo "=== BISECT [none, that test alone] rc=$?"
                   # And where in the code: gdb's backtrace of the crash.
                   echo "=== $t under gdb"
                   ( cd "$(dirname "$t")" && PATH="${DLLDIRS}${PATH}" QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 \

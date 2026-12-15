@@ -2680,18 +2680,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             focus->setMenu(m);
             // C: in the context bar, before ⓘ (no row of its own).
             ContextBar &cb = m_contextBars.last();
-            if (qEnvironmentVariableIsSet("QLC_BISECT_F"))   // TEMP bisect
-            {
-                QHBoxLayout *head = new QHBoxLayout();
-                head->addStretch(1);
-                head->addWidget(focus);
-                f->addRow(head);
-            }
-            else
-            {
             focus->setParent(cb.row->parentWidget());
             cb.row->insertWidget(0, focus);
-            }
         }
         /* The cue page's many rows go in tabs (Edit | Tracking | Timing | Notes),
            wherever it shows: the tree's own inspector and the Workbench docked
@@ -4684,7 +4674,7 @@ void ShowTreeView::buildTree()
                                                { QStringLiteral("text"), tr("+%1").arg(more) } });
                     if (!chips.isEmpty())
                     {
-                        if (!qEnvironmentVariableIsSet("QLC_BISECT_A")) ci->setData(LooksCol, LooksRole, chips);   // TEMP bisect
+                        ci->setData(LooksCol, LooksRole, chips);
                         ci->setText(LooksCol, names.join(QStringLiteral(", ")));
                     }
                 }
@@ -4873,7 +4863,7 @@ void ShowTreeView::buildTree()
                             lookChipsFor(*rl, false, &chips, &words);
                             if (!chips.isEmpty())
                             {
-                                if (!qEnvironmentVariableIsSet("QLC_BISECT_A")) yi->setData(LooksCol, LooksRole, chips);   // TEMP bisect
+                                yi->setData(LooksCol, LooksRole, chips);
                                 yi->setText(LooksCol, words.join(QStringLiteral(" · ")));
                                 yi->setToolTip(LooksCol, words.join(QStringLiteral("\n")));
                             }
@@ -4935,7 +4925,7 @@ void ShowTreeView::buildTree()
                             lookChipsFor(rl, true, &chips, &words);
                             if (!chips.isEmpty())
                             {
-                                if (!qEnvironmentVariableIsSet("QLC_BISECT_A")) ti->setData(LooksCol, LooksRole, chips);   // TEMP bisect
+                                ti->setData(LooksCol, LooksRole, chips);
                                 ti->setText(LooksCol, words.join(QStringLiteral(" · ")));
                                 ti->setToolTip(LooksCol, words.join(QStringLiteral("\n")));
                             }
@@ -5291,7 +5281,7 @@ void ShowTreeView::showEvent(QShowEvent *ev)
     returnLibrary();
     QWidget::showEvent(ev);
     syncPreview();
-    if (m_liveTimer != nullptr && !qEnvironmentVariableIsSet("QLC_BISECT_A"))   // TEMP bisect
+    if (m_liveTimer != nullptr)
     {
         refreshLiveCues();
         m_liveTimer->start();

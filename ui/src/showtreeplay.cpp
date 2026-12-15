@@ -88,8 +88,7 @@ public:
     BarWrap(QWidget *bar, QGridLayout *grid, QWidget *head, QWidget *tail)
         : QObject(bar), m_bar(bar), m_grid(grid), m_head(head), m_tail(tail)
     {
-        if (!qEnvironmentVariableIsSet("QLC_BISECT_C"))   // TEMP bisect
-            bar->installEventFilter(this);
+        bar->installEventFilter(this);
     }
     bool eventFilter(QObject *o, QEvent *e) override
     {
