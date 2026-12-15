@@ -40,6 +40,8 @@ class QPushButton;
 class QAction;
 class QComboBox;
 class QLabel;
+class QShortcut;
+class QFrame;
 class QLineEdit;
 class QScrollArea;
 class VCButton;
@@ -179,6 +181,53 @@ public:
     QString resumeOfferText() const;
     QPushButton *resumeLoadButton() const { return m_resumeLoad; }
     QPushButton *resumeDismissButton() const { return m_resumeDismiss; }
+
+    /*********************************************************************
+     * The Run tab at a glance (R1, docs/design/RUN_AT_A_GLANCE.md)
+     *********************************************************************/
+    /** The two panes over the list: ON STAGE (the Live fill, the cue in
+     *  large type, its fade) and STANDBY (the Standby outline, what GO
+     *  plays, its timing and note). Full size only; null on the VC sizes. */
+    QWidget *onStagePane() const { return m_onStage; }
+    QWidget *standbyPane() const { return m_standbyPane; }
+    /** Their words: "1.0.0  Pose", "ON STAGE"; "1.0.2  Chorus", "STANDBY · GO
+     *  plays this"; the standby's "fade 2s · Note: …" line. */
+    QString onStageName() const;
+    QString onStageCaption() const;
+    QString standbyName() const;
+    QString standbyCaption() const;
+    QString standbyInfo() const;
+    /** "Space" under GO (Operate: Space is GO anywhere in the window). */
+    QLabel *goKeyLabel() const { return m_goKey; }
+    /** R2: the ready light in the header (ReadyLight's badge; hidden when
+     *  the app made none). A click opens Before the House Opens. */
+    QLabel *readyBadge() const { return m_ready; }
+    /** The safety strip under the buttons: its own STOP ALL and Blackout,
+     *  away from GO, 44 pt tall. They trigger the window's actions
+     *  (setSafetyActions()). */
+    QToolButton *stopAllButton() const { return m_stopAllBtn; }
+    QToolButton *blackoutButton() const { return m_blackoutBtn; }
+    /** The window's Stop All and Blackout actions, given once by the App. */
+    static void setSafetyActions(QAction *stopAll, QAction *blackout);
+    /** Whether the list has sub-cues: Sub GO and Sub Back are shown only
+     *  then (or while Sub GO fires the cue's hits), keeping their room. */
+    bool listHasSubCues() const { return m_hasSubCues; }
+
+    /*********************************************************************
+     * The recovery strip (R3)
+     *********************************************************************/
+    /** What just happened and the way back, in the message row, Operate
+     *  only: after a Stop ("Stopped at 1.0.3 Scream (8:41 PM)." Load 1.0.3
+     *  as Standby), a Back ("Went back from 1.0.4 to 1.0.3." Load 1.0.4 as
+     *  Standby), Stop All, or a Blackout (Blackout Off). Its buttons take no
+     *  focus, so Space stays GO; nothing plays until GO. Gone on the next
+     *  GO, on Dismiss, or when the blackout is let go. */
+    enum Recovery { NoRecovery, RecoverStop, RecoverBack, RecoverStopAll, RecoverBlackout };
+    Recovery recovery() const { return m_recovery; }
+    bool isRecoveryShown() const;
+    QString recoveryText() const;
+    QPushButton *recoveryButton() const { return m_recoverAct; }
+    QPushButton *recoveryDismissButton() const { return m_recoverDismiss; }
 
     static QString sizeToString(Size size);
     static Size stringToSize(const QString &str);
@@ -490,6 +539,41 @@ private:
     QPushButton *m_resumeDismiss = nullptr;
     /** The CueResume whose offerChanged() this runner follows. */
     QPointer<QObject> m_resumeFollowed;
+
+    /* R1: the panes, GO's key, the safety strip. */
+    void refreshGlance(Chaser *ch, quint32 listId, int cur, int curSub, int standby,
+                       bool loaded, int loadedSub, int progress, bool heldDeleted);
+    void applyGlanceColours();
+    QFrame *m_onStage = nullptr;
+    QLabel *m_onStageCaption = nullptr;
+    QLabel *m_onStageName = nullptr;
+    QProgressBar *m_onStageFade = nullptr;
+    QFrame *m_standbyPane = nullptr;
+    QLabel *m_standbyCaption = nullptr;
+    QLabel *m_standbyName = nullptr;
+    QLabel *m_standbyInfo = nullptr;
+    QLabel *m_goKey = nullptr;
+    QLabel *m_ready = nullptr;
+    QToolButton *m_stopAllBtn = nullptr;
+    QToolButton *m_blackoutBtn = nullptr;
+    QShortcut *m_spaceGo = nullptr;
+    void refreshSpaceGo();
+    bool m_hasSubCues = false;
+
+    /* R3: the recovery strip. */
+    void setRecovery(Recovery kind, const QString &text, const QString &action, const QString &cue);
+    void clearRecovery();
+    void onCueTaken(int command, quint32 chaserId, int fromStep, int step);
+    void onListStopped(quint32 chaserId);
+    void onBlackoutChanged(bool on);
+    QFrame *m_recoverBar = nullptr;
+    QLabel *m_recoverText = nullptr;
+    QPushButton *m_recoverAct = nullptr;
+    QPushButton *m_recoverDismiss = nullptr;
+    Recovery m_recovery = NoRecovery;
+    QString m_recoverCue;
+    /** The step last seen playing (updateStates()): what a Stop stopped. */
+    int m_lastPlayingStep = -1;
 };
 
 /** @} */

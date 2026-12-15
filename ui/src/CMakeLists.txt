@@ -285,6 +285,9 @@ add_library(${module_name}
     showconverter.cpp showconverter.h
     cuerunner.cpp cuerunner.h
     hazardviz.cpp hazardviz.h
+    statecolours.cpp statecolours.h
+    readylight.cpp readylight.h
+    valuenudge.cpp valuenudge.h
     cuelistfollow.cpp cuelistfollow.h
     groupmasterstrip.cpp groupmasterstrip.h
     teachingtips.cpp teachingtips.h

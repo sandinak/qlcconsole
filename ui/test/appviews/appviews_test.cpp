@@ -106,6 +106,8 @@
 #include "monitorfixtureitem.h"
 #include "functionstreewidget.h"
 #define protected public
+#include "readylight.h"
+#include "statecolours.h"
 #include "app.h"
 #include "patchlock.h"
 #include "dmxmonitorwindow.h"
@@ -5959,7 +5961,7 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
     InputOutputMap *iom = m_app->doc()->inputOutputMap();
     ShowStatus *status = ShowStatus::instance();
     QVERIFY(m_app->rigHasOutputs() == false);
-    auto isRed = [chip]() { return chip->styleSheet().contains("#e04030"); };
+    auto isRed = [chip]() { return chip->styleSheet().contains(StateColours::fill(StateColours::Risk).name()); };
 
     // Whatever an earlier test left registered goes first.
     const QList<ShowStatus::Entry> before = status->allEntries();
@@ -5993,13 +5995,24 @@ void AppViews_Test::theReadinessChipIsGreyWithNoOutputs()
     QVERIFY2(stub != nullptr, "the I/O plugin stub did not load");
     QVERIFY(iom->setOutputPatch(0, stub->name(), "", 0, false, 0));
     QVERIFY(m_app->rigHasOutputs());
-    QVERIFY2(chip->text().startsWith("Not ready"), qPrintable(chip->text()));
+    /* R2: one ready light. With a rig the chip is Before the House Opens'
+       verdict, raised by the footer's entries: a warning is CHECK (amber),
+       an error STAGE AT RISK (red). */
+    ReadyLight *rl = ReadyLight::instance();
+    QVERIFY(rl != nullptr);
+    QVERIFY2(chip->text().startsWith(QString::fromUtf8("▲ CHECK")), qPrintable(chip->text()));
+    QVERIFY(!isRed());
+    QVERIFY(chip->styleSheet().contains(StateColours::fill(StateColours::Warn).name()));
+    status->setStatus("test.error", ShowStatus::Error, "A test error");
+    QCOMPARE(chip->text(), QString::fromUtf8("✕ STAGE AT RISK"));
     QVERIFY(isRed());
-
+    status->clearStatus("test.error");
     status->clearStatus("test.problem");
     status->clearStatus("universes.nooutput");
-    QCOMPARE(chip->text(), QString("Ready"));
+    rl->apply({});
+    QCOMPARE(chip->text(), QString::fromUtf8("◉ READY"));
     QVERIFY(!isRed());
+    QVERIFY(chip->styleSheet().contains(StateColours::fill(StateColours::Live).name()));
 
     // Unpatched again: back to the grey preview line.
     QVERIFY(iom->setOutputPatch(0, KOutputNone, "", QLCIOPlugin::invalidLine(), false, 0));
