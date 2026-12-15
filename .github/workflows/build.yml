@@ -615,6 +615,7 @@ jobs:
           # The budgets stay asserted on the pool gate and CI's Linux job.
           QLC_SLOW_BUILD: 1
           ONLY: ${{ github.event.inputs.windows_only }}
+          QLC_NO_STAGE_PANE: 1   # TEMP: Windows crash bisect
         run: |
           # name:reason, one per line. Nothing skipped yet.
           SKIP=""
