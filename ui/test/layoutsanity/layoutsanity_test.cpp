@@ -19,6 +19,7 @@
 
 #include <QtTest>
 #include <QSignalSpy>
+#include <QEnterEvent>
 #include <QScopeGuard>
 #include <QSettings>
 #include "../common/fixtureeditor.h"
@@ -1958,7 +1959,10 @@ void LayoutSanity_Test::theRecordPointerReadsAsALink()
     };
     QVERIFY2(!underlined(), qPrintable(pointer->text()));
     // The pointer entering and leaving the label (as the mouse does).
-    QEvent enter(QEvent::Enter), leave(QEvent::Leave);
+    // A real QEnterEvent: the label's text control reads its position.
+    const QPointF in(2.0, 2.0);
+    QEnterEvent enter(in, in, pointer->mapToGlobal(in));
+    QEvent leave(QEvent::Leave);
     QCoreApplication::sendEvent(pointer, &enter);
     QVERIFY2(underlined(), qPrintable(pointer->text()));
     QCoreApplication::sendEvent(pointer, &leave);
