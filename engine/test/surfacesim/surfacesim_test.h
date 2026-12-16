@@ -212,6 +212,16 @@ private slots:
      *  before EXT was known as the DIN port. After the load and a replug
      *  EXT is still no board: no profile, no "Found again", no listening. */
     void theXTouchsExtStaysNoBoardAfterAReplug();
+    /** The X-Touch's cable pulled (dink, 0.6.0): nothing is written to its
+     *  port once the port is going (no "lights off" to a port CoreMIDI is
+     *  taking away). */
+    void theXTouchIsNotWrittenToAsItsPortGoes();
+    /** Put back, the X-Touch is not spoken to first: nothing goes out until
+     *  it asks to connect (its challenge, answered at once), then its
+     *  refresh goes out paced, never all in one millisecond. */
+    void aReturningXTouchWaitsToBeAskedThenIsSentPaced();
+    /** One that never asks gets its refresh after a quiet moment. */
+    void aReturningXTouchThatNeverAsksIsSentAfterAQuietMoment();
     /** X-Touch run modes (docs/design/XTOUCH_RUN_MODES.md): MIDI picks Cues,
      *  INPUTS the Timeline, the mode's key lit and the other dark, the
      *  assignment display says CU / TL; in Operate it takes SHIFT; with no

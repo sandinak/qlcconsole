@@ -26,6 +26,7 @@
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <QElapsedTimer>
+#include <QDateTime>
 #include <QSettings>
 #include <QDebug>
 #include <qmath.h>
@@ -126,6 +127,11 @@ InputOutputMap::InputOutputMap(const Doc *doc, quint32 universes)
        cheap poll rather than per-platform change notifications: the tick
        does nothing at all unless something is being kept, and the plugins
        already throttle their own interface walks. */
+    m_holdTimer = new QTimer(this);
+    m_holdTimer->setInterval(kReplugTickMs);
+    connect(m_holdTimer, &QTimer::timeout, this, &InputOutputMap::slotFeedbackHoldTick);
+    // The board's own question ends its hold, before anyone answers it.
+    connect(this, &InputOutputMap::inputSysExReceived, this, &InputOutputMap::slotBoardSpoke);
     m_offlineRetry = new QTimer(this);
     m_offlineRetry->setInterval(5000);
     connect(m_offlineRetry, SIGNAL(timeout()), this, SLOT(slotRetryOfflinePatches()));
@@ -1595,6 +1601,20 @@ int InputOutputMap::retryOfflinePatches()
                    resolve to the saved line number when it carries it). */
                 Universe::OfflinePatch chosen = rec;
                 chosen.line = quint32(line);
+                /* A Mackie Control board coming back: held until it speaks
+                   (isFeedbackHeld()), from before its patch opens, so
+                   nothing the reopening sets off goes out first. */
+                if (rec.tag == Universe::InputPatchTag || rec.tag == Universe::FeedbackPatchTag)
+                {
+                    QString board;
+                    if (InputPatch *ip = uni->inputPatch(); ip != NULL && ip->plugin() != NULL)
+                        board = ip->profileName();
+                    for (const Universe::OfflinePatch &in : kept)
+                        if (board.isEmpty() && in.tag == Universe::InputPatchTag)
+                            board = in.profile.isEmpty() ? profileForDevice(in.uid) : in.profile;
+                    if (!board.isEmpty() && SurfaceLayout::forProfile(board).mcuTimecode())
+                        startFeedbackHold(i);
+                }
                 uni->removeOfflinePatch(k);
                 loadPatch(i, chosen);
                 reconnected++;
@@ -2353,6 +2373,128 @@ bool InputOutputMap::sendFeedBack(quint32 universe, quint32 channel, uchar value
     // one writer until it lets go (setSetupListening()).
     if (isSetupHeld(universe))
         return false;
+    // A returning board not yet spoken to: held, the newest value per control.
+    if (m_holdCount.load() > 0)
+    {
+        QMutexLocker locker(&m_feedbackMutex);
+        auto it = m_holds.find(universe);
+        if (it != m_holds.end())
+        {
+            for (HeldMessage &m : it->queue)
+                if (m.isControl && m.channel == channel)
+                {
+                    m.value = value;
+                    m.params = params;
+                    return true;
+                }
+            HeldMessage m;
+            m.isControl = true;
+            m.channel = channel;
+            m.value = value;
+            m.params = params;
+            it->queue << m;
+            return true;
+        }
+    }
+    return sendFeedBackNow(universe, channel, value, params);
+}
+
+bool InputOutputMap::isFeedbackHeld(quint32 universe) const
+{
+    QMutexLocker locker(&m_feedbackMutex);
+    return m_holds.contains(universe);
+}
+
+int InputOutputMap::heldFeedbackCount(quint32 universe) const
+{
+    QMutexLocker locker(&m_feedbackMutex);
+    const auto it = m_holds.constFind(universe);
+    return it == m_holds.constEnd() ? 0 : int(it->queue.size());
+}
+
+void InputOutputMap::holdOrSend(quint32 universe, const std::function<void()> &send, bool urgent)
+{
+    if (!urgent && m_holdCount.load() > 0 && !m_sendingHeld.contains(universe))
+    {
+        QMutexLocker locker(&m_feedbackMutex);
+        auto it = m_holds.find(universe);
+        if (it != m_holds.end())
+        {
+            HeldMessage m;
+            m.send = send;
+            it->queue << m;
+            return;
+        }
+    }
+    send();
+}
+
+void InputOutputMap::startFeedbackHold(quint32 universe)
+{
+    {
+        QMutexLocker locker(&m_feedbackMutex);
+        if (m_holds.contains(universe))
+            return;
+        FeedbackHold h;
+        h.quietUntil = QDateTime::currentMSecsSinceEpoch() + kReplugQuietMs;
+        m_holds.insert(universe, h);
+        m_holdCount.store(int(m_holds.size()));
+    }
+    if (!m_holdTimer->isActive())
+        m_holdTimer->start();
+}
+
+void InputOutputMap::slotBoardSpoke(quint32 universe, const QByteArray &)
+{
+    QMutexLocker locker(&m_feedbackMutex);
+    auto it = m_holds.find(universe);
+    if (it != m_holds.end())
+        it->quietUntil = 0;     // spoken: its refresh goes out from the next tick
+}
+
+void InputOutputMap::slotFeedbackHoldTick()
+{
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    QList<quint32> ready;
+    {
+        QMutexLocker locker(&m_feedbackMutex);
+        for (auto it = m_holds.begin(); it != m_holds.end(); ++it)
+            if (it->quietUntil <= now)
+                ready << it.key();
+    }
+    for (quint32 u : std::as_const(ready))
+    {
+        QList<HeldMessage> batch;
+        {
+            QMutexLocker locker(&m_feedbackMutex);
+            auto it = m_holds.find(u);
+            if (it == m_holds.end())
+                continue;
+            it->quietUntil = 0;
+            while (!it->queue.isEmpty() && batch.size() < kReplugPerTick)
+                batch << it->queue.takeFirst();
+            if (it->queue.isEmpty())
+                m_holds.erase(it);      // the last of it: what comes next goes at once
+            m_holdCount.store(int(m_holds.size()));
+        }
+        m_sendingHeld.insert(u);
+        for (const HeldMessage &m : std::as_const(batch))
+        {
+            if (m.isControl)
+                sendFeedBackNow(u, m.channel, m.value, m.params);
+            else if (m.send)
+                m.send();
+        }
+        m_sendingHeld.remove(u);
+    }
+    if (m_holdCount.load() == 0)
+        m_holdTimer->stop();
+}
+
+bool InputOutputMap::sendFeedBackNow(quint32 universe, quint32 channel, uchar value, const QVariant &params)
+{
+    if (universe >= universesCount() || isSetupHeld(universe))
+        return false;
 
     OutputPatch* patch = m_universeArray.at(universe)->feedbackPatch();
 
@@ -2813,8 +2955,12 @@ void InputOutputMap::slotPluginConfigurationChanged(QLCIOPlugin* plugin)
        and goes: follow it by name before reopening anything by number. */
     if (plugin->linesAreHardware())
     {
-        followInputDevices(plugin);
+        /* The feedback lines first: a port being removed is closed before
+           its input's going sets anything off (lights off, a lamp owner's
+           rebind), so nothing is written to a port CoreMIDI is taking
+           away (dink, 0.6.0: ten "lights off" 27 ms before the port went). */
         followFeedbackDevices(plugin);
+        followInputDevices(plugin);
         applyInputSlots();
     }
 
