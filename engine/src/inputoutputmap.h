@@ -1179,11 +1179,11 @@ private:
     struct FeedbackHold
     {
         qint64 quietUntil = 0;      // ms since the epoch; 0: the board spoke, sending
+        qint64 lastBatch = 0;       // ms since the epoch of the last batch sent
         QList<HeldMessage> queue;
     };
     QHash<quint32, FeedbackHold> m_holds;           // under m_feedbackMutex
     std::atomic<int> m_holdCount { 0 };
-    QSet<quint32> m_sendingHeld;                     // main thread: a held message going out now
     QTimer *m_holdTimer = nullptr;
     void startFeedbackHold(quint32 universe);
     void slotFeedbackHoldTick();

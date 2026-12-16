@@ -2414,7 +2414,7 @@ int InputOutputMap::heldFeedbackCount(quint32 universe) const
 
 void InputOutputMap::holdOrSend(quint32 universe, const std::function<void()> &send, bool urgent)
 {
-    if (!urgent && m_holdCount.load() > 0 && !m_sendingHeld.contains(universe))
+    if (!urgent && m_holdCount.load() > 0)
     {
         QMutexLocker locker(&m_feedbackMutex);
         auto it = m_holds.find(universe);
@@ -2458,8 +2458,10 @@ void InputOutputMap::slotFeedbackHoldTick()
     QList<quint32> ready;
     {
         QMutexLocker locker(&m_feedbackMutex);
+        /* A late tick and the next can fall in one millisecond (a timer
+           overdue by less than its interval): a batch per kReplugTickMs. */
         for (auto it = m_holds.begin(); it != m_holds.end(); ++it)
-            if (it->quietUntil <= now)
+            if (it->quietUntil <= now && now - it->lastBatch >= kReplugTickMs)
                 ready << it.key();
     }
     for (quint32 u : std::as_const(ready))
@@ -2471,13 +2473,19 @@ void InputOutputMap::slotFeedbackHoldTick()
             if (it == m_holds.end())
                 continue;
             it->quietUntil = 0;
+            /* Kept one tick after its last message: what that batch sets off
+               (a lamp owner answering what it sent) is paced too. */
+            if (it->queue.isEmpty())
+            {
+                m_holds.erase(it);      // drained: what comes next goes at once
+                m_holdCount.store(int(m_holds.size()));
+                continue;
+            }
             while (!it->queue.isEmpty() && batch.size() < kReplugPerTick)
                 batch << it->queue.takeFirst();
-            if (it->queue.isEmpty())
-                m_holds.erase(it);      // the last of it: what comes next goes at once
-            m_holdCount.store(int(m_holds.size()));
+            it->lastBatch = now;
         }
-        m_sendingHeld.insert(u);
+        // What these set off is held behind them (the hold stays one more tick).
         for (const HeldMessage &m : std::as_const(batch))
         {
             if (m.isControl)
@@ -2485,7 +2493,6 @@ void InputOutputMap::slotFeedbackHoldTick()
             else if (m.send)
                 m.send();
         }
-        m_sendingHeld.remove(u);
     }
     if (m_holdCount.load() == 0)
         m_holdTimer->stop();
