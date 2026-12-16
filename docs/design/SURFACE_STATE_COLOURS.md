@@ -97,6 +97,17 @@ ride intensities on faders and colour on knobs at once.
   pages (V-Pot bank keys pick which attribute the faders show).
 - **Out:** the lit SEL again goes one level up; the mode key (A.INST /
   AUDIO) goes straight back to the cue's layers. Changing cue does too.
+- **A dedicated navigation cluster** (owner 12-16: no trips to the keyboard
+  or mouse): the X-Touch's cursor keys (Mackie notes 96-99, unused today):
+  **▲ = up one level**, **▼ = into the selected strip**, **◀ / ▶ = the
+  previous / next item at this level** (layer to layer, fixture to fixture),
+  which also moves the selection on screen. A layout without cursor keys
+  maps ▲ / ▼ to two spare keys it names, else keeps SEL in / lit SEL out.
+  Shown on the X-Touch keycap labels (KEYCAP_LABELS) and in the footer
+  help.
+- **Nothing needs the keyboard or mouse:** open a cue (jog), go into a
+  layer, a fixture, an attribute, ride it, store it (REC / ENTER), go back
+  up, all from the board. Tests walk that path with SurfaceSim only.
 - **Where:** the two-digit assignment display names the level (`CU` cue,
   `LY` layer, `CO` colour, `DI` dimmer, `FX` effect ...); the upper line of
   strip 1 names the open thing (`0.0.4 L2 Warm`), the screen highlights the
