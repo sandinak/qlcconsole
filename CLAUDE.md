@@ -297,9 +297,11 @@ QLC+ splits into an **engine** (no UI) and a Qt widgets **ui** layer.
 ## Direction
 
 [docs/project/STRATEGY.md](docs/project/STRATEGY.md) (adopted 2026-10-28)
-says what qlcconsole is, the roadmap (0.3.1 polish and the classroom, 0.4
-run the show, 0.5 the show explains itself) and the guardrails every change
-follows:
+says what qlcconsole is, the roadmap as adopted (0.3.1 polish and the
+classroom, 0.4 run the show, 0.5 the show explains itself; all shipped) and
+the guardrails every change follows. The live roadmap, by release line
+(0.6.x on main, 0.7 on next, later), is "The roadmap at a glance" at the top
+of docs/project/TODO.md:
 
 - A feature attaches to an existing model (Show Tree, Build/Workbench,
   venues, focus calls, Show Status, controller schemes); a new top-level
@@ -333,8 +335,8 @@ A measurable slowdown is a bug. A baseline is rebased only on purpose
 
 ## TODO / status
 
-Project tracking lives in `docs/project/`: `TODO.md` (active work at the
-top, Done at the bottom), `DONE.md` (the detailed log), `STRATEGY.md`.
+Project tracking lives in `docs/project/`: `TODO.md` (the roadmap at a
+glance on top, then open work grouped by release line), `DONE.md` (the detailed log), `STRATEGY.md`.
 Update TODO.md as features land (commits often say "TODO: … done"). Design
 notes are in `docs/design/`, developer docs (RELEASE, TEST_MAP,
 TEST_MATRIX, UPSTREAM) in `docs/dev/`, fork-only dev scripts in `tools/`.
