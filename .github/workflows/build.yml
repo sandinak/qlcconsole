@@ -425,7 +425,7 @@ jobs:
 
       - name: Configure
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-g1 \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Build
@@ -653,6 +653,11 @@ jobs:
               if [ $rc -gt 128 ] || ! grep -a -q "^FAIL!" /tmp/t.log; then
                 grep -a -E "^(PASS|FAIL!|SKIP|QDEBUG|QINFO|QWARN|QCRITICAL)" /tmp/t.log | tail -n 12
                 tail -n 30 /tmp/t.log
+                echo "=== $t under gdb"
+                ( cd "$(dirname "$t")" && PATH="${DLLDIRS}${PATH}" QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 \
+                    /usr/bin/timeout 400 gdb -q -batch -ex run -ex "bt 60" \
+                    --args "./$(basename "$t")" -maxwarnings 1 > /tmp/t3.log 2>&1 ) || true
+                grep -a -E -A65 "received signal|Thread .* received" /tmp/t3.log | head -80 || true
               fi
             else
               PASSED=$((PASSED + 1))

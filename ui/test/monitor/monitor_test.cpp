@@ -75,6 +75,7 @@
 #include <QHeaderView>
 #include <QTreeWidgetItemIterator>
 #include <QtMath>
+#include <cstdio>
 #include "../../../engine/test/common/stdprelude.h"
 #define protected public
 #define private public
@@ -23061,6 +23062,12 @@ void Monitor_Test::doubleClickingANetworkNodeOpensIt()
                     QObject::connect(d, &QDialog::finished, [](int r) { diag << QString("finished(%1)").arg(r); });
                 }
                 return false;
+            }
+            if (t == QEvent::Close && !diag.contains(QStringLiteral("DIAGCB")))
+            {
+                fprintf(stderr, "DIAG crash at the early Close of %s\n", o->metaObject()->className());
+                fflush(stderr);
+                *(volatile int *)nullptr = 0;      // gdb's backtrace names who closed it
             }
             if (o->isWidgetType() && !static_cast<QWidget *>(o)->isWindow())
                 return false;
