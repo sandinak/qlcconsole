@@ -2379,6 +2379,10 @@ void Workbench::refreshAll()
     Function *root = m_doc->function(m_previewFunction);
     if (root != nullptr && membersOf(root) != m_previewMembers)
         restartPreview();
+    /* An undo, a redo, a rename: the rows were rebuilt, a board's Build mode
+       reads them again (bench NX8: UNDO took the new scene from the rows,
+       its strip kept the name). */
+    emit boardStateChanged();
 }
 
 void Workbench::selectFixtures(const QList<quint32> &fixtureIds)

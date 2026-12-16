@@ -1734,6 +1734,10 @@ them too, once the new cue is on stage.
 strip, in the Workbench's order, eight at a time (**BANK** and **CHANNEL**
 page them; the chip says *X-Touch: Build · layers 1-8*, or *nothing in the
 Workbench*). The display says **BU**; each scribble strip names its layer.
+With nothing in the Workbench the strips are blank: **A.INST** again, a
+**SEL** or **SHIFT + F1** says why on the footer and in the Board Log.
+The strips follow the Workbench: an undo (**UNDO** or ⌘Z) takes a row off
+its strip too.
 
 | Control | In Build mode |
 |---|---|
@@ -3682,7 +3686,10 @@ Unplug the board first if it is plugged in.
     and the footer says *Show Tree mode edits in Design only*. **SHIFT +
     STOP** still stops everything.
 29. **Build mode.** Back in Design, open a collection with two scenes in
-    **Build** and press **A.INST**. *Expect:* **A.INST** blinks, the
+    the Workbench (the qlcconsole view has no **Build** tab: in the Show
+    Tree, right-click a layer that plays it, **Open “…”**, and it opens in
+    the Workbench docked there; in the Everything view, click it in
+    **Build**) and press **A.INST**. *Expect:* **A.INST** blinks, the
     display says **BU**, the scribble strips name the two scenes with
     **--** under them. Move fader 1. *Expect:* nothing changes and the
     footer says the fader has no job. Press **SEL 2**. *Expect:* the second
