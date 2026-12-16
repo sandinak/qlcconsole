@@ -39,7 +39,7 @@ retry() { # a flaky link drops an upload now and then; rsync picks up where it s
 }
 # The web copies build.py made (OUT/img/<repo path>), not the repo's originals.
 (cd "$OUT/img" && retry "${RSYNC[@]}" --files-from="$OUT/images.txt" ./ "$HOST:/tmp/qlcsite/img/")
-retry "${RSYNC[@]}" "$OUT/site.json" "$HERE/load.py" "$HOST:/tmp/qlcsite/"
+retry "${RSYNC[@]}" "$OUT/site.json" "$HERE/load.py" "$HERE"/mu-plugins/*.php "$HOST:/tmp/qlcsite/"
 
 # Detached, so a dropped connection can't stop it halfway; then wait for it.
 "${SSH[@]}" "chmod -R a+rX /tmp/qlcsite && WP_CLI=\${WP_CLI:-\$HOME/bin/wp-cli.phar} \

@@ -141,3 +141,14 @@ ssh sandsite.org 'sudo install -o root -g root -m 0644 /tmp/qlc-course-feedback.
 ```
 
 The course turns it on with `feedback_url:` in `docs/course/_config.yml`.
+
+## The Dashboard's downloads box
+
+`mu-plugins/qlcconsole-downloads.php` is a must-use plugin that `publish.sh`
+uploads and `load.py` copies into `wp-content/mu-plugins/` (a
+`qlcconsole-*.php` there that the repo no longer has is removed). It adds a
+**qlcconsole downloads** box to the WordPress Dashboard, for administrators
+only: all downloads of the app from GitHub releases, by platform and by
+release, and the last 7 and 30 days from a daily snapshot of the totals.
+The server asks GitHub at most once an hour; visitors' browsers never do.
+Page visits are Koko Analytics' (Dashboard ▸ Analytics).

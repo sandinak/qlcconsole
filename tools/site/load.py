@@ -180,6 +180,21 @@ def wp(*args):
 try:
     site = json.load(open(os.path.join(D, "site.json")))
 
+    # Our own must-use plugins (tools/site/mu-plugins: the Dashboard's
+    # downloads box): copied in as the web user's, so they load with no
+    # activating; one we no longer ship is taken out.
+    mu = os.path.join(SITE, "wp-content", "mu-plugins")
+    os.makedirs(mu, exist_ok=True)
+    ours = sorted(f for f in os.listdir(D) if f.startswith("qlcconsole-") and f.endswith(".php"))
+    for f in ours:
+        shutil.copyfile(os.path.join(D, f), os.path.join(mu, f))
+        shutil.chown(os.path.join(mu, f), WEBUSER)
+        os.chmod(os.path.join(mu, f), 0o644)
+    for f in os.listdir(mu):
+        if f.startswith("qlcconsole-") and f.endswith(".php") and f not in ours:
+            os.remove(os.path.join(mu, f))
+    print("mu-plugins:", ", ".join(ours) or "none")
+
     wp("option", "update", "timezone_string", "America/New_York")
     wp("option", "update", "blogdescription", "A free lighting console that takes any show from an empty room to GO")
     wp("rewrite", "structure", "/%postname%/", "--hard")
