@@ -41,6 +41,7 @@ private slots:
     /* The follow spot (followspot.js through EffectInstance). */
     void theScriptDeclaresTheFloor();
     void theStepBarFollowsTheSubjectCellByCell();
+    void theModeChangedWhileItPlays();
     void offLeavesTheFloorToTheScene();
     void aFloorLightEasesOverFloorFade();
     void anUplightDimsByItsDimmer();

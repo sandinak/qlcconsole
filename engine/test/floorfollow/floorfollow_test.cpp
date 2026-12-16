@@ -529,6 +529,66 @@ void FloorFollow_Test::theStepBarFollowsTheSubjectCellByCell()
         QCOMPARE(h.value(key(bar->id(), quint32(p * 3)), -1.0), 0.0);
 }
 
+/* The bench (0.7.0, NF4/NF5): Floor Lights set Within Radius on a look
+   that plays, then changed while it plays -- as the Look Editor does it,
+   the palette's value and the instance told -- to Nearest, then to Off.
+   The runner skips an effect that idles for input (canIdle()) while its
+   last frame drove nothing (lastFrameEmpty()): a Nearest frame is all
+   zeros but the one cell, so the follow spot froze there, and Off never
+   got the tick that hands the floor back. */
+void FloorFollow_Test::theModeChangedWhileItPlays()
+{
+    QLCFixtureDef *stepDef = loadDef(m_doc, kData + "PHS-Chorus-Step-Row-64.qxf");
+    QVERIFY(stepDef != nullptr);
+    Fixture *bar = add(m_doc, stepDef, "ALL", "DS1 #1", 0, QVector3D(6000, 2000, 0));
+    QVERIFY(bar != nullptr);
+    const QVector<QPointF> pts = FloorFollow::cellPoints(m_doc, bar->id());
+    QCOMPARE(pts.size(), 64);
+    const double r = 0.4572;
+    Show show = followShow(m_doc, { bar }, QVector3D(float(pts.at(20).x()), float(pts.at(20).y()), 0.0f),
+                           FloorFollow::WithinRadius, r * 100.0);
+    EffectInstance inst(m_doc, show.scene->id(), show.follow->id());
+    QVERIFY2(inst.isValid(), qPrintable(inst.error()));
+    // What the runner's tick skips (EffectScriptRunner::slotTick()).
+    auto skipped = [&inst]() { return inst.canIdle() && inst.lastFrameEmpty(); };
+    auto lit = [&](const QHash<quint64, double> &f) {
+        QList<int> on;
+        for (int p = 0; p < 64; ++p)
+            if (f.value(key(bar->id(), quint32(p * 3)), 1.0) > 0.0)
+                on << p;
+        return on;
+    };
+    const QList<int> within = lit(scalesAt(inst, 1000));
+    QVERIFY2(within.size() > 1 && within.contains(20), qPrintable(QString::number(within.size())));
+    QVERIFY(!skipped());
+
+    // Nearest: the one cell, and it keeps playing -- the subject walks
+    // with no input of the runner's (the pad's glide, a drag on the plot).
+    show.follow->setEffectParamValue(FloorFollow::modeKey(), FloorFollow::Nearest);
+    inst.reloadParamsFromPalette();
+    QVERIFY(!skipped());
+    QCOMPARE(lit(scalesAt(inst, 1020)), QList<int>({ 20 }));
+    QVERIFY2(!skipped(), "a Nearest frame idles until the pad is touched");
+    show.subject->setPosition(QVector3D(float(pts.at(50).x()), float(pts.at(50).y()), 0.0f));
+    QCOMPARE(lit(scalesAt(inst, 1040)), QList<int>({ 50 }));
+    // Nothing in reach: every cell down, still playing.
+    show.subject->setPosition(QVector3D(float(pts.at(50).x()), float(pts.at(50).y()) + 3.0f, 0.0f));
+    QCOMPARE(lit(scalesAt(inst, 1060)), QList<int>());
+    QVERIFY(!skipped());
+
+    // Off: the next tick is played, and leaves the bar to the scene.
+    show.subject->setPosition(QVector3D(float(pts.at(50).x()), float(pts.at(50).y()), 0.0f));
+    scalesAt(inst, 1080);
+    show.follow->setEffectParamValue(FloorFollow::modeKey(), FloorFollow::Off);
+    inst.reloadParamsFromPalette();
+    QVERIFY2(!skipped(), "Off is never played: the last floor frame stays on");
+    const QHash<quint64, double> off = scalesAt(inst, 1100);
+    for (quint32 c = 0; c < bar->channels(); ++c)
+        QVERIFY2(!off.contains(key(bar->id(), c)), qPrintable(QString("channel %1 written").arg(c)));
+    // Off, it idles for input again as any follow spot does.
+    QVERIFY(inst.canIdle());
+}
+
 void FloorFollow_Test::offLeavesTheFloorToTheScene()
 {
     MonitorProperties *mp = m_doc->monitorProperties();
