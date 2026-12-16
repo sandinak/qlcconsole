@@ -330,7 +330,7 @@ void FloorFollow_Test::theLevelIsFullNearAndOutAtTwiceTheRadius()
     }
 }
 
-void FloorFollow_Test::nearestTakesOneAndOffTakesNone()
+void FloorFollow_Test::withinRadiusTakesEachAndOffTakesNone()
 {
     const QVector<double> dist = { 0.9, 0.3, -1.0, 0.2, 0.6 };
     FloorFollow::Settings s;
@@ -339,21 +339,17 @@ void FloorFollow_Test::nearestTakesOneAndOffTakesNone()
     s.mode = FloorFollow::Off;
     QCOMPARE(FloorFollow::levels(s, dist), QVector<double>(5, 0.0));
 
+    // Each cell by its own distance; the -1 (not a floor cell) never lit.
     s.mode = FloorFollow::WithinRadius;
     const QVector<double> within = FloorFollow::levels(s, dist);
     const QVector<double> want = { 0.2, 1.0, 0.0, 1.0, 0.8 };
     QCOMPARE(within.size(), want.size());
     for (int i = 0; i < want.size(); ++i)
         QVERIFY2(qAbs(within.at(i) - want.at(i)) < 1e-9, qPrintable(QString("%1: %2").arg(i).arg(within.at(i))));
-
-    // Only the nearest (index 3), by its distance; the -1 is never it.
-    s.mode = FloorFollow::Nearest;
-    QCOMPARE(FloorFollow::levels(s, dist), (QVector<double>{ 0.0, 0.0, 0.0, 1.0, 0.0 }));
-    // Nearest but out of reach: still dark.
+    // A tie: both, not the first of them.
+    QCOMPARE(FloorFollow::levels(s, { 0.4, 0.4 }), (QVector<double>{ 1.0, 1.0 }));
+    // Out of reach, or no floor cells at all: dark.
     QCOMPARE(FloorFollow::levels(s, { 3.0, 2.0 }), (QVector<double>{ 0.0, 0.0 }));
-    // A tie: the first.
-    QCOMPARE(FloorFollow::levels(s, { 0.4, 0.4 }), (QVector<double>{ 1.0, 0.0 }));
-    // No floor cells at all.
     QCOMPARE(FloorFollow::levels(s, { -1.0, -1.0 }), (QVector<double>{ 0.0, 0.0 }));
 }
 
@@ -365,10 +361,10 @@ void FloorFollow_Test::theSettingsComeFromTheLook()
     QCOMPARE(none.radiusM, FloorFollow::kDefaultRadiusM);
 
     QHash<QString, double> v;
-    v.insert(FloorFollow::modeKey(), 2);
+    v.insert(FloorFollow::modeKey(), 1);
     v.insert(FloorFollow::radiusKey(), 61.0);      // cm, as the look keeps it
     const FloorFollow::Settings s = FloorFollow::fromParams(v);
-    QCOMPARE(s.mode, int(FloorFollow::Nearest));
+    QCOMPARE(s.mode, int(FloorFollow::WithinRadius));
     QVERIFY(qAbs(s.radiusM - 0.61) < 1e-9);
 
     // A mode from a newer build: off. No radius: the default.
@@ -379,6 +375,64 @@ void FloorFollow_Test::theSettingsComeFromTheLook()
     QCOMPARE(odd.radiusM, FloorFollow::kDefaultRadiusM);
 
     QCOMPARE(FloorFollow::modeName(FloorFollow::WithinRadius), QString("Within radius"));
+}
+
+/* Floor Lights' third choice, Nearest (value 2 in a 0.7 pre-release), was
+   dropped: the editor offers Off and Within Radius only, and a look saved
+   with it reads back -- and plays -- as Within Radius, every cell near the
+   subject, not one. */
+void FloorFollow_Test::aSavedOneCellModeLoadsAsWithinRadius()
+{
+    // What the editor lists (the script's choices).
+    EffectScript script;
+    QVERIFY(script.load(kScripts + "followspot.js"));
+    QStringList offered;
+    for (const EffectScript::ParamDef &d : script.paramDefs())
+        if (d.name == FloorFollow::modeKey())
+            offered = d.enumValues;
+    QCOMPARE(offered, QStringList({ "Off", "Within Radius" }));
+
+    QLCFixtureDef *stepDef = loadDef(m_doc, kData + "PHS-Chorus-Step-Row-64.qxf");
+    QVERIFY(stepDef != nullptr);
+    Fixture *bar = add(m_doc, stepDef, "ALL", "DS1 #1", 0, QVector3D(6000, 2000, 0));
+    QVERIFY(bar != nullptr);
+    const QVector<QPointF> pts = FloorFollow::cellPoints(m_doc, bar->id());
+    QCOMPARE(pts.size(), 64);
+    Show show = followShow(m_doc, { bar }, QVector3D(float(pts.at(20).x()), float(pts.at(20).y()), 0.0f),
+                           2, 45.72);
+
+    // Saved with the show, then read back as a show's palettes are.
+    const quint32 id = show.follow->id();
+    QBuffer buf;
+    buf.open(QIODevice::WriteOnly);
+    {
+        QXmlStreamWriter w(&buf);
+        QVERIFY(show.follow->saveXML(&w));
+    }
+    buf.close();
+    QVERIFY(m_doc->deletePalette(id));
+    QXmlStreamReader r(buf.data());
+    QVERIFY(r.readNextStartElement());
+    QVERIFY(QLCPalette::loader(r, m_doc));
+    QLCPalette *back = m_doc->palette(id);
+    QVERIFY(back != nullptr);
+    show.scene->addPalette(id);     // deleting it took it out of the look
+    QCOMPARE(FloorFollow::fromParams(back->effectParamValues()).mode, int(FloorFollow::WithinRadius));
+    QCOMPARE(FloorFollow::modeName(FloorFollow::fromParams(back->effectParamValues()).mode),
+             QString("Within radius"));
+
+    // It plays as Within Radius: the cells by the subject full (nothing
+    // written), not only the one under them.
+    EffectInstance inst(m_doc, show.scene->id(), id);
+    QVERIFY2(inst.isValid(), qPrintable(inst.error()));
+    const QHash<quint64, double> f = scalesAt(inst, 1000);
+    QList<int> full;
+    for (int p = 0; p < 64; ++p)
+        if (!f.contains(key(bar->id(), quint32(p * 3))))
+            full << p;
+    QVERIFY2(full.contains(19) && full.contains(20) && full.contains(21),
+             qPrintable(QString("full cells: %1").arg(full.size())));
+    QCOMPARE(f.value(key(bar->id(), 63 * 3), -1.0), 0.0);
 }
 
 void FloorFollow_Test::whatCountsAsAFloorLight()
@@ -559,12 +613,12 @@ void FloorFollow_Test::theStepBarFollowsTheSubjectCellByCell()
 }
 
 /* The bench (0.7.0, NF4/NF5): Floor Lights set Within Radius on a look
-   that plays, then changed while it plays -- as the Look Editor does it,
-   the palette's value and the instance told -- to Nearest, then to Off.
-   The runner skips an effect that idles for input (canIdle()) while its
-   last frame drove nothing (lastFrameEmpty()): a Nearest frame is all
-   zeros but the one cell, so the follow spot froze there, and Off never
-   got the tick that hands the floor back. */
+   that plays, the subject walking with it, then changed while it plays --
+   as the Look Editor does it, the palette's value and the instance told
+   -- to Off. The runner skips an effect that idles for input (canIdle())
+   while its last frame drove nothing (lastFrameEmpty()): a floor frame
+   with every cell out of reach is all zeros, so the follow spot froze
+   there, and Off never got the tick that hands the floor back. */
 void FloorFollow_Test::theModeChangedWhileItPlays()
 {
     QLCFixtureDef *stepDef = loadDef(m_doc, kData + "PHS-Chorus-Step-Row-64.qxf");
@@ -591,15 +645,12 @@ void FloorFollow_Test::theModeChangedWhileItPlays()
     QVERIFY2(within.size() > 1 && within.contains(20), qPrintable(QString::number(within.size())));
     QVERIFY(!skipped());
 
-    // Nearest: the one cell, and it keeps playing -- the subject walks
-    // with no input of the runner's (the pad's glide, a drag on the plot).
-    show.follow->setEffectParamValue(FloorFollow::modeKey(), FloorFollow::Nearest);
-    inst.reloadParamsFromPalette();
-    QVERIFY(!skipped());
-    QCOMPARE(lit(scalesAt(inst, 1020)), QList<int>({ 20 }));
-    QVERIFY2(!skipped(), "a Nearest frame idles until the pad is touched");
+    // The subject walks with no input of the runner's (the pad's glide, a
+    // drag on the plot): the cells by them come up, it keeps playing.
     show.subject->setPosition(QVector3D(float(pts.at(50).x()), float(pts.at(50).y()), 0.0f));
-    QCOMPARE(lit(scalesAt(inst, 1040)), QList<int>({ 50 }));
+    const QList<int> walked = lit(scalesAt(inst, 1020));
+    QVERIFY2(walked.contains(50) && !walked.contains(20), qPrintable(QString::number(walked.size())));
+    QVERIFY2(!skipped(), "a floor frame idles until the pad is touched");
     // Nothing in reach: every cell down, still playing.
     show.subject->setPosition(QVector3D(float(pts.at(50).x()), float(pts.at(50).y()) + 3.0f, 0.0f));
     QCOMPARE(lit(scalesAt(inst, 1060)), QList<int>());
@@ -707,11 +758,9 @@ void FloorFollow_Test::anUplightDimsByItsDimmer()
     Fixture *b = add(m_doc, upDef, QString(), "Uplight B", 10, QVector3D(1000, 3000, 0));
     const QPointF pa = FloorFollow::cellPoints(m_doc, a->id()).first();
     const QPointF pb = FloorFollow::cellPoints(m_doc, b->id()).first();
-    // Half a radius nearer A than B, both within the radius: Nearest
-    // lights A only.
-    const QPointF mid = (pa + pb) / 2.0;
-    const QVector3D subject(float(mid.x() - 0.2), float(mid.y()), 0.0f);
-    Show show = followShow(m_doc, { a, b }, subject, FloorFollow::Nearest, 150.0);
+    // On A, B 2 m off, out at twice the radius: A full, B down.
+    const QVector3D subject(float(pa.x()), float(pa.y()), 0.0f);
+    Show show = followShow(m_doc, { a, b }, subject, FloorFollow::WithinRadius, 50.0);
     EffectInstance inst(m_doc, show.scene->id(), show.follow->id());
     QVERIFY(inst.isValid());
     const QHash<quint64, double> f = scalesAt(inst, 1000);
@@ -723,8 +772,8 @@ void FloorFollow_Test::anUplightDimsByItsDimmer()
     for (quint32 c = 1; c < b->channels(); ++c)
         QVERIFY(!f.contains(key(b->id(), c)));
 
-    // They step over to B: handed on.
-    show.subject->setPosition(QVector3D(float(mid.x() + 0.2), float(mid.y()), 0.0f));
+    // They step over to B: B up, A down.
+    show.subject->setPosition(QVector3D(float(pb.x()), float(pb.y()), 0.0f));
     const QHash<quint64, double> g = scalesAt(inst, 1020);
     QCOMPARE(g.value(key(a->id(), 0), -1.0), 0.0);
     QVERIFY(!g.contains(key(b->id(), 0)));

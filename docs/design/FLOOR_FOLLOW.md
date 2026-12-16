@@ -48,8 +48,10 @@ No new model, tab or playback path: it is the follow spot's own effect
 - **Levels** (`FloorFollow::levels()`): each floor cell's floor distance to
   the look's Aim target (`aimCentre()`, the live blocking's position, the
   same point the follow spot's mover drives). **Within Radius**: 1 within
-  the radius, falling evenly to 0 at twice it. **Nearest**: only the
-  nearest cell, by the same rule. The host hands each floor cell
+  the radius, falling evenly to 0 at twice it. (A third mode, Nearest --
+  only the closest cell -- was dropped before 0.7 shipped; a look saved
+  with it, value 2, reads as Within Radius: `FloorFollow::fromParams()`.)
+  The host hands each floor cell
   `floorLevel`; the cells and their places are found again only when the
   cells or where they stand change, the levels when the subject moves or
   the settings change.
@@ -65,7 +67,7 @@ No new model, tab or playback path: it is the follow spot's own effect
 
 Tests: `engine/test/floorfollow` (the arithmetic, what counts as a floor
 light, the step bar cell by cell as the subject walks, Off as before, the
-fade, Nearest's hand-on).
+fade, a saved Nearest read as Within Radius).
 
 ## Phase 2: a target on an uplight as a focus point (built)
 
