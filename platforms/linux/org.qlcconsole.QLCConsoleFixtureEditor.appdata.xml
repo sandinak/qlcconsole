@@ -5,34 +5,34 @@
  <metadata_license>CC-BY-SA-3.0</metadata_license>
  <project_license>Apache-2.0</project_license>
  <name>qlcconsole Fixture Definition Editor</name>
- <summary>Fixture Editor for QLC+</summary>
- <summary xml:lang="fr">Editeur de définition d'appareil pour QLC+</summary>
- <summary xml:lang="nl">Armatuur Editor voor QLC+</summary>
- <summary xml:lang="it">Editor di definizioni di fixture per QLC+</summary>
- <summary xml:lang="es">Editor de definiciones de fixtures para QLC+</summary>
- <summary xml:lang="ca">Editor de definicions de fixtures per QLC+</summary>
- <summary xml:lang="de">Editor für QLC+ Gerätedefinitionen</summary>
+ <summary>Fixture Editor for qlcconsole</summary>
+ <summary xml:lang="fr">Editeur de définition d'appareil pour qlcconsole</summary>
+ <summary xml:lang="nl">Armatuur Editor voor qlcconsole</summary>
+ <summary xml:lang="it">Editor di definizioni di fixture per qlcconsole</summary>
+ <summary xml:lang="es">Editor de definiciones de fixtures para qlcconsole</summary>
+ <summary xml:lang="ca">Editor de definicions de fixtures per qlcconsole</summary>
+ <summary xml:lang="de">Editor für qlcconsole-Gerätedefinitionen</summary>
  <description>
   <p>
-   This is the Fixture Definition Editor for QLC+.
+   This is the Fixture Definition Editor for qlcconsole.
   </p>
   <p xml:lang="fr">
-   Ceci est l'éditeur de définition d'appareil pour QLC+.
+   Ceci est l'éditeur de définition d'appareil pour qlcconsole.
   </p>
   <p xml:lang="nl">
-   Dit is de Armatuur Editor voor QLC+.
+   Dit is de Armatuur Editor voor qlcconsole.
   </p>
   <p xml:lang="it">
-   Questo è l'editor di definizioni di fixture per QLC+.
+   Questo è l'editor di definizioni di fixture per qlcconsole.
   </p>
   <p xml:lang="es">
-   Éste es el editor de definiciones de fixtures para QLC+.
+   Éste es el editor de definiciones de fixtures para qlcconsole.
   </p>
   <p xml:lang="ca">
-   Aquest es l'editor de definicions de fixtures per QLC+.
+   Aquest es l'editor de definicions de fixtures per qlcconsole.
   </p>
   <p xml:lang="de">
-   Editor zum Bearbeiten und Erstellen von Gerätedefinitionen für QLC+.
+   Editor zum Bearbeiten und Erstellen von Gerätedefinitionen für qlcconsole.
   </p>
  </description>
  <screenshots>
@@ -41,8 +41,8 @@
    <caption>Fixture Definition Editor</caption>
   </screenshot>
  </screenshots>
- <url type="homepage">https://www.qlcplus.org/</url>
- <url type="bugtracker">https://github.com/mcallegari/qlcplus/issues</url>
+ <url type="homepage">https://qlcconsole.org/</url>
+ <url type="bugtracker">https://github.com/sandinak/qlcconsole/issues</url>
  <launchable type="desktop-id">qlcconsole-fixtureeditor.desktop</launchable>
  <provides>
   <binary>qlcconsole-fixtureeditor</binary>

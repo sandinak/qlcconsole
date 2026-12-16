@@ -3,9 +3,9 @@
   <id>org.qlcconsole.QLCConsole.midi</id>
   <extends>org.qlcconsole.QLCConsole</extends>
   <name>Midi</name>
-  <summary>MIDI plugin for QLC+</summary>
-  <url type="homepage">https://www.qlcplus.org/</url>
-  <url type="bugtracker">https://github.com/mcallegari/qlcplus/issues/new?title=[Midi]:</url>
+  <summary>MIDI plugin for qlcconsole</summary>
+  <url type="homepage">https://qlcconsole.org/</url>
+  <url type="bugtracker">https://github.com/sandinak/qlcconsole/issues/new?title=[Midi]:</url>
   <metadata_license>CC-BY-SA-3.0</metadata_license>
   <project_license>Apache-2.0</project_license>
 </component>

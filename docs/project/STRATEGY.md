@@ -61,6 +61,13 @@ ratios between items hold, and ratios are what the ROI column uses.
   built 2026-10-31 (an MCP server over the same registry: off by
   default, this computer only, Design only, changes confirmed in the
   app).
+- **Since 0.5: two release lines** (2026-12-13). 0.6.x on `main` is
+  production: 0.6.0 on Dec 18, then show nits only until the Feb 3, 2027
+  show. 0.7 on `next` is the announce release later in 2027: X-Touch
+  phase 2, workspace levels L3 and L4, floor follow, the Windows
+  classroom, the 0.7 UI redesigns, Rehearsal mode. The live roadmap is
+  [TODO.md](TODO.md)'s "The roadmap at a glance"; section 4 below is the
+  0.3.1 to 0.5 plan as adopted, kept as history.
 - **The main risk is the one the usability review already found:**
   creeping featurism. Five design studies arrived in one day. The
   guardrails in section 5 are meant to stop the next 102-item menu.
@@ -503,6 +510,26 @@ making the QLC+ 4 path trustworthy, not adding features.
 ---
 
 ## 4. Roadmap
+
+**Where it stands (2026-12-16).** Everything in 0.3.1, 0.4 and 0.5 below
+shipped in 0.4.0 to 0.5.2, apart from the leftovers kept in
+[TODO.md](TODO.md). The roadmap now runs by release line, and TODO.md's
+"The roadmap at a glance" is the one place it is kept current:
+
+- **0.6.x, production (`main`)**: 0.6.0 on Dec 18, 2026, then show nits and
+  bench fixes only, a stability and performance pass, and a freeze about
+  Jan 20 before the Feb 3, 2027 show (evoms is the show Mac).
+- **0.7, the announce release (`next`)**: X-Touch phase 2 (editing modes
+  first, run features after), workspace levels L3 and L4, floor follow,
+  Pad Run / MSC / MTC on Windows, the 0.7 UI redesigns (a Run tab at a
+  glance, one ready light, a recovery strip, the Student cue page),
+  sub-cues that fire their parent, the RGB virtual dimmer, Rehearsal mode,
+  and, if the owner picks it, the web fixture library.
+- **Later**: the leftovers, the rig checks and the backlog in TODO.md, each
+  picked into a line with an ROI line first.
+
+The plan as adopted on 2026-10-28 follows, unchanged apart from its
+"built" notes.
 
 ### 0.3.1: Polish and the classroom (about 4 weeks)
 
