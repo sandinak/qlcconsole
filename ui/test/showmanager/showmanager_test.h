@@ -59,10 +59,15 @@ private slots:
     /** M998: the item editor's function deleted elsewhere (Build, an undo):
      *  the editor goes with it, and Operate calls nothing on the freed one */
     void theItemEditorGoesWithItsFunction();
-    /** The timeline's menus advertise no key another action owns: ⌘D is
-     *  Duplicate (the edit keys), so New video doesn't say ⌘D, and no two
-     *  of its actions share a key */
+    /** The timeline's menus advertise no key another action owns: an edit
+     *  key only on its verb (⌘D Duplicate, ⌘A Select all), so New video and
+     *  New audio have none, and no two of its actions share a key */
     void noActionAdvertisesAnotherActionsKey();
+    /** ⌘D (Edit ▸ Duplicate): a selected clip again right after itself on
+     *  its track, same function and length; one undo; a picked track again */
+    void duplicatePutsAClipRightAfterItself();
+    /** ⌘D with nothing selected: disabled, and nothing changes */
+    void duplicateWithNothingSelectedDoesNothing();
 
 private:
     Doc *m_doc = nullptr;

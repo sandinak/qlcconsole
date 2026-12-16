@@ -232,7 +232,8 @@ folder is **+ Scene ▾ → New scene in a new folder…**.
 | Space / ⌘Space | Play / stop |
 | ⌘H | New show |
 | ⌘N | Add a track or an existing function |
-| ⌘E / ⌘A | New sequence / audio (**Edit ▸ New video** has no key: ⌘D is Duplicate) |
+| ⌘E | New sequence (**Edit ▸ New audio** and **New video** have no key: ⌘A is Select all, ⌘D Duplicate) |
+| ⌘D | Duplicate: each selected clip again right after itself on its track; with no clip selected, the track whose header you clicked, below it. One ⌘Z takes it back |
 | ⌘C / ⌘V / Delete | Copy / paste / delete |
 | ⌘G | Snap to grid |
 | ⌘T | Item start time and duration |

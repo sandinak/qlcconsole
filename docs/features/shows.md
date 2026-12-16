@@ -51,8 +51,14 @@ Right-click a track's header:
 - **Add a track or a function** — ⌘N: a new empty track, or a scene /
   sequence / chaser / EFX / RGB matrix / audio dropped at the cursor
   (dragging one from the **Functions — drag onto a track** list works too).
-- **New sequence on a track** — ⌘E; **audio** — ⌘A; **video** — **Edit ▸ New
-  video** (no key: ⌘D is Duplicate, as in every list).
+- **New sequence on a track** — ⌘E; **audio** and **video** — **Edit ▸ New
+  audio** / **New video** (no keys: ⌘A is Select all and ⌘D Duplicate, as in
+  every list).
+- **Duplicate** — ⌘D (**Edit ▸ Duplicate**): each selected clip again right
+  after itself on its track, the same function and length (what was there
+  moves along); with no clip selected, the track whose header you clicked,
+  with its clips, below it. Nothing selected: it does nothing. One ⌘Z takes
+  it back.
 - **Edit an item** — double-click it (a scene clip opens its scene).
 - **Time an item exactly** — ⌘T: its start and length. A sequence or
   chaser stretches its steps to fit; an EFX or RGB matrix can stretch or

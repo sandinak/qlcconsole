@@ -23,6 +23,7 @@
 #include <QFile>
 #include <QTextStream>
 #include <QToolButton>
+#include <QGraphicsScene>
 #include <QLineEdit>
 #include <QMenu>
 #include <QColorDialog>
@@ -153,6 +154,11 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
             this, SLOT(slotUpdateTime(quint32)));
     connect(m_showview, SIGNAL(trackClicked(Track*)),
             this, SLOT(slotTrackClicked(Track*)));
+    // Queued: a rebuild deletes selected items, and the selection is read
+    // back only once it has settled.
+    if (m_showview->scene() != NULL)
+        connect(m_showview->scene(), &QGraphicsScene::selectionChanged,
+                this, &ShowManager::updateDuplicateAction, Qt::QueuedConnection);
     connect(m_showview, SIGNAL(trackDoubleClicked(Track*)),
             this, SLOT(slotTrackDoubleClicked(Track*)));
     connect(m_showview, SIGNAL(trackMoved(Track*,int)),
@@ -330,7 +336,7 @@ void ShowManager::initActions()
 
     m_addAudioAction = new QAction(QIcon(":/audio.png"),
                                     tr("New &audio"), this);
-    m_addAudioAction->setShortcut(QKeySequence("CTRL+A"));
+    // No key: Cmd/Ctrl+A is Select All, one of the edit keys.
     connect(m_addAudioAction, SIGNAL(triggered(bool)),
             this, SLOT(slotAddAudio()));
 
@@ -342,6 +348,18 @@ void ShowManager::initActions()
             this, SLOT(slotAddVideo()));
 
     /* Edit actions */
+    // ⌘D is Duplicate, as in every list (the edit keys). Added to this
+    // widget too so the key works while the timeline is showing.
+    m_duplicateAction = new QAction(QIcon(":/editcopy.png"), tr("D&uplicate"), this);
+    m_duplicateAction->setShortcut(QKeySequence("CTRL+D"));
+    m_duplicateAction->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    m_duplicateAction->setToolTip(tr("The selected clips again right after themselves, "
+                                     "or with no clip selected the selected track"));
+    m_duplicateAction->setEnabled(false);
+    connect(m_duplicateAction, SIGNAL(triggered(bool)),
+            this, SLOT(slotDuplicate()));
+    addAction(m_duplicateAction);
+
     m_copyAction = new QAction(QIcon(":/editcopy.png"),
                                 tr("&Copy"), this);
     m_copyAction->setShortcut(QKeySequence("CTRL+C"));
@@ -467,6 +485,7 @@ void ShowManager::initToolbar()
     editButtonMenu->addAction(m_undoAction);
     editButtonMenu->addAction(m_copyAction);
     editButtonMenu->addAction(m_pasteAction);
+    editButtonMenu->addAction(m_duplicateAction);
     editButtonMenu->addAction(m_deleteAction);
     editButtonMenu->addSeparator();
     editButtonMenu->addAction(m_colorAction);
@@ -1676,6 +1695,95 @@ void ShowManager::slotPaste()
     }
 }
 
+void ShowManager::updateDuplicateAction()
+{
+    if (m_duplicateAction == NULL)
+        return;
+    const bool something = m_showview->selectedItems().isEmpty() == false
+                           || (m_trackPicked && m_currentTrack != NULL);
+    m_duplicateAction->setEnabled(m_show != NULL && m_doc->isShowLocked() == false && something);
+}
+
+void ShowManager::slotDuplicate()
+{
+    if (m_show == NULL || m_doc->isShowLocked())
+        return;
+
+    const QList<ShowItem *> items = m_showview->selectedItems();
+    Track *pickedTrack = (m_trackPicked && m_show->tracks().contains(m_currentTrack))
+                         ? m_currentTrack : NULL;
+    if (items.isEmpty() && pickedTrack == NULL)
+        return;     // nothing selected: nothing to duplicate
+
+    stopForStructuralEdit();
+    pushUndoSnapshot();
+    hideRightEditor();
+    showSceneEditor(NULL);
+
+    QList<QPair<Track *, ShowFunction *>> added;
+    if (items.isEmpty() == false)
+    {
+        // Each clip again on its own track, starting where it ends; whatever
+        // was there moves along (as a drop does).
+        foreach (ShowItem *it, items)
+        {
+            ShowFunction *sf = it->showFunction();
+            if (sf == NULL)
+                continue;
+            Track *owner = NULL;
+            foreach (Track *track, m_show->tracks())
+            {
+                if (track->showFunctions().contains(sf))
+                {
+                    owner = track;
+                    break;
+                }
+            }
+            if (owner == NULL || owner->isLocked())
+                continue;
+            const quint32 length = sf->duration(m_doc);
+            ShowFunction *copy = owner->createShowFunction(sf->functionID());
+            copy->setStartTime(sf->startTime() + length);
+            copy->setDuration(length);
+            copy->setColor(sf->color());
+            added.append(qMakePair(owner, copy));
+        }
+    }
+    else
+    {
+        // The track again, with its settings and clips, right below it.
+        Track *copy = new Track(pickedTrack->getSceneID());
+        copy->setName(tr("%1 copy").arg(pickedTrack->name()));
+        copy->setMute(pickedTrack->isMute());
+        copy->setColor(pickedTrack->color());
+        copy->setSoloSafe(pickedTrack->isSoloSafe());
+        copy->setHoldLast(pickedTrack->isHoldLast());
+        copy->setPriority(pickedTrack->priority());
+        copy->setIntensity(pickedTrack->intensity());
+        m_show->addTrack(copy);
+        foreach (ShowFunction *sf, pickedTrack->showFunctions())
+        {
+            ShowFunction *nsf = copy->createShowFunction(sf->functionID());
+            nsf->setStartTime(sf->startTime());
+            nsf->setDuration(sf->duration());
+            nsf->setColor(sf->color());
+            nsf->setLocked(sf->isLocked());
+        }
+        copy->setLocked(pickedTrack->isLocked());
+        const int below = m_show->tracks().indexOf(pickedTrack) + 1;
+        for (int row = m_show->tracks().count() - 1; row > below; row--)
+            m_show->moveTrack(copy, -1);
+    }
+
+    m_trackPicked = false;
+    m_currentScene = NULL;
+    m_doc->setModified();
+    updateMultiTrackView();
+    for (const QPair<Track *, ShowFunction *> &a : added)
+        m_showview->resolveCollisions(a.first, a.second);
+    updateDuplicateAction();
+}
+
 void ShowManager::stopForStructuralEdit()
 {
     // Editing the show's STRUCTURE (add/delete/move a track or clip) mutates the
@@ -2384,6 +2492,8 @@ void ShowManager::slotViewClicked(QMouseEvent *event)
 {
     Q_UNUSED(event)
     //qDebug() << Q_FUNC_INFO << "View clicked at pos: " << event->pos().x() << event->pos().y();
+    m_trackPicked = false;
+    updateDuplicateAction();
     showSceneEditor(NULL);
     hideRightEditor();
     m_colorAction->setEnabled(false);
@@ -2402,6 +2512,9 @@ void ShowManager::slotShowItemMoved(ShowItem *item, quint32 time, bool moved)
     // Snapshot before a real reposition so Ctrl-Z can put it back.
     if (moved)
         pushUndoSnapshot();
+
+    m_trackPicked = false;          // a clip is what's selected now
+    updateDuplicateAction();
 
     Q_UNUSED(time)
 
@@ -2512,6 +2625,8 @@ void ShowManager::slotUpdateTime(quint32 msec_time)
 void ShowManager::slotTrackClicked(Track *track)
 {
     m_currentTrack = track;
+    m_trackPicked = true;
+    updateDuplicateAction();
     if (track->getSceneID() == Function::invalidId())
         m_currentScene = NULL;
     else
@@ -2805,6 +2920,8 @@ void ShowManager::updateMultiTrackView()
 {
     qDebug() << "[ShowManager] updateMultiTrackView...";
     m_showview->resetView();
+    m_trackPicked = false;
+    updateDuplicateAction();
 
     /* first of all get the ID of the selected Show */
     int idx = m_showsCombo->currentIndex();

@@ -14,7 +14,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ### Changed and fixed
 
-- **The Shows timeline's New video no longer says ⌘D.** ⌘D is Duplicate, as in every list; Edit ▸ New video has no key now.
+- **⌘D duplicates on the Shows timeline** (Edit ▸ Duplicate): a selected clip again right after itself on its track, or with no clip selected the track whose header you clicked; one ⌘Z takes it back. New video no longer says ⌘D and New audio no longer says ⌘A (Select all); both have no key now.
 - **Every colour and level change in the Workbench is one undo step.** A cue's own one-off values used to change with no undo step at all. Now ⌘Z takes back each colour pick, slider pull, level and channel fader, and the stage follows. One press of the mouse is one step however long you drag, and two clicks a moment apart are two. **Several look rows of one type edit together:** select three layers' Colour rows and one pick sets all three, and one ⌘Z puts each back. The Look Editor says how many it is editing and leaves a look of another type alone.
 
 - **Bring Into This Cue on a child layer brings its parent in the same step**: one undo, every cue plays as before (it used to refuse with "bring that in first").

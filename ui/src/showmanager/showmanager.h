@@ -124,6 +124,9 @@ protected:
     Show *m_show;
     /** Currently selected track */
     Track *m_currentTrack;
+    /** The track's header was clicked last (not a clip or the empty view):
+     *  Duplicate with no clip selected copies that track */
+    bool m_trackPicked = false;
     /** Currently selected scene */
     Scene *m_currentScene;
     /** Scene editor instance reference */
@@ -167,6 +170,8 @@ private:
 protected:
     void initActions();
     void initToolbar();
+    /** Duplicate is enabled only with a clip selected or a track picked */
+    void updateDuplicateAction();
     void updateShowsCombo();
     void updateMultiTrackView();
 
@@ -207,6 +212,7 @@ private:
     QAction *m_addVideoAction;
     QAction *m_copyAction;
     QAction *m_pasteAction;
+    QAction *m_duplicateAction = nullptr;
     QAction *m_deleteAction;
     QAction *m_colorAction;
     QAction *m_lockAction;
@@ -241,6 +247,9 @@ protected slots:
 
     void slotCopy();
     void slotPaste();
+    /** ⌘D: each selected clip again right after itself on its track; with no
+     *  clip selected, the picked track again below it. One undo step. */
+    void slotDuplicate();
     void slotDelete();
 
     /*********************************************************************

@@ -405,14 +405,42 @@ void ShowManager_Test::theItemEditorGoesWithItsFunction()
     QVERIFY(m_manager->m_currentEditor == nullptr);
 }
 
+namespace
+{
+QString plainName(const QAction *a)
+{
+    return a->text().remove(QLatin1Char('&'));
+}
+
+/** The timeline's action on @p key, or nullptr */
+QAction *actionOnKey(ShowManager *manager, const QKeySequence &key)
+{
+    for (QAction *a : manager->findChildren<QAction *>())
+        if (a->shortcuts().contains(key))
+            return a;
+    return nullptr;
+}
+}
+
 void ShowManager_Test::noActionAdvertisesAnotherActionsKey()
 {
-    // Cmd/Ctrl+D is Duplicate in every view (EditKeys); the Edit menu's
-    // New video used to show it too.
-    const QKeySequence duplicateKey(Qt::CTRL | Qt::Key_D);
+    // The app's edit keys (EditKeys, docs/features/shortcuts.md): an action
+    // that shows one of them must be that key's verb.
+    const QHash<QKeySequence, QString> editVerbs = {
+        { QKeySequence(Qt::CTRL | Qt::Key_D), QStringLiteral("Duplicate") },
+        { QKeySequence(Qt::CTRL | Qt::Key_A), QStringLiteral("Select all") },
+        { QKeySequence(Qt::CTRL | Qt::Key_C), QStringLiteral("Copy") },
+        { QKeySequence(Qt::CTRL | Qt::Key_V), QStringLiteral("Paste") },
+        { QKeySequence(Qt::CTRL | Qt::Key_X), QStringLiteral("Cut") },
+        { QKeySequence(Qt::CTRL | Qt::Key_Z), QStringLiteral("Undo") },
+        { QKeySequence(Qt::CTRL | Qt::Key_F), QStringLiteral("Find") },
+    };
     QVERIFY(m_manager->m_addVideoAction != nullptr);
-    QVERIFY2(!m_manager->m_addVideoAction->shortcuts().contains(duplicateKey),
-             "New video advertises ⌘D, which is Duplicate");
+    QVERIFY(m_manager->m_addAudioAction != nullptr);
+    QVERIFY2(m_manager->m_addVideoAction->shortcut().isEmpty(),
+             "New video advertises a key (it said ⌘D, which is Duplicate)");
+    QVERIFY2(m_manager->m_addAudioAction->shortcut().isEmpty(),
+             "New audio advertises a key (it said ⌘A, which is Select all)");
 
     QHash<QKeySequence, QString> owner;
     const QList<QAction *> actions = m_manager->findChildren<QAction *>();
@@ -423,15 +451,77 @@ void ShowManager_Test::noActionAdvertisesAnotherActionsKey()
         {
             if (seq.isEmpty())
                 continue;
-            const QString name = a->text().remove(QLatin1Char('&'));
-            QVERIFY2(seq != duplicateKey,
-                     qPrintable(QStringLiteral("%1 advertises ⌘D, which is Duplicate").arg(name)));
+            const QString name = plainName(a);
+            if (editVerbs.contains(seq))
+                QVERIFY2(name.startsWith(editVerbs.value(seq), Qt::CaseInsensitive),
+                         qPrintable(QStringLiteral("%1 advertises %2, which is %3")
+                                    .arg(name, seq.toString(), editVerbs.value(seq))));
             QVERIFY2(!owner.contains(seq),
                      qPrintable(QStringLiteral("%1 and %2 both say %3")
                                 .arg(owner.value(seq), name, seq.toString())));
             owner.insert(seq, name);
         }
     }
+}
+
+void ShowManager_Test::duplicatePutsAClipRightAfterItself()
+{
+    QAction *dup = actionOnKey(m_manager, QKeySequence(Qt::CTRL | Qt::Key_D));
+    QVERIFY2(dup != nullptr, "No timeline action on ⌘D (Duplicate)");
+    QCOMPARE(plainName(dup), QStringLiteral("Duplicate"));
+
+    Track *t = m_show->tracks().first();
+    QCOMPARE(t->showFunctions().count(), 1);
+    ShowFunction *orig = t->showFunctions().first();
+    QCOMPARE(m_manager->m_showview->m_items.count(), 1);
+    ShowItem *item = m_manager->m_showview->m_items.first();
+    QCOMPARE(item->showFunction(), orig);
+
+    item->setSelected(true);
+    QTRY_VERIFY(dup->isEnabled());
+    dup->trigger();
+
+    t = m_show->tracks().first();
+    QCOMPARE(m_show->tracks().count(), 1);
+    QCOMPARE(t->showFunctions().count(), 2);
+    ShowFunction *copy = nullptr;
+    for (ShowFunction *sf : t->showFunctions())
+        if (sf->startTime() != 1000)
+            copy = sf;
+    QVERIFY(copy != nullptr);
+    QCOMPARE(copy->functionID(), m_sceneA);
+    QCOMPARE(copy->duration(), quint32(2000));
+    QCOMPARE(copy->startTime(), quint32(1000 + 2000));     // the original's end
+    QVERIFY(m_doc->isModified());
+
+    // One ⌘Z takes it back.
+    m_manager->slotUndo();
+    QCOMPARE(m_show->tracks().first()->showFunctions().count(), 1);
+
+    // A picked track (its header clicked, no clip selected): the track again.
+    m_manager->slotTrackClicked(m_show->tracks().first());
+    QTRY_VERIFY(dup->isEnabled());
+    dup->trigger();
+    QCOMPARE(m_show->tracks().count(), 2);
+    QCOMPARE(m_show->tracks().at(1)->showFunctions().count(), 1);
+    QCOMPARE(m_show->tracks().at(1)->showFunctions().first()->functionID(), m_sceneA);
+}
+
+void ShowManager_Test::duplicateWithNothingSelectedDoesNothing()
+{
+    QAction *dup = actionOnKey(m_manager, QKeySequence(Qt::CTRL | Qt::Key_D));
+    QVERIFY2(dup != nullptr, "No timeline action on ⌘D (Duplicate)");
+
+    for (ShowItem *i : m_manager->m_showview->m_items)
+        i->setSelected(false);
+    m_manager->slotViewClicked(nullptr);     // a click on the empty view
+    QTRY_VERIFY(!dup->isEnabled());
+
+    dup->trigger();
+    QMetaObject::invokeMethod(m_manager, "slotDuplicate");   // and the slot itself
+    QCOMPARE(m_show->tracks().count(), 1);
+    QCOMPARE(m_show->tracks().first()->showFunctions().count(), 1);
+    QVERIFY(m_manager->m_undoStack.isEmpty());
 }
 
 QTEST_MAIN(ShowManager_Test)
