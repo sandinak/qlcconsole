@@ -28,6 +28,8 @@
 #include <QVector>
 #include <QMutex>
 #include <QDir>
+#include <atomic>
+#include <functional>
 
 #include "qlcinputprofile.h"
 #include "faderpickup.h"
@@ -1129,6 +1131,30 @@ public:
      *  shows it). False: nothing was sent there yet. Any thread. */
     bool lastFeedback(quint32 universe, quint32 channel, uchar *value) const;
 
+    /**
+     * A Mackie Control board (the X-Touch) found again by its kept patch
+     * (retryOfflinePatches()) is not spoken to first (dink, 0.6.0: our
+     * queries, strips and ~300 lights went out in one millisecond, 2 s
+     * before the board's own connection query). Everything for its
+     * universe -- sendFeedBack() and the SysEx given to holdOrSend() -- is
+     * held, newest value per control, until the board speaks (a SysEx in
+     * from it: its connection query) or replugQuietMs() pass without one,
+     * then sent kReplugPerTick at a time every kReplugTickMs, in order.
+     */
+    static constexpr int kReplugQuietMs = 1500;
+    static constexpr int kReplugPerTick = 16;
+    static constexpr int kReplugTickMs = 10;
+    /** @p universe's board is held (waiting for it, or its refresh going out paced). */
+    bool isFeedbackHeld(quint32 universe) const;
+    /** How many messages wait for @p universe's board. */
+    int heldFeedbackCount(quint32 universe) const;
+    /** @p universe's feedback port is being taken away (the plugin said
+     *  so, its patch not yet let go): nothing is written to it. */
+    bool isFeedbackGoing(quint32 universe) const;
+    /** @p send now, or after the hold of @p universe's board (in its turn).
+     *  @p urgent (a reply to the board's own question) goes now regardless. */
+    void holdOrSend(quint32 universe, const std::function<void()> &send, bool urgent = false);
+
 signals:
     /** A controller's setup let go of @a universe's lights
      *  (setSetupListening()): what it flashed is not what the show's lamps
@@ -1143,6 +1169,31 @@ signals:
 private:
     mutable QMutex m_feedbackMutex;
     QHash<quint64, uchar> m_lastFeedback;
+
+    /** A returning board's held messages (isFeedbackHeld()). */
+    struct HeldMessage
+    {
+        bool isControl = false;     // a sendFeedBack(): the newest value per channel
+        quint32 channel = 0;
+        uchar value = 0;
+        QVariant params;
+        std::function<void()> send;
+    };
+    struct FeedbackHold
+    {
+        qint64 quietUntil = 0;      // ms since the epoch; 0: the board spoke, sending
+        qint64 lastBatch = 0;       // ms since the epoch of the last batch sent
+        QList<HeldMessage> queue;
+    };
+    QHash<quint32, FeedbackHold> m_holds;           // under m_feedbackMutex
+    std::atomic<int> m_holdCount { 0 };
+    QSet<quint32> m_goingFeedback;                  // under m_feedbackMutex
+    std::atomic<bool> m_anyGoing { false };
+    QTimer *m_holdTimer = nullptr;
+    void startFeedbackHold(quint32 universe);
+    void slotFeedbackHoldTick();
+    void slotBoardSpoke(quint32 universe, const QByteArray &sysEx);
+    bool sendFeedBackNow(quint32 universe, quint32 channel, uchar value, const QVariant &params);
 
 private:
     /** In case of duplicate strings, append a number to make them unique */

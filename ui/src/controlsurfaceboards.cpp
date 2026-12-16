@@ -229,6 +229,9 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
             {
                 if (op.tag != Universe::InputPatchTag || op.uid.isEmpty() || !SurfaceLayout::forProfile(op.profile).isValid())
                     continue;
+                // The board's other port (X-Touch EXT): not a board of its own.
+                if (const QLCInputProfile *p = iom->profile(op.profile); p != nullptr && p->isOtherPortOf(op.uid))
+                    continue;
                 Board b;
                 b.universe = u;
                 b.plugged = false;
