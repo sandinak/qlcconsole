@@ -126,6 +126,9 @@ public:
      *  with a time (timingOf()), in time order, moved so the first is at
      *  @a leadMs. */
     static QList<Call> callsOfList(const Doc *doc, quint32 listId, qint32 leadMs);
+    /** A Called At time as typed: "12.5" (seconds), "1:02.5", "1:00:02";
+     *  false when it isn't one. CueListClip::formatTime() writes them. */
+    static bool parseTime(const QString &text, qint32 *ms);
     /** Why list @a listId can't be rehearsed on its own; empty: it can */
     static QString listBlockedReason(const Doc *doc, quint32 listId);
 
@@ -134,7 +137,9 @@ public:
     Rehearsal(Doc *doc, quint32 listId, const QString &student, QObject *parent = nullptr);
     ~Rehearsal();
 
-    Show *show() const { return m_show.data(); }
+    /** Out of line: Show is only declared here (a QPointer of it needs
+     *  the whole class where it is read) */
+    Show *show() const;
     /** The list rehearsed on its own; invalid for a Show's rehearsal */
     quint32 list() const { return m_list; }
     bool ownClock() const { return m_list != 0xFFFFFFFF; }

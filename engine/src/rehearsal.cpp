@@ -133,6 +133,29 @@ QList<Rehearsal::Call> Rehearsal::callsOfList(const Doc *doc, quint32 listId, qi
     return out;
 }
 
+bool Rehearsal::parseTime(const QString &text, qint32 *ms)
+{
+    const QStringList parts = text.trimmed().split(QLatin1Char(':'));
+    if (parts.isEmpty() || parts.count() > 3)
+        return false;
+    double total = 0;
+    for (int i = 0; i < parts.count(); ++i)
+    {
+        bool ok = false;
+        const bool last = i == parts.count() - 1;
+        const double v = last ? parts.at(i).toDouble(&ok) : double(parts.at(i).toUInt(&ok));
+        // Minutes and seconds under a larger part stay under 60.
+        if (!ok || v < 0 || (i > 0 && v >= 60))
+            return false;
+        total = total * 60 + v;
+    }
+    if (total > 24 * 3600)
+        return false;
+    if (ms != nullptr)
+        *ms = qint32(total * 1000 + 0.5);
+    return true;
+}
+
 QString Rehearsal::listBlockedReason(const Doc *doc, quint32 listId)
 {
     const ShowTreeController *st = doc != nullptr ? doc->showTree() : nullptr;
@@ -199,6 +222,11 @@ Rehearsal::Rehearsal(Doc *doc, quint32 listId, const QString &student, QObject *
     m_list = listId;
     m_tick.setInterval(100);
     connect(&m_tick, &QTimer::timeout, this, &Rehearsal::tick);
+}
+
+Show *Rehearsal::show() const
+{
+    return m_show.data();
 }
 
 Rehearsal::~Rehearsal()

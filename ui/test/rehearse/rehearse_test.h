@@ -108,6 +108,11 @@ private slots:
     /** Rehearsal mode on or off ends a scored rehearsal, as a change of
      *  mode does */
     void rehearsalModeEndsAScoredRehearsal();
+    /** A run in Rehearsal mode keeps each GO's time from the list's first;
+     *  Keep makes it the list's calling reference (one undo step); a GO
+     *  from a stopped list starts afresh; out of Rehearsal mode nothing
+     *  is kept */
+    void aRunInRehearsalModeBecomesTheTiming();
 
     /** Shots (QLC_SHOT_DIR): the Shows tab rehearsing (Standby, GO) and
      *  the report, at 1024x640, 1280x800 and 1470x956; the start dialog */

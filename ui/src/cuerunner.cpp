@@ -42,6 +42,7 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QMenu>
+#include <QInputDialog>
 #include <QStyle>
 #include <QStyledItemDelegate>
 #include <QApplication>
@@ -67,6 +68,7 @@
 #include "focusmenu.h"
 #include "showmanager/rehearsebar.h"
 #include "listrehearse.h"
+#include "rehearsalrun.h"
 #include "rehearsal.h"
 #include "programmercontroller.h"
 #include "focuscallcue.h"
@@ -1301,6 +1303,32 @@ void CueRunner::buildFullLayout()
     connect(this, &CueRunner::followChanged, this, &CueRunner::refreshRehearse);
     head->addWidget(m_rehearseBtn);
     refreshRehearse();
+    /* Rehearsal mode keeps each list's run (when each GO was pressed);
+       Keep Timing makes the followed list's the times Rehearse calls. */
+    m_run = new RehearsalRun(m_doc, this);
+    m_keepTimingBtn = new QToolButton(this);
+    m_keepTimingBtn->setObjectName(QStringLiteral("crKeepTiming"));
+    m_keepTimingBtn->setProperty("helpTopic", QStringLiteral("shows.md#rehearse-a-cue-list"));
+    connect(m_keepTimingBtn, &QToolButton::clicked, this, [this]() {
+        const int n = m_run->count(listId());
+        if (m_run->keep(listId()))
+            emit said(tr("Kept %n cue time(s) from this run: Rehearse\342\200\246 now calls them.", "", n));
+        else
+            emit said(tr("Run the list in Rehearsal mode first: two GOs or more are kept as its timing."));
+        refreshKeepTiming();
+    });
+    connect(m_run, &RehearsalRun::changed, this, &CueRunner::refreshKeepTiming);
+    connect(m_doc, &Doc::rehearsalModeChanged, this, &CueRunner::refreshKeepTiming);
+    connect(this, &CueRunner::followChanged, this, &CueRunner::refreshKeepTiming);
+    head->addWidget(m_keepTimingBtn);
+    refreshKeepTiming();
+    // N: a note on the live cue, in Rehearsal mode (the designer's notes).
+    QShortcut *noteKey = new QShortcut(QKeySequence(Qt::Key_N), this);
+    noteKey->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(noteKey, &QShortcut::activated, this, [this]() {
+        if (m_doc->isRehearsalMode())
+            noteLiveCue();
+    });
     /* The pad's Run role (0.4): the game controller runs the show -- armed
        (LB + RB), LT held and A is GO -- through the same one GO path as the
        keys. This computer's choice (the App keeps it); its state shows
@@ -1395,7 +1423,8 @@ void CueRunner::buildFullLayout()
        follow box and the steady buttons keep their place. */
     for (QWidget *w : { static_cast<QWidget *>(m_timecode), static_cast<QWidget *>(m_padRunBtn),
                         static_cast<QWidget *>(m_editLiveBtn), static_cast<QWidget *>(m_followBox),
-                        static_cast<QWidget *>(m_focusCallsBtn), static_cast<QWidget *>(m_rehearseBtn),
+                        static_cast<QWidget *>(m_focusCallsBtn), static_cast<QWidget *>(m_keepTimingBtn),
+                        static_cast<QWidget *>(m_rehearseBtn),
                         static_cast<QWidget *>(m_phoneGoBtn),
                         static_cast<QWidget *>(m_mode), static_cast<QWidget *>(m_ready) })
     {
@@ -2851,6 +2880,51 @@ bool CueRunner::rehearseList(quint32 listId, bool ask)
         return m_listRehearse->begin(list, RehearseStartDialog::lastStudent(),
                                      m_doc->teachingSettings()->rehearse());
     return m_listRehearse->start(list);
+}
+
+void CueRunner::refreshKeepTiming()
+{
+    if (m_keepTimingBtn == nullptr || m_run == nullptr)
+        return;
+    const int n = m_run->count(listId());
+    m_keepTimingBtn->setText(n > 0 ? tr("Keep Timing (%1)").arg(n) : tr("Keep Timing"));
+    m_keepTimingBtn->setVisible(m_doc->isRehearsalMode() || n > 0);
+    m_keepTimingBtn->setEnabled(n >= 2);
+    m_keepTimingBtn->setToolTip(n >= 2 ? tr("Keep when each GO of this run was pressed as the list's timing: "
+                                            "Rehearse\342\200\246 then calls its cues at those times (one undo step)")
+                                       : tr("Run the list in Rehearsal mode: the time of each GO is kept, "
+                                            "and two or more can become the list's timing"));
+}
+
+bool CueRunner::noteLiveCue(const QString &text)
+{
+    Chaser *ch = chaser();
+    const int step = ch != nullptr && ch->isRunning() ? ch->currentStepIndex() : -1;
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 cueId = step >= 0 ? st->cueOfStep(listId(), step) : 0xFFFFFFFF;
+    const CueList *list = st->cueList(listId());
+    if (cueId == 0xFFFFFFFF || list == nullptr)
+    {
+        emit said(tr("No cue is live in this list to note."));
+        return false;
+    }
+    const QString label = st->cueLabel(*list, list->indexOf(cueId));
+    QString note = text;
+    if (note.isEmpty())
+    {
+        bool ok = false;
+        note = QInputDialog::getText(this, tr("Note on %1").arg(label), tr("Note:"), QLineEdit::Normal,
+                                     QString(), &ok);
+        if (!ok)
+            return false;
+    }
+    note = note.trimmed();
+    if (note.isEmpty())
+        return false;
+    if (st->addNote(ShowTree::NoteKind::Cue, cueId, note) == 0xFFFFFFFF)
+        return false;
+    emit said(tr("Noted on %1: %2").arg(label, note));
+    return true;
 }
 
 void CueRunner::refreshRehearse()

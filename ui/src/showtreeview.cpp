@@ -117,6 +117,7 @@
 #include "focusmenu.h"
 #include "showtreeview.h"
 #include "rehearsal.h"
+#include "cuelistclip.h"
 #include "cuecallsdialog.h"
 #include "showlevel.h"
 #include "venuecorrections.h"
@@ -3037,6 +3038,15 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             tl->addWidget(m_cueTcLearn);
         }
         f->addRow(tr("At timecode"), m_cueTcRow);
+        // Rehearse a list: when its GO is due, from a kept run or typed here.
+        m_cueCalledAt = new QLineEdit(inner);
+        m_cueCalledAt->setObjectName("stCueCalledAt");
+        m_cueCalledAt->setPlaceholderText(tr("m:ss.s -- not called"));
+        m_cueCalledAt->setToolTip(tr("When Rehearse calls this cue's GO, from the list's first called GO "
+                                     "(m:ss.s). Kept from a run in Rehearsal mode (Keep Timing on the Run "
+                                     "tab) or typed. Empty: not called. Nothing fires from it."));
+        f->addRow(tr("Called at"), m_cueCalledAt);
+        connect(m_cueCalledAt, &QLineEdit::editingFinished, this, &ShowTreeView::slotCueCalledAtEdited);
         connect(m_cueTc, &QLineEdit::editingFinished, this, &ShowTreeView::slotCueTimecodeEdited);
         connect(m_cueTcLearn, &QPushButton::clicked, this, &ShowTreeView::slotCueTimecodeLearn);
         buildTimecodeRows();        // Q198: anchors, section starts (showtreetimecode.cpp)
@@ -3772,7 +3782,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         lv->bind(m_cueColour, QStringLiteral("showtree.cue.textcolour"));
         for (QWidget *w : { static_cast<QWidget *>(m_cueTcRow), static_cast<QWidget *>(m_listFollowTc),
                             static_cast<QWidget *>(m_prodTimecode), static_cast<QWidget *>(m_listTcClock),
-                            m_cueTlRow })
+                            m_cueTlRow, static_cast<QWidget *>(m_cueCalledAt) })
             lv->bind(w, QStringLiteral("showtree.timecode"));
         for (QWidget *w : { static_cast<QWidget *>(m_cueFocusCall), static_cast<QWidget *>(m_cueRefine) })
             lv->bind(w, QStringLiteral("showtree.focuscue"));
@@ -5936,6 +5946,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
                             m_cueBlockingRow })
             setCueRow(w, cueRows);
         setCueRow(m_cueTcRow, cueRows && !list.isSubCues());
+        setCueRow(m_cueCalledAt, cueRows && !list.isSubCues());
         setCueRow(m_cueTlRow, cueRows && !list.isSubCues());
         setCueRow(m_cueFast, cueRows && !list.isSubCues());
         // Only where it means something: a cue that fires a Burst hazard.
@@ -6096,6 +6107,9 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         QSignalBlocker block(m_cueTc);
         if (!m_cueTc->hasFocus())
             m_cueTc->setText(cue.timecode < 0 ? QString() : TimecodeCues::format(cue.timecode, tcFps()));
+        QSignalBlocker blockCalled(m_cueCalledAt);
+        if (!m_cueCalledAt->hasFocus())
+            m_cueCalledAt->setText(cue.calledAt < 0 ? QString() : CueListClip::formatTime(cue.calledAt));
         qint32 now = -1;
         const CueList *of = m_st->listOfCue(cue.id);
         m_cueTcLearn->setEnabled(of != nullptr && learnPosition(of->id, &now));
@@ -6268,7 +6282,7 @@ void ShowTreeView::registerCueTabs()
           m_cueLooks->parentWidget(), m_cueLayers->parentWidget(), m_cueBlockingRow }, CueEditTab);
     put({ m_cueMode, m_cueBase, m_cueMix, m_cueIncludes->parentWidget(), m_cueTracked,
           m_cueNext }, CueTrackingTab);
-    put({ m_cueAdvanceRow, m_cueSubCues, m_cueTcRow, m_cueTlRow, m_cueNoMib, m_cueSkip,
+    put({ m_cueAdvanceRow, m_cueSubCues, m_cueTcRow, m_cueCalledAt, m_cueTlRow, m_cueNoMib, m_cueSkip,
           m_cueFast, m_cueSpotterResume, m_cueBurstLimit, m_cueSpotters }, CueTimingTab);
     put({ m_cueNote, m_cueNeedsWork, m_cueCallsRow, m_cueFocusCall, m_cueFocusState, m_cueRefine }, CueNotesTab);
     put({ m_cueMore, m_cueMoreLevel }, CueEditTab);
@@ -6293,7 +6307,7 @@ void ShowTreeView::registerCueTabs()
     // What Student keeps behind More Cue Settings: not a lesson's, and
     // Timing's rows (the tab folds; its fades are on Edit already).
     m_cueFoldRows = { m_cueColour, m_cueSubGoRow, m_cueControls, m_cueReuse, m_cueBlockingRow,
-                      m_hitOverride, m_cueAdvanceRow, m_cueSubCues, m_cueTcRow, m_cueTlRow, m_cueNoMib,
+                      m_hitOverride, m_cueAdvanceRow, m_cueSubCues, m_cueTcRow, m_cueCalledAt, m_cueTlRow, m_cueNoMib,
                       m_cueSkip, m_cueFast, m_cueSpotterResume, m_cueBurstLimit, m_cueSpotters };
     m_cueFoldRows.remove(nullptr);
 }
@@ -8944,6 +8958,24 @@ void ShowTreeView::slotCueTimecodeEdited()
     m_st->setCueTimecode(m_pageCue, ms);
     const Cue *c = m_st->cue(m_pageCue);
     m_cueTc->setText(c == nullptr || c->timecode < 0 ? QString() : TimecodeCues::format(c->timecode, tcFps()));
+}
+
+void ShowTreeView::slotCueCalledAtEdited()
+{
+    if (m_inspectorUpdating || m_pageCue == invalidId())
+        return;
+    const QString text = m_cueCalledAt->text().trimmed();
+    qint32 ms = -1;
+    if (!text.isEmpty() && !Rehearsal::parseTime(text, &ms))
+    {
+        m_cueCalledAt->setStyleSheet(QStringLiteral("QLineEdit { %1 }").arg(StateColours::outlineStyle(StateColours::Risk, 1)));
+        m_cueCalledAt->setToolTip(tr("Not a time: write m:ss.s, for example 1:02.5, or seconds."));
+        return;
+    }
+    m_cueCalledAt->setStyleSheet(QString());
+    m_st->setCueCalledAt(m_pageCue, ms);
+    const Cue *c = m_st->cue(m_pageCue);
+    m_cueCalledAt->setText(c == nullptr || c->calledAt < 0 ? QString() : CueListClip::formatTime(c->calledAt));
 }
 
 void ShowTreeView::slotCueTimecodeLearn()

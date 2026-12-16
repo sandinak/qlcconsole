@@ -332,6 +332,16 @@ public slots:
     /** The list rehearsal this tab hosts; null until the first */
     class ListRehearse *listRehearse() const { return m_listRehearse; }
     QToolButton *rehearseButton() const { return m_rehearseBtn; }
+    /** Rehearsal mode keeps each list's run (REHEARSAL_MODE.md B; Full only) */
+    class RehearsalRun *rehearsalRun() const { return m_run; }
+    /** Keep Timing: the followed list's kept run becomes its calling
+     *  reference (one undo step). Shown in Rehearsal mode, or while a run
+     *  is kept. */
+    QToolButton *keepTimingButton() const { return m_keepTimingBtn; }
+    /** N in Rehearsal mode: a note on the live cue of the followed list
+     *  (the Show Tree's notes), asked for when @p text is empty. False:
+     *  no live cue, or nothing written. */
+    bool noteLiveCue(const QString &text = QString());
 
 signals:
     /** It follows another list (the VC widget saves it). */
@@ -485,6 +495,9 @@ private:
     QToolButton *m_phoneGoBtn = nullptr;
     QToolButton *m_focusCallsBtn = nullptr;
     QToolButton *m_rehearseBtn = nullptr;
+    QToolButton *m_keepTimingBtn = nullptr;
+    class RehearsalRun *m_run = nullptr;
+    void refreshKeepTiming();
     class ListRehearse *m_listRehearse = nullptr;
     void refreshRehearse();
     /** The pad's Run role (0.4): on / off, and armed while LB is held. */

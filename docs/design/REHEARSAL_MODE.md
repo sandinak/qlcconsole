@@ -1,6 +1,6 @@
 # Rehearsal mode, and Rehearse from the Run tab and Show Tree (0.7)
 
-Status: **proposal, awaiting the owner's pick** (2026-12-15). Line: `next`
+Status: **built** (2026-12-16) on branch claude/project-thread-k7wolf; the owner picked the edit scope "cues, looks, timing, notes; patch and setup locked" (2026-12-15). See "As built" at the end. Line: `next`
 (0.7), built on the 0.7 UI redesigns (R1 Run tab). Follows
 [TIMELINE_SHOWTREE.md §2.4d](TIMELINE_SHOWTREE.md) (Rehearse as built in
 0.6, Shows tab only).
@@ -177,3 +177,52 @@ February show's tech week (Rehearsal mode).
 Help: getting-started.md (the modes) "Rehearsal mode", dress-rehearsal.md, shows.md "Rehearse" (lists),
 show-tree.md; course: Level 1 lesson 5 (modes) gets Rehearsal, Level 3
 calling lesson uses Rehearse a list. CHANGELOG line each.
+
+---
+
+## As built (2026-12-16)
+
+Where the build differs from the proposal above, this wins.
+
+- **The flag.** `Doc::setRehearsalMode()`, `isRehearsalMode()`,
+  `isLocked()` (= Operate and not Rehearsal), `rehearsalModeChanged(bool)`
+  emitted after `modeChanged` when both change. `setMode()` (either way)
+  clears it. The programmer's show lock and autosave follow `isLocked()`.
+- **What "editing open" means.** The Show Tree already edits in Operate
+  (blind, reaching the stage on GO). What Rehearsal adds: the Show Tree's
+  and the Workbench's preview work as in Design (picking a cue shows it,
+  a GO takes the stage back, Play shows it again):
+  `ShowTreeController`'s preview checks, `showtreeplay.cpp`,
+  `ShowTreeView::previewCurrentCue`, `workbench.cpp` read `isLocked()`.
+  Design-only structure (sub-cue conversion, AI plans) stays Design-only.
+- **Mode switch.** One button kept (Q79 width): its word is the mode,
+  Rehearsal in the new `StateColours::Rehearse` role (violet; pale gold in
+  Red Shift; not amber, which is Standby's and Warn's). Its **▾** menu
+  (MenuButtonPopup) has Design / Rehearsal / Operate. A click goes to
+  Design from Rehearsal, as from Operate. **Ctrl+Alt+F12** is Rehearsal.
+  Not in the Control menu (menu count flat).
+- **App.** `slotModeRehearsal()`: from Design, `askBeforeLive()` (the
+  programmer-edits and Teaching questions, factored out of
+  `slotModeOperate()`), no Before the House Opens, then the Run tab; from
+  Operate, the show's PIN if it has one. `slotModeOperate()` from
+  Rehearsal just locks. `slotModeDesign()` asks the PIN only when locked.
+  Live Edit needs no PIN in Rehearsal.
+- **Run tab.** `CueRunner`: Stop once, click loads, double-click goes to
+  the cue when not locked; chip REHEARSAL; **Rehearse…** (`crRehearse`) and
+  **Keep Timing (n)** (`crKeepTiming`) in the header; **N** notes the live
+  cue (`noteLiveCue`). `ListRehearse` hosts a list rehearsal (bar under the
+  message row, report after).
+- **Keeping a run.** `RehearsalRun` (engine) hears `ShowControl::cueTaken`
+  (GO only, main cues) in Rehearsal mode; a GO on a stopped list starts a
+  run afresh; `keep()` = `ShowTreeController::setListCalledAt()`, one step.
+- **Called at.** `Cue::calledAt` (`CalledAt=`), on the cue page's Timing
+  tab for every main cue (folded at Student with the tab's rows),
+  `Rehearsal::parseTime()` for what is typed.
+- **The list's clock.** `Rehearsal(doc, listId, …)`: calls moved so the
+  first is at `leadMs()` = 3 s count-in + the Standby time; a 100 ms
+  timer; `setPaused()`; ends itself once every call is scored.
+- **Not built yet:** scored on the rig in Rehearsal mode (A3's "Run on
+  the rig" option); notes filtered to "this rehearsal"; the X-Touch
+  branch's leave-Operate box and board switch need a line each at the
+  train (Rehearsal -> Design without the box; the board's key treats
+  Rehearsal as Operate's side).

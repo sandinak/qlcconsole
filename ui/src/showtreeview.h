@@ -1208,6 +1208,8 @@ private slots:
     void slotCueNoMibToggled(bool on);
     int tcFps() const;
     void slotCueTimecodeEdited();
+    /** Called At (Rehearse a list, REHEARSAL_MODE.md A): typed */
+    void slotCueCalledAtEdited();
     void slotCueTimecodeLearn();
     void slotListFollowTimecodeToggled(bool on);
     void refreshFocusCallState();
@@ -1481,6 +1483,8 @@ private:
     QPushButton *m_cueBlockingRename = nullptr;
     void fillCueBlocking();
     QWidget *m_cueTcRow = nullptr;          //!< "At timecode": the field and Learn
+    /** "Called at" (Timing tab): when Rehearse calls the cue (Cue::calledAt) */
+    class QLineEdit *m_cueCalledAt = nullptr;
     QLineEdit *m_cueTc = nullptr;
     QPushButton *m_cueTcLearn = nullptr;
     QCheckBox *m_listFollowTc = nullptr;

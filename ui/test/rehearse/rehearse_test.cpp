@@ -43,6 +43,7 @@
 #include "showfunction.h"
 #include "mastertimer.h"
 #include "rehearsal.h"
+#include "rehearsalrun.h"
 #include "outputrulekeeper.h"
 #include "programmercontroller.h"
 #include "chaser.h"
@@ -1003,6 +1004,44 @@ void Rehearse_Test::rehearsalModeEndsAScoredRehearsal()
     QVERIFY(again.begin(0));
     m_doc->setRehearsalMode(true);                   // Design -> Rehearsal
     QVERIFY(!again.active());
+    m_doc->setMode(Doc::Design);
+}
+
+void Rehearse_Test::aRunInRehearsalModeBecomesTheTiming()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = makeList("Act 1", kNames, { -1, -1, -1 });
+    const quint32 chaser = chaserOf(list);
+    RehearsalRun run(m_doc);
+
+    // Design: nothing kept.
+    run.noteGo(chaser, -1, 0, 1000);
+    QCOMPARE(run.count(list), 0);
+
+    m_doc->setRehearsalMode(true);
+    run.noteGo(chaser, -1, 0, 1000);
+    run.noteGo(chaser, 0, 1, 3500);
+    run.noteGo(chaser, 1, 2, 7000);
+    run.noteGo(chaser, 2, 1, 8000);                  // back to one kept: its first time stays
+    QCOMPARE(run.count(list), 3);
+    QCOMPARE(run.times(list).value(m_cues.at(0)), 0);
+    QCOMPARE(run.times(list).value(m_cues.at(1)), 2500);
+    QCOMPARE(run.times(list).value(m_cues.at(2)), 6000);
+
+    QCOMPARE(Rehearsal::timingOf(m_doc, list), Rehearsal::NoTiming);
+    QVERIFY(run.keep(list));
+    QCOMPARE(Rehearsal::timingOf(m_doc, list), Rehearsal::Reference);
+    const QList<Rehearsal::Call> calls = Rehearsal::callsOfList(m_doc, list, 0);
+    QCOMPARE(calls.count(), 3);
+    QCOMPARE(calls.at(2).ms, 6000);
+    st->undo();                                      // one step
+    QCOMPARE(Rehearsal::timingOf(m_doc, list), Rehearsal::NoTiming);
+
+    // A GO on the stopped list starts a run of its own.
+    run.noteGo(chaser, -1, 1, 20000);
+    QCOMPARE(run.count(list), 1);
+    QCOMPARE(run.times(list).value(m_cues.at(1)), 0);
+    QVERIFY(!run.keep(list));                        // one cue: nothing to call by
     m_doc->setMode(Doc::Design);
 }
 
