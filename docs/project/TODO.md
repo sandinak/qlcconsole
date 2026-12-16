@@ -362,8 +362,8 @@ picker, Show Tree rows, picker preview, help + API docs.
   spin value draws a still head; it needs a per-head turned angle integrated
   from FreeRotation::Spin::speedOf() at a nominal rpm, and a repaint timer
   while any head spins.
-- [ ] Speed reads "60" in the Show Tree, not "60 %"; a param unit for
-  percent would say it.
+- [x] ~~Speed reads "60" in the Show Tree, not "60 %"; a param unit for
+  percent would say it.~~ Fixed on fix/060-free-spin-percent (unit "%").
 - [ ] RPM: no pan/tilt definition in the library gives rpm yet (gobo and
   prism ones do); the parser is there for those that will.
 
