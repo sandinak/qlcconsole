@@ -5711,7 +5711,8 @@ void SurfaceSim_Test::aReturningXTouchThatNeverAsksIsSentAfterAQuietMoment()
     // Never asked: after the quiet moment, asked and lit, paced.
     QTRY_VERIFY_WITH_TIMEOUT(wire.controls > 16, 5000);
     QVERIFY2(wire.at.first() >= 1000, qPrintable(QString::number(wire.at.first())));
-    QVERIFY(wire.sysExSent.contains(QByteArray::fromHex("F00000661400F7")));     // asked whether it is there
+    // Asked whether it is there, in its turn (paced: it may come after the first lights).
+    QTRY_VERIFY(wire.sysExSent.contains(QByteArray::fromHex("F00000661400F7")));
     settle(500);
     QVERIFY2(wire.mostInOneMs() <= 16, qPrintable(QString::number(wire.mostInOneMs())));
 }
