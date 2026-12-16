@@ -42,6 +42,9 @@ private slots:
     void theRiserCarriesItsLightAndTheTarget();
     /** That move Undone: the light and the target go back with the riser. */
     void undoOfARiserMove();
+    /** A bar on the riser's front face, the riser dragged and Undone: the
+     *  target is drawn on the bar each time. */
+    void aLightOnTheRisersFaceRidesItAndTheTarget();
     /** Fixture Properties' X and Y: the target is drawn on the light while
      *  typing and after OK. */
     void fixturePropertiesMovesTheLightAndTheTarget();

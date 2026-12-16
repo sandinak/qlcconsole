@@ -141,6 +141,7 @@ private slots:
     void formationRowsSayWhereTheyComeFrom();
     void saveAsFormationIsOnTheRowMenuAndGreyedWhenNothingIsSet();
     void planPopOutWindow();
+    void thePopOutStripNamesItsLights();
     void copyPasteAndHelp();
     void libraryTreeEditorAndAddingWithoutDragging();
     void aSplitSavedWhileDockedDoesNotHideThePage();
@@ -329,6 +330,7 @@ private slots:
     void aColourChaseShowsItsColoursAndACueEffectItsLayers();
     /** With QLC_SHOT_DIR: the two effect layer pages at three sizes. */
     void aFreeSpinSaysWhichHeadsCanTurn();
+    void aFreeSpinsSpeedReadsAsAPercent();
     void freeSpinShots();
     void effectRowsShots();
 

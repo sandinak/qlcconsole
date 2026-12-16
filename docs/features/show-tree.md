@@ -1213,7 +1213,8 @@ of its own.
 - **In a window.** On a small screen, **⤢** on the plan (or right-click
   the strip or the plan ▸ **Open in a Window**) opens both in a window of
   their own: resize it, put it on a second screen, and the dots, numbers
-  and light names grow with it. It updates as you edit, from the tree rows,
+  and light names grow with it; the strip there names each light over the
+  square where it hangs (cut short in the middle when they are close). It updates as you edit, from the tree rows,
   the cue's Line ⋯, the command line, the pad or undo, and follows the cue
   and layer you select. When the selection has no line aim it says so and
   keeps the last plan, dimmed. There is one window; **Esc** or **⌘W**

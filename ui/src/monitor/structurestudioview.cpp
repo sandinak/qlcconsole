@@ -2388,6 +2388,7 @@ void StructureStudioView::drawStageMarks(QPainter &p) const
     const QColor centreColour = roomInk(QColor(170, 215, 255));
     const QColor curtainColour = roomInk(QColor(240, 130, 130));
     const QColor numberColour = roomInk(QColor(240, 210, 110));
+    const QColor upstageColour = roomInk(QColor(150, 210, 160));  // the plot's pale green
     const double unit = props->gridUnitMetres();
     const double cx = props->stageCentre().x();
     const double dsY = props->downstageEdgeY();
@@ -2503,6 +2504,17 @@ void StructureStudioView::drawStageMarks(QPainter &p) const
         foreach (const Pipe *pp, props->pipes())
             if (pp != nullptr && !pp->isVertical())
                 overhang(pp->name(), pp->positionAt(0.0f), pp->positionAt(pp->length()));
+    }
+    if (props->stageMarkShown(MonitorProperties::UpstageLineFlag))
+    {
+        /* The show's drape, as the plot draws it: what the tour is measured
+           from up and down stage. Its words on the stage side of it. */
+        const double y = props->upstageLineY();
+        p.setPen(QPen(upstageColour, 1.4, Qt::DashDotDotLine));
+        floorLine(x0, y, x1, y);
+        const QPointF at = w2s(floorAt(x0, y));
+        label(tr("Upstage line"), at + QPointF(fm.horizontalAdvance(tr("Upstage line")) / 2.0 + 6, 10),
+              upstageColour);
     }
     if (props->stageMarkShown(MonitorProperties::NumberLineFlag))
     {
