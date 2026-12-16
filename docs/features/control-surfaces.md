@@ -1704,7 +1704,7 @@ rings stay dark). What differs:
   characters each, with the Mackie Control message the P1-M sends; the
   lower line names the mode. The Board Log has a *scribble strip:* line.
 - The other keys (assign, the view keys other than **MIDI**, **INPUTS** and **AUDIO**,
-  automation, utility, cursor, **ZOOM**, **SCRUB**, **OPTION**, **CONTROL**,
+  automation, utility, cursor (in Show Tree mode the cursor keys are its own), **ZOOM**, **SCRUB**, **OPTION**, **CONTROL**,
   **ALT**) are drawn on the map and free to assign. In Cues **NUDGE**,
   **MARKER**, **CLICK** and **SMPTE/BEATS** are free too.
 
@@ -1753,6 +1753,24 @@ shows the text.
 | jog | the next or previous cue selected **on the screen** (**SHIFT**: song to song); it never GOes and nothing goes live |
 | **MUTE** | the preview's **Mute**, Solo's opposite: the cue plays without that layer (and its child layers), again with it; several may be muted, another cue lets go of them. Nothing in the show changes and nothing is stored; lit while on |
 | **PLAY**, **REW**, **STOP**, master | as in Cues: GO, Back, **SHIFT + STOP** the emergency stop, the master the Grand Master |
+| **◀**, **▶** | the previous / next layer opened (as **SEL**); inside a layer, the previous / next light selected |
+| **▼** | **into the open layer**: the faders become its lights, one a fader in the layer's order (below) |
+| **▲** | back out to the cue's layers |
+
+**Inside a layer (0.7).** With a layer open (its **SEL** lit), **▼** puts
+its lights on the faders: one light a fader, in the order the layer lists
+them, eight at a time (**BANK** / **CHANNEL** page them). The display says
+**LY** (**ST** at the cue's layers), the chip *X-Touch: Show Tree · Warm ·
+lights 1-8*, and the strips name the lights over their levels. A fader
+sets that light's level in this cue: picked up where the light is, then
+pending (green, a star) until **ENTER** keeps it as that light's own value
+(an exception under the layer, one undo step) or **CANCEL** lets it go.
+The V-Pots stay on the whole layer. **SEL** on a strip selects that light
+(on the screen too), **◀** / **▶** step light to light, and the lit **SEL**
+again goes back up; so does **▲**, another cue or another mode. A layer
+only tracked in can't be gone into: ride it and **ENTER** to make it this
+cue's own first. Nothing needs the keyboard or mouse: jog to a cue, **▶**
+to a layer, **▼** into it, ride, **ENTER**, **▲**.
 
 **Editing is Design only.** In Operate the strips still name the layers,
 but a fader, **SEL**, **MUTE**, **SOLO**, **REC**, **ENTER** or **UNDO** does nothing

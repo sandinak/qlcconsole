@@ -122,6 +122,8 @@ bool BoardTransport::buildLayerOn(quint32 universe, int strip, BuildLayer *layer
 
 int BoardTransport::editCount(quint32 universe) const
 {
+    if (level(universe) == Level::Layer)
+        return int(openFixtures(universe).size());
     return mode(universe) == Build ? int(buildLayers().size()) : int(editLayers().size());
 }
 
@@ -251,6 +253,11 @@ bool BoardTransport::designOnly(quint32 universe, const SurfaceLayout &l, const 
 
 void BoardTransport::moveLayerFader(quint32 universe, const SurfaceLayout &l, int strip, uchar value)
 {
+    if (level(universe) == Level::Layer)
+    {
+        moveFixtureFader(universe, l, strip, value);    // inside a layer: a fader a light
+        return;
+    }
     const quint32 fader = l.strips().faders.at(strip);
     // The fader's own move: never sent back to its motor.
     m_sent.insert(keyOf(universe, fader), int(value));
@@ -304,6 +311,11 @@ void BoardTransport::pressLayerStrip(quint32 universe, const SurfaceLayout &l, q
         // REC stores what the board changed, whichever strip's.
         pressEditKey(universe, l, l.transportKey(QStringLiteral("enter")) != kNone
                                        ? l.transportKey(QStringLiteral("enter")) : channel);
+        return;
+    }
+    if (level(universe) == Level::Layer)
+    {
+        pressFixtureStrip(universe, l, channel);        // inside a layer: SEL picks a light
         return;
     }
     if (designOnly(universe, l, key.arg(strip + 1)))
@@ -456,8 +468,10 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
     if (bce != nullptr && bce->hasPending())
     {
         QString why;
-        if (bce->record(&why))
-            notes << tr("Recorded into the cue.");
+        // SHIFT + ENTER: Update Cue (where the values come from), as a ride's.
+        if (m_shift.contains(universe) ? bce->update(&why) : bce->record(&why))
+            notes << (m_shift.contains(universe) ? tr("Updated where the cue's values come from.")
+                                                 : tr("Recorded into the cue."));
         else
             refused << why;
     }
@@ -512,6 +526,7 @@ void BoardTransport::jogCues(quint32 universe, const SurfaceLayout &l, int steps
     else
         st->pickCue(to);
     m_layerOffset.remove(universe);
+    m_open.remove(universe);        // another cue: back to its layers
 }
 
 /*****************************************************************************
@@ -520,6 +535,8 @@ void BoardTransport::jogCues(quint32 universe, const SurfaceLayout &l, int steps
 
 QStringList BoardTransport::layerNames(quint32 universe, QStringList *levels) const
 {
+    if (level(universe) == Level::Layer)
+        return fixtureNames(universe, levels);      // inside a layer: its lights
     const SurfaceLayout l = layoutOf(universe);
     LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr;
     QStringList names;
@@ -542,6 +559,11 @@ QStringList BoardTransport::layerNames(quint32 universe, QStringList *levels) co
 
 void BoardTransport::layerMotors(quint32 universe)
 {
+    if (level(universe) == Level::Layer)
+    {
+        fixtureMotors(universe);
+        return;
+    }
     const SurfaceLayout l = layoutOf(universe);
     const SurfaceLayout::Strips &s = l.strips();
     LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr;
@@ -576,6 +598,11 @@ bool BoardTransport::ownsInShowTree(quint32 universe, const SurfaceLayout &l, qu
             return true;
     if (!build && l.transportKey(QStringLiteral("jog")) == channel)
         return true;
+    // Show Tree: ▲ ▼ ◀ ▶ go in and out of a layer (boardtransportlevels.cpp).
+    if (!build)
+        for (const char *k : { "up", "down", "left", "right" })
+            if (l.transportKey(QLatin1String(k)) == channel)
+                return true;
     // Build: SHIFT + F1 / F2 (alone they stay this computer's console keys).
     if (build && m_shift.contains(universe))
         for (const char *k : { "addScene", "addEfx" })
@@ -635,6 +662,13 @@ QString BoardTransport::editJobWords(const SurfaceLayout &l, quint32 channel, Mo
         return QString();
     if (is("jog"))
         return say(tr("Cues"), tr("Cue to cue on the screen (Shift: songs)"));
+    if (in == ShowTree && is("down"))
+        return say(tr("Into"), tr("Into the open layer: a fader a light"));
+    if (in == ShowTree && is("up"))
+        return say(tr("Out"), tr("Back to the cue's layers"));
+    if (in == ShowTree && (is("left") || is("right")))
+        return say(is("left") ? tr("Prev") : tr("Next"),
+                   is("left") ? tr("The previous layer (inside one: light)") : tr("The next layer (inside one: light)"));
     if (is("save"))
         return say(tr("Save"), tr("Save the show"));
     if (is("undo"))
@@ -674,8 +708,13 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel) 
         return design && st != nullptr && !st->undoSteps().isEmpty() ? L::Live : L::Dark;
     if (is("enter"))
         return design && pending ? L::Engaged : L::Dark;
+    for (const char *k : { "up", "down", "left", "right" })
+        if (is(k))
+            return navLamp(universe, l, channel);
     if (!design)
         return L::Dark;     // the strips' edits are refused in Operate
+    if (level(universe) == Level::Layer && !s.rec.contains(channel))
+        return fixtureKeyLamp(universe, l, channel);
     for (const QList<quint32> *keys : { &s.sel, &s.mute, &s.solo, &s.rec })
     {
         const int strip = int(keys->indexOf(channel));

@@ -185,6 +185,9 @@ void BoardTransport::reset()
     m_modeShow.clear();
     m_trackOffset.clear();
     m_layerOffset.clear();
+    m_open.clear();
+    m_pickedUp.clear();
+    m_handAt.clear();
     m_shift.clear();
     m_touched.clear();
     m_sent.clear();
@@ -398,6 +401,13 @@ QString BoardTransport::modeText(quint32 universe) const
         if (count == 0)
             return tr("Show Tree · no layers");
         const int first = m_layerOffset.value(universe, 0) + 1;
+        if (level(universe) == Level::Layer)
+        {
+            // Inside a layer: its lights on the faders, said where you are.
+            const int lights = editCount(universe);
+            return tr("%1 · %2 · lights %3-%4").arg(tr("Show Tree"), layerName(openLayer(universe)))
+                .arg(first).arg(qMin(lights, first + n - 1));
+        }
         return tr("%1 · layers %2-%3").arg(tr("Show Tree")).arg(first).arg(qMin(count, first + n - 1));
     }
     if (mode(universe) == Build)
@@ -736,6 +746,7 @@ bool BoardTransport::setMode(quint32 universe, Mode to, QString *why)
             rides->drop(tr("board mode"));
     m_mode.insert(universe, to);
     m_layerOffset.remove(universe);
+    m_open.remove(universe);
     if (to == Timeline)
         m_modeShow.insert(universe, m_timeline.show()->id());
     else
@@ -790,7 +801,13 @@ bool BoardTransport::page(quint32 universe, int delta)
         return false;
     }
     if (layers)
+    {
         m_layerOffset.insert(universe, next);
+        // Inside a layer another light is on each fader now: each picks up afresh.
+        for (const quint64 k : m_pickedUp.values())
+            if (quint32(k >> 32) == universe)
+                m_pickedUp.remove(k);
+    }
     else
         m_trackOffset.insert(universe, next);
     note(universe, tr("Bank: %1 %2-%3").arg(layers ? tr("layers") : tr("tracks")).arg(next + 1)
@@ -894,6 +911,9 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
             moveLayerFader(universe, l, f, value);
             return;
         }
+        // ▲ ▼ ◀ ▶: into a layer and out (boardtransportlevels.cpp).
+        if (value > 0 && pressNavKey(universe, l, channel))
+            return;
         if (mode(universe) == ShowTree && channel == l.transportKey(QStringLiteral("jog")))
         {
             const int steps = -EncoderBank::decode(EncoderBank::SignedBit, value);
@@ -1433,6 +1453,7 @@ void BoardTransport::refresh(quint32 universe)
 {
     if (!isBoard(universe))
         return;
+    checkOpenLevel(universe);
     stripLights(universe);
     stripNames(universe);
     refreshDisplay(universe);
@@ -1698,7 +1719,8 @@ void BoardTransport::refreshDisplay(quint32 universe)
     const bool timeline = mode(universe) == Timeline;
     // The assignment display: the mode in two letters.
     const QString two = timeline ? QStringLiteral("TL")
-                        : mode(universe) == ShowTree ? QStringLiteral("ST")
+                        : mode(universe) == ShowTree ? (level(universe) == Level::Layer ? QStringLiteral("LY")
+                                                                                         : QStringLiteral("ST"))
                         : mode(universe) == Build ? QStringLiteral("BU") : QStringLiteral("CU");
     sendCached(universe, 75, uchar(mcuSegment(two.at(0)) << 1));
     sendCached(universe, 74, uchar(mcuSegment(two.at(1)) << 1));

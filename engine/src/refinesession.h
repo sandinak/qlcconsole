@@ -229,6 +229,9 @@ public:
      *  one level for all (a fan in the old look is not kept). A Show Tree
      *  cue only: false in Build scenes, or with no dimmer in the scope. */
     bool nudgeLevel(float dLevel);
+    /** The scope's level set to @p level (0..255), kept as nudgeLevel()'s
+     *  (a board's fader on one fixture, BoardCueEdit::setFixtureLevel()). */
+    bool setLevel(float level);
     /** "Level 60%." for the change pending here; empty when none. */
     QString levelPhrase() const;
 
@@ -412,6 +415,8 @@ private:
     };
 
     const ShowTree::Cue *cue() const;
+    /** nudgeLevel() / setLevel(): @p value a step, or (@p absolute) the level. */
+    bool changeLevel(float value, bool absolute);
     /* Build scenes (refinescene.cpp). */
     class Scene *sceneAt(quint32 sceneId) const;
     QList<quint32> sceneFixtures() const;

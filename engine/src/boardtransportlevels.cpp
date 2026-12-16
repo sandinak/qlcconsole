@@ -1,0 +1,492 @@
+/*
+  Q Light Controller Plus - qlcconsole
+  boardtransportlevels.cpp
+
+  Copyright (C) Branson Matheson
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+/*
+ * Open-layer faders (docs/design/SURFACE_STATE_COLOURS.md §3, approved
+ * 2026-12-16): in Show Tree mode the board's cursor keys go into the open
+ * layer and back out, so the faders follow you in, with no trip to the
+ * keyboard or mouse.
+ *
+ *  - Cue level (as before): a strip a layer of the cue, in the tree's order.
+ *  - Layer level: a strip a light of the open layer, in the layer's order
+ *    (its target's), the fader that light's level in this cue (pending as
+ *    a V-Pot turn is, through BoardCueEdit; ENTER keeps it as that light's
+ *    exception, a child layer). The V-Pots stay on the whole layer.
+ *
+ * ▼ goes into the open layer (the lit SEL), ▲ back to the cue's layers,
+ * ◀ / ▶ the previous / next item at the level: the layer opened (the cue
+ * level) or the light selected (the layer level). SEL on a light selects
+ * it; the lit SEL again goes up. The assignment display says ST or LY, the
+ * chip "Show Tree · Warm · lights 1-8". Another cue, another mode or the
+ * layer leaving the cue goes back to the cue level. Design only, as every
+ * edit from a board.
+ */
+
+#include <QDateTime>
+
+#include "boardtransport.h"
+#include "programmercontroller.h"
+#include "showtreecontroller.h"
+#include "showtreemodel.h"
+#include "surfacelayout.h"
+#include "boardcueedit.h"
+#include "controlmap.h"
+#include "qlcchannel.h"
+#include "editlive.h"
+#include "fixture.h"
+#include "doc.h"
+
+using namespace ShowTree;
+
+namespace
+{
+const quint32 kNone = 0xFFFFFFFF;
+
+quint64 keyOf(quint32 universe, quint32 channel)
+{
+    return (quint64(universe) << 32) | channel;
+}
+
+/** The open layer as cue @p cueId resolves it (null: not in it). */
+bool resolvedLayer(ShowTreeController *st, quint32 cueId, quint32 layerId, ResolvedLayer *out)
+{
+    ResolvedCue rc;
+    if (st == nullptr || !st->resolvedCue(cueId, &rc))
+        return false;
+    for (const ResolvedLayer &rl : std::as_const(rc.layers))
+        if (rl.layerId == layerId)
+        {
+            *out = rl;
+            return true;
+        }
+    return false;
+}
+}
+
+BoardTransport::Level BoardTransport::level(quint32 universe) const
+{
+    if (mode(universe) != ShowTree)
+        return Level::Cue;
+    const auto it = m_open.constFind(universe);
+    if (it == m_open.constEnd() || it->cue != editCue() || !editLayers().contains(it->layer))
+        return Level::Cue;
+    return Level::Layer;
+}
+
+quint32 BoardTransport::openLayer(quint32 universe) const
+{
+    return level(universe) == Level::Layer ? m_open.value(universe).layer : kNone;
+}
+
+QList<quint32> BoardTransport::openFixtures(quint32 universe) const
+{
+    if (level(universe) != Level::Layer)
+        return QList<quint32>();
+    ShowTreeController *st = m_doc->showTree();
+    ResolvedLayer rl;
+    if (!resolvedLayer(st, editCue(), m_open.value(universe).layer, &rl) || rl.target.isOpaque())
+        return QList<quint32>();
+    return st->targetFixtures(rl.target);
+}
+
+quint32 BoardTransport::stripFixture(quint32 universe, int strip) const
+{
+    if (strip < 0)
+        return kNone;
+    return openFixtures(universe).value(m_layerOffset.value(universe, 0) + strip, kNone);
+}
+
+int BoardTransport::fixtureLevel(quint32 universe, quint32 fixtureId) const
+{
+    Q_UNUSED(universe)
+    BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
+    int pending = 0;
+    if (bce != nullptr && bce->pendingFixtureLevel(fixtureId, &pending))
+        return pending;
+    const Fixture *f = m_doc->fixture(fixtureId);
+    const quint32 ch = EditLive::levelChannel(f);
+    ShowTreeController *st = m_doc->showTree();
+    if (f == nullptr || ch == QLCChannel::invalid() || st == nullptr)
+        return -1;
+    // What the cue gives it (its exceptions too): its dimmer, else its virtual dimmer's level.
+    if (ch == EditLive::VirtualDimmer)
+    {
+        const auto v = st->cueVirtualDimmers(editCue());
+        return v.contains(fixtureId) ? v.value(fixtureId).level : -1;
+    }
+    const QByteArray levels = st->cueLevels(editCue()).value(fixtureId);
+    return int(ch) < levels.size() ? int(uchar(levels.at(int(ch)))) : 0;
+}
+
+BoardTransport::StripState BoardTransport::fixtureState(quint32 universe, int strip, quint32 *fromCue) const
+{
+    const quint32 fid = stripFixture(universe, strip);
+    if (fid == kNone)
+        return StripState::Spare;
+    if (EditLive::levelChannel(m_doc->fixture(fid)) == QLCChannel::invalid())
+        return StripState::Nothing;
+    BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
+    if (bce != nullptr && bce->pendingFixtureLevel(fid, nullptr))
+        return StripState::Changed;
+    // Its level tracked in (D15: the layer is this cue's own, its Dimmer may not be).
+    ResolvedLayer rl;
+    if (resolvedLayer(m_doc->showTree(), editCue(), m_open.value(universe).layer, &rl))
+    {
+        const auto v = rl.values.constFind(KeyDimmer);
+        if (v != rl.values.constEnd() && !v->look.none
+            && (v->origin == Origin::Tracked || v->origin == Origin::Included))
+        {
+            if (fromCue != nullptr)
+                *fromCue = v->fromCue;
+            return StripState::Tracked;
+        }
+    }
+    return StripState::Own;
+}
+
+QStringList BoardTransport::fixtureNames(quint32 universe, QStringList *levels) const
+{
+    const SurfaceLayout l = layoutOf(universe);
+    QStringList names;
+    for (int i = 0; i < l.strips().count(); ++i)
+    {
+        const quint32 fid = stripFixture(universe, i);
+        const Fixture *f = m_doc->fixture(fid);
+        names << (f != nullptr ? f->name() : QString());
+        if (levels == nullptr)
+            continue;
+        quint32 from = kNone;
+        const StripState state = fixtureState(universe, i, &from);
+        *levels << stripMarker(state, f != nullptr ? fixtureLevel(universe, fid) : -1, from);
+    }
+    return names;
+}
+
+void BoardTransport::fixtureMotors(quint32 universe)
+{
+    const SurfaceLayout l = layoutOf(universe);
+    const SurfaceLayout::Strips &s = l.strips();
+    for (int i = 0; i < s.count(); ++i)
+    {
+        const quint32 fader = s.faders.at(i);
+        const quint64 fk = keyOf(universe, fader);
+        if (m_touched.contains(fk))
+            continue;       // never driven under a hand
+        const quint32 fid = stripFixture(universe, i);
+        const int level = fid != kNone ? qMax(0, fixtureLevel(universe, fid)) : 0;
+        if (m_sent.value(fk, -1) != level)
+        {
+            m_sent.insert(fk, level);
+            send(universe, fader, uchar(level));
+        }
+    }
+}
+
+void BoardTransport::moveFixtureFader(quint32 universe, const SurfaceLayout &l, int strip, uchar value)
+{
+    const quint32 fader = l.strips().faders.at(strip);
+    const quint64 fk = keyOf(universe, fader);
+    // Where the hand had it before this move (-1: its first move inside the layer).
+    const int handBefore = m_handAt.value(fk, -1);
+    m_handAt.insert(fk, int(value));
+    m_sent.insert(fk, int(value));
+    if (designOnly(universe, l, tr("Fader %1").arg(strip + 1)))
+        return;
+    const quint32 fid = stripFixture(universe, strip);
+    BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
+    if (fid == kNone || bce == nullptr)
+        return;
+    /* Picked up first (as a layer ride): a fader that is not where the light
+       is waits until it gets there, so a light never jumps. A motor fader
+       was sent the level, so its first move is there already. */
+    const int now = fixtureLevel(universe, fid);
+    if (!m_pickedUp.contains(fk))
+    {
+        const bool crossed = handBefore >= 0 && ((handBefore <= now && int(value) >= now)
+                                                 || (handBefore >= now && int(value) <= now));
+        if (qAbs(int(value) - now) > 6 && !crossed)
+        {
+            const qint64 t = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+            if (!m_noJobAt.contains(universe) || t - m_noJobAt.value(universe) >= 2000)
+            {
+                m_noJobAt.insert(universe, t);
+                emit said(tr("%1: move fader %2 to %3% to pick up %4.").arg(l.shortName()).arg(strip + 1)
+                              .arg(qRound(now * 100.0 / 255.0)).arg(m_doc->fixture(fid)->name()));
+            }
+            return;
+        }
+        m_pickedUp.insert(fk);
+    }
+    const QMetaObject::Connection c = connect(bce, &BoardCueEdit::said, this, [this, &l](const QString &text) {
+        emit said(tr("%1: %2").arg(l.shortName(), text));
+    });
+    bce->setFixtureLevel(fid, int(value));
+    disconnect(c);
+}
+
+void BoardTransport::pressFixtureStrip(quint32 universe, const SurfaceLayout &l, quint32 channel)
+{
+    const SurfaceLayout::Strips &s = l.strips();
+    const int sel = int(s.sel.indexOf(channel));
+    const int strip = qMax(qMax(sel, int(s.mute.indexOf(channel))), int(s.solo.indexOf(channel)));
+    if (designOnly(universe, l, (sel >= 0 ? tr("SEL %1") : tr("Strip %1")).arg(strip + 1)))
+        return;
+    const quint32 fid = stripFixture(universe, strip);
+    if (sel < 0)
+    {
+        emit said(tr("%1: inside a layer MUTE and SOLO have no job: ▲ goes back to the cue's layers.").arg(l.shortName()));
+        return;
+    }
+    if (fid == kNone)
+    {
+        emit said(tr("%1: strip %2 has no light.").arg(l.shortName()).arg(strip + 1));
+        return;
+    }
+    // The lit SEL again: up to the cue's layers.
+    const int at = m_layerOffset.value(universe, 0) + strip;
+    if (m_open.value(universe).pick == at)
+    {
+        leaveLayer(universe, l);
+        return;
+    }
+    pickLight(universe, l, at);
+}
+
+void BoardTransport::pickLight(quint32 universe, const SurfaceLayout &l, int index)
+{
+    const QList<quint32> fixtures = openFixtures(universe);
+    if (index < 0 || index >= fixtures.size())
+        return;
+    m_open[universe].pick = index;
+    const quint32 fid = fixtures.at(index);
+    if (ProgrammerController *pc = m_doc->programmer())
+        pc->setProgrammerSelection({ fid });
+    const Fixture *f = m_doc->fixture(fid);
+    const QString name = f != nullptr ? f->name() : QString();
+    note(universe, tr("Light %1 of %2 selected: %3").arg(index + 1).arg(fixtures.size()).arg(name));
+    emit said(tr("%1: %2 selected (light %3 of %4).").arg(l.shortName(), name).arg(index + 1).arg(fixtures.size()));
+    // The picked light's strip on the board (a bank of 8 at a time).
+    const int n = qMax(1, l.strips().count());
+    const int offset = m_layerOffset.value(universe, 0);
+    if (index < offset || index >= offset + n)
+        m_layerOffset.insert(universe, (index / n) * n);
+    refresh(universe);
+}
+
+bool BoardTransport::enterLayer(quint32 universe, const SurfaceLayout &l)
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 cue = editCue();
+    const quint32 layer = m_edit.openLayerId ? m_edit.openLayerId() : kNone;
+    ResolvedLayer rl;
+    QString why;
+    if (st == nullptr || cue == kNone)
+        why = tr("select a cue in the Show Tree first");
+    else if (layer == kNone || !editLayers().contains(layer) || !resolvedLayer(st, cue, layer, &rl))
+        why = tr("open a layer first (SEL, or ◀ / ▶)");
+    else if (rl.target.isOpaque() || st->targetFixtures(rl.target).isEmpty())
+        why = tr("%1 has no lights to put on the faders").arg(layerName(layer));
+    else if (!rl.own)
+        why = tr("%1 is tracked in from cue %2: ride it and ENTER to make it this cue's own, then go into it")
+                  .arg(layerName(layer), stripMarker(StripState::Tracked, -1, rl.fromCue).mid(2));
+    if (!why.isEmpty())
+    {
+        note(universe, tr("▼ refused: %1").arg(why));
+        emit said(tr("%1: %2.").arg(l.shortName(), why));
+        return true;
+    }
+    if (BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr)
+        bce->setOpenLayer(cue, rl.target);
+    Open o;
+    o.cue = cue;
+    o.layer = layer;
+    o.cueOffset = m_layerOffset.value(universe, 0);
+    m_open.insert(universe, o);
+    m_layerOffset.insert(universe, 0);
+    for (const quint64 k : m_pickedUp.values())
+        if (quint32(k >> 32) == universe)
+            m_pickedUp.remove(k);
+    for (const quint64 k : m_handAt.keys())
+        if (quint32(k >> 32) == universe)
+            m_handAt.remove(k);
+    const int count = int(st->targetFixtures(rl.target).size());
+    note(universe, tr("▼ into %1: its %2 lights on the faders").arg(layerName(layer)).arg(count));
+    emit said(tr("%1: inside %2: a fader a light (%3). ▲ goes back to the cue's layers.")
+                  .arg(l.shortName(), layerName(layer)).arg(count));
+    refresh(universe);
+    return true;
+}
+
+void BoardTransport::leaveLayer(quint32 universe, const SurfaceLayout &l, const QString &why)
+{
+    if (!m_open.contains(universe))
+        return;
+    const Open o = m_open.take(universe);
+    m_layerOffset.insert(universe, o.cueOffset);
+    for (const quint64 k : m_pickedUp.values())
+        if (quint32(k >> 32) == universe)
+            m_pickedUp.remove(k);
+    for (const quint64 k : m_handAt.keys())
+        if (quint32(k >> 32) == universe)
+            m_handAt.remove(k);
+    const QString name = layerName(o.layer);
+    note(universe, why.isEmpty() ? tr("▲ back to the cue's layers") : tr("Back to the cue's layers (%1)").arg(why));
+    if (why.isEmpty())
+        emit said(tr("%1: back to the cue's layers%2.").arg(l.shortName(),
+                                                           name.isEmpty() ? QString() : tr(" (%1 open)").arg(name)));
+    refresh(universe);
+}
+
+void BoardTransport::checkOpenLevel(quint32 universe)
+{
+    // Another cue, another mode, the layer gone: back to the cue's layers, said in the Board Log.
+    if (m_open.contains(universe) && level(universe) == Level::Cue)
+    {
+        const Open o = m_open.take(universe);
+        m_layerOffset.insert(universe, o.cue == editCue() ? o.cueOffset : 0);
+        note(universe, tr("Back to the cue's layers (the cue or its layers changed)"));
+    }
+}
+
+bool BoardTransport::pressNavKey(quint32 universe, const SurfaceLayout &l, quint32 channel)
+{
+    auto is = [&l, channel](const char *k) { return channel == l.transportKey(QLatin1String(k)); };
+    const bool up = is("up"), down = is("down"), left = is("left"), right = is("right");
+    if (mode(universe) != ShowTree || !(up || down || left || right))
+        return false;
+    const QString face = up ? QStringLiteral("▲") : down ? QStringLiteral("▼") : left ? QStringLiteral("◀")
+                                                                                 : QStringLiteral("▶");
+    if (designOnly(universe, l, face))
+        return true;
+    const bool inside = level(universe) == Level::Layer;
+    if (up)
+    {
+        if (inside)
+            leaveLayer(universe, l);
+        else
+            emit said(tr("%1: already at the cue's layers (▼ goes into the open one).").arg(l.shortName()));
+        return true;
+    }
+    if (down)
+    {
+        if (inside)
+            emit said(tr("%1: a light's attributes on the faders come later: the V-Pots turn the layer.").arg(l.shortName()));
+        else
+            enterLayer(universe, l);
+        return true;
+    }
+    const int dir = right ? 1 : -1;
+    if (inside)
+    {
+        const int count = int(openFixtures(universe).size());
+        const int at = m_open.value(universe).pick;
+        const int next = at < 0 ? (dir > 0 ? 0 : count - 1) : at + dir;
+        if (next < 0 || next >= count)
+        {
+            emit said(tr("%1: no more lights that way.").arg(l.shortName()));
+            return true;
+        }
+        pickLight(universe, l, next);
+        return true;
+    }
+    // The cue's layers: the previous / next one opened, as SEL does.
+    const QList<quint32> layers = editLayers();
+    const quint32 open = m_edit.openLayerId ? m_edit.openLayerId() : kNone;
+    const int at = int(layers.indexOf(open));
+    const int next = at < 0 ? (dir > 0 ? 0 : int(layers.size()) - 1) : at + dir;
+    if (next < 0 || next >= layers.size())
+    {
+        emit said(layers.isEmpty() ? tr("%1: this cue has no layers.").arg(l.shortName())
+                                   : tr("%1: no more layers that way.").arg(l.shortName()));
+        return true;
+    }
+    openLayerOf(universe, l, layers.at(next));
+    return true;
+}
+
+void BoardTransport::openLayerOf(quint32 universe, const SurfaceLayout &l, quint32 layer)
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 cue = editCue();
+    ResolvedLayer rl;
+    if (ProgrammerController *pc = m_doc->programmer())
+        if (resolvedLayer(st, cue, layer, &rl))
+            pc->setProgrammerSelection(st->targetFixtures(rl.target));
+    if (m_edit.openLayer)
+        m_edit.openLayer(cue, layer);
+    // The opened layer's strip on the board.
+    const int index = int(editLayers().indexOf(layer));
+    const int n = qMax(1, l.strips().count());
+    const int offset = m_layerOffset.value(universe, 0);
+    if (index >= 0 && (index < offset || index >= offset + n))
+        m_layerOffset.insert(universe, (index / n) * n);
+    note(universe, tr("Layer %1 opened").arg(layerName(layer)));
+    emit said(tr("%1: %2 open: ▼ puts its lights on the faders.").arg(l.shortName(), layerName(layer)));
+    refresh(universe);
+}
+
+SurfaceLamps::State BoardTransport::navLamp(quint32 universe, const SurfaceLayout &l, quint32 channel) const
+{
+    using L = SurfaceLamps;
+    auto is = [&l, channel](const char *k) { return channel == l.transportKey(QLatin1String(k)); };
+    if (m_doc->mode() != Doc::Design || mode(universe) != ShowTree)
+        return L::Dark;
+    const bool inside = level(universe) == Level::Layer;
+    if (is("up"))
+        return inside ? L::Live : L::Dark;
+    if (is("down"))
+    {
+        if (inside)
+            return L::Dark;
+        // Lit when ▼ would go in: an own layer of lights open.
+        ShowTreeController *st = m_doc->showTree();
+        const quint32 layer = m_edit.openLayerId ? m_edit.openLayerId() : kNone;
+        ResolvedLayer rl;
+        return layer != kNone && editLayers().contains(layer) && resolvedLayer(st, editCue(), layer, &rl) && rl.own
+                       && !rl.target.isOpaque() && !st->targetFixtures(rl.target).isEmpty()
+                   ? L::Live : L::Dark;
+    }
+    const int dir = is("right") ? 1 : is("left") ? -1 : 0;
+    if (dir == 0)
+        return L::Dark;
+    int count = 0, at = -1;
+    if (inside)
+    {
+        count = int(openFixtures(universe).size());
+        at = m_open.value(universe).pick;
+    }
+    else
+    {
+        const QList<quint32> layers = editLayers();
+        count = int(layers.size());
+        at = int(layers.indexOf(m_edit.openLayerId ? m_edit.openLayerId() : kNone));
+    }
+    const int next = at < 0 ? (dir > 0 ? 0 : count - 1) : at + dir;
+    return next >= 0 && next < count ? L::Live : L::Dark;
+}
+
+SurfaceLamps::State BoardTransport::fixtureKeyLamp(quint32 universe, const SurfaceLayout &l, quint32 channel) const
+{
+    using L = SurfaceLamps;
+    const SurfaceLayout::Strips &s = l.strips();
+    const int sel = int(s.sel.indexOf(channel));
+    if (sel < 0 || stripFixture(universe, sel) == kNone)
+        return L::Dark;     // MUTE, SOLO: no job inside a layer; REC is the store's (editLamp())
+    return m_open.value(universe).pick == m_layerOffset.value(universe, 0) + sel ? L::Engaged : L::Live;
+}

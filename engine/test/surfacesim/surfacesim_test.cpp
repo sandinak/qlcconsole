@@ -46,6 +46,7 @@
 #include "opendecklink.h"
 #include "controllerkeepalive.h"
 #include "programmercontroller.h"
+#include "boardcueedit.h"
 #include "surfacescenarios.h"
 #include "surfacescript.h"
 #include "gamepadlayout.h"
@@ -5074,6 +5075,147 @@ void SurfaceSim_Test::theXTouchsStripsShowOwnTrackedAndChanged()
     QVERIFY2(qAbs(targetDimmer(m_doc, c1, t) - 128) <= 1, qPrintable(QString::number(targetDimmer(m_doc, c1, t))));
     QCOMPARE(targetDimmer(m_doc, c2, t), -1);
     QCOMPARE(bt->stripState(u, backStrip()), S::Tracked);
+}
+
+void SurfaceSim_Test::theXTouchsCursorKeysPutALayersLightsOnTheFaders()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    BoardCueEdit *bce = m_doc->programmer()->boardCueEdit();
+    using S = BoardTransport::StripState;
+    using Lv = BoardTransport::Level;
+    // A second light in All: cue 1's layer lights two.
+    FixtureGroup *all = m_doc->fixtureGroups().first();
+    QCOMPARE(all->fixtureList().size(), 1);
+    const quint32 dim1 = all->fixtureList().first();
+    Fixture *f2 = new Fixture(m_doc);
+    f2->setName(QStringLiteral("Dim 2"));
+    f2->setAddress(1);
+    f2->setUniverse(0);
+    f2->setChannels(1);
+    m_doc->addFixture(f2);
+    all->assignFixture(f2->id());
+    const quint32 dim2 = f2->id();
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && list->cues.size() == 2);
+    const quint32 c1 = list->cues.at(0).id, c2 = list->cues.at(1).id;
+    const quint32 layer1 = list->cues.at(0).layers.first().id;
+    quint32 open = ShowTree::invalidId();
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    // As the Show Tree does: the layer opened is the encoders' (and the faders' inside it).
+    h.openLayer = [&open, bce, st](quint32 cueId, quint32 layerId) {
+        open = layerId;
+        const ShowTree::Cue *c = st->cue(cueId);
+        const ShowTree::Layer *l = c != nullptr ? c->layer(layerId) : nullptr;
+        bce->setOpenLayer(cueId, l != nullptr ? l->target : ShowTree::Target());
+    };
+    h.openLayerId = [&open]() { return open; };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    QSignalSpy said(bt, &BoardTransport::said);
+    const quint32 up = 128 + 96, down = 128 + 97, right = 128 + 99;
+
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    settle();
+    bt->refreshAll();
+    settle();
+    QVERIFY(bt->owns(u, down));
+    // Nothing open: ▼ is dark, and a press says what to do.
+    QCOMPARE(xt.lamp(down), 0);
+    QCOMPARE(xt.lamp(up), 0);
+    QVERIFY(xtKey(xt, 97));
+    QCOMPARE(bt->level(u), Lv::Cue);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("open a layer")), qPrintable(lastSaid(said)));
+    // ▶: the first layer opened, as SEL opens it; then ▼ is lit.
+    QCOMPARE(xt.lamp(right), 127);
+    QVERIFY(xtKey(xt, 99));
+    QCOMPARE(open, layer1);
+    settle();
+    bt->refreshAll();
+    settle();
+    QCOMPARE(xt.lamp(down), 127);
+
+    // ▼: inside All, a fader a light in the layer's order; LY on the display.
+    QVERIFY(xtKey(xt, 97));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Layer);
+    QCOMPARE(bt->openLayer(u), layer1);
+    QCOMPARE(bt->stripFixture(u, 0), dim1);
+    QCOMPARE(bt->stripFixture(u, 1), dim2);
+    QCOMPARE(bt->stripFixture(u, 2), ShowTree::invalidId());
+    QCOMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('L'))));
+    QCOMPARE(xt.lamp(74u), int(BoardTransport::mcuSegment(QLatin1Char('Y'))));
+    QVERIFY2(bt->chipText(u).contains(QStringLiteral("lights 1-2")), qPrintable(bt->chipText(u)));
+    QStringList upper = xtStripLine(m_stub, 0);
+    QVERIFY2(upper.value(0) == QLatin1String("Dim") && upper.value(1) == QLatin1String("Dim 2") && upper.value(2).isEmpty(),
+             qPrintable(upper.join(QLatin1Char('|'))));
+    QStringList lower = xtStripLine(m_stub, 1);
+    QVERIFY2(lower.value(0) == QLatin1String("100%") && lower.value(1) == QLatin1String("100%"),
+             qPrintable(lower.join(QLatin1Char('|'))));
+    QCOMPARE(xtStripColours(m_stub).mid(0, 3), QList<int>({ 7, 7, 0 }));
+    QCOMPARE(xt.lamp(up), 127);
+    QCOMPARE(xt.lamp(128u + kXtMute1), 0);          // MUTE and SOLO have no job inside a layer
+
+    // Fader 2 (picked up at the top) to a quarter: Dim 2 alone, pending.
+    QVERIFY(xt.set(QStringLiteral("#4609"), 127));
+    QVERIFY(xt.set(QStringLiteral("#4609"), 32));
+    settle();
+    int level = -1;
+    QVERIFY2(bce->pendingFixtureLevel(dim2, &level), qPrintable(lastSaid(said)));
+    QVERIFY2(qAbs(level - 64) <= 2, qPrintable(QString::number(level)));
+    QVERIFY(!bce->pendingFixtureLevel(dim1, nullptr));
+    QCOMPARE(bt->stripState(u, 0), S::Own);
+    QCOMPARE(bt->stripState(u, 1), S::Changed);
+    lower = xtStripLine(m_stub, 1);
+    QVERIFY2(lower.value(1).endsWith(QLatin1Char('*')), qPrintable(lower.join(QLatin1Char('|'))));
+    QCOMPARE(xtStripColours(m_stub).value(1), 2);
+
+    // ▶ ▶: light to light, the selection follows; Dim 2's SEL lit, its lower line inverted.
+    QVERIFY(xtKey(xt, 99));
+    QCOMPARE(m_doc->programmerSelection(), QList<quint32>({ dim1 }));
+    QVERIFY(xtKey(xt, 99));
+    QCOMPARE(m_doc->programmerSelection(), QList<quint32>({ dim2 }));
+    settle();
+    bt->refreshAll();
+    settle();
+    QVERIFY(bt->stripSelected(u, 1));
+    QCOMPARE(xt.lamp(128u + kXtSel1 + 1), 1);
+    QCOMPARE(xtStripColours(m_stub).value(1), 2 | 0x20);
+    QCOMPARE(xt.lamp(right), 0);                     // no light past Dim 2
+
+    // ENTER: Dim 2's level kept as its exception in cue 1, one step.
+    const int steps = st->undoSteps().size();
+    QVERIFY(xtKey(xt, kXtEnter));
+    settle();
+    QCOMPARE(st->undoSteps().size(), steps + 1);
+    int child = -1;
+    for (const ShowTree::Layer &l : st->cue(c1)->layers)
+        if (l.parent == layer1 && l.target.fixtures == QList<quint32>({ dim2 }))
+            if (const ShowTree::Look *look = l.look(ShowTree::KeyDimmer))
+                if (const QLCPalette *p = m_doc->palette(look->palettes.value(0, ShowTree::invalidId())))
+                    child = p->values().value(0).toInt();
+    QVERIFY2(qAbs(child - 64) <= 2, qPrintable(QString::number(child)));
+    QVERIFY(!bce->pendingFixtureLevel(dim2, nullptr));
+
+    // ▲: back to the cue's layers, ST.
+    QVERIFY(xtKey(xt, 96));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Cue);
+    QCOMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('S'))));
+    QCOMPARE(bt->stripLayer(u, 0), layer1);
+    QCOMPARE(xt.lamp(up), 0);
+    // ▼ again, then the jog to cue 2: back to its layers.
+    QVERIFY(xtKey(xt, 97));
+    QCOMPARE(bt->level(u), Lv::Layer);
+    QVERIFY(xt.cc(1, 60, 1));
+    settle();
+    QCOMPARE(bt->editCue(), c2);
+    QCOMPARE(bt->level(u), Lv::Cue);
 }
 
 void SurfaceSim_Test::onlyAColourBoardIsSentStripColours()

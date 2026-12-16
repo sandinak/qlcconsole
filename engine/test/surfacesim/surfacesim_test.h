@@ -257,6 +257,15 @@ private slots:
      *  "mcu", "colour": "xtouch"} on the X-Touch, plain "mcu" on the P1-M
      *  (text markers only, no colour SysEx). */
     void onlyAColourBoardIsSentStripColours();
+    /** SURFACE_STATE_COLOURS.md §3 (approved 2026-12-16): the cursor keys
+     *  go into the open layer and out with no keyboard or mouse -- ◀ / ▶
+     *  open the previous / next layer, ▼ puts its lights on the faders (a
+     *  fader a light, in the layer's order, LY on the display, the chip
+     *  says where), a fader sets that light's level (pending, green, "*"),
+     *  ◀ / ▶ select light to light (SEL lit, lower line inverted), ENTER
+     *  keeps it as the light's exception in one step, ▲ goes back, another
+     *  cue does too. Fails on 9ca638306 (the cursor keys did nothing). */
+    void theXTouchsCursorKeysPutALayersLightsOnTheFaders();
     void theXTouchsShowTreeModeEditsInDesignOnly();
     void aRideLetGoOfIsSaidOnTheBoardAndInTheFooter();
     /* Bench NX2 (docs/design/VIRTUAL_DIMMER.md): fails on b06de9e4c, where

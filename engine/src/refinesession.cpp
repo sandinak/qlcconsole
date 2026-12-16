@@ -1019,8 +1019,20 @@ bool RefineSession::pendingLevel(quint32 fid, int &value) const
 
 bool RefineSession::nudgeLevel(float dLevel)
 {
+    if (dLevel == 0.0f)
+        return false;
+    return changeLevel(dLevel, false);
+}
+
+bool RefineSession::setLevel(float level)
+{
+    return changeLevel(qBound(0.0f, level, 255.0f), true);
+}
+
+bool RefineSession::changeLevel(float value, bool absolute)
+{
     const QList<quint32> fixtures = scopeFixtures();
-    if (!m_active || m_holding || fixtures.isEmpty() || dLevel == 0.0f)
+    if (!m_active || m_holding || fixtures.isEmpty())
         return false;
     if (m_sceneMode)
     {
@@ -1054,7 +1066,7 @@ bool RefineSession::nudgeLevel(float dLevel)
         e.hasLevel = true;
     }
     const float was = e.level;
-    e.level = qBound(0.0f, e.level + dLevel, 255.0f);
+    e.level = absolute ? value : qBound(0.0f, e.level + value, 255.0f);
     if (e.level == was)
         return false;
     m_lastRefusal.clear();

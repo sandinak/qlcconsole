@@ -77,6 +77,9 @@ BoardTransport::StripState BoardTransport::stripState(quint32 universe, int stri
         // A strip nobody gave a group keeps its "--" but has no colour: spare, not an alarm.
         return m_doc->fixtureGroup(stripGroup(universe, strip)) != nullptr ? StripState::Own : StripState::Spare;
     }
+    // Inside a layer: the strip's light.
+    if (level(universe) == Level::Layer)
+        return fixtureState(universe, strip, fromCue);
     // Show Tree and Build: the strip's layer, as the cue resolves it.
     const quint32 layer = stripLayer(universe, strip);
     if (layer == kNone)
