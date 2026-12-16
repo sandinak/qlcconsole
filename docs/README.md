@@ -25,7 +25,9 @@ drift tests, help pictures) are in [`tools/`](../tools/).
 
 [**Strategy**](project/STRATEGY.md) (adopted 2026-10-28) — what qlcconsole
 is and isn't, a home for QLC+ 4 users, the ROI of every candidate, the
-roadmap to 0.5, and the guardrails each change follows.
+roadmap as adopted (0.3.1 to 0.5), and the guardrails each change follows.
+The current roadmap, by release line, is at the top of
+[TODO.md](project/TODO.md).
 
 ## User guide
 

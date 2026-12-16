@@ -1,5 +1,10 @@
 # Roadmap 0.4.6 → 0.5.0: the Dance Hysteria milestone
 
+> **History.** This was the plan for 0.4.6 to 0.5.0 (the Dance Hysteria
+> milestone). Those releases shipped as 0.5.0 to 0.5.2; the show it
+> planned for is now the Feb 3, 2027 show on 0.6.x. The live roadmap is
+> [TODO.md](TODO.md) "The roadmap at a glance" (2026-12-16).
+
 Written 2026-11-14 on the 0.4.5 train (`train/045a`, b296f13e7). A plan,
 not a decision: the questions in §4 are his to answer. Read on a phone:
 every section starts with the short version.

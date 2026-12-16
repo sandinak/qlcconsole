@@ -1,14 +1,178 @@
-# TODO — open work
+# TODO — the roadmap and open work
 
-Only what is still to do. Shipped work — with its build notes, follow-ons
-and "not yet verified on the rig" caveats — is in [DONE.md](DONE.md); the
-sections moved there on 2026-10-11 are under "Moved from TODO.md". When
-something ships, move its entry to DONE.md. See also the session memory
-under `~/.claude/.../memory/`.
+Only what is still to do, grouped by release line. Shipped work, with its
+build notes, is in [DONE.md](DONE.md): when something ships, move its entry
+there (the sections moved on 2026-12-16 are under "Moved from TODO.md
+(2026-12-16)"). Direction and guardrails: [STRATEGY.md](STRATEGY.md).
 
-**Release numbering (board Q193, 2026-11-01):** 0.3.1 merged into 0.4.0. One release, **0.4.0**, carries the 0.3.1 polish, all of 0.4 and most of 0.5; 0.3.1 never ships separately. "0.3.1", "0.4" and "0.5" in the sections below are roadmap names and stay as written. Releasing is the user's call.
+**Release lines** (docs/dev/RELEASE.md "Release lines"): `main` is
+production, **0.6.x**, the line the Feb 3, 2027 show runs on. `next` is
+**0.7.0**, the announce release (alpha, then betas on the updater's
+Pre-release channel). A fix lands on main and reaches next by the main →
+next merge; a feature lands on next only. Older section titles keep the
+roadmap names they were written under ("0.4", "0.5", "0.5.x"); the
+release-line headings below say where each item stands now.
 
 ---
+
+## The roadmap at a glance (2026-12-16)
+
+### 0.6.x on `main`: production, until the Feb 3 show
+
+1. **0.6.0, Dec 18.** rel/060-prep is merged locally (not pushed): it
+   needs its re-gate, CI, a Pi .deb rebuild, `make perf` once on a quiet
+   host, notarizing, and the clean-Mac DMG check on EvoAudioMBP (Intel,
+   macOS 13). Steps: docs/dev/RELEASE.md; the day's list lives on ender.
+   Branches to train before it: `claude/project-thread-hjtt5h` (Pi .deb
+   attach in publish.sh, silent-stop fix, evoms in the on-site checklist)
+   and `claude/project-thread-vntg4t` (gitsync prefers the full gate's
+   line). Also waiting for a main train: `claude/project-thread-eojjv3`
+   (Operate keeps you on the Timeline, bench 12-15 M8) and the site
+   refresh branches (`claude/project-thread-0mdtq8`, `-rp2fwg`).
+2. **After 0.6.0: show nits and bench fixes only.** The show is written in
+   the app every day, so small fixes keep coming; they go before any
+   roadmap step. Nothing else lands on main.
+3. **Stability and performance pass before the show**: `make perf` on a
+   quiet pool host (after 0.6.0 and again at the freeze), an overnight
+   soak on ender with real Art-Net and hours of show playback (RSS, late
+   ticks), a release check on a clean Mac. **evoms is the show Mac** (it
+   replaces kronk, which stays in the trailer); the on-site checklist is
+   [PMS_ONSITE_CHECKLIST.md](PMS_ONSITE_CHECKLIST.md). Open findings from
+   earlier soaks: "Platforms and soak findings" below.
+4. **Production freeze**: about Jan 20 (suggested, not yet confirmed).
+
+### 0.7 on `next`: the announce release
+
+Landed on next (train/next-a, 2026-12-15): X-Touch phase 2 editing modes
+(Show Tree and Build), workspace levels L3 and L4 with Advanced's engine
+settings, floor follow phases 1 and 2, and the Windows classroom work (Pad
+Run, MSC and MTC in on Windows). What each still needs is in its section
+below.
+
+Built on a branch, waiting for a `next` train or the owner's OK:
+
+| Item | Branch | State |
+|---|---|---|
+| UI redesigns R1–R3, A, B, C, S, StateColours roles, Student cue page | `claude/project-thread-spc8ug` | built; waits for the owner to merge into next |
+| Sub-cues: GO plays the cue's own look, Sub GO loops | `claude/project-thread-v2k2ug` | built, being tested |
+| RGB-only fixtures ride a virtual dimmer | `claude/project-thread-bll4l1` (PR #7) | built; Edit Live's encoder trim and Build's encoders still bake into colour |
+| Connections: Protocol and Target columns (bench M10) | `claude/project-thread-cxa8r6` | built |
+| Video track mute cuts sound only; Disable stops a track (bench M8) | `claude/project-thread-eojjv3-next` | built |
+| X-Touch board ideas: mute to black, Solo flash, F1 blink, leaving Operate asks, a Design/Operate key | `claude/project-thread-68t0cz` | built, pool gate running |
+| Rehearsal mode and Rehearse a cue list | `claude/project-thread-k7wolf` | being built (docs/design/REHEARSAL_MODE.md) |
+| Remote OLA node check, read-only | `claude/project-thread-0cradu` | built; Fix, discovery and a Pi bench are left |
+
+Waiting on the owner:
+- **Web fixture library** (search QLC+ and Open Fixture Library from Add
+  Fixture, contribute back): proposal written, the pick is the owner's.
+- **Windows bench** for Pad Run / MSC / MTC (docs/dev/WINDOWS_CLASSROOM.md,
+  on next) before it rides a beta; a Win11 bench box is undecided. Code signing
+  waits for a real Windows school.
+
+Candidates for 0.7, not started (each wants an ROI line before it is
+built, STRATEGY.md guardrails):
+- **X-Touch run features**: per-cue motor faders on GO, Pages on BANK,
+  Control Map places Part B (ctlmap-4). The X-Touch is not in the show
+  rack, so these ride the announce release, not the show.
+- **Floor follow phase 3** (a tracker or simple camera feed), the fit of a
+  head's offsets from focus observations, and EffectFit counting floor
+  lights.
+- **Control surfaces CS4–CS8** and the bench passes no surface has had
+  since the Build era ("Control surfaces" below).
+- **Controller looks per pad type**, Steam Deck first (needs his Deck).
+- **Timeline P3 and P4** (markers bound to sections, a timecode ruler) and
+  the cue-list clip's leftovers ("Cue lists on the timeline" below).
+- Q265 from the 2026-11-18 decisions, not built yet: a Build scene
+  dropped on a cue lands as layers, and ▣ blocks get Make It Layers….
+
+### Later (0.8 and after, not scheduled)
+
+Everything else below: the leftovers of shipped features, the work that
+needs the real rig, the asked-for backlog and the ideas. Nothing there is
+promised to a release; pick from it into a release line with an ROI line.
+STRATEGY.md's "not built" list still holds (no Ableton Link, NDI, audio
+engine, OSCQuery, multi-user editing, QLC+ 5 parity, relative layers).
+
+---
+
+# 0.6.x: production
+
+## Watch: WledConfigCheck_Test::aFixtureAtAnOldAddressFollowsItsDeviceByMac
+
+Counted 2 HTTP posts instead of 1 once on dink under load (feat/046-candle-safety's
+run, 2026-11-14), passed on rerun. Network-timing test against FakeWled: if it
+fails again, make it wait on the first post's reply instead of counting.
+
+## His PL-4003 definition: Layout Width 64 for 40 heads
+
+His user definition of "PL-4003 1 Bar" says Layout Width="64" but has 40
+heads, so effects and the rig view spread its pixels over the first 62 % of
+the bar. Fix in his file (Width="40"); ask before touching it.
+
+## Platforms and soak findings — open (2026-10-16)
+
+- **Windows: engine ticks slow on heavy shows** — on the scaled soak show
+  (94 universes, 2560 pixel fixtures) the tick can't keep its rate on
+  Windows. `fix/win-tick-perf` (merged): the universe threads' per-tick
+  qDebug formatting held their fader locks (68 ms mean tick, 660% CPU on the
+  VM), and MinGW's std::recursive_mutex leaked a kernel Event per fader
+  (~5000 handles/s). GenericFader uses QRecursiveMutex on Windows now: STRESS
+  show on the VM at 8.1 ms / 0.2% over / 287% CPU, handles flat at ~1600
+  (Linux on ender: 2.3 ms / ~165%). What's left is ordinary engine work
+  (Scene::processValue, GenericFader::write). Still in CHANGELOG known issues
+  until a heavy show is soaked on Windows.
+- **The STRESS show is too heavy for the Windows 10 VM** — soak the VM
+  with a lighter show; heavy-show Windows numbers want real hardware.
+- **macOS: the on-screen app's memory grows** — about 50 MB/h in the
+  first soak's real-show phase (RSS 201 → 1116 MB, no crash, ticks fine);
+  neither the engine nor the App driven offscreen reproduces it. The
+  second soak runs with `--heap-track` (hourly `heap -s` / `vmmap
+  --summary`): diff two snapshots for what grew. **2026-11-06 (0.4.1):**
+  an hour of `stresstest/studiosoak/` -- DanceHysteria-0.6 with the
+  Lighting Studio in front, the Rig Overview open and looks cycling,
+  offscreen, `MallocStackLogging=1`, snapshots every 10 min -- does not
+  grow: footprint 286 MB at 1 min, 273-311 MB after, 302 MB at 60 min (it
+  moves with the looks playing; ~65 MB of it is the stack logging), `leaks`
+  0 at all six snapshots, the heap 187.0 MB at 12 min and 190.4 MB at
+  52 min (the faders' FadeChannel hashes for the looks then running,
+  harfbuzz font tables, the Rig Overview's throw cache: all bounded). So what grows is
+  what offscreen does not draw: the Cocoa backing store / CoreAnimation
+  path. Left: kronk's `--heap-track` snapshots (not on ender) or a
+  `vmmap --summary` diff of the real app on kronk's screen.
+- **WLED config check: log noise** — reported from the soak logs (where
+  it logs from is not yet pinned down); find what logs it and how often,
+  and quiet it.
+- **Windows CI test step: fails the job (2026-10-26)** — the earlier
+  "all 142 test binaries pass" (`fix/win-tests-and-nits`, run 38938082831)
+  went stale: by 2026-10-24, 16 of 190 programs failed there unnoticed
+  because the step was informational (TEST_MATRIX W1–W3: braced lists of
+  `&Doc::signal`, unexported `Fixture`/`FixtureGroup`/UI classes, plugin
+  signals by member pointer). Fixed (`fix/windows-rc4`); the step now fails
+  the job, a program that can't run on the runner goes in its `SKIP` list
+  with a reason, and `dllsignals_test` catches the pattern on every platform.
+- **Windows leftovers** — not code-signed (SmartScreen warns); ~95 MB
+  installer, mostly ffmpeg codec DLLs from Qt Multimedia (trim if it
+  matters); `QLCIOPlugin`'s moc lives in each plugin DLL as well as the
+  engine, so outside a plugin its signals are connected by name
+  (`dllsignals_test` enforces it); no `-Werror` on MinGW, by design. Still to confirm on the VM:
+  the main window's outer edges resizing, audio, DMX USB/D2XX, the file
+  associations, and opening a .qlcc whose definitions the VM lacks.
+
+---
+
+# 0.7: next
+
+## Floor follow (his ask 2026-12-13, 0.7; docs/design/FLOOR_FOLLOW.md)
+
+- ~~Phase 2: a target bound to a fixture (an uplight as a focus point), the
+  focus observation record (in the show)~~ built on the same branch. Left:
+  a fit of a head's offsets from two or more observations; list them in the
+  focus report.
+- Phase 3: TargetFeed into FollowSpotMover (a tracker's positions, the
+  stick a trim), driven by a test; a simple-camera reader later.
+- EffectFit's "Runs on N of M" does not count floor lights (it cannot know
+  where a fixture stands): a followspot look with step bars in it reads
+  "Runs on 2 of 6". Teach it the floor, or say why.
 
 ## Workspace levels: after L1 (board Q249, Q340–Q344)
 
@@ -25,55 +189,36 @@ Still to do:
   for L3: the Show Tree's layer-page raw channel values, the production
   switcher, the head-layout grid editor's own Grey, Output rules in the
   shared rig menu, a click on a greyed control opening the notice.
-- **L3, the rest**: Connections and the hub, the VC, Simple Desk, the
-  Settings pages (Settings ▸ Advanced ▸ Scripts moves up with the script
-  editor), Show Review's fix buttons.
-- **Advanced's expert settings (Q343)**: the registry has their switch
-  points (`settings.engine.framerate`, `settings.engine.threads`,
-  `settings.engine.priority`, `values.rawbesidenames`, `help.diagnostics`),
-  marked follow-up; build the settings themselves: the engine frame rate,
-  real-time universe threads, output thread priority, DMX values beside
-  palette names, and the diagnostics in Help ▸ Troubleshooting.
+- ~~**L3, the rest**~~ built on claude/project-thread-7giuaa (for the
+  `next` line, 0.7): Connections read-only at Student (pane, undo, Test,
+  Universes page under a banner, no rename in place, read-only right-click),
+  show control & sync and web access, the hub's Set Up…, the VC's design
+  actions and Settings, group making and the head-layout grid, Output
+  Rules… in the shared rig menu, Settings ▸ Advanced / Performance / AI
+  Assist as greyed pages with a Switch banner (`ShowLevel::bindPage()`),
+  Scripts and Effects up to Advanced, the footer's and Show Review's fixes
+  to a hidden place (`ShowStatus::setActionLevel()`), and a click on a
+  greyed menu item or toolbar button opening the notice. Decided while
+  building (WORKSPACE_LEVELS.md §6, "L3 as built"): Assign to Control…
+  stays at Student (lesson 2.6 uses it), the production switcher stays
+  (+ Production is Student's), the layer page has no typed raw value left
+  to grey, Simple Desk was the L1 tab row. Open: the pad test is in
+  Control ▸ Control Surfaces…, folded at Student since L1, so a student
+  cannot test a pad (the table wanted it shown).
 - CS10 (retiring New Programmer Frame from Input Profile…) is done with the
   L1 cleanups: the counted-item-by-item total now holds.
 
-## Perf re-check (from the 0.5.0 release)
+## Pad Run, MSC and MTC in on Windows (board Q257) -- built for 0.7, bench left
 
-The perf guard's `scene_frame_170_ns` read +19% on a loaded ender (+6%
-alone); re-check on a quiet machine. (The notarization resubmit and the
-Homebrew-Qt bundler's QtSvg copy are done on `fix/051-release-tooling`; the
-bundler is unverified on a real Homebrew Qt 6.12 build.)
+Built on `claude/project-thread-madrlk` for the `next` line: the Win32 MIDI
+input takes SysEx (MIM_LONGDATA buffers: MSC, MTC full frames), Xbox pads
+through XInput (triggers apart: the emergency stop could not be made with
+winmm), DualShock 4 / DualSense through winmm into the layout, a pad's
+arrival seen (WM_DEVICECHANGE), and `PadRun::padRunSupported()` true on
+Windows. **Left: the Windows bench** in docs/dev/WINDOWS_CLASSROOM.md (Win11,
+a real Xbox and PlayStation pad, QLab MSC GO and MTC) before it rides a beta.
 
-## Decided 2026-11-18 (board Q263–Q273, all the recommended answers)
-
-Workflow (docs/design/WORKFLOW_EVAL_2026-11-17.md):
-- **Q263** a cue layer's effect is designed in the docked Workbench pane
-  (Build's designer, on that layer's fixtures, In Context / Solo, Keep on
-  This Layer / Save in This Show, ↩); the modal Design Effect… window goes.
-- **Q264** in the qlcconsole view, Library + Palette ▸ Effect and Edit
-  Effect open that designer; the Look Editor keeps every other palette
-  type (changes Q228; course lesson 2.4 steps 5–7 rewritten).
-- **Q265** a Build scene dropped on a cue lands as layers (groups and looks
-  copied, palettes shared), ⌥ keeps it ▣; ▣ blocks get Make It Layers….
-- **Q266** keep "Show Tree"; add "cue lists, cues and hits" to its tooltip,
-  Window entry and help title.
-- **Q267** Build stays out of the qlcconsole view's default tabs.
-
-Surfaces (docs/design/CONTROL_SURFACES_AUDIT_2026-11-17.md):
-- **Q268** the safety floor (CS1, ~2 days) is the first 0.5.x item.
-- **Q269** a dedicated GO on a desk surface needs no arm; hits and
-  functions from a surface fire only in Operate at a live place.
-- **Q270** a surface e-stop: one learned button (a second press confirms
-  at learn time), ALL OFF through the one path, never held; Companion's key
-  needs a 1 s hold; never a fader or encoder.
-- **Q271** the PMJ overlay retires onto Control Map defaults + an
-  encoder-bank preset (APC40 and X-Touch the same).
-- **Q272** scoped controls: places, narrowest live wins, following the
-  show by itself (first slice: buttons).
-- **Q273** bench surfaces he has: PMJ, APC40 (mk1 and mk3, as written),
-  X-Touch MIDI, Stream Deck, Launchpad, APC mini, APC64.
-
-## Control surfaces before 0.6.0 (asked 2026-11-17)
+## Control surfaces (asked 2026-11-17; CS1–CS3 shipped, the rest is a 0.7 candidate)
 
 Branson: control surfaces haven't had attention lately; they get it in
 0.5.x, before 0.6.0. The MIDI/OSC surface work (PMJ overlay, APC40 mk2,
@@ -104,7 +249,7 @@ control), **CS5 + CS8** together on the PMJ (Q271), then **CS6** faders and
 **CS7** scoped buttons (Q272) -- CS7 wants CS3's lamp words and CS4's clash
 warning under it.
 
-## Controller looks per pad type: Steam Deck first (0.5.x, planned 2026-11-17)
+## Controller looks per pad type: Steam Deck first (planned 2026-11-17; a 0.7 candidate)
 
 Today the pad picture (`FocusControlMap`) has two looks: Xbox (also every
 unknown pad) and PlayStation (DualShock 4 / DualSense: names, symbols,
@@ -121,16 +266,100 @@ touchpad, light bar). Asked: a look per controller type.
 
 ROI: findability for students on the pad they hold; no engine change.
 
-## Pad Run, MSC and MTC in on Windows (board Q257, for 0.5.x)
+## Cue lists on the timeline, the timeline on timecode (design, 2026-11-04) — Q216–Q221 answered 2026-11-05 (all as recommended); P0, P1, P2 built (P1/P2 on feat/053-timeline-cuelists, 2026-12-06); P3–P4 not started
 
-Refused on Windows for 0.5.0 (`PadRun::padRunSupported()`): arming, MSC cue
-commands and MIDI timecode in; the pad's emergency stop and MSC ALL OFF / STOP
-still work. The fix is a 0.5.x item: the HID plugin's hotplug and the MIDI
-SysEx input path behave differently there. **Needs a Windows bench check** (the
-Win10 VM and a real pad) of hotplug, the stop, and an MSC GO from QLab, then
-lift the refusal and drop the "Windows: not yet" notes in docs/features/show-control.md.
+Design: [docs/design/TIMELINE_SHOWTREE.md](../design/TIMELINE_SHOWTREE.md).
+The cue times in the Show Tree are the one truth. A cue list on a Shows track
+becomes a cue-list clip that draws and edits those times; the timeline's
+playhead is a clock the Show Tree chases (GO by position).
+- **P0** (ROI 30): a timeline edit to a cue list's generated chaser is refused,
+  with the reason; stale shows.md lines fixed. **In progress** (tlguard).
+- **Asked 2026-11-17:** the Show Tree is missing from the timeline: its
+  cue lists should be in the timeline's side panel ("Functions — drag onto
+  a track", today functions only) and dragged onto a track as a tied-in
+  cue-list clip (P1).
+- **Two uses (2026-11-17, design 2.4a):** (1) run to the song, or mute the
+  song track and follow Logic's timecode; (2) **cue practice**: the laid-out
+  show plays with the song and shows a student when to call each cue,
+  they press GO, each GO marked early/late -- practice at home. Build (2)
+  after P1+P2 (it reads the clip and the timeline clock).
+  Then **the cue lane** (design 2.4b): cues travel to a hit line, timing
+  windows score points and streaks; catch double taps (the Q233 guard),
+  stray GOs, skipped and held cues; three difficulty levels; an original
+  look from the show's own data (rhythm games as genre reference only).
+- **P1** (ROI 4): cue-list clip. **Built 2026-12-06** (feat/053-timeline-cuelists):
+  the Shows side list's Show Tree group (productions, cue lists; a list drags
+  as its chaser); a list dropped on a track is a `CueTimes` ShowFunction drawn
+  by `CueListItem` (ui/src/showmanager/cuelistitem.*) from `CueListClip::layout`
+  (engine/src/cuelistclip.*): section bands, cue ticks, anchor diamonds,
+  dashed ticks for counted times, grey skipped, a GO-only count. Tick drag =
+  setCueTimecode, band edge = setSectionStart (⇧ later follow), clip drag =
+  rippleTimecode from the top; each a tree step, undone from the Shows tab in
+  order with its snapshots (stamps). One clip per list per Show; Duplicate
+  leaves it out; the ShowRunner never starts a clip's chaser. Tests
+  CueListClip_Test (ui/test/cuelistclip).
+  - [ ] Context menu (Space cues over the clip, Record GOs, Stretch section…,
+    Insert/remove time here, Anchor/Un-anchor, Open in Show Tree): not built,
+    the menu stays as it was; stretch is in the Show Tree.
+  - [ ] Conflict rule 3 (a clip move that would overlap another item is
+    refused, naming it): not built; the timeline's DAW push applies (a pushed
+    clip moves its list, one undo step).
+  - [ ] "Convert to cue-list clip" on an old chaser block: not built (P0's
+    lock still guards it; drop the list again from the Show Tree group).
+  - [ ] The Show Tree dock's own timeline editor (ShowTimelineEditor) still
+    makes a chaser block from a list.
+  - [ ] Snap (⌘G) for ticks and band edges; a drag shows the time on the tick.
+  - [ ] The Q233 guard window shrinking to the gap between laid-out cues
+    (design 2.4c).
+- **P2** (ROI 5.3): the timeline's clock as a TimecodeCues source. **Built**:
+  the timeline hand-off (acd4f00e7) made the playhead a TimecodeCues of its
+  own; 2026-12-06 a dropped list follows it, and a list clipped on a Show
+  follows only that Show's playhead (`CueListClip::listensTo`). A song file
+  runs its cue lists; Learn takes the playhead.
+  - [ ] A list on the **incoming** timecode clipped on a Show is drawn at
+    time − offset but is not fed the timeline's clock (+ offset) when no
+    outside timecode runs: needs the offset mapping in the engine (P4).
+  - [ ] hotpath_test case with 3 clipped lists (rebuild is per tree change,
+    not per tick, so no per-tick cost was added).
+- **P3** (ROI 6): markers bound to sections by name; "Sections from markers";
+  "Cue list here…" replaces "Link cue list…" (menu count flat).
+- **P4** (ROI 8): a "Timeline 0 =" field and a timecode ruler. The offset
+  mapping moves into the engine; the hour snap is announced and can be undone.
+- Not built: MTC out (LATER, ROI 1.6). LTC out (NO: needs an audio engine).
+- About 11.5 days in all.
+
+## Decided 2026-11-18 (board Q263–Q273, all the recommended answers; Q265 not built yet)
+
+Workflow (docs/design/WORKFLOW_EVAL_2026-11-17.md):
+- **Q263** a cue layer's effect is designed in the docked Workbench pane
+  (Build's designer, on that layer's fixtures, In Context / Solo, Keep on
+  This Layer / Save in This Show, ↩); the modal Design Effect… window goes.
+- **Q264** in the qlcconsole view, Library + Palette ▸ Effect and Edit
+  Effect open that designer; the Look Editor keeps every other palette
+  type (changes Q228; course lesson 2.4 steps 5–7 rewritten).
+- **Q265** a Build scene dropped on a cue lands as layers (groups and looks
+  copied, palettes shared), ⌥ keeps it ▣; ▣ blocks get Make It Layers….
+- **Q266** keep "Show Tree"; add "cue lists, cues and hits" to its tooltip,
+  Window entry and help title.
+- **Q267** Build stays out of the qlcconsole view's default tabs.
+
+Surfaces (docs/design/CONTROL_SURFACES_AUDIT_2026-11-17.md):
+- **Q268** the safety floor (CS1, ~2 days) is the first 0.5.x item.
+- **Q269** a dedicated GO on a desk surface needs no arm; hits and
+  functions from a surface fire only in Operate at a live place.
+- **Q270** a surface e-stop: one learned button (a second press confirms
+  at learn time), ALL OFF through the one path, never held; Companion's key
+  needs a 1 s hold; never a fader or encoder.
+- **Q271** the PMJ overlay retires onto Control Map defaults + an
+  encoder-bank preset (APC40 and X-Touch the same).
+- **Q272** scoped controls: places, narrowest live wins, following the
+  show by itself (first slice: buttons).
+- **Q273** bench surfaces he has: PMJ, APC40 (mk1 and mk3, as written),
+  X-Touch MIDI, Stream Deck, Launchpad, APC mini, APC64.
 
 ---
+
+# Later: leftovers, the rig, backlog and ideas
 
 ## Two legs of one universe on two lines of one plugin: one live target
 
@@ -141,12 +370,6 @@ still keeps one output line and one parameter map per universe
 (`PluginUniverseDescriptor`), so the second leg has no live target of its own
 inside the plugin. The full fix is a per-(universe, line) store in the
 plugin interface. Pre-existing (stock).
-
-## Watch: WledConfigCheck_Test::aFixtureAtAnOldAddressFollowsItsDeviceByMac
-
-Counted 2 HTTP posts instead of 1 once on dink under load (feat/046-candle-safety's
-run, 2026-11-14), passed on rerun. Network-timing test against FakeWled: if it
-fails again, make it wait on the first post's reply instead of counting.
 
 ## Effect host cost over many pixels (perf/053-effect-host, 2026-11-22) -- cut, leftovers
 
@@ -209,72 +432,12 @@ a cue flag, its arm/disarm on cueCurrent, the Run tab's line, tests, help);
 risk = a role change by a GO the operator did not mean (needs the same
 "said on every surface" as FOCUS). Rough ROI 2: after 0.5.0 unless he asks.
 
-## His PL-4003 definition: Layout Width 64 for 40 heads
-
-His user definition of "PL-4003 1 Bar" says Layout Width="64" but has 40
-heads, so effects and the rig view spread its pixels over the first 62 % of
-the bar. Fix in his file (Width="40"); ask before touching it.
-
----
-
 ## Plot: fixture labels wrap mid-word (pre-existing, 0.4.6 follow-up)
 
 The ux-reviewer saw fixture names on the plot wrap inside a word ("In the
 b/ox", "Front s/trip") at every size; the platform labels had the same fault
 and were fixed in 0.4.5 (one line each, size then name dropped as room
 shrinks). Do the same for fixture labels.
-
----
-
-## Props a person holds, on cue (asked 2026-11-14) -- being built (feat/045-held-props)
-
-Asked for: a prop (a staff and the like) is given to a Person to hold and
-moves with them; a cue says when they get it and when it is taken from
-them. Hand-held, infrared-controlled candles the same way, as an effect to
-show: no "getting" to draw, they simply have them from a cue and lose them
-on a cue.
-
-Where it attaches (no new model): the wand is already "held by a Person"
-(docs/design/FOUNTAIN_WAND.md), a prop is a stage target, and where a
-target is per cue is Blocking (docs/design/BLOCKING.md, tracked on the
-cue). So: "held by" becomes a property any prop target can have, and it
-is tracked per cue like a place in a Blocking (held from this cue, let go
-at that one), read by the one position reader
-(MonitorProperties::targetPosition) so the Studio, the plot and every aim
-follow the holder.
-
-Decided 2026-11-14 (his answers):
-- **The candles are driven by the show**, through the tower IR blaster:
-  Art-Net to a Raspberry Pi that replays the candle remote's buttons
-  (~/git/ir-artnet-controller; DMX-CHART.md and config.candles.yaml there).
-  One fixture of two channels for the whole room, since every candle hears
-  the same remote: ch 1 SELECT (0 nothing, 1 On, 2 Off, 3 Candle = flicker,
-  4 Light = steady, 5 Dim, 6 Brighten), ch 2 WINDOW (how long to keep
-  resending, in tenths of a second; 255 = constantly). So a cue's look
-  sets SELECT and WINDOW, and "the candles are on from this cue" is that
-  look; who holds one is the drawing only.
-- So the build is two parts: (a) a fixture definition for the blaster with
-  SELECT's values named (shipped, or his own: he made a type today), and a
-  way to draw what it last told the candles (on / off, flicker / steady,
-  the dim steps counted from the Dim / Brighten presses); (b) the held
-  prop, below.
-
-Decided 2026-11-14 (his answers to the three questions):
-- Who holds a prop is part of **Blocking** (so the cue whose blocking says
-  "held by X" is when they get it, and a later one that says otherwise is
-  when it is taken).
-- A held prop does **not** change what an Aim at the person covers: it is
-  drawn only ("given it's lit it won't matter").
-- The candles' drawn brightness is a guess and that is fine: full on every
-  On, then dimmed or not.
-
-ROI (first guess, to be put on the board with the questions): reach = the
-shows with hand props and the candle number; effort = small if it rides
-Blocking and the wand's "held by", medium if the candles are driven
-fixtures. Ships with help (stage-targets.md), a BLK- test, a course note
-where blocking is taught, and a CHANGELOG line.
-
----
 
 ## Laptop fit (fix/043-laptop-fit, 2026-11-10) -- built, leftovers
 
@@ -367,80 +530,6 @@ picker, Show Tree rows, picker preview, help + API docs.
 - [ ] RPM: no pan/tilt definition in the library gives rpm yet (gobo and
   prism ones do); the parser is there for those that will.
 
-## Cue lists on the timeline, the timeline on timecode (design, 2026-11-04) — Q216–Q221 answered 2026-11-05 (all as recommended); P0, P1, P2 built (P1/P2 on feat/053-timeline-cuelists, 2026-12-06); P3–P4 not started
-
-Design: [docs/design/TIMELINE_SHOWTREE.md](../design/TIMELINE_SHOWTREE.md).
-The cue times in the Show Tree are the one truth. A cue list on a Shows track
-becomes a cue-list clip that draws and edits those times; the timeline's
-playhead is a clock the Show Tree chases (GO by position).
-- **P0** (ROI 30): a timeline edit to a cue list's generated chaser is refused,
-  with the reason; stale shows.md lines fixed. **In progress** (tlguard).
-- **Asked 2026-11-17:** the Show Tree is missing from the timeline: its
-  cue lists should be in the timeline's side panel ("Functions — drag onto
-  a track", today functions only) and dragged onto a track as a tied-in
-  cue-list clip (P1).
-- **Two uses (2026-11-17, design 2.4a):** (1) run to the song, or mute the
-  song track and follow Logic's timecode; (2) **cue practice**: the laid-out
-  show plays with the song and shows a student when to call each cue,
-  they press GO, each GO marked early/late -- practice at home. Build (2)
-  after P1+P2 (it reads the clip and the timeline clock).
-  Then **the cue lane** (design 2.4b): cues travel to a hit line, timing
-  windows score points and streaks; catch double taps (the Q233 guard),
-  stray GOs, skipped and held cues; three difficulty levels; an original
-  look from the show's own data (rhythm games as genre reference only).
-- **P1** (ROI 4): cue-list clip. **Built 2026-12-06** (feat/053-timeline-cuelists):
-  the Shows side list's Show Tree group (productions, cue lists; a list drags
-  as its chaser); a list dropped on a track is a `CueTimes` ShowFunction drawn
-  by `CueListItem` (ui/src/showmanager/cuelistitem.*) from `CueListClip::layout`
-  (engine/src/cuelistclip.*): section bands, cue ticks, anchor diamonds,
-  dashed ticks for counted times, grey skipped, a GO-only count. Tick drag =
-  setCueTimecode, band edge = setSectionStart (⇧ later follow), clip drag =
-  rippleTimecode from the top; each a tree step, undone from the Shows tab in
-  order with its snapshots (stamps). One clip per list per Show; Duplicate
-  leaves it out; the ShowRunner never starts a clip's chaser. Tests
-  CueListClip_Test (ui/test/cuelistclip).
-  - [ ] Context menu (Space cues over the clip, Record GOs, Stretch section…,
-    Insert/remove time here, Anchor/Un-anchor, Open in Show Tree): not built,
-    the menu stays as it was; stretch is in the Show Tree.
-  - [ ] Conflict rule 3 (a clip move that would overlap another item is
-    refused, naming it): not built; the timeline's DAW push applies (a pushed
-    clip moves its list, one undo step).
-  - [ ] "Convert to cue-list clip" on an old chaser block: not built (P0's
-    lock still guards it; drop the list again from the Show Tree group).
-  - [ ] The Show Tree dock's own timeline editor (ShowTimelineEditor) still
-    makes a chaser block from a list.
-  - [ ] Snap (⌘G) for ticks and band edges; a drag shows the time on the tick.
-  - [ ] The Q233 guard window shrinking to the gap between laid-out cues
-    (design 2.4c).
-- **P2** (ROI 5.3): the timeline's clock as a TimecodeCues source. **Built**:
-  the timeline hand-off (acd4f00e7) made the playhead a TimecodeCues of its
-  own; 2026-12-06 a dropped list follows it, and a list clipped on a Show
-  follows only that Show's playhead (`CueListClip::listensTo`). A song file
-  runs its cue lists; Learn takes the playhead.
-  - [ ] A list on the **incoming** timecode clipped on a Show is drawn at
-    time − offset but is not fed the timeline's clock (+ offset) when no
-    outside timecode runs: needs the offset mapping in the engine (P4).
-  - [ ] hotpath_test case with 3 clipped lists (rebuild is per tree change,
-    not per tick, so no per-tick cost was added).
-- **P3** (ROI 6): markers bound to sections by name; "Sections from markers";
-  "Cue list here…" replaces "Link cue list…" (menu count flat).
-- **P4** (ROI 8): a "Timeline 0 =" field and a timecode ruler. The offset
-  mapping moves into the engine; the hour snap is announced and can be undone.
-- Not built: MTC out (LATER, ROI 1.6). LTC out (NO: needs an audio engine).
-- About 11.5 days in all.
-
-
-## Release / Untrack wording and the tracking span (Q222, untrack, 2026-11-04) -- built
-
-ShowTreeController::untrackPlan / untrackLayers / trackSpan
-(showtreetrackops.cpp); grey-row menu (Release After This Cue, Untrack From
-This Cue, Go to <cue>) in ShowTreeView::fillLayerMenu; T column "⤳ N" with
-the span tooltip; `untrack` command word; glossary + show-tree.md + course.
-Decided (can change): Untrack is hidden on a layer's own row (not disabled);
-it is refused with the reason when the cue before is Cue-only or a reusable
-cue's use, the layer is included or back at the base, or it's the first
-sub-cue. The grey row's menu grows by two items (Untrack, Go to), by the ask.
-
 ## Duplicate / Copy / Paste on lists, productions, reusable cues (Q215, dup-lists, 2026-11-04) -- built
 
 ShowTreeController::pasteCueList / duplicateCueList / pasteProduction /
@@ -482,14 +571,6 @@ anAutoFollowUnderThePreviewStaysOffStage), showtreeworkbench_test
 - "Why is this on / not?" (whyon) doesn't yet name the hold: a light the
   run would light, dark under a Design preview, is not yet explained as
   "held off stage by the preview".
-
-## Timeline guard for a generated cue list (tlguard, 2026-11-04) -- P0 built
-
-A Show Tree cue list's chaser on a Shows track refuses step edits
-(SequenceItem::stepsLocked; test showmanager_test). Function Manager, Build
-and the live-edit dialog were already locked. Open (design note
-TIMELINE_SHOWTREE.md, board Q216-Q221): P1 cue-list clip, P2 timeline clock
-for clipped lists, P3 markers and sections, P4 timecode ruler.
 
 ## Edit keys the same in every list (WF1-A, W1-27, W2-Q2; wfkeys, 2026-11-04) — built, leftovers
 
@@ -571,6 +652,7 @@ on the base. Leftovers:
   Side views do.
 - Path LEDs light nothing (by design); a hand-held wand's glow in haze is
   not drawn.
+
 ## Studio selection: one rule for every item (studiosel, 2026-11-03) — built
 
 A click on the plot selects exactly the item clicked (a line with its
@@ -611,18 +693,6 @@ teacher note in level-2 lesson-05 (spike marks). Leftovers:
 - Show Review's other checks read Default; only BLK-01 reads each blocking.
 - A course lesson on blocking (level 3?) if classes ask for it.
 
-## Gobos with no picture (feat/04-gobo-no-picture, 2026-11-03) -- done
-
-"gobo didn't render in the rigview .. thought we had that." Definitions
-that name gobo slots but have no usable picture (no Res, a folder Res,
-a missing file) drew a plain beam. Built: `BeamOptics::standInMask`
-(deterministic per slot, cached), `GoboLibrary::hasPicture/standInCaps`,
-Gobo Wheels suggestions + Fit Suggested Pictures, Show Review FIX-17.
-Tests: Monitor_Test::aGoboWithNoPictureDrawsAStandIn,
-aGoboWhosePictureIsAFolderDrawsAStandIn,
-goboWheelsSuggestsPicturesForBareSlots, ShowReview_Test::fix17.
-Move to DONE.md when landed.
-
 ## Designer workflow walk (wfaudit1, 2026-11-03 night) — built
 
 "The same action works in one place and not another, things are hard to
@@ -641,7 +711,6 @@ Duplicate for cue lists and productions, ⌫ on the plot and in Fixtures
 - Plot Layers drops onto a locked layer or a vanished group say nothing.
 - The Fixtures tab's circuit drop ignores a refused assignment.
 
-
 ## Area cover: an Aim at an Area covers it (Q209, areacover, 2026-11-03) — built
 
 Zones by where the lights hang (least-squares match of x and depth key to
@@ -659,110 +728,18 @@ docs/design/AREA_COVER.md. Changes the DMX of existing area aims
   the formation editor's preview; **Point at the centre** on an Aim look
   at an area.
 
-## The follow spot's feel: smooth, even, Top Speed, fine stick, speed step (fix/042-followspot-feel, 2026-11-06) -- built
+## Follow spot: what is left (from the 0.4 fixes, moved to DONE.md 2026-12-16)
 
-His DS4 on macOS: "chunky", "SR seemed slower than SL", "fast enough for
-a brisk walk?", "right stick fine, left coarse, or D-pad to alter the
-speed". Measured first (`followspotfeel_test`, `QLC_FSPOT_REPORT=1`):
-the subject moved on the controller's 20 ms main-thread timer while DMX
-went out on the MasterTimer's, so on the real clocks 26% of frames held
-still and 26% stepped double (per-frame step CoV 0.73); an 8-bit head
-holds 67-93% of frames and jumps up to 0.5 m (his AT1-3z is patched in
-its 18-channel 8-bit mode; AT2-3z 21-channel has fine); the HID plugin
-cut a stick's reading down, not rounded (half push 63 left, 191 right,
-1.6% slower right); free-fly flew 513 deg/s at full stick. Now
-`FollowSpotMover` (a DMXSource while a follow spot is on) moves the
-subject once a DMX frame by the real frame time, `FollowSpotDrive`
-eases it critically damped (no overshoot), Top Speed / Fine Stick /
-Response Curve are the Followspot look's, D-pad Up/Down step x0.25..x2
-(chip: Speed x1.5). After: CoV 0.006, no skipped or double frames,
-left/right equal. Open: confirm on his DS4 + AT spots; repatch AT1-3z
-16-bit; free-fly still beats against the effect runner's own 20 ms
-timer (JS ticks on the main thread), as every effect does.
-
-## The follow spot's stick is the patched controller (fix/04-followspot-real-stick, 2026-11-04) -- built
-
-Third report: "◎ Follow: AT-Spots ← ES-Witch · no stick" with his DS4 on
-HID, patched to U01-Office with the Sony DualShock 4 profile (dink). The
-stick was bound only in `ProgrammingManager::showEvent()`
-(`autoBindFromProfile()`): never shown that session, or shown before the
-pad connected, and there was no stick. Earlier tests bound by hand
-(`bindPanAxis()`) and fed `slotControllerInputChanged()` directly.
-`ProgrammerController::refreshStickBinding()` now binds on load, on every
-input patch/slot/device change (`InputOutputMap::inputPatchChanged`, new)
-and once a second while a follow spot has none; HID profile slots, else
-the left stick's roles. Chip and status name the pad
-(`followSpotStickName()`). `QLC_FSPOT_PROBE=1` (+`QLC_FSPOT_PROBE_GO=1.1.2`)
-logs it all to stderr once a second. Tests drive the real HID plugin with
-a virtual DS4 (`QLC_HID_VIRTUAL_PAD`, `HIDVirtualPad`):
-`FollowSpotCue_Test::aCueFollowSpotMovesFromEveryRoute`,
-`theStickIsWhicheverPadIsPatched`, `hisShow`. Open: confirm live with his
-DS4 on dink. Move to DONE.md when landed.
-
-## A cue's follow spot and effects, every time (fix/04-cue-fires-effects, 2026-11-04) -- built
-
-"Followspot STILL NOT WORKING in 1.1.2 ... and no indicator" and "selecting
-a cue doesn't always fire its effect". Reproduced on a copy of
-DanceHysteria-0.6. Two causes:
-1. Any scene open in the Workbench kept the stick (`joystickScene()` only
-   looked at running cues with nothing open), and one nearly always is: no
-   follow, status Off, so no indicator. Now only a follow spot open there
-   takes it; a cue's follow spot wins over any other Workbench scene. The
-   subject keeps its height (z) while it moves; the held beam
-   (lastPosition) is the follow spot's only.
-2. The effect scripts' fader is Override, and a Show Tree preview's scene
-   faders are Override too: one requested later went above it, so from the
-   second cue selected on (while any effect kept the fader alive) a dimmer
-   or position effect was covered. `Universe::requestTopFader()` keeps it
-   on top of its priority.
-Footer chip **◎ Follow: AT-Spots ← ES-Witch · stick moving** on every tab.
-Tests: `FollowSpotCue_Test` (gate: `aCueFollowSpotMovesFromEveryRoute`,
-`everyCueSelectedShowsItsEffect`; `QLC_FSPOT_SHOW=<show>`: `hisShow`,
-`everyCueFiresItsEffects`), `Universe_Test::aTopFaderStaysAboveLaterFadersOfItsPriority`,
-`EffectInstance_Test::followSpotInARunningCueMovesWithTheStick` ("a scene
-open in the Workbench"). Open: an effect inside an override hit is still
-under the hit's own (HitOverride) faders. Move to DONE.md when landed.
-
-## Follow spot in a cue doesn't move (fix/04-followspot, 2026-11-03) -- done
-
-"1.1.2 has a follow spot on tspots.. and it doesn't move." Cause: the stick
-only drove the Workbench's focused scene (`ProgrammerController::applyDesignJoystick`),
-so a follow spot in a running Show Tree cue never moved; not a regression
-(same on dab9f579a, before arms). Now `joystickScene()` falls back to the
-running cue's follow spot; across cues it carries on when tracked, keeps
-its subject with Persist, else glides it back over the cue's fade;
-`followSpotStatus()` drives a light in the effect editor, a ring and lines
-on the rig view and a **follow** flag in the Show Tree. Lengths in effect
-params (`unit: "cm"`) and the target editor follow Settings → Units.
-Tests: `EffectInstance_Test::followSpotInARunningCueMovesWithTheStick` (one
-head, two arms), `followSpotKeepsItsSubjectAcrossCues`, `LookEditor_Test::aLengthShowsAndTakesTheChosenUnit`,
-`theFollowSpotEditorSaysWhatItIsDoing`, `ShowTreeView_Test::followSpotFlagInTheTree`,
-`Monitor_Test::theFollowSpotIsDrawnOnThePlot`. Open: line-of-sight "lost"
-state in the indicators. Move to DONE.md when landed.
-
-## Area cover counts the deck too (Q213, feat/04-area-cover-both, 2026-11-03) -- built
-
-A spot is lit only if lit at head height AND on the deck/riser/step under
-it; plan hatches deck dark and heads dark differently with a legend; MOV-13
-names which is missing. docs/design/AREA_COVER.md. Aim points unchanged.
-
-## Area cover: ties go to coverage (fix/04-area-tie, 2026-11-04) -- built
-
-Exact least-squares ties (UST arms, mirrored tower washes) are settled by
-coverage at both heights: integer costs, tight pairs from the Hungarian
-potentials, coarse bitset grid, second assignment + bounded swap search.
-His Chorus 57.5% -> 74.9% (best of 384 ties). docs/design/AREA_COVER.md.
-Tests: `AimSolver_Test::areaTiesGoToTheBestCover`, Chorus floor back to 0.7.
-Zones are cached by their inputs (dim-when-blocked asks every tick):
-`HotPath_Test::anAreaAimThatDimsWorksOutItsZonesOnce`.
-Move to DONE.md when landed.
-
-## Faster packaging (tools/04-pkgfast, 2026-11-03) -- done
-
-`make dmg`: no tests (`QLC_NO_TESTS`, now also in ai/ and tools/artnetprobe), ccache for both slices, build
-dir kept on /Volumes/Ext/build; `make dmg ARCH=native` arm64-only; ender's
-ccache on /Volumes/Ext/ccache (`platforms/macos/ccache-env.sh`). Move to
-DONE.md when landed.
+The four follow-spot fixes of 2026-11-03 to 11-06 (in a cue it moves, the
+stick is the patched controller, a cue fires its effects every time, the
+feel) shipped in 0.4.x; their notes are in DONE.md. What they left open:
+- Confirm on his DS4 and the AT spots (on dink); repatch AT1-3z in its
+  16-bit mode (its 18-channel mode is 8-bit and steps up to 0.5 m).
+- Free-fly still beats against the effect runner's own 20 ms timer (JS
+  ticks on the main thread), as every effect does.
+- An effect inside an override hit is still under the hit's own
+  (HitOverride) faders.
+- A line-of-sight "lost" state in the follow indicators.
 
 ## Rig view smooth on a busy show (fix/rigperf, 2026-11-03) — done
 
@@ -786,15 +763,6 @@ one-row pick; low-priority pool); the picture is pixel-identical
   machine: `make perf-record PERF_ARGS=--points=gui`.
 - Measure on Windows (hybrid-core count via efficiency classes, D3D path)
   when the VM is back; Linux big.LITTLE detection is untested on hardware.
-
-## Rig view hover jitter (fix/04-rig-hover-jitter, 2026-11-03) — done
-
-"The rig view moves a very small distance back and forth when the mouse
-moves over it." Cause: pointer frames drawn full quality between a running
-show's light frames (`StructureStudioView::paintEvent`, `m_hoverFrame`);
-on the 2D plot the readout label's width moved the footer scroll bar.
-Tests: `RenderPerf_Test::hoveringARunningShowKeepsTheRigStill`,
-`Monitor_Test::hoveringThePlotKeepsItStill`. Move to DONE.md when landed.
 
 ## A light buried in the stage (FIX-15, place, 2026-11-03)
 
@@ -830,8 +798,6 @@ Monitor_Test::aBuriedLightIsRingedOnThePlot.
 - Not yet: scenery (walls, bowed sheets) and tower bodies; a Fix for a
   light that overhangs an edge (it only says "Move it clear").
 
----
-
 ## Steam Deck / gamepad remote — built, leftovers (deck, 2026-11-03)
 
 Built on feat/04-deck-remote: /focus page (WebAccessFocus), gamepad
@@ -845,36 +811,8 @@ docs/features/gamepad-remote.md.
   steps with expected results: controller test screenshot, Wi-Fi round
   trip, Run arm, Blind, Solo, Operate refusal, focus, sticks, back grips
   via Steam Input, Game Mode launch, Teaching, and the VID:PID).
-- [x] Blind / Solo from the remote: built (decided Q229, 2026-11-10).
-  Design only, as on the console: Blind = InputOutputMap::setOutputInhibited()
-  (what the console's Blind does in Design), Solo = ShowTreeController::
-  setPreviewSolo() on the previewed cue's layers. Run page BLIND / SOLO / ‹ ›;
-  pad LB + LS, LB + View, LB + D-pad left / right. Operate: refused
-  ("operate" ack). WebAccess_Test::blindFromTheRemoteIsDesignsMute,
-  ::soloFromTheRemotePlaysOneLayerOfThePreview; PageScript_Test.
-- [x] Teaching instructor flags (q20x): the remote's GO goes through
-  ShowControl::sendOut() like the console's, so the flags hold it the same
-  way (Blind from the remote included); the state reports `held`
-  {output, showControl, last} and both pages show TEACHING and what is
-  held; no remote word changes a flag.
-  WebAccess_Test::teachingFlagsHoldTheRemotesGoAsTheConsoles,
-  ::theRemoteCannotChangeWhatTeachingHolds.
 - [ ] Starting a focus from the remote: decided no, the venue choice is
   the console's (can change).
-- [x] A JS test harness for the page scripts: `webaccess/test/pagescript`
-  (PageScript_Test) runs /run, /focus and the gamepad reader as served,
-  in a QJSEngine on a stand-in browser (pagestubs.js: DOM from the markup,
-  recording WebSocket, stepped timers and frames, fake gamepads).
-
-## Layout sanity — done (0.4.1, lay)
-
-`ui/test/layoutsanity` opens every screen at its minimum, 1280x800 and
-1920x1080; its `knownIssues()` is empty. L1-L8 are fixed: the Workbench,
-Scene group looks, Show Settings, Create groups, Head types and the LED
-layout editor report their minimum height at the narrowest width
-(`minimumSizeHint` through `totalMinimumHeightForWidth`), so word-wrapped
-text and the wrapping timing row are no longer squeezed at the minimum.
-L1, L3 and L4 did not show on macOS (Qt 6.11) by the time of the fix.
 
 ## Aim round trip — leftovers (fix/04-ust-aim, 2026-11-03)
 
@@ -1029,12 +967,12 @@ rig views, a warned cyc outlined. Leftovers, not built:
   output, not a cue).
 - A live hint in the Workbench while building a layer (nothing live exists
   for zones either; the Show Tree mark follows the re-check a moment later).
-- ~~The Cue Sheet's notes column.~~ Done: the Notes column lists every Notes pane entry of the cue; so does the web Run page.
 - "Keep unmeant light off" per cyc: it would clamp output in the runtime
   (per-frame, per-fixture geometry or a baked mask on the GO path) -- not
   built; the cost is a new playback path and hot-path work.
 - "I Meant It" on a layer of a reusable cue's use is not synced to the
   reusable.
+
 ## One selection — built, leftovers (Q201, xsel, 2026-11-02)
 
 Built: Studio / plot / Fixture Manager picks set the programmer selection;
@@ -1057,6 +995,7 @@ Leftovers:
   canonical menu still missing it.
 - Offscreen tests emit the Studio's pick signal rather than a synthetic
   mouse click on a fixture.
+
 ## Context-menu cohesion: built, leftovers (ctx, 2026-11-02)
 
 [CONTEXT_MENUS.md](../design/CONTEXT_MENUS.md) holds the inventory and the
@@ -1084,11 +1023,6 @@ menu (fixtures via `rig`, structures and targets with Used By ▸), Structure
 Studio and the riser-face editor.
 
 Left:
-- [x] **Virtual Console**: its right-click menu is the menu bar's Edit menu,
-  so Delete is fourth and "Widget Properties" has no "…". Give it its own
-  menu (§3.4). Done 2026-12-04 (vc-context-menu):
-  `VirtualConsole::buildWidgetMenu()` / `buildEmptyCanvasMenu()` on
-  `ContextMenu`; the old Edit popup is gone.
 - [x] **Connections, power widget, show timeline**: title case,
   Delete last ("Delete universe entirely…" is followed by Add Universe),
   one word for remove ("Unassign", "Forget"). Done 2026-11-04 (wfaudit2):
@@ -1102,9 +1036,6 @@ Left:
   in Title Case, Save as Formation… on the Formation row too. Done
   2026-12-04 (vc-context-menu). Left: the Look Editor's pick menus (a
   left-click picks a value: no kind block), §3.4.
-- [x] **Functions tab**: QLC+'s own window, hidden by default (Q32); now on
-  the function builder (`FunctionManager::fillContextMenu`, Edit Function
-  in its own pane). Done 2026-12-04 (vc-context-menu).
 
 ## Course: Level 3's remaining lessons (0.5 item 9, crs3, 2026-11-01)
 
@@ -1127,6 +1058,7 @@ real controller (needs the rig and a pad; it is a demo in 3.8's teacher
 guide); a short lesson on Running order for a show whose songs change
 night to night (an extension in 3.8); the preshow as section 0 of the
 show (3.8 Part 3). No pictures yet for 3.5, 3.8, 3.9.
+
 ## Cues to sub-cues of the first selected, and back (feat/044-cues-to-subcues, 2026-11-12) -- built, leftovers
 
 Several cues ▸ Make Sub-cues of <the first> (⌘]), sub-cues ▸ Make Main
@@ -1176,12 +1108,6 @@ look of the scene drives is left alone and the line says so; the Workbench
 must be showing. Open:
 - Check the three presets on the real controllers (CC/note numbers, ring
   and lamp lines, relative mode names), and add the ones Branson owns.
-- ~~Direct bank buttons: a "Learn" for the bank button and for the
-  pushes/rings.~~ Done (enc2): Control Map ▸ Encoder bank ▸ Learn more…
-  (pushes, next / previous, bank 1 button with its lamps, rings = the
-  control turned, Forget). Decided: the ring base is learned from the
-  encoder turned (the same number); a controller with rings elsewhere
-  needs its preset.
 - ~~Show Tree layer fallback untested.~~ Done (enc2), and it was wrong:
   a cue layer's scene is baked (shared by signature, never saved), so a
   turn there was lost at the next bake and merged into no step. The layer
@@ -1401,10 +1327,6 @@ generated scene as `Scene::setPaletteFade`, `FadeFollow` for the cue's;
 - Classic scenes: an effect look's per-look fade in (Look Editor) now
   starts its depth fade too (it was ignored for effects); a per-look fade
   out alone plays as before.
-- ~~No command-line words for effect fades yet~~ built (feat/05-small-items):
-  `Steps effect Sinelon fade 2 | in 2 out 0.5 | cue | atonce`, the
-  `set_effect_fade` operation (AI plans carry it). `effect X fade …` alone
-  keeps the effect's own looks (decided: can change).
 
 ## Pad Run — MVP built, leftovers (0.4 item 2, pad, 2026-10-31)
 
@@ -1540,7 +1462,6 @@ then. Engine: `Universe::HitOverride` (between Override and Flashing),
 `GenericFader::startOverrideMix`/`releaseOverrideMix`, `Universe::writeMix`;
 `Collection::setHitOverride` raises its members, `Scene` mixes. Open, each
 "decided (can change)":
-- ~~Next: group intensity masters~~ -- built (gm, below).
 - Firing a hit stays a VC button's (or a step's) start, not a run command;
   ALL OFF (a run command) and Stop all let go of overrides.
 - The Blind view draws a live override hit over the cue in edit; a hit
@@ -1556,8 +1477,6 @@ then. Engine: `Universe::HitOverride` (between Override and Flashing),
 - A 16-bit channel is mixed byte by byte during a fade (exact at either
   end). An LTP channel nothing else plays keeps the hit's value after
   release (QLC+'s LTP rule).
-- ~~No command-line word yet~~ -- built: `override [on|off]` on the selected
-  hit (Operation Registry; one undo step; Design only).
 
 ## Group masters — built, leftovers (0.4 item 5, gm, 2026-10-31)
 
@@ -1589,11 +1508,6 @@ slider's Group master mode). Open, each "decided (can change)":
 - Not on the Control Map (presses only) or the pad (Run is GO/Back/Stop):
   a controller fader reaches a group master through a VC slider's
   External Input.
-- ~~A command-line word~~ (built: `master Front 50`), ~~a master on the
-  phone Run page~~ (built, behind remote GO and the PIN) and ~~masters in
-  the Blind view~~ (built: the picture is held back by them; the Grand
-  Master stays out, decided, can change). Not done: the "why is this on" answer (v2 provenance should say "held at 50 % by the
-  Front master").
 
 ## Breathe once — leftovers (brth, 2026-10-30)
 
@@ -1714,9 +1628,6 @@ Built (DONE.md 2026-10-29). Open, each "decided (can change)":
 
 ## Show Tree tidy — leftovers (2026-10-29, DONE.md)
 
-- ~~The command line's `release` takes groups only; a ▣ (function) layer
-  is released from its page or the right-click menus.~~ Done (lyr):
-  `release <function name>` toggles it.
 - Layers move (lyr, 2026-10-30): ⌘X / ⌘C / ⌘V and drag, ⌥ copies. Open,
   each "decided (can change)": cutting cues isn't built (drag them, or
   copy); a layer dropped on a row lands before it in its upper half, after
@@ -1730,9 +1641,6 @@ Built (DONE.md 2026-10-29). Open, each "decided (can change)":
 Built (DONE.md 2026-10-29). Open, each "decided (can change)" in the note:
 - Build's Workbench in Operate still plays what it loads live; make it
   blind too if "only the run is live" should cover Build.
-- ~~The Blind view draws levels, not effects' motion.~~ Done 2026-10-30:
-  its effects move (`engine/src/blindeffects.*`, the stage's EffectInstance
-  off the stage on the view's clock).
 - Reordering looks *within* one Show Tree layer (they play in kind order;
   a layer holds one effect per kind, so order changes nothing on stage
   today). Would need an order on Layer, saved, resolved and undone.
@@ -2303,79 +2211,13 @@ Five fixed; the rest, by the doc's numbers:
 
 ## Line targets — leftovers (2026-10-17)
 
-P1–P3 built on `feat/line-targets` (DONE.md); not merged yet. If wanted
+P1–P3 shipped (DONE.md). If wanted
 later (docs/design/LINE_TARGET_DESIGN.md P4): Spread on a control-surface fader; a
 "breathe" effect sweeping Spread on a speed master; dragging line handles in
 the Rig Overview; effects that chase along a line. Also: the target menu's
 "Lock Target" is undone by the next plot refresh (locks mirror the layer's).
 
-## Release 0.1.0 (in progress, 2026-10-16)
-
-On `release/0.1.0`. macOS universal (Apple silicon + Intel, 12+), Windows
-installer and Linux AppImage from CI. CHANGELOG.md's 0.1.0 section is
-written, known issues included.
-
-- **First 24-hour soak (kronk) — reviewed, fixes merged** (DONE.md
-  2026-10-16). **Second soak done** (2026-10-16 → 17, 4 hosts, DONE.md):
-  0 crashes or hangs on Linux x86_64, Linux arm64 (podman) and macOS in all
-  three phases; Windows 10 VM clean in the real phase, the scaled phase cut
-  after 15 min by a Windows Update reboot. Left: a short Windows re-soak
-  (scaled + rough), and diff kronk's `--heap-track` snapshots.
-- **Rig test pass** — `docs/dev/RIG_TEST_PLAN.md`, section K first (the 0.1.0
-  work), on the office rig with kronk.
-- Then: merge `release/0.1.0` to main, `make release`, `make attach` the Windows
-  installer and Linux AppImage from CI (docs/dev/RELEASE.md).
-
-## Platforms and soak findings — open (2026-10-16)
-
-- **Windows: engine ticks slow on heavy shows** — on the scaled soak show
-  (94 universes, 2560 pixel fixtures) the tick can't keep its rate on
-  Windows. `fix/win-tick-perf` (merged): the universe threads' per-tick
-  qDebug formatting held their fader locks (68 ms mean tick, 660% CPU on the
-  VM), and MinGW's std::recursive_mutex leaked a kernel Event per fader
-  (~5000 handles/s). GenericFader uses QRecursiveMutex on Windows now: STRESS
-  show on the VM at 8.1 ms / 0.2% over / 287% CPU, handles flat at ~1600
-  (Linux on ender: 2.3 ms / ~165%). What's left is ordinary engine work
-  (Scene::processValue, GenericFader::write). Still in CHANGELOG known issues
-  until a heavy show is soaked on Windows.
-- **The STRESS show is too heavy for the Windows 10 VM** — soak the VM
-  with a lighter show; heavy-show Windows numbers want real hardware.
-- **macOS: the on-screen app's memory grows** — about 50 MB/h in the
-  first soak's real-show phase (RSS 201 → 1116 MB, no crash, ticks fine);
-  neither the engine nor the App driven offscreen reproduces it. The
-  second soak runs with `--heap-track` (hourly `heap -s` / `vmmap
-  --summary`): diff two snapshots for what grew. **2026-11-06 (0.4.1):**
-  an hour of `stresstest/studiosoak/` -- DanceHysteria-0.6 with the
-  Lighting Studio in front, the Rig Overview open and looks cycling,
-  offscreen, `MallocStackLogging=1`, snapshots every 10 min -- does not
-  grow: footprint 286 MB at 1 min, 273-311 MB after, 302 MB at 60 min (it
-  moves with the looks playing; ~65 MB of it is the stack logging), `leaks`
-  0 at all six snapshots, the heap 187.0 MB at 12 min and 190.4 MB at
-  52 min (the faders' FadeChannel hashes for the looks then running,
-  harfbuzz font tables, the Rig Overview's throw cache: all bounded). So what grows is
-  what offscreen does not draw: the Cocoa backing store / CoreAnimation
-  path. Left: kronk's `--heap-track` snapshots (not on ender) or a
-  `vmmap --summary` diff of the real app on kronk's screen.
-- **WLED config check: log noise** — reported from the soak logs (where
-  it logs from is not yet pinned down); find what logs it and how often,
-  and quiet it.
-- **Windows CI test step: fails the job (2026-10-26)** — the earlier
-  "all 142 test binaries pass" (`fix/win-tests-and-nits`, run 38938082831)
-  went stale: by 2026-10-24, 16 of 190 programs failed there unnoticed
-  because the step was informational (TEST_MATRIX W1–W3: braced lists of
-  `&Doc::signal`, unexported `Fixture`/`FixtureGroup`/UI classes, plugin
-  signals by member pointer). Fixed (`fix/windows-rc4`); the step now fails
-  the job, a program that can't run on the runner goes in its `SKIP` list
-  with a reason, and `dllsignals_test` catches the pattern on every platform.
-- **Windows leftovers** — not code-signed (SmartScreen warns); ~95 MB
-  installer, mostly ffmpeg codec DLLs from Qt Multimedia (trim if it
-  matters); `QLCIOPlugin`'s moc lives in each plugin DLL as well as the
-  engine, so outside a plugin its signals are connected by name
-  (`dllsignals_test` enforces it); no `-Werror` on MinGW, by design. Still to confirm on the VM:
-  the main window's outer edges resizing, audio, DMX USB/D2XX, the file
-  associations, and opening a .qlcc whose definitions the VM lacks.
-
-## Show Tree (feat/show-tree, P1 built 2026-10-16 overnight, P2–P4 2026-10-17, R1–R3 2026-10-18 — not merged)
+## Show Tree: open notes from its first build (feat/show-tree, 2026-10-16 to 10-18; shipped)
 
 [SHOW_TREE_DESIGN.md](../design/SHOW_TREE_DESIGN.md) (D1–D27 approved; §10 has the
 implementation notes and the questions below). Built: the hand-over fix,
@@ -2729,6 +2571,15 @@ before building):
 
 ## Ideas — not started
 
+From the 2026-08 ideas list (DONE.md), still not built:
+- **Shareable effect looks**: portable bundles of effect groupings (a
+  rolling sweep, a colour pattern) that users can share.
+- **More movement shapes / draw-your-own**: draw a custom movement path on
+  an XY canvas.
+- **Dimmer curve per fixture or channel**: square, cubic and other
+  responses in place of linear, per fixture or group, applied when DMX is
+  written.
+
 ### no-light zones -- warn when a look lights the audience
 
 Branson, 2026-09-17: "if we create a scene with lights that point an area that
@@ -2818,8 +2669,6 @@ whether the existing `webaccess/` module is a better host than a new binary
 before starting. Useful to Branson directly too, not just to tooling: scripted
 rig edits, bulk repatching, cross-show consistency checks.
 
----
-
 ## 🔌 Connections tab — remaining
 
 *(Shipped work moved to [DONE.md](DONE.md), 2026-08-28.)*
@@ -2877,8 +2726,6 @@ rig edits, bulk repatching, cross-show consistency checks.
 - **Probing is Art-Net only.** `QLCIOPlugin::probeTarget()` defaults to a
   no-op; nothing else implements it. Fine today, since Art-Net is the only
   plugin with addressable targets at all.
-
----
 
 ## Deferred / next candidates *(open slices carved out of shipped features)*
 
@@ -3041,7 +2888,6 @@ rig edits, bulk repatching, cross-show consistency checks.
   well-formedness end to end. `docs/dev/RIG_TEST_PLAN.md` as a whole remains
   unexercised.
 
-
 - **Output ENDPOINT reachability check (MOSTLY BUILT 2026-10-15, see "Output
   trouble reporting" in DONE.md)** — node liveness is now watched continuously
   from the ArtPoll the plugin already ran every 3 s, rather than the
@@ -3117,7 +2963,6 @@ rig edits, bulk repatching, cross-show consistency checks.
   Open: whether the result surfaces as a per-universe column in the I/O map,
   the existing readiness indicator (`daeeb97d7`), or a footer chip. Probably
   the first — it is a per-patch-row fact.
-
 
 - **Verify node IP setting (ArtIpProg) on a real node (2026-10-16)** — built on
   `fix/artnet-unconfigured-nodes` (see DONE.md 2026-10-16), tested only against
