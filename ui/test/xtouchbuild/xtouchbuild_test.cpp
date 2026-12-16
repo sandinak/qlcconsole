@@ -539,7 +539,7 @@ void XTouchBuild_Test::openInWorkbenchAnswersWithTheCueAlreadyDocked()
     QVERIFY(bench != nullptr);
     QLabel *band = bench->findChild<QLabel *>(QStringLiteral("workbenchDockBand"));
     QVERIFY2(band != nullptr && band->isVisible(), "no band naming the docked Workbench");
-    QVERIFY2(band->text().startsWith(QLatin1String("Workbench · ")) && band->text().contains(QLatin1String("SHOUT")),
+    QVERIFY2(band->text().startsWith(QStringLiteral("Workbench · ")) && band->text().contains(QLatin1String("SHOUT")),
              qPrintable(band->text()));
     tree->m_hint->clear();
     settle(950);                     // any earlier light gone
