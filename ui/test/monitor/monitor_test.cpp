@@ -2225,6 +2225,7 @@ void Monitor_Test::stageMarksAreDrawnOnThePlotAndTheOverview()
 void Monitor_Test::theRigOverviewDrawsTheUpstageLine()
 {
     Doc *doc = new Doc(this);
+    auto freeDoc = qScopeGuard([doc]() { delete doc; });
     MonitorProperties *props = doc->monitorProperties();
     props->setGridUnits(MonitorProperties::Meters);
     props->setGridSize(QVector3D(10, 6, 8));
