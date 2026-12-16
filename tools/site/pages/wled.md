@@ -16,11 +16,39 @@ drives it, and run WLED's own effects as part of a look.
 
 You pick the connection when you add the fixture. A show can mix all three.
 
-| Connection | What goes to the device | Best for |
-|---|---|---|
-| **Network (WLED, JSON over Wi-Fi)** | WLED's own JSON state, sent only when the look changes | Lanterns and props that run WLED's effects. Wi-Fi traffic stays small, Hold can freeze an effect, and a backup lantern can follow the primary |
-| **Art-Net** | A DMX stream, in WLED's Effect, Single RGB or Single DRGB mode, or as its pixels (Multi RGB or RGBW) | A WLED beside other Art-Net gear, or every LED as a head of its own |
-| **sACN (E1.31)** | The same DMX modes as Art-Net, sent unicast to the device | The same jobs on an sACN network |
+<div class="qc-conn" markdown="1">
+<section markdown="1">
+#### WLED's JSON API
+
+**Network (WLED, JSON over Wi-Fi)**
+
+**Sends:** WLED's own JSON state, only when the look changes.
+
+**Best for:** lanterns and props that run WLED's effects. Wi-Fi traffic
+stays small, Hold can freeze an effect, and backup lanterns follow the
+primary.
+</section>
+<section markdown="1">
+#### Art-Net
+
+**Network (ArtNet/sACN)**, sent as Art-Net
+
+**Sends:** a DMX stream, in WLED's Effect, Single RGB or Single DRGB mode,
+or as its pixels (Multi RGB or RGBW).
+
+**Best for:** a WLED beside other Art-Net gear, or every LED as a head of
+its own.
+</section>
+<section markdown="1">
+#### sACN (E1.31)
+
+**Network (ArtNet/sACN)**, sent as sACN
+
+**Sends:** the same DMX modes as Art-Net, unicast to the device.
+
+**Best for:** the same jobs on an sACN network.
+</section>
+</div>
 
 **Coming in 0.7: DDP**, WLED's own pixel protocol. A WLED's LEDs go out
 as one run, with no universes to plan.

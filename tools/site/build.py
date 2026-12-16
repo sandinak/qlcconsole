@@ -66,7 +66,12 @@ G_ANCHORS, G_FILES = guide.anchor_map(G_PAGES)
 G_DOCS = set(G_FILES) | {"docs/features/README.md"}
 
 STYLE = """<style>
-table:not(.qc-roles){border-collapse:collapse;width:100%;margin:1em 0;font-size:.95em}
+.qc-conn{max-width:var(--wp--style--global--content-size,760px)!important;margin-left:auto!important;margin-right:auto!important;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:1em;margin-top:1.2em;margin-bottom:1.2em}
+.qc-conn section{border:1px solid #dcdcd8;border-top:4px solid #ff9f2e;border-radius:8px;padding:1em 1.1em;background:#fff}
+.qc-conn h4{font-size:1.1em;margin:0 0 .3em}
+.qc-conn p{margin:.45em 0;font-size:.95em;line-height:1.5}
+.qc-conn p:nth-of-type(1){color:#4f545c;font-size:.88em}
+table:not(.qc-roles){border-collapse:collapse;width:100%;max-width:var(--wp--style--global--content-size,760px)!important;margin:1em auto!important;font-size:.95em}
 table:not(.qc-roles) th,table:not(.qc-roles) td{border:1px solid #dcdcd8;padding:.55em .7em;text-align:left;vertical-align:top}
 table:not(.qc-roles) thead th{background:#f4f4f2}
 .qc-roles-wrap{overflow-x:auto;margin:1.2em 0;background:#fff;color:#16181c}
