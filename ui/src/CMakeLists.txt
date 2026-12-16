@@ -189,6 +189,8 @@ add_library(${module_name}
     positiontool.cpp positiontool.h positiontool.ui
     preferencesdialog.cpp preferencesdialog.h
     rdmmanager.cpp rdmmanager.h rdmmanager.ui
+    rdmsession.cpp rdmsession.h
+    rdmdevicesdialog.cpp rdmdevicesdialog.h
     remapwidget.cpp remapwidget.h
     rgbitem.cpp rgbitem.h
     rgbmatrixeditor.cpp rgbmatrixeditor.h rgbmatrixeditor.ui

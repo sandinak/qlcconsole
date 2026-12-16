@@ -57,6 +57,7 @@
 #include <QPainter>
 
 #include "connectionstree.h"
+#include "rdmdevicesdialog.h"
 #include "qlcinputprofile.h"
 #include "controlsurfacespanel.h"
 #include "surfaceautopatch.h"
@@ -3359,6 +3360,10 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
            offering something that cannot stick. */
         QAction *addPort = manual
             ? menu.addAction(tr("Add a Port…")) : NULL;
+        QAction *rdm = rdmPlugin(devPlugin) != NULL && manual == false
+            ? menu.addAction(tr("Find RDM Devices…")) : NULL;
+        if (rdm != NULL)
+            rdm->setObjectName(QStringLiteral("connFindRdm"));
         QAction *forget = NULL;
         if (manual)
         {
@@ -3379,6 +3384,8 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
         }
         else if (addPort != NULL && pick1 == addPort)
             addManualPort(addr);
+        else if (rdm != NULL && pick1 == rdm)
+            openRdmDevices(devPlugin, lineItem->data(COL_NAME, ROLE_LINE).toUInt(), addr, -1);
         else if (forget != NULL && pick1 == forget)
             forgetTarget(addr);
         return;
@@ -3402,6 +3409,11 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
                               && pluginSupportsTargetsIn(m_doc, plugin))
                 ? menu.addAction(UniversePatcher::retargetText(plugin)) : NULL;
             QAction *unp = menu.addAction(tr("Unpatch from This Interface"));
+            QLCIOPlugin *portPlugin = rdmPlugin(plugin);
+            QAction *rdm = portPlugin != NULL && addr.isEmpty() == false
+                ? menu.addAction(tr("Find RDM Devices…")) : NULL;
+            if (rdm != NULL)
+                rdm->setObjectName(QStringLiteral("connFindRdm"));
             menu.addSeparator();
             QAction *del = menu.addAction(tr("Delete Universe…"));
         del->setObjectName(QStringLiteral("connDeleteUniverse"));
@@ -3409,6 +3421,11 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
             QAction *c = menu.exec(m_tree->viewport()->mapToGlobal(pos));
             if (handleUniversalMenuAction(c, item, collapseAll, expandAll, addUniv, delUniv))
                 return;
+            if (rdm != NULL && c == rdm)
+            {
+                openRdmDevices(portPlugin, line, addr, qint64(portAddr));
+                return;
+            }
             if (retgt != NULL && c == retgt)
                 retargetPatch(uni, plugin, line);
             else if (c == ren)
@@ -3427,6 +3444,11 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
         const bool manual = (iom != NULL && iom->isManualTarget(addr));
 
         QAction *p = menu.addAction(tr("Patch a Universe to This Port…"));
+        QLCIOPlugin *portPlugin = manual ? NULL : rdmPlugin(plugin);
+        QAction *rdm = portPlugin != NULL && addr.isEmpty() == false
+            ? menu.addAction(tr("Find RDM Devices…")) : NULL;
+        if (rdm != NULL)
+            rdm->setObjectName(QStringLiteral("connFindRdm"));
         QAction *rmPort = NULL;
         if (manual)
         {
@@ -3439,6 +3461,8 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
             return;
         if (pick2 == p)
             patchUniverseToPort(plugin, line, addr, portAddr);
+        else if (rdm != NULL && pick2 == rdm)
+            openRdmDevices(portPlugin, line, addr, qint64(portAddr));
         else if (rmPort != NULL && pick2 == rmPort)
         {
             iom->removeManualPort(addr, portAddr);
@@ -3744,6 +3768,12 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
         QAction *rmDup = duplicate >= 0 ? menu.addAction(tr("Remove the Duplicate Output")) : NULL;
         QAction *rmBc = broadcast >= 0 && broadcast != duplicate
                         ? menu.addAction(tr("Remove the Broadcast Output")) : NULL;
+        /* RDM through where this universe goes: the way to a wired line
+           (a USB Pro), and to a node by its patch */
+        QLCIOPlugin *uniPlugin = output ? rdmPlugin(plugin) : NULL;
+        QAction *rdm = uniPlugin != NULL ? menu.addAction(tr("Find RDM Devices…")) : NULL;
+        if (rdm != NULL)
+            rdm->setObjectName(QStringLiteral("connFindRdm"));
 
         FeedbackMenu fb = addFeedbackActions(menu, uni);
         menu.addSeparator();
@@ -3760,6 +3790,11 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
         if (another != NULL && chosen == another)
         {
             addAnotherOutput(uni);
+            return;
+        }
+        if (rdm != NULL && chosen == rdm)
+        {
+            openRdmUniverse(uniPlugin, line, uni);
             return;
         }
         if (rmDup != NULL && chosen == rmDup)
@@ -3793,6 +3828,73 @@ void ConnectionsTree::slotContextMenu(const QPoint &pos)
     appendUniversalMenuActions(menu, item, collapseAll, expandAll, addUniv, delUniv);
     QAction *chosen = menu.exec(m_tree->viewport()->mapToGlobal(pos));
     handleUniversalMenuAction(chosen, item, collapseAll, expandAll, addUniv, delUniv);
+}
+
+QLCIOPlugin *ConnectionsTree::rdmPlugin(const QString &name) const
+{
+    if (m_doc->ioPluginCache() == NULL)
+        return NULL;
+    return rdmPlugin(m_doc->ioPluginCache()->plugin(name));
+}
+
+QLCIOPlugin *ConnectionsTree::rdmPlugin(QLCIOPlugin *p)
+{
+    return (p != NULL && (p->capabilities() & QLCIOPlugin::RDM)) ? p : NULL;
+}
+
+void ConnectionsTree::openRdmDevices(QLCIOPlugin *p, quint32 line, const QString &address,
+                                     qint64 selectPort)
+{
+    if (p == NULL)
+        return;
+    RdmDevicesDialog *dlg = new RdmDevicesDialog(m_doc, this);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+
+    /* Every port of the node, as the node reports them, so one window shows
+       the whole node (DMX-Workshop's per-output view) */
+    int select = -1;
+    QSet<quint32> added;
+    for (const QLCIOPlugin::Device &dev : p->discoveredDevices())
+    {
+        if (dev.address != address)
+            continue;
+        for (int i = 0; i < dev.portLabels.count() && i < dev.portUniverses.count(); i++)
+        {
+            const quint32 pa = dev.portUniverses.at(i);
+            if (added.contains(pa))
+                continue;   // ports sharing a Port-Address are one on the wire
+            added.insert(pa);
+            const int idx = dlg->addNodePort(p, dev.line == QLCIOPlugin::invalidLine() ? line : dev.line,
+                                             address, dev.name, dev.portNumbers.value(i, i + 1), pa);
+            if (selectPort >= 0 && pa == quint32(selectPort))
+                select = idx;
+        }
+        break;
+    }
+    /* A port the node has not described (yet): that one alone */
+    if (selectPort >= 0 && added.contains(quint32(selectPort)) == false)
+        select = dlg->addNodePort(p, line, address, QString(), 1, quint32(selectPort));
+    if (dlg->portCount() == 0)
+    {
+        delete dlg;
+        return;
+    }
+    if (select >= 0)
+        dlg->selectPort(select);
+    dlg->show();
+}
+
+void ConnectionsTree::openRdmUniverse(QLCIOPlugin *p, quint32 line, quint32 universe)
+{
+    if (p == NULL)
+        return;
+    RdmDevicesDialog *dlg = new RdmDevicesDialog(m_doc, this);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    Universe *u = m_doc->inputOutputMap() != NULL ? m_doc->inputOutputMap()->universe(universe) : NULL;
+    const QString name = u != NULL && u->name().isEmpty() == false
+            ? tr("U%1 %2").arg(universe + 1).arg(u->name()) : tr("U%1").arg(universe + 1);
+    dlg->addUniversePort(p, line, universe, tr("%1 (by its patch)").arg(name));
+    dlg->show();
 }
 
 bool ConnectionsTree::isUniverseRow(const QTreeWidgetItem *item)
