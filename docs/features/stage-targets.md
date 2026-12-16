@@ -98,9 +98,10 @@ there, and save.
 Each save to a target also keeps a **focus observation** with the show:
 the head, the target, the pan and tilt it was sent (its offsets in) and
 where the target was -- the latest for each head and target. A target on
-a light says so (*from a light*); one placed by hand is *by hand*. They are
-what a later fit of a head's offsets from several points, and a camera
-that sees where a beam lands, will use. Keeping one never marks the show
+a light says so (*a light*); one placed by hand is *by hand*. Focus a head
+to two or more points and the [focus report](focus-calls.md#measured-points-in-the-focus-report)
+fits its offsets from them and says whether the points agree; a camera
+that sees where a beam lands will add the same record later. Keeping one never marks the show
 modified: it is saved with the show the next time you save it. A save during a
 practice keeps none: its offsets are the practice's, not the rig's.
 

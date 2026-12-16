@@ -49,6 +49,9 @@ private slots:
     void aTargetOnALightStandsOnItsTop();
     void focusingToALightKeepsAnObservation();
     void observationsAreKeptWithTheShow();
+    void aFitFindsTheOffsetsThePointsAgreeOn();
+    void pointsThatDisagreeSayTheLightMoved();
+    void theFocusReportListsTheMeasuredPoints();
 
 private:
     Doc *m_doc = nullptr;

@@ -31,6 +31,7 @@
 #include "floorfollow.h"
 #include "focusobservation.h"
 #include "focussession.h"
+#include "focusreport.h"
 #include "programmercontroller.h"
 #include "aimsolver.h"
 #include "qlcphysical.h"
@@ -201,7 +202,7 @@ QSet<quint32> cellFixtures(const EffectInstance &inst)
 
 /* A 540/270 spot (pan, tilt, dimmer) hung on a pipe 5 m up, @p x metres
    across. */
-Fixture *hungSpot(Doc *doc, Truss *pipe, float along)
+Fixture *hungSpot(Doc *doc, Truss *pipe, float along, quint32 address = 400)
 {
     QLCFixtureDef *def = new QLCFixtureDef();
     def->setManufacturer("Test");
@@ -233,7 +234,7 @@ Fixture *hungSpot(Doc *doc, Truss *pipe, float along)
     f->setName("Spot");
     f->setFixtureDefinition(def, mode);
     f->setUniverse(0);
-    f->setAddress(400);
+    f->setAddress(address);
     if (!doc->addFixture(f))
         return nullptr;
     FixtureRigProps rp;
@@ -264,6 +265,34 @@ QLCFixtureDef *tallUplightDef(Doc *doc)
     ph.setDepth(150);
     def->modes().first()->setPhysical(ph);
     return def;
+}
+
+/* What focusing @p fid to @p point with the offsets it has now keeps: the
+   pan and tilt it is sent, and the point. */
+FocusObservation observe(Doc *doc, quint32 fid, const QVector3D &point, quint32 targetId)
+{
+    AimSolver::Frame frame;
+    AimSolver::frameFor(doc, fid, frame);
+    const AimSolver::Solution sol = AimSolver::solve(frame, point);
+    const FixtureRigProps rp = doc->monitorProperties()->fixtureRigProps(fid);
+    FocusObservation o;
+    o.fixtureId = fid;
+    o.targetId = targetId;
+    o.point = point;
+    o.panDeg = sol.panDeg;
+    o.tiltDeg = sol.tiltDeg;
+    o.panOffsetDeg = rp.panOffsetDeg;
+    o.tiltOffsetDeg = rp.tiltOffsetDeg;
+    o.when = QDateTime::currentDateTimeUtc();
+    return o;
+}
+
+void setOffsets(Doc *doc, quint32 fid, float pan, float tilt)
+{
+    FixtureRigProps rp = doc->monitorProperties()->fixtureRigProps(fid);
+    rp.panOffsetDeg = pan;
+    rp.tiltOffsetDeg = tilt;
+    doc->monitorProperties()->setFixtureRigProps(fid, rp);
 }
 }
 
@@ -819,6 +848,128 @@ void FloorFollow_Test::observationsAreKeptWithTheShow()
         QVERIFY(m_doc->monitorProperties()->saveXML(&w, m_doc));
     }
     QVERIFY(!empty.data().contains("FocusObservation"));
+}
+
+void FloorFollow_Test::aFitFindsTheOffsetsThePointsAgreeOn()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    Truss *pipe = pipeAt(m_doc, 5.0f);
+    Fixture *spot = hungSpot(m_doc, pipe, 2.0f);
+    // A floor mover too: standing on the deck, facing stage left, pan mirrored.
+    Fixture *floor = hungSpot(m_doc, pipe, 4.0f, 410);
+    FixtureRigProps frp;
+    frp.panZeroDir = 90.0f;
+    frp.panInvert = true;
+    frp.mountingType = Truss::FloorMounted;
+    mp->setFixtureRigProps(floor->id(), frp);
+    mp->setFixturePosition(floor->id(), 0, 0, QVector3D(-2000, 4000, 0));
+    AimSolver::Frame ff;
+    QVERIFY(AimSolver::frameFor(m_doc, floor->id(), ff));
+    QVERIFY(ff.floorMounted);
+
+    const QList<QVector3D> points = { QVector3D(0.0f, 3.0f, 0.2f), QVector3D(-2.5f, 1.0f, 0.0f),
+                                      QVector3D(1.5f, 6.0f, 0.5f) };
+    // Focused with offsets the light really has; then the offsets are zeroed.
+    setOffsets(m_doc, spot->id(), 2.0f, -1.5f);
+    setOffsets(m_doc, floor->id(), -3.0f, 1.25f);
+    for (int i = 0; i < points.size(); ++i)
+    {
+        mp->addFocusObservation(observe(m_doc, spot->id(), points.at(i), quint32(i)));
+        mp->addFocusObservation(observe(m_doc, floor->id(), points.at(i), quint32(i)));
+    }
+    setOffsets(m_doc, spot->id(), 0.0f, 0.0f);
+    setOffsets(m_doc, floor->id(), 0.0f, 0.0f);
+
+    const FocusFit fit = FocusFit::fit(m_doc, spot->id());
+    QCOMPARE(fit.points, 3);
+    QVERIFY(fit.isFit());
+    QVERIFY2(qAbs(fit.panOffsetDeg - 2.0f) < 0.01f && qAbs(fit.tiltOffsetDeg + 1.5f) < 0.01f,
+             qPrintable(QString("%1 %2").arg(fit.panOffsetDeg).arg(fit.tiltOffsetDeg)));
+    QCOMPARE(fit.nowPanOffsetDeg, 0.0f);
+    QVERIFY(qAbs(fit.changeDeg() - 2.0f) < 0.01f);
+    QCOMPARE(fit.missM.size(), 3);
+    QVERIFY2(fit.worstMissM < 0.005f, qPrintable(QString::number(fit.worstMissM)));
+    QVERIFY(fit.agrees());
+
+    const FocusFit floorFit = FocusFit::fit(m_doc, floor->id());
+    QCOMPARE(floorFit.points, 3);
+    QVERIFY2(qAbs(floorFit.panOffsetDeg + 3.0f) < 0.01f && qAbs(floorFit.tiltOffsetDeg - 1.25f) < 0.01f,
+             qPrintable(QString("%1 %2").arg(floorFit.panOffsetDeg).arg(floorFit.tiltOffsetDeg)));
+    QVERIFY(floorFit.agrees());
+
+    // Nothing on the rig changed: the fit only reads.
+    QCOMPARE(mp->fixtureRigProps(spot->id()).panOffsetDeg, 0.0f);
+
+    // One point is no fit; a light with none, or not there, has nothing.
+    mp->clearFocusObservations(spot->id());
+    mp->addFocusObservation(observe(m_doc, spot->id(), points.first(), 0));
+    const FocusFit one = FocusFit::fit(m_doc, spot->id());
+    QCOMPARE(one.points, 1);
+    QVERIFY(!one.isFit());
+    QVERIFY(!one.agrees());
+    QCOMPARE(FocusFit::fit(m_doc, 12345).points, 0);
+}
+
+void FloorFollow_Test::pointsThatDisagreeSayTheLightMoved()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    Truss *pipe = pipeAt(m_doc, 5.0f);
+    Fixture *spot = hungSpot(m_doc, pipe, 2.0f);
+    setOffsets(m_doc, spot->id(), 1.0f, 0.5f);
+    const QList<QVector3D> points = { QVector3D(-2.0f, 2.0f, 0.0f), QVector3D(2.0f, 2.0f, 0.0f),
+                                      QVector3D(0.0f, 6.0f, 0.0f) };
+    for (int i = 0; i < points.size(); ++i)
+        mp->addFocusObservation(observe(m_doc, spot->id(), points.at(i), quint32(i)));
+    QVERIFY(FocusFit::fit(m_doc, spot->id()).agrees());
+
+    // The light slid 60 cm along its pipe since: no pair of offsets lands it
+    // on all three, and the fit says so.
+    FixtureRigProps rp = mp->fixtureRigProps(spot->id());
+    rp.trussOffset += 0.6f;
+    mp->setFixtureRigProps(spot->id(), rp);
+    const FocusFit moved = FocusFit::fit(m_doc, spot->id());
+    QCOMPARE(moved.points, 3);
+    QVERIFY2(moved.worstMissM > FocusFit::kAgreeM, qPrintable(QString::number(moved.worstMissM)));
+    QVERIFY(!moved.agrees());
+    QVERIFY(moved.meanMissM <= moved.worstMissM);
+}
+
+void FloorFollow_Test::theFocusReportListsTheMeasuredPoints()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    QVERIFY(FocusReport::observationsHtml(m_doc).isEmpty());
+
+    Truss *pipe = pipeAt(m_doc, 5.0f);
+    Fixture *spot = hungSpot(m_doc, pipe, 2.0f);
+    spot->setName("Spot 7");
+    StageTarget *a = mp->addStageTarget();
+    a->setName("Step 3 uplight");
+    a->setPosition(QVector3D(-1.0f, 2.0f, 0.3f));
+    StageTarget *b = mp->addStageTarget();
+    b->setName("DSC");
+    b->setPosition(QVector3D(0.0f, 5.0f, 0.0f));
+    setOffsets(m_doc, spot->id(), 1.0f, -0.5f);
+    FocusObservation oa = observe(m_doc, spot->id(), a->position(), a->id());
+    oa.source = FocusObservation::Fixture;
+    mp->addFocusObservation(oa);
+
+    QString page = FocusReport::observationsHtml(m_doc);
+    QVERIFY(page.contains(FocusReport::tr("Measured points")));
+    QVERIFY(page.contains("Spot 7"));
+    QVERIFY(page.contains("Step 3 uplight"));
+    QVERIFY(page.contains(FocusReport::tr("one point: focus it to another to fit its offsets")));
+
+    mp->addFocusObservation(observe(m_doc, spot->id(), b->position(), b->id()));
+    setOffsets(m_doc, spot->id(), 0.0f, 0.0f);
+    const FocusFit fit = FocusFit::fit(m_doc, spot->id());
+    const QString words = FocusReport::fitText(fit);
+    QVERIFY2(words.startsWith(FocusReport::tr("fit from %1 points").arg(2)), qPrintable(words));
+    QVERIFY2(words.contains(QString::fromUtf8("+1.0° pan, −0.5° tilt (now +0.0°, +0.0°)")), qPrintable(words));
+    QVERIFY(words.endsWith(FocusReport::tr("the points agree")));
+    page = FocusReport::observationsHtml(m_doc);
+    QVERIFY(page.contains(words.toHtmlEscaped()));
+    QVERIFY(page.contains("DSC"));
+    QVERIFY(!page.contains("class=\"flag\""));
 }
 
 QTEST_MAIN(FloorFollow_Test)

@@ -17,9 +17,11 @@ under `~/.claude/.../memory/`.
   Floor Radius / Floor Fade, engine/test/floorfollow). Needs `--strict` on
   the pool and a bench pass on the step bars.
 - ~~Phase 2: a target bound to a fixture (an uplight as a focus point), the
-  focus observation record (in the show)~~ built on the same branch. Left:
-  a fit of a head's offsets from two or more observations; list them in the
-  focus report.
+  focus observation record (in the show)~~ built on the same branch. The
+  ~~fit of a head's offsets from two or more observations (FocusFit), listed
+  in the focus report's Measured points~~ built 2026-12-16. Left: a way to
+  take the fit onto the head (a focus-session control or a report button),
+  and fitting the head's place when the points disagree.
 - Phase 3: TargetFeed into FollowSpotMover (a tracker's positions, the
   stick a trim), driven by a test; a simple-camera reader later.
 - EffectFit's "Runs on N of M" does not count floor lights (it cannot know
