@@ -1,45 +1,75 @@
-> **Note:** this repo, [qlcconsole](https://github.com/sandinak/qlcconsole), is a
-> personal fork of [QLC+](https://github.com/mcallegari/qlcplus). Fork-specific
-> issues and PRs belong here. Most of the guidelines below are inherited
-> verbatim from upstream QLC+, since the underlying C++/Qt engineering
-> practices still apply — but "the maintainer" below means qlcconsole's, not
-> upstream's, and cross-platform testing only meaningfully means macOS today
-> (see [RELEASE.md](docs/dev/RELEASE.md)). If your change is really about QLC+ itself
-> rather than this fork's programmer-mode workflow, it likely belongs
-> [upstream](https://github.com/mcallegari/qlcplus/blob/master/CONTRIBUTING.md)
-> instead.
->
-> qlcconsole is a theatre-style console for small crews, on the QLC+ 4
-> engine. Before proposing a feature, read
-> [the strategy](docs/project/STRATEGY.md): a feature attaches to an
-> existing model, ships with help and tests, and some asks (Ableton Link,
-> NDI, an audio engine, QLC+ 5 parity) are a recorded no.
+# Contributing to qlcconsole
 
-If you are a developer and you want to help to improve QLC+, then thanks for that!
+[qlcconsole](https://github.com/sandinak/qlcconsole) is a theatre-style
+console for small crews and schools, built on the QLC+ 4 engine. It is a
+personal fork of [QLC+](https://github.com/mcallegari/qlcplus), and many of
+the guidelines below began as QLC+'s own: the C++/Qt practice they describe
+is what keeps both projects working. Issues and pull requests for qlcconsole
+belong here. If your change is really about QLC+ itself rather than what
+qlcconsole adds, it belongs
+[upstream](https://github.com/mcallegari/qlcplus/blob/master/CONTRIBUTING.md),
+and everyone gets it from there.
 
-This page is meant to provide some guidelines about how to approach the QLC+ project, and to provide what is required to contribute to the code without messing things up or wasting the maintainers limited time.
+If you want to help improve qlcconsole, thank you!
 
-The fundamental things you need to keep in mind are: 
-- QLC+ is a complex C++/Qt software
-- QLC+ is cross platform
-- QLC+ has a quite large user base, with a wide variety of usage cases
+This page says how to approach the project and what a change needs, so that
+it lands cleanly and doesn't use up the one maintainer's limited time.
 
-Given the above, the guidelines you are invited to follow are:
-- every change must be submitted via GitHub, so if you're not confident with GIT, please read some documentation about how to submit a clean pull request. There's plenty of literature online
-- the fact QLC+ is open source, doesn't necessarily mean anyone can change the code
-- if you are an amateur developer or even if you are an expert developer, but on languages other than C++, then before proposing a change you should spend some time studying the existing code, especially the part you intend to change. There are hundreds of thousands of lines of code where you can learn from
-- if you found something that you don't like, it doesn't necessarily mean it has to be changed, cause other users might not be happy about changing it
-- if you changed something and it works for you, it doesn't mean it will work on every platform supported by QLC+. This is especially true for platform-related topics, like audio/video code, timers, plugins, UI customizations. Therefore you are invited to test your changes on more than one platform, where Windows is the most used
-- if you change something in a very specific area, it doesn't mean it will not have reflections (and maybe cause regressions) on other areas. It's hard to have the whole picture of how QLC+ works, but if you have doubts, just ask in the [forum development section](https://www.qlcplus.org/forum/viewforum.php?f=12)
-- if you want to add new options, then ask yourself if it is really needed, cause newbie users might be confused about so many options and might not be encouraged to adopt QLC+
-- new options should also be documented in the [online documentation](https://docs.qlcplus.org/v4) via GitHub pull request in the [doc repository](https://github.com/mcallegari/qlcplus-docs). If you don't do it, then remember someone else will have to, thus spending their time instead of yours
-- QLC+ uses Qt test unit classes, so before submitting a change, you should run `make check` and double check your changes didn't introduce regressions. If one or more tests don't pass, please fix your code before creating a pull request
-- please follow the coding style adopted all over the QLC+ code. Especially parenthesis and spaces
-- changes to the engine classes or the VCWidget class **must be carefully discussed first**!
-- please try to take responsibilities for the changes you make. Do not just throw lines of code in without careful tests and hope someone else will test it better than you or take responsibility for your code
+Keep these in mind:
+- qlcconsole is a large C++/Qt 6 application.
+- It runs on macOS, Windows and Linux. macOS is where it is tested most
+  today (see [RELEASE.md](docs/dev/RELEASE.md)); Windows is what most
+  schools have.
+- It runs real shows and real classrooms, and the people using it range
+  from first-day students to crews running a show night.
 
-In general there are cases and cases. If you changed just a few lines of code, most likely the review will be quick and the possibility to be merged are high.
-However, if you changed dozens or hundreds of lines, all the above are applied. The more you explain what you did and why you did it, the less it will take for a review and an eventual discussion.
+So the guidelines are:
+- Every change comes in through GitHub, as an
+  [issue](https://github.com/sandinak/qlcconsole/issues) or a pull request
+  against [sandinak/qlcconsole](https://github.com/sandinak/qlcconsole). If
+  you're new to git, read up on making a clean pull request first; there is
+  plenty online.
+- Open source doesn't mean any change will be taken. Before proposing a
+  feature, read [the strategy](docs/project/STRATEGY.md): a feature
+  attaches to an existing model (the Show Tree, Build and the Workbench,
+  venues, focus calls, Show Status, controller schemes), ships with help and
+  tests, and some asks (Ableton Link, NDI, an audio engine, QLC+ 5 parity)
+  are a recorded no.
+- Whether you are new to programming or expert in a language other than
+  C++, spend some time with the existing code before proposing a change,
+  especially the part you mean to change. There is a lot of it to learn
+  from.
+- Something you don't like doesn't necessarily need changing: other users,
+  and their shows, may depend on it. QLC+ 4 habits stay first-class, and
+  the Classic QLC+ view keeps QLC+'s own tabs.
+- A change that works for you may not work on every platform qlcconsole
+  runs on. This is especially true of platform code: audio and video,
+  timers, plugins, UI details. Test on more than one platform if you can,
+  Windows most of all.
+- A change in one area can affect (and break) another. If you're unsure,
+  ask in an issue before you start.
+- Before adding an option, ask whether it is really needed: a new user
+  faces every option at once. The number of menu items should stay the
+  same or fall.
+- New features and options are documented in the help, the guides in
+  [docs/features/](docs/features/README.md) that **F1** opens in the app,
+  with a line in [CHANGELOG.md](CHANGELOG.md). If you don't write it,
+  someone else has to.
+- qlcconsole uses Qt Test. Before opening a pull request, run `make check`
+  (`./check-all.sh`) and make sure your change didn't break anything. If a
+  test fails, fix your code first. A new feature or fix comes with its own
+  test.
+- Follow the coding style of the code around your change, which is
+  QLC+'s: especially braces, parentheses and spaces.
+- Changes to the engine classes or the VCWidget class **must be discussed
+  first** in an issue.
+- Take responsibility for your change. Don't send code without careful
+  testing in the hope that someone else will test it better.
+
+Every change is different. A change of a few lines is usually reviewed
+quickly and likely to be merged. A change of dozens or hundreds of lines
+gets everything above. The more you explain what you did and why, the
+quicker the review.
 
 ### Images: no colour profiles in PNGs
 
