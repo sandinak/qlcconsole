@@ -2374,9 +2374,11 @@ bool InputOutputMap::sendFeedBack(quint32 universe, quint32 channel, uchar value
     if (isSetupHeld(universe))
         return false;
     // A returning board not yet spoken to: held, the newest value per control.
-    if (m_holdCount.load() > 0)
+    if (m_holdCount.load() > 0 || m_anyGoing.load())
     {
         QMutexLocker locker(&m_feedbackMutex);
+        if (m_goingFeedback.contains(universe))
+            return false;       // its port is being taken away
         auto it = m_holds.find(universe);
         if (it != m_holds.end())
         {
@@ -2412,8 +2414,18 @@ int InputOutputMap::heldFeedbackCount(quint32 universe) const
     return it == m_holds.constEnd() ? 0 : int(it->queue.size());
 }
 
+bool InputOutputMap::isFeedbackGoing(quint32 universe) const
+{
+    if (!m_anyGoing.load())
+        return false;
+    QMutexLocker locker(&m_feedbackMutex);
+    return m_goingFeedback.contains(universe);
+}
+
 void InputOutputMap::holdOrSend(quint32 universe, const std::function<void()> &send, bool urgent)
 {
+    if (isFeedbackGoing(universe))
+        return;     // its port is being taken away: nothing more to it
     if (!urgent && m_holdCount.load() > 0)
     {
         QMutexLocker locker(&m_feedbackMutex);
@@ -2962,12 +2974,33 @@ void InputOutputMap::slotPluginConfigurationChanged(QLCIOPlugin* plugin)
        and goes: follow it by name before reopening anything by number. */
     if (plugin->linesAreHardware())
     {
-        /* The feedback lines first: a port being removed is closed before
-           its input's going sets anything off (lights off, a lamp owner's
-           rebind), so nothing is written to a port CoreMIDI is taking
-           away (dink, 0.6.0: ten "lights off" 27 ms before the port went). */
-        followFeedbackDevices(plugin);
+        /* A feedback port being taken away is written to no more, from now:
+           its input's going sets things off (lights off, a lamp owner's
+           rebind) before followFeedbackDevices() lets it go (dink, 0.6.0:
+           ten "lights off" 27 ms before the port went). */
+        {
+            const QStringList outs = plugin->outputs();
+            QSet<quint32> going;
+            for (quint32 i = 0; i < universesCount(); i++)
+            {
+                OutputPatch *fp = m_universeArray.at(i)->feedbackPatch();
+                if (fp == NULL || fp->plugin() != plugin || fp->output() == QLCIOPlugin::invalidLine())
+                    continue;
+                const QString port = fp->openedLineName();
+                if (!port.isEmpty() && !outs.contains(port))
+                    going.insert(i);
+            }
+            QMutexLocker locker(&m_feedbackMutex);
+            m_goingFeedback = going;
+            m_anyGoing.store(!going.isEmpty());
+        }
         followInputDevices(plugin);
+        followFeedbackDevices(plugin);
+        {
+            QMutexLocker locker(&m_feedbackMutex);
+            m_goingFeedback.clear();
+            m_anyGoing.store(false);
+        }
         applyInputSlots();
     }
 

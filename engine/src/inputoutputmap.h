@@ -1148,6 +1148,9 @@ public:
     bool isFeedbackHeld(quint32 universe) const;
     /** How many messages wait for @p universe's board. */
     int heldFeedbackCount(quint32 universe) const;
+    /** @p universe's feedback port is being taken away (the plugin said
+     *  so, its patch not yet let go): nothing is written to it. */
+    bool isFeedbackGoing(quint32 universe) const;
     /** @p send now, or after the hold of @p universe's board (in its turn).
      *  @p urgent (a reply to the board's own question) goes now regardless. */
     void holdOrSend(quint32 universe, const std::function<void()> &send, bool urgent = false);
@@ -1184,6 +1187,8 @@ private:
     };
     QHash<quint32, FeedbackHold> m_holds;           // under m_feedbackMutex
     std::atomic<int> m_holdCount { 0 };
+    QSet<quint32> m_goingFeedback;                  // under m_feedbackMutex
+    std::atomic<bool> m_anyGoing { false };
     QTimer *m_holdTimer = nullptr;
     void startFeedbackHold(quint32 universe);
     void slotFeedbackHoldTick();
