@@ -4979,6 +4979,7 @@ void SurfaceSim_Test::theXTouchsStripsShowOwnTrackedAndChanged()
     QCOMPARE(bt->mode(u), BoardTransport::ShowTree);
     st->pickCue(c2);
     settle();
+    QCOMPARE(dimLevel(m_doc), 255);     // the preview on stage: the layers' levels are what it plays
     bt->refreshAll();
     settle();
     auto backStrip = [&]() {
