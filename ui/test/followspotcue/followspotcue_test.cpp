@@ -1095,16 +1095,23 @@ void FollowSpotCue_Test::floorLightsChangedWhileTheCuePlays()
     settle(300);
     EffectScriptRunner *runner = doc->effectScriptRunner();
     QTRY_VERIFY_WITH_TIMEOUT(runner->isPlaying(follow->id()), 3000);
-    /* The subject on cell 20 again: a follow spot's cue holds the beam where
-       the last one left it (Follow Mode "last position") and moves the
-       subject there -- an earlier test's beam, here. */
+    /* The stick has the cue's follow spot, and the subject is still on cell
+       20: Hold Last Position is this show's, not where an earlier test's
+       show left its beam. That beam was kept across the new show, and the
+       cue moved the soloist there whenever the stick took it after the
+       test had looked (macOS CI, 0.7.0). */
+    ProgrammerController *pc = doc->programmer();
+    QTRY_VERIFY_WITH_TIMEOUT(pc->followSpotStatus().live
+                             && pc->followSpotStatus().paletteId == follow->id(), 3000);
+    settle(100);
+    QVERIFY2((props->targetPosition(solo).toPointF() - pts.at(20)).manhattanLength() < 0.01,
+             qPrintable(QString("subject %1,%2").arg(props->targetPosition(solo).x())
+                            .arg(props->targetPosition(solo).y())));
     auto standOn = [&](int cell) {
         props->setTargetPositionIn(solo, props->liveBlocking(),
                                    QVector3D(float(pts.at(cell).x()), float(pts.at(cell).y()), 0.0f));
         props->notifyStageTargetsChanged();
     };
-    standOn(20);
-    QVERIFY((props->targetPosition(solo).toPointF() - pts.at(20)).manhattanLength() < 0.01);
 
     // Which cells of the bar are lit (red over half).
     auto lit = [&]() {
