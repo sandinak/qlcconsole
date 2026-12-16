@@ -218,6 +218,7 @@ private slots:
      *  manual crossfade its morph. A blocking re-aim (no follow spot) still
      *  takes the new cue's fade. */
     void followSpotSizeReaimKeepsARunningFade();
+    void followSpotReaimsUntilTheZoomSettles();
     void followSpotSizeReaimKeepsAWipe();
     void followSpotSizeReaimKeepsACrossfade();
     void aBlockingReaimStillTakesTheNewCuesFade();
