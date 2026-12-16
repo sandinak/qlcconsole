@@ -244,6 +244,9 @@ private slots:
     void theXTouchsFaderStaysWhereTheHandLeftIt();
     void theXTouchsShowTreeModeEditsInDesignOnly();
     void aRideLetGoOfIsSaidOnTheBoardAndInTheFooter();
+    /* Bench NX2 (docs/design/VIRTUAL_DIMMER.md): fails on b06de9e4c, where
+       a layer of colour-only lights parked its motor at 0 and rode nothing */
+    void theXTouchRidesALayerOfColourOnlyLights();
     /** A.INST: Build mode, the Workbench's layers on the strips: a cue's
      *  layer rides, a scene's fader has no job ("--"), SEL selects the
      *  row, UNDO is Build's, SHIFT + F1 / F2 add a scene / an EFX (F1 / F2
