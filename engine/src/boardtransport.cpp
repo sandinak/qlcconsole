@@ -72,6 +72,10 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
                that is ready needs no wait). */
             // A Mackie Control board is asked whether it is there (bench R1.10).
             mcuHello(u);
+            /* One held until it speaks (InputOutputMap::isFeedbackHeld(): the
+               X-Touch) is sent everything once it has: no second round. */
+            if (m_doc->inputOutputMap()->isFeedbackHeld(u))
+                return;
             QTimer::singleShot(kReplugResendMs, this, [this, u]() {
                 if (isBoard(u))
                 {
