@@ -23,6 +23,8 @@
 #include "monitorproperties.h"
 #include "effectinstance.h"
 #include "effectscript.h"
+#include "effectscriptrunner.h"
+#include "effectscriptcache.h"
 #include "qlcfixturedefcache.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturehead.h"
@@ -411,6 +413,10 @@ void FloorFollow_Test::aSavedOneCellModeLoadsAsWithinRadius()
     }
     buf.close();
     QVERIFY(m_doc->deletePalette(id));
+    // The script is saved by its name and found again in the show's
+    // script directories, as when a show opens.
+    QVERIFY(m_doc->effectScriptRunner() != nullptr);
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(kScripts));
     QXmlStreamReader r(buf.data());
     QVERIFY(r.readNextStartElement());
     QVERIFY(QLCPalette::loader(r, m_doc));
