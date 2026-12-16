@@ -69,17 +69,67 @@ A layout says what it can do (for example `"display": {"kind": "mcu",
 "colour": "xtouch"}`). The mapping itself lives once, in `BoardTransport`,
 so a new board only declares its capabilities.
 
-## 3. Build order and tests
+## 3. Open-layer faders: drill into a layer (owner asked 2026-12-16)
+
+Today the faders are always the cue's layers and opening a layer changes
+only the V-Pots. The owner wants the faders to follow you in: open a layer
+and they become what is inside it. Two conditions from the owner: it must
+always be clear **which level the board is on**, and **left to right on
+the board is the same order as on screen** at that level.
+
+### Levels and what a fader is at each
+
+| Level | Faders (left to right, 8 a bank) | Order comes from |
+|---|---|---|
+| Cue | the cue's layers, their level | the Show Tree's layer order (own layers, then tracked) |
+| Layer of fixtures / groups | one fader per fixture or group, its intensity (virtual dimmer for RGB-only) | the layer's fixture/group order in the Workbench |
+| An attribute of the open selection | that attribute's parts: dimmer = one value; colour = R G B then W A UV as the fixture has them; pan / tilt; zoom, focus ... | the fixture's channel order, grouped as the Look Editor shows it |
+| Effect layer (EFX, RGB Matrix) | the effect's settings | the order the effect's editor lists them (size, speed, offset ...) |
+| Collection / sub-cues | its members or sub-cues, their level | member order |
+
+The V-Pots keep their job (the open selection's attributes), so hands can
+ride intensities on faders and colour on knobs at once.
+
+### Getting in and out, and always knowing where you are
+
+- **In:** SEL on a strip (or opening the layer on screen) goes one level
+  down; at the layer level, SEL on a fixture's strip opens its attribute
+  pages (V-Pot bank keys pick which attribute the faders show).
+- **Out:** the lit SEL again goes one level up; the mode key (A.INST /
+  AUDIO) goes straight back to the cue's layers. Changing cue does too.
+- **Where:** the two-digit assignment display names the level (`CU` cue,
+  `LY` layer, `CO` colour, `DI` dimmer, `FX` effect ...); the upper line of
+  strip 1 names the open thing (`0.0.4 L2 Warm`), the screen highlights the
+  same layer/fixtures in the tree and Workbench, and the footer says "Faders:
+  Warm wash fixtures". Strips past the end are spare (off, "").
+- Motors move to the new values on every level change, so a fader never
+  jumps a value when touched (pick-up as today, CONTROL_MAP_PLACES B3).
+- The §2 state colours apply at every level (a tracked fixture's intensity
+  is blue; moving it makes an own layer for that attribute, §1).
+
+### Open questions for the build
+
+- Group vs fixture at the layer level when a layer holds a group: one fader
+  for the group, SEL to split into its fixtures (proposed).
+- Boards without a two-digit display (P1-M without D4-T, nanoKONTROL2): the
+  level goes on the footer and the first strip's text only.
+
+## 4. Build order and tests
 
 1. Strip state in `BoardTransport` (own / tracked + source cue / changed /
    assigning / nothing / spare), fed from the resolver's per-layer origin.
 2. Text markers on every display (covers mono boards and the fallback).
 3. Colour for X-Touch strips, and pad colour for layouts that declare it.
 4. The tracked-edit rule and SHIFT+ENTER update from the board.
+5. Open-layer faders (§3): the level stack in `BoardTransport` (cue,
+   layer, attribute, effect, members), order taken from the same model the
+   screen lists, the assignment-display level codes.
 
 Tests: SurfaceSim cases per state (text and colour SysEx bytes), a tracked
 ride making an own layer with one attribute, and SHIFT+ENTER updating the
-source cue. Each case must fail on the old code.
+source cue; for §3, each level's fader order matches the screen's order
+(colour R G B W, effect settings in editor order) and SEL in / out moves
+the level and the motors. Each case must fail on the old code.
 
 Related: Build-mode strips follow the tree's layer order (bench 12-16, being
 fixed); see [XTOUCH_RUN_MODES.md](XTOUCH_RUN_MODES.md).
