@@ -5688,6 +5688,7 @@ void SurfaceSim_Test::aReturningXTouchWaitsToBeAskedThenIsSentPaced()
     QCOMPARE(wire.total(), 1);
     QVERIFY(wire.sysExSent.first().startsWith(QByteArray::fromHex("F00000661402")));
     // Then its refresh, paced: never more than a tick's worth in one millisecond.
+    wire.reset();
     QTRY_VERIFY_WITH_TIMEOUT(wire.controls > 16, 5000);
     settle(500);
     QVERIFY2(wire.mostInOneMs() <= 16, qPrintable(QStringLiteral("%1 messages in one millisecond (of %2)")
