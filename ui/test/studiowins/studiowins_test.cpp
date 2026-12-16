@@ -828,7 +828,9 @@ void StudioWins_Test::theLabelBreaksOnlyBetweenWords()
     QCOMPARE(it->labelLinesBelow(), QStringList({ QStringLiteral("Front of house"), QStringLiteral("strip") }));
 
     // One word wider than the label: cut short, on one line.
+    // (A rename lays the plot item out again at its own size: set ours back.)
     f->setName(QStringLiteral("Floodlightfloodlightfloodlight"));
+    it->setSize(QSize(labelW - 20, 16));
     it->refreshName();
     const QStringList one = it->labelLinesBelow();
     QCOMPARE(one.size(), 1);
@@ -837,6 +839,7 @@ void StudioWins_Test::theLabelBreaksOnlyBetweenWords()
 
     // Whatever the name, no line is wider than the label.
     f->setName(QStringLiteral("Downstage left moving head number twelve"));
+    it->setSize(QSize(labelW - 20, 16));
     it->refreshName();
     const QStringList many = it->labelLinesBelow();
     QVERIFY(many.size() >= 2);
