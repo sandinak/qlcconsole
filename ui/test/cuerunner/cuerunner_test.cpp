@@ -94,6 +94,8 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include "cuerunner_test.h"
+#include "showmanager/rehearsebar.h"
+#include "listrehearse.h"
 #include "showsettingsdialog.h"
 #include "showoperate.h"
 #include "../common/padframe.h"
@@ -1714,6 +1716,71 @@ void CueRunner_Test::operateStopTakesTwoPresses()
     m_doc->setMode(Doc::Design);
     QCOMPARE(stop->text(), QString("Stop List"));
     QVERIFY(ch->isRunning());
+}
+
+void CueRunner_Test::rehearsalModeStopsOnceAndRehearsesTheList()
+{
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1000, 600);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    auto restore = qScopeGuard([this, &runner]() {
+        if (runner.listRehearse() != nullptr)
+            runner.listRehearse()->end(false);
+        runner.stop();
+        m_doc->setMode(Doc::Design);
+        settle();
+    });
+    QToolButton *stop = runner.findChild<QToolButton *>(QStringLiteral("crStop"));
+    QLabel *chip = runner.findChild<QLabel *>(QStringLiteral("crMode"));
+    QToolButton *rehearse = runner.rehearseButton();
+    QVERIFY(stop != nullptr && chip != nullptr && rehearse != nullptr);
+    Chaser *ch = runner.chaser();
+
+    // No timing yet: the button says why, and a click says so too.
+    QVERIFY(rehearse->toolTip().contains("no timing yet"));
+    QSignalSpy said(&runner, &CueRunner::said);
+    QVERIFY(!runner.rehearseList(0xFFFFFFFF, false));
+    QCOMPARE(said.count(), 1);
+
+    m_doc->setRehearsalMode(true);
+    settle();
+    runner.refresh();
+    QCOMPARE(chip->text(), QString("REHEARSAL"));
+    QVERIFY(runner.clickLoads());
+    QVERIFY(runner.keepTimingButton()->isVisibleTo(&runner));
+    runner.go();
+    settle();
+    runner.refresh();
+    QVERIFY(ch->isRunning());
+    stop->click();                                   // one press
+    settle();
+    QVERIFY(!ch->isRunning());
+
+    m_doc->setRehearsalMode(false);                  // plain Operate: locked again
+    settle();
+    runner.refresh();
+    QCOMPARE(chip->text(), QString("LIVE"));
+    QVERIFY(!runner.clickLoads());
+    m_doc->setMode(Doc::Design);
+    settle();
+
+    // Timecode on the list's cues: Rehearse… calls them; the button ends it.
+    ShowTreeController *st = m_doc->showTree();
+    const CueList *list = st->cueList(runner.listId());
+    QVERIFY(list != nullptr && list->cues.count() >= 2);
+    QVERIFY(st->setCueTimecode(list->cues.at(0).id, 1000));
+    QVERIFY(st->setCueTimecode(list->cues.at(1).id, 4000));
+    QVERIFY(runner.rehearseList(0xFFFFFFFF, false));
+    QVERIFY(runner.listRehearse()->active());
+    QVERIFY(runner.listRehearse()->bar()->isVisibleTo(&runner));
+    QCOMPARE(rehearse->text(), QString("End Rehearse"));
+    QVERIFY(m_doc->showControl()->rehearsing());
+    QVERIFY(!runner.rehearseList());                 // the same button ends it
+    QVERIFY(!m_doc->showControl()->rehearsing());
+    QVERIFY(runner.listRehearse()->report() != nullptr);
+    delete runner.listRehearse()->report();
 }
 
 /* UX review M6: a hit that is off (Design) recedes -- a dimmed fill -- and

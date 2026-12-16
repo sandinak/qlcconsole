@@ -71,7 +71,7 @@ public:
     void end(bool report = true);
 
     bool active() const;
-    Rehearsal *rehearsal() const { return m_rehearsal.data(); }
+    Rehearsal *rehearsal() const;
     RehearseBar *bar() const { return m_bar; }
     RehearseReportDialog *report() const { return m_report.data(); }
 

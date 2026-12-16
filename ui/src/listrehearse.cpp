@@ -43,6 +43,11 @@ ListRehearse::~ListRehearse()
     end(false);
 }
 
+Rehearsal *ListRehearse::rehearsal() const
+{
+    return m_rehearsal.data();
+}
+
 bool ListRehearse::active() const
 {
     return !m_rehearsal.isNull() && m_rehearsal->active();
