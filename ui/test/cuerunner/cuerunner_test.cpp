@@ -1770,8 +1770,10 @@ void CueRunner_Test::rehearsalModeStopsOnceAndRehearsesTheList()
     ShowTreeController *st = m_doc->showTree();
     const CueList *list = st->cueList(runner.listId());
     QVERIFY(list != nullptr && list->cues.count() >= 2);
-    QVERIFY(st->setCueTimecode(list->cues.at(0).id, 1000));
-    QVERIFY(st->setCueTimecode(list->cues.at(1).id, 4000));
+    // Ids first: an edit rebuilds the tree, so `list` dangles after it.
+    const quint32 first = list->cues.at(0).id, second = list->cues.at(1).id;
+    QVERIFY(st->setCueTimecode(first, 1000));
+    QVERIFY(st->setCueTimecode(second, 4000));
     QVERIFY(runner.rehearseList(0xFFFFFFFF, false));
     QVERIFY(runner.listRehearse()->active());
     QVERIFY(runner.listRehearse()->bar()->isVisibleTo(&runner));
