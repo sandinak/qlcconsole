@@ -53,7 +53,14 @@ sends no colour.
   backlight colours per strip, plus an inverted top or bottom line). It is
   Behringer's addition to Mackie Control, so verify it on the owner's board
   first. A board that ignores it still gets the text markers.
-- **Mono displays (iCON P1-M D2/D4, Mackie MCU):** text markers only.
+- **iCON D4-T display on the P1-M (optional add-on):** names and values
+  come over the P1-M's own Mackie port as the normal scribble-strip text,
+  so the text markers work as is. It also shows a track-colour bar, but
+  iCON sends that with its own message, not a documented Mackie one: capture
+  it from a DAW (Cubase's V1-M/P1-M script drives it) on the owner's board
+  before relying on it, then map the states onto it like the X-Touch
+  (`"colour": "icon"`).
+- **Mono displays (Mackie MCU, older iCON displays):** text markers only.
 - **RGB pads or keys tied to a strip (APC64 and similar):** the same colours
   on the strip's pad, from the layout's palette.
 - **No display:** SEL lamp only (lit = own/changed, dim = tracked).
