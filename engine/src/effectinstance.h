@@ -656,7 +656,8 @@ private:
     /* The follow spot (followspot.js): each head's beam width on its
        subject (FollowSpotFraming, the one formula the pad and footer use)
        goes to the script as sceneTarget.beamWidth, and a change to what
-       sizes the beam re-aims the heads for a few ticks -- each head's aim
+       sizes the beam re-aims the heads for a few ticks, and on while their
+       beams still move -- each head's aim
        follows the beam it has (MonitorProperties::targetAimPointFor()), a
        frame or two after the zoom is written -- never cutting a fade
        already running. Main thread, no allocation. */
@@ -667,6 +668,8 @@ private:
     FollowSpotFraming::Pad m_followPad;
     double m_beamSig[7] = { -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0 };
     int m_reaimTicks = 0;
+    double m_beamsNow = -1.0;       ///< the heads' beam angles summed, last tick (-1: none yet)
+    int m_beamsOf = 0;              ///< ...over this many fixtures
 
     /* The scene's transitions, for each cell: a look arriving by a wipe brings
        its effect in by the same wipe (envelopeFor()). */

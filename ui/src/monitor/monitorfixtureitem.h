@@ -22,6 +22,7 @@
 
 #include <QGraphicsItem>
 #include <QStaticText>
+#include <QStringList>
 #include <QAbstractGraphicsShapeItem>
 #include <QFont>
 #include <QElapsedTimer>
@@ -34,6 +35,7 @@
 class Doc;
 class MonitorProperties;
 class QWidget;
+class QFontMetrics;
 
 /** \addtogroup ui_mon DMX Monitor
  * @{
@@ -266,6 +268,11 @@ public:
     void refreshLabel();
     QString labelAbove() const { return m_labelTextAbove; }
     QString labelBelow() const { return m_labelTextBelow; }
+    /** The words below the icon as drawn: whole words to a line. */
+    QStringList labelLinesBelow() const { return m_labelLinesBelow; }
+    /** @p text (one field to a line) laid out @p width wide: broken only
+     *  between words, a word too long for the width elided. */
+    static QStringList labelLines(const QString &text, const QFontMetrics &fm, int width);
     /** The label's boxes in scene coordinates, for the overlap test. */
     QList<QRectF> labelSceneRects() const;
 
@@ -497,6 +504,7 @@ private:
     QRect m_labelRect;
     QRect m_labelRectAbove;
     QString m_labelTextAbove, m_labelTextBelow;
+    QStringList m_labelLinesBelow;      ///< m_labelTextBelow as drawn
     QStaticText m_labelStaticAbove, m_labelStaticBelow;   ///< laid out once, drawn each frame
 
     /** setViewHint(): the view's scale and turn. */

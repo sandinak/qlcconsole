@@ -49,6 +49,7 @@ private slots:
 
     void labelFieldsRoundTripWithTheShow();
     void theLabelSaysTheChosenFieldsAroundTheIcon();
+    void theLabelBreaksOnlyBetweenWords();
 };
 
 #endif

@@ -407,7 +407,7 @@ Left open:
   lit): one `QJSValueIterator` and one JS object a head. A flat
   protocol -- the script's answers written into a typed array the host reads
   as one block -- would remove it, and is a real API change.
-- **One fixture group of 6,144 heads still lays its cells out every tick**:
+- ~~**One fixture group of 6,144 heads still lays its cells out every tick**~~ (kept for a second, as the multi-group grid, on fix/060-group-cells-kept):
   the kept list covers the loose-fixture path and (for a second) the
   multi-group stage grid, not a single big laid-out group.
 - Never measured on **kronk** (the Intel show laptop) with the real show:
@@ -458,11 +458,11 @@ Left from the code review:
 D-pad Left/Right size a playing follow spot (Framing Size / Width on
 Subject / beam angle), Framing from the person's height, Save Positions
 keeps it (FollowSpotFraming, Scene::requestReaim(.., keepRunningFades)).
-- [ ] The re-aim after a size change runs 3 ticks (EffectInstance::
+- [x] (fixed on fix/060-followspot-reaim-settle: re-aims while the beams move) ~~The re-aim after a size change runs 3 ticks (EffectInstance::
   syncFollowBeam): a zoom still moving after that (an effect depth
   fade-in, a fixture's own zoom smoothing, a slow tick) leaves the aim
   for an in-between beam until something else re-aims. Re-aim until the
-  heads' beam angle stops changing instead (review round 3, finding 6).
+  heads' beam angle stops changing instead (review round 3, finding 6).~~
 - [ ] Not checked on a real rig: a follow spot framed on a person with
   real zoom heads (Branson's check).
 
@@ -516,8 +516,8 @@ picker, Show Tree rows, picker preview, help + API docs.
   spin value draws a still head; it needs a per-head turned angle integrated
   from FreeRotation::Spin::speedOf() at a nominal rpm, and a repaint timer
   while any head spins.
-- [ ] Speed reads "60" in the Show Tree, not "60 %"; a param unit for
-  percent would say it.
+- [x] ~~Speed reads "60" in the Show Tree, not "60 %"; a param unit for
+  percent would say it.~~ Fixed on fix/060-free-spin-percent (unit "%").
 - [ ] RPM: no pan/tilt definition in the library gives rpm yet (gobo and
   prism ones do); the parser is there for those that will.
 
