@@ -77,7 +77,7 @@ Anyway, This Session…** overrides it after asking.
 A node's row in Connections says **RDM** or **no RDM**, from what the node
 reports. Some nodes send a noisy status byte, so the flag only changes
 once the node has said the same thing several replies running. Finding
-and setting up RDM fixtures from the app is not part of qlcconsole yet.
+and setting up RDM fixtures from the app is **coming in 0.7**.
 
 ## Where to read more
 
