@@ -26,6 +26,7 @@
 #include "boardtransport.h"
 #include "deskrecord.h"
 #include "programmercontroller.h"
+#include "boardcueedit.h"
 #include "outputrulekeeper.h"
 #include "surfaceboardlog.h"
 #include "inputoutputmap.h"
@@ -145,7 +146,20 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
         connect(gm, &GroupMasters::mutedChanged, this, &BoardTransport::refreshAll);
     // SEL's lights follow the Build selection.
     if (ProgrammerController *pc = m_doc->programmer())
+    {
         connect(pc, &ProgrammerController::programmerSelectionChanged, this, &BoardTransport::refreshAll);
+        /* A light's level set inside a layer, kept or let go (BoardCueEdit):
+           its strip's marker and colour follow, once a turn. */
+        if (BoardCueEdit *bce = pc->boardCueEdit())
+            connect(bce, &BoardCueEdit::changed, this, [this]() {
+                for (auto it = m_open.constBegin(); it != m_open.constEnd(); ++it)
+                    if (level(it.key()) == Level::Layer)
+                    {
+                        queueRefresh();
+                        return;
+                    }
+            });
+    }
     /* Show Tree mode: the strips follow the selected cue, its layers, the
        preview's Solo and the rides (once a turn). */
     if (ShowTreeController *st = m_doc->showTree())
