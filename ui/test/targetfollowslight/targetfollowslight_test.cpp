@@ -470,6 +470,29 @@ void TargetFollowsLight_Test::undoOfARiserMove()
     ON_LIGHT(rig, tid, "riser move undone");
 }
 
+void TargetFollowsLight_Test::aLightOnTheRisersFaceRidesItAndTheTarget()
+{
+    Rig rig(true);
+    const quint32 tid = rig.markOnLight();
+    ON_LIGHT(rig, tid, "at first");
+    const QPointF first = rig.lightDrawnAt();
+
+    // The riser dragged: the bar on its face goes with it, and the target too.
+    PlatformItem *pi = rig.gv->m_platformItems.value(rig.riser->id(), nullptr);
+    QVERIFY(pi != nullptr);
+    pi->setPos(pi->pos() + QPointF(1.0, 0.5) * g_ppm);
+    rig.gv->slotPlatformMoved(pi);
+    QApplication::processEvents();
+    QVERIFY2(!close(rig.lightDrawnAt(), first), qPrintable("the bar did not ride the riser " + at(rig.lightDrawnAt())));
+    ON_LIGHT(rig, tid, "riser moved");
+
+    // Undone: the riser, the bar and the target go back.
+    rig.mon->undo();
+    QApplication::processEvents();
+    QVERIFY2(close(rig.lightDrawnAt(), first), qPrintable("bar after undo " + at(rig.lightDrawnAt())));
+    ON_LIGHT(rig, tid, "riser move undone");
+}
+
 void TargetFollowsLight_Test::fixturePropertiesMovesTheLightAndTheTarget()
 {
     Rig rig;

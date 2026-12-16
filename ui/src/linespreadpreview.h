@@ -22,6 +22,7 @@
 
 #include <QWidget>
 #include <QList>
+#include <QStringList>
 
 #include "lineformation.h"
 
@@ -81,6 +82,9 @@ public:
     void setPoppable(bool poppable) { m_poppable = poppable; }
     /** Dot and label size at this widget size (1 at the embedded size; tests). */
     double drawScale() const;
+    /** The lights' names drawn over where they hang at the last paint, in
+     *  hang order (only at 1.6x or more, the pop-out's size; tests). */
+    const QStringList &namesDrawn() const { return m_namesDrawn; }
 
 signals:
     void popOutRequested();
@@ -94,6 +98,7 @@ private:
     LineFormation m_form;
     QList<Dot> m_dots;
     QList<QPolygonF> m_arrows;
+    QStringList m_namesDrawn;
     bool m_dimmed = false;
     bool m_poppable = true;
 };

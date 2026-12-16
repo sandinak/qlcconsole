@@ -785,8 +785,6 @@ Followspot effect, set **Floor Lights**:
   within the **Floor Radius** (18 in by default) and fading out by twice
   it. A step bar is followed **cell by cell**: the part of the bar the
   subject stands by lights, the rest of it stays down.
-- **Nearest** -- only the floor light nearest the subject, handed on to
-  the next as they walk (still dark when none is within reach).
 - **Off** (the default, and every older show) -- the follow spot leaves
   them to the scene, as it always did.
 

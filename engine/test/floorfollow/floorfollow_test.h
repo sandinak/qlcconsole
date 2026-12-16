@@ -34,8 +34,9 @@ private slots:
 
     /* The arithmetic (FloorFollow). */
     void theLevelIsFullNearAndOutAtTwiceTheRadius();
-    void nearestTakesOneAndOffTakesNone();
+    void withinRadiusTakesEachAndOffTakesNone();
     void theSettingsComeFromTheLook();
+    void aSavedOneCellModeLoadsAsWithinRadius();
     void whatCountsAsAFloorLight();
 
     /* The follow spot (followspot.js through EffectInstance). */

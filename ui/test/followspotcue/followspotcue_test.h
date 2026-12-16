@@ -56,7 +56,8 @@ private slots:
      *  after View + Menu): the footer names it, the app stays live. */
     void aControllerThatHangsIsNamedInTheFooter();
     /** Floor Lights changed in the Look Editor while its cue plays
-     *  (bench NF3-NF5): Within Radius, then Nearest, then Off. */
+     *  (bench NF3-NF5): only Off and Within Radius offered; Within
+     *  Radius, the subject walking, then Off. */
     void floorLightsChangedWhileTheCuePlays_data();
     void floorLightsChangedWhileTheCuePlays();
 
