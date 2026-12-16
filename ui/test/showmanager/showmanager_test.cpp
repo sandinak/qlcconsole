@@ -405,4 +405,33 @@ void ShowManager_Test::theItemEditorGoesWithItsFunction()
     QVERIFY(m_manager->m_currentEditor == nullptr);
 }
 
+void ShowManager_Test::noActionAdvertisesAnotherActionsKey()
+{
+    // Cmd/Ctrl+D is Duplicate in every view (EditKeys); the Edit menu's
+    // New video used to show it too.
+    const QKeySequence duplicateKey(Qt::CTRL | Qt::Key_D);
+    QVERIFY(m_manager->m_addVideoAction != nullptr);
+    QVERIFY2(!m_manager->m_addVideoAction->shortcuts().contains(duplicateKey),
+             "New video advertises ⌘D, which is Duplicate");
+
+    QHash<QKeySequence, QString> owner;
+    const QList<QAction *> actions = m_manager->findChildren<QAction *>();
+    QVERIFY(actions.contains(m_manager->m_addVideoAction));
+    for (QAction *a : actions)
+    {
+        for (const QKeySequence &seq : a->shortcuts())
+        {
+            if (seq.isEmpty())
+                continue;
+            const QString name = a->text().remove(QLatin1Char('&'));
+            QVERIFY2(seq != duplicateKey,
+                     qPrintable(QStringLiteral("%1 advertises ⌘D, which is Duplicate").arg(name)));
+            QVERIFY2(!owner.contains(seq),
+                     qPrintable(QStringLiteral("%1 and %2 both say %3")
+                                .arg(owner.value(seq), name, seq.toString())));
+            owner.insert(seq, name);
+        }
+    }
+}
+
 QTEST_MAIN(ShowManager_Test)

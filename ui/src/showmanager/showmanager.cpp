@@ -336,7 +336,8 @@ void ShowManager::initActions()
 
     m_addVideoAction = new QAction(QIcon(":/video.png"),
                                     tr("New vi&deo"), this);
-    m_addVideoAction->setShortcut(QKeySequence("CTRL+D"));
+    // No key: Cmd/Ctrl+D is Duplicate everywhere (EditKeys), and the
+    // timeline's other entries already hold the obvious letters.
     connect(m_addVideoAction, SIGNAL(triggered(bool)),
             this, SLOT(slotAddVideo()));
 

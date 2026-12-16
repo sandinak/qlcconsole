@@ -232,7 +232,7 @@ folder is **+ Scene ▾ → New scene in a new folder…**.
 | Space / ⌘Space | Play / stop |
 | ⌘H | New show |
 | ⌘N | Add a track or an existing function |
-| ⌘E / ⌘A / ⌘D | New sequence / audio / video |
+| ⌘E / ⌘A | New sequence / audio (**Edit ▸ New video** has no key: ⌘D is Duplicate) |
 | ⌘C / ⌘V / Delete | Copy / paste / delete |
 | ⌘G | Snap to grid |
 | ⌘T | Item start time and duration |

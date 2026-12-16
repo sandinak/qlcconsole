@@ -59,6 +59,10 @@ private slots:
     /** M998: the item editor's function deleted elsewhere (Build, an undo):
      *  the editor goes with it, and Operate calls nothing on the freed one */
     void theItemEditorGoesWithItsFunction();
+    /** The timeline's menus advertise no key another action owns: ⌘D is
+     *  Duplicate (the edit keys), so New video doesn't say ⌘D, and no two
+     *  of its actions share a key */
+    void noActionAdvertisesAnotherActionsKey();
 
 private:
     Doc *m_doc = nullptr;

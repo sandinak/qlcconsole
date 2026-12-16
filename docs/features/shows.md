@@ -51,7 +51,8 @@ Right-click a track's header:
 - **Add a track or a function** — ⌘N: a new empty track, or a scene /
   sequence / chaser / EFX / RGB matrix / audio dropped at the cursor
   (dragging one from the **Functions — drag onto a track** list works too).
-- **New sequence on a track** — ⌘E; **audio** — ⌘A; **video** — ⌘D.
+- **New sequence on a track** — ⌘E; **audio** — ⌘A; **video** — **Edit ▸ New
+  video** (no key: ⌘D is Duplicate, as in every list).
 - **Edit an item** — double-click it (a scene clip opens its scene).
 - **Time an item exactly** — ⌘T: its start and length. A sequence or
   chaser stretches its steps to fit; an EFX or RGB matrix can stretch or
