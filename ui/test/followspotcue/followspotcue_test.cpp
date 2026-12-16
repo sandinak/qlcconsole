@@ -948,9 +948,10 @@ void FollowSpotCue_Test::everyCueSelectedShowsItsEffect()
 
 /* The bench (0.7.0, NF3-NF5): a cue's follow spot with the step bars in
    its look, selected in the Show Tree (it plays), its effect opened in the
-   Look Editor. Floor Lights Within Radius lights the cells near the
-   subject; changed to Nearest while it plays, only the nearest cell; to
-   Off, the bar as the look has it (every cell red). */
+   Look Editor, which offers Off and Within Radius. Floor Lights Within
+   Radius lights the cells near the subject, and they walk with them as
+   they cross the step; changed to Off while it plays, the bar as the look
+   has it (every cell red). */
 void FollowSpotCue_Test::floorLightsChangedWhileTheCuePlays_data()
 {
     QTest::addColumn<bool>("designer");
@@ -1144,7 +1145,9 @@ void FollowSpotCue_Test::floorLightsChangedWhileTheCuePlays()
         return follow->effectParamValues().value(FloorFollow::modeKey(), 0.0);
     };
     QTRY_VERIFY_WITH_TIMEOUT((mode = shownCombo()) != nullptr, 10000);
-    QCOMPARE(mode->count(), 3);
+    QCOMPARE(mode->count(), 2);
+    QCOMPARE(mode->itemText(FloorFollow::Off), QString("Off"));
+    QCOMPARE(mode->itemText(FloorFollow::WithinRadius), QString("Within Radius"));
     QCOMPARE(mode->currentIndex(), 0);
 
     // NF3 Within Radius: the cells by the soloist, not the far end.
@@ -1173,15 +1176,10 @@ void FollowSpotCue_Test::floorLightsChangedWhileTheCuePlays()
     QTRY_VERIFY2_WITH_TIMEOUT(lit().contains(20) && lit().size() > 1 && !lit().contains(63),
                               qPrintable(said(lit()) + " || " + diag()), 3000);
 
-    // NF4 Nearest, while it plays: the one cell under the soloist.
-    QTRY_VERIFY_WITH_TIMEOUT((mode = shownCombo()) != nullptr, 3000);
-    mode->setCurrentIndex(FloorFollow::Nearest);
-    settle(50);
-    QTRY_COMPARE_WITH_TIMEOUT(playsMode(), double(FloorFollow::Nearest), 2000);
-    QTRY_VERIFY2_WITH_TIMEOUT(lit() == QList<int>({ 20 }), qPrintable("Nearest lit: " + said(lit())), 3000);
-    // They walk along the step: handed on.
+    // NF4 They walk along the step while it plays: the lit cells go with them.
     standOn(50);
-    QTRY_VERIFY2_WITH_TIMEOUT(lit() == QList<int>({ 50 }), qPrintable("Nearest lit: " + said(lit())), 3000);
+    QTRY_VERIFY2_WITH_TIMEOUT(lit().contains(50) && !lit().contains(20) && !lit().contains(0),
+                              qPrintable("walked lit: " + said(lit())), 3000);
 
     // NF5 Off: the bar as the look has it again.
     QTRY_VERIFY_WITH_TIMEOUT((mode = shownCombo()) != nullptr, 3000);
