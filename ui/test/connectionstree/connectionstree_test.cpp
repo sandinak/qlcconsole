@@ -231,6 +231,7 @@ void ConnectionsTree_Test::cleanup()
        must not leave every later test looking at the universe list. */
     QSettings().setValue(QStringLiteral("connections/byUniverse"), false);
     QSettings().remove(QStringLiteral("connections/universeColumns"));
+    QSettings().remove(QStringLiteral("connections/universeColumns2"));
     ConnectionsTree::setArrivalScanEnabled(true);
     delete m_doc;
     m_doc = NULL;
@@ -2867,19 +2868,19 @@ void ConnectionsTree_Test::byUniverseOutputSaysWhereEachProtocolGoes()
     stub->m_nameOverride = "E1.31";
     QVERIFY(iom->setOutputPatch(0, stub->name(), "", 0, false, 0));
     iom->universe(0)->outputPatch(0)->setPluginParameter("universe", 7);
-    QCOMPARE(outputOf(0), QString("sACN multicast U7"));
+    QCOMPARE(outputOf(0), QString("multicast"));
 
     // A USB widget: the interface is the device; no universe of its own.
     stub->m_nameOverride = "DMX USB";
     QVERIFY(iom->setOutputPatch(2, stub->name(), "", 1, false, 0));
-    QCOMPARE(outputOf(2), QString("DMX USB %1").arg(stub->outputs().at(1)));
+    QCOMPARE(outputOf(2), stub->outputs().at(1));
 
     // WLED: by the lantern, never the plugin's one interface.
     stub->m_nameOverride = "WLED";
     QVERIFY(iom->setOutputPatch(1, stub->name(), "", 0, false, 0));
-    QCOMPARE(outputOf(1), QString("WLED"));                      // nothing known yet
+    QCOMPARE(outputOf(1), QString("no device yet"));             // nothing known yet
     iom->universe(1)->outputPatch(0)->setPluginParameter("outputIP", "172.18.2.50");
-    QCOMPARE(outputOf(1), QString("WLED 172.18.2.50"));         // its IP
+    QCOMPARE(outputOf(1), QString("172.18.2.50"));              // its IP
     Fixture *fx = new Fixture(m_doc);
     fx->setChannels(15);
     fx->setUniverse(1);
@@ -2887,8 +2888,181 @@ void ConnectionsTree_Test::byUniverseOutputSaysWhereEachProtocolGoes()
     fx->setIPAddress("172.18.2.50");
     fx->setMacAddress("e08cfef992e0");
     QVERIFY(m_doc->addFixture(fx));
-    QCOMPARE(outputOf(1), QString("WLED e0:8c:fe:f9:92:e0"));   // its MAC, once known
+    QCOMPARE(outputOf(1), QString("e0:8c:fe:f9:92:e0"));        // its MAC, once known
     QVERIFY(outputOf(1).contains("JSON") == false);
+}
+
+/* Bench M10 ("an output column that denotes protocol .. and a Target
+   column that denotes what .. A for artnet and an IP .. or U for usb and a
+   device"): P is the protocol's one letter, Target only where it goes, U
+   the far end's universe -- never all of it run together in one cell. */
+void ConnectionsTree_Test::targetSaysOnlyWhereItGoes()
+{
+    IOPluginStub *stub = stubOf(m_doc);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    auto rowOf = [this](ConnectionsTree &tree, quint32 id) {
+        showUniverseList(tree);
+        tree.m_refreshTimer->stop();
+        tree.refresh();
+        return universeRow(tree.m_tree, id);
+    };
+    struct Case { const char *plugin; const char *letter; };
+    const Case cases[] = {
+        { "ArtNet", "A" }, { "E1.31", "S" }, { "WLED", "W" },
+        { "DMX USB", "U" }, { "uDMX", "U" }, { "Peperoni", "U" }, { "Velleman", "U" },
+        { "MIDI", "M" }, { "OSC", "O" }, { "OLA", "L" }, { "Loopback", "B" },
+    };
+    for (const Case &c : cases)
+    {
+        stub->m_nameOverride = c.plugin;
+        QVERIFY(iom->setOutputPatch(0, stub->name(), "", 1, false, 0));
+        ConnectionsTree tree(m_doc);
+        QTreeWidgetItem *row = rowOf(tree, 0);
+        QVERIFY2(row != nullptr, c.plugin);
+        QVERIFY2(row->text(COL_PROTO) == QString(c.letter),
+                 qPrintable(QString("%1: P %2").arg(c.plugin, row->text(COL_PROTO))));
+        QVERIFY2(row->toolTip(COL_PROTO).contains(c.plugin == QString("E1.31") ? "sACN" : c.plugin),
+                 qPrintable(row->toolTip(COL_PROTO)));
+        // Target never repeats the protocol P already says.
+        QVERIFY2(row->text(COL_OUTPUT).startsWith(c.plugin) == false,
+                 qPrintable(QString("%1: Target %2").arg(c.plugin, row->text(COL_OUTPUT))));
+        QVERIFY2(row->text(COL_OUTPUT).contains(QRegularExpression(" U[0-9]")) == false,
+                 qPrintable(row->text(COL_OUTPUT)));
+    }
+
+    // A USB interface: Target is the device itself, the line's name.
+    stub->m_nameOverride = "DMX USB";
+    QVERIFY(iom->setOutputPatch(0, stub->name(), "", 2, false, 0));
+    {
+        ConnectionsTree tree(m_doc);
+        QTreeWidgetItem *row = rowOf(tree, 0);
+        QVERIFY(row != nullptr);
+        QCOMPARE(row->text(COL_PROTO), QString("U"));
+        QCOMPARE(row->text(COL_OUTPUT), stub->outputs().at(2));
+        QCOMPARE(row->text(COL_U), QString());
+    }
+
+    // Not patched: no letter, Target says so.
+    while (iom->universesCount() < 2)
+        iom->addUniverse();
+    {
+        ConnectionsTree tree(m_doc);
+        tree.m_showUnused->setChecked(true);
+        QTreeWidgetItem *row = rowOf(tree, 1);
+        QVERIFY(row != nullptr);
+        QCOMPARE(row->text(COL_PROTO), QString());
+        QCOMPARE(row->text(COL_OUTPUT), QString("not patched"));
+    }
+}
+
+/* Bench M10: "double clicking to edit doesn't look right" -- the Output
+   cell read "ArtNet 172.18.2.61 U0" and opened a list of protocols. Each
+   cell now edits what it shows, in the cell: P the protocols by letter,
+   Target the IP (Art-Net, sACN, WLED) or the device (USB, MIDI). */
+void ConnectionsTree_Test::doubleClickEditsWhatTheCellShows()
+{
+    IOPluginStub *stub = stubOf(m_doc);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    while (iom->universesCount() < 2)
+        iom->addUniverse();
+
+    // USB: Target lists the devices, at the one patched; picking another moves it.
+    stub->m_nameOverride = "DMX USB";
+    QVERIFY(iom->setOutputPatch(0, stub->name(), "", 1, false, 0));
+    {
+        ConnectionsTree tree(m_doc);
+        showUniverseList(tree);
+        tree.m_refreshTimer->stop();
+        tree.refresh();
+        QTreeWidgetItem *row = universeRow(tree.m_tree, 0);
+        QVERIFY(row != nullptr);
+        QVERIFY(tree.isGridCell(tree.m_tree->indexFromItem(row, COL_OUTPUT)));
+        QWidget holder;
+        QComboBox *devices = qobject_cast<QComboBox *>(
+            tree.createCellEditor(&holder, tree.m_tree->indexFromItem(row, COL_OUTPUT)));
+        QVERIFY(devices != nullptr);
+        QCOMPARE(devices->count(), stub->outputs().count());
+        QCOMPARE(devices->currentIndex(), 1);
+        QVERIFY2(devices->currentText().contains(stub->outputs().at(1)), qPrintable(devices->currentText()));
+        // P: the protocols, each by its letter and name.
+        QComboBox *protocols = qobject_cast<QComboBox *>(
+            tree.createCellEditor(&holder, tree.m_tree->indexFromItem(row, COL_PROTO)));
+        QVERIFY(protocols != nullptr);
+        QCOMPARE(protocols->currentData().toString(), QString("DMX USB"));
+        QCOMPARE(protocols->currentText(), QString("U  DMX USB"));
+        QString err;
+        QVERIFY2(tree.commitCell(0, COL_OUTPUT, "2", &err), qPrintable(err));
+        QCOMPARE(iom->universe(0)->outputPatch(0)->output(), quint32(2));
+        QCOMPARE(universeRow(tree.m_tree, 0)->text(COL_OUTPUT), stub->outputs().at(2));
+    }
+
+    // WLED: Target is the primary lantern's IP, typed in the cell -- no
+    // discovery needed (bench M10: "the host may not be on that network or
+    // device not up while programming"); its backups are kept.
+    stub->m_nameOverride = "WLED";
+    stub->m_supportsTargets = true;
+    QVERIFY(iom->setOutputPatch(1, stub->name(), "", 0, false, 0));
+    OutputPatch *wled = iom->universe(1)->outputPatch(0);
+    wled->setPluginParameter("outputIP", "172.18.2.187");
+    wled->setPluginParameter("outputIP2", "172.18.2.188");
+    {
+        ConnectionsTree tree(m_doc);
+        showUniverseList(tree);
+        tree.m_refreshTimer->stop();
+        tree.refresh();
+        QTreeWidgetItem *row = universeRow(tree.m_tree, 1);
+        QVERIFY(row != nullptr);
+        QCOMPARE(row->text(COL_PROTO), QString("W"));
+        QVERIFY(tree.isGridCell(tree.m_tree->indexFromItem(row, COL_OUTPUT)));
+        QWidget holder;
+        QLineEdit *edit = qobject_cast<QLineEdit *>(
+            tree.createCellEditor(&holder, tree.m_tree->indexFromItem(row, COL_OUTPUT)));
+        QVERIFY(edit != nullptr);
+        QCOMPARE(edit->text(), QString("172.18.2.187"));
+        // A lantern nothing has heard (192.0.2.x answers nobody): kept as typed.
+        QString err;
+        QVERIFY2(tree.commitCell(1, COL_OUTPUT, "192.0.2.41", &err), qPrintable(err));
+        const QMap<QString, QVariant> pp = iom->universe(1)->outputPatch(0)->getPluginParameters();
+        QCOMPARE(pp.value("outputIP").toString(), QString("192.0.2.41"));
+        QCOMPARE(pp.value("outputIP2").toString(), QString("172.18.2.188"));   // the backup stays
+        QVERIFY2(universeRow(tree.m_tree, 1)->text(COL_OUTPUT).contains("192.0.2.41"),
+                 qPrintable(universeRow(tree.m_tree, 1)->text(COL_OUTPUT)));
+        // One step back puts the old address back.
+        QVERIFY(iom->patchUndo()->undo());
+        QCOMPARE(iom->universe(1)->outputPatch(0)->getPluginParameters().value("outputIP").toString(),
+                 QString("172.18.2.187"));
+        // Not an address: said, nothing changed.
+        QVERIFY(tree.commitCell(1, COL_OUTPUT, "not an ip!", &err) == false);
+        QVERIFY2(err.contains("not an address"), qPrintable(err));
+        QCOMPARE(iom->universe(1)->outputPatch(0)->getPluginParameters().value("outputIP").toString(),
+                 QString("172.18.2.187"));
+    }
+}
+
+/* A column set saved before P and Target keeps what it chose of the input
+   side; U comes in (Target no longer says it), the lone Mode letter that
+   read as a protocol goes, and IP is Target. */
+void ConnectionsTree_Test::columnsSavedBeforeTargetKeepTheirInputSide()
+{
+    QSettings().setValue(QStringLiteral("connections/universeColumns"),
+                         QStringList() << "output" << "ip" << "mode" << "input" << "feedback");
+    ConnectionsTree tree(m_doc);
+    tree.m_byUniverse->setChecked(true);
+    QVERIFY(tree.m_tree->isColumnHidden(COL_PROTO) == false);
+    QVERIFY(tree.m_tree->isColumnHidden(COL_OUTPUT) == false);
+    QVERIFY(tree.m_tree->isColumnHidden(COL_U) == false);
+    QVERIFY(tree.m_tree->isColumnHidden(COL_IP));
+    QVERIFY(tree.m_tree->isColumnHidden(COL_MODE));
+    QVERIFY(tree.m_tree->isColumnHidden(COL_INPUT) == false);
+    QVERIFY(tree.m_tree->isColumnHidden(COL_FEEDBACK) == false);
+    QVERIFY(tree.m_tree->isColumnHidden(COL_PT));
+    QCOMPARE(tree.m_tree->headerItem()->text(COL_OUTPUT), QString("Target"));
+    QCOMPARE(tree.m_tree->headerItem()->text(COL_PROTO), QString("P"));
+    // A choice made now is kept under its own name; the old set is left alone.
+    tree.setUniverseColumnShown(QStringLiteral("mode"), true);
+    QVERIFY(tree.m_tree->isColumnHidden(COL_MODE) == false);
+    QVERIFY(QSettings().value(QStringLiteral("connections/universeColumns2")).toStringList().contains("mode"));
+    QVERIFY(QSettings().value(QStringLiteral("connections/universeColumns")).toStringList().contains("ip"));
 }
 
 /* "when patching WLED .. it says unpatched even tho it is pointing to the
@@ -2915,14 +3089,15 @@ void ConnectionsTree_Test::aWledNotSetUpSaysWhyOnItsUniverse()
     check.noteWrite("172.18.2.187", "Set up WLED 172.18.2.187 for this show: Name: Staff.", false);
     QTreeWidgetItem *row = universeRow(tree.m_tree, 1);
     QVERIFY(row != NULL);
-    QCOMPARE(row->text(COL_OUTPUT), QString("WLED 172.18.2.187"));
+    QCOMPARE(row->text(COL_OUTPUT), QString("172.18.2.187"));
+    QCOMPARE(row->text(COL_PROTO), QString("W"));
     QVERIFY(row->foreground(COL_OUTPUT).color() != QColor(220, 90, 90));
 
     // Not set up: the row says why (refreshed by itself), and so does the pane.
     const QString why("WLED 172.18.2.187 was not set up: it did not answer (Connection refused).");
     check.noteWrite("172.18.2.187", why, false, true);
     row = universeRow(tree.m_tree, 1);
-    QVERIFY2(row->text(COL_OUTPUT).startsWith(QString::fromUtf8("⚠ WLED 172.18.2.187")),
+    QVERIFY2(row->text(COL_OUTPUT).startsWith(QString::fromUtf8("⚠ 172.18.2.187")),
              qPrintable(row->text(COL_OUTPUT)));
     QCOMPARE(row->foreground(COL_OUTPUT).color(), QColor(220, 90, 90));
     QVERIFY2(row->toolTip(COL_OUTPUT).contains(why), qPrintable(row->toolTip(COL_OUTPUT)));
@@ -3653,11 +3828,14 @@ void ConnectionsTree_Test::outputCellNamesTheDestinationNotTheLocalIp()
     tree.m_refreshTimer->stop();
     QTreeWidgetItem *one = universeRow(tree.m_tree, 0);
     QVERIFY(one != nullptr);
-    QCOMPARE(one->text(COL_OUTPUT), QString("ArtNet 192.0.2.77 U5"));
+    QCOMPARE(one->text(COL_OUTPUT), QString("192.0.2.77"));
+    QCOMPARE(one->text(COL_PROTO), QString("A"));
+    QCOMPARE(one->text(COL_U), QString("5"));
     QVERIFY(one->text(COL_OUTPUT).contains("10.254.2.1") == false);
     QTreeWidgetItem *two = universeRow(tree.m_tree, 1);
     QVERIFY(two != nullptr);
-    QVERIFY2(two->text(COL_OUTPUT).startsWith("ArtNet broadcast U1"), qPrintable(two->text(COL_OUTPUT)));
+    QVERIFY2(two->text(COL_OUTPUT).startsWith("broadcast"), qPrintable(two->text(COL_OUTPUT)));
+    QCOMPARE(two->text(COL_U), QString("1"));
     QVERIFY(two->text(COL_OUTPUT).contains("10.254.1.1") == false);
 
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
@@ -3804,8 +3982,10 @@ void ConnectionsTree_Test::aPatchOnAnAbsentInterfaceStillReadsAndEdits()
         QTreeWidgetItem *a = universeRow(tree.m_tree, 0);
         QTreeWidgetItem *b = universeRow(tree.m_tree, 1);
         QVERIFY(a != nullptr && b != nullptr);
-        QCOMPARE(a->text(COL_OUTPUT), QString::fromUtf8("⚠ ArtNet 192.0.2.77 U1"));
-        QCOMPARE(b->text(COL_OUTPUT), QString::fromUtf8("⚠ ArtNet broadcast U1"));
+        QCOMPARE(a->text(COL_OUTPUT), QString::fromUtf8("⚠ 192.0.2.77"));
+        QCOMPARE(b->text(COL_OUTPUT), QString::fromUtf8("⚠ broadcast"));
+        QCOMPARE(a->text(COL_U), QString("1"));
+        QCOMPARE(b->text(COL_U), QString("1"));
         QVERIFY2(b->toolTip(COL_OUTPUT).contains("broadcast 10.254.9.255"), qPrintable(b->toolTip(COL_OUTPUT)));
         QVERIFY(a->text(COL_OUTPUT).contains("10.254.9.126") == false);
         QVERIFY(b->text(COL_OUTPUT).contains("10.254.9.126") == false);
@@ -4002,8 +4182,8 @@ void ConnectionsTree_Test::eachOutputLegReadsItsOwnDestination()
     ConnectionsTree tree(m_doc);
     showUniverseList(tree);
     tree.m_refreshTimer->stop();
-    const QString vlan = QString::fromUtf8("ArtNet 172.18.2.7 U1");
-    const QString wifi = QString::fromUtf8("ArtNet broadcast U2");
+    const QString vlan = QString::fromUtf8("172.18.2.7");
+    const QString wifi = QString::fromUtf8("broadcast");
     auto row = [&]() {
         tree.refresh();
         QApplication::processEvents();
@@ -4103,6 +4283,8 @@ void ConnectionsTree_Test::eachOutputLegReadsItsOwnDestination()
         macDark.setColor(QPalette::Text, QColor("#dfdfdf"));
         QApplication::setPalette(App::themePalette(App::ThemeDefault, macDark));
         const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+        // Mode is opt-in (bench M10): on, spelled out, it must still be whole.
+        tree.setUniverseColumnShown(QStringLiteral("mode"), true);
         foreach (const QSize &sz, QList<QSize>() << QSize(1024, 640) << QSize(1440, 900) << QSize(1920, 1080))
         {
             tree.resize(sz);
@@ -4110,6 +4292,7 @@ void ConnectionsTree_Test::eachOutputLegReadsItsOwnDestination()
             tree.fitOutputColumn();
             QApplication::processEvents();
             QTreeWidgetItem *leg = universeRow(tree.m_tree, U3)->child(1);
+            QVERIFY(tree.m_tree->isColumnHidden(COL_MODE) == false);
             QVERIFY(leg->isSelected() && universeRow(tree.m_tree, U3)->isSelected() == false);
             const QRect mode = tree.m_tree->visualRect(tree.m_tree->indexFromItem(leg, COL_MODE));
             const int need = QFontMetrics(tree.m_tree->font()).horizontalAdvance(leg->text(COL_MODE));
@@ -4188,7 +4371,8 @@ void ConnectionsTree_Test::removeThisOutputTakesOnlyThatOne()
     QCOMPARE(u->outputPatch(0)->getPluginParameters().value("outputIP").toString(), QString("172.18.2.7"));
     QVERIFY(u->outputPatch(0)->isPending() == false);
     QCOMPARE(row()->childCount(), 0);
-    QCOMPARE(row()->text(COL_OUTPUT), QString::fromUtf8("ArtNet 172.18.2.7 U1"));
+    QCOMPARE(row()->text(COL_OUTPUT), QString::fromUtf8("172.18.2.7"));
+    QCOMPARE(row()->text(COL_U), QString("1"));
     QVERIFY(m_doc->isModified());
 
     // One step back.
@@ -4209,7 +4393,8 @@ void ConnectionsTree_Test::removeThisOutputTakesOnlyThatOne()
     QVERIFY2(u->outputPatchesCount() == 1, qPrintable(legDump(u)));
     QVERIFY(u->outputPatch(0)->isPending() == false);
     QVERIFY(u->outputPatch(0)->getPluginParameters().contains("outputIP") == false);
-    QCOMPARE(row()->text(COL_OUTPUT), QString::fromUtf8("ArtNet broadcast U2"));
+    QCOMPARE(row()->text(COL_OUTPUT), QString::fromUtf8("broadcast"));
+    QCOMPARE(row()->text(COL_U), QString("2"));
 }
 
 /* Q452 A: Add Another Output… opens the pane on a new output beside the
@@ -4710,8 +4895,11 @@ void ConnectionsTree_Test::anOutputRowsCellsAreFields()
     QCOMPARE(leg->text(COL_PROTO), QString("A"));
     QCOMPARE(leg->toolTip(COL_PROTO), QString("ArtNet"));
     QVERIFY2(leg->toolTip(COL_MODE).isEmpty() == false, "mode tooltip");
-    QCOMPARE(leg->text(COL_MODE).size(), 1);
+    // Spelled out: a lone "S" for Standard read as sACN (bench M10).
+    QCOMPARE(leg->text(COL_MODE), leg->toolTip(COL_MODE));
+    QVERIFY(leg->text(COL_MODE).size() > 1);
     QVERIFY(tree.isGridCell(tree.m_tree->indexFromItem(leg, COL_IP)));
+    QVERIFY(tree.isGridCell(tree.m_tree->indexFromItem(leg, COL_OUTPUT)));
     QVERIFY(tree.isGridCell(tree.m_tree->indexFromItem(leg, COL_PROTO)));
 
     // Typing an IP in the output row's cell retargets that output.
@@ -4720,6 +4908,14 @@ void ConnectionsTree_Test::anOutputRowsCellsAreFields()
     QVERIFY2(tree.commitCell(U3, COL_IP, "172.18.2.99", &err, id), qPrintable(err));
     QCOMPARE(u->outputPatch(0)->getPluginParameters().value("outputIP").toString(), QString("172.18.2.99"));
     QCOMPARE(u->outputPatchesCount(), 2);
+
+    // So does typing it in Target, the cell that shows it.
+    QTreeWidgetItem *again = universeRow(tree.m_tree, U3)->child(0);
+    const QString id2 = again->data(COL_NAME, ROLE_LEGID).toString();
+    QVERIFY2(tree.commitCell(U3, COL_OUTPUT, "172.18.2.98", &err, id2), qPrintable(err));
+    QCOMPARE(u->outputPatch(0)->getPluginParameters().value("outputIP").toString(), QString("172.18.2.98"));
+    QCOMPARE(u->outputPatchesCount(), 2);
+    QCOMPARE(universeRow(tree.m_tree, U3)->child(0)->text(COL_OUTPUT), QString("172.18.2.98"));
 }
 
 namespace {
@@ -6071,13 +6267,16 @@ void ConnectionsTree_Test::byUniverseOutputSideIsWholeAndInputSideScrolls()
     tree.m_refreshTimer->stop();
     tree.refresh();
 
-    // Order: the name, then the output side, then the input side.
+    // Order: the name, then the output side (P, Target, U), then the input side.
     QHeaderView *h = tree.m_tree->header();
-    const int order[] = { COL_NAME, COL_OUTPUT, COL_PROTO, COL_IP, COL_MODE, COL_INPUT, COL_PT };
-    for (int i = 0; i < 6; i++)
+    const int order[] = { COL_NAME, COL_PROTO, COL_OUTPUT, COL_U, COL_INPUT, COL_PT };
+    for (int i = 0; i < 5; i++)
         QVERIFY2(h->visualIndex(order[i]) < h->visualIndex(order[i + 1]), qPrintable(QString::number(i)));
-    QVERIFY(h->visualIndex(COL_PROFILE) > h->visualIndex(COL_MODE));
-    QVERIFY(h->visualIndex(COL_FEEDBACK) > h->visualIndex(COL_MODE));
+    QCOMPARE(h->visualIndex(COL_PROTO) + 1, h->visualIndex(COL_OUTPUT));
+    QVERIFY(h->visualIndex(COL_PROFILE) > h->visualIndex(COL_U));
+    QVERIFY(h->visualIndex(COL_FEEDBACK) > h->visualIndex(COL_U));
+    QVERIFY(tree.m_tree->isColumnHidden(COL_IP));
+    QVERIFY(tree.m_tree->isColumnHidden(COL_MODE));
 
     foreach (const QSize &size, QList<QSize>() << QSize(1024, 640) << QSize(1440, 900) << QSize(1920, 1080))
     {
@@ -6088,14 +6287,14 @@ void ConnectionsTree_Test::byUniverseOutputSideIsWholeAndInputSideScrolls()
         const QString at = QString("%1x%2").arg(size.width()).arg(size.height());
         const int vp = tree.m_tree->viewport()->width();
         QCOMPARE(tree.m_tree->horizontalScrollBar()->value(), 0);
-        foreach (int c, QList<int>() << COL_NAME << COL_OUTPUT << COL_PROTO << COL_IP << COL_MODE)
+        foreach (int c, QList<int>() << COL_NAME << COL_PROTO << COL_OUTPUT << COL_U)
         {
             QVERIFY2(tree.m_tree->isColumnHidden(c) == false, qPrintable(at));
             const int right = h->sectionViewportPosition(c) + h->sectionSize(c);
-            QVERIFY2(right <= vp, qPrintable(QString("%1: column %2 ends at %3 of %4 (widths name %5 out %6 P %7 IP %8 mode %9)")
+            QVERIFY2(right <= vp, qPrintable(QString("%1: column %2 ends at %3 of %4 (widths name %5 P %6 target %7 U %8)")
                      .arg(at).arg(c).arg(right).arg(vp).arg(h->sectionSize(COL_NAME))
-                     .arg(h->sectionSize(COL_OUTPUT)).arg(h->sectionSize(COL_PROTO))
-                     .arg(h->sectionSize(COL_IP)).arg(h->sectionSize(COL_MODE))));
+                     .arg(h->sectionSize(COL_PROTO)).arg(h->sectionSize(COL_OUTPUT))
+                     .arg(h->sectionSize(COL_U))));
         }
         // Output is whole (not elided) on the rows shown.
         QVERIFY2(h->sectionSize(COL_OUTPUT) >= qMin(tree.outputColumnNeed(), 220), qPrintable(at));
@@ -6108,6 +6307,12 @@ void ConnectionsTree_Test::byUniverseOutputSideIsWholeAndInputSideScrolls()
 /* The By universe list with every column shown and narrowed, scrolled to
    its right end: the input side on screen, the names (column 0) scrolled
    away under the frozen name column. */
+/* The list's width in the scrolled-right tests: narrower than the By
+   universe columns all shown (P, Target, U are narrow since bench M10:
+   500 px no longer scrolled on every platform's fonts), and still more than
+   twice the name, which the frozen name needs. */
+static const int kScrolledListWidth = 400;
+
 static QTreeView *scrolledRightByUniverse(Doc *doc, ConnectionsTree &tree)
 {
     IOPluginStub *stub = fourPortNode(doc);
@@ -6130,7 +6335,7 @@ static QTreeView *scrolledRightByUniverse(Doc *doc, ConnectionsTree &tree)
     QSplitter *split = qobject_cast<QSplitter *>(tree.m_tree->parentWidget());
     if (split == nullptr)
         return nullptr;
-    split->setSizes(QList<int>() << 500 << 500);
+    split->setSizes(QList<int>() << kScrolledListWidth << 1000 - kScrolledListWidth);
     for (int i = 0; i < 5; i++)
         QApplication::processEvents();
     QScrollBar *h = tree.m_tree->horizontalScrollBar();
@@ -6174,7 +6379,7 @@ void ConnectionsTree_Test::byUniverseNameStaysWhenScrolledRight()
 
     // Scrolled down, it follows; the periodic rebuild keeps both.
     tree.resize(1000, 150);
-    qobject_cast<QSplitter *>(tree.m_tree->parentWidget())->setSizes(QList<int>() << 500 << 500);
+    qobject_cast<QSplitter *>(tree.m_tree->parentWidget())->setSizes(QList<int>() << kScrolledListWidth << 1000 - kScrolledListWidth);
     for (int i = 0; i < 5; i++)
         QApplication::processEvents();
     QVERIFY(h->maximum() > 0);
@@ -6350,11 +6555,11 @@ void ConnectionsTree_Test::byUniverseColumnsShowHideAndAreRemembered()
     tree.m_byUniverse->setChecked(true);
     QVERIFY(tree.m_columnsButton->isVisibleTo(&tree));
     QVERIFY(tree.m_tree->isColumnHidden(COL_OUTPUT) == false);
-    // IP is on (a field to type into on every output row); U is opt-in.
-    QVERIFY(tree.m_tree->isColumnHidden(COL_IP) == false);
-    QVERIFY(tree.m_tree->isColumnHidden(COL_U));
+    // P, Target and U (bench M10); IP is Target now, Mode opt-in.
+    QVERIFY(tree.m_tree->isColumnHidden(COL_IP));
+    QVERIFY(tree.m_tree->isColumnHidden(COL_U) == false);
     QVERIFY(tree.m_tree->isColumnHidden(COL_PROTO) == false);
-    QVERIFY(tree.m_tree->isColumnHidden(COL_MODE) == false);
+    QVERIFY(tree.m_tree->isColumnHidden(COL_MODE));
     QVERIFY(tree.m_tree->isColumnHidden(COL_INPUT) == false);
     QVERIFY(tree.m_tree->isColumnHidden(COL_PROFILE));
     QVERIFY(tree.m_tree->isColumnHidden(COL_FEEDBACK));
@@ -6378,9 +6583,9 @@ void ConnectionsTree_Test::byUniverseColumnsShowHideAndAreRemembered()
     });
     tree.slotHeaderMenu(QPoint(5, 5));
     QApplication::processEvents();
-    // Output is always there (in Detail's place): not one to hide.
-    QCOMPARE(seen, QStringList() << "IP" << "U" << "Mode" << "Input"
-                                 << "Profile" << "Feedback" << "PT" << "P");
+    // P and Target are always there (in Detail's place), IP never: not offered.
+    QCOMPARE(seen, QStringList() << "U" << "Mode" << "Input"
+                                 << "Profile" << "Feedback" << "PT");
     QVERIFY(tree.m_tree->isColumnHidden(COL_FEEDBACK) == false);
     QVERIFY(tree.m_tree->isColumnHidden(COL_PT));
 
@@ -6389,22 +6594,25 @@ void ConnectionsTree_Test::byUniverseColumnsShowHideAndAreRemembered()
     QVERIFY(again.m_byUniverse->isChecked());
     QVERIFY(again.m_tree->isColumnHidden(COL_FEEDBACK) == false);
     QVERIFY(again.m_tree->isColumnHidden(COL_PT));
-    QVERIFY(again.m_tree->isColumnHidden(COL_MODE) == false);
+    QVERIFY(again.m_tree->isColumnHidden(COL_MODE));
 
     // The Columns button is the same menu.
     QMenu menu;
     again.fillColumnsMenu(&menu);
-    QCOMPARE(menu.actions().count(), 8);
-    QVERIFY(menu.actions().at(5)->isChecked());         // Feedback
-    QVERIFY(menu.actions().at(6)->isChecked() == false); // PT
+    QCOMPARE(menu.actions().count(), 6);
+    QVERIFY(menu.actions().at(4)->isChecked());         // Feedback
+    QVERIFY(menu.actions().at(5)->isChecked() == false); // PT
 
-    // Even taken off in a saved list, Output stays; Detail is not shown, and
-    // Output stands where it was, beside the name.
-    QSettings().setValue(QStringLiteral("connections/universeColumns"), QStringList() << "ip");
+    // Even taken off in a saved list, P and Target stay; Detail is not
+    // shown, and P then Target stand where it was, beside the name.
+    QSettings().setValue(QStringLiteral("connections/universeColumns2"), QStringList() << "ip");
     again.applyUniverseColumns();
     QVERIFY(again.m_tree->isColumnHidden(COL_OUTPUT) == false);
+    QVERIFY(again.m_tree->isColumnHidden(COL_PROTO) == false);
+    QVERIFY(again.m_tree->isColumnHidden(COL_IP));
     QVERIFY(again.m_tree->isColumnHidden(COL_DETAIL));
-    QCOMPARE(again.m_tree->header()->visualIndex(COL_OUTPUT), 1);
+    QCOMPARE(again.m_tree->header()->visualIndex(COL_PROTO), 1);
+    QCOMPARE(again.m_tree->header()->visualIndex(COL_OUTPUT), 2);
 
     // The wiring's header has no columns to choose; Detail is back, second.
     again.m_byUniverse->setChecked(false);
@@ -6454,11 +6662,12 @@ void ConnectionsTree_Test::byUniverseColumnsReadThePatch()
 
     QTreeWidgetItem *one = universeRow(tree.m_tree, 0);
     QVERIFY(one != NULL);
-    // The whole destination: protocol, interface, the universe on the node.
-    QCOMPARE(one->text(COL_OUTPUT), QString("ArtNet 172.18.2.50 U0:1:2"));
+    // P the protocol, Target where it goes, U the universe on the node.
+    QCOMPARE(one->text(COL_PROTO), QString("A"));
+    QCOMPARE(one->text(COL_OUTPUT), QString("172.18.2.50"));
     QCOMPARE(one->text(COL_IP), QString("172.18.2.50"));
     QCOMPARE(one->text(COL_U), QString("0:1:2"));
-    QCOMPARE(one->text(COL_MODE), QString("F"));
+    QCOMPARE(one->text(COL_MODE), QString("Full"));
     QCOMPARE(one->text(COL_INPUT), QString("ArtNet · %1 · universe 5").arg(stub->inputs().at(2)));
     QCOMPARE(one->text(COL_PROFILE), QString());
     QCOMPARE(one->text(COL_FEEDBACK), QString());
@@ -6472,10 +6681,10 @@ void ConnectionsTree_Test::byUniverseColumnsReadThePatch()
     QTreeWidgetItem *two = universeRow(tree.m_tree, 1);
     QVERIFY(two != NULL);
     // No port address set: Art-Net's is the universe's own number.
-    QCOMPARE(two->text(COL_OUTPUT), QString("ArtNet broadcast U1"));
+    QCOMPARE(two->text(COL_OUTPUT), QString("broadcast"));
     QCOMPARE(two->text(COL_IP), QString("broadcast"));
-    QCOMPARE(two->text(COL_U), QString());
-    QCOMPARE(two->text(COL_MODE), QString("S"));
+    QCOMPARE(two->text(COL_U), QString("1"));      // in Target no longer: said here
+    QCOMPARE(two->text(COL_MODE), QString("Standard"));
     QCOMPARE(two->text(COL_INPUT), QString());
     QCOMPARE(two->text(COL_FEEDBACK), QString());
     QCOMPARE(two->text(COL_PT), QString());
@@ -6483,7 +6692,7 @@ void ConnectionsTree_Test::byUniverseColumnsReadThePatch()
     // A double-click on a column the grid doesn't edit opens no window (a
     // patch cell is edited in place: byUniverseCellsEditThePatch).
     tree.m_byUniverse->blockSignals(true);   // keep the columns as they are
-    QSettings().setValue(QStringLiteral("connections/universeColumns"),
+    QSettings().setValue(QStringLiteral("connections/universeColumns2"),
                          QStringList() << "ip" << "mode");
     tree.applyUniverseColumns();
     tree.m_byUniverse->blockSignals(false);
@@ -6497,7 +6706,7 @@ void ConnectionsTree_Test::byUniverseColumnsReadThePatch()
     // A change of patch shows at the next rebuild.
     op->setPluginParameter("transmitMode", "Partial");
     tree.refresh();
-    QCOMPARE(universeRow(tree.m_tree, 0)->text(COL_MODE), QString("P"));
+    QCOMPARE(universeRow(tree.m_tree, 0)->text(COL_MODE), QString("Partial"));
 }
 
 void ConnectionsTree_Test::severalSelectedTakeOneTransmitMode()
@@ -7095,9 +7304,9 @@ bool editCellByHand(ConnectionsTree &tree, quint32 universe, int column, const Q
 void ConnectionsTree_Test::byUniverseCellsEditThePatch()
 {
     ResolverReset reset;
-    // The IP and U fields, turned on (Columns): off by default.
-    QSettings().setValue(QStringLiteral("connections/universeColumns"),
-                         QStringList() << "output" << "ip" << "u" << "mode" << "input" << "pt");
+    // Mode, turned on (Columns): off by default. P, Target and U always.
+    QSettings().setValue(QStringLiteral("connections/universeColumns2"),
+                         QStringList() << "output" << "u" << "mode" << "input" << "pt");
     networkMachine(m_doc);
     InputOutputMap *iom = m_doc->inputOutputMap();
     QVERIFY(iom->setOutputPatch(1, "ArtNet", "", 1, false, 0));
@@ -7122,10 +7331,19 @@ void ConnectionsTree_Test::byUniverseCellsEditThePatch()
         tree.createCellEditor(holder, tree.m_tree->indexFromItem(row, COL_IP)));
     QVERIFY(ipEdit != NULL);
     QCOMPARE(ipEdit->text(), QString("172.18.2.50"));
-    QComboBox *outCombo = qobject_cast<QComboBox *>(
+    // Target holds the IP it shows, P the protocol it shows (bench M10:
+    // a protocol list over the whole destination did not look right).
+    QLineEdit *targetEdit = qobject_cast<QLineEdit *>(
         tree.createCellEditor(holder, tree.m_tree->indexFromItem(row, COL_OUTPUT)));
-    QVERIFY(outCombo != NULL);
-    QCOMPARE(outCombo->currentData().toString(), QString("ArtNet"));
+    QVERIFY(targetEdit != NULL);
+    QCOMPARE(targetEdit->text(), QString("172.18.2.50"));
+    QCOMPARE(row->text(COL_OUTPUT), targetEdit->text());
+    QComboBox *protoCombo = qobject_cast<QComboBox *>(
+        tree.createCellEditor(holder, tree.m_tree->indexFromItem(row, COL_PROTO)));
+    QVERIFY(protoCombo != NULL);
+    QCOMPARE(protoCombo->currentData().toString(), QString("ArtNet"));
+    QVERIFY2(protoCombo->currentText().startsWith(row->text(COL_PROTO) + " "),
+             qPrintable(protoCombo->currentText()));
     delete holder;
 
     // A bare number in U is the universe on the node: double-click the
@@ -7136,13 +7354,14 @@ void ConnectionsTree_Test::byUniverseCellsEditThePatch()
     QCOMPARE(universeRow(tree.m_tree, 1)->text(COL_U), QString("0:1:0"));
     // The pane beside it shows it too.
     QCOMPARE(tree.m_connPane->m_targetPort->text(), QString("0:1:0"));
-    // An IP: sent there, out of the interface on its network.
-    QVERIFY(editCellByHand(tree, 1, COL_IP, "192.168.1.9"));
+    // An IP, typed in Target: sent there, out of the interface on its network.
+    QVERIFY(editCellByHand(tree, 1, COL_OUTPUT, "192.168.1.9"));
     op = iom->universe(1)->outputPatch(0);
     QCOMPARE(op->output(), quint32(2));
     QCOMPARE(op->getPluginParameters().value("outputIP").toString(), QString("192.168.1.9"));
     QCOMPARE(tree.m_connPane->m_targetIP->text(), QString("192.168.1.9"));
     QCOMPARE(tree.m_connPane->m_protocolCombo->currentData().toString(), QString("ArtNet"));
+    QCOMPARE(universeRow(tree.m_tree, 1)->text(COL_OUTPUT), QString("192.168.1.9"));
     // Mode and passthrough: lists.
     QVERIFY(editCellByHand(tree, 1, COL_MODE, "Full"));
     QCOMPARE(iom->universe(1)->outputPatch(0)->getPluginParameters().value("transmitMode").toString(),
@@ -7159,7 +7378,7 @@ void ConnectionsTree_Test::byUniverseCellsEditThePatch()
     QVERIFY(tree.commitCell(1, COL_IP, "nope", &error) == false);
     QVERIFY2(error.contains("not an IP address"), qPrintable(error));
 
-    // An unpatched universe given Art-Net from its Output cell: nothing is
+    // An unpatched universe given Art-Net from its Target cell: nothing is
     // sent yet -- the pane takes the pick, and Broadcast picked there
     // patches it, on the first interface that is not loopback.
     QVERIFY(editCellByHand(tree, 4, COL_OUTPUT, "ArtNet"));
@@ -7170,8 +7389,8 @@ void ConnectionsTree_Test::byUniverseCellsEditThePatch()
     QApplication::processEvents();
     QCOMPARE(iom->universe(4)->outputPatchesCount(), 1);
     QCOMPARE(iom->universe(4)->outputPatch(0)->output(), quint32(1));
-    // And taken off it again.
-    QVERIFY(editCellByHand(tree, 4, COL_OUTPUT, ""));
+    // And taken off it again, from P.
+    QVERIFY(editCellByHand(tree, 4, COL_PROTO, ""));
     // A double-click on the name renames it in place: no window.
     {
         EditorSpy spy;
