@@ -23043,39 +23043,43 @@ void Monitor_Test::doubleClickingANetworkNodeOpensIt()
     // TEMP diag: what happens to dialogs on Windows.
     static QStringList diag;
     diag.clear();
+    static bool armed;
+    armed = false;
     struct DiagFilter : QObject
     {
         bool eventFilter(QObject *o, QEvent *e) override
         {
             const QEvent::Type t = e->type();
-            if (t == QEvent::Show || t == QEvent::Hide || t == QEvent::Close || t == QEvent::KeyPress
-                || t == QEvent::WindowBlocked || t == QEvent::WindowUnblocked || t == QEvent::Timer
-                || t == QEvent::MetaCall || t == QEvent::DeferredDelete)
+            const QString cls = QString::fromLatin1(o->metaObject()->className());
+            if (!armed)
             {
-                if (o->isWidgetType() || t == QEvent::MetaCall || t == QEvent::DeferredDelete)
+                if (t == QEvent::Show && cls == QLatin1String("NetworkTopologyDialog"))
                 {
-                    if (t == QEvent::Timer && !o->isWidgetType())
-                        return false;
-                    diag << QString("%1:%2(%3)").arg(int(t)).arg(QString::fromLatin1(o->metaObject()->className()), o->objectName());
+                    armed = true;
+                    diag << "SHOWN";
+                    QDialog *d = qobject_cast<QDialog *>(o);
+                    QObject::connect(d, &QDialog::finished, [](int r) { diag << QString("finished(%1)").arg(r); });
                 }
+                return false;
             }
+            if (o->isWidgetType() && !static_cast<QWidget *>(o)->isWindow())
+                return false;
+            if (t == QEvent::Paint || t == QEvent::UpdateRequest || t == QEvent::LayoutRequest
+                || t == QEvent::Polish || t == QEvent::PolishRequest || t == QEvent::ChildAdded
+                || t == QEvent::ChildRemoved || t == QEvent::ChildPolished || t == QEvent::Move
+                || t == QEvent::Resize || t == QEvent::WindowBlocked || t == QEvent::WindowUnblocked
+                || t == QEvent::MouseMove || t == QEvent::HoverMove || t == QEvent::DynamicPropertyChange)
+                return false;
+            const QString one = QString("%1:%2").arg(int(t)).arg(cls);
+            if (diag.isEmpty() || diag.last() != one)
+                diag << one;
             return false;
         }
     } filt;
     qApp->installEventFilter(&filt);
     auto unfilt = qScopeGuard([&filt]() { qApp->removeEventFilter(&filt); });
-    {
-        QStringList docs;
-        for (QObject *c : children())
-            docs << QString::fromLatin1(c->metaObject()->className());
-        diag << "children:" + docs.join(",");
-        QStringList tl;
-        for (QWidget *w : QApplication::topLevelWidgets())
-            if (w->isVisible())
-                tl << QString("%1 '%2'").arg(QString::fromLatin1(w->metaObject()->className()), w->windowTitle());
-        diag << "visibleTL:" + tl.join(",");
-    }
     QTimer::singleShot(0, []() {
+        diag << "DIAGCB";
         QWindow *mw = QGuiApplication::modalWindow();
         QStringList tl;
         for (QWidget *w : QApplication::topLevelWidgets())
@@ -23086,7 +23090,7 @@ void Monitor_Test::doubleClickingANetworkNodeOpensIt()
             if (w->isVisible())
                 wins << QString("%1 mod=%2").arg(QString::fromLatin1(w->metaObject()->className())).arg(int(w->modality()));
         QVERIFY2(QApplication::activeModalWidget() != nullptr,
-                 qPrintable(QString("DIAG modalWindow=%1 visibleTL=[%2] wins=[%3] seq=[%4]")
+                 qPrintable(QString("DIAG mw=%1 tl=[%2] wins=[%3] seq=[%4]")
                             .arg(QString::fromLatin1(mw ? mw->metaObject()->className() : "null"), tl.join(";"), wins.join(";"),
                                  diag.join(" "))));
     });
