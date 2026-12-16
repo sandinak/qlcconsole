@@ -4525,7 +4525,12 @@ void MonitorGraphicsView::refreshRiserFixtures()
         // Riser/deck mounts follow the platform; so do members of a studio frame
         // that is slaved to a platform (the unified placement path).
         if (rp.onRiser() || rp.onDeck() || props->fixtureFrameGroup(it.key()) != 0)
+        {
             updateFixture(it.key());
+            /* A light on a riser's face moves with the riser without its own
+               position being set: a target on it is redrawn here (NF1). */
+            updateTargetsOnLight(it.key());
+        }
     }
 }
 
