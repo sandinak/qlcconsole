@@ -312,11 +312,17 @@ void VenueMenu::fill(QMenu *menu, Doc *doc, QWidget *parent)
     FocusMenu::setAvailable(rename, renameBlocked(doc),
                             active.isEmpty() ? QString() : tr("Give %1 another name").arg(active));
 
-    QAction *rig = menu->addAction(tr("Rig and Universes…"), parent, [doc, parent]() {
+    /* Greyed until a venue is applied: the menu says so on the item itself,
+       not only in a tooltip (bench 12-15 M3: "not selectable", no reason
+       seen). */
+    const QString rigBlocked = FocusMenu::venueRigBlocked(doc);
+    QAction *rig = menu->addAction(rigBlocked.isEmpty() ? tr("Rig and Universes…")
+                                                        : tr("Rig and Universes… (apply a venue first)"),
+                                   parent, [doc, parent]() {
         VenueRigDialog::open(doc, parent, venuesOf(doc)->activeVenue());
     });
     rig->setObjectName(QStringLiteral("venueRig"));
-    FocusMenu::setAvailable(rig, FocusMenu::venueRigBlocked(doc),
+    FocusMenu::setAvailable(rig, rigBlocked,
                             tr("This venue's house rig, its outputs for each universe, the channels it keeps, "
                                "and the clash check"));
 
