@@ -375,8 +375,17 @@ plot are right. A point missed by more is marked in red, and the light's
 line says so: the light has moved on the plot or in the air (slid along
 its pipe, turned) since it was focused, or it was knocked between focuses,
 and offsets alone will not fix it. Check where it hangs, then focus it
-again. The fit only reads: it changes nothing on the rig. A CSV has no
+again. The report only reads: it changes nothing on the rig. A CSV has no
 measured points; use the PDF or web page.
+
+**Taking the fit.** To give a light the fitted offsets, right-click it on
+the plot and choose **Take Fitted Offsets (3 points)**; the item is there
+only when its points fit offsets other than the ones it has, and its
+tooltip is the report's line. It sets the offsets as a focus save would
+(with a venue applied, as that venue's correction) and says so on the
+notice line; **Undo** puts the old ones back. It is never done by itself,
+and it is refused while the show runs (Operate), during a practice, and
+when the light was focused again since you opened the menu.
 
 ![A focus report: each light's call, owner, target and where it is, its correction, who checked it, and the flags](../images/focus-report.png)
 

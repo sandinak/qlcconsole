@@ -52,6 +52,7 @@ private slots:
     void aFitFindsTheOffsetsThePointsAgreeOn();
     void pointsThatDisagreeSayTheLightMoved();
     void theFocusReportListsTheMeasuredPoints();
+    void takingTheFitIsAskedForAndGuarded();
 
 private:
     Doc *m_doc = nullptr;

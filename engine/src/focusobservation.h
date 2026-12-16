@@ -131,6 +131,24 @@ struct QLC_ENGINE_EXPORT FocusFit
 
     /** Fit head @p fid from its observations in @p doc's show. */
     static FocusFit fit(Doc *doc, quint32 fid);
+
+    /** Worth taking: a fit that changes the head's offsets by a twentieth
+     *  of a degree or more. */
+    bool changesOffsets() const { return isFit() && changeDeg() >= 0.05f; }
+
+    /** Take the fit: set the head's pan and tilt offsets to it, as a focus
+     *  save does (in a venue, the venue's correction). Only when asked
+     *  (never automatic); the caller makes the undo step. Refuses (false,
+     *  @p why) without a fit that changes anything, in Operate (the lights
+     *  are live), during a scramble practice, and when the head's offsets
+     *  are no longer the ones it was fitted against (focused again since:
+     *  fit it again). Marks the show modified. */
+    bool apply(Doc *doc, QString *why = nullptr) const;
+    /** Set head @p fid's offsets as a focus save does: on the rig, and with
+     *  a venue applied as its correction there (the show's own calibration
+     *  held first). apply() uses it, and an undo of it puts the old ones
+     *  back the same way. Marks the show modified. */
+    static void setHeadOffsets(Doc *doc, quint32 fid, float panDeg, float tiltDeg);
 };
 
 /** @} */

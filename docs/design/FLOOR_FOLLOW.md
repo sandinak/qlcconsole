@@ -115,8 +115,16 @@ Tests: `::aFitFindsTheOffsetsThePointsAgreeOn` (a hung spot and a
 mirrored floor mover), `::pointsThatDisagreeSayTheLightMoved`,
 `::theFocusReportListsTheMeasuredPoints`.
 
-Not yet: taking the fit onto the head (a control, or a button by the
-report); fitting the head's place or facing when the points disagree (with
+- **Taking it** (`FocusFit::apply()`, the plot's right-click **Take
+  Fitted Offsets (N points)**, `Monitor::takeFittedOffsets()`): only when
+  asked; shown only when `changesOffsets()` (a twentieth of a degree or
+  more). Refused in Operate, during a practice, and when the head's offsets
+  are not the ones it was fitted against. `FocusFit::setHeadOffsets()` sets
+  them as a focus save does (`ensureBase()` + `record()` with a venue
+  applied); the undo step (`pushUndoCallback`) goes back through it too, so
+  the venue's correction follows. Test: `::takingTheFitIsAskedForAndGuarded`.
+
+Not yet: fitting the head's place or facing when the points disagree (with
 three or more points the five unknowns are solvable; the plot is measured,
 so a disagreement is shown, not fixed, for now).
 

@@ -116,6 +116,8 @@
 #include "monitor.h"
 #include "aimsolver.h"
 #include "panturn.h"
+#include "focusobservation.h"
+#include "focusreport.h"
 #include "linecurve.h"
 #include "qlcfixturemode.h"
 #include "qlcpalette.h"
@@ -11051,6 +11053,16 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
                                            this, [this, heads]() { emit centrePanRequested(heads); });
             c->setObjectName(QStringLiteral("plotCentrePan"));
             c->setToolTip(tr("The turn of its pan that keeps the seam off the stage (one undo step)"));
+        }
+        /* Its measured points (focus observations) fit other offsets than it
+           has: offered here, never taken by itself. Only shown then. */
+        const FocusFit fit = FocusFit::fit(m_doc, fid);
+        if (fit.changesOffsets())
+        {
+            QAction *t = menu->addAction(tr("Take Fitted Offsets (%n points)", "", fit.points),
+                                         this, [this, fid]() { emit takeFitRequested(fid); });
+            t->setObjectName(QStringLiteral("plotTakeFit"));
+            t->setToolTip(FocusReport::fitText(fit));
         }
     }
     // In the show's units, as the plot's other dialogs.

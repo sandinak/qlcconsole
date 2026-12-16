@@ -19,11 +19,14 @@
 
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
+#include <QCoreApplication>
 #include <QtMath>
 #include <cmath>
 
 #include "monitorproperties.h"
 #include "focusobservation.h"
+#include "programmercontroller.h"
+#include "venuecorrections.h"
 #include "aimsolver.h"
 #include "doc.h"
 
@@ -236,4 +239,49 @@ FocusFit FocusFit::fit(Doc *doc, quint32 fid)
     }
     f.meanMissM = float(sumMiss / used.size());
     return f;
+}
+
+bool FocusFit::apply(Doc *doc, QString *why) const
+{
+    auto refuse = [why](const QString &text) {
+        if (why != nullptr)
+            *why = text;
+        return false;
+    };
+    MonitorProperties *mp = doc != nullptr ? doc->monitorProperties() : nullptr;
+    if (mp == nullptr || doc->fixture(fixtureId) == nullptr)
+        return refuse(QCoreApplication::translate("FocusFit", "The light is gone."));
+    if (!isFit())
+        return refuse(QCoreApplication::translate("FocusFit", "Focus it to two or more points first."));
+    if (!changesOffsets())
+        return refuse(QCoreApplication::translate("FocusFit", "Its offsets already fit its points."));
+    if (doc->mode() == Doc::Operate)
+        return refuse(QCoreApplication::translate("FocusFit", "Not while the show runs: the lights are live."));
+    const VenueCorrections *venues = doc->programmer() != nullptr ? doc->programmer()->venueCorrections() : nullptr;
+    if (venues != nullptr && venues->isPracticeActive())
+        return refuse(QCoreApplication::translate("FocusFit", "Not during a practice: its offsets are scrambled."));
+    FixtureRigProps rp = mp->fixtureRigProps(fixtureId);
+    if (rp.panOffsetDeg != nowPanOffsetDeg || rp.tiltOffsetDeg != nowTiltOffsetDeg)
+        return refuse(QCoreApplication::translate("FocusFit", "Its offsets changed since the fit: fit it again."));
+    setHeadOffsets(doc, fixtureId, panOffsetDeg, tiltOffsetDeg);
+    return true;
+}
+
+void FocusFit::setHeadOffsets(Doc *doc, quint32 fid, float panDeg, float tiltDeg)
+{
+    MonitorProperties *mp = doc != nullptr ? doc->monitorProperties() : nullptr;
+    if (mp == nullptr || doc->fixture(fid) == nullptr)
+        return;
+    VenueCorrections *venues = doc->programmer() != nullptr ? doc->programmer()->venueCorrections() : nullptr;
+    const bool inVenue = venues != nullptr && venues->isActive();
+    // A venue keeps the show's own calibration out of its correction.
+    if (inVenue)
+        venues->ensureBase(fid);
+    FixtureRigProps rp = mp->fixtureRigProps(fid);
+    rp.panOffsetDeg = panDeg;
+    rp.tiltOffsetDeg = tiltDeg;
+    mp->setFixtureRigProps(fid, rp);
+    if (inVenue)
+        venues->record(fid);
+    doc->setModified();
 }

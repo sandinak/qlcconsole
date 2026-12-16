@@ -972,4 +972,59 @@ void FloorFollow_Test::theFocusReportListsTheMeasuredPoints()
     QVERIFY(!page.contains("class=\"flag\""));
 }
 
+void FloorFollow_Test::takingTheFitIsAskedForAndGuarded()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    Truss *pipe = pipeAt(m_doc, 5.0f);
+    Fixture *spot = hungSpot(m_doc, pipe, 2.0f);
+    setOffsets(m_doc, spot->id(), 1.5f, -0.5f);
+    mp->addFocusObservation(observe(m_doc, spot->id(), QVector3D(-1.0f, 2.0f, 0.0f), 1));
+    mp->addFocusObservation(observe(m_doc, spot->id(), QVector3D(1.0f, 4.0f, 0.0f), 2));
+    setOffsets(m_doc, spot->id(), 0.0f, 0.0f);
+    m_doc->resetModified();
+
+    // Fitting changes nothing; taking it sets the offsets and marks the show.
+    FocusFit fit = FocusFit::fit(m_doc, spot->id());
+    QVERIFY(fit.changesOffsets());
+    QCOMPARE(mp->fixtureRigProps(spot->id()).panOffsetDeg, 0.0f);
+    QVERIFY(!m_doc->isModified());
+
+    // Not while the show runs.
+    QString why;
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!fit.apply(m_doc, &why));
+    QVERIFY(!why.isEmpty());
+    QCOMPARE(mp->fixtureRigProps(spot->id()).panOffsetDeg, 0.0f);
+    m_doc->setMode(Doc::Design);
+
+    // Focused again since the fit (its offsets moved): fit it again.
+    setOffsets(m_doc, spot->id(), 0.25f, 0.0f);
+    why.clear();
+    QVERIFY(!fit.apply(m_doc, &why));
+    QVERIFY(!why.isEmpty());
+    QCOMPARE(mp->fixtureRigProps(spot->id()).panOffsetDeg, 0.25f);
+    setOffsets(m_doc, spot->id(), 0.0f, 0.0f);
+
+    QVERIFY(fit.apply(m_doc, &why));
+    QVERIFY(qAbs(mp->fixtureRigProps(spot->id()).panOffsetDeg - 1.5f) < 0.01f);
+    QVERIFY(qAbs(mp->fixtureRigProps(spot->id()).tiltOffsetDeg + 0.5f) < 0.01f);
+    QVERIFY(m_doc->isModified());
+
+    // Taken, a fresh fit has nothing left to change, and refuses.
+    const FocusFit again = FocusFit::fit(m_doc, spot->id());
+    QVERIFY(again.agrees());
+    QVERIFY(!again.changesOffsets());
+    QVERIFY(!again.apply(m_doc, &why));
+
+    // The undo's way back: the old offsets, the same way.
+    FocusFit::setHeadOffsets(m_doc, spot->id(), fit.nowPanOffsetDeg, fit.nowTiltOffsetDeg);
+    QCOMPARE(mp->fixtureRigProps(spot->id()).panOffsetDeg, 0.0f);
+    QCOMPARE(mp->fixtureRigProps(spot->id()).tiltOffsetDeg, 0.0f);
+
+    // One point is not a fit to take.
+    mp->clearFocusObservations(spot->id());
+    mp->addFocusObservation(observe(m_doc, spot->id(), QVector3D(0.0f, 3.0f, 0.0f), 1));
+    QVERIFY(!FocusFit::fit(m_doc, spot->id()).apply(m_doc, &why));
+}
+
 QTEST_MAIN(FloorFollow_Test)
