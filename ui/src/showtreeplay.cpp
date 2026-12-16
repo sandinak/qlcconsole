@@ -334,7 +334,7 @@ QString ShowTreeView::contextStageText(quint32 *stageCue) const
         *stageCue = invalidId();
     const quint32 cueId = currentCueId();
     const ShowTreeController::PreviewState state = m_st->previewState();
-    const bool design = m_doc->mode() == Doc::Design;
+    const bool design = !m_doc->isLocked();
     const bool showsEdit = design && !m_screensOnly && cueId != invalidId() && m_st->previewedCue() == cueId
                            && (state == ShowTreeController::PreviewState::Playing
                                || state == ShowTreeController::PreviewState::Dark);
@@ -385,7 +385,7 @@ int ShowTreeView::contextEditingRole() const
 {
     const quint32 cueId = currentCueId();
     const ShowTreeController::PreviewState state = m_st->previewState();
-    if (m_doc->mode() != Doc::Design)
+    if (m_doc->isLocked())
         return StateColours::Blind;
     if (state == ShowTreeController::PreviewState::Held)
         return StateColours::Warn;
@@ -399,7 +399,7 @@ void ShowTreeView::updatePageRig()
 {
     if (m_st.isNull() || m_tree == nullptr)
         return;
-    const bool design = m_doc->mode() == Doc::Design;
+    const bool design = !m_doc->isLocked();
     const quint32 cueId = currentCueId();
     const bool docked = isWorkbenchDocked();
     const ShowTreeController::PreviewState state = m_st->previewState();
@@ -477,7 +477,7 @@ void ShowTreeView::updatePageRig()
 void ShowTreeView::pagePlayClicked()
 {
     const quint32 cueId = currentCueId();
-    if (m_doc->mode() != Doc::Design || cueId == invalidId() || isWorkbenchDocked())
+    if (m_doc->isLocked() || cueId == invalidId() || isWorkbenchDocked())
         return;
     const ShowTreeController::PreviewState state = m_st->previewState();
     const bool playing = m_st->previewedCue() == cueId
@@ -501,7 +501,7 @@ void ShowTreeView::pagePlayClicked()
 void ShowTreeView::pageSoloToggled(bool on)
 {
     const quint32 cueId = currentCueId();
-    if (m_doc->mode() != Doc::Design || cueId == invalidId() || isWorkbenchDocked())
+    if (m_doc->isLocked() || cueId == invalidId() || isWorkbenchDocked())
     {
         updatePageRig();
         return;

@@ -324,6 +324,14 @@ public slots:
     bool loadPicked();
     /** Bring everything up to date (also on a timer while shown). */
     void refresh();
+    /** Rehearse a cue list on its own (REHEARSAL_MODE.md A; Full only):
+     *  list @p listId (followed first; invalid: the one followed), with
+     *  the start box when @p ask. While one runs, ends it. False: refused
+     *  (why said) or cancelled. */
+    bool rehearseList(quint32 listId = 0xFFFFFFFF, bool ask = true);
+    /** The list rehearsal this tab hosts; null until the first */
+    class ListRehearse *listRehearse() const { return m_listRehearse; }
+    QToolButton *rehearseButton() const { return m_rehearseBtn; }
 
 signals:
     /** It follows another list (the VC widget saves it). */
@@ -332,6 +340,8 @@ signals:
     void layoutEdited();
     /** What the actions can do changed (canGo() ...). */
     void statesChanged();
+    /** A line for the status bar (a list rehearsal's) */
+    void said(const QString &text);
 
 protected:
     void showEvent(QShowEvent *ev) override;
@@ -474,6 +484,9 @@ private:
     void refreshPhoneGo();
     QToolButton *m_phoneGoBtn = nullptr;
     QToolButton *m_focusCallsBtn = nullptr;
+    QToolButton *m_rehearseBtn = nullptr;
+    class ListRehearse *m_listRehearse = nullptr;
+    void refreshRehearse();
     /** The pad's Run role (0.4): on / off, and armed while LB is held. */
     QToolButton *m_padRunBtn = nullptr;
     QToolButton *m_editLiveBtn = nullptr;

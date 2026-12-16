@@ -721,6 +721,16 @@ public:
      *  (Cue::timecode, TimecodeCues). One undo step; false when nothing
      *  changes (no such cue, a Looks section or sub-cue, the same time). */
     bool setCueTimecode(quint32 cueId, qint32 ms);
+    /** Rehearse a list: when cue @a cueId's GO is due, @a ms after the
+     *  list's first called GO (Cue::calledAt; -1: not called). One undo
+     *  step; false when nothing changes (no such cue, a Looks section or
+     *  sub-cue, the same time). */
+    bool setCueCalledAt(quint32 cueId, qint32 ms);
+    /** List @a listId's whole calling reference at once (a run kept from
+     *  Rehearsal mode): each cue in @a times gets its time, every other
+     *  cue of the list none. One undo step, named @a what (empty: "Keep
+     *  calling times"); false when nothing changes. */
+    bool setListCalledAt(quint32 listId, const QHash<quint32, qint32> &times, const QString &what = QString());
     /** Whether list @a listId follows timecode (CueList::followTimecode).
      *  Switched on in Operate -- or touched, already on -- it arms the
      *  list's timecode link for Show only (listTimecodeArm()). */

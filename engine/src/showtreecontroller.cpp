@@ -160,6 +160,8 @@ ShowTreeController::ShowTreeController(Doc *doc)
     connect(m_doc, &Doc::functionRemoved, this, &ShowTreeController::slotFunctionRemoved);
     connect(m_doc, &Doc::paletteRemoved, this, &ShowTreeController::slotPaletteRemoved);
     connect(m_doc, &Doc::modeChanged, this, &ShowTreeController::slotModeChanged);
+    // Rehearsal mode on or off: Operate either way, but it previews (or stops).
+    connect(m_doc, &Doc::rehearsalModeChanged, this, &ShowTreeController::slotModeChanged);
     // originalFor() asks again once the show's functions change.
     auto stale = [this]() { m_originalsStale = true; };
     connect(m_doc, &Doc::functionAdded, this, stale);
@@ -1376,6 +1378,39 @@ bool ShowTreeController::setCueTimecode(quint32 cueId, qint32 ms)
         // Q198: a new time counts from its section (or anchor) when that
         // has a start; a time it had keeps counting from where it did.
         return setCueTimecodeAt(*l, scheme, l->indexOf(cueId), ms);
+    });
+}
+
+bool ShowTreeController::setCueCalledAt(quint32 cueId, qint32 ms)
+{
+    ms = qMax<qint32>(-1, ms);
+    return edit(ms < 0 ? tr("Clear called at") : tr("Set called at"), [&](QList<Production> &ps) {
+        CueList *l = nullptr;
+        Cue *c = cueIn(ps, cueId, &l);
+        if (c == nullptr || l->looks || l->isSubCues() || c->calledAt == ms)
+            return false;
+        c->calledAt = ms;
+        return true;
+    });
+}
+
+bool ShowTreeController::setListCalledAt(quint32 listId, const QHash<quint32, qint32> &times, const QString &what)
+{
+    return edit(what.isEmpty() ? tr("Keep calling times") : what, [&](QList<Production> &ps) {
+        CueList *l = listIn(ps, listId);
+        if (l == nullptr || l->looks || l->isSubCues())
+            return false;
+        bool changed = false;
+        for (Cue &c : l->cues)
+        {
+            const qint32 ms = qMax<qint32>(-1, times.value(c.id, -1));
+            if (c.calledAt != ms)
+            {
+                c.calledAt = ms;
+                changed = true;
+            }
+        }
+        return changed;
     });
 }
 
@@ -7820,7 +7855,7 @@ void ShowTreeController::syncRunHold()
        playing, so an auto-follow on to the next never flashes through.
        What the preview plays itself (a scene both share) stays up. */
     QSet<quint32> hold;
-    const bool own = m_doc->mode() == Doc::Design && !m_previewHeld
+    const bool own = !m_doc->isLocked() && !m_previewHeld
                      && (m_previewState == PreviewState::Playing || m_previewState == PreviewState::Dark
                          || m_soloPlaying);
     if (own)
@@ -7921,9 +7956,10 @@ void ShowTreeController::syncPreview()
     {
         m_previewCue = invalidId();
     }
-    else if (m_doc->mode() != Doc::Design)
+    else if (m_doc->isLocked())
     {
         // Live: the running list owns the stage; edits land on GO.
+        // Rehearsal mode previews as Design does (REHEARSAL_MODE.md B).
         state = PreviewState::NotDesign;
     }
     else if (m_previewHeld)
@@ -8021,7 +8057,7 @@ void ShowTreeController::syncMachineryHold(PreviewState state)
     OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
     if (keeper == nullptr)
         return;
-    const bool own = m_doc->mode() == Doc::Design && !m_previewHeld && m_previewCue != invalidId()
+    const bool own = !m_doc->isLocked() && !m_previewHeld && m_previewCue != invalidId()
                      && (state == PreviewState::Playing || state == PreviewState::Dark);
     if (!own)
     {
@@ -8117,7 +8153,7 @@ void ShowTreeController::slotTimerFunctionStarted(quint32 fid)
             {
                 const Function *f = m_doc->function(fid);
                 if (f != nullptr && f->isRunning() && !f->startedOnlyByPreview()
-                    && m_doc->mode() == Doc::Design && !m_previewHeld)
+                    && !m_doc->isLocked() && !m_previewHeld)
                 {
                     // A curtain held for the edit travels over this cue's fade.
                     if (const Chaser *ch = qobject_cast<const Chaser *>(f))

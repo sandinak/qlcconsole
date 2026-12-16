@@ -65,6 +65,9 @@
 #include "venuecorrections.h"
 #include "focuscalls.h"
 #include "focusmenu.h"
+#include "showmanager/rehearsebar.h"
+#include "listrehearse.h"
+#include "rehearsal.h"
 #include "programmercontroller.h"
 #include "focuscallcue.h"
 #include "padrun.h"
@@ -1096,8 +1099,9 @@ void CueRunner::makeTree()
     connect(m_tree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *item) {
         /* UX review M1: in Operate a double-click (a double-tap, a nervous
            second click) only puts the cue on STANDBY, as Enter does -- the
-           stage changes on GO, never on a click. Design keeps the jump. */
-        if (m_doc->mode() == Doc::Operate)
+           stage changes on GO, never on a click. Design keeps the jump, and
+           so does Rehearsal mode ("go to 12", REHEARSAL_MODE.md B). */
+        if (m_doc->isLocked())
         {
             loadRow(rowCue(item));
             return;
@@ -1284,6 +1288,19 @@ void CueRunner::buildFullLayout()
     connect(m_doc->programmer()->venueCorrections(), &VenueCorrections::activeVenueChanged,
             this, &CueRunner::refreshFocusCalls);
     refreshFocusCalls();
+    /* Rehearse a list on its own (REHEARSAL_MODE.md A): its cues called
+       at their kept times or timecode, each GO scored, output held. Greyed
+       with why (the tooltip) when the list has no timing; a click says so. */
+    m_rehearseBtn = new QToolButton(this);
+    m_rehearseBtn->setObjectName(QStringLiteral("crRehearse"));
+    m_rehearseBtn->setProperty("helpTopic", QStringLiteral("shows.md#rehearse-a-cue-list"));
+    connect(m_rehearseBtn, &QToolButton::clicked, this, [this]() { rehearseList(); });
+    connect(m_doc->showTree(), &ShowTreeController::changed, this, &CueRunner::refreshRehearse);
+    connect(m_doc, &Doc::modeChanged, this, &CueRunner::refreshRehearse);
+    connect(m_doc, &Doc::rehearsalModeChanged, this, &CueRunner::refreshRehearse);
+    connect(this, &CueRunner::followChanged, this, &CueRunner::refreshRehearse);
+    head->addWidget(m_rehearseBtn);
+    refreshRehearse();
     /* The pad's Run role (0.4): the game controller runs the show -- armed
        (LB + RB), LT held and A is GO -- through the same one GO path as the
        keys. This computer's choice (the App keeps it); its state shows
@@ -1337,6 +1354,15 @@ void CueRunner::buildFullLayout()
     // Shown only with a board that has pages (as the footer's chip).
     connect(m_doc->controlMap()->surfacePages(), &SurfacePages::setsChanged, this, &CueRunner::refreshEditLive);
     connect(m_doc, &Doc::modeChanged, this, &CueRunner::refreshEditLive);
+    // Rehearsal mode on or off is Operate either way: what changes is the
+    // lock (Stop once, click loads, the chip's word).
+    connect(m_doc, &Doc::rehearsalModeChanged, this, [this]() {
+        disarmStop();
+        if (m_size == Full)
+            refreshLoadButton();
+        refreshEditLive();
+        refresh();
+    });
     head->addWidget(m_editLiveBtn);
     /* Standard and up (it edits the show live): greyed at Student, saying
        the level on its face, as the footer's chip. Not bound to ShowLevel's
@@ -1348,8 +1374,9 @@ void CueRunner::buildFullLayout()
     m_mode = new QLabel(this);
     m_mode->setObjectName(QStringLiteral("crMode"));
     m_mode->setFont(hf);
-    m_mode->setToolTip(tr("LIVE (Operate): the cue lists own the stage. DESIGN: the Show Tree previews what "
-                          "is selected. ⌘F12 switches."));
+    m_mode->setToolTip(tr("LIVE (Operate): the cue lists own the stage. REHEARSAL: they own it too, and "
+                          "editing is open (one press stops, a double-click goes to a cue). DESIGN: the Show "
+                          "Tree previews what is selected. ⌘F12 switches."));
     head->addWidget(m_mode);
     /* R2: one "is the show ready?" light, the footer's own -- READY, CHECK n,
        STAGE AT RISK; a click opens Before the House Opens. */
@@ -1368,7 +1395,8 @@ void CueRunner::buildFullLayout()
        follow box and the steady buttons keep their place. */
     for (QWidget *w : { static_cast<QWidget *>(m_timecode), static_cast<QWidget *>(m_padRunBtn),
                         static_cast<QWidget *>(m_editLiveBtn), static_cast<QWidget *>(m_followBox),
-                        static_cast<QWidget *>(m_focusCallsBtn), static_cast<QWidget *>(m_phoneGoBtn),
+                        static_cast<QWidget *>(m_focusCallsBtn), static_cast<QWidget *>(m_rehearseBtn),
+                        static_cast<QWidget *>(m_phoneGoBtn),
                         static_cast<QWidget *>(m_mode), static_cast<QWidget *>(m_ready) })
     {
         head->removeWidget(w);
@@ -2085,8 +2113,9 @@ void CueRunner::buildPanelLayout()
     head->addWidget(m_timecode, 0, Qt::AlignVCenter);
     m_mode = new QLabel(m_info);
     m_mode->setObjectName(QStringLiteral("crMode"));
-    m_mode->setToolTip(tr("LIVE (Operate): the cue lists own the stage. DESIGN: the Show Tree previews what "
-                          "is selected. ⌘F12 switches."));
+    m_mode->setToolTip(tr("LIVE (Operate): the cue lists own the stage. REHEARSAL: they own it too, and "
+                          "editing is open (one press stops, a double-click goes to a cue). DESIGN: the Show "
+                          "Tree previews what is selected. ⌘F12 switches."));
     head->addWidget(m_mode, 0, Qt::AlignVCenter);
     iv->addLayout(head);
 
@@ -2761,8 +2790,9 @@ void CueRunner::stop()
 
 void CueRunner::stopPressed()
 {
-    // Design: one press, as ever (a class practises with it).
-    if (m_doc->mode() != Doc::Operate || m_stop == nullptr)
+    // Design and Rehearsal mode: one press, as ever (a class practises
+    // with it; a tech rehearsal stops and holds all evening).
+    if (!m_doc->isLocked() || m_stop == nullptr)
     {
         stop();
         return;
@@ -2795,6 +2825,52 @@ void CueRunner::disarmStop()
     applyGlanceColours();       // R1: Stop List's own outline back
 }
 
+bool CueRunner::rehearseList(quint32 listId, bool ask)
+{
+    if (m_size != Full)
+        return false;
+    if (m_listRehearse == nullptr)
+    {
+        QVBoxLayout *v = qobject_cast<QVBoxLayout *>(layout());
+        if (v == nullptr || m_messages == nullptr)
+            return false;
+        // The bar under the message row: GO and the list stay where they are.
+        m_listRehearse = new ListRehearse(m_doc, this, v, v->indexOf(m_messages) + 1);
+        connect(m_listRehearse, &ListRehearse::said, this, &CueRunner::said);
+        connect(m_listRehearse, &ListRehearse::changed, this, &CueRunner::refreshRehearse);
+    }
+    if (m_listRehearse->active())
+    {
+        m_listRehearse->end(true);
+        return false;
+    }
+    if (listId != 0xFFFFFFFF && listId != this->listId())
+        setFollow(listId);
+    const quint32 list = this->listId();
+    if (!ask)
+        return m_listRehearse->begin(list, RehearseStartDialog::lastStudent(),
+                                     m_doc->teachingSettings()->rehearse());
+    return m_listRehearse->start(list);
+}
+
+void CueRunner::refreshRehearse()
+{
+    if (m_rehearseBtn == nullptr)
+        return;
+    const bool on = m_listRehearse != nullptr && m_listRehearse->active();
+    m_rehearseBtn->setText(on ? tr("End Rehearse") : tr("Rehearse\342\200\246"));
+    const QString why = on ? QString() : Rehearsal::listBlockedReason(m_doc, listId());
+    // Greyed by look, still clickable: a click says why (as Edit Live does).
+    QPalette pal = palette();
+    if (!why.isEmpty())
+        pal.setColor(QPalette::ButtonText, pal.color(QPalette::Disabled, QPalette::ButtonText));
+    m_rehearseBtn->setPalette(pal);
+    m_rehearseBtn->setToolTip(on ? tr("Stop calling, let output through again and show the report")
+                                 : !why.isEmpty() ? why
+                                 : tr("Call this list's cues at their times: press GO on each, scored early, "
+                                      "on time, late or missed. Real output is held."));
+}
+
 void CueRunner::load(const QString &cue)
 {
     if (!cue.isEmpty())
@@ -2803,7 +2879,8 @@ void CueRunner::load(const QString &cue)
 
 bool CueRunner::clickLoads() const
 {
-    return m_size != Full || m_doc->mode() != Doc::Operate;
+    // Rehearsal mode loads on a click, as Design does: no show to guard yet.
+    return m_size != Full || !m_doc->isLocked();
 }
 
 QString CueRunner::pickedRowCue() const
@@ -3336,14 +3413,19 @@ void CueRunner::updateStates()
     // LIVE / DESIGN, the timecode.
     {
         const bool live = m_doc->mode() == Doc::Operate;
-        const QString modeText = live ? tr("LIVE") : tr("DESIGN");
+        const bool rehearsal = m_doc->isRehearsalMode();
+        const QString modeText = rehearsal ? tr("REHEARSAL") : live ? tr("LIVE") : tr("DESIGN");
         if (m_mode->text() != modeText)
         {
             m_mode->setText(modeText);
             // DESIGN in the theme's own highlight, as the Design | Operate
             // switch: blue is Blind's alone (docs/design/LIVE_BLIND.md).
-            QString style = chipStyle(live ? QStringLiteral("#c62828") : QStringLiteral("palette(highlight)"),
-                                      m_size != Full);
+            // REHEARSAL in its own role: the show runs, editing is open.
+            QString style = rehearsal ? QStringLiteral("QLabel { %1 border-radius: 4px; padding: %2; }")
+                                            .arg(StateColours::chipStyle(StateColours::Rehearse),
+                                                 m_size != Full ? QStringLiteral("0px 4px") : QStringLiteral("1px 6px"))
+                                      : chipStyle(live ? QStringLiteral("#c62828") : QStringLiteral("palette(highlight)"),
+                                                  m_size != Full);
             if (!live)
                 style.replace(QStringLiteral("color: white"), QStringLiteral("color: palette(highlighted-text)"));
             m_mode->setStyleSheet(style);

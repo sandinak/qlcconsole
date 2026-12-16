@@ -77,6 +77,76 @@ QList<Rehearsal::Call> Rehearsal::callsOf(const Doc *doc, const Show *show, cons
     return out;
 }
 
+Rehearsal::Timing Rehearsal::timingOf(const Doc *doc, quint32 listId)
+{
+    const ShowTreeController *st = doc != nullptr ? doc->showTree() : nullptr;
+    const CueList *l = st != nullptr ? st->cueList(listId) : nullptr;
+    if (l == nullptr || l->looks || l->isSubCues())
+        return NoTiming;
+    bool timecode = false;
+    for (const Cue &c : l->cues)
+    {
+        if (c.skip)
+            continue;
+        if (c.calledAt >= 0)
+            return Reference;
+        timecode = timecode || c.timecode >= 0;
+    }
+    return timecode ? Timecode : NoTiming;
+}
+
+QList<Rehearsal::Call> Rehearsal::callsOfList(const Doc *doc, quint32 listId, qint32 leadMs)
+{
+    QList<Call> out;
+    const Timing timing = timingOf(doc, listId);
+    if (timing == NoTiming)
+        return out;
+    const ShowTreeController *st = doc->showTree();
+    const CueList *l = st->cueList(listId);
+    bool followed = false;      // the cue before waits out its hold, then goes on by itself
+    for (int i = 0; i < l->cues.count(); ++i)
+    {
+        const Cue &c = l->cues.at(i);
+        if (c.skip)
+            continue;
+        const bool autoFollow = followed;
+        followed = c.hold != Function::infiniteSpeed();
+        const qint32 at = timing == Reference ? c.calledAt : c.timecode;
+        if (at < 0 || autoFollow)
+            continue;       // nobody presses GO for it
+        Call call;
+        call.chaser = l->chaser;
+        call.list = listId;
+        call.listName = l->name;
+        call.number = st->cueNumber(*l, i);
+        call.name = c.name;
+        call.ms = at;
+        out << call;
+    }
+    std::stable_sort(out.begin(), out.end(), [](const Call &a, const Call &b) { return a.ms < b.ms; });
+    if (!out.isEmpty())
+    {
+        const qint32 first = out.first().ms;
+        for (Call &c : out)
+            c.ms = c.ms - first + qMax<qint32>(0, leadMs);
+    }
+    return out;
+}
+
+QString Rehearsal::listBlockedReason(const Doc *doc, quint32 listId)
+{
+    const ShowTreeController *st = doc != nullptr ? doc->showTree() : nullptr;
+    const CueList *l = st != nullptr ? st->cueList(listId) : nullptr;
+    if (l == nullptr || l->looks || l->isSubCues())
+        return tr("Choose a cue list to rehearse.");
+    if (doc->mode() == Doc::Operate && !doc->isRehearsalMode())
+        return tr("The console is in Operate: rehearse in Design or Rehearsal.");
+    if (callsOfList(doc, listId, 0).isEmpty())
+        return tr("%1 has no timing yet: run it once in Rehearsal mode and keep the run's timing, "
+                  "or type Called At times in the cue sheet.").arg(l->name);
+    return QString();
+}
+
 /* What take() reads, on any thread: one lock, so a GO on a plugin's
    thread never reads half an update, and the hook holds the Gate (not the
    Rehearsal), so it outlives a Rehearsal deleted while a GO is in flight. */
@@ -123,6 +193,14 @@ Rehearsal::Rehearsal(Doc *doc, Show *show, const QString &student, QObject *pare
     m_gate->elapsed.start();
 }
 
+Rehearsal::Rehearsal(Doc *doc, quint32 listId, const QString &student, QObject *parent)
+    : Rehearsal(doc, static_cast<Show *>(nullptr), student, parent)
+{
+    m_list = listId;
+    m_tick.setInterval(100);
+    connect(&m_tick, &QTimer::timeout, this, &Rehearsal::tick);
+}
+
 Rehearsal::~Rehearsal()
 {
     end();
@@ -150,7 +228,7 @@ bool Rehearsal::begin(quint32 fromMs)
 {
     if (active())
         return true;
-    m_calls = callsOf(m_doc, m_show, m_filter);
+    m_calls = ownClock() ? callsOfList(m_doc, m_list, leadMs()) : callsOf(m_doc, m_show, m_filter);
     if (m_calls.isEmpty())
         return false;
     QSet<quint32> chasers;
@@ -167,8 +245,17 @@ bool Rehearsal::begin(quint32 fromMs)
         m_gate->chasers = chasers;
         m_gate->pos = fromMs;
         m_gate->posAt = m_gate->clockNow();
-        m_gate->playing = false;
+        m_gate->playing = ownClock();
         m_gate->active = true;
+    }
+    if (ownClock())
+    {
+        m_paused = false;
+        m_clockPos = fromMs;
+        m_clockAt = m_gate->clockNow();
+        m_countInFrom = fromMs;
+        m_countInSaid = -1;
+        m_tick.start();
     }
 
     if (m_doc != nullptr)
@@ -188,7 +275,7 @@ bool Rehearsal::begin(quint32 fromMs)
         /* Operate is the show for real: a change of mode ends it, whoever
            hears the signal first -- the Show stopped behind the hold, then
            end() lets output go last (as the Shows tab ends it). */
-        m_modeChange = connect(m_doc.data(), &Doc::modeChanged, this, [this]() {
+        auto modeChanged = [this]() {
             if (!active())
                 return;
             if (!m_show.isNull() && (m_show->isRunning() || !m_show->stopped()))
@@ -197,7 +284,10 @@ bool Rehearsal::begin(quint32 fromMs)
                 m_show->stopAndWait();
             }
             end();
-        });
+        };
+        m_modeChange = connect(m_doc.data(), &Doc::modeChanged, this, modeChanged);
+        // Rehearsal mode on or off is a change of mode too (Operate stays Operate).
+        m_rehearsalModeChange = connect(m_doc.data(), &Doc::rehearsalModeChanged, this, modeChanged);
     }
     return true;
 }
@@ -226,6 +316,8 @@ void Rehearsal::end()
             m_doc->inputOutputMap()->setRehearsalHold(false);
     }
     disconnect(m_modeChange);
+    disconnect(m_rehearsalModeChange);
+    m_tick.stop();
     emit ended();
 }
 
@@ -237,7 +329,8 @@ void Rehearsal::position(quint32 ms)
             return;
         m_gate->pos = ms;
         m_gate->posAt = m_gate->clockNow();
-        m_gate->playing = !m_show.isNull() && !m_show->stopped() && !m_show->isPaused();
+        m_gate->playing = ownClock() ? !m_paused
+                                     : !m_show.isNull() && !m_show->stopped() && !m_show->isPaused();
     }
     for (int i = 0; i < m_calls.count(); ++i)
     {
@@ -263,9 +356,52 @@ void Rehearsal::position(quint32 ms)
     }
 }
 
+qint32 Rehearsal::startOf(int index) const
+{
+    if (index <= 0 || index >= m_calls.count())
+        return 0;
+    return qMax<qint32>(0, m_calls.at(index).ms - leadMs());
+}
+
+void Rehearsal::setPaused(bool paused)
+{
+    if (!ownClock() || paused == m_paused)
+        return;
+    const qint64 at = m_gate->clockNow();
+    if (paused)
+        m_clockPos += at - m_clockAt;   // held where it is
+    m_clockAt = at;
+    m_paused = paused;
+    if (active())
+        position(quint32(qMax<qint64>(0, m_clockPos)));
+}
+
+void Rehearsal::tick()
+{
+    if (!ownClock() || !active())
+        return;
+    const qint64 pos = m_paused ? m_clockPos : m_clockPos + (m_gate->clockNow() - m_clockAt);
+    if (m_countInFrom >= 0)
+    {
+        const qint64 into = pos - m_countInFrom;
+        const int left = into >= kCountInMs ? 0 : int((kCountInMs - into + 999) / 1000);
+        if (left != m_countInSaid)
+        {
+            m_countInSaid = left;
+            emit countIn(left);
+        }
+        if (left == 0)
+            m_countInFrom = -1;
+    }
+    position(quint32(qMax<qint64>(0, pos)));
+    // Every call scored: the run is over.
+    if (active() && next() < 0)
+        end();
+}
+
 qint64 Rehearsal::now() const
 {
-    const bool playing = !m_show.isNull() && !m_show->stopped() && !m_show->isPaused();
+    const bool playing = ownClock() ? !m_paused : !m_show.isNull() && !m_show->stopped() && !m_show->isPaused();
     QMutexLocker locker(&m_gate->lock);
     m_gate->playing = playing;
     return m_gate->nowLocked();
@@ -483,7 +619,8 @@ QString Rehearsal::reportText() const
     QStringList lines;
     lines << tr("Rehearsal report");
     lines << tr("Student: %1").arg(m_student.isEmpty() ? tr("(not named)") : m_student);
-    lines << tr("Show: %1").arg(m_show.isNull() ? QString() : m_show->name());
+    if (!ownClock())
+        lines << tr("Show: %1").arg(m_show.isNull() ? QString() : m_show->name());
     lines << tr("Cue list: %1").arg(listNames());
     lines << tr("When: %1").arg(m_started);
     lines << tr("On time within %1").arg(offText(m_settings.onTimeMs).remove(QLatin1Char('+')));

@@ -708,6 +708,11 @@ public slots:
     void slotModeOperate();
     void slotModeDesign();
     void slotModeToggle();
+    /** Rehearsal mode (docs/design/REHEARSAL_MODE.md B): the show runs as
+     *  in Operate with the lock off. From Design: the questions going live
+     *  asks (programmer edits, Teaching), not Before the House Opens; from
+     *  Operate: the show's PIN if it has one. */
+    void slotModeRehearsal();
     /** The web page's Design / Operate toggle: as slotModeToggle(), without
         Teaching's question on the console (the PIN still applies). */
     void slotModeToggleFromWeb();
@@ -1098,6 +1103,15 @@ private:
     QAction* m_fileSaveAsAction;
 
     QAction* m_modeToggleAction;
+    /** The mode button's ▾ (Design, Rehearsal, Operate) and ⌥⌘F12 */
+    QMenu *m_modeMenu = nullptr;
+    QAction *m_modeDesignAction = nullptr;
+    QAction *m_modeRehearsalAction = nullptr;
+    QAction *m_modeOperateAction = nullptr;
+    void syncModeMenu();
+    /** What going live asks first (unsaved programmer edits, a Teaching
+     *  show that looks real); false: the person said no */
+    bool askBeforeLive();
     QAction* m_controlMonitorAction;
     QAction* m_addressToolAction;
     QAction* m_rigOverviewAction;

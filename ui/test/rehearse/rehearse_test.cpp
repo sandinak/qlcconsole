@@ -44,6 +44,7 @@
 #include "mastertimer.h"
 #include "rehearsal.h"
 #include "outputrulekeeper.h"
+#include "programmercontroller.h"
 #include "chaser.h"
 #include "track.h"
 #include "show.h"
@@ -803,6 +804,207 @@ void Rehearse_Test::theCallsCanBeSpoken()
 /****************************************************************************
  * Shots
  ****************************************************************************/
+
+/****************************************************************************
+ * A list on its own, Rehearsal mode
+ ****************************************************************************/
+
+void Rehearse_Test::aListIsCalledFromItsOwnTiming()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = makeList("Act 1", { "A", "B", "C", "D" }, { 4000, 9000, 15000, 20000 });
+    QCOMPARE(Rehearsal::timingOf(m_doc, list), Rehearsal::Timecode);
+    QList<Rehearsal::Call> calls = Rehearsal::callsOfList(m_doc, list, 8000);
+    QCOMPARE(calls.count(), 4);
+    QCOMPARE(calls.at(0).ms, 8000);                 // the first after the lead
+    QCOMPARE(calls.at(1).ms, 13000);
+    QCOMPARE(calls.at(3).ms, 24000);
+    QCOMPARE(calls.at(0).chaser, chaserOf(list));
+    QCOMPARE(calls.at(1).name, QString("B"));
+
+    // Skipped: not called. C follows B by itself (B's hold): not called.
+    QVERIFY(st->setCuesSkipped({ m_cues.at(3) }, true));
+    Cue b = *st->cue(m_cues.at(1));
+    b.hold = 1500;
+    st->setCue(b);
+    calls = Rehearsal::callsOfList(m_doc, list, 0);
+    QCOMPARE(calls.count(), 2);
+    QCOMPARE(calls.at(1).name, QString("B"));
+
+    // A calling reference wins over timecode, as a whole.
+    QHash<quint32, qint32> ref;
+    ref.insert(m_cues.at(0), 0);
+    ref.insert(m_cues.at(1), 2500);
+    QVERIFY(st->setListCalledAt(list, ref));
+    QVERIFY(!st->setListCalledAt(list, ref));        // nothing changes
+    QCOMPARE(st->cue(m_cues.at(2))->calledAt, -1);
+    QCOMPARE(Rehearsal::timingOf(m_doc, list), Rehearsal::Reference);
+    calls = Rehearsal::callsOfList(m_doc, list, 8000);
+    QCOMPARE(calls.count(), 2);
+    QCOMPARE(calls.at(0).ms, 8000);
+    QCOMPARE(calls.at(1).ms, 10500);
+
+    // One cue's time, and undo puts the reference back.
+    QVERIFY(st->setCueCalledAt(m_cues.at(1), 4000));
+    QCOMPARE(Rehearsal::callsOfList(m_doc, list, 0).at(1).ms, 4000);
+    st->undo();
+    QCOMPARE(st->cue(m_cues.at(1))->calledAt, 2500);
+}
+
+void Rehearse_Test::aListRunsOnItsOwnClock()
+{
+    const quint32 list = makeList("Act 1", kNames, kTimes);     // 4.0, 9.0, 15.0
+    qint64 clock = 0;
+    Rehearsal r(m_doc, list, "Sam");
+    QVERIFY(r.ownClock());
+    QCOMPARE(r.list(), list);
+    r.setClock([&clock]() { return clock; });
+    TeachingSettings::Rehearse s;
+    s.standbyMs = 2000;
+    r.setSettings(s);
+    QCOMPARE(r.leadMs(), Rehearsal::kCountInMs + 2000);
+    QList<int> counted;
+    connect(&r, &Rehearsal::countIn, this, [&counted](int left) { counted << left; });
+    QList<int> standbys;
+    connect(&r, &Rehearsal::standby, this, [&standbys](int i) { standbys << i; });
+    int ended = 0;
+    connect(&r, &Rehearsal::ended, this, [&ended]() { ++ended; });
+
+    QVERIFY(r.begin(0));
+    QVERIFY(m_doc->inputOutputMap()->rehearsalHold());
+    QVERIFY(m_doc->showControl()->rehearsing());
+    // Calls at 5.0, 10.0, 16.0 on the run's clock (the first after the lead).
+    QCOMPARE(r.calls().at(0).ms, 5000);
+    QCOMPARE(r.calls().at(2).ms, 16000);
+
+    for (qint64 at : { 0, 1200, 2100, 3000 })
+    {
+        clock = at;
+        r.tick();
+    }
+    QCOMPARE(counted, QList<int>({ 3, 2, 1, 0 }));
+    QCOMPARE(standbys, QList<int>({ 0 }));          // Standby 2 s before 5.0
+
+    // GO 0.2 s after the first: on time, and not sent.
+    clock = 5200;
+    r.tick();
+    QVERIFY(m_doc->showControl()->run({ ShowControl::Go, QString(), QString() }, ShowControl::RouteKey));
+    QCOMPARE(r.calls().at(0).outcome, Rehearsal::OnTime);
+    QCOMPARE(r.calls().at(0).offMs, 200);
+    QCOMPARE(m_handled, 0);
+
+    // Paused for a minute: nothing is missed, the clock holds.
+    r.setPaused(true);
+    clock = 65200;
+    r.tick();
+    QCOMPARE(r.calls().at(1).outcome, Rehearsal::Pending);
+    QCOMPARE(r.lastPosition(), qint64(5200));
+    r.setPaused(false);
+    clock = 65200 + 4800;                            // 10.0 on the run's clock
+    r.tick();
+    QVERIFY(m_doc->showControl()->run({ ShowControl::Go, QString(), QString() }, ShowControl::RouteKey));
+    QCOMPARE(r.calls().at(1).outcome, Rehearsal::OnTime);
+
+    // The last one missed: the run ends itself, output given back.
+    clock = 65200 + 4800 + 6000 + s.missedMs + 100;
+    r.tick();
+    QCOMPARE(r.calls().at(2).outcome, Rehearsal::Missed);
+    QVERIFY(!r.active());
+    QCOMPARE(ended, 1);
+    QVERIFY(!m_doc->inputOutputMap()->rehearsalHold());
+    QVERIFY(!m_doc->showControl()->rehearsing());
+    QCOMPARE(r.summary(), QString("On time 2 · Early 0 · Late 0 · Missed 1"));
+
+    // From a later cue: its count-in first, the ones before not reached.
+    Rehearsal from(m_doc, list, "Sam");
+    from.setSettings(s);
+    from.setClock([&clock]() { return clock; });
+    QVERIFY(from.begin(0));
+    const qint32 at = from.startOf(2);
+    from.end();
+    QCOMPARE(at, 16000 - from.leadMs());
+    QVERIFY(from.begin(quint32(at)));
+    QCOMPARE(from.calls().at(0).outcome, Rehearsal::NotReached);
+    QCOMPARE(from.calls().at(2).outcome, Rehearsal::Pending);
+    from.end();
+}
+
+void Rehearse_Test::aListSaysWhyItCannotStart()
+{
+    const quint32 none = makeList("Untimed", { "A", "B" }, { -1, -1 });
+    QVERIFY(Rehearsal::listBlockedReason(m_doc, none).contains("no timing yet"));
+    Rehearsal r(m_doc, none, "Sam");
+    QVERIFY(!r.begin(0));
+    QVERIFY(!m_doc->showControl()->rehearsing());
+
+    const quint32 list = makeList("Act 1", kNames, kTimes);
+    QVERIFY(Rehearsal::listBlockedReason(m_doc, list).isEmpty());
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(Rehearsal::listBlockedReason(m_doc, list).contains("Operate"));
+    m_doc->setRehearsalMode(true);
+    QVERIFY(Rehearsal::listBlockedReason(m_doc, list).isEmpty());
+    m_doc->setMode(Doc::Design);
+}
+
+void Rehearse_Test::rehearsalModeIsOperateUnlocked()
+{
+    QList<Doc::Mode> modes;
+    QList<bool> rehearsal;
+    connect(m_doc, &Doc::modeChanged, this, [&modes](Doc::Mode m) { modes << m; });
+    connect(m_doc, &Doc::rehearsalModeChanged, this, [&rehearsal, this](bool on) {
+        // Said after the mode: whoever hears it reads both as they are now.
+        QCOMPARE(m_doc->isRehearsalMode(), on);
+        rehearsal << on;
+    });
+
+    QVERIFY(!m_doc->isLocked());
+    m_doc->setRehearsalMode(true);                   // Design -> Rehearsal
+    QCOMPARE(m_doc->mode(), Doc::Operate);
+    QVERIFY(m_doc->isRehearsalMode());
+    QVERIFY(!m_doc->isLocked());
+    QVERIFY(!m_doc->programmer()->isShowLocked());
+    QCOMPARE(modes, QList<Doc::Mode>({ Doc::Operate }));
+    QCOMPARE(rehearsal, QList<bool>({ true }));
+
+    m_doc->setRehearsalMode(true);                   // twice: nothing said
+    QCOMPARE(rehearsal.count(), 1);
+
+    m_doc->setRehearsalMode(false);                  // -> plain Operate, locked
+    QCOMPARE(m_doc->mode(), Doc::Operate);
+    QVERIFY(m_doc->isLocked());
+    QVERIFY(m_doc->programmer()->isShowLocked());
+    QCOMPARE(modes.count(), 1);                      // Operate all along
+    QCOMPARE(rehearsal, QList<bool>({ true, false }));
+
+    m_doc->setRehearsalMode(true);
+    m_doc->setMode(Doc::Operate);                    // Operate clears it
+    QVERIFY(!m_doc->isRehearsalMode());
+    m_doc->setRehearsalMode(true);
+    m_doc->setMode(Doc::Design);                     // so does Design
+    QCOMPARE(m_doc->mode(), Doc::Design);
+    QVERIFY(!m_doc->isRehearsalMode());
+    QVERIFY(!m_doc->isLocked());
+    QVERIFY(!m_doc->programmer()->isShowLocked());
+    QCOMPARE(rehearsal, QList<bool>({ true, false, true, false, true, false }));
+}
+
+void Rehearse_Test::rehearsalModeEndsAScoredRehearsal()
+{
+    const quint32 list = makeList("Act 1", kNames, kTimes);
+    m_doc->setRehearsalMode(true);
+    Rehearsal r(m_doc, list, "Sam");
+    QVERIFY(r.begin(0));
+    m_doc->setRehearsalMode(false);                  // Rehearsal -> Operate
+    QVERIFY(!r.active());
+    QVERIFY(!m_doc->inputOutputMap()->rehearsalHold());
+    m_doc->setMode(Doc::Design);
+
+    Rehearsal again(m_doc, list, "Sam");
+    QVERIFY(again.begin(0));
+    m_doc->setRehearsalMode(true);                   // Design -> Rehearsal
+    QVERIFY(!again.active());
+    m_doc->setMode(Doc::Design);
+}
 
 void Rehearse_Test::shots()
 {

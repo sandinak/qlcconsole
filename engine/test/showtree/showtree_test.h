@@ -59,6 +59,10 @@ private slots:
     void renumberThisLevel();
     void aMoveKeepsShowControlsStandby();
     void pointCuesRoundTripInXml();
+    /** Cue::calledAt (Rehearse a list's calling reference) saves as
+     *  CalledAt= on a main cue, reads back, and is never written for a
+     *  cue without one */
+    void calledAtRoundTripsInXml();
     /** Crew calls (docs/design/CREW_CALLS.md): the show's stations and a
      *  cue's calls come back from the file as they went (ids, names, QR
      *  tokens, standby and GO words), a setCueCall() is one undo step, and

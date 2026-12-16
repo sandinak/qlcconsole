@@ -105,9 +105,10 @@ class QLC_UI_EXPORT RehearseStartDialog final : public QDialog
     Q_DISABLE_COPY(RehearseStartDialog)
 
 public:
-    /** @p what: "12 cues of Act 1, from 0:00" */
+    /** @p what: "12 cues of Act 1, from 0:00"; @p list: a cue list on
+     *  its own clock (the Run tab), not a Show */
     RehearseStartDialog(const QString &what, const TeachingSettings::Rehearse &settings,
-                        bool voiceAvailable, QWidget *parent = nullptr);
+                        bool voiceAvailable, QWidget *parent = nullptr, bool list = false);
 
     QString student() const;
     TeachingSettings::Rehearse settings() const;

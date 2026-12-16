@@ -132,6 +132,11 @@ void RehearseBar::setRehearsal(Rehearsal *rehearsal, OperatorVoice *voice)
     connect(rehearsal, &Rehearsal::goCalled, this, &RehearseBar::showGo);
     connect(rehearsal, &Rehearsal::scored, this, &RehearseBar::showScored);
     connect(rehearsal, &Rehearsal::stray, this, &RehearseBar::showStray);
+    // A list on its own counts in on its own clock: 3, 2, 1, then the calls.
+    connect(rehearsal, &Rehearsal::countIn, this, [this](int left) {
+        if (left > 0)
+            setCall(tr("Starting in %1").arg(left), QStringLiteral("idle"));
+    });
     const QString who = rehearsal->student().isEmpty() ? tr("Rehearsing") : tr("Rehearsing: %1").arg(rehearsal->student());
     m_who->setText(tr("%1 \302\267 %2 \302\267 output held, GOs scored, not sent").arg(who, rehearsal->listNames()));
     m_who->setToolTip(m_who->text());
@@ -255,7 +260,7 @@ static QDoubleSpinBox *secondsBox(QWidget *parent, double min, double max, doubl
 }
 
 RehearseStartDialog::RehearseStartDialog(const QString &what, const TeachingSettings::Rehearse &settings,
-                                         bool voiceAvailable, QWidget *parent)
+                                         bool voiceAvailable, QWidget *parent, bool list)
     : QDialog(parent)
     , m_base(settings)
 {
@@ -263,10 +268,15 @@ RehearseStartDialog::RehearseStartDialog(const QString &what, const TeachingSett
     setWindowTitle(tr("Rehearse"));
     QVBoxLayout *lay = new QVBoxLayout(this);
 
-    QLabel *intro = new QLabel(tr("The show plays and each cue is called ahead: Standby, then GO. "
-                                  "Press GO (Space, \342\214\230\342\206\251, a board's GO or a pad) on "
-                                  "the call. Real output and show control are held until you end it; "
-                                  "each GO is scored, not sent.\n\nCalls %1.").arg(what), this);
+    QLabel *intro = new QLabel((list ? tr("A count-in, then each cue is called ahead at the list's own times: "
+                                          "Standby, then GO. Press GO (Space, the Run tab's GO, a board's GO "
+                                          "or a pad) on the call. Real output and show control are held until "
+                                          "you end it; each GO is scored, not sent.\n\nCalls %1.")
+                                     : tr("The show plays and each cue is called ahead: Standby, then GO. "
+                                          "Press GO (Space, \342\214\230\342\206\251, a board's GO or a pad) on "
+                                          "the call. Real output and show control are held until you end it; "
+                                          "each GO is scored, not sent.\n\nCalls %1.")).arg(what), this);
+    intro->setObjectName(QStringLiteral("rehearseIntro"));
     intro->setWordWrap(true);
     lay->addWidget(intro);
 
@@ -353,7 +363,7 @@ RehearseReportDialog::RehearseReportDialog(const Rehearsal *rehearsal, QWidget *
     Q_ASSERT(rehearsal != nullptr);
     m_text = rehearsal->reportText();
     m_csv = rehearsal->reportCsv();
-    const QString showName = rehearsal->show() != nullptr ? rehearsal->show()->name() : QString();
+    const QString showName = rehearsal->show() != nullptr ? rehearsal->show()->name() : rehearsal->listNames();
     QString base = tr("Rehearse");
     if (!rehearsal->student().isEmpty())
         base += QLatin1Char('-') + rehearsal->student();

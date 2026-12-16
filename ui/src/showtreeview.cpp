@@ -116,6 +116,7 @@
 #include "focuscallsdialog.h"
 #include "focusmenu.h"
 #include "showtreeview.h"
+#include "rehearsal.h"
 #include "cuecallsdialog.h"
 #include "showlevel.h"
 #include "venuecorrections.h"
@@ -1768,6 +1769,13 @@ QString venueFocusCueTip()
 /****************************************************************************
  * Construction
  ****************************************************************************/
+
+static ShowTreeView::ListRehearser s_listRehearser;
+
+void ShowTreeView::setListRehearser(const ListRehearser &rehearser)
+{
+    s_listRehearser = rehearser;
+}
 
 ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     : QWidget(parent)
@@ -3646,6 +3654,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         }
     connect(m_st, &ShowTreeController::previewChanged, this, &ShowTreeView::slotPreviewChanged);
     connect(m_doc, &Doc::modeChanged, this, &ShowTreeView::updatePageRig);
+    connect(m_doc, &Doc::rehearsalModeChanged, this, &ShowTreeView::updatePageRig);
     if (m_doc->inputOutputMap() != nullptr)
         connect(m_doc->inputOutputMap(), &InputOutputMap::outputInhibitedChanged,
                 this, &ShowTreeView::slotPreviewChanged);
@@ -5261,7 +5270,7 @@ void ShowTreeView::slotTreeSelectionChanged()
 void ShowTreeView::pickCurrentCue()
 {
     const quint32 cueId = currentCueId();
-    if (cueId == invalidId() || m_doc->mode() != Doc::Design)
+    if (cueId == invalidId() || m_doc->isLocked())
         return;
     m_lastPickedCue = cueId;
     if (Workbench *bench = isWorkbenchDocked() ? dockedWorkbench() : nullptr)
@@ -11849,6 +11858,19 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
                 m_st->setMainList(id);
                 m_st->setCurrentProduction(pid);
             }, QStringLiteral("stPlayOnGo"));
+        if (l != nullptr && !l->isSubCues())
+        {
+            // Rehearse a list on its own clock, on the Run tab (greyed, saying why).
+            QAction *rh = menu.add(ContextMenu::Kind, tr("Rehearse…"), [id]() {
+                if (s_listRehearser)
+                    s_listRehearser(id);
+            }, QStringLiteral("stRehearseList"));
+            const QString why = Rehearsal::listBlockedReason(m_doc, id);
+            rh->setEnabled(why.isEmpty() && bool(s_listRehearser));
+            rh->setToolTip(why.isEmpty() ? tr("Call this list's cues at their times on the Run tab: GO on each, "
+                                              "scored early, on time, late or missed. Real output is held.")
+                                         : why);
+        }
         menu.add(ContextMenu::Kind, tr("Detach to Plain Chaser…"), [this, id]() { detachListToChaser(id); },
                  QStringLiteral("stDetachList"));
         if (m_st->canRestoreOriginal(id))
@@ -16250,7 +16272,7 @@ bool ShowTreeView::openValuePopover(QTreeWidgetItem *item, const QString &key)
 
     const QString where = rl->name.isEmpty() ? m_st->targetLabel(rl->target) : rl->name;
     QString title = tr("%1 · %2 in %3").arg(where, keyLabel(key), m_st->cueLabel(*list, at));
-    if (m_doc->mode() == Doc::Operate)
+    if (m_doc->isLocked())
         title = tr("Blind: reaches the stage on GO · %1").arg(title);
     refreshPopover();
     openDockedPicker(title, editor, nullptr, [this]() { applyPopover(); });

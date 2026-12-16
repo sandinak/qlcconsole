@@ -282,6 +282,20 @@ public:
     Mode mode() const;
 
     /**
+     * Rehearsal mode (docs/design/REHEARSAL_MODE.md B): the show runs as in
+     * Operate -- mode() is Operate, so everything that asks "does the show
+     * run?" says yes -- with the show-content lock off. Only the lock
+     * checks (editing, Stop twice, the Operate double-click, the PIN to
+     * leave) ask isRehearsalMode(). On: Operate with the lock off; off: to
+     * plain Operate. setMode() (to Design or to Operate) clears it. Never
+     * saved in the show.
+     */
+    void setRehearsalMode(bool on);
+    bool isRehearsalMode() const { return m_rehearsalMode; }
+    /** Operate, locked: the show runs and isn't to be edited */
+    bool isLocked() const { return m_mode == Operate && !m_rehearsalMode; }
+
+    /**
      * Enable/disable kiosk mode. This doesn't do practically anything by itself.
      * It's mostly a convenient helper for engine components to detect if kiosk
      * mode is on.
@@ -294,10 +308,14 @@ public:
 signals:
     /** Tells that the current operating mode has changed */
     void modeChanged(Doc::Mode mode);
+    /** Rehearsal mode went on or off (after modeChanged, when both change) */
+    void rehearsalModeChanged(bool on);
 
 protected:
     Mode m_mode;
     bool m_kiosk;
+    bool m_rehearsalMode = false;
+    void applyMode(Mode mode, bool rehearsal);
 
     /*********************************************************************
      * Modified status
