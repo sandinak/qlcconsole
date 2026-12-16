@@ -86,6 +86,7 @@
 #include "preshowcheck.h"
 #include "showreviewpanel.h"
 #include "pmjlamplogdialog.h"
+#include "rdmdevicesdialog.h"
 #include "boardlogdialog.h"
 #include "controlsurfaceswindow.h"
 #include "showmanager/songtempodialog.h"
@@ -418,6 +419,15 @@ QList<Row> windows()
          << row("PmjLampLogDialog", QStringLiteral("PMJ lamp log"), [](App *a) {
                 PmjLampLogDialog *d = new PmjLampLogDialog(a->m_pmjOverlay, a);
                 d->setAttribute(Qt::WA_DeleteOnClose);
+                d->show();
+            })
+         // Connections: right-click an Art-Net node, its port or a USB universe ▸ Find RDM Devices…
+         // (ConnectionsTree::openRdmDevices()). No plugin: opening it sends nothing.
+         << row("RdmDevicesDialog", QStringLiteral("RDM devices"), [](App *a) {
+                RdmDevicesDialog *d = new RdmDevicesDialog(a->doc(), a);
+                d->setAttribute(Qt::WA_DeleteOnClose);
+                d->addNodePort(nullptr, 0, QStringLiteral("2.0.0.10"), QStringLiteral("Art-Net node"), 1, 0, 0);
+                d->addNodePort(nullptr, 0, QStringLiteral("2.0.0.10"), QStringLiteral("Art-Net node"), 2, 1, -1);
                 d->show();
             })
          // Connections ▸ Control surfaces ▸ Controller setup ▸ Set Up…
