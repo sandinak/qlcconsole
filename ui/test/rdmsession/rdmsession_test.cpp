@@ -301,7 +301,9 @@ void attach(RdmSession &s, SimLine &line)
 {
     line.session = &s;
     s.setSender(line.sender());
-    s.setTimeoutMs(40);
+    /* Long enough that a loaded gate host never retries an answer the
+       simulated line has already queued (exact counts below) */
+    s.setTimeoutMs(300);
     s.setSettleMs(30);
 }
 

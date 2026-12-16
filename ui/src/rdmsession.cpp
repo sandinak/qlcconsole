@@ -197,6 +197,7 @@ void RdmSession::sendNow()
            unplugged): saying so once beats retrying into nothing. */
         m_queue.clear();
         m_hasInFlight = false;
+        m_settleTimer.stop();
         if (m_discovering)
             endDiscovery();
         emit problem(tr("Couldn't send on this port. Is the interface connected, and on a rig network?"));
@@ -332,7 +333,8 @@ void RdmSession::discover()
         tod.command = DISCOVERY_COMMAND;
         tod.flush = true;
         enqueue(tod);
-        m_settleTimer.start(m_settleMs);
+        if (m_discovering)      // not when the port would not even send
+            m_settleTimer.start(m_settleMs);
     }
     setBusy();
 }
@@ -365,6 +367,7 @@ void RdmSession::endDiscovery()
     if (m_discovering == false)
         return;
     m_discovering = false;
+    m_settleTimer.stop();
 
     /* What was there before and did not answer this time */
     for (const QString &uid : m_order)
@@ -445,6 +448,9 @@ void RdmSession::handleTable(const QVariantMap &data)
         const QString uid = data.value(QString("UID-%1").arg(i)).toString().toUpper();
         if (uid.length() != 12)
             continue;
+        /* Read once per search: a unit changed at its own menu since the
+           last search shows what it says now */
+        const bool firstThisSearch = m_seenThisSearch.contains(uid) == false;
         m_seenThisSearch.insert(uid);
         if (m_devices.contains(uid) == false)
         {
@@ -456,10 +462,14 @@ void RdmSession::handleTable(const QVariantMap &data)
             emit deviceAdded(uid);
             fresh << uid;
         }
-        else if (m_devices[uid].state == RdmDevice::Gone || m_devices[uid].state == RdmDevice::NoReply)
+        else if (firstThisSearch)
         {
-            m_devices[uid].state = RdmDevice::Reading;
-            emit deviceChanged(uid);
+            RdmDevice &dev = m_devices[uid];
+            if (dev.state != RdmDevice::Ready)
+            {
+                dev.state = RdmDevice::Reading;
+                emit deviceChanged(uid);
+            }
             fresh << uid;
         }
     }
