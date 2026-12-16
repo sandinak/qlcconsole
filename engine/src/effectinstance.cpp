@@ -2247,6 +2247,28 @@ void EffectInstance::syncFollowBeam(Scene *sc)
     if (changed && (!starting || FollowSpotFraming::sizesBeam(m_followLook)
                     || FollowSpotFraming::beamDeg(m_followLook, m_followPad) > 0.0))
         m_reaimTicks = 3;
+    /* The heads' beams as they are now: a zoom still travelling after those
+       ticks (an effect's depth fade-in, a fixture's own zoom smoothing, a
+       slow tick) would leave the aim for an in-between beam. While a framed
+       aim's beams still move, keep re-aiming, and once more after they stop. */
+    if (m_framed)
+    {
+        double beams = 0.0;
+        int heads = 0;
+        for (auto it = m_facts.constBegin(); it != m_facts.constEnd(); ++it)
+            if (Fixture *fx = m_doc->fixture(it.key()))
+            {
+                beams += RigHeads::beamAngle(fx, fx->channelValues());
+                ++heads;
+            }
+        // The same lights as last tick (not the first sight of them).
+        if (m_beamsNow >= 0.0 && heads == m_beamsOf && std::fabs(beams - m_beamsNow) > 1e-3)
+            m_reaimTicks = qMax(m_reaimTicks, 2);
+        m_beamsNow = beams;
+        m_beamsOf = heads;
+    }
+    else
+        m_beamsNow = -1.0;
     if (m_reaimTicks > 0)
     {
         --m_reaimTicks;

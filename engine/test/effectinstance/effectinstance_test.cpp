@@ -2386,6 +2386,67 @@ void EffectInstance_Test::followSpotSizeReaimKeepsARunningFade()
     p.timer.timerTick();
 }
 
+void EffectInstance_Test::followSpotReaimsUntilTheZoomSettles()
+{
+    /* A framed follow spot whose zoom is still travelling after the
+       effect's own few re-aim ticks (a slow lens, a depth fade-in, a slow
+       tick): the heads keep re-aiming while the beam moves, so they end on
+       the aim for the beam they settle on, not an in-between one. */
+    const FramingRig r = framingRig(m_doc);
+    r.who->setPosition(QVector3D(1.5f, 8.0f, 0.0f));
+    r.follow->setEffectParamValue("framing", 2);
+    const quint32 tiltAt = r.spot->address() + 1;
+    auto zoom = [&](int v) {
+        QByteArray own(4, 0);
+        own[3] = char(v);
+        r.spot->setOwnChannelValues(own);
+    };
+    zoom(0);
+    const QVector3D tightAim = AimSolver::aimPointFor(m_doc, r.spot->id(), r.who, true, true);
+    zoom(255);
+    const QVector3D wideAim = AimSolver::aimPointFor(m_doc, r.spot->id(), r.who, true, true);
+    QVERIFY2(wideAim.z() < tightAim.z() - 0.05f, "a wide beam aims lower on the person");
+    zoom(0);
+
+    Player p(m_doc);
+    r.scene->start(&p.timer, FunctionParent::master());
+    EffectInstance inst(m_doc, r.scene->id(), r.follow->id());
+    QVERIFY(inst.isValid());
+    for (int k = 0; k < 8; ++k)                     // its own re-aim ticks are over
+    {
+        inst.runTick();
+        p.play(1);
+    }
+    p.play(100);
+    const int tight = p.dmx(tiltAt);
+    // The zoom opens a step a tick after that, then stops.
+    for (int v = 32; v < 255; v += 32)
+    {
+        zoom(v);
+        inst.runTick();
+        p.play(1);
+    }
+    zoom(255);
+    for (int k = 0; k < 4; ++k)
+    {
+        inst.runTick();
+        p.play(1);
+    }
+    p.play(100);
+    const int settled = p.dmx(tiltAt);
+    // The wide beam's own aim, asked for afresh.
+    r.scene->requestReaim();
+    p.play(100);
+    const int wide = p.dmx(tiltAt);
+    qInfo() << "tilt: tight" << tight << "| after the zoom settled" << settled << "| the wide beam's" << wide;
+    QVERIFY2(qAbs(wide - tight) >= 2, "the wide beam should aim elsewhere than the tight one");
+    QVERIFY2(qAbs(settled - wide) <= 1,
+             qPrintable(QString("the heads stayed on an in-between beam's aim: %1, the wide beam's %2")
+                            .arg(settled).arg(wide)));
+    r.scene->stop(FunctionParent::master());
+    p.timer.timerTick();
+}
+
 void EffectInstance_Test::followSpotSizeReaimKeepsAWipe()
 {
     /* A follow-spot cue arriving by a wipe: each head waits its turn. The
