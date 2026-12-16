@@ -1334,7 +1334,8 @@ void SurfaceSim_Test::theApc64SeedsItsDefaults()
 void SurfaceSim_Test::aProfileIsChosenByTheDevice()
 {
     for (const char *f : { "Akai-APC40-mkII.qxi", "Akai-APC40.qxi", "Akai-APC64.qxi", "Akai-APCMini-mk2.qxi",
-                           "Akai-APCMini.qxi", "PreSonus-FaderPort-2.qxi", "Akai-LPD8.qxi", "Akai-LPD8-mk2.qxi" })
+                           "Akai-APCMini.qxi", "PreSonus-FaderPort-2.qxi", "Akai-LPD8.qxi", "Akai-LPD8-mk2.qxi",
+                           "KORG-nanoKONTROL2.qxi", "KORG-nanoKONTROL.qxi", "KORG-nanoKONTROLStudio.qxi" })
         QVERIFY(mapProfile(m_doc, profileDir() + QLatin1String(f)) != nullptr);
     struct Row { const char *device; const char *profile; };
     const Row rows[] = {
@@ -1347,6 +1348,12 @@ void SurfaceSim_Test::aProfileIsChosenByTheDevice()
         { "LPD8", "Akai LPD8" },
         { "LPD8 mk2", "Akai LPD8 mk2" },                   // not the original's
         { "LPD8 MIDI 1", "Akai LPD8" },                     // Linux's port name
+        { "nanoKONTROL2 SLIDER/KNOB", "KORG nanoKONTROL2" }, // macOS's port name
+        { "nanoKONTROL2 MIDI 1", "KORG nanoKONTROL2" },      // Linux's (older kernels)
+        { "nanoKONTROL2 nanoKONTROL2 _ CTRL", "KORG nanoKONTROL2" }, // Linux's (newer kernels)
+        { "nanoKONTROL2", "KORG nanoKONTROL2" },             // Windows'
+        { "nanoKONTROL SLIDER/KNOB", "" },                  // the first nanoKONTROL: not the 2's
+        { "nanoKONTROL Studio", "" },
         { "APC64 Notes (APC64)", "" },                      // another port of the APC64
         { "USB2.0-MIDI Port 1", "" },                       // a name many boxes share
     };
@@ -1504,6 +1511,59 @@ void SurfaceSim_Test::theLpd8sSeedTheirDefaultsAndGuardTheStop()
     settle();
     QCOMPARE(refused.last().first().toString(), QStringLiteral("%1: Pad 1 + Pad 7 stops.").arg(layout.shortName()));
     // K1 moving the master is the virtual bench's (theLpd8Mk2PadsReachTheirJobs): past the plug's dump window.
+}
+
+/* The KORG nanoKONTROL2 (bench 2026-12-16): before this its profile had no
+   Match, so a plugged board was never patched by itself, and its transport
+   keys had no role. Now it is found by its port's name, is a board with no
+   drawing (nothing taken by itself on a connect), and its Set Up gives Play
+   GO, Rewind Back and Slider 8 the Grand Master -- never a STOP on the bare
+   Stop key beside Play. */
+void SurfaceSim_Test::theNanoKontrol2IsFoundAndOffersItsRoles()
+{
+    const QString name = QStringLiteral("KORG nanoKONTROL2");
+    QVERIFY(mapProfile(m_doc, profileDir() + QStringLiteral("KORG-nanoKONTROL2.qxi")) != nullptr);
+    QVERIFY(!SurfaceLayout::forProfile(name).isValid());
+    // Patched by its port's name only (macOS's): its profile follows.
+    SimMidiDevice nano(m_doc, m_stub, QStringLiteral("nanoKONTROL2 SLIDER/KNOB"), 0);
+    QVERIFY2(nano.plug(), qPrintable(nano.lastError()));
+    settle();
+    QCOMPARE(m_doc->inputOutputMap()->inputPatch(0)->profileName(), name);
+    DeskRecord *desk = m_doc->deskRecord();
+    QVERIFY2(!desk->anySet(), "a board with no drawing took this computer's roles by itself");
+
+    QStringList keys;
+    for (const SurfaceLayout::Role &r : desk->offeredTypeRoles(0))
+        keys << r.role;
+    keys.sort();
+    QCOMPARE(keys, QStringList() << QStringLiteral("back") << QStringLiteral("gm") << QStringLiteral("go"));
+    QStringList notes;
+    const QList<DeskRecord::Role> got = desk->useTypeRoles(0, QSet<quint32>(), &notes);
+    QCOMPARE(int(got.size()), 3);
+    QCOMPARE(desk->binding(DeskRecord::Go).channel, quint32(41));           // Play
+    QCOMPARE(desk->binding(DeskRecord::Back).channel, quint32(43));         // Rewind
+    QCOMPARE(desk->binding(DeskRecord::GrandMaster).channel, quint32(7));   // Slider 8
+    QVERIFY(!desk->isSet(DeskRecord::Stop));
+    QVERIFY2(notes.join('\n').contains(QStringLiteral("STOP: learn it in Desk Roles")), qPrintable(notes.join('\n')));
+
+    runList(m_doc);
+    QList<int> commands;
+    m_doc->showControl()->setGoGuardMs(0);
+    m_doc->showControl()->setRunHandler([&commands](const ShowControl::Request &r, ShowControl::Route) {
+        commands << int(r.command);
+        return true;
+    });
+    QVERIFY(nano.tap(QStringLiteral("Transport Play")));
+    settle();
+    QCOMPARE(int(commands.count(int(ShowControl::Go))), 1);
+    QVERIFY(nano.tap(QStringLiteral("Transport Rev")));
+    settle();
+    QCOMPARE(int(commands.count(int(ShowControl::Back))), 1);
+    // The Stop key beside Play does nothing of the desk's.
+    QVERIFY(nano.tap(QStringLiteral("Transport Stop")));
+    settle();
+    QVERIFY(!commands.contains(int(ShowControl::AllOff)));
+    QVERIFY(!m_doc->outputRuleKeeper()->emergencyStopped());
 }
 
 void SurfaceSim_Test::theLpd8Mk2PadsArePaintedBySysEx()

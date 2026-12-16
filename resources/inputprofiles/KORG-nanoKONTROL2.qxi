@@ -8,7 +8,9 @@
  </Creator>
  <Manufacturer>KORG</Manufacturer>
  <Model>nanoKONTROL2</Model>
+ <!-- The factory CC scene (no DAW mode), MIDI channel 1: sliders CC 0-7, knobs CC 16-23, S/M/R CC 32-39 / 48-55 / 64-71, transport Play 41, Stop 42, Rewind 43, Fast Forward 44, Record 45, Cycle 46, Track < > 58-59, Marker Set / < / > 60-62 (KORG's nanoKONTROL2 parameter guide). Its port's name: "nanoKONTROL2 SLIDER/KNOB" (macOS), "nanoKONTROL2 MIDI 1" or "nanoKONTROL2 nanoKONTROL2 _ CTRL" (Linux, by kernel), "nanoKONTROL2" (Windows). Play = GO, Rewind = Back, Slider 8 = Grand Master; no drawing, so its Set Up offers them and the STOP is learned (Transport Stop sits next to Play: a bare key is no stop). -->
  <Type>MIDI</Type>
+ <Match>nanoKONTROL2*</Match>
  <Surface Version="1"/>
  <Channel Number="0">
   <Name>Slider 1</Name>
@@ -118,6 +120,7 @@
  <Channel Number="41">
   <Name>Transport Play</Name>
   <Type>Button</Type>
+  <Role>Go</Role>
  </Channel>
  <Channel Number="42">
   <Name>Transport Stop</Name>
@@ -126,6 +129,7 @@
  <Channel Number="43">
   <Name>Transport Rev</Name>
   <Type>Button</Type>
+  <Role>Back</Role>
  </Channel>
  <Channel Number="44">
   <Name>Transport Fwd</Name>
