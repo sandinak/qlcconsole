@@ -1605,4 +1605,29 @@ void EditLive_Test::aStoredVirtualDimmerHoldsInDesign()
     QVERIFY2(qAbs(blueAt(m_bar1) - 128) <= 1, qPrintable(QString::number(blueAt(m_bar1))));
 }
 
+void EditLive_Test::anIntensityTrimOfAColourOnlyLightStoresADimmerLook()
+{
+    // Before: Store wrote the dimmed colour into the Colour look (a darker blue).
+    const quint32 bars = addBars(m_half);
+    m_doc->setMode(Doc::Operate);
+    go();
+    QVERIFY(m_live->setOn(true));
+    QCOMPARE(blueAt(m_bar1), 128);
+    m_selection = { m_bar1, m_bar2 };
+    QVERIFY(m_live->adjust(EncoderBank::IntensityBank, 0, -5, false));
+    const int trimmed = blueAt(m_bar1);
+    QVERIFY2(trimmed < 128 && trimmed > 64, qPrintable(QString::number(trimmed)));
+    QString why;
+    QVERIFY2(m_live->store(&why), qPrintable(why));
+    const ShowTree::Layer *l = layerOn(m_doc->showTree()->cue(m_c1), groupTarget(bars));
+    // The level is the Dimmer; the colour stays Blue at full.
+    QVERIFY2(qAbs(lookValue(l, KeyDimmer) - trimmed) <= 2, qPrintable(QString::number(lookValue(l, KeyDimmer))));
+    QCOMPARE(lookValue(l, KeyColour, 2), 255);
+    QCOMPARE(lookValue(l, KeyColour, 0), 0);
+    // Held on stage, then cue 2 tracks it.
+    QVERIFY(qAbs(blueAt(m_bar1) - trimmed) <= 1);
+    go();
+    QVERIFY2(qAbs(blueAt(m_bar1) - trimmed) <= 2, qPrintable(QString::number(blueAt(m_bar1))));
+}
+
 QTEST_MAIN(EditLive_Test)

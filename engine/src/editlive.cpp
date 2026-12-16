@@ -599,6 +599,14 @@ EditLive::Snapshot EditLive::snapshot() const
     QSet<quint32> fixtures;
     for (const Trim &t : s.trims)
         fixtures.insert(t.fixture);
+    /* A fixture with no dimmer whose intensity was trimmed (and not its
+       colour): its level is its virtual dimmer, stored as a Dimmer look
+       (docs/design/VIRTUAL_DIMMER.md), the trim's ratio of its colour. */
+    QSet<quint32> intensity, colour;
+    for (const Trim &t : s.trims)
+        (t.bank == EncoderBank::IntensityBank ? intensity : colour).insert(t.fixture);
+    QHash<quint32, ShowTreeController::VirtualDimmer> virtuals;
+    bool virtualsRead = false;
     for (quint32 fid : fixtures)
     {
         Fixture *f = m_doc->fixture(fid);
@@ -611,6 +619,31 @@ EditLive::Snapshot EditLive::snapshot() const
             s.base.insert(chanKey(fid, ch), m_base->value(fid, ch));
             s.look.insert(chanKey(fid, ch), m_look.value(chanKey(fid, ch)));
         }
+        if (!intensity.contains(fid) || colour.contains(fid) || levelChannel(f) != VirtualDimmer)
+            continue;
+        if (!virtualsRead)
+        {
+            if (ShowTreeController *st = m_doc->showTree())
+                virtuals = st->cueVirtualDimmers(m_cue);
+            virtualsRead = true;
+        }
+        const auto vd = virtuals.constFind(fid);
+        int was = 0, now = 0;
+        for (quint32 e : QLCPalette::virtualDimmerChannels(f))
+        {
+            was = qMax(was, int(m_base->value(fid, e)));
+            now = qMax(now, int(m_trim->value(fid, e)));
+        }
+        // Lit by the cue, and dimmed (not brought up from black, which
+        // makes a white of its own): a level of the look's colour.
+        if (vd == virtuals.constEnd() || was == 0)
+            continue;
+        const qreal scale = s.scale.value(fid, 1.0);
+        const int base = qBound(0, qRound(vd->level * scale), 255);
+        const quint64 k = chanKey(fid, VirtualDimmer);
+        s.base.insert(k, uchar(base));
+        s.values.insert(k, uchar(qBound(0, qRound(double(base) * now / was), 255)));
+        s.look.insert(k, vd->level);
     }
     return s;
 }
@@ -1229,13 +1262,17 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
     };
 
     // The channels a look of @p key sets on @p f.
-    auto keyChannels = [](Fixture *f, const QString &key) {
+    auto keyChannels = [&snap](Fixture *f, const QString &key) {
         QList<quint32> out;
         auto add = [&out](quint32 ch) {
             if (ch != QLCChannel::invalid() && !out.contains(ch))
                 out << ch;
         };
-        if (key == KeyDimmer)
+        // A virtual dimmer: its colour emitters are what is held on stage.
+        if (key == KeyDimmer && snap.values.contains(chanKey(f->id(), VirtualDimmer)))
+            for (quint32 e : QLCPalette::virtualDimmerChannels(f))
+                add(e);
+        else if (key == KeyDimmer)
             add(dimmerChannel(f));
         else if (key == KeyColour)
         {

@@ -89,6 +89,7 @@ private slots:
     void aMixedLayerRidesDimmersAndColourTogether();
     void storeOfAVirtualDimmerWritesADimmerLook();
     void aStoredVirtualDimmerHoldsInDesign();
+    void anIntensityTrimOfAColourOnlyLightStoresADimmerLook();
 
     /* The review of 4835ca7c4: each fails there (anUnboundFaderStaysTheShows
        guards: an unbound control was never the page's) */

@@ -67,8 +67,13 @@ colour.
    both together.
 2. **Store** of a ride writes a **Dimmer look** on those fixtures (the same
    one a par gets), never a Colour look. The colour is untouched.
-3. **Edit Live's intensity trim** on such fixtures works the same way and its
-   Store writes a Dimmer look too (today: a Colour look).
+3. **Edit Live's intensity trim** on such fixtures stores a Dimmer look too
+   (was: a Colour look): the level is the look's Dimmer times the trim's
+   ratio of the strongest emitter (`EditLive::snapshot()`), and the trimmed
+   emitters are held on stage until GO. Not when the fixture's colour was
+   trimmed as well, or brought up from black (the encoder makes a white of
+   its own): those store as colour, as before. The trim itself still holds
+   the colour on stage (Edit Live's layer is absolute), unlike a ride.
 4. **Build encoders**: unchanged in this branch (a scene's raw values have no
    look to put a level in). A follow-up can make the Workbench's Intensity
    encoder write the layer's Dimmer look when the layer has one.
