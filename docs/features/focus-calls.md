@@ -369,7 +369,7 @@ With two or more points for a light, the report **fits its offsets** from
 them: the pan and tilt offsets all of its points agree on, beside the ones
 it has now ("fit from 3 points: +1.2° pan, −0.4° tilt (now +1.0°,
 −0.4°)"), and **Missed by**, how far each point is from the beam with the
-fitted offsets. When every point is missed by less than 6 inches (15 cm) the
+fitted offsets. When every point is missed by less than 6 in (15 cm) the
 report says *the points agree*: the light's place, hang and offsets on the
 plot are right. A point missed by more is marked in red, and the light's
 line says so: the light has moved on the plot or in the air (slid along
