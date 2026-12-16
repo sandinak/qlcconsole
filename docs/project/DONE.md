@@ -13431,6 +13431,687 @@ written, known issues included.
 - Then: merge `release/0.1.0` to main, `make release`, `make attach` the Windows
   installer and Linux AppImage from CI (docs/dev/RELEASE.md).
 
+### Designer workflow walk (wfaudit1, 2026-11-03 night) — built
+
+"The same action works in one place and not another, things are hard to
+find, and failures are silent." Built: drop refusals said (Show Tree, cue
+and layer pages, Workbench rows), several-selected menus that act on all
+(cues, layers, palettes, Library functions, Plot Layers folders, a truss's
+Studio), a save that can't be written whole keeps the show and names the
+file, a failed autosave shows in the chip, the web Run page says why a hit
+did nothing in Design, the Look Editor warns when a position or zoom look
+can't move the scene's lights, ⌘F in Build and Fixtures. On the board
+(scratchpad wfaudit/board-questions.md): one set of edit keys everywhere,
+Duplicate for cue lists and productions, ⌫ on the plot and in Fixtures
+(with wf2's W2-04), lock outside the plot, the audience (Q160). Leftovers:
+- Show Review **Fix ▸** on a finding whose cue is gone does nothing, silently.
+- Workbench **Add existing…** with nothing new picked says nothing.
+- Plot Layers drops onto a locked layer or a vanished group say nothing.
+- The Fixtures tab's circuit drop ignores a refused assignment.
+
+*Checked 2026-12-16: the four leftovers are built (CHANGELOG 0.5.x "Three silent no-ops now say why"; ShowReviewPanel::gonePlace for a gone cue).*
+
+### Aim round trip — leftovers (fix/04-ust-aim, 2026-11-03)
+
+"USTs still pointing SR" (cue 1.1.1, line aim, Spread +5). Built: one DMX
+-> beam readback in the engine (`AimSolver::headDirection()`, fine byte
+read), band rounding in `Fixture::positionToValues()`, the Blind view's
+levels on every fixture (`Fixture::setOwnChannelValues()`), the studio and
+Focus line trace through `AimSolver::linePointFor()`, and the table-driven
+round trip `AimSolver_Test::aimedHeadsLandOnTheirTarget` (a new rig is one
+row). On the user's show the DMX and the live rig view land all 16 UST
+beams within 14 cm of their points.
+
+- DONE (feat/04-arms, 2026-11-03): each arm of a multi-arm fixture aims on
+  its own (user: "multi arm fixtures can and should be relative ... when
+  grouping or crossing we def should take each arm individually"). Members
+  are `GroupHead`s (`AimSolver::aimMembers()`, `arms()`, `armOffset()`);
+  palette, effects, the studio and the scene-aim checks use them. Decided
+  (can change): an arm's origin is the middle of its share of the body's
+  Width along the body (the slice the rig view draws it in; definitions
+  have no per-head offsets); Focus mode still focuses a fixture as one
+  (calibration is per fixture), on its arms' middle point; the 2D plot
+  draws one trace per fixture to the arms' middle; line-of-sight dimming
+  dims the whole fixture when either arm is blocked. Left for the tvis
+  branch: `lineplanview` / `linespreadpreview` still number fixtures, not
+  arms -- switch them to `aimMembers()` / `orderedLineMembers()` /
+  `lineMemberPoints()`.
+- Ask: which app and view showed SR? `/Applications/qlcconsole.app` and
+  `~/qlcconsole.app.prev` are build 2825, from before the band readback
+  (2848); with the same bundle id, a .qlcc opened from Finder can start one,
+  and it draws exactly this (band middle read as a quarter turn, stage right).
+- Show notes for the user: cue 0.0.11's function layer "USTs-Opening"
+  (scene Opening, PanTilt "45" = pan 375 on a 360 head) tracks into 1.1.1
+  beside the USTs layer and drives the same pan/tilt (the layer wins only by
+  order); UST-2 is not mounted on its riser (z 0, the others 0.61).
+
+*Moved 2026-12-16: the arms work is done, the line plan reads AimSolver::aimMembers(), and the Nov 3 asks are long past.*
+
+### Course: Level 3's remaining lessons (0.5 item 9, crs3, 2026-11-01)
+
+Written and checked by `courseshow_test` (CHANGELOG 0.4.0 Teaching):
+Level 2 was already complete (2.1-2.7 and the check); it gained
+extensions for "Why is this on?" (2.1), Solo (2.3), effect fades (2.4) and
+Formation palettes with the line plan in a window (2.5). Level 3 gained 3.5
+(show control and timecode: the one GO, pad Run, the phone Run page), 3.8
+(sections and Block, group master, override hit, cue sheet and tracking
+sheet) and 3.9 (Show Review, "Why is this on?", Solo; the Level 3 check).
+Still outlines in COURSE_PLAN.md: 3.1 DMX, universes and patching; 3.2
+fixtures and definitions; 3.4 building the rig. Each needs the real network
+or the Lighting Studio, so they are the next batch, with Branson on the rig.
+Decided (can change): the Level 3 check is on the real rig with Branson, so
+it has a page and a rubric but no course show of its own; 3.9's start file
+carries its faults (a song that doesn't Block, a hit no button fires, a
+group master at 0) rather than students building a broken show.
+Candidates, not in the plan: a lesson on the pad's walk-the-show with a
+real controller (needs the rig and a pad; it is a demo in 3.8's teacher
+guide); a short lesson on Running order for a show whose songs change
+night to night (an extension in 3.8); the preshow as section 0 of the
+show (3.8 Part 3). No pictures yet for 3.5, 3.8, 3.9.
+
+*Checked 2026-12-16: all ten Level 3 lessons are written (COURSE_PLAN.md) and 3.5, 3.8 and 3.9 have pictures. What is left is in TODO.md "Course: what is left".*
+
+### Context-menu cohesion: built, leftovers (ctx, 2026-11-02)
+
+[CONTEXT_MENUS.md](../design/CONTEXT_MENUS.md) holds the inventory and the
+canon (eight sections, the rules for words, one builder per kind).
+`ui/src/contextmenus.*` and `ui/test/contextmenus` are the code and its
+check.
+
+Fixture groups and fixtures are on the shared builder in the Fixtures tab,
+Build ▸ Groups & fixtures, Build scenes, Plot Layers and the Library.
+Palette and effect menus in Build and the Library are migrated, and so are
+Build ▸ Scenes, the Functions tab and the empty plot. Stage pieces and
+no-light zones are renamed, and the dead item menus are deleted.
+
+2026-11-03 (ctx2, the user: "context is a top line, then consistent
+options below"): the canon now puts **this place's own items on top**, then
+the kind's own menu in a fixed order, the same wherever the thing appears.
+One builder per kind: `ContextMenus::rig` (fixture group, fixture — now
+with LED Layout…, Gobo Wheels…, Split by Head Type…, Rename…),
+`ContextMenus::palette` (Build ▸ Palettes and Effects, the Library, a cue's
+look row and the Workbench's, Build scene look rows, the Look Editor's
+slots), `ContextMenus::function` (Build ▸ Scenes, Effects, the Library, the
+Workbench's layer rows), `ShowTreeView::fillLayerMenu` (tree and docked
+Workbench), the tree's cue / hit / list / production menus, the plot's item
+menu (fixtures via `rig`, structures and targets with Used By ▸), Structure
+Studio and the riser-face editor.
+
+Left:
+- [x] **Connections, power widget, show timeline**: title case,
+  Delete last ("Delete universe entirely…" is followed by Add Universe),
+  one word for remove ("Unassign", "Forget"). Done 2026-11-04 (wfaudit2):
+  every menu label in ui/src is Title Case, checked by
+  `ui/test/menuwords` (it reads the sources, so a new menu anywhere is
+  held to the canon's words); Connections puts Collapse / Expand All Below
+  and Add Universe on top and the row's Delete last ("Delete Universe…",
+  "Delete Target…", "Delete Port", "Unpatch…" for "Forget this patch").
+  Left: the power widget's "Unassign" (a value, not a destroy: kept).
+- [x] **Line-param rows** (Spread / Grouping / Cross ⋯): all Place, values
+  in Title Case, Save as Formation… on the Formation row too. Done
+  2026-12-04 (vc-context-menu). Left: the Look Editor's pick menus (a
+  left-click picks a value: no kind block), §3.4.
+
+*Moved 2026-12-16: both "Left" items were done; what they left (the power widget keeps "Unassign"; the Look Editor's pick menus have no kind block, CONTEXT_MENUS.md §3.4) is by design.*
+
+### Formation palettes — built, leftovers (0.4, form, Q197, 2026-11-01)
+
+Built: `QLCPalette::Formation` (Spread / Grouping / Cross, any subset, as
+the `__line*` params), `ShowTree::KeyFormation` resolved per row (layer row
+> layer Formation > cue row > cue Formation > Aim's own), Build's
+Formation page with its never-saved preview (`FormationEditor`), the
+command words and AI Assist's `formation` attribute. Each "decided (can
+change)": the preview pick is remembered per palette for the session only
+(cleared when another show opens); a Formation on a non-line layer stays
+and says it does nothing (not refused); the preview uses the Aim palette a
+line aim there reuses as the base. The plan view's pop-out (lpv) works from
+the Formation page too, fed by its preview. Open: nothing known.
+
+*Moved 2026-12-16: "Open: nothing known".*
+
+### Line aim, mixed groups (ust, 2026-11-01) — fixed, leftovers
+
+Branson's "USTs point off stage right" in *T-Spots + USTs*: the resolve was
+right (all 16 lights on Line 1 in hang order, the USTs at subject height
+above their points, DMX pan 61-67 of the 0-127 band); the views read an
+indexed pan band (`RotationIndexed`) over the whole channel and drew the
+USTs a quarter turn off. Fixed with `Fixture::positionBand()` /
+`positionFraction()` in the rig view, the plot and the readout (CHANGELOG
+0.4.0 Fixed). `MoveSpeed`'s travel time and follower now measure a banded head along
+its band too (lft2, 2026-11-01), and Show Review's no-light-zone check
+(PWR-11) reads a banded head's pan and tilt across it (zpan, 2026-11-02).
+Open: nothing known.
+
+*Moved 2026-12-16: "Open: nothing known".*
+
+### Effect fades — leftovers (efo, 2026-10-31)
+
+Built (STRATEGY §4 0.4 item 6; docs/features/show-tree.md "Effects"): a
+Show Tree effect's depth comes up over its cue's fade in and goes over
+the releasing cue's fade out (`Look::fadeIn/fadeOut`, baked onto the
+generated scene as `Scene::setPaletteFade`, `FadeFollow` for the cue's;
+`EffectInstance::fadeDepthIn`, `FadeChannel::Mix`). Open, each "decided
+(can change)":
+- Default: a new effect follows the cue's fades; an effect saved before
+  (no FadeIn/FadeOut) or converted from a scene is **At once**, as it
+  played.
+- Depth is how far its writes go from what is under them (this frame's
+  universe value) to its own; a dimmer's swing also scales with depth.
+  A release part way in fades out from there over the whole fade out.
+- The fade out followed is the one the stopping scene was started with
+  (the base look's, the same number), not the next cue's own time.
+- EFX and RGB Matrix layers are not changed: QLC+'s own handling (an EFX
+  grows over the fade in and stops at once; a matrix fades in and out).
+  Making an EFX shrink out on its cue's fade out would change QLC+ 4
+  shows; left until asked.
+- Classic scenes: an effect look's per-look fade in (Look Editor) now
+  starts its depth fade too (it was ignored for effects); a per-look fade
+  out alone plays as before.
+
+*Moved 2026-12-16: only "decided (can change)" notes; nothing open.*
+
+### "Why is this on?" v1–v3 — built, leftovers (0.5, why + why2, 2026-11-01)
+
+Built: `WhyOn` (engine/src/whyon.*) answers "why is this light / channel
+where it is" from the last frame, on demand, on the UI thread: it copies
+the universe's fader list, the one FadeChannel per fader that covers the
+channel (`GenericFader::peekAddress`) and the channel's stage values
+(`Universe::channelSnapshot`, under the frame lock), replays the merge in
+fader priority order and names each source; `WhyOnPanel` (ui/src/
+whyonpanel.*) shows it from a right-click in the plot, the Rig Overview,
+the Fixture Manager and a Simple Desk channel (docs/features/
+troubleshooting.md "Why is this light on?"; course: Lesson 2.1). Nothing
+is recorded per frame; the window re-asks at 4 Hz only while shown.
+Each "decided (can change)":
+- The lines are the engine's stack top-down (the last-written, highest
+  layer first), then the stages after the faders in the order the
+  universe applies them (group masters, Grand Master, modifier,
+  passthrough, Blind,
+  Blackout, Teaching's hold). The winner is bold; the headline repeats it.
+- A fixture with no channel picked is explained by its master dimmer
+  (else its first intensity channel); the window's box picks another.
+- The Simple Desk, the programmer's live edits and VC sliders name their
+  faders when they make them (`setName`, once, not per frame); a VC
+  slider's is its widget id, named by the UI. Other unnamed faders read
+  "a source with no name".
+- An effect from the effect runner is named by the effect palettes
+  playing on that fixture's running scenes; its depth is the fader's Mix.
+- A Show Tree scene several cues share is named for the cue running (or
+  previewed) now, with the attribute's own tracking origin.
+- Wording::Simple (the **Plain words** box, on by default in a Teaching
+  show) only drops the merge words today; v3's full student sentences
+  build on it.
+- Jumps: cue / hit / preview → the Show Tree node; function → reveal (a
+  generated one) or open it; Simple Desk, VC, Park / Highlight / Flash /
+  Focus → their tab; a group master → the Fixture Manager.
+v2 and v3 built (why2, 2026-11-01), each "decided (can change)":
+- Who left it there: no per-frame probe, no always-on per-write record.
+  Each fader gets a token (Universe::requestFader); the universe notes the
+  token and frame per channel when a fader lets go of it (an auto-removed
+  channel at its target, a fader dismissed or deleted with channels) and
+  keeps who the last 32 faders to leave were (name, function, priority:
+  a shared QString, no allocation). Nothing per frame; hotpath_test
+  ::whoLetGoAddsNoAllocationPerFrame. A channel written since (a direct
+  write) is "kept the last value" again. Not caught: a Show Tree partial
+  release at once (GenericFader::release with no fade drops the channel
+  with no universe at hand).
+- Mark (move in black) is an OutputLayer "Mark" at Universe::Hold, under
+  everything, intensity never held (as before: a direct write was zeroed
+  by the next frame); its DMXSource only watches for the hand-off.
+- Why not: computed when an intensity or shutter channel is asked about
+  and the fixture is dark (dimmer ≤ 2 %, a shutter at a Close / "closed"
+  capability, every colour emitter ≤ 2 %). Order: no output, not ours,
+  Blind, Teaching hold, Blackout, Grand Master 0, group master 0, power
+  limiter, what holds the dimmer (Park / released or missing layer in
+  the previewed or running cue / nothing / a source at 0), shutter,
+  colour. The headline gives the first reason that isn't "no output".
+- Actions from a line, Design only: Unpark, Release (a Simple Desk
+  channel), Let go of the move in black. ⌘I (free; ⇧⌘I is the VC's) is a
+  shortcut on the main window, no menu entry: the light last selected in
+  the plot, Rig Overview, Fixture Manager or Workbench.
+v3b built (why3, 2026-11-01), each "decided (can change)":
+- Why not now also says a **skipped cue** (the nearest skipped cue with a
+  layer on the light, behind the running one: GO tracked past it), the
+  preview's **Solo** (`ShowTreeController::previewSoloLayer`: the Show
+  Tree's and the pad walk's; the Workbench's own Solo plays a plain scene
+  and reads as that function) and an **Operate blind edit** (preview state
+  NotDesign, the cue open for edit has a layer on the light). They sit
+  where "what holds the dimmer" is, Solo first, then the blind edit, then
+  released / skipped. A preview is only blamed in Design now (it was named
+  in Operate too, wrongly).
+- **Stop the function** on a Function line, Design only (`stop` with the
+  master as parent: every start of it ends). A cue list's own line is not
+  offered it.
+- **Follow selection**: a box in the window, off, kept in QSettings
+  `whyon/followSelection`; only a shown window moves.
+- Locate: it is a flash with no window of its own (Fixture Manager
+  toolbar, Monitor), so there is nowhere for a link; its right-click
+  already has "Why is this on?". Left.
+v3 student mode built (why4, 2026-11-01), each "decided (can change)":
+- `WhyOn::explainGroup` / `explainFixtures` (engine/src/whyon.*): two or
+  three sentences per **fixture group**, built from each fixture's
+  intensity answer (`explain()` with no channel), so no new replay and
+  nothing per frame. Fixtures with the same source and state are told
+  together; a mixed group leads with the biggest bunch ("Most of the X (4
+  of 6 fixtures) ...") and adds one sentence on the rest. A layer is told
+  through its fixtures (`explainFixtures`); the window only offers groups.
+- Shown by the **Plain words** box (on in Teaching, offered elsewhere), no
+  new box or menu entry: a block above the chain for the (up to two)
+  groups the light is in, a light in no group on its own; recomputed once a
+  second while shown, and put on the clipboard with Copy.
+- A sentence names the level before the masters; a second one names the
+  group masters and the Grand Master when they scale it. English only
+  (`tr()`), like the rest of the window.
+Open: pin / several windows, release-at-once provenance, a group name that
+is plural by more than a trailing "s" ("Wash" is read as singular).
+
+*Moved 2026-12-16; its open items stay in TODO.md as "Why is this on?: what is left".*
+
+### Override hits — built, leftovers (0.4 item 5, ovr, 2026-10-31)
+
+Built (docs/features/show-tree.md "Override hits"; DONE.md 2026-10-31): a
+hit's **Override** wins over everything the Show Tree plays on its
+channels, intensity too, and fades back over its fade out to what plays
+then. Engine: `Universe::HitOverride` (between Override and Flashing),
+`GenericFader::startOverrideMix`/`releaseOverrideMix`, `Universe::writeMix`;
+`Collection::setHitOverride` raises its members, `Scene` mixes. Open, each
+"decided (can change)":
+- Firing a hit stays a VC button's (or a step's) start, not a run command;
+  ALL OFF (a run command) and Stop all let go of overrides.
+- The Blind view draws a live override hit over the cue in edit; a hit
+  not fired isn't drawn.
+- A live override also beats the Design preview (Universe::Override);
+  Flashing, Simple Desk, Highlight, Flash, Focus and Park still beat it.
+- An override hit fades as a whole over its own fade in / out (per-look
+  fade times don't apply to it); its effects play as effects do (Override
+  priority, not raised); an opaque function in it (adopted chaser, EFX)
+  plays at HitOverride priority but mixes HTP/LTP as before.
+- An override hit's scenes are never shared with a cue (the bake keys
+  them with an override mark), so a cue never inherits its priority.
+- A 16-bit channel is mixed byte by byte during a fade (exact at either
+  end). An LTP channel nothing else plays keeps the hit's value after
+  release (QLC+'s LTP rule).
+
+*Moved 2026-12-16: its "open" list held only "decided (can change)" notes, nothing left to build.*
+
+### Group masters — built, leftovers (0.4 item 5, gm, 2026-10-31)
+
+Built (docs/features/show-tree.md "Group masters"; `GroupMasters`,
+engine/src/groupmasters.*; `FixtureGroup::setMaster/setMasterLevel`;
+`Universe::setGroupMasters`; the Run tab's `GroupMasterStrip`; the VC
+slider's Group master mode). Open, each "decided (can change)":
+- Where it applies: in the universe's post-fader stage, multiplied just
+  before the Grand Master (`Universe::updatePostGMValue`, one byte test per
+  written channel, no allocation), not at `writeMix`'s place among the
+  faders: scaling the pre-GM values would change what an override hit or
+  an effect mixes from, and the post-fader stage is worked out again on
+  every path (a frame, a master or GM move). So it scales everything the
+  Grand Master does: cues, effects, VC, Simple Desk, override hits,
+  Highlight, a flash, Focus. Parked, Ignore-GM and relay channels are not
+  scaled.
+- Intensity only (the universe's Intensity channels: dimmers and an LED
+  fixture's colour mix). A group of some heads of a fixture scales those
+  heads; its non-head channels (a master dimmer) only when the group holds
+  the whole fixture.
+- Overlap: a channel in two mastered groups is scaled by both, multiplied
+  (not the lowest).
+- Saved: `<Master Level="N"/>` in the group (only when it has one); the
+  level is kept, so a show reopens as it was left. The stock QLC+ save
+  check names both it and a VC slider in Group master mode (which QLC+ 4
+  loads as a submaster).
+- Moving a master is playing, not editing: it does not mark the show
+  modified (turning a master on or off does).
+- Not on the Control Map (presses only) or the pad (Run is GO/Back/Stop):
+  a controller fader reaches a group master through a VC slider's
+  External Input.
+
+*Moved 2026-12-16: its "open" list held only "decided (can change)" notes, nothing left to build.*
+
+### Breathe once — leftovers (brth, 2026-10-30)
+
+Built (build 2593 report: flash at start, end lands anywhere, no typed
+values, rate awkward for one shot). Open, each "decided (can change)":
+- A wave (script `cycleParam`) on Once / N times runs whole cycles; its
+  Length is one cycle, stored as the rate (1 / length). The run Length
+  (`__durationMs`, auto = the cue's time) no longer applies to a wave.
+  FINAL (Branson, 2026-10-30): Length = one breath.
+- Toggle button on a hit with a Once / N-times effect (tgl): once every
+  one-shot has finished, a press restarts them (the hit stays on) instead
+  of turning it off; while one still runs, a press turns the hit off.
+  Decided (can change): a hit whose breath has ended is turned off by
+  pressing during the next breath, or with Stop all / the hit's own fade
+  out; there is no hold or double-press gesture. Flash is unchanged.
+- A scene with an effect holds its output until the effect's first frame,
+  at most 250 ms (the Doc's own timer only).
+- Dimmer Phaser sends the dimmer alone; the host scales the look's colour
+  (white too) on a light with no dimmer.
+- A Once / N times run starts afresh on every new start of a scene
+  carrying it (a cue's GO, a hit fired again, a chaser step): the user's
+  rule. A cue that only tracks the effect through leaves it running or
+  done (decided, can change). A tracked effect on a layer whose scene
+  changes in that cue (something else on it set) does start again.
+
+*Moved 2026-12-16: its "open" list held only "decided (can change)" notes, nothing left to build.*
+
+### Pixel boxes, effects and beams — leftovers (cbug, 2026-10-30)
+
+Built (DONE.md 2026-10-30). Open, each "decided (can change)":
+- A Dimmer alone leaves a box with no dimmer dark (white pixels too): the
+  colour is the light, as on its RGB pixels.
+- One effect over several layers takes its look colours (palettes.look)
+  and its timing from the first layer's scene; each layer keeps its own
+  base level.
+- A standing head that can't reach a line point below it aims at the
+  subject height above the point; a hung head aims at the point as before.
+- Course: Lessons 2.4/2.5 can now teach the cue-wide effect, the chase
+  across the stage and the USTs on the Riser Line (their workarounds are
+  the course agent's to lift).
+
+*Moved 2026-12-16: its "open" list held only "decided (can change)" notes, nothing left to build.*
+
+### Song sections — leftovers (Q190, 2026-10-29)
+
+Built: numbering scheme per production, section rows in the Show Tree and
+Run, Block at section start, + Section, Merge lists into one…
+(docs/features/show-tree.md "Songs and sections"). Open, each "decided (can
+change)":
+- The scheme lives on the production (the show); folds are per session,
+  not saved.
+- The merged list takes the production's name and keeps the first list's
+  id, settings and chaser; VC widgets that fired a merged-away list fire
+  the one list from its top (not from that song).
+- A later list's base cue or move-in-black On can't be kept per cue; the
+  merge says so instead.
+- The VC Cue List widget doesn't show section rows; the tree, the Run tab
+  and the VC Cue Runner's list size do.
+- Course: done (crs): Lesson 0.7, 1.1 (words, "In the app" box), the Level
+  1/2 checks and the 3.8 outline say a show is one list, a song a section
+  (+ Section). No lesson builds a second song yet.
+
+*Moved 2026-12-16: its "open" list held only "decided (can change)" notes, nothing left to build.*
+
+### Effect origins, Build search, runs for any effect — leftovers (efn, 2026-10-29)
+
+Built (DONE.md 2026-10-29). Open, each "decided (can change)":
+- The browser's origin filters: none on lists everything; some on lists
+  only those, from every tab (as a search does).
+- Picking one of the show's effects in the browser copies it; the copy is
+  "based on" what that one was based on (no new link to the palette).
+- Build's search keeps each section's own Filter…; a click on a result
+  selects it in its section (doesn't open it) and clears the search.
+- "N times" for a looping script ends after N lengths; only a one-shot
+  script restarts its state each run. EFX / RGB Matrix get Loop / Once
+  only (their Run order); no Hold, no N times.
+- The *one-off* mark is on effect rows only, not on every one-off value.
+- Runs on a Show Tree effect row changes the palette (everywhere it plays
+  when it is the show's). ~~It is not an undo step yet.~~ Done (lyr): it is
+  one step (Runs, At the end, Length).
+
+*Moved 2026-12-16: its "open" list held only "decided (can change)" notes, nothing left to build.*
+
+### Lighting Studio alignment — leftovers (0.3.1 d2, 2026-10-29)
+
+The audit's rows are fixed (DONE.md 2026-10-29, ui/test/plotalignment);
+the whole-cell grid and the readout depth bias are fixed too (0.3.1 d3).
+Still open from it:
+- decided (can change): a structure editor's ruler still counts from the
+  structure's middle; only the Rig Overview's counts from CL / ⌖, and the
+  H / V / Z readout counts from CL / ⌖ everywhere.
+- decided (can change): a lantern's glow at 45° doesn't pick it; its glass
+  and cage do. A click on a ruler band picks nothing under it.
+
+*Moved 2026-12-16: its "open" list held only "decided (can change)" notes, nothing left to build.*
+
+### Show Tree: open notes from its first build (feat/show-tree, 2026-10-16 to 10-18; shipped)
+
+[SHOW_TREE_DESIGN.md](../design/SHOW_TREE_DESIGN.md) (D1–D27 approved; §10 has the
+implementation notes and the questions below). Built: the hand-over fix,
+the engine model / cascade / bake / undo / import, the Show Tree tab and its
+help (DONE.md 2026-10-16). Handoff: SHOW_TREE_OVERNIGHT.md.
+
+- **Colour rings 2026-10-18 done** (DONE.md). Branson to do: install
+  `engine/test/common/fixtures/Branson-LED-Movinghead+Circle-2heads.qxf`
+  beside his own definition (qlcconsole fixtures folder), then select the
+  10 movers → **Change Definition…** → "LED Movinghead+Circle (2 heads)",
+  then Create Group(s) from Selection by head type. Try on the rig: does
+  the ring take the spot's dimmer (drawn as not)?; the chase step rate.
+- **Fix pass 2026-10-17 done** (DONE.md): preview of the selected cue in
+  Design mode, several groups in one layer, Library group folders, gobos by
+  name per fixture type.
+- **Follow-up 2026-10-17 done** (DONE.md, §10.9): in Design the edited cue
+  wins over any list running for real (Perform: the list owns the stage);
+  gobo names match in tiers, ambiguous → not guessed, pick offered.
+- **Open for Branson** (§10): `Generated` mark on `<Function>` too?; undo
+  shared with Programming?; an effect's own Gobo (out of scope so far);
+  DanceHysteria's Hold-0 cues 0.0.4–0.0.7 auto-follow — intended?; **Blind
+  and the preview — to discuss**.
+- **Try on the rig:** the Design-mode preview while editing (and that Blind
+  mutes it), also over a list running for real (edit a dimmer down under a
+  running cue at full; stop the preview: the cue comes back); GO through an imported list with effects running (the
+  hand-over keeps a shared scene's effect phase — tested on engine signals,
+  not seen on stage).
+- **P2 done 2026-10-17** (DONE.md, §10.10): tracking controls in the tab
+  (list mode, base cue, cue modes, Release on any layer, includes with loop
+  refusal, "Next cue receives" with values), the re-bake chain (tested
+  against what a bake really changes), "Update cue X" and Record as new cue
+  (D22/D23), Library "In this cue list" (D20), the optional command line
+  (D24). **Try:** import a show's chaser on a copy, make the list
+  Tracking, release / base / remove repeated layers by hand (P4 brings
+  Convert to tracking), and GO through it; the command line (Command).
+- **P2 answers done 2026-10-17** (DONE.md, §10.11; open 9–11 resolved):
+  Record asks selected / running / everything lit when they differ, with
+  per-mode defaults in Settings → Show Tree; several groups = one layer
+  everywhere, a layer each with ⌥ or a comma, Split / Merge layers; a typed
+  or picked value reuses the palette playing it, the command line makes a
+  named one per the show's pattern, the picker's one-off has one-click Make
+  reusable. **Try:** Record while a list runs (Perform and Design), merge
+  two layers and GO through the cues after.
+- **Gaps from the help done 2026-10-17** (DONE.md, §10.12): Merge by mouse
+  (multi-select), D13 enforced outside the tab, one list rule (new =
+  Tracking), one undo step per action audited. **Open:** Detach to plain
+  *chaser*. **Try:** ⌘-click two layers → Merge; open the list's chaser in
+  the Functions window (locked, Show in Show Tree).
+- **P3 done 2026-10-17** (DONE.md, §10.13): group sets (Make set, by
+  name everywhere, laid out by position), child layers and overlap with
+  `Scene::excludedFixtures` (no HTP show-through; an import keeps mixing),
+  cue-level effects as one across layers (D10), line aims in the tree with
+  Spread / Grouping / Cross rows, one formation by hang position (D16–D19);
+  plus rename in place (Return/F2), ⌘C/⌘V/⌘D cues and layers, `help` in the
+  command line. **Open (§10 "Open for Branson" 12–16):** D10/D17 built as a
+  shared layout span rather than one extra scene; the plan view (top view
+  with the previous cue's rings) not built — the order strip is; a Mix
+  cue's overlap in the Design preview; a child's Dimmer on no-dimmer RGB
+  fixtures; sub-cue numbering for paste waits for P6. **Try:** make Towers
+  from two groups, drop it with ⌥; ⇧-drop a group on a layer, set its
+  dimmer down; drop a line target on a cue with two layers and slide Spread
+  from the cue's Line ⋯; type `help`.
+- **P5–P7 done 2026-10-18 on the build host** (DONE.md, §10.17–10.19;
+  handoff SHOW_TREE_OVERNIGHT.md "P5-P7 on the build host"): several
+  productions with a current one (what GO, the footer, show control and the
+  runner play; its main list, its timecode source); sub-cues in the tree
+  (Sub GO / Auto-follow, cue-only, `SubGoFollow`); the cue runner (Run tab
+  ⇧⌘0, Cue Runner VC widget, Swap widget, "what changes", OSC
+  `/subgo` `/subback`). **Open (§10, 27–35):** switching production while a
+  list runs; no current production by default; a sub-cue's wait from fade-in
+  or start; the cue's own fade with sub-cues; Run-tab keys; ~~VC widget inputs~~
+  (done 2026-10-21, feat/vc-cuerunner-layout: External Input per action, info-first
+  layout, Design-mode handles);
+  Swap's follow rule; Convert/Detach/import with sub-cues; the tracking
+  sheet. **Mac:** `./check-all.sh` legs not run yet (Linux only). **Try:**
+  two productions, switch, ⌘↩; + Sub-cue, Sub GO, auto-follow; the Run tab;
+  a Cue Runner on a VC page, Swap Widget.
+- **Show Tree command line: plain-language prompts** (Branson, 2026-10-17;
+  not built). Two layers, phrase layer first. (1) Offline phrase layer
+  (~2–3 days): synonyms/filler words mapped onto the existing grammar —
+  'make the towers blue at half', 'all the movers', colour names, 'at
+  half'→50 — always available at a show, deterministic. (2) Optional AI
+  layer when online (~3–5 days): prompt + the show's names (groups,
+  palettes, cues) sent to Claude, which returns ordinary command lines;
+  shown for confirmation, Return runs them through the same op layer, one
+  undo step each; API key in Settings; handles 'warmer', 'like cue 3
+  but…'. Not show-time (needs internet).
+- **P4 done 2026-10-17** (DONE.md, §10.14): reusable layers and cues
+  (Make reusable, uses live-linked by syncing after every edit, Unlink
+  here, Library → Reusable with Used by incl. VC buttons, rename, delete
+  that asks), Detach to plain chaser, Convert to tracking… (plan first,
+  every cue checked to play the same; DanceHysteria-0.5's three lists: 0
+  channels differ). **Open (§10, 17–20):** what a reusable cue shares
+  (mode yes, timing no); Convert releases rather than Cue-only and leaves
+  Mix cues mixing (ties to 13); a detached list's shared scenes stay
+  locked until the tree lets go; "detached from X" badge not built.
+  **Try:** make a layer reusable, drop it in another list's cue, change it
+  there; Convert to tracking on an imported list and GO through it.
+- **R1–R3 (docs/design/PROGRAMMING_ROLE_DESIGN.md) done 2026-10-18** (DONE.md,
+  §10.15): PaletteOps + one undo history (tree + palette steps, the
+  Programming tab's palette list on it too) + one Used by incl. VC;
+  Library palettes (+ Palette, F2, folders of any type, drag to file,
+  delete naming every use); the Looks section (looks as cues that never
+  track, a Collection each fired from VC, Make VC page, Copy to look, Adopt
+  as look). **Left of R1:** Look Editor value edits on the palette undo;
+  Programming's tree folder rename/delete/drag through PaletteOps; power
+  estimate to the app; Stage bar
+  (P-D10). **Left of R2:** Open in Palettes. **Left of R3:** per-look fades /
+  transition / speed master (and on cue layers), Fire as, a look's MIDI
+  trigger in the tab. **Open (§10): none.** **Try:** + Look on a
+  production, drop groups and palettes on it, Make VC page, press the
+  button over a running list; + Palette in a Library folder, F2, drag,
+  delete one a cue uses and ⌘Z.
+- **Answers 12–25 done 2026-10-18** (DONE.md, §10.16; open 12–25
+  resolved, 26 still open): one precedence rule (Convert puts Mix cues on
+  it where every channel plays the same, ≈ mix marks the rest); the plan
+  view of a line aim; the Design preview = GO (also in a Mix cue); a
+  Dimmer dims the colour it doesn't own on no-dimmer fixtures; Convert
+  tries Cue-only; Detach copies shared scenes; "Unlinked from" tooltip;
+  Make VC page updates its frame; Programming's ⌘Z / ⇧⌘Z on the one
+  history + Edit menu; feat/palette-folders merged with the legacy-layout
+  detection fixed. **Try:** Convert on DanceHysteria's New Chaser 8 (its
+  cue 1 stays ≈ mix); a line aim's plan view while sliding Spread; Make VC
+  page twice after adding a look; Programming → New palette, ⌘Z there;
+  open an older show and check its palette folders.
+- **Answer 26 done 2026-10-18** (DONE.md, §10.20; Branson: "delete"):
+  deleting a used palette clears it from every cue, layer, look and
+  reusable (a look left empty goes), as well as scenes and effect slots;
+  one Undo puts back the palette and every use. **Try:** delete a palette
+  three cues and a look use (Library, Programming, `palette X delete
+  anyway`), check the cues, ⌘Z.
+- **Course fixes 2026-10-18 done** (DONE.md, fix/course-app-issues): crash
+  on quit, new production current, drop-area text, coloured light on the
+  cyc. **Open for Branson:** should a coarse Pan/Tilt channel whose
+  definition declares no Default rest at centre (128) instead of 0, as
+  most consoles home a mover? It changes real DMX for every such head (all
+  but ~50 of the 1,639 shipped Pan/Tilt channels declare none), and a
+  floor-standing head at centre points straight up, so it would not make
+  the classroom's front washes light the stage either. Not changed.
+  Branson's "36LED Moving Head" definition marks **Pan** as the fine byte
+  (`<Group Byte="1">`): the app finds no coarse pan, so Aim can't pan
+  those heads (DanceHysteria's AT washes too) -- fix it in the definition.
+- **P5 next:** multiple productions (switcher, current production for VC /
+  footer GO / show control, per-production timecode).
+
+*Moved 2026-12-16: its phases all shipped (0.2.x to 0.4.0). The questions it left that may still stand are in TODO.md "Show Tree: questions left from the first build".*
+
+### no-light zones -- warn when a look lights the audience
+
+Branson, 2026-09-17: "if we create a scene with lights that point an area that
+the light SHOULDN'T be in .. audience faces .. that should be a warning. The
+latter thing can be time gated.. so sweeps or strobes for blinders can be ok."
+
+**Shape.** A zone is an AREA of the room rather than a surface: a footprint on
+the plot plus an eye height (1.2 m sitting, 1.7 m standing). Drawn like an Area
+target -- outline from above, a band in the elevations -- on its own layer.
+
+**The warning.** A scene warns when a beam RESTS on the zone. Everything that
+crosses it in passing is fine: a sweep, a strobe, a blinder hit. The proposed
+rule is a dwell time -- a beam on the zone for more than about half a second
+warns -- which needs the aim to be evaluated over the look's own movement
+(effects included) rather than at a single instant. Where it lands lives with
+the reach work: AimSolver::sceneAims() already resolves aim per fixture, and
+StructureStudioView::beamFootprint() already cuts a cone against a surface.
+
+**Open questions.** The dwell threshold (0.5 s a guess, not measured against a
+real cue). Whether a zone is a new object or StageTarget::Kind::Area with a
+"no light" flag. Whether the warning belongs on the scene row in Programming
+(next to "can't reach"), on the plot, or both. Whether house lights and
+audience blinders are exempt by fixture group.
+
+*Moved 2026-12-16: built as Show Review PWR-11 and the plot's No-light Zones (0.4.0).*
+
+### people as a stage feature -- whole choirs on a layer
+
+Branson, 2026-09-17: "multiple people on the stage .. can we create "people" as
+a feature type so that we can have a layer with say the entire choir in
+different positions on the stage for visualization."
+
+**What exists.** A StageTarget of kind Person already draws a lofted figure in
+the rig view (lit by the beams on it) and a silhouette in the plot, stands on
+the deck under it, and is sized by the follow-spot subject height. But a target
+is an AIM POINT: making forty of them to show a choir clutters the target list,
+the Aim palette picker and the aim warnings.
+
+**Shape.**
+  - A "people" feature separate from targets: position, height (or child /
+    adult / seated presets), optional name/part (S/A/T/B), facing.
+  - Placed in bulk: a grid or arc across a riser row, snapping to decks the way
+    fixtures deck-mount; drag as a block.
+  - On layers, so "Choir -- concert", "Choir -- processional" and "Band" can be
+    swapped for visualization without touching the rig.
+  - Any person can be promoted to (or linked with) a target when a follow-spot
+    needs to track them.
+  - Lit like the Person figure is today; worth measuring rig-view frame time
+    with 40+ figures (each is ~300 shaded faces).
+
+*Moved 2026-12-16: built as performer lines with their people (Fill Selected Risers with People…, CHANGELOG 0.4.0).*
+
+### an MCP server for qlcconsole
+
+*Built as AI Assist P3 (2026-10-31): an MCP server in the running app over
+the Operation Registry (see the AI Assist section). The headless
+file-editing server sketched below is not built.*
+
+Branson, 2026-09-10: "shower thought .. can we consider an MCP for qlcconsole ..
+so that we can do this kinda thing inline?"
+
+**The case for it, from this session.** Three rounds of bulk edits were made to
+`stage-structures-demo.qxw` by parsing and rewriting XML with regex, and the
+schema was guessed wrong in two of them:
+  - `<Head Fixture="36" Head="0"/>` looked entirely plausible and loaded as an
+    EMPTY group. The real format places every HEAD on an X/Y grid with the head
+    index as the element's text -- `US1t` is 16x2 = 32 entries for 2 fixtures.
+  - A verification pass compared fixture heights to an absolute 0.204 m and
+    reported 16 false failures, because the steps are STACKED and each has its
+    own `platformBaseZ()`.
+Both were guesses at a schema the engine already knows exactly.
+
+**Shape.** A small `tools/qlcmcp` binary linking `libqlcplusengine`, speaking
+JSON-RPC over stdio. It loads a workspace through the REAL engine and exposes
+thin wrappers -- `list_fixtures`, `list_groups`, `list_structures`,
+`create_group`, `delete_group`, `set_fixture_placement`, `assign_to_group`,
+`save`. Because saving goes through `Doc::saveXML()`, there is no format to
+guess and nothing to verify afterwards: that whole class of error disappears.
+
+Feasibility is already demonstrated -- `monitor_test` loads real workspaces
+headlessly through `Doc::loadXML()` with the fixture-definition cache, which is
+most of what the server needs.
+
+**Caveats:** a real project, not an afternoon. Needs care about editing a file
+the running app has open (or a "read-only unless told otherwise" default). Check
+whether the existing `webaccess/` module is a better host than a new binary
+before starting. Useful to Branson directly too, not just to tooling: scripted
+rig edits, bulk repatching, cross-show consistency checks.
+
+*Moved 2026-12-16: built as AI Assist P3, an MCP server over the operation registry (docs/features/ai-assist.md); the headless --mcp <show> idea stays in the AI Assist section.*
+
+### WLED setup from the show (feat/042-wled-write, 2026-11-07) -- built, one deferred
+
+Write Segments… (sprinkle loops) and Fix on Device's LED count are built.
+
+- [ ] Deferred (approved scope left it out): the WLED's brightness/power
+  limit (hw.led.maxpwr, per-output maxpwr/ledma) from the show's Max draw.
+  Same shape as the LED count: a finding, asked on its own, all of hw.led
+  sent back.
+
+*Moved 2026-12-16: the deferred brightness limit is built (WLED set-up sets hw.led.maxpwr from Max draw, WledConfigCheck::limiterMilliamps, CHANGELOG 0.5.x).*
+
 ### Done bullets from TODO.md
 
 - ~~Phase 1: floor lights under the follow spot's subject~~ built on
@@ -13501,3 +14182,80 @@ written, known issues included.
 - ~~The Blind view draws levels, not effects' motion.~~ Done 2026-10-30:
   its effects move (`engine/src/blindeffects.*`, the stage's EffectInstance
   off the stage on the view's clock).
+
+- **Output ENDPOINT reachability check (MOSTLY BUILT 2026-10-15, see "Output
+  trouble reporting" in DONE.md)** — node liveness is now watched continuously
+  from the ArtPoll the plugin already ran every 3 s, rather than the
+  config-time probe sketched below; only nodes heard this session are judged,
+  which answers the cry-wolf concern. Still open from this item: a check at
+  load/patch time for a unicast target that has NEVER answered. Original
+  notes: the
+  readiness indicator added in `daeeb97d7` catches one failure mode: the
+  workspace names a plugin *line* (for the network plugins, an index into the
+  local interface list) that doesn't exist on this machine. It does **not**
+  catch the other one: the line is fine, but the ArtNet *node* at the far end
+  isn't answering. Found during the live soak on `ender`, where 50 of ~53
+  patched universes were failing to send to 13 node addresses
+  (`172.18.2.201`–`.230`) — in that instance correctly, because the devices
+  were in the trailer, which is exactly why this needs care rather than a
+  naive "ping the target" test:
+  - a broadcast/subnet target legitimately has nothing to answer it, so
+    unreachable ≠ misconfigured;
+  - nodes are routinely powered down between calls, and a desk that cries
+    wolf every load gets ignored (the same failure mode as the 2850-line
+    `sendDmx` spam this replaced);
+  - ARP/ping liveness is a poor proxy — an ArtNet node can answer ARP and
+    still not be listening on 6454.
+  **Shape agreed with Branson (2026-08-25):** the rig is mostly **unicast**, so
+  a per-target reachability check IS meaningful and is the main case worth
+  building — for a unicast destination, "is that node there?" is a real,
+  answerable question. For a **broadcast** target there is nothing to answer,
+  so the check degrades to "is the interface/subnet present and up?".
+  Critically: validate **directly-attached subnets only**. ArtNet nodes are
+  normally on a directly-attached segment; anything routed should be left
+  alone rather than guessed at, which also sidesteps the "pingable via the
+  default gateway but not actually the show network" false-positive seen on
+  ender (192.168.21.214 answered ping while being the wrong interface
+  entirely).
+
+  Still informational rather than a blocking NOT READY, and probably ArtPoll
+  rather than ICMP — an ArtNet node can answer ARP and not be listening on
+  6454.
+
+  **Promoted off the back burner (2026-08-25, Branson):** warn the operator at
+  *config* time when a patched unicast target is down, rather than only when
+  someone is already chasing a dark universe. The scope is the same as above
+  (unicast targets on directly-attached subnets; broadcast degrades to
+  "interface up"), but the driver is now setup ergonomics, not debugging.
+
+  **The constraint that makes this non-trivial — poll load must scale with the
+  patch, not with the universe count.** This desk routinely patches 50+
+  universes (the `ender` soak ran ~53 across 13 node addresses at
+  `172.18.2.201`–`.230`). A naive per-universe probe would emit 50+ ArtPolls
+  where 13 would do, on a segment already carrying ~2484 pkt/s of DMX — and
+  the item above ("MasterTimer misses ticks at full output load") is an open
+  question about *scheduling jitter* on exactly that path. Probe traffic that
+  perturbs the thing being measured is worse than no probe. So the heuristics
+  are load-bearing, not polish:
+  - **Coalesce by destination IP, not by universe.** 13 nodes = 13 probes,
+    regardless of how many universes each carries. Fan the result back out to
+    every universe sharing that target.
+  - **Probe off the MasterTimer thread**, and never inside a tick. This must
+    not be able to cost a DMX frame.
+  - **Config-time and on-demand, not a continuous poller.** On workspace load,
+    on patch change, and on an explicit operator "check outputs" — not a
+    background heartbeat. A permanent poll across 50 universes is precisely
+    the "desk that cries wolf" / spam failure mode this whole area already
+    burned itself on once (the 2850-line `sendDmx` flood).
+  - **Backoff + hysteresis, as in send health** (output trouble reporting,
+    DONE.md 2026-10-15 — built there, reuse it). A
+    node that is down stays down between probes; don't re-report. The
+    "don't announce recovery until it has held for N" rule wanted there is
+    the same rule wanted here — build it once.
+  - **Bounded concurrency + a short overall deadline**, so a rig with every
+    node in the trailer still finishes the check promptly instead of hanging
+    the load path on 13 timeouts.
+  Open: whether the result surfaces as a per-universe column in the I/O map,
+  the existing readiness indicator (`daeeb97d7`), or a footer chip. Probably
+  the first — it is a per-patch-row fact.
+  *Moved 2026-12-16: Before the House Opens… checks that every universe reaches its node (CHANGELOG 0.5.0), on top of the ArtPoll liveness.*
