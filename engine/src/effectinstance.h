@@ -255,8 +255,15 @@ public:
     /** True if the script reacts to an input data channel (midi/audio/joystick):
      *  such an effect can safely idle when its frame is empty and wake on input.
      *  A purely time-driven effect (no data channels) returns false and always
-     *  ticks. */
-    bool canIdle() const { return !m_script.dataChannelKeys().isEmpty(); }
+     *  ticks. Nor does a follow spot that brings up the floor lights: those
+     *  follow the subject, which moves with no input of the runner's (the
+     *  pad's glide, a drag on the plot), and a Nearest frame is all zeros
+     *  but one cell -- it froze there (bench 0.7.0, NF4/NF5). */
+    bool canIdle() const;
+
+    /** Tick on the next frame even if the last one drove nothing: a setting
+     *  changed (reloadParamsFromPalette(), setOverride()). */
+    void wake();
 
     /** Drop the last tick's writes so writeDMX() stops asserting them. Any
         runTick() bail-out must call this, or the effect's final frame stays
@@ -649,7 +656,8 @@ private:
     /* The follow spot (followspot.js): each head's beam width on its
        subject (FollowSpotFraming, the one formula the pad and footer use)
        goes to the script as sceneTarget.beamWidth, and a change to what
-       sizes the beam re-aims the heads for a few ticks -- each head's aim
+       sizes the beam re-aims the heads for a few ticks, and on while their
+       beams still move -- each head's aim
        follows the beam it has (MonitorProperties::targetAimPointFor()), a
        frame or two after the zoom is written -- never cutting a fade
        already running. Main thread, no allocation. */
@@ -660,6 +668,8 @@ private:
     FollowSpotFraming::Pad m_followPad;
     double m_beamSig[7] = { -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0 };
     int m_reaimTicks = 0;
+    double m_beamsNow = -1.0;       ///< the heads' beam angles summed, last tick (-1: none yet)
+    int m_beamsOf = 0;              ///< ...over this many fixtures
 
     /* The scene's transitions, for each cell: a look arriving by a wipe brings
        its effect in by the same wipe (envelopeFor()). */

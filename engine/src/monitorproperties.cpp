@@ -1475,7 +1475,11 @@ void MonitorProperties::setFixturePosition(quint32 fid, quint16 head, quint16 li
     //qDebug() << Q_FUNC_INFO << "X:" << pos.x() << "Y:" << pos.y();
     if (head == 0 && linked == 0)
     {
-        m_fixtureItems[fid].m_baseItem.m_position = pos;
+        QVector3D &at = m_fixtureItems[fid].m_baseItem.m_position;
+        if (at == pos)
+            return;
+        at = pos;
+        emit fixturePositionChanged(fid);
     }
     else
     {

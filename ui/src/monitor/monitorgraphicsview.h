@@ -537,6 +537,11 @@ public:
        deleting itself -- tearing down the item from inside its own context
        menu handler is not survivable. */
     Q_INVOKABLE void updateTargets();
+    /** A light moved or was remounted: a target that follows it (Follows =
+     *  "Light --") is redrawn on it once the event loop next runs, however
+     *  many lights moved. True when one follows it. Called for every
+     *  MonitorProperties::fixturePositionChanged() and rigPropsChanged(). */
+    bool updateTargetsOnLight(quint32 fixtureId);
     /** The blocking the Studio shows changed: targets redrawn where they
      *  stand in it. */
     void blockingChanged();
@@ -1352,6 +1357,9 @@ signals:
     /** Centre the Pan on the Stage was chosen for these heads (Monitor
      *  does it: PanTurn, one undo step). */
     void centrePanRequested(const QList<quint32> &fixtureIds);
+    /** Take Fitted Offsets was chosen for this head (Monitor does it:
+     *  FocusFit::apply(), one undo step). */
+    void takeFitRequested(quint32 fixtureId);
 
     /** A drag was refused because what it grabbed is held still; @p why is
      *  for the status line ("Plot locked — Edit Plot to move"). */
@@ -1606,6 +1614,7 @@ private:
 
     /** Interactive target marker items keyed by target ID. */
     QHash <quint32, TargetItem*> m_targetItems;
+    bool m_targetsOnLightPending = false;   ///< updateTargetsOnLight() queued a rebuild
     bool m_targetScopeAll = true;
     QSet<quint32> m_targetScope;
     /** Targets this view has seen (to tell a new one) and the ones placed

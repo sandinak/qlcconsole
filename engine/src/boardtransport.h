@@ -315,6 +315,11 @@ public:
 public slots:
     /** Every board refreshed once this turn (many changes, one pass). */
     void queueRefresh();
+    /** Layer rides let go of (@p layers, because of @p reason: "GO",
+     *  "another cue", "stop"...): said in the footer and in each Show Tree /
+     *  Build board's Log, so a fader that stops riding is never silent
+     *  (bench NX2). */
+    void ridesDropped(const QStringList &layers, const QString &reason);
     /** What the Workbench holds changed (its stack, its layers, the row
      *  selected): Build mode's strips are read afresh. */
     void buildChanged();

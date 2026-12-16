@@ -2219,6 +2219,63 @@ void Monitor_Test::stageMarksAreDrawnOnThePlotAndTheOverview()
     delete doc;
 }
 
+/* The Rig Overview draws the show's upstage line on its floor as the plot
+   does (it was the 0.6.0 known issue "The 3D view does not draw the Upstage
+   line"): from above and at 45 degrees, its words and its pale-green line. */
+void Monitor_Test::theRigOverviewDrawsTheUpstageLine()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    props->setGridSize(QVector3D(10, 6, 8));
+    // A deck for the overview to frame (an empty stage frames nothing), the
+    // line across it.
+    StagePlatform *deck = props->addPlatform();
+    deck->setOriginX(1.0f);
+    deck->setOriginY(0.5f);
+    deck->setWidth(8.0f);
+    deck->setDepth(5.0f);
+    deck->setHeight(0.5f);
+    props->setUpstageLineY(2.0f);
+    foreach (StructureStudioView::Plane plane,
+             QList<StructureStudioView::Plane>() << StructureStudioView::Top
+                                                 << StructureStudioView::Angled)
+    {
+        StructureStudioView view(doc, StructureStudioView::StageKind, 0);
+        view.resize(640, 480);
+        view.setPlane(plane);
+        auto shot = [&view]() {
+            QImage img(view.size(), QImage::Format_ARGB32);
+            img.fill(Qt::black);
+            view.render(&img);
+            return img;
+        };
+        const QString where = QString("plane %1").arg(int(plane));
+        props->setStageMarks(MonitorProperties::NoStageMarks);
+        const QImage off = shot();
+        props->setStageMarks(MonitorProperties::UpstageLineFlag);
+        QVERIFY(props->stageMarkShown(MonitorProperties::UpstageLineFlag));
+        const QImage on = shot();
+        QVERIFY2(view.m_stageMarkLabels.contains("Upstage line"),
+                 qPrintable(where + ": " + view.m_stageMarkLabels.join("|")));
+        const int at = int(view.m_stageMarkLabels.indexOf("Upstage line"));
+        QVERIFY2(QRectF(QPointF(0, 0), QSizeF(view.size())).intersects(view.m_stageMarkRects.at(at)),
+                 qPrintable(where + ": its words are off the picture"));
+        int green = 0, changed = 0;
+        for (int y = 0; y < on.height(); ++y)
+            for (int x = 0; x < on.width(); ++x)
+            {
+                const QRgb a = on.pixel(x, y);
+                if (a == off.pixel(x, y))
+                    continue;
+                ++changed;
+                if (qGreen(a) > qRed(a) + 12 && qGreen(a) > qBlue(a) + 12)
+                    ++green;        // the line's pale green
+            }
+        QVERIFY2(green > 30, qPrintable(QString("%1: %2 green pixels of %3 changed").arg(where).arg(green).arg(changed)));
+    }
+}
+
 /*****************************************************************************
  * a0: plot locking -- start locked, and what holds a layer or an object
  *****************************************************************************/

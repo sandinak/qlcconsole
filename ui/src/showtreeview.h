@@ -29,6 +29,8 @@
 #include <QPair>
 #include <QList>
 #include <QSet>
+#include <QRect>
+#include <QVariant>
 
 #include "showtreecontroller.h"
 #include "showtreemodel.h"
@@ -45,6 +47,7 @@ class QKeyEvent;
 class QListWidget;
 class ShowTreeCommand;
 class QBoxLayout;
+class QHBoxLayout;
 class QSplitter;
 class ShowNotesPane;
 class BoardCueEdit;
@@ -52,6 +55,7 @@ class ShowNotesList;
 class QMimeData;
 class QDoubleSpinBox;
 class QTreeWidgetItem;
+class QFontMetrics;
 class LookEditor;
 class CallingScriptView;
 class QTreeWidget;
@@ -146,7 +150,12 @@ public:
         SearchMarkRole = Qt::UserRole + 52,
         /** A layer's own row: what it holds (groups, fixtures, looks) -- the
          *  text the search matches besides its name. */
-        SearchHoldsRole = Qt::UserRole + 53
+        SearchHoldsRole = Qt::UserRole + 53,
+        /** A cue's or layer's looks at a glance (A, the Looks column): a
+         *  QVariantList of chips, each a QVariantMap -- "kind" (colour,
+         *  level, position, more), "colour" (a swatch's), "text", "key"
+         *  (the look's key) and "tracked" (carried in: grey, italic). */
+        LooksRole = Qt::UserRole + 54
     };
 
     /** The colour of a lit badge ("follow" while it follows). */
@@ -171,7 +180,12 @@ public:
     enum TreeColumn
     {
         NameCol = 0, InfoCol, SetsCol, TracksCol, ReleasesCol, ModeCol,
-        FlagsCol, TreeColumnCount
+        FlagsCol,
+        /** What the cue looks like (A, docs/design/CUE_AT_A_GLANCE.md):
+         *  swatches, a level chip and a position chip, shown after InfoCol.
+         *  Last in the model, so the flag columns keep their numbers. */
+        LooksCol,
+        TreeColumnCount
     };
 
     /** Library item kinds. */
@@ -179,6 +193,60 @@ public:
                        LibReusable, LibPaletteFolder, LibBlocking };
 
     QTreeWidget *tree() const { return m_tree; }
+
+    /************************************************************************
+     * Cue at a glance (A) and the value popover (B)
+     ************************************************************************/
+    /** The cues playing now, in any list (the green bar and ▶ on their
+     *  rows): looked at four times a second while the tree shows. */
+    /** C: where a picked cue previews in Design. On stage (the default):
+     *  it plays on the rig. Screens only: it shows in the rig views (Blind)
+     *  and the stage keeps what it had -- Operate's blind editing, in
+     *  Design. Kept for the session. */
+    bool previewScreensOnly() const { return m_screensOnly; }
+    void setPreviewScreensOnly(bool on);
+    /** C: what the bars say (the tests). */
+    QWidget *contextBar(const QString &prefix) const;
+
+    /** S: the stage under the cue page at Student level (null until the
+     *  level first asks for it). */
+    class StagePane *stagePane() const { return m_stagePane; }
+    void syncStagePane();
+
+    bool isLiveCue(quint32 cueId) const { return m_liveCues.contains(cueId); }
+    QSet<quint32> liveCues() const { return m_liveCues; }
+    /** Look again now (the tests; the timer otherwise). On a new live cue
+     *  the tree scrolls to it -- never selecting it -- unless the tree was
+     *  touched in the last kRevealQuietMs. */
+    void refreshLiveCues();
+    /** The tree was clicked, scrolled or keyed: auto-reveal waits. */
+    void noteTreeTouched();
+    static constexpr int kRevealQuietMs = 10000;
+    /** The Looks column's chips of @a item, laid out in @a rect: where each
+     *  is drawn (the delegate) and what a click there opens. Chips that
+     *  don't fit fold away -- the position first, then the level, the
+     *  swatches last. */
+    static QList<QPair<QRect, QVariantMap>> layoutLookChips(const QRect &rect, const QVariantList &chips,
+                                                           const QFontMetrics &fm);
+    /** B: the value popover for @a key of the layer row @a item (an own
+     *  layer or one carried in), in the docked picker strip: the value now
+     *  and whether it is shared, Cooler / Warmer / Paler / Deeper (Colour)
+     *  or -5% / +5% (Dimmer), and where it applies -- This cue (default),
+     *  From here on (tracks to …), Everywhere (the shared palette; never
+     *  remembered). Apply is one undo step. False: nothing to edit there. */
+    bool openValuePopover(QTreeWidgetItem *item, const QString &key);
+    enum ValueScope { ScopeThisCue = 0, ScopeFromHere, ScopeEverywhere };
+    /** The open popover's pending value, its scope choice and nudges (the
+     *  tests drive these as the buttons do). */
+    QColor popoverColour() const { return m_popColour; }
+    int popoverLevel() const { return m_popLevel; }
+    void nudgePopover(const QString &how, bool fine = false);
+    void setPopoverScope(int scope);
+    int popoverScope() const { return m_popScope; }
+    /** The words beside each scope ("tracks to 1.0.15", "6 cues · 2 hits"),
+     *  and whether Everywhere is offered (a shared palette). */
+    QString popoverScopeText(int scope) const;
+    bool popoverOffersEverywhere() const { return m_popShared != QLCPalette::invalidId(); }
     /** The level buttons of a Production / Show row: fold everything under
      *  @a item to its songs / sections, or (@a openAll) open it all. The
      *  selected row stays in view. */
@@ -1065,6 +1133,10 @@ public:
     /** Forget the tab kept for the session: the next cue page opens on Edit
      *  (a new show; a test starting clean). */
     static void forgetCueTab();
+    /** Redesign B: the cue page is in its Student form (More Cue Settings). */
+    bool studentCuePage() const { return m_cueStudent; }
+    /** Opens or closes More Cue Settings (the session keeps it). */
+    void setCueMoreOpen(bool open);
     bool cueTabsShown() const;              //!< the bar is up (more than one tab has content)
     /** The tab that holds the cue page's row of @a w (a field, or a widget
      *  inside one); -1: none (the header, or not the cue page's). */
@@ -1259,8 +1331,16 @@ private:
     /** A page's Play / Stop and Solo row; @a prefix names them
      *  (prefix + "Play", prefix + "Solo"). */
     QWidget *makePageRig(QWidget *parent, const QString &prefix);
-    /** The pages' Play / Solo say what plays (Design), greyed in Operate. */
+    /** The pages' Play / Solo say what plays (Design), greyed in Operate;
+     *  the context bar (C) says what is in edit and what is on stage. */
     void updatePageRig();
+    /** C: the words of the bar's EDITING line, its role and the STAGE line
+     *  (empty: the stage shows what is in edit). */
+    QString contextEditingText() const;
+    QString contextKindText() const;
+    QString contextStageText(quint32 *stageCue = nullptr) const;
+    QString contextInfoText() const;
+    int contextEditingRole() const;
     void pagePlayClicked();
     void pageSoloToggled(bool on);
     /** Solo armed on cue @a m_soloCue: the selected layer of it plays
@@ -1290,6 +1370,22 @@ private:
     QList<QToolButton *> m_pagePlay;        //!< the cue and layer pages' Play / Stop
     QList<QToolButton *> m_pageSolo;        //!< ...and their Solo
     bool m_previewStopped = false;          //!< Stop pressed: held until Play or another cue
+    /** C: one bar per page (cue, layer): what is in edit, the preview's
+     *  place, Play / Solo, and the STAGE line under it. */
+    struct ContextBar
+    {
+        QWidget *box = nullptr;
+        QWidget *bar = nullptr;
+        QHBoxLayout *row = nullptr;
+        QLabel *editing = nullptr;
+        QLabel *name = nullptr;
+        QLabel *kind = nullptr;
+        QToolButton *info = nullptr;
+        QToolButton *onStage = nullptr;
+        QToolButton *screens = nullptr;
+        QToolButton *stage = nullptr;
+    };
+    QList<ContextBar> m_contextBars;
     quint32 m_soloCue = 0xFFFFFFFF;         //!< Solo armed on this cue (invalid: off)
     bool m_soloSet = false;                 //!< the controller's Solo is the pages' (not the pad walk's)
     QAction *m_previewPlayAction = nullptr; //!< ...its place on the bar
@@ -1666,6 +1762,20 @@ private:
     void registerCueTabs();
     void setCueRow(QWidget *w, bool wanted);
     bool inCueTab(QWidget *w) const;
+    /* Redesign B (docs/design/STUDENT_CUE_PAGE.md): at Student the Edit tab
+       is the cue's name, its lights and its timing; the rest is behind one
+       closed "More Cue Settings" row, and Timing's rows are in it. */
+    class QToolButton *m_cueMore = nullptr;
+    QLabel *m_cueMoreLevel = nullptr;
+    QList<QWidget *> m_cueRowOrder;             //!< the page's rows, as built
+    QHash<QWidget *, int> m_cueRowTabBase;      //!< their tabs, as built
+    QSet<QWidget *> m_cueFoldRows;              //!< behind More Cue Settings (Student)
+    bool m_cueStudent = false;
+    static bool s_cueMoreOpen;                  //!< the fold, for the session
+    void applyStudentCuePage();
+    void orderCueRows(const QList<QWidget *> &order);
+    bool cueRowShown(QWidget *w) const;
+    void updateCueMore();
     void applyCueTabs();
     void updateCueTabTitles(int tracked, bool timing, bool notes);
     QFormLayout *m_listForm = nullptr;
@@ -1830,6 +1940,33 @@ private:
     int m_learnSection = -1;
     int m_learnCount = 0;
     qint32 m_learnLast = -1;
+
+    /* A and B: the live cues, the tree's last touch, the popover. */
+    QSet<quint32> m_liveCues;
+    class StagePane *m_stagePane = nullptr;
+    class QSplitter *m_pageSplit = nullptr;
+    static bool m_screensOnly;
+    class QTimer *m_liveTimer = nullptr;
+    qint64 m_treeTouchedAt = -1;
+    void lookChipsFor(const ShowTree::ResolvedLayer &rl, bool tracked, QVariantList *chips,
+                      QStringList *words) const;
+    void applyPopover();
+    void refreshPopover();
+    quint32 m_popCue = 0xFFFFFFFF;
+    quint32 m_popLayer = 0xFFFFFFFF;
+    ShowTree::Target m_popTarget;
+    QString m_popKey;
+    QColor m_popColour;
+    QColor m_popWas;
+    int m_popLevel = -1;
+    int m_popLevelWas = -1;
+    int m_popScope = ScopeThisCue;
+    quint32 m_popShared = 0xFFFFFFFF;
+    QString m_popSharedUse;
+    QString m_popTracksTo;
+    QPointer<QLabel> m_popNow;
+    QPointer<QWidget> m_popSwatch;
+    QList<QPointer<class QRadioButton>> m_popScopes;
 };
 
 /** @} */

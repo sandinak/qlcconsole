@@ -24,6 +24,7 @@
 #include <QRect>
 #include <QVector3D>
 #include <QVariant>
+#include <QAtomicInt>
 
 #include "function.h"
 
@@ -156,7 +157,14 @@ public:
     /** @reimp */
     int adjustAttribute(qreal fraction, int attributeId) override;
 
+    /** Sound cut while it plays on (a muted or solo-silenced video track:
+     *  the picture keeps moving with the show, bench 12-15 M8). Set from
+     *  the timer thread, read from the UI's; cleared when it stops. */
+    void setSoundMuted(bool muted);
+    bool isSoundMuted() const { return m_soundMuted.loadAcquire() != 0; }
+
 signals:
+    void soundMutedChanged(bool muted);
     void sourceChanged(QString url);
     void intensityChanged();
     void customGeometryChanged(QRect rect);
@@ -170,6 +178,7 @@ signals:
     void requestBrightnessVolumeAdjust(qreal value);
 
 private:
+    QAtomicInt m_soundMuted { 0 };
     /** URL of the video media source */
     QString m_sourceUrl;
     /** Flag that indicates if the loaded source is a picture (or a video) */

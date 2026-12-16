@@ -1941,6 +1941,7 @@ void ShowTreeWorkbench_Test::aBusyCourseCueAtThreeSizes()
         QVERIFY(view->cueTabsShown());
         for (int t = 0; t < ShowTreeView::CueTabCount; ++t)
         {
+            qInfo().noquote() << "[WBPANE]" << tag << "tab" << t;
             view->showCueTab(ShowTreeView::CueTab(t));
             QTest::qWait(150);
             QVERIFY(bench->findChild<QWidget *>("workbenchHeader")->isVisible());
@@ -1961,11 +1962,15 @@ void ShowTreeWorkbench_Test::aBusyCourseCueAtThreeSizes()
                 QVERIFY(app->grab().save(QDir(shots).filePath(
                     QStringLiteral("cue-workbench-tab%1-%2.png").arg(t).arg(tag))));
         }
+        qInfo().noquote() << "[WBPANE]" << tag << "closing";
         view->showCueTab(ShowTreeView::CueEditTab);
         QVERIFY(view->closeWorkbench());
+        qInfo().noquote() << "[WBPANE]" << tag << "closed";
     }
     app->doc()->resetModified();
+    qInfo().noquote() << "[WBPANE] deleting the app";
     delete app;
+    qInfo().noquote() << "[WBPANE] app deleted";
 }
 
 /* Tab the cue page in the docked Workbench (Edit | Tracking | Timing | Notes):

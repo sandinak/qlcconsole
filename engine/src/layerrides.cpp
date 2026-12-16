@@ -27,6 +27,7 @@
 #include "fadechannel.h"
 #include "qlcchannel.h"
 #include "editlive.h"
+#include "qlcpalette.h"
 #include "universe.h"
 #include "function.h"
 #include "fixture.h"
@@ -38,14 +39,11 @@ namespace
 {
 const quint32 kInvalid = 0xFFFFFFFF;
 
-/** The dimmer a ride moves on @p f (invalid: none): as Edit Live's Store
- *  writes a Dimmer look. */
+/** The dimmer a ride moves on @p f (invalid: none; EditLive::VirtualDimmer:
+ *  its colour emitters): as Edit Live's Store writes a Dimmer look. */
 quint32 dimmerOf(const Fixture *f)
 {
-    const quint32 master = f->masterIntensityChannel();
-    if (master != QLCChannel::invalid())
-        return master;
-    return f->channelNumber(QLCChannel::Intensity, QLCChannel::MSB, 0);
+    return EditLive::levelChannel(f);
 }
 }
 
@@ -179,21 +177,43 @@ bool LayerRides::seed(quint32 layerId, Ride *out) const
     // Picked up at what is on stage now: the first move never jumps.
     InputOutputMap *iom = m_doc->inputOutputMap();
     QHash<quint32, QByteArray> frames;
+    out->scale = masterOf(stageCue());
+    QHash<quint32, ShowTreeController::VirtualDimmer> virtuals;
+    bool virtualsRead = false;
     for (quint32 fid : std::as_const(out->fixtures))
     {
         const Fixture *f = m_doc->fixture(fid);
+        const quint32 ch = dimmerOf(f);
+        if (ch == EditLive::VirtualDimmer)
+        {
+            /* No dimmer: the level its look's Dimmer gives it, under the
+               list master (what a dimmer at that look would show). */
+            if (!virtualsRead)
+            {
+                if (ShowTreeController *st = m_doc->showTree())
+                    virtuals = st->cueVirtualDimmers(stageCue());
+                virtualsRead = true;
+            }
+            // A colour the cue does not light on it: dark, at 0.
+            const auto vd = virtuals.constFind(fid);
+            out->channel.insert(fid, ch);
+            out->full.insert(fid, vd != virtuals.constEnd() ? vd->full : QHash<quint32, uchar>());
+            const int look = vd != virtuals.constEnd() ? vd->level : 0;
+            const uchar level = uchar(qBound(0, qRound(look * out->scale), 255));
+            out->base.insert(fid, level);
+            out->under.insert(fid, level);
+            continue;
+        }
         if (!frames.contains(f->universe()))
         {
             Universe *u = iom->universe(f->universe());
             frames.insert(f->universe(), u != nullptr ? u->preGMValues() : QByteArray());
         }
         const QByteArray &frame = frames[f->universe()];
-        const quint32 ch = dimmerOf(f);
         const int addr = int(f->address() + ch);
         out->channel.insert(fid, ch);
         out->base.insert(fid, addr < frame.size() ? uchar(frame.at(addr)) : uchar(0));
     }
-    out->scale = masterOf(stageCue());
     out->name = layerName(layerId);
     return true;
 }
@@ -327,6 +347,29 @@ void LayerRides::push()
         for (quint32 fid : r.fixtures)
         {
             const quint32 ch = r.channel.value(fid);
+            if (ch == EditLive::VirtualDimmer)
+            {
+                const Fixture *f = m_doc->fixture(fid);
+                const int base = r.under.value(fid);
+                for (quint32 e : QLCPalette::virtualDimmerChannels(f))
+                {
+                    OutputLayer::Level l { fid, e, 0 };
+                    if (base > 0)
+                    {
+                        /* What is on its emitters, times the ride over the
+                           level it was picked up at: a colour effect keeps
+                           moving, and a list master moved after is in both. */
+                        l.scale = float(r.value) / float(base);
+                    }
+                    else
+                    {
+                        // From black there is nothing to scale: the cue's colour at the ride.
+                        l.value = uchar(qBound(0, qRound(r.full.value(fid).value(e) * out / 255.0), 255));
+                    }
+                    byChannel.insert((quint64(fid) << 32) | e, l);
+                }
+                continue;
+            }
             byChannel.insert((quint64(fid) << 32) | ch, OutputLayer::Level { fid, ch, uchar(out) });
         }
     }
@@ -370,6 +413,9 @@ bool LayerRides::store(QString *why)
         if (r.value >= 0)
             for (quint32 fid : r.fixtures)
                 r.base.insert(fid, uchar(r.value));
+    // In Design the preview plays the stored look now: never scaled twice.
+    if (reseatVirtual())
+        push();
     emit stored(m_editLive->lastNote());
     emit changed();
     return true;
@@ -413,13 +459,47 @@ void LayerRides::treeChanged()
     for (auto it = m_rides.constBegin(); it != m_rides.constEnd(); ++it)
         if (layerFixtures(it.key()) != it.value().fixtures)
             gone << it.key();
-    if (gone.isEmpty())
-        return;
     for (quint32 id : std::as_const(gone))
     {
         m_rides.remove(id);
         m_order.removeAll(id);
     }
+    // The preview plays an edit at once: what is under a virtual dimmer too.
+    const bool reseated = reseatVirtual();
+    if (gone.isEmpty() && !reseated)
+        return;
     push();
-    emit changed();
+    if (!gone.isEmpty())
+        emit changed();
+}
+
+bool LayerRides::reseatVirtual()
+{
+    /* Only the Design preview: it plays an edit of the cue at once (the
+       running cue in Operate plays it from its next GO), so the level under
+       a virtual dimmer ride is the look's as it is now. */
+    if (liveIsStage() || m_cue == kInvalid)
+        return false;
+    QHash<quint32, ShowTreeController::VirtualDimmer> virtuals;
+    bool read = false, moved = false;
+    for (Ride &r : m_rides)
+        for (auto it = r.under.begin(); it != r.under.end(); ++it)
+        {
+            if (!read)
+            {
+                if (ShowTreeController *st = m_doc->showTree())
+                    virtuals = st->cueVirtualDimmers(m_cue);
+                read = true;
+            }
+            const auto vd = virtuals.constFind(it.key());
+            const uchar now = uchar(qBound(0, qRound((vd != virtuals.constEnd() ? vd->level : 0) * r.scale), 255));
+            if (vd != virtuals.constEnd())
+                r.full.insert(it.key(), vd->full);
+            if (now != it.value())
+            {
+                it.value() = now;
+                moved = true;
+            }
+        }
+    return moved;
 }

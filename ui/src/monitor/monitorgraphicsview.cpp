@@ -116,6 +116,8 @@
 #include "monitor.h"
 #include "aimsolver.h"
 #include "panturn.h"
+#include "focusobservation.h"
+#include "focusreport.h"
 #include "linecurve.h"
 #include "qlcfixturemode.h"
 #include "qlcpalette.h"
@@ -357,6 +359,16 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
                 if (HeadLayout::keyFor(m_doc->fixture(it.key())) == key)
                     it.value()->relayoutHeads();
         });
+    /* A target on a light stands where the light is (bench NF1): every way a
+       light's place changes -- a drag, Fixture Properties, its deck carried,
+       an undo -- goes through these two. */
+    if (m_doc->monitorProperties() != nullptr)
+    {
+        connect(m_doc->monitorProperties(), &MonitorProperties::fixturePositionChanged, this,
+                [this](quint32 fid) { updateTargetsOnLight(fid); });
+        connect(m_doc->monitorProperties(), &MonitorProperties::rigPropsChanged, this,
+                [this](quint32 fid) { updateTargetsOnLight(fid); });
+    }
     if (m_doc->monitorProperties() != nullptr)
         connect(m_doc->monitorProperties(), &MonitorProperties::rigPropsChanged, this,
                 [this](quint32) {
@@ -4515,7 +4527,12 @@ void MonitorGraphicsView::refreshRiserFixtures()
         // Riser/deck mounts follow the platform; so do members of a studio frame
         // that is slaved to a platform (the unified placement path).
         if (rp.onRiser() || rp.onDeck() || props->fixtureFrameGroup(it.key()) != 0)
+        {
             updateFixture(it.key());
+            /* A light on a riser's face moves with the riser without its own
+               position being set: a target on it is redrawn here (NF1). */
+            updateTargetsOnLight(it.key());
+        }
     }
 }
 
@@ -6832,6 +6849,28 @@ void MonitorGraphicsView::dropTargetItems()
         delete li;
     }
     m_aimLines.clear();
+}
+
+bool MonitorGraphicsView::updateTargetsOnLight(quint32 fixtureId)
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    if (props == nullptr)
+        return false;
+    for (const StageTarget *t : props->stageTargets())
+        if (t != nullptr && t->isBound() && t->boundId() == fixtureId
+            && t->boundType() == QLatin1String("fixture"))
+        {
+            if (!m_targetsOnLightPending)
+            {
+                m_targetsOnLightPending = true;
+                QTimer::singleShot(0, this, [this]() {
+                    m_targetsOnLightPending = false;
+                    updateTargets();
+                });
+            }
+            return true;
+        }
+    return false;
 }
 
 void MonitorGraphicsView::updateTargets()
@@ -11051,6 +11090,16 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
                                            this, [this, heads]() { emit centrePanRequested(heads); });
             c->setObjectName(QStringLiteral("plotCentrePan"));
             c->setToolTip(tr("The turn of its pan that keeps the seam off the stage (one undo step)"));
+        }
+        /* Its measured points (focus observations) fit other offsets than it
+           has: offered here, never taken by itself. Only shown then. */
+        const FocusFit fit = FocusFit::fit(m_doc, fid);
+        if (fit.changesOffsets())
+        {
+            QAction *t = menu->addAction(tr("Take Fitted Offsets (%n points)", "", fit.points),
+                                         this, [this, fid]() { emit takeFitRequested(fid); });
+            t->setObjectName(QStringLiteral("plotTakeFit"));
+            t->setToolTip(FocusReport::fitText(fit));
         }
     }
     // In the show's units, as the plot's other dialogs.

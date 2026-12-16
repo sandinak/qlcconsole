@@ -238,6 +238,9 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
             this, SLOT(slotTrackDelete(Track*)));
     connect(m_showview, &MultiTrackView::trackModified,
             m_doc, &Doc::setModified);
+    // A track disabled or enabled: the viewer shows what plays now.
+    connect(m_showview, &MultiTrackView::trackModified, this,
+            [this]() { QTimer::singleShot(0, this, [this]() { updateViewer(); }); });
     connect(m_showview, &MultiTrackView::trackRenamed, this, [this](Track *t) {
         if (m_show != NULL)
             m_show->trackRenamed(t);
@@ -5548,6 +5551,9 @@ QList<QPair<Track *, ShowFunction *> > ShowManager::videosAt(quint32 ms) const
     // Top track first, as the timeline draws them.
     foreach (Track *t, m_show->tracks())
     {
+        // A disabled track plays nothing: nothing of it is under the playhead.
+        if (t->isDisabled())
+            continue;
         foreach (ShowFunction *sf, t->showFunctions())
         {
             Function *fn = m_doc->function(sf->functionID());

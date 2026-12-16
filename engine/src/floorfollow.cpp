@@ -131,15 +131,6 @@ QVector<double> FloorFollow::levels(const Settings &s, const QVector<double> &di
         for (int i = 0; i < distM.size(); ++i)
             out[i] = level(distM.at(i), s.radiusM);
     }
-    else if (s.mode == Nearest)
-    {
-        int best = -1;
-        for (int i = 0; i < distM.size(); ++i)
-            if (distM.at(i) >= 0.0 && (best < 0 || distM.at(i) < distM.at(best)))
-                best = i;
-        if (best >= 0)
-            out[best] = level(distM.at(best), s.radiusM);
-    }
     return out;
 }
 
@@ -148,7 +139,6 @@ QString FloorFollow::modeName(int mode)
     switch (mode)
     {
         case WithinRadius: return QCoreApplication::translate("FloorFollow", "Within radius");
-        case Nearest:      return QCoreApplication::translate("FloorFollow", "Nearest");
         default:           return QCoreApplication::translate("FloorFollow", "Off");
     }
 }

@@ -38,6 +38,7 @@
 #include <QTimer>
 #include <QTabWidget>
 
+#include "statecolours.h"
 #include "showfeatures.h"
 #include "appsettings.h"
 #include "showtreeview.h"
@@ -589,7 +590,7 @@ AppSettings::AppSettings(App *app, QWidget *parent)
         QLabel *engineInfo = new QLabel(tr("The frame rate and priority apply the next time the app starts."),
                                         engineGroup);
         engineInfo->setWordWrap(true);
-        engineInfo->setStyleSheet("color: gray; font-size: 10px;");
+        engineInfo->setStyleSheet(StateColours::textStyle(StateColours::Muted) + QStringLiteral(" font-size: 10px;"));
         form->addRow(engineInfo);
         advLayout->addWidget(engineGroup);
     }

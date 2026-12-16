@@ -80,6 +80,17 @@ private slots:
     void aLayerRideFollowsTheListMaster();
     void storeKeepsALayerRide();
 
+    /* The virtual dimmer (docs/design/VIRTUAL_DIMMER.md, bench NX2): each
+       fails on b06de9e4c, where a layer of RGB-only fixtures had no dimmer
+       to ride */
+    void aColourOnlyLayerRidesItsVirtualDimmer();
+    void aVirtualDimmerRideScalesWhatPlaysUnderIt();
+    void aVirtualDimmerRidesUpFromBlack();
+    void aMixedLayerRidesDimmersAndColourTogether();
+    void storeOfAVirtualDimmerWritesADimmerLook();
+    void aStoredVirtualDimmerHoldsInDesign();
+    void anIntensityTrimOfAColourOnlyLightStoresADimmerLook();
+
     /* The review of 4835ca7c4: each fails there (anUnboundFaderStaysTheShows
        guards: an unbound control was never the page's) */
     void aWholeFanMovedAsOneMovesTheFan();
@@ -116,6 +127,8 @@ private:
     void trimRed(int from, int to);
     int dimmerAt(quint32 fixture);
     quint32 layerId(quint32 cue, quint32 group) const;
+    quint32 addBars(quint32 dimmerPalette);
+    int blueAt(quint32 fixture);
 
     Doc *m_doc = nullptr;
     IOPluginStub *m_stub = nullptr;
@@ -127,6 +140,7 @@ private:
     quint32 m_spot = 0, m_par1 = 0, m_par2 = 0, m_par3 = 0, m_spot2 = 0, m_spot3 = 0, m_spot4 = 0, m_alpha = 0;
     quint32 m_pars = 0, m_spots = 0, m_movers = 0, m_par1Only = 0, m_mixed = 0;
     quint32 m_c1 = 0, m_c2 = 0, m_c3 = 0, m_c4 = 0, m_s1 = 0, m_s2 = 0;
+    quint32 m_bar1 = 0, m_bar2 = 0;
     quint32 m_red = 0, m_blue = 0, m_full = 0, m_front = 0, m_half = 0, m_fan = 0, m_dimFan = 0;
 };
 

@@ -80,7 +80,10 @@ from → to* (**Front 1 · Red · 100% → 50%**), and:
   the stage shows. A colour look is one colour for all of a fixture's
   heads: a pixel bar whose heads now differ is not stored (the status line
   says so, *heads differ, set colour in Design*) and its trim stays on
-  stage, pending, until GO or Drop. Some of the layer's heads with one result get one exception (a
+  stage, pending, until GO or Drop. A light with **no dimmer** (an RGB
+  bar) whose intensity was trimmed stores a **Dimmer** look (the level
+  its colour was dimmed to), never a darker colour, as a fader riding its
+  layer does; trim its colour too and both are stored as its colour. Some of the layer's heads with one result get one exception (a
   child layer) on just those heads. Only heads that now truly differ get
   one each, so the next GO plays exactly what was on stage. All of it is
   **one undo step**, and the status line names what was stored where

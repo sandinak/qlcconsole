@@ -356,6 +356,37 @@ Choose the kind of file by its ending:
 The report also lists the lights corrected outside the calls, and the
 room's trims and targets.
 
+### Measured points in the focus report
+
+When heads have been focused to targets (a
+[target on an uplight](stage-targets.md#a-target-on-a-light-a-focus-point)
+is the best one: the plot is measured), the page ends with **Measured
+points**: light by light, each point it was focused to, where that is,
+whether it came from a light or a mark placed by hand, and when. These are
+kept with the show, so every venue's report lists the same ones.
+
+With two or more points for a light, the report **fits its offsets** from
+them: the pan and tilt offsets all of its points agree on, beside the ones
+it has now ("fit from 3 points: +1.2° pan, −0.4° tilt (now +1.0°,
+−0.4°)"), and **Missed by**, how far each point is from the beam with the
+fitted offsets. When every point is missed by less than 6 in (15 cm) the
+report says *the points agree*: the light's place, hang and offsets on the
+plot are right. A point missed by more is marked in red, and the light's
+line says so: the light has moved on the plot or in the air (slid along
+its pipe, turned) since it was focused, or it was knocked between focuses,
+and offsets alone will not fix it. Check where it hangs, then focus it
+again. The report only reads: it changes nothing on the rig. A CSV has no
+measured points; use the PDF or web page.
+
+**Taking the fit.** To give a light the fitted offsets, right-click it on
+the plot and choose **Take Fitted Offsets (3 points)**; the item is there
+only when its points fit offsets other than the ones it has, and its
+tooltip is the report's line. It sets the offsets as a focus save would
+(with a venue applied, as that venue's correction) and says so on the
+notice line; **Undo** puts the old ones back. It is never done by itself,
+and it is refused while the show runs (Operate), during a practice, and
+when the light was focused again since you opened the menu.
+
 ![A focus report: each light's call, owner, target and where it is, its correction, who checked it, and the flags](../images/focus-report.png)
 
 ## Practice: scramble and focus back

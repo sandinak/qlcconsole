@@ -36,6 +36,7 @@
 #define KXMLQLCTrackSoloSafe  QStringLiteral("SoloSafe")
 #define KXMLQLCTrackArmed     QStringLiteral("Armed")
 #define KXMLQLCTrackHoldLast  QStringLiteral("HoldLast")
+#define KXMLQLCTrackDisabled  QStringLiteral("Disabled")
 #define KXMLQLCTrackPriority  QStringLiteral("Priority")
 #define KXMLQLCTrackIntensity QStringLiteral("Intensity")
 #define KXMLQLCTrackPlayMode  QStringLiteral("PlayMode")
@@ -173,6 +174,15 @@ void Track::setSoloSafe(bool safe)
 bool Track::isSoloSafe() const
 {
     return m_soloSafe;
+}
+
+void Track::setDisabled(bool disabled)
+{
+    if (m_disabled == disabled)
+        return;
+    m_disabled = disabled;
+    emit disabledChanged(disabled);
+    emit changed(m_id);
 }
 
 void Track::setArmed(bool armed)
@@ -334,6 +344,8 @@ bool Track::saveXML(QXmlStreamWriter *doc)
         doc->writeAttribute(KXMLQLCTrackSoloSafe, QString::number(1));
     if (m_armed)
         doc->writeAttribute(KXMLQLCTrackArmed, QString::number(1));
+    if (m_disabled)
+        doc->writeAttribute(KXMLQLCTrackDisabled, QString::number(1));
     if (m_holdLast)
         doc->writeAttribute(KXMLQLCTrackHoldLast, QString::number(1));
     if (m_priority != Normal)
@@ -408,6 +420,8 @@ bool Track::loadXML(QXmlStreamReader &root)
         m_soloSafe = (attrs.value(KXMLQLCTrackSoloSafe).toString().toInt() != 0);
     if (attrs.hasAttribute(KXMLQLCTrackArmed))
         m_armed = (attrs.value(KXMLQLCTrackArmed).toString().toInt() != 0);
+    m_disabled = attrs.hasAttribute(KXMLQLCTrackDisabled)
+                  && attrs.value(KXMLQLCTrackDisabled).toString().toInt() != 0;
     if (attrs.hasAttribute(KXMLQLCTrackHoldLast))
         m_holdLast = (attrs.value(KXMLQLCTrackHoldLast).toString().toInt() != 0);
     /* Saved before the modes (Q444 B): Operate, so an existing show plays

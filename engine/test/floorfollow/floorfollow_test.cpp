@@ -23,6 +23,8 @@
 #include "monitorproperties.h"
 #include "effectinstance.h"
 #include "effectscript.h"
+#include "effectscriptrunner.h"
+#include "effectscriptcache.h"
 #include "qlcfixturedefcache.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturehead.h"
@@ -31,6 +33,7 @@
 #include "floorfollow.h"
 #include "focusobservation.h"
 #include "focussession.h"
+#include "focusreport.h"
 #include "programmercontroller.h"
 #include "aimsolver.h"
 #include "qlcphysical.h"
@@ -201,7 +204,7 @@ QSet<quint32> cellFixtures(const EffectInstance &inst)
 
 /* A 540/270 spot (pan, tilt, dimmer) hung on a pipe 5 m up, @p x metres
    across. */
-Fixture *hungSpot(Doc *doc, Truss *pipe, float along)
+Fixture *hungSpot(Doc *doc, Truss *pipe, float along, quint32 address = 400)
 {
     QLCFixtureDef *def = new QLCFixtureDef();
     def->setManufacturer("Test");
@@ -233,7 +236,7 @@ Fixture *hungSpot(Doc *doc, Truss *pipe, float along)
     f->setName("Spot");
     f->setFixtureDefinition(def, mode);
     f->setUniverse(0);
-    f->setAddress(400);
+    f->setAddress(address);
     if (!doc->addFixture(f))
         return nullptr;
     FixtureRigProps rp;
@@ -264,6 +267,34 @@ QLCFixtureDef *tallUplightDef(Doc *doc)
     ph.setDepth(150);
     def->modes().first()->setPhysical(ph);
     return def;
+}
+
+/* What focusing @p fid to @p point with the offsets it has now keeps: the
+   pan and tilt it is sent, and the point. */
+FocusObservation observe(Doc *doc, quint32 fid, const QVector3D &point, quint32 targetId)
+{
+    AimSolver::Frame frame;
+    AimSolver::frameFor(doc, fid, frame);
+    const AimSolver::Solution sol = AimSolver::solve(frame, point);
+    const FixtureRigProps rp = doc->monitorProperties()->fixtureRigProps(fid);
+    FocusObservation o;
+    o.fixtureId = fid;
+    o.targetId = targetId;
+    o.point = point;
+    o.panDeg = sol.panDeg;
+    o.tiltDeg = sol.tiltDeg;
+    o.panOffsetDeg = rp.panOffsetDeg;
+    o.tiltOffsetDeg = rp.tiltOffsetDeg;
+    o.when = QDateTime::currentDateTimeUtc();
+    return o;
+}
+
+void setOffsets(Doc *doc, quint32 fid, float pan, float tilt)
+{
+    FixtureRigProps rp = doc->monitorProperties()->fixtureRigProps(fid);
+    rp.panOffsetDeg = pan;
+    rp.tiltOffsetDeg = tilt;
+    doc->monitorProperties()->setFixtureRigProps(fid, rp);
 }
 }
 
@@ -301,7 +332,7 @@ void FloorFollow_Test::theLevelIsFullNearAndOutAtTwiceTheRadius()
     }
 }
 
-void FloorFollow_Test::nearestTakesOneAndOffTakesNone()
+void FloorFollow_Test::withinRadiusTakesEachAndOffTakesNone()
 {
     const QVector<double> dist = { 0.9, 0.3, -1.0, 0.2, 0.6 };
     FloorFollow::Settings s;
@@ -310,21 +341,17 @@ void FloorFollow_Test::nearestTakesOneAndOffTakesNone()
     s.mode = FloorFollow::Off;
     QCOMPARE(FloorFollow::levels(s, dist), QVector<double>(5, 0.0));
 
+    // Each cell by its own distance; the -1 (not a floor cell) never lit.
     s.mode = FloorFollow::WithinRadius;
     const QVector<double> within = FloorFollow::levels(s, dist);
     const QVector<double> want = { 0.2, 1.0, 0.0, 1.0, 0.8 };
     QCOMPARE(within.size(), want.size());
     for (int i = 0; i < want.size(); ++i)
         QVERIFY2(qAbs(within.at(i) - want.at(i)) < 1e-9, qPrintable(QString("%1: %2").arg(i).arg(within.at(i))));
-
-    // Only the nearest (index 3), by its distance; the -1 is never it.
-    s.mode = FloorFollow::Nearest;
-    QCOMPARE(FloorFollow::levels(s, dist), (QVector<double>{ 0.0, 0.0, 0.0, 1.0, 0.0 }));
-    // Nearest but out of reach: still dark.
+    // A tie: both, not the first of them.
+    QCOMPARE(FloorFollow::levels(s, { 0.4, 0.4 }), (QVector<double>{ 1.0, 1.0 }));
+    // Out of reach, or no floor cells at all: dark.
     QCOMPARE(FloorFollow::levels(s, { 3.0, 2.0 }), (QVector<double>{ 0.0, 0.0 }));
-    // A tie: the first.
-    QCOMPARE(FloorFollow::levels(s, { 0.4, 0.4 }), (QVector<double>{ 1.0, 0.0 }));
-    // No floor cells at all.
     QCOMPARE(FloorFollow::levels(s, { -1.0, -1.0 }), (QVector<double>{ 0.0, 0.0 }));
 }
 
@@ -336,10 +363,10 @@ void FloorFollow_Test::theSettingsComeFromTheLook()
     QCOMPARE(none.radiusM, FloorFollow::kDefaultRadiusM);
 
     QHash<QString, double> v;
-    v.insert(FloorFollow::modeKey(), 2);
+    v.insert(FloorFollow::modeKey(), 1);
     v.insert(FloorFollow::radiusKey(), 61.0);      // cm, as the look keeps it
     const FloorFollow::Settings s = FloorFollow::fromParams(v);
-    QCOMPARE(s.mode, int(FloorFollow::Nearest));
+    QCOMPARE(s.mode, int(FloorFollow::WithinRadius));
     QVERIFY(qAbs(s.radiusM - 0.61) < 1e-9);
 
     // A mode from a newer build: off. No radius: the default.
@@ -350,6 +377,68 @@ void FloorFollow_Test::theSettingsComeFromTheLook()
     QCOMPARE(odd.radiusM, FloorFollow::kDefaultRadiusM);
 
     QCOMPARE(FloorFollow::modeName(FloorFollow::WithinRadius), QString("Within radius"));
+}
+
+/* Floor Lights' third choice, Nearest (value 2 in a 0.7 pre-release), was
+   dropped: the editor offers Off and Within Radius only, and a look saved
+   with it reads back -- and plays -- as Within Radius, every cell near the
+   subject, not one. */
+void FloorFollow_Test::aSavedOneCellModeLoadsAsWithinRadius()
+{
+    // What the editor lists (the script's choices).
+    EffectScript script;
+    QVERIFY(script.load(kScripts + "followspot.js"));
+    QStringList offered;
+    for (const EffectScript::ParamDef &d : script.paramDefs())
+        if (d.name == FloorFollow::modeKey())
+            offered = d.enumValues;
+    QCOMPARE(offered, QStringList({ "Off", "Within Radius" }));
+
+    QLCFixtureDef *stepDef = loadDef(m_doc, kData + "PHS-Chorus-Step-Row-64.qxf");
+    QVERIFY(stepDef != nullptr);
+    Fixture *bar = add(m_doc, stepDef, "ALL", "DS1 #1", 0, QVector3D(6000, 2000, 0));
+    QVERIFY(bar != nullptr);
+    const QVector<QPointF> pts = FloorFollow::cellPoints(m_doc, bar->id());
+    QCOMPARE(pts.size(), 64);
+    Show show = followShow(m_doc, { bar }, QVector3D(float(pts.at(20).x()), float(pts.at(20).y()), 0.0f),
+                           2, 45.72);
+
+    // Saved with the show, then read back as a show's palettes are.
+    const quint32 id = show.follow->id();
+    QBuffer buf;
+    buf.open(QIODevice::WriteOnly);
+    {
+        QXmlStreamWriter w(&buf);
+        QVERIFY(show.follow->saveXML(&w));
+    }
+    buf.close();
+    QVERIFY(m_doc->deletePalette(id));
+    // The script is saved by its name and found again in the show's
+    // script directories, as when a show opens.
+    QVERIFY(m_doc->effectScriptRunner() != nullptr);
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(kScripts));
+    QXmlStreamReader r(buf.data());
+    QVERIFY(r.readNextStartElement());
+    QVERIFY(QLCPalette::loader(r, m_doc));
+    QLCPalette *back = m_doc->palette(id);
+    QVERIFY(back != nullptr);
+    show.scene->addPalette(id);     // deleting it took it out of the look
+    QCOMPARE(FloorFollow::fromParams(back->effectParamValues()).mode, int(FloorFollow::WithinRadius));
+    QCOMPARE(FloorFollow::modeName(FloorFollow::fromParams(back->effectParamValues()).mode),
+             QString("Within radius"));
+
+    // It plays as Within Radius: the cells by the subject full (nothing
+    // written), not only the one under them.
+    EffectInstance inst(m_doc, show.scene->id(), id);
+    QVERIFY2(inst.isValid(), qPrintable(inst.error()));
+    const QHash<quint64, double> f = scalesAt(inst, 1000);
+    QList<int> full;
+    for (int p = 0; p < 64; ++p)
+        if (!f.contains(key(bar->id(), quint32(p * 3))))
+            full << p;
+    QVERIFY2(full.contains(19) && full.contains(20) && full.contains(21),
+             qPrintable(QString("full cells: %1").arg(full.size())));
+    QCOMPARE(f.value(key(bar->id(), 63 * 3), -1.0), 0.0);
 }
 
 void FloorFollow_Test::whatCountsAsAFloorLight()
@@ -529,6 +618,63 @@ void FloorFollow_Test::theStepBarFollowsTheSubjectCellByCell()
         QCOMPARE(h.value(key(bar->id(), quint32(p * 3)), -1.0), 0.0);
 }
 
+/* The bench (0.7.0, NF4/NF5): Floor Lights set Within Radius on a look
+   that plays, the subject walking with it, then changed while it plays --
+   as the Look Editor does it, the palette's value and the instance told
+   -- to Off. The runner skips an effect that idles for input (canIdle())
+   while its last frame drove nothing (lastFrameEmpty()): a floor frame
+   with every cell out of reach is all zeros, so the follow spot froze
+   there, and Off never got the tick that hands the floor back. */
+void FloorFollow_Test::theModeChangedWhileItPlays()
+{
+    QLCFixtureDef *stepDef = loadDef(m_doc, kData + "PHS-Chorus-Step-Row-64.qxf");
+    QVERIFY(stepDef != nullptr);
+    Fixture *bar = add(m_doc, stepDef, "ALL", "DS1 #1", 0, QVector3D(6000, 2000, 0));
+    QVERIFY(bar != nullptr);
+    const QVector<QPointF> pts = FloorFollow::cellPoints(m_doc, bar->id());
+    QCOMPARE(pts.size(), 64);
+    const double r = 0.4572;
+    Show show = followShow(m_doc, { bar }, QVector3D(float(pts.at(20).x()), float(pts.at(20).y()), 0.0f),
+                           FloorFollow::WithinRadius, r * 100.0);
+    EffectInstance inst(m_doc, show.scene->id(), show.follow->id());
+    QVERIFY2(inst.isValid(), qPrintable(inst.error()));
+    // What the runner's tick skips (EffectScriptRunner::slotTick()).
+    auto skipped = [&inst]() { return inst.canIdle() && inst.lastFrameEmpty(); };
+    auto lit = [&](const QHash<quint64, double> &f) {
+        QList<int> on;
+        for (int p = 0; p < 64; ++p)
+            if (f.value(key(bar->id(), quint32(p * 3)), 1.0) > 0.0)
+                on << p;
+        return on;
+    };
+    const QList<int> within = lit(scalesAt(inst, 1000));
+    QVERIFY2(within.size() > 1 && within.contains(20), qPrintable(QString::number(within.size())));
+    QVERIFY(!skipped());
+
+    // The subject walks with no input of the runner's (the pad's glide, a
+    // drag on the plot): the cells by them come up, it keeps playing.
+    show.subject->setPosition(QVector3D(float(pts.at(50).x()), float(pts.at(50).y()), 0.0f));
+    const QList<int> walked = lit(scalesAt(inst, 1020));
+    QVERIFY2(walked.contains(50) && !walked.contains(20), qPrintable(QString::number(walked.size())));
+    QVERIFY2(!skipped(), "a floor frame idles until the pad is touched");
+    // Nothing in reach: every cell down, still playing.
+    show.subject->setPosition(QVector3D(float(pts.at(50).x()), float(pts.at(50).y()) + 3.0f, 0.0f));
+    QCOMPARE(lit(scalesAt(inst, 1060)), QList<int>());
+    QVERIFY(!skipped());
+
+    // Off: the next tick is played, and leaves the bar to the scene.
+    show.subject->setPosition(QVector3D(float(pts.at(50).x()), float(pts.at(50).y()), 0.0f));
+    scalesAt(inst, 1080);
+    show.follow->setEffectParamValue(FloorFollow::modeKey(), FloorFollow::Off);
+    inst.reloadParamsFromPalette();
+    QVERIFY2(!skipped(), "Off is never played: the last floor frame stays on");
+    const QHash<quint64, double> off = scalesAt(inst, 1100);
+    for (quint32 c = 0; c < bar->channels(); ++c)
+        QVERIFY2(!off.contains(key(bar->id(), c)), qPrintable(QString("channel %1 written").arg(c)));
+    // Off, it idles for input again as any follow spot does.
+    QVERIFY(inst.canIdle());
+}
+
 void FloorFollow_Test::offLeavesTheFloorToTheScene()
 {
     MonitorProperties *mp = m_doc->monitorProperties();
@@ -618,11 +764,9 @@ void FloorFollow_Test::anUplightDimsByItsDimmer()
     Fixture *b = add(m_doc, upDef, QString(), "Uplight B", 10, QVector3D(1000, 3000, 0));
     const QPointF pa = FloorFollow::cellPoints(m_doc, a->id()).first();
     const QPointF pb = FloorFollow::cellPoints(m_doc, b->id()).first();
-    // Half a radius nearer A than B, both within the radius: Nearest
-    // lights A only.
-    const QPointF mid = (pa + pb) / 2.0;
-    const QVector3D subject(float(mid.x() - 0.2), float(mid.y()), 0.0f);
-    Show show = followShow(m_doc, { a, b }, subject, FloorFollow::Nearest, 150.0);
+    // On A, B 2 m off, out at twice the radius: A full, B down.
+    const QVector3D subject(float(pa.x()), float(pa.y()), 0.0f);
+    Show show = followShow(m_doc, { a, b }, subject, FloorFollow::WithinRadius, 50.0);
     EffectInstance inst(m_doc, show.scene->id(), show.follow->id());
     QVERIFY(inst.isValid());
     const QHash<quint64, double> f = scalesAt(inst, 1000);
@@ -634,8 +778,8 @@ void FloorFollow_Test::anUplightDimsByItsDimmer()
     for (quint32 c = 1; c < b->channels(); ++c)
         QVERIFY(!f.contains(key(b->id(), c)));
 
-    // They step over to B: handed on.
-    show.subject->setPosition(QVector3D(float(mid.x() + 0.2), float(mid.y()), 0.0f));
+    // They step over to B: B up, A down.
+    show.subject->setPosition(QVector3D(float(pb.x()), float(pb.y()), 0.0f));
     const QHash<quint64, double> g = scalesAt(inst, 1020);
     QCOMPARE(g.value(key(a->id(), 0), -1.0), 0.0);
     QVERIFY(!g.contains(key(b->id(), 0)));
@@ -819,6 +963,183 @@ void FloorFollow_Test::observationsAreKeptWithTheShow()
         QVERIFY(m_doc->monitorProperties()->saveXML(&w, m_doc));
     }
     QVERIFY(!empty.data().contains("FocusObservation"));
+}
+
+void FloorFollow_Test::aFitFindsTheOffsetsThePointsAgreeOn()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    Truss *pipe = pipeAt(m_doc, 5.0f);
+    Fixture *spot = hungSpot(m_doc, pipe, 2.0f);
+    // A floor mover too: standing on the deck, facing stage left, pan mirrored.
+    Fixture *floor = hungSpot(m_doc, pipe, 4.0f, 410);
+    FixtureRigProps frp;
+    frp.panZeroDir = 90.0f;
+    frp.panInvert = true;
+    frp.mountingType = Truss::FloorMounted;
+    mp->setFixtureRigProps(floor->id(), frp);
+    mp->setFixturePosition(floor->id(), 0, 0, QVector3D(-2000, 4000, 0));
+    AimSolver::Frame ff;
+    QVERIFY(AimSolver::frameFor(m_doc, floor->id(), ff));
+    QVERIFY(ff.floorMounted);
+
+    const QList<QVector3D> points = { QVector3D(0.0f, 3.0f, 0.2f), QVector3D(-2.5f, 1.0f, 0.0f),
+                                      QVector3D(1.5f, 6.0f, 0.5f) };
+    // Focused with offsets the light really has; then the offsets are zeroed.
+    setOffsets(m_doc, spot->id(), 2.0f, -1.5f);
+    setOffsets(m_doc, floor->id(), -3.0f, 1.25f);
+    for (int i = 0; i < points.size(); ++i)
+    {
+        mp->addFocusObservation(observe(m_doc, spot->id(), points.at(i), quint32(i)));
+        mp->addFocusObservation(observe(m_doc, floor->id(), points.at(i), quint32(i)));
+    }
+    setOffsets(m_doc, spot->id(), 0.0f, 0.0f);
+    setOffsets(m_doc, floor->id(), 0.0f, 0.0f);
+
+    const FocusFit fit = FocusFit::fit(m_doc, spot->id());
+    QCOMPARE(fit.points, 3);
+    QVERIFY(fit.isFit());
+    QVERIFY2(qAbs(fit.panOffsetDeg - 2.0f) < 0.01f && qAbs(fit.tiltOffsetDeg + 1.5f) < 0.01f,
+             qPrintable(QString("%1 %2").arg(fit.panOffsetDeg).arg(fit.tiltOffsetDeg)));
+    QCOMPARE(fit.nowPanOffsetDeg, 0.0f);
+    QVERIFY(qAbs(fit.changeDeg() - 2.0f) < 0.01f);
+    QCOMPARE(fit.missM.size(), 3);
+    QVERIFY2(fit.worstMissM < 0.005f, qPrintable(QString::number(fit.worstMissM)));
+    QVERIFY(fit.agrees());
+
+    const FocusFit floorFit = FocusFit::fit(m_doc, floor->id());
+    QCOMPARE(floorFit.points, 3);
+    QVERIFY2(qAbs(floorFit.panOffsetDeg + 3.0f) < 0.01f && qAbs(floorFit.tiltOffsetDeg - 1.25f) < 0.01f,
+             qPrintable(QString("%1 %2").arg(floorFit.panOffsetDeg).arg(floorFit.tiltOffsetDeg)));
+    QVERIFY(floorFit.agrees());
+
+    // Nothing on the rig changed: the fit only reads.
+    QCOMPARE(mp->fixtureRigProps(spot->id()).panOffsetDeg, 0.0f);
+
+    // One point is no fit; a light with none, or not there, has nothing.
+    mp->clearFocusObservations(spot->id());
+    mp->addFocusObservation(observe(m_doc, spot->id(), points.first(), 0));
+    const FocusFit one = FocusFit::fit(m_doc, spot->id());
+    QCOMPARE(one.points, 1);
+    QVERIFY(!one.isFit());
+    QVERIFY(!one.agrees());
+    QCOMPARE(FocusFit::fit(m_doc, 12345).points, 0);
+}
+
+void FloorFollow_Test::pointsThatDisagreeSayTheLightMoved()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    Truss *pipe = pipeAt(m_doc, 5.0f);
+    Fixture *spot = hungSpot(m_doc, pipe, 2.0f);
+    setOffsets(m_doc, spot->id(), 1.0f, 0.5f);
+    const QList<QVector3D> points = { QVector3D(-2.0f, 2.0f, 0.0f), QVector3D(2.0f, 2.0f, 0.0f),
+                                      QVector3D(0.0f, 6.0f, 0.0f) };
+    for (int i = 0; i < points.size(); ++i)
+        mp->addFocusObservation(observe(m_doc, spot->id(), points.at(i), quint32(i)));
+    QVERIFY(FocusFit::fit(m_doc, spot->id()).agrees());
+
+    // The light slid 60 cm along its pipe since: no pair of offsets lands it
+    // on all three, and the fit says so.
+    FixtureRigProps rp = mp->fixtureRigProps(spot->id());
+    rp.trussOffset += 0.6f;
+    mp->setFixtureRigProps(spot->id(), rp);
+    const FocusFit moved = FocusFit::fit(m_doc, spot->id());
+    QCOMPARE(moved.points, 3);
+    QVERIFY2(moved.worstMissM > FocusFit::kAgreeM, qPrintable(QString::number(moved.worstMissM)));
+    QVERIFY(!moved.agrees());
+    QVERIFY(moved.meanMissM <= moved.worstMissM);
+}
+
+void FloorFollow_Test::theFocusReportListsTheMeasuredPoints()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    QVERIFY(FocusReport::observationsHtml(m_doc).isEmpty());
+
+    Truss *pipe = pipeAt(m_doc, 5.0f);
+    Fixture *spot = hungSpot(m_doc, pipe, 2.0f);
+    spot->setName("Spot 7");
+    StageTarget *a = mp->addStageTarget();
+    a->setName("Step 3 uplight");
+    a->setPosition(QVector3D(-1.0f, 2.0f, 0.3f));
+    StageTarget *b = mp->addStageTarget();
+    b->setName("DSC");
+    b->setPosition(QVector3D(0.0f, 5.0f, 0.0f));
+    setOffsets(m_doc, spot->id(), 1.0f, -0.5f);
+    FocusObservation oa = observe(m_doc, spot->id(), a->position(), a->id());
+    oa.source = FocusObservation::Fixture;
+    mp->addFocusObservation(oa);
+
+    QString page = FocusReport::observationsHtml(m_doc);
+    QVERIFY(page.contains(FocusReport::tr("Measured points")));
+    QVERIFY(page.contains("Spot 7"));
+    QVERIFY(page.contains("Step 3 uplight"));
+    QVERIFY(page.contains(FocusReport::tr("one point: focus it to another to fit its offsets")));
+
+    mp->addFocusObservation(observe(m_doc, spot->id(), b->position(), b->id()));
+    setOffsets(m_doc, spot->id(), 0.0f, 0.0f);
+    const FocusFit fit = FocusFit::fit(m_doc, spot->id());
+    const QString words = FocusReport::fitText(fit);
+    QVERIFY2(words.startsWith(FocusReport::tr("fit from %1 points").arg(2)), qPrintable(words));
+    QVERIFY2(words.contains(QString::fromUtf8("+1.0° pan, −0.5° tilt (now +0.0°, +0.0°)")), qPrintable(words));
+    QVERIFY(words.endsWith(FocusReport::tr("the points agree")));
+    page = FocusReport::observationsHtml(m_doc);
+    QVERIFY(page.contains(words.toHtmlEscaped()));
+    QVERIFY(page.contains("DSC"));
+    QVERIFY(!page.contains("class=\"flag\""));
+}
+
+void FloorFollow_Test::takingTheFitIsAskedForAndGuarded()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    Truss *pipe = pipeAt(m_doc, 5.0f);
+    Fixture *spot = hungSpot(m_doc, pipe, 2.0f);
+    setOffsets(m_doc, spot->id(), 1.5f, -0.5f);
+    mp->addFocusObservation(observe(m_doc, spot->id(), QVector3D(-1.0f, 2.0f, 0.0f), 1));
+    mp->addFocusObservation(observe(m_doc, spot->id(), QVector3D(1.0f, 4.0f, 0.0f), 2));
+    setOffsets(m_doc, spot->id(), 0.0f, 0.0f);
+    m_doc->resetModified();
+
+    // Fitting changes nothing; taking it sets the offsets and marks the show.
+    FocusFit fit = FocusFit::fit(m_doc, spot->id());
+    QVERIFY(fit.changesOffsets());
+    QCOMPARE(mp->fixtureRigProps(spot->id()).panOffsetDeg, 0.0f);
+    QVERIFY(!m_doc->isModified());
+
+    // Not while the show runs.
+    QString why;
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(!fit.apply(m_doc, &why));
+    QVERIFY(!why.isEmpty());
+    QCOMPARE(mp->fixtureRigProps(spot->id()).panOffsetDeg, 0.0f);
+    m_doc->setMode(Doc::Design);
+
+    // Focused again since the fit (its offsets moved): fit it again.
+    setOffsets(m_doc, spot->id(), 0.25f, 0.0f);
+    why.clear();
+    QVERIFY(!fit.apply(m_doc, &why));
+    QVERIFY(!why.isEmpty());
+    QCOMPARE(mp->fixtureRigProps(spot->id()).panOffsetDeg, 0.25f);
+    setOffsets(m_doc, spot->id(), 0.0f, 0.0f);
+
+    QVERIFY(fit.apply(m_doc, &why));
+    QVERIFY(qAbs(mp->fixtureRigProps(spot->id()).panOffsetDeg - 1.5f) < 0.01f);
+    QVERIFY(qAbs(mp->fixtureRigProps(spot->id()).tiltOffsetDeg + 0.5f) < 0.01f);
+    QVERIFY(m_doc->isModified());
+
+    // Taken, a fresh fit has nothing left to change, and refuses.
+    const FocusFit again = FocusFit::fit(m_doc, spot->id());
+    QVERIFY(again.agrees());
+    QVERIFY(!again.changesOffsets());
+    QVERIFY(!again.apply(m_doc, &why));
+
+    // The undo's way back: the old offsets, the same way.
+    FocusFit::setHeadOffsets(m_doc, spot->id(), fit.nowPanOffsetDeg, fit.nowTiltOffsetDeg);
+    QCOMPARE(mp->fixtureRigProps(spot->id()).panOffsetDeg, 0.0f);
+    QCOMPARE(mp->fixtureRigProps(spot->id()).tiltOffsetDeg, 0.0f);
+
+    // One point is not a fit to take.
+    mp->clearFocusObservations(spot->id());
+    mp->addFocusObservation(observe(m_doc, spot->id(), QVector3D(0.0f, 3.0f, 0.0f), 1));
+    QVERIFY(!FocusFit::fit(m_doc, spot->id()).apply(m_doc, &why));
 }
 
 QTEST_MAIN(FloorFollow_Test)

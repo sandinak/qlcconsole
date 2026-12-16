@@ -18,6 +18,8 @@
 */
 
 #include <QtTest>
+#include <QSignalSpy>
+#include <QEnterEvent>
 #include <QScopeGuard>
 #include <QSettings>
 #include "../common/fixtureeditor.h"
@@ -1956,9 +1958,14 @@ void LayoutSanity_Test::theRecordPointerReadsAsALink()
         return false;
     };
     QVERIFY2(!underlined(), qPrintable(pointer->text()));
-    emit pointer->linkHovered(QStringLiteral("record"));
+    // The pointer entering and leaving the label (as the mouse does).
+    // A real QEnterEvent: the label's text control reads its position.
+    const QPointF in(2.0, 2.0);
+    QEnterEvent enter(in, in, pointer->mapToGlobal(in));
+    QEvent leave(QEvent::Leave);
+    QCoreApplication::sendEvent(pointer, &enter);
     QVERIFY2(underlined(), qPrintable(pointer->text()));
-    emit pointer->linkHovered(QString());
+    QCoreApplication::sendEvent(pointer, &leave);
     QVERIFY2(!underlined(), qPrintable(pointer->text()));
 
     const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
@@ -1982,6 +1989,113 @@ void LayoutSanity_Test::theRecordPointerReadsAsALink()
             settle();
         }
     }
+}
+
+/* Bench 12-15 M11 (dink, 6591): the pointer underlined on hover in Tan,
+   Red Shift, VS Code Dark and QLC+ Original, not in Blue or Default. What
+   is drawn, in every theme: no underline at rest, one under the pointer. */
+namespace
+{
+// The longest run of link-coloured pixels in each row; the underline is a
+// row whose run spans most of the text's own width.
+bool drawnUnderline(const QImage &img, const QColor &link, QString *why)
+{
+    auto isLink = [&link](QRgb c) {
+        return qAbs(qRed(c) - link.red()) + qAbs(qGreen(c) - link.green()) + qAbs(qBlue(c) - link.blue()) < 90;
+    };
+    int left = img.width(), right = -1, top = img.height(), bottom = -1;
+    QVector<int> runs(img.height(), 0);
+    for (int y = 0; y < img.height(); ++y)
+    {
+        int run = 0;
+        for (int x = 0; x < img.width(); ++x)
+        {
+            if (isLink(img.pixel(x, y)))
+            {
+                left = qMin(left, x); right = qMax(right, x);
+                top = qMin(top, y); bottom = qMax(bottom, y);
+                runs[y] = qMax(runs[y], ++run);
+            }
+            else
+                run = 0;
+        }
+    }
+    const int width = right - left + 1;
+    int best = 0;
+    for (int y = 0; y < img.height(); ++y)
+        best = qMax(best, runs.at(y));
+    if (why != nullptr)
+        *why = QStringLiteral("text %1px wide (rows %2-%3), longest run %4px").arg(width).arg(top).arg(bottom).arg(best);
+    return right >= 0 && best >= width * 6 / 10;
+}
+}
+
+void LayoutSanity_Test::theRecordPointerUnderlinesOnlyOnHoverInEveryTheme()
+{
+    QVERIFY(tab(QStringLiteral("Build")).make(m_app) != nullptr);
+    Doc *doc = m_app->doc();
+    const QList<quint32> fixtures = someFixtures(doc, 1);
+    QVERIFY(!fixtures.isEmpty());
+    Scene *scene = new Scene(doc);
+    scene->setName(QStringLiteral("Layout Record Pointer Themes"));
+    QVERIFY(doc->addFunction(scene));
+    scene->setValue(fixtures.first(), 0, 200);
+    const quint32 sceneId = scene->id();
+    ProgrammingManager::openFunction(sceneId);
+    const int oldTheme = m_app->theme();
+    auto cleanup = qScopeGuard([&]() {
+        if (ProgrammingManager *pm = ProgrammingManager::instance())
+            pm->workbench()->clear();
+        doc->deleteFunction(sceneId);
+        doc->resetModified();
+        m_app->setTheme(oldTheme);
+        settle();
+    });
+    QStringList failures, seen;
+    for (const auto &t : App::themeChoices())
+    {
+        m_app->setTheme(t.first);
+        settle();
+        QLabel *pointer = nullptr;
+        for (QLabel *l : m_app->findChildren<QLabel *>(QStringLiteral("workbenchRecordPointer")))
+            if (l->isVisible())
+                pointer = l;
+        if (pointer == nullptr)
+        {
+            failures << t.second + QStringLiteral(": no pointer shown");
+            continue;
+        }
+        const QColor link = pointer->palette().color(QPalette::Link);
+        QTest::mouseMove(m_app, m_app->rect().bottomRight() - QPoint(2, 2));     // away from it
+        settle();
+        QString rest, hover;
+        const bool atRest = drawnUnderline(pointer->grab().toImage(), link, &rest);
+        QSignalSpy hovered(pointer, &QLabel::linkHovered);
+        const QPoint mid(pointer->fontMetrics().horizontalAdvance(QStringLiteral("Record it")), pointer->height() / 2);
+        // One move onto it, as a hand that comes in and goes: the underline
+        // must not hang on a second move to notice the way out (bench M11).
+        QTest::mouseMove(pointer, mid);
+        settle();
+        const bool onHover = drawnUnderline(pointer->grab().toImage(), link, &hover);
+        seen << QStringLiteral("%1: link %2 at rest %3 [%4], hover %5 [%6], linkHovered %7x, text %8")
+                    .arg(t.second, link.name()).arg(atRest).arg(rest).arg(onHover).arg(hover)
+                    .arg(hovered.count()).arg(pointer->text());
+        // Off it again, as a hand does: straight out of the label (all of it is the link).
+        QWidget *away = m_app->statusBar();
+        QTest::mouseMove(away, away->rect().center());
+        settle();
+        QString after;
+        const bool afterLeave = drawnUnderline(pointer->grab().toImage(), link, &after);
+        seen.last() += QStringLiteral(", after leaving %1 [%2], linkHovered %3x, text %4")
+                           .arg(afterLeave).arg(after).arg(hovered.count()).arg(pointer->text());
+        if (atRest)
+            failures << t.second + QStringLiteral(": underlined at rest");
+        if (!onHover)
+            failures << t.second + QStringLiteral(": no underline under the pointer");
+        if (afterLeave)
+            failures << t.second + QStringLiteral(": still underlined after the pointer left");
+    }
+    QVERIFY2(failures.isEmpty(), qPrintable(failures.join(QStringLiteral("; ")) + QStringLiteral(" || ") + seen.join(QStringLiteral(" || "))));
 }
 
 void LayoutSanity_Test::aLongBuildBarReplyWrapsAndLeavesTheLine()

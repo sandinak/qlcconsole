@@ -24,6 +24,7 @@
 #include <QApplication>
 #include <QPainter>
 #include <QPainterPath>
+#include <QFontMetrics>
 #include <QRadialGradient>
 #include <QPolygonF>
 #include <qmath.h>
@@ -772,9 +773,11 @@ void MonitorFixtureItem::refreshLabel()
     if (below.isEmpty() && above.isEmpty() && (fields & MonitorProperties::LabelName))
         below = m_name;
     QFontMetrics fm(m_font);
-    const QRect belowRect = below.isEmpty() ? QRect()
-        : fm.boundingRect(QRect(-10, m_height + 2, m_width + 20, 30),
-                          Qt::AlignHCenter | Qt::TextWrapAnywhere, below);
+    // Below: each field on its own lines, broken only between words.
+    const QStringList laid = below.isEmpty() ? QStringList() : labelLines(below, fm, int(m_width) + 20);
+    const QString belowDrawn = laid.join(QLatin1Char('\n'));
+    const QRect belowRect = belowDrawn.isEmpty() ? QRect()
+        : fm.boundingRect(QRect(-10, m_height + 2, m_width + 20, 30), Qt::AlignHCenter, belowDrawn);
     // Above: the box's bottom edge sits just over the icon.
     QRect aboveRect;
     if (!above.isEmpty())
@@ -785,10 +788,11 @@ void MonitorFixtureItem::refreshLabel()
         aboveRect.moveBottom(-3);
     }
     if (belowRect == m_labelRect && aboveRect == m_labelRectAbove && below == m_labelTextBelow
-        && above == m_labelTextAbove)
+        && above == m_labelTextAbove && laid == m_labelLinesBelow)
         return;
     prepareGeometryChange();
     m_labelTextBelow = below;
+    m_labelLinesBelow = laid;
     m_labelTextAbove = above;
     m_labelRect = belowRect;
     m_labelRectAbove = aboveRect;
@@ -803,9 +807,47 @@ void MonitorFixtureItem::refreshLabel()
         st.setTextWidth(box.width());
         st.prepare(QTransform(), m_font);
     };
-    prep(m_labelStaticBelow, belowRect, below, QTextOption::WrapAnywhere);
+    prep(m_labelStaticBelow, belowRect, belowDrawn, QTextOption::NoWrap);
     prep(m_labelStaticAbove, aboveRect, above, QTextOption::NoWrap);
     update();
+}
+
+/* The words below the icon as drawn, @p width wide: a field that fits is one
+   line; a longer one breaks between its words ("In the" / "box", never "In
+   the b" / "ox"), and a single word too long for the width is cut short with
+   an ellipsis rather than broken a letter or two to a line. */
+QStringList MonitorFixtureItem::labelLines(const QString &text, const QFontMetrics &fm, int width)
+{
+    QStringList out;
+    auto put = [&](const QString &line) {
+        const QString fit = fm.horizontalAdvance(line) <= width ? line
+                                                                : fm.elidedText(line, Qt::ElideRight, width);
+        if (!fit.isEmpty())
+            out << fit;
+    };
+    for (const QString &field : text.split(QLatin1Char('\n')))
+    {
+        if (fm.horizontalAdvance(field) <= width)
+        {
+            out << field;
+            continue;
+        }
+        QString cur;
+        for (const QString &word : field.split(QLatin1Char(' '), Qt::SkipEmptyParts))
+        {
+            const QString next = cur.isEmpty() ? word : cur + QLatin1Char(' ') + word;
+            if (cur.isEmpty() || fm.horizontalAdvance(next) <= width)
+                cur = next;
+            else
+            {
+                put(cur);
+                cur = word;
+            }
+        }
+        if (!cur.isEmpty())
+            put(cur);
+    }
+    return out;
 }
 
 QPolygonF MonitorFixtureItem::labelPolygonAbove() const

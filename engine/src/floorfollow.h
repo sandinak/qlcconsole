@@ -72,9 +72,12 @@ namespace FloorFollow
     enum Mode
     {
         Off = 0,        ///< none: the follow spot leaves them to the scene
-        WithinRadius,   ///< every floor cell close to the subject, by its distance
-        Nearest         ///< only the one nearest the subject (handed on as they walk)
+        WithinRadius    ///< every floor cell close to the subject, by its distance
     };
+
+    /** The value a 0.7 pre-release saved for its third mode, "Nearest"
+     *  (dropped): such a look reads as Within Radius. */
+    constexpr int kDroppedOneCellMode = 2;
 
     /** The look's settings (its effect parameters). */
     struct Settings
@@ -94,7 +97,9 @@ namespace FloorFollow
     {
         Settings s;
         s.mode = int(values.value(modeKey(), 0.0) + 0.5);
-        if (s.mode < Off || s.mode > Nearest)
+        if (s.mode == kDroppedOneCellMode)
+            s.mode = WithinRadius;
+        else if (s.mode < Off || s.mode > WithinRadius)
             s.mode = Off;
         const double cm = values.value(radiusKey(), kDefaultRadiusM * 100.0);
         s.radiusM = cm > 0.0 ? cm / 100.0 : kDefaultRadiusM;
@@ -126,11 +131,10 @@ namespace FloorFollow
     QLC_ENGINE_EXPORT double level(double distM, double radiusM);
 
     /** The level of each cell, @p distM its distance from the subject (a
-     *  negative one: not a floor cell, level 0). Off: all 0. Nearest: only
-     *  the nearest cell (the first of a tie), by level(). */
+     *  negative one: not a floor cell, level 0). Off: all 0. */
     QLC_ENGINE_EXPORT QVector<double> levels(const Settings &s, const QVector<double> &distM);
 
-    /** "Off", "Within radius", "Nearest" (the editor's names). */
+    /** "Off", "Within radius" (the editor's names). */
     QLC_ENGINE_EXPORT QString modeName(int mode);
 }
 

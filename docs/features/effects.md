@@ -647,7 +647,7 @@ is left alone.
 | Setting | What it does |
 |---|---|
 | **Axis** | Pan, tilt, or both. A head that only spins one way round turns on the axis it has |
-| **Speed** | From the slowest the head goes (1) to its fastest (100), each head by its own range |
+| **Speed** | A percentage: from the slowest the head goes (1%) to its fastest (100%), each head by its own range |
 | **RPM** | Revolutions per minute, for a head whose definition gives them; 0 (off) uses Speed |
 | **Direction** | Clockwise, counter-clockwise, alternate fixtures, or **Bounce**: reverse every **Seconds between bounces**, easing through each reversal |
 | **Stagger seconds per fixture** | Each fixture starts this many seconds after the one before |

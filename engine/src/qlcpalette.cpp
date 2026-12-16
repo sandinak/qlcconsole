@@ -1146,6 +1146,21 @@ uchar QLCPalette::dimScaleWithoutDimmer(const Fixture *fixture, quint32 channel,
     return uchar(qRound(double(value) * lookDimmer / 255.0));
 }
 
+QList<quint32> QLCPalette::virtualDimmerChannels(const Fixture *fixture)
+{
+    QList<quint32> out;
+    if (fixture == NULL || fixtureHasDimmer(fixture))
+        return out;
+    for (quint32 i = 0; i < fixture->channels(); ++i)
+    {
+        // As dimScaleWithoutDimmer() picks them.
+        const QLCChannel *c = fixture->channel(i);
+        if (c != NULL && c->group() == QLCChannel::Intensity && c->colour() != QLCChannel::NoColour)
+            out << i;
+    }
+    return out;
+}
+
 bool QLCPalette::effectUsesLookColours(const QLCPalette *effect)
 {
     /* Whether an effect takes the look's colours and dimmer as its own input:
