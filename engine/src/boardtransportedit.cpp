@@ -155,6 +155,24 @@ void BoardTransport::queueRefresh()
     });
 }
 
+void BoardTransport::ridesDropped(const QStringList &layers, const QString &reason)
+{
+    if (layers.isEmpty())
+        return;
+    QString board;
+    for (auto it = m_mode.constBegin(); it != m_mode.constEnd(); ++it)
+    {
+        if (!isEditMode(Mode(it.value())))
+            continue;
+        note(it.key(), tr("Ride let go (%1): %2 back to the cue as written").arg(reason, layers.join(QStringLiteral(", "))));
+        if (board.isEmpty())
+            board = shortName(it.key());
+    }
+    if (!board.isEmpty())
+        emit said(tr("%1: ride let go (%2): %3 back to the cue as written; move the fader to pick it up again.")
+                      .arg(board, reason, layers.join(QStringLiteral(", "))));
+}
+
 quint32 BoardTransport::editCue() const
 {
     ShowTreeController *st = m_doc->showTree();
