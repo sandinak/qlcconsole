@@ -154,6 +154,14 @@ public:
     /** Before begin(); the show's own (TeachingSettings) by default */
     void setSettings(const TeachingSettings::Rehearse &settings) { m_settings = settings.bounded(); }
     void setTrackFilter(const TrackFilter &filter) { m_filter = filter; }
+    /** Before begin(): run on the rig (REHEARSAL_MODE.md A, Rehearsal mode
+     *  only) -- each GO is scored AND goes out for real (the list runs,
+     *  output and show control out are not held). Hazards stay parked.
+     *  Taken only for a list on its own while the show is in Rehearsal
+     *  mode; otherwise the held, scored-only run. */
+    void setOnRig(bool on) { m_wantRig = on; }
+    /** The run under way (or last run) is on the rig */
+    bool onRig() const;
 
     /** Holds real output and show control out, takes the GOs (scored, not
      *  carried out), and starts calling from @a fromMs on the timeline.
@@ -259,6 +267,8 @@ private:
     std::shared_ptr<Gate> m_gate;
     QMetaObject::Connection m_modeChange;
     QMetaObject::Connection m_rehearsalModeChange;
+    bool m_wantRig = false;
+    bool m_held = false;            //!< begin() held real output (end() lets it go)
     int m_strays = 0;
     QString m_started;
 };

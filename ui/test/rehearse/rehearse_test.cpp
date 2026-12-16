@@ -1007,6 +1007,66 @@ void Rehearse_Test::rehearsalModeEndsAScoredRehearsal()
     m_doc->setMode(Doc::Design);
 }
 
+void Rehearse_Test::aListRunsOnTheRigInRehearsalMode()
+{
+    const quint32 list = makeList("Act 1", kNames, kTimes);     // 4.0, 9.0, 15.0
+    ShowControl *sc = m_doc->showControl();
+    ShowControl::Request go = { ShowControl::Go, QString(), QString() };
+    go.chaser = chaserOf(list);
+    qint64 clock = 0;
+    TeachingSettings::Rehearse s;
+    s.standbyMs = 2000;
+
+    // Design: asked for, not taken -- held and scored only.
+    {
+        Rehearsal r(m_doc, list, "Sam");
+        r.setClock([&clock]() { return clock; });
+        r.setSettings(s);
+        r.setOnRig(true);
+        QVERIFY(r.begin(0));
+        QVERIFY(!r.onRig());
+        QVERIFY(m_doc->inputOutputMap()->rehearsalHold());
+        QVERIFY(sc->rehearsalHoldsOut());
+        r.end();
+    }
+
+    m_doc->setRehearsalMode(true);
+    clock = 0;
+    Rehearsal r(m_doc, list, "Sam");
+    r.setClock([&clock]() { return clock; });
+    r.setSettings(s);
+    r.setOnRig(true);
+    QVERIFY(r.begin(0));
+    QVERIFY(r.onRig());
+    QVERIFY(!m_doc->inputOutputMap()->rehearsalHold());     // the rig sees it
+    QVERIFY(sc->rehearsing());
+    QVERIFY(!sc->rehearsalHoldsOut());                      // QLab / OSC go too
+    QVERIFY(m_doc->outputRuleKeeper()->rehearsing());       // hazards stay parked
+
+    // GO on the call: scored on time, and carried out (it reached the runner).
+    clock = 5200;
+    r.tick();
+    QCOMPARE(m_handled, 0);
+    sc->run(go, ShowControl::RouteKey);
+    QCOMPARE(m_handled, 1);
+    QCOMPARE(r.calls().at(0).outcome, Rehearsal::OnTime);
+    QVERIFY(r.reportText().contains("Run on the rig"));
+
+    // A stray command is counted, and not taken by the rehearsal.
+    ShowControl::Request back = go;
+    back.command = ShowControl::Back;
+    QVERIFY(!r.take(back, ShowControl::RouteKey));
+    QCOMPARE(r.strays(), 1);
+
+    r.end();
+    QVERIFY(!sc->rehearsing());
+    QVERIFY(!m_doc->outputRuleKeeper()->rehearsing());
+    QVERIFY(!m_doc->inputOutputMap()->rehearsalHold());
+    for (Function *f : m_doc->functions())
+        f->stop(FunctionParent::master());
+    m_doc->setMode(Doc::Design);
+}
+
 void Rehearse_Test::aRunInRehearsalModeBecomesTheTiming()
 {
     ShowTreeController *st = m_doc->showTree();

@@ -531,6 +531,13 @@ does not run, and the report opens at the end (or on **End Rehearse**).
 Skipped cues and cues that follow the one before by themselves are never
 called. Rehearse a list in Design or Rehearsal mode, not Operate.
 
+**Run on the rig.** In [Rehearsal mode](getting-started.md#rehearsal-mode)
+the start box has **Run on the rig**, ticked: each GO is scored *and*
+goes out for real, so the lights follow the student. Output and show
+control out (QLab, OSC, MSC) are not held, the list runs, and it stays on
+stage when the rehearsal ends. Hazards stay parked until it ends. Untick
+it for the held, scored-only run; in Design it is always that.
+
 **Ending.** **End Rehearse** on the bar, **Stop**, the end of the show or
 choosing another Show ends it. The show stops, output, show control out
 and the keys are exactly as they were before it started, and the

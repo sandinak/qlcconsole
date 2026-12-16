@@ -113,6 +113,10 @@ private slots:
      *  from a stopped list starts afresh; out of Rehearsal mode nothing
      *  is kept */
     void aRunInRehearsalModeBecomesTheTiming();
+    /** Run on the rig (Rehearsal mode): each GO is scored and goes out for
+     *  real, output and show control out not held, hazards still parked;
+     *  asked for in Design it is the held run */
+    void aListRunsOnTheRigInRehearsalMode();
 
     /** Shots (QLC_SHOT_DIR): the Shows tab rehearsing (Standby, GO) and
      *  the report, at 1024x640, 1280x800 and 1470x956; the start dialog */

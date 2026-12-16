@@ -180,6 +180,7 @@ struct Rehearsal::Gate
     QPointer<Rehearsal> owner;      //!< dereferenced on its own thread only
     QThread *home = nullptr;
     bool active = false;
+    bool onRig = false;             //!< a GO is scored and then carried out
     bool playing = false;
     qint64 pos = -1;
     qint64 posAt = 0;
@@ -268,8 +269,11 @@ bool Rehearsal::begin(quint32 fromMs)
     }
     m_strays = 0;
     m_started = QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd hh:mm"));
+    // On the rig: Rehearsal mode's list only (Design keeps the held run).
+    const bool rig = m_wantRig && ownClock() && m_doc != nullptr && m_doc->isRehearsalMode();
     {
         QMutexLocker locker(&m_gate->lock);
+        m_gate->onRig = rig;
         m_gate->chasers = chasers;
         m_gate->pos = fromMs;
         m_gate->posAt = m_gate->clockNow();
@@ -288,9 +292,10 @@ bool Rehearsal::begin(quint32 fromMs)
 
     if (m_doc != nullptr)
     {
-        if (m_doc->inputOutputMap() != nullptr)
+        m_held = !rig && m_doc->inputOutputMap() != nullptr;
+        if (m_held)
             m_doc->inputOutputMap()->setRehearsalHold(true);
-        // Nothing arms, fires or calls a spotter while it runs.
+        // Nothing arms, fires or calls a spotter while it runs (on the rig too).
         if (m_doc->outputRuleKeeper() != nullptr)
             m_doc->outputRuleKeeper()->setRehearsing(true);
         if (m_doc->showControl() != nullptr)
@@ -298,7 +303,7 @@ bool Rehearsal::begin(quint32 fromMs)
             std::shared_ptr<Gate> gate = m_gate;
             m_doc->showControl()->setRehearse([gate](const ShowControl::Request &r, ShowControl::Route route) {
                 return takeOn(gate, r, route);
-            });
+            }, rig);
         }
         /* Operate is the show for real: a change of mode ends it, whoever
            hears the signal first -- the Show stopped behind the hold, then
@@ -340,8 +345,9 @@ void Rehearsal::end()
         if (m_doc->outputRuleKeeper() != nullptr)
             m_doc->outputRuleKeeper()->setRehearsing(false);
         // Output last: whatever stopped above stopped behind the hold.
-        if (m_doc->inputOutputMap() != nullptr)
+        if (m_held && m_doc->inputOutputMap() != nullptr)
             m_doc->inputOutputMap()->setRehearsalHold(false);
+        m_held = false;
     }
     disconnect(m_modeChange);
     disconnect(m_rehearsalModeChange);
@@ -490,10 +496,12 @@ bool Rehearsal::takeOn(const std::shared_ptr<Gate> &gate, const ShowControl::Req
     // Scored (or counted) where the Rehearsal lives: at once there, else queued.
     QPointer<Rehearsal> owner;
     QThread *home = nullptr;
+    bool onRig = false;
     {
         QMutexLocker locker(&gate->lock);
         owner = gate->owner;
         home = gate->home;
+        onRig = gate->onRig;
     }
     const ShowControl::Command command = request.command;
     auto apply = [owner, taken, at, command, chaser, route]() {
@@ -509,7 +517,14 @@ bool Rehearsal::takeOn(const std::shared_ptr<Gate> &gate, const ShowControl::Req
         apply();
     else if (QCoreApplication::instance() != nullptr)
         QMetaObject::invokeMethod(QCoreApplication::instance(), apply, Qt::QueuedConnection);
-    return true;
+    // On the rig the command goes on to run for real, scored first.
+    return !onRig;
+}
+
+bool Rehearsal::onRig() const
+{
+    QMutexLocker locker(&m_gate->lock);
+    return m_gate->onRig;
 }
 
 void Rehearsal::strayed(const QString &why)
@@ -651,6 +666,8 @@ QString Rehearsal::reportText() const
         lines << tr("Show: %1").arg(m_show.isNull() ? QString() : m_show->name());
     lines << tr("Cue list: %1").arg(listNames());
     lines << tr("When: %1").arg(m_started);
+    if (onRig())
+        lines << tr("Run on the rig: each GO went out for real");
     lines << tr("On time within %1").arg(offText(m_settings.onTimeMs).remove(QLatin1Char('+')));
     lines << summary();
     lines << QString();

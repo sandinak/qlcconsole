@@ -1164,6 +1164,18 @@ void Doc::applyMode(Doc::Mode mode, bool rehearsal)
         m_testChannels->setOn(false);
 
     m_mode = mode;
+    if (rehearsalChange)
+    {
+        // Whole seconds, as a note's time is written.
+        const QDateTime now = QDateTime::fromSecsSinceEpoch(QDateTime::currentSecsSinceEpoch());
+        if (rehearsal)
+        {
+            m_rehearsalFrom = now;
+            m_rehearsalTo = QDateTime();
+        }
+        else
+            m_rehearsalTo = now;
+    }
     m_rehearsalMode = rehearsal;
 
     // Leaving Operate (→ Design) drops any held last look: you're building

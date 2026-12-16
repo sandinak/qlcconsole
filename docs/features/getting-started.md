@@ -342,7 +342,9 @@ colour of its own.
   going in (it is still offered going on to Operate). Going to Design
   while cues run asks first, as from Operate.
 - **N** on the Run tab writes a note on the cue that is live, for the
-  Show Tree's notes.
+  Show Tree's notes. Afterwards **All Notes…** offers **This rehearsal**
+  (and picks it the first time): the notes written while Rehearsal mode
+  last ran.
 - **Each list's run is kept**: when every GO was pressed. **Keep Timing
   (n)** on the Run tab makes it the list's calling times, which
   [Rehearse a cue list](shows.md#rehearse-a-cue-list) then calls.

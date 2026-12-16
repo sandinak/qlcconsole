@@ -64,9 +64,10 @@ public:
     /** The start box (student, scoring), then begin(). False: refused
      *  (said in @p why) or cancelled. */
     bool start(quint32 listId, QString *why = nullptr);
-    /** Begin at once, from call @p fromCall (its count-in first) */
+    /** Begin at once, from call @p fromCall (its count-in first); @p onRig:
+     *  each GO goes out for real too (Rehearsal mode only, else ignored) */
     bool begin(quint32 listId, const QString &student, const TeachingSettings::Rehearse &settings,
-               int fromCall = 0, QString *why = nullptr);
+               int fromCall = 0, QString *why = nullptr, bool onRig = false);
     /** End it; with @p report, the report opens */
     void end(bool report = true);
 

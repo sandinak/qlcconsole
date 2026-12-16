@@ -75,15 +75,16 @@ bool ListRehearse::start(quint32 listId, QString *why)
                             ? tr("at the times kept from a run") : tr("at their timecode");
     const QString what = tr("%n cue(s) of %1, %2", "", calls.count()).arg(calls.first().listName, how);
     QScopedPointer<OperatorVoice> probe(OperatorVoice::create());
-    RehearseStartDialog dlg(what, m_doc->teachingSettings()->rehearse(), probe->isAvailable(), m_host, true);
+    RehearseStartDialog dlg(what, m_doc->teachingSettings()->rehearse(), probe->isAvailable(), m_host, true,
+                            m_doc->isRehearsalMode());
     if (dlg.exec() != QDialog::Accepted)
         return false;
     RehearseStartDialog::setLastStudent(dlg.student());
-    return begin(listId, dlg.student(), dlg.settings(), 0, why);
+    return begin(listId, dlg.student(), dlg.settings(), 0, why, dlg.onRig());
 }
 
 bool ListRehearse::begin(quint32 listId, const QString &student, const TeachingSettings::Rehearse &settings,
-                         int fromCall, QString *why)
+                         int fromCall, QString *why, bool onRig)
 {
     if (active())
         return true;
@@ -100,6 +101,7 @@ bool ListRehearse::begin(quint32 listId, const QString &student, const TeachingS
 
     Rehearsal *r = new Rehearsal(m_doc, listId, student, this);
     r->setSettings(settings);
+    r->setOnRig(onRig);
     quint32 from = 0;
     if (fromCall > 0)
     {
@@ -152,8 +154,11 @@ bool ListRehearse::begin(quint32 listId, const QString &student, const TeachingS
         m_bar->setRehearsal(r, m_voice);
         m_bar->show();
     }
-    const QString text = tr("Rehearsing %1: a count-in, then the calls. Output held, GOs scored, not sent.")
-                             .arg(r->listNames());
+    const QString text = (r->onRig()
+                              ? tr("Rehearsing %1 on the rig: a count-in, then the calls. Each GO is scored "
+                                   "and goes out.")
+                              : tr("Rehearsing %1: a count-in, then the calls. Output held, GOs scored, "
+                                   "not sent.")).arg(r->listNames());
     emit said(text);
     emit changed();
     return true;

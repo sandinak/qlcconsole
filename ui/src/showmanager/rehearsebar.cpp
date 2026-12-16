@@ -260,7 +260,7 @@ static QDoubleSpinBox *secondsBox(QWidget *parent, double min, double max, doubl
 }
 
 RehearseStartDialog::RehearseStartDialog(const QString &what, const TeachingSettings::Rehearse &settings,
-                                         bool voiceAvailable, QWidget *parent, bool list)
+                                         bool voiceAvailable, QWidget *parent, bool list, bool rig)
     : QDialog(parent)
     , m_base(settings)
 {
@@ -268,14 +268,19 @@ RehearseStartDialog::RehearseStartDialog(const QString &what, const TeachingSett
     setWindowTitle(tr("Rehearse"));
     QVBoxLayout *lay = new QVBoxLayout(this);
 
-    QLabel *intro = new QLabel((list ? tr("A count-in, then each cue is called ahead at the list's own times: "
-                                          "Standby, then GO. Press GO (Space, the Run tab's GO, a board's GO "
-                                          "or a pad) on the call. Real output and show control are held until "
-                                          "you end it; each GO is scored, not sent.\n\nCalls %1.")
-                                     : tr("The show plays and each cue is called ahead: Standby, then GO. "
-                                          "Press GO (Space, \342\214\230\342\206\251, a board's GO or a pad) on "
-                                          "the call. Real output and show control are held until you end it; "
-                                          "each GO is scored, not sent.\n\nCalls %1.")).arg(what), this);
+    const QString held = list ? tr("A count-in, then each cue is called ahead at the list's own times: "
+                                   "Standby, then GO. Press GO (Space, the Run tab's GO, a board's GO "
+                                   "or a pad) on the call. Real output and show control are held until "
+                                   "you end it; each GO is scored, not sent.\n\nCalls %1.").arg(what)
+                              : tr("The show plays and each cue is called ahead: Standby, then GO. "
+                                   "Press GO (Space, \342\214\230\342\206\251, a board's GO or a pad) on "
+                                   "the call. Real output and show control are held until you end it; "
+                                   "each GO is scored, not sent.\n\nCalls %1.").arg(what);
+    const QString live = tr("A count-in, then each cue is called ahead at the list's own times: "
+                            "Standby, then GO. Press GO (Space, the Run tab's GO, a board's GO or a pad) "
+                            "on the call. Each GO is scored and goes out for real: the list runs on the "
+                            "rig and stays on stage when it ends. Hazards stay parked.\n\nCalls %1.").arg(what);
+    QLabel *intro = new QLabel(held, this);
     intro->setObjectName(QStringLiteral("rehearseIntro"));
     intro->setWordWrap(true);
     lay->addWidget(intro);
@@ -310,6 +315,20 @@ RehearseStartDialog::RehearseStartDialog(const QString &what, const TeachingSett
     m_speak->setToolTip(voiceAvailable ? tr("Say each Standby and GO aloud as well as on screen")
                                        : tr("This computer has no voice to speak with: the calls are on screen only"));
     form->addRow(QString(), m_speak);
+    if (list && rig)
+    {
+        /* Rehearsal mode (REHEARSAL_MODE.md A): a list left on stage after
+           the run is expected there, so the GO can go out for real. */
+        m_rig = new QCheckBox(tr("Run on the rig"), this);
+        m_rig->setObjectName(QStringLiteral("rehearseOnRig"));
+        m_rig->setToolTip(tr("Each GO is scored and carried out: the lights follow the student. "
+                             "Off: output held, the GO only scored."));
+        connect(m_rig, &QCheckBox::toggled, intro, [intro, held, live](bool on) {
+            intro->setText(on ? live : held);
+        });
+        m_rig->setChecked(true);
+        form->addRow(QString(), m_rig);
+    }
     lay->addLayout(form);
 
     QLabel *saved = new QLabel(tr("The scoring is saved with the show."), this);
@@ -321,6 +340,11 @@ RehearseStartDialog::RehearseStartDialog(const QString &what, const TeachingSett
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     lay->addWidget(buttons);
+}
+
+bool RehearseStartDialog::onRig() const
+{
+    return m_rig != nullptr && m_rig->isChecked();
 }
 
 QString RehearseStartDialog::student() const

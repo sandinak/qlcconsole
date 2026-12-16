@@ -23,6 +23,7 @@
 
 #include <climits>
 #include <QObject>
+#include <QDateTime>
 #include <atomic>
 #include "qlcengine_export.h"
 #include <QTimer>
@@ -294,6 +295,11 @@ public:
     bool isRehearsalMode() const { return m_rehearsalMode; }
     /** Operate, locked: the show runs and isn't to be edited */
     bool isLocked() const { return m_mode == Operate && !m_rehearsalMode; }
+    /** The last Rehearsal mode session of this run of the app: when it
+     *  began and ended (an invalid end: it runs now; an invalid start:
+     *  none yet). The notes list's "This rehearsal" reads it. Not saved. */
+    QDateTime rehearsalStarted() const { return m_rehearsalFrom; }
+    QDateTime rehearsalEnded() const { return m_rehearsalTo; }
 
     /**
      * Enable/disable kiosk mode. This doesn't do practically anything by itself.
@@ -315,6 +321,8 @@ protected:
     Mode m_mode;
     bool m_kiosk;
     bool m_rehearsalMode = false;
+    QDateTime m_rehearsalFrom;
+    QDateTime m_rehearsalTo;
     void applyMode(Mode mode, bool rehearsal);
 
     /*********************************************************************

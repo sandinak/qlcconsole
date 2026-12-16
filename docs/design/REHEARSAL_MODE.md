@@ -221,8 +221,17 @@ Where the build differs from the proposal above, this wins.
 - **The list's clock.** `Rehearsal(doc, listId, …)`: calls moved so the
   first is at `leadMs()` = 3 s count-in + the Standby time; a 100 ms
   timer; `setPaused()`; ends itself once every call is scored.
-- **Not built yet:** scored on the rig in Rehearsal mode (A3's "Run on
-  the rig" option); notes filtered to "this rehearsal"; the X-Touch
+- **Run on the rig** (built 2026-12-16): `Rehearsal::setOnRig()`, taken
+  only for a list in Rehearsal mode; the hook scores the GO and returns
+  false so it runs; no output hold; `ShowControl::setRehearse(hook,
+  sendsOut)` lets show control out go (`rehearsalHoldsOut()`); the
+  OutputRuleKeeper stays rehearsing (hazards parked) -- a choice on the
+  safe side, a hazard cue is not fired from a scored run.
+- **This rehearsal** (built 2026-12-16): `Doc::rehearsalStarted()/Ended()`
+  (whole seconds, this run of the app, not saved); the notes list's state
+  filter offers it once there is a session and picks it the first time;
+  the Run tab says how many notes the session took when it ends.
+- **Not built yet:** the X-Touch
   branch's leave-Operate box and board switch need a line each at the
   train (Rehearsal -> Design without the box; the board's key treats
   Rehearsal as Operate's side).

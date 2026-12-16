@@ -68,6 +68,7 @@
 #include "focusmenu.h"
 #include "showmanager/rehearsebar.h"
 #include "listrehearse.h"
+#include "shownoteslist.h"
 #include "rehearsalrun.h"
 #include "rehearsal.h"
 #include "programmercontroller.h"
@@ -1322,6 +1323,19 @@ void CueRunner::buildFullLayout()
     connect(this, &CueRunner::followChanged, this, &CueRunner::refreshKeepTiming);
     head->addWidget(m_keepTimingBtn);
     refreshKeepTiming();
+    /* Rehearsal mode over: the notes it took are a filter in the notes
+       list ("This rehearsal"), picked there the first time. */
+    connect(m_doc, &Doc::rehearsalModeChanged, this, [this](bool on) {
+        if (on || m_doc->showTree() == nullptr)
+            return;
+        int n = 0;
+        for (const ShowTree::Note &note : m_doc->showTree()->allNotes())
+            if (ShowNotesList::inLastRehearsal(m_doc, note))
+                ++n;
+        if (n > 0)
+            emit said(tr("%n note(s) from this rehearsal: All Notes\342\200\246 on the Show Tree's notes "
+                         "lists them under This rehearsal.", "", n));
+    });
     // N: a note on the live cue, in Rehearsal mode (the designer's notes).
     QShortcut *noteKey = new QShortcut(QKeySequence(Qt::Key_N), this);
     noteKey->setContext(Qt::WidgetWithChildrenShortcut);
@@ -2878,7 +2892,8 @@ bool CueRunner::rehearseList(quint32 listId, bool ask)
     const quint32 list = this->listId();
     if (!ask)
         return m_listRehearse->begin(list, RehearseStartDialog::lastStudent(),
-                                     m_doc->teachingSettings()->rehearse());
+                                     m_doc->teachingSettings()->rehearse(), 0, nullptr,
+                                     m_doc->isRehearsalMode());
     return m_listRehearse->start(list);
 }
 
