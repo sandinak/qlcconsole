@@ -242,6 +242,21 @@ private slots:
      *  switch drops a ride. In Operate the edits are refused, said. */
     void theXTouchsShowTreeModeRidesTheSelectedCuesLayers();
     void theXTouchsFaderStaysWhereTheHandLeftIt();
+    /** SURFACE_STATE_COLOURS.md §1-2 (approved 2026-12-16): each strip's
+     *  state, one mapping for every board -- own (white, its level),
+     *  tracked from an earlier cue (blue, "T <cue>"), ridden and not stored
+     *  (green, level + "*"), spare (off, blank), the open layer's lower line
+     *  inverted -- as the X-Touch's colour SysEx and the lower line's
+     *  markers. ENTER on a tracked layer's ride sets it in this cue (an own
+     *  layer with just its level; its colour keeps tracking, the earlier
+     *  cue unchanged); SHIFT + ENTER writes it into the cue it tracks from.
+     *  Fails on 9ca638306 (no strip state, no colour, a tracked ride stored
+     *  into the earlier cue). */
+    void theXTouchsStripsShowOwnTrackedAndChanged();
+    /** The layout says what its display can show: "display": {"kind":
+     *  "mcu", "colour": "xtouch"} on the X-Touch, plain "mcu" on the P1-M
+     *  (text markers only, no colour SysEx). */
+    void onlyAColourBoardIsSentStripColours();
     void theXTouchsShowTreeModeEditsInDesignOnly();
     void aRideLetGoOfIsSaidOnTheBoardAndInTheFooter();
     /* Bench NX2 (docs/design/VIRTUAL_DIMMER.md): fails on b06de9e4c, where

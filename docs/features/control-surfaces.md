@@ -1716,12 +1716,36 @@ it from the board: one layer a strip, in the tree's order, eight at a time
 *X-Touch: Show Tree · layers 1-8*, or *select a cue*). The two-letter display
 says **ST**; each scribble strip names its layer over the level it plays.
 
+**What a strip's colour and lower line say** (0.7, one mapping for every
+board with strips, [SURFACE_STATE_COLOURS.md](../design/SURFACE_STATE_COLOURS.md)).
+The X-Touch lights each scribble strip in a colour; every Mackie display
+(the P1-M's D2 / D4 too) shows the same state as text on the lower line:
+
+| State | X-Touch colour | Lower line |
+|---|---|---|
+| the layer's own value in this cue (a group master, a track) | white | its level, *80%* |
+| tracked in from an earlier cue | blue | *T 0.0.3*: the cue it comes from |
+| ridden here, not stored yet | green | its level and a star, *62%** |
+| being given a group (SEL held + V-Pot, Cues) | yellow | *push* |
+| nothing a fader can ride (a scene's row in Build, a released layer, a layer with no dimmer or colour) | red | *--* |
+| no job | off | blank |
+| the open layer (SEL lit) | its lower line inverted | |
+
+**Riding a tracked layer** sets it in the cue you are on: **ENTER** (or
+**REC**) makes an own layer of that cue with just the level, its colour and
+the rest still tracking, and the earlier cue stays as it was. **SHIFT +
+ENTER** writes it into the cue it tracks from instead, so it changes there
+and in every cue it tracks into. The colour message is Behringer's
+addition to Mackie Control (`F0 00 00 66 14 72`, a byte a strip); the Board
+Log has a *scribble strip colours:* line. A board that ignores it still
+shows the text.
+
 | Control | In Show Tree mode |
 |---|---|
 | Fader 1-8 | **rides** that layer's level ([Riding a layer](#riding-a-layer)): picked up at the level it plays, then the layer's dimmers follow it, up to full; the motor is sent the layer's level and left alone under your hand |
 | **SOLO** | the preview's **Solo**: only that layer plays (again: the whole cue); lit while on |
 | **SEL** | opens the layer in the **Workbench** and selects its fixtures: the V-Pots turn it |
-| **REC**, **ENTER** | store: the rides (into the looks that set them) and the V-Pots' changes (Record into Cue), one undo step each |
+| **REC**, **ENTER** | store: the rides (into this cue: a tracked layer gets an own layer with just its level) and the V-Pots' changes (Record into Cue), one undo step each. **SHIFT + ENTER**: a tracked layer's ride into the cue it tracks from |
 | **CANCEL** | lets the edit go: the rides drop and the V-Pots' changes not kept go |
 | **UNDO** | undoes the last Show Tree change |
 | **SAVE** | saves the show |

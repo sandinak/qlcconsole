@@ -191,6 +191,10 @@ public:
         /** "display": "mcu": a Mackie Control scribble strip (the P1-M's
          *  D2 / D4) is written with the strips' names. */
         bool mcuDisplay = false;
+        /** "display": {"kind": "mcu", "colour": "xtouch"}: the scribble
+         *  strips have Behringer's backlight colours too (the strip state
+         *  colours, docs/design/SURFACE_STATE_COLOURS.md). Empty: none. */
+        QString displayColour;
         int count() const { return int(faders.size()); }
     };
 

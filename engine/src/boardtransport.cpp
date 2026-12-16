@@ -1905,7 +1905,22 @@ void BoardTransport::stripNames(quint32 universe)
     }
     if (mode(universe) == Cues && assigningStrip(universe) >= 0)
         lower[assigningStrip(universe)] = tr("push");
-    const QByteArray msg = mcuStripText(names) + mcuStripText(lower, 1);
+    // A colour scribble strip (the X-Touch): each strip's state as its backlight.
+    QByteArray colours;
+    QStringList states;
+    if (l.strips().displayColour == QLatin1String("xtouch"))
+    {
+        QList<uchar> codes;
+        for (int i = 0; i < l.strips().count(); ++i)
+        {
+            const StripState state = stripState(universe, i);
+            const bool selected = stripSelected(universe, i);
+            codes << xtouchColour(state, selected);
+            states << stripStateName(state) + (selected ? QStringLiteral(" (SEL)") : QString());
+        }
+        colours = xtouchStripColours(codes);
+    }
+    const QByteArray msg = mcuStripText(names) + mcuStripText(lower, 1) + colours;
     if (m_names.value(universe) == msg)
         return;     // the strip says it already
     m_names.insert(universe, msg);
@@ -1924,4 +1939,10 @@ void BoardTransport::stripNames(quint32 universe)
     if (SurfaceSetup *ss = m_doc->surfaceSetup())
         ss->boardLog()->logSysExOut(universe, bottom, ok2, tr("scribble strip, lower line: %1")
                                                               .arg(lower.join(QStringLiteral(" | "))));
+    if (colours.isEmpty())
+        return;
+    const bool ok3 = fb->plugin()->sendShowControl(fb->output(), colours, QString(), 0);
+    if (SurfaceSetup *ss = m_doc->surfaceSetup())
+        ss->boardLog()->logSysExOut(universe, colours, ok3, tr("scribble strip colours: %1")
+                                                              .arg(states.join(QStringLiteral(" | "))));
 }

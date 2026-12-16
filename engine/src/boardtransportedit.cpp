@@ -447,7 +447,8 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
     if (rides != nullptr && rides->hasPending())
     {
         QString why;
-        if (rides->store(&why))
+        // SHIFT + ENTER: a tracked value into the cue it tracks from (D22's Update); ENTER: this cue.
+        if (rides->store(&why, m_shift.contains(universe)))
             notes << (cm->editLive() != nullptr ? cm->editLive()->lastNote() : tr("Stored."));
         else
             refused << why;
@@ -529,10 +530,12 @@ QStringList BoardTransport::layerNames(quint32 universe, QStringList *levels) co
         if (levels == nullptr)
             continue;
         const int level = layer != kNone && rides != nullptr ? rides->level(layer) : -1;
-        // Build: a row that is not a cue's layer has no fader job: "--".
-        const bool noJob = layer == kNone && buildLayerOn(universe, i, nullptr);
-        *levels << (level >= 0 ? tr("%1%").arg(qRound(level * 100.0 / 255.0))
-                               : noJob ? QStringLiteral("--") : QString());
+        /* The strip state's marker (SURFACE_STATE_COLOURS.md §2): its level,
+           "62%*" ridden and not stored, "T 0.0.3" tracked in, "--" nothing to
+           ride (Build: a row that is not a cue's layer), blank spare. */
+        quint32 from = kNone;
+        const StripState state = stripState(universe, i, &from);
+        *levels << stripMarker(state, level, from);
     }
     return names;
 }

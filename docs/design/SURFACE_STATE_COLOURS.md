@@ -1,7 +1,11 @@
 # One look for every board's strips: tracked values and state colours (0.7)
 
 Planned 2026-12-16 from Branson's X-Touch bench on evoms (0.7.0 6711) and
-his answers the same morning. Not built yet. Target: **0.7**.
+his answers the same morning; approved that evening. Target: **0.7**.
+**Built so far** (branch claude/project-thread-68t0cz): build steps 1-4 below
+(strip state, text markers, X-Touch colour, the tracked-edit rule); step 5,
+open-layer faders, is next. The colour SysEx and the inverted line are
+still to be checked on the owner's board.
 
 > should tracked values be changeable on followon cues vs the originating cue?
 > … how do we indicate that .. does the tracked layer now become local to the

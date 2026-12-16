@@ -307,6 +307,39 @@ public:
      *  does is on (the mode, a track muted, the Timeline playing). Read
      *  from the state its press reads. */
     SurfaceLamps::State keyLamp(quint32 universe, quint32 channel) const;
+    /** One state per strip, the same on every board with strips
+     *  (docs/design/SURFACE_STATE_COLOURS.md §2, boardtransportstate.cpp):
+     *  each layout shows it with what its hardware has -- a colour scribble
+     *  strip's backlight (the X-Touch), else the text markers on the lower
+     *  line. */
+    enum class StripState
+    {
+        Spare = 0,  ///< no job: off, blank
+        Own,        ///< the layer's own value in this cue (a group master, a track): white, its value
+        Tracked,    ///< a value carried in from an earlier cue: blue, "T 0.0.3"
+        Changed,    ///< ridden here, not stored yet: green, its value + "*"
+        Assigning,  ///< being given a group (SEL held + V-Pot): yellow, "push"
+        Nothing     ///< nothing to ride (no dimmer or colour, a function, released): red, "--"
+    };
+    /** Strip @p strip's state now; @p fromCue: for Tracked, the cue the
+     *  value comes from. */
+    StripState stripState(quint32 universe, int strip, quint32 *fromCue = nullptr) const;
+    /** The strip's SEL is lit as engaged (its layer open, its group or
+     *  track selected): the lower line inverted where the board can. */
+    bool stripSelected(quint32 universe, int strip) const;
+    static QString stripStateName(StripState s);
+    /** Strip @p strip's lower line marker for @p s (Show Tree and Build):
+     *  @p level the layer's level (0-255, -1: none on stage), @p fromCue
+     *  the Tracked value's cue. */
+    QString stripMarker(StripState s, int level, quint32 fromCue) const;
+    /** The X-Touch's backlight colour code for @p s (0 off, 1 red, 2
+     *  green, 3 yellow, 4 blue, 7 white), +0x20 (the lower line inverted)
+     *  when @p selected. */
+    static uchar xtouchColour(StripState s, bool selected);
+    /** Behringer's colour scribble strip SysEx: F0 00 00 66 14 72 and one
+     *  colour byte per strip (8), F7. */
+    static QByteArray xtouchStripColours(const QList<uchar> &colours);
+
     /** The strip and transport keys of a board (those with a lamp). */
     static QList<quint32> lampKeysOf(const SurfaceLayout &l);
     /** How many lamp messages this object's keys were sent (tests). */

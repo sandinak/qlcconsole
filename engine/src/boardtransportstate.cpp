@@ -1,0 +1,169 @@
+/*
+  Q Light Controller Plus - qlcconsole
+  boardtransportstate.cpp
+
+  Copyright (C) Branson Matheson
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+/* One state mapping for every board's strips (docs/design/
+   SURFACE_STATE_COLOURS.md §2, approved 2026-12-16): BoardTransport works
+   out each strip's state once -- own, tracked (and from which cue),
+   changed, assigning, nothing to ride, spare -- and each layout shows it
+   with what its hardware has: the X-Touch's backlight colours, and on
+   every Mackie scribble strip the lower line's text markers. A new board
+   only declares what it can show ("display": {"kind": "mcu", "colour":
+   "xtouch"}); the mapping lives here. */
+
+#include "boardtransport.h"
+#include "showtreecontroller.h"
+#include "showtreemodel.h"
+#include "surfacelayout.h"
+#include "fixturegroup.h"
+#include "layerrides.h"
+#include "controlmap.h"
+#include "editlive.h"
+#include "qlcchannel.h"
+#include "fixture.h"
+#include "track.h"
+#include "doc.h"
+
+using namespace ShowTree;
+
+namespace
+{
+const quint32 kNone = 0xFFFFFFFF;
+}
+
+QString BoardTransport::stripStateName(StripState s)
+{
+    switch (s)
+    {
+        case StripState::Own: return QStringLiteral("Own");
+        case StripState::Tracked: return QStringLiteral("Tracked");
+        case StripState::Changed: return QStringLiteral("Changed");
+        case StripState::Assigning: return QStringLiteral("Assigning");
+        case StripState::Nothing: return QStringLiteral("Nothing");
+        case StripState::Spare: break;
+    }
+    return QStringLiteral("Spare");
+}
+
+BoardTransport::StripState BoardTransport::stripState(quint32 universe, int strip, quint32 *fromCue) const
+{
+    if (fromCue != nullptr)
+        *fromCue = kNone;
+    const SurfaceLayout l = layoutOf(universe);
+    if (strip < 0 || strip >= l.strips().count())
+        return StripState::Spare;
+    const Mode m = mode(universe);
+    if (m == Timeline)
+        return trackOn(universe, strip) != nullptr ? StripState::Own : StripState::Spare;
+    if (m == Cues)
+    {
+        if (assigningStrip(universe) == strip)
+            return StripState::Assigning;
+        // A strip nobody gave a group keeps its "--" but has no colour: spare, not an alarm.
+        return m_doc->fixtureGroup(stripGroup(universe, strip)) != nullptr ? StripState::Own : StripState::Spare;
+    }
+    // Show Tree and Build: the strip's layer, as the cue resolves it.
+    const quint32 layer = stripLayer(universe, strip);
+    if (layer == kNone)
+        // Build: a scene's, a member's, an effect's row has no fader job ("--").
+        return m == Build && buildLayerOn(universe, strip, nullptr) ? StripState::Nothing : StripState::Spare;
+    LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr;
+    if (rides != nullptr && rides->isPending(layer))
+        return StripState::Changed;
+    ShowTreeController *st = m_doc->showTree();
+    ResolvedCue rc;
+    if (st == nullptr || !st->resolvedCue(stripCue(universe, strip), &rc))
+        return StripState::Spare;
+    for (const ResolvedLayer &rl : std::as_const(rc.layers))
+    {
+        if (rl.layerId != layer)
+            continue;
+        if (rl.release || rl.target.isOpaque())
+            return StripState::Nothing;
+        // Nothing a fader can ride: no fixture with a dimmer or colour emitters (a virtual dimmer).
+        bool rideable = false;
+        for (quint32 fid : st->targetFixtures(rl.target))
+            rideable = rideable || EditLive::levelChannel(m_doc->fixture(fid)) != QLCChannel::invalid();
+        if (!rideable)
+            return StripState::Nothing;
+        if (!rl.own && (rl.origin == Origin::Tracked || rl.origin == Origin::Included))
+        {
+            if (fromCue != nullptr)
+                *fromCue = rl.fromCue;
+            return StripState::Tracked;
+        }
+        return StripState::Own;
+    }
+    return StripState::Spare;
+}
+
+bool BoardTransport::stripSelected(quint32 universe, int strip) const
+{
+    const SurfaceLayout l = layoutOf(universe);
+    const QList<quint32> &sel = l.strips().sel;
+    if (strip < 0 || strip >= sel.size() || sel.at(strip) == kNone)
+        return false;
+    return keyLamp(universe, sel.at(strip)) == SurfaceLamps::Engaged;
+}
+
+QString BoardTransport::stripMarker(StripState s, int level, quint32 fromCue) const
+{
+    const QString value = level >= 0 ? tr("%1%").arg(qRound(level * 100.0 / 255.0)) : QString();
+    switch (s)
+    {
+        case StripState::Own: return value;
+        case StripState::Changed: return value + QLatin1Char('*');
+        case StripState::Assigning: return tr("push");
+        case StripState::Nothing: return QStringLiteral("--");
+        case StripState::Tracked:
+        {
+            // "T 0.0.3": the cue the value comes from (7 characters on a Mackie strip).
+            ShowTreeController *st = m_doc->showTree();
+            const CueList *list = st != nullptr ? st->listOfCue(fromCue) : nullptr;
+            const QString number = list != nullptr ? st->cueNumber(*list, list->indexOf(fromCue)) : QString();
+            return number.isEmpty() ? QStringLiteral("T") : QStringLiteral("T %1").arg(number);
+        }
+        case StripState::Spare: break;
+    }
+    return QString();
+}
+
+uchar BoardTransport::xtouchColour(StripState s, bool selected)
+{
+    uchar c = 0;
+    switch (s)
+    {
+        case StripState::Own: c = 7; break;         // white
+        case StripState::Tracked: c = 4; break;     // blue
+        case StripState::Changed: c = 2; break;     // green
+        case StripState::Assigning: c = 3; break;   // yellow
+        case StripState::Nothing: c = 1; break;     // red
+        case StripState::Spare: c = 0; break;       // off
+    }
+    // The lower line inverted: the selected strip (not on an unlit one).
+    return selected && c != 0 ? uchar(c | 0x20) : c;
+}
+
+QByteArray BoardTransport::xtouchStripColours(const QList<uchar> &colours)
+{
+    QByteArray m = QByteArray::fromHex("F000006614") + char(0x72);
+    for (int i = 0; i < 8; ++i)
+        m.append(char(i < colours.size() ? (colours.at(i) & 0x7F) : 0));
+    m.append(char(0xF7));
+    return m;
+}
