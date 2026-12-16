@@ -407,7 +407,7 @@ Left open:
   lit): one `QJSValueIterator` and one JS object a head. A flat
   protocol -- the script's answers written into a typed array the host reads
   as one block -- would remove it, and is a real API change.
-- **One fixture group of 6,144 heads still lays its cells out every tick**:
+- ~~**One fixture group of 6,144 heads still lays its cells out every tick**~~ (kept for a second, as the multi-group grid, on fix/060-group-cells-kept):
   the kept list covers the loose-fixture path and (for a second) the
   multi-group stage grid, not a single big laid-out group.
 - Never measured on **kronk** (the Intel show laptop) with the real show:
