@@ -149,6 +149,7 @@ own tempo, cue lists and video.
 
 ### Known issues
 
+- The 3D view does not draw the Upstage line.
 - On Windows, Pad Run, the pad's focus, walk and follow spot, MSC in and
   MIDI timecode in are off for now; the emergency stop works on every pad.
 

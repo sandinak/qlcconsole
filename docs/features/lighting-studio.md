@@ -130,8 +130,7 @@ never put on it.
 - **Apron:** the stage downstage of the curtain line, as its own piece of
   deck. See [The apron](#the-apron) below.
 - **Upstage line:** the show's drape, labelled **Upstage line** (pale
-  green), on the plot and on the Rig Overview's floor (from above and
-  Angled). The tour rig is measured from it up and down stage, as it is from
+  green). The tour rig is measured from it up and down stage, as it is from
   the centre line left and right, and a venue's room is lined up on it
   (see Lining up the room in House rig and tour package). On **Auto** it
   is the most upstage **Cyclorama**, **Traveler** or **Scrim** across the
