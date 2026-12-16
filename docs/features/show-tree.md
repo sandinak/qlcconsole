@@ -153,6 +153,15 @@ from the Library lands in the tree right beside it.
     ([Working on a cue in the Workbench](#working-on-a-cue-in-the-workbench)).
     The tab you pick stays picked as you click from cue to cue; a new cue
     opens on **Edit**, ready for its name.
+    **At the Student level** the **Edit** tab is the cue's three things in
+    order: its number and name, its **Layers** (the drop box in reach
+    without scrolling) and cue looks, then **Fade in**, **Fade out** and
+    **Next cue plays on**. The rest (text colour, reuse, blocking, controls
+    here, and the **Timing** tab's rows: skip, sub-cues, **At timecode**…)
+    is behind one closed row, **More Cue Settings (N) ▸**, and the tab bar
+    reads **Edit · Tracking · Notes**. Open it and they are under it; the
+    greyed ones say which level has them. It stays open or closed for the
+    session. Standard and Advanced keep the page as above.
     It shows its number, name, note, **Text colour**, mode, base
     check box, **Overlapping layers mix**, **Skip**, **Don't move in black
     into this cue**, **At timecode** with **Learn** (the time a list that
@@ -203,6 +212,39 @@ beat.
 otherwise it says that **Record** makes a cue of what is on stage. The
 joystick's axes bind (**I/O ▸ Mapping ▸ Joystick**) whenever a strip
 shows.
+
+### What each cue looks like (0.7)
+
+- **Looks column.** Beside the flag columns, each layer row shows what it
+  sets: a swatch and the colour's name, the level (*Full*, *Out*, *50%*) and
+  the position (*◎ Centre*). A tracked row shows what it carries in, grey
+  and italic. A cue row shows its colours as swatches (six, then *+N*).
+  On a narrow tree the position goes first, then the level; the swatches
+  stay. Right-click the header to hide the column.
+- **The live cue.** The cue playing now on any list has a green bar at its
+  left edge and **▶** before its name. The tree scrolls it into view, never
+  selects it, and leaves the scroll alone for 10 s after you touch the tree.
+- **A touch warmer, a bit paler, down five.** Click a colour or level chip
+  in the Looks column: a strip opens over the command line with the value
+  now and **Cooler** / **Warmer** (300 K along the colour-temperature line),
+  **Paler** / **Deeper**, or **−5%** / **+5%** (Shift: 1%), and **↶ Reset**.
+  **Apply to:** **This cue only** (the next cue keeps what it had),
+  **From here on** (it says where the value tracks to), or, for a named
+  palette used elsewhere, **Everywhere** (the palette itself, with how many
+  places use it). It always opens on *This cue only*. Each press is an
+  absolute value made the way **Colour…** makes one, and **Apply** is one
+  undo step. In Operate it says *Blind: reaches the stage on GO*.
+- **One context bar.** A cue or layer page starts with one bar: **EDITING**
+  and the cue whole, what it is (*CUE · Track · ↑3s ↓2s · hold GO*),
+  **Focus**, **ⓘ** (its list and production, layers, what is on the rig,
+  what fires it), **PREVIEW On stage | Screens only**, **Play** and
+  **Solo**. EDITING is green when the stage shows what you edit, blue when
+  it doesn't (Operate, Screens only, or stopped) and amber when a GO holds
+  the stage. Under it, only while the stage shows another cue, a
+  **STAGE: ● LIVE 1.0.8 Verse (Main)** line; click it to select that cue.
+  **Screens only** (Design) keeps the stage as it is: a cue you pick shows
+  in the rig views (Blind) and Play puts it on stage. It stays chosen until
+  you choose On stage or the app quits.
 
 ## Searching the tree
 
@@ -3231,6 +3273,41 @@ At a glance:
 | The list | Every cue with its state (**▶** running, **▷ STANDBY**, **NEXT**, **SUB NEXT**), its timing and note, and one line on what the next cue changes |
 | Buttons | **GO**, **Sub GO**, **Sub Back**, **Back**, **Pause** / **Resume**, **Stop** |
 | Beside the list | The group masters' faders, and what is **Parked** |
+
+**Readable at a glance (0.7).** Above the list two panes say what matters
+from across the booth: **ON STAGE**, the cue the audience sees now in large
+type with its fade under it (and *ON STAGE · PAUSED*), and **STANDBY** or
+**NEXT · GO plays this**, the cue GO plays with its fade and note. The
+list's live row is filled green, the standby row outlined amber, and in
+Operate a row you click is only *picked* (a dashed outline, *picked · Enter
+loads*). The buttons go in order of risk: **Back** and **Pause**, a gap,
+**GO** (with **Space** on it; in Operate Space is GO anywhere in the window
+while the Run tab shows, except in a text field), a gap, **Sub GO** and
+**Sub Back** only while the list has sub-cues, and **Stop List** alone at
+the far right. The tab has its own large **STOP ALL** and **Blackout**
+beside the panes; they do what the top bar's do.
+
+**One ready light.** The badge in the header (and the footer chip) is
+Before the House Opens' verdict in a word and a symbol: **◉ READY**,
+**▲ CHECK n** or **✕ STAGE AT RISK**. It looks again every few seconds and
+whenever the footer hears of a problem; click it for the page. If it drops
+while the show runs it pulses three times and says why once (*Stage at
+risk: Universe 2 reaches no node*), not again until it has been ready.
+
+**The way back.** In Operate, after **Stop List**, **STOP ALL** or **Back**,
+one line in the message row says what happened and when (*Stopped at 2
+Chorus (21:14).*, *Went back from 2 Chorus to 1 Verse (21:15).*) with
+**Load 2 as Standby**, which loads it and plays nothing until GO, and
+**Dismiss**. A blackout says *BLACKOUT: every light at zero.* with
+**Blackout Off** until it is let go, wherever that is done.
+
+**The stage beside the list (Student).** At the Student level the Run tab
+shows the stage beside the list, and the Show Tree under the cue page: the
+Rig Overview's own picture, live, with **View** (45°, Top, Front), **Fit**
+and **Rig Overview ⇱** for the full window. A chip says what is live; an
+amber strip says when something keeps the lights off the picture
+(*Not showing the lights: Blackout is on.* with **Turn Off**). It is not
+there, and costs nothing, at Standard and Advanced.
 
 In more detail:
 

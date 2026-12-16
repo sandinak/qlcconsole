@@ -6557,6 +6557,8 @@ void CourseShow_Test::lessonThreeEightRunsTheShow()
     // GO plays it, then GO again: into the second song.
     QTreeWidgetItem *button = runRow(run, "1.0.8");
     QVERIFY(button != nullptr);
+    run->cueTree()->scrollToItem(button);       // the list may be shorter than the show
+    QCoreApplication::processEvents();
     const QPoint at = run->cueTree()->visualItemRect(button).center();
     QTest::mouseClick(run->cueTree()->viewport(), Qt::LeftButton, Qt::NoModifier, at);
     QTest::mouseDClick(run->cueTree()->viewport(), Qt::LeftButton, Qt::NoModifier, at);
