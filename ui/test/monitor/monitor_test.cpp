@@ -23040,6 +23040,56 @@ void Monitor_Test::doubleClickingANetworkNodeOpensIt()
     rig.gv->centerOn(item);
 
     QSignalSpy spy(rig.gv, &MonitorGraphicsView::networkDoubleClicked);
+    // TEMP diag: what happens to dialogs on Windows.
+    static QStringList diag;
+    diag.clear();
+    struct DiagFilter : QObject
+    {
+        bool eventFilter(QObject *o, QEvent *e) override
+        {
+            const QEvent::Type t = e->type();
+            if (t == QEvent::Show || t == QEvent::Hide || t == QEvent::Close || t == QEvent::KeyPress
+                || t == QEvent::WindowBlocked || t == QEvent::WindowUnblocked || t == QEvent::Timer
+                || t == QEvent::MetaCall || t == QEvent::DeferredDelete)
+            {
+                if (o->isWidgetType() || t == QEvent::MetaCall || t == QEvent::DeferredDelete)
+                {
+                    if (t == QEvent::Timer && !o->isWidgetType())
+                        return false;
+                    diag << QString("%1:%2(%3)").arg(int(t)).arg(QString::fromLatin1(o->metaObject()->className()), o->objectName());
+                }
+            }
+            return false;
+        }
+    } filt;
+    qApp->installEventFilter(&filt);
+    auto unfilt = qScopeGuard([&filt]() { qApp->removeEventFilter(&filt); });
+    {
+        QStringList docs;
+        for (QObject *c : children())
+            docs << QString::fromLatin1(c->metaObject()->className());
+        diag << "children:" + docs.join(",");
+        QStringList tl;
+        for (QWidget *w : QApplication::topLevelWidgets())
+            if (w->isVisible())
+                tl << QString("%1 '%2'").arg(QString::fromLatin1(w->metaObject()->className()), w->windowTitle());
+        diag << "visibleTL:" + tl.join(",");
+    }
+    QTimer::singleShot(0, []() {
+        QWindow *mw = QGuiApplication::modalWindow();
+        QStringList tl;
+        for (QWidget *w : QApplication::topLevelWidgets())
+            if (w->isVisible())
+                tl << QString("%1 '%2' modal=%3").arg(QString::fromLatin1(w->metaObject()->className()), w->windowTitle()).arg(int(w->isModal()));
+        QStringList wins;
+        for (QWindow *w : QGuiApplication::topLevelWindows())
+            if (w->isVisible())
+                wins << QString("%1 mod=%2").arg(QString::fromLatin1(w->metaObject()->className())).arg(int(w->modality()));
+        QVERIFY2(QApplication::activeModalWidget() != nullptr,
+                 qPrintable(QString("DIAG modalWindow=%1 visibleTL=[%2] wins=[%3] seq=[%4]")
+                            .arg(QString::fromLatin1(mw ? mw->metaObject()->className() : "null"), tl.join(";"), wins.join(";"),
+                                 diag.join(" "))));
+    });
     // The Monitor answers by opening the topology editor on that node.
     inspectModal([](QWidget *dlg) {
         NetworkTopologyDialog *nt = qobject_cast<NetworkTopologyDialog *>(dlg);
@@ -23048,6 +23098,7 @@ void Monitor_Test::doubleClickingANetworkNodeOpensIt()
     });
     const QPoint at = rig.gv->mapFromScene(item->centre());
     QTest::mouseDClick(rig.gv->viewport(), Qt::LeftButton, Qt::NoModifier, at);
+    qWarning("DIAG after: %s", qPrintable(diag.join(" ")));
     QCOMPARE(spy.count(), 1);
     QCOMPARE(spy.first().first().toUInt(), quint32(0));
 }
