@@ -4819,6 +4819,71 @@ void ShowTreeView_Test::planPopOutWindow()
     QSettings().remove(LinePlanWindow::geometryKey());
 }
 
+/* The pop-out's order strip names the lights over where they hang, as its
+   plan does at that size; the strip in the layer page (1x) stays numbers
+   only. A name with no room is cut short in the middle, never overlapping. */
+void ShowTreeView_Test::thePopOutStripNamesItsLights()
+{
+    QSettings().remove(LinePlanWindow::geometryKey());
+    QList<Fixture *> spots { placedSpot(m_doc, "L1", -4), placedSpot(m_doc, "L2", -1),
+                             placedSpot(m_doc, "R1", 2), placedSpot(m_doc, "R2", 4) };
+    FixtureGroup *all = new FixtureGroup(m_doc);
+    all->setName("All");
+    m_doc->addFixtureGroup(all);
+    for (Fixture *f : spots)
+        all->assignFixture(f->id());
+    StageTarget *edge = m_doc->monitorProperties()->addStageTarget();
+    edge->setName("DS-Edge");
+    edge->setPosition(QVector3D(0, 3, 0));
+    edge->setLinePoints({ QVector3D(-5, 0, 0), QVector3D(5, 0, 0) });
+    edge->makeLine();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L");
+    const quint32 c1 = st->addCue(list, -1, "Wide");
+    Target t;
+    t.groups << all->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(st->aimPaletteFor(edge->id()))));
+    QVERIFY(st->setLayerLook(c1, l1, ShowTreeController::lineParamLook(KeySpread, "5")));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 900);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(l1, c1));
+    view.openLinePlanWindow();
+    LinePlanWindow *win = view.linePlanWindow();
+    QVERIFY(win != nullptr);
+    win->resize(1000, 800);
+    QTest::qWait(10);
+    QVERIFY(win->strip()->drawScale() >= 1.6);
+    QCOMPARE(win->strip()->dots().count(), 4);
+    win->strip()->grab();
+    QCOMPARE(win->strip()->namesDrawn(), QStringList({ "L1", "L2", "R1", "R2" }));
+
+    // The layer page's own strip, at its small size: numbers only.
+    for (LineSpreadPreview *strip : view.findChildren<LineSpreadPreview *>())
+        if (strip != win->strip() && strip->isVisible() && strip->drawScale() < 1.6)
+        {
+            strip->grab();
+            QVERIFY(strip->namesDrawn().isEmpty());
+        }
+
+    // Long names in a narrow window: cut short, never wider than their room.
+    spots.at(1)->setName("Downstage left of centre special number two");
+    spots.at(2)->setName("Downstage right of centre special number three");
+    QVERIFY(view.selectNode(l1, c1));
+    win->resize(420, 340);
+    QTest::qWait(10);
+    if (win->strip()->drawScale() >= 1.6)
+    {
+        win->strip()->grab();
+        for (const QString &n : win->strip()->namesDrawn())
+            QVERIFY2(n.size() < 40, qPrintable(n));
+    }
+    QSettings().remove(LinePlanWindow::geometryKey());
+}
+
 /* A target added in the Lighting Studio shows in Library > All > Targets with
    no reload: the Studio adds it (its default name), names and places it, and
    tells the lists. Rename, kind and delete follow the same way. */
