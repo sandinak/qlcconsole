@@ -8799,10 +8799,13 @@ void Monitor::slotEditTarget(quint32 tid)
             || t->kind() == StageTarget::Kind::Staff)
             t->setPersonHeight(float(personSpin->value() * fromDisp_t));
         const QString bound = boundCombo->currentData().toString();
-        /* A structure kind follows a structure; any target can stand on a
-           light (a focus point). */
+        /* A structure kind or a bare mark follows what Follows names (the
+           list is offered to both: picking a riser for a mark and seeing it
+           stay put was bench NF1); any target can stand on a light (a focus
+           point). */
         if (bound.isEmpty() == false
-            && (t->kind() == StageTarget::Kind::Structure || bound.startsWith(QLatin1String("fixture:"))))
+            && (t->kind() == StageTarget::Kind::Structure || t->kind() == StageTarget::Kind::None
+                || bound.startsWith(QLatin1String("fixture:"))))
         {
             const QStringList parts = bound.split(QLatin1Char(':'));
             if (parts.size() == 2)

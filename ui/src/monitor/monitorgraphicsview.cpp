@@ -357,6 +357,16 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
                 if (HeadLayout::keyFor(m_doc->fixture(it.key())) == key)
                     it.value()->relayoutHeads();
         });
+    /* A target on a light stands where the light is (bench NF1): every way a
+       light's place changes -- a drag, Fixture Properties, its deck carried,
+       an undo -- goes through these two. */
+    if (m_doc->monitorProperties() != nullptr)
+    {
+        connect(m_doc->monitorProperties(), &MonitorProperties::fixturePositionChanged, this,
+                [this](quint32 fid) { updateTargetsOnLight(fid); });
+        connect(m_doc->monitorProperties(), &MonitorProperties::rigPropsChanged, this,
+                [this](quint32 fid) { updateTargetsOnLight(fid); });
+    }
     if (m_doc->monitorProperties() != nullptr)
         connect(m_doc->monitorProperties(), &MonitorProperties::rigPropsChanged, this,
                 [this](quint32) {
@@ -6832,6 +6842,28 @@ void MonitorGraphicsView::dropTargetItems()
         delete li;
     }
     m_aimLines.clear();
+}
+
+bool MonitorGraphicsView::updateTargetsOnLight(quint32 fixtureId)
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    if (props == nullptr)
+        return false;
+    for (const StageTarget *t : props->stageTargets())
+        if (t != nullptr && t->isBound() && t->boundId() == fixtureId
+            && t->boundType() == QLatin1String("fixture"))
+        {
+            if (!m_targetsOnLightPending)
+            {
+                m_targetsOnLightPending = true;
+                QTimer::singleShot(0, this, [this]() {
+                    m_targetsOnLightPending = false;
+                    updateTargets();
+                });
+            }
+            return true;
+        }
+    return false;
 }
 
 void MonitorGraphicsView::updateTargets()
