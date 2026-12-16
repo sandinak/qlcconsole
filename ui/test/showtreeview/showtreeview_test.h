@@ -141,6 +141,7 @@ private slots:
     void formationRowsSayWhereTheyComeFrom();
     void saveAsFormationIsOnTheRowMenuAndGreyedWhenNothingIsSet();
     void planPopOutWindow();
+    void thePopOutStripNamesItsLights();
     void copyPasteAndHelp();
     void libraryTreeEditorAndAddingWithoutDragging();
     void aSplitSavedWhileDockedDoesNotHideThePage();

@@ -1297,7 +1297,8 @@ frame), dims it when the selection has no line aim, geometry in QSettings
 `showtree/linePlanWindow/geometry`. Entry: the ⤢ button on the plan and a
 right-click on either view; no menu item. Decided (can change): the window
 is a child of the Show Tree view (closes with it); light names show once the
-plan is drawn at 1.6x or more. Open: the strip does not name the lights.
+plan is drawn at 1.6x or more. ~~Open: the strip does not name the lights.~~ Built on
+feat/next-line-strip-names: the pop-out's strip names each light over where it hangs.
 
 ## Play / Solo on the Show Tree pages — leftovers (solo, 2026-11-01)
 
