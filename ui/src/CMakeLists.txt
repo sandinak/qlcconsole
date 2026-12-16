@@ -293,6 +293,7 @@ add_library(${module_name}
     groupmasterstrip.cpp groupmasterstrip.h
     teachingtips.cpp teachingtips.h
     updatechecker.cpp updatechecker.h
+    onlinefixturelibrary.cpp onlinefixturelibrary.h
     updatedialog.cpp updatedialog.h
     updatedownloader.cpp updatedownloader.h
     updateinstaller.cpp updateinstaller.h

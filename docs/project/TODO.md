@@ -63,8 +63,11 @@ Built on a branch, waiting for a `next` train or the owner's OK:
 | Remote OLA node check, read-only | `claude/project-thread-0cradu` | built; Fix, discovery and a Pi bench are left |
 
 Waiting on the owner:
-- **Web fixture library** (search QLC+ and Open Fixture Library from Add
-  Fixture, contribute back): proposal written, the pick is the owner's.
+- **Web fixture library**: owner picked option C (2026-12-16). Phase 1
+  (Search online in Add Fixture, nightly index) built on
+  `claude/project-thread-65mcj8`; phase 2 (Share a definition to OFL /
+  QLC+) waits for the owner's OK to contact OFL's maintainers. Proposal:
+  https://claude.ai/artifact/AwT6kBMPWjq1mF26MBkVfD
 - **Windows bench** for Pad Run / MSC / MTC (docs/dev/WINDOWS_CLASSROOM.md,
   on next) before it rides a beta; a Win11 bench box is undecided. Code signing
   waits for a real Windows school.
