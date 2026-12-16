@@ -1361,7 +1361,13 @@ void TimelineViewer_Test::videoMuteCutsSoundAndDisableClearsTheViewer()
     QVERIFY2(waitUntil([&]() { return !m_video->isRunning(); }, 3000), "a disabled track's video plays on");
     QVERIFY(waitUntil([&]() { return viewer()->following() == nullptr; }, 2000));
     QCOMPARE(viewer()->message(), tr("No video under the playhead"));
-    QVERIFY(!out->isPlaying());
+    // The output stops on the GUI thread, after the function: wait for it.
+    QVERIFY(waitUntil([&]() { return !out->isPlaying(); }, 2000));
+    /* Bench 12-15 XT20 (start / stop lag): a stopped clip is paused, not
+       unloaded, so the next start shows its first frame in ~17 ms instead
+       of ~117 (AVFoundation, dink, 2026-12-15). */
+    if (m_canDecode)
+        QVERIFY2(out->isWarm(), "a stopped clip was unloaded");
 
     // Enabled again: it comes back where the show is.
     track->setDisabled(false);

@@ -57,6 +57,10 @@ public:
     /** Its player is playing (tests) */
     bool isPlaying() const;
 
+    /** Stopped but still loaded (paused), so a start shows its first frame
+     *  at once rather than after reopening the media (tests) */
+    bool isWarm() const;
+
     /** Its sound is cut: a muted or solo-silenced video track plays on with
      *  no sound (Video::isSoundMuted()) */
     bool soundMuted() const;

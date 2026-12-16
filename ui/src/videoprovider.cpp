@@ -468,8 +468,11 @@ void VideoWidget::slotSetPause(bool enable)
 
 void VideoWidget::slotStopVideo()
 {
+    /* Paused, not stopped: stop() lets the media go, and the next start
+       then waits ~100 ms more for its first frame (bench 12-15 XT20,
+       measured on AVFoundation). The next start seeks to the show's time. */
     if (m_videoPlayer != NULL)
-        m_videoPlayer->stop();
+        m_videoPlayer->pause();
 
     if (m_videoWidget != NULL)
     {
@@ -500,6 +503,13 @@ void VideoWidget::slotSoundMuted(bool muted)
 bool VideoWidget::isPlaying() const
 {
     return m_videoPlayer != NULL && m_videoPlayer->playbackState() == QMediaPlayer::PlayingState;
+}
+
+bool VideoWidget::isWarm() const
+{
+    return m_videoPlayer != NULL && m_videoPlayer->playbackState() == QMediaPlayer::PausedState
+           && m_videoPlayer->mediaStatus() != QMediaPlayer::NoMedia
+           && m_videoPlayer->mediaStatus() != QMediaPlayer::InvalidMedia;
 }
 
 bool VideoWidget::soundMuted() const
