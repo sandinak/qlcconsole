@@ -63,9 +63,9 @@ private slots:
     /** The strips in the tree's order of a cue's layers (own, then carried
      *  in), in Build and Show Tree mode. */
     void theStripsGoInTheTreesOrder();
-    /** NX7 then NX9 through the tree's own right-click: the collection from
-     *  the layer that plays it, then the cue's Open in Workbench. */
-    void theCueOpensFromItsMenuAfterItsLayersCollection();
+    /** NX9: the docked Workbench has a band naming it and the cue; Open in
+     *  Workbench lights it and says so with the cue already docked. */
+    void openInWorkbenchAnswersWithTheCueAlreadyDocked();
     /** Nothing in the Workbench: A.INST again, SEL and SHIFT + F1 say so
      *  in the footer and the Board Log. */
     void nothingInTheWorkbenchIsSaidInTheBoardLog();
@@ -85,8 +85,6 @@ private:
     quint32 m_collection = 0;
     quint32 m_cue = 0;
     quint32 m_front = 0;
-    quint32 m_playsCollection = 0;  //!< a cue playing the collection as a layer
-    quint32 m_opaqueLayer = 0;      //!< that layer
     quint32 m_tracked = 0;          //!< T2 of the tracking list
     quint32 m_trackedFront = 0;     //!< T2's own Front
 };

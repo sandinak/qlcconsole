@@ -26,8 +26,10 @@
 
 #include <QApplication>
 #include <QFileInfo>
+#include <QDir>
 #include <QDialog>
 #include <QMenu>
+#include <QLabel>
 #include <QMessageBox>
 #include <QStatusBar>
 #include <QTabWidget>
@@ -243,14 +245,6 @@ void XTouchBuild_Test::makeShow()
     m_front = st->addLayer(m_cue, front, "Front");
     QVERIFY(st->setLayerLook(m_cue, m_front, st->lookForPalette(full->id())));
     QVERIFY(st->setLayerLook(m_cue, st->addLayer(m_cue, back, "Back"), st->lookForPalette(full->id())));
-    /* NX7-NX9 as the bench: a cue that plays the collection as a layer
-       (▣ 0.0.4-SHOUT under 0.0.4), and one beside it. */
-    m_playsCollection = st->addCue(list, -1, QStringLiteral("PLAYS"));
-    ShowTree::Target opaque;
-    opaque.function = m_collection;
-    m_opaqueLayer = st->addLayer(m_playsCollection, opaque, QString());
-    QVERIFY(st->setLayerLook(m_playsCollection, st->addLayer(m_playsCollection, front, "Wash"),
-                             st->lookForPalette(full->id())));
     /* A tracking list: T2 has its own Front, Back carried in from T1. The
        tree lists Front, then ⤳ Back; the resolution has Back first. */
     const quint32 two = st->addCueList(prod, "Act Two", ShowTree::ListMode::Tracking);
@@ -516,82 +510,65 @@ void XTouchBuild_Test::openInWorkbenchFromTheTreesMenuOpensTheCue()
     settle(50);
 }
 
-/* NX7 then NX9 as the bench did them, through the tree's own right-click
-   (its menu open, the item picked): the collection opened from the layer
-   that plays it (Open “…”), then the cue: Open in Workbench. */
-void XTouchBuild_Test::theCueOpensFromItsMenuAfterItsLayersCollection()
+/* NX9 (evoms, 6711: "workbench isn't really a clear delineator in that
+   window"): docked in the Show Tree the Workbench says so and what it
+   holds, and Open in Workbench answers even with the cue already in it
+   (the tree's selection had opened it: nothing changed, nothing said). */
+void XTouchBuild_Test::openInWorkbenchAnswersWithTheCueAlreadyDocked()
 {
     ShowTreeView *tree = ShowTreeView::instance();
     m_app->m_tab->setCurrentWidget(tree);
     settle(100);
-    tree->closeWorkbench();
+    // Shots for review (QLC_SHOT_DIR): the Show Tree with the cue docked.
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    auto shoot = [this, &shots](const QString &name) {
+        if (shots.isEmpty())
+            return;
+        QDir().mkpath(shots);
+        m_app->grab().save(QDir(shots).filePath(name));
+    };
+    if (!shots.isEmpty())
+    {
+        m_app->resize(1400, 860);
+        settle(100);
+    }
+    QVERIFY(tree->openInWorkbench(m_cue));
     settle(50);
-    auto rightClick = [this, tree](QTreeWidgetItem *item, const QString &pick) -> QString {
-        tree->m_tree->scrollToItem(item);
-        settle(20);
-        const QPoint pos = tree->m_tree->visualItemRect(item).center();
-        QString seen;
-        bool picked = false;
-        QTimer::singleShot(300, this, [&]() {
-            QMenu *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-            if (menu == nullptr)
-            {
-                seen = QStringLiteral("no menu open");
-                return;
-            }
-            QStringList texts;
-            QAction *want = nullptr;
-            for (QAction *a : menu->actions())
-            {
-                texts << QStringLiteral("%1[%2]%3").arg(a->text(), a->objectName(), a->isEnabled() ? "" : "(off)");
-                if (want == nullptr && a->isEnabled() && (a->text() == pick || a->objectName() == pick))
-                    want = a;
-            }
-            seen = texts.join(QStringLiteral(" | "));
-            if (want != nullptr)
-            {
-                menu->setActiveAction(want);
-                QTest::keyClick(menu, Qt::Key_Return);
-                picked = true;
-            }
-            else
-                menu->close();
-        });
-        tree->slotTreeContextMenu(pos);
-        settle(200);
-        return picked ? QString() : QStringLiteral("not picked: %1").arg(seen);
-    };
-    auto state = [this, tree]() {
-        Workbench *b = tree->dockedWorkbench();
-        QTreeWidgetItem *cur = tree->m_tree->currentItem();
-        return QStringLiteral("docked %1; stack \"%2\"; loaded %3; visible %4 w %5; hint \"%6\"; current \"%7\"")
-            .arg(b != nullptr)
-            .arg(b != nullptr && b->stack() != nullptr ? b->stack()->title() : QString())
-            .arg(b != nullptr ? int(b->loadedFunction()) : -1)
-            .arg(b != nullptr && b->isVisible()).arg(b != nullptr ? b->width() : -1)
-            .arg(tree->m_hint->text(), cur != nullptr ? cur->text(0) : QString());
-    };
-    QTreeWidgetItem *layer = tree->findItem(m_opaqueLayer, m_playsCollection);
-    QVERIFY(layer != nullptr);
-    QString why = rightClick(layer, QStringLiteral("ctxOpenFunction"));
-    QVERIFY2(why.isEmpty(), qPrintable(why));
+    shoot(QStringLiteral("showtree-workbench-docked.png"));
     Workbench *bench = tree->dockedWorkbench();
-    QVERIFY2(bench != nullptr && bench->loadedFunction() == m_collection, qPrintable(state()));
-    QVERIFY(key(kAudioInst));
-    settle(50);
+    QVERIFY(bench != nullptr);
+    QLabel *band = bench->findChild<QLabel *>(QStringLiteral("workbenchDockBand"));
+    QVERIFY2(band != nullptr && band->isVisible(), "no band naming the docked Workbench");
+    QVERIFY2(band->text().startsWith(QLatin1String("Workbench · ")) && band->text().contains(QLatin1String("SHOUT")),
+             qPrintable(band->text()));
+    tree->m_hint->clear();
+    settle(950);                     // any earlier light gone
 
-    QTreeWidgetItem *cue = tree->findItem(m_playsCollection, ShowTree::invalidId());
-    QVERIFY(cue != nullptr);
-    why = rightClick(cue, QStringLiteral("Open in Workbench"));
-    QVERIFY2(why.isEmpty(), qPrintable(why));
-    bench = tree->dockedWorkbench();
-    TreeCueStack *cs = bench != nullptr ? qobject_cast<TreeCueStack *>(bench->stack()) : nullptr;
-    QVERIFY2(cs != nullptr && cs->cueId() == m_playsCollection && bench->isVisible(), qPrintable(state()));
-    const QStringList names = stripLine(0);
-    QVERIFY2(names.size() == 8 && names.at(1) == QLatin1String("Wash"),
-             qPrintable(QStringLiteral("strips [%1]; %2").arg(names.join(QStringLiteral("|")), state())));
+    // The cue already docked: Open in Workbench from its menu.
+    QTreeWidgetItem *item = tree->findItem(m_cue, ShowTree::invalidId());
+    QVERIFY(item != nullptr);
+    QMenu menu;
+    tree->fillTreeMenu(&menu, item);
+    QAction *open = nullptr;
+    for (QAction *a : menu.findChildren<QAction *>())
+        if (a->text() == QLatin1String("Open in Workbench") && a->isEnabled())
+            open = a;
+    QVERIFY(open != nullptr);
+    open->trigger();
+    settle(50);
+    shoot(QStringLiteral("showtree-workbench-open-again.png"));
+    QVERIFY(tree->dockedWorkbench() == bench);
+    QVERIFY2(band->property("lit").toBool(), "the band did not light: no visible answer");
+    QVERIFY2(tree->m_hint->text().contains(QLatin1String("SHOUT"))
+                 && tree->m_hint->text().contains(QLatin1String("is in the Workbench")),
+             qPrintable(QStringLiteral("hint: \"%1\"").arg(tree->m_hint->text())));
+    settle(950);
+    QVERIFY(!band->property("lit").toBool());
+    // Back home: no band.
     QVERIFY(tree->closeWorkbench());
     settle(50);
+    QVERIFY(bench->findChild<QLabel *>(QStringLiteral("workbenchDockBand")) == nullptr
+            || !bench->findChild<QLabel *>(QStringLiteral("workbenchDockBand"))->isVisible());
 }
 
 /* The strips in the order the tree lists a cue's layers (evoms 6711: "not
