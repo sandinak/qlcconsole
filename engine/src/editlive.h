@@ -161,6 +161,15 @@ public:
         uchar to = 0;
         qreal scale = 1.0;
     };
+    /** The channel a RideLevel's level is on, for a fixture with no dimmer:
+     *  its virtual dimmer (the colour emitters scaled together,
+     *  QLCPalette::virtualDimmerChannels()), stored as a Dimmer look. */
+    static constexpr quint32 VirtualDimmer = 0xFFFFFFFE;
+    /** The channel a level is on for @p f: its dimmer (the master, else
+     *  the first head's), else VirtualDimmer when it has colour emitters,
+     *  else QLCChannel::invalid(). */
+    static quint32 levelChannel(const Fixture *f);
+
     /** Store layer rides into cue @p cueId: each fixture's dimmer into the
      *  look that sets it there -- the ridden layer when it sets it, the
      *  earlier cue it tracks from when the value tracks -- through the

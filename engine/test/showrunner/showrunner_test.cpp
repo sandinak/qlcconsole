@@ -42,6 +42,7 @@
 #include "show.h"
 #include "track.h"
 #include "scene.h"
+#include "video.h"
 #include "doc.h"
 #include "showrunner_test.h"
 
@@ -315,6 +316,129 @@ void ShowRunner_Test::aSoloTrackPlaysAndTheOthersOnlyIfSoloSafe()
     QCOMPARE(rig.at(0), 200);
     QCOMPARE(rig.at(1), 150);
     QCOMPARE(rig.at(2), 100);
+}
+
+void ShowRunner_Test::videoTrackMuteCutsSoundAndDisableStopsIt()
+{
+    Rig rig(this);
+    Video *video = new Video(rig.doc);
+    rig.doc->addFunction(video);
+    Track *vt = new Track(Function::invalidId(), rig.show);
+    rig.show->addTrack(vt);
+    ShowFunction *sf = new ShowFunction(rig.show->getLatestShowFunctionId());
+    sf->setFunctionID(video->id());
+    sf->setStartTime(0);
+    sf->setDuration(5000);
+    vt->addShowFunction(sf);
+    Track *light = rig.track(rig.scene(rig.dims[0], 200), 0, 5000);
+
+    rig.start();
+    rig.playTo(200);
+    QVERIFY(video->isRunning());
+    QVERIFY(!video->isSoundMuted());
+    QCOMPARE(rig.at(0), 200);
+
+    // Muted mid-run: the video keeps going with the show, its sound cut;
+    // the lighting track stops as it always has.
+    vt->setMute(true);
+    light->setMute(true);
+    rig.tick(3);
+    QVERIFY(video->isRunning());
+    QVERIFY(video->isSoundMuted());
+    QCOMPARE(rig.at(0), 0);
+    const quint32 before = video->elapsed();
+    rig.playTo(400);
+    QVERIFY(video->elapsed() >= before + 400);
+
+    // Unmuted: heard again, never restarted (its elapsed carries on).
+    const quint32 kept = video->elapsed();
+    vt->setMute(false);
+    rig.tick(2);
+    QVERIFY(video->isRunning());
+    QVERIFY(!video->isSoundMuted());
+    QVERIFY(video->elapsed() >= kept);
+
+    // Another track soloed: the video's sound is cut, the picture runs.
+    light->setMute(false);
+    light->setSolo(true);
+    rig.tick(2);
+    QVERIFY(video->isRunning());
+    QVERIFY(video->isSoundMuted());
+    QCOMPARE(rig.at(0), 200);
+    light->setSolo(false);
+    rig.tick(2);
+    QVERIFY(!video->isSoundMuted());
+
+    // Disabled: it stops. Enabled again: it starts where the show is.
+    vt->setDisabled(true);
+    rig.tick(3);
+    QVERIFY(!video->isRunning());
+    const quint32 at = video->elapsed();
+    Q_UNUSED(at)
+    rig.playTo(200);
+    vt->setDisabled(false);
+    rig.tick(3);
+    QVERIFY(video->isRunning());
+    QVERIFY(video->elapsed() >= 500);            // not from the top
+
+    // Muted before the show starts: plays from the start with no sound;
+    // stopping the show lets go of the mute (a standalone run is heard).
+    rig.show->stop(FunctionParent::master());
+    rig.tick(3);
+    QVERIFY(!video->isRunning());
+    QVERIFY(!video->isSoundMuted());
+    vt->setMute(true);
+    rig.start();
+    rig.playTo(100);
+    QVERIFY(video->isRunning());
+    QVERIFY(video->isSoundMuted());
+    rig.show->stop(FunctionParent::master());
+    rig.tick(3);
+    QVERIFY(!video->isSoundMuted());
+
+    // Disabled before the show starts: never started.
+    vt->setMute(false);
+    vt->setDisabled(true);
+    rig.start();
+    rig.playTo(200);
+    QVERIFY(!video->isRunning());
+}
+
+void ShowRunner_Test::aDisabledTrackPlaysNothingAndIsSaved()
+{
+    Rig rig(this);
+    Track *off = rig.track(rig.scene(rig.dims[0], 200), 0, 2000);
+    Track *on = rig.track(rig.scene(rig.dims[1], 150), 0, 2000);
+    QVERIFY(!off->isDisabled());
+    off->setDisabled(true);
+    off->setSoloSafe(true);                      // solo-safe doesn't bring it back
+    rig.start();
+    rig.playTo(200);
+    QCOMPARE(rig.at(0), 0);
+    QCOMPARE(rig.at(1), 150);
+    Q_UNUSED(on)
+
+    QBuffer buffer;
+    buffer.open(QIODevice::WriteOnly | QIODevice::Text);
+    QXmlStreamWriter xmlWriter(&buffer);
+    QVERIFY(off->saveXML(&xmlWriter));
+    xmlWriter.setDevice(NULL);
+    buffer.close();
+    QVERIFY(buffer.data().contains("Disabled=\"1\""));
+
+    buffer.open(QIODevice::ReadOnly | QIODevice::Text);
+    QXmlStreamReader xmlReader(&buffer);
+    xmlReader.readNextStartElement();
+    Track loaded(Function::invalidId(), rig.show);
+    QVERIFY(loaded.loadXML(xmlReader));
+    QVERIFY(loaded.isDisabled());
+
+    // Not saved when off (shows from before it read the same).
+    QBuffer plain;
+    plain.open(QIODevice::WriteOnly | QIODevice::Text);
+    QXmlStreamWriter w2(&plain);
+    QVERIFY(on->saveXML(&w2));
+    QVERIFY(!plain.data().contains("Disabled"));
 }
 
 void ShowRunner_Test::holdLastKeepsTheLookThroughAGap()

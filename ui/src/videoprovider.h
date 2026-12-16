@@ -54,6 +54,17 @@ public:
     /** The audience window (tests) */
     QVideoWidget *outputWidget() const { return m_videoWidget; }
 
+    /** Its player is playing (tests) */
+    bool isPlaying() const;
+
+    /** Stopped but still loaded (paused), so a start shows its first frame
+     *  at once rather than after reopening the media (tests) */
+    bool isWarm() const;
+
+    /** Its sound is cut: a muted or solo-silenced video track plays on with
+     *  no sound (Video::isSoundMuted()) */
+    bool soundMuted() const;
+
 signals:
     /** It started or stopped playing, or its picture moved (screen or
      *  viewer only) */
@@ -68,6 +79,7 @@ protected slots:
     void slotSetPause(bool enable);
     void slotStopVideo();
     void slotBrightnessVolumeAdjust(qreal value);
+    void slotSoundMuted(bool muted);
 
 public:
     /** The picture to where its track's mode says now (a mode changed while

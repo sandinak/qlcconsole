@@ -43,6 +43,16 @@ private slots:
     /** With a track soloed only it plays; another track is silent unless it
      *  is solo-safe, and un-soloing brings the others back mid-run. */
     void aSoloTrackPlaysAndTheOthersOnlyIfSoloSafe();
+    /** Mute on a video track cuts its sound only: the picture keeps playing
+     *  in step with the show, where the track's mode sends it (so a video
+     *  used for cue timing or training still runs). Solo elsewhere does the
+     *  same. Disable stops it entirely; re-enabled it comes back where the
+     *  show is. A muted lighting track still stops (bench 12-15 M8: muting
+     *  froze the video until the playhead stopped). */
+    void videoTrackMuteCutsSoundAndDisableStopsIt();
+    /** A disabled track of any kind plays nothing, solo-safe or not, and
+     *  the flag is saved with the show. */
+    void aDisabledTrackPlaysNothingAndIsSaved();
     /** Hold last look: a gap after a hold-last track's item keeps its look
      *  up; a track without the flag goes dark in the same gap. */
     void holdLastKeepsTheLookThroughAGap();

@@ -7617,7 +7617,8 @@ quint32 ShowTreeController::editedCue() const
 /* One collection's levels into @a levels: HTP on intensity, else the last
    wins; @a over: every channel it sets replaces what is there (an override
    hit). */
-static void addCollectionLevels(Doc *doc, const Collection *coll, QHash<quint32, QByteArray> &levels, bool over)
+static void addCollectionLevels(Doc *doc, const Collection *coll, QHash<quint32, QByteArray> &levels, bool over,
+                                QHash<quint32, ShowTreeController::VirtualDimmer> *virtualDimmers = nullptr)
 {
     // One scene's levels, as Scene::write() lays them at its start: its own
     // values, then its looks in order (effect looks and the colours that
@@ -7671,6 +7672,23 @@ static void addCollectionLevels(Doc *doc, const Collection *coll, QHash<quint32,
             if (fx == nullptr)
                 continue;
             SceneValue scv(k.first, k.second, mine.value(k));
+            if (virtualDimmers != nullptr && !fx->hasDimmer())
+            {
+                const QLCChannel *qch = fx->channel(scv.channel);
+                if (qch != nullptr && qch->group() == QLCChannel::Intensity && qch->colour() != QLCChannel::NoColour)
+                {
+                    // The colour before the look's Dimmer dims it, and that level.
+                    ShowTreeController::VirtualDimmer &vd = (*virtualDimmers)[k.first];
+                    const int level = lookDim < 0 ? 255 : lookDim;
+                    if (vd.full.isEmpty() || level >= vd.level)
+                    {
+                        if (level > vd.level || vd.full.isEmpty())
+                            vd.full.clear();
+                        vd.level = level;
+                        vd.full.insert(scv.channel, qMax(vd.full.value(scv.channel), scv.value));
+                    }
+                }
+            }
             scv.value = QLCPalette::dimScaleWithoutDimmer(fx, scv.channel, scv.value, lookDim);
             const QLCChannel *ch = fx->channel(scv.channel);
             put(scv, !over && ch != nullptr && ch->group() == QLCChannel::Intensity);
@@ -7690,6 +7708,20 @@ QHash<quint32, QByteArray> ShowTreeController::cueLevels(quint32 cueId) const
     if (coll != nullptr)
         addCollectionLevels(m_doc, coll, levels, false);
     return levels;
+}
+
+QHash<quint32, ShowTreeController::VirtualDimmer> ShowTreeController::cueVirtualDimmers(quint32 cueId) const
+{
+    const quint32 blocking = cueBlocking(cueId);
+    BlockingScope scope(blocking == invalidId() ? 0 : blocking);
+    QHash<quint32, QByteArray> levels;
+    QHash<quint32, VirtualDimmer> out;
+    const Cue *c = cue(cueId);
+    const Collection *coll = c == nullptr ? nullptr
+                           : qobject_cast<const Collection *>(m_doc->function(c->collection));
+    if (coll != nullptr)
+        addCollectionLevels(m_doc, coll, levels, false, &out);
+    return out;
 }
 
 QHash<quint32, QByteArray> ShowTreeController::blindLevels(quint32 cueId) const

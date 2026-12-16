@@ -816,7 +816,13 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
             if (value > 0)
                 m_touched.insert(keyOf(universe, fader));
             else if (m_touched.remove(keyOf(universe, fader)))
+            {
+                /* Sent again even where the hand left it: a Mackie Control
+                   board drives its motor back to the last level it was SENT
+                   once the hand is off (bench 12-15 NX2). */
+                m_sent.remove(keyOf(universe, fader));
                 refresh(universe);
+            }
             return;
         }
         const int f = int(s.faders.indexOf(channel));
@@ -853,7 +859,13 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
             if (value > 0)
                 m_touched.insert(keyOf(universe, fader));
             else if (m_touched.remove(keyOf(universe, fader)))
+            {
+                /* Sent again even where the hand left it: a Mackie Control
+                   board drives its motor back to the last level it was SENT
+                   once the hand is off (bench 12-15 NX2). */
+                m_sent.remove(keyOf(universe, fader));
                 refresh(universe);
+            }
             return;
         }
         const int f = int(s.faders.indexOf(channel));
@@ -997,6 +1009,8 @@ bool BoardTransport::pressModeKey(quint32 universe, const SurfaceLayout &l, quin
                          : want == Build ? tr("Build") : tr("Cues");
     if (mode(universe) == want)
     {
+        // Pressed again: what the footer says goes in the Board Log too (bench NX7).
+        note(universe, tr("%1 again: %2").arg(key, chipText(universe)));
         emit said(chipText(universe));
         refresh(universe);
         return true;
@@ -1748,7 +1762,10 @@ QByteArray BoardTransport::mcuChallengeResponse(const QByteArray &challenge)
     const int l2 = uchar(challenge.at(2)), l3 = uchar(challenge.at(3));
     QByteArray r;
     r.append(char(0x7F & (l0 + (l1 ^ 0x0A) - l3)));
-    r.append(char(0x7F & ((l3 < 31 ? (l2 >> l3) : 0) ^ (l0 + l3))));
+    /* The second byte is (l3 >> 4) ^ (l1 + l4) in the Logic Control
+       manual's 1-based names: the third challenge byte shifted by four,
+       not by the fourth byte (bench XT-27: the X-Touch never confirmed). */
+    r.append(char(0x7F & ((l2 >> 4) ^ (l0 + l3))));
     r.append(char(0x7F & ((l3 - (l2 << 2)) ^ (l0 | l1))));
     r.append(char(0x7F & (l1 - l2 + (0xF0 ^ (l3 << 4)))));
     return r;

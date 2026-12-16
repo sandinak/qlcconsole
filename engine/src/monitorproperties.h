@@ -1402,6 +1402,10 @@ signals:
      *  facing, truss, offset) so live Aim looks can re-resolve immediately
      *  instead of only after the scene is restarted. */
     void rigPropsChanged(quint32 fid);
+    /** A fixture's plot position was set to somewhere else (dragged, typed
+     *  in Fixture Properties, carried by its deck, put back by an undo):
+     *  a target that stands on that light is redrawn on it. */
+    void fixturePositionChanged(quint32 fid);
 
     /** Emitted when a stage target is added, removed, moved or edited, so
      *  whatever aims at targets (the look panel's "can't reach" check) can

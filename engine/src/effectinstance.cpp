@@ -187,6 +187,10 @@ void EffectInstance::reloadParamsFromPalette()
     if (m_paramValues.value(EffectRuns::runsKey(), -1.0) != runsWas
         || (m_oneShotDone && !cyc.isEmpty() && m_paramValues.value(cyc, 0.0) != cycleWas))
         restartRun();
+    /* An effect idling for input (canIdle()) plays the change now: Floor
+       Lights to Off left a follow spot's last frame on the floor until the
+       pad was touched. */
+    wake();
 }
 
 void EffectInstance::startFadeOut(uint ms)
@@ -307,6 +311,20 @@ void EffectInstance::setOverride(const QString &name, double value)
     m_overrides.insert(name, value);
     if (name != spreadOverrideKey() && name != hueOverrideKey())
         m_paramValues[name] = value;
+    wake();
+}
+
+bool EffectInstance::canIdle() const
+{
+    if (m_script.dataChannelKeys().isEmpty())
+        return false;
+    return !m_script.wantsFloorFollow() || FloorFollow::fromParams(m_paramValues).mode == FloorFollow::Off;
+}
+
+void EffectInstance::wake()
+{
+    QMutexLocker locker(&m_mutex);
+    m_lastFrameEmpty = false;
 }
 
 void EffectInstance::clearOverride(const QString &name)

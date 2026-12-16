@@ -63,6 +63,13 @@ class Doc;
  * when its layer leaves the cue. A held fader is not followed after that
  * until it is picked up again.
  *
+ * A fixture with no dimmer but colour emitters (an RGB bar) is ridden by
+ * its virtual dimmer (docs/design/VIRTUAL_DIMMER.md): its level is the
+ * one its look's Dimmer gives it, and the ride scales what is on its
+ * emitters (a colour effect keeps moving under it) -- or, from a level of
+ * 0, lights the cue's colour at the ride's level. Store writes a Dimmer
+ * look on it, never a Colour one.
+ *
  * Store writes the rides into the looks that set them, as one undo step,
  * through Edit Live's store path (EditLive::storeRide()). GUI thread.
  */
@@ -103,8 +110,8 @@ public:
     /** Drop every ride at once (no fade); @p reason for dropped(). */
     void drop(const QString &reason = QString());
 
-    /** The fixtures a layer of the cue on stage lights that have a dimmer
-     *  (what a ride of it moves). */
+    /** The fixtures a layer of the cue on stage lights that have a dimmer,
+     *  real or virtual (what a ride of it moves). */
     QList<quint32> layerFixtures(quint32 layerId) const;
 
 public slots:
@@ -127,7 +134,14 @@ private:
     {
         QList<quint32> fixtures;
         QHash<quint32, uchar> base;     //!< each fixture's dimmer on stage when picked up (or stored)
-        QHash<quint32, quint32> channel;//!< each fixture's dimmer channel
+        QHash<quint32, quint32> channel;//!< each fixture's dimmer channel (EditLive::VirtualDimmer: none)
+        /** A fixture with no dimmer (its virtual dimmer): its colour
+         *  emitters at full in the cue, to light them from black. */
+        QHash<quint32, QHash<quint32, uchar>> full;
+        /** A virtual dimmer's level under the ride when picked up: what its
+         *  scale is worked out from (kept through a Store, as the stage
+         *  plays the old look until the cue changes). */
+        QHash<quint32, uchar> under;
         qreal scale = 1.0;              //!< the list master when picked up
         int value = -1;                 //!< the ride's value (-1: picked up, not moved)
         QString name;
@@ -141,6 +155,9 @@ private:
     QString layerName(quint32 layerId) const;
     bool seed(quint32 layerId, Ride *out) const;
     void treeChanged();
+    /** In Design: each virtual dimmer's level under its ride read again
+     *  from the previewed cue (it plays an edit at once). Whether one moved. */
+    bool reseatVirtual();
 
 private:
     Doc *m_doc;

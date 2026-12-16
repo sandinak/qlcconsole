@@ -35,6 +35,16 @@ Right-click a track's header:
   those fixtures, takes them over.
 - **Solo-safe (mute-exempt)** — soloing another track doesn't mute this
   one (house light, a haze track).
+- **Disable (plays nothing)** — the track plays nothing at all, whatever
+  Mute, Solo or Solo-safe say, until you untick it; its name is struck
+  through. Enabled again while the show plays, its items come in where
+  the show is.
+
+**Mute on a video track cuts its sound only.** The picture keeps playing
+in step with the playhead, where the track's mode sends it (the Viewer,
+or the audience screen in Operate), so a video kept for cue timing or
+training stays useful muted. Soloing another track does the same to it.
+To stop a video, **Disable** its track.
 - **Priority / Role** — **Normal** (a dimmer takes the highest level of
   what plays; any other channel, the last item to write it),
   **Override** (this track wins every channel its scenes play, dimmers

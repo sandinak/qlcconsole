@@ -41,6 +41,7 @@ private slots:
     /* The follow spot (followspot.js through EffectInstance). */
     void theScriptDeclaresTheFloor();
     void theStepBarFollowsTheSubjectCellByCell();
+    void theModeChangedWhileItPlays();
     void offLeavesTheFloorToTheScene();
     void aFloorLightEasesOverFloorFade();
     void anUplightDimsByItsDimmer();
@@ -49,6 +50,10 @@ private slots:
     void aTargetOnALightStandsOnItsTop();
     void focusingToALightKeepsAnObservation();
     void observationsAreKeptWithTheShow();
+    void aFitFindsTheOffsetsThePointsAgreeOn();
+    void pointsThatDisagreeSayTheLightMoved();
+    void theFocusReportListsTheMeasuredPoints();
+    void takingTheFitIsAskedForAndGuarded();
 
 private:
     Doc *m_doc = nullptr;

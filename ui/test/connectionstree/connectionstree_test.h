@@ -185,6 +185,9 @@ private slots:
     void theMapHoverNamesFixtureModeAndChannel();
     void aUniversesMenuHasNoEditConnection();
     void byUniverseOutputSaysWhereEachProtocolGoes();
+    void targetSaysOnlyWhereItGoes();
+    void doubleClickEditsWhatTheCellShows();
+    void columnsSavedBeforeTargetKeepTheirInputSide();
     void aTargetsNameDoesNotOutliveIt();
     void theUniverseGridSaysTheAddressUnderThePointer();
     void aWledNotSetUpSaysWhyOnItsUniverse();

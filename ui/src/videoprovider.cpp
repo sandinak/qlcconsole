@@ -178,6 +178,9 @@ VideoWidget::VideoWidget(Video *video, QObject *parent)
             this, SLOT(slotStopVideo()));
     connect(m_video, SIGNAL(requestBrightnessVolumeAdjust(qreal)),
             this, SLOT(slotBrightnessVolumeAdjust(qreal)));
+    // Set on the timer thread: queued to this one.
+    connect(m_video, &Video::soundMutedChanged, this, &VideoWidget::slotSoundMuted,
+            Qt::QueuedConnection);
 
     QString sourceURL = m_video->sourceUrl();
     if (sourceURL.contains("://"))
@@ -385,6 +388,9 @@ void VideoWidget::slotPlaybackVideo()
     else
         m_videoPlayer->setPosition(0);
 
+    // A muted (or solo-silenced) video track: the picture plays, no sound.
+    if (m_audioOutput != NULL)
+        m_audioOutput->setMuted(m_video->isSoundMuted());
     m_videoPlayer->play();
     emit outputChanged(m_video->id());
 }
@@ -462,8 +468,11 @@ void VideoWidget::slotSetPause(bool enable)
 
 void VideoWidget::slotStopVideo()
 {
+    /* Paused, not stopped: stop() lets the media go, and the next start
+       then waits ~100 ms more for its first frame (bench 12-15 XT20,
+       measured on AVFoundation). The next start seeks to the show's time. */
     if (m_videoPlayer != NULL)
-        m_videoPlayer->stop();
+        m_videoPlayer->pause();
 
     if (m_videoWidget != NULL)
     {
@@ -481,6 +490,31 @@ void VideoWidget::slotBrightnessVolumeAdjust(qreal value)
     qreal linearVolume = QAudio::convertVolume(value, QAudio::LogarithmicVolumeScale, QAudio::LinearVolumeScale);
     if (m_audioOutput)
         m_audioOutput->setVolume(linearVolume);
+}
+
+void VideoWidget::slotSoundMuted(bool muted)
+{
+    Q_UNUSED(muted)
+    // The flag as it is now (a queued change may already be stale).
+    if (m_audioOutput != NULL)
+        m_audioOutput->setMuted(m_video->isSoundMuted());
+}
+
+bool VideoWidget::isPlaying() const
+{
+    return m_videoPlayer != NULL && m_videoPlayer->playbackState() == QMediaPlayer::PlayingState;
+}
+
+bool VideoWidget::isWarm() const
+{
+    return m_videoPlayer != NULL && m_videoPlayer->playbackState() == QMediaPlayer::PausedState
+           && m_videoPlayer->mediaStatus() != QMediaPlayer::NoMedia
+           && m_videoPlayer->mediaStatus() != QMediaPlayer::InvalidMedia;
+}
+
+bool VideoWidget::soundMuted() const
+{
+    return m_audioOutput != NULL && m_audioOutput->isMuted();
 }
 
 int VideoWidget::getScreenCount()
