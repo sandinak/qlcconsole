@@ -41,6 +41,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **The timeline's choices are menu buttons, as the Rig Overview's footer** (his ask, 2026-12-07): the show list, Count-in, Snap and Time division were combos; each is now a button reading what is set (**Snap: Beat ▾**, **Count-in: 1 bar ▾**, the show's name) with the choices ticked in its menu, so the bar holds more at 1024 wide. One style app-wide: the rig footer and the timeline share it (MenuButton). The timecode offset's menu ticks the offset that is set.
 
 ### Fixed
+- **The Rig Overview draws the upstage line** (0.6.0 known issue "The 3D view does not draw the Upstage line"): with the Stage layer's Upstage line shown, the Rig Overview's floor has it, from above and Angled, as the plot does (pale green, dash-dot-dot, labelled **Upstage line** on its stage side). `Monitor_Test::theRigOverviewDrawsTheUpstageLine`.
 - **The course and help pictures' numbered callouts no longer cover the words they point at** (review 2026-12-12, 15 pictures): each number now sits beside, inside the empty end of, or just outside the box it belongs to, never over a label, a button's words, a tab, a list row or another box; the outline round a label or button hugs its words, boxes side by side read as separate, and a picture that would still cover words fails the course test.
 - **The rig view's plan and stand views draw as fast as in 0.5.2 again** (make perf, 2026-12-13): the rulers read Settings ▸ Units once per frame instead of once per tick label, which had made a plan frame about half as expensive again (2.3 → 3.5 ms of CPU on 240 fixtures; 2.4 ms with the fix). Nothing on screen changes.
 - **The power readout no longer reads the app's settings twice a second** (stability pass, 2026-12-13): in Design mode the status bar's power estimate read its default voltage and power factor from the settings on every 500 ms tick, and re-estimated on every tick while cues ran. On macOS each read of a setting that was never saved leaves a small error object behind until the event loop clears it, and a 3.5 h offscreen playback of the Feb 3 show grew ~60 MB/h from them. The two defaults are now read at most every 30 s. `ProgrammingManager_Test::anIdleShowIsNotReEstimated`.
@@ -141,7 +142,6 @@ own tempo, cue lists and video.
 
 ### Known issues
 
-- The 3D view does not draw the Upstage line.
 - On Windows, Pad Run, the pad's focus, walk and follow spot, MSC in and
   MIDI timecode in are off for now; the emergency stop works on every pad.
 
