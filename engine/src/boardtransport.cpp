@@ -816,7 +816,13 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
             if (value > 0)
                 m_touched.insert(keyOf(universe, fader));
             else if (m_touched.remove(keyOf(universe, fader)))
+            {
+                /* Sent again even where the hand left it: a Mackie Control
+                   board drives its motor back to the last level it was SENT
+                   once the hand is off (bench 12-15 NX2). */
+                m_sent.remove(keyOf(universe, fader));
                 refresh(universe);
+            }
             return;
         }
         const int f = int(s.faders.indexOf(channel));
@@ -853,7 +859,13 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
             if (value > 0)
                 m_touched.insert(keyOf(universe, fader));
             else if (m_touched.remove(keyOf(universe, fader)))
+            {
+                /* Sent again even where the hand left it: a Mackie Control
+                   board drives its motor back to the last level it was SENT
+                   once the hand is off (bench 12-15 NX2). */
+                m_sent.remove(keyOf(universe, fader));
                 refresh(universe);
+            }
             return;
         }
         const int f = int(s.faders.indexOf(channel));
