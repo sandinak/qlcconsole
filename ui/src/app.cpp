@@ -2988,15 +2988,17 @@ bool App::landOnRunTab()
         || CueRunner::runTabChaser(m_doc) == nullptr)
         return false;
     // A show run from the Virtual Console stays there (a VC show, Classic's
-    // way): in front here, or in its own window.
-    const QString vc = tr("Virtual Console");
+    // way), and so does one run from the Timeline (a timeline show: its
+    // transport and Operate rules are there; bench 12-15 M8): in front here,
+    // or in its own window.
+    const QStringList stay = { tr("Virtual Console"), tr("Shows") };
     const int at = m_tab->currentIndex();
-    if (at >= 0 && m_tab->tabBar()->tabData(at).toString() == vc)
+    if (at >= 0 && stay.contains(m_tab->tabBar()->tabData(at).toString()))
         return false;
     foreach (DetachedContext *dw, findChildren<DetachedContext *>())
     {
         QWidget *w = dw->centralWidget();
-        if (w != NULL && w->property("tabLabel").toString() == vc && dw->isVisible())
+        if (w != NULL && stay.contains(w->property("tabLabel").toString()) && dw->isVisible())
             return false;
     }
     showContext(run);

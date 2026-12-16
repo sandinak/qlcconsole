@@ -42,9 +42,10 @@ What it measured, for the room:
 
 ## Before leaving
 
-- [ ] **Macs**: ender goes; the show Mac (most likely kronk) goes too. Both
-      have the PMS RC installed in /Applications (`make rc HOSTS="kronk
-      local"`), opened once, Local Network allowed.
+- [ ] **Macs**: ender goes; the show Mac, **evoms** (it replaced kronk,
+      owner 2026-12-15), goes too. Both have the PMS RC installed in
+      /Applications (`make rc HOSTS="evoms local"`), opened once, Local
+      Network allowed.
 - [ ] **The show**: DanceHysteria-0.6.qlcc **and** DanceHysteria-0.6.venues.xml
       side by side on both Macs. The PMS venue lives in the .venues.xml:
       a show copied without it has no PMS venue.

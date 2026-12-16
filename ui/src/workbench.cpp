@@ -29,6 +29,7 @@
 #include <QKeyEvent>
 #include <QSplitter>
 #include <QLabel>
+#include <functional>
 #include <QTimer>
 #include <QMenu>
 #include <QMessageBox>
@@ -127,6 +128,28 @@ static QList<quint32> membersOf(Function *f)
         return c->functions();
     return QList<quint32>();
 }
+
+namespace
+{
+/* A link label underlined while the pointer is on it (the record pointer). */
+class HoverUnderline final : public QObject
+{
+public:
+    HoverUnderline(QLabel *label, std::function<QString(bool)> text)
+        : QObject(label), m_label(label), m_text(std::move(text)) {}
+
+    bool eventFilter(QObject *obj, QEvent *event) override
+    {
+        if (obj == m_label && (event->type() == QEvent::Enter || event->type() == QEvent::Leave))
+            m_label->setText(m_text(event->type() == QEvent::Enter));
+        return false;
+    }
+
+private:
+    QLabel *m_label;
+    std::function<QString(bool)> m_text;
+};
+} // namespace
 
 Workbench::Workbench(Doc *doc, QWidget *parent)
     : QWidget(parent)
@@ -556,9 +579,12 @@ void Workbench::buildHeader(QWidget *column)
     m_recordPointer->setToolTip(tr("Open the Show Tree with Record ready: what is on stage becomes a new cue"));
     m_recordPointer->hide();
     connect(m_recordPointer, &QLabel::linkActivated, this, [this]() { emit recordPointerClicked(); });
-    connect(m_recordPointer, &QLabel::linkHovered, this, [this, pointerText](const QString &link) {
-        m_recordPointer->setText(pointerText(!link.isEmpty()));
-    });
+    /* Underlined while the pointer is on the label (all of it is the link),
+       by the label's own Enter and Leave. Not by linkHovered: the setText()
+       that underlines forgets which link the pointer was on, so the label
+       never said it had left, and on a Mac the underline stayed for good
+       (bench M11, 2026-12-15). */
+    m_recordPointer->installEventFilter(new HoverUnderline(m_recordPointer, pointerText));
     m_headerLayout->addWidget(m_recordPointer);
 
     col->addWidget(head);

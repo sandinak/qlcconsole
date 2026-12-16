@@ -4311,6 +4311,9 @@ void SurfaceSim_Test::theXTouchIsAskedAndAnsweredInMackieControl()
     QCOMPARE(replies.size(), 1);
     const QByteArray response = BoardTransport::mcuChallengeResponse(challenge);
     QCOMPARE(response.size(), 4);
+    /* The Logic Control manual's formula, worked by hand for the bench
+       X-Touch's own challenge ("C8BA", 43 38 42 41): 34 00 42 56. */
+    QCOMPARE(BoardTransport::mcuChallengeResponse(QByteArray::fromHex("43384241")), QByteArray::fromHex("34004256"));
     for (const char c : response)
         QVERIFY(uchar(c) < 0x80);       // data bytes
     QCOMPARE(replies.first(), QByteArray::fromHex("F00000661402") + serial + response + QByteArray(1, char(0xF7)));

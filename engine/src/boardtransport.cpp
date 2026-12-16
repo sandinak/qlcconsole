@@ -1762,7 +1762,10 @@ QByteArray BoardTransport::mcuChallengeResponse(const QByteArray &challenge)
     const int l2 = uchar(challenge.at(2)), l3 = uchar(challenge.at(3));
     QByteArray r;
     r.append(char(0x7F & (l0 + (l1 ^ 0x0A) - l3)));
-    r.append(char(0x7F & ((l3 < 31 ? (l2 >> l3) : 0) ^ (l0 + l3))));
+    /* The second byte is (l3 >> 4) ^ (l1 + l4) in the Logic Control
+       manual's 1-based names: the third challenge byte shifted by four,
+       not by the fourth byte (bench XT-27: the X-Touch never confirmed). */
+    r.append(char(0x7F & ((l2 >> 4) ^ (l0 + l3))));
     r.append(char(0x7F & ((l3 - (l2 << 2)) ^ (l0 | l1))));
     r.append(char(0x7F & (l1 - l2 + (0xF0 ^ (l3 << 4)))));
     return r;

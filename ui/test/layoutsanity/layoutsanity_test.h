@@ -77,6 +77,7 @@ private slots:
      *  is underlined while the pointer is on it; with QLC_SHOT_DIR, pictures
      *  of it light and dark, plain and hovered, at 1440x900 and 1024x640. */
     void theRecordPointerReadsAsALink();
+    void theRecordPointerUnderlinesOnlyOnHoverInEveryTheme();
 
     /** The Lighting Studio editors (Tower, Truss, Platform, Pipe) on a
      *  1024x640 laptop: the dialog fits the screen with OK and Cancel in
