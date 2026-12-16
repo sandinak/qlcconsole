@@ -1,0 +1,104 @@
+# The online fixture library's index (docs/features/fixture-library.md):
+# every night, reads QLC+'s fixture library and the Open Fixture Library's
+# QLC+ export, gates every file (tools/fixture-index.py: schema, shape,
+# QLC+'s fixtures-tool, duplicates) and publishes fixture-index.json plus
+# the OFL files to the `fixture-library` branch, one commit, replaced each
+# run. The app reads it from raw.githubusercontent.com and checks each
+# file's SHA-256 and loads it in the engine before a show sees it.
+#
+# A red run changes nothing that is published: the last good index stays.
+# Scheduled runs come from the default branch only, so the nightly starts
+# when 0.7 reaches main; until then run it by hand (Actions -> Fixture
+# index -> Run workflow, on next).
+name: Fixture index
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish to the fixture-library branch (off: build and report only)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fixture-index
+  cancel-in-progress: false
+
+jobs:
+  index:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: QLC+ fixture library
+        uses: actions/checkout@v4
+        with:
+          repository: mcallegari/qlcplus
+          ref: master
+          path: upstream/qlcplus
+          sparse-checkout: resources/fixtures
+
+      - name: Open Fixture Library
+        uses: actions/checkout@v4
+        with:
+          repository: OpenLightingProject/open-fixture-library
+          ref: master
+          path: upstream/ofl
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+
+      - name: Export OFL as QLC+ definitions
+        working-directory: upstream/ofl
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node cli/export-fixture.js -p qlcplus_4.12.2 -a -o "$RUNNER_TEMP/ofl-qxf"
+
+      - name: Install lxml
+        run: pip install --only-binary=lxml lxml
+
+      - name: Self-test the index gate
+        run: python3 tools/fixture-index.py self-test
+
+      - name: Build the index
+        run: |
+          python3 tools/fixture-index.py build \
+            --qlcplus upstream/qlcplus/resources/fixtures \
+            --qlcplus-commit "$(git -C upstream/qlcplus rev-parse HEAD)" \
+            --ofl "$RUNNER_TEMP/ofl-qxf" \
+            --ofl-commit "$(git -C upstream/ofl rev-parse HEAD)" \
+            --out "$RUNNER_TEMP/site" --report "$RUNNER_TEMP/site/REPORT.md"
+          cat "$RUNNER_TEMP/site/REPORT.md" >> "$GITHUB_STEP_SUMMARY"
+
+      # A sudden drop means a source broke, not that fixtures went away:
+      # publish nothing and leave yesterday's index up.
+      - name: Refuse a shrunken index
+        run: |
+          n=$(python3 -c "import json,sys; print(len(json.load(open(sys.argv[1]))['fixtures']))" "$RUNNER_TEMP/site/fixture-index.json")
+          echo "fixtures listed: $n"
+          test "$n" -ge 1500
+
+      - name: Publish to the fixture-library branch
+        if: github.event_name == 'schedule' || inputs.publish
+        run: |
+          cd "$RUNNER_TEMP/site"
+          cat > README.md <<'EOF'
+          # qlcconsole online fixture library
+
+          Built every night by .github/workflows/fixture-index.yml on the main
+          repository; this branch is replaced each run. Definitions come from
+          the QLC+ fixture library (Apache-2.0, served from its own repository)
+          and the Open Fixture Library (MIT, Copyright (c) 2017 Florian & Felix
+          Edelmann, files under ofl/). Contribute fixtures to those projects.
+          EOF
+          git init -q -b fixture-library
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Fixture index $(date -u +%F)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" fixture-library
