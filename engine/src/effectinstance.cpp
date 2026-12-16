@@ -2256,7 +2256,7 @@ void EffectInstance::syncFollowBeam(Scene *sc)
         double beams = 0.0;
         int heads = 0;
         for (auto it = m_facts.constBegin(); it != m_facts.constEnd(); ++it)
-            if (const Fixture *fx = m_doc->fixture(it.key()))
+            if (Fixture *fx = m_doc->fixture(it.key()))
             {
                 beams += RigHeads::beamAngle(fx, fx->channelValues());
                 ++heads;
