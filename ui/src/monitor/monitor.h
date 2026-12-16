@@ -264,6 +264,10 @@ public:
      *  Properties' button for a selection, the plot's menu, Show Review's
      *  fix. Returns what changed, a line a head (PanTurn::changeText). */
     QStringList centrePanOnStage(const QList<quint32> &fids);
+    /** Take the offsets head @p fid's measured points fit (FocusFit, the
+     *  plot's "Take Fitted Offsets"): only when asked, one undo step, and
+     *  the notice line says what changed or why not. True when it changed. */
+    bool takeFittedOffsets(quint32 fid);
     /** Show Review's MOV-14 fix where no turn clears the stage: each head
      *  in @p facings turned to its new Facing (degrees), then every head of
      *  @p fids centred on the stage -- one undo step for all of it. */

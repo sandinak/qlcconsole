@@ -1357,6 +1357,9 @@ signals:
     /** Centre the Pan on the Stage was chosen for these heads (Monitor
      *  does it: PanTurn, one undo step). */
     void centrePanRequested(const QList<quint32> &fixtureIds);
+    /** Take Fitted Offsets was chosen for this head (Monitor does it:
+     *  FocusFit::apply(), one undo step). */
+    void takeFitRequested(quint32 fixtureId);
 
     /** A drag was refused because what it grabbed is held still; @p why is
      *  for the status line ("Plot locked — Edit Plot to move"). */
