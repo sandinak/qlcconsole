@@ -25,9 +25,10 @@
 #             to QLC+'s copy
 #
 # A file that fails is left out and listed in the report with its reasons;
-# the index is still written. The engine-load check (every listed file
-# loads in our QLCFixtureDef) is the opt-in FixtureIndex_Test, given the
-# output folder in QLC_FIXTURE_INDEX_DIR (.github/workflows/fixture-index.yml).
+# the index is still written. Our engine loads each file on the person's
+# computer before it is used (FixtureIndex::check); to run that over a whole
+# built index by hand, FixtureIndex_Test::everyIndexedDefinitionLoads with
+# QLC_FIXTURE_INDEX_DIR=<out> (and QLC_FIXTURE_INDEX_QLCPLUS=<qlcplus dir>).
 #
 #   tools/fixture-index.py build --qlcplus DIR --qlcplus-commit SHA
 #                                [--ofl DIR --ofl-commit SHA]
