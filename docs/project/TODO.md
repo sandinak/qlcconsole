@@ -363,11 +363,17 @@ device, universes spanned as WLED lays them out, its own run of Art-Net
 universes, Fix on Device for Multi RGB, the route finding, both-ways said.
 
 - [ ] Not checked on the real WLED 16.0.1 (172.18.2.100): Branson's check.
-- [ ] DDP (WLED's own pixel protocol, UDP 4048) as its own connection,
-  "Network (WLED pixels, DDP)": one fixture, N heads, no universes. Plugs in
-  at WledFixture::sendsUniverses() (false: pixelDefinition() gets one run)
-  and a DDP output plugin reading the fixture's channels; Fix on Device needs
-  only Receive realtime streams on.
+- [x] DDP (WLED's own pixel protocol, UDP 4048) as its own connection,
+  "Network (WLED pixels, DDP)": built 2026-12-16 for 0.7 (plugins/ddp, the
+  DdpTransport; WledFixture::sendsDdp(), PatchPlanner::ddpPart()). Leftovers:
+  - [ ] Not checked on the real WLED 16.0.1 (172.18.2.100) by DDP:
+    Branson's check (Add Fixture ▸ Lantern ▸ Network (WLED pixels, DDP),
+    Fix on Device, a chase).
+  - [ ] The Patch dialog's planner places a DDP pixel WLED like an Art-Net
+    one (one universe); the footer's Give It Its Own Universe routes it.
+  - [ ] DDP from a non-WLED pixel controller (ESPixelStick, Falcon): only a
+    WLED model is offered; a generic pixel definition would need its own
+    mode list.
 - [ ] A pixel WLED in the inventory: the Patch dialog's planner places
   fixtures within one universe; patch it with Give It Its Own Universe.
 

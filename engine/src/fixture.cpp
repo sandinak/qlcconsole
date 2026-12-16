@@ -1888,7 +1888,10 @@ bool Fixture::loadXML(QXmlStreamReader &xmlDoc, Doc *doc,
         }
         else if (xmlDoc.name() == KXMLFixtureTransport)
         {
-            transport = xmlDoc.readElementText() == QLatin1String("WLED") ? WledTransport : ArtNetTransport;
+            const QString t = xmlDoc.readElementText();
+            transport = t == QLatin1String("WLED") ? WledTransport
+                      : t == QLatin1String("DDP")  ? DdpTransport
+                                                   : ArtNetTransport;
         }
         else if (xmlDoc.name() == KXMLFixtureStageLook)
         {
@@ -2025,7 +2028,9 @@ bool Fixture::loadXML(QXmlStreamReader &xmlDoc, Doc *doc,
                 /* A WLED patched as its LEDs: the definition is made for
                    it again, as many LEDs as its channels hold, laid over
                    universes from its address as it was saved. */
-                const bool universes = connection != Network || transport != WledTransport;
+                /* Only Art-Net/sACN (and DMX) lay LEDs over 512-channel
+                   universes; DDP and WLED's API take one run. */
+                const bool universes = connection != Network || transport == ArtNetTransport;
                 const int leds = WledFixture::ledsForChannels(int(channels), pixelsRgbw, address, universes);
                 pixelDef = WledFixture::pixelDefinition(fixtureDef, leds, pixelsRgbw,
                                                         universes ? int(address) : -1);
@@ -2240,6 +2245,8 @@ bool Fixture::saveXML(QXmlStreamWriter *doc) const
     }
     if (m_transport == WledTransport)
         doc->writeTextElement(KXMLFixtureTransport, QStringLiteral("WLED"));
+    else if (m_transport == DdpTransport)
+        doc->writeTextElement(KXMLFixtureTransport, QStringLiteral("DDP"));
     /* Upstream QLC+ skips a tag it does not know, so a show with looks set
        still opens there; Auto writes nothing, so a show without is unchanged. */
     if (stageLook() != AutoLook)

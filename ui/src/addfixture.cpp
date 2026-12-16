@@ -35,6 +35,7 @@
 #include <QSettings>
 #include <QLineEdit>
 #include <QComboBox>
+#include <QStandardItemModel>
 #include <QSpinBox>
 #include <QLabel>
 #include <QHostAddress>
@@ -95,11 +96,16 @@ AddFixture::AddFixture(QWidget* parent, const Doc* doc, const Fixture* fxi)
     m_connectionCombo->addItem(tr("DMX"), connectionKey(Fixture::Dmx, Fixture::ArtNetTransport));
     m_connectionCombo->addItem(tr("Network (ArtNet/sACN)"), connectionKey(Fixture::Network, Fixture::ArtNetTransport));
     m_connectionCombo->addItem(tr("Network (WLED, JSON over Wi-Fi)"), connectionKey(Fixture::Network, Fixture::WledTransport));
+    m_connectionCombo->addItem(tr("Network (WLED pixels, DDP)"), connectionKey(Fixture::Network, Fixture::DdpTransport));
+    m_connectionCombo->setItemData(m_connectionCombo->count() - 1,
+        tr("A WLED as its LEDs, sent by DDP, WLED's own pixel protocol: one run of LEDs "
+           "with no universes to set on the device. For WLED models."), Qt::ToolTipRole);
     m_connectionCombo->setToolTip(tr("DMX fixtures hang off a node or wireless receiver. "
                                      "Network fixtures are their own endpoint and are "
-                                     "sent to at their own IP -- as Art-Net DMX, or for "
-                                     "WLED on Wi-Fi, as its look's state through WLED's "
-                                     "own API, only when it changes."));
+                                     "sent to at their own IP -- as Art-Net DMX, as DDP "
+                                     "for a WLED's LEDs, or for WLED on Wi-Fi, as its "
+                                     "look's state through WLED's own API, only when it "
+                                     "changes."));
     m_ipEdit = new QLineEdit(m_propertiesGroup);
     m_ipEdit->setPlaceholderText(tr("unicast IP, e.g. 172.18.2.41"));
     m_ipEdit->setEnabled(false);
@@ -194,7 +200,7 @@ AddFixture::AddFixture(QWidget* parent, const Doc* doc, const Fixture* fxi)
     connect(m_connectionCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
             [this](int) {
                 m_ipEdit->setEnabled(connection() == Fixture::Network);
-                // The pixel modes are offered on Network (ArtNet/sACN) only.
+                // The pixel modes are offered on Network (ArtNet/sACN) and DDP only.
                 if (m_fixtureDef != NULL)
                 {
                     const QString was = m_modeCombo->currentText();
@@ -419,7 +425,8 @@ void AddFixture::buildPixelPreview()
     if (!pixelModePicked(&rgbw) || m_ledsSpin == NULL)
         return;
     const int leds = m_ledsSpin->value();
-    QLCFixtureDef *def = WledFixture::pixelDefinition(m_fixtureDef, leds, rgbw, 0);
+    const bool ddp = connection() == Fixture::Network && transport() == Fixture::DdpTransport;
+    QLCFixtureDef *def = WledFixture::pixelDefinition(m_fixtureDef, leds, rgbw, ddp ? -1 : 0);
     m_mode = def->modes().first();
     delete m_pixelDef;
     m_pixelDef = def;
@@ -443,7 +450,16 @@ void AddFixture::buildPixelPreview()
 
     // Where they go: one universe, or a run of them as WLED takes them.
     const WledFixture::UniverseSpan span = WledFixture::universeSpan(leds, rgbw, 0);
-    if (span.leds.size() > 1)
+    if (ddp)
+    {
+        const int n = WledFixture::ddpUniverseCount(leds, rgbw);
+        m_ledsInfoLabel->setText(n > 1 ? tr("%1 channels: one run of LEDs by DDP, over %2 universes "
+                                            "of its own in this show. Nothing to set on the WLED "
+                                            "but to listen.").arg(channels).arg(n)
+                                       : tr("%1 channels: one run of LEDs by DDP, one universe of "
+                                            "its own in this show.").arg(channels));
+    }
+    else if (span.leds.size() > 1)
         m_ledsInfoLabel->setText(tr("%1 channels: %2 universes of its own, one after another, "
                                     "%3 LEDs each from channel 1 (the last %4), as WLED takes them.")
                                      .arg(channels).arg(span.leds.size())
@@ -575,7 +591,14 @@ void AddFixture::updateAddressFields()
     if (m_ownUniverseLabel != NULL)
     {
         bool rgbw = false;
-        if (own && pixelModePicked(&rgbw) && m_ledsSpin != NULL)
+        if (own && pixelModePicked(&rgbw) && m_ledsSpin != NULL && transport() == Fixture::DdpTransport)
+        {
+            const int n = WledFixture::ddpUniverseCount(m_ledsSpin->value(), rgbw);
+            m_ownUniverseLabel->setText(n > 1 ? tr("Gets %1 universes of its own, one after another, "
+                                                   "sent to its IP as DDP.").arg(n)
+                                              : tr("Gets a universe of its own, sent to its IP as DDP."));
+        }
+        else if (own && pixelModePicked(&rgbw) && m_ledsSpin != NULL)
         {
             const int n = WledFixture::universeSpan(m_ledsSpin->value(), rgbw, 0).leds.size();
             m_ownUniverseLabel->setText(n > 1 ? tr("Gets %1 universes of its own, one after another, "
@@ -776,6 +799,25 @@ void AddFixture::fillTree(const QString& selectManufacturer,
 
 void AddFixture::fillModeCombo(const QString& text)
 {
+    /* DDP carries a WLED's LEDs: offered for a WLED model only. Another
+       model picked while it is chosen goes back to Network (ArtNet/sACN). */
+    if (m_connectionCombo != NULL)
+    {
+        const bool wled = m_fixtureDef != NULL
+            && m_fixtureDef->manufacturer().compare(QLatin1String("WLED"), Qt::CaseInsensitive) == 0;
+        const int ddpIndex = m_connectionCombo->findData(connectionKey(Fixture::Network, Fixture::DdpTransport));
+        if (QStandardItemModel *model = qobject_cast<QStandardItemModel *>(m_connectionCombo->model()))
+            if (QStandardItem *item = model->item(ddpIndex))
+                item->setEnabled(wled);
+        if (!wled && ddpIndex >= 0 && m_connectionCombo->currentIndex() == ddpIndex)
+        {
+            // Fills the modes again, for Art-Net.
+            m_connectionCombo->setCurrentIndex(
+                m_connectionCombo->findData(connectionKey(Fixture::Network, Fixture::ArtNetTransport)));
+            return;
+        }
+    }
+
     m_modeCombo->clear();
 
     if (m_fixtureDef == NULL)
@@ -795,9 +837,14 @@ void AddFixture::fillModeCombo(const QString& text)
             m_modeCombo->addItem(it.next()->name(), index++);
 
         /* A WLED on the network by Art-Net or sACN can be patched as its
-           LEDs: a head per LED, as many as it drives. */
-        if (m_fixtureDef->manufacturer().compare(QLatin1String("WLED"), Qt::CaseInsensitive) == 0
-            && connection() == Fixture::Network && transport() == Fixture::ArtNetTransport)
+           LEDs: a head per LED, as many as it drives. By DDP that is all it
+           can be: DDP carries LEDs, so the definition's own modes go. */
+        const bool wled = m_fixtureDef->manufacturer().compare(QLatin1String("WLED"), Qt::CaseInsensitive) == 0;
+        const bool ddp = connection() == Fixture::Network && transport() == Fixture::DdpTransport;
+        if (wled && ddp)
+            m_modeCombo->clear();
+        if (wled && connection() == Fixture::Network
+            && (transport() == Fixture::ArtNetTransport || ddp))
         {
             m_modeCombo->addItem(WledFixture::pixelModeName(false), -1);
             m_modeCombo->setItemData(m_modeCombo->count() - 1,

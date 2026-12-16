@@ -80,11 +80,11 @@ Detail and Carries describe the row and aren't text to type over. By
 universe has no Detail column: P and Target stand in its place.
 
 By universe, the rows carry the whole patch as columns, output side first:
-**P**, the protocol as one letter (A Art-Net, S sACN, W WLED, U a USB DMX
+**P**, the protocol as one letter (A Art-Net, S sACN, W WLED, D DDP, U a USB DMX
 interface — DMX USB, uDMX, Peperoni, Velleman —, M MIDI, O OSC, L OLA, B Loopback;
 any other its first letter; hover a letter for the name); **Target**, where it goes
 (the node's IP or broadcast for Art-Net, the unicast address or multicast for
-sACN, the lantern for WLED, the device itself for USB and MIDI; ⚠ in red when
+sACN, the lantern for WLED or DDP, the device itself for USB and MIDI; ⚠ in red when
 it can't be reached now, with why on hover); and **U**, the universe on the
 far end (for Art-Net the universe alone while net and subnet are 0, "15",
 else net:subnet:universe, "0:1:3"; the sACN universe). P, Target and U are
@@ -545,7 +545,7 @@ until you say so.
 
 While **Only transmit on rig networks** is on (it is unless you turn it
 off; it is a setting of this computer, not the show), every Art-Net,
-E1.31 (sACN), OSC and WLED output is checked:
+E1.31 (sACN), OSC, WLED and DDP output is checked:
 
 - An output whose interface — or, for a WLED, the interface this computer
   would reach the device through — is **not on a rig network is held**:
@@ -788,6 +788,34 @@ keep the backups on the same network as the primary.
 So far the WLED output has been checked against a stand-in that answers
 like a WLED device, not yet against real WLED hardware on a show network —
 try it on your own devices before relying on it for a show.
+
+## DDP output
+
+**DDP** (UDP port 4048) is WLED's own pixel protocol, also spoken by
+xLights, ESPixelStick and Falcon controllers. The DDP output sends a WLED's
+LEDs as **one run**: there are no universes on the device, so nothing to
+number there, and a long string has no gaps. Add the WLED with the
+connection **Network (WLED pixels, DDP)** and patching does the rest
+([Fixture Manager](fixture-manager.md)): the string takes universes of its
+own in the show, one after another, each sent through the DDP output to the
+WLED's IP (**P** is D, **Target** the WLED).
+
+- A universe's settings say where its channels go in the device's run:
+  `outputIP`, and for a string over several universes `ddpOffset` (the byte
+  on the device its first channel goes to: 0, 512, 1024…), `ddpAddress`
+  and `ddpChannels` (which of its channels: from 1, as many as the string
+  has there) and `ddpPixel` (3 RGB, 4 RGBW). Patching sets them; the
+  footer says when they no longer match the fixture.
+- The universes aimed at one device are put together as one frame, sent
+  once every one of them has given it, in packets of whole LEDs (480 RGB or
+  360 RGBW), the last one saying "show it now": the whole string changes
+  at once. A universe that's late holds nothing up.
+- A look that holds is sent again **once a second**, no more: Wi-Fi is
+  spared, and the WLED doesn't time out back to its own effects.
+- The rig network gate holds it like every other network output.
+
+The DDP output is checked against a stand-in device here; try it on your
+own WLED before relying on it for a show.
 
 ## Everything for a universe is on Devices
 
