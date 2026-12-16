@@ -217,7 +217,7 @@ the bar. Fix in his file (Width="40"); ask before touching it.
 
 ---
 
-## Plot: fixture labels wrap mid-word (pre-existing, 0.4.6 follow-up)
+## Plot: fixture labels wrap mid-word (pre-existing, 0.4.6 follow-up) -- fixed (fix/060-plot-label-words: breaks between words, a too-long word elided)
 
 The ux-reviewer saw fixture names on the plot wrap inside a word ("In the
 b/ox", "Front s/trip") at every size; the platform labels had the same fault

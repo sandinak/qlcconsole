@@ -794,4 +794,55 @@ void StudioWins_Test::theLabelSaysTheChosenFieldsAroundTheIcon()
     }
 }
 
+/* A name too wide for its icon breaks between its words, never inside one
+   ("In the b" / "ox" was the review's finding), and a word too long for the
+   width is cut short with an ellipsis rather than split a letter or two to
+   a line. Every line drawn fits the label's width. */
+void StudioWins_Test::theLabelBreaksOnlyBetweenWords()
+{
+    Doc doc(nullptr);
+    doc.setMode(Doc::Design);
+    QWidget parent;
+    Monitor mon(&parent, &doc);
+    MonitorGraphicsView *gv = mon.findChild<MonitorGraphicsView *>();
+    QVERIFY(gv != nullptr);
+    Fixture *f = makePar(&doc, 0);
+    QVERIFY(f != nullptr);
+    f->setName(QStringLiteral("Front of house strip"));
+    doc.monitorProperties()->setFixturePosition(f->id(), 0, 0, QVector3D(2000.0f, 4000.0f, 0.0f));
+    gv->addFixture(f->id(), QPointF(2000, 4000.0));
+    gv->showFixturesLabels(true);
+    MonitorFixtureItem *it = gv->fixtureItemForId(f->id());
+    QVERIFY(it != nullptr);
+
+    // The label is the icon's width + 20; make it a little wider than
+    // "Front of house st", so a break anywhere would leave "rip" alone.
+    QFont font = qApp->font();
+    font.setPixelSize(8);
+    const QFontMetrics fm(font);
+    const int labelW = fm.horizontalAdvance(QStringLiteral("Front of house st")) + 1;
+    QVERIFY(labelW > 21);
+    it->setSize(QSize(labelW - 20, 16));
+    it->refreshName();
+    QCOMPARE(it->labelBelow(), QStringLiteral("Front of house strip"));
+    QCOMPARE(it->labelLinesBelow(), QStringList({ QStringLiteral("Front of house"), QStringLiteral("strip") }));
+
+    // One word wider than the label: cut short, on one line.
+    f->setName(QStringLiteral("Floodlightfloodlightfloodlight"));
+    it->refreshName();
+    const QStringList one = it->labelLinesBelow();
+    QCOMPARE(one.size(), 1);
+    QVERIFY2(one.first().endsWith(QChar(0x2026)), qPrintable(one.first()));
+    QVERIFY(QStringLiteral("Floodlightfloodlightfloodlight").startsWith(one.first().chopped(1)));
+
+    // Whatever the name, no line is wider than the label.
+    f->setName(QStringLiteral("Downstage left moving head number twelve"));
+    it->refreshName();
+    const QStringList many = it->labelLinesBelow();
+    QVERIFY(many.size() >= 2);
+    QCOMPARE(many.join(QLatin1Char(' ')), QStringLiteral("Downstage left moving head number twelve"));
+    for (const QString &line : many)
+        QVERIFY2(fm.horizontalAdvance(line) <= labelW, qPrintable(line));
+}
+
 QTEST_MAIN(StudioWins_Test)
