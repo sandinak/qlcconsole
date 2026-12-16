@@ -2972,8 +2972,13 @@ QString InputOutputMap::profileForDevice(const QString &deviceName) const
     if (deviceName.trimmed().isEmpty())
         return QString();
     // A person said which board this is ("Is this a MaizeDMX? Use it").
+    /* Never a board's other port (the X-Touch's EXT, its DIN jacks): a "yes"
+       saved before that port was known (dink, 0.6.0) gave it the board's
+       profile again at every replug, and so a second board. */
     const QString said = confirmedProfile(deviceName);
-    if (!said.isEmpty() && const_cast<InputOutputMap *>(this)->profile(said) != nullptr)
+    const QLCInputProfile *saidProfile = said.isEmpty() ? nullptr
+                                       : const_cast<InputOutputMap *>(this)->profile(said);
+    if (saidProfile != nullptr && !saidProfile->isOtherPortOf(deviceName))
         return said;
     QString best;
     int bestScore = 0;

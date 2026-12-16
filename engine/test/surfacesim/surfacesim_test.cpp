@@ -5538,6 +5538,59 @@ void SurfaceSim_Test::anOlderShowsXTouchExtBoardIsMovedToInt()
     QCOMPARE(moved.count(), 1);
 }
 
+void SurfaceSim_Test::theXTouchsExtStaysNoBoardAfterAReplug()
+{
+    loadAllProfiles(m_doc);
+    const QString profile = QStringLiteral("Behringer X-Touch");
+    const QString intPort = QStringLiteral("X-Touch INT"), extPort = QStringLiteral("X-Touch EXT");
+    // dink's settings: both ports once said to be an X-Touch.
+    InputOutputMap::setConfirmedProfile(intPort, profile);
+    InputOutputMap::setConfirmedProfile(extPort, profile);
+    const auto forget = qScopeGuard([intPort, extPort]() {
+        InputOutputMap::setConfirmedProfile(intPort, QString());
+        InputOutputMap::setConfirmedProfile(extPort, QString());
+    });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QCOMPARE(iom->profileForDevice(intPort), profile);
+    QCOMPARE(iom->profileForDevice(extPort), QString());
+    QCOMPARE(iom->profileOfOtherPort(extPort), profile);
+
+    const quint32 uInt = 3, uExt = 6;
+    SimMidiDevice xt(m_doc, m_stub, intPort, uInt, profile);
+    SimMidiDevice ext(m_doc, m_stub, extPort, uExt, profile);
+    QVERIFY2(xt.plug(), qPrintable(xt.lastError()));
+    QVERIFY2(ext.plug(), qPrintable(ext.lastError()));
+    emit m_doc->loaded();
+    settle();
+    QVERIFY(iom->inputPatch(uExt)->profile() == nullptr);
+
+    // The cable out and back: both ports go, both come back.
+    QVERIFY(xt.unplug());
+    QVERIFY(ext.unplug());
+    QTRY_VERIFY(iom->inputPatch(uExt) == nullptr || iom->inputPatch(uExt)->plugin() == nullptr);
+    QVERIFY(xt.replug());
+    QVERIFY(ext.replug());
+    settle();
+    QTRY_VERIFY(iom->inputPatch(uInt) != nullptr && iom->inputPatch(uInt)->plugin() != nullptr);
+    QTRY_VERIFY(iom->inputPatch(uExt) != nullptr && iom->inputPatch(uExt)->plugin() != nullptr);
+
+    // EXT keeps its patch, and is no board: one board, on INT's universe.
+    QCOMPARE(iom->inputPatch(uExt)->inputName(), extPort);
+    QVERIFY2(iom->inputPatch(uExt)->profile() == nullptr, qPrintable(iom->inputPatch(uExt)->profileName()));
+    QCOMPARE(iom->inputPatch(uInt)->profileName(), profile);
+    int boards = 0;
+    for (quint32 u = 0; u < iom->universesCount(); ++u)
+        if (InputPatch *ip = iom->inputPatch(u); ip != nullptr && ip->profileName() == profile)
+            ++boards;
+    QCOMPARE(boards, 1);
+    // No replug watch for EXT; INT's is there.
+    SurfaceBoardLog *log = m_doc->surfaceSetup()->boardLog();
+    const QString extLog = log->text(uExt);
+    for (const char *never : { "Found again", "Listening for 10 s", "Gone (unplugged" })
+        QVERIFY2(!extLog.contains(QString::fromLatin1(never)), qPrintable(extLog));
+    QVERIFY2(log->text(uInt).contains(QStringLiteral("Found again: X-Touch INT")), qPrintable(log->text(uInt)));
+}
+
 void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode_data()
 {
     QTest::addColumn<bool>("timeline");

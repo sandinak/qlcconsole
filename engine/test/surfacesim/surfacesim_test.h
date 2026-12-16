@@ -207,6 +207,11 @@ private slots:
     void theXTouchSetsItselfUpAndItsMotorsFollow();
     void theXTouchsMasterFaderPicksUpAndItsShiftLights();
     void anOlderShowsXTouchExtBoardIsMovedToInt();
+    /** His show on dink (0.6.0): INT and EXT both patched with the X-Touch
+     *  profile, and this computer's saved "yes, EXT is an X-Touch" from
+     *  before EXT was known as the DIN port. After the load and a replug
+     *  EXT is still no board: no profile, no "Found again", no listening. */
+    void theXTouchsExtStaysNoBoardAfterAReplug();
     /** X-Touch run modes (docs/design/XTOUCH_RUN_MODES.md): MIDI picks Cues,
      *  INPUTS the Timeline, the mode's key lit and the other dark, the
      *  assignment display says CU / TL; in Operate it takes SHIFT; with no
