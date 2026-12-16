@@ -6307,16 +6307,19 @@ void ConnectionsTree_Test::byUniverseOutputSideIsWholeAndInputSideScrolls()
 /* The By universe list with every column shown and narrowed, scrolled to
    its right end: the input side on screen, the names (column 0) scrolled
    away under the frozen name column. */
+/* The list's width in the scrolled-right tests: narrower than the By
+   universe columns all shown (P, Target, U are narrow since bench M10:
+   500 px no longer scrolled on every platform's fonts), and still more than
+   twice the name, which the frozen name needs. */
+static const int kScrolledListWidth = 400;
+
 static QTreeView *scrolledRightByUniverse(Doc *doc, ConnectionsTree &tree)
 {
     IOPluginStub *stub = fourPortNode(doc);
     stub->m_nameOverride = "ArtNet";
     stub->m_lineNames = QStringList() << "127.0.0.1" << "172.18.2.17";
     InputOutputMap *iom = doc->inputOutputMap();
-    /* Names as long as a show's: the output side (P, Target, U) is narrow
-       since bench M10, so short ones left nothing to scroll in 500 px. */
-    const char *names[] = { "U01-Office - house left booms", "U02-UST - upstage truss wash",
-                            "U03-T2-Ext - truss 2 extension", "U04-Staff - staff lanterns" };
+    const char *names[] = { "U01-Office", "U02-UST", "U03-T2-Ext", "U04-Staff" };
     for (int i = 0; i < 4; i++)
         iom->setUniverseName(i, names[i]);
     for (quint32 u = 0; u < 3; u++)
@@ -6332,7 +6335,7 @@ static QTreeView *scrolledRightByUniverse(Doc *doc, ConnectionsTree &tree)
     QSplitter *split = qobject_cast<QSplitter *>(tree.m_tree->parentWidget());
     if (split == nullptr)
         return nullptr;
-    split->setSizes(QList<int>() << 500 << 500);
+    split->setSizes(QList<int>() << kScrolledListWidth << 1000 - kScrolledListWidth);
     for (int i = 0; i < 5; i++)
         QApplication::processEvents();
     QScrollBar *h = tree.m_tree->horizontalScrollBar();
@@ -6376,7 +6379,7 @@ void ConnectionsTree_Test::byUniverseNameStaysWhenScrolledRight()
 
     // Scrolled down, it follows; the periodic rebuild keeps both.
     tree.resize(1000, 150);
-    qobject_cast<QSplitter *>(tree.m_tree->parentWidget())->setSizes(QList<int>() << 500 << 500);
+    qobject_cast<QSplitter *>(tree.m_tree->parentWidget())->setSizes(QList<int>() << kScrolledListWidth << 1000 - kScrolledListWidth);
     for (int i = 0; i < 5; i++)
         QApplication::processEvents();
     QVERIFY(h->maximum() > 0);
