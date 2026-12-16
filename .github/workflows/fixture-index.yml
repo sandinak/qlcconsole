@@ -7,12 +7,16 @@
 # file's SHA-256 and loads it in the engine before a show sees it.
 #
 # A red run changes nothing that is published: the last good index stays.
-# Scheduled runs come from the default branch only, so the nightly starts
-# when 0.7 reaches main; until then run it by hand (Actions -> Fixture
-# index -> Run workflow, on next).
+# Scheduled and hand-started runs come from the default branch only, so the
+# nightly starts when 0.7 reaches main. Until then a push to next that
+# changes the builder or this file builds and publishes it, so the index
+# exists for 0.7's alphas and betas.
 name: Fixture index
 
 on:
+  push:
+    branches: [next]
+    paths: ['tools/fixture-index.py', '.github/workflows/fixture-index.yml']
   schedule:
     - cron: '17 4 * * *'
   workflow_dispatch:
@@ -85,7 +89,7 @@ jobs:
           test "$n" -ge 1500
 
       - name: Publish to the fixture-library branch
-        if: github.event_name == 'schedule' || inputs.publish
+        if: github.event_name != 'workflow_dispatch' || inputs.publish
         run: |
           cd "$RUNNER_TEMP/site"
           cat > README.md <<'EOF'
