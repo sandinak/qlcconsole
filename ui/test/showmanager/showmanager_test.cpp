@@ -3908,6 +3908,179 @@ void ShowManager_Test::aClipIsDeletedFromItsMenuOrWithTheDeleteKey()
     m_manager->hide();
 }
 
+static QAction *actionOnKey(QWidget *w, const QKeySequence &key)
+{
+    for (QAction *a : w->findChildren<QAction *>())
+        if (a->shortcuts().contains(key))
+            return a;
+    return nullptr;
+}
+
+static QString plainName(const QAction *a)
+{
+    return a == nullptr ? QStringLiteral("(none)") : a->text().remove(QLatin1Char('&'));
+}
+
+/* The title of a window @p press opened (closed again), else empty. */
+static QString modalTitleAfter(const std::function<void()> &press)
+{
+    QString title;
+    bool done = false;
+    int tries = 0;
+    std::function<void()> poll;
+    poll = [&]() {
+        if (QWidget *w = QApplication::activeModalWidget())
+        {
+            title = w->windowTitle();
+            w->close();
+            done = true;
+        }
+        else if (++tries < 40)
+            QTimer::singleShot(10, poll);
+        else
+            done = true;
+    };
+    QTimer::singleShot(0, poll);
+    press();
+    for (int i = 0; i < 100 && !done; ++i)
+        QTest::qWait(10);
+    return title;
+}
+
+void ShowManager_Test::noShowsActionAdvertisesAnotherActionsKey()
+{
+    // The app's edit keys (EditKeys, docs/features/shortcuts.md): an action
+    // that shows one must be that key's verb.
+    const QHash<QKeySequence, QString> editVerbs = {
+        { QKeySequence(Qt::CTRL | Qt::Key_D), QStringLiteral("Duplicate") },
+        { QKeySequence(Qt::CTRL | Qt::Key_A), QStringLiteral("Select all") },
+        { QKeySequence(Qt::CTRL | Qt::Key_C), QStringLiteral("Copy") },
+        { QKeySequence(Qt::CTRL | Qt::Key_V), QStringLiteral("Paste") },
+        { QKeySequence(Qt::CTRL | Qt::Key_X), QStringLiteral("Cut") },
+        { QKeySequence(Qt::CTRL | Qt::Key_Z), QStringLiteral("Undo") },
+        { QKeySequence(Qt::CTRL | Qt::Key_F), QStringLiteral("Find") },
+    };
+    QVERIFY2(m_manager->m_addVideoAction->shortcut().isEmpty(),
+             qPrintable(QStringLiteral("New video says %1").arg(m_manager->m_addVideoAction->shortcut().toString())));
+    QVERIFY2(m_manager->m_addAudioAction->shortcut().isEmpty(),
+             qPrintable(QStringLiteral("New audio says %1").arg(m_manager->m_addAudioAction->shortcut().toString())));
+
+    QHash<QKeySequence, QString> owner;
+    const QList<QAction *> actions = m_manager->findChildren<QAction *>();
+    QVERIFY(actions.contains(m_manager->m_addVideoAction));
+    for (QAction *a : actions)
+    {
+        for (const QKeySequence &seq : a->shortcuts())
+        {
+            if (seq.isEmpty())
+                continue;
+            const QString name = plainName(a);
+            if (editVerbs.contains(seq))
+                QVERIFY2(name.startsWith(editVerbs.value(seq), Qt::CaseInsensitive),
+                         qPrintable(QStringLiteral("%1 says %2, which is %3")
+                                    .arg(name, seq.toString(), editVerbs.value(seq))));
+            QVERIFY2(!owner.contains(seq),
+                     qPrintable(QStringLiteral("%1 and %2 both say %3")
+                                .arg(owner.value(seq), name, seq.toString())));
+            owner.insert(seq, name);
+        }
+    }
+}
+
+void ShowManager_Test::theDuplicateKeyDuplicatesOnTheFocusedTimeline()
+{
+    m_manager->resize(1200, 700);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    m_manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_manager));
+    MultiTrackView *v = m_manager->m_showview;
+    auto videos = [this]() { return m_doc->functionsByType(Function::VideoType).count(); };
+    auto clips = [this]() { return m_show->tracks().first()->showFunctions().count(); };
+    auto selectTheClip = [v]() {
+        v->scene()->clearSelection();
+        if (v->m_items.count() == 1)
+            v->m_items.first()->setSelected(true);
+        return v->selectedItems().count() == 1;
+    };
+    QCOMPARE(m_show->tracks().count(), 1);
+    QCOMPARE(clips(), 1);
+
+    // On the focused timeline (Ctrl is ⌘ on macOS).
+    QVERIFY(selectTheClip());
+    v->setFocus(Qt::OtherFocusReason);
+    QTRY_VERIFY(v->hasFocus());
+    QString opened = modalTitleAfter([v]() { QTest::keyClick(v, Qt::Key_D, Qt::ControlModifier); });
+    QVERIFY2(opened.isEmpty(), qPrintable(QStringLiteral("⌘D on the timeline opened \"%1\"").arg(opened)));
+    QCOMPARE(clips(), 2);
+    quint32 latest = 0;
+    for (ShowFunction *sf : m_show->tracks().first()->showFunctions())
+    {
+        QCOMPARE(sf->functionID(), m_sceneA);
+        latest = qMax(latest, sf->startTime());
+    }
+    QCOMPARE(latest, quint32(1000 + 2000));       // right after the original
+    QCOMPARE(m_show->tracks().count(), 1);
+    QCOMPARE(videos(), 0);
+    m_manager->slotUndo();
+    QCOMPARE(clips(), 1);
+
+    // From the Functions list beside it (a function was just dragged from
+    // there): still Duplicate, not New video's file window.
+    QVERIFY(selectTheClip());
+    m_manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_manager));
+    m_manager->m_funcTree->setFocus(Qt::OtherFocusReason);
+    QTRY_VERIFY(m_manager->m_funcTree->hasFocus());
+    opened = modalTitleAfter([this]() {
+        QTest::keyClick(m_manager->m_funcTree, Qt::Key_D, Qt::ControlModifier); });
+    QVERIFY2(opened.isEmpty(), qPrintable(QStringLiteral("⌘D on the Shows page opened \"%1\"").arg(opened)));
+    QCOMPARE(clips(), 2);
+    QCOMPARE(m_show->tracks().count(), 1);
+    QCOMPARE(videos(), 0);
+
+    // The menu says so.
+    QAction *dup = actionOnKey(m_manager, QKeySequence(Qt::CTRL | Qt::Key_D));
+    QCOMPARE(plainName(dup), QStringLiteral("Duplicate"));
+    QVERIFY(m_manager->m_editButton->menu()->actions().contains(dup));
+    m_manager->hide();
+}
+
+void ShowManager_Test::duplicateIsDisabledWithNothingSelected()
+{
+    m_manager->resize(1200, 700);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    m_manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_manager));
+    MultiTrackView *v = m_manager->m_showview;
+    v->scene()->clearSelection();
+    m_manager->m_currentTrack = nullptr;    // as after its track was deleted
+
+    QAction *dup = actionOnKey(m_manager, QKeySequence(Qt::CTRL | Qt::Key_D));
+    QCOMPARE(plainName(dup), QStringLiteral("Duplicate"));
+    QMenu *edit = m_manager->m_editButton->menu();
+    QVERIFY(edit->actions().contains(dup));
+    emit edit->aboutToShow();
+    QVERIFY(!dup->isEnabled());
+
+    v->setFocus(Qt::OtherFocusReason);
+    QTRY_VERIFY(v->hasFocus());
+    const QString opened = modalTitleAfter([v]() { QTest::keyClick(v, Qt::Key_D, Qt::ControlModifier); });
+    QVERIFY2(opened.isEmpty(), qPrintable(QStringLiteral("⌘D opened \"%1\"").arg(opened)));
+    QCOMPARE(m_show->tracks().count(), 1);
+    QCOMPARE(m_show->tracks().first()->showFunctions().count(), 1);
+    QVERIFY(m_manager->m_undoStack.isEmpty());
+    QCOMPARE(m_doc->functionsByType(Function::VideoType).count(), 0);
+
+    // A clip selected: it can act.
+    QVERIFY(!v->m_items.isEmpty());
+    v->m_items.first()->setSelected(true);
+    emit edit->aboutToShow();
+    QVERIFY(dup->isEnabled());
+    m_manager->hide();
+}
+
 void ShowManager_Test::droppedVideoLandsOnTheTrack()
 {
     const QString path = dropDir()->filePath("clip.mp4");
@@ -4331,9 +4504,9 @@ void ShowManager_Test::rightClickOnTheTimelineOpensItsMenus()
 
 /* Bench R2.1 (build 6432), UNCONFIRMED there: a right-click on empty space
    of a track, the way a real one arrives (the viewport), offers New video;
-   it opens "Open Video File"; and Cmd+D (Ctrl+D) does the same on the tab
-   (outside the timeline, where Cmd+D is Duplicate). */
-void ShowManager_Test::benchNewVideoIsOnAnEmptyTracksMenuAndItsKey()
+   it opens "Open Video File". It has no key: Cmd+D is Duplicate
+   (theDuplicateKeyDuplicatesOnTheFocusedTimeline). */
+void ShowManager_Test::benchNewVideoIsOnAnEmptyTracksMenu()
 {
     m_manager->resize(1200, 700);
     m_manager->show();
@@ -4347,41 +4520,10 @@ void ShowManager_Test::benchNewVideoIsOnAnEmptyTracksMenuAndItsKey()
     QStringList got = rightClick(v->viewport(), lane);
     QVERIFY2(got.contains("addVideo"), qPrintable(got.join(',')));
     QCOMPARE(m_manager->m_addVideoAction->text().remove('&'), QString("New video"));
-    QCOMPARE(m_manager->m_addVideoAction->shortcut(), QKeySequence("CTRL+D"));
+    QVERIFY(m_manager->m_addVideoAction->shortcut().isEmpty());
 
-    auto dialogTitleOf = [](const std::function<void()> &press) {
-        QString title;
-        bool done = false;
-        std::function<void()> poll;
-        int tries = 0;
-        poll = [&]() {
-            if (QWidget *w = QApplication::activeModalWidget())
-            {
-                title = w->windowTitle();
-                w->close();
-                done = true;
-            }
-            else if (++tries < 40)
-                QTimer::singleShot(10, poll);
-            else
-                done = true;
-        };
-        QTimer::singleShot(0, poll);
-        press();
-        for (int i = 0; i < 100 && !done; ++i)
-            QTest::qWait(10);
-        return title;
-    };
     // From the lane's menu.
-    QCOMPARE(dialogTitleOf([&]() { rightClick(v->viewport(), lane, "addVideo"); }), QString("Open Video File"));
-    // From the key, on the tab (it lived only in the menus: bench R2.1).
-    // In the timeline itself Cmd+D is Duplicate, so from the Functions list.
-    m_manager->activateWindow();
-    QVERIFY(QTest::qWaitForWindowActive(m_manager));
-    m_manager->m_funcTree->setFocus();
-    QTRY_VERIFY(m_manager->m_funcTree->hasFocus());
-    QCOMPARE(dialogTitleOf([&]() { QTest::keyClick(m_manager->m_funcTree, Qt::Key_D, Qt::ControlModifier); }),
-             QString("Open Video File"));
+    QCOMPARE(modalTitleAfter([&]() { rightClick(v->viewport(), lane, "addVideo"); }), QString("Open Video File"));
     m_manager->hide();
 }
 
