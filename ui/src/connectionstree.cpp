@@ -3842,6 +3842,37 @@ QLCIOPlugin *ConnectionsTree::rdmPlugin(QLCIOPlugin *p)
     return (p != NULL && (p->capabilities() & QLCIOPlugin::RDM)) ? p : NULL;
 }
 
+/* The QLC+ universe whose output goes to Port-Address @a pa at @a address
+   on @a p's @a line (Art-Net's own default: the universe's number), or -1 */
+static qint64 patchedUniverseFor(Doc *doc, QLCIOPlugin *p, quint32 line,
+                                 const QString &address, quint32 pa)
+{
+    InputOutputMap *io = doc != NULL ? doc->inputOutputMap() : NULL;
+    if (io == NULL)
+        return -1;
+    qint64 broadcast = -1;
+    for (quint32 u = 0; u < io->universesCount(); u++)
+    {
+        for (int i = 0; i < io->outputPatchesCount(u); i++)
+        {
+            OutputPatch *op = io->outputPatch(u, i);
+            if (op == NULL || op->plugin() != p || op->output() != line)
+                continue;
+            const QMap<QString, QVariant> pp = op->getPluginParameters();
+            const quint32 out = pp.contains(QStringLiteral("outputUni"))
+                    ? pp.value(QStringLiteral("outputUni")).toUInt() : u;
+            if (out != pa)
+                continue;
+            const QString ip = pp.value(QStringLiteral("outputIP")).toString().trimmed();
+            if (ip == address)
+                return qint64(u);
+            if (ip.isEmpty() && broadcast < 0)
+                broadcast = qint64(u);   // sent to everyone: this node too
+        }
+    }
+    return broadcast;
+}
+
 void ConnectionsTree::openRdmDevices(QLCIOPlugin *p, quint32 line, const QString &address,
                                      qint64 selectPort)
 {
@@ -3864,8 +3895,10 @@ void ConnectionsTree::openRdmDevices(QLCIOPlugin *p, quint32 line, const QString
             if (added.contains(pa))
                 continue;   // ports sharing a Port-Address are one on the wire
             added.insert(pa);
-            const int idx = dlg->addNodePort(p, dev.line == QLCIOPlugin::invalidLine() ? line : dev.line,
-                                             address, dev.name, dev.portNumbers.value(i, i + 1), pa);
+            const quint32 devLine = dev.line == QLCIOPlugin::invalidLine() ? line : dev.line;
+            const int idx = dlg->addNodePort(p, devLine, address, dev.name,
+                                             dev.portNumbers.value(i, i + 1), pa,
+                                             patchedUniverseFor(m_doc, p, devLine, address, pa));
             if (selectPort >= 0 && pa == quint32(selectPort))
                 select = idx;
         }
@@ -3873,7 +3906,8 @@ void ConnectionsTree::openRdmDevices(QLCIOPlugin *p, quint32 line, const QString
     }
     /* A port the node has not described (yet): that one alone */
     if (selectPort >= 0 && added.contains(quint32(selectPort)) == false)
-        select = dlg->addNodePort(p, line, address, QString(), 1, quint32(selectPort));
+        select = dlg->addNodePort(p, line, address, QString(), 1, quint32(selectPort),
+                                  patchedUniverseFor(m_doc, p, line, address, quint32(selectPort)));
     if (dlg->portCount() == 0)
     {
         delete dlg;

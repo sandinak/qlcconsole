@@ -384,6 +384,52 @@ A node just heard reads **no RDM** until its first few replies agree.
 A node that answers RDM discovery with its table of devices reads **RDM**
 whatever its status byte says.
 
+## Find and set up fixtures by RDM
+
+RDM lets the console talk back to a fixture over its DMX cable: find what
+is on a line, see what each unit is and where it is addressed, and set its
+address, mode and label without climbing to its menu.
+
+Right-click an Art-Net node, one of its ports, or a universe patched to an
+output, and choose **Find RDM Devices…**. The window lists the node's ports
+on the left (a port needs no universe patched to it) and the devices found
+on the selected one on the right. **Find Devices** asks the line: the node
+searches its own DMX line, and each unit found is read (maker and model,
+label, address and the slots it uses, mode, firmware). Devices on another
+node or port never mix into the list.
+
+- **Identify** (the tick in the first column, or the button under the
+  list) makes a unit flash or move so you can see which one it is.
+  **Identify Off for All** stops every one; closing the window does too.
+- Select a unit to change its **Label**, **Address** or **Mode**, then
+  **Send to Device**. The table shows what the unit says afterwards, not
+  what was asked: a unit that refuses (an address that would run past 512,
+  a locked unit) says why in **Status**. Changing the mode changes the
+  number of slots, and the overlaps are checked again.
+- Units whose slots overlap are marked red, with whom they overlap.
+- Select several and **Address Them** lays them out one after another from
+  the address you give, each starting where the previous one ends.
+- **In the Show** says how each unit stands against the patch: the
+  fixture patched at its address (with a **?** until you confirm it with
+  **This Is the Fixture at This Address**, which the show then remembers),
+  **not patched**, or, for a unit the show knows that has since been moved,
+  where the show has it, with **Set Device to the Show's Address** to send
+  it back. A fixture patched in the show that does not answer is not
+  flagged: most conventional and many LED fixtures have no RDM.
+
+RDM works only in **Design**: in Operate the window shows the last
+results and changes nothing. What can answer:
+
+- **Art-Net nodes that do RDM.** Many cheap nodes only send DMX and find
+  nothing (their row says **no RDM**). A node that speaks both Art-Net and
+  sACN is searched over Art-Net even when the show sends it sACN; sACN
+  itself carries no RDM.
+- **An Enttec DMX USB Pro** (or a DMXking ultraDMX RDM Pro) on a wired
+  line, through the universe patched to it. Searching a wired line pauses
+  its DMX for a few seconds.
+- **OLA**, as an Art-Net node, with RDM devices of its own or its dummy
+  test devices.
+
 ## Patches follow the network
 
 Art-Net, E1.31 (sACN) and OSC universes are patched to a **network**, not

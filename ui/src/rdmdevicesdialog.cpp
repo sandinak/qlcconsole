@@ -34,6 +34,7 @@
 
 #include "rdmdevicesdialog.h"
 #include "qlcioplugin.h"
+#include "fixture.h"
 #include "doc.h"
 
 enum
@@ -46,6 +47,7 @@ enum
     ColMode,
     ColFirmware,
     ColUid,
+    ColShow,
     ColStatus,
     ColCount
 };
@@ -108,7 +110,7 @@ RdmDevicesDialog::RdmDevicesDialog(Doc *doc, QWidget *parent)
     m_table->setSortingEnabled(false);
     QStringList cols;
     cols << tr("Identify") << tr("Device") << tr("Label") << tr("Address") << tr("Slots")
-         << tr("Mode") << tr("Firmware") << tr("UID") << tr("Status");
+         << tr("Mode") << tr("Firmware") << tr("UID") << tr("In the Show") << tr("Status");
     m_table->setHeaderLabels(cols);
     m_table->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_table->header()->setStretchLastSection(true);
@@ -181,6 +183,23 @@ RdmDevicesDialog::RdmDevicesDialog(Doc *doc, QWidget *parent)
     layoutRow->addWidget(m_layout);
     layoutRow->addStretch(1);
     blay->addLayout(layoutRow);
+
+    /* The show's patch (docs/design/RDM_DISCOVERY.md §5) */
+    QHBoxLayout *showRow = new QHBoxLayout();
+    m_remember = new QPushButton(tr("This Is the Fixture at This Address"), box);
+    m_remember->setObjectName(QStringLiteral("rdmRemember"));
+    m_remember->setToolTip(tr("The show remembers this unit for the fixture patched at its "
+                              "address, so a unit that is later moved is still recognised."));
+    connect(m_remember, &QPushButton::clicked, this, &RdmDevicesDialog::slotRemember);
+    showRow->addWidget(m_remember);
+    m_toPatch = new QPushButton(tr("Set Device to the Show's Address"), box);
+    m_toPatch->setObjectName(QStringLiteral("rdmToPatch"));
+    m_toPatch->setToolTip(tr("This unit is patched in the show at another address: send that "
+                             "address to the unit."));
+    connect(m_toPatch, &QPushButton::clicked, this, &RdmDevicesDialog::slotToPatch);
+    showRow->addWidget(m_toPatch);
+    showRow->addStretch(1);
+    blay->addLayout(showRow);
     rlay->addWidget(box);
 
     split->setStretchFactor(0, 1);
@@ -208,9 +227,11 @@ bool RdmDevicesDialog::editable() const
 }
 
 int RdmDevicesDialog::addNodePort(QLCIOPlugin *plugin, quint32 line, const QString &nodeAddress,
-                                  const QString &nodeName, int portNumber, quint32 portAddress)
+                                  const QString &nodeName, int portNumber, quint32 portAddress,
+                                  qint64 patchedUniverse)
 {
     Port p;
+    p.universe = patchedUniverse;
     p.ref.plugin = plugin;
     p.ref.line = line;
     p.ref.target = nodeAddress;
@@ -232,8 +253,12 @@ int RdmDevicesDialog::addNodePort(QLCIOPlugin *plugin, quint32 line, const QStri
     }
     p.item = new QTreeWidgetItem(nodeItem, { p.label });
     p.item->setData(0, ROLE_PORT, int(m_ports.count()));
-    p.item->setToolTip(0, tr("Art-Net universe %1:%2:%3")
-                       .arg(portAddress >> 8).arg((portAddress >> 4) & 0x0F).arg(portAddress & 0x0F));
+    p.item->setToolTip(0, patchedUniverse >= 0
+                       ? tr("Art-Net universe %1:%2:%3, the show's U%4")
+                             .arg(portAddress >> 8).arg((portAddress >> 4) & 0x0F).arg(portAddress & 0x0F)
+                             .arg(patchedUniverse + 1)
+                       : tr("Art-Net universe %1:%2:%3, not patched in the show")
+                             .arg(portAddress >> 8).arg((portAddress >> 4) & 0x0F).arg(portAddress & 0x0F));
     m_ports.append(p);
     if (m_current < 0)
         selectPort(0);
@@ -248,6 +273,7 @@ int RdmDevicesDialog::addUniversePort(QLCIOPlugin *plugin, quint32 line, quint32
     p.ref.line = line;
     p.ref.byUniverse = true;
     p.ref.universe = universe;
+    p.universe = universe;
     p.wired = plugin != nullptr && plugin->isNetworkDmxOutput() == false;
     p.label = name;
     p.item = new QTreeWidgetItem(m_portTree, { name });
@@ -371,6 +397,12 @@ void RdmDevicesDialog::rebuildTable()
                         : d.personalityName(d.personality));
         it->setText(ColFirmware, d.firmware);
         it->setText(ColUid, QString("%1:%2").arg(d.uid.left(4), d.uid.mid(4)));
+        const Match m = matchOf(d, m_ports.at(m_current).universe);
+        it->setText(ColShow, m.text);
+        if (m.kind == Match::Moved)
+            it->setBackground(ColShow, QColor(245, 166, 35, 70));
+        else if (m.kind == Match::Matched)
+            it->setBackground(ColShow, QColor(46, 125, 50, 50));
 
         QStringList status;
         const QString st = stateText(d);
@@ -500,6 +532,11 @@ void RdmDevicesDialog::updateButtons()
     m_layout->setEnabled(edit && uids.count() > 1 && searching == false);
     m_layoutStart->setEnabled(edit && uids.count() > 1);
     m_allOff->setEnabled(s != nullptr && s->identifying().isEmpty() == false);
+    Match m;
+    if (one)
+        m = matchOf(s->device(uids.first()), m_ports.at(m_current).universe);
+    m_remember->setEnabled(edit && one && m.kind == Match::ByAddress);
+    m_toPatch->setEnabled(edit && one && m.kind == Match::Moved);
 
     QString note;
     if (edit == false)
@@ -602,4 +639,79 @@ void RdmDevicesDialog::releaseSessions()
         });
         QTimer::singleShot(10000, s, &QObject::deleteLater);
     }
+}
+
+RdmDevicesDialog::Match RdmDevicesDialog::matchOf(const RdmDevice &dev, qint64 universe) const
+{
+    Match m;
+    if (m_doc == nullptr)
+        return m;
+
+    /* The unit the show already knows, wherever it is patched */
+    for (Fixture *f : m_doc->fixtures())
+    {
+        if (f == nullptr || f->rdmUid() != dev.uid)
+            continue;
+        m.fixtureId = f->id();
+        const bool here = universe >= 0 && f->universe() == quint32(universe)
+                && int(f->address()) + 1 == dev.address;
+        m.kind = here ? Match::Matched : Match::Moved;
+        m.text = here ? f->name()
+                      : tr("%1, patched at U%2 %3").arg(f->name()).arg(f->universe() + 1)
+                            .arg(f->address() + 1);
+        return m;
+    }
+
+    /* Else a fixture patched at its address (not confirmed: another unit
+       could be sitting there) */
+    if (universe >= 0 && dev.address >= 1 && dev.address <= 512)
+    {
+        for (Fixture *f : m_doc->fixtures())
+        {
+            if (f == nullptr || f->universe() != quint32(universe)
+                    || int(f->address()) + 1 != dev.address || f->rdmUid().isEmpty() == false)
+                continue;
+            m.kind = Match::ByAddress;
+            m.fixtureId = f->id();
+            m.text = tr("%1?").arg(f->name());
+            return m;
+        }
+    }
+    /* Found and not in the show: not an error (§5), just said */
+    m.text = universe >= 0 ? tr("not patched") : QString();
+    return m;
+}
+
+void RdmDevicesDialog::slotRemember()
+{
+    RdmSession *s = currentSession();
+    const QStringList uids = selectedUids();
+    if (s == nullptr || uids.count() != 1 || editable() == false || m_doc == nullptr)
+        return;
+    const Match m = matchOf(s->device(uids.first()), m_ports.at(m_current).universe);
+    Fixture *f = m_doc->fixture(m.fixtureId);
+    if (m.kind != Match::ByAddress || f == nullptr)
+        return;
+    f->setRdmUid(uids.first());
+    m_doc->setModified();
+    rebuildTable();
+}
+
+void RdmDevicesDialog::slotToPatch()
+{
+    RdmSession *s = currentSession();
+    const QStringList uids = selectedUids();
+    if (s == nullptr || uids.count() != 1 || editable() == false || m_doc == nullptr)
+        return;
+    const Match m = matchOf(s->device(uids.first()), m_ports.at(m_current).universe);
+    Fixture *f = m_doc->fixture(m.fixtureId);
+    if (m.kind != Match::Moved || f == nullptr)
+        return;
+    if (m_ports.at(m_current).universe >= 0 && f->universe() != quint32(m_ports.at(m_current).universe))
+    {
+        m_status->setText(tr("%1 is patched in another universe (U%2): move it there or "
+                             "change its patch.").arg(f->name()).arg(f->universe() + 1));
+        return;
+    }
+    s->setAddress(uids.first(), int(f->address()) + 1);
 }

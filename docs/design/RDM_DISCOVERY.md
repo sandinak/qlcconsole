@@ -1,7 +1,8 @@
 # Find and set up fixtures by RDM
 
-Status: **approved for 0.7 (owner 2026-12-16: "yes RDM for 0.7"), design
-proposed 2026-12-16, not built.** Line: `next`. Replaces the open TODO item
+Status: **approved for 0.7 (owner 2026-12-16: "yes RDM for 0.7"); built
+2026-12-16 on claude/project-thread-e2858j (phase 1 and phase 2's core, §9),
+not yet benched.** Line: `next`. Replaces the open TODO item
 "RDM configuration tooling — DMX-Workshop-class rig setup" and STRATEGY's
 "RDM find-and-address in the Patch dialog" row (LATER, needs the rig).
 
@@ -224,10 +225,32 @@ hardware it needs; CHANGELOG line; TEST_MAP rows.
 | RDM find and set up (phase 1: device table, address/mode/label, identify, overlaps) | 4 | 4 | Connections node tree, RDM plumbing | 5 | M | M | 3.2 | BUILD (0.7) |
 | RDM reconcile with the patch (phase 2) | 4 | 4 | phase 1, Fixture Manager, Patch dialog | 4 | M | M | 4 | BUILD (0.7 if time) |
 
-## 8. Open questions for the owner
+## 8. Decided (owner, 2026-12-16)
 
-1. Where the window opens (§3): Connections (recommended), Fixture Manager
-   tab, or the Patch dialog.
-2. Which RDM hardware is on hand or coming: a USB Pro / ultraDMX RDM Pro, an
-   RDM-capable Art-Net node, the RDM fixture ordered in August.
-3. Phase 2 stores an RDM UID per fixture in the show file: OK?
+1. The window opens from **Connections** node, port and universe rows.
+2. Hardware: a **USB Pro is on order**; OLA's dummy RDM devices on the Pi
+   are the Art-Net bench until then.
+3. **Yes**, a fixture stores its RDM UID in the show file (`<RdmUid>`,
+   written only when known; upstream QLC+ skips the unknown tag).
+
+## 9. As built
+
+- `QLCIOPlugin::sendRDMToPort()` (interface id 0.7.0.1); Art-Net's
+  `ArtNetController::sendRDMToPort()`, `universeForPort()`, TOD block
+  assembly (bounded at 64 pending tables), AtcFlush, 56-byte TodRequest.
+- `RDMProtocol::parsePacket()` adds `RESPONSE_TYPE`, `COMMAND_CLASS`,
+  `NACK_REASON`, `ACK_TIMER_MS`, `DEVICE_LABEL`, `SOFTWARE_VERSION_LABEL`,
+  `IDENTIFY`, and no longer decodes a NACK's, ACK_TIMER's or SET ACK's
+  data as the PID's value.
+- `EnttecDMXUSBPro`: only DISC_UNIQUE_BRANCH goes as a discovery request
+  (label 11); mute and un-mute as ordinary RDM (label 7), as E1.20 and the
+  Pro's API want. Before, a mute's reply was parsed as a branch answer.
+- `ui/src/rdmsession.*`: the transaction queue and device model (§4).
+  ACK_TIMER re-asks the same request after the wait rather than polling
+  QUEUED_MESSAGE; ACK_OVERFLOW is taken as the first part (no phase-1 PID
+  overflows).
+- `ui/src/rdmdevicesdialog.*`: the window; `ConnectionsTree::openRdmDevices
+  / openRdmUniverse`; "Find RDM Devices…" is one item on node, port and
+  output universe rows of a plugin with the RDM capability.
+- `Fixture::rdmUid()`, carried through Doc's fixture remap.
+- Not done yet: see TODO.md "RDM: find and set up fixtures".

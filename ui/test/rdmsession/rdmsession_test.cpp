@@ -18,9 +18,15 @@
 #include <QtTest>
 #include <QPointer>
 
+#include <QTreeWidget>
+#include <QPushButton>
+
 #include "rdmsession_test.h"
+#include "rdmdevicesdialog.h"
 #include "rdmsession.h"
 #include "rdmprotocol.h"
+#include "fixture.h"
+#include "doc.h"
 
 namespace
 {
@@ -629,6 +635,157 @@ void RdmSession_Test::aNodeThatNeverAnswersEndsTheSearch()
     QCOMPARE(finished.count(), 1);
     QCOMPARE(finished.first().at(0).toInt(), 0);
     QVERIFY(problem.count() >= 1);
+}
+
+/*********************************************************************
+ * The window
+ *********************************************************************/
+
+namespace
+{
+
+Fixture *patchDimmer(Doc *doc, const QString &name, quint32 universe, quint32 address, int channels)
+{
+    Fixture *f = new Fixture(doc);
+    f->setName(name);
+    f->setUniverse(universe);
+    f->setAddress(address);
+    f->setChannels(channels);
+    doc->addFixture(f);
+    return f;
+}
+
+QTreeWidgetItem *row(QTreeWidget *t, const QString &uid)
+{
+    for (int i = 0; i < t->topLevelItemCount(); i++)
+        if (t->topLevelItem(i)->data(0, Qt::UserRole + 1).toString() == uid)
+            return t->topLevelItem(i);
+    return nullptr;
+}
+
+/* The window on one simulated node port, the show's U1 patched there */
+struct Window
+{
+    Doc doc { nullptr };
+    SimLine line { false };
+    RdmDevicesDialog dlg { &doc };
+    RdmSession *s = nullptr;
+    QTreeWidget *table = nullptr;
+
+    Window()
+    {
+        dlg.addNodePort(nullptr, 0, "10.0.0.5", "OLA", 1, 1, 0);
+        s = dlg.session(0);
+        attach(*s, line);
+        table = dlg.findChild<QTreeWidget *>("rdmTable");
+    }
+
+    bool find()
+    {
+        dlg.findDevices();
+        if (settle(*s) == false)
+            return false;
+        QTest::qWait(20);       // the table follows on the next turn
+        return true;
+    }
+};
+
+const int kColShow = 8;
+const int kColStatus = 9;
+
+} // namespace
+
+void RdmSession_Test::windowFillsTheTableAndSaysWhatIsInTheShow()
+{
+    Window w;
+    patchDimmer(&w.doc, "SL Spot", 0, 0, 8);           // at 1
+    w.line.devices << dev("7A7000000001", 1, "SL") << dev("7A7000000002", 5)
+                   << dev("7A7000000003", 101);
+    QVERIFY(w.find());
+
+    QCOMPARE(w.table->topLevelItemCount(), 3);
+    QTreeWidgetItem *a = row(w.table, "7A7000000001");
+    QVERIFY(a != nullptr);
+    QCOMPARE(a->text(3), QString("1-8"));
+    QCOMPARE(a->text(kColShow), QString("SL Spot?"));
+    /* 1-8 and 5-12 overlap; both say so */
+    QVERIFY(a->text(kColStatus).contains("overlaps"));
+    QVERIFY(row(w.table, "7A7000000002")->text(kColStatus).contains("overlaps"));
+    QVERIFY(!row(w.table, "7A7000000003")->text(kColStatus).contains("overlaps"));
+    QCOMPARE(row(w.table, "7A7000000003")->text(kColShow), QString("not patched"));
+}
+
+void RdmSession_Test::windowRemembersAUnitAndSendsTheShowsAddress()
+{
+    Window w;
+    Fixture *f = patchDimmer(&w.doc, "SL Spot", 0, 0, 8);
+    w.line.devices << dev("7A7000000001", 1);
+    QVERIFY(w.find());
+
+    row(w.table, "7A7000000001")->setSelected(true);
+    QPushButton *remember = w.dlg.findChild<QPushButton *>("rdmRemember");
+    QVERIFY(remember->isEnabled());
+    remember->click();
+    QCOMPARE(f->rdmUid(), QString("7A7000000001"));
+    QVERIFY(w.doc.isModified());
+    QTest::qWait(20);
+    QCOMPARE(row(w.table, "7A7000000001")->text(kColShow), QString("SL Spot"));
+
+    /* The unit was moved on the rig (its menu): the show still knows it,
+       and sends it back to the show's address */
+    w.line.devices[0].address = 41;
+    QVERIFY(w.find());
+    QVERIFY(row(w.table, "7A7000000001")->text(kColShow).startsWith("SL Spot, patched at U1 1"));
+    row(w.table, "7A7000000001")->setSelected(true);
+    QPushButton *toPatch = w.dlg.findChild<QPushButton *>("rdmToPatch");
+    QVERIFY(toPatch->isEnabled());
+    toPatch->click();
+    QVERIFY(settle(*w.s));
+    QCOMPARE(w.line.devices.at(0).address, 1);
+    QCOMPARE(w.s->device("7A7000000001").address, 1);
+}
+
+void RdmSession_Test::windowIsReadOnlyInOperate()
+{
+    Window w;
+    w.line.devices << dev("7A7000000001", 1);
+    QVERIFY(w.find());
+
+    w.doc.setMode(Doc::Operate);
+    QTest::qWait(10);
+    QVERIFY(!w.dlg.editable());
+    QVERIFY(!w.dlg.findChild<QPushButton *>("rdmFind")->isEnabled());
+    const int sent = w.line.sent.count();
+    w.dlg.findDevices();
+    row(w.table, "7A7000000001")->setSelected(true);
+    QVERIFY(!w.dlg.findChild<QPushButton *>("rdmApply")->isEnabled());
+    QVERIFY(!w.dlg.findChild<QPushButton *>("rdmIdentify")->isEnabled());
+    QCOMPARE(w.line.sent.count(), sent);
+    w.doc.setMode(Doc::Design);
+}
+
+void RdmSession_Test::closingTheWindowTurnsIdentifyOff()
+{
+    SimLine line(false);
+    line.devices << dev("7A7000000001", 1) << dev("7A7000000002", 9);
+    Doc doc { nullptr };
+    QPointer<RdmSession> s;
+    {
+        RdmDevicesDialog dlg(&doc);
+        dlg.addNodePort(nullptr, 0, "10.0.0.5", "OLA", 1, 1, 0);
+        s = dlg.session(0);
+        attach(*s, line);
+        dlg.findDevices();
+        QVERIFY(settle(*s));
+        s->setIdentify("7A7000000001", true);
+        s->setIdentify("7A7000000002", true);
+        QVERIFY(settle(*s));
+        QVERIFY(line.devices.at(0).identify && line.devices.at(1).identify);
+        dlg.reject();
+    }
+    /* The session outlives the window until the offs have gone */
+    QTRY_VERIFY(!line.devices.at(0).identify && !line.devices.at(1).identify);
+    QTRY_VERIFY(s.isNull());
 }
 
 QTEST_MAIN(RdmSession_Test)

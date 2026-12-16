@@ -41,6 +41,12 @@ private slots:
     void aPortThatWillNotSendSaysSo();
     void otherPortsRepliesAreIgnored();
     void aNodeThatNeverAnswersEndsTheSearch();
+
+    /* The RDM Devices window (Connections ▸ Find RDM Devices…) */
+    void windowFillsTheTableAndSaysWhatIsInTheShow();
+    void windowRemembersAUnitAndSendsTheShowsAddress();
+    void windowIsReadOnlyInOperate();
+    void closingTheWindowTurnsIdentifyOff();
 };
 
 #endif

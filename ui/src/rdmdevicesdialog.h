@@ -48,7 +48,8 @@ public:
 
     /** A port of an Art-Net node (patched or not). Returns its index. */
     int addNodePort(QLCIOPlugin *plugin, quint32 line, const QString &nodeAddress,
-                    const QString &nodeName, int portNumber, quint32 portAddress);
+                    const QString &nodeName, int portNumber, quint32 portAddress,
+                    qint64 patchedUniverse = -1);
 
     /** A wired line (or any RDM output), reached through @a universe */
     int addUniversePort(QLCIOPlugin *plugin, quint32 line, quint32 universe,
@@ -67,6 +68,16 @@ public:
     /** Is editing allowed now (Design mode)? */
     bool editable() const;
 
+    /** How a device stands against the show's patch (§5) */
+    struct Match
+    {
+        enum Kind { NotPatched, Matched, ByAddress, Moved };
+        Kind kind = NotPatched;
+        quint32 fixtureId = 0;
+        QString text;
+    };
+    Match matchOf(const RdmDevice &dev, qint64 universe) const;
+
 protected:
     void done(int r) override;
 
@@ -79,6 +90,8 @@ private slots:
     void slotLayOut();
     void slotIdentifyAllOff();
     void slotProblem(const QString &message);
+    void slotRemember();
+    void slotToPatch();
 
 private:
     struct Port
@@ -86,6 +99,7 @@ private:
         RdmPortRef ref;
         QString label;
         bool wired = false;
+        qint64 universe = -1;   //!< the QLC+ universe patched there, or -1
         RdmSession *session = nullptr;
         QTreeWidgetItem *item = nullptr;
     };
@@ -119,6 +133,8 @@ private:
     QPushButton *m_refresh;
     QSpinBox *m_layoutStart;
     QPushButton *m_layout;
+    QPushButton *m_remember;
+    QPushButton *m_toPatch;
 
     bool m_updating = false;
 };

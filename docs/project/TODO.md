@@ -29,6 +29,24 @@ under `~/.claude/.../memory/`.
   where a fixture stands): a followspot look with step bars in it reads
   "Runs on 2 of 6". Teach it the floor, or say why.
 
+## RDM: find and set up fixtures (his ask 2026-12-16, 0.7; docs/design/RDM_DISCOVERY.md)
+
+- ~~Phase 1 (find, read, set) and phase 2's core (RdmUid on a fixture, In
+  the Show, send the show's address)~~ built on claude/project-thread-e2858j
+  (PR #12): Art-Net per-port RDM (`QLCIOPlugin::sendRDMToPort`), AtcFlush,
+  multi-block TOD, `RdmSession`, `RdmDevicesDialog` from Connections. Needs
+  the pool's `--strict`, then a bench: OLA's dummy RDM devices on the Pi
+  (patch its dummy RDM port to an Art-Net universe), then the USB Pro
+  (on order 2026-12-16) on a real RDM fixture.
+- Left: Connections' node row saying **RDM · N devices** once searched; the
+  Patch dialog's **From RDM…** (create fixtures from what was found);
+  **Move Fixture to the Device's Address** (only the device side is
+  offered); ACK_OVERFLOW answers re-asked and joined (none of phase 1's PIDs
+  overflow); the old upstream RDM Manager (`ui/src/rdmmanager.*`, never
+  reachable) can go once the raw-PID panel is an Advanced disclosure here.
+- Phase 3: sensors, lamp/device hours, pan/tilt invert, RDMnet/LLRP for
+  sACN-world gateways (needs a device to bench).
+
 ## Workspace levels: after L1 (board Q249, Q340–Q344)
 
 L1 is built (docs/design/WORKSPACE_LEVELS.md §6: the model, the registry
@@ -3222,7 +3240,9 @@ rig edits, bulk repatching, cross-show consistency checks.
   capture the same day (`00`/`74`/`AD` only, no RDM bit) is in ArtNet_Test.
 
 - **RDM configuration tooling — DMX-Workshop-class rig setup (NEW, 2026-08-25,
-  Branson)** — make the desk the thing you use to *set up* the rig, not just
+  Branson; BUILT for 0.7 2026-12-16, see "RDM: find and set up fixtures"
+  at the top and docs/design/RDM_DISCOVERY.md — the notes below are the
+  history)** — make the desk the thing you use to *set up* the rig, not just
   drive it: discover devices, read what they are, and set DMX address /
   personality / inverts from the console instead of climbing to every fixture's
   menu or carrying a laptop with DMX-Workshop on it.
