@@ -21,6 +21,7 @@ NAV = [
                                  ("The rig and focus", "/features/the-rig/"),
                                  ("Running the show", "/features/running-the-show/"),
                                  ("Patch and connect", "/features/patching/"),
+                                 ("WLED", "/features/wled/"),
                                  ("Everything QLC+ 4 does", "/features/qlc-plus/"),
                                  ("Gallery", "/features/gallery/"),
                                  ("Which board for which job", "/features/which-board/"),

@@ -66,6 +66,9 @@ G_ANCHORS, G_FILES = guide.anchor_map(G_PAGES)
 G_DOCS = set(G_FILES) | {"docs/features/README.md"}
 
 STYLE = """<style>
+table:not(.qc-roles){border-collapse:collapse;width:100%;margin:1em 0;font-size:.95em}
+table:not(.qc-roles) th,table:not(.qc-roles) td{border:1px solid #dcdcd8;padding:.55em .7em;text-align:left;vertical-align:top}
+table:not(.qc-roles) thead th{background:#f4f4f2}
 .qc-roles-wrap{overflow-x:auto;margin:1.2em 0;background:#fff;color:#16181c}
 .qc-roles,.qc-jobs table{border-collapse:collapse;width:100%;font-size:.95em;background:#fff;color:#16181c}
 .qc-roles-key{font-size:.95em;color:#16181c;margin:1em 0 .4em}
