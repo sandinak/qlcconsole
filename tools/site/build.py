@@ -71,6 +71,9 @@ STYLE = """<style>
 .qc-conn h4{font-size:1.1em;margin:0 0 .3em}
 .qc-conn p{margin:.45em 0;font-size:.95em;line-height:1.5}
 .qc-conn p:nth-of-type(1){color:#4f545c;font-size:.88em}
+.qc-hw{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.qc-hw p:nth-of-type(1){color:inherit;font-size:.95em}
+.qc-hw h4 a{text-decoration:none}
 table:not(.qc-roles){border-collapse:collapse;width:100%;max-width:var(--wp--style--global--content-size,760px)!important;margin:1em auto!important;font-size:.95em}
 table:not(.qc-roles) th,table:not(.qc-roles) td{border:1px solid #dcdcd8;padding:.55em .7em;text-align:left;vertical-align:top}
 table:not(.qc-roles) thead th{background:#f4f4f2}
