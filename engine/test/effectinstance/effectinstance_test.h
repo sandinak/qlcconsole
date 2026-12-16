@@ -157,6 +157,7 @@ private slots:
     /** A multi-head fixture yields one cell PER HEAD (pixel addressing), not one
      *  cell for the whole fixture. */
     void multiHeadYieldsPerHeadCells();
+    void oneGroupsCellsAreKeptNotLaidOutEveryTick();
     void groupsAreLaidAcrossTheStageWhereTheyStand();
     void aBarsHeadsAreAlongItsLength();
     void aLanternIsBuiltOfItsLeds();
