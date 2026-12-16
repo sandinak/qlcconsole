@@ -10,6 +10,7 @@
 */
 
 #include <QtTest>
+#include <QApplication>
 
 #include "../../../engine/test/common/stdprelude.h"
 #define private public
@@ -505,6 +506,37 @@ void ShowManager_Test::duplicatePutsAClipRightAfterItself()
     QCOMPARE(m_show->tracks().count(), 2);
     QCOMPARE(m_show->tracks().at(1)->showFunctions().count(), 1);
     QCOMPARE(m_show->tracks().at(1)->showFunctions().first()->functionID(), m_sceneA);
+}
+
+void ShowManager_Test::theDuplicateKeyDuplicatesOnTheTimeline()
+{
+    QAction *dup = actionOnKey(m_manager, QKeySequence(Qt::CTRL | Qt::Key_D));
+    QVERIFY2(dup != nullptr, "No timeline action on ⌘D (Duplicate)");
+
+    m_manager->resize(1024, 640);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    m_manager->activateWindow();
+    QTRY_VERIFY(m_manager->isActiveWindow());
+    MultiTrackView *view = m_manager->m_showview;
+    view->setFocus(Qt::OtherFocusReason);
+    QTRY_VERIFY(view->hasFocus());
+
+    QCOMPARE(view->m_items.count(), 1);
+    view->m_items.first()->setSelected(true);
+    QTRY_VERIFY(dup->isEnabled());
+
+    // Ctrl is ⌘ on macOS (Qt swaps them), Ctrl elsewhere.
+    QTest::keyClick(QApplication::focusWidget(), Qt::Key_D, Qt::ControlModifier);
+
+    QTRY_COMPARE(m_show->tracks().first()->showFunctions().count(), 2);
+    quint32 latest = 0;
+    for (ShowFunction *sf : m_show->tracks().first()->showFunctions())
+    {
+        QCOMPARE(sf->functionID(), m_sceneA);
+        latest = qMax(latest, sf->startTime());
+    }
+    QCOMPARE(latest, quint32(1000 + 2000));
 }
 
 void ShowManager_Test::duplicateWithNothingSelectedDoesNothing()

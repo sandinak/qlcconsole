@@ -66,6 +66,9 @@ private slots:
     /** ⌘D (Edit ▸ Duplicate): a selected clip again right after itself on
      *  its track, same function and length; one undo; a picked track again */
     void duplicatePutsAClipRightAfterItself();
+    /** A real ⌘D key press on the focused timeline duplicates the selected
+     *  clip (the shortcut reaches the action: context, no ambiguity) */
+    void theDuplicateKeyDuplicatesOnTheTimeline();
     /** ⌘D with nothing selected: disabled, and nothing changes */
     void duplicateWithNothingSelectedDoesNothing();
 
