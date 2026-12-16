@@ -23070,6 +23070,22 @@ void Monitor_Test::doubleClickingANetworkNodeOpensIt()
                 || t == QEvent::Resize || t == QEvent::WindowBlocked || t == QEvent::WindowUnblocked
                 || t == QEvent::MouseMove || t == QEvent::HoverMove || t == QEvent::DynamicPropertyChange)
                 return false;
+            if (t == QEvent::Timer && cls != QLatin1String("QSingleShotTimer"))
+                return false;
+            if (t == QEvent::Timer)
+            {
+                static QStringList *sink;
+                QStringList lines;
+                sink = &lines;
+                QtMessageHandler prev = qInstallMessageHandler([](QtMsgType, const QMessageLogContext &, const QString &m) {
+                    if (sink) *sink << m.simplified();
+                });
+                o->dumpObjectInfo();
+                qInstallMessageHandler(prev);
+                sink = nullptr;
+                diag << "SST{" + lines.join("|") + "}";
+                return false;
+            }
             const QString one = QString("%1:%2").arg(int(t)).arg(cls);
             if (diag.isEmpty() || diag.last() != one)
                 diag << one;
