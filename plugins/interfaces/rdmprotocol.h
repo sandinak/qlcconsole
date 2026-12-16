@@ -145,6 +145,19 @@
 #define PID_PRESET_MERGEMODE        0x1043
 #define PID_POWER_ON_SELF_TEST      0x1044
 
+// NACK reason codes - E1.20 Table A-17
+#define NR_UNKNOWN_PID              0x0000
+#define NR_FORMAT_ERROR             0x0001
+#define NR_HARDWARE_FAULT           0x0002
+#define NR_PROXY_REJECT             0x0003
+#define NR_WRITE_PROTECT            0x0004
+#define NR_UNSUPPORTED_COMMAND_CLASS 0x0005
+#define NR_DATA_OUT_OF_RANGE        0x0006
+#define NR_BUFFER_FULL              0x0007
+#define NR_PACKET_SIZE_UNSUPPORTED  0x0008
+#define NR_SUB_DEVICE_OUT_OF_RANGE  0x0009
+#define NR_PROXY_BUFFER_FULL        0x000A
+
 #define QLCPLUS_ESTA_ID             0x7FF8
 #define QLCPLUS_DEVICE_ID           0x01090709
 #define BROADCAST_ESTA_ID           0xFFFF
@@ -188,6 +201,8 @@ public:
     static QString categoryToString(quint16 category);
 
 private:
+    enum PidDecode { DecodeNone, DecodePid };
+
     QByteArray UIDToByteArray(quint16 ESTAId, quint32 deviceId);
     QByteArray shortToByteArray(quint16 data);
     QByteArray longToByteArray(quint32 data);
