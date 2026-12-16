@@ -63,6 +63,7 @@ private slots:
      *  Top view with their labels, moved from the same menu, and on the Rig
      *  Overview's floor. */
     void stageMarksAreDrawnOnThePlotAndTheOverview();
+    void theRigOverviewDrawsTheUpstageLine();
     /** Apron depth is one rig undo step a change: two changes, two undos,
      *  each back to the depth before it; Cancel leaves none. */
     void apronDepthIsOneUndoStepAChange();
