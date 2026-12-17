@@ -635,30 +635,67 @@ void Monitor_Test::aRealShowsRigPanBench()
         view.render(&img);
         return t.nsecsElapsed() / 1e6;
     };
-    say(QString("first frame %1 ms").arg(frame(), 0, 'f', 1));
-    QList<double> rest, pan, zoom, turn;
-    for (int i = 0; i < 5; ++i)
-        rest << frame();
-    for (int i = 0; i < 20; ++i)
+    auto series = [&](const QString &label) {
+        say(QString("%1: first frame %2 ms").arg(label).arg(frame(), 0, 'f', 1));
+        QList<double> rest, pan, zoom, turn;
+        for (int i = 0; i < 5; ++i)
+            rest << frame();
+        for (int i = 0; i < 20; ++i)
+        {
+            view.m_originPx += QPointF(12, 7);
+            view.m_zoomed = true;
+            pan << frame();
+        }
+        for (int i = 0; i < 10; ++i)
+        {
+            view.zoomAt(QPointF(640, 400), view.m_scale * 1.08);
+            zoom << frame();
+        }
+        for (int i = 0; i < 10; ++i)
+        {
+            view.setAngledView(view.m_azimuthDeg + 3.0, view.m_elevationDeg + 0.5);
+            turn << frame();
+        }
+        say(label + " at rest: " + stat(rest));
+        say(label + " pan: " + stat(pan));
+        say(label + " zoom: " + stat(zoom));
+        say(label + " turn: " + stat(turn));
+    };
+    series("look");
+    /* Everything lit, as aShowsRigViewDrawTime's QLC_RIG_BENCH_LIT: dimmers
+       and colours full, shutters open, pan and tilt centred. */
+    for (Fixture *fx : doc->fixtures())
     {
-        view.m_originPx += QPointF(12, 7);
-        view.m_zoomed = true;
-        pan << frame();
+        const int at = int(fx->address());
+        QByteArray v(at + int(fx->channels()), char(0));
+        for (quint32 c = 0; c < fx->channels(); ++c)
+        {
+            const QLCChannel *ch = fx->channel(c);
+            if (ch == nullptr)
+                continue;
+            switch (ch->group())
+            {
+            case QLCChannel::Intensity: v[at + int(c)] = char(255); break;
+            case QLCChannel::Pan: case QLCChannel::Tilt: v[at + int(c)] = char(128); break;
+            case QLCChannel::Shutter:
+                v[at + int(c)] = char(255);
+                for (const QLCCapability *cap : ch->capabilities())
+                    if (cap->preset() == QLCCapability::ShutterOpen)
+                    {
+                        v[at + int(c)] = char(cap->middle());
+                        break;
+                    }
+                break;
+            default: break;
+            }
+        }
+        fx->setChannelValues(v);
     }
-    for (int i = 0; i < 10; ++i)
-    {
-        view.zoomAt(QPointF(640, 400), view.m_scale * 1.08);
-        zoom << frame();
-    }
-    for (int i = 0; i < 10; ++i)
-    {
-        view.setAngledView(view.m_azimuthDeg + 3.0, view.m_elevationDeg + 0.5);
-        turn << frame();
-    }
-    say("at rest: " + stat(rest));
-    say("pan: " + stat(pan));
-    say("zoom: " + stat(zoom));
-    say("turn: " + stat(turn));
+    view.setActiveScene(Function::invalidId());
+    view.fitToRig();
+    view.setAngledView(20.0, 30.0);
+    QCoreApplication::processEvents();
+    series("all lit");
     const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
     if (!shots.isEmpty() && QDir().mkpath(shots))
     {
