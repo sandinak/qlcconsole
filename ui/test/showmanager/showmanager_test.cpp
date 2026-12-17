@@ -4081,6 +4081,70 @@ void ShowManager_Test::duplicateIsDisabledWithNothingSelected()
     m_manager->hide();
 }
 
+void ShowManager_Test::theSelectAllKeySelectsEveryClip()
+{
+    // Three clips on two tracks.
+    m_show->tracks().first()->createShowFunction(m_sceneB)->setStartTime(5000);
+    Track *other = new Track();
+    other->setName("Sound");
+    QVERIFY(m_show->addTrack(other));
+    other->createShowFunction(m_sceneB)->setDuration(1000);
+    m_manager->updateMultiTrackView();
+    m_manager->resize(1200, 700);
+    m_manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(m_manager));
+    m_manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_manager));
+    MultiTrackView *v = m_manager->m_showview;
+    QCOMPARE(v->m_items.count(), 3);
+    auto selectOne = [v]() {
+        v->scene()->clearSelection();
+        v->m_items.first()->setSelected(true);
+        return v->selectedItems().count() == 1;
+    };
+
+    // On the focused timeline (Ctrl is ⌘ on macOS).
+    QVERIFY(selectOne());
+    v->setFocus(Qt::OtherFocusReason);
+    QTRY_VERIFY(v->hasFocus());
+    QString opened = modalTitleAfter([v]() { QTest::keyClick(v, Qt::Key_A, Qt::ControlModifier); });
+    QVERIFY2(opened.isEmpty(), qPrintable(QStringLiteral("⌘A on the timeline opened \"%1\"").arg(opened)));
+    QCOMPARE(v->selectedItems().count(), 3);
+    QVERIFY(m_manager->m_deleteAction->isEnabled());
+
+    // From the Functions list beside it (a function was just dragged from
+    // there): the timeline's clips, all of them.
+    QVERIFY(selectOne());
+    m_manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_manager));
+    m_manager->m_funcTree->setFocus(Qt::OtherFocusReason);
+    QTRY_VERIFY(m_manager->m_funcTree->hasFocus());
+    opened = modalTitleAfter([this]() {
+        QTest::keyClick(m_manager->m_funcTree, Qt::Key_A, Qt::ControlModifier); });
+    QVERIFY2(opened.isEmpty(), qPrintable(QStringLiteral("⌘A on the Shows page opened \"%1\"").arg(opened)));
+    QCOMPARE(v->selectedItems().count(), 3);
+
+    // A text field on the page keeps its own Select All.
+    QVERIFY(selectOne());
+    QLineEdit *field = new QLineEdit(QStringLiteral("a name"), m_manager);
+    auto dropField = qScopeGuard([field]() { delete field; });
+    field->show();
+    field->setFocus(Qt::OtherFocusReason);
+    QTRY_VERIFY(field->hasFocus());
+    QTest::keyClick(field, Qt::Key_A, Qt::ControlModifier);
+    QCOMPARE(field->selectedText(), QStringLiteral("a name"));
+    QCOMPARE(v->selectedItems().count(), 1);
+
+    // The Edit menu says so; nothing was added or moved.
+    QAction *all = actionOnKey(m_manager, QKeySequence(Qt::CTRL | Qt::Key_A));
+    QCOMPARE(plainName(all), QStringLiteral("Select All"));
+    QVERIFY(m_manager->m_editButton->menu()->actions().contains(all));
+    QCOMPARE(m_show->tracks().count(), 2);
+    QCOMPARE(m_show->tracks().first()->showFunctions().count(), 2);
+    QVERIFY(m_manager->m_undoStack.isEmpty());
+    m_manager->hide();
+}
+
 void ShowManager_Test::droppedVideoLandsOnTheTrack()
 {
     const QString path = dropDir()->filePath("clip.mp4");

@@ -373,6 +373,9 @@ private slots:
      *  video and New audio have no key; a text field there keeps Cmd/Ctrl+A
      *  for Select All, and the Show Tree keeps its Cmd/Ctrl+D. */
     void theShowsPagesAddKeysActThereOnly();
+    /** On the Timeline page a real Cmd/Ctrl+A selects every clip, with the
+     *  timeline focused and from the Functions list beside it. */
+    void cmdASelectsEveryClipOnTheTimeline();
     /** WF1-A: Cmd/Ctrl+D in Build's Palettes, Effects and Scenes lists
      *  duplicates the selection; Cmd/Ctrl+C then V in Effects copies the
      *  effect (it copied the outline's scene). */

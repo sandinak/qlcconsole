@@ -556,6 +556,17 @@ void ShowManager::initActions()
     connect(m_duplicateAction, SIGNAL(triggered(bool)),
             this, SLOT(slotDuplicate()));
 
+    // Cmd/Ctrl+A: every clip on the timeline. Not one of event()'s page
+    // keys: the key goes to the action only when the focused widget leaves
+    // it (a text field keeps its own Select All), and the Functions list
+    // beside the timeline, which selects one row at a time, has none.
+    m_selectAllAction = new QAction(tr("Select &All"), this);
+    m_selectAllAction->setObjectName(QStringLiteral("editSelectAll"));
+    m_selectAllAction->setShortcut(QKeySequence("CTRL+A"));
+    m_selectAllAction->setToolTip(tr("Every clip on the timeline"));
+    connect(m_selectAllAction, SIGNAL(triggered(bool)),
+            this, SLOT(slotSelectAll()));
+
     m_copyAction = new QAction(QIcon(":/editcopy.png"),
                                 tr("&Copy"), this);
     m_copyAction->setShortcut(QKeySequence("CTRL+C"));
@@ -627,7 +638,7 @@ void ShowManager::initActions()
        the focus on the page, so the Show Tree's and the Studio's ⌘D stay
        theirs; event() claims them before the window's own (File ▸ New's ⌘N). */
     for (QAction *a : { m_addTrackAction, m_addSequenceAction, m_addAudioAction, m_addVideoAction,
-                        m_duplicateAction })
+                        m_duplicateAction, m_selectAllAction })
     {
         a->setShortcutContext(Qt::WidgetWithChildrenShortcut);
         addAction(a);
@@ -748,6 +759,7 @@ void ShowManager::initToolbar()
     editButtonMenu->addAction(m_copyAction);
     editButtonMenu->addAction(m_pasteAction);
     editButtonMenu->addAction(m_duplicateAction);
+    editButtonMenu->addAction(m_selectAllAction);
     editButtonMenu->addAction(m_deleteAction);
     editButtonMenu->addSeparator();
     editButtonMenu->addAction(m_colorAction);
@@ -2634,6 +2646,20 @@ void ShowManager::moveItemToTrack(ShowItem *item, Track *dest)
     m_showview->moveItemToTrack(item, dest);
     m_doc->setModified();
     updateMultiTrackView();
+}
+
+void ShowManager::slotSelectAll()
+{
+    if (m_show == NULL)
+        return;
+    const QList<ShowItem *> items = m_showview->getItems();
+    for (ShowItem *item : items)
+        item->setSelected(true);
+    if (items.isEmpty() == false)
+    {
+        m_copyAction->setEnabled(true);
+        m_deleteAction->setEnabled(true);
+    }
 }
 
 void ShowManager::slotCopy()

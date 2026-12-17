@@ -249,6 +249,7 @@ folder is **+ Scene ▾ → New scene in a new folder…**.
 | ⌘N | Add a track or an existing function |
 | ⌘E | New sequence (**Edit ▸ New audio** and **New video** have no key: ⌘A is Select all, ⌘D Duplicate) |
 | ⌘D | Duplicate (**Edit ▸ Duplicate**, anywhere on the page): the selected clip again right after itself, else the selected track again as a new track; nothing selected, nothing. One ⌘Z takes it back |
+| ⌘A | Select all: every clip on the timeline (**Edit ▸ Select All**, anywhere on the page; a text field keeps its own) |
 | ⌘C / ⌘V / Delete | Copy / paste / delete |
 | ⌘G | Snap to grid |
 | ⌘→ / ⌘← | Zoom the timeline in / out about the playhead (Ctrl+Right / Ctrl+Left on Windows and Linux) |

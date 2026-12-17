@@ -115,6 +115,7 @@ Show Review lists it (**FILE-08**).
   add.
 - **New sequence on a track** — ⌘E; **Add a track** — ⌘N; **audio** and **video** — **Edit ▸ New audio** / **New video** (no keys: ⌘A is Select All and ⌘D Duplicate, as in every list). The keys work anywhere on the Shows page (on this page ⌘N is Add a track, not File ▸ New). A text field keeps ⌘A for Select All.
 - **Duplicate** — ⌘D (**Edit ▸ Duplicate**), anywhere on the Shows page: the selected clip again right after itself on its track (if there is room), else the selected track again, with its clips, as a new track. Greyed, and ⌘D does nothing, with neither selected. One ⌘Z takes it back.
+- **Select every clip** — ⌘A (**Edit ▸ Select All**), anywhere on the Timeline page, the Functions list beside it included: every clip on every track, ready to delete or move. A text field (a name being typed) keeps ⌘A for its own text.
 - **Several songs on a track** — songs sit one after another on a lane, never over each other. A new, existing or pasted audio goes at the playhead, or right after the clip in the way (the footer says so); touching clips are fine. To fit a song into the space left by a longer one, drag the longer one's right edge in: the trimmed-off part is free again.
 - **Edit an item** — double-click it (a scene clip opens its scene).
 - **Time an item exactly** — ⌘T: its start and length. A sequence or
