@@ -425,6 +425,10 @@ public slots:
     /** Update the fixture values for rendering, passing the
      *  universe array of values */
     void slotUpdateValues();
+    /** The fixture's values changed (Fixture::valuesChanged(), every
+     *  output frame while a cue plays): at the plot's pace
+     *  (MonitorGraphicsView::paceValues()), or not at all while hidden. */
+    void slotValuesChanged();
     void slotStrobeTimer();
 
 protected:
