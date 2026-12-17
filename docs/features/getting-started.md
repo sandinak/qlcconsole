@@ -324,7 +324,10 @@ both. Going back to Design always asks first (0.7): with nothing running,
 for Return and Esc); while cues run, **Stop the Show and Edit** stops them
 all and **Keep Running** stays. A show locked with a PIN asks for the PIN
 instead. The phone's toggle (web access) skips the *Go back to Design?*
-question: nobody may be at the console to answer it. See [Running the show](#running-the-show) and
+question: nobody may be at the console to answer it. A board's
+**SHIFT + Design/Operate** skips it too when nothing is running (the
+Shift held with the key is the confirmation); a running show or a PIN
+still asks. See [Running the show](#running-the-show) and
 [Show only](fixture-manager.md#output-rules).
 
 ### Views
