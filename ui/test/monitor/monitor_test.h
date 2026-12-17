@@ -969,6 +969,9 @@ private slots:
     /** A lantern is a practical (hurricane / porch lantern): hook, cap,
      *  glass and base, glowing all round. */
     void aLanternIsAPracticalThatGlowsAllRound();
+    /** A plot on another tab works out no fixture's colour or level as the
+     *  values change; it shows each as it is now the moment it is back. */
+    void aHiddenPlotLeavesItsFixturesAlone();
     /** A staff is a pole wound with LED strip: a helix from the side, a
      *  dot from above. */
     void aStaffIsAPoleWoundWithLedStrip();

@@ -1574,6 +1574,8 @@ private:
 
     /** Map of the rendered MonitorFixtureItem with their ID */
     QHash <quint32, MonitorFixtureItem*> m_fixtures;
+    /** Hidden after being shown: the fixtures' values rest (MonitorFixtureItem::setValuesLive()) */
+    bool m_valuesResting = false;
     QRectF m_lastBand;      ///< Q201: the last rubber band (scene)
 
     /** Interactive truss items keyed by truss ID. */

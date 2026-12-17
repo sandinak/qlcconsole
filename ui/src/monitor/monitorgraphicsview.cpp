@@ -971,6 +971,10 @@ MonitorGraphicsView::~MonitorGraphicsView()
 void MonitorGraphicsView::hideEvent(QHideEvent *event)
 {
     m_hazardViz->setActive(false);
+    // The fixtures' values rest while nobody sees them (setValuesLive()).
+    m_valuesResting = true;
+    for (MonitorFixtureItem *item : std::as_const(m_fixtures))
+        item->setValuesLive(false);
     QGraphicsView::hideEvent(event);
 }
 
@@ -999,6 +1003,10 @@ void MonitorGraphicsView::showEvent(QShowEvent *event)
 {
     QGraphicsView::showEvent(event);
     m_hazardViz->setActive(true);
+    // Each fixture as it is now, before the first frame shows.
+    m_valuesResting = false;
+    for (MonitorFixtureItem *item : std::as_const(m_fixtures))
+        item->setValuesLive(true);
     // paintEvent() does the real work; this just guarantees one repaint.
     update();
     // The lasers' output follows again (it rests while the plot is hidden).
@@ -4595,6 +4603,8 @@ void MonitorGraphicsView::addFixture(quint32 id, QPointF pos)
         return;
 
     MonitorFixtureItem *item = new MonitorFixtureItem(m_doc, id);
+    if (m_valuesResting)
+        item->setValuesLive(false);     // hidden: it catches up when shown
     item->setZValue(2);
     item->setViewHint(viewScale(), 90.0 * m_viewRotation);
     item->setRealPosition(pos);

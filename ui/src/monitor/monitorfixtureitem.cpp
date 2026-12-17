@@ -1004,6 +1004,14 @@ void MonitorFixtureItem::slotUpdateValues()
     if (m_fid == Fixture::invalidId())
         return;
 
+    /* Off screen: caught up when the plot shows again (setValuesLive()) */
+    if (!m_valuesLive)
+    {
+        m_valuesStale = true;
+        return;
+    }
+    m_valuesStale = false;
+
     /* Check that this MonitorFixture's fixture really exists */
     Fixture* fxi = m_doc->fixture(m_fid);
     if (fxi == NULL)
