@@ -55,6 +55,7 @@
 #include <QPointer>
 #include <QToolTip>
 #include <QCursor>
+#include <QSettings>
 #include <QTreeWidget>
 #include <QLocale>
 #include <QRegularExpression>
@@ -284,6 +285,45 @@ void ShowTreeView::setPreviewScreensOnly(bool on)
         m_st->markEdited(currentCueId());
     syncPreview();
     updatePageRig();
+}
+
+QString ShowTreeView::previewWhereKey()
+{
+    return QStringLiteral("showtree/previewWhere");
+}
+
+QString ShowTreeView::previewWhereSetting()
+{
+    const QString v = QSettings().value(previewWhereKey(), QStringLiteral("stage")).toString();
+    return v == QLatin1String("screens") || v == QLatin1String("auto") ? v : QStringLiteral("stage");
+}
+
+void ShowTreeView::setPreviewWhereSetting(const QString &where)
+{
+    if (where == previewWhereSetting() && QSettings().contains(previewWhereKey()))
+        return;
+    QSettings().setValue(previewWhereKey(), where);
+    if (ShowTreeView *view = instance())
+        view->applyPreviewWhere(true);
+}
+
+void ShowTreeView::applyPreviewWhere(bool force)
+{
+    const QString where = previewWhereSetting();
+    if (where != QLatin1String("auto"))
+    {
+        m_previewAutoRunning = -1;
+        if (force)
+            setPreviewScreensOnly(where == QLatin1String("screens"));
+        return;
+    }
+    // Auto: follow the run. Only a start or a stop switches, so a click on
+    // the bar holds until the next one.
+    const int running = m_st->listsRunning().isEmpty() ? 0 : 1;
+    if (!force && running == m_previewAutoRunning)
+        return;
+    m_previewAutoRunning = running;
+    setPreviewScreensOnly(running == 1);
 }
 
 QString ShowTreeView::contextEditingText() const

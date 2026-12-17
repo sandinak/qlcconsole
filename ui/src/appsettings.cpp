@@ -632,6 +632,22 @@ AppSettings::AppSettings(App *app, QWidget *parent)
         m_duplicateCombo->setCurrentIndex(idx < 0 ? 0 : idx);
     }
     stLayout->addRow(tr("Duplicate in a tracking list:"), m_duplicateCombo);
+    // Where a cue picked in Design plays: the bar's On stage | Screens only.
+    m_previewWhereCombo = new QComboBox(stGroup);
+    m_previewWhereCombo->setObjectName(QStringLiteral("settingsPreviewWhere"));
+    m_previewWhereCombo->addItem(tr("On stage"), QStringLiteral("stage"));
+    m_previewWhereCombo->addItem(tr("Screens only while a list runs"), QStringLiteral("auto"));
+    m_previewWhereCombo->addItem(tr("Screens only"), QStringLiteral("screens"));
+    m_previewWhereCombo->setToolTip(tr("Where a cue you pick in Design plays. On stage: on the rig. Screens only: "
+                                       "in the rig views, the stage keeps what it has. While a list runs: "
+                                       "Screens only while a cue list is running, On stage when none is. "
+                                       "The cue page's On stage | Screens only switch still changes it "
+                                       "for now."));
+    {
+        const int idx = m_previewWhereCombo->findData(ShowTreeView::previewWhereSetting());
+        m_previewWhereCombo->setCurrentIndex(idx < 0 ? 0 : idx);
+    }
+    stLayout->addRow(tr("Preview in Design:"), m_previewWhereCombo);
     // Move in black is set on the Show Tree's MIB button, its one switch (Q91).
     mainLayout->addWidget(stGroup);
 
@@ -957,6 +973,7 @@ void AppSettings::accept()
     QSettings().setValue(ShowTreeView::recordSettingKey(false), m_recordDesignCombo->currentData().toString());
     QSettings().setValue(ShowTreeView::recordSettingKey(true), m_recordPerformCombo->currentData().toString());
     QSettings().setValue(ShowTreeView::duplicateSettingKey(), m_duplicateCombo->currentData().toString());
+    ShowTreeView::setPreviewWhereSetting(m_previewWhereCombo->currentData().toString());
     const MeasurementUnits::LengthUnit unit =
             MeasurementUnits::LengthUnit(m_unitsCombo->currentData().toInt());
     if (unit != MeasurementUnits::preferredLength())

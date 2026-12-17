@@ -112,6 +112,7 @@ private:
     QComboBox *m_recordDesignCombo;
     QComboBox *m_recordPerformCombo;
     QComboBox *m_duplicateCombo;
+    QComboBox *m_previewWhereCombo;
     // Auto move-in-black: the show's (ProgrammerController), saved with it
     // Measurement units (MeasurementUnits::preferredLength)
     QComboBox *m_unitsCombo;
