@@ -44,6 +44,8 @@
 #include "effectinstance.h"
 #include "qlcpalette.h"
 #include "scene.h"
+#include "showreview.h"
+#include "showtreecontroller.h"
 #include <QElapsedTimer>
 #include <algorithm>
 #include "doc.h"
@@ -313,6 +315,24 @@ void ShowPlayback_Test::hisShowsEffectsCostPerCue()
     EffectScriptRunner *runner = m_doc->effectScriptRunner();
     QVERIFY(runner != nullptr);
     const int ticks = qMax(10, qEnvironmentVariableIntValue("QLC_EFFECT_BENCH_TICKS"));
+    /* The footer's review re-runs 2 s after any of these (App::initStatusBar):
+       how long it takes on this show, and how often a GO sets it off. */
+    {
+        QElapsedTimer r;
+        r.start();
+        const ShowReview::Result res = m_doc->showReview()->run();
+        qInfo().noquote() << QString("show review: %1 ms, %2 findings").arg(r.elapsed()).arg(res.findings.size());
+        QStringList slow;
+        for (auto it = res.checkMs.constBegin(); it != res.checkMs.constEnd(); ++it)
+            if (it.value() >= 10)
+                slow << QString("%1 %2 ms").arg(it.key()).arg(it.value());
+        qInfo().noquote() << "  checks over 10 ms:" << slow.join(", ");
+    }
+    int nModified = 0, nFnChanged = 0, nTree = 0, nFxChanged = 0;
+    connect(m_doc, &Doc::modified, this, [&nModified](bool) { ++nModified; });
+    connect(m_doc, &Doc::functionChanged, this, [&nFnChanged](quint32) { ++nFnChanged; });
+    connect(m_doc, &Doc::fixtureChanged, this, [&nFxChanged](quint32) { ++nFxChanged; });
+    connect(m_doc->showTree(), &ShowTreeController::changed, this, [&nTree]() { ++nTree; });
     double worst = 0;
     QString worstCue;
     for (int cue = 0; cue < list->stepsCount(); ++cue)
@@ -326,6 +346,18 @@ void ShowPlayback_Test::hisShowsEffectsCostPerCue()
         for (int i = 0; i < ticks; ++i)
             QMetaObject::invokeMethod(runner, "slotTick", Qt::DirectConnection);
         const double hostMs = double(clock.nsecsElapsed()) / 1e6 / ticks;
+        /* And what the MasterTimer thread pays for them each frame
+           (EffectScriptRunner::writeDMX(): the writes onto its faders). */
+        double dmxMs = 0;
+        {
+            QList<Universe *> ua = m_doc->inputOutputMap()->claimUniverses();
+            QElapsedTimer w;
+            w.start();
+            for (int i = 0; i < ticks; ++i)
+                runner->writeDMX(m_doc->masterTimer(), ua);
+            dmxMs = double(w.nsecsElapsed()) / 1e6 / ticks;
+            m_doc->inputOutputMap()->releaseUniverses(false);
+        }
         struct Row { double ms; int writes; QString name; };
         QList<Row> rows;
         for (EffectInstance *inst : runner->m_instances)
@@ -346,9 +378,14 @@ void ShowPlayback_Test::hisShowsEffectsCostPerCue()
         QStringList top;
         for (int i = 0; i < rows.size() && i < 4; ++i)
             top << QString("%1 ms %2 writes %3").arg(rows.at(i).ms, 0, 'f', 2).arg(rows.at(i).writes).arg(rows.at(i).name);
-        qInfo().noquote() << QString("cue %1: effect host %2 ms a tick (%3%% of the GUI thread at 50 Hz), %4 effects; %5")
+        qInfo().noquote() << QString("cue %1: effect host %2 ms a tick (%3%% of the GUI thread at 50 Hz), "
+                                     "its DMX %4 ms a frame on the timer thread, %5 effects; "
+                                     "signals since the last cue: modified %6, functionChanged %7, fixtureChanged %8, tree %9; %10")
                              .arg(num).arg(hostMs, 0, 'f', 2).arg(hostMs * 50 / 10.0, 0, 'f', 0)
-                             .arg(rows.size()).arg(top.join(QStringLiteral(" | ")));
+                             .arg(dmxMs, 0, 'f', 2).arg(rows.size())
+                             .arg(nModified).arg(nFnChanged).arg(nFxChanged).arg(nTree)
+                             .arg(top.join(QStringLiteral(" | ")));
+        nModified = nFnChanged = nTree = nFxChanged = 0;
         if (hostMs > worst)
         {
             worst = hostMs;
