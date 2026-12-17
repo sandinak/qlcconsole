@@ -43,6 +43,11 @@ private slots:
      *  the top) breathes as the first did. */
     void hisShowPlaysAsItReads();
 
+    /** What each cue's script effects cost the GUI thread a tick, cue by
+     *  cue through the main list, and which effect costs it
+     *  (QLC_EFFECT_BENCH=<show>; skipped without it). Reported, not checked. */
+    void hisShowsEffectsCostPerCue();
+
 private:
     bool loadShow(const QString &path);
     void stopAll();

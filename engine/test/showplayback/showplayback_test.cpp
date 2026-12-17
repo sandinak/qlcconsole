@@ -40,6 +40,12 @@
 #include "fixture.h"
 #include "chaser.h"
 #include "effectscriptcache.h"
+#include "effectscriptrunner.h"
+#include "effectinstance.h"
+#include "qlcpalette.h"
+#include "scene.h"
+#include <QElapsedTimer>
+#include <algorithm>
 #include "doc.h"
 
 void ShowPlayback_Test::init()
@@ -280,6 +286,76 @@ void ShowPlayback_Test::hisShowPlaysAsItReads()
                      qPrintable(QString("wash channel %1 breathes in run 1 (%2 levels), not in run 2 (%3)")
                                 .arg(ch).arg(one.size()).arg(two.size())));
     }
+}
+
+/* A show's script effects on the GUI thread, cue by cue: GO through the main
+   list, let each cue start (25 ticks), then time the effect host's tick (what
+   the GUI thread pays 50 times a second) and each running effect's own
+   script. QLC_EFFECT_BENCH=<show>; nothing asserted -- the numbers to watch
+   (docs/performance.md). */
+void ShowPlayback_Test::hisShowsEffectsCostPerCue()
+{
+    const QString path = qEnvironmentVariable("QLC_EFFECT_BENCH");
+    if (path.isEmpty() || !QFileInfo::exists(path))
+        QSKIP("set QLC_EFFECT_BENCH to a show file");
+    QVERIFY(loadShow(path));
+    Chaser *list = nullptr;
+    for (Function *f : m_doc->functions())
+    {
+        Chaser *c = qobject_cast<Chaser *>(f);
+        if (c && c->stepsCount() > 3 && (list == nullptr || c->stepsCount() > list->stepsCount()))
+            list = c;
+    }
+    if (m_doc->showControl()->mainCueList() != Function::invalidId())
+        if (Chaser *m = qobject_cast<Chaser *>(m_doc->function(m_doc->showControl()->mainCueList())))
+            list = m;
+    QVERIFY(list != nullptr);
+    EffectScriptRunner *runner = m_doc->effectScriptRunner();
+    QVERIFY(runner != nullptr);
+    const int ticks = qMax(10, qEnvironmentVariableIntValue("QLC_EFFECT_BENCH_TICKS"));
+    double worst = 0;
+    QString worstCue;
+    for (int cue = 0; cue < list->stepsCount(); ++cue)
+    {
+        go(list);
+        tick(25);
+        const int at = list->currentStepIndex();
+        const QString num = at >= 0 && at < list->stepsCount() ? list->stepAt(at)->cueNumber : QString("?");
+        QElapsedTimer clock;
+        clock.start();
+        for (int i = 0; i < ticks; ++i)
+            QMetaObject::invokeMethod(runner, "slotTick", Qt::DirectConnection);
+        const double hostMs = double(clock.nsecsElapsed()) / 1e6 / ticks;
+        struct Row { double ms; int writes; QString name; };
+        QList<Row> rows;
+        for (EffectInstance *inst : runner->m_instances)
+        {
+            QElapsedTimer one;
+            one.start();
+            for (int i = 0; i < ticks; ++i)
+                inst->runTick();
+            const double ms = double(one.nsecsElapsed()) / 1e6 / ticks;
+            const QLCPalette *pal = m_doc->palette(inst->effectPaletteId());
+            const Function *sc = m_doc->function(inst->sceneId());
+            rows << Row { ms, int(inst->dmxWrites().size()),
+                          QString("%1 [%2] in %3").arg(pal ? pal->name() : QString("?"),
+                                                       pal ? QFileInfo(pal->scriptPath()).completeBaseName() : QString(),
+                                                       sc ? sc->name() : QString("?")) };
+        }
+        std::sort(rows.begin(), rows.end(), [](const Row &a, const Row &b) { return a.ms > b.ms; });
+        QStringList top;
+        for (int i = 0; i < rows.size() && i < 4; ++i)
+            top << QString("%1 ms %2 writes %3").arg(rows.at(i).ms, 0, 'f', 2).arg(rows.at(i).writes).arg(rows.at(i).name);
+        qInfo().noquote() << QString("cue %1: effect host %2 ms a tick (%3%% of the GUI thread at 50 Hz), %4 effects; %5")
+                             .arg(num).arg(hostMs, 0, 'f', 2).arg(hostMs * 50 / 10.0, 0, 'f', 0)
+                             .arg(rows.size()).arg(top.join(QStringLiteral(" | ")));
+        if (hostMs > worst)
+        {
+            worst = hostMs;
+            worstCue = num;
+        }
+    }
+    qInfo().noquote() << QString("worst cue %1: %2 ms a tick").arg(worstCue).arg(worst, 0, 'f', 2);
 }
 
 QTEST_GUILESS_MAIN(ShowPlayback_Test)
