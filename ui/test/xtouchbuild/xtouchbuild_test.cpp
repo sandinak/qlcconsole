@@ -26,7 +26,10 @@
 
 #include <QApplication>
 #include <QFileInfo>
+#include <QDir>
 #include <QDialog>
+#include <QMenu>
+#include <QLabel>
 #include <QMessageBox>
 #include <QStatusBar>
 #include <QTabWidget>
@@ -40,11 +43,11 @@
 #include "app.h"
 #include "programmingmanager.h"
 #include "workbench.h"
+#include "showtreeview.h"
 #undef protected
 #undef private
 #include "simmididevice.h"
 #include "showtreecontroller.h"
-#include "showtreeview.h"
 #include "workbenchstack.h"
 #include "treecuestack.h"
 #include "boardtransport.h"
@@ -242,6 +245,14 @@ void XTouchBuild_Test::makeShow()
     m_front = st->addLayer(m_cue, front, "Front");
     QVERIFY(st->setLayerLook(m_cue, m_front, st->lookForPalette(full->id())));
     QVERIFY(st->setLayerLook(m_cue, st->addLayer(m_cue, back, "Back"), st->lookForPalette(full->id())));
+    /* A tracking list: T2 has its own Front, Back carried in from T1. The
+       tree lists Front, then ⤳ Back; the resolution has Back first. */
+    const quint32 two = st->addCueList(prod, "Act Two", ShowTree::ListMode::Tracking);
+    const quint32 t1 = st->addCue(two, -1, QStringLiteral("T1"));
+    QVERIFY(st->setLayerLook(t1, st->addLayer(t1, back, "Back"), st->lookForPalette(full->id())));
+    m_tracked = st->addCue(two, 0, QStringLiteral("T2"));
+    m_trackedFront = st->addLayer(m_tracked, front, "Front");
+    QVERIFY(st->setLayerLook(m_tracked, m_trackedFront, st->lookForPalette(full->id())));
     QVERIFY(st->setCurrentProduction(prod) || st->currentProduction() == prod);
     settle(50);
 }
@@ -448,6 +459,161 @@ void XTouchBuild_Test::aCueOpenedFromTheShowTreeIsOnTheStrips()
     QVERIFY(!rides->hasRides());
     QVERIFY(tree->closeWorkbench());
     settle(50);
+}
+
+/* NX9 (evoms, 6711): right-click a cue in the Show Tree, Open in Workbench:
+   the cue opens in the Workbench docked there -- from nothing docked, and
+   with a collection docked (NX7 / NX8 just before). */
+void XTouchBuild_Test::openInWorkbenchFromTheTreesMenuOpensTheCue()
+{
+    ShowTreeView *tree = ShowTreeView::instance();
+    QVERIFY(tree != nullptr);
+    m_app->m_tab->setCurrentWidget(tree);
+    settle(100);
+    auto openFromMenu = [this, tree]() -> QString {
+        QTreeWidgetItem *item = tree->findItem(m_cue, ShowTree::invalidId());
+        if (item == nullptr)
+            return QStringLiteral("no tree item for the cue");
+        QMenu menu;
+        tree->fillTreeMenu(&menu, item);
+        QAction *open = nullptr;
+        for (QAction *a : menu.findChildren<QAction *>())
+            if (a->text() == QLatin1String("Open in Workbench") && a->isEnabled())
+                open = a;
+        if (open == nullptr)
+            return QStringLiteral("no Open in Workbench on the cue's menu");
+        open->trigger();
+        settle(100);
+        Workbench *bench = tree->dockedWorkbench();
+        TreeCueStack *cs = bench != nullptr ? qobject_cast<TreeCueStack *>(bench->stack()) : nullptr;
+        if (cs == nullptr || cs->cueId() != m_cue)
+            return QStringLiteral("the cue is not open in the docked Workbench (%1)")
+                .arg(bench == nullptr ? QStringLiteral("nothing docked") : bench->stack() == nullptr
+                     ? QStringLiteral("empty") : bench->stack()->title());
+        if (!bench->isVisible() || bench->width() < 50)
+            return QStringLiteral("the Workbench is docked but not seen (visible %1, %2 px wide)")
+                .arg(bench->isVisible()).arg(bench->width());
+        return QString();
+    };
+    // Nothing docked.
+    QString why = openFromMenu();
+    QVERIFY2(why.isEmpty(), qPrintable(why));
+    QVERIFY(tree->closeWorkbench());
+    settle(50);
+    // The collection docked first, as NX8 left it.
+    QVERIFY(ProgrammingManager::openFunction(m_collection));
+    settle(100);
+    QVERIFY(tree->dockedWorkbench() != nullptr);
+    why = openFromMenu();
+    QVERIFY2(why.isEmpty(), qPrintable(why));
+    // Build mode: the cue's layers.
+    QVERIFY(key(kAudioInst));
+    settle(50);
+    const QStringList names = stripLine(0);
+    QVERIFY2(names.size() == 8 && names.at(0) == QLatin1String("Front") && names.at(1) == QLatin1String("Back"),
+             qPrintable(names.join(QStringLiteral("|"))));
+    QVERIFY(tree->closeWorkbench());
+    settle(50);
+}
+
+/* NX9 (evoms, 6711: "workbench isn't really a clear delineator in that
+   window"): docked in the Show Tree the Workbench says so and what it
+   holds, and Open in Workbench answers even with the cue already in it
+   (the tree's selection had opened it: nothing changed, nothing said). */
+void XTouchBuild_Test::openInWorkbenchAnswersWithTheCueAlreadyDocked()
+{
+    ShowTreeView *tree = ShowTreeView::instance();
+    m_app->m_tab->setCurrentWidget(tree);
+    settle(100);
+    // Shots for review (QLC_SHOT_DIR): the Show Tree with the cue docked.
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    auto shoot = [this, &shots](const QString &name) {
+        if (shots.isEmpty())
+            return;
+        QDir().mkpath(shots);
+        m_app->grab().save(QDir(shots).filePath(name));
+    };
+    if (!shots.isEmpty())
+    {
+        m_app->resize(1400, 860);
+        settle(100);
+    }
+    QVERIFY(tree->openInWorkbench(m_cue));
+    settle(50);
+    shoot(QStringLiteral("showtree-workbench-docked.png"));
+    Workbench *bench = tree->dockedWorkbench();
+    QVERIFY(bench != nullptr);
+    QLabel *band = bench->findChild<QLabel *>(QStringLiteral("workbenchDockBand"));
+    QVERIFY2(band != nullptr && band->isVisible(), "no band naming the docked Workbench");
+    QVERIFY2(band->text().startsWith(QStringLiteral("Workbench · ")) && band->text().contains(QLatin1String("SHOUT")),
+             qPrintable(band->text()));
+    tree->m_hint->clear();
+    settle(950);                     // any earlier light gone
+
+    // The cue already docked: Open in Workbench from its menu.
+    QTreeWidgetItem *item = tree->findItem(m_cue, ShowTree::invalidId());
+    QVERIFY(item != nullptr);
+    QMenu menu;
+    tree->fillTreeMenu(&menu, item);
+    QAction *open = nullptr;
+    for (QAction *a : menu.findChildren<QAction *>())
+        if (a->text() == QLatin1String("Open in Workbench") && a->isEnabled())
+            open = a;
+    QVERIFY(open != nullptr);
+    open->trigger();
+    settle(50);
+    shoot(QStringLiteral("showtree-workbench-open-again.png"));
+    QVERIFY(tree->dockedWorkbench() == bench);
+    QVERIFY2(band->property("lit").toBool(), "the band did not light: no visible answer");
+    QVERIFY2(tree->m_hint->text().contains(QLatin1String("SHOUT"))
+                 && tree->m_hint->text().contains(QLatin1String("is in the Workbench")),
+             qPrintable(QStringLiteral("hint: \"%1\"").arg(tree->m_hint->text())));
+    settle(950);
+    QVERIFY(!band->property("lit").toBool());
+    // Back home: no band.
+    QVERIFY(tree->closeWorkbench());
+    settle(50);
+    QVERIFY(bench->findChild<QLabel *>(QStringLiteral("workbenchDockBand")) == nullptr
+            || !bench->findChild<QLabel *>(QStringLiteral("workbenchDockBand"))->isVisible());
+}
+
+/* The strips in the order the tree lists a cue's layers (evoms 6711: "not
+   in the same order as the layers under a scene"): its own, then what is
+   carried in -- in Build mode (the cue in the Workbench) and Show Tree mode. */
+void XTouchBuild_Test::theStripsGoInTheTreesOrder()
+{
+    ShowTreeView *tree = ShowTreeView::instance();
+    m_app->m_tab->setCurrentWidget(tree);
+    settle(100);
+    QTreeWidgetItem *item = tree->findItem(m_tracked, ShowTree::invalidId());
+    QVERIFY(item != nullptr);
+    QStringList shown;
+    for (int i = 0; i < item->childCount(); ++i)
+        shown << item->child(i)->text(0);
+    QCOMPARE(shown, (QStringList{ QStringLiteral("Front"), QStringLiteral("⤳ Back") }));
+    BoardTransport *bt = m_app->doc()->controlMap()->transport();
+
+    // Build: T2 in the Workbench; its rows, and the strips, as the tree.
+    QVERIFY(tree->openInWorkbench(m_tracked));
+    settle(100);
+    QVERIFY(key(kAudioInst));
+    settle(50);
+    QStringList names = stripLine(0);
+    QVERIFY2(names.size() == 8 && names.at(0) == QLatin1String("Front") && names.at(1) == QLatin1String("Back"),
+             qPrintable(QStringLiteral("Build: [%1]").arg(names.join(QStringLiteral("|")))));
+    QCOMPARE(bt->stripLayer(kUniverse, 0), m_trackedFront);
+    QVERIFY(tree->closeWorkbench());
+    settle(50);
+
+    // Show Tree mode: T2 the edited cue.
+    m_app->doc()->showTree()->markEdited(m_tracked);
+    QVERIFY(key(kAudioTracks));
+    settle(50);
+    QCOMPARE(bt->mode(kUniverse), BoardTransport::ShowTree);
+    names = stripLine(0);
+    QVERIFY2(names.size() == 8 && names.at(0) == QLatin1String("Front") && names.at(1) == QLatin1String("Back"),
+             qPrintable(QStringLiteral("Show Tree: [%1]").arg(names.join(QStringLiteral("|")))));
+    QCOMPARE(bt->stripLayer(kUniverse, 0), m_trackedFront);
 }
 
 /* A collection opened in the Show Tree's Workbench, the tab left and come

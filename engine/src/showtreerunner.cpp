@@ -24,6 +24,8 @@
 
 #include "showtreecontroller.h"
 #include <QLocale>
+#include <QHash>
+#include <QSet>
 
 #include "qlcpalette.h"
 #include "function.h"
@@ -44,6 +46,39 @@ quint32 ShowTreeController::cueOfStep(quint32 listId, int step, int subStep) con
     if (subs == nullptr || subStep >= subs->cues.count())
         return invalidId();
     return subs->cues.at(subStep).id;
+}
+
+QList<quint32> ShowTreeController::ownLayerOrder(quint32 cueId) const
+{
+    QList<quint32> out;
+    const Cue *c = cue(cueId);
+    if (c == nullptr)
+        return out;
+    /* As the tree builds them (ShowTreeView): a child goes under its parent
+       when the parent came before it in the cue's list, otherwise at the top. */
+    QHash<quint32, QList<quint32>> children;
+    QList<quint32> tops;
+    QSet<quint32> placed;
+    for (const Layer &l : c->layers)
+    {
+        if (l.parent != invalidId() && placed.contains(l.parent))
+            children[l.parent] << l.id;
+        else
+            tops << l.id;
+        placed.insert(l.id);
+    }
+    QList<quint32> stack;
+    for (int i = int(tops.size()) - 1; i >= 0; --i)
+        stack << tops.at(i);
+    while (!stack.isEmpty())
+    {
+        const quint32 id = stack.takeLast();
+        out << id;
+        const QList<quint32> kids = children.value(id);
+        for (int i = int(kids.size()) - 1; i >= 0; --i)
+            stack << kids.at(i);
+    }
+    return out;
 }
 
 bool ShowTreeController::resolvedCue(quint32 cueId, ResolvedCue *out) const
