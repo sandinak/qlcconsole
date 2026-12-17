@@ -267,6 +267,11 @@ public:
     /** Cue @a cueId resolved as it plays (tracked, included, its own; a
      *  sub-cue from its cue). False: no such cue. */
     bool resolvedCue(quint32 cueId, ShowTree::ResolvedCue *out) const;
+    /** Cue @a cueId's own layers in the order the Show Tree lists them
+     *  under it: each top layer followed by its child layers (§3.5), as
+     *  the tree nests them. The boards' strips go in this order. Empty: no
+     *  such cue. */
+    QList<quint32> ownLayerOrder(quint32 cueId) const;
     /** What changes on stage going from cue @a fromCue to cue @a toCue
      *  (§6B "what changes"): per layer, only the attributes that differ --
      *  "Towers → Red, spread +5, gobo Breakup; BackStage in → Green,

@@ -1100,6 +1100,9 @@ public:
     /** The tree's selection (a cue, a look, a layer -- every layer of several
      *  selected) in the Workbench: an edit there reaches all of them. */
     bool openSelectionInWorkbench();
+    /** Open in Workbench answered: the docked Workbench wide enough to
+     *  see, its band lit, the hint "… is in the Workbench". */
+    void answerOpenInWorkbench();
     /** Function @a functionId (a scene, a collection, a chaser...) in the
      *  Workbench, docked here with no cue (board Q228: Build is not a tab
      *  of the qlcconsole view); ↩ Show Tree comes back. False: no such

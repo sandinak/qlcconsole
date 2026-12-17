@@ -57,6 +57,15 @@ private slots:
     /** A collection open in the Show Tree's Workbench comes back with the
      *  tab (left and come back to): Build mode's strips name its scenes. */
     void aCollectionComesBackWithTheShowTreeTab();
+    /** NX9: a cue's right-click Open in Workbench opens it in the docked
+     *  Workbench (none docked, or a collection docked). */
+    void openInWorkbenchFromTheTreesMenuOpensTheCue();
+    /** The strips in the tree's order of a cue's layers (own, then carried
+     *  in), in Build and Show Tree mode. */
+    void theStripsGoInTheTreesOrder();
+    /** NX9: the docked Workbench has a band naming it and the cue; Open in
+     *  Workbench lights it and says so with the cue already docked. */
+    void openInWorkbenchAnswersWithTheCueAlreadyDocked();
     /** Nothing in the Workbench: A.INST again, SEL and SHIFT + F1 say so
      *  in the footer and the Board Log. */
     void nothingInTheWorkbenchIsSaidInTheBoardLog();
@@ -76,6 +85,8 @@ private:
     quint32 m_collection = 0;
     quint32 m_cue = 0;
     quint32 m_front = 0;
+    quint32 m_tracked = 0;          //!< T2 of the tracking list
+    quint32 m_trackedFront = 0;     //!< T2's own Front
 };
 
 #endif

@@ -186,9 +186,19 @@ QList<quint32> BoardTransport::editLayers() const
     ResolvedCue rc;
     if (st == nullptr || !st->resolvedCue(editCue(), &rc))
         return out;
+    QList<quint32> resolved;
     for (const ResolvedLayer &rl : rc.layers)
-        if (rl.layerId != kNone && !out.contains(rl.layerId))
-            out << rl.layerId;
+        if (rl.layerId != kNone && !resolved.contains(rl.layerId))
+            resolved << rl.layerId;
+    /* In the tree's order (bench, evoms 6711: "not in the same order as the
+       layers under a cue"): the cue's own layers as the tree lists them,
+       then what is carried in. The resolution has the carried-in first. */
+    for (quint32 id : st->ownLayerOrder(editCue()))
+        if (resolved.contains(id))
+            out << id;
+    for (quint32 id : std::as_const(resolved))
+        if (!out.contains(id))
+            out << id;
     return out;
 }
 
