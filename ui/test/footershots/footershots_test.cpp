@@ -36,6 +36,7 @@
 #include "scene.h"
 #include "mastertimer.h"
 #include "loadbreakdown.h"
+#include "footericons.h"
 #include "fixture.h"
 #include <QPushButton>
 #include <QLabel>
@@ -205,6 +206,26 @@ void FooterShots_Test::theLoadChipListsTheHeaviestFunctions()
         QCOMPARE(open, 1);
         pop = visiblePopup(app);
         QVERIFY(pop != nullptr);
+        for (int i = 0; i < 40 && (row = pop->findChild<QPushButton *>(QStringLiteral("loadRow"))) == nullptr; i++)
+        {
+            settle(60);
+            pop->refresh();
+        }
+        QVERIFY(row != nullptr);
+    }
+
+    /* "when I click on the logo for the load .. nothing pops up"
+       (2026-12-17): the gauge icon beside the chip opens the same list. */
+    {
+        pop->hide();
+        settle(300);                            // a click straight after a close is that click's release
+        FooterBadge *icon = app.footerBadge(QStringLiteral("load"));
+        QVERIFY(icon != nullptr);
+        QVERIFY(icon->isVisible());
+        QVERIFY(icon->cursor().shape() == Qt::PointingHandCursor);
+        QTest::mouseClick(icon, Qt::LeftButton);
+        pop = visiblePopup(app);
+        QVERIFY2(pop != nullptr, "a click on the load icon opened nothing");
         for (int i = 0; i < 40 && (row = pop->findChild<QPushButton *>(QStringLiteral("loadRow"))) == nullptr; i++)
         {
             settle(60);

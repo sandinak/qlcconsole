@@ -9965,6 +9965,9 @@ void App::addFooterChip(QStatusBar *sb, QWidget *chip, const QString &id, bool p
 void App::syncFooterBadge(FooterBadge *badge)
 {
     const bool user = m_footerHidden.contains(badge->id());
+    // A click on the icon is the chip's (FooterBadge::event()): its pointer too.
+    if (badge->chip()->testAttribute(Qt::WA_SetCursor))
+        badge->setCursor(badge->chip()->cursor());
     badge->setVisible(!badge->chip()->isHidden() && !user && !badge->property("footerDropped").toBool());
 }
 
