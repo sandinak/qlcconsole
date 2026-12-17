@@ -443,6 +443,7 @@ private:
     QAction *m_copyAction;
     QAction *m_pasteAction;
     QAction *m_duplicateAction = nullptr;    ///< Edit ▸ Duplicate, ⌘D
+    QAction *m_selectAllAction = nullptr;    ///< Edit ▸ Select All, ⌘A
     QAction *m_deleteAction;
     QAction *m_colorAction;
     QAction *m_lockAction;
@@ -595,6 +596,10 @@ protected slots:
     void duplicateItem(ShowItem *item);
     void renameItem(ShowItem *item);
     void moveItemToTrack(ShowItem *item, Track *dest);
+
+    /** Select every clip on the timeline (Edit ▸ Select All, Cmd+A on the
+     *  page; a text field keeps its own). */
+    void slotSelectAll();
 
     void slotCopy();
     void slotPaste();
