@@ -97,6 +97,8 @@
 #include <QRegularExpression>
 
 #include <QTemporaryDir>
+#include <QProcess>
+#include <functional>
 #include <QElapsedTimer>
 #include <algorithm>
 #include <memory>
@@ -3191,6 +3193,47 @@ void ShowTreeView_Test::aRealShowsTreeCostsBench()
             scr.add(t.nsecsElapsed() / 1e6);
         }
     say("scroll the tree a third of a page: " + scr.text());
+
+    /* Where a select and an undo go: this process sampled (macOS sample)
+       while it repeats them, into QLC_SHOT_DIR. */
+    const QString shotDir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shotDir.isEmpty() && QFile::exists("/usr/bin/sample") && QDir().mkpath(shotDir))
+    {
+#ifdef __OPTIMIZE__
+        const QString build = "release";
+#else
+        const QString build = "debug";
+#endif
+        auto sampled = [&](const QString &name, const std::function<void()> &once) {
+            QProcess p;
+            p.start("/usr/bin/sample", { QString::number(QCoreApplication::applicationPid()), "5", "-mayDie",
+                                         "-file", shotDir + "/showtree-" + name + "-" + build + ".sample.txt" });
+            QVERIFY(p.waitForStarted());
+            QElapsedTimer w;
+            w.start();
+            int n = 0;
+            while (w.elapsed() < 5500 && p.state() != QProcess::NotRunning)
+            {
+                once();
+                ++n;
+            }
+            p.waitForFinished(20000);
+            say(QString("sampled %1: %2 times").arg(name).arg(n));
+        };
+        int k = 0;
+        sampled("select", [&]() {
+            view.selectNode(cues.at(k++ % cues.size()));
+            QCoreApplication::processEvents();
+            view.repaint();
+        });
+        bool undoNext = true;
+        sampled("undoredo", [&]() {
+            if (undoNext) st->undo(); else st->redo();
+            undoNext = !undoNext;
+            QCoreApplication::processEvents();
+            view.repaint();
+        });
+    }
     say(QString("footprint after: %1 MB (%2 after expanding)").arg(footprintMB(), 0, 'f', 0).arg(fp0, 0, 'f', 0));
 
     const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
