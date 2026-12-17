@@ -1299,7 +1299,12 @@ void ShowTreeView_Test::theLibraryFilters()
     for (QTreeWidgetItemIterator it(view.library()); *it; ++it)
     {
         const int kind = (*it)->data(0, ShowTreeView::KindRole).toInt();
-        if (!(*it)->isHidden() && kind != ShowTreeView::LibSection && kind != ShowTreeView::LibFolder)
+        // A group's fixtures are rows under it, shut while the group matched
+        // by its own name stays shut: not on screen.
+        const QTreeWidgetItem *parent = (*it)->parent();
+        const bool inShutGroup = parent != nullptr && !parent->isExpanded()
+                                 && parent->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::LibGroup;
+        if (!(*it)->isHidden() && !inShutGroup && kind != ShowTreeView::LibSection && kind != ShowTreeView::LibFolder)
             visible << (*it)->text(0);
     }
     QCOMPARE(visible, QStringList({ "Towers (2)" }));
