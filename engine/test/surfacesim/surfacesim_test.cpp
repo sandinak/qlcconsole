@@ -5346,7 +5346,11 @@ void SurfaceSim_Test::onlyAColourBoardIsSentStripColours()
     QCOMPARE(int(BoardTransport::xtouchColour(S::Tracked, false)), 4);
     QCOMPARE(int(BoardTransport::xtouchColour(S::Changed, false)), 2);
     QCOMPARE(int(BoardTransport::xtouchColour(S::Assigning, false)), 3);
-    QCOMPARE(int(BoardTransport::xtouchColour(S::Nothing, false)), 1);
+    // Bench 12-17: "nothing to ride" off (red read as an error); red is a muted group's, cyan a free strip's.
+    QCOMPARE(int(BoardTransport::xtouchColour(S::Nothing, false)), 0);
+    QCOMPARE(int(BoardTransport::xtouchColour(S::Nothing, true)), 0x20);
+    QCOMPARE(int(BoardTransport::xtouchColour(S::Free, false)), 6);
+    QCOMPARE(int(BoardTransport::xtouchColour(S::Muted, false)), 1);
     QCOMPARE(int(BoardTransport::xtouchColour(S::Spare, true)), 0);
     QCOMPARE(int(BoardTransport::xtouchColour(S::Tracked, true)), 0x24);
     QCOMPARE(hex(BoardTransport::xtouchStripColours({ 7, 4, 2 })),
@@ -6297,7 +6301,10 @@ void SurfaceSim_Test::theXTouchsSoloSaysWhatItFlashes()
    X-Touch's MUTE takes its strip's group to black, as a mixer's mute: a
    press mutes, the next brings it back, in Design and Operate alike, said
    on the footer, its lamp blinking while it is muted (the Mackie blink is
-   velocity 1). MUTE 2 is strip 2's alone; a strip with no group has none. */
+   velocity 1). MUTE 2 is strip 2's alone; a strip with no group has none.
+   Bench 12-17 ("just blinked the button, no change"): the muted strip turns
+   red with MUTE under its name; a strip with no group is lit cyan, free to
+   give one (it was dark). Those two fail on d14edc34. */
 void SurfaceSim_Test::theXTouchsMuteTakesItsGroupToBlack()
 {
     const quint32 u = plugXTouch(m_doc, m_stub);
@@ -6331,6 +6338,13 @@ void SurfaceSim_Test::theXTouchsMuteTakesItsGroupToBlack()
              qPrintable(said.last().at(0).toString()));
     QCOMPARE(xt.lamp(quint32(128 + mute2)), 1);                // muted: the Mackie blink
     QCOMPARE(bt->jobWords(u, 128 + mute2, BoardTransport::Cues, true), QStringLiteral("Unmute"));
+    // The strip says it: red, MUTE under StepTops; Front white; strip 3 (no group) cyan, free.
+    using S = BoardTransport::StripState;
+    QCOMPARE(bt->stripState(u, 1), S::Muted);
+    QCOMPARE(bt->stripState(u, 0), S::Own);
+    QCOMPARE(bt->stripState(u, 2), S::Free);
+    QCOMPARE(xtStripLine(m_stub, 1).value(1), QStringLiteral("MUTE"));
+    QCOMPARE(xtStripColours(m_stub).mid(0, 3), QList<int>({ 7, 1, 6 }));
 
     // In Operate too: a mute darkens, it never starts anything.
     m_doc->setMode(Doc::Operate);
@@ -6342,6 +6356,9 @@ void SurfaceSim_Test::theXTouchsMuteTakesItsGroupToBlack()
     QVERIFY2(said.last().at(0).toString().contains(QStringLiteral("StepTops is back")),
              qPrintable(said.last().at(0).toString()));
     QCOMPARE(xt.lamp(quint32(128 + mute2)), 127);
+    QCOMPARE(bt->stripState(u, 1), S::Own);
+    QVERIFY(xtStripLine(m_stub, 1).value(1) != QLatin1String("MUTE"));
+    QCOMPARE(xtStripColours(m_stub).value(1), 7);
     QVERIFY(xt.noteOn(1, mute3, 127));                          // no group: nothing
     QVERIFY(xt.noteOn(1, mute3, 0));
     settle();
@@ -6361,8 +6378,9 @@ void SurfaceSim_Test::theXTouchsMuteTakesItsGroupToBlack()
    for that cue, and the footer names it; a second press turns it off.
    Bench XT15 (0.7): F1 was dark the whole time ("perhaps it should be
    blinking?"). It blinks while a press would fire the hit (Operate, the cue
-   live), is on while the hit is on (a press turns it off), and is dark when
-   a press would do nothing (the list stopped, or Design). */
+   live), is on while the hit is on, and is dark when a press would do
+   nothing (the list stopped, or Design). Bench 12-17: the hit plays while
+   F1 is held and stops on its release (it latched until a second press). */
 void SurfaceSim_Test::theXTouchsF1FiresTheCuesHit()
 {
     const quint32 u = plugXTouch(m_doc, m_stub);
@@ -6408,20 +6426,20 @@ void SurfaceSim_Test::theXTouchsF1FiresTheCuesHit()
     QTRY_COMPARE(st->runningCue(list), cue);
     QTRY_COMPARE(xt.lamp(f1Lamp), 1);                       // a press would fire the hit: the Mackie blink
     QCOMPARE(cm->lamp(*cm->bindingOn(u, 182)), ControlMap::LampWaiting);
+    // Bench 12-17: momentary from the board, whatever the hit's own Toggle ("a latched thing would be a sub-cue").
     QVERIFY(xt.noteOn(1, 54, 127));
-    QVERIFY(xt.noteOn(1, 54, 0));
     m_doc->masterTimer()->timerTick();
     settle();
     QTRY_VERIFY2(f->isRunning(), "F1 did not fire the cue's hit");
     QVERIFY(!fired.isEmpty());
     QCOMPARE(fired.last().at(0).toString(), QStringLiteral("Sub GO: hit Vocal"));
-    QTRY_COMPARE(xt.lamp(f1Lamp), 127);                     // the hit is on: a press turns it off, on
-    QVERIFY(xt.noteOn(1, 54, 127));
-    QVERIFY(xt.noteOn(1, 54, 0));
+    QTRY_COMPARE(xt.lamp(f1Lamp), 127);                     // held: the hit is on
+    QVERIFY(xt.noteOn(1, 54, 0));                           // let go: off (fails on d14edc34: it latched)
     m_doc->masterTimer()->timerTick();
     m_doc->masterTimer()->timerTick();
     settle();
     QTRY_VERIFY(!f->isRunning());
+    QCOMPARE(fired.last().at(0).toString(), QStringLiteral("Sub GO: let go"));
     QTRY_COMPARE(xt.lamp(f1Lamp), 1);                       // ready to fire it again
     // In Design a hit never fires: dark, though the cue is live.
     m_doc->setMode(Doc::Design);

@@ -48,6 +48,7 @@
 #include "blindeffects.h"
 #include "functionparent.h"
 #include "showcontrol.h"
+#include "controlmap.h"
 #include "mastertimer.h"
 #include "chaserstep.h"
 #include "universe.h"
@@ -469,6 +470,26 @@ void MainBar_Test::theShowControlsWorkInBothPlacements()
 /* The one Design / Operate button: a click goes to the other mode, both
    ways, and the guards are the action's -- a show locked in Operate with a
    PIN asks it on the way back to Design, and a wrong one stays. */
+void MainBar_Test::aBoardsShiftedModeKeyLeavesOperateWithoutAsking()
+{
+    Doc *doc = m_app->doc();
+    ShowControls *sc = m_app->m_showControls;
+    sc->modeButton()->click();
+    QCOMPARE(doc->mode(), Doc::Operate);
+    // Armed to stay if a question comes: none must come.
+    QString asked;
+    answerLeaveOperate(false, &asked);
+    emit doc->controlMap()->modeSwitchAsked(false);
+    QTRY_COMPARE(doc->mode(), Doc::Design);
+    QVERIFY2(asked.isEmpty(), qPrintable(asked));
+    // And back into Operate from the board, as the button does.
+    emit doc->controlMap()->modeSwitchAsked(true);
+    QTRY_COMPARE(doc->mode(), Doc::Operate);
+    answerLeaveOperate(true);
+    sc->modeButton()->click();
+    QTRY_COMPARE(doc->mode(), Doc::Design);
+}
+
 void MainBar_Test::theModeButtonSwitchesBothWaysAndKeepsItsGuards()
 {
     ShowControls *sc = m_app->m_showControls;

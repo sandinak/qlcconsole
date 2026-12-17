@@ -312,12 +312,12 @@ void XTouchBuild_Test::theStripsAreTheCollectionsScenes()
     const QStringList levels = stripLine(1);
     QVERIFY2(levels.size() == 8 && levels.at(0) == QLatin1String("--") && levels.at(1) == QLatin1String("--"),
              qPrintable(QStringLiteral("lower line: [%1]").arg(levels.join(QStringLiteral("|")))));
-    // Their backlights red (nothing to ride, SURFACE_STATE_COLOURS.md), the spare strips off.
+    // Their backlights off, as the spare strips' (nothing to ride; bench 12-17: red read as an error).
     QByteArray colours;
     for (int i = int(m_stub->m_showControlSent.size()) - 1; i >= 0 && colours.isEmpty(); --i)
         if (m_stub->m_showControlSent.at(i).second.startsWith(QByteArray::fromHex("F00000661472")))
             colours = m_stub->m_showControlSent.at(i).second;
-    QCOMPARE(QString::fromLatin1(colours.toHex(' ')), QStringLiteral("f0 00 00 66 14 72 01 01 00 00 00 00 00 00 f7"));
+    QCOMPARE(QString::fromLatin1(colours.toHex(' ')), QStringLiteral("f0 00 00 66 14 72 00 00 00 00 00 00 00 00 f7"));
     // SEL 1 and 2 lit (a row to select), SEL 3 dark.
     QCOMPARE(m_xt->lamp(quint32(128 + kSel1)), 127);
     QCOMPARE(m_xt->lamp(quint32(128 + kSel1 + 1)), 127);

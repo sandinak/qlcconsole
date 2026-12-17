@@ -982,6 +982,7 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
                           : tr("MUTE %1: %2 unmuted").arg(strip + 1).arg(fg->name()));
         emit said(line);
         lampKeys(universe);
+        refresh(universe);      // its strip red, MUTE under the name
         return;
     }
     /* Cues: SOLO flashes its strip's group master while it is held (its
@@ -1968,6 +1969,11 @@ void BoardTransport::stripNames(quint32 universe)
     }
     if (mode(universe) == Cues && assigningStrip(universe) >= 0)
         lower[assigningStrip(universe)] = tr("push");
+    // A muted group's strip says so under its name (bench 12-17).
+    if (mode(universe) == Cues)
+        for (int i = 0; i < l.strips().count(); ++i)
+            if (stripState(universe, i) == StripState::Muted)
+                lower[i] = tr("MUTE");
     // A colour scribble strip (the X-Touch): each strip's state as its backlight.
     QByteArray colours;
     QStringList states;

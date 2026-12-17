@@ -31,6 +31,7 @@
 #include "showtreemodel.h"
 #include "surfacelayout.h"
 #include "fixturegroup.h"
+#include "groupmasters.h"
 #include "layerrides.h"
 #include "controlmap.h"
 #include "editlive.h"
@@ -55,6 +56,8 @@ QString BoardTransport::stripStateName(StripState s)
         case StripState::Changed: return QStringLiteral("Changed");
         case StripState::Assigning: return QStringLiteral("Assigning");
         case StripState::Nothing: return QStringLiteral("Nothing");
+        case StripState::Free: return QStringLiteral("Free");
+        case StripState::Muted: return QStringLiteral("Muted");
         case StripState::Spare: break;
     }
     return QStringLiteral("Spare");
@@ -74,8 +77,14 @@ BoardTransport::StripState BoardTransport::stripState(quint32 universe, int stri
     {
         if (assigningStrip(universe) == strip)
             return StripState::Assigning;
-        // A strip nobody gave a group keeps its "--" but has no colour: spare, not an alarm.
-        return m_doc->fixtureGroup(stripGroup(universe, strip)) != nullptr ? StripState::Own : StripState::Spare;
+        /* A strip nobody gave a group: lit, free to give one (bench 12-17: a dark
+           strip didn't say so). Its group muted: red, MUTE (bench 12-17: the
+           press only blinked its key). */
+        const quint32 g = stripGroup(universe, strip);
+        if (m_doc->fixtureGroup(g) == nullptr)
+            return StripState::Free;
+        const GroupMasters *gm = m_doc->groupMasters();
+        return gm != nullptr && gm->isMuted(g) ? StripState::Muted : StripState::Own;
     }
     // Inside a layer: the strip's light.
     if (level(universe) != Level::Cue)
@@ -132,6 +141,8 @@ QString BoardTransport::stripMarker(StripState s, int level, quint32 fromCue) co
         case StripState::Own: return value;
         case StripState::Changed: return value + QLatin1Char('*');
         case StripState::Assigning: return tr("push");
+        case StripState::Muted: return tr("MUTE");
+        case StripState::Free: break;
         case StripState::Nothing: return QStringLiteral("--");
         case StripState::Tracked:
         {
@@ -155,11 +166,13 @@ uchar BoardTransport::xtouchColour(StripState s, bool selected)
         case StripState::Tracked: c = 4; break;     // blue
         case StripState::Changed: c = 2; break;     // green
         case StripState::Assigning: c = 3; break;   // yellow
-        case StripState::Nothing: c = 1; break;     // red
+        case StripState::Nothing: c = 0; break;     // off: no job here, not an error
+        case StripState::Free: c = 6; break;        // cyan: free to give a group
+        case StripState::Muted: c = 1; break;       // red: its group dark
         case StripState::Spare: c = 0; break;       // off
     }
     // The lower line inverted: the selected strip (not on an unlit one).
-    return selected && c != 0 ? uchar(c | 0x20) : c;
+    return selected && s != StripState::Spare ? uchar(c | 0x20) : c;
 }
 
 QByteArray BoardTransport::xtouchStripColours(const QList<uchar> &colours)

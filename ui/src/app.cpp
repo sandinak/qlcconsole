@@ -2502,14 +2502,18 @@ void App::initDoc()
             [this](const QString &what) { statusBar()->showMessage(what, 8000); });
     connect(m_doc->showControl(), &ShowControl::subGoSaid, this,
             [this](const QString &what) { statusBar()->showMessage(what, 8000); });
-    /* A board's Design / Operate key (bench XT25): the mode button's own
-       way, questions and all. Queued: the question is never asked inside
-       the board's key handling. */
+    /* A board's Design / Operate key (bench XT25). Into Operate: the mode
+       button's way, its checks and all. Back to Design: the board's SHIFT
+       held with the key was the confirmation (bench 12-17: "the SHIFT is the
+       gut check"), so a quiet show goes straight back; a running show or a
+       PIN still asks (slotModeDesign()), as they protect the show. The
+       screen's mode button keeps its question. Queued: never inside the
+       board's key handling. */
     connect(m_doc->controlMap(), &ControlMap::modeSwitchAsked, this, [this](bool toOperate) {
         if (toOperate && m_doc->mode() == Doc::Design)
             slotModeOperate();
         else if (!toOperate && m_doc->mode() == Doc::Operate)
-            slotModeDesignAsked();
+            slotModeDesign();
     }, Qt::QueuedConnection);
 }
 

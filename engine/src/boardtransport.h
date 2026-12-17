@@ -359,7 +359,9 @@ public:
         Tracked,    ///< a value carried in from an earlier cue: blue, "T 0.0.3"
         Changed,    ///< ridden here, not stored yet: green, its value + "*"
         Assigning,  ///< being given a group (SEL held + V-Pot): yellow, "push"
-        Nothing     ///< nothing to ride (no dimmer or colour, a function, released): red, "--"
+        Nothing,    ///< nothing to ride (no dimmer or colour, a function, released): off, "--" (bench 12-17: red read as an error)
+        Free,       ///< Cues: no group yet, free to give one (SEL held + V-Pot): cyan, "--"
+        Muted       ///< Cues: its group muted (MUTE): red, "MUTE"
     };
     /** Strip @p strip's state now; @p fromCue: for Tracked, the cue the
      *  value comes from. */

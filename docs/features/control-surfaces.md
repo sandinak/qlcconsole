@@ -844,7 +844,7 @@ Status are **this show's**.
 |---|---|---|
 | **GO**, **Back** | GO or Back on the Run tab's list (this computer's desk). | Ready while there is a cue to play. |
 | **STOP (all off)** | The emergency stop. On a board that asks for it (the FaderPort 2, the APC mini mk2), only with Shift held: **Shift+Stop**; the P1-M and the PMJ take two keys pressed together (**STOP + RECORD**, **Seq + O**), see their sections. | Lit; blinks after a stop. |
-| **Sub GO** | Sub GO on the Run tab's list: the next sub-cue of the cue playing; on a cue with no sub-cues, its hits ([Sub GO fires a cue's hits](show-tree.md#hits-busking)). | Blinks (bright where the board has no blink) while a press would fire the next sub-cue or, in Operate, a hit; on while that hit is on (a press turns it off); dark when a press would do nothing. |
+| **Sub GO** | Sub GO on the Run tab's list: the next sub-cue of the cue playing; on a cue with no sub-cues, its hits ([Sub GO fires a cue's hits](show-tree.md#hits-busking)). From a board's key (the X-Touch's **F1**) a hit plays only while the key is held, whatever the hit's own Toggle: a hit that stays on is a sub-cue's job. From a computer key a Toggle hit stays on until the next press. | Blinks (bright where the board has no blink) while a press would fire the next sub-cue or, in Operate, a hit; on while that hit is on; dark when a press would do nothing. |
 | **Next Song**, **Previous Song** | The next (or previous) song's first cue is put on standby in the Run tab's list. Nothing plays until GO. | Dark when there is no song that way. |
 | **Jump to Cue ▸ N** | GO cue N of the Run tab's list. | Ready while it can play. |
 | **Flash a Group ▸ N** | While held, the group's lights are at full (the dimmer, or red, green, blue and white). Let go, they are back. It may work in one place only -- a song, a cue, a list -- set in the Control Map table's **Works**, so pad 5 can flash the truss in song 2 and the floor in song 3 ([Where a trigger works](#where-a-trigger-works)). | Bright while held; dark where it does not work now. |
@@ -857,7 +857,7 @@ Status are **this show's**.
 | **Blackout (Hold 1 s in Operate)** | Blackout on, the next one off. In Operate, **hold the key for 1 s**: the footer shows it arming. In Design one press. The hold follows the **Blackout key guard** ([A Blackout key](#a-blackout-key)). | Bright while blacked out. |
 | **Fade and Stop (Shift+) ▸ N s** | Everything fades out over N seconds and stops, as the toolbar's **Fade and stop**. **Hold Shift and press the key.** | Ready while something runs. |
 | **Clear the Selection (Shift+)** | The fixtures selected in Build are let go of. **Hold Shift and press the key.** | Ready while fixtures are selected. |
-| **Design / Operate** | The mode button's job. In Design a press goes to Operate (with the mode button's own checks). In Operate **hold Shift and press the key** (a mode switch there takes two controls); the screen then asks *Go back to Design?* (Stay in Operate is the default). Optional: no board has it until you give it a key. | Ready in Design; bright (the board's blink) in Operate. |
+| **Design / Operate** | The mode button's job. In Design a press goes to Operate (with the mode button's own checks). In Operate **hold Shift and press the key** (a mode switch there takes two controls): Shift is the confirmation, so a quiet show goes straight back to Design with no question on the screen. A running show or a PIN still asks, as the mode button does. The screen's mode button always asks *Go back to Design?* (Stay in Operate is the default). Optional: no board has it until you give it a key. | Ready in Design; bright (the board's blink) in Operate. |
 | **Page ◀**, **Page ▶**, **Page: name** | The board's page (this computer's). | Lit while there is a page that way. |
 
 | On a fader (a knob: the Grand Master only) | What it does |
@@ -1442,8 +1442,10 @@ held).
   moved on the screen, never while your hand is on it, and sent the level
   when you let go. **MUTE** = mute the strip's group: it goes to black,
   whatever its level or the cue says, and **MUTE** again brings it back (a
-  mixer's mute, in Design and Operate alike; its key blinks and the Run
-  tab's fader says *MUTED* while it is muted; the fader keeps its place).
+  mixer's mute, in Design and Operate alike; its key blinks, the Run
+  tab's fader says *MUTED*, and on the X-Touch the strip turns red with
+  *MUTE* under the group's name while it is muted; the fader keeps its
+  place, so **MUTE** again brings back the level it had).
   **SOLO** = flash the strip's group (full while held). **SEL** selects the
   group's fixtures in Build and is lit while they are selected; press it
   again to let them go. **REC** is free.
@@ -1727,7 +1729,9 @@ The X-Touch lights each scribble strip in a colour; every Mackie display
 | tracked in from an earlier cue | blue | *T 0.0.3*: the cue it comes from |
 | ridden here, not stored yet | green | its level and a star, *62%** |
 | being given a group (SEL held + V-Pot, Cues) | yellow | *push* |
-| nothing a fader can ride (a scene's row in Build, a released layer, a layer with no dimmer or colour) | red | *--* |
+| its group muted (**MUTE**, Cues) | red | *MUTE* |
+| no group yet: free to give one (Cues) | cyan | *--* on the upper line |
+| nothing a fader can ride (a scene's row in Build, a released layer, a layer with no dimmer or colour) | off | *--* |
 | no job | off | blank |
 | the open layer (SEL lit) | its lower line inverted | |
 

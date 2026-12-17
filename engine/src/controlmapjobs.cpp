@@ -328,6 +328,10 @@ bool ControlMap::pressJob(const Binding &b)
             ShowControl::Request r;
             r.command = ShowControl::SubGo;
             r.chaser = chaser->id();
+            /* A board's key (the X-Touch's F1): a hit plays while it is held
+               (bench 12-17: momentary; a latch is a sub-cue's job). Another
+               control keeps the hit's own Toggle / Flash. */
+            r.held = !isKey(b) && m_transport != nullptr && m_transport->isBoard(b.universe);
             // The one run path, and its double-GO guard (ShowControl::run()).
             /* A refusal is said, never a silent key (bench X10): the run's
                own reason ("cue 1.0.2 has no sub-cues on Sub GO", "... isn't
