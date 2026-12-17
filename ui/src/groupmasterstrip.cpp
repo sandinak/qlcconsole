@@ -24,6 +24,7 @@
 #include <QLabel>
 
 #include "groupmasterstrip.h"
+#include "statecolours.h"
 #include "boardtransport.h"
 #include "groupmasters.h"
 #include "fixturegroup.h"
@@ -180,7 +181,7 @@ void GroupMasterStrip::showLevel(quint32 groupId, uchar level)
         label->setText(tr("MUTED"));
         label->setToolTip(tr("Black: muted by a board's MUTE. MUTE again brings it back at %1%.")
                               .arg(qRound(level * 100.0 / UCHAR_MAX)));
-        label->setStyleSheet(QStringLiteral("color: #d08a1c; font-weight: bold;"));
+        label->setStyleSheet(StateColours::textStyle(StateColours::Warn, true));
         return;
     }
     label->setToolTip(QString());
