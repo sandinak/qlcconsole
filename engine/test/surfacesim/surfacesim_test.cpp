@@ -5547,6 +5547,129 @@ void SurfaceSim_Test::theXTouchsShowTreeModeEditsInDesignOnly()
     Q_UNUSED(kXtSave)
 }
 
+void SurfaceSim_Test::theXTouchsBuildModeGoesIntoACuesLayer()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    BoardCueEdit *bce = m_doc->programmer()->boardCueEdit();
+    using Lv = BoardTransport::Level;
+    // A second light in All: cue 1's layer lights two.
+    FixtureGroup *all = m_doc->fixtureGroups().first();
+    const quint32 dim1 = all->fixtureList().first();
+    Fixture *f2 = new Fixture(m_doc);
+    f2->setName(QStringLiteral("Dim 2"));
+    f2->setAddress(1);
+    f2->setUniverse(0);
+    f2->setChannels(1);
+    m_doc->addFixture(f2);
+    all->assignFixture(f2->id());
+    const quint32 dim2 = f2->id();
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && !list->cues.isEmpty());
+    const quint32 c1 = list->cues.at(0).id;
+    const quint32 layer1 = list->cues.at(0).layers.first().id;
+    // The Workbench docked in the tree: cue 1's layer, then a scene.
+    int selected = -1;
+    BoardTransport::BuildHandler h;
+    h.layers = [c1, layer1]() {
+        BoardTransport::BuildLayer cueLayer;
+        cueLayer.name = QStringLiteral("All");
+        cueLayer.cueId = c1;
+        cueLayer.layerId = layer1;
+        BoardTransport::BuildLayer scene;
+        scene.name = QStringLiteral("Wash");
+        return QList<BoardTransport::BuildLayer>{ cueLayer, scene };
+    };
+    h.title = []() { return QStringLiteral("Cue 1"); };
+    h.openLayer = [&selected](int index) { selected = index; };
+    h.openLayerIndex = [&selected]() { return selected; };
+    bt->setBuildHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearBuildHandler(); });
+    QSignalSpy said(bt, &BoardTransport::said);
+    const quint32 up = 128 + 96, down = 128 + 97, left = 128 + 98, right = 128 + 99;
+
+    st->pickCue(c1);
+    QVERIFY(xtKey(xt, 65));
+    QCOMPARE(bt->mode(u), BoardTransport::Build);
+    settle();
+    bt->refreshAll();
+    settle();
+    QVERIFY(bt->owns(u, down));
+    QVERIFY(bt->owns(u, left));
+    // No row selected: ▼ dark, a press says what to do.
+    QCOMPARE(xt.lamp(down), 0);
+    QVERIFY(xtKey(xt, 97));
+    QCOMPARE(bt->level(u), Lv::Cue);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("select a row")), qPrintable(lastSaid(said)));
+    // ▶ ▶: the scene's row selected, as SEL does; ▼ there says why not.
+    QVERIFY(xtKey(xt, 99));
+    QCOMPARE(selected, 0);
+    QVERIFY(xtKey(xt, 99));
+    QCOMPARE(selected, 1);
+    settle();
+    bt->refreshAll();
+    settle();
+    QCOMPARE(xt.lamp(down), 0);
+    QCOMPARE(xt.lamp(right), 0);                     // no row past Wash
+    QVERIFY(xtKey(xt, 97));
+    QCOMPARE(bt->level(u), Lv::Cue);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("not a Show Tree cue's layer")), qPrintable(lastSaid(said)));
+    // ◀: back to cue 1's layer; ▼ lit.
+    QVERIFY(xtKey(xt, 98));
+    QCOMPARE(selected, 0);
+    settle();
+    bt->refreshAll();
+    settle();
+    QCOMPARE(xt.lamp(down), 127);
+
+    // ▼: inside All, a fader a light; LY on the display, the chip says Build.
+    QVERIFY(xtKey(xt, 97));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Layer);
+    QCOMPARE(bt->stripFixture(u, 0), dim1);
+    QCOMPARE(bt->stripFixture(u, 1), dim2);
+    QCOMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('L'))));
+    QCOMPARE(xt.lamp(74u), int(BoardTransport::mcuSegment(QLatin1Char('Y'))));
+    QVERIFY2(bt->chipText(u).contains(QStringLiteral("Build · ")) && bt->chipText(u).contains(QStringLiteral("lights 1-2")),
+             qPrintable(bt->chipText(u)));
+    QStringList upper = xtStripLine(m_stub, 0);
+    QVERIFY2(upper.value(0) == QLatin1String("Dim") && upper.value(1) == QLatin1String("Dim 2"),
+             qPrintable(upper.join(QLatin1Char('|'))));
+    QCOMPARE(xt.lamp(up), 127);
+
+    // Fader 2 to a quarter: Dim 2 alone, pending; ENTER keeps it in cue 1.
+    QVERIFY(xt.set(QStringLiteral("#4609"), 127));
+    QVERIFY(xt.set(QStringLiteral("#4609"), 32));
+    settle();
+    int level = -1;
+    QVERIFY2(bce->pendingFixtureLevel(dim2, &level), qPrintable(lastSaid(said)));
+    QVERIFY2(qAbs(level - 64) <= 2, qPrintable(QString::number(level)));
+    const int steps = st->undoSteps().size();
+    QVERIFY(xtKey(xt, kXtEnter));
+    settle();
+    QCOMPARE(st->undoSteps().size(), steps + 1);
+    bool child = false;
+    for (const ShowTree::Layer &l : st->cue(c1)->layers)
+        child = child || (l.parent == layer1 && l.target.fixtures == QList<quint32>({ dim2 }));
+    QVERIFY(child);
+
+    // ▲: back to the Workbench's rows, BU.
+    QVERIFY(xtKey(xt, 96));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Cue);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("Workbench's layers")), qPrintable(lastSaid(said)));
+    QCOMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('B'))));
+    QCOMPARE(bt->stripLayer(u, 0), layer1);
+    // ▼ again, then Show Tree mode: back to the cue level.
+    QVERIFY(xtKey(xt, 97));
+    QCOMPARE(bt->level(u), Lv::Layer);
+    QVERIFY(xtKey(xt, kXtAudio));
+    QCOMPARE(bt->level(u), Lv::Cue);
+}
+
 void SurfaceSim_Test::theXTouchsBuildModeIsTheWorkbenchsLayers()
 {
     const quint32 u = plugXTouch(m_doc, m_stub);

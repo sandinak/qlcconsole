@@ -1805,9 +1805,19 @@ its strip too.
 | **UNDO** | Build's undo (the same history as ⌘Z in Build) |
 | **SHIFT + F1** | **+ Scene**: a new empty scene layer, after the row selected |
 | **SHIFT + F2** | **+ EFX**: a new EFX on the row selected's fixtures |
+| **◀** / **▶** | the previous / next row selected, as **SEL** (0.7) |
+| **▼** / **▲** | **into the row selected** when it is a Show Tree cue's own layer, and back out (0.7): as in Show Tree mode, below |
 | **F1-F8** alone | this computer's console keys, as in every mode |
 | V-Pots | the Encoder bank, as in Show Tree mode |
 | jog | no job in Build mode |
+
+**Inside a row (0.7).** With the Workbench docked in the Show Tree, a
+cue's own layer goes in as in Show Tree mode: **▼** puts its lights on the
+faders, one a fader (the display says **LY**, the chip *X-Touch: Build ·
+All · lights 1-2*), **▼** again its colour part by part (**CO**), **ENTER**
+keeps what moved in that cue, **▲** comes back to the Workbench's rows
+(**BU**). A scene's, a member's or an effect's row has no cue lights to
+ride: **▼** there says so on the footer (edit it in the Workbench).
 
 Editing is Design only, as in Show Tree mode: in Operate the strips name
 the layers, and every edit (a fader, **SEL**, **SHIFT + F1**...) is refused

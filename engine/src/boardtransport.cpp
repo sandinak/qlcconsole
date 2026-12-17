@@ -440,6 +440,15 @@ QString BoardTransport::modeText(quint32 universe) const
         if (count == 0)
             return tr("Build · no layers");
         const int first = m_layerOffset.value(universe, 0) + 1;
+        if (level(universe) == Level::Colour)
+        {
+            const quint32 fid = pickedLight(universe);
+            return tr("%1 · %2 · colour").arg(tr("Build"), fid != 0xFFFFFFFF && m_doc->fixture(fid) != nullptr
+                                                             ? m_doc->fixture(fid)->name() : openLayerName(universe));
+        }
+        if (level(universe) == Level::Layer)
+            return tr("%1 · %2 · lights %3-%4").arg(tr("Build"), openLayerName(universe))
+                .arg(first).arg(qMin(count, first + n - 1));
         return tr("%1 · layers %2-%3").arg(tr("Build")).arg(first).arg(qMin(count, first + n - 1));
     }
     if (mode(universe) == Cues)
@@ -1744,7 +1753,10 @@ void BoardTransport::refreshDisplay(quint32 universe)
                         : mode(universe) == ShowTree ? (level(universe) == Level::Layer ? QStringLiteral("LY")
                                                          : level(universe) == Level::Colour ? QStringLiteral("CO")
                                                                                          : QStringLiteral("ST"))
-                        : mode(universe) == Build ? QStringLiteral("BU") : QStringLiteral("CU");
+                        : mode(universe) == Build ? (level(universe) == Level::Layer ? QStringLiteral("LY")
+                                                     : level(universe) == Level::Colour ? QStringLiteral("CO")
+                                                                                     : QStringLiteral("BU"))
+                        : QStringLiteral("CU");
     sendCached(universe, 75, uchar(mcuSegment(two.at(0)) << 1));
     sendCached(universe, 74, uchar(mcuSegment(two.at(1)) << 1));
     const bool beats = timeline && showsBeats(universe);

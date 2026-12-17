@@ -272,6 +272,11 @@ private slots:
      *  keeps it as one Colour look on the layer, ▲ ▲ goes back out. Fails
      *  on 36fc31e3 (▼ inside a layer did nothing). */
     void theXTouchMixesALayersColourOnItsFaders();
+    /* 0.7 plan (owner 12-16, follow-up 12-17): Build mode's ▼ goes into the
+       Workbench row selected when it is a Show Tree cue's layer, as Show
+       Tree mode's does; a scene's row says why not. Fails on fd78ee8f
+       (▼ in Build mode did nothing). */
+    void theXTouchsBuildModeGoesIntoACuesLayer();
     void theXTouchsShowTreeModeEditsInDesignOnly();
     void aRideLetGoOfIsSaidOnTheBoardAndInTheFooter();
     /* Bench NX2 (docs/design/VIRTUAL_DIMMER.md): fails on b06de9e4c, where

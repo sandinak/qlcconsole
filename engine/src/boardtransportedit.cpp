@@ -220,22 +220,11 @@ quint32 BoardTransport::stripLayer(quint32 universe, int strip) const
     return i < layers.size() ? layers.at(i) : kNone;
 }
 
-QString BoardTransport::layerName(quint32 layerId) const
+QString BoardTransport::layerName(quint32 layerId, quint32 cueId) const
 {
     ShowTreeController *st = m_doc->showTree();
     ResolvedCue rc;
-    if (st == nullptr || !st->resolvedCue(editCue(), &rc))
-        return QString();
-    for (const ResolvedLayer &rl : rc.layers)
-        if (rl.layerId == layerId)
-            return rl.name.isEmpty() ? st->targetLabel(rl.target) : rl.name;
-    return QString();
-}
-
-static QString layerNameIn(ShowTreeController *st, quint32 cueId, quint32 layerId)
-{
-    ResolvedCue rc;
-    if (st == nullptr || !st->resolvedCue(cueId, &rc))
+    if (st == nullptr || !st->resolvedCue(cueId != kNone ? cueId : editCue(), &rc))
         return QString();
     for (const ResolvedLayer &rl : rc.layers)
         if (rl.layerId == layerId)
@@ -371,7 +360,7 @@ void BoardTransport::pressLayerStrip(quint32 universe, const SurfaceLayout &l, q
                                : tr("%1: strip %2 has no layer.").arg(l.shortName()).arg(strip + 1));
         return;
     }
-    const QString name = layerNameIn(st, cue, layer);
+    const QString name = layerName(layer, cue);
     if (sel >= 0)
     {
         // Its fixtures the selection, the layer open in the Workbench.
@@ -610,9 +599,8 @@ bool BoardTransport::ownsInShowTree(quint32 universe, const SurfaceLayout &l, qu
             return true;
     if (!build && l.transportKey(QStringLiteral("jog")) == channel)
         return true;
-    // Show Tree: ▲ ▼ ◀ ▶ go in and out of a layer (boardtransportlevels.cpp).
-    if (!build)
-        for (const char *k : { "up", "down", "left", "right" })
+    // ▲ ▼ ◀ ▶ go in and out of a layer (boardtransportlevels.cpp); Build: of the Workbench row.
+    for (const char *k : { "up", "down", "left", "right" })
             if (l.transportKey(QLatin1String(k)) == channel)
                 return true;
     // Build: SHIFT + F1 / F2 (alone they stay this computer's console keys).
@@ -674,11 +662,11 @@ QString BoardTransport::editJobWords(const SurfaceLayout &l, quint32 channel, Mo
         return QString();
     if (is("jog"))
         return say(tr("Cues"), tr("Cue to cue on the screen (Shift: songs)"));
-    if (in == ShowTree && is("down"))
+    if (is("down"))
         return say(tr("Into"), tr("Into the open layer: a fader a light"));
-    if (in == ShowTree && is("up"))
-        return say(tr("Out"), tr("Back to the cue's layers"));
-    if (in == ShowTree && (is("left") || is("right")))
+    if (is("up"))
+        return say(tr("Out"), in == Build ? tr("Back to the Workbench's layers") : tr("Back to the cue's layers"));
+    if (is("left") || is("right"))
         return say(is("left") ? tr("Prev") : tr("Next"),
                    is("left") ? tr("The previous layer (inside one: light)") : tr("The next layer (inside one: light)"));
     if (is("save"))

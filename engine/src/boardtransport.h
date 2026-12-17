@@ -407,7 +407,14 @@ private:
     QString editJobWords(const SurfaceLayout &l, quint32 channel, Mode in, bool brief) const;
     /** Refused in Operate, said (at most every two seconds per board). */
     bool designOnly(quint32 universe, const SurfaceLayout &l, const QString &what);
-    QString layerName(quint32 layerId) const;
+    /** Layer @p layerId's name as cue @p cueId resolves it (none: editCue()). */
+    QString layerName(quint32 layerId, quint32 cueId = 0xFFFFFFFF) const;
+    /** The open layer's name, as its own cue resolves it. */
+    QString openLayerName(quint32 universe) const;
+    /** Where ▼ goes in from: the open layer and its cue (Show Tree: the
+     *  tree's; Build: the Workbench row selected, if a cue's layer). False:
+     *  none (@p why, said). */
+    bool levelSource(quint32 universe, quint32 *cue, quint32 *layer, QString *why = nullptr) const;
     /** Open-layer faders (boardtransportlevels.cpp). */
     QList<quint32> openFixtures(quint32 universe) const;
     int fixtureLevel(quint32 universe, quint32 fixtureId) const;
