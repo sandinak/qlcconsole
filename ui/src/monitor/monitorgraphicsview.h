@@ -24,6 +24,7 @@
 #include <QElapsedTimer>
 #include "../qlcui_export.h"
 #include <QGraphicsView>
+#include <QTimer>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
@@ -178,6 +179,19 @@ public:
     { return m_unitValue > 0 ? double(m_cellPixels) / double(m_unitValue) : 0.0; }
     /** Every fixture on the plot, by fixture id. */
     const QHash<quint32, MonitorFixtureItem *> &fixtureItems() const { return m_fixtures; }
+
+    /** A fixture's values changed while a cue plays: its item takes them at
+     *  the plot's live pace instead of at every output frame. The first
+     *  change after a quiet spell is drawn at once; the ones after it wait
+     *  for the next live frame, at most every kLivePaceMs, longer when a
+     *  frame of the plot costs more to paint (twice its paint time): the
+     *  plot never takes more than about half the GUI thread. On CoupDeGras
+     *  a pixel cue with the plot in front spent 73% of the GUI thread
+     *  painting it at 50 frames a second (2026-12-17). */
+    void paceValues(MonitorFixtureItem *item);
+    static constexpr int kLivePaceMs = 40;
+    /** The interval between live frames now (ms) */
+    int livePaceMs() const;
 
     /** Set the number of sub-divisions drawn inside each grid cell */
     void setGridSubdivisions(int subdivisions);
@@ -1584,6 +1598,12 @@ private:
     QHash <quint32, MonitorFixtureItem*> m_fixtures;
     /** Hidden after being shown: the fixtures' values rest (MonitorFixtureItem::setValuesLive()) */
     bool m_valuesResting = false;
+    /** paceValues(): the fixtures waiting for the next live frame, the
+     *  frame's timer, and what a frame of the plot costs to paint (an
+     *  average, ms) */
+    QSet<quint32> m_pacedFixtures;
+    QTimer *m_paceTimer = nullptr;
+    double m_paintMs = 0.0;
     QRectF m_lastBand;      ///< Q201: the last rubber band (scene)
 
     /** Interactive truss items keyed by truss ID. */
