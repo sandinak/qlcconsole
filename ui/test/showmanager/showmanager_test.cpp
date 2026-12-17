@@ -43,6 +43,7 @@
 #include "genericfader.h"
 #include "chaserstep.h"
 #include "doc.h"
+#include "qlcclipboard.h"
 #include "outputrulekeeper.h"
 #include "mastertimer.h"
 #include "fixture.h"
@@ -59,6 +60,8 @@
 #include <QMimeData>
 #include <QTemporaryDir>
 #include <QLineEdit>
+#include <QMessageBox>
+#include <QAbstractButton>
 #include <QLabel>
 #include <QGraphicsProxyWidget>
 #include <QMenu>
@@ -4142,6 +4145,113 @@ void ShowManager_Test::theSelectAllKeySelectsEveryClip()
     QCOMPARE(m_show->tracks().count(), 2);
     QCOMPARE(m_show->tracks().first()->showFunctions().count(), 2);
     QVERIFY(m_manager->m_undoStack.isEmpty());
+    m_manager->hide();
+}
+
+/* Answers the question @p press opens with Yes; its text, else empty. */
+static QString answerYesAfter(const std::function<void()> &press)
+{
+    QString text;
+    bool done = false;
+    int tries = 0;
+    std::function<void()> poll;
+    poll = [&]() {
+        if (QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+        {
+            text = box->text();
+            if (QAbstractButton *yes = box->button(QMessageBox::Yes))
+                yes->click();
+            else
+                box->close();
+            done = true;
+        }
+        else if (++tries < 100)
+            QTimer::singleShot(10, poll);
+        else
+            done = true;
+    };
+    QTimer::singleShot(0, poll);
+    press();
+    for (int i = 0; i < 100 && !done; ++i)
+        QTest::qWait(10);
+    return text;
+}
+
+/* Three clips on two tracks, the page shown and active. */
+static void threeClipsOnTwoTracks(ShowManager *manager, Show *show, quint32 fid)
+{
+    show->tracks().first()->createShowFunction(fid)->setStartTime(5000);
+    Track *other = new Track();
+    other->setName("Sound");
+    QVERIFY(show->addTrack(other));
+    other->createShowFunction(fid)->setDuration(1000);
+    manager->updateMultiTrackView();
+    manager->resize(1200, 700);
+    manager->show();
+    QVERIFY(QTest::qWaitForWindowExposed(manager));
+    manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(manager));
+}
+
+void ShowManager_Test::deleteTakesEverySelectedClipInOneUndo()
+{
+    threeClipsOnTwoTracks(m_manager, m_show, m_sceneB);
+    MultiTrackView *v = m_manager->m_showview;
+    auto clips = [this]() {
+        int n = 0;
+        for (Track *t : m_show->tracks())
+            n += t->showFunctions().count();
+        return n;
+    };
+    QCOMPARE(clips(), 3);
+    v->setFocus(Qt::OtherFocusReason);
+    QTRY_VERIFY(v->hasFocus());
+
+    // ⌘A, then ⌫: asked once, with the count; every clip goes.
+    QTest::keyClick(v, Qt::Key_A, Qt::ControlModifier);
+    QCOMPARE(v->selectedItems().count(), 3);
+    const QString asked = answerYesAfter([v]() { QTest::keyClick(v, Qt::Key_Backspace); });
+    QVERIFY2(asked.startsWith(QStringLiteral("Delete 3 clips")), qPrintable(asked));
+    QCOMPARE(clips(), 0);
+    QCOMPARE(m_show->tracks().count(), 2);      // the tracks stay
+    QCOMPARE(m_manager->m_undoStack.count(), 1);
+
+    // One ⌘Z on the timeline brings all three back (the question took the
+    // window's activation with it).
+    m_manager->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(m_manager));
+    v = m_manager->m_showview;
+    v->setFocus(Qt::OtherFocusReason);
+    QTRY_VERIFY(v->hasFocus());
+    QTest::keyClick(v, Qt::Key_Z, Qt::ControlModifier);
+    QCOMPARE(clips(), 3);
+    QVERIFY(m_manager->m_undoStack.isEmpty());
+    m_manager->hide();
+}
+
+void ShowManager_Test::copyWithSeveralClipsSelectedSaysItTakesOne()
+{
+    threeClipsOnTwoTracks(m_manager, m_show, m_sceneB);
+    MultiTrackView *v = m_manager->m_showview;
+    m_doc->clipboard()->resetContents();
+    v->setFocus(Qt::OtherFocusReason);
+    QTRY_VERIFY(v->hasFocus());
+
+    // ⌘A, ⌘C: nothing copied, and the page says why.
+    QTest::keyClick(v, Qt::Key_A, Qt::ControlModifier);
+    QCOMPARE(v->selectedItems().count(), 3);
+    QTest::keyClick(v, Qt::Key_C, Qt::ControlModifier);
+    QVERIFY(!m_doc->clipboard()->hasFunction());
+    QVERIFY(m_manager->m_statusLabel->isVisibleTo(m_manager));
+    QVERIFY2(m_manager->m_statusLabel->text().contains(QStringLiteral("3 clips are selected")),
+             qPrintable(m_manager->m_statusLabel->text()));
+
+    // One clip: ⌘C copies it, ready to paste.
+    v->scene()->clearSelection();
+    v->m_items.first()->setSelected(true);
+    QTest::keyClick(v, Qt::Key_C, Qt::ControlModifier);
+    QVERIFY(m_doc->clipboard()->hasFunction());
+    QVERIFY(m_manager->m_pasteAction->isEnabled());
     m_manager->hide();
 }
 

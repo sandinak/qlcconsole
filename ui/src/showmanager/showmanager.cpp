@@ -2664,6 +2664,16 @@ void ShowManager::slotSelectAll()
 
 void ShowManager::slotCopy()
 {
+    /* The clipboard holds one function, and Paste makes one clip of it:
+       with several clips selected Copy copies none and says so, rather
+       than the first one only. */
+    const int selected = m_showview->selectedItems().count();
+    if (selected > 1)
+    {
+        setStatus(tr("Copy takes one clip: %1 clips are selected. Select one to copy it.")
+                      .arg(selected));
+        return;
+    }
     ShowItem *item = m_showview->getSelectedItem();
     if (item != NULL)
     {
@@ -2853,12 +2863,12 @@ void ShowManager::slotDelete()
     // Gut-check when deleting more than one item.
     if (items.count() > 1)
     {
-        QString msg = tr("Delete %1 items from the timeline?").arg(items.count())
+        QString msg = tr("Delete %1 clips from the timeline?").arg(items.count())
                       + QString("\n");
         foreach (ShowItem *it, items)
             msg += QString("\n • ") + it->functionName();
         msg += QString("\n\n") + tr("(The functions themselves are kept.)");
-        if (QMessageBox::question(this, tr("Delete items"), msg,
+        if (QMessageBox::question(this, tr("Delete clips"), msg,
                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
             return;
     }
