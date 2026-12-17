@@ -152,6 +152,7 @@
 #include "fixturegroup.h"
 #include "qlcpalette.h"
 #include "effectrows.h"
+#include "effectrowsboard.h"
 #include "effectparamslider.h"
 #include "collection.h"
 #include "chaserstep.h"
@@ -13984,7 +13985,7 @@ void ShowTreeView_Test::anEffectSettingFromABoardIsThisCuesOwn()
     const QString key = st->keyForPalette(fxId);
 
     // The settings as the page lists them; Pan cycles per second among them, its value.
-    const QList<BoardTransport::EffectSetting> all = EffectRows::boardSettings(m_doc, c1, l1);
+    const QList<BoardTransport::EffectSetting> all = EffectRowsBoard::settings(m_doc, c1, l1);
     QVERIFY(!all.isEmpty());
     int pan = -1;
     for (int i = 0; i < all.size(); ++i)
@@ -13995,20 +13996,20 @@ void ShowTreeView_Test::anEffectSettingFromABoardIsThisCuesOwn()
     QCOMPARE(all.at(pan).label, QString("Pan cycles per second"));
     QCOMPARE(all.at(pan).value, 1.0);
     QVERIFY(!all.at(pan).tracked);
-    QVERIFY(EffectRows::boardSettings(m_doc, c1, invalidId()).isEmpty());
+    QVERIFY(EffectRowsBoard::settings(m_doc, c1, invalidId()).isEmpty());
 
     // A fader's gesture: the shared effect forked for cue 1 (a tree step),
     // then the moves merge into one step on the shared history.
-    QVERIFY(EffectRows::setBoardSetting(m_doc, c1, l1, key, "panRate", 2.0));
+    QVERIFY(EffectRowsBoard::set(m_doc, c1, l1, key, "panRate", 2.0));
     const quint32 copy = st->cue(c1)->layer(l1)->look(key)->palettes.value(0);
     QVERIFY(copy != fxId);
-    QVERIFY(EffectRows::setBoardSetting(m_doc, c1, l1, key, "panRate", 2.5));
-    QVERIFY(EffectRows::setBoardSetting(m_doc, c1, l1, key, "panRate", 3.0));
+    QVERIFY(EffectRowsBoard::set(m_doc, c1, l1, key, "panRate", 2.5));
+    QVERIFY(EffectRowsBoard::set(m_doc, c1, l1, key, "panRate", 3.0));
     QCOMPARE(m_doc->palette(copy)->effectParamValues().value("panRate"), 3.0);
     QCOMPARE(m_doc->palette(fxId)->effectParamValues().value("panRate"), 1.0);
     QVERIFY(st->undoShared());
     QCOMPARE(m_doc->palette(copy)->effectParamValues().value("panRate"), 2.0);
-    QCOMPARE(EffectRows::boardSettings(m_doc, c1, l1).value(pan).value, 2.0);
+    QCOMPARE(EffectRowsBoard::settings(m_doc, c1, l1).value(pan).value, 2.0);
 }
 
 /* F8 (workflow evaluation 2026-12-05): a shared effect's setting can go

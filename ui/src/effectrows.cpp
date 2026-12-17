@@ -23,6 +23,7 @@
 #include "effectorigin.h"
 #include "speedmasters.h"
 #include "effectrows.h"
+#include "effectrowsboard.h"
 #include "effectruns.h"
 #include "paletteops.h"
 #include "qlcpalette.h"
@@ -934,7 +935,7 @@ bool EffectRows::setStartsFrom(Doc *doc, quint32 cueId, quint32 layerId, const T
     return st->setTargetLook(cueId, h.target, look);
 }
 
-QList<BoardTransport::EffectSetting> EffectRows::boardSettings(Doc *doc, quint32 cueId, quint32 layerId)
+QList<BoardTransport::EffectSetting> EffectRowsBoard::settings(Doc *doc, quint32 cueId, quint32 layerId)
 {
     QList<BoardTransport::EffectSetting> out;
     ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
@@ -955,7 +956,7 @@ QList<BoardTransport::EffectSetting> EffectRows::boardSettings(Doc *doc, quint32
         {
             const ResolvedValue &v = rl.values.value(key);
             const QList<Target> span = st->spanMembers(cueId, rl.target, key);
-            for (const Row &r : rows(doc, rl, key, v, QString(), span))
+            for (const EffectRows::Row &r : EffectRows::rows(doc, rl, key, v, QString(), span))
             {
                 if (!r.editable || !r.inactive.isEmpty())
                     continue;
@@ -978,9 +979,9 @@ QList<BoardTransport::EffectSetting> EffectRows::boardSettings(Doc *doc, quint32
     return out;
 }
 
-bool EffectRows::setBoardSetting(Doc *doc, quint32 cueId, quint32 layerId, const QString &key,
-                                 const QString &param, double value)
+bool EffectRowsBoard::set(Doc *doc, quint32 cueId, quint32 layerId, const QString &key,
+                          const QString &param, double value)
 {
-    return setParam(doc, cueId, layerId, Target(), key, param, value, false, ThisCue,
-                    QStringLiteral("board:%1:%2:%3:%4").arg(cueId).arg(layerId).arg(key, param));
+    return EffectRows::setParam(doc, cueId, layerId, Target(), key, param, value, false, EffectRows::ThisCue,
+                                QStringLiteral("board:%1:%2:%3:%4").arg(cueId).arg(layerId).arg(key, param));
 }

@@ -318,7 +318,7 @@ private slots:
     void anEffectShowsWhatItRunsOnAndWhereEachValueComesFrom();
     void anEffectSettingSetHereBecomesThisCuesOwn();
     /* 0.7 board plan: what the X-Touch's FX level reads and sets
-       (EffectRows::boardSettings / setBoardSetting): the page's settings in
+       (EffectRowsBoard::settings / set): the page's settings in
        order with their values; a fader's gesture forks a shared effect for
        this cue, then merges into one step. Fails on f93db5b8 (no such). */
     void anEffectSettingFromABoardIsThisCuesOwn();

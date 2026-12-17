@@ -19,7 +19,6 @@
 
 #include "effectscript.h"
 #include "showtreemodel.h"
-#include "boardtransport.h"
 
 class QLCPalette;
 class Doc;
@@ -112,14 +111,6 @@ public:
     static bool setParam(Doc *doc, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
                          const QString &key, const QString &param, double value, bool clear = false,
                          Scope scope = ThisCue, const QString &mergeKey = QString());
-
-    /** A board's Effect level (BoardTransport::EditHandler): the settings
-     *  of every effect on layer @p layerId of cue @p cueId that a fader can
-     *  set (numbers and lists that count now), in the layer page's order. */
-    static QList<BoardTransport::EffectSetting> boardSettings(Doc *doc, quint32 cueId, quint32 layerId);
-    /** A fader there: setParam() for this cue, one undo step a gesture. */
-    static bool setBoardSetting(Doc *doc, quint32 cueId, quint32 layerId, const QString &key,
-                                const QString &param, double value);
 
     /** The effect palette that plays effect @p key on layer @p layerId (a
      *  carried-in @p target when invalid) in cue @p cueId (null: none). */

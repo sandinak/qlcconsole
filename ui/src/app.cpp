@@ -125,7 +125,7 @@
 #include "speedmastersfooter.h"
 #include "updatemanager.h"
 #include "app.h"
-#include "effectrows.h"
+#include "effectrowsboard.h"
 #include "statecolours.h"
 #include "readylight.h"
 #include "patchlock.h"
@@ -1169,11 +1169,11 @@ void App::init()
             // ▼ past a layer's lights: its effect's settings on the faders, as its page lists them.
             Doc *doc = m_doc;
             h.effectSettings = [doc](quint32 cueId, quint32 layerId) {
-                return EffectRows::boardSettings(doc, cueId, layerId);
+                return EffectRowsBoard::settings(doc, cueId, layerId);
             };
             h.setEffectSetting = [doc](quint32 cueId, quint32 layerId, const QString &key, const QString &param,
                                        double value) {
-                return EffectRows::setBoardSetting(doc, cueId, layerId, key, param, value);
+                return EffectRowsBoard::set(doc, cueId, layerId, key, param, value);
             };
             bt->setEditHandler(h);
         }
