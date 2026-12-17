@@ -30197,6 +30197,42 @@ void Monitor_Test::theStudioDrawsAStageLook()
     rig.fxi->setStageLook(Fixture::AutoLook);
 }
 
+/* The plot on another tab (the Show Tree in front, a pixel cue playing) used
+   to work out every head's colour, level and shutter at each value change,
+   50 times a second: an eighth of the GUI thread on CoupDeGras for a plot
+   nobody saw (2026-12-17). Hidden, it leaves them; shown, each head is
+   what the fixture says now, before the first frame. */
+void Monitor_Test::aHiddenPlotLeavesItsFixturesAlone()
+{
+    DropRig rig;
+    QVERIFY(rig.build(m_doc, QVector3D(3000, 3000, 0)));
+    rig.parent.resize(1300, 820);
+    rig.mon->resize(1300, 820);
+    rig.parent.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&rig.parent));
+    QVERIFY(rig.gv->isVisible());
+    QVERIFY(!rig.item->m_heads.isEmpty());
+    auto level = [&rig]() {
+        return rig.item->m_heads.first()->m_item->brush().color().alpha();
+    };
+
+    rig.fxi->setChannelValues(QByteArray(1, char(255)));
+    QCOMPARE(level(), 255);                 // shown: it follows
+    rig.fxi->setChannelValues(QByteArray(1, char(100)));
+    QCOMPARE(level(), 100);
+
+    rig.parent.hide();                      // another tab in front
+    QVERIFY(!rig.gv->isVisible());
+    for (int v : { 0, 40, 200, 0 })
+        rig.fxi->setChannelValues(QByteArray(1, char(v)));
+    QCOMPARE(level(), 100);                 // nothing worked out for nobody
+
+    rig.parent.show();                      // back: as it is now
+    QCOMPARE(level(), 0);
+    rig.fxi->setChannelValues(QByteArray(1, char(180)));
+    QCOMPARE(level(), 180);
+}
+
 void Monitor_Test::aLanternIsAPracticalThatGlowsAllRound()
 {
     // Seen from the side: hook, cap, glass, base -- the glass in its middle.
