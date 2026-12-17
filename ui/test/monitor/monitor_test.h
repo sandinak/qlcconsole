@@ -95,6 +95,7 @@ private slots:
     void theFooterReadoutNeverCoversTheViewControls();
     void initTestCase();
     void init();
+    void cleanup();
     void cleanupTestCase();
 
     void addTrussAccepted();

@@ -238,8 +238,8 @@ protected:
 
     /** @reimp: the page's own keys (pageKeyAction()) */
     bool event(QEvent *ev) override;
-    /** The add action (New video ⌘D, New sequence ⌘E, New audio ⌘A, Add a
-     *  track ⌘N) whose key @a ke is, while it can act; null otherwise. */
+    /** The page action (New sequence ⌘E, Add a track ⌘N, Duplicate ⌘D)
+     *  whose key @a ke is, while it can act; null otherwise. */
     QAction *pageKeyAction(const QKeyEvent *ke) const;
 
 protected:
@@ -442,6 +442,7 @@ private:
     QAction *m_addVideoAction;
     QAction *m_copyAction;
     QAction *m_pasteAction;
+    QAction *m_duplicateAction = nullptr;    ///< Edit ▸ Duplicate, ⌘D
     QAction *m_deleteAction;
     QAction *m_colorAction;
     QAction *m_lockAction;
@@ -583,8 +584,13 @@ protected slots:
     /** Audio / video files dropped on the timeline (see MultiTrackView). */
     void slotFilesDropped(const QStringList &paths, quint32 startTime, Track *track);
     void slotFilesDragEntered(const QStringList &paths);
-    /** Duplicate the selected item, else the current track (Cmd+D with the timeline focused). */
+    /** Duplicate the selected item, else the current track (Edit ▸ Duplicate,
+     *  Cmd+D on the page). */
     void slotDuplicate();
+    /** A clip selected, or a current track: something for Duplicate */
+    bool canDuplicate() const;
+    /** Edit ▸ Duplicate enabled only while canDuplicate() */
+    void updateDuplicateAction();
     void duplicateTrack(Track *track);
     void duplicateItem(ShowItem *item);
     void renameItem(ShowItem *item);

@@ -89,6 +89,8 @@ SurfaceBoardLog::SurfaceBoardLog(Doc *doc, QObject *parent)
     });
     connect(iom, &InputOutputMap::inputDeviceConnected, this,
             [this](quint32 universe, const QString &, const QString &device) {
+                if (isOtherPort(device))
+                    return;     // a board's DIN port (X-Touch EXT): no board to listen for
                 note(universe, tr("Found again: %1").arg(device));
                 /* Bench R1.10: did the board say anything after it came back?
                    Every message it sends is an IN line; for 10 s they are
@@ -106,6 +108,8 @@ SurfaceBoardLog::SurfaceBoardLog(Doc *doc, QObject *parent)
             });
     connect(iom, &InputOutputMap::inputDeviceDisconnected, this,
             [this](quint32 universe, const QString &, const QString &device) {
+                if (isOtherPort(device))
+                    return;
                 note(universe, tr("Gone (unplugged or asleep): %1").arg(device));
             });
     for (quint32 u = 0; u < iom->universesCount(); ++u)
@@ -122,6 +126,11 @@ SurfaceBoardLog::~SurfaceBoardLog()
         m_thread->quit();
         m_thread->wait();
     }
+}
+
+bool SurfaceBoardLog::isOtherPort(const QString &device) const
+{
+    return !m_doc->inputOutputMap()->profileOfOtherPort(device).isEmpty();
 }
 
 QString SurfaceBoardLog::boardName(quint32 universe) const

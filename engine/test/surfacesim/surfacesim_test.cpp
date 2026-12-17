@@ -5657,11 +5657,13 @@ void SurfaceSim_Test::theXTouchComesBackByItselfAfterAReplug()
     // Every light and display sent again: the mode key, the assignment display, strip 1's scribble.
     QTRY_COMPARE(xt.lamp(midiKey), 1);
     QTRY_COMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('C'))));
-    /* A real board's port is up before its firmware listens: what was sent in
-       that first moment can be lost. Sent again once it has had time to start. */
+    /* A real board's port is up before its firmware listens: nothing is sent
+       in that first moment (it waits for the board to ask, or 1.5 s), so it
+       is sent once, not again (aReturningXTouchWaitsToBeAskedThenIsSentPaced). */
+    settle(300);
     xt.forgetLamps();
-    QTRY_COMPARE_WITH_TIMEOUT(xt.lamp(midiKey), 1, 4000);
-    QTRY_COMPARE_WITH_TIMEOUT(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('C'))), 4000);
+    settle(2000);
+    QCOMPARE(xt.lamp(midiKey), -1);
     // And it is heard: the INPUTS key... a key press reaches the board's transport again.
     m_doc->setMode(Doc::Design);
     QVERIFY(xt.noteOn(1, 24, 127));      // SEL 1 held: the strip's group selected
@@ -5995,6 +5997,183 @@ void SurfaceSim_Test::anOlderShowsXTouchExtBoardIsMovedToInt()
     emit m_doc->loaded();
     settle();
     QCOMPARE(moved.count(), 1);
+}
+
+void SurfaceSim_Test::theXTouchsExtStaysNoBoardAfterAReplug()
+{
+    loadAllProfiles(m_doc);
+    const QString profile = QStringLiteral("Behringer X-Touch");
+    const QString intPort = QStringLiteral("X-Touch INT"), extPort = QStringLiteral("X-Touch EXT");
+    // dink's settings: both ports once said to be an X-Touch.
+    InputOutputMap::setConfirmedProfile(intPort, profile);
+    InputOutputMap::setConfirmedProfile(extPort, profile);
+    const auto forget = qScopeGuard([intPort, extPort]() {
+        InputOutputMap::setConfirmedProfile(intPort, QString());
+        InputOutputMap::setConfirmedProfile(extPort, QString());
+    });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QCOMPARE(iom->profileForDevice(intPort), profile);
+    QCOMPARE(iom->profileForDevice(extPort), QString());
+    QCOMPARE(iom->profileOfOtherPort(extPort), profile);
+
+    const quint32 uInt = 3, uExt = 6;
+    SimMidiDevice xt(m_doc, m_stub, intPort, uInt, profile);
+    SimMidiDevice ext(m_doc, m_stub, extPort, uExt, profile);
+    QVERIFY2(xt.plug(), qPrintable(xt.lastError()));
+    QVERIFY2(ext.plug(), qPrintable(ext.lastError()));
+    emit m_doc->loaded();
+    settle();
+    QVERIFY(iom->inputPatch(uExt)->profile() == nullptr);
+
+    // The cable out and back: both ports go, both come back.
+    QVERIFY(xt.unplug());
+    QVERIFY(ext.unplug());
+    QTRY_VERIFY(iom->inputPatch(uExt) == nullptr || iom->inputPatch(uExt)->plugin() == nullptr);
+    QVERIFY(xt.replug());
+    QVERIFY(ext.replug());
+    settle();
+    QTRY_VERIFY(iom->inputPatch(uInt) != nullptr && iom->inputPatch(uInt)->plugin() != nullptr);
+    QTRY_VERIFY(iom->inputPatch(uExt) != nullptr && iom->inputPatch(uExt)->plugin() != nullptr);
+
+    // EXT keeps its patch, and is no board: one board, on INT's universe.
+    QCOMPARE(iom->inputPatch(uExt)->inputName(), extPort);
+    QVERIFY2(iom->inputPatch(uExt)->profile() == nullptr, qPrintable(iom->inputPatch(uExt)->profileName()));
+    QCOMPARE(iom->inputPatch(uInt)->profileName(), profile);
+    int boards = 0;
+    for (quint32 u = 0; u < iom->universesCount(); ++u)
+        if (InputPatch *ip = iom->inputPatch(u); ip != nullptr && ip->profileName() == profile)
+            ++boards;
+    QCOMPARE(boards, 1);
+    // No replug watch for EXT; INT's is there.
+    SurfaceBoardLog *log = m_doc->surfaceSetup()->boardLog();
+    const QString extLog = log->text(uExt);
+    for (const char *never : { "Found again", "Listening for 10 s", "Gone (unplugged" })
+        QVERIFY2(!extLog.contains(QString::fromLatin1(never)), qPrintable(extLog));
+    QVERIFY2(log->text(uInt).contains(QStringLiteral("Found again: X-Touch INT")), qPrintable(log->text(uInt)));
+}
+
+namespace
+{
+/* Every message to the board with the millisecond it went (sendFeedBack()
+   and SysEx alike), from the moment it is made. */
+struct BoardWire
+{
+    QElapsedTimer clock;
+    QList<qint64> at;
+    int sysEx = 0;
+    int controls = 0;
+    QList<QByteArray> sysExSent;
+    QMetaObject::Connection fb;
+
+    BoardWire(Doc *doc, IOPluginStub *stub)
+    {
+        clock.start();
+        stub->m_onShowControl = [this](quint32, const QByteArray &m) {
+            at << clock.elapsed();
+            ++sysEx;
+            sysExSent << m;
+            return true;
+        };
+        fb = QObject::connect(doc->inputOutputMap(), &InputOutputMap::feedbackSent, doc->inputOutputMap(),
+                              [this](quint32, quint32, uchar, const QVariant &) {
+            at << clock.elapsed();
+            ++controls;
+        });
+    }
+    ~BoardWire() { QObject::disconnect(fb); }
+    int total() const { return int(at.size()); }
+    void reset() { at.clear(); sysEx = 0; controls = 0; sysExSent.clear(); }
+    int mostInOneMs() const
+    {
+        QHash<qint64, int> per;
+        int most = 0;
+        for (qint64 t : at)
+            most = qMax(most, ++per[t]);
+        return most;
+    }
+};
+
+void pullXTouch(IOPluginStub *stub)
+{
+    stub->m_lineNames = QStringList() << QStringLiteral("(no device)");
+    emit stub->configurationChanged();
+    settle();
+}
+
+void putXTouchBack(IOPluginStub *stub)
+{
+    stub->m_lineNames = QStringList() << kXTouchPort;
+    emit stub->configurationChanged();
+    settle();
+}
+}
+
+void SurfaceSim_Test::theXTouchIsNotWrittenToAsItsPortGoes()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    const auto back = qScopeGuard([this]() { m_stub->m_onShowControl = nullptr; m_stub->m_hasFeedback = false; });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->feedbackPatch(u) != nullptr && iom->feedbackPatch(u)->isPatched());
+    // Lit as the show has it: a desk key held lit, its strips named.
+    settle(50);
+    BoardWire wire(m_doc, m_stub);
+    pullXTouch(m_stub);
+    settle(100);
+    QTRY_VERIFY(iom->inputPatch(u) == nullptr || iom->inputPatch(u)->plugin() == nullptr);
+    QVERIFY2(wire.total() == 0, qPrintable(QStringLiteral("%1 message(s) written to the port as it went (%2 SysEx)")
+                                               .arg(wire.total()).arg(wire.sysEx)));
+}
+
+void SurfaceSim_Test::aReturningXTouchWaitsToBeAskedThenIsSentPaced()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    const auto back = qScopeGuard([this]() { m_stub->m_onShowControl = nullptr; m_stub->m_hasFeedback = false; });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    pullXTouch(m_stub);
+    QTRY_VERIFY(iom->inputPatch(u) == nullptr || iom->inputPatch(u)->plugin() == nullptr);
+    BoardWire wire(m_doc, m_stub);
+    putXTouchBack(m_stub);
+    QTRY_VERIFY(iom->inputPatch(u) != nullptr && iom->inputPatch(u)->plugin() != nullptr);
+    QVERIFY(iom->feedbackPatch(u) != nullptr && iom->feedbackPatch(u)->isPatched());
+    // Not spoken to first: nothing while the board has not asked (well inside the quiet moment).
+    settle(300);
+    QVERIFY2(wire.total() == 0, qPrintable(QStringLiteral("%1 message(s) before the board spoke (%2 SysEx)")
+                                               .arg(wire.total()).arg(wire.sysEx)));
+    // It asks: answered at once, and only that, in this turn.
+    const QByteArray serial = QByteArray::fromHex("01020304050607");
+    emit iom->inputSysExReceived(u, QByteArray::fromHex("F00000661401") + serial + QByteArray::fromHex("43384241F7"));
+    QCOMPARE(wire.total(), 1);
+    QVERIFY(wire.sysExSent.first().startsWith(QByteArray::fromHex("F00000661402")));
+    // Then its refresh, paced: never more than a tick's worth in one millisecond.
+    wire.reset();
+    QTRY_VERIFY_WITH_TIMEOUT(wire.controls > 16, 5000);
+    settle(500);
+    QVERIFY2(wire.mostInOneMs() <= 16, qPrintable(QStringLiteral("%1 messages in one millisecond (of %2)")
+                                                     .arg(wire.mostInOneMs()).arg(wire.total())));
+}
+
+void SurfaceSim_Test::aReturningXTouchThatNeverAsksIsSentAfterAQuietMoment()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    const auto back = qScopeGuard([this]() { m_stub->m_onShowControl = nullptr; m_stub->m_hasFeedback = false; });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    pullXTouch(m_stub);
+    QTRY_VERIFY(iom->inputPatch(u) == nullptr || iom->inputPatch(u)->plugin() == nullptr);
+    BoardWire wire(m_doc, m_stub);
+    putXTouchBack(m_stub);
+    QTRY_VERIFY(iom->inputPatch(u) != nullptr && iom->inputPatch(u)->plugin() != nullptr);
+    settle(300);
+    QCOMPARE(wire.total(), 0);
+    // Never asked: after the quiet moment, asked and lit, paced.
+    QTRY_VERIFY_WITH_TIMEOUT(wire.controls > 16, 5000);
+    QVERIFY2(wire.at.first() >= 1000, qPrintable(QString::number(wire.at.first())));
+    // Asked whether it is there, in its turn (paced: it may come after the first lights).
+    QTRY_VERIFY(wire.sysExSent.contains(QByteArray::fromHex("F00000661400F7")));
+    settle(500);
+    QVERIFY2(wire.mostInOneMs() <= 16, qPrintable(QString::number(wire.mostInOneMs())));
 }
 
 void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode_data()
