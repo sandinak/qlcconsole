@@ -1586,6 +1586,14 @@ is sent to the board's port; put back, qlcconsole waits for the X-Touch to
 ask to connect (or about 1.5 s if it does not) before it sends its lights,
 motors and scribble strips, and sends them a few at a time.
 
+**If the X-Touch does not come back after a cable replug, switch it off and
+on.** With its power left on, the X-Touch's own USB does not reconnect after
+its cable is pulled and put back: the computer does not see it at all (it is
+not in System Information either), whatever qlcconsole does. A power cycle
+brings it back within a couple of seconds, and qlcconsole picks it up by
+itself. Ten seconds after a board goes, if it is still gone, the Board Log
+says so, and the footer's red chip says the same.
+
 It works as the iCON P1-M does ([above](#the-icon-p1-m)): the same two modes,
 **Cues** and **Timeline**, faders 1-8 are the group masters **you** give them
 (on its map, or hold **SEL** and turn the strip's **V-Pot**, push to give it;

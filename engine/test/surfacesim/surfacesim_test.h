@@ -212,6 +212,8 @@ private slots:
      *  before EXT was known as the DIN port. After the load and a replug
      *  EXT is still no board: no profile, no "Found again", no listening. */
     void theXTouchsExtStaysNoBoardAfterAReplug();
+    void anXTouchStillGoneIsToldToBePowerCycled();
+    void anXTouchBackInTimeIsNotToldToBePowerCycled();
     /** The X-Touch's cable pulled (dink, 0.6.0): nothing is written to its
      *  port once the port is going (no "lights off" to a port CoreMIDI is
      *  taking away). */

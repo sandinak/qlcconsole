@@ -5593,6 +5593,49 @@ void SurfaceSim_Test::theXTouchsExtStaysNoBoardAfterAReplug()
     QVERIFY2(log->text(uInt).contains(QStringLiteral("Found again: X-Touch INT")), qPrintable(log->text(uInt)));
 }
 
+/* XT-27 (dink, 2026-12-17): after a cable replug the X-Touch's own USB hub
+   never comes back (macOS sees nothing) until the board is switched off and
+   on. Still gone after a while, the Board Log says so, in the board's own
+   file (its "Gone" line too: it went to "universe-4" when the patch was
+   already empty). */
+void SurfaceSim_Test::anXTouchStillGoneIsToldToBePowerCycled()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    SurfaceBoardLog *log = m_doc->surfaceSetup()->boardLog();
+    log->setStillGoneMs(300);
+
+    QVERIFY(xt.unplug());
+    QTRY_VERIFY(iom->inputPatch(u) == nullptr || iom->inputPatch(u)->plugin() == nullptr);
+    QTRY_VERIFY2(log->text(u).contains(QStringLiteral("Gone (unplugged or asleep)")), qPrintable(log->text(u)));
+    // The board's own file, though its patch is offline now.
+    QCOMPARE(log->boardName(u), QStringLiteral("Behringer X-Touch"));
+    QTRY_VERIFY2(log->text(u).contains(QStringLiteral("Still gone after")), qPrintable(log->text(u)));
+    QVERIFY2(log->text(u).contains(QStringLiteral("Switch the board off and on")), qPrintable(log->text(u)));
+    QCOMPARE(log->text(u).count(QStringLiteral("Still gone after")), 1);
+}
+
+/* Back before the wait is over: nothing about a power cycle. */
+void SurfaceSim_Test::anXTouchBackInTimeIsNotToldToBePowerCycled()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    SurfaceBoardLog *log = m_doc->surfaceSetup()->boardLog();
+    log->setStillGoneMs(1500);
+
+    QVERIFY(xt.unplug());
+    QTRY_VERIFY(iom->inputPatch(u) == nullptr || iom->inputPatch(u)->plugin() == nullptr);
+    QVERIFY(xt.replug());
+    QTRY_VERIFY(iom->inputPatch(u) != nullptr && iom->inputPatch(u)->plugin() != nullptr);
+    QTRY_VERIFY2(log->text(u).contains(QStringLiteral("Found again")), qPrintable(log->text(u)));
+    settle(2000);
+    QVERIFY2(!log->text(u).contains(QStringLiteral("Still gone")), qPrintable(log->text(u)));
+}
+
 namespace
 {
 /* Every message to the board with the millisecond it went (sendFeedBack()

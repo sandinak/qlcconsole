@@ -526,7 +526,9 @@ void SurfaceChips::rebuild()
                 b.missing = true;
                 b.name = layout.shortName();
                 b.layoutName = layout.name();
-                b.problems << tr("not connected (universe %1, set up as %2): plug it in, or remove it from this show.")
+                b.problems << tr("not connected (universe %1, set up as %2): plug it in, or remove it from this show. "
+                                 "Plugged in and still not here? Switch the board off and on: the X-Touch "
+                                 "only comes back after a power cycle.")
                                   .arg(u + 1).arg(op.profile);
                 m_boards << b;
                 break;

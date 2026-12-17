@@ -59,6 +59,10 @@ public:
     static constexpr int kSize = 500;
     /** How long after a board is found again its messages are counted (ms). */
     static constexpr int kListenMs = 10000;
+    /** How long a board may be gone before the log says to power it off and
+     *  on (ms): the X-Touch's own USB never comes back after a cable replug,
+     *  only after a power cycle (XT-27, dink 2026-12-17). */
+    static constexpr int kStillGoneMs = 10000;
 
     enum Direction { In, Out, Note };
 
@@ -128,6 +132,9 @@ public:
      *  "Pitch bend, ch 1 = 8192", "SysEx (12 bytes)". */
     static QString decode(const QByteArray &bytes);
 
+    /** Tests: how long a board may be gone before "Still gone" (kStillGoneMs). */
+    void setStillGoneMs(int ms) { m_stillGoneMs = ms; }
+
     /** The board's plugin is watched for its raw input (tests: the stub). */
     void watchPlugin(QLCIOPlugin *plugin);
 
@@ -157,6 +164,10 @@ private:
      *  it sends is counted, and how many came (bench R1.10). */
     QHash<quint32, qint64> m_listenUntil;
     QHash<quint32, int> m_heardAfterReplug;
+    /** A board gone: a serial per universe, so a "Still gone" timer that
+     *  outlived its board's return (or a later going) says nothing. */
+    QHash<quint32, quint64> m_goneSerial;
+    int m_stillGoneMs = kStillGoneMs;
     QList<Entry> m_ports;
     QList<QPointer<QLCIOPlugin>> m_watched;
 };

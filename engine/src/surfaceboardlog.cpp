@@ -33,6 +33,7 @@
 #include "qlcioplugin.h"
 #include "outputpatch.h"
 #include "inputpatch.h"
+#include "universe.h"
 #include "doc.h"
 
 namespace
@@ -91,6 +92,7 @@ SurfaceBoardLog::SurfaceBoardLog(Doc *doc, QObject *parent)
             [this](quint32 universe, const QString &, const QString &device) {
                 if (isOtherPort(device))
                     return;     // a board's DIN port (X-Touch EXT): no board to listen for
+                ++m_goneSerial[universe];     // back: its "Still gone" says nothing
                 note(universe, tr("Found again: %1").arg(device));
                 /* Bench R1.10: did the board say anything after it came back?
                    Every message it sends is an IN line; for 10 s they are
@@ -111,6 +113,22 @@ SurfaceBoardLog::SurfaceBoardLog(Doc *doc, QObject *parent)
                 if (isOtherPort(device))
                     return;
                 note(universe, tr("Gone (unplugged or asleep): %1").arg(device));
+                /* XT-27 (dink, 2026-12-17): a board whose cable went out and
+                   back may never come back by itself -- the X-Touch's own USB
+                   hub does not reconnect, macOS sees nothing, until the board
+                   is switched off and on. Said once, if it is still gone. */
+                const quint64 serial = ++m_goneSerial[universe];
+                QTimer::singleShot(m_stillGoneMs, this, [this, universe, device, serial]() {
+                    if (m_goneSerial.value(universe) != serial)
+                        return;     // found again, or gone again since
+                    const InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
+                    if (ip != nullptr && ip->plugin() != nullptr)
+                        return;
+                    note(universe, tr("Still gone after %n s: %1. Its cable is back in and it is still not here? "
+                                      "Switch the board off and on at its power switch: some boards (the "
+                                      "X-Touch) only come back to the computer after a power cycle, never "
+                                      "after a cable replug.", "", m_stillGoneMs / 1000).arg(device));
+                });
             });
     for (quint32 u = 0; u < iom->universesCount(); ++u)
         if (InputPatch *ip = iom->inputPatch(u))
@@ -140,6 +158,12 @@ QString SurfaceBoardLog::boardName(quint32 universe) const
     InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
     if (ip != nullptr && !ip->profileName().isEmpty())
         return ip->profileName();
+    /* Unplugged: the patch kept offline names it, so its "Gone" and
+       "Still gone" land in the board's own file, not a "universe-N" one. */
+    if (Universe *uni = m_doc->inputOutputMap()->universe(universe))
+        for (const Universe::OfflinePatch &op : uni->offlinePatches())
+            if (op.tag == Universe::InputPatchTag && !op.profile.isEmpty())
+                return op.profile;
     return QStringLiteral("universe-%1").arg(universe + 1);
 }
 
