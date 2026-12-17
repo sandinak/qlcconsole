@@ -37,6 +37,7 @@
 
 #include "functioneditorguard.h"
 #include "workbench.h"
+#include "statecolours.h"
 #include "previewkeep.h"
 #include "whyonpanel.h"
 #include "blindstyle.h"
@@ -437,6 +438,15 @@ void Workbench::buildHeader(QWidget *column)
     m_headerLayout = new QVBoxLayout(head);
     m_headerLayout->setContentsMargins(4, 4, 4, 4);
     m_headerLayout->setSpacing(2);
+
+    /* Docked in the Show Tree: a band naming it and what it holds, in the
+       Blind role (edits here don't reach the stage until played), so it
+       reads as the Workbench and not as more of the tree (bench NX9). */
+    m_dockBand = new QLabel(head);
+    m_dockBand->setObjectName(QStringLiteral("workbenchDockBand"));
+    m_dockBand->hide();
+    m_headerLayout->addWidget(m_dockBand);
+    connect(StateColours::instance(), &StateColours::changed, this, [this]() { updateHeader(); });
 
     QHBoxLayout *crumbRow = new QHBoxLayout;
     m_backBtn = new QToolButton(head);
@@ -1139,8 +1149,36 @@ void Workbench::selectLayer(int index)
  * The header and the add bar
  ****************************************************************************/
 
+QString Workbench::dockBandText() const
+{
+    return m_dockBand != nullptr && m_returnTo ? m_dockBand->text() : QString();
+}
+
+void Workbench::flashDockBand()
+{
+    if (m_dockBand == nullptr || !m_returnTo)
+        return;
+    m_dockFlash = true;
+    updateHeader();
+    QTimer::singleShot(900, this, [this]() {
+        m_dockFlash = false;
+        updateHeader();
+    });
+}
+
 void Workbench::updateHeader()
 {
+    if (m_dockBand != nullptr)
+    {
+        m_dockBand->setVisible(bool(m_returnTo));
+        m_dockBand->setText(m_stack == nullptr ? tr("Workbench · nothing loaded")
+                                               : tr("Workbench · %1").arg(m_stack->title()));
+        // Lit for a moment in the Standby role: it answered.
+        m_dockBand->setStyleSheet(QStringLiteral("QLabel { %1 padding: 3px 8px; border-radius: 3px; }")
+                                  .arg(StateColours::chipStyle(m_dockFlash ? StateColours::Standby
+                                                                           : StateColours::Blind)));
+        m_dockBand->setProperty("lit", m_dockFlash);
+    }
     // ↩ what was loaded before, or where the Workbench was opened from.
     if (!m_back.isEmpty())
     {

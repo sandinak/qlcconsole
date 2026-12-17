@@ -98,6 +98,7 @@ QList<TreeCueStack::Row> TreeCueStack::rows(ResolvedCue *resolved) const
     if (!st()->resolvedCue(m_cue, &rc))
         return out;
     QSet<QString> seen;
+    QList<Row> resolvedRows;
     for (const ResolvedLayer &rl : rc.layers)
     {
         Row r;
@@ -107,17 +108,35 @@ QList<TreeCueStack::Row> TreeCueStack::rows(ResolvedCue *resolved) const
                 if (own.target == rl.target)
                     r.layerId = own.id;
         seen.insert(rl.target.signature());
-        out << r;
+        resolvedRows << r;
     }
-    // Its own layers that put nothing on stage here: still its own.
-    for (const ShowTree::Layer &own : c->layers)
-        if (!seen.contains(own.target.signature()))
-        {
-            Row r;
-            r.layerId = own.id;
-            r.target = own.target;
+    /* The rows in the tree's order (and a board's strips with them, bench
+       evoms 6711): the cue's own layers as the tree lists them under it,
+       each where it plays or, putting nothing on stage here, still its own;
+       then what is carried in (the resolution has that first). */
+    for (quint32 id : st()->ownLayerOrder(m_cue))
+    {
+        bool found = false;
+        for (const Row &r : std::as_const(resolvedRows))
+            if (r.layerId == id)
+            {
+                out << r;
+                found = true;
+            }
+        if (found)
+            continue;
+        for (const ShowTree::Layer &own : c->layers)
+            if (own.id == id && !seen.contains(own.target.signature()))
+            {
+                Row r;
+                r.layerId = own.id;
+                r.target = own.target;
+                out << r;
+            }
+    }
+    for (const Row &r : std::as_const(resolvedRows))
+        if (r.layerId == ShowTree::invalidId())
             out << r;
-        }
     if (resolved != nullptr)
         *resolved = rc;
     return out;

@@ -119,11 +119,44 @@ bool ShowTreeView::openSelectionInWorkbench()
         return false;
     }
     const NodeKind kind = currentKind();
+    bool ok = false;
     if (kind == LayerNode)
-        return openInWorkbench(cueId, currentId(), QString(), alsoSelectedLayers(cueId, currentId()));
-    if (kind == TrackedLayerNode)
-        return openInWorkbench(cueId, invalidId(), m_tree->currentItem()->data(0, TargetRole).toString());
-    return openInWorkbench(cueId);
+        ok = openInWorkbench(cueId, currentId(), QString(), alsoSelectedLayers(cueId, currentId()));
+    else if (kind == TrackedLayerNode)
+        ok = openInWorkbench(cueId, invalidId(), m_tree->currentItem()->data(0, TargetRole).toString());
+    else
+        ok = openInWorkbench(cueId);
+    if (ok)
+        answerOpenInWorkbench();
+    return ok;
+}
+
+/* Open in Workbench always answers (bench NX9: with the cue already docked
+   -- the tree's selection had opened it -- nothing changed, and nothing
+   said so): the Workbench's width back if it was squeezed shut, its band
+   lit for a moment, and the hint names what is in it. */
+void ShowTreeView::answerOpenInWorkbench()
+{
+    Workbench *bench = dockedWorkbench();
+    if (bench == nullptr)
+        return;
+    if (QSplitter *split = mainSplitter(this))
+    {
+        const int at = split->indexOf(bench);
+        QList<int> sizes = split->sizes();
+        if (at >= 0 && at < sizes.size() && sizes.at(at) < 200)
+        {
+            int total = 0;
+            for (int s : sizes)
+                total += s;
+            if (total > 0 && sizes.size() >= 4)
+                split->setSizes({ total * 17 / 100, total * 23 / 100, 0, total * 60 / 100 });
+        }
+    }
+    bench->show();
+    bench->flashDockBand();
+    if (bench->stack() != nullptr)
+        m_hint->setText(tr("%1 is in the Workbench").arg(bench->stack()->title()));
 }
 
 bool ShowTreeView::dockWorkbench()
