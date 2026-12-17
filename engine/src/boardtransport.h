@@ -114,6 +114,9 @@ public:
         bool tracked = false;   ///< carried in, not this cue's own
         quint32 fromCue = 0xFFFFFFFF;
     };
+    /** A setting's fader position (0-255) and back. */
+    static int effectPosition(const EffectSetting &s);
+    static double effectValueAt(const EffectSetting &s, int position);
 
     /** The Show Tree the UI shows (ShowTreeView): what Show Tree mode's
      *  SEL, jog and SAVE reach. Any member may be empty. */
@@ -464,9 +467,6 @@ private:
     /** The Effect level: the open layer's effect settings (@p anyLevel:
      *  whatever the level, for ▼'s lamp). */
     QList<EffectSetting> effectSettings(quint32 universe, bool anyLevel = false) const;
-    /** A setting's fader position (0-255) and back. */
-    static int effectPosition(const EffectSetting &s);
-    static double effectValueAt(const EffectSetting &s, int position);
     void moveEffectFader(quint32 universe, const SurfaceLayout &l, int strip, uchar value, int handBefore);
     void enterEffect(quint32 universe, const SurfaceLayout &l);
     void leaveEffect(quint32 universe, const SurfaceLayout &l);
