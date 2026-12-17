@@ -12685,15 +12685,8 @@ void App::showLoadBreakdown()
     connect(pop, &LoadBreakdown::jumpTo, this, [](quint32 id) { ProgrammingManager::openFunction(id); });
     pop->show();
     pop->adjustSize();
-    // Above the chip, right edges together, kept on screen.
-    QPoint at = m_statusLoadLabel->mapToGlobal(QPoint(m_statusLoadLabel->width() - pop->width(), -pop->height() - 4));
-    if (const QScreen *sc = screen())
-    {
-        const QRect r = sc->availableGeometry();
-        at.setX(qBound(r.left(), at.x(), qMax(r.left(), r.right() - pop->width())));
-        at.setY(qMax(r.top(), at.y()));
-    }
-    pop->move(at);
+    // Above the chip, and kept there as its list grows (setAnchor()).
+    pop->setAnchor(m_statusLoadLabel);
     m_loadBreakdown = pop;
 }
 

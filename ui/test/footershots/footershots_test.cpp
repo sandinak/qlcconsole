@@ -22,6 +22,8 @@
 #include <QStatusBar>
 #include <QTemporaryDir>
 #include <QDir>
+#include <QPointer>
+#include <QScreen>
 #include <QtTest>
 
 #include "../../../engine/test/common/stdprelude.h"
@@ -133,6 +135,44 @@ void FooterShots_Test::theLoadChipListsTheHeaviestFunctions()
     QVERIFY(row->text().contains(QStringLiteral("ms")));
     QVERIFY(row->isVisible());                  // laid out, not left hidden
     QVERIFY(pop->height() >= row->height() * 2); // the popup holds its head and the row
+    /* "it's awfully wide.. when clicking on it .. the details go off screen"
+       (his show, 2026-12-17): as narrow as a row, a long name ends in "…"
+       (whole in its tooltip), and once listed the popup is still over the
+       chip and on the screen -- it grew from where "Measuring…" put it. */
+    const QString longName = QStringLiteral("01-01.02-Step bars chase up the stairs and back, every pixel");
+    scene->setName(longName);
+    QPointer<QPushButton> longRow;
+    for (int i = 0; i < 40 && (longRow.isNull() || longRow->toolTip() != longName); i++)
+    {
+        settle(60);
+        pop->refresh();
+        longRow = pop->findChild<QPushButton *>(QStringLiteral("loadRow"));
+    }
+    QVERIFY2(!longRow.isNull(), "the renamed scene is listed");
+    QVERIFY2(pop->width() <= QFontMetrics(pop->font()).horizontalAdvance(QString(50, QLatin1Char('x'))),
+             qPrintable(QString("the list is %1 px wide").arg(pop->width())));
+    QVERIFY2(longRow->text().contains(QChar(0x2026)), qPrintable(longRow->text()));
+    QCOMPARE(longRow->toolTip(), longName);
+    QVERIFY(longRow->width() <= pop->contentsRect().width());
+    {
+        const QRect scr = chip->screen()->availableGeometry();
+        QVERIFY2(scr.contains(pop->frameGeometry()),
+                 qPrintable(QString("popup at %1,%2 %3x%4 is off the screen %5x%6")
+                            .arg(pop->x()).arg(pop->y()).arg(pop->width()).arg(pop->height())
+                            .arg(scr.width()).arg(scr.height())));
+        const QPoint chipTop = chip->mapToGlobal(QPoint(0, 0));
+        if (chipTop.y() - pop->height() - 4 >= scr.top())
+            QVERIFY2(pop->geometry().bottom() < chipTop.y(), "the list covers the chip it came from");
+    }
+    scene->setName(QStringLiteral("01-01.01-Wash"));
+    row = nullptr;
+    for (int i = 0; i < 40 && (row == nullptr || !row->text().contains(QStringLiteral("01-01.01-Wash"))); i++)
+    {
+        settle(60);
+        pop->refresh();
+        row = pop->findChild<QPushButton *>(QStringLiteral("loadRow"));
+    }
+    QVERIFY(row != nullptr);
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
     if (!dir.isEmpty())
     {
