@@ -247,6 +247,17 @@ private slots:
      *  entries and every item's, Delete Clip last, which takes it off the
      *  timeline; ⌫ on a selected clip does the same; Undo puts it back. */
     void aClipIsDeletedFromItsMenuOrWithTheDeleteKey();
+    /** No Shows action shows a key another action has, nor an edit key
+     *  (⌘D Duplicate, ⌘A Select all, ⌘C, ⌘V, ⌘X, ⌘Z, ⌘F) that isn't its
+     *  verb: New video said ⌘D, New audio ⌘A. */
+    void noShowsActionAdvertisesAnotherActionsKey();
+    /** A real ⌘D with a clip selected duplicates it, on the focused
+     *  timeline and from the Functions list beside it (that opened New
+     *  video's file window): no video, no window; Edit ▸ Duplicate has ⌘D. */
+    void theDuplicateKeyDuplicatesOnTheFocusedTimeline();
+    /** No clip selected and no current track: Edit ▸ Duplicate is greyed
+     *  and a real ⌘D changes nothing and opens nothing. */
+    void duplicateIsDisabledWithNothingSelected();
     void droppedVideoLandsOnTheTrack();
     /** Scrolled sideways and down: a drop on the pinned track-header column
      *  is refused, one beside it lands at the time shown, on the row under
@@ -256,7 +267,7 @@ private slots:
     /** The sidebar's right-click menus offer what can act on the row. */
     void sidebarMenusOfferWhatCanAct();
     void everyRightClickOffersTheEditMenusAddActions();
-    void benchNewVideoIsOnAnEmptyTracksMenuAndItsKey();
+    void benchNewVideoIsOnAnEmptyTracksMenu();
     /** The Timeline embedded in Build takes the same drops. */
     void theEmbeddedTimelineTakesTheSameDrops();
     /** UX shots (QLC_SHOT_DIR): the drop ghost, the dropped items and the

@@ -994,6 +994,26 @@ void SurfaceMap_Test::twoBoardsOfOneNameOneUnpluggedIsGrey()
 
 /* One board patched to two universes on purpose: unplugged and back, it
    reopens on both (not held off as if the other were its twin). */
+void SurfaceMap_Test::theXTouchsExtPortIsNotASecondBoard()
+{
+    m_stub->m_hasFeedback = true;
+    auto stubBack = qScopeGuard([this]() { m_stub->m_hasFeedback = false; });
+    const QString xtProfile = QStringLiteral("Behringer X-Touch");
+    SimMidiDevice xint(m_doc, m_stub, QStringLiteral("X-Touch INT"), 3, xtProfile, profile("Behringer-X-Touch.qxi"));
+    SimMidiDevice xext(m_doc, m_stub, QStringLiteral("X-Touch EXT"), 6, xtProfile, profile("Behringer-X-Touch.qxi"));
+    QVERIFY2(xint.plug(), qPrintable(xint.lastError()));
+    QVERIFY2(xext.plug(), qPrintable(xext.lastError()));
+    settle();
+    // The show's patch as it is: EXT still has the profile it was given.
+    QCOMPARE(m_doc->inputOutputMap()->inputPatch(6)->profileName(), xtProfile);
+    QCOMPARE(SurfaceMaps::surfaceUniverses(m_doc), QList<quint32>() << 3);
+    QStringList listed;
+    for (const ControlSurfaceBoards::Board &b : ControlSurfaceBoards::boardsOf(m_doc))
+        if (b.current == xtProfile)
+            listed << b.device;
+    QCOMPARE(listed, QStringList() << QStringLiteral("X-Touch INT"));
+}
+
 void SurfaceMap_Test::oneBoardOnTwoUniversesComesBackOnBoth()
 {
     const QString fp2 = QStringLiteral("PreSonus FP2");

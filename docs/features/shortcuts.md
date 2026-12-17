@@ -247,7 +247,8 @@ folder is **+ Scene ▾ → New scene in a new folder…**.
 | Shift-drag on the time ruler | Set the cycle's A and B, and turn it on |
 | ⌘H | New show |
 | ⌘N | Add a track or an existing function |
-| ⌘E / ⌘A / ⌘D | New sequence / audio / video |
+| ⌘E | New sequence (**Edit ▸ New audio** and **New video** have no key: ⌘A is Select all, ⌘D Duplicate) |
+| ⌘D | Duplicate (**Edit ▸ Duplicate**, anywhere on the page): the selected clip again right after itself, else the selected track again as a new track; nothing selected, nothing. One ⌘Z takes it back |
 | ⌘C / ⌘V / Delete | Copy / paste / delete |
 | ⌘G | Snap to grid |
 | ⌘→ / ⌘← | Zoom the timeline in / out about the playhead (Ctrl+Right / Ctrl+Left on Windows and Linux) |

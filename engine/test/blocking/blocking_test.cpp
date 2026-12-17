@@ -617,6 +617,78 @@ void Blocking_Test::theFollowSpotStickMovesTheLiveBlocking()
     pc->clearAxisBindings();
 }
 
+/* A show's follow spot flown off its mark (Hold Last Position keeps where
+   the beam was for the next cue), then another show: its first follow-spot
+   cue starts on its own subject. The held beam was kept across the new
+   show, so that subject jumped to where the old show's beam had been (CI,
+   FollowSpotCue_Test::floorLightsChangedWhileTheCuePlays). */
+void Blocking_Test::aNewShowsFollowSpotStartsOnItsOwnSubject()
+{
+    ProgrammerController *pc = m_doc->programmer();
+    MasterTimer timer(m_doc);
+    auto tick = [&]() {
+        pc->applyDesignJoystick();
+        play(m_doc, timer, 1);
+    };
+    auto followCue = [&](const Rig &rig) {
+        QLCPalette *follow = new QLCPalette(QLCPalette::Effect, m_doc);
+        follow->setScriptPath(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/followspot.js");
+        m_doc->addPalette(follow);
+        rig.scene->addPalette(follow->id());
+        Collection *cue = new Collection(m_doc);
+        cue->setName("Solo");
+        m_doc->addFunction(cue);
+        cue->addFunction(rig.scene->id());
+        return cue;
+    };
+
+    // The first show: its cue plays, the stick flies the subject stage left.
+    {
+        Rig rig = makeRig(m_doc, StageTarget::Kind::Person);
+        const QVector3D home = rig.rank->position();
+        Collection *cue = followCue(rig);
+        cue->start(&timer, FunctionParent::master());
+        pc->slotProgrammerFunctionStarted(cue->id());
+        for (int i = 0; i < 10; ++i)
+            tick();
+        pc->bindPanAxis();
+        pc->slotControllerInputChanged(9, 0, 128, QString());
+        pc->bindTiltAxis();
+        pc->slotControllerInputChanged(9, 1, 128, QString());
+        tick();
+        pc->slotControllerInputChanged(9, 0, 230, QString());
+        for (int i = 0; i < 30; ++i)
+            tick();
+        pc->slotControllerInputChanged(9, 0, 128, QString());
+        tick();
+        QVERIFY2(rig.rank->positionIn(0).x() > home.x() + 0.5f, qPrintable(str(rig.rank->positionIn(0))));
+        pc->clearAxisBindings();
+        cue->stop(FunctionParent::master());
+        pc->slotProgrammerFunctionStopped(cue->id());
+        for (int i = 0; i < 70; ++i)
+            tick();
+    }
+
+    // Another show, its subject where it stands; its cue plays.
+    m_doc->clearContents();
+    Rig rig = makeRig(m_doc, StageTarget::Kind::Person);
+    rig.rank->setPosition(QVector3D(-1.5f, 3.0f, 0.0f));
+    const QVector3D home = rig.rank->position();
+    Collection *cue = followCue(rig);
+    cue->start(&timer, FunctionParent::master());
+    pc->slotProgrammerFunctionStarted(cue->id());
+    for (int i = 0; i < 30; ++i)
+        tick();
+    QVERIFY(m_doc->programmer()->followSpotStatus().state != ProgrammerController::FollowSpotStatus::Off);
+    QVERIFY2(near3(rig.rank->positionIn(0), home, 1e-4f), qPrintable(str(rig.rank->positionIn(0))));
+    QVERIFY(near3(rig.rank->position(), home, 1e-4f));
+    cue->stop(FunctionParent::master());
+    pc->slotProgrammerFunctionStopped(cue->id());
+    for (int i = 0; i < 70; ++i)
+        tick();
+    QVERIFY2(near3(rig.rank->position(), home, 1e-4f), qPrintable(str(rig.rank->position())));
+}
+
 /* The sets in the show, each target's place in them, a cue's blocking on
    the cue: all back as they were. */
 void Blocking_Test::blockingSurvivesSaveAndLoad()

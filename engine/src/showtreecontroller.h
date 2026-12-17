@@ -2039,6 +2039,9 @@ public:
      *  its virtual dimmer there (as cueLevels() lays them; the highest
      *  level where two scenes light it). UI thread. */
     QHash<quint32, VirtualDimmer> cueVirtualDimmers(quint32 cueId) const;
+    /** How many times cueLevels() has worked a cue out (a cost, counted
+     *  for tests) */
+    int cueLevelsWorkedOut() const { return m_cueLevelsWorkedOut; }
 
 signals:
     /** The preview started, stopped or moved to another cue. */
@@ -2056,6 +2059,7 @@ private slots:
     void slotTimerFunctionStopped(quint32 fid);
 
 private:
+    friend class TrackBack_Test;
     /** Bring what runs in line with the wanted cue (after a bake, a mode
      *  change, the list starting or stopping). */
     void syncPreview();
@@ -2094,9 +2098,13 @@ private:
      *  levels there, else the nearest cue before it in its list that sets
      *  it (LTP: a curtain stays where it was sent). Empty: none does. */
     QByteArray trackedFixtureLevels(quint32 cueId, quint32 fixtureId) const;
+    /** The same for several fixtures at once: each cue's levels worked out
+     *  once, walking back only as far as the last of them needs */
+    QHash<quint32, QByteArray> trackedFixtureLevels(quint32 cueId, const QList<quint32> &fixtureIds) const;
     /** The cue the machinery is held for; how long its release takes (-1:
      *  that cue's fade; a GO sets the fade of the cue it plays) */
     quint32 m_machineryCue = 0xFFFFFFFF;
+    mutable int m_cueLevelsWorkedOut = 0;
     int m_machineryGlide = -1;
     QSet<quint32> m_runMuted;
     bool m_soloPlaying = false;

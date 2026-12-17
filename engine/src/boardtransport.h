@@ -485,7 +485,10 @@ private:
     bool speaksMackie(quint32 universe) const;
     /** The device query sent to a Mackie Control board: "are you there?" */
     void mcuHello(quint32 universe);
-    void mcuSysEx(quint32 universe, const QByteArray &msg, const QString &why);
+    /** @p msg to @p universe's board, in its turn while the board is held
+     *  after a replug (InputOutputMap::isFeedbackHeld()); @p urgent (the
+     *  reply to its connection query) at once. */
+    void mcuSysEx(quint32 universe, const QByteArray &msg, const QString &why, bool urgent = false);
     void stripNames(quint32 universe);
     void watchTracks();
     bool pressModeKey(quint32 universe, const SurfaceLayout &l, quint32 channel);

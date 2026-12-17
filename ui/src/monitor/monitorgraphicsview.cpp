@@ -23,6 +23,7 @@
 #include <QToolTip>
 #include <QHelpEvent>
 #include <QTimer>
+#include <utility>
 #include <QPointer>
 #include <QSettings>
 #include <QDateTime>
@@ -983,6 +984,14 @@ MonitorGraphicsView::~MonitorGraphicsView()
 void MonitorGraphicsView::hideEvent(QHideEvent *event)
 {
     m_hazardViz->setActive(false);
+    // The fixtures' values rest while nobody sees them (setValuesLive()).
+    m_valuesResting = true;
+    for (MonitorFixtureItem *item : std::as_const(m_fixtures))
+        item->setValuesLive(false);
+    // What waited for the next live frame is stale now: shown, it catches up.
+    m_pacedFixtures.clear();
+    if (m_paceTimer != nullptr)
+        m_paceTimer->stop();
     QGraphicsView::hideEvent(event);
 }
 
@@ -1011,6 +1020,10 @@ void MonitorGraphicsView::showEvent(QShowEvent *event)
 {
     QGraphicsView::showEvent(event);
     m_hazardViz->setActive(true);
+    // Each fixture as it is now, before the first frame shows.
+    m_valuesResting = false;
+    for (MonitorFixtureItem *item : std::as_const(m_fixtures))
+        item->setValuesLive(true);
     // paintEvent() does the real work; this just guarantees one repaint.
     update();
     // The lasers' output follows again (it rests while the plot is hidden).
@@ -1080,8 +1093,45 @@ void MonitorGraphicsView::paintEvent(QPaintEvent *event)
     if (m_viewRotation != 0)
         refreshLabelRotations();
 
+    QElapsedTimer painting;
+    painting.start();
     QGraphicsView::paintEvent(event);
     drawOrientationLabels();
+    // A frame's cost, for the live pace (paceValues()): up quickly, down slowly.
+    const double ms = painting.nsecsElapsed() / 1e6;
+    m_paintMs = ms > m_paintMs ? ms : m_paintMs * 0.8 + ms * 0.2;
+}
+
+int MonitorGraphicsView::livePaceMs() const
+{
+    return qMax(kLivePaceMs, int(2.0 * m_paintMs + 0.5));
+}
+
+void MonitorGraphicsView::paceValues(MonitorFixtureItem *item)
+{
+    if (item == nullptr)
+        return;
+    if (m_paceTimer == nullptr)
+    {
+        m_paceTimer = new QTimer(this);
+        m_paceTimer->setSingleShot(true);
+        connect(m_paceTimer, &QTimer::timeout, this, [this]() {
+            if (m_pacedFixtures.isEmpty())
+                return;                         // a quiet spell: the next change shows at once
+            const QSet<quint32> due = std::exchange(m_pacedFixtures, {});
+            for (quint32 fid : due)
+                if (MonitorFixtureItem *it = m_fixtures.value(fid, nullptr))
+                    it->slotUpdateValues();
+            m_paceTimer->start(livePaceMs());   // the next frame of a playing cue
+        });
+    }
+    if (!m_paceTimer->isActive())
+    {
+        item->slotUpdateValues();               // after a quiet spell: at once
+        m_paceTimer->start(livePaceMs());
+        return;
+    }
+    m_pacedFixtures.insert(item->fixtureID());
 }
 
 /* Stage-direction labels around the edge of the plot, same as the studio
@@ -4612,6 +4662,8 @@ void MonitorGraphicsView::addFixture(quint32 id, QPointF pos)
         return;
 
     MonitorFixtureItem *item = new MonitorFixtureItem(m_doc, id);
+    if (m_valuesResting)
+        item->setValuesLive(false);     // hidden: it catches up when shown
     item->setZValue(2);
     item->setViewHint(viewScale(), 90.0 * m_viewRotation);
     item->setRealPosition(pos);

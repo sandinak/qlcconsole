@@ -1625,6 +1625,12 @@ EXT), EXT keeps its patch for its DIN jacks but is no longer a board, and the
 footer and the Board Log say so once): it is set up on it
 when you plug it in (*Behringer X-Touch ready on universe 5*, with **Undo**),
 with its feedback line (the lamps, the motors and the scribble strips need it).
+**X-Touch EXT** is never a second board, even on a computer that was once
+told it was one: it is not in **Boards**, has no chip, and the Board Log
+does not listen for it after a replug. When the cable is pulled nothing more
+is sent to the board's port; put back, qlcconsole waits for the X-Touch to
+ask to connect (or about 1.5 s if it does not) before it sends its lights,
+motors and scribble strips, and sends them a few at a time.
 
 It works as the iCON P1-M does ([above](#the-icon-p1-m)): the same two modes,
 **Cues** and **Timeline**, faders 1-8 are the group masters **you** give them
@@ -3748,6 +3754,13 @@ Unplug the board first if it is plugged in.
     after 10 s either *N message(s) from X-Touch INT in the 10 s after it
     came back* or *Nothing from X-Touch INT …*, which says whether the
     board talked to the computer at all after the replug.
+    *Also expect:* in the Board Log, no **OUT** line between *Gone
+    (unplugged or asleep): X-Touch INT* and the board's own *the board
+    asks the host to connect: answered* (or, if it never asks, about
+    1.5 s after *Found again*); after that the lights go out over a
+    fraction of a second, not all on one millisecond; and nothing at all
+    about *X-Touch EXT* (no *Found again*, no *Listening*), and only one
+    X-Touch in **Control ▸ Control Surfaces… ▸ Boards**.
 24. **Show Tree mode.** In Design, click a cue with two or more layers in
     the **Show Tree**, then press **AUDIO**. *Expect:* **AUDIO** blinks,
     the display says **ST**, the scribble strips name the cue's layers over

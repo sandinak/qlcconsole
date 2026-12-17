@@ -2048,8 +2048,12 @@ QList<quint32> SurfaceMaps::surfaceUniverses(Doc *doc)
     {
         InputPatch *ip = iom->inputPatch(u);
         // By its profile: a port's name ("USB2.0-MIDI") says nothing of the board.
-        if (ip != nullptr && SurfaceLayout::forProfile(ip->profileName()).isValid())
-            out << u;
+        if (ip == nullptr || !SurfaceLayout::forProfile(ip->profileName()).isValid())
+            continue;
+        // The board's other port (X-Touch EXT, its DIN jacks) is never a board of its own.
+        if (ip->profile() != nullptr && ip->profile()->isOtherPortOf(ip->inputName()))
+            continue;
+        out << u;
     }
     return out;
 }

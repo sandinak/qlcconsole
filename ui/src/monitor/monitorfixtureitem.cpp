@@ -40,6 +40,7 @@
 #include <QtMath>
 #include "headlayout.h"
 #include "monitorfixtureitem.h"
+#include "monitorgraphicsview.h"
 #include "outputrulekeeper.h"
 #include "fixturevisualtraits.h"
 #include "uprighttext.h"
@@ -457,7 +458,7 @@ MonitorFixtureItem::MonitorFixtureItem(Doc *doc, quint32 fid)
     }
 
     slotUpdateValues();
-    connect(fxi, SIGNAL(valuesChanged()), this, SLOT(slotUpdateValues()));
+    connect(fxi, SIGNAL(valuesChanged()), this, SLOT(slotValuesChanged()));
 }
 
 /* A head shape of the other kind (round <-> square), with everything the
@@ -537,7 +538,7 @@ MonitorFixtureItem::~MonitorFixtureItem()
     {
         Fixture* fxi = m_doc->fixture(m_fid);
         if (fxi != NULL)
-            disconnect(fxi, SIGNAL(valuesChanged()), this, SLOT(slotUpdateValues()));
+            disconnect(fxi, SIGNAL(valuesChanged()), this, SLOT(slotValuesChanged()));
     }
 
     foreach (FixtureHead *head, m_heads)
@@ -998,11 +999,37 @@ FixtureHead::ShutterState MonitorFixtureItem::computeShutter(const FixtureHead *
     return result;
 }
 
+void MonitorFixtureItem::slotValuesChanged()
+{
+    if (!m_valuesLive)
+    {
+        m_valuesStale = true;
+        return;
+    }
+    if (scene() != nullptr)
+        for (QGraphicsView *v : scene()->views())
+            if (MonitorGraphicsView *plot = qobject_cast<MonitorGraphicsView *>(v))
+                if (plot->isVisible())          // on screen: at its live pace
+                {
+                    plot->paceValues(this);
+                    return;
+                }
+    slotUpdateValues();
+}
+
 void MonitorFixtureItem::slotUpdateValues()
 {
     /* Check that this MonitorFixture represents a fixture */
     if (m_fid == Fixture::invalidId())
         return;
+
+    /* Off screen: caught up when the plot shows again (setValuesLive()) */
+    if (!m_valuesLive)
+    {
+        m_valuesStale = true;
+        return;
+    }
+    m_valuesStale = false;
 
     /* Check that this MonitorFixture's fixture really exists */
     Fixture* fxi = m_doc->fixture(m_fid);
