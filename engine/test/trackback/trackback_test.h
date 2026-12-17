@@ -90,6 +90,7 @@ private slots:
      *  let-go glide, then a GO: the GO drops what is left of the glide, so
      *  the cue owns the curtain from where the stop froze it. */
     void aGoAfterAStopMidGlideDropsTheGlide();
+    void pickingACueWorksEachCueOutOnceForTheHeldMachinery();
     /** Park wins over cues, the edit hold and the stop's release. */
     void parkWinsOverHoldsAndCues();
     /** The field: guessed (old shows load unchanged), set, saved; the

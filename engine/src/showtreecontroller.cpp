@@ -7645,6 +7645,7 @@ static void addCollectionLevels(Doc *doc, const Collection *coll, QHash<quint32,
 
 QHash<quint32, QByteArray> ShowTreeController::cueLevels(quint32 cueId) const
 {
+    ++m_cueLevelsWorkedOut;
     // Blind draws the cue where its blocking stands the targets.
     const quint32 blocking = cueBlocking(cueId);
     BlockingScope scope(blocking == invalidId() ? 0 : blocking);
@@ -7997,34 +7998,52 @@ void ShowTreeController::syncMachineryHold(PreviewState state)
         return;
     }
     m_machineryCue = m_previewCue;
-    QHash<quint32, QByteArray> drawn;
+    /* All of them in one walk back: each cue's levels (every look of it
+       worked out) once, not once per held fixture -- a cue picked in
+       Design on CoupDeGras spent nearly all of its 60 ms (dink, optimised;
+       a second unoptimised) working the same cues out again for each
+       (2026-12-17). */
+    QList<quint32> held;
     for (Fixture *fx : m_doc->fixtures())
         if (fx != nullptr && fx->isPatched() && FixtureRest::freezesOnStop(fx))
-        {
-            const QByteArray v = trackedFixtureLevels(m_previewCue, fx->id());
-            if (!v.isEmpty())
-                drawn.insert(fx->id(), v);
-        }
-    keeper->holdMachineryForEdit(drawn);
+            held << fx->id();
+    keeper->holdMachineryForEdit(trackedFixtureLevels(m_previewCue, held));
 }
 
 QByteArray ShowTreeController::trackedFixtureLevels(quint32 cueId, quint32 fixtureId) const
 {
+    return trackedFixtureLevels(cueId, QList<quint32>{ fixtureId }).value(fixtureId);
+}
+
+QHash<quint32, QByteArray> ShowTreeController::trackedFixtureLevels(quint32 cueId,
+                                                                    const QList<quint32> &fixtureIds) const
+{
+    QHash<quint32, QByteArray> found;
     const CueList *list = listOfCue(cueId);
-    if (list == nullptr)
-        return QByteArray();
+    if (list == nullptr || fixtureIds.isEmpty())
+        return found;
     int at = -1;
     for (int i = 0; i < list->cues.count(); ++i)
         if (list->cues.at(i).id == cueId)
             at = i;
-    for (int i = at; i >= 0; --i)
+    QSet<quint32> wanted(fixtureIds.constBegin(), fixtureIds.constEnd());
+    for (int i = at; i >= 0 && !wanted.isEmpty(); --i)
     {
         const QHash<quint32, QByteArray> levels = cueLevels(list->cues.at(i).id);
-        const auto it = levels.constFind(fixtureId);
-        if (it != levels.constEnd())
-            return it.value();
+        for (auto w = wanted.begin(); w != wanted.end();)
+        {
+            const auto it = levels.constFind(*w);
+            if (it != levels.constEnd())
+            {
+                if (!it.value().isEmpty())
+                    found.insert(*w, it.value());
+                w = wanted.erase(w);
+            }
+            else
+                ++w;
+        }
     }
-    return QByteArray();
+    return found;
 }
 
 void ShowTreeController::slotModeChanged()

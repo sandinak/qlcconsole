@@ -1565,6 +1565,62 @@ void TrackBack_Test::aStopHoldsSwitchesAndDrops()
     m_doc->setMode(Doc::Design);
 }
 
+/* Picking a cue in Design holds the stage machinery where the list leaves
+   it there: for each held fixture, the nearest cue back that sets it. Each
+   cue's levels were worked out again for every held fixture -- a cue picked
+   on CoupDeGras spent nearly all its 60 ms there (dink, optimised;
+   2026-12-17). Six curtains, eight cues, only the first sets them: one walk
+   back, each cue worked out once. */
+void TrackBack_Test::pickingACueWorksEachCueOutOnceForTheHeldMachinery()
+{
+    QLCFixtureDef *def = m_doc->fixtureDefCache()->fixtureDef("Generic", "Stage Curtain");
+    QVERIFY(def != nullptr && def->mode("Open + Fly") != nullptr);
+    Scene *open = new Scene(m_doc);
+    open->setName("Curtains Open");
+    QList<quint32> curtains;
+    for (int i = 0; i < 6; ++i)
+    {
+        Fixture *curtain = new Fixture(m_doc);
+        curtain->setName(QString("Curtain %1").arg(i + 1));
+        curtain->setFixtureDefinition(def, def->mode("Open + Fly"));
+        curtain->setAddress(quint32(i * 4));
+        QVERIFY(m_doc->addFixture(curtain));
+        QVERIFY(FixtureRest::freezesOnStop(curtain));
+        open->setValue(curtain->id(), 0, 200);
+        curtains << curtain->id();
+    }
+    QVERIFY(m_doc->addFunction(open));
+    ShowTreeController *st = m_doc->showTree();
+    m_list = st->addCueList(st->addProduction("Show"), "Show list");
+    QList<quint32> cues;
+    cues << st->addCue(m_list, -1, "Opens");
+    Target t;
+    t.function = open->id();
+    QVERIFY(st->addLayer(cues.first(), t) != ShowTree::invalidId());
+    for (int i = 1; i < 8; ++i)
+        cues << st->addCue(m_list, i - 1, QString("Cue %1").arg(i + 1));
+    m_doc->outputRuleKeeper()->rebuild();
+
+    // Where the last cue leaves each curtain: the first cue's 200.
+    for (quint32 id : curtains)
+    {
+        const QByteArray v = st->trackedFixtureLevels(cues.last(), id);
+        QVERIFY(!v.isEmpty());
+        QCOMPARE(uchar(v.at(0)), uchar(200));
+    }
+    const QHash<quint32, QByteArray> all = st->trackedFixtureLevels(cues.last(), curtains);
+    QCOMPARE(all.size(), curtains.size());
+
+    const int before = st->cueLevelsWorkedOut();
+    st->pickCue(cues.last());
+    settle(10);
+    QVERIFY(m_doc->outputRuleKeeper()->machineryHeldForEdit());
+    const int worked = st->cueLevelsWorkedOut() - before;
+    QVERIFY2(worked > 0 && worked <= 2 * cues.size(),
+             qPrintable(QString("picking the last cue worked %1 cues out for 6 curtains over %2 cues")
+                            .arg(worked).arg(cues.size())));
+}
+
 void TrackBack_Test::aGoAfterAStopMidGlideDropsTheGlide()
 {
     QLCFixtureDef *def = m_doc->fixtureDefCache()->fixtureDef("Generic", "Stage Curtain");
