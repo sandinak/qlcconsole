@@ -30225,6 +30225,72 @@ void Monitor_Test::theStudioDrawsAStageLook()
     rig.fxi->setStageLook(Fixture::AutoLook);
 }
 
+/* The plot on another tab (the Show Tree in front, a pixel cue playing) used
+   to work out every head's colour, level and shutter at each value change,
+   50 times a second: an eighth of the GUI thread on CoupDeGras for a plot
+   nobody saw (2026-12-17). Hidden, it leaves them; shown, each head is
+   what the fixture says now, before the first frame. */
+void Monitor_Test::aHiddenPlotLeavesItsFixturesAlone()
+{
+    DropRig rig;
+    QVERIFY(rig.build(m_doc, QVector3D(3000, 3000, 0)));
+    rig.parent.resize(1300, 820);
+    rig.mon->resize(1300, 820);
+    rig.parent.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&rig.parent));
+    QVERIFY(rig.gv->isVisible());
+    QVERIFY(!rig.item->m_heads.isEmpty());
+    auto level = [&rig]() {
+        return rig.item->m_heads.first()->m_item->brush().color().alpha();
+    };
+
+    rig.fxi->setChannelValues(QByteArray(1, char(255)));
+    QCOMPARE(level(), 255);                 // shown: it follows
+    rig.fxi->setChannelValues(QByteArray(1, char(100)));
+    QTRY_COMPARE(level(), 100);
+
+    rig.parent.hide();                      // another tab in front
+    QVERIFY(!rig.gv->isVisible());
+    for (int v : { 0, 40, 200, 0 })
+        rig.fxi->setChannelValues(QByteArray(1, char(v)));
+    QCOMPARE(level(), 100);                 // nothing worked out for nobody
+
+    rig.parent.show();                      // back: as it is now
+    QCOMPARE(level(), 0);
+    rig.fxi->setChannelValues(QByteArray(1, char(180)));
+    QTRY_COMPARE(level(), 180);
+}
+
+/* A cue playing sends the plot a fixture's values at every output frame (50
+   a second); painting the plot that often took 73% of the GUI thread on
+   CoupDeGras with a pixel cue up (2026-12-17). The plot takes them at its
+   live pace: the first change after a quiet spell at once, the rest of a
+   burst on the next live frame -- the last of them, not each. */
+void Monitor_Test::aPlayingCueIsDrawnAtThePlotsPace()
+{
+    DropRig rig;
+    QVERIFY(rig.build(m_doc, QVector3D(3000, 3000, 0)));
+    rig.parent.resize(1300, 820);
+    rig.mon->resize(1300, 820);
+    rig.parent.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&rig.parent));
+    auto level = [&rig]() {
+        return rig.item->m_heads.first()->m_item->brush().color().alpha();
+    };
+    QTest::qWait(MonitorGraphicsView::kLivePaceMs * 3);   // a quiet spell
+
+    rig.fxi->setChannelValues(QByteArray(1, char(30)));
+    QCOMPARE(level(), 30);                  // the first: at once
+    QElapsedTimer burst;
+    burst.start();
+    for (int v = 31; v <= 60; ++v)          // a burst, as frames come
+        rig.fxi->setChannelValues(QByteArray(1, char(v)));
+    if (burst.elapsed() < MonitorGraphicsView::kLivePaceMs)
+        QCOMPARE(level(), 30);              // the rest wait for the live frame
+    QTRY_COMPARE(level(), 60);              // ...and it shows the last
+    QVERIFY(rig.gv->livePaceMs() >= MonitorGraphicsView::kLivePaceMs);
+}
+
 void Monitor_Test::aLanternIsAPracticalThatGlowsAllRound()
 {
     // Seen from the side: hook, cap, glass, base -- the glass in its middle.
