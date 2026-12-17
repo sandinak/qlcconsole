@@ -127,12 +127,17 @@ public:
     /** Show Tree mode's level (docs/design/SURFACE_STATE_COLOURS.md §3,
      *  boardtransportlevels.cpp): the cue's layers on the faders, or (▼ on
      *  the open layer) that layer's lights, a fader each. */
-    enum class Level { Cue = 0, Layer };
+    enum class Level { Cue = 0, Layer, Colour };
     Level level(quint32 universe) const;
     /** At the Layer level, the layer the faders are inside (invalid: none). */
     quint32 openLayer(quint32 universe) const;
     /** At the Layer level, the light on strip @p strip (invalid: none). */
     quint32 stripFixture(quint32 universe, int strip) const;
+    /** Inside a layer, the light picked (◀ / ▶, SEL); invalid: none. */
+    quint32 pickedLight(quint32 universe) const;
+    /** At the Colour level, the parts on the faders left to right (0-5: red,
+     *  green, blue, white, amber, UV, as the lights have them). */
+    QList<int> colourParts(quint32 universe, bool anyLevel = false) const;
 
     /** One row of the Workbench's stack (Build mode's strips). */
     struct BuildLayer
@@ -421,6 +426,12 @@ private:
     void openLayerOf(quint32 universe, const SurfaceLayout &l, quint32 layer);
     SurfaceLamps::State navLamp(quint32 universe, const SurfaceLayout &l, quint32 channel) const;
     SurfaceLamps::State fixtureKeyLamp(quint32 universe, const SurfaceLayout &l, quint32 channel) const;
+    /** The Colour level: the lights its faders mix (the picked one, else the layer's). */
+    QList<quint32> colourFixtures(quint32 universe) const;
+    int colourValue(quint32 universe, int part) const;
+    StripState colourState(quint32 universe, int strip, quint32 *fromCue) const;
+    void enterColour(quint32 universe, const SurfaceLayout &l);
+    void leaveColour(quint32 universe, const SurfaceLayout &l);
     /** Build mode (boardtransportedit.cpp). */
     QList<BuildLayer> buildLayers() const;
     /** The layers ShowTree or Build mode pages through. */
@@ -470,6 +481,7 @@ private:
         quint32 layer = 0xFFFFFFFF;
         int cueOffset = 0;
         int pick = -1;
+        bool colour = false;    ///< the Colour level (▼ inside the layer)
     };
     QHash<quint32, Open> m_open;
     QSet<quint64> m_pickedUp;           ///< Layer-level faders that have picked up their light

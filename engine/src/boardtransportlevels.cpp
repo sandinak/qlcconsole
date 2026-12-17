@@ -86,7 +86,7 @@ BoardTransport::Level BoardTransport::level(quint32 universe) const
     const auto it = m_open.constFind(universe);
     if (it == m_open.constEnd() || it->cue != editCue() || !editLayers().contains(it->layer))
         return Level::Cue;
-    return Level::Layer;
+    return it->colour ? Level::Colour : Level::Layer;
 }
 
 quint32 BoardTransport::openLayer(quint32 universe) const
@@ -96,7 +96,7 @@ quint32 BoardTransport::openLayer(quint32 universe) const
 
 QList<quint32> BoardTransport::openFixtures(quint32 universe) const
 {
-    if (level(universe) != Level::Layer)
+    if (level(universe) == Level::Cue)
         return QList<quint32>();
     ShowTreeController *st = m_doc->showTree();
     ResolvedLayer rl;
@@ -107,7 +107,7 @@ QList<quint32> BoardTransport::openFixtures(quint32 universe) const
 
 quint32 BoardTransport::stripFixture(quint32 universe, int strip) const
 {
-    if (strip < 0)
+    if (strip < 0 || level(universe) != Level::Layer)
         return kNone;
     return openFixtures(universe).value(m_layerOffset.value(universe, 0) + strip, kNone);
 }
@@ -136,6 +136,8 @@ int BoardTransport::fixtureLevel(quint32 universe, quint32 fixtureId) const
 
 BoardTransport::StripState BoardTransport::fixtureState(quint32 universe, int strip, quint32 *fromCue) const
 {
+    if (level(universe) == Level::Colour)
+        return colourState(universe, strip, fromCue);
     const quint32 fid = stripFixture(universe, strip);
     if (fid == kNone)
         return StripState::Spare;
@@ -164,6 +166,24 @@ QStringList BoardTransport::fixtureNames(quint32 universe, QStringList *levels) 
 {
     const SurfaceLayout l = layoutOf(universe);
     QStringList names;
+    if (level(universe) == Level::Colour)
+    {
+        // The colour's parts, as the Look Editor lists them: R G B, then W A UV.
+        static const char *kParts[] = { QT_TR_NOOP("Red"), QT_TR_NOOP("Green"), QT_TR_NOOP("Blue"),
+                                        QT_TR_NOOP("White"), QT_TR_NOOP("Amber"), QT_TR_NOOP("UV") };
+        const QList<int> parts = colourParts(universe);
+        for (int i = 0; i < l.strips().count(); ++i)
+        {
+            const int part = parts.value(i, -1);
+            names << (part >= 0 ? tr(kParts[part]) : QString());
+            if (levels == nullptr)
+                continue;
+            quint32 from = kNone;
+            const StripState state = colourState(universe, i, &from);
+            *levels << stripMarker(state, part >= 0 ? colourValue(universe, part) : -1, from);
+        }
+        return names;
+    }
     for (int i = 0; i < l.strips().count(); ++i)
     {
         const quint32 fid = stripFixture(universe, i);
@@ -182,14 +202,17 @@ void BoardTransport::fixtureMotors(quint32 universe)
 {
     const SurfaceLayout l = layoutOf(universe);
     const SurfaceLayout::Strips &s = l.strips();
+    const bool colour = this->level(universe) == Level::Colour;
+    const QList<int> parts = colour ? colourParts(universe) : QList<int>();
     for (int i = 0; i < s.count(); ++i)
     {
         const quint32 fader = s.faders.at(i);
         const quint64 fk = keyOf(universe, fader);
         if (m_touched.contains(fk))
             continue;       // never driven under a hand
-        const quint32 fid = stripFixture(universe, i);
-        const int level = fid != kNone ? qMax(0, fixtureLevel(universe, fid)) : 0;
+        const quint32 fid = colour ? kNone : stripFixture(universe, i);
+        const int level = colour ? qMax(0, parts.value(i, -1) >= 0 ? colourValue(universe, parts.at(i)) : 0)
+                                 : fid != kNone ? qMax(0, fixtureLevel(universe, fid)) : 0;
         if (m_sent.value(fk, -1) != level)
         {
             m_sent.insert(fk, level);
@@ -208,14 +231,16 @@ void BoardTransport::moveFixtureFader(quint32 universe, const SurfaceLayout &l, 
     m_sent.insert(fk, int(value));
     if (designOnly(universe, l, tr("Fader %1").arg(strip + 1)))
         return;
-    const quint32 fid = stripFixture(universe, strip);
+    const bool colour = level(universe) == Level::Colour;
+    const int part = colour ? colourParts(universe).value(strip, -1) : -1;
+    const quint32 fid = colour ? pickedLight(universe) : stripFixture(universe, strip);
     BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
-    if (fid == kNone || bce == nullptr)
+    if ((colour ? part < 0 : fid == kNone) || bce == nullptr)
         return;
     /* Picked up first (as a layer ride): a fader that is not where the light
        is waits until it gets there, so a light never jumps. A motor fader
        was sent the level, so its first move is there already. */
-    const int now = fixtureLevel(universe, fid);
+    const int now = colour ? colourValue(universe, part) : fixtureLevel(universe, fid);
     if (!m_pickedUp.contains(fk))
     {
         const bool crossed = handBefore >= 0 && ((handBefore <= now && int(value) >= now)
@@ -226,8 +251,9 @@ void BoardTransport::moveFixtureFader(quint32 universe, const SurfaceLayout &l, 
             if (!m_noJobAt.contains(universe) || t - m_noJobAt.value(universe) >= 2000)
             {
                 m_noJobAt.insert(universe, t);
-                emit said(tr("%1: move fader %2 to %3% to pick up %4.").arg(l.shortName()).arg(strip + 1)
-                              .arg(qRound(now * 100.0 / 255.0)).arg(m_doc->fixture(fid)->name()));
+                const Fixture *f = m_doc->fixture(fid);
+                emit said(tr("%1: move fader %2 to %3% to pick it up.").arg(l.shortName()).arg(strip + 1)
+                              .arg(qRound(now * 100.0 / 255.0)) + (f != nullptr && !colour ? QStringLiteral(" (%1)").arg(f->name()) : QString()));
             }
             return;
         }
@@ -236,7 +262,10 @@ void BoardTransport::moveFixtureFader(quint32 universe, const SurfaceLayout &l, 
     const QMetaObject::Connection c = connect(bce, &BoardCueEdit::said, this, [this, &l](const QString &text) {
         emit said(tr("%1: %2").arg(l.shortName(), text));
     });
-    bce->setFixtureLevel(fid, int(value));
+    if (colour)
+        bce->setColourPart(fid, part, int(value));
+    else
+        bce->setFixtureLevel(fid, int(value));
     disconnect(c);
 }
 
@@ -247,6 +276,11 @@ void BoardTransport::pressFixtureStrip(quint32 universe, const SurfaceLayout &l,
     const int strip = qMax(qMax(sel, int(s.mute.indexOf(channel))), int(s.solo.indexOf(channel)));
     if (designOnly(universe, l, (sel >= 0 ? tr("SEL %1") : tr("Strip %1")).arg(strip + 1)))
         return;
+    if (level(universe) == Level::Colour)
+    {
+        emit said(tr("%1: in the colour the strips' keys have no job: ▲ goes back to the lights.").arg(l.shortName()));
+        return;
+    }
     const quint32 fid = stripFixture(universe, strip);
     if (sel < 0)
     {
@@ -281,11 +315,14 @@ void BoardTransport::pickLight(quint32 universe, const SurfaceLayout &l, int ind
     const QString name = f != nullptr ? f->name() : QString();
     note(universe, tr("Light %1 of %2 selected: %3").arg(index + 1).arg(fixtures.size()).arg(name));
     emit said(tr("%1: %2 selected (light %3 of %4).").arg(l.shortName(), name).arg(index + 1).arg(fixtures.size()));
-    // The picked light's strip on the board (a bank of 8 at a time).
+    // The picked light's strip on the board (a bank of 8 at a time); the colour's faders follow it.
     const int n = qMax(1, l.strips().count());
     const int offset = m_layerOffset.value(universe, 0);
-    if (index < offset || index >= offset + n)
+    if (level(universe) == Level::Layer && (index < offset || index >= offset + n))
         m_layerOffset.insert(universe, (index / n) * n);
+    for (const quint64 k : m_pickedUp.values())
+        if (quint32(k >> 32) == universe)
+            m_pickedUp.remove(k);
     refresh(universe);
 }
 
@@ -374,10 +411,12 @@ bool BoardTransport::pressNavKey(quint32 universe, const SurfaceLayout &l, quint
                                                                                  : QStringLiteral("▶");
     if (designOnly(universe, l, face))
         return true;
-    const bool inside = level(universe) == Level::Layer;
+    const bool inside = level(universe) != Level::Cue;
     if (up)
     {
-        if (inside)
+        if (level(universe) == Level::Colour)
+            leaveColour(universe, l);
+        else if (inside)
             leaveLayer(universe, l);
         else
             emit said(tr("%1: already at the cue's layers (▼ goes into the open one).").arg(l.shortName()));
@@ -385,8 +424,10 @@ bool BoardTransport::pressNavKey(quint32 universe, const SurfaceLayout &l, quint
     }
     if (down)
     {
-        if (inside)
-            emit said(tr("%1: a light's attributes on the faders come later: the V-Pots turn the layer.").arg(l.shortName()));
+        if (level(universe) == Level::Colour)
+            emit said(tr("%1: already in the colour (▲ goes back to the lights).").arg(l.shortName()));
+        else if (inside)
+            enterColour(universe, l);
         else
             enterLayer(universe, l);
         return true;
@@ -447,13 +488,15 @@ SurfaceLamps::State BoardTransport::navLamp(quint32 universe, const SurfaceLayou
     auto is = [&l, channel](const char *k) { return channel == l.transportKey(QLatin1String(k)); };
     if (m_doc->mode() != Doc::Design || mode(universe) != ShowTree)
         return L::Dark;
-    const bool inside = level(universe) == Level::Layer;
+    const bool inside = level(universe) != Level::Cue;
     if (is("up"))
         return inside ? L::Live : L::Dark;
     if (is("down"))
     {
-        if (inside)
+        if (level(universe) == Level::Colour)
             return L::Dark;
+        if (inside)
+            return colourParts(universe, true).isEmpty() ? L::Dark : L::Live;
         // Lit when ▼ would go in: an own layer of lights open.
         ShowTreeController *st = m_doc->showTree();
         const quint32 layer = m_edit.openLayerId ? m_edit.openLayerId() : kNone;
@@ -487,6 +530,125 @@ SurfaceLamps::State BoardTransport::fixtureKeyLamp(quint32 universe, const Surfa
     const SurfaceLayout::Strips &s = l.strips();
     const int sel = int(s.sel.indexOf(channel));
     if (sel < 0 || stripFixture(universe, sel) == kNone)
-        return L::Dark;     // MUTE, SOLO: no job inside a layer; REC is the store's (editLamp())
+        return L::Dark;     // the Colour level too: its strips' keys have no job     // MUTE, SOLO: no job inside a layer; REC is the store's (editLamp())
     return m_open.value(universe).pick == m_layerOffset.value(universe, 0) + sel ? L::Engaged : L::Live;
+}
+
+quint32 BoardTransport::pickedLight(quint32 universe) const
+{
+    if (level(universe) == Level::Cue)
+        return kNone;
+    return openFixtures(universe).value(m_open.value(universe).pick, kNone);
+}
+
+QList<quint32> BoardTransport::colourFixtures(quint32 universe) const
+{
+    const quint32 picked = pickedLight(universe);
+    return picked != kNone ? QList<quint32>{ picked } : openFixtures(universe);
+}
+
+QList<int> BoardTransport::colourParts(quint32 universe, bool anyLevel) const
+{
+    QList<int> out;
+    if (!anyLevel && level(universe) != Level::Colour)
+        return out;
+    // The parts as the lights have them, in the Look Editor's order: R G B, then W A UV.
+    static const int kTypes[] = { QLCChannel::Red, QLCChannel::Green, QLCChannel::Blue,
+                                  QLCChannel::White, QLCChannel::Amber, QLCChannel::UV };
+    for (int part = 0; part < 6; ++part)
+        for (quint32 fid : colourFixtures(universe))
+        {
+            const Fixture *f = m_doc->fixture(fid);
+            if (f != nullptr && f->channelNumber(kTypes[part], QLCChannel::MSB, 0) != QLCChannel::invalid())
+            {
+                out << part;
+                break;
+            }
+        }
+    // Mixed with red, green and blue, or not at all (a white-only light has no colour to mix).
+    return out.contains(0) && out.contains(1) && out.contains(2) ? out : QList<int>();
+}
+
+int BoardTransport::colourValue(quint32 universe, int part) const
+{
+    static const int kTypes[] = { QLCChannel::Red, QLCChannel::Green, QLCChannel::Blue,
+                                  QLCChannel::White, QLCChannel::Amber, QLCChannel::UV };
+    if (part < 0 || part > 5)
+        return -1;
+    BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
+    ShowTreeController *st = m_doc->showTree();
+    for (quint32 fid : colourFixtures(universe))
+    {
+        int pending = 0;
+        if (bce != nullptr && bce->pendingColourPart(fid, part, &pending))
+            return pending;
+        const Fixture *f = m_doc->fixture(fid);
+        const quint32 ch = f != nullptr ? f->channelNumber(kTypes[part], QLCChannel::MSB, 0) : QLCChannel::invalid();
+        if (ch == QLCChannel::invalid() || st == nullptr)
+            continue;
+        // What the cue gives the first light with that part (its exception too).
+        const QByteArray levels = st->cueLevels(editCue()).value(fid);
+        return int(ch) < levels.size() ? int(uchar(levels.at(int(ch)))) : 0;
+    }
+    return -1;
+}
+
+BoardTransport::StripState BoardTransport::colourState(quint32 universe, int strip, quint32 *fromCue) const
+{
+    const int part = colourParts(universe).value(strip, -1);
+    if (part < 0)
+        return StripState::Spare;
+    BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
+    for (quint32 fid : colourFixtures(universe))
+        if (bce != nullptr && bce->pendingColourPart(fid, part, nullptr))
+            return StripState::Changed;
+    ResolvedLayer rl;
+    if (resolvedLayer(m_doc->showTree(), editCue(), m_open.value(universe).layer, &rl))
+    {
+        const auto v = rl.values.constFind(KeyColour);
+        if (v != rl.values.constEnd() && !v->look.none
+            && (v->origin == Origin::Tracked || v->origin == Origin::Included))
+        {
+            if (fromCue != nullptr)
+                *fromCue = v->fromCue;
+            return StripState::Tracked;
+        }
+    }
+    return StripState::Own;
+}
+
+void BoardTransport::enterColour(quint32 universe, const SurfaceLayout &l)
+{
+    if (colourParts(universe, true).isEmpty())
+    {
+        emit said(tr("%1: no colour to mix here (no red, green and blue).").arg(l.shortName()));
+        return;
+    }
+    m_open[universe].colour = true;
+    for (const quint64 k : m_pickedUp.values())
+        if (quint32(k >> 32) == universe)
+            m_pickedUp.remove(k);
+    for (const quint64 k : m_handAt.keys())
+        if (quint32(k >> 32) == universe)
+            m_handAt.remove(k);
+    const quint32 fid = pickedLight(universe);
+    const QString what = fid != kNone && m_doc->fixture(fid) != nullptr ? m_doc->fixture(fid)->name()
+                                                                         : layerName(m_open.value(universe).layer);
+    note(universe, tr("▼ into the colour of %1").arg(what));
+    emit said(tr("%1: %2's colour on the faders, part by part. ▲ goes back to the lights.").arg(l.shortName(), what));
+    refresh(universe);
+}
+
+void BoardTransport::leaveColour(quint32 universe, const SurfaceLayout &l)
+{
+    m_open[universe].colour = false;
+    for (const quint64 k : m_pickedUp.values())
+        if (quint32(k >> 32) == universe)
+            m_pickedUp.remove(k);
+    for (const quint64 k : m_handAt.keys())
+        if (quint32(k >> 32) == universe)
+            m_handAt.remove(k);
+    note(universe, tr("▲ back to the lights"));
+    emit said(tr("%1: back to %2's lights.").arg(l.shortName(), layerName(m_open.value(universe).layer)));
+    refresh(universe);
 }

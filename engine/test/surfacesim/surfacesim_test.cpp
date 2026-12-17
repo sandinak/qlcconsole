@@ -5219,6 +5219,115 @@ void SurfaceSim_Test::theXTouchsCursorKeysPutALayersLightsOnTheFaders()
     QCOMPARE(bt->level(u), Lv::Cue);
 }
 
+void SurfaceSim_Test::theXTouchMixesALayersColourOnItsFaders()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    BoardCueEdit *bce = m_doc->programmer()->boardCueEdit();
+    using S = BoardTransport::StripState;
+    using Lv = BoardTransport::Level;
+    // Washes: an RGB par in Red, a second layer of cue 1.
+    Fixture *wash = new Fixture(m_doc);
+    wash->setName(QStringLiteral("Wash"));
+    QLCFixtureDef *def = wash->genericRGBPanelDef(1, Fixture::RGB, false);
+    wash->setFixtureDefinition(def, wash->genericRGBPanelMode(def, Fixture::RGB, false, 100, 100));
+    wash->setUniverse(0);
+    wash->setAddress(10);
+    m_doc->addFixture(wash);
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("Washes"));
+    m_doc->addFixtureGroup(g);
+    g->assignFixture(wash->id());
+    QLCPalette *red = new QLCPalette(QLCPalette::Color, m_doc);
+    red->setName(QStringLiteral("Red"));
+    red->setValues({ QLCPalette::colorToString(Qt::red, Qt::black) });
+    m_doc->addPalette(red);
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr);
+    const quint32 c1 = list->cues.at(0).id;
+    ShowTree::Target t;
+    t.groups << g->id();
+    const quint32 washes = st->addLayer(c1, t);
+    QVERIFY(st->setLayerLook(c1, washes, st->lookForPalette(red->id())));
+    quint32 open = ShowTree::invalidId();
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    h.openLayer = [&open, bce, st](quint32 cueId, quint32 layerId) {
+        open = layerId;
+        const ShowTree::Cue *c = st->cue(cueId);
+        const ShowTree::Layer *l = c != nullptr ? c->layer(layerId) : nullptr;
+        bce->setOpenLayer(cueId, l != nullptr ? l->target : ShowTree::Target());
+    };
+    h.openLayerId = [&open]() { return open; };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    QSignalSpy said(bt, &BoardTransport::said);
+    const quint32 down = 128 + 97;
+
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    settle();
+    // ▶ until Washes is open, ▼ into it: its one light on fader 1.
+    for (int i = 0; i < 4 && open != washes; ++i)
+        QVERIFY(xtKey(xt, 99));
+    QCOMPARE(open, washes);
+    QVERIFY(xtKey(xt, 97));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Layer);
+    QCOMPARE(bt->stripFixture(u, 0), wash->id());
+    bt->refreshAll();
+    settle();
+    QCOMPARE(xt.lamp(down), 127);       // a colour to go into
+    // ▼: its colour on the faders, R G B; CO on the display.
+    QVERIFY(xtKey(xt, 97));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Colour);
+    QCOMPARE(bt->colourParts(u), QList<int>({ 0, 1, 2 }));
+    QCOMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('C'))));
+    QCOMPARE(xt.lamp(74u), int(BoardTransport::mcuSegment(QLatin1Char('O'))));
+    QStringList upper = xtStripLine(m_stub, 0);
+    QVERIFY2(upper.mid(0, 4) == QStringList({ "Red", "Green", "Blue", "" }), qPrintable(upper.join(QLatin1Char('|'))));
+    QStringList lower = xtStripLine(m_stub, 1);
+    QVERIFY2(lower.value(0) == QLatin1String("100%") && lower.value(1) == QLatin1String("0%")
+                 && lower.value(2) == QLatin1String("0%"),
+             qPrintable(lower.join(QLatin1Char('|'))));
+    QVERIFY2(bt->chipText(u).contains(QStringLiteral("colour")), qPrintable(bt->chipText(u)));
+    QCOMPARE(xt.lamp(down), 0);
+    // Blue up from 0 (picked up at the bottom) to half: pending, green.
+    QVERIFY(xt.set(QStringLiteral("#8705"), 0));
+    QVERIFY(xt.set(QStringLiteral("#8705"), 64));
+    settle();
+    int v = -1;
+    QVERIFY2(bce->pendingColourPart(wash->id(), 2, &v), qPrintable(lastSaid(said)));
+    QVERIFY2(qAbs(v - 128) <= 2, qPrintable(QString::number(v)));
+    QCOMPARE(bt->stripState(u, 2), S::Changed);
+    QCOMPARE(bt->stripState(u, 0), S::Own);
+    lower = xtStripLine(m_stub, 1);
+    QVERIFY2(lower.value(2).endsWith(QLatin1Char('*')), qPrintable(lower.join(QLatin1Char('|'))));
+    // ENTER: one Colour look on Washes, red and half blue.
+    const int steps = st->undoSteps().size();
+    QVERIFY(xtKey(xt, kXtEnter));
+    settle();
+    QCOMPARE(st->undoSteps().size(), steps + 1);
+    const ShowTree::Look *look = st->cue(c1)->layer(washes)->look(ShowTree::KeyColour);
+    QVERIFY(look != nullptr && !look->palettes.isEmpty());
+    const QLCPalette *mix = m_doc->palette(look->palettes.first());
+    QVERIFY(mix != nullptr);
+    QColor rgb, wauv;
+    QLCPalette::stringToColor(mix->value().toString(), rgb, wauv);
+    QCOMPARE(rgb.red(), 255);
+    QCOMPARE(rgb.green(), 0);
+    QVERIFY2(qAbs(rgb.blue() - 128) <= 2, qPrintable(mix->value().toString()));
+    // ▲ ▲: the lights, then the cue's layers.
+    QVERIFY(xtKey(xt, 96));
+    QCOMPARE(bt->level(u), Lv::Layer);
+    QVERIFY(xtKey(xt, 96));
+    QCOMPARE(bt->level(u), Lv::Cue);
+}
+
 void SurfaceSim_Test::onlyAColourBoardIsSentStripColours()
 {
     QString error;

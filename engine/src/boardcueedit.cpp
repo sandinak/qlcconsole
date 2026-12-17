@@ -208,6 +208,45 @@ bool BoardCueEdit::pendingFixtureLevel(quint32 fixtureId, int *level) const
     return true;
 }
 
+bool BoardCueEdit::setColourPart(quint32 fixtureId, int part, int value)
+{
+    QString why;
+    if (!begin(&why))
+    {
+        say(why);
+        emit changed();
+        return false;
+    }
+    if (fixtureId != invalidId())
+    {
+        if (m_session->isTrackedLayer())
+        {
+            say(tr("%1 is tracked in from cue %2: store it in this cue first, then set its lights one by one.")
+                    .arg(m_doc->showTree()->targetLabel(m_openTarget), cueText(m_session->trackedSource())));
+            return false;
+        }
+        if (!m_session->pickFixture(fixtureId))
+        {
+            say(tr("That light is not in %1.").arg(m_doc->showTree()->targetLabel(m_openTarget)));
+            return false;
+        }
+    }
+    const bool ok = m_session->setColourPart(part, value);
+    if (fixtureId != invalidId())
+        m_session->setScope(RefineSession::LayerScope);
+    return ok;
+}
+
+bool BoardCueEdit::pendingColourPart(quint32 fixtureId, int part, int *value) const
+{
+    int v = 0;
+    if (!m_session->isActive() || m_session->cueId() != m_openCue || !m_session->pendingColourPart(fixtureId, part, v))
+        return false;
+    if (value != nullptr)
+        *value = v;
+    return true;
+}
+
 bool BoardCueEdit::turn(int bank, int slot, int detents, bool fine)
 {
     if (detents == 0)

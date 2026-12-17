@@ -266,6 +266,12 @@ private slots:
      *  keeps it as the light's exception in one step, ▲ goes back, another
      *  cue does too. Fails on 9ca638306 (the cursor keys did nothing). */
     void theXTouchsCursorKeysPutALayersLightsOnTheFaders();
+    /** §3's attribute level: inside a layer of RGB lights ▼ puts its
+     *  colour on the faders part by part (Red, Green, Blue, in that order;
+     *  CO on the display); a fader mixes it (pending, green "*"), ENTER
+     *  keeps it as one Colour look on the layer, ▲ ▲ goes back out. Fails
+     *  on 36fc31e3 (▼ inside a layer did nothing). */
+    void theXTouchMixesALayersColourOnItsFaders();
     void theXTouchsShowTreeModeEditsInDesignOnly();
     void aRideLetGoOfIsSaidOnTheBoardAndInTheFooter();
     /* Bench NX2 (docs/design/VIRTUAL_DIMMER.md): fails on b06de9e4c, where

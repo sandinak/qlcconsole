@@ -153,7 +153,7 @@ BoardTransport::BoardTransport(Doc *doc, QObject *parent)
         if (BoardCueEdit *bce = pc->boardCueEdit())
             connect(bce, &BoardCueEdit::changed, this, [this]() {
                 for (auto it = m_open.constBegin(); it != m_open.constEnd(); ++it)
-                    if (level(it.key()) == Level::Layer)
+                    if (level(it.key()) != Level::Cue)
                     {
                         queueRefresh();
                         return;
@@ -415,6 +415,14 @@ QString BoardTransport::modeText(quint32 universe) const
         if (count == 0)
             return tr("Show Tree · no layers");
         const int first = m_layerOffset.value(universe, 0) + 1;
+        if (level(universe) == Level::Colour)
+        {
+            // A layer's (or one light's) colour, part by part.
+            const quint32 fid = pickedLight(universe);
+            return tr("%1 · %2 · colour").arg(tr("Show Tree"),
+                                             fid != 0xFFFFFFFF && m_doc->fixture(fid) != nullptr
+                                                 ? m_doc->fixture(fid)->name() : layerName(openLayer(universe)));
+        }
         if (level(universe) == Level::Layer)
         {
             // Inside a layer: its lights on the faders, said where you are.
@@ -1734,6 +1742,7 @@ void BoardTransport::refreshDisplay(quint32 universe)
     // The assignment display: the mode in two letters.
     const QString two = timeline ? QStringLiteral("TL")
                         : mode(universe) == ShowTree ? (level(universe) == Level::Layer ? QStringLiteral("LY")
+                                                         : level(universe) == Level::Colour ? QStringLiteral("CO")
                                                                                          : QStringLiteral("ST"))
                         : mode(universe) == Build ? QStringLiteral("BU") : QStringLiteral("CU");
     sendCached(universe, 75, uchar(mcuSegment(two.at(0)) << 1));

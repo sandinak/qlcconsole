@@ -122,7 +122,9 @@ bool BoardTransport::buildLayerOn(quint32 universe, int strip, BuildLayer *layer
 
 int BoardTransport::editCount(quint32 universe) const
 {
-    if (level(universe) == Level::Layer)
+    if (level(universe) == Level::Colour)
+        return int(colourParts(universe).size());   // never paged: six at most
+    if (level(universe) != Level::Cue)
         return int(openFixtures(universe).size());
     return mode(universe) == Build ? int(buildLayers().size()) : int(editLayers().size());
 }
@@ -263,7 +265,7 @@ bool BoardTransport::designOnly(quint32 universe, const SurfaceLayout &l, const 
 
 void BoardTransport::moveLayerFader(quint32 universe, const SurfaceLayout &l, int strip, uchar value)
 {
-    if (level(universe) == Level::Layer)
+    if (level(universe) != Level::Cue)
     {
         moveFixtureFader(universe, l, strip, value);    // inside a layer: a fader a light
         return;
@@ -323,7 +325,7 @@ void BoardTransport::pressLayerStrip(quint32 universe, const SurfaceLayout &l, q
                                        ? l.transportKey(QStringLiteral("enter")) : channel);
         return;
     }
-    if (level(universe) == Level::Layer)
+    if (level(universe) != Level::Cue)
     {
         pressFixtureStrip(universe, l, channel);        // inside a layer: SEL picks a light
         return;
@@ -545,7 +547,7 @@ void BoardTransport::jogCues(quint32 universe, const SurfaceLayout &l, int steps
 
 QStringList BoardTransport::layerNames(quint32 universe, QStringList *levels) const
 {
-    if (level(universe) == Level::Layer)
+    if (level(universe) != Level::Cue)
         return fixtureNames(universe, levels);      // inside a layer: its lights
     const SurfaceLayout l = layoutOf(universe);
     LayerRides *rides = m_doc->controlMap() != nullptr ? m_doc->controlMap()->layerRides() : nullptr;
@@ -569,7 +571,7 @@ QStringList BoardTransport::layerNames(quint32 universe, QStringList *levels) co
 
 void BoardTransport::layerMotors(quint32 universe)
 {
-    if (level(universe) == Level::Layer)
+    if (level(universe) != Level::Cue)
     {
         fixtureMotors(universe);
         return;
@@ -723,7 +725,7 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel) 
             return navLamp(universe, l, channel);
     if (!design)
         return L::Dark;     // the strips' edits are refused in Operate
-    if (level(universe) == Level::Layer && !s.rec.contains(channel))
+    if (level(universe) != Level::Cue && !s.rec.contains(channel))
         return fixtureKeyLamp(universe, l, channel);
     for (const QList<quint32> *keys : { &s.sel, &s.mute, &s.solo, &s.rec })
     {

@@ -1075,6 +1075,93 @@ bool RefineSession::changeLevel(float value, bool absolute)
     return true;
 }
 
+namespace
+{
+int partOf(const QColor &rgb, const QColor &wauv, int part)
+{
+    switch (part)
+    {
+        case 0: return rgb.isValid() ? rgb.red() : 0;
+        case 1: return rgb.isValid() ? rgb.green() : 0;
+        case 2: return rgb.isValid() ? rgb.blue() : 0;
+        case 3: return wauv.isValid() ? wauv.red() : 0;
+        case 4: return wauv.isValid() ? wauv.green() : 0;
+        case 5: return wauv.isValid() ? wauv.blue() : 0;
+    }
+    return -1;
+}
+}
+
+int RefineSession::colourPart(int part) const
+{
+    if (!m_active || part < 0 || part > 5)
+        return -1;
+    const auto it = m_edits.constFind(editKey());
+    if (it != m_edits.constEnd() && it->hasMix)
+        return partOf(it->rgb, it->wauv, part);
+    for (quint32 fid : scopeFixtures())
+        if (const ShowTree::Look *look = lookFor(fid, ShowTree::KeyColour))
+            for (quint32 pid : look->palettes)
+                if (const QLCPalette *p = m_doc->palette(pid))
+                    if (p->type() == QLCPalette::Color)
+                    {
+                        QColor rgb, wauv;
+                        QLCPalette::stringToColor(p->value().toString(), rgb, wauv);
+                        return partOf(rgb, wauv, part);
+                    }
+    return 0;
+}
+
+bool RefineSession::pendingColourPart(quint32 fid, int part, int &value) const
+{
+    bool found = false;
+    for (const QString &k : m_editOrder)
+        if (m_edits[k].hasMix && m_edits[k].fixtures.contains(fid))
+        {
+            value = partOf(m_edits[k].rgb, m_edits[k].wauv, part);
+            found = true;
+        }
+    return found;
+}
+
+bool RefineSession::setColourPart(int part, int value)
+{
+    if (!m_active || m_holding || part < 0 || part > 5 || scopeFixtures().isEmpty())
+        return false;
+    if (m_sceneMode)
+    {
+        refuseOnce(tr("Colour is set in the Build scene's own values."));
+        return false;
+    }
+    const int was = colourPart(part);
+    Edit &e = edit();
+    if (!e.hasMix)
+    {
+        // From what the cue gives it now (its Colour look), every part.
+        QColor rgb(colourPart(0), colourPart(1), colourPart(2));
+        QColor wauv(colourPart(3), colourPart(4), colourPart(5));
+        e.rgb = rgb;
+        e.wauv = wauv;
+        e.hasMix = true;
+    }
+    const int v = qBound(0, value, 255);
+    switch (part)
+    {
+        case 0: e.rgb.setRed(v); break;
+        case 1: e.rgb.setGreen(v); break;
+        case 2: e.rgb.setBlue(v); break;
+        case 3: e.wauv.setRed(v); break;
+        case 4: e.wauv.setGreen(v); break;
+        case 5: e.wauv.setBlue(v); break;
+    }
+    if (v == was)
+        return false;
+    m_lastRefusal.clear();
+    rebuildWrites();
+    emit changed();
+    return true;
+}
+
 QString RefineSession::levelPhrase() const
 {
     const auto it = m_edits.constFind(editKey());
@@ -1393,7 +1480,8 @@ bool RefineSession::keep(QString *why)
         }
         if (!ok)
             break;
-        const bool rest = e.hasZoom || e.hasFocus || e.hasLevel || e.colour != kInvalid || e.gobo != kInvalid;
+        const bool rest = e.hasZoom || e.hasFocus || e.hasLevel || e.colour != kInvalid || e.gobo != kInvalid
+                          || e.hasMix;
         if (e.scope == GroupScope && !rest)
             continue;
         if (e.scope != LayerScope)
@@ -1483,7 +1571,17 @@ bool RefineSession::keep(QString *why)
             look.palettes << st->createInlinePalette(QLCPalette::Dimmer, { qRound(e.level) }, tr("Refined level"));
             ok = ok && setLook(onLayer, look);
         }
-        if (e.colour != kInvalid)
+        if (e.hasMix)
+        {
+            // Mixed part by part on a board's faders: one colour, its own palette.
+            ShowTree::Look look;
+            look.key = ShowTree::KeyColour;
+            look.palettes << st->createInlinePalette(QLCPalette::Color,
+                                                     { QLCPalette::colorToString(e.rgb, e.wauv) },
+                                                     tr("Refined colour"));
+            ok = ok && setLook(onLayer, look);
+        }
+        else if (e.colour != kInvalid)
         {
             ShowTree::Look look;
             look.key = ShowTree::KeyColour;
@@ -2223,10 +2321,17 @@ QList<SceneValue> RefineSession::previewValues(const Edit &e) const
             level.setValue(qRound(e.level));
             out << level.valuesFromFixtures(m_doc, { fid });
         }
-        for (quint32 pid : { e.colour, e.gobo })
+        for (quint32 pid : { e.hasMix ? kInvalid : e.colour, e.gobo })
             if (pid != kInvalid)
                 if (QLCPalette *p = m_doc->palette(pid))
                     out << p->valuesFromFixtures(m_doc, { fid });
+        if (e.hasMix)
+        {
+            // As the Colour look will play it.
+            QLCPalette mix(QLCPalette::Color);
+            mix.setValue(QLCPalette::colorToString(e.rgb, e.wauv));
+            out << mix.valuesFromFixtures(m_doc, { fid });
+        }
     }
     return out;
 }

@@ -1769,7 +1769,12 @@ The V-Pots stay on the whole layer. **SEL** on a strip selects that light
 (on the screen too), **◀** / **▶** step light to light, and the lit **SEL**
 again goes back up; so does **▲**, another cue or another mode. A layer
 only tracked in can't be gone into: ride it and **ENTER** to make it this
-cue's own first. Nothing needs the keyboard or mouse: jog to a cue, **▶**
+cue's own first. **▼** again (inside a layer of colour lights) puts its
+**colour** on the faders, part by part in the Look Editor's order: Red,
+Green, Blue, then White, Amber and UV where the lights have them (the
+display says **CO**). With a light selected (**◀** / **▶**) the faders mix
+that light's colour, else the whole layer's; **ENTER** keeps the mix as one
+colour, **▲** goes back to the lights. Nothing needs the keyboard or mouse: jog to a cue, **▶**
 to a layer, **▼** into it, ride, **ENTER**, **▲**.
 
 **Editing is Design only.** In Operate the strips still name the layers,
