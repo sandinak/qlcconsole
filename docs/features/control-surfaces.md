@@ -1717,7 +1717,7 @@ it from the board: one layer a strip, in the tree's order, eight at a time
 says **ST**; each scribble strip names its layer over the level it plays.
 
 **What a strip's colour and lower line say** (0.7, one mapping for every
-board with strips, [SURFACE_STATE_COLOURS.md](../design/SURFACE_STATE_COLOURS.md)).
+board with strips).
 The X-Touch lights each scribble strip in a colour; every Mackie display
 (the P1-M's D2 / D4 too) shows the same state as text on the lower line:
 
