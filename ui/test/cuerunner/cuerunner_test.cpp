@@ -445,6 +445,42 @@ void CueRunner_Test::theHitStripShowsTheArmedHitsNarrowestFirst()
     QCOMPARE(hitNames(runner).last(), QString("House Full"));
 }
 
+/* A GO that arms a hit builds the strip's proxy button for it: that is
+   the strip's, not an edit. It used to mark the show modified (a VCButton's
+   setters do), so playing left the show unsaved and, in Design, re-ran the
+   footer's Show Review two seconds after the GO (0.6 s of the GUI thread on
+   CoupDeGras, 2026-12-17). */
+void CueRunner_Test::aHitArmedByAGoLeavesTheShowUnmodified()
+{
+    const QList<quint32> ids = show();
+    ScopedVc vc(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = 0;
+    st->cueList(ids[0], &prod);
+    st->addHit(ShowTree::HitScope::Cue, ids[2], "Strobe");
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1200, 700);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    m_doc->resetModified();
+    int marked = 0;
+    QObject ctx;
+    connect(m_doc, &Doc::modified, &ctx, [&marked](bool on) { if (on) ++marked; });
+    runner.go();
+    settle();
+    runner.go();
+    settle();
+    QCoreApplication::processEvents();
+    QCOMPARE(st->runningCue(ids[0]), ids[2]);
+    QVERIFY(hitNames(runner).contains("Strobe"));     // its proxy was made
+    QCOMPARE(marked, 0);
+    QVERIFY(!m_doc->isModified());
+    runner.stop();
+    settle();
+    QCoreApplication::processEvents();
+    QVERIFY(!m_doc->isModified());
+}
+
 void CueRunner_Test::theHitStripFiresInOperateOnly()
 {
     const QList<quint32> ids = show();

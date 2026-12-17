@@ -22,6 +22,7 @@
 #include <QTreeWidget>
 #include <QHeaderView>
 #include <QToolButton>
+#include <QSignalBlocker>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QMouseEvent>
@@ -3349,9 +3350,22 @@ void CueRunner::refreshHitStrip()
                 m_hitHome = new QWidget();
                 m_hitHome->setObjectName(QStringLiteral("crHitHome"));
             }
-            proxy = new VCButton(m_hitHome, m_doc);
-            proxy->hide();
-            proxy->setHit(h);
+            /* A proxy is the strip's, not the show's: a VCButton sets
+               itself up through its setters, each marking the show
+               modified. A GO that armed a new hit left the show unsaved,
+               restarted autosave and, in Design, re-ran the footer's Show
+               Review 2 s later -- 0.6 s of the GUI thread on CoupDeGras as
+               Fire Spread began (2026-12-17). Made quietly, the show stays
+               as it was. */
+            const bool wasModified = m_doc->isModified();
+            {
+                const QSignalBlocker quiet(m_doc);
+                proxy = new VCButton(m_hitHome, m_doc);
+                proxy->hide();
+                proxy->setHit(h);
+                if (!wasModified)
+                    m_doc->resetModified();
+            }
             m_hitProxies.insert(h, proxy);
         }
 
