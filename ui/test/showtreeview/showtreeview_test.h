@@ -59,6 +59,7 @@ private slots:
     void groupsDroppedOnACueBecomeLayers();
     /** A fixture in no group is a Library row (All > Fixtures) and a cue drop makes a one-fixture layer. */
     void aFixtureInNoGroupIsInTheLibraryAndMakesALayer();
+    void aGroupedFixtureIsUnderItsGroupAndMakesALayer();
     /** With QLC_SHOT_DIR: the Library without / with the Fixtures section, three sizes. */
     void libraryFixturesShots();
     void groupsDroppedOnALayerJoinIt();

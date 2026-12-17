@@ -82,7 +82,9 @@ from the Library lands in the tree right beside it.
   targets, palettes and functions to drag in (and, under All, **Ungrouped**:
   a patched fixture just added, such as a WLED, is a row there until it
   joins a group; one still in the inventory is not; drag it onto a cue for a layer on just that fixture, or find
-  it with the filter by name or model), or to add with Return (see
+  it with the filter by name or model; a fixture in a group is a row
+  under its group, so the filter finds it there by name and opens the
+  group to it, and a drag makes a layer on just that fixture), or to add with Return (see
   [Adding layers](#adding-layers)). It is one widget shared with
   [Build](build.md#the-library-and-the-command-bar): Build borrows it while
   that tab shows, so Recent, the filter and + Palette are the same in both,

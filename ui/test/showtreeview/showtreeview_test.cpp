@@ -807,6 +807,50 @@ void ShowTreeView_Test::aFixtureInNoGroupIsInTheLibraryAndMakesALayer()
     QVERIFY(libraryItem(view.library(), "Ungrouped") == nullptr);
 }
 
+void ShowTreeView_Test::aGroupedFixtureIsUnderItsGroupAndMakesALayer()
+{
+    group("Towers", 0, 2);                       // Dim 1 and 2
+    m_doc->fixture(m_fixtures[1])->setName("Wand");
+    ShowTreeView view(nullptr, m_doc);
+    QTreeWidgetItem *towers = libraryItem(view.library(), "Towers (2)");
+    QVERIFY(towers != nullptr);
+    QStringList rows;
+    for (int i = 0; i < towers->childCount(); ++i)
+    {
+        QCOMPARE(towers->child(i)->data(0, ShowTreeView::KindRole).toInt(), int(ShowTreeView::LibFixture));
+        rows << towers->child(i)->text(0);
+    }
+    QCOMPARE(rows, QStringList({ "Dim 1", "Wand" }));
+    QVERIFY(!towers->isExpanded());
+
+    // The filter finds it inside its group, and opens the group to it.
+    QLineEdit *filter = view.findChild<QLineEdit *>("stLibraryFilter");
+    filter->setText("wand");
+    QVERIFY(!towers->isHidden());
+    QVERIFY(towers->isExpanded());
+    QVERIFY(!towers->child(1)->isHidden());
+    QVERIFY(towers->child(0)->isHidden());
+    filter->setText(QString());
+    // Found by the group's own name, the group stays shut.
+    towers = libraryItem(view.library(), "Towers (2)");
+    towers->setExpanded(false);
+    filter->setText("towers");
+    QVERIFY(!towers->isHidden());
+    QVERIFY(!towers->isExpanded());
+    filter->setText(QString());
+
+    // Dropped on a cue it is a layer on just that fixture.
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::NonTracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 fid = libraryItem(view.library(), "Wand")->data(0, ShowTreeView::IdRole).toUInt();
+    QCOMPARE(fid, m_fixtures[1]);
+    QVERIFY(view.dropTargets(c1, {}, { fid }));
+    QCOMPARE(st->cue(c1)->layers.count(), 1);
+    QCOMPARE(st->cue(c1)->layers.first().target.fixtures, QList<quint32>({ fid }));
+    QVERIFY(st->cue(c1)->layers.first().target.groups.isEmpty());
+}
+
 void ShowTreeView_Test::libraryFixturesShots()
 {
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
