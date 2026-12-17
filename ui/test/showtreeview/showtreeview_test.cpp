@@ -97,6 +97,8 @@
 #include <QRegularExpression>
 
 #include <QTemporaryDir>
+#include <QElapsedTimer>
+#include <algorithm>
 #include <memory>
 #include "showembedding.h"
 #include "fixturemanager.h"
@@ -3035,6 +3037,173 @@ void ShowTreeView_Test::dropsOnTheLayerPage()
     QVERIFY(taken);
     QCOMPARE(st->cue(c3)->layers.count(), 1);
     QCOMPARE(st->cue(c3)->layers.first().target.groups.count(), 5);
+    view.hide();
+}
+
+#ifdef Q_OS_MACOS
+#include <mach/mach.h>
+#endif
+static double footprintMB()
+{
+#ifdef Q_OS_MACOS
+    task_vm_info_data_t info;
+    mach_msg_type_number_t n = TASK_VM_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&info), &n) == KERN_SUCCESS)
+        return double(info.phys_footprint) / 1048576.0;
+#endif
+    return -1;
+}
+
+/* Bench, by hand (overnight check, 2026-12-17): QLC_SHOWTREE_BENCH=<show>
+   (read from a copy). The Show Tree over a whole real show: opening it,
+   expanding every cue, selecting each cue of the longest list, renaming and
+   undoing / redoing, scrolling top to bottom -- each timed, the footprint
+   between passes. Nothing asserted; QLC_SHOT_DIR gets showtreebench-*.txt. */
+void ShowTreeView_Test::aRealShowsTreeCostsBench()
+{
+    const QString path = qEnvironmentVariable("QLC_SHOWTREE_BENCH");
+    if (path.isEmpty())
+        QSKIP("set QLC_SHOWTREE_BENCH to a show to time its Show Tree");
+    QStringList out;
+    auto say = [&out](const QString &l) { qInfo("%s", qPrintable(l)); out << l; };
+    struct Stat { QList<double> ms; void add(double v) { ms << v; }
+        QString text() const { if (ms.isEmpty()) return "none"; QList<double> s = ms; std::sort(s.begin(), s.end());
+            double sum = 0; for (double v : s) sum += v;
+            return QString("n %1 mean %2 p50 %3 p95 %4 max %5 ms").arg(s.size()).arg(sum / s.size(), 0, 'f', 1)
+                .arg(s.at(s.size() / 2), 0, 'f', 1).arg(s.at(qMin(int(s.size()) - 1, int(s.size() * 0.95))), 0, 'f', 1)
+                .arg(s.last(), 0, 'f', 1); } };
+
+    delete m_doc;
+    m_doc = new Doc(this);
+    QTemporaryDir dir;
+    const QString copy = dir.filePath(QStringLiteral("show.") + QFileInfo(path).suffix());
+    QVERIFY(QFile::copy(path, copy));
+    QVERIFY(m_doc->fixtureDefCache()->loadMap(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "fixtures")));
+    if (m_doc->showEmbedding()->readWorkspace(copy))
+        m_doc->showEmbedding()->apply(dir.path());
+    QElapsedTimer clk;
+    clk.start();
+    QFile file(copy);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QXmlStreamReader r(&file);
+    bool loaded = false;
+    while (!r.atEnd() && !loaded)
+        if (r.readNextStartElement() && r.name() == QLatin1String("Engine"))
+            loaded = m_doc->loadXML(r, false);
+    QVERIFY(loaded);
+    say(QString("load %1 ms, footprint %2 MB; %3 fixtures, %4 functions")
+            .arg(clk.restart()).arg(footprintMB(), 0, 'f', 0).arg(m_doc->fixtures().size()).arg(m_doc->functions().size()));
+
+    ShowTreeController *st = m_doc->showTree();
+    const CueList *list = nullptr;
+    int nodes = 0;
+    for (const Production &p : st->productions())
+        for (const CueList &l : p.lists)
+        {
+            nodes += l.cues.size();
+            if (list == nullptr || l.cues.size() > list->cues.size())
+                list = &l;
+        }
+    QVERIFY(list != nullptr);
+    const quint32 listId = list->id;
+    QList<quint32> cues;
+    for (const Cue &c : list->cues)
+        cues << c.id;
+    say(QString("longest list: %1 cues (%2 in all)").arg(cues.size()).arg(nodes));
+
+    clk.restart();
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1500, 900);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QCoreApplication::processEvents();
+    say(QString("open %1 ms, footprint %2 MB, %3 tree rows").arg(clk.restart()).arg(footprintMB(), 0, 'f', 0)
+            .arg(view.tree()->topLevelItemCount()));
+    clk.restart();
+    view.tree()->expandAll();
+    QCoreApplication::processEvents();
+    int rows = 0;
+    for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+        ++rows;
+    say(QString("expand all %1 ms: %2 rows").arg(clk.restart()).arg(rows));
+
+    const double fp0 = footprintMB();
+    for (int pass = 0; pass < 3; ++pass)
+    {
+        Stat sel;
+        for (quint32 id : cues)
+        {
+            QElapsedTimer t;
+            t.start();
+            view.selectNode(id);
+            QCoreApplication::processEvents();
+            view.repaint();
+            sel.add(t.nsecsElapsed() / 1e6);
+        }
+        say(QString("pass %1 select each cue: %2; footprint %3 MB").arg(pass + 1).arg(sel.text()).arg(footprintMB(), 0, 'f', 0));
+    }
+    Stat ren, und, red;
+    const int edits = qMin(10, int(cues.size()));
+    for (int i = 0; i < edits; ++i)
+    {
+        const quint32 id = cues.at(i * cues.size() / edits);
+        view.selectNode(id);
+        QCoreApplication::processEvents();
+        QElapsedTimer t;
+        t.start();
+        QVERIFY(st->renameNode(id, QString("bench %1").arg(i)));
+        QCoreApplication::processEvents();
+        view.repaint();
+        ren.add(t.nsecsElapsed() / 1e6);
+    }
+    for (int i = 0; i < edits; ++i)
+    {
+        QElapsedTimer t;
+        t.start();
+        QVERIFY(st->undo());
+        QCoreApplication::processEvents();
+        view.repaint();
+        und.add(t.nsecsElapsed() / 1e6);
+    }
+    for (int i = 0; i < edits; ++i)
+    {
+        QElapsedTimer t;
+        t.start();
+        QVERIFY(st->redo());
+        QCoreApplication::processEvents();
+        view.repaint();
+        red.add(t.nsecsElapsed() / 1e6);
+    }
+    say("rename a cue: " + ren.text());
+    say("undo: " + und.text());
+    say("redo: " + red.text());
+    Q_UNUSED(listId)
+
+    Stat scr;
+    QScrollBar *bar = view.tree()->verticalScrollBar();
+    for (int round = 0; round < 3; ++round)
+        for (int v = bar->minimum(); v <= bar->maximum(); v += qMax(1, bar->pageStep() / 3))
+        {
+            QElapsedTimer t;
+            t.start();
+            bar->setValue(v);
+            view.tree()->viewport()->repaint();
+            scr.add(t.nsecsElapsed() / 1e6);
+        }
+    say("scroll the tree a third of a page: " + scr.text());
+    say(QString("footprint after: %1 MB (%2 after expanding)").arg(footprintMB(), 0, 'f', 0).arg(fp0, 0, 'f', 0));
+
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty() && QDir().mkpath(shots))
+    {
+#ifdef __OPTIMIZE__
+        QFile f(shots + "/showtreebench-release.txt");
+#else
+        QFile f(shots + "/showtreebench-debug.txt");
+#endif
+        if (f.open(QIODevice::WriteOnly | QIODevice::Text))
+            f.write((out.join('\n') + '\n').toUtf8());
+    }
     view.hide();
 }
 
