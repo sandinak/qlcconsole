@@ -331,10 +331,22 @@ void ShowPlayback_Test::hisShowsEffectsCostPerCue()
         say("  checks over 10 ms: " + slow.join(", "));
     }
     int nModified = 0, nFnChanged = 0, nTree = 0, nFxChanged = 0;
-    connect(m_doc, &Doc::modified, this, [&nModified](bool) { ++nModified; });
-    connect(m_doc, &Doc::functionChanged, this, [&nFnChanged](quint32) { ++nFnChanged; });
-    connect(m_doc, &Doc::fixtureChanged, this, [&nFxChanged](quint32) { ++nFxChanged; });
-    connect(m_doc->showTree(), &ShowTreeController::changed, this, [&nTree]() { ++nTree; });
+    QObject ctx;    // the counters live on this stack: disconnected with it
+    QMap<QString, int> others;
+    connect(m_doc, &Doc::modified, &ctx, [&nModified](bool) { ++nModified; });
+    connect(m_doc, &Doc::functionChanged, &ctx, [&nFnChanged](quint32) { ++nFnChanged; });
+    connect(m_doc, &Doc::fixtureChanged, &ctx, [&nFxChanged](quint32) { ++nFxChanged; });
+    connect(m_doc->showTree(), &ShowTreeController::changed, &ctx, [&nTree]() { ++nTree; });
+    connect(m_doc, &Doc::loaded, &ctx, [&others]() { ++others["loaded"]; });
+    connect(m_doc, &Doc::fixtureAdded, &ctx, [&others](quint32) { ++others["fixtureAdded"]; });
+    connect(m_doc, &Doc::fixtureRemoved, &ctx, [&others](quint32) { ++others["fixtureRemoved"]; });
+    connect(m_doc, &Doc::fixtureGroupAdded, &ctx, [&others](quint32) { ++others["fixtureGroupAdded"]; });
+    connect(m_doc, &Doc::fixtureGroupRemoved, &ctx, [&others](quint32) { ++others["fixtureGroupRemoved"]; });
+    connect(m_doc, &Doc::fixtureGroupChanged, &ctx, [&others](quint32) { ++others["fixtureGroupChanged"]; });
+    connect(m_doc, &Doc::paletteAdded, &ctx, [&others](quint32) { ++others["paletteAdded"]; });
+    connect(m_doc, &Doc::paletteRemoved, &ctx, [&others](quint32) { ++others["paletteRemoved"]; });
+    connect(m_doc, &Doc::functionAdded, &ctx, [&others](quint32) { ++others["functionAdded"]; });
+    connect(m_doc, &Doc::functionRemoved, &ctx, [&others](quint32) { ++others["functionRemoved"]; });
     double worst = 0;
     QString worstCue;
     for (int cue = 0; cue < list->stepsCount(); ++cue)
@@ -387,6 +399,14 @@ void ShowPlayback_Test::hisShowsEffectsCostPerCue()
                              .arg(dmxMs, 0, 'f', 2).arg(rows.size())
                              .arg(nModified).arg(nFnChanged).arg(nFxChanged).arg(nTree)
                              .arg(top.join(QStringLiteral(" | "))));
+        if (!others.isEmpty())
+        {
+            QStringList o;
+            for (auto it = others.constBegin(); it != others.constEnd(); ++it)
+                o << QString("%1 %2").arg(it.key()).arg(it.value());
+            say("  review triggers too: " + o.join(", "));
+            others.clear();
+        }
         nModified = nFnChanged = nTree = nFxChanged = 0;
         if (hostMs > worst)
         {
