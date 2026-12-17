@@ -541,7 +541,7 @@ QLCPalette *EffectRows::playing(Doc *doc, quint32 cueId, quint32 layerId, const 
 }
 
 bool EffectRows::setParam(Doc *doc, quint32 cueId, quint32 layerId, const Target &target, const QString &key,
-                          const QString &param, double value, bool clear, Scope scope)
+                          const QString &param, double value, bool clear, Scope scope, const QString &mergeKey)
 {
     ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
     if (st == nullptr || !isEffectKey(key) || param.isEmpty())
@@ -606,7 +606,7 @@ bool EffectRows::setParam(Doc *doc, quint32 cueId, quint32 layerId, const Target
                 doc->effectScriptRunner()->updateEffectParams(pid);
         };
         if (doc->paletteOps() != nullptr)
-            return doc->paletteOps()->effectParamStep(label, { pid }, apply);
+            return doc->paletteOps()->effectParamStep(label, { pid }, apply, mergeKey);
         apply();
         doc->setModified();
         return true;
@@ -932,4 +932,55 @@ bool EffectRows::setStartsFrom(Doc *doc, quint32 cueId, quint32 layerId, const T
     if (layerId != invalidId())
         return st->setLayerLook(cueId, layerId, look);
     return st->setTargetLook(cueId, h.target, look);
+}
+
+QList<BoardTransport::EffectSetting> EffectRows::boardSettings(Doc *doc, quint32 cueId, quint32 layerId)
+{
+    QList<BoardTransport::EffectSetting> out;
+    ShowTreeController *st = doc == nullptr ? nullptr : doc->showTree();
+    ResolvedCue rc;
+    if (st == nullptr || !st->resolvedCue(cueId, &rc))
+        return out;
+    for (const ResolvedLayer &rl : rc.layers)
+    {
+        if (rl.layerId != layerId)
+            continue;
+        // The effects in the look stack's order (the layer page's), each one's settings in its order.
+        QStringList keys;
+        for (auto it = rl.values.constBegin(); it != rl.values.constEnd(); ++it)
+            if (isEffectKey(it.key()) && !it.value().look.none)
+                keys << it.key();
+        std::stable_sort(keys.begin(), keys.end(), keyLessThan);
+        for (const QString &key : std::as_const(keys))
+        {
+            const ResolvedValue &v = rl.values.value(key);
+            const QList<Target> span = st->spanMembers(cueId, rl.target, key);
+            for (const Row &r : rows(doc, rl, key, v, QString(), span))
+            {
+                if (!r.editable || !r.inactive.isEmpty())
+                    continue;
+                BoardTransport::EffectSetting s;
+                s.key = key;
+                s.param = r.id;
+                s.label = r.label;
+                s.text = r.text;
+                s.min = r.def.min;
+                s.max = r.def.max;
+                s.value = r.value;
+                s.choices = int(r.def.enumValues.size());
+                s.tracked = v.origin == Origin::Tracked || v.origin == Origin::Included;
+                s.fromCue = v.fromCue;
+                out << s;
+            }
+        }
+        break;
+    }
+    return out;
+}
+
+bool EffectRows::setBoardSetting(Doc *doc, quint32 cueId, quint32 layerId, const QString &key,
+                                 const QString &param, double value)
+{
+    return setParam(doc, cueId, layerId, Target(), key, param, value, false, ThisCue,
+                    QStringLiteral("board:%1:%2:%3:%4").arg(cueId).arg(layerId).arg(key, param));
 }

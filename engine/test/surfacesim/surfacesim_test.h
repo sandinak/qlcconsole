@@ -277,6 +277,13 @@ private slots:
        Tree mode's does; a scene's row says why not. Fails on fd78ee8f
        (▼ in Build mode did nothing). */
     void theXTouchsBuildModeGoesIntoACuesLayer();
+    /* 0.7 plan §3 (owner 12-16: "effect should be settings in order"): ▼
+       past a layer's lights (and colour) puts its effect's settings on the
+       faders in the layer page's order (FX on the display); a fader picks
+       up, then sets the setting in this cue; a list steps through its
+       choices; a carried-in setting reads as tracked. Fails on f93db5b8
+       (no Effect level). */
+    void theXTouchPutsALayersEffectSettingsOnTheFaders();
     void theXTouchsShowTreeModeEditsInDesignOnly();
     void aRideLetGoOfIsSaidOnTheBoardAndInTheFooter();
     /* Bench NX2 (docs/design/VIRTUAL_DIMMER.md): fails on b06de9e4c, where

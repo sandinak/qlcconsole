@@ -101,6 +101,20 @@ public:
     /** ShowTree or Build: the strips are layers to edit. */
     static bool isEditMode(Mode m) { return m == ShowTree || m == Build; }
 
+    /** One setting of an effect on a layer, as the layer page lists it
+     *  (the Effect level's faders, left to right). */
+    struct EffectSetting
+    {
+        QString key;            ///< the effect look's key ("Effect.Dimmer")
+        QString param;          ///< the script parameter
+        QString label;          ///< what a person reads ("Speed")
+        QString text;           ///< its value as the page writes it ("2.0", "Sine")
+        double min = 0.0, max = 1.0, value = 0.0;
+        int choices = 0;        ///< a list's length (0: a number)
+        bool tracked = false;   ///< carried in, not this cue's own
+        quint32 fromCue = 0xFFFFFFFF;
+    };
+
     /** The Show Tree the UI shows (ShowTreeView): what Show Tree mode's
      *  SEL, jog and SAVE reach. Any member may be empty. */
     struct EditHandler
@@ -113,6 +127,14 @@ public:
         std::function<quint32()> openLayerId;
         /** SAVE: the show saved. False (@a why): not saved. */
         std::function<bool(QString *why)> save;
+        /** The Effect level: the settings of the effects on layer @a layerId
+         *  of cue @a cueId, in the order the layer page lists them. */
+        std::function<QList<EffectSetting>(quint32 cueId, quint32 layerId)> effectSettings;
+        /** A fader on the Effect level: @a param of effect @a key set to
+         *  @a value in that cue (its own; a shared effect forked for it
+         *  first), one undo step a gesture. False: nothing changed. */
+        std::function<bool(quint32 cueId, quint32 layerId, const QString &key, const QString &param,
+                           double value)> setEffectSetting;
     };
     void setEditHandler(const EditHandler &handler);
     void clearEditHandler() { setEditHandler(EditHandler()); }
@@ -127,7 +149,7 @@ public:
     /** Show Tree mode's level (docs/design/SURFACE_STATE_COLOURS.md §3,
      *  boardtransportlevels.cpp): the cue's layers on the faders, or (▼ on
      *  the open layer) that layer's lights, a fader each. */
-    enum class Level { Cue = 0, Layer, Colour };
+    enum class Level { Cue = 0, Layer, Colour, Effect };
     Level level(quint32 universe) const;
     /** At the Layer level, the layer the faders are inside (invalid: none). */
     quint32 openLayer(quint32 universe) const;
@@ -439,6 +461,15 @@ private:
     StripState colourState(quint32 universe, int strip, quint32 *fromCue) const;
     void enterColour(quint32 universe, const SurfaceLayout &l);
     void leaveColour(quint32 universe, const SurfaceLayout &l);
+    /** The Effect level: the open layer's effect settings (@p anyLevel:
+     *  whatever the level, for ▼'s lamp). */
+    QList<EffectSetting> effectSettings(quint32 universe, bool anyLevel = false) const;
+    /** A setting's fader position (0-255) and back. */
+    static int effectPosition(const EffectSetting &s);
+    static double effectValueAt(const EffectSetting &s, int position);
+    void moveEffectFader(quint32 universe, const SurfaceLayout &l, int strip, uchar value, int handBefore);
+    void enterEffect(quint32 universe, const SurfaceLayout &l);
+    void leaveEffect(quint32 universe, const SurfaceLayout &l);
     /** Build mode (boardtransportedit.cpp). */
     QList<BuildLayer> buildLayers() const;
     /** The layers ShowTree or Build mode pages through. */
@@ -489,6 +520,8 @@ private:
         int cueOffset = 0;
         int pick = -1;
         bool colour = false;    ///< the Colour level (▼ inside the layer)
+        bool effect = false;    ///< the Effect level (▼ past the lights / colour)
+        int lightOffset = 0;    ///< the lights' first strip, back from the Effect level
     };
     QHash<quint32, Open> m_open;
     QSet<quint64> m_pickedUp;           ///< Layer-level faders that have picked up their light

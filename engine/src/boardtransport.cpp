@@ -415,6 +415,8 @@ QString BoardTransport::modeText(quint32 universe) const
         if (count == 0)
             return tr("Show Tree · no layers");
         const int first = m_layerOffset.value(universe, 0) + 1;
+        if (level(universe) == Level::Effect)
+            return tr("%1 · %2 · effect").arg(tr("Show Tree"), openLayerName(universe));
         if (level(universe) == Level::Colour)
         {
             // A layer's (or one light's) colour, part by part.
@@ -440,6 +442,8 @@ QString BoardTransport::modeText(quint32 universe) const
         if (count == 0)
             return tr("Build · no layers");
         const int first = m_layerOffset.value(universe, 0) + 1;
+        if (level(universe) == Level::Effect)
+            return tr("%1 · %2 · effect").arg(tr("Build"), openLayerName(universe));
         if (level(universe) == Level::Colour)
         {
             const quint32 fid = pickedLight(universe);
@@ -1752,9 +1756,11 @@ void BoardTransport::refreshDisplay(quint32 universe)
     const QString two = timeline ? QStringLiteral("TL")
                         : mode(universe) == ShowTree ? (level(universe) == Level::Layer ? QStringLiteral("LY")
                                                          : level(universe) == Level::Colour ? QStringLiteral("CO")
+                                                         : level(universe) == Level::Effect ? QStringLiteral("FX")
                                                                                          : QStringLiteral("ST"))
                         : mode(universe) == Build ? (level(universe) == Level::Layer ? QStringLiteral("LY")
                                                      : level(universe) == Level::Colour ? QStringLiteral("CO")
+                                                         : level(universe) == Level::Effect ? QStringLiteral("FX")
                                                                                      : QStringLiteral("BU"))
                         : QStringLiteral("CU");
     sendCached(universe, 75, uchar(mcuSegment(two.at(0)) << 1));

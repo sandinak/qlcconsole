@@ -21,6 +21,7 @@
 #include <QElapsedTimer>
 #include <QSignalSpy>
 #include <QScopeGuard>
+#include <tuple>
 #include <QSettings>
 #include <QDir>
 #include <QBuffer>
@@ -5667,6 +5668,114 @@ void SurfaceSim_Test::theXTouchsBuildModeGoesIntoACuesLayer()
     QVERIFY(xtKey(xt, 97));
     QCOMPARE(bt->level(u), Lv::Layer);
     QVERIFY(xtKey(xt, kXtAudio));
+    QCOMPARE(bt->level(u), Lv::Cue);
+}
+
+void SurfaceSim_Test::theXTouchPutsALayersEffectSettingsOnTheFaders()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    using S = BoardTransport::StripState;
+    using Lv = BoardTransport::Level;
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && !list->cues.isEmpty());
+    const quint32 c1 = list->cues.at(0).id;
+    const quint32 layer1 = list->cues.at(0).layers.first().id;
+    // The layer page's effect rows, as the UI gives them: a number, then a list carried in.
+    BoardTransport::EffectSetting speed;
+    speed.key = QStringLiteral("Effect.Dimmer");
+    speed.param = QStringLiteral("speed");
+    speed.label = QStringLiteral("Speed");
+    speed.text = QStringLiteral("5.0");
+    speed.min = 0.0;
+    speed.max = 10.0;
+    speed.value = 5.0;
+    BoardTransport::EffectSetting shape = speed;
+    shape.param = QStringLiteral("shape");
+    shape.label = QStringLiteral("Shape");
+    shape.text = QStringLiteral("Sine");
+    shape.choices = 3;
+    shape.value = 1.0;
+    shape.tracked = true;
+    shape.fromCue = c1;
+    QList<std::tuple<QString, QString, double>> sets;
+    quint32 open = ShowTree::invalidId();
+    BoardTransport::EditHandler h;
+    h.openLayer = [&open](quint32, quint32 layerId) { open = layerId; };
+    h.openLayerId = [&open]() { return open; };
+    h.effectSettings = [&](quint32 cueId, quint32 layerId) {
+        return cueId == c1 && layerId == layer1 ? QList<BoardTransport::EffectSetting>{ speed, shape }
+                                                : QList<BoardTransport::EffectSetting>();
+    };
+    h.setEffectSetting = [&](quint32 cueId, quint32 layerId, const QString &key, const QString &param, double value) {
+        if (cueId != c1 || layerId != layer1)
+            return false;
+        sets << std::make_tuple(key, param, value);
+        return true;
+    };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    QSignalSpy said(bt, &BoardTransport::said);
+    const quint32 down = 128 + 97;
+
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    settle();
+    QVERIFY(xtKey(xt, 99));             // ▶: All open
+    QVERIFY(xtKey(xt, 97));             // ▼: its light
+    QCOMPARE(bt->level(u), Lv::Layer);
+    settle();
+    bt->refreshAll();
+    settle();
+    // A dimmer has no colour, but the layer has an effect: ▼ is lit and goes to it.
+    QCOMPARE(xt.lamp(down), 127);
+    QVERIFY(xtKey(xt, 97));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Effect);
+    QCOMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('F'))));
+    QCOMPARE(xt.lamp(74u), int(BoardTransport::mcuSegment(QLatin1Char('X'))));
+    QVERIFY2(bt->chipText(u).contains(QStringLiteral("effect")), qPrintable(bt->chipText(u)));
+    QCOMPARE(xt.lamp(down), 0);
+    QStringList upper = xtStripLine(m_stub, 0);
+    QVERIFY2(upper.value(0) == QLatin1String("Speed") && upper.value(1) == QLatin1String("Shape") && upper.value(2).isEmpty(),
+             qPrintable(upper.join(QLatin1Char('|'))));
+    QStringList lower = xtStripLine(m_stub, 1);
+    QVERIFY2(lower.value(0) == QLatin1String("5.0") && lower.value(1).startsWith(QLatin1String("T ")),
+             qPrintable(lower.join(QLatin1Char('|'))));
+    QCOMPARE(bt->stripState(u, 0), S::Own);
+    QCOMPARE(bt->stripState(u, 1), S::Tracked);
+    QCOMPARE(bt->stripState(u, 2), S::Spare);
+    QCOMPARE(BoardTransport::effectPosition(speed), 128);
+
+    // Fader 1 where Speed is, then to the top: 10.
+    QVERIFY(xt.set(QStringLiteral("#513"), 64));
+    QVERIFY(xt.set(QStringLiteral("#513"), 127));
+    settle();
+    QVERIFY2(!sets.isEmpty(), qPrintable(lastSaid(said)));
+    QCOMPARE(std::get<0>(sets.last()), QStringLiteral("Effect.Dimmer"));
+    QCOMPARE(std::get<1>(sets.last()), QStringLiteral("speed"));
+    QVERIFY2(qAbs(std::get<2>(sets.last()) - 10.0) < 0.1, qPrintable(QString::number(std::get<2>(sets.last()))));
+    // Fader 2 at the bottom, away from Shape: waits, said; swept past it, it picks up: the last choice.
+    sets.clear();
+    QVERIFY(xt.set(QStringLiteral("#4609"), 0));
+    settle();
+    QVERIFY(sets.isEmpty());
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("pick it up")), qPrintable(lastSaid(said)));
+    QVERIFY(xt.set(QStringLiteral("#4609"), 127));
+    settle();
+    QVERIFY(!sets.isEmpty());
+    QCOMPARE(std::get<1>(sets.last()), QStringLiteral("shape"));
+    QCOMPARE(std::get<2>(sets.last()), 2.0);
+
+    // ▲: back to the lights (LY), ▲ again the cue's layers.
+    QVERIFY(xtKey(xt, 96));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Layer);
+    QCOMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('L'))));
+    QVERIFY(xtKey(xt, 96));
     QCOMPARE(bt->level(u), Lv::Cue);
 }
 

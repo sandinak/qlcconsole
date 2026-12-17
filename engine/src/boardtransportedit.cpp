@@ -124,6 +124,8 @@ int BoardTransport::editCount(quint32 universe) const
 {
     if (level(universe) == Level::Colour)
         return int(colourParts(universe).size());   // never paged: six at most
+    if (level(universe) == Level::Effect)
+        return int(effectSettings(universe).size());
     if (level(universe) != Level::Cue)
         return int(openFixtures(universe).size());
     return mode(universe) == Build ? int(buildLayers().size()) : int(editLayers().size());

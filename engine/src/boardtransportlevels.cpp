@@ -101,7 +101,7 @@ BoardTransport::Level BoardTransport::level(quint32 universe) const
             still = still || (b.cueId == it->cue && b.layerId == it->layer);
     if (!still)
         return Level::Cue;
-    return it->colour ? Level::Colour : Level::Layer;
+    return it->effect ? Level::Effect : it->colour ? Level::Colour : Level::Layer;
 }
 
 bool BoardTransport::levelSource(quint32 universe, quint32 *cue, quint32 *layer, QString *why) const
@@ -202,6 +202,18 @@ BoardTransport::StripState BoardTransport::fixtureState(quint32 universe, int st
 {
     if (level(universe) == Level::Colour)
         return colourState(universe, strip, fromCue);
+    if (level(universe) == Level::Effect)
+    {
+        const QList<EffectSetting> all = effectSettings(universe);
+        const int i = m_layerOffset.value(universe, 0) + strip;
+        if (strip < 0 || i >= all.size())
+            return StripState::Spare;
+        if (!all.at(i).tracked)
+            return StripState::Own;
+        if (fromCue != nullptr)
+            *fromCue = all.at(i).fromCue;
+        return StripState::Tracked;
+    }
     const quint32 fid = stripFixture(universe, strip);
     if (fid == kNone)
         return StripState::Spare;
@@ -248,6 +260,24 @@ QStringList BoardTransport::fixtureNames(quint32 universe, QStringList *levels) 
         }
         return names;
     }
+    if (level(universe) == Level::Effect)
+    {
+        // The effect's settings, as the layer page lists them; the lower line their values.
+        const QList<EffectSetting> all = effectSettings(universe);
+        const int offset = m_layerOffset.value(universe, 0);
+        for (int i = 0; i < l.strips().count(); ++i)
+        {
+            const bool has = offset + i < all.size();
+            names << (has ? all.at(offset + i).label : QString());
+            if (levels == nullptr)
+                continue;
+            quint32 from = kNone;
+            const StripState state = fixtureState(universe, i, &from);
+            *levels << (state == StripState::Tracked ? stripMarker(state, -1, from)
+                                                     : has ? all.at(offset + i).text : QString());
+        }
+        return names;
+    }
     for (int i = 0; i < l.strips().count(); ++i)
     {
         const quint32 fid = stripFixture(universe, i);
@@ -268,8 +298,22 @@ void BoardTransport::fixtureMotors(quint32 universe)
     const SurfaceLayout::Strips &s = l.strips();
     const bool colour = this->level(universe) == Level::Colour;
     const QList<int> parts = colour ? colourParts(universe) : QList<int>();
+    const bool effect = this->level(universe) == Level::Effect;
+    const QList<EffectSetting> settings = effect ? effectSettings(universe) : QList<EffectSetting>();
+    const int offset = m_layerOffset.value(universe, 0);
     for (int i = 0; i < s.count(); ++i)
     {
+        if (effect)
+        {
+            const quint64 ek = keyOf(universe, s.faders.at(i));
+            const int at = offset + i < settings.size() ? effectPosition(settings.at(offset + i)) : 0;
+            if (!m_touched.contains(ek) && m_sent.value(ek, -1) != at)
+            {
+                m_sent.insert(ek, at);
+                send(universe, s.faders.at(i), uchar(at));
+            }
+            continue;
+        }
         const quint32 fader = s.faders.at(i);
         const quint64 fk = keyOf(universe, fader);
         if (m_touched.contains(fk))
@@ -295,6 +339,11 @@ void BoardTransport::moveFixtureFader(quint32 universe, const SurfaceLayout &l, 
     m_sent.insert(fk, int(value));
     if (designOnly(universe, l, tr("Fader %1").arg(strip + 1)))
         return;
+    if (level(universe) == Level::Effect)
+    {
+        moveEffectFader(universe, l, strip, value, handBefore);
+        return;
+    }
     const bool colour = level(universe) == Level::Colour;
     const int part = colour ? colourParts(universe).value(strip, -1) : -1;
     const quint32 fid = colour ? pickedLight(universe) : stripFixture(universe, strip);
@@ -343,6 +392,11 @@ void BoardTransport::pressFixtureStrip(quint32 universe, const SurfaceLayout &l,
     if (level(universe) == Level::Colour)
     {
         emit said(tr("%1: in the colour the strips' keys have no job: ▲ goes back to the lights.").arg(l.shortName()));
+        return;
+    }
+    if (level(universe) == Level::Effect)
+    {
+        emit said(tr("%1: in the effect the strips' keys have no job: ▲ goes back.").arg(l.shortName()));
         return;
     }
     const quint32 fid = stripFixture(universe, strip);
@@ -483,7 +537,9 @@ bool BoardTransport::pressNavKey(quint32 universe, const SurfaceLayout &l, quint
     const bool inside = level(universe) != Level::Cue;
     if (up)
     {
-        if (level(universe) == Level::Colour)
+        if (level(universe) == Level::Effect)
+            leaveEffect(universe, l);
+        else if (level(universe) == Level::Colour)
             leaveColour(universe, l);
         else if (inside)
             leaveLayer(universe, l);
@@ -494,8 +550,20 @@ bool BoardTransport::pressNavKey(quint32 universe, const SurfaceLayout &l, quint
     }
     if (down)
     {
-        if (level(universe) == Level::Colour)
-            emit said(tr("%1: already in the colour (▲ goes back to the lights).").arg(l.shortName()));
+        // Deeper a level each ▼: the lights, their colour, the layer's effect.
+        const bool hasColour = !colourParts(universe, true).isEmpty();
+        const bool hasEffect = !effectSettings(universe, true).isEmpty();
+        if (level(universe) == Level::Effect)
+            emit said(tr("%1: already in the effect (▲ goes back).").arg(l.shortName()));
+        else if (level(universe) == Level::Colour)
+        {
+            if (hasEffect)
+                enterEffect(universe, l);
+            else
+                emit said(tr("%1: already in the colour (▲ goes back to the lights).").arg(l.shortName()));
+        }
+        else if (inside && !hasColour && hasEffect)
+            enterEffect(universe, l);
         else if (inside)
             enterColour(universe, l);
         else
@@ -588,10 +656,13 @@ SurfaceLamps::State BoardTransport::navLamp(quint32 universe, const SurfaceLayou
         return inside ? L::Live : L::Dark;
     if (is("down"))
     {
-        if (level(universe) == Level::Colour)
+        const bool hasEffect = inside && !effectSettings(universe, true).isEmpty();
+        if (level(universe) == Level::Effect)
             return L::Dark;
+        if (level(universe) == Level::Colour)
+            return hasEffect ? L::Live : L::Dark;
         if (inside)
-            return colourParts(universe, true).isEmpty() ? L::Dark : L::Live;
+            return colourParts(universe, true).isEmpty() && !hasEffect ? L::Dark : L::Live;
         // Lit when ▼ would go in: an own layer of lights open.
         ShowTreeController *st = m_doc->showTree();
         quint32 cue = kNone, layer = kNone;
@@ -755,5 +826,110 @@ void BoardTransport::leaveColour(quint32 universe, const SurfaceLayout &l)
             m_handAt.remove(k);
     note(universe, tr("▲ back to the lights"));
     emit said(tr("%1: back to %2's lights.").arg(l.shortName(), openLayerName(universe)));
+    refresh(universe);
+}
+
+/*****************************************************************************
+ * The Effect level: the open layer's effect settings on the faders
+ *****************************************************************************/
+
+QList<BoardTransport::EffectSetting> BoardTransport::effectSettings(quint32 universe, bool anyLevel) const
+{
+    if (level(universe) == Level::Cue || (!anyLevel && level(universe) != Level::Effect) || !m_edit.effectSettings)
+        return QList<EffectSetting>();
+    const Open o = m_open.value(universe);
+    return m_edit.effectSettings(o.cue, o.layer);
+}
+
+int BoardTransport::effectPosition(const EffectSetting &s)
+{
+    if (s.choices > 1)
+        return qBound(0, qRound(s.value * 255.0 / (s.choices - 1)), 255);
+    if (s.max <= s.min)
+        return 0;
+    return qBound(0, qRound((s.value - s.min) * 255.0 / (s.max - s.min)), 255);
+}
+
+double BoardTransport::effectValueAt(const EffectSetting &s, int position)
+{
+    const double at = qBound(0, position, 255) / 255.0;
+    if (s.choices > 1)
+        return double(qRound(at * (s.choices - 1)));
+    return s.min + at * (s.max - s.min);
+}
+
+void BoardTransport::moveEffectFader(quint32 universe, const SurfaceLayout &l, int strip, uchar value, int handBefore)
+{
+    const quint32 fader = l.strips().faders.at(strip);
+    const quint64 fk = keyOf(universe, fader);
+    const QList<EffectSetting> all = effectSettings(universe);
+    const int i = m_layerOffset.value(universe, 0) + strip;
+    if (i >= all.size() || !m_edit.setEffectSetting)
+        return;
+    const EffectSetting &set = all.at(i);
+    // Picked up first, as a light's fader: the setting never jumps.
+    const int now = effectPosition(set);
+    if (!m_pickedUp.contains(fk))
+    {
+        const bool crossed = handBefore >= 0 && ((handBefore <= now && int(value) >= now)
+                                                 || (handBefore >= now && int(value) <= now));
+        if (qAbs(int(value) - now) > 6 && !crossed)
+        {
+            const qint64 t = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+            if (!m_noJobAt.contains(universe) || t - m_noJobAt.value(universe) >= 2000)
+            {
+                m_noJobAt.insert(universe, t);
+                emit said(tr("%1: move fader %2 to where %3 is (%4) to pick it up.")
+                              .arg(l.shortName()).arg(strip + 1).arg(set.label, set.text));
+            }
+            return;
+        }
+        m_pickedUp.insert(fk);
+    }
+    const double to = effectValueAt(set, int(value));
+    const Open o = m_open.value(universe);
+    if (m_edit.setEffectSetting(o.cue, o.layer, set.key, set.param, to))
+        note(universe, tr("%1 set from fader %2").arg(set.label).arg(strip + 1));
+    refresh(universe);
+}
+
+void BoardTransport::enterEffect(quint32 universe, const SurfaceLayout &l)
+{
+    const int count = int(effectSettings(universe, true).size());
+    if (count == 0)
+    {
+        emit said(tr("%1: no effect on this layer.").arg(l.shortName()));
+        return;
+    }
+    Open &o = m_open[universe];
+    o.effect = true;
+    o.lightOffset = m_layerOffset.value(universe, 0);
+    m_layerOffset.insert(universe, 0);
+    for (const quint64 k : m_pickedUp.values())
+        if (quint32(k >> 32) == universe)
+            m_pickedUp.remove(k);
+    for (const quint64 k : m_handAt.keys())
+        if (quint32(k >> 32) == universe)
+            m_handAt.remove(k);
+    note(universe, tr("▼ into the effect of %1: %2 settings").arg(openLayerName(universe)).arg(count));
+    emit said(tr("%1: %2's effect on the faders, setting by setting (a change is this cue's own). ▲ goes back.")
+                  .arg(l.shortName(), openLayerName(universe)));
+    refresh(universe);
+}
+
+void BoardTransport::leaveEffect(quint32 universe, const SurfaceLayout &l)
+{
+    Open &o = m_open[universe];
+    o.effect = false;
+    m_layerOffset.insert(universe, o.lightOffset);
+    for (const quint64 k : m_pickedUp.values())
+        if (quint32(k >> 32) == universe)
+            m_pickedUp.remove(k);
+    for (const quint64 k : m_handAt.keys())
+        if (quint32(k >> 32) == universe)
+            m_handAt.remove(k);
+    note(universe, tr("▲ back from the effect"));
+    emit said(o.colour ? tr("%1: back to %2's colour.").arg(l.shortName(), openLayerName(universe))
+                       : tr("%1: back to %2's lights.").arg(l.shortName(), openLayerName(universe)));
     refresh(universe);
 }

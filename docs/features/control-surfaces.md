@@ -1777,6 +1777,17 @@ that light's colour, else the whole layer's; **ENTER** keeps the mix as one
 colour, **▲** goes back to the lights. Nothing needs the keyboard or mouse: jog to a cue, **▶**
 to a layer, **▼** into it, ride, **ENTER**, **▲**.
 
+**An effect's settings (0.7).** On a layer with an effect, **▼** past its
+lights (and its colour, where it has one) puts the **effect's settings** on
+the faders, in the order the layer page lists them (Speed, Size, Offset...;
+the display says **FX**, the chip *· effect*). The strips name the
+settings over their values; a list (a shape, a direction) steps through
+its choices along the fader. A fader picks up where the setting is, then
+sets it at once in this cue, as a change on the layer page does: a shared
+effect is copied for this cue first, so other cues keep theirs; one undo
+step a move. A setting carried in from an earlier cue reads **T** and the
+cue, in blue. **▲** goes back.
+
 **Editing is Design only.** In Operate the strips still name the layers,
 but a fader, **SEL**, **MUTE**, **SOLO**, **REC**, **ENTER** or **UNDO** does nothing
 and the footer says *Show Tree mode edits in Design only* (once every two
