@@ -428,7 +428,7 @@ private:
     SurfaceLamps::State fixtureKeyLamp(quint32 universe, const SurfaceLayout &l, quint32 channel) const;
     /** The Colour level: the lights its faders mix (the picked one, else the layer's). */
     QList<quint32> colourFixtures(quint32 universe) const;
-    int colourValue(quint32 universe, int part) const;
+    int colourValue(quint32 universe, int part, bool withPending = true) const;
     StripState colourState(quint32 universe, int strip, quint32 *fromCue) const;
     void enterColour(quint32 universe, const SurfaceLayout &l);
     void leaveColour(quint32 universe, const SurfaceLayout &l);

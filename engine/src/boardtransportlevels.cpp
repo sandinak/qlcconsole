@@ -569,7 +569,7 @@ QList<int> BoardTransport::colourParts(quint32 universe, bool anyLevel) const
     return out.contains(0) && out.contains(1) && out.contains(2) ? out : QList<int>();
 }
 
-int BoardTransport::colourValue(quint32 universe, int part) const
+int BoardTransport::colourValue(quint32 universe, int part, bool withPending) const
 {
     static const int kTypes[] = { QLCChannel::Red, QLCChannel::Green, QLCChannel::Blue,
                                   QLCChannel::White, QLCChannel::Amber, QLCChannel::UV };
@@ -580,7 +580,7 @@ int BoardTransport::colourValue(quint32 universe, int part) const
     for (quint32 fid : colourFixtures(universe))
     {
         int pending = 0;
-        if (bce != nullptr && bce->pendingColourPart(fid, part, &pending))
+        if (withPending && bce != nullptr && bce->pendingColourPart(fid, part, &pending))
             return pending;
         const Fixture *f = m_doc->fixture(fid);
         const quint32 ch = f != nullptr ? f->channelNumber(kTypes[part], QLCChannel::MSB, 0) : QLCChannel::invalid();
@@ -599,9 +599,14 @@ BoardTransport::StripState BoardTransport::colourState(quint32 universe, int str
     if (part < 0)
         return StripState::Spare;
     BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
+    // Changed: this part's mix differs from what the cue gives (the mix holds every part).
+    const int cue = colourValue(universe, part, false);
     for (quint32 fid : colourFixtures(universe))
-        if (bce != nullptr && bce->pendingColourPart(fid, part, nullptr))
+    {
+        int pending = 0;
+        if (bce != nullptr && bce->pendingColourPart(fid, part, &pending) && pending != cue)
             return StripState::Changed;
+    }
     ResolvedLayer rl;
     if (resolvedLayer(m_doc->showTree(), editCue(), m_open.value(universe).layer, &rl))
     {
