@@ -54,6 +54,7 @@
 #include <QVBoxLayout>
 #include "addfixture.h"
 #include "onlinefixturelibrary.h"
+#include "statecolours.h"
 #include "fixtureindex.h"
 #include "apputil.h"
 #include "patchplanner.h"
@@ -1506,7 +1507,7 @@ void AddFixture::updateStatusLine()
         m_fixturesCount->setText(m_countText);
         return;
     }
-    m_fixturesCount->setStyleSheet(m_onlineError ? QStringLiteral("QLabel { color: #d04040; }") : QString());
+    m_fixturesCount->setStyleSheet(m_onlineError ? StateColours::textStyle(StateColours::Warn) : QString());
     m_fixturesCount->setText(m_onlineStatus);
 }
 
