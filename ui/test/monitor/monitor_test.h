@@ -35,6 +35,7 @@ private slots:
      *  head on the 2D plot and in the Rig Overview. */
     void aColourRingIsFoundAndDrawn();
     void aShowsRigViewDrawTime();
+    void aRealShowsRigPanBench();
     void theRigOverviewShortcutTogglesIt();
     void layersShowAndHideFromTheRigOverviewInAnyMode();
     void theRulerMarksTheMiddleOfADraggedDrape();

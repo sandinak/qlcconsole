@@ -55,6 +55,7 @@
 #include <QPainter>
 #include <QPaintEngine>
 #include <QTemporaryDir>
+#include <QXmlStreamReader>
 #include <QToolButton>
 #include <QMenu>
 #include <QCheckBox>
@@ -186,6 +187,8 @@
 #include "showsettingsdialog.h"
 #include "qlcfile.h"
 #include "qlcfixturedefcache.h"
+#include "showembedding.h"
+#include <algorithm>
 #include <QFileInfo>
 #include "../common/dragpos.h"
 #include "blockingview.h"
@@ -568,6 +571,108 @@ void Monitor_Test::removeSelectedCancelled()
    full first (every beam lit: the worst case); QLC_RIG_BENCH_SHOT=<file.png>
    saves the frame, "-q1"/"-q2" before the extension; QLC_RIG_BENCH_THREADS=n
    draws on n threads (1: one at a time, to compare against). */
+/* Bench, by hand (overnight check, 2026-12-17): QLC_RIGPAN_BENCH=<show>
+   (read from a copy). The Rig Overview's 45 degree view of a whole real show,
+   its largest look lit (QLC_RIGPAN_SCENE names another): a frame at rest,
+   then each frame of a pan, a zoom and a turn, in ms. CPU picture.
+   QLC_SHOT_DIR gets rigpanbench-*.txt. Nothing asserted. */
+void Monitor_Test::aRealShowsRigPanBench()
+{
+    const QString path = qEnvironmentVariable("QLC_RIGPAN_BENCH");
+    if (path.isEmpty())
+        QSKIP("set QLC_RIGPAN_BENCH to a show to time the Rig Overview's pan");
+    QStringList out;
+    auto say = [&out](const QString &l) { qInfo("%s", qPrintable(l)); out << l; };
+    auto stat = [](QList<double> s) {
+        if (s.isEmpty()) return QString("none");
+        std::sort(s.begin(), s.end());
+        double sum = 0; for (double v : s) sum += v;
+        return QString("n %1 mean %2 p50 %3 max %4 ms").arg(s.size()).arg(sum / s.size(), 0, 'f', 1)
+            .arg(s.at(s.size() / 2), 0, 'f', 1).arg(s.last(), 0, 'f', 1);
+    };
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    Doc *doc = docOwner.data();
+    QTemporaryDir dir;
+    const QString copy = dir.filePath(QStringLiteral("show.") + QFileInfo(path).suffix());
+    QVERIFY(QFile::copy(path, copy));
+    QVERIFY(doc->fixtureDefCache()->loadMap(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "fixtures")));
+    if (doc->showEmbedding()->readWorkspace(copy))
+        doc->showEmbedding()->apply(dir.path());
+    QFile file(copy);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QXmlStreamReader r(&file);
+    bool loaded = false;
+    while (!r.atEnd() && !loaded)
+        if (r.readNextStartElement() && r.name() == QLatin1String("Engine"))
+            loaded = doc->loadXML(r, false);
+    QVERIFY(loaded);
+    Scene *lit = nullptr;
+    const QString want = qEnvironmentVariable("QLC_RIGPAN_SCENE");
+    for (Function *f : doc->functions())
+        if (Scene *s = qobject_cast<Scene *>(f))
+        {
+            if (!want.isEmpty() ? s->name().contains(want)
+                                : (lit == nullptr || s->values().size() > lit->values().size()))
+                lit = s;
+        }
+    QVERIFY(lit != nullptr);
+    say(QString("%1 fixtures; lit: \"%2\", %3 values").arg(doc->fixtures().size()).arg(lit->name()).arg(lit->values().size()));
+
+    StructureStudioView view(doc, StructureStudioView::StageKind, 0);
+    view.resize(1280, 800);
+    view.m_gpuWanted = false;
+    view.setBeams(true);
+    view.setLiveValues(true);
+    view.setActiveScene(lit->id());
+    view.reload();
+    view.setPlane(StructureStudioView::Angled);
+    QCoreApplication::processEvents();
+    auto frame = [&]() {
+        QImage img(view.size(), QImage::Format_ARGB32);
+        img.fill(Qt::black);
+        QElapsedTimer t;
+        t.start();
+        view.render(&img);
+        return t.nsecsElapsed() / 1e6;
+    };
+    say(QString("first frame %1 ms").arg(frame(), 0, 'f', 1));
+    QList<double> rest, pan, zoom, turn;
+    for (int i = 0; i < 5; ++i)
+        rest << frame();
+    for (int i = 0; i < 20; ++i)
+    {
+        view.m_originPx += QPointF(12, 7);
+        view.m_zoomed = true;
+        pan << frame();
+    }
+    for (int i = 0; i < 10; ++i)
+    {
+        view.zoomAt(QPointF(640, 400), view.m_scale * 1.08);
+        zoom << frame();
+    }
+    for (int i = 0; i < 10; ++i)
+    {
+        view.setAngledView(view.m_azimuthDeg + 3.0, view.m_elevationDeg + 0.5);
+        turn << frame();
+    }
+    say("at rest: " + stat(rest));
+    say("pan: " + stat(pan));
+    say("zoom: " + stat(zoom));
+    say("turn: " + stat(turn));
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty() && QDir().mkpath(shots))
+    {
+        QFile f(shots + "/rigpanbench-" + qEnvironmentVariable("QLC_RIGPAN_TAG", "x") +
+#ifdef __OPTIMIZE__
+                "-release.txt");
+#else
+                "-debug.txt");
+#endif
+        if (f.open(QIODevice::WriteOnly | QIODevice::Text))
+            f.write((out.join('\n') + '\n').toUtf8());
+    }
+}
+
 void Monitor_Test::aShowsRigViewDrawTime()
 {
     const QString path = qEnvironmentVariable("QLC_RIG_BENCH");
