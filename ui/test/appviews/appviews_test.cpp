@@ -8509,11 +8509,11 @@ void AppViews_Test::ctrlDOnTheShowTreeDuplicates()
     m_app->clearDocument();
 }
 
-/* Bench 060b R2.1: the Shows page's add keys lived only in menus, so
-   Cmd+D (New video) did nothing unless a menu was open. On the page they
-   act -- Cmd+N there is Add a track, not File ▸ New (both in reach made it
-   ambiguous) -- while the timeline keeps its own Cmd+D (Duplicate), a text
-   field on the page keeps Cmd+A, and the Show Tree keeps Cmd+D. */
+/* Bench 060b R2.1: the Shows page's add keys lived only in menus. On the
+   page they act -- Cmd+N there is Add a track, not File ▸ New (both in reach
+   made it ambiguous). Cmd+D is Edit ▸ Duplicate on the whole page (it was
+   New video off the timeline), New video and New audio have no key (Cmd+A
+   was New audio), a text field keeps Cmd+A, the Show Tree keeps Cmd+D. */
 void AppViews_Test::theShowsPagesAddKeysActThereOnly()
 {
     m_app->clearDocument();
@@ -8548,9 +8548,16 @@ void AppViews_Test::theShowsPagesAddKeysActThereOnly()
         }
         return nullptr;
     };
-    QAction *video = actionOf("CTRL+D"), *sequence = actionOf("CTRL+E"), *audio = actionOf("CTRL+A"),
-            *addTrack = actionOf("CTRL+N");
+    auto actionNamed = [sm](const QString &words) -> QAction * {
+        for (QAction *a : sm->findChildren<QAction *>())
+            if (a->text().remove('&') == words)
+                return a;
+        return nullptr;
+    };
+    QAction *video = actionNamed(QStringLiteral("New video")), *sequence = actionOf("CTRL+E"),
+            *audio = actionNamed(QStringLiteral("New audio")), *addTrack = actionOf("CTRL+N");
     QVERIFY(video != nullptr && sequence != nullptr && audio != nullptr && addTrack != nullptr);
+    QVERIFY(video->shortcut().isEmpty() && audio->shortcut().isEmpty());
     QVERIFY(video->isEnabled() && sequence->isEnabled() && audio->isEnabled() && addTrack->isEnabled());
     QSignalSpy videoSpy(video, &QAction::triggered), sequenceSpy(sequence, &QAction::triggered),
                audioSpy(audio, &QAction::triggered), trackSpy(addTrack, &QAction::triggered),
@@ -8567,15 +8574,16 @@ void AppViews_Test::theShowsPagesAddKeysActThereOnly()
         QVERIFY(QTest::qWaitForWindowActive(m_app));
         typeKey(w, key, Qt::ControlModifier);
     };
-    // Cmd+D on the page (here its Functions list): New video.
+    // Cmd+D on the page (here its Functions list): Duplicate (the current
+    // track here), not New video.
     press(functions, Qt::Key_D);
-    QTRY_COMPARE(videoSpy.count(), 1);
-    // In the timeline itself Cmd+D stays Duplicate (the track here).
-    press(lanes, Qt::Key_D);
     QTRY_COMPARE(show->tracks().count(), 2);
-    QCOMPARE(videoSpy.count(), 1);
+    // In the timeline itself the same.
+    press(lanes, Qt::Key_D);
+    QTRY_COMPARE(show->tracks().count(), 3);
+    QCOMPARE(videoSpy.count(), 0);
     press(lanes, Qt::Key_A);
-    QTRY_COMPARE(audioSpy.count(), 1);
+    QCOMPARE(audioSpy.count(), 0);
     press(lanes, Qt::Key_N);
     QTRY_COMPARE(trackSpy.count(), 1);
     QCOMPARE(fileNew.count(), 0);
@@ -8592,7 +8600,7 @@ void AppViews_Test::theShowsPagesAddKeysActThereOnly()
     field->show();
     press(field, Qt::Key_A);
     QCOMPARE(field->selectedText(), QString("a name"));
-    QCOMPARE(audioSpy.count(), 1);
+    QCOMPARE(audioSpy.count(), 0);
 
     // Elsewhere: the Show Tree's Cmd+D still duplicates its cue.
     QVERIFY(showFront(m_app, QStringLiteral("Show Tree")) != nullptr);
@@ -8603,7 +8611,7 @@ void AppViews_Test::theShowsPagesAddKeysActThereOnly()
     QVERIFY(view->selectNode(cue));
     typeKey(tree, Qt::Key_D, Qt::ControlModifier);
     QTRY_COMPARE(st->cueList(list)->cues.count(), 2);
-    QCOMPARE(videoSpy.count(), 1);
+    QCOMPARE(videoSpy.count(), 0);
 }
 
 void AppViews_Test::ctrlDInBuildListsDuplicates()
