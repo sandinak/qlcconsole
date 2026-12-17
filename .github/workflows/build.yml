@@ -653,6 +653,8 @@ jobs:
               if [ $rc -gt 128 ] || ! grep -a -q "^FAIL!" /tmp/t.log; then
                 grep -a -E "^(PASS|FAIL!|SKIP|QDEBUG|QINFO|QWARN|QCRITICAL)" /tmp/t.log | tail -n 12
                 tail -n 30 /tmp/t.log
+                echo "=== the whole stack"
+                grep -a -E "^# *[0-9]+:" /tmp/t.log | head -80
                 echo "=== $t under gdb"
                 ( cd "$(dirname "$t")" && PATH="${DLLDIRS}${PATH}" QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 \
                     /usr/bin/timeout 400 gdb -q -batch -ex run -ex "bt 60" \
