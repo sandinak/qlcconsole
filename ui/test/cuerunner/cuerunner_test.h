@@ -45,6 +45,7 @@ private slots:
     void theCallsColumnShots();
     void theRunTabShowsHitsThatOverride();
     void theHitStripShowsTheArmedHitsNarrowestFirst();
+    void aHitArmedByAGoLeavesTheShowUnmodified();
     void theHitStripFiresInOperateOnly();
     void theHitStripStaysNarrowAndOffTheKeyboard();
     void aFlashHitPlaysWhilePressedAndLetsGo();
