@@ -171,6 +171,7 @@ QString briefJob(Doc *doc, const ControlMap::Target &t)
         case ControlMap::EditLiveStoreTarget: return QObject::tr("Store");
         case ControlMap::RecordCueTarget: return QObject::tr("Record");
         case ControlMap::UpdateCueTarget: return QObject::tr("Update");
+        case ControlMap::DesignOperateTarget: return QObject::tr("Operate");
         case ControlMap::BlackoutTarget: return QObject::tr("Blackout");
         case ControlMap::FadeStopTarget: return QObject::tr("Fade");
         case ControlMap::ClearSelectionTarget: return QObject::tr("Clear");
@@ -2734,6 +2735,11 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
             isJob(ControlMap::ClearSelectionTarget, 0), shift);
         add(QStringLiteral("update"), shift ? tr("Update Cue (Shift+)") : tr("Update Cue (%1)").arg(needs),
             isJob(ControlMap::UpdateCueTarget, 0), shift);
+        /* The app's Design / Operate switch (bench XT25): one press to
+           Operate, Shift+ to leave it (and the screen asks). */
+        add(QStringLiteral("mode"), shift ? tr("Design / Operate (Shift+ to leave Operate)")
+                                          : tr("Design / Operate (%1)").arg(needs),
+            isJob(ControlMap::DesignOperateTarget, 0), shift);
         const QString fade = shift ? tr("Fade and Stop (Shift+)") : tr("Fade and Stop (%1)").arg(needs);
         for (quint32 sec : { 1u, 3u, 5u, 10u, 30u })
             add(QStringLiteral("fadestop:%1").arg(sec), tr("Over %1 s").arg(sec),
@@ -2779,7 +2785,8 @@ QList<SurfaceMaps::Job> SurfaceMaps::jobsFor(quint32 universe, quint32 channel) 
                                                QStringLiteral("cycle"), QStringLiteral("store"),
                                                QStringLiteral("blackout"), QStringLiteral("clear"),
                                                QStringLiteral("fadestop"), QStringLiteral("level"),
-                                               QStringLiteral("speed"), QStringLiteral("size") };
+                                               QStringLiteral("speed"), QStringLiteral("size"),
+                                               QStringLiteral("mode") };
         for (Job &j : out)
             if (kShowJobs.contains(j.key.section(QLatin1Char(':'), 0, 0)))
                 j.enabled = false;
@@ -3010,6 +3017,7 @@ bool SurfaceMaps::applyJob(quint32 universe, quint32 channel, const QString &key
         { QStringLiteral("store"), ControlMap::EditLiveStoreTarget },
         { QStringLiteral("record"), ControlMap::RecordCueTarget },
         { QStringLiteral("update"), ControlMap::UpdateCueTarget },
+        { QStringLiteral("mode"), ControlMap::DesignOperateTarget },
         { QStringLiteral("blackout"), ControlMap::BlackoutTarget },
         { QStringLiteral("fadestop"), ControlMap::FadeStopTarget },
         { QStringLiteral("clear"), ControlMap::ClearSelectionTarget },

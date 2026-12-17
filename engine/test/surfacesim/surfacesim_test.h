@@ -257,6 +257,48 @@ private slots:
      *  switch drops a ride. In Operate the edits are refused, said. */
     void theXTouchsShowTreeModeRidesTheSelectedCuesLayers();
     void theXTouchsFaderStaysWhereTheHandLeftIt();
+    /** SURFACE_STATE_COLOURS.md §1-2 (approved 2026-12-16): each strip's
+     *  state, one mapping for every board -- own (white, its level),
+     *  tracked from an earlier cue (blue, "T <cue>"), ridden and not stored
+     *  (green, level + "*"), spare (off, blank), the open layer's lower line
+     *  inverted -- as the X-Touch's colour SysEx and the lower line's
+     *  markers. ENTER on a tracked layer's ride sets it in this cue (an own
+     *  layer with just its level; its colour keeps tracking, the earlier
+     *  cue unchanged); SHIFT + ENTER writes it into the cue it tracks from.
+     *  Fails on 9ca638306 (no strip state, no colour, a tracked ride stored
+     *  into the earlier cue). */
+    void theXTouchsStripsShowOwnTrackedAndChanged();
+    /** The layout says what its display can show: "display": {"kind":
+     *  "mcu", "colour": "xtouch"} on the X-Touch, plain "mcu" on the P1-M
+     *  (text markers only, no colour SysEx). */
+    void onlyAColourBoardIsSentStripColours();
+    /** SURFACE_STATE_COLOURS.md §3 (approved 2026-12-16): the cursor keys
+     *  go into the open layer and out with no keyboard or mouse -- ◀ / ▶
+     *  open the previous / next layer, ▼ puts its lights on the faders (a
+     *  fader a light, in the layer's order, LY on the display, the chip
+     *  says where), a fader sets that light's level (pending, green, "*"),
+     *  ◀ / ▶ select light to light (SEL lit, lower line inverted), ENTER
+     *  keeps it as the light's exception in one step, ▲ goes back, another
+     *  cue does too. Fails on 9ca638306 (the cursor keys did nothing). */
+    void theXTouchsCursorKeysPutALayersLightsOnTheFaders();
+    /** §3's attribute level: inside a layer of RGB lights ▼ puts its
+     *  colour on the faders part by part (Red, Green, Blue, in that order;
+     *  CO on the display); a fader mixes it (pending, green "*"), ENTER
+     *  keeps it as one Colour look on the layer, ▲ ▲ goes back out. Fails
+     *  on 36fc31e3 (▼ inside a layer did nothing). */
+    void theXTouchMixesALayersColourOnItsFaders();
+    /* 0.7 plan (owner 12-16, follow-up 12-17): Build mode's ▼ goes into the
+       Workbench row selected when it is a Show Tree cue's layer, as Show
+       Tree mode's does; a scene's row says why not. Fails on fd78ee8f
+       (▼ in Build mode did nothing). */
+    void theXTouchsBuildModeGoesIntoACuesLayer();
+    /* 0.7 plan §3 (owner 12-16: "effect should be settings in order"): ▼
+       past a layer's lights (and colour) puts its effect's settings on the
+       faders in the layer page's order (FX on the display); a fader picks
+       up, then sets the setting in this cue; a list steps through its
+       choices; a carried-in setting reads as tracked. Fails on f93db5b8
+       (no Effect level). */
+    void theXTouchPutsALayersEffectSettingsOnTheFaders();
     void theXTouchsShowTreeModeEditsInDesignOnly();
     void aRideLetGoOfIsSaidOnTheBoardAndInTheFooter();
     /* Bench NX2 (docs/design/VIRTUAL_DIMMER.md): fails on b06de9e4c, where
@@ -283,7 +325,8 @@ private slots:
     void aJogSpinKeepsItsClicksWhileTheShowRestarts();
     void theXTouchsShiftStopIsTheStopInEveryMode_data();
     void theXTouchsShiftStopIsTheStopInEveryMode();
-    void theXTouchsMuteSaysWhatItFlashes();
+    void theXTouchsSoloSaysWhatItFlashes();
+    void theXTouchsMuteTakesItsGroupToBlack();
     void theXTouchsF1FiresTheCuesHit();
     void theXTouchComesBackByItselfAfterAReplug();
     void theXTouchsTwoPortsComeBackInAnyOrder();

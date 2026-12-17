@@ -191,7 +191,13 @@ public:
         /** Update Cue (id 0): the same changes kept where the cue's values
          *  come from (the cue it tracks them from), so they track on from
          *  there (BoardCueEdit::update()). Design only; guarded: Shift held. */
-        UpdateCueTarget
+        UpdateCueTarget,
+        /** Design / Operate (id 0; bench XT25, 0.7): a board's own switch
+         *  for the app's mode, the mode button's job. In Design a press
+         *  asks for Operate; in Operate it takes two controls (Shift held,
+         *  the board's rule for a mode switch) and the screen asks before
+         *  it leaves (App::slotModeDesignAsked()). Lit while in Operate. */
+        DesignOperateTarget
     };
 
     /** How a press acts. On a cue list or a cue, Toggle and Start only GO,
@@ -216,7 +222,11 @@ public:
         LampStandby,    //!< dim: a press would fire it
         LampRunning,    //!< bright: what it fires is running
         LampHeld,       //!< two blinks: the double-GO guard held a command
-        LampStopped     //!< the emergency stop's own light, after a stop
+        LampStopped,    //!< the emergency stop's own light, after a stop
+        /** Blinks where the board can (bright elsewhere): something waits
+         *  for this key -- Sub GO's next sub-cue or a hit it would fire
+         *  (bench XT15: "perhaps it should be blinking?") */
+        LampWaiting
     };
     Q_ENUM(Lamp)
 
@@ -392,7 +402,7 @@ public:
             case NextSongTarget: case PreviousSongTarget: case EditLiveStoreTarget:
             case ClearSelectionTarget: case TapTarget: case EffectSpeedTarget:
             case EffectSizeTarget: case CycleTimelineTarget:
-            case RecordCueTarget: case UpdateCueTarget:
+            case RecordCueTarget: case UpdateCueTarget: case DesignOperateTarget:
                 return true;
             default:
                 return false;
@@ -1133,6 +1143,10 @@ signals:
     void refused(const QString &why);
     /** A control fired its target: what it did, in words. */
     void fired(const QString &what);
+    /** A board's Design / Operate key (DesignOperateTarget) asks the app to
+     *  go to Operate (@a toOperate) or back to Design: the app's own way,
+     *  with its questions (App::slotModeOperate(), slotModeDesignAsked()). */
+    void modeSwitchAsked(bool toOperate);
     /** The stop's control was seen moving like a fader (or its state
      *  changed): the panel shows it. */
     void stopStateChanged();
@@ -1277,6 +1291,10 @@ private:
     void noteFaderTouch(quint32 universe, quint32 channel, uchar value);
     /** What a board job's light says (lamp()). */
     Lamp jobLamp(const Binding &b) const;
+    /** Sub GO's light (jobLamp()): waiting while a press would fire the
+     *  next sub-cue or a hit, standby while it would turn an "on" hit off,
+     *  off when it would do nothing. */
+    Lamp subGoLamp() const;
     /** The fader job on control @a k (null: none). */
     const Binding *faderJobOn(quint64 k) const;
     /** Flash group @a groupId at full (on) or let go. */

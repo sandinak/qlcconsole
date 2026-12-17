@@ -245,6 +245,17 @@ bool LayerRides::hasRides() const
     return !riddenLayers().isEmpty();
 }
 
+bool LayerRides::isPending(quint32 layerId) const
+{
+    const auto it = m_rides.constFind(layerId);
+    if (it == m_rides.constEnd() || it->value < 0)
+        return false;
+    for (uchar b : it->base)
+        if (int(b) != it->value)
+            return true;
+    return false;
+}
+
 bool LayerRides::hasPending() const
 {
     for (const Ride &r : m_rides)
@@ -380,7 +391,7 @@ void LayerRides::push()
  * Store and drop
  *****************************************************************************/
 
-bool LayerRides::store(QString *why)
+bool LayerRides::store(QString *why, bool atSource)
 {
     checkCue();
     if (!hasPending())
@@ -406,7 +417,7 @@ bool LayerRides::store(QString *why)
             levels << l;
         }
     }
-    if (m_editLive.isNull() || !m_editLive->storeRide(m_cue, levels, why))
+    if (m_editLive.isNull() || !m_editLive->storeRide(m_cue, levels, why, !atSource))
         return false;
     // Stored: held on stage until the cue changes, not pending any more.
     for (Ride &r : m_rides)

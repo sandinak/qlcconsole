@@ -23,6 +23,7 @@
 #include <QElapsedTimer>
 #include <QPointer>
 #include <QObject>
+#include <QColor>
 #include <QMutex>
 #include <QHash>
 #include <QList>
@@ -229,6 +230,20 @@ public:
      *  one level for all (a fan in the old look is not kept). A Show Tree
      *  cue only: false in Build scenes, or with no dimmer in the scope. */
     bool nudgeLevel(float dLevel);
+    /** The scope's level set to @p level (0..255), kept as nudgeLevel()'s
+     *  (a board's fader on one fixture, BoardCueEdit::setFixtureLevel()). */
+    bool setLevel(float level);
+    /** One part of the scope's colour set to @p value (0..255): @p part
+     *  0-5 = red, green, blue, white, amber, UV. From what the cue gives
+     *  the scope's first fixture with colour; kept as one Colour look (the
+     *  open-layer faders, docs/design/SURFACE_STATE_COLOURS.md §3). False:
+     *  not active, nothing with that part, a Build scene. */
+    bool setColourPart(int part, int value);
+    /** The colour mixed for the scope now, part @p part (0..255): pending,
+     *  else what the cue gives its first fixture; -1: none. */
+    int colourPart(int part) const;
+    /** A part pending for @p fid (setColourPart()). */
+    bool pendingColourPart(quint32 fid, int part, int &value) const;
     /** "Level 60%." for the change pending here; empty when none. */
     QString levelPhrase() const;
 
@@ -409,9 +424,15 @@ private:
         float level = 0.0f;            ///< 0..255
         quint32 colour = 0xFFFFFFFF;
         quint32 gobo = 0xFFFFFFFF;
+        /** A colour mixed part by part (a board's faders, setColourPart()):
+         *  kept as one Colour look; over a stepped palette. */
+        bool hasMix = false;
+        QColor rgb, wauv;
     };
 
     const ShowTree::Cue *cue() const;
+    /** nudgeLevel() / setLevel(): @p value a step, or (@p absolute) the level. */
+    bool changeLevel(float value, bool absolute);
     /* Build scenes (refinescene.cpp). */
     class Scene *sceneAt(quint32 sceneId) const;
     QList<quint32> sceneFixtures() const;

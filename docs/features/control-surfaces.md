@@ -238,7 +238,7 @@ These come as surface types:
 | **Akai APC mini** | Slider 9 = Grand Master; scene keys: **Clip Stop** = GO, **Solo** = Back, **Stop All Clips** = stop | plain |
 | **Akai APC mini mk2** | Slider 9 = Grand Master; scene keys: **Clip Stop** (Scene 1) = GO, **Solo** = Back, **Shift + Stop All Clips** (Scene 8) = stop (Shift + Scene 1 releases it); **Shift** is a Shift | plain |
 | **PreSonus FaderPort 2** | Fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop (Shift+Play releases it) | motor |
-| **iCON P1-M** | Fader 8 = Grand Master while the board's **Master** key is lit (its group master otherwise); **Play** = GO, **Rewind** = Back, **STOP + RECORD** pressed together = stop on every screen layer (PLAY releases it, once both are let go); faders 1-8 = the show's groups' levels, MUTE their Flash, SEL their selection; **F1-F8** = this computer's console keys: Sub GO, Previous Song, Next Song, Blind, Edit Live: Store, Blackout, Fade and stop (5 s, LATCH+), Clear the Selection (LATCH+); **LOOP** = Record into Cue, **LATCH + FF** = Update Cue; V-Pots = the Encoder bank; **FLIP** switches to the Timeline | motor |
+| **iCON P1-M** | Fader 8 = Grand Master while the board's **Master** key is lit (its group master otherwise); **Play** = GO, **Rewind** = Back, **STOP + RECORD** pressed together = stop on every screen layer (PLAY releases it, once both are let go); faders 1-8 = the show's groups' levels, MUTE their mute (black; again: back), SOLO their Flash, SEL their selection; **F1-F8** = this computer's console keys: Sub GO, Previous Song, Next Song, Blind, Edit Live: Store, Blackout, Fade and stop (5 s, LATCH+), Clear the Selection (LATCH+); **LOOP** = Record into Cue, **LATCH + FF** = Update Cue; V-Pots = the Encoder bank; **FLIP** switches to the Timeline | motor |
 | **Behringer X-Touch** | The master fader = Grand Master; **Play** = GO, **Rewind** = Back, **Shift+Stop** = stop; **F1-F8** = this computer's console keys, as the P1-M's (Shift+ for the two dangerous ones) | motor |
 | **Akai APC40 mkII** | Master = Grand Master; **Play** = GO, **Record** = Back, **Shift + Stop All Clips** = stop | plain |
 | **Akai APC64** | Touch strip 8 = Grand Master; **Play** = GO, **Record** = Back, **Shift + Stop All Clips** = stop | touch strip |
@@ -844,7 +844,7 @@ Status are **this show's**.
 |---|---|---|
 | **GO**, **Back** | GO or Back on the Run tab's list (this computer's desk). | Ready while there is a cue to play. |
 | **STOP (all off)** | The emergency stop. On a board that asks for it (the FaderPort 2, the APC mini mk2), only with Shift held: **Shift+Stop**; the P1-M and the PMJ take two keys pressed together (**STOP + RECORD**, **Seq + O**), see their sections. | Lit; blinks after a stop. |
-| **Sub GO** | Sub GO on the Run tab's list: the next sub-cue of the cue playing; on a cue with no sub-cues, its hits ([Sub GO fires a cue's hits](show-tree.md#hits-busking)). | Ready while the cue playing has sub-cues. |
+| **Sub GO** | Sub GO on the Run tab's list: the next sub-cue of the cue playing; on a cue with no sub-cues, its hits ([Sub GO fires a cue's hits](show-tree.md#hits-busking)). From a board's key (the X-Touch's **F1**) a hit plays only while the key is held, whatever the hit's own Toggle: a hit that stays on is a sub-cue's job. From a computer key a Toggle hit stays on until the next press. | Blinks (bright where the board has no blink) while a press would fire the next sub-cue or, in Operate, a hit; on while that hit is on; dark when a press would do nothing. |
 | **Next Song**, **Previous Song** | The next (or previous) song's first cue is put on standby in the Run tab's list. Nothing plays until GO. | Dark when there is no song that way. |
 | **Jump to Cue ▸ N** | GO cue N of the Run tab's list. | Ready while it can play. |
 | **Flash a Group ▸ N** | While held, the group's lights are at full (the dimmer, or red, green, blue and white). Let go, they are back. It may work in one place only -- a song, a cue, a list -- set in the Control Map table's **Works**, so pad 5 can flash the truss in song 2 and the floor in song 3 ([Where a trigger works](#where-a-trigger-works)). | Bright while held; dark where it does not work now. |
@@ -857,6 +857,7 @@ Status are **this show's**.
 | **Blackout (Hold 1 s in Operate)** | Blackout on, the next one off. In Operate, **hold the key for 1 s**: the footer shows it arming. In Design one press. The hold follows the **Blackout key guard** ([A Blackout key](#a-blackout-key)). | Bright while blacked out. |
 | **Fade and Stop (Shift+) ▸ N s** | Everything fades out over N seconds and stops, as the toolbar's **Fade and stop**. **Hold Shift and press the key.** | Ready while something runs. |
 | **Clear the Selection (Shift+)** | The fixtures selected in Build are let go of. **Hold Shift and press the key.** | Ready while fixtures are selected. |
+| **Design / Operate** | The mode button's job. In Design a press goes to Operate (with the mode button's own checks). In Operate **hold Shift and press the key** (a mode switch there takes two controls): Shift is the confirmation, so a quiet show goes straight back to Design with no question on the screen. A running show or a PIN still asks, as the mode button does. The screen's mode button always asks *Go back to Design?* (Stay in Operate is the default). Optional: no board has it until you give it a key. | Ready in Design; bright (the board's blink) in Operate. |
 | **Page ◀**, **Page ▶**, **Page: name** | The board's page (this computer's). | Lit while there is a page that way. |
 
 | On a fader (a knob: the Grand Master only) | What it does |
@@ -1439,9 +1440,15 @@ held).
   group empties its strip (*--*, motor down); give the strip another one.
 - **Fader** = the group's level, its motor following the level when it is
   moved on the screen, never while your hand is on it, and sent the level
-  when you let go. **MUTE** = flash the strip's group (full while held).
-  **SEL** selects the group's fixtures in Build and is lit while they are
-  selected; press it again to let them go. **SOLO** and **REC** are free.
+  when you let go. **MUTE** = mute the strip's group: it goes to black,
+  whatever its level or the cue says, and **MUTE** again brings it back (a
+  mixer's mute, in Design and Operate alike; its key blinks, the Run
+  tab's fader says *MUTED*, and on the X-Touch the strip turns red with
+  *MUTE* under the group's name while it is muted; the fader keeps its
+  place, so **MUTE** again brings back the level it had).
+  **SOLO** = flash the strip's group (full while held). **SEL** selects the
+  group's fixtures in Build and is lit while they are selected; press it
+  again to let them go. **REC** is free.
 - **A show saved by an older build** had the board put its first groups
   on the strips by itself. Opened now, those groups stay on their strips as
   the show's own choice (nothing moves), and its old bank is dropped. A
@@ -1628,8 +1635,8 @@ motors and scribble strips, and sends them a few at a time.
 It works as the iCON P1-M does ([above](#the-icon-p1-m)): the same two modes,
 **Cues** and **Timeline**, faders 1-8 are the group masters **you** give them
 (on its map, or hold **SEL** and turn the strip's **V-Pot**, push to give it;
-until then the chip says *X-Touch: Cues · no group masters*; **MUTE** flashes
-the strip's group, **SEL** selects it), **BANK** and **CHANNEL** move the
+until then the chip says *X-Touch: Cues · no group masters*; **MUTE** takes
+the strip's group to black and back, **SOLO** flashes it, **SEL** selects it), **BANK** and **CHANNEL** move the
 Timeline's tracks by eight and one, **F1** to **F8** do the P1-M's jobs, and
 the V-Pots turn the Build selection (preset **Behringer X-Touch (V-Pots)**; the
 rings stay dark). What differs:
@@ -1705,7 +1712,7 @@ rings stay dark). What differs:
   characters each, with the Mackie Control message the P1-M sends; the
   lower line names the mode. The Board Log has a *scribble strip:* line.
 - The other keys (assign, the view keys other than **MIDI**, **INPUTS** and **AUDIO**,
-  automation, utility, cursor, **ZOOM**, **SCRUB**, **OPTION**, **CONTROL**,
+  automation, utility, cursor (in Show Tree mode the cursor keys are its own), **ZOOM**, **SCRUB**, **OPTION**, **CONTROL**,
   **ALT**) are drawn on the map and free to assign. In Cues **NUDGE**,
   **MARKER**, **CLICK** and **SMPTE/BEATS** are free too.
 
@@ -1717,12 +1724,38 @@ it from the board: one layer a strip, in the tree's order, eight at a time
 *X-Touch: Show Tree · layers 1-8*, or *select a cue*). The two-letter display
 says **ST**; each scribble strip names its layer over the level it plays.
 
+**What a strip's colour and lower line say** (0.7, one mapping for every
+board with strips).
+The X-Touch lights each scribble strip in a colour; every Mackie display
+(the P1-M's D2 / D4 too) shows the same state as text on the lower line:
+
+| State | X-Touch colour | Lower line |
+|---|---|---|
+| the layer's own value in this cue (a group master, a track) | white | its level, *80%* |
+| tracked in from an earlier cue | blue | *T 0.0.3*: the cue it comes from |
+| ridden here, not stored yet | green | its level and a star, *62%** |
+| being given a group (SEL held + V-Pot, Cues) | yellow | *push* |
+| its group muted (**MUTE**, Cues) | red | *MUTE* |
+| no group yet: free to give one (Cues) | cyan | *--* on the upper line |
+| nothing a fader can ride (a scene's row in Build, a released layer, a layer with no dimmer or colour) | off | *--* |
+| no job | off | blank |
+| the open layer (SEL lit) | its lower line inverted | |
+
+**Riding a tracked layer** sets it in the cue you are on: **ENTER** (or
+**REC**) makes an own layer of that cue with just the level, its colour and
+the rest still tracking, and the earlier cue stays as it was. **SHIFT +
+ENTER** writes it into the cue it tracks from instead, so it changes there
+and in every cue it tracks into. The colour message is Behringer's
+addition to Mackie Control (`F0 00 00 66 14 72`, a byte a strip); the Board
+Log has a *scribble strip colours:* line. A board that ignores it still
+shows the text.
+
 | Control | In Show Tree mode |
 |---|---|
 | Fader 1-8 | **rides** that layer's level ([Riding a layer](#riding-a-layer)): picked up at the level it plays, then the layer's dimmers follow it, up to full; the motor is sent the layer's level and left alone under your hand |
 | **SOLO** | the preview's **Solo**: only that layer plays (again: the whole cue); lit while on |
 | **SEL** | opens the layer in the **Workbench** and selects its fixtures: the V-Pots turn it |
-| **REC**, **ENTER** | store: the rides (into the looks that set them) and the V-Pots' changes (Record into Cue), one undo step each |
+| **REC**, **ENTER** | store: the rides (into this cue: a tracked layer gets an own layer with just its level) and the V-Pots' changes (Record into Cue), one undo step each. **SHIFT + ENTER**: a tracked layer's ride into the cue it tracks from |
 | **CANCEL** | lets the edit go: the rides drop and the V-Pots' changes not kept go |
 | **UNDO** | undoes the last Show Tree change |
 | **SAVE** | saves the show |
@@ -1730,6 +1763,40 @@ says **ST**; each scribble strip names its layer over the level it plays.
 | jog | the next or previous cue selected **on the screen** (**SHIFT**: song to song); it never GOes and nothing goes live |
 | **MUTE** | the preview's **Mute**, Solo's opposite: the cue plays without that layer (and its child layers), again with it; several may be muted, another cue lets go of them. Nothing in the show changes and nothing is stored; lit while on |
 | **PLAY**, **REW**, **STOP**, master | as in Cues: GO, Back, **SHIFT + STOP** the emergency stop, the master the Grand Master |
+| **◀**, **▶** | the previous / next layer opened (as **SEL**); inside a layer, the previous / next light selected |
+| **▼** | **into the open layer**: the faders become its lights, one a fader in the layer's order (below) |
+| **▲** | back out to the cue's layers |
+
+**Inside a layer (0.7).** With a layer open (its **SEL** lit), **▼** puts
+its lights on the faders: one light a fader, in the order the layer lists
+them, eight at a time (**BANK** / **CHANNEL** page them). The display says
+**LY** (**ST** at the cue's layers), the chip *X-Touch: Show Tree · Warm ·
+lights 1-8*, and the strips name the lights over their levels. A fader
+sets that light's level in this cue: picked up where the light is, then
+pending (green, a star) until **ENTER** keeps it as that light's own value
+(an exception under the layer, one undo step) or **CANCEL** lets it go.
+The V-Pots stay on the whole layer. **SEL** on a strip selects that light
+(on the screen too), **◀** / **▶** step light to light, and the lit **SEL**
+again goes back up; so does **▲**, another cue or another mode. A layer
+only tracked in can't be gone into: ride it and **ENTER** to make it this
+cue's own first. **▼** again (inside a layer of colour lights) puts its
+**colour** on the faders, part by part in the Look Editor's order: Red,
+Green, Blue, then White, Amber and UV where the lights have them (the
+display says **CO**). With a light selected (**◀** / **▶**) the faders mix
+that light's colour, else the whole layer's; **ENTER** keeps the mix as one
+colour, **▲** goes back to the lights. Nothing needs the keyboard or mouse: jog to a cue, **▶**
+to a layer, **▼** into it, ride, **ENTER**, **▲**.
+
+**An effect's settings (0.7).** On a layer with an effect, **▼** past its
+lights (and its colour, where it has one) puts the **effect's settings** on
+the faders, in the order the layer page lists them (Speed, Size, Offset...;
+the display says **FX**, the chip *· effect*). The strips name the
+settings over their values; a list (a shape, a direction) steps through
+its choices along the fader. A fader picks up where the setting is, then
+sets it at once in this cue, as a change on the layer page does: a shared
+effect is copied for this cue first, so other cues keep theirs; one undo
+step a move. A setting carried in from an earlier cue reads **T** and the
+cue, in blue. **▲** goes back.
 
 **Editing is Design only.** In Operate the strips still name the layers,
 but a fader, **SEL**, **MUTE**, **SOLO**, **REC**, **ENTER** or **UNDO** does nothing
@@ -1759,9 +1826,19 @@ its strip too.
 | **UNDO** | Build's undo (the same history as ⌘Z in Build) |
 | **SHIFT + F1** | **+ Scene**: a new empty scene layer, after the row selected |
 | **SHIFT + F2** | **+ EFX**: a new EFX on the row selected's fixtures |
+| **◀** / **▶** | the previous / next row selected, as **SEL** (0.7) |
+| **▼** / **▲** | **into the row selected** when it is a Show Tree cue's own layer, and back out (0.7): as in Show Tree mode, below |
 | **F1-F8** alone | this computer's console keys, as in every mode |
 | V-Pots | the Encoder bank, as in Show Tree mode |
 | jog | no job in Build mode |
+
+**Inside a row (0.7).** With the Workbench docked in the Show Tree, a
+cue's own layer goes in as in Show Tree mode: **▼** puts its lights on the
+faders, one a fader (the display says **LY**, the chip *X-Touch: Build ·
+All · lights 1-2*), **▼** again its colour part by part (**CO**), **ENTER**
+keeps what moved in that cue, **▲** comes back to the Workbench's rows
+(**BU**). A scene's, a member's or an effect's row has no cue lights to
+ride: **▼** there says so on the footer (edit it in the Workbench).
 
 Editing is Design only, as in Show Tree mode: in Operate the strips name
 the layers, and every edit (a fader, **SEL**, **SHIFT + F1**...) is refused
@@ -2866,8 +2943,8 @@ That key is called *the scene key* below.
    stop's key **blinks** until the next GO.
 4. **Behringer X-Touch** (MC mode). *Expect:* in Cues, **MIDI** blinks (the
    mode in use) and **INPUTS** is **on** (a press switches); a strip you
-   gave a group (SEL held + its V-Pot pushed) has **SEL** and **MUTE** on, a
-   strip with none has them dark; **PLAY** (GO) on. Open the **Timeline**
+   gave a group (SEL held + its V-Pot pushed) has **SEL**, **MUTE** and
+   **SOLO** on, a strip with none has them dark; **PLAY** (GO) on. Open the **Timeline**
    tab with a show in it and press **INPUTS**. *Expect:* INPUTS blinks, MIDI on; **PLAY**,
    **STOP**, **REW**, **FF**, **CYCLE**, **NUDGE**, **CLICK**, **SCRUB**,
    **MARKER** on; a strip with a track has **SEL**, **MUTE**, **SOLO**,
@@ -3447,9 +3524,11 @@ Unplug the board first if it is plugged in.
    strip 8's group level follows (the group master in Fixture Manager) and
    the Grand Master does not move. The Board Log shows the lines for each, and which message the **Master**
    key itself sends.
-8. **SEL and MUTE.** Press **SEL 2**. *Expect:* group 2's fixtures are
+8. **SEL, SOLO and MUTE.** Press **SEL 2**. *Expect:* group 2's fixtures are
    selected in Build and SEL 2 is lit; press it again: let go, dark. Hold
-   **MUTE 1**. *Expect:* group 1 at full while held, back when let go.
+   **SOLO 1**. *Expect:* group 1 at full while held, back when let go.
+   Press **MUTE 1**. *Expect:* group 1 goes black, MUTE 1 blinks; press it
+   again: back.
 9. **No banks in Cues.** Press **BANK ▶**. *Expect:* nothing moves; the
    footer says *in Cues each fader is the group master you gave it (no
    banks)*. Press **CHANNEL ▶**. *Expect:* the same.

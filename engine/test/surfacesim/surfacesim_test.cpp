@@ -21,6 +21,7 @@
 #include <QElapsedTimer>
 #include <QSignalSpy>
 #include <QScopeGuard>
+#include <tuple>
 #include <QSettings>
 #include <QDir>
 #include <QBuffer>
@@ -46,11 +47,13 @@
 #include "opendecklink.h"
 #include "controllerkeepalive.h"
 #include "programmercontroller.h"
+#include "boardcueedit.h"
 #include "surfacescenarios.h"
 #include "surfacescript.h"
 #include "gamepadlayout.h"
 #include "hidprofile.h"
 #include "controlmap.h"
+#include "groupmasters.h"
 #include "deskrecord.h"
 #include "surfacelayout.h"
 #include "surfacelamps.h"
@@ -3559,13 +3562,23 @@ void SurfaceSim_Test::theIconP1mPagesItsStripsAndPlaysTheTimeline()
         QVERIFY(bt->assignStripGroup(u, i, groups.at(i)));
     QCOMPARE(bt->chipText(u), QStringLiteral("P1-M: Cues"));
 
-    // MUTE 1 flashes group 1 while held.
-    QVERIFY(p1m.press(QStringLiteral("Mute 1")));
+    // SOLO 1 flashes group 1 while held (bench XT6: it was MUTE's).
+    QVERIFY(p1m.press(QStringLiteral("Solo 1")));
     settle();
     QVERIFY(cm->isFlashing(groups.at(0)));
-    QVERIFY(p1m.release(QStringLiteral("Mute 1")));
+    QVERIFY(p1m.release(QStringLiteral("Solo 1")));
     settle();
     QVERIFY(!cm->isFlashing(groups.at(0)));
+    // MUTE 1 takes group 1 to black, and again brings it back (bench XT5); it flashes nothing.
+    QVERIFY(p1m.tap(QStringLiteral("Mute 1")));
+    settle();
+    QVERIFY(m_doc->groupMasters()->isMuted(groups.at(0)));
+    QVERIFY(!cm->isFlashing(groups.at(0)));
+    QCOMPARE(p1m.lamp(QStringLiteral("Mute 1")), 1)   /* muted: engaged, the Mackie blink */;
+    QVERIFY(p1m.tap(QStringLiteral("Mute 1")));
+    settle();
+    QVERIFY(!m_doc->groupMasters()->isMuted(groups.at(0)));
+    QCOMPARE(p1m.lamp(QStringLiteral("Mute 1")), 127) /* a press mutes it: live, on */;
 
     // BANK and CHANNEL page no groups in Cues: said, the strips keep theirs.
     QVERIFY(p1m.tap(QStringLiteral("Bank right")));
@@ -4624,7 +4637,8 @@ void SurfaceSim_Test::aMixerBoardsKeysLightWhatAPressDoes()
           << (selected != nullptr ? selected->name() : QString())
           << QString::number(pc != nullptr ? pc->programmerSelection().size() : -1)
           << QString::number(enc != nullptr ? enc->bank() : -1)
-          << QString::number(m_doc->controlMap()->isFlashing(m_doc->fixtureGroups().first()->id()));
+          << QString::number(m_doc->controlMap()->isFlashing(m_doc->fixtureGroups().first()->id()))
+          << QString::number(m_doc->groupMasters()->isMuted(m_doc->fixtureGroups().first()->id()));
         for (Track *t : tl.show->tracks())
             s << QStringLiteral("%1%2%3").arg(t->isMute()).arg(t->isSolo()).arg(t->isArmed());
         return s.join(QLatin1Char(','));
@@ -4855,6 +4869,494 @@ void SurfaceSim_Test::theXTouchsShowTreeModeRidesTheSelectedCuesLayers()
     QCOMPARE(dimLevel(m_doc), 255);
 }
 
+namespace
+{
+/* The last Mackie Control message of @p prefix's kind sent to a board:
+   the scribble strip's line @p line (0 upper, 1 lower) cell by cell, or
+   (colours) the X-Touch's eight colour bytes. */
+QStringList xtStripLine(IOPluginStub *stub, int line)
+{
+    const QByteArray head = QByteArray::fromHex("F00000661412");
+    for (int i = int(stub->m_showControlSent.size()) - 1; i >= 0; --i)
+    {
+        const QByteArray m = stub->m_showControlSent.at(i).second;
+        if (!m.startsWith(head) || m.size() < 7 + 56 || uchar(m.at(6)) != (line == 0 ? 0x00 : 0x38))
+            continue;
+        QStringList out;
+        for (int c = 0; c < 8; ++c)
+            out << QString::fromLatin1(m.mid(7 + c * 7, 7)).trimmed();
+        return out;
+    }
+    return QStringList();
+}
+
+QList<int> xtStripColours(IOPluginStub *stub)
+{
+    const QByteArray head = QByteArray::fromHex("F00000661472");
+    for (int i = int(stub->m_showControlSent.size()) - 1; i >= 0; --i)
+    {
+        const QByteArray m = stub->m_showControlSent.at(i).second;
+        if (!m.startsWith(head) || m.size() != 6 + 8 + 1)
+            continue;
+        QList<int> out;
+        for (int c = 0; c < 8; ++c)
+            out << int(uchar(m.at(6 + c)));
+        return out;
+    }
+    return QList<int>();
+}
+
+/* The Dimmer look's value on cue @p cueId's top layer on @p target (-1: none). */
+int targetDimmer(Doc *doc, quint32 cueId, const ShowTree::Target &target)
+{
+    const ShowTree::Cue *c = doc->showTree()->cue(cueId);
+    if (c == nullptr)
+        return -1;
+    for (const ShowTree::Layer &l : c->layers)
+    {
+        if (!(l.target == target) || l.parent != ShowTree::invalidId())
+            continue;
+        const ShowTree::Look *look = l.look(ShowTree::KeyDimmer);
+        if (look == nullptr || look->palettes.isEmpty())
+            return -1;
+        const QLCPalette *p = doc->palette(look->palettes.first());
+        return p != nullptr && !p->values().isEmpty() ? p->values().first().toInt() : -1;
+    }
+    return -1;
+}
+}
+
+void SurfaceSim_Test::theXTouchsStripsShowOwnTrackedAndChanged()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    using S = BoardTransport::StripState;
+    // Back: a second dimmer, Full and Red in cue 1 only, so cue 2 tracks it.
+    Fixture *back = new Fixture(m_doc);
+    back->setName(QStringLiteral("Back"));
+    back->setAddress(1);
+    back->setUniverse(0);
+    back->setChannels(1);
+    m_doc->addFixture(back);
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("Back"));
+    m_doc->addFixtureGroup(g);
+    g->assignFixture(back->id());
+    QLCPalette *full = nullptr;
+    for (QLCPalette *p : m_doc->palettes())
+        if (p->name() == QLatin1String("Full"))
+            full = p;
+    QVERIFY(full != nullptr);
+    QLCPalette *red = new QLCPalette(QLCPalette::Color, m_doc);
+    red->setName(QStringLiteral("Red"));
+    red->setValue(QColor(255, 0, 0));
+    QVERIFY(m_doc->addPalette(red));
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && list->cues.size() == 2);
+    const quint32 c1 = list->cues.at(0).id, c2 = list->cues.at(1).id;
+    const QString c1Number = st->cueNumber(*list, 0);
+    ShowTree::Target t;
+    t.groups << g->id();
+    const quint32 backLayer = st->addLayer(c1, t, QStringLiteral("Back"));
+    QVERIFY(backLayer != ShowTree::invalidId());
+    QVERIFY(st->setLayerLook(c1, backLayer, st->lookForPalette(full->id())));
+    QVERIFY(st->setLayerLook(c1, backLayer, st->lookForPalette(red->id())));
+    quint32 open = ShowTree::invalidId();
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    h.openLayer = [&open](quint32, quint32 layerId) { open = layerId; };
+    h.openLayerId = [&open]() { return open; };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+
+    /* AUDIO, cue 2: its own layer and Back tracked in from cue 1 (tracked
+       layers sit under the cue's own, so Back is first). Back's strip is
+       looked up: storing it makes it an own layer, after All. */
+    QVERIFY(xtKey(xt, kXtAudio));
+    QCOMPARE(bt->mode(u), BoardTransport::ShowTree);
+    st->pickCue(c2);
+    settle();
+    QCOMPARE(dimLevel(m_doc), 255);     // the preview on stage: the layers' levels are what it plays
+    bt->refreshAll();
+    settle();
+    auto backStrip = [&]() {
+        ShowTree::ResolvedCue r;
+        const ShowTree::ResolvedLayer *x = st->resolvedCue(c2, &r) ? r.layer(t) : nullptr;
+        for (int i = 0; x != nullptr && i < 8; ++i)
+            if (bt->stripLayer(u, i) == x->layerId)
+                return i;
+        return -1;
+    };
+    auto fader = [](int strip) { return QStringLiteral("#%1").arg(513 + 4096 * strip); };
+    int b = backStrip();
+    QVERIFY(b == 0 || b == 1);
+    const int a = 1 - b;        // All, cue 2's own
+    QCOMPARE(bt->stripLayer(u, b), backLayer);
+    quint32 from = ShowTree::invalidId();
+    QCOMPARE(bt->stripState(u, a), S::Own);
+    QCOMPARE(bt->stripState(u, b, &from), S::Tracked);
+    QCOMPARE(from, c1);
+    QCOMPARE(bt->stripState(u, 2), S::Spare);
+    QStringList lower = xtStripLine(m_stub, 1);
+    QVERIFY2(lower.size() == 8 && lower.at(a) == QLatin1String("100%")
+                 && lower.at(b) == QStringLiteral("T %1").arg(c1Number).left(7) && lower.at(2).isEmpty(),
+             qPrintable(lower.join(QLatin1Char('|'))));
+    // White for the own layer, blue for the tracked one, then off.
+    const QList<int> colours = xtStripColours(m_stub);
+    QVERIFY2(colours.size() == 8 && colours.at(a) == 7 && colours.at(b) == 4 && colours.mid(2) == QList<int>(6, 0),
+             qPrintable(QStringLiteral("colours [%1], Back on strip %2").arg([&colours]() {
+                 QStringList x;
+                 for (int c : colours)
+                     x << QString::number(c);
+                 return x.join(QLatin1Char(' '));
+             }()).arg(b + 1)));
+
+    // Back's fader picked up at the top and ridden down: changed, green, "*".
+    QVERIFY(xt.set(fader(b), 127));
+    QVERIFY(xt.set(fader(b), 32));
+    QVERIFY(rides->isRiding(backLayer));
+    QVERIFY(rides->isPending(backLayer));
+    settle();
+    QCOMPARE(bt->stripState(u, b), S::Changed);
+    lower = xtStripLine(m_stub, 1);
+    QVERIFY2(lower.value(b).endsWith(QLatin1Char('*')) && lower.value(b).contains(QLatin1Char('%')),
+             qPrintable(lower.join(QLatin1Char('|'))));
+    QCOMPARE(xtStripColours(m_stub).value(b), 2);
+
+    // ENTER: set in cue 2, an own Back layer with just the level; cue 1 unchanged.
+    const int steps = st->undoSteps().size();
+    QVERIFY(xtKey(xt, kXtEnter));
+    settle();
+    QCOMPARE(st->undoSteps().size(), steps + 1);
+    QCOMPARE(targetDimmer(m_doc, c1, t), 255);
+    QVERIFY2(qAbs(targetDimmer(m_doc, c2, t) - 64) <= 1, qPrintable(QString::number(targetDimmer(m_doc, c2, t))));
+    ShowTree::ResolvedCue rc;
+    QVERIFY(st->resolvedCue(c2, &rc));
+    const ShowTree::ResolvedLayer *rl = rc.layer(t);
+    QVERIFY(rl != nullptr && rl->own);
+    // Its colour keeps tracking from cue 1 (D15).
+    QVERIFY(rl->values.contains(ShowTree::KeyColour));
+    QCOMPARE(int(rl->values.value(ShowTree::KeyColour).origin), int(ShowTree::Origin::Tracked));
+    QCOMPARE(rl->values.value(ShowTree::KeyColour).fromCue, c1);
+    bt->refreshAll();
+    settle();
+    b = backStrip();
+    QVERIFY(b >= 0);
+    QCOMPARE(bt->stripState(u, b), S::Own);
+    QCOMPARE(xtStripColours(m_stub).value(b), 7);
+
+    // SEL on Back: the open layer, its lower line inverted (0x20); the other strip not.
+    QVERIFY(xtKey(xt, kXtSel1 + b));
+    settle();
+    bt->refreshAll();
+    settle();
+    QVERIFY(bt->stripSelected(u, b));
+    QCOMPARE(xtStripColours(m_stub).value(b), 7 | 0x20);
+    QCOMPARE(xtStripColours(m_stub).value(1 - b), 7);
+
+    // UNDO: Back tracks again; SHIFT + ENTER writes a ride into cue 1, where it is set.
+    QVERIFY(xtKey(xt, kXtUndo));
+    settle();
+    QCOMPARE(targetDimmer(m_doc, c2, t), -1);
+    b = backStrip();
+    QVERIFY(b >= 0);
+    QCOMPARE(bt->stripState(u, b), S::Tracked);
+    QVERIFY(xt.set(fader(b), 0));
+    QVERIFY(xt.set(fader(b), 127));
+    QVERIFY(xt.set(fader(b), 64));
+    QVERIFY(rides->isPending(bt->stripLayer(u, b)));
+    const int shiftNote = 70;
+    QVERIFY(xt.noteOn(1, shiftNote, 127));
+    QVERIFY(xtKey(xt, kXtEnter));
+    QVERIFY(xt.noteOn(1, shiftNote, 0));
+    settle();
+    QVERIFY2(qAbs(targetDimmer(m_doc, c1, t) - 128) <= 1, qPrintable(QString::number(targetDimmer(m_doc, c1, t))));
+    QCOMPARE(targetDimmer(m_doc, c2, t), -1);
+    QCOMPARE(bt->stripState(u, backStrip()), S::Tracked);
+}
+
+void SurfaceSim_Test::theXTouchsCursorKeysPutALayersLightsOnTheFaders()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    BoardCueEdit *bce = m_doc->programmer()->boardCueEdit();
+    using S = BoardTransport::StripState;
+    using Lv = BoardTransport::Level;
+    // A second light in All: cue 1's layer lights two.
+    FixtureGroup *all = m_doc->fixtureGroups().first();
+    QCOMPARE(all->fixtureList().size(), 1);
+    const quint32 dim1 = all->fixtureList().first();
+    Fixture *f2 = new Fixture(m_doc);
+    f2->setName(QStringLiteral("Dim 2"));
+    f2->setAddress(1);
+    f2->setUniverse(0);
+    f2->setChannels(1);
+    m_doc->addFixture(f2);
+    all->assignFixture(f2->id());
+    const quint32 dim2 = f2->id();
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && list->cues.size() == 2);
+    const quint32 c1 = list->cues.at(0).id, c2 = list->cues.at(1).id;
+    const quint32 layer1 = list->cues.at(0).layers.first().id;
+    quint32 open = ShowTree::invalidId();
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    // As the Show Tree does: the layer opened is the encoders' (and the faders' inside it).
+    h.openLayer = [&open, bce, st](quint32 cueId, quint32 layerId) {
+        open = layerId;
+        const ShowTree::Cue *c = st->cue(cueId);
+        const ShowTree::Layer *l = c != nullptr ? c->layer(layerId) : nullptr;
+        bce->setOpenLayer(cueId, l != nullptr ? l->target : ShowTree::Target());
+    };
+    h.openLayerId = [&open]() { return open; };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    QSignalSpy said(bt, &BoardTransport::said);
+    const quint32 up = 128 + 96, down = 128 + 97, right = 128 + 99;
+
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    settle();
+    bt->refreshAll();
+    settle();
+    QVERIFY(bt->owns(u, down));
+    // Nothing open: ▼ is dark, and a press says what to do.
+    QCOMPARE(xt.lamp(down), 0);
+    QCOMPARE(xt.lamp(up), 0);
+    QVERIFY(xtKey(xt, 97));
+    QCOMPARE(bt->level(u), Lv::Cue);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("open a layer")), qPrintable(lastSaid(said)));
+    // ▶: the first layer opened, as SEL opens it; then ▼ is lit.
+    QCOMPARE(xt.lamp(right), 127);
+    QVERIFY(xtKey(xt, 99));
+    QCOMPARE(open, layer1);
+    settle();
+    bt->refreshAll();
+    settle();
+    QCOMPARE(xt.lamp(down), 127);
+
+    // ▼: inside All, a fader a light in the layer's order; LY on the display.
+    QVERIFY(xtKey(xt, 97));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Layer);
+    QCOMPARE(bt->openLayer(u), layer1);
+    QCOMPARE(bt->stripFixture(u, 0), dim1);
+    QCOMPARE(bt->stripFixture(u, 1), dim2);
+    QCOMPARE(bt->stripFixture(u, 2), ShowTree::invalidId());
+    QCOMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('L'))));
+    QCOMPARE(xt.lamp(74u), int(BoardTransport::mcuSegment(QLatin1Char('Y'))));
+    QVERIFY2(bt->chipText(u).contains(QStringLiteral("lights 1-2")), qPrintable(bt->chipText(u)));
+    QStringList upper = xtStripLine(m_stub, 0);
+    QVERIFY2(upper.value(0) == QLatin1String("Dim") && upper.value(1) == QLatin1String("Dim 2") && upper.value(2).isEmpty(),
+             qPrintable(upper.join(QLatin1Char('|'))));
+    QStringList lower = xtStripLine(m_stub, 1);
+    QVERIFY2(lower.value(0) == QLatin1String("100%") && lower.value(1) == QLatin1String("100%"),
+             qPrintable(lower.join(QLatin1Char('|'))));
+    QCOMPARE(xtStripColours(m_stub).mid(0, 3), QList<int>({ 7, 7, 0 }));
+    QCOMPARE(xt.lamp(up), 127);
+    QCOMPARE(xt.lamp(128u + kXtMute1), 0);          // MUTE and SOLO have no job inside a layer
+
+    // Fader 2 (picked up at the top) to a quarter: Dim 2 alone, pending.
+    QVERIFY(xt.set(QStringLiteral("#4609"), 127));
+    QVERIFY(xt.set(QStringLiteral("#4609"), 32));
+    settle();
+    int level = -1;
+    QVERIFY2(bce->pendingFixtureLevel(dim2, &level), qPrintable(lastSaid(said)));
+    QVERIFY2(qAbs(level - 64) <= 2, qPrintable(QString::number(level)));
+    QVERIFY(!bce->pendingFixtureLevel(dim1, nullptr));
+    QCOMPARE(bt->stripState(u, 0), S::Own);
+    QCOMPARE(bt->stripState(u, 1), S::Changed);
+    lower = xtStripLine(m_stub, 1);
+    QVERIFY2(lower.value(1).endsWith(QLatin1Char('*')), qPrintable(lower.join(QLatin1Char('|'))));
+    QCOMPARE(xtStripColours(m_stub).value(1), 2);
+
+    // ▶ ▶: light to light, the selection follows; Dim 2's SEL lit, its lower line inverted.
+    QVERIFY(xtKey(xt, 99));
+    QCOMPARE(m_doc->programmerSelection(), QList<quint32>({ dim1 }));
+    QVERIFY(xtKey(xt, 99));
+    QCOMPARE(m_doc->programmerSelection(), QList<quint32>({ dim2 }));
+    settle();
+    bt->refreshAll();
+    settle();
+    QVERIFY(bt->stripSelected(u, 1));
+    QCOMPARE(xt.lamp(128u + kXtSel1 + 1), 1);
+    QCOMPARE(xtStripColours(m_stub).value(1), 2 | 0x20);
+    QCOMPARE(xt.lamp(right), 0);                     // no light past Dim 2
+
+    // ENTER: Dim 2's level kept as its exception in cue 1, one step.
+    const int steps = st->undoSteps().size();
+    QVERIFY(xtKey(xt, kXtEnter));
+    settle();
+    QCOMPARE(st->undoSteps().size(), steps + 1);
+    int child = -1;
+    for (const ShowTree::Layer &l : st->cue(c1)->layers)
+        if (l.parent == layer1 && l.target.fixtures == QList<quint32>({ dim2 }))
+            if (const ShowTree::Look *look = l.look(ShowTree::KeyDimmer))
+                if (const QLCPalette *p = m_doc->palette(look->palettes.value(0, ShowTree::invalidId())))
+                    child = p->values().value(0).toInt();
+    QVERIFY2(qAbs(child - 64) <= 2, qPrintable(QString::number(child)));
+    QVERIFY(!bce->pendingFixtureLevel(dim2, nullptr));
+
+    // ▲: back to the cue's layers, ST.
+    QVERIFY(xtKey(xt, 96));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Cue);
+    QCOMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('S'))));
+    QCOMPARE(bt->stripLayer(u, 0), layer1);
+    QCOMPARE(xt.lamp(up), 0);
+    // ▼ again, then the jog to cue 2: back to its layers.
+    QVERIFY(xtKey(xt, 97));
+    QCOMPARE(bt->level(u), Lv::Layer);
+    QVERIFY(xt.cc(1, 60, 1));
+    settle();
+    QCOMPARE(bt->editCue(), c2);
+    QCOMPARE(bt->level(u), Lv::Cue);
+}
+
+void SurfaceSim_Test::theXTouchMixesALayersColourOnItsFaders()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    BoardCueEdit *bce = m_doc->programmer()->boardCueEdit();
+    using S = BoardTransport::StripState;
+    using Lv = BoardTransport::Level;
+    // Washes: an RGB par in Red, a second layer of cue 1.
+    Fixture *wash = new Fixture(m_doc);
+    wash->setName(QStringLiteral("Wash"));
+    QLCFixtureDef *def = wash->genericRGBPanelDef(1, Fixture::RGB, false);
+    wash->setFixtureDefinition(def, wash->genericRGBPanelMode(def, Fixture::RGB, false, 100, 100));
+    wash->setUniverse(0);
+    wash->setAddress(10);
+    m_doc->addFixture(wash);
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("Washes"));
+    m_doc->addFixtureGroup(g);
+    g->assignFixture(wash->id());
+    QLCPalette *red = new QLCPalette(QLCPalette::Color, m_doc);
+    red->setName(QStringLiteral("Red"));
+    red->setValues({ QLCPalette::colorToString(Qt::red, Qt::black) });
+    m_doc->addPalette(red);
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr);
+    const quint32 c1 = list->cues.at(0).id;
+    ShowTree::Target t;
+    t.groups << g->id();
+    const quint32 washes = st->addLayer(c1, t);
+    QVERIFY(st->setLayerLook(c1, washes, st->lookForPalette(red->id())));
+    quint32 open = ShowTree::invalidId();
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    h.openLayer = [&open, bce, st](quint32 cueId, quint32 layerId) {
+        open = layerId;
+        const ShowTree::Cue *c = st->cue(cueId);
+        const ShowTree::Layer *l = c != nullptr ? c->layer(layerId) : nullptr;
+        bce->setOpenLayer(cueId, l != nullptr ? l->target : ShowTree::Target());
+    };
+    h.openLayerId = [&open]() { return open; };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    QSignalSpy said(bt, &BoardTransport::said);
+    const quint32 down = 128 + 97;
+
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    settle();
+    // ▶ until Washes is open, ▼ into it: its one light on fader 1.
+    for (int i = 0; i < 4 && open != washes; ++i)
+        QVERIFY(xtKey(xt, 99));
+    QCOMPARE(open, washes);
+    QVERIFY(xtKey(xt, 97));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Layer);
+    QCOMPARE(bt->stripFixture(u, 0), wash->id());
+    bt->refreshAll();
+    settle();
+    QCOMPARE(xt.lamp(down), 127);       // a colour to go into
+    // ▼: its colour on the faders, R G B; CO on the display.
+    QVERIFY(xtKey(xt, 97));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Colour);
+    QCOMPARE(bt->colourParts(u), QList<int>({ 0, 1, 2 }));
+    QCOMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('C'))));
+    QCOMPARE(xt.lamp(74u), int(BoardTransport::mcuSegment(QLatin1Char('O'))));
+    QStringList upper = xtStripLine(m_stub, 0);
+    QVERIFY2(upper.mid(0, 4) == QStringList({ "Red", "Green", "Blue", "" }), qPrintable(upper.join(QLatin1Char('|'))));
+    QStringList lower = xtStripLine(m_stub, 1);
+    QVERIFY2(lower.value(0) == QLatin1String("100%") && lower.value(1) == QLatin1String("0%")
+                 && lower.value(2) == QLatin1String("0%"),
+             qPrintable(lower.join(QLatin1Char('|'))));
+    QVERIFY2(bt->chipText(u).contains(QStringLiteral("colour")), qPrintable(bt->chipText(u)));
+    QCOMPARE(xt.lamp(down), 0);
+    // Blue up from 0 (picked up at the bottom) to half: pending, green.
+    QVERIFY(xt.set(QStringLiteral("#8705"), 0));
+    QVERIFY(xt.set(QStringLiteral("#8705"), 64));
+    settle();
+    int v = -1;
+    QVERIFY2(bce->pendingColourPart(wash->id(), 2, &v), qPrintable(lastSaid(said)));
+    QVERIFY2(qAbs(v - 128) <= 2, qPrintable(QString::number(v)));
+    QCOMPARE(bt->stripState(u, 2), S::Changed);
+    QCOMPARE(bt->stripState(u, 0), S::Own);
+    lower = xtStripLine(m_stub, 1);
+    QVERIFY2(lower.value(2).endsWith(QLatin1Char('*')), qPrintable(lower.join(QLatin1Char('|'))));
+    // ENTER: one Colour look on Washes, red and half blue.
+    const int steps = st->undoSteps().size();
+    QVERIFY(xtKey(xt, kXtEnter));
+    settle();
+    QCOMPARE(st->undoSteps().size(), steps + 1);
+    const ShowTree::Look *look = st->cue(c1)->layer(washes)->look(ShowTree::KeyColour);
+    QVERIFY(look != nullptr && !look->palettes.isEmpty());
+    const QLCPalette *mix = m_doc->palette(look->palettes.first());
+    QVERIFY(mix != nullptr);
+    QColor rgb, wauv;
+    QLCPalette::stringToColor(mix->value().toString(), rgb, wauv);
+    QCOMPARE(rgb.red(), 255);
+    QCOMPARE(rgb.green(), 0);
+    QVERIFY2(qAbs(rgb.blue() - 128) <= 2, qPrintable(mix->value().toString()));
+    // ▲ ▲: the lights, then the cue's layers.
+    QVERIFY(xtKey(xt, 96));
+    QCOMPARE(bt->level(u), Lv::Layer);
+    QVERIFY(xtKey(xt, 96));
+    QCOMPARE(bt->level(u), Lv::Cue);
+}
+
+void SurfaceSim_Test::onlyAColourBoardIsSentStripColours()
+{
+    QString error;
+    const SurfaceLayout xt = SurfaceLayout::fromFile(QStringLiteral(":/surfacelayouts/Behringer-X-Touch.layout.json"), &error);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    const SurfaceLayout p1m = SurfaceLayout::fromFile(QStringLiteral(":/surfacelayouts/iCON-P1-M.layout.json"), &error);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QVERIFY(xt.strips().mcuDisplay);
+    QCOMPARE(xt.strips().displayColour, QStringLiteral("xtouch"));
+    QVERIFY(p1m.strips().mcuDisplay);
+    QVERIFY(p1m.strips().displayColour.isEmpty());
+    // The colour codes, and Behringer's message.
+    using S = BoardTransport::StripState;
+    QCOMPARE(int(BoardTransport::xtouchColour(S::Own, false)), 7);
+    QCOMPARE(int(BoardTransport::xtouchColour(S::Tracked, false)), 4);
+    QCOMPARE(int(BoardTransport::xtouchColour(S::Changed, false)), 2);
+    QCOMPARE(int(BoardTransport::xtouchColour(S::Assigning, false)), 3);
+    // Bench 12-17: "nothing to ride" off (red read as an error); red is a muted group's, cyan a free strip's.
+    QCOMPARE(int(BoardTransport::xtouchColour(S::Nothing, false)), 0);
+    QCOMPARE(int(BoardTransport::xtouchColour(S::Nothing, true)), 0x20);
+    QCOMPARE(int(BoardTransport::xtouchColour(S::Free, false)), 6);
+    QCOMPARE(int(BoardTransport::xtouchColour(S::Muted, false)), 1);
+    QCOMPARE(int(BoardTransport::xtouchColour(S::Spare, true)), 0);
+    QCOMPARE(int(BoardTransport::xtouchColour(S::Tracked, true)), 0x24);
+    QCOMPARE(hex(BoardTransport::xtouchStripColours({ 7, 4, 2 })),
+             QStringLiteral("f0 00 00 66 14 72 07 04 02 00 00 00 00 00 f7"));
+}
+
 /* Bench NX2 (evoms, 0.7.0 6627): a ride on Spots went back to the cue's
    level with no word anywhere -- LayerRides::dropped had no listener. A
    ride let go of (another cue previewed) is said in the footer and in the
@@ -5048,6 +5550,237 @@ void SurfaceSim_Test::theXTouchsShowTreeModeEditsInDesignOnly()
     QCOMPARE(bt->mode(u), BoardTransport::ShowTree);
     m_doc->setMode(Doc::Design);
     Q_UNUSED(kXtSave)
+}
+
+void SurfaceSim_Test::theXTouchsBuildModeGoesIntoACuesLayer()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    BoardCueEdit *bce = m_doc->programmer()->boardCueEdit();
+    using Lv = BoardTransport::Level;
+    // A second light in All: cue 1's layer lights two.
+    FixtureGroup *all = m_doc->fixtureGroups().first();
+    const quint32 dim1 = all->fixtureList().first();
+    Fixture *f2 = new Fixture(m_doc);
+    f2->setName(QStringLiteral("Dim 2"));
+    f2->setAddress(1);
+    f2->setUniverse(0);
+    f2->setChannels(1);
+    m_doc->addFixture(f2);
+    all->assignFixture(f2->id());
+    const quint32 dim2 = f2->id();
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && !list->cues.isEmpty());
+    const quint32 c1 = list->cues.at(0).id;
+    const quint32 layer1 = list->cues.at(0).layers.first().id;
+    // The Workbench docked in the tree: cue 1's layer, then a scene.
+    int selected = -1;
+    BoardTransport::BuildHandler h;
+    h.layers = [c1, layer1]() {
+        BoardTransport::BuildLayer cueLayer;
+        cueLayer.name = QStringLiteral("All");
+        cueLayer.cueId = c1;
+        cueLayer.layerId = layer1;
+        BoardTransport::BuildLayer scene;
+        scene.name = QStringLiteral("Wash");
+        return QList<BoardTransport::BuildLayer>{ cueLayer, scene };
+    };
+    h.title = []() { return QStringLiteral("Cue 1"); };
+    h.openLayer = [&selected](int index) { selected = index; };
+    h.openLayerIndex = [&selected]() { return selected; };
+    bt->setBuildHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearBuildHandler(); });
+    QSignalSpy said(bt, &BoardTransport::said);
+    const quint32 up = 128 + 96, down = 128 + 97, left = 128 + 98, right = 128 + 99;
+
+    st->pickCue(c1);
+    QVERIFY(xtKey(xt, 65));
+    QCOMPARE(bt->mode(u), BoardTransport::Build);
+    settle();
+    bt->refreshAll();
+    settle();
+    QVERIFY(bt->owns(u, down));
+    QVERIFY(bt->owns(u, left));
+    // No row selected: ▼ dark, a press says what to do.
+    QCOMPARE(xt.lamp(down), 0);
+    QVERIFY(xtKey(xt, 97));
+    QCOMPARE(bt->level(u), Lv::Cue);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("select a row")), qPrintable(lastSaid(said)));
+    // ▶ ▶: the scene's row selected, as SEL does; ▼ there says why not.
+    QVERIFY(xtKey(xt, 99));
+    QCOMPARE(selected, 0);
+    QVERIFY(xtKey(xt, 99));
+    QCOMPARE(selected, 1);
+    settle();
+    bt->refreshAll();
+    settle();
+    QCOMPARE(xt.lamp(down), 0);
+    QCOMPARE(xt.lamp(right), 0);                     // no row past Wash
+    QVERIFY(xtKey(xt, 97));
+    QCOMPARE(bt->level(u), Lv::Cue);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("not a Show Tree cue's layer")), qPrintable(lastSaid(said)));
+    // ◀: back to cue 1's layer; ▼ lit.
+    QVERIFY(xtKey(xt, 98));
+    QCOMPARE(selected, 0);
+    settle();
+    bt->refreshAll();
+    settle();
+    QCOMPARE(xt.lamp(down), 127);
+
+    // ▼: inside All, a fader a light; LY on the display, the chip says Build.
+    QVERIFY(xtKey(xt, 97));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Layer);
+    QCOMPARE(bt->stripFixture(u, 0), dim1);
+    QCOMPARE(bt->stripFixture(u, 1), dim2);
+    QCOMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('L'))));
+    QCOMPARE(xt.lamp(74u), int(BoardTransport::mcuSegment(QLatin1Char('Y'))));
+    QVERIFY2(bt->chipText(u).contains(QStringLiteral("Build · ")) && bt->chipText(u).contains(QStringLiteral("lights 1-2")),
+             qPrintable(bt->chipText(u)));
+    QStringList upper = xtStripLine(m_stub, 0);
+    QVERIFY2(upper.value(0) == QLatin1String("Dim") && upper.value(1) == QLatin1String("Dim 2"),
+             qPrintable(upper.join(QLatin1Char('|'))));
+    QCOMPARE(xt.lamp(up), 127);
+
+    // Fader 2 to a quarter: Dim 2 alone, pending; ENTER keeps it in cue 1.
+    QVERIFY(xt.set(QStringLiteral("#4609"), 127));
+    QVERIFY(xt.set(QStringLiteral("#4609"), 32));
+    settle();
+    int level = -1;
+    QVERIFY2(bce->pendingFixtureLevel(dim2, &level), qPrintable(lastSaid(said)));
+    QVERIFY2(qAbs(level - 64) <= 2, qPrintable(QString::number(level)));
+    const int steps = st->undoSteps().size();
+    QVERIFY(xtKey(xt, kXtEnter));
+    settle();
+    QCOMPARE(st->undoSteps().size(), steps + 1);
+    bool child = false;
+    for (const ShowTree::Layer &l : st->cue(c1)->layers)
+        child = child || (l.parent == layer1 && l.target.fixtures == QList<quint32>({ dim2 }));
+    QVERIFY(child);
+
+    // ▲: back to the Workbench's rows, BU.
+    QVERIFY(xtKey(xt, 96));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Cue);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("Workbench's layers")), qPrintable(lastSaid(said)));
+    QCOMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('B'))));
+    QCOMPARE(bt->stripLayer(u, 0), layer1);
+    // ▼ again, then Show Tree mode: back to the cue level.
+    QVERIFY(xtKey(xt, 97));
+    QCOMPARE(bt->level(u), Lv::Layer);
+    QVERIFY(xtKey(xt, kXtAudio));
+    QCOMPARE(bt->level(u), Lv::Cue);
+}
+
+void SurfaceSim_Test::theXTouchPutsALayersEffectSettingsOnTheFaders()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    using S = BoardTransport::StripState;
+    using Lv = BoardTransport::Level;
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && !list->cues.isEmpty());
+    const quint32 c1 = list->cues.at(0).id;
+    const quint32 layer1 = list->cues.at(0).layers.first().id;
+    // The layer page's effect rows, as the UI gives them: a number, then a list carried in.
+    BoardTransport::EffectSetting speed;
+    speed.key = QStringLiteral("Effect.Dimmer");
+    speed.param = QStringLiteral("speed");
+    speed.label = QStringLiteral("Speed");
+    speed.text = QStringLiteral("5.0");
+    speed.min = 0.0;
+    speed.max = 10.0;
+    speed.value = 5.0;
+    BoardTransport::EffectSetting shape = speed;
+    shape.param = QStringLiteral("shape");
+    shape.label = QStringLiteral("Shape");
+    shape.text = QStringLiteral("Sine");
+    shape.choices = 3;
+    shape.value = 1.0;
+    shape.tracked = true;
+    shape.fromCue = c1;
+    QList<std::tuple<QString, QString, double>> sets;
+    quint32 open = ShowTree::invalidId();
+    BoardTransport::EditHandler h;
+    h.openLayer = [&open](quint32, quint32 layerId) { open = layerId; };
+    h.openLayerId = [&open]() { return open; };
+    h.effectSettings = [&](quint32 cueId, quint32 layerId) {
+        return cueId == c1 && layerId == layer1 ? QList<BoardTransport::EffectSetting>{ speed, shape }
+                                                : QList<BoardTransport::EffectSetting>();
+    };
+    h.setEffectSetting = [&](quint32 cueId, quint32 layerId, const QString &key, const QString &param, double value) {
+        if (cueId != c1 || layerId != layer1)
+            return false;
+        sets << std::make_tuple(key, param, value);
+        return true;
+    };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    QSignalSpy said(bt, &BoardTransport::said);
+    const quint32 down = 128 + 97;
+
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    settle();
+    QVERIFY(xtKey(xt, 99));             // ▶: All open
+    QVERIFY(xtKey(xt, 97));             // ▼: its light
+    QCOMPARE(bt->level(u), Lv::Layer);
+    settle();
+    bt->refreshAll();
+    settle();
+    // A dimmer has no colour, but the layer has an effect: ▼ is lit and goes to it.
+    QCOMPARE(xt.lamp(down), 127);
+    QVERIFY(xtKey(xt, 97));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Effect);
+    QCOMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('F'))));
+    QCOMPARE(xt.lamp(74u), int(BoardTransport::mcuSegment(QLatin1Char('X'))));
+    QVERIFY2(bt->chipText(u).contains(QStringLiteral("effect")), qPrintable(bt->chipText(u)));
+    QCOMPARE(xt.lamp(down), 0);
+    QStringList upper = xtStripLine(m_stub, 0);
+    QVERIFY2(upper.value(0) == QLatin1String("Speed") && upper.value(1) == QLatin1String("Shape") && upper.value(2).isEmpty(),
+             qPrintable(upper.join(QLatin1Char('|'))));
+    QStringList lower = xtStripLine(m_stub, 1);
+    QVERIFY2(lower.value(0) == QLatin1String("5.0") && lower.value(1).startsWith(QLatin1String("T ")),
+             qPrintable(lower.join(QLatin1Char('|'))));
+    QCOMPARE(bt->stripState(u, 0), S::Own);
+    QCOMPARE(bt->stripState(u, 1), S::Tracked);
+    QCOMPARE(bt->stripState(u, 2), S::Spare);
+    QCOMPARE(BoardTransport::effectPosition(speed), 128);
+
+    // Fader 1 where Speed is, then to the top: 10.
+    QVERIFY(xt.set(QStringLiteral("#513"), 64));
+    QVERIFY(xt.set(QStringLiteral("#513"), 127));
+    settle();
+    QVERIFY2(!sets.isEmpty(), qPrintable(lastSaid(said)));
+    QCOMPARE(std::get<0>(sets.last()), QStringLiteral("Effect.Dimmer"));
+    QCOMPARE(std::get<1>(sets.last()), QStringLiteral("speed"));
+    QVERIFY2(qAbs(std::get<2>(sets.last()) - 10.0) < 0.1, qPrintable(QString::number(std::get<2>(sets.last()))));
+    // Fader 2 at the bottom, away from Shape: waits, said; swept past it, it picks up: the last choice.
+    sets.clear();
+    QVERIFY(xt.set(QStringLiteral("#4609"), 0));
+    settle();
+    QVERIFY(sets.isEmpty());
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("pick it up")), qPrintable(lastSaid(said)));
+    QVERIFY(xt.set(QStringLiteral("#4609"), 127));
+    settle();
+    QVERIFY(!sets.isEmpty());
+    QCOMPARE(std::get<1>(sets.last()), QStringLiteral("shape"));
+    QCOMPARE(std::get<2>(sets.last()), 2.0);
+
+    // ▲: back to the lights (LY), ▲ again the cue's layers.
+    QVERIFY(xtKey(xt, 96));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Layer);
+    QCOMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('L'))));
+    QVERIFY(xtKey(xt, 96));
+    QCOMPARE(bt->level(u), Lv::Cue);
 }
 
 void SurfaceSim_Test::theXTouchsBuildModeIsTheWorkbenchsLayers()
@@ -5529,10 +6262,11 @@ void SurfaceSim_Test::aJogSpinKeepsItsClicksWhileTheShowRestarts()
              qPrintable(QStringLiteral("%1 after %2 ms").arg(position).arg(spun.elapsed())));
 }
 
-/* Bench X7 (build 6334): holding MUTE on strip 2 gave the person nothing
-   to see. The footer now says what the key flashes while it is held (or why
-   there is nothing to light) and the group is flashed, strip 2 as strip 1. */
-void SurfaceSim_Test::theXTouchsMuteSaysWhatItFlashes()
+/* Bench X7 (build 6334): holding the flash key on strip 2 gave the person
+   nothing to see. The footer now says what the key flashes while it is held
+   (or why there is nothing to light) and the group is flashed, strip 2 as
+   strip 1. Bench XT6 (0.7): the flash is SOLO's, no longer MUTE's. */
+void SurfaceSim_Test::theXTouchsSoloSaysWhatItFlashes()
 {
     const quint32 u = plugXTouch(m_doc, m_stub);
     QVERIFY(u != UINT_MAX);
@@ -5549,21 +6283,104 @@ void SurfaceSim_Test::theXTouchsMuteSaysWhatItFlashes()
     QVERIFY(bt->assignStripGroup(u, 0, first->id()));
     QVERIFY(bt->assignStripGroup(u, 1, second->id()));
     QSignalSpy said(bt, &BoardTransport::said);
-    const int mute2 = 17;       // MUTE of strip 2 (note 16 + 1)
-    QVERIFY(xt.noteOn(1, mute2, 127));
+    const int solo2 = 9;        // SOLO of strip 2 (note 8 + 1)
+    QVERIFY(xt.noteOn(1, solo2, 127));
     QVERIFY(cm->isFlashing(second->id()));
-    QVERIFY2(!cm->isFlashing(first->id()), "MUTE 2 flashed strip 1's group");
+    QVERIFY2(!cm->isFlashing(first->id()), "SOLO 2 flashed strip 1's group");
     QCOMPARE(said.count(), 1);
     const QString line = said.last().at(0).toString();
-    QVERIFY2(line.contains(QStringLiteral("MUTE 2")) && line.contains(QStringLiteral("USt-W-ALL")), qPrintable(line));
+    QVERIFY2(line.contains(QStringLiteral("SOLO 2")) && line.contains(QStringLiteral("USt-W-ALL")), qPrintable(line));
     // This group holds no fixture: the line says there is nothing to light, not a silent key.
     QVERIFY2(line.contains(QStringLiteral("no dimmer or colour channel")), qPrintable(line));
-    QVERIFY(xt.noteOn(1, mute2, 0));
+    QVERIFY(xt.noteOn(1, solo2, 0));
     QVERIFY(!cm->isFlashing(second->id()));
+    QVERIFY(!m_doc->groupMasters()->isMuted(second->id()));     // a flash mutes nothing
+}
+
+/* Bench XT5 (0.7): "shouldn't MUTE black out, not full?" In Cues the
+   X-Touch's MUTE takes its strip's group to black, as a mixer's mute: a
+   press mutes, the next brings it back, in Design and Operate alike, said
+   on the footer, its lamp blinking while it is muted (the Mackie blink is
+   velocity 1). MUTE 2 is strip 2's alone; a strip with no group has none.
+   Bench 12-17 ("just blinked the button, no change"): the muted strip turns
+   red with MUTE under its name; a strip with no group is lit cyan, free to
+   give one (it was dark). Those two fail on d14edc34. */
+void SurfaceSim_Test::theXTouchsMuteTakesItsGroupToBlack()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ControlMap *cm = m_doc->controlMap();
+    GroupMasters *gm = m_doc->groupMasters();
+    m_doc->setMode(Doc::Design);
+    FixtureGroup *first = new FixtureGroup(m_doc);
+    first->setName(QStringLiteral("Front"));
+    QVERIFY(m_doc->addFixtureGroup(first));
+    FixtureGroup *second = new FixtureGroup(m_doc);
+    second->setName(QStringLiteral("StepTops"));
+    QVERIFY(m_doc->addFixtureGroup(second));
+    QVERIFY(bt->assignStripGroup(u, 0, first->id()));
+    QVERIFY(bt->assignStripGroup(u, 1, second->id()));
+    settle();
+    QSignalSpy said(bt, &BoardTransport::said);
+    const int mute2 = 17, mute3 = 18;   // MUTE of strips 2 and 3 (note 16 + n)
+    QCOMPARE(xt.lamp(quint32(128 + mute2)), 127);              // a press would mute it: live
+    QVERIFY(xt.lamp(quint32(128 + mute3)) <= 0);               // no group: dark (never lit)
+
+    QVERIFY(xt.noteOn(1, mute2, 127));
+    QVERIFY(xt.noteOn(1, mute2, 0));                            // the release does nothing more
+    settle();
+    QVERIFY(gm->isMuted(second->id()));
+    QVERIFY(!gm->isMuted(first->id()));
+    QVERIFY(!cm->isFlashing(second->id()));
+    QVERIFY2(said.last().at(0).toString().contains(QStringLiteral("StepTops is dark")),
+             qPrintable(said.last().at(0).toString()));
+    QCOMPARE(xt.lamp(quint32(128 + mute2)), 1);                // muted: the Mackie blink
+    QCOMPARE(bt->jobWords(u, 128 + mute2, BoardTransport::Cues, true), QStringLiteral("Unmute"));
+    // The strip says it: red, MUTE under StepTops; Front white; strip 3 (no group) cyan, free.
+    using S = BoardTransport::StripState;
+    QCOMPARE(bt->stripState(u, 1), S::Muted);
+    QCOMPARE(bt->stripState(u, 0), S::Own);
+    QCOMPARE(bt->stripState(u, 2), S::Free);
+    QCOMPARE(xtStripLine(m_stub, 1).value(1), QStringLiteral("MUTE"));
+    QCOMPARE(xtStripColours(m_stub).mid(0, 3), QList<int>({ 7, 1, 6 }));
+
+    // In Operate too: a mute darkens, it never starts anything.
+    m_doc->setMode(Doc::Operate);
+    settle();
+    QVERIFY(xt.noteOn(1, mute2, 127));
+    QVERIFY(xt.noteOn(1, mute2, 0));
+    settle();
+    QVERIFY(!gm->isMuted(second->id()));
+    QVERIFY2(said.last().at(0).toString().contains(QStringLiteral("StepTops is back")),
+             qPrintable(said.last().at(0).toString()));
+    QCOMPARE(xt.lamp(quint32(128 + mute2)), 127);
+    QCOMPARE(bt->stripState(u, 1), S::Own);
+    QVERIFY(xtStripLine(m_stub, 1).value(1) != QLatin1String("MUTE"));
+    QCOMPARE(xtStripColours(m_stub).value(1), 7);
+    QVERIFY(xt.noteOn(1, mute3, 127));                          // no group: nothing
+    QVERIFY(xt.noteOn(1, mute3, 0));
+    settle();
+    QVERIFY(gm->mutedGroups().isEmpty());
+
+    // Muted from elsewhere (the Run tab, a script): the lamp follows.
+    gm->setMuted(second->id(), true);
+    settle();
+    QCOMPARE(xt.lamp(quint32(128 + mute2)), 1);
+    gm->setMuted(second->id(), false);
+    settle();
+    QCOMPARE(xt.lamp(quint32(128 + mute2)), 127);
+    m_doc->setMode(Doc::Design);
 }
 
 /* The X-Touch's F1 (Sub GO) on a cue with no sub-cues fires the hit armed
-   for that cue, and the footer names it; a second press turns it off. */
+   for that cue, and the footer names it; a second press turns it off.
+   Bench XT15 (0.7): F1 was dark the whole time ("perhaps it should be
+   blinking?"). It blinks while a press would fire the hit (Operate, the cue
+   live), is on while the hit is on, and is dark when a press would do
+   nothing (the list stopped, or Design). Bench 12-17: the hit plays while
+   F1 is held and stops on its release (it latched until a second press). */
 void SurfaceSim_Test::theXTouchsF1FiresTheCuesHit()
 {
     const quint32 u = plugXTouch(m_doc, m_stub);
@@ -5596,6 +6413,9 @@ void SurfaceSim_Test::theXTouchsF1FiresTheCuesHit()
     Function *f = m_doc->function(st->lookFunction(hit));
     QVERIFY(f != nullptr);
     QSignalSpy fired(cm, &ControlMap::fired);
+    const quint32 f1Lamp = 128 + 54;
+    settle();
+    QCOMPARE(xt.lamp(f1Lamp), 0);                           // nothing playing: dark
     m_doc->setMode(Doc::Operate);
     ShowControl::Request go;
     go.command = ShowControl::Go;
@@ -5604,22 +6424,29 @@ void SurfaceSim_Test::theXTouchsF1FiresTheCuesHit()
     m_doc->masterTimer()->timerTick();
     settle();
     QTRY_COMPARE(st->runningCue(list), cue);
+    QTRY_COMPARE(xt.lamp(f1Lamp), 1);                       // a press would fire the hit: the Mackie blink
+    QCOMPARE(cm->lamp(*cm->bindingOn(u, 182)), ControlMap::LampWaiting);
+    // Bench 12-17: momentary from the board, whatever the hit's own Toggle ("a latched thing would be a sub-cue").
     QVERIFY(xt.noteOn(1, 54, 127));
-    QVERIFY(xt.noteOn(1, 54, 0));
     m_doc->masterTimer()->timerTick();
     settle();
     QTRY_VERIFY2(f->isRunning(), "F1 did not fire the cue's hit");
     QVERIFY(!fired.isEmpty());
     QCOMPARE(fired.last().at(0).toString(), QStringLiteral("Sub GO: hit Vocal"));
-    QVERIFY(xt.noteOn(1, 54, 127));
-    QVERIFY(xt.noteOn(1, 54, 0));
+    QTRY_COMPARE(xt.lamp(f1Lamp), 127);                     // held: the hit is on
+    QVERIFY(xt.noteOn(1, 54, 0));                           // let go: off (fails on d14edc34: it latched)
     m_doc->masterTimer()->timerTick();
     m_doc->masterTimer()->timerTick();
     settle();
     QTRY_VERIFY(!f->isRunning());
+    QCOMPARE(fired.last().at(0).toString(), QStringLiteral("Sub GO: let go"));
+    QTRY_COMPARE(xt.lamp(f1Lamp), 1);                       // ready to fire it again
+    // In Design a hit never fires: dark, though the cue is live.
+    m_doc->setMode(Doc::Design);
+    settle();
+    QTRY_COMPARE(xt.lamp(f1Lamp), 0);
     m_doc->function(go.chaser)->stop(FunctionParent::master());
     settle();
-    m_doc->setMode(Doc::Design);
 }
 
 /* Bench X28 (build 6334): the X-Touch's USB cable pulled and put back did
@@ -5669,9 +6496,9 @@ void SurfaceSim_Test::theXTouchComesBackByItselfAfterAReplug()
     QVERIFY(xt.noteOn(1, 24, 127));      // SEL 1 held: the strip's group selected
     QVERIFY(xt.noteOn(1, 24, 0));
     QVERIFY(m_doc->programmer()->programmerSelection().size() >= 0);
-    QVERIFY(xt.noteOn(1, 16, 127));     // MUTE 1
+    QVERIFY(xt.noteOn(1, 8, 127));      // SOLO 1 (the flash since bench XT6)
     QVERIFY2(m_doc->controlMap()->isFlashing(g->id()), "the board is not heard after the replug");
-    QVERIFY(xt.noteOn(1, 16, 0));
+    QVERIFY(xt.noteOn(1, 8, 0));
 }
 
 /* Bench X24 / X26 (build 6334), his decision: in Operate, with the Timeline
@@ -5925,10 +6752,10 @@ void SurfaceSim_Test::theXTouchsTwoPortsComeBackInAnyOrder()
     QCOMPARE(int(iom->inputPatch(uExt)->inputName() == extPort), 1);
     QCOMPARE(iom->universesCount(), quint32(7));            // no extra universe made by the replug
     QTRY_COMPARE(xt.lamp(midiKey), 1);
-    // Heard: MUTE 1 flashes the strip's group.
-    QVERIFY(xt.noteOn(1, 16, 127));
+    // Heard: SOLO 1 flashes the strip's group.
+    QVERIFY(xt.noteOn(1, 8, 127));
     QVERIFY2(m_doc->controlMap()->isFlashing(g->id()), "the board is not heard after the replug");
-    QVERIFY(xt.noteOn(1, 16, 0));
+    QVERIFY(xt.noteOn(1, 8, 0));
 }
 
 /* An older show (his, built before the X-Touch's EXT port was known as its
@@ -6207,7 +7034,7 @@ void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode()
             QVERIFY2(!m_doc->outputRuleKeeper()->emergencyStopped(), "a lone STOP was the emergency stop");
         }
     settle(50);
-    /* In Design, the Timeline running, keys held: in Cues a MUTE flashing
+    /* In Design, the Timeline running, keys held: in Cues a SOLO flashing
        its strip's group and another strip's group half picked (SEL held,
        V-Pot turned). SHIFT + STOP stops; the flash goes and its lamp too. */
     m_doc->setMode(Doc::Design);
@@ -6217,13 +7044,13 @@ void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode()
     g->setName(QStringLiteral("Front"));
     QVERIFY(m_doc->addFixtureGroup(g));
     const quint32 gid = g->id();
-    const int mute1 = 16, sel2 = 25, vpot2 = 17;
+    const int solo1 = 8, sel2 = 25, vpot2 = 17;
     if (!timeline)
     {
         QVERIFY(bt->assignStripGroup(u, 0, gid));
-        QVERIFY(xt.noteOn(1, mute1, 127));
+        QVERIFY(xt.noteOn(1, solo1, 127));
         QVERIFY(cm->isFlashing(gid));
-        QCOMPARE(xt.lamp(quint32(128 + mute1)), 1)   /* held: engaged */;
+        QCOMPARE(xt.lamp(quint32(128 + solo1)), 1)   /* held: engaged */;
         QVERIFY(xt.noteOn(1, sel2, 127));
         QVERIFY(xt.cc(1, vpot2, 1));
         QCOMPARE(bt->assigningStrip(u), 1);
@@ -6234,8 +7061,8 @@ void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode()
     if (!timeline)
     {
         QVERIFY2(!cm->isFlashing(gid), "the flash outlived the emergency stop");
-        QTRY_COMPARE(xt.lamp(quint32(128 + mute1)), 127);   // the lamp follows the map, not the key: live again
-        QVERIFY(xt.noteOn(1, mute1, 0));
+        QTRY_COMPARE(xt.lamp(quint32(128 + solo1)), 127);   // the lamp follows the map, not the key: live again
+        QVERIFY(xt.noteOn(1, solo1, 0));
         QVERIFY(xt.noteOn(1, sel2, 0));
         QVERIFY(!cm->isFlashing(gid));
         QCOMPARE(bt->stripGroup(u, 1), FixtureGroup::invalidId());   // the pick was never pushed
@@ -6254,7 +7081,8 @@ void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode()
 }
 
 /* Review of feat/060-xtouch-modes, finding 2 and 8: the board unplugged
-   with MUTE held left the group flashed at full (the release never comes);
+   with the flash key held (SOLO since bench XT6) left the group flashed at
+   full (the release never comes);
    a half-made pick stayed on the scribble strip across a mode change. */
 void SurfaceSim_Test::unpluggingTheXTouchLetsGoOfWhatItHeld()
 {
@@ -6267,7 +7095,7 @@ void SurfaceSim_Test::unpluggingTheXTouchLetsGoOfWhatItHeld()
     g->setName(QStringLiteral("Front"));
     QVERIFY(m_doc->addFixtureGroup(g));
     const quint32 gid = g->id();
-    const int mute1 = 16, sel2 = 25, vpot2 = 17;
+    const int solo1 = 8, sel2 = 25, vpot2 = 17;
     QVERIFY(bt->assignStripGroup(u, 0, gid));
 
     // A pick half made, then the app to Operate: dropped.
@@ -6279,8 +7107,8 @@ void SurfaceSim_Test::unpluggingTheXTouchLetsGoOfWhatItHeld()
     QVERIFY(xt.noteOn(1, sel2, 0));
     m_doc->setMode(Doc::Design);
 
-    // MUTE and SEL held, a pick under way, and the cable goes.
-    QVERIFY(xt.noteOn(1, mute1, 127));
+    // SOLO and SEL held, a pick under way, and the cable goes.
+    QVERIFY(xt.noteOn(1, solo1, 127));
     QVERIFY(cm->isFlashing(gid));
     QVERIFY(xt.noteOn(1, sel2, 127));
     QVERIFY(xt.cc(1, vpot2, 1));

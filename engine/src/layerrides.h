@@ -71,7 +71,9 @@ class Doc;
  * look on it, never a Colour one.
  *
  * Store writes the rides into the looks that set them, as one undo step,
- * through Edit Live's store path (EditLive::storeRide()). GUI thread.
+ * through Edit Live's store path (EditLive::storeRide()); a layer that
+ * tracks in is set in the cue on stage (its own layer), unless asked to
+ * write the cue it tracks from. GUI thread.
  */
 class QLC_ENGINE_EXPORT LayerRides final : public QObject
 {
@@ -104,9 +106,15 @@ public:
     bool hasRides() const;
     /** A ride moved since it was picked up or stored: what Store keeps. */
     bool hasPending() const;
+    /** Layer @p layerId's ride moved since it was picked up or stored. */
+    bool isPending(quint32 layerId) const;
 
-    /** Store the pending rides (one undo step). False (@p why): nothing. */
-    bool store(QString *why = nullptr);
+    /** Store the pending rides (one undo step). False (@p why): nothing.
+     *  A ridden layer that tracks in from an earlier cue is set in the cue
+     *  on stage, an own layer with just its level (its other values keep
+     *  tracking; docs/design/SURFACE_STATE_COLOURS.md §1); @p atSource
+     *  (the board's SHIFT + ENTER) writes it into the cue it tracks from. */
+    bool store(QString *why = nullptr, bool atSource = false);
     /** Drop every ride at once (no fade); @p reason for dropped(). */
     void drop(const QString &reason = QString());
 

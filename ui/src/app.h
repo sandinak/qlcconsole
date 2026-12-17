@@ -707,6 +707,12 @@ public:
 public slots:
     void slotModeOperate();
     void slotModeDesign();
+    /** A person's way back to Design (the mode button, the menu, Ctrl+F12,
+     *  the patch lock's button, a board's Design / Operate key): it always
+     *  asks first (bench XT25, 0.7), then slotModeDesign(). A running show
+     *  asks there (Keep Running / Stop the Show and Edit), a show locked
+     *  with a PIN asks for its PIN: one question, never two. */
+    void slotModeDesignAsked();
     void slotModeToggle();
     /** The web page's Design / Operate toggle: as slotModeToggle(), without
         Teaching's question on the console (the PIN still applies). */

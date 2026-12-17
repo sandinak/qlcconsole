@@ -366,6 +366,59 @@ void DeskJobs_Test::aBoardSeededBeforeGetsRecordAndUpdateOnce()
     QVERIFY(!desk->isDeskJobControl(0, kLoopKey));
 }
 
+/* Bench XT25 (0.7): "should there be a board switch for this?" A key may be
+   given the app's Design / Operate switch (this computer's console job, or
+   the show's). In Design one press asks for Operate; in Operate it takes
+   two controls (the board's Shift held), as the board's own mode keys do,
+   and asks the app to go back (the screen then asks the person). Ready in
+   Design, lit in Operate. */
+void DeskJobs_Test::aDesignOperateKeyTakesShiftToLeaveOperate()
+{
+    patchBoards();
+    D *desk = m_doc->deskRecord();
+    ControlMap *cm = m_doc->controlMap();
+    const CM::Target t = CM::job(CM::DesignOperateTarget);
+    QVERIFY(CM::isConsoleJob(CM::DesignOperateTarget));
+    QVERIFY(!CM::isGuardedJob(CM::DesignOperateTarget));       // one press from Design
+    QCOMPARE(CM::consoleJobKey(t), QStringLiteral("designOperate"));
+    CM::Target back;
+    QVERIFY(CM::consoleJobFromKey(QStringLiteral("designOperate"), &back));
+    QCOMPARE(back, t);
+    CM::TargetType type = CM::FunctionTarget;
+    QVERIFY(CM::stringToType(CM::typeToString(CM::DesignOperateTarget), &type));
+    QCOMPARE(type, CM::DesignOperateTarget);
+    QString why;
+    QVERIFY2(desk->setJob(0, kFreeKey, QStringLiteral("designOperate"), &why), qPrintable(why));
+    QCoreApplication::processEvents();
+    const CM::Binding *key = cm->deskJobOn(0, kFreeKey);
+    QVERIFY(key != nullptr);
+    QCOMPARE(key->target, t);
+    QSignalSpy asked(cm, &ControlMap::modeSwitchAsked);
+    QSignalSpy blocked(cm, &ControlMap::blocked);
+
+    m_doc->setMode(Doc::Design);
+    QCOMPARE(cm->lamp(*key), CM::LampStandby);
+    press(0, kFreeKey);
+    QCOMPARE(asked.count(), 1);
+    QCOMPARE(asked.last().at(0).toBool(), true);
+
+    // Operate (the app's answer): lit; alone the key does nothing, said.
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(cm->lamp(*key), CM::LampRunning);
+    press(0, kFreeKey);
+    QCOMPARE(asked.count(), 1);
+    QVERIFY(!blocked.isEmpty());
+    QVERIFY2(blocked.last().at(0).toString().contains(QStringLiteral("two controls")),
+             qPrintable(blocked.last().at(0).toString()));
+    // Shift (the P1-M's LATCH) + the key: back to Design is asked for.
+    send(0, kLatch, 127);
+    press(0, kFreeKey);
+    send(0, kLatch, 0);
+    QCOMPARE(asked.count(), 2);
+    QCOMPARE(asked.last().at(0).toBool(), false);
+    m_doc->setMode(Doc::Design);
+}
+
 void DeskJobs_Test::theRecordKeyKeepsTheBoardsTurnsInDesignOnly()
 {
     patchBoards();

@@ -1226,6 +1226,7 @@ bool ControlMap::targetExists(const Target &target) const
         case CycleTimelineTarget:
         case RecordCueTarget:
         case UpdateCueTarget:
+        case DesignOperateTarget:
             return true;
         case SpotterStatusTarget:
             return spotterIndex(target.id) >= 0;
@@ -1320,6 +1321,8 @@ QString ControlMap::targetName(const Target &target) const
             return tr("Record into Cue");
         case UpdateCueTarget:
             return tr("Update Cue");
+        case DesignOperateTarget:
+            return tr("Design / Operate");
         case SpotterStatusTarget:
         {
             const int i = spotterIndex(target.id);
@@ -1392,6 +1395,7 @@ QList<ControlMap::Mode> ControlMap::modesFor(TargetType type)
         case SpotterStatusTarget:
         case RecordCueTarget:
         case UpdateCueTarget:
+        case DesignOperateTarget:
             return { StartOnly };
     }
     return { Toggle, Momentary, StartOnly, StopOnly };
@@ -1424,6 +1428,7 @@ QString ControlMap::typeToString(TargetType type)
         case SpotterStatusTarget: return QStringLiteral("SpotterStatus");
         case RecordCueTarget: return QStringLiteral("RecordCue");
         case UpdateCueTarget: return QStringLiteral("UpdateCue");
+        case DesignOperateTarget: return QStringLiteral("DesignOperate");
     }
     return QString();
 }
@@ -1437,7 +1442,7 @@ bool ControlMap::stringToType(const QString &str, TargetType *type)
                                       EditLiveStoreTarget, ClearSelectionTarget, TapTarget,
                                       GroupLevelTarget, EffectSpeedTarget, EffectSizeTarget,
                                       CycleTimelineTarget, SpotterStatusTarget, RecordCueTarget,
-                                      UpdateCueTarget };
+                                      UpdateCueTarget, DesignOperateTarget };
     for (TargetType t : all)
     {
         if (typeToString(t) == str)
@@ -2170,6 +2175,7 @@ bool ControlMap::press(const Binding &b, bool placeLive)
         case SpotterStatusTarget:
         case RecordCueTarget:
         case UpdateCueTarget:
+        case DesignOperateTarget:
             return placeLive && pressJob(b);
     }
     return false;
@@ -2220,6 +2226,7 @@ void ControlMap::release(const Binding &b)
         case SpotterStatusTarget:
         case RecordCueTarget:
         case UpdateCueTarget:
+        case DesignOperateTarget:
             releaseJob(b);
             break;
     }
@@ -4149,6 +4156,7 @@ bool ControlMap::isArmed(const Target &target) const
         case SpotterStatusTarget:
         case RecordCueTarget:
         case UpdateCueTarget:
+        case DesignOperateTarget:
             // The console's own job: armed in either mode, as the desk is.
             return true;
     }
@@ -4181,6 +4189,7 @@ bool ControlMap::surfaceMayFire(const Target &target) const
         case SpotterStatusTarget:
         case RecordCueTarget:
         case UpdateCueTarget:
+        case DesignOperateTarget:
             /* The console's own job, as the toolbar's buttons: in either
                mode (a guarded one still takes Shift: pressJob()). */
             return true;
@@ -4237,6 +4246,7 @@ quint32 ControlMap::feedbackFunction(const Binding &b) const
         case SpotterStatusTarget:
         case RecordCueTarget:
         case UpdateCueTarget:
+        case DesignOperateTarget:
             return 0xFFFFFFFF;
     }
     return 0xFFFFFFFF;
@@ -4306,6 +4316,7 @@ QString ControlMap::lampName(Lamp lamp)
         case LampRunning:   return tr("Running");
         case LampHeld:      return tr("GO held");
         case LampStopped:   return tr("Stopped");
+        case LampWaiting:   return tr("Waiting");
     }
     return QString();
 }
@@ -4325,6 +4336,7 @@ uchar ControlMap::lampValue(Lamp lamp, bool dim)
         case LampRunning:
         case LampHeld:
         case LampStopped:
+        case LampWaiting:
             return UCHAR_MAX;
     }
     return 0;
@@ -4573,6 +4585,7 @@ SurfaceLamps::State ControlMap::lampState(const Binding &owner, Lamp lamp) const
         case LampRunning:
         case LampHeld:
         case LampStopped:
+        case LampWaiting:       // the board's blink where it has one
             break;
     }
     return SurfaceLamps::Engaged;

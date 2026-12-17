@@ -109,7 +109,7 @@ before.
 | F1-F8 | this computer's console keys (Sub GO, Prev / Next Song, ...) |
 | RECORD / Shift + REPLACE | Record into Cue / Update Cue |
 | faders 1-8 | **the group masters you assign**; an empty strip does nothing, "--" on its scribble strip, motor parked at 0 |
-| MUTE / SEL | flash / select the strip's group |
+| MUTE / SOLO / SEL | mute (black; again: back) / flash / select the strip's group (bench XT5 / XT6, 0.7: MUTE was the flash) |
 | SEL held + V-Pot turned, pushed (Design) | give the strip a group (scribble strip shows the pick) |
 | BANK / CHANNEL | nothing (said: the strips are yours, no banks) |
 | master | Grand Master |
@@ -251,14 +251,22 @@ key (PageSet's checker already refuses a page job on GM, STOP, GO, Back).
 The P1-M's notes 62-69 are its user keys (*Green 1-8*) with jobs, so it
 gets no `"modeKeys"`; it keeps FLIP.
 
-**MUTE's flash is at full whatever the group's master says** (bench X7,
+**The flash is SOLO's, MUTE mutes** (bench XT5 / XT6, 2026-12-15, for 0.7:
+"shouldn't mute black out, not full? ... I'd think solo would flash"). In
+Cues **MUTE** takes its strip's group to black as a mixer's mute
+(`GroupMasters::setMuted()`: the group's intensity channels scaled to 0,
+master or none, until MUTE again; not saved, a new show lets go) and blinks
+while it is; the fader keeps its place and the Run tab says *MUTED*. A held
+**SOLO** is the flash below (a flash over a muted group is seen while held).
+
+**The flash is at full whatever the group's master says** (bench X7,
 build 6334). A group master scales every layer, so a Flash under a master at
 118 of 255 (or at the bottom) came out dim or dark; `GroupMasters::setFlashed()`
 now lifts the master off the channels of a group while it is flashed (the
-Grand Master still applies), and the footer says what a held MUTE flashes, or
+Grand Master still applies), and the footer says what a held SOLO flashes, or
 that its group has no dimmer or colour channel to flash.
 
-**MUTE's flash (follow-up).** A held MUTE flashes its strip's group
+**SOLO's flash (follow-up).** A held SOLO (MUTE before 0.7) flashes its strip's group
 through `ControlMap::setGroupFlash` directly, not through `ControlMap::press`
 with a FlashGroup binding, so it skips the place check a map job gets
 (`placeLive`, Q424). In Cues a strip's group master has no place (it is the

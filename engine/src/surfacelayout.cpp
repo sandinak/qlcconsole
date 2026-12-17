@@ -485,7 +485,15 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
     l.m_strips.rec = chans("rec");
     l.m_strips.vpots = chans("vpots");
     l.m_strips.vpush = chans("vpush");
-    l.m_strips.mcuDisplay = strips.value(QStringLiteral("display")).toString() == QLatin1String("mcu");
+    // "display": "mcu", or {"kind": "mcu", "colour": "xtouch"} (a board that says what it can show).
+    const QJsonValue stripDisplay = strips.value(QStringLiteral("display"));
+    if (stripDisplay.isObject())
+    {
+        l.m_strips.mcuDisplay = stripDisplay.toObject().value(QStringLiteral("kind")).toString() == QLatin1String("mcu");
+        l.m_strips.displayColour = stripDisplay.toObject().value(QStringLiteral("colour")).toString();
+    }
+    else
+        l.m_strips.mcuDisplay = stripDisplay.toString() == QLatin1String("mcu");
     const QJsonObject transport = root.value(QStringLiteral("transport")).toObject();
     for (auto it = transport.begin(); it != transport.end(); ++it)
         l.m_transport.insert(it.key(), quint32(it.value().toInt(-1)));

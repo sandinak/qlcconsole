@@ -85,6 +85,10 @@ public:
         /** A list by its chaser (a Cue Runner following one): wins over
          *  @a list. UINT_MAX: by @a list. */
         quint32 chaser = UINT_MAX;
+        /** Sub GO from a key held down (a board's F1): a hit it fires plays
+         *  only while the key is held, whatever the hit's own Toggle (bench
+         *  12-17: "a latched thing would be a sub-cue"). */
+        bool held = false;
     };
 
     static QString commandName(Command command);
@@ -611,6 +615,7 @@ private:
     int m_subGoTurn = 0;                ///< the next of them
     QList<QPair<quint32, Route>> m_subGoHeld;   ///< Flash hits held Sub GOs play, and their routes
     QSet<quint32> m_subGoStarted;       ///< hits Sub GO started (they end with their cue)
+    bool m_subGoMomentary = false;      ///< run() of a Request with held: its hit plays as a Flash
 
 private slots:
     void slotFunctionRemoved(quint32 id);

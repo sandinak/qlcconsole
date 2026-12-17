@@ -78,6 +78,22 @@ public:
      *  focusing, Operate, or the layer has nothing of that kind. */
     bool turn(int bank, int slot, int detents, bool fine);
 
+    /** A board's fader on one fixture of the open layer (the open-layer
+     *  faders, docs/design/SURFACE_STATE_COLOURS.md §3): its level set to
+     *  @p level (0-255), pending as a turn's is; Record keeps it as that
+     *  fixture's exception (a child layer). The encoders stay on the whole
+     *  layer. False, said: as turn(), or not a fixture of the layer, or
+     *  a layer only tracked in (store it in this cue first). */
+    bool setFixtureLevel(quint32 fixtureId, int level);
+    /** The level pending for @p fixtureId (0-255); false: none. */
+    bool pendingFixtureLevel(quint32 fixtureId, int *level) const;
+    /** A colour part (0-5: R G B W A UV) of the open layer -- or, with
+     *  @p fixtureId, of that one light (its exception) -- set to @p value
+     *  (0-255), pending as a turn's is. False, said: as setFixtureLevel(). */
+    bool setColourPart(quint32 fixtureId, int part, int value);
+    /** The part pending for @p fixtureId (0-255); false: none. */
+    bool pendingColourPart(quint32 fixtureId, int part, int *value) const;
+
     /** Record into Cue: keep the pending changes in their cue, its own
      *  values. One Show Tree step. False, @p why: nothing pending,
      *  Operate. */

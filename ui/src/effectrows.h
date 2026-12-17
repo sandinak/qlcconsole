@@ -110,7 +110,7 @@ public:
      *  is no such effect there or nothing changed. */
     static bool setParam(Doc *doc, quint32 cueId, quint32 layerId, const ShowTree::Target &target,
                          const QString &key, const QString &param, double value, bool clear = false,
-                         Scope scope = ThisCue);
+                         Scope scope = ThisCue, const QString &mergeKey = QString());
 
     /** The effect palette that plays effect @p key on layer @p layerId (a
      *  carried-in @p target when invalid) in cue @p cueId (null: none). */
