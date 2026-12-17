@@ -12325,6 +12325,76 @@ void ShowTreeView_Test::screensOnlyKeepsTheStage()
     QVERIFY(view.contextBar("stCue")->findChild<QToolButton *>("stCueOnStage")->isChecked());
 }
 
+void ShowTreeView_Test::previewInDesignIsASettingThatCanFollowTheRun()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const Target tgt = groupTarget(towers->id());
+    QVERIFY(st->setTargetLook(c1, tgt, st->lookForPalette(dimmer(255, "Full"))));
+    QVERIFY(st->setTargetLook(c2, tgt, st->lookForPalette(dimmer(128, "Half"))));
+
+    QSettings().remove(ShowTreeView::previewWhereKey());
+    QCOMPARE(ShowTreeView::previewWhereSetting(), QStringLiteral("stage"));     // today's behaviour
+    QSettings().setValue(ShowTreeView::previewWhereKey(), QStringLiteral("bogus"));
+    QCOMPARE(ShowTreeView::previewWhereSetting(), QStringLiteral("stage"));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(c1));
+    QCoreApplication::processEvents();
+    QVERIFY(!view.previewScreensOnly());
+
+    // Screens only, from Settings: the open Show Tree follows at once.
+    ShowTreeView::setPreviewWhereSetting(QStringLiteral("screens"));
+    QVERIFY(view.previewScreensOnly());
+    QVERIFY(view.contextBar("stCue")->findChild<QToolButton *>("stCueScreensOnly")->isChecked());
+    ShowTreeView::setPreviewWhereSetting(QStringLiteral("stage"));
+    QVERIFY(!view.previewScreensOnly());
+
+    // While a list runs: nothing running, On stage.
+    ShowTreeView::setPreviewWhereSetting(QStringLiteral("auto"));
+    QVERIFY(!view.previewScreensOnly());
+    view.applyPreviewWhere(false);
+    QVERIFY(!view.previewScreensOnly());
+
+    // A list starts for real: Screens only.
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(list)->chaser));
+    QVERIFY(chaser != nullptr);
+    chaser->start(m_doc->masterTimer(), FunctionParent::master());
+    for (int i = 0; i < 3; ++i)
+        m_doc->masterTimer()->timerTick();
+    QCoreApplication::processEvents();
+    QVERIFY(!st->listsRunning().isEmpty());
+    view.applyPreviewWhere(false);
+    QVERIFY(view.previewScreensOnly());
+    QVERIFY(view.contextBar("stCue")->findChild<QToolButton *>("stCueScreensOnly")->isChecked());
+
+    // A click on the bar holds while the run goes on...
+    view.contextBar("stCue")->findChild<QToolButton *>("stCueOnStage")->click();
+    QVERIFY(!view.previewScreensOnly());
+    view.applyPreviewWhere(false);
+    QVERIFY(!view.previewScreensOnly());
+
+    // ...until the run stops: On stage again (and Screens only at the next start).
+    chaser->stop(FunctionParent::master());
+    for (int i = 0; i < 3; ++i)
+        m_doc->masterTimer()->timerTick();
+    QCoreApplication::processEvents();
+    QVERIFY(st->listsRunning().isEmpty());
+    view.contextBar("stCue")->findChild<QToolButton *>("stCueScreensOnly")->click();
+    QVERIFY(view.previewScreensOnly());
+    view.applyPreviewWhere(false);
+    QVERIFY(!view.previewScreensOnly());
+
+    QSettings().remove(ShowTreeView::previewWhereKey());
+    view.setPreviewScreensOnly(false);
+}
+
 void ShowTreeView_Test::pickersOpenAtTheLayersValueShowLiveAndCancelReverts()
 {
     FixtureGroup *towers = group("Towers", 0, 2);

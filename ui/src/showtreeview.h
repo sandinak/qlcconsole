@@ -205,6 +205,17 @@ public:
      *  Design. Kept for the session. */
     bool previewScreensOnly() const { return m_screensOnly; }
     void setPreviewScreensOnly(bool on);
+    /** Settings ▸ Show Tree ▸ "Preview in Design": "stage" (default: On
+     *  stage), "screens" (Screens only) or "auto" (Screens only while a
+     *  list runs for real, On stage when none does; a click on the bar
+     *  holds until the next start or stop). */
+    static QString previewWhereKey();
+    static QString previewWhereSetting();
+    /** Store @a where and apply it to the open Show Tree now. */
+    static void setPreviewWhereSetting(const QString &where);
+    /** Apply the setting (on open, after Settings, and as lists start
+     *  and stop when it is "auto"). */
+    void applyPreviewWhere(bool force);
     /** C: what the bars say (the tests). */
     QWidget *contextBar(const QString &prefix) const;
 
@@ -1949,6 +1960,7 @@ private:
     class StagePane *m_stagePane = nullptr;
     class QSplitter *m_pageSplit = nullptr;
     static bool m_screensOnly;
+    int m_previewAutoRunning = -1;  //!< "auto": a list was running at the last look (-1: not looked)
     class QTimer *m_liveTimer = nullptr;
     qint64 m_treeTouchedAt = -1;
     void lookChipsFor(const ShowTree::ResolvedLayer &rl, bool tracked, QVariantList *chips,

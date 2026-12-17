@@ -3646,6 +3646,10 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         }
     connect(m_st, &ShowTreeController::previewChanged, this, &ShowTreeView::slotPreviewChanged);
     connect(m_doc, &Doc::modeChanged, this, &ShowTreeView::updatePageRig);
+    // Settings ▸ Show Tree ▸ Preview in Design: where a pick plays to start
+    // with ("auto" follows the run from the live timer).
+    if (previewWhereSetting() != QLatin1String("auto"))
+        m_screensOnly = previewWhereSetting() == QLatin1String("screens");
     if (m_doc->inputOutputMap() != nullptr)
         connect(m_doc->inputOutputMap(), &InputOutputMap::outputInhibitedChanged,
                 this, &ShowTreeView::slotPreviewChanged);
@@ -16061,6 +16065,7 @@ void ShowTreeView::refreshLiveCues()
             if (c != invalidId())
                 live.insert(c);
         }
+    applyPreviewWhere(false);
     if (live == m_liveCues)
         return;
     const QSet<quint32> fresh = live - m_liveCues;

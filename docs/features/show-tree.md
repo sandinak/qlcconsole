@@ -243,8 +243,12 @@ shows.
   the stage. Under it, only while the stage shows another cue, a
   **STAGE: ● LIVE 1.0.8 Verse (Main)** line; click it to select that cue.
   **Screens only** (Design) keeps the stage as it is: a cue you pick shows
-  in the rig views (Blind) and Play puts it on stage. It stays chosen until
-  you choose On stage or the app quits.
+  in the rig views (Blind) and Play puts it on stage. Where it starts is
+  **Settings** (⌘,) → **General** → **Show Tree** → **Preview in Design**:
+  **On stage** (the default), **Screens only**, or **Screens only while a
+  list runs**, which switches by itself: Screens only as soon as a cue
+  list runs for real, On stage again when none does. A click on the bar
+  still changes it for now, until the next list starts or stops.
 
 ## Searching the tree
 
