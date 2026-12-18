@@ -3385,7 +3385,8 @@ void CueRunner::rebuildTree()
                 {
                     const Cue &s = subs->cues.at(k);
                     QStringList t;
-                    t << (k == 0 ? tr("with GO") : s.follow ? tr("auto %1").arg(seconds(s.wait)) : tr("Sub GO"));
+                    t << (k == 0 && subs->firstWithGo ? tr("with GO")
+                          : s.follow ? tr("auto %1").arg(seconds(s.wait)) : tr("Sub GO"));
                     if (s.fadeIn > 0)
                         t << tr("fade %1").arg(seconds(s.fadeIn));
                     QTreeWidgetItem *si = new QTreeWidgetItem(item);
@@ -3765,7 +3766,7 @@ void CueRunner::updateStates()
         if (m_subGo->toolTip() != tip)
             m_subGo->setToolTip(tip);
     }
-    m_subBack->setEnabled(running && ch->isSubGoStep(cur) && ch->previousSubCueIndex() >= 0);
+    m_subBack->setEnabled(running && ch->isSubGoStep(cur) && ch->canSubBack());
     if (m_size == Full)
     {
         // R1: the sub pair only for a list with sub-cues, or while Sub GO fires the cue's hits.

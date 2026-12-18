@@ -2994,6 +2994,12 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
        that only tracks a Once effect through must know it does;
        ShowTreeController::learnLayerScenes()). Afresh: a listener may have
        asked during the load, before postLoad(). A rebuild just baked it. */
+    /* Sub-cues from before 0.7 (GO played the first sub-cue): made to play
+       the same at every press now that GO plays the cue's own look by
+       itself (ShowTreeController::migrateSubCues(); it bakes what it
+       changed). Not from a damaged file. */
+    if (!doc.hasError())
+        m_showTree->migrateSubCues();
     if (doc.hasError() || !m_showTree->rebuildWebEdits())
         m_showTree->learnLayerScenes(true);
 

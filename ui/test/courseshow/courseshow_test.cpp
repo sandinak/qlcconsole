@@ -5412,10 +5412,9 @@ static bool lessonTwoSixByMouse(App *app, Doc *doc, ShowTreeView *view, const QS
     return true;
 }
 
-/* Lesson 2.7, sub-cues: stomps inside the chorus. 1.0.2 Chorus gets
-   sub-cues: 1.0.2.1 Chorus (as it is: it plays with GO), 1.0.2.2 Stomp
-   (Lanterns White, Full; Sub GO), 1.0.2.3 Stomp Out (Lanterns Out;
-   auto-follow after 0.5 s). */
+/* Lesson 2.7, sub-cues: stomps inside the chorus. 1.0.2 Chorus (GO plays
+   it as it is, 0.7) gets sub-cues: 1.0.2.1 Stomp (Lanterns White, Full;
+   Sub GO), 1.0.2.2 Stomp Out (Lanterns Out; auto-follow after 0.5 s). */
 static bool lessonTwoSevenByMouse(Doc *doc, ShowTreeView *view, const QString &shots = QString())
 {
     ShowTreeController *st = doc->showTree();
@@ -5439,7 +5438,6 @@ static bool lessonTwoSevenByMouse(Doc *doc, ShowTreeView *view, const QString &s
     settle(100);
     struct Sub { QString name; QString group, colour, level; bool follow; QString wait; };
     const QList<Sub> plan = {
-        { "Chorus", QString(), QString(), QString(), false, QString() },
         { "Stomp", "Lanterns", "White", "Full", false, QString() },
         { "Stomp Out", "Lanterns", QString(), "Out", true, "0.5" },
     };
@@ -6019,8 +6017,8 @@ void CourseShow_Test::lessonTwoSevenPlaysTheStomps()
 {
     if (kLevelTwoLessons < 7)
         QSKIP("not written yet");
-    // Lesson 2.7, played: the chorus loaded and GO (1.0.2.1 plays with it);
-    // Sub GO: the stomp; half a second later Stomp Out by itself; GO: the
+    // Lesson 2.7, played: the chorus loaded and GO (the chorus itself, 0.7);
+    // Sub GO: the stomp (1.0.2.1); half a second later Stomp Out by itself; GO: the
     // flash, which doesn't get the lanterns (sub-cues are cue-only).
     QVERIFY(open(levelTwoFinish(7)));
     Doc *doc = m_app->doc();
@@ -6072,8 +6070,9 @@ void CourseShow_Test::lessonTwoSevenExtension()
 {
     if (kLevelTwoLessons < 7)
         QSKIP("not written yet");
-    // Lesson 2.7's extension: a fourth sub-cue after Stomp Out, Red, Full
-    // on Sub GO -- and the number it gets beside the main cue 1.0.2.5.
+    // Lesson 2.7's extension: a third sub-cue after Stomp Out, Red, Full
+    // on Sub GO -- and the number it gets beside the main cue 1.0.2.5;
+    // then At the end: Loop to .1 on the chorus.
     QVERIFY(open(levelTwoFinish(7)));
     Doc *doc = m_app->doc();
     ShowTreeController *st = doc->showTree();
@@ -6092,7 +6091,7 @@ void CourseShow_Test::lessonTwoSevenExtension()
     const CueList *sl = st->listOfCue(id);
     QVERIFY(sl != nullptr && sl->isSubCues());
     const QString label = st->cueLabel(*sl, sl->indexOf(id));
-    qInfo().noquote() << "[2.7x] the fourth sub-cue:" << label;
+    qInfo().noquote() << "[2.7x] the third sub-cue:" << label;
     QLineEdit *box = stFind<QLineEdit>(view, "stCueName");
     box->setText(QStringLiteral("Stomp 2"));
     QTest::keyClick(box, Qt::Key_Return);
@@ -6100,7 +6099,15 @@ void CourseShow_Test::lessonTwoSevenExtension()
     QVERIFY(dropPaletteOnRow(doc, view, "⤳ Lanterns", "Red").startsWith(QStringLiteral("Red → layer Lanterns")));
     QVERIFY(dropPaletteOnRow(doc, view, "Lanterns", "Full").startsWith(QStringLiteral("Full → layer Lanterns")));
     QCOMPARE(stFind<QComboBox>(view, "stSubCueAdvance")->currentIndex(), 0);     // Sub GO
-    QVERIFY(label.startsWith(QStringLiteral("1.0.2.4")));
+    QVERIFY(label.startsWith(QStringLiteral("1.0.2.3")));
+    // At the end: Loop to .1, on the chorus's page (or any sub-cue's).
+    QComboBox *end = stFind<QComboBox>(view, "stSubCueEnd");
+    QVERIFY(end != nullptr && end->isVisibleTo(view));
+    QCOMPARE(end->currentIndex(), 0);                                         // Stop
+    end->setCurrentIndex(1);
+    emit end->activated(1);
+    settle(50);
+    QVERIFY(st->subCueLoop(id));
     doc->resetModified();
 }
 

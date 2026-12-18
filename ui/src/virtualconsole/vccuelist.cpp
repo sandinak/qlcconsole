@@ -514,8 +514,7 @@ void VCCueList::applyCueColours()
     {
         QTreeWidgetItem *item = stepItem(i);
         paint(item, st->cueOfStep(listId, i), steps.at(i).skip);
-        Chaser *inner = ch->subCueChase(i);
-        const QList<ChaserStep> subs = inner == NULL ? QList<ChaserStep>() : inner->steps();
+        const QList<ChaserStep> subs = ch->subCueSteps(i);
         for (int j = 0; j < item->childCount() && j < subs.count(); ++j)
             paint(item->child(j), st->cueOfStep(listId, i, j), subs.at(j).skip);
     }
@@ -669,10 +668,10 @@ void VCCueList::updateStepList()
         /* A chase step: its steps under it as sub-cues (4.1, 4.2...),
            read-only; a Sub GO one open, so they're in sight. */
         const int stepIndex = index - 1;
-        if (Chaser *inner = ch->subCueChase(stepIndex))
+        if (ch->subCueChase(stepIndex) != NULL)
         {
             anySubCues = true;
-            const QList<ChaserStep> subs = inner->steps();
+            const QList<ChaserStep> subs = ch->subCueSteps(stepIndex);
             for (int j = 0; j < subs.count(); ++j)
             {
                 QTreeWidgetItem *child = new QTreeWidgetItem(item);
@@ -755,10 +754,11 @@ void VCCueList::updateStandby()
         // its own step's name and note.
         loadedSub = next == m_doc->showControl()->loadedStep(ch->id())
                     ? m_doc->showControl()->standbySubCue(ch) : -1;
-        const Chaser *inner = loadedSub >= 0 ? ch->subCueChase(next) : NULL;
-        const ChaserStep step = inner != NULL ? inner->steps().at(loadedSub) : ch->steps().at(next);
+        const QList<ChaserStep> subs = loadedSub >= 0 ? ch->subCueSteps(next) : QList<ChaserStep>();
+        const bool inner = loadedSub >= 0 && loadedSub < subs.count();
+        const ChaserStep step = inner ? subs.at(loadedSub) : ch->steps().at(next);
         const Function *f = m_doc->function(step.fid);
-        text = tr("Next: %1").arg(inner != NULL ? ch->subCue(next, loadedSub) : ch->stepCue(next));
+        text = tr("Next: %1").arg(inner ? ch->subCue(next, loadedSub) : ch->stepCue(next));
         if (f != NULL)
             text += QStringLiteral(" \u2014 ") + f->name();
         if (!step.note.isEmpty())

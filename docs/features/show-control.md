@@ -809,7 +809,8 @@ GO still goes on to cue 5.
   what every older show has) runs the chase on by itself, as ever.
   **Sub GO** holds each of its steps until a Sub GO.
 - **Playing.** GO into cue 4 plays its first sub-cue (past skipped ones)
-  and holds there — the chase's own holds aren't counted. **Sub GO** plays
+  and holds there (a Show Tree cue's sub-cues differ: GO plays the cue's
+  own look first, [Sub-cues](show-tree.md#sub-cues)) — the chase's own holds aren't counted. **Sub GO** plays
   the next sub-cue with its own fade; **Sub Back** the one before. At the
   last (or first) one they do nothing. **GO** goes on to cue 5 whatever
   sub-cues are left, and **Back** to cue 3; the chase stops either way, as

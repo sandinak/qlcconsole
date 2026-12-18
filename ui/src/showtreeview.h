@@ -1547,6 +1547,15 @@ private:
     void revertCueTimes();
     QWidget *m_cueAdvanceRow = nullptr;
     QLabel *m_cueSubCues = nullptr;
+    /** 0.7: a cue's sub-cues "At the end" -- Stop / Loop to .1 -- on the
+     *  cue's page and each sub-cue's, beside Advance. */
+    QComboBox *m_subEnd = nullptr;
+public:
+    /** "Make 4 a step of its own" on the cue on the page (or a sub-cue's
+     *  cue): an older show's cue whose first sub-cue plays with GO. The
+     *  hint says what changed, or why not. */
+    bool makeCueOwnStep();
+private:
     QToolButton *m_newSubCue = nullptr;
 public:
     /** + Sub-cue: a sub-cue of the selected cue (after the selected
