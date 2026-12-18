@@ -778,7 +778,7 @@ QList<HelpShots::Clip> HelpShots::clips()
             deck->setColor(QColor(84, 92, 110));
             props->setStageMarks(MonitorProperties::CentreLineFlag | MonitorProperties::CurtainLineFlag
                                  | MonitorProperties::NumberLineFlag | MonitorProperties::ApronFlag);
-            props->setApronDepth(props->autoApronDepth() + 1.5f * u);
+            // The apron's own depth: deeper, its label sat on the pars'.
             props->setApronFrontCurve(0.5f * u);
             // Risers in metres, whatever the grid's unit: upstage of the US truss.
             const float mid = grid.x() * u / 2.0f;
@@ -868,6 +868,7 @@ QList<HelpShots::Clip> HelpShots::clips()
                 fprintf(stderr, "[REEL] studio: %d ms of steps, little hold at the end\n", t);
 
             mon->restoreRig(layout->steps.first());
+            doc->resetModified();
             layout->shown = 0;
             start(QStringLiteral("05 Stage Shape"));
             settle();
@@ -884,6 +885,7 @@ QList<HelpShots::Clip> HelpShots::clips()
             if (want != layout->shown)
             {
                 mon->restoreRig(layout->steps.at(want));
+                doc->resetModified();     // no "Unsaved changes" in the footer
                 layout->shown = want;
             }
         };
