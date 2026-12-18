@@ -48,6 +48,7 @@
 #include "programmingoutline.h"
 #include "structurestudioview.h"
 #include "monitorgraphicsview.h"
+#include "monitorinventorypanel.h"
 #include "stageplatform.h"
 #include "truss.h"
 #include "fixture.h"
@@ -889,6 +890,9 @@ QList<HelpShots::Clip> HelpShots::clips()
             if (want != layout->shown)
             {
                 mon->restoreRig(layout->steps.at(want));
+                // The Inventory lists what still waits: one fewer each time.
+                if (mon->m_inventoryPanel != NULL)
+                    mon->m_inventoryPanel->reload();
                 doc->resetModified();     // no "Unsaved changes" in the footer
                 layout->shown = want;
             }
