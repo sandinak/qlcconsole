@@ -363,12 +363,13 @@ App::App()
     WindowPlacement::install();
 #if defined(Q_OS_MACOS)
     /* macOS goes from Light to Dark (by itself at sunset, set to Auto): what
-       the theme works out from the native palette is worked out again. Queued:
-       after Qt has taken the new one. */
+       the Default theme works out from the native palette is worked out again,
+       once. A chosen theme has its own colours: nothing to do until Default is
+       picked. Queued: after Qt has taken the new palette. */
     connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this]() {
-        qApp->setPalette(QPalette());           // the native one again
-        m_defaultPalette = qApp->palette();
-        applyTheme();
+        m_defaultPaletteStale = true;
+        if (m_theme == ThemeDefault)
+            applyTheme();
     }, Qt::QueuedConnection);
 #endif
 }
@@ -10069,6 +10070,12 @@ void App::applyTheme()
        that holds a link read again (AppUtil::installLinkRefresher(), on any
        palette change, not only a theme's). */
     AppUtil::installLinkRefresher();
+    if (m_defaultPaletteStale && m_theme == ThemeDefault)
+    {
+        qApp->setPalette(QPalette());           // the native one again, to read it
+        m_defaultPalette = qApp->palette();
+        m_defaultPaletteStale = false;
+    }
     qApp->setPalette(themePalette(m_theme, m_defaultPalette));
     /* Tooltips have a palette of their own (the platform's, which a theme
        never reached), and stay up while they are pointed at. */

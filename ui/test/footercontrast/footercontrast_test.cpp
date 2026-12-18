@@ -19,6 +19,8 @@
 
 #include <QRegularExpression>
 #include <QStyleFactory>
+#include <QStyleHints>
+#include <QSignalSpy>
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QTemporaryDir>
@@ -46,6 +48,7 @@
 #include "programmercontroller.h"
 #include "showcontrol.h"
 #include "speedmastersfooter.h"
+#include "deskchip.h"
 #undef protected
 #undef private
 #include "footercontrast_test.h"
@@ -57,7 +60,6 @@
 #include "footericons.h"
 #include "deskrecord.h"
 #include "showlevel.h"
-#include "deskchip.h"
 #include "venuemenu.h"
 #include "doc.h"
 #include "scene.h"
@@ -475,6 +477,66 @@ void FooterContrast_Test::aToolButtonReadsBehindAnotherWindow()
     qInfo() << "tool buttons checked:" << seen << "outside the footer:" << outside;
     QVERIFY(outside >= 100);
     QVERIFY2(bad.isEmpty(), qPrintable(QStringLiteral("%1 bad:\n").arg(bad.size()) + QStringList(bad.mid(0, 25)).join(QLatin1Char('\n'))));
+}
+
+/* macOS going from Light to Dark: one pass, the theme kept, and nothing at all
+   on a theme of the app's own. */
+void FooterContrast_Test::aMacOSSwitchAppliesTheThemeOnce()
+{
+#if !defined(Q_OS_MACOS)
+    QSKIP("macOS only");
+#else
+    struct Changes : public QObject
+    {
+        int count = 0;
+        bool eventFilter(QObject *, QEvent *e) override
+        {
+            count += e->type() == QEvent::ApplicationPaletteChange ? 1 : 0;
+            return false;
+        }
+    } changes;
+    QStyleHints *hints = QGuiApplication::styleHints();
+    QSignalSpy schemes(hints, &QStyleHints::colorSchemeChanged);
+    m_app->installEventFilter(&changes);
+
+    useTheme(App::ThemeBlue, false);
+    settle();
+    changes.count = 0;
+    emit hints->colorSchemeChanged(Qt::ColorScheme::Dark);
+    settle(200);
+    QCOMPARE(changes.count, 0);
+    QCOMPARE(m_app->m_theme, int(App::ThemeBlue));
+    QCOMPARE(QApplication::palette().color(QPalette::Window),
+             App::themePalette(App::ThemeBlue, m_native).color(QPalette::Window));
+
+    // Default picked later: read afresh then, not the palette from before.
+    m_app->m_theme = App::ThemeDefault;
+    m_app->m_defaultPalette.setColor(QPalette::Window, Qt::magenta);
+    m_app->applyTheme();
+    QVERIFY(QApplication::palette().color(QPalette::Window) != QColor(Qt::magenta));
+
+    // On Default: worked out again, and that is the end of it.
+    m_app->m_defaultPalette.setColor(QPalette::Window, Qt::magenta);
+    m_app->applyTheme();
+    settle();
+    emit hints->colorSchemeChanged(Qt::ColorScheme::Light);
+    settle(50);
+    QVERIFY(QApplication::palette().color(QPalette::Window) != QColor(Qt::magenta));
+    changes.count = 0;
+    settle(300);
+    QCOMPARE(changes.count, 0);
+    QCOMPARE(schemes.count(), 2);       // only the two sent here
+    QCOMPARE(m_app->m_theme, int(App::ThemeDefault));
+
+    // An ordinary palette change does not read it again.
+    const QPalette native = m_app->m_defaultPalette;
+    QPalette other = QApplication::palette();
+    other.setColor(QPalette::Highlight, Qt::magenta);
+    QApplication::setPalette(other);
+    settle(100);
+    QCOMPARE(QApplication::palette().color(QPalette::Highlight), QColor(Qt::magenta));
+    QVERIFY(m_app->m_defaultPalette == native);
+#endif
 }
 
 void FooterContrast_Test::everyChipReadsInBlind()

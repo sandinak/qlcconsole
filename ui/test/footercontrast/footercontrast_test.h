@@ -46,6 +46,9 @@ private slots:
     void everyChipReadsOnEveryTheme();
     /** The same in Blind, on the blue footer */
     void everyChipReadsInBlind();
+    /** macOS from Light to Dark: the Default theme worked out again once, no
+     *  loop; a chosen theme and an ordinary palette change left alone */
+    void aMacOSSwitchAppliesTheThemeOnce();
     /** Any tool button in the App, the footer's or not: its words read behind
      *  another window as in front, and a disabled one's are fainter */
     void aToolButtonReadsBehindAnotherWindow();

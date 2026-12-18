@@ -572,6 +572,8 @@ private:
     // exists by the time App is constructed — see main.cpp), so selecting
     // "Default" can restore the true native palette exactly.
     QPalette m_defaultPalette = qApp->palette();
+    /** macOS changed its appearance since: read it again for the Default theme. */
+    bool m_defaultPaletteStale = false;
 
 private:
     QTabWidget* m_tab;

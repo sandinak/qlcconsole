@@ -27,6 +27,8 @@
 #include <QDialogButtonBox>
 #include <QXmlStreamReader>
 #include <QtTest>
+#include <QtMath>
+#include <QScopeGuard>
 #include <QDir>
 
 #include "desksetup_test.h"
@@ -53,6 +55,9 @@
 #include "deskrecord.h"
 #include "controlmap.h"
 #include "deskchip.h"
+#include "footericons.h"
+#include "apputil.h"
+#include "app.h"
 #include "controllearndialog.h"
 #include "qlcfile.h"
 #include "doc.h"
@@ -344,11 +349,33 @@ void DeskSetup_Test::theChipIsGreenAmberOrRed()
     QVERIFY(chip.toolTip().contains(QStringLiteral("APC MINI")));
     // The one warning the footer keeps for the desk (the Desk chip itself is gone): red.
     QCOMPARE(chip.property("deskState").toString(), QStringLiteral("notpatched"));
-    // (as written: it is drawn lighter or darker to read on the footer, FooterChips).
-    QVERIFY2(chip.property("chipSheet").toString().contains("#d32f2f"), qPrintable(chip.styleSheet()));
-    const QColor drawn(chip.styleSheet().section("color: ", 1).left(7));
-    QVERIFY2(drawn.isValid() && qAbs(drawn.hslHue() - QColor("#d32f2f").hslHue()) <= 3
-             && drawn.hslSaturation() > 100, qPrintable(chip.styleSheet()));
+    // The Programmer chip's red, lightened or darkened to read on each theme's
+    // footer: still red, never pink or brown, and no neighbour's amber.
+    QVERIFY2(chip.property("chipSheet").toString().contains("#e60000"), qPrintable(chip.styleSheet()));
+    const QPalette before = QApplication::palette();
+    auto back = qScopeGuard([before]() { QApplication::setPalette(before); });
+    auto lum = [](const QColor &c) {
+        auto lin = [](qreal v) { return v <= 0.03928 ? v / 12.92 : qPow((v + 0.055) / 1.055, 2.4); };
+        return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+    };
+    for (const char *page : { "#ffffff", "#1e1e1e" })                   // macOS in Light, in Dark
+        for (const auto &t : App::themeChoices())
+        {
+            QPalette mac = before;
+            mac.setColor(QPalette::Window, QColor(page));
+            mac.setColor(QPalette::Base, QColor(page));
+            QApplication::setPalette(App::themePalette(t.first, mac));
+            FooterChips::setStyle(&chip, chip.property("chipSheet").toString());
+            const QColor fill = QApplication::palette().color(QPalette::Window);
+            const QColor red(chip.styleSheet().section("color: ", 1).left(7));
+            const QByteArray said = QStringLiteral("%1 on %2: %3").arg(t.second, fill.name(), red.name()).toUtf8();
+            QVERIFY2(red.isValid(), said.constData());
+            QVERIFY2(qMin(red.hslHue(), 360 - red.hslHue()) <= 3, said.constData());
+            QVERIFY2(red.hslSaturationF() >= 0.9 && red.hsvSaturationF() >= 0.5 && red.valueF() >= 0.6, said.constData());
+            QVERIFY2((qMax(lum(red), lum(fill)) + 0.05) / (qMin(lum(red), lum(fill)) + 0.05) >= 4.5, said.constData());
+            for (const char *amber : { "#a06000", "#d08000", "#b9770e", "#d08020" })    // the footer's, as written
+                QVERIFY2(AppUtil::readableColor(QColor(amber), fill, fill).hslHue() >= 25, said.constData());
+        }
     // Unplugged altogether: amber (Patch It can't help), at once.
     m_stub->m_lineNames = QStringList() << QStringLiteral("nanoKONTROL2");
     desk->rebind();

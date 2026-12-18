@@ -126,8 +126,9 @@ void DeskChip::refresh()
     {
         case Green: colour = QStringLiteral("#43a047"); setProperty("deskState", QStringLiteral("green")); break;
         case Amber: colour = QStringLiteral("#a06000"); setProperty("deskState", QStringLiteral("amber")); break;
-        // The desk is on this computer but not in this show's patch: red, with Patch It.
-        case NotPatched: colour = QStringLiteral("#d32f2f"); setProperty("deskState", QStringLiteral("notpatched")); break;
+        // The desk is on this computer but not in this show's patch: the Programmer
+        // chip's red (a fuller one, it stays red when lightened), with Patch It.
+        case NotPatched: colour = QStringLiteral("#e60000"); setProperty("deskState", QStringLiteral("notpatched")); break;
         case Hidden: break;
     }
     FooterChips::setStyle(this, QStringLiteral("QToolButton { color: %1; font-weight: bold; padding: 0 6px; border: none; }")
