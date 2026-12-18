@@ -18,7 +18,7 @@ The nodes on our own rigs, running a real show or the bench.
 |---|---|---|---|
 | Pknight CR041R | 4 | The bench node | Four universes out, found by **Rescan**, problems shown in the footer, and **no RDM** shown correctly (it has none) |
 | Pknight CR011R | 1 | Several units | Art-Net out to one universe each |
-| Chauvet DJ DMX-AN2 | 2 | Two units, on the show network | Out to both ports |
+| Chauvet DJ DMX-AN2 | 2 | Two units, on the show network | Art-Net out to both ports |
 | V-Show pixel tube controller | 4 universes | Two, one stage left and one stage right, sold with a set of 16 pixel tubes each | The Dance Hysteria show: 32 tubes, 4 to a universe, 120 channels each |
 
 Any other Art-Net or sACN node should work too. QLC+ 4 drives nodes from
