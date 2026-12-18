@@ -29,6 +29,7 @@ NAV = [
                                  ("Art-Net and sACN nodes", "/features/art-net-nodes/"),
                                  ("WLED", "/features/wled/"),
                                  ("Control surfaces", "/features/control-surfaces/"),
+                                 ("Behringer X-Touch", "/features/control-surfaces/x-touch/"),
                                  ("Which board for which job", "/features/which-board/")]),
     ("Guide", "/guide/", []),
     ("Learn", "/getting-started/", [("Getting started", "/getting-started/"),
