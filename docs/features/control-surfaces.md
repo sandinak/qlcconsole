@@ -1739,7 +1739,7 @@ The X-Touch lights each scribble strip in a colour; every Mackie display
 | no group yet: free to give one (Cues) | cyan | *--* on the upper line |
 | nothing a fader can ride (a scene's row in Build, a released layer, a layer with no dimmer or colour) | off | *--* |
 | no job | off | blank |
-| the open layer (SEL lit) | its lower line inverted | |
+| the selected strip (its SEL lit: the open layer, the picked light) | its own colour | **>** before its lower line, *>62%* |
 
 **Riding a tracked layer** sets it in the cue you are on: **ENTER** (or
 **REC**) makes an own layer of that cue with just the level, its colour and
@@ -1757,7 +1757,7 @@ shows the text.
 | **SEL** | opens the layer in the **Workbench** and selects its fixtures: the V-Pots turn it |
 | **REC**, **ENTER** | store: the rides (into this cue: a tracked layer gets an own layer with just its level) and the V-Pots' changes (Record into Cue), one undo step each. **SHIFT + ENTER**: a tracked layer's ride into the cue it tracks from |
 | **CANCEL** | lets the edit go: the rides drop and the V-Pots' changes not kept go |
-| **UNDO** | undoes the last Show Tree change |
+| **UNDO** | a fader moved and not stored yet first (back to the cue as written, as **CANCEL**); then the last Show Tree change |
 | **SAVE** | saves the show |
 | V-Pots | the open layer's attributes, through the Encoder bank ([Record into a cue from a board](#record-into-a-cue-from-a-board)); **SHIFT + BANK** steps their bank (intensity, colour, position, beam, gobo), a push held while you turn is fine, a tap is home |
 | jog | the next or previous cue selected **on the screen** (**SHIFT**: song to song); it never GOes and nothing goes live |
@@ -1820,10 +1820,10 @@ its strip too.
 | Control | In Build mode |
 |---|---|
 | Fader 1-8 | on a **Show Tree cue's own layer** (a cue open in the Workbench): **rides** its level, as in Show Tree mode. On a scene, a collection's member or an effect the fader has no job: its strip shows **--** and the footer says so |
-| **SEL** | selects that row in the Workbench, as a click on it: its fixtures the selection, the V-Pots turn it; lit on the row selected |
+| **SEL** | selects that row in the Workbench, as a click on it: its fixtures the selection, the V-Pots turn it; lit on the row selected. **SEL** again on a cue's layer goes into it (as **▼**, below) |
 | **SOLO**, **MUTE** | on a cue's layer, the preview's Solo and Mute, as in Show Tree mode; on any other row, no job (dark) |
 | **REC**, **ENTER**, **CANCEL**, **SAVE** | as in Show Tree mode |
-| **UNDO** | Build's undo (the same history as ⌘Z in Build) |
+| **UNDO** | a fader moved and not stored yet first (as in Show Tree mode); then Build's undo (the same history as ⌘Z in Build) |
 | **SHIFT + F1** | **+ Scene**: a new empty scene layer, after the row selected |
 | **SHIFT + F2** | **+ EFX**: a new EFX on the row selected's fixtures |
 | **◀** / **▶** | the previous / next row selected, as **SEL** (0.7) |

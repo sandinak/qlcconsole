@@ -1991,6 +1991,11 @@ void BoardTransport::stripNames(quint32 universe)
         for (int i = 0; i < l.strips().count(); ++i)
             if (stripState(universe, i) == StripState::Muted)
                 lower[i] = tr("MUTE");
+    /* The selected strip (its SEL lit): ">" leads its lower line, on every
+       Mackie display (bench XB11: the X-Touch's inverted line never showed). */
+    for (int i = 0; i < l.strips().count() && i < lower.size(); ++i)
+        if (stripSelected(universe, i))
+            lower[i] = QLatin1Char('>') + lower.at(i);
     // A colour scribble strip (the X-Touch): each strip's state as its backlight.
     QByteArray colours;
     QStringList states;

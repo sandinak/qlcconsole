@@ -5049,14 +5049,18 @@ void SurfaceSim_Test::theXTouchsStripsShowOwnTrackedAndChanged()
     QCOMPARE(bt->stripState(u, b), S::Own);
     QCOMPARE(xtStripColours(m_stub).value(b), 7);
 
-    // SEL on Back: the open layer, its lower line inverted (0x20); the other strip not.
+    /* SEL on Back: the open layer, ">" leading its lower line; the other strip
+       not (bench XB11, 12-18: the inverting bit did nothing on his firmware,
+       so no colour bit is sent for it). */
     QVERIFY(xtKey(xt, kXtSel1 + b));
     settle();
     bt->refreshAll();
     settle();
     QVERIFY(bt->stripSelected(u, b));
-    QCOMPARE(xtStripColours(m_stub).value(b), 7 | 0x20);
+    QCOMPARE(xtStripColours(m_stub).value(b), 7);
     QCOMPARE(xtStripColours(m_stub).value(1 - b), 7);
+    QVERIFY2(xtStripLine(m_stub, 1).value(b).startsWith(QLatin1Char('>')), qPrintable(xtStripLine(m_stub, 1).join(QLatin1Char('|'))));
+    QVERIFY(!xtStripLine(m_stub, 1).value(1 - b).startsWith(QLatin1Char('>')));
 
     // UNDO: Back tracks again; SHIFT + ENTER writes a ride into cue 1, where it is set.
     QVERIFY(xtKey(xt, kXtUndo));
@@ -5187,7 +5191,8 @@ void SurfaceSim_Test::theXTouchsCursorKeysPutALayersLightsOnTheFaders()
     settle();
     QVERIFY(bt->stripSelected(u, 1));
     QCOMPARE(xt.lamp(128u + kXtSel1 + 1), 1);
-    QCOMPARE(xtStripColours(m_stub).value(1), 2 | 0x20);
+    QCOMPARE(xtStripColours(m_stub).value(1), 2);
+    QVERIFY2(xtStripLine(m_stub, 1).value(1).startsWith(QLatin1Char('>')), qPrintable(xtStripLine(m_stub, 1).join(QLatin1Char('|'))));
     QCOMPARE(xt.lamp(right), 0);                     // no light past Dim 2
 
     // ENTER: Dim 2's level kept as its exception in cue 1, one step.
@@ -5348,11 +5353,11 @@ void SurfaceSim_Test::onlyAColourBoardIsSentStripColours()
     QCOMPARE(int(BoardTransport::xtouchColour(S::Assigning, false)), 3);
     // Bench 12-17: "nothing to ride" off (red read as an error); red is a muted group's, cyan a free strip's.
     QCOMPARE(int(BoardTransport::xtouchColour(S::Nothing, false)), 0);
-    QCOMPARE(int(BoardTransport::xtouchColour(S::Nothing, true)), 0x20);
+    QCOMPARE(int(BoardTransport::xtouchColour(S::Nothing, true)), 0);     // selected: the ">", not a bit
     QCOMPARE(int(BoardTransport::xtouchColour(S::Free, false)), 6);
     QCOMPARE(int(BoardTransport::xtouchColour(S::Muted, false)), 1);
     QCOMPARE(int(BoardTransport::xtouchColour(S::Spare, true)), 0);
-    QCOMPARE(int(BoardTransport::xtouchColour(S::Tracked, true)), 0x24);
+    QCOMPARE(int(BoardTransport::xtouchColour(S::Tracked, true)), 4);
     QCOMPARE(hex(BoardTransport::xtouchStripColours({ 7, 4, 2 })),
              QStringLiteral("f0 00 00 66 14 72 07 04 02 00 00 00 00 00 f7"));
 }
@@ -5668,8 +5673,10 @@ void SurfaceSim_Test::theXTouchsBuildModeGoesIntoACuesLayer()
     QVERIFY2(lastSaid(said).contains(QStringLiteral("Workbench's layers")), qPrintable(lastSaid(said)));
     QCOMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('B'))));
     QCOMPARE(bt->stripLayer(u, 0), layer1);
-    // ▼ again, then Show Tree mode: back to the cue level.
-    QVERIFY(xtKey(xt, 97));
+    /* The lit SEL again goes in too (bench XB12, 12-18; fails on 9577c40f);
+       then Show Tree mode: back to the cue level. */
+    QCOMPARE(selected, 0);
+    QVERIFY(xtKey(xt, kXtSel1));
     QCOMPARE(bt->level(u), Lv::Layer);
     QVERIFY(xtKey(xt, kXtAudio));
     QCOMPARE(bt->level(u), Lv::Cue);
@@ -5850,6 +5857,14 @@ void SurfaceSim_Test::theXTouchsBuildModeIsTheWorkbenchsLayers()
     QVERIFY(xt.set(QStringLiteral("#513"), 32));
     QVERIFY2(rides->isRiding(layer1), qPrintable(lastSaid(said)));
     QVERIFY(qAbs(dimLevel(m_doc) - 64) <= 1);
+    /* Bench XB12 (12-18): UNDO puts the ride back first (not stored, the
+       newest change), before Build's history; fails on 9577c40f. */
+    QCOMPARE(xt.lamp(128u + kXtUndo), 127);
+    QVERIFY(xtKey(xt, kXtUndo));
+    QVERIFY(!rides->hasPending());
+    QCOMPARE(undone, 0);
+    QCOMPARE(dimLevel(m_doc), 255);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("fader change")), qPrintable(lastSaid(said)));
     QVERIFY(xtKey(xt, kXtCancel));
     QVERIFY(!rides->hasRides());
     // SEL 2: the Workbench's row 2 selected, its lamp engaged.

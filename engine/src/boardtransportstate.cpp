@@ -171,8 +171,11 @@ uchar BoardTransport::xtouchColour(StripState s, bool selected)
         case StripState::Muted: c = 1; break;       // red: its group dark
         case StripState::Spare: c = 0; break;       // off
     }
-    // The lower line inverted: the selected strip (not on an unlit one).
-    return selected && s != StripState::Spare ? uchar(c | 0x20) : c;
+    /* The selected strip is marked on its lower line (">"), not here: the
+       inverting bit (0x20) does nothing on his X-Touch's firmware (bench
+       XB11, 12-18). */
+    Q_UNUSED(selected)
+    return c;
 }
 
 QByteArray BoardTransport::xtouchStripColours(const QList<uchar> &colours)

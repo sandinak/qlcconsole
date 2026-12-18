@@ -341,11 +341,23 @@ void BoardTransport::pressLayerStrip(quint32 universe, const SurfaceLayout &l, q
         const QString name = stripName(universe, strip);
         if (sel >= 0)
         {
+            const int index = m_layerOffset.value(universe, 0) + strip;
+            const bool cueLayer = layer != kNone;
+            /* The lit SEL again on a cue's layer: into it, as ▼ (bench XB12,
+               12-18: he expected the row's settings on the board). */
+            if (cueLayer && m_build.openLayerIndex && m_build.openLayerIndex() == index)
+            {
+                enterLayer(universe, l);
+                return;
+            }
             // The row selected in the Workbench: its fixtures the selection, the V-Pots turn it.
             if (m_build.openLayer)
-                m_build.openLayer(m_layerOffset.value(universe, 0) + strip);
+                m_build.openLayer(index);
             note(universe, tr("SEL %1: layer %2 selected in the Workbench").arg(strip + 1).arg(name));
-            emit said(tr("%1: %2 selected: the V-Pots turn it.").arg(l.shortName(), name));
+            emit said(cueLayer ? tr("%1: %2 selected: the V-Pots turn it; SEL again or ▼ puts its lights on the faders.")
+                                     .arg(l.shortName(), name)
+                               : tr("%1: %2 selected: the V-Pots turn it; its settings are in the Workbench.")
+                                     .arg(l.shortName(), name));
             refresh(universe);
             return;
         }
@@ -435,6 +447,20 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
     {
         if (designOnly(universe, l, tr("UNDO")))
             return true;
+        /* A fader moved and not stored yet is the newest change: UNDO puts it
+           back first, as CANCEL does (bench XB12, 12-18: a ride in Build mode
+           was not undone). The next UNDO goes to the history. */
+        if ((rides != nullptr && rides->hasPending()) || (bce != nullptr && bce->hasPending()))
+        {
+            if (rides != nullptr)
+                rides->drop();
+            if (bce != nullptr && bce->hasPending())
+                bce->drop();
+            note(universe, tr("UNDO: the fader change let go (not stored)"));
+            emit said(tr("%1: undone: the fader change (back to the cue as written).").arg(l.shortName()));
+            refresh(universe);
+            return true;
+        }
         if (mode(universe) == Build)
         {
             // Build's own undo (the Workbench's shared history).
@@ -704,6 +730,9 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel) 
         return m_edit.save ? L::Live : L::Dark;
     if (is("cancel"))
         return (rides != nullptr && rides->hasRides()) || (bce != nullptr && bce->hasPending()) ? L::Live : L::Dark;
+    // A fader change not stored yet: UNDO puts it back first.
+    if (is("undo") && design && pending)
+        return L::Live;
     if (is("undo") && build)
         return design && m_build.undoText && !m_build.undoText().isEmpty() ? L::Live : L::Dark;
     if (is("undo"))
