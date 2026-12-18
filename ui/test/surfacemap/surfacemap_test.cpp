@@ -5253,6 +5253,11 @@ void SurfaceMap_Test::shots()
         m_doc->addFixtureGroup(g);
     }
     giveStrips(m_doc, 7);
+    // The X-Touch, set up as on the owner's bench, its strips given the same groups.
+    SimMidiDevice xtouch(m_doc, m_stub, QStringLiteral("X-Touch INT"), 8, QStringLiteral("Behringer X-Touch"),
+                         profile("Behringer-X-Touch.qxi"));
+    QVERIFY2(xtouch.plug(), qPrintable(xtouch.lastError()));
+    giveStrips(m_doc, 8);
     // A Timeline of three tracks for its Timeline mode.
     Show *p1mShow = new Show(m_doc);
     QVERIFY(m_doc->addFunction(p1mShow));
@@ -5286,7 +5291,8 @@ void SurfaceMap_Test::shots()
     settle();
     const QList<QPair<quint32, QString>> boards = { { 5, QStringLiteral("apcmini-mk2") }, { 0, QStringLiteral("apc40") }, { 1, QStringLiteral("pmj") },
                                                     { 2, QStringLiteral("maizedmx") }, { 3, QStringLiteral("apc64") }, { 4, QStringLiteral("faderport2") },
-                                                    { 6, QStringLiteral("lpd8-mk2") }, { 7, QStringLiteral("icon-p1m") } };
+                                                    { 6, QStringLiteral("lpd8-mk2") }, { 7, QStringLiteral("icon-p1m") },
+                                                    { 8, QStringLiteral("x-touch") } };
     for (const QSize &size : sizes)
     {
         QScrollArea scroll;
@@ -5301,7 +5307,7 @@ void SurfaceMap_Test::shots()
         {
             /* The P1-M alone, as its footer chip shows it: another board's
                wider drawing (the LPD8s') would scroll the page sideways. */
-            if (b.first == 7)
+            if (b.first == 7 || b.first == 8)
                 hub->surfaceMaps()->showOnly(b.first);
             else
                 hub->surfaceMaps()->showMap(b.first);
@@ -5320,6 +5326,8 @@ void SurfaceMap_Test::shots()
                 fp2.set(QStringLiteral("Fader"), 80);
             if (b.first == 6)
                 lpd8.set(QStringLiteral("Knob K1"), 100);
+            if (b.first == 8)
+                xtouch.set(QStringLiteral("Fader 1"), 90);
             settle();
             const QString file = QStringLiteral("%1/%2-surfacemap-%3-%4x%5.png")
                                      .arg(dir, prefix, b.second).arg(size.width()).arg(size.height());
