@@ -10,6 +10,21 @@ Art-Net and E1.31 outputs already drive nodes from any maker. qlcconsole
 keeps them and adds the jobs around a node: setting up a new one,
 watching it during the show, and keeping show traffic on the rig network.
 
+## Tested here
+
+The nodes on our own rigs, running a real show or the bench.
+
+| Node | DMX ports | Where it runs | What's been checked |
+|---|---|---|---|
+| Pknight CR041R | 4 | The bench node | Four universes out, found by **Rescan**, problems shown in the footer, and **no RDM** shown correctly (it has none) |
+| Pknight CR011R | 1 | Several units | Art-Net out to one universe each |
+| Chauvet DJ DMX-AN2 | 2 | Two units, on the show network | Out to both ports |
+| V-Show pixel tube controller | 4 universes | Two, one stage left and one stage right, sold with a set of 16 pixel tubes each | The Dance Hysteria show: 32 tubes, 4 to a universe, 120 channels each |
+
+Any other Art-Net or sACN node should work too. QLC+ 4 drives nodes from
+every maker, and qlcconsole keeps that. The list above is only what
+we've run ourselves.
+
 ## A new node, out of the box
 
 Most nodes ship on 2.x.x.x or 10.x.x.x, or give themselves 169.254.x.x
@@ -18,7 +33,8 @@ in amber, with what to do first: *set its IP*.
 
 Right-click it ▸ **Set Node IP Address…** gives it a fixed address, DHCP
 or its factory default, with Art-Net's own ArtIpProg, as DMX-Workshop
-does. **Ask the node** reads its settings and changes nothing. Apply shows
+does. *So far this is tested against a simulated node, not yet on one of
+the nodes above.* **Ask the node** reads its settings and changes nothing. Apply shows
 the old and new settings and sends once, only when you confirm, and never
 as a broadcast.
 
@@ -56,7 +72,7 @@ patch kept, and the footer says so in red until you're back on the rig.
 ## RDM
 
 A node's row in Connections says **RDM** or **no RDM**. Finding and
-setting up RDM fixtures from the app is **coming in 0.7**.
+setting up RDM fixtures from the app is **planned**.
 
 In full, in the user guide (also **F1** in the app):
 [a new Art-Net node](../../../docs/features/connections.md#setting-up-a-new-art-net-node),

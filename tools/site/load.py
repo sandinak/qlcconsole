@@ -27,6 +27,8 @@ NAV = [
                                  ("Example shows", "/features/examples/")]),
     ("Hardware", "/hardware/", [("All hardware", "/hardware/"),
                                  ("Art-Net and sACN nodes", "/features/art-net-nodes/"),
+                                 ("USB DMX interfaces", "/features/usb-dmx/"),
+                                 ("OLA bridges", "/features/ola/"),
                                  ("WLED", "/features/wled/"),
                                  ("Control surfaces", "/features/control-surfaces/"),
                                  ("Which board for which job", "/features/which-board/")]),
