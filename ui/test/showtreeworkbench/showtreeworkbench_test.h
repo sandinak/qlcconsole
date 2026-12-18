@@ -127,6 +127,8 @@ private slots:
     void theWorkbenchRecordsAsACue();
     void recordAsACuePlaysTheScene_data();
     void recordAsACuePlaysTheScene();
+    void recordAsACueUndone_data();
+    void recordAsACueUndone();
     void recordAsACueMakesTheFirstList();
     void recordAsACueLeavesTheStage();
     void recordAsACueInARunningShow_data();
