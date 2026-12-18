@@ -1,0 +1,112 @@
+== showtree-select-release.sample.txt samples under the loop: 2087
+-- self time by library: libqlcplusengine.dylib 49%, QtGui 9%, libsystem_kernel.dylib 7%, QtCore 7%, libharfbuzz.0.dylib 5%, libsystem_malloc.dylib 5%, libsystem_platform.dylib 5%
+-- total (inclusive), app functions
+ 2087 100.0%  self     0   0.0%   ShowTreeView_Test::aRealShowsTreeCostsBench()::$_3::operator()(QString const&, std::function<void ()> const&) const
+ 1820  87.2%  self     0   0.0%   std::__function::__func<ShowTreeView_Test::aRealShowsTreeCostsBench()::$_0, void ()>::operator()()
+ 1284  61.5%  self     0   0.0%   ShowTreeView::selectNode(unsigned int, unsigned int)
+ 1261  60.4%  self     0   0.0%   ShowTreeView::slotTreeSelectionChanged()
+ 1188  56.9%  self     0   0.0%   ShowTreeController::cueLevels(unsigned int) const
+ 1173  56.2%  self    97   4.6%   addCollectionLevels(Doc*, Collection const*, QHash<unsigned int, QByteArray>&, bool, QHash<unsigned int, ShowTreeController::Vi...
+ 1088  52.1%  self     0   0.0%   ShowTreeController::syncPreview()
+ 1079  51.7%  self     0   0.0%   ShowTreeController::syncMachineryHold(ShowTreeController::PreviewState)
+ 1073  51.4%  self     0   0.0%   ShowTreeController::trackedFixtureLevels(unsigned int, QList<unsigned int> const&) const
+ 1060  50.8%  self     0   0.0%   ShowTreeController::previewCue(unsigned int)
+  831  39.8%  self     7   0.3%   QLCPalette::valuesFromFixtureGroups(Doc*, QList<unsigned int>, Scene const*, int)
+  596  28.6%  self    35   1.7%   QLCPalette::valuesFromFixtures(Doc*, QList<unsigned int>, Scene const*, int, QHash<unsigned int, QSet<int>> const*)
+  521  25.0%  self     0   0.0%   ShowTreeView::syncPreview()
+  194   9.3%  self     0   0.0%   ShowTreeView::updateInspector()
+  194   9.3%  self     0   0.0%   ShowTreeView::showCuePage(ShowTree::CueList const&, int)
+   96   4.6%  self    14   0.7%   QHash<std::pair<unsigned int, unsigned int>, unsigned char>::iterator QHash<std::pair<unsigned int, unsigned int>, unsigned cha...
+   89   4.3%  self     0   0.0%   (anonymous namespace)::ShowTreeWidget::viewportEvent(QEvent*)
+   89   4.3%  self     0   0.0%   (anonymous namespace)::ShowTreeWidget::paintEvent(QPaintEvent*)
+   88   4.2%  self    26   1.2%   QHash<int, QHashDummyValue>::iterator QHash<int, QHashDummyValue>::emplace<QHashDummyValue>(int&&, QHashDummyValue&&)
+   88   4.2%  self    23   1.1%   QHashPrivate::Data<QHashPrivate::Node<std::pair<unsigned int, unsigned int>, unsigned char>>::InsertionResult QHashPrivate::Dat...
+   82   3.9%  self     7   0.3%   Fixture::positionToValues(int, float, bool, int)
+   82   3.9%  self     0   0.0%   (anonymous namespace)::ShowTreeDelegate::paint(QPainter*, QStyleOptionViewItem const&, QModelIndex const&) const
+   71   3.4%  self    68   3.3%   QHashPrivate::Data<QHashPrivate::Node<int, QHashDummyValue>>::InsertionResult QHashPrivate::Data<QHashPrivate::Node<int, QHashD...
+   68   3.3%  self     1   0.0%   ShowTreeView::reloadLibrary()
+   54   2.6%  self    54   2.6%   QLCPalette::valuesFromFixtures(Doc*, QList<unsigned int>, Scene const*, int, QHash<unsigned int, QSet<int>> const*)::$_0::opera...
+   51   2.4%  self    11   0.5%   QLCPalette::colourSlotChannels(Fixture const*, int)
+   48   2.3%  self    29   1.4%   QArrayDataPointer<unsigned int>::reallocateAndGrow(QArrayData::GrowthPosition, long long, QArrayDataPointer<unsigned int>*)
+   48   2.3%  self    48   2.3%   QLCFixtureHead::channelNumber(int, int) const
+   44   2.1%  self    31   1.5%   FixtureGroup::fixtureList() const
+   40   1.9%  self     1   0.0%   ShowTreeView::reloadLibrary()::$_2::operator()(QTreeWidgetItem*, int, unsigned int) const
+-- total (inclusive), Qt/system
+ 1393  66.7%  self     1   0.0%   void doActivate<false>(QObject*, int, void**)
+ 1283  61.5%  self     0   0.0%   QTreeWidget::setCurrentItem(QTreeWidgetItem*, int, QFlags<QItemSelectionModel::SelectionFlag>)
+ 1283  61.5%  self     0   0.0%   QItemSelectionModel::setCurrentIndex(QModelIndex const&, QFlags<QItemSelectionModel::SelectionFlag>)
+ 1270  60.9%  self     0   0.0%   QItemSelectionModel::select(QModelIndex const&, QFlags<QItemSelectionModel::SelectionFlag>)
+ 1270  60.9%  self     0   0.0%   QItemSelectionModel::select(QItemSelection const&, QFlags<QItemSelectionModel::SelectionFlag>)
+ 1270  60.9%  self     0   0.0%   QItemSelectionModel::emitSelectionChanged(QItemSelection const&, QItemSelection const&)
+ 1269  60.8%  self     0   0.0%   QTreeWidgetPrivate::selectionChanged(QItemSelection const&, QItemSelection const&)
+  800  38.3%  self     0   0.0%   QCoreApplication::notifyInternal2(QObject*, QEvent*)
+  800  38.3%  self     0   0.0%   QApplication::notify(QObject*, QEvent*)
+  800  38.3%  self     1   0.0%   QApplicationPrivate::notify_helper(QObject*, QEvent*)
+  616  29.5%  self     0   0.0%   QWidget::event(QEvent*)
+  599  28.7%  self     0   0.0%   QWidgetRepaintManager::sync()
+-- self, everything
+   97   4.6%   addCollectionLevels(Doc*, Collection const*, QHash<unsigned int, QByteArray>&, bool, QHash<unsigned int, ShowTreeController::Vi... [libqlcplusengine.dylib]
+   91   4.4%   __ulock_wait2 [libsystem_kernel.dylib]
+   83   4.0%   <deduplicated_symbol> [QtGui]
+   68   3.3%   QHashPrivate::Data<QHashPrivate::Node<int, QHashDummyValue>>::InsertionResult QHashPrivate::Data<QHashPrivate::Node<int, QHashD... [libqlcplusengine.dylib]
+   60   2.9%   _platform_memset [libsystem_platform.dylib]
+   54   2.6%   QLCPalette::valuesFromFixtures(Doc*, QList<unsigned int>, Scene const*, int, QHash<unsigned int, QSet<int>> const*)::$_0::opera... [libqlcplusengine.dylib]
+   49   2.3%   __psynch_cvsignal [libsystem_kernel.dylib]
+   48   2.3%   QLCFixtureHead::channelNumber(int, int) const [libqlcplusengine.dylib]
+   41   2.0%   ComputeIndex12or13<((anonymous namespace)::SubtableFormat12or13)0, unsigned short>((anonymous namespace)::ExtGroup const*, (ano... [libFontParser.dylib]
+   39   1.9%   QHash<unsigned int, QSet<int>>::TryEmplaceResult QHash<unsigned int, QSet<int>>::tryEmplace_impl<unsigned int const&>(unsigned ... [libqlcplusengine.dylib]
+   36   1.7%   _platform_memmove [libsystem_platform.dylib]
+   35   1.7%   QLCPalette::valuesFromFixtures(Doc*, QList<unsigned int>, Scene const*, int, QHash<unsigned int, QSet<int>> const*) [libqlcplusengine.dylib]
+   33   1.6%   QLCFixtureMode::heads() const [libqlcplusengine.dylib]
+   31   1.5%   FixtureGroup::fixtureList() const [libqlcplusengine.dylib]
+   29   1.4%   QArrayDataPointer<unsigned int>::reallocateAndGrow(QArrayData::GrowthPosition, long long, QArrayDataPointer<unsigned int>*) [libqlcplusengine.dylib]
+   29   1.4%   _xzm_free_tc [libsystem_malloc.dylib]
+   26   1.2%   QHash<int, QHashDummyValue>::iterator QHash<int, QHashDummyValue>::emplace<QHashDummyValue>(int&&, QHashDummyValue&&) [libqlcplusengine.dylib]
+   25   1.2%   QLCChannel::invalid() [libqlcplusengine.dylib]
+   25   1.2%   Doc::fixture(unsigned int) const [libqlcplusengine.dylib]
+   25   1.2%   QLCFixtureMode::channels() const [libqlcplusengine.dylib]
+   25   1.2%   qt_alphamapblit_argb32_oneline(unsigned char const*, int, QRgba64 const&, unsigned int*, unsigned int, QColorTrcLut const*) [QtGui]
+   23   1.1%   QHashPrivate::Data<QHashPrivate::Node<std::pair<unsigned int, unsigned int>, unsigned char>>::InsertionResult QHashPrivate::Dat... [libqlcplusengine.dylib]
+   22   1.1%   QMapData<std::map<QLCPoint, GroupHead>>::values() const [libqlcplusengine.dylib]
+   22   1.1%   QHash<unsigned int, QByteArray>::TryEmplaceResult QHash<unsigned int, QByteArray>::tryEmplace_impl<unsigned int const&>(unsigne... [libqlcplusengine.dylib]
+   21   1.0%   qt_memfill32(unsigned int*, unsigned int, long long) [QtGui]
+   19   0.9%   ??? [<unknown binary>]
+   17   0.8%   _xzm_malloc_tc [libsystem_malloc.dylib]
+   17   0.8%   Fixture::channels() const [libqlcplusengine.dylib]
+   16   0.8%   QLCPalette::dimScaleWithoutDimmer(Fixture const*, unsigned int, unsigned char, int) [libqlcplusengine.dylib]
+   15   0.7%   _free [libsystem_malloc.dylib]
+-- tree of app frames >= 2.0%
+100.0% ShowTreeView_Test::aRealShowsTreeCostsBench()::$_3::operator()(QString const&, std::function<void ()> const&) const
+   61.5% std::__function::__func<ShowTreeView_Test::aRealShowsTreeCostsBench()::$_0, void ()>::operator()()
+     61.5% ShowTreeView::selectNode(unsigned int, unsigned int)
+       25.8% ShowTreeView::slotTreeSelectionChanged()
+         25.8% ShowTreeController::previewCue(unsigned int)
+           25.4% ShowTreeController::syncPreview()
+             25.3% ShowTreeController::syncMachineryHold(ShowTreeController::PreviewState)
+               25.3% ShowTreeController::trackedFixtureLevels(unsigned int, QList<unsigned int> const&) const
+                 25.3% ShowTreeController::cueLevels(unsigned int) const
+                   18.3% addCollectionLevels(Doc*, Collection const*, QHash<unsigned int, QByteArray>&, bool, QHash<unsigned int, ShowTreeController::Vi...
+                     13.2% QLCPalette::valuesFromFixtureGroups(Doc*, QList<unsigned int>, Scene const*, int)
+                    2.0% addCollectionLevels(Doc*, Collection const*, QHash<unsigned int, QByteArray>&, bool, QHash<unsigned int, ShowTreeController::Vi...
+                    2.0% addCollectionLevels(Doc*, Collection const*, QHash<unsigned int, QByteArray>&, bool, QHash<unsigned int, ShowTreeController::Vi...
+       25.1% ShowTreeView::slotTreeSelectionChanged()
+         25.0% ShowTreeView::syncPreview()
+           25.0% ShowTreeController::previewCue(unsigned int)
+             24.9% ShowTreeController::syncPreview()
+               24.7% ShowTreeController::syncMachineryHold(ShowTreeController::PreviewState)
+                 24.7% ShowTreeController::trackedFixtureLevels(unsigned int, QList<unsigned int> const&) const
+                   24.6% ShowTreeController::cueLevels(unsigned int) const
+                     17.1% addCollectionLevels(Doc*, Collection const*, QHash<unsigned int, QByteArray>&, bool, QHash<unsigned int, ShowTreeController::Vi...
+                       12.5% QLCPalette::valuesFromFixtureGroups(Doc*, QList<unsigned int>, Scene const*, int)
+                      2.1% addCollectionLevels(Doc*, Collection const*, QHash<unsigned int, QByteArray>&, bool, QHash<unsigned int, ShowTreeController::Vi...
+                      2.1% addCollectionLevels(Doc*, Collection const*, QHash<unsigned int, QByteArray>&, bool, QHash<unsigned int, ShowTreeController::Vi...
+        9.3% ShowTreeView::slotTreeSelectionChanged()
+          9.3% ShowTreeView::updateInspector()
+            2.2% ShowTreeView::showCuePage(ShowTree::CueList const&, int)
+              2.2% ShowTreeController::cueLevels(unsigned int) const
+            2.1% ShowTreeView::showCuePage(ShowTree::CueList const&, int)
+              2.1% ShowTreeController::cueLevels(unsigned int) const
+   25.7% std::__function::__func<ShowTreeView_Test::aRealShowsTreeCostsBench()::$_0, void ()>::operator()()
+      4.3% (anonymous namespace)::ShowTreeWidget::viewportEvent(QEvent*)
+        4.3% (anonymous namespace)::ShowTreeWidget::paintEvent(QPaintEvent*)
+          2.2% (anonymous namespace)::ShowTreeDelegate::paint(QPainter*, QStyleOptionViewItem const&, QModelIndex const&) const

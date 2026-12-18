@@ -1,0 +1,141 @@
+== showtree-undoredo-release.sample.txt samples under the loop: 2237
+-- self time by library: libqlcplusengine.dylib 26%, QtCore 14%, QtGui 10%, libharfbuzz.0.dylib 9%, libFontParser.dylib 8%, libsystem_malloc.dylib 8%, libsystem_platform.dylib 7%
+-- total (inclusive), app functions
+ 2237 100.0%  self     0   0.0%   ShowTreeView_Test::aRealShowsTreeCostsBench()::$_3::operator()(QString const&, std::function<void ()> const&) const
+ 1904  85.1%  self     0   0.0%   std::__function::__func<ShowTreeView_Test::aRealShowsTreeCostsBench()::$_1, void ()>::operator()()
+ 1398  62.5%  self     0   0.0%   ShowTreeController::restoreSnapshot(QByteArray const&)
+  917  41.0%  self     0   0.0%   ShowTreeView::slotTreeChanged()
+  824  36.8%  self     0   0.0%   ShowTreeView::buildTree()
+  712  31.8%  self     0   0.0%   ShowTreeController::undo()
+  712  31.8%  self     0   0.0%   ShowTreeController::undoStep(ShowTreeController::Snapshot const&)
+  704  31.5%  self     0   0.0%   ShowTreeController::redo()
+  704  31.5%  self     0   0.0%   ShowTreeController::redoStep(ShowTreeController::Snapshot const&)
+  438  19.6%  self     0   0.0%   ShowTreeController::bake()
+  409  18.3%  self     3   0.1%   ShowTreeView::buildTree()::$_1::operator()(ShowTree::CueList const&, int, QList<ShowTree::ResolvedCue> const&, QTreeWidgetItem*...
+  367  16.4%  self     0   0.0%   ShowTreeController::cueLevels(unsigned int) const
+  363  16.2%  self    36   1.6%   addCollectionLevels(Doc*, Collection const*, QHash<unsigned int, QByteArray>&, bool, QHash<unsigned int, ShowTreeController::Vi...
+  362  16.2%  self     0   0.0%   (anonymous namespace)::ShowTreeWidget::viewportEvent(QEvent*)
+  362  16.2%  self     0   0.0%   (anonymous namespace)::ShowTreeWidget::paintEvent(QPaintEvent*)
+  329  14.7%  self     1   0.0%   (anonymous namespace)::ShowTreeDelegate::paint(QPainter*, QStyleOptionViewItem const&, QModelIndex const&) const
+  312  13.9%  self     0   0.0%   ShowTreeController::resolved(ShowTree::CueList const&) const
+  312  13.9%  self     1   0.0%   ShowTree::resolve(ShowTree::CueList const&, std::function<bool (ShowTree::Look const&)> const&, QList<ShowTree::ResolvedLayer> ...
+  307  13.7%  self     0   0.0%   ShowTreeView::cueTrackingTip(unsigned int) const
+  306  13.7%  self     6   0.3%   ShowTree::(anonymous namespace)::Resolver::resolveAt(int)
+  305  13.6%  self     0   0.0%   ShowTreeController::syncPreview()
+  305  13.6%  self     0   0.0%   ShowTreeController::syncMachineryHold(ShowTreeController::PreviewState)
+  305  13.6%  self     0   0.0%   ShowTreeController::trackedFixtureLevels(unsigned int, QList<unsigned int> const&) const
+  245  11.0%  self     2   0.1%   QLCPalette::valuesFromFixtureGroups(Doc*, QList<unsigned int>, Scene const*, int)
+  241  10.8%  self     8   0.4%   ShowTree::Target::signature() const
+  197   8.8%  self    11   0.5%   QLCPalette::valuesFromFixtures(Doc*, QList<unsigned int>, Scene const*, int, QHash<unsigned int, QSet<int>> const*)
+  162   7.2%  self     0   0.0%   ShowTreeView::nextCueText(unsigned int) const
+  120   5.4%  self     1   0.0%   ShowTreeController::bakePlan(ShowTree::CueList const&, QList<ShowTree::ResolvedCue> const&, int, QHash<unsigned int, int> const&)
+  114   5.1%  self     0   0.0%   ShowTreeView::reloadLibrary()
+  113   5.1%  self    38   1.7%   ShowTreeController::planCue(ShowTree::CueList const&, QList<ShowTree::ResolvedCue> const&, int, bool)
+-- total (inclusive), Qt/system
+ 1056  47.2%  self     3   0.1%   void doActivate<false>(QObject*, int, void**)
+  824  36.8%  self     1   0.0%   QCoreApplication::notifyInternal2(QObject*, QEvent*)
+  824  36.8%  self     0   0.0%   QApplication::notify(QObject*, QEvent*)
+  824  36.8%  self     0   0.0%   QApplicationPrivate::notify_helper(QObject*, QEvent*)
+  683  30.5%  self     0   0.0%   QWidget::event(QEvent*)
+  675  30.2%  self     0   0.0%   QWidgetRepaintManager::sync()
+  674  30.1%  self     0   0.0%   QWidgetRepaintManager::paintAndFlush()
+  674  30.1%  self     0   0.0%   QWidgetPrivate::drawWidget(QPaintDevice*, QRegion const&, QPoint const&, QFlags<QWidgetPrivate::DrawWidgetFlag>, QPainter*, QWi...
+  653  29.2%  self     0   0.0%   QWidgetPrivate::sendPaintEvent(QRegion const&)
+  583  26.1%  self    10   0.4%   QTextEngine::shapeText(int) const
+  506  22.6%  self     0   0.0%   QCoreApplicationPrivate::sendThroughObjectEventFilters(QObject*, QEvent*)
+  503  22.5%  self     5   0.2%   QTextLine::layout_helper(int)
+-- self, everything
+   96   4.3%   _platform_memset [libsystem_platform.dylib]
+   66   3.0%   <deduplicated_symbol> [QtGui]
+   54   2.4%   _xzm_free_tc [libsystem_malloc.dylib]
+   53   2.4%   ComputeIndex12or13<((anonymous namespace)::SubtableFormat12or13)0, unsigned short>((anonymous namespace)::ExtGroup const*, (ano... [libFontParser.dylib]
+   48   2.1%   QHash<long long, ShowTreeController::planCue(ShowTree::CueList const&, QList<ShowTree::ResolvedCue> const&, int, bool)::Win>::i... [libqlcplusengine.dylib]
+   48   2.1%   __ulock_wait2 [libsystem_kernel.dylib]
+   43   1.9%   _platform_memmove [libsystem_platform.dylib]
+   41   1.8%   _xzm_malloc_tc [libsystem_malloc.dylib]
+   38   1.7%   QArrayDataPointer<unsigned int>::reallocateAndGrow(QArrayData::GrowthPosition, long long, QArrayDataPointer<unsigned int>*) [libqlcplusengine.dylib]
+   38   1.7%   ShowTreeController::planCue(ShowTree::CueList const&, QList<ShowTree::ResolvedCue> const&, int, bool) [libqlcplusengine.dylib]
+   36   1.6%   addCollectionLevels(Doc*, Collection const*, QHash<unsigned int, QByteArray>&, bool, QHash<unsigned int, ShowTreeController::Vi... [libqlcplusengine.dylib]
+   29   1.3%   QtPrivate::argToQString(QAnyStringView, unsigned long, QtPrivate::ArgBase const**) [QtCore]
+   29   1.3%   FixtureGroup::fixtureList() const [libqlcplusengine.dylib]
+   27   1.2%   inflate [libz.1.dylib]
+   27   1.2%   __psynch_cvsignal [libsystem_kernel.dylib]
+   25   1.1%   OT::hb_accelerate_subtables_context_t::hb_applicable_t::apply(OT::hb_ot_apply_context_t*) const [libharfbuzz.0.dylib]
+   24   1.1%   ??? [libz.1.dylib]
+   20   0.9%   _free [libsystem_malloc.dylib]
+   18   0.8%   OT::Layout::GPOS_impl::PairSet<OT::Layout::SmallTypes>::apply(OT::hb_ot_apply_context_t*, OT::Layout::GPOS_impl::ValueFormat co... [libharfbuzz.0.dylib]
+   17   0.8%   Doc::fixture(unsigned int) const [libqlcplusengine.dylib]
+   16   0.7%   QVarLengthArray<(anonymous namespace)::Part, 32ll>::push_back((anonymous namespace)::Part&&) [QtCore]
+   16   0.7%   (anonymous namespace)::TFormat4UTF16cmapTable::MapT<false, unsigned short>(unsigned short const*, unsigned short*, unsigned int... [libFontParser.dylib]
+   16   0.7%   TcmapUnicodeTable::MapGlyphs<unsigned short>(unsigned short const*, unsigned short*, unsigned int&) const [libFontParser.dylib]
+   16   0.7%   apply_forward(OT::hb_ot_apply_context_t*, OT::hb_ot_layout_lookup_accelerator_t const&) [libharfbuzz.0.dylib]
+   15   0.7%   QTextEngine::itemize() const [QtGui]
+   14   0.6%   _xzm_xzone_malloc_tiny [libsystem_malloc.dylib]
+   14   0.6%   TsfntTable::GetTableEnd() const [libFontParser.dylib]
+   14   0.6%   QLCFixtureHead::channelNumber(int, int) const [libqlcplusengine.dylib]
+   14   0.6%   qt_alphamapblit_argb32_oneline(unsigned char const*, int, QRgba64 const&, unsigned int*, unsigned int, QColorTrcLut const*) [QtGui]
+   13   0.6%   TSFNTFont::GetTableOffset(unsigned int, unsigned long*) const [libFontParser.dylib]
+-- tree of app frames >= 2.0%
+100.0% ShowTreeView_Test::aRealShowsTreeCostsBench()::$_3::operator()(QString const&, std::function<void ()> const&) const
+   31.8% std::__function::__func<ShowTreeView_Test::aRealShowsTreeCostsBench()::$_1, void ()>::operator()()
+     31.8% ShowTreeController::undo()
+       31.6% ShowTreeController::undoStep(ShowTreeController::Snapshot const&)
+         20.5% ShowTreeController::restoreSnapshot(QByteArray const&)
+           18.3% ShowTreeView::slotTreeChanged()
+              9.1% ShowTreeView::buildTree()
+                7.0% ShowTreeView::buildTree()::$_1::operator()(ShowTree::CueList const&, int, QList<ShowTree::ResolvedCue> const&, QTreeWidgetItem*...
+                  3.4% ShowTreeView::cueTrackingTip(unsigned int) const
+                    3.1% ShowTreeView::nextCueText(unsigned int) const
+                      3.1% ShowTreeController::resolved(ShowTree::CueList const&) const
+                        3.0% ShowTree::resolve(ShowTree::CueList const&, std::function<bool (ShowTree::Look const&)> const&, QList<ShowTree::ResolvedLayer> ...
+                  3.3% ShowTreeView::cueTrackingTip(unsigned int) const
+                    3.3% ShowTreeController::resolved(ShowTree::CueList const&) const
+                      3.3% ShowTree::resolve(ShowTree::CueList const&, std::function<bool (ShowTree::Look const&)> const&, QList<ShowTree::ResolvedLayer> ...
+              4.2% ShowTreeView::buildTree()
+            2.1% ShowTreeView::slotTreeChanged()
+              2.0% ShowTreeView::updateInspector()
+         10.0% ShowTreeController::restoreSnapshot(QByteArray const&)
+            6.9% ShowTreeController::bake()
+              6.9% ShowTreeController::syncPreview()
+                6.9% ShowTreeController::syncMachineryHold(ShowTreeController::PreviewState)
+                  6.9% ShowTreeController::trackedFixtureLevels(unsigned int, QList<unsigned int> const&) const
+                    6.9% ShowTreeController::cueLevels(unsigned int) const
+                      4.2% addCollectionLevels(Doc*, Collection const*, QHash<unsigned int, QByteArray>&, bool, QHash<unsigned int, ShowTreeController::Vi...
+                        3.4% QLCPalette::valuesFromFixtureGroups(Doc*, QList<unsigned int>, Scene const*, int)
+            2.6% ShowTreeController::bake()
+              2.5% ShowTreeController::bakePlan(ShowTree::CueList const&, QList<ShowTree::ResolvedCue> const&, int, QHash<unsigned int, int> const&)
+   31.5% std::__function::__func<ShowTreeView_Test::aRealShowsTreeCostsBench()::$_1, void ()>::operator()()
+     31.5% ShowTreeController::redo()
+       30.9% ShowTreeController::redoStep(ShowTreeController::Snapshot const&)
+         20.7% ShowTreeController::restoreSnapshot(QByteArray const&)
+           18.6% ShowTreeView::slotTreeChanged()
+              9.2% ShowTreeView::buildTree()
+                6.8% ShowTreeView::buildTree()::$_1::operator()(ShowTree::CueList const&, int, QList<ShowTree::ResolvedCue> const&, QTreeWidgetItem*...
+                  3.4% ShowTreeView::cueTrackingTip(unsigned int) const
+                    3.1% ShowTreeView::nextCueText(unsigned int) const
+                      3.1% ShowTreeController::resolved(ShowTree::CueList const&) const
+                        3.0% ShowTree::resolve(ShowTree::CueList const&, std::function<bool (ShowTree::Look const&)> const&, QList<ShowTree::ResolvedLayer> ...
+                  3.2% ShowTreeView::cueTrackingTip(unsigned int) const
+                    3.2% ShowTreeController::resolved(ShowTree::CueList const&) const
+                      3.2% ShowTree::resolve(ShowTree::CueList const&, std::function<bool (ShowTree::Look const&)> const&, QList<ShowTree::ResolvedLayer> ...
+              4.6% ShowTreeView::buildTree()
+            2.1% ShowTreeView::slotTreeChanged()
+              2.1% ShowTreeView::updateInspector()
+          9.6% ShowTreeController::restoreSnapshot(QByteArray const&)
+            6.7% ShowTreeController::bake()
+              6.7% ShowTreeController::syncPreview()
+                6.7% ShowTreeController::syncMachineryHold(ShowTreeController::PreviewState)
+                  6.7% ShowTreeController::trackedFixtureLevels(unsigned int, QList<unsigned int> const&) const
+                    6.7% ShowTreeController::cueLevels(unsigned int) const
+                      4.6% addCollectionLevels(Doc*, Collection const*, QHash<unsigned int, QByteArray>&, bool, QHash<unsigned int, ShowTreeController::Vi...
+                        3.4% QLCPalette::valuesFromFixtureGroups(Doc*, QList<unsigned int>, Scene const*, int)
+            2.8% ShowTreeController::bake()
+              2.8% ShowTreeController::bakePlan(ShowTree::CueList const&, QList<ShowTree::ResolvedCue> const&, int, QHash<unsigned int, int> const&)
+   21.8% std::__function::__func<ShowTreeView_Test::aRealShowsTreeCostsBench()::$_1, void ()>::operator()()
+      8.0% (anonymous namespace)::ShowTreeWidget::viewportEvent(QEvent*)
+        8.0% (anonymous namespace)::ShowTreeWidget::paintEvent(QPaintEvent*)
+          5.5% (anonymous namespace)::ShowTreeDelegate::paint(QPainter*, QStyleOptionViewItem const&, QModelIndex const&) const
+      2.6% (anonymous namespace)::LibraryNoteDelegate::paint(QPainter*, QStyleOptionViewItem const&, QModelIndex const&) const
+    8.1% (anonymous namespace)::ShowTreeWidget::viewportEvent(QEvent*)
+      8.1% (anonymous namespace)::ShowTreeWidget::paintEvent(QPaintEvent*)
+        5.8% (anonymous namespace)::ShowTreeDelegate::paint(QPainter*, QStyleOptionViewItem const&, QModelIndex const&) const
