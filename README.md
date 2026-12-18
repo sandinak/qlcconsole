@@ -21,7 +21,8 @@
 **qlcconsole** is a lighting console for macOS (with Windows and Linux
 builds), a fork of [QLC+](https://www.qlcplus.org/) (Q Light Controller
 Plus), based on QLC+ 4.14.4. It keeps everything QLC+ does and adds a console-style
-way to work: the rig built in 3D before anything is patched, the show
+way to work: the rig designed in the Lighting Studio and seen in 3D in
+the Rig Overview before anything is patched, the show
 written as cue lists with tracking, the focus done from the stage with a
 game controller, and a show that moves from room to room with its
 corrections, house rig and outputs kept per venue.
@@ -120,8 +121,8 @@ Everything view; the qlcconsole view hides it.
 <img src="docs/images/lighting-studio-stage-marks.png" alt="The Lighting Studio's top view: trusses with movers and pars, the curtain line, the apron and the number line, a target with its stage position" width="900" />
 
 The **Lighting Studio** is the plot: trusses, towers, risers, steps,
-hangers, scenery and fixtures mounted on them, in Top, Front, Side or a
-free 3D angle, with plot symbols, locks per object and per layer, and
+hangers, scenery and fixtures mounted on them, drawn in Top, Front and
+Side views, with plot symbols, locks per object and per layer, and
 **Plot layers** that follow the rig. The **Stage** layer holds the stage
 marks (centre line, **curtain line**, **number line**) and the **apron**,
 so every target reads in crew terms (*SL 2.4 · US 3.1*, in the units

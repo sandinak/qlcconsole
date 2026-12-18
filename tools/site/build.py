@@ -148,6 +148,9 @@ table:not(.qc-roles) thead th{background:#f4f4f2}
 .wp-block-post-content td,.wp-block-post-content th{border:1px solid rgba(127,127,127,.35);padding:.35em .6em;vertical-align:top}
 .wp-block-post-content table{display:block;max-width:100%;overflow-x:auto}
 .qc-best li{margin:.3em 0}
+.qc-boards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:1em;margin:1.2em 0}
+.qc-boards .qc-thumb{margin:0;max-width:100%}
+.wp-block-post-content .qc-boards .qc-thumb img{max-width:100%;max-height:150px}
 </style>"""
 
 
@@ -302,7 +305,8 @@ FEATURE_GROUPS = [
      "a full-screen Standby and GO, and looks built from palettes on groups.",
      ["the-show-tree-the-show-as-cues", "run-and-the-cue-runner", "build-and-the-workbench"]),
     ("the-rig", "See the rig before you hang it",
-     "Plot the stage in 3D, aim at marks on the stage, focus from the stage itself, "
+     "Design the rig in the Lighting Studio and view it in 3D in the Rig Overview, aim at marks on the stage, "
+     "focus from the stage itself, "
      "and take the show to the next room with its focus.",
      ["the-lighting-studio-and-the-rig-overview", "focus-from-the-stage", "venues-house-rig-and-tour-package"]),
     ("running-the-show", "Run it safely, from anywhere",
@@ -894,8 +898,8 @@ pages = [
                      '<a class="qc-btn" href="/features/examples/">Open an example show</a></p>'
                      + md(section(readme, "Getting started"), "README.md")
                      + '<h2 id="documentation">Documentation</h2>' + md(section(readme, "Documentation"), "README.md"))},
-    {"slug": "coming-from-qlc-4", "title": "Coming from QLC+ 4", "menu_order": 6, "parent": "getting-started",
-     "content": wrap(STYLE + md_help(strip_title(read("docs/features/coming-from-qlc4.md")), "docs/features/coming-from-qlc4.md"))},
+    # Coming from QLC+ 4 is tools/site/pages/coming-from-qlc-4.md: the site's
+    # short version (tables, one picture); the help's full one is on GitHub.
     {"slug": "teachers", "title": "For teachers", "menu_order": 7, "parent": "getting-started",
      "content": wrap(STYLE + f'<p class="qc-cta"><a class="qc-btn qc-primary" href="{COURSE}">Open the course site</a></p>'
                      + md(section(readme, "For teachers"), "README.md"))},
