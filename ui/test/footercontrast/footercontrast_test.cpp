@@ -165,8 +165,8 @@ void setTextOf(QWidget *w, const QString &text)
    thin strokes for the font smoothing to fade. */
 QString asBlocks(QString text)
 {
-    // No wider than the words: cut short they would be drawn as "...".
-    const QString blocks(qBound(1, int(text.size()), 3), QChar(0x2588));
+    // Narrower than the words, or they are cut to "..." or leave no ground.
+    const QString blocks(qBound(1, int(text.size()) / 2, 3), QChar(0x2588));
     if (!Qt::mightBeRichText(text))
         return blocks;
     static const QRegularExpression words(QStringLiteral(">[^<]+<"));
