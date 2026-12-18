@@ -289,6 +289,7 @@ private slots:
     // Answers 12-20 (2026-10-18)
     void oneRuleUpAndDownTheChain();
     void aChildDimmerDimsItsParentsColourWithoutADimmer();
+    void aLayersDimmerEffectScalesFromEachLightsOwnLevel();
     void previewPlaysWhatGoPlays();
     // Skipped cues (2026-10-21)
     void skippedCuesTrackAsIfNotThere();

@@ -10741,6 +10741,100 @@ void ShowTree_Test::aChildDimmerDimsItsParentsColourWithoutADimmer()
     stopAll();
 }
 
+/* A dimmer effect on a layer scales each light from that light's own level
+   (owner 2026-12-18): a child layer at 20% under a layer at Full, with a
+   Breathe-like effect on the layer, breathes between 0 and 20%, not up to
+   the layer's Full. The same for an RGB bar with no dimmer: its child's
+   Half, not the parent's Full. A light nothing gives a level still scales
+   from full (an effect alone on a layer keeps working). */
+void ShowTree_Test::aLayersDimmerEffectScalesFromEachLightsOwnLevel()
+{
+    QTemporaryDir dir;
+    QFile js(dir.filePath("halve.js"));
+    QVERIFY(js.open(QIODevice::WriteOnly));
+    js.write("(function() { var e = {}; e.apiVersion = 1; e.name = 'Halve';"
+             " e.tick = function(fixtures) { var out = [];"
+             " for (var i = 0; i < fixtures.length; i++) out.push({ dimmer: 0.5 });"
+             " return out; }; return e; })()");
+    js.close();
+    QLCPalette *halve = new QLCPalette(QLCPalette::Effect, m_doc);
+    halve->setName("Halve");
+    halve->setScriptPath(js.fileName());
+    m_doc->addPalette(halve);
+
+    QList<quint32> bars;
+    for (int i = 0; i < 2; ++i)
+    {
+        Fixture *bar = new Fixture(m_doc);
+        bar->setName(QString("Bar %1").arg(i + 1));
+        QLCFixtureDef *def = bar->genericRGBPanelDef(1, Fixture::RGB, false);
+        QLCFixtureMode *mode = bar->genericRGBPanelMode(def, Fixture::RGB, false, 100, 100);
+        bar->setFixtureDefinition(def, mode);
+        bar->setUniverse(0);
+        bar->setAddress(quint32(100 + i * 3));
+        m_doc->addFixture(bar);
+        QVERIFY(!QLCPalette::fixtureHasDimmer(bar));
+        bars << bar->id();
+    }
+    FixtureGroup *all = group("All", { m_fixtures[0], m_fixtures[1] });
+    FixtureGroup *one = group("One", { m_fixtures[1] });
+    FixtureGroup *alone = group("Alone", { m_fixtures[2] });
+    FixtureGroup *row = group("Bars", bars);
+    FixtureGroup *first = group("Bar 1", { bars[0] });
+    const quint32 full = dimmer(255, "Full");
+    const quint32 low = dimmer(51, "20%");
+    const quint32 half = dimmer(128, "Half");
+    const quint32 blue = colour("Blue");             // B = 255
+
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L");
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    // Dimmers: All at Full with the effect, a child on One at 20%.
+    const quint32 parent = st->addLayer(c1, groupTarget(all->id()));
+    QVERIFY(st->setLayerLook(c1, parent, st->lookForPalette(full)));
+    QVERIFY(st->setLayerLook(c1, parent, st->lookForPalette(halve->id())));
+    const quint32 child = st->addChildLayer(c1, parent, groupTarget(one->id()));
+    QVERIFY(child != invalidId());
+    QVERIFY(st->setLayerLook(c1, child, st->lookForPalette(low)));
+    // The effect alone, no level anywhere: from full.
+    const quint32 bare = st->addLayer(c1, groupTarget(alone->id()));
+    QVERIFY(st->setLayerLook(c1, bare, st->lookForPalette(halve->id())));
+    // RGB bars: Blue at Full with the effect, a child on Bar 1 at Half.
+    const quint32 bp = st->addLayer(c1, groupTarget(row->id()));
+    QVERIFY(st->setLayerLook(c1, bp, st->lookForPalette(blue)));
+    QVERIFY(st->setLayerLook(c1, bp, st->lookForPalette(full)));
+    QVERIFY(st->setLayerLook(c1, bp, st->lookForPalette(halve->id())));
+    const quint32 bc = st->addChildLayer(c1, bp, groupTarget(first->id()));
+    QVERIFY(bc != invalidId());
+    QVERIFY(st->setLayerLook(c1, bc, st->lookForPalette(half)));
+
+    Chaser *ch = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
+    QVERIFY(ch != nullptr);
+    go(ch);
+    const QHash<quint32, uchar> v = settle(20);
+    auto blueOf = [this](int bar) {
+        QList<Universe *> ua = m_doc->inputOutputMap()->claimUniverses();
+        const int b = uchar(ua.first()->preGMValues().at(100 + bar * 3 + 2));
+        m_doc->inputOutputMap()->releaseUniverses(false);
+        return b;
+    };
+    auto near = [](int got, int want) { return qAbs(got - want) <= 2; };
+    // The effect runs: the parent's own lights at half of Full.
+    QVERIFY2(near(v.value(0), 128), qPrintable(QString("All's own light: %1, want 128").arg(v.value(0))));
+    QVERIFY2(near(v.value(2), 128), qPrintable(QString("the effect alone: %1, want 128 (from full)")
+                                                   .arg(v.value(2))));
+    QVERIFY2(near(blueOf(1), 128), qPrintable(QString("Bar 2 (the parent's Full): blue %1, want 128")
+                                                   .arg(blueOf(1))));
+    // The child's lights: half of their own level.
+    QVERIFY2(near(v.value(1), 26), qPrintable(QString("the child's light at 20%: %1, want 26 "
+                                                       "(half of its own 51, not of the layer's Full)")
+                                                   .arg(v.value(1))));
+    QVERIFY2(near(blueOf(0), 64), qPrintable(QString("Bar 1 at Half: blue %1, want 64 "
+                                                     "(half of its own Half, not of the layer's Full)")
+                                                 .arg(blueOf(0))));
+    stopAll();
+}
+
 /* Open 15: the Design preview puts out what GO plays, cue for cue --
    overlapping layers, a child, a cue look, a Mix cue (HTP among the
    preview's own scenes, though they win over a running list). */
