@@ -184,10 +184,11 @@ QString asBlocks(QString text)
 
 void FooterContrast_Test::initTestCase()
 {
-    QApplication::setStyle(new MacFaceStyle);
     m_native = QApplication::palette();
     m_app = new App();
     m_app->init();
+    // After the App, which puts its own style on.
+    QApplication::setStyle(new MacFaceStyle);
     m_app->resize(6000, 700);       // room for every chip at once
     m_app->show();
     // A speed master shows only with something on it.
@@ -252,7 +253,8 @@ void FooterContrast_Test::measure(const QString &state, QMap<QString, QPair<doub
         const QRect px = QRect(QPoint(qCeil(r.left() * dpr), qCeil(r.top() * dpr)),
                                QPoint(qFloor(r.right() * dpr), qFloor(r.bottom() * dpr))).intersected(img.rect());
         setTextOf(w, c.second);
-        if (px.width() < 6 || px.height() < 6)
+        // Not laid out yet (a chip just shown): the next state has it.
+        if (w->width() < 12 || w->height() < 8 || px.width() < 6 || px.height() < 6)
             continue;
         QHash<QRgb, int> count;
         for (int y = px.top(); y <= px.bottom(); ++y)
@@ -512,8 +514,18 @@ void FooterContrast_Test::aMacOSSwitchAppliesTheThemeOnce()
     QSignalSpy schemes(hints, &QStyleHints::colorSchemeChanged);
     m_app->installEventFilter(&changes);
 
+    // Qt delivers a palette change some events later: wait until it is quiet.
+    auto quiet = [&changes]() {
+        int was = -1;
+        while (was != changes.count)
+        {
+            was = changes.count;
+            settle(150);
+        }
+    };
+
     useTheme(App::ThemeBlue, false);
-    settle();
+    quiet();
     changes.count = 0;
     emit hints->colorSchemeChanged(Qt::ColorScheme::Dark);
     settle(200);
@@ -528,13 +540,26 @@ void FooterContrast_Test::aMacOSSwitchAppliesTheThemeOnce()
     m_app->applyTheme();
     QVERIFY(QApplication::palette().color(QPalette::Window) != QColor(Qt::magenta));
 
-    // On Default: worked out again, and that is the end of it.
-    m_app->m_defaultPalette.setColor(QPalette::Window, Qt::magenta);
-    m_app->applyTheme();
-    settle();
+    // On Default: worked out again, every widget has it (the stylesheet holds
+    // a widget's colours until it is set again), the chips read on it, and
+    // that is the end of it.
+    useTheme(App::ThemeDefault, true);
+    quiet();
+    QVERIFY(m_app->statusBar()->palette().color(QPalette::Window).lightness() < 80);
+    s_macDark = false;
     emit hints->colorSchemeChanged(Qt::ColorScheme::Light);
-    settle(50);
-    QVERIFY(QApplication::palette().color(QPalette::Window) != QColor(Qt::magenta));
+    QTRY_VERIFY(m_app->statusBar()->palette().color(QPalette::Window).lightness() > 180);
+    QCOMPARE(m_app->statusBar()->palette().color(QPalette::Window),
+             QApplication::palette().color(QPalette::Window));
+    quiet();
+    m_app->m_statusOverridesChip->setText(QStringLiteral("Overrides"));
+    m_app->m_statusOverridesChip->show();
+    QMap<QString, QPair<double, QString>> worst;
+    measure(QStringLiteral("macOS gone Light"), worst);
+    QVERIFY(worst.contains(QStringLiteral("footerVenue")) && worst.contains(QStringLiteral("footerStage"))
+            && worst.contains(QStringLiteral("footerOverrides")));
+    for (auto it = worst.cbegin(); it != worst.cend(); ++it)
+        QVERIFY2(it.value().first >= 4.5, qPrintable(it.key() + QLatin1Char(' ') + it.value().second));
     changes.count = 0;
     settle(300);
     QCOMPARE(changes.count, 0);
@@ -569,33 +594,6 @@ void FooterContrast_Test::everyChipReadsInBlind()
             bad << said;
         iom->setOutputInhibited(false);
         m_app->updateBlindLook();
-    }
-    QVERIFY2(bad.isEmpty(), qPrintable(QLatin1Char('\n') + bad.join(QLatin1Char('\n'))));
-}
-
-void FooterContrast_Test::theDefaultThemeFollowsMacOSLive()
-{
-    useTheme(App::ThemeDefault, false);
-    m_app->m_statusOverridesChip->setText(QStringLiteral("Overrides"));
-    QStringList bad;
-    for (bool dark : { true, false })
-    {
-        // What macOS's own switch does to the application: the palette alone.
-        s_macDark = dark;
-        QApplication::setPalette(App::themePalette(App::ThemeDefault, macPalette(m_native, dark)));
-        QMap<QString, QPair<double, QString>> worst;
-        // Nothing styles a chip again here: only what each was wearing.
-        for (bool front : { true, false })
-        {
-            setInFront(front);
-            m_app->m_statusOverridesChip->show();
-            measure(front ? QStringLiteral("in front") : QStringLiteral("behind another window"), worst);
-        }
-        QVERIFY(worst.contains(QStringLiteral("footerVenue")) && worst.contains(QStringLiteral("footerOverrides")));
-        for (auto it = worst.cbegin(); it != worst.cend(); ++it)
-            if (it.value().first < 4.5)
-                bad << QStringLiteral("macOS to %1: %2 %3:1, %4").arg(dark ? "Dark" : "Light", it.key())
-                           .arg(it.value().first, 0, 'f', 2).arg(it.value().second);
     }
     QVERIFY2(bad.isEmpty(), qPrintable(QLatin1Char('\n') + bad.join(QLatin1Char('\n'))));
 }

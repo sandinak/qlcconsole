@@ -9510,9 +9510,6 @@ void App::changeEvent(QEvent *event)
     QMainWindow::changeEvent(event);
     if (event->type() == QEvent::LanguageChange && m_tab != NULL)
         applyTabLabelMode();
-    // The Default theme follows macOS from Light to Dark and back as it runs.
-    if (event->type() == QEvent::ApplicationPaletteChange && m_statusModeLabel != NULL)
-        FooterChips::refresh(this);
 }
 
 void App::fitTabLabels()

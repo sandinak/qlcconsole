@@ -321,9 +321,6 @@ bool SurfaceChips::eventFilter(QObject *watched, QEvent *event)
         popupMenu();
         return true;
     }
-    // A theme change: the board's glyph is drawn again in the words' colour.
-    if (watched == m_chip && event->type() == QEvent::PaletteChange && m_chip->property("plainInk").toBool())
-        m_chip->setIcon(boardIcon(m_chip->palette().color(QPalette::WindowText)));
     return QWidget::eventFilter(watched, event);
 }
 
@@ -589,7 +586,6 @@ void SurfaceChips::rebuild()
                        : (m_state == Missing && (!stopRed || blinkLit)) || flashing ? QColor(Qt::white)
                        : b->palette().color(QPalette::WindowText);
     b->setIcon(boardIcon(ink));
-    b->setProperty("plainInk", m_state == Normal && !flashing);
     if (m_height > 0)
         b->setFixedHeight(m_height);
     b->installEventFilter(this);

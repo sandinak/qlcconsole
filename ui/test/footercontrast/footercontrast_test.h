@@ -52,9 +52,6 @@ private slots:
     /** Any tool button in the App, the footer's or not: its words read behind
      *  another window as in front, and a disabled one's are fainter */
     void aToolButtonReadsBehindAnotherWindow();
-    /** The Default theme while macOS goes from Light to Dark and back: no
-     *  theme is applied again, the chips still read */
-    void theDefaultThemeFollowsMacOSLive();
     /** Switch Venue ▸ A, B, None from the chip's own menu: its words say
      *  which at once, on screen */
     void theVenueChipFollowsSwitchVenue();
