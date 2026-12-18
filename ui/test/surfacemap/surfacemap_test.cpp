@@ -5253,11 +5253,6 @@ void SurfaceMap_Test::shots()
         m_doc->addFixtureGroup(g);
     }
     giveStrips(m_doc, 7);
-    // The X-Touch, set up as on the owner's bench, its strips given the same groups.
-    SimMidiDevice xtouch(m_doc, m_stub, QStringLiteral("X-Touch INT"), 8, QStringLiteral("Behringer X-Touch"),
-                         profile("Behringer-X-Touch.qxi"));
-    QVERIFY2(xtouch.plug(), qPrintable(xtouch.lastError()));
-    giveStrips(m_doc, 8);
     // A Timeline of three tracks for its Timeline mode.
     Show *p1mShow = new Show(m_doc);
     QVERIFY(m_doc->addFunction(p1mShow));
@@ -5291,8 +5286,7 @@ void SurfaceMap_Test::shots()
     settle();
     const QList<QPair<quint32, QString>> boards = { { 5, QStringLiteral("apcmini-mk2") }, { 0, QStringLiteral("apc40") }, { 1, QStringLiteral("pmj") },
                                                     { 2, QStringLiteral("maizedmx") }, { 3, QStringLiteral("apc64") }, { 4, QStringLiteral("faderport2") },
-                                                    { 6, QStringLiteral("lpd8-mk2") }, { 7, QStringLiteral("icon-p1m") },
-                                                    { 8, QStringLiteral("x-touch") } };
+                                                    { 6, QStringLiteral("lpd8-mk2") }, { 7, QStringLiteral("icon-p1m") } };
     for (const QSize &size : sizes)
     {
         QScrollArea scroll;
@@ -5307,7 +5301,7 @@ void SurfaceMap_Test::shots()
         {
             /* The P1-M alone, as its footer chip shows it: another board's
                wider drawing (the LPD8s') would scroll the page sideways. */
-            if (b.first == 7 || b.first == 8)
+            if (b.first == 7)
                 hub->surfaceMaps()->showOnly(b.first);
             else
                 hub->surfaceMaps()->showMap(b.first);
@@ -5326,8 +5320,6 @@ void SurfaceMap_Test::shots()
                 fp2.set(QStringLiteral("Fader"), 80);
             if (b.first == 6)
                 lpd8.set(QStringLiteral("Knob K1"), 100);
-            if (b.first == 8)
-                xtouch.set(QStringLiteral("Fader 1"), 90);
             settle();
             const QString file = QStringLiteral("%1/%2-surfacemap-%3-%4x%5.png")
                                      .arg(dir, prefix, b.second).arg(size.width()).arg(size.height());
@@ -5450,6 +5442,67 @@ void SurfaceMap_Test::boardShots()
     }
     m_stub->m_hasFeedback = false;
     m_stub->m_acceptShowControl = false;
+}
+
+void SurfaceMap_Test::siteBoardShots_data()
+{
+    QTest::addColumn<QString>("port");
+    QTest::addColumn<QString>("profileName");
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<QString>("out");
+    QTest::newRow("x-touch") << QStringLiteral("X-Touch INT") << QStringLiteral("Behringer X-Touch")
+                             << QStringLiteral("Behringer-X-Touch.qxi") << QStringLiteral("x-touch");
+    QTest::newRow("apc40") << QStringLiteral("APC40 mkII") << kApc << QStringLiteral("Akai-APC40-mkII.qxi")
+                           << QStringLiteral("apc40-mkii");
+    QTest::newRow("apc64") << QStringLiteral("APC64 DAW") << QStringLiteral("Akai APC64")
+                           << QStringLiteral("Akai-APC64.qxi") << QStringLiteral("apc64");
+    QTest::newRow("apc mini") << QStringLiteral("APC mini mk2 Control") << QStringLiteral("Akai APC Mini mk2")
+                              << QStringLiteral("Akai-APCMini-mk2.qxi") << QStringLiteral("apc-mini-mk2");
+    QTest::newRow("lpd8 mk2") << QStringLiteral("LPD8 mk2") << QStringLiteral("Akai LPD8 mk2")
+                              << QStringLiteral("Akai-LPD8-mk2.qxi") << QStringLiteral("lpd8-mk2");
+    QTest::newRow("pmj") << kPmj << kPmj << QStringLiteral("PMJ-Black-1.qxi") << QStringLiteral("pmj-black-1");
+    QTest::newRow("maizedmx") << QStringLiteral("USB2.0-MIDI Port 1") << kMaize
+                              << QStringLiteral("MaizeDMX-Playback-Controller.qxi") << QStringLiteral("maizedmx");
+    QTest::newRow("faderport 2") << QStringLiteral("PreSonus FP2") << QStringLiteral("PreSonus FaderPort 2")
+                                 << QStringLiteral("PreSonus-FaderPort-2.qxi") << QStringLiteral("faderport-2");
+    QTest::newRow("p1-m") << QStringLiteral("iCON P1-M Port 1") << QStringLiteral("iCON P1-M")
+                          << QStringLiteral("iCON-P1-M.qxi") << QStringLiteral("icon-p1-m");
+}
+
+void SurfaceMap_Test::siteBoardShots()
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty())
+        QSKIP("QLC_SHOT_DIR not set");
+    QDir().mkpath(dir);
+    QFETCH(QString, port);
+    QFETCH(QString, profileName);
+    QFETCH(QString, file);
+    QFETCH(QString, out);
+    m_stub->m_hasFeedback = true;
+    // A show with four groups, so a board with strips has them to name.
+    for (const char *name : { "Front", "Back", "Sides", "Cyc" })
+    {
+        FixtureGroup *g = new FixtureGroup(m_doc);
+        g->setName(QString::fromLatin1(name));
+        m_doc->addFixtureGroup(g);
+    }
+    SimMidiDevice board(m_doc, m_stub, port, 0, profileName, profile(file));
+    QVERIFY2(board.plug(), qPrintable(board.lastError()));
+    giveStrips(m_doc, 0);
+    QScrollArea scroll;
+    scroll.setWidgetResizable(true);
+    ControlSurfacesPanel *hub = new ControlSurfacesPanel(m_doc);
+    scroll.setWidget(hub);
+    scroll.resize(1440 - 240, 900 - 120);
+    scroll.show();
+    settle();
+    hub->surfaceMaps()->showOnly(0);
+    settle();
+    SurfaceMapView *whole = hub->surfaceMaps()->view(0);
+    QVERIFY2(whole != nullptr, "no map of the board");
+    QVERIFY(whole->grab().save(QStringLiteral("%1/site-board-%2.png").arg(dir, out)));
+    m_stub->m_hasFeedback = false;
 }
 
 QTEST_MAIN(SurfaceMap_Test)
