@@ -19,7 +19,7 @@ you, keep using it.
 | The engine: scenes, chasers, sequences, collections, EFX, RGB matrices, shows, scripts, the same DMX output | The **Show Tree**: cue lists with tracking, cue numbers, sub-cues and hits |
 | .qxw files, opened and saved as they are | The **Run** tab: GO, Back, standby, what the next cue changes |
 | The fixture library, your own definitions, the fixture editor | **Build** and the Workbench: looks made of palettes on groups |
-| Art-Net, sACN, DMX USB, MIDI, OSC, HID and the other plugins | The **Lighting Studio**: the rig in 3D, lit by the show |
+| Art-Net, sACN, DMX USB, MIDI, OSC, HID and the other plugins | The **Lighting Studio** to design the rig, and the **Rig Overview** to view it in 3D, lit by the show |
 | The Virtual Console, Simple Desk and web access | Focus from the stage with a game controller; venues; QLab and MIDI Show Control |
 | Show Manager, as the **Timeline** | A readiness footer, autosave, and control boards that set themselves up |
 

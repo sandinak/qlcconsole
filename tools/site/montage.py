@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
 # load.py finds an uploaded file by its name, so a new cut needs a new
 # name: bump CUT and change home.html to match.
-CUT = 4
+CUT = 5
 OUT = os.path.join(HERE, "assets", f"hero-montage-{CUT}")
 W, H, FPS = 1280, 800, 30
 HOLD, FADE = 3.4, 0.6          # seconds a scene is alone, seconds of crossfade
@@ -31,8 +31,8 @@ REEL = os.environ.get("QC_REEL", os.path.join(HERE, "reel"))
 # Clips:  ("clip:NAME", caption, seconds to skip at its start); NAME-1280.mp4 in REEL.
 SCENES = [
     ("docs/course/images/lesson-1-1/rig-chorus.png", "The rig, lit by the show", (0.5, 0.55)),
-    ("clip:rig", "See the whole rig move in 3D", 0.1),
-    ("tools/site/news/images/v0.6.0-lighting-studio-rig.png", "Plot it in 3D, aim at the stage", (0.5, 0.45)),
+    ("docs/images/lighting-studio-top-view.png", "Design the rig in the Lighting Studio", (0.6, 0.4)),
+    ("clip:rig", "View it in 3D in the Rig Overview", 0.1),
     ("clip:look", "Build a look, watch it on the rig", 0.0),
     ("clip:tree", "Write the show cue by cue", 0.0),
     ("clip:go", "Run it: press GO", 0.0),

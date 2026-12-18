@@ -305,7 +305,8 @@ FEATURE_GROUPS = [
      "a full-screen Standby and GO, and looks built from palettes on groups.",
      ["the-show-tree-the-show-as-cues", "run-and-the-cue-runner", "build-and-the-workbench"]),
     ("the-rig", "See the rig before you hang it",
-     "Plot the stage in 3D, aim at marks on the stage, focus from the stage itself, "
+     "Design the rig in the Lighting Studio and view it in 3D in the Rig Overview, aim at marks on the stage, "
+     "focus from the stage itself, "
      "and take the show to the next room with its focus.",
      ["the-lighting-studio-and-the-rig-overview", "focus-from-the-stage", "venues-house-rig-and-tour-package"]),
     ("running-the-show", "Run it safely, from anywhere",
