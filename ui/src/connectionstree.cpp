@@ -81,6 +81,7 @@
 #include "fixture.h"
 #include "wleddiscovery.h"
 #include "wledconfigcheck.h"
+#include "olanodecheck.h"
 #include "wleddevicesdialog.h"
 #include <QLineEdit>
 #include "doc.h"
@@ -932,6 +933,12 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
     /* A WLED set up (or not) after its patch: the universe's Output says so. */
     if (WledConfigCheck *check = WledConfigCheck::instance())
         connect(check, &WledConfigCheck::writeChanged, this, [this]() {
+            if (m_byUniverse != nullptr && m_byUniverse->isChecked())
+                refresh();
+        });
+    /* An OLA node read (or changed): the universe's Output says what is wrong there. */
+    if (OlaNodeCheck *ola = OlaNodeCheck::instance())
+        connect(ola, &OlaNodeCheck::changed, this, [this]() {
             if (m_byUniverse != nullptr && m_byUniverse->isChecked())
                 refresh();
         });
@@ -6697,6 +6704,21 @@ QList<ConnectionsTree::OutputLegCells> ConnectionsTree::outputLegCells(Universe 
             default:
                 destKey += QLatin1Char('|') + pp.value(QStringLiteral("outputIP")).toString();
             break;
+        }
+        /* An OLA node at that address that does not take what this sends,
+           or sends it nowhere (OlaNodeCheck): said on the leg. */
+        if (OlaNodeCheck *ola = OlaNodeCheck::instance())
+        {
+            const bool artnet = op->pluginName() == QLatin1String("ArtNet");
+            if (artnet || op->pluginName() == QLatin1String("E1.31"))
+            {
+                foreach (const OlaNodeCheck::Finding &f, ola->findingsFor(u->id()))
+                {
+                    if (f.problems.isEmpty() == false && f.target.ip == l.ip
+                        && (f.target.protocol == OlaNodeCheck::ArtNet) == artnet)
+                        l.trouble << tr("OLA node: %1").arg(f.problems.join(QStringLiteral("; ")));
+                }
+            }
         }
         l.key = op->pluginName() + QLatin1Char('|') + destKey;
         /* An interface that is not here: kept, waiting for it. */
