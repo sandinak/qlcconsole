@@ -238,6 +238,9 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
             this, SLOT(slotTrackDelete(Track*)));
     connect(m_showview, &MultiTrackView::trackModified,
             m_doc, &Doc::setModified);
+    // A track disabled or enabled: the viewer shows what plays now.
+    connect(m_showview, &MultiTrackView::trackModified, this,
+            [this]() { QTimer::singleShot(0, this, [this]() { updateViewer(); }); });
     connect(m_showview, &MultiTrackView::trackRenamed, this, [this](Track *t) {
         if (m_show != NULL)
             m_show->trackRenamed(t);
@@ -331,12 +334,11 @@ ShowManager::ShowManager(QWidget* parent, Doc* doc)
     m_showview->setContextMenuHook([this](QMenu *m, Track *t, ShowItem *i)
                                    { fillContextMenu(m, t, i); });
     // The edit keys every list has (EditKeys): Cmd+D duplicates the selected
-    // item, else the current track, while the timeline has the focus (Cmd+D
-    // is Add Video anywhere else); F2 renames; Esc clears the selection.
+    // item, else the current track (Edit ▸ Duplicate's key on the rest of the
+    // page); F2 renames; Esc clears the selection.
     {
         EditKeys::Verbs keys;
-        keys.hasSelection = [this]() {
-            return m_showview->selectedItems().isEmpty() == false || m_currentTrack != NULL; };
+        keys.hasSelection = [this]() { return canDuplicate(); };
         keys.duplicate = [this]() { slotDuplicate(); };
         keys.rename = [this]() {
             ShowItem *it = m_showview->getSelectedItem();
@@ -535,17 +537,28 @@ void ShowManager::initActions()
 
     m_addAudioAction = new QAction(QIcon(":/audio.png"),
                                     tr("New &audio"), this);
-    m_addAudioAction->setShortcut(QKeySequence("CTRL+A"));
+    // No key: Cmd/Ctrl+A is Select All.
     connect(m_addAudioAction, SIGNAL(triggered(bool)),
             this, SLOT(slotAddAudio()));
 
     m_addVideoAction = new QAction(QIcon(":/video.png"),
                                     tr("New vi&deo"), this);
-    m_addVideoAction->setShortcut(QKeySequence("CTRL+D"));
+    // No key: Cmd/Ctrl+D is Duplicate (below), as in every list.
     connect(m_addVideoAction, SIGNAL(triggered(bool)),
             this, SLOT(slotAddVideo()));
 
     /* Edit actions */
+    // Cmd/Ctrl+D: the selected clip again, else the current track
+    // (slotDuplicate(), as the timeline's own EditKeys do).
+    m_duplicateAction = new QAction(QIcon(":/editcopy.png"), tr("D&uplicate"), this);
+    m_duplicateAction->setObjectName(QStringLiteral("editDuplicate"));
+    m_duplicateAction->setShortcut(QKeySequence("CTRL+D"));
+    m_duplicateAction->setToolTip(tr("The selected clip again right after itself, "
+                                     "else the selected track again as a new track"));
+    m_duplicateAction->setEnabled(false);
+    connect(m_duplicateAction, SIGNAL(triggered(bool)),
+            this, SLOT(slotDuplicate()));
+
     m_copyAction = new QAction(QIcon(":/editcopy.png"),
                                 tr("&Copy"), this);
     m_copyAction->setShortcut(QKeySequence("CTRL+C"));
@@ -616,7 +629,8 @@ void ShowManager::initActions()
        only in menus, so ⌘D did nothing while no menu was open). Only with
        the focus on the page, so the Show Tree's and the Studio's ⌘D stay
        theirs; event() claims them before the window's own (File ▸ New's ⌘N). */
-    for (QAction *a : { m_addTrackAction, m_addSequenceAction, m_addAudioAction, m_addVideoAction })
+    for (QAction *a : { m_addTrackAction, m_addSequenceAction, m_addAudioAction, m_addVideoAction,
+                        m_duplicateAction })
     {
         a->setShortcutContext(Qt::WidgetWithChildrenShortcut);
         addAction(a);
@@ -736,11 +750,13 @@ void ShowManager::initToolbar()
     editButtonMenu->addAction(m_undoAction);
     editButtonMenu->addAction(m_copyAction);
     editButtonMenu->addAction(m_pasteAction);
+    editButtonMenu->addAction(m_duplicateAction);
     editButtonMenu->addAction(m_deleteAction);
     editButtonMenu->addSeparator();
     editButtonMenu->addAction(m_colorAction);
     editButtonMenu->addAction(m_lockAction);
     editButtonMenu->addAction(m_timingsAction);
+    connect(editButtonMenu, &QMenu::aboutToShow, this, &ShowManager::updateDuplicateAction);
     m_editButton->setMenu(editButtonMenu);
     m_editAction = m_toolbar->addWidget(m_editButton);
 
@@ -2481,6 +2497,20 @@ void ShowManager::openFunctionEditor(quint32 fid)
         showRightEditor(f);
 }
 
+bool ShowManager::canDuplicate() const
+{
+    if (m_show == NULL)
+        return false;
+    return m_showview->selectedItems().isEmpty() == false
+           || (m_currentTrack != NULL && m_show->tracks().contains(m_currentTrack));
+}
+
+void ShowManager::updateDuplicateAction()
+{
+    if (m_duplicateAction != nullptr)
+        m_duplicateAction->setEnabled(canDuplicate());
+}
+
 void ShowManager::slotDuplicate()
 {
     if (m_show == NULL || refuseWhileLocked())
@@ -3669,7 +3699,8 @@ void ShowManager::slotCycleDragged(quint32 startMs, quint32 endMs)
 QAction *ShowManager::pageKeyAction(const QKeyEvent *ke) const
 {
     const QKeySequence key(QKeyCombination(ke->modifiers() & ~Qt::KeypadModifier, Qt::Key(ke->key())));
-    for (QAction *a : { m_addTrackAction, m_addSequenceAction, m_addAudioAction, m_addVideoAction })
+    for (QAction *a : { m_addTrackAction, m_addSequenceAction, m_addAudioAction, m_addVideoAction,
+                        m_duplicateAction })
         if (a != nullptr && a->isEnabled() && a->shortcut() == key)
             return a;
     return nullptr;
@@ -3686,6 +3717,7 @@ bool ShowManager::event(QEvent *ev)
     if (ev->type() == QEvent::ShortcutOverride || ev->type() == QEvent::KeyPress)
     {
         QKeyEvent *ke = static_cast<QKeyEvent *>(ev);
+        updateDuplicateAction();    // the selection now, not at the last menu
         if (QAction *a = pageKeyAction(ke))
         {
             ke->accept();
@@ -5548,6 +5580,9 @@ QList<QPair<Track *, ShowFunction *> > ShowManager::videosAt(quint32 ms) const
     // Top track first, as the timeline draws them.
     foreach (Track *t, m_show->tracks())
     {
+        // A disabled track plays nothing: nothing of it is under the playhead.
+        if (t->isDisabled())
+            continue;
         foreach (ShowFunction *sf, t->showFunctions())
         {
             Function *fn = m_doc->function(sf->functionID());

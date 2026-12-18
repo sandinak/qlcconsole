@@ -157,6 +157,7 @@ private slots:
     /** A multi-head fixture yields one cell PER HEAD (pixel addressing), not one
      *  cell for the whole fixture. */
     void multiHeadYieldsPerHeadCells();
+    void oneGroupsCellsAreKeptNotLaidOutEveryTick();
     void groupsAreLaidAcrossTheStageWhereTheyStand();
     void aBarsHeadsAreAlongItsLength();
     void aLanternIsBuiltOfItsLeds();
@@ -218,6 +219,7 @@ private slots:
      *  manual crossfade its morph. A blocking re-aim (no follow spot) still
      *  takes the new cue's fade. */
     void followSpotSizeReaimKeepsARunningFade();
+    void followSpotReaimsUntilTheZoomSettles();
     void followSpotSizeReaimKeepsAWipe();
     void followSpotSizeReaimKeepsACrossfade();
     void aBlockingReaimStillTakesTheNewCuesFade();

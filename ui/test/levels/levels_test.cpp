@@ -79,6 +79,10 @@
 #include "showsettingsdialog.h"
 #include "showtreeview.h"
 #include "cuerunner.h"
+#include "stagepane.h"
+#include "structurestudioview.h"
+#include "inputoutputmap.h"
+#include "cuerunner.h"
 #include "chaser.h"
 #include "chaserstep.h"
 #include "scene.h"
@@ -862,6 +866,54 @@ void Levels_Test::aGreyedFooterChipSaysItsLevelOnItsFace()
     QVERIFY(chip->chip()->isEnabled());
     m_app->doc()->setMode(Doc::Design);
     QTest::qWait(30);
+}
+
+/* S (docs/design/STUDENT_STAGE.md): at Student the Rig Overview's picture
+   sits in the Run tab beside the list and in the Show Tree under the cue
+   page -- no window to find. Other levels: not there (nor drawn). */
+void Levels_Test::theStageSitsBesideTheWorkAtStudent()
+{
+    ShowLevel *level = ShowLevel::instance();
+    auto runTab = [this]() -> CueRunner * {
+        for (CueRunner *r : m_app->findChildren<CueRunner *>())
+            if (r->runnerSize() == CueRunner::Full)
+                return r;
+        return nullptr;
+    };
+    ShowTreeView *view = ShowTreeView::instance();
+    QVERIFY(view != nullptr);
+    QVERIFY(runTab() != nullptr);
+    auto shown = [](StagePane *p) { return p != nullptr && !p->isHidden(); };
+    QVERIFY(!shown(view->stagePane()));
+    QVERIFY(!shown(runTab()->stagePane()));
+
+    level->setLevel(ShowLevel::Student);
+    level->apply();
+    QTest::qWait(30);
+    QVERIFY(shown(view->stagePane()));
+    QVERIFY(shown(runTab()->stagePane()));
+    StagePane *pane = runTab()->stagePane();
+    // The same renderer as the Rig Overview, live, and its three controls.
+    QVERIFY(pane->view() != nullptr && pane->view()->liveValues());
+    QVERIFY(pane->findChild<QToolButton *>("stagePaneViewMenu") != nullptr);
+    QVERIFY(pane->findChild<QToolButton *>("stagePaneFit") != nullptr);
+    QVERIFY(pane->findChild<QToolButton *>("stagePanePopOut") != nullptr);
+    QCOMPARE(pane->liveText(), QStringLiteral("Nothing playing"));
+
+    // Blackout keeps the lights off the picture: said on it, with the way out.
+    m_app->doc()->inputOutputMap()->setBlackout(true);
+    QTest::qWait(30);
+    QCOMPARE(pane->blockedText(), QStringLiteral("Not showing the lights: Blackout is on."));
+    QVERIFY(!pane->findChild<QWidget *>("stagePaneBlocked")->isHidden());
+    pane->findChild<QPushButton *>("stagePaneBlockedFix")->click();
+    QVERIFY(!m_app->doc()->inputOutputMap()->blackout());
+    QVERIFY(pane->findChild<QWidget *>("stagePaneBlocked")->isHidden());
+
+    level->setLevel(ShowLevel::Standard);
+    level->apply();
+    QTest::qWait(30);
+    QVERIFY(!shown(view->stagePane()));
+    QVERIFY(!shown(runTab()->stagePane()));
 }
 
 void Levels_Test::aHiddenTabIsInTheWindowMenuSwitchLine()

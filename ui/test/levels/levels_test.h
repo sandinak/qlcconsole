@@ -71,6 +71,8 @@ private slots:
     /** A footer control greyed by the level says the level on its face, and
      *  a click says why in the notice line with the Switch. */
     void aGreyedFooterChipSaysItsLevelOnItsFace();
+    // S: the stage beside the work at Student.
+    void theStageSitsBesideTheWorkAtStudent();
     /** Stop All, GO, Back, Blackout, Blind, the Grand Master and the
      *  readiness footer stay at every level; bind() refuses them. */
     void safetyControlsAreNeverHidden();

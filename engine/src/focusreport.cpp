@@ -31,6 +31,7 @@
 #include "qlcfixturedef.h"
 #include "focussession.h"
 #include "focusreport.h"
+#include "focusobservation.h"
 #include "teachingsettings.h"
 #include "showoperate.h"
 #include "rigowner.h"
@@ -346,8 +347,96 @@ QString FocusReport::html(Doc *doc, const QString &venueName, const QString &sho
         }
         h += QStringLiteral("</ul>\n");
     }
+    h += observationsHtml(doc);
     h += QStringLiteral("</body></html>\n");
     return h;
+}
+
+QString FocusReport::observationsHtml(Doc *doc)
+{
+    /* Floor follow phase 2: the points the heads were focused to, kept with
+       the show (every venue's report lists the same), and what they say
+       about each head's offsets (FocusFit). */
+    MonitorProperties *props = doc->monitorProperties();
+    const QList<FocusObservation> all = props->focusObservations();
+    if (all.isEmpty())
+        return QString();
+    auto esc = [](const QString &t) { return t.toHtmlEscaped(); };
+    QList<quint32> fids;
+    for (const FocusObservation &o : all)
+        if (!fids.contains(o.fixtureId))
+            fids << o.fixtureId;
+    auto nameOf = [doc](quint32 fid) {
+        const Fixture *fx = doc->fixture(fid);
+        return fx != nullptr ? fx->name() : tr("Fixture %1").arg(fid);
+    };
+    std::stable_sort(fids.begin(), fids.end(), [&](quint32 a, quint32 b) {
+        return QString::localeAwareCompare(nameOf(a), nameOf(b)) < 0;
+    });
+
+    QString h;
+    h += QStringLiteral("<h2>%1</h2>\n").arg(esc(tr("Measured points")));
+    h += QStringLiteral("<p class=\"meta\">%1</p>\n").arg(esc(
+             tr("Where each light was focused to, kept with the show. Two or more points fit the "
+                "light's offsets; \"Missed by\" is how far each point is from the beam with those.")));
+    const QStringList heads = { tr("Fixture"), tr("Focus to"), tr("Where"), tr("From"), tr("When"),
+                                tr("Missed by") };
+    h += QStringLiteral("<table>\n<tr>");
+    for (const QString &c : heads)
+        h += QStringLiteral("<th>%1</th>").arg(esc(c));
+    h += QStringLiteral("</tr>\n");
+    for (quint32 fid : std::as_const(fids))
+    {
+        const QList<FocusObservation> obs = props->focusObservationsFor(fid);
+        const FocusFit fit = FocusFit::fit(doc, fid);
+        h += QStringLiteral("<tr class=\"call\"><td colspan=\"%1\">%2</td></tr>\n")
+             .arg(heads.size()).arg(esc(nameOf(fid) + QStringLiteral(" \u00b7 ") + fitText(fit)));
+        for (int i = 0; i < obs.size(); ++i)
+        {
+            const FocusObservation &o = obs.at(i);
+            const StageTarget *t = o.targetId != UINT_MAX ? props->stageTarget(o.targetId) : nullptr;
+            QString from;
+            switch (o.source)
+            {
+                case FocusObservation::Fixture: from = tr("a light"); break;
+                case FocusObservation::Camera: from = tr("a camera"); break;
+                case FocusObservation::Manual: default: from = tr("by hand"); break;
+            }
+            const float miss = fit.isFit() && i < fit.missM.size() ? fit.missM.at(i) : -1.0f;
+            const QStringList cells = {
+                QString(), t != nullptr ? t->name() : QStringLiteral("—"),
+                props->stagePositionText(o.point), from, when(o.when.toLocalTime()),
+                miss >= 0.0f ? MonitorProperties::formatStageDistance(miss) : QString() };
+            h += QStringLiteral("<tr>");
+            for (int c = 0; c < cells.size(); ++c)
+            {
+                const bool flag = c == cells.size() - 1 && miss >= FocusFit::kAgreeM;
+                h += flag ? QStringLiteral("<td class=\"flag\">%1</td>").arg(esc(cells.at(c)))
+                          : QStringLiteral("<td>%1</td>").arg(esc(cells.at(c)));
+            }
+            h += QStringLiteral("</tr>\n");
+        }
+    }
+    h += QStringLiteral("</table>\n");
+    return h;
+}
+
+QString FocusReport::fitText(const FocusFit &fit)
+{
+    if (fit.points == 0)
+        return tr("not on the plot: no fit");
+    if (!fit.isFit())
+        return tr("one point: focus it to another to fit its offsets");
+    QString text = tr("fit from %1 points: %2 pan, %3 tilt (now %4, %5)")
+                   .arg(fit.points)
+                   .arg(signedDeg(fit.panOffsetDeg), signedDeg(fit.tiltOffsetDeg),
+                        signedDeg(fit.nowPanOffsetDeg), signedDeg(fit.nowTiltOffsetDeg));
+    if (fit.agrees())
+        return text + QStringLiteral("; ") + tr("the points agree");
+    return text + QStringLiteral("; ")
+           + tr("missed by up to %1: the light's place or facing on the plot may have moved, "
+                "or it was knocked between focuses")
+             .arg(MonitorProperties::formatStageDistance(fit.worstMissM));
 }
 
 QStringList FocusReport::csvColumns()

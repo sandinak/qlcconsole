@@ -302,6 +302,11 @@ public:
     /** Cue @a cueId resolved as it plays (tracked, included, its own; a
      *  sub-cue from its cue). False: no such cue. */
     bool resolvedCue(quint32 cueId, ShowTree::ResolvedCue *out) const;
+    /** Cue @a cueId's own layers in the order the Show Tree lists them
+     *  under it: each top layer followed by its child layers (§3.5), as
+     *  the tree nests them. The boards' strips go in this order. Empty: no
+     *  such cue. */
+    QList<quint32> ownLayerOrder(quint32 cueId) const;
     /** What changes on stage going from cue @a fromCue to cue @a toCue
      *  (§6B "what changes"): per layer, only the attributes that differ --
      *  "Towers → Red, spread +5, gobo Breakup; BackStage in → Green,
@@ -2048,12 +2053,30 @@ public:
      *  view shows. Kept when the preview stops (leaving the tab); invalid
      *  when none, or it was deleted. */
     quint32 editedCue() const;
+    /** The cue in edit without playing it (Screens only, C): the Blind rig
+     *  views follow it, the stage keeps what it had. */
+    void markEdited(quint32 cueId) { setEditedCue(cueId); }
     /** What cue @a cueId puts on stage, as levels: fixture id -> one byte
      *  per channel (0 where it sets nothing). Its scenes' own values and
      *  static looks, intensities HTP between scenes and the rest the later
      *  scene's; effects and other functions are not drawn (their base
      *  only). For a Blind rig view; UI thread. */
     QHash<quint32, QByteArray> cueLevels(quint32 cueId) const;
+    /** A fixture's virtual dimmer in a cue (docs/design/VIRTUAL_DIMMER.md):
+     *  the level its look's Dimmer gives it (0-255; 255 with none) and its
+     *  colour emitters at full, before that level dims them. */
+    struct VirtualDimmer
+    {
+        int level = 255;
+        QHash<quint32, uchar> full;     //!< emitter channel -> value at full
+    };
+    /** Each fixture with no dimmer that cue @a cueId lights a colour on:
+     *  its virtual dimmer there (as cueLevels() lays them; the highest
+     *  level where two scenes light it). UI thread. */
+    QHash<quint32, VirtualDimmer> cueVirtualDimmers(quint32 cueId) const;
+    /** How many times cueLevels() has worked a cue out (a cost, counted
+     *  for tests) */
+    int cueLevelsWorkedOut() const { return m_cueLevelsWorkedOut; }
 
 signals:
     /** The preview started, stopped or moved to another cue. */
@@ -2071,6 +2094,7 @@ private slots:
     void slotTimerFunctionStopped(quint32 fid);
 
 private:
+    friend class TrackBack_Test;
     /** Bring what runs in line with the wanted cue (after a bake, a mode
      *  change, the list starting or stopping). */
     void syncPreview();
@@ -2109,9 +2133,13 @@ private:
      *  levels there, else the nearest cue before it in its list that sets
      *  it (LTP: a curtain stays where it was sent). Empty: none does. */
     QByteArray trackedFixtureLevels(quint32 cueId, quint32 fixtureId) const;
+    /** The same for several fixtures at once: each cue's levels worked out
+     *  once, walking back only as far as the last of them needs */
+    QHash<quint32, QByteArray> trackedFixtureLevels(quint32 cueId, const QList<quint32> &fixtureIds) const;
     /** The cue the machinery is held for; how long its release takes (-1:
      *  that cue's fade; a GO sets the fade of the cue it plays) */
     quint32 m_machineryCue = 0xFFFFFFFF;
+    mutable int m_cueLevelsWorkedOut = 0;
     int m_machineryGlide = -1;
     QSet<quint32> m_runMuted;
     bool m_soloPlaying = false;

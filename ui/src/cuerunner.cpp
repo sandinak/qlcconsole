@@ -22,6 +22,7 @@
 #include <QTreeWidget>
 #include <QHeaderView>
 #include <QToolButton>
+#include <QSignalBlocker>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QMouseEvent>
@@ -43,6 +44,11 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QStyle>
+#include <QStyledItemDelegate>
+#include <QApplication>
+#include <QTime>
+#include <QLocale>
+#include <climits>
 #include <QTimer>
 #include <QSet>
 
@@ -87,6 +93,12 @@
 #include "vcbutton.h"
 #include "usedby.h"
 #include "cueresume.h"
+#include "stagepane.h"
+#include "monitor.h"
+#include "statecolours.h"
+#include "readylight.h"
+#include "preshowcheck.h"
+#include "inputoutputmap.h"
 #include "chaser.h"
 #include "doc.h"
 
@@ -105,6 +117,14 @@ QString seconds(uint ms)
 } // namespace
 
 static QPointer<QAction> s_upgradeAction;
+static QPointer<QAction> s_stopAllAction;
+static QPointer<QAction> s_blackoutAction;
+
+void CueRunner::setSafetyActions(QAction *stopAll, QAction *blackout)
+{
+    s_stopAllAction = stopAll;
+    s_blackoutAction = blackout;
+}
 
 void CueRunner::setUpgradeAction(QAction *action)
 {
@@ -816,6 +836,99 @@ private:
     bool m_dragging = false;
 };
 
+/* R1: the list paints state, not selection. The cue on stage is a band in
+   the Live fill with its own text colour; the cue GO plays is outlined in
+   Standby; in Operate the row only picked (a click there never loads) is a
+   dashed Muted outline with "picked · Enter loads", never the theme's
+   selection fill -- the brightest thing on the list was a stray click's. */
+class CueStateDelegate final : public QStyledItemDelegate
+{
+public:
+    CueStateDelegate(QTreeWidget *tree, std::function<bool()> operate)
+        : QStyledItemDelegate(tree), m_tree(tree), m_operate(std::move(operate)) {}
+
+    enum RowState { Plain, OnStage, Standby };
+    static RowState rowState(const QModelIndex &index)
+    {
+        const QString st = index.sibling(index.row(), ColState).data().toString();
+        if (st.startsWith(QStringLiteral("\u25b6")))       // ▶
+            return OnStage;
+        if (st.startsWith(QStringLiteral("\u25b7")) || st == CueRunner::tr("NEXT"))   // ▷ STANDBY
+            return Standby;
+        return Plain;
+    }
+
+    void paint(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        QStyleOptionViewItem opt(option);
+        initStyleOption(&opt, index);
+        const bool section = index.sibling(index.row(), ColCue).data(RoleSection).toBool();
+        const RowState state = section ? Plain : rowState(index);
+        const bool operate = m_operate && m_operate();
+        const bool picked = (opt.state & QStyle::State_Selected) && state != OnStage;
+        if (state == OnStage)
+        {
+            const QColor fill = StateColours::fill(StateColours::Live, m_tree->palette());
+            const QColor ink = StateColours::onFill(StateColours::Live, m_tree->palette());
+            p->fillRect(opt.rect, fill);
+            opt.backgroundBrush = fill;
+            opt.palette.setColor(QPalette::Text, ink);
+            opt.palette.setColor(QPalette::HighlightedText, ink);
+            opt.palette.setColor(QPalette::Highlight, fill);
+            opt.state &= ~QStyle::State_Selected;
+        }
+        else if (picked && operate)
+        {
+            opt.state &= ~QStyle::State_Selected;
+            if (index.column() == ColState && opt.text.isEmpty())
+            {
+                opt.text = CueRunner::tr("picked · Enter loads");
+                opt.palette.setColor(QPalette::Text, StateColours::text(StateColours::Muted, m_tree->palette()));
+            }
+        }
+        const QWidget *w = opt.widget;
+        QStyle *style = w != nullptr ? w->style() : QApplication::style();
+        style->drawControl(QStyle::CE_ItemViewItem, &opt, p, w);
+
+        if (state == Standby)
+            edges(p, opt.rect, index, QPen(StateColours::text(StateColours::Standby, m_tree->palette()), 2));
+        else if (picked && operate)
+            edges(p, opt.rect, index, QPen(StateColours::text(StateColours::Muted, m_tree->palette()), 1, Qt::DashLine));
+    }
+
+private:
+    /* One outline round the row, drawn a cell at a time: top and bottom on
+       each, the left on the first column shown, the right on the last. */
+    void edges(QPainter *p, const QRect &r, const QModelIndex &index, const QPen &pen) const
+    {
+        p->save();
+        p->setPen(pen);
+        const qreal in = pen.widthF() / 2.0;
+        const QRectF rf = QRectF(r).adjusted(0, in, 0, -in);
+        p->drawLine(QPointF(rf.left(), rf.top()), QPointF(rf.right() + 1, rf.top()));
+        p->drawLine(QPointF(rf.left(), rf.bottom()), QPointF(rf.right() + 1, rf.bottom()));
+        const QHeaderView *h = m_tree->header();
+        int first = -1, last = -1;
+        for (int v = 0; v < h->count(); ++v)
+        {
+            const int c = h->logicalIndex(v);
+            if (h->isSectionHidden(c))
+                continue;
+            if (first < 0)
+                first = c;
+            last = c;
+        }
+        if (index.column() == first)
+            p->drawLine(QPointF(r.left() + in, rf.top()), QPointF(r.left() + in, rf.bottom()));
+        if (index.column() == last)
+            p->drawLine(QPointF(r.right() + 1 - in, rf.top()), QPointF(r.right() + 1 - in, rf.bottom()));
+        p->restore();
+    }
+
+    QTreeWidget *m_tree;
+    std::function<bool()> m_operate;
+};
+
 namespace
 {
 QString chipStyle(const QString &background, bool tiny)
@@ -976,6 +1089,7 @@ void CueRunner::makeTree()
     });
     if (m_size == Full)
     {
+        m_tree->setItemDelegate(new CueStateDelegate(m_tree, [this]() { return m_doc->mode() == Doc::Operate; }));
         m_tree->installEventFilter(this);
         connect(m_tree, &QTreeWidget::itemSelectionChanged, this, &CueRunner::refreshLoadButton);
         connect(m_doc, &Doc::modeChanged, this, &CueRunner::refreshLoadButton, Qt::UniqueConnection);
@@ -1238,6 +1352,15 @@ void CueRunner::buildFullLayout()
     m_mode->setToolTip(tr("LIVE (Operate): the cue lists own the stage. DESIGN: the Show Tree previews what "
                           "is selected. ⌘F12 switches."));
     head->addWidget(m_mode);
+    /* R2: one "is the show ready?" light, the footer's own -- READY, CHECK n,
+       STAGE AT RISK; a click opens Before the House Opens. */
+    m_ready = new QLabel(this);
+    m_ready->setObjectName(QStringLiteral("crReady"));
+    m_ready->setFont(hf);
+    m_ready->setCursor(Qt::PointingHandCursor);
+    m_ready->installEventFilter(this);
+    m_ready->hide();     // until the app's light is there (refreshGlance())
+    head->addWidget(m_ready);
     /* Nothing that comes and goes at run time moves another control: the
        header's buttons line up from the right, so the ones that appear,
        hide or change their words while the show runs (the timecode chip
@@ -1247,7 +1370,7 @@ void CueRunner::buildFullLayout()
     for (QWidget *w : { static_cast<QWidget *>(m_timecode), static_cast<QWidget *>(m_padRunBtn),
                         static_cast<QWidget *>(m_editLiveBtn), static_cast<QWidget *>(m_followBox),
                         static_cast<QWidget *>(m_focusCallsBtn), static_cast<QWidget *>(m_phoneGoBtn),
-                        static_cast<QWidget *>(m_mode) })
+                        static_cast<QWidget *>(m_mode), static_cast<QWidget *>(m_ready) })
     {
         head->removeWidget(w);
         head->addWidget(w);
@@ -1357,6 +1480,132 @@ void CueRunner::buildFullLayout()
         connect(m_doc, &Doc::modeChanged, this, &CueRunner::refreshResume);
     }
 
+    /* R3: the recovery strip, in the message row (Operate only): what a
+       Stop, a Back, Stop All or a Blackout just did, and the way back. Its
+       buttons take no focus, so Space stays GO; nothing plays until GO. */
+    {
+        m_recoverBar = new QFrame(this);
+        m_recoverBar->setObjectName(QStringLiteral("crRecover"));
+        m_recoverBar->setProperty("helpTopic", QStringLiteral("show-control.md#the-way-back"));
+        QHBoxLayout *rh = new QHBoxLayout(m_recoverBar);
+        rh->setContentsMargins(10, 4, 10, 4);
+        m_recoverText = new QLabel(m_recoverBar);
+        m_recoverText->setObjectName(QStringLiteral("crRecoverText"));
+        m_recoverText->setFont(hf);
+        rh->addWidget(m_recoverText, 1);
+        m_recoverAct = new QPushButton(m_recoverBar);
+        m_recoverAct->setObjectName(QStringLiteral("crRecoverAct"));
+        m_recoverAct->setFont(big);
+        m_recoverAct->setFocusPolicy(Qt::NoFocus);
+        connect(m_recoverAct, &QPushButton::clicked, this, [this]() {
+            if (m_recovery == RecoverBlackout)
+            {
+                if (s_blackoutAction != nullptr && s_blackoutAction->isChecked())
+                    s_blackoutAction->trigger();
+                else if (m_doc->inputOutputMap()->blackout())
+                    m_doc->inputOutputMap()->setBlackout(false);
+            }
+            else if (!m_recoverCue.isEmpty())
+                load(m_recoverCue);
+            clearRecovery();
+            refresh();
+        });
+        rh->addWidget(m_recoverAct);
+        m_recoverDismiss = new QPushButton(tr("Dismiss"), m_recoverBar);
+        m_recoverDismiss->setObjectName(QStringLiteral("crRecoverDismiss"));
+        m_recoverDismiss->setFont(big);
+        m_recoverDismiss->setFocusPolicy(Qt::NoFocus);
+        m_recoverDismiss->setToolTip(tr("Forget it: GO goes on from the cue on standby as usual"));
+        connect(m_recoverDismiss, &QPushButton::clicked, this, [this]() { clearRecovery(); });
+        rh->addWidget(m_recoverDismiss);
+        m_recoverBar->hide();
+        msg->addWidget(m_recoverBar, 1);
+        connect(m_doc->showControl(), &ShowControl::cueTaken, this,
+                [this](ShowControl::Command c, quint32 chaser, int fromStep, int, int step, int) {
+                    onCueTaken(int(c), chaser, fromStep, step);
+                }, Qt::QueuedConnection);
+        connect(m_doc->showControl(), &ShowControl::cueListStopped, this, &CueRunner::onListStopped,
+                Qt::QueuedConnection);
+        connect(m_doc->inputOutputMap(), &InputOutputMap::blackoutChanged, this, &CueRunner::onBlackoutChanged,
+                Qt::QueuedConnection);
+        connect(m_doc, &Doc::modeChanged, this, [this]() {
+            if (m_doc->mode() != Doc::Operate)
+                clearRecovery();
+        });
+    }
+
+    /* R1: the Run tab at a glance. Two panes over the list, readable from
+       across the booth: ON STAGE in the Live fill, the cue in large type and
+       its fade; STANDBY outlined in the Standby colour, what GO plays, its
+       timing and the stage manager's note. A compact window drops the list
+       first, never the panes or GO. */
+    QVBoxLayout *onStageLay = nullptr;
+    QVBoxLayout *standbyLay = nullptr;
+    QHBoxLayout *glanceRow = nullptr;
+    {
+        QWidget *glance = new QWidget(this);
+        glance->setObjectName(QStringLiteral("crGlance"));
+        QHBoxLayout *gl = new QHBoxLayout(glance);
+        gl->setContentsMargins(0, 0, 0, 0);
+        gl->setSpacing(12);
+        QFont cap = font();
+        cap.setBold(true);
+        cap.setLetterSpacing(QFont::AbsoluteSpacing, 1.5);
+        // The cue's name: large, a size under GO's own word.
+        QFont glanceFont = font();
+        glanceFont.setPointSizeF(glanceFont.pointSizeF() * 2.0);
+        glanceFont.setBold(true);
+        auto pane = [&](const char *name, QLabel **caption, QLabel **title) {
+            QFrame *f = new QFrame(glance);
+            f->setObjectName(QLatin1String(name));
+            f->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+            QVBoxLayout *l = new QVBoxLayout(f);
+            l->setContentsMargins(14, 2, 14, 2);
+            l->setSpacing(0);
+            *caption = new QLabel(f);
+            (*caption)->setObjectName(QLatin1String(name) + QStringLiteral("Caption"));
+            (*caption)->setFont(cap);
+            l->addWidget(*caption);
+            *title = new QLabel(f);
+            (*title)->setObjectName(QLatin1String(name) + QStringLiteral("Name"));
+            (*title)->setFont(glanceFont);
+            (*title)->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+            (*title)->setMinimumWidth(1);
+            l->addWidget(*title);
+            gl->addWidget(f, 1);
+            return f;
+        };
+        m_onStage = pane("crOnStage", &m_onStageCaption, &m_onStageName);
+        m_onStage->setToolTip(tr("ON STAGE: the cue the audience sees now, and its fade"));
+        onStageLay = static_cast<QVBoxLayout *>(m_onStage->layout());
+        m_onStageFade = new QProgressBar(m_onStage);
+        m_onStageFade->setObjectName(QStringLiteral("crOnStageFade"));
+        m_onStageFade->setRange(0, 100);
+        m_onStageFade->setTextVisible(false);
+        m_onStageFade->setFixedHeight(8);
+        onStageLay->addWidget(m_onStageFade);
+        m_standbyPane = pane("crStandby", &m_standbyCaption, &m_standbyName);
+        m_standbyPane->setToolTip(tr("STANDBY: what GO plays next, its timing and its note"));
+        standbyLay = static_cast<QVBoxLayout *>(m_standbyPane->layout());
+        m_standbyInfo = new QLabel(m_standbyPane);
+        m_standbyInfo->setObjectName(QStringLiteral("crStandbyInfo"));
+        m_standbyInfo->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        m_standbyInfo->setMinimumWidth(1);
+        m_standbyInfo->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        {
+            // Its fade and note beside the caption: one line less.
+            standbyLay->removeWidget(m_standbyCaption);
+            QHBoxLayout *capRow = new QHBoxLayout();
+            capRow->setContentsMargins(0, 0, 0, 0);
+            capRow->addWidget(m_standbyCaption, 0);
+            capRow->addWidget(m_standbyInfo, 1);
+            standbyLay->insertLayout(0, capRow);
+        }
+        glanceRow = gl;
+        v->addWidget(glance);
+        connect(StateColours::instance(), &StateColours::changed, this, &CueRunner::applyGlanceColours);
+    }
+
     makeTree();
     m_tree->setFont(big);
     /* The list, or why there is none, with the group masters (0.4) beside
@@ -1394,12 +1643,32 @@ void CueRunner::buildFullLayout()
     m_empty->hide();
     mid->addWidget(m_empty, 1);
     mid->addWidget(new GroupMasterStrip(m_doc, this));
+    // S: at Student level the stage beside the list.
+    m_midRow = mid;
+    if (ShowLevel *lv = ShowLevel::instance())
+        connect(lv, &ShowLevel::changed, this, &CueRunner::syncStagePane, Qt::UniqueConnection);
+    syncStagePane();
 
     m_now = new QLabel(this);
     m_now->setObjectName(QStringLiteral("crNow"));
     m_now->setFont(hf);
     m_now->setWordWrap(true);
-    v->addWidget(m_now);
+    /* What is on stage in full (its sub-cue, paused, the fade's percent),
+       under the pane's name: one line, the rest on hover. */
+    m_now->setWordWrap(false);
+    m_now->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    m_now->setMinimumWidth(1);
+    m_now->setFont(font());
+    m_now->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    {
+        // Beside the caption, not a line of its own: the list keeps the height.
+        onStageLay->removeWidget(m_onStageCaption);
+        QHBoxLayout *capRow = new QHBoxLayout();
+        capRow->setContentsMargins(0, 0, 0, 0);
+        capRow->addWidget(m_onStageCaption, 0);
+        capRow->addWidget(m_now, 1);
+        onStageLay->insertLayout(0, capRow);
+    }
     /* A focus-call cue armed (docs/design/FOCUS_REFINE_DESIGN.md section 7): waiting for
        the controller's Start; this button, or Cmd+Return, does the same. */
     {
@@ -1450,11 +1719,14 @@ void CueRunner::buildFullLayout()
     connect(m_doc->showTree(), &ShowTreeController::changed, this, &CueRunner::refreshHitsNow);
     m_next = new QLabel(this);
     m_next->setObjectName(QStringLiteral("crNext"));
-    m_next->setFont(big);
-    m_next->setWordWrap(true);
+    m_next->setFont(font());
+    m_next->setWordWrap(false);
+    m_next->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    m_next->setMinimumWidth(1);
     m_next->setToolTip(tr("What GO plays, and what changes on stage: only the attributes that differ from "
                           "now, from the tracking"));
-    v->addWidget(m_next);
+    // The channel-level detail: a small second line, under the timing and note.
+    standbyLay->addWidget(m_next);
     m_subNext = new QLabel(this);
     m_subNext->setObjectName(QStringLiteral("crSubNext"));
     m_subNext->setFont(big);
@@ -1656,29 +1928,93 @@ void CueRunner::buildFullLayout()
     scheduleFitMessages();
 
     makeButtons();
-    // Green only when GO has something to play (Q62).
-    m_go->setStyleSheet(QStringLiteral("QToolButton { background: #2e7d32; color: white; }"
-                                       "QToolButton:disabled { background: palette(mid); "
-                                       "color: palette(midlight); }"));
-    for (QToolButton *b : { m_go, m_subGo })
-    {
-        b->setFont(huge);
-        b->setMinimumHeight(96);
-    }
+    /* Green only when GO has something to play (Q62); flat, so its word
+       reads at 5:1 (the gradient's was 3:1). Disabled it says why. */
+    applyGlanceColours();
+    m_go->setFont(huge);
+    m_go->setMinimumHeight(96);
+    m_subGo->setFont(big);
+    m_subGo->setMinimumHeight(96);
     for (QToolButton *b : { m_subBack, m_back, m_pause, m_stop })
     {
         b->setFont(big);
-        b->setMinimumHeight(64);
+        b->setMinimumHeight(96);
     }
+    // "Space" under GO's word: the key that is GO.
+    m_goKey = new QLabel(tr("Space"), m_go);
+    m_goKey->setObjectName(QStringLiteral("crGoKey"));
+    m_goKey->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    m_goKey->setAlignment(Qt::AlignHCenter | Qt::AlignBottom);
+    m_go->installEventFilter(this);
+    /* In order of risk (R1): Back and Pause, a gap, GO, a gap, Sub GO and
+       Sub Back (only while the list has sub-cues; their room kept so
+       nothing moves), and Stop List alone at the far right. */
     QHBoxLayout *bar = new QHBoxLayout();
     bar->addWidget(makeLoadBox(big), 0);
-    bar->addWidget(m_back, 1);
-    bar->addWidget(m_subBack, 1);
-    bar->addWidget(m_go, 3);
+    bar->addWidget(m_back, 2);
+    bar->addWidget(m_pause, 2);
+    bar->addSpacing(12);
+    bar->addWidget(m_go, 8);
+    bar->addSpacing(12);
     bar->addWidget(m_subGo, 2);
-    bar->addWidget(m_pause, 1);
-    bar->addWidget(m_stop, 1);
+    bar->addWidget(m_subBack, 2);
+    bar->addStretch(1);
+    bar->addWidget(m_stop, 3);
+    m_stop->setText(tr("Stop List"));
     v->addLayout(bar, 0);
+
+    /* Its own STOP ALL and Blackout, 44 px and away from GO (the top bar's
+       are 20 px icons), beside the glance panes so they cost the list no
+       height. They trigger the window's own actions. */
+    {
+        QWidget *strip = new QWidget(this);
+        strip->setObjectName(QStringLiteral("crSafety"));
+        QHBoxLayout *sl = new QHBoxLayout(strip);
+        sl->setContentsMargins(0, 0, 0, 0);
+        sl->setSpacing(8);
+        m_stopAllBtn = new QToolButton(strip);
+        m_stopAllBtn->setObjectName(QStringLiteral("crStopAll"));
+        m_stopAllBtn->setText(tr("STOP ALL"));
+        m_stopAllBtn->setToolTip(tr("Stop everything now: every cue list, function and hit (%1)")
+                                     .arg(App::stopAllShortcut().toString(QKeySequence::NativeText)));
+        m_stopAllBtn->setAccessibleName(tr("Stop All"));
+        m_blackoutBtn = new QToolButton(strip);
+        m_blackoutBtn->setObjectName(QStringLiteral("crBlackout"));
+        m_blackoutBtn->setText(tr("Blackout"));
+        m_blackoutBtn->setCheckable(true);
+        m_blackoutBtn->setToolTip(tr("Every light to zero, the cues still running underneath; again to let go"));
+        for (QToolButton *b : { m_stopAllBtn, m_blackoutBtn })
+        {
+            b->setMinimumHeight(44);
+            b->setFocusPolicy(Qt::NoFocus);
+            QFont bf = big;
+            bf.setBold(b == m_stopAllBtn);
+            b->setFont(bf);
+            b->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+            sl->addWidget(b);
+        }
+        connect(m_stopAllBtn, &QToolButton::clicked, this, [this]() {
+            if (s_stopAllAction != nullptr)
+                s_stopAllAction->trigger();
+            else
+                runTabCommand(m_doc, ShowControl::AllOff);
+        });
+        connect(m_blackoutBtn, &QToolButton::clicked, this, [this](bool) {
+            if (s_blackoutAction != nullptr)
+                s_blackoutAction->trigger();
+            else
+                m_doc->inputOutputMap()->setBlackout(!m_doc->inputOutputMap()->blackout());
+            m_blackoutBtn->setChecked(m_doc->inputOutputMap()->blackout());
+        });
+        connect(m_doc->inputOutputMap(), &InputOutputMap::blackoutChanged, m_blackoutBtn,
+                &QToolButton::setChecked, Qt::QueuedConnection);
+        m_blackoutBtn->setChecked(m_doc->inputOutputMap()->blackout());
+        if (glanceRow != nullptr)
+            glanceRow->addWidget(strip, 0);
+        else
+            v->addWidget(strip);
+    }
+    applyGlanceColours();
 
     /* The hits armed now, under GO (feat/052-run-hits). */
     m_hitScroll = new QScrollArea(this);
@@ -1701,10 +2037,15 @@ void CueRunner::buildFullLayout()
     connect(m_doc, &Doc::modeChanged, this, &CueRunner::refreshHitStrip, Qt::UniqueConnection);
     refreshHitStrip();
 
-    // Keyboard GO in the Run tab, as QLab's: Space.
-    QShortcut *space = new QShortcut(QKeySequence(Qt::Key_Space), this, nullptr, nullptr,
-                                     Qt::WidgetWithChildrenShortcut);
-    connect(space, &QShortcut::activated, this, &CueRunner::go);
+    /* Keyboard GO, as QLab's: Space. In Operate anywhere in the window
+       while the Run tab shows (a click on the Grand Master no longer leaves
+       Space doing nothing); a text field keeps its own spaces (it takes the
+       key first). In Design only with the focus in the Run tab. */
+    m_spaceGo = new QShortcut(QKeySequence(Qt::Key_Space), this, nullptr, nullptr,
+                              Qt::WidgetWithChildrenShortcut);
+    connect(m_spaceGo, &QShortcut::activated, this, &CueRunner::go);
+    connect(m_doc, &Doc::modeChanged, this, &CueRunner::refreshSpaceGo, Qt::UniqueConnection);
+    refreshSpaceGo();
 }
 
 /* The VC sizes: the info area over the buttons, a handle between them
@@ -2105,6 +2446,26 @@ void CueRunner::setRunnerSize(Size size)
     m_resumeBar = nullptr;
     m_resumeText = nullptr;
     m_resumeLoad = nullptr;
+    // R1 / R3: the glance row, the safety strip and the recovery bar.
+    m_onStage = nullptr;
+    m_onStageCaption = nullptr;
+    m_onStageName = nullptr;
+    m_onStageFade = nullptr;
+    m_standbyPane = nullptr;
+    m_standbyCaption = nullptr;
+    m_standbyName = nullptr;
+    m_standbyInfo = nullptr;
+    m_goKey = nullptr;
+    m_ready = nullptr;
+    m_stopAllBtn = nullptr;
+    m_blackoutBtn = nullptr;
+    m_recoverBar = nullptr;
+    m_recoverText = nullptr;
+    m_recoverAct = nullptr;
+    m_recoverDismiss = nullptr;
+    m_spaceGo = nullptr;
+    m_midRow = nullptr;
+    m_stagePane = nullptr;
     m_loadCue = nullptr;
     m_loadBtn = nullptr;
     m_phoneGoBtn = nullptr;
@@ -2415,7 +2776,8 @@ void CueRunner::stopPressed()
     }
     m_stop->setText(tr("Press Again"));
     m_stop->setToolTip(tr("Press again to stop this list (it waits %1 s)").arg(kStopArmMs / 1000));
-    m_stop->setStyleSheet(QStringLiteral("QToolButton { background: #c62828; color: white; border-radius: 4px; }"));
+    m_stop->setStyleSheet(QStringLiteral("QToolButton { %1 border-radius: 6px; }")
+                              .arg(StateColours::chipStyle(StateColours::Risk)));
     m_stop->setAccessibleName(tr("Press again to stop the list"));
     m_stopArm->start();
 }
@@ -2426,11 +2788,12 @@ void CueRunner::disarmStop()
         m_stopArm->stop();
     if (m_stop == nullptr)
         return;
-    m_stop->setText(tr("Stop"));
+    m_stop->setText(m_size == Full ? tr("Stop List") : tr("Stop"));
     m_stop->setToolTip(tr("Stop this list (%1 stops everything)")
                        .arg(App::stopAllShortcut().toString(QKeySequence::NativeText)));
     m_stop->setStyleSheet(QString());
     m_stop->setAccessibleName(QString());
+    applyGlanceColours();       // R1: Stop List's own outline back
 }
 
 void CueRunner::load(const QString &cue)
@@ -2562,6 +2925,17 @@ void CueRunner::refreshLoadButton()
 
 bool CueRunner::eventFilter(QObject *watched, QEvent *ev)
 {
+    if (m_ready != nullptr && watched == m_ready && ev->type() == QEvent::MouseButtonRelease)
+    {
+        PreshowCheck::openFor(m_doc, window());
+        return true;
+    }
+    // "Space" sits under GO's word, inside the button.
+    if (m_goKey != nullptr && watched == m_go && (ev->type() == QEvent::Resize || ev->type() == QEvent::Show))
+    {
+        const int h = m_goKey->sizeHint().height();
+        m_goKey->setGeometry(0, m_go->height() - h - 6, m_go->width(), h);
+    }
     if (m_messages != nullptr && watched == m_messages)
     {
         if (ev->type() == QEvent::ChildAdded)
@@ -3182,6 +3556,10 @@ void CueRunner::updateStates()
         m_fade->setValue(qMax(0, progress));
     }
 
+    if (cur >= 0)
+        m_lastPlayingStep = cur;
+    refreshGlance(ch, lid, cur, curSub, standby, loaded, loadedSub, progress, heldDeleted);
+
     // The cues after NEXT (compact).
     if (!m_upcoming.isEmpty())
     {
@@ -3218,6 +3596,20 @@ void CueRunner::updateStates()
             m_subGo->setToolTip(tip);
     }
     m_subBack->setEnabled(running && ch->isSubGoStep(cur) && ch->canSubBack());
+    if (m_size == Full)
+    {
+        // R1: the sub pair only for a list with sub-cues, or while Sub GO fires the cue's hits.
+        bool subs = false;
+        for (int i = 0; ch != nullptr && i < ch->stepsCount() && !subs; ++i)
+            subs = ch->isSubGoStep(i);
+        m_hasSubCues = subs;
+        const bool showSubs = subs || m_subGo->isEnabled();
+        if (m_subGo->isHidden() == showSubs)
+        {
+            m_subGo->setVisible(showSubs);
+            m_subBack->setVisible(showSubs);
+        }
+    }
     m_back->setEnabled(canBack(ch));        // = running
     m_pause->setEnabled(running);
     m_pause->setText(running && ch->isPaused() ? tr("Resume") : tr("Pause"));
@@ -3350,9 +3742,22 @@ void CueRunner::refreshHitStrip()
                 m_hitHome = new QWidget();
                 m_hitHome->setObjectName(QStringLiteral("crHitHome"));
             }
-            proxy = new VCButton(m_hitHome, m_doc);
-            proxy->hide();
-            proxy->setHit(h);
+            /* A proxy is the strip's, not the show's: a VCButton sets
+               itself up through its setters, each marking the show
+               modified. A GO that armed a new hit left the show unsaved,
+               restarted autosave and, in Design, re-ran the footer's Show
+               Review 2 s later -- 0.6 s of the GUI thread on CoupDeGras as
+               Fire Spread began (2026-12-17). Made quietly, the show stays
+               as it was. */
+            const bool wasModified = m_doc->isModified();
+            {
+                const QSignalBlocker quiet(m_doc);
+                proxy = new VCButton(m_hitHome, m_doc);
+                proxy->hide();
+                proxy->setHit(h);
+                if (!wasModified)
+                    m_doc->resetModified();
+            }
             m_hitProxies.insert(h, proxy);
         }
 
@@ -3572,4 +3977,351 @@ QString CueRunner::timecodeText() const
                       .arg((ms / 1000) % 60, 2, 10, QLatin1Char('0'))
                       .arg(int((ms % 1000) * fps / 1000), 2, 10, QLatin1Char('0'));
     return tc->isRunning() ? tr("TC %1").arg(t) : tr("TC %1 hold").arg(t);
+}
+
+/****************************************************************************
+ * The Run tab at a glance (R1) and the recovery strip (R3)
+ ****************************************************************************/
+
+QString CueRunner::onStageName() const
+{
+    return m_onStageName == nullptr ? QString() : m_onStageName->text();
+}
+
+QString CueRunner::onStageCaption() const
+{
+    return m_onStageCaption == nullptr ? QString() : m_onStageCaption->text();
+}
+
+QString CueRunner::standbyName() const
+{
+    return m_standbyName == nullptr ? QString() : m_standbyName->text();
+}
+
+QString CueRunner::standbyCaption() const
+{
+    return m_standbyCaption == nullptr ? QString() : m_standbyCaption->text();
+}
+
+QString CueRunner::standbyInfo() const
+{
+    return m_standbyInfo == nullptr ? QString() : m_standbyInfo->text();
+}
+
+void CueRunner::applyGlanceColours()
+{
+    if (m_go != nullptr && m_size == Full)
+    {
+        /* Flat Live fill; disabled, neutral (it looked enabled in green). */
+        m_go->setStyleSheet(QStringLiteral("QToolButton#crGo:enabled { background: %1; color: %2; border: none; "
+                                           "border-radius: 6px; }"
+                                           "QToolButton:disabled { background: palette(button); "
+                                           "color: palette(window-text); border: 1px solid palette(mid); }")
+                            .arg(StateColours::fill(StateColours::Live).name(),
+                                 StateColours::onFill(StateColours::Live).name()));
+        if (m_goKey != nullptr)
+        {
+            QPalette kp = m_goKey->palette();
+            kp.setColor(QPalette::WindowText, StateColours::onFill(StateColours::Live));
+            m_goKey->setPalette(kp);
+        }
+    }
+    if (m_stop != nullptr && m_size == Full && (m_stopArm == nullptr || !m_stopArm->isActive()))
+        m_stop->setStyleSheet(QStringLiteral("QToolButton#crStop { %1 border-radius: 6px; font-weight: bold; }"
+                                             "QToolButton#crStop:disabled { border: 1px solid palette(mid); "
+                                             "font-weight: normal; }")
+                              .arg(StateColours::outlineStyle(StateColours::Risk, 3)));
+    if (m_stopAllBtn != nullptr)
+        m_stopAllBtn->setStyleSheet(QStringLiteral("QToolButton#crStopAll { %1 border: none; border-radius: 4px; "
+                                                   "padding: 0px 18px; }")
+                                    .arg(StateColours::chipStyle(StateColours::Risk)));
+    if (m_blackoutBtn != nullptr)
+        m_blackoutBtn->setStyleSheet(QStringLiteral("QToolButton#crBlackout { padding: 0px 16px; "
+                                                    "border: 1px solid palette(mid); border-radius: 4px; }"
+                                                    "QToolButton#crBlackout:checked { %1 }")
+                                     .arg(StateColours::chipStyle(StateColours::Risk)));
+    if (m_onStage != nullptr)
+    {
+        const QColor fill = StateColours::fill(StateColours::Live);
+        const QColor ink = StateColours::onFill(StateColours::Live);
+        const bool live = m_onStage->property("live").toBool();
+        m_onStage->setStyleSheet(live
+            ? QStringLiteral("QFrame#crOnStage { background: %1; border-radius: 6px; }"
+                             "QFrame#crOnStage QLabel { color: %2; }"
+                             "QFrame#crOnStage QProgressBar { background: %3; border: none; border-radius: 4px; }"
+                             "QFrame#crOnStage QProgressBar::chunk { background: %2; border-radius: 4px; }")
+                  .arg(fill.name(), ink.name(), fill.darker(160).name())
+            : QStringLiteral("QFrame#crOnStage { border: 1px solid palette(mid); border-radius: 6px; }"
+                             "QFrame#crOnStage QLabel { color: %1; }")
+                  .arg(StateColours::text(StateColours::Muted).name()));
+        m_onStageCaption->setStyleSheet(QString());
+    }
+    if (m_standbyPane != nullptr)
+    {
+        const bool armed = m_standbyPane->property("armed").toBool();
+        m_standbyPane->setStyleSheet(armed
+            ? QStringLiteral("QFrame#crStandby { %1 border-radius: 6px; }"
+                             "QLabel#crStandbyCaption { color: %2; }")
+                  .arg(StateColours::outlineStyle(StateColours::Standby, 3),
+                       StateColours::text(StateColours::Standby).name())
+            : QStringLiteral("QFrame#crStandby { border: 1px solid palette(mid); border-radius: 6px; }"
+                             "QFrame#crStandby QLabel { color: %1; }")
+                  .arg(StateColours::text(StateColours::Muted).name()));
+    }
+    if (m_recoverBar != nullptr)
+        m_recoverBar->setStyleSheet(QStringLiteral("QFrame#crRecover { %1 border-radius: 6px; }")
+                                    .arg(StateColours::outlineStyle(m_recovery == RecoverBlackout
+                                                                    ? StateColours::Risk : StateColours::Standby)));
+    if (m_tree != nullptr)
+        m_tree->viewport()->update();
+}
+
+void CueRunner::refreshGlance(Chaser *ch, quint32 listId, int cur, int curSub, int standby,
+                              bool loaded, int loadedSub, int progress, bool heldDeleted)
+{
+    if (m_onStage == nullptr)
+        return;
+    if (m_ready != nullptr && m_ready->isHidden() && ReadyLight::instance() != nullptr)
+    {
+        ReadyLight::instance()->attach(m_ready);
+        m_ready->show();
+    }
+    const bool running = ch != nullptr && ch->isRunning();
+
+    // ON STAGE: the cue, large; its fade under it.
+    QString name;
+    QString caption = tr("ON STAGE");
+    if (!running)
+    {
+        name = ch == nullptr ? QString() : tr("Nothing on stage");
+        caption = tr("STAGE");
+    }
+    else if (heldDeleted)
+        name = tr("A deleted cue, held until GO");
+    else
+    {
+        name = cueText(m_doc, ch, listId, cur, -1);
+        if (curSub >= 0)
+            name += QStringLiteral(" · ") + cueText(m_doc, ch, listId, cur, curSub);
+        if (ch->isPaused())
+            caption = tr("ON STAGE · PAUSED");
+    }
+    if (m_onStageName->text() != name)
+    {
+        m_onStageName->setText(name);
+        m_onStageName->setToolTip(name);
+    }
+    if (m_onStageCaption->text() != caption)
+        m_onStageCaption->setText(caption);
+    const bool fading = running && progress >= 0 && progress < 100;
+    m_onStageFade->setVisible(fading);
+    {
+        QSizePolicy keep = m_onStageFade->sizePolicy();
+        if (!keep.retainSizeWhenHidden())
+        {
+            keep.setRetainSizeWhenHidden(true);
+            m_onStageFade->setSizePolicy(keep);
+        }
+    }
+    m_onStageFade->setValue(qBound(0, progress, 100));
+
+    // STANDBY: what GO plays, its timing and note.
+    QString sbName, sbCaption, sbInfo;
+    if (ch == nullptr)
+        sbCaption = tr("STANDBY");
+    else if (standby < 0)
+    {
+        sbCaption = tr("STANDBY");
+        sbName = tr("End of the list");
+    }
+    else
+    {
+        int toSub = loaded ? loadedSub : -1;
+        sbCaption = loaded ? tr("STANDBY · GO plays this") : tr("NEXT · GO plays this");
+        sbName = cueText(m_doc, ch, listId, standby, toSub);
+        if (m_tree != nullptr)
+            for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+            {
+                QTreeWidgetItem *item = *it;
+                if (item->data(ColCue, RoleSection).toBool() || item->data(ColCue, RoleStep).toInt() != standby
+                    || item->data(ColCue, RoleSub).toInt() != toSub)
+                    continue;
+                QStringList parts;
+                if (!item->text(ColTiming).isEmpty())
+                    parts << item->text(ColTiming);
+                if (!item->text(ColNote).isEmpty())
+                    parts << tr("Note: “%1”").arg(item->text(ColNote));
+                sbInfo = parts.join(QStringLiteral(" · "));
+                break;
+            }
+    }
+    if (m_standbyName->text() != sbName)
+    {
+        m_standbyName->setText(sbName);
+        m_standbyName->setToolTip(sbName);
+    }
+    if (m_standbyCaption->text() != sbCaption)
+        m_standbyCaption->setText(sbCaption);
+    if (m_standbyInfo->text() != sbInfo)
+    {
+        m_standbyInfo->setText(sbInfo);
+        m_standbyInfo->setToolTip(sbInfo);
+    }
+
+    // The panes' colours follow their state: Live only while a cue plays,
+    // the Standby outline only while GO has something to play.
+    const bool live = running && !heldDeleted;
+    const bool armed = ch != nullptr && standby >= 0;
+    if (m_onStage->property("live").toBool() != live || m_standbyPane->property("armed").toBool() != armed
+        || !m_onStage->property("styled").toBool())
+    {
+        m_onStage->setProperty("live", live);
+        m_onStage->setProperty("styled", true);
+        m_standbyPane->setProperty("armed", armed);
+        applyGlanceColours();
+    }
+
+    // Disabled GO says why (it looked enabled, greyed green).
+    m_go->setAccessibleDescription(canGo(m_doc, ch) ? QString() : tr("Nothing on standby"));
+    if (m_goKey != nullptr)
+    {
+        const QString key = canGo(m_doc, ch) ? tr("Space") : tr("Nothing on standby");
+        if (m_goKey->text() != key)
+        {
+            m_goKey->setText(key);
+            QPalette kp = m_goKey->palette();
+            kp.setColor(QPalette::WindowText, canGo(m_doc, ch) ? StateColours::onFill(StateColours::Live)
+                                                               : palette().color(QPalette::WindowText));
+            m_goKey->setPalette(kp);
+            const int h = m_goKey->sizeHint().height();
+            m_goKey->setGeometry(0, m_go->height() - h - 6, m_go->width(), h);
+        }
+    }
+}
+
+void CueRunner::refreshSpaceGo()
+{
+    if (m_spaceGo == nullptr)
+        return;
+    const Qt::ShortcutContext ctx = m_doc->mode() == Doc::Operate ? Qt::WindowShortcut
+                                                                  : Qt::WidgetWithChildrenShortcut;
+    if (m_spaceGo->context() != ctx)
+        m_spaceGo->setContext(ctx);
+}
+
+bool CueRunner::isRecoveryShown() const
+{
+    return m_recoverBar != nullptr && isMessageShown(m_recoverBar);
+}
+
+QString CueRunner::recoveryText() const
+{
+    return isRecoveryShown() ? m_recoverText->text() : QString();
+}
+
+void CueRunner::setRecovery(Recovery kind, const QString &text, const QString &action, const QString &cue)
+{
+    if (m_recoverBar == nullptr)
+        return;
+    m_recovery = kind;
+    m_recoverCue = cue;
+    m_recoverText->setText(text);
+    m_recoverText->setToolTip(text);
+    m_recoverAct->setText(action);
+    m_recoverAct->setVisible(!action.isEmpty());
+    m_recoverAct->setToolTip(kind == RecoverBlackout
+        ? tr("Let the blackout go: the lights come back to the cues running underneath")
+        : tr("LOAD it: it waits on standby, nothing plays and the stage stays as it is. GO plays it."));
+    applyGlanceColours();
+    setMessageShown(m_recoverBar, true);
+}
+
+void CueRunner::clearRecovery()
+{
+    if (m_recoverBar == nullptr || m_recovery == NoRecovery)
+        return;
+    m_recovery = NoRecovery;
+    m_recoverCue.clear();
+    setMessageShown(m_recoverBar, false);
+}
+
+namespace
+{
+QString clockNow()
+{
+    return QLocale().toString(QTime::currentTime(), QLocale::ShortFormat);
+}
+} // namespace
+
+void CueRunner::onCueTaken(int command, quint32 chaserId, int fromStep, int step)
+{
+    Chaser *ch = chaser();
+    if (ch == nullptr || chaserId != ch->id())
+        return;
+    if (command == ShowControl::Go || command == ShowControl::Load)
+    {
+        // The way forward taken: what a Stop or a Back offered is done with.
+        if (m_recovery == RecoverStop || m_recovery == RecoverBack || m_recovery == RecoverStopAll)
+            clearRecovery();
+        return;
+    }
+    if (command != ShowControl::Back || m_doc->mode() != Doc::Operate || fromStep < 0 || fromStep == step)
+        return;
+    const QString from = cueText(m_doc, ch, listId(), fromStep, -1);
+    const QString to = step >= 0 ? cueText(m_doc, ch, listId(), step, -1) : QString();
+    const QString fromCue = ch->stepCue(fromStep);
+    setRecovery(RecoverBack,
+                to.isEmpty() ? tr("Went back from %1 (%2).").arg(from, clockNow())
+                             : tr("Went back from %1 to %2 (%3).").arg(from, to, clockNow()),
+                fromCue.isEmpty() ? QString() : tr("Load %1 as Standby").arg(fromCue), fromCue);
+}
+
+void CueRunner::onListStopped(quint32 chaserId)
+{
+    if (m_doc->mode() != Doc::Operate)
+        return;
+    Chaser *ch = chaser();
+    if (ch == nullptr || (chaserId != ch->id() && chaserId != UINT_MAX))
+        return;
+    const int step = m_lastPlayingStep;
+    const QString cue = step >= 0 ? ch->stepCue(step) : QString();
+    const QString what = step >= 0 ? cueText(m_doc, ch, listId(), step, -1) : QString();
+    const bool all = chaserId == UINT_MAX;
+    QString text;
+    if (what.isEmpty())
+        text = all ? tr("Stopped everything (%1).").arg(clockNow()) : tr("Stopped the list (%1).").arg(clockNow());
+    else
+        text = all ? tr("Stopped everything at %1 (%2).").arg(what, clockNow())
+                   : tr("Stopped at %1 (%2).").arg(what, clockNow());
+    setRecovery(all ? RecoverStopAll : RecoverStop, text,
+                cue.isEmpty() ? QString() : tr("Load %1 as Standby").arg(cue), cue);
+}
+
+void CueRunner::onBlackoutChanged(bool on)
+{
+    if (on && m_doc->mode() == Doc::Operate)
+        setRecovery(RecoverBlackout, tr("BLACKOUT: every light at zero."), tr("Blackout Off"), QString());
+    else if (!on && m_recovery == RecoverBlackout)
+        clearRecovery();
+}
+
+/* S (docs/design/STUDENT_STAGE.md): the Rig Overview's picture beside the
+   list at Student level, so a GO is seen without a window to find. */
+void CueRunner::syncStagePane()
+{
+    if (m_size != Full || m_midRow == nullptr)
+        return;
+    const bool want = StagePane::wantedAtThisLevel();
+    if (want && m_stagePane == nullptr)
+    {
+        m_stagePane = new StagePane(m_doc, this);
+        // After the list (and its empty state): list and stage share the row.
+        m_midRow->insertWidget(m_midRow->indexOf(m_empty) + 1, m_stagePane, 1);
+        connect(m_stagePane, &StagePane::popOutRequested, this, []() {
+            if (Monitor *mon = Monitor::instance())
+                mon->showStageOverview();
+        });
+    }
+    if (m_stagePane != nullptr)
+        m_stagePane->setVisible(want);
 }

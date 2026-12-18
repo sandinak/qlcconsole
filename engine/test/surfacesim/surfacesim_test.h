@@ -207,6 +207,21 @@ private slots:
     void theXTouchSetsItselfUpAndItsMotorsFollow();
     void theXTouchsMasterFaderPicksUpAndItsShiftLights();
     void anOlderShowsXTouchExtBoardIsMovedToInt();
+    /** His show on dink (0.6.0): INT and EXT both patched with the X-Touch
+     *  profile, and this computer's saved "yes, EXT is an X-Touch" from
+     *  before EXT was known as the DIN port. After the load and a replug
+     *  EXT is still no board: no profile, no "Found again", no listening. */
+    void theXTouchsExtStaysNoBoardAfterAReplug();
+    /** The X-Touch's cable pulled (dink, 0.6.0): nothing is written to its
+     *  port once the port is going (no "lights off" to a port CoreMIDI is
+     *  taking away). */
+    void theXTouchIsNotWrittenToAsItsPortGoes();
+    /** Put back, the X-Touch is not spoken to first: nothing goes out until
+     *  it asks to connect (its challenge, answered at once), then its
+     *  refresh goes out paced, never all in one millisecond. */
+    void aReturningXTouchWaitsToBeAskedThenIsSentPaced();
+    /** One that never asks gets its refresh after a quiet moment. */
+    void aReturningXTouchThatNeverAsksIsSentAfterAQuietMoment();
     /** X-Touch run modes (docs/design/XTOUCH_RUN_MODES.md): MIDI picks Cues,
      *  INPUTS the Timeline, the mode's key lit and the other dark, the
      *  assignment display says CU / TL; in Operate it takes SHIFT; with no
@@ -241,7 +256,12 @@ private slots:
      *  selection (never GO), MUTE is the preview's Mute; the mode key
      *  switch drops a ride. In Operate the edits are refused, said. */
     void theXTouchsShowTreeModeRidesTheSelectedCuesLayers();
+    void theXTouchsFaderStaysWhereTheHandLeftIt();
     void theXTouchsShowTreeModeEditsInDesignOnly();
+    void aRideLetGoOfIsSaidOnTheBoardAndInTheFooter();
+    /* Bench NX2 (docs/design/VIRTUAL_DIMMER.md): fails on b06de9e4c, where
+       a layer of colour-only lights parked its motor at 0 and rode nothing */
+    void theXTouchRidesALayerOfColourOnlyLights();
     /** A.INST: Build mode, the Workbench's layers on the strips: a cue's
      *  layer rides, a scene's fader has no job ("--"), SEL selects the
      *  row, UNDO is Build's, SHIFT + F1 / F2 add a scene / an EFX (F1 / F2

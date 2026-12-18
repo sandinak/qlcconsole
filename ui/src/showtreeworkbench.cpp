@@ -49,6 +49,7 @@
 #include "workbench.h"
 #include "showlevel.h"
 #include "treecuestack.h"
+#include "workbenchstack.h"
 #include "function.h"
 #include "doc.h"
 
@@ -70,6 +71,7 @@ struct ShowTreeView::WorkbenchDock
     bool suspended = false;
     quint32 resumeLayer = 0xFFFFFFFF;
     QString resumeSignature;
+    quint32 resumeFunction = 0xFFFFFFFF;    //!< a function open in it when the tab was left
 };
 
 static QSplitter *mainSplitter(ShowTreeView *v)
@@ -117,11 +119,44 @@ bool ShowTreeView::openSelectionInWorkbench()
         return false;
     }
     const NodeKind kind = currentKind();
+    bool ok = false;
     if (kind == LayerNode)
-        return openInWorkbench(cueId, currentId(), QString(), alsoSelectedLayers(cueId, currentId()));
-    if (kind == TrackedLayerNode)
-        return openInWorkbench(cueId, invalidId(), m_tree->currentItem()->data(0, TargetRole).toString());
-    return openInWorkbench(cueId);
+        ok = openInWorkbench(cueId, currentId(), QString(), alsoSelectedLayers(cueId, currentId()));
+    else if (kind == TrackedLayerNode)
+        ok = openInWorkbench(cueId, invalidId(), m_tree->currentItem()->data(0, TargetRole).toString());
+    else
+        ok = openInWorkbench(cueId);
+    if (ok)
+        answerOpenInWorkbench();
+    return ok;
+}
+
+/* Open in Workbench always answers (bench NX9: with the cue already docked
+   -- the tree's selection had opened it -- nothing changed, and nothing
+   said so): the Workbench's width back if it was squeezed shut, its band
+   lit for a moment, and the hint names what is in it. */
+void ShowTreeView::answerOpenInWorkbench()
+{
+    Workbench *bench = dockedWorkbench();
+    if (bench == nullptr)
+        return;
+    if (QSplitter *split = mainSplitter(this))
+    {
+        const int at = split->indexOf(bench);
+        QList<int> sizes = split->sizes();
+        if (at >= 0 && at < sizes.size() && sizes.at(at) < 200)
+        {
+            int total = 0;
+            for (int s : sizes)
+                total += s;
+            if (total > 0 && sizes.size() >= 4)
+                split->setSizes({ total * 17 / 100, total * 23 / 100, 0, total * 60 / 100 });
+        }
+    }
+    bench->show();
+    bench->flashDockBand();
+    if (bench->stack() != nullptr)
+        m_hint->setText(tr("%1 is in the Workbench").arg(bench->stack()->title()));
 }
 
 bool ShowTreeView::dockWorkbench()
@@ -131,6 +166,12 @@ bool ShowTreeView::dockWorkbench()
     m_wb->suspended = false;
     if (isWorkbenchDocked())
         return true;
+    // Nowhere to dock: nothing borrowed (a Workbench lent and never given back
+    // left Build with a stand-in and the tree with its own, unseen by a board).
+    QSplitter *split = mainSplitter(this);
+    QSplitter *vsplit = pageSplitter(this);
+    if (split == nullptr || vsplit == nullptr)
+        return false;
     Workbench *bench = m_wb->borrow ? m_wb->borrow() : nullptr;
     if (bench == nullptr)
     {
@@ -138,10 +179,6 @@ bool ShowTreeView::dockWorkbench()
             m_wb->own = new Workbench(m_doc, this);
         bench = m_wb->own;
     }
-    QSplitter *split = mainSplitter(this);
-    QSplitter *vsplit = pageSplitter(this);
-    if (split == nullptr || vsplit == nullptr)
-        return false;
     m_wb->sizes = split->sizes();
     m_wb->bench = bench;
     m_wb->docked = true;
@@ -276,7 +313,8 @@ bool ShowTreeView::openInWorkbench(quint32 cueId, quint32 layerId, const QString
         m_wb->syncing = false;
         bench->refreshEditor();           // the page for all of them
     }
-    m_hint->setText(tr("%1 is in the Workbench: ↩ Show Tree puts the page back").arg(bench->stack()->title()));
+    // C: the ↩ Show Tree button says it; the name is in the Workbench's header.
+    m_hint->clear();
     updateButtons();
     slotPreviewChanged();
     return true;
@@ -570,6 +608,12 @@ void ShowTreeView::suspendWorkbench()
     if (!isWorkbenchDocked() || !m_wb->borrow)
         return;
     const quint32 cueId = m_wb->cue;
+    /* A function open in it (a collection, a scene: opened here, or from a
+       cue's layer with ▣ Open) comes back too, not only the cue (bench
+       NX7: the tab left and come back to, the Workbench was empty and a
+       board's Build mode strips blank). */
+    m_wb->resumeFunction = qobject_cast<FunctionStack *>(m_wb->bench->stack()) != nullptr
+                               ? m_wb->bench->loadedFunction() : Function::invalidId();
     m_wb->suspended = true;
     closeWorkbench();
     m_wb->cue = cueId;
@@ -581,9 +625,18 @@ void ShowTreeView::resumeWorkbench()
         return;
     m_wb->suspended = false;
     const quint32 cueId = m_wb->cue;
+    const quint32 fid = m_wb->resumeFunction;
     m_wb->cue = invalidId();
-    if (!m_st.isNull() && m_st->cue(cueId) != nullptr)
+    m_wb->resumeFunction = Function::invalidId();
+    const bool cue = !m_st.isNull() && m_st->cue(cueId) != nullptr;
+    if (cue)
         openInWorkbench(cueId, m_wb->resumeLayer, m_wb->resumeSignature);
+    if (m_doc->function(fid) == nullptr)
+        return;
+    if (cue && isWorkbenchDocked())
+        m_wb->bench->open(fid);             // ↩ goes back to the cue, as before
+    else if (!cue)
+        openFunctionInWorkbench(fid);
 }
 
 void ShowTreeView::destroyWorkbenchDock()

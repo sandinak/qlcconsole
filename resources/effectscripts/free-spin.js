@@ -30,7 +30,7 @@
 
     effect.parameters = [
         { name: "axis",      description: "Axis", values: ["Pan", "Tilt", "Pan and tilt"], defaultValue: 0 },
-        { name: "speed",     description: "Speed (1 = slowest the head goes, 100 = fastest)", min: 1, max: 100, defaultValue: 30 },
+        { name: "speed",     description: "Speed (1 = slowest the head goes, 100 = fastest)", unit: "%", min: 1, max: 100, defaultValue: 30 },
         { name: "rpm",       label: "RPM", description: "RPM, where the definition gives it (0 = off: use Speed)", min: 0, max: 200, defaultValue: 0 },
         { name: "direction", description: "Direction", values: ["Clockwise", "Counter-clockwise", "Alternate fixtures", "Bounce"], defaultValue: 0 },
         { name: "bounce",    description: "Seconds between bounces", min: 1, max: 120, defaultValue: 8 },

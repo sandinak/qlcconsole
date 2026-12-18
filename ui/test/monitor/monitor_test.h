@@ -63,6 +63,7 @@ private slots:
      *  Top view with their labels, moved from the same menu, and on the Rig
      *  Overview's floor. */
     void stageMarksAreDrawnOnThePlotAndTheOverview();
+    void theRigOverviewDrawsTheUpstageLine();
     /** Apron depth is one rig undo step a change: two changes, two undos,
      *  each back to the depth before it; Cancel leaves none. */
     void apronDepthIsOneUndoStepAChange();
@@ -94,6 +95,7 @@ private slots:
     void theFooterReadoutNeverCoversTheViewControls();
     void initTestCase();
     void init();
+    void cleanup();
     void cleanupTestCase();
 
     void addTrussAccepted();
@@ -968,6 +970,12 @@ private slots:
     /** A lantern is a practical (hurricane / porch lantern): hook, cap,
      *  glass and base, glowing all round. */
     void aLanternIsAPracticalThatGlowsAllRound();
+    /** A plot on another tab works out no fixture's colour or level as the
+     *  values change; it shows each as it is now the moment it is back. */
+    void aHiddenPlotLeavesItsFixturesAlone();
+    /** A playing cue's values reach the plot at its live pace: the first at
+     *  once, a burst's last on the next live frame. */
+    void aPlayingCueIsDrawnAtThePlotsPace();
     /** A staff is a pole wound with LED strip: a helix from the side, a
      *  dot from above. */
     void aStaffIsAPoleWoundWithLedStrip();

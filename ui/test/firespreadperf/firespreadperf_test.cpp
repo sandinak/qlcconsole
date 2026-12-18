@@ -458,6 +458,81 @@ void FireSpreadPerf_Test::anUnreachedHeadCostsNothingToRead()
                             .arg(darkMs).arg(burningMs)));
 }
 
+/* This thread's CPU time, in ns (EffectInstance_Test's matrix budget
+   counts the same way: a busy gate host swells wall-clock time). */
+static qint64 threadCpuNs(const QElapsedTimer &wall)
+{
+#if defined(Q_OS_UNIX) && defined(CLOCK_THREAD_CPUTIME_ID)
+    struct timespec ts;
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) == 0)
+        return qint64(ts.tv_sec) * 1000000000LL + qint64(ts.tv_nsec);
+#endif
+    return wall.nsecsElapsed();
+}
+
+/* The cost CoupDeGras-0.2 showed (2026-12-17): its Fire Spread, burning
+   over 23,000 channels, took 7-8 ms of every 20 ms engine tick on the GUI
+   thread in an optimised build (dink), 36-39% of it, and with the 2D plot
+   drawing too the thread was full. Fire Spread over this rig is the
+   gate's stand-in for it: a change that makes the script or the host's
+   reading of it (parseIntents(), buildFixturesArray()) slower shows here,
+   and a host that writes a channel twice shows as more writes than the
+   look has channels. */
+void FireSpreadPerf_Test::theBurningRigFitsTheEngineTick()
+{
+    Doc *doc = m_app->doc();
+    int channels = 0;
+    for (quint32 id : m_lookFixtures)
+        if (Fixture *fx = doc->fixture(id))
+            channels += int(fx->channels());
+    QVERIFY(channels > 0);
+
+    m_fire->setOffStageClock(12000);
+    m_fire->runTick();                      // burning everywhere
+    const int writes = int(m_fire->dmxWrites().size());
+    QVERIFY2(writes > channels / 4, qPrintable(QString("only %1 writes over %2 channels").arg(writes).arg(channels)));
+    QVERIFY2(writes <= channels, qPrintable(QString("%1 writes a tick over %2 channels").arg(writes).arg(channels)));
+
+#ifdef __OPTIMIZE__
+    const double defaultBudget = 12.0;
+#else
+    const double defaultBudget = 48.0;      // x4 unoptimised, as M1380's
+#endif
+    const double budget = qEnvironmentVariableIsSet("QLC_FIRE_BUDGET_MS")
+        ? qEnvironmentVariable("QLC_FIRE_BUDGET_MS").toDouble()
+        : defaultBudget * (qEnvironmentVariableIsSet("QLC_SLOW_BUILD") ? 3.0 : 1.0);
+    const int ticks = 10;
+    QElapsedTimer clock;
+    clock.start();
+    double ms = 0;
+    qint64 at = 12000;
+    for (int attempt = 0; attempt < 4; ++attempt)
+    {
+        const qint64 from = threadCpuNs(clock);
+        for (int i = 0; i < ticks; ++i)
+        {
+            at += 20;
+            m_fire->setOffStageClock(at);
+            m_fire->runTick();
+        }
+        const double run = double(threadCpuNs(clock) - from) / 1e6 / ticks;
+        ms = attempt == 0 ? run : qMin(ms, run);
+        if (budget <= 0 || ms <= budget)
+            break;
+    }
+    REPORT("burning: %.2f ms CPU a tick, %d writes over %d channels (budget %.0f ms)", ms, writes, channels, budget);
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+    {
+        QFile f(dir + QStringLiteral("/firespread-tick.txt"));
+        if (f.open(QIODevice::Append | QIODevice::Text))
+            f.write(QString::asprintf("%s: burning %.2f ms CPU a tick, %d writes over %d channels (budget %.0f ms)\n",
+                                      defaultBudget > 12.0 ? "unoptimised" : "optimised", ms, writes, channels, budget).toUtf8());
+    }
+    if (budget > 0)
+        QVERIFY2(ms <= budget, qPrintable(QString("a burning tick took %1 ms of CPU (budget %2 ms)").arg(ms, 0, 'f', 2).arg(budget)));
+}
+
 namespace
 {
 /* The answers @p in gives at @p ms: one intent a cell (@p cells). */

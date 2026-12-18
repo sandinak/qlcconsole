@@ -43,6 +43,8 @@
 #include <QHelpEvent>
 #include <QWheelEvent>
 #include <QToolButton>
+#include <QFormLayout>
+#include <QTabBar>
 #include <QToolBar>
 #include <QSplitter>
 #include <QHeaderView>
@@ -126,7 +128,10 @@
 #include "qlcchannel.h"
 #include "qlcfixturemode.h"
 #include "itemicons.h"
+#include "valuenudge.h"
+#include "statecolours.h"
 #include "showtreeview.h"
+#include "showlevel.h"
 #include <QColorDialog>
 #include "stagecolourpicker.h"
 #include "callingscriptview.h"
@@ -234,8 +239,9 @@ static QStringList treeText(QTreeWidget *tree)
         QString line = QString(depth * 2, QLatin1Char(' ')) + (*it)->text(0);
         // The info column as it reads, each flag column by its header (Q104).
         QStringList cols;
+        // The Looks column (A) has its own tests: it repeats the layer's looks.
         for (int c = 1; c < tree->columnCount(); ++c)
-            if (!(*it)->text(c).isEmpty())
+            if (c != ShowTreeView::LooksCol && !(*it)->text(c).isEmpty())
                 cols << (c == ShowTreeView::InfoCol ? (*it)->text(c)
                                                     : tree->headerItem()->text(c) + " " + (*it)->text(c));
         if (!cols.isEmpty())
@@ -4810,6 +4816,71 @@ void ShowTreeView_Test::planPopOutWindow()
     QVERIFY(again != nullptr);
     QCOMPARE(again->size(), geo.size());
     again->close();
+    QSettings().remove(LinePlanWindow::geometryKey());
+}
+
+/* The pop-out's order strip names the lights over where they hang, as its
+   plan does at that size; the strip in the layer page (1x) stays numbers
+   only. A name with no room is cut short in the middle, never overlapping. */
+void ShowTreeView_Test::thePopOutStripNamesItsLights()
+{
+    QSettings().remove(LinePlanWindow::geometryKey());
+    QList<Fixture *> spots { placedSpot(m_doc, "L1", -4), placedSpot(m_doc, "L2", -1),
+                             placedSpot(m_doc, "R1", 2), placedSpot(m_doc, "R2", 4) };
+    FixtureGroup *all = new FixtureGroup(m_doc);
+    all->setName("All");
+    m_doc->addFixtureGroup(all);
+    for (Fixture *f : spots)
+        all->assignFixture(f->id());
+    StageTarget *edge = m_doc->monitorProperties()->addStageTarget();
+    edge->setName("DS-Edge");
+    edge->setPosition(QVector3D(0, 3, 0));
+    edge->setLinePoints({ QVector3D(-5, 0, 0), QVector3D(5, 0, 0) });
+    edge->makeLine();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L");
+    const quint32 c1 = st->addCue(list, -1, "Wide");
+    Target t;
+    t.groups << all->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(st->aimPaletteFor(edge->id()))));
+    QVERIFY(st->setLayerLook(c1, l1, ShowTreeController::lineParamLook(KeySpread, "5")));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 900);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(l1, c1));
+    view.openLinePlanWindow();
+    LinePlanWindow *win = view.linePlanWindow();
+    QVERIFY(win != nullptr);
+    win->resize(1000, 800);
+    QTest::qWait(10);
+    QVERIFY(win->strip()->drawScale() >= 1.6);
+    QCOMPARE(win->strip()->dots().count(), 4);
+    win->strip()->grab();
+    QCOMPARE(win->strip()->namesDrawn(), QStringList({ "L1", "L2", "R1", "R2" }));
+
+    // The layer page's own strip, at its small size: numbers only.
+    for (LineSpreadPreview *strip : view.findChildren<LineSpreadPreview *>())
+        if (strip != win->strip() && strip->isVisible() && strip->drawScale() < 1.6)
+        {
+            strip->grab();
+            QVERIFY(strip->namesDrawn().isEmpty());
+        }
+
+    // Long names in a narrow window: cut short, never wider than their room.
+    spots.at(1)->setName("Downstage left of centre special number two");
+    spots.at(2)->setName("Downstage right of centre special number three");
+    QVERIFY(view.selectNode(l1, c1));
+    win->resize(420, 340);
+    QTest::qWait(10);
+    if (win->strip()->drawScale() >= 1.6)
+    {
+        win->strip()->grab();
+        for (const QString &n : win->strip()->namesDrawn())
+            QVERIFY2(n.size() < 40, qPrintable(n));
+    }
     QSettings().remove(LinePlanWindow::geometryKey());
 }
 
@@ -11916,6 +11987,413 @@ void ShowTreeView_Test::pickersDockInTheWindow()
    (not white / 100%), show each change on the layer at once as one undo step,
    Cancel puts it back, and Apply keeps it without filing a second palette
    for the same value. */
+/* A (docs/design/CUE_AT_A_GLANCE.md): the Looks column says what each
+   layer sets -- a swatch and name, the level, the position -- and what a
+   tracked row carries in, greyed. */
+void ShowTreeView_Test::theLooksColumnShowsEachLayersLooks()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const Target tgt = groupTarget(towers->id());
+    const quint32 l1 = st->addLayer(c1, tgt);
+    const quint32 blue = colour(QColor("#2040ff"), "Blue");
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(blue)));
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(dimmer(128, "Half"))));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.tree()->expandAll();
+    QCOMPARE(view.tree()->headerItem()->text(ShowTreeView::LooksCol), QString("Looks"));
+    QVERIFY(!view.tree()->isColumnHidden(ShowTreeView::LooksCol));
+
+    QTreeWidgetItem *layer = rowOf(view.tree(), ShowTreeView::LayerNode, l1, c1);
+    QVERIFY(layer != nullptr);
+    const QVariantList chips = layer->data(ShowTreeView::LooksCol, ShowTreeView::LooksRole).toList();
+    QCOMPARE(chips.count(), 2);
+    QCOMPARE(chips.at(0).toMap().value("kind").toString(), QString("colour"));
+    QCOMPARE(chips.at(0).toMap().value("colour").value<QColor>(), QColor("#2040ff"));
+    QCOMPARE(chips.at(0).toMap().value("text").toString(), QString("Blue"));
+    QCOMPARE(chips.at(1).toMap().value("text").toString(), QString("50%"));
+    QVERIFY(!chips.at(0).toMap().value("tracked").toBool());
+    QCOMPARE(layer->text(ShowTreeView::LooksCol), QString::fromUtf8("Blue · 50%"));
+
+    // The cue row: its colours as swatches.
+    QTreeWidgetItem *cue1 = rowOf(view.tree(), ShowTreeView::CueNode, c1);
+    QVERIFY(cue1 != nullptr);
+    QCOMPARE(cue1->data(ShowTreeView::LooksCol, ShowTreeView::LooksRole).toList().count(), 1);
+
+    // Cue 2 carries it in: the same chips, tracked.
+    QTreeWidgetItem *carried = nullptr;
+    for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+        if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::TrackedLayerNode
+            && (*it)->data(0, ShowTreeView::CueRole).toUInt() == c2)
+            carried = *it;
+    QVERIFY(carried != nullptr);
+    const QVariantList tracked = carried->data(ShowTreeView::LooksCol, ShowTreeView::LooksRole).toList();
+    QCOMPARE(tracked.count(), 2);
+    QVERIFY(tracked.at(0).toMap().value("tracked").toBool());
+}
+
+void ShowTreeView_Test::lookChipsFoldFromTheRight()
+{
+    QFont f;
+    const QFontMetrics fm(f);
+    const QVariantList chips = {
+        QVariantMap({ { "kind", "colour" }, { "text", "Deep Lavender" }, { "colour", QColor("#8060ff") } }),
+        QVariantMap({ { "kind", "colour" }, { "text", QString() }, { "colour", QColor("#ff8000") } }),
+        QVariantMap({ { "kind", "level" }, { "text", "Full" } }),
+        QVariantMap({ { "kind", "position" }, { "text", QString::fromUtf8("◎ Down centre") } }),
+    };
+    // Room for all: every chip, swatches first.
+    QList<QPair<QRect, QVariantMap>> laid = ShowTreeView::layoutLookChips(QRect(0, 0, 600, 20), chips, fm);
+    QCOMPARE(laid.count(), 4);
+    QCOMPARE(laid.at(0).second.value("drawn").toString().isEmpty(), true);
+    QCOMPARE(laid.at(1).second.value("drawn").toString(), QString("Deep Lavender"));
+    for (int i = 1; i < laid.count(); ++i)
+        QVERIFY(laid.at(i).first.left() >= laid.at(i - 1).first.right());
+    QVERIFY(laid.last().first.right() <= 600);
+
+    // Narrow: the position goes first, then the level; the swatches stay.
+    const int narrow = 12 * 2 + 6 + fm.horizontalAdvance("Full") + 30;
+    laid = ShowTreeView::layoutLookChips(QRect(0, 0, narrow, 20), chips, fm);
+    QStringList kinds;
+    for (const auto &c : laid)
+        kinds << c.second.value("kind").toString();
+    QVERIFY2(!kinds.contains("position"), qPrintable(kinds.join(",")));
+    QCOMPARE(kinds.count("colour"), 2);
+    laid = ShowTreeView::layoutLookChips(QRect(0, 0, 40, 20), chips, fm);
+    kinds.clear();
+    for (const auto &c : laid)
+        kinds << c.second.value("kind").toString();
+    QCOMPARE(kinds, QStringList({ "colour", "colour" }));
+}
+
+void ShowTreeView_Test::theLiveCueHasABar()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const Target tgt = groupTarget(towers->id());
+    QVERIFY(st->setTargetLook(c1, tgt, st->lookForPalette(dimmer(255, "Full"))));
+    QVERIFY(st->setTargetLook(c2, tgt, st->lookForPalette(dimmer(128, "Half"))));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.refreshLiveCues();
+    QVERIFY(view.liveCues().isEmpty());
+
+    QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, QString(), QString() }));
+    settleDmx(m_doc);
+    view.refreshLiveCues();
+    QVERIFY(view.isLiveCue(c1));
+    QVERIFY(!view.isLiveCue(c2));
+    // The bar is painted at the row's left edge, Live's fill.
+    QTreeWidgetItem *row = rowOf(view.tree(), ShowTreeView::CueNode, c1);
+    QVERIFY(row != nullptr);
+    view.tree()->scrollToItem(row);
+    QCoreApplication::processEvents();
+    const QRect rect = view.tree()->visualItemRect(row);
+    const QImage shot = view.tree()->viewport()->grab().toImage();
+    const QColor edge = shot.pixelColor(1, rect.center().y());
+    QCOMPARE(edge.rgb(), StateColours::fill(StateColours::Live).rgb());
+
+    QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, QString(), QString() }));
+    settleDmx(m_doc);
+    view.refreshLiveCues();
+    QVERIFY(view.isLiveCue(c2));
+    QVERIFY(!view.isLiveCue(c1));
+    // The live bar follows on its own, four times a second, while the tab shows.
+    Chaser *ch = qobject_cast<Chaser *>(m_doc->function(st->cueList(list)->chaser));
+    QVERIFY(ch != nullptr);
+    ch->stop(FunctionParent::master());
+    settleDmx(m_doc);
+    QTRY_VERIFY_WITH_TIMEOUT(view.liveCues().isEmpty(), 2000);
+}
+
+/* B: a click on a Looks chip opens a value popover with what a designer
+   says at a tech -- warmer, paler, down five -- and where it applies:
+   this cue only (the next cue keeps what it had), from here on, or a
+   shared palette everywhere. Never Everywhere by default. */
+void ShowTreeView_Test::theValuePopoverNudgesThisCueOnly()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    st->addCue(list, 0, "Two");
+    st->addCue(list, 1, "Three");
+    const Target tgt = groupTarget(towers->id());
+    const quint32 l1 = st->addLayer(c1, tgt);
+    const quint32 white = colour(QColor("#ffffff"), "Open White");
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(white)));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.tree()->expandAll();
+    QTreeWidgetItem *layer = rowOf(view.tree(), ShowTreeView::LayerNode, l1, c1);
+    QVERIFY(layer != nullptr);
+    QVERIFY(view.openValuePopover(layer, KeyColour));
+    QVERIFY(view.dockedPickerOpen());
+    QCOMPARE(view.popoverColour(), QColor("#ffffff"));
+    QCOMPARE(view.popoverScope(), int(ShowTreeView::ScopeThisCue));
+    // Used once: no Everywhere. It tracks on to cue 3: From here on is offered.
+    QVERIFY(!view.popoverOffersEverywhere());
+    QVERIFY2(view.popoverScopeText(ShowTreeView::ScopeFromHere).contains("3"),
+             qPrintable(view.popoverScopeText(ShowTreeView::ScopeFromHere)));
+    QVERIFY(view.findChild<QPushButton *>("stNudge_warmer") != nullptr);
+
+    view.nudgePopover("warmer");
+    view.nudgePopover("warmer");
+    const QColor warm = view.popoverColour();
+    QCOMPARE(warm.rgb(), ValueNudge::warmer(QColor("#ffffff"), 2).rgb());
+    // Reset is back where it opened; then warm again.
+    view.nudgePopover("reset");
+    QCOMPARE(view.popoverColour(), QColor("#ffffff"));
+    view.nudgePopover("warmer");
+    view.nudgePopover("warmer");
+
+    const int depth = st->undoDepth();
+    view.applyDockedPicker();
+    QCOMPARE(st->undoDepth(), depth + 1);
+    // Cue 1 is warmer; the palette and cue 2 keep the white.
+    const CueList *cl = st->cueList(list);
+    const QList<ResolvedCue> r = st->resolved(*cl);
+    const QLCPalette *now = m_doc->palette(r.at(0).layer(tgt)->values.value(KeyColour).look.palettes.first());
+    QVERIFY(now != nullptr);
+    QCOMPARE(now->rgbValue().rgb(), warm.rgb());
+    QCOMPARE(m_doc->palette(white)->rgbValue(), QColor("#ffffff"));
+    QCOMPARE(r.at(1).layer(tgt)->values.value(KeyColour).look.palettes.first(), white);
+    QCOMPARE(r.at(2).layer(tgt)->values.value(KeyColour).look.palettes.first(), white);
+    // One undo puts it all back.
+    QVERIFY(st->undo());
+    QCOMPARE(st->resolved(*st->cueList(list)).at(0).layer(tgt)->values.value(KeyColour).look.palettes.first(), white);
+}
+
+void ShowTreeView_Test::theValuePopoverChangesASharedPaletteEverywhere()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    FixtureGroup *floor = group("Floor", 2, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const quint32 half = dimmer(128, "Half");
+    const quint32 l1 = st->addLayer(c1, groupTarget(towers->id()));
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(half)));
+    const quint32 l2 = st->addLayer(c2, groupTarget(floor->id()));
+    QVERIFY(st->setLayerLook(c2, l2, st->lookForPalette(half)));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.tree()->expandAll();
+    QVERIFY(view.openValuePopover(rowOf(view.tree(), ShowTreeView::LayerNode, l1, c1), KeyDimmer));
+    QCOMPARE(view.popoverLevel(), 50);
+    QVERIFY(view.popoverOffersEverywhere());
+    QCOMPARE(view.popoverScope(), int(ShowTreeView::ScopeThisCue));
+    view.nudgePopover("up");
+    view.nudgePopover("up", true);
+    QCOMPARE(view.popoverLevel(), 56);
+    view.setPopoverScope(ShowTreeView::ScopeEverywhere);
+    view.applyDockedPicker();
+    // The palette itself: both cues play it.
+    QCOMPARE(m_doc->palette(half)->value().toInt(), qRound(56 * 255.0 / 100.0));
+    QCOMPARE(st->cue(c1)->layer(l1)->look(KeyDimmer)->palettes.first(), half);
+    QCOMPARE(st->cue(c2)->layer(l2)->look(KeyDimmer)->palettes.first(), half);
+
+    // Opened again: This cue only, never Everywhere remembered.
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QVERIFY(view.openValuePopover(rowOf(view.tree(), ShowTreeView::LayerNode, l2, c2), KeyDimmer));
+    QCOMPARE(view.popoverScope(), int(ShowTreeView::ScopeThisCue));
+    view.closeDockedPicker();
+}
+
+/* C: one context bar at the top of the cue page -- EDITING (green: on
+   stage; blue: blind; amber: held by a GO), the cue whole, what it is, ⓘ,
+   PREVIEW On stage | Screens only, Play, Solo -- and a STAGE line only while
+   the stage shows something else. */
+void ShowTreeView_Test::theContextBarSaysWhatIsInEditAndOnStage()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "Opening");
+    const quint32 c2 = st->addCue(list, 0, "Ballad");
+    const Target tgt = groupTarget(towers->id());
+    QVERIFY(st->setTargetLook(c1, tgt, st->lookForPalette(dimmer(255, "Full"))));
+    QVERIFY(st->setTargetLook(c2, tgt, st->lookForPalette(dimmer(128, "Half"))));
+    Cue *ballad = const_cast<Cue *>(st->cue(c2));
+    ballad->fadeIn = 3000;
+    ballad->fadeOut = 2000;
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(c2));
+    QCoreApplication::processEvents();
+    QWidget *bar = view.contextBar("stCue");
+    QVERIFY(bar != nullptr && bar->isVisible());
+    QLabel *editing = bar->findChild<QLabel *>("stCueEditing");
+    QLabel *name = bar->findChild<QLabel *>("stCueEditName");
+    QLabel *kind = bar->findChild<QLabel *>("stCueEditKind");
+    QToolButton *stage = bar->findChild<QToolButton *>("stCueStage");
+    QVERIFY(editing && name && kind && stage);
+    QVERIFY2(name->text().contains("Ballad"), qPrintable(name->text()));
+    QVERIFY2(kind->text().startsWith(QString::fromUtf8("CUE · ")), qPrintable(kind->text()));
+    QVERIFY2(kind->text().contains(QString::fromUtf8("↑3s ↓2s")), qPrintable(kind->text()));
+    QVERIFY(kind->text().endsWith("hold GO"));
+    // Design, on stage: green, no STAGE line.
+    QCOMPARE(view.contextEditingRole(), int(StateColours::Live));
+    QVERIFY(editing->styleSheet().contains(StateColours::fill(StateColours::Live).name()));
+    QVERIFY(stage->isHidden());
+    // The Play / Solo pair is in it; on a page this narrow it takes two
+    // short rows at most (one where both halves fit).
+    QVERIFY(bar->findChild<QToolButton *>("stCuePlay") != nullptr);
+    QVERIFY(bar->findChild<QWidget *>("stCueContext")->height() <= 2 * 32 + 4);
+    QVERIFY(bar->findChild<QToolButton *>("stCueFocusMenu") != nullptr);
+    QVERIFY(view.contextInfoText().contains("In Main"));
+
+    // GO plays the run: it holds the stage (amber), and STAGE names its cue.
+    QVERIFY(m_doc->showControl()->execute({ ShowControl::Go, QString(), QString() }));
+    settleDmx(m_doc);
+    view.refreshLiveCues();
+    QTRY_COMPARE(view.contextEditingRole(), int(StateColours::Warn));
+    QTRY_VERIFY(stage->isVisible());
+    QVERIFY2(stage->text().contains("Opening") && stage->text().contains("Main"), qPrintable(stage->text()));
+    // Clicking it selects the live cue.
+    stage->click();
+    QCOMPARE(view.currentCueId(), c1);
+
+    // Operate: blind, blue, said in words.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(view.selectNode(c2));
+    QCoreApplication::processEvents();
+    QTRY_COMPARE(view.contextEditingRole(), int(StateColours::Blind));
+    QCOMPARE(editing->text(), QString::fromUtf8("EDITING · BLIND"));
+    QVERIFY(!bar->findChild<QToolButton *>("stCueScreensOnly")->isEnabled());
+    m_doc->setMode(Doc::Design);
+}
+
+void ShowTreeView_Test::screensOnlyKeepsTheStage()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const Target tgt = groupTarget(towers->id());
+    QVERIFY(st->setTargetLook(c1, tgt, st->lookForPalette(dimmer(255, "Full"))));
+    QVERIFY(st->setTargetLook(c2, tgt, st->lookForPalette(dimmer(128, "Half"))));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(c1));
+    QCoreApplication::processEvents();
+    QCOMPARE(st->previewedCue(), c1);
+    QCOMPARE(int(settleDmx(m_doc)[0]), 255);
+
+    QToolButton *screens = view.contextBar("stCue")->findChild<QToolButton *>("stCueScreensOnly");
+    screens->click();
+    QVERIFY(view.previewScreensOnly());
+    QCOMPARE(int(settleDmx(m_doc)[0]), 0);
+    QCOMPARE(view.contextEditingRole(), int(StateColours::Blind));
+    // A pick now goes to the rig views (Blind) only.
+    QVERIFY(view.selectNode(c2));
+    QCoreApplication::processEvents();
+    QCOMPARE(st->editedCue(), c2);
+    QCOMPARE(int(settleDmx(m_doc)[0]), 0);
+    // Play puts it on stage, and the choice back to On stage.
+    view.contextBar("stCue")->findChild<QToolButton *>("stCuePlay")->click();
+    QVERIFY(!view.previewScreensOnly());
+    QCOMPARE(int(settleDmx(m_doc)[0]), 128);
+    QVERIFY(view.contextBar("stCue")->findChild<QToolButton *>("stCueOnStage")->isChecked());
+}
+
+void ShowTreeView_Test::previewInDesignIsASettingThatCanFollowTheRun()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    const Target tgt = groupTarget(towers->id());
+    QVERIFY(st->setTargetLook(c1, tgt, st->lookForPalette(dimmer(255, "Full"))));
+    QVERIFY(st->setTargetLook(c2, tgt, st->lookForPalette(dimmer(128, "Half"))));
+
+    QSettings().remove(ShowTreeView::previewWhereKey());
+    QCOMPARE(ShowTreeView::previewWhereSetting(), QStringLiteral("stage"));     // today's behaviour
+    QSettings().setValue(ShowTreeView::previewWhereKey(), QStringLiteral("bogus"));
+    QCOMPARE(ShowTreeView::previewWhereSetting(), QStringLiteral("stage"));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1400, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(c1));
+    QCoreApplication::processEvents();
+    QVERIFY(!view.previewScreensOnly());
+
+    // Screens only, from Settings: the open Show Tree follows at once.
+    ShowTreeView::setPreviewWhereSetting(QStringLiteral("screens"));
+    QVERIFY(view.previewScreensOnly());
+    QVERIFY(view.contextBar("stCue")->findChild<QToolButton *>("stCueScreensOnly")->isChecked());
+    ShowTreeView::setPreviewWhereSetting(QStringLiteral("stage"));
+    QVERIFY(!view.previewScreensOnly());
+
+    // While a list runs: nothing running, On stage.
+    ShowTreeView::setPreviewWhereSetting(QStringLiteral("auto"));
+    QVERIFY(!view.previewScreensOnly());
+    view.applyPreviewWhere(false);
+    QVERIFY(!view.previewScreensOnly());
+
+    // A list starts for real: Screens only.
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(list)->chaser));
+    QVERIFY(chaser != nullptr);
+    chaser->start(m_doc->masterTimer(), FunctionParent::master());
+    for (int i = 0; i < 3; ++i)
+        m_doc->masterTimer()->timerTick();
+    QCoreApplication::processEvents();
+    QVERIFY(!st->listsRunning().isEmpty());
+    view.applyPreviewWhere(false);
+    QVERIFY(view.previewScreensOnly());
+    QVERIFY(view.contextBar("stCue")->findChild<QToolButton *>("stCueScreensOnly")->isChecked());
+
+    // A click on the bar holds while the run goes on...
+    view.contextBar("stCue")->findChild<QToolButton *>("stCueOnStage")->click();
+    QVERIFY(!view.previewScreensOnly());
+    view.applyPreviewWhere(false);
+    QVERIFY(!view.previewScreensOnly());
+
+    // ...until the run stops: On stage again (and Screens only at the next start).
+    chaser->stop(FunctionParent::master());
+    for (int i = 0; i < 3; ++i)
+        m_doc->masterTimer()->timerTick();
+    QCoreApplication::processEvents();
+    QVERIFY(st->listsRunning().isEmpty());
+    view.contextBar("stCue")->findChild<QToolButton *>("stCueScreensOnly")->click();
+    QVERIFY(view.previewScreensOnly());
+    view.applyPreviewWhere(false);
+    QVERIFY(!view.previewScreensOnly());
+
+    QSettings().remove(ShowTreeView::previewWhereKey());
+    view.setPreviewScreensOnly(false);
+}
+
 void ShowTreeView_Test::pickersOpenAtTheLayersValueShowLiveAndCancelReverts()
 {
     FixtureGroup *towers = group("Towers", 0, 2);
@@ -14235,6 +14713,36 @@ void ShowTreeView_Test::aFreeSpinSaysWhichHeadsCanTurn()
              QString("When it stops | Return to the look's position | the script's default"));
 }
 
+/* Free Spin's Speed is a percentage of what each head can do: its row
+   says "%", not a bare number, at the default and at the ends of its range
+   (where the description's "1 = slowest" must not take over). */
+void ShowTreeView_Test::aFreeSpinsSpeedReadsAsAPercent()
+{
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    FixtureGroup *beams = freeSpinBeams(m_doc);
+    QLCPalette *fx = scriptEffect(m_doc, "Spin", "free-spin.js");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    Target t;
+    t.groups << beams->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    {
+        ShowTreeView view(nullptr, m_doc);
+        QVERIFY(view.dropPalettes(c1, l1, { fx->id() }));
+        QVERIFY(view.selectNode(l1, c1));
+        QCOMPARE(rowFor(view.attributeRows(), "Speed"), QString("Speed | 30% | the script's default"));
+    }
+    for (const double v : { 60.0, 1.0, 100.0 })
+    {
+        fx->setEffectParamValue("speed", v);
+        ShowTreeView view(nullptr, m_doc);
+        QVERIFY(view.selectNode(l1, c1));
+        QCOMPARE(rowFor(view.attributeRows(), "Speed"),
+                 QString("Speed | %1% | from Effect “Spin”").arg(int(v)));
+    }
+}
+
 void ShowTreeView_Test::freeSpinShots()
 {
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
@@ -14344,4 +14852,106 @@ void ShowTreeView_Test::effectRowsShots()
             QTest::qWait(50);
         }
     }
+}
+
+/* Redesign B (docs/design/STUDENT_CUE_PAGE.md): at Student the cue page's
+   Edit tab is the cue's number and name, its lights (the drop box in
+   reach), its looks and its timing; everything else is behind one closed
+   "More Cue Settings" row, Timing's rows with it (the tab folds). Standard
+   gets the page back exactly as it was. */
+void ShowTreeView_Test::theStudentCuePageIsNameLightsTiming()
+{
+    FixtureGroup *towers = group("Towers", 0, 2);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "Pose");
+    QVERIFY(st->setTargetLook(c1, groupTarget(towers->id()), st->lookForPalette(dimmer(255, "Full"))));
+
+    ShowLevel *level = ShowLevel::instance();
+    ShowTreeView::forgetCueTab();
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1280, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(c1));
+    QCoreApplication::processEvents();
+    QVERIFY(!view.studentCuePage());
+
+    QWidget *number = view.findChild<QWidget *>("stCueNumber");
+    QWidget *name = view.findChild<QWidget *>("stCueName");
+    QWidget *layers = view.findChild<QWidget *>("stCueLayers");
+    QWidget *fadeIn = view.findChild<QWidget *>("stCueFadeIn");
+    QWidget *colour = view.findChild<QWidget *>("stCueColour");
+    QWidget *skip = view.findChild<QWidget *>("stCueSkip");
+    QToolButton *more = view.findChild<QToolButton *>("stCueMore");
+    QTabBar *tabs = view.findChild<QTabBar *>("stCueTabs");
+    QVERIFY(number && name && layers && fadeIn && colour && skip && more && tabs);
+    QFormLayout *form = qobject_cast<QFormLayout *>(name->parentWidget()->layout());
+    QVERIFY(form != nullptr);
+    auto rowOf = [form](QWidget *w) {
+        // A widget's row, or the row of the box it sits in.
+        for (; w != nullptr; w = w->parentWidget())
+        {
+            int row = -1;
+            QFormLayout::ItemRole role;
+            form->getWidgetPosition(w, &row, &role);
+            if (row >= 0)
+                return row;
+        }
+        return -1;
+    };
+    const QList<int> standardRows = { rowOf(number), rowOf(name), rowOf(colour), rowOf(fadeIn), rowOf(layers) };
+    // Standard: Layers comes after the settings, More is not there, Timing is a tab.
+    QVERIFY(rowOf(colour) < rowOf(layers));
+    QVERIFY(more->isHidden());
+    QVERIFY(tabs->isTabVisible(ShowTreeView::CueTimingTab));
+
+    level->setLevel(ShowLevel::Student);
+    level->apply();
+    QCoreApplication::processEvents();
+    QVERIFY(view.studentCuePage());
+    view.showCueTab(ShowTreeView::CueEditTab);
+    // Name, then the lights, then the timing, then More.
+    QVERIFY(rowOf(name) < rowOf(layers));
+    QVERIFY(rowOf(layers) < rowOf(fadeIn));
+    QVERIFY(rowOf(fadeIn) < rowOf(more));
+    QVERIFY(rowOf(more) < rowOf(colour));
+    QVERIFY(layers->isVisibleTo(&view));
+    QVERIFY(fadeIn->isVisibleTo(&view));
+    // Closed: the settings no lesson uses are out of the way, counted.
+    QVERIFY(more->isVisibleTo(&view));
+    QVERIFY2(more->text().startsWith(QStringLiteral("More Cue Settings (")), qPrintable(more->text()));
+    QVERIFY(!colour->isVisibleTo(&view));
+    QVERIFY(!skip->isVisibleTo(&view));
+    // Timing is folded into Edit: its tab is gone, Edit · Tracking · Notes.
+    QVERIFY(!tabs->isTabVisible(ShowTreeView::CueTimingTab));
+    QCOMPARE(view.cueTabOf(skip), int(ShowTreeView::CueEditTab));
+    // Open: they're there, under it; greyed ones say which level has them.
+    more->click();
+    QVERIFY(colour->isVisibleTo(&view));
+    QVERIFY(skip->isVisibleTo(&view));
+    QVERIFY2(more->text().startsWith(QStringLiteral("More Cue Settings")), qPrintable(more->text()));
+    QWidget *why = view.findChild<QWidget *>("stCueMoreLevel");
+    QVERIFY(why != nullptr);
+    QCOMPARE(why->isVisibleTo(&view), !colour->isEnabled());
+    // Another cue keeps it open for the session; closing puts them away.
+    more->click();
+    QVERIFY(!colour->isVisibleTo(&view));
+    // An action that wants the Timing tab opens the fold on Edit.
+    view.showCueTab(ShowTreeView::CueTimingTab);
+    QCOMPARE(view.cueTab(), ShowTreeView::CueEditTab);
+    QVERIFY(skip->isVisibleTo(&view));
+    view.setCueMoreOpen(false);
+
+    // Standard: the page as it was built, row for row.
+    level->setLevel(ShowLevel::Standard);
+    level->apply();
+    QCoreApplication::processEvents();
+    QVERIFY(!view.studentCuePage());
+    QCOMPARE((QList<int>{ rowOf(number), rowOf(name), rowOf(colour), rowOf(fadeIn), rowOf(layers) }), standardRows);
+    QVERIFY(more->isHidden());
+    QVERIFY(tabs->isTabVisible(ShowTreeView::CueTimingTab));
+    view.showCueTab(ShowTreeView::CueEditTab);
+    QVERIFY(colour->isVisibleTo(&view));
+    ShowTreeView::forgetCueTab();
 }

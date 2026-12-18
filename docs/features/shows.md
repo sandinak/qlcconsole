@@ -35,6 +35,16 @@ Right-click a track's header:
   those fixtures, takes them over.
 - **Solo-safe (mute-exempt)** — soloing another track doesn't mute this
   one (house light, a haze track).
+- **Disable (plays nothing)** — the track plays nothing at all, whatever
+  Mute, Solo or Solo-safe say, until you untick it; its name is struck
+  through. Enabled again while the show plays, its items come in where
+  the show is.
+
+**Mute on a video track cuts its sound only.** The picture keeps playing
+in step with the playhead, where the track's mode sends it (the Viewer,
+or the audience screen in Operate), so a video kept for cue timing or
+training stays useful muted. Soloing another track does the same to it.
+To stop a video, **Disable** its track.
 - **Priority / Role** — **Normal** (a dimmer takes the highest level of
   what plays; any other channel, the last item to write it),
   **Override** (this track wins every channel its scenes play, dimmers
@@ -101,8 +111,8 @@ Show Review lists it (**FILE-08**).
   Add Video, Add a function, New sequence (the Edit menu's add entries). A track: those, plus Duplicate, Mute, Solo,
   Lock, Rename (in place), Colour, its flags, Move Up / Down, Delete. An
   item: Duplicate, Rename, Move to Track, Snap to Grid, Show in
-  Functions, Delete, plus the Edit menu's Copy, Paste, Change Color, Item start time and duration and Undo. ⌘D duplicates, F2 renames, Esc clears the selection
-  while the timeline has the focus. A song's or a video's clip has its own
+  Functions, Delete, plus the Edit menu's Copy, Paste, Change Color, Item start time and duration and Undo. F2 renames, Esc clears the selection
+  while the timeline has the focus; ⌘D duplicates (below). A song's or a video's clip has its own
   entries on top (the waveform, **Song Tempo…**, the screen) and **Delete
   Clip** last: it takes the clip off the timeline (the song's file and
   function stay; ⌘Z puts it back). **⌫** (or Delete) does the same to the
@@ -113,7 +123,8 @@ Show Review lists it (**FILE-08**).
   (Scene, Chaser…): **New Scene**, **New Chaser**… of that kind; empty
   space: all of them, then the Edit menu's add entries (New sequence, audio, video, Add a track). A new one is selected in the list, ready to drag or
   add.
-- **New sequence on a track** — ⌘E; **audio** — ⌘A; **video** — ⌘D; **Add a track** — ⌘N. They work anywhere on the Shows page (on this page ⌘N is Add a track, not File ▸ New). With the timeline itself focused ⌘D is Duplicate (above): click the Functions list first for New video. A text field keeps ⌘A for Select All.
+- **New sequence on a track** — ⌘E; **Add a track** — ⌘N; **audio** and **video** — **Edit ▸ New audio** / **New video** (no keys: ⌘A is Select All and ⌘D Duplicate, as in every list). The keys work anywhere on the Shows page (on this page ⌘N is Add a track, not File ▸ New). A text field keeps ⌘A for Select All.
+- **Duplicate** — ⌘D (**Edit ▸ Duplicate**), anywhere on the Shows page: the selected clip again right after itself on its track (if there is room), else the selected track again, with its clips, as a new track. Greyed, and ⌘D does nothing, with neither selected. One ⌘Z takes it back.
 - **Several songs on a track** — songs sit one after another on a lane, never over each other. A new, existing or pasted audio goes at the playhead, or right after the clip in the way (the footer says so); touching clips are fine. To fit a song into the space left by a longer one, drag the longer one's right edge in: the trimmed-off part is free again.
 - **Edit an item** — double-click it (a scene clip opens its scene).
 - **Time an item exactly** — ⌘T: its start and length. A sequence or
@@ -293,7 +304,7 @@ screen, so a 5-minute song stays smooth.
 
 ### A song's own tempo
 
-An audio file put on the timeline (the toolbar's audio button, ⌘A, or a drop
+An audio file put on the timeline (the toolbar's audio button or a drop
 from Finder) is listened to in the background, the way the waveform is
 built: the app finds the song's **tempo map** and where its first downbeat
 (bar 1, beat 1) falls, and keeps them on the clip, saved with the show. A

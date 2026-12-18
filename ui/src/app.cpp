@@ -125,6 +125,8 @@
 #include "speedmastersfooter.h"
 #include "updatemanager.h"
 #include "app.h"
+#include "statecolours.h"
+#include "readylight.h"
 #include "patchlock.h"
 #include "previewkeep.h"
 #include "keytriggers.h"
@@ -2986,15 +2988,17 @@ bool App::landOnRunTab()
         || CueRunner::runTabChaser(m_doc) == nullptr)
         return false;
     // A show run from the Virtual Console stays there (a VC show, Classic's
-    // way): in front here, or in its own window.
-    const QString vc = tr("Virtual Console");
+    // way), and so does one run from the Timeline (a timeline show: its
+    // transport and Operate rules are there; bench 12-15 M8): in front here,
+    // or in its own window.
+    const QStringList stay = { tr("Virtual Console"), tr("Shows") };
     const int at = m_tab->currentIndex();
-    if (at >= 0 && m_tab->tabBar()->tabData(at).toString() == vc)
+    if (at >= 0 && stay.contains(m_tab->tabBar()->tabData(at).toString()))
         return false;
     foreach (DetachedContext *dw, findChildren<DetachedContext *>())
     {
         QWidget *w = dw->centralWidget();
-        if (w != NULL && w->property("tabLabel").toString() == vc && dw->isVisible())
+        if (w != NULL && stay.contains(w->property("tabLabel").toString()) && dw->isVisible())
             return false;
     }
     showContext(run);
@@ -3512,6 +3516,8 @@ void App::initActions()
                                         "fog and haze off, effects stopped. Its arrow: Fade and Stop.")
             .arg(m_controlPanicAction->shortcut().toString(QKeySequence::NativeText)));
     connect(m_controlPanicAction, SIGNAL(triggered(bool)), this, SLOT(slotControlPanic()));
+    // The Run tab's own STOP ALL and Blackout (R1) trigger these.
+    CueRunner::setSafetyActions(m_controlPanicAction, m_controlBlackoutAction);
 
     m_fadeAndStopMenu = new QMenu();
     QAction *fade1 = new QAction(tr("Fade 1 Second and Stop"), this);
@@ -10219,6 +10225,10 @@ void App::applyTheme()
        never reached), and stay up while they are pointed at. */
     QToolTip::setPalette(toolTipPalette(qApp->palette()));
     AppUtil::installToolTipKeeper();
+    /* The state colours (live, standby, warn, risk, blind, muted) are solved
+       against the palette just set; anything that baked one into a
+       stylesheet hears changed() and asks again. */
+    StateColours::setTheme(m_theme);
 
     // Qt doesn't always re-evaluate palette(...)-based QSS on a palette
     // change alone — force the chrome stylesheet to re-polish against it.
@@ -11153,6 +11163,14 @@ void App::initStatusBar()
         };
         preshow.quickFocus = [this](QWidget *) { slotFocusMode(); };
         PreshowCheck::setHooks(preshow);
+        /* One "is the show ready?" light (R2) for the Run tab and the footer,
+           from the page above; a drop in Operate is said once (UX-53). */
+        ReadyLight *ready = new ReadyLight(m_doc, this);
+        connect(ready, &ReadyLight::changed, this, &App::updateStatusBar);
+        connect(ready, &ReadyLight::dropped, this, [this](const QString &text) {
+            if (ProgrammerController *pc = m_doc->programmer())
+                emit pc->operatorAnnounce(text, ControllerScheme::ImportantPriority);
+        });
         connect(m_doc->showReview(), &ShowReview::reviewed, this, &App::updateReviewStatus);
         connect(m_doc->showReview(), &ShowReview::acceptancesChanged, this, &App::updateReviewStatus);
         m_reviewTimer = new QTimer(this);
@@ -13363,12 +13381,32 @@ void App::updateStatusBar()
             return;
         }
         m_statusModeLabel->setProperty("previewOnly", false);
-        if (entries.isEmpty() && !notes.isEmpty())
+        /* One "is the show ready?" light (R2): the Run tab's badge, word and
+           symbol -- READY, CHECK n, STAGE AT RISK -- in the footer too. Its
+           verdict is Before the House Opens' (ReadyLight); a footer entry it
+           has not looked at yet counts at once. */
+        ReadyLight *rl = ReadyLight::instance();
+        ReadyLight::Verdict verdict = rl != nullptr ? rl->verdict() : ReadyLight::Ready;
+        int checks = rl != nullptr ? rl->checkCount() : 0;
+        foreach (const ShowStatus::Entry &e, entries)
+        {
+            if (e.severity == ShowStatus::Error)
+                verdict = ReadyLight::AtRisk;
+            else if (verdict == ReadyLight::Ready)
+                verdict = ReadyLight::Check;
+        }
+        if (verdict == ReadyLight::Check)
+            checks = qMax(checks, int(entries.count()));
+        const QString style = QStringLiteral("QLabel { %1 border-radius: 4px; padding: 0px 8px; }")
+            .arg(StateColours::chipStyle(verdict == ReadyLight::AtRisk ? StateColours::Risk
+                                         : verdict == ReadyLight::Check ? StateColours::Warn
+                                                                        : StateColours::Live));
+        if (verdict == ReadyLight::Ready && !notes.isEmpty())
         {
             setChipText(m_statusModeLabel, m_statusMessage.isEmpty()
-                ? tr("Ready · %n note(s)", "", notes.count())
+                ? ReadyLight::badgeTextFor(verdict, 0) + QStringLiteral(" · ") + tr("%n note(s)", "", notes.count())
                 : m_statusMessage + QStringLiteral(" · ") + tr("%n note(s)", "", notes.count()));
-            setChipStyle(m_statusModeLabel, QString());
+            setChipStyle(m_statusModeLabel, m_statusMessage.isEmpty() ? style : QString());
             m_statusModeLabel->setCursor(Qt::PointingHandCursor);
             QStringList lines;
             foreach (const ShowStatus::Entry &e, notes)
@@ -13376,29 +13414,37 @@ void App::updateStatusBar()
             lines << QString() << tr("Click for details");
             m_statusModeLabel->setToolTip(lines.join("\n"));
         }
-        else if (entries.isEmpty() == false)
+        else if (verdict != ReadyLight::Ready)
         {
-            setChipText(m_statusModeLabel, entries.count() == 1
-                ? tr("Not ready")
-                : tr("Not ready (%1)").arg(entries.count()));
-            setChipStyle(m_statusModeLabel, "QLabel { color: #e04030; font-weight: bold; }");
+            setChipText(m_statusModeLabel, ReadyLight::badgeTextFor(verdict, checks));
+            setChipStyle(m_statusModeLabel, style);
             m_statusModeLabel->setCursor(Qt::PointingHandCursor);
 
             QStringList lines;
+            if (rl != nullptr && !rl->line().isEmpty())
+                lines << rl->line();
             foreach (const ShowStatus::Entry &e, all)
                 lines << (e.summary.isEmpty() ? e.key : e.summary);
+            if (entries.isEmpty() && rl != nullptr && !rl->detail().isEmpty())
+                lines << rl->detail();
             lines << QString() << tr("Click for details");
             m_statusModeLabel->setToolTip(lines.join("\n"));
+            m_statusModeLabel->setProperty("readyLight", true);
         }
         else
         {
-            setChipStyle(m_statusModeLabel, QString());
-            m_statusModeLabel->setToolTip(QString());
+            m_statusModeLabel->setToolTip(rl != nullptr ? rl->line() : QString());
             m_statusModeLabel->setCursor(Qt::ArrowCursor);
             if (m_statusMessage.isEmpty())
-                setChipText(m_statusModeLabel, tr("Ready"));
+            {
+                setChipText(m_statusModeLabel, ReadyLight::badgeTextFor(verdict, 0));
+                setChipStyle(m_statusModeLabel, style);
+            }
             else
+            {
                 setChipText(m_statusModeLabel, m_statusMessage);
+                setChipStyle(m_statusModeLabel, QString());
+            }
         }
     }
 }

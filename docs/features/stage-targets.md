@@ -56,7 +56,7 @@ Targets are created on the Lighting Studio plot (Top, Front or Side):
    toolbar's **Add ▸ Add Target Position** works too.
 2. The **Edit Target** dialog opens: name, X/Y/Z, a **Subject** kind
    (None/Person/Drum Kit/Keyboard/Piano/Rack/Speaker/Structure/Area), a **Follows** picker
-   (a structure, for a Structure-kind target; or, for a plain target, a
+   (a riser, truss or tower, for a plain or a Structure-kind target; or a
    **Light** in the floor -- see [A target on a light](#a-target-on-a-light-a-focus-point)),
    a per-target aim-height override, size
    (for Area, Drum Kit and the band kinds), and color.
@@ -98,9 +98,10 @@ there, and save.
 Each save to a target also keeps a **focus observation** with the show:
 the head, the target, the pan and tilt it was sent (its offsets in) and
 where the target was -- the latest for each head and target. A target on
-a light says so (*from a light*); one placed by hand is *by hand*. They are
-what a later fit of a head's offsets from several points, and a camera
-that sees where a beam lands, will use. Keeping one never marks the show
+a light says so (*a light*); one placed by hand is *by hand*. Focus a head
+to two or more points and the [focus report](focus-calls.md#measured-points-in-the-focus-report)
+fits its offsets from them and says whether the points agree; a camera
+that sees where a beam lands will add the same record later. Keeping one never marks the show
 modified: it is saved with the show the next time you save it. A save during a
 practice keeps none: its offsets are the practice's, not the rig's.
 
@@ -784,8 +785,6 @@ Followspot effect, set **Floor Lights**:
   within the **Floor Radius** (18 in by default) and fading out by twice
   it. A step bar is followed **cell by cell**: the part of the bar the
   subject stands by lights, the rest of it stays down.
-- **Nearest** -- only the floor light nearest the subject, handed on to
-  the next as they walk (still dark when none is within reach).
 - **Off** (the default, and every older show) -- the follow spot leaves
   them to the scene, as it always did.
 

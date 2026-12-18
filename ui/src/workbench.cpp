@@ -29,6 +29,7 @@
 #include <QKeyEvent>
 #include <QSplitter>
 #include <QLabel>
+#include <functional>
 #include <QTimer>
 #include <QMenu>
 #include <QMessageBox>
@@ -36,6 +37,7 @@
 
 #include "functioneditorguard.h"
 #include "workbench.h"
+#include "statecolours.h"
 #include "previewkeep.h"
 #include "whyonpanel.h"
 #include "blindstyle.h"
@@ -127,6 +129,28 @@ static QList<quint32> membersOf(Function *f)
         return c->functions();
     return QList<quint32>();
 }
+
+namespace
+{
+/* A link label underlined while the pointer is on it (the record pointer). */
+class HoverUnderline final : public QObject
+{
+public:
+    HoverUnderline(QLabel *label, std::function<QString(bool)> text)
+        : QObject(label), m_label(label), m_text(std::move(text)) {}
+
+    bool eventFilter(QObject *obj, QEvent *event) override
+    {
+        if (obj == m_label && (event->type() == QEvent::Enter || event->type() == QEvent::Leave))
+            m_label->setText(m_text(event->type() == QEvent::Enter));
+        return false;
+    }
+
+private:
+    QLabel *m_label;
+    std::function<QString(bool)> m_text;
+};
+} // namespace
 
 Workbench::Workbench(Doc *doc, QWidget *parent)
     : QWidget(parent)
@@ -415,6 +439,15 @@ void Workbench::buildHeader(QWidget *column)
     m_headerLayout->setContentsMargins(4, 4, 4, 4);
     m_headerLayout->setSpacing(2);
 
+    /* Docked in the Show Tree: a band naming it and what it holds, in the
+       Blind role (edits here don't reach the stage until played), so it
+       reads as the Workbench and not as more of the tree (bench NX9). */
+    m_dockBand = new QLabel(head);
+    m_dockBand->setObjectName(QStringLiteral("workbenchDockBand"));
+    m_dockBand->hide();
+    m_headerLayout->addWidget(m_dockBand);
+    connect(StateColours::instance(), &StateColours::changed, this, [this]() { updateHeader(); });
+
     QHBoxLayout *crumbRow = new QHBoxLayout;
     m_backBtn = new QToolButton(head);
     m_backBtn->setObjectName(QStringLiteral("workbenchBack"));
@@ -556,9 +589,12 @@ void Workbench::buildHeader(QWidget *column)
     m_recordPointer->setToolTip(tr("Open the Show Tree with Record ready: what is on stage becomes a new cue"));
     m_recordPointer->hide();
     connect(m_recordPointer, &QLabel::linkActivated, this, [this]() { emit recordPointerClicked(); });
-    connect(m_recordPointer, &QLabel::linkHovered, this, [this, pointerText](const QString &link) {
-        m_recordPointer->setText(pointerText(!link.isEmpty()));
-    });
+    /* Underlined while the pointer is on the label (all of it is the link),
+       by the label's own Enter and Leave. Not by linkHovered: the setText()
+       that underlines forgets which link the pointer was on, so the label
+       never said it had left, and on a Mac the underline stayed for good
+       (bench M11, 2026-12-15). */
+    m_recordPointer->installEventFilter(new HoverUnderline(m_recordPointer, pointerText));
     m_headerLayout->addWidget(m_recordPointer);
 
     col->addWidget(head);
@@ -1113,8 +1149,36 @@ void Workbench::selectLayer(int index)
  * The header and the add bar
  ****************************************************************************/
 
+QString Workbench::dockBandText() const
+{
+    return m_dockBand != nullptr && m_returnTo ? m_dockBand->text() : QString();
+}
+
+void Workbench::flashDockBand()
+{
+    if (m_dockBand == nullptr || !m_returnTo)
+        return;
+    m_dockFlash = true;
+    updateHeader();
+    QTimer::singleShot(900, this, [this]() {
+        m_dockFlash = false;
+        updateHeader();
+    });
+}
+
 void Workbench::updateHeader()
 {
+    if (m_dockBand != nullptr)
+    {
+        m_dockBand->setVisible(bool(m_returnTo));
+        m_dockBand->setText(m_stack == nullptr ? tr("Workbench · nothing loaded")
+                                               : tr("Workbench · %1").arg(m_stack->title()));
+        // Lit for a moment in the Standby role: it answered.
+        m_dockBand->setStyleSheet(QStringLiteral("QLabel { %1 padding: 3px 8px; border-radius: 3px; }")
+                                  .arg(StateColours::chipStyle(m_dockFlash ? StateColours::Standby
+                                                                           : StateColours::Blind)));
+        m_dockBand->setProperty("lit", m_dockFlash);
+    }
     // ↩ what was loaded before, or where the Workbench was opened from.
     if (!m_back.isEmpty())
     {
@@ -2379,6 +2443,10 @@ void Workbench::refreshAll()
     Function *root = m_doc->function(m_previewFunction);
     if (root != nullptr && membersOf(root) != m_previewMembers)
         restartPreview();
+    /* An undo, a redo, a rename: the rows were rebuilt, a board's Build mode
+       reads them again (bench NX8: UNDO took the new scene from the rows,
+       its strip kept the name). */
+    emit boardStateChanged();
 }
 
 void Workbench::selectFixtures(const QList<quint32> &fixtureIds)

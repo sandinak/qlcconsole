@@ -129,6 +129,13 @@ public:
      *  and how; an empty @a label clears it. W3 docks the Workbench in the
      *  Show Tree with this. */
     void setReturnTo(const QString &label, const std::function<void()> &go);
+    /** Docked (setReturnTo() set): the band over the header naming it,
+     *  "Workbench · 0.0.4 What time is it" (bench NX9: in the Show Tree it
+     *  couldn't be told apart). Empty: not docked. */
+    QString dockBandText() const;
+    /** The band lit for a moment: Open in Workbench answered, even with
+     *  the same thing already in it. */
+    void flashDockBand();
 
     /** The layer rows. */
     ProgrammingOutline *rows() const { return m_rows; }
@@ -443,6 +450,8 @@ private:
     QToolButton *m_backBtn = nullptr;
     QLabel *m_crumb = nullptr;
     QLabel *m_title = nullptr;
+    QLabel *m_dockBand = nullptr;       //!< "Workbench · …" while docked
+    bool m_dockFlash = false;           //!< the band lit (flashDockBand())
     QLabel *m_kind = nullptr;
     QLabel *m_info = nullptr;
     QLabel *m_onRig = nullptr;

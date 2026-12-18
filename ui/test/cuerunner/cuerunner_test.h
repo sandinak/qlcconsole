@@ -45,6 +45,7 @@ private slots:
     void theCallsColumnShots();
     void theRunTabShowsHitsThatOverride();
     void theHitStripShowsTheArmedHitsNarrowestFirst();
+    void aHitArmedByAGoLeavesTheShowUnmodified();
     void theHitStripFiresInOperateOnly();
     void theHitStripStaysNarrowAndOffTheKeyboard();
     void aFlashHitPlaysWhilePressedAndLetsGo();
@@ -60,6 +61,14 @@ private slots:
     /** Teaching: terms on the Run tab's heads and buttons carry the glossary */
     void glossaryLinesOnTheRunTab();
     void goSubGoBackAndWhatChanges();
+    // R1: readable at a glance; R3: the way back after a Stop, Back or blackout.
+    void theGlanceSaysWhatIsOnStageAndOnStandby();
+    void theButtonsGoInOrderOfRisk();
+    void theRunTabHasItsOwnStopAllAndBlackout();
+    void aStopInOperateOffersTheCueBack();
+    void aBackInOperateOffersTheCueItLeft();
+    void aBlackoutSaysSoUntilItIsLetGo();
+    void designHasNoRecoveryStrip();
     /** The cue on stage deleted: "held until GO", the next cue is NEXT. */
     void theCueOnStageDeletedIsSaidHeldUntilGo();
     /** The pad's role on the Run tab (0.4 Pad Run): Tools / Run / ARMED,

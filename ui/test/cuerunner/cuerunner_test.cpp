@@ -445,6 +445,42 @@ void CueRunner_Test::theHitStripShowsTheArmedHitsNarrowestFirst()
     QCOMPARE(hitNames(runner).last(), QString("House Full"));
 }
 
+/* A GO that arms a hit builds the strip's proxy button for it: that is
+   the strip's, not an edit. It used to mark the show modified (a VCButton's
+   setters do), so playing left the show unsaved and, in Design, re-ran the
+   footer's Show Review two seconds after the GO (0.6 s of the GUI thread on
+   CoupDeGras, 2026-12-17). */
+void CueRunner_Test::aHitArmedByAGoLeavesTheShowUnmodified()
+{
+    const QList<quint32> ids = show();
+    ScopedVc vc(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = 0;
+    st->cueList(ids[0], &prod);
+    st->addHit(ShowTree::HitScope::Cue, ids[2], "Strobe");
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1200, 700);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    m_doc->resetModified();
+    int marked = 0;
+    QObject ctx;
+    connect(m_doc, &Doc::modified, &ctx, [&marked](bool on) { if (on) ++marked; });
+    runner.go();
+    settle();
+    runner.go();
+    settle();
+    QCoreApplication::processEvents();
+    QCOMPARE(st->runningCue(ids[0]), ids[2]);
+    QVERIFY(hitNames(runner).contains("Strobe"));     // its proxy was made
+    QCOMPARE(marked, 0);
+    QVERIFY(!m_doc->isModified());
+    runner.stop();
+    settle();
+    QCoreApplication::processEvents();
+    QVERIFY(!m_doc->isModified());
+}
+
 void CueRunner_Test::theHitStripFiresInOperateOnly()
 {
     const QList<quint32> ids = show();
@@ -1387,6 +1423,200 @@ void CueRunner_Test::goSubGoBackAndWhatChanges()
     QVERIFY(!runner.chaser()->isRunning());
 }
 
+/* R1 (docs/design/RUN_AT_A_GLANCE.md): the cue on stage, large, and the one
+   GO plays, beside it -- readable from across the booth. */
+void CueRunner_Test::theGlanceSaysWhatIsOnStageAndOnStandby()
+{
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    QVERIFY(runner.onStagePane() != nullptr && runner.standbyPane() != nullptr);
+    runner.refresh();
+    QCOMPARE(runner.onStageCaption(), QString("STAGE"));
+    QCOMPARE(runner.onStageName(), QString("Nothing on stage"));
+    QCOMPARE(runner.standbyCaption(), QString("NEXT · GO plays this"));
+    QVERIFY2(runner.standbyName().contains("1 One"), qPrintable(runner.standbyName()));
+    QCOMPARE(runner.goKeyLabel()->text(), QString("Space"));
+
+    runner.goButton()->click();
+    settle();
+    runner.refresh();
+    QCOMPARE(runner.onStageCaption(), QString("ON STAGE"));
+    QVERIFY2(runner.onStageName().contains("1 One"), qPrintable(runner.onStageName()));
+    QVERIFY2(runner.standbyName().contains("2 Two"), qPrintable(runner.standbyName()));
+    // The name is large: over twice the tab's own text.
+    QLabel *name = runner.findChild<QLabel *>("crOnStageName");
+    QVERIFY(name != nullptr);
+    QVERIFY(QFontInfo(name->font()).pixelSize() >= 2 * QFontInfo(runner.font()).pixelSize());
+
+    runner.chaser()->setPause(true);
+    settle(2);
+    runner.refresh();
+    QCOMPARE(runner.onStageCaption(), QString("ON STAGE · PAUSED"));
+    runner.chaser()->setPause(false);
+    settle(2);
+}
+
+void CueRunner_Test::theButtonsGoInOrderOfRisk()
+{
+    const QList<quint32> ids = show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1200, 800);
+    runner.show();
+    QCoreApplication::processEvents();
+    auto x = [&runner](const char *name) {
+        QWidget *w = runner.findChild<QWidget *>(name);
+        return w == nullptr ? -1 : w->mapTo(&runner, QPoint(0, 0)).x();
+    };
+    QToolButton *stop = runner.findChild<QToolButton *>("crStop");
+    QCOMPARE(stop->text(), QString("Stop List"));
+    // Back and Pause, then GO, then the sub pair (this list has sub-cues), and
+    // Stop List alone at the far right.
+    QVERIFY(runner.listHasSubCues());
+    QVERIFY(x("crBack") < x("crPause"));
+    QVERIFY(x("crPause") < x("crGo"));
+    QVERIFY(x("crGo") < x("crSubGo"));
+    QVERIFY(x("crSubGo") < x("crSubBack"));
+    QVERIFY(x("crSubBack") < x("crStop"));
+    QWidget *go = runner.goButton();
+    QVERIFY(x("crStop") - (x("crGo") + go->width()) >= 100);
+    QVERIFY(go->width() > 2 * stop->width());
+
+    // A list without sub-cues has no sub pair.
+    runner.setFollow(ids[6]);
+    runner.refresh();
+    QCoreApplication::processEvents();
+    QVERIFY(!runner.listHasSubCues());
+    QVERIFY(!runner.findChild<QToolButton *>("crSubGo")->isVisible());
+}
+
+void CueRunner_Test::theRunTabHasItsOwnStopAllAndBlackout()
+{
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    QToolButton *all = runner.stopAllButton();
+    QToolButton *black = runner.blackoutButton();
+    QVERIFY(all != nullptr && black != nullptr);
+    QCOMPARE(all->text(), QString("STOP ALL"));
+    QVERIFY(all->minimumHeight() >= 44 && black->minimumHeight() >= 44);
+    QCOMPARE(all->focusPolicy(), Qt::NoFocus);
+    QVERIFY(black->isCheckable());
+
+    runner.goButton()->click();
+    settle();
+    QVERIFY(runner.chaser()->isRunning());
+    all->click();
+    settle(3);
+    QVERIFY(!runner.chaser()->isRunning());
+
+    black->click();
+    QVERIFY(m_doc->inputOutputMap()->blackout());
+    QVERIFY(black->isChecked());
+    black->click();
+    QVERIFY(!m_doc->inputOutputMap()->blackout());
+    QVERIFY(!black->isChecked());
+}
+
+void CueRunner_Test::aStopInOperateOffersTheCueBack()
+{
+    show();
+    m_doc->setMode(Doc::Operate);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.goButton()->click();
+    settle();
+    runner.goButton()->click();
+    settle();
+    runner.refresh();
+    QVERIFY(!runner.isRecoveryShown());
+
+    // The way back is one press away, said in words with the time (Stop
+    // in Operate takes two presses).
+    runner.findChild<QToolButton *>("crStop")->click();
+    runner.findChild<QToolButton *>("crStop")->click();
+    settle(3);
+    QTRY_VERIFY(runner.isRecoveryShown());
+    QCOMPARE(runner.recovery(), CueRunner::RecoverStop);
+    QVERIFY2(runner.recoveryText().startsWith("Stopped at 2 Two"), qPrintable(runner.recoveryText()));
+    QCOMPARE(runner.recoveryButton()->text(), QString("Load 2 as Standby"));
+    QCOMPARE(runner.recoveryButton()->focusPolicy(), Qt::NoFocus);
+
+    // LOAD, never play: the stage stays dark until GO.
+    runner.recoveryButton()->click();
+    settle();
+    runner.refresh();
+    QVERIFY(!runner.isRecoveryShown());
+    QVERIFY(!runner.chaser()->isRunning());
+    QVERIFY2(runner.standbyName().contains("2 Two"), qPrintable(runner.standbyName()));
+    runner.goButton()->click();
+    settle();
+    runner.refresh();
+    QVERIFY2(runner.onStageName().contains("2 Two"), qPrintable(runner.onStageName()));
+    m_doc->setMode(Doc::Design);
+}
+
+void CueRunner_Test::aBackInOperateOffersTheCueItLeft()
+{
+    show();
+    m_doc->setMode(Doc::Operate);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.goButton()->click();
+    settle();
+    runner.goButton()->click();
+    settle();
+    runner.findChild<QToolButton *>("crBack")->click();
+    settle();
+    QTRY_VERIFY(runner.isRecoveryShown());
+    QCOMPARE(runner.recovery(), CueRunner::RecoverBack);
+    QVERIFY2(runner.recoveryText().startsWith("Went back from 2 Two to 1 One"), qPrintable(runner.recoveryText()));
+    // Going on clears it: GO is the way forward.
+    runner.goButton()->click();
+    settle();
+    QTRY_VERIFY(!runner.isRecoveryShown());
+    // Dismiss forgets it too.
+    runner.findChild<QToolButton *>("crBack")->click();
+    settle();
+    QTRY_VERIFY(runner.isRecoveryShown());
+    runner.recoveryDismissButton()->click();
+    QVERIFY(!runner.isRecoveryShown());
+    m_doc->setMode(Doc::Design);
+}
+
+void CueRunner_Test::aBlackoutSaysSoUntilItIsLetGo()
+{
+    show();
+    m_doc->setMode(Doc::Operate);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.goButton()->click();
+    settle();
+    m_doc->inputOutputMap()->setBlackout(true);
+    QTRY_VERIFY(runner.isRecoveryShown());
+    QCOMPARE(runner.recovery(), CueRunner::RecoverBlackout);
+    QCOMPARE(runner.recoveryText(), QString("BLACKOUT: every light at zero."));
+    QCOMPARE(runner.recoveryButton()->text(), QString("Blackout Off"));
+    runner.recoveryButton()->click();
+    QVERIFY(!m_doc->inputOutputMap()->blackout());
+    QTRY_VERIFY(!runner.isRecoveryShown());
+    // Let go anywhere else, it goes too.
+    m_doc->inputOutputMap()->setBlackout(true);
+    QTRY_VERIFY(runner.isRecoveryShown());
+    m_doc->inputOutputMap()->setBlackout(false);
+    QTRY_VERIFY(!runner.isRecoveryShown());
+    m_doc->setMode(Doc::Design);
+}
+
+void CueRunner_Test::designHasNoRecoveryStrip()
+{
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.goButton()->click();
+    settle();
+    runner.findChild<QToolButton *>("crStop")->click();
+    m_doc->inputOutputMap()->setBlackout(true);
+    settle(3);
+    QCoreApplication::processEvents();
+    QVERIFY(!runner.isRecoveryShown());
+    m_doc->inputOutputMap()->setBlackout(false);
+}
+
 void CueRunner_Test::clickLoadsDoubleClickJumps()
 {
     show();
@@ -1509,7 +1739,7 @@ void CueRunner_Test::operateStopTakesTwoPresses()
     settle();
     runner.refresh();
     QVERIFY(!ch->isRunning());
-    QCOMPARE(stop->text(), QString("Stop"));
+    QCOMPARE(stop->text(), QString("Stop List"));       // R1's name on the Run tab
 
     // Armed, then back to Design: disarmed, the list still running.
     runner.go();
@@ -1518,7 +1748,7 @@ void CueRunner_Test::operateStopTakesTwoPresses()
     stop->click();
     QCOMPARE(stop->text(), QString("Press Again"));
     m_doc->setMode(Doc::Design);
-    QCOMPARE(stop->text(), QString("Stop"));
+    QCOMPARE(stop->text(), QString("Stop List"));
     QVERIFY(ch->isRunning());
 }
 

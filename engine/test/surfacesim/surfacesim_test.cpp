@@ -4311,6 +4311,9 @@ void SurfaceSim_Test::theXTouchIsAskedAndAnsweredInMackieControl()
     QCOMPARE(replies.size(), 1);
     const QByteArray response = BoardTransport::mcuChallengeResponse(challenge);
     QCOMPARE(response.size(), 4);
+    /* The Logic Control manual's formula, worked by hand for the bench
+       X-Touch's own challenge ("C8BA", 43 38 42 41): 34 00 42 56. */
+    QCOMPARE(BoardTransport::mcuChallengeResponse(QByteArray::fromHex("43384241")), QByteArray::fromHex("34004256"));
     for (const char c : response)
         QVERIFY(uchar(c) < 0x80);       // data bytes
     QCOMPARE(replies.first(), QByteArray::fromHex("F00000661402") + serial + response + QByteArray(1, char(0xF7)));
@@ -4850,6 +4853,158 @@ void SurfaceSim_Test::theXTouchsShowTreeModeRidesTheSelectedCuesLayers()
     QCOMPARE(bt->mode(u), BoardTransport::Cues);
     QVERIFY(!rides->hasRides());
     QCOMPARE(dimLevel(m_doc), 255);
+}
+
+/* Bench NX2 (evoms, 0.7.0 6627): a ride on Spots went back to the cue's
+   level with no word anywhere -- LayerRides::dropped had no listener. A
+   ride let go of (another cue previewed) is said in the footer and in the
+   Board Log, with why. */
+void SurfaceSim_Test::aRideLetGoOfIsSaidOnTheBoardAndInTheFooter()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    QSignalSpy said(bt, &BoardTransport::said);
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && list->cues.size() == 2);
+    const quint32 c1 = list->cues.at(0).id, c2 = list->cues.at(1).id;
+    QVERIFY(xtKey(xt, kXtAudio));
+    QCOMPARE(bt->mode(u), BoardTransport::ShowTree);
+    st->pickCue(c1);
+    QCOMPARE(bt->editCue(), c1);
+    // Picked up at the top (the bottom waits), ridden down: a ride that moved.
+    QVERIFY(xt.set(QStringLiteral("#513"), 0));
+    QVERIFY(xt.set(QStringLiteral("#513"), 127));
+    QVERIFY(xt.set(QStringLiteral("#513"), 32));
+    QVERIFY(rides->hasRides());
+    said.clear();
+    // Another cue previewed: the ride drops, and the operator is told.
+    st->pickCue(c2);
+    rides->checkCue();
+    QCoreApplication::processEvents();
+    QVERIFY(!rides->hasRides());
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("ride let go")), qPrintable(lastSaid(said)));
+    const QString log = m_doc->surfaceSetup()->boardLog()->text(u);
+    QVERIFY2(log.contains(QStringLiteral("Ride let go (")), qPrintable(log.right(800)));
+}
+
+/* Bench 12-15 NX2: a ride let go of where the hand left it stayed there
+   on the screen, but the X-Touch drove its motor back to the last level it
+   was SENT: Mackie Control boards take the host's word for where a fader is
+   once the hand is off it, and the fader's own move was never sent back. On
+   letting go, the motor is sent where the hand left it. */
+void SurfaceSim_Test::theXTouchsFaderStaysWhereTheHandLeftIt()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && !list->cues.isEmpty());
+    const quint32 c1 = list->cues.at(0).id;
+    const quint32 layer1 = list->cues.at(0).layers.first().id;
+    QVERIFY(xtKey(xt, kXtAudio));
+    QCOMPARE(bt->mode(u), BoardTransport::ShowTree);
+    st->pickCue(c1);
+    QCOMPARE(bt->stripLayer(u, 0), layer1);
+    bt->refreshAll();
+    // The hand on fader 1 (its touch, note 104): picked up at the top, ridden to a quarter.
+    QVERIFY(xt.noteOn(1, 104, 127));
+    QVERIFY(xt.set(QStringLiteral("#513"), 0));
+    QVERIFY(xt.set(QStringLiteral("#513"), 127));
+    QVERIFY(xt.set(QStringLiteral("#513"), 32));
+    QVERIFY(rides->isRiding(layer1));
+    xt.takeOutput();
+    // Let go: the motor is told it is at a quarter, so it stays there.
+    QVERIFY(xt.noteOn(1, 104, 0));
+    const QList<int> after = sentTo(xt, 513);
+    QVERIFY2(!after.isEmpty(), "the motor was not sent where the hand left it");
+    QVERIFY2(qAbs(after.last() - 64) <= 1, qPrintable(QString::number(after.last())));
+    QVERIFY(rides->isRiding(layer1));
+}
+
+void SurfaceSim_Test::theXTouchRidesALayerOfColourOnlyLights()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    LayerRides *rides = m_doc->controlMap()->layerRides();
+    // Washes: an RGB par with no dimmer, Blue at Half, a second layer of cue 1.
+    Fixture *wash = new Fixture(m_doc);
+    wash->setName(QStringLiteral("Wash"));
+    QLCFixtureDef *def = wash->genericRGBPanelDef(1, Fixture::RGB, false);
+    wash->setFixtureDefinition(def, wash->genericRGBPanelMode(def, Fixture::RGB, false, 100, 100));
+    wash->setUniverse(0);
+    wash->setAddress(10);
+    m_doc->addFixture(wash);
+    QVERIFY(!wash->hasDimmer());
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("Washes"));
+    m_doc->addFixtureGroup(g);
+    g->assignFixture(wash->id());
+    QLCPalette *blue = new QLCPalette(QLCPalette::Color, m_doc);
+    blue->setName(QStringLiteral("Blue"));
+    blue->setValues({ QLCPalette::colorToString(Qt::blue, Qt::black) });
+    m_doc->addPalette(blue);
+    QLCPalette *half = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    half->setName(QStringLiteral("Half"));
+    half->setValue(128);
+    m_doc->addPalette(half);
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr);
+    const quint32 c1 = list->cues.at(0).id;
+    ShowTree::Target t;
+    t.groups << g->id();
+    const quint32 washes = st->addLayer(c1, t);
+    QVERIFY(st->setLayerLook(c1, washes, st->lookForPalette(blue->id())));
+    QVERIFY(st->setLayerLook(c1, washes, st->lookForPalette(half->id())));
+    const quint32 blueCh = wash->address() + wash->channelNumber(QLCChannel::Blue, QLCChannel::MSB);
+    auto blueOut = [&]() {
+        dimLevel(m_doc);    // a few frames
+        QList<Universe *> ua = m_doc->inputOutputMap()->claimUniverses();
+        const int v = ua.isEmpty() ? -1 : int(uchar(ua.first()->preGMValues().at(int(blueCh))));
+        m_doc->inputOutputMap()->releaseUniverses(false);
+        return v;
+    };
+
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    QCOMPARE(bt->stripLayer(u, 1), washes);
+    QCOMPARE(blueOut(), 128);
+    // Strip 2's level is the layer's Dimmer, and its motor is sent it, not parked at 0.
+    QCOMPARE(rides->level(washes), 128);
+    const SurfaceLayout l = SurfaceLayout::forProfile(QStringLiteral("Behringer X-Touch"));
+    const quint32 fader2 = l.strips().faders.at(1);
+    xt.takeOutput();
+    bt->resend(u);
+    settle();
+    const QList<int> motor = sentTo(xt, fader2);
+    QVERIFY2(!motor.isEmpty() && qAbs(motor.last() - 128) <= 1,
+             qPrintable(QStringLiteral("strip 2's motor: %1").arg(motor.isEmpty() ? -1 : motor.last())));
+    // Picked up at the level, then ridden: the blue follows the fader.
+    const QString name = QStringLiteral("#%1").arg(fader2);
+    QVERIFY(xt.set(name, 64));
+    QVERIFY(xt.set(name, 32));
+    QVERIFY(rides->isRiding(washes));
+    QVERIFY2(qAbs(blueOut() - 64) <= 2, qPrintable(QString::number(blueOut())));
+    // ENTER stores a Dimmer look; the layer's colour stays Blue.
+    QVERIFY(xtKey(xt, kXtEnter));
+    const ShowTree::Layer *layer = st->cue(c1)->layer(washes);
+    QVERIFY(layer != nullptr && layer->look(ShowTree::KeyDimmer) != nullptr);
+    const QLCPalette *stored = m_doc->palette(layer->look(ShowTree::KeyDimmer)->palettes.first());
+    QVERIFY(stored != nullptr && qAbs(stored->value().toInt() - 64) <= 2);
+    QCOMPARE(layer->look(ShowTree::KeyColour)->palettes, QList<quint32>({ blue->id() }));
 }
 
 void SurfaceSim_Test::theXTouchsShowTreeModeEditsInDesignOnly()
@@ -5502,11 +5657,13 @@ void SurfaceSim_Test::theXTouchComesBackByItselfAfterAReplug()
     // Every light and display sent again: the mode key, the assignment display, strip 1's scribble.
     QTRY_COMPARE(xt.lamp(midiKey), 1);
     QTRY_COMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('C'))));
-    /* A real board's port is up before its firmware listens: what was sent in
-       that first moment can be lost. Sent again once it has had time to start. */
+    /* A real board's port is up before its firmware listens: nothing is sent
+       in that first moment (it waits for the board to ask, or 1.5 s), so it
+       is sent once, not again (aReturningXTouchWaitsToBeAskedThenIsSentPaced). */
+    settle(300);
     xt.forgetLamps();
-    QTRY_COMPARE_WITH_TIMEOUT(xt.lamp(midiKey), 1, 4000);
-    QTRY_COMPARE_WITH_TIMEOUT(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('C'))), 4000);
+    settle(2000);
+    QCOMPARE(xt.lamp(midiKey), -1);
     // And it is heard: the INPUTS key... a key press reaches the board's transport again.
     m_doc->setMode(Doc::Design);
     QVERIFY(xt.noteOn(1, 24, 127));      // SEL 1 held: the strip's group selected
@@ -5840,6 +5997,183 @@ void SurfaceSim_Test::anOlderShowsXTouchExtBoardIsMovedToInt()
     emit m_doc->loaded();
     settle();
     QCOMPARE(moved.count(), 1);
+}
+
+void SurfaceSim_Test::theXTouchsExtStaysNoBoardAfterAReplug()
+{
+    loadAllProfiles(m_doc);
+    const QString profile = QStringLiteral("Behringer X-Touch");
+    const QString intPort = QStringLiteral("X-Touch INT"), extPort = QStringLiteral("X-Touch EXT");
+    // dink's settings: both ports once said to be an X-Touch.
+    InputOutputMap::setConfirmedProfile(intPort, profile);
+    InputOutputMap::setConfirmedProfile(extPort, profile);
+    const auto forget = qScopeGuard([intPort, extPort]() {
+        InputOutputMap::setConfirmedProfile(intPort, QString());
+        InputOutputMap::setConfirmedProfile(extPort, QString());
+    });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QCOMPARE(iom->profileForDevice(intPort), profile);
+    QCOMPARE(iom->profileForDevice(extPort), QString());
+    QCOMPARE(iom->profileOfOtherPort(extPort), profile);
+
+    const quint32 uInt = 3, uExt = 6;
+    SimMidiDevice xt(m_doc, m_stub, intPort, uInt, profile);
+    SimMidiDevice ext(m_doc, m_stub, extPort, uExt, profile);
+    QVERIFY2(xt.plug(), qPrintable(xt.lastError()));
+    QVERIFY2(ext.plug(), qPrintable(ext.lastError()));
+    emit m_doc->loaded();
+    settle();
+    QVERIFY(iom->inputPatch(uExt)->profile() == nullptr);
+
+    // The cable out and back: both ports go, both come back.
+    QVERIFY(xt.unplug());
+    QVERIFY(ext.unplug());
+    QTRY_VERIFY(iom->inputPatch(uExt) == nullptr || iom->inputPatch(uExt)->plugin() == nullptr);
+    QVERIFY(xt.replug());
+    QVERIFY(ext.replug());
+    settle();
+    QTRY_VERIFY(iom->inputPatch(uInt) != nullptr && iom->inputPatch(uInt)->plugin() != nullptr);
+    QTRY_VERIFY(iom->inputPatch(uExt) != nullptr && iom->inputPatch(uExt)->plugin() != nullptr);
+
+    // EXT keeps its patch, and is no board: one board, on INT's universe.
+    QCOMPARE(iom->inputPatch(uExt)->inputName(), extPort);
+    QVERIFY2(iom->inputPatch(uExt)->profile() == nullptr, qPrintable(iom->inputPatch(uExt)->profileName()));
+    QCOMPARE(iom->inputPatch(uInt)->profileName(), profile);
+    int boards = 0;
+    for (quint32 u = 0; u < iom->universesCount(); ++u)
+        if (InputPatch *ip = iom->inputPatch(u); ip != nullptr && ip->profileName() == profile)
+            ++boards;
+    QCOMPARE(boards, 1);
+    // No replug watch for EXT; INT's is there.
+    SurfaceBoardLog *log = m_doc->surfaceSetup()->boardLog();
+    const QString extLog = log->text(uExt);
+    for (const char *never : { "Found again", "Listening for 10 s", "Gone (unplugged" })
+        QVERIFY2(!extLog.contains(QString::fromLatin1(never)), qPrintable(extLog));
+    QVERIFY2(log->text(uInt).contains(QStringLiteral("Found again: X-Touch INT")), qPrintable(log->text(uInt)));
+}
+
+namespace
+{
+/* Every message to the board with the millisecond it went (sendFeedBack()
+   and SysEx alike), from the moment it is made. */
+struct BoardWire
+{
+    QElapsedTimer clock;
+    QList<qint64> at;
+    int sysEx = 0;
+    int controls = 0;
+    QList<QByteArray> sysExSent;
+    QMetaObject::Connection fb;
+
+    BoardWire(Doc *doc, IOPluginStub *stub)
+    {
+        clock.start();
+        stub->m_onShowControl = [this](quint32, const QByteArray &m) {
+            at << clock.elapsed();
+            ++sysEx;
+            sysExSent << m;
+            return true;
+        };
+        fb = QObject::connect(doc->inputOutputMap(), &InputOutputMap::feedbackSent, doc->inputOutputMap(),
+                              [this](quint32, quint32, uchar, const QVariant &) {
+            at << clock.elapsed();
+            ++controls;
+        });
+    }
+    ~BoardWire() { QObject::disconnect(fb); }
+    int total() const { return int(at.size()); }
+    void reset() { at.clear(); sysEx = 0; controls = 0; sysExSent.clear(); }
+    int mostInOneMs() const
+    {
+        QHash<qint64, int> per;
+        int most = 0;
+        for (qint64 t : at)
+            most = qMax(most, ++per[t]);
+        return most;
+    }
+};
+
+void pullXTouch(IOPluginStub *stub)
+{
+    stub->m_lineNames = QStringList() << QStringLiteral("(no device)");
+    emit stub->configurationChanged();
+    settle();
+}
+
+void putXTouchBack(IOPluginStub *stub)
+{
+    stub->m_lineNames = QStringList() << kXTouchPort;
+    emit stub->configurationChanged();
+    settle();
+}
+}
+
+void SurfaceSim_Test::theXTouchIsNotWrittenToAsItsPortGoes()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    const auto back = qScopeGuard([this]() { m_stub->m_onShowControl = nullptr; m_stub->m_hasFeedback = false; });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->feedbackPatch(u) != nullptr && iom->feedbackPatch(u)->isPatched());
+    // Lit as the show has it: a desk key held lit, its strips named.
+    settle(50);
+    BoardWire wire(m_doc, m_stub);
+    pullXTouch(m_stub);
+    settle(100);
+    QTRY_VERIFY(iom->inputPatch(u) == nullptr || iom->inputPatch(u)->plugin() == nullptr);
+    QVERIFY2(wire.total() == 0, qPrintable(QStringLiteral("%1 message(s) written to the port as it went (%2 SysEx)")
+                                               .arg(wire.total()).arg(wire.sysEx)));
+}
+
+void SurfaceSim_Test::aReturningXTouchWaitsToBeAskedThenIsSentPaced()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    const auto back = qScopeGuard([this]() { m_stub->m_onShowControl = nullptr; m_stub->m_hasFeedback = false; });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    pullXTouch(m_stub);
+    QTRY_VERIFY(iom->inputPatch(u) == nullptr || iom->inputPatch(u)->plugin() == nullptr);
+    BoardWire wire(m_doc, m_stub);
+    putXTouchBack(m_stub);
+    QTRY_VERIFY(iom->inputPatch(u) != nullptr && iom->inputPatch(u)->plugin() != nullptr);
+    QVERIFY(iom->feedbackPatch(u) != nullptr && iom->feedbackPatch(u)->isPatched());
+    // Not spoken to first: nothing while the board has not asked (well inside the quiet moment).
+    settle(300);
+    QVERIFY2(wire.total() == 0, qPrintable(QStringLiteral("%1 message(s) before the board spoke (%2 SysEx)")
+                                               .arg(wire.total()).arg(wire.sysEx)));
+    // It asks: answered at once, and only that, in this turn.
+    const QByteArray serial = QByteArray::fromHex("01020304050607");
+    emit iom->inputSysExReceived(u, QByteArray::fromHex("F00000661401") + serial + QByteArray::fromHex("43384241F7"));
+    QCOMPARE(wire.total(), 1);
+    QVERIFY(wire.sysExSent.first().startsWith(QByteArray::fromHex("F00000661402")));
+    // Then its refresh, paced: never more than a tick's worth in one millisecond.
+    wire.reset();
+    QTRY_VERIFY_WITH_TIMEOUT(wire.controls > 16, 5000);
+    settle(500);
+    QVERIFY2(wire.mostInOneMs() <= 16, qPrintable(QStringLiteral("%1 messages in one millisecond (of %2)")
+                                                     .arg(wire.mostInOneMs()).arg(wire.total())));
+}
+
+void SurfaceSim_Test::aReturningXTouchThatNeverAsksIsSentAfterAQuietMoment()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    const auto back = qScopeGuard([this]() { m_stub->m_onShowControl = nullptr; m_stub->m_hasFeedback = false; });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    pullXTouch(m_stub);
+    QTRY_VERIFY(iom->inputPatch(u) == nullptr || iom->inputPatch(u)->plugin() == nullptr);
+    BoardWire wire(m_doc, m_stub);
+    putXTouchBack(m_stub);
+    QTRY_VERIFY(iom->inputPatch(u) != nullptr && iom->inputPatch(u)->plugin() != nullptr);
+    settle(300);
+    QCOMPARE(wire.total(), 0);
+    // Never asked: after the quiet moment, asked and lit, paced.
+    QTRY_VERIFY_WITH_TIMEOUT(wire.controls > 16, 5000);
+    QVERIFY2(wire.at.first() >= 1000, qPrintable(QString::number(wire.at.first())));
+    // Asked whether it is there, in its turn (paced: it may come after the first lights).
+    QTRY_VERIFY(wire.sysExSent.contains(QByteArray::fromHex("F00000661400F7")));
+    settle(500);
+    QVERIFY2(wire.mostInOneMs() <= 16, qPrintable(QString::number(wire.mostInOneMs())));
 }
 
 void SurfaceSim_Test::theXTouchsShiftStopIsTheStopInEveryMode_data()

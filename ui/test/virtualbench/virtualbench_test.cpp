@@ -1554,7 +1554,9 @@ void VirtualBench_Test::theXTouchComesBackLitAfterACableReplug()
         QVERIFY(p->setOffline(false));
     QTRY_VERIFY_WITH_TIMEOUT(midi()->inputs().contains(kXtInt) && midi()->outputs().contains(kXtInt), 3000);
     QTRY_COMPARE_WITH_TIMEOUT(universeOf(kXtInt), u, 5000);
-    // Its scribble strips reach it again, and again once its firmware is up (the resend).
+    /* Its scribble strips reach it again, once: nothing goes until the board
+       asks to connect or a quiet moment has passed (dink, 0.6.0), so no
+       second round is needed for a board whose firmware was not up yet. */
     QTRY_VERIFY_WITH_TIMEOUT(named(), 3000);
     auto stripsSent = [&xint]() {
         int n = 0;
@@ -1563,7 +1565,8 @@ void VirtualBench_Test::theXTouchComesBackLitAfterACableReplug()
                 ++n;
         return n;
     };
-    QTRY_VERIFY_WITH_TIMEOUT(stripsSent() >= 2, 4000);
+    settle(2000);
+    QCOMPARE(stripsSent(), 1);
     const int strips = stripsSent();
     qInfo().noquote() << "[VirtualBench] X-Touch replugged: its scribble strip sent" << strips << "times";
     // Its keys are heard again: MUTE 1 flashes.

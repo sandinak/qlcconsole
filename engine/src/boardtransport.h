@@ -315,6 +315,11 @@ public:
 public slots:
     /** Every board refreshed once this turn (many changes, one pass). */
     void queueRefresh();
+    /** Layer rides let go of (@p layers, because of @p reason: "GO",
+     *  "another cue", "stop"...): said in the footer and in each Show Tree /
+     *  Build board's Log, so a fader that stops riding is never silent
+     *  (bench NX2). */
+    void ridesDropped(const QStringList &layers, const QString &reason);
     /** What the Workbench holds changed (its stack, its layers, the row
      *  selected): Build mode's strips are read afresh. */
     void buildChanged();
@@ -368,7 +373,10 @@ private:
     bool speaksMackie(quint32 universe) const;
     /** The device query sent to a Mackie Control board: "are you there?" */
     void mcuHello(quint32 universe);
-    void mcuSysEx(quint32 universe, const QByteArray &msg, const QString &why);
+    /** @p msg to @p universe's board, in its turn while the board is held
+     *  after a replug (InputOutputMap::isFeedbackHeld()); @p urgent (the
+     *  reply to its connection query) at once. */
+    void mcuSysEx(quint32 universe, const QByteArray &msg, const QString &why, bool urgent = false);
     void stripNames(quint32 universe);
     void watchTracks();
     bool pressModeKey(quint32 universe, const SurfaceLayout &l, quint32 channel);

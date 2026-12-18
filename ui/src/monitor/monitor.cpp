@@ -112,6 +112,7 @@
 #include "focusmenu.h"
 #include "aimsolver.h"
 #include "panturn.h"
+#include "focusobservation.h"
 #include "powerdistribution.h"
 #include "networktopology.h"
 #include "networkgearcatalog.h"
@@ -876,6 +877,8 @@ void Monitor::initGraphicsView()
             this, SLOT(slotFixtureMoved(quint32,QPointF)));
     connect(m_graphicsView, &MonitorGraphicsView::centrePanRequested, this,
             [this](const QList<quint32> &ids) { centrePanOnStage(ids); });
+    connect(m_graphicsView, &MonitorGraphicsView::takeFitRequested, this,
+            [this](quint32 fid) { takeFittedOffsets(fid); });
     connect(m_graphicsView, SIGNAL(viewClicked(QMouseEvent*)),
             this, SLOT(slotViewClicked()));
     connect(m_graphicsView, &MonitorGraphicsView::fixtureDoubleClicked,
@@ -2199,6 +2202,37 @@ QStringList Monitor::centrePanOnStage(const QList<quint32> &fids)
     m_doc->setModified();
     sayTurnChanges(changes, false);
     return changes;
+}
+
+bool Monitor::takeFittedOffsets(quint32 fid)
+{
+    const FocusFit fit = FocusFit::fit(m_doc, fid);
+    QString why;
+    if (!fit.apply(m_doc, &why))
+    {
+        showNotice(why);
+        return false;
+    }
+    /* Its own undo step, both ways through FocusFit::setHeadOffsets(), so
+       a venue's correction follows the rig (a rig snapshot would not). */
+    QPointer<Doc> doc(m_doc);
+    const float wasPan = fit.nowPanOffsetDeg, wasTilt = fit.nowTiltOffsetDeg;
+    const float pan = fit.panOffsetDeg, tilt = fit.tiltOffsetDeg;
+    pushUndoCallback([doc, fid, wasPan, wasTilt]() {
+        if (doc)
+            FocusFit::setHeadOffsets(doc, fid, wasPan, wasTilt);
+    }, [doc, fid, pan, tilt]() {
+        if (doc)
+            FocusFit::setHeadOffsets(doc, fid, pan, tilt);
+    });
+    const Fixture *fx = m_doc->fixture(fid);
+    QString text = tr("%1 takes the offsets its %n points fit. Undo puts them back.", "", fit.points)
+                   .arg(fx != nullptr ? fx->name() : QString());
+    if (!fit.agrees())
+        text += QLatin1Char(' ') + tr("They still miss by up to %1: check where it hangs.")
+                                   .arg(MonitorProperties::formatStageDistance(fit.worstMissM));
+    showNotice(text);
+    return true;
 }
 
 QStringList Monitor::faceAndCentreOnStage(const QMap<quint32, float> &facings, const QList<quint32> &fids)
@@ -8799,10 +8833,13 @@ void Monitor::slotEditTarget(quint32 tid)
             || t->kind() == StageTarget::Kind::Staff)
             t->setPersonHeight(float(personSpin->value() * fromDisp_t));
         const QString bound = boundCombo->currentData().toString();
-        /* A structure kind follows a structure; any target can stand on a
-           light (a focus point). */
+        /* A structure kind or a bare mark follows what Follows names (the
+           list is offered to both: picking a riser for a mark and seeing it
+           stay put was bench NF1); any target can stand on a light (a focus
+           point). */
         if (bound.isEmpty() == false
-            && (t->kind() == StageTarget::Kind::Structure || bound.startsWith(QLatin1String("fixture:"))))
+            && (t->kind() == StageTarget::Kind::Structure || t->kind() == StageTarget::Kind::None
+                || bound.startsWith(QLatin1String("fixture:"))))
         {
             const QStringList parts = bound.split(QLatin1Char(':'));
             if (parts.size() == 2)

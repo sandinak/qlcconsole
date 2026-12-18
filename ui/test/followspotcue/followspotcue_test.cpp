@@ -93,6 +93,10 @@
 #include <QScrollBar>
 #include <QStatusBar>
 #include "refinesession.h"
+#include "floorfollow.h"
+#include "effectinstance.h"
+#include "effectdesigner.h"
+#include "qlcfixturedefcache.h"
 
 #include "followspotcue_test.h"
 
@@ -939,6 +943,258 @@ void FollowSpotCue_Test::everyCueSelectedShowsItsEffect()
     tree->setCurrentItem(nullptr);
     settle(200);
     breathes_(2, "after none");
+    doc->resetModified();
+}
+
+/* The bench (0.7.0, NF3-NF5): a cue's follow spot with the step bars in
+   its look, selected in the Show Tree (it plays), its effect opened in the
+   Look Editor, which offers Off and Within Radius. Floor Lights Within
+   Radius lights the cells near the subject, and they walk with them as
+   they cross the step; changed to Off while it plays, the bar as the look
+   has it (every cell red). */
+void FollowSpotCue_Test::floorLightsChangedWhileTheCuePlays_data()
+{
+    QTest::addColumn<bool>("designer");
+    // The tree's Look Editor on the effect's palette.
+    QTest::newRow("look editor") << false;
+    // The layer's Effect row in the docked Workbench: the effect designer.
+    QTest::newRow("layer designer") << true;
+}
+
+void FollowSpotCue_Test::floorLightsChangedWhileTheCuePlays()
+{
+    QFETCH(bool, designer);
+    EffectDesigner::plugIntoWorkbench();
+    m_app->doc()->resetModified();
+    m_app->clearDocument();
+    settle(50);
+    Doc *doc = m_app->doc();
+    doc->setMode(Doc::Design);
+    MonitorProperties *props = doc->monitorProperties();
+    EffectScriptCache *cache = doc->effectScriptRunner()->cache();
+    cache->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+
+    // A spot on a pipe out front: pan, tilt, dimmer.
+    QLCFixtureDef *spotDef = new QLCFixtureDef();
+    spotDef->setManufacturer("Test");
+    spotDef->setModel("Floor Follow Spot");
+    spotDef->setType(QLCFixtureDef::MovingHead);
+    QLCFixtureMode *spotMode = new QLCFixtureMode(spotDef);
+    spotMode->setName("3ch");
+    {
+        const QLCChannel::Group groups[] = { QLCChannel::Pan, QLCChannel::Tilt, QLCChannel::Intensity };
+        const char *names[] = { "Pan", "Tilt", "Dimmer" };
+        QLCFixtureHead head;
+        for (int k = 0; k < 3; ++k)
+        {
+            QLCChannel *ch = new QLCChannel();
+            ch->setName(names[k]);
+            ch->setGroup(groups[k]);
+            ch->setControlByte(QLCChannel::MSB);
+            spotDef->addChannel(ch);
+            spotMode->insertChannel(ch, quint32(k));
+            head.addChannel(quint32(k));
+        }
+        spotMode->insertHead(-1, head);
+        QLCPhysical ph;
+        ph.setFocusPanMax(540);
+        ph.setFocusTiltMax(270);
+        spotMode->setPhysical(ph);
+        spotDef->addMode(spotMode);
+    }
+    Fixture *spot = new Fixture(doc);
+    spot->setName("AT1");
+    spot->setFixtureDefinition(spotDef, spotMode);
+    spot->setUniverse(0);
+    spot->setAddress(300);
+    QVERIFY(doc->addFixture(spot));
+    props->setFixturePosition(spot->id(), 0, 0, QVector3D(0, -6000, 6000));
+    FixtureRigProps hung;
+    hung.mountingType = Truss::TopHung;
+    props->setFixtureRigProps(spot->id(), hung);
+    FixtureGroup *spots = new FixtureGroup(doc);
+    spots->setName("AT-Spots");
+    QVERIFY(doc->addFixtureGroup(spots));
+    spots->assignFixture(spot->id());
+
+    // The step bar: his show's 64-cell row, on the floor (a floor light).
+    QLCFixtureDef *barDef = new QLCFixtureDef();
+    QCOMPARE(barDef->loadXML(QString(FOLLOWSPOTCUE_DATA) + "PHS-Chorus-Step-Row-64.qxf"), QFile::NoError);
+    if (QLCFixtureDef *known = doc->fixtureDefCache()->fixtureDef(barDef->manufacturer(), barDef->model()))
+    {
+        delete barDef;
+        barDef = known;
+    }
+    else
+        QVERIFY(doc->fixtureDefCache()->addFixtureDef(barDef));
+    QVERIFY(barDef->mode("ALL") != nullptr);
+    Fixture *bar = new Fixture(doc);
+    bar->setName("DS1 #1");
+    bar->setFixtureDefinition(barDef, barDef->mode("ALL"));
+    bar->setUniverse(0);
+    bar->setAddress(0);
+    QVERIFY(doc->addFixture(bar));
+    QCOMPARE(bar->heads(), 64);
+    props->setFixturePosition(bar->id(), 0, 0, QVector3D(6000, 2000, 0));
+    FixtureGroup *steps = new FixtureGroup(doc);
+    steps->setName("Steps");
+    QVERIFY(doc->addFixtureGroup(steps));
+    steps->assignFixture(bar->id());
+    const QVector<QPointF> pts = FloorFollow::cellPoints(doc, bar->id());
+    QCOMPARE(pts.size(), 64);
+    QVERIFY(FloorFollow::isFloorLight(doc, bar->id()));
+
+    // The subject, standing on the bar's 21st cell.
+    StageTarget *solo = props->addStageTarget();
+    solo->setName("Soloist");
+    solo->setKind(StageTarget::Kind::Person);
+    solo->setPosition(QVector3D(float(pts.at(20).x()), float(pts.at(20).y()), 0.0f));
+    props->notifyStageTargetsChanged();
+
+    QLCPalette *red = new QLCPalette(QLCPalette::Color, doc);
+    red->setName("Red");
+    red->setValue(QLCPalette::colorToString(QColor(255, 0, 0), QColor(Qt::black)));
+    QVERIFY(doc->addPalette(red));
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer, doc);
+    full->setName("Full");
+    full->setValue(255);
+    QVERIFY(doc->addPalette(full));
+    QLCPalette *follow = new QLCPalette(QLCPalette::Effect, doc);
+    follow->setName("Followspot");
+    follow->setScriptPath(cache->scriptPath("followspot"));
+    QVERIFY(!follow->scriptPath().isEmpty());
+    QVERIFY(doc->addPalette(follow));
+
+    // 1.1.2 Solo Start: the spots and the steps, red, on the soloist, followed.
+    ShowTreeController *st = doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("CDG"), "Main", ListMode::Tracking);
+    const quint32 cue = st->addCue(list, -1, "Solo Start");
+    Target t;
+    t.groups << spots->id() << steps->id();
+    const quint32 layer = st->addLayer(cue, t);
+    QVERIFY(st->setLayerLook(cue, layer, st->lookForPalette(full->id())));
+    QVERIFY(st->setLayerLook(cue, layer, st->lookForPalette(red->id())));
+    const quint32 aim = st->aimPaletteFor(solo->id());
+    QVERIFY(doc->palette(aim) != nullptr);
+    QVERIFY(st->setLayerLook(cue, layer, st->lookForPalette(aim)));
+    Look fx = st->lookForPalette(follow->id());
+    fx.key = effectKey(QStringLiteral("Position"));
+    QVERIFY(st->setLayerLook(cue, layer, fx));
+    settle(300);
+
+    // Selected in the tree: it plays.
+    ShowTreeView *view = showTree();
+    QTreeWidget *tree = view->m_tree;
+    QTreeWidgetItem *row = nullptr;
+    for (QTreeWidgetItemIterator it(tree); *it; ++it)
+        if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::CueNode
+            && (*it)->data(0, ShowTreeView::IdRole).toUInt() == cue)
+            row = *it;
+    QVERIFY(row != nullptr);
+    tree->setCurrentItem(row);
+    settle(300);
+    EffectScriptRunner *runner = doc->effectScriptRunner();
+    QTRY_VERIFY_WITH_TIMEOUT(runner->isPlaying(follow->id()), 3000);
+    /* The subject on cell 20 again: a follow spot's cue holds the beam where
+       the last one left it (Follow Mode "last position") and moves the
+       subject there -- an earlier test's beam, here. */
+    auto standOn = [&](int cell) {
+        props->setTargetPositionIn(solo, props->liveBlocking(),
+                                   QVector3D(float(pts.at(cell).x()), float(pts.at(cell).y()), 0.0f));
+        props->notifyStageTargetsChanged();
+    };
+    standOn(20);
+    QVERIFY((props->targetPosition(solo).toPointF() - pts.at(20)).manhattanLength() < 0.01);
+
+    // Which cells of the bar are lit (red over half).
+    auto lit = [&]() {
+        QList<Universe *> ua = doc->inputOutputMap()->claimUniverses();
+        const QByteArray v = ua.first()->preGMValues().mid(int(bar->address()), 64 * 3);
+        doc->inputOutputMap()->releaseUniverses(false);
+        QList<int> on;
+        for (int p = 0; p < 64 && p * 3 < v.size(); ++p)
+            if (uchar(v.at(p * 3)) > 128)
+                on << p;
+        return on;
+    };
+    auto said = [](const QList<int> &on) {
+        QStringList s;
+        for (int p : on)
+            s << QString::number(p);
+        return s.join(' ');
+    };
+    // Before the floor is asked for: the bar as the look has it.
+    QTRY_VERIFY2_WITH_TIMEOUT(lit().size() == 64, qPrintable(said(lit())), 3000);
+
+    // The effect opened, Floor Lights as he sets it.
+    if (designer)
+        QVERIFY(view->designEffectOnLayer(cue, layer, Target(), effectKey(QStringLiteral("Position"))));
+    else
+        view->editPalette(follow->id());
+    settle(300);
+    QComboBox *mode = nullptr;
+    auto shownCombo = [&]() -> QComboBox * {
+        for (QComboBox *c : m_app->findChildren<QComboBox *>("effectParam_floorLights"))
+            if (c->isVisibleTo(m_app))
+                return c;
+        return nullptr;
+    };
+    /* What the cue plays: the effect palette on its layer (the designer
+       edits a draft and mirrors it there while the cue plays). */
+    auto playsMode = [&]() {
+        return follow->effectParamValues().value(FloorFollow::modeKey(), 0.0);
+    };
+    QTRY_VERIFY_WITH_TIMEOUT((mode = shownCombo()) != nullptr, 10000);
+    QCOMPARE(mode->count(), 2);
+    QCOMPARE(mode->itemText(FloorFollow::Off), QString("Off"));
+    QCOMPARE(mode->itemText(FloorFollow::WithinRadius), QString("Within Radius"));
+    QCOMPARE(mode->currentIndex(), 0);
+
+    // NF3 Within Radius: the cells by the soloist, not the far end.
+    mode->setCurrentIndex(FloorFollow::WithinRadius);
+    settle(50);
+    QTRY_COMPARE_WITH_TIMEOUT(playsMode(), double(FloorFollow::WithinRadius), 2000);
+    // What the effect sees, said when this fails.
+    auto diag = [&]() {
+        QStringList out;
+        out << QString("cell20 %1,%2").arg(pts.at(20).x()).arg(pts.at(20).y());
+        const QVector3D at = props->targetPosition(solo);
+        out << QString("subject %1,%2,%3").arg(at.x()).arg(at.y()).arg(at.z());
+        const quint32 sid = runner->sceneOf(follow->id());
+        if (Scene *sc = qobject_cast<Scene *>(doc->function(sid)))
+            for (quint32 pid : sc->runtimePalettes())
+                if (QLCPalette *pp = doc->palette(pid))
+                    out << QString("scene %1 palette %2 type %3").arg(sid).arg(pid).arg(int(pp->type()));
+        if (EffectInstance *inst = runner->instanceForPalette(follow->id()))
+            for (const EffectInstance::DmxWrite &w : inst->dmxWrites())
+                if (w.fixtureId == bar->id() && (w.channel == 0 || w.channel == 60 || w.channel == 189))
+                    out << QString("write ch%1 v%2 scale%3 base%4 mul%5").arg(w.channel).arg(w.value)
+                               .arg(w.scale).arg(w.base).arg(w.multiply);
+        return out.join(" | ");
+    };
+    // (Cells 33 mm apart: those within about 70 cm over half.)
+    QTRY_VERIFY2_WITH_TIMEOUT(lit().contains(20) && lit().size() > 1 && !lit().contains(63),
+                              qPrintable(said(lit()) + " || " + diag()), 3000);
+
+    // NF4 They walk along the step while it plays: the lit cells go with them.
+    standOn(50);
+    QTRY_VERIFY2_WITH_TIMEOUT(lit().contains(50) && !lit().contains(20) && !lit().contains(0),
+                              qPrintable("walked lit: " + said(lit())), 3000);
+
+    // NF5 Off: the bar as the look has it again.
+    QTRY_VERIFY_WITH_TIMEOUT((mode = shownCombo()) != nullptr, 3000);
+    mode->setCurrentIndex(FloorFollow::Off);
+    settle(50);
+    QTRY_COMPARE_WITH_TIMEOUT(playsMode(), double(FloorFollow::Off), 2000);
+    QTRY_VERIFY2_WITH_TIMEOUT(lit().size() == 64, qPrintable("Off lit: " + said(lit())), 3000);
+
+    if (designer)
+        if (Workbench *bench = view->dockedWorkbench())
+            if (EffectDesigner *ed = qobject_cast<EffectDesigner *>(bench->effectPane()))
+                ed->cancel();
+    view->editPalette(QLCPalette::invalidId());
+    tree->setCurrentItem(nullptr);
+    settle(200);
     doc->resetModified();
 }
 

@@ -48,8 +48,10 @@ No new model, tab or playback path: it is the follow spot's own effect
 - **Levels** (`FloorFollow::levels()`): each floor cell's floor distance to
   the look's Aim target (`aimCentre()`, the live blocking's position, the
   same point the follow spot's mover drives). **Within Radius**: 1 within
-  the radius, falling evenly to 0 at twice it. **Nearest**: only the
-  nearest cell, by the same rule. The host hands each floor cell
+  the radius, falling evenly to 0 at twice it. (A third mode, Nearest --
+  only the closest cell -- was dropped before 0.7 shipped; a look saved
+  with it, value 2, reads as Within Radius: `FloorFollow::fromParams()`.)
+  The host hands each floor cell
   `floorLevel`; the cells and their places are found again only when the
   cells or where they stand change, the levels when the subject moves or
   the settings change.
@@ -65,7 +67,7 @@ No new model, tab or playback path: it is the follow spot's own effect
 
 Tests: `engine/test/floorfollow` (the arithmetic, what counts as a floor
 light, the step bar cell by cell as the subject walks, Off as before, the
-fade, Nearest's hand-on).
+fade, a saved Nearest read as Within Radius).
 
 ## Phase 2: a target on an uplight as a focus point (built)
 
@@ -95,8 +97,38 @@ fade, Nearest's hand-on).
 Tests: `FloorFollow_Test::aTargetOnALightStandsOnItsTop`,
 `::focusingToALightKeepsAnObservation`, `::observationsAreKeptWithTheShow`.
 
-Not yet: a fit of a head's offsets (or place) from two or more
-observations; showing them (the focus report is the natural place).
+- **The fit** (`FocusFit::fit()`, `engine/src/focusobservation.*`, built
+  2026-12-16): each observation, on the plot as it is now, implies one pair
+  of offsets -- the sent pan and tilt with the mirrors undone
+  (`AimSolver::intendedAngles()` with no offsets) less the angles that
+  point the head's frame at the point (the inverse of `beamDirection()`),
+  of the two ways a head reaches a direction the one nearer no offset. The
+  fit is their mean (pans unwrapped round the first). Each point's miss is
+  the distance across at the point between the beam the fitted offsets give
+  its sent pan/tilt and the line to it; under `FocusFit::kAgreeM` (15 cm,
+  6 in) everywhere the points agree. Read-only.
+- **The focus report** ends with **Measured points**
+  (`FocusReport::observationsHtml()`): light by light, each point (target,
+  where, a light / by hand / a camera, when, missed by, red past kAgreeM)
+  and the light's fit in words (`FocusReport::fitText()`). Not in the CSV
+  (Lightwright's columns).
+
+Tests: `::aFitFindsTheOffsetsThePointsAgreeOn` (a hung spot and a
+mirrored floor mover), `::pointsThatDisagreeSayTheLightMoved`,
+`::theFocusReportListsTheMeasuredPoints`.
+
+- **Taking it** (`FocusFit::apply()`, the plot's right-click **Take
+  Fitted Offsets (N points)**, `Monitor::takeFittedOffsets()`): only when
+  asked; shown only when `changesOffsets()` (a twentieth of a degree or
+  more). Refused in Operate, during a practice, and when the head's offsets
+  are not the ones it was fitted against. `FocusFit::setHeadOffsets()` sets
+  them as a focus save does (`ensureBase()` + `record()` with a venue
+  applied); the undo step (`pushUndoCallback`) goes back through it too, so
+  the venue's correction follows. Test: `::takingTheFitIsAskedForAndGuarded`.
+
+Not yet: fitting the head's place or facing when the points disagree (with
+three or more points the five unknowns are solvable; the plot is measured,
+so a disagreement is shown, not fixed, for now).
 
 ## Phase 3: the bones for cameras (not built)
 

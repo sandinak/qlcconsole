@@ -155,6 +155,24 @@ void BoardTransport::queueRefresh()
     });
 }
 
+void BoardTransport::ridesDropped(const QStringList &layers, const QString &reason)
+{
+    if (layers.isEmpty())
+        return;
+    QString board;
+    for (auto it = m_mode.constBegin(); it != m_mode.constEnd(); ++it)
+    {
+        if (!isEditMode(Mode(it.value())))
+            continue;
+        note(it.key(), tr("Ride let go (%1): %2 back to the cue as written").arg(reason, layers.join(QStringLiteral(", "))));
+        if (board.isEmpty())
+            board = shortName(it.key());
+    }
+    if (!board.isEmpty())
+        emit said(tr("%1: ride let go (%2): %3 back to the cue as written; move the fader to pick it up again.")
+                      .arg(board, reason, layers.join(QStringLiteral(", "))));
+}
+
 quint32 BoardTransport::editCue() const
 {
     ShowTreeController *st = m_doc->showTree();
@@ -168,9 +186,19 @@ QList<quint32> BoardTransport::editLayers() const
     ResolvedCue rc;
     if (st == nullptr || !st->resolvedCue(editCue(), &rc))
         return out;
+    QList<quint32> resolved;
     for (const ResolvedLayer &rl : rc.layers)
-        if (rl.layerId != kNone && !out.contains(rl.layerId))
-            out << rl.layerId;
+        if (rl.layerId != kNone && !resolved.contains(rl.layerId))
+            resolved << rl.layerId;
+    /* In the tree's order (bench, evoms 6711: "not in the same order as the
+       layers under a cue"): the cue's own layers as the tree lists them,
+       then what is carried in. The resolution has the carried-in first. */
+    for (quint32 id : st->ownLayerOrder(editCue()))
+        if (resolved.contains(id))
+            out << id;
+    for (quint32 id : std::as_const(resolved))
+        if (!out.contains(id))
+            out << id;
     return out;
 }
 
@@ -297,9 +325,12 @@ void BoardTransport::pressLayerStrip(quint32 universe, const SurfaceLayout &l, q
     {
         if (!buildLayerOn(universe, strip, nullptr))
         {
-            emit said(m_build.title && !m_build.title().isEmpty()
-                          ? tr("%1: strip %2 has no layer.").arg(l.shortName()).arg(strip + 1)
-                          : tr("%1: load something in the Workbench: its layers are the strips.").arg(l.shortName()));
+            const QString line = m_build.title && !m_build.title().isEmpty()
+                ? tr("%1: strip %2 has no layer.").arg(l.shortName()).arg(strip + 1)
+                : tr("%1: load something in the Workbench: its layers are the strips.").arg(l.shortName());
+            // The Board Log has what the footer was told (bench NX7: a SEL left no line).
+            note(universe, tr("%1: no layer; footer: %2").arg(key.arg(strip + 1), line));
+            emit said(line);
             return;
         }
         const QString name = stripName(universe, strip);
@@ -571,15 +602,19 @@ bool BoardTransport::pressBuildKey(quint32 universe, const SurfaceLayout &l, qui
     if (designOnly(universe, l, what))
         return true;
     QString why;
-    if (!m_build.addNew)
-        emit said(tr("%1: %2: the Workbench isn't open.").arg(l.shortName(), what));
-    else if (m_build.addNew(efx, &why))
+    if (m_build.addNew && m_build.addNew(efx, &why))
     {
         note(universe, tr("%1: a new layer in the Workbench").arg(what));
         emit said(tr("%1: %2: a new layer in the Workbench.").arg(l.shortName(), what));
     }
     else
+    {
+        if (!m_build.addNew)
+            why = tr("the Workbench isn't open");
+        // Said in the Board Log too (bench NX8: SHIFT + F1 left no line).
+        note(universe, tr("%1 refused: %2").arg(what, why.isEmpty() ? tr("nothing added") : why));
         emit said(tr("%1: %2: %3").arg(l.shortName(), what, why.isEmpty() ? tr("nothing added") : why));
+    }
     refresh(universe);
     return true;
 }

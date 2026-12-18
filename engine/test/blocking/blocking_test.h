@@ -31,6 +31,9 @@ private slots:
     void areaAndLineShapesChangePerBlocking();
     void theFollowSpotFollowsTheBlockedPosition();
     void theFollowSpotStickMovesTheLiveBlocking();
+    /** A new show's follow-spot cue starts on its own subject, not where
+     *  the last show's beam was left (Hold Last Position is per show). */
+    void aNewShowsFollowSpotStartsOnItsOwnSubject();
     void blockingSurvivesSaveAndLoad();
     void anOldShowLoadsWithDefaultAndPlaysTheSame();
     void showReviewSaysWhenABlockingIsOutOfReach();

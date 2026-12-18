@@ -223,6 +223,12 @@ public:
      *  @p lookDimmer applied when the fixture has no dimmer and the channel
      *  is a colour emitter; else @p value as is. */
     static uchar dimScaleWithoutDimmer(const Fixture *fixture, quint32 channel, uchar value, int lookDimmer);
+    /** The channels a level moves on @p fixture when it has no dimmer: its
+     *  colour emitters (red, green, blue, white, amber, UV...), which
+     *  dimScaleWithoutDimmer() scales together -- its virtual dimmer
+     *  (docs/design/VIRTUAL_DIMMER.md). Empty for a fixture with a dimmer,
+     *  or with no colour emitter. */
+    static QList<quint32> virtualDimmerChannels(const Fixture *fixture);
     /** Whether @p effect takes the look's colours and dimmer as its input
      *  (reads palettes.look), so the Colour/Dimmer under it are its own. */
     static bool effectUsesLookColours(const QLCPalette *effect);

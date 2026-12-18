@@ -960,7 +960,12 @@ written into the show until you **Store** it.
 
 - **What it rides**: the dimmers of the layer's fixtures (its intensity
   channels only; colour, position and beam are left as the cue plays
-  them). A fixture with no dimmer is not ridden.
+  them). A fixture with **no dimmer** (an RGB bar, a pixel head) is ridden
+  by its colour, as its look's Dimmer dims it: its level is that Dimmer,
+  the ride scales what its colour plays (a colour effect keeps moving
+  under it), and Store writes a **Dimmer** look on it, never its colour.
+  A layer with pars and bars rides both. A layer with neither a dimmer nor
+  a colour is not ridden.
 - **The cue on stage**: in **Operate** the running cue; in **Design** the
   cue you have selected (its preview), or the running cue while a GO holds
   the preview.
@@ -1613,6 +1618,12 @@ EXT), EXT keeps its patch for its DIN jacks but is no longer a board, and the
 footer and the Board Log say so once): it is set up on it
 when you plug it in (*Behringer X-Touch ready on universe 5*, with **Undo**),
 with its feedback line (the lamps, the motors and the scribble strips need it).
+**X-Touch EXT** is never a second board, even on a computer that was once
+told it was one: it is not in **Boards**, has no chip, and the Board Log
+does not listen for it after a replug. When the cable is pulled nothing more
+is sent to the board's port; put back, qlcconsole waits for the X-Touch to
+ask to connect (or about 1.5 s if it does not) before it sends its lights,
+motors and scribble strips, and sends them a few at a time.
 
 It works as the iCON P1-M does ([above](#the-icon-p1-m)): the same two modes,
 **Cues** and **Timeline**, faders 1-8 are the group masters **you** give them
@@ -1734,6 +1745,10 @@ them too, once the new cue is on stage.
 strip, in the Workbench's order, eight at a time (**BANK** and **CHANNEL**
 page them; the chip says *X-Touch: Build · layers 1-8*, or *nothing in the
 Workbench*). The display says **BU**; each scribble strip names its layer.
+With nothing in the Workbench the strips are blank: **A.INST** again, a
+**SEL** or **SHIFT + F1** says why on the footer and in the Board Log.
+The strips follow the Workbench: an undo (**UNDO** or ⌘Z) takes a row off
+its strip too.
 
 | Control | In Build mode |
 |---|---|
@@ -3660,6 +3675,13 @@ Unplug the board first if it is plugged in.
     after 10 s either *N message(s) from X-Touch INT in the 10 s after it
     came back* or *Nothing from X-Touch INT …*, which says whether the
     board talked to the computer at all after the replug.
+    *Also expect:* in the Board Log, no **OUT** line between *Gone
+    (unplugged or asleep): X-Touch INT* and the board's own *the board
+    asks the host to connect: answered* (or, if it never asks, about
+    1.5 s after *Found again*); after that the lights go out over a
+    fraction of a second, not all on one millisecond; and nothing at all
+    about *X-Touch EXT* (no *Found again*, no *Listening*), and only one
+    X-Touch in **Control ▸ Control Surfaces… ▸ Boards**.
 24. **Show Tree mode.** In Design, click a cue with two or more layers in
     the **Show Tree**, then press **AUDIO**. *Expect:* **AUDIO** blinks,
     the display says **ST**, the scribble strips name the cue's layers over
@@ -3682,7 +3704,10 @@ Unplug the board first if it is plugged in.
     and the footer says *Show Tree mode edits in Design only*. **SHIFT +
     STOP** still stops everything.
 29. **Build mode.** Back in Design, open a collection with two scenes in
-    **Build** and press **A.INST**. *Expect:* **A.INST** blinks, the
+    the Workbench (the qlcconsole view has no **Build** tab: in the Show
+    Tree, right-click a layer that plays it, **Open “…”**, and it opens in
+    the Workbench docked there; in the Everything view, click it in
+    **Build**) and press **A.INST**. *Expect:* **A.INST** blinks, the
     display says **BU**, the scribble strips name the two scenes with
     **--** under them. Move fader 1. *Expect:* nothing changes and the
     footer says the fader has no job. Press **SEL 2**. *Expect:* the second

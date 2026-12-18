@@ -141,6 +141,7 @@ private slots:
     void formationRowsSayWhereTheyComeFrom();
     void saveAsFormationIsOnTheRowMenuAndGreyedWhenNothingIsSet();
     void planPopOutWindow();
+    void thePopOutStripNamesItsLights();
     void copyPasteAndHelp();
     void libraryTreeEditorAndAddingWithoutDragging();
     void aSplitSavedWhileDockedDoesNotHideThePage();
@@ -245,6 +246,17 @@ private slots:
      *  just closes, one at a time. */
     void pickersDockInTheWindow();
     void pickersOpenAtTheLayersValueShowLiveAndCancelReverts();
+    // A: the Looks column and the live bar; B: the scoped value popover.
+    void theLooksColumnShowsEachLayersLooks();
+    void lookChipsFoldFromTheRight();
+    void theLiveCueHasABar();
+    void theValuePopoverNudgesThisCueOnly();
+    void theValuePopoverChangesASharedPaletteEverywhere();
+    // C: one context bar.
+    void theContextBarSaysWhatIsInEditAndOnStage();
+    void screensOnlyKeepsTheStage();
+    void previewInDesignIsASettingThatCanFollowTheRun();
+    void theStudentCuePageIsNameLightsTiming();
     /** Q60: a typed time is kept when focus leaves its field -- a click on
      *  another cue, Tab, the page changing; Esc puts it back. */
     void typedTimesAreKeptWhenFocusLeaves();
@@ -319,6 +331,7 @@ private slots:
     void aColourChaseShowsItsColoursAndACueEffectItsLayers();
     /** With QLC_SHOT_DIR: the two effect layer pages at three sizes. */
     void aFreeSpinSaysWhichHeadsCanTurn();
+    void aFreeSpinsSpeedReadsAsAPercent();
     void freeSpinShots();
     void effectRowsShots();
 

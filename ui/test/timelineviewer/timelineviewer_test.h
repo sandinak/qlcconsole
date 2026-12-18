@@ -97,6 +97,11 @@ private slots:
      *  Build / Train / Operate, Train's tooltip says Rehearse; no new menu
      *  bar item */
     void theModePickerOnTheTrack();
+    /** Bench 12-15 M8: Mute on a video track froze its picture until the
+     *  playhead stopped. Mute now cuts its sound only (the picture keeps
+     *  moving, where its mode sends it); the track's Disable stops it and
+     *  the viewer lets go of it. */
+    void videoMuteCutsSoundAndDisableClearsTheViewer();
     /** Going to Operate with a video track in Build says so, naming it */
     void operateWarnsOfAVideoTrackInBuild();
     /** Operate locks the Timeline (bench R2, 6432): a clip dragged, a
