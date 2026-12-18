@@ -25,8 +25,8 @@ of one core on a Mac or a Linux PC. The difference is headroom.
 ![Universes the engine computes smoothly, engine only with no DMX output: Apple M4 Mac 768, Intel i7 Linux in a container 256, Raspberry Pi 5 about 102, or 134 with real-time priority](../assets/perf-universes-2.png)
 
 Sending the DMX is not what runs out first. On an M4 Mac the app sent
-1,024 universes of Art-Net, every channel changing, at 50 fps (about 50,000
-packets and 240 Mbit/s a second, well within a gigabit port). On a heavy
+1,024 universes of Art-Net, every channel changing, at 50 fps: about 50,000
+packets a second, some 240 Mbit/s, well within a gigabit port. On a heavy
 show the engine's effects run out of time long before that, and a universe
 that isn't changing costs almost nothing to send.
 
