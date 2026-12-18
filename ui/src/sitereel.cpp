@@ -778,7 +778,11 @@ QList<HelpShots::Clip> HelpShots::clips()
             deck->setColor(QColor(84, 92, 110));
             props->setStageMarks(MonitorProperties::CentreLineFlag | MonitorProperties::CurtainLineFlag
                                  | MonitorProperties::NumberLineFlag | MonitorProperties::ApronFlag);
-            // The apron's own depth: deeper, its label sat on the pars'.
+            /* The apron's label hangs under the curtain line, which runs
+               through the pars by default: the line a little downstage of
+               them, and a deeper apron to make up for it. */
+            props->setCurtainLineY(props->curtainLineY() + 1.25f * u);
+            props->setApronDepth(props->autoApronDepth() + 1.5f * u);
             props->setApronFrontCurve(0.5f * u);
             // Risers in metres, whatever the grid's unit: upstage of the US truss.
             const float mid = grid.x() * u / 2.0f;
@@ -897,6 +901,7 @@ QList<HelpShots::Clip> HelpShots::clips()
             if (mon != NULL)
             {
                 mon->m_props->setStageMarks(MonitorProperties::NoStageMarks);
+                mon->m_props->setCurtainLineAuto();
                 mon->m_props->setApronAuto(true);
             }
             *layout = Layout();
