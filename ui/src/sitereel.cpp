@@ -252,6 +252,7 @@ bool HelpShots::record(const Clip &clip)
         QThread::msleep(4);
         if (clip.at)
             clip.at(ms);
+        m_app->doc()->resetModified();      // no "Unsaved changes" in the footer
         settle();
         if (view.grab.isNull())
         {
@@ -829,6 +830,19 @@ QList<HelpShots::Clip> HelpShots::clips()
             }
             mon->m_graphicsView->updatePlatforms();
 
+            /* The demo's pars are not aimed (their beams go straight up):
+               upstage and down onto the deck, so the cues light the stage. */
+            for (const Fixture *fx : doc->fixtures())
+            {
+                if (fx == NULL || !fx->name().startsWith(QLatin1String("Par ")))
+                    continue;
+                FixtureRigProps rp = props->fixtureRigProps(fx->id());
+                rp.fixedAim = true;
+                rp.panZeroDir = 180.0f;     // upstage
+                rp.aimDown = 50.0f;
+                props->setFixtureRigProps(fx->id(), rp);
+            }
+
             /* Then take it apart, last part first, a snapshot after each:
                the movers and the upstage truss, the pars and the
                downstage truss, the risers, the deck and marks. */
@@ -914,7 +928,6 @@ QList<HelpShots::Clip> HelpShots::clips()
                 // The Inventory lists what still waits: one fewer each time.
                 if (mon->m_inventoryPanel != NULL)
                     mon->m_inventoryPanel->reload();
-                doc->resetModified();     // no "Unsaved changes" in the footer
                 layout->shown = want;
             }
         };
