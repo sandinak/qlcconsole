@@ -470,7 +470,7 @@ void FooterContrast_Test::theVenueChipFollowsSwitchVenue()
         return m_app->grab(QRect(chip->mapTo(m_app, QPoint(0, 0)), chip->size())).toImage();
     };
     // As the operator does it: the chip clicked, Switch Venue ▸ the name.
-    auto pick = [this, chip](const QString &name) {
+    auto pick = [chip](const QString &name) {
         chip->click();
         QMenu *menu = chip->menu();
         QAction *found = nullptr;
