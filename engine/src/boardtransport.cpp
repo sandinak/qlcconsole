@@ -716,19 +716,24 @@ bool BoardTransport::owns(quint32 universe, quint32 channel) const
     {
         /* MUTE takes the strip's group to black, SOLO flashes it (bench XT5 /
            XT6), when a person gave the key no job of its own. */
+        // A strip with no group: the press says how to give it one (bench 12-18, it was silent).
         const int m = int(s.mute.indexOf(channel));
         if (m >= 0)
-            return cm != nullptr && cm->bindingsOn(universe, channel).isEmpty()
-                   && stripGroup(universe, m) != FixtureGroup::invalidId();
+            return cm != nullptr && cm->bindingsOn(universe, channel).isEmpty();
         const int so = int(s.solo.indexOf(channel));
         if (so >= 0)
             return m_flashing.contains(keyOf(universe, channel))
-                   || (cm != nullptr && cm->bindingsOn(universe, channel).isEmpty()
-                       && stripGroup(universe, so) != FixtureGroup::invalidId());
+                   || (cm != nullptr && cm->bindingsOn(universe, channel).isEmpty());
         // SEL held, in Design: the strip's V-Pot and its push pick its group.
         const int v = qMax(int(s.vpots.indexOf(channel)), int(s.vpush.indexOf(channel)));
         if (v >= 0 && m_doc->mode() == Doc::Design && v < s.sel.size()
             && (m_selHeld.contains(keyOf(universe, quint32(v))) || assigningStrip(universe) == v))
+            return true;
+        /* Cues: a V-Pot on a strip with no group, with nothing selected for the
+           Encoder bank to turn: it would do nothing, so it says how to give
+           the strip a group (bench 12-18). */
+        if (v >= 0 && mode(universe) == Cues && stripGroup(universe, v) == FixtureGroup::invalidId()
+            && m_doc->programmerSelection().isEmpty())
             return true;
         return false;
     }
@@ -964,6 +969,37 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
     }
     if (mode(universe) == Cues && assignInput(universe, l, channel, value))
         return;
+    /* Cues: MUTE, SOLO or a V-Pot on a strip with no group says how to give
+       it one, on the footer and in the Board Log (bench 12-18: silent). */
+    if (mode(universe) == Cues && owns(universe, channel))
+    {
+        int strip = int(s.mute.indexOf(channel));
+        QString key = tr("MUTE");
+        if (strip < 0 && (strip = int(s.solo.indexOf(channel))) >= 0)
+            key = tr("SOLO");
+        if (strip < 0)
+        {
+            strip = qMax(int(s.vpots.indexOf(channel)), int(s.vpush.indexOf(channel)));
+            key = tr("V-Pot");
+        }
+        if (strip >= 0 && stripGroup(universe, strip) == FixtureGroup::invalidId()
+            && !m_flashing.contains(keyOf(universe, channel)))
+        {
+            const bool vpot = s.vpots.contains(channel);
+            if (!vpot && value == 0)
+                return;     // a key's release
+            const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+            if (!m_noJobAt.contains(universe) || now - m_noJobAt.value(universe) >= 2000)
+            {
+                m_noJobAt.insert(universe, now);
+                const QString line = tr("%1: strip %2 has no group: hold SEL %2 and turn its V-Pot to give it one.")
+                                         .arg(l.shortName()).arg(strip + 1);
+                note(universe, tr("%1 %2: no group; footer: %3").arg(key).arg(strip + 1).arg(line));
+                emit said(line);
+            }
+            return;
+        }
+    }
     /* Cues: MUTE takes its strip's group to black, as a mixer's mute, and
        again brings it back (bench XT5: "shouldn't mute black out, not
        full?"). In Design and Operate alike: it darkens, it never starts

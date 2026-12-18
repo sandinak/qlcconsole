@@ -1650,8 +1650,8 @@ rings stay dark). What differs:
   the timecode says **CU** or **TL**, and the scribble strips' lower line
   names the mode on strip 1. **TRACK** still switches back and forth. With
   no Timeline open, **INPUTS** says so and the board stays in Cues.
-  **AUDIO** is **Show Tree** mode ([below](#show-tree-mode-audio)), **ST**
-  on the display; **A.INST** is **Build** mode ([below](#build-mode-ainst)),
+  **AUDIO TRACK** is **Show Tree** mode ([below](#show-tree-mode-audio-track)), **ST**
+  on the display; **AUDIO INST** is **Build** mode ([below](#build-mode-audio-inst)),
   **BU** on the display. The other view keys (**AUX**, **BUSES**,
   **OUTPUTS**, **USER**) are free to assign for now.
 - **In the Timeline the transport is a DAW's.** **PLAY** plays (or pauses)
@@ -1711,14 +1711,14 @@ rings stay dark). What differs:
   for a strip with none) or tracks (Timeline) on the eight strips, six
   characters each, with the Mackie Control message the P1-M sends; the
   lower line names the mode. The Board Log has a *scribble strip:* line.
-- The other keys (assign, the view keys other than **MIDI**, **INPUTS** and **AUDIO**,
+- The other keys (assign, the view keys other than **MIDI**, **INPUTS** and **AUDIO TRACK**,
   automation, utility, cursor (in Show Tree mode the cursor keys are its own), **ZOOM**, **SCRUB**, **OPTION**, **CONTROL**,
   **ALT**) are drawn on the map and free to assign. In Cues **NUDGE**,
   **MARKER**, **CLICK** and **SMPTE/BEATS** are free too.
 
-### Show Tree mode (AUDIO)
+### Show Tree mode (AUDIO TRACK)
 
-**AUDIO** puts the cue selected in the **Show Tree** on the strips, to edit
+**AUDIO TRACK** puts the cue selected in the **Show Tree** on the strips, to edit
 it from the board: one layer a strip, in the tree's order, eight at a time
 (**BANK** and **CHANNEL** move them by eight and one; the chip says
 *X-Touch: Show Tree · layers 1-8*, or *select a cue*). The two-letter display
@@ -1806,13 +1806,13 @@ mode (**MIDI**, **INPUTS**, **TRACK**, or Design / Operate) drops the rides,
 as a GO does. The selected cue moving (the jog, a click in the tree) drops
 them too, once the new cue is on stage.
 
-### Build mode (A.INST)
+### Build mode (AUDIO INST)
 
-**A.INST** puts what the **Workbench** holds on the strips: one layer a
+**AUDIO INST** puts what the **Workbench** holds on the strips: one layer a
 strip, in the Workbench's order, eight at a time (**BANK** and **CHANNEL**
 page them; the chip says *X-Touch: Build · layers 1-8*, or *nothing in the
 Workbench*). The display says **BU**; each scribble strip names its layer.
-With nothing in the Workbench the strips are blank: **A.INST** again, a
+With nothing in the Workbench the strips are blank: **AUDIO INST** again, a
 **SEL** or **SHIFT + F1** says why on the footer and in the Board Log.
 The strips follow the Workbench: an undo (**UNDO** or ⌘Z) takes a row off
 its strip too.
@@ -3762,7 +3762,7 @@ Unplug the board first if it is plugged in.
     about *X-Touch EXT* (no *Found again*, no *Listening*), and only one
     X-Touch in **Control ▸ Control Surfaces… ▸ Boards**.
 24. **Show Tree mode.** In Design, click a cue with two or more layers in
-    the **Show Tree**, then press **AUDIO**. *Expect:* **AUDIO** blinks,
+    the **Show Tree**, then press **AUDIO TRACK**. *Expect:* **AUDIO TRACK** blinks,
     the display says **ST**, the scribble strips name the cue's layers over
     their levels, and faders 1-N drive to those levels (the rest to the
     bottom).
@@ -3786,7 +3786,7 @@ Unplug the board first if it is plugged in.
     the Workbench (the qlcconsole view has no **Build** tab: in the Show
     Tree, right-click a layer that plays it, **Open “…”**, and it opens in
     the Workbench docked there; in the Everything view, click it in
-    **Build**) and press **A.INST**. *Expect:* **A.INST** blinks, the
+    **Build**) and press **AUDIO INST**. *Expect:* **AUDIO INST** blinks, the
     display says **BU**, the scribble strips name the two scenes with
     **--** under them. Move fader 1. *Expect:* nothing changes and the
     footer says the fader has no job. Press **SEL 2**. *Expect:* the second
@@ -3796,7 +3796,7 @@ Unplug the board first if it is plugged in.
     **F1** alone. *Expect:* this computer's console key for F1 (Sub GO), as
     before.
 31. Open a Show Tree cue in the Workbench (the tree's **Open in
-    Workbench**), press **A.INST**. *Expect:* the strips are the cue's own
+    Workbench**), press **AUDIO INST**. *Expect:* the strips are the cue's own
     layers; fader 1 rides the first, as in Show Tree mode.
 
 ### PMJ Black 1

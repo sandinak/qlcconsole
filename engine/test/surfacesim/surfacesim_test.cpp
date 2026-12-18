@@ -6374,10 +6374,24 @@ void SurfaceSim_Test::theXTouchsMuteTakesItsGroupToBlack()
     QCOMPARE(bt->stripState(u, 1), S::Own);
     QVERIFY(xtStripLine(m_stub, 1).value(1) != QLatin1String("MUTE"));
     QCOMPARE(xtStripColours(m_stub).value(1), 7);
-    QVERIFY(xt.noteOn(1, mute3, 127));                          // no group: nothing
+    int clockMs = 100000;
+    bt->setClock([&clockMs]() { return qint64(clockMs); });
+    const auto realClock = qScopeGuard([bt]() { bt->setClock(nullptr); });
+    QVERIFY(xt.noteOn(1, mute3, 127));                          // no group: nothing...
     QVERIFY(xt.noteOn(1, mute3, 0));
     settle();
     QVERIFY(gm->mutedGroups().isEmpty());
+    // ...but it says how to give it one (bench 12-18: silent; fails on 039c7ebb).
+    QVERIFY2(said.last().at(0).toString().contains(QStringLiteral("strip 3 has no group: hold SEL 3")),
+             qPrintable(said.last().at(0).toString()));
+    // So does its V-Pot with nothing selected for the Encoder bank (CC 18: V-Pot 3), two seconds on.
+    m_doc->programmer()->setProgrammerSelection({});
+    clockMs += 3000;
+    const int before = said.size();
+    QVERIFY(xt.cc(1, 18, 1));
+    settle();
+    QVERIFY2(said.size() > before && said.last().at(0).toString().contains(QStringLiteral("strip 3 has no group")),
+             qPrintable(said.isEmpty() ? QString() : said.last().at(0).toString()));
 
     // Muted from elsewhere (the Run tab, a script): the lamp follows.
     gm->setMuted(second->id(), true);
