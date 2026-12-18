@@ -37,6 +37,7 @@
 #include <QPainter>
 #include <QThread>
 #include <QTimer>
+#include <QComboBox>
 #include <QFile>
 #include <QDir>
 #include <QtMath>
@@ -774,29 +775,30 @@ QList<HelpShots::Clip> HelpShots::clips()
             deck->setWidth((grid.x() - 2.0f) * u);
             deck->setDepth((grid.z() - 3.0f) * u);
             deck->setHeight(deckH);
-            deck->setColor(QColor(40, 44, 52));
+            deck->setColor(QColor(84, 92, 110));
             props->setStageMarks(MonitorProperties::CentreLineFlag | MonitorProperties::CurtainLineFlag
                                  | MonitorProperties::NumberLineFlag | MonitorProperties::ApronFlag);
             props->setApronDepth(props->autoApronDepth() + 1.5f * u);
             props->setApronFrontCurve(0.5f * u);
-            const float mid = grid.x() / 2.0f;
+            // Risers in metres, whatever the grid's unit: upstage of the US truss.
+            const float mid = grid.x() * u / 2.0f;
             struct RiserSpec { const char *name; float x, y, w, d, h; };
             const RiserSpec risers[] = {
-                { "Riser SR", mid - 4.5f, 3.3f, 3.0f, 1.0f, 0.4f },
-                { "Riser C",  mid - 1.5f, 2.9f, 3.0f, 1.4f, 0.6f },
-                { "Riser SL", mid + 1.5f, 3.3f, 3.0f, 1.0f, 0.4f },
+                { "Riser SR", mid - 4.8f, 0.6f, 3.2f, 1.6f, 0.4f },
+                { "Riser C",  mid - 1.6f, 0.3f, 3.2f, 1.9f, 0.6f },
+                { "Riser SL", mid + 1.6f, 0.6f, 3.2f, 1.6f, 0.4f },
             };
             QList<quint32> riserIds;
             for (const RiserSpec &r : risers)
             {
                 StagePlatform *p = props->addPlatform();
                 p->setName(QString::fromLatin1(r.name));
-                p->setOriginX(r.x * u);
-                p->setOriginY(r.y * u);
-                p->setWidth(r.w * u);
-                p->setDepth(r.d * u);
+                p->setOriginX(r.x);
+                p->setOriginY(r.y);
+                p->setWidth(r.w);
+                p->setDepth(r.d);
                 p->setHeight(deckH + r.h);
-                p->setColor(QColor(70, 76, 88));
+                p->setColor(QColor(136, 148, 174));
                 riserIds << p->id();
             }
             mon->m_graphicsView->updatePlatforms();
