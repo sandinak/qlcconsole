@@ -105,12 +105,17 @@ class QLC_UI_EXPORT RehearseStartDialog final : public QDialog
     Q_DISABLE_COPY(RehearseStartDialog)
 
 public:
-    /** @p what: "12 cues of Act 1, from 0:00" */
+    /** @p what: "12 cues of Act 1, from 0:00"; @p list: a cue list on
+     *  its own clock (the Run tab), not a Show; @p rig: offer Run on the
+     *  rig (on by default: a list in Rehearsal mode) */
     RehearseStartDialog(const QString &what, const TeachingSettings::Rehearse &settings,
-                        bool voiceAvailable, QWidget *parent = nullptr);
+                        bool voiceAvailable, QWidget *parent = nullptr, bool list = false,
+                        bool rig = false);
 
     QString student() const;
     TeachingSettings::Rehearse settings() const;
+    /** Run on the rig is offered and ticked */
+    bool onRig() const;
 
     /** The name typed last on this computer */
     static QString lastStudent();
@@ -122,6 +127,7 @@ private:
     QDoubleSpinBox *m_missed;
     QDoubleSpinBox *m_standby;
     QCheckBox *m_speak;
+    QCheckBox *m_rig = nullptr;
     TeachingSettings::Rehearse m_base;
 };
 

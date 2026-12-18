@@ -51,11 +51,16 @@ class ShowNotesList final : public QDialog
 public:
     ShowNotesList(Doc *doc, QWidget *parent = nullptr);
 
-    enum StateFilter { AllNotes = 0, OpenNotes, DoneNotes };
+    /** ThisRehearsal: the notes written during the last Rehearsal mode
+     *  session of this run of the app (Doc::rehearsalStarted()); offered,
+     *  and picked once, as soon as there has been one. */
+    enum StateFilter { AllNotes = 0, OpenNotes, DoneNotes, ThisRehearsal };
     void setStateFilter(StateFilter filter);
     /** Only the notes on @a kind @a target (an invalid target: every item). */
     void setItemFilter(ShowTree::NoteKind kind, quint32 target);
     void setTextFilter(const QString &text);
+    /** Whether @a note was written during the last Rehearsal mode session */
+    static bool inLastRehearsal(const Doc *doc, const ShowTree::Note &note);
 
     /** The notes listed now, in order (tests). */
     QList<quint32> listedNotes() const;
@@ -91,6 +96,7 @@ private:
     QTreeWidget *m_table = nullptr;
     QLabel *m_count = nullptr;
     bool m_filling = false;
+    bool m_rehearsalPicked = false;
 };
 
 /** @} */

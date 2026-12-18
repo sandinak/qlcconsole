@@ -530,6 +530,9 @@ App::~App()
         m_viewNotice->setParent(centralWidget());
     }
 
+    // The Show Tree's Rehearse… points at this App's Run tab: not once it is gone.
+    ShowTreeView::setListRehearser(ShowTreeView::ListRehearser());
+
     // The one GO path points at this App: not once it is gone.
     if (m_doc != NULL)
     {
@@ -1187,6 +1190,16 @@ void App::init()
        other home. */
     w = new CueRunner(m_doc, CueRunner::Full, m_tab);
     w->setObjectName(QStringLiteral("runTab"));
+    connect(static_cast<CueRunner *>(w), &CueRunner::said, this, [this](const QString &text) {
+        statusBar()->showMessage(text, 8000);
+    });
+    // The Show Tree's list ▸ Rehearse…: on the Run tab, which hosts it.
+    ShowTreeView::setListRehearser([this, run = QPointer<CueRunner>(static_cast<CueRunner *>(w))](quint32 listId) {
+        if (run.isNull())
+            return false;
+        showContext(tr("Run"));
+        return run->rehearseList(listId);
+    });
     addTab(w, ItemIcons::runIcon(), tr("Run"));
     /* The view (View ▸ Workspace): qlcconsole until a show says otherwise
        (Classic, for someone who said new shows start there). Functions has
@@ -2912,12 +2925,31 @@ bool App::offerPreshowFirst()
 
 void App::slotModeOperate()
 {
+    // Rehearsal -> Operate: it already runs; the lock goes back on.
+    if (m_doc->isRehearsalMode())
+    {
+        m_doc->setMode(Doc::Operate);
+        return;
+    }
     /* Before the House Opens first (board Q441, the 2026-12-05 walk: it
        used to be offered only once you were already in Operate). Its Go to
        Operate comes back here; Close stays in Design. */
     if (offerPreshowFirst())
         return;
 
+    if (!askBeforeLive())
+        return;
+    m_doc->setMode(Doc::Operate);
+
+    /* Operate is for running the show: land on the Run tab (Q441, the
+       2026-12-05 walk: Operate used to leave you on the Show Tree). Not to
+       a start nobody is there for (-p, kiosk). */
+    if (m_doc->mode() == Doc::Operate && !m_unattendedOperate && !m_doc->isKiosk())
+        landOnRunTab();
+}
+
+bool App::askBeforeLive()
+{
     // Mirror slotModeDesign()'s "there's something you might lose" checkpoint
     // in the other direction — but only when there's something genuinely
     // worth flagging: uncommitted programmer values (colors/positions/etc.
@@ -2938,7 +2970,7 @@ void App::slotModeOperate()
                          QMessageBox::Yes,
                          QMessageBox::No);
         if (result == QMessageBox::No)
-            return;
+            return false;
     }
 
     /* A Teaching show that looks like a real one (real output let through
@@ -2964,21 +2996,49 @@ void App::slotModeOperate()
             if (lock->hasPin()
                 && !ShowSettingsDialog::askForPin(this, lock->pinHash(),
                                                   tr("Enter the PIN to turn Teaching mode off.")))
-                return;
+                return false;
             teach->setEnabled(false);
         }
         else if (answer == QMessageBox::No)
             m_teachingOperateAnswered = true;
         else
-            return;
+            return false;
     }
-    m_doc->setMode(Doc::Operate);
+    return true;
+}
 
-    /* Operate is for running the show: land on the Run tab (Q441, the
-       2026-12-05 walk: Operate used to leave you on the Show Tree). Not to
-       a start nobody is there for (-p, kiosk). */
-    if (m_doc->mode() == Doc::Operate && !m_unattendedOperate && !m_doc->isKiosk())
+void App::slotModeRehearsal()
+{
+    if (m_doc->isRehearsalMode())
+        return;
+    if (m_doc->mode() == Doc::Operate)
+    {
+        // Operate -> Rehearsal opens the show to edits: the show's PIN, as
+        // leaving Operate for Design asks.
+        ShowOperate *lock = m_doc->operateSettings();
+        if (lock != nullptr && lock->locksDesign()
+            && !ShowSettingsDialog::askForPin(this, lock->pinHash(),
+                    tr("This show is locked in Operate. Enter its PIN to go to Rehearsal.")))
+            return;
+        m_doc->setRehearsalMode(true);
+        return;
+    }
+    // Design -> Rehearsal goes live: what going live asks, not the
+    // pre-show page (it is not the house opening).
+    if (!askBeforeLive())
+        return;
+    m_doc->setRehearsalMode(true);
+    if (m_doc->isRehearsalMode() && !m_unattendedOperate && !m_doc->isKiosk())
         landOnRunTab();
+}
+
+void App::syncModeMenu()
+{
+    if (m_modeMenu == nullptr)
+        return;
+    m_modeDesignAction->setChecked(m_doc->mode() == Doc::Design);
+    m_modeRehearsalAction->setChecked(m_doc->isRehearsalMode());
+    m_modeOperateAction->setChecked(m_doc->isLocked());
 }
 
 bool App::landOnRunTab()
@@ -3160,7 +3220,7 @@ void App::slotModeDesign()
     /* A show locked with a PIN (File ▸ Show Settings) stays in Operate
        unless it is given. */
     ShowOperate *lock = m_doc->operateSettings();
-    if (m_doc->mode() == Doc::Operate && lock != nullptr && lock->locksDesign()
+    if (m_doc->isLocked() && lock != nullptr && lock->locksDesign()
         && !ShowSettingsDialog::askForPin(this, lock->pinHash(),
                 tr("This show is locked in Operate. Enter its PIN to go back to Design.")))
         return;
@@ -3197,8 +3257,9 @@ void App::updateLiveEditActions()
        (a show loaded from web access in Operate brings its own). */
     if (m_liveEditAction == nullptr || m_doc == nullptr)
         return;
+    // Rehearsal mode leaves the show open: no PIN stands in the way there.
     const bool locked = m_doc->operateSettings() != nullptr
-                        && m_doc->operateSettings()->locksDesign();
+                        && m_doc->operateSettings()->locksDesign() && !m_doc->isRehearsalMode();
     const bool on = m_doc->mode() == Doc::Operate && !locked;
     m_liveEditAction->setEnabled(on);
     m_liveEditVirtualConsoleAction->setEnabled(on);
@@ -3377,6 +3438,45 @@ void App::initActions()
     m_modeToggleAction->setToolTip(tr("Switch to operate mode"));
     m_modeToggleAction->setShortcut(OperateLock::modeShortcut());
     connect(m_modeToggleAction, SIGNAL(triggered(bool)), this, SLOT(slotModeToggle()));
+
+    /* The mode button's ▾ (REHEARSAL_MODE.md B): the three modes by name.
+       Not in the Control menu (its item count stays flat): the button and
+       Ctrl+Alt+F12 reach Rehearsal. */
+    m_modeMenu = new QMenu(this);
+    m_modeMenu->setObjectName(QStringLiteral("modeMenu"));
+    QActionGroup *modes = new QActionGroup(m_modeMenu);
+    m_modeDesignAction = m_modeMenu->addAction(tr("Design"), this, [this]() {
+        if (m_doc->mode() != Doc::Design)
+            slotModeDesign();
+        syncModeMenu();
+    });
+    m_modeRehearsalAction = m_modeMenu->addAction(tr("Rehearsal"), this, [this]() {
+        slotModeRehearsal();
+        syncModeMenu();
+    });
+    m_modeRehearsalAction->setObjectName(QStringLiteral("modeRehearsal"));
+    m_modeRehearsalAction->setShortcut(QKeySequence(QStringLiteral("CTRL+ALT+F12")));
+    m_modeRehearsalAction->setToolTip(tr("Rehearsal mode: the show runs for real with editing open"));
+    addAction(m_modeRehearsalAction);      // the shortcut works from anywhere
+    m_modeOperateAction = m_modeMenu->addAction(tr("Operate"), this, [this]() {
+        if (!m_doc->isLocked())
+            slotModeOperate();
+        syncModeMenu();
+    });
+    for (QAction *a : { m_modeDesignAction, m_modeRehearsalAction, m_modeOperateAction })
+    {
+        a->setCheckable(true);
+        modes->addAction(a);
+    }
+    connect(m_doc, &Doc::modeChanged, this, [this]() { syncModeMenu(); });
+    connect(m_doc, &Doc::rehearsalModeChanged, this, [this](bool on) {
+        syncModeMenu();
+        updateLiveEditActions();
+        if (on)
+            statusBar()->showMessage(tr("Rehearsal mode: the show runs for real and editing is open. "
+                                        "Stop takes one press; a double-click goes to a cue."), 8000);
+    });
+    syncModeMenu();
 
     m_controlMonitorAction = new QAction(QIcon(":/grid.png"), tr("&Lighting Studio"), this);
     // NOT Cmd+M — macOS reserves that for Minimize, which swallowed it.
@@ -3743,6 +3843,7 @@ void App::initToolBar()
     m_showControls = new ShowControls(m_doc, m_controlPanicAction, m_controlBlackoutAction,
                                       m_controlBlindAction, m_modeToggleAction, m_mainBar);
     m_mainBar->setShowControls(m_showControls, m_showControls->modeSwitch());
+    m_showControls->setModeMenu(m_modeMenu);
 }
 
 QString App::showControlsPlacementKey()

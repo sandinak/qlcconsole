@@ -286,6 +286,7 @@ Workbench::Workbench(Doc *doc, QWidget *parent)
         clear();
     });
     connect(m_doc, SIGNAL(modeChanged(Doc::Mode)), this, SLOT(slotModeChanged()));
+    connect(m_doc, &Doc::rehearsalModeChanged, this, &Workbench::slotModeChanged);
     // One selection (Q201): fixtures picked anywhere -- the Lighting Studio,
     // the 2D plot, the Fixture Manager, a VC button -- are what this edits,
     // whichever tab is in front.
@@ -530,7 +531,7 @@ void Workbench::buildHeader(QWidget *column)
     m_playBtn->setObjectName(QStringLiteral("workbenchPlay"));
     m_playBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
     connect(m_playBtn, &QToolButton::clicked, this, [this]() {
-        if (m_doc->mode() == Doc::Operate)
+        if (m_doc->isLocked())
         {
             // Operate: Blind <-> Play Live, one click each way.
             setPlayLive(!m_playLive);
@@ -1280,9 +1281,9 @@ void Workbench::updateOnRig()
     const bool canPlay = m_stack != nullptr && m_stack->previewFunction() != Function::invalidId();
     // Operate: only the run is live -- a cue's Play and Solo stay in view,
     // greyed, saying why (they were hidden, and seemed gone).
-    const bool design = m_doc->mode() == Doc::Design;
+    const bool design = !m_doc->isLocked();
     const QString blindWhy = tr("Operate: only the run is live — editing here is blind and reaches the "
-                                "stage on GO. Switch to Design to preview.");
+                                "stage on GO. Switch to Design or Rehearsal to preview.");
     m_playBtn->setEnabled(true);
     if (m_soloBtn != nullptr)
     {
@@ -1337,14 +1338,14 @@ void Workbench::updateOnRig()
         onRigStyle(m_onRig, QString());
         if (!canPlay)
             onRigText(m_onRig, QString());
-        else if (m_doc->mode() != Doc::Design && m_stack->playsItself())
+        else if (m_doc->isLocked() && m_stack->playsItself())
         {
             // Operate: only the run is live; a cue edited here is blind
             // (docs/design/LIVE_BLIND.md) -- blue, as Blind is everywhere.
             onRigText(m_onRig, tr("Blind: edits reach the stage on GO"));
             onRigStyle(m_onRig, BlindStyle::labelSheet());
         }
-        else if (m_doc->mode() != Doc::Design)
+        else if (m_doc->isLocked())
         {
             onRigText(m_onRig, tr("Blind: edits stay off the stage"));
             onRigStyle(m_onRig, BlindStyle::labelSheet());
@@ -2722,7 +2723,7 @@ QStringList Workbench::effectSignature(Scene *scene) const
 void Workbench::startPreview()
 {
     // What is loaded plays, in Design only: never over a running show.
-    if (m_doc->mode() != Doc::Design || !isVisible() || m_previewHeld || m_stack == nullptr)
+    if (m_doc->isLocked() || !isVisible() || m_previewHeld || m_stack == nullptr)
     {
         updateOnRig();
         return;
@@ -2785,7 +2786,7 @@ void Workbench::refreshPreview()
 {
     // An edit, applied WITHOUT a stop/start (rapid start/stop on the timer
     // thread races): reset the scene's runtime so the next write re-reads it.
-    if (m_doc->mode() != Doc::Design || !isVisible() || m_previewHeld || m_stack == nullptr
+    if (m_doc->isLocked() || !isVisible() || m_previewHeld || m_stack == nullptr
         || m_ownPreview)
         return;
     Function *root = m_doc->function(m_stack->previewFunction());
@@ -2824,7 +2825,7 @@ void Workbench::startOperate()
     /* Operate: the preview can't run, so what is loaded is started directly,
        all channels live; a followspot effect look steers pan/tilt over it.
        No isRunning() guard: a stop lands on the next tick. */
-    if (m_doc->mode() != Doc::Operate || !isVisible() || m_stack == nullptr)
+    if (!m_doc->isLocked() || !isVisible() || m_stack == nullptr)
         return;
     // A cue edited in Live is blind (the tree's rule): nothing started here.
     if (m_stack->playsItself())
@@ -2845,7 +2846,7 @@ void Workbench::startOperate()
 
 void Workbench::setPlayLive(bool live)
 {
-    if (m_doc->mode() != Doc::Operate)
+    if (!m_doc->isLocked())
         live = false;
     if (live && (m_stack == nullptr || m_stack->playsItself()))
         live = false;
@@ -2880,11 +2881,15 @@ void Workbench::stopOperate()
 
 void Workbench::slotModeChanged()
 {
-    if (m_doc->mode() == Doc::Design)
+    if (!m_doc->isLocked())
     {
         /* Operate -> Design: the app stopped every function before the mode
            changed, so the operate run is already gone. Forget it and start a
-           fresh preview (a start only: no start/stop race). */
+           fresh preview (a start only: no start/stop race). Operate ->
+           Rehearsal mode: nothing was stopped, so what Play Live started
+           stops first; then it previews as Design does. */
+        if (m_doc->mode() == Doc::Operate)
+            stopOperate();
         m_operateFunction = Function::invalidId();
         m_previewFunction = Function::invalidId();
         const bool wasLive = m_playLive;
@@ -2946,7 +2951,7 @@ void Workbench::holdForRun(QStringList *held)
 
 void Workbench::playPicked()
 {
-    if (m_doc->mode() != Doc::Design || !m_heldByRun)
+    if (m_doc->isLocked() || !m_heldByRun)
         return;
     m_previewHeld = false;
     m_heldByRun = false;
