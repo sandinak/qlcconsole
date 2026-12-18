@@ -727,24 +727,19 @@ bool BoardTransport::owns(quint32 universe, quint32 channel) const
     {
         /* MUTE takes the strip's group to black, SOLO flashes it (bench XT5 /
            XT6), when a person gave the key no job of its own. */
-        // A strip with no group: the press says how to give it one (bench 12-18, it was silent).
         const int m = int(s.mute.indexOf(channel));
         if (m >= 0)
-            return cm != nullptr && cm->bindingsOn(universe, channel).isEmpty();
+            return cm != nullptr && cm->bindingsOn(universe, channel).isEmpty()
+                   && stripGroup(universe, m) != FixtureGroup::invalidId();
         const int so = int(s.solo.indexOf(channel));
         if (so >= 0)
             return m_flashing.contains(keyOf(universe, channel))
-                   || (cm != nullptr && cm->bindingsOn(universe, channel).isEmpty());
+                   || (cm != nullptr && cm->bindingsOn(universe, channel).isEmpty()
+                       && stripGroup(universe, so) != FixtureGroup::invalidId());
         // SEL held, in Design: the strip's V-Pot and its push pick its group.
         const int v = qMax(int(s.vpots.indexOf(channel)), int(s.vpush.indexOf(channel)));
         if (v >= 0 && m_doc->mode() == Doc::Design && v < s.sel.size()
             && (m_selHeld.contains(keyOf(universe, quint32(v))) || assigningStrip(universe) == v))
-            return true;
-        /* Cues: a V-Pot on a strip with no group, with nothing selected for the
-           Encoder bank to turn: it would do nothing, so it says how to give
-           the strip a group (bench 12-18). */
-        if (m_doc->mode() == Doc::Design && mode(universe) == Cues && s.vpots.contains(channel)
-            && stripGroup(universe, v) == FixtureGroup::invalidId() && m_doc->programmerSelection().isEmpty())
             return true;
         return false;
     }
@@ -1004,7 +999,23 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
         return;
     /* Cues: MUTE, SOLO or a V-Pot on a strip with no group says how to give
        it one, on the footer and in the Board Log (bench 12-18: silent). */
-    if (mode(universe) == Cues && owns(universe, channel))
+    /* None of them is the board's then: nothing else has a job on it (the
+       Control Map, the desk's own jobs -- a STOP learned on a MUTE key --,
+       and for a V-Pot the Encoder bank with something selected). */
+    bool idle = false;
+    if (mode(universe) == Cues)
+    {
+        const int ms = qMax(int(s.mute.indexOf(channel)), int(s.solo.indexOf(channel)));
+        const int vp = int(s.vpots.indexOf(channel));
+        const int strip = ms >= 0 ? ms : vp;
+        const ControlMap *cm = m_doc->controlMap();
+        const DeskRecord *desk = m_doc->deskRecord();
+        idle = strip >= 0 && stripGroup(universe, strip) == FixtureGroup::invalidId()
+               && (cm == nullptr || cm->bindingsOn(universe, channel).isEmpty())
+               && (desk == nullptr || (!desk->hasJobOn(universe, channel) && !desk->isDeskControl(universe, channel)))
+               && (ms >= 0 || m_doc->programmerSelection().isEmpty());
+    }
+    if (idle)
     {
         int strip = int(s.mute.indexOf(channel));
         QString key = tr("MUTE");
