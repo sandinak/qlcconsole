@@ -49,19 +49,22 @@ settings, floor follow phases 1 and 2, and the Windows classroom work (Pad
 Run, MSC and MTC in on Windows). What each still needs is in its section
 below.
 
+Landed on next (train/next-i2, 2026-12-18): Rehearsal mode and Rehearse a
+cue list, the read-only OLA node check, the Show Tree Library's group rows,
+RDM discovery and setup (PR #12), and WLED pixels by DDP (PR #11). Their
+leftovers (real-WLED check, Pi OLA bench, RDM on real fixtures) stay in
+their sections below. The sub-cue rework was held back (the table below).
+
 Built on a branch, waiting for a `next` train or the owner's OK:
 
 | Item | Branch | State |
 |---|---|---|
 | UI redesigns R1–R3, A, B, C, S, StateColours roles, Student cue page | `claude/project-thread-spc8ug` | built; waits for the owner to merge into next |
-| Sub-cues: GO plays the cue's own look, Sub GO loops | `claude/project-thread-v2k2ug` | built, being tested |
+| Sub-cues: GO plays the cue's own look, Sub GO loops | `claude/project-thread-v2k2ug` | built; 7 test programs fail (strict on train/next-i 2026-12-18), held out of next |
 | RGB-only fixtures ride a virtual dimmer | `claude/project-thread-bll4l1` (PR #7) | built; Edit Live's encoder trim and Build's encoders still bake into colour |
 | Connections: Protocol and Target columns (bench M10) | `claude/project-thread-cxa8r6` | built |
 | Video track mute cuts sound only; Disable stops a track (bench M8) | `claude/project-thread-eojjv3-next` | built |
 | X-Touch board ideas: mute to black, Solo flash, F1 blink, leaving Operate asks, a Design/Operate key | `claude/project-thread-68t0cz` | built, pool gate running |
-| Rehearsal mode and Rehearse a cue list | `claude/project-thread-k7wolf` | being built (docs/design/REHEARSAL_MODE.md) |
-| Remote OLA node check, read-only | `claude/project-thread-0cradu` | built; Fix, discovery and a Pi bench are left |
-| WLED pixels by DDP (Network (WLED pixels, DDP), DDP output) | `claude/project-thread-k758a2` (PR #11) | built, strict gate=0; real-WLED check left |
 
 Waiting on the owner:
 - **Web fixture library** (search QLC+ and Open Fixture Library from Add
