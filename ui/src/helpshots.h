@@ -103,6 +103,9 @@ public:
     {
         QPointer<QWidget> grab;
         QPointer<QWidget> pip;
+        /** A pip that comes and goes (a dialog): asked each frame, NULL for
+            none; instead of @a pip when set. */
+        std::function<QWidget *()> pipNow;
         /** Where the pip sits, as fractions of the frame; empty: lower right. */
         QRectF pipAt;
     };

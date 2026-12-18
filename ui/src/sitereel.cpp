@@ -23,7 +23,12 @@
    typed, GO pressed, a stick pushed) while the engine plays in real time.
    tools/site-reel.sh runs it and encodes the frames. */
 
-#include <QCoreApplication>
+#include <QApplication>
+#include <QDialogButtonBox>
+#include <QPushButton>
+#include <QKeyEvent>
+#include <QSpinBox>
+#include <QAction>
 #include <QElapsedTimer>
 #include <QColorDialog>
 #include <QDockWidget>
@@ -58,9 +63,11 @@
 #include "structurestudioview.h"
 #include "monitorgraphicsview.h"
 #include "monitorinventorypanel.h"
+#include "monitorlayerspanel.h"
 #include "stageplatform.h"
 #include "truss.h"
 #include "fixture.h"
+#include "addfixture.h"
 #include "showtreecontroller.h"
 #include "monitorproperties.h"
 #include "focuscontrolmap.h"
@@ -127,9 +134,9 @@ QImage compose(const HelpShots::ReelView &view)
     const QSize fill = base.size().scaled(out.size(), Qt::KeepAspectRatioByExpanding);
     p.drawImage(QRect(QPoint((out.width() - fill.width()) / 2, (out.height() - fill.height()) / 2), fill),
                 base);
-    if (!view.pip.isNull())
+    if (QWidget *inset = view.pipNow ? view.pipNow() : view.pip.data())
     {
-        QImage pip = view.pip->grab().toImage();
+        QImage pip = inset->grab().toImage();
         pip.setDevicePixelRatio(1.0);
         const int margin = qRound(out.width() * 0.02);
         QRect at;
@@ -433,7 +440,289 @@ QList<HelpShots::Clip> HelpShots::clips()
         settle();
     };
 
+    /* The demo show as the story has it: its fixtures named as Add to
+       Inventory numbers them ("Mover #1"), and the two follow spots the
+       inventory clip adds, on the downstage truss between the pars nearest
+       the middle. Once: the clip that comes first does it. */
+    auto prepareShow = [doc]() -> bool {
+        MonitorProperties *props = doc->monitorProperties();
+        for (Fixture *fx : doc->fixtures())
+        {
+            const QString name = fx->name();
+            if (name.startsWith(QLatin1String("Spot #")))
+                return true;
+            const int space = name.lastIndexOf(QLatin1Char(' '));
+            if (space > 0 && !name.contains(QLatin1Char('#')))
+                fx->setName(name.left(space + 1) + QLatin1Char('#') + name.mid(space + 1));
+        }
+        QLCFixtureDef *def = doc->fixtureDefCache()->fixtureDef(QStringLiteral("Clay Paky"),
+                                                                QStringLiteral("Arolla Profile MP"));
+        QLCFixtureMode *mode = def != NULL ? def->mode(QStringLiteral("Standard")) : NULL;
+        Truss *front = NULL;
+        for (Truss *t : props->trusses())
+            if (t->name() == QLatin1String("DS Truss"))
+                front = t;
+        if (mode == NULL || front == NULL)
+        {
+            fprintf(stderr, "[REEL] no profile spot or no DS Truss\n");
+            return false;
+        }
+        for (int i = 0; i < 2; ++i)
+        {
+            Fixture *fx = new Fixture(doc);
+            fx->setName(QStringLiteral("Spot #%1").arg(i + 1));
+            fx->setFixtureDefinition(def, mode);
+            fx->setUniverse(1);
+            fx->setAddress(quint32(i) * 40);
+            if (!doc->addFixture(fx))
+            {
+                delete fx;
+                fprintf(stderr, "[REEL] follow spot not patched\n");
+                return false;
+            }
+            FixtureRigProps rp;
+            rp.trussId = front->id();
+            rp.trussOffset = i == 0 ? 3.8f : 6.2f;
+            /* Hung facing upstage, where they work: the ends of their pan are
+               then out over the house, not where the performer walks. */
+            rp.panZeroDir = 180.0f;
+            props->setFixtureRigProps(fx->id(), rp);
+        }
+        doc->resetModified();
+        return true;
+    };
+    // The Lighting Studio, its plot from above.
+    auto studioFromAbove = [showTab]() -> Monitor * {
+        Monitor *mon = Monitor::instance();
+        if (mon == NULL || mon->m_povCombo == NULL)
+        {
+            fprintf(stderr, "[REEL] no Lighting Studio\n");
+            return NULL;
+        }
+        showTab(mon);
+        if (mon->m_layersAction != NULL)
+            mon->m_layersAction->setChecked(true);
+        const int pov = mon->m_povCombo->findData(int(MonitorGraphicsView::PovTop));
+        if (pov >= 0)
+            mon->m_povCombo->setCurrentIndex(pov);
+        mon->slotPOVChanged(mon->m_povCombo->currentIndex());
+        settle();
+        return mon;
+    };
+
+    // The Inventory and the layers list, as the rig is now.
+    auto reloadLists = [](Monitor *mon) {
+        if (mon->m_inventoryPanel != NULL)
+            mon->m_inventoryPanel->reload();
+        if (mon->m_layersPanel != NULL)
+            mon->m_layersPanel->reload();
+    };
+
     QList<Clip> list;
+
+    /* Adding the fixtures: an empty show's Lighting Studio, Add to Inventory
+       three times over (search, pick, name, how many, OK), the Inventory
+       filling until all eighteen wait to be placed, which the studio clip
+       does next. The dialog is the app's own, worked by key events; a modal
+       one would hold the recording up, so a twin of it is what is seen, and
+       at OK the panel's button opens the modal one, given the same, which is
+       what adds them. The demo show is loaded again after. */
+    {
+        Clip c;
+        c.name = QStringLiteral("inventory");
+        c.lengthMs = 8200;
+        struct Item
+        {
+            const char *search, *manufacturer, *model, *mode, *name;
+            int amount;
+        };
+        static const Item kItems[] = {
+            { "cobra", "AVE", "Cobra Wash 200", "13 Channel", "Mover", 8 },
+            { "generic rgb", "Generic", "Generic RGB", "RGB Dimmer", "Par", 8 },
+            { "arolla", "Clay Paky", "Arolla Profile MP", "Standard", "Spot", 2 },
+        };
+        static const int kItemCount = 3;
+        // One fixture's round, from the dialog opening.
+        const int first = 400, every = 2250;
+        const int typeAt = 150, pickAt = 800, nameAt = 1000, amountAt = 1350, okAt = 1780, addAt = 1920;
+        struct Fill
+        {
+            QPointer<AddFixture> dialog;
+            int item = 0;           // the one being added
+            int step = 0;           // what of it is done
+        };
+        auto fill = std::make_shared<Fill>();
+
+        // The dialog's fields, set as a person does.
+        auto type = [](QLineEdit *edit, const QString &text) {
+            for (const QChar &ch : text)
+            {
+                QKeyEvent press(QEvent::KeyPress, 0, Qt::NoModifier, QString(ch));
+                QCoreApplication::sendEvent(edit, &press);
+            }
+        };
+        auto edit = [](AddFixture *d, const char *name) {
+            return d->findChild<QLineEdit *>(QString::fromLatin1(name));
+        };
+        auto pick = [](AddFixture *d, const Item &item) -> bool {
+            QTreeWidget *tree = d->findChild<QTreeWidget *>(QStringLiteral("m_tree"));
+            for (QTreeWidgetItemIterator it(tree); *it != NULL; ++it)
+            {
+                QTreeWidgetItem *row = *it;
+                if (row->parent() == NULL || row->text(0) != QLatin1String(item.model)
+                    || row->parent()->text(0) != QLatin1String(item.manufacturer))
+                    continue;
+                row->parent()->setExpanded(true);
+                tree->setCurrentItem(row);
+                tree->scrollToItem(row, QAbstractItemView::PositionAtCenter);
+                QComboBox *modes = d->findChild<QComboBox *>(QStringLiteral("m_modeCombo"));
+                const int mode = modes->findText(QString::fromLatin1(item.mode));
+                if (mode < 0)
+                    return false;
+                modes->setCurrentIndex(mode);
+                QMetaObject::invokeMethod(modes, "activated", Q_ARG(int, mode));
+                return true;
+            }
+            return false;
+        };
+        auto amount = [](AddFixture *d) { return d->findChild<QSpinBox *>(QStringLiteral("m_amountSpin")); };
+        auto okButton = [](AddFixture *d) {
+            return d->findChild<QDialogButtonBox *>(QStringLiteral("m_buttonBox"))->button(QDialogButtonBox::Ok);
+        };
+        // The real thing: the Inventory's button, its modal dialog filled and OK'd.
+        auto add = [=](const Item &item) {
+            Monitor *mon = Monitor::instance();
+            QPushButton *button = NULL;
+            for (QPushButton *b : mon->m_inventoryPanel->findChildren<QPushButton *>())
+                if (b->text().startsWith(QLatin1String("Add to Inventory")))
+                    button = b;
+            if (button == NULL)
+            {
+                fprintf(stderr, "[REEL] inventory: no Add to Inventory button\n");
+                return;
+            }
+            const int before = doc->fixtures().size();
+            QTimer::singleShot(0, button, [=]() {
+                AddFixture *d = qobject_cast<AddFixture *>(QApplication::activeModalWidget());
+                if (d == NULL)
+                {
+                    fprintf(stderr, "[REEL] inventory: the dialog did not open\n");
+                    return;
+                }
+                type(edit(d, "m_searchEdit"), QString::fromLatin1(item.search));
+                const bool picked = pick(d, item);
+                edit(d, "m_nameEdit")->selectAll();
+                type(edit(d, "m_nameEdit"), QString::fromLatin1(item.name));
+                amount(d)->setValue(item.amount);
+                if (picked && okButton(d)->isEnabled())
+                    okButton(d)->click();
+                if (d->isVisible())
+                {
+                    fprintf(stderr, "[REEL] inventory: %s can't be added\n", item.model);
+                    d->reject();
+                }
+            });
+            button->click();
+            reloadLists(mon);
+            fprintf(stderr, "[REEL] inventory: %d x %s added\n", int(doc->fixtures().size()) - before, item.model);
+            if (int(doc->fixtures().size()) - before != item.amount)
+                fprintf(stderr, "[REEL] inventory: %d wanted\n", item.amount);
+        };
+
+        c.setup = [=]() {
+            ReelView v;
+            window();
+            *fill = Fill();
+            Monitor *mon = studioFromAbove();
+            if (mon == NULL || mon->m_inventoryPanel == NULL || mon->m_inventoryAction == NULL)
+                return v;
+            // A show with nothing in it yet but the room.
+            const QList<Fixture *> demo = doc->fixtures();      // a copy: it shrinks
+            for (const Fixture *fx : demo)
+                doc->deleteFixture(fx->id());
+            for (const Truss *t : mon->m_props->trusses())
+                mon->m_props->removeTruss(t->id());
+            mon->restoreRig(mon->rigSnapshot());
+            reloadLists(mon);
+            settle();
+            // Opened by hand, so it stays open with nothing in it.
+            mon->m_inventoryAutoOpened = false;
+            mon->m_inventoryAction->setChecked(false);
+            mon->m_inventoryAction->setChecked(true);
+            settle();
+            doc->resetModified();
+            v.grab = app;
+            v.pipNow = [fill]() -> QWidget * { return fill->dialog.data(); };
+            // Over the plot, the Inventory on the right left clear.
+            v.pipAt = QRectF(0.17, 0.13, 0.547, 0.79);
+            return v;
+        };
+        c.at = [=](int ms) {
+            if (fill->item >= kItemCount)
+                return;
+            const Item &item = kItems[fill->item];
+            const int t = ms - first - fill->item * every;
+            if (t < 0)
+                return;
+            if (fill->dialog.isNull())
+            {
+                AddFixture *d = new AddFixture(app, doc);
+                d->setInventoryMode(true);
+                d->resize(700, 630);
+                d->show();
+                fill->dialog = d;
+                fill->step = 0;
+            }
+            AddFixture *d = fill->dialog;
+            // Typed a letter at a time, what is due by now.
+            auto typing = [&](QLineEdit *e, const char *text, int from, int perChar) {
+                const QString all = QString::fromLatin1(text);
+                const int due = qBound(0, (t - from) / perChar + 1, int(all.size()));
+                const int have = e->text().size();
+                if (due > have)
+                    type(e, all.mid(have, due - have));
+            };
+            if (t >= typeAt && t < pickAt)
+                typing(edit(d, "m_searchEdit"), item.search, typeAt, 50);
+            if (t >= pickAt && fill->step == 0)
+            {
+                if (!pick(d, item))
+                    fprintf(stderr, "[REEL] inventory: no %s in the list\n", item.model);
+                ++fill->step;
+            }
+            if (t >= nameAt && fill->step == 1)
+            {
+                edit(d, "m_nameEdit")->selectAll();
+                QKeyEvent press(QEvent::KeyPress, Qt::Key_Backspace, Qt::NoModifier);
+                QCoreApplication::sendEvent(edit(d, "m_nameEdit"), &press);
+                edit(d, "m_nameEdit")->clear();
+                ++fill->step;
+            }
+            if (t >= nameAt && t < amountAt)
+                typing(edit(d, "m_nameEdit"), item.name, nameAt, 50);
+            if (t >= amountAt)
+                amount(d)->setValue(qBound(1, 1 + (t - amountAt) / 45, item.amount));
+            okButton(d)->setDown(t >= okAt);
+            if (t >= addAt)
+            {
+                delete d;
+                add(item);
+                ++fill->item;
+            }
+        };
+        c.cleanup = [=]() {
+            delete fill->dialog.data();
+            // The demo show again: its scenes and groups are of its own fixtures.
+            const QString file = app->fileName();
+            app->clearDocument();
+            if (app->loadXML(file) != QFile::NoError)
+                fprintf(stderr, "[REEL] inventory: can't load %s again\n", qPrintable(file));
+            settle();
+            prepareShow();
+            settle();
+        };
+        list << c;
+    }
 
     /* The rig: the same stage the studio clip laid out, in the Rig
        Overview, the show's Chorus cue (the tree clip wrote it: amber pars, a
@@ -756,8 +1045,8 @@ QList<HelpShots::Clip> HelpShots::clips()
     }
 
 
-    /* The follow spot: a performer crosses the deck, two profile spots on
-       the downstage truss on them, waist up. The stick's values go in as a
+    /* The follow spot: a performer crosses the deck, the two profile spots on
+       the downstage truss on them, head to foot. The stick's values go in as a
        controller's do (InputOutputMap::inputValueChanged()) and the
        Followspot look moves its subject with them; the controller map
        (small) shows the stick. */
@@ -770,6 +1059,8 @@ QList<HelpShots::Clip> HelpShots::clips()
             QList<quint32> fixtures, palettes, scenes;
             quint32 subject = StageTarget::invalidId();
             QPointer<FocusControlMap> map;
+            int marks = 0;
+            bool readouts = true;
             QByteArray before;          // the rig, to be left as it was
         };
         auto spot = std::make_shared<Spot>();
@@ -783,46 +1074,26 @@ QList<HelpShots::Clip> HelpShots::clips()
             ReelView v;
             window();
             *spot = Spot();
+            if (!prepareShow())
+                return v;
             if (Monitor *mon = Monitor::instance())
                 spot->before = mon->rigSnapshot();
             MonitorProperties *props = doc->monitorProperties();
-            QLCFixtureDef *def = doc->fixtureDefCache()->fixtureDef(QStringLiteral("Clay Paky"),
-                                                                    QStringLiteral("Arolla Profile MP"));
-            QLCFixtureMode *mode = def != NULL ? def->mode(QStringLiteral("Standard")) : NULL;
-            Truss *front = NULL;
-            for (Truss *t : props->trusses())
-                if (t->name() == QLatin1String("DS Truss"))
-                    front = t;
-            if (mode == NULL || front == NULL)
-            {
-                fprintf(stderr, "[REEL] followspot: no profile spot or no DS Truss\n");
-                return v;
-            }
-            // A spot at each end of the truss, outside the pars.
-            for (int i = 0; i < 2; ++i)
-            {
-                Fixture *fx = new Fixture(doc);
-                fx->setName(QStringLiteral("Spot %1").arg(i + 1));
-                fx->setFixtureDefinition(def, mode);
-                fx->setUniverse(1);
-                fx->setAddress(quint32(i) * 40);
-                if (!doc->addFixture(fx))
-                {
-                    delete fx;
-                    fprintf(stderr, "[REEL] followspot: spot not patched\n");
-                    return v;
-                }
-                FixtureRigProps rp;
-                rp.trussId = front->id();
-                rp.trussOffset = i == 0 ? 0.2f : 9.8f;
-                props->setFixtureRigProps(fx->id(), rp);
-                spot->fixtures << fx->id();
-            }
+            for (const Fixture *fx : doc->fixtures())
+                if (fx->name().startsWith(QLatin1String("Spot #")))
+                    spot->fixtures << fx->id();
+            /* One person is what to look at: the marks but the number line,
+               and the subject's readout, which would cross them, are off (the
+               Rig Overview's Layers and Show menus). */
+            spot->marks = props->stageMarks();
+            spot->readouts = props->targetPositionsVisible();
+            props->setStageMarks(spot->marks & MonitorProperties::NumberLineFlag);
+            props->setTargetPositionsVisible(false);
 
             StageTarget *who = props->addStageTarget();
             who->setName(QStringLiteral("Soloist"));
             who->setKind(StageTarget::Kind::Person);
-            who->setPosition(QVector3D(3.4f, 4.6f, 0.0f));
+            who->setPosition(QVector3D(5.6f, 6.0f, 0.0f));
             who->setColor(QColor(255, 180, 0));
             who->setCostumeColor(QColor(205, 45, 60));
             spot->subject = who->id();
@@ -839,7 +1110,7 @@ QList<HelpShots::Clip> HelpShots::clips()
             aim->setStageTargetId(who->id());
             QLCPalette *follow = look(QLCPalette::Effect, QStringLiteral("Followspot"));
             follow->setScriptPath(doc->effectScriptRunner()->cache()->scriptPath(QStringLiteral("followspot")));
-            follow->setEffectParamValue(FollowSpotFraming::framingKey(), FollowSpotFraming::WaistUp);
+            follow->setEffectParamValue(FollowSpotFraming::framingKey(), FollowSpotFraming::FullBody);
             QLCPalette *white = look(QLCPalette::Color, QStringLiteral("Spot White"));
             white->setValue(QStringLiteral("#ffffff"));
             QLCPalette *full = look(QLCPalette::Dimmer, QStringLiteral("Spot Full"));
@@ -880,10 +1151,14 @@ QList<HelpShots::Clip> HelpShots::clips()
             StructureStudioView *rig = overview(QSize(kReelWidth, kReelHeight));
             if (rig == NULL)
                 return v;
-            rig->setAngledView(16.0, 24.0);
+            // In on the stage, both trusses just in the frame.
+            rig->setAngledView(14.0, 14.0);
             StructureStudioView::Camera cam = rig->camera();
+            const double closer = 1.1;
+            const QPointF middle(rig->width() / 2.0, rig->height() / 2.0);
             cam.zoomed = true;
-            cam.scale *= 1.25;
+            cam.scale *= closer;
+            cam.origin = middle + (cam.origin - middle) * closer + QPointF(0.0, rig->height() * 0.045);
             rig->setCamera(cam);
 
             FocusControlMap *map = new FocusControlMap(app);
@@ -908,7 +1183,7 @@ QList<HelpShots::Clip> HelpShots::clips()
             }
             v.grab = rig;
             v.pip = map;
-            v.pipAt = QRectF(0.02, 0.605, 0.38, 0.38);
+            v.pipAt = QRectF(0.015, 0.745, 0.26, 0.24);
             return v;
         };
         c.at = [=](int ms) {
@@ -917,8 +1192,8 @@ QList<HelpShots::Clip> HelpShots::clips()
             // Across to centre, a beat there, then on to stage left.
             const double go = ease(ms, 500, 800) * (1.0 - ease(ms, 2900, 3150))
                               + ease(ms, 3900, 4200) * (1.0 - ease(ms, 6500, 6800));
-            const double x = 0.92 * go;
-            const double y = (ms < 3500 ? -0.45 : 0.45) * go;
+            const double x = 0.48 * go;
+            const double y = (ms < 3500 ? -0.25 : 0.25) * go;
             stick(x, y);
             spot->map->setControlValue(GamepadRole::LeftX, float(0.5 + 0.5 * x));
             spot->map->setControlValue(GamepadRole::LeftY, float(0.5 - 0.5 * y));
@@ -938,13 +1213,10 @@ QList<HelpShots::Clip> HelpShots::clips()
                 doc->deleteFunction(id);
             for (quint32 id : std::as_const(spot->palettes))
                 doc->deletePalette(id);
-            for (quint32 id : std::as_const(spot->fixtures))
-            {
-                doc->deleteFixture(id);
-                doc->monitorProperties()->removeFixture(id);
-            }
             if (spot->subject != StageTarget::invalidId())
                 doc->monitorProperties()->removeStageTarget(spot->subject);
+            doc->monitorProperties()->setStageMarks(spot->marks);
+            doc->monitorProperties()->setTargetPositionsVisible(spot->readouts);
             doc->monitorProperties()->notifyStageTargetsChanged();
             settle();
             if (Monitor *mon = Monitor::instance())
@@ -959,9 +1231,9 @@ QList<HelpShots::Clip> HelpShots::clips()
     /* Laying out the stage in the Lighting Studio, from above: the bare
        floor, then the deck with its curtain line and apron, three risers,
        the downstage truss and its pars one by one, the upstage truss and
-       its movers. The finished plot is the demo's rig plus the deck and
-       risers; each step is a snapshot of it with the later parts taken
-       off, put back in order (Monitor::restoreRig() redraws the plot). */
+       its movers, the two follow spots in among the pars. The finished plot
+       is the demo's rig plus the spots, the deck and risers; each step is a
+       snapshot of it with the later parts taken off, put back in order (Monitor::restoreRig() redraws the plot). */
     {
         Clip c;
         c.name = QStringLiteral("studio");
@@ -977,20 +1249,9 @@ QList<HelpShots::Clip> HelpShots::clips()
         c.setup = [=]() {
             ReelView v;
             window();
-            Monitor *mon = Monitor::instance();
-            if (mon == NULL || mon->m_povCombo == NULL)
-            {
-                fprintf(stderr, "[REEL] no Lighting Studio\n");
+            Monitor *mon = studioFromAbove();
+            if (mon == NULL || !prepareShow())
                 return v;
-            }
-            showTab(mon);
-            if (mon->m_layersAction != NULL)
-                mon->m_layersAction->setChecked(true);
-            const int pov = mon->m_povCombo->findData(int(MonitorGraphicsView::PovTop));
-            if (pov >= 0)
-                mon->m_povCombo->setCurrentIndex(pov);
-            mon->slotPOVChanged(mon->m_povCombo->currentIndex());
-            settle();
 
             MonitorProperties *props = mon->m_props;
             *layout = Layout();
@@ -1053,7 +1314,7 @@ QList<HelpShots::Clip> HelpShots::clips()
             }
 
             /* Then take it apart, last part first, a snapshot after each:
-               the movers and the upstage truss, the pars and the
+               the follow spots, the movers and the upstage truss, the pars and the
                downstage truss, the risers, the deck and marks. */
             auto fixtureNamed = [doc](const QString &name) -> quint32 {
                 for (Fixture *fx : doc->fixtures())
@@ -1069,10 +1330,10 @@ QList<HelpShots::Clip> HelpShots::clips()
             };
             QList<QByteArray> back;
             back << mon->rigSnapshot();
-            auto takeOff = [&](const QString &kind, const QString &trussName) {
-                for (int i = 8; i >= 1; --i)
+            auto takeOff = [&](const QString &kind, int count, const QString &trussName) {
+                for (int i = count; i >= 1; --i)
                 {
-                    const quint32 fid = fixtureNamed(QStringLiteral("%1 %2").arg(kind).arg(i));
+                    const quint32 fid = fixtureNamed(QStringLiteral("%1 #%2").arg(kind).arg(i));
                     if (fid == Fixture::invalidId())
                         continue;
                     props->removeFixture(fid);
@@ -1085,8 +1346,9 @@ QList<HelpShots::Clip> HelpShots::clips()
                     back << mon->rigSnapshot();
                 }
             };
-            takeOff(QStringLiteral("Mover"), QStringLiteral("US Truss"));
-            takeOff(QStringLiteral("Par"), QStringLiteral("DS Truss"));
+            takeOff(QStringLiteral("Spot"), 2, QString());
+            takeOff(QStringLiteral("Mover"), 8, QStringLiteral("US Truss"));
+            takeOff(QStringLiteral("Par"), 8, QStringLiteral("DS Truss"));
             for (int i = riserIds.size() - 1; i >= 0; --i)
             {
                 props->removePlatform(riserIds.at(i));
@@ -1107,16 +1369,18 @@ QList<HelpShots::Clip> HelpShots::clips()
             for (int i = 0; i < n; ++i)
             {
                 layout->at << t;
-                /* A beat after the deck, each riser, each truss and the
-                   last par; fixtures follow one another quickly. Steps:
-                   deck, 3 risers, DS truss, 8 pars, US truss, 8 movers. */
-                const bool piece = i <= 4 || i == 12 || i == 13;
+                /* A beat after the deck, each riser, each truss, the
+                   last par and the last mover; fixtures follow one another
+                   quickly. Steps: deck, 3 risers, DS truss, 8 pars, US
+                   truss, 8 movers, 2 spots. */
+                const bool piece = i <= 4 || i == 12 || i == 13 || i == 21;
                 t += piece ? 450 : 160;
             }
-            if (t > 8000 - 1500)
+            if (t > 8000 - 1300)
                 fprintf(stderr, "[REEL] studio: %d ms of steps, little hold at the end\n", t);
 
             mon->restoreRig(layout->steps.first());
+            reloadLists(mon);
             doc->resetModified();
             layout->shown = 0;
             start(QStringLiteral("05 Stage Shape"));
@@ -1135,8 +1399,7 @@ QList<HelpShots::Clip> HelpShots::clips()
             {
                 mon->restoreRig(layout->steps.at(want));
                 // The Inventory lists what still waits: one fewer each time.
-                if (mon->m_inventoryPanel != NULL)
-                    mon->m_inventoryPanel->reload();
+                reloadLists(mon);
                 layout->shown = want;
             }
         };
@@ -1154,12 +1417,13 @@ QList<HelpShots::Clip> HelpShots::clips()
         list << c;
     }
 
-    /* Recorded in the story's order: the stage laid out first (the others
-       are on it), the looks and cues before the stage is lit by them, then
+    /* Recorded in the story's order: the fixtures added, the stage laid out
+       with them (the others are on it), the looks and cues before the stage
+       is lit by them, then
        GO, then focus, then the follow spot. */
-    const QStringList story = { QStringLiteral("studio"), QStringLiteral("look"), QStringLiteral("tree"),
-                                QStringLiteral("rig"), QStringLiteral("go"), QStringLiteral("focus"),
-                                QStringLiteral("followspot") };
+    const QStringList story = { QStringLiteral("inventory"), QStringLiteral("studio"), QStringLiteral("look"),
+                                QStringLiteral("tree"), QStringLiteral("rig"), QStringLiteral("go"),
+                                QStringLiteral("focus"), QStringLiteral("followspot") };
     QList<Clip> ordered;
     for (const QString &name : story)
         for (const Clip &c : std::as_const(list))
