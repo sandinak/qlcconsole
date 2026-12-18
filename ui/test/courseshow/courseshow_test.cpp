@@ -6102,7 +6102,10 @@ void CourseShow_Test::lessonTwoSevenExtension()
     QVERIFY(label.startsWith(QStringLiteral("1.0.2.3")));
     // At the end: Loop to .1, on the chorus's page (or any sub-cue's).
     QComboBox *end = stFind<QComboBox>(view, "stSubCueEnd");
-    QVERIFY(end != nullptr && end->isVisibleTo(view));
+    QVERIFY(end != nullptr);
+    QVERIFY(clickCueTabOf(view, end));                                        // the Timing tab
+    settle(50);
+    QVERIFY(end->isVisibleTo(view));
     QCOMPARE(end->currentIndex(), 0);                                         // Stop
     end->setCurrentIndex(1);
     emit end->activated(1);
