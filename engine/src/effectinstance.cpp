@@ -838,10 +838,11 @@ void EffectInstance::prepareSceneBase()
         for (quint32 fid : scene->writtenFixtures(m_effectPaletteId))
             m_lookDimmerOf.insert(fid, m_lookDimmer);
     /* A light whose level a child (or a lower layer) sets: that one's
-       Dimmer scales the effect's colour there, not this look's. */
+       Dimmer scales the effect's colour there, not this look's. A child
+       with only a Colour leaves this look's Dimmer on it. */
     const QHash<quint32, QList<quint32> > bases = scene->baseScenes();
     for (auto it = bases.constBegin(); it != bases.constEnd(); ++it)
-        if (const Scene *other = baseSceneFor(scene, it.key()))
+        if (const Scene *other = baseSceneFor(scene, it.key(), QLCPalette::Dimmer))
         {
             if (m_lookDimmerOf.isEmpty())
                 for (quint32 fid : scene->writtenFixtures(m_effectPaletteId))
@@ -864,10 +865,11 @@ void EffectInstance::buildSceneBaseValues() const
     m_sceneBaseHint = qMax(m_sceneBaseHint, int(m_sceneBaseValues.size()));
 }
 
-/* The scene of @p scene's cue that lights @p fid where its looks leave it
-   out (Scene::addBaseScene): the last that is running and still writes it
-   with a Dimmer or Colour look. Null: none (the scene's own looks then). */
-Scene *EffectInstance::baseSceneFor(const Scene *scene, quint32 fid) const
+/* The scene of @p scene's cue that lights @p fid with a @p type look where
+   @p scene's looks leave it out (Scene::addBaseScene): the last that is
+   running and still writes it so. Null: none (the scene's own then). Per
+   type: one layer may give a light its Dimmer and another its Colour. */
+Scene *EffectInstance::baseSceneFor(const Scene *scene, quint32 fid, int type) const
 {
     const QList<quint32> ids = scene->baseScenes(fid);
     for (int i = ids.size() - 1; i >= 0; --i)
@@ -875,10 +877,11 @@ Scene *EffectInstance::baseSceneFor(const Scene *scene, quint32 fid) const
         Scene *other = qobject_cast<Scene*>(m_doc->function(ids.at(i)));
         if (other == nullptr || !other->isRunning())
             continue;
-        for (quint32 pid : other->runtimePalettes())
+        const QList<quint32> ordered = other->runtimePalettes();
+        for (quint32 pid : ordered)
         {
             const QLCPalette *p = m_doc->palette(pid);
-            if (p != nullptr && (p->type() == QLCPalette::Dimmer || p->type() == QLCPalette::Color)
+            if (p != nullptr && p->type() == type && !QLCPalette::isEffectScoped(m_doc, ordered, pid)
                 && other->writtenFixtures(pid).contains(fid))
                 return other;
         }
@@ -896,14 +899,19 @@ void EffectInstance::addSceneBaseValues(Scene *scene) const
     const QHash<quint32, QList<quint32> > bases = scene->baseScenes();
     for (auto it = bases.constBegin(); it != bases.constEnd(); ++it)
     {
-        Scene *other = baseSceneFor(scene, it.key());
-        if (other == nullptr)
-            continue;
-        QHash<quint64, uchar> theirs;
-        collectSceneBase(other, theirs);
-        for (auto t = theirs.constBegin(); t != theirs.constEnd(); ++t)
-            if (quint32(t.key() >> 32) == it.key())
-                mine.insert(t.key(), t.value());
+        // Its colour's scene first, then its level's over it.
+        Scene *colour = baseSceneFor(scene, it.key(), QLCPalette::Color);
+        Scene *level = baseSceneFor(scene, it.key(), QLCPalette::Dimmer);
+        for (Scene *other : { colour, level })
+        {
+            if (other == nullptr)
+                continue;
+            QHash<quint64, uchar> theirs;
+            collectSceneBase(other, theirs);
+            for (auto t = theirs.constBegin(); t != theirs.constEnd(); ++t)
+                if (quint32(t.key() >> 32) == it.key())
+                    mine.insert(t.key(), t.value());
+        }
     }
     if (m_sceneBaseValues.isEmpty())
         m_sceneBaseValues.swap(mine);

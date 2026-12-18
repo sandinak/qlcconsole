@@ -338,9 +338,10 @@ public:
     void addSceneBaseValues(Scene *scene) const;
     /** addSceneBaseValues()' own part: @p scene's looks as it paints them. */
     void collectSceneBase(Scene *scene, QHash<quint64, uchar> &mine) const;
-    /** The scene lighting @p fid where @p scene's looks leave it out
+    /** The scene lighting @p fid with a look of @p type (a
+     *  QLCPalette::PaletteType) where @p scene's looks leave it out
      *  (Scene::addBaseScene), running now; null: none. */
-    Scene *baseSceneFor(const Scene *scene, quint32 fid) const;
+    Scene *baseSceneFor(const Scene *scene, quint32 fid, int type) const;
     /** ...which this does, once a tick. Only inside a tick: the base values
      *  belong to one (prepareSceneBase() arms it), so parseIntents() or
      *  buildFixturesArray() called on their own -- as tests do -- see what

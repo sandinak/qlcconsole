@@ -10835,6 +10835,74 @@ void ShowTree_Test::aLayersDimmerEffectScalesFromEachLightsOwnLevel()
     stopAll();
 }
 
+/* ...and a child with only a Colour keeps its parent's Dimmer: a colour
+   effect on a layer at Half still lights an RGB bar whose child sets only
+   its colour at half, not full. */
+void ShowTree_Test::aChildsColourAloneKeepsItsParentsDimmerUnderAnEffect()
+{
+    QTemporaryDir dir;
+    QFile js(dir.filePath("red.js"));
+    QVERIFY(js.open(QIODevice::WriteOnly));
+    js.write("(function() { var e = {}; e.apiVersion = 1; e.name = 'Red';"
+             " e.tick = function(fixtures) { var out = [];"
+             " for (var i = 0; i < fixtures.length; i++) out.push({ r: 255, g: 0, b: 0 });"
+             " return out; }; return e; })()");
+    js.close();
+    QLCPalette *red = new QLCPalette(QLCPalette::Effect, m_doc);
+    red->setName("Red");
+    red->setScriptPath(js.fileName());
+    m_doc->addPalette(red);
+
+    QList<quint32> bars;
+    for (int i = 0; i < 2; ++i)
+    {
+        Fixture *bar = new Fixture(m_doc);
+        bar->setName(QString("Bar %1").arg(i + 1));
+        QLCFixtureDef *def = bar->genericRGBPanelDef(1, Fixture::RGB, false);
+        QLCFixtureMode *mode = bar->genericRGBPanelMode(def, Fixture::RGB, false, 100, 100);
+        bar->setFixtureDefinition(def, mode);
+        bar->setUniverse(0);
+        bar->setAddress(quint32(100 + i * 3));
+        m_doc->addFixture(bar);
+        bars << bar->id();
+    }
+    FixtureGroup *row = group("Bars", bars);
+    FixtureGroup *first = group("Bar 1", { bars[0] });
+    const quint32 blue = colour("Blue");
+    QLCPalette *green = new QLCPalette(QLCPalette::Color, m_doc);
+    green->setName("Green");
+    green->setValue(QLCPalette::colorToString(QColor(Qt::green), QColor(Qt::black)));
+    m_doc->addPalette(green);
+    const quint32 half = dimmer(128, "Half");
+
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L");
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    const quint32 parent = st->addLayer(c1, groupTarget(row->id()));
+    QVERIFY(st->setLayerLook(c1, parent, st->lookForPalette(blue)));
+    QVERIFY(st->setLayerLook(c1, parent, st->lookForPalette(half)));
+    QVERIFY(st->setLayerLook(c1, parent, st->lookForPalette(red->id())));
+    const quint32 child = st->addChildLayer(c1, parent, groupTarget(first->id()));
+    QVERIFY(child != invalidId());
+    QVERIFY(st->setLayerLook(c1, child, st->lookForPalette(green->id())));
+
+    Chaser *ch = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
+    QVERIFY(ch != nullptr);
+    go(ch);
+    tick(20);
+    auto redOf = [this](int bar) {
+        QList<Universe *> ua = m_doc->inputOutputMap()->claimUniverses();
+        const int r = uchar(ua.first()->preGMValues().at(100 + bar * 3));
+        m_doc->inputOutputMap()->releaseUniverses(false);
+        return r;
+    };
+    QVERIFY2(qAbs(redOf(1) - 128) <= 2, qPrintable(QString("Bar 2: red %1, want 128 (the effect at the layer's Half)")
+                                                       .arg(redOf(1))));
+    QVERIFY2(qAbs(redOf(0) - 128) <= 2, qPrintable(QString("Bar 1, its child's colour only: red %1, want 128 "
+                                                           "(still the layer's Half)").arg(redOf(0))));
+    stopAll();
+}
+
 /* Open 15: the Design preview puts out what GO plays, cue for cue --
    overlapping layers, a child, a cue look, a Mix cue (HTP among the
    preview's own scenes, though they win over a running list). */
