@@ -44,6 +44,15 @@
 #include <climits>
 #include <memory>
 
+#include "followspotmover.h"
+#include "followspotframing.h"
+#include "effectscriptrunner.h"
+#include "effectscriptcache.h"
+#include "qlcfixturedefcache.h"
+#include "qlcfixturedef.h"
+#include "inputoutputmap.h"
+#include "qlcpalette.h"
+#include "scene.h"
 #include "programmingmanager.h"
 #include "programmingoutline.h"
 #include "structurestudioview.h"
@@ -747,6 +756,206 @@ QList<HelpShots::Clip> HelpShots::clips()
     }
 
 
+    /* The follow spot: a performer crosses the deck, two profile spots on
+       the downstage truss on them, waist up. The stick's values go in as a
+       controller's do (InputOutputMap::inputValueChanged()) and the
+       Followspot look moves its subject with them; the controller map
+       (small) shows the stick. */
+    {
+        Clip c;
+        c.name = QStringLiteral("followspot");
+        c.lengthMs = 7600;
+        struct Spot
+        {
+            QList<quint32> fixtures, palettes, scenes;
+            quint32 subject = StageTarget::invalidId();
+            QPointer<FocusControlMap> map;
+            QByteArray before;          // the rig, to be left as it was
+        };
+        auto spot = std::make_shared<Spot>();
+        const quint32 stickUniverse = 9;        // no patch there: the stick's own
+        auto stick = [=](double x, double y) {  // -1..1, y up; a HID stick's 0 is up
+            InputOutputMap *iom = doc->inputOutputMap();
+            emit iom->inputValueChanged(stickUniverse, 0, uchar(qBound(0, qRound(127.5 + 127.5 * x), 255)), QString());
+            emit iom->inputValueChanged(stickUniverse, 1, uchar(qBound(0, qRound(127.5 - 127.5 * y), 255)), QString());
+        };
+        c.setup = [=]() {
+            ReelView v;
+            window();
+            *spot = Spot();
+            if (Monitor *mon = Monitor::instance())
+                spot->before = mon->rigSnapshot();
+            MonitorProperties *props = doc->monitorProperties();
+            QLCFixtureDef *def = doc->fixtureDefCache()->fixtureDef(QStringLiteral("Clay Paky"),
+                                                                    QStringLiteral("Arolla Profile MP"));
+            QLCFixtureMode *mode = def != NULL ? def->mode(QStringLiteral("Standard")) : NULL;
+            Truss *front = NULL;
+            for (Truss *t : props->trusses())
+                if (t->name() == QLatin1String("DS Truss"))
+                    front = t;
+            if (mode == NULL || front == NULL)
+            {
+                fprintf(stderr, "[REEL] followspot: no profile spot or no DS Truss\n");
+                return v;
+            }
+            // A spot at each end of the truss, outside the pars.
+            for (int i = 0; i < 2; ++i)
+            {
+                Fixture *fx = new Fixture(doc);
+                fx->setName(QStringLiteral("Spot %1").arg(i + 1));
+                fx->setFixtureDefinition(def, mode);
+                fx->setUniverse(1);
+                fx->setAddress(quint32(i) * 40);
+                if (!doc->addFixture(fx))
+                {
+                    delete fx;
+                    fprintf(stderr, "[REEL] followspot: spot not patched\n");
+                    return v;
+                }
+                FixtureRigProps rp;
+                rp.trussId = front->id();
+                rp.trussOffset = i == 0 ? 0.2f : 9.8f;
+                props->setFixtureRigProps(fx->id(), rp);
+                spot->fixtures << fx->id();
+            }
+
+            StageTarget *who = props->addStageTarget();
+            who->setName(QStringLiteral("Soloist"));
+            who->setKind(StageTarget::Kind::Person);
+            who->setPosition(QVector3D(3.4f, 4.6f, 0.0f));
+            who->setColor(QColor(255, 180, 0));
+            who->setCostumeColor(QColor(205, 45, 60));
+            spot->subject = who->id();
+            props->notifyStageTargetsChanged();
+
+            auto look = [=](QLCPalette::PaletteType type, const QString &name) {
+                QLCPalette *p = new QLCPalette(type, doc);
+                p->setName(name);
+                doc->addPalette(p);
+                spot->palettes << p->id();
+                return p;
+            };
+            QLCPalette *aim = look(QLCPalette::Aim, QStringLiteral("On Soloist"));
+            aim->setStageTargetId(who->id());
+            QLCPalette *follow = look(QLCPalette::Effect, QStringLiteral("Followspot"));
+            follow->setScriptPath(doc->effectScriptRunner()->cache()->scriptPath(QStringLiteral("followspot")));
+            follow->setEffectParamValue(FollowSpotFraming::framingKey(), FollowSpotFraming::WaistUp);
+            QLCPalette *white = look(QLCPalette::Color, QStringLiteral("Spot White"));
+            white->setValue(QStringLiteral("#ffffff"));
+            QLCPalette *full = look(QLCPalette::Dimmer, QStringLiteral("Spot Full"));
+            full->setValue(255);
+            QLCPalette *blue = look(QLCPalette::Color, QStringLiteral("Night Blue"));
+            blue->setValue(QStringLiteral("#1c3cff"));
+            QLCPalette *low = look(QLCPalette::Dimmer, QStringLiteral("Low"));
+            low->setValue(120);
+
+            auto scene = [=](const QString &name, const QList<quint32> &fixtures, const QList<QLCPalette *> &looks) {
+                Scene *s = new Scene(doc);
+                s->setName(name);
+                for (quint32 fid : fixtures)
+                    s->addFixture(fid);
+                for (QLCPalette *p : looks)
+                    s->addPalette(p->id());
+                doc->addFunction(s);
+                spot->scenes << s->id();
+                s->start(doc->masterTimer(), FunctionParent::master());
+            };
+            QList<quint32> pars;
+            for (const Fixture *fx : doc->fixtures())
+                if (fx->name().startsWith(QLatin1String("Par ")))
+                    pars << fx->id();
+            scene(QStringLiteral("Night"), pars, { blue, low });
+            scene(QStringLiteral("Follow Soloist"), spot->fixtures, { aim, white, full, follow });
+
+            // The stick bound by hand, as Bind does: pan, then tilt.
+            ProgrammerController *pc = doc->programmer();
+            pc->clearAxisBindings();
+            pc->bindPanAxis();
+            emit doc->inputOutputMap()->inputValueChanged(stickUniverse, 0, 127, QString());
+            pc->bindTiltAxis();
+            emit doc->inputOutputMap()->inputValueChanged(stickUniverse, 1, 127, QString());
+            // Show time, as the rest of the clip: 20 ms a tick.
+            pc->followSpotMover()->setFixedDt(MasterTimer::tick() / 1000.0);
+
+            StructureStudioView *rig = overview(QSize(kReelWidth, kReelHeight));
+            if (rig == NULL)
+                return v;
+            rig->setAngledView(16.0, 24.0);
+            StructureStudioView::Camera cam = rig->camera();
+            cam.zoomed = true;
+            cam.scale *= 1.25;
+            rig->setCamera(cam);
+
+            FocusControlMap *map = new FocusControlMap(app);
+            map->setWindowFlags(Qt::Window);
+            map->setMode(FocusControlMap::ControllerMap);
+            map->setLabels(FocusControlMap::NameLabels);
+            QMap<int, QString> all;
+            for (int r = GamepadRole::A; r <= GamepadRole::RightTrigger; ++r)
+                if (r != GamepadRole::Guide)
+                    all.insert(r, QString());
+            map->setControls(all);
+            map->setRoleNote(GamepadRole::LeftX, QStringLiteral("move the spot"));
+            map->setRoleNote(GamepadRole::RightX, QStringLiteral("move it finely"));
+            map->resize(700, 420);
+            spot->map = map;
+
+            // The looks up and the heads on their subject before the first frame.
+            for (int i = 0; i < 40; ++i)
+            {
+                QThread::msleep(20);
+                settle();
+            }
+            v.grab = rig;
+            v.pip = map;
+            v.pipAt = QRectF(0.02, 0.605, 0.38, 0.38);
+            return v;
+        };
+        c.at = [=](int ms) {
+            if (spot->map.isNull())
+                return;
+            // Across to centre, a beat there, then on to stage left.
+            const double go = ease(ms, 500, 800) * (1.0 - ease(ms, 2900, 3150))
+                              + ease(ms, 3900, 4200) * (1.0 - ease(ms, 6500, 6800));
+            const double x = 0.92 * go;
+            const double y = (ms < 3500 ? -0.45 : 0.45) * go;
+            stick(x, y);
+            spot->map->setControlValue(GamepadRole::LeftX, float(0.5 + 0.5 * x));
+            spot->map->setControlValue(GamepadRole::LeftY, float(0.5 - 0.5 * y));
+            if (ms % 1000 == 0)
+                if (const StageTarget *t = doc->monitorProperties()->stageTarget(spot->subject))
+                    fprintf(stderr, "[REEL] followspot: %d ms, soloist at %.2f, %.2f m (%s)\n", ms, t->x(), t->y(),
+                            qPrintable(doc->programmer()->followSpotStatusText()));
+        };
+        c.cleanup = [=]() {
+            ProgrammerController *pc = doc->programmer();
+            pc->clearAxisBindings();
+            pc->followSpotMover()->setFixedDt(0);
+            stopAll();
+            closeOverview();
+            delete spot->map.data();
+            for (quint32 id : std::as_const(spot->scenes))
+                doc->deleteFunction(id);
+            for (quint32 id : std::as_const(spot->palettes))
+                doc->deletePalette(id);
+            for (quint32 id : std::as_const(spot->fixtures))
+            {
+                doc->deleteFixture(id);
+                doc->monitorProperties()->removeFixture(id);
+            }
+            if (spot->subject != StageTarget::invalidId())
+                doc->monitorProperties()->removeStageTarget(spot->subject);
+            doc->monitorProperties()->notifyStageTargetsChanged();
+            settle();
+            if (Monitor *mon = Monitor::instance())
+                if (mon->rigSnapshot() != spot->before)
+                    fprintf(stderr, "[REEL] followspot: the rig is not as it was\n");
+            *spot = Spot();
+            doc->resetModified();
+        };
+        list << c;
+    }
+
     /* Laying out the stage in the Lighting Studio, from above: the bare
        floor, then the deck with its curtain line and apron, three risers,
        the downstage truss and its pars one by one, the upstage truss and
@@ -947,9 +1156,10 @@ QList<HelpShots::Clip> HelpShots::clips()
 
     /* Recorded in the story's order: the stage laid out first (the others
        are on it), the looks and cues before the stage is lit by them, then
-       GO, then focus. */
+       GO, then focus, then the follow spot. */
     const QStringList story = { QStringLiteral("studio"), QStringLiteral("look"), QStringLiteral("tree"),
-                                QStringLiteral("rig"), QStringLiteral("go"), QStringLiteral("focus") };
+                                QStringLiteral("rig"), QStringLiteral("go"), QStringLiteral("focus"),
+                                QStringLiteral("followspot") };
     QList<Clip> ordered;
     for (const QString &name : story)
         for (const Clip &c : std::as_const(list))

@@ -7,7 +7,7 @@
 #
 #   tools/site-reel.sh [build-dir] [out-dir] [clips]
 #
-#   clips   comma-separated clip names (studio,look,tree,rig,go,focus); all if empty
+#   clips   comma-separated clip names (studio,look,tree,rig,go,focus,followspot); all if empty
 #
 # Writes into out-dir (default site-reel/):
 #   <clip>.mp4 / <clip>.webm     1920x1200 (16:10), each clip alone
@@ -33,7 +33,7 @@ OUT=${2:-site-reel}
 ONLY=$3
 APP=$BUILD/main/qlcconsole
 FRAMES=$OUT/frames
-ORDER=(studio look tree rig go focus)
+ORDER=(studio look tree rig go focus followspot)
 FADE=0.6
 
 mkdir -p "$FRAMES"
