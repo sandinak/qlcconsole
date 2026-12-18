@@ -3512,9 +3512,10 @@ void CueRunner::updateStates()
         m_next->setText(ch == nullptr ? QString() : tr("NEXT: end of the list"));
     else
     {
-        // GO into a cue with sub-cues plays its first.
+        // GO into a cue with sub-cues plays the cue's own look (0.7); an
+        // older show's cue kept on the rule before, its first sub-cue.
         int toSub = loaded ? loadedSub : -1;
-        if (toSub < 0 && ch->isSubGoStep(standby))
+        if (toSub < 0 && ch->goPlaysFirstSubCue(standby))
             toSub = 0;
         const quint32 toCue = st->cueOfStep(lid, standby, toSub);
         QString t = (loaded ? tr("▷ STANDBY %1") : tr("NEXT %1")).arg(cueText(m_doc, ch, lid, standby, toSub < 0 || !loaded ? -1 : toSub));

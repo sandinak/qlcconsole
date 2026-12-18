@@ -11426,7 +11426,8 @@ void ShowTree_Test::skipAndUnskipTyped()
     const CueList *subs = st->cueList(st->subCueList(c[1]));
     QVERIFY(subs != nullptr);
     Chaser *subChaser = qobject_cast<Chaser *>(m_doc->function(subs->chaser));
-    QVERIFY(subChaser != nullptr && subChaser->isStepSkipped(1));
+    // Step 0 is cue 0.0.2's own look (0.7): 0.0.2.2 is step 2.
+    QVERIFY(subChaser != nullptr && subChaser->subCueHead() && subChaser->isStepSkipped(2));
 
     // Tab: cue numbers, then thru.
     QStringList options;

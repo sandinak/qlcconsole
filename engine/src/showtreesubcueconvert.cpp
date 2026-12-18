@@ -1115,6 +1115,9 @@ int ShowTreeController::migrateSubCues()
         n.target = cueId;
         n.text = text;
         n.author = tr("QLC Console");
+        // A record of what opening did, not work to do: an open cue note
+        // would mark the cue Needs work (syncNeedsWork()) on the next save.
+        n.done = true;
         n.when = QDateTime::currentDateTime().toString(Qt::ISODate);
         m_notes << n;
     };

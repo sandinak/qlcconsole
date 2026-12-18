@@ -281,6 +281,11 @@ public:
     /** Step @a index is a chase held as sub-cues: SubGo, and its function
      *  is a chase. */
     bool isSubGoStep(int index) const;
+    /** GO into step @a index plays its first sub-cue with it: a step held
+     *  as sub-cues whose chase has no head (an older show's cue kept on the
+     *  rule before 0.7, or a plain chase used as sub-cues). False for a Show
+     *  Tree cue of 0.7, where GO plays the cue's own look by itself. */
+    bool goPlaysFirstSubCue(int index) const;
     /** Any step is (the cue list shows Sub GO). */
     bool hasSubGoSteps() const;
     /** How many sub-cues step @a index has: its chase's steps (the cue's

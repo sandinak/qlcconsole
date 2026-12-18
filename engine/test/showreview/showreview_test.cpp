@@ -2355,7 +2355,8 @@ void ShowReview_Test::cue15()
     QVERIFY(fires("CUE-15"));
     const ReviewFinding f = findings("CUE-15").first();
     QCOMPARE(f.severity, ReviewFinding::Note);
-    QVERIFY2(f.message.contains("Chorus") && f.message.contains("1 sub-cue"), qPrintable(f.message));
+    // GO plays Chorus itself (0.7), so both wait for Sub GO.
+    QVERIFY2(f.message.contains("Chorus") && f.message.contains("2 sub-cue"), qPrintable(f.message));
     // A Cue Runner shows Sub GO unless it is turned off.
     console(QStringLiteral("<CueRunner Caption=\"Main GO\" ID=\"1\"/>"));
     QVERIFY(quiet("CUE-15"));
@@ -2363,9 +2364,15 @@ void ShowReview_Test::cue15()
     QVERIFY(fires("CUE-15"));
     console(QStringLiteral("<CueRunner Caption=\"Main GO\" ID=\"1\" SubGo=\"0\"><SubGo><Key>J</Key></SubGo></CueRunner>"));
     QVERIFY(quiet("CUE-15"));
-    // The second sub-cue follows by itself: nothing waits for Sub GO.
+    // One follows by itself: the other still waits for Sub GO.
     console(QString());
     QVERIFY(st->setSubCueFollow(second, true, 500));
+    QVERIFY(fires("CUE-15"));
+    QVERIFY2(findings("CUE-15").first().message.contains("1 sub-cue"), qPrintable(findings("CUE-15").first().message));
+    // Both follow (the first after the cue's own look): nothing waits.
+    const ShowTree::CueList *subs = st->cueList(st->subCueList(cue));
+    QVERIFY(subs != nullptr);
+    QVERIFY(st->setSubCueFollow(subs->cues.first().id, true, 500));
     QVERIFY(quiet("CUE-15"));
 }
 

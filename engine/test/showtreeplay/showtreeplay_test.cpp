@@ -923,6 +923,18 @@ void ShowTreePlay_Test::anOlderShowsFirstSubCueIsFoldedIn()
     QCOMPARE(st->notesOfCue(ids[2]).count(), 1);
     QVERIFY2(st->notesOfCue(ids[2]).first().text.contains("2.1 Hit played with GO"),
              qPrintable(st->notesOfCue(ids[2]).first().text));
+    // A record, not work to do: saved and opened again, cue 2 isn't marked
+    // Needs work (the 12-18 train: PadBench's Chorus In was).
+    QVERIFY(st->notesOfCue(ids[2]).first().done);
+    {
+        Doc *again = new Doc(this);
+        QXmlStreamReader r(engineXml(m_doc));
+        r.readNextStartElement();
+        QVERIFY(again->loadXML(r, false));
+        QVERIFY(again->showTree()->cue(ids[2]) != nullptr);
+        QVERIFY(!again->showTree()->cue(ids[2])->needsWork);
+        delete again;
+    }
     // As before 0.7: GO cue 1, GO cue 2 (with 2.1: B Full), Sub GO 2.2,
     // Sub GO (the end), Sub Back (2.1's look), GO cue 3 (cue 2's own state).
     const QList<QPair<int, int>> got = presses(ids[0], "ggssbg");

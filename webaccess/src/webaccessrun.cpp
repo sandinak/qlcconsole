@@ -771,7 +771,7 @@ QByteArray WebAccessRun::stateJson() const
     if (standby >= 0)
     {
         int toSub = loaded ? loadedSub : -1;
-        if (toSub < 0 && ch->isSubGoStep(standby))
+        if (toSub < 0 && ch->goPlaysFirstSubCue(standby))
             toSub = 0;
         o[QStringLiteral("next")] = cueObject(m_doc, ch, lid, standby, loaded ? toSub : -1);
     }

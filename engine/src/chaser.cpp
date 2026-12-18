@@ -577,6 +577,12 @@ bool Chaser::isSubGoStep(int index) const
     return stepSubCues(index) != ChaserStep::Auto && subCueChase(index) != NULL;
 }
 
+bool Chaser::goPlaysFirstSubCue(int index) const
+{
+    const Chaser *inner = isSubGoStep(index) ? subCueChase(index) : NULL;
+    return inner != NULL && inner->subCueHead() == false;
+}
+
 bool Chaser::hasSubGoSteps() const
 {
     const int count = stepsCount();
