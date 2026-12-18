@@ -23,6 +23,7 @@
 #include <QScopeGuard>
 #include <QSizeGrip>
 #include <QStatusBar>
+#include <QStyleHints>
 #include <QTranslator>
 #include <QContextMenuEvent>
 #include "operatelock.h"
@@ -360,6 +361,16 @@ App::App()
     WindowSpace::install();
     // A dialog opens on its main window's screen, and fits on it.
     WindowPlacement::install();
+#if defined(Q_OS_MACOS)
+    /* macOS goes from Light to Dark (by itself at sunset, set to Auto): what
+       the theme works out from the native palette is worked out again. Queued:
+       after Qt has taken the new one. */
+    connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this]() {
+        qApp->setPalette(QPalette());           // the native one again
+        m_defaultPalette = qApp->palette();
+        applyTheme();
+    }, Qt::QueuedConnection);
+#endif
 }
 
 namespace
@@ -5771,7 +5782,7 @@ void App::updateBlindLook()
     {
         const QString sheet = on
             ? QStringLiteral("QStatusBar { background: %1; } "
-                             "QStatusBar QLabel, QStatusBar QToolButton { color: white; }")
+                             "QStatusBar QLabel, QStatusBar QToolButton, QStatusBar QPushButton { color: white; }")
                   .arg(BlindStyle::colour())
             : QString();
         if (sheet != m_footerSheet || sb->styleSheet() != sheet)
@@ -10234,6 +10245,16 @@ QPalette App::themePalette(int theme, const QPalette &base)
         break;
     }
     default: // ThemeDefault
+        /* Qt's macOS palette gives the Inactive group a black ButtonText, in
+           Dark too. Tool buttons have the right one in a palette of their own
+           class, which Qt drops once the application sets any palette: every
+           tool button went black on dark grey while the window was behind
+           another. The other themes set every group; a palette whose Inactive
+           text already reads is left as it was. */
+        if (themeContrast(pal.color(QPalette::Inactive, QPalette::ButtonText),
+                          pal.color(QPalette::Inactive, QPalette::Window)) < 4.5)
+            pal.setColor(QPalette::Inactive, QPalette::ButtonText,
+                         pal.color(QPalette::Active, QPalette::ButtonText));
         break;
     }
 
@@ -11116,7 +11137,7 @@ void App::initStatusBar()
         m_statusShowTreeButton->setObjectName(QStringLiteral("footerShowTreeNoticeButton"));
         // Its own face: the macOS style's is pale under a dark theme's pale words.
         m_statusShowTreeButton->setStyleSheet(QStringLiteral(
-            "QPushButton { color: palette(window-text); background: transparent; border: 1px solid palette(mid); "
+            "QPushButton { background: transparent; border: 1px solid palette(mid); "
             "border-radius: 3px; padding: 1px 8px; } QPushButton:hover { border-color: palette(window-text); }"));
         row->addWidget(m_statusShowTreeButton);
         QToolButton *close = new QToolButton(m_statusShowTreeNotice);

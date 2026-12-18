@@ -45,12 +45,13 @@
 #include "app.h"
 #include "programmercontroller.h"
 #include "showcontrol.h"
+#include "speedmastersfooter.h"
 #undef protected
 #undef private
 #include "footercontrast_test.h"
-#include "speedmastersfooter.h"
 #include "venuecorrections.h"
 #include "teachingsettings.h"
+#include "speedmasters.h"
 #include "inputoutputmap.h"
 #include "editlivechip.h"
 #include "footericons.h"
@@ -59,6 +60,7 @@
 #include "deskchip.h"
 #include "venuemenu.h"
 #include "doc.h"
+#include "scene.h"
 
 namespace
 {
@@ -125,6 +127,8 @@ QPalette macPalette(const QPalette &base, bool dark)
         p.setColor(r, page);
     for (QPalette::ColorRole r : { QPalette::WindowText, QPalette::Text, QPalette::ButtonText })
         p.setColor(r, ink);
+    // Qt's own, in Light and in Dark: a window in the background gets black.
+    p.setColor(QPalette::Inactive, QPalette::ButtonText, Qt::black);
     p.setColor(QPalette::AlternateBase, QColor(dark ? "#262626" : "#f4f5f5"));
     p.setColor(QPalette::Link, QColor(dark ? "#419cff" : "#0068da"));
     p.setColor(QPalette::Mid, QColor(dark ? "#4a4a4a" : "#b8b8b8"));
@@ -161,7 +165,8 @@ void setTextOf(QWidget *w, const QString &text)
    thin strokes for the font smoothing to fade. */
 QString asBlocks(QString text)
 {
-    const QString blocks(3, QChar(0x2588));
+    // No wider than the words: cut short they would be drawn as "...".
+    const QString blocks(qBound(1, int(text.size()), 3), QChar(0x2588));
     if (!Qt::mightBeRichText(text))
         return blocks;
     static const QRegularExpression words(QStringLiteral(">[^<]+<"));
@@ -177,15 +182,31 @@ void FooterContrast_Test::initTestCase()
     m_app->init();
     m_app->resize(6000, 700);       // room for every chip at once
     m_app->show();
+    // A speed master shows only with something on it.
+    Scene *onSpeed1 = new Scene(m_app->doc());
+    QVERIFY(m_app->doc()->addFunction(onSpeed1));
+    onSpeed1->setSpeedMaster(SpeedMasters::Master1);
+    m_app->m_statusSpeedMasters->applyCount();
+    m_other = new QWidget;          // another window, to send the App's behind
+    m_other->show();
     settle(200);
 }
 
 void FooterContrast_Test::cleanupTestCase()
 {
     m_app->doc()->resetModified();
+    delete m_other;
+    m_other = nullptr;
     delete m_app;
     m_app = nullptr;
     QApplication::setPalette(m_native);
+}
+
+void FooterContrast_Test::setInFront(bool front)
+{
+    QWidget *w = front ? static_cast<QWidget *>(m_app) : m_other;
+    w->activateWindow();
+    QTRY_COMPARE(m_app->isActiveWindow(), front);
 }
 
 void FooterContrast_Test::useTheme(int theme, bool macDark)
@@ -211,6 +232,8 @@ void FooterContrast_Test::measure(const QString &state, QMap<QString, QPair<doub
     }
     for (const auto &c : chips)
         setTextOf(c.first, asBlocks(c.second));
+    // Laid out now, before any timer of the app's can change a chip.
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
     const QImage img = m_app->grab().toImage().convertToFormat(QImage::Format_RGB32);
     const qreal dpr = img.devicePixelRatio();
     for (const auto &c : chips)
@@ -281,7 +304,8 @@ void FooterContrast_Test::sweep(QMap<QString, QPair<double, QString>> &worst)
     // At rest: saved, no cue list, nothing held.
     doc->resetModified();
     a->updateStageIndicator();
-    measure(QStringLiteral("at rest"), worst);
+    measure(m_app->isActiveWindow() ? QStringLiteral("at rest, in front")
+                                    : QStringLiteral("at rest, behind another window"), worst);
 
     // Unsaved, with edits in the programmer; then saved, still revertable.
     pc->m_editedScenes.insert(1);
@@ -388,7 +412,13 @@ void FooterContrast_Test::everyChipReadsOnEveryTheme()
             useTheme(t.first, dark);
             const QString where = t.second + (dark ? QStringLiteral(", macOS Dark") : QStringLiteral(", macOS Light"));
             QMap<QString, QPair<double, QString>> worst;
-            sweep(worst);
+            // In front, then with another window in front: a palette has a
+            // set of colours for each (the bench: black on dark grey, behind).
+            for (bool front : { true, false })
+            {
+                setInFront(front);
+                sweep(worst);
+            }
             const QString said = judge(where, worst);
             if (!said.isEmpty())
                 bad << said;
@@ -405,6 +435,46 @@ void FooterContrast_Test::everyChipReadsOnEveryTheme()
             }
         }
     QVERIFY2(bad.isEmpty(), qPrintable(QLatin1Char('\n') + bad.join(QLatin1Char('\n'))));
+}
+
+/* Not only the footer: toolbars, the Show Tree, the Workbench. The palette
+   each button draws its words with, which no style can hide. */
+void FooterContrast_Test::aToolButtonReadsBehindAnotherWindow()
+{
+    QStringList bad;
+    int seen = 0, outside = 0;
+    for (bool dark : { false, true })
+        for (int i = 0; i < App::themeChoices().size(); ++i)
+        {
+            useTheme(i, dark);
+            const QColor page = QApplication::palette().color(QPalette::Window);
+            auto on = [&page](const QPalette &p, QPalette::ColorGroup g) {
+                const QColor c = p.color(g, QPalette::ButtonText);
+                const qreal a = c.alphaF();
+                return contrast(QColor::fromRgbF(c.redF() * a + page.redF() * (1 - a),
+                                                 c.greenF() * a + page.greenF() * (1 - a),
+                                                 c.blueF() * a + page.blueF() * (1 - a)), page);
+            };
+            for (QToolButton *b : m_app->findChildren<QToolButton *>())
+            {
+                // One with a stylesheet of its own has its own colours.
+                if (!b->styleSheet().isEmpty())
+                    continue;
+                ++seen;
+                if (!m_app->statusBar()->isAncestorOf(b))
+                    ++outside;
+                const QPalette p = b->palette();
+                const double front = on(p, QPalette::Active), behind = on(p, QPalette::Inactive),
+                             off = on(p, QPalette::Disabled);
+                if (behind < qMin(4.5, front) || off >= front)
+                    bad << QStringLiteral("theme %1, macOS %2, %3 \"%4\": in front %5, behind %6, disabled %7")
+                               .arg(i).arg(dark ? "Dark" : "Light", b->objectName(), b->text())
+                               .arg(front, 0, 'f', 2).arg(behind, 0, 'f', 2).arg(off, 0, 'f', 2);
+            }
+        }
+    qInfo() << "tool buttons checked:" << seen << "outside the footer:" << outside;
+    QVERIFY(outside >= 100);
+    QVERIFY2(bad.isEmpty(), qPrintable(QStringLiteral("%1 bad:\n").arg(bad.size()) + QStringList(bad.mid(0, 25)).join(QLatin1Char('\n'))));
 }
 
 void FooterContrast_Test::everyChipReadsInBlind()
@@ -431,16 +501,21 @@ void FooterContrast_Test::everyChipReadsInBlind()
 void FooterContrast_Test::theDefaultThemeFollowsMacOSLive()
 {
     useTheme(App::ThemeDefault, false);
+    m_app->m_statusOverridesChip->setText(QStringLiteral("Overrides"));
     QStringList bad;
     for (bool dark : { true, false })
     {
         // What macOS's own switch does to the application: the palette alone.
         s_macDark = dark;
         QApplication::setPalette(App::themePalette(App::ThemeDefault, macPalette(m_native, dark)));
-        settle();
         QMap<QString, QPair<double, QString>> worst;
-        // Nothing sets a chip again here: only what each was wearing.
-        measure(QStringLiteral("after the switch"), worst);
+        // Nothing styles a chip again here: only what each was wearing.
+        for (bool front : { true, false })
+        {
+            setInFront(front);
+            m_app->m_statusOverridesChip->show();
+            measure(front ? QStringLiteral("in front") : QStringLiteral("behind another window"), worst);
+        }
         QVERIFY(worst.contains(QStringLiteral("footerVenue")) && worst.contains(QStringLiteral("footerOverrides")));
         for (auto it = worst.cbegin(); it != worst.cend(); ++it)
             if (it.value().first < 4.5)

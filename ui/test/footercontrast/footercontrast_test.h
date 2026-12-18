@@ -27,7 +27,8 @@
 class App;
 
 /* The footer's chips read on every theme (bench, 2026-12-18: the venue chip
-   and the cue in the middle of the footer were unreadable). Measured from
+   and the cue in the middle of the footer were black on dark grey, on the
+   Default theme with macOS in Dark). Measured from
    the pixels of the App window's footer, every chip's words, as the macOS
    style paints it: its own button face under any tool button whose sheet
    leaves the drawing to the style. */
@@ -40,11 +41,14 @@ private slots:
     void cleanupTestCase();
 
     /** Every chip, in each of its coloured states, 4.5:1 on what it sits on,
-     *  on every theme with macOS in Light and in Dark, one theme switched
-     *  to the next in the running app */
+     *  on every theme with macOS in Light and in Dark, the window in front and
+     *  behind another, one theme switched to the next in the running app */
     void everyChipReadsOnEveryTheme();
     /** The same in Blind, on the blue footer */
     void everyChipReadsInBlind();
+    /** Any tool button in the App, the footer's or not: its words read behind
+     *  another window as in front, and a disabled one's are fainter */
+    void aToolButtonReadsBehindAnotherWindow();
     /** The Default theme while macOS goes from Light to Dark and back: no
      *  theme is applied again, the chips still read */
     void theDefaultThemeFollowsMacOSLive();
@@ -54,6 +58,8 @@ private slots:
 
 private:
     void useTheme(int theme, bool macDark);
+    /** The App window the active one, or behind another window. */
+    void setInFront(bool front);
     /** Every visible chip's contrast now, the worst kept in @p worst by name. */
     void measure(const QString &state, QMap<QString, QPair<double, QString>> &worst);
     /** Each chip shown in each coloured state, measured. */
@@ -61,6 +67,7 @@ private:
     QString judge(const QString &where, const QMap<QString, QPair<double, QString>> &worst) const;
 
     App *m_app = nullptr;
+    QWidget *m_other = nullptr;
     QPalette m_native;
 };
 

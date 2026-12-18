@@ -344,7 +344,11 @@ void DeskSetup_Test::theChipIsGreenAmberOrRed()
     QVERIFY(chip.toolTip().contains(QStringLiteral("APC MINI")));
     // The one warning the footer keeps for the desk (the Desk chip itself is gone): red.
     QCOMPARE(chip.property("deskState").toString(), QStringLiteral("notpatched"));
-    QVERIFY2(chip.styleSheet().contains("#d32f2f"), qPrintable(chip.styleSheet()));
+    // (as written: it is drawn lighter or darker to read on the footer, FooterChips).
+    QVERIFY2(chip.property("chipSheet").toString().contains("#d32f2f"), qPrintable(chip.styleSheet()));
+    const QColor drawn(chip.styleSheet().section("color: ", 1).left(7));
+    QVERIFY2(drawn.isValid() && qAbs(drawn.hslHue() - QColor("#d32f2f").hslHue()) <= 3
+             && drawn.hslSaturation() > 100, qPrintable(chip.styleSheet()));
     // Unplugged altogether: amber (Patch It can't help), at once.
     m_stub->m_lineNames = QStringList() << QStringLiteral("nanoKONTROL2");
     desk->rebind();
