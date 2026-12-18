@@ -18,7 +18,9 @@ SSH=(ssh -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=20 "$HOST")
 
 VENV="${TMPDIR:-/tmp}/qlcconsole-site-venv"
 if [ ! -x "$VENV/bin/python" ] || ! "$VENV/bin/python" -c "import markdown, markdown_it, mdit_py_plugins, PIL" 2>/dev/null; then
-    python3 -m venv "$VENV"
+    # --clear: a half-built venv (no pip, say) is made again from scratch,
+    # not reused and failed on every run.
+    python3 -m venv --clear "$VENV"
     # markdown-it: the guide's pages, as CommonMark; Pillow: the pictures' web copies
     "$VENV/bin/pip" -q install markdown markdown-it-py mdit-py-plugins pillow
 fi

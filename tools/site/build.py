@@ -344,7 +344,8 @@ features_page = (STYLE + '<p class="qc-lead">qlcconsole keeps everything QLC+ 4 
                  + rewrite("".join(cards), "README.md")
                  + '<p class="qc-more"><strong>See it:</strong> <a href="/features/gallery/">Gallery</a> · '
                    '<a href="/features/examples/">Example shows</a> · <a href="/features/control-surfaces/">Control surfaces</a> · '
-                   '<a href="/features/which-board/">Which board for which job</a></p>'
+                   '<a href="/features/which-board/">Which board for which job</a> · '
+                   '<a href="/features/performance/">Performance</a></p>'
                  + "<script>(function(){var m=" + json.dumps({i: u for i, u in FEATURE_URL.items()})
                  + ";var h=location.hash.slice(1);if(m[h])location.replace(m[h]);})();</script>")
 
