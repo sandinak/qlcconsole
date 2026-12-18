@@ -111,7 +111,8 @@ FOOTER = """<style>
 <style>
 .qz-on{cursor:zoom-in}
 .qz{position:fixed;inset:0;z-index:100001;background:rgba(10,11,13,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:clamp(12px,3vw,40px);cursor:zoom-out}
-.qz img{max-width:100%;max-height:calc(100% - 3em);width:auto;height:auto;object-fit:contain;border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.5);background:#16181c}
+.qz img,.qz video{max-width:100%;max-height:calc(100% - 3em);width:auto;height:auto;object-fit:contain;border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.5);background:#16181c}
+.qz video{cursor:default}
 .qz p{color:#f1efe9;font:15px/1.4 Manrope,system-ui,sans-serif;margin:.8em 0 0;max-width:70ch;text-align:center}
 .qz button{position:absolute;top:12px;right:12px;font:700 15px Manrope,system-ui,sans-serif;background:#ff9f2e;color:#1b1206;border:0;border-radius:6px;padding:.5em .9em;cursor:pointer}
 .qz button:focus-visible{outline:3px solid #fff;outline-offset:2px}
@@ -121,18 +122,30 @@ FOOTER = """<style>
    gallery's do: content pictures that aren't already a link, and links
    straight to a picture file (news thumbnails). Cmd/Ctrl-click on such a
    link still opens it in a tab. Header, footer and the gallery's own
-   lightbox are left alone. */
+   lightbox are left alone. A video marked data-zoom (the home page's
+   hero) opens the same way, playing large with its controls from where
+   it was; the small one waits and carries on when it closes. */
 (function(){
   var last=null;
-  function open(src,alt){
+  function open(src,alt,from){
     var o=document.createElement('div');o.className='qz';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');
-    o.setAttribute('aria-label',alt||'Picture');
+    o.setAttribute('aria-label',alt||(from?'Video':'Picture'));
     var b=document.createElement('button');b.type='button';b.textContent='Close';
-    var i=document.createElement('img');i.src=src;i.alt=alt||'';
+    var i,wasPlaying=false;
+    if(from){
+      wasPlaying=!from.paused;from.pause();
+      i=document.createElement('video');i.src=src;i.controls=true;i.muted=true;i.loop=true;i.playsInline=true;
+      if(from.poster)i.poster=from.poster;
+      i.addEventListener('loadedmetadata',function(){try{i.currentTime=from.currentTime;}catch(e){}});
+      if(!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)){i.autoplay=true;}
+      i.addEventListener('click',function(e){e.stopPropagation();});
+    }else{i=document.createElement('img');i.src=src;i.alt=alt||'';}
     o.appendChild(b);o.appendChild(i);
     if(alt){var c=document.createElement('p');c.textContent=alt;o.appendChild(c);}
-    function close(){o.remove();document.removeEventListener('keydown',key);if(last)last.focus();}
-    function key(e){if(e.key==='Escape')close();if(e.key==='Tab'){e.preventDefault();b.focus();}}
+    function close(){
+      if(from){try{from.currentTime=i.currentTime;}catch(e){}i.pause();if(wasPlaying)from.play();}
+      o.remove();document.removeEventListener('keydown',key);if(last)last.focus();}
+    function key(e){if(e.key==='Escape')close();if(e.key==='Tab'){e.preventDefault();(from&&document.activeElement===b?i:b).focus();}}
     o.addEventListener('click',close);document.addEventListener('keydown',key);
     document.body.appendChild(o);b.focus();
   }
@@ -146,6 +159,14 @@ FOOTER = """<style>
       function go(){last=im;open(im.currentSrc||im.src,alt);}
       im.addEventListener('click',go);
       im.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();go();}});
+    });
+    document.querySelectorAll('.wp-site-blocks video[data-zoom]').forEach(function(v){
+      v.classList.add('qz-on');v.tabIndex=0;v.setAttribute('role','button');
+      var alt=v.getAttribute('data-zoom')||'';
+      v.setAttribute('aria-label',(v.getAttribute('aria-label')||'Video')+'. Open larger');
+      function go(){last=v;open(v.currentSrc||v.src,alt,v);}
+      v.addEventListener('click',function(e){if(v.controls)return;go();});
+      v.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();go();}});
     });
     document.querySelectorAll('.wp-site-blocks a[href]').forEach(function(a){
       if(skip(a)||!/\\.(png|jpe?g|webp|gif)(\\?|$)/i.test(a.getAttribute('href')))return;
