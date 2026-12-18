@@ -1,0 +1,276 @@
+/*
+  Q Light Controller Plus
+  ddp_test.cpp
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+*/
+
+#include <QUdpSocket>
+#include <QNetworkDatagram>
+#include <QHostAddress>
+#include <QtTest>
+
+#include "ddp_test.h"
+#include "ddpplugin.h"
+
+namespace
+{
+    /** A stand-in device: what arrived on its port. */
+    struct Listener
+    {
+        QUdpSocket socket;
+        QList<QByteArray> packets;
+
+        Listener() { socket.bind(QHostAddress::LocalHost, 0); }
+        int port() const { return socket.localPort(); }
+        /** What arrived within @p ms (none waited for when nothing is due). */
+        QList<QByteArray> take(int ms = 300)
+        {
+            QElapsedTimer t;
+            t.start();
+            while (t.elapsed() < ms)
+            {
+                if (!socket.hasPendingDatagrams() && !socket.waitForReadyRead(20))
+                {
+                    if (!packets.isEmpty())
+                        break;
+                    continue;
+                }
+                while (socket.hasPendingDatagrams())
+                    packets << socket.receiveDatagram().data();
+            }
+            QList<QByteArray> out = packets;
+            packets.clear();
+            return out;
+        }
+    };
+
+    quint32 offsetOf(const QByteArray &p)
+    {
+        return (quint32(quint8(p[4])) << 24) | (quint32(quint8(p[5])) << 16)
+               | (quint32(quint8(p[6])) << 8) | quint32(quint8(p[7]));
+    }
+    int lengthOf(const QByteArray &p) { return (quint8(p[8]) << 8) | quint8(p[9]); }
+    bool pushed(const QByteArray &p) { return (quint8(p[0]) & 0x01) != 0; }
+
+    QByteArray universeOf(int size, char base)
+    {
+        QByteArray d(size, char(0));
+        for (int i = 0; i < size; ++i)
+            d[i] = char(base + i);
+        return d;
+    }
+
+    void aim(DdpPlugin &p, quint32 uni, const QString &ip, int offset, int channels = 0,
+             int address = 1, int pixel = 3)
+    {
+        p.openOutput(0, uni);
+        p.setParameter(uni, 0, QLCIOPlugin::Output, DDP_OUTPUTIP, ip);
+        p.setParameter(uni, 0, QLCIOPlugin::Output, DDP_OFFSET, offset);
+        if (channels > 0)
+            p.setParameter(uni, 0, QLCIOPlugin::Output, DDP_CHANNELS, channels);
+        if (address != 1)
+            p.setParameter(uni, 0, QLCIOPlugin::Output, DDP_ADDRESS, address);
+        if (pixel != 3)
+            p.setParameter(uni, 0, QLCIOPlugin::Output, DDP_PIXEL, pixel);
+    }
+}
+
+void Ddp_Test::itIsANetworkOutputWithTargets()
+{
+    DdpPlugin p;
+    p.init();
+    QCOMPARE(p.name(), QString("DDP"));
+    QVERIFY(p.capabilities() & QLCIOPlugin::Output);
+    QVERIFY(p.supportsOutputTargets());
+    QVERIFY(p.isNetworkDmxOutput());
+    QCOMPARE(p.outputs().size(), 1);
+    QVERIFY(p.openOutput(0, 0));
+    QVERIFY(!p.openOutput(1, 0));
+}
+
+void Ddp_Test::thePacketHeaderIsDdps()
+{
+    const QByteArray data("\x01\x02\x03\x04\x05\x06", 6);
+    QByteArray pk = DdpPlugin::packet(data, 0x01020304, 3, 7, true);
+    QCOMPARE(pk.size(), 16);
+    QCOMPARE(quint8(pk[0]), quint8(0x41));      // version 1, push
+    QCOMPARE(quint8(pk[1]), quint8(7));
+    QCOMPARE(quint8(pk[2]), quint8(0x0B));      // RGB, 8 bit
+    QCOMPARE(quint8(pk[3]), quint8(1));         // the display
+    QCOMPARE(offsetOf(pk), quint32(0x01020304));
+    QCOMPARE(lengthOf(pk), 6);
+    QCOMPARE(pk.mid(10), data);
+
+    pk = DdpPlugin::packet(data, 0, 4, 1, false);
+    QCOMPARE(quint8(pk[0]), quint8(0x40));
+    QCOMPARE(quint8(pk[2]), quint8(0x1B));      // RGBW, 8 bit
+}
+
+void Ddp_Test::oneUniverseGoesAsOneFrameWithPush()
+{
+    Listener dev;
+    DdpPlugin p;
+    p.init();
+    p.setPort(dev.port());
+    // 10 LEDs from channel 4 of the universe.
+    aim(p, 0, "127.0.0.1", 0, 30, 4);
+
+    const QByteArray uni = universeOf(512, 1);
+    p.writeUniverse(0, 0, uni, true);
+    const QList<QByteArray> got = dev.take();
+    QCOMPARE(got.size(), 1);
+    QVERIFY(pushed(got.first()));
+    QCOMPARE(offsetOf(got.first()), quint32(0));
+    QCOMPARE(lengthOf(got.first()), 30);
+    QCOMPARE(got.first().mid(10), uni.mid(3, 30));
+    QCOMPARE(p.framesSent("127.0.0.1"), 1);
+}
+
+void Ddp_Test::severalUniversesAreOneRunSentWhenAllHaveCome()
+{
+    Listener dev;
+    DdpPlugin p;
+    p.init();
+    p.setPort(dev.port());
+    // 1,000 RGB LEDs = 3,000 channels: five full universes and 440 bytes.
+    for (int k = 0; k < 6; ++k)
+        aim(p, quint32(10 + k), "127.0.0.1", k * 512, k == 5 ? 3000 - 5 * 512 : 0);
+
+    QByteArray whole;
+    for (int k = 0; k < 6; ++k)
+    {
+        const QByteArray u = universeOf(512, char(k * 7));
+        whole += k == 5 ? u.left(3000 - 5 * 512) : u;
+        p.writeUniverse(quint32(10 + k), 0, u, true);
+        if (k < 5)
+            QVERIFY2(dev.take(60).isEmpty(), "nothing before the last universe came");
+    }
+    const QList<QByteArray> got = dev.take();
+    // 3,000 bytes in 1,440-byte packets: 1,440 + 1,440 + 120.
+    QCOMPARE(got.size(), 3);
+    QByteArray joined;
+    for (int i = 0; i < got.size(); ++i)
+    {
+        QCOMPARE(offsetOf(got.at(i)), quint32(i * 1440));
+        QCOMPARE(lengthOf(got.at(i)) % 3, 0);      // whole LEDs in each
+        QCOMPARE(pushed(got.at(i)), i == got.size() - 1);
+        QCOMPARE(got.at(i).at(1), got.first().at(1));   // one sequence number a frame
+        joined += got.at(i).mid(10);
+    }
+    QCOMPARE(joined, whole);
+}
+
+void Ddp_Test::rgbwIsSaidInTheDataType()
+{
+    Listener dev;
+    DdpPlugin p;
+    p.init();
+    p.setPort(dev.port());
+    aim(p, 0, "127.0.0.1", 0, 0, 1, 4);
+    aim(p, 1, "127.0.0.1", 512, 0, 1, 4);
+    aim(p, 2, "127.0.0.1", 1024, 0, 1, 4);
+    aim(p, 3, "127.0.0.1", 1536, 64, 1, 4);   // 400 RGBW LEDs = 1,600 channels
+    for (quint32 u = 0; u < 4; ++u)
+        p.writeUniverse(u, 0, universeOf(512, char(u)), true);
+    const QList<QByteArray> got = dev.take();
+    QCOMPARE(got.size(), 2);
+    QCOMPARE(lengthOf(got.at(0)), 1440);        // 360 LEDs
+    QCOMPARE(lengthOf(got.at(1)), 160);
+    for (const QByteArray &pk : got)
+        QCOMPARE(quint8(pk[2]), quint8(0x1B));
+}
+
+void Ddp_Test::anUnchangedFrameGoesOnlyAsAKeepAlive()
+{
+    Listener dev;
+    DdpPlugin p;
+    p.init();
+    p.setPort(dev.port());
+    p.setKeepAlive(1000);
+    aim(p, 0, "127.0.0.1", 0, 30);
+    const QByteArray uni = universeOf(512, 9);
+
+    p.writeUniverse(0, 0, uni, true);
+    QCOMPARE(dev.take().size(), 1);
+    // The engine writes every frame; the look holds.
+    for (int i = 0; i < 5; ++i)
+        p.writeUniverse(0, 0, uni, false);
+    QVERIFY(dev.take(60).isEmpty());
+    QCOMPARE(p.framesSent("127.0.0.1"), 1);
+
+    // A channel past the device's window changing is not a change to it.
+    QByteArray other = uni;
+    other[200] = char(0x55);
+    p.writeUniverse(0, 0, other, true);
+    QVERIFY(dev.take(60).isEmpty());
+
+    QTest::qWait(1050);
+    p.writeUniverse(0, 0, uni, false);
+    QCOMPARE(dev.take().size(), 1);         // the keep-alive
+
+    QByteArray changed = uni;
+    changed[5] = char(0x7F);
+    p.writeUniverse(0, 0, changed, true);
+    const QList<QByteArray> got = dev.take();
+    QCOMPARE(got.size(), 1);                // a change goes at once
+    QCOMPARE(got.first().at(10 + 5), char(0x7F));
+}
+
+void Ddp_Test::aLateUniverseDoesNotHoldUpTheFrame()
+{
+    Listener dev;
+    DdpPlugin p;
+    p.init();
+    p.setPort(dev.port());
+    aim(p, 0, "127.0.0.1", 0);
+    aim(p, 1, "127.0.0.1", 512, 88);
+
+    p.writeUniverse(0, 0, universeOf(512, 1), true);
+    QVERIFY(dev.take(60).isEmpty());
+    // Universe 1 never comes: the next frame of universe 0 sends this one.
+    p.writeUniverse(0, 0, universeOf(512, 2), true);
+    const QList<QByteArray> got = dev.take();
+    QCOMPARE(got.size(), 1);
+    QCOMPARE(lengthOf(got.first()), 600);
+    QCOMPARE(got.first().mid(10, 512), universeOf(512, 1));
+    QCOMPARE(got.first().mid(10 + 512), QByteArray(88, char(0)));
+}
+
+void Ddp_Test::twoDevicesAreSentApart()
+{
+    Listener dev;
+    DdpPlugin p;
+    p.init();
+    p.setPort(dev.port());
+    aim(p, 0, "127.0.0.1", 0, 30);
+    aim(p, 1, "127.0.0.2", 0, 30);     // another device: never waited for by the first
+
+    p.writeUniverse(0, 0, universeOf(512, 3), true);
+    const QList<QByteArray> got = dev.take();
+    QCOMPARE(got.size(), 1);
+    QCOMPARE(got.first().mid(10), universeOf(512, 3).left(30));
+    QCOMPARE(p.framesSent("127.0.0.1"), 1);
+    QCOMPARE(p.framesSent("127.0.0.2"), 0);
+}
+
+void Ddp_Test::noIpSendsNothingAndSaysSo()
+{
+    Listener dev;
+    DdpPlugin p;
+    p.init();
+    p.setPort(dev.port());
+    p.openOutput(0, 0);
+    QCOMPARE(p.outputProblems(0, 0).size(), 1);
+    p.writeUniverse(0, 0, universeOf(512, 1), true);
+    QVERIFY(dev.take(60).isEmpty());
+    p.setParameter(0, 0, QLCIOPlugin::Output, DDP_OUTPUTIP, "127.0.0.1");
+    QVERIFY(p.outputProblems(0, 0).isEmpty());
+    QVERIFY(p.outputInfo(0).contains("127.0.0.1"));
+}
+
+QTEST_MAIN(Ddp_Test)

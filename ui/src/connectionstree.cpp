@@ -6979,7 +6979,7 @@ QList<ConnectionsTree::OutputLegCells> ConnectionsTree::outputLegCells(Universe 
     return legs;
 }
 
-/** A protocol as one letter (A Art-Net, S sACN, W WLED, U a USB DMX
+/** A protocol as one letter (A Art-Net, S sACN, W WLED, D DDP, U a USB DMX
     interface -- DMX USB, uDMX, Peperoni, Velleman --, M MIDI, O OSC, L OLA,
     B Loopback; any other its first letter), the full name for the tooltip. The letter
     says how a universe leaves; Target beside it says where. */
@@ -6992,6 +6992,8 @@ static QString protocolLetter(const QString &plugin)
         return QStringLiteral("S");
     if (n.contains(QLatin1String("wled")))
         return QStringLiteral("W");
+    if (n == QLatin1String("ddp"))
+        return QStringLiteral("D");
     if (n.contains(QLatin1String("midi")))
         return QStringLiteral("M");
     if (n.contains(QLatin1String("dmx usb")) || n.contains(QLatin1String("dmxusb"))

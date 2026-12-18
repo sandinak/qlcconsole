@@ -249,6 +249,7 @@ list_tests()
     echo plugins/osc/test
     echo plugins/dmxusb/test
     echo plugins/wled/test
+    echo plugins/ddp/test
     if [ "$TARGET" != "qmlui" ]; then
         echo webaccess/test
         # The web pages' scripts (/run, /focus, the gamepad), in a QJSEngine.
