@@ -737,6 +737,74 @@ void FollowSpotCue_Test::aCueFollowSpotMovesFromEveryRoute()
     doc->resetModified();
 }
 
+/* Which looks are follow spots is told by their script, not by the folder
+   it is in: the demo show built in a folder called reel-followspot had its
+   Stage Shape scene say "no stick" in red. */
+void FollowSpotCue_Test::aFolderCalledFollowspotMakesNoFollowSpot()
+{
+    m_app->doc()->resetModified();
+    m_app->clearDocument();
+    settle(50);
+    Doc *doc = m_app->doc();
+    ProgrammerController *pc = doc->programmer();
+
+    // The show's folder, its effects beside it.
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString folder = tmp.filePath("Followspot tour/EffectScripts");
+    QVERIFY(QDir().mkpath(folder));
+    for (const char *name : { "stage-shape.js", "followspot.js" })
+        QVERIFY(QFile::copy(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/" + name, folder + "/" + name));
+
+    Fixture *fx = new Fixture(doc);
+    fx->setName("Mover");
+    fx->setChannels(4);
+    QVERIFY(doc->addFixture(fx));
+    StageTarget *centre = doc->monitorProperties()->addStageTarget();
+    centre->setName("Centre");
+    QLCPalette *aim = new QLCPalette(QLCPalette::Aim, doc);
+    aim->setStageTargetId(centre->id());
+    QVERIFY(doc->addPalette(aim));
+
+    auto lookOn = [&](const QString &name, const QString &script) {
+        QLCPalette *effect = new QLCPalette(QLCPalette::Effect, doc);
+        effect->setName(name);
+        effect->setScriptPath(script);
+        doc->addPalette(effect);
+        Scene *scene = new Scene(doc);
+        scene->setName(name);
+        scene->addFixture(fx->id());
+        scene->addPalette(aim->id());
+        scene->addPalette(effect->id());
+        doc->addFunction(scene);
+        return scene;
+    };
+    Scene *shape = lookOn("Line", folder + "/stage-shape.js");
+    Scene *spot = lookOn("Spot", folder + "/followspot.js");
+    QLabel *chip = m_app->followChip();
+    QVERIFY(chip != nullptr);
+
+    shape->start(doc->masterTimer(), FunctionParent::master());
+    QTRY_VERIFY(shape->isRunning());
+    settle(600);
+    QVERIFY2(!chip->isVisible(), qPrintable(chipLine(chip)));
+    QCOMPARE(pc->followSpotStatus().state, ProgrammerController::FollowSpotStatus::Off);
+    QVERIFY(!AimSolver::sceneFollowsSubject(doc, shape));
+    QVERIFY(!AimSolver::sceneFramesSubject(doc, shape));
+    shape->stop(FunctionParent::master());
+    QTRY_VERIFY(!shape->isRunning());
+
+    // The follow spot from the same folder is one.
+    QVERIFY(AimSolver::sceneFollowsSubject(doc, spot));
+    spot->start(doc->masterTimer(), FunctionParent::master());
+    QTRY_VERIFY_WITH_TIMEOUT(chip->isVisible(), 3000);
+    QVERIFY2(chipLine(chip).contains("Centre"), qPrintable(chipLine(chip)));
+    spot->stop(FunctionParent::master());
+    QTRY_VERIFY(!spot->isRunning());
+    m_app->clearDocument();
+    doc->resetModified();
+}
+
 /* Whatever pad is patched as an input is the stick, found when it is
    patched -- by a plain patch in Connections too, not only a controller
    slot -- and named on the chip: a DualSense, an Xbox pad, on any universe. */
