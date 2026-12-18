@@ -18,6 +18,8 @@ and forty colour pads. It runs a cue list well too, from its pads.
 
 ## Use it for
 
+- **Busking.** Our pick for it. Eight faders for group levels and a
+  Master, forty lit pads for hits and looks, all under your hands.
 - **Writing looks.** **Pan** puts the knobs on **Move** (pan, tilt, focus,
   zoom, gobo) and **Sends** on **Beam** (zoom, focus, iris, frost, strobe,
   shutter, prism). Faders 1-6 are red, green, blue, white, amber and UV on

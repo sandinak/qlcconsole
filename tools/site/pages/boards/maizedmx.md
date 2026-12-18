@@ -19,8 +19,8 @@ flash keys and its own Grand Master fader. No transport and no knobs.
 
 ## Use it for
 
-- **Calling and busking at once.** GO and BACK under one hand, group
-  levels and flashes under the other.
+- **Running the show.** Our pick for it. GO and BACK under one hand,
+  group levels and flashes under the other.
 - **A stop no one hits by mistake.** **X10** and **X9** pressed together
   stop the show; either alone does its own job, and one press of **GO**
   releases the stop.

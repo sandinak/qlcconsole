@@ -5,9 +5,9 @@ menu_order: 4
 parent: features
 ---
 No board is best at everything, so pick by **who will hold it**. Find the
-role in the top row. A board we have used on a real unit says
-**Benched**; the rest are rated on paper (their controls, played in the
-simulator) until they have been. Every
+role in the top row: **Our pick** is the board we recommend for it,
+from running them ourselves. For programming, the X-Touch; for running
+the show, the MaizeDMX or a game pad; for busking, the APC40. Every
 board sets itself up when you plug it in (the MaizeDMX asks first), and
 none stops the show on one
 brushed key.

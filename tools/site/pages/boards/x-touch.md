@@ -22,6 +22,8 @@ DAW. The display beside the timecode says which: **CU** or **TL**.
 
 ## Use it for
 
+- **Programming looks.** Our pick for it. The V-Pots turn the Build selection, and
+  **RECORD** keeps the turns in the cue open in the Show Tree.
 - **Busking a concert or a dance show.** Faders 1-8 are the group masters
   you give them (hold **SEL** and turn the strip's V-Pot). The scribble
   strips name the groups, **MUTE** flashes one, and the motors follow the
@@ -32,8 +34,6 @@ DAW. The display beside the timecode says which: **CU** or **TL**.
   display counts bars and beats, or timecode.
 - **Calling a cue show.** **PLAY** is GO and **REW** is Back, each lit when
   a press would do something. **Shift + Stop** is the stop.
-- **Touching up looks.** The V-Pots turn the Build selection, and
-  **RECORD** keeps the turns in the cue open in the Show Tree.
 
 ## Good to know
 
