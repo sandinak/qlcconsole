@@ -333,7 +333,13 @@ void BlindEffects_Test::scriptEffectsIdleAwayFromTheRig()
     // Operate: the show comes first, at once (no tick in between).
     m_doc->setMode(Doc::Operate);
     QCOMPARE(runner->tickIntervalMs(), int(EffectScriptRunner::kTickMs));
+    // Back in Design: any mode change centres the follow spot's stick
+    // (ProgrammerController::slotDocModeChanged()), which is input like any
+    // other, so one tick runs at the full rate for it and the next one rests.
     m_doc->setMode(Doc::Design);
+    QCOMPARE(runner->tickIntervalMs(), int(EffectScriptRunner::kTickMs));
+    runner->slotTick();
+    runner->slotTick();
     QCOMPARE(runner->tickIntervalMs(), int(EffectScriptRunner::kIdleTickMs));
 
     // An output that reaches a device: the full rate.
