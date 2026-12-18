@@ -36,7 +36,8 @@ is our own template part (the theme's, with the logo added), rewritten on
 every publish.
 
 Links to other docs go to the file on GitHub; pictures are uploaded to the
-site's media library.
+site's media library. A picture is reused only if the site's copy is the same file;
+a changed one (a redrawn board) goes up beside it as `NAME-<sha1 prefix>`.
 
 ## The user guide
 
