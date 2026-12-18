@@ -334,7 +334,8 @@ QString ContextMenus::recordAsCueText()
 QString ContextMenus::recordAsCueTip()
 {
     return ContextMenu::tr("Makes a new cue in the Show Tree that plays this, after the selected cue (none selected: "
-                           "at the end of the main cue list). Change it here later and the cue follows; "
+                           "at the end of the main cue list). Change it here later and the cue follows. "
+                           "In a tracking list it carries on into the cues after, until a Block cue. "
                            "Undo takes the cue out");
 }
 

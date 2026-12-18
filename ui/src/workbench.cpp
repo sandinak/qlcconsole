@@ -36,6 +36,7 @@
 #include <QDebug>
 
 #include "functioneditorguard.h"
+#include "app.h"
 #include "workbench.h"
 #include "previewkeep.h"
 #include "whyonpanel.h"
@@ -547,7 +548,11 @@ void Workbench::buildHeader(QWidget *column)
     m_recordPointer->setText(ContextMenus::recordAsCueText());
     m_recordPointer->setToolButtonStyle(Qt::ToolButtonTextOnly);
     m_recordPointer->hide();
-    connect(m_recordPointer, &QToolButton::clicked, this, [this]() { emit recordPointerClicked(); });
+    connect(m_recordPointer, &QToolButton::clicked, this, [this]() {
+        updateRecordPointer();      // the view may have lost its Show Tree since
+        if (m_recordPointer->isEnabled())
+            emit recordPointerClicked();
+    });
     m_headerLayout->addWidget(m_recordPointer, 0, Qt::AlignLeft);
 
     col->addWidget(head);
@@ -1181,6 +1186,12 @@ QString Workbench::whyNoCue(const Doc *doc, const Function *f)
         return tr("It is empty: there is nothing for a cue to play");
     if (doc->showTree() != nullptr && doc->showTree()->isGenerated(f->id()))
         return tr("The Show Tree made this for a cue: it is in one already");
+    // A cue made where nobody can see it, nor undo it, is worse than none.
+    foreach (QWidget *w, QApplication::topLevelWidgets())
+        if (const App *app = qobject_cast<const App *>(w))
+            if (!app->showTreeInView())
+                return tr("The cue would go in the Show Tree, which this view doesn't have: "
+                          "pick one that does in View ▸ Workspace");
     return QString();
 }
 

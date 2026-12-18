@@ -131,6 +131,12 @@ private slots:
     void recordAsACueLeavesTheStage();
     void recordAsACueInARunningShow_data();
     void recordAsACueInARunningShow();
+    void recordAsACueWhileDockedLive_data();
+    void recordAsACueWhileDockedLive();
+    void recordAsACueAfterADockedCue_data();
+    void recordAsACueAfterADockedCue();
+    void recordAsACueOpensInTheDockedWorkbench();
+    void recordAsACueGoesInTheSelectedList();
 
 private:
     quint32 dimmer(int level, const QString &name);

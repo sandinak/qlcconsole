@@ -1743,8 +1743,14 @@ struct RecordRig
         view = new ShowTreeView(&tabs, doc);
         tabs.addTab(pm, "Build");
         tabs.addTab(view, "Show Tree");
+        // As the app: Build's Workbench is lent to the Show Tree.
+        QPointer<ProgrammingManager> buildTab(pm);
+        view->setWorkbenchLender(
+            [buildTab]() -> Workbench * { return buildTab.isNull() ? nullptr : buildTab->lendWorkbench(); },
+            [buildTab](Workbench *wb) { if (!buildTab.isNull()) buildTab->returnWorkbench(wb); });
         tabs.show();
     }
+    ~RecordRig() { delete view; }       // first: it gives the Workbench back
 
     /** The scene's right-click item, chosen, with what is loaded left so. */
     QString fromMenu(quint32 sceneId)
@@ -1760,13 +1766,37 @@ struct RecordRig
         }
         QMenu menu;
         nav->fillContextMenu(&menu, item);
+        return choose(&menu, nav);
+    }
+
+    /** The same on the scene's row in the Show Tree's Library. */
+    QString fromLibrary(quint32 sceneId)
+    {
+        QMetaObject::invokeMethod(view, "reloadLibrary");
+        QTreeWidget *lib = view->library();
+        QTreeWidgetItem *item = nullptr;
+        for (QTreeWidgetItemIterator it(lib); *it && item == nullptr; ++it)
+            if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::LibFunction
+                && (*it)->data(0, ShowTreeView::IdRole).toUInt() == sceneId)
+                item = *it;
+        if (item == nullptr)
+            return "no row in the Library";
+        lib->setCurrentItem(item);
+        QMenu menu;
+        view->fillLibraryMenu(&menu, item);
+        return choose(&menu, lib);
+    }
+
+    static QString choose(QMenu *m, QWidget *over)
+    {
+        QMenu &menu = *m;
         QAction *a = menu.findChild<QAction *>("ctxRecordAsCue");
         if (a == nullptr)
             return "no Record as a Cue on the scene's menu";
         if (!a->isEnabled())
             return "greyed: " + a->toolTip();
         // Open on the screen, and clicked with the mouse.
-        menu.popup(nav->mapToGlobal(QPoint(5, 5)));
+        menu.popup(over->mapToGlobal(QPoint(5, 5)));
         bool done = false;
         QObject::connect(a, &QAction::triggered, &menu, [&done]() { done = true; });
         QTest::mouseClick(&menu, Qt::LeftButton, Qt::NoModifier, menu.actionGeometry(a).center());
@@ -1775,7 +1805,8 @@ struct RecordRig
 
     QString fromButton(quint32 sceneId)
     {
-        pm->showFunction(sceneId);
+        if (pm->workbench()->loadedFunction() != sceneId)
+            pm->showFunction(sceneId);
         QToolButton *b = pm->workbench()->findChild<QToolButton *>("workbenchRecordPointer");
         if (b == nullptr || !b->isVisible() || !b->isEnabled())
             return "no Record as a Cue button";
@@ -1783,6 +1814,67 @@ struct RecordRig
         return QString();
     }
 };
+
+/* The stage and the running cue, held against what they were when it was
+   made, at every tick: wherever the tree, the tabs, the selection or Play
+   Live say they changed (inside the click: the real timer runs in its own
+   thread, so it can tick there), and after(). */
+struct StageWatch
+{
+    Doc *doc;
+    quint32 list, running;
+    QList<int> stage;
+    QStringList moved;
+    int ticks = 0;
+    bool ticking = false;
+    QObject guard;
+
+    StageWatch(Doc *d, RecordRig &rig, quint32 listId)
+        : doc(d), list(listId), running(d->showTree()->runningCue(listId)), stage(settle(d))
+    {
+        QObject::connect(d->showTree(), &ShowTreeController::changed, &guard, [this]() { tick("tree changed"); });
+        QObject::connect(rig.view->tree(), &QTreeWidget::currentItemChanged, &guard, [this]() { tick("selected"); });
+        QObject::connect(&rig.tabs, &QTabWidget::currentChanged, &guard, [this]() { tick("tab changed"); });
+        QObject::connect(rig.pm->workbench(), &Workbench::playLiveChanged, &guard, [this]() { tick("Play Live changed"); });
+        QObject::connect(rig.pm->workbench(), &Workbench::loaded, &guard, [this]() { tick("Workbench loaded"); });
+    }
+    void tick(const char *when)
+    {
+        if (ticking)
+            return;
+        ticking = true;
+        const QList<int> now = settle(doc, 1);
+        ++ticks;
+        const quint32 cue = doc->showTree()->runningCue(list);
+        if (now != stage || cue != running)
+        {
+            QStringList v;
+            for (int c : now)
+                v << QString::number(c);
+            moved << QString("%1: %2, cue %3").arg(when, v.join(',')).arg(cue);
+        }
+        ticking = false;
+    }
+    /** Well after: what was queued by the click has run. */
+    QString after()
+    {
+        for (int i = 0; i < 50; ++i)
+        {
+            QCoreApplication::processEvents();
+            tick("after");
+        }
+        return moved.mid(0, 6).join(" | ");
+    }
+};
+
+Scene *liveScene(Doc *doc, quint32 fixture, const QString &name, uchar level)
+{
+    Scene *sc = new Scene(doc);
+    sc->setName(name);
+    sc->setValue(fixture, 0, level);
+    doc->addFunction(sc);
+    return sc;
+}
 
 Scene *towersScene(Doc *doc, const Show &s, const QString &name, quint32 palette)
 {
@@ -1959,6 +2051,25 @@ void ShowTreeWorkbench_Test::recordAsACueLeavesTheStage()
     QCOMPARE(settle(m_doc, 4).mid(0, 4), running);
     QVERIFY(chaser->isRunning());
     QVERIFY(!mine->isRunning());
+
+    /* A cue picked over the run lets its hold go: the next cue shown would
+       play. One just made does not, the run has the stage. */
+    rig.pm->workbench()->clear();
+    rig.view->selectNode(s.c2);
+    QCOMPARE(settle(m_doc).mid(0, 2), QList<int>({ 51, 51 }));
+    QCOMPARE(st->previewState(), ShowTreeController::PreviewState::Playing);
+    rig.tabs.setCurrentWidget(rig.pm);
+    QCoreApplication::processEvents();
+    {
+        StageWatch watch(m_doc, rig, s.list);
+        QCOMPARE(watch.stage.mid(0, 4), running);
+        why = rig.fromMenu(mine->id());
+        QVERIFY2(why.isEmpty(), qPrintable(why));
+        const QString moved = watch.after();
+        QVERIFY2(moved.isEmpty(), qPrintable(moved));
+        QCOMPARE(st->cue(rig.view->currentCueId())->name, QString("Mine"));
+        QVERIFY(!mine->isRunning());
+    }
     chaser->stop(FunctionParent::master());
     settle(m_doc, 4);
 
@@ -2033,38 +2144,13 @@ void ShowTreeWorkbench_Test::recordAsACueInARunningShow()
     QCOMPARE(stage, onStage == 0 ? QList<int>({ 255, 255, 128, 128, 77, 0 })
                                  : QList<int>({ 51, 51, 128, 128, 77, 0 }));
 
-    QStringList moved;
-    int ticks = 0;
-    bool ticking = false;
-    auto tick = [&](const char *when) {
-        if (ticking)
-            return;
-        ticking = true;
-        const QList<int> now = settle(m_doc, 1);
-        ++ticks;
-        if (now != stage || st->runningCue(s.list) != running)
-        {
-            QStringList v;
-            for (int c : now)
-                v << QString::number(c);
-            moved << QString("%1: %2, cue %3").arg(when, v.join(',')).arg(st->runningCue(s.list));
-        }
-        ticking = false;
-    };
-    QObject guard;
-    connect(st, &ShowTreeController::changed, &guard, [&]() { tick("tree changed"); });
-    connect(rig.view->tree(), &QTreeWidget::currentItemChanged, &guard, [&]() { tick("cue selected"); });
-    connect(&rig.tabs, &QTabWidget::currentChanged, &guard, [&]() { tick("tab changed"); });
-
+    StageWatch watch(m_doc, rig, s.list);
+    QCOMPARE(watch.stage, stage);
     const QString why = menu ? rig.fromMenu(live->id()) : rig.fromButton(live->id());
     QVERIFY2(why.isEmpty(), qPrintable(why));
-    QVERIFY2(ticks >= 3, qPrintable(QString::number(ticks)));
-    for (int i = 0; i < 50; ++i)
-    {
-        QCoreApplication::processEvents();
-        tick("after");
-    }
-    QVERIFY2(moved.isEmpty(), qPrintable(moved.join(" | ")));
+    QVERIFY2(watch.ticks >= 3, qPrintable(QString::number(watch.ticks)));
+    const QString moved = watch.after();
+    QVERIFY2(moved.isEmpty(), qPrintable(moved));
 
     const CueList *list = st->cueList(s.list);
     QCOMPARE(list->cues.size(), 4);
@@ -2082,6 +2168,250 @@ void ShowTreeWorkbench_Test::recordAsACueInARunningShow()
     chaser->stop(FunctionParent::master());
     settle(m_doc);
     m_doc->setMode(Doc::Design);
+}
+
+void ShowTreeWorkbench_Test::recordAsACueWhileDockedLive_data()
+{
+    QTest::addColumn<bool>("button");
+    QTest::addColumn<int>("onStage");        // the cue running, 0-based
+    QTest::addColumn<int>("selected");       // the new cue goes after it
+    QTest::addColumn<QString>("goTakes");    // what the next GO plays
+    for (bool button : { true, false })
+    {
+        const char *way = button ? "button" : "Library menu";
+        QTest::addRow("%s, right after the running cue", way) << button << 0 << 0 << QString("Take");
+        QTest::addRow("%s, before the running cue", way) << button << 1 << 0 << QString("Three");
+        QTest::addRow("%s, at the end", way) << button << 1 << 2 << QString("Three");
+    }
+}
+
+/* Operate, a scene open in the Workbench docked in the Show Tree (the
+   qlcconsole view's way, Build is no tab there) and playing live: making a
+   cue leaves it live, every tick. Then GO, and an undo with the new cue on
+   stage. */
+void ShowTreeWorkbench_Test::recordAsACueWhileDockedLive()
+{
+    QFETCH(bool, button);
+    QFETCH(int, onStage);
+    QFETCH(int, selected);
+    QFETCH(QString, goTakes);
+    const Show s = SHOW();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 c3 = st->addCue(s.list, 1, "Three");
+    Scene *live = liveScene(m_doc, m_fixtures[4], button ? "Take" : "Live", 77);
+    Scene *take = button ? live : liveScene(m_doc, m_fixtures[5], "Take", 33);
+    RecordRig rig(m_doc);
+    QVERIFY(QTest::qWaitForWindowExposed(&rig.tabs));
+    Workbench *bench = rig.pm->workbench();
+    rig.tabs.setCurrentWidget(rig.view);
+    QVERIFY(rig.view->selectNode(QList<quint32>({ s.c1, s.c2, c3 }).at(selected)));
+
+    m_doc->setMode(Doc::Operate);
+    ShowControl *sc = m_doc->showControl();
+    sc->setGoGuardMs(0);
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(s.list)->chaser));
+    QVERIFY(chaser != nullptr);
+    sc->setMainCueList(chaser->id());
+    sc->go(chaser, onStage);
+    QVERIFY(rig.view->openFunctionInWorkbench(live->id()));
+    QCOMPARE(rig.view->dockedWorkbench(), bench);
+    bench->setPlayLive(true);
+    QCoreApplication::processEvents();
+    settle(m_doc);
+    StageWatch watch(m_doc, rig, s.list);
+    QCOMPARE(watch.running, onStage == 0 ? s.c1 : s.c2);
+    QCOMPARE(watch.stage, onStage == 0 ? QList<int>({ 255, 255, 128, 128, 77, 0 })
+                                       : QList<int>({ 51, 51, 128, 128, 77, 0 }));
+
+    const QString why = button ? rig.fromButton(live->id()) : rig.fromLibrary(take->id());
+    QVERIFY2(why.isEmpty(), qPrintable(why));
+    QString moved = watch.after();
+    QVERIFY2(moved.isEmpty(), qPrintable(moved));
+    QVERIFY(bench->playsLive());
+    QCOMPARE(bench->loadedFunction(), live->id());
+    const CueList *list = st->cueList(s.list);
+    QCOMPARE(list->cues.size(), 4);
+    const quint32 made = list->cues.at(selected + 1).id;
+    QCOMPARE(st->cue(made)->name, QString("Take"));
+    QCOMPARE(rig.view->currentCueId(), made);
+    QVERIFY2(rig.view->m_hint->text().contains("still on"), qPrintable(rig.view->m_hint->text()));
+
+    // Blind again; what GO plays, up to the new cue.
+    bench->setPlayLive(false);
+    settle(m_doc);
+    QCOMPARE(list->cues.at(sc->standbyStep(chaser)).name, goTakes);
+    const ShowControl::Request go = { ShowControl::Go, QString(), QString() };
+    QVERIFY(sc->run(go, ShowControl::RouteKey));
+    settle(m_doc);
+    QCOMPARE(st->cue(st->runningCue(s.list))->name, goTakes);
+    if (selected < onStage)
+        return;
+    if (goTakes != "Take")
+    {
+        QVERIFY(sc->run(go, ShowControl::RouteKey));
+        settle(m_doc);
+    }
+    QCOMPARE(st->runningCue(s.list), made);
+
+    // Undone with the new cue on stage: it is held until the next GO, as any
+    // cue deleted there.
+    const QList<int> was = settle(m_doc);
+    QCOMPARE(was.at(button ? 4 : 5), button ? 77 : 33);
+    QVERIFY(st->undo());
+    QVERIFY(st->cue(made) == nullptr);
+    for (int i = 0; i < 30; ++i)
+    {
+        QCoreApplication::processEvents();
+        QCOMPARE(settle(m_doc, 1), was);
+    }
+    QVERIFY(chaser->isRunning());
+    if (selected == 0)
+    {
+        QVERIFY(sc->run(go, ShowControl::RouteKey));
+        settle(m_doc);
+        QCOMPARE(st->runningCue(s.list), s.c2);
+    }
+    chaser->stop(FunctionParent::master());
+    settle(m_doc);
+    m_doc->setMode(Doc::Design);
+}
+
+void ShowTreeWorkbench_Test::recordAsACueAfterADockedCue_data()
+{
+    QTest::addColumn<bool>("operate");
+    QTest::addColumn<bool>("button");
+    QTest::newRow("Operate, Play Live, button") << true << true;
+    QTest::newRow("Operate, Play Live, menu") << true << false;
+    QTest::newRow("Design, a list running, button") << false << true;
+    QTest::newRow("Design, a list running, menu") << false << false;
+}
+
+/* A cue was open in the docked Workbench when the Show Tree was left, so it
+   would be docked again on the way back, a moment after: it must not take
+   the live scene off, nor play that cue over the run, nor select it. */
+void ShowTreeWorkbench_Test::recordAsACueAfterADockedCue()
+{
+    QFETCH(bool, operate);
+    QFETCH(bool, button);
+    const Show s = SHOW();
+    ShowTreeController *st = m_doc->showTree();
+    Scene *take = liveScene(m_doc, m_fixtures[4], "Take", 77);
+    RecordRig rig(m_doc);
+    QVERIFY(QTest::qWaitForWindowExposed(&rig.tabs));
+    Workbench *bench = rig.pm->workbench();
+    rig.tabs.setCurrentWidget(rig.view);
+    QVERIFY(rig.view->openInWorkbench(s.c2));
+    settle(m_doc);
+
+    if (operate)
+        m_doc->setMode(Doc::Operate);
+    ShowControl *sc = m_doc->showControl();
+    sc->setGoGuardMs(0);
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(s.list)->chaser));
+    QVERIFY(chaser != nullptr);
+    sc->setMainCueList(chaser->id());
+    QVERIFY(sc->run({ ShowControl::Go, QString(), QString() }, ShowControl::RouteKey));
+    settle(m_doc);
+    QCoreApplication::processEvents();
+    rig.tabs.setCurrentWidget(rig.pm);
+    QTRY_VERIFY(!rig.pm->isWorkbenchLent());
+    rig.pm->showFunction(take->id());
+    if (operate)
+        bench->setPlayLive(true);
+    QCoreApplication::processEvents();
+    settle(m_doc);
+    StageWatch watch(m_doc, rig, s.list);
+    QCOMPARE(watch.running, s.c1);
+    QCOMPARE(watch.stage, QList<int>({ 255, 255, 128, 128, operate ? 77 : 0, 0 }));
+
+    const QString why = button ? rig.fromButton(take->id()) : rig.fromMenu(take->id());
+    QVERIFY2(why.isEmpty(), qPrintable(why));
+    const QString moved = watch.after();
+    QVERIFY2(moved.isEmpty(), qPrintable(moved));
+    QCOMPARE(rig.tabs.currentWidget(), static_cast<QWidget *>(rig.view));
+    QCOMPARE(st->cue(rig.view->currentCueId())->name, QString("Take"));
+    QCOMPARE(bench->playsLive(), operate);
+    if (operate)
+    {
+        // Build has it still, with its way off.
+        rig.tabs.setCurrentWidget(rig.pm);
+        bench->setPlayLive(false);
+        QCOMPARE(settle(m_doc).at(4), 0);
+    }
+    chaser->stop(FunctionParent::master());
+    settle(m_doc);
+    m_doc->setMode(Doc::Design);
+}
+
+/* Docked on a scene in Design with nothing running, the Workbench opens the
+   new cue, as any cue selected. */
+void ShowTreeWorkbench_Test::recordAsACueOpensInTheDockedWorkbench()
+{
+    const Show s = SHOW();
+    Scene *take = liveScene(m_doc, m_fixtures[4], "Take", 77);
+    RecordRig rig(m_doc);
+    QVERIFY(QTest::qWaitForWindowExposed(&rig.tabs));
+    rig.tabs.setCurrentWidget(rig.view);
+    QVERIFY(rig.view->openFunctionInWorkbench(take->id()));
+    const QString why = rig.fromButton(take->id());
+    QVERIFY2(why.isEmpty(), qPrintable(why));
+    QCoreApplication::processEvents();
+    const quint32 made = m_doc->showTree()->cueList(s.list)->cues.last().id;
+    QCOMPARE(rig.view->currentCueId(), made);
+    TreeCueStack *cs = qobject_cast<TreeCueStack *>(rig.pm->workbench()->stack());
+    QVERIFY(cs != nullptr);
+    QCOMPARE(cs->cueId(), made);
+    QCOMPARE(settle(m_doc).at(4), 77);
+    QVERIFY(!rig.view->m_hint->text().contains("still on"));
+}
+
+/* A cue list or a song section selected: the new cue goes at its end, as New
+   (here) makes one; not in the main list. */
+void ShowTreeWorkbench_Test::recordAsACueGoesInTheSelectedList()
+{
+    const Show s = SHOW();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->productions().first().id;
+    const quint32 other = st->addCueList(prod, "Second", ListMode::Tracking);
+    st->addCue(other, -1, "Alone");
+    const quint32 songs = st->addProduction("Dance");
+    const quint32 set = st->addCueList(songs, "Set", ListMode::Tracking);
+    QVERIFY(st->setNumbering(songs, ShowTree::Numbering::ShowPartIteration));
+    st->addSection(set, "Entrance");
+    st->addCue(set, 1, "A");
+    st->addSection(set, "Finale");
+    st->addCue(set, 3, "B");
+    Scene *take = liveScene(m_doc, m_fixtures[4], "Take", 77);
+    RecordRig rig(m_doc);
+    QVERIFY(QTest::qWaitForWindowExposed(&rig.tabs));
+
+    QVERIFY(rig.view->selectNode(other));
+    QString why = rig.fromMenu(take->id());
+    QVERIFY2(why.isEmpty(), qPrintable(why));
+    QCOMPARE(st->cueList(s.list)->cues.size(), 2);
+    QCOMPARE(st->cueList(other)->cues.size(), 2);
+    QCOMPARE(st->cueList(other)->cues.last().name, QString("Take"));
+
+    QTreeWidgetItem *song = nullptr;
+    for (QTreeWidgetItemIterator it(rig.view->tree()); *it && song == nullptr; ++it)
+        if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::SectionNode
+            && (*it)->text(0).contains("Entrance"))
+            song = *it;
+    QVERIFY(song != nullptr);
+    rig.view->tree()->setCurrentItem(song);
+    QStringList names;
+    for (const Cue &c : st->cueList(set)->cues)
+        names << c.name;
+    const int a = names.indexOf("A");
+    QVERIFY(a >= 0);
+    rig.tabs.setCurrentWidget(rig.pm);
+    why = rig.fromMenu(take->id());
+    QVERIFY2(why.isEmpty(), qPrintable(why));
+    names.insert(a + 1, "Take");
+    QStringList now;
+    for (const Cue &c : st->cueList(set)->cues)
+        now << c.name;
+    QCOMPARE(now, names);
 }
 
 void ShowTreeWorkbench_Test::shots()

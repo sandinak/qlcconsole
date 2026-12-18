@@ -242,19 +242,23 @@ with **Show in Show Tree**; it is changed there, not here.
 ▸ Scenes**, the **Functions** tab or the Library) makes a new cue in the Show
 Tree that plays the scene. The Show Tree opens with the new cue selected.
 
-- It goes after the cue selected in the Show Tree. With none selected, it goes
-  at the end of the current production's main cue list. A show with no cue list
-  gets its first one.
+- It goes after the cue selected in the Show Tree, or at the end of the cue list
+  or song section selected there. With none of these selected, it goes at the end
+  of the current production's main cue list. A show with no cue list gets its
+  first one.
 - The cue plays the scene itself, not a copy: change the scene later and the cue
   follows. It is named after the scene and numbered as **+ Cue** would, and one
   ⌘Z takes it out.
 - In a tracking list it behaves as any new cue: what tracks in from earlier cues
-  plays with the scene (on the same lights, the two mix), and the scene tracks on
-  into the cues after it.
+  plays with the scene (on the same lights, the two mix), and the scene carries on
+  into the cues after it until a Block cue.
 - Making it doesn't change a running show. In Design the Workbench's preview
   stops and the Show Tree previews the new cue, unless a cue list is running:
   that keeps the stage, and **Play** previews the cue. In Operate, what you are
   playing live goes on.
+- With the Workbench open in the Show Tree, it stays on what it has while you play
+  live or a cue list runs. Select the new cue to open it.
+- In a view with no Show Tree (Classic QLC+) it is greyed.
 
 The button also takes a loaded collection, chaser or effect. It is not shown for
 an empty scene (the menu item is greyed) or for a cue. To freeze what is on
