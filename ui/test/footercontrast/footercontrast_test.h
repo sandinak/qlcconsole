@@ -58,6 +58,8 @@ private slots:
     /** Switch Venue ▸ A, B, None from the chip's own menu: its words say
      *  which at once, on screen */
     void theVenueChipFollowsSwitchVenue();
+    /** The bench's own case: macOS Dark, Default, another window in front */
+    void theBenchVenueAndCueReadBehindAnotherWindow();
 
 private:
     void useTheme(int theme, bool macDark);

@@ -38,6 +38,7 @@
 #include <QHash>
 #include <QMenu>
 #include <QDir>
+#include <QFile>
 #include <QtMath>
 #include <QtTest>
 
@@ -129,6 +130,11 @@ QPalette macPalette(const QPalette &base, bool dark)
         p.setColor(r, page);
     for (QPalette::ColorRole r : { QPalette::WindowText, QPalette::Text, QPalette::ButtonText })
         p.setColor(r, ink);
+    // Disabled: the same ink, a quarter as strong.
+    QColor faint = ink;
+    faint.setAlpha(63);
+    for (QPalette::ColorRole r : { QPalette::WindowText, QPalette::Text, QPalette::ButtonText })
+        p.setColor(QPalette::Disabled, r, faint);
     // Qt's own, in Light and in Dark: a window in the background gets black.
     p.setColor(QPalette::Inactive, QPalette::ButtonText, Qt::black);
     p.setColor(QPalette::AlternateBase, QColor(dark ? "#262626" : "#f4f5f5"));
@@ -389,6 +395,13 @@ QString FooterContrast_Test::judge(const QString &where, const QMap<QString, QPa
             bad << QStringLiteral("%1: %2 %3:1, %4").arg(where, it.key()).arg(it.value().first, 0, 'f', 2)
                        .arg(it.value().second);
     }
+    // The whole table, beside the shots: a gate's log keeps only a failing test's end.
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    QFile table(QDir(shots).filePath(QStringLiteral("contrast.txt")));
+    if (!shots.isEmpty() && QDir().mkpath(shots) && table.open(QIODevice::Append | QIODevice::Text))
+        for (auto it = worst.cbegin(); it != worst.cend(); ++it)
+            table.write(QStringLiteral("%1 | %2 | %3 | %4\n").arg(where, it.key()).arg(it.value().first, 0, 'f', 2)
+                            .arg(it.value().second).toUtf8());
     qInfo().noquote() << "CONTRAST" << where + QLatin1Char(':') << all.join(QStringLiteral(", "));
     // The chips this is about were really on show, and measured.
     for (const char *name : { "footerVenue", "footerStage", "footerStandby", "footerTeaching", "footerLevel",
@@ -640,6 +653,32 @@ void FooterContrast_Test::theVenueChipFollowsSwitchVenue()
     QCOMPARE(chip->text(), QStringLiteral("Set Venue…"));
     settle();
     QCOMPARE(pixels().size(), none.size());
+}
+
+/* The bench, build 6667: macOS in Dark, the Default theme, another window in
+   front -- the venue chip and the next cue black on dark grey. Last, so that a
+   gate's log always has it. */
+void FooterContrast_Test::theBenchVenueAndCueReadBehindAnotherWindow()
+{
+    useTheme(App::ThemeDefault, true);
+    m_app->m_statusStandby->setText(QStringLiteral("Next: 5 Chorus"));
+    QStringList said;
+    bool reads = true;
+    for (bool front : { true, false })
+    {
+        setInFront(front);
+        m_app->m_statusStandby->show();
+        m_app->m_venueChip->show();
+        QMap<QString, QPair<double, QString>> worst;
+        measure(front ? QStringLiteral("in front") : QStringLiteral("behind another window"), worst);
+        for (const char *name : { "footerVenue", "footerStandby" })
+        {
+            const QPair<double, QString> at = worst.value(QLatin1String(name));
+            reads = reads && at.first >= 4.5;
+            said << QStringLiteral("%1 %2:1, %3").arg(QLatin1String(name)).arg(at.first, 0, 'f', 2).arg(at.second);
+        }
+    }
+    QVERIFY2(reads, qPrintable(said.join(QStringLiteral("; "))));
 }
 
 int main(int argc, char **argv)

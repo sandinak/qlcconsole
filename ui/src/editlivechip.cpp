@@ -66,7 +66,7 @@ EditLiveChip::EditLiveChip(Doc *doc, QWidget *parent)
     m_storeLeft = new QToolButton(this);
     m_storeLeft->setObjectName(QStringLiteral("editLiveStoreLeft"));
     m_storeLeft->setAutoRaise(true);
-    FooterChips::setStyle(m_storeLeft, QLatin1String(kLeftStyle));
+    m_storeLeft->setStyleSheet(QLatin1String(kLeftStyle));
     m_storeLeft->hide();
     connect(m_storeLeft, &QToolButton::clicked, this, [this]() {
         EditLive *el = live();

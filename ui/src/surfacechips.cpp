@@ -615,7 +615,7 @@ void SurfaceChips::rebuild()
     m->setToolTip(tr("Every control surface set up on this show: its map, send to the board again, profile, "
                      "feedback, lamp test, board log and stop guard; Control Surfaces."));
     m->setAccessibleName(tr("Menu of the control surfaces"));
-    FooterChips::setStyle(m, QStringLiteral("QToolButton { padding: 0 4px 0 0; border: none; }"));
+    m->setStyleSheet(QStringLiteral("QToolButton { padding: 0 4px 0 0; border: none; }"));
     if (m_height > 0)
         m->setFixedHeight(m_height);
     connect(m, &QToolButton::clicked, this, [this]() { popupMenu(); });
