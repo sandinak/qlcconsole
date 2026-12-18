@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
 # load.py finds an uploaded file by its name, so a new cut needs a new
 # name: bump CUT and change home.html to match.
-CUT = 6
+CUT = 7
 OUT = os.path.join(HERE, "assets", f"hero-montage-{CUT}")
 W, H, FPS = 1280, 800, 30
 HOLD, FADE = 3.4, 0.6          # seconds a scene is alone, seconds of crossfade
@@ -31,13 +31,16 @@ REEL = os.environ.get("QC_REEL", os.path.join(HERE, "reel"))
 # Clips:  ("clip:NAME", caption, seconds to skip at its start); NAME-1280.mp4 in REEL.
 SCENES = [
     # One story on one stage: laid out, looks and cues built on it, lit, GO.
-    ("clip:studio", "Design the stage in the Lighting Studio", 0.0),
+    ("clip:inventory", "Add your fixtures to the Inventory", 0.0),
+    ("clip:studio", "Place them on the stage in the Lighting Studio", 0.0),
     ("clip:look", "Build a look on that rig", 0.0),
     ("clip:tree", "Write the show cue by cue", 0.0),
     ("clip:rig", "See that stage lit in 3D in the Rig Overview", 0.1),
     ("clip:go", "Run it: press GO", 0.0),
     ("clip:focus", "Focus from the stage with a game controller", 0.0),
+    ("clip:followspot", "Follow a performer with a follow spot", 0.0),
 ]
+POSTER = "clip:rig"     # the scene the poster is taken from
 
 FONT = next((f for f in ("/usr/share/fonts/opentype/inter/Inter-Bold.otf",
                          "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
@@ -137,7 +140,10 @@ def main():
             f = Image.blend(fr(life - FADE + j / FPS, False), nfr(j / FPS, False), a)
             caption(f, SCENES[i if a < 0.5 else (i + 1) % len(scenes)][1])   # one caption at a time
             put(f)
-    scenes[0][1](scenes[0][0]).save(OUT + "-poster.jpg", quality=85)   # the whole first picture
+    # The poster (what shows before it plays, and all a reduced-motion
+    # visitor sees): the lit stage, POSTER's scene at its middle.
+    pi = next(i for i, s in enumerate(SCENES) if s[0] == POSTER)
+    scenes[pi][1](scenes[pi][0] / 2).save(OUT + "-poster.jpg", quality=85)
     src = ["-framerate", str(FPS), "-i", os.path.join(frames_dir, "%05d.jpg")]
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *src, "-c:v", "libx264", "-pix_fmt", "yuv420p",
                     "-crf", "28", "-preset", "slow", "-movflags", "+faststart", "-an", OUT + ".mp4"], check=True)
