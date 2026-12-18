@@ -143,6 +143,9 @@
 #include "simpledeskengine.h"
 #include "vcslider.h"
 #include "showmanager.h"
+#include "multitrackview.h"
+#include "showitem.h"
+#include "showfunction.h"
 #include "showconverter.h"
 #include <QToolButton>
 #include "inputoutputmap.h"
@@ -8625,6 +8628,64 @@ void AppViews_Test::theShowsPagesAddKeysActThereOnly()
     typeKey(tree, Qt::Key_D, Qt::ControlModifier);
     QTRY_COMPARE(st->cueList(list)->cues.count(), 2);
     QCOMPARE(videoSpy.count(), 0);
+}
+
+void AppViews_Test::cmdASelectsEveryClipOnTheTimeline()
+{
+    m_app->clearDocument();
+    Doc *doc = m_app->doc();
+    doc->setMode(Doc::Design);
+    auto restore = qScopeGuard([this]() { m_app->clearDocument(); });
+    Scene *scene = new Scene(doc);
+    scene->setName(QStringLiteral("Look"));
+    QVERIFY(doc->addFunction(scene));
+    Show *show = new Show(doc);
+    show->setName(QStringLiteral("Timeline"));
+    QVERIFY(doc->addFunction(show));
+    for (const QString &name : { QStringLiteral("Lights"), QStringLiteral("More") })
+    {
+        Track *track = new Track();
+        track->setName(name);
+        show->addTrack(track);
+        track->createShowFunction(scene->id())->setDuration(1000);
+        ShowFunction *later = track->createShowFunction(scene->id());
+        later->setStartTime(4000);
+        later->setDuration(1000);
+    }
+
+    // From another tab, so the page's show event lists the new show.
+    QVERIFY(showFront(m_app, QStringLiteral("Show Tree")) != nullptr);
+    QVERIFY(showFront(m_app, QStringLiteral("Shows")) != nullptr);
+    ShowManager *sm = ShowManager::instance();
+    QVERIFY(sm != nullptr);
+    QCOMPARE(m_app->m_tab->currentWidget(), static_cast<QWidget *>(sm));
+    QCoreApplication::processEvents();
+    MultiTrackView *lanes = sm->findChild<MultiTrackView *>();
+    QWidget *functions = sm->findChild<FunctionsTreeWidget *>();
+    QVERIFY(lanes != nullptr && functions != nullptr);
+    QTRY_COMPARE(lanes->getItems().count(), 4);
+    DumpWatch dump(m_app);      // closes any window a key opens
+    auto selectOne = [lanes]() {
+        lanes->scene()->clearSelection();
+        lanes->getItems().first()->setSelected(true);
+        return lanes->selectedItems().count() == 1;
+    };
+    auto press = [this](QWidget *w) {
+        m_app->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(m_app));
+        typeKey(w, Qt::Key_A, Qt::ControlModifier);
+    };
+
+    // The timeline focused (a clip just clicked): every clip.
+    QVERIFY(selectOne());
+    press(lanes);
+    QCOMPARE(lanes->selectedItems().count(), 4);
+    // The Functions list focused (a function just dragged from it): the same.
+    QVERIFY(selectOne());
+    press(functions);
+    QCOMPARE(lanes->selectedItems().count(), 4);
+    QCOMPARE(dump.dumped.count(), 0);
+    QCOMPARE(show->tracks().count(), 2);
 }
 
 void AppViews_Test::ctrlDInBuildListsDuplicates()
