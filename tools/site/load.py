@@ -22,6 +22,7 @@ NAV = [
                                  ("Running the show", "/features/running-the-show/"),
                                  ("Patch and connect", "/features/patching/"),
                                  ("Everything QLC+ 4 does", "/features/qlc-plus/"),
+                                 ("Performance", "/features/performance/"),
                                  ("Gallery", "/features/gallery/"),
                                  ("Example shows", "/features/examples/")]),
     ("Hardware", "/hardware/", [("All hardware", "/hardware/"),
