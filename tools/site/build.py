@@ -170,6 +170,13 @@ table:not(.qc-roles) thead th{background:#f4f4f2}
 .qc-goodfor li.qc-gb{background:#ff9f2e;border-color:#1b1206;color:#1b1206}
 .qc-goodfor li.qc-gb span{color:#1b1206;font-weight:800}
 .qc-goodfor li.qc-g5,.qc-goodfor li.qc-g4{background:#ffe2bd}
+.qc-goodfor li.qc-gu{background:#f1f1ee;color:#5b5f66;border-style:dashed}
+.qc-benchnote{font-size:.92em;margin:.4em 0 .8em;color:#3d4148}
+.qc-untested-note{border:1px dashed #9a9a94;border-radius:8px;padding:.6em .9em;background:#f4f4f2}
+.qc-roles th span.qc-bench,.qc-roles th span.qc-untested{display:block;font-size:.72em;font-weight:700;margin-top:.2em}
+.qc-roles th span.qc-bench{color:#1f7a3a}.qc-roles th span.qc-untested{color:#6b6f76;font-weight:600}
+.qc-roles td.qc-ut{background:#f4f4f2;color:#7a7e85}.qc-roles td.qc-ut i{color:#7a7e85;font-weight:400}
+.qc-untested-key{background:#f4f4f2;border:1px dashed #9a9a94;padding:0 .35em;border-radius:3px}
 </style>"""
 
 
@@ -487,7 +494,7 @@ def _board_ratings():
                 boards.append((j["ratings"].get("order", 0), j["name"], j["ratings"]["cells"]))
     if not boards:
         raise SystemExit("no board ratings in resources/inputprofiles/layouts")
-    boards.sort(key=lambda b: b[0])
+    boards.sort(key=lambda b: (not benched(b[1]), b[0]))
     names = {n for _, n, _ in boards}
     for role, _, jobs, only, _ in RATING_ROLES:
         if only and not set(only) <= names:
@@ -506,6 +513,21 @@ def role_score(cells, jobs):
     return (2 * vals[0] + sum(vals[1:])) / (len(vals) + 1)
 
 
+# Which boards have been used on a real unit (the owner's bench or a show),
+# and how. A rating says what the board's controls can do on paper (its
+# profile, played through the simulator in the tests); only a board listed
+# here has been held to it in use. The others are shown as "Not yet
+# benched": their numbers greyed, never a best pick. Add a board here only
+# when it has been used, with when and how.
+BENCHED = {
+    "Behringer X-Touch": "Benched on our own X-Touch, December 2026",
+}
+
+
+def benched(name):
+    return BENCHED.get(name, "")
+
+
 def role_scores():
     """Each board's score for each role, and the best score per role (99
     when no board is good enough to be called the best pick)."""
@@ -516,8 +538,9 @@ def role_scores():
             scores[role, name] = None if only and name not in only else role_score(cells, jobs)
     best = {}
     for role, *_ in RATING_ROLES:
-        top = max((v for (r, _), v in scores.items() if r == role and v is not None), default=0)
-        best[role] = top if top >= 3.5 else 99
+        used = [v for (r, n), v in scores.items() if r == role and v is not None and benched(n)]
+        # A best pick needs at least two benched boards to be better than.
+        best[role] = max(used) if len(used) >= 2 and max(used) >= 3.5 else 99
     return boards, scores, best
 
 
@@ -525,14 +548,19 @@ def ratings_html():
     E = htmlmod.escape
     boards, scores, best = role_scores()
     out = ['<p class="qc-roles-key">Each board for each role: 5 Great, 4 Good, 3 OK, 2 Weak, 1 Poor, 0 Can\'t. '
-           '<span class="qc-best-key">Highlighted</span> = the best pick for that role.</p>',
+           '<span class="qc-best-key">Highlighted</span> = the best pick for that role among the boards we have used '
+           'on a real unit (once two or more have been). <span class="qc-untested-key">Grey</span> = not yet benched: what its controls can do '
+           'on paper, tested in the simulator only.</p>',
            '<div class="qc-roles-wrap"><table class="qc-roles">',
            '<thead><tr><th scope="col">Board</th>']
     for role, what, *_ in RATING_ROLES:
         out.append(f'<th scope="col">{E(role)}<span>{E(what)}</span></th>')
     out.append('</tr></thead><tbody>')
     for _, name, cells in boards:
-        out.append(f'<tr><th scope="row">{E(name)}</th>')
+        used = benched(name)
+        tag = (f'<span class="qc-bench" title="{E(used)}">Benched</span>' if used
+               else '<span class="qc-untested">Not yet benched</span>')
+        out.append(f'<tr><th scope="row">{E(name)}{tag}</th>')
         for role, _, jobs, only, why in RATING_ROLES:
             exact = scores[role, name]
             if exact is None:
@@ -540,9 +568,9 @@ def ratings_html():
                 continue
             detail = "; ".join(f"{dict(RATING_JOBS)[k]} {cells.get(k, [0])[0]}" for k in jobs)
             v = int(exact + 0.5)
-            cls = "qc-best" if exact == best[role] else f"qc-s{v}"
+            cls = "qc-best" if used and exact == best[role] else (f"qc-s{v}" if used else "qc-ut")
             star = cls == "qc-best"
-            word = "Best pick" if star else RATING_WORDS[v]
+            word = "Best pick" if star else (RATING_WORDS[v] if used else "On paper")
             out.append(f'<td class="{cls}" title="{E(detail)}"><b>{v}'
                        + (' <span aria-hidden="true">&#9733;</span>' if star else '')
                        + f'</b><i>{word}</i></td>')
@@ -647,19 +675,27 @@ def board_facts(b):
     out += [f"![{b.get('drawing_alt') or b['title'] + ' as the app draws it, each control labelled with its job'}]"
             f"({_rel(src, b['drawing'])})", ""]
     # Good for: every role, best first, its word and number as on Which board.
+    used = benched(b["name"])
+    if used:
+        out += [f'<p class="qc-benchnote">{E(used)}.</p>', ""]
+    else:
+        out += ['<p class="qc-benchnote qc-untested-note"><b>Not yet benched.</b> These ratings say what its '
+                'controls can do on paper. Every control is played in the simulator, but we have not yet run a '
+                'show on a real one. <a href="https://github.com/sandinak/qlcconsole/issues/new">Tell us</a> '
+                'how yours does.</p>', ""]
     roles = []
     for role, what, *_ in RATING_ROLES:
         v = scores.get((role, b["name"]))
         if v is not None:
-            roles.append((v, role, what, v == best[role]))
+            roles.append((v, role, what, bool(used) and v == best[role]))
     roles.sort(key=lambda r: -r[0])
     chips = []
     for v, role, what, star in roles:
         n = int(v + 0.5)
-        word = "Best pick" if star else RATING_WORDS[n]
-        chips.append(f'<li class="qc-g{"b" if star else n}" title="{E(what)}"><b>{E(role)}</b>'
+        word = "Best pick" if star else (RATING_WORDS[n] if used else "On paper")
+        chips.append(f'<li class="qc-g{"b" if star else (n if used else "u")}" title="{E(what)}"><b>{E(role)}</b>'
                      f'<span>{n}{" &#9733;" if star else ""} {word}</span></li>')
-    out += ['<div class="qc-goodfor" markdown="0"><p>Good for, by role '
+    out += ['<div class="qc-goodfor" markdown="0"><p>' + ("Good for" if used else "On paper, good for") + ', by role '
             '(<a href="/features/which-board/">how these are scored</a>):</p>'
             f'<ul>{"".join(chips)}</ul></div>', ""]
     rows = ["| Job | On this board |", "|---|---|"]
@@ -860,6 +896,8 @@ def board_ratings(fn):
     rows = ["## How it rates", "",
             f"Each job from **5** (the best way to do it on any board) to **0** (it can't). "
             f"Every board side by side: [Which board for which job](/features/which-board/).", "",
+            *([] if benched(j.get("name", "")) or "Gamepads" in fn else
+              ["*Not yet benched: these say what its controls can do on paper, tested in the simulator only.*", ""]),
             "| Job | Rating | Why |", "|---|---|---|"]
     rows += [f"| {label} | **{cells.get(k, [0, ''])[0]}** | {cells.get(k, [0, ''])[1]} |" for k, label in RATING_JOBS]
     return "\n".join(rows) + "\n"
