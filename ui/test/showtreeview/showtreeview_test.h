@@ -109,6 +109,12 @@ private slots:
     void aPickedValueReusesAPalette();
     void pictureOfARealShow();
     void aBigTreesPickAndUndoBench();
+    /** A cue picked in the tree is started once: the held curtains worked
+     *  out in one walk back, not a pick's and then a preview's. */
+    void aPickInTheTreeWorksTheCurtainsOutOnce();
+    /** A rebuild of the tree resolves each list once, not again for each
+     *  cue row's tooltip; the rows say the same. */
+    void aRebuildResolvesEachListOnce();
     void pictureOfTrackingInTheTree();
     void aDimmedColourOnPixelBarsReachesTheUniverse();
     // Drop on the page (2026-10-17)

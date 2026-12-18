@@ -2050,6 +2050,9 @@ public:
     /** How many scenes cueLevels() has worked out, both forms (a cost,
      *  counted for tests) */
     int sceneLevelsWorkedOut() const { return m_sceneLevelsWorkedOut; }
+    /** How many times resolved() has resolved a list (a cost, counted for
+     *  tests) */
+    int listsResolved() const { return m_listsResolved; }
 
 signals:
     /** The preview started, stopped or moved to another cue. */
@@ -2114,6 +2117,7 @@ private:
     quint32 m_machineryCue = 0xFFFFFFFF;
     mutable int m_cueLevelsWorkedOut = 0;
     mutable int m_sceneLevelsWorkedOut = 0;
+    mutable int m_listsResolved = 0;
     int m_machineryGlide = -1;
     QSet<quint32> m_runMuted;
     bool m_soloPlaying = false;

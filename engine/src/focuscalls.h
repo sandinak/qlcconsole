@@ -96,6 +96,9 @@ public:
     /** Whether ensureCalls() would have something to run: the show's own
      *  calls, or targets the show aims at. */
     bool hasOrCanBuild() const;
+    /** Whether callsFromShow() would give a call, found without building
+     *  them (at the first layer that aims a light at a target). */
+    bool canBuildFromShow() const;
     /** Why there is nothing to run, in words; empty when there is. */
     QString whyNone() const;
 

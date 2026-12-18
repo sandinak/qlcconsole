@@ -207,6 +207,24 @@ QString Target::signature() const
     return sig;
 }
 
+/* The same ids once sorted and deduplicated (what signature() writes), the
+   usual one-id lists compared as they are. */
+static bool sameIds(const QList<quint32> &a, const QList<quint32> &b)
+{
+    if (a.size() <= 1 && b.size() <= 1)
+        return a == b;
+    if (a == b)
+        return true;
+    return sortedIds(a) == sortedIds(b);
+}
+
+bool Target::sameAs(const Target &other) const
+{
+    if (isOpaque() || other.isOpaque())
+        return function == other.function;
+    return sameIds(groups, other.groups) && sameIds(fixtures, other.fixtures) && sameIds(sets, other.sets);
+}
+
 bool effectiveMoveInBlack(bool showDefault, MoveInBlack list, bool cueOff)
 {
     if (cueOff)
@@ -438,9 +456,8 @@ bool ResolvedLayer::isDark() const
 
 const ResolvedLayer *ResolvedCue::layer(const Target &target) const
 {
-    const QString sig = target.signature();
     for (int i = layers.count() - 1; i >= 0; --i)
-        if (layers.at(i).target.signature() == sig)
+        if (layers.at(i).target.sameAs(target))
             return &layers.at(i);
     return nullptr;
 }
@@ -513,10 +530,10 @@ bool dependsOnIndex(const CueList &list, int from, int on)
     return false;
 }
 
-int indexOfTarget(const QList<ResolvedLayer> &layers, const QString &sig)
+int indexOfTarget(const QList<ResolvedLayer> &layers, const Target &target)
 {
     for (int i = 0; i < layers.count(); ++i)
-        if (layers.at(i).target.signature() == sig)
+        if (layers.at(i).target.sameAs(target))
             return i;
     return -1;
 }
@@ -548,7 +565,7 @@ QList<ResolvedLayer> mergedByTarget(const QList<ResolvedLayer> &from)
     QList<ResolvedLayer> out;
     for (const ResolvedLayer &l : from)
     {
-        const int at = indexOfTarget(out, l.target.signature());
+        const int at = indexOfTarget(out, l.target);
         if (at < 0)
         {
             out << l;
@@ -635,9 +652,9 @@ struct Resolver
         // beside another include's, as the chaser's nested collection did:
         // they take no included layer's place (tracked ones as usual).
         const bool mix = cue.mixOverlap;
-        auto carriedAt = [&](const QString &sig) {
+        auto carriedAt = [&](const Target &t) {
             for (int k = 0; k < layers.count(); ++k)
-                if (layers.at(k).target.signature() == sig
+                if (layers.at(k).target.sameAs(t)
                     && !(mix && layers.at(k).origin == Origin::Included))
                     return k;
             return -1;
@@ -657,8 +674,7 @@ struct Resolver
             resolveAt(j);
             for (const ResolvedLayer &il : out.at(j).layers)
             {
-                const QString sig = il.target.signature();
-                int k = carriedAt(sig);
+                int k = carriedAt(il.target);
                 if (k < 0)
                 {
                     ResolvedLayer copy = il;
@@ -687,7 +703,6 @@ struct Resolver
         {
             if (layer.target.isEmpty())
                 continue;
-            const QString sig = layer.target.signature();
             ResolvedLayer r;
             bool took = false;
             // Take a carried-in layer's place: one still there, or (a split)
@@ -695,7 +710,7 @@ struct Resolver
             // starts from it.
             auto take = [&](const Target &t, ResolvedLayer *into) -> bool {
                 const QString tsig = t.signature();
-                const int at = carriedAt(tsig);
+                const int at = carriedAt(t);
                 if (at >= 0)
                 {
                     *into = layers.takeAt(at);
@@ -736,7 +751,7 @@ struct Resolver
             }
             if (!took)
             {
-                const int ko = indexOfTarget(own, sig);
+                const int ko = indexOfTarget(own, layer.target);
                 if (ko >= 0)
                     r = own.takeAt(ko);     // twice in one cue: the lower wins
             }

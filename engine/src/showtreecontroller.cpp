@@ -540,6 +540,7 @@ quint32 ShowTreeController::saveAsFormation(quint32 cueId, quint32 layerId, cons
 
 QList<ResolvedCue> ShowTreeController::resolved(const CueList &list) const
 {
+    ++m_listsResolved;
     // Sub-cues (P6): the first starts from what its cue puts on stage.
     if (list.isSubCues())
     {

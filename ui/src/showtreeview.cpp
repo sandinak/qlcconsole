@@ -31,7 +31,6 @@
 #include <QShowEvent>
 #include <QHideEvent>
 #include <QTreeWidget>
-#include <QScopeGuard>
 #include <QInputDialog>
 #include <QColorDialog>
 #include <memory>
@@ -3626,6 +3625,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         connect(sc, &QShortcut::activated, this, &ShowTreeView::slotDelete);
     }
 
+    // Whatever resolves were kept are of the tree as it was: first to go.
+    connect(m_st, &ShowTreeController::changed, this, [this]() { m_buildResolved.clear(); });
     connect(m_st, &ShowTreeController::changed, this, &ShowTreeView::slotTreeChanged);
     connect(m_st, &ShowTreeController::sectionNumberClash, this, [this](const QStringList &keys) {
         m_hint->setText(tr("Two songs now share the number %1: one song's section is hidden until you renumber "
@@ -4165,6 +4166,7 @@ void ShowTreeView::slotTreeChanged()
         m_heldTreeChange = true;    // shown when the slider lets go
         return;
     }
+    const ResolveScope resolveOnce(this);     // the tree and its page: each list resolved once
     buildTree();
     updateInspector();
     updateButtons();
@@ -4310,9 +4312,21 @@ static QColor readableGrey(const QPalette &pal)
     return text;
 }
 
+ShowTreeView::ResolveScope::ResolveScope(const ShowTreeView *view)
+    : m_view(view)
+{
+    ++m_view->m_resolveScope;
+}
+
+ShowTreeView::ResolveScope::~ResolveScope()
+{
+    if (--m_view->m_resolveScope == 0)
+        m_view->m_buildResolved.clear();
+}
+
 QList<ResolvedCue> ShowTreeView::resolvedOf(const CueList &list) const
 {
-    if (!m_buildingTree)
+    if (m_resolveScope == 0)
         return m_st->resolved(list);
     // One building of the tree: each list resolved once, not again for
     // each cue row's tooltip (twice a row: what tracks in, what the next
@@ -4325,12 +4339,7 @@ QList<ResolvedCue> ShowTreeView::resolvedOf(const CueList &list) const
 
 void ShowTreeView::buildTree()
 {
-    m_buildingTree = true;
-    m_buildResolved.clear();
-    const auto done = qScopeGuard([this]() {
-        m_buildingTree = false;
-        m_buildResolved.clear();
-    });
+    const ResolveScope resolveOnce(this);
     // A production added or removed shows or hides the switcher (Q75).
     updateProductionSwitcher();
     m_reloading = true;
@@ -5102,6 +5111,13 @@ void ShowTreeView::buildTree()
         if (open)
             item->setExpanded(true);
     }
+    /* The rows' marks before anything is selected: putting the selection
+       back lays the tree out, and after that every row's change has the
+       view measure where that row is (its text laid out again) -- a fifth
+       of a rebuild of a long list (2026-12-18). */
+    applyBackwashMarks();
+    refreshFollowBadges();
+    applyNoteMarks();
 
     if (selSection)
     {
@@ -5156,9 +5172,6 @@ void ShowTreeView::buildTree()
     for (const QPair<quint32, quint32> &sel : alsoSelected)
         if (QTreeWidgetItem *item = findItem(sel.first, sel.second))
             item->setSelected(true);
-    applyBackwashMarks();
-    refreshFollowBadges();
-    applyNoteMarks();
     measureInfoColumn();
     fitTreeColumns();          // the info column follows what is in it
     if (m_searching)
@@ -5691,6 +5704,9 @@ void ShowTreeView::updateInspector()
     // Q60: a time typed on the page goes to the cue it was typed for, not
     // lost to the page showing another.
     commitPendingCueEdits();
+    // The page's panels share one resolve of the list (and the tree's, when
+    // a rebuild just made it): it was worked out again for each.
+    const ResolveScope resolveOnce(this);
     m_inspectorUpdating = true;
     m_pageCue = invalidId();
     m_multi.clear();
@@ -5835,7 +5851,7 @@ void ShowTreeView::updateInspector()
     }
     else
     {
-        const QList<ResolvedCue> resolved = m_st->resolved(*list);
+        const QList<ResolvedCue> resolved = resolvedOf(*list);
         const Cue &cue = list->cues.at(index);
         const Layer *own = kind == LayerNode ? cue.layer(id) : nullptr;
         const ResolvedLayer *rl = nullptr;
@@ -6180,7 +6196,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         if (isEffectKey(l.key) && !l.none)
         {
             if (cueResolved.isEmpty())
-                cueResolved = m_st->resolved(list);
+                cueResolved = resolvedOf(list);
             QList<Target> on;
             if (index < cueResolved.count())
                 for (const ResolvedLayer &rl : cueResolved.at(index).layers)
@@ -6204,7 +6220,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
     rows->clearDropRow();
     rows->clear();
     rows->targets.clear();
-    const QList<ResolvedCue> resolved = m_st->resolved(list);
+    const QList<ResolvedCue> resolved = resolvedOf(list);
     const QColor grey = palette().color(QPalette::Disabled, QPalette::Text);
     for (const ResolvedLayer &rl : resolved.at(index).layers)
     {
@@ -6737,7 +6753,7 @@ QString ShowTreeView::cueTrackedText() const
     if (list == nullptr)
         return QString();
     const int index = list->indexOf(m_pageCue);
-    const QList<ResolvedCue> resolved = m_st->resolved(*list);
+    const QList<ResolvedCue> resolved = resolvedOf(*list);
     if (index < 0 || index >= resolved.count())
         return QString();
     QStringList out;

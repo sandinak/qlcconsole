@@ -43,6 +43,9 @@ private slots:
     void saveKeepsAProductionWithNothingBaked();
 
     // The model and the cascade (§2, §3), no Doc behind them
+    /** Target::sameAs() (what == is) says what equal signatures say,
+     *  without building them: order and repeats ignored, sets apart. */
+    void sameTargetIsWhatTheSignatureSays();
     void globalLayerEffect_3_1();
     void trackingAcrossThreeCues_3_2();
     void aBlockCue_3_3();

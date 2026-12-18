@@ -914,9 +914,21 @@ public:
      *  receives and whether the last edit changed it: the cue row's
      *  tooltip in the tree. */
     QString cueTrackingTip(quint32 cueId) const;
-    /** m_st->resolved(@a list), once per list while the tree is built
-     *  (buildTree()); straight through otherwise. */
+    /** m_st->resolved(@a list): once per list inside a ResolveScope (the
+     *  tree built, the page shown), straight through outside one. */
     QList<ShowTree::ResolvedCue> resolvedOf(const ShowTree::CueList &list) const;
+    /** While one lives, resolvedOf() keeps what it worked out; the last to
+     *  go (or any change to the tree) lets go of it. */
+    class ResolveScope
+    {
+    public:
+        explicit ResolveScope(const ShowTreeView *view);
+        ~ResolveScope();
+        ResolveScope(const ResolveScope &) = delete;
+        ResolveScope &operator=(const ResolveScope &) = delete;
+    private:
+        const ShowTreeView *m_view;
+    };
     /** The tree's badge column (the second): its width, kept as the tree
      *  pane is resized, set by dragging the line between the columns and
      *  remembered (QSettings). */
@@ -1018,7 +1030,7 @@ public:
      *  (a line between rows, or a frame round a cue); null: none. */
     QRect dropIndicator() const;
 private:
-    bool m_buildingTree = false;
+    mutable int m_resolveScope = 0;
     mutable QHash<quint32, QList<ShowTree::ResolvedCue>> m_buildResolved;
     void selectLayers(quint32 cueId, const QList<quint32> &layers);
     QString layerNote(int count, quint32 cueId, bool copied) const;

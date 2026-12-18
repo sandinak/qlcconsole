@@ -3043,6 +3043,104 @@ void ShowTreeView_Test::dropsOnTheLayerPage()
    one -- 160 pars in 16 groups, 6 curtains, a tracking list of 200 cues of a
    few layers each -- timed: picking each cue (the engine, then the page),
    a rename, its undo and redo. Nothing asserted. */
+/* Picking a cue in the tree was a pick (ShowTreeController::pickCue) and
+   then a preview of the same cue (syncPreview): the curtains held where
+   the list leaves them were worked out twice, half of a pick on CoupDeGras
+   (2026-12-18). Six cues, the curtains set in the first: picking the last
+   walks back once. */
+void ShowTreeView_Test::aPickInTheTreeWorksTheCurtainsOutOnce()
+{
+    m_doc->fixtureDefCache()->loadMap(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "fixtures"));
+    QLCFixtureDef *def = m_doc->fixtureDefCache()->fixtureDef("Generic", "Stage Curtain");
+    QVERIFY(def != nullptr);
+    Fixture *curtain = new Fixture(m_doc);
+    curtain->setName("Curtain");
+    curtain->setFixtureDefinition(def, def->mode("Open + Fly"));
+    curtain->setUniverse(1);
+    curtain->setAddress(0);
+    QVERIFY(m_doc->addFixture(curtain));
+    Scene *open = new Scene(m_doc);
+    open->setName("Open");
+    open->setValue(curtain->id(), 0, 200);
+    QVERIFY(m_doc->addFunction(open));
+    FixtureGroup *g = group("Front", 0, 3);
+    const quint32 half = dimmer(128, "Half");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Show"), "Main");
+    QList<quint32> cues;
+    for (int i = 0; i < 6; ++i)
+        cues << st->addCue(list, i - 1, QString("Cue %1").arg(i + 1));
+    Target t;
+    t.function = open->id();
+    QVERIFY(st->addLayer(cues.first(), t) != ShowTree::invalidId());
+    // A later cue lets the curtain layer go: the walk back goes to the first.
+    QVERIFY(st->setTargetRelease(cues.at(1), t, true));
+    Target front;
+    front.groups << g->id();
+    for (quint32 c : cues)
+        QVERIFY(st->setTargetLook(c, front, st->lookForPalette(half)));
+    m_doc->outputRuleKeeper()->rebuild();
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(cues.first()));
+    QCoreApplication::processEvents();
+    const int before = st->cueLevelsWorkedOut();
+    QVERIFY(view.selectNode(cues.last()));
+    QCoreApplication::processEvents();
+    QCOMPARE(st->previewedCue(), cues.last());
+    const int worked = st->cueLevelsWorkedOut() - before;
+    // One walk back over the six (the cue page may ask once more about the
+    // hazards); a pick and a preview were two.
+    QVERIFY2(worked >= cues.size() && worked <= cues.size() + 2,
+             qPrintable(QString("picking the last of %1 cues worked %2 out").arg(cues.size()).arg(worked)));
+    view.hide();
+}
+
+/* Each cue row's tooltip (what tracks in, what the next cue receives)
+   resolved the whole list again, twice a row: on CoupDeGras most of an
+   undo went to rebuilding the tree that way (2026-12-18). A rebuild now
+   resolves each list once; the tooltips read the same. */
+void ShowTreeView_Test::aRebuildResolvesEachListOnce()
+{
+    FixtureGroup *a = group("A", 0, 3);
+    FixtureGroup *b = group("B", 3, 3);
+    const quint32 half = dimmer(128, "Half"), full = dimmer(255, "Full");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Show"), "Main");
+    QList<quint32> cues;
+    for (int i = 0; i < 12; ++i)
+    {
+        cues << st->addCue(list, i - 1, QString("Cue %1").arg(i + 1));
+        Target t;
+        t.groups << (i % 2 ? a : b)->id();
+        QVERIFY(st->setTargetLook(cues.last(), t, st->lookForPalette(i % 3 ? half : full)));
+    }
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.tree()->expandAll();
+    QCoreApplication::processEvents();
+    auto tips = [&view]() {
+        QStringList out;
+        for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+            out << (*it)->toolTip(0) + QLatin1Char('|') + (*it)->toolTip(ShowTreeView::FlagsCol);
+        return out;
+    };
+    const QStringList was = tips();
+    QVERIFY(was.join(QString()).contains(QStringLiteral("Next cue receives")));
+    QVERIFY(was.join(QString()).contains(QStringLiteral("Tracked in")));
+    const int before = st->listsResolved();
+    view.reload();
+    const int resolves = st->listsResolved() - before;
+    QVERIFY2(resolves <= 3, qPrintable(QString("a rebuild of 12 cues resolved the list %1 times").arg(resolves)));
+    QCOMPARE(tips(), was);
+    view.hide();
+}
+
 void ShowTreeView_Test::aBigTreesPickAndUndoBench()
 {
     if (qEnvironmentVariable("QLC_SHOWTREE_SYNTH").isEmpty())
