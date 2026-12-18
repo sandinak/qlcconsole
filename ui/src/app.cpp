@@ -56,6 +56,7 @@
 #include "surfacechips.h"
 #include "controlsurfaceswindow.h"
 #include "newboarddialog.h"
+#include "surfacekeylabels.h"
 #include "footericons.h"
 #include "surfacesetup.h"
 #include "surfaceboardlog.h"
@@ -1337,6 +1338,15 @@ void App::init()
                 hideViewNotice();
                 ap->undo(universe);
             });
+            /* Keys that do other jobs here than the names printed beside them
+               (the X-Touch's F-keys): offer label strips, once a computer, after
+               the board has settled (not in the tests' offscreen runs). */
+            if (QGuiApplication::platformName() != QLatin1String("offscreen"))
+                QTimer::singleShot(3000, this, [this, universe]() {
+                    InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
+                    if (ip != nullptr && ip->isPatched())
+                        LabelStripOffer::offer(m_doc, universe, ip->profileName(), this);
+                });
         });
         // An unplugged board taken out of the show (the footer chip's list): Undo puts it back.
         connect(ap, &SurfaceAutoPatch::boardRemoved, this,

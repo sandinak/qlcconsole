@@ -46,6 +46,16 @@ private slots:
     /** A printed legend is never cut short with an ellipsis: on every board's sheet (cuts and strip
      *  cells) and legend card, and for long words in small boxes. It shrinks, wraps, abbreviates. */
     void noLegendIsEverElided();
+    /** The X-Touch's F1 to F8 and MIDI to USER rows (its layout's label strips): a strip from the
+     *  first key whose job is not its printed name to the last, a cell a key at the drawing's spacing. */
+    void aRowOfPrintedNamesGetsAStripWhereTheJobsDiffer();
+    /** No strip where every job is the printed name (any case or punctuation) or there is none. */
+    void noStripWhereTheNamesFit();
+    /** A spacing measured on the board ("pitchMm") beats the drawing's. */
+    void aMeasuredSpacingWins();
+    /** On tape: 180 dpi, the tape's printable height, cut lines at the ends, a PDF page a strip
+     *  the strip's length by the tape's width, a PNG a strip. */
+    void aStripPrintsAtTheTapesSize();
     /** Sample PDFs and pictures for the bench (QLC_SHOT_DIR). */
     void samples();
 };

@@ -251,6 +251,22 @@ public:
     };
     KeySurface keySurface() const { return m_keySurface; }
     const QList<KeySize> &keySizes() const { return m_keySizes; }
+    /** A row of keys whose names are printed on the board beside them (the
+     *  X-Touch's F1 to F8, its MIDI to USER row): a tape strip, made by
+     *  Print Key Labels…, goes over those names when the keys do other jobs
+     *  here. "keys": {"strips": [{"name": "F1 to F8", "keys": [182, ...],
+     *  "pitchMm": 0, "bandMm": 0}]}: @a channels left to right, @a pitchMm
+     *  one key's centre to the next and @a bandMm the height of the printed
+     *  names, as measured on the board (0: not measured; the drawing's
+     *  spacing times unitMm() then). */
+    struct LabelStrip
+    {
+        QString name;
+        QList<quint32> channels;
+        double pitchMm = 0;
+        double bandMm = 0;
+    };
+    const QList<LabelStrip> &labelStrips() const { return m_labelStrips; }
     /** The index in keySizes() of @p c's rule; -1: none. */
     int keySizeIndex(const Control &c) const;
     /** What its Board Log says when the board is set up ("setupNote"):
@@ -454,6 +470,7 @@ private:
     double m_unitMm = 0;
     KeySurface m_keySurface = SurfaceUnknown;
     QList<KeySize> m_keySizes;
+    QList<LabelStrip> m_labelStrips;
     QList<Control> m_controls;
     QList<Section> m_sections;
     QList<Printed> m_printed;
