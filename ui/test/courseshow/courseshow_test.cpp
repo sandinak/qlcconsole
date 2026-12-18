@@ -22,6 +22,7 @@
 #include <QMenuBar>
 #include <QtMath>
 #include <QTextDocument>
+#include <QTextDocumentFragment>
 #include <QTextBrowser>
 #include <QToolTip>
 #include <QPainter>
@@ -7629,6 +7630,160 @@ void CourseShow_Test::levelThreePictures()
         solo->click();
         doc->resetModified();
     }
+}
+
+/* Lesson 2.8 (optional), typing the show: the lines the student page has
+   the class type, part by part. The page shows these exact lines; a change
+   to one is a change to both. */
+const QList<QPair<QString, QStringList>> kTypingParts = {
+    { "2 Lesson 1.1, typed", {
+        "production \"Spring Show\"",
+        "list \"Spring Show\"",
+        "section \"Everybody Scream\"",
+        "name \"Pose\"",
+        "TrussC-RGB colour Blue dimmer Full",
+        "cue + \"Verse\"",
+        "StepTops colour \"Warm White\" dimmer 75",
+        "cue + \"Chorus\"",
+        "Steps colour Magenta dimmer Full" } },
+    { "4 Tracking", {
+        "cue + \"Scream\"",
+        "TrussC-RGB colour Red",
+        "release Steps",
+        "cue + \"Bridge\" block",
+        "Lanterns colour Amber dimmer Half" } },
+    { "5 Timing", {
+        "cue 1.0.1",
+        "fade 3",
+        "cue 1.0.3",
+        "fade in 0 out 2",
+        "cue 1.0.4",
+        "hold 4" } },
+    { "6 Your own values", {
+        "cue 1.0.5",
+        "cue + \"Dance Break\" block",
+        "Steps, StepTops colour #ff6600 dimmer 30",
+        "TrussW-RGB TrussC-RGB colour Cyan dimmer Full" } },
+    { "7 Aim", {
+        "cue + \"Solo\" block",
+        "AT-Spots colour White dimmer Full aim \"Soloist DS\"",
+        "TrussC-RGB colour Blue dimmer 25" } },
+    { "8 Hits and copies", {
+        "hit \"Red Stab\"",
+        "Lanterns colour Red dimmer Full",
+        "vcpage",
+        "list \"Spring Show\"",
+        "cue 1.0.3",
+        "dup" } },
+};
+
+void CourseShow_Test::lessonTypingTheShow()
+{
+    const QString shots = qEnvironmentVariable("COURSE_SHOTS");
+    const QString dir = shots + QStringLiteral("/lesson-2-8");
+    if (!shots.isEmpty())
+    {
+        m_app->setTheme(App::ThemeBlue);
+        m_app->resize(1280, 800);
+    }
+    QVERIFY(open(kL1Start));
+    Doc *doc = m_app->doc();
+    ShowTreeView *view = showTree();
+    QLineEdit *line = view->commandLine();
+    QVERIFY(line != nullptr);
+    QStringList refused;
+    auto say = [view, line](const QString &what) {
+        qInfo().noquote() << "[2.8]" << what << "| line:" << line->text() << "| says:" << view->commandMessage();
+    };
+    auto run = [&](const QString &cmd) {
+        const bool ok = view->runCommand(cmd);
+        settle(20);
+        say(QStringLiteral("%1 %2").arg(ok ? "ran" : "REFUSED", cmd));
+        if (!ok)
+            refused << cmd + QStringLiteral(" -> ") + view->commandMessage();
+        return ok;
+    };
+    auto picture = [&](const QString &name) {
+        if (shots.isEmpty())
+            return;
+        HelpShots::Frame f = showTreeFrame(m_app, view);
+        f.callouts << mark(line, 1);
+        if (!shoot(f, dir, name))
+            qWarning().noquote() << "[2.8] picture" << name << s_shotWhy;
+    };
+
+    // --- Part 1: the line, and help.
+    view->focusCommandLine();
+    settle(50);
+    say(QStringLiteral("focus: has focus %1").arg(line->hasFocus()));
+    run(QStringLiteral("help"));
+    say(QStringLiteral("help shown %1, %2 chars").arg(view->isHelpShown()).arg(view->helpOutput().size()));
+    qInfo().noquote() << "[2.8] help text:" << QTextDocumentFragment::fromHtml(view->helpOutput()).toPlainText().left(1500);
+    picture(QStringLiteral("help"));
+    run(QStringLiteral("help cue"));
+    qInfo().noquote() << "[2.8] help cue:" << QTextDocumentFragment::fromHtml(view->helpOutput()).toPlainText().left(1200);
+    QTest::keyClick(line, Qt::Key_Escape);
+    settle(20);
+    say(QStringLiteral("after Esc: help shown %1").arg(view->isHelpShown()));
+
+    // --- Parts 2, 4-8: the typed lines.
+    for (const auto &part : kTypingParts)
+    {
+        for (const QString &cmd : part.second)
+            run(cmd);
+        qInfo().noquote() << "[2.8] after part" << part.first << ":\n  " << describeAll(doc).join("\n   ");
+        if (part.first.startsWith(QLatin1Char('2')))
+        {
+            picture(QStringLiteral("typed-cues"));
+
+            // --- Part 3: Tab, a typo, ↑ and undo, on the chorus.
+            view->focusCommandLine();
+            line->setText(QStringLiteral("Tru"));
+            QTest::keyClick(line, Qt::Key_Tab);
+            settle(20);
+            say(QStringLiteral("Tru + Tab"));
+            picture(QStringLiteral("tab"));
+            QTest::keyClick(line, Qt::Key_Tab);
+            settle(20);
+            say(QStringLiteral("Tab again"));
+            line->setText(QStringLiteral("Steps colour Mag"));
+            QTest::keyClick(line, Qt::Key_Tab);
+            settle(20);
+            say(QStringLiteral("Steps colour Mag + Tab"));
+            line->setText(QStringLiteral("stepz dimer haf"));
+            QTest::keyClick(line, Qt::Key_Return);
+            settle(50);
+            say(QStringLiteral("typo + Return"));
+            picture(QStringLiteral("typo"));
+            QTest::keyClick(line, Qt::Key_Return);
+            settle(50);
+            say(QStringLiteral("Return again"));
+            qInfo().noquote() << "[2.8] after typo:" << describe(doc).last();
+            line->clear();
+            QTest::keyClick(line, Qt::Key_Up);
+            settle(20);
+            say(QStringLiteral("Up"));
+            QTest::keyClick(line, Qt::Key_Up);
+            settle(20);
+            say(QStringLiteral("Up again"));
+            line->clear();
+            run(QStringLiteral("undo"));
+            qInfo().noquote() << "[2.8] after undo:" << describe(doc).last();
+            run(QStringLiteral("redo"));
+            qInfo().noquote() << "[2.8] after redo:" << describe(doc).last();
+            run(QStringLiteral("undo"));
+            qInfo().noquote() << "[2.8] after undo:" << describe(doc).last();
+        }
+    }
+    picture(QStringLiteral("finished"));
+    qInfo().noquote() << "[2.8] palettes:" << [doc]() {
+        QStringList n;
+        for (QLCPalette *p : doc->palettes())
+            n << p->name();
+        return n.join(", ");
+    }();
+    QVERIFY2(refused.isEmpty(), qPrintable(refused.join("\n")));
+    doc->resetModified();
 }
 
 /* Two programs from this one source, each a half of the course (it had

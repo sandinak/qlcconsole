@@ -11,7 +11,7 @@ if [ -n "${QLC_SHOT_DIR:-}" ]; then
     export COURSE_SHOTS="$QLC_SHOT_DIR"
     rc=0
     for t in lessonPictures levelTwoPictures lessonTwoSixFiresAHit lessonTwoSevenPlaysTheStomps \
-             lessonFocusAndCalibration levelThreeMorePictures levelThreePictures; do
+             lessonFocusAndCalibration levelThreeMorePictures levelThreePictures lessonTypingTheShow; do
         "$bin" "$t" || rc=1
     done
     exit $rc
