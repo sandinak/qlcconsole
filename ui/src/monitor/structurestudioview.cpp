@@ -7463,7 +7463,7 @@ void StructureStudioView::collectInsideLight(QPainter &p) const
                 QColor wash = QColor::fromRgbF(float(sr / peak), float(sg / peak), float(sb / peak));
                 // The section's share of the bar's output, as for its beams.
                 wash.setAlpha(qBound(0, int(130.0 * (outputKnown ? (sl / heads) * output : level) * room), 220));
-                foreach (const QVector<QVector3D> &patch, washOnScenery(ha, hb, N, half, ap))
+                foreach (const QVector<QVector3D> &patch, keptWashOnScenery(ha, hb, N, half, ap))
                 {
                     if (patch.size() < 3)
                         continue;
@@ -8166,6 +8166,35 @@ QVector<StructureStudioView::BarLight> StructureStudioView::barLights(Fixture *f
         c0 = c1;
     }
     return out;
+}
+
+QVector<QVector<QVector3D> > StructureStudioView::keptWashOnScenery(const QVector3D &a, const QVector3D &b,
+                                                                    const QVector3D &dir, double half,
+                                                                    const FrameBeam &aperture) const
+{
+    if (s_referenceThrows)
+        return washOnScenery(a, b, dir, half, aperture);
+    /* Kept while what it lands on is as it was: the scene (decks, scenery,
+       what's shown) and the driven curtains' poses. */
+    // paintEvent() has it for the frame; asked outside one, worked out here.
+    const quint64 scene = m_decksValid ? m_throwScene : throwScene();
+    if (scene != m_washScene || m_drapeKey != m_washDrapeKey)
+    {
+        m_washes.clear();
+        m_washScene = scene;
+        m_washDrapeKey = m_drapeKey;
+    }
+    const WashKey key{ { a.x(), a.y(), a.z(), b.x(), b.y(), b.z(), dir.x(), dir.y(), dir.z(),
+                         float(half), aperture.ax0, aperture.ax1, aperture.ay0,
+                         aperture.ay1, aperture.az } };
+    auto it = m_washes.find(key);
+    if (it == m_washes.end())
+    {
+        ++m_washesWorked;
+        it = m_washes.insert(key, Wash{ washOnScenery(a, b, dir, half, aperture), 0 });
+    }
+    it->frame = m_throwFrame;
+    return it->patches;
 }
 
 QVector<QVector<QVector3D> > StructureStudioView::washOnScenery(const QVector3D &a, const QVector3D &b,
@@ -11302,6 +11331,10 @@ void StructureStudioView::paintEvent(QPaintEvent *)
                     it = (it->frame == view->m_throwFrame) ? std::next(it)
                                                            : view->m_throws.erase(it);
             }
+            // Washes not asked for this frame (a bar dimmed, moved or gone).
+            for (auto it = view->m_washes.begin(); it != view->m_washes.end(); )
+                it = (it->frame == view->m_throwFrame) ? std::next(it)
+                                                       : view->m_washes.erase(it);
             // Meshes of beams not drawn this frame (moved, or gone).
             for (auto it = view->m_beamMeshes.begin(); it != view->m_beamMeshes.end(); )
                 it = (it->frame == view->m_throwFrame) ? std::next(it)
