@@ -326,15 +326,16 @@ QString ContextMenus::editFunctionText()
     return ContextMenu::tr("Edit Function");
 }
 
-QString ContextMenus::goToRecordText()
+QString ContextMenus::recordAsCueText()
 {
-    return ContextMenu::tr("Go to Record in the Show Tree");
+    return ContextMenu::tr("Record as a Cue");
 }
 
-QString ContextMenus::goToRecordTip()
+QString ContextMenus::recordAsCueTip()
 {
-    return ContextMenu::tr("Opens the Show Tree with a cue selected and Record ready. Record makes a new cue after "
-                           "it from what is on stage then; the Workbench's preview stops when you leave Build");
+    return ContextMenu::tr("Makes a new cue in the Show Tree that plays this, after the selected cue (none selected: "
+                           "at the end of the main cue list). Change it here later and the cue follows; "
+                           "Undo takes the cue out");
 }
 
 QString ContextMenus::selectAllSimilarText(int count)
@@ -1077,19 +1078,17 @@ void ContextMenus::function(ContextMenu &menu, Doc *doc, const QList<quint32> &f
                                                          "checked to play the same; Restore original puts it back")
                                        : why);
     }
-    /* A scene: to the Show Tree's Record, as the Workbench's button. It edits
-       nothing here, so it is there in Operate and on a scene the Show Tree
-       made, as the button is. */
+    /* A scene: a cue that plays it, as the Workbench's button. Cues are made
+       in Operate too (+ Cue), so it is there then. */
     if (fids.size() == 1 && f->type() == Function::SceneType && ProgrammingManager::instance() != nullptr)
     {
-        const bool some = Workbench::worthRecording(f);
-        QAction *record = menu.add(ContextMenu::Kind, goToRecordText(), [fid]() {
+        const QString why = Workbench::whyNoCue(doc, f);
+        QAction *record = menu.add(ContextMenu::Kind, recordAsCueText(), [fid]() {
             if (ProgrammingManager *pm = ProgrammingManager::instance())
-                pm->recordSceneInShowTree(fid);
-        }, QStringLiteral("ctxGoToRecord"));
-        record->setEnabled(some);
-        record->setToolTip(some ? ContextMenu::tr("Loads the scene in the Workbench, then: %1").arg(goToRecordTip())
-                                : ContextMenu::tr("This scene is empty: there is nothing to record"));
+                pm->recordAsCue(fid);
+        }, QStringLiteral("ctxRecordAsCue"));
+        record->setEnabled(why.isEmpty());
+        record->setToolTip(why.isEmpty() ? recordAsCueTip() : why);
     }
     if (fids.size() == 1)
     {

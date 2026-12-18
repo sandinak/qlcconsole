@@ -1948,9 +1948,9 @@ void LayoutSanity_Test::theRecordPointerReadsAsAButton()
     for (QToolButton *l : m_app->findChildren<QToolButton *>(QStringLiteral("workbenchRecordPointer")))
         if (l->isVisible())
             pointer = l;
-    QVERIFY2(pointer != nullptr, "no Go to Record button in Build with a scene open");
+    QVERIFY2(pointer != nullptr, "no Record as a Cue button in Build with a scene open");
     // A button as the one above it (Play / Stop): the same style, the same
-    // height, its words whole, and it takes a click.
+    // height, its words whole.
     QToolButton *play = pointer->parentWidget()->findChild<QToolButton *>(QStringLiteral("workbenchPlay"));
     QVERIFY(play != nullptr && play->isVisible());
     QCOMPARE(pointer->toolButtonStyle(), play->toolButtonStyle());
@@ -1961,13 +1961,7 @@ void LayoutSanity_Test::theRecordPointerReadsAsAButton()
     QVERIFY(!pointer->text().contains(QLatin1Char('<')));
     QVERIFY(!pointer->toolTip().isEmpty());
     QVERIFY(pointer->width() >= pointer->sizeHint().width());
-    QSignalSpy clicked(pointer->window()->findChild<Workbench *>(), &Workbench::recordPointerClicked);
     QVERIFY(pointer->isEnabled());
-    pointer->click();
-    QCOMPARE(clicked.count(), 1);
-    ProgrammingManager::openFunction(sceneId);       // back from the Show Tree
-    settle();
-    QVERIFY(pointer->isVisible());
 
     const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
     if (shots.isEmpty())
@@ -1987,7 +1981,7 @@ void LayoutSanity_Test::theRecordPointerReadsAsAButton()
     }
 }
 
-/* Bench 12-15 M11 and D8: the way to Record was a link whose underline stayed
+/* Bench 12-15 M11 and D8: Record as a Cue was a link whose underline stayed
    on in some themes; it is a button now. What is drawn, in every theme, at
    rest, with the pointer on it and after it left: words that read on the
    button (4.5:1), and no row of pixels under them as an underline. */

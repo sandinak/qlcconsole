@@ -411,11 +411,14 @@ public:
      *  with the new list selected. False: not sent
      *  (ShowTreeController::whyNotSend), or nothing was upgraded. */
     bool sendToShowTree(quint32 chaserId, QWidget *parent = nullptr);
-    /** Build's "Go to Record in the Show Tree": the tree comes
-     *  forward with a cue selected (the selected one, else the last cue of
-     *  the current production's main list) and Record focused. False: no
-     *  cue to record after (Record stays greyed; the hint says so). */
-    bool readyToRecord();
+    /** Build's Record as a Cue: a new cue that plays function @a functionId
+     *  itself (a ▣ layer: an edit of it shows in the cue), named after it,
+     *  after the selected cue -- none selected, at the end of the current
+     *  production's main list; no list, the first one is made as New (here)
+     *  makes it. One undo step. The tree comes forward with it selected:
+     *  Design previews it as any cue selected, except over a list that
+     *  runs; in Operate what plays goes on. The cue (invalid: none made). */
+    quint32 recordAsCue(quint32 functionId);
     /** W5: Restore original for list @a listId: asks, then the list leaves
      *  the tree, the originals go back to their folders and what fires the
      *  list fires the chaser again; one undo step. */

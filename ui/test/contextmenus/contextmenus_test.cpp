@@ -1565,15 +1565,15 @@ void ContextMenus_Test::aFunctionHasOneMenuEverywhere()
     VERIFY_CANON(menu);
     QStringList efxKind = ContextMenu::kindBlock(menu);
     efxKind.removeAll("effectRunsMenu");
-    canon.removeAll("ctxGoToRecord");        // a scene's only
+    canon.removeAll("ctxRecordAsCue");        // a scene's only
     QCOMPARE(efxKind, canon);
     delete menu;
 }
 
-/* Bench D8: Go to Record in the Show Tree on a scene's menu, in Build ▸
+/* Bench D8: Record as a Cue on a scene's menu, in Build ▸
    Scenes, the Functions tab and the Library; greyed with the reason on an
    empty scene; not on several, nor on another kind; there in Operate. */
-void ContextMenus_Test::aSceneMenuHasTheWayToRecord()
+void ContextMenus_Test::aSceneMenuHasRecordAsACue()
 {
     m_doc->setMode(Doc::Design);
     auto scene = [this](const QString &name, uchar level) {
@@ -1607,16 +1607,16 @@ void ContextMenus_Test::aSceneMenuHasTheWayToRecord()
         QMenu menu;
         fill(&menu, outline->sceneItem(warm->id()));
         VERIFY_CANON(&menu);
-        QAction *go = menu.findChild<QAction *>("ctxGoToRecord");
-        QVERIFY2(go != nullptr, "no way to Record on a scene in Build");
-        QCOMPARE(go->text(), QString("Go to Record in the Show Tree"));
+        QAction *go = menu.findChild<QAction *>("ctxRecordAsCue");
+        QVERIFY2(go != nullptr, "no Record as a Cue on a scene in Build");
+        QCOMPARE(go->text(), QString("Record as a Cue"));
         QVERIFY(go->isEnabled());
-        QVERIFY(ContextMenu::kindBlock(&menu).contains("ctxGoToRecord"));
+        QVERIFY(ContextMenu::kindBlock(&menu).contains("ctxRecordAsCue"));
     }
     {
         QMenu menu;
         fill(&menu, outline->sceneItem(empty->id()));
-        QAction *go = menu.findChild<QAction *>("ctxGoToRecord");
+        QAction *go = menu.findChild<QAction *>("ctxRecordAsCue");
         QVERIFY(go != nullptr);
         QVERIFY(!go->isEnabled());
         QVERIFY2(go->toolTip().contains("empty"), qPrintable(go->toolTip()));
@@ -1629,7 +1629,7 @@ void ContextMenus_Test::aSceneMenuHasTheWayToRecord()
         outline->sceneItem(cold->id())->setSelected(true);
         outline->fillContextMenu(&menu, item);
         VERIFY_CANON(&menu);
-        QVERIFY(menu.findChild<QAction *>("ctxGoToRecord") == nullptr);
+        QVERIFY(menu.findChild<QAction *>("ctxRecordAsCue") == nullptr);
     }
     {
         QMenu menu;
@@ -1640,7 +1640,7 @@ void ContextMenus_Test::aSceneMenuHasTheWayToRecord()
         QVERIFY(item != nullptr);
         fill(&menu, item);
         QVERIFY(menu.findChild<QAction *>("ctxOpenFunction") != nullptr);
-        QVERIFY(menu.findChild<QAction *>("ctxGoToRecord") == nullptr);
+        QVERIFY(menu.findChild<QAction *>("ctxRecordAsCue") == nullptr);
     }
     {
         FunctionManager fm(nullptr, m_doc);
@@ -1654,15 +1654,15 @@ void ContextMenus_Test::aSceneMenuHasTheWayToRecord()
         QMenu menu;
         fm.fillContextMenu(&menu);
         VERIFY_CANON(&menu);
-        QAction *go = menu.findChild<QAction *>("ctxGoToRecord");
-        QVERIFY2(go != nullptr && go->isEnabled(), "no way to Record on a scene in the Functions tab");
+        QAction *go = menu.findChild<QAction *>("ctxRecordAsCue");
+        QVERIFY2(go != nullptr && go->isEnabled(), "no Record as a Cue on a scene in the Functions tab");
     }
-    // Operate: it changes nothing here, and the Workbench's button is there too.
+    // Operate: cues are made there too (+ Cue), and the Workbench's button is there.
     m_doc->setMode(Doc::Operate);
     {
         QMenu menu;
         fill(&menu, outline->sceneItem(warm->id()));
-        QAction *go = menu.findChild<QAction *>("ctxGoToRecord");
+        QAction *go = menu.findChild<QAction *>("ctxRecordAsCue");
         QVERIFY(go != nullptr && go->isEnabled());
         QVERIFY(menu.findChild<QAction *>("ctxDeleteFunction") == nullptr);
     }

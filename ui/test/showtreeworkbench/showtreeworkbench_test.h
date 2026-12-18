@@ -120,14 +120,17 @@ private slots:
      *  rig and in the rig views' model at the next frame, not the run's
      *  look left standing under them; the run comes back on leaving. */
     void theEditIsAllThatShowsOverARunningList();
-    /** UX-61 / F-04: Build's Workbench points to the Show Tree's Record
-     *  only while a look worth recording is loaded, never on a cue, and
-     *  its button lands on the Show Tree with Record ready. WBP_SHOTS=<dir>
-     *  also takes the pictures at three sizes. */
-    void theWorkbenchPointsToRecord();
-    /** Bench D8: a scene's right-click does as that button, on the scene
-     *  clicked, loading it first when another one is loaded. */
-    void aScenesMenuGoesToRecord();
+    /** UX-61 / F-04, bench D8: Build's Workbench has Record as a Cue only
+     *  while a look worth recording is loaded, never on a cue; a click
+     *  makes the cue and selects it in the Show Tree. WBP_SHOTS=<dir> also
+     *  takes the pictures at three sizes. */
+    void theWorkbenchRecordsAsACue();
+    void recordAsACuePlaysTheScene_data();
+    void recordAsACuePlaysTheScene();
+    void recordAsACueMakesTheFirstList();
+    void recordAsACueLeavesTheStage();
+    void recordAsACueInARunningShow_data();
+    void recordAsACueInARunningShow();
 
 private:
     quint32 dimmer(int level, const QString &name);

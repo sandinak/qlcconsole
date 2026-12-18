@@ -539,15 +539,13 @@ void Workbench::buildHeader(QWidget *column)
     rigRow->addWidget(m_soloBtn);
     m_headerLayout->addLayout(rigRow);
 
-    // UX-61: a look built here becomes a cue in the Show Tree. The way to
-    // its Record, only while there is something to record: a button as the
-    // others here (it was a link, the only one on this page), and the same
-    // words as a scene's right-click menu.
+    // UX-61: a look built here becomes a cue in the Show Tree: a button as
+    // the others in this column (it was a link, until bench D8), with the
+    // same words and the same doing as a scene's right-click menu.
     m_recordPointer = new QToolButton(head);
     m_recordPointer->setObjectName(QStringLiteral("workbenchRecordPointer"));
-    m_recordPointer->setText(ContextMenus::goToRecordText());
+    m_recordPointer->setText(ContextMenus::recordAsCueText());
     m_recordPointer->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    m_recordPointer->setToolTip(ContextMenus::goToRecordTip());
     m_recordPointer->hide();
     connect(m_recordPointer, &QToolButton::clicked, this, [this]() { emit recordPointerClicked(); });
     m_headerLayout->addWidget(m_recordPointer, 0, Qt::AlignLeft);
@@ -1177,6 +1175,15 @@ bool Workbench::recordPointerWanted() const
     return worthRecording(m_doc->function(m_stack->rootFunction()));
 }
 
+QString Workbench::whyNoCue(const Doc *doc, const Function *f)
+{
+    if (!worthRecording(f))
+        return tr("It is empty: there is nothing for a cue to play");
+    if (doc->showTree() != nullptr && doc->showTree()->isGenerated(f->id()))
+        return tr("The Show Tree made this for a cue: it is in one already");
+    return QString();
+}
+
 bool Workbench::worthRecording(const Function *f)
 {
     if (f == nullptr)
@@ -1188,8 +1195,16 @@ bool Workbench::worthRecording(const Function *f)
 
 void Workbench::updateRecordPointer()
 {
-    if (m_recordPointer != nullptr)
-        m_recordPointer->setVisible(recordPointerWanted());
+    if (m_recordPointer == nullptr)
+        return;
+    const bool wanted = recordPointerWanted();
+    if (wanted)
+    {
+        const QString why = whyNoCue(m_doc, m_doc->function(m_stack->rootFunction()));
+        m_recordPointer->setEnabled(why.isEmpty());
+        m_recordPointer->setToolTip(why.isEmpty() ? ContextMenus::recordAsCueTip() : why);
+    }
+    m_recordPointer->setVisible(wanted);
 }
 
 namespace

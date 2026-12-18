@@ -72,10 +72,9 @@ private slots:
      *  the light theme and a dark one (the cue page's "Make reusable…" was
      *  the light theme's blue on dark grey). */
     void everyLinkReadsInBothThemes();
-    /** Build with a scene open: the Workbench's "Go to Record in the Show
-     *  Tree" is a button as Play beside it, and a click goes there; with
-     *  QLC_SHOT_DIR, pictures of it light and dark, at 1440x900 and
-     *  1024x640. */
+    /** Build with a scene open: the Workbench's Record as a Cue is a button
+     *  as Play beside it; with QLC_SHOT_DIR, pictures of it light and dark,
+     *  at 1440x900 and 1024x640. */
     void theRecordPointerReadsAsAButton();
     /** It reads on every theme, with and without the pointer on it. */
     void theRecordPointerReadsInEveryTheme();
