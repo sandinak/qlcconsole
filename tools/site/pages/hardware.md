@@ -36,19 +36,11 @@ up from the app, and WLED's own effects in a look.
 </section>
 </div>
 
-## Control
+## Control surfaces
 
-<div class="qc-conn qc-hw" markdown="1">
-<section markdown="1">
-#### [Control surfaces](/features/control-surfaces/)
+Plug one in and GO, Back, STOP and the Grand Master are already on its
+keys. Each board has its own page: its map, what it is good for and how it
+rates. [All the boards](/features/control-surfaces/) ·
+[Which board for which job](/features/which-board/)
 
-The boards that set themselves up when you plug them in, what each key
-does, and the game controllers you can focus and run from.
-</section>
-<section markdown="1">
-#### [Which board for which job](/features/which-board/)
-
-Every board rated for each role: show caller, busking operator,
-programmer, playback to music and on the stage.
-</section>
-</div>
+{{BOARDCARDS}}

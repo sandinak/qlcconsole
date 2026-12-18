@@ -151,6 +151,32 @@ table:not(.qc-roles) thead th{background:#f4f4f2}
 .qc-boards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:1em;margin:1.2em 0}
 .qc-boards .qc-thumb{margin:0;max-width:100%}
 .wp-block-post-content .qc-boards .qc-thumb img{max-width:100%;max-height:150px}
+.qc-bgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:1em;margin:1.2em 0}
+.qc-bgrid a,.qc-bcard{display:flex;flex-direction:column;gap:.4em;text-decoration:none;color:inherit}
+.wp-block-post-content .qc-bgrid img{width:100%;height:150px;object-fit:contain;background:#16181c;border-radius:6px;display:block}
+.qc-bgrid span{font-weight:700;font-size:.92em;text-align:center}
+.qc-bcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:1em;margin:1.2em 0}
+.qc-bcard{border:1px solid #dcdcd8;border-top:4px solid #ff9f2e;border-radius:8px;overflow:hidden;background:#fff;color:#16181c}
+.wp-block-post-content .qc-bcard img{width:100%;height:150px;object-fit:contain;background:#16181c;display:block}
+.qc-bcard span{padding:.2em 1em .9em;font-size:.92em;line-height:1.45;color:#4f545c}
+.qc-bcard b{display:block;font-size:1.12em;color:#16181c;margin-bottom:.2em}
+.qc-bcard i{display:block;width:fit-content;font-style:normal;font-weight:800;font-size:.78em;background:#ff9f2e;color:#1b1206;border-radius:3px;padding:0 .4em;margin-bottom:.35em}
+.qc-feat{grid-column:1/-1}
+@media (min-width:700px){.qc-feat{flex-direction:row}.wp-block-post-content .qc-feat img{width:58%;height:auto;min-height:240px}.qc-feat span{padding:1.1em 1.2em;font-size:1em}}
+.qc-goodfor p{margin:.6em 0 .4em;font-size:.92em;color:#4f545c}
+.qc-goodfor ul{display:flex;flex-wrap:wrap;gap:.45em;list-style:none;padding:0;margin:0 0 1.2em}
+.qc-goodfor li{border:1px solid #c9c9c4;border-radius:8px;padding:.35em .7em;background:#fff;color:#16181c;font-size:.9em}
+.qc-goodfor li span{display:block;font-size:.85em;font-weight:600;color:#3d4148}
+.qc-goodfor li.qc-gb{background:#ff9f2e;border-color:#1b1206;color:#1b1206}
+.qc-goodfor li.qc-gb span{color:#1b1206;font-weight:800}
+.qc-goodfor li.qc-g5,.qc-goodfor li.qc-g4{background:#ffe2bd}
+.qc-goodfor li.qc-gu{background:#f1f1ee;color:#5b5f66;border-style:dashed}
+.qc-benchnote{font-size:.92em;margin:.4em 0 .8em;color:#3d4148}
+.qc-untested-note{border:1px dashed #9a9a94;border-radius:8px;padding:.6em .9em;background:#f4f4f2}
+.qc-roles th span.qc-bench,.qc-roles th span.qc-untested{display:block;font-size:.72em;font-weight:700;margin-top:.2em}
+.qc-roles th span.qc-bench{color:#1f7a3a}.qc-roles th span.qc-untested{color:#6b6f76;font-weight:600}
+.qc-roles td.qc-ut{background:#f4f4f2;color:#7a7e85}.qc-roles td.qc-ut i{color:#7a7e85;font-weight:400}
+.qc-untested-key{background:#f4f4f2;border:1px dashed #9a9a94;padding:0 .35em;border-radius:3px}
 </style>"""
 
 
@@ -468,7 +494,7 @@ def _board_ratings():
                 boards.append((j["ratings"].get("order", 0), j["name"], j["ratings"]["cells"]))
     if not boards:
         raise SystemExit("no board ratings in resources/inputprofiles/layouts")
-    boards.sort(key=lambda b: b[0])
+    boards.sort(key=lambda b: (not benched(b[1]), -sum(b[1] in p for p in OUR_PICKS.values()), b[0]))
     names = {n for _, n, _ in boards}
     for role, _, jobs, only, _ in RATING_ROLES:
         if only and not set(only) <= names:
@@ -487,8 +513,40 @@ def role_score(cells, jobs):
     return (2 * vals[0] + sum(vals[1:])) / (len(vals) + 1)
 
 
-def ratings_html():
-    E = htmlmod.escape
+# Which boards have been used on a real unit (the owner's bench or a show),
+# and how. A rating says what the board's controls can do on paper (its
+# profile, played through the simulator in the tests); only a board listed
+# here has been held to it in use. The others are shown as "Not yet
+# benched": their numbers greyed, never a best pick. Add a board here only
+# when it has been used, with when and how.
+BENCHED = {n: "Tried on our own unit, December 2026" for n in (
+    "Behringer X-Touch", "APC40 mkII", "APC64", "APC mini mk2", "Akai LPD8 mk2", "MaizeDMX Playback Controller",
+    "PMJ Black 1", "PreSonus FaderPort 2", "iCON P1-M", "DualSense / DS4")}
+
+# The board we recommend for each role, from using them (the owner,
+# 2026-12-18: the X-Touch for programming; the MaizeDMX or a pad for running
+# the show; the APC40 for busking). A role with none names no pick: the
+# ratings above only say what a board's controls can do, not how it holds
+# up in use, so they never pick a board by themselves.
+OUR_PICKS = {
+    "Programmer": ("Behringer X-Touch",),
+    "Show caller": ("MaizeDMX Playback Controller",),
+    "Busking operator": ("APC40 mkII",),
+    "On the stage": ("DualSense / DS4",),
+}
+
+
+def our_pick(role, name):
+    return name in OUR_PICKS.get(role, ())
+
+
+def benched(name):
+    return BENCHED.get(name, "")
+
+
+def role_scores():
+    """Each board's score for each role, and the best score per role (99
+    when no board is good enough to be called the best pick)."""
     boards = _board_ratings()
     scores = {}
     for role, _, jobs, only, _ in RATING_ROLES:
@@ -496,17 +554,29 @@ def ratings_html():
             scores[role, name] = None if only and name not in only else role_score(cells, jobs)
     best = {}
     for role, *_ in RATING_ROLES:
-        top = max((v for (r, _), v in scores.items() if r == role and v is not None), default=0)
-        best[role] = top if top >= 3.5 else 99
+        used = [v for (r, n), v in scores.items() if r == role and v is not None and benched(n)]
+        # A best pick needs at least two benched boards to be better than.
+        best[role] = max(used) if len(used) >= 2 and max(used) >= 3.5 else 99
+    return boards, scores, best
+
+
+def ratings_html():
+    E = htmlmod.escape
+    boards, scores, best = role_scores()
     out = ['<p class="qc-roles-key">Each board for each role: 5 Great, 4 Good, 3 OK, 2 Weak, 1 Poor, 0 Can\'t. '
-           '<span class="qc-best-key">Highlighted</span> = the best pick for that role.</p>',
+           '<span class="qc-best-key">Our pick</span> = the board we recommend for that role, from using them ourselves. '
+           'The numbers say what a board\'s controls can do, not how it holds up in use.'
+           + (' <span class="qc-untested-key">Grey</span> = not yet benched: tested in the simulator only.'
+              if any(not benched(n) for _, n, _ in boards) else '') + '</p>',
            '<div class="qc-roles-wrap"><table class="qc-roles">',
            '<thead><tr><th scope="col">Board</th>']
     for role, what, *_ in RATING_ROLES:
         out.append(f'<th scope="col">{E(role)}<span>{E(what)}</span></th>')
     out.append('</tr></thead><tbody>')
     for _, name, cells in boards:
-        out.append(f'<tr><th scope="row">{E(name)}</th>')
+        used = benched(name)
+        tag = '' if used else '<span class="qc-untested">Not yet benched</span>'
+        out.append(f'<tr><th scope="row">{E(name)}{tag}</th>')
         for role, _, jobs, only, why in RATING_ROLES:
             exact = scores[role, name]
             if exact is None:
@@ -514,9 +584,9 @@ def ratings_html():
                 continue
             detail = "; ".join(f"{dict(RATING_JOBS)[k]} {cells.get(k, [0])[0]}" for k in jobs)
             v = int(exact + 0.5)
-            cls = "qc-best" if exact == best[role] else f"qc-s{v}"
+            cls = "qc-best" if our_pick(role, name) else (f"qc-s{v}" if used else "qc-ut")
             star = cls == "qc-best"
-            word = "Best pick" if star else RATING_WORDS[v]
+            word = "Our pick" if star else (RATING_WORDS[v] if used else "On paper")
             out.append(f'<td class="{cls}" title="{E(detail)}"><b>{v}'
                        + (' <span aria-hidden="true">&#9733;</span>' if star else '')
                        + f'</b><i>{word}</i></td>')
@@ -542,6 +612,8 @@ def ratings_html():
 def thumbify(html):
     def thumb(m):
         tag = m.group(1)
+        if "data-nothumb" in tag:
+            return m.group(0)
         src = re.search(r'src="(\{\{IMG:[^}]+\}\})"', tag)
         if src is None:
             return m.group(0)
@@ -554,12 +626,162 @@ def thumbify(html):
     return html
 
 
-# --- pages from tools/site/pages/*.md
+# --- A page per board (tools/site/pages/boards/*.md). Its front matter names
+# the board's layout (resources/inputprofiles/layouts/NAME.layout.json) and
+# its four show keys; the rest of the page's facts are read from the repo at
+# build time: the drawing the app makes of it (docs/images/), the controls
+# in its profile (each one played in the tests), its size, and its scores by
+# role from the same ratings as Which board for which job. Its own words are
+# only what it is for. {{BOARD}} in the page puts those facts there;
+# {{BOARDTABLE}} (Control surfaces) and {{BOARDCARDS}} (Hardware) list them all.
+BOARD_DIR = "tools/site/pages/boards/"
+BOARD_KEYS = [("go", "GO"), ("back", "Back"), ("stop", "STOP"), ("gm", "Grand Master")]
+
+
+def _rel(src_file, repo_path):
+    if not os.path.exists(os.path.join(REPO, repo_path)):
+        raise SystemExit(f"{src_file}: no such file: {repo_path}")
+    return posixpath.relpath(repo_path, posixpath.dirname(src_file))
+
+
+def _load_boards():
+    out = []
+    d = os.path.join(REPO, BOARD_DIR)
+    for fn in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        if not fn.endswith(".md"):
+            continue
+        meta, body = front_matter(read(BOARD_DIR + fn))
+        meta["file"] = BOARD_DIR + fn
+        meta["body"] = body
+        for k in ("slug", "title", "layout", "drawing", "card") + tuple(k for k, _ in BOARD_KEYS):
+            if not meta.get(k):
+                raise SystemExit(f"{BOARD_DIR}{fn}: front matter needs {k}:")
+        lay = f"resources/inputprofiles/layouts/{meta['layout']}.layout.json"
+        with open(os.path.join(REPO, lay), encoding="utf-8") as f:
+            j = json.load(f)
+        qxi = f"resources/inputprofiles/{meta['layout']}.qxi"
+        meta["controls"] = len(re.findall(r"<Channel\s", read(qxi)))
+        meta["name"] = j["name"]
+        meta["cells"] = j.get("ratings", {}).get("cells", {})
+        meta["size"] = (j.get("published", {}).get("widthMm"), j.get("published", {}).get("heightMm"))
+        meta["url"] = f"/features/control-surfaces/{meta['slug']}/"
+        _rel(meta["file"], meta["drawing"])
+        if meta.get("photo"):
+            _rel(meta["file"], meta["photo"])
+        out.append(meta)
+    out.sort(key=lambda b: (int(b.get("menu_order", 50)), b["title"]))
+    return out
+
+
+BOARDS = _load_boards()
+
+
+def _inches(mm):
+    return f"{mm / 25.4:.1f}".rstrip("0").rstrip(".")
+
+
+def board_facts(b):
+    """The facts block of a board's page, as Markdown (with HTML)."""
+    E = htmlmod.escape
+    src = b["file"]
+    _, scores, best = role_scores()
+    out = []
+    if b.get("photo"):
+        out += [f"![{b.get('photo_alt') or b['title']}]({_rel(src, b['photo'])})", ""]
+    out += [f"![{b.get('drawing_alt') or b['title'] + ' as the app draws it, each control labelled with its job'}]"
+            f"({_rel(src, b['drawing'])})", ""]
+    # Good for: every role, best first, its word and number as on Which board.
+    used = benched(b["name"])
+    if not used:
+        out += ['<p class="qc-benchnote qc-untested-note"><b>Not yet benched.</b> These ratings say what its '
+                'controls can do on paper. Every control is played in the simulator, but we have not yet run a '
+                'show on a real one. <a href="https://github.com/sandinak/qlcconsole/issues/new">Tell us</a> '
+                'how yours does.</p>', ""]
+    roles = []
+    for role, what, *_ in RATING_ROLES:
+        v = scores.get((role, b["name"]))
+        if v is not None:
+            roles.append((v, role, what, our_pick(role, b["name"])))
+    roles.sort(key=lambda r: (not r[3], -r[0]))
+    chips = []
+    for v, role, what, star in roles:
+        n = int(v + 0.5)
+        word = "Our pick" if star else (RATING_WORDS[n] if used else "On paper")
+        chips.append(f'<li class="qc-g{"b" if star else (n if used else "u")}" title="{E(what)}"><b>{E(role)}</b>'
+                     f'<span>{n}{" &#9733;" if star else ""} {word}</span></li>')
+    out += ['<div class="qc-goodfor" markdown="0"><p>' + ("Good for" if used else "On paper, good for") + ', by role '
+            '(<a href="/features/which-board/">how these are scored</a>):</p>'
+            f'<ul>{"".join(chips)}</ul></div>', ""]
+    rows = ["| Job | On this board |", "|---|---|"]
+    rows += [f"| {label} | {b[k]} |" for k, label in BOARD_KEYS]
+    rows.append(f"| Controls tested | {b['controls']}, every key, fader and knob in its profile |")
+    w, h = b["size"]
+    if w and h:
+        rows.append(f"| Size | {_inches(w)} × {_inches(h)} in ({w:g} × {h:g} mm) |")
+    rows.append("| Set-up | " + (b.get("setup") or "Sets itself up when you plug it in, with **Undo**") + " |")
+    out += rows + [""]
+    return "\n".join(out)
+
+
+def board_footer(b):
+    cells = b["cells"]
+    out = ["## How it rates", "",
+           "Each job from **5** (the best way to do it on any board) to **0** (it can't).", "",
+           "| Job | Rating | Why |", "|---|---|---|"]
+    out += [f"| {label} | **{cells.get(k, [0, ''])[0]}** | {cells.get(k, [0, ''])[1]} |" for k, label in RATING_JOBS]
+    out += ["", "## Every key, in full", "",
+            f"The guide's page for the {b['title']} has every key, lamp and setting, and the checklist "
+            f"to run on your own unit: [{b['title']} in the guide]({_rel(b['file'], 'docs/features/control-surfaces.md')}#{b['guide']}).",
+            "", "Other boards: [Control surfaces](/features/control-surfaces/) · "
+            "[Which board for which job](/features/which-board/)", ""]
+    return "\n".join(out)
+
+
+def boards_table(src_file):
+    """Control surfaces: every board's drawing, linked to its page, then its four keys."""
+    E = htmlmod.escape
+    grid = ['<div class="qc-bgrid">']
+    for b in BOARDS:
+        grid.append(f'<a href="{b["url"]}"><img data-nothumb="1" src="{_rel(src_file, b["drawing"])}" '
+                    f'alt="{E(b["title"])} as the app draws it"><span>{E(b["title"])}</span></a>')
+    grid.append("</div>")
+    rows = ["| Board | GO | Back | STOP | Grand Master | Controls tested |", "|---|---|---|---|---|---|"]
+    rows += [f"| [{b['title']}]({b['url']}) | {b['go']} | {b['back']} | {b['stop']} | {b['gm']} | {b['controls']} |"
+             for b in BOARDS]
+    return "\n".join(grid) + "\n\n" + "\n".join(rows) + "\n"
+
+
+def board_cards(src_file):
+    """Hardware: the featured board large, then a card per board."""
+    E = htmlmod.escape
+    out = ['<div class="qc-bcards">']
+    for b in BOARDS:
+        pic = b.get("photo") or b["drawing"]
+        feat = " qc-feat" if b.get("featured") == "yes" else ""
+        out.append(f'<a class="qc-bcard{feat}" href="{b["url"]}"><img data-nothumb="1" src="{_rel(src_file, pic)}" '
+                   f'alt="{E(b["title"])}"><span><b>{E(b["title"])}</b>'
+                   + ('<i>Featured</i>' if feat else '') + f'{E(b["card"])}</span></a>')
+    out.append("</div>")
+    return "\n".join(out) + "\n"
+
+
+def page_html(meta, body, src):
+    board = meta.get("layout") and next((b for b in BOARDS if b["file"] == src), None)
+    if board:
+        body = body.replace("{{BOARD}}", board_facts(board)) + "\n" + board_footer(board)
+    body = body.replace("{{BOARDTABLE}}", boards_table(src) if "{{BOARDTABLE}}" in body else "")
+    body = body.replace("{{BOARDCARDS}}", board_cards(src) if "{{BOARDCARDS}}" in body else "")
+    return md(body, src)
+
+
+# --- pages from tools/site/pages/*.md (and the board pages)
 extra_pages = []
-for fn in sorted(os.listdir(os.path.join(HERE, "pages"))):
+for fn in sorted(os.listdir(os.path.join(HERE, "pages"))) + [b["file"][len("tools/site/pages/"):] for b in BOARDS]:
     if fn.endswith(".md"):
         meta, body = front_matter(read("tools/site/pages/" + fn))
-        html = md(body, "tools/site/pages/" + fn)
+        if meta.get("layout"):
+            meta.setdefault("parent", "control-surfaces")
+        html = page_html(meta, body, "tools/site/pages/" + fn)
         if "{{RATINGS}}" in html:
             html = re.sub(r"(<p>)?\{\{RATINGS\}\}(</p>)?", lambda _: ratings_html(), html)
         if meta.get("toc") == "yes":
@@ -580,7 +802,10 @@ for fn in sorted(os.listdir(os.path.join(HERE, "pages"))):
         html = thumbify(html) if meta.get("thumbs") == "yes" else html.replace("<p><img", '<p class="qc-example"><img')
         extra_pages.append({"slug": meta["slug"], "title": meta["title"],
                             "menu_order": int(meta.get("menu_order", 50)), "parent": meta.get("parent", ""),
-                            "content": wrap(STYLE + html)})
+                            "content": wrap(STYLE + html),
+                            # A board page shares its name with the guide's page for that
+                            # board (guide/boards/x-touch): it is found under its own parent.
+                            **({"key": "board/" + meta["slug"], "match_parent": True} if meta.get("layout") else {})})
 
 # --- The user guide (/guide/): the in-app help, page by page (guide.txt)
 GUIDE_STYLE = """<style>
@@ -685,6 +910,8 @@ def board_ratings(fn):
     rows = ["## How it rates", "",
             f"Each job from **5** (the best way to do it on any board) to **0** (it can't). "
             f"Every board side by side: [Which board for which job](/features/which-board/).", "",
+            *([] if benched(j.get("name", "")) or "Gamepads" in fn else
+              ["*Not yet benched: these say what its controls can do on paper, tested in the simulator only.*", ""]),
             "| Job | Rating | Why |", "|---|---|---|"]
     rows += [f"| {label} | **{cells.get(k, [0, ''])[0]}** | {cells.get(k, [0, ''])[1]} |" for k, label in RATING_JOBS]
     return "\n".join(rows) + "\n"
