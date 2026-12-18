@@ -40,11 +40,16 @@
 #include <QFile>
 #include <QDir>
 #include <QtMath>
+#include <climits>
 #include <memory>
 
 #include "programmingmanager.h"
 #include "programmingoutline.h"
 #include "structurestudioview.h"
+#include "monitorgraphicsview.h"
+#include "stageplatform.h"
+#include "truss.h"
+#include "fixture.h"
 #include "showtreecontroller.h"
 #include "monitorproperties.h"
 #include "focuscontrolmap.h"
@@ -713,6 +718,186 @@ QList<HelpShots::Clip> HelpShots::clips()
             stopAll();
             closeOverview();
             doc->resetModified();
+        };
+        list << c;
+    }
+
+
+    /* Laying out the stage in the Lighting Studio, from above: the bare
+       floor, then the deck with its curtain line and apron, three risers,
+       the downstage truss and its pars one by one, the upstage truss and
+       its movers. The finished plot is the demo's rig plus the deck and
+       risers; each step is a snapshot of it with the later parts taken
+       off, put back in order (Monitor::restoreRig() redraws the plot). */
+    {
+        Clip c;
+        c.name = QStringLiteral("studio");
+        c.lengthMs = 8000;
+        struct Layout
+        {
+            QByteArray original;        // the demo's rig, put back after
+            QList<QByteArray> steps;    // bare floor first
+            QList<int> at;              // ms each step after the first goes in
+            int shown = -1;
+        };
+        auto layout = std::make_shared<Layout>();
+        c.setup = [=]() {
+            ReelView v;
+            window();
+            Monitor *mon = Monitor::instance();
+            if (mon == NULL || mon->m_povCombo == NULL)
+            {
+                fprintf(stderr, "[REEL] no Lighting Studio\n");
+                return v;
+            }
+            showTab(mon);
+            if (mon->m_layersAction != NULL)
+                mon->m_layersAction->setChecked(true);
+            const int pov = mon->m_povCombo->findData(int(MonitorGraphicsView::PovTop));
+            if (pov >= 0)
+                mon->m_povCombo->setCurrentIndex(pov);
+            mon->slotPOVChanged(mon->m_povCombo->currentIndex());
+            settle();
+
+            MonitorProperties *props = mon->m_props;
+            *layout = Layout();
+            layout->original = mon->rigSnapshot();
+
+            // The finished plot: the deck, its marks and three risers.
+            const float u = props->gridUnitMetres();
+            const QVector3D grid = props->gridSize();
+            const float deckH = 0.9f;
+            StagePlatform *deck = props->addPlatform();
+            deck->setName(QStringLiteral("Deck"));
+            deck->setOriginX(1.0f * u);
+            deck->setOriginY(0.5f * u);
+            deck->setWidth((grid.x() - 2.0f) * u);
+            deck->setDepth((grid.z() - 3.0f) * u);
+            deck->setHeight(deckH);
+            deck->setColor(QColor(40, 44, 52));
+            props->setStageMarks(MonitorProperties::CentreLineFlag | MonitorProperties::CurtainLineFlag
+                                 | MonitorProperties::NumberLineFlag | MonitorProperties::ApronFlag);
+            props->setApronDepth(props->autoApronDepth() + 1.5f * u);
+            props->setApronFrontCurve(0.5f * u);
+            const float mid = grid.x() / 2.0f;
+            struct RiserSpec { const char *name; float x, y, w, d, h; };
+            const RiserSpec risers[] = {
+                { "Riser SR", mid - 4.5f, 3.3f, 3.0f, 1.0f, 0.4f },
+                { "Riser C",  mid - 1.5f, 2.9f, 3.0f, 1.4f, 0.6f },
+                { "Riser SL", mid + 1.5f, 3.3f, 3.0f, 1.0f, 0.4f },
+            };
+            QList<quint32> riserIds;
+            for (const RiserSpec &r : risers)
+            {
+                StagePlatform *p = props->addPlatform();
+                p->setName(QString::fromLatin1(r.name));
+                p->setOriginX(r.x * u);
+                p->setOriginY(r.y * u);
+                p->setWidth(r.w * u);
+                p->setDepth(r.d * u);
+                p->setHeight(deckH + r.h);
+                p->setColor(QColor(70, 76, 88));
+                riserIds << p->id();
+            }
+            mon->m_graphicsView->updatePlatforms();
+
+            /* Then take it apart, last part first, a snapshot after each:
+               the movers and the upstage truss, the pars and the
+               downstage truss, the risers, the deck and marks. */
+            auto fixtureNamed = [doc](const QString &name) -> quint32 {
+                for (Fixture *fx : doc->fixtures())
+                    if (fx->name() == name)
+                        return fx->id();
+                return Fixture::invalidId();
+            };
+            auto trussNamed = [props](const QString &name) -> quint32 {
+                for (Truss *t : props->trusses())
+                    if (t->name() == name)
+                        return t->id();
+                return UINT_MAX;
+            };
+            QList<QByteArray> back;
+            back << mon->rigSnapshot();
+            auto takeOff = [&](const QString &kind, const QString &trussName) {
+                for (int i = 8; i >= 1; --i)
+                {
+                    const quint32 fid = fixtureNamed(QStringLiteral("%1 %2").arg(kind).arg(i));
+                    if (fid == Fixture::invalidId())
+                        continue;
+                    props->removeFixture(fid);
+                    back << mon->rigSnapshot();
+                }
+                const quint32 tid = trussNamed(trussName);
+                if (tid != UINT_MAX)
+                {
+                    props->removeTruss(tid);
+                    back << mon->rigSnapshot();
+                }
+            };
+            takeOff(QStringLiteral("Mover"), QStringLiteral("US Truss"));
+            takeOff(QStringLiteral("Par"), QStringLiteral("DS Truss"));
+            for (int i = riserIds.size() - 1; i >= 0; --i)
+            {
+                props->removePlatform(riserIds.at(i));
+                back << mon->rigSnapshot();
+            }
+            props->removePlatform(deck->id());
+            props->setStageMarks(MonitorProperties::NoStageMarks);
+            props->setApronAuto(true);
+            back << mon->rigSnapshot();
+            for (int i = back.size() - 1; i >= 0; --i)
+                layout->steps << back.at(i);
+
+            /* When each goes in: the deck, the risers a beat apart, then
+               each truss with its fixtures in quick order; the whole rig
+               held at the end. */
+            const int n = layout->steps.size() - 1;
+            int t = 500;
+            for (int i = 0; i < n; ++i)
+            {
+                layout->at << t;
+                /* A beat after the deck, each riser, each truss and the
+                   last par; fixtures follow one another quickly. Steps:
+                   deck, 3 risers, DS truss, 8 pars, US truss, 8 movers. */
+                const bool piece = i <= 4 || i == 12 || i == 13;
+                t += piece ? 450 : 160;
+            }
+            if (t > 8000 - 1500)
+                fprintf(stderr, "[REEL] studio: %d ms of steps, little hold at the end\n", t);
+
+            mon->restoreRig(layout->steps.first());
+            layout->shown = 0;
+            start(QStringLiteral("05 Stage Shape"));
+            settle();
+            v.grab = app;
+            return v;
+        };
+        c.at = [=](int ms) {
+            Monitor *mon = Monitor::instance();
+            if (mon == NULL || layout->steps.isEmpty())
+                return;
+            int want = 0;
+            while (want < layout->at.size() && ms >= layout->at.at(want))
+                ++want;
+            if (want != layout->shown)
+            {
+                mon->restoreRig(layout->steps.at(want));
+                layout->shown = want;
+            }
+        };
+        c.cleanup = [=]() {
+            Monitor *mon = Monitor::instance();
+            stopAll();
+            if (mon != NULL && !layout->original.isEmpty())
+                mon->restoreRig(layout->original);
+            if (mon != NULL)
+            {
+                mon->m_props->setStageMarks(MonitorProperties::NoStageMarks);
+                mon->m_props->setApronAuto(true);
+            }
+            *layout = Layout();
+            doc->resetModified();
+            settle();
         };
         list << c;
     }
