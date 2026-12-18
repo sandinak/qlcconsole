@@ -47,6 +47,7 @@
 #include "gobowheelsdialog.h"
 #include "structurestudioview.h"
 #include "programmingmanager.h"
+#include "workbench.h"
 #include "controllearndialog.h"
 #include "effectrunsmenu.h"
 #include "showtreeview.h"
@@ -323,6 +324,17 @@ QString ContextMenus::editFunctionText()
 {
     // In the place's own editor pane, not a dialog: no "…".
     return ContextMenu::tr("Edit Function");
+}
+
+QString ContextMenus::goToRecordText()
+{
+    return ContextMenu::tr("Go to Record in the Show Tree");
+}
+
+QString ContextMenus::goToRecordTip()
+{
+    return ContextMenu::tr("Opens the Show Tree with a cue selected and Record ready. Record makes a new cue after "
+                           "it from what is on stage then; the Workbench's preview stops when you leave Build");
 }
 
 QString ContextMenus::selectAllSimilarText(int count)
@@ -1064,6 +1076,20 @@ void ContextMenus::function(ContextMenu &menu, Doc *doc, const QList<quint32> &f
         send->setToolTip(why.isEmpty() ? ContextMenu::tr("Make this chaser a Show Tree cue list in place, "
                                                          "checked to play the same; Restore original puts it back")
                                        : why);
+    }
+    /* A scene: to the Show Tree's Record, as the Workbench's button. It edits
+       nothing here, so it is there in Operate and on a scene the Show Tree
+       made, as the button is. */
+    if (fids.size() == 1 && f->type() == Function::SceneType && ProgrammingManager::instance() != nullptr)
+    {
+        const bool some = Workbench::worthRecording(f);
+        QAction *record = menu.add(ContextMenu::Kind, goToRecordText(), [fid]() {
+            if (ProgrammingManager *pm = ProgrammingManager::instance())
+                pm->recordSceneInShowTree(fid);
+        }, QStringLiteral("ctxGoToRecord"));
+        record->setEnabled(some);
+        record->setToolTip(some ? ContextMenu::tr("Loads the scene in the Workbench, then: %1").arg(goToRecordTip())
+                                : ContextMenu::tr("This scene is empty: there is nothing to record"));
     }
     if (fids.size() == 1)
     {

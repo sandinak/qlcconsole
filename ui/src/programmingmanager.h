@@ -123,8 +123,11 @@ public:
      *  button, a chaser row's right-click): the Show Tree's Import in
      *  place, its sheet offering to go there. Whether it was sent. */
     bool sendToShowTree(quint32 chaserId);
-    /** The Workbench's pointer line: the Show Tree, Record ready. */
+    /** The Workbench's Go to Record button: the Show Tree, Record ready. */
     bool recordInShowTree();
+    /** The same from scene @a sceneId's right-click menu: loaded in the
+     *  Workbench first, unless it is already. */
+    bool recordSceneInShowTree(quint32 sceneId);
 
     /** W6: the command bar under the two panes (the Show Tree's command
      *  line through the same Operation Registry, with a Build context). */

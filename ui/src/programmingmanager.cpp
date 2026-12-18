@@ -1665,6 +1665,15 @@ bool ProgrammingManager::recordInShowTree()
     return tree->readyToRecord();
 }
 
+bool ProgrammingManager::recordSceneInShowTree(quint32 sceneId)
+{
+    if (ShowTreeView::instance() == nullptr)
+        return false;
+    if (m_workbench->loadedFunction() != sceneId && !openFunction(sceneId))
+        return false;
+    return recordInShowTree();
+}
+
 void ProgrammingManager::makeChaserFrom(const QList<quint32> &functionIds, const QString &folder)
 {
     const quint32 made = FunctionStack::makeChaser(m_doc, functionIds, folder);

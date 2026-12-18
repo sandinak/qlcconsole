@@ -122,9 +122,12 @@ private slots:
     void theEditIsAllThatShowsOverARunningList();
     /** UX-61 / F-04: Build's Workbench points to the Show Tree's Record
      *  only while a look worth recording is loaded, never on a cue, and
-     *  the link lands on the Show Tree with Record ready. WBP_SHOTS=<dir>
+     *  its button lands on the Show Tree with Record ready. WBP_SHOTS=<dir>
      *  also takes the pictures at three sizes. */
     void theWorkbenchPointsToRecord();
+    /** Bench D8: a scene's right-click does as that button, on the scene
+     *  clicked, loading it first when another one is loaded. */
+    void aScenesMenuGoesToRecord();
 
 private:
     quint32 dimmer(int level, const QString &name);

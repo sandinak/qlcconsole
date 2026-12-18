@@ -87,6 +87,7 @@
 #include "show.h"
 #include "efx.h"
 #include "doc.h"
+#include "contextmenus.h"
 
 /* A sequence's editor, as the Functions window had it: its steps (the
    chaser editor) over its bound scene's channels (the scene editor); a click
@@ -128,28 +129,6 @@ static QList<quint32> membersOf(Function *f)
         return c->functions();
     return QList<quint32>();
 }
-
-namespace
-{
-/* A link label underlined while the pointer is on it (the record pointer). */
-class HoverUnderline final : public QObject
-{
-public:
-    HoverUnderline(QLabel *label, std::function<QString(bool)> text)
-        : QObject(label), m_label(label), m_text(std::move(text)) {}
-
-    bool eventFilter(QObject *obj, QEvent *event) override
-    {
-        if (obj == m_label && (event->type() == QEvent::Enter || event->type() == QEvent::Leave))
-            m_label->setText(m_text(event->type() == QEvent::Enter));
-        return false;
-    }
-
-private:
-    QLabel *m_label;
-    std::function<QString(bool)> m_text;
-};
-} // namespace
 
 Workbench::Workbench(Doc *doc, QWidget *parent)
     : QWidget(parent)
@@ -560,30 +539,18 @@ void Workbench::buildHeader(QWidget *column)
     rigRow->addWidget(m_soloBtn);
     m_headerLayout->addLayout(rigRow);
 
-    // UX-61: a look built here is recorded as a cue in the Show Tree. One
-    // quiet line says so, only while there is something to record: in the
-    // theme's link colour, which reads on its page (a palette(mid) grey did
-    // not, on the dark themes), with no underline until the pointer is on it
-    // -- then underlined, as a link is, with the pointing hand.
-    m_recordPointer = new QLabel(head);
+    // UX-61: a look built here becomes a cue in the Show Tree. The way to
+    // its Record, only while there is something to record: a button as the
+    // others here (it was a link, the only one on this page), and the same
+    // words as a scene's right-click menu.
+    m_recordPointer = new QToolButton(head);
     m_recordPointer->setObjectName(QStringLiteral("workbenchRecordPointer"));
-    auto pointerText = [](bool hovered) {
-        return QStringLiteral("<a href=\"record\" style=\"text-decoration: %1;\">%2</a>")
-            .arg(hovered ? QStringLiteral("underline") : QStringLiteral("none"),
-                 tr("Record it as a cue in the Show Tree ▸").toHtmlEscaped());
-    };
-    m_recordPointer->setText(pointerText(false));
-    m_recordPointer->setTextFormat(Qt::RichText);
-    m_recordPointer->setToolTip(tr("Open the Show Tree with Record ready: what is on stage becomes a new cue"));
+    m_recordPointer->setText(ContextMenus::goToRecordText());
+    m_recordPointer->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    m_recordPointer->setToolTip(ContextMenus::goToRecordTip());
     m_recordPointer->hide();
-    connect(m_recordPointer, &QLabel::linkActivated, this, [this]() { emit recordPointerClicked(); });
-    /* Underlined while the pointer is on the label (all of it is the link),
-       by the label's own Enter and Leave. Not by linkHovered: the setText()
-       that underlines forgets which link the pointer was on, so the label
-       never said it had left, and on a Mac the underline stayed for good
-       (bench M11, 2026-12-15). */
-    m_recordPointer->installEventFilter(new HoverUnderline(m_recordPointer, pointerText));
-    m_headerLayout->addWidget(m_recordPointer);
+    connect(m_recordPointer, &QToolButton::clicked, this, [this]() { emit recordPointerClicked(); });
+    m_headerLayout->addWidget(m_recordPointer, 0, Qt::AlignLeft);
 
     col->addWidget(head);
 }
@@ -1207,10 +1174,14 @@ bool Workbench::recordPointerWanted() const
 {
     if (m_stack == nullptr || m_stack->playsItself())
         return false;
-    Function *f = m_doc->function(m_stack->rootFunction());
+    return worthRecording(m_doc->function(m_stack->rootFunction()));
+}
+
+bool Workbench::worthRecording(const Function *f)
+{
     if (f == nullptr)
         return false;
-    if (Scene *scene = qobject_cast<Scene *>(f))
+    if (const Scene *scene = qobject_cast<const Scene *>(f))
         return !scene->values().isEmpty() || !scene->palettes().isEmpty();
     return true;
 }

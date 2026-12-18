@@ -1673,8 +1673,8 @@ void ShowTreeWorkbench_Test::theWorkbenchPointsToRecord()
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     Workbench *bench = pm->workbench();
-    QLabel *line = bench->recordPointer();
-    QVERIFY(line != nullptr);
+    QToolButton *line = bench->findChild<QToolButton *>("workbenchRecordPointer");
+    QVERIFY2(line != nullptr, "the way to Record is not a button");
     const QString shotDir = qEnvironmentVariable("WBP_SHOTS");
     auto shoot = [&](const QString &name) {
         if (shotDir.isEmpty())
@@ -1697,10 +1697,10 @@ void ShowTreeWorkbench_Test::theWorkbenchPointsToRecord()
     QVERIFY(!line->isVisible());
     shoot("hidden");
 
-    // A look with something in it: the line, in the course's words.
+    // A look with something in it: the button.
     pm->showFunction(mine->id());
     QTRY_VERIFY(line->isVisible());
-    QVERIFY(line->text().contains("Record it as a cue in the Show Tree"));
+    QCOMPARE(line->text(), QString("Go to Record in the Show Tree"));
     shoot("shown");
 
     // The link: the Show Tree, a cue selected, Record focused and ready.
@@ -1714,18 +1714,109 @@ void ShowTreeWorkbench_Test::theWorkbenchPointsToRecord()
     QVERIFY(view->m_record->hasFocus() || QApplication::focusWidget() == record || view->m_hint->text().contains("Record is ready"));
     QVERIFY(view->m_hint->text().contains("Record is ready"));
 
-    // Through the label's link, the same.
+    // A click on the button, the same.
     tabs->setCurrentWidget(pm);
     QTRY_VERIFY(line->isVisible());
-    emit line->linkActivated(QStringLiteral("record"));
+    view->m_hint->clear();
+    QTest::mouseClick(line, Qt::LeftButton);
     QCOMPARE(tabs->currentWidget(), view);
 
-    // On a cue (the Workbench docked in the Show Tree) there is no line:
+    QVERIFY(view->m_hint->text().contains("Record is ready"));
+
+    // On a cue (the Workbench docked in the Show Tree) there is no button:
     // Record is right beside it.
     QVERIFY(view->openInWorkbench(s.c2));
     QVERIFY(pm->isWorkbenchLent());
     QVERIFY(!bench->recordPointerWanted());
     QVERIFY(!line->isVisible());
+}
+
+/* Bench D8: the same from a scene's right-click menu, on the scene clicked,
+   which is not the one loaded: it is loaded, then all is as the button does. */
+void ShowTreeWorkbench_Test::aScenesMenuGoesToRecord()
+{
+    const Show s = SHOW();
+    auto scene = [&](const QString &name) {
+        Scene *sc = new Scene(m_doc);
+        sc->setName(name);
+        m_doc->addFunction(sc);
+        sc->addFixtureGroup(s.towers->id());
+        sc->addPalette(s.half);
+        return sc;
+    };
+    Scene *loaded = scene("Loaded");
+    Scene *clicked = scene("Clicked");
+
+    QTabWidget tabs;
+    tabs.resize(1500, 800);
+    ProgrammingManager *pm = new ProgrammingManager(&tabs, m_doc);
+    ShowTreeView *view = new ShowTreeView(&tabs, m_doc);
+    tabs.addTab(pm, "Build");
+    tabs.addTab(view, "Show Tree");
+    tabs.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tabs));
+    Workbench *bench = pm->workbench();
+
+    struct After
+    {
+        QWidget *tab;
+        quint32 cue, loaded;
+        QString hint;
+        bool ready;
+    };
+    auto after = [&]() {
+        return After { tabs.currentWidget(), view->currentCueId(), bench->loadedFunction(),
+                       view->m_hint->text(), view->m_record->isEnabled() };
+    };
+
+    // From the menu, with another scene loaded.
+    pm->showFunction(loaded->id());
+    QCOMPARE(bench->loadedFunction(), loaded->id());
+    ProgrammingOutline *nav = pm->m_outline;
+    QTreeWidgetItem *item = nav->sceneItem(clicked->id());
+    QVERIFY(item != nullptr);
+    {
+        QSignalBlocker quiet(nav);       // picked, and not loaded by it
+        nav->clearSelection();
+        item->setSelected(true);
+    }
+    QMenu menu;
+    nav->fillContextMenu(&menu, item);
+    QCOMPARE(bench->loadedFunction(), loaded->id());
+    QAction *go = menu.findChild<QAction *>("ctxGoToRecord");
+    QVERIFY2(go != nullptr, "a scene's menu has no way to Record");
+    QVERIFY(go->isEnabled());
+    go->trigger();
+    const After fromMenu = after();
+    QCOMPARE(fromMenu.tab, static_cast<QWidget *>(view));
+    QCOMPARE(fromMenu.loaded, clicked->id());
+    QVERIFY(fromMenu.cue != invalidId());
+    QVERIFY(fromMenu.ready);
+    QVERIFY2(fromMenu.hint.contains("Record is ready"), qPrintable(fromMenu.hint));
+
+    // As its tooltip says: the preview stopped as Build was left, so what
+    // Record would take now has no layer that plays the scene.
+    settle(m_doc);
+    QVERIFY(!clicked->isRunning());
+    for (const Layer &l : m_doc->showTree()->recordLayers(fromMenu.cue, ShowTreeController::RecordSource::Lit, nullptr))
+        QVERIFY(l.target.function != clicked->id());
+    QVERIFY2(go->toolTip().contains("preview stops when you leave Build"), qPrintable(go->toolTip()));
+
+    // The button, with that scene loaded: the same in all of it.
+    tabs.setCurrentWidget(pm);
+    view->m_hint->clear();
+    settle(m_doc);
+    QVERIFY(clicked->isRunning());       // Build previews it again
+    QToolButton *button = bench->findChild<QToolButton *>("workbenchRecordPointer");
+    QVERIFY(button != nullptr && button->isVisible());
+    QCOMPARE(button->text(), go->text());
+    button->click();
+    const After fromButton = after();
+    QCOMPARE(fromButton.tab, fromMenu.tab);
+    QCOMPARE(fromButton.cue, fromMenu.cue);
+    QCOMPARE(fromButton.loaded, fromMenu.loaded);
+    QCOMPARE(fromButton.hint, fromMenu.hint);
+    QCOMPARE(fromButton.ready, fromMenu.ready);
 }
 
 void ShowTreeWorkbench_Test::shots()

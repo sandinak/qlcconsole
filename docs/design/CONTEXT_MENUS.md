@@ -278,7 +278,8 @@ groups and fixtures gets one menu for both.
 `ContextMenus::function()`.
 - Open: Open in Workbench
 - Kind: Learn Trigger…, Runs ▸ (EFX, RGB Matrix), Send to Show Tree…
-  (chaser), Used By ▸ (the chasers and collections it is in; VC buttons)
+  (chaser), Go to Record in the Show Tree (scene; greyed when it is empty),
+  Used By ▸ (the chasers and collections it is in; VC buttons)
 - Organise: Move to Folder ▸
 - Edit: Duplicate, Rename / Rename…
 - Remove: Delete… / Delete %n Functions…

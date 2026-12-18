@@ -238,11 +238,15 @@ holds, **Used in** (the collections, chaser steps and shows that play it),
 **Stop** / **Play**. Something the Show Tree made for its cues is marked so,
 with **Show in Show Tree**; it is changed there, not here.
 
-Under Play, while a look with something in it is loaded, a grey line says
-**Record it as a cue in the Show Tree ▸**. Click it and the Show Tree comes
-up with a cue selected and **Record** ready, so what is on stage becomes a new
-cue after it. It is not shown for an empty scene, and not for a cue (Record
-is beside it in the Show Tree).
+Under Play, while a look with something in it is loaded, is the button **Go to
+Record in the Show Tree**. It brings up the Show Tree with a cue selected and
+**Record** ready: **Record** makes a new cue after that one from what is on
+stage then. The Workbench's preview stops when you leave the Build tab, so the
+look itself is not in that cue unless something else is playing it. The
+button is not shown for an empty scene, and not for a cue (Record is beside it
+in the Show Tree). A scene's right-click menu has the same item, in **Build ▸
+Scenes**, the **Functions** tab and the Library: it loads the scene in the
+Workbench first. It is greyed on an empty scene.
 
 **Click a row** and the editor pane edits it, at full height:
 
@@ -650,7 +654,8 @@ Build ▸ Palettes, Chaser from Selection, a new scene in that folder, open or
 close everything under it. Under them, the row's own menu, the same as
 everywhere ([right-click menus](fixture-manager.md#right-click-menus)): a
 scene's **Open in Workbench**, **Assign to Control…** (in the Classic QLC+
-view only: elsewhere a control fires a cue, a cue list or a hit), **Used By ▸** (the
+view only: elsewhere a control fires a cue, a cue list or a hit), **Go to
+Record in the Show Tree**, **Used By ▸** (the
 chasers and collections it is in), **Move to Folder ▸**, **Duplicate**,
 **Rename** and **Delete…**; a palette's **Edit Palette** to **Delete
 Palette…**.
