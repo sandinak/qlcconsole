@@ -1,7 +1,8 @@
 <!--
   qlcconsole.org's front page (build.py reads it; the design is
   tools/site/DESIGN.md). Every fact here comes from README.md or a release
-  post: change the README first, then this. Placeholders:
+  post (the measured numbers from docs/performance.md and the Performance
+  page): change the README first, then this. Placeholders:
     {{IMG:repo/path.png}}  a picture (uploaded by load.py, web copy by build.py)
     {{NEWS}}               the newest release post, a line (build.py)
     {{COURSE}}             the course site
@@ -80,12 +81,17 @@ color-scheme:light;background:var(--bg);color:var(--ink);font-size:17px;line-hei
 .qx .facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 48px}
 .qx .facts h3{font-size:18px;margin-bottom:.3em}
 .qx .facts p{color:var(--soft);font-size:16px;margin:0}
+.qx .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 40px;margin:clamp(36px,4vw,56px) 0 8px;padding-top:28px;border-top:1px solid var(--line)}
+.qx .stats b{display:block;font-size:clamp(34px,3.6vw,46px);font-weight:800;line-height:1;letter-spacing:-.02em;color:var(--ink)}
+.qx .stats b small{font-size:.5em;font-weight:800;margin-left:.15em}
+.qx .stats span{display:block;margin-top:8px;color:var(--soft);font-size:16px}
+.qx .stats div{border-left:4px solid var(--amber);padding-left:16px}
 .qx .note .wrap{max-width:820px}
 .qx .note p{color:var(--soft)}
 @media(max-width:900px){.qx .hero .wrap{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:860px){.qx .paths,.qx .step,.qx .two,.qx .half{grid-template-columns:minmax(0,1fr)}.qx .step.flip .txt{order:0}
 .qx .levels{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.qx .lvl:nth-child(2){border-right:0}.qx .lvl:nth-child(-n+2){border-bottom:1px solid var(--line)}}
-@media(max-width:700px){.qx .facts{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.qx .facts,.qx .stats{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:480px){.qx .levels{grid-template-columns:minmax(0,1fr)}.qx .lvl{border-right:0;border-bottom:1px solid var(--line)}}
 </style>
 <div class="qx">
@@ -116,7 +122,6 @@ color-scheme:light;background:var(--bg);color:var(--ink);font-size:17px;line-hei
 <section class="band">
   <div class="wrap">
     <h2>Start where you are</h2>
-    <p class="lede">Whatever the show, people arrive from one of three places. Each has a short way in.</p>
     <div class="paths">
       <div>
         <p class="who">New to lighting, or teaching it</p>
@@ -161,7 +166,7 @@ color-scheme:light;background:var(--bg);color:var(--ink);font-size:17px;line-hei
       <div class="txt">
         <span class="tag">Plot the rig</span>
         <h3>Build the rig in 3D before anything is patched</h3>
-        <p>Trusses, towers, risers and scenery in the Lighting Studio, with fixtures hung on them. Every position reads in crew terms, stage left and upstage, in the units you choose.</p>
+        <p>Trusses, towers, risers and scenery in the Lighting Studio, with fixtures hung on them, in crew terms and your units.</p>
         <a href="/features/#the-lighting-studio-and-the-rig-overview">The Lighting Studio</a>
       </div>
       <div class="shot"><img src="{{IMG:tools/site/news/images/v0.6.0-lighting-studio-rig.png}}" loading="lazy" alt="The Lighting Studio: two trusses, their lights and the beams from one truss meeting at a single aim point"></div>
@@ -170,7 +175,7 @@ color-scheme:light;background:var(--bg);color:var(--ink);font-size:17px;line-hei
       <div class="txt">
         <span class="tag">Make the looks</span>
         <h3>Palettes, effects and scenes on the Workbench</h3>
-        <p>Drop colour, position and intensity palettes onto groups, add effects from a browser, and see every change live on the rig before it reaches a light.</p>
+        <p>Drop palettes and effects onto groups and see every change on the rig before it reaches a light.</p>
         <a href="/features/#build-and-the-workbench">Build and the Workbench</a>
       </div>
       <div class="shot"><img src="{{IMG:docs/images/build-tab-layout.png}}" loading="lazy" alt="The Build tab: the navigator by section, the Workbench layers and the look editor"></div>
@@ -179,7 +184,7 @@ color-scheme:light;background:var(--bg);color:var(--ink);font-size:17px;line-hei
       <div class="txt">
         <span class="tag">Write the show</span>
         <h3>The whole show as one tree of cues</h3>
-        <p>Production, cue list, cue, layer. Each song or scene gets its cues, each cue its looks, and tracking carries what you didn't change.</p>
+        <p>Each song or scene gets its cues, each cue its looks, and tracking carries what you didn't change.</p>
         <a href="/features/#the-show-tree-the-show-as-cues">The Show Tree</a>
       </div>
       <div class="shot"><img src="{{IMG:docs/course/images/lesson-1-1/showtree-tab.png}}" loading="lazy" alt="The Show Tree tab: the library, the tree of cues and the cue's properties"></div>
@@ -188,7 +193,7 @@ color-scheme:light;background:var(--bg);color:var(--ink);font-size:17px;line-hei
       <div class="txt">
         <span class="tag">Run it</span>
         <h3>Standby, GO</h3>
-        <p>The Run tab shows what is on standby and what is live, with one big GO. Two GOs a moment apart play one cue, and after a crash it offers the cue you were on.</p>
+        <p>Standby, live and one big GO. Two GOs a moment apart play one cue, and after a crash it offers the cue you were on.</p>
         <a href="/features/#run-and-the-cue-runner">Run and the Cue Runner</a>
       </div>
       <div class="shot"><img src="{{IMG:docs/course/images/lesson-1-5/run-standby.png}}" loading="lazy" alt="The Run tab: the cue list with STANDBY on the next cue and a large GO button"></div>
@@ -209,7 +214,7 @@ color-scheme:light;background:var(--bg);color:var(--ink);font-size:17px;line-hei
         <li><b>Control boards</b><span>Plug one in and it sets itself up, with its keys drawn on screen.</span></li>
       </ul>
     </div>
-    <p class="boards">Boards that set themselves up: Akai APC40 mkII, APC64, APC mini mk2 and LPD8 mk2, PMJ Black 1, MaizeDMX Playback Controller, PreSonus FaderPort 2 and iCON P1-M. <a href="/features/which-board/">Which board for which job</a></p>
+    <p class="boards">Nine boards from Akai, PMJ, MaizeDMX, PreSonus, iCON and Behringer set themselves up. <a href="/features/control-surfaces/">See their keys</a> · <a href="/features/which-board/">Which board for which job</a></p>
   </div>
 </section>
 
@@ -228,6 +233,12 @@ color-scheme:light;background:var(--bg);color:var(--ink);font-size:17px;line-hei
     </div>
     <div class="shot"><img src="{{IMG:docs/images/before-the-house-opens.png}}" loading="lazy" alt="Before the House Opens: a checklist of the show's universes, controllers, power and screen, each ready or needing a fix"></div>
   </div>
+    <div class="stats">
+      <div><b>722,000</b><span>frames in four hours of our own show on its show Mac, none late</span></div>
+      <div><b>12<small>h</small></b><span>of a real show on loop, memory level the whole way</span></div>
+      <div><b>768</b><span>universes running smoothly on an Apple M4 Mac</span></div>
+    </div>
+    <p><a class="go" href="/features/performance/">How it's measured →</a></p>
 </section>
 
 <section class="alt band" id="teach">
@@ -241,7 +252,7 @@ color-scheme:light;background:var(--bg);color:var(--ink);font-size:17px;line-hei
       <div class="lvl"><div class="n">Level 3</div><h3>Advanced</h3><p>Patching, the rig, focus and venues, show control, a real show.</p><span class="st w">Written, being checked</span></div>
     </div>
     <div class="facts">
-      <div><h3>A page per lesson for students</h3><p>The show file, the steps, the exit ticket and the work for home, reached from a QR code in the teacher guide.</p></div>
+      <div><h3>A page per lesson for students</h3><p>The show file, the steps and the exit ticket, from a QR code in the teacher guide.</p></div>
       <div><h3>Chromebooks too</h3><p>The <a href="/edit/">web editor</a> opens a show, patches fixtures and edits cues in a browser.</p></div>
       <div><h3>Feedback with no names</h3><p>Each lesson ends with zero to five stars and an optional comment. No names or addresses are kept.</p></div>
       <div><h3>Updates never land mid-show</h3><p>The app installs updates at quit, and a school can turn them off.</p></div>
@@ -258,7 +269,7 @@ if(v&&window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches)
 <section class="note band">
   <div class="wrap">
     <h2>Built on QLC+</h2>
-    <p>qlcconsole stands on QLC+. Massimo Callegari's <a href="https://www.qlcplus.org/">QLC+</a>, grown from Heikki Junnila's Q Light Controller and carried by many contributors, gives it its engine, its plugins, its fixture library and the Virtual Console, and fifteen years of shows run on them. qlcconsole keeps all of it and adds a theatre console's way of working on top.</p>
+    <p>qlcconsole stands on QLC+. Massimo Callegari's <a href="https://www.qlcplus.org/">QLC+</a>, grown from Heikki Junnila's Q Light Controller and carried by many contributors, gives it its engine, its plugins, its fixture library (1,792 definitions from 148 makers) and the Virtual Console, and fifteen years of shows run on them. qlcconsole keeps all of it and adds a theatre console's way of working on top.</p>
     <p>It is a personal fork of QLC+ 4.14.4, not affiliated with the QLC+ project, and it takes upstream's fixes in each release. If you want a general-purpose controller with a large community, use QLC+ itself, and if QLC+ 5 works for you, keep using it. <a href="/about/">Who made what</a></p>
   </div>
 </section>
