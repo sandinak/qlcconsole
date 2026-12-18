@@ -7,7 +7,9 @@ toc: yes
 ---
 QLC+ 4 has a lean, steady engine that sends every universe 50 frames a
 second. qlcconsole keeps it and measures it all the time, on real shows and
-on loads far heavier than any show.
+on loads far heavier than any show. Every number here was measured on our
+own computers, and each chart says when and on which version; your show and
+computer will differ.
 
 ## The short answer
 
@@ -22,13 +24,14 @@ on loads far heavier than any show.
 A real show is light work for all of them: a 240-fixture show uses a quarter
 of one core on a Mac or a Linux PC. The difference is headroom.
 
-![Universes the engine computes smoothly, engine only with no DMX output: Apple M4 Mac 768, Intel i7 Linux in a container 256, Raspberry Pi 5 about 102, or 134 with real-time priority](../assets/perf-universes-2.png)
+![Universes the engine computes smoothly, engine only with no DMX output: Apple M4 Mac 768, Intel i7 Linux in a container 256, Raspberry Pi 5 about 102, or 134 with real-time priority](../assets/perf-universes-3.png)
 
-Sending the DMX is not what runs out first. On an M4 Mac the app sent
-1,024 universes of Art-Net, every channel changing, at 50 fps: about 50,000
-packets a second, some 240 Mbit/s, well within a gigabit port. On a heavy
-show the engine's effects run out of time long before that, and a universe
-that isn't changing costs almost nothing to send.
+Sending the DMX is not what runs out first. On an M4 Max Mac the app sent
+1,024 universes of Art-Net at 50 fps, every universe a fresh packet each
+frame: about 50,000 packets a second, some 240 Mbit/s, well within a
+gigabit port (December 2026, sent to the Mac itself, a light show of ten
+fixtures a universe). On a heavy show the engine's effects run out of time
+first, and a universe that isn't changing costs almost nothing to send.
 
 ## What we'd buy
 
@@ -61,13 +64,22 @@ A measurable slowdown is a bug, treated like a failing test.
   over time. A release can't be published without a pass.
 - **Before a show:** hours of the real show on the computer that will run it.
 
-![Memory through hours of a real show: about 100 MB for 12 hours on an Apple M4 Mac, 190 to 200 MB for 4 hours on Intel i7 Linux, 150 to 180 MB over 5 hours on a Raspberry Pi 5, rising about 3.6 MB an hour](../assets/perf-memory-2.png)
+![Memory through hours of a real show: about 100 MB for 12 hours on an Apple M4 Mac, 190 to 200 MB for 4 hours on Intel i7 Linux, 150 to 180 MB over 5 hours on a Raspberry Pi 5, rising about 3.6 MB an hour](../assets/perf-memory-3.png)
 
 The checks before our February 2027 show found a few slow spots. A 4-hour
 run of that show on the show Mac, outputs pointed at the Mac itself,
 played 722,000 frames with none late.
 
-![What the checks on a real show fixed: picking a cue in the Show Tree 58 to 21 ms, undo or redo 88 to 61 ms, renaming a cue 75 to 55 ms](../assets/perf-fixes-2.png)
+![What the checks on a real show fixed: picking a cue in the Show Tree 58 to 21 ms, undo or redo 88 to 61 ms, renaming a cue 75 to 55 ms](../assets/perf-fixes-3.png)
+
+## Coming next
+
+Both measured on development builds, not in a release yet:
+
+- **Effects:** the engine's share of each frame on the heaviest effect in
+  our show (Fire Spread) drops from 8.4 ms to 2.7 ms, in 0.7.
+- **Rig Overview:** with the whole rig lit, panning drops from 177 ms a
+  frame to 49 ms, zooming from 201 to 78 and turning from 175 to 60.
 
 Every table, chart and method is in [the performance notes](../../../docs/performance.md)
 in the source.

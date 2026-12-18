@@ -31,8 +31,8 @@ OUT = os.path.join(HERE, "assets")
 
 INK, SOFT, GRID = "#16181c", "#5b6068", "#e6e6e3"
 BLUE, ORANGE, AQUA, BEFORE = "#257de0", "#f47230", "#00b894", "#c4c7cc"
-W, H, DPI = 7.0, 3.4, 200          # 1400 x 680 px
-VERSION = 2
+W, H, DPI = 7.0, 3.6, 200          # 1400 x 720 px
+VERSION = 3
 
 
 def style(fonts):
@@ -48,7 +48,7 @@ def frame(ax, title, sub):
     # Title and line under it flush with the picture's left edge, not the plot's.
     fig = ax.figure
     fig.text(0.02, 0.95, title, fontsize=14, fontweight="bold", va="top")
-    fig.text(0.02, 0.86, sub, fontsize=9.5, color=SOFT, va="top")
+    fig.text(0.02, 0.875, sub, fontsize=9.5, color=SOFT, va="top", linespacing=1.4)
     for s in ("top", "right", "left"):
         ax.spines[s].set_visible(False)
     ax.tick_params(length=0)
@@ -63,7 +63,7 @@ def universes():
             ("Raspberry Pi 5", 102, 134)]
     fig, ax = plt.subplots(figsize=(W, H), dpi=DPI)
     frame(ax, "Universes the engine computes smoothly",
-          "Engine only, no DMX output, on a test load far heavier than a real show; 99% of frames within 30 ms")
+          "Engine only, no DMX output, a test load far heavier than a show; 99% of frames within 30 ms.\nMeasured October to November 2026, versions 0.3 and 0.4")
     for i, (name, v, rt) in enumerate(rows):
         y = len(rows) - 1 - i
         if rt:
@@ -76,7 +76,7 @@ def universes():
     ax.xaxis.grid(True, color=GRID, linewidth=0.8)
     ax.set_axisbelow(True)
     ax.set_xlabel("Universes (512 channels each)")
-    fig.tight_layout(rect=(0, 0, 1, 0.8))
+    fig.tight_layout(rect=(0, 0, 1, 0.75))
     fig.savefig(os.path.join(OUT, f"perf-universes-{VERSION}.png"))
 
 
@@ -90,7 +90,7 @@ def memory():
              ("pi", "Raspberry Pi 5, 5 h", AQUA)]
     fig, ax = plt.subplots(figsize=(W, H), dpi=DPI)
     frame(ax, "Memory through hours of a real show",
-          "A 240-fixture show looping its cues. Level on the Mac and Linux; the Pi 5 crept up about 3.6 MB an hour")
+          "A 240-fixture show looping its cues. Level on the Mac and Linux; the Pi 5 rose 3.6 MB an hour.\nMeasured October 2026, version 0.3.0")
     for key, label, color in names:
         xs, ys = zip(*series[key])
         ax.plot(xs, ys, color=color, linewidth=2, solid_capstyle="round")
@@ -103,7 +103,7 @@ def memory():
     ax.set_xlabel("Hours")
     ax.set_ylabel("MB")
     ax.tick_params(axis="y", colors=SOFT)
-    fig.tight_layout(rect=(0, 0, 1, 0.8))
+    fig.tight_layout(rect=(0, 0, 1, 0.75))
     fig.savefig(os.path.join(OUT, f"perf-memory-{VERSION}.png"))
 
 
@@ -111,8 +111,8 @@ def fixes():
     rows = [("Pick a cue in the Show Tree", 58, 21), ("Undo or redo in the Show Tree", 88, 61),
             ("Rename a cue", 75, 55)]
     fig, ax = plt.subplots(figsize=(W, H), dpi=DPI)
-    frame(ax, "What the checks on a real show fixed",
-          "Milliseconds for each action, before and after the December 2026 fix")
+    frame(ax, "Fixed for 0.6.0, found by checks on a real show",
+          "Milliseconds for each action, before and after.\nMeasured December 2026 on an M4 Mac")
     for i, (name, b, a) in enumerate(rows):
         y = len(rows) - 1 - i
         bar(ax, y + 0.17, b, 0.32, BEFORE)
@@ -124,7 +124,7 @@ def fixes():
     ax.xaxis.grid(True, color=GRID, linewidth=0.8)
     ax.set_axisbelow(True)
     ax.set_xlabel("Milliseconds (shorter is better)")
-    fig.tight_layout(rect=(0, 0, 1, 0.8))
+    fig.tight_layout(rect=(0, 0, 1, 0.75))
     fig.savefig(os.path.join(OUT, f"perf-fixes-{VERSION}.png"))
 
 
