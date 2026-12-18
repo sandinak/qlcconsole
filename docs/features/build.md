@@ -257,7 +257,12 @@ Tree that plays the scene. The Show Tree opens with the new cue selected.
   that keeps the stage, and **Play** previews the cue. In Operate, what you are
   playing live goes on.
 - With the Workbench open in the Show Tree, it stays on what it has while you play
-  live or a cue list runs. Select the new cue to open it.
+  live or a cue list runs, in Design and in Operate:
+  - On a scene, the new cue is selected beside it. Double-click the cue to open it
+    in the Workbench. That ends Play Live, as clicking any other cue does.
+  - On a cue, that cue stays selected. Click the new one to open it. Recording
+    several in a row puts each straight after the selected cue, so the last one
+    made comes first.
 - In a view with no Show Tree (Classic QLC+) it is greyed.
 
 The button also takes a loaded collection, chaser or effect. It is not shown for

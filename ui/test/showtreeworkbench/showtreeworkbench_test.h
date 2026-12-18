@@ -135,6 +135,13 @@ private slots:
     void recordAsACueWhileDockedLive();
     void recordAsACueAfterADockedCue_data();
     void recordAsACueAfterADockedCue();
+    void recordAsACueBesideADockedCue_data();
+    void recordAsACueBesideADockedCue();
+    void recordAsACueKeepsAPickedPreview();
+    void recordAsACueBesideADockedScene_data();
+    void recordAsACueBesideADockedScene();
+    void recordAsACueThenCarryOn_data();
+    void recordAsACueThenCarryOn();
     void recordAsACueOpensInTheDockedWorkbench();
     void recordAsACueGoesInTheSelectedList();
 

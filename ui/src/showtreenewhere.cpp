@@ -365,8 +365,9 @@ quint32 ShowTreeView::recordAsCue(quint32 functionId)
         const Workbench *bench = dockedWorkbench();
         const TreeCueStack *cs = bench == nullptr ? nullptr : qobject_cast<TreeCueStack *>(bench->stack());
         if (bench != nullptr && bench->stack() != nullptr && (cs == nullptr || cs->cueId() != made))
-            said = (selected ? tr("%1. The Workbench is still on %2")
-                             : tr("%1. Still on %2: select the new cue to open it"))
+            said = (!selected ? tr("%1. Still on %2: select the new cue to open it")
+                    : bench->playsLive() ? tr("%1. The Workbench is still on %2, live: opening a cue there stops it")
+                                         : tr("%1. The Workbench is still on %2: double-click the new cue to open it"))
                        .arg(said, bench->stack()->title());
         m_hint->setText(said);
     }

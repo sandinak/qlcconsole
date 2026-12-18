@@ -588,9 +588,7 @@ void ShowTreeView::resumeWorkbench()
 
 bool ShowTreeView::showMadeCue(quint32 cueId)
 {
-    m_lastPickedCue = cueId;            // shown, not picked over a run
     const bool listRuns = !m_st->listsRunning().isEmpty();
-    m_previewStopped = listRuns;
     /* The Workbench was docked here when the tab was left: it would come
        back a moment after the tab does, on the cue it had, take Build's (and
        with it what plays live there), select that cue and play it. The new
@@ -607,11 +605,14 @@ bool ShowTreeView::showMadeCue(quint32 cueId)
     QTreeWidgetItem *item = nullptr;
     if (stays && qobject_cast<TreeCueStack *>(bench->stack()) != nullptr)
     {
-        // Its page is the tree's, for the cue selected: that cue stays so.
+        // Its page is the tree's, for the cue selected: that cue stays so,
+        // and stays the one picked (a click on a layer of it is no pick).
         item = findItem(cueId, invalidId());
     }
     else
     {
+        m_lastPickedCue = cueId;        // shown, not picked over a run
+        m_previewStopped = listRuns;
         const bool was = m_wb != nullptr && m_wb->syncing;
         if (stays)
             m_wb->syncing = true;       // selected, not opened

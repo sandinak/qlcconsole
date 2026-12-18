@@ -420,8 +420,8 @@ public:
      *  runs; in Operate what plays goes on. The cue (invalid: none made). */
     quint32 recordAsCue(quint32 functionId);
     /** Shows @a cueId, just made, with nothing on stage changed by it: a
-     *  docked Workbench that is live (or plays over a running list) stays on
-     *  what it has. False when the tree's selection stays there too. */
+     *  docked Workbench that is live, or docked while a cue list runs (in
+     *  Design or Operate), stays on what it has. False when the tree's selection stays there too. */
     bool showMadeCue(quint32 cueId);
     /** W5: Restore original for list @a listId: asks, then the list leaves
      *  the tree, the originals go back to their folders and what fires the
