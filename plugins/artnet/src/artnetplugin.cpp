@@ -929,6 +929,25 @@ bool ArtNetPlugin::sendRDMCommand(quint32 universe, quint32 line, uchar command,
     return false;
 }
 
+bool ArtNetPlugin::sendRDMToPort(quint32 line, const QString &target, quint32 port,
+                                 uchar command, QVariantList params, bool flush)
+{
+    if (line >= quint32(m_IOmapping.count()))
+        return false;
+
+    /* A node on a line with nothing patched still needs a controller to
+       hear its answer (see probeTarget()); an inert one is made here. */
+    ArtNetController *controller = ensureController(int(line));
+    if (controller == NULL)
+        return false;
+
+    /* An empty target is the broadcast: every node listening on the port */
+    const QHostAddress node = target.isEmpty() ? QHostAddress() : QHostAddress(target);
+    if (target.isEmpty() == false && node.isNull())
+        return false;
+    return controller->sendRDMToPort(node, port, command, params, flush);
+}
+
 /*********************************************************************
  * ArtNet socket
  *********************************************************************/

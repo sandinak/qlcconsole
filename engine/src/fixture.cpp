@@ -1122,6 +1122,27 @@ QString Fixture::behaviourName(Behaviour behaviour)
     }
 }
 
+QString Fixture::normalizedRdmUid(const QString &uid)
+{
+    QString hex = uid.trimmed().toUpper();
+    hex.remove(QLatin1Char(':'));
+    if (hex.length() != 12)
+        return QString();
+    for (const QChar c : hex)
+        if (!((c >= QLatin1Char('0') && c <= QLatin1Char('9')) || (c >= QLatin1Char('A') && c <= QLatin1Char('F'))))
+            return QString();
+    return hex;
+}
+
+void Fixture::setRdmUid(const QString &uid)
+{
+    const QString n = normalizedRdmUid(uid);
+    if (n == m_rdmUid)
+        return;
+    m_rdmUid = n;
+    emit changed(m_id);
+}
+
 void Fixture::setOwner(RigOwner::Owner owner)
 {
     if (int(owner) < int(RigOwner::Unset) || int(owner) > int(RigOwner::Rental))
@@ -1963,6 +1984,10 @@ bool Fixture::loadXML(QXmlStreamReader &xmlDoc, Doc *doc,
         {
             m_owner.store(int(RigOwner::fromXmlName(xmlDoc.readElementText())), std::memory_order_relaxed);
         }
+        else if (xmlDoc.name() == KXMLFixtureRdmUid)
+        {
+            m_rdmUid = normalizedRdmUid(xmlDoc.readElementText());
+        }
         else if (xmlDoc.name() == KXMLFixtureChannelModifier)
         {
             QXmlStreamAttributes attrs = xmlDoc.attributes();
@@ -2248,6 +2273,10 @@ bool Fixture::saveXML(QXmlStreamWriter *doc) const
        says is byte-identical. */
     if (owner() != RigOwner::Unset)
         doc->writeTextElement(KXMLFixtureOwner, RigOwner::xmlName(owner()));
+    /* The RDM unit it is matched to: only when known (upstream skips it) */
+    if (m_rdmUid.isEmpty() == false)
+        doc->writeTextElement(KXMLFixtureRdmUid,
+                              QStringLiteral("%1:%2").arg(m_rdmUid.left(4), m_rdmUid.mid(4)));
     /* Channel count */
     doc->writeTextElement(KXMLFixtureChannels, QString::number(channels()));
 
