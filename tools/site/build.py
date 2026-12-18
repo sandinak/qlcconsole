@@ -521,15 +521,17 @@ def role_score(cells, jobs):
 # when it has been used, with when and how.
 BENCHED = {n: "Tried on our own unit, December 2026" for n in (
     "Behringer X-Touch", "APC40 mkII", "APC64", "APC mini mk2", "Akai LPD8 mk2", "MaizeDMX Playback Controller",
-    "PMJ Black 1", "PreSonus FaderPort 2", "iCON P1-M", "DualSense / DS4")}
+    "PMJ Black 1", "PreSonus FaderPort 2", "DualSense / DS4")}
+# Not yet: the iCON P1-M (the owner, 2026-12-18: "p1m we need to test").
 
 # The board we recommend for each role, from using them (the owner,
-# 2026-12-18: the X-Touch for programming; the MaizeDMX or a pad for running
-# the show; the APC40 for busking). A role with none names no pick: the
+# 2026-12-18: the X-Touch for programming and playback to music; the MaizeDMX
+# or a pad for running the show; the APC40 for busking). A role with none names no pick: the
 # ratings above only say what a board's controls can do, not how it holds
 # up in use, so they never pick a board by themselves.
 OUR_PICKS = {
     "Programmer": ("Behringer X-Touch",),
+    "Playback to music": ("Behringer X-Touch",),
     "Show caller": ("MaizeDMX Playback Controller",),
     "Busking operator": ("APC40 mkII",),
     "On the stage": ("DualSense / DS4",),
