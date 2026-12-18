@@ -284,7 +284,7 @@ WledConfigCheck::Finding WledConfigCheck::evaluate(Doc *doc, const Fixture *fx, 
 
         if (!realtime && both.isEmpty())
         {
-            f.problems << (ddp ? tr("does not listen for realtime streams (DDP) at all")
+            f.problems << (ddp ? tr("has Receive realtime streams off (WLED 16 still takes DDP, older versions may not)")
                                : tr("does not listen for Art-Net or sACN at all"));
             wantLive[QStringLiteral("en")] = true;
             f.changes << tr("Receive realtime streams: off → on");
