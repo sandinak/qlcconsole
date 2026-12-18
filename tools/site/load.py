@@ -9,7 +9,7 @@
 # pictures by file name. WP_CLI (default ~branson/bin/wp-cli.phar) is copied
 # to a temporary file the web user can read, for the run only.
 
-import json, os, re, shutil, subprocess, sys, tempfile
+import hashlib, json, os, re, shutil, subprocess, sys, tempfile
 from html import escape
 
 # The top bar and the footer are ours (the design is tools/site/DESIGN.md):
@@ -207,18 +207,33 @@ try:
 
     # --- pictures
     att = {}
+    # A picture is found by its name, and used only if the file the site
+    # holds is the same as ours (sha1): a picture changed under the same
+    # name (a redrawn board) goes up as NAME-<sha1 prefix>, so an old copy
+    # is never shown in its place. The old one stays in the media library.
     for rp in site["images"]:
         name = os.path.splitext(os.path.basename(rp))[0]
-        found = wp("post", "list", "--post_type=attachment", f"--name={name}", "--field=ID").split()
-        if found:
-            aid = found[0]
-        else:
-            tmp = os.path.join(tempfile.mkdtemp(), os.path.basename(rp))
-            shutil.copyfile(os.path.join(D, "img", rp), tmp)
+        local = os.path.join(D, "img", rp)
+        with open(local, "rb") as f:
+            sha = hashlib.sha1(f.read()).hexdigest()
+        aid = None
+        for cand in (name, f"{name}-{sha[:8]}"):
+            for i in wp("post", "list", "--post_type=attachment", f"--name={cand}", "--field=ID").split():
+                if wp("eval", f"echo sha1_file(wp_get_original_image_path({int(i)}) ?: get_attached_file({int(i)}));") == sha:
+                    aid = i
+                    break
+            if aid:
+                break
+        if aid is None:
+            taken = wp("post", "list", "--post_type=attachment", f"--name={name}", "--field=ID").split()
+            title = f"{name}-{sha[:8]}" if taken else name
+            tmp = os.path.join(tempfile.mkdtemp(), title + os.path.splitext(rp)[1])
+            shutil.copyfile(local, tmp)
             os.chmod(os.path.dirname(tmp), 0o755)
             os.chmod(tmp, 0o644)
-            aid = wp("media", "import", tmp, "--porcelain", f"--title={name}")
+            aid = wp("media", "import", tmp, "--porcelain", f"--title={title}")
             shutil.rmtree(os.path.dirname(tmp))
+            print("picture", title, "(new)" if not taken else "(changed: uploaded under a new name)")
         urls = json.loads(wp("eval", f"echo json_encode([wp_get_attachment_url({int(aid)}), "
                                      f"wp_get_attachment_image_url({int(aid)}, 'large')]);"))
         att[rp] = {"id": int(aid), "url": urls[0], "large": urls[1] or urls[0]}
