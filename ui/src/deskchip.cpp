@@ -19,6 +19,7 @@
 
 #include "deskrecord.h"
 #include "deskchip.h"
+#include "footericons.h"
 #include "doc.h"
 
 DeskChip::DeskChip(Doc *doc, QWidget *parent)
@@ -129,7 +130,7 @@ void DeskChip::refresh()
         case NotPatched: colour = QStringLiteral("#d32f2f"); setProperty("deskState", QStringLiteral("notpatched")); break;
         case Hidden: break;
     }
-    setStyleSheet(QStringLiteral("QToolButton { color: %1; font-weight: bold; padding: 0 6px; border: none; }")
+    FooterChips::setStyle(this, QStringLiteral("QToolButton { color: %1; font-weight: bold; padding: 0 6px; border: none; }")
                       .arg(colour));
     if (this->text() != text)
         setText(text);

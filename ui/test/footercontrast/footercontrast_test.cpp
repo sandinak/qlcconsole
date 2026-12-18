@@ -1,0 +1,517 @@
+/*
+  Q Light Controller Plus
+  footercontrast_test.cpp
+
+  Copyright (C) Branson Matheson
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+*/
+
+#include <QRegularExpression>
+#include <QStyleFactory>
+#include <QApplication>
+#include <QElapsedTimer>
+#include <QTemporaryDir>
+#include <QStyleOption>
+#include <QScopeGuard>
+#include <QProxyStyle>
+#include <QPushButton>
+#include <QToolButton>
+#include <QStatusBar>
+#include <QPainter>
+#include <QPointer>
+#include <QAction>
+#include <QLabel>
+#include <QImage>
+#include <QHash>
+#include <QMenu>
+#include <QDir>
+#include <QtMath>
+#include <QtTest>
+
+#include "../../../engine/test/common/stdprelude.h"
+#define private public
+#define protected public
+#include "app.h"
+#include "programmercontroller.h"
+#include "showcontrol.h"
+#undef protected
+#undef private
+#include "footercontrast_test.h"
+#include "speedmastersfooter.h"
+#include "venuecorrections.h"
+#include "teachingsettings.h"
+#include "inputoutputmap.h"
+#include "editlivechip.h"
+#include "footericons.h"
+#include "deskrecord.h"
+#include "showlevel.h"
+#include "deskchip.h"
+#include "venuemenu.h"
+#include "doc.h"
+
+namespace
+{
+/* What the native macOS style does that Fusion does not: it paints its own
+   button face, in macOS's Light or Dark whatever the palette, under a tool or
+   push button whose stylesheet has no border or background of its own. The
+   colours are QMacStyle's, read from its pixels with Qt 6.9.3 (the style
+   itself needs the cocoa platform, so it cannot run in the gate). */
+bool s_macDark = false;
+
+class MacFaceStyle final : public QProxyStyle
+{
+public:
+    MacFaceStyle() : QProxyStyle(QStyleFactory::create(QStringLiteral("Fusion"))) { }
+
+    void drawComplexControl(ComplexControl control, const QStyleOptionComplex *option, QPainter *p,
+                            const QWidget *widget) const override
+    {
+        if (control != CC_ToolButton)
+        {
+            QProxyStyle::drawComplexControl(control, option, p, widget);
+            return;
+        }
+        face(p, option->rect);
+        if (const QStyleOptionToolButton *tb = qstyleoption_cast<const QStyleOptionToolButton *>(option))
+            proxy()->drawControl(CE_ToolButtonLabel, tb, p, widget);
+    }
+
+    void drawControl(ControlElement element, const QStyleOption *option, QPainter *p,
+                     const QWidget *widget) const override
+    {
+        if (element == CE_PushButtonBevel)
+            face(p, option->rect);
+        else
+            QProxyStyle::drawControl(element, option, p, widget);
+    }
+
+private:
+    static void face(QPainter *p, const QRect &r)
+    {
+        p->fillRect(r, s_macDark ? QColor(255, 255, 255, 36) : QColor("#f5f5f5"));
+    }
+};
+
+double luminance(const QColor &c)
+{
+    auto lin = [](qreal v) { return v <= 0.03928 ? v / 12.92 : qPow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+}
+
+double contrast(const QColor &a, const QColor &b)
+{
+    const double la = luminance(a), lb = luminance(b);
+    return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
+}
+
+/* The palettes macOS gives in Light and in Dark (Qt 6.9.3). */
+QPalette macPalette(const QPalette &base, bool dark)
+{
+    QPalette p = base;
+    const QColor page(dark ? "#1e1e1e" : "#ffffff");
+    const QColor ink = dark ? QColor(255, 255, 255, 216) : QColor(0, 0, 0, 216);
+    for (QPalette::ColorRole r : { QPalette::Window, QPalette::Base, QPalette::Button })
+        p.setColor(r, page);
+    for (QPalette::ColorRole r : { QPalette::WindowText, QPalette::Text, QPalette::ButtonText })
+        p.setColor(r, ink);
+    p.setColor(QPalette::AlternateBase, QColor(dark ? "#262626" : "#f4f5f5"));
+    p.setColor(QPalette::Link, QColor(dark ? "#419cff" : "#0068da"));
+    p.setColor(QPalette::Mid, QColor(dark ? "#4a4a4a" : "#b8b8b8"));
+    return p;
+}
+
+void settle(int ms = 30)
+{
+    QElapsedTimer t;
+    t.start();
+    do
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    while (t.elapsed() < ms);
+}
+
+QString textOf(QWidget *w)
+{
+    if (QLabel *l = qobject_cast<QLabel *>(w))
+        return l->text();
+    if (QAbstractButton *b = qobject_cast<QAbstractButton *>(w))
+        return b->text();
+    return QString();
+}
+
+void setTextOf(QWidget *w, const QString &text)
+{
+    if (QLabel *l = qobject_cast<QLabel *>(w))
+        l->setText(text);
+    else if (QAbstractButton *b = qobject_cast<QAbstractButton *>(w))
+        b->setText(text);
+}
+
+/* The chip's words as solid blocks, its markup kept: the same ink, with no
+   thin strokes for the font smoothing to fade. */
+QString asBlocks(QString text)
+{
+    const QString blocks(3, QChar(0x2588));
+    if (!Qt::mightBeRichText(text))
+        return blocks;
+    static const QRegularExpression words(QStringLiteral(">[^<]+<"));
+    return text.replace(words, QLatin1Char('>') + blocks + QLatin1Char('<'));
+}
+}
+
+void FooterContrast_Test::initTestCase()
+{
+    QApplication::setStyle(new MacFaceStyle);
+    m_native = QApplication::palette();
+    m_app = new App();
+    m_app->init();
+    m_app->resize(6000, 700);       // room for every chip at once
+    m_app->show();
+    settle(200);
+}
+
+void FooterContrast_Test::cleanupTestCase()
+{
+    m_app->doc()->resetModified();
+    delete m_app;
+    m_app = nullptr;
+    QApplication::setPalette(m_native);
+}
+
+void FooterContrast_Test::useTheme(int theme, bool macDark)
+{
+    s_macDark = macDark;
+    m_app->m_defaultPalette = macPalette(m_native, macDark);
+    m_app->m_theme = theme;
+    m_app->applyTheme();
+}
+
+void FooterContrast_Test::measure(const QString &state, QMap<QString, QPair<double, QString>> &worst)
+{
+    QStatusBar *sb = m_app->statusBar();
+    QList<QPair<QWidget *, QString>> chips;
+    for (QWidget *w : sb->findChildren<QWidget *>())
+    {
+        const bool words = qobject_cast<QLabel *>(w) != nullptr || qobject_cast<QToolButton *>(w) != nullptr
+                           || qobject_cast<QPushButton *>(w) != nullptr;
+        if (!words || qobject_cast<FooterBadge *>(w) != nullptr || !w->isVisible() || !w->isEnabled()
+            || w->objectName() == QLatin1String("footerMessage") || textOf(w).isEmpty())
+            continue;
+        chips << qMakePair(w, textOf(w));
+    }
+    for (const auto &c : chips)
+        setTextOf(c.first, asBlocks(c.second));
+    const QImage img = m_app->grab().toImage().convertToFormat(QImage::Format_RGB32);
+    const qreal dpr = img.devicePixelRatio();
+    for (const auto &c : chips)
+    {
+        QWidget *w = c.first;
+        // Inside its frame, if it draws one.
+        const QRect r = QRect(w->mapTo(m_app, QPoint(0, 0)), w->size()).adjusted(3, 2, -3, -2);
+        const QRect px = QRect(QPoint(qCeil(r.left() * dpr), qCeil(r.top() * dpr)),
+                               QPoint(qFloor(r.right() * dpr), qFloor(r.bottom() * dpr))).intersected(img.rect());
+        setTextOf(w, c.second);
+        if (px.width() < 6 || px.height() < 6)
+            continue;
+        QHash<QRgb, int> count;
+        for (int y = px.top(); y <= px.bottom(); ++y)
+            for (int x = px.left(); x <= px.right(); ++x)
+                count[img.pixel(x, y)]++;
+        // The two solid colours: the commonest, and the one most unlike it.
+        QRgb most = 0;
+        int n = -1;
+        for (auto it = count.cbegin(); it != count.cend(); ++it)
+            if (it.value() > n)
+            {
+                n = it.value();
+                most = it.key();
+            }
+        double best = 1.0;
+        QRgb other = most;
+        for (auto it = count.cbegin(); it != count.cend(); ++it)
+            if (it.value() >= 12 && contrast(QColor(it.key()), QColor(most)) > best)
+            {
+                best = contrast(QColor(it.key()), QColor(most));
+                other = it.key();
+            }
+        QString name = w->objectName();
+        for (QWidget *p = w; p != sb && name.isEmpty(); p = p->parentWidget())
+            name = !p->property("footerId").toString().isEmpty() ? p->property("footerId").toString() : p->objectName();
+        if (name.isEmpty())
+            name = QString::fromLatin1(w->metaObject()->className());
+        const QString key = name;
+        if (!worst.contains(key) || best < worst.value(key).first)
+            worst.insert(key, qMakePair(best, QStringLiteral("%1 (%2 and %3)")
+                                                  .arg(state, QColor(most).name(), QColor(other).name())));
+    }
+}
+
+void FooterContrast_Test::sweep(QMap<QString, QPair<double, QString>> &worst)
+{
+    App *a = m_app;
+    Doc *doc = a->doc();
+    ProgrammerController *pc = doc->programmer();
+    QStatusBar *sb = a->statusBar();
+
+    // Every chip on show, whether or not it has something to say.
+    for (QWidget *w : sb->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+    {
+        if (qobject_cast<FooterBadge *>(w) != nullptr || w->objectName() == QLatin1String("footerMessage"))
+            continue;
+        if (qobject_cast<QLabel *>(w) != nullptr || qobject_cast<QToolButton *>(w) != nullptr)
+        {
+            if (textOf(w).isEmpty())
+                setTextOf(w, QStringLiteral("Chip"));
+        }
+        w->show();
+    }
+    for (QWidget *w : a->m_statusEditLive->findChildren<QWidget *>())
+        w->show();
+
+    // At rest: saved, no cue list, nothing held.
+    doc->resetModified();
+    a->updateStageIndicator();
+    measure(QStringLiteral("at rest"), worst);
+
+    // Unsaved, with edits in the programmer; then saved, still revertable.
+    pc->m_editedScenes.insert(1);
+    doc->setModified();
+    a->slotProgrammerDirtyChanged(true);
+    measure(QStringLiteral("unsaved"), worst);
+    doc->resetModified();
+    a->slotProgrammerDirtyChanged(true);
+    measure(QStringLiteral("saved, revertable"), worst);
+    pc->m_editedScenes.clear();
+
+    a->slotPadModeChanged(Doc::PadModeGoboSelect);
+    typedef ProgrammerController::FollowSpotStatus Follow;
+    for (Follow::State s : { Follow::NoStick, Follow::Holding, Follow::Moving })
+    {
+        pc->m_followStatus.state = s;
+        a->updateFollowChip();
+        measure(QStringLiteral("follow state %1").arg(int(s)), worst);
+    }
+    pc->m_followStatus = Follow();
+
+    // What lights the stage.
+    doc->teachingSettings()->setEnabled(true);
+    doc->teachingSettings()->setAllowOutput(false);
+    a->updateStageIndicator();
+    a->m_statusTeachingLabel->show();
+    measure(QStringLiteral("held"), worst);
+    doc->teachingSettings()->setEnabled(false);
+    doc->inputOutputMap()->setBlackout(true);
+    a->updateStageIndicator();
+    measure(QStringLiteral("blackout"), worst);
+    doc->inputOutputMap()->setBlackout(false);
+
+    // A GO held by the double-GO guard.
+    ShowControl *sc = doc->showControl();
+    sc->m_heldText = QStringLiteral("GO held");
+    sc->m_heldAt = sc->guardNow();
+    a->slotUpdateStandby();
+    measure(QStringLiteral("GO held"), worst);
+    sc->m_heldText.clear();
+    sc->m_heldAt = -1;
+    a->slotUpdateStandby();
+    a->m_statusStandby->setText(QStringLiteral("Next: 5"));
+    a->m_statusStandby->show();
+
+    // Edit Live below its level.
+    ShowLevel::instance()->setLevel(ShowLevel::Student);
+    a->m_statusEditLive->show();
+    measure(QStringLiteral("Student"), worst);
+    ShowLevel::instance()->setLevel(ShowLevel::Standard);
+
+    // The desk's one warning.
+    DeskRecord *desk = doc->deskRecord();
+    DeskRecord::Binding go;
+    go.identity = QStringLiteral("test:board");
+    go.device = QStringLiteral("Board");
+    go.plugin = QStringLiteral("MIDI");
+    go.channel = 1;
+    desk->setBinding(DeskRecord::Go, go);
+    a->m_statusDeskChip->refresh();
+    a->m_statusDeskChip->show();
+    measure(QStringLiteral("desk warning"), worst);
+    desk->clear(DeskRecord::Go);
+
+    // A speed master's level while it is moved, across the whole button.
+    SpeedMasterButton *speed = a->m_statusSpeedMasters->button(0);
+    speed->setState(SpeedMasterButton::NoBeat, 0.5, 1.0, 1.0);
+    measure(QStringLiteral("level moved"), worst);
+    speed->setState(SpeedMasterButton::NoBeat, 0.5, 0.0, 0.0);
+}
+
+QString FooterContrast_Test::judge(const QString &where, const QMap<QString, QPair<double, QString>> &worst) const
+{
+    QStringList bad, all;
+    for (auto it = worst.cbegin(); it != worst.cend(); ++it)
+    {
+        all << QStringLiteral("%1 %2").arg(it.key()).arg(it.value().first, 0, 'f', 2);
+        if (it.value().first < 4.5)
+            bad << QStringLiteral("%1: %2 %3:1, %4").arg(where, it.key()).arg(it.value().first, 0, 'f', 2)
+                       .arg(it.value().second);
+    }
+    qInfo().noquote() << "CONTRAST" << where + QLatin1Char(':') << all.join(QStringLiteral(", "));
+    // The chips this is about were really on show, and measured.
+    for (const char *name : { "footerVenue", "footerStage", "footerStandby", "footerTeaching", "footerLevel",
+                              "footerFollow", "footerOverrides", "footerDesk", "footerUpdate", "footerReadiness",
+                              "editLiveChip", "programmer", "padmode", "saved", "speed" })
+        if (!worst.contains(QLatin1String(name)))
+            bad << QStringLiteral("%1: %2 was not measured").arg(where, QLatin1String(name));
+    return bad.join(QLatin1Char('\n'));
+}
+
+void FooterContrast_Test::everyChipReadsOnEveryTheme()
+{
+    const QList<QPair<int, QString>> themes = {
+        { App::ThemeDefault, "default" }, { App::ThemeTan, "tan" }, { App::ThemeBlue, "blue" },
+        { App::ThemeQLCOriginal, "qlc-original" }, { App::ThemeRedShift, "redshift" },
+        { App::ThemeVSCodeDark, "vscode-dark" } };
+    QCOMPARE(themes.size(), App::themeChoices().size());    // a new theme: measured here too
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    QStringList bad;
+    for (bool dark : { false, true })
+        for (const auto &t : themes)
+        {
+            useTheme(t.first, dark);
+            const QString where = t.second + (dark ? QStringLiteral(", macOS Dark") : QStringLiteral(", macOS Light"));
+            QMap<QString, QPair<double, QString>> worst;
+            sweep(worst);
+            const QString said = judge(where, worst);
+            if (!said.isEmpty())
+                bad << said;
+            if (!shots.isEmpty())
+            {
+                QDir().mkpath(shots);
+                m_app->resize(1440, 700);
+                settle(60);
+                m_app->grab(QRect(QPoint(0, m_app->height() - 40), QSize(m_app->width(), 40)))
+                    .save(QDir(shots).filePath(QStringLiteral("footer-%1-macos-%2.png")
+                                                   .arg(t.second, dark ? "dark" : "light")));
+                m_app->resize(6000, 700);
+                settle(60);
+            }
+        }
+    QVERIFY2(bad.isEmpty(), qPrintable(QLatin1Char('\n') + bad.join(QLatin1Char('\n'))));
+}
+
+void FooterContrast_Test::everyChipReadsInBlind()
+{
+    InputOutputMap *iom = m_app->doc()->inputOutputMap();
+    auto off = qScopeGuard([iom]() { iom->setOutputInhibited(false); });
+    QStringList bad;
+    for (int theme : { int(App::ThemeQLCOriginal), int(App::ThemeVSCodeDark) })
+    {
+        useTheme(theme, false);
+        iom->setOutputInhibited(true);
+        m_app->updateBlindLook();
+        QMap<QString, QPair<double, QString>> worst;
+        sweep(worst);
+        const QString said = judge(QStringLiteral("Blind, theme %1").arg(theme), worst);
+        if (!said.isEmpty())
+            bad << said;
+        iom->setOutputInhibited(false);
+        m_app->updateBlindLook();
+    }
+    QVERIFY2(bad.isEmpty(), qPrintable(QLatin1Char('\n') + bad.join(QLatin1Char('\n'))));
+}
+
+void FooterContrast_Test::theDefaultThemeFollowsMacOSLive()
+{
+    useTheme(App::ThemeDefault, false);
+    QStringList bad;
+    for (bool dark : { true, false })
+    {
+        // What macOS's own switch does to the application: the palette alone.
+        s_macDark = dark;
+        QApplication::setPalette(App::themePalette(App::ThemeDefault, macPalette(m_native, dark)));
+        settle();
+        QMap<QString, QPair<double, QString>> worst;
+        // Nothing sets a chip again here: only what each was wearing.
+        measure(QStringLiteral("after the switch"), worst);
+        QVERIFY(worst.contains(QStringLiteral("footerVenue")) && worst.contains(QStringLiteral("footerOverrides")));
+        for (auto it = worst.cbegin(); it != worst.cend(); ++it)
+            if (it.value().first < 4.5)
+                bad << QStringLiteral("macOS to %1: %2 %3:1, %4").arg(dark ? "Dark" : "Light", it.key())
+                           .arg(it.value().first, 0, 'f', 2).arg(it.value().second);
+    }
+    QVERIFY2(bad.isEmpty(), qPrintable(QLatin1Char('\n') + bad.join(QLatin1Char('\n'))));
+}
+
+void FooterContrast_Test::theVenueChipFollowsSwitchVenue()
+{
+    useTheme(App::ThemeVSCodeDark, false);
+    VenueCorrections *vc = m_app->doc()->programmer()->venueCorrections();
+    QTemporaryDir dir;
+    auto back = qScopeGuard([vc]() {
+        vc->setActiveVenue(QString());
+        vc->reset();
+    });
+    vc->setShowFile(dir.filePath(QStringLiteral("Tour.qlcc")), false);
+    const QString lincoln = vc->addVenue(QStringLiteral("Lincoln HS"));
+    const QString kennedy = vc->addVenue(QStringLiteral("Kennedy MS"));
+    QVERIFY(!lincoln.isEmpty() && !kennedy.isEmpty());
+
+    VenueChip *chip = m_app->m_venueChip;
+    QVERIFY(chip != nullptr && chip->isVisible());
+    auto pixels = [this, chip]() {
+        return m_app->grab(QRect(chip->mapTo(m_app, QPoint(0, 0)), chip->size())).toImage();
+    };
+    // As the operator does it: the chip clicked, Switch Venue ▸ the name.
+    auto pick = [this, chip](const QString &name) {
+        chip->click();
+        QMenu *menu = chip->menu();
+        QAction *found = nullptr;
+        if (menu != nullptr)
+            if (QMenu *sw = menu->findChild<QMenu *>(QStringLiteral("venueSwitchMenu")))
+                for (QAction *a : sw->actions())
+                    if (a->text() == name || (name.isEmpty() && a->text().startsWith(QLatin1String("None"))))
+                        found = a;
+        if (found != nullptr)
+            found->trigger();
+        if (menu != nullptr)
+            menu->close();
+        return found != nullptr;
+    };
+
+    QCOMPARE(chip->text(), QStringLiteral("Set Venue…"));
+    settle();
+    const QImage none = pixels();
+    QVERIFY(pick(lincoln));
+    QCOMPARE(chip->text(), QStringLiteral("Venue: Lincoln HS"));        // at once, no event loop
+    settle();
+    const QImage a = pixels();
+    QVERIFY(a != none);
+    QVERIFY(pick(kennedy));
+    QCOMPARE(chip->text(), QStringLiteral("Venue: Kennedy MS"));
+    QVERIFY(chip->toolTip().contains(QStringLiteral("Kennedy MS")));
+    settle();
+    QVERIFY(pixels() != a);
+    QVERIFY(pick(QString()));
+    QCOMPARE(chip->text(), QStringLiteral("Set Venue…"));
+    settle();
+    QCOMPARE(pixels().size(), none.size());
+}
+
+int main(int argc, char **argv)
+{
+    QTemporaryDir home;
+    qputenv("HOME", home.path().toUtf8());
+    qputenv("QLC_NO_RECOVERY_PROMPT", "1");
+    QApplication app(argc, argv);
+    QCoreApplication::setOrganizationName(QStringLiteral("qlcconsole-test"));
+    FooterContrast_Test test;
+    return QTest::qExec(&test, argc, argv);
+}

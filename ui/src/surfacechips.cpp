@@ -27,6 +27,7 @@
 #include <QPalette>
 
 #include "surfacechips.h"
+#include "footericons.h"
 #include "boardtransport.h"
 #include "surfacelayout.h"
 #include "inputoutputmap.h"
@@ -320,6 +321,9 @@ bool SurfaceChips::eventFilter(QObject *watched, QEvent *event)
         popupMenu();
         return true;
     }
+    // A theme change: the board's glyph is drawn again in the words' colour.
+    if (watched == m_chip && event->type() == QEvent::PaletteChange && m_chip->property("plainInk").toBool())
+        m_chip->setIcon(boardIcon(m_chip->palette().color(QPalette::WindowText)));
     return QWidget::eventFilter(watched, event);
 }
 
@@ -580,11 +584,12 @@ void SurfaceChips::rebuild()
         style = base + QStringLiteral("background: #5b4a9e; color: white; border-radius: 3px; }");
     else
         style = base + QStringLiteral("}");
-    b->setStyleSheet(style);
+    FooterChips::setStyle(b, style);
     const QColor ink = m_state == Conflict ? QColor(0x1d, 0x1d, 0x1d)
                        : (m_state == Missing && (!stopRed || blinkLit)) || flashing ? QColor(Qt::white)
                        : b->palette().color(QPalette::WindowText);
     b->setIcon(boardIcon(ink));
+    b->setProperty("plainInk", m_state == Normal && !flashing);
     if (m_height > 0)
         b->setFixedHeight(m_height);
     b->installEventFilter(this);
@@ -610,7 +615,7 @@ void SurfaceChips::rebuild()
     m->setToolTip(tr("Every control surface set up on this show: its map, send to the board again, profile, "
                      "feedback, lamp test, board log and stop guard; Control Surfaces."));
     m->setAccessibleName(tr("Menu of the control surfaces"));
-    m->setStyleSheet(QStringLiteral("QToolButton { padding: 0 4px 0 0; border: none; }"));
+    FooterChips::setStyle(m, QStringLiteral("QToolButton { padding: 0 4px 0 0; border: none; }"));
     if (m_height > 0)
         m->setFixedHeight(m_height);
     connect(m, &QToolButton::clicked, this, [this]() { popupMenu(); });

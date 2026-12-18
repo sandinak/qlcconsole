@@ -188,6 +188,10 @@ namespace AppUtil
      */
     QColor menuDisabledTextColor(const QPalette &pal);
 
+    /** @p colour, lightened on a dark page or darkened on a light one until
+     *  it reads (WCAG AA, 4.5:1) on both @p window and @p base; its hue kept. */
+    QColor readableColor(QColor colour, const QColor &window, const QColor &base);
+
     /*********************************************************************
      * Digits
      *********************************************************************/
