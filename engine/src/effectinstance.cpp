@@ -840,15 +840,23 @@ void EffectInstance::prepareSceneBase()
     /* A light whose level a child (or a lower layer) sets: that one's
        Dimmer scales the effect's colour there, not this look's. A child
        with only a Colour leaves this look's Dimmer on it. */
-    const QHash<quint32, QList<quint32> > bases = scene->baseScenes();
-    for (auto it = bases.constBegin(); it != bases.constEnd(); ++it)
-        if (const Scene *other = baseSceneFor(scene, it.key(), QLCPalette::Dimmer))
-        {
-            if (m_lookDimmerOf.isEmpty())
-                for (quint32 fid : scene->writtenFixtures(m_effectPaletteId))
-                    m_lookDimmerOf.insert(fid, m_lookDimmer);
-            m_lookDimmerOf.insert(it.key(), lookDimmerOfScene(m_doc, other));
-        }
+    QList<const Scene *> played;
+    for (quint32 sid : m_alsoScenes)
+        if (const Scene *also = qobject_cast<const Scene*>(m_doc->function(sid)))
+            played << also;
+    played << scene;
+    for (const Scene *own : std::as_const(played))
+    {
+        const QHash<quint32, QList<quint32> > bases = own->baseScenes();
+        for (auto it = bases.constBegin(); it != bases.constEnd(); ++it)
+            if (const Scene *other = baseSceneFor(own, it.key(), QLCPalette::Dimmer))
+            {
+                if (m_lookDimmerOf.isEmpty())
+                    for (quint32 fid : scene->writtenFixtures(m_effectPaletteId))
+                        m_lookDimmerOf.insert(fid, m_lookDimmer);
+                m_lookDimmerOf.insert(it.key(), lookDimmerOfScene(m_doc, other));
+            }
+    }
 }
 
 void EffectInstance::buildSceneBaseValues() const
