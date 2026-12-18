@@ -57,6 +57,8 @@ color-scheme:light;background:var(--bg);color:var(--ink);font-size:17px;line-hei
 .qx .tag{display:inline-block;font-size:15px;font-weight:800;color:var(--amberink);background:var(--amber);border-radius:999px;padding:3px 12px;margin-bottom:12px}
 .qx .step p{color:var(--soft)}
 .qx .step a{font-weight:700}
+.qx .film{max-width:980px;margin:clamp(20px,3vw,36px) 0 clamp(36px,5vw,64px)}
+.qx .film video{display:block;width:100%;height:auto}
 .qx .light .shot{border-color:var(--line);box-shadow:0 20px 50px -24px rgba(0,0,0,.45)}
 .qx .two{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(24px,4vw,56px);align-items:start;margin-top:32px}
 .qx .ways{list-style:none;margin:0;padding:0}
@@ -107,9 +109,9 @@ color-scheme:light;background:var(--bg);color:var(--ink);font-size:17px;line-hei
       <p class="fine"><b>Free and open source.</b> macOS 12 or later. Windows and Linux builds too.</p>
     </div>
     <div class="shot"><video id="qx-reel" width="1280" height="800" autoplay muted loop playsinline preload="metadata"
-      data-zoom="One stage from start to finish: fixtures added to the Inventory, placed in the Lighting Studio, written as cues, lit in 3D in the Rig Overview, run with GO and a follow spot on a performer."
+      data-zoom="One stage: designed in the Lighting Studio, lit in 3D in the Rig Overview, run with GO, a follow spot on a performer. The whole story is below, under From an empty room to GO."
       poster="{{IMG:tools/site/assets/hero-montage-7-poster.jpg}}"
-      aria-label="qlcconsole at work on one stage: adding fixtures to the Inventory, placing them in the Lighting Studio, building a look, writing cues, the stage lit in 3D in the Rig Overview, pressing GO, focusing with a game controller, and a follow spot on a performer">
+      aria-label="qlcconsole at work on one stage: designing it in the Lighting Studio, the stage lit in 3D in the Rig Overview, pressing GO, and a follow spot on a performer">
       <source src="{{IMG:tools/site/assets/hero-montage-7.mp4}}" type="video/mp4"></video></div>
   </div>
   <div class="wrap">
@@ -162,7 +164,11 @@ color-scheme:light;background:var(--bg);color:var(--ink);font-size:17px;line-hei
 <section class="alt light band" id="how">
   <div class="wrap">
     <h2>From an empty room to GO</h2>
-    <p class="lede">One app, in the order a show gets made.</p>
+    <p class="lede">One app, in the order a show gets made. Watch one show made on one stage, start to finish (under a minute, no sound).</p>
+    <div class="film shot"><video id="qx-film" width="1280" height="800" controls muted playsinline preload="none"
+      poster="{{IMG:tools/site/assets/workflow-7-poster.jpg}}"
+      aria-label="One show on one stage, start to finish: adding fixtures to the Inventory, placing them in the Lighting Studio, building a look, writing cues, the stage lit in 3D in the Rig Overview, pressing GO, focusing with a game controller, and a follow spot on a performer">
+      <source src="{{IMG:tools/site/assets/workflow-7.mp4}}" type="video/mp4"></video></div>
     <div class="step">
       <div class="txt">
         <span class="tag">Plot the rig</span>
