@@ -1105,6 +1105,59 @@ void Fixture_Test::loader()
     QVERIFY(fxi->fixtureMode() != NULL);
 }
 
+/* An RDM UID (docs/design/RDM_DISCOVERY.md §5): written only when known,
+   read back in either spelling, anything else ignored. */
+void Fixture_Test::rdmUidRoundTripsOnlyWhenKnown()
+{
+    QCOMPARE(Fixture::normalizedRdmUid("7a70:00000001"), QString("7A7000000001"));
+    QCOMPARE(Fixture::normalizedRdmUid(" 7A7000000001 "), QString("7A7000000001"));
+    QVERIFY(Fixture::normalizedRdmUid("7A70000000").isEmpty());
+    QVERIFY(Fixture::normalizedRdmUid("7G7000000001").isEmpty());
+
+    QLCFixtureDef *def = m_doc->fixtureDefCache()->fixtureDef("Martin", "MAC250+");
+    QVERIFY(def != NULL);
+
+    auto saved = [&](Fixture &f) {
+        QBuffer buffer;
+        buffer.open(QIODevice::WriteOnly | QIODevice::Text);
+        QXmlStreamWriter w(&buffer);
+        w.writeStartElement("TestRoot");
+        f.saveXML(&w);
+        w.writeEndElement();
+        w.setDevice(NULL);
+        return buffer.data();
+    };
+
+    Fixture none(this);
+    none.setID(1);
+    none.setFixtureDefinition(def, def->modes().at(0));
+    QVERIFY(!saved(none).contains("RdmUid"));
+
+    Fixture fxi(this);
+    fxi.setID(2);
+    fxi.setName("SR Spot");
+    fxi.setAddress(20);
+    fxi.setFixtureDefinition(def, def->modes().at(0));
+    QSignalSpy changed(&fxi, SIGNAL(changed(quint32)));
+    fxi.setRdmUid("7a70:00000001");
+    QCOMPARE(changed.count(), 1);
+    fxi.setRdmUid("7A7000000001");
+    QCOMPARE(changed.count(), 1);
+    const QByteArray xml = saved(fxi);
+    QVERIFY(xml.contains("<RdmUid>7A70:00000001</RdmUid>"));
+
+    QXmlStreamReader r(xml);
+    r.readNextStartElement();
+    r.readNextStartElement();
+    Fixture back(this);
+    QVERIFY(back.loadXML(r, m_doc, m_doc->fixtureDefCache()));
+    QCOMPARE(back.rdmUid(), QString("7A7000000001"));
+
+    fxi.setRdmUid("junk");
+    QVERIFY(fxi.rdmUid().isEmpty());
+    QCOMPARE(changed.count(), 2);
+}
+
 void Fixture_Test::save()
 {
     QLCFixtureDef* fixtureDef;

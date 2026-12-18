@@ -808,7 +808,15 @@ void EnttecDMXUSBPro::run()
                     ba.prepend(len >> 8);
                     ba.prepend(len & 0xFF);
 
-                    if (command == DISCOVERY_COMMAND)
+                    /* Only a DISC_UNIQUE_BRANCH is a discovery request on the
+                       wire (no checksummed reply, colliding answers); a mute
+                       or un-mute is sent and answered like a GET. Sent as a
+                       discovery request, a mute's ordinary reply was parsed
+                       as a branch answer and read as a collision. */
+                    const bool branch = command == DISCOVERY_COMMAND
+                            && (cmd.param3.length() < 2
+                                || cmd.param3.at(1).toUInt() == PID_DISC_UNIQUE_BRANCH);
+                    if (branch)
                     {
                         ba.prepend(portIndex == 1 ? ENTTEC_PRO_RDM_DISCOVERY_REQ2 : ENTTEC_PRO_RDM_DISCOVERY_REQ);
                     }
@@ -837,11 +845,11 @@ void EnttecDMXUSBPro::run()
                         // give some time to reply
                         msleep(10);
                         bool isMIDI = false;
-                        bytesRead = readData(reply, isMIDI, command == DISCOVERY_COMMAND ? Discovery : GetSetCommand);
+                        bytesRead = readData(reply, isMIDI, branch ? Discovery : GetSetCommand);
 #ifdef DEBUG_RDM
                         qDebug() << "[RDM] Data received" << bytesRead << reply.toHex(',');
 #endif
-                        if (bytesRead || command == DISCOVERY_COMMAND)
+                        if (bytesRead || branch)
                             break;
                         else
                             msleep(100);
@@ -851,7 +859,7 @@ void EnttecDMXUSBPro::run()
                         QVariantMap values;
                         bool result = false;
 
-                        if (command == DISCOVERY_COMMAND)
+                        if (branch)
                             result = m_rdm->parseDiscoveryReply(reply, values);
                         else
                             result = m_rdm->parsePacket(reply, values);
@@ -866,7 +874,7 @@ void EnttecDMXUSBPro::run()
                     }
                     else
                     {
-                        if (command == DISCOVERY_COMMAND)
+                        if (branch)
                         {
                             QVariantMap values;
                             values.insert("DISCOVERY_NO_REPLY", 1);

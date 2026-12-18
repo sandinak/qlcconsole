@@ -274,6 +274,19 @@ bool QLCIOPlugin::sendRDMCommand(quint32 universe, quint32 line, uchar command, 
     return false;
 }
 
+bool QLCIOPlugin::sendRDMToPort(quint32 line, const QString &target, quint32 port,
+                                uchar command, QVariantList params, bool flush)
+{
+    Q_UNUSED(line)
+    Q_UNUSED(target)
+    Q_UNUSED(port)
+    Q_UNUSED(command)
+    Q_UNUSED(params)
+    Q_UNUSED(flush)
+
+    return false;
+}
+
 /*************************************************************************
  * Rig network transmit gate
  *************************************************************************/

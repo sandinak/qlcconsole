@@ -183,6 +183,18 @@ void ArtNetPacketizer::setupArtNetTodRequest(QByteArray &data, const int &univer
     data.append((char)(universe >> 8));     // Net
     data.append(char(0x00));                // Command: TodFull
     data.append(char(0x01));                // AddCount
+    data.append((char)(universe & 0x00FF)); // Address[0]
+    data.append(QByteArray(31, char(0x00))); // Address[1..31]
+}
+
+void ArtNetPacketizer::setupArtNetTodControl(QByteArray &data, const int &universe, uchar command)
+{
+    data.clear();
+    data.append(m_commonHeader);
+    data[9] = char(ARTNET_TODCONTROL >> 8);
+    data.append(QByteArray(9, char(0x00)));  // Filler1, Filler2, Spare1-7
+    data.append((char)(universe >> 8));     // Net
+    data.append(char(command));             // Command: 0x01 AtcFlush
     data.append((char)(universe & 0x00FF)); // Address
 }
 
@@ -493,40 +505,52 @@ bool ArtNetPacketizer::fillTimeCode(QByteArray const& data, quint32 &msPosition,
     return true;
 }
 
-bool ArtNetPacketizer::processTODdata(const QByteArray &data, quint32 &universe, QVariantMap &values)
+bool ArtNetPacketizer::processTODblock(const QByteArray &data, TodBlock &block)
 {
     if (data.isNull() || data.length() < 28)
         return false;
 
     // 0 - 11 ArtNet header
     // 12 RDM version
-    // 13 Port
-    // 14 - 20 Spare
-    // 21, 23 address
-    universe = (quint32(quint8(data.at(21))) << 8) | quint8(data.at(23));
-    // 22 Command response
+    // 13 Port (physical, Art-Net 3)
+    // 14 - 19 Spare
+    // 20 BindIndex
+    // 21 Net, 22 Command response, 23 Address
     // 24 - 25 UID total
-    //quint16 uidTotal = (quint8(data.at(24)) << 8) + quint8(data.at(25));
-    // 26 BlockCount (consider only when total > 200)
+    // 26 BlockCount
     // 27 UID count
-    quint8 uidCount = quint8(data.at(27));
-
-    qDebug() << "UID count:" << uidCount;
+    const quint8 uidCount = quint8(data.at(27));
 
     /* The count comes from the network: a packet promising more UIDs than
        it carries is malformed and dropped whole (fuzz, matrix 2). */
     if (data.length() < 28 + int(uidCount) * 6)
         return false;
 
+    block.portAddress = (quint32(quint8(data.at(21))) << 8) | quint8(data.at(23));
+    block.bindIndex = quint8(data.at(20));
+    block.commandResponse = quint8(data.at(22));
+    block.uidTotal = quint16((quint8(data.at(24)) << 8) | quint8(data.at(25)));
+    block.blockCount = quint8(data.at(26));
+    block.uids.clear();
     for (int i = 0; i < uidCount; i++)
     {
         quint16 ESTAId;
         quint32 deviceId;
-        QString UID = RDMProtocol::byteArrayToUID(data.mid(28 + (i * 6), 6), ESTAId, deviceId);
-        qDebug() << "UID:" << UID;
-        values.insert(QString("UID-%1").arg(i), UID);
+        block.uids.append(RDMProtocol::byteArrayToUID(data.mid(28 + (i * 6), 6), ESTAId, deviceId));
     }
-    values.insert("DISCOVERY_COUNT", uidCount);
+    return true;
+}
+
+bool ArtNetPacketizer::processTODdata(const QByteArray &data, quint32 &universe, QVariantMap &values)
+{
+    TodBlock block;
+    if (processTODblock(data, block) == false)
+        return false;
+
+    universe = block.portAddress;
+    for (int i = 0; i < block.uids.count(); i++)
+        values.insert(QString("UID-%1").arg(i), block.uids.at(i));
+    values.insert("DISCOVERY_COUNT", block.uids.count());
 
     return true;
 }
