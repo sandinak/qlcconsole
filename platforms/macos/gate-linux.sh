@@ -57,6 +57,7 @@ set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="${GATE_POOL_REPO:-$(cd "$HERE/../.." && pwd)}"
 LOCKLIB="$HERE/gate-lock.sh"
+EC2="${GATE_EC2:-$HERE/gate-ec2.sh}"
 CONF="${GATE_LINUX_HOSTS:-$HERE/gate-linux-hosts.conf}"
 QDIR="${GATE_LINUX_QUEUE:-$HOME/gates/.linux-queue}"
 NEED="${GATE_LINUX_NEED:-cmake ninja ccache g++ qtpaths6|qmake6}"
@@ -65,6 +66,7 @@ MODE=full; TESTS=""; CHANGED=""; PICK=""; LIST=""
 PATIENCE="${GATE_POOL_PATIENCE:-1800}"
 POLL="${GATE_POOL_POLL:-30}"
 SSHOPT=(-o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
+SSHBASE=("${SSHOPT[@]}")
 
 on() { ssh "${SSHOPT[@]}" "$@" "$HOST" bash -s; }
 onlock() { { cat "$LOCKLIB"; echo "GL_NEED='$(need_for)'"; cat; } | on "$@"; }
@@ -116,16 +118,44 @@ lx_resolve() { # <list>
     esac
 }
 
-# One pass over the hosts, first to last. Sets HOST/NAME and returns 0 on the
+# The host's address into HOST, and the ssh options for it. An ec2: host
+# (gate-ec2.sh) is asked for its address now; one that is not running leaves
+# HOST empty, its state in LX_EC2, and fails. Its key is known by the
+# instance id: the address changes with every start.
+LX_EC2=""
+lx_address() { # <ssh column>
+    local id rest
+    SSHOPT=("${SSHBASE[@]}"); LX_EC2=""
+    case "$1" in ec2:*) ;; *) HOST=$(lx_resolve "$1"); return 0 ;; esac
+    LX_EC2=$("$EC2" state "$1" 2>/dev/null); HOST=""
+    case "$LX_EC2" in running\ *) ;; *) return 1 ;; esac
+    rest=${1#ec2:*:}; id=${rest%%:*}; rest=${rest#*:}
+    case "$rest" in *:*) rest=$(lx_resolve "${rest#*:}"); SSHOPT+=(-o "ProxyJump=$rest") ;; esac
+    SSHOPT+=(-o "HostKeyAlias=$id" -o StrictHostKeyChecking=accept-new)
+    HOST=${1#ec2:}; HOST="${HOST%%:*}@${LX_EC2#running }"
+}
+
+# One pass over the hosts, first to last. A stopped ec2: host is passed over,
+# and started only when no other host was free (a free one is never held up by
+# a cold start, and an instance is not paid for while another host is idle);
+# this gate and the rest of the queue then take whichever is ready first. Sets HOST/NAME and returns 0 on the
 # first one that is up, has the toolchain and gives up its lock (dry: that is
 # free -- nothing taken). Else returns 1 with LX_HELD (what holds each busy
 # host) and LX_UP (how many answered with a lock state) for the wait message.
 LX_HELD=""; LX_UP=0; HIDX=0
 lx_try_all() { # <id> <sha> [dry]
-    local id=$1 sha=$2 dry=${3:-} i out last
+    local id=$1 sha=$2 dry=${3:-} i out last cold=""
     LX_HELD=""; LX_UP=0
     for ((i = 0; i < ${#HN[@]}; i++)); do
-        NAME=${HN[i]}; HOST=$(lx_resolve "${HA[i]}"); HIDX=$i
+        NAME=${HN[i]}; HIDX=$i
+        if ! lx_address "${HA[i]}"; then
+            case "$LX_EC2" in
+                stopped) cold=${cold:-$i} ;;
+                pending|stopping|running) LX_UP=$((LX_UP + 1)); LX_HELD="${LX_HELD:+$LX_HELD; }$NAME: $LX_EC2" ;;
+                *) LX_HELD="${LX_HELD:+$LX_HELD; }$NAME: ${LX_EC2#unknown }" ;;
+            esac
+            continue
+        fi
         if [ -n "$dry" ]; then
             out=$(onlock <<<"gl_need && { h=\$(GL_CLEAN=0 gl_holder | head -n 1); [ -z \"\$h\" ] && echo @@ok || echo \"@@busy \$h\"; }" 2>/dev/null)
         else
@@ -140,6 +170,11 @@ lx_try_all() { # <id> <sha> [dry]
             @@notool*) LX_HELD="${LX_HELD:+$LX_HELD; }$NAME: ${last#@@}" ;;
         esac
     done
+    [ -n "$cold" ] || return 1
+    NAME=${HN[cold]}; HIDX=$cold; HOST=""
+    if [ -n "$dry" ]; then HOST="stopped: a gate starts it"; LX_UP=$((LX_UP + 1)); return 0; fi
+    out=$("$EC2" start "${HA[cold]}" 2>/dev/null) && LX_UP=$((LX_UP + 1))
+    LX_HELD="${LX_HELD:+$LX_HELD; }$NAME: ${out#unknown }"
     return 1
 }
 
@@ -196,7 +231,7 @@ exec "$@"
 FAKE
     chmod +x "$T/bin/ssh"
     export FAKE_ROOT="$T" PATH="$T/bin:$PATH"
-    SSHOPT=(-o BatchMode=yes)
+    SSHOPT=(-o BatchMode=yes); SSHBASE=("${SSHOPT[@]}")
     printf '# test\nalpha fa\nbeta  fb\ngamma fc\ndead  fx\n' > "$T/hosts.conf"
     CONF="$T/hosts.conf"; NEED="bash"
     lock() { # <home> <id>: a held lock, its gate alive
@@ -290,6 +325,44 @@ FAKE
     lx_try_all x y dry; rc=$?
     check "any host: the only gate host is busy" [ "$rc" = 1 ]
     unlock "$T/ha"; kill $p4 2>/dev/null
+    # An EC2 host (a stub gate-ec2.sh: its state is a file).
+    cat > "$T/ec2" <<'FAKE'
+#!/bin/bash
+echo "$1" >> "$FAKE_ROOT/ec2calls"
+if [ "$1" = start ]; then echo pending > "$FAKE_ROOT/ec2state"; echo starting; exit 0; fi
+cat "$FAKE_ROOT/ec2state"; ! grep -q unknown "$FAKE_ROOT/ec2state"
+FAKE
+    chmod +x "$T/ec2"; EC2="$T/ec2"
+    printf 'cloud ec2:u:i-0abc:r gate\nalpha fa gate\n' > "$T/hosts4.conf"
+    CONF="$T/hosts4.conf"; PICK=""; lx_hosts
+    started() { grep -q start "$T/ec2calls"; }
+    echo "running fb" > "$T/ec2state"
+    out=$(lx_try_all x y dry; echo "$NAME@$HOST")
+    check "a running ec2 host is used at its address now" [ "$out" = "cloud@u@fb" ]
+    lx_address "${HA[0]}"
+    out="${SSHOPT[*]}"
+    check "its key is known by the instance id" [ "${out#*HostKeyAlias=i-0abc }" != "$out" ]
+    lx_address ec2:u:i-0abc:r:fx,fb; out="${SSHOPT[*]}"
+    check "its jump host is the first that answers" [ "${out#*ProxyJump=fb }" != "$out" ]
+    lx_address fa
+    check "...and only its" [ "${SSHOPT[*]}" = "${SSHBASE[*]}" ]
+    echo stopped > "$T/ec2state"
+    lx_try_all id5 sha5 >/dev/null
+    check "stopped, another host free: that one" [ "$NAME" = alpha ]
+    check "...and it is not started" bash -c "! grep -q start '$T/ec2calls'"
+    unlock "$T/ha"; lock "$T/ha" gbusy
+    out=$(lx_try_all x y dry; echo "$?$NAME")
+    check "a dry run would pick the stopped one, all else busy" [ "$out" = 0cloud ]
+    check "...and starts nothing" bash -c "! grep -q start '$T/ec2calls'"
+    lx_try_all id6 sha6 >/dev/null; rc=$?
+    check "all else busy: it is started" started
+    check "...and waited for" [ "$rc" = 1 -a "$LX_UP" = 2 ]
+    : > "$T/ec2calls"; lx_try_all id6 sha6 >/dev/null
+    check "still coming up: not started twice" bash -c "! grep -q start '$T/ec2calls'"
+    echo "unknown the AWS login expired: run 'aws login' on this Mac" > "$T/ec2state"
+    lx_try_all id6 sha6 >/dev/null
+    check "login expired: said, and not counted as up" [ "$LX_UP" = 1 -a "${LX_HELD#*aws login}" != "$LX_HELD" ]
+    unlock "$T/ha"
     kill $p2 $p3 $sleeper 2>/dev/null; wait 2>/dev/null
     rm -rf "${T:?}"
     if [ "$fails" -eq 0 ]; then echo "gate-linux.sh self-test: ok"; return 0; fi
@@ -323,11 +396,16 @@ if [ -n "$LIST" ]; then
     while read -r n a u j q _; do
         case "$n" in ''|'#'*) continue ;; esac
         [ -n "$a" ] || continue
-        (   HOST=$(lx_resolve "$a"); MODE=quick
+        (   MODE=quick
+            if ! lx_address "$a"; then
+                printf '%s %s %s\nEC2 %s\n' "$n" "${u:-gate}" "$(echo "$a" | cut -d: -f3)" "${LX_EC2#unknown }" > "$LT/$n0"; exit
+            fi
             if out=$(onlock 2>/dev/null <<'PROBE'
 echo "$(nproc) $(cut -d' ' -f1 /proc/loadavg) $(df -Pm "$HOME" | awk 'NR==2 { print $4 }')"
 gl_need >/dev/null && echo tool=yes || echo tool=no
 echo "held=$(GL_CLEAN=0 gl_holder | grep -v '^note:' | head -n 1)"
+s=$(cat /run/gate-idle/since 2>/dev/null) && echo "idle=$(( ($(date +%s) - s) / 60 ))"
+true
 PROBE
             ); then printf '%s %s %s\n%s\n' "$n" "${u:-gate}" "$HOST" "$out" > "$LT/$n0"
             else printf '%s %s %s\nDOWN\n' "$n" "${u:-gate}" "$a" > "$LT/$n0"; fi ) &
@@ -336,13 +414,17 @@ PROBE
     wait
     printf '%-18s %-9s %-26s %s\n' host use address state >&2
     for ((k = 0; k < n0; k++)); do
-        { read -r n u h; read -r l1; read -r l2; read -r l3; } < "$LT/$k"
+        l2=""; l3=""; l4=""
+        { read -r n u h; read -r l1; read -r l2; read -r l3; read -r l4; } < "$LT/$k"
         if [ "$l1" = DOWN ]; then st="unreachable"
+        elif [ "${l1#EC2 }" != "$l1" ]; then
+            st=${l1#EC2 }; [ "$st" != stopped ] || st="stopped (a gate starts it when no other Linux host is free)"
         else
             read -r cpu load free <<<"$l1"
             st="load $load on $cpu cores, ${free} MB free"
             [ "$l2" = tool=yes ] || st="no toolchain (cmake ninja g++ Qt6); $st"
             [ -z "${l3#held=}" ] || st="BUSY: ${l3#held=}; $st"
+            [ -z "$l4" ] || st="$st, idle ${l4#idle=} min (stops itself at 15)"
         fi
         printf '%-18s %-9s %-26s %s\n' "$n" "$u" "$h" "$st" >&2
     done
