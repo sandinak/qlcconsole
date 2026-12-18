@@ -25,6 +25,9 @@
 #include "showtreeview.h"
 #include "showtreecontroller.h"
 #include "treecuestack.h"
+#include "previewkeep.h"
+#include "function.h"
+#include "doc.h"
 #include "workbench.h"
 
 using namespace ShowTree;
@@ -282,5 +285,91 @@ quint32 ShowTreeView::newHere()
         m_tree->scrollToItem(item);
     m_tree->setFocus(Qt::ShortcutFocusReason);
     startRename();
+    return made;
+}
+
+quint32 ShowTreeView::recordAsCue(quint32 functionId)
+{
+    const Function *f = m_doc->function(functionId);
+    if (m_st.isNull() || !Workbench::whyNoCue(m_doc, f).isEmpty())
+        return invalidId();
+
+    // After the selected cue (a sub-cue: its main cue, as + Cue).
+    quint32 listId = invalidId();
+    int after = -1;
+    quint32 cueId = currentCueId();
+    if (cueId != invalidId())
+        m_st->isSubCue(cueId, &cueId);
+    const CueList *list = cueId == invalidId() ? nullptr : m_st->listOfCue(cueId);
+    if (list != nullptr && !list->looks)
+    {
+        listId = list->id;
+        after = list->indexOf(cueId);
+    }
+    // A cue list or a song section selected: at its end, as New (here).
+    const NodeKind kind = currentKind();
+    if (kind == ListNode || kind == SectionNode)
+    {
+        const CueList *l = m_st->cueList(currentId());
+        Section section;
+        if (l != nullptr && !l->looks && !l->isSubCues() && (kind == ListNode || currentSection(&section)))
+        {
+            listId = l->id;
+            after = kind == ListNode ? int(l->cues.count()) - 1 : section.last;
+        }
+    }
+
+    // None (or a hit): the end of the main list, else of the first one.
+    quint32 prod = m_st->currentProduction();
+    if (m_st->production(prod) == nullptr)
+        prod = m_st->productions().isEmpty() ? invalidId() : m_st->productions().first().id;
+    if (listId == invalidId())
+        if (const Production *p = m_st->production(prod))
+            for (const CueList &l : p->lists)
+                if (!l.looks && !l.isSubCues() && (listId == invalidId() || l.id == p->mainList))
+                {
+                    listId = l.id;
+                    after = int(l.cues.count()) - 1;
+                }
+
+    // All of it one step: the first production and list too, named as
+    // newHere() names them.
+    m_st->beginBatch(tr("Record “%1” as a cue").arg(f->name()));
+    if (listId == invalidId() && prod == invalidId())
+        prod = m_st->addProduction(tr("Show"), Numbering::ShowPartIteration);
+    if (listId == invalidId())
+        listId = m_st->addCueList(prod, tr("Cue list"), ListMode::Tracking);
+    const quint32 made = m_st->addCue(listId, after, f->name());
+    const bool ok = made != invalidId() && dropFunctions(made, { functionId });
+    m_st->endBatch(ok);
+    if (!ok)
+        return invalidId();
+
+    /* Making it changes nothing that runs: over a list running for real the
+       new cue is selected and not previewed (Play does), and in Operate the
+       Workbench's Play Live goes on as Build is left. Else Design previews
+       it, as any cue selected. */
+    const bool selected = showMadeCue(made);
+    if (m_doc->mode() == Doc::Operate)
+    {
+        PreviewKeep keep;
+        bringForward();
+    }
+    else
+        bringForward();
+    if (const CueList *l = m_st->listOfCue(made))
+    {
+        QString said = tr("New cue %1 plays “%2” itself: change it in Build and the cue follows. Undo takes the cue out")
+                           .arg(m_st->cueLabel(*l, l->indexOf(made)), m_doc->function(functionId)->name());
+        // The Workbench docked here stays on something else: said.
+        const Workbench *bench = dockedWorkbench();
+        const TreeCueStack *cs = bench == nullptr ? nullptr : qobject_cast<TreeCueStack *>(bench->stack());
+        if (bench != nullptr && bench->stack() != nullptr && (cs == nullptr || cs->cueId() != made))
+            said = (!selected ? tr("%1. Still on %2: select the new cue to open it")
+                    : bench->playsLive() ? tr("%1. The Workbench is still on %2, live: opening a cue there stops it")
+                                         : tr("%1. The Workbench is still on %2: double-click the new cue to open it"))
+                       .arg(said, bench->stack()->title());
+        m_hint->setText(said);
+    }
     return made;
 }
