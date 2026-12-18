@@ -72,7 +72,7 @@ patch kept, and the footer says so in red until you're back on the rig.
 ## RDM
 
 A node's row in Connections says **RDM** or **no RDM**. Finding and
-setting up RDM fixtures from the app is **planned**.
+setting up RDM fixtures from the app is **coming in 0.7**.
 
 In full, in the user guide (also **F1** in the app):
 [a new Art-Net node](../../../docs/features/connections.md#setting-up-a-new-art-net-node),
