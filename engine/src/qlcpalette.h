@@ -557,6 +557,11 @@ public:
     /** Absolute or search-relative path to the .js script file. */
     QString scriptPath() const { return m_scriptPath; }
     void setScriptPath(const QString &p) { m_scriptPath = p; }
+    /** True for an Effect look that is a follow spot: its script's file is
+        followspot.js, or a copy named after it ("my-followspot.js"). The
+        folders it is in say nothing: a show kept in one called "followspot"
+        has other effects too. */
+    bool isFollowSpotEffect() const;
 
     /**
      * Persist this effect's script state across stop/start.

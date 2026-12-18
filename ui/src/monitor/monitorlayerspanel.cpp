@@ -15,6 +15,7 @@
   limitations under the License.
 */
 
+#include <QPointer>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QTreeWidget>
@@ -533,6 +534,28 @@ MonitorLayersPanel::MonitorLayersPanel(Doc *doc, MonitorGraphicsView *view, QWid
                 reload();
             });
         });
+
+    /* A fixture added or deleted anywhere (Add to Inventory, the Fixtures
+       tab): "Not on the plot" lists it, or no longer does. Once for a batch;
+       not while a show is read (the plot reloads this list after). Through
+       the Doc, so nothing is left to run once it is gone. */
+    if (m_doc != nullptr)
+    {
+        auto changed = [this](quint32) {
+            if (m_reloadQueued || m_doc->loadStatus() == Doc::Loading)
+                return;
+            m_reloadQueued = true;
+            QPointer<MonitorLayersPanel> panel(this);
+            QTimer::singleShot(0, m_doc, [panel]() {
+                if (panel.isNull())
+                    return;
+                panel->m_reloadQueued = false;
+                panel->reload();
+            });
+        };
+        connect(m_doc, &Doc::fixtureAdded, this, changed);
+        connect(m_doc, &Doc::fixtureRemoved, this, changed);
+    }
 
     /* Auto fixtures shown as their closest look, or not: the fixture and
        group icons. Coalesced like a rename. */

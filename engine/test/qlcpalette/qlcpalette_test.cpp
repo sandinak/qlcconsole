@@ -585,6 +585,26 @@ void QLCPalette_Test::goboNamesMatchInTiers()
     QCOMPARE(ambNames.join(','), ambiguous);
 }
 
+void QLCPalette_Test::aFollowSpotIsToldByItsScript()
+{
+    QLCPalette effect(QLCPalette::Effect);
+    for (const char *path : { "followspot", "/app/EffectScripts/followspot.js", "/show/My-Followspot-2.js",
+                              "C:\\Shows\\EffectScripts\\followspot.js" })
+    {
+        effect.setScriptPath(path);
+        QVERIFY2(effect.isFollowSpotEffect(), path);
+    }
+    for (const char *path : { "", "stage-shape", "/Users/me/followspot/stage-shape.js",
+                              "C:\\followspot\\EffectScripts\\ballyhoo.js" })
+    {
+        effect.setScriptPath(path);
+        QVERIFY2(!effect.isFollowSpotEffect(), path);
+    }
+    QLCPalette colour(QLCPalette::Color);
+    colour.setScriptPath("followspot");
+    QVERIFY(!colour.isFollowSpotEffect());
+}
+
 QTEST_GUILESS_MAIN(QLCPalette_Test)
 
 static QString loadedPath(const QString &type, const QString &path, bool marked)

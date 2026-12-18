@@ -5373,8 +5373,7 @@ void StructureStudioView::rebuildAimTargets()
     foreach (quint32 pid, pals)
     {
         QLCPalette *p2 = m_doc->palette(pid);
-        if (p2 != nullptr && p2->type() == QLCPalette::Effect
-            && p2->scriptPath().contains(QLatin1String("followspot"), Qt::CaseInsensitive))
+        if (p2 != nullptr && p2->isFollowSpotEffect())
         {
             subjectMode = true;
             break;

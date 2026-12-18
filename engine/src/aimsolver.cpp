@@ -535,8 +535,7 @@ bool AimSolver::sceneFollowsSubject(Doc *doc, const Scene *scene)
     foreach (quint32 pid, scene->palettes())
     {
         QLCPalette *p = doc->palette(pid);
-        if (p != NULL && p->type() == QLCPalette::Effect &&
-            p->scriptPath().contains(QLatin1String("followspot"), Qt::CaseInsensitive))
+        if (p != NULL && p->isFollowSpotEffect())
             return true;
     }
     return false;
@@ -549,8 +548,7 @@ bool AimSolver::sceneFramesSubject(Doc *doc, const Scene *scene)
     for (quint32 pid : scene->palettes())
     {
         const QLCPalette *p = doc->palette(pid);
-        if (p != NULL && p->type() == QLCPalette::Effect && p->followSizesBeam()
-            && p->scriptPath().contains(QLatin1String("followspot"), Qt::CaseInsensitive))
+        if (p != NULL && p->isFollowSpotEffect() && p->followSizesBeam())
             return true;
     }
     return false;

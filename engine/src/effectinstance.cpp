@@ -64,7 +64,7 @@ EffectInstance::EffectInstance(Doc *doc, quint32 sceneId, quint32 effectPaletteI
     }
 
     m_wledEffect = pal->wledEffect();
-    m_isFollowSpot = pal->scriptPath().contains(QLatin1String("followspot"), Qt::CaseInsensitive);
+    m_isFollowSpot = pal->isFollowSpotEffect();
 
     // Load the script
     if (!m_script.load(pal->scriptPath()))
