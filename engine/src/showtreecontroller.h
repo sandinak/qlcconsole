@@ -2027,6 +2027,11 @@ public:
      *  scene's; effects and other functions are not drawn (their base
      *  only). For a Blind rig view; UI thread. */
     QHash<quint32, QByteArray> cueLevels(quint32 cueId) const;
+    /** cueLevels() of @a fixtures only: the same bytes for each of them,
+     *  none for any other. A scene of the cue that sets none of them is
+     *  never worked out, so asking about a few (the curtains, the hazards)
+     *  costs what their own scenes cost, not every look of the cue. */
+    QHash<quint32, QByteArray> cueLevels(quint32 cueId, const QSet<quint32> &fixtures) const;
     /** A fixture's virtual dimmer in a cue (docs/design/VIRTUAL_DIMMER.md):
      *  the level its look's Dimmer gives it (0-255; 255 with none) and its
      *  colour emitters at full, before that level dims them. */
@@ -2042,6 +2047,9 @@ public:
     /** How many times cueLevels() has worked a cue out (a cost, counted
      *  for tests) */
     int cueLevelsWorkedOut() const { return m_cueLevelsWorkedOut; }
+    /** How many scenes cueLevels() has worked out, both forms (a cost,
+     *  counted for tests) */
+    int sceneLevelsWorkedOut() const { return m_sceneLevelsWorkedOut; }
 
 signals:
     /** The preview started, stopped or moved to another cue. */
@@ -2105,6 +2113,7 @@ private:
      *  that cue's fade; a GO sets the fade of the cue it plays) */
     quint32 m_machineryCue = 0xFFFFFFFF;
     mutable int m_cueLevelsWorkedOut = 0;
+    mutable int m_sceneLevelsWorkedOut = 0;
     int m_machineryGlide = -1;
     QSet<quint32> m_runMuted;
     bool m_soloPlaying = false;

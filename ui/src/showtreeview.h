@@ -914,6 +914,9 @@ public:
      *  receives and whether the last edit changed it: the cue row's
      *  tooltip in the tree. */
     QString cueTrackingTip(quint32 cueId) const;
+    /** m_st->resolved(@a list), once per list while the tree is built
+     *  (buildTree()); straight through otherwise. */
+    QList<ShowTree::ResolvedCue> resolvedOf(const ShowTree::CueList &list) const;
     /** The tree's badge column (the second): its width, kept as the tree
      *  pane is resized, set by dragging the line between the columns and
      *  remembered (QSettings). */
@@ -1015,6 +1018,8 @@ public:
      *  (a line between rows, or a frame round a cue); null: none. */
     QRect dropIndicator() const;
 private:
+    bool m_buildingTree = false;
+    mutable QHash<quint32, QList<ShowTree::ResolvedCue>> m_buildResolved;
     void selectLayers(quint32 cueId, const QList<quint32> &layers);
     QString layerNote(int count, quint32 cueId, bool copied) const;
 public:
@@ -1339,7 +1344,9 @@ private:
     QTreeWidgetItem *findItem(quint32 id, quint32 cueId) const;
     void saveExpanded();
     /** Preview the selected cue (Design mode, tab on screen), else stop. */
-    void syncPreview();
+    /** @a pick: the cue is newly picked (ShowTreeController::pickCue()),
+     *  started once here rather than picked and then previewed again. */
+    void syncPreview(bool pick = false);
 
     // Play / Solo on the cue and layer pages (showtreeplay.cpp)
     /** A page's Play / Stop and Solo row; @a prefix names them

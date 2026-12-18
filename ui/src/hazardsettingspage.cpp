@@ -1081,6 +1081,7 @@ void HazardSettingsPage::rebuildCues()
     if (k != nullptr && st != nullptr)
     {
         const QList<quint32> hazards = k->hazards();
+        const QSet<quint32> hazardSet(hazards.cbegin(), hazards.cend());
         for (const ShowTree::Production &p : st->productions())
             for (const ShowTree::CueList &l : p.lists)
             {
@@ -1088,7 +1089,7 @@ void HazardSettingsPage::rebuildCues()
                     continue;
                 for (int i = 0; i < l.cues.size(); ++i)
                 {
-                    const QHash<quint32, QByteArray> levels = st->cueLevels(l.cues.at(i).id);
+                    const QHash<quint32, QByteArray> levels = st->cueLevels(l.cues.at(i).id, hazardSet);
                     QStringList fires;
                     QList<quint32> need;
                     bool never = false;
