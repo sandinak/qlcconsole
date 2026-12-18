@@ -1920,7 +1920,7 @@ void LayoutSanity_Test::everyLinkReadsInBothThemes()
     QVERIFY2(failures.isEmpty(), qPrintable(QLatin1Char('\n') + failures.join(QLatin1Char('\n'))));
 }
 
-void LayoutSanity_Test::theRecordPointerReadsAsALink()
+void LayoutSanity_Test::theRecordPointerReadsAsAButton()
 {
     QVERIFY(tab(QStringLiteral("Build")).make(m_app) != nullptr);
     // A scene of its own with a value in it: something to record.
@@ -1944,29 +1944,24 @@ void LayoutSanity_Test::theRecordPointerReadsAsALink()
         settle();
     });
     settle();
-    QLabel *pointer = nullptr;
-    for (QLabel *l : m_app->findChildren<QLabel *>(QStringLiteral("workbenchRecordPointer")))
+    QToolButton *pointer = nullptr;
+    for (QToolButton *l : m_app->findChildren<QToolButton *>(QStringLiteral("workbenchRecordPointer")))
         if (l->isVisible())
             pointer = l;
-    QVERIFY2(pointer != nullptr, "no Record it as a cue pointer in Build with a scene open");
-    auto underlined = [pointer]() {
-        QTextDocument doc;
-        doc.setHtml(pointer->text());
-        for (QTextBlock::iterator it = doc.begin().begin(); !it.atEnd(); ++it)
-            if (it.fragment().charFormat().isAnchor())
-                return it.fragment().charFormat().fontUnderline();
-        return false;
-    };
-    QVERIFY2(!underlined(), qPrintable(pointer->text()));
-    // The pointer entering and leaving the label (as the mouse does).
-    // A real QEnterEvent: the label's text control reads its position.
-    const QPointF in(2.0, 2.0);
-    QEnterEvent enter(in, in, pointer->mapToGlobal(in));
-    QEvent leave(QEvent::Leave);
-    QCoreApplication::sendEvent(pointer, &enter);
-    QVERIFY2(underlined(), qPrintable(pointer->text()));
-    QCoreApplication::sendEvent(pointer, &leave);
-    QVERIFY2(!underlined(), qPrintable(pointer->text()));
+    QVERIFY2(pointer != nullptr, "no Record as a Cue button in Build with a scene open");
+    // A button as the one above it (Play / Stop): the same style, the same
+    // height, its words whole.
+    QToolButton *play = pointer->parentWidget()->findChild<QToolButton *>(QStringLiteral("workbenchPlay"));
+    QVERIFY(play != nullptr && play->isVisible());
+    QCOMPARE(pointer->toolButtonStyle(), play->toolButtonStyle());
+    QCOMPARE(pointer->autoRaise(), play->autoRaise());
+    QCOMPARE(pointer->styleSheet(), play->styleSheet());
+    QCOMPARE(pointer->font(), play->font());
+    QCOMPARE(pointer->height(), play->height());
+    QVERIFY(!pointer->text().contains(QLatin1Char('<')));
+    QVERIFY(!pointer->toolTip().isEmpty());
+    QVERIFY(pointer->width() >= pointer->sizeHint().width());
+    QVERIFY(pointer->isEnabled());
 
     const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
     if (shots.isEmpty())
@@ -1982,55 +1977,52 @@ void LayoutSanity_Test::theRecordPointerReadsAsALink()
             QVERIFY(pointer->isVisible());
             const QString size = QStringLiteral("%1x%2").arg(sz.width()).arg(sz.height());
             QVERIFY(m_app->grab().save(QStringLiteral("%1/record-pointer-%2-%3.png").arg(shots, theme, size)));
-            emit pointer->linkHovered(QStringLiteral("record"));
-            settle();
-            QVERIFY(m_app->grab().save(QStringLiteral("%1/record-pointer-%2-hover-%3.png").arg(shots, theme, size)));
-            emit pointer->linkHovered(QString());
-            settle();
         }
     }
 }
 
-/* Bench 12-15 M11 (dink, 6591): the pointer underlined on hover in Tan,
-   Red Shift, VS Code Dark and QLC+ Original, not in Blue or Default. What
-   is drawn, in every theme: no underline at rest, one under the pointer. */
+/* Bench 12-15 M11 and D8: Record as a Cue was a link whose underline stayed
+   on in some themes; it is a button now. What is drawn, in every theme, at
+   rest, with the pointer on it and after it left: words that read on the
+   button (4.5:1), and no row of pixels under them as an underline. */
 namespace
 {
-// The longest run of link-coloured pixels in each row; the underline is a
-// row whose run spans most of the text's own width.
-bool drawnUnderline(const QImage &img, const QColor &link, QString *why)
+// The best contrast of any pixel with the commonest colour (the button's own
+// face), and whether a row inside the frame is nearly all in the text colour.
+double drawnText(const QImage &img, bool *underlined)
 {
-    auto isLink = [&link](QRgb c) {
-        return qAbs(qRed(c) - link.red()) + qAbs(qGreen(c) - link.green()) + qAbs(qBlue(c) - link.blue()) < 90;
-    };
-    int left = img.width(), right = -1, top = img.height(), bottom = -1;
-    QVector<int> runs(img.height(), 0);
-    for (int y = 0; y < img.height(); ++y)
-    {
-        int run = 0;
-        for (int x = 0; x < img.width(); ++x)
+    const QRect in = img.rect().adjusted(4, 4, -4, -4);
+    QHash<QRgb, int> seen;
+    for (int y = in.top(); y <= in.bottom(); ++y)
+        for (int x = in.left(); x <= in.right(); ++x)
+            ++seen[img.pixel(x, y)];
+    QRgb face = 0;
+    int most = 0;
+    for (auto it = seen.constBegin(); it != seen.constEnd(); ++it)
+        if (it.value() > most)
         {
-            if (isLink(img.pixel(x, y)))
-            {
-                left = qMin(left, x); right = qMax(right, x);
-                top = qMin(top, y); bottom = qMax(bottom, y);
-                runs[y] = qMax(runs[y], ++run);
-            }
-            else
-                run = 0;
+            most = it.value();
+            face = it.key();
         }
+    double best = 1.0;
+    for (auto it = seen.constBegin(); it != seen.constEnd(); ++it)
+        best = qMax(best, contrast(it.key(), face));
+    *underlined = false;
+    for (int y = in.top(); y <= in.bottom(); ++y)
+    {
+        int run = 0, longest = 0;
+        for (int x = in.left(); x <= in.right(); ++x)
+        {
+            run = contrast(img.pixel(x, y), face) > best * 0.6 ? run + 1 : 0;
+            longest = qMax(longest, run);
+        }
+        *underlined = *underlined || longest > in.width() / 2;
     }
-    const int width = right - left + 1;
-    int best = 0;
-    for (int y = 0; y < img.height(); ++y)
-        best = qMax(best, runs.at(y));
-    if (why != nullptr)
-        *why = QStringLiteral("text %1px wide (rows %2-%3), longest run %4px").arg(width).arg(top).arg(bottom).arg(best);
-    return right >= 0 && best >= width * 6 / 10;
+    return best;
 }
 }
 
-void LayoutSanity_Test::theRecordPointerUnderlinesOnlyOnHoverInEveryTheme()
+void LayoutSanity_Test::theRecordPointerReadsInEveryTheme()
 {
     QVERIFY(tab(QStringLiteral("Build")).make(m_app) != nullptr);
     Doc *doc = m_app->doc();
@@ -2056,44 +2048,32 @@ void LayoutSanity_Test::theRecordPointerUnderlinesOnlyOnHoverInEveryTheme()
     {
         m_app->setTheme(t.first);
         settle();
-        QLabel *pointer = nullptr;
-        for (QLabel *l : m_app->findChildren<QLabel *>(QStringLiteral("workbenchRecordPointer")))
-            if (l->isVisible())
-                pointer = l;
+        QToolButton *pointer = nullptr;
+        for (QToolButton *b : m_app->findChildren<QToolButton *>(QStringLiteral("workbenchRecordPointer")))
+            if (b->isVisible())
+                pointer = b;
         if (pointer == nullptr)
         {
-            failures << t.second + QStringLiteral(": no pointer shown");
+            failures << t.second + QStringLiteral(": no button shown");
             continue;
         }
-        const QColor link = pointer->palette().color(QPalette::Link);
-        QTest::mouseMove(m_app, m_app->rect().bottomRight() - QPoint(2, 2));     // away from it
-        settle();
-        QString rest, hover;
-        const bool atRest = drawnUnderline(pointer->grab().toImage(), link, &rest);
-        QSignalSpy hovered(pointer, &QLabel::linkHovered);
-        const QPoint mid(pointer->fontMetrics().horizontalAdvance(QStringLiteral("Record it")), pointer->height() / 2);
-        // One move onto it, as a hand that comes in and goes: the underline
-        // must not hang on a second move to notice the way out (bench M11).
-        QTest::mouseMove(pointer, mid);
-        settle();
-        const bool onHover = drawnUnderline(pointer->grab().toImage(), link, &hover);
-        seen << QStringLiteral("%1: link %2 at rest %3 [%4], hover %5 [%6], linkHovered %7x, text %8")
-                    .arg(t.second, link.name()).arg(atRest).arg(rest).arg(onHover).arg(hover)
-                    .arg(hovered.count()).arg(pointer->text());
-        // Off it again, as a hand does: straight out of the label (all of it is the link).
         QWidget *away = m_app->statusBar();
+        auto look = [&](const QString &when) {
+            settle();
+            bool underlined = false;
+            const double ratio = drawnText(pointer->grab().toImage(), &underlined);
+            seen << QStringLiteral("%1 %2: %3:1").arg(t.second, when).arg(ratio, 0, 'f', 1);
+            if (ratio < 4.5)
+                failures << seen.last();
+            if (underlined)
+                failures << QStringLiteral("%1 %2: underlined").arg(t.second, when);
+        };
         QTest::mouseMove(away, away->rect().center());
-        settle();
-        QString after;
-        const bool afterLeave = drawnUnderline(pointer->grab().toImage(), link, &after);
-        seen.last() += QStringLiteral(", after leaving %1 [%2], linkHovered %3x, text %4")
-                           .arg(afterLeave).arg(after).arg(hovered.count()).arg(pointer->text());
-        if (atRest)
-            failures << t.second + QStringLiteral(": underlined at rest");
-        if (!onHover)
-            failures << t.second + QStringLiteral(": no underline under the pointer");
-        if (afterLeave)
-            failures << t.second + QStringLiteral(": still underlined after the pointer left");
+        look(QStringLiteral("at rest"));
+        QTest::mouseMove(pointer, pointer->rect().center());
+        look(QStringLiteral("under the pointer"));
+        QTest::mouseMove(away, away->rect().center());
+        look(QStringLiteral("after it left"));
     }
     QVERIFY2(failures.isEmpty(), qPrintable(failures.join(QStringLiteral("; ")) + QStringLiteral(" || ") + seen.join(QStringLiteral(" || "))));
 }
