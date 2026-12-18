@@ -77,7 +77,8 @@ open beside the Run tab.
 ## Pad Run
 
 An Xbox, DualShock 4 or DualSense pad runs the show from anywhere in the
-room, built so a dropped pad does nothing.
+room, built so a dropped pad does nothing. Pad Run works on macOS and
+Linux for now.
 
 | To | Hold |
 |---|---|
@@ -93,7 +94,8 @@ never the pad, picks the cue list.
 ## The spotter's keys
 
 Flame, CO₂ and confetti fire only while a spotter holds **Hazard hold**;
-a hazer or a laser runs only between **Hazard arm** and **Hazard kill**.
+a hazer, or a laser whose **Laser class** is set (3R or stronger), runs only
+between **Hazard arm** and **Hazard kill**.
 A spotter can use any MIDI button or their phone. An unplugged spotter's
 board disarms everything.
 

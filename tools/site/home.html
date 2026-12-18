@@ -108,7 +108,7 @@ color-scheme:light;background:var(--bg);color:var(--ink);font-size:17px;line-hei
     </div>
     <div class="shot"><video id="qx-reel" width="1280" height="800" autoplay muted loop playsinline preload="metadata"
       poster="{{IMG:tools/site/assets/hero-montage-6-poster.jpg}}"
-      aria-label="qlcconsole at work: the rig lit by the show, beams moving in 3D, the plot, building a look, writing cues, pressing GO, focusing with a game controller, and a control board">
+      aria-label="qlcconsole at work on one stage: laying out the stage in the Lighting Studio, building a look, writing cues in the Show Tree, the rig lit by a cue in the Rig Overview, pressing GO, and focusing with a game controller">
       <source src="{{IMG:tools/site/assets/hero-montage-6.mp4}}" type="video/mp4"></video></div>
   </div>
   <div class="wrap">
@@ -175,7 +175,7 @@ color-scheme:light;background:var(--bg);color:var(--ink);font-size:17px;line-hei
       <div class="txt">
         <span class="tag">Make the looks</span>
         <h3>Palettes, effects and scenes on the Workbench</h3>
-        <p>Drop palettes and effects onto groups and see every change on the rig before it reaches a light.</p>
+        <p>Drop palettes and effects onto groups and see each change on the rig as you make it, or keep it Blind while the show runs.</p>
         <a href="/features/#build-and-the-workbench">Build and the Workbench</a>
       </div>
       <div class="shot"><img src="{{IMG:docs/images/build-tab-layout.png}}" loading="lazy" alt="The Build tab: the navigator by section, the Workbench layers and the look editor"></div>
@@ -208,13 +208,13 @@ color-scheme:light;background:var(--bg);color:var(--ink);font-size:17px;line-hei
     <div class="two">
       <div class="shot"><img src="{{IMG:docs/images/focus-mode-controller-map.png}}" loading="lazy" alt="The controller map: what each button and stick of a game controller does in focus mode"></div>
       <ul class="ways">
-        <li><b>Xbox or PlayStation controller</b><span>Focus a light from the stage, or run GO from the wings.</span></li>
+        <li><b>Xbox or PlayStation controller</b><span>Focus a light from the stage, or run GO from the wings (macOS and Linux for now).</span></li>
         <li><b>Phone or Steam Deck</b><span>A remote for the cue list; spotters hold hazards from their phones.</span></li>
         <li><b>Stream Deck and QLab</b><span>Buttons for cues, and show control both ways.</span></li>
         <li><b>Control boards</b><span>Plug one in and it sets itself up, with its keys drawn on screen.</span></li>
       </ul>
     </div>
-    <p class="boards">Nine boards from Akai, PMJ, MaizeDMX, PreSonus, iCON and Behringer set themselves up. <a href="/features/control-surfaces/">See their keys</a> · <a href="/features/which-board/">Which board for which job</a></p>
+    <p class="boards">Nine boards from Akai, PMJ, MaizeDMX, PreSonus, iCON and Behringer are known; plug one in and it sets itself up (the MaizeDMX asks first). <a href="/features/control-surfaces/">See their keys</a> · <a href="/features/which-board/">Which board for which job</a></p>
   </div>
 </section>
 
@@ -224,7 +224,7 @@ color-scheme:light;background:var(--bg);color:var(--ink);font-size:17px;line-hei
       <h2>Safe in front of an audience</h2>
       <p class="lede">A running show is hard to change by accident, and one stop always works.</p>
       <ul class="checks">
-        <li><b>Hazards fire only in the show</b><span>Lasers, foggers, flame and curtains never fire from a preview, Blind or a test button.</span></li>
+        <li><b>Hazards fire only in the show</b><span>Hazers, foggers, flame and curtains never fire from a preview, Blind or a test button, and nor does a laser once its class is set.</span></li>
         <li><b>Design and Operate</b><span>A running show can't be edited by accident.</span></li>
         <li><b>Before the house opens</b><span>One page checks every universe, controller and setting before doors.</span></li>
         <li><b>A Teaching show</b><span>Holds real output until the instructor allows it.</span></li>
@@ -235,8 +235,8 @@ color-scheme:light;background:var(--bg);color:var(--ink);font-size:17px;line-hei
   </div>
     <div class="stats">
       <div><b>722,000</b><span>frames in four hours of our own show on its show Mac, none late</span></div>
-      <div><b>12<small>h</small></b><span>of a real show on loop, memory level the whole way</span></div>
-      <div><b>768</b><span>universes running smoothly on an Apple M4 Mac</span></div>
+      <div><b>12<small>h</small></b><span>of our show on loop on 0.6, not one of 2.16 million frames late</span></div>
+      <div><b>768</b><span>universes the engine computes smoothly on an Apple M4, no DMX output, at a test load far heavier than a real show</span></div>
     </div>
     <p><a class="go" href="/features/performance/">How it's measured →</a></p>
 </section>
@@ -269,7 +269,7 @@ if(v&&window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches)
 <section class="note band">
   <div class="wrap">
     <h2>Built on QLC+</h2>
-    <p>qlcconsole stands on QLC+. Massimo Callegari's <a href="https://www.qlcplus.org/">QLC+</a>, grown from Heikki Junnila's Q Light Controller and carried by many contributors, gives it its engine, its plugins, its fixture library (1,792 definitions from 148 makers) and the Virtual Console, and fifteen years of shows run on them. qlcconsole keeps all of it and adds a theatre console's way of working on top.</p>
+    <p>qlcconsole stands on QLC+. Massimo Callegari's <a href="https://www.qlcplus.org/">QLC+</a>, grown from Heikki Junnila's Q Light Controller and carried by many contributors, gives it its engine, its plugins, its fixture library (nearly all of its 1,792 definitions from 148 makers) and the Virtual Console, and fifteen years of shows run on them. qlcconsole keeps all of it and adds a theatre console's way of working on top.</p>
     <p>It is a personal fork of QLC+ 4.14.4, not affiliated with the QLC+ project, and it takes upstream's fixes in each release. If you want a general-purpose controller with a large community, use QLC+ itself, and if QLC+ 5 works for you, keep using it. <a href="/about/">Who made what</a></p>
   </div>
 </section>
