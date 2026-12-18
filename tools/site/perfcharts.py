@@ -3,14 +3,16 @@
 
     python3 tools/site/perfcharts.py [--font Manrope-Regular.ttf Manrope-Bold.ttf]
 
-Writes tools/site/assets/perf-*.png (1400 px wide, white, for the site's
-light pages). Every number is a measured one:
+Writes tools/site/assets/perf-*-N.png (1400 px wide, white, for the
+site's light pages). load.py finds an uploaded picture by its name, so a
+changed chart needs a new N (VERSION below) and the page's links with it. Every number is a measured one:
 
-- universes: docs/performance.md "Safe operating envelope" and "Limits to
-  ±5%" (Pi 5 bisected, normal and real-time priority);
+- universes: docs/performance.md "Safe operating envelope" (engine only,
+  no output; M4 and the i7 container, October 2026) and "Limits to ±5%"
+  (Pi 5 bisected, normal and real-time priority, November 2026);
 - memory: docs/perf-data/soak_memory.csv, the real show's long runs;
-- fixes: the December 2026 overnight checks of the real show
-  (Show Tree cue pick on dink, Rig Overview frames with every fixture lit).
+- fixes: the December 2026 overnight checks of the real show (Show Tree
+  pick, undo and rename on dink). Only fixes that are on main go here.
 
 Re-run it when those numbers move. Needs matplotlib.
 """
@@ -30,6 +32,7 @@ OUT = os.path.join(HERE, "assets")
 INK, SOFT, GRID = "#16181c", "#5b6068", "#e6e6e3"
 BLUE, ORANGE, AQUA, BEFORE = "#257de0", "#f47230", "#00b894", "#c4c7cc"
 W, H, DPI = 7.0, 3.4, 200          # 1400 x 680 px
+VERSION = 2
 
 
 def style(fonts):
@@ -56,11 +59,11 @@ def bar(ax, y, x, h, color, **kw):
 
 
 def universes():
-    rows = [("Apple M4 Mac", 768, None), ("Intel i7 Linux PC", 256, None),
+    rows = [("Apple M4 Mac", 768, None), ("Intel i7 Linux (container)", 256, None),
             ("Raspberry Pi 5", 102, 134)]
     fig, ax = plt.subplots(figsize=(W, H), dpi=DPI)
-    frame(ax, "Universes each computer runs smoothly",
-          "A test load far heavier than a real show, with every frame on time")
+    frame(ax, "Universes the engine computes smoothly",
+          "Engine only, no DMX output, on a test load far heavier than a real show; 99% of frames within 30 ms")
     for i, (name, v, rt) in enumerate(rows):
         y = len(rows) - 1 - i
         if rt:
@@ -74,7 +77,7 @@ def universes():
     ax.set_axisbelow(True)
     ax.set_xlabel("Universes (512 channels each)")
     fig.tight_layout(rect=(0, 0, 1, 0.8))
-    fig.savefig(os.path.join(OUT, "perf-universes.png"))
+    fig.savefig(os.path.join(OUT, f"perf-universes-{VERSION}.png"))
 
 
 def memory():
@@ -83,11 +86,11 @@ def memory():
         for r in csv.DictReader(f):
             if r["phase"] == "real":
                 series.setdefault(r["host"], []).append((int(r["minutes"]) / 60, float(r["mem_mb"])))
-    names = [("m4", "Apple M4 Mac, 12 h", BLUE), ("linux", "Intel i7 Linux PC, 4 h", ORANGE),
+    names = [("m4", "Apple M4 Mac, 12 h", BLUE), ("linux", "Intel i7 Linux, 4 h", ORANGE),
              ("pi", "Raspberry Pi 5, 5 h", AQUA)]
     fig, ax = plt.subplots(figsize=(W, H), dpi=DPI)
-    frame(ax, "Memory stays level through hours of a real show",
-          "A 240-fixture show playing its cues on a loop, sampled every 10 minutes")
+    frame(ax, "Memory through hours of a real show",
+          "A 240-fixture show looping its cues. Level on the Mac and Linux; the Pi 5 crept up about 3.6 MB an hour")
     for key, label, color in names:
         xs, ys = zip(*series[key])
         ax.plot(xs, ys, color=color, linewidth=2, solid_capstyle="round")
@@ -101,28 +104,28 @@ def memory():
     ax.set_ylabel("MB")
     ax.tick_params(axis="y", colors=SOFT)
     fig.tight_layout(rect=(0, 0, 1, 0.8))
-    fig.savefig(os.path.join(OUT, "perf-memory.png"))
+    fig.savefig(os.path.join(OUT, f"perf-memory-{VERSION}.png"))
 
 
 def fixes():
-    rows = [("Pick a cue in the Show Tree", 58, 21), ("Pan the Rig Overview", 177, 49),
-            ("Zoom the Rig Overview", 201, 78), ("Turn the Rig Overview", 175, 60)]
+    rows = [("Pick a cue in the Show Tree", 58, 21), ("Undo or redo in the Show Tree", 88, 61),
+            ("Rename a cue", 75, 55)]
     fig, ax = plt.subplots(figsize=(W, H), dpi=DPI)
     frame(ax, "What the checks on a real show fixed",
-          "Milliseconds for each action, before and after the December 2026 fixes")
+          "Milliseconds for each action, before and after the December 2026 fix")
     for i, (name, b, a) in enumerate(rows):
         y = len(rows) - 1 - i
         bar(ax, y + 0.17, b, 0.32, BEFORE)
         bar(ax, y - 0.17, a, 0.32, BLUE)
-        ax.text(b + 3, y + 0.17, f"{b} ms before", va="center", fontsize=9, color=SOFT)
-        ax.text(a + 3, y - 0.17, f"{a} ms now", va="center", fontsize=9.5, fontweight="bold")
+        ax.text(b + 1.5, y + 0.17, f"{b} ms before", va="center", fontsize=9, color=SOFT)
+        ax.text(a + 1.5, y - 0.17, f"{a} ms now", va="center", fontsize=9.5, fontweight="bold")
     ax.set_yticks(range(len(rows)), [r[0] for r in reversed(rows)], fontsize=10.5)
-    ax.set_xlim(0, 250)
+    ax.set_xlim(0, 110)
     ax.xaxis.grid(True, color=GRID, linewidth=0.8)
     ax.set_axisbelow(True)
     ax.set_xlabel("Milliseconds (shorter is better)")
     fig.tight_layout(rect=(0, 0, 1, 0.8))
-    fig.savefig(os.path.join(OUT, "perf-fixes.png"))
+    fig.savefig(os.path.join(OUT, f"perf-fixes-{VERSION}.png"))
 
 
 if __name__ == "__main__":

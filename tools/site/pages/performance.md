@@ -13,20 +13,22 @@ on loads far heavier than any show.
 
 - **Best:** a Mac with Apple silicon, plugged in, on wired Ethernet. It is
   where qlcconsole is built and tested first, and what our own shows run on.
-- **Very good:** Linux on a PC, once the DMX timer has real-time priority
-  (the app shows the one command).
+- **Very good:** Linux on a PC. Give the DMX timer real-time priority (the
+  app shows the one command); on a Pi 5 that cut late frames several times over.
 - **Good, measured less:** Windows 10 or 11, 64-bit. Built and tested with
   every change, not yet measured on a show computer.
-- **A small fixed rig:** a Raspberry Pi 5.
+- **A small fixed rig:** a Raspberry Pi 5, up to about 100 universes.
 
 A real show is light work for all of them: a 240-fixture show uses a quarter
 of one core on a Mac or a Linux PC. The difference is headroom.
 
-![Universes each computer runs smoothly: Apple M4 Mac 768, Intel i7 Linux PC 256, Raspberry Pi 5 about 102, or 134 with real-time priority](../assets/perf-universes.png)
+![Universes the engine computes smoothly, engine only with no DMX output: Apple M4 Mac 768, Intel i7 Linux in a container 256, Raspberry Pi 5 about 102, or 134 with real-time priority](../assets/perf-universes-2.png)
 
-The network has its own limit: fully changing Art-Net at 50 fps tops out
-around 128 universes from a Mac, 64 from the PC and 32 from a Pi 5. Size a
-rig by the smaller number.
+Sending is a limit of its own: in the same tests the app sent about 128
+universes of fully changing Art-Net at 50 fps from the Mac, 64 from the
+Linux PC and 32 from a Pi 5. That is the computer's cost per packet, not
+the network: a gigabit link carries far more, and a universe that isn't
+changing costs almost nothing to send.
 
 ## What we'd buy
 
@@ -55,16 +57,17 @@ Item by item: [Tuning your computer for steady DMX](../../../docs/features/syste
 A measurable slowdown is a bug, treated like a failing test.
 
 - **Every change:** timing tests for the engine's hot paths, on macOS and Linux.
-- **Every night:** the full performance guard, charted over time.
-- **Every release:** no release ships without a passing guard.
+- **Every release:** the full performance guard against a baseline, charted
+  over time. A release can't be published without a pass.
 - **Before a show:** hours of the real show on the computer that will run it.
 
-![Memory stays level through hours of a real show: about 100 MB for 12 hours on an Apple M4 Mac, 190 to 200 MB for 4 hours on an Intel i7 Linux PC, 150 to 180 MB for 5 hours on a Raspberry Pi 5](../assets/perf-memory.png)
+![Memory through hours of a real show: about 100 MB for 12 hours on an Apple M4 Mac, 190 to 200 MB for 4 hours on Intel i7 Linux, 150 to 180 MB over 5 hours on a Raspberry Pi 5, rising about 3.6 MB an hour](../assets/perf-memory-2.png)
 
-The checks before our February 2027 show found a few slow spots, all now
-fixed, and a 4-hour run on the show Mac played 722,000 frames with none late.
+The checks before our February 2027 show found a few slow spots. A 4-hour
+run of that show on the show Mac, outputs pointed at the Mac itself,
+played 722,000 frames with none late.
 
-![What the checks on a real show fixed: picking a cue in the Show Tree 58 to 21 ms, panning the Rig Overview 177 to 49 ms, zooming 201 to 78 ms, turning 175 to 60 ms](../assets/perf-fixes.png)
+![What the checks on a real show fixed: picking a cue in the Show Tree 58 to 21 ms, undo or redo 88 to 61 ms, renaming a cue 75 to 55 ms](../assets/perf-fixes-2.png)
 
 Every table, chart and method is in [the performance notes](../../../docs/performance.md)
 in the source.
