@@ -68,6 +68,7 @@
 #include "helpshots.h"
 #include "function.h"
 #include "chaser.h"
+#include "chaseraction.h"
 #include "monitor.h"
 #include "app.h"
 #include "doc.h"
@@ -424,9 +425,11 @@ QList<HelpShots::Clip> HelpShots::clips()
 
     QList<Clip> list;
 
-    /* The rig: movers sweeping a slow ring of beams over a cyan wave on the
-       pars, the camera swinging slowly round the stage. Calm on purpose: a
-       ballyhoo and a colour chase read as noise in a few seconds. */
+    /* The rig: the same stage the studio clip laid out, in the Rig
+       Overview, the show's Chorus cue (the tree clip wrote it: amber pars, a
+       slow orbit on the movers) fading up while the camera swings slowly
+       round the stage. One story: the stage, its looks and cues, the stage
+       lit, GO. */
     {
         Clip c;
         c.name = QStringLiteral("rig");
@@ -436,11 +439,29 @@ QList<HelpShots::Clip> HelpShots::clips()
         c.setup = [=]() {
             ReelView v;
             window();
+            // The Chorus cue (the third), from the cue list's own chaser.
+            if (newShow())
+            {
+                runRest();
+                const ShowTree::CueList *l = doc->showTree()->cueList(show->list);
+                Chaser *chaser = l != NULL ? qobject_cast<Chaser *>(doc->function(l->chaser)) : NULL;
+                if (chaser != NULL)
+                {
+                    ChaserAction action;
+                    action.m_action = ChaserSetStepIndex;
+                    action.m_stepIndex = 2;
+                    action.m_masterIntensity = 1.0;
+                    action.m_stepIntensity = 1.0;
+                    action.m_fadeMode = Chaser::FromFunction;
+                    chaser->setAction(action);
+                    chaser->start(doc->masterTimer(), FunctionParent::master());
+                }
+                else
+                    fprintf(stderr, "[REEL] rig: no cue list to light the stage\n");
+            }
             *view = overview(QSize(kReelWidth, kReelHeight));
             if (view->isNull())
                 return v;
-            start(QStringLiteral("12 Movement - orbit"));
-            start(QStringLiteral("01 Spread - wave stage left to right"));
             *camera = (*view)->camera();
             v.grab = view->data();
             return v;
@@ -900,14 +921,10 @@ QList<HelpShots::Clip> HelpShots::clips()
         c.cleanup = [=]() {
             Monitor *mon = Monitor::instance();
             stopAll();
-            if (mon != NULL && !layout->original.isEmpty())
-                mon->restoreRig(layout->original);
-            if (mon != NULL)
-            {
-                mon->m_props->setStageMarks(MonitorProperties::NoStageMarks);
-                mon->m_props->setCurtainLineAuto();
-                mon->m_props->setApronAuto(true);
-            }
+            /* The stage stays as laid out, deck and risers and all: every
+               clip after this one is the same show on the same stage. */
+            if (mon != NULL && !layout->steps.isEmpty())
+                mon->restoreRig(layout->steps.last());
             *layout = Layout();
             doc->resetModified();
             settle();
@@ -915,5 +932,15 @@ QList<HelpShots::Clip> HelpShots::clips()
         list << c;
     }
 
-    return list;
+    /* Recorded in the story's order: the stage laid out first (the others
+       are on it), the looks and cues before the stage is lit by them, then
+       GO, then focus. */
+    const QStringList story = { QStringLiteral("studio"), QStringLiteral("look"), QStringLiteral("tree"),
+                                QStringLiteral("rig"), QStringLiteral("go"), QStringLiteral("focus") };
+    QList<Clip> ordered;
+    for (const QString &name : story)
+        for (const Clip &c : std::as_const(list))
+            if (c.name == name)
+                ordered << c;
+    return ordered;
 }
