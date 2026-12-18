@@ -26,7 +26,7 @@ ultraDMX Micro is tested here, and the Enttec DMX USB Pro is being tested.
 #### [OLA bridges](/features/ola/)
 
 Raspberry Pis running OLA that turn Art-Net into pixel strings or a DMX
-line. There are 24 on our test rig.
+line. There are 24 Pi 3 Model Bs on our show rig.
 </section>
 <section markdown="1">
 #### [WLED](/features/wled/)

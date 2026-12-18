@@ -13,7 +13,7 @@ network cable can reach.
 
 ## Tested here
 
-Our test rig has 24 Raspberry Pis running OLA. Each one takes
+Our show rig has 24 Raspberry Pi 3 Model B boards running OLA. Each one takes
 4 universes of Art-Net from qlcconsole and passes them on:
 
 | Out of the Pi | Drives |
