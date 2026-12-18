@@ -30,14 +30,13 @@ REEL = os.environ.get("QC_REEL", os.path.join(HERE, "reel"))
 # Stills: (picture, caption, where the close-up starts: (x, y), 0..1).
 # Clips:  ("clip:NAME", caption, seconds to skip at its start); NAME-1280.mp4 in REEL.
 SCENES = [
-    ("docs/course/images/lesson-1-1/rig-chorus.png", "The rig, lit by the show", (0.5, 0.55)),
-    ("clip:studio", "Design the rig in the Lighting Studio", 0.0),
-    ("clip:rig", "View it in 3D in the Rig Overview", 0.1),
-    ("clip:look", "Build a look, watch it on the rig", 0.0),
+    # One story on one stage: laid out, looks and cues built on it, lit, GO.
+    ("clip:studio", "Design the stage in the Lighting Studio", 0.0),
+    ("clip:look", "Build a look on that rig", 0.0),
     ("clip:tree", "Write the show cue by cue", 0.0),
+    ("clip:rig", "See that stage lit in 3D in the Rig Overview", 0.1),
     ("clip:go", "Run it: press GO", 0.0),
-    ("clip:focus", "Focus with a game controller", 0.0),
-    ("docs/images/board-icon-p1-m.png", "Plug in a board and it sets itself up", (0.5, 0.5)),
+    ("clip:focus", "Focus from the stage with a game controller", 0.0),
 ]
 
 FONT = next((f for f in ("/usr/share/fonts/opentype/inter/Inter-Bold.otf",
