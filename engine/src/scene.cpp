@@ -783,6 +783,28 @@ QHash<quint32, QList<quint32> > Scene::excludedFixtures() const
     return m_excluded;
 }
 
+void Scene::addBaseScene(quint32 fixtureId, quint32 sceneId)
+{
+    if (sceneId == id())
+        return;
+    QMutexLocker locker(&m_bindingsMutex);
+    QList<quint32> &list = m_baseScenes[fixtureId];
+    list.removeAll(sceneId);
+    list.append(sceneId);
+}
+
+QList<quint32> Scene::baseScenes(quint32 fixtureId) const
+{
+    QMutexLocker locker(&m_bindingsMutex);
+    return m_baseScenes.value(fixtureId);
+}
+
+QHash<quint32, QList<quint32> > Scene::baseScenes() const
+{
+    QMutexLocker locker(&m_bindingsMutex);
+    return m_baseScenes;
+}
+
 void Scene::setLayoutSpan(quint32 paletteId, const LayoutSpan &span)
 {
     bool changedIt = false;

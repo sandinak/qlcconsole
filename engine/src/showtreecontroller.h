@@ -1821,6 +1821,10 @@ private:
      *  id's index in @a list. */
     QList<ScenePlan> bakePlan(const ShowTree::CueList &list, const QList<ShowTree::ResolvedCue> &resolved,
                               int index, const QHash<quint32, int> &order);
+    /** Tells each baked scene with an effect where the lights its looks
+     *  leave out take their level (Scene::addBaseScene). @a sceneAt: the
+     *  scene of each plan's layer. */
+    void linkEffectBases(const QList<ScenePlan> &plans, const QHash<int, quint32> &sceneAt);
     struct PlanCacheEntry
     {
         QList<ShowTree::ResolvedLayer> layers;

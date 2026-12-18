@@ -487,10 +487,25 @@ public:
     void layoutFixtures(quint32 paletteId, QList<quint32> &into) const;
     void writtenFixtures(quint32 paletteId, QList<quint32> &into) const;
 
+    /** Where an effect of this scene takes a left-out fixture's base level
+     *  from (owner 2026-12-18): the scenes of the same cue that light it
+     *  instead -- a child layer's, a lower overlapping layer's. A dimmer
+     *  effect then scales that light's own level, not this scene's look
+     *  it leaves out. Several when the scene plays in several cues (it
+     *  tracks on): EffectInstance takes the last one that is running.
+     *  Set by the Show Tree's bake, never saved and not part of what the
+     *  scene plays (a child's new level doesn't make the parent a new
+     *  scene, so its effect plays on); any thread (m_bindingsMutex). */
+    void addBaseScene(quint32 fixtureId, quint32 sceneId);
+    QList<quint32> baseScenes(quint32 fixtureId) const;
+    QHash<quint32, QList<quint32> > baseScenes() const;
+
 private:
     /** Both guarded by m_bindingsMutex. */
     QHash<quint32, QList<quint32> > m_excluded;
     QHash<quint32, LayoutSpan> m_layoutSpans;
+    /** addBaseScene(); m_bindingsMutex. */
+    QHash<quint32, QList<quint32> > m_baseScenes;
 
 private:
     QList<quint32> m_palettes;

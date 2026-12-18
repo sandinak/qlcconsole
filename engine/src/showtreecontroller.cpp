@@ -5303,6 +5303,59 @@ const ShowTreeController::TargetUnits &ShowTreeController::targetUnits(const Tar
     return it.value();
 }
 
+/* Where a layer's effect takes the level of a light its looks leave out
+   (owner 2026-12-18): from the scene of this cue that lights it instead --
+   a child layer's, a lower overlapping layer's -- so a Breathe on a layer
+   at Full breathes a child at 20% between 0 and 20%. Only a scene with an
+   effect, only for its Dimmer and Colour looks. */
+void ShowTreeController::linkEffectBases(const QList<ScenePlan> &plans, const QHash<int, quint32> &sceneAt)
+{
+    auto typeOf = [this](quint32 pid) {
+        const QLCPalette *p = m_doc->palette(pid);
+        return p == nullptr ? QLCPalette::Undefined : p->type();
+    };
+    for (const ScenePlan &plan : plans)
+    {
+        if (plan.excluded.isEmpty())
+            continue;
+        bool effect = false;
+        for (quint32 pid : plan.palettes)
+            effect = effect || typeOf(pid) == QLCPalette::Effect;
+        Scene *scene = qobject_cast<Scene *>(m_doc->function(sceneAt.value(plan.layer, Function::invalidId())));
+        if (!effect || scene == nullptr)
+            continue;
+        for (auto it = plan.excluded.constBegin(); it != plan.excluded.constEnd(); ++it)
+        {
+            const QLCPalette::PaletteType type = typeOf(it.key());
+            if (type != QLCPalette::Dimmer && type != QLCPalette::Color)
+                continue;
+            for (quint32 fid : it.value())
+                for (const ScenePlan &other : plans)
+                {
+                    if (other.layer == plan.layer)
+                        continue;
+                    const quint32 sid = sceneAt.value(other.layer, Function::invalidId());
+                    const Scene *os = qobject_cast<const Scene *>(m_doc->function(sid));
+                    if (os == nullptr)
+                        continue;
+                    bool lights = false;
+                    for (quint32 pid : other.palettes)
+                        if (typeOf(pid) == type && !QLCPalette::isEffectScoped(m_doc, other.palettes, pid)
+                            && os->writtenFixtures(pid).contains(fid))
+                        {
+                            lights = true;
+                            break;
+                        }
+                    if (lights)
+                    {
+                        scene->addBaseScene(fid, sid);
+                        break;
+                    }
+                }
+        }
+    }
+}
+
 QList<ShowTreeController::ScenePlan> ShowTreeController::bakePlan(const CueList &list,
                                                                   const QList<ResolvedCue> &resolved,
                                                                   int index, const QHash<quint32, int> &order)
@@ -5616,6 +5669,7 @@ void ShowTreeController::bake()
                         m_spanMembers[lk].insert(it.key(), ts);
                     }
                 }
+                linkEffectBases(plans, sceneAt);
                 // In layer order, once each.
                 for (int k = 0; k < resolved.at(i).layers.count(); ++k)
                 {
