@@ -13310,12 +13310,25 @@ void ShowTreeView::reloadLibrary()
         return a->name().compare(b->name(), Qt::CaseInsensitive) < 0;
     });
     for (const FixtureGroup *g : gl)
-        add(groupFolder(groupPath(g)), LibGroup, g->id());
+    {
+        // Its fixtures under it, in the group's order: one is a layer on its
+        // own by a drag, and the filter finds it by name ("wand") inside the
+        // group it belongs to.
+        QTreeWidgetItem *gi = add(groupFolder(groupPath(g)), LibGroup, g->id());
+        if (gi == nullptr)
+            continue;
+        QList<quint32> members;
+        for (quint32 fid : g->fixtureList())
+            if (!members.contains(fid))
+                members << fid;
+        for (quint32 fid : members)
+            add(gi, LibFixture, fid);
+    }
 
     // Fixtures in no group (a WLED just added, a spare): a row each, so a
     // layer can target one without a group made first. Only the patched,
-    // ungrouped ones, to keep this short; a grouped fixture is reached by
-    // its group, a staged one waits in the Fixture Manager's inventory.
+    // ungrouped ones, to keep this short; a grouped fixture is under its
+    // group's row, a staged one waits in the Fixture Manager's inventory.
     {
         QSet<quint32> grouped;
         for (const FixtureGroup *g : m_doc->fixtureGroups())
@@ -13427,7 +13440,9 @@ void ShowTreeView::slotFilterChanged(const QString &text)
             any |= apply(item->child(i), match && !text.isEmpty());
         const bool show = match || any || kind == LibSection;
         item->setHidden(!show);
-        if (!text.isEmpty() && any)
+        // A group found by its own name stays shut (its fixtures are there to
+        // open); one found by a fixture in it ("wand") opens to show it.
+        if (!text.isEmpty() && any && !(kind == LibGroup && match))
             item->setExpanded(true);
         return match || any;
     };
