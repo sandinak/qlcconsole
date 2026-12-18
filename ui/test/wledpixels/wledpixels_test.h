@@ -36,6 +36,24 @@ private slots:
     void universesOutOfOrderOrThroughTheWledOutputAreFound();
     void addFixtureOffersPixelsAndReadsTheLedCountFromTheDevice();
     void aChaseGoesOutAsArtNetBytesPerLedAcrossTwoUniverses();
+
+    /* DDP (Network (WLED pixels, DDP)): one run of LEDs, no universes. */
+    /** No gaps: 400 LEDs are 1,200 channels, LED 171 straight after 170,
+     *  and it saves and loads back as DDP. */
+    void aDdpWledIsOneRunOfLedsWithNoGaps();
+    /** Its universes go out through the DDP output, each at the place in
+     *  its run it holds; a place that is not its own is found. One undo. */
+    void routingGivesADdpWledItsUniversesThroughTheDdpOutput();
+    /** Fix on Device asks only that it listens, and that its start address
+     *  shifts nothing: never a protocol, universe or DMX mode. */
+    void fixOnDeviceForDdpAsksOnlyThatItListens();
+    /** Add Fixture: DDP for a WLED model only, its pixel modes only, and
+     *  the fixture lands routed. */
+    void addFixtureOffersDdpForAWledModelOnly();
+    /** The real DDP output: a scene lighting LED 181 blue reaches the
+     *  device at byte 542 of one frame, past the universe boundary with no
+     *  gap, in a packet with PUSH. */
+    void aLookGoesOutAsOneDdpRunAcrossTwoUniverses();
     void aRealOlaProbeSeesTheChase();
     void shotsOfAddFixtureAndFixOnDevice();
 };

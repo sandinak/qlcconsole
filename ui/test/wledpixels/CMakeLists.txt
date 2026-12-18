@@ -31,3 +31,7 @@ target_link_libraries(${module_name} PRIVATE
 if(TARGET artnet)
     add_dependencies(${module_name} artnet)
 endif()
+# And the DDP output plugin, for the DDP tests.
+if(TARGET ddp)
+    add_dependencies(${module_name} ddp)
+endif()

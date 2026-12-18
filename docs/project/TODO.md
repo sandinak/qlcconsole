@@ -61,6 +61,7 @@ Built on a branch, waiting for a `next` train or the owner's OK:
 | X-Touch board ideas: mute to black, Solo flash, F1 blink, leaving Operate asks, a Design/Operate key | `claude/project-thread-68t0cz` | built, pool gate running |
 | Rehearsal mode and Rehearse a cue list | `claude/project-thread-k7wolf` | being built (docs/design/REHEARSAL_MODE.md) |
 | Remote OLA node check, read-only | `claude/project-thread-0cradu` | built; Fix, discovery and a Pi bench are left |
+| WLED pixels by DDP (Network (WLED pixels, DDP), DDP output) | `claude/project-thread-k758a2` (PR #11) | built, strict gate=0; real-WLED check left |
 
 Waiting on the owner:
 - **Web fixture library** (search QLC+ and Open Fixture Library from Add
@@ -529,11 +530,17 @@ device, universes spanned as WLED lays them out, its own run of Art-Net
 universes, Fix on Device for Multi RGB, the route finding, both-ways said.
 
 - [ ] Not checked on the real WLED 16.0.1 (172.18.2.100): Branson's check.
-- [ ] DDP (WLED's own pixel protocol, UDP 4048) as its own connection,
-  "Network (WLED pixels, DDP)": one fixture, N heads, no universes. Plugs in
-  at WledFixture::sendsUniverses() (false: pixelDefinition() gets one run)
-  and a DDP output plugin reading the fixture's channels; Fix on Device needs
-  only Receive realtime streams on.
+- [x] DDP (WLED's own pixel protocol, UDP 4048) as its own connection,
+  "Network (WLED pixels, DDP)": built 2026-12-16 for 0.7 (plugins/ddp, the
+  DdpTransport; WledFixture::sendsDdp(), PatchPlanner::ddpPart()). Leftovers:
+  - [ ] Not checked on the real WLED 16.0.1 (172.18.2.100) by DDP:
+    Branson's check (Add Fixture ▸ Lantern ▸ Network (WLED pixels, DDP),
+    Fix on Device, a chase).
+  - [ ] The Patch dialog's planner places a DDP pixel WLED like an Art-Net
+    one (one universe); the footer's Give It Its Own Universe routes it.
+  - [ ] DDP from a non-WLED pixel controller (ESPixelStick, Falcon): only a
+    WLED model is offered; a generic pixel definition would need its own
+    mode list.
 - [ ] A pixel WLED in the inventory: the Patch dialog's planner places
   fixtures within one universe; patch it with Give It Its Own Universe.
 
