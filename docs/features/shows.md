@@ -510,6 +510,35 @@ video plays in the viewer, an Operate track's too.
 | **Standby before** | 5.0 s | How long before the cue its Standby comes. A GO before the Standby is a stray GO. |
 | **Speak the calls** | off | Say each Standby and GO aloud too. Greyed when the computer has no voice. |
 
+### Rehearse a cue list
+
+A cue list need not be on a Show to be rehearsed. On the **Run** tab,
+**Rehearse…** calls the list the tab follows; in the **Show Tree**, a
+list's right-click has **Rehearse…** too (it opens on the Run tab). A
+three-second count-in, then each cue is called on the list's own clock,
+**Standby** then **GO**, and scored as above. Output is held, the list
+does not run, and the report opens at the end (or on **End Rehearse**).
+
+**When each GO is due**, cue by cue, in this order:
+
+1. The list's **calling times**: kept from a run in
+   [Rehearsal mode](getting-started.md#rehearsal-mode) (**Keep Timing** on
+   the Run tab), or typed in a cue's **Called at** (the cue page's Timing
+   tab, m:ss.s from the list's first called GO). Nothing fires from them.
+2. Otherwise, the cues' **timecode** (*At timecode*).
+3. A cue with neither is not called. A list with no times at all says so,
+   and **Rehearse…** is greyed with the reason.
+
+Skipped cues and cues that follow the one before by themselves are never
+called. Rehearse a list in Design or Rehearsal mode, not Operate.
+
+**Run on the rig.** In [Rehearsal mode](getting-started.md#rehearsal-mode)
+the start box has **Run on the rig**, ticked: each GO is scored *and*
+goes out for real, so the lights follow the student. Output and show
+control out (QLab, OSC, MSC) are not held, the list runs, and it stays on
+stage when the rehearsal ends. Hazards stay parked until it ends. Untick
+it for the held, scored-only run; in Design it is always that.
+
 **Ending.** **End Rehearse** on the bar, **Stop**, the end of the show or
 choosing another Show ends it. The show stops, output, show control out
 and the keys are exactly as they were before it started, and the

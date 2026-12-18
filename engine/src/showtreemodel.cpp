@@ -1800,6 +1800,8 @@ void saveXML(QXmlStreamWriter *doc, const Production &production)
             }
             if (cue.tcAnchor && !list.looks && !list.isSubCues())
                 doc->writeAttribute(QStringLiteral("TimecodeAnchor"), QStringLiteral("1"));
+            if (cue.calledAt >= 0 && !list.looks && !list.isSubCues())
+                doc->writeAttribute(QStringLiteral("CalledAt"), QString::number(cue.calledAt));
             if (cue.timelineAction != TimelineAction::None && !list.looks && !list.isSubCues())
             {
                 doc->writeAttribute(QStringLiteral("Timeline"), timelineActionName(cue.timelineAction));
@@ -2089,6 +2091,8 @@ bool loadXML(QXmlStreamReader &root, Production &production)
                 cue.tcOffset = ok ? off : 0;
             }
             cue.tcAnchor = !looks && !subs && a.value(QStringLiteral("TimecodeAnchor")).toString() == QLatin1String("1");
+            cue.calledAt = (!looks && !subs && a.hasAttribute(QStringLiteral("CalledAt")))
+                           ? qMax(-1, a.value(QStringLiteral("CalledAt")).toString().toInt()) : -1;
             if (!looks && !subs && a.hasAttribute(QStringLiteral("Timeline")))
             {
                 cue.timelineAction = timelineActionFromName(a.value(QStringLiteral("Timeline")).toString());

@@ -448,6 +448,10 @@ public:
     /** In place of opening it in Build when nothing is docked (tests). */
     typedef std::function<bool(quint32 functionId)> FunctionOpener;
     void setFunctionOpener(const FunctionOpener &opener) { m_functionOpener = opener; }
+    /** A cue list's Rehearse… (REHEARSAL_MODE.md A): the App hands the
+     *  list to the Run tab, which rehearses it on its own clock. */
+    typedef std::function<bool(quint32 listId)> ListRehearser;
+    static void setListRehearser(const ListRehearser &rehearser);
     /** Where else @a functionId plays, besides cue @a cueId: "cue 0.0.3
      *  Announcer", "collection 0.0.4-SHOUT" (W0, the "also in" line). */
     QStringList alsoIn(quint32 functionId, quint32 cueId) const;
@@ -1218,6 +1222,8 @@ private slots:
     void slotCueNoMibToggled(bool on);
     int tcFps() const;
     void slotCueTimecodeEdited();
+    /** Called At (Rehearse a list, REHEARSAL_MODE.md A): typed */
+    void slotCueCalledAtEdited();
     void slotCueTimecodeLearn();
     void slotListFollowTimecodeToggled(bool on);
     void refreshFocusCallState();
@@ -1491,6 +1497,8 @@ private:
     QPushButton *m_cueBlockingRename = nullptr;
     void fillCueBlocking();
     QWidget *m_cueTcRow = nullptr;          //!< "At timecode": the field and Learn
+    /** "Called at" (Timing tab): when Rehearse calls the cue (Cue::calledAt) */
+    class QLineEdit *m_cueCalledAt = nullptr;
     QLineEdit *m_cueTc = nullptr;
     QPushButton *m_cueTcLearn = nullptr;
     QCheckBox *m_listFollowTc = nullptr;

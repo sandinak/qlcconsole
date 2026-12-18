@@ -284,6 +284,7 @@ add_library(${module_name}
     importsheet.cpp importsheet.h
     showconverter.cpp showconverter.h
     cuerunner.cpp cuerunner.h
+    listrehearse.cpp listrehearse.h
     hazardviz.cpp hazardviz.h
     statecolours.cpp statecolours.h
     readylight.cpp readylight.h
