@@ -301,6 +301,40 @@ void GenericFader::removeAll()
     m_channels.clear();
 }
 
+void GenericFader::replaceAllDistinct(const QList<FadeChannel> &channels)
+{
+    /* The same channels as it holds (an effect's, tick after tick): each
+       given its new values where it is. A whole new table a tick was a
+       fifth of a burning rig's EffectScriptRunner::writeDMX(), 24,000
+       nodes made and freed. Distinct, as many as it holds and every one
+       found: the same set. The universe's thread reads them after the
+       tick, under this lock. */
+    {
+        std::lock_guard<ChannelsLock> l(m_channelsLock);
+        if (channels.size() == m_channels.size() && !channels.isEmpty())
+        {
+            bool same = true;
+            for (const FadeChannel &fc : channels)
+            {
+                auto it = m_channels.find(channelHash(fc.fixture(), fc.channel()));
+                if (it == m_channels.end())
+                {
+                    same = false;
+                    break;
+                }
+                it.value() = fc;
+            }
+            if (same)
+                return;
+            /* Not the same set: swapped whole, still under the lock (it is
+               recursive), so no frame sees it part way. */
+            replaceAll(channels);
+            return;
+        }
+    }
+    replaceAll(channels);
+}
+
 void GenericFader::replaceAll(const QList<FadeChannel> &channels)
 {
     QHash<quint32, FadeChannel> next;

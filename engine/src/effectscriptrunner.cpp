@@ -1338,8 +1338,9 @@ void EffectScriptRunner::writeDMX(MasterTimer *timer, QList<Universe*> universes
     for (auto it = next.constBegin(); it != next.constEnd(); ++it)
     {
         QSharedPointer<GenericFader> fader = m_faders.value(it.key());
+        // One a channel (composeWrites()): in place when the set is as it was.
         if (!fader.isNull())
-            fader->replaceAll(it.value());
+            fader->replaceAllDistinct(it.value());
     }
 }
 
@@ -1347,23 +1348,46 @@ QList<EffectInstance::DmxWrite> EffectScriptRunner::composeWrites(const QList<Ef
 {
     // In the look's order, top to bottom: what comes later is lower in the
     // list, and wins.
-    QList<EffectInstance::DmxWrite> writes = unordered;
-    std::stable_sort(writes.begin(), writes.end(),
-                     [](const EffectInstance::DmxWrite &a, const EffectInstance::DmxWrite &b) {
-                         return a.layer < b.layer;
-                     });
+    const auto byLayer = [](const EffectInstance::DmxWrite &a, const EffectInstance::DmxWrite &b) {
+        return a.layer < b.layer;
+    };
+    /* Usually one effect, or several already in their layers' order: then
+       there is nothing to sort, and a sort of a burning rig's 24,000
+       writes, every tick, was a fifth of the engine's side of it. */
+    QList<EffectInstance::DmxWrite> sorted;
+    const bool inOrder = std::is_sorted(unordered.cbegin(), unordered.cend(), byLayer);
+    if (!inOrder)
+    {
+        sorted = unordered;
+        std::stable_sort(sorted.begin(), sorted.end(), byLayer);
+    }
+    const QList<EffectInstance::DmxWrite> &writes = inOrder ? unordered : sorted;
     // What several effects write to one channel, layered as a desk does: a
     // colour sets it (the last effect's, if two do; the highest, if both only
     // add), and a dimmer on a no-dimmer head then scales whatever is there --
     // the effects' colour, else the look's own.
-    QHash<qint64, int> at;                 // (universe, address) -> index in composed
+    /* (universe, address) -> index in composed: a flat table over the
+       universes written, not a hash -- a lookup a write, 24,000 a tick.
+       A write outside a universe's 512 (none should be) or far universes
+       go by the hash. */
+    int topUniverse = -1;
+    for (const auto &w : writes)
+        topUniverse = qMax(topUniverse, w.universeId);
+    const bool flat = topUniverse >= 0 && topUniverse < 1024;
+    QVector<int> table(flat ? (topUniverse + 1) * UNIVERSE_SIZE : 0, -1);
+    QHash<qint64, int> at;                 // the rest; indices stored one up (0: none)
     QList<EffectInstance::DmxWrite> composed;
     QList<float> mul;
     QList<bool> haveSet;
+    composed.reserve(writes.size());
+    mul.reserve(writes.size());
+    haveSet.reserve(writes.size());
     for (const auto &w : writes)
     {
-        const qint64 key = (qint64(w.universeId) << 32) | quint32(w.addr);
-        auto it = at.constFind(key);
+        const bool inTable = flat && w.universeId >= 0 && w.addr >= 0 && w.addr < UNIVERSE_SIZE;
+        int *slot = inTable ? &table[w.universeId * UNIVERSE_SIZE + w.addr]
+                            : &at[(qint64(w.universeId) << 32) | quint32(w.addr)];
+        const int found = inTable ? *slot : *slot - 1;
         /* An effect fading in or out (depth < 1): a dimmer scales by as
            much of itself as it is in, and the channel goes as far over
            what is under it as the most of them is in; colours that set
@@ -1372,15 +1396,15 @@ QList<EffectInstance::DmxWrite> EffectScriptRunner::composeWrites(const QList<Ef
         const bool partial = w.depth < 1.0f;
         const float wScale = w.scale < 0 ? 1.0f
                              : partial ? 1.0f + (w.scale - 1.0f) * w.depth : w.scale;
-        if (it == at.constEnd())
+        if (found < 0)
         {
-            at.insert(key, composed.size());
+            *slot = int(composed.size()) + (inTable ? 0 : 1);
             composed << w;
             mul << wScale;
             haveSet << (w.scale < 0);
             continue;
         }
-        const int i = it.value();
+        const int i = found;
         EffectInstance::DmxWrite &c = composed[i];
         if (w.scale >= 0)
         {

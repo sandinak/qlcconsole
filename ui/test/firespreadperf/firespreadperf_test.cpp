@@ -533,6 +533,90 @@ void FireSpreadPerf_Test::theBurningRigFitsTheEngineTick()
         QVERIFY2(ms <= budget, qPrintable(QString("a burning tick took %1 ms of CPU (budget %2 ms)").arg(ms, 0, 'f', 2).arg(budget)));
 }
 
+void FireSpreadPerf_Test::theBurningRigReachesTheFadersInTime()
+{
+    Doc *doc = m_app->doc();
+    EffectScriptRunner *runner = doc->effectScriptRunner();
+    QVERIFY(runner != nullptr);
+    m_fire->setOffStageClock(12000);
+    m_fire->runTick();                      // burning everywhere
+    const QList<EffectInstance::DmxWrite> burning = m_fire->dmxWrites();
+    QVERIFY(burning.size() > 10000);
+
+#ifdef __OPTIMIZE__
+    const double defaultBudget = 4.0;
+#else
+    const double defaultBudget = 16.0;      // x4 unoptimised, as above
+#endif
+    const double budget = qEnvironmentVariableIsSet("QLC_FIRE_DMX_BUDGET_MS")
+        ? qEnvironmentVariable("QLC_FIRE_DMX_BUDGET_MS").toDouble()
+        : defaultBudget * (qEnvironmentVariableIsSet("QLC_SLOW_BUILD") ? 3.0 : 1.0);
+
+    /* The runner's publish of it: the instance among its own for a while
+       (as a playing look's is), taken back after. */
+    {
+        QMutexLocker l(&runner->m_instanceMutex);
+        runner->m_instances.append(m_fire);
+    }
+    auto takeBack = qScopeGuard([runner, this]() {
+        QMutexLocker l(&runner->m_instanceMutex);
+        runner->m_instances.removeAll(m_fire);
+    });
+    const int ticks = 10;
+    QElapsedTimer clock;
+    clock.start();
+    double publishMs = 0;
+    for (int attempt = 0; attempt < 4; ++attempt)
+    {
+        const qint64 from = threadCpuNs(clock);
+        for (int i = 0; i < ticks; ++i)
+            runner->publishWrites();
+        const double run = double(threadCpuNs(clock) - from) / 1e6 / ticks;
+        publishMs = attempt == 0 ? run : qMin(publishMs, run);
+    }
+
+    /* Its writeDMX(), as the MasterTimer calls it every tick: the same
+       frame each time, which it turns into fade channels again. */
+    QList<Universe *> universes = doc->inputOutputMap()->claimUniverses();
+    double dmxMs = 0;
+    int channels = 0;
+    for (int attempt = 0; attempt < 4; ++attempt)
+    {
+        const qint64 from = threadCpuNs(clock);
+        for (int i = 0; i < ticks; ++i)
+            runner->writeDMX(doc->masterTimer(), universes);
+        const double run = double(threadCpuNs(clock) - from) / 1e6 / ticks;
+        dmxMs = attempt == 0 ? run : qMin(dmxMs, run);
+        if (budget <= 0 || dmxMs <= budget)
+            break;
+    }
+    for (auto it = runner->m_faders.constBegin(); it != runner->m_faders.constEnd(); ++it)
+        if (!it.value().isNull())
+            channels += int(it.value()->channels().size());
+    // What a burning frame leaves on the faders: one fade channel a write.
+    const QList<EffectInstance::DmxWrite> composed = EffectScriptRunner::composeWrites(burning);
+    for (auto it = runner->m_faders.begin(); it != runner->m_faders.end(); ++it)
+    {
+        const int idx = it.key() & ~EffectScriptRunner::kHeldFader;
+        if (!it.value().isNull() && idx >= 0 && idx < universes.size())
+            universes.at(idx)->dismissFader(it.value());
+    }
+    runner->m_faders.clear();
+    doc->inputOutputMap()->releaseUniverses(false);
+    {
+        QMutexLocker l(&runner->m_writesMutex);
+        runner->m_publishedWrites.clear();
+    }
+
+    REPORT("burning on the engine side: publish %.2f ms (GUI), writeDMX %.2f ms CPU a tick (MasterTimer), "
+           "%d writes, %d fade channels (budget %.0f ms)",
+           publishMs, dmxMs, int(burning.size()), channels, budget);
+    QCOMPARE(channels, int(composed.size()));
+    if (budget > 0)
+        QVERIFY2(dmxMs <= budget, qPrintable(QString("a burning writeDMX took %1 ms of CPU (budget %2 ms)")
+                                             .arg(dmxMs, 0, 'f', 2).arg(budget)));
+}
+
 namespace
 {
 /* The answers @p in gives at @p ms: one intent a cell (@p cells). */
