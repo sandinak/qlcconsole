@@ -292,6 +292,10 @@ private slots:
        Tree mode's does; a scene's row says why not. Fails on fd78ee8f
        (▼ in Build mode did nothing). */
     void theXTouchsBuildModeGoesIntoACuesLayer();
+    /* Bench 12-18: MIDI TRACKS and INPUTS stayed dark though their lamps
+       were sent before the key's release; a mode key's release sends the
+       lamps again a moment later. Fails on 5c7d9517. */
+    void theXTouchsModeLampsAreSentAgainAfterTheRelease();
     /* 0.7 plan §3 (owner 12-16: "effect should be settings in order"): ▼
        past a layer's lights (and colour) puts its effect's settings on the
        faders in the layer page's order (FX on the display); a fader picks

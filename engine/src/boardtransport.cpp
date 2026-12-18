@@ -1071,6 +1071,14 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
         }
         return;
     }
+    /* A mode key let go: its lamps sent again a moment later (bench 12-18:
+       MIDI TRACKS and INPUTS stayed dark though sent before the release; the
+       board may set a key's own LED as it lets go). */
+    if (value == 0 && l.modeKeys().contains(channel))
+    {
+        QTimer::singleShot(250, this, [this, universe]() { lampKeys(universe, true); });
+        return;
+    }
     if (value == 0)
         return;     // the keys act on their press
 

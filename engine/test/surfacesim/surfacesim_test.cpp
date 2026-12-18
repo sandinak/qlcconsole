@@ -5790,6 +5790,25 @@ void SurfaceSim_Test::theXTouchPutsALayersEffectSettingsOnTheFaders()
     QCOMPARE(bt->level(u), Lv::Cue);
 }
 
+void SurfaceSim_Test::theXTouchsModeLampsAreSentAgainAfterTheRelease()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    QVERIFY(xt.noteOn(1, kXtAudio, 127));
+    settle();
+    QCOMPARE(bt->mode(u), BoardTransport::ShowTree);
+    const int midiBefore = xt.lampMessages(128 + kXtMidi);
+    const int audioBefore = xt.lampMessages(128 + kXtAudio);
+    QVERIFY(xt.noteOn(1, kXtAudio, 0));
+    // A moment after the release: the mode keys' lamps again, MIDI TRACKS too.
+    QTRY_VERIFY_WITH_TIMEOUT(xt.lampMessages(128 + kXtMidi) > midiBefore, 2000);
+    QVERIFY(xt.lampMessages(128 + kXtAudio) > audioBefore);
+    QCOMPARE(xt.lamp(128 + kXtMidi), 127);
+    QCOMPARE(xt.lamp(128 + kXtAudio), 1);       // the mode's own: the Mackie blink
+}
+
 void SurfaceSim_Test::theXTouchsBuildModeIsTheWorkbenchsLayers()
 {
     const quint32 u = plugXTouch(m_doc, m_stub);
