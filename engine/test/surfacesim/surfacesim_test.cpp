@@ -33,6 +33,7 @@
 #include "surfacesim_test.h"
 #include "show.h"
 #include "track.h"
+#include "speedmasters.h"
 #include "boardtransport.h"
 #include <algorithm>
 #include "encoderbank.h"
@@ -5807,6 +5808,115 @@ void SurfaceSim_Test::theXTouchsModeLampsAreSentAgainAfterTheRelease()
     QVERIFY(xt.lampMessages(128 + kXtAudio) > audioBefore);
     QCOMPARE(xt.lamp(128 + kXtMidi), 127);
     QCOMPARE(xt.lamp(128 + kXtAudio), 1);       // the mode's own: the Mackie blink
+}
+
+/* The spare-keys plan, step 1 (owner OK 2026-12-18): USER puts the speed
+   masters on the strips, the last strip the main clock ("SP"). A fader is
+   a master's rate (the middle as set), its V-Pot a beat a minute, SEL taps
+   it; a master that follows the Timeline shows TL and is blue, a tap takes
+   it on its own until its V-Pot is pushed; MUTE pauses it (red, PAUSE);
+   REC on the main clock's strip is Listen (green, MIC). A run control: in
+   and out of it in Operate with no SHIFT, USER again back where it was. */
+void SurfaceSim_Test::theXTouchsUserKeyPutsTheSpeedMastersOnTheStrips()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    SpeedMasters *sm = m_doc->speedMasters();
+    QVERIFY(sm != nullptr);
+    QCOMPARE(sm->count(), 4);
+    QVERIFY(sm->setFollow(1, SpeedMasters::ShowTimeline));
+    bool listening = false;
+    bt->setListenHook([&listening]() { return listening; }, [&listening](bool on) { listening = on; });
+    const auto letGo = qScopeGuard([bt]() { bt->setListenHook({}, {}); });
+    QSignalSpy said(bt, &BoardTransport::said);
+    const int kXtUser = 69;
+
+    QVERIFY(xtKey(xt, kXtUser));
+    settle();
+    QCOMPARE(bt->mode(u), BoardTransport::Speed);
+    bt->refreshAll();
+    settle();
+    QCOMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('S'))));
+    QCOMPARE(xt.lamp(74u), int(BoardTransport::mcuSegment(QLatin1Char('P'))));
+    QCOMPARE(xt.lamp(128 + kXtUser), 1);            // the mode's own key: engaged
+    const QStringList upper = xtStripLine(m_stub, 0), lower = xtStripLine(m_stub, 1);
+    QCOMPARE(upper.value(7), QStringLiteral("Main"));
+    QCOMPARE(upper.value(4), QString());              // the show uses four masters
+    QCOMPARE(lower.value(0), QStringLiteral("120"));
+    QVERIFY2(lower.value(1).startsWith(QStringLiteral("TL")), qPrintable(lower.join('|')));
+    QCOMPARE(xtStripColours(m_stub), QList<int>({ 7, 4, 7, 7, 0, 0, 0, 7 }));
+    QCOMPARE(sentTo(xt, 513).value(0, -1), 128);        // master 1's rate as set: the fader's middle
+
+    // Fader 1 to the top: twice the rate.
+    QVERIFY(xt.set(QStringLiteral("#513"), 127));
+    settle();
+    QVERIFY2(sm->rate(0) > 1.95, qPrintable(QString::number(sm->rate(0))));
+    QVERIFY(xt.set(QStringLiteral("#513"), 64));         // back to the middle: as set
+    settle();
+    QCOMPARE(sm->rate(0), 1.0);
+    // V-Pot 1 a click clockwise: a beat a minute faster.
+    QVERIFY(xt.cc(1, 16, 1));
+    settle();
+    QCOMPARE(qRound(sm->setBpm(0)), 121);
+
+    // SEL 2 taps master 2 off the Timeline; its V-Pot's push puts it back.
+    QVERIFY(xtKey(xt, 25));
+    settle();
+    QCOMPARE(sm->mode(1), SpeedMasters::Own);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("push V-Pot 2")), qPrintable(lastSaid(said)));
+    bt->refreshAll();
+    settle();
+    QCOMPARE(xtStripColours(m_stub).value(1), 7);
+    QVERIFY(xtKey(xt, 33));
+    settle();
+    QCOMPARE(sm->mode(1), SpeedMasters::Follow);
+    QCOMPARE(sm->follows(1), int(SpeedMasters::ShowTimeline));
+
+    // MUTE 1 pauses master 1: red, PAUSE, its key engaged.
+    QVERIFY(xtKey(xt, 16));
+    settle();
+    QVERIFY(sm->isPaused(0));
+    bt->refreshAll();
+    settle();
+    QCOMPARE(xtStripColours(m_stub).value(0), 1);
+    QCOMPARE(xtStripLine(m_stub, 1).value(0), QStringLiteral("PAUSE"));
+    QCOMPARE(xt.lamp(128 + 16), 1);
+    QVERIFY(xtKey(xt, 16));
+    settle();
+    QVERIFY(!sm->isPaused(0));
+
+    // REC 8: Listen on the main clock: green, MIC.
+    QVERIFY(xtKey(xt, 7));
+    settle();
+    QVERIFY(listening);
+    bt->refreshAll();
+    settle();
+    QCOMPARE(xtStripColours(m_stub).value(7), 2);
+    QVERIFY2(xtStripLine(m_stub, 1).value(7).startsWith(QStringLiteral("MIC")),
+             qPrintable(xtStripLine(m_stub, 1).join('|')));
+    QVERIFY(xtKey(xt, 7));
+    settle();
+    QVERIFY(!listening);
+
+    // Operate: USER again goes back to Cues with no SHIFT, and in again.
+    m_doc->setMode(Doc::Operate);
+    QVERIFY(xtKey(xt, kXtUser));
+    settle();
+    QCOMPARE(bt->mode(u), BoardTransport::Cues);
+    QVERIFY(xtKey(xt, kXtUser));
+    settle();
+    QCOMPARE(bt->mode(u), BoardTransport::Speed);
+    // Another mode's key still takes SHIFT there.
+    QVERIFY(xtKey(xt, kXtAudio));
+    settle();
+    QCOMPARE(bt->mode(u), BoardTransport::Speed);
+    // ...but the one it came from doesn't.
+    QVERIFY(xtKey(xt, kXtMidi));
+    settle();
+    QCOMPARE(bt->mode(u), BoardTransport::Cues);
+    m_doc->setMode(Doc::Design);
 }
 
 void SurfaceSim_Test::theXTouchsBuildModeIsTheWorkbenchsLayers()

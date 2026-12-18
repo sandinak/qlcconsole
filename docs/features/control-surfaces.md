@@ -1652,8 +1652,9 @@ rings stay dark). What differs:
   no Timeline open, **INPUTS** says so and the board stays in Cues.
   **AUDIO TRACK** is **Show Tree** mode ([below](#show-tree-mode-audio-track)), **ST**
   on the display; **AUDIO INST** is **Build** mode ([below](#build-mode-audio-inst)),
-  **BU** on the display. The other view keys (**AUX**, **BUSES**,
-  **OUTPUTS**, **USER**) are free to assign for now.
+  **BU** on the display; **USER** is **Speed** mode ([below](#speed-mode-user)),
+  **SP** on the display. The other view keys (**AUX**, **BUSES**,
+  **OUTPUTS**) are free to assign for now.
 - **In the Timeline the transport is a DAW's.** **PLAY** plays (or pauses)
   the Timeline, never GO; a lone **STOP** stops the Timeline where it is
   (in Operate with it running, **STOP** pauses it and **PLAY** resumes; a second **STOP**
@@ -1860,6 +1861,35 @@ Mackie one, with the device id 14 the X-Touch answers to in MC mode), and the
 sizes of the drawing, which are the 17.8 × 11.9 in (452 × 301 mm) overall size from retailers'
 data sheets with the keys placed by eye. If a key does nothing, open **▾ ▸
 Board Log…**, press it, and read its **IN** line.
+
+### Speed mode (USER)
+
+**USER** puts the show's [speed masters](effects.md) on the strips, one a
+strip from the left, and the **main beat clock** on the last strip (**SP**
+on the display). It is for the run as much as for programming: it works in
+Design and Operate alike, it saves nothing, it needs no **SHIFT** in
+Operate, and **USER** again (or the key of the mode you came from) goes
+back to where you were. **PLAY**, **STOP** and the rest of the transport
+keep the jobs they had.
+
+- **Fader**: the master's rate. The middle is the tempo as set (100 %);
+  the top runs it twice as fast, the bottom stops it.
+- **V-Pot**: the tempo, a beat a minute a click.
+- **SEL**: tap. Four taps set the tempo, and the beat lands on the last
+  one.
+- **MUTE**: pause. Everything on the master holds still (the strip turns
+  red and reads *PAUSE*); **MUTE** again runs it.
+- A master that **follows** something shows it under its tempo (**TL** the
+  Timeline, **MC** the main clock, **S2** another master) and its strip is
+  blue. A tap takes it onto its own tempo (white); push its **V-Pot** and
+  it follows again.
+- **The main clock's strip** (*Main*): **SEL** taps it, the **V-Pot** nudges
+  it, and **REC** turns **Listen** on: the clock follows the beat heard on
+  the audio input (pick the input in Settings ▸ Audio). Listening, the
+  strip is green and reads *MIC* and the tempo; **REC** again stops. Listen
+  is for busking: a timed show follows its Timeline, and a tap is still the
+  quickest fix.
+
 
 ## The Akai APC40 mkII
 

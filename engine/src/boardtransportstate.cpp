@@ -71,6 +71,8 @@ BoardTransport::StripState BoardTransport::stripState(quint32 universe, int stri
     if (strip < 0 || strip >= l.strips().count())
         return StripState::Spare;
     const Mode m = mode(universe);
+    if (m == Speed)
+        return speedState(universe, strip);
     if (m == Timeline)
         return trackOn(universe, strip) != nullptr ? StripState::Own : StripState::Spare;
     if (m == Cues)

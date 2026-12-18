@@ -85,12 +85,16 @@ SurfaceLamps::State BoardTransport::keyLamp(quint32 universe, quint32 channel) c
         const QString m = l.modeKeys().value(channel);
         const Mode want = m == QLatin1String("timeline") ? Timeline
                           : m == QLatin1String("showtree") ? ShowTree
-                          : m == QLatin1String("build") ? Build : Cues;
+                          : m == QLatin1String("build") ? Build
+                          : m == QLatin1String("speed") ? Speed : Cues;
         if (mode(universe) == want)
             return L::Engaged;
         // In Operate it takes SHIFT (two controls): it can be used, live.
         return want == Timeline && !hasTimeline() ? L::Dark : L::Live;
     }
+    // Speed mode's strips (boardtransportspeed.cpp); nothing to page there.
+    if (mode(universe) == Speed)
+        return speedLamp(universe, channel);
     // The mode toggle (the P1-M's FLIP): engaged in the Timeline; from Cues only with one open.
     if (is("mode"))
     {

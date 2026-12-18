@@ -31,6 +31,7 @@
 #include "outputrulekeeper.h"
 #include "surfaceboardlog.h"
 #include "inputoutputmap.h"
+#include "speedmasters.h"
 #include "surfacelayout.h"
 #include "surfacesetup.h"
 #include "fixturegroup.h"
@@ -223,6 +224,8 @@ void BoardTransport::reset()
     m_click.clear();
     m_assign.clear();
     m_selHeld.clear();
+    m_speedFrom.clear();
+    m_speedWasFollowing.clear();
     m_flashing.clear();
     m_lamps.clear();
     for (quint32 u : were)
@@ -232,7 +235,7 @@ void BoardTransport::reset()
 
 BoardTransport::Mode BoardTransport::mode(quint32 universe) const
 {
-    if (isEditMode(Mode(m_mode.value(universe, Cues))))
+    if (isEditMode(Mode(m_mode.value(universe, Cues))) || m_mode.value(universe, Cues) == Speed)
         return Mode(m_mode.value(universe, Cues));
     if (m_mode.value(universe, Cues) != Timeline || !hasTimeline())
         return Cues;
@@ -412,6 +415,8 @@ QString BoardTransport::modeText(quint32 universe) const
     if (!isBoard(universe))
         return QString();
     const int n = qMax(1, layoutOf(universe).strips().count());
+    if (mode(universe) == Speed)
+        return speedModeText(universe);
     if (mode(universe) == ShowTree)
     {
         const int count = int(editLayers().size());
@@ -611,6 +616,8 @@ QString BoardTransport::jobWords(quint32 universe, quint32 channel, Mode in, boo
             return say(tr("Show Tree"), tr("Edit mode: the selected cue's layers"));
         if (m == QLatin1String("build"))
             return say(tr("Build"), tr("Edit mode: the Workbench's layers"));
+        if (m == QLatin1String("speed"))
+            return say(tr("Speed"), tr("The speed masters and the main clock (again: back)"));
         return m == QLatin1String("timeline") ? say(tr("Timeline"), tr("Run mode: Timeline"))
                                               : say(tr("Cues"), tr("Run mode: Cues"));
     }
@@ -624,6 +631,8 @@ QString BoardTransport::jobWords(quint32 universe, quint32 channel, Mode in, boo
         return say(tr("1 ▶"), tr("Strips on 1"));
     if (isEditMode(in))
         return editJobWords(l, channel, in, brief);
+    if (in == Speed)
+        return speedJobWords(universe, l, channel, brief);
     const int offset = in == Timeline ? m_trackOffset.value(universe, 0) : bankOffset(universe);
     if (in == Cues)
     {
@@ -709,6 +718,8 @@ bool BoardTransport::owns(quint32 universe, quint32 channel) const
         return true;
     if (isEditMode(mode(universe)))
         return ownsInShowTree(universe, l, channel);
+    if (mode(universe) == Speed)
+        return ownsInSpeed(l, channel);
     if (s.sel.contains(channel))
         return true;
     ControlMap *cm = m_doc->controlMap();
@@ -804,7 +815,20 @@ bool BoardTransport::setMode(quint32 universe, Mode to, QString *why)
             m_sent.remove(k);       // the motors are sent their new jobs, whatever was sent before
     m_names.remove(universe);
     m_assign.remove(universe);
-    note(universe, to == Timeline ? tr("Mode: Timeline (the transport and the strips play the Timeline)")
+    if (to == Speed)
+    {
+        // The masters' tempos and the main clock on the strips, as they change.
+        if (SpeedMasters *sm = m_doc->speedMasters())
+            connect(sm, &SpeedMasters::changed, this, &BoardTransport::queueRefresh, Qt::UniqueConnection);
+        if (InputOutputMap *iom = m_doc->inputOutputMap())
+        {
+            connect(iom, &InputOutputMap::bpmNumberChanged, this, &BoardTransport::queueRefresh, Qt::UniqueConnection);
+            connect(iom, &InputOutputMap::beatGeneratorTypeChanged, this, &BoardTransport::queueRefresh,
+                    Qt::UniqueConnection);
+        }
+    }
+    note(universe, to == Speed ? tr("Mode: Speed (the strips are the speed masters, the last the main clock)")
+                   : to == Timeline ? tr("Mode: Timeline (the transport and the strips play the Timeline)")
                    : to == ShowTree ? tr("Mode: Show Tree (the strips are the selected cue's layers)")
                    : to == Build ? tr("Mode: Build (the strips are the Workbench's layers)")
                                     : tr("Mode: Cues (the transport is GO / Back, the strips the groups)"));
@@ -826,6 +850,12 @@ bool BoardTransport::page(quint32 universe, int delta)
     const int n = qMax(1, l.strips().count());
     const bool timeline = mode(universe) == Timeline;
     const bool layers = isEditMode(mode(universe));
+    if (mode(universe) == Speed)
+    {
+        emit said(tr("%1: in Speed each strip is a speed master, the last the main clock (no banks).")
+                      .arg(l.shortName()));
+        return false;
+    }
     if (!timeline && !layers)
     {
         // Cues: each strip is the group master a person gave it; nothing to page.
@@ -888,6 +918,9 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
         return;
     const SurfaceLayout::Strips &s = l.strips();
     const bool timeline = mode(universe) == Timeline;
+    // Speed mode: the strips are the speed masters (boardtransportspeed.cpp).
+    if (mode(universe) == Speed && speedInput(universe, l, channel, value))
+        return;
     if (timeline)
     {
         // A hand on a track's fader: its motor is left alone; let go, it is sent the level.
@@ -1151,13 +1184,23 @@ void BoardTransport::handleInput(quint32 universe, quint32 channel, uchar value)
 bool BoardTransport::pressModeKey(quint32 universe, const SurfaceLayout &l, quint32 channel)
 {
     const QString m = l.modeKeys().value(channel);
-    const Mode want = m == QLatin1String("timeline") ? Timeline
-                      : m == QLatin1String("showtree") ? ShowTree
-                      : m == QLatin1String("build") ? Build : Cues;
+    Mode want = m == QLatin1String("timeline") ? Timeline
+                : m == QLatin1String("showtree") ? ShowTree
+                : m == QLatin1String("build") ? Build
+                : m == QLatin1String("speed") ? Speed : Cues;
     const int i = l.indexOf(channel);
     const QString key = i >= 0 ? l.controls().at(i).face.toUpper() : QString();
+    /* Speed is a run control: in and out with no Shift, in Design and
+       Operate alike (it saves nothing), and its key again goes back to the
+       mode the board came from -- as does that mode's own key. */
+    const bool speedHop = want == Speed
+                          || (mode(universe) == Speed && Mode(m_speedFrom.value(universe, Cues)) == want);
+    if (want == Speed && mode(universe) == Speed)
+        want = Mode(m_speedFrom.value(universe, Cues));
+    if (want == Speed)
+        m_speedFrom.insert(universe, mode(universe));
     const QString name = want == Timeline ? tr("the Timeline") : want == ShowTree ? tr("the Show Tree")
-                         : want == Build ? tr("Build") : tr("Cues");
+                         : want == Build ? tr("Build") : want == Speed ? tr("Speed") : tr("Cues");
     if (mode(universe) == want)
     {
         // Pressed again: what the footer says goes in the Board Log too (bench NX7).
@@ -1167,7 +1210,7 @@ bool BoardTransport::pressModeKey(quint32 universe, const SurfaceLayout &l, quin
         return true;
     }
     // Two controls in Operate, as the mode toggle: a running show never changes under one press.
-    if (m_doc->mode() == Doc::Operate && !m_shift.contains(universe))
+    if (m_doc->mode() == Doc::Operate && !m_shift.contains(universe) && !speedHop)
     {
         emit said(tr("%1: hold %2 and press %3 to switch to %4.").arg(l.shortName(), shiftFace(l), key, name));
         return false;
@@ -1560,6 +1603,11 @@ void BoardTransport::stripLights(quint32 universe)
         layerMotors(universe);
         return;
     }
+    if (mode(universe) == Speed)
+    {
+        speedMotors(universe);
+        return;
+    }
     if (!timeline)
     {
         ControlMap *cm = m_doc->controlMap();
@@ -1807,7 +1855,8 @@ void BoardTransport::refreshDisplay(quint32 universe)
         return;
     const bool timeline = mode(universe) == Timeline;
     // The assignment display: the mode in two letters.
-    const QString two = timeline ? QStringLiteral("TL")
+    const QString two = mode(universe) == Speed ? QStringLiteral("SP")
+                        : timeline ? QStringLiteral("TL")
                         : mode(universe) == ShowTree ? (level(universe) == Level::Layer ? QStringLiteral("LY")
                                                          : level(universe) == Level::Colour ? QStringLiteral("CO")
                                                          : level(universe) == Level::Effect ? QStringLiteral("FX")
@@ -1997,6 +2046,8 @@ void BoardTransport::stripNames(quint32 universe)
     QStringList levels;
     if (isEditMode(mode(universe)))
         names = layerNames(universe, &levels);
+    else if (mode(universe) == Speed)
+        names = speedNames(universe, &levels);
     else if (mode(universe) == Timeline)
     {
         for (int i = 0; i < l.strips().count(); ++i)
@@ -2024,8 +2075,8 @@ void BoardTransport::stripNames(quint32 universe)
     }
     // The lower line: the mode on strip 1; "push" under a strip being given a group.
     QStringList lower;
-    if (isEditMode(mode(universe)))
-        lower = levels;     // each layer's level under its name
+    if (isEditMode(mode(universe)) || mode(universe) == Speed)
+        lower = levels;     // each layer's level (each master's tempo) under its name
     else
     {
         lower << (mode(universe) == Timeline ? tr("Timeln") : tr("Cues"));

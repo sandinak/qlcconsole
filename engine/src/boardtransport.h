@@ -97,7 +97,13 @@ public:
     /** Cues and Timeline run the show; ShowTree edits the selected cue's
      *  layers from the strips, Build the Workbench's layers
      *  (docs/design/XTOUCH_RUN_MODES.md, phase 2). */
-    enum Mode { Cues = 0, Timeline, ShowTree, Build };
+    enum Mode { Cues = 0, Timeline, ShowTree, Build,
+                /** The speed masters (USER on the X-Touch, owner 2026-12-18):
+                 *  a strip a master, the last the main beat clock. A run
+                 *  control: any mode, Design or Operate, saves nothing; its
+                 *  key again goes back to the mode it came from
+                 *  (boardtransportspeed.cpp). */
+                Speed };
     /** ShowTree or Build: the strips are layers to edit. */
     static bool isEditMode(Mode m) { return m == ShowTree || m == Build; }
 
@@ -262,6 +268,11 @@ public:
     bool fineJog(quint32 universe) const { return m_fineJog.contains(universe); }
     /** The clock the jog's speed is read from (ms; the tests set it). */
     void setClock(const std::function<qint64()> &clock) { m_clock = clock; }
+    /** Speed mode's Listen (REC on the main clock's strip): tests stand in
+     *  for the audio input (@p isOn, @p set); empty: the real beat
+     *  generator (InputOutputMap::Audio). */
+    void setListenHook(const std::function<bool()> &isOn, const std::function<void(bool)> &set)
+    { m_listenIsOn = isOn; m_listenSet = set; }
     /** The ten characters of a Mackie timecode display for @p ms of @p show:
      *  "  1 1 1000" style (bars, beat, sixteenth, ticks) or time (hours,
      *  minutes, seconds, frames at 30 per second). */
@@ -481,6 +492,21 @@ private:
     /** The strip's layer name ("" none). */
     QString stripName(quint32 universe, int strip) const;
     bool pressBuildKey(quint32 universe, const SurfaceLayout &l, quint32 channel);
+    /** Speed mode (boardtransportspeed.cpp): the speed master on strip
+     *  @p strip (0..), -1 none; the last strip is the main clock. */
+    int speedMasterOn(quint32 universe, int strip) const;
+    bool isSpeedClockStrip(quint32 universe, int strip) const;
+    bool ownsInSpeed(const SurfaceLayout &l, quint32 channel) const;
+    /** A Speed-mode strip control: true when it took it. */
+    bool speedInput(quint32 universe, const SurfaceLayout &l, quint32 channel, uchar value);
+    SurfaceLamps::State speedLamp(quint32 universe, quint32 channel) const;
+    StripState speedState(quint32 universe, int strip) const;
+    QStringList speedNames(quint32 universe, QStringList *lower) const;
+    void speedMotors(quint32 universe);
+    QString speedModeText(quint32 universe) const;
+    QString speedJobWords(quint32 universe, const SurfaceLayout &l, quint32 channel, bool brief) const;
+    /** Listen: the main clock follows the beat heard on the audio input. */
+    bool isListening() const;
     /** A board that speaks Mackie Control (the X-Touch) */
     bool speaksMackie(quint32 universe) const;
     /** The device query sent to a Mackie Control board: "are you there?" */
@@ -558,6 +584,12 @@ private:
     qint64 m_jogSeekAt = 0;             ///< when the spin's last seek restarted the show (wall ms)
     std::function<qint64()> m_clock;
     QSet<quint64> m_selHeld;            ///< SEL keys held (universe, strip)
+    QHash<quint32, int> m_speedFrom;    ///< Speed mode: the mode its key goes back to
+    std::function<bool()> m_listenIsOn;     ///< setListenHook()
+    std::function<void(bool)> m_listenSet;
+    /** A following master tapped on its own: what it followed (source,
+     *  ratio), until its V-Pot's push puts it back. */
+    QHash<int, QPair<int, double>> m_speedWasFollowing;
     /** A strip being given a group: universe -> (strip, the candidate's
      *  place in groupIds(), -1 none) */
     QHash<quint32, QPair<int, int>> m_assign;
