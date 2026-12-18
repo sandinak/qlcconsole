@@ -732,8 +732,8 @@ bool BoardTransport::owns(quint32 universe, quint32 channel) const
         /* Cues: a V-Pot on a strip with no group, with nothing selected for the
            Encoder bank to turn: it would do nothing, so it says how to give
            the strip a group (bench 12-18). */
-        if (v >= 0 && mode(universe) == Cues && stripGroup(universe, v) == FixtureGroup::invalidId()
-            && m_doc->programmerSelection().isEmpty())
+        if (m_doc->mode() == Doc::Design && mode(universe) == Cues && s.vpots.contains(channel)
+            && stripGroup(universe, v) == FixtureGroup::invalidId() && m_doc->programmerSelection().isEmpty())
             return true;
         return false;
     }
@@ -1211,6 +1211,10 @@ bool BoardTransport::assignInput(quint32 universe, const SurfaceLayout &l, quint
     if (strip < 0 || !owns(universe, channel))
         return false;
     const QList<quint32> groups = groupIds();
+    /* Only SEL held (or a pick under way) makes a V-Pot pick its strip's
+       group; a no-group strip's V-Pot otherwise only says how. */
+    if (!m_selHeld.contains(keyOf(universe, quint32(strip))) && assigningStrip(universe) != strip)
+        return false;
     if (v >= 0)
     {
         const int steps = -EncoderBank::decode(EncoderBank::SignedBit, value);
