@@ -208,7 +208,7 @@ running at once):
 
 | Computer | Runs smoothly | Art-Net out at the full 50 fps |
 |---|---|---|
-| Raspberry Pi 5 | up to about 80 universes | 32 universes |
+| Raspberry Pi 5 | up to about 100 universes | 32 universes |
 | Intel Core i7 laptop (6 cores), Linux | up to about 256 universes | 64 universes |
 | Apple M4 Mac | up to about 768 universes | 128 universes |
 
