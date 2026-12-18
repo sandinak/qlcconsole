@@ -38,6 +38,7 @@
 #include <QMenu>
 #include <QTimer>
 #include <QBuffer>
+#include <QRegularExpression>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <QtTest>
@@ -1896,6 +1897,19 @@ QByteArray docXml(Doc *doc)
     return buf.data();
 }
 
+/* The saved show with the Show Tree's id counter taken out into @a next. An
+   undo does not wind it back (a redo, or the next thing made, must not get
+   an id that is taken), so after one it is the one thing that differs: it is
+   checked on its own. */
+QString withoutCounter(const QByteArray &xml, int *next)
+{
+    QString text = QString::fromUtf8(xml);
+    const QRegularExpression counter(QStringLiteral("(<ShowTree) NextId=\"(\\d+)\""));
+    const QRegularExpressionMatch m = counter.match(text);
+    *next = m.hasMatch() ? m.captured(2).toInt() : -1;
+    return text.replace(counter, QStringLiteral("\\1"));
+}
+
 int scenesOfTheShow(Doc *doc)
 {
     int n = 0;
@@ -1978,7 +1992,9 @@ void ShowTreeWorkbench_Test::recordAsACuePlaysTheScene()
     // One undo: the show is as it was, the scene with it. Redo: the cue again.
     QVERIFY(st->undo());
     QVERIFY(st->cue(made.id) == nullptr);
-    QCOMPARE(QString::fromUtf8(docXml(m_doc)), QString::fromUtf8(before));
+    int had = 0, has = 0;
+    QCOMPARE(withoutCounter(docXml(m_doc), &has), withoutCounter(before, &had));
+    QCOMPARE(has, had + 2);                 // the cue's id and its layer's, not used again
     QVERIFY(m_doc->function(mine->id()) == mine);
     QVERIFY(st->redo());
     QVERIFY(st->cue(made.id) != nullptr);
@@ -1995,6 +2011,63 @@ void ShowTreeWorkbench_Test::recordAsACuePlaysTheScene()
     QCOMPARE(back->name, QString("Mine"));
     QCOMPARE(back->layers.first().target.function, mine->id());
     QCOMPARE(again.function(mine->id())->name(), QString("Mine"));
+}
+
+void ShowTreeWorkbench_Test::recordAsACueUndone_data()
+{
+    QTest::addColumn<bool>("record");
+    QTest::addColumn<bool>("onStage");
+    QTest::newRow("Record as a Cue, previewed") << true << true;
+    QTest::newRow("+ Cue, previewed") << false << true;
+    QTest::newRow("Record as a Cue, not on stage") << true << false;
+    QTest::newRow("+ Cue, not on stage") << false << false;
+}
+
+/* Undone, the show saves at once as it did before, ids and order included,
+   previewed (Design) or not on stage (Operate): the same as for + Cue, the
+   control. Only the id counter has moved on, by what was made. */
+void ShowTreeWorkbench_Test::recordAsACueUndone()
+{
+    QFETCH(bool, record);
+    QFETCH(bool, onStage);
+    const Show s = SHOW();
+    ShowTreeController *st = m_doc->showTree();
+    Scene *take = liveScene(m_doc, m_fixtures[4], "Take", 77);
+    RecordRig rig(m_doc);
+    QVERIFY(QTest::qWaitForWindowExposed(&rig.tabs));
+    rig.tabs.setCurrentWidget(rig.view);
+    QVERIFY(rig.view->selectNode(s.c1));
+    settle(m_doc);
+    if (!onStage)
+        m_doc->setMode(Doc::Operate);
+    settle(m_doc);
+    const QByteArray before = docXml(m_doc);
+
+    if (record)
+    {
+        const QString why = rig.fromLibrary(take->id());
+        QVERIFY2(why.isEmpty(), qPrintable(why));
+    }
+    else
+        QTest::mouseClick(rig.view->m_newCue, Qt::LeftButton);
+    settle(m_doc);
+    QCOMPARE(st->cueList(s.list)->cues.size(), 3);
+    const Cue made = st->cueList(s.list)->cues.at(1);
+    QCOMPARE(rig.view->currentCueId(), made.id);
+    QCOMPARE(st->previewState(), onStage ? ShowTreeController::PreviewState::Playing
+                                         : ShowTreeController::PreviewState::NotDesign);
+
+    QVERIFY(st->undo());
+    QVERIFY(st->cue(made.id) == nullptr);
+    int had = 0, has = 0;
+    const QString was = withoutCounter(before, &had);
+    QCOMPARE(withoutCounter(docXml(m_doc), &has), was);
+    QCOMPARE(has, had + (record ? 2 : 1));  // a cue and its layer; a cue
+    // Nor does it change later, once what was previewed has stopped.
+    QTest::qWait(300);                      // past the tree's 250 ms sweep
+    settle(m_doc);
+    QCOMPARE(withoutCounter(docXml(m_doc), &has), was);
+    m_doc->setMode(Doc::Design);
 }
 
 /* A show with no cue list: the first production and list are made with the
