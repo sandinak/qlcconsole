@@ -35,6 +35,7 @@
 #include <QLabel>
 #include <QMap>
 #include <QSet>
+#include <QScopeGuard>
 #include <QTimer>
 #include <climits>
 #include <QHostAddress>
@@ -47,6 +48,7 @@
 #include "inputdevicenotices.h"
 #include "wleddevicesdialog.h"
 #include "wledconfigcheck.h"
+#include "olanodecheck.h"
 #include "ioplugincache.h"
 #include "inputoutputmap.h"
 #include "qlcioplugin.h"
@@ -294,6 +296,12 @@ void ConnectionEditor::buildForm()
                                       "refresh every few seconds; Full sends every frame; Partial "
                                       "sends only the channels in use."));
         f->addRow(tr("Transmit Mode:"), m_transmitMode);
+        m_targetOla = new QLabel(page);
+        m_targetOla->setObjectName(QStringLiteral("connTargetOla"));
+        m_targetOla->setWordWrap(true);
+        m_targetOla->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        m_targetOla->hide();
+        f->addRow(QString(), m_targetOla);
         m_settings->addWidget(page);
     }
     // sACN
@@ -322,6 +330,12 @@ void ConnectionEditor::buildForm()
         m_sacnMode->setObjectName(QStringLiteral("connSacnMode"));
         m_sacnMode->addItems(QStringList() << QStringLiteral("Full") << QStringLiteral("Partial"));
         f->addRow(tr("Transmit Mode:"), m_sacnMode);
+        m_sacnOla = new QLabel(page);
+        m_sacnOla->setObjectName(QStringLiteral("connSacnOla"));
+        m_sacnOla->setWordWrap(true);
+        m_sacnOla->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        m_sacnOla->hide();
+        f->addRow(QString(), m_sacnOla);
         m_settings->addWidget(page);
     }
     // WLED
@@ -541,6 +555,77 @@ void ConnectionEditor::buildForm()
     connect(m_wledButton, &QPushButton::clicked, this, &ConnectionEditor::slotWledDevices);
     if (WledConfigCheck *check = WledConfigCheck::instance())
         connect(check, &WledConfigCheck::writeChanged, this, &ConnectionEditor::updateWledStatus);
+    /* The OLA node at the address as it is typed: asked, and said under
+       the settings once it answers. */
+    connect(m_targetIP, &QLineEdit::textChanged, this, &ConnectionEditor::updateOlaStatus);
+    connect(m_targetPort, &QLineEdit::textChanged, this, &ConnectionEditor::updateOlaStatus);
+    connect(m_sacnIP, &QLineEdit::textChanged, this, &ConnectionEditor::updateOlaStatus);
+    connect(m_sacnUniverse, QOverload<int>::of(&QSpinBox::valueChanged),
+            this, &ConnectionEditor::updateOlaStatus);
+    connect(m_sacnMulticast, &QCheckBox::toggled, this, &ConnectionEditor::updateOlaStatus);
+    if (OlaNodeCheck *check = OlaNodeCheck::instance())
+        connect(check, &OlaNodeCheck::changed, this, &ConnectionEditor::updateOlaStatus);
+}
+
+void ConnectionEditor::updateOlaStatus()
+{
+    if (m_targetOla == nullptr || m_sacnOla == nullptr)
+        return;
+    OlaNodeCheck *check = OlaNodeCheck::instance();
+    QLCIOPlugin *p = pickedPlugin();
+    const Kind kind = kindOf(p);
+    QLabel *label = kind == KindTargets && p != nullptr && p->name() == QLatin1String("ArtNet")
+                    ? m_targetOla : kind == KindSacn ? m_sacnOla : nullptr;
+    QString text;
+    bool bad = false;
+    const UniversePatcher::Destination d = destination();
+    if (check != nullptr && label != nullptr && d.kind == UniversePatcher::Destination::Unicast)
+    {
+        OlaNodeCheck::Target t;
+        t.universe = m_universe;
+        t.ip = d.address;
+        bool known = true;
+        if (kind == KindTargets)
+        {
+            /* As it would be saved: nothing typed is the first free port
+               on that node (validated()). */
+            t.protocol = OlaNodeCheck::ArtNet;
+            const QString txt = m_targetPort->text().trimmed();
+            t.address = txt.isEmpty() ? firstFreePort(p->name(), d.address) : m_universe;
+            if (txt.isEmpty() == false && UniversePatcher::parsePortAddress(txt, t.address) == false)
+                known = false;
+        }
+        else
+        {
+            t.protocol = OlaNodeCheck::Sacn;
+            t.address = quint32(m_sacnUniverse->value());
+        }
+        OlaNodeCheck::Node node;
+        if (known && check->node(d.address, &node))
+        {
+            const OlaNodeCheck::Finding f = OlaNodeCheck::evaluate(t, node);
+            bad = f.problems.isEmpty() == false;
+            QStringList lines = bad ? f.problems : QStringList(f.ok);
+            lines << f.notes;
+            for (QString &line : lines)
+                if (line.isEmpty() == false)
+                    line[0] = line.at(0).toUpper();
+            text = (bad ? QStringLiteral("⚠ ") : QString()) + lines.join(QLatin1Char('\n'));
+        }
+        check->probe(d.address);
+    }
+    foreach (QLabel *each, QList<QLabel *>() << m_targetOla << m_sacnOla)
+    {
+        const bool shown = each == label && text.isEmpty() == false;
+        each->setText(shown ? text : QString());
+        each->setToolTip(shown ? tr("Read from the OLA node's own patch (its OLA page, port %1). "
+                                    "Nothing is changed on the node from here.")
+                                     .arg(check != nullptr ? check->webPort() : 9090)
+                               : QString());
+        each->setStyleSheet(bad ? QStringLiteral("QLabel { color: #d05a5a; }")
+                                : QStringLiteral("QLabel { color: #8a8e99; }"));
+        each->setVisible(shown);
+    }
 }
 
 void ConnectionEditor::updateWledStatus()
@@ -999,6 +1084,7 @@ void ConnectionEditor::showSettingsFor(Kind kind)
     for (int i = 0; i < m_settings->count(); i++)
         if (m_settings->widget(i)->objectName() == QLatin1String(page))
             m_settings->setCurrentIndex(i);
+    updateOlaStatus();
 }
 
 void ConnectionEditor::slotUniverseChanged()
@@ -1845,6 +1931,12 @@ bool ConnectionEditor::eventFilter(QObject *o, QEvent *e)
 
 bool ConnectionEditor::apply()
 {
+    /* Whatever was applied, the OLA nodes are read again: the footer and
+       Connections say at once whether a node takes the new patch. */
+    const auto recheckOla = qScopeGuard([]() {
+        if (OlaNodeCheck *check = OlaNodeCheck::instance())
+            QTimer::singleShot(0, check, &OlaNodeCheck::checkNow);
+    });
     m_error.clear();
     m_errorGoLeg.clear();
     m_errorGoText.clear();

@@ -206,6 +206,7 @@
 #include "windowspace.h"
 #include "windowplacement.h"
 #include "wledconfigcheck.h"
+#include "olanodecheck.h"
 #include "wleddiscovery.h"
 #include "controlsurfaceengine.h"
 #include "pmjoverlay.h"
@@ -2056,6 +2057,31 @@ void App::initDoc()
     connect(m_doc, &Doc::fixtureChanged, wledRecheck, recheckWled);
     connect(m_doc, &Doc::fixtureRemoved, wledRecheck, recheckWled);
     wledRecheck->start();
+
+    /* Each OLA node a universe is sent to by address (unicast Art-Net or
+       sACN) read for whether it takes what it is sent (OlaNodeCheck): what
+       does not match goes in the footer, on the universe in Connections and
+       in its settings. Read only: a node is patched on its own OLA page. */
+    OlaNodeCheck *olaCheck = new OlaNodeCheck(m_doc, this);
+    QTimer *olaRecheck = new QTimer(this);
+    olaRecheck->setSingleShot(true);
+    olaRecheck->setInterval(1500);
+    connect(olaRecheck, &QTimer::timeout, olaCheck, &OlaNodeCheck::checkNow);
+    connect(m_doc, &Doc::loaded, olaRecheck, [olaRecheck]() { olaRecheck->start(); });
+    olaRecheck->start();
+    ShowStatus::instance()->setAction("ola.config", tr("Open OLA Page"),
+        [](QWidget *, const QVariantList &items) {
+            OlaNodeCheck *check = OlaNodeCheck::instance();
+            if (check == nullptr)
+                return;
+            QSet<QString> opened;
+            foreach (const QVariant &v, items)
+                if (opened.contains(v.toString()) == false)
+                {
+                    opened.insert(v.toString());
+                    QDesktopServices::openUrl(QUrl(check->baseUrl(v.toString())));
+                }
+        });
     // Once at startup too: files skipped while the libraries loaded (in cloud
     // storage, not on this computer) are worth saying with no show open.
     fixtureReadiness->start();
