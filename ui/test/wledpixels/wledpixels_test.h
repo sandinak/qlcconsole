@@ -30,6 +30,7 @@ private slots:
     void aPixelWledIsAStringNotAnAimedLight();
     void eachLedHeadSitsWhereThePixelPathDrawsIt();
     void fixOnDeviceAsksForMultiRgbAndStreamsOn();
+    void fixOnDeviceForcesFullBrightnessOnlyWhenThisMachineSaysSo();
     void fixOnDeviceAsksForMultiRgbwForAnRgbwString();
     void oneDeviceDrivenBothWaysIsSaidAndNeverFlipped();
     void routingGivesASpanningWledItsOwnRunOfArtNetUniverses();
