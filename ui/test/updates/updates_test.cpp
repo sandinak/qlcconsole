@@ -943,6 +943,97 @@ void Updates_Test::nothingInstallsDuringShow()
     QCOMPARE(QSettings().value("updates/pendingVersion").toString(), QString("99.0.0"));
 }
 
+/* Owner (2026-12-19): no updates during the lockout while a show is
+   finalised and run. Between the hold's dates nothing is looked for in the
+   background, downloaded or installed -- not at quit, not by Restart and
+   Install -- and the chip and the dialog say until when. */
+void Updates_Test::showHoldStopsChecksDownloadsAndInstalls()
+{
+    const QDate today = QDate::currentDate();
+
+    // The dates, both included; a hold without a start holds from now.
+    QVERIFY(UpdateChecker::isHeld() == false);
+    QVERIFY(UpdateChecker::holdReason().isEmpty());
+    UpdateChecker::setHold(today.addDays(-1), today.addDays(1));
+    QCOMPARE(UpdateChecker::holdFrom(), today.addDays(-1));
+    QCOMPARE(UpdateChecker::holdUntil(), today.addDays(1));
+    QVERIFY(UpdateChecker::isHeld());
+    QVERIFY(UpdateChecker::isHeld(today.addDays(-1)));
+    QVERIFY(UpdateChecker::isHeld(today.addDays(1)));
+    QVERIFY(UpdateChecker::isHeld(today.addDays(-2)) == false);
+    QVERIFY(UpdateChecker::isHeld(today.addDays(2)) == false);
+    QVERIFY(UpdateChecker::holdReason().contains("held"));
+    UpdateChecker::setHold(QDate(), today);
+    QVERIFY(UpdateChecker::holdFrom().isValid() == false);
+    QVERIFY(UpdateChecker::isHeld(today.addYears(-1)));
+    QVERIFY(UpdateChecker::isHeld(today.addDays(1)) == false);
+    UpdateChecker::setHold(QDate(), QDate());
+    QVERIFY(QSettings().contains("updates/holdUntil") == false);
+    QVERIFY(UpdateChecker::isHeld() == false);
+
+    Doc doc(this);
+    QWidget window;
+    CountingManager mgr(&doc, &window);
+    QSettings().setValue("updates/lastCheck", QDateTime::currentDateTimeUtc().addSecs(-21 * 3600));
+    const QDateTime night(today, QTime(23, 30));
+    QVERIFY(mgr.launchCheckWanted());
+    QVERIFY(mgr.periodicCheckWanted(night));
+
+    UpdateChecker::setHold(today, today.addDays(3));
+    // No background check, at launch or at night, until the day after it ends.
+    QVERIFY(mgr.launchCheckWanted() == false);
+    QVERIFY(mgr.periodicCheckWanted(night) == false);
+    QVERIFY(mgr.periodicCheckWanted(QDateTime(today.addDays(3), QTime(23, 30))) == false);
+    QVERIFY(mgr.periodicCheckWanted(QDateTime(today.addDays(4), QTime(23, 30))));
+
+    // Found by hand: Install downloads nothing ("Install automatically" too).
+    mgr.m_release = UpdateChecker::parseReleases(releasesJson(m_server->base())).at(1);
+    mgr.setState(UpdateManager::Available, QString());
+    const int requests = m_server->requests.size();
+    mgr.install();
+    QCOMPARE(mgr.state(), UpdateManager::Available);
+    QCOMPARE(m_server->requests.size(), requests);
+
+    QLabel chip;
+    mgr.setFooterLabel(&chip);
+    QVERIFY(chip.text().startsWith("Update 99.0.0 held until "));
+    {
+        UpdateDialog dlg(&mgr);
+        QPushButton *install = dlg.findChild<QPushButton *>("updateInstall");
+        QVERIFY(install->isHidden() == false);
+        QVERIFY(install->isEnabled() == false);
+        QVERIFY(dlg.findChild<QLabel *>("updateHint")->text().contains("held"));
+    }
+
+    // Staged before the hold: not at quit, not by Restart and Install --
+    // in Design, with nothing running.
+    mgr.setState(UpdateManager::Ready, QString());
+    QSignalSpy restart(&mgr, &UpdateManager::restartRequested);
+    QString why;
+    QVERIFY(UpdateInstaller::safeToInstall(&doc, &why) == false);
+    QVERIFY(why.contains("held"));
+    QVERIFY(UpdateInstaller::safeToInstall(nullptr) == false);
+    QVERIFY(mgr.canInstallNow() == false);
+    QVERIFY(mgr.restartNow() == false);
+    QVERIFY(mgr.aboutToQuit(true, QString()) == false);
+    QCOMPARE(mgr.launches, 0);
+    QCOMPARE(restart.count(), 0);
+    QVERIFY(chip.text().startsWith("Update 99.0.0 held until "));
+    {
+        UpdateDialog dlg(&mgr);
+        QVERIFY(dlg.findChild<QPushButton *>("updateRestart")->isEnabled() == false);
+        QVERIFY(dlg.findChild<QLabel *>("updateHint")->text().contains("held"));
+    }
+
+    // A hold that has ended holds nothing: it installs at quit.
+    UpdateChecker::setHold(today.addDays(-10), today.addDays(-1));
+    QVERIFY(UpdateChecker::isHeld() == false);
+    mgr.setState(UpdateManager::Ready, QString());
+    QCOMPARE(chip.text(), QString("Update 99.0.0 installs when you quit"));
+    QVERIFY(mgr.aboutToQuit(false, QString()));
+    QCOMPARE(mgr.launches, 1);
+}
+
 void Updates_Test::cleanupAfterUpdate()
 {
     QTemporaryDir dir;

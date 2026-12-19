@@ -61,6 +61,7 @@ Built on a branch, waiting for a `next` train or the owner's OK:
 | X-Touch board ideas: mute to black, Solo flash, F1 blink, leaving Operate asks, a Design/Operate key | `claude/project-thread-68t0cz` | built, pool gate running |
 | Rehearsal mode and Rehearse a cue list | `claude/project-thread-k7wolf` | being built (docs/design/REHEARSAL_MODE.md) |
 | Remote OLA node check, read-only | `claude/project-thread-0cradu` | built; Fix, discovery and a Pi bench are left |
+| Hold updates for a show (a lockout between two dates; ROI: no surprise version during tech week or a run, one settings row, no new model) | `claude/project-thread-n6dp54` | built, CI on its PR; pool `--strict` left |
 
 Waiting on the owner:
 - **Web fixture library** (search QLC+ and Open Fixture Library from Add
