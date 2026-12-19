@@ -91,7 +91,7 @@ table:not(.qc-roles) thead th{background:#f4f4f2}
 .qc-roles td.qc-best{background:#ff9f2e;color:#1b1206;box-shadow:inset 0 0 0 3px #1b1206}
 .qc-roles td.qc-best i{color:#1b1206;font-weight:800}
 .qc-roles td.qc-s5,.qc-roles td.qc-s4{background:#ffe2bd}
-.qc-roles td.qc-s3{background:#ecebe7}
+.qc-roles td.qc-s3{background:#fff4e6}
 .qc-roles td.qc-s2,.qc-roles td.qc-s1,.qc-roles td.qc-s0{background:#fff}
 .qc-roles td.qc-na{background:#f4f4f2}
 .qc-roles td.qc-na b{font-size:.9em}

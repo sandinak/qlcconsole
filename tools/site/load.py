@@ -220,14 +220,19 @@ try:
             sha = hashlib.sha1(f.read()).hexdigest()
         aid = None
         for cand in (name, f"{name}-{sha[:8]}"):
-            for i in wp("post", "list", "--post_type=attachment", f"--name={cand}", "--field=ID").split():
+            # By title too: WordPress gives an attachment a slug of its own when
+            # the name is taken by another kind of post (the footer template part).
+            ids = (wp("post", "list", "--post_type=attachment", f"--name={cand}", "--field=ID").split()
+                   + wp("post", "list", "--post_type=attachment", f"--title={cand}", "--field=ID").split())
+            for i in dict.fromkeys(ids):
                 if wp("eval", f"echo sha1_file(wp_get_original_image_path({int(i)}) ?: get_attached_file({int(i)}));") == sha:
                     aid = i
                     break
             if aid:
                 break
         if aid is None:
-            taken = wp("post", "list", "--post_type=attachment", f"--name={name}", "--field=ID").split()
+            taken = (wp("post", "list", "--post_type=attachment", f"--name={name}", "--field=ID").split()
+                     + wp("post", "list", "--post_type=attachment", f"--title={name}", "--field=ID").split())
             title = f"{name}-{sha[:8]}" if taken else name
             tmp = os.path.join(tempfile.mkdtemp(), title + os.path.splitext(rp)[1])
             shutil.copyfile(local, tmp)
