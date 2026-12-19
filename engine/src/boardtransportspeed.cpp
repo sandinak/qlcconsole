@@ -359,7 +359,8 @@ QStringList BoardTransport::speedNames(quint32 universe, QStringList *lower) con
 
 void BoardTransport::speedMotors(quint32 universe)
 {
-    const SurfaceLayout::Strips &s = layoutOf(universe).strips();
+    const SurfaceLayout layout = layoutOf(universe);
+    const SurfaceLayout::Strips &s = layout.strips();
     const SpeedMasters *sm = m_doc->speedMasters();
     for (int i = 0; i < s.count(); ++i)
     {
