@@ -609,12 +609,13 @@ Universe::ThreadPriority Universe::threadPriority()
    it gets through waking them only as fast as they finish: about all their
    work shared by the performance cores. So its frame takes
        universes x (tick + work / cores)
-   and past the period it is late every time. Both costs were measured on an
+   and past the period it is late every time; near it, now and then. The
+   share keeps Real-time to sizes where no run was late. Both costs were measured on an
    M4 Max with every universe full (docs/performance.md#universe-threads). On
    Linux the timer outranks the universe threads: no such limit. */
 static const double kTickUsPerUniverse = 5.0;       // the timer's own compute
 static const double kWorkUsPerUniverse = 140.0;     // a full universe's frame
-static const double kRealtimeShareOfPeriod = 0.92;
+static const double kRealtimeShareOfPeriod = 0.86;
 
 static std::atomic<int> s_runningThreads { 0 };
 static std::atomic<int> s_realtimeLimitSet { -1 };  // -1: the computer's own

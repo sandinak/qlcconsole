@@ -449,42 +449,57 @@ ender (M4 Max, 10 performance cores), 18 December 2026, every universe full
   p99.9 was 10 ms, near Standard's 12.
 
 **The limit** (`Universe::realtimeThreadLimitFor()`) keeps that sum within
-92% of the frame:
+86% of the frame:
 
-    universes x (5 us + 140 us / performance cores) <= 0.92 x period
+    universes x (5 us + 140 us / performance cores) <= 0.86 x period
 
-At 50 Hz that is 968 universes with 10 performance cores, 817 with 8 and 460
-with 4; at 100 Hz, half. The 92% was chosen so that 960 universes on 10 cores
-stay as they were. That is the edge, not a comfortable size: 960 was smooth
-(frame interval p99 up to 30 ms) in both runs on 0.6's main, but in only one
-of the six below, where 1 to 7% of its frames were late. 992 was not smooth on
-main either. The cores' part was
-checked on ender by adding 0.21 ms of work to each universe, close to what
-the same show would be on 4 cores: 448 universes held 50 frames/s, 512 gave
-46. It was not measured on a 4-core Mac. The limit counts every universe as
-full, so a light show past it uses Standard too, with later sends.
+At 50 Hz that is 905 universes with 10 performance cores, 764 with 8 and 430
+with 4; at 100 Hz, half. The 86% comes from running both ways near the edge on
+ender, 19 December 2026 (`QLC_UNIVERSE_SCHED`, 40 s a run after 10 s of
+warm-up, three runs each; each cell has the three):
+
+| Universes | Threads | Late | Frame interval p99 | Send p99.9 | CPU |
+|---|---|---|---|---|---|
+| 850 | Real-time | 0.13 / 0.07 / 0.20% | 22.3 / 22.3 / 22.4 ms | 5.3 / 5.0 / 5.3 ms | 607 / 614 / 615% |
+| | Standard | 0.07 / 0.07 / 0.07% | 22.4 / 22.5 / 22.5 ms | 13.5 / 9.5 / 11.0 ms | 653 / 633 / 657% |
+| 900 | Real-time | 0.07 / 0.27 / 0.07% | 23.1 / 23.1 / 22.9 ms | 5.0 / 5.3 / 4.8 ms | 665 / 641 / 636% |
+| | Standard | 0.07 / 0.07 / 0.07% | 22.9 / 23.0 / 23.2 ms | 10.8 / 11.5 / 11.8 ms | 709 / 705 / 724% |
+| 930 | Real-time | 0.13 / **0.74** / 0.20% | 22.7 / 23.1 / 22.7 ms | 5.0 / 5.8 / 5.5 ms | 665 / 677 / 659% |
+| | Standard | 0.07 / 0.07 / 0.07% | 22.8 / 22.6 / 22.7 ms | 12.0 / 11.0 / 11.8 ms | 723 / 732 / 724% |
+| 960 | Real-time | **1.28** / 0.13 / **0.67**% | **38.6** / 22.8 / 23.5 ms | 5.0 / 4.8 / 4.8 ms | 692 / 678 / 675% |
+| | Standard | 0.07 / 0.07 / 0.07% | 22.9 / 23.1 / 23.0 ms | 11.3 / 11.8 / 16.0 ms | 737 / 764 / 761% |
+
+Real-time sends sooner, so it is kept while its frames are on time: in every
+run at 900. At 930 one run began to slip, and at 960 only 3 of 9 runs on 0.7
+had a frame interval p99 within 30 ms (up to 7% of frames late; 0.6's main:
+4 of 6).
+
+The cores' part was checked on ender by adding 0.21 ms of work to each
+universe, close to what the same show would be on 4 cores: 448 universes held
+50 frames/s, 512 gave 46. It was not measured on a 4-core Mac. The limit
+counts every universe as full, so a light show past it uses Standard too,
+with later sends.
 
 Linux has no such limit: SCHED_FIFO ranks the timer above the universe
 threads, so they can't take its core. That is by design, not measured at
 these sizes (the Pi 5 stops at about 134 universes; the Linux build host
 can't grant SCHED_FIFO).
 
-**Before and after**, ender, 19 December 2026, as shipped (no override), 40 s
-a run after 10 s of warm-up, three runs each with the order turned round,
-nothing else running. Before is `next` at fd9d55082. Each cell has the three
-runs:
+**Before and after**, ender, the same day, as shipped (no override), 40 s a
+run after 10 s of warm-up, three runs each. Before is `next` at fd9d55082.
+The 1,024 and 512 runs after were made with the limit at 968, which runs both
+sizes the same way:
 
 | Universes | Build | Threads | Frames/s | Late | Frame interval p99 | Send p99.9 | CPU |
 |---|---|---|---|---|---|---|---|
 | 1,024 | before | Real-time | 35.1 / 35.0 / 35.4 | 35.3 / 35.5 / 35.1% | 43.6 / 43.6 / 43.7 ms | 7.8 / 4.5 / 6.0 ms | 546 / 539 / 539% |
 | | after | Standard | **49.9 / 49.9 / 49.9** | **0.07 / 0.07 / 0.07%** | **23.1 / 23.1 / 23.0 ms** | 15.0 / 14.0 / 16.5 ms | 805 / 825 / 821% |
 | 960 | before | Real-time | 48.5 / 49.2 / 48.4 | 3.0 / 1.6 / 3.2% | 39.6 / 39.1 / 39.9 ms | 5.8 / 4.8 / 6.0 ms | 680 / 680 / 676% |
-| | after | Real-time | 48.3 / 46.7 / 49.6 | 3.5 / 7.0 / 0.7% | 39.7 / 40.2 / 23.6 ms | 5.8 / 5.0 / 5.5 ms | 671 / 657 / 680% |
+| | after | Standard | **49.9 / 49.9 / 49.9** | **0.07 / 0.07 / 0.07%** | **22.9 / 23.1 / 23.1 ms** | 11.3 / 11.5 / 12.5 ms | 730 / 763 / 733% |
+| 930 | after | Standard | 49.9 / 49.9 / 49.9 | 0.07 / 0.07 / 0.07% | 22.7 / 22.7 / 22.7 ms | 11.0 / 11.3 / 11.0 ms | 727 / 726 / 752% |
+| 900 | after | Real-time | 49.9 / 49.9 / 49.9 | 0.20 / 0.13 / 0.07% | 23.1 / 22.9 / 22.8 ms | 6.5 / 5.0 / 4.8 ms | 652 / 654 / 643% |
 | 512 | before | Real-time | 50.0 / 50.0 / 49.9 | 0.07 / 0.07 / 0.07% | 21.8 / 22.1 / 21.9 ms | 4.8 / 4.8 / 4.5 ms | 359 / 363 / 352% |
 | | after | Real-time | 50.0 / 50.0 / 49.9 | 0.07 / 0.07 / 0.07% | 22.1 / 21.9 / 22.1 ms | 4.5 / 4.5 / 4.3 ms | 353 / 354 / 347% |
-
-At 960 and 512 both builds run the same way, so their differences are the
-spread between runs.
 
 ## RGB matrix maps ahead
 

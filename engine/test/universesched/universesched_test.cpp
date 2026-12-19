@@ -666,15 +666,16 @@ void UniverseSched_Test::aRunningUniverseTakesAChangeAtItsNextFrame()
     QTRY_COMPARE_WITH_TIMEOUT(Universe::threadScheduling(), Universe::ThreadsNormal, 5000);
 }
 
-/* docs/performance.md#universe-threads: 10 performance cores at 50 Hz keep
-   Real-time at 960 universes, the edge, and not at 992, which was late */
+/* docs/performance.md#universe-threads: 10 performance cores at 50 Hz were on
+   time in every run at 900 universes with Real-time; at 930 the first run
+   slipped and at 960 most did */
 void UniverseSched_Test::theRealtimeLimitFollowsTheCoresAndTheRate()
 {
     const int tenCores = Universe::realtimeThreadLimitFor(10, 50);
-    QVERIFY2(tenCores >= 960 && tenCores < 992, qPrintable(QString::number(tenCores)));
-    // Fewer cores: less (4 of them, by the same load scaled: between 448 and 512)
+    QVERIFY2(tenCores >= 900 && tenCores < 930, qPrintable(QString::number(tenCores)));
+    // Fewer cores: less (4 of them, by the same load scaled: 448 was on time, 512 late)
     const int fourCores = Universe::realtimeThreadLimitFor(4, 50);
-    QVERIFY2(fourCores >= 448 && fourCores < 512, qPrintable(QString::number(fourCores)));
+    QVERIFY2(fourCores >= 400 && fourCores <= 448, qPrintable(QString::number(fourCores)));
     // Half the period, half the universes
     QVERIFY(qAbs(Universe::realtimeThreadLimitFor(10, 100) * 2 - tenCores) <= 2);
     QVERIFY(Universe::realtimeThreadLimitFor(0, 0) > 0);

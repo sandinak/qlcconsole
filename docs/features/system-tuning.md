@@ -24,8 +24,8 @@ may have it). It is saved on this computer, not in the show, and applies
 when you press OK. Real-time is the default on macOS and Linux; Windows has
 no choice yet. On a Mac, a very large show runs as Standard even when this
 is set to Real-time, because that many real-time threads would hold up the
-DMX timer. The limit depends on the Mac's performance cores: 968 universes
-with 10 of them at 50 frames a second, 460 with 4. A line under the box says
+DMX timer. The limit depends on the Mac's performance cores: 905 universes
+with 10 of them at 50 frames a second, 430 with 4. A line under the box says
 when a show is past it. Starting the app with `QLC_UNIVERSE_SCHED=standard`, `qos`
 or `rt` overrides it for that run, and the box says so.
 

@@ -796,7 +796,7 @@ void SystemTuning_Test::aShowPastRealtimeSaysItRunsStandard()
 {
     SystemTuning::Probe p = macProbe();
     p.patchedUniverses = p.universeThreads = 1024;
-    p.universeRealtimeLimit = 968;
+    p.universeRealtimeLimit = 905;
     p.universePriority = Universe::PriorityRealtime;
     p.universeScheduling = Universe::ThreadsNormal;
 
@@ -815,17 +815,17 @@ void SystemTuning_Test::aShowPastRealtimeSaysItRunsStandard()
     }
     QCOMPARE(note->isHidden(), false);
     QCOMPARE(note->text(), QStringLiteral("This show runs as Standard: it has 1024 universes, and this "
-                                          "computer runs up to 968 in Real-time."));
+                                          "computer runs up to 905 in Real-time."));
     QList<SystemTuning::Item> items = SystemTuning::check(p);
     const SystemTuning::Item *u = find(items, QStringLiteral("universes"));
     QCOMPARE(u->status, SystemTuning::Good);
     QCOMPARE(u->state, QStringLiteral("Standard for this show: 1024 universes, and this computer runs "
-                                      "up to 968 in Real-time"));
+                                      "up to 905 in Real-time"));
     QVERIFY(u->what.contains(QLatin1String("Smaller shows still use Real-time")));
     QVERIFY(u->howTo.isEmpty());        // nothing to do about it
 
     /* At the limit: Real-time, and no note */
-    p.patchedUniverses = p.universeThreads = 968;
+    p.patchedUniverses = p.universeThreads = 905;
     p.universeScheduling = Universe::ThreadsRealtime;
     page.refresh();
     QCOMPARE(note->isHidden(), true);
