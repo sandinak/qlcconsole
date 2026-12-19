@@ -1180,6 +1180,23 @@ Operate, as a show's trigger does.
     Brother is picked when it is installed; there is no Bluetooth setup in
     qlcconsole: pair it with the computer first). Use clear TZe on backlit
     pads.
+  - **Label strips** (0.7). With tape chosen, **Labels** picks *A strip over
+    each row of printed names that differ* or *One label a key*. Some boards
+    print their keys' names on the panel beside them; on the **X-Touch** the
+    F1 to F8 row and the MIDI to USER row do other jobs here (Sub GO, ◀ Song …;
+    MIDI picks Cues, INPUTS the Timeline). A strip covers a row's printed names
+    from the first key whose job is not its name to the last, a cell a key at
+    the board's spacing, with a cut line at each end and a tick where one key
+    ends. A key whose job is its name prints its name; a key with no job,
+    nothing. No row whose names fit gets a strip. Which rows can take one is
+    in the board's file (`keys.json`, *strips*). The X-Touch's spacing is the
+    drawing's until it is measured on the board: hold the first strip to the
+    keys before you print the rest.
+  - **On first connect.** The first time such a board is set up on a
+    computer, a small window asks *Print label strips?* **Print Label
+    Strips…** opens this dialog on ½ in (12 mm) tape; **Not Now** asks again the next
+    time the board is set up; **Don't Ask Again** remembers. It never takes
+    the keyboard, so a board plugged in mid-show doesn't get in the way.
 
   The key sizes follow **Settings ▸ Units**. The measured ones are from the
   owner's boards; the others come from the drawing's published size and the
@@ -4023,6 +4040,11 @@ Unplug the board first if it is plugged in.
    a board bigger than the paper the card says it is scaled to fit.
 6. Print the **fader strips** and lay one under a row of faders. *Expect:* it
    is as wide as the row and each cell is under its fader.
+7. X-Touch, ½ in (12 mm) TZe: **Print Key Labels…** ▸ Output *12 mm TZe tape* ▸
+   Labels *A strip over each row of printed names that differ* ▸ **Print…**.
+   Hold the F1 to F8 strip under the F-keys. *Expect:* each word sits under
+   its key and the ticks fall between keys; if not, measure F1's centre to F8's
+   and put a seventh of it in `keys.json` as the row's *pitchMm*.
 
 ## See also
 

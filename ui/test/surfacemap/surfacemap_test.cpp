@@ -5491,4 +5491,83 @@ void SurfaceMap_Test::boardShots()
     m_stub->m_acceptShowControl = false;
 }
 
+void SurfaceMap_Test::theXTouchOffersItsLabelStripsOnce()
+{
+    const QString xt = QStringLiteral("Behringer X-Touch");
+    QSettings().remove(LabelStripOffer::settingKey(xt));
+    auto settingsBack = qScopeGuard([xt]() { QSettings().remove(LabelStripOffer::settingKey(xt)); });
+    m_stub->m_hasFeedback = true;
+    auto stubBack = qScopeGuard([this]() { m_stub->m_hasFeedback = false; });
+    SimMidiDevice board(m_doc, m_stub, QStringLiteral("X-Touch INT"), 0, xt, profile("Behringer-X-Touch.qxi"));
+    QVERIFY2(board.plug(), qPrintable(board.lastError()));
+    settle();
+    QWidget parent;
+    QVERIFY(LabelStripOffer::due(xt));
+    QPointer<LabelStripOffer> o = LabelStripOffer::offer(m_doc, 0, xt, &parent);
+    QVERIFY2(!o.isNull(), "no offer for the X-Touch");
+    QVERIFY(o->isVisible());
+    QVERIFY(!o->isModal());
+    const QList<SurfaceKeyLabels::Strip> strips = o->strips();
+    QStringList names;
+    for (const SurfaceKeyLabels::Strip &st : strips)
+        names << st.name;
+    QCOMPARE(names, QStringList({ QStringLiteral("F1 to F8"), QStringLiteral("MIDI to USER") }));
+    // What the map gives the keys: F1's job, MIDI picking the Cues mode.
+    QVERIFY(SurfaceKeyLabels::needsLabel(strips.at(0).keys.first()));
+    QCOMPARE(strips.at(1).keys.first().face, QStringLiteral("MIDI"));
+    QCOMPARE(SurfaceKeyLabels::stripText(strips.at(1).keys.first()), o->view()->jobTextNoPage(190));
+    QVERIFY(o->findChild<QLabel *>(QStringLiteral("labelStripOfferText"))->text().contains(QStringLiteral("F1 to F8")));
+    // One window a board.
+    QCOMPARE(LabelStripOffer::offer(m_doc, 0, xt, &parent), o.data());
+
+    // Not Now: asked again the next time.
+    o->notNow();
+    QCOMPARE(o->answer(), LabelStripOffer::NotNow);
+    QTRY_VERIFY(o.isNull());
+    QVERIFY(LabelStripOffer::due(xt));
+    o = LabelStripOffer::offer(m_doc, 0, xt, &parent);
+    QVERIFY(!o.isNull());
+    // Don't Ask Again: never again on this computer.
+    o->never();
+    QTRY_VERIFY(o.isNull());
+    QVERIFY(!LabelStripOffer::due(xt));
+    QVERIFY(LabelStripOffer::offer(m_doc, 0, xt, &parent) == nullptr);
+
+    // Print Label Strips…: Print Key Labels on its strips, 12 mm tape; not asked again.
+    QSettings().remove(LabelStripOffer::settingKey(xt));
+    o = LabelStripOffer::offer(m_doc, 0, xt, &parent);
+    QVERIFY(!o.isNull());
+    o->print();
+    QVERIFY(!LabelStripOffer::due(xt));
+    SurfaceKeyLabelsDialog *dlg = parent.findChild<SurfaceKeyLabelsDialog *>();
+    QVERIFY(dlg != nullptr);
+    QTRY_VERIFY(o.isNull());     // the dialog keeps the board's map it reads
+    QVERIFY(dlg->rowStrips());
+    QCOMPARE(dlg->tapeMm(), 12);
+    QCOMPARE(dlg->strips().size(), 2);
+    QVERIFY(dlg->stockLine().contains(QStringLiteral("F1 to F8")));
+    QVERIFY(!dlg->sizeLine().isEmpty());
+    // One label a key, as before.
+    dlg->setRowStrips(false);
+    QVERIFY(!dlg->rowStrips());
+    dlg->setRowStrips(true);
+
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!dir.isEmpty())
+    {
+        QStringList made;
+        QString error;
+        QVERIFY2(dlg->savePngs(dir + QStringLiteral("/xtouch-strips"), &made, &error), qPrintable(error));
+        QVERIFY2(dlg->savePdf(dir + QStringLiteral("/xtouch-strips/xtouch-strips-tape12.pdf"), &error), qPrintable(error));
+        dlg->setTapeMm(24);
+        QVERIFY2(dlg->savePngs(dir + QStringLiteral("/xtouch-strips"), &made, &error), qPrintable(error));
+        dlg->setTapeMm(12);
+        dlg->resize(640, 360);
+        dlg->show();
+        settle();
+        QVERIFY(dlg->grab().save(dir + QStringLiteral("/xtouch-strips/print-key-labels-strips.png")));
+    }
+    delete dlg;
+}
+
 QTEST_MAIN(SurfaceMap_Test)
