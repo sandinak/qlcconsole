@@ -223,11 +223,14 @@ public:
     QString macAddress() const { return m_macAddress; }
     void setMacAddress(const QString &mac) { m_macAddress = mac; }
 
-    /** How a Network fixture is sent to: Art-Net (or sACN) DMX, or WLED's
+    /** How a Network fixture is sent to: Art-Net (or sACN) DMX, WLED's
      *  own JSON API -- its look's state, sent only when it changes, for WLED
-     *  on Wi-Fi (the WLED output plugin). The patch planner gives each its
-     *  universe's output accordingly. Meaningless for a DMX fixture. */
-    enum Transport { ArtNetTransport = 0, WledTransport = 1 };
+     *  on Wi-Fi (the WLED output plugin) -- or DDP, WLED's own pixel
+     *  protocol: a WLED patched as its LEDs, sent as one run of LEDs with no
+     *  universes on the device (the DDP output plugin). The patch planner
+     *  gives each its universe's output accordingly. Meaningless for a DMX
+     *  fixture. */
+    enum Transport { ArtNetTransport = 0, WledTransport = 1, DdpTransport = 2 };
     Transport transport() const { return Transport(m_transport); }
     void setTransport(Transport t) { m_transport = int(t); }
 

@@ -41,6 +41,7 @@
 #include "statecolours.h"
 #include "showfeatures.h"
 #include "appsettings.h"
+#include "wledconfigcheck.h"
 #include "showtreeview.h"
 #include "measurementunits.h"
 #include "monitor.h"
@@ -714,6 +715,14 @@ AppSettings::AppSettings(App *app, QWidget *parent)
     netInfo->setWordWrap(true);
     netInfo->setStyleSheet("color: gray; font-size: 10px;");
     netLayout->addWidget(netInfo);
+    m_wledMaxBriCheck = new QCheckBox(tr("Fix on Device sets WLED pixels to full brightness"), netGroup);
+    m_wledMaxBriCheck->setObjectName(QStringLiteral("settingsWledForceMaxBrightness"));
+    m_wledMaxBriCheck->setChecked(WledConfigCheck::forceMaxBrightness());
+    m_wledMaxBriCheck->setToolTip(tr("Off (the default): a WLED's own brightness still scales "
+                                     "what this show sends its LEDs. On: Fix on Device turns on its "
+                                     "\"Force max brightness\", so the show's levels go out as sent "
+                                     "-- brighter, and more current. A setting of this machine."));
+    netLayout->addWidget(m_wledMaxBriCheck);
     mainLayout->addWidget(netGroup);
     updateTransmitAnywayButton();
 
@@ -898,6 +907,7 @@ void AppSettings::accept()
             m_app->doc()->setModified();
         }
         QSettings().setValue(App::rigNetworkGateSettingKey(), m_rigOnlyCheck->isChecked());
+        WledConfigCheck::setForceMaxBrightness(m_wledMaxBriCheck->isChecked());
         ioMap->setTransmitGateEnabled(m_rigOnlyCheck->isChecked());
     }
 

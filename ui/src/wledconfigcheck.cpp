@@ -22,6 +22,7 @@
 #include <memory>
 #include <QTimer>
 #include <QSet>
+#include <QSettings>
 
 #include "wledconfigcheck.h"
 #include "monitorproperties.h"
@@ -195,6 +196,21 @@ int WledConfigCheck::fixtureLedCount(Doc *doc, const Fixture *fx)
     return 0;
 }
 
+QString WledConfigCheck::forceMaxBrightnessKey()
+{
+    return QStringLiteral("wled/forceMaxBrightness");
+}
+
+bool WledConfigCheck::forceMaxBrightness()
+{
+    return QSettings().value(forceMaxBrightnessKey(), false).toBool();
+}
+
+void WledConfigCheck::setForceMaxBrightness(bool on)
+{
+    QSettings().setValue(forceMaxBrightnessKey(), on);
+}
+
 WledConfigCheck::Finding WledConfigCheck::evaluate(Doc *doc, const Fixture *fx, const QJsonObject &cfg)
 {
     Finding f;
@@ -254,8 +270,12 @@ WledConfigCheck::Finding WledConfigCheck::evaluate(Doc *doc, const Fixture *fx, 
     else
     {
         // Art-Net or sACN: what its universe sends, and where it starts.
+        /* DDP (its LEDs as one run, no universes): nothing to set but that
+           it listens, and that its start address shifts nothing -- WLED
+           adds it, in whole LEDs, to where DDP's data lands. */
+        const bool ddp = WledFixture::sendsDdp(fx);
         int wantPort = 0, wantUni = -1;
-        if (doc != nullptr && fx->isPatched())
+        if (doc != nullptr && fx->isPatched() && !ddp)
         {
             InputOutputMap *io = doc->inputOutputMap();
             OutputPatch *op = io->outputPatch(fx->universe());
@@ -276,11 +296,12 @@ WledConfigCheck::Finding WledConfigCheck::evaluate(Doc *doc, const Fixture *fx, 
             }
         }
         const QString modeName = fx->fixtureMode() != nullptr ? fx->fixtureMode()->name() : QString();
-        const int wantMode = WledFixture::dmxModeFor(fx);
+        const int wantMode = ddp ? -1 : WledFixture::dmxModeFor(fx);
 
         if (!realtime && both.isEmpty())
         {
-            f.problems << tr("does not listen for Art-Net or sACN at all");
+            f.problems << (ddp ? tr("has Receive realtime streams off (WLED 16 still takes DDP, older versions may not)")
+                               : tr("does not listen for Art-Net or sACN at all"));
             wantLive[QStringLiteral("en")] = true;
             f.changes << tr("Receive realtime streams: off → on");
         }
@@ -297,7 +318,14 @@ WledConfigCheck::Finding WledConfigCheck::evaluate(Doc *doc, const Fixture *fx, 
             wantDmx[QStringLiteral("uni")] = wantUni;
             f.changes << tr("Universe: %1 → %2").arg(uni).arg(wantUni);
         }
-        if (fx->isPatched() && addr != int(fx->address()) + 1)
+        if (ddp && addr >= (WledFixture::isRgbw(fx) ? 4 : 3))
+        {
+            f.problems << tr("starts at DMX address %1, which moves what DDP sends by %2 LEDs")
+                              .arg(addr).arg(addr / (WledFixture::isRgbw(fx) ? 4 : 3));
+            wantDmx[QStringLiteral("addr")] = 1;
+            f.changes << tr("Start address: %1 → 1").arg(addr);
+        }
+        else if (!ddp && fx->isPatched() && addr != int(fx->address()) + 1)
         {
             f.problems << tr("starts at address %1, it is patched at %2").arg(addr).arg(fx->address() + 1);
             wantDmx[QStringLiteral("addr")] = int(fx->address()) + 1;
@@ -313,8 +341,8 @@ WledConfigCheck::Finding WledConfigCheck::evaluate(Doc *doc, const Fixture *fx, 
         if (WledFixture::isPixelMode(fx))
         {
             /* Its LEDs from this show, frame by frame: every LED (not its
-               main segment's only), at the level sent (not dimmed again by
-               its own brightness), and back to its own effects soon after
+               main segment's only), at its own brightness unless this
+               machine forces full (Settings > Network), and back to its own effects soon after
                the show stops sending -- not before the next frame. */
             if (live.value(QStringLiteral("mso")).toBool())
             {
@@ -323,7 +351,11 @@ WledConfigCheck::Finding WledConfigCheck::evaluate(Doc *doc, const Fixture *fx, 
                 wantLive[QStringLiteral("mso")] = false;
                 f.changes << tr("Use main segment only: on → off");
             }
-            if (live.contains(QStringLiteral("maxbri")) && !live.value(QStringLiteral("maxbri")).toBool())
+            /* Its own brightness is the board's call unless this machine
+               says otherwise (Settings > Network): forcing it can take a
+               strip past what its supply was sized for. */
+            if (forceMaxBrightness() && live.contains(QStringLiteral("maxbri"))
+                && !live.value(QStringLiteral("maxbri")).toBool())
             {
                 f.problems << tr("dims what this show sends by its own brightness");
                 wantLive[QStringLiteral("maxbri")] = true;
