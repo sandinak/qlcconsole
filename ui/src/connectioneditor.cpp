@@ -56,6 +56,7 @@
 #include "networkroute.h"
 #include "inputpatch.h"
 #include "controlmap.h"
+#include "statecolours.h"
 #include "surfacelayout.h"
 #include "patchundo.h"
 #include "universe.h"
@@ -622,8 +623,8 @@ void ConnectionEditor::updateOlaStatus()
                                     "Nothing is changed on the node from here.")
                                      .arg(check != nullptr ? check->webPort() : 9090)
                                : QString());
-        each->setStyleSheet(bad ? QStringLiteral("QLabel { color: #d05a5a; }")
-                                : QStringLiteral("QLabel { color: #8a8e99; }"));
+        each->setStyleSheet(QStringLiteral("QLabel { %1 }")
+                                .arg(StateColours::textStyle(bad ? StateColours::Warn : StateColours::Muted)));
         each->setVisible(shown);
     }
 }
