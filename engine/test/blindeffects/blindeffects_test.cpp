@@ -295,4 +295,60 @@ void BlindEffects_Test::aCuesEffectsPlayAndKeepTheirTime()
     QCOMPARE(blind.clockMs(), qint64(0));
 }
 
+void BlindEffects_Test::scriptEffectsIdleAwayFromTheRig()
+{
+    EffectScriptRunner *runner = m_doc->effectScriptRunner();
+    QVERIFY(runner != nullptr);
+    QCOMPARE(m_doc->mode(), Doc::Design);
+    runner->m_inputDirty = false;             // no input since the last tick
+    // No universe here has an output: nothing reaches a device.
+    QVERIFY(!runner->outputsLive());
+
+    // Nobody has said what watches (an engine without its UI): never idle.
+    EffectScriptRunner::setWatchedProbe({});
+    runner->updateTickRate();
+    QCOMPARE(runner->tickIntervalMs(), int(EffectScriptRunner::kTickMs));
+
+    bool watched = false;
+    EffectScriptRunner::setWatchedProbe([&watched]() { return watched; });
+    runner->updateTickRate();
+    QCOMPARE(runner->tickIntervalMs(), int(EffectScriptRunner::kIdleTickMs));
+
+    // A view drawing the output live: the full rate.
+    watched = true;
+    runner->updateTickRate();
+    QCOMPARE(runner->tickIntervalMs(), int(EffectScriptRunner::kTickMs));
+    watched = false;
+    runner->updateTickRate();
+    QCOMPARE(runner->tickIntervalMs(), int(EffectScriptRunner::kIdleTickMs));
+
+    // Input arrived (a fader, the joystick): the full rate for it.
+    runner->m_inputDirty = true;
+    runner->updateTickRate();
+    QCOMPARE(runner->tickIntervalMs(), int(EffectScriptRunner::kTickMs));
+    runner->m_inputDirty = false;
+    runner->updateTickRate();
+    QCOMPARE(runner->tickIntervalMs(), int(EffectScriptRunner::kIdleTickMs));
+
+    // Operate: the show comes first, at once (no tick in between).
+    m_doc->setMode(Doc::Operate);
+    QCOMPARE(runner->tickIntervalMs(), int(EffectScriptRunner::kTickMs));
+    // Back in Design: any mode change centres the follow spot's stick
+    // (ProgrammerController::slotDocModeChanged()), which is input like any
+    // other, so one tick runs at the full rate for it and the next one rests.
+    m_doc->setMode(Doc::Design);
+    QCOMPARE(runner->tickIntervalMs(), int(EffectScriptRunner::kTickMs));
+    runner->slotTick();
+    runner->slotTick();
+    QCOMPARE(runner->tickIntervalMs(), int(EffectScriptRunner::kIdleTickMs));
+
+    // An output that reaches a device: the full rate.
+    runner->m_outputsLive = true;
+    runner->m_outputsCheckedAt.start();
+    runner->updateTickRate();
+    QCOMPARE(runner->tickIntervalMs(), int(EffectScriptRunner::kTickMs));
+
+    EffectScriptRunner::setWatchedProbe({});
+}
+
 QTEST_GUILESS_MAIN(BlindEffects_Test)

@@ -11375,10 +11375,10 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
             menu.add(ContextMenu::Kind, tr("Restore Original…"), [this, id]() { restoreOriginal(id); },
                      QStringLiteral("stRestoreOriginal"));
         listClipboardItems(menu, QStringLiteral("List"));
-        menu.add(ContextMenu::Edit, tr("Rename…"), [this, id, item]() {
+        menu.add(ContextMenu::Edit, tr("Rename…"), [this, id, name = item->text(0)]() {
             bool ok = false;
             const QString n = QInputDialog::getText(this, tr("Rename"), tr("Name"),
-                                                    QLineEdit::Normal, item->text(0), &ok);
+                                                    QLineEdit::Normal, name, &ok);
             if (ok && !n.trimmed().isEmpty())
                 m_st->renameNode(id, n.trimmed());
         }, QStringLiteral("stRenameList"));
@@ -11417,10 +11417,10 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
                      QStringLiteral("stMakeCurrent"));
         }
         listClipboardItems(menu, QStringLiteral("Production"));
-        menu.add(ContextMenu::Edit, tr("Rename…"), [this, id, item]() {
+        menu.add(ContextMenu::Edit, tr("Rename…"), [this, id, name = item->text(0)]() {
             bool ok = false;
             const QString n = QInputDialog::getText(this, tr("Rename"), tr("Name"),
-                                                    QLineEdit::Normal, item->text(0), &ok);
+                                                    QLineEdit::Normal, name, &ok);
             if (ok && !n.trimmed().isEmpty())
                 m_st->renameNode(id, n.trimmed());
         }, QStringLiteral("stRenameProduction"));
@@ -11578,34 +11578,6 @@ bool ShowTreeView::sendToShowTree(quint32 chaserId, QWidget *parent)
     m_hint->setText(tr("%1 is a Show Tree cue list now").arg(list == nullptr ? QString() : list->name));
     selectNode(made.first());
     bringForward();
-    return true;
-}
-
-bool ShowTreeView::readyToRecord()
-{
-    if (currentCueId() == invalidId())
-    {
-        // No cue selected: record after the last one of the main list.
-        quint32 pick = invalidId();
-        for (const ShowTree::Production &p : m_st->productions())
-        {
-            if (p.id != m_st->currentProduction())
-                continue;
-            for (const CueList &l : p.lists)
-                if (!l.looks && !l.cues.isEmpty() && (pick == invalidId() || l.id == p.mainList))
-                    pick = l.cues.last().id;
-        }
-        if (pick != invalidId())
-            selectNode(pick);
-    }
-    bringForward();
-    if (!m_record->isEnabled())
-    {
-        m_hint->setText(tr("Record needs a cue to go after: make or select one first"));
-        return false;
-    }
-    m_record->setFocus(Qt::OtherFocusReason);
-    m_hint->setText(tr("Record is ready: it freezes what is on stage into a new cue after this one"));
     return true;
 }
 

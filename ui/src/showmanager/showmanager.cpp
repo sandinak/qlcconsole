@@ -668,6 +668,7 @@ void ShowManager::initActions()
     {
         QShortcut *sc = new QShortcut(key, this);
         sc->setEnabled(false);
+        sc->setAutoRepeat(false);       // a held key is one GO, as the Run tab's
         connect(sc, &QShortcut::activated, this, &ShowManager::rehearseGo);
         m_rehearseGoKeys << sc;
     }

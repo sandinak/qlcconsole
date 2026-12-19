@@ -516,6 +516,8 @@ App::~App()
 
     // The Hazards tab's opener points at this App: not once it is gone.
     ShowSettingsDialog::setOpener(nullptr);
+    // What draws the output live is this App's: script effects stop asking.
+    EffectScriptRunner::setWatchedProbe({});
 
     // The notice line back home from the Run tab's message row (keepViewNoticeRoom()).
     if (m_viewNotice != nullptr && centralWidget() != nullptr && m_viewNotice->parentWidget() != centralWidget())
@@ -1861,6 +1863,19 @@ void App::initDoc()
        fixture: checked when a show has loaded (which of them it uses). */
     connect(m_doc, &Doc::loaded, this, [this]() {
         QTimer::singleShot(0, this, [this]() { AppUtil::updateDefinitionUpdatesStatus(m_doc); });
+    });
+    /* Script effects drop to 5 Hz in Design when no output reaches a
+       device and nothing draws the output live (EffectScriptRunner::
+       idleNow()): what draws it live is a rig view with Live on, or the
+       plot, on screen. */
+    EffectScriptRunner::setWatchedProbe([]() {
+        if (StructureStudioView::anyLiveOnScreen())
+            return true;
+        const Monitor *plot = Monitor::instance();
+        if (plot == nullptr || !plot->isVisible() || plot->visibleRegion().isEmpty())
+            return false;
+        const QWidget *top = plot->window();
+        return top != nullptr && !top->isMinimized();
     });
     // An effect look that would not start: the footer, a moment later.
     if (m_doc->effectScriptRunner() != nullptr)
@@ -3450,6 +3465,7 @@ void App::initActions()
     m_cueGoAction = new QAction(tr("GO (Main Cue List)"), this);
     m_cueGoAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Return));
     m_cueGoAction->setShortcutContext(Qt::ApplicationShortcut);
+    m_cueGoAction->setAutoRepeat(false);   // held down: once, never a run of cues
     connect(m_cueGoAction, &QAction::triggered, this, [this]() {
         m_doc->showControl()->run({ ShowControl::Go, QString(), QString() }, ShowControl::RouteKey);
     });
@@ -3512,6 +3528,7 @@ void App::initActions()
     m_cueBackAction = new QAction(tr("Back (Main Cue List)"), this);
     m_cueBackAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Return));
     m_cueBackAction->setShortcutContext(Qt::ApplicationShortcut);
+    m_cueBackAction->setAutoRepeat(false);   // held down: once, never a run of cues
     connect(m_cueBackAction, &QAction::triggered, this, [this]() {
         m_doc->showControl()->run({ ShowControl::Back, QString(), QString() }, ShowControl::RouteKey);
     });
@@ -3521,6 +3538,7 @@ void App::initActions()
     m_cueSubGoAction = new QAction(tr("Sub GO (Main Cue List)"), this);
     m_cueSubGoAction->setShortcut(cueSubGoShortcut());
     m_cueSubGoAction->setShortcutContext(Qt::ApplicationShortcut);
+    m_cueSubGoAction->setAutoRepeat(false);   // held down: once, never a run of cues
     // Through show control, as GO is: what came of it is reported the
     // same way (Connections → Devices → Show control & sync, last command).
     connect(m_cueSubGoAction, &QAction::triggered, this, [this]() {
@@ -3529,6 +3547,7 @@ void App::initActions()
     m_cueSubBackAction = new QAction(tr("Sub Back (Main Cue List)"), this);
     m_cueSubBackAction->setShortcut(cueSubBackShortcut());
     m_cueSubBackAction->setShortcutContext(Qt::ApplicationShortcut);
+    m_cueSubBackAction->setAutoRepeat(false);   // held down: once, never a run of cues
     connect(m_cueSubBackAction, &QAction::triggered, this, [this]() {
         m_doc->showControl()->run({ ShowControl::SubBack, QString(), QString() }, ShowControl::RouteKey);
     });
@@ -9950,6 +9969,9 @@ void App::addFooterChip(QStatusBar *sb, QWidget *chip, const QString &id, bool p
 void App::syncFooterBadge(FooterBadge *badge)
 {
     const bool user = m_footerHidden.contains(badge->id());
+    // A click on the icon is the chip's (FooterBadge::event()): its pointer too.
+    if (badge->chip()->testAttribute(Qt::WA_SetCursor))
+        badge->setCursor(badge->chip()->cursor());
     badge->setVisible(!badge->chip()->isHidden() && !user && !badge->property("footerDropped").toBool());
 }
 
@@ -12685,15 +12707,8 @@ void App::showLoadBreakdown()
     connect(pop, &LoadBreakdown::jumpTo, this, [](quint32 id) { ProgrammingManager::openFunction(id); });
     pop->show();
     pop->adjustSize();
-    // Above the chip, right edges together, kept on screen.
-    QPoint at = m_statusLoadLabel->mapToGlobal(QPoint(m_statusLoadLabel->width() - pop->width(), -pop->height() - 4));
-    if (const QScreen *sc = screen())
-    {
-        const QRect r = sc->availableGeometry();
-        at.setX(qBound(r.left(), at.x(), qMax(r.left(), r.right() - pop->width())));
-        at.setY(qMax(r.top(), at.y()));
-    }
-    pop->move(at);
+    // Above the chip, and kept there as its list grows (setAnchor()).
+    pop->setAnchor(m_statusLoadLabel);
     m_loadBreakdown = pop;
 }
 

@@ -296,8 +296,9 @@ This section covers 0.4.5 through 0.4.12.
   Position at the pointer). See [New here](show-tree.md#new-here).
 - **Effect rows read as names**: **Follow Mode: Hold Last Position**, with
   the full sentence as the tooltip.
-- **Build's Workbench points to where a look is recorded**: under Play, a
-  grey line, **Record it as a cue in the Show Tree ▸**.
+- **Build's Workbench has a way to a cue for a look**: under Play. It is now
+  the button **Record as a Cue**, which makes a cue that plays the look
+  ([the Workbench](build.md#the-workbench)).
 
 ### WLED
 
