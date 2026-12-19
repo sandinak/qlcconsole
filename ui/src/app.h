@@ -566,6 +566,18 @@ public:
     /** Fit the footer at once (a test; it is otherwise queued). */
     void fitFooterNow() { fitStatusBar(); }
 
+    /** Tips (docs/design/TIPS.md): the footer's tip chip, and View ▸ Tips,
+     *  this computer's switch (the same as Settings ▸ General ▸ Tips). */
+    class TipChip *tipChip() const { return m_tipChip; }
+    QAction *viewTipsAction() const { return m_viewTipsAction; }
+    /** Wire the tips' triggers and Show Me, once the tabs and menus exist. */
+    void initTips();
+    /** A tab came to the front (@p page): the tab-window tip watches for
+     *  the same two tabs swapped back and forth (6 times in 2 minutes). */
+    void noteTabSwitch(QWidget *page);
+    /** True while a dialog or a notice is up: no tip then. */
+    bool tipsBusy() const;
+
 private:
     int m_theme = ThemeDefault;
     // Captured once, before any theme is ever applied (QApplication always
@@ -1574,6 +1586,10 @@ private:
     QHash<QObject *, class FooterBadge *> m_footerBadgeOf;
     QSet<QString> m_footerHidden;
     class QMenu *m_footerMenu = nullptr;
+    class TipChip *m_tipChip = nullptr;
+    QAction *m_viewTipsAction = nullptr;
+    int m_helpGuideOpens = 0;                   ///< Help guides opened from the menu (the F1 tip)
+    QList<QPair<QWidget *, qint64>> m_tabSwitches; ///< recent tab switches (the tab-window tip)
     class DeskChip* m_statusDeskChip = nullptr;
     class SurfaceChips* m_statusSurfaceChips = nullptr;
     class EditLiveChip* m_statusEditLive = nullptr;

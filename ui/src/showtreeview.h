@@ -1164,6 +1164,12 @@ public:
     bool isPinned(int kind, quint32 id) const;
     void setPinned(int kind, quint32 id, bool pinned);
 
+signals:
+    /** The person deleted cues or layers (Delete, the context menu): the
+     *  undo tip (Tips::undoDelete()). Not for a list or production, whose
+     *  question already says Undo brings it back. */
+    void deletedByHand();
+
 public slots:
     void reload();
     void slotNewProduction();

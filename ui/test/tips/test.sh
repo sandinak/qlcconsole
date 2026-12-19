@@ -3,8 +3,8 @@
 [ "${QLC_TEST_REAL_SCREEN:-}" = 1 ] || export QT_QPA_PLATFORM=offscreen
 export LD_LIBRARY_PATH=../../src:../../../engine/src
 export DYLD_FALLBACK_LIBRARY_PATH=../../src:../../../engine/src
-if [ -x ./programmingguide_test.app/Contents/MacOS/programmingguide_test ]; then
-    exec ./programmingguide_test.app/Contents/MacOS/programmingguide_test
+if [ -x ./tips_test.app/Contents/MacOS/tips_test ]; then
+    exec ./tips_test.app/Contents/MacOS/tips_test
 else
-    exec ./programmingguide_test
+    exec ./tips_test
 fi

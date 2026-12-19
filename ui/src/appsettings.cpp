@@ -63,6 +63,8 @@
 #include "apputil.h"
 #include "transportclick.h"
 #include "showlevel.h"
+#include "tips.h"
+#include "tipsdialog.h"
 #ifdef QLC_AI_ASSIST
 #include "aisettingspage.h"
 #endif
@@ -329,6 +331,44 @@ AppSettings::AppSettings(App *app, QWidget *parent)
                                               "the view it was saved in."));
         viewLayout->addWidget(m_newShowsClassicCheck);
         mainLayout->addWidget(viewGroup);
+    }
+
+    // Tips (docs/design/TIPS.md): this computer's, the same switch as
+    // View ▸ Tips. Show Tips Again and All Tips… act at once.
+    {
+        QGroupBox *tipsGroup = new QGroupBox(tr("Tips"), this);
+        tipsGroup->setObjectName(QStringLiteral("settingsTipsGroup"));
+        tipsGroup->setProperty("helpTopic", QStringLiteral("getting-started.md#tips"));
+        QVBoxLayout *tipsLayout = new QVBoxLayout(tipsGroup);
+        m_tipsCheck = new QCheckBox(tr("Show tips"), tipsGroup);
+        m_tipsCheck->setObjectName(QStringLiteral("settingsShowTips"));
+        m_tipsCheck->setChecked(Tips::enabled());
+        m_tipsCheck->setToolTip(tr("A tip in the footer, once, when there is a faster way to do what you just "
+                                   "did. Tips show in Design, never in Operate. The same switch as View ▸ Tips."));
+        tipsLayout->addWidget(m_tipsCheck);
+        QHBoxLayout *tipsRow = new QHBoxLayout();
+        QPushButton *again = new QPushButton(tr("Show Tips Again"), tipsGroup);
+        again->setObjectName(QStringLiteral("settingsShowTipsAgain"));
+        again->setToolTip(tr("Every tip you've seen or turned off can show again, and the offers you "
+                             "answered Never to ask again. Nothing saved in a show changes."));
+        QLabel *againDone = new QLabel(tipsGroup);
+        againDone->setObjectName(QStringLiteral("settingsShowTipsAgainDone"));
+        connect(again, &QPushButton::clicked, this, [againDone]() {
+            Tips::instance()->showAgain();
+            againDone->setText(tr("Done: tips and offers will show again."));
+        });
+        QPushButton *all = new QPushButton(tr("All Tips…"), tipsGroup);
+        all->setObjectName(QStringLiteral("settingsAllTips"));
+        all->setToolTip(tr("Every tip, each with its own box and Show Me"));
+        connect(all, &QPushButton::clicked, this, [this]() {
+            TipsDialog dlg(this);
+            dlg.exec();
+        });
+        tipsRow->addWidget(again);
+        tipsRow->addWidget(all);
+        tipsRow->addWidget(againDone, 1);
+        tipsLayout->addLayout(tipsRow);
+        mainLayout->addWidget(tipsGroup);
     }
 
     // At start: the last show, again (this computer's).
@@ -881,6 +921,10 @@ void AppSettings::slotTransmitAnyway()
 
 void AppSettings::accept()
 {
+    // Tips: this computer's switch (View ▸ Tips follows it)
+    if (m_tipsCheck != nullptr)
+        Tips::instance()->setEnabled(m_tipsCheck->isChecked());
+
     // The show's rig networks (saved with it) and this machine's gate choice
     {
         QStringList bad;

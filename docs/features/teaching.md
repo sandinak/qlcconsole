@@ -53,7 +53,8 @@ to the chip's menu.
 
 ## Instructor settings
 
-Show Settings ▸ Teaching holds three things back from a student copy. Each is
+Show Settings ▸ Teaching holds three things back from a student copy, and can
+turn tips on for students. Each is
 the instructor's to change, and each is saved with the show behind the same
 PIN (the next section).
 
@@ -62,6 +63,7 @@ PIN (the next section).
 | **Let real output through** | held | Art-Net, sACN, OSC, WLED and hardware lighting outputs (above). |
 | **Let show control out (QLab / OSC / MSC) through** | held | The cue trigger a GO sends to QLab, OSC and MSC ([Show control](show-control.md)). |
 | **Hold show control out while Blind is on** | send | Off: a GO sends its show control in Blind, as in any show. On: nothing is sent while Blind is on. |
+| **Tips for students** | off | Tips show in this show on any computer, even one where tips are turned off (below). |
 
 When a GO's show control out is held, the footer says what and why ("Show
 control held: Teaching (cue 4 not sent)", or "held: Blind (Teaching)"), and
@@ -71,6 +73,15 @@ not kept: when it is let through, or Blind ends, only the next GO sends.
 A GO from the phone or Steam Deck remote ([Run page](gamepad-remote.md))
 is held in the same way. The page shows a TEACHING chip and says what is
 held. The remote cannot change these settings.
+
+### Tips for students
+
+A lab computer is shared, and a student may turn tips off with View ▸ Tips.
+With **Tips for students** ticked, the show's tips show anyway, and a tip's
+**⋯** menu says **Tips Turned On by Your Instructor** instead of
+Turn Off Tips. In a Teaching show a tip counts as seen per show file, so each
+class's copy gets its tips fresh. A handout copy keeps the setting.
+[Tips](getting-started.md#tips) lists them.
 
 Outside Teaching mode a real GO always sends, Blind or not: Blind only keeps
 edits off the stage. A Make Student Handout copy is written with the safe

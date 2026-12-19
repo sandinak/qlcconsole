@@ -566,13 +566,15 @@ void Levels_Test::theMenuCountFallsOrStaysFlat()
        back (Clear Hold at End, Shift-Click a Tab, the VC's Programmer Frame
        wizard), so it holds flat. 99 since 2026-12-03: File > Control
        Surfaces... is one item more, an exception decided Q420 (a Logic-style
-       home for boards; Desk Set-Up was never in File). */
+       home for boards; Desk Set-Up was never in File). Student 76 since
+       2026-12-18: View > Tips is one item more, the owner's pick (both View >
+       Tips and Settings > General > Tips, docs/design/TIPS.md). */
     const int kBefore = 99;
     const int itemsAtStandard = itemCount(m_app);
     QVERIFY2(itemsAtStandard <= kBefore, qPrintable(QString::number(itemsAtStandard)));
     QVERIFY(m_app->requestLevel(ShowLevel::Student));
     const int itemsAtStudent = itemCount(m_app);
-    QVERIFY2(itemsAtStudent <= 75, qPrintable(QString::number(itemsAtStudent)));
+    QVERIFY2(itemsAtStudent <= 76, qPrintable(QString::number(itemsAtStudent)));
     QVERIFY(m_app->requestLevel(ShowLevel::Advanced));
     QCOMPARE(itemCount(m_app), itemsAtStandard);
     QVERIFY(m_app->requestLevel(ShowLevel::Standard));

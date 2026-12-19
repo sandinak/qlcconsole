@@ -9645,7 +9645,10 @@ void ShowTreeView::slotDelete()
             return;
         }
         if (deleteSelected())
+        {
+            emit deletedByHand();
             return;
+        }
     }
     const NodeKind kind = currentKind();
     const quint32 id = currentId();
@@ -9677,9 +9680,11 @@ void ShowTreeView::slotDelete()
         break;
         case CueNode:
             m_st->removeCue(id);
+            emit deletedByHand();
         break;
         case LayerNode:
             m_st->removeLayer(currentCueId(), id);
+            emit deletedByHand();
         break;
         default:
         break;

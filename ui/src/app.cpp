@@ -46,6 +46,9 @@
 #include "controlmap.h"
 #include "blackoutkeyguard.h"
 #include "footerbar.h"
+#include "tipchip.h"
+#include "tips.h"
+#include "encoderbank.h"
 #include "controllearndialog.h"
 #include "placementcheck.h"
 #include "functionliveeditdialog.h"
@@ -232,6 +235,9 @@
 #include <QFrame>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
+#include <QTreeWidget>
+#include <QDateTime>
+#include <QSet>
 #ifdef QLC_AI_ASSIST
 #include "aiassist.h"
 #include "mcpserver.h"
@@ -1242,6 +1248,7 @@ void App::init()
     // Build the native menu bar now that the workspace tabs exist, so the
     // View menu can offer accurate "jump to tab" entries.
     initMenuBar();
+    initTips();
 
     /* Shift-click a tab: its view in a window of its own (eventFilter()). It
        was a double-click, which broke views out by accident. */
@@ -1832,6 +1839,7 @@ void App::clearDocument()
     m_doc->resetModified();
     m_doc->inputOutputMap()->startUniverses();
     m_doc->masterTimer()->start();
+    Tips::instance()->showOpened();     // the quiet start, for a new show
 }
 
 void App::applyUnitPreference(bool fromShow)
@@ -1853,6 +1861,7 @@ void App::initDoc()
 {
     Q_ASSERT(m_doc == NULL);
     m_doc = new Doc(this);
+    Tips::instance()->setDoc(m_doc);
     /* A board's first set-up leaves a key the show hears (a VC widget...) to
        the show: the lookup is there before any patch or show is read. */
     ConsoleJobsOffer::installTakenProvider(m_doc);
@@ -2796,6 +2805,7 @@ void App::slotTabChanged(int index)
     if (m_mainBar != NULL)
         m_mainBar->hostTabTools(m_tab->currentWidget());
     updateWindowTitle();
+    noteTabSwitch(m_tab->currentWidget());
 }
 
 void App::slotDocAutosave()
@@ -4191,6 +4201,16 @@ void App::initMenuBar()
     m_footerMenu->setObjectName(QStringLiteral("viewFooterMenu"));
     m_footerMenu->menuAction()->setToolTip(tr("Choose which chips the footer shows"));
     connect(m_footerMenu, &QMenu::aboutToShow, this, &App::populateFooterMenu);
+    /* View ▸ Tips (docs/design/TIPS.md): this computer's switch, the same
+       one as Settings ▸ General ▸ Tips (the owner chose both, 2026-12-18). */
+    m_viewTipsAction = viewMenu->addAction(tr("Tips"));
+    m_viewTipsAction->setObjectName(QStringLiteral("viewTips"));
+    m_viewTipsAction->setCheckable(true);
+    m_viewTipsAction->setChecked(Tips::enabled());
+    m_viewTipsAction->setToolTip(tr("A tip in the footer, once, when there is a faster way to do what you just "
+                                    "did. Never in Operate. Settings ▸ General ▸ Tips brings back the ones "
+                                    "you've seen."));
+    connect(m_viewTipsAction, &QAction::toggled, this, [](bool on) { Tips::instance()->setEnabled(on); });
 
     viewMenu->addSeparator();
     // Blind: what the screens show against the stage -- Design mutes the
@@ -4423,7 +4443,16 @@ void App::initMenuBar()
             bug->setObjectName(QStringLiteral("reportBug"));
             continue;
         }
-        helpMenu->addAction(g.first, this, [topic]() { HelpBrowser::open(topic); });
+        helpMenu->addAction(g.first, this, [this, topic]() {
+            HelpBrowser::open(topic);
+            /* The third guide opened from the menu: F1 opens the one for
+               what is in front (a tip, once). */
+            if (topic == QStringLiteral("getting-started.md") || topic == QStringLiteral("README.md"))
+            {
+                if (++m_helpGuideOpens >= 3)
+                    Tips::instance()->trigger(Tips::f1Help());
+            }
+        });
     }
     helpMenu->addSeparator();
     helpMenu->addAction(m_helpIndexAction);
@@ -7935,6 +7964,7 @@ bool App::noticeWebEditsRebuilt()
 
 void App::settleOpenedShow()
 {
+    Tips::instance()->showOpened(fileName());   // the quiet start; a Teaching show's seen list
     m_doc->resetModified();
     if (m_doc->showTree()->webEditsRebuilt())
         m_doc->setModified();
@@ -11410,6 +11440,14 @@ void App::initStatusBar()
     // rightward off the mode label. The status bar's built-in message area
     // supplies the balancing stretch on their right, so the two chips sit
     // centred between the mode label and the right-hand permanent chip group.
+    /* The tip chip (docs/design/TIPS.md): at the end of the left-hand
+       chips, so a tip coming or going moves none of them. */
+    if (m_tipChip == nullptr)
+    {
+        m_tipChip = new TipChip(sb);
+        sb->addWidget(m_tipChip, 0);
+    }
+
     QWidget *centreSpacer = new QWidget(this);
     sb->addWidget(centreSpacer, 1);
 
@@ -14102,4 +14140,96 @@ void App::clearStatusMessage()
 {
     m_statusMessage.clear();
     updateStatusBar();
+}
+
+/*****************************************************************************
+ * Tips (docs/design/TIPS.md)
+ *****************************************************************************/
+
+bool App::tipsBusy() const
+{
+    if (QApplication::activeModalWidget() != nullptr)
+        return true;
+    return m_viewNotice != nullptr && m_viewNotice->isVisible();
+}
+
+void App::initTips()
+{
+    Tips *tips = Tips::instance();
+    tips->setDoc(m_doc);
+    tips->setBusyCheck([this]() { return tipsBusy(); });
+
+    /* View ▸ Tips follows the switch, wherever it was turned. */
+    connect(tips, &Tips::activeChanged, this, [this](bool) {
+        if (m_viewTipsAction == nullptr)
+            return;
+        const QSignalBlocker block(m_viewTipsAction);
+        m_viewTipsAction->setChecked(Tips::enabled());
+    });
+
+    /* Build: the first time it opens (it was a dialog on first run; UX-30). */
+    tips->setShowMe(Tips::buildIntro(), [this]() { ProgrammingManager::showGuide(this); });
+
+    /* F1: Show Me is F1's own help, for what is in front. */
+    tips->setShowMe(Tips::f1Help(), [this]() { slotHelpContext(); });
+
+    /* A game pad: a light aimed from an encoder bank's Position with no
+       game pad connected. */
+    if (m_doc->controlMap() != nullptr && m_doc->controlMap()->encoderBank() != nullptr)
+    {
+        connect(m_doc->controlMap()->encoderBank(), &EncoderBank::adjusted, this,
+                [this](int bank, int, int, bool) {
+            if (bank != EncoderBank::PositionBank || m_doc->programmer() == nullptr)
+                return;
+            if (!m_doc->programmer()->focusController().present)
+                Tips::instance()->trigger(Tips::gamepadAims());
+        });
+    }
+
+    /* The Show Tree: a cue deleted by hand (undo), and a cue picked at the
+       Student level (its right-click menu, which Show Me opens). */
+    if (ShowTreeView *view = ShowTreeView::instance())
+    {
+        connect(view, &ShowTreeView::deletedByHand, this, []() {
+            Tips::instance()->trigger(Tips::undoDelete());
+        });
+        QPointer<ShowTreeView> v(view);
+        connect(view->tree(), &QTreeWidget::itemSelectionChanged, this, [v]() {
+            if (!v.isNull() && v->currentKind() == ShowTreeView::CueNode)
+                Tips::instance()->trigger(Tips::cueRightClick());
+        });
+        tips->setShowMe(Tips::cueRightClick(), [v]() {
+            if (v.isNull())
+                return;
+            QTreeWidgetItem *item = v->tree()->currentItem();
+            if (item == nullptr)
+                return;
+            const QRect r = v->tree()->visualItemRect(item);
+            emit v->tree()->customContextMenuRequested(QPoint(r.left() + 24, r.center().y()));
+        });
+    }
+}
+
+void App::noteTabSwitch(QWidget *page)
+{
+    if (page == nullptr)
+        return;
+    if (qobject_cast<ProgrammingManager *>(page) != nullptr)
+        Tips::instance()->trigger(Tips::buildIntro());
+
+    /* The same two tabs, back and forth, 6 times in 2 minutes: Shift-click
+       puts one in a window of its own (when that is on). */
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    m_tabSwitches.append(qMakePair(page, now));
+    while (!m_tabSwitches.isEmpty() && now - m_tabSwitches.first().second > 2 * 60 * 1000)
+        m_tabSwitches.removeFirst();
+    while (m_tabSwitches.size() > 6)
+        m_tabSwitches.removeFirst();
+    if (m_tabSwitches.size() < 6 || !shiftClickBreaksOut())
+        return;
+    QSet<QWidget *> pages;
+    for (const auto &s : m_tabSwitches)
+        pages.insert(s.first);
+    if (pages.size() == 2 && Tips::instance()->trigger(Tips::tabWindow()))
+        m_tabSwitches.clear();
 }
