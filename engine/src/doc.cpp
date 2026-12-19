@@ -481,6 +481,7 @@ void Doc::clearContents()
     while (palIt.hasNext() == true)
     {
         QLCPalette *palette = m_palettes.take(palIt.next());
+        QLCPalette::touchLooks();
         emit paletteRemoved(palette->id());
         delete palette;
     }
@@ -516,6 +517,7 @@ void Doc::clearContents()
         // pointer (was a use-after-free / shutdown crash).
         m_fixturesListCacheUpToDate = false;
         delete fxi;
+        QLCPalette::touchLooks();
         emit fixtureRemoved(fxID);
     }
     m_fixturesListCacheUpToDate = false;
@@ -537,6 +539,7 @@ void Doc::clearContents()
     if (m_showEmbedding != nullptr)
         m_showEmbedding->restoreComputer();
 
+    QLCPalette::touchLooks();
     emit cleared();
 }
 
@@ -1110,6 +1113,7 @@ bool Doc::isModified() const
 void Doc::setModified()
 {
     m_modified = true;
+    QLCPalette::touchLooks();           // any edit: kept look values worked out again
     if (m_changeJournal != nullptr)
         m_changeJournal->noteModified();
 
@@ -1485,6 +1489,7 @@ bool Doc::addFixture(Fixture* fixture, quint32 id, bool crossUniverse)
         applyFixtureToUniverses(fixture, crossUniverse);
     }
 
+    QLCPalette::touchLooks();
     emit fixtureAdded(id);
     m_changeJournal->noteArea(ChangeJournal::Fixture, tr("Added fixture %1").arg(fixture->name()), ChangeJournal::ToFixture, id);
     setModified();
@@ -1879,6 +1884,7 @@ bool Doc::deleteFixture(quint32 id)
         m_programmer->removeFromProgrammerSelection(QList<quint32>() << id);
         m_programmer->unparkFixtures(QList<quint32>() << id);
 
+        QLCPalette::touchLooks();
         emit fixtureRemoved(id);
         m_changeJournal->noteArea(ChangeJournal::Fixture, tr("Removed fixture %1").arg(fxi->name()));
         setModified();
@@ -2128,6 +2134,7 @@ int Doc::totalPowerConsumption(int& fuzzy) const
 
 void Doc::slotFixtureChanged(quint32 id)
 {
+    QLCPalette::touchLooks();
     /* Keep track of fixture addresses */
     Fixture* fxi = fixture(id);
 
@@ -2390,6 +2397,7 @@ bool Doc::addPalette(QLCPalette *palette, quint32 id)
         palette->setID(id);
         m_palettes[id] = palette;
 
+        QLCPalette::touchLooks();
         emit paletteAdded(id);
         setModified();
     }
@@ -2425,6 +2433,7 @@ bool Doc::deletePalette(quint32 id)
                     other->clearEffectPaletteBinding(it.key());
         }
 
+        QLCPalette::touchLooks();
         emit paletteRemoved(id);
         setModified();
         delete palette;
@@ -3033,6 +3042,7 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
     }
 
     m_loadStatus = Loaded;
+    QLCPalette::touchLooks();
     emit loaded();
 
     /* Cut short (a truncated copy, a disk that filled up while saving) or

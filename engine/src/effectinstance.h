@@ -19,6 +19,9 @@
 #include "spreadlayer.h"
 #include <QMutex>
 #include <QJSValue>
+#include <QJSNumberCoercion>
+#include <QVarLengthArray>
+#include <QByteArray>
 
 #include "beamocclusion.h"
 #include <QColor>
@@ -38,6 +41,7 @@
 #include "headlayout.h"
 #include <array>
 #include "scenetransition.h"
+#include "scenevalue.h"
 
 #include "followspotframing.h"
 
@@ -400,6 +404,10 @@ public:
      *  this one rule (no live overrides). */
     static void sceneLookColours(Doc *doc, quint32 sceneId, quint32 effectPaletteId,
                                  QList<QColor> &colours, double &dimmer, bool *haveDimmer = nullptr);
+    /** Where an answer's key @p name is read from (0 .. intentKeyCount() - 1),
+     *  or -1 for a key the host ignores. */
+    static int intentKeyPlace(QStringView name);
+    static int intentKeyCount();
 private:
     /** The fixtures and groups the look is on, before any type filter:
      *  what this scene writes (less any it leaves out for this effect). */
@@ -417,8 +425,46 @@ private:
     QJSValue buildParamsObject() const;
     QJSValue buildDataChannelsObject() const;
 
+    /** One key of a head's answer, as its number: what every reader of an
+     *  answer asks of it (set or not, its number, its whole number as JS
+     *  would make it). */
+    struct IntentValue
+    {
+        double v = 0.0;
+        bool set = false;
+        bool isUndefined() const { return !set; }
+        double toNumber() const { return v; }
+        int toInt() const { return QJSNumberCoercion::toInteger(v); }
+    };
+    /** The effect's own Colour and Dimmer looks, put on every answer that
+     *  gives none of its own (ownLook()); dimmer -1 when it has none. */
+    struct OwnLook
+    {
+        QList<QColor> colours;
+        double dimmer = -1.0;
+    };
+    /** A script's answers as numbers (EFFECTSCRIPT_API.md "Answers as
+     *  numbers"): { keys: [...], values: Float64Array } -- a row a head, a
+     *  column a key, NaN for a key a head does not give. valid when
+     *  @p answer is one; values points into bytes, kept here. */
+    struct PackedAnswers
+    {
+        bool valid = false;
+        QVarLengthArray<int, 8> places;     //!< each column's IntentKey place, -1 ignored
+        int rows = 0;
+        const double *values = nullptr;
+        QByteArray bytes;
+        QVector<double> aligned;            //!< bytes copied, when not aligned for a double
+    };
+    PackedAnswers packedAnswers(const QJSValue &answer) const;
+    /** Whether the script may answer as numbers (on; a test turns it off
+     *  to hold both forms of answer to the same DMX). */
+    bool m_numberAnswers = true;
+    static bool isPackedAnswer(const QJSValue &answer);
+
     QList<DmxWrite> parseIntents(const QJSValue &intents,
-                                 const QList<EffectCell> &cells) const;
+                                 const QList<EffectCell> &cells,
+                                 const OwnLook *own = nullptr) const;
 
     /* What the script is handed is kept from tick to tick: building a JS
        object for every head of every fixture, every tick, was most of what
@@ -703,6 +749,29 @@ private:
     mutable bool m_sceneBaseBuilt = false;
     bool m_sceneBaseArmed = false;      //!< a tick has asked for them
     mutable int m_sceneBaseHint = 0;
+    /* Kept from tick to tick while nothing they come from has changed:
+       QLCPalette::lookRevision(), the scenes and their palettes in order
+       (m_sceneBaseKey) the same, every look that aims (an Aim or Formation
+       follows targets and the rig) pointing to the same values as when
+       they were worked out (m_sceneBaseAims), and at most kSceneBaseMaxAge
+       ticks old, so a change nothing told us of shows within half a
+       second. */
+    quint32 m_sceneBaseRevision = 0;
+    QVector<quint32> m_sceneBaseKey;
+    mutable QVector<QList<SceneValue>> m_sceneBaseAims;
+    /** An Aim or Formation: its values follow targets and the rig. */
+    static bool pointsSomewhere(const QLCPalette *p);
+    /** What palette @p p gives the scene's groups, then its fixtures. */
+    QList<SceneValue> paletteBase(Scene *scene, QLCPalette *p, const QList<quint32> &groups,
+                                  const QList<quint32> &fixtures, const QList<quint32> &orderedPalettes) const;
+    /** Every aiming look's values now, in the order buildSceneBaseValues()
+     *  meets them. */
+    QVector<QList<SceneValue>> sceneBaseAims() const;
+    int m_sceneBaseAge = 0;
+    static constexpr int kSceneBaseMaxAge = 25;
+    /** The scenes it plays, the one it is bound to last, each followed by
+     *  its palettes in order (Scene::runtimePalettes()). */
+    QVector<quint32> sceneBaseKey() const;
     //!< how many writes the LAST tick made (parseIntents() reserves that
     //!< many, rather than growing from nothing)
     mutable int m_writeHint = 0;

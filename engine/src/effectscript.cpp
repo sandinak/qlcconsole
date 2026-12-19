@@ -552,10 +552,19 @@ QJSValue EffectScript::callTick(const QJSValue &fixtures,
                                  const QJSValue &palettes,
                                  const QJSValue &params,
                                  QJSValue       &state,
-                                 const QJSValue &data)
+                                 const QJSValue &data,
+                                 bool            packedAnswers)
 {
     if (!m_valid || !m_tickFn.isCallable())
         return QJSValue();
+    /* Whether the caller reads answers as numbers (EFFECTSCRIPT_API.md
+       "Answers as numbers"): only it may be handed them. Told when it
+       changes, not every tick. */
+    if (m_packedSaid != int(packedAnswers))
+    {
+        m_engine.globalObject().setProperty(QStringLiteral("__packedAnswers"), packedAnswers);
+        m_packedSaid = int(packedAnswers);
+    }
 
     QJSValueList args;
     args << fixtures << inputs << palettes << params << state << data;

@@ -244,6 +244,12 @@ public:
      *  in between saw an empty fader and sent a blank frame. */
     void replaceAll(const QList<FadeChannel> &channels);
 
+    /** replaceAll() for $channels that never name one (fixture, channel)
+     *  twice: when they are the very set it holds -- a source that writes
+     *  the same channels every tick -- each takes its new values in place,
+     *  with no new table. */
+    void replaceAllDistinct(const QList<FadeChannel> &channels);
+
     /** Add ($on) or remove @a flag on every channel this fader holds, e.g.
      *  FadeChannel::Override on a scene that is to win over the rest. */
     void setChannelsFlag(int flag, bool on);

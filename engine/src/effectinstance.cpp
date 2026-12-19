@@ -49,6 +49,7 @@
 #include <QDebug>
 #include <QtMath>
 #include <cmath>
+#include <cstring>
 #include <algorithm>
 
 EffectInstance::EffectInstance(Doc *doc, quint32 sceneId, quint32 effectPaletteId)
@@ -564,8 +565,11 @@ void EffectInstance::runTick()
     QJSValue params   = buildParamsObject();
     QJSValue data     = buildDataChannelsObject();
 
-    QJSValue result = m_script.callTick(fixtures, inputs, palettes, params, m_state, data);
-    if (!result.isArray())
+    /* This host reads answers as numbers too (EFFECTSCRIPT_API.md "Answers
+       as numbers"): a script with a big rig may hand them back that way. */
+    QJSValue result = m_script.callTick(fixtures, inputs, palettes, params, m_state, data,
+                                        /*packedAnswers=*/m_numberAnswers);
+    if (!result.isArray() && !isPackedAnswer(result))
     {
         // The script threw, or returned something that isn't an intent list.
         clearResults();
@@ -575,44 +579,15 @@ void EffectInstance::runTick()
     /* An effect that doesn't take the look's colours (a ballyhoo, a gobo
        chase) with a Colour or Dimmer of its own under it: the host applies
        them with its output, on its heads, for as long as it plays -- they are
-       that effect's ("only apply to that effect"), not the look's base. */
-    if (!QLCPalette::effectUsesLookColours(m_doc->palette(m_effectPaletteId)))
-    {
-        QList<QColor> own;
-        double ownDimmer = -1.0;
-        ownLook(own, ownDimmer);
-        if (!own.isEmpty() || ownDimmer >= 0.0)
-        {
-            const int len = result.property("length").toInt();
-            for (int i = 0; i < len; ++i)
-            {
-                QJSValue o = result.property(quint32(i));
-                if (!o.isObject())
-                    continue;
-                if (!own.isEmpty() && !o.hasProperty("r") && !o.hasProperty("g") && !o.hasProperty("b"))
-                {
-                    /* A "level" brightens and dims what is on the head; with
-                       the effect's own colour put on it here, that colour IS
-                       what is on it: scaled by the level, which then goes (a
-                       level beside a colour is not read, and the head stayed
-                       at full: a follow spot's floor light, a chase). */
-                    double lv = 1.0;
-                    if (o.hasProperty("level") && !o.hasProperty("dimmer"))
-                    {
-                        lv = qBound(0.0, o.property("level").toNumber(), 1.0);
-                        o.deleteProperty("level");
-                    }
-                    o.setProperty("r", qRound(own.first().red() * lv));
-                    o.setProperty("g", qRound(own.first().green() * lv));
-                    o.setProperty("b", qRound(own.first().blue() * lv));
-                }
-                if (ownDimmer >= 0.0 && !o.hasProperty("dimmer"))
-                    o.setProperty("dimmer", ownDimmer);
-            }
-        }
-    }
+       that effect's ("only apply to that effect"), not the look's base.
+       Put on each answer as it is read (parseIntents()). */
+    OwnLook own;
+    const bool hasOwn = !QLCPalette::effectUsesLookColours(m_doc->palette(m_effectPaletteId));
+    if (hasOwn)
+        ownLook(own.colours, own.dimmer);
+    const bool applyOwn = hasOwn && (!own.colours.isEmpty() || own.dimmer >= 0.0);
 
-    QList<DmxWrite> writes = parseIntents(result, cells);
+    QList<DmxWrite> writes = parseIntents(result, cells, applyOwn ? &own : nullptr);
     // Laid out over other scenes' fixtures too (one effect across layers):
     // it writes those of the scenes it plays only.
     bool spans = false;
@@ -813,9 +788,39 @@ void EffectInstance::prepareSceneBase()
     /* The values themselves wait until something reads them: an effect
        that only sets colours never does, and over 96 pixel bars working
        out every head's base was milliseconds a tick. */
-    m_sceneBaseBuilt = false;
+    /* Last tick's, while nothing they are worked out from has changed:
+       on a lit show they were a tenth of the effect's tick, the same every
+       time. */
+    const quint32 revision = QLCPalette::lookRevision();
+    const QVector<quint32> key = sceneBaseKey();
+    bool keep = m_sceneBaseBuilt
+                && revision == m_sceneBaseRevision && key == m_sceneBaseKey
+                && ++m_sceneBaseAge < kSceneBaseMaxAge;
+    /* An Aim in the look: kept while where it points comes out the same,
+       to the value (a still target: every tick; a moving one: none). */
+    if (keep && !m_sceneBaseAims.isEmpty())
+    {
+        const QVector<QList<SceneValue>> aims = sceneBaseAims();
+        keep = aims.size() == m_sceneBaseAims.size();
+        for (int a = 0; keep && a < aims.size(); ++a)
+        {
+            const QList<SceneValue> &now = aims.at(a), &was = m_sceneBaseAims.at(a);
+            keep = now.size() == was.size();
+            for (int v = 0; keep && v < now.size(); ++v)
+                keep = now.at(v).fxi == was.at(v).fxi && now.at(v).channel == was.at(v).channel
+                       && now.at(v).value == was.at(v).value;
+        }
+    }
+    if (!keep)
+    {
+        m_sceneBaseBuilt = false;
+        m_sceneBaseValues.clear();
+        // Read before they are worked out: a change during it shows next tick.
+        m_sceneBaseRevision = revision;
+        m_sceneBaseKey = key;
+        m_sceneBaseAge = 0;
+    }
     m_sceneBaseArmed = true;
-    m_sceneBaseValues.clear();
     m_lookDimmer = 1.0f;
     m_lookDimmerOf.clear();
     /* Every scene it plays, the one it is bound to last: each fixture with
@@ -859,9 +864,70 @@ void EffectInstance::prepareSceneBase()
     }
 }
 
+QVector<quint32> EffectInstance::sceneBaseKey() const
+{
+    QVector<quint32> key;
+    auto add = [this, &key](quint32 sid) {
+        key << sid;
+        if (Scene *scene = qobject_cast<Scene*>(m_doc->function(sid)))
+            key << scene->runtimePalettes();
+        key << QLCPalette::invalidId();
+    };
+    for (int i = m_alsoScenes.size() - 1; i >= 0; --i)
+        add(m_alsoScenes.at(i));
+    add(m_sceneId);
+    return key;
+}
+
+bool EffectInstance::pointsSomewhere(const QLCPalette *p)
+{
+    return p->type() == QLCPalette::Aim || p->type() == QLCPalette::Formation;
+}
+
+QList<SceneValue> EffectInstance::paletteBase(Scene *scene, QLCPalette *p, const QList<quint32> &groups,
+                                              const QList<quint32> &fixtures,
+                                              const QList<quint32> &orderedPalettes) const
+{
+    const int cOff = QLCPalette::colorSetOffset(m_doc, orderedPalettes, p->id());
+    QList<SceneValue> values = p->valuesFromFixtureGroups(m_doc, groups, scene, cOff);
+    values += p->valuesFromFixtures(m_doc, fixtures, scene, cOff);
+    return values;
+}
+
+QVector<QList<SceneValue>> EffectInstance::sceneBaseAims() const
+{
+    QVector<QList<SceneValue>> aims;
+    auto add = [this, &aims](quint32 sid) {
+        Scene *scene = qobject_cast<Scene*>(m_doc->function(sid));
+        if (scene == nullptr)
+            return;
+        const QList<quint32> ordered = scene->runtimePalettes();
+        QList<quint32> groups, fixtures;
+        bool read = false;
+        for (quint32 pid : ordered)
+        {
+            QLCPalette *p = m_doc->palette(pid);
+            if (p == nullptr || !pointsSomewhere(p) || QLCPalette::isEffectScoped(m_doc, ordered, pid))
+                continue;
+            if (!read)
+            {
+                groups = scene->fixtureGroups();
+                fixtures = scene->fixtures();
+                read = true;
+            }
+            aims << paletteBase(scene, p, groups, fixtures, ordered);
+        }
+    };
+    for (int i = m_alsoScenes.size() - 1; i >= 0; --i)
+        add(m_alsoScenes.at(i));
+    add(m_sceneId);
+    return aims;
+}
+
 void EffectInstance::buildSceneBaseValues() const
 {
     m_sceneBaseBuilt = true;
+    m_sceneBaseAims.clear();
     m_sceneBaseValues.clear();
     m_sceneBaseValues.reserve(m_sceneBaseHint);
     // Every scene it plays, the one it is bound to last.
@@ -956,10 +1022,12 @@ void EffectInstance::collectSceneBase(Scene *scene, QHash<quint64, uchar> &mine)
             continue;
         // (The look's master Dimmer for host-side colour scaling is read in
         //  prepareSceneBase(), which runs whether these values are needed.)
-        const int cOff = QLCPalette::colorSetOffset(m_doc, orderedPalettes, pid);
-        for (const SceneValue &sv : p->valuesFromFixtureGroups(m_doc, groups, scene, cOff))
-            mine[key(sv.fxi, sv.channel)] = sv.value;
-        for (const SceneValue &sv : p->valuesFromFixtures(m_doc, fixtures, scene, cOff))
+        const QList<SceneValue> values = paletteBase(scene, p, groups, fixtures, orderedPalettes);
+        /* Where an Aim points follows its target and the rig: kept with the
+           rest only while it comes out the same (prepareSceneBase()). */
+        if (pointsSomewhere(p))
+            m_sceneBaseAims << values;
+        for (const SceneValue &sv : values)
             mine[key(sv.fxi, sv.channel)] = sv.value;
     }
     // As the scene paints them: a fixture with no dimmer has the look's
@@ -3077,31 +3145,117 @@ enum Key { R, G, B, W, A, UV, Dimmer, Level, Pan, Tilt, PanSpin, TiltSpin,
            ShutterOpen, StrobeRate, Count };
 
 /** @p name's place, or -1 for a key the host knows nothing of (which it
- *  ignores, as it always has). */
-static int of(const QString &name)
+ *  ignores, as it always has). By its length and then its letters, not a
+ *  hash: a million names a tick on a step rig, and hashing each one was a
+ *  tenth of reading the answers (callgrind, firespreadperf). */
+static int of(QStringView n)
 {
-    static const QHash<QString, int> places = {
-        { QStringLiteral("r"), R },                 { QStringLiteral("g"), G },
-        { QStringLiteral("b"), B },                 { QStringLiteral("w"), W },
-        { QStringLiteral("a"), A },                 { QStringLiteral("uv"), UV },
-        { QStringLiteral("dimmer"), Dimmer },       { QStringLiteral("level"), Level },
-        { QStringLiteral("pan"), Pan },             { QStringLiteral("tilt"), Tilt },
-        { QStringLiteral("panSpin"), PanSpin },     { QStringLiteral("tiltSpin"), TiltSpin },
-        { QStringLiteral("aimX"), AimX },           { QStringLiteral("aimY"), AimY },
-        { QStringLiteral("aimZ"), AimZ },           { QStringLiteral("zoom"), Zoom },
-        { QStringLiteral("focus"), Focus },         { QStringLiteral("iris"), Iris },
-        { QStringLiteral("frost"), Frost },         { QStringLiteral("gobo"), Gobo },
-        { QStringLiteral("shutterOpen"), ShutterOpen },
-        { QStringLiteral("strobeRate"), StrobeRate },
-    };
-    const auto it = places.constFind(name);
-    return it == places.constEnd() ? -1 : it.value();
+    auto is = [&n](const char16_t *s) { return n == QStringView(s); };
+    switch (n.size())
+    {
+    case 1:
+        switch (n.at(0).unicode())
+        {
+        case u'r': return R;
+        case u'g': return G;
+        case u'b': return B;
+        case u'w': return W;
+        case u'a': return A;
+        default:   return -1;
+        }
+    case 2:
+        return is(u"uv") ? UV : -1;
+    case 3:
+        return is(u"pan") ? Pan : -1;
+    case 4:
+        if (is(u"tilt")) return Tilt;
+        if (is(u"aimX")) return AimX;
+        if (is(u"aimY")) return AimY;
+        if (is(u"aimZ")) return AimZ;
+        if (is(u"zoom")) return Zoom;
+        if (is(u"iris")) return Iris;
+        if (is(u"gobo")) return Gobo;
+        return -1;
+    case 5:
+        if (is(u"level")) return Level;
+        if (is(u"focus")) return Focus;
+        if (is(u"frost")) return Frost;
+        return -1;
+    case 6:
+        return is(u"dimmer") ? Dimmer : -1;
+    case 7:
+        return is(u"panSpin") ? PanSpin : -1;
+    case 8:
+        return is(u"tiltSpin") ? TiltSpin : -1;
+    case 10:
+        return is(u"strobeRate") ? StrobeRate : -1;
+    case 11:
+        return is(u"shutterOpen") ? ShutterOpen : -1;
+    default:
+        return -1;
+    }
 }
+}
+
+bool EffectInstance::isPackedAnswer(const QJSValue &answer)
+{
+    return answer.isObject() && !answer.isArray()
+           && answer.property(QStringLiteral("keys")).isArray()
+           && answer.property(QStringLiteral("values")).isObject();
+}
+
+EffectInstance::PackedAnswers EffectInstance::packedAnswers(const QJSValue &answer) const
+{
+    PackedAnswers p;
+    if (!isPackedAnswer(answer))
+        return p;
+    const QJSValue keys = answer.property(QStringLiteral("keys"));
+    const int nKeys = keys.property(QStringLiteral("length")).toInt();
+    if (nKeys <= 0 || nKeys > 64)
+        return p;
+    const QJSValue values = answer.property(QStringLiteral("values"));
+    const QJSValue buffer = values.property(QStringLiteral("buffer"));
+    // A Float64Array: 8 bytes an element (a plain Array has no buffer).
+    if (values.property(QStringLiteral("BYTES_PER_ELEMENT")).toInt() != int(sizeof(double))
+        || !buffer.isObject())
+        return p;
+    p.bytes = m_script.engine()->fromScriptValue<QByteArray>(buffer);
+    const qint64 offset = qint64(values.property(QStringLiteral("byteOffset")).toNumber());
+    const qint64 count = qint64(values.property(QStringLiteral("length")).toNumber());
+    if (offset < 0 || count < 0 || offset % qint64(sizeof(double)) != 0
+        || offset + count * qint64(sizeof(double)) > p.bytes.size())
+        return p;
+    for (int k = 0; k < nKeys; ++k)
+        p.places.append(IntentKey::of(keys.property(quint32(k)).toString()));
+    p.rows = int(count / nKeys);
+    const char *at = p.bytes.constData() + offset;
+    if (reinterpret_cast<quintptr>(at) % alignof(double) != 0)
+    {
+        // Not where a double may be read from: copied once to where it may.
+        p.aligned.resize(count);
+        std::memcpy(p.aligned.data(), at, size_t(count) * sizeof(double));
+        p.values = p.aligned.constData();
+    }
+    else
+        p.values = reinterpret_cast<const double *>(at);
+    p.valid = true;
+    return p;
+}
+
+int EffectInstance::intentKeyPlace(QStringView name)
+{
+    return IntentKey::of(name);
+}
+
+int EffectInstance::intentKeyCount()
+{
+    return IntentKey::Count;
 }
 
 QList<EffectInstance::DmxWrite>
 EffectInstance::parseIntents(const QJSValue &intents,
-                              const QList<EffectInstance::EffectCell> &cells) const
+                              const QList<EffectInstance::EffectCell> &cells,
+                              const OwnLook *own) const
 {
     QList<DmxWrite> writes;
     /* As many as the LAST tick made: a step rig's 18,000 writes grown from
@@ -3112,33 +3266,96 @@ EffectInstance::parseIntents(const QJSValue &intents,
 
     /* The places an answer's keys go, made ONCE for the tick and only the
        places the last answer used put back: a fresh row of them a head cost
-       an unreached head more than reading it (firespreadperf). */
-    QJSValue said[IntentKey::Count];
+       an unreached head more than reading it (firespreadperf). Each held as
+       its number (what every reader below asks of it), not as a handle on
+       the script's value. */
+    IntentValue said[IntentKey::Count];
     QVarLengthArray<int, 12> saidPlaces;
+    auto put = [&said, &saidPlaces](int place, double v) {
+        if (!said[place].set)
+            saidPlaces.append(place);
+        said[place].set = true;
+        said[place].v = v;
+    };
 
-    int len = qMin(intents.property("length").toInt(), cells.size());
+    /* Answers as numbers (EFFECTSCRIPT_API.md "Answers as numbers"): one
+       Float64Array, a row a head, a column a key, NaN for a key a head does
+       not give. Read as one block of memory, not an object a head. */
+    const PackedAnswers packed = packedAnswers(intents);
+    const int stride = packed.places.size();
+
+    int len = packed.valid ? qMin(packed.rows, int(cells.size()))
+                           : qMin(intents.property("length").toInt(), cells.size());
     for (int i = 0; i < len; ++i)
     {
         for (int place : saidPlaces)
-            said[place] = QJSValue();
+            said[place] = IntentValue();
         saidPlaces.clear();
-        QJSValue intent = intents.property(i);
-        if (!intent.isObject())
-            continue;
-        /* Its own keys, read once into their places: asking each answer for
-           every key it might have, head after head, was most of what reading
-           them cost -- an answer usually has three. */
         bool anyKey = false;
-        QJSValueIterator kit(intent);
-        while (kit.hasNext())
+        if (packed.valid)
         {
-            kit.next();
-            anyKey = true;
-            const int place = IntentKey::of(kit.name());
-            if (place >= 0)
+            const double *row = packed.values + qsizetype(i) * stride;
+            for (int k = 0; k < stride; ++k)
             {
-                said[place] = kit.value();
-                saidPlaces.append(place);
+                if (std::isnan(row[k]))
+                    continue;
+                anyKey = true;
+                if (packed.places.at(k) >= 0)
+                    put(packed.places.at(k), row[k]);
+            }
+        }
+        else
+        {
+            QJSValue intent = intents.property(i);
+            if (!intent.isObject())
+                continue;
+            /* Its own keys, read once into their places: asking each answer
+               for every key it might have, head after head, was most of what
+               reading them cost -- an answer usually has three. */
+            QJSValueIterator kit(intent);
+            while (kit.hasNext())
+            {
+                kit.next();
+                anyKey = true;
+                const int place = IntentKey::of(kit.name());
+                if (place < 0)
+                    continue;
+                const QJSValue v = kit.value();
+                if (!v.isUndefined())
+                    put(place, v.toNumber());
+                else if (said[place].set)
+                    said[place] = IntentValue();     // said twice, the last undefined
+            }
+        }
+        /* The effect's own Colour and Dimmer (an effect that doesn't take
+           the look's colours: a ballyhoo, a gobo chase), on every answer
+           that doesn't give its own (runTick() works them out). */
+        if (own != nullptr)
+        {
+            if (!own->colours.isEmpty() && !said[IntentKey::R].set
+                && !said[IntentKey::G].set && !said[IntentKey::B].set)
+            {
+                /* A "level" brightens and dims what is on the head; with
+                   the effect's own colour put on it here, that colour IS
+                   what is on it: scaled by the level, which then goes (a
+                   level beside a colour is not read, and the head stayed
+                   at full: a follow spot's floor light, a chase). */
+                double lv = 1.0;
+                if (said[IntentKey::Level].set && !said[IntentKey::Dimmer].set)
+                {
+                    lv = qBound(0.0, said[IntentKey::Level].v, 1.0);
+                    said[IntentKey::Level] = IntentValue();
+                }
+                const QColor &c = own->colours.first();
+                put(IntentKey::R, qRound(c.red() * lv));
+                put(IntentKey::G, qRound(c.green() * lv));
+                put(IntentKey::B, qRound(c.blue() * lv));
+                anyKey = true;
+            }
+            if (own->dimmer >= 0.0 && !said[IntentKey::Dimmer].set)
+            {
+                put(IntentKey::Dimmer, own->dimmer);
+                anyKey = true;
             }
         }
         /* An answer that says nothing (Fire Spread's head the front has not
@@ -3147,9 +3364,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
            first was most of a spread's reading while thousands waited. */
         if (!anyKey)
             continue;
-        /* By reference: a QJSValue copy is a persistent handle of the
-           engine's, taken and given back -- a dozen and more a head. */
-        auto iv = [&said](int key) -> const QJSValue & { return said[key]; };
+        auto iv = [&said](int key) -> const IntentValue & { return said[key]; };
 
         const EffectCell &cell = cells.at(i);
         quint32 fid  = cell.fixtureId;
@@ -3209,8 +3424,8 @@ EffectInstance::parseIntents(const QJSValue &intents,
         const int armHead = (facts != m_facts.constEnd() ? facts->arms.contains(head)
                                                          : AimSolver::isArm(fxi, head)) ? head : -1;
 
-        const QJSValue &axVal = iv(IntentKey::AimX);
-        const QJSValue &ayVal = iv(IntentKey::AimY);
+        const IntentValue &axVal = iv(IntentKey::AimX);
+        const IntentValue &ayVal = iv(IntentKey::AimY);
         if (!axVal.isUndefined() && !ayVal.isUndefined())
         {
             float az = iv(IntentKey::AimZ).isUndefined()
@@ -3224,9 +3439,9 @@ EffectInstance::parseIntents(const QJSValue &intents,
             }
         }
 
-        const QJSValue &panVal = iv(IntentKey::Pan);
+        const IntentValue &panVal = iv(IntentKey::Pan);
         if (!panVal.isUndefined())  { panDeg  = (float)panVal.toNumber();  havePan  = true; }
-        const QJSValue &tiltVal = iv(IntentKey::Tilt);
+        const IntentValue &tiltVal = iv(IntentKey::Tilt);
         if (!tiltVal.isUndefined()) { tiltDeg = (float)tiltVal.toNumber(); haveTilt = true; }
 
         /* Free rotation: "clockwise at 40%" as this head's own DMX
@@ -3235,7 +3450,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
            part way to what is under it is another speed, or a position. */
         for (int a = 0; a < 2; ++a)
         {
-            const QJSValue &sv = iv(a == 0 ? IntentKey::PanSpin : IntentKey::TiltSpin);
+            const IntentValue &sv = iv(a == 0 ? IntentKey::PanSpin : IntentKey::TiltSpin);
             if (sv.isUndefined())
                 continue;
             const auto facts = m_facts.constFind(fid);
@@ -3293,7 +3508,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
         // Written REPLACE so the effect can dip the value BELOW the scene base
         // (HTP could only push it up).  Per-fixture phase (script `spread`) makes
         // fixtures flicker independently rather than in unison.
-        const QJSValue &dimVal = iv(IntentKey::Dimmer);
+        const IntentValue &dimVal = iv(IntentKey::Dimmer);
         // An intent that brings its own colour (a rainbow's hue) and a dimmer
         // on a fixture with no master dimmer: the dimmer dims THAT colour.
         // Scaling the emitters from the look's base instead put every one --
@@ -3363,7 +3578,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
            look's own colour counts as under it too. Not with a dimmer or a
            colour in the same intent. */
         {
-            const QJSValue &levelVal = iv(IntentKey::Level);
+            const IntentValue &levelVal = iv(IntentKey::Level);
             if (!levelVal.isUndefined() && dimVal.isUndefined() && !carriesColour
                 && mode != nullptr)
             {
@@ -3462,7 +3677,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
             return matched;
         };
         auto writeColour = [&](int prop, QLCChannel::PrimaryColour colour) -> bool {
-            const QJSValue &v = iv(prop);
+            const IntentValue &v = iv(prop);
             if (v.isUndefined()) return true; // nothing requested — not a "miss"
             uchar dmxVal = (uchar)qBound(0, v.toInt(), 255);
             return writeEmitter(colour, dmxVal);
@@ -3474,7 +3689,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
         // has headroom, so it carries the visible pulse while R/G add the hue.
         auto writeAsRGB = [&](int prop,
                               float rMix, float gMix, float bMix, float wMix) {
-            const QJSValue &v = iv(prop);
+            const IntentValue &v = iv(prop);
             if (v.isUndefined()) return;
             uchar amount = (uchar)qBound(0, v.toInt(), 255);
             writeEmitter(QLCChannel::Red,   (uchar)qBound(0, (int)qRound(amount * rMix), 255));
@@ -3503,7 +3718,7 @@ EffectInstance::parseIntents(const QJSValue &intents,
             // candle.  Instead express the amber pulse as a BRIGHTNESS flicker on
             // the master dimmer, written with REPLACE semantics so it drives the
             // full range (incl. downward) and the scene's warm colour flickers.
-            const QJSValue &av = iv(IntentKey::A);
+            const IntentValue &av = iv(IntentKey::A);
             quint32 miCh = fxi->masterIntensityChannel();
             if (!av.isUndefined() && miCh != QLCChannel::invalid())
             {
@@ -3600,8 +3815,8 @@ EffectInstance::parseIntents(const QJSValue &intents,
 
         // Shutter channel: "shutterOpen" (0=closed, 1=open) or
         // "strobeRate" (0..1 normalized within the fixture's strobe capability range).
-        const QJSValue &shutterOpenVal = iv(IntentKey::ShutterOpen);
-        const QJSValue &strobeRateVal  = iv(IntentKey::StrobeRate);
+        const IntentValue &shutterOpenVal = iv(IntentKey::ShutterOpen);
+        const IntentValue &strobeRateVal = iv(IntentKey::StrobeRate);
         if (!shutterOpenVal.isUndefined() || !strobeRateVal.isUndefined())
         {
             quint32 nCh = fxi->channels();
@@ -3675,11 +3890,11 @@ EffectInstance::parseIntents(const QJSValue &intents,
         //   zoom   0..1  — BeamZoomSmallBig (or BigSmall inverted)
         //   iris   0..1  — ShutterIrisMinToMax (or MaxToMin inverted); in Shutter group
         //   gobo   int   — 0-based index into the GoboWheel's non-shake capabilities
-        const QJSValue &focusV = iv(IntentKey::Focus);
-        const QJSValue &frostV = iv(IntentKey::Frost);
-        const QJSValue &zoomV  = iv(IntentKey::Zoom);
-        const QJSValue &irisV  = iv(IntentKey::Iris);
-        const QJSValue &goboV  = iv(IntentKey::Gobo);
+        const IntentValue &focusV = iv(IntentKey::Focus);
+        const IntentValue &frostV = iv(IntentKey::Frost);
+        const IntentValue &zoomV = iv(IntentKey::Zoom);
+        const IntentValue &irisV = iv(IntentKey::Iris);
+        const IntentValue &goboV = iv(IntentKey::Gobo);
 
         bool hasBeamIntent = !focusV.isUndefined() || !frostV.isUndefined()
                           || !zoomV.isUndefined()  || !irisV.isUndefined()

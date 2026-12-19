@@ -108,6 +108,15 @@ public:
     quint32 id() const;
     void setID(quint32 id);
 
+    /** A count that moves whenever something a look's values are worked
+     *  out from may have changed: a palette's values or settings, a
+     *  function (Function::changed), a fixture, a group, the show itself
+     *  (Doc::setModified()). What is kept from it between ticks
+     *  (EffectInstance's scene base values) is kept while it stands still.
+     *  Any thread. */
+    static quint32 lookRevision();
+    static void touchLooks();
+
     /** Get an invalid palette id */
     static quint32 invalidId();
 
@@ -394,7 +403,7 @@ public:
     quint32 stageTargetId() const { return m_stageTargetId; }
 
     /** Associate this palette with a StageTarget (pass invalidId() to clear). */
-    void setStageTargetId(quint32 id) { m_stageTargetId = id; }
+    void setStageTargetId(quint32 id) { m_stageTargetId = id; touchLooks(); }
 
     /** Aim looks: "Dim lights that can't see the target". On, a head this
      *  look points at its target with something solid on stage in the way
@@ -402,7 +411,7 @@ public:
      *  taken down while it is blocked, and back when it is clear. Off (the
      *  default) the look never touches a dimmer. */
     bool dimWhenBlocked() const { return m_dimWhenBlocked; }
-    void setDimWhenBlocked(bool on) { m_dimWhenBlocked = on; }
+    void setDimWhenBlocked(bool on) { m_dimWhenBlocked = on; touchLooks(); }
 
 private:
     quint32 m_stageTargetId = UINT_MAX;
@@ -439,15 +448,15 @@ public:
      *  plain DMX value() on every fixture's gobo channel (as it always was).
      *  Named, it resolves per fixture definition: goboValueFor(). */
     QString goboName() const { return m_goboName; }
-    void setGoboName(const QString &name) { m_goboName = name; }
+    void setGoboName(const QString &name) { m_goboName = name; touchLooks(); }
     bool isGoboByName() const { return m_type == Gobo && !m_goboName.isEmpty(); }
 
     /** The slot picked by hand for a fixture definition (its
      *  definitionKey()): wins over the name match. */
     QMap<QString, int> goboValues() const { return m_goboValues; }
-    void setGoboValue(const QString &definition, int value) { m_goboValues[definition] = value; }
-    void removeGoboValue(const QString &definition) { m_goboValues.remove(definition); }
-    void setGoboValues(const QMap<QString, int> &values) { m_goboValues = values; }
+    void setGoboValue(const QString &definition, int value) { m_goboValues[definition] = value; touchLooks(); }
+    void removeGoboValue(const QString &definition) { m_goboValues.remove(definition); touchLooks(); }
+    void setGoboValues(const QMap<QString, int> &values) { m_goboValues = values; touchLooks(); }
 
     /** "Manufacturer/Model": what goboValues() are keyed by. */
     static QString definitionKey(const Fixture *fixture);
@@ -513,7 +522,7 @@ public:
      *  did). A channel with no slot of that name takes the nearest to the
      *  look's colour instead. */
     QString colourMacro() const { return m_colourMacro; }
-    void setColourMacro(const QString &name) { m_colourMacro = name; }
+    void setColourMacro(const QString &name) { m_colourMacro = name; touchLooks(); }
 
     /** The one colour a wheel/macro slot shows: its picture colour, else the
      *  colour its name says ("Blue", "Light Blue", "off" = black, "Open" =
