@@ -3101,26 +3101,66 @@ enum Key { R, G, B, W, A, UV, Dimmer, Level, Pan, Tilt, PanSpin, TiltSpin,
            ShutterOpen, StrobeRate, Count };
 
 /** @p name's place, or -1 for a key the host knows nothing of (which it
- *  ignores, as it always has). */
-static int of(const QString &name)
+ *  ignores, as it always has). By its length and then its letters, not a
+ *  hash: a million names a tick on a step rig, and hashing each one was a
+ *  tenth of reading the answers (callgrind, firespreadperf). */
+static int of(QStringView n)
 {
-    static const QHash<QString, int> places = {
-        { QStringLiteral("r"), R },                 { QStringLiteral("g"), G },
-        { QStringLiteral("b"), B },                 { QStringLiteral("w"), W },
-        { QStringLiteral("a"), A },                 { QStringLiteral("uv"), UV },
-        { QStringLiteral("dimmer"), Dimmer },       { QStringLiteral("level"), Level },
-        { QStringLiteral("pan"), Pan },             { QStringLiteral("tilt"), Tilt },
-        { QStringLiteral("panSpin"), PanSpin },     { QStringLiteral("tiltSpin"), TiltSpin },
-        { QStringLiteral("aimX"), AimX },           { QStringLiteral("aimY"), AimY },
-        { QStringLiteral("aimZ"), AimZ },           { QStringLiteral("zoom"), Zoom },
-        { QStringLiteral("focus"), Focus },         { QStringLiteral("iris"), Iris },
-        { QStringLiteral("frost"), Frost },         { QStringLiteral("gobo"), Gobo },
-        { QStringLiteral("shutterOpen"), ShutterOpen },
-        { QStringLiteral("strobeRate"), StrobeRate },
-    };
-    const auto it = places.constFind(name);
-    return it == places.constEnd() ? -1 : it.value();
+    auto is = [&n](const char16_t *s) { return n == QStringView(s); };
+    switch (n.size())
+    {
+    case 1:
+        switch (n.at(0).unicode())
+        {
+        case u'r': return R;
+        case u'g': return G;
+        case u'b': return B;
+        case u'w': return W;
+        case u'a': return A;
+        default:   return -1;
+        }
+    case 2:
+        return is(u"uv") ? UV : -1;
+    case 3:
+        return is(u"pan") ? Pan : -1;
+    case 4:
+        if (is(u"tilt")) return Tilt;
+        if (is(u"aimX")) return AimX;
+        if (is(u"aimY")) return AimY;
+        if (is(u"aimZ")) return AimZ;
+        if (is(u"zoom")) return Zoom;
+        if (is(u"iris")) return Iris;
+        if (is(u"gobo")) return Gobo;
+        return -1;
+    case 5:
+        if (is(u"level")) return Level;
+        if (is(u"focus")) return Focus;
+        if (is(u"frost")) return Frost;
+        return -1;
+    case 6:
+        return is(u"dimmer") ? Dimmer : -1;
+    case 7:
+        return is(u"panSpin") ? PanSpin : -1;
+    case 8:
+        return is(u"tiltSpin") ? TiltSpin : -1;
+    case 10:
+        return is(u"strobeRate") ? StrobeRate : -1;
+    case 11:
+        return is(u"shutterOpen") ? ShutterOpen : -1;
+    default:
+        return -1;
+    }
 }
+}
+
+int EffectInstance::intentKeyPlace(QStringView name)
+{
+    return IntentKey::of(name);
+}
+
+int EffectInstance::intentKeyCount()
+{
+    return IntentKey::Count;
 }
 
 QList<EffectInstance::DmxWrite>

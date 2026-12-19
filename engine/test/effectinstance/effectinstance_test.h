@@ -50,6 +50,7 @@ private slots:
      *  tick to tick, and worked out again the tick after a palette, the
      *  scene, or the look's palette list changes; never kept under an Aim */
     void baseValuesKeptUntilTheLookChanges();
+    void everyAnswerKeyHasItsOwnPlace();
     /** Fire Spread's Intensity (board Q259) at 50 %: an RGB par with no
      *  dimmer at half its colour, a par's dimmer at half and its colour
      *  the fire's (once, not a quarter); never set, as at 100 %. In Fire and in

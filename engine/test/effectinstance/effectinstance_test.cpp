@@ -5963,6 +5963,30 @@ void EffectInstance_Test::baseValuesKeptUntilTheLookChanges()
     QCOMPARE(level(), underAim);
 }
 
+void EffectInstance_Test::everyAnswerKeyHasItsOwnPlace()
+{
+    // Every key EFFECTSCRIPT_API.md lets an answer carry, each in a place of
+    // its own: a name read by its letters (not a hash) that missed one would
+    // drop that key from every effect without a word.
+    const QStringList keys = {
+        "r", "g", "b", "w", "a", "uv", "dimmer", "level", "pan", "tilt",
+        "panSpin", "tiltSpin", "aimX", "aimY", "aimZ", "zoom", "focus", "iris",
+        "frost", "gobo", "shutterOpen", "strobeRate" };
+    QCOMPARE(keys.size(), EffectInstance::intentKeyCount());
+    QSet<int> places;
+    for (const QString &k : keys)
+    {
+        const int at = EffectInstance::intentKeyPlace(k);
+        QVERIFY2(at >= 0 && at < EffectInstance::intentKeyCount(), qPrintable(k));
+        places.insert(at);
+    }
+    QCOMPARE(places.size(), keys.size());
+    // Near misses and the host's own names are not keys.
+    for (const QString &k : { "", "R", "Pan", "pa", "tilts", "aimx", "Dimmer",
+                              "strobe", "shutter", "x", "phase", "id" })
+        QCOMPARE(EffectInstance::intentKeyPlace(k), -1);
+}
+
 void EffectInstance_Test::fireSpreadTakesItsOwnDimmer()
 {
     // An RGB par with no dimmer, and a par with a master dimmer, side by side.

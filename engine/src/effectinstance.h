@@ -395,6 +395,10 @@ public:
      *  this one rule (no live overrides). */
     static void sceneLookColours(Doc *doc, quint32 sceneId, quint32 effectPaletteId,
                                  QList<QColor> &colours, double &dimmer, bool *haveDimmer = nullptr);
+    /** Where an answer's key @p name is read from (0 .. intentKeyCount() - 1),
+     *  or -1 for a key the host ignores. */
+    static int intentKeyPlace(QStringView name);
+    static int intentKeyCount();
 private:
     /** The fixtures and groups the look is on, before any type filter:
      *  what this scene writes (less any it leaves out for this effect). */
