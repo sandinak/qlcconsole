@@ -813,9 +813,24 @@ void EffectInstance::prepareSceneBase()
     /* The values themselves wait until something reads them: an effect
        that only sets colours never does, and over 96 pixel bars working
        out every head's base was milliseconds a tick. */
-    m_sceneBaseBuilt = false;
+    /* Last tick's, while nothing they are worked out from has changed:
+       on a lit show they were a tenth of the effect's tick, the same every
+       time. */
+    const quint32 revision = QLCPalette::lookRevision();
+    const QVector<quint32> key = sceneBaseKey();
+    const bool keep = m_sceneBaseBuilt && m_sceneBaseKeepable
+                      && revision == m_sceneBaseRevision && key == m_sceneBaseKey
+                      && ++m_sceneBaseAge < kSceneBaseMaxAge;
+    if (!keep)
+    {
+        m_sceneBaseBuilt = false;
+        m_sceneBaseValues.clear();
+        // Read before they are worked out: a change during it shows next tick.
+        m_sceneBaseRevision = revision;
+        m_sceneBaseKey = key;
+        m_sceneBaseAge = 0;
+    }
     m_sceneBaseArmed = true;
-    m_sceneBaseValues.clear();
     m_lookDimmer = 1.0f;
     m_lookDimmerOf.clear();
     /* Every scene it plays, the one it is bound to last: each fixture with
@@ -839,9 +854,25 @@ void EffectInstance::prepareSceneBase()
             m_lookDimmerOf.insert(fid, m_lookDimmer);
 }
 
+QVector<quint32> EffectInstance::sceneBaseKey() const
+{
+    QVector<quint32> key;
+    auto add = [this, &key](quint32 sid) {
+        key << sid;
+        if (Scene *scene = qobject_cast<Scene*>(m_doc->function(sid)))
+            key << scene->runtimePalettes();
+        key << QLCPalette::invalidId();
+    };
+    for (int i = m_alsoScenes.size() - 1; i >= 0; --i)
+        add(m_alsoScenes.at(i));
+    add(m_sceneId);
+    return key;
+}
+
 void EffectInstance::buildSceneBaseValues() const
 {
     m_sceneBaseBuilt = true;
+    m_sceneBaseKeepable = true;         // unless a look below aims
     m_sceneBaseValues.clear();
     m_sceneBaseValues.reserve(m_sceneBaseHint);
     // Every scene it plays, the one it is bound to last.
@@ -875,6 +906,9 @@ void EffectInstance::addSceneBaseValues(Scene *scene) const
         QLCPalette *p = m_doc->palette(pid);
         if (p == nullptr || p->type() == QLCPalette::Effect)
             continue;
+        // Where it points follows the targets and the rig: worked out each tick.
+        if (p->type() == QLCPalette::Aim || p->type() == QLCPalette::Formation)
+            m_sceneBaseKeepable = false;
         // Colours placed AFTER an effect are the effect's own palette, not a
         // static base — the scene doesn't paint them, so they must not count as
         // this effect's base either (else the base would still wash it out).

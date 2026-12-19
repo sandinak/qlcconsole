@@ -5855,6 +5855,113 @@ QHash<QPair<quint32, quint32>, int> writesAt(EffectInstance &inst, qint64 ms)
 }
 }
 
+void EffectInstance_Test::baseValuesKeptUntilTheLookChanges()
+{
+    // A par with a master dimmer on channel 0, and an effect at half.
+    QLCFixtureDef *dimDef = new QLCFixtureDef();
+    dimDef->setManufacturer("Test"); dimDef->setModel("Kept base par");
+    {
+        QLCFixtureMode *mode = new QLCFixtureMode(dimDef);
+        mode->setName("4ch");
+        const QLCChannel::Preset presets[] = { QLCChannel::IntensityMasterDimmer, QLCChannel::IntensityRed,
+                                               QLCChannel::IntensityGreen, QLCChannel::IntensityBlue };
+        for (int c = 0; c < 4; ++c)
+        {
+            QLCChannel *ch = new QLCChannel();
+            ch->setName(QString("k%1").arg(c));
+            ch->setPreset(presets[c]);
+            dimDef->addChannel(ch);
+            mode->insertChannel(ch, quint32(c));
+        }
+        QLCFixtureHead head;
+        head.addChannel(1); head.addChannel(2); head.addChannel(3);
+        mode->insertHead(-1, head);
+        mode->cacheHeads();
+        dimDef->addMode(mode);
+    }
+    m_doc->fixtureDefCache()->addFixtureDef(dimDef);
+    Fixture *par = new Fixture(m_doc);
+    par->setFixtureDefinition(dimDef, dimDef->modes().first());
+    par->setUniverse(0);
+    par->setAddress(100);
+    QVERIFY(m_doc->addFixture(par));
+    QCOMPARE(par->masterIntensityChannel(), 0u);
+
+    QTemporaryDir dir;
+    QFile js(dir.filePath("half.js"));
+    QVERIFY(js.open(QIODevice::WriteOnly));
+    js.write("(function() { var e = {}; e.apiVersion = 1; e.name = 'Half';"
+             " e.tick = function(fixtures) { return fixtures.map(function() { return { dimmer: 0.5 }; }); };"
+             " return e; })()");
+    js.close();
+    m_palette->setScriptPath(js.fileName());
+
+    QLCPalette *dim = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    dim->setValue(200);
+    QVERIFY(m_doc->addPalette(dim));
+    Scene *scene = new Scene(m_doc);
+    QVERIFY(m_doc->addFunction(scene));
+    scene->addFixture(par->id());
+    scene->addPalette(dim->id());
+    scene->addPalette(m_palette->id());
+
+    EffectInstance inst(m_doc, scene->id(), m_palette->id());
+    QVERIFY(inst.isValid());
+    const auto key = qMakePair(par->id(), 0u);
+    qint64 at = 1000;
+    auto level = [&]() { return writesAt(inst, at += 20).value(key, -1); };
+
+    QCOMPARE(level(), 100);                 // half of the look's 200
+    // Kept: the next ticks do not work them out again.
+    QVERIFY(inst.m_sceneBaseBuilt);
+    const quint32 rev = inst.m_sceneBaseRevision;
+    for (int i = 0; i < 5; ++i)
+    {
+        QCOMPARE(level(), 100);
+        QCOMPARE(inst.m_sceneBaseRevision, rev);
+        QVERIFY(inst.m_sceneBaseAge > 0);
+    }
+
+    // The palette changes: the very next tick has it.
+    dim->setValue(100);
+    QCOMPARE(level(), 50);
+
+    // Its list changes (a Dimmer at full put on after it): the next tick.
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    full->setValue(255);
+    QVERIFY(m_doc->addPalette(full));
+    const quint32 before = QLCPalette::lookRevision();
+    {
+        // As a runtime layer change does: no revision of its own.
+        QMutexLocker l(&scene->m_bindingsMutex);
+        scene->m_palettes.insert(1, full->id());
+    }
+    QCOMPARE(QLCPalette::lookRevision(), before);
+    QCOMPARE(level(), 128);                 // half of 255, the later Dimmer
+
+    // At most kSceneBaseMaxAge ticks: a change nothing announced shows.
+    {
+        QMutexLocker l(&scene->m_bindingsMutex);
+        scene->m_palettes.removeAll(full->id());
+    }
+    QCOMPARE(level(), 50);                  // the list back as it was
+    dim->m_values = QVariantList() << 40;   // untold: no setter, no revision
+    int ticks = 0;
+    while (level() != 20 && ticks < EffectInstance::kSceneBaseMaxAge + 2)
+        ++ticks;
+    QVERIFY2(ticks <= EffectInstance::kSceneBaseMaxAge,
+             qPrintable(QString("an untold change took %1 ticks to show").arg(ticks)));
+
+    // Under an Aim, never kept.
+    QLCPalette *aim = new QLCPalette(QLCPalette::Aim, m_doc);
+    QVERIFY(m_doc->addPalette(aim));
+    scene->addPalette(aim->id());
+    level();
+    QVERIFY(!inst.m_sceneBaseKeepable);
+    level();
+    QCOMPARE(inst.m_sceneBaseAge, 0);
+}
+
 void EffectInstance_Test::fireSpreadTakesItsOwnDimmer()
 {
     // An RGB par with no dimmer, and a par with a master dimmer, side by side.

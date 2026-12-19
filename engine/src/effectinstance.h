@@ -697,6 +697,20 @@ private:
     mutable bool m_sceneBaseBuilt = false;
     bool m_sceneBaseArmed = false;      //!< a tick has asked for them
     mutable int m_sceneBaseHint = 0;
+    /* Kept from tick to tick while nothing they come from has changed:
+       QLCPalette::lookRevision(), the scenes and their palettes in order
+       (m_sceneBaseKey) the same, no look that aims (an Aim or Formation
+       follows targets and the rig: m_sceneBaseKeepable), and at most
+       kSceneBaseMaxAge ticks old, so a change nothing told us of shows
+       within half a second. */
+    quint32 m_sceneBaseRevision = 0;
+    QVector<quint32> m_sceneBaseKey;
+    mutable bool m_sceneBaseKeepable = false;
+    int m_sceneBaseAge = 0;
+    static constexpr int kSceneBaseMaxAge = 25;
+    /** The scenes it plays, the one it is bound to last, each followed by
+     *  its palettes in order (Scene::runtimePalettes()). */
+    QVector<quint32> sceneBaseKey() const;
     //!< how many writes the LAST tick made (parseIntents() reserves that
     //!< many, rather than growing from nothing)
     mutable int m_writeHint = 0;
