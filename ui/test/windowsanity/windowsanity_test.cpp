@@ -94,6 +94,8 @@
 #include "showmanager/rehearsebar.h"
 #include "rehearsal.h"
 #include "newboarddialog.h"
+#include "surfacekeylabels.h"
+#include "surfacelayout.h"
 #include "cuecallsdialog.h"
 #include "crewcalls.h"
 #include "showtreecontroller.h"
@@ -443,6 +445,13 @@ QList<Row> windows()
                 NewBoardDialog::ask(a->doc(), a, QStringLiteral("MIDI"), QStringLiteral("APC40 mkII"),
                                     QStringLiteral("Akai APC40 mkII"),
                                     QStringList() << QStringLiteral("Akai APC40 mkII") << QStringLiteral("Akai APC40"));
+            })
+         // A board set up whose keys do other jobs than their printed names (the X-Touch's
+         // F-keys): "Print label strips?" (App's autoPatched → LabelStripOffer::offer()).
+         << row("LabelStripOffer", QStringLiteral("Print label strips"), [](App *a) {
+                LabelStripOffer *o = new LabelStripOffer(a->doc(), 0,
+                                                         SurfaceLayout::forProfile(QStringLiteral("Behringer X-Touch")), a);
+                o->show();
             })
          // A footer surfaces chip ▸ ▾ ▸ a board ▸ Board Log… (App::openBoardLog()).
          << row("BoardLogDialog", QStringLiteral("Board log"),

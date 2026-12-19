@@ -630,6 +630,17 @@ QString SurfaceMapView::jobTextNoPage(quint32 channel) const
     return i < 0 || m_cells.at(i).group == Page ? QString() : m_cells.at(i).job;
 }
 
+QString SurfaceMapView::briefTextNoPage(quint32 channel) const
+{
+    const int i = cellIndex(channel);
+    if (i < 0 || m_cells.at(i).group == Page || m_cells.at(i).brief.isEmpty())
+        return QString();
+    const Cell &c = m_cells.at(i);
+    // A guarded job's brief words keep its Shift, as its whole words do.
+    const QString shift = tr("Shift+%1").arg(QString());
+    return c.job.startsWith(shift) && !c.brief.startsWith(shift) ? tr("Shift+%1").arg(c.brief) : c.brief;
+}
+
 void SurfaceMapView::setSelected(qint64 channel)
 {
     if (channel >= 0 && cellIndex(quint32(channel)) < 0)

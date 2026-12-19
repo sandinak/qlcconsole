@@ -243,6 +243,12 @@ private slots:
     void everyPluggedInDeviceIsUnderControlSurfaces();
     /** The Board Log dialog shows the log and copies it as text. */
     void theBoardLogDialogCopiesTheLog();
+    /** A plugged-in X-Touch's F-keys and view keys do other jobs than their
+     *  printed names: the board offers label strips (its jobs, from its map),
+     *  one window at a time; Not Now asks again, Don't Ask Again and Print
+     *  Label Strips… do not; Print opens Print Key Labels on 12 mm strips.
+     *  With QLC_SHOT_DIR, the strips as PNGs and a PDF. */
+    void theXTouchOffersItsLabelStripsOnce();
     /** With QLC_SHOT_DIR: the hub with each board's map at three sizes. */
     void shots();
     /** With QLC_SHOT_DIR: the Board Log, the board menu, Control surfaces

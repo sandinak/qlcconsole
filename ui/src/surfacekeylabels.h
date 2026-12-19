@@ -41,6 +41,7 @@ class QPrinter;
 class SurfaceMapView;
 class SurfaceLayout;
 class PageSet;
+class Doc;
 
 /** @addtogroup ui_io
  * @{
@@ -90,11 +91,28 @@ public:
         quint32 channel = 0;
         QString face;       //!< what the board prints on it
         QString text;       //!< what the label says; empty: the face, grey
+        QString brief;      //!< the few words of it the map draws ("Sub GO"); empty: none shorter
         QSizeF mm;          //!< the real key (the label's cut)
         QSizeF cover;       //!< the whole cap, for a full cover; the key's when not given
         QSizeF pitch;       //!< one key's start to the next, across and down; empty: not given
         QPointF at;         //!< the drawing's centre, grid units (the grid a sheet keeps)
         int group = -1;     //!< the layout's size rule it came from (a sheet keeps a group's grid)
+    };
+    /** A strip of tape over a row of the names printed on the board
+     *  (SurfaceLayout::labelStrips()): from the first key of the row whose
+     *  job is not its printed name to the last, a cell a key at the board's
+     *  spacing. A key between them prints its job, its name when the two
+     *  agree, nothing when it has no job. */
+    struct Strip
+    {
+        QString name;               //!< the board's name for the row ("F1 to F8")
+        QString page;               //!< the surface page it is of
+        QList<Key> keys;            //!< the keys it covers, left to right
+        QList<double> centresMm;    //!< each key's centre from the strip's left end
+        double lengthMm = 0;
+        double pitchMm = 0;         //!< one key's centre to the next
+        double bandMm = 0;          //!< the printed names' height; 0: not measured
+        bool measured = false;      //!< the spacing was measured on the board, not taken off the drawing
     };
     /** One control as the legend card draws it. */
     struct Cell
@@ -116,6 +134,7 @@ public:
         int surface = 0;            //!< SurfaceLayout::KeySurface
         QList<Cell> cells;
         QList<QPair<QString, QRectF> > sections;
+        QList<Strip> strips;        //!< only the rows that need one (stripNeeded())
     };
 
     /** A cut on a printed page: the key, a fader strip (with its @a parts). */
@@ -169,7 +188,8 @@ public:
     /** The same for any layout and page set; @p jobText gives a channel's
      *  job when the page has none of its own. */
     static QList<Page> pagesOf(const SurfaceLayout &layout, const PageSet &set,
-                               const std::function<QString(quint32)> &jobText);
+                               const std::function<QString(quint32)> &jobText,
+                               const std::function<QString(quint32)> &briefText = nullptr);
 
     /** What the PDF holds, page by page: for each surface page its key
      *  cuts (laid out at the board's real pitch where it is known) and
@@ -204,6 +224,26 @@ public:
     static QImage tapeLabel(const Key &key, int tapeMm);
     /** The label's length on the tape, mm (the key's, and at least 8). */
     static double tapeLengthMm(const Key &key);
+    /** True when @p key's job is not the name printed on it: a key with no
+     *  job, or one whose job is its name (any case, any punctuation), needs no label. */
+    static bool needsLabel(const Key &key);
+    /** What a strip says over @p key: its job in the map's few words (its
+     *  whole words when there are none shorter), nothing when it has none. */
+    static QString stripText(const Key &key);
+    /** The strips of @p pages, the same strip of two pages once. */
+    static QList<Strip> stripsOf(const QList<Page> &pages);
+    /** One strip on tape: as long as the row, @p tapeMm's printable width
+     *  high, @p kTapeDpi, black on white, a cut line at each end and a tick
+     *  between keys at the edges. */
+    static QImage stripLabel(const Strip &strip, int tapeMm);
+    /** Strips a PDF page each, to a PDF or a printer set up with setUpStripPrinter(). */
+    static bool paintStrips(QPagedPaintDevice *device, const QList<Strip> &strips, int tapeMm,
+                            QString *error = nullptr);
+    static bool writeStripPdf(const QString &path, const QList<Strip> &strips, int tapeMm, QString *error = nullptr);
+    /** A PNG a strip in @p dir, named by the board's row ("F1_to_F8-tape12.png"). The paths made. */
+    static QStringList writeStripPngs(const QString &dir, const QList<Strip> &strips, int tapeMm,
+                                      QString *error = nullptr);
+    static void setUpStripPrinter(QPrinter *printer, const QList<Strip> &strips, int tapeMm);
     /** One tape label a PDF page, to a PDF or a printer set up with the
      *  tape's page (setUpPrinter()). */
     static bool paintTape(QPagedPaintDevice *device, const QList<Key> &keys, int tapeMm,
@@ -231,6 +271,12 @@ public:
     /** 0: the sheet; 12, 18, 24: tape of that width. */
     int tapeMm() const;
     void setTapeMm(int mm);
+    /** On tape: a strip over each row of printed names that needs one
+     *  (the default when the board has any), else one label a key. */
+    bool rowStrips() const;
+    void setRowStrips(bool on);
+    /** The strips that would be made, of the page chosen (every page's, once). */
+    QList<SurfaceKeyLabels::Strip> strips() const;
     /** The keys that would be labelled, of the page chosen (all pages for a sheet). */
     QList<SurfaceKeyLabels::Key> keys() const;
     /** The words the dialog says of the sizes ("Keys: 14 mm x 13 mm ..."). */
@@ -256,6 +302,8 @@ private:
     QList<SurfaceKeyLabels::Page> m_pages;
     QString m_title;
     QComboBox *m_stock;
+    QComboBox *m_tapeKind;
+    QLabel *m_tapeKindLabel;
     QComboBox *m_page;
     QComboBox *m_paper;
     QComboBox *m_cover;
@@ -267,6 +315,50 @@ private:
     QLabel *m_stockLine;
     QLabel *m_sizes;
     QLabel *m_preview;
+};
+
+/**
+ * The first time a board is set up on this computer whose keys do other
+ * jobs here than the names printed beside them (its layout's label strips:
+ * the X-Touch's F1 to F8): "Print label strips for the X-Touch?" Print
+ * Label Strips… opens Print Key Labels on its strips; Not Now asks again
+ * the next time the board is set up; Don't Ask Again remembers it, on this
+ * computer. Not modal and it does not take the keyboard, so a board set up
+ * mid-show never stops the show. Print Key Labels… on the board's map does
+ * the same any time.
+ */
+class QLC_UI_EXPORT LabelStripOffer final : public QDialog
+{
+    Q_OBJECT
+
+public:
+    enum Answer { Pending, Print, NotNow, Never };
+
+    /** The window for @p universe's board, shown, or nullptr when it is not
+     *  due: the board's printed names all fit, or this computer was told
+     *  not to ask, or it has printed them. */
+    static LabelStripOffer *offer(Doc *doc, quint32 universe, const QString &profile, QWidget *parent);
+    /** Asked for @p profile on this computer (no "Don't Ask Again" or print yet). */
+    static bool due(const QString &profile);
+    static QString settingKey(const QString &profile);
+
+    LabelStripOffer(Doc *doc, quint32 universe, const SurfaceLayout &layout, QWidget *parent = nullptr);
+
+    /** The strips the board needs. */
+    QList<SurfaceKeyLabels::Strip> strips() const;
+    Answer answer() const { return m_answer; }
+    const SurfaceMapView *view() const { return m_view; }
+
+public slots:
+    /** Opens Print Key Labels on the strips (12 mm tape) and asks no more. */
+    void print();
+    void notNow();
+    void never();
+
+private:
+    QString m_profile;
+    SurfaceMapView *m_view;
+    Answer m_answer = Pending;
 };
 
 /** @} */
