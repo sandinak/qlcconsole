@@ -97,6 +97,8 @@ SystemTuning::Probe SystemTuning::probeDoc(const Doc *doc)
     p.universeScheduling = Universe::threadScheduling();
     p.universePriority = Universe::threadPriority();
     p.universePriorityOverridden = Universe::threadPriorityOverridden();
+    p.universeThreads = Universe::runningThreads();
+    p.universeRealtimeLimit = Universe::realtimeThreadLimit();
     if (doc != nullptr && doc->inputOutputMap() != nullptr)
     {
         InputOutputMap *ioMap = doc->inputOutputMap();
@@ -898,7 +900,11 @@ QString SystemTuning::engineDiagnostics(Doc *doc)
         lines << QStringLiteral("Frames: %1, late %2, dropped %3").arg(ft.frames).arg(ft.late).arg(ft.dropped);
         lines << QStringLiteral("Running functions: %1").arg(mt->runningFunctions());
     }
-    lines << QStringLiteral("Universe threads: %1").arg(universeThreadsText(universeThreads()));
+    QString threads = universeThreadsText(universeThreads());
+    if (Universe::threadPriorityInUse() != Universe::threadPriority())
+        threads += QStringLiteral(" (Standard for this show: %1 universes, real-time up to %2)")
+                   .arg(Universe::runningThreads()).arg(Universe::realtimeThreadLimit());
+    lines << QStringLiteral("Universe threads: %1").arg(threads);
     InputOutputMap *iom = doc != nullptr ? doc->inputOutputMap() : nullptr;
     if (iom != nullptr)
     {

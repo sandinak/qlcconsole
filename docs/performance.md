@@ -413,8 +413,59 @@ out; granted, it sits between Standard and Real-time.
   same change took stall p99 from 16.7 to 5.0 ms, tick p99 from 20.0 to
   9.7 ms and send p99.9 from 24 to 13.8 ms, for about 10% more CPU: there
   the timer did wait on ordinary universe threads.
-- Not measured: an M-series Mac with 10 or more performance cores (brm went
-  off the network mid-run and ender could not be used for it), Windows.
+- Not measured: Windows.
+
+### Very large shows on a Mac: Standard past a limit
+
+On macOS, Real-time is used up to a number of universes worked out from the
+performance cores and the frame rate. Past it the show's threads run as
+Standard, whatever the setting, and Settings ▸ Performance says so.
+`QLC_UNIVERSE_SCHED=rt` still forces them real-time, for measuring.
+
+**Why.** The timer declares 1 ms of computation a frame. On a big show it
+uses more: 5.6 ms at 1,024 universes, then 1.5 to 3 ms to wake the universe
+threads. Past its allowance, the real-time threads it wakes take its core,
+so it gets through waking them only as fast as they finish. Measured on
+ender (M4 Max, 10 performance cores), 18 December 2026, every universe full
+(170 RGB fixtures each), no output, 20 s a run after 6 s of warm-up:
+
+| Universes | Threads | Timer's compute p50 | Waking the threads | Frames/s | Late |
+|---|---|---|---|---|---|
+| 256 | Real-time | 1.8 ms | 2.3 ms | 49.9 | 0.1% |
+| 512 | Real-time | 2.7 ms | 6.8 ms | 49.9 | 0.1% |
+| 768 | Real-time | 3.8 ms | 10.6 ms | 49.8 | 0.1% |
+| 1,024 | Real-time | 5.6 ms | **14.9 ms** | **36.8** | **31.6%** |
+| 1,024 | Real-time, the timer declaring 15 ms | 5.6 ms | 8.2 ms | 49.5 | 0.4% |
+| 1,024 | Standard | 5.5 ms | 1.5 ms | 49.7 | 0.1% |
+
+- Waking them takes about the universe threads' whole work (0.14 ms each)
+  divided by the performance cores. At 1,024 that and the timer's own compute
+  pass 20 ms, and the next frame is late.
+- What the universe threads declare makes no difference: 0.1 to 0.5 ms of
+  computation and 5 to 20 ms of constraint all gave 35 to 37 frames/s. A
+  light show (10 fixtures a universe) held 50 at 1,024 real-time threads.
+- Declaring 15 ms for the timer also cured it, which is what shows the cause.
+  It is not the fix: it reserves most of a core on every Mac, and the send's
+  p99.9 was 10 ms, near Standard's 12.
+
+**The limit** (`Universe::realtimeThreadLimitFor()`) keeps that sum within
+92% of the frame:
+
+    universes x (5 us + 140 us / performance cores) <= 0.92 x period
+
+At 50 Hz that is 968 universes with 10 performance cores (960 was smooth, 992
+was not), 817 with 8 and 460 with 4; at 100 Hz, half. The cores' part was
+checked on ender by adding 0.21 ms of work to each universe, close to what
+the same show would be on 4 cores: 448 universes held 50 frames/s, 512 gave
+46. It was not measured on a 4-core Mac. The limit counts every universe as
+full, so a light show past it uses Standard too, with later sends.
+
+Linux has no such limit: SCHED_FIFO ranks the timer above the universe
+threads, so they can't take its core. That is by design, not measured at
+these sizes (the Pi 5 stops at about 134 universes; the Linux build host
+can't grant SCHED_FIFO).
+
+@@BEFOREAFTER@@
 
 ## RGB matrix maps ahead
 

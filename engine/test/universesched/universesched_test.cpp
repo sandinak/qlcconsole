@@ -595,6 +595,7 @@ void UniverseSched_Test::cleanup()
 {
     qunsetenv("QLC_UNIVERSE_SCHED");
     Universe::setThreadPriority(Universe::defaultThreadPriority());
+    Universe::setRealtimeThreadLimit(-1);
 }
 
 void UniverseSched_Test::theSettingIsUsedUnlessTheEnvironmentSaysOtherwise()
@@ -663,6 +664,82 @@ void UniverseSched_Test::aRunningUniverseTakesAChangeAtItsNextFrame()
     // ...and back
     Universe::setThreadPriority(Universe::PriorityStandard);
     QTRY_COMPARE_WITH_TIMEOUT(Universe::threadScheduling(), Universe::ThreadsNormal, 5000);
+}
+
+/* The measured edge (docs/performance.md#universe-threads): 10 performance
+   cores at 50 Hz are on time at 960 universes and late at 992 */
+void UniverseSched_Test::theRealtimeLimitFollowsTheCoresAndTheRate()
+{
+    const int tenCores = Universe::realtimeThreadLimitFor(10, 50);
+    QVERIFY2(tenCores >= 960 && tenCores < 992, qPrintable(QString::number(tenCores)));
+    // Fewer cores: less (4 of them, by the same load scaled: between 448 and 512)
+    const int fourCores = Universe::realtimeThreadLimitFor(4, 50);
+    QVERIFY2(fourCores >= 448 && fourCores < 512, qPrintable(QString::number(fourCores)));
+    // Half the period, half the universes
+    QVERIFY(qAbs(Universe::realtimeThreadLimitFor(10, 100) * 2 - tenCores) <= 2);
+    QVERIFY(Universe::realtimeThreadLimitFor(0, 0) > 0);
+
+    const Universe::ThreadPriority rt = Universe::PriorityRealtime;
+    QCOMPARE(Universe::threadPriorityFor(rt, tenCores, tenCores), rt);
+    QCOMPARE(Universe::threadPriorityFor(rt, tenCores + 1, tenCores), Universe::PriorityStandard);
+    QCOMPARE(Universe::threadPriorityFor(rt, 1024, -1), rt);    // no limit
+    // Only Real-time has one
+    QCOMPARE(Universe::threadPriorityFor(Universe::PriorityResponsive, 1024, 10), Universe::PriorityResponsive);
+    QCOMPARE(Universe::threadPriorityFor(Universe::PriorityStandard, 1024, 10), Universe::PriorityStandard);
+
+    qunsetenv("QLC_UNIVERSE_SCHED");
+#if defined(Q_OS_MACOS)
+    QVERIFY(Universe::realtimeThreadLimit() > 0);
+#else
+    QCOMPARE(Universe::realtimeThreadLimit(), -1);
+#endif
+}
+
+void UniverseSched_Test::aShowPastTheLimitRunsStandardThreads()
+{
+    if (!Universe::threadPrioritySupported(Universe::PriorityRealtime))
+        QSKIP("no real-time threads on this platform");
+    qunsetenv("QLC_UNIVERSE_SCHED");
+    QCOMPARE(Universe::runningThreads(), 0);
+    Universe::setThreadPriority(Universe::PriorityRealtime);
+    Universe::setRealtimeThreadLimit(3);
+    // Linux may refuse real-time (no rtprio limit); either way it was asked for
+    auto realtimeAsked = [] {
+        const Universe::ThreadScheduling s = Universe::threadScheduling();
+        return s == Universe::ThreadsRealtime || s == Universe::ThreadsRefused;
+    };
+    {
+        std::unique_ptr<Doc> doc(new Doc(nullptr, 3));
+        InputOutputMap *iom = doc->inputOutputMap();
+        iom->startUniverses();
+        MasterTimer *mt = doc->masterTimer();
+        mt->start();
+        auto stop = qScopeGuard([&] { mt->stop(); });
+
+        // At the limit: as set
+        QTRY_COMPARE_WITH_TIMEOUT(Universe::runningThreads(), 3, 5000);
+        QCOMPARE(Universe::threadPriorityInUse(), Universe::PriorityRealtime);
+        QTRY_VERIFY_WITH_TIMEOUT(realtimeAsked(), 5000);
+
+        // One more: the threads already running change too
+        QVERIFY(iom->addUniverse());
+        iom->startUniverses();
+        QTRY_COMPARE_WITH_TIMEOUT(Universe::runningThreads(), 4, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(Universe::threadScheduling(), Universe::ThreadsNormal, 5000);
+        QCOMPARE(Universe::threadPriorityInUse(), Universe::PriorityStandard);
+        QCOMPARE(Universe::threadPriority(), Universe::PriorityRealtime);   // the setting stays
+
+        // A measurement gets what it asks for
+        qputenv("QLC_UNIVERSE_SCHED", "rt");
+        QCOMPARE(Universe::threadPriorityInUse(), Universe::PriorityRealtime);
+        qunsetenv("QLC_UNIVERSE_SCHED");
+
+        // ...and back once the show is small enough
+        QVERIFY(iom->removeUniverse(3));
+        QTRY_VERIFY_WITH_TIMEOUT(realtimeAsked(), 5000);
+        QCOMPARE(Universe::threadPriorityInUse(), Universe::PriorityRealtime);
+    }
+    QCOMPARE(Universe::runningThreads(), 0);
 }
 
 void UniverseSched_Test::theRigIsTheShowsSize()

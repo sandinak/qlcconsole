@@ -46,6 +46,7 @@
 #include "outputpatch.h"
 #include "iodeferral.h"
 #include "grandmaster.h"
+#include "systemprobe.h"
 #include "mastertimer.h"
 #include "inputpatch.h"
 #include "qlcmacros.h"
@@ -600,6 +601,74 @@ Universe::ThreadPriority Universe::threadPriority()
     const int set = s_threadPrioritySet.load(std::memory_order_relaxed);
     ThreadPriority p = set >= 0 ? ThreadPriority(set) : defaultThreadPriority();
     return threadPrioritySupported(p) ? p : PriorityStandard;
+}
+
+/* macOS: how many real-time universe threads the timer can afford. The timer
+   is a time-constraint thread too and runs past the computation it declared
+   on a big show; from there the universe threads it wakes take its core, and
+   it gets through waking them only as fast as they finish: about all their
+   work shared by the performance cores. So its frame takes
+       universes x (tick + work / cores)
+   and past the period it is late every time. Both costs were measured on an
+   M4 Max with every universe full (docs/performance.md#universe-threads). On
+   Linux the timer outranks the universe threads: no such limit. */
+static const double kTickUsPerUniverse = 5.0;       // the timer's own compute
+static const double kWorkUsPerUniverse = 140.0;     // a full universe's frame
+static const double kRealtimeShareOfPeriod = 0.92;
+
+static std::atomic<int> s_runningThreads { 0 };
+static std::atomic<int> s_realtimeLimitSet { -1 };  // -1: the computer's own
+
+int Universe::realtimeThreadLimitFor(int cores, uint hz)
+{
+    const double periodUs = 1.0e6 / double(qMax(1u, hz));
+    return int(periodUs * kRealtimeShareOfPeriod
+               / (kTickUsPerUniverse + kWorkUsPerUniverse / double(qMax(1, cores))));
+}
+
+int Universe::realtimeThreadLimit()
+{
+    const int set = s_realtimeLimitSet.load(std::memory_order_relaxed);
+    if (set >= 0)
+        return set;
+#if defined(Q_OS_MACOS)
+    return realtimeThreadLimitFor(SystemProbe::performanceCores(), MasterTimer::frequency());
+#else
+    return -1;
+#endif
+}
+
+void Universe::setRealtimeThreadLimit(int universes)
+{
+    s_realtimeLimitSet.store(universes, std::memory_order_relaxed);
+    s_priorityGeneration.fetch_add(1, std::memory_order_release);
+}
+
+int Universe::runningThreads()
+{
+    return s_runningThreads.load(std::memory_order_relaxed);
+}
+
+Universe::ThreadPriority Universe::threadPriorityFor(ThreadPriority asked, int universes, int limit)
+{
+    return asked == PriorityRealtime && limit >= 0 && universes > limit ? PriorityStandard : asked;
+}
+
+Universe::ThreadPriority Universe::threadPriorityInUse()
+{
+    const ThreadPriority asked = threadPriority();
+    return threadPriorityOverridden() ? asked
+                                      : threadPriorityFor(asked, runningThreads(), realtimeThreadLimit());
+}
+
+/* A universe thread started (+1) or ended (-1). The one that crosses the
+   limit has them all choose again at their next frame. */
+static void countUniverseThread(int change)
+{
+    const int before = s_runningThreads.fetch_add(change, std::memory_order_relaxed);
+    const int limit = Universe::realtimeThreadLimit();
+    if (limit >= 0 && (before > limit) != (before + change > limit))
+        s_priorityGeneration.fetch_add(1, std::memory_order_release);
 }
 
 static void applyUniverseThreadScheduling(Universe::ThreadPriority priority, int previous)
@@ -1594,7 +1663,7 @@ void Universe::applyThreadPriority()
         return;
     const int previous = m_priorityApplied < 0 ? -1 : m_priorityAsked;
     m_priorityApplied = generation;
-    m_priorityAsked = threadPriority();
+    m_priorityAsked = threadPriorityInUse();
     applyUniverseThreadScheduling(ThreadPriority(m_priorityAsked), previous);
 }
 
@@ -1634,6 +1703,7 @@ void Universe::startThread()
 
 void Universe::run()
 {
+    countUniverseThread(1);
     m_priorityApplied = -1;
     applyThreadPriority();
     m_running = true;
@@ -1657,6 +1727,7 @@ void Universe::run()
         processFaders();
     }
 
+    countUniverseThread(-1);
     qDebug() << "Universe thread stopped" << id();
 }
 
