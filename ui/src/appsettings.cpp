@@ -23,6 +23,7 @@
 #include <QGroupBox>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDateEdit>
 #include <QSettings>
 #include <QSpinBox>
 #include <QDoubleSpinBox>
@@ -747,6 +748,46 @@ AppSettings::AppSettings(App *app, QWidget *parent)
                                 "the next time you quit qlcconsole -- never during a show. "
                                 "Off: the footer says an update is there and you choose."));
     updLayout->addWidget(m_updateAuto);
+
+    // The show hold (a lockout while the show is finalised and run): its
+    // own row, not under "Check for updates" -- it also stops an install
+    // found by hand or staged before the hold.
+    {
+        const QDate today = QDate::currentDate();
+        const QDate until = UpdateChecker::holdUntil();
+        const bool on = until.isValid() && until >= today;
+        QDate from = UpdateChecker::holdFrom();
+        if (on == false || from.isValid() == false)
+            from = today;
+        QHBoxLayout *holdRow = new QHBoxLayout();
+        m_updateHold = new QCheckBox(tr("Hold updates for a show, from"), updGroup);
+        m_updateHold->setObjectName(QStringLiteral("settingsUpdateHold"));
+        m_updateHold->setChecked(on);
+        m_updateHold->setToolTip(tr("From the final rehearsals to the last performance: between these "
+                                    "dates (both included) qlcconsole does not look for, download or "
+                                    "install an update, whatever is set above. Help > Check for "
+                                    "Updates... still shows what is out."));
+        holdRow->addWidget(m_updateHold);
+        m_updateHoldFrom = new QDateEdit(from, updGroup);
+        m_updateHoldFrom->setObjectName(QStringLiteral("settingsUpdateHoldFrom"));
+        m_updateHoldFrom->setCalendarPopup(true);
+        holdRow->addWidget(m_updateHoldFrom);
+        holdRow->addWidget(new QLabel(tr("to"), updGroup));
+        m_updateHoldUntil = new QDateEdit(on ? until : today.addDays(28), updGroup);
+        m_updateHoldUntil->setObjectName(QStringLiteral("settingsUpdateHoldUntil"));
+        m_updateHoldUntil->setCalendarPopup(true);
+        m_updateHoldUntil->setMinimumDate(m_updateHoldFrom->date());
+        holdRow->addWidget(m_updateHoldUntil);
+        holdRow->addStretch();
+        updLayout->addLayout(holdRow);
+        // The end never before the start.
+        connect(m_updateHoldFrom, &QDateEdit::dateChanged, m_updateHoldUntil, &QDateEdit::setMinimumDate);
+        connect(m_updateHold, &QCheckBox::toggled, m_updateHoldFrom, &QWidget::setEnabled);
+        connect(m_updateHold, &QCheckBox::toggled, m_updateHoldUntil, &QWidget::setEnabled);
+        m_updateHoldFrom->setEnabled(on);
+        m_updateHoldUntil->setEnabled(on);
+    }
+
     connect(m_updateCheck, &QCheckBox::toggled, m_updateChannel, &QWidget::setEnabled);
     connect(m_updateCheck, &QCheckBox::toggled, m_updateAuto, &QWidget::setEnabled);
     m_updateChannel->setEnabled(m_updateCheck->isChecked());
@@ -993,6 +1034,10 @@ void AppSettings::accept()
         UpdateChecker::setCheckEnabled(m_updateCheck->isChecked());
         UpdateChecker::setChannel(UpdateChecker::Channel(m_updateChannel->currentData().toInt()));
         UpdateChecker::setAutoInstall(m_updateAuto->isChecked());
+        if (m_updateHold->isChecked())
+            UpdateChecker::setHold(m_updateHoldFrom->date(), m_updateHoldUntil->date());
+        else
+            UpdateChecker::setHold(QDate(), QDate());
     }
 
     static_cast<SystemTuningPage *>(m_performancePage)->apply();

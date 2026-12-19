@@ -77,7 +77,8 @@ struct QLC_UI_EXPORT UpdateRelease
  *
  * Machine settings (QSettings, never the show): updates/check,
  * updates/channel, updates/autoInstall, updates/skipVersion,
- * updates/lastCheck, updates/etag. Turned off entirely -- no request at
+ * updates/lastCheck, updates/etag, updates/holdFrom, updates/holdUntil.
+ * Turned off entirely -- no request at
  * all, menu item included -- by QLCCONSOLE_NO_UPDATES=1 in the environment
  * or updates/disabled=true in the system-wide settings, for a school's IT.
  */
@@ -174,6 +175,20 @@ public:
     static void setAutoInstall(bool on);
     static QString skippedVersion();
     static void setSkippedVersion(const QString &version);
+
+    /** The show hold (a lockout while a show is finalised and run): from
+     *  @p from to @p until, both days included, nothing is looked for in
+     *  the background, downloaded or installed -- Help > Check for
+     *  Updates... still says what is out. A null @p until clears it; a null
+     *  @p from holds from now. A per-computer setting, like the rest. */
+    static void setHold(const QDate &from, const QDate &until);
+    static QDate holdFrom();
+    static QDate holdUntil();
+    /** Whether @p today falls in the hold. */
+    static bool isHeld(const QDate &today = QDate::currentDate());
+    /** What to tell the person while held ("Updates are held for the show
+     *  until Wed, Feb 4."); empty when not held. */
+    static QString holdReason(const QDate &today = QDate::currentDate());
 
     /** When the last check got an answer (any answer, 304 included). */
     static QDateTime lastCheck();

@@ -49,7 +49,8 @@ class Doc;
  *
  * Linux and Raspberry Pi: no installing; the release page says what to get.
  *
- * Never during a show: safeToInstall() is false in Perform (Operate) mode,
+ * Never during a show: safeToInstall() is false during the show hold
+ * (UpdateChecker::isHeld()), in Perform (Operate) mode,
  * in kiosk mode, and while any function runs -- the caller asks it right
  * before launchOnQuit(), and the restart button is disabled while it says no.
  */
