@@ -1193,7 +1193,7 @@ Operate, as a show's trigger does.
     keys before you print the rest.
   - **On first connect.** The first time such a board is set up on a
     computer, a small window asks *Print label strips?* **Print Label
-    Strips…** opens this dialog on 12 mm tape; **Not Now** asks again the next
+    Strips…** opens this dialog on ½ in (12 mm) tape; **Not Now** asks again the next
     time the board is set up; **Don't Ask Again** remembers. It never takes
     the keyboard, so a board plugged in mid-show doesn't get in the way.
 
@@ -3916,7 +3916,7 @@ Unplug the board first if it is plugged in.
    a board bigger than the paper the card says it is scaled to fit.
 6. Print the **fader strips** and lay one under a row of faders. *Expect:* it
    is as wide as the row and each cell is under its fader.
-7. X-Touch, 12 mm TZe: **Print Key Labels…** ▸ Output *12 mm TZe tape* ▸
+7. X-Touch, ½ in (12 mm) TZe: **Print Key Labels…** ▸ Output *12 mm TZe tape* ▸
    Labels *A strip over each row of printed names that differ* ▸ **Print…**.
    Hold the F1 to F8 strip under the F-keys. *Expect:* each word sits under
    its key and the ticks fall between keys; if not, measure F1's centre to F8's
