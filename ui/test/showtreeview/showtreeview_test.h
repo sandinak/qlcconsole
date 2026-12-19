@@ -116,6 +116,10 @@ private slots:
     /** A rebuild of the tree resolves each list once, not again for each
      *  cue row's tooltip; the rows say the same. */
     void aRebuildResolvesEachListOnce();
+    /** An edit, an undo and a redo patch the tree: the rows that stay
+     *  are the same rows, and every row reads as a tree built afresh. */
+    void anEditPatchesTheRowsItChanged();
+    void aDeletedCueLeavesNothingSelected();
     void anEmptyFolderOrListOpensForWhatIsAdded();
     void pictureOfTrackingInTheTree();
     void aDimmedColourOnPixelBarsReachesTheUniverse();
