@@ -3173,8 +3173,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             m_cueAdvance->addItem(tr("Sub GO (⌥⌘↩)"), 0);
             m_cueAdvance->addItem(tr("Auto-follow after"), 1);
             m_cueAdvance->setToolTip(tr("Sub GO: it waits for Sub GO. Auto-follow: it goes on by itself the wait "
-                                        "after the sub-cue before it has faded in. The first sub-cue plays with "
-                                        "GO."));
+                                        "after the sub-cue before it has faded in (the first: after the cue's "
+                                        "own look, which GO plays by itself)."));
             m_cueWait = seconds();
             m_cueWait->setObjectName("stSubCueWait");
             h->addWidget(m_cueAdvance);
@@ -3204,10 +3204,25 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             connect(m_cueSubCues, &QLabel::linkActivated, this, [this](const QString &link) {
                 if (link == QLatin1String("new"))
                     newSubCue();
+                else if (link == QLatin1String("ownstep"))
+                    makeCueOwnStep();
                 else
                     selectNode(link.toUInt());
             });
             f->addRow(tr("Sub-cues"), m_cueSubCues);
+            // 0.7: what Sub GO does at the last sub-cue.
+            m_subEnd = new QComboBox(inner);
+            m_subEnd->setObjectName("stSubCueEnd");
+            m_subEnd->addItem(tr("Stop"), 0);
+            m_subEnd->addItem(tr("Loop to .1"), 1);
+            m_subEnd->setToolTip(tr("At the last sub-cue, Sub GO does nothing (Stop) or goes to the first "
+                                    "sub-cue again (Loop to .1). GO still goes to the next cue."));
+            f->addRow(tr("At the end"), m_subEnd);
+            connect(m_subEnd, QOverload<int>::of(&QComboBox::activated), this, [this]() {
+                if (m_inspectorUpdating || m_pageCue == invalidId())
+                    return;
+                m_st->setSubCueLoop(m_pageCue, m_subEnd->currentData().toInt() == 1);
+            });
         }
         m_cueLooks = new QLabel(inner);
         m_cueLooks->setWordWrap(true);
@@ -4991,8 +5006,8 @@ void ShowTreeView::buildTree()
                 {
                     // ↳ .1 Hit · Sub GO / auto 0.5s, fade 1.5s.
                     QStringList sb;
-                    if (i == 0)
-                        sb << tr("with GO");
+                    if (i == 0 && list.firstWithGo)
+                        sb << tr("with GO (older show)");
                     else if (cue.follow)
                         sb << tr("auto %1s").arg(cue.wait / 1000.0);
                     else
@@ -6033,6 +6048,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
                 setCueRow(w, false);
         setCueRow(m_cueAdvanceRow, sub);
         setCueRow(m_cueSubCues, !list.looks && !sub);
+        setCueRow(m_subEnd, !list.looks && m_st->subCueList(sub ? list.subOf : cue.id) != invalidId());
         if (list.looks)
         {
             m_lookFiredBy->setProperty("hitId", cue.id);
@@ -6041,6 +6057,11 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
                                          "Over a running cue list it mixes as any function does -- the "
                                          "highest intensity wins, the last started sets the rest."));
         }
+    }
+    {
+        // At the end (0.7): the cue's sub-cues', on its page and each sub-cue's.
+        QSignalBlocker block(m_subEnd);
+        m_subEnd->setCurrentIndex(!list.looks && m_st->subCueLoop(cue.id) ? 1 : 0);
     }
     m_cueNumber->setText(cue.number);
     m_cueNumber->setPlaceholderText(QString::number(index + 1));
@@ -6051,8 +6072,15 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         m_cueAdvance->setCurrentIndex(cue.follow ? 1 : 0);
         m_cueWait->setValue(cue.wait / 1000.0);
         m_cueWait->setEnabled(cue.follow);
-        m_cueAdvance->setEnabled(index > 0);
-        m_cueAdvance->setToolTip(index == 0 ? tr("The first sub-cue plays with GO.") : m_cueAdvance->toolTip());
+        // An older show's cue kept on the rule before 0.7: its first plays
+        // with GO, so its Advance means nothing.
+        const bool withGo = index == 0 && list.firstWithGo;
+        m_cueAdvance->setEnabled(!withGo);
+        m_cueAdvance->setToolTip(withGo ? tr("Older show: the first sub-cue plays with GO. Make the cue a step of "
+                                             "its own (its Sub-cues line) to have GO play it by itself.")
+                                        : tr("Sub GO: it waits for Sub GO. Auto-follow: it goes on by itself the "
+                                             "wait after the one before it has faded in (the first: after the "
+                                             "cue's own look, which GO plays by itself)."));
     }
     else if (!list.looks)
     {
@@ -6061,11 +6089,21 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
             for (int k = 0; k < sl->cues.count(); ++k)
                 subs << QStringLiteral("<a href=\"%1\">%2</a>").arg(sl->cues.at(k).id)
                         .arg(m_st->cueLabel(*sl, k).toHtmlEscaped());
-        m_cueSubCues->setText((subs.isEmpty() ? tr("none") : subs.join(QStringLiteral(" · ")))
-                              + QStringLiteral(" · <a href=\"new\">%1</a>").arg(tr("+ Sub-cue")));
+        const bool withGo = m_st->subCuesFirstWithGo(cue.id);
+        const QString number = m_st->cueNumber(list, index);
+        QString text = (subs.isEmpty() ? tr("none") : subs.join(QStringLiteral(" · ")))
+                       + QStringLiteral(" · <a href=\"new\">%1</a>").arg(tr("+ Sub-cue"));
+        if (withGo)
+            text += QStringLiteral("<br>") + tr("Older show: the first plays with GO.")
+                    + QStringLiteral(" <a href=\"ownstep\">%1</a>")
+                          .arg(tr("Make %1 a step of its own").arg(number).toHtmlEscaped());
+        m_cueSubCues->setText(text);
         m_cueSubCues->setToolTip(subs.isEmpty() ? QString()
-                                 : tr("GO plays the first; Sub GO the next. Cue-only: the next cue starts from "
-                                      "this cue's own state, however far Sub GO got."));
+                                 : withGo ? tr("Older show: GO plays the first sub-cue with this cue; Sub GO the "
+                                               "next. Cue-only: the next cue starts from this cue's own state, "
+                                               "however far Sub GO got.")
+                                 : tr("GO plays this cue's own look; Sub GO then .1, .2... Cue-only: the next "
+                                      "cue starts from this cue's own state, however far Sub GO got."));
     }
     m_cueName->setText(cue.name);
     m_cueNote->setText(cue.note);
@@ -6286,7 +6324,7 @@ void ShowTreeView::registerCueTabs()
           m_cueLooks->parentWidget(), m_cueLayers->parentWidget(), m_cueBlockingRow }, CueEditTab);
     put({ m_cueMode, m_cueBase, m_cueMix, m_cueIncludes->parentWidget(), m_cueTracked,
           m_cueNext }, CueTrackingTab);
-    put({ m_cueAdvanceRow, m_cueSubCues, m_cueTcRow, m_cueCalledAt, m_cueTlRow, m_cueNoMib, m_cueSkip,
+    put({ m_cueAdvanceRow, m_cueSubCues, m_subEnd, m_cueTcRow, m_cueCalledAt, m_cueTlRow, m_cueNoMib, m_cueSkip,
           m_cueFast, m_cueSpotterResume, m_cueBurstLimit, m_cueSpotters }, CueTimingTab);
     put({ m_cueNote, m_cueNeedsWork, m_cueCallsRow, m_cueFocusCall, m_cueFocusState, m_cueRefine }, CueNotesTab);
     put({ m_cueMore, m_cueMoreLevel }, CueEditTab);
@@ -6311,7 +6349,7 @@ void ShowTreeView::registerCueTabs()
     // What Student keeps behind More Cue Settings: not a lesson's, and
     // Timing's rows (the tab folds; its fades are on Edit already).
     m_cueFoldRows = { m_cueColour, m_cueSubGoRow, m_cueControls, m_cueReuse, m_cueBlockingRow,
-                      m_hitOverride, m_cueAdvanceRow, m_cueSubCues, m_cueTcRow, m_cueCalledAt, m_cueTlRow, m_cueNoMib,
+                      m_hitOverride, m_cueAdvanceRow, m_cueSubCues, m_subEnd, m_cueTcRow, m_cueCalledAt, m_cueTlRow, m_cueNoMib,
                       m_cueSkip, m_cueFast, m_cueSpotterResume, m_cueBurstLimit, m_cueSpotters };
     m_cueFoldRows.remove(nullptr);
 }
@@ -14342,6 +14380,20 @@ bool ShowTreeView::convertSelectedCues(int toMain, quint32 cueId)
         if (QTreeWidgetItem *item = m_tree->currentItem())
             m_tree->scrollToItem(item);
     }
+    m_hint->setText(msg);
+    return ok;
+}
+
+bool ShowTreeView::makeCueOwnStep()
+{
+    if (m_pageCue == invalidId())
+        return false;
+    commitPendingCueEdits();
+    const quint32 current = m_pageCue;
+    QString msg;
+    const bool ok = m_st->makeCueOwnStep(current, &msg);
+    if (ok)
+        selectNode(current);
     m_hint->setText(msg);
     return ok;
 }

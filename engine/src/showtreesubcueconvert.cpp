@@ -39,10 +39,12 @@
    It edits the model only: the runtime plays what the bake makes of it. */
 
 #include <algorithm>
+#include <QDateTime>
 #include <QHash>
 #include <QSet>
 
 #include "showtreecontroller.h"
+#include "controlmap.h"
 #include "fixturegroup.h"
 #include "function.h"
 #include "fixture.h"
@@ -538,8 +540,10 @@ bool ShowTreeController::makeInlineCues(const QList<quint32> &subCueIds, QString
     // rule exactly: from what its cue and the sub-cues before it put on
     // stage, nothing passed on. The first that plays every cue as before.
     QStringList renumbered;
-    bool standInGone = false;
     bool parentWaits = false;
+    // An older show's cue kept on the rule before 0.7: its first sub-cue
+    // played with GO (CueList::firstWithGo).
+    const bool firstWithGo = subs->firstWithGo;
     auto build = [&](int variant) {
         renumbered.clear();
         QList<Production> ps = m_productions;
@@ -557,17 +561,12 @@ bool ShowTreeController::makeInlineCues(const QList<quint32> &subCueIds, QString
             return c.follow ? c.wait : Function::infiniteSpeed();
         };
         sl->cues = rest;
-        // The stand-in Make Sub-cue put first for the cue's own look goes
-        // when it is all that is left: the cue's step is its own again.
-        standInGone = sl->cues.count() == 1 && isStandIn(sl->cues.first(), list->cues.at(p), pr);
-        if (standInGone)
-            sl->cues.clear();
-        // Into the first: it played with GO (the cue goes on to it at once),
-        // or Sub GO / Auto-follow, which is now the cue's own hold. With
-        // sub-cues staying after it, the cue waits for GO instead.
+        // Into the first: Sub GO / Auto-follow, which is now the cue's own
+        // hold (an older show's first played with GO: the cue goes on to it
+        // at once). With sub-cues staying after it, the cue waits for GO.
         parentWaits = !tail && !infiniteHold(parentHold);
         list->cues[p].hold = !tail ? Function::infiniteSpeed()
-                             : first == 0 ? 0u : advanceOf(0);
+                             : first == 0 && firstWithGo ? 0u : advanceOf(0);
         int at = p + 1;
         quint32 before = parent;
         for (int k = 0; k < taken.count(); ++k)
@@ -657,10 +656,8 @@ bool ShowTreeController::makeInlineCues(const QList<quint32> &subCueIds, QString
                                                           : tr("%1 stay sub-cues of %2.")).arg(listJoin(left), pNumber);
         if (parentWaits)
             text += QLatin1Char(' ') + tr("%1 waits for GO now, so Sub GO still reaches them.").arg(pNumber);
-        if (first == 0 && tail)
+        if (first == 0 && tail && firstWithGo)
             text += QLatin1Char(' ') + tr("%1 goes on to %2 at once (it played with GO).").arg(pNumber, now.first());
-        if (standInGone)
-            text += QLatin1Char(' ') + tr("The sub-cue that stood for %1's own look went with them.").arg(pNumber);
         if (!renumbered.isEmpty())
             text += QLatin1Char(' ') + renumbered.join(QStringLiteral("; ")) + QLatin1Char('.');
         if (used == 2)
@@ -757,12 +754,10 @@ bool ShowTreeController::makeSubCues(const QList<quint32> &cueIds, quint32 paren
 
     const quint32 listId = list->id;
     const quint32 newSubs = subCueList(parentId) == invalidId() ? newId() : invalidId();
-    const quint32 standIn = newId();
     QStringList numbersBefore, renumbered;
     for (int i : at)
         numbersBefore << cueNumber(*list, i);
     QList<quint32> moved;
-    bool madeStandIn = false;
     QStringList cameAlong;
 
     QList<Production> work = m_productions;
@@ -790,7 +785,6 @@ bool ShowTreeController::makeSubCues(const QList<quint32> &cueIds, quint32 paren
                 S = &pr.lists.last();
                 L = pr.list(listId);
             }
-            const bool fresh = S->cues.isEmpty();
             Cue sub = cue;
             sub.mode = CueMode::ListDefault;
             sub.includes.clear();
@@ -798,14 +792,13 @@ bool ShowTreeController::makeSubCues(const QList<quint32> &cueIds, quint32 paren
             sub.follow = false;
             sub.wait = 0;
             // How it was reached: right after its new cue, that cue's hold
-            // (Auto-follow) or GO (Sub GO); its own hold is now the cue's.
+            // (Auto-follow; 0: at once) or GO (Sub GO); its own hold is now
+            // the cue's. GO plays the cue's own look by itself (0.7), so
+            // nothing needs to stand for it.
             Cue &parentCue = L->cues[pc];
-            bool first = false;
             if (c == pc + 1)
             {
-                if (fresh && parentCue.hold == 0)
-                    first = true;                   // the cue went on to it at once: it plays with GO
-                else if (!infiniteHold(parentCue.hold))
+                if (!infiniteHold(parentCue.hold))
                 {
                     sub.follow = true;
                     sub.wait = parentCue.hold;
@@ -814,21 +807,6 @@ bool ShowTreeController::makeSubCues(const QList<quint32> &cueIds, quint32 paren
             }
             const QString pn = cueNumberAt(*L, pc);
             QString suffix = cNumber.startsWith(pn + QLatin1Char('.')) ? cNumber.mid(pn.length() + 1) : QString();
-            if (fresh && !first)
-            {
-                // The cue's own look was a step of its own: a sub-cue
-                // stands for it, first, with the cue's fades.
-                Cue s;
-                s.id = standIn;
-                s.fadeIn = parentCue.fadeIn;
-                s.fadeOut = parentCue.fadeOut;
-                s.number = !suffix.isEmpty() && isCueNumber(suffix) && compareCueNumbers(QStringLiteral("1"), suffix) < 0
-                           ? QStringLiteral("1") : numberBetween(QString(), suffix.isEmpty() ? QStringLiteral("2") : suffix);
-                if (s.number.isEmpty())
-                    s.number = QStringLiteral("1");
-                S->cues << s;
-                madeStandIn = true;
-            }
             const QString n = placeNumber(*S, int(S->cues.count()) - 1, suffix.isEmpty() ? QStringLiteral("x") : suffix,
                                           pr.numbering, QStringList(), true, pn);
             sub.number = n;
@@ -836,16 +814,18 @@ bool ShowTreeController::makeSubCues(const QList<quint32> &cueIds, quint32 paren
                 renumbered << tr("%1 is %2.%3").arg(cNumber, pn, n);
             S->cues << sub;
             moved << cid;
-            // Its own sub-cues come along, after it: the first went on with
-            // GO into it, so now it follows at once.
+            // Its own sub-cues come along, after it, as they were reached
+            // (an older show's first went on with GO into it: now it
+            // follows at once).
             if (CueList *T = subsOf(pr, cid))
             {
                 const QList<Cue> ts = T->cues;
+                const bool tFirstWithGo = T->firstWithGo;
                 for (int k = 0; k < ts.count(); ++k)
                 {
                     Cue t = ts.at(k);
                     const QString tn = cueNumberAt(*T, k, cNumber);
-                    if (k == 0)
+                    if (k == 0 && tFirstWithGo)
                     {
                         t.follow = true;
                         t.wait = 0;
@@ -871,9 +851,7 @@ bool ShowTreeController::makeSubCues(const QList<quint32> &cueIds, quint32 paren
         }
     }
 
-    QHash<quint32, quint32> pair;
-    if (madeStandIn)
-        pair.insert(standIn, parentId);
+    const QHash<quint32, quint32> pair;
     QList<quint32> carriedInto;
     QString why;
     if (!carryUntilSame(work, pi, pair, true, &carriedInto, &why))
@@ -891,13 +869,9 @@ bool ShowTreeController::makeSubCues(const QList<quint32> &cueIds, quint32 paren
 
     if (message != nullptr)
     {
-        const CueList *sl = cueList(subCueList(parentId));
         QString text = at.count() == 1
                        ? tr("%1 is a sub-cue of %2 now: Sub GO plays it.").arg(numbersBefore.first(), pNumber)
                        : tr("%1 are sub-cues of %2 now: Sub GO steps through them.").arg(listJoin(numbersBefore), pNumber);
-        if (madeStandIn && sl != nullptr && sl->indexOf(standIn) >= 0)
-            text += QLatin1Char(' ') + tr("%1 is %2's own look, first (GO plays it).")
-                                           .arg(cueNumber(*sl, sl->indexOf(standIn)), pNumber);
         if (!cameAlong.isEmpty())
             text += QLatin1Char(' ') + tr("Its sub-cues came along after it.");
         if (!renumbered.isEmpty())
@@ -935,4 +909,309 @@ bool ShowTreeController::reusablesKept(const QList<Production> &work, int pi, co
         }
     }
     return true;
+}
+
+/****************************************************************************
+ * A cue is a cue (0.7): its own look is a step of its own
+ ****************************************************************************/
+
+bool ShowTreeController::foldFirstSubCue(QList<Production> &work, int pi, quint32 parentId, QString *why,
+                                         QString *folded, QList<quint32> *carriedInto)
+{
+    auto no = [why](const QString &text) {
+        if (why != nullptr)
+            *why = text;
+        return false;
+    };
+    Production &pr = work[pi];
+    CueList *ml = nullptr;
+    Cue *P = cueOf(pr, parentId, &ml);
+    CueList *L = subsOf(pr, parentId);
+    if (P == nullptr || L == nullptr || ml == nullptr || ml->isSubCues() || ml->looks)
+        return no(tr("No such cue."));
+    const QString pNumber = cueNumberAt(*ml, ml->indexOf(parentId));
+    int f = -1;
+    for (int k = 0; k < L->cues.count() && f < 0; ++k)
+        if (!L->cues.at(k).skip)
+            f = k;
+    if (f < 0)
+        return no(tr("every sub-cue of %1 is skipped").arg(pNumber));
+    const Cue X = L->cues.at(f);
+    const QString xNumber = cueNumberAt(*L, f, pNumber);
+    if (folded != nullptr)
+        *folded = X.name.isEmpty() ? xNumber : QStringLiteral("%1 %2").arg(xNumber, X.name);
+
+    // What belongs to the sub-cue itself, which would be lost or changed.
+    if (X.reusable != invalidId() || P->reusable != invalidId())
+        return no(tr("%1 is a use of a reusable cue").arg(X.reusable != invalidId() ? xNumber : pNumber));
+    if (pr.onScript(X.id))
+        return no(tr("%1 is on the calling script").arg(xNumber));
+    for (const CueList &l : pr.lists)
+        if (l.looks)
+            for (const Cue &h : l.cues)
+                if (h.scope == HitScope::Cue && h.scopeOf == X.id)
+                    return no(tr("%1 has hits of its own").arg(xNumber));
+    if (const ControlMap *cm = m_doc != nullptr ? m_doc->controlMap() : nullptr)
+        for (const ControlMap::Binding &b : cm->bindings())
+            if ((b.target.type == ControlMap::CueTarget && b.target.id == X.id)
+                || (b.place.scope == ControlMap::CuePlace && b.place.id == X.id))
+                return no(tr("%1 has triggers of its own (Control Surfaces)").arg(xNumber));
+    for (const Layer &xl : X.layers)
+        if (xl.reusable != invalidId() || !xl.continues.isEmpty() || !xl.continuesAlso.isEmpty())
+            return no(tr("a layer of %1 is reusable or carries on from another").arg(xNumber));
+
+    // Its layers into the cue's: on a top layer of the same target, its
+    // looks over the cue's; else a layer of the cue's own.
+    QHash<quint32, quint32> into;
+    for (const Layer &xl : X.layers)
+    {
+        if (xl.parent == invalidId())
+        {
+            Layer *same = nullptr;
+            for (Layer &pl : P->layers)
+                if (pl.parent == invalidId() && pl.reusable == invalidId() && !pl.target.isOpaque()
+                    && pl.target.signature() == xl.target.signature())
+                    same = &pl;
+            if (same != nullptr && !xl.target.isOpaque())
+            {
+                for (const Look &l : xl.looks)
+                    same->setLook(l);
+                same->release = xl.release;
+                into.insert(xl.id, same->id);
+                continue;
+            }
+        }
+        Layer nl = xl;
+        if (nl.parent != invalidId() && into.contains(nl.parent))
+            nl.parent = into.value(nl.parent);
+        P->layers << nl;
+    }
+    for (const Look &l : X.looks)
+        P->setLook(l);
+    // GO played the sub-cue's fades (the cue's own were never used).
+    P->fadeIn = X.fadeIn;
+    P->fadeOut = X.fadeOut;
+    L->cues.removeAt(f);
+    L->firstWithGo = false;
+    L->fromOlderShow = false;
+    if (L->cues.isEmpty())
+        for (int i = 0; i < pr.lists.count(); ++i)
+            if (pr.lists.at(i).subOf == parentId)
+            {
+                pr.lists.removeAt(i);
+                break;
+            }
+
+    QHash<quint32, quint32> pair;
+    pair.insert(parentId, X.id);
+    QList<quint32> carried;
+    if (!carryUntilSame(work, pi, pair, true, &carried, why))
+        return false;
+    tidyOffLayers(work, pi, carried, [&]() { return carryUntilSame(work, pi, pair, false, nullptr, nullptr); });
+    if (!reusablesKept(work, pi, carried, why))
+        return false;
+    if (carriedInto != nullptr)
+        *carriedInto = carried;
+    return true;
+}
+
+bool ShowTreeController::setSubCueLoop(quint32 cueId, bool loop)
+{
+    quint32 parent = cueId;
+    isSubCue(cueId, &parent);
+    const CueList *l = cueList(subCueList(parent));
+    if (l == nullptr || l->loop == loop)
+        return false;
+    const quint32 listId = l->id;
+    return edit(loop ? tr("Sub-cues loop") : tr("Sub-cues stop at the end"), [&](QList<Production> &ps) {
+        for (Production &p : ps)
+            if (CueList *s = p.list(listId))
+            {
+                s->loop = loop;
+                return true;
+            }
+        return false;
+    });
+}
+
+bool ShowTreeController::subCueLoop(quint32 cueId) const
+{
+    quint32 parent = cueId;
+    isSubCue(cueId, &parent);
+    const CueList *l = cueList(subCueList(parent));
+    return l != nullptr && l->loop;
+}
+
+bool ShowTreeController::subCuesFirstWithGo(quint32 cueId) const
+{
+    quint32 parent = cueId;
+    isSubCue(cueId, &parent);
+    const CueList *l = cueList(subCueList(parent));
+    return l != nullptr && l->firstWithGo;
+}
+
+bool ShowTreeController::makeCueOwnStep(quint32 cueId, QString *message)
+{
+    auto no = [message](const QString &text) {
+        if (message != nullptr)
+            *message = text;
+        return false;
+    };
+    quint32 parent = cueId;
+    isSubCue(cueId, &parent);
+    const CueList *ml = listOfCue(parent);
+    const CueList *subs = cueList(subCueList(parent));
+    if (ml == nullptr)
+        return no(tr("No such cue."));
+    const QString pNumber = cueNumber(*ml, ml->indexOf(parent));
+    if (subs == nullptr)
+        return no(tr("%1 has no sub-cues: GO plays it.").arg(pNumber));
+    if (!subs->firstWithGo)
+        return no(tr("%1 is a step of its own already: GO plays it, Sub GO its sub-cues.").arg(pNumber));
+    if (m_doc->mode() != Doc::Design)
+        return no(tr("Design mode only: switch to Design to make %1 a step of its own.").arg(pNumber));
+    int pi = -1;
+    for (int i = 0; i < m_productions.count() && pi < 0; ++i)
+        if (m_productions.at(i).list(ml->id) != nullptr)
+            pi = i;
+    if (pi < 0)
+        return no(tr("No such cue."));
+
+    QList<Production> work = m_productions;
+    QString why, folded;
+    QList<quint32> carried;
+    if (!foldFirstSubCue(work, pi, parent, &why, &folded, &carried))
+        return no(why.startsWith(tr("Not changed")) ? why : tr("Not changed: %1.").arg(why));
+    if (!edit(tr("Make a step of its own"), [&work](QList<Production> &ps) {
+            ps = work;
+            return true;
+        }))
+        return no(tr("Not changed."));
+    if (message != nullptr)
+    {
+        QString text = tr("%1 is part of %2 now: GO plays %2 as it played before.").arg(folded, pNumber);
+        if (const CueList *sl = cueList(subCueList(parent)))
+            if (!sl->cues.isEmpty())
+                text += QLatin1Char(' ') + tr("Sub GO starts at %1.").arg(cueNumber(*sl, 0));
+        QStringList into;
+        for (quint32 id : carried)
+            if (const CueList *l = listOfCue(id))
+                into << cueNumber(*l, l->indexOf(id));
+        if (!into.isEmpty())
+            text += QLatin1Char(' ') + tr("Looks carried into %1, so it plays as before.").arg(listJoin(into));
+        *message = text;
+    }
+    return true;
+}
+
+int ShowTreeController::migrateSubCues()
+{
+    int looked = 0;
+    bool changedAny = false;
+    auto note = [&](quint32 cueId, const QString &text) {
+        Note n;
+        n.id = newId();
+        n.kind = NoteKind::Cue;
+        n.target = cueId;
+        n.text = text;
+        n.author = tr("QLC Console");
+        // A record of what opening did, not work to do: an open cue note
+        // would mark the cue Needs work (syncNeedsWork()) on the next save.
+        n.done = true;
+        n.when = QDateTime::currentDateTime().toString(Qt::ISODate);
+        m_notes << n;
+    };
+    for (int pi = 0; pi < m_productions.count(); ++pi)
+    {
+        QList<quint32> parents;
+        for (const CueList &l : m_productions.at(pi).lists)
+            if (l.isSubCues() && l.fromOlderShow)
+                parents << l.subOf;
+        for (quint32 parentId : parents)
+        {
+            ++looked;
+            // Seen, whatever comes of it.
+            if (CueList *L = subsOf(m_productions[pi], parentId))
+                L->fromOlderShow = false;
+            QList<Production> work = m_productions;
+            Production &pr = work[pi];
+            CueList *ml = nullptr;
+            const Cue *P = cueOf(pr, parentId, &ml);
+            CueList *L = subsOf(pr, parentId);
+            if (P == nullptr || ml == nullptr || L == nullptr || ml->isSubCues())
+                continue;
+            const QString pNumber = cueNumberAt(*ml, ml->indexOf(parentId));
+            if (L->cues.isEmpty())
+            {
+                L->firstWithGo = false;
+                m_productions = work;
+                continue;
+            }
+            // A sub-cue that only stood for the cue's own look (Make Sub-cue
+            // put one first): the cue's own look is step 0 now.
+            if (!L->cues.first().skip && isStandIn(L->cues.first(), *P, pr))
+            {
+                const QString was = cueNumberAt(*L, 0, pNumber);
+                L->cues.removeFirst();
+                L->firstWithGo = false;
+                QString after;
+                if (!L->cues.isEmpty())
+                    after = cueNumberAt(*L, 0, pNumber);
+                else
+                    for (int i = 0; i < pr.lists.count(); ++i)
+                        if (pr.lists.at(i).subOf == parentId)
+                        {
+                            pr.lists.removeAt(i);
+                            break;
+                        }
+                m_productions = work;
+                note(parentId, after.isEmpty()
+                     ? tr("Opened in 0.7: sub-cue %1 only stood for %2's own look and was taken out; GO plays "
+                          "%2 as before.").arg(was, pNumber)
+                     : tr("Opened in 0.7: sub-cue %1 only stood for %2's own look and was taken out; GO plays "
+                          "%2 as before, and Sub GO goes to %3 as before.").arg(was, pNumber, after));
+                changedAny = true;
+                continue;
+            }
+            // Content of its own that played with GO: folded into the cue
+            // when that is clean, else the cue keeps the old rule.
+            QString why, folded;
+            QList<quint32> carried;
+            QList<Production> fold = m_productions;
+            if (foldFirstSubCue(fold, pi, parentId, &why, &folded, &carried))
+            {
+                m_productions = fold;
+                QString text = tr("Opened in 0.7: %1 played with GO, so it is part of %2 now -- GO plays what it "
+                                  "did before.").arg(folded, pNumber);
+                if (const CueList *sl = subsOf(m_productions[pi], parentId))
+                    text += QLatin1Char(' ') + tr("Sub GO starts at %1, as before.")
+                                                   .arg(cueNumberAt(*sl, 0, pNumber));
+                note(parentId, text);
+            }
+            else
+            {
+                if (why.startsWith(tr("Not changed: ")))
+                    why = why.mid(tr("Not changed: ").length());
+                if (why.endsWith(QLatin1Char('.')))
+                    why.chop(1);
+                QString first;
+                for (int k = 0; k < L->cues.count() && first.isEmpty(); ++k)
+                    if (!L->cues.at(k).skip)
+                        first = cueNumberAt(*L, k, pNumber);
+                if (first.isEmpty())
+                    first = cueNumberAt(*L, 0, pNumber);
+                note(parentId, tr("Older show: %1 plays with GO, as it did before 0.7 (it could not be folded "
+                                  "into %2: %3). Make %2 a step of its own to have GO play %2 by itself and Sub "
+                                  "GO start at %1.").arg(first, pNumber, why));
+            }
+            changedAny = true;
+        }
+    }
+    if (changedAny)
+    {
+        bake();
+        m_doc->setModified();
+        emit changed();
+    }
+    return looked;
 }

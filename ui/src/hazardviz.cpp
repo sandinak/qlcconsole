@@ -63,10 +63,11 @@ QSet<quint32> HazardViz::nextCueHazards(Doc *doc)
         return out;
     quint32 lid = Function::invalidId();
     st->productionOfChaser(ch->id(), &lid);
-    // GO into a cue with sub-cues plays its first (as the Run tab says).
+    // GO into a cue with sub-cues plays the cue's own look (0.7; an older
+    // show's kept cue, its first sub-cue), as the Run tab says.
     const bool loaded = sc->loadedStep(ch->id()) >= 0;
     int toSub = loaded ? sc->loadedSubCue(ch->id()) : -1;
-    if (toSub < 0 && ch->isSubGoStep(standby))
+    if (toSub < 0 && ch->goPlaysFirstSubCue(standby))
         toSub = 0;
     const quint32 cue = st->cueOfStep(lid, standby, toSub);
     if (cue == Function::invalidId())

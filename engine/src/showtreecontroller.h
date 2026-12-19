@@ -206,6 +206,35 @@ public:
     /** A sub-cue's advance: Auto-follow @a wait ms after the one before has
      *  faded in, or (false) on Sub GO. One undo step. */
     bool setSubCueFollow(quint32 subCueId, bool follow, uint wait);
+    /** A cue's sub-cues "At the end" (0.7): Loop to .1 (@a loop) or Stop.
+     *  @a cueId is the cue or any of its sub-cues. One undo step; false when
+     *  it has no sub-cues or nothing changed. */
+    bool setSubCueLoop(quint32 cueId, bool loop);
+    /** Whether cue @a cueId's (or a sub-cue's cue's) sub-cues loop. */
+    bool subCueLoop(quint32 cueId) const;
+    /** Cue @a cueId (or a sub-cue's cue) plays its first sub-cue with GO:
+     *  an older show's cue kept on the rule before 0.7 (CueList::firstWithGo). */
+    bool subCuesFirstWithGo(quint32 cueId) const;
+    /** "Make 4 a step of its own" (0.7) on such a cue: its first sub-cue is
+     *  folded into it -- its layers and looks, its fades (the ones GO used)
+     *  -- so GO plays by itself what it played before, and Sub GO starts at
+     *  the sub-cue after. Every cue is checked to play as before (looks
+     *  carried in where the cue after needs them). Refused, with @a message
+     *  why, when the sub-cue has hits or triggers of its own, is on the
+     *  calling script, is or is in a reusable, or any cue would play
+     *  differently. One undo step, Design mode only; @a message says what
+     *  changed. */
+    bool makeCueOwnStep(quint32 cueId, QString *message = nullptr);
+    /** Run once after a show is loaded (Doc::loadXML): each cue's sub-cues
+     *  read from before 0.7 (CueList::fromOlderShow), when GO played the
+     *  first sub-cue, are made to play the same at every press under "a cue
+     *  is a cue": a first sub-cue that only stood for the cue's own look is
+     *  dropped; one with content of its own is folded into the cue
+     *  (makeCueOwnStep()'s fold) when that is clean; otherwise the cue keeps
+     *  the old rule (firstWithGo) and a note on it says so. Each change gets
+     *  a note on the cue. No undo step; bakes when anything changed.
+     *  Returns how many cues were looked at. */
+    int migrateSubCues();
     /** The cue's number as show control reads it: its own, else its
      *  position; a sub-cue's "4.1" (its cue's and its own). */
     QString cueNumber(const ShowTree::CueList &list, int index) const;
@@ -220,9 +249,9 @@ public:
      *  GO steps through them. Only those move (2026-11-12): the others stay
      *  sub-cues of the cue, and when some stay after them the cue waits for
      *  GO (hold) so Sub GO still reaches them. Advance: Auto-follow after N
-     *  s is the hold of the cue before ("auto after N s"), Sub GO is GO; the
-     *  first sub-cue played with GO, so the cue goes on to it at once (hold
-     *  0) when none stay.
+     *  s is the hold of the cue before ("auto after N s"), Sub GO is GO (an
+     *  older show's firstWithGo cue: its first sub-cue played with GO, so
+     *  the cue goes on to it at once, hold 0, when none stay).
      *  Ids are kept; numbers too when free, else numbered as + Cue does.
      *  Every cue plays as before: they play as the list's cues if that
      *  matches, else Cue-only, each including the one before (a sub-cue's
@@ -233,11 +262,11 @@ public:
     /** Make Sub-cue (0.4): cues @a cueIds become the last sub-cues of
      *  @a parentId (invalid: the cue before the first; the tree's Make
      *  Sub-cues passes the first of several selected), in order, their own
-     *  sub-cues coming along after each (the first auto-following at once:
-     *  it played with GO). Reached by GO: Sub GO; by the cue's hold:
-     *  Auto-follow after that wait. A cue with no sub-cues yet gets a first
-     *  one that stands for its own look (GO plays it), unless it went on at
-     *  once. Every cue plays as before: what a cue started from is carried
+     *  sub-cues coming along after each (an older show's first, which
+     *  played with GO, auto-following at once). Reached by GO: Sub GO; by the cue's hold:
+     *  Auto-follow after that wait (0: the cue went on at once). GO plays
+     *  the cue's own look by itself (0.7), so no sub-cue stands for it.
+     *  Every cue plays as before: what a cue started from is carried
      *  in as looks where the two rules differ, else refused. Refused for the
      *  base cue, a timecode, focus-call or (Manual) section-head cue, an
      *  included cue, and under a skipped cue. One undo step, Design only. */
@@ -254,6 +283,12 @@ private:
                         bool carry, QList<quint32> *carriedInto, QString *why);
     bool reusablesKept(const QList<ShowTree::Production> &work, int pi, const QList<quint32> &cues,
                        QString *why) const;
+    /** The fold of makeCueOwnStep() and migrateSubCues() on @a work (a
+     *  copy of the tree): cue @a parentId's first playable sub-cue goes into
+     *  it, checked against the tree as it is. False and @a why when it
+     *  isn't clean; @a folded: the sub-cue's number and name, as was. */
+    bool foldFirstSubCue(QList<ShowTree::Production> &work, int pi, quint32 parentId, QString *why,
+                         QString *folded, QList<quint32> *carriedInto);
 
 public:
 

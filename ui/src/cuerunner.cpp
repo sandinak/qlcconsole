@@ -3385,7 +3385,8 @@ void CueRunner::rebuildTree()
                 {
                     const Cue &s = subs->cues.at(k);
                     QStringList t;
-                    t << (k == 0 ? tr("with GO") : s.follow ? tr("auto %1").arg(seconds(s.wait)) : tr("Sub GO"));
+                    t << (k == 0 && subs->firstWithGo ? tr("with GO")
+                          : s.follow ? tr("auto %1").arg(seconds(s.wait)) : tr("Sub GO"));
                     if (s.fadeIn > 0)
                         t << tr("fade %1").arg(seconds(s.fadeIn));
                     QTreeWidgetItem *si = new QTreeWidgetItem(item);
@@ -3682,9 +3683,10 @@ void CueRunner::updateStates()
         m_next->setText(ch == nullptr ? QString() : tr("NEXT: end of the list"));
     else
     {
-        // GO into a cue with sub-cues plays its first.
+        // GO into a cue with sub-cues plays the cue's own look (0.7); an
+        // older show's cue kept on the rule before, its first sub-cue.
         int toSub = loaded ? loadedSub : -1;
-        if (toSub < 0 && ch->isSubGoStep(standby))
+        if (toSub < 0 && ch->goPlaysFirstSubCue(standby))
             toSub = 0;
         const quint32 toCue = st->cueOfStep(lid, standby, toSub);
         QString t = (loaded ? tr("▷ STANDBY %1") : tr("NEXT %1")).arg(cueText(m_doc, ch, lid, standby, toSub < 0 || !loaded ? -1 : toSub));
@@ -3765,7 +3767,7 @@ void CueRunner::updateStates()
         if (m_subGo->toolTip() != tip)
             m_subGo->setToolTip(tip);
     }
-    m_subBack->setEnabled(running && ch->isSubGoStep(cur) && ch->previousSubCueIndex() >= 0);
+    m_subBack->setEnabled(running && ch->isSubGoStep(cur) && ch->canSubBack());
     if (m_size == Full)
     {
         // R1: the sub pair only for a list with sub-cues, or while Sub GO fires the cue's hits.

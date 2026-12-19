@@ -788,15 +788,22 @@ bool ShowControl::execute(const Request &request)
             }
             // Not yet started (GO into the cue this very moment): the
             // runner steps it once it has, so there's nothing to check.
-            if (chaser->currentSubCueIndex() >= 0)
+            // On the cue's own look (0.7: GO plays it by itself), Sub GO
+            // plays the first sub-cue and Sub Back has nowhere to go.
+            const bool ownLook = chaser->isOnCueOwnLook();
+            if (chaser->currentSubCueIndex() >= 0 || ownLook)
             {
                 const int target = request.command == SubGo ? chaser->nextSubCueIndex()
                                                             : chaser->previousSubCueIndex();
-                if (target < 0)
+                if (target < 0 && request.command == SubBack && !ownLook && chaser->canSubBack())
+                    what += tr(" cue %1").arg(parent);     // back to the cue's own look
+                else if (target < 0)
                     return finish(false, request.command == SubGo
                                          ? tr("end of %1").arg(parent)
-                                         : tr("%1 is at its first sub-cue").arg(parent));
-                what += tr(" cue %1").arg(chaser->subCue(current, target));
+                                         : ownLook ? tr("%1 is on its own look").arg(parent)
+                                                   : tr("%1 is at its first sub-cue").arg(parent));
+                else
+                    what += tr(" cue %1").arg(chaser->subCue(current, target));
             }
             noteRunList();
             if (request.command == SubGo)

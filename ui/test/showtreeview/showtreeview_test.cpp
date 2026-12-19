@@ -7150,11 +7150,11 @@ void ShowTreeView_Test::subCuesInTheTree()
     QVERIFY(st->redo());
     QVERIFY(view.selectNode(s1));
     QCOMPARE(view.currentKind(), ShowTreeView::CueNode);
-    // Its row: under cue 1, "↳ 1.1", with GO.
+    // Its row: under cue 1, "↳ 1.1", on Sub GO (0.7: GO plays cue 1 itself).
     QTreeWidgetItem *row = view.tree()->currentItem();
     QCOMPARE(row->parent()->data(0, ShowTreeView::IdRole).toUInt(), c1);
     QVERIFY(row->text(0).startsWith(QString::fromUtf8("↳ 1.1")));
-    QVERIFY(row->text(1).contains("with GO"));
+    QVERIFY2(row->text(1).contains("Sub GO") && !row->text(1).contains("with GO"), qPrintable(row->text(1)));
 
     // Another from the selected sub-cue: after it.
     plus->click();

@@ -1043,6 +1043,17 @@ void EditLive_Test::aSubCueGoDropsTheTrims()
     m_doc->setMode(Doc::Operate);
     for (int i = 0; i < 4; ++i)
         go();
+    // GO plays Subs itself (0.7); Sub GO its first sub-cue, Hit.
+    QCOMPARE(m_live->liveCue(), m_c4);
+    {
+        ShowControl::Request first;
+        first.command = ShowControl::SubGo;
+        first.chaser = m_chaser->id();
+        QVERIFY(m_doc->showControl()->execute(first));
+        tick(10);
+        QCoreApplication::processEvents();
+        m_live->checkCue();
+    }
     QCOMPARE(m_live->liveCue(), m_s1);
     QVERIFY(m_live->setOn(true));
     QCOMPARE(m_live->cue(), m_s1);

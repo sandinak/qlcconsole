@@ -4297,7 +4297,13 @@ quint32 OutputRuleKeeper::cueOfStep(quint32 chaserId, int step) const
                 continue;
             if (!l.isSubCues())
                 return st->cueOfStep(l.id, step);
-            return step < l.cues.count() ? l.cues.at(step).id : ShowTree::invalidId();
+            // A sub-cue chase: step 0 is the cue's own look (a head, 0.7),
+            // then the sub-cues; an older show's kept cue has no head.
+            const Chaser *c = qobject_cast<const Chaser *>(m_doc->function(chaserId));
+            const int head = c != nullptr && c->subCueHead() ? 1 : 0;
+            if (step < head)
+                return l.subOf;
+            return step - head < l.cues.count() ? l.cues.at(step - head).id : ShowTree::invalidId();
         }
     return ShowTree::invalidId();
 }
@@ -4477,10 +4483,11 @@ void OutputRuleKeeper::updateHazardCall()
                         continue;
                     const quint32 cue = st->cueOfStep(l.id, step);
                     add(c->id(), step, cue);
-                    // The GO plays its first sub-cue with it.
+                    // The GO plays its sub-cues' chase from step 0: the cue's
+                    // own look (0.7), or an older show's first sub-cue.
                     if (const ShowTree::CueList *subs = st->cueList(st->subCueList(cue)))
                         if (!subs->cues.isEmpty() && m_doc->function(subs->chaser) != nullptr)
-                            add(subs->chaser, 0, subs->cues.first().id);
+                            add(subs->chaser, 0, subs->firstWithGo ? subs->cues.first().id : cue);
                     continue;
                 }
                 // Sub GO: the next sub-cue of the cue that is playing.
@@ -4489,9 +4496,12 @@ void OutputRuleKeeper::updateHazardCall()
                 if (pc == nullptr || !pc->isRunning() || !c->isRunning()
                     || st->cueOfStep(parent->id, pc->currentStepIndex()) != l.subOf)
                     continue;
+                // Its chase's step: the cue's own look first (a head), then
+                // the sub-cues.
                 const int step = sc->standbyStep(c);
-                if (step >= 0 && step < l.cues.count())
-                    add(c->id(), step, l.cues.at(step).id);
+                const int head = c->subCueHead() ? 1 : 0;
+                if (step >= head && step - head < l.cues.count())
+                    add(c->id(), step, l.cues.at(step - head).id);
             }
     /* Firing now, or about to from a step just reached held (its grant on
        its way): its span, no call -- a cue that tracks it on keeps it. */
@@ -5274,12 +5284,9 @@ QHash<quint32, QByteArray> OutputRuleKeeper::hazardStepLevels(quint32 chaserId, 
             {
                 if (l.looks || l.chaser != chaserId)
                     continue;
-                quint32 cueId = Function::invalidId();
-                if (!l.isSubCues())
-                    cueId = st->cueOfStep(l.id, step);
-                else if (step < l.cues.count())
-                    cueId = l.cues.at(step).id;
-                return cueId != Function::invalidId() ? st->cueLevels(cueId) : levels;
+                // A sub-cue chase's step 0 is the cue's own look (0.7).
+                const quint32 cueId = cueOfStep(chaserId, step);
+                return cueId != ShowTree::invalidId() ? st->cueLevels(cueId) : levels;
             }
     // Any other list: its step's scene, or the scenes of its collection.
     ChaserStep *cs = c->stepAt(step);

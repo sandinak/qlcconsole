@@ -12734,11 +12734,10 @@ QString App::standbyNextText(const ShowControl *sc, const Chaser *list)
         return tr("Next: (end of %1)").arg(list->name());
 
     const int sub = sc->standbySubCue(list);
-    const Chaser *named = sub < 0 ? list : list->subCueChase(next);
     const int index = sub < 0 ? next : sub;
     const QString cue = ShowControl::cueName(list, next, sub);
     QString text = tr("Next: %1").arg(cue);
-    const QList<ChaserStep> steps = named != NULL ? named->steps() : QList<ChaserStep>();
+    const QList<ChaserStep> steps = sub < 0 ? list->steps() : list->subCueSteps(next);
     const Doc *doc = list->doc();
     if (doc != NULL && index < steps.count())
     {
@@ -12771,7 +12770,7 @@ QString App::standbySubCueText(const Chaser *list)
     if (list == NULL || !list->isRunning())
         return QString();
     const int step = list->currentStepIndex();
-    if (!list->isSubGoStep(step) || list->currentSubCueIndex() < 0)
+    if (!list->isSubGoStep(step) || (list->currentSubCueIndex() < 0 && !list->isOnCueOwnLook()))
         return QString();
     const int sub = list->nextSubCueIndex();
     if (sub < 0)
