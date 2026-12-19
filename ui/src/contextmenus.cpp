@@ -48,6 +48,7 @@
 #include "gobowheelsdialog.h"
 #include "structurestudioview.h"
 #include "programmingmanager.h"
+#include "workbench.h"
 #include "controllearndialog.h"
 #include "effectrunsmenu.h"
 #include "showtreeview.h"
@@ -324,6 +325,19 @@ QString ContextMenus::editFunctionText()
 {
     // In the place's own editor pane, not a dialog: no "…".
     return ContextMenu::tr("Edit Function");
+}
+
+QString ContextMenus::recordAsCueText()
+{
+    return ContextMenu::tr("Record as a Cue");
+}
+
+QString ContextMenus::recordAsCueTip()
+{
+    return ContextMenu::tr("Makes a new cue in the Show Tree that plays this, after the selected cue (none selected: "
+                           "at the end of the main cue list). Change it here later and the cue follows. "
+                           "In a tracking list it carries on into the cues after, until a Block cue. "
+                           "Undo takes the cue out");
 }
 
 QString ContextMenus::selectAllSimilarText(int count)
@@ -1068,6 +1082,18 @@ void ContextMenus::function(ContextMenu &menu, Doc *doc, const QList<quint32> &f
         send->setToolTip(why.isEmpty() ? ContextMenu::tr("Make this chaser a Show Tree cue list in place, "
                                                          "checked to play the same; Restore original puts it back")
                                        : why);
+    }
+    /* A scene: a cue that plays it, as the Workbench's button. Cues are made
+       in Operate too (+ Cue), so it is there then. */
+    if (fids.size() == 1 && f->type() == Function::SceneType && ProgrammingManager::instance() != nullptr)
+    {
+        const QString why = Workbench::whyNoCue(doc, f);
+        QAction *record = menu.add(ContextMenu::Kind, recordAsCueText(), [fid]() {
+            if (ProgrammingManager *pm = ProgrammingManager::instance())
+                pm->recordAsCue(fid);
+        }, QStringLiteral("ctxRecordAsCue"));
+        record->setEnabled(why.isEmpty());
+        record->setToolTip(why.isEmpty() ? recordAsCueTip() : why);
     }
     if (fids.size() == 1)
     {

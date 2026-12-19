@@ -1565,8 +1565,108 @@ void ContextMenus_Test::aFunctionHasOneMenuEverywhere()
     VERIFY_CANON(menu);
     QStringList efxKind = ContextMenu::kindBlock(menu);
     efxKind.removeAll("effectRunsMenu");
+    canon.removeAll("ctxRecordAsCue");        // a scene's only
     QCOMPARE(efxKind, canon);
     delete menu;
+}
+
+/* Bench D8: Record as a Cue on a scene's menu, in Build ▸
+   Scenes, the Functions tab and the Library; greyed with the reason on an
+   empty scene; not on several, nor on another kind; there in Operate. */
+void ContextMenus_Test::aSceneMenuHasRecordAsACue()
+{
+    m_doc->setMode(Doc::Design);
+    auto scene = [this](const QString &name, uchar level) {
+        Scene *s = new Scene(m_doc);
+        s->setName(name);
+        m_doc->addFunction(s);
+        if (level > 0)
+            s->setValue(0, 0, level);
+        return s;
+    };
+    Scene *warm = scene("Warm", 200);
+    Scene *cold = scene("Cold", 100);
+    Scene *empty = scene("Empty", 0);
+    Collection *col = new Collection(m_doc);
+    col->setName("Both");
+    m_doc->addFunction(col);
+    col->addFunction(warm->id());
+
+    ProgrammingManager pm(nullptr, m_doc);
+    pm.resize(1500, 900);
+    pm.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&pm));
+    ProgrammingOutline *outline = pm.m_outline;
+    outline->rebuild();
+    outline->expandAll();
+    auto fill = [outline](QMenu *menu, QTreeWidgetItem *item) {
+        selectOnly(outline, item);
+        outline->fillContextMenu(menu, item);
+    };
+    {
+        QMenu menu;
+        fill(&menu, outline->sceneItem(warm->id()));
+        VERIFY_CANON(&menu);
+        QAction *go = menu.findChild<QAction *>("ctxRecordAsCue");
+        QVERIFY2(go != nullptr, "no Record as a Cue on a scene in Build");
+        QCOMPARE(go->text(), QString("Record as a Cue"));
+        QVERIFY(go->isEnabled());
+        QVERIFY(ContextMenu::kindBlock(&menu).contains("ctxRecordAsCue"));
+    }
+    {
+        QMenu menu;
+        fill(&menu, outline->sceneItem(empty->id()));
+        QAction *go = menu.findChild<QAction *>("ctxRecordAsCue");
+        QVERIFY(go != nullptr);
+        QVERIFY(!go->isEnabled());
+        QVERIFY2(go->toolTip().contains("empty"), qPrintable(go->toolTip()));
+    }
+    {
+        // Several: one scene at a time, as Used By and Rename.
+        QMenu menu;
+        QTreeWidgetItem *item = outline->sceneItem(warm->id());
+        selectOnly(outline, item);
+        outline->sceneItem(cold->id())->setSelected(true);
+        outline->fillContextMenu(&menu, item);
+        VERIFY_CANON(&menu);
+        QVERIFY(menu.findChild<QAction *>("ctxRecordAsCue") == nullptr);
+    }
+    {
+        QMenu menu;
+        QTreeWidgetItem *item = findRow(outline, [col](QTreeWidgetItem *it) {
+            return it->data(0, ProgrammingOutline::KindRole).toInt() == ProgrammingOutline::FunctionRow
+                   && it->text(0).contains(col->name());
+        });
+        QVERIFY(item != nullptr);
+        fill(&menu, item);
+        QVERIFY(menu.findChild<QAction *>("ctxOpenFunction") != nullptr);
+        QVERIFY(menu.findChild<QAction *>("ctxRecordAsCue") == nullptr);
+    }
+    {
+        FunctionManager fm(nullptr, m_doc);
+        fm.resize(800, 600);
+        fm.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&fm));
+        fm.refreshTree();
+        QTreeWidgetItem *row = fm.m_tree->functionItem(warm);
+        QVERIFY(row != nullptr);
+        selectOnly(fm.m_tree, row);
+        QMenu menu;
+        fm.fillContextMenu(&menu);
+        VERIFY_CANON(&menu);
+        QAction *go = menu.findChild<QAction *>("ctxRecordAsCue");
+        QVERIFY2(go != nullptr && go->isEnabled(), "no Record as a Cue on a scene in the Functions tab");
+    }
+    // Operate: cues are made there too (+ Cue), and the Workbench's button is there.
+    m_doc->setMode(Doc::Operate);
+    {
+        QMenu menu;
+        fill(&menu, outline->sceneItem(warm->id()));
+        QAction *go = menu.findChild<QAction *>("ctxRecordAsCue");
+        QVERIFY(go != nullptr && go->isEnabled());
+        QVERIFY(menu.findChild<QAction *>("ctxDeleteFunction") == nullptr);
+    }
+    m_doc->setMode(Doc::Design);
 }
 
 void ContextMenus_Test::aLayerHasOneMenuEverywhere()
