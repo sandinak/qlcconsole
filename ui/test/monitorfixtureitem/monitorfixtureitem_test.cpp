@@ -454,7 +454,7 @@ void MonitorFixtureItem_Test::mountingHeightIsInTheShowsUnits()
     answerWith("12' 6\"");
     QVERIFY(MonitorFixtureItem::askMountingHeight(nullptr, props, fid));
     QVERIFY(lengthField);
-    QCOMPARE(asked, QString("Height above the floor:"));
+    QCOMPARE(asked, QString("Height above the stage deck:"));
     QCOMPARE(shown, QString("10'"));
     QCOMPARE(qRound(props->fixturePosition(fid, 0, 0).z()), qRound(150 * 25.4));
     // Where it is on the floor is left alone.
