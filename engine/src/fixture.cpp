@@ -1122,6 +1122,27 @@ QString Fixture::behaviourName(Behaviour behaviour)
     }
 }
 
+QString Fixture::normalizedRdmUid(const QString &uid)
+{
+    QString hex = uid.trimmed().toUpper();
+    hex.remove(QLatin1Char(':'));
+    if (hex.length() != 12)
+        return QString();
+    for (const QChar c : hex)
+        if (!((c >= QLatin1Char('0') && c <= QLatin1Char('9')) || (c >= QLatin1Char('A') && c <= QLatin1Char('F'))))
+            return QString();
+    return hex;
+}
+
+void Fixture::setRdmUid(const QString &uid)
+{
+    const QString n = normalizedRdmUid(uid);
+    if (n == m_rdmUid)
+        return;
+    m_rdmUid = n;
+    emit changed(m_id);
+}
+
 void Fixture::setOwner(RigOwner::Owner owner)
 {
     if (int(owner) < int(RigOwner::Unset) || int(owner) > int(RigOwner::Rental))
@@ -1888,7 +1909,10 @@ bool Fixture::loadXML(QXmlStreamReader &xmlDoc, Doc *doc,
         }
         else if (xmlDoc.name() == KXMLFixtureTransport)
         {
-            transport = xmlDoc.readElementText() == QLatin1String("WLED") ? WledTransport : ArtNetTransport;
+            const QString t = xmlDoc.readElementText();
+            transport = t == QLatin1String("WLED") ? WledTransport
+                      : t == QLatin1String("DDP")  ? DdpTransport
+                                                   : ArtNetTransport;
         }
         else if (xmlDoc.name() == KXMLFixtureStageLook)
         {
@@ -1963,6 +1987,10 @@ bool Fixture::loadXML(QXmlStreamReader &xmlDoc, Doc *doc,
         {
             m_owner.store(int(RigOwner::fromXmlName(xmlDoc.readElementText())), std::memory_order_relaxed);
         }
+        else if (xmlDoc.name() == KXMLFixtureRdmUid)
+        {
+            m_rdmUid = normalizedRdmUid(xmlDoc.readElementText());
+        }
         else if (xmlDoc.name() == KXMLFixtureChannelModifier)
         {
             QXmlStreamAttributes attrs = xmlDoc.attributes();
@@ -2025,7 +2053,9 @@ bool Fixture::loadXML(QXmlStreamReader &xmlDoc, Doc *doc,
                 /* A WLED patched as its LEDs: the definition is made for
                    it again, as many LEDs as its channels hold, laid over
                    universes from its address as it was saved. */
-                const bool universes = connection != Network || transport != WledTransport;
+                /* Only Art-Net/sACN (and DMX) lay LEDs over 512-channel
+                   universes; DDP and WLED's API take one run. */
+                const bool universes = connection != Network || transport == ArtNetTransport;
                 const int leds = WledFixture::ledsForChannels(int(channels), pixelsRgbw, address, universes);
                 pixelDef = WledFixture::pixelDefinition(fixtureDef, leds, pixelsRgbw,
                                                         universes ? int(address) : -1);
@@ -2240,6 +2270,8 @@ bool Fixture::saveXML(QXmlStreamWriter *doc) const
     }
     if (m_transport == WledTransport)
         doc->writeTextElement(KXMLFixtureTransport, QStringLiteral("WLED"));
+    else if (m_transport == DdpTransport)
+        doc->writeTextElement(KXMLFixtureTransport, QStringLiteral("DDP"));
     /* Upstream QLC+ skips a tag it does not know, so a show with looks set
        still opens there; Auto writes nothing, so a show without is unchanged. */
     if (stageLook() != AutoLook)
@@ -2248,6 +2280,10 @@ bool Fixture::saveXML(QXmlStreamWriter *doc) const
        says is byte-identical. */
     if (owner() != RigOwner::Unset)
         doc->writeTextElement(KXMLFixtureOwner, RigOwner::xmlName(owner()));
+    /* The RDM unit it is matched to: only when known (upstream skips it) */
+    if (m_rdmUid.isEmpty() == false)
+        doc->writeTextElement(KXMLFixtureRdmUid,
+                              QStringLiteral("%1:%2").arg(m_rdmUid.left(4), m_rdmUid.mid(4)));
     /* Channel count */
     doc->writeTextElement(KXMLFixtureChannels, QString::number(channels()));
 

@@ -258,6 +258,17 @@ private slots:
     /** No clip selected and no current track: Edit ▸ Duplicate is greyed
      *  and a real ⌘D changes nothing and opens nothing. */
     void duplicateIsDisabledWithNothingSelected();
+    /** A real ⌘A selects every clip on the timeline, on the focused
+     *  timeline and from the Functions list beside it; a text field on the
+     *  page keeps its own Select All; Edit ▸ Select All has ⌘A. */
+    void theSelectAllKeySelectsEveryClip();
+    /** ⌘A then ⌫ on the timeline: one question with the count ("Delete 3
+     *  clips"), every clip off, the tracks kept; one real ⌘Z brings all
+     *  three back. */
+    void deleteTakesEverySelectedClipInOneUndo();
+    /** ⌘A then ⌘C copies nothing and the page says Copy takes one clip
+     *  (3 are selected); with one clip selected ⌘C copies it. */
+    void copyWithSeveralClipsSelectedSaysItTakesOne();
     void droppedVideoLandsOnTheTrack();
     /** Scrolled sideways and down: a drop on the pinned track-header column
      *  is refused, one beside it lands at the time shown, on the row under

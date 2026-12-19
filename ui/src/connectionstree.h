@@ -31,6 +31,7 @@
 #include "qlcui_export.h"
 
 class QTreeWidgetItem;
+class QLCIOPlugin;
 class QMenu;
 class QTreeWidget;
 class QTimer;
@@ -363,6 +364,14 @@ private:
     /** Unicast a discovery probe at every address we believe in but have not
         heard from, so "silent" means no answer rather than no question. */
     void probeUnheardTargets();
+
+    /** RDM (docs/design/RDM_DISCOVERY.md): @a p if it speaks RDM, else NULL */
+    QLCIOPlugin *rdmPlugin(const QString &name) const;
+    static QLCIOPlugin *rdmPlugin(QLCIOPlugin *p);
+    /** The RDM Devices window on a node's ports (@a selectPort its
+     *  Port-Address to start on, or -1), or through a universe's patch */
+    void openRdmDevices(QLCIOPlugin *p, quint32 line, const QString &address, qint64 selectPort);
+    void openRdmUniverse(QLCIOPlugin *p, quint32 line, quint32 universe);
 
     static QString itemPath(class QTreeWidgetItem *item);
     /** Put the list back at @p value after a rebuild. */

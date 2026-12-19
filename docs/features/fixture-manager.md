@@ -339,13 +339,39 @@ brightness (not dimmed again by its own), and a realtime timeout of
 2.5 s. It reads the device first, shows the changes, and writes them on one
 **Yes**, then reads them back.
 
+**A WLED as its LEDs by DDP.** Connection **Network (WLED pixels, DDP)**
+sends the LEDs by DDP, WLED's own pixel protocol, instead of Art-Net or
+sACN. It is offered for a WLED model only, and its Mode list has only the
+two **Pixels** modes (DDP carries LEDs, nothing else). DDP has no
+universes: the LEDs go as **one run**, so the string has no gaps, the
+device has no start universe or DMX mode to set, and a long string is one
+stream. In the show it still takes universes of its own, one after another
+from channel 1, a channel per byte with no gaps (300 RGB LEDs: 900
+channels, two universes; the dialog says "Gets 2 universes of its own, one
+after another, sent to its IP as DDP."). Each goes out through the **DDP**
+output, aimed at the WLED's IP at the place in its run where that
+universe's channels go. A frame goes once all of its universes have given
+it, the last packet saying "show it now", so the string changes all at
+once. A look that holds is sent again once a second, no more, so the WLED
+doesn't time out back to its own effects and Wi-Fi is spared. **Fix on
+Device…** only asks that it listens (**Receive realtime streams** on), that
+its DMX start address is 1 (WLED moves what DDP sends by it), every
+segment, full brightness and the realtime timeout. The footer finds one
+whose universes don't go out through the DDP output ("is sent its LEDs by
+DDP, but U03 goes out as Art-Net: it needs the DDP output"), or not at the
+place in its run they hold; **Give It Its Own Universe** puts them right.
+Changing a pixel WLED from Art-Net/sACN to DDP in Fixture Properties lays
+it out again with no gaps and moves its universes to the DDP output.
+
 **Which way to drive a WLED.** Use **Network (WLED, JSON over Wi-Fi)** when
 the device should run its **own effects** (sent a look's state only when it
 changes): little traffic, fine on Wi-Fi, but each LED is the device's to
-work out. Use **Pixels** over Art-Net/sACN when the show should light **each
-LED** itself, in step with the master timer and every other fixture: a full
-frame for every LED, many times a second, so it wants a good network (wired,
-or strong Wi-Fi). A WLED receiving a stream **ignores its own effects** and
+work out. Use **Pixels** over Art-Net/sACN, or better by **DDP**, when the
+show should light **each LED** itself, in step with the master timer and
+every other fixture: a full frame for every LED, many times a second, so it
+wants a good network (wired, or strong Wi-Fi). DDP is the simpler of the
+two: nothing to number on the device, no gaps, and a held look is sent once
+a second instead of every frame. A WLED receiving a stream **ignores its own effects** and
 its API looks until the stream stops for the realtime timeout. So one
 device is one or the other: adding the same IP the other way says so in the
 dialog ("172.18.2.100 is already Sprinkles, driven through WLED's API ...

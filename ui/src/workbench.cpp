@@ -36,6 +36,7 @@
 #include <QDebug>
 
 #include "functioneditorguard.h"
+#include "app.h"
 #include "workbench.h"
 #include "statecolours.h"
 #include "previewkeep.h"
@@ -88,6 +89,7 @@
 #include "show.h"
 #include "efx.h"
 #include "doc.h"
+#include "contextmenus.h"
 
 /* A sequence's editor, as the Functions window had it: its steps (the
    chaser editor) over its bound scene's channels (the scene editor); a click
@@ -129,28 +131,6 @@ static QList<quint32> membersOf(Function *f)
         return c->functions();
     return QList<quint32>();
 }
-
-namespace
-{
-/* A link label underlined while the pointer is on it (the record pointer). */
-class HoverUnderline final : public QObject
-{
-public:
-    HoverUnderline(QLabel *label, std::function<QString(bool)> text)
-        : QObject(label), m_label(label), m_text(std::move(text)) {}
-
-    bool eventFilter(QObject *obj, QEvent *event) override
-    {
-        if (obj == m_label && (event->type() == QEvent::Enter || event->type() == QEvent::Leave))
-            m_label->setText(m_text(event->type() == QEvent::Enter));
-        return false;
-    }
-
-private:
-    QLabel *m_label;
-    std::function<QString(bool)> m_text;
-};
-} // namespace
 
 Workbench::Workbench(Doc *doc, QWidget *parent)
     : QWidget(parent)
@@ -286,6 +266,7 @@ Workbench::Workbench(Doc *doc, QWidget *parent)
         clear();
     });
     connect(m_doc, SIGNAL(modeChanged(Doc::Mode)), this, SLOT(slotModeChanged()));
+    connect(m_doc, &Doc::rehearsalModeChanged, this, &Workbench::slotModeChanged);
     // One selection (Q201): fixtures picked anywhere -- the Lighting Studio,
     // the 2D plot, the Fixture Manager, a VC button -- are what this edits,
     // whichever tab is in front.
@@ -530,7 +511,7 @@ void Workbench::buildHeader(QWidget *column)
     m_playBtn->setObjectName(QStringLiteral("workbenchPlay"));
     m_playBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
     connect(m_playBtn, &QToolButton::clicked, this, [this]() {
-        if (m_doc->mode() == Doc::Operate)
+        if (m_doc->isLocked())
         {
             // Operate: Blind <-> Play Live, one click each way.
             setPlayLive(!m_playLive);
@@ -572,30 +553,20 @@ void Workbench::buildHeader(QWidget *column)
     rigRow->addWidget(m_soloBtn);
     m_headerLayout->addLayout(rigRow);
 
-    // UX-61: a look built here is recorded as a cue in the Show Tree. One
-    // quiet line says so, only while there is something to record: in the
-    // theme's link colour, which reads on its page (a palette(mid) grey did
-    // not, on the dark themes), with no underline until the pointer is on it
-    // -- then underlined, as a link is, with the pointing hand.
-    m_recordPointer = new QLabel(head);
+    // UX-61: a look built here becomes a cue in the Show Tree: a button as
+    // the others in this column (it was a link, until bench D8), with the
+    // same words and the same doing as a scene's right-click menu.
+    m_recordPointer = new QToolButton(head);
     m_recordPointer->setObjectName(QStringLiteral("workbenchRecordPointer"));
-    auto pointerText = [](bool hovered) {
-        return QStringLiteral("<a href=\"record\" style=\"text-decoration: %1;\">%2</a>")
-            .arg(hovered ? QStringLiteral("underline") : QStringLiteral("none"),
-                 tr("Record it as a cue in the Show Tree ▸").toHtmlEscaped());
-    };
-    m_recordPointer->setText(pointerText(false));
-    m_recordPointer->setTextFormat(Qt::RichText);
-    m_recordPointer->setToolTip(tr("Open the Show Tree with Record ready: what is on stage becomes a new cue"));
+    m_recordPointer->setText(ContextMenus::recordAsCueText());
+    m_recordPointer->setToolButtonStyle(Qt::ToolButtonTextOnly);
     m_recordPointer->hide();
-    connect(m_recordPointer, &QLabel::linkActivated, this, [this]() { emit recordPointerClicked(); });
-    /* Underlined while the pointer is on the label (all of it is the link),
-       by the label's own Enter and Leave. Not by linkHovered: the setText()
-       that underlines forgets which link the pointer was on, so the label
-       never said it had left, and on a Mac the underline stayed for good
-       (bench M11, 2026-12-15). */
-    m_recordPointer->installEventFilter(new HoverUnderline(m_recordPointer, pointerText));
-    m_headerLayout->addWidget(m_recordPointer);
+    connect(m_recordPointer, &QToolButton::clicked, this, [this]() {
+        updateRecordPointer();      // the view may have lost its Show Tree since
+        if (m_recordPointer->isEnabled())
+            emit recordPointerClicked();
+    });
+    m_headerLayout->addWidget(m_recordPointer, 0, Qt::AlignLeft);
 
     col->addWidget(head);
 }
@@ -1250,18 +1221,45 @@ bool Workbench::recordPointerWanted() const
 {
     if (m_stack == nullptr || m_stack->playsItself())
         return false;
-    Function *f = m_doc->function(m_stack->rootFunction());
+    return worthRecording(m_doc->function(m_stack->rootFunction()));
+}
+
+QString Workbench::whyNoCue(const Doc *doc, const Function *f)
+{
+    if (!worthRecording(f))
+        return tr("It is empty: there is nothing for a cue to play");
+    if (doc->showTree() != nullptr && doc->showTree()->isGenerated(f->id()))
+        return tr("The Show Tree made this for a cue: it is in one already");
+    // A cue made where nobody can see it, nor undo it, is worse than none.
+    foreach (QWidget *w, QApplication::topLevelWidgets())
+        if (const App *app = qobject_cast<const App *>(w))
+            if (!app->showTreeInView())
+                return tr("The cue would go in the Show Tree, which this view doesn't have: "
+                          "pick one that does in View ▸ Workspace");
+    return QString();
+}
+
+bool Workbench::worthRecording(const Function *f)
+{
     if (f == nullptr)
         return false;
-    if (Scene *scene = qobject_cast<Scene *>(f))
+    if (const Scene *scene = qobject_cast<const Scene *>(f))
         return !scene->values().isEmpty() || !scene->palettes().isEmpty();
     return true;
 }
 
 void Workbench::updateRecordPointer()
 {
-    if (m_recordPointer != nullptr)
-        m_recordPointer->setVisible(recordPointerWanted());
+    if (m_recordPointer == nullptr)
+        return;
+    const bool wanted = recordPointerWanted();
+    if (wanted)
+    {
+        const QString why = whyNoCue(m_doc, m_doc->function(m_stack->rootFunction()));
+        m_recordPointer->setEnabled(why.isEmpty());
+        m_recordPointer->setToolTip(why.isEmpty() ? ContextMenus::recordAsCueTip() : why);
+    }
+    m_recordPointer->setVisible(wanted);
 }
 
 namespace
@@ -1280,9 +1278,9 @@ void Workbench::updateOnRig()
     const bool canPlay = m_stack != nullptr && m_stack->previewFunction() != Function::invalidId();
     // Operate: only the run is live -- a cue's Play and Solo stay in view,
     // greyed, saying why (they were hidden, and seemed gone).
-    const bool design = m_doc->mode() == Doc::Design;
+    const bool design = !m_doc->isLocked();
     const QString blindWhy = tr("Operate: only the run is live — editing here is blind and reaches the "
-                                "stage on GO. Switch to Design to preview.");
+                                "stage on GO. Switch to Design or Rehearsal to preview.");
     m_playBtn->setEnabled(true);
     if (m_soloBtn != nullptr)
     {
@@ -1337,14 +1335,14 @@ void Workbench::updateOnRig()
         onRigStyle(m_onRig, QString());
         if (!canPlay)
             onRigText(m_onRig, QString());
-        else if (m_doc->mode() != Doc::Design && m_stack->playsItself())
+        else if (m_doc->isLocked() && m_stack->playsItself())
         {
             // Operate: only the run is live; a cue edited here is blind
             // (docs/design/LIVE_BLIND.md) -- blue, as Blind is everywhere.
             onRigText(m_onRig, tr("Blind: edits reach the stage on GO"));
             onRigStyle(m_onRig, BlindStyle::labelSheet());
         }
-        else if (m_doc->mode() != Doc::Design)
+        else if (m_doc->isLocked())
         {
             onRigText(m_onRig, tr("Blind: edits stay off the stage"));
             onRigStyle(m_onRig, BlindStyle::labelSheet());
@@ -2722,7 +2720,7 @@ QStringList Workbench::effectSignature(Scene *scene) const
 void Workbench::startPreview()
 {
     // What is loaded plays, in Design only: never over a running show.
-    if (m_doc->mode() != Doc::Design || !isVisible() || m_previewHeld || m_stack == nullptr)
+    if (m_doc->isLocked() || !isVisible() || m_previewHeld || m_stack == nullptr)
     {
         updateOnRig();
         return;
@@ -2785,7 +2783,7 @@ void Workbench::refreshPreview()
 {
     // An edit, applied WITHOUT a stop/start (rapid start/stop on the timer
     // thread races): reset the scene's runtime so the next write re-reads it.
-    if (m_doc->mode() != Doc::Design || !isVisible() || m_previewHeld || m_stack == nullptr
+    if (m_doc->isLocked() || !isVisible() || m_previewHeld || m_stack == nullptr
         || m_ownPreview)
         return;
     Function *root = m_doc->function(m_stack->previewFunction());
@@ -2824,7 +2822,7 @@ void Workbench::startOperate()
     /* Operate: the preview can't run, so what is loaded is started directly,
        all channels live; a followspot effect look steers pan/tilt over it.
        No isRunning() guard: a stop lands on the next tick. */
-    if (m_doc->mode() != Doc::Operate || !isVisible() || m_stack == nullptr)
+    if (!m_doc->isLocked() || !isVisible() || m_stack == nullptr)
         return;
     // A cue edited in Live is blind (the tree's rule): nothing started here.
     if (m_stack->playsItself())
@@ -2845,7 +2843,7 @@ void Workbench::startOperate()
 
 void Workbench::setPlayLive(bool live)
 {
-    if (m_doc->mode() != Doc::Operate)
+    if (!m_doc->isLocked())
         live = false;
     if (live && (m_stack == nullptr || m_stack->playsItself()))
         live = false;
@@ -2880,11 +2878,15 @@ void Workbench::stopOperate()
 
 void Workbench::slotModeChanged()
 {
-    if (m_doc->mode() == Doc::Design)
+    if (!m_doc->isLocked())
     {
         /* Operate -> Design: the app stopped every function before the mode
            changed, so the operate run is already gone. Forget it and start a
-           fresh preview (a start only: no start/stop race). */
+           fresh preview (a start only: no start/stop race). Operate ->
+           Rehearsal mode: nothing was stopped, so what Play Live started
+           stops first; then it previews as Design does. */
+        if (m_doc->mode() == Doc::Operate)
+            stopOperate();
         m_operateFunction = Function::invalidId();
         m_previewFunction = Function::invalidId();
         const bool wasLive = m_playLive;
@@ -2946,7 +2948,7 @@ void Workbench::holdForRun(QStringList *held)
 
 void Workbench::playPicked()
 {
-    if (m_doc->mode() != Doc::Design || !m_heldByRun)
+    if (m_doc->isLocked() || !m_heldByRun)
         return;
     m_previewHeld = false;
     m_heldByRun = false;

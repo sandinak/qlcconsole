@@ -14,6 +14,7 @@ tab, the Show Tree, the footer and a board, in every theme.
 | **Risk** | the audience will see it | ✕ STAGE AT RISK, STOP ALL, Stop List's outline, the blackout recovery |
 | **Blind** | edits that don't reach the stage yet | EDITING in Operate / Screens only |
 | **Muted** | there but not acting | an Operate pick, tracked values |
+| **Rehearse** | the show runs for real, editing open | REHEARSAL on the Run tab and the mode button (Rehearsal mode) |
 
 Each role has a **text** colour (for words on the page) and a **fill** (for
 a chip or a row), with **onFill** for words on the fill. Never colour

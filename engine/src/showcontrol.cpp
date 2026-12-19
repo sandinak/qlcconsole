@@ -295,13 +295,20 @@ bool ShowControl::run(const Request &request, Route route)
     return execute(request);
 }
 
-void ShowControl::setRehearse(const Rehearse &rehearse)
+void ShowControl::setRehearse(const Rehearse &rehearse, bool sendsOut)
 {
     std::shared_ptr<const Rehearse> next;
     if (rehearse)
         next = std::make_shared<const Rehearse>(rehearse);
     QMutexLocker locker(&m_rehearseLock);
     m_rehearse.swap(next);
+    m_rehearseSends = bool(m_rehearse) && sendsOut;
+}
+
+bool ShowControl::rehearsalHoldsOut() const
+{
+    QMutexLocker locker(&m_rehearseLock);
+    return bool(m_rehearse) && !m_rehearseSends;
 }
 
 bool ShowControl::rehearsing() const
@@ -1375,7 +1382,7 @@ void ShowControl::sendOut(const Chaser *chaser, int step, const QString &cue)
     if (!messages.isEmpty() && m_doc != nullptr && m_doc->teachingSettings() != nullptr)
     {
         const bool blind = m_doc->inputOutputMap() != nullptr && m_doc->inputOutputMap()->outputInhibited();
-        const QString why = rehearsing() ? tr("Rehearse")
+        const QString why = rehearsalHoldsOut() ? tr("Rehearse")
                                        : m_doc->teachingSettings()->showControlHeldBecause(blind);
         if (!why.isEmpty())
         {

@@ -157,6 +157,9 @@ namespace ContextMenus
     /** Open, where a place edits the function in its own editor pane (the
      *  Functions tab) rather than the Workbench */
     QLC_UI_EXPORT QString editFunctionText();
+    /** A cue that plays it: a scene's menu and the Workbench's button */
+    QLC_UI_EXPORT QString recordAsCueText();
+    QLC_UI_EXPORT QString recordAsCueTip();
 
     /** Where fixtures and fixture groups were right-clicked, and what that
      *  place does its own way. Every hook may be left empty: the builder
@@ -268,7 +271,7 @@ namespace ContextMenus
     };
     /** The canon's function menu for @p functionIds (the first is the one
      *  clicked): Open in Workbench | Assign to Control… (Classic QLC+ view only, Q325), Runs ▸, Send to Show
-     *  Tree…, Used By ▸ | Move to Folder ▸ | Duplicate, Rename | Delete…. */
+     *  Tree… (a chaser), Record as a Cue (a scene), Used By ▸ | Move to Folder ▸ | Duplicate, Rename | Delete…. */
     QLC_UI_EXPORT void function(ContextMenu &menu, Doc *doc, const QList<quint32> &functionIds,
                                 const FunctionPlace &place);
 

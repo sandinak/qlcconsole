@@ -80,11 +80,11 @@ Detail and Carries describe the row and aren't text to type over. By
 universe has no Detail column: P and Target stand in its place.
 
 By universe, the rows carry the whole patch as columns, output side first:
-**P**, the protocol as one letter (A Art-Net, S sACN, W WLED, U a USB DMX
+**P**, the protocol as one letter (A Art-Net, S sACN, W WLED, D DDP, U a USB DMX
 interface — DMX USB, uDMX, Peperoni, Velleman —, M MIDI, O OSC, L OLA, B Loopback;
 any other its first letter; hover a letter for the name); **Target**, where it goes
 (the node's IP or broadcast for Art-Net, the unicast address or multicast for
-sACN, the lantern for WLED, the device itself for USB and MIDI; ⚠ in red when
+sACN, the lantern for WLED or DDP, the device itself for USB and MIDI; ⚠ in red when
 it can't be reached now, with why on hover); and **U**, the universe on the
 far end (for Art-Net the universe alone while net and subnet are 0, "15",
 else net:subnet:universe, "0:1:3"; the sACN universe). P, Target and U are
@@ -384,6 +384,52 @@ A node just heard reads **no RDM** until its first few replies agree.
 A node that answers RDM discovery with its table of devices reads **RDM**
 whatever its status byte says.
 
+## Find and set up fixtures by RDM
+
+RDM lets the console talk back to a fixture over its DMX cable: find what
+is on a line, see what each unit is and where it is addressed, and set its
+address, mode and label without climbing to its menu.
+
+Right-click an Art-Net node, one of its ports, or a universe patched to an
+output, and choose **Find RDM Devices…**. The window lists the node's ports
+on the left (a port needs no universe patched to it) and the devices found
+on the selected one on the right. **Find Devices** asks the line: the node
+searches its own DMX line, and each unit found is read (maker and model,
+label, address and the slots it uses, mode, firmware). Devices on another
+node or port never mix into the list.
+
+- **Identify** (the tick in the first column, or the button under the
+  list) makes a unit flash or move so you can see which one it is.
+  **Identify Off for All** stops every one; closing the window does too.
+- Select a unit to change its **Label**, **Address** or **Mode**, then
+  **Send to Device**. The table shows what the unit says afterwards, not
+  what was asked: a unit that refuses (an address that would run past 512,
+  a locked unit) says why in **Status**. Changing the mode changes the
+  number of slots, and the overlaps are checked again.
+- Units whose slots overlap are marked red, with whom they overlap.
+- Select several and **Address Them** lays them out one after another from
+  the address you give, each starting where the previous one ends.
+- **In the Show** says how each unit stands against the patch: the
+  fixture patched at its address (with a **?** until you confirm it with
+  **This Is the Fixture at This Address**, which the show then remembers),
+  **not patched**, or, for a unit the show knows that has since been moved,
+  where the show has it, with **Set Device to the Show's Address** to send
+  it back. A fixture patched in the show that does not answer is not
+  flagged: most conventional and many LED fixtures have no RDM.
+
+RDM works only in **Design**: in Operate the window shows the last
+results and changes nothing. What can answer:
+
+- **Art-Net nodes that do RDM.** Many cheap nodes only send DMX and find
+  nothing (their row says **no RDM**). A node that speaks both Art-Net and
+  sACN is searched over Art-Net even when the show sends it sACN; sACN
+  itself carries no RDM.
+- **An Enttec DMX USB Pro** (or a DMXking ultraDMX RDM Pro) on a wired
+  line, through the universe patched to it. Searching a wired line pauses
+  its DMX for a few seconds.
+- **OLA**, as an Art-Net node, with RDM devices of its own or its dummy
+  test devices.
+
 ## Patches follow the network
 
 Art-Net, E1.31 (sACN) and OSC universes are patched to a **network**, not
@@ -545,7 +591,7 @@ until you say so.
 
 While **Only transmit on rig networks** is on (it is unless you turn it
 off; it is a setting of this computer, not the show), every Art-Net,
-E1.31 (sACN), OSC and WLED output is checked:
+E1.31 (sACN), OSC, WLED and DDP output is checked:
 
 - An output whose interface — or, for a WLED, the interface this computer
   would reach the device through — is **not on a rig network is held**:
@@ -678,6 +724,42 @@ node, Rescan and opening the dialog send nothing to it. Nodes set from a
 front panel or a web page may ignore ArtIpProg — the dialog then says it
 got no answer.
 
+## OLA nodes
+
+A computer running [OLA](https://www.openlighting.org/ola/) (olad, the Open
+Lighting Architecture daemon, often a Raspberry Pi with USB DMX widgets on
+it) is reached like any Art-Net or sACN node: send the universe to its
+address. **The console checks that the node takes what it is sent.** Each
+universe sent to an address (Art-Net to a node's IP, or sACN unicast) is
+asked whether that address runs olad, on olad's web page (port 9090). When
+it does, the node's patch is read and compared with what this show sends:
+
+- an **input** on the node has to listen for exactly what the universe
+  sends — the same Art-Net net:subnet:universe, or the same sACN universe;
+- the OLA universe that input feeds has to have an **output** (a USB
+  widget, a DMX port, another protocol), or nothing reaches the fixtures.
+
+What doesn't match is said in three places: the footer (**N universe(s)
+not taken by their OLA node**, one line each, with **Open OLA Page** to
+patch it there), the universe's Output in **Connections** (in red with a
+⚠; hover it for why), and under the connection's settings as you type an
+address or a universe ("Nothing on OLA at 172.18.2.218 listens for Art-Net
+0:0:5 (it listens for Art-Net 0:0:2, 0:0:3)"). When all is well the
+settings say where it goes: "OLA universe 2 on 172.18.2.218 takes Art-Net
+0:0:2 and sends it out on Dummy Port". When another source feeds the same
+OLA universe, that is said too: OLA merges them (LTP unless set to HTP), so
+whatever else sends there mixes in.
+
+It only reads. Nothing is ever written to the node: patch it on its own OLA
+page (Open OLA Page, or `http://<its address>:9090`). OLA's Art-Net input
+listens on its universe's low four bits under the net and subnet in its
+Art-Net settings, so sACN is the simpler match: OLA's sACN input listens on
+the OLA universe's own number. Broadcast Art-Net and sACN multicast name no
+node, so they aren't checked; send to the node's address to have it
+checked. An address that isn't an OLA node is asked again every five
+minutes (or at once when its patch or settings change); one that stops
+answering is the output's own trouble, not a patch to fix.
+
 ## WLED output
 
 A new output plugin for Wi-Fi LED controllers running WLED (lanterns,
@@ -788,6 +870,34 @@ keep the backups on the same network as the primary.
 So far the WLED output has been checked against a stand-in that answers
 like a WLED device, not yet against real WLED hardware on a show network —
 try it on your own devices before relying on it for a show.
+
+## DDP output
+
+**DDP** (UDP port 4048) is WLED's own pixel protocol, also spoken by
+xLights, ESPixelStick and Falcon controllers. The DDP output sends a WLED's
+LEDs as **one run**: there are no universes on the device, so nothing to
+number there, and a long string has no gaps. Add the WLED with the
+connection **Network (WLED pixels, DDP)** and patching does the rest
+([Fixture Manager](fixture-manager.md)): the string takes universes of its
+own in the show, one after another, each sent through the DDP output to the
+WLED's IP (**P** is D, **Target** the WLED).
+
+- A universe's settings say where its channels go in the device's run:
+  `outputIP`, and for a string over several universes `ddpOffset` (the byte
+  on the device its first channel goes to: 0, 512, 1024…), `ddpAddress`
+  and `ddpChannels` (which of its channels: from 1, as many as the string
+  has there) and `ddpPixel` (3 RGB, 4 RGBW). Patching sets them; the
+  footer says when they no longer match the fixture.
+- The universes aimed at one device are put together as one frame, sent
+  once every one of them has given it, in packets of whole LEDs (480 RGB or
+  360 RGBW), the last one saying "show it now": the whole string changes
+  at once. A universe that's late holds nothing up.
+- A look that holds is sent again **once a second**, no more: Wi-Fi is
+  spared, and the WLED doesn't time out back to its own effects.
+- The rig network gate holds it like every other network output.
+
+The DDP output is checked against a stand-in device here; try it on your
+own WLED before relying on it for a show.
 
 ## Everything for a universe is on Devices
 

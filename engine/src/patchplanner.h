@@ -207,8 +207,27 @@ public:
      *  (or broadcast), as consecutive universe numbers -- WLED takes the ones
      *  after its start universe for the LEDs past the first. Through the WLED
      *  output it is WledOtherOutput ("WLED"). @p detail for WledOutOfOrder:
-     *  the numbers they go out as. */
+     *  the numbers they go out as.
+     *
+     *  Patched as its LEDs over DDP (Network (WLED pixels, DDP):
+     *  WledFixture::sendsDdp()), each universe it reaches goes out through
+     *  the DDP output to its IP, at the place in its run that universe holds
+     *  (ddpPart()); anything else there is WledOtherOutput ("ArtNet"...), a
+     *  place that is not its own WledStale. */
     static WledRoute wledRoute(Doc *doc, const Fixture *fx, QString *detail = NULL);
+
+    /** Where universe @p k (0: its first) of a DDP pixel WLED goes in its
+     *  run of LEDs: the DDP output's "ddpAddress" (1-based channel its part
+     *  starts at there), "ddpChannels", "ddpOffset" (the byte on the device)
+     *  and "ddpPixel" (3, or 4 for RGBW). */
+    struct DdpPart
+    {
+        int address = 1;
+        int channels = 0;
+        int offset = 0;
+        int pixel = 3;
+    };
+    static DdpPart ddpPart(const Fixture *fx, int k);
 
     /** Put each of @p fixtureIds that is a WLED by its own API and not
      *  routed (wledRoute()) where it is heard: a universe of its own for its

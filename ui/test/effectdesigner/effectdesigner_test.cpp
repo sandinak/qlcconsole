@@ -889,6 +889,47 @@ void EffectDesigner_Test::leavingADesignerAsksFirst()
     QVERIFY(st->cue(c1)->layer(l1)->looks.isEmpty());
 }
 
+/* Record as a Cue while a draft is being designed: the cue is made, Keep
+   designing keeps the Workbench and the selection where they are, and the
+   hint says so instead of showing the new cue. */
+void EffectDesigner_Test::recordAsACueKeepsDesigning()
+{
+    FixtureGroup *towers = group("Towers", 0, 3);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::NonTracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    Target t;
+    t.groups << towers->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    Scene *take = new Scene(m_doc);
+    take->setName("Take");
+    take->setValue(m_doc->fixtures().first()->id(), 0, 77);
+    m_doc->addFunction(take);
+    EffectDesigner::plugIntoWorkbench();
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.designEffectOnLayer(c1, l1, t));
+    Workbench *bench = view.dockedWorkbench();
+    QVERIFY(bench != nullptr);
+    EffectDesigner *ed = qobject_cast<EffectDesigner *>(bench->effectPane());
+    QVERIFY(ed != nullptr);
+    QVERIFY(ed->pickEffect("Dimmer Phaser"));
+    int asked = 0;
+    bench->setConfirm([&asked](const QString &, const QString &) { ++asked; return false; });
+
+    const quint32 made = view.recordAsCue(take->id());
+    QVERIFY(st->cue(made) != nullptr);
+    QCOMPARE(asked, 1);
+    QCOMPARE(bench->effectPane(), static_cast<QWidget *>(ed));
+    QCOMPARE(view.currentCueId(), c1);
+    const QLabel *hint = view.findChild<QLabel *>("stDropHint");
+    QVERIFY(hint != nullptr);
+    QVERIFY2(hint->text().contains("Still on"), qPrintable(hint->text()));
+}
+
 /* Board Q264: in the qlcconsole view the Library's effect doors open the
    designer -- + Palette ▸ Effect on the bench (nothing is made until it is
    kept) and Edit Effect on the palette it starts from -- while every other

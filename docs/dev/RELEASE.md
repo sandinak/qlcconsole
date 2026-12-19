@@ -589,6 +589,18 @@ are in the file's header. `make pool-status` lists the Macs, the Linux host
 and the Pi with load, free disk and lock. Hosts are always probed by the
 address in the conf, never a `.local` name.
 
+`qlc-gate-aws` is an EC2 instance and costs money while it runs, so it is up
+only when needed (`platforms/macos/gate-ec2.sh`). The conf names its instance
+id; its address is looked up each time, and ssh goes through a house host (ender may
+be out on a VPN; the instance lets in only the house). While it runs it is picked first; when
+it is stopped, a gate starts it only if no other Linux host is free, and takes
+whichever is ready first. Starting needs a valid `aws login` on the Mac; when
+that has expired the gate says so and uses the other hosts. It stops itself
+after 15 minutes without a gate: a systemd timer on the instance, put there
+by `gate-ec2.sh install SPEC`, so no login or awake Mac is needed for that.
+`make pool-status` shows its state and idle minutes; starts are logged in
+`~/gates/aws.log` here, stops in the same file there.
+
 The Pi (`pi`, explicit only): 4 cores, no ccache, and a 29 GB card that runs
 nearly full; a run refuses to start with under 2.5 GB free
 (`GL_MINFREE_MB`), and builds Release with `-j3` for both quick and strict.

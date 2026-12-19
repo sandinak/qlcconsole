@@ -83,6 +83,7 @@ private slots:
      *  clicking another row asks, and Keep designing puts the selection
      *  back. */
     void leavingADesignerAsksFirst();
+    void recordAsACueKeepsDesigning();
     /** Board Q264: the Library's + Palette ▸ Effect and Edit Effect open
      *  the designer (the bench, on the cue's groups; the palette it starts
      *  from); every other palette type stays the Look Editor's. */

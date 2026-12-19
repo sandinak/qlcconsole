@@ -30,6 +30,7 @@
 #include <QImage>
 #include <QDir>
 #include <QtTest>
+#include <QComboBox>
 
 #include "../../../engine/test/common/stdprelude.h"
 #include "showtreecontroller.h"
@@ -635,6 +636,40 @@ void ShowNotes_Test::aClashHintSurvivesTheBatchAndNamesEveryKey()
     QLabel *hint = view.findChild<QLabel *>("stDropHint");
     QVERIFY(hint != nullptr);
     QVERIFY2(hint->text().contains(sb.key) && hint->text().contains("hidden"), qPrintable(hint->text()));
+}
+
+void ShowNotes_Test::theNotesListFiltersToThisRehearsal()
+{
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeView view(nullptr, m_doc);
+    ShowNotesList *list = view.showAllNotes();
+    QVERIFY(list != nullptr);
+    QComboBox *state = list->findChild<QComboBox *>(QStringLiteral("stNotesFilterState"));
+    QVERIFY(state != nullptr);
+    // No rehearsal yet: not offered.
+    QVERIFY(state->findData(int(ShowNotesList::ThisRehearsal)) < 0);
+
+    // Note times are whole seconds: a second apart each side of the session.
+    const quint32 before = st->addNote(NoteKind::Cue, m_cue1, "Before");
+    QTest::qWait(1100);
+    m_doc->setRehearsalMode(true);
+    const quint32 during = st->addNote(NoteKind::Cue, m_cue2, "During");
+    QVERIFY(ShowNotesList::inLastRehearsal(m_doc, *st->note(during)));
+    m_doc->setRehearsalMode(false);
+    m_doc->setMode(Doc::Design);
+    QTest::qWait(1100);
+    const quint32 after = st->addNote(NoteKind::Cue, m_cue3, "After");
+    QVERIFY(!ShowNotesList::inLastRehearsal(m_doc, *st->note(before)));
+    QVERIFY(!ShowNotesList::inLastRehearsal(m_doc, *st->note(after)));
+
+    // Offered, and picked the first time.
+    QVERIFY(state->findData(int(ShowNotesList::ThisRehearsal)) >= 0);
+    QCOMPARE(state->currentData().toInt(), int(ShowNotesList::ThisRehearsal));
+    QCOMPARE(list->listedNotes(), QList<quint32>({ during }));
+    list->setStateFilter(ShowNotesList::AllNotes);
+    QCOMPARE(list->listedNotes().count(), 3);
+    list->refresh();                                 // not picked again
+    QCOMPARE(state->currentData().toInt(), int(ShowNotesList::AllNotes));
 }
 
 void ShowNotes_Test::exportMakesMarkdownAndPdf()
