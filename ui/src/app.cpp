@@ -13096,7 +13096,8 @@ int App::followChipWidth(const QString &plain)
     m_followChipMeasure->hide();
     m_followChipMeasure->setFont(m_statusFollowLabel->font());
     m_followChipMeasure->setContentsMargins(m_statusFollowLabel->contentsMargins());
-    m_followChipMeasure->setStyleSheet(m_statusFollowLabel->styleSheet());
+    if (m_followChipMeasure->styleSheet() != m_statusFollowLabel->styleSheet())
+        m_followChipMeasure->setStyleSheet(m_statusFollowLabel->styleSheet());
     m_followChipMeasure->setText(plain);
     return qMax(m_followChipMeasure->sizeHint().width(), m_followChipMeasure->minimumSizeHint().width());
 }

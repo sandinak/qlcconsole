@@ -504,8 +504,10 @@ void FooterContrast_Test::aMacOSSwitchAppliesTheThemeOnce()
     struct Changes : public QObject
     {
         int count = 0;
+        int sheets = 0;         // applyTheme() sets the window's sheet once
         bool eventFilter(QObject *, QEvent *e) override
         {
+            sheets += e->type() == QEvent::StyleChange ? 1 : 0;
             count += e->type() == QEvent::ApplicationPaletteChange ? 1 : 0;
             return false;
         }
@@ -526,10 +528,11 @@ void FooterContrast_Test::aMacOSSwitchAppliesTheThemeOnce()
 
     useTheme(App::ThemeBlue, false);
     quiet();
-    changes.count = 0;
+    changes.count = changes.sheets = 0;
     emit hints->colorSchemeChanged(Qt::ColorScheme::Dark);
     settle(200);
     QCOMPARE(changes.count, 0);
+    QCOMPARE(changes.sheets, 0);
     QCOMPARE(m_app->m_theme, int(App::ThemeBlue));
     QCOMPARE(QApplication::palette().color(QPalette::Window),
              App::themePalette(App::ThemeBlue, m_native).color(QPalette::Window));
@@ -542,9 +545,19 @@ void FooterContrast_Test::aMacOSSwitchAppliesTheThemeOnce()
 
     // On Default: worked out again, every widget has it (the stylesheet holds
     // a widget's colours until it is set again), the chips read on it, and
-    // that is the end of it.
+    // that is the end of it. Once: what one applyTheme() does, measured first.
     useTheme(App::ThemeDefault, true);
     quiet();
+    s_macDark = false;
+    changes.sheets = 0;
+    m_app->m_defaultPaletteStale = true;
+    m_app->applyTheme();
+    quiet();
+    const int once = changes.sheets;
+    QVERIFY(once > 0);
+    useTheme(App::ThemeDefault, true);
+    quiet();
+    changes.sheets = 0;
     QVERIFY(m_app->statusBar()->palette().color(QPalette::Window).lightness() < 80);
     s_macDark = false;
     emit hints->colorSchemeChanged(Qt::ColorScheme::Light);
@@ -552,6 +565,7 @@ void FooterContrast_Test::aMacOSSwitchAppliesTheThemeOnce()
     QCOMPARE(m_app->statusBar()->palette().color(QPalette::Window),
              QApplication::palette().color(QPalette::Window));
     quiet();
+    QCOMPARE(changes.sheets, once);
     m_app->m_statusOverridesChip->setText(QStringLiteral("Overrides"));
     m_app->m_statusOverridesChip->show();
     QMap<QString, QPair<double, QString>> worst;
