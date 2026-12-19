@@ -85,6 +85,32 @@ never edit the show file). Save after each.
       calibration targets: they carry no dimensions, so measure where you
       put them), gaff tape, a flashlight.
 
+## Running the show on 0.6: what changed since 0.5.2 (2026-12-19)
+
+From the show-safety read of 0.6.0 against 0.5.2. Rehearse these once
+on evoms with the real show before the night.
+
+- [ ] **Run tab, Operate: a click only picks a cue.** It no longer puts
+      the cue on standby. **Enter** or **Load** does; GO plays what is on
+      standby, never the row you clicked.
+- [ ] **Run tab, Operate: the list's Stop asks twice.** Press it again
+      within a moment to stop the list.
+- [ ] **A board's Blackout key needs a one-second hold in Operate.** A tap
+      does nothing and the footer says it is arming. The toolbar's
+      Blackout and its shortcut still act at once; ALL OFF is never held.
+- [ ] **A board's Grand Master fader must be picked up** after the show
+      opens, the board is replugged or the Mac wakes: move it past the
+      level the master is at before it takes over (a pull to 0 always
+      works at once).
+- [ ] **What ALL OFF and STOP leave on.** A fixture whose **Behaves as:**
+      (Lighting Studio, the fixture's fields) is Machinery, One-shot or
+      Switch is held at its level until the next GO. In CoupDeGras only
+      **Main drape 2 curtain** should be (the four fountain relays are
+      set to **Light**, owner 2026-12-19). Check with one ALL OFF.
+- [ ] **Holding Space or ⌘↩ is one GO** (fixed after 0.6.0). On a build
+      without the fix, a GO key held past a quarter of a second went on
+      through the next cue.
+
 ## Arriving
 
 1. Plug the USB DMX interface into the Mac and the room's DMX line (booth
