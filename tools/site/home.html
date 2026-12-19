@@ -41,7 +41,9 @@ color-scheme:light;background:var(--bg);color:var(--ink);font-size:17px;line-hei
 .qx .fine b{color:var(--stink)}
 .qx .hero .wrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(28px,4vw,64px);align-items:center}
 .qx .uses{list-style:none;margin:40px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
-.qx .uses li{border:1px solid #3a3e45;border-radius:999px;padding:6px 14px;font-size:15px;margin:0}
+.qx .uses li{margin:0}
+.qx .uses a{display:inline-block;border:1px solid #3a3e45;border-radius:999px;padding:6px 14px;font-size:15px;color:var(--stink);text-decoration:none}
+.qx .uses a:hover,.qx .uses a:focus-visible{border-color:var(--amber);color:var(--amber)}
 .qx .news{margin:28px 0 0;padding-top:20px;border-top:1px solid #2e3238;font-size:16px;color:var(--stsoft)}
 .qx .news b{color:var(--amber);margin-right:.4em}
 .qx .news a{color:var(--stink)}
@@ -112,8 +114,8 @@ color-scheme:light;background:var(--bg);color:var(--ink);font-size:17px;line-hei
       <source src="{{IMG:tools/site/assets/hero-montage-6.mp4}}" type="video/mp4"></video></div>
   </div>
   <div class="wrap">
-    <ul class="uses" aria-label="Made for">
-      <li>Theatre and musicals</li><li>Dance</li><li>Concerts and bands</li><li>Show choir</li><li>Worship</li><li>Corporate and events</li><li>Touring</li><li>Classrooms</li>
+    <ul class="uses" aria-label="Made for: what qlcconsole brings to each">
+      <li><a href="/features/made-for/#theatre-and-musicals">Theatre and musicals</a></li><li><a href="/features/made-for/#dance">Dance</a></li><li><a href="/features/made-for/#concerts-and-bands">Concerts and bands</a></li><li><a href="/features/made-for/#show-choir">Show choir</a></li><li><a href="/features/made-for/#worship">Worship</a></li><li><a href="/features/made-for/#corporate-and-events">Corporate and events</a></li><li><a href="/features/made-for/#touring">Touring</a></li><li><a href="/features/made-for/#classrooms">Classrooms</a></li>
     </ul>
     {{NEWS}}
   </div>
