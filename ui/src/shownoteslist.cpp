@@ -40,6 +40,7 @@
 #include <QDateTime>
 #include <QLocale>
 #include <QUrl>
+#include <QSignalBlocker>
 
 #include "shownoteslist.h"
 #include "shownotespane.h"
@@ -138,6 +139,8 @@ ShowNotesList::ShowNotesList(Doc *doc, QWidget *parent)
         connect(st, &ShowTreeController::notesChanged, this, &ShowNotesList::refresh);
         connect(st, &ShowTreeController::changed, this, &ShowNotesList::refresh);
     }
+    if (m_doc != nullptr)
+        connect(m_doc, &Doc::rehearsalModeChanged, this, &ShowNotesList::refresh);
     resize(820, 480);
     refresh();
 }
@@ -168,6 +171,16 @@ void ShowNotesList::setTextFilter(const QString &text)
     m_text->setText(text);
 }
 
+bool ShowNotesList::inLastRehearsal(const Doc *doc, const Note &note)
+{
+    if (doc == nullptr || !doc->rehearsalStarted().isValid() || note.when.isEmpty())
+        return false;
+    const QDateTime when = QDateTime::fromString(note.when, Qt::ISODate);
+    if (!when.isValid() || when < doc->rehearsalStarted())
+        return false;
+    return !doc->rehearsalEnded().isValid() || when <= doc->rehearsalEnded();
+}
+
 QList<Note> ShowNotesList::filtered() const
 {
     QList<Note> out;
@@ -180,6 +193,8 @@ QList<Note> ShowNotesList::filtered() const
     for (const Note &n : st->allNotes())
     {
         if ((state == OpenNotes && n.done) || (state == DoneNotes && !n.done))
+            continue;
+        if (state == ThisRehearsal && !inLastRehearsal(m_doc, n))
             continue;
         if (!item.isEmpty() && item != QStringLiteral("%1:%2").arg(noteKindToString(n.kind)).arg(n.target))
             continue;
@@ -197,6 +212,22 @@ void ShowNotesList::refresh()
     ShowTreeController *st = controller();
     if (st == nullptr)
         return;
+    /* After a Rehearsal mode session: "This rehearsal" is offered, and
+       picked the first time -- the notes to work from afterwards. */
+    if (m_doc != nullptr && m_doc->rehearsalStarted().isValid()
+        && m_state->findData(int(ThisRehearsal)) < 0)
+    {
+        m_state->addItem(tr("This rehearsal"), int(ThisRehearsal));
+        m_state->setItemData(m_state->count() - 1,
+                             tr("The notes written since Rehearsal mode last began (until it ended)"),
+                             Qt::ToolTipRole);
+    }
+    if (!m_rehearsalPicked && m_state->findData(int(ThisRehearsal)) >= 0)
+    {
+        m_rehearsalPicked = true;
+        const QSignalBlocker block(m_state);
+        m_state->setCurrentIndex(m_state->findData(int(ThisRehearsal)));
+    }
     // The items that have notes, in the order of their newest note.
     {
         m_filling = true;

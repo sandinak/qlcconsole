@@ -926,6 +926,19 @@ public:
      */
     virtual bool sendRDMCommand(quint32 universe, quint32 line, uchar command, QVariantList params);
 
+    /**
+     * Send a RDM command to one port of one discovered device (a node),
+     * whether or not any universe is patched there: what a rig-setup tool
+     * needs, since a new node or a spare port has no patch. @a target is the
+     * device's address as discoveredDevices() gives it, @a port its
+     * protocol universe for that port (Device::portUniverses). With
+     * @a flush, discovery asks the device to search its line again first.
+     * Replies come by rdmValueChanged() and carry NODE_IP and PORT_ADDRESS.
+     * Default: not supported (false).
+     */
+    virtual bool sendRDMToPort(quint32 line, const QString &target, quint32 port,
+                               uchar command, QVariantList params, bool flush = false);
+
 signals:
     /**
      * Notify the listeners that some RDM information has been processed
@@ -994,11 +1007,11 @@ private:
 /* The interface's identity, bumped whenever its virtual table changes
    (review 13 L6: 0.4.8 added flushOutput(), forgetOutput() and the
    closing-frame source; 0.4.9 inputDeviceLocation(); 0.4.13
-   inputDeviceId()): a plugin built
+   inputDeviceId(); 0.7.0 sendRDMToPort()): a plugin built
    against an older one is refused
    by QPluginLoader -- it would call through the wrong slots -- rather than
    loaded. Every in-tree plugin names it with this macro. */
-#define QLCIOPlugin_iid "org.qlcconsole.QLCIOPlugin/0.4.13.1"
+#define QLCIOPlugin_iid "org.qlcconsole.QLCIOPlugin/0.7.0.1"
 
 Q_DECLARE_INTERFACE(QLCIOPlugin, QLCIOPlugin_iid)
 

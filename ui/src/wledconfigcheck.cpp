@@ -254,8 +254,12 @@ WledConfigCheck::Finding WledConfigCheck::evaluate(Doc *doc, const Fixture *fx, 
     else
     {
         // Art-Net or sACN: what its universe sends, and where it starts.
+        /* DDP (its LEDs as one run, no universes): nothing to set but that
+           it listens, and that its start address shifts nothing -- WLED
+           adds it, in whole LEDs, to where DDP's data lands. */
+        const bool ddp = WledFixture::sendsDdp(fx);
         int wantPort = 0, wantUni = -1;
-        if (doc != nullptr && fx->isPatched())
+        if (doc != nullptr && fx->isPatched() && !ddp)
         {
             InputOutputMap *io = doc->inputOutputMap();
             OutputPatch *op = io->outputPatch(fx->universe());
@@ -276,11 +280,12 @@ WledConfigCheck::Finding WledConfigCheck::evaluate(Doc *doc, const Fixture *fx, 
             }
         }
         const QString modeName = fx->fixtureMode() != nullptr ? fx->fixtureMode()->name() : QString();
-        const int wantMode = WledFixture::dmxModeFor(fx);
+        const int wantMode = ddp ? -1 : WledFixture::dmxModeFor(fx);
 
         if (!realtime && both.isEmpty())
         {
-            f.problems << tr("does not listen for Art-Net or sACN at all");
+            f.problems << (ddp ? tr("does not listen for realtime streams (DDP) at all")
+                               : tr("does not listen for Art-Net or sACN at all"));
             wantLive[QStringLiteral("en")] = true;
             f.changes << tr("Receive realtime streams: off → on");
         }
@@ -297,7 +302,14 @@ WledConfigCheck::Finding WledConfigCheck::evaluate(Doc *doc, const Fixture *fx, 
             wantDmx[QStringLiteral("uni")] = wantUni;
             f.changes << tr("Universe: %1 → %2").arg(uni).arg(wantUni);
         }
-        if (fx->isPatched() && addr != int(fx->address()) + 1)
+        if (ddp && addr >= (WledFixture::isRgbw(fx) ? 4 : 3))
+        {
+            f.problems << tr("starts at DMX address %1, which moves what DDP sends by %2 LEDs")
+                              .arg(addr).arg(addr / (WledFixture::isRgbw(fx) ? 4 : 3));
+            wantDmx[QStringLiteral("addr")] = 1;
+            f.changes << tr("Start address: %1 → 1").arg(addr);
+        }
+        else if (!ddp && fx->isPatched() && addr != int(fx->address()) + 1)
         {
             f.problems << tr("starts at address %1, it is patched at %2").arg(addr).arg(fx->address() + 1);
             wantDmx[QStringLiteral("addr")] = int(fx->address()) + 1;

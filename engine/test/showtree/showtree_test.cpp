@@ -889,6 +889,35 @@ void ShowTree_Test::pointCuesRoundTripInXml()
     delete other;
 }
 
+void ShowTree_Test::calledAtRoundTripsInXml()
+{
+    Production p;
+    p.id = 1;
+    p.name = "P";
+    CueList list;
+    list.id = 2;
+    list.name = "L";
+    for (int i = 0; i < 3; ++i)
+    {
+        Cue c;
+        c.id = 10 + i;
+        c.calledAt = i == 1 ? -1 : i * 2500;
+        list.cues << c;
+    }
+    p.lists << list;
+    const QByteArray xml = productionXml(p);
+    QCOMPARE(xml.count("CalledAt="), 2);
+    QVERIFY(xml.contains("CalledAt=\"5000\""));
+    QXmlStreamReader r(xml);
+    r.readNextStartElement();
+    Production back;
+    QVERIFY(ShowTree::loadXML(r, back));
+    QCOMPARE(back.lists.first().cues.at(0).calledAt, 0);
+    QCOMPARE(back.lists.first().cues.at(1).calledAt, -1);
+    QCOMPARE(back.lists.first().cues.at(2).calledAt, 5000);
+    QCOMPARE(productionXml(back), xml);
+}
+
 void ShowTree_Test::crewCallsRoundTripWithTheShow()
 {
     ShowTreeController *st = m_doc->showTree();

@@ -371,7 +371,7 @@ try {
     Check 'win.plugin.multimedia' ($mm.Count -gt 0) "no multimedia backend"
     $ioDir = Join-Path $InstA 'Plugins'
     $io = @(Get-ChildItem -LiteralPath $ioDir -Filter *.dll -ErrorAction SilentlyContinue | ForEach-Object { $_.BaseName })
-    $wantIo = @('artnet', 'dmxusb', 'e131', 'enttecwing', 'hidplugin', 'loopback', 'midiplugin', 'os2l', 'osc', 'udmx', 'wled')
+    $wantIo = @('artnet', 'dmxusb', 'e131', 'enttecwing', 'hidplugin', 'loopback', 'midiplugin', 'os2l', 'osc', 'udmx', 'wled', 'ddp')
     $missIo = $wantIo | Where-Object { $io -notcontains $_ }
     Check 'win.plugin.io' (-not $missIo) "missing I/O plugins: $($missIo -join ', ') (have: $($io -join ' '))"
     $langs = @('de_DE', 'es_ES', 'fr_FR', 'it_IT', 'nl_NL', 'cz_CZ', 'pt_BR', 'ca_ES', 'ja_JP')

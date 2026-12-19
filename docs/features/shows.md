@@ -125,6 +125,8 @@ Show Review lists it (**FILE-08**).
   add.
 - **New sequence on a track** — ⌘E; **Add a track** — ⌘N; **audio** and **video** — **Edit ▸ New audio** / **New video** (no keys: ⌘A is Select All and ⌘D Duplicate, as in every list). The keys work anywhere on the Shows page (on this page ⌘N is Add a track, not File ▸ New). A text field keeps ⌘A for Select All.
 - **Duplicate** — ⌘D (**Edit ▸ Duplicate**), anywhere on the Shows page: the selected clip again right after itself on its track (if there is room), else the selected track again, with its clips, as a new track. Greyed, and ⌘D does nothing, with neither selected. One ⌘Z takes it back.
+- **Select every clip** — ⌘A (**Edit ▸ Select All**), anywhere on the Timeline page, the Functions list beside it included: every clip on every track, ready to delete or move. A text field (a name being typed) keeps ⌘A for its own text.
+- **Several clips selected** (⌘A, Shift-click or a drag around them) — **⌫** (or Edit ▸ Delete) takes them all off the timeline after one question with the count ("Delete 3 clips from the timeline?"; one clip goes without asking); the tracks and the functions stay, and one ⌘Z brings them all back. **Copy** takes one clip: with several selected ⌘C copies nothing and the bar above the timeline says so; select one clip to copy it, then Paste.
 - **Several songs on a track** — songs sit one after another on a lane, never over each other. A new, existing or pasted audio goes at the playhead, or right after the clip in the way (the footer says so); touching clips are fine. To fit a song into the space left by a longer one, drag the longer one's right edge in: the trimmed-off part is free again.
 - **Edit an item** — double-click it (a scene clip opens its scene).
 - **Time an item exactly** — ⌘T: its start and length. A sequence or
@@ -509,6 +511,35 @@ video plays in the viewer, an Operate track's too.
 | **Missed after** | 2.0 s | No GO this long after the cue's time: missed, and the next cue is called. |
 | **Standby before** | 5.0 s | How long before the cue its Standby comes. A GO before the Standby is a stray GO. |
 | **Speak the calls** | off | Say each Standby and GO aloud too. Greyed when the computer has no voice. |
+
+### Rehearse a cue list
+
+A cue list need not be on a Show to be rehearsed. On the **Run** tab,
+**Rehearse…** calls the list the tab follows; in the **Show Tree**, a
+list's right-click has **Rehearse…** too (it opens on the Run tab). A
+three-second count-in, then each cue is called on the list's own clock,
+**Standby** then **GO**, and scored as above. Output is held, the list
+does not run, and the report opens at the end (or on **End Rehearse**).
+
+**When each GO is due**, cue by cue, in this order:
+
+1. The list's **calling times**: kept from a run in
+   [Rehearsal mode](getting-started.md#rehearsal-mode) (**Keep Timing** on
+   the Run tab), or typed in a cue's **Called at** (the cue page's Timing
+   tab, m:ss.s from the list's first called GO). Nothing fires from them.
+2. Otherwise, the cues' **timecode** (*At timecode*).
+3. A cue with neither is not called. A list with no times at all says so,
+   and **Rehearse…** is greyed with the reason.
+
+Skipped cues and cues that follow the one before by themselves are never
+called. Rehearse a list in Design or Rehearsal mode, not Operate.
+
+**Run on the rig.** In [Rehearsal mode](getting-started.md#rehearsal-mode)
+the start box has **Run on the rig**, ticked: each GO is scored *and*
+goes out for real, so the lights follow the student. Output and show
+control out (QLab, OSC, MSC) are not held, the list runs, and it stays on
+stage when the rehearsal ends. Hazards stay parked until it ends. Untick
+it for the held, scored-only run; in Design it is always that.
 
 **Ending.** **End Rehearse** on the bar, **Stop**, the end of the show or
 choosing another Show ends it. The show stops, output, show control out

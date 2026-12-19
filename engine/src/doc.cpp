@@ -1142,15 +1142,41 @@ void Doc::resetModified()
 
 void Doc::setMode(Doc::Mode mode)
 {
+    applyMode(mode, false);
+}
+
+void Doc::setRehearsalMode(bool on)
+{
+    applyMode(Operate, on);
+}
+
+void Doc::applyMode(Doc::Mode mode, bool rehearsal)
+{
+    rehearsal = rehearsal && mode == Operate;
     /* Don't do mode switching twice */
-    if (m_mode == mode)
+    if (m_mode == mode && m_rehearsalMode == rehearsal)
         return;
+    const bool modeChange = m_mode != mode;
+    const bool rehearsalChange = m_rehearsalMode != rehearsal;
 
     // Test values never go live: Test ends before the mode becomes Operate.
     if (mode == Operate && m_testChannels != NULL)
         m_testChannels->setOn(false);
 
     m_mode = mode;
+    if (rehearsalChange)
+    {
+        // Whole seconds, as a note's time is written.
+        const QDateTime now = QDateTime::fromSecsSinceEpoch(QDateTime::currentSecsSinceEpoch());
+        if (rehearsal)
+        {
+            m_rehearsalFrom = now;
+            m_rehearsalTo = QDateTime();
+        }
+        else
+            m_rehearsalTo = now;
+    }
+    m_rehearsalMode = rehearsal;
 
     // Leaving Operate (→ Design) drops any held last look: you're building
     // again, not running a show.
@@ -1159,14 +1185,22 @@ void Doc::setMode(Doc::Mode mode)
 
 
     // Show-mode Lock is part of Operate (board Q80): programmer parameter
-    // writes and timeline edits are locked while the show runs.
+    // writes and timeline edits are locked while the show runs. Rehearsal
+    // runs the show with the lock off.
     if (m_programmer != NULL)
-        m_programmer->setShowLocked(mode == Operate);
+        m_programmer->setShowLocked(isLocked());
 
-    if (mode == Operate)
+    if (isLocked())
         m_autosaveTimer.stop();
     else if (m_modified)
         m_autosaveTimer.start();
+
+    if (!modeChange)
+    {
+        if (rehearsalChange)
+            emit rehearsalModeChanged(m_rehearsalMode);
+        return;
+    }
 
     // Run startup function
     if (m_mode == Operate && m_startupFunctionId != Function::invalidId())
@@ -1185,6 +1219,8 @@ void Doc::setMode(Doc::Mode mode)
     }
 
     emit modeChanged(m_mode);
+    if (rehearsalChange)
+        emit rehearsalModeChanged(m_rehearsalMode);
 }
 
 void Doc::setLastLookEnabled(bool enable)
@@ -1895,6 +1931,7 @@ bool Doc::replaceFixtures(QList<Fixture*> newFixturesList)
         // And what it kept of a hazard type row it left (H3): its protections go with it.
         newFixture->setHazardKeep(fixture->hazardKeepLimitMs(), fixture->hazardKeepLso());
         newFixture->setOwner(fixture->owner());
+        newFixture->setRdmUid(fixture->rdmUid());
         newFixture->setPowerProfile(fixture->powerProfile());
         newFixture->setOutputRules(fixture->outputRules());
 

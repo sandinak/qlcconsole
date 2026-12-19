@@ -62,6 +62,7 @@ private slots:
     /** vc-context-menu: a line row's ⋯ and the cue's Line ⋯ */
     void aLineRowFollowsTheCanon();
     void aFunctionHasOneMenuEverywhere();
+    void aSceneMenuHasRecordAsACue();
     void aLayerHasOneMenuEverywhere();
     void aCarriedInLayerOffersTheTrackOps();
     void theShowTreeMenusFollowTheCanon();
