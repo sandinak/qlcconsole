@@ -23,7 +23,7 @@ Asks are bullets that start with "Pool:" on the /you page, and one iMessage when
 | The AWS host keeps running with nothing to do | no; it stops itself after 15 minutes | `aws-idle`, after 30 | stopped, under its gate lock |
 | The GitHub sign-in ends | no | `github` | ask |
 | macOS runs a Mac out of memory | ender and dink, 2026-12; two lock-ups in November | `memory`, up to six hours ahead | the pool skips the Mac; ask for a restart |
-| A disk fills up | no record; the Pi's card runs nearly full | `disk`: under 15 GB on a Mac, 5 GB on Linux | ask |
+| A disk fills up | the build host, 2026-12-19, down to 4.6 GB; the Pi's card runs nearly full | `disk`: under 15 GB on a Mac, 8 GB on Linux (3 while a gate runs) | ask |
 | A gate hangs | no record | `stalled`: no new log line for 30 minutes | event line for Claude |
 | A host has faulty memory, so compilers crash or results are wrong | graff, 2026-12-18 | nothing; `memtester` by hand after a compiler crash that does not repeat | out of the gates until the RAM is replaced |
 | A dead gate keeps a host locked | yes | `dead` | cleared by `gate-lock.sh`'s own rule |
@@ -71,4 +71,6 @@ be used and this Mac is over the limit too, a waiting run waits up to
 - The watchdog can't speak while its own Mac sleeps. `quiet-watch.sh` on the Linux build
   host fills that gap: cron there, and `WATCHER=` in `poolwatch.conf` here.
 - A restart that stops at the FileVault login looks like any host that is down.
+- macOS may keep the LaunchAgent from reading the external disk, where the results of
+  finished runs are. Then runs count as lost only when this Mac was away meanwhile.
 - The gate's number of build jobs does not depend on free memory.

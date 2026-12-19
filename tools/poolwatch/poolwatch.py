@@ -66,7 +66,16 @@ CONFIRM = 2                       # checks in a row before something is news, or
 STALL_S = 30 * 60                 # a gate's logs this long without a new line
 QUEUE_S = 60 * 60                 # a run this long without a host
 EVERY_S = 15 * 60                 # the LaunchAgent's interval
-MIN_FREE_GB = {"Darwin": 15, "Linux": 5}
+
+
+def room(m):
+    """GB a host should have free. The build host's gate with both builds takes 7,
+    and one already running has taken its share."""
+    if m.get("os") != "Linux":
+        return 15
+    return 3 if any(r["state"] == "alive" for r in m["runs"].values()) else 8
+
+
 LOST_KEEP_S = 2 * 3600            # how long a lost run stays on the list
 LOST_MANY = 3                     # fewer at once: likely stopped on purpose
 TRAVEL = "newaudio,evoms"         # laptops that go to the school
@@ -235,7 +244,7 @@ def check_macs(macs, own):
                 f"it sleeps after {m['sleep']} idle minute(s) and nothing is keeping it awake.")
         if alive and m.get("battery"):
             found["battery:" + name] = (True, f"plug {name} in", "it is running a gate on its battery.")
-        if "free" in m and m["free"] < MIN_FREE_GB.get(m.get("os"), 15):
+        if "free" in m and m["free"] < room(m):
             found["disk:" + name] = (True, f"{name} is nearly full", f"{m['free']} GB free; a gate needs room for its copy.")
         if alive and 0 < m.get("speed", 100) < 60:
             found["hot:" + name] = (False, f"{name} is slowed by heat", f"its CPU is held at {m['speed']}% during a gate")
@@ -456,9 +465,13 @@ def local_runs(ps):
 
 
 def has_result(run):
+    """True or False, None when this process may not look: macOS keeps a
+    LaunchAgent out of an external disk unless the owner allows it."""
     d = os.path.join(run["repo"], "build-gate-logs")
     try:
         names = os.listdir(d)
+    except PermissionError:
+        return None
     except OSError:
         return False
     return any(n.startswith("pool-" + run["rev"]) and n.endswith(".txt")
@@ -466,11 +479,16 @@ def has_result(run):
 
 
 def check_runs(runs, seen, now, result=has_result):
-    """A run seen here before, now gone, with no result written: it was lost."""
+    """A run seen here before, now gone, with no result written: it was lost.
+    When the results can't be read, only if this Mac was away meanwhile."""
+    away = now - seen.get("last", now) > 2.5 * EVERY_S
     known, lost = seen.get("runs", {}), seen.get("lost", {})
     for pid, r in known.items():
         same = runs.get(pid, {}).get("rev") == r["rev"]
-        if not same and not result(r):
+        if same:
+            continue
+        done = result(r)
+        if done is False or (done is None and away):
             lost[f"{r['rev']}-{pid}"] = {"host": r["host"], "at": now}
     back = {r["rev"] for r in runs.values()}
     lost = {k: v for k, v in lost.items() if now - v["at"] < LOST_KEEP_S and k.split("-")[0] not in back}
@@ -593,7 +611,7 @@ def presleep(f):
                 bad.append("is on battery")
             if over(m):
                 bad.append(f"is low on memory ({over(m)}), so no run goes there. {holder(m)}")
-        if m.get("free", 99) < 2 * MIN_FREE_GB.get(m.get("os"), 15) // (1 if m.get("os") == "Darwin" else 2):
+        if m.get("free", 99) < room(m) * (2 if m.get("os") == "Darwin" else 1):
             bad.append(f"has only {m['free']} GB free")
         out.append((("red" if need else "warn") if bad else "ok",
                     f"{name}: " + (", and ".join(bad) if bad else "awake, on power, "
@@ -709,6 +727,9 @@ def self_test():
     f = check_macs({"ender": mac}, {"ender"})
     ok({"sleep:ender", "battery:ender", "disk:ender", "stalled:ender", "dead:ender"} <= set(f),
        "no caffeinate service, on battery, full disk, a silent gate, a dead one: all said")
+    lin = {"os": "Linux", "free": 6, "runs": {}}
+    ok("disk:bh" in check_macs({"bh": lin}, set()) and not check_macs({"bh": dict(lin, runs={"a": {"state": "alive", "age": 9, "quiet": 1}})}, set()),
+       "a Linux host with 6 GB: too little for the next gate, enough for the one running")
     ok(check_macs({"ender": None}, {"ender"}) == {}, "an unreachable Mac is left to hostwatch")
     lap = {"sleep": 1, "held": 0, "service": False, "runs": {}}
     run = {"a": {"state": "alive", "age": 60, "quiet": 5}}
@@ -763,6 +784,8 @@ def self_test():
     ok(check_runs({}, json.loads(json.dumps(s)), 200, lambda r: True) == {}, "they finished with a result")
     ok("lost" in check_runs({}, json.loads(json.dumps(s)), 200, lambda r: False), "three vanished without one")
     ok(check_runs(dict(list(many.items())[1:]), json.loads(json.dumps(s)), 200, lambda r: False) == {}, "one alone was likely stopped")
+    ok(check_runs({}, json.loads(json.dumps(dict(s, last=150))), 200, lambda r: None) == {}, "results it may not read: nothing said")
+    ok("lost" in check_runs({}, json.loads(json.dumps(dict(s, last=200))), 9999, lambda r: None), "...unless this Mac was away")
     ok("lost" in check_runs({}, s, 200, lambda r: False) and check_runs(many, s, 300, lambda r: False) == {}, "started again: no longer lost")
     with tempfile.TemporaryDirectory() as d:
         os.makedirs(d + "/build-gate-logs")
