@@ -4249,10 +4249,22 @@ void ShowTreeView::foldLevel(QTreeWidgetItem *item, bool openAll)
 
 void ShowTreeView::saveExpanded()
 {
+    /* A row with no rows under it is never opened (buildTree), so its
+       isExpanded() says nothing: it keeps what it was. An empty Hits folder
+       stays open, and the hits dropped on it show (2026-12-19). */
+    const QSet<quint32> was(m_expanded.cbegin(), m_expanded.cend());
     m_expanded.clear();
     for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
     {
         const int savedKind = (*it)->data(0, KindRole).toInt();
+        if ((*it)->childCount() == 0)
+        {
+            const quint32 id = (*it)->data(0, IdRole).toUInt();
+            if (savedKind != LookFolderNode && savedKind != SectionNode && was.contains(id)
+                && !m_expanded.contains(id))
+                m_expanded << id;
+            continue;
+        }
         if (savedKind == LookFolderNode || savedKind == SectionNode)
         {
             // A look folder by its path, a song section by its key: open
@@ -5208,6 +5220,12 @@ void ShowTreeView::buildTree()
         if (m_tree->visualItemRect(row).bottom() >= m_tree->viewport()->height())
             break;
     }
+    /* Nothing current or selected while the rows change: removing the
+       current row has the view make its neighbour current and selected,
+       unseen by the page and the Control Map, so a second Delete took a
+       cue nobody picked (review, 2026-12-19). The selection is put back
+       below, as when the tree was cleared and built again. */
+    m_tree->selectionModel()->clear();
     patchRows(m_tree->invisibleRootItem(), fresh);
     m_onScreen.clear();
 
@@ -5223,7 +5241,15 @@ void ShowTreeView::buildTree()
         if (kind == SectionNode && item->isFirstColumnSpanned() != item->data(0, SpannedRole).toBool())
             item->setFirstColumnSpanned(item->data(0, SpannedRole).toBool());
         if (item->childCount() == 0)
+        {
+            /* Nothing to open yet, but a list that is empty on the first
+               build still counts as open, so its first cue shows
+               (saveExpanded() keeps a row with no rows as it was). */
+            const quint32 id = item->data(0, IdRole).toUInt();
+            if (first && (kind == ProductionNode || kind == ListNode) && !m_expanded.contains(id))
+                m_expanded << id;
             continue;
+        }
         bool open = false;
         if (kind == HitsNode)
             open = true;

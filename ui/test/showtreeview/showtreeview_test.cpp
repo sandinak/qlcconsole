@@ -3168,6 +3168,52 @@ static QList<QByteArray> rowDump(QTreeWidget *tree)
    kept), and the tree reads exactly as one built afresh -- after a rename,
    a look changed early in a tracking list, a cue added and removed, and
    their undos and redos. */
+/* Patching the rows deletes the removed cue's row in place, and the view
+   then made the next cue current and selected, unseen by the page: a
+   second Delete (a key repeat) took a cue nobody picked (review of the
+   row patching, 2026-12-19). As when the tree was built afresh, nothing
+   is left selected. */
+void ShowTreeView_Test::aDeletedCueLeavesNothingSelected()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Show"), "Main");
+    QList<quint32> cues;
+    for (int i = 0; i < 6; ++i)
+        cues << st->addCue(list, i - 1, QString("Cue %1").arg(i + 1));
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+    QVERIFY(view.selectNode(cues.at(2)));
+    view.slotDelete();
+    QCOMPARE(st->cueList(list)->cues.size(), 5);
+    QVERIFY(view.tree()->selectedItems().isEmpty());
+    QVERIFY(view.currentKind() != ShowTreeView::CueNode);
+    view.slotDelete();                       // the key again: nothing to delete
+    QCOMPARE(st->cueList(list)->cues.size(), 5);
+
+    // Two at once, the same.
+    QVERIFY(view.selectNode(cues.at(3)));
+    for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+        if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::CueNode
+            && (*it)->data(0, ShowTreeView::IdRole).toUInt() == cues.at(4))
+            (*it)->setSelected(true);
+    QCOMPARE(view.tree()->selectedItems().size(), 2);
+    view.slotDelete();
+    QCOMPARE(st->cueList(list)->cues.size(), 3);
+    QVERIFY(view.tree()->selectedItems().isEmpty());
+    view.slotDelete();
+    QCOMPARE(st->cueList(list)->cues.size(), 3);
+
+    // A kept cue that was selected is selected again, and only it.
+    QVERIFY(view.selectNode(cues.at(0)));
+    st->addCue(list, 2, "New");
+    QCOMPARE(view.currentId(), cues.at(0));
+    QCOMPARE(view.tree()->selectedItems().size(), 1);
+    view.hide();
+}
+
 void ShowTreeView_Test::anEditPatchesTheRowsItChanged()
 {
     FixtureGroup *a = group("A", 0, 3);
@@ -3248,6 +3294,54 @@ void ShowTreeView_Test::anEditPatchesTheRowsItChanged()
         QCoreApplication::processEvents();
         QVERIFY2(readsAfresh(), qPrintable(QString("after redo %1").arg(i + 1)));
     }
+    view.hide();
+}
+
+static QTreeWidgetItem *rowOf(QTreeWidget *tree, quint32 id);
+
+/* Only a row with rows under it is opened on a rebuild. An empty Hits
+   folder, or a list with no cues yet, must still count as open: hits
+   dropped on the folder and the list's first cue show (review of the
+   rebuild speed-up, 2026-12-19). */
+void ShowTreeView_Test::anEmptyFolderOrListOpensForWhatIsAdded()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Show");
+    const quint32 list = st->addCueList(prod, "Later");
+    const quint32 wash = st->addLook(prod, "Wash");
+    const quint32 strobe = st->addLook(prod, "Strobe");
+    const quint32 section = st->looksSection(prod);
+    QVERIFY(st->addLookFolder(section, "Ballads"));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.tree()->setCurrentItem(nullptr);
+    view.reload();
+    auto folderRow = [&view]() -> QTreeWidgetItem * {
+        for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+            if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::LookFolderNode)
+                return *it;
+        return nullptr;
+    };
+    QVERIFY(folderRow() != nullptr);
+    QCOMPARE(folderRow()->childCount(), 0);
+
+    QVERIFY(st->setLookFolder({ wash, strobe }, "Ballads"));
+    QVERIFY(folderRow() != nullptr);
+    QCOMPARE(folderRow()->childCount(), 2);
+    QVERIFY(folderRow()->isExpanded());
+
+    QVERIFY(rowOf(view.tree(), list) != nullptr);
+    QCOMPARE(rowOf(view.tree(), list)->childCount(), 0);
+    st->addCue(list, -1, "First");
+    QCOMPARE(rowOf(view.tree(), list)->childCount(), 1);
+    QVERIFY(rowOf(view.tree(), list)->isExpanded());
+    // Closed by hand, it stays closed.
+    folderRow()->setExpanded(false);
+    view.reload();
+    QVERIFY(!folderRow()->isExpanded());
     view.hide();
 }
 

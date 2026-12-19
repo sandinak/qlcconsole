@@ -118,6 +118,8 @@ private slots:
     /** An edit, an undo and a redo patch the tree: the rows that stay
      *  are the same rows, and every row reads as a tree built afresh. */
     void anEditPatchesTheRowsItChanged();
+    void aDeletedCueLeavesNothingSelected();
+    void anEmptyFolderOrListOpensForWhatIsAdded();
     void pictureOfTrackingInTheTree();
     void aDimmedColourOnPixelBarsReachesTheUniverse();
     // Drop on the page (2026-10-17)
