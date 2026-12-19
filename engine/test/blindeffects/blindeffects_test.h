@@ -34,6 +34,10 @@ private slots:
     /** A Show Tree cue: its effects play; the same cue keeps their time and
      *  takes an edit; a cue with none plays nothing. */
     void aCuesEffectsPlayAndKeepTheirTime();
+    /** Away from the rig (no output reaches a device), in Design, with
+     *  nothing drawing the output: script effects tick at 5 Hz, and at the
+     *  full rate again with an output, Operate, input or a view. */
+    void scriptEffectsIdleAwayFromTheRig();
 
 private:
     Fixture *mover();
