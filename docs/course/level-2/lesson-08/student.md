@@ -30,6 +30,8 @@ so nothing here is new except the typing.
 Parts 1 to 3 need only Lesson 1.1. Parts 4 to 7 use Level 2 (tracking,
 fades, aiming and hits).
 
+On Windows and Linux, ⌘ is Ctrl.
+
 Roles: **Typist**, **Caller** (reads each line out loud before it is
 typed), **Checker** (watches the tree and the stage). Switch after each
 part.
