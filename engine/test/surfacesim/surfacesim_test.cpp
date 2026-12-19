@@ -5847,6 +5847,9 @@ void SurfaceSim_Test::theXTouchsUserKeyPutsTheSpeedMastersOnTheStrips()
     QCOMPARE(lower.value(0), QStringLiteral("120"));
     QVERIFY2(lower.value(1).startsWith(QStringLiteral("TL")), qPrintable(lower.join('|')));
     QCOMPARE(xtStripColours(m_stub), QList<int>({ 7, 4, 7, 7, 0, 0, 0, 7 }));
+    xt.takeOutput();
+    bt->resend(u);
+    settle();
     QCOMPARE(sentTo(xt, 513).value(0, -1), 128);        // master 1's rate as set: the fader's middle
 
     // Fader 1 to the top: twice the rate.
