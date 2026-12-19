@@ -4249,10 +4249,22 @@ void ShowTreeView::foldLevel(QTreeWidgetItem *item, bool openAll)
 
 void ShowTreeView::saveExpanded()
 {
+    /* A row with no rows under it is never opened (buildTree), so its
+       isExpanded() says nothing: it keeps what it was. An empty Hits folder
+       stays open, and the hits dropped on it show (2026-12-19). */
+    const QSet<quint32> was(m_expanded.cbegin(), m_expanded.cend());
     m_expanded.clear();
     for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
     {
         const int savedKind = (*it)->data(0, KindRole).toInt();
+        if ((*it)->childCount() == 0)
+        {
+            const quint32 id = (*it)->data(0, IdRole).toUInt();
+            if (savedKind != LookFolderNode && savedKind != SectionNode && was.contains(id)
+                && !m_expanded.contains(id))
+                m_expanded << id;
+            continue;
+        }
         if (savedKind == LookFolderNode || savedKind == SectionNode)
         {
             // A look folder by its path, a song section by its key: open
@@ -5092,9 +5104,17 @@ void ShowTreeView::buildTree()
     for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
     {
         QTreeWidgetItem *item = *it;
-        if (item->childCount() == 0)
-            continue;
         const int kind = item->data(0, KindRole).toInt();
+        if (item->childCount() == 0)
+        {
+            /* Nothing to open yet, but a list that is empty on the first
+               build still counts as open, so its first cue shows
+               (saveExpanded() keeps a row with no rows as it was). */
+            const quint32 id = item->data(0, IdRole).toUInt();
+            if (first && (kind == ProductionNode || kind == ListNode) && !m_expanded.contains(id))
+                m_expanded << id;
+            continue;
+        }
         bool open = false;
         if (kind == HitsNode)
             open = true;

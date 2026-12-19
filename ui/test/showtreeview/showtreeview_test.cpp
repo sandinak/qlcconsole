@@ -3141,6 +3141,54 @@ void ShowTreeView_Test::aRebuildResolvesEachListOnce()
     view.hide();
 }
 
+static QTreeWidgetItem *rowOf(QTreeWidget *tree, quint32 id);
+
+/* Only a row with rows under it is opened on a rebuild. An empty Hits
+   folder, or a list with no cues yet, must still count as open: hits
+   dropped on the folder and the list's first cue show (review of the
+   rebuild speed-up, 2026-12-19). */
+void ShowTreeView_Test::anEmptyFolderOrListOpensForWhatIsAdded()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Show");
+    const quint32 list = st->addCueList(prod, "Later");
+    const quint32 wash = st->addLook(prod, "Wash");
+    const quint32 strobe = st->addLook(prod, "Strobe");
+    const quint32 section = st->looksSection(prod);
+    QVERIFY(st->addLookFolder(section, "Ballads"));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.tree()->setCurrentItem(nullptr);
+    view.reload();
+    auto folderRow = [&view]() -> QTreeWidgetItem * {
+        for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+            if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::LookFolderNode)
+                return *it;
+        return nullptr;
+    };
+    QVERIFY(folderRow() != nullptr);
+    QCOMPARE(folderRow()->childCount(), 0);
+
+    QVERIFY(st->setLookFolder({ wash, strobe }, "Ballads"));
+    QVERIFY(folderRow() != nullptr);
+    QCOMPARE(folderRow()->childCount(), 2);
+    QVERIFY(folderRow()->isExpanded());
+
+    QVERIFY(rowOf(view.tree(), list) != nullptr);
+    QCOMPARE(rowOf(view.tree(), list)->childCount(), 0);
+    st->addCue(list, -1, "First");
+    QCOMPARE(rowOf(view.tree(), list)->childCount(), 1);
+    QVERIFY(rowOf(view.tree(), list)->isExpanded());
+    // Closed by hand, it stays closed.
+    folderRow()->setExpanded(false);
+    view.reload();
+    QVERIFY(!folderRow()->isExpanded());
+    view.hide();
+}
+
 void ShowTreeView_Test::aBigTreesPickAndUndoBench()
 {
     if (qEnvironmentVariable("QLC_SHOWTREE_SYNTH").isEmpty())

@@ -115,6 +115,7 @@ private slots:
     /** A rebuild of the tree resolves each list once, not again for each
      *  cue row's tooltip; the rows say the same. */
     void aRebuildResolvesEachListOnce();
+    void anEmptyFolderOrListOpensForWhatIsAdded();
     void pictureOfTrackingInTheTree();
     void aDimmedColourOnPixelBarsReachesTheUniverse();
     // Drop on the page (2026-10-17)
