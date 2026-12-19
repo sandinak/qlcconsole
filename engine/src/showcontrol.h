@@ -604,6 +604,8 @@ private:
     /** Hits Sub GO started whose cue is no longer live: let go; and GO
      *  leaving the cue starts its hits' turns over. */
     void letGoDisarmedHits();
+    /** ALL OFF: forget the hits Sub GO started and holds. Main thread only. */
+    void clearSubGoHits();
 
     HitFlashOf m_hitFlashOf;
     quint32 m_subGoCue = UINT_MAX;      ///< the cue whose hits take turns

@@ -554,8 +554,14 @@ bool ShowControl::execute(const Request &request)
         // MasterTimer::stopAllFunctions(), which waits for the timer
         // thread, here on the thread a command arrives on.
         m_loaded.clear();
-        m_subGoHeld.clear();            // the hits Sub GO started stop with everything
-        m_subGoStarted.clear();
+        /* The hits Sub GO started stop with everything. Those lists are the
+           main thread's (subGoHit() queues itself there): an ALL OFF from
+           OSC or MSC arrives on the plugin's thread, so it clears them there
+           too, not under the main thread's feet. */
+        if (QThread::currentThread() == thread())
+            clearSubGoHits();
+        else
+            QMetaObject::invokeMethod(this, [this]() { clearSubGoHits(); }, Qt::QueuedConnection);
         /* Show only (OutputRuleKeeper, E1-E7): a new session, every function
            stopped (queued ones too), lasers, fog and flame cut at once. */
         if (OutputRuleKeeper *rules = m_doc->outputRuleKeeper())
@@ -947,6 +953,12 @@ bool ShowControl::subGoRelease(Route route)
     if (route != RouteControlMap)
         emit subGoSaid(tr("Sub GO: let go"));
     return true;
+}
+
+void ShowControl::clearSubGoHits()
+{
+    m_subGoHeld.clear();
+    m_subGoStarted.clear();
 }
 
 void ShowControl::letGoDisarmedHits()

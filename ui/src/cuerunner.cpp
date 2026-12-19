@@ -1705,6 +1705,9 @@ void CueRunner::buildFullLayout()
     // Keyboard GO in the Run tab, as QLab's: Space.
     QShortcut *space = new QShortcut(QKeySequence(Qt::Key_Space), this, nullptr, nullptr,
                                      Qt::WidgetWithChildrenShortcut);
+    // One press, one GO: a key held down never repeats it (a held Space
+    // went through the next cue once the double-GO guard let it).
+    space->setAutoRepeat(false);
     connect(space, &QShortcut::activated, this, &CueRunner::go);
 }
 
@@ -2626,7 +2629,8 @@ bool CueRunner::eventFilter(QObject *watched, QEvent *ev)
         // Space is GO in the Run tab, even in the cue box (no cue number has a space).
         if (key->key() == Qt::Key_Space && key->modifiers() == Qt::NoModifier)
         {
-            go();
+            if (!key->isAutoRepeat())   // held down: one GO, as the shortcut
+                go();
             return true;
         }
         if (key->key() == Qt::Key_Escape)

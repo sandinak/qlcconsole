@@ -3465,6 +3465,7 @@ void App::initActions()
     m_cueGoAction = new QAction(tr("GO (Main Cue List)"), this);
     m_cueGoAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Return));
     m_cueGoAction->setShortcutContext(Qt::ApplicationShortcut);
+    m_cueGoAction->setAutoRepeat(false);   // held down: once, never a run of cues
     connect(m_cueGoAction, &QAction::triggered, this, [this]() {
         m_doc->showControl()->run({ ShowControl::Go, QString(), QString() }, ShowControl::RouteKey);
     });
@@ -3527,6 +3528,7 @@ void App::initActions()
     m_cueBackAction = new QAction(tr("Back (Main Cue List)"), this);
     m_cueBackAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Return));
     m_cueBackAction->setShortcutContext(Qt::ApplicationShortcut);
+    m_cueBackAction->setAutoRepeat(false);   // held down: once, never a run of cues
     connect(m_cueBackAction, &QAction::triggered, this, [this]() {
         m_doc->showControl()->run({ ShowControl::Back, QString(), QString() }, ShowControl::RouteKey);
     });
@@ -3536,6 +3538,7 @@ void App::initActions()
     m_cueSubGoAction = new QAction(tr("Sub GO (Main Cue List)"), this);
     m_cueSubGoAction->setShortcut(cueSubGoShortcut());
     m_cueSubGoAction->setShortcutContext(Qt::ApplicationShortcut);
+    m_cueSubGoAction->setAutoRepeat(false);   // held down: once, never a run of cues
     // Through show control, as GO is: what came of it is reported the
     // same way (Connections → Devices → Show control & sync, last command).
     connect(m_cueSubGoAction, &QAction::triggered, this, [this]() {
@@ -3544,6 +3547,7 @@ void App::initActions()
     m_cueSubBackAction = new QAction(tr("Sub Back (Main Cue List)"), this);
     m_cueSubBackAction->setShortcut(cueSubBackShortcut());
     m_cueSubBackAction->setShortcutContext(Qt::ApplicationShortcut);
+    m_cueSubBackAction->setAutoRepeat(false);   // held down: once, never a run of cues
     connect(m_cueSubBackAction, &QAction::triggered, this, [this]() {
         m_doc->showControl()->run({ ShowControl::SubBack, QString(), QString() }, ShowControl::RouteKey);
     });
