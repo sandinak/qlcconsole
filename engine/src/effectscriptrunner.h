@@ -27,6 +27,8 @@
 #include <QSet>
 #include <QPointF>
 #include <QTimer>
+#include <QElapsedTimer>
+#include <functional>
 #include <QSharedPointer>
 #include <QVariantMap>
 
@@ -158,6 +160,30 @@ public:
      *  the scene asks from the MasterTimer's. */
     bool hasDrawn(quint32 sceneId, quint32 paletteId) const;
 
+    /*********************************************************************
+     * Idle rate: script effects tick at 50 Hz to feed the output and the
+     * views. In Design, with no output reaching a device (every output
+     * patch pending, held or absent: away from the rig's network) and
+     * nothing on screen drawing the output live, they tick at 5 Hz
+     * instead. Their time is the clock's, so a frame is where it would
+     * have been; the full rate is back the moment an output connects,
+     * Operate starts, input arrives or a view opens ("we're not on rig
+     * network .. how are we using so much CPU?", 2026-12-17).
+     *********************************************************************/
+public:
+    static constexpr int kTickMs = 20;
+    static constexpr int kIdleTickMs = 200;
+    /** Whether anything draws the output live now (the UI's: a rig view
+     *  or the plot on screen). Unset: always, so nothing idles. Main
+     *  thread. */
+    static void setWatchedProbe(const std::function<bool()> &probe);
+    /** The rule above, now. Main thread. */
+    bool idleNow();
+    /** The tick's interval now: kTickMs, or kIdleTickMs while idle */
+    int tickIntervalMs() const { return m_tickTimer.interval(); }
+    /** The rate right for now, at once (a mode change, a test) */
+    void updateTickRate();
+
 public slots:
     void slotInputValueChanged(quint32 universe, quint32 channel,
                                uchar value, const QString &key);
@@ -221,6 +247,11 @@ private:
     EffectPresetCache m_presetCache;
 
     QTimer m_tickTimer;
+    static std::function<bool()> s_watchedProbe;
+    /** Whether an output reaches a device, looked at twice a second */
+    bool outputsLive();
+    bool m_outputsLive = true;
+    QElapsedTimer m_outputsCheckedAt;
 
     /**
      * m_instances is MAIN-THREAD ONLY. Every path that touches it — slotTick,

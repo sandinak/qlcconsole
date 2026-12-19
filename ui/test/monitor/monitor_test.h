@@ -269,6 +269,7 @@ private slots:
     void aBarLitInSectionsLightsOnlyAboveThem();
     void aFixturesLightFollowsWhatItsDefinitionPutsOut();
     void stepBarsTippedUpstageWashTheTopOfTheCyc();
+    void panningKeepsTheWashOnTheCyc();
     void aPixelBarsLightComesFromItsLitPixels();
     void aBarHungOnATrussShinesOutOfItsFace();
     void aLanternHangsOffATowerAndGlowsAllRound();

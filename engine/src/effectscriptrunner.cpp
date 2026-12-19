@@ -19,6 +19,7 @@
 #include "mastertimer.h"
 #include "inputoutputmap.h"
 #include "universe.h"
+#include "outputpatch.h"
 #include "outputrulekeeper.h"
 #include "fadechannel.h"
 #include "audiocapture.h"
@@ -26,7 +27,7 @@
 #include <QCoreApplication>
 #include <QDebug>
 
-static const int TICK_INTERVAL_MS = 20; // ~50 Hz, matches MasterTimer default
+static const int TICK_INTERVAL_MS = EffectScriptRunner::kTickMs; // ~50 Hz, matches MasterTimer default
 // GC one effect instance every N ticks (round-robin). At 5 (~100 ms) a rig of N
 // effects has each instance collected every 5*N ticks, bounding the V4 heap
 // without a synchronized stop-the-world burst.
@@ -120,6 +121,8 @@ EffectScriptRunner::EffectScriptRunner(Doc *doc)
     m_tickTimer.setTimerType(Qt::PreciseTimer);
     m_tickTimer.setInterval(TICK_INTERVAL_MS);
     m_tickTimer.start();
+    // Operate wants the full rate at once, not at the next idle tick.
+    connect(m_doc, &Doc::modeChanged, this, [this](Doc::Mode) { updateTickRate(); });
 
     // Destroy all JS engines before Qt's object tree tears down — QJSEngine
     // V4 GC teardown is expensive and blocks the main thread for seconds.
@@ -676,8 +679,55 @@ void EffectScriptRunner::slotAudioData(double *spectrumBands, int size,
 // Main-thread tick
 // ---------------------------------------------------------------------------
 
+std::function<bool()> EffectScriptRunner::s_watchedProbe;
+
+void EffectScriptRunner::setWatchedProbe(const std::function<bool()> &probe)
+{
+    s_watchedProbe = probe;
+}
+
+bool EffectScriptRunner::outputsLive()
+{
+    if (m_outputsCheckedAt.isValid() && m_outputsCheckedAt.elapsed() < 500)
+        return m_outputsLive;
+    m_outputsCheckedAt.start();
+    bool live = false;
+    if (InputOutputMap *io = m_doc->inputOutputMap())
+        for (Universe *u : io->universes())
+        {
+            if (u == nullptr)
+                continue;
+            for (int i = 0; !live && i < u->outputPatchesCount(); ++i)
+            {
+                const OutputPatch *op = u->outputPatch(i);
+                live = op != nullptr && op->isPatched() && !op->isPending();
+            }
+            if (live)
+                break;
+        }
+    m_outputsLive = live;
+    return live;
+}
+
+bool EffectScriptRunner::idleNow()
+{
+    if (!s_watchedProbe || m_doc->mode() != Doc::Design || m_inputDirty)
+        return false;
+    if (outputsLive())
+        return false;
+    return !s_watchedProbe();
+}
+
+void EffectScriptRunner::updateTickRate()
+{
+    const int want = idleNow() ? kIdleTickMs : kTickMs;
+    if (m_tickTimer.interval() != want)
+        m_tickTimer.setInterval(want);
+}
+
 void EffectScriptRunner::slotTick()
 {
+    updateTickRate();     // 5 Hz with nobody to see it (idleNow())
     // Effect scripts run in BOTH modes: live in Operate, and on the previewed
     // scene in Edit so the operator can fly the beam (joystick) while building.
     // The previewed scene is started via Function::start() in Design too, so it
