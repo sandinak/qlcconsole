@@ -63,6 +63,7 @@
 #include "cuerunner.h"
 #include "showtreemodel.h"
 #include "showtreeview.h"
+#include "contextmenus.h"
 #include "updatechecker.h"
 #include "lookeditor.h"
 #include "showreviewpanel.h"
@@ -666,6 +667,44 @@ void AppViews_Test::windowEffectsIsBuildEffects()
     QCOMPARE(at->data(0, ShowTreeView::PathRole).toString(), QString("Palettes/Effects"));
     QVERIFY(m_app->m_viewNotice->isHidden());
     m_app->doc()->resetModified();
+}
+
+/* Record as a Cue needs a Show Tree to see the cue in: Classic QLC+ has none,
+   so the item is greyed and says why, and nothing is made. */
+void AppViews_Test::recordAsACueNeedsTheShowTree()
+{
+    Doc *doc = m_app->doc();
+    Scene *scene = new Scene(doc);
+    scene->setName("Wash");
+    scene->setValue(0, 0, 77);
+    QVERIFY(doc->addFunction(scene));
+    const quint32 sid = scene->id();
+    auto tidy = qScopeGuard([this, doc, sid]() {
+        m_app->setWorkspaceView(App::ConsoleView);
+        doc->deleteFunction(sid);
+        doc->resetModified();
+    });
+    auto item = [doc, sid](QString *tip) {
+        QMenu menu;
+        ContextMenu cm(&menu);
+        ContextMenus::function(cm, doc, { sid }, ContextMenus::FunctionPlace());
+        cm.finish();
+        QAction *a = menu.findChild<QAction *>("ctxRecordAsCue");
+        *tip = a == nullptr ? QString("no item") : a->toolTip();
+        return a != nullptr && a->isEnabled();
+    };
+    QString tip;
+    for (App::WorkspaceView view : { App::ConsoleView, App::EverythingView })
+    {
+        m_app->setWorkspaceView(view);
+        QVERIFY2(item(&tip), qPrintable(tip));
+    }
+    m_app->setWorkspaceView(App::ClassicView);
+    QVERIFY(!item(&tip));
+    QVERIFY2(tip.contains("Show Tree") && tip.contains("Workspace"), qPrintable(tip));
+    const int made = int(doc->showTree()->productions().size());
+    QVERIFY(!ProgrammingManager::instance()->recordAsCue(sid));
+    QCOMPARE(int(doc->showTree()->productions().size()), made);
 }
 
 /* Board Q228: the qlcconsole view has no Build tab. What opened in Build --

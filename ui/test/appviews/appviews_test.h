@@ -73,6 +73,7 @@ private slots:
     void theShowTreeSaysItHoldsCuesAndHits();
     /** Q68: Window ▸ Effects is Build ▸ Effects; no Effects window. */
     void windowEffectsIsBuildEffects();
+    void recordAsACueNeedsTheShowTree();
     void withBuildHiddenItsJumpsLandInTheShowTree();
     void helpOpensOnWhatIsInFront();
     void virtualConsoleKeysDontClashWithTheApp();

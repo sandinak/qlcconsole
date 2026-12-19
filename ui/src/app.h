@@ -1019,6 +1019,9 @@ public slots:
      *  qlcconsole view -- it runs on, for the Show Tree's Workbench). What
      *  opened in Build opens in the Show Tree when it isn't. */
     bool buildInView() const { return tabInView(tr("Build")); }
+    /** Whether the Show Tree is a tab of the current view: not in Classic
+     *  QLC+, nor at a show level (or in a set of tabs) without it. */
+    bool showTreeInView() const { return tabInView(tr("Show Tree")); }
     /** THE switch for the Functions window (Function Manager), board Q32:
      *  shown, it is a tab of its own again and Window → Functions brings it
      *  forward; hidden -- the qlcconsole view -- it has no tab and Window →
