@@ -586,6 +586,46 @@ void ShowTreeView::resumeWorkbench()
         openInWorkbench(cueId, m_wb->resumeLayer, m_wb->resumeSignature);
 }
 
+bool ShowTreeView::showMadeCue(quint32 cueId)
+{
+    const bool listRuns = !m_st->listsRunning().isEmpty();
+    /* The Workbench was docked here when the tab was left: it would come
+       back a moment after the tab does, on the cue it had, take Build's (and
+       with it what plays live there), select that cue and play it. The new
+       cue is what to see now: the dock is let go. */
+    if (m_wb != nullptr && m_wb->suspended)
+    {
+        m_wb->suspended = false;
+        m_wb->cue = invalidId();
+    }
+    /* Docked now, it opens what is selected -- and stops what it plays.
+       Live, or with a list running, it stays on what it has. */
+    const Workbench *bench = dockedWorkbench();
+    const bool stays = bench != nullptr && (bench->playsLive() || listRuns);
+    QTreeWidgetItem *item = nullptr;
+    if (stays && qobject_cast<TreeCueStack *>(bench->stack()) != nullptr)
+    {
+        // Its page is the tree's, for the cue selected: that cue stays so,
+        // and stays the one picked (a click on a layer of it is no pick).
+        item = findItem(cueId, invalidId());
+    }
+    else
+    {
+        m_lastPickedCue = cueId;        // shown, not picked over a run
+        m_previewStopped = listRuns;
+        const bool was = m_wb != nullptr && m_wb->syncing;
+        if (stays)
+            m_wb->syncing = true;       // selected, not opened
+        selectNode(cueId);
+        if (stays)
+            m_wb->syncing = was;
+        item = m_tree->currentItem();
+    }
+    if (item != nullptr)
+        m_tree->scrollToItem(item);
+    return currentCueId() == cueId;
+}
+
 void ShowTreeView::destroyWorkbenchDock()
 {
     if (m_wb == nullptr)
