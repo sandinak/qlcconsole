@@ -144,8 +144,9 @@ TrussW-RGB TrussC-RGB colour Cyan dimmer Full
 ```
 
 - `#ff6600` is a colour by its code. There is no palette for it, so one
-  is made, and the line says so. `dimmer 30` makes a *30%* level the same
-  way.
+  is made (*Orange Red #ff6600*), and the line says *new palette*.
+  `dimmer 30` makes a *30%* level the same way. Next time you type them,
+  the line says *reused*.
 - With a **comma**, each group gets a layer of its own.
 - **Without** a comma, both groups share one layer.
 
