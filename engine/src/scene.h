@@ -545,6 +545,10 @@ public:
     void writeDMX(MasterTimer *timer, QList<Universe*> ua) override;
 
 private:
+    /** The channels a flash writes: baked values, then the looks on top, as
+     *  write() lays them out. Caller holds m_valueListMutex. */
+    QList<SceneValue> flashValuesLocked() const;
+
     bool m_flashOverrides;
     bool m_flashForceLTP;
     /** Show only: the stamp of the hand that pressed the flash */

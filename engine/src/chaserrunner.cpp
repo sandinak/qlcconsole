@@ -423,7 +423,11 @@ int ChaserRunner::computeNextStepIgnoringSkips(int currentStep) const
     }
     else if (m_chaser->runOrder() == Function::Random)
     {
-        nextStep = randomStepIndex(nextStep);
+        /* Past the end of the round: the next round is shuffled again, so
+           its first step isn't known yet. Name a step that exists meanwhile
+           (nextStep is -1 or stepsCount() here). Ported from upstream
+           317fe197. */
+        nextStep = randomStepIndex(m_direction == Function::Forward ? 0 : m_chaser->stepsCount() - 1);
     }
     else // Ping Pong
     {
@@ -1432,11 +1436,18 @@ int ChaserRunner::nextStepIndexIgnoringSkips()
             else
                 currentStepIndex = 0;
         }
-        // Don't run the same function 2 times in a row
-        while (currentStepIndex < m_chaser->stepsCount()
-                && randomStepIndex(currentStepIndex) == m_lastRunStepIdx)
-            ++currentStepIndex;
-        currentStepIndex = randomStepIndex(currentStepIndex);
+        /* Don't run the same function 2 times in a row: move inwards from
+           the end the new round starts at. Going backward this walked off
+           the end (a step that doesn't exist); with one step there is no
+           other choice. Ported from upstream 317fe197. */
+        int position = currentStepIndex;
+        const int increment = position == 0 ? 1 : -1;
+        while (position >= 0 && position < m_chaser->stepsCount()
+               && randomStepIndex(position) == m_lastRunStepIdx)
+            position += increment;
+        if (position < 0 || position >= m_chaser->stepsCount())
+            position = currentStepIndex;
+        currentStepIndex = randomStepIndex(position);
     }
     else // Ping Pong
     {
