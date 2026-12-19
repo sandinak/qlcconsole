@@ -16,6 +16,7 @@
 // the same trick chaser_test.cpp uses to drive it synchronously in tests
 // instead of waiting on the real ticking thread.
 #include "../common/stdprelude.h"
+#include <thread>
 #define protected public
 #define private public
 #include "mastertimer.h"
@@ -50,6 +51,8 @@
 #include "shutterautoopen.h"
 #include "outputlayer.h"
 #include <QBuffer>
+#include <QSemaphore>
+#include <QThread>
 #include <QXmlStreamWriter>
 #include <QXmlStreamReader>
 
@@ -1268,6 +1271,37 @@ void MarkPlanner_Test::aGoKeepsThePresetUntilItsCueLightsIt()
     QVERIFY(!m_mark->isMarked(m_fixtureA));
     QCOMPARE(planner.plannedCount(), 0);
     QCOMPARE(live(m_doc, 0), 128);          // next's, as it played
+}
+
+/* The universe thread starts each frame with the dimmers at 0. The planner
+   read them from the GUI thread in the middle of one, took a lit fixture for
+   dark and moved it on stage (padbenchshow_test, 2026-12-19). */
+void MarkPlanner_Test::aHalfBuiltFrameIsNotDark()
+{
+    startChaserLightingFixtureA(m_doc, m_fixtureA);
+    Stage stage(m_doc);
+    stage.cue(1, 200);                      // A is lit
+    Universe *uni = m_doc->inputOutputMap()->universes().first();
+    QCOMPARE(int(uni->preGMValue(1)), 200);
+
+    MarkPlanner planner(m_doc, m_mark);
+    planner.setDarkGapMs(0);
+    planner.setEnabled(true);
+    QVERIFY(!m_mark->isMarked(m_fixtureA));
+
+    QSemaphore building;
+    std::thread frame([&]() {
+        QMutexLocker locker(&uni->m_frameMutex);
+        (*uni->m_preGMValues)[1] = char(0);
+        building.release();
+        QThread::msleep(200);
+        (*uni->m_preGMValues)[1] = char(200);
+    });
+    building.acquire();
+    QMetaObject::invokeMethod(&planner, "evaluate");
+    frame.join();
+    QVERIFY(!m_mark->isMarked(m_fixtureA));
+    QCOMPARE(planner.plannedCount(), 0);
 }
 
 /* Next is running already, elsewhere (a button, another list), dark there,
