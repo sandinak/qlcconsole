@@ -27,21 +27,21 @@ list of what can go wrong). It looks for:
             the same thing for an hour
   quiet     the build host saw this Mac go quiet (quiet-watch.sh, there)
 
-It fixes three things itself: starts this Mac's own caffeinate service again,
-clears a dead gate's lock (gate-lock.sh's own rule: its process is gone), and
-stops the idle AWS host after taking its gate lock. It changes no host's
+It fixes four things itself: starts this Mac's own caffeinate service again,
+clears a dead gate's lock (gate-lock.sh's own rule: its process is gone),
+stops the idle AWS host after taking its gate lock, and force-stops a leaking
+Universal Control (macOS starts it again) on the Macs UC_RESTART= names in
+poolwatch.conf, at 8 GB and at most once an hour each. It changes no host's
 settings. The rest becomes one bullet each under "Waiting on you" in
 waiting.md ("- **Pool: ..."), after two bad checks in a row, gone after two good
-ones; no other line of that file is touched. New asks also go out as one
-iMessage when IMESSAGE= in ~/qlcconsole-tools/poolwatch.conf names an address
-(empty = off). Every change is a "WATCH <key> <text>" line in the events file.
+ones; no other line of that file is touched. It sends no messages or
+notifications. Every change is a "WATCH <key> <text>" line in the events file.
 
   tools/poolwatch/poolwatch.py              check, fix, and update the files
   tools/poolwatch/poolwatch.py --dry-run    check and print; change nothing
   tools/poolwatch/poolwatch.py --presleep   the green/red list before leaving the
                                             pool overnight (make presleep);
                                             exit 1 when anything is red
-  tools/poolwatch/poolwatch.py --test-message
   tools/poolwatch/poolwatch.py --self-test  on made-up hosts and files
 """
 import argparse
@@ -79,9 +79,9 @@ def room(m):
 LOST_KEEP_S = 2 * 3600            # how long a lost run stays on the list
 LOST_MANY = 3                     # fewer at once: likely stopped on purpose
 TRAVEL = "newaudio,evoms"         # laptops that go to the school
-MSG_GAP_S = 30 * 60               # at most one message in this time
-MSG_AGAIN_S = 6 * 3600            # and the same ask not again within this
 UC_MB = 2048                      # Universal Control: under 0.4 GB when it is well
+UC_STOP_MB = 8192                 # force-stopped from here, where UC_RESTART= allows it
+UC_GAP_S = 3600                   # at most once in this time on one Mac
 WS_MB = 8192                      # WindowServer
 MEM_AHEAD_S = 6 * 3600            # warn this long before the swap limit
 PREFIX = "- **Pool: "
@@ -283,10 +283,10 @@ def holder(m):
     return f"The biggest program is {big[1]} at {big[0] / 1024:.0f} GB" if big[0] else "No one program stands out"
 
 
-def check_memory(macs, seen, now):
+def check_memory(macs, seen, now, auto=()):
     """Over one of the pool's two memory lines, on the way there within
     MEM_AHEAD_S at the rate of the last hours, or one of macOS's own processes
-    leaking."""
+    leaking. auto: where restart_uc() takes care of Universal Control."""
     found, hist = {}, seen.setdefault("mem", {})
     for name, m in macs.items():
         ram = (m or {}).get("ram", 0)
@@ -302,20 +302,62 @@ def check_memory(macs, seen, now):
             rate = (v - h[0][i]) / span if span >= 1800 else 0
             if limit and rate > 0 and v > limit / 3 and v + rate * MEM_AHEAD_S > limit:
                 ahead.append(((limit - v) / rate / 3600, rate * 3600 / 1024))
+        cared = name in auto and m.get("uc", 0) >= UC_MB
         why = over(m)
         if why:
             found["memory:" + name] = (True, f"restart {name}, it is low on memory", f"{why}, so no gate goes there. {holder(m)}.")
-        elif ahead:
+        elif ahead and not cared:
             hours, rate = min(ahead)
             found["memory:" + name] = (True, f"{name} runs low on memory in about {max(1, round(hours))} h",
                                        f"It grows {rate:.1f} GB an hour; then no gate goes there. {holder(m)}.")
-        elif m.get("uc", 0) >= UC_MB:
+        elif m.get("uc", 0) >= UC_MB and not cared:
             found["memory:" + name] = (True, f"macOS is leaking memory on {name}", holder(m) + ".")
         else:
             for mb, what in m.get("big", []):
                 if "WindowServer" in what and mb >= WS_MB:
                     found["memory:" + name] = (True, f"macOS is leaking memory on {name}",
                                                f"WindowServer holds {mb / 1024:.0f} GB: logging out or a restart clears it.")
+    return found
+
+
+def uc_due(macs, auto, seen, now):
+    """The Macs whose Universal Control is to be force-stopped now."""
+    tried = seen.setdefault("uc", {})
+    return [n for n, m in macs.items() if m and n in auto and m.get("uc", 0) >= UC_STOP_MB
+            and now - tried.get(n, {}).get("at", -UC_GAP_S) >= UC_GAP_S]
+
+
+# killall's polite signal is ignored (2026-12-19); -9 is what works.
+UC_STOP = r"""
+old=$(pgrep -x UniversalControl | head -n 1)
+[ -n "$old" ] || { echo "@@fail it was not running"; exit; }
+killall -9 UniversalControl || { echo "@@fail killall did not work"; exit; }
+for i in 1 2 3 4 5 6 7 8 9 10; do
+    sleep 2; new=$(pgrep -x UniversalControl | head -n 1)
+    [ -n "$new" ] && [ "$new" != "$old" ] && { echo "@@ok"; exit; }
+done
+echo "@@fail it did not come back"
+"""
+
+
+def restart_uc(dest, run=sh):
+    """'' when it was stopped and came back, else what went wrong."""
+    cmd = ["bash", "-s"] if dest == "local" else SSH + [dest, "bash -s"]
+    line = ([l for l in run(cmd, UC_STOP, 45)[1].splitlines() if l.startswith("@@")] or ["@@fail no answer"])[-1]
+    return "" if line == "@@ok" else line.replace("@@fail ", "")
+
+
+def check_uc(macs, seen):
+    """An ask for each Mac where the last force-stop failed, until it is well."""
+    found, tried = {}, seen.get("uc", {})
+    for n, t in tried.items():
+        m = macs.get(n)
+        if t.get("why") and m and 0 < m.get("uc", 0) < UC_STOP_MB:
+            t["why"] = ""
+        if t.get("why"):
+            found["uc:" + n] = (True, f"Universal Control on {n} needs a look",
+                                f"The watchdog force-stopped it because it was leaking, but {t['why']}. "
+                                "The shared mouse and keyboard may not work there; restart that Mac.")
     return found
 
 
@@ -502,7 +544,7 @@ def check_runs(runs, seen, now, result=has_result):
                      + ", ".join(sorted(k.split("-")[0][:9] for k in lost)) + ".")}
 
 
-def settle(found, seen, unknown=lambda k: False, at_once=("presleep", "quiet")):
+def settle(found, seen, unknown=lambda k: False, at_once=("presleep", "quiet", "uc")):
     """Two bad checks in a row open a problem, two good ones close it; a check
     that could not look (unknown) changes nothing. Returns (open, newly opened,
     closed)."""
@@ -522,43 +564,6 @@ def settle(found, seen, unknown=lambda k: False, at_once=("presleep", "quiet")):
             if st.pop(k)["open"]:
                 gone.append(k)
     return {k: (e["owner"], e["title"], e["body"]) for k, e in st.items() if e["open"]}, new, gone
-
-
-def message(open_, new, seen, now):
-    """The text to send now, or None: new asks only, several in one, one message
-    in MSG_GAP_S (later ones wait for the next), an ask not again in MSG_AGAIN_S."""
-    m = seen.setdefault("msg", {"last": 0, "sent": {}, "wait": []})
-    m["sent"] = {k: t for k, t in m["sent"].items() if now - t < MSG_AGAIN_S}
-    for k in new:
-        if k in open_ and open_[k][0] and k not in m["sent"] and k not in m["wait"]:
-            m["wait"].append(k)
-    m["wait"] = [k for k in m["wait"] if k in open_]
-    if not m["wait"] or now - m["last"] < MSG_GAP_S:
-        return None
-    lines = [f"- {open_[k][1]}: {open_[k][2]}" for k in m["wait"]]
-    more = len(lines) - 6
-    return "qlcconsole pool:\n" + "\n".join(lines[:6]) + (f"\n- and {more} more" if more > 0 else "") \
-        + "\nhttp://ender.local:8766/you"
-
-
-def message_sent(seen, now):
-    m = seen["msg"]
-    m["last"] = now
-    m["sent"].update({k: now for k in m["wait"]})
-    m["wait"] = []
-
-
-SEND = """on run argv
-tell application "Messages"
-set s to first account whose service type is iMessage and enabled is true
-send (item 2 of argv) to participant (item 1 of argv) of s
-end tell
-end run"""
-
-
-def send(to, text):
-    rc, out = sh(["osascript", "-e", SEND, to, text], timeout=60)
-    return rc == 0, out.strip()
 
 
 def setting(path, key):
@@ -745,6 +750,18 @@ def self_test():
     brm2 = {"ram": 49152, "swap": 10298, "leak": 2000, "uc": 11264, "leakpct": 75, "big": []}
     ok("Universal Control" in check_memory({"brm2": brm2}, {}, 0)["memory:brm2"][2], "Universal Control leaking, far from the limit")
     ok("force-stop" in check_memory({"brm2": dict(brm2, leak=9000, uc=5000)}, {}, 0)["memory:brm2"][2], "...said with the remedy, though more is lost elsewhere")
+    ok(check_memory({"brm2": dict(brm2, uc=5000)}, {}, 0, {"brm2"}) == {}, "no ask where the watchdog takes care of it")
+    s = {}
+    ok(uc_due({"brm2": dict(brm2, uc=8000), "evoms": brm2}, {"brm2"}, s, 9000) == [], "not under 8 GB, nor on a Mac it isn't allowed on")
+    ok(uc_due({"brm2": brm2, "dink": None}, {"brm2", "dink"}, s, 9000) == ["brm2"], "due over 8 GB")
+    ok(uc_due({"brm2": brm2}, set(), s, 9000) == [], "the empty setting is off")
+    s["uc"]["brm2"] = {"at": 9000, "why": ""}
+    ok(uc_due({"brm2": brm2}, {"brm2"}, s, 9900) == [] and uc_due({"brm2": brm2}, {"brm2"}, s, 12600) == ["brm2"], "once an hour at most")
+    ok(check_uc({"brm2": brm2}, s) == {}, "one that worked is no ask")
+    ok(restart_uc("x", lambda *a: (0, "@@ok\n")) == "" and restart_uc("x", lambda *a: (255, "")) == "no answer", "its result is read")
+    s["uc"]["brm2"]["why"] = "it did not come back"
+    ok("uc:brm2" in check_uc({"brm2": dict(brm2, uc=0)}, s) and "uc:brm2" in check_uc({"brm2": None}, s), "one that failed is, while it is gone")
+    ok(check_uc({"brm2": dict(brm2, uc=6)}, s) == {}, "until it runs again")
     s = {}
     calm = {"ram": 36864, "swap": 0, "leak": 20000, "uc": 8, "leakpct": 75, "big": []}
     ok(check_memory({"x": calm}, s, 0) == {}, "a lot lost, not growing: fine")
@@ -797,8 +814,8 @@ def self_test():
         r["first"] = time.time() + 60
         ok(not has_result(r), "an older one isn't this run's")
         with open(d + "/set.conf", "w") as fh:
-            fh.write("# IMESSAGE=no\nIMESSAGE=me@x  # mine\n")
-        ok(setting(d + "/set.conf", "IMESSAGE") == "me@x" and setting(d + "/none", "IMESSAGE") == "", "the one setting; no file is off")
+            fh.write("# WATCHER=no\nWATCHER=me@x  # mine\n")
+        ok(setting(d + "/set.conf", "WATCHER") == "me@x" and setting(d + "/none", "WATCHER") == "", "the one setting; no file is off")
         with open(d + "/h.conf", "w") as fh:
             fh.write("# c\na local x\nb u@b y\n")
         ok([r[0] for r in read_conf(d + "/h.conf")] == ["a", "b"], "a conf's hosts")
@@ -812,15 +829,6 @@ def self_test():
     ok(settle(p, s)[1] == [], "once")
     ok("x:h" in settle({}, s, lambda k: True)[0] and "x:h" in settle({}, s)[0], "it stays while unknown, and after one good check")
     ok(settle({}, s)[2] == ["x:h"] and not s["problems"], "two good ones close it")
-
-    s, o = {}, {k: (True, k, "b") for k in "abc"}
-    t = message(o, ["a", "b"], s, 10000)
-    ok("- a: b\n- b: b" in t, "new asks go in one message")
-    message_sent(s, 10000)
-    ok(message(o, ["c"], s, 10060) is None and "- c" in message(o, [], s, 10000 + MSG_GAP_S), "the next waits half an hour")
-    message_sent(s, 12000)
-    ok(message(o, ["a"], s, 20000) is None, "the same ask not again for six hours")
-    ok(message({"d": (False, "d", "b")}, ["d"], s, 99999) is None, "nor what only Claude needs")
 
     text = "## Waiting on you\n\n- **Publish:** x\n\n\n## Whenever you like\n\n- **Other:** y\n"
     item = [(True, "sign in", "do it")]
@@ -906,7 +914,6 @@ def main():
     ap.add_argument("--once", action="store_true", help="one check (what it does anyway)")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--presleep", action="store_true")
-    ap.add_argument("--test-message", action="store_true")
     ap.add_argument("--hosts", default=LIB + "gate-hosts.conf")
     ap.add_argument("--linux-hosts", default=LIB + "gate-linux-hosts.conf")
     ap.add_argument("--main-repo", default="", help="a clone whose origin/main has the newest host lists")
@@ -923,16 +930,9 @@ def main():
     if a.self_test:
         return self_test()
     os.environ["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + os.environ.get("PATH", "/usr/bin:/bin") + ":/usr/sbin:/sbin"
-    to = setting(a.settings, "IMESSAGE")
+    auto = set(re.split(r"[,\s]+", setting(a.settings, "UC_RESTART"))) - {""}
     a.link = a.link or setting(a.settings, "LINK")
     a.watcher = a.watcher or setting(a.settings, "WATCHER")
-    if a.test_message:
-        if not to:
-            print(f"off: no IMESSAGE= in {a.settings}")
-            return 1
-        sent, why = send(to, "qlcconsole pool watchdog: iMessage warnings are on")
-        print("handed to Messages" if sent else "failed: " + why)
-        return 0 if sent else 1
 
     os.makedirs(os.path.dirname(a.heartbeat), exist_ok=True)
     lock = open(a.heartbeat + ".lock", "w")
@@ -960,7 +960,7 @@ def main():
     did = []                                    # what it fixed, for the log
     say = lambda t: did.append(t)
     found = check_macs(f["hosts"], set(a.own.split(",")))
-    found.update(check_memory(f["hosts"], seen, now))
+    found.update(check_memory(f["hosts"], seen, now, auto))
     found.update(f["network"])
     if f["spec"]:
         found.update(check_aws(f["spec"][0], f["aws"], f["aws_gates"], seen, now))
@@ -986,10 +986,20 @@ def main():
             print(f"{'owner ' if owner else 'claude'} {k}: {title}: {body}")
         up = [n for n, m in f["hosts"].items() if m]
         print(f"{len(found)} problem(s); answered: {', '.join(up)}; no answer: "
-              f"{', '.join(n for n in f['hosts'] if n not in up) or 'none'}; AWS: {f['aws']}; messages: {'on' if to else 'off'}")
+              f"{', '.join(n for n in f['hosts'] if n not in up) or 'none'}; AWS: {f['aws']}; "
+              f"to force-stop Universal Control on: {', '.join(uc_due(f['hosts'], auto, seen, now)) or 'none'}")
         return 0
 
-    # The three things it may fix.
+    # The four things it may fix.
+    for n in uc_due(f["hosts"], auto, seen, now):
+        why = restart_uc(f["dest"][n])
+        seen["uc"][n] = {"at": now, "why": why}
+        say(f"{n}: force-stopped Universal Control at {f['hosts'][n]['uc'] / 1024:.1f} GB, "
+            + ("but " + why if why else "and it came back"))
+        if not why:
+            f["hosts"][n]["uc"] = 1
+            found.pop("memory:" + n, None)
+    found.update(check_uc(f["hosts"], seen))
     me = next((n for n, d in f["dest"].items() if d == "local"), None)
     if "sleep:" + str(me) in found and start_caffeinate():
         say(f"started {me}'s caffeinate service again")
@@ -1019,13 +1029,6 @@ def main():
         seen["gap"] = {"from": last, "to": now, "why": "restarted" if boot > last else "asleep or stopped"}
         say("no check from " + time.strftime("%H:%M", time.localtime(last)) + " until now: " + seen["gap"]["why"])
     seen["last"] = now
-
-    text = message(open_, new, seen, now) if to else None
-    if text:
-        sent, why = send(to, text)
-        if sent:
-            message_sent(seen, now)
-        say("messaged the owner" if sent else "could not send the iMessage: " + why[:200])
 
     try:
         waiting = open(a.waiting, encoding="utf-8").read()

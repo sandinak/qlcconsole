@@ -6,8 +6,8 @@ every 15 minutes. `make presleep` prints the same checks as a green / red list, 
 the evening. Install or update the watchdog with `make poolwatch-install`.
 
 A problem is an ask after two bad checks in a row and goes away after two good ones.
-Asks are bullets that start with "Pool:" on the /you page, and one iMessage when
-`IMESSAGE=` is set in `~/qlcconsole-tools/poolwatch.conf`.
+Asks are bullets that start with "Pool:" on the /you page. The watchdog sends no
+messages or notifications.
 
 ## The list
 
@@ -15,7 +15,7 @@ Asks are bullets that start with "Pool:" on the /you page, and one iMessage when
 
 | What goes wrong | Happened | What notices it | What happens then |
 |---|---|---|---|
-| The Mac that runs the pool sleeps; every run it manages stops | 2026-12-18, 22:42 to 08:30 | `sleep`; after the fact, the gap between two checks; `quiet-watch.sh` on the build host, once installed | its caffeinate service is started again; else an ask |
+| The Mac that runs the pool sleeps; every run it manages stops | 2026-12-18, 22:42 to 08:30 | `sleep`; after the fact, the gap between two checks; `quiet-watch.sh` on buildhost | its caffeinate service is started again; else an ask |
 | A build Mac sleeps during a gate, or is on battery | brm2, 2026-12-18 | `sleep`, `battery` | ask |
 | A VPN takes the pool's addresses, or one subnet is cut off | yes, the day before | `vpn`, `cut-off` (another pool Mac can reach the host, this one can't) | ask |
 | A host is down, or its address changed | brm, 2026-12-18: `hostwatch.py` had an old address and called it offline | `hostwatch.py`; use names, not addresses, in `gate-hosts.conf` | on the /you page in the daytime |
@@ -53,8 +53,10 @@ lists held only current runs.
 and brm's swap went from 15.9 to 2.4 GB. On brm2 swap stayed at 10 GB, though free
 memory went from 43% to 64%. What starts the leak is not known, and
 it comes back: about 3 h 40 min after a fresh start it held 5.4 GB on brm2, 3.2 on dink
-and 2.2 on brm (0.6 to 1.5 GB an hour). This stays an ask: the
-watchdog does not do it by itself.
+and 2.2 on brm (0.6 to 1.5 GB an hour). So the
+watchdog force-stops it at 8 GB on the Macs that `UC_RESTART=` in `poolwatch.conf`
+names (his OK for dink, brm and brm2, 2026-12-19; empty turns it off), at most once an
+hour each. It asks only when that fails or Universal Control doesn't come back.
 
 **Memory that belongs to no process**, on ender. From the restart on December 12 to the
 19th it grew 34.3 GB in 57 hours with gates (0.6 GB an hour) and 0.2 GB in the other
@@ -70,8 +72,10 @@ be used and this Mac is over the limit too, a waiting run waits up to
 
 ## What it doesn't cover
 
-- The watchdog can't speak while its own Mac sleeps. `quiet-watch.sh` on the Linux build
-  host fills that gap: cron there, and `WATCHER=` in `poolwatch.conf` here.
+- The watchdog can't speak while its own Mac sleeps. `quiet-watch.sh` on buildhost
+  records it: cron there every 5 minutes (`~/poolwatch`, installed 2026-12-19), and
+  `WATCHER=` in `poolwatch.conf` here. It tells nobody at the time; the next check after
+  the Mac is back reads it.
 - A restart that stops at the FileVault login looks like any host that is down.
 - macOS may keep the LaunchAgent from reading the external disk, where the results of
   finished runs are. Then runs count as lost only when this Mac was away meanwhile.

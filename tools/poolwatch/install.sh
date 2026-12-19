@@ -8,9 +8,9 @@
 # It runs from a copy under $HOME, so switching branches here can't break it; the
 # host lists it uses are origin/main's whenever MAIN_REPO has fetched them.
 # Settings are in ~/qlcconsole-tools/poolwatch.conf, read on every run:
-#   IMESSAGE=   your own iMessage address: new asks also come as a message
-#               (empty = off; it is the only switch)
 #   LINK=       where you answer; put in front of each ask on the /you page
+#   UC_RESTART= Macs (names, commas) where a Universal Control that leaked 8 GB is
+#               force-stopped, at most hourly; macOS starts it again (empty = off)
 #   WATCHER=    ssh name of the Linux host that runs quiet-watch.sh (empty = none)
 set -eu
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; SRC="$(cd "$HERE/../.." && pwd)"
@@ -31,7 +31,7 @@ cp "$SRC"/platforms/macos/gate-{lock,ec2,mem}.sh "$SRC"/platforms/macos/gate-{ho
 git -C "$SRC" rev-parse --short HEAD > "$DEST/installed-from" 2>/dev/null || true
 [ -e "$TOOLS/poolwatch.conf" ] || printf '%s\n' \
     "# The gate pool's watchdog (qlcconsole tools/poolwatch/install.sh says what these are)." \
-    "IMESSAGE=" "LINK=" "WATCHER=" > "$TOOLS/poolwatch.conf"
+    "LINK=" "UC_RESTART=" "WATCHER=" > "$TOOLS/poolwatch.conf"
 sed -e "s|@HOME@|$HOME|g" -e "s|@MAIN_REPO@|${MAIN_REPO:-$HOME/git/qlcconsole}|g" "$HERE/$NAME.plist" > "$PLIST.new"
 plutil -lint -s "$PLIST.new"
 mv "$PLIST.new" "$PLIST"
