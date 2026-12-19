@@ -424,13 +424,13 @@ void ShowPlayback_Test::aLayersDimmerEffectScalesFromEachLightsOwnLevel()
     tick(25);
     const QByteArray f = frame();
     auto at = [&f](int addr) { return int(uchar(f.at(addr))); };
-    auto near = [](int got, int want) { return qAbs(got - want) <= 2; };
+    auto closeTo = [](int got, int want) { return qAbs(got - want) <= 2; };
     const QString got = QString("All's light %1 (want 64), the effect alone %2 (want 64), Bar 2 blue %3 (want 64), "
                                 "the child's 20% light %4 (want 13), Bar 1 at Half blue %5 (want 32)")
                             .arg(at(0)).arg(at(2)).arg(at(105)).arg(at(1)).arg(at(102));
-    QVERIFY2(near(at(0), 64) && near(at(2), 64) && near(at(105), 64), qPrintable(got));
-    QVERIFY2(near(at(1), 13), qPrintable(got));
-    QVERIFY2(near(at(102), 32), qPrintable(got));
+    QVERIFY2(closeTo(at(0), 64) && closeTo(at(2), 64) && closeTo(at(105), 64), qPrintable(got));
+    QVERIFY2(closeTo(at(1), 13), qPrintable(got));
+    QVERIFY2(closeTo(at(102), 32), qPrintable(got));
     stop(ch);
 }
 
