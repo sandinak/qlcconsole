@@ -21,6 +21,7 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QEvent>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
@@ -310,6 +311,24 @@ QString FooterBadge::hoverText() const
 
 bool FooterBadge::event(QEvent *event)
 {
+    /* A click on the icon is a click on its chip ("when I click on the
+       logo for the load .. nothing pops up", 2026-12-17): the left button's
+       press, release and double-click go to the chip, at its middle, so
+       whatever the chip does on a click -- a popup, a menu, a jump -- the
+       icon beside it does too. */
+    const QEvent::Type t = event->type();
+    if ((t == QEvent::MouseButtonPress || t == QEvent::MouseButtonRelease
+         || t == QEvent::MouseButtonDblClick) && m_chip != nullptr && m_chip->isEnabled())
+    {
+        const QMouseEvent *me = static_cast<QMouseEvent *>(event);
+        if (me->button() == Qt::LeftButton)
+        {
+            const QPointF at(m_chip->width() / 2.0, m_chip->height() / 2.0);
+            QMouseEvent fwd(t, at, m_chip->mapToGlobal(at), me->button(), me->buttons(), me->modifiers());
+            QCoreApplication::sendEvent(m_chip, &fwd);
+            return true;
+        }
+    }
     // Read at the hover, so a venue renamed while squeezed is the one named.
     if (event->type() == QEvent::ToolTip)
         setToolTip(hoverText());

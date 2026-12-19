@@ -25156,6 +25156,90 @@ void Monitor_Test::stepBarsTippedUpstageWashTheTopOfTheCyc()
     QCOMPARE(wash(zmin, zmax).first, 0);
 }
 
+/* "if I try to pan it around it delays by seconds" (evoms, 2026-12-17): lit
+   bars inside clear-topped steps in front of a cyc. Where their light lands
+   on the cloth (washOnScenery(), hundreds of rays per lit stretch against
+   every piece of scenery) was worked out again on every frame of a pan, on
+   the GUI thread. It is in the world, not on the screen: panning and
+   turning the view keep it, and the picture is the one worked out afresh. */
+void Monitor_Test::panningKeepsTheWashOnTheCyc()
+{
+    QScopedPointer<QLCFixtureDef> defOwner(makeWallWasher());
+    QLCFixtureDef *def = defOwner.data();
+    // The Doc outlives the view below and goes before the definition.
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    Doc *doc = docOwner.data();
+    const QList<Fixture *> bars = washersOnSteps(doc, def);      // tipped 20 upstage
+    MonitorProperties *props = doc->monitorProperties();
+    Scenery *cyc = props->addScenery();
+    cyc->setOriginX(6.0f);
+    cyc->setOriginY(1.2f);
+    cyc->setWidth(11.0f);
+    cyc->setHeight(6.0f);
+    Scene *scene = new Scene(doc);
+    scene->setName("Steps");
+    QVERIFY(doc->addFunction(scene));
+    for (Fixture *bar : bars)
+        for (int h = 0; h < 16; ++h)
+            scene->setValue(bar->id(), quint32(h * 3 + 2), 255);   // every head blue
+
+    StructureStudioView view(doc, StructureStudioView::StageKind, 0);
+    view.resize(800, 600);
+    view.m_gpuWanted = false;              // the CPU's picture: exact everywhere
+    view.m_supersample = 1;
+    view.setBeams(true);
+    view.setLiveValues(true);
+    view.setActiveScene(scene->id());
+    view.reload();
+    view.setPlane(StructureStudioView::Angled);
+    QCoreApplication::processEvents();
+    auto frame = [&]() {
+        QImage img(view.size(), QImage::Format_ARGB32);
+        img.fill(Qt::black);
+        view.m_liveDirty = true;
+        view.render(&img);
+        return img;
+    };
+    frame();
+    const int first = view.washesWorkedOut();
+    QVERIFY2(first > 0, "the steps' light never reached the cyc: nothing to keep");
+    QVERIFY(!view.m_washes.isEmpty());
+
+    // A pan, a zoom and a turn: none of them works a wash out again.
+    view.m_originPx += QPointF(60, 35);
+    view.m_zoomed = true;
+    frame();
+    view.zoomAt(QPointF(400, 300), view.m_scale * 1.3);
+    frame();
+    view.setAngledView(view.m_azimuthDeg + 12.0, view.m_elevationDeg + 4.0);
+    const QImage kept = frame();
+    QCOMPARE(view.washesWorkedOut(), first);
+
+    // The same picture as one with everything thrown afresh.
+    StructureStudioView::s_referenceThrows = true;
+    const QImage exact = frame();
+    StructureStudioView::s_referenceThrows = false;
+    int differ = 0;
+    for (int y = 0; y < kept.height(); ++y)
+        for (int x = 0; x < kept.width(); ++x)
+            if (kept.pixel(x, y) != exact.pixel(x, y))
+                ++differ;
+    QVERIFY2(differ == 0, qPrintable(QString("%1 pixels differ from the picture worked out afresh").arg(differ)));
+
+    // The cyc moved: what it catches is worked out again, once.
+    cyc->setOriginY(1.0f);
+    frame();
+    const int moved = view.washesWorkedOut();
+    QVERIFY2(moved > first, "the cyc moved and the kept wash stayed where it was");
+    frame();
+    QCOMPARE(view.washesWorkedOut(), moved);
+
+    // Dark: nothing is kept for bars that are not lit.
+    view.setActiveScene(Function::invalidId());
+    frame();
+    QVERIFY(view.m_washes.isEmpty());
+}
+
 /* "the source appears centred on the matrix, not using the individual LEDs":
    a bar of pixels throws its light from the lit ones -- lit only at one end,
    from that end; lit in two sections, from both, nothing from the dark middle.
