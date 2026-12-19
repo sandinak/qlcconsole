@@ -44,6 +44,9 @@ private slots:
     void showMeInOperateOnlyMovesTheCamera();
     void theNotesListFiltersAndJumps();
     void exportMakesMarkdownAndPdf();
+    /** After Rehearsal mode the list offers "This rehearsal" and picks it
+     *  once: only the notes written while it ran */
+    void theNotesListFiltersToThisRehearsal();
     /** The footer says which song's section is hidden by a number clash, after the batch. */
     void aClashHintSurvivesTheBatchAndNamesEveryKey();
     /** The Show and Section pages have a Notes field: the first pane entry,

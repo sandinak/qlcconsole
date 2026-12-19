@@ -19,6 +19,7 @@
 
 #include <QComboBox>
 #include <QStyleFactory>
+#include <QtMath>
 #include <QApplication>
 #include <QCoreApplication>
 #include <QMessageBox>
@@ -619,11 +620,59 @@ static QString bundledMainStyleSheet()
     return bundled;
 }
 
+namespace
+{
+double styleLuminance(const QColor &c)
+{
+    auto lin = [](qreal v) { return v <= 0.03928 ? v / 12.92 : qPow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+}
+
+double styleContrast(const QColor &a, const QColor &b)
+{
+    const double la = styleLuminance(a), lb = styleLuminance(b);
+    return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
+}
+} // namespace
+
+QColor AppUtil::menuDisabledTextColor(const QPalette &pal)
+{
+    // default.qss: QMenu { background: palette(base); color: palette(window-text) }
+    QColor back = pal.color(QPalette::Active, QPalette::Base);
+    back.setAlpha(255);
+    QColor text = pal.color(QPalette::Active, QPalette::WindowText);
+    text.setAlpha(255);
+    const double enabled = styleContrast(text, back);
+
+    /* The theme's own disabled grey, when it reads and is visibly dimmer
+       (macOS gives a translucent one; Fusion's #bebebe is 1.9:1 on white). */
+    const QColor own = pal.color(QPalette::Disabled, QPalette::WindowText);
+    if (own.alpha() == 255 && styleContrast(own, back) >= 3.0
+        && styleContrast(own, back) * 1.5 <= enabled)
+        return own;
+
+    // Else the text, moved toward the background as far as 4.5:1 allows.
+    QColor c = text;
+    for (int step = 55; step >= 0; --step)
+    {
+        const qreal k = step / 100.0;
+        c = QColor::fromRgbF(text.redF() + (back.redF() - text.redF()) * k,
+                             text.greenF() + (back.greenF() - text.greenF()) * k,
+                             text.blueF() + (back.blueF() - text.blueF()) * k);
+        if (styleContrast(c, back) >= 4.5)
+            break;
+    }
+    return c;
+}
+
 static QString withBundledDefault(const QString &component, const QString &userBlock)
 {
     if (component != "MAIN")
         return userBlock;
-    return bundledMainStyleSheet() + "\n" + userBlock;
+    QString bundled = bundledMainStyleSheet();
+    bundled.replace(QLatin1String("@menu-disabled-text@"),
+                    AppUtil::menuDisabledTextColor(QApplication::palette()).name());
+    return bundled + "\n" + userBlock;
 }
 
 QString AppUtil::getStyleSheet(QString component)
@@ -1378,8 +1427,16 @@ void AppUtil::updateFixtureReadiness(Doc *doc)
                 break;
             }
             /* Patched as its LEDs, it is the other way round: it hears
-               Art-Net or sACN, never the WLED output. */
-            if (WledFixture::isPixelMode(fx) && r == PatchPlanner::WledOtherOutput
+               Art-Net or sACN (or DDP), never the WLED output. */
+            if (WledFixture::sendsDdp(fx) && WledFixture::isPixelMode(fx)
+                && r == PatchPlanner::WledOtherOutput)
+                line = QCoreApplication::translate("AppUtil", "%1 is sent its LEDs by DDP, but %2 goes "
+                                                   "out as %3: it needs the DDP output")
+                           .arg(fx->name(), uni,
+                                detail == QLatin1String("ArtNet") ? QStringLiteral("Art-Net")
+                                : detail == QLatin1String("E1.31") ? QStringLiteral("sACN")
+                                                                   : detail);
+            else if (WledFixture::isPixelMode(fx) && r == PatchPlanner::WledOtherOutput
                 && detail == QLatin1String("WLED"))
                 line = QCoreApplication::translate("AppUtil", "%1 is patched as its LEDs, but %2 goes out "
                                                    "through WLED's API: it needs Art-Net or sACN")
@@ -1396,7 +1453,8 @@ void AppUtil::updateFixtureReadiness(Doc *doc)
                 QCoreApplication::translate("AppUtil", "A WLED driven by its own API hears only a "
                                             "universe sent to its IP through the WLED output; one "
                                             "patched as its LEDs, only Art-Net or sACN universes sent "
-                                            "to it, one after another. Give It Its Own Universe moves "
+                                            "to it, one after another (or, by DDP, its universes "
+                                            "through the DDP output). Give It Its Own Universe moves "
                                             "each to its own (one undo)."),
                 items, ids);
     }

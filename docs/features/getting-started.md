@@ -323,6 +323,32 @@ both. Going back to Design while cues run asks first: **Yes** stops them
 all. See [Running the show](#running-the-show) and
 [Show only](fixture-manager.md#output-rules).
 
+### Rehearsal mode
+
+**Rehearsal** sits between the two, for a tech rehearsal: the show runs
+for real, as in Operate, and the show itself stays open to change. Choose
+it from the mode button's **▾** (Design, Rehearsal, Operate) or with
+**Ctrl+Alt+F12**; the button and the Run tab's chip say **REHEARSAL** in a
+colour of its own.
+
+- **As in Operate:** the cue lists own the stage; boards, pads, the phone,
+  triggers and the Virtual Console are live; show-only fixtures fire from
+  the show; the patch, fixtures, universes and Show Settings are locked.
+- **As in Design:** picking a cue in the Show Tree or the Workbench shows
+  it on the rig (a GO takes the stage back, as in Design), and every cue,
+  look, timing and note edit works. **Stop List** takes one press, and a
+  double-click on a Run tab cue goes to it.
+- **No PIN** to leave it, and **Before the House Opens** is not offered
+  going in (it is still offered going on to Operate). Going to Design
+  while cues run asks first, as from Operate.
+- **N** on the Run tab writes a note on the cue that is live, for the
+  Show Tree's notes. Afterwards **All Notes…** offers **This rehearsal**
+  (and picks it the first time): the notes written while Rehearsal mode
+  last ran.
+- **Each list's run is kept**: when every GO was pressed. **Keep Timing
+  (n)** on the Run tab makes it the list's calling times, which
+  [Rehearse a cue list](shows.md#rehearse-a-cue-list) then calls.
+
 ### Views
 
 **View ▸ Workspace** picks which tabs the main window shows:

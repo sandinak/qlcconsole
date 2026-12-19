@@ -14393,6 +14393,8 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
         QLabel *conn = new QLabel(fxi->connection() == Fixture::Network
                                       ? (fxi->transport() == Fixture::WledTransport
                                              ? tr("WLED on the network, at %1").arg(fxi->ipAddress())
+                                             : fxi->transport() == Fixture::DdpTransport
+                                             ? tr("WLED pixels by DDP, at %1").arg(fxi->ipAddress())
                                              : tr("Art-Net / sACN, at %1").arg(fxi->ipAddress()))
                                       : tr("DMX"), fixtureBox);
         conn->setObjectName(QStringLiteral("fixtureConnection"));

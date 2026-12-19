@@ -448,6 +448,10 @@ public:
     /** In place of opening it in Build when nothing is docked (tests). */
     typedef std::function<bool(quint32 functionId)> FunctionOpener;
     void setFunctionOpener(const FunctionOpener &opener) { m_functionOpener = opener; }
+    /** A cue list's Rehearse… (REHEARSAL_MODE.md A): the App hands the
+     *  list to the Run tab, which rehearses it on its own clock. */
+    typedef std::function<bool(quint32 listId)> ListRehearser;
+    static void setListRehearser(const ListRehearser &rehearser);
     /** Where else @a functionId plays, besides cue @a cueId: "cue 0.0.3
      *  Announcer", "collection 0.0.4-SHOUT" (W0, the "also in" line). */
     QStringList alsoIn(quint32 functionId, quint32 cueId) const;
@@ -490,11 +494,18 @@ public:
      *  with the new list selected. False: not sent
      *  (ShowTreeController::whyNotSend), or nothing was upgraded. */
     bool sendToShowTree(quint32 chaserId, QWidget *parent = nullptr);
-    /** Build's "Record it as a cue in the Show Tree ▸": the tree comes
-     *  forward with a cue selected (the selected one, else the last cue of
-     *  the current production's main list) and Record focused. False: no
-     *  cue to record after (Record stays greyed; the hint says so). */
-    bool readyToRecord();
+    /** Build's Record as a Cue: a new cue that plays function @a functionId
+     *  itself (a ▣ layer: an edit of it shows in the cue), named after it,
+     *  after the selected cue -- none selected, at the end of the current
+     *  production's main list; no list, the first one is made as New (here)
+     *  makes it. One undo step. The tree comes forward with it selected:
+     *  Design previews it as any cue selected, except over a list that
+     *  runs; in Operate what plays goes on. The cue (invalid: none made). */
+    quint32 recordAsCue(quint32 functionId);
+    /** Shows @a cueId, just made, with nothing on stage changed by it: a
+     *  docked Workbench that is live, or docked while a cue list runs (in
+     *  Design or Operate), stays on what it has. False when the tree's selection stays there too. */
+    bool showMadeCue(quint32 cueId);
     /** W5: Restore original for list @a listId: asks, then the list leaves
      *  the tree, the originals go back to their folders and what fires the
      *  list fires the chaser again; one undo step. */
@@ -1218,6 +1229,8 @@ private slots:
     void slotCueNoMibToggled(bool on);
     int tcFps() const;
     void slotCueTimecodeEdited();
+    /** Called At (Rehearse a list, REHEARSAL_MODE.md A): typed */
+    void slotCueCalledAtEdited();
     void slotCueTimecodeLearn();
     void slotListFollowTimecodeToggled(bool on);
     void refreshFocusCallState();
@@ -1491,6 +1504,8 @@ private:
     QPushButton *m_cueBlockingRename = nullptr;
     void fillCueBlocking();
     QWidget *m_cueTcRow = nullptr;          //!< "At timecode": the field and Learn
+    /** "Called at" (Timing tab): when Rehearse calls the cue (Cue::calledAt) */
+    class QLineEdit *m_cueCalledAt = nullptr;
     QLineEdit *m_cueTc = nullptr;
     QPushButton *m_cueTcLearn = nullptr;
     QCheckBox *m_listFollowTc = nullptr;

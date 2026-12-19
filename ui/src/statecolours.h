@@ -61,7 +61,8 @@ public:
         Warn,       //!< can run, check it
         Risk,       //!< the audience will see it
         Blind,      //!< edits don't reach the stage
-        Muted       //!< secondary text
+        Muted,      //!< secondary text
+        Rehearse    //!< Rehearsal mode: the show runs, editing open (REHEARSAL_MODE.md)
     };
     Q_ENUM(Role)
 

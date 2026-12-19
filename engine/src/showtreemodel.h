@@ -451,6 +451,13 @@ namespace ShowTree
          *  from their section count from it instead, so moving it moves
          *  them. Saved as TimecodeAnchor="1", which an older build ignores. */
         bool tcAnchor = false;
+        /** Rehearse a list (docs/design/REHEARSAL_MODE.md A): when the GO
+         *  of this cue is due, ms from the list's first called GO -- the
+         *  list's calling reference, kept from a run in Rehearsal mode or
+         *  typed in the cue sheet's Called At. -1: none. Nothing fires
+         *  from it (it is not timecode). Main cues only. Saved as
+         *  CalledAt=, which an older build ignores. */
+        qint32 calledAt = -1;
         /** "Play timeline" / "Stop timeline" / "Jump to marker": done to
          *  the Show timeline as the cue goes on, however it got there (GO,
          *  timecode, a jump). @a timelineShow is the Show (invalid: the

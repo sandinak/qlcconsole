@@ -708,6 +708,11 @@ public slots:
     void slotModeOperate();
     void slotModeDesign();
     void slotModeToggle();
+    /** Rehearsal mode (docs/design/REHEARSAL_MODE.md B): the show runs as
+     *  in Operate with the lock off. From Design: the questions going live
+     *  asks (programmer edits, Teaching), not Before the House Opens; from
+     *  Operate: the show's PIN if it has one. */
+    void slotModeRehearsal();
     /** The web page's Design / Operate toggle: as slotModeToggle(), without
         Teaching's question on the console (the PIN still applies). */
     void slotModeToggleFromWeb();
@@ -1017,6 +1022,9 @@ public slots:
      *  qlcconsole view -- it runs on, for the Show Tree's Workbench). What
      *  opened in Build opens in the Show Tree when it isn't. */
     bool buildInView() const { return tabInView(tr("Build")); }
+    /** Whether the Show Tree is a tab of the current view: not in Classic
+     *  QLC+, nor at a show level (or in a set of tabs) without it. */
+    bool showTreeInView() const { return tabInView(tr("Show Tree")); }
     /** THE switch for the Functions window (Function Manager), board Q32:
      *  shown, it is a tab of its own again and Window → Functions brings it
      *  forward; hidden -- the qlcconsole view -- it has no tab and Window →
@@ -1098,6 +1106,15 @@ private:
     QAction* m_fileSaveAsAction;
 
     QAction* m_modeToggleAction;
+    /** The mode button's ▾ (Design, Rehearsal, Operate) and ⌥⌘F12 */
+    QMenu *m_modeMenu = nullptr;
+    QAction *m_modeDesignAction = nullptr;
+    QAction *m_modeRehearsalAction = nullptr;
+    QAction *m_modeOperateAction = nullptr;
+    void syncModeMenu();
+    /** What going live asks first (unsaved programmer edits, a Teaching
+     *  show that looks real); false: the person said no */
+    bool askBeforeLive();
     QAction* m_controlMonitorAction;
     QAction* m_addressToolAction;
     QAction* m_rigOverviewAction;
