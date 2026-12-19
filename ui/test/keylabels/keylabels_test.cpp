@@ -456,9 +456,10 @@ void KeyLabels_Test::aRowOfPrintedNamesGetsAStripWhereTheJobsDiffer()
     QCOMPARE(faces, QStringList({ "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8" }));
     QCOMPARE(texts.first(), QStringLiteral("Sub GO"));
     QCOMPARE(texts.last(), QStringLiteral("Clear"));
-    QVERIFY(!f.measured);
-    // The drawing's spacing: a grid unit a key, unitMm millimetres.
-    QVERIFY(qAbs(f.pitchMm - layout.unitMm()) < 0.01);
+    // Measured on the owner's X-Touch: F1's centre to F8's 110 mm, the printed names 5 mm high.
+    QVERIFY(f.measured);
+    QVERIFY(qAbs(7 * f.pitchMm - 110) < 0.1);
+    QCOMPARE(f.bandMm, 5.0);
     QVERIFY(qAbs(f.lengthMm - 8 * f.pitchMm) < 0.01);
     for (int i = 0; i < f.centresMm.size(); ++i)
         QVERIFY(qAbs(f.centresMm.at(i) - (i + 0.5) * f.pitchMm) < 0.01);
