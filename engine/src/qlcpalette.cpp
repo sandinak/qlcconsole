@@ -1648,6 +1648,15 @@ bool QLCPalette::stringToColor(QString str, QColor &rgb, QColor &wauv)
     return true;
 }
 
+bool QLCPalette::isFollowSpotEffect() const
+{
+    if (m_type != Effect)
+        return false;
+    // Either separator: a path saved on Windows may be read on a Mac.
+    const int slash = qMax(m_scriptPath.lastIndexOf(QLatin1Char('/')), m_scriptPath.lastIndexOf(QLatin1Char('\\')));
+    return m_scriptPath.indexOf(QLatin1String("followspot"), slash + 1, Qt::CaseInsensitive) >= 0;
+}
+
 /************************************************************************
  * Load & Save
  ************************************************************************/

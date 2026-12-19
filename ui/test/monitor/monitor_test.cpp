@@ -43,6 +43,7 @@
 #include <QApplication>
 #include <QLabel>
 #include <QLineEdit>
+#include <QSpinBox>
 #include <QInputMethodEvent>
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -11213,7 +11214,7 @@ void Monitor_Test::aFollowSpotAimsAtTheSubjectNotTheFloor()
        deck, chest at 0.5 + 1.4. */
     QLCPalette *fx = new QLCPalette(QLCPalette::Effect, doc);
     fx->setName("followspot");
-    fx->setScriptPath("Palettes/Effect/Position/Followspot/");
+    fx->setScriptPath("followspot");     // as shows save it; its library folder is another field
     QVERIFY(doc->addPalette(fx));
     scene->addPalette(fx->id());
     v.setActiveScene(Function::invalidId());
@@ -17294,6 +17295,73 @@ void Monitor_Test::addToInventoryFromTheStudioShowsTheNewFixture()
     QCOMPARE(cleanup.ids.size(), 1);
     QVERIFY2(rig.mon->m_inventoryAction->isChecked(), "adding should reveal the panel");
     QCOMPARE(inventoryLeaves(rig.mon->m_inventoryPanel), 1);
+    rig.mon->m_inventoryAction->setChecked(false);
+}
+
+void Monitor_Test::thePlotLayersListWhatAddToInventoryMade()
+{
+    FixtureCleanup cleanup(m_doc);
+    InventoryRig rig;
+    QVERIFY(rig.build(m_doc));
+    QSet<quint32> before;
+    foreach (Fixture *f, m_doc->fixtures())
+        before << f->id();
+    QTreeWidget *tree = rig.mon->m_layersPanel->findChild<QTreeWidget *>();
+    QVERIFY(tree != nullptr);
+    rig.mon->m_layersPanel->reload();
+
+    // The folder's own count, and the names listed under it.
+    auto folder = [tree]() -> QTreeWidgetItem * {
+        for (int i = 0; i < tree->topLevelItemCount(); ++i)
+            if (tree->topLevelItem(i)->text(0).startsWith("Not on the plot"))
+                return tree->topLevelItem(i);
+        return nullptr;
+    };
+    auto listed = [folder]() {
+        QStringList names;
+        QTreeWidgetItem *node = folder();
+        for (int i = 0; node != nullptr && i < node->childCount(); ++i)
+            names << node->child(i)->text(0);
+        return names;
+    };
+    const int had = listed().size();
+
+    auto add = [&](const QString &name, int amount) {
+        driveDialog([name, amount](QWidget *w) {
+            QLineEdit *edit = w->findChild<QLineEdit *>("m_nameEdit");
+            QSpinBox *spin = w->findChild<QSpinBox *>("m_amountSpin");
+            if (edit == nullptr || spin == nullptr)
+                return false;
+            edit->selectAll();
+            QTest::keyClicks(edit, name);
+            spin->setValue(amount);
+            return true;
+        });
+        rig.mon->slotAddToInventory();
+        foreach (Fixture *f, m_doc->fixtures())
+            if (!before.contains(f->id()) && !cleanup.ids.contains(f->id()))
+                cleanup.ids << f->id();
+        QCoreApplication::processEvents();
+    };
+
+    add("Mover", 3);
+    QCOMPARE(cleanup.ids.size(), 3);
+    QCOMPARE(listed().size(), had + 3);
+
+    // Again, with the Inventory open already: the list keeps up.
+    add("Par", 2);
+    QCOMPARE(cleanup.ids.size(), 5);
+    QCOMPARE(listed().size(), had + 5);
+    QVERIFY(listed().contains("Par #2"));
+    QCOMPARE(folder()->text(0), QString("Not on the plot (%1)").arg(had + 5));
+
+    // One deleted (from the Fixtures tab, say) is not listed any more.
+    const quint32 gone = cleanup.ids.takeLast();
+    const QString name = m_doc->fixture(gone)->name();
+    QVERIFY(m_doc->deleteFixture(gone));
+    QCoreApplication::processEvents();
+    QCOMPARE(listed().size(), had + 4);
+    QVERIFY(!listed().contains(name));
     rig.mon->m_inventoryAction->setChecked(false);
 }
 
