@@ -422,8 +422,14 @@
             if (age >= FLARE_S || flareK <= 0) {
                 // Burning: Firelight. A pixel with no dimmer is its colour,
                 // as it is: the one object for every pixel at that flame.
-                if (kd === PIXEL) give(P, out, i, c);
-                else burnAt(P, out, i, fixtures[i], c, flame * inten, true);
+                if (kd !== PIXEL)
+                    burnAt(P, out, i, fixtures[i], c, flame * inten, true);
+                else if (P) {
+                    // Most of a rig, every tick: straight in, no call.
+                    var pv = P.values, pj = i * 5;
+                    pv[pj] = c.r; pv[pj + 1] = c.g; pv[pj + 2] = c.b;
+                } else
+                    out[i] = c;
                 continue;
             }
 
