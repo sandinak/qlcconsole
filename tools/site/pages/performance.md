@@ -24,7 +24,10 @@ computer will differ.
 A real show is light work for all of them: a 240-fixture show uses a quarter
 of one core on a Mac or a Linux PC. The difference is headroom.
 
-![Universes the engine computes smoothly, engine only with no DMX output: Apple M4 Mac 768, Intel i7 Linux in a container 256, Raspberry Pi 5 about 102, or 134 with real-time priority](../assets/perf-universes-3.png)
+![Universes the engine computes smoothly, engine only with no DMX output: Apple M4 Max Mac 960 (December 2026), Intel i7 Linux in a container 256, Raspberry Pi 5 about 102, or 134 with real-time priority](../assets/perf-universes-4.png)
+
+Since November the engine does the same work in over a quarter less time:
+4.1 ms a frame instead of 5.5 at 768 universes, on the same M4 Max.
 
 Sending the DMX is not what runs out first. On an M4 Max Mac the app sent
 1,024 universes of Art-Net at 50 fps, every universe a fresh packet each
@@ -64,13 +67,13 @@ A measurable slowdown is a bug, treated like a failing test.
   over time. A release can't be published without a pass.
 - **Before a show:** hours of the real show on the computer that will run it.
 
-![Memory through hours of a real show: about 100 MB for 12 hours on an Apple M4 Mac, 190 to 200 MB for 4 hours on Intel i7 Linux, 150 to 180 MB over 5 hours on a Raspberry Pi 5, rising about 3.6 MB an hour](../assets/perf-memory-3.png)
+![Memory through hours of a real show: about 100 MB for 12 hours on an Apple M4 Mac, 190 to 200 MB for 4 hours on Intel i7 Linux, 150 to 180 MB over 5 hours on a Raspberry Pi 5, rising about 3.6 MB an hour](../assets/perf-memory-4.png)
 
 The checks before our February 2027 show found a few slow spots. A 4-hour
 run of that show on the show Mac, outputs pointed at the Mac itself,
 played 722,000 frames with none late.
 
-![What the checks on a real show fixed: picking a cue in the Show Tree 58 to 21 ms, undo or redo 88 to 61 ms, renaming a cue 75 to 55 ms](../assets/perf-fixes-3.png)
+![What the checks on a real show fixed: picking a cue in the Show Tree 58 to 21 ms, undo or redo 88 to 61 ms, renaming a cue 75 to 55 ms](../assets/perf-fixes-4.png)
 
 ## Coming next
 
