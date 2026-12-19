@@ -25,6 +25,7 @@ Asks are bullets that start with "Pool:" on the /you page, and one iMessage when
 | macOS runs a Mac out of memory | ender and dink, 2026-12; two lock-ups in November | `memory`, up to six hours ahead | the pool skips the Mac; ask for a restart |
 | A disk fills up | no record; the Pi's card runs nearly full | `disk`: under 15 GB on a Mac, 5 GB on Linux | ask |
 | A gate hangs | no record | `stalled`: no new log line for 30 minutes | event line for Claude |
+| A host has faulty memory, so compilers crash or results are wrong | graff, 2026-12-18 | nothing; `memtester` by hand after a compiler crash that does not repeat | out of the gates until the RAM is replaced |
 | A dead gate keeps a host locked | yes | `dead` | cleared by `gate-lock.sh`'s own rule |
 | Runs vanish with the Claude session that started them | 2026-12-18 | `lost`, from three at once; `make presleep` names such runs beforehand | ask |
 | Runs wait and nothing takes them | 2026-12-18, 88 minutes | `queue`, after an hour | ask |
