@@ -6620,7 +6620,7 @@ const QStringList kMatrixScripts = {
     // The second set
     "matrix-balls.js", "matrix-dissolve.js", "matrix-fire.js", "matrix-fireworks.js",
     "matrix-gradient.js", "matrix-image.js", "matrix-kaleidoscope.js", "matrix-lissajous.js",
-    "matrix-scanner.js", "matrix-spiral.js", "matrix-starfield.js", "matrix-vu.js"
+    "matrix-scanner.js", "matrix-spiral.js", "matrix-starfield.js", "matrix-veins.js", "matrix-vu.js"
 };
 /* The matrix effects with a scope: Whole canvas, Each box, Each box staggered. */
 const QStringList kScopedMatrixScripts = {
@@ -6628,7 +6628,7 @@ const QStringList kScopedMatrixScripts = {
     "matrix-radar.js", "matrix-ripple.js", "matrix-snake.js", "matrix-wipe.js",
     "matrix-balls.js", "matrix-dissolve.js", "matrix-fire.js", "matrix-fireworks.js",
     "matrix-gradient.js", "matrix-image.js", "matrix-kaleidoscope.js", "matrix-lissajous.js",
-    "matrix-scanner.js", "matrix-spiral.js", "matrix-starfield.js", "matrix-vu.js"
+    "matrix-scanner.js", "matrix-spiral.js", "matrix-starfield.js", "matrix-veins.js", "matrix-vu.js"
 };
 
 /* The Warmdance XL-450 in its 165ch mode: 45 RGB heads, then 30 white, on a
@@ -7070,7 +7070,7 @@ namespace
 const QStringList kSecondMatrixScripts = {
     "matrix-balls.js", "matrix-dissolve.js", "matrix-fire.js", "matrix-fireworks.js",
     "matrix-gradient.js", "matrix-image.js", "matrix-kaleidoscope.js", "matrix-lissajous.js",
-    "matrix-scanner.js", "matrix-spiral.js", "matrix-starfield.js", "matrix-vu.js"
+    "matrix-scanner.js", "matrix-spiral.js", "matrix-starfield.js", "matrix-veins.js", "matrix-vu.js"
 };
 
 /* A tiny animated GIF: three 4 x 2 frames, red for 100ms, green for 200ms,
@@ -7180,7 +7180,8 @@ void EffectInstance_Test::matrixEffectsTakeTheLooksColoursAndKeepTime()
         { "matrix-balls.js", {} }, { "matrix-fire.js", {} }, { "matrix-starfield.js", {} },
         { "matrix-spiral.js", {} }, { "matrix-lissajous.js", {} }, { "matrix-kaleidoscope.js", { { "spin", 0 } } },
         { "matrix-scanner.js", {} }, { "matrix-dissolve.js", { { "timing", 1 } } }, { "matrix-gradient.js", {} },
-        { "matrix-fireworks.js", { { "timing", 1 }, { "rise", 0 }, { "fade", 1 } } }
+        { "matrix-fireworks.js", { { "timing", 1 }, { "rise", 0 }, { "fade", 1 } } },
+        { "matrix-veins.js", {} }
     };
     for (auto it = scaled.constBegin(); it != scaled.constEnd(); ++it)
     {
@@ -7238,6 +7239,84 @@ void EffectInstance_Test::matrixEffectsTakeTheLooksColoursAndKeepTime()
             QVERIFY2(whites(4.03) > whites(3.0), qPrintable(QString("%1 vs %2").arg(whites(4.03)).arg(whites(3.0))));
         }
     }
+}
+
+void EffectInstance_Test::matrixVeinsRiseWithDepthAndHaze()
+{
+    const QString dir = QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/";
+    const MatrixLayout m = matrixLayout("matrix");           // a 16 x 8 RGB matrix
+    EffectScript es;
+    QVERIFY2(es.load(dir + "matrix-veins.js"), qPrintable(es.lastError()));
+    auto at = [&m](const QStringList &f, int x, int y) { return rgbOf(f.at(y * m.cols + x)); };
+    auto litCount = [&m, &at](const QStringList &f) {
+        int n = 0;
+        for (int y = 0; y < m.rows; ++y)
+            for (int x = 0; x < m.cols; ++x)
+            {
+                const QColor c = at(f, x, y);
+                n += qMax(c.red(), qMax(c.green(), c.blue())) > 60 ? 1 : 0;
+            }
+        return n;
+    };
+
+    /* Rising: still veins (no sway, no far layer, no haze), size 10, speed 1
+       -- the near veins climb 0.35 of a cell a second, a pixel every
+       1/3.5 s. A pixel then shows what the one below it showed. */
+    const QMap<QString, double> still = { { "speed", 1 }, { "size", 10 }, { "sway", 0 },
+                                          { "depth", 0 }, { "haze", 0 } };
+    bool moved = false;
+    for (double t : { 0.4, 2.3, 7.9 })
+    {
+        const QStringList a = matrixFrame(es, m, t, 0, still);
+        const QStringList b = matrixFrame(es, m, t + 1 / 3.5, 0, still);
+        QVERIFY(!a.isEmpty() && !b.isEmpty());
+        QVERIFY2(litCount(a) > 0, qPrintable(QString("no veins at %1").arg(t)));
+        moved = moved || a != b;
+        for (int y = 0; y + 1 < m.rows; ++y)
+            for (int x = 0; x < m.cols; ++x)
+            {
+                const QColor was = at(a, x, y + 1), now = at(b, x, y);
+                QVERIFY2(qAbs(was.red() - now.red()) <= 1 && qAbs(was.green() - now.green()) <= 1
+                         && qAbs(was.blue() - now.blue()) <= 1,
+                         qPrintable(QString("at %1, (%2, %3) is %4, the pixel below was %5")
+                                    .arg(t).arg(x).arg(y).arg(now.name(), was.name())));
+            }
+    }
+    QVERIFY(moved);
+
+    /* Minus speed sinks them: a pixel then shows what the one above showed. */
+    QMap<QString, double> sink = still;
+    sink["speed"] = -1;
+    {
+        const QStringList a = matrixFrame(es, m, 3.0, 0, sink);
+        const QStringList b = matrixFrame(es, m, 3.0 + 1 / 3.5, 0, sink);
+        for (int y = 1; y < m.rows; ++y)
+            for (int x = 0; x < m.cols; ++x)
+                QVERIFY(qAbs(at(a, x, y - 1).red() - at(b, x, y).red()) <= 1);
+    }
+
+    /* Depth: the far layer adds veins of its own; haze: with none it's
+       black between the veins, with it nothing is. */
+    int nearOnly = 0, withFar = 0;
+    bool black = false, anyBlackInHaze = false;
+    for (double t : { 0.5, 1.7, 3.1, 4.6 })
+    {
+        QMap<QString, double> o = still, f = still, h = still;
+        f["depth"] = 1;
+        h["haze"] = 0.5;
+        const QStringList a = matrixFrame(es, m, t, 0, o), b = matrixFrame(es, m, t, 0, f);
+        const QStringList c = matrixFrame(es, m, t, 0, h);
+        nearOnly += litCount(a);
+        withFar += litCount(b);
+        for (int i = 0; i < a.size(); ++i)
+        {
+            black = black || rgbOf(a.at(i)) == QColor(0, 0, 0);
+            anyBlackInHaze = anyBlackInHaze || rgbOf(c.at(i)) == QColor(0, 0, 0);
+        }
+    }
+    QVERIFY2(withFar > nearOnly, qPrintable(QString("far layer: %1 lit, near only %2").arg(withFar).arg(nearOnly)));
+    QVERIFY(black);
+    QVERIFY(!anyBlackInHaze);
 }
 
 void EffectInstance_Test::matrixEffectsStaggerBoxToBox()
@@ -7610,6 +7689,8 @@ void EffectInstance_Test::matrixEffectPreviews()
     const QList<Show> shows = {
         { "fire", "matrix-fire.js", {}, {} },
         { "fire-blue-each-box", "matrix-fire.js", { { "palette", 2 }, { "scope", 1 } }, {} },
+        { "veins", "matrix-veins.js", {}, {} },
+        { "veins-pink-on-red", "matrix-veins.js", { { "size", 6 } }, { QColor(255, 60, 150), QColor(200, 16, 0) } },
         { "starfield", "matrix-starfield.js", {}, {} },
         { "starfield-warp-whole", "matrix-starfield.js", { { "scope", 0 }, { "trails", 1 }, { "speed", 1.2 } }, {} },
         { "spiral", "matrix-spiral.js", {}, pinkBlue },

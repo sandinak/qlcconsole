@@ -719,6 +719,7 @@ effect browser, and work on any RGB matrix, strip or row of pars as well.
 | **Matrix Spiral** | Spiral arms wind round the middle and turn, a pinwheel of the look's colours | Arms, Tightness, Width, Direction |
 | **Matrix Starfield** | Stars stream out from a point, faster and brighter as they come: warp speed | Density, Trails, Centre (middle, an edge, wandering) |
 | **Matrix Strobe** | Strobe hits on the beat: the whole canvas, alternate boxes, a random box, random blocks, halves or rows | Pattern, Colour, Flash length, Decay |
+| **Matrix Veins** | Veins of lightning rise slowly up the pixels: big bright ones in front with white-hot cores, smaller dimmer ones behind rising more slowly (the depth), both swaying as they climb, on a haze of the look's second colour; hot pink on red with no colours in the look | Speed (minus sinks them), Size, Width, Sway, Far veins, Haze |
 | **Matrix Wipe** | Colour fills and empties — across, from the middle, diagonally, as a circle — or wipes each look colour over the last | Direction, Cycle, Edge |
 
 Colours come from the look, in its order (each bar, ring, chevron or step
