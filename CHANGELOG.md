@@ -247,8 +247,9 @@ own tempo, cue lists and video.
 
 - **Shows and cues:** a GO into a cue moved in black no longer flashes the
   old look, cue lists follow the cue on stage, a Once effect is not
-  restarted at every GO in a show just opened, and a Show-only head holds
-  still on every stop.
+  restarted at every GO in a show just opened, a Show-only head holds
+  still on every stop, and move in black never takes a lit fixture for a
+  dark one.
 - **Crashes:** opening a show over one that plays, an RGB script's
   properties, a rig view with many fixture types, unpatching an input while
   the show runs and closing the Show Tree with an effect designer open.
