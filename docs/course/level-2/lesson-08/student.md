@@ -166,6 +166,8 @@ vcpage
 - `hit "Red Stab"` makes a hit (Lesson 2.6) and selects it; the next line
   is its look. `vcpage` gives it a Virtual Console button.
 
+![Seven cues and the hit, typed](../../images/lesson-2-8/finished.png)
+
 Then **Run** tab (⇧⌘7) and **GO** through the song.
 Save: **⌘S**.
 
