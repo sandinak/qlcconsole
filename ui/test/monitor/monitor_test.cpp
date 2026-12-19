@@ -11214,7 +11214,7 @@ void Monitor_Test::aFollowSpotAimsAtTheSubjectNotTheFloor()
        deck, chest at 0.5 + 1.4. */
     QLCPalette *fx = new QLCPalette(QLCPalette::Effect, doc);
     fx->setName("followspot");
-    fx->setScriptPath("Palettes/Effect/Position/Followspot/");
+    fx->setScriptPath("followspot");     // as shows save it; its library folder is another field
     QVERIFY(doc->addPalette(fx));
     scene->addPalette(fx->id());
     v.setActiveScene(Function::invalidId());
