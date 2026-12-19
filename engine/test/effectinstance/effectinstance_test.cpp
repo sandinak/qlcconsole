@@ -5952,14 +5952,15 @@ void EffectInstance_Test::baseValuesKeptUntilTheLookChanges()
     QVERIFY2(ticks <= EffectInstance::kSceneBaseMaxAge,
              qPrintable(QString("an untold change took %1 ticks to show").arg(ticks)));
 
-    // Under an Aim, never kept.
+    // Under a still Aim, kept too: the aim's own values are rechecked each
+    // tick, and only a change there rebuilds the base.
     QLCPalette *aim = new QLCPalette(QLCPalette::Aim, m_doc);
     QVERIFY(m_doc->addPalette(aim));
     scene->addPalette(aim->id());
-    level();
-    QVERIFY(!inst.m_sceneBaseKeepable);
-    level();
-    QCOMPARE(inst.m_sceneBaseAge, 0);
+    const int underAim = level();
+    QCOMPARE(level(), underAim);
+    QVERIFY(inst.m_sceneBaseAge > 0);
+    QCOMPARE(level(), underAim);
 }
 
 void EffectInstance_Test::fireSpreadTakesItsOwnDimmer()

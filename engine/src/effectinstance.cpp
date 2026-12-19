@@ -818,9 +818,24 @@ void EffectInstance::prepareSceneBase()
        time. */
     const quint32 revision = QLCPalette::lookRevision();
     const QVector<quint32> key = sceneBaseKey();
-    const bool keep = m_sceneBaseBuilt && m_sceneBaseKeepable
-                      && revision == m_sceneBaseRevision && key == m_sceneBaseKey
-                      && ++m_sceneBaseAge < kSceneBaseMaxAge;
+    bool keep = m_sceneBaseBuilt
+                && revision == m_sceneBaseRevision && key == m_sceneBaseKey
+                && ++m_sceneBaseAge < kSceneBaseMaxAge;
+    /* An Aim in the look: kept while where it points comes out the same,
+       to the value (a still target: every tick; a moving one: none). */
+    if (keep && !m_sceneBaseAims.isEmpty())
+    {
+        const QVector<QList<SceneValue>> aims = sceneBaseAims();
+        keep = aims.size() == m_sceneBaseAims.size();
+        for (int a = 0; keep && a < aims.size(); ++a)
+        {
+            const QList<SceneValue> &now = aims.at(a), &was = m_sceneBaseAims.at(a);
+            keep = now.size() == was.size();
+            for (int v = 0; keep && v < now.size(); ++v)
+                keep = now.at(v).fxi == was.at(v).fxi && now.at(v).channel == was.at(v).channel
+                       && now.at(v).value == was.at(v).value;
+        }
+    }
     if (!keep)
     {
         m_sceneBaseBuilt = false;
@@ -869,10 +884,55 @@ QVector<quint32> EffectInstance::sceneBaseKey() const
     return key;
 }
 
+bool EffectInstance::pointsSomewhere(const QLCPalette *p)
+{
+    return p->type() == QLCPalette::Aim || p->type() == QLCPalette::Formation;
+}
+
+QList<SceneValue> EffectInstance::paletteBase(Scene *scene, QLCPalette *p, const QList<quint32> &groups,
+                                              const QList<quint32> &fixtures,
+                                              const QList<quint32> &orderedPalettes) const
+{
+    const int cOff = QLCPalette::colorSetOffset(m_doc, orderedPalettes, p->id());
+    QList<SceneValue> values = p->valuesFromFixtureGroups(m_doc, groups, scene, cOff);
+    values += p->valuesFromFixtures(m_doc, fixtures, scene, cOff);
+    return values;
+}
+
+QVector<QList<SceneValue>> EffectInstance::sceneBaseAims() const
+{
+    QVector<QList<SceneValue>> aims;
+    auto add = [this, &aims](quint32 sid) {
+        Scene *scene = qobject_cast<Scene*>(m_doc->function(sid));
+        if (scene == nullptr)
+            return;
+        const QList<quint32> ordered = scene->runtimePalettes();
+        QList<quint32> groups, fixtures;
+        bool read = false;
+        for (quint32 pid : ordered)
+        {
+            QLCPalette *p = m_doc->palette(pid);
+            if (p == nullptr || !pointsSomewhere(p) || QLCPalette::isEffectScoped(m_doc, ordered, pid))
+                continue;
+            if (!read)
+            {
+                groups = scene->fixtureGroups();
+                fixtures = scene->fixtures();
+                read = true;
+            }
+            aims << paletteBase(scene, p, groups, fixtures, ordered);
+        }
+    };
+    for (int i = m_alsoScenes.size() - 1; i >= 0; --i)
+        add(m_alsoScenes.at(i));
+    add(m_sceneId);
+    return aims;
+}
+
 void EffectInstance::buildSceneBaseValues() const
 {
     m_sceneBaseBuilt = true;
-    m_sceneBaseKeepable = true;         // unless a look below aims
+    m_sceneBaseAims.clear();
     m_sceneBaseValues.clear();
     m_sceneBaseValues.reserve(m_sceneBaseHint);
     // Every scene it plays, the one it is bound to last.
@@ -906,9 +966,6 @@ void EffectInstance::addSceneBaseValues(Scene *scene) const
         QLCPalette *p = m_doc->palette(pid);
         if (p == nullptr || p->type() == QLCPalette::Effect)
             continue;
-        // Where it points follows the targets and the rig: worked out each tick.
-        if (p->type() == QLCPalette::Aim || p->type() == QLCPalette::Formation)
-            m_sceneBaseKeepable = false;
         // Colours placed AFTER an effect are the effect's own palette, not a
         // static base — the scene doesn't paint them, so they must not count as
         // this effect's base either (else the base would still wash it out).
@@ -916,10 +973,12 @@ void EffectInstance::addSceneBaseValues(Scene *scene) const
             continue;
         // (The look's master Dimmer for host-side colour scaling is read in
         //  prepareSceneBase(), which runs whether these values are needed.)
-        const int cOff = QLCPalette::colorSetOffset(m_doc, orderedPalettes, pid);
-        for (const SceneValue &sv : p->valuesFromFixtureGroups(m_doc, groups, scene, cOff))
-            mine[key(sv.fxi, sv.channel)] = sv.value;
-        for (const SceneValue &sv : p->valuesFromFixtures(m_doc, fixtures, scene, cOff))
+        const QList<SceneValue> values = paletteBase(scene, p, groups, fixtures, orderedPalettes);
+        /* Where an Aim points follows its target and the rig: kept with the
+           rest only while it comes out the same (prepareSceneBase()). */
+        if (pointsSomewhere(p))
+            m_sceneBaseAims << values;
+        for (const SceneValue &sv : values)
             mine[key(sv.fxi, sv.channel)] = sv.value;
     }
     // As the scene paints them: a fixture with no dimmer has the look's

@@ -38,6 +38,7 @@
 #include "headlayout.h"
 #include <array>
 #include "scenetransition.h"
+#include "scenevalue.h"
 
 #include "followspotframing.h"
 
@@ -699,13 +700,22 @@ private:
     mutable int m_sceneBaseHint = 0;
     /* Kept from tick to tick while nothing they come from has changed:
        QLCPalette::lookRevision(), the scenes and their palettes in order
-       (m_sceneBaseKey) the same, no look that aims (an Aim or Formation
-       follows targets and the rig: m_sceneBaseKeepable), and at most
-       kSceneBaseMaxAge ticks old, so a change nothing told us of shows
-       within half a second. */
+       (m_sceneBaseKey) the same, every look that aims (an Aim or Formation
+       follows targets and the rig) pointing to the same values as when
+       they were worked out (m_sceneBaseAims), and at most kSceneBaseMaxAge
+       ticks old, so a change nothing told us of shows within half a
+       second. */
     quint32 m_sceneBaseRevision = 0;
     QVector<quint32> m_sceneBaseKey;
-    mutable bool m_sceneBaseKeepable = false;
+    mutable QVector<QList<SceneValue>> m_sceneBaseAims;
+    /** An Aim or Formation: its values follow targets and the rig. */
+    static bool pointsSomewhere(const QLCPalette *p);
+    /** What palette @p p gives the scene's groups, then its fixtures. */
+    QList<SceneValue> paletteBase(Scene *scene, QLCPalette *p, const QList<quint32> &groups,
+                                  const QList<quint32> &fixtures, const QList<quint32> &orderedPalettes) const;
+    /** Every aiming look's values now, in the order buildSceneBaseValues()
+     *  meets them. */
+    QVector<QList<SceneValue>> sceneBaseAims() const;
     int m_sceneBaseAge = 0;
     static constexpr int kSceneBaseMaxAge = 25;
     /** The scenes it plays, the one it is bound to last, each followed by
