@@ -22,7 +22,11 @@ that compute and send each universe: **Standard** (ordinary threads),
 (macOS: a time-constraint thread; Linux: real-time priority, when the user
 may have it). It is saved on this computer, not in the show, and applies
 when you press OK. Real-time is the default on macOS and Linux; Windows has
-no choice yet. Starting the app with `QLC_UNIVERSE_SCHED=standard`, `qos`
+no choice yet. On a Mac, a very large show runs as Standard even when this
+is set to Real-time, because that many real-time threads would hold up the
+DMX timer. The limit depends on the Mac's performance cores: 905 universes
+with 10 of them at 50 frames a second, 430 with 4. A line under the box says
+when a show is past it. Starting the app with `QLC_UNIVERSE_SCHED=standard`, `qos`
 or `rt` overrides it for that run, and the box says so.
 
 **This computer** lists what helps the timer, one line each:
@@ -76,7 +80,7 @@ lowest priority the system has, so the show always comes first.
 | Item | What it looks at | What to do |
 |---|---|---|
 | **Measured with this show** ● | How many frames actually left late, or never left. In the footer it covers the last 15 seconds. 1% late or more is marked important. | Work down the list. If it stays late, the show is more than this computer can compute in time. |
-| **Universe threads** | Which of **Universe threads** above is in use (Standard, Responsive or Real-time) and whether the system granted it. Real-time is the default on macOS and Linux: on an M4 Pro at 80 universes it took the slowest sends (p99.9) from about 4 ms to 1 ms for no more CPU; on a Raspberry Pi 5 at 160 universes it halved the worst frame times for about 10% more CPU. | Leave it on Real-time. On Linux it needs a real-time limit for the user (see Real-time DMX timer); without one it runs at normal priority and says so. |
+| **Universe threads** | Which of **Universe threads** above is in use (Standard, Responsive or Real-time) and whether the system granted it. Real-time is the default on macOS and Linux: on an M4 Pro at 80 universes it took the slowest sends (p99.9) from about 4 ms to 1 ms for no more CPU; on a Raspberry Pi 5 at 160 universes it halved the worst frame times for about 10% more CPU. | Leave it on Real-time. On Linux it needs a real-time limit for the user (see Real-time DMX timer); without one it runs at normal priority and says so. **Standard for this show** means the show is past what this Mac runs in Real-time: nothing to do. |
 | **This computer** ● | The processor, its cores, and whether this build matches it. | Apple silicon, Intel Macs, and small ARM boards each get their own advice. A Mac running the app under Rosetta, or a build for the wrong processor: use the right one. |
 | **Mains power** ● | On battery or plugged in. Only the computer's own battery counts: a wireless controller's is not this line. | Plug it in. |
 | **Temperature** ● | Whether the system says it is slowing down from heat. Windows doesn't say. | Clear the vents and close what else is running. |

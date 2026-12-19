@@ -294,6 +294,16 @@ void SystemTuning::appendHostItems(const Probe &p, QList<Item> *items)
                     it.howTo = tr("Give this user a real-time limit: see Real-time DMX timer.");
             break;
             case Universe::ThreadsNormal:
+                if (p.universesPastRealtime())
+                {
+                    it.status = Good;
+                    it.state = tr("Standard for this show: %1 universes, and this computer runs up to %2 "
+                                  "in Real-time").arg(p.universeThreads).arg(p.universeRealtimeLimit);
+                    it.what += QLatin1Char(' ')
+                            + tr("Past that, real-time universe threads would keep the timer waiting and "
+                                 "frames would leave late. Smaller shows still use Real-time.");
+                    break;
+                }
                 it.state = tr("normal priority (%1); patched universes: %2").arg(asked).arg(p.patchedUniverses);
                 if (p.os != OsWindows && p.patchedUniverses >= 64
                     && p.universePriority == Universe::PriorityStandard

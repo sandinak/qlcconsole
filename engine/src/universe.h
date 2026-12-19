@@ -587,6 +587,23 @@ public:
     static ThreadPriority defaultThreadPriority();
     /** Whether QLC_UNIVERSE_SCHED overrides the setting */
     static bool threadPriorityOverridden();
+
+    /** The most universes real-time threads serve in time with @a cores
+     *  performance cores at @a hz frames a second (macOS; worked out in
+     *  docs/performance.md#universe-threads) */
+    static int realtimeThreadLimitFor(int cores, uint hz);
+    /** This computer's, at the frame rate in use; -1: no limit (not macOS) */
+    static int realtimeThreadLimit();
+    /** For tests: another limit, on any platform; -1 is the computer's own */
+    static void setRealtimeThreadLimit(int universes);
+    /** The universe threads running now */
+    static int runningThreads();
+    /** What @a universes threads run as when @a asked is set: Standard past
+     *  @a limit (-1: none), where Real-time would make the timer wake late */
+    static ThreadPriority threadPriorityFor(ThreadPriority asked, int universes, int limit);
+    /** What they run as now: threadPriority(), held to the limit unless
+     *  QLC_UNIVERSE_SCHED asks (a measurement gets what it asks for) */
+    static ThreadPriority threadPriorityInUse();
     /** Whether @a priority does anything on this platform */
     static bool threadPrioritySupported(ThreadPriority priority);
     void resetSendLatency();
