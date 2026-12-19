@@ -26,9 +26,11 @@
 #include <QPainterPath>
 #include <QPixmap>
 #include <QPolygonF>
+#include <QRegularExpression>
 #include <QTextDocumentFragment>
 
 #include "footericons.h"
+#include "apputil.h"
 #include "surfacechips.h"
 
 namespace FooterIcons
@@ -253,6 +255,81 @@ QIcon icon(Glyph glyph, const QColor &colour, int size)
 }
 
 }   // namespace FooterIcons
+
+namespace FooterChips
+{
+
+namespace
+{
+/* What @p chip sits on: the bar's own fill (App::updateBlindLook() puts
+   Blind's blue in "footerFill"), else the theme's window. */
+QColor fillUnder(const QWidget *chip)
+{
+    for (const QWidget *w = chip; w != nullptr; w = w->parentWidget())
+    {
+        const QString fill = w->property("footerFill").toString();
+        if (!fill.isEmpty())
+            return QColor(fill);
+    }
+    return QApplication::palette().color(QPalette::Window);
+}
+
+/* UX review M5: a footer chip's coloured word (amber "Overrides", red "Not
+   ready", grey "No outputs") was a fixed hex -- #a06000 read 2.8:1 on a dark
+   theme. The hue is kept; its lightness moves until it reads 4.5:1 on the
+   footer, on whichever theme is on now, and again on a theme change
+   (refresh()). A chip that paints its own background keeps its colours. */
+QString readableSheet(const QString &sheet, const QColor &fill)
+{
+    if (sheet.contains(QLatin1String("background")))
+        return sheet;
+    static const QRegularExpression re(QStringLiteral(
+        "(?<![-\\w])color:\\s*(#[0-9a-fA-F]{6}|palette\\(link\\))"));
+    const QRegularExpressionMatch m = re.match(sheet);
+    if (!m.hasMatch())
+        return sheet;
+    const QString written = m.captured(1);
+    const QColor ink = written.startsWith(QLatin1Char('#')) ? QColor(written)
+                                                            : QApplication::palette().color(QPalette::Link);
+    // The footer re-sets its chips on every refresh: worked out once a theme.
+    static QHash<QString, QString> cache;
+    const QString key = fill.name() + ink.name() + sheet;
+    const auto hit = cache.constFind(key);
+    if (hit != cache.constEnd())
+        return hit.value();
+    QString out = sheet;
+    out.replace(m.capturedStart(1), m.capturedLength(1), AppUtil::readableColor(ink, fill, fill).name());
+    if (cache.size() > 512)
+        cache.clear();
+    cache.insert(key, out);
+    return out;
+}
+}
+
+void setStyle(QWidget *chip, const QString &sheet)
+{
+    if (chip == nullptr || qApp == nullptr)
+        return;
+    const QString readable = readableSheet(sheet, fillUnder(chip));
+    if (chip->property("chipSheet").toString() != sheet)
+        chip->setProperty("chipSheet", sheet);
+    if (chip->styleSheet() != readable)
+        chip->setStyleSheet(readable);
+}
+
+void refresh(QWidget *root)
+{
+    if (root == nullptr)
+        return;
+    for (QWidget *w : root->findChildren<QWidget *>())
+    {
+        const QVariant sheet = w->property("chipSheet");
+        if (sheet.isValid())
+            setStyle(w, sheet.toString());
+    }
+}
+
+}   // namespace FooterChips
 
 FooterBadge::FooterBadge(const QString &id, QWidget *chip, QWidget *parent)
     : QLabel(parent)

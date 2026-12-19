@@ -665,6 +665,21 @@ QColor AppUtil::menuDisabledTextColor(const QPalette &pal)
     return c;
 }
 
+QColor AppUtil::readableColor(QColor colour, const QColor &window, const QColor &base)
+{
+    const bool dark = styleLuminance(window) < 0.18;
+    for (int i = 0; i < 40; ++i)
+    {
+        if (styleContrast(colour, window) >= 4.5 && styleContrast(colour, base) >= 4.5)
+            break;
+        float h, sat, l, a;
+        colour.getHslF(&h, &sat, &l, &a);
+        l = dark ? qMin(1.0f, l + 0.03f) : qMax(0.0f, l - 0.03f);
+        colour = QColor::fromHslF(h, sat, l, a);
+    }
+    return colour;
+}
+
 static QString withBundledDefault(const QString &component, const QString &userBlock)
 {
     if (component != "MAIN")
