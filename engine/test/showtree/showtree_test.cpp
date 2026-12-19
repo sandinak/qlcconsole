@@ -188,6 +188,31 @@ void ShowTree_Test::cleanup()
     m_doc = nullptr;
 }
 
+void ShowTree_Test::sameTargetIsWhatTheSignatureSays()
+{
+    auto t = [](const QList<quint32> &g, const QList<quint32> &f, const QList<quint32> &s = {},
+                quint32 fn = 0xFFFFFFFF) {
+        Target x;
+        x.groups = g;
+        x.fixtures = f;
+        x.sets = s;
+        x.function = fn;
+        return x;
+    };
+    const QList<Target> all {
+        t({}, {}), t({1}, {}), t({}, {1}), t({1, 2}, {}), t({2, 1}, {}), t({2, 1, 2}, {}),
+        t({1}, {}, {3}), t({1}, {}, {3, 3}), t({1}, {}, {4}), t({1}, {5}), t({1}, {5, 6}), t({1}, {6, 5}),
+        t({}, {}, {}, 7), t({1}, {}, {}, 7), t({}, {}, {}, 8), t({12}, {}), t({1, 2}, {}, {}, 7),
+    };
+    for (const Target &a : all)
+        for (const Target &b : all)
+        {
+            const bool same = a.signature() == b.signature();
+            QVERIFY2(a.sameAs(b) == same && (a == b) == same,
+                     qPrintable(QString("%1 vs %2").arg(a.signature(), b.signature())));
+        }
+}
+
 void ShowTree_Test::stopAll()
 {
     for (Function *f : m_doc->functions())

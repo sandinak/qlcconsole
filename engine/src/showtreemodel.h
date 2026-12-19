@@ -147,8 +147,12 @@ namespace ShowTree
         /** Identity across cues: a layer on the same target in the next
          *  cue is the same layer (it tracks, D5). Order-free. */
         QString signature() const;
+        /** The same target as @a other: what equal signature()s say,
+         *  without building either string (the resolver compares targets
+         *  over and over). */
+        bool sameAs(const Target &other) const;
 
-        bool operator==(const Target &other) const { return signature() == other.signature(); }
+        bool operator==(const Target &other) const { return sameAs(other); }
     };
 
     /** A named set of groups (and fixtures) in the Library, e.g. Towers =

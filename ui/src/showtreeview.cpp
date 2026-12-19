@@ -3658,6 +3658,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         connect(sc, &QShortcut::activated, this, &ShowTreeView::slotDelete);
     }
 
+    // Whatever resolves were kept are of the tree as it was: first to go.
+    connect(m_st, &ShowTreeController::changed, this, [this]() { m_buildResolved.clear(); });
     connect(m_st, &ShowTreeController::changed, this, &ShowTreeView::slotTreeChanged);
     connect(m_st, &ShowTreeController::sectionNumberClash, this, [this](const QStringList &keys) {
         m_hint->setText(tr("Two songs now share the number %1: one song's section is hidden until you renumber "
@@ -4198,6 +4200,7 @@ void ShowTreeView::slotTreeChanged()
         m_heldTreeChange = true;    // shown when the slider lets go
         return;
     }
+    const ResolveScope resolveOnce(this);     // the tree and its page: each list resolved once
     buildTree();
     updateInspector();
     updateButtons();
@@ -4280,10 +4283,22 @@ void ShowTreeView::foldLevel(QTreeWidgetItem *item, bool openAll)
 
 void ShowTreeView::saveExpanded()
 {
+    /* A row with no rows under it is never opened (buildTree), so its
+       isExpanded() says nothing: it keeps what it was. An empty Hits folder
+       stays open, and the hits dropped on it show (2026-12-19). */
+    const QSet<quint32> was(m_expanded.cbegin(), m_expanded.cend());
     m_expanded.clear();
     for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
     {
         const int savedKind = (*it)->data(0, KindRole).toInt();
+        if ((*it)->childCount() == 0)
+        {
+            const quint32 id = (*it)->data(0, IdRole).toUInt();
+            if (savedKind != LookFolderNode && savedKind != SectionNode && was.contains(id)
+                && !m_expanded.contains(id))
+                m_expanded << id;
+            continue;
+        }
         if (savedKind == LookFolderNode || savedKind == SectionNode)
         {
             // A look folder by its path, a song section by its key: open
@@ -4343,8 +4358,34 @@ static QColor readableGrey(const QPalette &pal)
     return text;
 }
 
+ShowTreeView::ResolveScope::ResolveScope(const ShowTreeView *view)
+    : m_view(view)
+{
+    ++m_view->m_resolveScope;
+}
+
+ShowTreeView::ResolveScope::~ResolveScope()
+{
+    if (--m_view->m_resolveScope == 0)
+        m_view->m_buildResolved.clear();
+}
+
+QList<ResolvedCue> ShowTreeView::resolvedOf(const CueList &list) const
+{
+    if (m_resolveScope == 0)
+        return m_st->resolved(list);
+    // One building of the tree: each list resolved once, not again for
+    // each cue row's tooltip (twice a row: what tracks in, what the next
+    // cue receives) -- most of an undo's rebuild on CoupDeGras (2026-12-18).
+    auto it = m_buildResolved.constFind(list.id);
+    if (it == m_buildResolved.constEnd())
+        it = m_buildResolved.insert(list.id, m_st->resolved(list));
+    return it.value();
+}
+
 void ShowTreeView::buildTree()
 {
+    const ResolveScope resolveOnce(this);
     // A production added or removed shows or hides the switcher (Q75).
     updateProductionSwitcher();
     m_reloading = true;
@@ -4519,7 +4560,7 @@ void ShowTreeView::buildTree()
                                             "is pre-positioned for its cues.");
                 li->setToolTip(1, QStringList({ li->toolTip(1), tip }).join(QStringLiteral("\n\n")).trimmed());
             }
-            const QList<ResolvedCue> resolved = m_st->resolved(list);
+            const QList<ResolvedCue> resolved = resolvedOf(list);
 
             // A Looks section: its folders (nested, first) and the VC
             // buttons firing each look.
@@ -4998,7 +5039,7 @@ void ShowTreeView::buildTree()
                 if (!list.isSubCues() && !list.looks)
                     if (const CueList *subs = m_st->cueList(m_st->subCueList(cue.id)))
                     {
-                        const QList<ResolvedCue> subResolved = m_st->resolved(*subs);
+                        const QList<ResolvedCue> subResolved = resolvedOf(*subs);
                         for (int k = 0; k < subs->cues.count(); ++k)
                             addCue(*subs, k, subResolved, ci);
                     }
@@ -5089,24 +5130,48 @@ void ShowTreeView::buildTree()
     if (globalHits != nullptr)
         m_tree->addTopLevelItem(m_tree->takeTopLevelItem(m_tree->indexOfTopLevelItem(globalHits)));
 
+    /* Every row is new, so folded: only a row with rows under it that is
+       to be open is opened. Each setExpanded() finds the row's place among
+       its siblings (a walk of them), so calling it on every row -- the
+       hundreds of layer rows of a long list -- cost a tenth of an undo's
+       rebuild on CoupDeGras (2026-12-18). */
     for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
     {
         QTreeWidgetItem *item = *it;
         const int kind = item->data(0, KindRole).toInt();
+        if (item->childCount() == 0)
+        {
+            /* Nothing to open yet, but a list that is empty on the first
+               build still counts as open, so its first cue shows
+               (saveExpanded() keeps a row with no rows as it was). */
+            const quint32 id = item->data(0, IdRole).toUInt();
+            if (first && (kind == ProductionNode || kind == ListNode) && !m_expanded.contains(id))
+                m_expanded << id;
+            continue;
+        }
+        bool open = false;
         if (kind == HitsNode)
-            item->setExpanded(true);
+            open = true;
         else if (kind == LookFolderNode || kind == SectionNode)
-            item->setExpanded(!m_collapsedFolders.contains(QStringLiteral("%1:%2")
-                                                           .arg(item->data(0, IdRole).toUInt())
-                                                           .arg(item->data(0, kind == SectionNode ? SectionRole
-                                                                                                  : FolderRole)
-                                                                .toString())));
+            open = !m_collapsedFolders.contains(QStringLiteral("%1:%2")
+                                                .arg(item->data(0, IdRole).toUInt())
+                                                .arg(item->data(0, kind == SectionNode ? SectionRole
+                                                                                       : FolderRole)
+                                                     .toString()));
         else if (first)
-            item->setExpanded(kind == ProductionNode || kind == ListNode);
+            open = kind == ProductionNode || kind == ListNode;
         else
-            item->setExpanded(m_expanded.contains(item->data(0, IdRole).toUInt())
-                              && kind != TrackedLayerNode);
+            open = m_expanded.contains(item->data(0, IdRole).toUInt()) && kind != TrackedLayerNode;
+        if (open)
+            item->setExpanded(true);
     }
+    /* The rows' marks before anything is selected: putting the selection
+       back lays the tree out, and after that every row's change has the
+       view measure where that row is (its text laid out again) -- a fifth
+       of a rebuild of a long list (2026-12-18). */
+    applyBackwashMarks();
+    refreshFollowBadges();
+    applyNoteMarks();
 
     if (selSection)
     {
@@ -5161,9 +5226,6 @@ void ShowTreeView::buildTree()
     for (const QPair<quint32, quint32> &sel : alsoSelected)
         if (QTreeWidgetItem *item = findItem(sel.first, sel.second))
             item->setSelected(true);
-    applyBackwashMarks();
-    refreshFollowBadges();
-    applyNoteMarks();
     measureInfoColumn();
     fitTreeColumns();          // the info column follows what is in it
     if (m_searching)
@@ -5280,14 +5342,15 @@ void ShowTreeView::slotTreeSelectionChanged()
     m_lastPickedCue = picked;
     if (isPick)
         m_previewStopped = false;       // another cue picked plays (Stop was for the one before)
+    bool pickNow = false;
     if (isPick && !isWorkbenchDocked())
     {
         if (m_screensOnly)
             m_st->markEdited(picked);   // C: the rig views follow; the stage doesn't
         else
-            m_st->pickCue(picked);
+            pickNow = true;             // in syncPreview(): one start, not a pick and a preview
     }
-    syncPreview();
+    syncPreview(pickNow);
     if (currentListId() != m_libraryList || currentSectionKey() != m_librarySection)
         m_libraryTimer->start();
     workbenchFollowTree();
@@ -5408,7 +5471,7 @@ void ShowTreeView::styleCueDropZone()
         .arg(quiet.name()));
 }
 
-void ShowTreeView::syncPreview()
+void ShowTreeView::syncPreview(bool pick)
 {
     // A cue, or a layer in one, plays that cue; the controller decides
     // whether it may (Design mode, its list not running for real).
@@ -5424,6 +5487,8 @@ void ShowTreeView::syncPreview()
     syncSolo(isVisible() ? cueId : invalidId());
     if (!isVisible() || cueId == invalidId() || m_previewStopped || m_screensOnly)
         m_st->stopPreview();
+    else if (pick)
+        m_st->pickCue(cueId);       // a pick and its preview are one (it was both: the curtains worked out twice)
     else
         m_st->previewCue(cueId);
     slotPreviewChanged();
@@ -5693,6 +5758,9 @@ void ShowTreeView::updateInspector()
     // Q60: a time typed on the page goes to the cue it was typed for, not
     // lost to the page showing another.
     commitPendingCueEdits();
+    // The page's panels share one resolve of the list (and the tree's, when
+    // a rebuild just made it): it was worked out again for each.
+    const ResolveScope resolveOnce(this);
     m_inspectorUpdating = true;
     m_pageCue = invalidId();
     m_multi.clear();
@@ -5837,7 +5905,7 @@ void ShowTreeView::updateInspector()
     }
     else
     {
-        const QList<ResolvedCue> resolved = m_st->resolved(*list);
+        const QList<ResolvedCue> resolved = resolvedOf(*list);
         const Cue &cue = list->cues.at(index);
         const Layer *own = kind == LayerNode ? cue.layer(id) : nullptr;
         const ResolvedLayer *rl = nullptr;
@@ -5970,10 +6038,19 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         setCueRow(m_cueFast, cueRows && !list.isSubCues());
         // Only where it means something: a cue that fires a Burst hazard.
         bool firesBurst = false;
+        // The hazards' levels in this cue, worked out once and for them
+        // alone (not every look of the cue) -- on every pick.
+        QHash<quint32, QByteArray> hazardLevels;
+        if (cueRows && m_doc->outputRuleKeeper() != nullptr)
+        {
+            const QList<quint32> hz = m_doc->outputRuleKeeper()->hazards();
+            if (!hz.isEmpty())
+                hazardLevels = m_st->cueLevels(cue.id, QSet<quint32>(hz.cbegin(), hz.cend()));
+        }
         if (cueRows && m_doc->outputRuleKeeper() != nullptr)
         {
             const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
-            const QHash<quint32, QByteArray> levels = m_st->cueLevels(cue.id);
+            const QHash<quint32, QByteArray> &levels = hazardLevels;
             for (quint32 id : k->hazards())
             {
                 const QByteArray v = levels.value(id);
@@ -5990,7 +6067,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
             const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
             needs = k->spottersForCue(cue.id);
             bool fires = !needs.isEmpty();
-            const QHash<quint32, QByteArray> levels = m_st->cueLevels(cue.id);
+            const QHash<quint32, QByteArray> &levels = hazardLevels;
             for (quint32 id : k->hazards())
             {
                 const QByteArray v = levels.value(id);
@@ -6200,7 +6277,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         if (isEffectKey(l.key) && !l.none)
         {
             if (cueResolved.isEmpty())
-                cueResolved = m_st->resolved(list);
+                cueResolved = resolvedOf(list);
             QList<Target> on;
             if (index < cueResolved.count())
                 for (const ResolvedLayer &rl : cueResolved.at(index).layers)
@@ -6224,7 +6301,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
     rows->clearDropRow();
     rows->clear();
     rows->targets.clear();
-    const QList<ResolvedCue> resolved = m_st->resolved(list);
+    const QList<ResolvedCue> resolved = resolvedOf(list);
     const QColor grey = palette().color(QPalette::Disabled, QPalette::Text);
     for (const ResolvedLayer &rl : resolved.at(index).layers)
     {
@@ -6651,7 +6728,7 @@ QString ShowTreeView::nextCueText(quint32 cueId) const
         return tr("%1nothing of this cue (skipped): what %2 passes on").arg(via, m_st->cueLabel(*list, before));
     }
 
-    const QList<ResolvedCue> resolved = m_st->resolved(*list);
+    const QList<ResolvedCue> resolved = resolvedOf(*list);
     QStringList parts;
     for (const ResolvedLayer &rl : resolved.at(index).passOn)
     {
@@ -6757,7 +6834,7 @@ QString ShowTreeView::cueTrackedText() const
     if (list == nullptr)
         return QString();
     const int index = list->indexOf(m_pageCue);
-    const QList<ResolvedCue> resolved = m_st->resolved(*list);
+    const QList<ResolvedCue> resolved = resolvedOf(*list);
     if (index < 0 || index >= resolved.count())
         return QString();
     QStringList out;
@@ -6773,7 +6850,7 @@ QString ShowTreeView::cueTrackingTip(quint32 cueId) const
     if (list == nullptr || list->looks)
         return QString();
     const int index = list->indexOf(cueId);
-    const QList<ResolvedCue> resolved = m_st->resolved(*list);
+    const QList<ResolvedCue> resolved = resolvedOf(*list);
     if (index < 0 || index >= resolved.count())
         return QString();
     const Cue &cue = list->cues.at(index);

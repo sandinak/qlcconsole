@@ -72,8 +72,8 @@ QSet<quint32> HazardViz::nextCueHazards(Doc *doc)
     const quint32 cue = st->cueOfStep(lid, standby, toSub);
     if (cue == Function::invalidId())
         return out;
-    const QHash<quint32, QByteArray> levels = st->cueLevels(cue);
     const QList<quint32> hazards = k->hazards();
+    const QHash<quint32, QByteArray> levels = st->cueLevels(cue, QSet<quint32>(hazards.cbegin(), hazards.cend()));
     for (quint32 id : hazards)
     {
         const QByteArray v = levels.value(id);

@@ -3228,9 +3228,10 @@ QList<quint32> OutputRuleKeeper::spottersForCue(quint32 cueId) const
     ShowTreeController *st = m_doc->showTree();
     if (st == nullptr || cueId == ShowTree::invalidId())
         return out;
-    const QHash<quint32, QByteArray> levels = st->cueLevels(cueId);
+    const QList<quint32> all = hazards();
+    const QHash<quint32, QByteArray> levels = st->cueLevels(cueId, QSet<quint32>(all.cbegin(), all.cend()));
     QSet<quint32> need;
-    for (quint32 id : hazards())
+    for (quint32 id : all)
     {
         const QByteArray v = levels.value(id);
         if (!std::any_of(v.cbegin(), v.cend(), [](char ch) { return ch != 0; }))

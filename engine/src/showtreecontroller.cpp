@@ -542,6 +542,7 @@ quint32 ShowTreeController::saveAsFormation(quint32 cueId, quint32 layerId, cons
 
 QList<ResolvedCue> ShowTreeController::resolved(const CueList &list) const
 {
+    ++m_listsResolved;
     // Sub-cues (P6): the first starts from what its cue puts on stage.
     if (list.isSubCues())
     {
@@ -7704,8 +7705,31 @@ quint32 ShowTreeController::editedCue() const
 /* One collection's levels into @a levels: HTP on intensity, else the last
    wins; @a over: every channel it sets replaces what is there (an override
    hit). */
+/* Whether @a scene sets anything on one of @a fixtures: its own values,
+   its fixtures and its groups' are all a scene's looks reach
+   (QLCPalette::valuesFromFixtures() / valuesFromFixtureGroups() give values
+   for those alone). */
+static bool sceneReaches(Doc *doc, const Scene *scene, const QSet<quint32> &fixtures)
+{
+    for (const SceneValue &scv : scene->values())
+        if (fixtures.contains(scv.fxi))
+            return true;
+    if (scene->palettes().isEmpty())
+        return false;
+    for (quint32 fid : scene->fixtures())
+        if (fixtures.contains(fid))
+            return true;
+    for (quint32 gid : scene->fixtureGroups())
+        if (const FixtureGroup *g = doc->fixtureGroup(gid))
+            for (quint32 fid : g->fixtureList())
+                if (fixtures.contains(fid))
+                    return true;
+    return false;
+}
+
 static void addCollectionLevels(Doc *doc, const Collection *coll, QHash<quint32, QByteArray> &levels, bool over,
-                                QHash<quint32, ShowTreeController::VirtualDimmer> *virtualDimmers = nullptr)
+                                QHash<quint32, ShowTreeController::VirtualDimmer> *virtualDimmers = nullptr,
+                                const QSet<quint32> *only = nullptr, int *scenesWorked = nullptr)
 {
     // One scene's levels, as Scene::write() lays them at its start: its own
     // values, then its looks in order (effect looks and the colours that
@@ -7726,6 +7750,12 @@ static void addCollectionLevels(Doc *doc, const Collection *coll, QHash<quint32,
         Scene *scene = qobject_cast<Scene *>(doc->function(fid));
         if (scene == nullptr)
             continue;
+        // Asked about a few fixtures: a scene that sets none of them adds
+        // nothing to them (a scene's looks never reach past its own).
+        if (only != nullptr && !sceneReaches(doc, scene, *only))
+            continue;
+        if (scenesWorked != nullptr)
+            ++*scenesWorked;
         QHash<QPair<quint32, quint32>, uchar> mine;
         QList<QPair<quint32, quint32> > order;
         auto set = [&](const SceneValue &scv) {
@@ -7755,6 +7785,8 @@ static void addCollectionLevels(Doc *doc, const Collection *coll, QHash<quint32,
         const int lookDim = QLCPalette::lookDimmerValue(doc, pals);
         for (const QPair<quint32, quint32> &k : order)
         {
+            if (only != nullptr && !only->contains(k.first))
+                continue;
             Fixture *fx = doc->fixture(k.first);
             if (fx == nullptr)
                 continue;
@@ -7794,7 +7826,24 @@ QHash<quint32, QByteArray> ShowTreeController::cueLevels(quint32 cueId) const
     const Collection *coll = c == nullptr ? nullptr
                            : qobject_cast<const Collection *>(m_doc->function(c->collection));
     if (coll != nullptr)
-        addCollectionLevels(m_doc, coll, levels, false);
+        addCollectionLevels(m_doc, coll, levels, false, nullptr, nullptr, &m_sceneLevelsWorkedOut);
+    return levels;
+}
+
+QHash<quint32, QByteArray> ShowTreeController::cueLevels(quint32 cueId, const QSet<quint32> &fixtures) const
+{
+    ++m_cueLevelsWorkedOut;
+    QHash<quint32, QByteArray> levels;
+    if (fixtures.isEmpty())
+        return levels;
+    const Cue *c = cue(cueId);
+    const Collection *coll = c == nullptr ? nullptr
+                           : qobject_cast<const Collection *>(m_doc->function(c->collection));
+    if (coll == nullptr)
+        return levels;
+    const quint32 blocking = cueBlocking(cueId);
+    BlockingScope scope(blocking == invalidId() ? 0 : blocking);
+    addCollectionLevels(m_doc, coll, levels, false, nullptr, &fixtures, &m_sceneLevelsWorkedOut);
     return levels;
 }
 
@@ -8241,7 +8290,10 @@ QHash<quint32, QByteArray> ShowTreeController::trackedFixtureLevels(quint32 cueI
     QSet<quint32> wanted(fixtureIds.constBegin(), fixtureIds.constEnd());
     for (int i = at; i >= 0 && !wanted.isEmpty(); --i)
     {
-        const QHash<quint32, QByteArray> levels = cueLevels(list->cues.at(i).id);
+        // Only the fixtures still wanted: a cue's other looks (every par
+        // and mover of it) are never worked out -- each pick on CoupDeGras
+        // spent ~20 ms there (2026-12-18).
+        const QHash<quint32, QByteArray> levels = cueLevels(list->cues.at(i).id, wanted);
         for (auto w = wanted.begin(); w != wanted.end();)
         {
             const auto it = levels.constFind(*w);
