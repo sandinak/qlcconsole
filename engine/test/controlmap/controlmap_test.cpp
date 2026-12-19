@@ -4797,23 +4797,20 @@ void ControlMap_Test::allOffFromAnotherThreadClearsSubGoOnTheMainThread()
     QList<quint32> cues;
     const quint32 listId = cueList(2, &cues);
     ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
     const quint32 one = st->addHit(ShowTree::HitScope::Cue, cues.at(0), "Ooh");
     litHit(m_doc, one);
     Function *f1 = m_doc->function(st->lookFunction(one));
     QVERIFY(f1 != nullptr);
+    const quint32 kSub = kNote + 6;
     ShowControl *sc = m_doc->showControl();
+    cm->setBinding({ 0, kNote, ControlMap::cueList(listId), ControlMap::Toggle });
+    cm->setBinding({ 0, kSub, ControlMap::job(ControlMap::SubGoTarget), ControlMap::Toggle });
+    cm->setBinding({ 0, kNote + 9, ControlMap::hit(one), ControlMap::Momentary });
     sc->setGoGuardMs(0);
     m_doc->setMode(Doc::Operate);
-    ShowControl::Request go;
-    go.command = ShowControl::Go;
-    go.chaser = st->cueList(listId)->chaser;
-    QVERIFY(sc->run(go, ShowControl::RouteRunTab));
-    tick(3);
-    ShowControl::Request sub;
-    sub.command = ShowControl::SubGo;
-    sub.chaser = go.chaser;
-    QVERIFY(sc->run(sub, ShowControl::RouteRunTab));
-    tick(2);
+    send(kNote, 127); send(kNote, 0); tick(3);
+    send(kSub, 127); tick(2);                       // a board's Sub GO, held: Ooh
     QVERIFY(f1->isRunning());
     QCOMPARE(sc->subGoHeldCount(), 1);
 
