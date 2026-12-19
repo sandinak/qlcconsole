@@ -297,6 +297,9 @@ private slots:
        lamps again a moment later. Fails on 5c7d9517. */
     void theXTouchsModeLampsAreSentAgainAfterTheRelease();
     void theXTouchsUserKeyPutsTheSpeedMastersOnTheStrips();
+    /* 0.7 spare-keys plan step 2: a game pad's sticks aim the light picked
+       inside a layer on the X-Touch; A keeps, B lets go. */
+    void aGamePadAimsTheLightPickedOnTheXTouch();
     /* 0.7 plan §3 (owner 12-16: "effect should be settings in order"): ▼
        past a layer's lights (and colour) puts its effect's settings on the
        faders in the layer page's order (FX on the display); a fader picks

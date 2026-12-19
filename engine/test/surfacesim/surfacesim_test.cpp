@@ -49,6 +49,9 @@
 #include "controllerkeepalive.h"
 #include "programmercontroller.h"
 #include "boardcueedit.h"
+#include "refinesession.h"
+#include "qlcfixturedef.h"
+#include "qlcfixturemode.h"
 #include "surfacescenarios.h"
 #include "surfacescript.h"
 #include "gamepadlayout.h"
@@ -9772,3 +9775,188 @@ void SurfaceSim_Test::thePmjChordStopsWithNoRoleSet()
     QVERIFY2(desk->reviewLines().join(QLatin1Char('\n')).contains(QStringLiteral("Seq + O")),
              qPrintable(desk->reviewLines().join(QLatin1Char('\n'))));
 }
+
+/* 0.7 spare-keys plan, step 2 (owner 12-18: "recommend cheap joystick for
+   positioning rather than wedging it into the channel"): with the X-Touch
+   inside a layer (▼) a game pad's sticks aim the light picked there --
+   pending, as a fader's ride -- A keeps it in the cue as that light's own,
+   B lets it go; out of the layer, or in Operate, the sticks aim nothing
+   here. Fails on e061f57dc (the sticks went nowhere while a board was in
+   a layer). */
+void SurfaceSim_Test::aGamePadAimsTheLightPickedOnTheXTouch()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    ProgrammerController *pc = m_doc->programmer();
+    BoardCueEdit *bce = pc->boardCueEdit();
+    using Lv = BoardTransport::Level;
+
+    // A spot in All beside the dimmer: pan 540, tilt 270, 8-bit, then a dimmer.
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer(QStringLiteral("Test"));
+    def->setModel(QStringLiteral("Aim Spot"));
+    def->setType(QLCFixtureDef::MovingHead);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName(QStringLiteral("3ch"));
+    const QList<QPair<QString, QLCChannel::Group>> chans = {
+        { QStringLiteral("Pan"), QLCChannel::Pan }, { QStringLiteral("Tilt"), QLCChannel::Tilt },
+        { QStringLiteral("Dimmer"), QLCChannel::Intensity } };
+    QLCFixtureHead head;
+    for (int k = 0; k < chans.size(); ++k)
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(chans.at(k).first);
+        ch->setGroup(chans.at(k).second);
+        ch->setControlByte(QLCChannel::MSB);
+        def->addChannel(ch);
+        mode->insertChannel(ch, k);
+        head.addChannel(k);
+    }
+    QLCPhysical ph;
+    ph.setFocusPanMax(540);
+    ph.setFocusTiltMax(270);
+    mode->setPhysical(ph);
+    mode->insertHead(-1, head);
+    def->addMode(mode);
+    Fixture *spot = new Fixture(m_doc);
+    spot->setName(QStringLiteral("Spot"));
+    spot->setFixtureDefinition(def, mode);
+    spot->setUniverse(0);
+    spot->setAddress(10);
+    m_doc->addFixture(spot);
+    FixtureGroup *all = m_doc->fixtureGroups().first();
+    all->assignFixture(spot->id());
+    const quint32 dim = all->fixtureList().first();
+
+    // A DualShock 4 beside the board, set up by itself as a pad.
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    SurfaceAutoPatch::setDeclined(kDs4, false);
+    QSettings().remove(QStringLiteral("surfaces/lastUniverse/") + kDs4.trimmed());
+    QSignalSpy padPatched(ap, &SurfaceAutoPatch::padPatched);
+    m_stub->m_lineChannelRoles[1] = { { 0, "lx" }, { 1, "ly" }, { 2, "rx" }, { 3, "ry" },
+                                      { 4, "a" }, { 5, "b" }, { 6, "lb" }, { 7, "rb" } };
+    m_stub->m_lineDeviceKind[1] = QStringLiteral("dualshock4");
+    m_stub->m_lineNames << kDs4;
+    emit m_stub->configurationChanged();
+    QTRY_COMPARE(padPatched.count(), 1);
+    const quint32 pad = padPatched.first().at(0).toUInt();
+    QVERIFY(pc->isPadUniverse(pad));
+    const auto letGoPad = qScopeGuard([this, ap]() {
+        ap->setEnabled(false);
+        m_stub->m_lineDeviceKind.clear();
+        m_stub->m_lineChannelRoles.clear();
+    });
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    auto stick = [iom, pad](quint32 ch, uchar value) { emit iom->inputValueChanged(pad, ch, value, QString()); };
+    auto press = [iom, pad](quint32 ch) {
+        emit iom->inputValueChanged(pad, ch, 255, QString());
+        emit iom->inputValueChanged(pad, ch, 0, QString());
+    };
+    // Half a second of the pad's tick (20 ms each), as the timer would.
+    auto ticks = [pc](int n) {
+        for (int i = 0; i < n; ++i)
+            pc->applyDesignJoystick();
+    };
+    auto spotPan = [bce, spot]() {
+        return int(bce->session()->pendingWrites().value(qMakePair(int(spot->universe()), int(spot->address())), 0));
+    };
+
+    quint32 open = ShowTree::invalidId();
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    h.openLayer = [&open, bce, st](quint32 cueId, quint32 layerId) {
+        open = layerId;
+        const ShowTree::Cue *c = st->cue(cueId);
+        const ShowTree::Layer *l = c != nullptr ? c->layer(layerId) : nullptr;
+        bce->setOpenLayer(cueId, l != nullptr ? l->target : ShowTree::Target());
+    };
+    h.openLayerId = [&open]() { return open; };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && !list->cues.isEmpty());
+    const quint32 c1 = list->cues.at(0).id;
+    const quint32 layer1 = list->cues.at(0).layers.first().id;
+
+    // Show Tree mode, cue 1, its layer open on the screen: the board is not inside it yet.
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    settle();
+    QVERIFY(xtKey(xt, 99));             // ▶: layer 1 opened
+    QCOMPARE(open, layer1);
+    settle();
+    QVERIFY(!bt->aimTarget());
+    // Not inside a layer: the sticks aim nothing from the board.
+    stick(0, 255);
+    ticks(25);
+    stick(0, 128);
+    QVERIFY(!bce->hasPending());
+
+    // ▼, then ▶ ▶ to the spot: a pushed stick moves its pan, pending.
+    QVERIFY(xtKey(xt, 97));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Layer);
+    QVERIFY(xtKey(xt, 99));
+    QVERIFY(xtKey(xt, 99));
+    QCOMPARE(bt->pickedLight(u), spot->id());
+    quint32 aimed = ShowTree::invalidId();
+    QVERIFY(bt->aimTarget(&aimed));
+    QCOMPARE(aimed, spot->id());
+    stick(0, 255);                      // the left stick, right
+    ticks(50);
+    QVERIFY2(bce->hasPending(), "the stick did not aim the picked light");
+    const int first = spotPan();
+    ticks(50);
+    const int second = spotPan();
+    QVERIFY2(second > first, qPrintable(QStringLiteral("%1 then %2").arg(first).arg(second)));
+    stick(0, 128);                      // let go: it stays where it was put
+    ticks(10);
+    QCOMPARE(spotPan(), second);
+    // The dimmer next to it is not aimed.
+    QVERIFY(!bce->session()->pendingWrites().contains(qMakePair(0, 0)));
+
+    // A: kept in cue 1 as the spot's own position, one step.
+    const int steps = st->undoSteps().size();
+    press(4);
+    settle();
+    QVERIFY(!bce->hasPending());
+    QCOMPARE(st->undoSteps().size(), steps + 1);
+    bool child = false;
+    for (const ShowTree::Layer &l : st->cue(c1)->layers)
+        if (l.parent == layer1 && l.target.fixtures == QList<quint32>({ spot->id() }))
+            child = child || l.look(ShowTree::KeyPosition) != nullptr;
+    QVERIFY2(child, "A did not keep the spot's aim as its own in the cue");
+
+    // B: a new push let go, the cue as it was.
+    stick(1, 0);                        // up
+    ticks(25);
+    stick(1, 128);
+    QVERIFY(bce->hasPending());
+    press(5);
+    settle();
+    QVERIFY(!bce->hasPending());
+    QCOMPARE(st->undoSteps().size(), steps + 1);
+    Q_UNUSED(dim)
+
+    // Operate: the sticks aim nothing from the board.
+    m_doc->setMode(Doc::Operate);
+    stick(0, 255);
+    ticks(25);
+    stick(0, 128);
+    QVERIFY(!bce->hasPending());
+    m_doc->setMode(Doc::Design);
+
+    // ▲ out of the layer: nothing either.
+    QVERIFY(xtKey(xt, 96));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Cue);
+    QVERIFY(!bt->aimTarget());
+    stick(0, 255);
+    ticks(25);
+    stick(0, 128);
+    QVERIFY(!bce->hasPending());
+}
+

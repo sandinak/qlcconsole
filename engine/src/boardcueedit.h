@@ -93,6 +93,13 @@ public:
     bool setColourPart(quint32 fixtureId, int part, int value);
     /** The part pending for @p fixtureId (0-255); false: none. */
     bool pendingColourPart(quint32 fixtureId, int part, int *value) const;
+    /** A game pad's sticks aiming from the board (docs/features/
+     *  control-surfaces.md, "Aim with a game pad"): the open layer's pan and
+     *  tilt -- or, with @p fixtureId, that one light's (its exception) --
+     *  moved by @p dPan, @p dTilt degrees, pending as a turn's is. False,
+     *  @p why: as setFixtureLevel(). Says nothing itself (the caller says a
+     *  refusal once per push). */
+    bool aim(quint32 fixtureId, float dPan, float dTilt, QString *why = nullptr);
 
     /** Record into Cue: keep the pending changes in their cue, its own
      *  values. One Show Tree step. False, @p why: nothing pending,

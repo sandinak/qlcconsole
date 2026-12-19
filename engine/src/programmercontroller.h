@@ -1139,6 +1139,19 @@ private:
     float m_toolPanNorm = 0.5f, m_toolTiltNorm = 0.5f;
     float m_toolFineX = 0.5f, m_toolFineY = 0.5f;
     void centreToolSticks();
+    /** A board inside a layer (X-Touch ▼, docs/features/control-surfaces.md
+     *  "Aim with a game pad"): with no tool and no follow spot, a pad with
+     *  the Focus job aims there in Design. @p universe's pad, now. */
+    bool boardAims(quint32 universe) const;
+    /** The sticks' share of a tick into BoardCueEdit::aim(). */
+    void boardAimTick(double dt);
+    /** The pad's sticks while a board aims ([0] coarse, [1] fine; x, y). */
+    float m_boardStick[2][2] = { { 0.5f, 0.5f }, { 0.5f, 0.5f } };
+    /** Degrees not yet sent (aim moves in hundredths). */
+    float m_boardCarry[2] = { 0.0f, 0.0f };
+    /** A refusal said for this push: said again only once the sticks have
+     *  been back to centre. */
+    bool m_boardAimRefused = false;
     /** Board Q253: a stick axis of the follow spot's that was deflected
      *  when the spot stopped taking it (a tool's hold on its lights, its
      *  pad becoming the tool's) moves nothing until it has been back to

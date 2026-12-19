@@ -166,6 +166,10 @@ public:
     quint32 stripFixture(quint32 universe, int strip) const;
     /** Inside a layer, the light picked (◀ / ▶, SEL); invalid: none. */
     quint32 pickedLight(quint32 universe) const;
+    /** A board is inside a layer (any level below the cue's): a game pad's
+     *  sticks aim there (ProgrammerController::routeFocusInput()). True with
+     *  @p fixtureId the light picked on it (invalid: the whole layer). */
+    bool aimTarget(quint32 *fixtureId = nullptr) const;
     /** At the Colour level, the parts on the faders left to right (0-5: red,
      *  green, blue, white, amber, UV, as the lights have them). */
     QList<int> colourParts(quint32 universe, bool anyLevel = false) const;

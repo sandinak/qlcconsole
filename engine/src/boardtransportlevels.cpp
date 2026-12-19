@@ -712,6 +712,18 @@ quint32 BoardTransport::pickedLight(quint32 universe) const
     return openFixtures(universe).value(m_open.value(universe).pick, kNone);
 }
 
+bool BoardTransport::aimTarget(quint32 *fixtureId) const
+{
+    for (auto it = m_open.constBegin(); it != m_open.constEnd(); ++it)
+        if (level(it.key()) != Level::Cue)
+        {
+            if (fixtureId != nullptr)
+                *fixtureId = pickedLight(it.key());
+            return true;
+        }
+    return false;
+}
+
 QList<quint32> BoardTransport::colourFixtures(quint32 universe) const
 {
     const quint32 picked = pickedLight(universe);

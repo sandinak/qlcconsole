@@ -1788,6 +1788,21 @@ that light's colour, else the whole layer's; **ENTER** keeps the mix as one
 colour, **▲** goes back to the lights. Nothing needs the keyboard or mouse: jog to a cue, **▶**
 to a layer, **▼** into it, ride, **ENTER**, **▲**.
 
+**Aim with a game pad (0.7).** A game pad (a DualSense, a DualShock 4,
+an Xbox pad) is the quickest way to aim lights while you program from the
+board. Plug one in, go into a layer with **▼**, and pick a light with
+**◀** / **▶** or its **SEL**: the pad's **left stick** moves that light's
+pan and tilt (8° a second at a full push), the **right stick** finely (1°
+a second), as in [Focus this cue](refine.md). With no light picked the
+sticks move the whole layer. The move is pending like a fader's ride (the
+light is on stage where you put it, the show is not changed yet): **A** on
+the pad keeps it in the cue as that light's own position (as **ENTER**),
+**B** lets it go (as **CANCEL**). It works in Design only, and only while
+the board is inside a layer; the follow spot and the focus tools keep the
+pad while they run, and a pad armed to run cues keeps **A** and **B** for
+that. The pad needs the **Focus** job (on unless you turned it off under
+**Test Controller and Jobs…**).
+
 **An effect's settings (0.7).** On a layer with an effect, **▼** past its
 lights (and its colour, where it has one) puts the **effect's settings** on
 the faders, in the order the layer page lists them (Speed, Size, Offset...;

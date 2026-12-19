@@ -247,6 +247,42 @@ bool BoardCueEdit::pendingColourPart(quint32 fixtureId, int part, int *value) co
     return true;
 }
 
+bool BoardCueEdit::aim(quint32 fixtureId, float dPan, float dTilt, QString *why)
+{
+    auto refuse = [why](const QString &text) {
+        if (why != nullptr)
+            *why = text;
+        return false;
+    };
+    if (dPan == 0.0f && dTilt == 0.0f)
+        return false;
+    QString no;
+    if (!begin(&no))
+        return refuse(no);
+    if (fixtureId != invalidId())
+    {
+        if (m_session->isTrackedLayer())
+            return refuse(tr("%1 is tracked in from cue %2: store it in this cue first, then aim its lights one by one.")
+                              .arg(m_doc->showTree()->targetLabel(m_openTarget), cueText(m_session->trackedSource())));
+        // Fifty times a second while a stick is held: the scope's own line is not said.
+        m_quiet = true;
+        const bool picked = m_session->pickFixture(fixtureId);
+        m_quiet = false;
+        if (!picked)
+            return refuse(tr("That light is not in %1.").arg(m_doc->showTree()->targetLabel(m_openTarget)));
+    }
+    const bool ok = m_session->nudgePosition(dPan, dTilt);
+    // The encoders stay on the whole layer.
+    if (fixtureId != invalidId())
+    {
+        m_quiet = true;
+        m_session->setScope(RefineSession::LayerScope);
+        m_quiet = false;
+    }
+    emit changed();
+    return ok;
+}
+
 bool BoardCueEdit::turn(int bank, int slot, int detents, bool fine)
 {
     if (detents == 0)
