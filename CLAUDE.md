@@ -119,7 +119,7 @@ ender local, newaudio, dink, val). `auto` skips hosts that are unreachable,
 lack their Qt, already run a gate, or are LOW MEMORY (swap over half the RAM,
 `GATE_POOL_SWAP_PCT`; on macOS 27 swap a build pushes out is never given back,
 so only a reboot clears it -- ender locked up twice that way, 2026-11-30), and weighs load over perf cores by the
-host's typical gate time; nothing free → it WAITS and, every poll (30 s), looks at all hosts again and takes the first that frees ("moved from X to Y"); waiting runs queue in `~/gates-queue/`, the oldest ticket first, dead ones ignored. Hosts flagged `nice` in the conf (dink, val, brm, brm2: someone's own Macs) run the whole gate at `nice -n 20`. `--remote NAME` picks one and waits for it;
+host's typical gate time; nothing free → it WAITS and, every poll (30 s), looks at all hosts again and takes the first that frees ("moved from X to Y"); waiting runs queue in `~/gates-queue/`: a freed host goes to the oldest run that can use it (its hosts are in `~/gates-queue.hosts/`), dead ones ignored. Hosts flagged `nice` in the conf (dink, val, brm, brm2: someone's own Macs) run the whole gate at `nice -n 20`. `--remote NAME` picks one and waits for it;
 `make pool-status` shows what auto sees, Linux and Pi too. One gate per host: it takes the
 host's `~/gates/.gatelock` first (`platforms/macos/gate-lock.sh`) and
 *waits* ("waiting for val: gate <sha> running since 11:51") while another
