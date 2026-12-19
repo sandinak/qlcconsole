@@ -1032,6 +1032,10 @@ void AppViews_Test::noTwoApplicationShortcutsShareAKey()
             clashes << k.toString() + ": " + QStringList(owners.values(k)).join(" / ");
     QVERIFY2(clashes.isEmpty(), qPrintable(clashes.join("; ")));
     QCOMPARE(m_app->m_cueGoAction->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_Return));
+    // Held down, the cue keys act once: never a run of cues (2026-12-19).
+    for (QAction *a : { m_app->m_cueGoAction, m_app->m_cueBackAction, m_app->m_cueSubGoAction,
+                        m_app->m_cueSubBackAction })
+        QVERIFY2(!a->autoRepeat(), qPrintable(a->text()));
 }
 
 void AppViews_Test::theRigOverviewOpensWithoutTakingYouToTheStudio()

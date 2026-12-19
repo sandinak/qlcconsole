@@ -12033,10 +12033,10 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
             menu.add(ContextMenu::Kind, tr("Restore Original…"), [this, id]() { restoreOriginal(id); },
                      QStringLiteral("stRestoreOriginal"));
         listClipboardItems(menu, QStringLiteral("List"));
-        menu.add(ContextMenu::Edit, tr("Rename…"), [this, id, item]() {
+        menu.add(ContextMenu::Edit, tr("Rename…"), [this, id, name = item->text(0)]() {
             bool ok = false;
             const QString n = QInputDialog::getText(this, tr("Rename"), tr("Name"),
-                                                    QLineEdit::Normal, item->text(0), &ok);
+                                                    QLineEdit::Normal, name, &ok);
             if (ok && !n.trimmed().isEmpty())
                 m_st->renameNode(id, n.trimmed());
         }, QStringLiteral("stRenameList"));
@@ -12075,10 +12075,10 @@ void ShowTreeView::fillTreeMenu(QMenu *out, QTreeWidgetItem *item)
                      QStringLiteral("stMakeCurrent"));
         }
         listClipboardItems(menu, QStringLiteral("Production"));
-        menu.add(ContextMenu::Edit, tr("Rename…"), [this, id, item]() {
+        menu.add(ContextMenu::Edit, tr("Rename…"), [this, id, name = item->text(0)]() {
             bool ok = false;
             const QString n = QInputDialog::getText(this, tr("Rename"), tr("Name"),
-                                                    QLineEdit::Normal, item->text(0), &ok);
+                                                    QLineEdit::Normal, name, &ok);
             if (ok && !n.trimmed().isEmpty())
                 m_st->renameNode(id, n.trimmed());
         }, QStringLiteral("stRenameProduction"));
