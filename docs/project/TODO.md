@@ -74,9 +74,9 @@ built, STRATEGY.md guardrails):
 - **X-Touch run features**: per-cue motor faders on GO, Pages on BANK,
   Control Map places Part B (ctlmap-4). The X-Touch is not in the show
   rack, so these ride the announce release, not the show.
-- **Floor follow phase 3** (a tracker or simple camera feed), the fit of a
-  head's offsets from focus observations, and EffectFit counting floor
-  lights.
+- **Floor follow phase 3** (a tracker or simple camera feed) and EffectFit
+  counting floor lights. (The fit of a head's offsets from focus
+  observations and Take Fitted Offsets are on next, 076e2c89f.)
 - **Control surfaces CS4–CS8** and the bench passes no surface has had
   since the Build era ("Control surfaces" below).
 - **Controller looks per pad type**, Steam Deck first (needs his Deck).
@@ -86,6 +86,16 @@ built, STRATEGY.md guardrails):
   dropped on a cue lands as layers, and ▣ blocks get Make It Layers….
 
 ### Later (0.8 and after, not scheduled)
+
+- **Performer tracking with UWB tags** (owner, 2026-12-18: on the roadmap,
+  looked at after this year's comp season). Worn UWB tags with fixed
+  anchors, the way BlackTrax and zactrack do it: about 10 cm and a few ms,
+  one tag per named performer, as one more source for floor follow phase 3's
+  TargetFeed (beside a simple camera). Wi-Fi sensing was looked at and
+  ruled out: about 0.5 to 1 m at best for one person in a trained room,
+  hundreds of ms behind, no idea who is who, and it falls apart with a
+  cast, a full house's phones, 2.4 GHz wireless DMX and moving scenery.
+  Start with a hobby UWB kit on the bench; wants an ROI line first.
 
 Everything else below: the leftovers of shipped features, the work that
 needs the real rig, the asked-for backlog and the ideas. Nothing there is

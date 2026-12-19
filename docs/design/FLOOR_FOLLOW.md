@@ -139,3 +139,7 @@ so a disagreement is shown, not fixed, for now).
   stick takes over, with a footer note.
 - The same observation record a camera that sees beam spots will produce.
 - A simple-camera reader is a later phase on top of it.
+- UWB tags (worn, fixed anchors) are the other feed in view, after the
+  2026-27 comp season (TODO.md "Later"). Wi-Fi sensing was ruled out
+  (2026-12-18): too coarse, too slow, no identity, and a stage is its worst
+  case.
