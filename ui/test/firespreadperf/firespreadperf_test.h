@@ -56,6 +56,8 @@ private slots:
      *  channels, handed to the faders -- on the MasterTimer thread, every
      *  tick of it (thread CPU time, the least of up to four runs) */
     void theBurningRigReachesTheFadersInTime();
+    void numberAnswersWriteWhatObjectsDid_data();
+    void numberAnswersWriteWhatObjectsDid();
 
     /** Burning, every head and every pixel flickers on its own: no bands
      *  or diagonal stripes across a bar or the rig (the Rig Overview and a

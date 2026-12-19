@@ -367,6 +367,28 @@ palette retains that channel. Return `{}` to drive nothing for a fixture.
 > are **not yet wired** as intent keys in the host's intent parser. Adding a new
 > intent key is a small, backward-compatible host change (`EffectInstance::parseIntents`).
 
+### Answers as numbers
+
+A script over a big rig (thousands of heads) may answer with **one block of
+numbers** instead of an object per head, when the host reads them that way:
+the global `__packedAnswers` is `true` then (the playing effect's host; a
+preview, the Effect Browser or Lantern Pixels may not, and get objects).
+
+```js
+// { keys: [...], values: Float64Array(heads * keys.length) }
+return { keys: ["r", "g", "b", "w", "dimmer"], values: v };
+```
+
+A row a head, in `fixtures[]` order, a column a key from the table above, in
+`keys` order. **NaN means the key is not given** (an omitted key); a row all
+NaN is `{}` (drives nothing). Numbers only: the same values an object would
+carry. `lib/spread.js` has the writer Fire Spread uses: `SPREAD.answers(n,
+state)` (null when the host reads objects: answer as ever), `SPREAD.put(P, i,
+o)`, `SPREAD.lightInto(P, i, ...)` = `SPREAD.light()`. Both forms must write the
+same DMX (`FireSpreadPerf_Test::numberAnswersWriteWhatObjectsDid`). Reading an
+object a head and collecting it after was most of what answering cost on the
+stage rig.
+
 ---
 
 ## 7. Execution & composition model
