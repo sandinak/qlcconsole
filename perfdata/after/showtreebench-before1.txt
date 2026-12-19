@@ -1,0 +1,15 @@
+load 51 ms, footprint 77 MB; 224 fixtures, 158 functions
+held machinery (freezesOnStop): 5 fixtures (1 machinery, 4 switch, 0 one-shot); 5 patched
+longest list: 30 cues (35 in all)
+open 53 ms, footprint 79 MB, 2 tree rows
+expand all 11 ms: 188 rows
+pass 1 select each cue: n 30 mean 22.1 p50 21.4 p95 37.3 max 38.5 ms; footprint 67 MB
+pass 2 select each cue: n 30 mean 21.7 p50 21.8 p95 36.6 max 38.5 ms; footprint 67 MB
+pass 3 select each cue: n 30 mean 21.5 p50 22.0 p95 37.0 max 39.0 ms; footprint 59 MB
+rename a cue: n 10 mean 54.5 p50 55.9 p95 59.4 max 59.4 ms
+undo: n 10 mean 60.6 p50 59.3 p95 73.3 max 73.3 ms
+redo: n 10 mean 58.4 p50 58.4 p95 60.3 max 60.3 ms
+scroll the tree a third of a page: n 30 mean 5.1 p50 5.2 p95 5.9 max 7.3 ms
+sampled select: 102 times
+sampled undoredo: 42 times
+footprint after: 50 MB (79 after expanding)

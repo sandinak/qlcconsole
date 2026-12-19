@@ -1,0 +1,112 @@
+== showtree-undoredo-after3.sample.txt samples under the loop: 1924
+-- self time by library: QtGui 16%, libharfbuzz.0.dylib 14%, QtCore 12%, libqlcplusengine.dylib 11%, libFontParser.dylib 11%, libsystem_malloc.dylib 7%, libsystem_platform.dylib 7%
+-- total (inclusive), app functions
+ 1924 100.0%  self     0   0.0%   ShowTreeView_Test::aRealShowsTreeCostsBench()::$_3::operator()(QString const&, std::function<void ()> const&) const
+ 1557  80.9%  self     0   0.0%   std::__function::__func<ShowTreeView_Test::aRealShowsTreeCostsBench()::$_1, void ()>::operator()()
+  956  49.7%  self     0   0.0%   ShowTreeController::restoreSnapshot(QByteArray const&)
+  696  36.2%  self     0   0.0%   ShowTreeView::slotTreeChanged()
+  685  35.6%  self     0   0.0%   ShowTreeView::buildTree()
+  490  25.5%  self     0   0.0%   ShowTreeController::undo()
+  490  25.5%  self     0   0.0%   ShowTreeController::undoStep(ShowTreeController::Snapshot const&)
+  490  25.5%  self     0   0.0%   ShowTreeController::redo()
+  490  25.5%  self     0   0.0%   ShowTreeController::redoStep(ShowTreeController::Snapshot const&)
+  427  22.2%  self     0   0.0%   (anonymous namespace)::ShowTreeWidget::viewportEvent(QEvent*)
+  427  22.2%  self     0   0.0%   (anonymous namespace)::ShowTreeWidget::paintEvent(QPaintEvent*)
+  390  20.3%  self     0   0.0%   (anonymous namespace)::ShowTreeDelegate::paint(QPainter*, QStyleOptionViewItem const&, QModelIndex const&) const
+  187   9.7%  self     0   0.0%   ShowTreeController::bake()
+  164   8.5%  self     0   0.0%   ShowTreeController::bakePlan(ShowTree::CueList const&, QList<ShowTree::ResolvedCue> const&, int, QHash<unsigned int, int> const&)
+  154   8.0%  self    56   2.9%   ShowTreeController::planCue(ShowTree::CueList const&, QList<ShowTree::ResolvedCue> const&, int, bool)
+  137   7.1%  self     1   0.1%   ShowTreeView::reloadLibrary()
+  135   7.0%  self     0   0.0%   ShowTreeView::buildTree()::$_1::operator()(ShowTree::CueList const&, int, QList<ShowTree::ResolvedCue> const&, QTreeWidgetItem*...
+  113   5.9%  self     0   0.0%   ShowTreeView::applyNoteMarks()
+  108   5.6%  self     0   0.0%   ShowTreeView::applyNoteMarks()::$_0::operator()(QTreeWidgetItem*, int, bool, ShowTree::NoteKind, unsigned int) const
+   95   4.9%  self     1   0.1%   ShowTreeView::applyBackwashMarks()
+   90   4.7%  self     1   0.1%   ShowTreeView::reloadLibrary()::$_2::operator()(QTreeWidgetItem*, int, unsigned int) const
+   89   4.6%  self     0   0.0%   (anonymous namespace)::LibraryNoteDelegate::paint(QPainter*, QStyleOptionViewItem const&, QModelIndex const&) const
+   75   3.9%  self     0   0.0%   (anonymous namespace)::ShowTreeDelegate::initStyleOption(QStyleOptionViewItem*, QModelIndex const&) const
+   75   3.9%  self    65   3.4%   QHash<long long, ShowTreeController::planCue(ShowTree::CueList const&, QList<ShowTree::ResolvedCue> const&, int, bool)::Win>::i...
+   56   2.9%  self     0   0.0%   ShowNotesPane::whenText(QString const&, ShowTree::NoteKind)
+   48   2.5%  self     0   0.0%   ShowTreeView::layoutLookChips(QRect const&, QList<QVariant> const&, QFontMetrics const&)
+   35   1.8%  self     0   0.0%   ShowTreeView::layoutLookChips(QRect const&, QList<QVariant> const&, QFontMetrics const&)::$_0::operator()(QMap<QString, QVarian...
+   35   1.8%  self     0   0.0%   ItemIcons::targetsIcon(Doc*, QList<unsigned int> const&, QList<unsigned int> const&)
+   34   1.8%  self     0   0.0%   ItemIcons::groupIcon(Doc*, FixtureGroup const*)
+   33   1.7%  self    24   1.2%   FixtureGroup::fixtureList() const
+-- total (inclusive), Qt/system
+  945  49.1%  self     0   0.0%   QCoreApplication::notifyInternal2(QObject*, QEvent*)
+  945  49.1%  self     0   0.0%   QApplication::notify(QObject*, QEvent*)
+  945  49.1%  self     0   0.0%   QApplicationPrivate::notify_helper(QObject*, QEvent*)
+  881  45.8%  self     8   0.4%   void doActivate<false>(QObject*, int, void**)
+  795  41.3%  self     1   0.1%   QWidget::event(QEvent*)
+  785  40.8%  self     0   0.0%   QWidgetRepaintManager::sync()
+  785  40.8%  self     0   0.0%   QWidgetRepaintManager::paintAndFlush()
+  781  40.6%  self     0   0.0%   QWidgetPrivate::drawWidget(QPaintDevice*, QRegion const&, QPoint const&, QFlags<QWidgetPrivate::DrawWidgetFlag>, QPainter*, QWi...
+  756  39.3%  self     0   0.0%   QWidgetPrivate::sendPaintEvent(QRegion const&)
+  707  36.7%  self     7   0.4%   QTextEngine::shapeText(int) const
+  624  32.4%  self     1   0.1%   viewItemTextLayout(QTextLayout&, int, int, int*)
+  618  32.1%  self     4   0.2%   QTextLine::layout_helper(int)
+-- self, everything
+   99   5.1%   _platform_memset [libsystem_platform.dylib]
+   77   4.0%   ComputeIndex12or13<((anonymous namespace)::SubtableFormat12or13)0, unsigned short>((anonymous namespace)::ExtGroup const*, (ano... [libFontParser.dylib]
+   65   3.4%   QHash<long long, ShowTreeController::planCue(ShowTree::CueList const&, QList<ShowTree::ResolvedCue> const&, int, bool)::Win>::i... [libqlcplusengine.dylib]
+   56   2.9%   ShowTreeController::planCue(ShowTree::CueList const&, QList<ShowTree::ResolvedCue> const&, int, bool) [libqlcplusengine.dylib]
+   51   2.7%   _xzm_free_tc [libsystem_malloc.dylib]
+   41   2.1%   __ulock_wait2 [libsystem_kernel.dylib]
+   40   2.1%   apply_forward(OT::hb_ot_apply_context_t*, OT::hb_ot_layout_lookup_accelerator_t const&) [libharfbuzz.0.dylib]
+   39   2.0%   ??? [libz.1.dylib]
+   37   1.9%   <deduplicated_symbol> [QtGui]
+   33   1.7%   inflate [libz.1.dylib]
+   27   1.4%   qt_alphamapblit_argb32_oneline(unsigned char const*, int, QRgba64 const&, unsigned int*, unsigned int, QColorTrcLut const*) [QtGui]
+   25   1.3%   QTextEngine::itemize() const [QtGui]
+   25   1.3%   _free [libsystem_malloc.dylib]
+   24   1.2%   FixtureGroup::fixtureList() const [libqlcplusengine.dylib]
+   21   1.1%   OT::hb_accelerate_subtables_context_t::hb_applicable_t::apply(OT::hb_ot_apply_context_t*) const [libharfbuzz.0.dylib]
+   21   1.1%   qt_memfill32(unsigned int*, unsigned int, long long) [QtGui]
+   20   1.0%   _xzm_malloc_tc [libsystem_malloc.dylib]
+   20   1.0%   _platform_memmove [libsystem_platform.dylib]
+   18   0.9%   OT::Layout::GPOS_impl::PairSet<OT::Layout::SmallTypes>::apply(OT::hb_ot_apply_context_t*, OT::Layout::GPOS_impl::ValueFormat co... [libharfbuzz.0.dylib]
+   16   0.8%   __psynch_cvsignal [libsystem_kernel.dylib]
+   14   0.7%   QUnicodeTools::initCharAttributes(QStringView, QUnicodeTools::ScriptItem const*, long long, QCharAttributes*, QFlags<QUnicodeTo... [QtCore]
+   13   0.7%   TcmapUnicodeTable::MapGlyphs<unsigned short>(unsigned short const*, unsigned short*, unsigned int&) const [libFontParser.dylib]
+   13   0.7%   _xzm_xzone_malloc_tiny [libsystem_malloc.dylib]
+   13   0.7%   __xzm_xzone_free_to_freelist_chunk [libsystem_malloc.dylib]
+   12   0.6%   TsfntTable::GetTableEnd() const [libFontParser.dylib]
+   11   0.6%   TsfntTable::TsfntTable(TSFNTFont const&, unsigned int) [libFontParser.dylib]
+   11   0.6%   _hb_ot_shape [libharfbuzz.0.dylib]
+   10   0.5%   TSFNTFont::GetTableOffset(unsigned int, unsigned long*) const [libFontParser.dylib]
+    9   0.5%   (anonymous namespace)::TFormat4UTF16cmapTable::MapT<false, unsigned short>(unsigned short const*, unsigned short*, unsigned int... [libFontParser.dylib]
+    9   0.5%   TFont::GetAdvancesForGlyphs(unsigned short const*, double*, AdvanceStride, long, CTFontOrientation, std::optional<unsigned int>... [CoreText]
+-- tree of app frames >= 2.0%
+100.0% ShowTreeView_Test::aRealShowsTreeCostsBench()::$_3::operator()(QString const&, std::function<void ()> const&) const
+   30.0% std::__function::__func<ShowTreeView_Test::aRealShowsTreeCostsBench()::$_1, void ()>::operator()()
+     11.0% (anonymous namespace)::ShowTreeWidget::viewportEvent(QEvent*)
+       11.0% (anonymous namespace)::ShowTreeWidget::paintEvent(QPaintEvent*)
+          7.7% (anonymous namespace)::ShowTreeDelegate::paint(QPainter*, QStyleOptionViewItem const&, QModelIndex const&) const
+      4.6% (anonymous namespace)::LibraryNoteDelegate::paint(QPainter*, QStyleOptionViewItem const&, QModelIndex const&) const
+   25.5% std::__function::__func<ShowTreeView_Test::aRealShowsTreeCostsBench()::$_1, void ()>::operator()()
+     25.5% ShowTreeController::undo()
+       25.1% ShowTreeController::undoStep(ShowTreeController::Snapshot const&)
+         18.7% ShowTreeController::restoreSnapshot(QByteArray const&)
+           17.8% ShowTreeView::slotTreeChanged()
+              8.0% ShowTreeView::buildTree()
+              3.4% ShowTreeView::buildTree()
+              2.5% ShowTreeView::buildTree()
+              2.2% ShowTreeView::buildTree()
+                2.2% ShowTreeView::applyNoteMarks()
+          5.0% ShowTreeController::restoreSnapshot(QByteArray const&)
+            4.3% ShowTreeController::bake()
+              4.3% ShowTreeController::bakePlan(ShowTree::CueList const&, QList<ShowTree::ResolvedCue> const&, int, QHash<unsigned int, int> const&)
+   25.5% std::__function::__func<ShowTreeView_Test::aRealShowsTreeCostsBench()::$_1, void ()>::operator()()
+     25.5% ShowTreeController::redo()
+       24.6% ShowTreeController::redoStep(ShowTreeController::Snapshot const&)
+         18.5% ShowTreeController::restoreSnapshot(QByteArray const&)
+           17.8% ShowTreeView::slotTreeChanged()
+              7.7% ShowTreeView::buildTree()
+              3.6% ShowTreeView::buildTree()
+              2.4% ShowTreeView::buildTree()
+              2.0% ShowTreeView::buildTree()
+          4.7% ShowTreeController::restoreSnapshot(QByteArray const&)
+            4.3% ShowTreeController::bake()
+              4.3% ShowTreeController::bakePlan(ShowTree::CueList const&, QList<ShowTree::ResolvedCue> const&, int, QHash<unsigned int, int> const&)
+   11.2% (anonymous namespace)::ShowTreeWidget::viewportEvent(QEvent*)
+     11.2% (anonymous namespace)::ShowTreeWidget::paintEvent(QPaintEvent*)
+        7.8% (anonymous namespace)::ShowTreeDelegate::paint(QPainter*, QStyleOptionViewItem const&, QModelIndex const&) const
