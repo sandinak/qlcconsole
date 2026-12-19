@@ -1189,8 +1189,9 @@ Operate, as a show's trigger does.
     the board's spacing, with a cut line at each end and a tick where one key
     ends. A key whose job is its name prints its name; a key with no job,
     nothing. No row whose names fit gets a strip. Which rows can take one is
-    in the board's file (`keys.json`, *strips*). The X-Touch's spacing is the
-    drawing's until it is measured on the board: hold the first strip to the
+    in the board's file (`keys.json`, *strips*). The X-Touch's spacing was
+    measured on a real board (F1 to F8, 4 ⅓ in (110 mm) centre to centre; the
+    names under the keys about ¼ in (5 mm) high): hold the first strip to the
     keys before you print the rest.
   - **On first connect.** The first time such a board is set up on a
     computer, a small window asks *Print label strips?* **Print Label
