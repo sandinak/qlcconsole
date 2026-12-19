@@ -45,6 +45,8 @@
 #define SETTINGS_RETRYAFTER   QStringLiteral("updates/retryAfter")
 #define SETTINGS_DISABLED     QStringLiteral("updates/disabled")
 #define SETTINGS_SELFPRE      QStringLiteral("updates/buildIsPrerelease")
+#define SETTINGS_HOLDFROM     QStringLiteral("updates/holdFrom")
+#define SETTINGS_HOLDUNTIL    QStringLiteral("updates/holdUntil")
 
 #define DEFAULT_API_URL "https://api.github.com/repos/sandinak/qlcconsole/releases?per_page=20"
 
@@ -416,6 +418,50 @@ void UpdateChecker::setSkippedVersion(const QString &version)
         QSettings().remove(SETTINGS_SKIP);
     else
         QSettings().setValue(SETTINGS_SKIP, version);
+}
+
+void UpdateChecker::setHold(const QDate &from, const QDate &until)
+{
+    QSettings settings;
+    if (until.isValid() == false)
+    {
+        settings.remove(SETTINGS_HOLDFROM);
+        settings.remove(SETTINGS_HOLDUNTIL);
+        return;
+    }
+    // ISO dates: the same file reads the same on every locale.
+    if (from.isValid())
+        settings.setValue(SETTINGS_HOLDFROM, from.toString(Qt::ISODate));
+    else
+        settings.remove(SETTINGS_HOLDFROM);
+    settings.setValue(SETTINGS_HOLDUNTIL, until.toString(Qt::ISODate));
+}
+
+QDate UpdateChecker::holdFrom()
+{
+    return QDate::fromString(QSettings().value(SETTINGS_HOLDFROM).toString(), Qt::ISODate);
+}
+
+QDate UpdateChecker::holdUntil()
+{
+    return QDate::fromString(QSettings().value(SETTINGS_HOLDUNTIL).toString(), Qt::ISODate);
+}
+
+bool UpdateChecker::isHeld(const QDate &today)
+{
+    const QDate until = holdUntil();
+    if (until.isValid() == false || today.isValid() == false || today > until)
+        return false;
+    const QDate from = holdFrom();
+    return from.isValid() == false || today >= from;
+}
+
+QString UpdateChecker::holdReason(const QDate &today)
+{
+    if (isHeld(today) == false)
+        return QString();
+    return tr("Updates are held for the show until %1.")
+        .arg(QLocale().toString(holdUntil(), QLocale::LongFormat));
 }
 
 QDateTime UpdateChecker::lastCheck()

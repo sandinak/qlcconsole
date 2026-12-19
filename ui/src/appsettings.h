@@ -25,6 +25,7 @@
 
 class QCheckBox;
 class QComboBox;
+class QDateEdit;
 class QDoubleSpinBox;
 class QSpinBox;
 class QLineEdit;
@@ -128,6 +129,10 @@ private:
     QCheckBox *m_updateCheck = nullptr;
     QComboBox *m_updateChannel = nullptr;
     QCheckBox *m_updateAuto = nullptr;
+    // The show hold: no update looked for, downloaded or installed between two dates
+    QCheckBox *m_updateHold = nullptr;
+    QDateEdit *m_updateHoldFrom = nullptr;
+    QDateEdit *m_updateHoldUntil = nullptr;
     QDialogButtonBox *m_buttonBox;
     void updateTransmitAnywayButton();
 
