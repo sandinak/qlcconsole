@@ -5982,8 +5982,9 @@ void EffectInstance_Test::everyAnswerKeyHasItsOwnPlace()
     }
     QCOMPARE(places.size(), keys.size());
     // Near misses and the host's own names are not keys.
-    for (const QString &k : { "", "R", "Pan", "pa", "tilts", "aimx", "Dimmer",
-                              "strobe", "shutter", "x", "phase", "id" })
+    const QStringList notKeys = { "", "R", "Pan", "pa", "tilts", "aimx", "Dimmer",
+                                  "strobe", "shutter", "x", "phase", "id" };
+    for (const QString &k : notKeys)
         QCOMPARE(EffectInstance::intentKeyPlace(k), -1);
 }
 
