@@ -170,6 +170,11 @@ void ShowTreeView::setupBackwashMarks()
 
 void ShowTreeView::applyBackwashMarks()
 {
+    applyBackwashMarksIn(nullptr);
+}
+
+void ShowTreeView::applyBackwashMarksIn(QTreeWidgetItem *root)
+{
     if (m_doc == nullptr || m_doc->showReview() == nullptr || m_tree == nullptr)
         return;
     // Cue -> the PWR-12 findings breaching in it, in Show Review's order:
@@ -186,9 +191,8 @@ void ShowTreeView::applyBackwashMarks()
         for (quint32 cue : ShowReview::findingCues(f))
             (f.intended ? meantByCue : byCue)[cue] << i;
     }
-    for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+    for (QTreeWidgetItem *item : treeRows(root))
     {
-        QTreeWidgetItem *item = *it;
         if (item->data(0, KindRole).toInt() != CueNode)
             continue;
         if (!item->data(FlagsCol, BaseFlagsRole).isValid())
@@ -320,14 +324,18 @@ void ShowTreeView::backwashLayerMenu(QMenu *menu, quint32 cueId, quint32 layerId
 
 void ShowTreeView::refreshFollowBadges()
 {
+    refreshFollowBadgesIn(nullptr);
+}
+
+void ShowTreeView::refreshFollowBadgesIn(QTreeWidgetItem *root)
+{
     if (m_tree == nullptr || m_doc == nullptr || m_doc->programmer() == nullptr || m_st == nullptr)
         return;
     using Status = ProgrammerController::FollowSpotStatus;
     const Status st = m_doc->programmer()->followSpotStatus();
     const QString badge = tr("follow");
-    for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+    for (QTreeWidgetItem *item : treeRows(root))
     {
-        QTreeWidgetItem *item = *it;
         const QVariantList pals = item->data(FlagsCol, FollowPalettesRole).toList();
         if (pals.isEmpty())
             continue;
@@ -348,5 +356,6 @@ void ShowTreeView::refreshFollowBadges()
         item->setData(FlagsCol, LitPiecesRole, lit);
         item->setData(FlagsCol, WarnPiecesRole, warn);
     }
-    m_tree->viewport()->update();
+    if (root == nullptr)
+        m_tree->viewport()->update();
 }

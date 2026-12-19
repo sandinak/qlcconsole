@@ -155,7 +155,10 @@ public:
          *  QVariantList of chips, each a QVariantMap -- "kind" (colour,
          *  level, position, more), "colour" (a swatch's), "text", "key"
          *  (the look's key) and "tracked" (carried in: grey, italic). */
-        LooksRole = Qt::UserRole + 54
+        LooksRole = Qt::UserRole + 54,
+        /** The row spans its columns (a song section): set on a row built
+         *  off the view, made so in it (patchRows()). */
+        SpannedRole = Qt::UserRole + 55
     };
 
     /** The colour of a lit badge ("follow" while it follows). */
@@ -303,6 +306,22 @@ public:
     void applyNoteMarks();
     ShowNotesList *showAllNotes();
 private:
+    /** The marks of the rows under @a root, a tree being built off the
+     *  view (buildTree()); the view's own rows when null. */
+    void applyBackwashMarksIn(QTreeWidgetItem *root);
+    void refreshFollowBadgesIn(QTreeWidgetItem *root);
+    void applyNoteMarksIn(QTreeWidgetItem *root);
+    /** Every row under @a root (the view's own when null), each before
+     *  the rows under it. A QTreeWidgetItemIterator needs a view. */
+    QList<QTreeWidgetItem *> treeRows(QTreeWidgetItem *root) const;
+    /** Make @a old's rows what @a fresh's are (fresh is emptied): a row
+     *  found again by what it is keeps its place, its open state and its
+     *  selection and takes the new row's text and data, repainted only
+     *  when they changed; new rows go in, rows gone come out. */
+    void patchRows(QTreeWidgetItem *old, QTreeWidgetItem *fresh);
+    /** The rows on screen while patchRows() runs. */
+    QSet<QTreeWidgetItem *> m_onScreen;
+
     QMenu *m_lastWarningMenu = nullptr;
     void setupBackwashMarks();
     void setupNotes(QSplitter *pageSplit);

@@ -4337,6 +4337,110 @@ QList<ResolvedCue> ShowTreeView::resolvedOf(const CueList &list) const
     return it.value();
 }
 
+QList<QTreeWidgetItem *> ShowTreeView::treeRows(QTreeWidgetItem *root) const
+{
+    QList<QTreeWidgetItem *> out;
+    QTreeWidgetItem *top = root != nullptr ? root : m_tree->invisibleRootItem();
+    QList<QTreeWidgetItem *> todo;
+    for (int i = top->childCount() - 1; i >= 0; --i)
+        todo << top->child(i);
+    while (!todo.isEmpty())
+    {
+        QTreeWidgetItem *item = todo.takeLast();
+        out << item;
+        for (int i = item->childCount() - 1; i >= 0; --i)
+            todo << item->child(i);
+    }
+    return out;
+}
+
+/* What a row is, to find it again among the new rows: its kind and the
+   ids and keys that tell it from its siblings. */
+static QString rowKey(const QTreeWidgetItem *item)
+{
+    QString key;
+    for (int role : { int(ShowTreeView::KindRole), int(ShowTreeView::IdRole), int(ShowTreeView::CueRole),
+                      int(ShowTreeView::TargetRole), int(ShowTreeView::FolderRole),
+                      int(ShowTreeView::SectionRole), int(ShowTreeView::ScopeRole), int(ShowTreeView::PlaceRole) })
+    {
+        key += item->data(0, role).toString();
+        key += QLatin1Char('|');
+    }
+    return key;
+}
+
+/* Whether a row reads differently: Qt's own roles and the tree's, in every
+   column. Only to know whether to draw it again (the new row's data is
+   always taken); serialising each row (QTreeWidgetItem::write()) cost
+   more than the rebuild saved. */
+static bool rowLooksDifferent(const QTreeWidgetItem *a, const QTreeWidgetItem *b)
+{
+    if (a->flags() != b->flags())
+        return true;
+    const int columns = qMax(a->columnCount(), b->columnCount());
+    static const QList<int> roles = [] {
+        QList<int> r;
+        for (int role = Qt::DisplayRole; role <= Qt::ForegroundRole; ++role)
+            r << role;
+        for (int k = 0; k <= 64; ++k)
+            r << Qt::UserRole + k;
+        return r;
+    }();
+    for (int c = 0; c < columns; ++c)
+        for (int role : roles)
+            if (a->data(c, role) != b->data(c, role))
+                return true;
+    return false;
+}
+
+void ShowTreeView::patchRows(QTreeWidgetItem *old, QTreeWidgetItem *fresh)
+{
+    const QList<QTreeWidgetItem *> wanted = fresh->takeChildren();
+    QHash<QString, QList<QTreeWidgetItem *>> stays;     // old rows not yet matched, by key, in order
+    for (int i = 0; i < old->childCount(); ++i)
+        stays[rowKey(old->child(i))] << old->child(i);
+    QList<QTreeWidgetItem *> matched;
+    matched.reserve(wanted.size());
+    for (QTreeWidgetItem *w : wanted)
+    {
+        QList<QTreeWidgetItem *> &same = stays[rowKey(w)];
+        matched << (same.isEmpty() ? nullptr : same.takeFirst());
+    }
+    // Rows gone: out first, so the kept ones' places can be checked below.
+    for (auto it = stays.constBegin(); it != stays.constEnd(); ++it)
+        for (QTreeWidgetItem *gone : it.value())
+            delete old->takeChild(old->indexOfChild(gone));
+    for (int i = 0; i < wanted.size(); ++i)
+    {
+        QTreeWidgetItem *w = wanted.at(i);
+        QTreeWidgetItem *keep = matched.at(i);
+        if (keep == nullptr)
+        {
+            old->insertChild(i, w);         // new: in as it was built, rows under it too
+            continue;
+        }
+        if (old->indexOfChild(keep) != i)
+        {
+            // Moved (a cue renumbered, rows reordered): to its new place.
+            const bool open = keep->isExpanded();
+            old->insertChild(i, old->takeChild(old->indexOfChild(keep)));
+            if (open)
+                keep->setExpanded(true);
+        }
+        // Its text and data, always (no signal for each); drawn again when
+        // it is on screen and reads differently.
+        const bool redraw = m_onScreen.contains(keep) && rowLooksDifferent(keep, w);
+        *keep = *w;
+        if (redraw)
+        {
+            const QRect r = m_tree->visualItemRect(keep);
+            m_tree->viewport()->update(QRect(0, r.top(), m_tree->viewport()->width(), r.height()));
+        }
+        patchRows(keep, w);
+        delete w;
+    }
+}
+
 void ShowTreeView::buildTree()
 {
     const ResolveScope resolveOnce(this);
@@ -4362,7 +4466,13 @@ void ShowTreeView::buildTree()
     if (!first)
         saveExpanded();
 
-    m_tree->clear();
+    /* Built off the view, then patched into it (patchRows()): the rows that
+       stay keep their place and state, and only those that changed are
+       drawn again. Clearing and refilling the view made every edit, undo
+       and redo lay out and paint the whole tree -- most of an undo on
+       CoupDeGras once the rest was fast (2026-12-19). */
+    QTreeWidgetItem *const fresh = new QTreeWidgetItem();
+    const std::unique_ptr<QTreeWidgetItem> freshOwner(fresh);
     QFont boldFont = m_tree->font();
     boldFont.setBold(true);
     const QBrush grey = palette().brush(QPalette::Disabled, QPalette::Text);
@@ -4410,7 +4520,7 @@ void ShowTreeView::buildTree()
         {
             if (globalHits == nullptr)
             {
-                globalHits = new QTreeWidgetItem(m_tree);
+                globalHits = new QTreeWidgetItem(fresh);
                 globalHits->setText(0, tr("Hits"));
                 globalHits->setText(1, tr("everywhere"));
                 globalHits->setFont(0, boldFont);
@@ -4447,7 +4557,7 @@ void ShowTreeView::buildTree()
 
     for (const Production &prod : m_st->productions())
     {
-        QTreeWidgetItem *pi = new QTreeWidgetItem(m_tree);
+        QTreeWidgetItem *pi = new QTreeWidgetItem(fresh);
         pi->setText(0, prod.name);
         pi->setFont(0, boldFont);
         pi->setData(0, KindRole, ProductionNode);
@@ -5066,7 +5176,7 @@ void ShowTreeView::buildTree()
                     sectionItem = new QTreeWidgetItem(li);
                     sectionItem->setText(0, sectionTitle(sec));
                     sectionItem->setFont(0, boldFont);
-                    sectionItem->setFirstColumnSpanned(true);
+                    sectionItem->setData(0, SpannedRole, true);     // set in the view (patchRows())
                     sectionItem->setData(0, KindRole, SectionNode);
                     sectionItem->setData(0, IdRole, list.id);
                     sectionItem->setData(0, SectionRole, sectionRole(sec));
@@ -5082,19 +5192,38 @@ void ShowTreeView::buildTree()
     }
     // The hits for everywhere: last, after the productions.
     if (globalHits != nullptr)
-        m_tree->addTopLevelItem(m_tree->takeTopLevelItem(m_tree->indexOfTopLevelItem(globalHits)));
-
-    /* Every row is new, so folded: only a row with rows under it that is
-       to be open is opened. Each setExpanded() finds the row's place among
-       its siblings (a walk of them), so calling it on every row -- the
-       hundreds of layer rows of a long list -- cost a tenth of an undo's
-       rebuild on CoupDeGras (2026-12-18). */
-    for (QTreeWidgetItemIterator it(m_tree); *it; ++it)
+        fresh->addChild(fresh->takeChild(fresh->indexOfChild(globalHits)));
+    /* The rows' marks on the new rows, before they meet the view: a row
+       whose marks are as they were is then the same row, not drawn again
+       (and marks set in the view had it measure each row). */
+    applyBackwashMarksIn(fresh);
+    refreshFollowBadgesIn(fresh);
+    applyNoteMarksIn(fresh);
+    // The rows on screen now: only they are compared, to draw again those
+    // that changed (finding any row's place is a walk of the rows above).
+    m_onScreen.clear();
+    for (QTreeWidgetItem *row = m_tree->itemAt(0, 0); row != nullptr; row = m_tree->itemBelow(row))
     {
-        QTreeWidgetItem *item = *it;
+        m_onScreen.insert(row);
+        if (m_tree->visualItemRect(row).bottom() >= m_tree->viewport()->height())
+            break;
+    }
+    patchRows(m_tree->invisibleRootItem(), fresh);
+    m_onScreen.clear();
+
+    /* Open what is to be open, fold the rest: a row kept from before is
+       mostly as it was (m_expanded is what was open), a new one folded.
+       Only a row with rows under it: each setExpanded() finds the row's
+       place among its siblings (a walk of them), and calling it on every
+       row -- the hundreds of layer rows of a long list -- cost a tenth of
+       an undo's rebuild on CoupDeGras (2026-12-18). */
+    for (QTreeWidgetItem *item : treeRows(nullptr))
+    {
+        const int kind = item->data(0, KindRole).toInt();
+        if (kind == SectionNode && item->isFirstColumnSpanned() != item->data(0, SpannedRole).toBool())
+            item->setFirstColumnSpanned(item->data(0, SpannedRole).toBool());
         if (item->childCount() == 0)
             continue;
-        const int kind = item->data(0, KindRole).toInt();
         bool open = false;
         if (kind == HitsNode)
             open = true;
@@ -5108,16 +5237,9 @@ void ShowTreeView::buildTree()
             open = kind == ProductionNode || kind == ListNode;
         else
             open = m_expanded.contains(item->data(0, IdRole).toUInt()) && kind != TrackedLayerNode;
-        if (open)
-            item->setExpanded(true);
+        if (item->isExpanded() != open)
+            item->setExpanded(open);
     }
-    /* The rows' marks before anything is selected: putting the selection
-       back lays the tree out, and after that every row's change has the
-       view measure where that row is (its text laid out again) -- a fifth
-       of a rebuild of a long list (2026-12-18). */
-    applyBackwashMarks();
-    refreshFollowBadges();
-    applyNoteMarks();
 
     if (selSection)
     {
