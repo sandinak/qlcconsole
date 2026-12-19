@@ -51,7 +51,9 @@ lists held only current runs.
 `killall UniversalControl` is ignored, and macOS refuses `launchctl kickstart -k`.
 `killall -9 UniversalControl` worked: it came back by itself within 5 seconds at 6 MB,
 and brm's swap went from 15.9 to 2.4 GB. On brm2 swap stayed at 10 GB, though free
-memory went from 43% to 64%. What starts the leak is not known. This stays an ask: the
+memory went from 43% to 64%. What starts the leak is not known, and
+it comes back: about 3 h 40 min after a fresh start it held 5.4 GB on brm2, 3.2 on dink
+and 2.2 on brm (0.6 to 1.5 GB an hour). This stays an ask: the
 watchdog does not do it by itself.
 
 **Memory that belongs to no process**, on ender. From the restart on December 12 to the

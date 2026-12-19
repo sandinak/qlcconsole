@@ -274,7 +274,7 @@ def over(m):
 
 def holder(m):
     """What holds this Mac's memory and what clears it, in words."""
-    if m.get("uc", 0) >= UC_MB and m["uc"] >= m.get("leak", 0):
+    if m.get("uc", 0) >= UC_MB and (m["uc"] >= m.get("leak", 0) or m.get("leak", 0) <= m.get("ram", 0) / 3):
         return (f"Universal Control (the shared mouse and keyboard) has leaked {m['uc'] / 1024:.0f} GB: "
                 "restart the Mac, or ask Claude to force-stop it")
     if m.get("leak", 0) > m.get("ram", 0) / 3:
@@ -744,6 +744,7 @@ def self_test():
     ok(over(dict(m, leak=27000)) == "" and over(dict(m, leak=27000, uc=900)) != "", "both leaks count together")
     brm2 = {"ram": 49152, "swap": 10298, "leak": 2000, "uc": 11264, "leakpct": 75, "big": []}
     ok("Universal Control" in check_memory({"brm2": brm2}, {}, 0)["memory:brm2"][2], "Universal Control leaking, far from the limit")
+    ok("force-stop" in check_memory({"brm2": dict(brm2, leak=9000, uc=5000)}, {}, 0)["memory:brm2"][2], "...said with the remedy, though more is lost elsewhere")
     s = {}
     calm = {"ram": 36864, "swap": 0, "leak": 20000, "uc": 8, "leakpct": 75, "big": []}
     ok(check_memory({"x": calm}, s, 0) == {}, "a lot lost, not growing: fine")
