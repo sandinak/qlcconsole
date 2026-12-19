@@ -49,7 +49,7 @@ settings, floor follow phases 1 and 2, and the Windows classroom work (Pad
 Run, MSC and MTC in on Windows). What each still needs is in its section
 below.
 
-Landed on next (train/next-i2, 2026-12-18): Rehearsal mode and Rehearse a
+Landed on next (train/next-i3, 2026-12-18): Rehearsal mode and Rehearse a
 cue list, the read-only OLA node check, the Show Tree Library's group rows,
 RDM discovery and setup (PR #12), and WLED pixels by DDP (PR #11). Their
 leftovers (real-WLED check, Pi OLA bench, RDM on real fixtures) stay in
