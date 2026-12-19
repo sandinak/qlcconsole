@@ -152,6 +152,7 @@
 #include "fixturegroup.h"
 #include "qlcpalette.h"
 #include "effectrows.h"
+#include "effectrowsboard.h"
 #include "effectparamslider.h"
 #include "collection.h"
 #include "chaserstep.h"
@@ -14083,6 +14084,51 @@ void ShowTreeView_Test::anEffectSettingSetHereBecomesThisCuesOwn()
     QVERIFY(!view.clearEffectParam(c1, l1, key, "panRate"));
     QCOMPARE(st->undoSteps().count(), steps);
     QVERIFY(!view.setEffectParam(c1, l1, key, "noSuchParam", 1.0));
+}
+
+void ShowTreeView_Test::anEffectSettingFromABoardIsThisCuesOwn()
+{
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    FixtureGroup *pars = group("Pars", 0, 2);
+    QLCPalette *fx = scriptEffect(m_doc, "Phaser", "pantilt-phaser.js");
+    fx->setEffectParamValue("panRate", 1.0);
+    const quint32 fxId = fx->id();
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    Target t;
+    t.groups << pars->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    ShowTreeView view(nullptr, m_doc);
+    QVERIFY(view.dropPalettes(c1, l1, { fxId }));
+    const QString key = st->keyForPalette(fxId);
+
+    // The settings as the page lists them; Pan cycles per second among them, its value.
+    const QList<BoardTransport::EffectSetting> all = EffectRowsBoard::settings(m_doc, c1, l1);
+    QVERIFY(!all.isEmpty());
+    int pan = -1;
+    for (int i = 0; i < all.size(); ++i)
+        if (all.at(i).param == QLatin1String("panRate"))
+            pan = i;
+    QVERIFY(pan >= 0);
+    QCOMPARE(all.at(pan).key, key);
+    QCOMPARE(all.at(pan).label, QString("Pan cycles per second"));
+    QCOMPARE(all.at(pan).value, 1.0);
+    QVERIFY(!all.at(pan).tracked);
+    QVERIFY(EffectRowsBoard::settings(m_doc, c1, invalidId()).isEmpty());
+
+    // A fader's gesture: the shared effect forked for cue 1 (a tree step),
+    // then the moves merge into one step on the shared history.
+    QVERIFY(EffectRowsBoard::set(m_doc, c1, l1, key, "panRate", 2.0));
+    const quint32 copy = st->cue(c1)->layer(l1)->look(key)->palettes.value(0);
+    QVERIFY(copy != fxId);
+    QVERIFY(EffectRowsBoard::set(m_doc, c1, l1, key, "panRate", 2.5));
+    QVERIFY(EffectRowsBoard::set(m_doc, c1, l1, key, "panRate", 3.0));
+    QCOMPARE(m_doc->palette(copy)->effectParamValues().value("panRate"), 3.0);
+    QCOMPARE(m_doc->palette(fxId)->effectParamValues().value("panRate"), 1.0);
+    QVERIFY(st->undoShared());
+    QCOMPARE(m_doc->palette(copy)->effectParamValues().value("panRate"), 2.0);
+    QCOMPARE(EffectRowsBoard::settings(m_doc, c1, l1).value(pan).value, 2.0);
 }
 
 /* F8 (workflow evaluation 2026-12-05): a shared effect's setting can go

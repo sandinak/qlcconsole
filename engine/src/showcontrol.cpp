@@ -22,6 +22,7 @@
 #include <QtEndian>
 #include <QThread>
 #include <QPointer>
+#include <QScopedValueRollback>
 #include <cstring>
 
 #include "functionparent.h"
@@ -266,6 +267,7 @@ struct RouteScope
 
 bool ShowControl::run(const Request &request, Route route)
 {
+    const QScopedValueRollback<bool> momentary(m_subGoMomentary, request.held && subGoReleases(route));
     /* Rehearse: a GO is scored, not sent (setRehearse()); the clock's own
        GOs are parked. ALL OFF is never its to take. */
     if (request.command != AllOff)
@@ -913,7 +915,7 @@ bool ShowControl::subGoHit(Chaser *chaser, const QString &cue, Route route, QStr
        says when it is let go (a board's key, the Run tab's button). From any
        other (⌥⌘↩, the pad, a VC cue list, the web page, OSC) nothing would
        ever let it go, so it plays as a Toggle there. */
-    const bool flash = hitIsFlash(hit) && subGoReleases(route);
+    const bool flash = (hitIsFlash(hit) || m_subGoMomentary) && subGoReleases(route);
     if (f->isRunning() && flash)
     {
         // Held on already (another control holds it): this press does nothing.

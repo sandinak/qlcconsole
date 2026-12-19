@@ -837,6 +837,26 @@ void EffectInstance::prepareSceneBase()
     if (!m_lookDimmerOf.isEmpty())
         for (quint32 fid : scene->writtenFixtures(m_effectPaletteId))
             m_lookDimmerOf.insert(fid, m_lookDimmer);
+    /* A light whose level a child (or a lower layer) sets: that one's
+       Dimmer scales the effect's colour there, not this look's. A child
+       with only a Colour leaves this look's Dimmer on it. */
+    QList<const Scene *> played;
+    for (quint32 sid : m_alsoScenes)
+        if (const Scene *also = qobject_cast<const Scene*>(m_doc->function(sid)))
+            played << also;
+    played << scene;
+    for (const Scene *own : std::as_const(played))
+    {
+        const QHash<quint32, QList<quint32> > bases = own->baseScenes();
+        for (auto it = bases.constBegin(); it != bases.constEnd(); ++it)
+            if (const Scene *other = baseSceneFor(own, it.key(), QLCPalette::Dimmer))
+            {
+                if (m_lookDimmerOf.isEmpty())
+                    for (quint32 fid : scene->writtenFixtures(m_effectPaletteId))
+                        m_lookDimmerOf.insert(fid, m_lookDimmer);
+                m_lookDimmerOf.insert(it.key(), lookDimmerOfScene(m_doc, other));
+            }
+    }
 }
 
 void EffectInstance::buildSceneBaseValues() const
@@ -853,9 +873,63 @@ void EffectInstance::buildSceneBaseValues() const
     m_sceneBaseHint = qMax(m_sceneBaseHint, int(m_sceneBaseValues.size()));
 }
 
+/* The scene of @p scene's cue that lights @p fid with a @p type look where
+   @p scene's looks leave it out (Scene::addBaseScene): the last that is
+   running and still writes it so. Null: none (the scene's own then). Per
+   type: one layer may give a light its Dimmer and another its Colour. */
+Scene *EffectInstance::baseSceneFor(const Scene *scene, quint32 fid, int type) const
+{
+    const QList<quint32> ids = scene->baseScenes(fid);
+    for (int i = ids.size() - 1; i >= 0; --i)
+    {
+        Scene *other = qobject_cast<Scene*>(m_doc->function(ids.at(i)));
+        if (other == nullptr || !other->isRunning())
+            continue;
+        const QList<quint32> ordered = other->runtimePalettes();
+        for (quint32 pid : ordered)
+        {
+            const QLCPalette *p = m_doc->palette(pid);
+            if (p != nullptr && p->type() == type && !QLCPalette::isEffectScoped(m_doc, ordered, pid)
+                && other->writtenFixtures(pid).contains(fid))
+                return other;
+        }
+    }
+    return nullptr;
+}
+
 void EffectInstance::addSceneBaseValues(Scene *scene) const
 {
     QHash<quint64, uchar> mine;
+    collectSceneBase(scene, mine);
+    /* A light its looks leave out for a child (or a lower layer) takes the
+       base that one gives it: its own level, which the effect then scales
+       (owner 2026-12-18). */
+    const QHash<quint32, QList<quint32> > bases = scene->baseScenes();
+    for (auto it = bases.constBegin(); it != bases.constEnd(); ++it)
+    {
+        // Its colour's scene first, then its level's over it.
+        Scene *colour = baseSceneFor(scene, it.key(), QLCPalette::Color);
+        Scene *level = baseSceneFor(scene, it.key(), QLCPalette::Dimmer);
+        for (Scene *other : { colour, level })
+        {
+            if (other == nullptr)
+                continue;
+            QHash<quint64, uchar> theirs;
+            collectSceneBase(other, theirs);
+            for (auto t = theirs.constBegin(); t != theirs.constEnd(); ++t)
+                if (quint32(t.key() >> 32) == it.key())
+                    mine.insert(t.key(), t.value());
+        }
+    }
+    if (m_sceneBaseValues.isEmpty())
+        m_sceneBaseValues.swap(mine);
+    else
+        for (auto it = mine.constBegin(); it != mine.constEnd(); ++it)
+            m_sceneBaseValues.insert(it.key(), it.value());
+}
+
+void EffectInstance::collectSceneBase(Scene *scene, QHash<quint64, uchar> &mine) const
+{
     mine.reserve(m_sceneBaseHint);
     auto key = [](quint32 fid, quint32 ch) -> quint64 {
         return (quint64(fid) << 32) | ch;
@@ -895,11 +969,6 @@ void EffectInstance::addSceneBaseValues(Scene *scene) const
         for (auto it = mine.begin(); it != mine.end(); ++it)
             it.value() = QLCPalette::dimScaleWithoutDimmer(m_doc->fixture(quint32(it.key() >> 32)),
                                                            quint32(it.key() & 0xFFFFFFFF), it.value(), lookDim);
-    if (m_sceneBaseValues.isEmpty())
-        m_sceneBaseValues.swap(mine);
-    else
-        for (auto it = mine.constBegin(); it != mine.constEnd(); ++it)
-            m_sceneBaseValues.insert(it.key(), it.value());
 }
 
 uchar EffectInstance::sceneBaseValue(quint32 fid, quint32 channel, uchar dflt) const

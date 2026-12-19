@@ -127,7 +127,8 @@ what it changes, **(3)** **GO** (or **Space**), **(4)** **Back**, **(5)**
     the SM: Pose, Verse, Chorus and Scream, with the Solo following on its
     own. Then press **Stop**, switch roles and run it again.
 12. When you've finished, press **Stop** and click **Design** at the top
-    right.
+    right. A box asks *Go back to Design?*: click **Go to Design** (Return
+    or Esc stays in Operate, so a stray click never ends the show).
     - *You should see:* **DESIGN** in the corner again.
 
 ## Stuck?

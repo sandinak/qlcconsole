@@ -60,6 +60,7 @@ private slots:
      *  (two controls), LATCH + FF updates; in Operate both are refused and
      *  said, and the cue is untouched. */
     void theRecordKeyKeepsTheBoardsTurnsInDesignOnly();
+    void aDesignOperateKeyTakesShiftToLeaveOperate();
     void consoleJobsAreNeverWrittenToTheShow();
     void aNewShowHasNoConsoleJobs();
     void twoBoardsEachKeepTheirBlackout();

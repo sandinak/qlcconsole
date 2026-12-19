@@ -171,12 +171,16 @@ public:
     static quint32 levelChannel(const Fixture *f);
 
     /** Store layer rides into cue @p cueId: each fixture's dimmer into the
-     *  look that sets it there -- the ridden layer when it sets it, the
-     *  earlier cue it tracks from when the value tracks -- through the
-     *  trims' own path, as one undo step. Works in Design and Operate (who
+     *  look that sets it there -- the ridden layer when it sets it -- through
+     *  the trims' own path, as one undo step. A value that tracks in from an
+     *  earlier cue (docs/design/SURFACE_STATE_COLOURS.md §1): with
+     *  @p inThisCue, set in @p cueId on an own layer of that target holding
+     *  only what was ridden (made when the cue has none; the layer's other
+     *  values keep tracking), else written into the earlier cue it tracks
+     *  from (SHIFT + ENTER, D22's Update). Works in Design and Operate (who
      *  may store is the caller's to ask); does not need Edit Live on.
      *  False (@p why): nothing stored. */
-    bool storeRide(quint32 cueId, const QList<RideLevel> &levels, QString *why = nullptr);
+    bool storeRide(quint32 cueId, const QList<RideLevel> &levels, QString *why = nullptr, bool inThisCue = false);
 
     /** The last Store's note ("Stored Intensity into Warm in cue 1.0.1"). */
     QString lastNote() const { return m_note; }
@@ -209,6 +213,9 @@ private:
          *  the key (none: the layer that sets it, as for a trim). */
         QHash<quint32, quint32> layerOf;
         QString label;                  //!< the undo step's (empty: the trims')
+        /** A value tracked in from an earlier cue is set in this cue (an
+         *  own layer), not in the cue it tracks from (storeRide()). */
+        bool inThisCue = false;
     };
     /** A Store, held on stage until the cue changes: its undo step (by
      *  stamp) and what it put there. In the undo history: held (unless

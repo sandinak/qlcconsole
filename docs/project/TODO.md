@@ -75,6 +75,12 @@ Waiting on the owner:
 
 Candidates for 0.7, not started (each wants an ROI line before it is
 built, STRATEGY.md guardrails):
+- **Tracked values on the board + one strip-state mapping** (owner approved
+  2026-12-16): moving a tracked value on a later cue makes an own layer for
+  just that attribute, SHIFT+ENTER updates the source cue; every strip board
+  shows the same states (own, tracked, changed, assigning, nothing to ride,
+  spare, selected): colour on the X-Touch, text markers on mono displays,
+  pad colour on the APC64. [SURFACE_STATE_COLOURS.md](../design/SURFACE_STATE_COLOURS.md).
 - **X-Touch run features**: per-cue motor faders on GO, Pages on BANK,
   Control Map places Part B (ctlmap-4). The X-Touch is not in the show
   rack, so these ride the announce release, not the show.

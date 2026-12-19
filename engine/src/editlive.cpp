@@ -788,7 +788,7 @@ quint32 EditLive::levelChannel(const Fixture *f)
     return QLCPalette::virtualDimmerChannels(f).isEmpty() ? QLCChannel::invalid() : VirtualDimmer;
 }
 
-bool EditLive::storeRide(quint32 cueId, const QList<RideLevel> &levels, QString *why)
+bool EditLive::storeRide(quint32 cueId, const QList<RideLevel> &levels, QString *why, bool inThisCue)
 {
     ShowTreeController *st = m_doc->showTree();
     if (st == nullptr || levels.isEmpty())
@@ -803,6 +803,7 @@ bool EditLive::storeRide(quint32 cueId, const QList<RideLevel> &levels, QString 
     Snapshot s;
     s.cue = cueId;
     s.label = tr("Store layer level (cue %1)").arg(cueText(cueId));
+    s.inThisCue = inThisCue;
     for (const RideLevel &r : levels)
     {
         Fixture *f = m_doc->fixture(r.fixture);
@@ -1328,6 +1329,21 @@ bool EditLive::storeSnapshot(const Snapshot &snap, QString *why, QHash<quint64, 
         }
         else if (!rl.own && rl.fromCue != kInvalid)
             placeCue = rl.fromCue;
+        if (snap.inThisCue && placeCue != snap.cue)
+        {
+            /* A tracked value moved on this cue is set in this cue
+               (SURFACE_STATE_COLOURS.md §1, D15): an own layer of the
+               target holding just what was moved; its other values keep
+               tracking, and the earlier cue is left as it is. */
+            placeCue = snap.cue;
+            placeLayer = kInvalid;
+            if (const ShowTree::Cue *here = st->cue(snap.cue))
+                for (const ShowTree::Layer &l : here->layers)
+                    if (l.target == rl.target && l.parent == kInvalid)
+                        placeLayer = l.id;
+            if (placeLayer == kInvalid)
+                placeLayer = st->addLayer(snap.cue, rl.target, rl.name);
+        }
         const ShowTree::Cue *pc = st->cue(placeCue);
         if (pc == nullptr)
         {

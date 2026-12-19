@@ -42,6 +42,7 @@
 #include "venuecorrections.h"
 #include "refinesession.h"
 #include "boardcueedit.h"
+#include "boardtransport.h"
 #include "focussession.h"
 #include "focuscalls.h"
 #include "fixturegroupusage.h"
@@ -4057,7 +4058,7 @@ bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uc
     const bool isTilt = m_tiltBound && universe == m_tiltUniverse && channel == m_tiltChannel;
     /* The bound pan/tilt pair is the follow spot's stick: when Focus mode is
        off it stays theirs, untouched by any of this. */
-    if (!active && (isPan || isTilt))
+    if (!active && (isPan || isTilt) && !boardAims(universe))
         return false;
 
     const GamepadRole::Role role = GamepadRole::Role(knownRole >= 0 ? knownRole : controllerRole(universe, channel));
@@ -4104,6 +4105,19 @@ bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uc
     }
     if (role == GamepadRole::None && !active)
         return false;
+    /* A board inside a layer (X-Touch ▼): the sticks aim its picked light,
+       or the whole layer, as Focus this cue's do (the left stick coarse,
+       the right fine); boardAimTick() moves it. Kept until the board
+       leaves the layer, so a stick held through a pick does not jump. */
+    if (!active && (isPan || isTilt || role == GamepadRole::LeftX || role == GamepadRole::LeftY
+                    || role == GamepadRole::RightX || role == GamepadRole::RightY)
+        && boardAims(universe))
+    {
+        const bool fine = role == GamepadRole::RightX || role == GamepadRole::RightY;
+        const bool y = isTilt || role == GamepadRole::LeftY || role == GamepadRole::RightY;
+        m_boardStick[fine ? 1 : 0][y ? 1 : 0] = qBound(0.0f, norm, 1.0f);
+        return true;
+    }
     /* Board Q253: the follow spot beside a tool. A pad with the Follow
        spot job that is not the tool's keeps steering the spot -- its
        bound stick, fine stick, D-pad speed and size, the facing push --
@@ -4311,6 +4325,26 @@ bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uc
                 return true;
             }
         }
+    }
+    /* A board inside a layer: A keeps the aim in the cue (the board's
+       ENTER), B lets the changes go -- while the pad is not armed to run
+       cues (armed, they are the Run map's). */
+    if (!active && (role == GamepadRole::A || role == GamepadRole::B) && !m_padRun->isArmed()
+        && boardAims(universe))
+    {
+        if (value > 0)
+        {
+            if (role == GamepadRole::A)
+            {
+                // Its own line says what it kept ("Recorded ..."); a refusal is said here.
+                QString why;
+                if (!m_boardCueEdit->record(&why) && !why.isEmpty())
+                    tellOperator(why, ControllerScheme::ConfirmPriority);
+            }
+            else
+                m_boardCueEdit->drop();     // says what it let go
+        }
+        return true;
     }
     /* The Run role (0.4): while no tool has the pad, its buttons and
        triggers are the Run map's -- and nothing else's, so a profile's
@@ -4564,6 +4598,67 @@ bool ProgrammerController::routeFocusInput(quint32 universe, quint32 channel, uc
     return true;
 }
 
+bool ProgrammerController::boardAims(quint32 universe) const
+{
+    if (m_doc == nullptr || m_doc->mode() != Doc::Design || m_boardCueEdit == nullptr)
+        return false;
+    if (m_focusSession->isActive() || m_refineSession->isActive() || m_holding)
+        return false;
+    // The follow spot keeps its sticks; the Controller Test is being tried.
+    if (m_followStatus.state != FollowSpotStatus::Off || m_padRun->isTesting())
+        return false;
+    if (!isPadUniverse(universe) || !m_controllerJobs->has(universe, ControllerJobs::Focus))
+        return false;
+    const ControlMap *cm = m_doc->controlMap();
+    return cm != nullptr && cm->transport() != nullptr && cm->transport()->aimTarget();
+}
+
+void ProgrammerController::boardAimTick(double dt)
+{
+    const ControlMap *cm = m_doc != nullptr ? m_doc->controlMap() : nullptr;
+    quint32 fid = 0xFFFFFFFF;
+    const bool inLayer = cm != nullptr && cm->transport() != nullptr && cm->transport()->aimTarget(&fid);
+    if (!inLayer || m_doc->mode() != Doc::Design)
+    {
+        // Out of the layer: a stick held now moves nothing when it comes back.
+        for (int s = 0; s < 2; ++s)
+            m_boardStick[s][0] = m_boardStick[s][1] = 0.5f;
+        m_boardCarry[0] = m_boardCarry[1] = 0.0f;
+        m_boardAimRefused = false;
+        return;
+    }
+    float dPan = 0.0f, dTilt = 0.0f;
+    for (int s = 0; s < 2; ++s)
+    {
+        const float rate = (s == 0 ? RefineSession::coarseRate() : RefineSession::fineRate())
+                           * m_joystickSensitivity * float(dt);
+        dPan += FocusSession::stickVelocity(m_boardStick[s][0], m_joystickDeadzone) * rate;
+        // Pushed up reads low (0 = up): up is more tilt.
+        dTilt -= FocusSession::stickVelocity(m_boardStick[s][1], m_joystickDeadzone) * rate;
+    }
+    if (dPan == 0.0f && dTilt == 0.0f)
+    {
+        m_boardCarry[0] = m_boardCarry[1] = 0.0f;
+        m_boardAimRefused = false;
+        return;
+    }
+    // Held to hundredths of a degree: a light touch on the fine stick is carried.
+    m_boardCarry[0] += dPan;
+    m_boardCarry[1] += dTilt;
+    const float stepPan = float(qRound(double(m_boardCarry[0]) * 100.0) / 100.0);
+    const float stepTilt = float(qRound(double(m_boardCarry[1]) * 100.0) / 100.0);
+    m_boardCarry[0] -= stepPan;
+    m_boardCarry[1] -= stepTilt;
+    if (stepPan == 0.0f && stepTilt == 0.0f)
+        return;
+    QString why;
+    if (!m_boardCueEdit->aim(fid, stepPan, stepTilt, &why) && !why.isEmpty() && !m_boardAimRefused)
+    {
+        m_boardAimRefused = true;
+        tellOperator(why, ControllerScheme::ConfirmPriority);
+    }
+}
+
 void ProgrammerController::applyDesignJoystick()
 {
     /* Focus mode is the follow spot's stick put to another use: the same
@@ -4618,6 +4713,12 @@ void ProgrammerController::applyDesignJoystick()
         applyTouch();
         m_refineSession->tick(dt);
         tool = true;
+    }
+    else
+    {
+        const double nominal = m_designJoyTimer != nullptr
+                               ? m_designJoyTimer->interval() / 1000.0 : 0.02;
+        boardAimTick(nominal);
     }
     /* Board Q253: a tool on the pad no longer stops the follow spot. A pad
        that is not the tool's steers it on beside the tool (its inputs

@@ -809,6 +809,11 @@ Red* — US is Red and still at Base; the rest of Steps stays White.
 - **No show-through.** Where the child sets something, the parent doesn't
   light it there at all. A child at 20% under a parent at full is at 20%,
   not full.
+- **The parent's effect works from the child's level.** A Breathe, Wave or
+  Candle on the parent keeps running on the child's lights, and scales each
+  from its own level: a child at 20% breathes between 0 and 20%, not up to
+  the parent's full. On a light with no dimmer (an RGB bar) the same goes
+  for its colour. A light nothing gives a level still breathes from full.
 - In the tree a child sits under its parent's row. Deleting the parent
   deletes its children (one undo step). A parent can't lose fixtures its
   children need. Split and Merge refuse a layer with children.
