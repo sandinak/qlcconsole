@@ -1,0 +1,73 @@
+# How the gate pool fails
+
+What has stopped the gate pool, or could, and what notices it now. The watchdog is
+`tools/poolwatch/poolwatch.py`: a LaunchAgent on the Mac that runs the pool (ender),
+every 15 minutes. `make presleep` prints the same checks as a green / red list, for
+the evening. Install or update the watchdog with `make poolwatch-install`.
+
+A problem is an ask after two bad checks in a row and goes away after two good ones.
+Asks are bullets that start with "Pool:" on the /you page, and one iMessage when
+`IMESSAGE=` is set in `~/qlcconsole-tools/poolwatch.conf`.
+
+## The list
+
+"Happened" is what we have seen; the rest is what the survey of 2026-12-19 showed could.
+
+| What goes wrong | Happened | What notices it | What happens then |
+|---|---|---|---|
+| The Mac that runs the pool sleeps; every run it manages stops | 2026-12-18, 22:42 to 08:30 | `sleep`; after the fact, the gap between two checks; `quiet-watch.sh` on the build host, once installed | its caffeinate service is started again; else an ask |
+| A build Mac sleeps during a gate, or is on battery | brm2, 2026-12-18 | `sleep`, `battery` | ask |
+| A VPN takes the pool's addresses, or one subnet is cut off | yes, the day before | `vpn`, `cut-off` (another pool Mac can reach the host, this one can't) | ask |
+| A host is down, or its address changed | brm, 2026-12-18: `hostwatch.py` had an old address and called it offline | `hostwatch.py`; use names, not addresses, in `gate-hosts.conf` | on the /you page in the daytime |
+| The AWS sign-in expires, so the on-demand Linux host can't start | yes | `aws` | ask: `aws login` |
+| The AWS host keeps running with nothing to do | no; it stops itself after 15 minutes | `aws-idle`, after 30 | stopped, under its gate lock |
+| The GitHub sign-in ends | no | `github` | ask |
+| macOS runs a Mac out of memory | ender and dink, 2026-12; two lock-ups in November | `memory`, up to six hours ahead | the pool skips the Mac; ask for a restart |
+| A disk fills up | no record; the Pi's card runs nearly full | `disk`: under 15 GB on a Mac, 5 GB on Linux | ask |
+| A gate hangs | no record | `stalled`: no new log line for 30 minutes | event line for Claude |
+| A dead gate keeps a host locked | yes | `dead` | cleared by `gate-lock.sh`'s own rule |
+| Runs vanish with the Claude session that started them | 2026-12-18 | `lost`, from three at once; `make presleep` names such runs beforehand | ask |
+| Runs wait and nothing takes them | 2026-12-18, 88 minutes | `queue`, after an hour | ask |
+| A Mac slows itself down with heat | val, often | `hot` | event line for Claude |
+| A monitor finds something and nobody reads it | `poolaudit.py`, 2026-12-18 | `monitors`, `audit` | ask, or event line |
+| The watchdog itself stops | | its heartbeat, `~/gates/watchdog.heartbeat`, read by the /you page | ask after 40 minutes |
+| A restart leaves a Mac at its login window (FileVault), so no agent runs | not seen; ender, dink, val, brm, brm2 and evoms have FileVault on | the host doesn't answer | sign in there |
+
+## The two memory leaks (2026-12-19)
+
+Neither is in our code, and neither was old test programs left running: the process
+lists held only current runs.
+
+**Universal Control**, macOS's shared mouse and keyboard, on the Macs that use it.
+
+| Mac | Universal Control | Swap used |
+|---|---|---|
+| dink | 23 GB, after climbing 80 to 100 MB a minute for half an hour on the 18th | 34 GB on 32 GB of RAM |
+| brm | 26 GB after 14 hours | 16 GB on 24 GB |
+| brm2 | 11 GB after 11 days | 10 GB on 48 GB |
+| ender, evoms, newaudio | under 15 MB | |
+
+`killall UniversalControl` is ignored, and macOS refuses `launchctl kickstart -k`.
+`killall -9 UniversalControl` worked: it came back by itself within 5 seconds at 6 MB,
+and brm's swap went from 15.9 to 2.4 GB. On brm2 swap stayed at 10 GB, though free
+memory went from 43% to 64%. What starts the leak is not known. This stays an ask: the
+watchdog does not do it by itself.
+
+**Memory that belongs to no process**, on ender. From the restart on December 12 to the
+19th it grew 34.3 GB in 57 hours with gates (0.6 GB an hour) and 0.2 GB in the other
+108. That ties it to gates, but the step that causes it is not proven. Only a restart
+gives it back. Swap began at about 20 GB lost, and the pool's swap limit (half the RAM)
+came at 32 to 36 GB.
+
+So `platforms/macos/gate-mem.sh` measures both leaks on every Mac, and the pool skips a
+Mac where together they pass **75% of RAM** (`GATE_POOL_LEAK_PCT`): 27 GB on ender. It
+is measured again for each run, so a restarted Mac is back by itself. When no host can
+be used and this Mac is over the limit too, a waiting run waits up to
+`GATE_POOL_PATIENCE` and then fails with that reason.
+
+## What it doesn't cover
+
+- The watchdog can't speak while its own Mac sleeps. `quiet-watch.sh` on the Linux build
+  host fills that gap: cron there, and `WATCHER=` in `poolwatch.conf` here.
+- A restart that stops at the FileVault login looks like any host that is down.
+- The gate's number of build jobs does not depend on free memory.

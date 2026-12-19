@@ -3,7 +3,7 @@
 # that manages the gate pool goes quiet. That Mac cannot say it is asleep.
 #
 # poolwatch.py on the Mac writes ~/poolwatch/beat (the time, in seconds) on each
-# run. When the beat is older than QW_QUIET seconds (default 900) this writes
+# run (15 min). When the beat is older than QW_QUIET seconds (default 2400) this writes
 # one line to ~/poolwatch/quiet.now; when the beat comes back, one line
 #     QUIET nothing heard from <start> to <end>
 # goes to ~/poolwatch/quiet.log, which poolwatch.py picks up and passes on.
@@ -13,7 +13,7 @@
 #   cron: */5 * * * * $HOME/poolwatch/quiet-watch.sh
 #   quiet-watch.sh --self-test
 set -u
-DIR="${QW_DIR:-$HOME/poolwatch}"; QUIET="${QW_QUIET:-900}"
+DIR="${QW_DIR:-$HOME/poolwatch}"; QUIET="${QW_QUIET:-2400}"
 
 when() { date -d "@$1" '+%Y-%m-%d %H:%M' 2>/dev/null || date -r "$1" '+%Y-%m-%d %H:%M'; }
 

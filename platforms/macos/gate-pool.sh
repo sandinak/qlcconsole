@@ -111,6 +111,7 @@ CONF="${GATE_HOSTS:-$HERE/gate-hosts.conf}"
 PATIENCE="${GATE_POOL_PATIENCE:-1800}"
 POLL="${GATE_POOL_POLL:-30}"
 LOCKLIB="$HERE/gate-lock.sh"
+. "$HERE/gate-mem.sh"
 SSHOPT=(-o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
 
 SNAPPROBE=""
@@ -301,6 +302,13 @@ gp_selftest() {
     [ -z "$(ls "$tmp/queue.hosts")" ] && ok "host lists are gone on leave" || no "host lists are gone on leave"
     kill "$pb" 2>/dev/null; wait "$pb" 2>/dev/null
     [ -z "$(ls "$tmp/queue")" ] && ok "tickets are gone on leave" || no "tickets are gone on leave"
+    # memory lost to macOS: over the limit out, a restarted Mac back in
+    GM_LEAK_PCT=75
+    gm_over 28000 0 36864 && ! gm_over 27000 0 36864 && ok "ender stops at 27 GB lost" || no "ender stops at 27 GB lost"
+    gm_over 900 25600 24576 && ! gm_over 5000 400 32768 && ok "Universal Control's leak counts, a healthy Mac is fine" || no "Universal Control's leak counts, a healthy Mac is fine"
+    ! GM_LEAK_PCT=0 gm_over 99999 0 1024 && ok "0 turns it off" || no "0 turns it off"
+    out=$(gm_measure)
+    case "$out" in *[!0-9\ ]*|'') no "this Mac is measured ($out)" ;; *) [ "$(echo "$out" | wc -w | tr -d ' ')" = 4 ] && ok "this Mac is measured" || no "this Mac is measured ($out)" ;; esac
     # the nice flag: nice -n 20 for flagged hosts only
     N=(a b); FLAGS=("bench,nice" "tmux")
     [ "$(nice_prefix 0)" = "nice -n 20 " ] && [ -z "$(nice_prefix 1)" ] && ok "nice -n 20 for flagged hosts only" || no "nice -n 20 for flagged hosts only"
@@ -350,8 +358,8 @@ onlock() { # <i> [ssh options...]
     { cat "$LOCKLIB"; cat; } | on "$i" "$@"
 }
 
-probe() { # <i>: "perfcores load1 gates claims qt-ok swapusedMB ramMB"
-    onlock "$1" <<EOF
+probe() { # <i>: "perfcores load1 gates claims qt-ok swapusedMB ramMB lostMB universalcontrolMB"
+    { cat "$HERE/gate-mem.sh"; cat <<EOF
 gl_reap >/dev/null 2>&1
 p=\$(sysctl -n hw.perflevel0.logicalcpu 2>/dev/null || sysctl -n hw.ncpu)
 l=\$(sysctl -n vm.loadavg | awk '{ print \$2 }')
@@ -361,16 +369,17 @@ l=\$(sysctl -n vm.loadavg | awk '{ print \$2 }')
 g=\$(ps -axo command= | awk '(\$1 ~ /check-all\.sh\$/ || \$2 ~ /check-all\.sh\$/) && !/--remote/' | wc -l | tr -d ' ')
 c=\$(GL_CLEAN=0 gl_holder | grep -vc '^note:')
 q=no; [ -f "$(hostpath "${QTP[$1]}")/lib/cmake/Qt6/Qt6Config.cmake" ] && q=yes
-s=\$(sysctl -n vm.swapusage 2>/dev/null | sed -E 's/.*used = ([0-9]+).*/\1/')
-r=\$(( \$(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1048576 ))
-echo "\$p \$l \$g \$c \$q \${s:-0} \${r:-0}"
+echo "\$p \$l \$g \$c \$q \$(gm_measure)"
 EOF
+    } | onlock "$1"
 }
 
 # A Mac whose swap holds more than half its RAM is skipped (2026-11-30: on macOS 27 the
 # swap a gate's compilers push out is not given back after they exit; ender reached
 # 85 GB of swap on 36 GB of RAM and locked up twice). GATE_POOL_SWAP_PCT sets the limit
 # (percent of RAM); 0 turns the check off. Rebooting that Mac clears it.
+# Before it comes to that, a Mac that lost too much memory to macOS's leaks is
+# skipped too: gate-mem.sh (GATE_POOL_LEAK_PCT).
 SWAPPCT="${GATE_POOL_SWAP_PCT:-50}"
 lowmem() { # <swapMB> <ramMB>: true when swap is over the limit
     [ "$SWAPPCT" -gt 0 ] && [ "${2:-0}" -gt 0 ] && [ "${1:-0}" -gt $(( $2 * SWAPPCT / 100 )) ]
@@ -388,7 +397,7 @@ in_maint() { # <name>
     [ -r "$f" ] && grep -qxF "$1" <(sed -e 's/[[:space:]]*#.*//' -e 's/[[:space:]]*$//' "$f")
 }
 survey() { # <quiet>
-    local i p l g c q score state sc=() lines pids=()
+    local i p l g c q s r lost uc score state sc=() lines pids=()
     for ((i = 0; i < ${#N[@]}; i++)); do
         ( probe $i > "$PROBES/$i" 2>/dev/null || echo "down" > "$PROBES/$i" ) &
         pids+=($!)
@@ -397,18 +406,21 @@ survey() { # <quiet>
     # (started in the background before the auto queue), which froze a queued
     # run until its Linux leg finished (2026-12-02: 8 min with val idle).
     wait "${pids[@]}"
-    FREE_LIST=(); ALL_LIST=(); LOCAL=-1
+    FREE_LIST=(); ALL_LIST=(); LOCAL=-1; LOCALLOW=0
     [ "$1" = 1 ] || printf '%-10s %-24s %s\n' host ssh state >&2
     local freel="" alll=""
     for ((i = 0; i < ${#N[@]}; i++)); do
         [ "${DEST[i]}" = local ] && LOCAL=$i
-        read -r p l g c q s r < "$PROBES/$i"
+        read -r p l g c q s r lost uc < "$PROBES/$i"
         if [ "$p" = down ] || [ -z "${q:-}" ]; then
             state="unreachable"
         elif [ "$q" != yes ]; then
             state="no Qt at ${QTP[i]}"
         elif lowmem "${s:-0}" "${r:-0}"; then
             state="LOW MEMORY: swap $(( ${s:-0} / 1024 )) GB on $(( ${r:-0} / 1024 )) GB of RAM (over ${SWAPPCT}%); reboot it to clear"
+            [ "${DEST[i]}" = local ] && LOCALLOW=1
+        elif gm_over "${lost:-0}" "${uc:-0}" "${r:-0}"; then
+            state="LOW MEMORY: macOS has lost $(( (lost + uc) / 1024 )) GB of $(( r / 1024 )) GB of RAM (over ${GM_LEAK_PCT}%); reboot it to clear"
             [ "${DEST[i]}" = local ] && LOCALLOW=1
         else
             score=$(awk -v m="${MINS[i]}" -v l="$l" -v p="$p" 'BEGIN { printf "%.1f", m * (1 + l / p) }')
@@ -595,6 +607,11 @@ if [ "${AUTOWAIT:-0}" = 1 ] && [ -z "$LXT" ]; then
         ROUND=$((ROUND + 1))
         if [ ${#ALL_LIST[@]} -eq 0 ]; then
             [ "$LOCAL" -ge 0 ] || fail 99 "no host to run on"
+            if [ "$LOCALLOW" = 1 ]; then       # not even here: wait for a host to come back
+                [ "$WAITED" -lt "$PATIENCE" ] || fail 99 "no host to run on for ${WAITED}s, and this Mac is LOW MEMORY"
+                [ $((WAITED % 300)) -lt "$POLL" ] && echo "waiting for any host: none can be used, and this Mac is LOW MEMORY (${WAITED}s so far)"
+                sleep "$POLL"; WAITED=$((WAITED + POLL)); continue
+            fi
             ALL_LIST=("$LOCAL"); FREE_LIST=("$LOCAL")
         fi
         [ "$FIRST" -ge 0 ] || FIRST=${ALL_LIST[0]}
