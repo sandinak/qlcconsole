@@ -5353,6 +5353,22 @@ void ShowTree_Test::cueTimingCommands()
     QVERIFY2(st->cue(r.context.cue)->number.endsWith(".0.1"), qPrintable(st->cue(r.context.cue)->number));
     QCOMPARE(st->sections(ctx.list).last().name, QString("Everybody Scream"));
     QVERIFY(!cmd.run("section \"x\"", ShowTreeCommand::Context()).ok);
+
+    // On a new, empty list (nothing selected but the list), as + Section
+    // does: the course's Lesson 2.8 types list, then section, then name.
+    ShowTreeCommand::Context fresh;
+    fresh.production = ctx.production;
+    r = cmd.run("list \"Spring Show\"", fresh);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    fresh = r.context;
+    QCOMPARE(fresh.cue, ShowTree::invalidId());
+    r = cmd.run("section \"Everybody Scream\"", fresh);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(r.context.cue)->number, QString("1.0.1"));
+    fresh = r.context;
+    r = cmd.run("name \"Pose\"", fresh);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(fresh.cue)->name, QString("Pose"));
 }
 
 void ShowTree_Test::commandLine()
@@ -5401,6 +5417,7 @@ void ShowTree_Test::commandLine()
     QCOMPARE(m_doc->palette(d45)->name(), QString("Dimmer 45%"));
     QCOMPARE(m_doc->palette(d45)->path(), QString());     // unfiled: folders hold any type
     QVERIFY(r.message.contains("new palette"));
+    QVERIFY2(!r.message.contains(" in ,") && !r.message.endsWith(" in "), qPrintable(r.message));   // unfiled: no "in"
     QVERIFY(r.layer == both.id);
     // A comma: a layer each, as an ⌥-drop; 45 again reuses the palette.
     r = cmd.run("Towers, US Truss dimmer 45", ctx);
@@ -5470,6 +5487,21 @@ void ShowTree_Test::commandLine()
     r = cmd.run("redo", r.context);
     QVERIFY(r.ok);
     QCOMPARE(st->cueList(ctx.list)->cues.count(), 4);
+
+    // A typed value on a layer each ("a, b"): ONE new palette for it, used
+    // by both layers -- not one per layer (Lesson 2.8 made two of each).
+    r = cmd.run("cue + \"Each\" block", r.context);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    const quint32 each = r.context.cue;
+    const int before = m_doc->palettes().count();
+    r = cmd.run("Towers, US Truss colour #ff6600 dimmer 30", r.context);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(m_doc->palettes().count(), before + 2);
+    QCOMPARE(st->cue(each)->layers.count(), 2);
+    const Layer &a = st->cue(each)->layers.at(0), &b = st->cue(each)->layers.at(1);
+    QCOMPARE(a.look(KeyColour)->palettes, b.look(KeyColour)->palettes);
+    QCOMPARE(a.look(KeyDimmer)->palettes, b.look(KeyDimmer)->palettes);
+    QCOMPARE(r.message.count("new palette"), 2);
 }
 
 /* A command that fails part way leaves the tree as it was, and no undo. */

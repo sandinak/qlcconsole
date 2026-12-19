@@ -7664,17 +7664,27 @@ const QList<QPair<QString, QStringList>> kTypingParts = {
         "cue + \"Dance Break\" block",
         "Steps, StepTops colour #ff6600 dimmer 30",
         "TrussW-RGB TrussC-RGB colour Cyan dimmer Full" } },
-    { "7 Aim", {
+    { "7 Aim, and a hit", {
         "cue + \"Solo\" block",
         "AT-Spots colour White dimmer Full aim \"Soloist DS\"",
-        "TrussC-RGB colour Blue dimmer 25" } },
-    { "8 Hits and copies", {
+        "TrussC-RGB colour Blue dimmer 25",
         "hit \"Red Stab\"",
         "Lanterns colour Red dimmer Full",
-        "vcpage",
-        "list \"Spring Show\"",
-        "cue 1.0.3",
-        "dup" } },
+        "vcpage" } },
+};
+
+/* What the class's lines make: Lesson 1.1's three cues, then the Scream,
+   Bridge, Dance Break and Solo. */
+const QStringList kTypingResult = {
+    "Spring Show (current) / Spring Show (Tracking)",
+    "1.0.1 Pose: TrussC-RGB [Colour Blue, Dimmer Full]",
+    "1.0.2 Verse: StepTops [Colour Warm White, Dimmer 75%]",
+    "1.0.3 Chorus: Steps [Colour Magenta, Dimmer Full]",
+    "1.0.4 Scream: TrussC-RGB [Colour Red]; Steps []",
+    "1.0.5 Bridge: Lanterns [Colour Amber, Dimmer Half]",
+    "1.0.6 Dance Break: Steps [Colour Orange Red #ff6600, Dimmer 30%]; "
+        "StepTops [Colour Orange Red #ff6600, Dimmer 30%]; TrussW-RGB + TrussC-RGB [Colour Cyan, Dimmer Full]",
+    "1.0.7 Solo: AT-Spots [Colour White, Dimmer Full, Position Aim Soloist DS]; TrussC-RGB [Colour Blue, Dimmer 25%]",
 };
 
 void CourseShow_Test::lessonTypingTheShow()
@@ -7688,101 +7698,121 @@ void CourseShow_Test::lessonTypingTheShow()
     }
     QVERIFY(open(kL1Start));
     Doc *doc = m_app->doc();
+    ShowTreeController *st = doc->showTree();
     ShowTreeView *view = showTree();
     QLineEdit *line = view->commandLine();
     QVERIFY(line != nullptr);
-    QStringList refused;
     auto say = [view, line](const QString &what) {
         qInfo().noquote() << "[2.8]" << what << "| line:" << line->text() << "| says:" << view->commandMessage();
+    };
+    auto picture = [&](const QString &name) {
+        if (shots.isEmpty())
+            return true;
+        HelpShots::Frame f = showTreeFrame(m_app, view);
+        f.callouts << mark(line, 1);
+        return shoot(f, dir, name);
+    };
+    auto type = [line](const QString &text, Qt::Key key) {
+        line->setText(text);
+        QTest::keyClick(line, key);
+        settle(30);
     };
     auto run = [&](const QString &cmd) {
         const bool ok = view->runCommand(cmd);
         settle(20);
         say(QStringLiteral("%1 %2").arg(ok ? "ran" : "REFUSED", cmd));
-        if (!ok)
-            refused << cmd + QStringLiteral(" -> ") + view->commandMessage();
         return ok;
     };
-    auto picture = [&](const QString &name) {
-        if (shots.isEmpty())
-            return;
-        HelpShots::Frame f = showTreeFrame(m_app, view);
-        f.callouts << mark(line, 1);
-        if (!shoot(f, dir, name))
-            qWarning().noquote() << "[2.8] picture" << name << s_shotWhy;
-    };
 
-    // --- Part 1: the line, and help.
+    // --- Part 1: the line, help, help cue, Esc.
     view->focusCommandLine();
-    settle(50);
-    say(QStringLiteral("focus: has focus %1").arg(line->hasFocus()));
-    run(QStringLiteral("help"));
-    say(QStringLiteral("help shown %1, %2 chars").arg(view->isHelpShown()).arg(view->helpOutput().size()));
-    qInfo().noquote() << "[2.8] help text:" << QTextDocumentFragment::fromHtml(view->helpOutput()).toPlainText().left(1500);
-    picture(QStringLiteral("help"));
-    run(QStringLiteral("help cue"));
-    qInfo().noquote() << "[2.8] help cue:" << QTextDocumentFragment::fromHtml(view->helpOutput()).toPlainText().left(1200);
+    QVERIFY(run(QStringLiteral("help")));
+    QVERIFY(view->isHelpShown());
+    const QString help = QTextDocumentFragment::fromHtml(view->helpOutput()).toPlainText();
+    for (const char *w : { "production", "list", "section", "cue", "colour", "dimmer", "fade", "hold",
+                           "release", "aim", "hit", "vcpage", "undo" })
+        QVERIFY2(help.contains(QLatin1String(w)), w);
+    QVERIFY2(picture(QStringLiteral("help")), qPrintable(s_shotWhy));
+    QVERIFY(run(QStringLiteral("help cue")));
+    QVERIFY(QTextDocumentFragment::fromHtml(view->helpOutput()).toPlainText().contains("cue + \"Chorus\""));
     QTest::keyClick(line, Qt::Key_Escape);
     settle(20);
-    say(QStringLiteral("after Esc: help shown %1").arg(view->isHelpShown()));
+    QVERIFY(!view->isHelpShown());
 
-    // --- Parts 2, 4-8: the typed lines.
     for (const auto &part : kTypingParts)
     {
         for (const QString &cmd : part.second)
-            run(cmd);
-        qInfo().noquote() << "[2.8] after part" << part.first << ":\n  " << describeAll(doc).join("\n   ");
-        if (part.first.startsWith(QLatin1Char('2')))
-        {
-            picture(QStringLiteral("typed-cues"));
+            QVERIFY2(run(cmd), qPrintable(part.first + ": " + cmd + " -> " + view->commandMessage()));
+        if (!part.first.startsWith(QLatin1Char('2')))
+            continue;
 
-            // --- Part 3: Tab, a typo, ↑ and undo, on the chorus.
-            view->focusCommandLine();
-            line->setText(QStringLiteral("Tru"));
-            QTest::keyClick(line, Qt::Key_Tab);
-            settle(20);
-            say(QStringLiteral("Tru + Tab"));
-            picture(QStringLiteral("tab"));
-            QTest::keyClick(line, Qt::Key_Tab);
-            settle(20);
-            say(QStringLiteral("Tab again"));
-            line->setText(QStringLiteral("Steps colour Mag"));
-            QTest::keyClick(line, Qt::Key_Tab);
-            settle(20);
-            say(QStringLiteral("Steps colour Mag + Tab"));
-            line->setText(QStringLiteral("stepz dimer haf"));
-            QTest::keyClick(line, Qt::Key_Return);
-            settle(50);
-            say(QStringLiteral("typo + Return"));
-            picture(QStringLiteral("typo"));
-            QTest::keyClick(line, Qt::Key_Return);
-            settle(50);
-            say(QStringLiteral("Return again"));
-            qInfo().noquote() << "[2.8] after typo:" << describe(doc).last();
-            line->clear();
-            QTest::keyClick(line, Qt::Key_Up);
-            settle(20);
-            say(QStringLiteral("Up"));
-            QTest::keyClick(line, Qt::Key_Up);
-            settle(20);
-            say(QStringLiteral("Up again"));
-            line->clear();
-            run(QStringLiteral("undo"));
-            qInfo().noquote() << "[2.8] after undo:" << describe(doc).last();
-            run(QStringLiteral("redo"));
-            qInfo().noquote() << "[2.8] after redo:" << describe(doc).last();
-            run(QStringLiteral("undo"));
-            qInfo().noquote() << "[2.8] after undo:" << describe(doc).last();
-        }
+        // --- After Part 2: Lesson 1.1's three cues.
+        QCOMPARE(describe(doc), kTypingResult.mid(0, 4));
+        QVERIFY2(picture(QStringLiteral("typed-cues")), qPrintable(s_shotWhy));
+
+        // --- Part 3: Tab, a typo put right, ↑, undo and redo.
+        view->focusCommandLine();
+        type(QStringLiteral("Tru"), Qt::Key_Tab);
+        say(QStringLiteral("Tru + Tab"));
+        QCOMPARE(line->text(), QStringLiteral("Truss"));
+        QVERIFY(view->commandMessage().contains(QLatin1String("TrussC-RGB")));
+        QVERIFY2(picture(QStringLiteral("tab")), qPrintable(s_shotWhy));
+        QTest::keyClick(line, Qt::Key_Tab);
+        settle(20);
+        QCOMPARE(line->text(), QStringLiteral("Truss-Spots"));
+        type(QStringLiteral("Steps colour Mag"), Qt::Key_Tab);
+        QCOMPARE(line->text(), QStringLiteral("Steps colour Magenta "));
+        type(QStringLiteral("stepz dimer haf"), Qt::Key_Return);
+        say(QStringLiteral("typo + Return"));
+        QCOMPARE(line->text(), QStringLiteral("Steps dimmer Half"));
+        QVERIFY(view->commandMessage().contains(QLatin1String("Did you mean")));
+        QCOMPARE(describe(doc).last(), kTypingResult.at(3));         // nothing ran
+        QVERIFY2(picture(QStringLiteral("typo")), qPrintable(s_shotWhy));
+        QTest::keyClick(line, Qt::Key_Return);
+        settle(50);
+        QCOMPARE(describe(doc).last(), QStringLiteral("1.0.3 Chorus: Steps [Colour Magenta, Dimmer Half]"));
+        line->clear();
+        QTest::keyClick(line, Qt::Key_Up);
+        settle(20);
+        QCOMPARE(line->text(), QStringLiteral("Steps dimmer Half"));
+        line->clear();
+        QVERIFY(run(QStringLiteral("undo")));
+        QCOMPARE(describe(doc).last(), kTypingResult.at(3));
+        QVERIFY(run(QStringLiteral("redo")));
+        QCOMPARE(describe(doc).last(), QStringLiteral("1.0.3 Chorus: Steps [Colour Magenta, Dimmer Half]"));
+        QVERIFY(run(QStringLiteral("undo")));
+        QCOMPARE(describe(doc).last(), kTypingResult.at(3));
     }
-    picture(QStringLiteral("finished"));
-    qInfo().noquote() << "[2.8] palettes:" << [doc]() {
-        QStringList n;
-        for (QLCPalette *p : doc->palettes())
-            n << p->name();
-        return n.join(", ");
-    }();
-    QVERIFY2(refused.isEmpty(), qPrintable(refused.join("\n")));
+
+    // --- Parts 4 to 7: the cues, their modes and timing, the hit.
+    QCOMPARE(describe(doc), kTypingResult);
+    QVERIFY(picture(QStringLiteral("finished")));
+    auto cue = [doc, st](const char *number) { return st->cue(cueNumbered(doc, number)); };
+    QCOMPARE(cue("1.0.1")->fadeIn, 3000u);
+    QCOMPARE(cue("1.0.1")->fadeOut, 3000u);
+    QCOMPARE(cue("1.0.3")->fadeIn, 0u);
+    QCOMPARE(cue("1.0.3")->fadeOut, 2000u);
+    QCOMPARE(cue("1.0.4")->hold, 4000u);
+    for (const char *n : { "1.0.5", "1.0.6", "1.0.7" })
+        QVERIFY2(cue(n)->mode == ShowTree::CueMode::Block, n);
+    QVERIFY(describeAll(doc).contains(QStringLiteral("1.0.4 releases Steps")));
+    // One palette for each typed value, though two layers took it.
+    int orange = 0, thirty = 0;
+    for (QLCPalette *p : doc->palettes())
+    {
+        orange += p->name() == QLatin1String("Orange Red #ff6600");
+        thirty += p->name() == QLatin1String("30%");
+    }
+    QCOMPARE(orange, 1);
+    QCOMPARE(thirty, 1);
+    // The hit, with its Virtual Console button.
+    bool hit = false;
+    for (const Production &p : st->productions())
+        for (const CueList &l : p.lists)
+            if (l.looks)
+                for (const Cue &c : l.cues)
+                    hit = hit || c.name == QLatin1String("Red Stab");
+    QVERIFY(hit);
     doc->resetModified();
 }
 

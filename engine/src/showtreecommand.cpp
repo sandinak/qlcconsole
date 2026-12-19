@@ -1218,6 +1218,16 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
     // Values typed as a level or a hex: the palettes they came to (reused
     // or new), to say so.
     QList<quint32> valuePalettes, madeNew;
+    /* A value this line already made a palette for: reused, not made again
+       ("Steps, StepTops colour #ff6600" sets it on each layer in turn, and
+       findPalette() does not see one made inside this batch). */
+    auto madeHere = [&](QLCPalette::PaletteType type, const QVariantList &v) -> quint32 {
+        for (quint32 pid : madeNew)
+            if (const QLCPalette *p = m_doc->palette(pid))
+                if (p->type() == type && p->values() == v)
+                    return pid;
+        return QLCPalette::invalidId();
+    };
     if (!buildMode)
         m_st->beginBatch(r.src);
     QString buildError;
@@ -1665,6 +1675,8 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                     const QVariantList v { qRound(m.captured(1).toInt() * 255.0 / 100.0) };
                     pid = m_st->findPalette(QLCPalette::Dimmer, v, ctx.list, ctx.recentPalettes);
                     if (pid == QLCPalette::invalidId())
+                        pid = madeHere(QLCPalette::Dimmer, v);
+                    if (pid == QLCPalette::invalidId())
                     {
                         pid = m_st->createNamedPalette(QLCPalette::Dimmer, v);
                         madeNew << pid;
@@ -1676,6 +1688,8 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                     r.word();
                     const QVariantList v { QLCPalette::colorToString(QColor(w), QColor(Qt::black)) };
                     pid = m_st->findPalette(QLCPalette::Color, v, ctx.list, ctx.recentPalettes);
+                    if (pid == QLCPalette::invalidId())
+                        pid = madeHere(QLCPalette::Color, v);
                     if (pid == QLCPalette::invalidId())
                     {
                         pid = m_st->createNamedPalette(QLCPalette::Color, v);
@@ -2261,7 +2275,9 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
     {
         error = ctx.cue == invalidId() ? tr("Select a cue first.") : modeWords();
     }
-    else if (!buildMode && (ctx.cue == invalidId() || list->indexOf(ctx.cue) < 0))
+    // section needs only a list: + Section starts an empty list's first song.
+    else if (!buildMode && w0 != QLatin1String("section")
+             && (ctx.cue == invalidId() || list->indexOf(ctx.cue) < 0))
     {
         error = tr("Select a cue first (or: cue 1.0.0 \"name\").");
     }
@@ -2922,10 +2938,17 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
     res.message = res.message.isEmpty() ? QStringLiteral("✓ %1").arg(r.src)
                                         : QStringLiteral("✓ %1").arg(res.message);
     QStringList said;
+    QList<quint32> saidOf;      // a value set on a layer each is said once
     for (quint32 pid : valuePalettes)
+    {
+        if (saidOf.contains(pid))
+            continue;
+        saidOf << pid;
         if (const QLCPalette *p = m_doc->palette(pid))
-            said << (madeNew.contains(pid) ? tr("new palette “%1” in %2").arg(p->name(), p->path())
-                                           : tr("reused “%1”").arg(p->name()));
+            said << (!madeNew.contains(pid) ? tr("reused “%1”").arg(p->name())
+                     : p->path().isEmpty() ? tr("new palette “%1”").arg(p->name())
+                                           : tr("new palette “%1” in %2").arg(p->name(), p->path()));
+    }
     if (!said.isEmpty())
         res.message += QStringLiteral(" — ") + said.join(QStringLiteral(", "));
     res.context = ctx;

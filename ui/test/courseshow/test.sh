@@ -12,7 +12,7 @@ if [ -n "${COURSE_TESTS:-}" ]; then
     prog=./courseshowlevels_test
     [ -x ./courseshowlevels_test.app/Contents/MacOS/courseshowlevels_test ] && prog=./courseshowlevels_test.app/Contents/MacOS/courseshowlevels_test
     # shellcheck disable=SC2086
-    exec "$prog" $COURSE_TESTS
+    exec "$prog" -maxwarnings 0 $COURSE_TESTS
 fi
 # The pool's --shots gives QLC_SHOT_DIR: take the course's pictures into it,
 # each picture test in a process of its own (nothing an earlier test did shows).
