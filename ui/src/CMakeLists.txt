@@ -239,6 +239,7 @@ add_library(${module_name}
     patchinventorydialog.cpp patchinventorydialog.h
     helpbrowser.cpp helpbrowser.h
     helpshots.cpp helpshots.h
+    sitereel.cpp
     showcontrollistener.cpp showcontrollistener.h
     showcontrolsyncpage.cpp showcontrolsyncpage.h
     controlsurfacespanel.cpp controlsurfacespanel.h

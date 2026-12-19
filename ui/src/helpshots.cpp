@@ -107,6 +107,7 @@
 #include "focuscalls.h"
 #include "gamepadrole.h"
 #include "helpshots.h"
+#include "showlevel.h"
 #include "qlcpalette.h"
 #include "fixture.h"
 #include "scene.h"
@@ -206,7 +207,7 @@ HelpShots::HelpShots(App *app, const QString &outDir, const QString &only)
 
 void HelpShots::isolateSettings()
 {
-    if (qEnvironmentVariableIsEmpty("QLC_HELP_SHOTS"))
+    if (qEnvironmentVariableIsEmpty("QLC_HELP_SHOTS") && qEnvironmentVariableIsEmpty("QLC_SITE_REEL"))
         return;
     // Kept for the whole run; removed with it.
     static QTemporaryDir dir;
@@ -216,6 +217,28 @@ void HelpShots::isolateSettings()
 
 void HelpShots::runIfRequested(App *app)
 {
+    const QString reelDir = QString::fromLocal8Bit(qgetenv("QLC_SITE_REEL"));
+    if (!reelDir.isEmpty() && app != NULL)
+    {
+        QDir().mkpath(reelDir);
+        HelpShots *hs = new HelpShots(app, reelDir,
+                                      QString::fromLocal8Bit(qgetenv("QLC_SITE_REEL_ONLY")));
+        const QStringList only = hs->m_only.split(QLatin1Char(','), Qt::SkipEmptyParts);
+        for (const Clip &c : hs->clips())
+        {
+            bool take = only.isEmpty();
+            for (const QString &o : only)
+                take = take || c.name.contains(o.trimmed(), Qt::CaseInsensitive);
+            if (take)
+                hs->m_clips << c;
+        }
+        // The help pictures' theme, and every tab on show.
+        app->setTheme(App::ThemeBlue);
+        app->requestLevel(ShowLevel::Standard);
+        QTimer::singleShot(700, hs, &HelpShots::nextClip);
+        return;
+    }
+
     const QString outDir = QString::fromLocal8Bit(qgetenv("QLC_HELP_SHOTS"));
     if (outDir.isEmpty() || app == NULL)
         return;
