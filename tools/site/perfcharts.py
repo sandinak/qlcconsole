@@ -34,7 +34,7 @@ OUT = os.path.join(HERE, "assets")
 INK, SOFT, GRID = "#16181c", "#5b6068", "#e6e6e3"
 BLUE, ORANGE, AQUA, BEFORE = "#257de0", "#f47230", "#00b894", "#c4c7cc"
 W, H, DPI = 7.0, 3.6, 200          # 1400 x 720 px
-VERSION = 4
+VERSION = 5
 
 
 def style(fonts):
@@ -65,7 +65,7 @@ def universes():
             ("Raspberry Pi 5", 102, 134)]
     fig, ax = plt.subplots(figsize=(W, H), dpi=DPI)
     frame(ax, "Universes the engine computes smoothly",
-          "Engine only, no DMX output, a test load far heavier than a show; 99% of frames within 30 ms.\nMac: December 2026, current code. Linux and Pi 5: October to November 2026, versions 0.3 and 0.4")
+          "Engine only, no DMX output, a test load far heavier than a show; 99% of frames within 30 ms.\nMac: December 2026, version 0.6. Linux and Pi 5: October to November 2026, versions 0.3 and 0.4")
     for i, (name, v, rt) in enumerate(rows):
         y = len(rows) - 1 - i
         if rt:
