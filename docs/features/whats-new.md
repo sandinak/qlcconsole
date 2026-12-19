@@ -486,7 +486,7 @@ This section covers 0.4.5 through 0.4.12.
 ### A home for QLC+ 4 users
 
 - **Coming from QLC+ 4**, a help page for QLC+ 4.x users: what stays the
-  same, what's better, moving a show over and going back, each old
+  same, what qlcconsole adds, moving a show over and going back, each old
   workflow beside its new one, and what's different. See [Coming from
   QLC+ 4](coming-from-qlc4.md).
 - **Save As offers .qxw.** **QLC+ 4 Workspaces** is a type in Save As,
