@@ -243,13 +243,16 @@ void FooterContrast_Test::measure(const QString &state, QMap<QString, QPair<doub
         setTextOf(c.first, asBlocks(c.second));
     // Laid out now, before any timer of the app's can change a chip.
     QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
-    const QImage img = m_app->grab().toImage().convertToFormat(QImage::Format_RGB32);
+    // The window's own drawing, of the footer's strip only: the whole 6000 px
+    // window for each state took most of this test's time.
+    const QImage img = m_app->grab(QRect(sb->mapTo(m_app, QPoint(0, 0)), sb->size()))
+                           .toImage().convertToFormat(QImage::Format_RGB32);
     const qreal dpr = img.devicePixelRatio();
     for (const auto &c : chips)
     {
         QWidget *w = c.first;
         // Inside its frame, if it draws one.
-        const QRect r = QRect(w->mapTo(m_app, QPoint(0, 0)), w->size()).adjusted(3, 2, -3, -2);
+        const QRect r = QRect(w->mapTo(sb, QPoint(0, 0)), w->size()).adjusted(3, 2, -3, -2);
         const QRect px = QRect(QPoint(qCeil(r.left() * dpr), qCeil(r.top() * dpr)),
                                QPoint(qFloor(r.right() * dpr), qFloor(r.bottom() * dpr))).intersected(img.rect());
         setTextOf(w, c.second);
