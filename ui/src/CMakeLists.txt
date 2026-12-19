@@ -296,6 +296,9 @@ add_library(${module_name}
     cuelistfollow.cpp cuelistfollow.h
     groupmasterstrip.cpp groupmasterstrip.h
     teachingtips.cpp teachingtips.h
+    tips.cpp tips.h
+    tipchip.cpp tipchip.h
+    tipsdialog.cpp tipsdialog.h
     updatechecker.cpp updatechecker.h
     updatedialog.cpp updatedialog.h
     updatedownloader.cpp updatedownloader.h

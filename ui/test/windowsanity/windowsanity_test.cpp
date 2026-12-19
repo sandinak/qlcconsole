@@ -99,6 +99,7 @@
 #include "showtreecontroller.h"
 #include "fixturemanager.h"
 #include "fixturegroup.h"
+#include "tipsdialog.h"
 
 #include "windowsanity_test.h"
 
@@ -309,6 +310,12 @@ QList<Row> windows()
          << row("AppSettings", QStringLiteral("Settings"), [](App *a) { a->slotAppSettings(); })
          << row("AppSettings", QStringLiteral("Settings, rig network"), [](App *a) { a->showRigNetworkSettings(); })
          << row("ShowSettingsDialog", QStringLiteral("Show Settings"), [](App *a) { a->openShowSettings(); })
+         // Settings ▸ General ▸ Tips ▸ All Tips… (AppSettings opens it over itself).
+         << row("TipsDialog", QStringLiteral("All Tips"), [](App *a) {
+                TipsDialog *d = new TipsDialog(a);
+                d->setAttribute(Qt::WA_DeleteOnClose);
+                d->show();
+            })
          << row("UnsavedChangesDialog", QStringLiteral("Unsaved changes"),
                 [](App *a) { a->slotShowUnsavedChanges(); })
          << row("AddressTool", QStringLiteral("Address tool"), [](App *a) { a->slotAddressTool(); }, RemembersPlace)

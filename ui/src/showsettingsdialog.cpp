@@ -129,6 +129,12 @@ ShowSettingsDialog::ShowSettingsDialog(Doc *doc, QWidget *parent, Page page)
                                       "On: nothing is sent while Blind is on."));
     m_holdBlindControl->setChecked(teach->holdShowControlInBlind());
     tl->addWidget(m_holdBlindControl);
+    m_tipsForStudents = new QCheckBox(tr("Tips for students, even where the computer has them off (instructor)"), tbox);
+    m_tipsForStudents->setObjectName(QStringLiteral("showSettingsTipsForStudents"));
+    m_tipsForStudents->setToolTip(tr("Tips in the footer show in this show on any computer, and a student "
+                                     "can't turn them off. Each class's copy gets its tips fresh."));
+    m_tipsForStudents->setChecked(teach->tipsForStudents());
+    tl->addWidget(m_tipsForStudents);
     QFormLayout *lf = new QFormLayout();
     m_lesson = new QLineEdit(teach->lesson(), tbox);
     m_lesson->setObjectName(QStringLiteral("showSettingsLesson"));
@@ -327,6 +333,7 @@ void ShowSettingsDialog::updateEnabled()
     m_allowOutput->setEnabled(m_teaching->isChecked());
     m_allowShowControl->setEnabled(m_teaching->isChecked());
     m_holdBlindControl->setEnabled(m_teaching->isChecked());
+    m_tipsForStudents->setEnabled(m_teaching->isChecked());
     m_lesson->setEnabled(m_teaching->isChecked());
     m_link->setEnabled(m_teaching->isChecked());
     m_reset->setEnabled(m_doc->teachingSettings()->enabled()
@@ -558,7 +565,9 @@ bool ShowSettingsDialog::applyAll()
     // through, or sent in Blind again.
     const bool letsControl = on && ((!teach->allowShowControl() && m_allowShowControl->isChecked())
                                     || (teach->holdShowControlInBlind() && !m_holdBlindControl->isChecked()));
-    if ((off || lets || letsControl) && op->hasPin()
+    // Tips for students is the instructor's either way.
+    const bool tipsChange = on && teach->tipsForStudents() != m_tipsForStudents->isChecked();
+    if ((off || lets || letsControl || tipsChange) && op->hasPin()
         && !askForPin(this, op->pinHash(),
                       off ? tr("Enter the PIN to turn Teaching mode off.")
                           : lets ? tr("Enter the PIN to let real output through.")
@@ -652,6 +661,7 @@ bool ShowSettingsDialog::applyAll()
     teach->setAllowOutput(m_teaching->isChecked() && m_allowOutput->isChecked());
     teach->setAllowShowControl(m_teaching->isChecked() && m_allowShowControl->isChecked());
     teach->setHoldShowControlInBlind(m_teaching->isChecked() && m_holdBlindControl->isChecked());
+    teach->setTipsForStudents(m_teaching->isChecked() && m_tipsForStudents->isChecked());
     if (m_teaching->isChecked())
         teach->setLesson(m_lesson->text().trimmed(), m_link->text().trimmed());
 

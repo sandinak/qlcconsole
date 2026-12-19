@@ -1528,9 +1528,10 @@ void AppViews_Test::theViewMenuIsOnlyViews()
         if (!a->isSeparator() && a->isVisible())
             items << a->text();
     // 0.3.1 (k): QLC+ 4's Monitor and Full Screen are ways of looking too; the Footer
-    // submenu is which of the footer's chips to look at.
+    // submenu is which of the footer's chips to look at; Tips whether tips show
+    // in it (docs/design/TIPS.md, the owner's pick 2026-12-18).
     QCOMPARE(items, QStringList() << "Workspace" << "Address Tool" << "DMX Monitor" << "Rig Overview…"
-                                  << "Quick Focus…" << "Venue…" << "Footer" << "Blind" << "Full Screen");
+                                  << "Quick Focus…" << "Venue…" << "Footer" << "Tips" << "Blind" << "Full Screen");
 }
 
 void AppViews_Test::theGridFollowsTheUnitPreference()

@@ -296,18 +296,9 @@ ProgrammingManager::ProgrammingManager(QWidget *parent, Doc *doc)
         connect(colon, &QShortcut::activated, m_commandBar, &BuildCommandBar::focusLine);
     }
 
-    /* Once, on a first run -- queued, so it lands after the window is up.
-       Never on a headless platform ("offscreen", or "minimal" under xvfb):
-       nobody can dismiss a dialog there (it hung a CI test for five
-       minutes). QLC_NO_RECOVERY_PROMPT, which scripted runs set, skips it
-       too; the flag isn't consumed then, so the first real run still shows
-       it. */
-    const QString platform = QGuiApplication::platformName();
-    if (platform != QLatin1String("offscreen") && platform != QLatin1String("minimal")
-        && !qEnvironmentVariableIsSet("QLC_NO_RECOVERY_PROMPT")
-        && takeFirstRunGuideFlag())
-        QMetaObject::invokeMethod(this, [this]() { showProgrammingGuide(); },
-                                  Qt::QueuedConnection);
+    /* "Building a look" is no longer a dialog on first run (UX-30): the
+       first time Build opens, a tip in the footer offers it (Tips::
+       buildIntro(), App::noteTabSwitch()); the Workbench's ? still opens it. */
 
     // Estimated electrical load of what is lit (Design mode only); the
     // readout is the app status-bar chip, this just drives the timer.
@@ -3013,20 +3004,6 @@ void ProgrammingManager::slotFollowSpotPinChanged(bool visible, float xMeters, f
         visible = false;
     if (Monitor *mon = Monitor::instance())
         mon->setFollowSpotPin(visible, xMeters, yMeters);
-}
-
-/* True exactly once, ever: the first time anybody asks. Consuming the flag as
- * it answers is the whole point -- a first-run hint that forgets to record
- * itself is a hint that nags on every launch, and that failure is invisible to
- * whoever wrote it because their own flag is already set. */
-bool ProgrammingManager::takeFirstRunGuideFlag()
-{
-    static const QString key = QStringLiteral("programming/guideSeen");
-    QSettings s;
-    if (s.value(key, false).toBool())
-        return false;
-    s.setValue(key, true);
-    return true;
 }
 
 /* The full explanation, on demand.

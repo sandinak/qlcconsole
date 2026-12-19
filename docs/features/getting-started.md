@@ -633,6 +633,39 @@ when turned on, is how much of each 20 ms DMX tick the show is using;
 **MTC** is the timecode source. See
 [Readiness footer](other-improvements.md#readiness-footer).
 
+## Tips
+
+Now and then a tip appears at the left of the footer: one sentence about a
+faster way to do what you just did, with **Show Me**, **Got It** and **⋯**.
+
+- A tip shows **once** on a computer, and only in **Design**. None appears in
+  Operate, while a cue list runs, or during a rehearsal, and a tip on screen
+  goes the moment the show switches to Operate.
+- **Got It** puts it away for good. **Show Me** takes you to the place it
+  means. **⋯ ▸ Don't Show This Tip** turns that one off, and
+  **⋯ ▸ Turn Off Tips** turns them all off.
+- **View ▸ Tips** turns tips on and off. **Settings ▸ General ▸ Tips** is the
+  same switch, with **Show Tips Again** (every tip you've seen or turned off
+  can show again, and the offers you answered "Never" to ask again) and
+  **All Tips…** (every tip at once, each with its own box).
+- A tip never pops up over a dialog or a notice, and at most one shows every
+  10 minutes.
+- Each tip is for some levels: Student tips say where things are, Standard
+  tips name a faster way, and Advanced gets only a few. In a Teaching show
+  the instructor can turn tips on for students (see
+  [Teaching mode](teaching.md#tips-for-students)).
+
+The tips:
+
+| Tip | When it shows | Levels |
+| --- | --- | --- |
+| A game pad aims lights faster than a board's encoders. Plug one in to try it. | You aim a light with an encoder bank's Position and no game pad is connected | Student, Standard |
+| New to Build? Scenes hold looks, and looks are made of palettes. | The first time Build opens (**Show Me** opens "Building a look") | Standard |
+| ⌘Z brings back what you just deleted. | You delete a cue or a layer in the Show Tree | Student, Standard |
+| F1 opens the Help for whatever you're looking at. | The third time you open a guide from the Help menu | Student, Standard |
+| Right-click a cue in the Show Tree for everything it can do. | You pick a cue in the Show Tree (**Show Me** opens its menu) | Student |
+| Shift-click a tab to open it in its own window and see both at once. | You swap between the same two tabs six times in two minutes | Standard, Advanced |
+
 ## Workflow 1 — a new show, designing first
 
 The way a show is usually planned: decide the rig, then patch it. Nothing
