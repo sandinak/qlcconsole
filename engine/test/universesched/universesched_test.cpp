@@ -666,8 +666,8 @@ void UniverseSched_Test::aRunningUniverseTakesAChangeAtItsNextFrame()
     QTRY_COMPARE_WITH_TIMEOUT(Universe::threadScheduling(), Universe::ThreadsNormal, 5000);
 }
 
-/* The measured edge (docs/performance.md#universe-threads): 10 performance
-   cores at 50 Hz are on time at 960 universes and late at 992 */
+/* docs/performance.md#universe-threads: 10 performance cores at 50 Hz keep
+   Real-time at 960 universes, the edge, and not at 992, which was late */
 void UniverseSched_Test::theRealtimeLimitFollowsTheCoresAndTheRate()
 {
     const int tenCores = Universe::realtimeThreadLimitFor(10, 50);

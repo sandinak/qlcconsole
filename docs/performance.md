@@ -453,8 +453,12 @@ ender (M4 Max, 10 performance cores), 18 December 2026, every universe full
 
     universes x (5 us + 140 us / performance cores) <= 0.92 x period
 
-At 50 Hz that is 968 universes with 10 performance cores (960 was smooth, 992
-was not), 817 with 8 and 460 with 4; at 100 Hz, half. The cores' part was
+At 50 Hz that is 968 universes with 10 performance cores, 817 with 8 and 460
+with 4; at 100 Hz, half. The 92% was chosen so that 960 universes on 10 cores
+stay as they were. That is the edge, not a comfortable size: 960 was smooth
+(frame interval p99 up to 30 ms) in both runs on 0.6's main, but in only one
+of the six below, where 1 to 7% of its frames were late. 992 was not smooth on
+main either. The cores' part was
 checked on ender by adding 0.21 ms of work to each universe, close to what
 the same show would be on 4 cores: 448 universes held 50 frames/s, 512 gave
 46. It was not measured on a 4-core Mac. The limit counts every universe as
@@ -465,7 +469,22 @@ threads, so they can't take its core. That is by design, not measured at
 these sizes (the Pi 5 stops at about 134 universes; the Linux build host
 can't grant SCHED_FIFO).
 
-@@BEFOREAFTER@@
+**Before and after**, ender, 19 December 2026, as shipped (no override), 40 s
+a run after 10 s of warm-up, three runs each with the order turned round,
+nothing else running. Before is `next` at fd9d55082. Each cell has the three
+runs:
+
+| Universes | Build | Threads | Frames/s | Late | Frame interval p99 | Send p99.9 | CPU |
+|---|---|---|---|---|---|---|---|
+| 1,024 | before | Real-time | 35.1 / 35.0 / 35.4 | 35.3 / 35.5 / 35.1% | 43.6 / 43.6 / 43.7 ms | 7.8 / 4.5 / 6.0 ms | 546 / 539 / 539% |
+| | after | Standard | **49.9 / 49.9 / 49.9** | **0.07 / 0.07 / 0.07%** | **23.1 / 23.1 / 23.0 ms** | 15.0 / 14.0 / 16.5 ms | 805 / 825 / 821% |
+| 960 | before | Real-time | 48.5 / 49.2 / 48.4 | 3.0 / 1.6 / 3.2% | 39.6 / 39.1 / 39.9 ms | 5.8 / 4.8 / 6.0 ms | 680 / 680 / 676% |
+| | after | Real-time | 48.3 / 46.7 / 49.6 | 3.5 / 7.0 / 0.7% | 39.7 / 40.2 / 23.6 ms | 5.8 / 5.0 / 5.5 ms | 671 / 657 / 680% |
+| 512 | before | Real-time | 50.0 / 50.0 / 49.9 | 0.07 / 0.07 / 0.07% | 21.8 / 22.1 / 21.9 ms | 4.8 / 4.8 / 4.5 ms | 359 / 363 / 352% |
+| | after | Real-time | 50.0 / 50.0 / 49.9 | 0.07 / 0.07 / 0.07% | 22.1 / 21.9 / 22.1 ms | 4.5 / 4.5 / 4.3 ms | 353 / 354 / 347% |
+
+At 960 and 512 both builds run the same way, so their differences are the
+spread between runs.
 
 ## RGB matrix maps ahead
 
