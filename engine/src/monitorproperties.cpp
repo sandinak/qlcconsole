@@ -1267,6 +1267,7 @@ void MonitorProperties::reset()
     m_groups.clear();
     m_images.clear();
     m_zones.clear();
+    m_houseAreas.clear();
     m_cameraViews.clear();
 }
 
@@ -3019,7 +3020,8 @@ void MonitorProperties::removeTower(quint32 id)
 
 float MonitorProperties::platformHeightAt(float xMetres, float yMetres) const
 {
-    float h = 0.0f;
+    // The ground: the deck (0), or a house area's floor in the house.
+    float h = m_houseAreas.isEmpty() ? 0.0f : groundHeightAt(xMetres, yMetres);
     foreach (const StagePlatform *p, m_platforms)
     {
         if (p->containsPoint(xMetres, yMetres))   // absolute deck top -- the tread, on steps
@@ -3376,7 +3378,10 @@ float MonitorProperties::platformBaseZ(quint32 id) const
     // floor.
     const float bcx = b->originX() + b->width() * 0.5f;
     const float bcy = b->originY() + b->depth() * 0.5f;
-    float base = 0.0f;
+    /* On the ground under its centre: the deck, 0, or a house area's floor
+       (a riser on the audience floor stands on that floor). */
+    const float ground = m_houseAreas.isEmpty() ? 0.0f : groundHeightAt(bcx, bcy);
+    float base = ground;
     foreach (const StagePlatform *a, m_platforms)
     {
         if (a == b)
@@ -3389,7 +3394,7 @@ float MonitorProperties::platformBaseZ(quint32 id) const
         // one is on top, so only ride a if a is the LOWER of the two.
         if (b->containsPoint(acx, acy) && a->height() >= b->height())
             continue;
-        base = qMax(base, a->height());
+        base = qMax(base, ground + a->height());
     }
     return base;
 }
@@ -3489,6 +3494,107 @@ void MonitorProperties::setNoLightZone(const NoLightZone &z)
 void MonitorProperties::removeNoLightZone(quint32 id)
 {
     m_zones.remove(id);
+}
+
+HouseArea MonitorProperties::houseArea(quint32 id) const
+{
+    for (const HouseArea &a : m_houseAreas)
+        if (a.id == id)
+            return a;
+    return HouseArea();
+}
+
+bool MonitorProperties::hasHouseArea(quint32 id) const
+{
+    for (const HouseArea &a : m_houseAreas)
+        if (a.id == id)
+            return true;
+    return false;
+}
+
+quint32 MonitorProperties::nextHouseAreaId() const
+{
+    quint32 id = 0;
+    while (hasHouseArea(id))
+        ++id;
+    return id;
+}
+
+quint32 MonitorProperties::addHouseArea(int kind, float x, float y)
+{
+    HouseArea a;
+    a.id = nextHouseAreaId();
+    a.kind = kind;
+    a.name = HouseArea::defaultName(kind);
+    a.x = x;
+    a.y = y;
+    /* Starting heights, from the deck: a house floor a little under a
+       typical school stage, a rake from there up to about the deck at the
+       back, a pit deep enough for a player to sit in. */
+    switch (kind)
+    {
+        case HouseArea::Rake:
+            a.height = -1.0f;
+            a.backHeight = 0.5f;
+            break;
+        case HouseArea::Pit:
+            a.height = -2.4f;
+            a.backHeight = a.height;
+            a.depth = 3.0f;
+            a.width = 9.0f;
+            break;
+        default:
+            a.height = -1.0f;
+            a.backHeight = a.height;
+            break;
+    }
+    setHouseArea(a);
+    return a.id;
+}
+
+void MonitorProperties::setHouseArea(const HouseArea &a)
+{
+    for (int i = 0; i < m_houseAreas.size(); ++i)
+    {
+        if (m_houseAreas.at(i).id == a.id)
+        {
+            m_houseAreas[i] = a;
+            return;
+        }
+    }
+    // Kept in id order: a later area lies on top.
+    int at = 0;
+    while (at < m_houseAreas.size() && m_houseAreas.at(at).id < a.id)
+        ++at;
+    m_houseAreas.insert(at, a);
+}
+
+void MonitorProperties::removeHouseArea(quint32 id)
+{
+    for (int i = 0; i < m_houseAreas.size(); ++i)
+    {
+        if (m_houseAreas.at(i).id == id)
+        {
+            m_houseAreas.removeAt(i);
+            return;
+        }
+    }
+}
+
+float MonitorProperties::groundHeightAt(float xMetres, float yMetres) const
+{
+    return HouseGround::heightAt(m_houseAreas, xMetres, yMetres);
+}
+
+float MonitorProperties::lowestGround() const
+{
+    return HouseGround::lowest(m_houseAreas);
+}
+
+bool MonitorProperties::groundRayHit(const QVector3D &p, const QVector3D &d, double minT, double maxT,
+                                     double &t, QVector3D *normal) const
+{
+    return HouseGround::rayHit(m_houseAreas, p, d, minT, maxT, t, normal);
 }
 
 quint32 MonitorProperties::platformIdAt(float xMetres, float yMetres) const
@@ -4257,6 +4363,12 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
             NoLightZone z;
             if (NoLightZone::loadXML(root, z) && !m_zones.contains(z.id))
                 m_zones.insert(z.id, z);
+        }
+        else if (root.name() == QStringLiteral("HouseArea"))
+        {
+            HouseArea a;
+            if (HouseArea::loadXML(root, a) && !hasHouseArea(a.id))
+                setHouseArea(a);
         }
         else if (root.name() == QStringLiteral("MonitorImage"))
         {
@@ -5313,6 +5425,10 @@ bool MonitorProperties::saveXML(QXmlStreamWriter *doc, const Doc *mainDocument, 
     // No-light zones
     foreach (const NoLightZone &z, m_zones)
         z.saveXML(doc);
+
+    // House areas (floors of the house off the deck's height)
+    for (const HouseArea &a : m_houseAreas)
+        a.saveXML(doc);
 
     // Named cameras of the Rig Overview
     foreach (const CameraView &v, m_cameraViews)

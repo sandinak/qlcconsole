@@ -2206,9 +2206,11 @@ bool MonitorFixtureItem::askMountingHeight(QWidget *parent, MonitorProperties *p
 {
     const QVector3D cur = props->fixturePosition(fid, 0, 0);
     bool ok = false;
+    // From the stage deck (0); below it only as far as a house floor goes.
     const double mm = LengthInputDialog::getMillimetres(parent, tr("Mounting Height"),
-                                                        tr("Height above the floor:"),
-                                                        double(cur.z()), 0.0, 100000.0, &ok);
+                                                        tr("Height above the stage deck:"),
+                                                        double(cur.z()), double(props->lowestGround()) * 1000.0,
+                                                        100000.0, &ok);
     if (!ok)
         return false;
     QVector3D np = cur;

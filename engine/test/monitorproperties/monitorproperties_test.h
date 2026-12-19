@@ -245,6 +245,12 @@ private slots:
     void aFreeStringWithoutAnchorsStartsInFrontOfItsFixture();
     void aFreeStringsAnchorsRoundTrip();
     void aFreeStringsSpansBecomeSegmentsWithTheirOwnReverse();
+
+    /* The house below the stage deck: heights from the deck (0) */
+    void houseAreaFloorsAndStacking();
+    void houseAreasRoundTrip();
+    void platformsAndTargetsStandOnTheHouseFloor();
+    void groundRayHitFindsDeckHouseAndWalls();
 };
 
 #endif

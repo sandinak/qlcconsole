@@ -2286,8 +2286,67 @@ void StructureStudioView::drawGrid(QPainter &p) const
         p.drawLine(QPointF(0, y0), QPointF(width(), y0));
         p.setPen(QColor(150, 154, 165));
         if (m_decorations)
-            p.drawText(QPointF(6, y0 - 4), tr("floor"));
+            p.drawText(QPointF(40, y0 - 4), tr("stage deck (0)"));   // clear of the ruler
     }
+}
+
+void StructureStudioView::drawHouseAreas(QPainter &p) const
+{
+    if (m_doc == nullptr || m_kind != StageKind)
+        return;
+    const QList<HouseArea> &areas = m_doc->monitorProperties()->houseAreas();
+    if (areas.isEmpty())
+        return;
+    p.save();
+    const QColor edge(70, 120, 190);
+    const QColor floorFill(52, 64, 84, 200);
+    const QColor wallFill(36, 42, 54, 220);
+    for (const HouseArea &a : areas)
+    {
+        const float x0 = a.x, x1 = a.x + a.width, y0 = a.y, y1 = a.y + a.depth;
+        const float h0 = a.surfaceAt(x0, y0), h1 = a.surfaceAt(x0, y1);
+        /* The walls: each edge from its floor to the ground just outside it
+           (the deck, 0, or the area next door) -- the face of the stage seen
+           from a lower house, a pit's sides. Asked at the edge's middle. */
+        static const float eps = 0.01f;
+        struct Edge { QVector3D a, b; QVector2D out; };
+        const Edge edges[4] = {
+            { QVector3D(x0, y0, h0), QVector3D(x1, y0, h0), QVector2D(0, -1) },
+            { QVector3D(x1, y0, h0), QVector3D(x1, y1, h1), QVector2D(1, 0) },
+            { QVector3D(x1, y1, h1), QVector3D(x0, y1, h1), QVector2D(0, 1) },
+            { QVector3D(x0, y1, h1), QVector3D(x0, y0, h0), QVector2D(-1, 0) } };
+        p.setPen(QPen(edge, 1.0));
+        p.setBrush(wallFill);
+        for (const Edge &e : edges)
+        {
+            const QVector3D mid = (e.a + e.b) / 2.0f;
+            const float out = HouseGround::heightAt(areas, mid.x() + e.out.x() * eps, mid.y() + e.out.y() * eps);
+            if (qAbs(out - e.a.z()) < 1e-3f && qAbs(out - e.b.z()) < 1e-3f)
+                continue;               // level with the ground beside it: no wall
+            QPolygonF wall;
+            wall << w2s(e.a) << w2s(e.b) << w2s(QVector3D(e.b.x(), e.b.y(), out))
+                 << w2s(QVector3D(e.a.x(), e.a.y(), out));
+            p.drawPolygon(wall);
+        }
+        QPolygonF fl;
+        fl << w2s(QVector3D(x0, y0, h0)) << w2s(QVector3D(x1, y0, h0))
+           << w2s(QVector3D(x1, y1, h1)) << w2s(QVector3D(x0, y1, h1));
+        p.setPen(QPen(edge, 1.4, Qt::DashLine));
+        p.setBrush(floorFill);
+        p.drawPolygon(fl);
+        if (m_decorations)
+        {
+            p.setPen(QColor(150, 175, 215));
+            const QPointF c = w2s(QVector3D((x0 + x1) / 2.0f, (y0 + y1) / 2.0f, (h0 + h1) / 2.0f));
+            QString heights = MeasurementUnits::formatLength(std::round(double(h0) * 1000.0));
+            if (a.kind == HouseArea::Rake)
+                heights += QStringLiteral(" … ") + MeasurementUnits::formatLength(std::round(double(h1) * 1000.0));
+            const QString text = QStringLiteral("%1 (%2)").arg(a.name, heights);
+            const QFontMetricsF fm(p.font());
+            p.drawText(c - QPointF(fm.horizontalAdvance(text) / 2.0, 0), text);
+        }
+    }
+    p.restore();
 }
 
 void StructureStudioView::setOperatorMark(const OperatorMark &mark)
@@ -4844,6 +4903,10 @@ quint64 StructureStudioView::throwScene() const
             f << b.x0 << b.y0 << b.x1 << b.y1 << b.height;
     }
     MonitorProperties *props = m_doc->monitorProperties();
+    // The house floors a beam comes down on.
+    for (const HouseArea &a : props->houseAreas())
+        f << 2.0f << float(a.id) << float(a.kind) << a.x << a.y << a.width << a.depth
+          << a.height << a.backHeight;
     foreach (Scenery *sc, props->sceneries())
     {
         if (sc == nullptr || !layerShown(sc->layerId()))
@@ -5167,6 +5230,18 @@ double StructureStudioView::beamThrowUncached(const QVector3D &apex, const QVect
        and on out of its front to the floor beyond. */
     MonitorProperties *props = m_doc->monitorProperties();
     QVector3D normal(0, 0, 1);                // the floor faces up
+    /* A house below the deck: the ground is the deck where no house area
+       is, a house area's floor (or the wall down to it) where one is, so a
+       front light's beam lands on the audience floor, not in mid-air at
+       deck height over the seats. */
+    if (!props->houseAreas().isEmpty())
+    {
+        double tg = 0.0;
+        QVector3D ng;
+        best = props->groundRayHit(apex, dir, MIN_THROW, MAX_THROW, tg, &ng) ? tg : -1.0;
+        if (best > 0.0)
+            normal = ng;
+    }
     const QVector<Deck> shown = decks();   // const: shares, never copies
     for (const Deck &deck : shown)
     {
@@ -11355,6 +11430,7 @@ void StructureStudioView::paintEvent(QPaintEvent *)
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
     drawGrid(p);
+    drawHouseAreas(p);     // under the rig: it stands on them
     if (m_plane == Angled)
     {
         /* Every angled view, not just the whole-rig one. The editors used to

@@ -45,6 +45,7 @@
 #include "tower.h"
 #include "stagetarget.h"
 #include "nolightzone.h"
+#include "housearea.h"
 #include "focusobservation.h"
 
 class QXmlStreamReader;
@@ -1003,8 +1004,10 @@ public:
     /** Next unused platform ID. */
     quint32 nextPlatformId() const;
 
-    /** Return the platform height (metres) at floor position (xMetres, yMetres).
-     *  Returns 0 if the point is not on any platform. */
+    /** Return the height (metres, from the stage deck) of what stands at
+     *  floor position (xMetres, yMetres): the top of the highest platform
+     *  there, else the ground (groundHeightAt(): 0 on the deck, a house
+     *  area's floor, below 0, in the house). */
     float platformHeightAt(float xMetres, float yMetres) const;
 
     /** Where a target actually IS, and where light aimed at it should land.
@@ -1143,8 +1146,9 @@ public:
     float targetFigureHeight(const class StageTarget *t) const;
 
     /** Base (bottom) height of a platform: the deck height of the tallest LOWER
-     *  platform whose footprint it sits within (0 = on the floor). Lets steps
-     *  stack — a platform on top of another rises from that one's deck. */
+     *  platform whose footprint it sits within, else the ground under its
+     *  centre (0 on the stage deck; a house area's floor in the house). Lets
+     *  steps stack — a platform on top of another rises from that one's deck. */
     float platformBaseZ(quint32 id) const;
 
     /** Id of the TOPMOST platform whose footprint contains (xMetres, yMetres),
@@ -1295,6 +1299,32 @@ public:
     void removeNoLightZone(quint32 id);
     quint32 nextNoLightZoneId() const;
 
+    /** The house areas: floors of the house that are not at the stage
+     *  deck's height (a house floor below a raised stage, a rake, a pit).
+     *  Heights are measured from the stage deck, which is 0; the deck is
+     *  wherever no house area is. In id order: a later area lies on top of
+     *  an earlier one it overlaps. Saved with the show. */
+    const QList<HouseArea> &houseAreas() const { return m_houseAreas; }
+    HouseArea houseArea(quint32 id) const;
+    bool hasHouseArea(quint32 id) const;
+    /** A new area of @p kind with the defaults at (@p x, @p y); returns its id. */
+    quint32 addHouseArea(int kind = HouseArea::Flat, float x = 0.0f, float y = 0.0f);
+    /** Insert or replace an area (keyed by a.id). */
+    void setHouseArea(const HouseArea &a);
+    void removeHouseArea(quint32 id);
+    quint32 nextHouseAreaId() const;
+    /** The ground's height at a floor point, from the stage deck: a house
+     *  area's floor there, else 0 (the deck). Platforms stand on it. */
+    float groundHeightAt(float xMetres, float yMetres) const;
+    /** The lowest ground of the show: 0, or the deepest house area. What a
+     *  height field lets you go down to. */
+    float lowestGround() const;
+    /** Where a ray first meets the ground (the deck, a house floor, or the
+     *  wall between two of them): see HouseGround::rayHit. Platforms and
+     *  scenery are the caller's. */
+    bool groundRayHit(const QVector3D &p, const QVector3D &d, double minT, double maxT,
+                      double &t, QVector3D *normal = nullptr) const;
+
     /** A named camera of the Rig Overview ("From FOH", "Director's seat"):
      *  everything StructureStudioView::Camera holds, saved with the show. */
     struct CameraView
@@ -1322,6 +1352,7 @@ private:
     QList<CameraView> m_cameraViews;
     QMap<quint32, MonitorImage> m_images;
     QMap<quint32, NoLightZone> m_zones;
+    QList<HouseArea> m_houseAreas;          // in id order
 
     /********************************************************************
      * Stage targets

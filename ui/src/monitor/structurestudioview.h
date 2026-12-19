@@ -576,6 +576,9 @@ private:
     QList<QPair<Kind, quint32> > everyStructure() const;
 
     void drawGrid(QPainter &p) const;
+    /** The house areas (floors off the deck's height): each floor and the
+     *  walls down to it from the ground beside it, under the rig. */
+    void drawHouseAreas(QPainter &p) const;
     /** The show's stage reference marks on the floor (the whole-stage view's
      *  Top and 45° planes): centre mark and line, curtain line, number line,
      *  lying on the deck where there is one; with the curtain line, the
