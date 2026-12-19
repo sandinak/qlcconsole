@@ -1001,8 +1001,13 @@ void Updates_Test::showHoldStopsChecksDownloadsAndInstalls()
         UpdateDialog dlg(&mgr);
         QPushButton *install = dlg.findChild<QPushButton *>("updateInstall");
         QVERIFY(install->isHidden() == false);
-        QVERIFY(install->isEnabled() == false);
-        QVERIFY(dlg.findChild<QLabel *>("updateHint")->text().contains("held"));
+        // Linux and the Pi install nothing themselves: the button there
+        // opens the release page, which the hold leaves alone.
+        if (UpdateInstaller::method() != UpdateInstaller::NoInstall)
+        {
+            QVERIFY(install->isEnabled() == false);
+            QVERIFY(dlg.findChild<QLabel *>("updateHint")->text().contains("held"));
+        }
     }
 
     // Staged before the hold: not at quit, not by Restart and Install --
