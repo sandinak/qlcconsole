@@ -33,7 +33,7 @@ do with the mouse, and every line is one step that `undo` takes back.
 |---|---|
 | `production "Spring Show"` | Selects the production, or makes it |
 | `list "Spring Show"` | Selects the cue list, or makes it |
-| `section "Everybody Scream"` | Starts a song: its first cue, **1.0.1**, is selected |
+| `cue 1.0.1 "Pose"` | Makes cue 1.0.1 named Pose (or selects it), and selects it |
 | `name "Pose"` | Names the selected cue |
 | `cue + "Verse"` | A new cue after the selected one, selected |
 | `cue 1.0.3` | Selects cue 1.0.3 |

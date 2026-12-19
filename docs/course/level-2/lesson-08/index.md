@@ -9,7 +9,7 @@ has_children: true
 
 The Show Tree's command line, the box along the bottom of the tab, does
 everything the mouse does, one typed line at a time. Students rebuild
-Lesson 1.1's three cues in nine lines, let **Tab** and the spell-check
+Lesson 1.1's three cues in eight lines, let **Tab** and the spell-check
 type for them, then type tracking, fades, their own colours, an aim and
 a hit. Parts 1 to 3 any time after [Lesson 1.1](../../level-1/lesson-01/index.md);
 the rest after [Lesson 2.6](../lesson-06/index.md).

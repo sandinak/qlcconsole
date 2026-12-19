@@ -5355,7 +5355,7 @@ void ShowTree_Test::cueTimingCommands()
     QVERIFY(!cmd.run("section \"x\"", ShowTreeCommand::Context()).ok);
 
     // On a new, empty list (nothing selected but the list), as + Section
-    // does: the course's Lesson 2.8 types list, then section, then name.
+    // does; then name names its first cue.
     ShowTreeCommand::Context fresh;
     fresh.production = ctx.production;
     r = cmd.run("list \"Spring Show\"", fresh);
@@ -5364,7 +5364,8 @@ void ShowTree_Test::cueTimingCommands()
     QCOMPARE(fresh.cue, ShowTree::invalidId());
     r = cmd.run("section \"Everybody Scream\"", fresh);
     QVERIFY2(r.ok, qPrintable(r.message));
-    QCOMPARE(st->cue(r.context.cue)->number, QString("1.0.1"));
+    // An empty list's first song is 0 (setup, preshow: nextSection()).
+    QCOMPARE(st->cue(r.context.cue)->number, QString("0.0.1"));
     fresh = r.context;
     r = cmd.run("name \"Pose\"", fresh);
     QVERIFY2(r.ok, qPrintable(r.message));

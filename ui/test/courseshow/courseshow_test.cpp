@@ -7639,8 +7639,7 @@ const QList<QPair<QString, QStringList>> kTypingParts = {
     { "2 Lesson 1.1, typed", {
         "production \"Spring Show\"",
         "list \"Spring Show\"",
-        "section \"Everybody Scream\"",
-        "name \"Pose\"",
+        "cue 1.0.1 \"Pose\"",
         "TrussC-RGB colour Blue dimmer Full",
         "cue + \"Verse\"",
         "StepTops colour \"Warm White\" dimmer 75",

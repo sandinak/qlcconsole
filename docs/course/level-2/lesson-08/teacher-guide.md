@@ -21,7 +21,7 @@ to 3 any time after Lesson 1.1, Parts 4 to 7 after Lesson 2.6
 Students can:
 
 1. find the Show Tree's command line and use `help`, **Tab** and **↑**;
-2. type a production, a cue list, a song section and cues with their
+2. type a production, a cue list and cues with their
    layers, in the right cue;
 3. type tracking, fades and a hold, their own colour and level, an aim
    and a hit;

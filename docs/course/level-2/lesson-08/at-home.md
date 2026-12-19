@@ -14,7 +14,7 @@ Do **one** of these.
 1. Download [`lesson-1-1-start.qlcc`](../../shows/lesson-1-1-start.qlcc)
    (on GitHub, open it and click **Download raw file**) and open it.
 2. Pick a song you know. Using only the command line, type its first five
-   cues: a production, a list, a section, then a cue and its layers for
+   cues: a production, a list, then a cue and its layers for
    each moment.
 3. **Run** tab, **GO** through them. Fix what looks wrong, by typing.
 4. Save as `Lesson2-8-Home-yourname.qlcc`, and hand in the lines you

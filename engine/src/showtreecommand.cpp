@@ -1218,16 +1218,10 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
     // Values typed as a level or a hex: the palettes they came to (reused
     // or new), to say so.
     QList<quint32> valuePalettes, madeNew;
-    /* A value this line already made a palette for: reused, not made again
-       ("Steps, StepTops colour #ff6600" sets it on each layer in turn, and
-       findPalette() does not see one made inside this batch). */
-    auto madeHere = [&](QLCPalette::PaletteType type, const QVariantList &v) -> quint32 {
-        for (quint32 pid : madeNew)
-            if (const QLCPalette *p = m_doc->palette(pid))
-                if (p->type() == type && p->values() == v)
-                    return pid;
-        return QLCPalette::invalidId();
-    };
+    /* A value this line already typed: the palette it came to, reused, not
+       made again ("Steps, StepTops colour #ff6600" sets it on each layer in
+       turn, and findPalette() does not see one made inside this batch). */
+    QHash<QString, quint32> typedHere;
     if (!buildMode)
         m_st->beginBatch(r.src);
     QString buildError;
@@ -1673,28 +1667,32 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                     // one (D11/D21 as changed 2026-10-17): adjusting it later
                     // adjusts every cue that uses it.
                     const QVariantList v { qRound(m.captured(1).toInt() * 255.0 / 100.0) };
-                    pid = m_st->findPalette(QLCPalette::Dimmer, v, ctx.list, ctx.recentPalettes);
+                    const QString typed = QStringLiteral("Dimmer:") + w.toLower();
+                    pid = typedHere.value(typed, QLCPalette::invalidId());
                     if (pid == QLCPalette::invalidId())
-                        pid = madeHere(QLCPalette::Dimmer, v);
+                        pid = m_st->findPalette(QLCPalette::Dimmer, v, ctx.list, ctx.recentPalettes);
                     if (pid == QLCPalette::invalidId())
                     {
                         pid = m_st->createNamedPalette(QLCPalette::Dimmer, v);
                         madeNew << pid;
                     }
+                    typedHere.insert(typed, pid);
                     valuePalettes << pid;
                 }
                 else if (key == KeyColour && hex.match(w).hasMatch())
                 {
                     r.word();
                     const QVariantList v { QLCPalette::colorToString(QColor(w), QColor(Qt::black)) };
-                    pid = m_st->findPalette(QLCPalette::Color, v, ctx.list, ctx.recentPalettes);
+                    const QString typed = QStringLiteral("Color:") + w.toLower();
+                    pid = typedHere.value(typed, QLCPalette::invalidId());
                     if (pid == QLCPalette::invalidId())
-                        pid = madeHere(QLCPalette::Color, v);
+                        pid = m_st->findPalette(QLCPalette::Color, v, ctx.list, ctx.recentPalettes);
                     if (pid == QLCPalette::invalidId())
                     {
                         pid = m_st->createNamedPalette(QLCPalette::Color, v);
                         madeNew << pid;
                     }
+                    typedHere.insert(typed, pid);
                     valuePalettes << pid;
                 }
                 else if (key == KeyColour && !(macroName = r.name(colourMacroNames())).isEmpty())

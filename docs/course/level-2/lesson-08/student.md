@@ -53,15 +53,14 @@ part.
 5. Type `help cue` and press **Return**: just that word, with examples.
    Press **Esc** to close the help.
 
-## Part 2: Lesson 1.1 in nine lines
+## Part 2: Lesson 1.1 in eight lines
 
 Type each line, then press **Return**. Watch the tree after every line.
 
 ```
 production "Spring Show"
 list "Spring Show"
-section "Everybody Scream"
-name "Pose"
+cue 1.0.1 "Pose"
 TrussC-RGB colour Blue dimmer Full
 cue + "Verse"
 StepTops colour "Warm White" dimmer 75
@@ -71,8 +70,8 @@ Steps colour Magenta dimmer Full
 
 - `production` and `list` make the production and its cue list, as
   **+ Production** and **+ Cue List** do.
-- `section` starts the song, with its first cue, **1.0.1**, selected.
-  `name "Pose"` names it.
+- `cue 1.0.1 "Pose"` makes cue **1.0.1**, named Pose, and selects it.
+  The next lines act on it.
 - A group, then what it does: the group's name, `colour`, a palette,
   `dimmer`, a palette or a number from 0 to 100.
 - `cue + "Verse"` makes the next cue and selects it, so the next line
