@@ -1196,6 +1196,10 @@ public:
     static void forgetCueTab();
     /** Redesign B: the cue page is in its Student form (More Cue Settings). */
     bool studentCuePage() const { return m_cueStudent; }
+    /** Student or Standard: the cue page's Tune it rows sit behind More Cue
+     *  Settings (the 0.7 depth plan); Advanced and Classic show the page as
+     *  built. */
+    bool foldedCuePage() const { return m_cueFolded; }
     /** Opens or closes More Cue Settings (the session keeps it). */
     void setCueMoreOpen(bool open);
     bool cueTabsShown() const;              //!< the bar is up (more than one tab has content)
@@ -1847,14 +1851,16 @@ private:
     /* Redesign B (docs/design/STUDENT_CUE_PAGE.md): at Student the Edit tab
        is the cue's name, its lights and its timing; the rest is behind one
        closed "More Cue Settings" row, and Timing's rows are in it. */
-    class QToolButton *m_cueMore = nullptr;
+    class MoreFold *m_cueMore = nullptr;
     QLabel *m_cueMoreLevel = nullptr;
     QList<QWidget *> m_cueRowOrder;             //!< the page's rows, as built
     QHash<QWidget *, int> m_cueRowTabBase;      //!< their tabs, as built
-    QSet<QWidget *> m_cueFoldRows;              //!< behind More Cue Settings (Student)
+    QSet<QWidget *> m_cueFoldRows;              //!< behind More Cue Settings (Student, Standard)
     bool m_cueStudent = false;
+    bool m_cueFolded = false;                   //!< Student or Standard: Tune it rows behind the fold
     static bool s_cueMoreOpen;                  //!< the fold, for the session
     void applyStudentCuePage();
+    bool foldsOnEdit(QWidget *w) const;
     void orderCueRows(const QList<QWidget *> &order);
     bool cueRowShown(QWidget *w) const;
     void updateCueMore();

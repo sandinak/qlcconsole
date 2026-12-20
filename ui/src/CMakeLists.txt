@@ -278,6 +278,7 @@ add_library(${module_name}
     selectionmenu.cpp selectionmenu.h
     selectionhintchip.cpp selectionhintchip.h
     previewkeep.h
+    morefold.cpp morefold.h
     showtreeview.cpp showtreeview.h
     blockingview.cpp blockingview.h
     refinepanel.cpp refinepanel.h

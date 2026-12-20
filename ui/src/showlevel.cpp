@@ -188,6 +188,11 @@ void ShowLevel::setFromAttribute(const QString &attr)
         emit changed();
 }
 
+void ShowLevel::announceLoaded()
+{
+    emit changed();
+}
+
 bool ShowLevel::shown(const QString &key)
 {
     // At exit the holder may be gone: everything shows then.

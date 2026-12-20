@@ -114,6 +114,12 @@ public:
      *  kept to write back). */
     void setFromAttribute(const QString &attr);
 
+    /** A show has finished opening: say changed() once, so every view that
+     *  lays itself out on it (the Student cue page, the stage pane, ...)
+     *  sees the level the show was saved at. Loading sets the level with
+     *  changed() blocked, before the show's parts exist. */
+    void announceLoaded();
+
     /** Whether @p key shows at the effective level. A key with no row is
      *  always shown. */
     static bool shown(const QString &key);

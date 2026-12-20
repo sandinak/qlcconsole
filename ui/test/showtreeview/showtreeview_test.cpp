@@ -15446,8 +15446,9 @@ void ShowTreeView_Test::effectRowsShots()
 /* Redesign B (docs/design/STUDENT_CUE_PAGE.md): at Student the cue page's
    Edit tab is the cue's number and name, its lights (the drop box in
    reach), its looks and its timing; everything else is behind one closed
-   "More Cue Settings" row, Timing's rows with it (the tab folds). Standard
-   gets the page back exactly as it was. */
+   "More Cue Settings" row, Timing's rows with it (the tab folds). The
+   depth plan (D1, 2026-12-19): Standard folds Edit's Tune it rows the same
+   way, with Timing kept as its own tab; Advanced is the page as built. */
 void ShowTreeView_Test::theStudentCuePageIsNameLightsTiming()
 {
     FixtureGroup *towers = group("Towers", 0, 2);
@@ -15457,6 +15458,7 @@ void ShowTreeView_Test::theStudentCuePageIsNameLightsTiming()
     QVERIFY(st->setTargetLook(c1, groupTarget(towers->id()), st->lookForPalette(dimmer(255, "Full"))));
 
     ShowLevel *level = ShowLevel::instance();
+    level->setLevel(ShowLevel::Advanced);
     ShowTreeView::forgetCueTab();
     ShowTreeView view(nullptr, m_doc);
     view.resize(1280, 800);
@@ -15465,6 +15467,7 @@ void ShowTreeView_Test::theStudentCuePageIsNameLightsTiming()
     QVERIFY(view.selectNode(c1));
     QCoreApplication::processEvents();
     QVERIFY(!view.studentCuePage());
+    QVERIFY(!view.foldedCuePage());
 
     QWidget *number = view.findChild<QWidget *>("stCueNumber");
     QWidget *name = view.findChild<QWidget *>("stCueName");
@@ -15489,8 +15492,8 @@ void ShowTreeView_Test::theStudentCuePageIsNameLightsTiming()
         }
         return -1;
     };
-    const QList<int> standardRows = { rowOf(number), rowOf(name), rowOf(colour), rowOf(fadeIn), rowOf(layers) };
-    // Standard: Layers comes after the settings, More is not there, Timing is a tab.
+    const QList<int> builtRows = { rowOf(number), rowOf(name), rowOf(colour), rowOf(fadeIn), rowOf(layers) };
+    // Advanced: Layers comes after the settings, More is not there, Timing is a tab.
     QVERIFY(rowOf(colour) < rowOf(layers));
     QVERIFY(more->isHidden());
     QVERIFY(tabs->isTabVisible(ShowTreeView::CueTimingTab));
@@ -15532,15 +15535,39 @@ void ShowTreeView_Test::theStudentCuePageIsNameLightsTiming()
     QVERIFY(skip->isVisibleTo(&view));
     view.setCueMoreOpen(false);
 
-    // Standard: the page as it was built, row for row.
+    // Standard: the same order and fold on Edit, but Timing stays a tab,
+    // its rows open there.
     level->setLevel(ShowLevel::Standard);
     level->apply();
     QCoreApplication::processEvents();
     QVERIFY(!view.studentCuePage());
-    QCOMPARE((QList<int>{ rowOf(number), rowOf(name), rowOf(colour), rowOf(fadeIn), rowOf(layers) }), standardRows);
+    QVERIFY(view.foldedCuePage());
+    view.showCueTab(ShowTreeView::CueEditTab);
+    QVERIFY(rowOf(name) < rowOf(layers));
+    QVERIFY(rowOf(layers) < rowOf(fadeIn));
+    QVERIFY(rowOf(fadeIn) < rowOf(more));
+    QVERIFY(more->isVisibleTo(&view));
+    QVERIFY(!colour->isVisibleTo(&view));
+    QVERIFY(tabs->isTabVisible(ShowTreeView::CueTimingTab));
+    QCOMPARE(view.cueTabOf(skip), int(ShowTreeView::CueTimingTab));
+    view.showCueTab(ShowTreeView::CueTimingTab);
+    QCOMPARE(view.cueTab(), ShowTreeView::CueTimingTab);
+    QVERIFY(skip->isVisibleTo(&view));
+    view.showCueTab(ShowTreeView::CueEditTab);
+    more->click();
+    QVERIFY(colour->isVisibleTo(&view));
+    view.setCueMoreOpen(false);
+
+    // Advanced: the page as it was built, row for row, nothing folded.
+    level->setLevel(ShowLevel::Advanced);
+    level->apply();
+    QCoreApplication::processEvents();
+    QVERIFY(!view.foldedCuePage());
+    QCOMPARE((QList<int>{ rowOf(number), rowOf(name), rowOf(colour), rowOf(fadeIn), rowOf(layers) }), builtRows);
     QVERIFY(more->isHidden());
     QVERIFY(tabs->isTabVisible(ShowTreeView::CueTimingTab));
     view.showCueTab(ShowTreeView::CueEditTab);
     QVERIFY(colour->isVisibleTo(&view));
+    level->setLevel(ShowLevel::Standard);
     ShowTreeView::forgetCueTab();
 }

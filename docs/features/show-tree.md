@@ -163,7 +163,10 @@ from the Library lands in the tree right beside it.
     is behind one closed row, **More Cue Settings (N) ▸**, and the tab bar
     reads **Edit · Tracking · Notes**. Open it and they are under it; the
     greyed ones say which level has them. It stays open or closed for the
-    session. Standard and Advanced keep the page as above.
+    session. **At the Standard level** the **Edit** tab is in the same order
+    and has the same **More Cue Settings (N) ▸** row for text colour, reuse,
+    blocking, controls here and the like; **Timing** stays its own tab.
+    **Advanced** keeps the page as above, every row open.
     It shows its number, name, note, **Text colour**, mode, base
     check box, **Overlapping layers mix**, **Skip**, **Don't move in black
     into this cue**, **At timecode** with **Learn** (the time a list that

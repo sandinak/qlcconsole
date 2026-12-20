@@ -116,6 +116,7 @@
 #include "focuscallsdialog.h"
 #include "focusmenu.h"
 #include "showtreeview.h"
+#include "morefold.h"
 #include "rehearsal.h"
 #include "cuelistclip.h"
 #include "cuecallsdialog.h"
@@ -3300,12 +3301,10 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         m_cueNext = new QLabel(inner);
         m_cueNext->setWordWrap(true);
         f->addRow(tr("Next cue receives"), m_cueNext);
-        // Redesign B: at Student, what the cue page keeps folded (closed).
-        m_cueMore = new QToolButton(inner);
+        // Redesign B, then the depth plan (D1): at Student and Standard, what the
+        // cue page keeps folded (closed).
+        m_cueMore = new MoreFold(tr("Cue Settings"), QString(), inner);
         m_cueMore->setObjectName("stCueMore");
-        m_cueMore->setCheckable(true);
-        m_cueMore->setAutoRaise(true);
-        m_cueMore->setToolButtonStyle(Qt::ToolButtonTextOnly);
         m_cueMore->setToolTip(tr("The cue's other settings: its text colour, reuse, blocking, "
                                  "Skip and the rest. Most shows never need them."));
         connect(m_cueMore, &QToolButton::toggled, this, &ShowTreeView::setCueMoreOpen);
@@ -6591,12 +6590,18 @@ void ShowTreeView::applyStudentCuePage()
         return;
     ShowLevel *lv = ShowLevel::instance();
     const bool student = lv != nullptr && lv->applies() && lv->effectiveLevel() == ShowLevel::Student;
-    if (student == m_cueStudent && !m_cueRowOrder.isEmpty())
+    /* The depth plan (D1, decided 2026-12-19): Standard folds the cue
+       page's Tune it rows too, in the Student order; Timing stays its own
+       tab there. Advanced (and Classic) is the page as built. */
+    const bool folded = student || (lv != nullptr && lv->applies()
+                                    && lv->effectiveLevel() == ShowLevel::Standard);
+    if (student == m_cueStudent && folded == m_cueFolded && !m_cueRowOrder.isEmpty())
     {
         applyCueTabs();
         return;
     }
     m_cueStudent = student;
+    m_cueFolded = folded;
     // Timing's rows join Edit at Student (behind the fold); back as built after.
     m_cueRowTab = m_cueRowTabBase;
     if (student)
@@ -6606,7 +6611,7 @@ void ShowTreeView::applyStudentCuePage()
     if (!m_cueRowOrder.isEmpty())
     {
         QList<QWidget *> order = m_cueRowOrder;
-        if (student)
+        if (folded)
         {
             // Name, then the lights, then the timing, then the fold.
             const QList<QWidget *> up = { m_cueLayers->parentWidget(), m_cueLooks->parentWidget(), m_cueFadeIn,
@@ -6635,13 +6640,20 @@ void ShowTreeView::setCueMoreOpen(bool open)
     applyCueTabs();
 }
 
+bool ShowTreeView::foldsOnEdit(QWidget *w) const
+{
+    // A Tune it row folds where it sits on Edit: at Standard, Timing's rows
+    // stay on their own tab, open.
+    return m_cueFoldRows.contains(w) && m_cueRowTab.value(w, CueEditTab) == CueEditTab;
+}
+
 bool ShowTreeView::cueRowShown(QWidget *w) const
 {
     if (!m_cueRowWanted.value(w, true) || !inCueTab(w))
         return false;
     if (w == m_cueMore || w == m_cueMoreLevel)
         return false;   // updateCueMore() decides
-    return !(m_cueStudent && !s_cueMoreOpen && m_cueFoldRows.contains(w));
+    return !(m_cueFolded && !s_cueMoreOpen && foldsOnEdit(w));
 }
 
 void ShowTreeView::updateCueMore()
@@ -6651,15 +6663,14 @@ void ShowTreeView::updateCueMore()
     int wanted = 0;
     bool greyed = false;
     for (QWidget *w : std::as_const(m_cueFoldRows))
-        if (m_cueRowWanted.value(w, true))
+        if (foldsOnEdit(w) && m_cueRowWanted.value(w, true))
         {
             ++wanted;
             greyed = greyed || w->property("levelGreyed").toBool();
         }
     const bool onEdit = !m_cueTabsFilter || s_cueTab == CueEditTab;
-    const bool show = m_cueStudent && wanted > 0 && onEdit;
-    m_cueMore->setText(s_cueMoreOpen ? tr("More Cue Settings ▾")
-                                     : tr("More Cue Settings (%1) ▸").arg(wanted));
+    const bool show = m_cueFolded && wanted > 0 && onEdit;
+    m_cueMore->setCount(wanted);
     m_cueForm->setRowVisible(m_cueMore, show);
     m_cueForm->setRowVisible(m_cueMoreLevel, show && s_cueMoreOpen && greyed);
 }
