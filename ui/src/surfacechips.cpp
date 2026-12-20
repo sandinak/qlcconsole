@@ -27,6 +27,7 @@
 #include <QPalette>
 
 #include "surfacechips.h"
+#include "footericons.h"
 #include "boardtransport.h"
 #include "surfacelayout.h"
 #include "inputoutputmap.h"
@@ -580,7 +581,7 @@ void SurfaceChips::rebuild()
         style = base + QStringLiteral("background: #5b4a9e; color: white; border-radius: 3px; }");
     else
         style = base + QStringLiteral("}");
-    b->setStyleSheet(style);
+    FooterChips::setStyle(b, style);
     const QColor ink = m_state == Conflict ? QColor(0x1d, 0x1d, 0x1d)
                        : (m_state == Missing && (!stopRed || blinkLit)) || flashing ? QColor(Qt::white)
                        : b->palette().color(QPalette::WindowText);

@@ -261,6 +261,28 @@ static QString rowFor(const QStringList &rows, const QString &label)
     return QString();
 }
 
+void ShowTreeView_Test::aThemeChangeBuildsTheTreeOnce()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Show"), "Main", ListMode::Tracking);
+    st->addCue(list, -1, "One");
+    ShowTreeView view(nullptr, m_doc);
+    QTest::qWait(50);
+    const QStringList text = treeText(view.tree());
+    QSignalSpy built(view.tree()->model(), SIGNAL(modelReset()));   // buildTree() clears it
+    for (int change = 1; change <= 2; ++change)
+    {
+        for (QEvent::Type type : { QEvent::PaletteChange, QEvent::StyleChange, QEvent::PaletteChange })
+        {
+            QEvent e(type);
+            QCoreApplication::sendEvent(&view, &e);
+        }
+        QTest::qWait(50);
+        QCOMPARE(int(built.count()), change);
+    }
+    QCOMPARE(treeText(view.tree()), text);
+}
+
 void ShowTreeView_Test::theTreeShowsProductionsListsCuesAndLayers()
 {
     FixtureGroup *towers = group("Towers", 0, 2);

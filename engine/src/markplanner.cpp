@@ -153,7 +153,7 @@ bool MarkPlanner::darkNow(quint32 fid) const
         const quint32 abs = fxi->universeAddress() + c;
         const int u = int(abs >> 9);
         const uchar v = (u < unis.size() && unis.at(u) != nullptr)
-                ? unis.at(u)->postGMValue(int(abs & 511)) : 0;
+                ? unis.at(u)->settledPostGMValue(int(abs & 511)) : 0;
         if (!ShutterAutoOpen::closesAt(fxi->channel(c), v))
             return false;               // a shutter open: lit
     }
@@ -220,7 +220,9 @@ uchar MarkPlanner::liveValue(const QList<Universe*> &unis, int uni, int absAddr)
         return 0;
     if (absAddr < 0 || absAddr >= UNIVERSE_SIZE)
         return 0;
-    return unis.at(uni)->preGMValue(absAddr);
+    // A finished frame's: one being built has a lit dimmer at 0, and a
+    // fixture taken for dark is moved, on stage.
+    return unis.at(uni)->settledPreGMValue(absAddr);
 }
 
 QList<quint32> MarkPlanner::dangleFixtures() const
@@ -427,7 +429,7 @@ void MarkPlanner::evaluatePlan()
                 const quint32 abs = fxi->universeAddress() + c;
                 const int u = int(abs >> 9);
                 const uchar v = (u < unis.size() && unis.at(u) != nullptr)
-                        ? unis.at(u)->postGMValue(int(abs & 511)) : 0;
+                        ? unis.at(u)->settledPostGMValue(int(abs & 511)) : 0;
                 if (!ShutterAutoOpen::closesAt(fxi->channel(c), v))
                 { shutterDark = false; break; }
             }

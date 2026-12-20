@@ -5567,8 +5567,13 @@ void ShowTreeView::changeEvent(QEvent *ev)
     {
         styleCueDropZone();
         // The tree's greys (skipped cues, carried-in layers) are the
-        // theme's: taken again, once the change is through.
+        // theme's: taken again, once the change is through. One theme change
+        // sends several of these events: one rebuild for all of them.
+        if (m_restyleQueued)
+            return;
+        m_restyleQueued = true;
         QTimer::singleShot(0, this, [this]() {
+            m_restyleQueued = false;
             if (m_st != nullptr && m_tree != nullptr && !m_renaming && !m_reloading)
                 buildTree();
         });

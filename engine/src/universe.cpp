@@ -1917,6 +1917,18 @@ uchar Universe::preGMValue(int address) const
     return static_cast<uchar>(m_preGMValues->at(address));
 }
 
+uchar Universe::settledPreGMValue(int address) const
+{
+    QMutexLocker frameLocker(&m_frameMutex);
+    return preGMValue(address);
+}
+
+uchar Universe::settledPostGMValue(int address) const
+{
+    QMutexLocker frameLocker(&m_frameMutex);
+    return postGMValue(address);
+}
+
 uchar Universe::applyGM(int channel, uchar value)
 {
     if ((m_grandMaster->channelMode() == GrandMaster::Intensity && m_channelsMask->at(channel) & Intensity) ||

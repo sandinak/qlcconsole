@@ -23,6 +23,7 @@
 #include <QScopeGuard>
 #include <QSizeGrip>
 #include <QStatusBar>
+#include <QStyleHints>
 #include <QTranslator>
 #include <QContextMenuEvent>
 #include "operatelock.h"
@@ -372,10 +373,25 @@ App::App()
     WindowSpace::install();
     // A dialog opens on its main window's screen, and fits on it.
     WindowPlacement::install();
+#if defined(Q_OS_MACOS)
+    /* macOS goes from Light to Dark (by itself at sunset, set to Auto): what
+       the Default theme works out from the native palette is worked out again,
+       once. A chosen theme has its own colours: nothing to do until Default is
+       picked. Queued: after Qt has taken the new palette. */
+    connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this]() {
+        m_defaultPaletteStale = true;
+        if (m_theme == ThemeDefault)
+            applyTheme();
+    }, Qt::QueuedConnection);
+#endif
 }
 
 namespace
 {
+/* A tool button on the footer itself, not on the style's own button face
+   (FooterChips): the Next cue chip and the Show Tree notice's x. */
+const char *kPlainButtonSheet = "QToolButton { padding: 0 4px; border: none; }";
+
 /* A footer chip is set only on a change: setStyleSheet() re-polishes the
    label (and can re-lay the footer) even when handed the same sheet, and
    setText() repaints it (UX-74). */
@@ -383,62 +399,6 @@ void setChipText(QLabel *chip, const QString &text)
 {
     if (chip != nullptr && chip->text() != text)
         chip->setText(text);
-}
-
-QColor readableLink(QColor link, const QColor &window, const QColor &base);
-
-/* UX review M5: a footer chip's coloured word (amber "Overrides", red "Not
-   ready", grey "No outputs") was a fixed hex -- #a06000 read 2.8:1 on a dark
-   theme. The hue is kept; its lightness moves until it reads 4.5:1 on the
-   app's window (readableLink()), on whichever theme is on now, and again on
-   a theme change (refreshChipColours()). A chip that paints its own
-   background keeps its colours. The sheet as written stays in "chipSheet". */
-QString readableChipSheet(const QString &sheet)
-{
-    if (sheet.contains(QLatin1String("background")) || qApp == nullptr)
-        return sheet;
-    static const QRegularExpression re(QStringLiteral("(?<![-\\w])color:\\s*(#[0-9a-fA-F]{6})"));
-    const QRegularExpressionMatch m = re.match(sheet);
-    if (!m.hasMatch())
-        return sheet;
-    const QColor window = qApp->palette().color(QPalette::Window);
-    // The footer re-sets its chips on every refresh: worked out once a theme.
-    static QHash<QString, QString> cache;
-    const QString key = window.name() + sheet;
-    const auto hit = cache.constFind(key);
-    if (hit != cache.constEnd())
-        return hit.value();
-    const QColor c = readableLink(QColor(m.captured(1)), window, window);
-    QString out = sheet;
-    out.replace(m.capturedStart(1), m.capturedLength(1), c.name());
-    if (cache.size() > 512)
-        cache.clear();
-    cache.insert(key, out);
-    return out;
-}
-
-void setChipStyle(QWidget *chip, const QString &sheet)
-{
-    if (chip == nullptr)
-        return;
-    const QString readable = readableChipSheet(sheet);
-    if (chip->property("chipSheet").toString() != sheet)
-        chip->setProperty("chipSheet", sheet);
-    if (chip->styleSheet() != readable)
-        chip->setStyleSheet(readable);
-}
-
-/** Every chip under @p root read again against the theme now on. */
-void refreshChipColours(QWidget *root)
-{
-    if (root == nullptr)
-        return;
-    for (QWidget *w : root->findChildren<QWidget *>())
-    {
-        const QVariant sheet = w->property("chipSheet");
-        if (sheet.isValid())
-            setChipStyle(w, sheet.toString());
-    }
 }
 }
 
@@ -1052,8 +1012,7 @@ void App::init()
             const QString sheet = overload
                 ? QStringLiteral("QLabel { color: #ff5555; font-weight: bold; }")
                 : QString();
-            if (m_statusPowerLabel->styleSheet() != sheet)   // every 500 ms: only on a change
-                m_statusPowerLabel->setStyleSheet(sheet);
+            FooterChips::setStyle(m_statusPowerLabel, sheet);
             if (!detail.isEmpty() && m_statusPowerLabel->toolTip() != detail)
                 m_statusPowerLabel->setToolTip(detail);
             m_statusPowerLabel->show();
@@ -2765,12 +2724,12 @@ void App::slotDocModified(bool state)
            chip (setStyleSheet() re-polishes it and the footer lays out). */
         const QString text = state ? tr("● Unsaved changes") : tr("✓ Saved");
         const QString sheet = state ? QStringLiteral("QLabel { color: #d08020; font-weight: bold; }")
-                                    : QStringLiteral("QLabel { color: gray; }");
+                                    : QStringLiteral("QLabel { color: #808080; }");
         if (m_statusDirtyLabel->text() != text)
             m_statusDirtyLabel->setText(text);
         // Through setChipStyle, as slotAutosave's writer is: two writers
         // with different sheets restyled the chip on every autosave.
-        setChipStyle(m_statusDirtyLabel, sheet);
+        FooterChips::setStyle(m_statusDirtyLabel, sheet);
         if (state == true)
         {
             m_statusDirtyLabel->setCursor(Qt::PointingHandCursor);
@@ -6170,18 +6129,20 @@ void App::updateBlindLook()
     const bool muted = m_doc != NULL && m_doc->inputOutputMap()->outputInhibited();
     const bool on = muted || m_blindView;
     // Turn the WHOLE footer blue while Blind is on so it's unmistakable at a
-    // glance. Force white text on the plain labels for contrast; labels that
-    // set their own colour (dirty/autosave) keep theirs (their inline
-    // stylesheet wins over this ancestor rule), which still reads fine on blue.
+    // glance. Force white text on the plain chips for contrast; chips that
+    // set their own colour (dirty/autosave) keep its hue, made to read on the
+    // blue (FooterChips).
     if (QStatusBar *sb = statusBar())
     {
         const QString sheet = on
             ? QStringLiteral("QStatusBar { background: %1; } "
-                             "QStatusBar QLabel { color: white; }").arg(BlindStyle::colour())
+                             "QStatusBar QLabel, QStatusBar QToolButton, QStatusBar QPushButton { color: white; }")
+                  .arg(BlindStyle::colour())
             : QString();
         if (sheet != m_footerSheet || sb->styleSheet() != sheet)
         {
             m_footerSheet = sheet;
+            sb->setProperty("footerFill", on ? BlindStyle::colour() : QString());
             sb->setStyleSheet(sheet);
             // Leaving Blind must not leave the blue behind in any child or
             // cached style: re-polish the bar and everything on it.
@@ -6192,6 +6153,7 @@ void App::updateBlindLook()
                 w->style()->unpolish(w);
                 w->style()->polish(w);
             }
+            FooterChips::refresh(sb);       // their coloured words, on the blue
             sb->update();
         }
     }
@@ -6390,7 +6352,7 @@ void App::updateStageIndicator()
                                    " border-radius: 3px; padding: 0 6px; }").arg(BlindStyle::colour());
             break;
         case Stage::Held:
-            sheet = QStringLiteral("QToolButton { background: #ef6c00; color: white; font-weight: bold;"
+            sheet = QStringLiteral("QToolButton { background: #ef6c00; color: black; font-weight: bold;"
                                    " border-radius: 3px; padding: 0 6px; }");
             break;
         case Stage::Blackout:
@@ -6398,16 +6360,16 @@ void App::updateStageIndicator()
                                    " border-radius: 3px; padding: 0 6px; }");
             break;
         case Stage::BuildLook:
-            sheet = QStringLiteral("QToolButton { color: palette(text); font-weight: bold; padding: 0 6px; border: none; background: transparent; }");
+            sheet = QStringLiteral("QToolButton { font-weight: bold; padding: 0 6px; border: none; }");
             break;
         case Stage::NoList:
-            sheet = QStringLiteral("QToolButton { color: gray; padding: 0 6px; border: none; background: transparent; }");
+            sheet = QStringLiteral("QToolButton { color: #808080; padding: 0 6px; border: none; }");
             break;
     }
     if (sheet != m_stageStyle)       // only on a change
     {
         m_stageStyle = sheet;
-        m_statusStage->setStyleSheet(sheet);
+        FooterChips::setStyle(m_statusStage, sheet);
     }
 
     /* The chip shortens before it is cut: the longest of its forms that fits
@@ -6596,7 +6558,7 @@ void App::fitStatusBar()
             if (m_statusFollowLabel->property("followVariant").toInt() != at)
             {
                 m_statusFollowLabel->setProperty("followVariant", at);
-                m_statusFollowLabel->setText(followChipHtml(m_followChipVariants.at(at)));
+                m_statusFollowLabel->setText(m_followChipVariants.at(at));
             }
         }
         if (w == m_statusHazardLabel && m_hazardChipVariants.size() > 1)
@@ -10462,6 +10424,12 @@ void App::applyTheme()
        that holds a link read again (AppUtil::installLinkRefresher(), on any
        palette change, not only a theme's). */
     AppUtil::installLinkRefresher();
+    if (m_defaultPaletteStale && m_theme == ThemeDefault)
+    {
+        qApp->setPalette(QPalette());           // the native one again, to read it
+        m_defaultPalette = qApp->palette();
+        m_defaultPaletteStale = false;
+    }
     qApp->setPalette(themePalette(m_theme, m_defaultPalette));
     /* Tooltips have a palette of their own (the platform's, which a theme
        never reached), and stay up while they are pointed at. */
@@ -10476,7 +10444,7 @@ void App::applyTheme()
     // change alone — force the chrome stylesheet to re-polish against it.
     this->setStyleSheet(AppUtil::getStyleSheet("MAIN"));
     // The footer's coloured words, read again against the new window colour.
-    refreshChipColours(this);
+    FooterChips::refresh(this);
 }
 
 namespace
@@ -10491,23 +10459,6 @@ double themeContrast(const QColor &a, const QColor &b)
 {
     const double la = themeLuminance(a), lb = themeLuminance(b);
     return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
-}
-
-/** @p link, lightened on a dark page or darkened on a light one until it
- *  reads (WCAG AA, 4.5:1) on both @p window and @p base; its hue kept. */
-QColor readableLink(QColor link, const QColor &window, const QColor &base)
-{
-    const bool dark = themeLuminance(window) < 0.18;
-    for (int i = 0; i < 40; ++i)
-    {
-        if (themeContrast(link, window) >= 4.5 && themeContrast(link, base) >= 4.5)
-            break;
-        float h, sat, l, a;
-        link.getHslF(&h, &sat, &l, &a);
-        l = dark ? qMin(1.0f, l + 0.03f) : qMax(0.0f, l - 0.03f);
-        link = QColor::fromHslF(h, sat, l, a);
-    }
-    return link;
 }
 } // namespace
 
@@ -10659,6 +10610,16 @@ QPalette App::themePalette(int theme, const QPalette &base)
         break;
     }
     default: // ThemeDefault
+        /* Qt's macOS palette gives the Inactive group a black ButtonText, in
+           Dark too. Tool buttons have the right one in a palette of their own
+           class, which Qt drops once the application sets any palette: every
+           tool button went black on dark grey while the window was behind
+           another. The other themes set every group; a palette whose Inactive
+           text already reads is left as it was. */
+        if (themeContrast(pal.color(QPalette::Inactive, QPalette::ButtonText),
+                          pal.color(QPalette::Inactive, QPalette::Window)) < 4.5)
+            pal.setColor(QPalette::Inactive, QPalette::ButtonText,
+                         pal.color(QPalette::Active, QPalette::ButtonText));
         break;
     }
 
@@ -10811,7 +10772,7 @@ QPalette App::themePalette(int theme, const QPalette &base)
                                 : pal.color(QPalette::Highlight).darker(115);
     for (QPalette::ColorGroup g : { QPalette::Active, QPalette::Inactive })
     {
-        const QColor link = readableLink(linkSeed, pal.color(g, QPalette::Window), pal.color(g, QPalette::Base));
+        const QColor link = AppUtil::readableColor(linkSeed, pal.color(g, QPalette::Window), pal.color(g, QPalette::Base));
         pal.setColor(g, QPalette::Link, link);
         pal.setColor(g, QPalette::LinkVisited, link);
     }
@@ -10857,7 +10818,7 @@ void App::autosaveFailed(const QString &why)
         return;
     setChipText(m_statusDirtyLabel, tr("⚠ Autosave failed"));
     m_statusDirtyLabel->setToolTip(tr("Autosave failed: %1. Save the show (⌘S) to keep your changes.").arg(why));
-    setChipStyle(m_statusDirtyLabel, QStringLiteral("QLabel { color: #d04040; font-weight: bold; }"));
+    FooterChips::setStyle(m_statusDirtyLabel, QStringLiteral("QLabel { color: #d04040; font-weight: bold; }"));
 }
 
 void App::slotAutosave()
@@ -10969,7 +10930,7 @@ void App::slotAutosave()
            the text to "Autosaved" and back on the next edit was two changes
            per cycle (UX-74). After a failed autosave this puts it right. */
         setChipText(m_statusDirtyLabel, tr("● Unsaved changes"));
-        setChipStyle(m_statusDirtyLabel, QStringLiteral("QLabel { color: #d08020; font-weight: bold; }"));
+        FooterChips::setStyle(m_statusDirtyLabel, QStringLiteral("QLabel { color: #d08020; font-weight: bold; }"));
         m_statusDirtyLabel->setCursor(Qt::PointingHandCursor);
         m_statusDirtyLabel->setToolTip(QString());     // the hover adds the autosave time
     }
@@ -11341,7 +11302,7 @@ void App::initStatusBar()
     m_statusTeachingLabel = new QLabel(tr("TEACHING"), this);
     m_statusTeachingLabel->setObjectName(QStringLiteral("footerTeaching"));
     m_statusTeachingLabel->setCursor(Qt::PointingHandCursor);
-    m_statusTeachingLabel->setStyleSheet(QStringLiteral("QLabel { color: #1e73be; font-weight: bold; }"));
+    FooterChips::setStyle(m_statusTeachingLabel, QStringLiteral("QLabel { color: #1e73be; font-weight: bold; }"));
     m_statusTeachingLabel->setProperty("helpTopic", QStringLiteral("teaching.md"));
     m_statusTeachingLabel->installEventFilter(this);
     m_statusTeachingLabel->hide();
@@ -11351,7 +11312,7 @@ void App::initStatusBar()
     m_statusLevelLabel = new QLabel(this);
     m_statusLevelLabel->setObjectName(QStringLiteral("footerLevel"));
     m_statusLevelLabel->setCursor(Qt::PointingHandCursor);
-    m_statusLevelLabel->setStyleSheet(QStringLiteral("QLabel { color: #1e73be; font-weight: bold; }"));
+    FooterChips::setStyle(m_statusLevelLabel, QStringLiteral("QLabel { color: #1e73be; font-weight: bold; }"));
     m_statusLevelLabel->setProperty("helpTopic", QStringLiteral("getting-started.md#levels"));
     m_statusLevelLabel->installEventFilter(this);
     m_statusLevelLabel->hide();
@@ -11547,11 +11508,16 @@ void App::initStatusBar()
         row->addWidget(text);
         m_statusShowTreeButton = new QPushButton(tr("Switch to the qlcconsole View"), m_statusShowTreeNotice);
         m_statusShowTreeButton->setObjectName(QStringLiteral("footerShowTreeNoticeButton"));
+        // Its own face: the macOS style's is pale under a dark theme's pale words.
+        m_statusShowTreeButton->setStyleSheet(QStringLiteral(
+            "QPushButton { background: transparent; border: 1px solid palette(mid); "
+            "border-radius: 3px; padding: 1px 8px; } QPushButton:hover { border-color: palette(window-text); }"));
         row->addWidget(m_statusShowTreeButton);
         QToolButton *close = new QToolButton(m_statusShowTreeNotice);
         close->setObjectName(QStringLiteral("footerShowTreeNoticeClose"));
         close->setText(QStringLiteral("×"));
         close->setAutoRaise(true);
+        FooterChips::setStyle(close, QLatin1String(kPlainButtonSheet));
         close->setToolTip(tr("Dismiss (it comes back when the show is next opened)"));
         row->addWidget(close);
         connect(m_statusShowTreeButton, &QPushButton::clicked, this, [this]() {
@@ -11633,7 +11599,7 @@ void App::initStatusBar()
     }
     m_statusMastersHeldLabel = new QLabel(this);
     m_statusMastersHeldLabel->setObjectName(QStringLiteral("footerMastersHeld"));
-    setChipStyle(m_statusMastersHeldLabel, QStringLiteral("QLabel { color: #b9770e; font-weight: bold; }"));
+    FooterChips::setStyle(m_statusMastersHeldLabel, QStringLiteral("QLabel { color: #b9770e; font-weight: bold; }"));
     m_statusMastersHeldLabel->hide();
     addFooterChip(sb, m_statusMastersHeldLabel, QStringLiteral("heldmasters"));
     if (m_doc != NULL)
@@ -11680,6 +11646,7 @@ void App::initStatusBar()
     m_statusStandby->setObjectName(QStringLiteral("footerStandby"));
     m_statusStandby->setAutoRaise(true);
     m_statusStandby->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    FooterChips::setStyle(m_statusStandby, QLatin1String(kPlainButtonSheet));
     // Status only (Q74): Run is where GO is; a click brings it forward.
     m_statusStandby->setToolTip(tr("The main cue list: what GO (%1) plays next. Click for the Run tab.")
                                 .arg(m_cueGoAction->shortcut().toString(QKeySequence::NativeText)));
@@ -11834,6 +11801,7 @@ void App::initStatusBar()
     m_statusFollowLabel = new QLabel(this);
     m_statusFollowLabel->setObjectName(QStringLiteral("footerFollow"));
     m_statusFollowLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    m_statusFollowLabel->setTextFormat(Qt::PlainText);          // a group's or a target's own name
     m_statusFollowLabel->setProperty("helpTopic", QStringLiteral("stage-targets.md"));
     m_statusFollowLabel->hide();
     addFooterChip(sb, m_statusFollowLabel, QStringLiteral("follow"), true);
@@ -11844,7 +11812,7 @@ void App::initStatusBar()
     m_statusOverridesChip = new QToolButton(this);
     m_statusOverridesChip->setObjectName("footerOverrides");
     m_statusOverridesChip->setAutoRaise(true);
-    setChipStyle(m_statusOverridesChip, QStringLiteral("QToolButton { color: #a06000; font-weight: bold; padding: 0 6px; border: none; }"));
+    FooterChips::setStyle(m_statusOverridesChip, QStringLiteral("QToolButton { color: #a06000; font-weight: bold; padding: 0 6px; border: none; }"));
     m_statusOverridesChip->hide();
     // A plain click lets go of everything, as it always did; while busking
     // over a cue the chip says "Park or Clear" and the click offers both.
@@ -11894,7 +11862,7 @@ void App::initStatusBar()
     m_statusTestChip = new QToolButton(this);
     m_statusTestChip->setObjectName("footerTestChannels");
     m_statusTestChip->setAutoRaise(true);
-    setChipStyle(m_statusTestChip, QStringLiteral("QToolButton { color: #a06000; font-weight: bold; padding: 0 6px; border: none; }"));
+    FooterChips::setStyle(m_statusTestChip, QStringLiteral("QToolButton { color: #a06000; font-weight: bold; padding: 0 6px; border: none; }"));
     m_statusTestChip->hide();
     connect(m_statusTestChip, &QToolButton::clicked, this, [this]() {
         if (m_doc != nullptr && m_doc->testChannels() != nullptr)
@@ -12761,8 +12729,8 @@ void App::slotUpdateStandby()
         if (!wasHeld)
         {
             m_statusStandby->setProperty("goHeld", true);
-            m_statusStandby->setStyleSheet(QStringLiteral("QToolButton { color: white; background: #d08a1c; "
-                                                          "font-weight: bold; padding: 0 6px; }"));
+            FooterChips::setStyle(m_statusStandby, QStringLiteral("QToolButton { color: black; background: #d08a1c; "
+                                                                  "font-weight: bold; padding: 0 6px; border: none; }"));
         }
         const QString shown = QFontMetrics(m_statusStandby->font()).elidedText(held, Qt::ElideRight,
                                                                                qBound(150, width() / 3, 520));
@@ -12776,7 +12744,7 @@ void App::slotUpdateStandby()
     if (wasHeld)
     {
         m_statusStandby->setProperty("goHeld", false);
-        m_statusStandby->setStyleSheet(QString());
+        FooterChips::setStyle(m_statusStandby, QLatin1String(kPlainButtonSheet));
         if (m_statusFitTimer != nullptr)
             m_statusFitTimer->start();
     }
@@ -13123,7 +13091,7 @@ void App::slotUpdateHealthFooter()
         // Only on a change: setStyleSheet() re-polishes the label (and can
         // re-lay the status bar) even when handed the same sheet, and this
         // runs twice a second for as long as the app is open.
-        setChipStyle(m_statusLoadLabel, QString::fromLatin1(m_loadLevel == 2 ? red
+        FooterChips::setStyle(m_statusLoadLabel, QString::fromLatin1(m_loadLevel == 2 ? red
                                                   : ((m_loadLevel == 1 || stalled) ? amber : green)));
     }
 
@@ -13156,13 +13124,13 @@ void App::slotTimelineControlChanged()
         if (active)
         {
             setChipText(m_statusTimelineLabel, tr("● UNDER TIMELINE CONTROL"));
-            setChipStyle(m_statusTimelineLabel, green);
+            FooterChips::setStyle(m_statusTimelineLabel, green);
             m_statusTimelineLabel->show();
         }
         else if (suspended)
         {
             setChipText(m_statusTimelineLabel, tr("❚❚ TIMELINE SUSPENDED — VC control"));
-            setChipStyle(m_statusTimelineLabel, amber);
+            FooterChips::setStyle(m_statusTimelineLabel, amber);
             m_statusTimelineLabel->show();
         }
         else
@@ -13229,7 +13197,6 @@ void App::slotPadModeChanged(Doc::PadMode mode)
     if (m_statusPadModeLabel == NULL)
         return;
     QString label;
-    QString color = QStringLiteral("#0a8");
     switch (mode)
     {
     case Doc::PadModeFixtureSelect:
@@ -13246,9 +13213,8 @@ void App::slotPadModeChanged(Doc::PadMode mode)
         m_statusPadModeLabel->hide();
         return;
     }
-    m_statusPadModeLabel->setText(
-        tr("<span style='color:%1;font-weight:bold;'>"
-           "▦ Pad: %2</span>").arg(color).arg(label));
+    FooterChips::setStyle(m_statusPadModeLabel, QStringLiteral("QLabel { color: #00aa88; font-weight: bold; }"));
+    m_statusPadModeLabel->setText(tr("▦ Pad: %1").arg(label));
     m_statusPadModeLabel->show();
 }
 
@@ -13376,13 +13342,13 @@ void App::updateFollowChip()
         add(tr("◎ Follow · %1").arg(word));
     }
     m_followChipVariants = variants;
-    m_followChipColour = colour;
+    FooterChips::setStyle(m_statusFollowLabel, QStringLiteral("QLabel { color: %1; font-weight: bold; }").arg(colour));
     m_statusFollowLabel->setProperty("fullText", variants.first());
     {
         // The one fitStatusBar() picked last time, if it is still as long.
         const int was = m_statusFollowLabel->property("followVariant").toInt();
         const int at = qBound(0, was, variants.size() - 1);
-        m_statusFollowLabel->setText(followChipHtml(variants.at(at)));
+        m_statusFollowLabel->setText(variants.at(at));
         m_statusFollowLabel->setProperty("followVariant", at);
     }
     m_statusFollowLabel->setToolTip(variants.first() + QStringLiteral("\n\n") + pc->followSpotStatusText()
@@ -13488,21 +13454,20 @@ void App::updatePadRoleChip()
         m_statusFitTimer->start();
 }
 
-QString App::followChipHtml(const QString &plain) const
-{
-    return QStringLiteral("<span style='color:%1;font-weight:bold;'>%2</span>")
-        .arg(m_followChipColour, plain.toHtmlEscaped());
-}
-
 int App::followChipWidth(const QString &plain)
 {
     // Measured as the chip draws it: the same font, margins and markup.
     if (m_followChipMeasure == nullptr)
+    {
         m_followChipMeasure = new QLabel(this);
+        m_followChipMeasure->setTextFormat(Qt::PlainText);
+    }
     m_followChipMeasure->hide();
     m_followChipMeasure->setFont(m_statusFollowLabel->font());
     m_followChipMeasure->setContentsMargins(m_statusFollowLabel->contentsMargins());
-    m_followChipMeasure->setText(followChipHtml(plain));
+    if (m_followChipMeasure->styleSheet() != m_statusFollowLabel->styleSheet())
+        m_followChipMeasure->setStyleSheet(m_statusFollowLabel->styleSheet());
+    m_followChipMeasure->setText(plain);
     return qMax(m_followChipMeasure->sizeHint().width(), m_followChipMeasure->minimumSizeHint().width());
 }
 
@@ -13544,17 +13509,15 @@ void App::slotProgrammerDirtyChanged(bool dirty)
     const bool docDirty = m_doc->isModified();
     if (docDirty || hasNew)
     {
-        m_statusProgrammerLabel->setText(
-            tr("<span style='color:#e60000;font-weight:bold;'>"
-               "● Programmer: %1</span>").arg(detail));
+        FooterChips::setStyle(m_statusProgrammerLabel, QStringLiteral("QLabel { color: #e60000; font-weight: bold; }"));
+        m_statusProgrammerLabel->setText(tr("● Programmer: %1").arg(detail));
         m_statusProgrammerLabel->setToolTip(
             tr("The programmer is holding edits that are not saved yet."));
     }
     else
     {
-        m_statusProgrammerLabel->setText(
-            tr("<span style='color:#909090;font-weight:bold;'>"
-               "◍ Programmer: %1 (saved, revertable)</span>").arg(detail));
+        FooterChips::setStyle(m_statusProgrammerLabel, QStringLiteral("QLabel { color: #909090; font-weight: bold; }"));
+        m_statusProgrammerLabel->setText(tr("◍ Programmer: %1 (saved, revertable)").arg(detail));
         m_statusProgrammerLabel->setToolTip(
             tr("Saved. The programmer still holds each scene's pre-edit state, "
                "so Revert can undo these edits."));
@@ -13600,14 +13563,14 @@ void App::updateStatusBar()
             if (toCheck.isEmpty() && m_statusMessage.isEmpty() == false)
             {
                 setChipText(m_statusModeLabel, m_statusMessage);
-                setChipStyle(m_statusModeLabel, QString());
+                FooterChips::setStyle(m_statusModeLabel, QString());
             }
             else
             {
                 setChipText(m_statusModeLabel, toCheck.isEmpty()
                     ? tr("No outputs: preview only")
                     : tr("No outputs: preview only · %n to check", "", toCheck.count()));
-                setChipStyle(m_statusModeLabel, "QLabel { color: #909090; }");
+                FooterChips::setStyle(m_statusModeLabel, "QLabel { color: #909090; }");
             }
             m_statusModeLabel->setCursor(Qt::PointingHandCursor);
             QStringList lines;
@@ -13649,7 +13612,7 @@ void App::updateStatusBar()
             setChipText(m_statusModeLabel, m_statusMessage.isEmpty()
                 ? ReadyLight::badgeTextFor(verdict, 0) + QStringLiteral(" · ") + tr("%n note(s)", "", notes.count())
                 : m_statusMessage + QStringLiteral(" · ") + tr("%n note(s)", "", notes.count()));
-            setChipStyle(m_statusModeLabel, m_statusMessage.isEmpty() ? style : QString());
+            FooterChips::setStyle(m_statusModeLabel, m_statusMessage.isEmpty() ? style : QString());
             m_statusModeLabel->setCursor(Qt::PointingHandCursor);
             QStringList lines;
             foreach (const ShowStatus::Entry &e, notes)
@@ -13660,7 +13623,7 @@ void App::updateStatusBar()
         else if (verdict != ReadyLight::Ready)
         {
             setChipText(m_statusModeLabel, ReadyLight::badgeTextFor(verdict, checks));
-            setChipStyle(m_statusModeLabel, style);
+            FooterChips::setStyle(m_statusModeLabel, style);
             m_statusModeLabel->setCursor(Qt::PointingHandCursor);
 
             QStringList lines;
@@ -13681,12 +13644,12 @@ void App::updateStatusBar()
             if (m_statusMessage.isEmpty())
             {
                 setChipText(m_statusModeLabel, ReadyLight::badgeTextFor(verdict, 0));
-                setChipStyle(m_statusModeLabel, style);
+                FooterChips::setStyle(m_statusModeLabel, style);
             }
             else
             {
                 setChipText(m_statusModeLabel, m_statusMessage);
-                setChipStyle(m_statusModeLabel, QString());
+                FooterChips::setStyle(m_statusModeLabel, QString());
             }
         }
     }
@@ -13746,7 +13709,7 @@ void App::updateRigNetworkFooter()
         return;
     }
     setChipText(m_statusRigNetLabel, text);
-    setChipStyle(m_statusRigNetLabel, alarm
+    FooterChips::setStyle(m_statusRigNetLabel, alarm
         ? QStringLiteral("QLabel { color: #e60000; font-weight: bold; }")
         : QStringLiteral("QLabel { color: #d08000; font-weight: bold; }"));
     QStringList tip = st.reasons;
@@ -13779,7 +13742,7 @@ void App::updateShowOnlyFooter()
         return;
     }
     setChipText(m_statusShowOnlyLabel, text);
-    setChipStyle(m_statusShowOnlyLabel, QStringLiteral("QLabel { color: #d08000; font-weight: bold; }"));
+    FooterChips::setStyle(m_statusShowOnlyLabel, QStringLiteral("QLabel { color: #d08000; font-weight: bold; }"));
     QStringList names;
     foreach (quint32 id, k->showOnlyFixtures())
         if (const Fixture *fx = m_doc->fixture(id))
@@ -13853,7 +13816,7 @@ void App::updateHazardFooter()
             break;
         case OutputRuleKeeper::LookNone: break;
     }
-    setChipStyle(m_statusHazardLabel, QStringLiteral("QLabel { color: %1; font-weight: bold;%2 }").arg(colour, extra));
+    FooterChips::setStyle(m_statusHazardLabel, QStringLiteral("QLabel { color: %1; font-weight: bold;%2 }").arg(colour, extra));
     m_statusHazardLabel->setProperty("hazardState", int(st));
     m_statusHazardLabel->setProperty("hazardLook", OutputRuleKeeper::callLookWord(look));
     QStringList tip;
@@ -13949,7 +13912,7 @@ void App::updateReviewStatus()
     if (blockers + warnings == 0)
     {
         setChipText(m_statusReviewLabel, tr("Reviewed"));
-        setChipStyle(m_statusReviewLabel, QStringLiteral("QLabel { color: #909090; }"));
+        FooterChips::setStyle(m_statusReviewLabel, QStringLiteral("QLabel { color: #909090; }"));
     }
     else
     {
@@ -13959,7 +13922,7 @@ void App::updateReviewStatus()
         if (warnings > 0)
             parts << tr("%1 ⚠").arg(warnings);
         setChipText(m_statusReviewLabel, tr("Review · %1").arg(parts.join(QLatin1Char(' '))));
-        setChipStyle(m_statusReviewLabel, blockers > 0 ? QStringLiteral("QLabel { color: #c0392b; font-weight: bold; }")
+        FooterChips::setStyle(m_statusReviewLabel, blockers > 0 ? QStringLiteral("QLabel { color: #c0392b; font-weight: bold; }")
                                                         : QStringLiteral("QLabel { color: #b9770e; }"));
     }
     const QString summary = tr("Show Review: %1 blockers, %2 warnings, %3 notes open; %4 marked Not a Problem. "

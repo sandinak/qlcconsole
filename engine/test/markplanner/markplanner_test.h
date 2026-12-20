@@ -44,6 +44,9 @@ private slots:
      *  show with it on is opened, opening one saved without the setting
      *  starts it off, at the default lead time. */
     void openingAShowWithoutMoveInBlackStartsItOff();
+    /** A lit fixture read while its frame is being built (its dimmer at 0
+     *  until the faders are written) is not taken for dark. */
+    void aHalfBuiltFrameIsNotDark();
     /** The "pre-positioning N heads" count follows the planner's pre-sets. */
     void thePresetCountFollowsThePlanner();
     /** Q38: a Show Tree list set On pre-positions with the show's setting
