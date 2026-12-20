@@ -2056,6 +2056,10 @@ QByteArray BoardTransport::mcuStripText(const QStringList &names, int line)
         text.replace(QChar(0x00B7), QLatin1Char('.'));
         if (text.size() > 6 && text.contains(QRegularExpression(QStringLiteral("\\d"))))
             text.remove(QLatin1Char(' '));
+        /* Selected and tracked (">T0.0.1"): the strip is blue for tracked
+           already, so the T goes and the cue stays whole (walk 12-20). */
+        if (text.size() > 6 && text.startsWith(QLatin1String(">T")))
+            text.remove(1, 1);
         QByteArray cell = text.left(6).toLatin1();
         for (char &c : cell)
             if (uchar(c) < 0x20 || uchar(c) > 0x7E)
