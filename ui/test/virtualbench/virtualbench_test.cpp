@@ -90,6 +90,8 @@
 #include "showtreecontroller.h"
 #include "speedmasters.h"
 #include "programmercontroller.h"
+#include "showmanager/showmanager.h"
+#include "show.h"
 #include "boardlogdialog.h"
 #include "surfacemap.h"
 #include "surfacelayout.h"
@@ -3106,22 +3108,44 @@ void VirtualBench_Test::walk31TheModeKeysAreNamedAsTheirKeycaps()
     view.show();
     settle(300);
     walkShot(QStringLiteral("walk31-1-board-picture"), &view);
+    // The picture: each key's job drawn on it, its printed name in its tooltip.
     for (const int note : { kWAudioTrack, kWAudioInst })
     {
         const quint32 ch = quint32(128 + note);
         const QString cap = note == kWAudioTrack ? QStringLiteral("AUDIO TRACK") : QStringLiteral("AUDIO INST");
+        const QString job = note == kWAudioTrack ? QStringLiteral("Show") : QStringLiteral("Build");
         const QString words = QStringLiteral("painted \"%1\", drawn \"%2\", tip \"%3\"")
                                   .arg(view.paintedLabel(ch), view.drawnWords(ch), view.toolTipFor(ch).left(200));
-        walkCheck(S, view.paintedLabel(ch).contains(cap, Qt::CaseInsensitive) || view.drawnWords(ch).contains(cap, Qt::CaseInsensitive),
-                  QStringLiteral("the picture draws the key as \"%1\"").arg(cap), words);
+        walkCheck(S, view.paintedLabel(ch) == job && view.toolTipFor(ch).contains(cap),
+                  QStringLiteral("the picture draws \"%1\" on %2, its tooltip names it \"%2\"").arg(job, cap), words);
+        // Design: the key changes the mode; its Board Log line, for the record.
         const int f = int(m_footerMessages.size());
         const qint64 t = QDateTime::currentMSecsSinceEpoch();
         QVERIFY(xtKey(xt, note));
         settle(300);
-        walkCheck(S, footerSince(f).contains(cap), QStringLiteral("%1 pressed: the footer names it so").arg(cap), footerSince(f));
-        const QString logged = boardLogSince(u, t).join(QStringLiteral(" / "));
-        walkCheck(S, logged.contains(cap), QStringLiteral("%1 pressed: the Board Log names it so").arg(cap), logged.left(500));
-        walkShot(QStringLiteral("walk31-2-%1-footer").arg(note == kWAudioTrack ? QStringLiteral("audio-track") : QStringLiteral("audio-inst")),
+        qInfo().noquote() << QStringLiteral("[Walk 31] %1 in Design: footer %2; Board Log %3")
+                                 .arg(cap, footerSince(f), boardLogSince(u, t).mid(0, 2).join(QStringLiteral(" / ")));
+        QVERIFY(xtKey(xt, kWMidiTracks));
+        settle(200);
+    }
+    // Operate, Cues mode: the mode key alone asks for SHIFT, by its printed name.
+    m_app->doc()->setMode(Doc::Operate);
+    settle(300);
+    const auto design = qScopeGuard([this]() { m_app->doc()->setMode(Doc::Design); });
+    for (const int note : { kWAudioTrack, kWAudioInst })
+    {
+        const QString cap = note == kWAudioTrack ? QStringLiteral("AUDIO TRACK") : QStringLiteral("AUDIO INST");
+        const int f = int(m_footerMessages.size());
+        QVERIFY(xtKey(xt, note));
+        settle(300);
+        const QString shown = footerSince(f) + QStringLiteral(" / showing: ") + m_app->statusBar()->currentMessage();
+        if (note == kWAudioTrack)
+            walkCheck(S, shown.contains(QStringLiteral("press AUDIO TRACK")),
+                      QStringLiteral("Operate, AUDIO TRACK alone: the footer's \"press AUDIO TRACK\" line"), shown);
+        else
+            qInfo().noquote() << QStringLiteral("[Walk 31] Operate, AUDIO INST alone: footer %1").arg(shown);
+        walkShot(QStringLiteral("walk31-2-operate-%1-footer").arg(note == kWAudioTrack ? QStringLiteral("audio-track")
+                                                                                     : QStringLiteral("audio-inst")),
                  m_app->statusBar());
     }
     settle(200);
@@ -3142,39 +3166,71 @@ void VirtualBench_Test::walk32TheModeLampsAreSentAgainAfterTheRelease()
     QVERIFY2(xt != nullptr, "the X-Touch was not set up");
     XtSeen seen(xt);
     const QString S = QStringLiteral("32");
+    BoardTransport *bt = m_app->doc()->controlMap()->transport();
     QVERIFY(xtKey(xt, kWAudioTrack));
     settle(500);
-    // Press, release, then a second's wait.
-    QVERIFY(xt->send("90 3E 7F"));
-    settle(80);
-    const qint64 released = QDateTime::currentMSecsSinceEpoch();
-    QVERIFY(xt->send("90 3E 00"));
-    settle(1000);
-    walkCheck(S, seen.lamp(kWMidiTracks) == 1, QStringLiteral("MIDI TRACKS blinks (velocity 1)"), QString::number(seen.lamp(kWMidiTracks)));
-    walkCheck(S, seen.lamp(kWInputs) == 127 && seen.lamp(kWAudioTrack) == 127 && seen.lamp(kWAudioInst) == 127,
-              QStringLiteral("INPUTS, AUDIO TRACK, AUDIO INST lit steadily (127)"),
-              QStringLiteral("%1 %2 %3").arg(seen.lamp(kWInputs)).arg(seen.lamp(kWAudioTrack)).arg(seen.lamp(kWAudioInst)));
-    // The Board Log: the release in, then the mode lamps out again about 0.25 s later.
-    qint64 inAt = -1, againAt = -1;
-    for (const SurfaceBoardLog::Entry &e : m_app->doc()->surfaceSetup()->boardLog()->entries(u))
-    {
-        if (e.msecs < released - 50)
-            continue;
-        if (inAt < 0 && e.dir == SurfaceBoardLog::In
-            && (e.bytes == QByteArray::fromHex("903E00") || e.bytes == QByteArray::fromHex("803E00")))
-            inAt = e.msecs;
-        else if (inAt >= 0 && againAt < 0 && e.dir == SurfaceBoardLog::Out && e.bytes.size() == 3
-                 && (uchar(e.bytes.at(0)) & 0xF0) == 0x90 && uchar(e.bytes.at(1)) >= 62 && uchar(e.bytes.at(1)) <= 65
-                 && e.msecs - inAt >= 100)
-            againAt = e.msecs;
-    }
-    const qint64 delay = inAt >= 0 && againAt >= 0 ? againAt - inAt : -1;
-    walkCheck(S, delay >= 150 && delay <= 450, QStringLiteral("the Board Log shows the mode lamps re-sent ~0.25 s after the release"),
-              QStringLiteral("release logged %1, lamps again %2 ms after").arg(inAt >= 0 ? QStringLiteral("yes") : QStringLiteral("no")).arg(delay));
-    QStringList tail = boardLogSince(u, released - 50);
-    qInfo().noquote() << "[Walk 32] Board Log from the release:\n" << tail.mid(0, 40).join(QLatin1Char('\n'));
-    walkBoardLogShot(QStringLiteral("walk32-1-board-log"), u);
-    walkShot(QStringLiteral("walk32-1-footer"), m_app->statusBar());
+    auto pressMidiTracks = [&](const QString &when, bool timeline) {
+        QVERIFY(xt->send("90 3E 7F"));
+        settle(80);
+        const qint64 released = QDateTime::currentMSecsSinceEpoch();
+        QVERIFY(xt->send("90 3E 00"));
+        settle(1000);
+        walkCheck(S, seen.lamp(kWMidiTracks) == 1, when + QStringLiteral(": MIDI TRACKS blinks (velocity 1)"),
+                  QString::number(seen.lamp(kWMidiTracks)));
+        walkCheck(S, seen.lamp(kWInputs) == (timeline ? 127 : 0),
+                  when + (timeline ? QStringLiteral(": INPUTS lit steadily (127)") : QStringLiteral(": INPUTS dark (0): no Timeline to switch to")),
+                  QString::number(seen.lamp(kWInputs)));
+        walkCheck(S, seen.lamp(kWAudioTrack) == 127 && seen.lamp(kWAudioInst) == 127,
+                  when + QStringLiteral(": AUDIO TRACK, AUDIO INST lit steadily (127)"),
+                  QStringLiteral("%1 %2").arg(seen.lamp(kWAudioTrack)).arg(seen.lamp(kWAudioInst)));
+        // The Board Log: the release in, then the mode lamps out again about 0.25 s later.
+        qint64 inAt = -1, againAt = -1;
+        for (const SurfaceBoardLog::Entry &e : m_app->doc()->surfaceSetup()->boardLog()->entries(u))
+        {
+            if (e.msecs < released - 50)
+                continue;
+            if (inAt < 0 && e.dir == SurfaceBoardLog::In
+                && (e.bytes == QByteArray::fromHex("903E00") || e.bytes == QByteArray::fromHex("803E00")))
+                inAt = e.msecs;
+            else if (inAt >= 0 && againAt < 0 && e.dir == SurfaceBoardLog::Out && e.bytes.size() == 3
+                     && (uchar(e.bytes.at(0)) & 0xF0) == 0x90 && uchar(e.bytes.at(1)) >= 62 && uchar(e.bytes.at(1)) <= 65
+                     && e.msecs - inAt >= 100)
+                againAt = e.msecs;
+        }
+        const qint64 delay = inAt >= 0 && againAt >= 0 ? againAt - inAt : -1;
+        walkCheck(S, delay >= 150 && delay <= 450, when + QStringLiteral(": the Board Log shows the mode lamps re-sent ~0.25 s after the release"),
+                  QStringLiteral("release logged %1, lamps again %2 ms after").arg(inAt >= 0 ? QStringLiteral("yes") : QStringLiteral("no")).arg(delay));
+    };
+
+    // Without a Timeline.
+    walkCheck(S, !bt->hasTimeline(), QStringLiteral("start: the show has no Timeline"), QString::number(bt->hasTimeline()));
+    pressMidiTracks(QStringLiteral("no Timeline"), false);
+    walkBoardLogShot(QStringLiteral("walk32-1-no-timeline-board-log"), u);
+    walkShot(QStringLiteral("walk32-1-no-timeline-board-picture-window"), m_app);
+
+    /* With one: a Show in the show, the Timeline tab opened once (as a person
+       opens it) so it is the Timeline's show, then back to the Show Tree. */
+    Show *show = new Show(m_app->doc());
+    show->setName(QStringLiteral("Act Show"));
+    QVERIFY(m_app->doc()->addFunction(show));
+    const quint32 showId = show->id();
+    ShowManager *timeline = ShowManager::instance();
+    QVERIFY(timeline != nullptr);
+    for (int i = 0; i < m_app->m_tab->count(); ++i)
+        if (m_app->m_tab->widget(i) == timeline || m_app->m_tab->widget(i)->isAncestorOf(timeline))
+            m_app->m_tab->setCurrentIndex(i);
+    settle(400);
+    m_app->m_tab->setCurrentWidget(ShowTreeView::instance());
+    settle(200);
+    const auto noShow = qScopeGuard([this, showId]() {
+        m_app->doc()->deleteFunction(showId);
+        settle(200);
+    });
+    walkCheck(S, bt->hasTimeline(), QStringLiteral("start: the show has a Timeline (Act Show)"), QString::number(bt->hasTimeline()));
+    QVERIFY(xtKey(xt, kWAudioTrack));
+    settle(500);
+    pressMidiTracks(QStringLiteral("with a Timeline"), true);
+    walkBoardLogShot(QStringLiteral("walk32-2-timeline-board-log"), u);
     QVERIFY2(m_walkDiffs.isEmpty(), qPrintable(m_walkDiffs.join(QLatin1Char('\n'))));
 }
 
@@ -3218,7 +3274,9 @@ void VirtualBench_Test::walk33to38UserIsSpeedMode()
     walkCheck(S, upper.value(4).isEmpty() && upper.value(5).isEmpty() && upper.value(6).isEmpty()
                      && colours.value(4) == kWOff && colours.value(5) == kWOff && colours.value(6) == kWOff,
               QStringLiteral("strips 5-7 dark"), joined(upper) + QStringLiteral(" colours ") + joined(colours));
-    walkCheck(S, upper.value(7) == QLatin1String("Main"), QStringLiteral("strip 8 \"Main\""), joined(upper));
+    walkCheck(S, upper.mid(0, 4) == QStringList({ QStringLiteral("Speed1"), QStringLiteral("Speed2"), QStringLiteral("Speed3"),
+                                                   QStringLiteral("Speed4") }) && upper.value(7) == QLatin1String("Main"),
+              QStringLiteral("upper lines Speed1..Speed4, strip 8 \"Main\""), joined(upper));
     walkCheck(S, lower.value(1).startsWith(QStringLiteral("TL")) && colours.value(1) == kWBlue,
               QStringLiteral("master 2 follows the Show timeline: \"TL\", blue"), joined(lower) + QStringLiteral(" colours ") + joined(colours));
     walkShot(QStringLiteral("walk33-1-speed-window"), m_app);
@@ -3265,8 +3323,13 @@ void VirtualBench_Test::walk33to38UserIsSpeedMode()
     walkCheck(S, footerSince(f).contains(QStringLiteral("push V-Pot 2 to follow the show timeline again"), Qt::CaseInsensitive),
               QStringLiteral("footer \"push V-Pot 2 to follow the show timeline again\""), footerSince(f));
     walkShot(QStringLiteral("walk36-1-taps-footer"), m_app->statusBar());
+    f = int(m_footerMessages.size());
     QVERIFY(xtKey(xt, kWPush1 + 1));
     settle(400);
+    walkCheck(S, (footerSince(f) + m_app->statusBar()->currentMessage()).contains(QStringLiteral("follows the show timeline again")),
+              QStringLiteral("V-Pot 2 pushed: footer \"follows the show timeline again\""),
+              footerSince(f) + QStringLiteral(" / showing: ") + m_app->statusBar()->currentMessage());
+    walkShot(QStringLiteral("walk36-2-push-footer"), m_app->statusBar());
     walkCheck(S, sm->mode(1) == SpeedMasters::Follow && seen.colours().value(1) == kWBlue
                      && seen.line(1).value(1).startsWith(QStringLiteral("TL")),
               QStringLiteral("V-Pot 2 pushed: blue, TL"), joined(seen.line(1)) + QStringLiteral(" colours ") + joined(seen.colours()));
@@ -3290,8 +3353,9 @@ void VirtualBench_Test::walk33to38UserIsSpeedMode()
     qint64 t = QDateTime::currentMSecsSinceEpoch();
     QVERIFY(xtKey(xt, kWRec1 + 7));
     settle(500);
-    walkCheck(S, seen.colours().value(7) == kWGreen && seen.line(1).value(7).startsWith(QStringLiteral("MIC")),
-              QStringLiteral("REC 8 Listen: green, MIC"),
+    walkCheck(S, seen.colours().value(7) == kWGreen && seen.line(1).value(7).startsWith(QStringLiteral("MIC"))
+                     && seen.line(1).value(7).size() <= 6,
+              QStringLiteral("REC 8 Listen: green, a lower line starting MIC, 6 characters at most"),
               QStringLiteral("colour %1, \"%2\", footer %3, log %4").arg(seen.colours().value(7)).arg(seen.line(1).value(7))
                   .arg(footerSince(f), boardLogSince(u, t).join(QStringLiteral(" / ")).left(400)));
     walkShot(QStringLiteral("walk38-1-listen-footer"), m_app->statusBar());

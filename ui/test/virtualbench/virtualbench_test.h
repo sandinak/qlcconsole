@@ -212,11 +212,14 @@ private slots:
     /** Step 30: Cues mode, a strip with no group: MUTE, SOLO and its V-Pot
      *  each say how to give it one, in the footer and the Board Log. */
     void walk30AStripWithNoGroupSaysHowToGiveItOne();
-    /** Step 31: the Surfaces board picture names AUDIO TRACK and AUDIO INST
-     *  as their keycaps do, and the footer and Board Log use those names. */
+    /** Step 31: the Surfaces board picture draws AUDIO TRACK's and AUDIO
+     *  INST's jobs (Show, Build) on them, their printed names in the
+     *  tooltips; in Operate the footer asks for SHIFT by the printed name. */
     void walk31TheModeKeysAreNamedAsTheirKeycaps();
     /** Step 32: MIDI TRACKS pressed and let go: its lamp blinks, the other
-     *  mode keys are lit, and the lamps are sent again after the release. */
+     *  mode keys are lit (INPUTS only when the show has a Timeline), and
+     *  the lamps are sent again after the release; walked without a
+     *  Timeline and with one. */
     void walk32TheModeLampsAreSentAgainAfterTheRelease();
     /** Steps 33-38: USER is Speed mode: the masters on the strips, rate,
      *  BPM, taps, follow, pause, Listen, and Operate's way in and out. */
