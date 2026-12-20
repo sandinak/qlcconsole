@@ -1579,6 +1579,12 @@ EXT), EXT keeps its patch for its DIN jacks but is no longer a board, and the
 footer and the Board Log say so once): it is set up on it
 when you plug it in (*Behringer X-Touch ready on universe 5*, with **Undo**),
 with its feedback line (the lamps, the motors and the scribble strips need it).
+**X-Touch EXT** is never a second board, even on a computer that was once
+told it was one: it is not in **Boards**, has no chip, and the Board Log
+does not listen for it after a replug. When the cable is pulled nothing more
+is sent to the board's port; put back, qlcconsole waits for the X-Touch to
+ask to connect (or about 1.5 s if it does not) before it sends its lights,
+motors and scribble strips, and sends them a few at a time.
 
 ![The X-Touch as the app draws it: Play as GO, Rewind as Back, Shift + Stop as the stop, the master fader as the Grand Master, and faders 1-4 given groups](../images/board-x-touch.png)
 
@@ -2399,8 +2405,8 @@ The name the computer gives the board is matched loosely: case, a trailing
 not matter, but another model's word does (an *APC40 mkII* is never taken
 for an *APC40*). A board with several ports is set up on the one its
 profile uses: the APC64 on **APC64 DAW**, the APC mini mk2 on its
-**Control** port. Its other ports show under it in **Connections ▸ Control
-surfaces** as *part of APC64 (not used by qlcconsole)*; nothing to patch
+**Control** port. Its other ports show under it in **Control ▸ Control
+Surfaces…** as *part of APC64 (not used by qlcconsole)*; nothing to patch
 there.
 
 The **MaizeDMX** shows up as **USB2.0-MIDI Port 1**, a name many cheap
@@ -3572,6 +3578,13 @@ Unplug the board first if it is plugged in.
     after 10 s either *N message(s) from X-Touch INT in the 10 s after it
     came back* or *Nothing from X-Touch INT …*, which says whether the
     board talked to the computer at all after the replug.
+    *Also expect:* in the Board Log, no **OUT** line between *Gone
+    (unplugged or asleep): X-Touch INT* and the board's own *the board
+    asks the host to connect: answered* (or, if it never asks, about
+    1.5 s after *Found again*); after that the lights go out over a
+    fraction of a second, not all on one millisecond; and nothing at all
+    about *X-Touch EXT* (no *Found again*, no *Listening*), and only one
+    X-Touch in **Control ▸ Control Surfaces… ▸ Boards**.
 
 ### PMJ Black 1
 

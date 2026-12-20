@@ -73,6 +73,7 @@ private slots:
     void theShowTreeSaysItHoldsCuesAndHits();
     /** Q68: Window ▸ Effects is Build ▸ Effects; no Effects window. */
     void windowEffectsIsBuildEffects();
+    void recordAsACueNeedsTheShowTree();
     void withBuildHiddenItsJumpsLandInTheShowTree();
     void helpOpensOnWhatIsInFront();
     void virtualConsoleKeysDontClashWithTheApp();
@@ -368,11 +369,14 @@ private slots:
      *  window: it duplicates the cue (Dump DMX's Ctrl+D made it ambiguous,
      *  and neither fired). Nothing selected: Dump DMX has the key. */
     void ctrlDOnTheShowTreeDuplicates();
-    /** Bench 060b R2.1: on the Shows page Cmd/Ctrl+D (New video), E (New
-     *  sequence), A (New audio) and N (Add a track, not File ▸ New) act; a
-     *  text field there keeps Cmd/Ctrl+A for Select All, and the Show Tree
-     *  keeps its Cmd/Ctrl+D. */
+    /** Bench 060b R2.1: on the Shows page Cmd/Ctrl+E (New sequence), N (Add
+     *  a track, not File ▸ New) and D (Duplicate, on the whole page) act; New
+     *  video and New audio have no key; a text field there keeps Cmd/Ctrl+A
+     *  for Select All, and the Show Tree keeps its Cmd/Ctrl+D. */
     void theShowsPagesAddKeysActThereOnly();
+    /** On the Timeline page a real Cmd/Ctrl+A selects every clip, with the
+     *  timeline focused and from the Functions list beside it. */
+    void cmdASelectsEveryClipOnTheTimeline();
     /** WF1-A: Cmd/Ctrl+D in Build's Palettes, Effects and Scenes lists
      *  duplicates the selection; Cmd/Ctrl+C then V in Effects copies the
      *  effect (it copied the outline's scene). */
@@ -416,6 +420,7 @@ private slots:
     /** Bench 060b R1.9: the desk's STOP and a board's emergency-stop key
      *  say "ALL OFF" on the footer; a board key's job says what it did. */
     void anEmergencyStopSaysSoOnTheFooter();
+    void leavingOperateMidShowKeepsTheShowByDefault();
     /** Q313: the Grand Master follows its fader at once, nothing waits. */
     void theGrandMasterFollowsItsFaderAtOnce();
 

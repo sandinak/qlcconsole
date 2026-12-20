@@ -572,6 +572,8 @@ private:
     // exists by the time App is constructed — see main.cpp), so selecting
     // "Default" can restore the true native palette exactly.
     QPalette m_defaultPalette = qApp->palette();
+    /** macOS changed its appearance since: read it again for the Default theme. */
+    bool m_defaultPaletteStale = false;
 
 private:
     QTabWidget* m_tab;
@@ -1017,6 +1019,9 @@ public slots:
      *  qlcconsole view -- it runs on, for the Show Tree's Workbench). What
      *  opened in Build opens in the Show Tree when it isn't. */
     bool buildInView() const { return tabInView(tr("Build")); }
+    /** Whether the Show Tree is a tab of the current view: not in Classic
+     *  QLC+, nor at a show level (or in a set of tabs) without it. */
+    bool showTreeInView() const { return tabInView(tr("Show Tree")); }
     /** THE switch for the Functions window (Function Manager), board Q32:
      *  shown, it is a tab of its own again and Window → Functions brings it
      *  forward; hidden -- the qlcconsole view -- it has no tab and Window →
@@ -1495,9 +1500,7 @@ private:
      *  shows the longest that fits (fitStatusBar()) rather than dropping the
      *  chip -- the last ones keep only what the pad just did. */
     QStringList m_followChipVariants;
-    QString m_followChipColour;
     QLabel *m_followChipMeasure = nullptr;      ///< measures a variant, never shown
-    QString followChipHtml(const QString &plain) const;
     int followChipWidth(const QString &plain);
     /** The hazards chip's lines, longest first (OutputRuleKeeper::
      *  hazardChipVariants()): the footer shows the longest that fits. */

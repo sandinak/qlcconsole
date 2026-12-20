@@ -1,18 +1,343 @@
-# TODO — open work
+# TODO — the roadmap and open work
 
-Only what is still to do. Shipped work — with its build notes, follow-ons
-and "not yet verified on the rig" caveats — is in [DONE.md](DONE.md); the
-sections moved there on 2026-10-11 are under "Moved from TODO.md". When
-something ships, move its entry to DONE.md. See also the session memory
-under `~/.claude/.../memory/`.
+Only what is still to do, grouped by release line. Shipped work, with its
+build notes, is in [DONE.md](DONE.md): when something ships, move its entry
+there (the clean-ups' moves are under "Moved from TODO.md (2026-12-16)"
+and "(2026-12-20)"). Direction and guardrails: [STRATEGY.md](STRATEGY.md).
 
-**Release numbering (board Q193, 2026-11-01):** 0.3.1 merged into 0.4.0. One release, **0.4.0**, carries the 0.3.1 polish, all of 0.4 and most of 0.5; 0.3.1 never ships separately. "0.3.1", "0.4" and "0.5" in the sections below are roadmap names and stay as written. Releasing is the user's call.
+**Release lines** (docs/dev/RELEASE.md "Release lines"): `main` is
+production, **0.6.x**, the line the Feb 3, 2027 show runs on. `next` is
+**0.7.0**, the announce release (alpha, then betas on the updater's
+Pre-release channel). A fix lands on main and reaches next by the main →
+next merge; a feature lands on next only. Older section titles keep the
+roadmap names they were written under ("0.4", "0.5", "0.5.x"); the
+release-line headings below say where each item stands now.
 
 ---
 
+## The roadmap at a glance (2026-12-20)
+
+### 0.6.x on `main`: production, until the Feb 3 show
+
+1. **0.6.0** (was due Dec 18; held, not yet published). The release branch
+   (VERSION 0.6.0, fixtures, translations, dated notes) is built and full-
+   gated on ender, local only. It is held while a rare late cue in the pad
+   bench test (seen on evoms only, also on main 4e4e1c807) is traced: two
+   of three failures were the test reading levels mid-build, and Move in
+   black reads them the same unsafe way (fix `fix/mib-half-frame`, going
+   into the main train and 0.6.0). Then: re-gate, the owner's yes, the Pi
+   .deb, `make perf` once on a quiet host, notarizing, and the clean-Mac
+   DMG check (EvoAudioMBP is on loan: another Mac or a VM). Steps:
+   docs/dev/RELEASE.md. PR #39 (the site fact-check's help wording) folds
+   into it.
+2. **Waiting for a main train** (each a fix or tooling, no features):
+
+   | Item | Branch / PR | State |
+   |---|---|---|
+   | Gate pool stays awake; Windows name check works there | PR #33 | in the main train being gated |
+   | Monitor tests run alone (wall-clock paint limit) | PR #35 | in the main train being gated |
+   | Move in black reads levels safely | `fix/mib-half-frame` | in the main train being gated |
+| Bench footer fix | 14efdb542 | in the main train being gated |
+   | Pool watchdog, pre-sleep list, memory limit | PR #34 | open |
+   | Art-Net: one writer at a time on the shared socket (upstream 5bffa939) | PR #40 | needs pool `--strict` |
+   | Course Lesson 2.8, Typing the show (+ two command-line fixes) | PR #44 | strict and CI green; owner OK'd 12-20 |
+   | Help: pictures of power distribution | PR #46 | open |
+   | gitsync: the full gate's line wins over a later strict line | `claude/project-thread-vntg4t` | built 12-14, never trained |
+
+3. **Show nits and bench fixes only.** The show is written in the app every
+   day; those fixes go before anything else. Nothing else lands on main.
+4. **Stability and performance before the show.** Done: a 4 h soak on
+   evoms (12-17: worst tick 18 ms, RSS flat) and the show-safety read of
+   0.6.0 against 0.5.2 (12-19, no show-stopper; leftovers below). Left:
+   `make perf` after 0.6.0 and again at the freeze, a release check on a
+   clean Mac, a reboot of evoms before Feb 3 (swap). **evoms is the show
+   Mac**; the on-site checklist is
+   [PMS_ONSITE_CHECKLIST.md](PMS_ONSITE_CHECKLIST.md) (its "Running the
+   show on 0.6" lists the behaviour changes to rehearse). The owner sets
+   Behaves as: Light on the four fountain relays in the show file.
+5. **Production freeze**: about Jan 20 (suggested, not yet confirmed).
+
+### 0.7 on `next`: the announce release
+
+**On next** (a42408ab4, 2026-12-20). Leftovers are in each section below.
+- *Show Tree and running*: the 0.7 UI redesigns (R1–R3, A, B, C, S, state
+  colour roles, the Student cue page), sub-cues (GO plays the cue's own
+  look, Sub GO steps and loops), Rehearsal mode and Rehearse a cue list,
+  faster cue picks and undo (PR #26) with row patching, the Library's group
+  rows, Preview in Design as a setting, tips with an off switch (PR #31).
+- *Boards*: X-Touch Show Tree and Build modes, tracked values on the board
+  (own layer on ENTER, SHIFT+ENTER updates the source), strip state
+  colours, the ▼ drill (lights, colour, effect), Speed mode on USER, a game
+  pad aiming inside a layer, the bench ideas (MUTE, SOLO flash, F1 blink,
+  Design/Operate key), label strips at the measured spacing (PR #25).
+- *Rig and output*: floor follow phases 1 and 2 with the fitted offsets,
+  layer rides and the virtual dimmer for RGB-only lights (PR #7), the
+  Connections Protocol and Target columns, the OLA node check, RDM
+  discovery and setup (PR #12), WLED pixels by DDP, the effect engine
+  speed-up (writeDMX 8.4 → 2.7 ms, cached base values, number answers),
+  real-time universe threads only up to what the Mac serves (PR #37).
+- *Other*: workspace levels L3 and L4, Pad Run / MSC / MTC on Windows,
+  video track Mute (sound only) and Disable, hold updates for a show
+  (PR #36).
+
+**Built, waiting for a next train or the owner's OK:**
+
+| Item | Branch / PR | State |
+|---|---|---|
+| Heights from the stage deck; house floors (flat, rake, pit) | PR #41 | strict gate=0, CI green; ready |
+| Engine fixes and picks from upstream QLC+ (reviewed to 1bd1e92c1) | PR #42 | needs pool `--strict` |
+| Matrix Veins effect (rising lightning veins, near and far) | PR #43 | built; preview video in project files |
+| DDP: Fix on Device leaves the board's brightness alone; softer realtime-off message | PR #11 (2 commits past next) | built |
+| Web fixture library, phase 1 (Search online in Add Fixture, nightly index) | `claude/project-thread-65mcj8` | built 12-16 |
+| Site reel: record the website's clips from the app | PR #17 | used for the site; not gated |
+| Roadmap note: performer tracking with UWB tags | `claude/project-thread-oq1d2m` (aad507b4e) | docs only; its text is in "Later" below |
+
+**Waiting on the owner:**
+- **Web fixture library phase 2** (Share a definition to OFL / QLC+): the
+  owner's OK to contact OFL's maintainers. Proposal:
+  https://claude.ai/artifact/AwT6kBMPWjq1mF26MBkVfD
+- **Windows bench** for Pad Run / MSC / MTC (docs/dev/WINDOWS_CLASSROOM.md)
+  before it rides a beta; a Win11 bench box is undecided. Code signing
+  waits for a real Windows school.
+- **Bench passes on hardware**: the X-Touch 0.7 steps
+  (`/mnt/project-files/xtouch-07/bench-steps.md`, on evoms), DDP and the
+  OLA check on the real WLED and Pi, RDM on a real fixture (USB Pro).
+- **Companion module**: publishing it is the owner's call.
+
+**Candidates for 0.7, not started** (each wants an ROI line first,
+STRATEGY.md guardrails):
+- **X-Touch**: spare keys steps 3 and 4 (Colour/Beam keys, Effect key with
+  the jog picker), the V-Pot aiming fallback and its one-time tip; the drill
+  for other attributes and members; run features (per-cue motor faders on
+  GO, Pages on BANK, Control Map places Part B). The X-Touch is not in the
+  show rack, so these ride the announce release.
+- **The iCON P1-M with its display**: port the X-Touch features when the
+  display add-on arrives; APC64 pad colours for the strip states.
+- **Floor follow phase 3** (a tracker or a simple camera as TargetFeed) and
+  EffectFit counting floor lights.
+- **Effect engine, next**: what still allocates per tick (GC), then the
+  threading scope (`/mnt/project-files/perf/effect-engine-threading-scope.md`).
+- **Control surfaces CS4–CS8** and the bench passes no surface has had
+  since the Build era ("Control surfaces" below).
+- **Controller looks per pad type**, Steam Deck first (needs his Deck).
+- **Timeline P3 and P4** (markers bound to sections, a timecode ruler) and
+  the cue-list clip's leftovers ("Cue lists on the timeline" below).
+- Q265 from the 2026-11-18 decisions: a Build scene dropped on a cue lands
+  as layers, and ▣ blocks get Make It Layers….
+
+### Later (0.8 and after, not scheduled)
+
+- **Performer tracking with UWB tags** (owner, 2026-12-18: on the roadmap,
+  looked at after this year's comp season). Worn UWB tags with fixed
+  anchors, the way BlackTrax and zactrack do it: about 10 cm and a few ms,
+  one tag per named performer, as one more source for floor follow phase 3's
+  TargetFeed (beside a simple camera). Wi-Fi sensing was looked at and
+  ruled out: about 0.5 to 1 m at best for one person in a trained room,
+  hundreds of ms behind, no idea who is who, and it falls apart with a
+  cast, a full house's phones, 2.4 GHz wireless DMX and moving scenery.
+  Start with a hobby UWB kit on the bench; wants an ROI line first.
+
+Everything else below: the leftovers of shipped features, the work that
+needs the real rig, the asked-for backlog and the ideas. Nothing there is
+promised to a release; pick from it into a release line with an ROI line.
+STRATEGY.md's "not built" list still holds (no Ableton Link, NDI, audio
+engine, OSCQuery, multi-user editing, QLC+ 5 parity, relative layers).
+
+---
+
+# 0.6.x: production
+
+## Watch: WledConfigCheck_Test::aFixtureAtAnOldAddressFollowsItsDeviceByMac
+
+Counted 2 HTTP posts instead of 1 once on dink under load (feat/046-candle-safety's
+run, 2026-11-14), passed on rerun. Network-timing test against FakeWled: if it
+fails again, make it wait on the first post's reply instead of counting.
+
+## His PL-4003 definition: Layout Width 64 for 40 heads
+
+His user definition of "PL-4003 1 Bar" says Layout Width="64" but has 40
+heads, so effects and the rig view spread its pixels over the first 62 % of
+the bar. Fix in his file (Width="40"); ask before touching it.
+
+## Show-safety read of 0.6.0: not fixed (2026-12-19, low odds)
+
+The read of the DMX output path, playback and GO found no show-stopper; the
+held-GO repeat and the off-thread ALL OFF were fixed (main 4e4e1c807). Left:
+- emergencyStop's holdStageMachinery runs `OutputLayer::set` on a plugin
+  thread for an OSC/MSC ALL OFF (only with machinery fixtures).
+- `GenericFader::m_gate` is a plain pointer across threads (hazard layers
+  only).
+- Web access narrows to the show network when the show has spotters or crew
+  calls.
+- Companion resends a wrong PIN on reconnect, and five tries lock PIN entry
+  for 30 s: check Companion's PIN matches the show's.
+- LookEditor's constructor reads `m_pageColor` and its neighbours before
+  they are set, in fitPageWidth (lookeditor.h lacks `= -1`).
+
+## Record as a Cue: follow-ups (after main ad8bc3192, 2026-12-19)
+
+- In Design, with a cue previewed over a running list, recording can darken
+  a docked scene.
+- The hint should say that clicking the new cue in Design previews it.
+- A test of the DMX through a GO of the recorded cue.
+- Not yet benched on hardware: on dink's list with the next build.
+
+## Platforms and soak findings — open (2026-10-16)
+
+- **Windows: engine ticks slow on heavy shows** — on the scaled soak show
+  (94 universes, 2560 pixel fixtures) the tick can't keep its rate on
+  Windows. `fix/win-tick-perf` (merged): the universe threads' per-tick
+  qDebug formatting held their fader locks (68 ms mean tick, 660% CPU on the
+  VM), and MinGW's std::recursive_mutex leaked a kernel Event per fader
+  (~5000 handles/s). GenericFader uses QRecursiveMutex on Windows now: STRESS
+  show on the VM at 8.1 ms / 0.2% over / 287% CPU, handles flat at ~1600
+  (Linux on ender: 2.3 ms / ~165%). What's left is ordinary engine work
+  (Scene::processValue, GenericFader::write). Still in CHANGELOG known issues
+  until a heavy show is soaked on Windows.
+- **The STRESS show is too heavy for the Windows 10 VM** — soak the VM
+  with a lighter show; heavy-show Windows numbers want real hardware.
+- **macOS: the on-screen app's memory grows** — about 50 MB/h in the
+  first soak's real-show phase (RSS 201 → 1116 MB, no crash, ticks fine);
+  neither the engine nor the App driven offscreen reproduces it. The
+  second soak runs with `--heap-track` (hourly `heap -s` / `vmmap
+  --summary`): diff two snapshots for what grew. **2026-11-06 (0.4.1):**
+  an hour of `stresstest/studiosoak/` -- DanceHysteria-0.6 with the
+  Lighting Studio in front, the Rig Overview open and looks cycling,
+  offscreen, `MallocStackLogging=1`, snapshots every 10 min -- does not
+  grow: footprint 286 MB at 1 min, 273-311 MB after, 302 MB at 60 min (it
+  moves with the looks playing; ~65 MB of it is the stack logging), `leaks`
+  0 at all six snapshots, the heap 187.0 MB at 12 min and 190.4 MB at
+  52 min (the faders' FadeChannel hashes for the looks then running,
+  harfbuzz font tables, the Rig Overview's throw cache: all bounded). So what grows is
+  what offscreen does not draw: the Cocoa backing store / CoreAnimation
+  path. Left: kronk's `--heap-track` snapshots (not on ender) or a
+  `vmmap --summary` diff of the real app on kronk's screen.
+- **WLED config check: log noise** — reported from the soak logs (where
+  it logs from is not yet pinned down); find what logs it and how often,
+  and quiet it.
+- **Windows CI test step: fails the job (2026-10-26)** — the earlier
+  "all 142 test binaries pass" (`fix/win-tests-and-nits`, run 38938082831)
+  went stale: by 2026-10-24, 16 of 190 programs failed there unnoticed
+  because the step was informational (TEST_MATRIX W1–W3: braced lists of
+  `&Doc::signal`, unexported `Fixture`/`FixtureGroup`/UI classes, plugin
+  signals by member pointer). Fixed (`fix/windows-rc4`); the step now fails
+  the job, a program that can't run on the runner goes in its `SKIP` list
+  with a reason, and `dllsignals_test` catches the pattern on every platform.
+- **Windows leftovers** — not code-signed (SmartScreen warns); ~95 MB
+  installer, mostly ffmpeg codec DLLs from Qt Multimedia (trim if it
+  matters); `QLCIOPlugin`'s moc lives in each plugin DLL as well as the
+  engine, so outside a plugin its signals are connected by name
+  (`dllsignals_test` enforces it); no `-Werror` on MinGW, by design. Still to confirm on the VM:
+  the main window's outer edges resizing, audio, DMX USB/D2XX, the file
+  associations, and opening a .qlcc whose definitions the VM lacks.
+
+---
+
+# 0.7: next
+
+## Floor follow (his ask 2026-12-13, 0.7; docs/design/FLOOR_FOLLOW.md)
+
+- ~~Phase 2: a target bound to a fixture (an uplight as a focus point), the
+  focus observation record (in the show)~~ built; ~~a fit of a head's
+  offsets from two or more observations, listed in the focus report~~
+  built (FocusFit, "Measured points", the plot's Take Fitted Offsets; on
+  next 076e2c89f). Left: fitting a head's place and facing (only offsets
+  are fitted); a UI test of Take Fitted Offsets.
+- Phase 3: TargetFeed into FollowSpotMover (a tracker's positions, the
+  stick a trim), driven by a test; a simple-camera reader later.
+- EffectFit's "Runs on N of M" does not count floor lights (it cannot know
+  where a fixture stands): a followspot look with step bars in it reads
+  "Runs on 2 of 6". Teach it the floor, or say why.
+
+## OLA nodes: check now, more later (0cradu, 2026-12-15; on next since train/next-i3)
+
+Built: the read-only check (`OlaNodeCheck`, ui/src/olanodecheck.*): every
+unicast Art-Net / sACN target that answers olad's web API on :9090 has its
+patch read and compared (an input listening for exactly what is sent, an
+output behind it); footer `ola.config` with Open OLA Page, the leg's ⚠ in
+Connections, live status in the connection settings. Help: connections.md
+"OLA nodes". Tested against a real olad 0.10.9's answers.
+
+ROI: reach = any show with a Pi/OLA node (the owner's rig has one on the show VLAN);
+cost ~1 day; it turns "why is that universe dark" into one footer line.
+
+Leftovers, not built (each its own yes):
+- **Bench on the real node** (the Pi's OLA, 172.18.2.218): open a show sending
+  it Art-Net, see the right line; unpatch its output on the OLA page, see the
+  footer within 30 s.
+- **Fix on Node**: write the missing input/output patch with olad's
+  `/new_universe` / `/modify_universe` POSTs after a confirmation, as WLED's
+  Fix on Device (~1-2 days). Art-Net net/subnet live in OLA's plugin config
+  files, not the web API, so only the universe's low nibble can be matched.
+- **Discovery**: olad registers its web page over DNS-SD; WledDiscovery's
+  mDNS browse could list OLA nodes, which would also cover multicast sACN
+  (no address in the patch today) (~1 day).
+- olad on another web port (`-p`): one setting, if anyone asks.
+
+## RDM: find and set up fixtures (his ask 2026-12-16, 0.7; docs/design/RDM_DISCOVERY.md)
+
+- ~~Phase 1 (find, read, set) and phase 2's core (RdmUid on a fixture, In
+  the Show, send the show's address)~~ built on claude/project-thread-e2858j
+  (PR #12): Art-Net per-port RDM (`QLCIOPlugin::sendRDMToPort`), AtcFlush,
+  multi-block TOD, `RdmSession`, `RdmDevicesDialog` from Connections. On
+  next since train/next-i3 (2026-12-19). Left: a bench, OLA's dummy RDM devices on the Pi
+  (patch its dummy RDM port to an Art-Net universe), then the USB Pro
+  (on order 2026-12-16) on a real RDM fixture.
+- Left: Connections' node row saying **RDM · N devices** once searched; the
+  Patch dialog's **From RDM…** (create fixtures from what was found);
+  **Move Fixture to the Device's Address** (only the device side is
+  offered); ACK_OVERFLOW answers re-asked and joined (none of phase 1's PIDs
+  overflow); the old upstream RDM Manager (`ui/src/rdmmanager.*`, never
+  reachable) can go once the raw-PID panel is an Advanced disclosure here.
+- Phase 3: sensors, lamp/device hours, pan/tilt invert, RDMnet/LLRP for
+  sACN-world gateways (needs a device to bench).
+- The research notes from 2026-08 to 2026-10 (the CR041R node's missing
+  RDM bit, OLA as a zero-hardware target, the reconcile cases, why a
+  fixture keeps its UID) moved to DONE.md, "Moved from TODO.md
+  (2026-12-20)".
+
+## X-Touch on 0.7: what is left (68t0cz, on next since train/next-j)
+
+Built: Show Tree and Build modes, tracked values (ENTER = own layer in this
+cue for the touched attribute, SHIFT+ENTER = update the source cue), strip
+state colours and lower-line markers, the ▼ drill (lights, then colour,
+then effect: the order was Claude's pick, not yet confirmed by the owner),
+USER = Speed mode, a game pad aiming inside a layer, label strips. Plans:
+docs/design/SURFACE_STATE_COLOURS.md and the spare-keys plan
+(https://claude.ai/artifact/BTEjb4eVqiYekpLaAw7Bet). Left:
+- Spare keys step 3 (AUX = Colour, BUSES = Beam) and step 4 (OUTPUTS =
+  Effect, the jog picks the effect); Pages loses AUX (decided 12-13).
+- Aiming from the V-Pots (with acceleration) when no pad is there, and the
+  one-time `Tips::gamepadAims()` tip.
+- The drill for pan/tilt and the other attributes, and for a group's
+  members (proposed: a group is one fader, SEL splits it).
+- The same strip states on the APC64 (pad colours) and the iCON P1-M's
+  display add-on (text works as MCU; its colour bar is iCON's own message,
+  capture it from a DAW first). Port the X-Touch features to the iCON when
+  the add-on arrives (owner, 12-18).
+- The bench steps in `/mnt/project-files/xtouch-07/bench-steps.md` (0.7
+  checks on evoms only).
+
+## Hold updates for a show: follow-ups (PR #36, on next since train/next-l)
+
+Built as a per-computer setting (Settings ▸ General ▸ Software Update,
+both days included; that reading is not yet confirmed by the owner). Not
+covered: fixture Definition Updates and the online fixture library during
+the hold; a per-show date in place of a per-computer one; a Show Status
+line.
+
+## Upstream QLC+ intake for 0.7 (reviewed to master 1bd1e92c1, 2026-12-18)
+
+PR #40 (Art-Net socket, main) and PR #42 (the rest, next) carry the picks;
+the log is docs/dev/UPSTREAM.md on the PR #42 branch. Left as their own
+intakes: translations (not over the qlcconsole_*.ts renames), KissFFT
+(29929e87 + f2267a60, changes the audio bands), fixtures through
+sync-fixtures at release, and the features (passthrough modes, rescan).
+
 ## Workspace levels: after L1 (board Q249, Q340–Q344)
 
-L1 is built (docs/design/WORKSPACE_LEVELS.md §6: the model, the registry
+L1 to L4 are built (L3 and L4, with Advanced's engine settings, on next
+since train/next-a). L1 (docs/design/WORKSPACE_LEVELS.md §6: the model, the registry
 `ui/src/levelregistry.cpp`, View ▸ Workspace's levels, the footer chip,
 Teaching's reset and PIN unlock, Classic's rule, the menus and tabs, the
 script editor at Advanced, Clear Hold at End and Shift-Click a Tab moved).
@@ -25,58 +350,40 @@ Still to do:
   for L3: the Show Tree's layer-page raw channel values, the production
   switcher, the head-layout grid editor's own Grey, Output rules in the
   shared rig menu, a click on a greyed control opening the notice.
-- **L3, the rest**: Connections and the hub, the VC, Simple Desk, the
-  Settings pages (Settings ▸ Advanced ▸ Scripts moves up with the script
-  editor), Show Review's fix buttons.
-- **Advanced's expert settings (Q343)**: the registry has their switch
-  points (`settings.engine.framerate`, `settings.engine.threads`,
-  `settings.engine.priority`, `values.rawbesidenames`, `help.diagnostics`),
-  marked follow-up; build the settings themselves: the engine frame rate,
-  real-time universe threads, output thread priority, DMX values beside
-  palette names, and the diagnostics in Help ▸ Troubleshooting.
+- ~~**L3, the rest**~~ built on claude/project-thread-7giuaa (for the
+  `next` line, 0.7): Connections read-only at Student (pane, undo, Test,
+  Universes page under a banner, no rename in place, read-only right-click),
+  show control & sync and web access, the hub's Set Up…, the VC's design
+  actions and Settings, group making and the head-layout grid, Output
+  Rules… in the shared rig menu, Settings ▸ Advanced / Performance / AI
+  Assist as greyed pages with a Switch banner (`ShowLevel::bindPage()`),
+  Scripts and Effects up to Advanced, the footer's and Show Review's fixes
+  to a hidden place (`ShowStatus::setActionLevel()`), and a click on a
+  greyed menu item or toolbar button opening the notice. Decided while
+  building (WORKSPACE_LEVELS.md §6, "L3 as built"): Assign to Control…
+  stays at Student (lesson 2.6 uses it), the production switcher stays
+  (+ Production is Student's), the layer page has no typed raw value left
+  to grey, Simple Desk was the L1 tab row. Open: the pad test is in
+  Control ▸ Control Surfaces…, folded at Student since L1, so a student
+  cannot test a pad (the table wanted it shown).
 - CS10 (retiring New Programmer Frame from Input Profile…) is done with the
   L1 cleanups: the counted-item-by-item total now holds.
 
-## Perf re-check (from the 0.5.0 release)
+## Pad Run, MSC and MTC in on Windows (board Q257) -- built for 0.7, bench left
 
-The perf guard's `scene_frame_170_ns` read +19% on a loaded ender (+6%
-alone); re-check on a quiet machine. (The notarization resubmit and the
-Homebrew-Qt bundler's QtSvg copy are done on `fix/051-release-tooling`; the
-bundler is unverified on a real Homebrew Qt 6.12 build.)
+Built on `claude/project-thread-madrlk` for the `next` line: the Win32 MIDI
+input takes SysEx (MIM_LONGDATA buffers: MSC, MTC full frames), Xbox pads
+through XInput (triggers apart: the emergency stop could not be made with
+winmm), DualShock 4 / DualSense through winmm into the layout, a pad's
+arrival seen (WM_DEVICECHANGE), and `PadRun::padRunSupported()` true on
+Windows. **Left: the Windows bench** in docs/dev/WINDOWS_CLASSROOM.md (Win11,
+a real Xbox and PlayStation pad, QLab MSC GO and MTC) before it rides a beta.
 
-## Decided 2026-11-18 (board Q263–Q273, all the recommended answers)
+## Control surfaces (asked 2026-11-17; CS1–CS3 shipped, the rest is a 0.7 candidate)
 
-Workflow (docs/design/WORKFLOW_EVAL_2026-11-17.md):
-- **Q263** a cue layer's effect is designed in the docked Workbench pane
-  (Build's designer, on that layer's fixtures, In Context / Solo, Keep on
-  This Layer / Save in This Show, ↩); the modal Design Effect… window goes.
-- **Q264** in the qlcconsole view, Library + Palette ▸ Effect and Edit
-  Effect open that designer; the Look Editor keeps every other palette
-  type (changes Q228; course lesson 2.4 steps 5–7 rewritten).
-- **Q265** a Build scene dropped on a cue lands as layers (groups and looks
-  copied, palettes shared), ⌥ keeps it ▣; ▣ blocks get Make It Layers….
-- **Q266** keep "Show Tree"; add "cue lists, cues and hits" to its tooltip,
-  Window entry and help title.
-- **Q267** Build stays out of the qlcconsole view's default tabs.
-
-Surfaces (docs/design/CONTROL_SURFACES_AUDIT_2026-11-17.md):
-- **Q268** the safety floor (CS1, ~2 days) is the first 0.5.x item.
-- **Q269** a dedicated GO on a desk surface needs no arm; hits and
-  functions from a surface fire only in Operate at a live place.
-- **Q270** a surface e-stop: one learned button (a second press confirms
-  at learn time), ALL OFF through the one path, never held; Companion's key
-  needs a 1 s hold; never a fader or encoder.
-- **Q271** the PMJ overlay retires onto Control Map defaults + an
-  encoder-bank preset (APC40 and X-Touch the same).
-- **Q272** scoped controls: places, narrowest live wins, following the
-  show by itself (first slice: buttons).
-- **Q273** bench surfaces he has: PMJ, APC40 (mk1 and mk3, as written),
-  X-Touch MIDI, Stream Deck, Launchpad, APC mini, APC64.
-
-## Control surfaces before 0.6.0 (asked 2026-11-17)
-
-Branson: control surfaces haven't had attention lately; they get it in
-0.5.x, before 0.6.0. The MIDI/OSC surface work (PMJ overlay, APC40 mk2,
+Branson: control surfaces hadn't had attention (2026-11-17); CS1 to CS3
+shipped in 0.5.x, the X-Touch work went to 0.7 (its own section above).
+The MIDI/OSC surface work (PMJ overlay, APC40 mk2,
 X-Touch Mini encoder banks, Control Map, Stream Deck / Companion) was
 designed for the Build era, before the Show Tree, Run, the One GO path,
 the double-GO guard and the e-stop rules. An audit and ranked plan is being
@@ -104,7 +411,7 @@ control), **CS5 + CS8** together on the PMJ (Q271), then **CS6** faders and
 **CS7** scoped buttons (Q272) -- CS7 wants CS3's lamp words and CS4's clash
 warning under it.
 
-## Controller looks per pad type: Steam Deck first (0.5.x, planned 2026-11-17)
+## Controller looks per pad type: Steam Deck first (planned 2026-11-17; a 0.7 candidate)
 
 Today the pad picture (`FocusControlMap`) has two looks: Xbox (also every
 unknown pad) and PlayStation (DualShock 4 / DualSense: names, symbols,
@@ -120,252 +427,6 @@ touchpad, light bar). Asked: a look per controller type.
   never point at the wrong button; he owns none, risk is students' pads.
 
 ROI: findability for students on the pad they hold; no engine change.
-
-## Pad Run, MSC and MTC in on Windows (board Q257, for 0.5.x)
-
-Refused on Windows for 0.5.0 (`PadRun::padRunSupported()`): arming, MSC cue
-commands and MIDI timecode in; the pad's emergency stop and MSC ALL OFF / STOP
-still work. The fix is a 0.5.x item: the HID plugin's hotplug and the MIDI
-SysEx input path behave differently there. **Needs a Windows bench check** (the
-Win10 VM and a real pad) of hotplug, the stop, and an MSC GO from QLab, then
-lift the refusal and drop the "Windows: not yet" notes in docs/features/show-control.md.
-
----
-
-## Two legs of one universe on two lines of one plugin: one live target
-
-Undo and save now keep each leg's own target (fix/051-patch-legs:
-`OutputPatch::lineParameters()` reads the leg's cache when the plugin's one
-store belongs to the other line). What is *sent* is unchanged: QLCIOPlugin
-still keeps one output line and one parameter map per universe
-(`PluginUniverseDescriptor`), so the second leg has no live target of its own
-inside the plugin. The full fix is a per-(universe, line) store in the
-plugin interface. Pre-existing (stock).
-
-## Watch: WledConfigCheck_Test::aFixtureAtAnOldAddressFollowsItsDeviceByMac
-
-Counted 2 HTTP posts instead of 1 once on dink under load (feat/046-candle-safety's
-run, 2026-11-14), passed on rerun. Network-timing test against FakeWled: if it
-fails again, make it wait on the first post's reply instead of counting.
-
-## Effect host cost over many pixels (perf/053-effect-host, 2026-11-22) -- cut, leftovers
-
-What it was: over the show's 96 step bars (6,144 pixel heads) the host's own
-work for one effect frame cost 14.2 ms a tick when the effect drew nothing
-and 21.9 ms with every head lit (val, Intel, Release). Branson, 2026-11-17:
-adding the uplights to Fire Spread made the rig visualisation "very chunky
-slow", worst while the front spreads.
-
-Cut to 3.6 / 9.1 ms by taking the per-head work out of the tick: the cells and the type filter are kept until the fixtures
-or their modes change, each member's aim objects are made once and changed
-in place (so no cell is named again), the look's base values are worked out
-only when something reads one (a colour effect never does), each head's
-channels come off its mode once, an answer's keys go into their places
-instead of being searched for thirty times a head, and the cells' array is
-copied inside the engine instead of named place by place.
-On dink (M-series, Release) the same two cases went 3.68 / 5.30 -> 0.68 /
-1.83 ms, and a whole Fire Spread tick over the rig 5.88 -> 3.64 ms.
-Guarded by **SpreadEffects_Test::theHostTickCostOverTheStepBars**, which
-reports every piece and holds two SHARES -- the cells and the look's base
-under a tenth of the tick, the arguments under half the answers -- plus a
-per-row budget. The shares are what fail on the old code: an absolute
-budget set from Intel numbers passes it on an M-series Mac (found by
-gating the pre-change engine on dink, 2026-11-22).
-
-Left open:
-
-- **The look's base values still cost about 3.3 ms when an effect reads
-  one** (a dimmer or level intent, or a look that points a head), and the
-  show's rig has such heads. Caching them safely needs the argument
-  snapshot of
-  [EFFECT_TICK_THREADING.md](../design/EFFECT_TICK_THREADING.md#the-smallest-safe-first-slice):
-  `QLCPalette` has no "a value changed" signal to invalidate on.
-- **Reading the answers is the floor that is left** (7.3 ms with every head
-  lit): one `QJSValueIterator` and one JS object a head. A flat
-  protocol -- the script's answers written into a typed array the host reads
-  as one block -- would remove it, and is a real API change.
-- **One fixture group of 6,144 heads still lays its cells out every tick**:
-  the kept list covers the loose-fixture path and (for a second) the
-  multi-group stage grid, not a single big laid-out group.
-- Never measured on **kronk** (the Intel show laptop) with the real show:
-  val stands in for it.
-- The tick is still on the GUI thread, on purpose:
-  [EFFECT_TICK_THREADING.md](../design/EFFECT_TICK_THREADING.md).
-
-## Candidate: Run / Tools switch as a cue step (Q251, not to build now)
-
-Run/Tools switch as a cue step (like the venue focus cue): owner's Q251 "as
-a cue'd request or something". Since Q251 the pad no longer switches roles
-(View + Menu held put a wired PlayStation clone into its Xbox mode and off
-USB); the Run tab's Pad: button is the switch. A cue flagged "Tools here"
-(as `setCuesFocusCall`) could put the pad into Tools when the list reaches
-it and back to Run on the next GO, so a pre-show focus block needs no
-laptop click.
-
-ROI (first guess): reach = shows with a pre-show focus block run from a pad
-(few now; his PMS show will); value = one laptop click saved per show, and
-no reach for the laptop mid-pre-show; cost = small (FocusCallCue's pattern:
-a cue flag, its arm/disarm on cueCurrent, the Run tab's line, tests, help);
-risk = a role change by a GO the operator did not mean (needs the same
-"said on every surface" as FOCUS). Rough ROI 2: after 0.5.0 unless he asks.
-
-## His PL-4003 definition: Layout Width 64 for 40 heads
-
-His user definition of "PL-4003 1 Bar" says Layout Width="64" but has 40
-heads, so effects and the rig view spread its pixels over the first 62 % of
-the bar. Fix in his file (Width="40"); ask before touching it.
-
----
-
-## Plot: fixture labels wrap mid-word (pre-existing, 0.4.6 follow-up)
-
-The ux-reviewer saw fixture names on the plot wrap inside a word ("In the
-b/ox", "Front s/trip") at every size; the platform labels had the same fault
-and were fixed in 0.4.5 (one line each, size then name dropped as room
-shrinks). Do the same for fixture labels.
-
----
-
-## Props a person holds, on cue (asked 2026-11-14) -- being built (feat/045-held-props)
-
-Asked for: a prop (a staff and the like) is given to a Person to hold and
-moves with them; a cue says when they get it and when it is taken from
-them. Hand-held, infrared-controlled candles the same way, as an effect to
-show: no "getting" to draw, they simply have them from a cue and lose them
-on a cue.
-
-Where it attaches (no new model): the wand is already "held by a Person"
-(docs/design/FOUNTAIN_WAND.md), a prop is a stage target, and where a
-target is per cue is Blocking (docs/design/BLOCKING.md, tracked on the
-cue). So: "held by" becomes a property any prop target can have, and it
-is tracked per cue like a place in a Blocking (held from this cue, let go
-at that one), read by the one position reader
-(MonitorProperties::targetPosition) so the Studio, the plot and every aim
-follow the holder.
-
-Decided 2026-11-14 (his answers):
-- **The candles are driven by the show**, through the tower IR blaster:
-  Art-Net to a Raspberry Pi that replays the candle remote's buttons
-  (~/git/ir-artnet-controller; DMX-CHART.md and config.candles.yaml there).
-  One fixture of two channels for the whole room, since every candle hears
-  the same remote: ch 1 SELECT (0 nothing, 1 On, 2 Off, 3 Candle = flicker,
-  4 Light = steady, 5 Dim, 6 Brighten), ch 2 WINDOW (how long to keep
-  resending, in tenths of a second; 255 = constantly). So a cue's look
-  sets SELECT and WINDOW, and "the candles are on from this cue" is that
-  look; who holds one is the drawing only.
-- So the build is two parts: (a) a fixture definition for the blaster with
-  SELECT's values named (shipped, or his own: he made a type today), and a
-  way to draw what it last told the candles (on / off, flicker / steady,
-  the dim steps counted from the Dim / Brighten presses); (b) the held
-  prop, below.
-
-Decided 2026-11-14 (his answers to the three questions):
-- Who holds a prop is part of **Blocking** (so the cue whose blocking says
-  "held by X" is when they get it, and a later one that says otherwise is
-  when it is taken).
-- A held prop does **not** change what an Aim at the person covers: it is
-  drawn only ("given it's lit it won't matter").
-- The candles' drawn brightness is a guess and that is fine: full on every
-  On, then dimmed or not.
-
-ROI (first guess, to be put on the board with the questions): reach = the
-shows with hand props and the candle number; effort = small if it rides
-Blocking and the wand's "held by", medium if the candles are driven
-fixtures. Ships with help (stage-targets.md), a BLK- test, a course note
-where blocking is taught, and a CHANGELOG line.
-
----
-
-## Laptop fit (fix/043-laptop-fit, 2026-11-10) -- built, leftovers
-
-The first UX review's findings at 1024x640 (UX-34/36): scrolling Studio
-editors and tall dialogs, menu arrows clear of their text, nothing cut.
-Left from the code review:
-- [ ] The edge-label test (`theStudioEditorsFitALaptop`) is brittle: a label
-  with nowhere clear goes back home and the test fails for that fixed rig;
-  labels don't avoid each other or the plane badge.
-- [ ] "Shown outside the layout" looks one layout deep: a dialog child in a
-  nested layout would be a false finding. Walk the layout tree.
-- [ ] The off-screen dialog rule (1024x590 against `minimumSizeHint`) depends
-  on fonts: a dialog near the limit on macOS can fail only on Linux (DejaVu
-  is wider). Give it a margin or measure per platform.
-
-## Follow spot size and framing (feat/043-followspot-size-framing, 2026-11-10) -- built, leftovers
-
-D-pad Left/Right size a playing follow spot (Framing Size / Width on
-Subject / beam angle), Framing from the person's height, Save Positions
-keeps it (FollowSpotFraming, Scene::requestReaim(.., keepRunningFades)).
-- [ ] The re-aim after a size change runs 3 ticks (EffectInstance::
-  syncFollowBeam): a zoom still moving after that (an effect depth
-  fade-in, a fixture's own zoom smoothing, a slow tick) leaves the aim
-  for an in-between beam until something else re-aims. Re-aim until the
-  heads' beam angle stops changing instead (review round 3, finding 6).
-- [ ] Not checked on a real rig: a follow spot framed on a person with
-  real zoom heads (Branson's check).
-
-## Loaded gobos by name (feat/043-loaded-gobos, 2026-11-08) -- built, leftovers
-
-"I need to be able to configure some of the lights with a loaded gobo ..
-like the moon in AT-2 3." Gobo Wheels… names a slot's loaded glass
-(MonitorProperties::setGoboName, `Name=` on `<GoboSwap>`), opens on a
-selection or a group of one kind (one rig undo), and a Gobo look of that
-name finds it per unit (QLCPalette::resolveGobo → FixtureGlass). Names
-route through FixtureGlass::slotName (Look Editor, channel console). FIX-19.
-- [ ] Function Wizard's "Gobo macros" scenes still take the definition's
-  slot names (one scene per slot across a type).
-- [ ] A running scene keeps the slot it resolved at start; a name loaded
-  while it plays takes effect on its next start.
-
-## WLED pixels over Art-Net/sACN (feat/042-wled-pixels, 2026-11-07) -- built, leftovers
-
-Pixels (Multi RGB/RGBW) mode: a head per LED, the count read from the
-device, universes spanned as WLED lays them out, its own run of Art-Net
-universes, Fix on Device for Multi RGB, the route finding, both-ways said.
-
-- [ ] Not checked on the real WLED 16.0.1 (172.18.2.100): Branson's check.
-- [ ] DDP (WLED's own pixel protocol, UDP 4048) as its own connection,
-  "Network (WLED pixels, DDP)": one fixture, N heads, no universes. Plugs in
-  at WledFixture::sendsUniverses() (false: pixelDefinition() gets one run)
-  and a DDP output plugin reading the fixture's channels; Fix on Device needs
-  only Receive realtime streams on.
-- [ ] A pixel WLED in the inventory: the Patch dialog's planner places
-  fixtures within one universe; patch it with Give It Its Own Universe.
-
-## WLED setup from the show (feat/042-wled-write, 2026-11-07) -- built, one deferred
-
-Write Segments… (sprinkle loops) and Fix on Device's LED count are built.
-
-- [ ] Deferred (approved scope left it out): the WLED's brightness/power
-  limit (hw.led.maxpwr, per-output maxpwr/ledma) from the show's Max draw.
-  Same shape as the LED count: a finding, asked on its own, all of hw.led
-  sent back.
-
-## Free string (anchors) pixel path (feat/042-free-string, 2026-11-07) -- built, leftovers
-
-A fairy string laid anywhere through anchors on the plot: Add Anchor and
-clicks, drag, the anchor's menu (pin, reverse, insert, delete), Edit
-Anchors…, Write Segments… with each span's own Reverse.
-
-- [ ] Not verified on a real WLED string on the show VLAN (fake WLED only).
-- [ ] Anchors are absolute stage points: moving or duplicating the fixture
-  (the controller) leaves them where they are. Moving them with it, when
-  wanted, is not built.
-- [ ] Read Segments for a free string (pins from the device's segments).
-
-## Free Spin: an effect for heads with free pan/tilt rotation (spin, 2026-11-06, 0.4.2) -- built, leftovers
-
-Built on feat/042-free-rotate: FreeRotation (engine), free-spin.js, fitted
-picker, Show Tree rows, picker preview, help + API docs.
-
-- [ ] Rig view: draw the spin. The 2D/3D views read pan back from DMX
-  (AimSolver::headDirection) and only repaint when DMX changes, so a constant
-  spin value draws a still head; it needs a per-head turned angle integrated
-  from FreeRotation::Spin::speedOf() at a nominal rpm, and a repaint timer
-  while any head spins.
-- [ ] Speed reads "60" in the Show Tree, not "60 %"; a param unit for
-  percent would say it.
-- [ ] RPM: no pan/tilt definition in the library gives rpm yet (gobo and
-  prism ones do); the parser is there for those that will.
 
 ## Cue lists on the timeline, the timeline on timecode (design, 2026-11-04) — Q216–Q221 answered 2026-11-05 (all as recommended); P0, P1, P2 built (P1/P2 on feat/053-timeline-cuelists, 2026-12-06); P3–P4 not started
 
@@ -429,17 +490,204 @@ playhead is a clock the Show Tree chases (GO by position).
 - Not built: MTC out (LATER, ROI 1.6). LTC out (NO: needs an audio engine).
 - About 11.5 days in all.
 
+## Decided 2026-11-18 (board Q263–Q273, all the recommended answers; Q265 not built yet)
 
-## Release / Untrack wording and the tracking span (Q222, untrack, 2026-11-04) -- built
+Workflow (docs/design/WORKFLOW_EVAL_2026-11-17.md):
+- **Q263** a cue layer's effect is designed in the docked Workbench pane
+  (Build's designer, on that layer's fixtures, In Context / Solo, Keep on
+  This Layer / Save in This Show, ↩); the modal Design Effect… window goes.
+- **Q264** in the qlcconsole view, Library + Palette ▸ Effect and Edit
+  Effect open that designer; the Look Editor keeps every other palette
+  type (changes Q228; course lesson 2.4 steps 5–7 rewritten).
+- **Q265** a Build scene dropped on a cue lands as layers (groups and looks
+  copied, palettes shared), ⌥ keeps it ▣; ▣ blocks get Make It Layers….
+- **Q266** keep "Show Tree"; add "cue lists, cues and hits" to its tooltip,
+  Window entry and help title.
+- **Q267** Build stays out of the qlcconsole view's default tabs.
 
-ShowTreeController::untrackPlan / untrackLayers / trackSpan
-(showtreetrackops.cpp); grey-row menu (Release After This Cue, Untrack From
-This Cue, Go to <cue>) in ShowTreeView::fillLayerMenu; T column "⤳ N" with
-the span tooltip; `untrack` command word; glossary + show-tree.md + course.
-Decided (can change): Untrack is hidden on a layer's own row (not disabled);
-it is refused with the reason when the cue before is Cue-only or a reusable
-cue's use, the layer is included or back at the base, or it's the first
-sub-cue. The grey row's menu grows by two items (Untrack, Go to), by the ask.
+Surfaces (docs/design/CONTROL_SURFACES_AUDIT_2026-11-17.md):
+- **Q268** the safety floor (CS1, ~2 days) is the first 0.5.x item.
+- **Q269** a dedicated GO on a desk surface needs no arm; hits and
+  functions from a surface fire only in Operate at a live place.
+- **Q270** a surface e-stop: one learned button (a second press confirms
+  at learn time), ALL OFF through the one path, never held; Companion's key
+  needs a 1 s hold; never a fader or encoder.
+- **Q271** the PMJ overlay retires onto Control Map defaults + an
+  encoder-bank preset (APC40 and X-Touch the same).
+- **Q272** scoped controls: places, narrowest live wins, following the
+  show by itself (first slice: buttons).
+- **Q273** bench surfaces he has: PMJ, APC40 (mk1 and mk3, as written),
+  X-Touch MIDI, Stream Deck, Launchpad, APC mini, APC64.
+
+---
+
+# Later: leftovers, the rig, backlog and ideas
+
+## Two legs of one universe on two lines of one plugin: one live target
+
+Undo and save now keep each leg's own target (fix/051-patch-legs:
+`OutputPatch::lineParameters()` reads the leg's cache when the plugin's one
+store belongs to the other line). What is *sent* is unchanged: QLCIOPlugin
+still keeps one output line and one parameter map per universe
+(`PluginUniverseDescriptor`), so the second leg has no live target of its own
+inside the plugin. The full fix is a per-(universe, line) store in the
+plugin interface. Pre-existing (stock).
+
+## Effect host cost over many pixels (perf/053-effect-host, 2026-11-22) -- cut, leftovers
+
+What it was: over the show's 96 step bars (6,144 pixel heads) the host's own
+work for one effect frame cost 14.2 ms a tick when the effect drew nothing
+and 21.9 ms with every head lit (val, Intel, Release). Branson, 2026-11-17:
+adding the uplights to Fire Spread made the rig visualisation "very chunky
+slow", worst while the front spreads.
+
+Cut to 3.6 / 9.1 ms by taking the per-head work out of the tick: the cells and the type filter are kept until the fixtures
+or their modes change, each member's aim objects are made once and changed
+in place (so no cell is named again), the look's base values are worked out
+only when something reads one (a colour effect never does), each head's
+channels come off its mode once, an answer's keys go into their places
+instead of being searched for thirty times a head, and the cells' array is
+copied inside the engine instead of named place by place.
+On dink (M-series, Release) the same two cases went 3.68 / 5.30 -> 0.68 /
+1.83 ms, and a whole Fire Spread tick over the rig 5.88 -> 3.64 ms.
+Guarded by **SpreadEffects_Test::theHostTickCostOverTheStepBars**, which
+reports every piece and holds two SHARES -- the cells and the look's base
+under a tenth of the tick, the arguments under half the answers -- plus a
+per-row budget. The shares are what fail on the old code: an absolute
+budget set from Intel numbers passes it on an M-series Mac (found by
+gating the pre-change engine on dink, 2026-11-22).
+
+Left open:
+
+- **The look's base values still cost about 3.3 ms when an effect reads
+  one** (a dimmer or level intent, or a look that points a head), and the
+  show's rig has such heads. Caching them safely needs the argument
+  snapshot of
+  [EFFECT_TICK_THREADING.md](../design/EFFECT_TICK_THREADING.md#the-smallest-safe-first-slice):
+  `QLCPalette` has no "a value changed" signal to invalidate on.
+- **Reading the answers is the floor that is left** (7.3 ms with every head
+  lit): one `QJSValueIterator` and one JS object a head. A flat
+  protocol -- the script's answers written into a typed array the host reads
+  as one block -- would remove it, and is a real API change.
+- ~~**One fixture group of 6,144 heads still lays its cells out every tick**~~ (kept for a second, as the multi-group grid, on fix/060-group-cells-kept):
+  the kept list covers the loose-fixture path and (for a second) the
+  multi-group stage grid, not a single big laid-out group.
+- Never measured on **kronk** (the Intel show laptop) with the real show:
+  val stands in for it.
+- The tick is still on the GUI thread, on purpose:
+  [EFFECT_TICK_THREADING.md](../design/EFFECT_TICK_THREADING.md).
+
+## Candidate: Run / Tools switch as a cue step (Q251, not to build now)
+
+Run/Tools switch as a cue step (like the venue focus cue): owner's Q251 "as
+a cue'd request or something". Since Q251 the pad no longer switches roles
+(View + Menu held put a wired PlayStation clone into its Xbox mode and off
+USB); the Run tab's Pad: button is the switch. A cue flagged "Tools here"
+(as `setCuesFocusCall`) could put the pad into Tools when the list reaches
+it and back to Run on the next GO, so a pre-show focus block needs no
+laptop click.
+
+ROI (first guess): reach = shows with a pre-show focus block run from a pad
+(few now; his PMS show will); value = one laptop click saved per show, and
+no reach for the laptop mid-pre-show; cost = small (FocusCallCue's pattern:
+a cue flag, its arm/disarm on cueCurrent, the Run tab's line, tests, help);
+risk = a role change by a GO the operator did not mean (needs the same
+"said on every surface" as FOCUS). Rough ROI 2: after 0.5.0 unless he asks.
+
+## Plot: fixture labels wrap mid-word (pre-existing, 0.4.6 follow-up)
+
+The ux-reviewer saw fixture names on the plot wrap inside a word ("In the
+b/ox", "Front s/trip") at every size; the platform labels had the same fault
+and were fixed in 0.4.5 (one line each, size then name dropped as room
+shrinks). Do the same for fixture labels.
+
+## Laptop fit (fix/043-laptop-fit, 2026-11-10) -- built, leftovers
+
+The first UX review's findings at 1024x640 (UX-34/36): scrolling Studio
+editors and tall dialogs, menu arrows clear of their text, nothing cut.
+Left from the code review:
+- [ ] The edge-label test (`theStudioEditorsFitALaptop`) is brittle: a label
+  with nowhere clear goes back home and the test fails for that fixed rig;
+  labels don't avoid each other or the plane badge.
+- [ ] "Shown outside the layout" looks one layout deep: a dialog child in a
+  nested layout would be a false finding. Walk the layout tree.
+- [ ] The off-screen dialog rule (1024x590 against `minimumSizeHint`) depends
+  on fonts: a dialog near the limit on macOS can fail only on Linux (DejaVu
+  is wider). Give it a margin or measure per platform.
+
+## Follow spot size and framing (feat/043-followspot-size-framing, 2026-11-10) -- built, leftovers
+
+D-pad Left/Right size a playing follow spot (Framing Size / Width on
+Subject / beam angle), Framing from the person's height, Save Positions
+keeps it (FollowSpotFraming, Scene::requestReaim(.., keepRunningFades)).
+- [x] (fixed on fix/060-followspot-reaim-settle: re-aims while the beams move) ~~The re-aim after a size change runs 3 ticks (EffectInstance::
+  syncFollowBeam): a zoom still moving after that (an effect depth
+  fade-in, a fixture's own zoom smoothing, a slow tick) leaves the aim
+  for an in-between beam until something else re-aims. Re-aim until the
+  heads' beam angle stops changing instead (review round 3, finding 6).~~
+- [ ] Not checked on a real rig: a follow spot framed on a person with
+  real zoom heads (Branson's check).
+
+## Loaded gobos by name (feat/043-loaded-gobos, 2026-11-08) -- built, leftovers
+
+"I need to be able to configure some of the lights with a loaded gobo ..
+like the moon in AT-2 3." Gobo Wheels… names a slot's loaded glass
+(MonitorProperties::setGoboName, `Name=` on `<GoboSwap>`), opens on a
+selection or a group of one kind (one rig undo), and a Gobo look of that
+name finds it per unit (QLCPalette::resolveGobo → FixtureGlass). Names
+route through FixtureGlass::slotName (Look Editor, channel console). FIX-19.
+- [ ] Function Wizard's "Gobo macros" scenes still take the definition's
+  slot names (one scene per slot across a type).
+- [ ] A running scene keeps the slot it resolved at start; a name loaded
+  while it plays takes effect on its next start.
+
+## WLED pixels over Art-Net/sACN (feat/042-wled-pixels, 2026-11-07) -- built, leftovers
+
+Pixels (Multi RGB/RGBW) mode: a head per LED, the count read from the
+device, universes spanned as WLED lays them out, its own run of Art-Net
+universes, Fix on Device for Multi RGB, the route finding, both-ways said.
+
+- [ ] Not checked on the real WLED 16.0.1 (172.18.2.100): Branson's check.
+- [x] DDP (WLED's own pixel protocol, UDP 4048) as its own connection,
+  "Network (WLED pixels, DDP)": built 2026-12-16 for 0.7 (plugins/ddp, the
+  DdpTransport; WledFixture::sendsDdp(), PatchPlanner::ddpPart()). Leftovers:
+  - [ ] Not checked on the real WLED 16.0.1 (172.18.2.100) by DDP:
+    Branson's check (Add Fixture ▸ Lantern ▸ Network (WLED pixels, DDP),
+    Fix on Device, a chase).
+  - [ ] The Patch dialog's planner places a DDP pixel WLED like an Art-Net
+    one (one universe); the footer's Give It Its Own Universe routes it.
+  - [ ] DDP from a non-WLED pixel controller (ESPixelStick, Falcon): only a
+    WLED model is offered; a generic pixel definition would need its own
+    mode list.
+- [ ] A pixel WLED in the inventory: the Patch dialog's planner places
+  fixtures within one universe; patch it with Give It Its Own Universe.
+
+## Free string (anchors) pixel path (feat/042-free-string, 2026-11-07) -- built, leftovers
+
+A fairy string laid anywhere through anchors on the plot: Add Anchor and
+clicks, drag, the anchor's menu (pin, reverse, insert, delete), Edit
+Anchors…, Write Segments… with each span's own Reverse.
+
+- [ ] Not verified on a real WLED string on the show VLAN (fake WLED only).
+- [ ] Anchors are absolute stage points: moving or duplicating the fixture
+  (the controller) leaves them where they are. Moving them with it, when
+  wanted, is not built.
+- [ ] Read Segments for a free string (pins from the device's segments).
+
+## Free Spin: an effect for heads with free pan/tilt rotation (spin, 2026-11-06, 0.4.2) -- built, leftovers
+
+Built on feat/042-free-rotate: FreeRotation (engine), free-spin.js, fitted
+picker, Show Tree rows, picker preview, help + API docs.
+
+- [ ] Rig view: draw the spin. The 2D/3D views read pan back from DMX
+  (AimSolver::headDirection) and only repaint when DMX changes, so a constant
+  spin value draws a still head; it needs a per-head turned angle integrated
+  from FreeRotation::Spin::speedOf() at a nominal rpm, and a repaint timer
+  while any head spins.
+- [x] ~~Speed reads "60" in the Show Tree, not "60 %"; a param unit for
+  percent would say it.~~ Fixed on fix/060-free-spin-percent (unit "%").
+- [ ] RPM: no pan/tilt definition in the library gives rpm yet (gobo and
+  prism ones do); the parser is there for those that will.
 
 ## Duplicate / Copy / Paste on lists, productions, reusable cues (Q215, dup-lists, 2026-11-04) -- built
 
@@ -483,25 +731,16 @@ anAutoFollowUnderThePreviewStaysOffStage), showtreeworkbench_test
   run would light, dark under a Design preview, is not yet explained as
   "held off stage by the preview".
 
-## Timeline guard for a generated cue list (tlguard, 2026-11-04) -- P0 built
-
-A Show Tree cue list's chaser on a Shows track refuses step edits
-(SequenceItem::stepsLocked; test showmanager_test). Function Manager, Build
-and the live-edit dialog were already locked. Open (design note
-TIMELINE_SHOWTREE.md, board Q216-Q221): P1 cue-list clip, P2 timeline clock
-for clipped lists, P3 markers and sections, P4 timecode ruler.
-
 ## Edit keys the same in every list (WF1-A, W1-27, W2-Q2; wfkeys, 2026-11-04) — built, leftovers
 
 ⌫ / F2 / ⌘C ⌘V / ⌘D / ⌘F / Esc in the Show Tree, Build (Palettes,
 Effects, Scenes), Fixtures, Plot layers and the plot (ui/src/editkeys.*,
 one table in docs/features/shortcuts.md#edit-keys-the-same-in-every-list).
-⌘D is focus-scoped (a list with a selection), Dump DMX keeps it elsewhere
-until Q214 decides. Leftovers:
-- ⌘F in Build and Fixtures comes from wfaudit1 (fix/04-wfaudit1-friction).
+⌘D is focus-scoped (a list with a selection). Leftovers:
 - The Show Tree's Library has no ⌘D (palettes duplicate in Build).
 - ⌘D in the Fixtures tab is not on ⌘Z (the copy is deleted with ⌫).
-- Connections' Universes tab keeps ⌘D = Delete Universe (Q214).
+- (Q214 settled: Dump DMX moved to ⌥⌘D; Connections deletes a universe
+  with ⌫ and never duplicates one.)
 
 ## Words and layout (wfwords, 2026-11-04) -- built
 
@@ -514,7 +753,6 @@ Leftovers:
 - Buttons whose text is set through a variable not named ...Btn/...Button/
   ...btn (e.g. `m_encLearn`) are not read by the check; a name outside the
   pattern is found by eye.
-- The tab bar still overflows at 1024 wide (Run is cut off).
 
 ## Notes beside the Show Tree (Q212, notes, 2026-11-03) — built, leftovers
 
@@ -524,11 +762,9 @@ camera + ~480 px JPEG + cue on stage) and Show me; ✎ marks on rows with the
 newest note on hover; All notes… with filters, jump, Print and Export
 (PDF / Markdown). Cue note = first entry; Needs work = an open note.
 docs/features/show-tree.md#notes. Leftovers:
-- Palettes in the Library carry no ✎ mark yet (their notes show in the
-  pane and the list).
-- No notes on a reusable layer or cue, a group set or a section row.
-- The cue sheet and the web remote still show only the cue's own note,
-  not the other entries.
+- (Checked 2026-12-16: Library palettes carry the ✎ mark; reusable
+  layers and cues, group sets and sections take notes; the cue sheet and
+  the web Run page list every entry.)
 - Pictures are kept in memory for the session (undo can bring a snapshot
   back); only those a note uses are saved.
 
@@ -562,8 +798,6 @@ wand held by a Person. docs/design/FOUNTAIN_WAND.md. Fixed: the flame on
 another layer than its fountain (locked, left behind on a move). Decided
 (can change): a wand is a pixel path, not a stage look; the fan unit stays
 on the base. Leftovers:
-- A held wand follows its performer's plot position; per-cue blocking
-  positions, when they land, should feed PixelPath::heldCentre().
 - The silk is drawn only while its relay is on (a fan blowing it); off,
   nothing shows above the wall.
 - The structure editors' own flat planes (Front/Side in a Lighting Studio
@@ -571,6 +805,7 @@ on the base. Leftovers:
   Side views do.
 - Path LEDs light nothing (by design); a hand-held wand's glow in haze is
   not drawn.
+
 ## Studio selection: one rule for every item (studiosel, 2026-11-03) — built
 
 A click on the plot selects exactly the item clicked (a line with its
@@ -611,37 +846,6 @@ teacher note in level-2 lesson-05 (spike marks). Leftovers:
 - Show Review's other checks read Default; only BLK-01 reads each blocking.
 - A course lesson on blocking (level 3?) if classes ask for it.
 
-## Gobos with no picture (feat/04-gobo-no-picture, 2026-11-03) -- done
-
-"gobo didn't render in the rigview .. thought we had that." Definitions
-that name gobo slots but have no usable picture (no Res, a folder Res,
-a missing file) drew a plain beam. Built: `BeamOptics::standInMask`
-(deterministic per slot, cached), `GoboLibrary::hasPicture/standInCaps`,
-Gobo Wheels suggestions + Fit Suggested Pictures, Show Review FIX-17.
-Tests: Monitor_Test::aGoboWithNoPictureDrawsAStandIn,
-aGoboWhosePictureIsAFolderDrawsAStandIn,
-goboWheelsSuggestsPicturesForBareSlots, ShowReview_Test::fix17.
-Move to DONE.md when landed.
-
-## Designer workflow walk (wfaudit1, 2026-11-03 night) — built
-
-"The same action works in one place and not another, things are hard to
-find, and failures are silent." Built: drop refusals said (Show Tree, cue
-and layer pages, Workbench rows), several-selected menus that act on all
-(cues, layers, palettes, Library functions, Plot Layers folders, a truss's
-Studio), a save that can't be written whole keeps the show and names the
-file, a failed autosave shows in the chip, the web Run page says why a hit
-did nothing in Design, the Look Editor warns when a position or zoom look
-can't move the scene's lights, ⌘F in Build and Fixtures. On the board
-(scratchpad wfaudit/board-questions.md): one set of edit keys everywhere,
-Duplicate for cue lists and productions, ⌫ on the plot and in Fixtures
-(with wf2's W2-04), lock outside the plot, the audience (Q160). Leftovers:
-- Show Review **Fix ▸** on a finding whose cue is gone does nothing, silently.
-- Workbench **Add existing…** with nothing new picked says nothing.
-- Plot Layers drops onto a locked layer or a vanished group say nothing.
-- The Fixtures tab's circuit drop ignores a refused assignment.
-
-
 ## Area cover: an Aim at an Area covers it (Q209, areacover, 2026-11-03) — built
 
 Zones by where the lights hang (least-squares match of x and depth key to
@@ -659,110 +863,18 @@ docs/design/AREA_COVER.md. Changes the DMX of existing area aims
   the formation editor's preview; **Point at the centre** on an Aim look
   at an area.
 
-## The follow spot's feel: smooth, even, Top Speed, fine stick, speed step (fix/042-followspot-feel, 2026-11-06) -- built
+## Follow spot: what is left (from the 0.4 fixes, moved to DONE.md 2026-12-16)
 
-His DS4 on macOS: "chunky", "SR seemed slower than SL", "fast enough for
-a brisk walk?", "right stick fine, left coarse, or D-pad to alter the
-speed". Measured first (`followspotfeel_test`, `QLC_FSPOT_REPORT=1`):
-the subject moved on the controller's 20 ms main-thread timer while DMX
-went out on the MasterTimer's, so on the real clocks 26% of frames held
-still and 26% stepped double (per-frame step CoV 0.73); an 8-bit head
-holds 67-93% of frames and jumps up to 0.5 m (his AT1-3z is patched in
-its 18-channel 8-bit mode; AT2-3z 21-channel has fine); the HID plugin
-cut a stick's reading down, not rounded (half push 63 left, 191 right,
-1.6% slower right); free-fly flew 513 deg/s at full stick. Now
-`FollowSpotMover` (a DMXSource while a follow spot is on) moves the
-subject once a DMX frame by the real frame time, `FollowSpotDrive`
-eases it critically damped (no overshoot), Top Speed / Fine Stick /
-Response Curve are the Followspot look's, D-pad Up/Down step x0.25..x2
-(chip: Speed x1.5). After: CoV 0.006, no skipped or double frames,
-left/right equal. Open: confirm on his DS4 + AT spots; repatch AT1-3z
-16-bit; free-fly still beats against the effect runner's own 20 ms
-timer (JS ticks on the main thread), as every effect does.
-
-## The follow spot's stick is the patched controller (fix/04-followspot-real-stick, 2026-11-04) -- built
-
-Third report: "◎ Follow: AT-Spots ← ES-Witch · no stick" with his DS4 on
-HID, patched to U01-Office with the Sony DualShock 4 profile (dink). The
-stick was bound only in `ProgrammingManager::showEvent()`
-(`autoBindFromProfile()`): never shown that session, or shown before the
-pad connected, and there was no stick. Earlier tests bound by hand
-(`bindPanAxis()`) and fed `slotControllerInputChanged()` directly.
-`ProgrammerController::refreshStickBinding()` now binds on load, on every
-input patch/slot/device change (`InputOutputMap::inputPatchChanged`, new)
-and once a second while a follow spot has none; HID profile slots, else
-the left stick's roles. Chip and status name the pad
-(`followSpotStickName()`). `QLC_FSPOT_PROBE=1` (+`QLC_FSPOT_PROBE_GO=1.1.2`)
-logs it all to stderr once a second. Tests drive the real HID plugin with
-a virtual DS4 (`QLC_HID_VIRTUAL_PAD`, `HIDVirtualPad`):
-`FollowSpotCue_Test::aCueFollowSpotMovesFromEveryRoute`,
-`theStickIsWhicheverPadIsPatched`, `hisShow`. Open: confirm live with his
-DS4 on dink. Move to DONE.md when landed.
-
-## A cue's follow spot and effects, every time (fix/04-cue-fires-effects, 2026-11-04) -- built
-
-"Followspot STILL NOT WORKING in 1.1.2 ... and no indicator" and "selecting
-a cue doesn't always fire its effect". Reproduced on a copy of
-DanceHysteria-0.6. Two causes:
-1. Any scene open in the Workbench kept the stick (`joystickScene()` only
-   looked at running cues with nothing open), and one nearly always is: no
-   follow, status Off, so no indicator. Now only a follow spot open there
-   takes it; a cue's follow spot wins over any other Workbench scene. The
-   subject keeps its height (z) while it moves; the held beam
-   (lastPosition) is the follow spot's only.
-2. The effect scripts' fader is Override, and a Show Tree preview's scene
-   faders are Override too: one requested later went above it, so from the
-   second cue selected on (while any effect kept the fader alive) a dimmer
-   or position effect was covered. `Universe::requestTopFader()` keeps it
-   on top of its priority.
-Footer chip **◎ Follow: AT-Spots ← ES-Witch · stick moving** on every tab.
-Tests: `FollowSpotCue_Test` (gate: `aCueFollowSpotMovesFromEveryRoute`,
-`everyCueSelectedShowsItsEffect`; `QLC_FSPOT_SHOW=<show>`: `hisShow`,
-`everyCueFiresItsEffects`), `Universe_Test::aTopFaderStaysAboveLaterFadersOfItsPriority`,
-`EffectInstance_Test::followSpotInARunningCueMovesWithTheStick` ("a scene
-open in the Workbench"). Open: an effect inside an override hit is still
-under the hit's own (HitOverride) faders. Move to DONE.md when landed.
-
-## Follow spot in a cue doesn't move (fix/04-followspot, 2026-11-03) -- done
-
-"1.1.2 has a follow spot on tspots.. and it doesn't move." Cause: the stick
-only drove the Workbench's focused scene (`ProgrammerController::applyDesignJoystick`),
-so a follow spot in a running Show Tree cue never moved; not a regression
-(same on dab9f579a, before arms). Now `joystickScene()` falls back to the
-running cue's follow spot; across cues it carries on when tracked, keeps
-its subject with Persist, else glides it back over the cue's fade;
-`followSpotStatus()` drives a light in the effect editor, a ring and lines
-on the rig view and a **follow** flag in the Show Tree. Lengths in effect
-params (`unit: "cm"`) and the target editor follow Settings → Units.
-Tests: `EffectInstance_Test::followSpotInARunningCueMovesWithTheStick` (one
-head, two arms), `followSpotKeepsItsSubjectAcrossCues`, `LookEditor_Test::aLengthShowsAndTakesTheChosenUnit`,
-`theFollowSpotEditorSaysWhatItIsDoing`, `ShowTreeView_Test::followSpotFlagInTheTree`,
-`Monitor_Test::theFollowSpotIsDrawnOnThePlot`. Open: line-of-sight "lost"
-state in the indicators. Move to DONE.md when landed.
-
-## Area cover counts the deck too (Q213, feat/04-area-cover-both, 2026-11-03) -- built
-
-A spot is lit only if lit at head height AND on the deck/riser/step under
-it; plan hatches deck dark and heads dark differently with a legend; MOV-13
-names which is missing. docs/design/AREA_COVER.md. Aim points unchanged.
-
-## Area cover: ties go to coverage (fix/04-area-tie, 2026-11-04) -- built
-
-Exact least-squares ties (UST arms, mirrored tower washes) are settled by
-coverage at both heights: integer costs, tight pairs from the Hungarian
-potentials, coarse bitset grid, second assignment + bounded swap search.
-His Chorus 57.5% -> 74.9% (best of 384 ties). docs/design/AREA_COVER.md.
-Tests: `AimSolver_Test::areaTiesGoToTheBestCover`, Chorus floor back to 0.7.
-Zones are cached by their inputs (dim-when-blocked asks every tick):
-`HotPath_Test::anAreaAimThatDimsWorksOutItsZonesOnce`.
-Move to DONE.md when landed.
-
-## Faster packaging (tools/04-pkgfast, 2026-11-03) -- done
-
-`make dmg`: no tests (`QLC_NO_TESTS`, now also in ai/ and tools/artnetprobe), ccache for both slices, build
-dir kept on /Volumes/Ext/build; `make dmg ARCH=native` arm64-only; ender's
-ccache on /Volumes/Ext/ccache (`platforms/macos/ccache-env.sh`). Move to
-DONE.md when landed.
+The four follow-spot fixes of 2026-11-03 to 11-06 (in a cue it moves, the
+stick is the patched controller, a cue fires its effects every time, the
+feel) shipped in 0.4.x; their notes are in DONE.md. What they left open:
+- Confirm on his DS4 and the AT spots (on dink); repatch AT1-3z in its
+  16-bit mode (its 18-channel mode is 8-bit and steps up to 0.5 m).
+- Free-fly still beats against the effect runner's own 20 ms timer (JS
+  ticks on the main thread), as every effect does.
+- An effect inside an override hit is still under the hit's own
+  (HitOverride) faders.
+- A line-of-sight "lost" state in the follow indicators.
 
 ## Rig view smooth on a busy show (fix/rigperf, 2026-11-03) — done
 
@@ -779,22 +891,8 @@ one-row pick; low-priority pool); the picture is pixel-identical
 (`RenderPerf_Test::beamShortcutsDrawTheSamePicture`). Leftovers:
 - The GUI-thread work that could still move: docs/design/OFFLOAD.md (the
   user picks).
-- `stresstest/engine/showbuilder.cpp` hung the mixed rig at Z = 6000 (m;
-  meant 6 m), so renderperf's beams landed on nothing. Fixed
-  (fix/053-showbuilder-z, `RenderPerf_Test::theMixedRigHangsAtAStageHeight`);
-  the `gui` point's baseline is re-recorded once per release on a quiet
-  machine: `make perf-record PERF_ARGS=--points=gui`.
 - Measure on Windows (hybrid-core count via efficiency classes, D3D path)
   when the VM is back; Linux big.LITTLE detection is untested on hardware.
-
-## Rig view hover jitter (fix/04-rig-hover-jitter, 2026-11-03) — done
-
-"The rig view moves a very small distance back and forth when the mouse
-moves over it." Cause: pointer frames drawn full quality between a running
-show's light frames (`StructureStudioView::paintEvent`, `m_hoverFrame`);
-on the 2D plot the readout label's width moved the footer scroll bar.
-Tests: `RenderPerf_Test::hoveringARunningShowKeepsTheRigStill`,
-`Monitor_Test::hoveringThePlotKeepsItStill`. Move to DONE.md when landed.
 
 ## A light buried in the stage (FIX-15, place, 2026-11-03)
 
@@ -830,8 +928,6 @@ Monitor_Test::aBuriedLightIsRingedOnThePlot.
 - Not yet: scenery (walls, bowed sheets) and tower bodies; a Fix for a
   light that overhangs an edge (it only says "Move it clear").
 
----
-
 ## Steam Deck / gamepad remote — built, leftovers (deck, 2026-11-03)
 
 Built on feat/04-deck-remote: /focus page (WebAccessFocus), gamepad
@@ -845,70 +941,6 @@ docs/features/gamepad-remote.md.
   steps with expected results: controller test screenshot, Wi-Fi round
   trip, Run arm, Blind, Solo, Operate refusal, focus, sticks, back grips
   via Steam Input, Game Mode launch, Teaching, and the VID:PID).
-- [x] Blind / Solo from the remote: built (decided Q229, 2026-11-10).
-  Design only, as on the console: Blind = InputOutputMap::setOutputInhibited()
-  (what the console's Blind does in Design), Solo = ShowTreeController::
-  setPreviewSolo() on the previewed cue's layers. Run page BLIND / SOLO / ‹ ›;
-  pad LB + LS, LB + View, LB + D-pad left / right. Operate: refused
-  ("operate" ack). WebAccess_Test::blindFromTheRemoteIsDesignsMute,
-  ::soloFromTheRemotePlaysOneLayerOfThePreview; PageScript_Test.
-- [x] Teaching instructor flags (q20x): the remote's GO goes through
-  ShowControl::sendOut() like the console's, so the flags hold it the same
-  way (Blind from the remote included); the state reports `held`
-  {output, showControl, last} and both pages show TEACHING and what is
-  held; no remote word changes a flag.
-  WebAccess_Test::teachingFlagsHoldTheRemotesGoAsTheConsoles,
-  ::theRemoteCannotChangeWhatTeachingHolds.
-- [ ] Starting a focus from the remote: decided no, the venue choice is
-  the console's (can change).
-- [x] A JS test harness for the page scripts: `webaccess/test/pagescript`
-  (PageScript_Test) runs /run, /focus and the gamepad reader as served,
-  in a QJSEngine on a stand-in browser (pagestubs.js: DOM from the markup,
-  recording WebSocket, stepped timers and frames, fake gamepads).
-
-## Layout sanity — done (0.4.1, lay)
-
-`ui/test/layoutsanity` opens every screen at its minimum, 1280x800 and
-1920x1080; its `knownIssues()` is empty. L1-L8 are fixed: the Workbench,
-Scene group looks, Show Settings, Create groups, Head types and the LED
-layout editor report their minimum height at the narrowest width
-(`minimumSizeHint` through `totalMinimumHeightForWidth`), so word-wrapped
-text and the wrapping timing row are no longer squeezed at the minimum.
-L1, L3 and L4 did not show on macOS (Qt 6.11) by the time of the fix.
-
-## Aim round trip — leftovers (fix/04-ust-aim, 2026-11-03)
-
-"USTs still pointing SR" (cue 1.1.1, line aim, Spread +5). Built: one DMX
--> beam readback in the engine (`AimSolver::headDirection()`, fine byte
-read), band rounding in `Fixture::positionToValues()`, the Blind view's
-levels on every fixture (`Fixture::setOwnChannelValues()`), the studio and
-Focus line trace through `AimSolver::linePointFor()`, and the table-driven
-round trip `AimSolver_Test::aimedHeadsLandOnTheirTarget` (a new rig is one
-row). On the user's show the DMX and the live rig view land all 16 UST
-beams within 14 cm of their points.
-
-- DONE (feat/04-arms, 2026-11-03): each arm of a multi-arm fixture aims on
-  its own (user: "multi arm fixtures can and should be relative ... when
-  grouping or crossing we def should take each arm individually"). Members
-  are `GroupHead`s (`AimSolver::aimMembers()`, `arms()`, `armOffset()`);
-  palette, effects, the studio and the scene-aim checks use them. Decided
-  (can change): an arm's origin is the middle of its share of the body's
-  Width along the body (the slice the rig view draws it in; definitions
-  have no per-head offsets); Focus mode still focuses a fixture as one
-  (calibration is per fixture), on its arms' middle point; the 2D plot
-  draws one trace per fixture to the arms' middle; line-of-sight dimming
-  dims the whole fixture when either arm is blocked. Left for the tvis
-  branch: `lineplanview` / `linespreadpreview` still number fixtures, not
-  arms -- switch them to `aimMembers()` / `orderedLineMembers()` /
-  `lineMemberPoints()`.
-- Ask: which app and view showed SR? `/Applications/qlcconsole.app` and
-  `~/qlcconsole.app.prev` are build 2825, from before the band readback
-  (2848); with the same bundle id, a .qlcc opened from Finder can start one,
-  and it draws exactly this (band middle read as a quarter turn, stage right).
-- Show notes for the user: cue 0.0.11's function layer "USTs-Opening"
-  (scene Opening, PanTilt "45" = pan 375 on a 360 head) tracks into 1.1.1
-  beside the USTs layer and drives the same pan/tilt (the layer wins only by
-  order); UST-2 is not mounted on its riser (z 0, the others 0.61).
 
 ## Colour picker: stage swatches, hover names, resize layout (cpick, 2026-11-03) — built
 
@@ -933,7 +965,7 @@ Pi 5 by the perf runs). Help: docs/features/system-tuning.md.
   behaviour, as ControllerKeepAlive does.
 - Timer slack (PR_SET_TIMERSLACK) measured on Linux: no effect within the
   run-to-run noise, not added.
-- Host checks (perf/host-leverage, 2026-11-09, unmerged): architecture, measured
+- Host checks (perf/host-leverage, merged: ui/src/systemtuninghost.cpp): architecture, measured
   late frames, universe threads, power, heat, Wi-Fi on every OS, Local Network,
   screen lock, backups/sync, updates, other programs, memory/disk, rig settings,
   rechecked during Operate. Open: Windows items unmeasured; KDE and other Linux
@@ -975,20 +1007,7 @@ Map: docs/dev/TEST_MAP.md Part 1b. Decide or fix:
 - **Engine Show keeps a deleted function's block** (only the Shows tab
   prunes it); `Show_Test::aSceneDeletedWhileTheShowPlaysLeavesTheRestPlaying`
   has the QEXPECT_FAIL ("TODO 0.4 tcov").
-- Q202 answered 2026-11-03: an effect fade typed in Operate is refused
-  ("Changes can't be made in Operate mode"). Done
-  (`OperationRegistry_Test::aChangeWordIsRefusedInOperateAndWorksInDesign`).
-- Q203 answered 2026-11-03: a real GO sends in Blind; Teaching mode has
-  instructor flags (show control held by default, Blind behaviour
-  selectable). Done (`ShowControl_Test::aGoInBlindSendsInANormalShow`,
-  `teachingHoldsShowControlOutByItsInstructorFlags`,
-  `Teaching_Test::showControlFlagsSaveAndOldFilesLoadSafe`, PIN in
-  `AppViews_Test::teachingModeIsGuardedByThePin`).
-- Q204 answered 2026-11-03: no Teaching question on the console from the web
-  toggle; the PIN still applies. Done (`App::slotModeToggleFromWeb`, in
-  `AppViews_Test::teachingOperateWarnsQuietlyThenAsksWhenItLooksReal`).
-- Q205 answered 2026-11-03: Add Fixture shows a message past universe 1024.
-  Done (`FixtureCreator_Test::addPastTheUniverseLimitSaysSo`).
+- (Q202–Q205 were answered and built on 2026-11-03.)
 - Still untested (med): HID trigger feedback per pad type (plugins/hid),
   Fixture Properties' universe box / truss paste Teaching asks, audio-trigger
   log bands, real LTC audio and the timecode footer chip, Snap-to-section on a
@@ -1029,12 +1048,12 @@ rig views, a warned cyc outlined. Leftovers, not built:
   output, not a cue).
 - A live hint in the Workbench while building a layer (nothing live exists
   for zones either; the Show Tree mark follows the re-check a moment later).
-- ~~The Cue Sheet's notes column.~~ Done: the Notes column lists every Notes pane entry of the cue; so does the web Run page.
 - "Keep unmeant light off" per cyc: it would clamp output in the runtime
   (per-frame, per-fixture geometry or a baked mask on the GO path) -- not
   built; the cost is a new playback path and hot-path work.
 - "I Meant It" on a layer of a reusable cue's use is not synced to the
   reusable.
+
 ## One selection — built, leftovers (Q201, xsel, 2026-11-02)
 
 Built: Studio / plot / Fixture Manager picks set the programmer selection;
@@ -1057,76 +1076,16 @@ Leftovers:
   canonical menu still missing it.
 - Offscreen tests emit the Studio's pick signal rather than a synthetic
   mouse click on a fixture.
-## Context-menu cohesion: built, leftovers (ctx, 2026-11-02)
 
-[CONTEXT_MENUS.md](../design/CONTEXT_MENUS.md) holds the inventory and the
-canon (eight sections, the rules for words, one builder per kind).
-`ui/src/contextmenus.*` and `ui/test/contextmenus` are the code and its
-check.
+## Course: what is left (Level 3 written; checked 2026-12-16)
 
-Fixture groups and fixtures are on the shared builder in the Fixtures tab,
-Build ▸ Groups & fixtures, Build scenes, Plot Layers and the Library.
-Palette and effect menus in Build and the Library are migrated, and so are
-Build ▸ Scenes, the Functions tab and the empty plot. Stage pieces and
-no-light zones are renamed, and the dead item menus are deleted.
-
-2026-11-03 (ctx2, the user: "context is a top line, then consistent
-options below"): the canon now puts **this place's own items on top**, then
-the kind's own menu in a fixed order, the same wherever the thing appears.
-One builder per kind: `ContextMenus::rig` (fixture group, fixture — now
-with LED Layout…, Gobo Wheels…, Split by Head Type…, Rename…),
-`ContextMenus::palette` (Build ▸ Palettes and Effects, the Library, a cue's
-look row and the Workbench's, Build scene look rows, the Look Editor's
-slots), `ContextMenus::function` (Build ▸ Scenes, Effects, the Library, the
-Workbench's layer rows), `ShowTreeView::fillLayerMenu` (tree and docked
-Workbench), the tree's cue / hit / list / production menus, the plot's item
-menu (fixtures via `rig`, structures and targets with Used By ▸), Structure
-Studio and the riser-face editor.
-
-Left:
-- [x] **Virtual Console**: its right-click menu is the menu bar's Edit menu,
-  so Delete is fourth and "Widget Properties" has no "…". Give it its own
-  menu (§3.4). Done 2026-12-04 (vc-context-menu):
-  `VirtualConsole::buildWidgetMenu()` / `buildEmptyCanvasMenu()` on
-  `ContextMenu`; the old Edit popup is gone.
-- [x] **Connections, power widget, show timeline**: title case,
-  Delete last ("Delete universe entirely…" is followed by Add Universe),
-  one word for remove ("Unassign", "Forget"). Done 2026-11-04 (wfaudit2):
-  every menu label in ui/src is Title Case, checked by
-  `ui/test/menuwords` (it reads the sources, so a new menu anywhere is
-  held to the canon's words); Connections puts Collapse / Expand All Below
-  and Add Universe on top and the row's Delete last ("Delete Universe…",
-  "Delete Target…", "Delete Port", "Unpatch…" for "Forget this patch").
-  Left: the power widget's "Unassign" (a value, not a destroy: kept).
-- [x] **Line-param rows** (Spread / Grouping / Cross ⋯): all Place, values
-  in Title Case, Save as Formation… on the Formation row too. Done
-  2026-12-04 (vc-context-menu). Left: the Look Editor's pick menus (a
-  left-click picks a value: no kind block), §3.4.
-- [x] **Functions tab**: QLC+'s own window, hidden by default (Q32); now on
-  the function builder (`FunctionManager::fillContextMenu`, Edit Function
-  in its own pane). Done 2026-12-04 (vc-context-menu).
-
-## Course: Level 3's remaining lessons (0.5 item 9, crs3, 2026-11-01)
-
-Written and checked by `courseshow_test` (CHANGELOG 0.4.0 Teaching):
-Level 2 was already complete (2.1-2.7 and the check); it gained
-extensions for "Why is this on?" (2.1), Solo (2.3), effect fades (2.4) and
-Formation palettes with the line plan in a window (2.5). Level 3 gained 3.5
-(show control and timecode: the one GO, pad Run, the phone Run page), 3.8
-(sections and Block, group master, override hit, cue sheet and tracking
-sheet) and 3.9 (Show Review, "Why is this on?", Solo; the Level 3 check).
-Still outlines in COURSE_PLAN.md: 3.1 DMX, universes and patching; 3.2
-fixtures and definitions; 3.4 building the rig. Each needs the real network
-or the Lighting Studio, so they are the next batch, with Branson on the rig.
-Decided (can change): the Level 3 check is on the real rig with Branson, so
-it has a page and a rubric but no course show of its own; 3.9's start file
-carries its faults (a song that doesn't Block, a hit no button fires, a
-group master at 0) rather than students building a broken show.
+All ten Level 3 lessons are written (docs/course/COURSE_PLAN.md). Left:
+3.4's Part 3 and the Level 3 check wait on the real rig with Branson.
 Candidates, not in the plan: a lesson on the pad's walk-the-show with a
-real controller (needs the rig and a pad; it is a demo in 3.8's teacher
-guide); a short lesson on Running order for a show whose songs change
-night to night (an extension in 3.8); the preshow as section 0 of the
-show (3.8 Part 3). No pictures yet for 3.5, 3.8, 3.9.
+real controller (a demo in 3.8's teacher guide today), a short lesson on
+Running order for a show whose songs change night to night, the preshow
+as section 0 of the show.
+
 ## Cues to sub-cues of the first selected, and back (feat/044-cues-to-subcues, 2026-11-12) -- built, leftovers
 
 Several cues ▸ Make Sub-cues of <the first> (⌘]), sub-cues ▸ Make Main
@@ -1176,12 +1135,6 @@ look of the scene drives is left alone and the line says so; the Workbench
 must be showing. Open:
 - Check the three presets on the real controllers (CC/note numbers, ring
   and lamp lines, relative mode names), and add the ones Branson owns.
-- ~~Direct bank buttons: a "Learn" for the bank button and for the
-  pushes/rings.~~ Done (enc2): Control Map ▸ Encoder bank ▸ Learn more…
-  (pushes, next / previous, bank 1 button with its lamps, rings = the
-  control turned, Forget). Decided: the ring base is learned from the
-  encoder turned (the same number); a controller with rings elsewhere
-  needs its preset.
 - ~~Show Tree layer fallback untested.~~ Done (enc2), and it was wrong:
   a cue layer's scene is baked (shared by signature, never saved), so a
   turn there was lost at the next bake and merged into no step. The layer
@@ -1225,32 +1178,6 @@ on the Look Editor's PanTilt page; the direction is the aim agent's
 the plan view drew (x, height), not (x, y). Open: naming scenery a beam lands
 on (only targets and stage areas now); landing on a riser's side.
 
-## Formation palettes — built, leftovers (0.4, form, Q197, 2026-11-01)
-
-Built: `QLCPalette::Formation` (Spread / Grouping / Cross, any subset, as
-the `__line*` params), `ShowTree::KeyFormation` resolved per row (layer row
-> layer Formation > cue row > cue Formation > Aim's own), Build's
-Formation page with its never-saved preview (`FormationEditor`), the
-command words and AI Assist's `formation` attribute. Each "decided (can
-change)": the preview pick is remembered per palette for the session only
-(cleared when another show opens); a Formation on a non-line layer stays
-and says it does nothing (not refused); the preview uses the Aim palette a
-line aim there reuses as the base. The plan view's pop-out (lpv) works from
-the Formation page too, fed by its preview. Open: nothing known.
-
-## Line aim, mixed groups (ust, 2026-11-01) — fixed, leftovers
-
-Branson's "USTs point off stage right" in *T-Spots + USTs*: the resolve was
-right (all 16 lights on Line 1 in hang order, the USTs at subject height
-above their points, DMX pan 61-67 of the 0-127 band); the views read an
-indexed pan band (`RotationIndexed`) over the whole channel and drew the
-USTs a quarter turn off. Fixed with `Fixture::positionBand()` /
-`positionFraction()` in the rig view, the plot and the readout (CHANGELOG
-0.4.0 Fixed). `MoveSpeed`'s travel time and follower now measure a banded head along
-its band too (lft2, 2026-11-01), and Show Review's no-light-zone check
-(PWR-11) reads a banded head's pan and tilt across it (zpan, 2026-11-02).
-Open: nothing known.
-
 ## Line aim pop-out (lpv, 2026-11-01) — built, leftovers
 
 Built: `LinePlanWindow` (ui/src/lineplanview.*) shows the order strip and
@@ -1260,7 +1187,8 @@ frame), dims it when the selection has no line aim, geometry in QSettings
 `showtree/linePlanWindow/geometry`. Entry: the ⤢ button on the plan and a
 right-click on either view; no menu item. Decided (can change): the window
 is a child of the Show Tree view (closes with it); light names show once the
-plan is drawn at 1.6x or more. Open: the strip does not name the lights.
+plan is drawn at 1.6x or more. ~~Open: the strip does not name the lights.~~ Built on
+feat/next-line-strip-names: the pop-out's strip names each light over where it hangs.
 
 ## Play / Solo on the Show Tree pages — leftovers (solo, 2026-11-01)
 
@@ -1279,132 +1207,10 @@ Workbench. Open:
 ## Raspberry Pi package — leftovers (pi, 2026-10-31)
 
 Built: `platforms/linux/make-pi-deb.sh` (a .deb; decided, can change),
-docs/dev/RASPI.md. Open: build it in CI (an arm64 runner) and attach it to
-a release; a Pi 4 build host; a Pi image with the package preinstalled;
+docs/dev/RASPI.md. Attaching it to a release is `make attach`'s job (on main, 190615b6a).
+Open: build it in
+CI (an arm64 runner); a Pi 4 build host; a Pi image with the package preinstalled;
 `debian/` and the `.spec` are still upstream's stale copies (unused).
-
-## "Why is this on?" v1–v3 — built, leftovers (0.5, why + why2, 2026-11-01)
-
-Built: `WhyOn` (engine/src/whyon.*) answers "why is this light / channel
-where it is" from the last frame, on demand, on the UI thread: it copies
-the universe's fader list, the one FadeChannel per fader that covers the
-channel (`GenericFader::peekAddress`) and the channel's stage values
-(`Universe::channelSnapshot`, under the frame lock), replays the merge in
-fader priority order and names each source; `WhyOnPanel` (ui/src/
-whyonpanel.*) shows it from a right-click in the plot, the Rig Overview,
-the Fixture Manager and a Simple Desk channel (docs/features/
-troubleshooting.md "Why is this light on?"; course: Lesson 2.1). Nothing
-is recorded per frame; the window re-asks at 4 Hz only while shown.
-Each "decided (can change)":
-- The lines are the engine's stack top-down (the last-written, highest
-  layer first), then the stages after the faders in the order the
-  universe applies them (group masters, Grand Master, modifier,
-  passthrough, Blind,
-  Blackout, Teaching's hold). The winner is bold; the headline repeats it.
-- A fixture with no channel picked is explained by its master dimmer
-  (else its first intensity channel); the window's box picks another.
-- The Simple Desk, the programmer's live edits and VC sliders name their
-  faders when they make them (`setName`, once, not per frame); a VC
-  slider's is its widget id, named by the UI. Other unnamed faders read
-  "a source with no name".
-- An effect from the effect runner is named by the effect palettes
-  playing on that fixture's running scenes; its depth is the fader's Mix.
-- A Show Tree scene several cues share is named for the cue running (or
-  previewed) now, with the attribute's own tracking origin.
-- Wording::Simple (the **Plain words** box, on by default in a Teaching
-  show) only drops the merge words today; v3's full student sentences
-  build on it.
-- Jumps: cue / hit / preview → the Show Tree node; function → reveal (a
-  generated one) or open it; Simple Desk, VC, Park / Highlight / Flash /
-  Focus → their tab; a group master → the Fixture Manager.
-v2 and v3 built (why2, 2026-11-01), each "decided (can change)":
-- Who left it there: no per-frame probe, no always-on per-write record.
-  Each fader gets a token (Universe::requestFader); the universe notes the
-  token and frame per channel when a fader lets go of it (an auto-removed
-  channel at its target, a fader dismissed or deleted with channels) and
-  keeps who the last 32 faders to leave were (name, function, priority:
-  a shared QString, no allocation). Nothing per frame; hotpath_test
-  ::whoLetGoAddsNoAllocationPerFrame. A channel written since (a direct
-  write) is "kept the last value" again. Not caught: a Show Tree partial
-  release at once (GenericFader::release with no fade drops the channel
-  with no universe at hand).
-- Mark (move in black) is an OutputLayer "Mark" at Universe::Hold, under
-  everything, intensity never held (as before: a direct write was zeroed
-  by the next frame); its DMXSource only watches for the hand-off.
-- Why not: computed when an intensity or shutter channel is asked about
-  and the fixture is dark (dimmer ≤ 2 %, a shutter at a Close / "closed"
-  capability, every colour emitter ≤ 2 %). Order: no output, not ours,
-  Blind, Teaching hold, Blackout, Grand Master 0, group master 0, power
-  limiter, what holds the dimmer (Park / released or missing layer in
-  the previewed or running cue / nothing / a source at 0), shutter,
-  colour. The headline gives the first reason that isn't "no output".
-- Actions from a line, Design only: Unpark, Release (a Simple Desk
-  channel), Let go of the move in black. ⌘I (free; ⇧⌘I is the VC's) is a
-  shortcut on the main window, no menu entry: the light last selected in
-  the plot, Rig Overview, Fixture Manager or Workbench.
-v3b built (why3, 2026-11-01), each "decided (can change)":
-- Why not now also says a **skipped cue** (the nearest skipped cue with a
-  layer on the light, behind the running one: GO tracked past it), the
-  preview's **Solo** (`ShowTreeController::previewSoloLayer`: the Show
-  Tree's and the pad walk's; the Workbench's own Solo plays a plain scene
-  and reads as that function) and an **Operate blind edit** (preview state
-  NotDesign, the cue open for edit has a layer on the light). They sit
-  where "what holds the dimmer" is, Solo first, then the blind edit, then
-  released / skipped. A preview is only blamed in Design now (it was named
-  in Operate too, wrongly).
-- **Stop the function** on a Function line, Design only (`stop` with the
-  master as parent: every start of it ends). A cue list's own line is not
-  offered it.
-- **Follow selection**: a box in the window, off, kept in QSettings
-  `whyon/followSelection`; only a shown window moves.
-- Locate: it is a flash with no window of its own (Fixture Manager
-  toolbar, Monitor), so there is nowhere for a link; its right-click
-  already has "Why is this on?". Left.
-v3 student mode built (why4, 2026-11-01), each "decided (can change)":
-- `WhyOn::explainGroup` / `explainFixtures` (engine/src/whyon.*): two or
-  three sentences per **fixture group**, built from each fixture's
-  intensity answer (`explain()` with no channel), so no new replay and
-  nothing per frame. Fixtures with the same source and state are told
-  together; a mixed group leads with the biggest bunch ("Most of the X (4
-  of 6 fixtures) ...") and adds one sentence on the rest. A layer is told
-  through its fixtures (`explainFixtures`); the window only offers groups.
-- Shown by the **Plain words** box (on in Teaching, offered elsewhere), no
-  new box or menu entry: a block above the chain for the (up to two)
-  groups the light is in, a light in no group on its own; recomputed once a
-  second while shown, and put on the clipboard with Copy.
-- A sentence names the level before the masters; a second one names the
-  group masters and the Grand Master when they scale it. English only
-  (`tr()`), like the rest of the window.
-Open: pin / several windows, release-at-once provenance, a group name that
-is plural by more than a trailing "s" ("Wash" is read as singular).
-
-## Effect fades — leftovers (efo, 2026-10-31)
-
-Built (STRATEGY §4 0.4 item 6; docs/features/show-tree.md "Effects"): a
-Show Tree effect's depth comes up over its cue's fade in and goes over
-the releasing cue's fade out (`Look::fadeIn/fadeOut`, baked onto the
-generated scene as `Scene::setPaletteFade`, `FadeFollow` for the cue's;
-`EffectInstance::fadeDepthIn`, `FadeChannel::Mix`). Open, each "decided
-(can change)":
-- Default: a new effect follows the cue's fades; an effect saved before
-  (no FadeIn/FadeOut) or converted from a scene is **At once**, as it
-  played.
-- Depth is how far its writes go from what is under them (this frame's
-  universe value) to its own; a dimmer's swing also scales with depth.
-  A release part way in fades out from there over the whole fade out.
-- The fade out followed is the one the stopping scene was started with
-  (the base look's, the same number), not the next cue's own time.
-- EFX and RGB Matrix layers are not changed: QLC+'s own handling (an EFX
-  grows over the fade in and stops at once; a matrix fades in and out).
-  Making an EFX shrink out on its cue's fade out would change QLC+ 4
-  shows; left until asked.
-- Classic scenes: an effect look's per-look fade in (Look Editor) now
-  starts its depth fade too (it was ignored for effects); a per-look fade
-  out alone plays as before.
-- ~~No command-line words for effect fades yet~~ built (feat/05-small-items):
-  `Steps effect Sinelon fade 2 | in 2 out 0.5 | cue | atonce`, the
-  `set_effect_fade` operation (AI plans carry it). `effect X fade …` alone
-  keeps the effect's own looks (decided: can change).
 
 ## Pad Run — MVP built, leftovers (0.4 item 2, pad, 2026-10-31)
 
@@ -1531,94 +1337,6 @@ Sheet… on the Show Tree tab; help: show-tree.md). Open, each "decided
   values; a column for a cue's mode (Block / Track); printing straight to a
   printer (the PDF prints); a Show Review check of notes and timing.
 
-## Override hits — built, leftovers (0.4 item 5, ovr, 2026-10-31)
-
-Built (docs/features/show-tree.md "Override hits"; DONE.md 2026-10-31): a
-hit's **Override** wins over everything the Show Tree plays on its
-channels, intensity too, and fades back over its fade out to what plays
-then. Engine: `Universe::HitOverride` (between Override and Flashing),
-`GenericFader::startOverrideMix`/`releaseOverrideMix`, `Universe::writeMix`;
-`Collection::setHitOverride` raises its members, `Scene` mixes. Open, each
-"decided (can change)":
-- ~~Next: group intensity masters~~ -- built (gm, below).
-- Firing a hit stays a VC button's (or a step's) start, not a run command;
-  ALL OFF (a run command) and Stop all let go of overrides.
-- The Blind view draws a live override hit over the cue in edit; a hit
-  not fired isn't drawn.
-- A live override also beats the Design preview (Universe::Override);
-  Flashing, Simple Desk, Highlight, Flash, Focus and Park still beat it.
-- An override hit fades as a whole over its own fade in / out (per-look
-  fade times don't apply to it); its effects play as effects do (Override
-  priority, not raised); an opaque function in it (adopted chaser, EFX)
-  plays at HitOverride priority but mixes HTP/LTP as before.
-- An override hit's scenes are never shared with a cue (the bake keys
-  them with an override mark), so a cue never inherits its priority.
-- A 16-bit channel is mixed byte by byte during a fade (exact at either
-  end). An LTP channel nothing else plays keeps the hit's value after
-  release (QLC+'s LTP rule).
-- ~~No command-line word yet~~ -- built: `override [on|off]` on the selected
-  hit (Operation Registry; one undo step; Design only).
-
-## Group masters — built, leftovers (0.4 item 5, gm, 2026-10-31)
-
-Built (docs/features/show-tree.md "Group masters"; `GroupMasters`,
-engine/src/groupmasters.*; `FixtureGroup::setMaster/setMasterLevel`;
-`Universe::setGroupMasters`; the Run tab's `GroupMasterStrip`; the VC
-slider's Group master mode). Open, each "decided (can change)":
-- Where it applies: in the universe's post-fader stage, multiplied just
-  before the Grand Master (`Universe::updatePostGMValue`, one byte test per
-  written channel, no allocation), not at `writeMix`'s place among the
-  faders: scaling the pre-GM values would change what an override hit or
-  an effect mixes from, and the post-fader stage is worked out again on
-  every path (a frame, a master or GM move). So it scales everything the
-  Grand Master does: cues, effects, VC, Simple Desk, override hits,
-  Highlight, a flash, Focus. Parked, Ignore-GM and relay channels are not
-  scaled.
-- Intensity only (the universe's Intensity channels: dimmers and an LED
-  fixture's colour mix). A group of some heads of a fixture scales those
-  heads; its non-head channels (a master dimmer) only when the group holds
-  the whole fixture.
-- Overlap: a channel in two mastered groups is scaled by both, multiplied
-  (not the lowest).
-- Saved: `<Master Level="N"/>` in the group (only when it has one); the
-  level is kept, so a show reopens as it was left. The stock QLC+ save
-  check names both it and a VC slider in Group master mode (which QLC+ 4
-  loads as a submaster).
-- Moving a master is playing, not editing: it does not mark the show
-  modified (turning a master on or off does).
-- Not on the Control Map (presses only) or the pad (Run is GO/Back/Stop):
-  a controller fader reaches a group master through a VC slider's
-  External Input.
-- ~~A command-line word~~ (built: `master Front 50`), ~~a master on the
-  phone Run page~~ (built, behind remote GO and the PIN) and ~~masters in
-  the Blind view~~ (built: the picture is held back by them; the Grand
-  Master stays out, decided, can change). Not done: the "why is this on" answer (v2 provenance should say "held at 50 % by the
-  Front master").
-
-## Breathe once — leftovers (brth, 2026-10-30)
-
-Built (build 2593 report: flash at start, end lands anywhere, no typed
-values, rate awkward for one shot). Open, each "decided (can change)":
-- A wave (script `cycleParam`) on Once / N times runs whole cycles; its
-  Length is one cycle, stored as the rate (1 / length). The run Length
-  (`__durationMs`, auto = the cue's time) no longer applies to a wave.
-  FINAL (Branson, 2026-10-30): Length = one breath.
-- Toggle button on a hit with a Once / N-times effect (tgl): once every
-  one-shot has finished, a press restarts them (the hit stays on) instead
-  of turning it off; while one still runs, a press turns the hit off.
-  Decided (can change): a hit whose breath has ended is turned off by
-  pressing during the next breath, or with Stop all / the hit's own fade
-  out; there is no hold or double-press gesture. Flash is unchanged.
-- A scene with an effect holds its output until the effect's first frame,
-  at most 250 ms (the Doc's own timer only).
-- Dimmer Phaser sends the dimmer alone; the host scales the look's colour
-  (white too) on a light with no dimmer.
-- A Once / N times run starts afresh on every new start of a scene
-  carrying it (a cue's GO, a hit fired again, a chaser step): the user's
-  rule. A cue that only tracks the effect through leaves it running or
-  done (decided, can change). A tracked effect on a layer whose scene
-  changes in that cue (something else on it set) does start again.
-
 ## Scoped hits (Q154 / Q157, sch, 2026-10-30)
 
 Built (docs/features/show-tree.md "Hits"): a hit lives under a
@@ -1643,7 +1361,6 @@ hits between places and onto VC buttons. Open:
   added; a button with several hits shows the armed one's name instead of
   its caption; drops onto a VC button work in Design and Operate and have
   no undo (the VC has none).
-- The command line's `hit` makes production hits only; no `hit … for cue`.
 
 ## Controller slots — leftovers (ctl, 2026-10-30)
 
@@ -1662,61 +1379,17 @@ docs/features/other-improvements.md). Open, each "decided (can change)":
   hid-playstation (codes from the drivers; SDL's mappings agree) and the
   real DualSense checklist (report of ctl).
 
-## Pixel boxes, effects and beams — leftovers (cbug, 2026-10-30)
+## "Why is this on?": what is left (v1–v3 shipped in 0.4.0; notes in DONE.md)
 
-Built (DONE.md 2026-10-30). Open, each "decided (can change)":
-- A Dimmer alone leaves a box with no dimmer dark (white pixels too): the
-  colour is the light, as on its RGB pixels.
-- One effect over several layers takes its look colours (palettes.look)
-  and its timing from the first layer's scene; each layer keeps its own
-  base level.
-- A standing head that can't reach a line point below it aims at the
-  subject height above the point; a hung head aims at the point as before.
-- Course: Lessons 2.4/2.5 can now teach the cue-wide effect, the chase
-  across the stage and the USTs on the Riser Line (their workarounds are
-  the course agent's to lift).
-
-## Song sections — leftovers (Q190, 2026-10-29)
-
-Built: numbering scheme per production, section rows in the Show Tree and
-Run, Block at section start, + Section, Merge lists into one…
-(docs/features/show-tree.md "Songs and sections"). Open, each "decided (can
-change)":
-- The scheme lives on the production (the show); folds are per session,
-  not saved.
-- The merged list takes the production's name and keeps the first list's
-  id, settings and chaser; VC widgets that fired a merged-away list fire
-  the one list from its top (not from that song).
-- A later list's base cue or move-in-black On can't be kept per cue; the
-  merge says so instead.
-- The VC Cue List widget doesn't show section rows; the tree, the Run tab
-  and the VC Cue Runner's list size do.
-- Course: done (crs): Lesson 0.7, 1.1 (words, "In the app" box), the Level
-  1/2 checks and the 3.8 outline say a show is one list, a song a section
-  (+ Section). No lesson builds a second song yet.
-
-## Effect origins, Build search, runs for any effect — leftovers (efn, 2026-10-29)
-
-Built (DONE.md 2026-10-29). Open, each "decided (can change)":
-- The browser's origin filters: none on lists everything; some on lists
-  only those, from every tab (as a search does).
-- Picking one of the show's effects in the browser copies it; the copy is
-  "based on" what that one was based on (no new link to the palette).
-- Build's search keeps each section's own Filter…; a click on a result
-  selects it in its section (doesn't open it) and clears the search.
-- "N times" for a looping script ends after N lengths; only a one-shot
-  script restarts its state each run. EFX / RGB Matrix get Loop / Once
-  only (their Run order); no Hold, no N times.
-- The *one-off* mark is on effect rows only, not on every one-off value.
-- Runs on a Show Tree effect row changes the palette (everywhere it plays
-  when it is the show's). ~~It is not an undo step yet.~~ Done (lyr): it is
-  one step (Runs, At the end, Length).
+- Pin a window, or several windows at once.
+- Provenance of a Show Tree partial release at once (GenericFader::release
+  with no fade drops the channel with no universe at hand).
+- A group name plural by more than a trailing "s" ("Wash" reads singular).
+- Why-on doesn't name the Design preview's hold: a light the run would
+  light, dark under a preview, is not yet "held off stage by the preview".
 
 ## Show Tree tidy — leftovers (2026-10-29, DONE.md)
 
-- ~~The command line's `release` takes groups only; a ▣ (function) layer
-  is released from its page or the right-click menus.~~ Done (lyr):
-  `release <function name>` toggles it.
 - Layers move (lyr, 2026-10-30): ⌘X / ⌘C / ⌘V and drag, ⌥ copies. Open,
   each "decided (can change)": cutting cues isn't built (drag them, or
   copy); a layer dropped on a row lands before it in its upper half, after
@@ -1730,9 +1403,6 @@ Built (DONE.md 2026-10-29). Open, each "decided (can change)":
 Built (DONE.md 2026-10-29). Open, each "decided (can change)" in the note:
 - Build's Workbench in Operate still plays what it loads live; make it
   blind too if "only the run is live" should cover Build.
-- ~~The Blind view draws levels, not effects' motion.~~ Done 2026-10-30:
-  its effects move (`engine/src/blindeffects.*`, the stage's EffectInstance
-  off the stage on the view's clock).
 - Reordering looks *within* one Show Tree layer (they play in kind order;
   a layer holds one effect per kind, so order changes nothing on stage
   today). Would need an order on Layer, saved, resolved and undone.
@@ -1774,17 +1444,6 @@ added the cached background waveform, the DAW marker import and the marker snap.
 - decided (can change): peaks are cached in the user cache, not beside the show.
 - Marker import and section anchors moved to the Q198 timing model (q198); snap to a beat and snap while resizing are open.
 
-## Lighting Studio alignment — leftovers (0.3.1 d2, 2026-10-29)
-
-The audit's rows are fixed (DONE.md 2026-10-29, ui/test/plotalignment);
-the whole-cell grid and the readout depth bias are fixed too (0.3.1 d3).
-Still open from it:
-- decided (can change): a structure editor's ruler still counts from the
-  structure's middle; only the Rig Overview's counts from CL / ⌖, and the
-  H / V / Z readout counts from CL / ⌖ everywhere.
-- decided (can change): a lantern's glow at 45° doesn't pick it; its glass
-  and cage do. A click on a ruler band picks nothing under it.
-
 ## Walk the show from the stage with the controller — MVP built, leftovers (board Q192, 0.4, walk, 2026-10-31)
 
 Built: see DONE.md 2026-10-31 (Walk the show, MVP) and docs/features/show-control.md. Focus calls and Refine (built 2026-10-24, design note moved to DONE.md): Branson's "Try this" with a real pad and a real-rig check on the show VLAN are still open.
@@ -1797,8 +1456,8 @@ Open:
 - Level and the light itself in Focus this cue without walking (no free
   control on Refine's own map yet; `RefineSession::nudgeLevel()` /
   `nudgeLight()` are there for one).
-- A **Needs work filter** in the Show Tree, and a column in the cue sheet
-  once the sheet (sheet) is on main.
+- A **Needs work filter** in the Show Tree itself (the cue sheet has its
+  Needs work column, and All notes… filters the open notes).
 - The cue's note **typed or spoken** from the walk: DONE (053, the
   phone's Run page while the pad walks; a note on the walked cue).
 - PlayStation touchpad swipes (cue / layer) and the adaptive triggers:
@@ -1986,8 +1645,9 @@ Leftovers of v1:
   last-cue cases; CUE-06's gaps (notes); CUE-07's "jumped to" cases; PAL-01
   against tracked layers; PWR-01 hits with the running list; PWR-05 chases
   and matrices flashing under 333 ms; FILE-01 plot and scenery pictures.
-- Accept all like this; Accept as an undo step; one-click fixes; Review
-  before Operate and in Collect for Transfer; the chip hideable in
+- Accept all like this; Accept as an undo step; Review in Collect for
+  Transfer (one-click fixes, Fix ▸, and a review before Operate, Before the
+  House Opens…, are built); the chip hideable in
   Settings ▸ Appearance; counts saved with the show for the chip on open.
 - The course and sample shows reviewed in the gate with expected results
   -- DONE 2026-11-06 (0.4.1, `showreviewshows_test`; the Truss Cyc boxes got
@@ -2055,9 +1715,6 @@ the plan, a plain stretch snapping to an end on its line, keyboard nudge.
     shared Library (P2/W6; **the Library and the command bar are in Build
     since 0.4**, below), the bench (W4) and the effect designer on a
     layer (W4) are to come.
-  - Look Editor *value* edits (a colour, a level) are not on the history
-    yet — only scene and collection edits are. Deleting a function is still
-    not undoable.
   - Several look rows of one type edit together (done 0.4.7); rows of another kind say so on screen.
   - The Workbench's expansion is remembered per show folder and loaded
     function id.
@@ -2125,8 +1782,8 @@ Five fixed; the rest, by the doc's numbers:
   ping-pong, random, backward, beat tempo and infinite holds play unlike
   4.14.4. Trivial: show-clock only Time/SingleShot/Forward chasers (loses
   scrub sync for the rest); medium: honour every mode. Hot path: perf.
-- **G2:** an Edit… action / double-click that opens the scene and chaser
-  editors (and after ⌘E New sequence); revives `showRightEditor`.
+- ~~**G2:** an Edit… action that opens the scene and chaser editors~~:
+  built (`ShowManager::openFunctionEditor`, the item menu's open action).
 - G3 undo of drag-move/resize (snapshot before the change); G4 fade-band
   press rewrites hold/fade modes; G5 timings tool scales all cues; G6
   master lock on every edit; G9 back-to-back clips of one function; G10
@@ -2139,23 +1796,6 @@ Five fixed; the rest, by the doc's numbers:
 - ~~**VC effect controls**~~ — done (feat/031-vc-controls; DONE.md
   2026-10-29). Open: a Speed Dial on an effect parameter; overrides that
   survive a stop; Store as an undo step (palette param edits have none yet).
-
-- ~~**Perf coverage gaps** (asked 2026-10-29: "did you do moving heads ..
-  rgb matrixes .. fixture groups across the stage .. power management?")~~
-  — done (perf/031-coverage, (pg2); DONE.md 2026-10-29): the mixed rig,
-  Show Tree, power, drawing and web clients in `make perf` and the gate.
-  Open, found by it:
-  - **Rig view frame cost:** angled with beams, 62 ms CPU a frame for 240
-    fixtures (plan 2.2 ms); with Live on in a running show up to 25 frames
-    a second, ~1.5 cores. A frame budget (rate or supersample down while
-    values change fast).
-  - **Show Tree edit at scale:** 155 ms CPU per edit on 200 tracking cues
-    over stage groups, nearly all `planCue()` re-planning every cue on
-    every bake. Incremental bake (only cues whose resolved state changed).
-  - ~~**Rig view frame cost**~~ — done (feat/rig-cost: a CPU frame budget,
-    light frames while values move fast, the people's faces kept).
-  - The Workbench preview is not drawn by itself (it runs functions); no
-    point for it.
 
 - ~~**Web access saved with the show** (asked 2026-10-29: "enable
   webserver for a showfile in config and port")~~ — done
@@ -2176,8 +1816,6 @@ Five fixed; the rest, by the doc's numbers:
   - File ▸ Import's section header is `tr("Fixtures && patch")`: check
     how a section title shows `&&` (and whether macOS menus show section
     titles at all).
-  - Course Level 3 lessons 3.3, 3.7, 3.10 have no pictures yet (the
-    `<!-- PICTURE -->` notes say what goes where).
   - Not checked: whether the stock Functions tab keeps its own ⌘1–9 keys
     in the Classic and Everything views.
 
@@ -2276,13 +1914,6 @@ Five fixed; the rest, by the doc's numbers:
   - `hdiutil attach -mountpoint` warns that it is deprecated on macOS 27, in
     favour of `diskutil image attach`. It still works.
 
-- **MasterTimer stop/start race (2026-10-16)** — `MasterTimerPrivate::run()`
-  sets `m_run = true` inside the thread, so a `stop()` that comes right after
-  `start()` (before the thread runs) is undone and `wait()` never returns:
-  two `App::clearDocument()` in a row hung appviews_test. `m_run` is a plain
-  bool too. Fix: set it in `start()` before `QThread::start()`, make it
-  atomic. Found on feat/unit-aware-dimensions; worked round in the test.
-
 - **Layers panel: a row the plot can't select loses its selection on any
   rebuild (2026-10-15)** — clicking a fixture the plot can't select (stacked
   inside a tower in plan view) now keeps its row selected, but the next
@@ -2303,223 +1934,27 @@ Five fixed; the rest, by the doc's numbers:
 
 ## Line targets — leftovers (2026-10-17)
 
-P1–P3 built on `feat/line-targets` (DONE.md); not merged yet. If wanted
+P1–P3 shipped (DONE.md). If wanted
 later (docs/design/LINE_TARGET_DESIGN.md P4): Spread on a control-surface fader; a
 "breathe" effect sweeping Spread on a speed master; dragging line handles in
 the Rig Overview; effects that chase along a line. Also: the target menu's
 "Lock Target" is undone by the next plot refresh (locks mirror the layer's).
 
-## Release 0.1.0 (in progress, 2026-10-16)
+## Show Tree: questions left from the first build (2026-10-16 to 10-18)
 
-On `release/0.1.0`. macOS universal (Apple silicon + Intel, 12+), Windows
-installer and Linux AppImage from CI. CHANGELOG.md's 0.1.0 section is
-written, known issues included.
-
-- **First 24-hour soak (kronk) — reviewed, fixes merged** (DONE.md
-  2026-10-16). **Second soak done** (2026-10-16 → 17, 4 hosts, DONE.md):
-  0 crashes or hangs on Linux x86_64, Linux arm64 (podman) and macOS in all
-  three phases; Windows 10 VM clean in the real phase, the scaled phase cut
-  after 15 min by a Windows Update reboot. Left: a short Windows re-soak
-  (scaled + rough), and diff kronk's `--heap-track` snapshots.
-- **Rig test pass** — `docs/dev/RIG_TEST_PLAN.md`, section K first (the 0.1.0
-  work), on the office rig with kronk.
-- Then: merge `release/0.1.0` to main, `make release`, `make attach` the Windows
-  installer and Linux AppImage from CI (docs/dev/RELEASE.md).
-
-## Platforms and soak findings — open (2026-10-16)
-
-- **Windows: engine ticks slow on heavy shows** — on the scaled soak show
-  (94 universes, 2560 pixel fixtures) the tick can't keep its rate on
-  Windows. `fix/win-tick-perf` (merged): the universe threads' per-tick
-  qDebug formatting held their fader locks (68 ms mean tick, 660% CPU on the
-  VM), and MinGW's std::recursive_mutex leaked a kernel Event per fader
-  (~5000 handles/s). GenericFader uses QRecursiveMutex on Windows now: STRESS
-  show on the VM at 8.1 ms / 0.2% over / 287% CPU, handles flat at ~1600
-  (Linux on ender: 2.3 ms / ~165%). What's left is ordinary engine work
-  (Scene::processValue, GenericFader::write). Still in CHANGELOG known issues
-  until a heavy show is soaked on Windows.
-- **The STRESS show is too heavy for the Windows 10 VM** — soak the VM
-  with a lighter show; heavy-show Windows numbers want real hardware.
-- **macOS: the on-screen app's memory grows** — about 50 MB/h in the
-  first soak's real-show phase (RSS 201 → 1116 MB, no crash, ticks fine);
-  neither the engine nor the App driven offscreen reproduces it. The
-  second soak runs with `--heap-track` (hourly `heap -s` / `vmmap
-  --summary`): diff two snapshots for what grew. **2026-11-06 (0.4.1):**
-  an hour of `stresstest/studiosoak/` -- DanceHysteria-0.6 with the
-  Lighting Studio in front, the Rig Overview open and looks cycling,
-  offscreen, `MallocStackLogging=1`, snapshots every 10 min -- does not
-  grow: footprint 286 MB at 1 min, 273-311 MB after, 302 MB at 60 min (it
-  moves with the looks playing; ~65 MB of it is the stack logging), `leaks`
-  0 at all six snapshots, the heap 187.0 MB at 12 min and 190.4 MB at
-  52 min (the faders' FadeChannel hashes for the looks then running,
-  harfbuzz font tables, the Rig Overview's throw cache: all bounded). So what grows is
-  what offscreen does not draw: the Cocoa backing store / CoreAnimation
-  path. Left: kronk's `--heap-track` snapshots (not on ender) or a
-  `vmmap --summary` diff of the real app on kronk's screen.
-- **WLED config check: log noise** — reported from the soak logs (where
-  it logs from is not yet pinned down); find what logs it and how often,
-  and quiet it.
-- **Windows CI test step: fails the job (2026-10-26)** — the earlier
-  "all 142 test binaries pass" (`fix/win-tests-and-nits`, run 38938082831)
-  went stale: by 2026-10-24, 16 of 190 programs failed there unnoticed
-  because the step was informational (TEST_MATRIX W1–W3: braced lists of
-  `&Doc::signal`, unexported `Fixture`/`FixtureGroup`/UI classes, plugin
-  signals by member pointer). Fixed (`fix/windows-rc4`); the step now fails
-  the job, a program that can't run on the runner goes in its `SKIP` list
-  with a reason, and `dllsignals_test` catches the pattern on every platform.
-- **Windows leftovers** — not code-signed (SmartScreen warns); ~95 MB
-  installer, mostly ffmpeg codec DLLs from Qt Multimedia (trim if it
-  matters); `QLCIOPlugin`'s moc lives in each plugin DLL as well as the
-  engine, so outside a plugin its signals are connected by name
-  (`dllsignals_test` enforces it); no `-Werror` on MinGW, by design. Still to confirm on the VM:
-  the main window's outer edges resizing, audio, DMX USB/D2XX, the file
-  associations, and opening a .qlcc whose definitions the VM lacks.
-
-## Show Tree (feat/show-tree, P1 built 2026-10-16 overnight, P2–P4 2026-10-17, R1–R3 2026-10-18 — not merged)
-
-[SHOW_TREE_DESIGN.md](../design/SHOW_TREE_DESIGN.md) (D1–D27 approved; §10 has the
-implementation notes and the questions below). Built: the hand-over fix,
-the engine model / cascade / bake / undo / import, the Show Tree tab and its
-help (DONE.md 2026-10-16). Handoff: SHOW_TREE_OVERNIGHT.md.
-
-- **Colour rings 2026-10-18 done** (DONE.md). Branson to do: install
-  `engine/test/common/fixtures/Branson-LED-Movinghead+Circle-2heads.qxf`
-  beside his own definition (qlcconsole fixtures folder), then select the
-  10 movers → **Change Definition…** → "LED Movinghead+Circle (2 heads)",
-  then Create Group(s) from Selection by head type. Try on the rig: does
-  the ring take the spot's dimmer (drawn as not)?; the chase step rate.
-- **Fix pass 2026-10-17 done** (DONE.md): preview of the selected cue in
-  Design mode, several groups in one layer, Library group folders, gobos by
-  name per fixture type.
-- **Follow-up 2026-10-17 done** (DONE.md, §10.9): in Design the edited cue
-  wins over any list running for real (Perform: the list owns the stage);
-  gobo names match in tiers, ambiguous → not guessed, pick offered.
-- **Open for Branson** (§10): `Generated` mark on `<Function>` too?; undo
-  shared with Programming?; an effect's own Gobo (out of scope so far);
-  DanceHysteria's Hold-0 cues 0.0.4–0.0.7 auto-follow — intended?; **Blind
-  and the preview — to discuss**.
-- **Try on the rig:** the Design-mode preview while editing (and that Blind
-  mutes it), also over a list running for real (edit a dimmer down under a
-  running cue at full; stop the preview: the cue comes back); GO through an imported list with effects running (the
-  hand-over keeps a shared scene's effect phase — tested on engine signals,
-  not seen on stage).
-- **P2 done 2026-10-17** (DONE.md, §10.10): tracking controls in the tab
-  (list mode, base cue, cue modes, Release on any layer, includes with loop
-  refusal, "Next cue receives" with values), the re-bake chain (tested
-  against what a bake really changes), "Update cue X" and Record as new cue
-  (D22/D23), Library "In this cue list" (D20), the optional command line
-  (D24). **Try:** import a show's chaser on a copy, make the list
-  Tracking, release / base / remove repeated layers by hand (P4 brings
-  Convert to tracking), and GO through it; the command line (Command).
-- **P2 answers done 2026-10-17** (DONE.md, §10.11; open 9–11 resolved):
-  Record asks selected / running / everything lit when they differ, with
-  per-mode defaults in Settings → Show Tree; several groups = one layer
-  everywhere, a layer each with ⌥ or a comma, Split / Merge layers; a typed
-  or picked value reuses the palette playing it, the command line makes a
-  named one per the show's pattern, the picker's one-off has one-click Make
-  reusable. **Try:** Record while a list runs (Perform and Design), merge
-  two layers and GO through the cues after.
-- **Gaps from the help done 2026-10-17** (DONE.md, §10.12): Merge by mouse
-  (multi-select), D13 enforced outside the tab, one list rule (new =
-  Tracking), one undo step per action audited. **Open:** Detach to plain
-  *chaser*. **Try:** ⌘-click two layers → Merge; open the list's chaser in
-  the Functions window (locked, Show in Show Tree).
-- **P3 done 2026-10-17** (DONE.md, §10.13): group sets (Make set, by
-  name everywhere, laid out by position), child layers and overlap with
-  `Scene::excludedFixtures` (no HTP show-through; an import keeps mixing),
-  cue-level effects as one across layers (D10), line aims in the tree with
-  Spread / Grouping / Cross rows, one formation by hang position (D16–D19);
-  plus rename in place (Return/F2), ⌘C/⌘V/⌘D cues and layers, `help` in the
-  command line. **Open (§10 "Open for Branson" 12–16):** D10/D17 built as a
-  shared layout span rather than one extra scene; the plan view (top view
-  with the previous cue's rings) not built — the order strip is; a Mix
-  cue's overlap in the Design preview; a child's Dimmer on no-dimmer RGB
-  fixtures; sub-cue numbering for paste waits for P6. **Try:** make Towers
-  from two groups, drop it with ⌥; ⇧-drop a group on a layer, set its
-  dimmer down; drop a line target on a cue with two layers and slide Spread
-  from the cue's Line ⋯; type `help`.
-- **P5–P7 done 2026-10-18 on the build host** (DONE.md, §10.17–10.19;
-  handoff SHOW_TREE_OVERNIGHT.md "P5-P7 on the build host"): several
-  productions with a current one (what GO, the footer, show control and the
-  runner play; its main list, its timecode source); sub-cues in the tree
-  (Sub GO / Auto-follow, cue-only, `SubGoFollow`); the cue runner (Run tab
-  ⇧⌘0, Cue Runner VC widget, Swap widget, "what changes", OSC
-  `/subgo` `/subback`). **Open (§10, 27–35):** switching production while a
-  list runs; no current production by default; a sub-cue's wait from fade-in
-  or start; the cue's own fade with sub-cues; Run-tab keys; ~~VC widget inputs~~
-  (done 2026-10-21, feat/vc-cuerunner-layout: External Input per action, info-first
-  layout, Design-mode handles);
-  Swap's follow rule; Convert/Detach/import with sub-cues; the tracking
-  sheet. **Mac:** `./check-all.sh` legs not run yet (Linux only). **Try:**
-  two productions, switch, ⌘↩; + Sub-cue, Sub GO, auto-follow; the Run tab;
-  a Cue Runner on a VC page, Swap Widget.
-- **Show Tree command line: plain-language prompts** (Branson, 2026-10-17;
-  not built). Two layers, phrase layer first. (1) Offline phrase layer
-  (~2–3 days): synonyms/filler words mapped onto the existing grammar —
-  'make the towers blue at half', 'all the movers', colour names, 'at
-  half'→50 — always available at a show, deterministic. (2) Optional AI
-  layer when online (~3–5 days): prompt + the show's names (groups,
-  palettes, cues) sent to Claude, which returns ordinary command lines;
-  shown for confirmation, Return runs them through the same op layer, one
-  undo step each; API key in Settings; handles 'warmer', 'like cue 3
-  but…'. Not show-time (needs internet).
-- **P4 done 2026-10-17** (DONE.md, §10.14): reusable layers and cues
-  (Make reusable, uses live-linked by syncing after every edit, Unlink
-  here, Library → Reusable with Used by incl. VC buttons, rename, delete
-  that asks), Detach to plain chaser, Convert to tracking… (plan first,
-  every cue checked to play the same; DanceHysteria-0.5's three lists: 0
-  channels differ). **Open (§10, 17–20):** what a reusable cue shares
-  (mode yes, timing no); Convert releases rather than Cue-only and leaves
-  Mix cues mixing (ties to 13); a detached list's shared scenes stay
-  locked until the tree lets go; "detached from X" badge not built.
-  **Try:** make a layer reusable, drop it in another list's cue, change it
-  there; Convert to tracking on an imported list and GO through it.
-- **R1–R3 (docs/design/PROGRAMMING_ROLE_DESIGN.md) done 2026-10-18** (DONE.md,
-  §10.15): PaletteOps + one undo history (tree + palette steps, the
-  Programming tab's palette list on it too) + one Used by incl. VC;
-  Library palettes (+ Palette, F2, folders of any type, drag to file,
-  delete naming every use); the Looks section (looks as cues that never
-  track, a Collection each fired from VC, Make VC page, Copy to look, Adopt
-  as look). **Left of R1:** Look Editor value edits on the palette undo;
-  Programming's tree folder rename/delete/drag through PaletteOps; power
-  estimate to the app; Stage bar
-  (P-D10). **Left of R2:** Open in Palettes. **Left of R3:** per-look fades /
-  transition / speed master (and on cue layers), Fire as, a look's MIDI
-  trigger in the tab. **Open (§10): none.** **Try:** + Look on a
-  production, drop groups and palettes on it, Make VC page, press the
-  button over a running list; + Palette in a Library folder, F2, drag,
-  delete one a cue uses and ⌘Z.
-- **Answers 12–25 done 2026-10-18** (DONE.md, §10.16; open 12–25
-  resolved, 26 still open): one precedence rule (Convert puts Mix cues on
-  it where every channel plays the same, ≈ mix marks the rest); the plan
-  view of a line aim; the Design preview = GO (also in a Mix cue); a
-  Dimmer dims the colour it doesn't own on no-dimmer fixtures; Convert
-  tries Cue-only; Detach copies shared scenes; "Unlinked from" tooltip;
-  Make VC page updates its frame; Programming's ⌘Z / ⇧⌘Z on the one
-  history + Edit menu; feat/palette-folders merged with the legacy-layout
-  detection fixed. **Try:** Convert on DanceHysteria's New Chaser 8 (its
-  cue 1 stays ≈ mix); a line aim's plan view while sliding Spread; Make VC
-  page twice after adding a look; Programming → New palette, ⌘Z there;
-  open an older show and check its palette folders.
-- **Answer 26 done 2026-10-18** (DONE.md, §10.20; Branson: "delete"):
-  deleting a used palette clears it from every cue, layer, look and
-  reusable (a look left empty goes), as well as scenes and effect slots;
-  one Undo puts back the palette and every use. **Try:** delete a palette
-  three cues and a look use (Library, Programming, `palette X delete
-  anyway`), check the cues, ⌘Z.
-- **Course fixes 2026-10-18 done** (DONE.md, fix/course-app-issues): crash
-  on quit, new production current, drop-area text, coloured light on the
-  cyc. **Open for Branson:** should a coarse Pan/Tilt channel whose
-  definition declares no Default rest at centre (128) instead of 0, as
-  most consoles home a mover? It changes real DMX for every such head (all
-  but ~50 of the 1,639 shipped Pan/Tilt channels declare none), and a
-  floor-standing head at centre points straight up, so it would not make
-  the classroom's front washes light the stage either. Not changed.
-  Branson's "36LED Moving Head" definition marks **Pan** as the fine byte
-  (`<Group Byte="1">`): the app finds no coarse pan, so Aim can't pan
-  those heads (DanceHysteria's AT washes too) -- fix it in the definition.
-- **P5 next:** multiple productions (switcher, current production for VC /
-  footer GO / show control, per-production timecode).
+Its build notes are in DONE.md. These were open then and nothing since
+says they were settled (the plain-language command line became AI Assist;
+Detach, the tracking sheet and the palette-undo items shipped):
+- Sub-cues (§10, 27–35): switching production while a list runs; no
+  current production by default; a sub-cue's wait from fade-in or start;
+  the cue's own fade with sub-cues; Swap's follow rule; Convert / Detach /
+  import with sub-cues. The 0.7 sub-cue rework answers some of these.
+- Reusable cues (§10, 17–20): what one shares (mode yes, timing no); a
+  detached list's shared scenes stay locked until the tree lets go.
+- Pan/Tilt with no declared Default: rest at centre (128) as most
+  consoles home a mover, or 0 as now? Not changed (it moves real DMX on
+  most shipped heads). His "36LED Moving Head" definition marks Pan as the
+  fine byte, so Aim can't pan those heads: fix it in the definition.
 
 ## Needs the real rig / hardware
 
@@ -2673,11 +2108,11 @@ before building):
    mapped by hand (Speed Masters → Inputs..., 2026-10-12), and the masters
    sit in the footer; S4 is the automatic page on top of that. **S5** Ableton Link deferred (GPL licence).
    [SPEED_SPREAD_DESIGN.md](../design/SPEED_SPREAD_DESIGN.md).
-2. **Field generators sampled at positions, plus fire** — generators that
-   are a field over the stage, each fixture taking its value from where it
-   stands on the plot; fire as one of them.
-3. **Layers, blend modes and masks** — effects stacked in layers, with
-   blend modes between them and masks to limit where one applies.
+2. ~~Field generators sampled at positions, plus fire~~ -- built: the
+   effect host hands each script its heads' stage places (Fire Spread,
+   Lightning Spread, Color Spread and the rest).
+3. ~~Layers, blend modes and masks~~ -- not built, by STRATEGY.md's "not
+   built" list (relative / multiply layers).
 4. **Beat-quantized Swop** — GO on the beat is done (a chase or cue list
    holds a GO to the next beat or bar); Swop still lands the instant it's
    pressed.
@@ -2685,25 +2120,15 @@ before building):
    between keyframes, and transitions that sweep across the rig spatially
    instead of everything changing at once.
 
-- **Agreed next (2026-10-13/15), after 0.1.0:**
+- **Agreed 2026-10-13/15, still open:**
   - **Sub-cues** ([SUBCUES_DESIGN.md](../design/SUBCUES_DESIGN.md)) — P1 (engine)
     and P2 (editor, VC cue list, footer, ⌥⌘↩) shipped in 0.1.0 (DONE.md);
     P3 show control (`/cue/4.2/go`, `/go 4.2`, MSC GO 4.2, `/subgo`,
     `/subback`, LOAD 4.2 on Next) is in 0.2.0. Still to do: P4 step-based
     effects on Sub GO.
-  - **Duplicate a structure's setup** — BUILT (0.4, sdup, 2026-11-01):
-    right-click a structure → Duplicate Setup to… (`StructureDuplicate`,
-    engine/src/structureduplicate.*; dialog in ui/src/monitor). Decided
-    (can change): fixture groups default to adding, plot folders to
-    parallel; an occupied target defaults to Skip. Hangers and child
-    bars (and the lights on them) are copied too (lft2, 2026-11-01); Replace
-    takes the target's own off, undo puts them back.
   - **Playback timing** (docs/design/PLAYBACK_TIMING_DESIGN.md): P2 fade shapes, P3
-    per-chase-step transitions, P4 Swop, P5 clickable Load chip.
-  - **Rig Overview frame rate** — maybe automatic (30, lower when the
-    engine is busy): the overview now draws on every core, which competes
-    with the DMX engine on a 6-core machine. Decide from the soak (the
-    first one's worst tick on kronk, 6 cores, was 40-43 ms).
+    per-chase-step transitions, P4 Swop (P5, the clickable Load chip, is
+    built: it opens what loads the engine).
 - **Stage and inventory across show files** — keep a stage layout
   (structures, platforms, scenery) and the hardware inventory (fixtures,
   network gear, their patch) outside any one show, and bring them into a
@@ -2724,101 +2149,18 @@ before building):
   "Look" as an assembly unit; pre-positioning / mark cues with a ghost
   visual.
 - **Timecode slice 3** — auto-fill the internal latency; **audio
-  calibration** — an active loopback self-test; **clickable Load chip** — a
-  per-function breakdown.
+  calibration** — an active loopback self-test.
 
 ## Ideas — not started
 
-### no-light zones -- warn when a look lights the audience
-
-Branson, 2026-09-17: "if we create a scene with lights that point an area that
-the light SHOULDN'T be in .. audience faces .. that should be a warning. The
-latter thing can be time gated.. so sweeps or strobes for blinders can be ok."
-
-**Shape.** A zone is an AREA of the room rather than a surface: a footprint on
-the plot plus an eye height (1.2 m sitting, 1.7 m standing). Drawn like an Area
-target -- outline from above, a band in the elevations -- on its own layer.
-
-**The warning.** A scene warns when a beam RESTS on the zone. Everything that
-crosses it in passing is fine: a sweep, a strobe, a blinder hit. The proposed
-rule is a dwell time -- a beam on the zone for more than about half a second
-warns -- which needs the aim to be evaluated over the look's own movement
-(effects included) rather than at a single instant. Where it lands lives with
-the reach work: AimSolver::sceneAims() already resolves aim per fixture, and
-StructureStudioView::beamFootprint() already cuts a cone against a surface.
-
-**Open questions.** The dwell threshold (0.5 s a guess, not measured against a
-real cue). Whether a zone is a new object or StageTarget::Kind::Area with a
-"no light" flag. Whether the warning belongs on the scene row in Programming
-(next to "can't reach"), on the plot, or both. Whether house lights and
-audience blinders are exempt by fixture group.
-
----
-
-### people as a stage feature -- whole choirs on a layer
-
-Branson, 2026-09-17: "multiple people on the stage .. can we create "people" as
-a feature type so that we can have a layer with say the entire choir in
-different positions on the stage for visualization."
-
-**What exists.** A StageTarget of kind Person already draws a lofted figure in
-the rig view (lit by the beams on it) and a silhouette in the plot, stands on
-the deck under it, and is sized by the follow-spot subject height. But a target
-is an AIM POINT: making forty of them to show a choir clutters the target list,
-the Aim palette picker and the aim warnings.
-
-**Shape.**
-  - A "people" feature separate from targets: position, height (or child /
-    adult / seated presets), optional name/part (S/A/T/B), facing.
-  - Placed in bulk: a grid or arc across a riser row, snapping to decks the way
-    fixtures deck-mount; drag as a block.
-  - On layers, so "Choir -- concert", "Choir -- processional" and "Band" can be
-    swapped for visualization without touching the rig.
-  - Any person can be promoted to (or linked with) a target when a follow-spot
-    needs to track them.
-  - Lit like the Person figure is today; worth measuring rig-view frame time
-    with 40+ figures (each is ~300 shaded faces).
-
----
-
-### an MCP server for qlcconsole
-
-*Built as AI Assist P3 (2026-10-31): an MCP server in the running app over
-the Operation Registry (see the AI Assist section). The headless
-file-editing server sketched below is not built.*
-
-Branson, 2026-09-10: "shower thought .. can we consider an MCP for qlcconsole ..
-so that we can do this kinda thing inline?"
-
-**The case for it, from this session.** Three rounds of bulk edits were made to
-`stage-structures-demo.qxw` by parsing and rewriting XML with regex, and the
-schema was guessed wrong in two of them:
-  - `<Head Fixture="36" Head="0"/>` looked entirely plausible and loaded as an
-    EMPTY group. The real format places every HEAD on an X/Y grid with the head
-    index as the element's text -- `US1t` is 16x2 = 32 entries for 2 fixtures.
-  - A verification pass compared fixture heights to an absolute 0.204 m and
-    reported 16 false failures, because the steps are STACKED and each has its
-    own `platformBaseZ()`.
-Both were guesses at a schema the engine already knows exactly.
-
-**Shape.** A small `tools/qlcmcp` binary linking `libqlcplusengine`, speaking
-JSON-RPC over stdio. It loads a workspace through the REAL engine and exposes
-thin wrappers -- `list_fixtures`, `list_groups`, `list_structures`,
-`create_group`, `delete_group`, `set_fixture_placement`, `assign_to_group`,
-`save`. Because saving goes through `Doc::saveXML()`, there is no format to
-guess and nothing to verify afterwards: that whole class of error disappears.
-
-Feasibility is already demonstrated -- `monitor_test` loads real workspaces
-headlessly through `Doc::loadXML()` with the fixture-definition cache, which is
-most of what the server needs.
-
-**Caveats:** a real project, not an afternoon. Needs care about editing a file
-the running app has open (or a "read-only unless told otherwise" default). Check
-whether the existing `webaccess/` module is a better host than a new binary
-before starting. Useful to Branson directly too, not just to tooling: scripted
-rig edits, bulk repatching, cross-show consistency checks.
-
----
+From the 2026-08 ideas list (DONE.md), still not built:
+- **Shareable effect looks**: portable bundles of effect groupings (a
+  rolling sweep, a colour pattern) that users can share.
+- **More movement shapes / draw-your-own**: draw a custom movement path on
+  an XY canvas.
+- **Dimmer curve per fixture or channel**: square, cubic and other
+  responses in place of linear, per fixture or group, applied when DMX is
+  written.
 
 ## 🔌 Connections tab — remaining
 
@@ -2826,12 +2168,6 @@ rig edits, bulk repatching, cross-show consistency checks.
 
 - **Hardware verification — status.** Use `build/tools/artnetprobe/artnetprobe`
   (`--selftest` / `--poll <addr>` / `--listen`).
-  - ✅ **Arrival-interface reporting**: verified 2026-08-28 against live
-    traffic. Real ArtPollReplies from 172.18.2.218 and 172.18.2.10 were both
-    correctly attributed to `vlan0`, 5/5 datagrams carrying an index. This is
-    the routing fix confirmed on real gear, not a simulation.
-  - ✅ **USB devices appear**: DMXKing ultraDMX Micro and OpenDeck PMJ_BLACK_1
-    both listed under DMX USB / MIDI.
   - ⚠️ **Off-segment unicast probe**: unproven. Every node reachable from this
     host is on a subnet it has an interface on, so it answers broadcast polls
     too and the reply is indistinguishable. Needs a node on a subnet with no
@@ -2841,15 +2177,6 @@ rig edits, bulk repatching, cross-show consistency checks.
     `ShareAddress`; broadcast reaches every bound socket but unicast reaches
     exactly one, so the probe cannot see the console's own unicast output.
     Run the probe on a different machine from the console.
-- **Devices/Overview parity — done.** Bulk multi-row retarget with port
-  auto-increment, feedback IP/port, ArtNet `inputUni`, MIDI output mode, MIDI
-  input channel and the MIDI Out-vs-Feedback role swap have all landed on the
-  Devices tab. Universe passthrough and the plugin
-  description/status have since moved onto Devices too. Still Detailed-only
-  and staying there deliberately: the Audio tab, input-profile
-  creation/editing (`InputProfileEditor`), and the USB hotplug toggle (an app
-  preference more than a patching control). The split now reads as
-  "Devices = the rig and its wiring, Detailed = audio and profile editing".
 - **Patch undo — remaining limits.** `PatchUndo` (engine/src/patchundo.{h,cpp})
   is ONE step deep: a second change discards the first, deliberately, since a
   state two changes stale would restore onto a rig that has moved under it.
@@ -2857,16 +2184,6 @@ rig edits, bulk repatching, cross-show consistency checks.
   all three tabs, but nothing outside the patch — fixtures, functions, scenes.
   Ctrl+Z is scoped to the Connections widget (`Qt::WidgetWithChildrenShortcut`)
   so it cannot promise general undo elsewhere in the app.
-- **`InputOutputMap` universe id vs index — not a live trap after all.**
-  `universe(id)` resolves by ID while `outputPatch()`/`setOutputPatch()`/
-  `setInputPatch()` take an ARRAY INDEX, but id == index is enforced
-  deliberately at both mutation points, not merely coincidental:
-  `addUniverse()` assigns the next index as the id, refuses an id already
-  present, and fills gaps so a higher id still lands at its own index;
-  `removeUniverse()` refuses anything but the last entry. The contract was
-  written nowhere, so it is now pinned by
-  `InputOutputMap_Test::universeIdAlwaysEqualsItsArrayIndex()` — relax either
-  rule and that test fails instead of the app repatching the wrong universe.
 - **Reachability probing — verify on `ender`.** Rescan now unicasts an ArtPoll
   at every address believed in but not heard from (hand-declared targets and
   addresses named by `outputIP`), so a node on another subnet can answer. Never
@@ -2878,71 +2195,13 @@ rig edits, bulk repatching, cross-show consistency checks.
   no-op; nothing else implements it. Fine today, since Art-Net is the only
   plugin with addressable targets at all.
 
----
-
 ## Deferred / next candidates *(open slices carved out of shipped features)*
 
-- **Build host: Raspberry Pi 4 (TODO, 2026-08-25)** — the highest-value box to
-  add, because it answers an open question rather than just adding a build:
-  1. **Tick punctuality.** 51 universes at `transmitMode="Full"` on a 14-core
-     M-series logged 2 `MasterTimer is running late` events in 61 s at only
-     50% of one core (see the open item above). Four weak ARM cores is where
-     that either holds or doesn't. This is the measurement still outstanding.
-  2. **Different ABI.** ARM makes plain `char` *unsigned* where x86 makes it
-     signed, plus stricter alignment. DMX values are compared as `char` in
-     places (e.g. `QCOMPARE(ua.preGMValues()[0], char(255))` in
-     `ui/test/vcxypad/` — `-1` on x86, `255` on ARM). No amount of x86 testing
-     finds that class.
-  3. **Real target.** Upstream QLC+ ships Raspberry Pi builds; Pi-based
-     lighting controllers are common.
-  Build 32-bit (armhf) and you also get `qsizetype` as 32 bits — the width
-  assumption behind the `%d` format bug fixed in `mastertimer.cpp` this session.
-  Setup mirrors 192.168.1.245: cmake, Qt dev packages, xvfb, python3-lxml.
-
-- **Build host: Debian 12 guest (TODO, 2026-08-25)** — a *newer* toolchain
-  bound. CI is Ubuntu 22.04 (GCC 11, glibc 2.35, Qt 6.8); 192.168.1.245 is
-  Debian 11 (GCC 10, glibc 2.31, Qt5). Bookworm gives GCC 12 + `qt6-base-dev`,
-  which is the only combination not currently covered anywhere: Qt6 **and** a
-  compiler newer than CI's. Deliberately NOT another Ubuntu 22.04 box — that
-  duplicates CI exactly and would never find anything. The value of
-  192.168.1.245 was proven the day it was built: its older glibc exposed a
-  pthread linkage bug (`4a360911c`) that Ubuntu 22.04 structurally cannot see.
-
-- **MasterTimer misses ticks at full output load (2026-08-25, 2026-09-02) —
-  fixed on macOS, own thread on Windows (2026-10-16), ROUGHED IN and NOT
-  YET VERIFIED on Linux.**
-  With 51 universes forced to `transmitMode="Full"` on `ender` (~2484 pkt/s,
-  ~49 Hz per universe) a 61 s run logged **2** `MasterTimer is running late`
-  events while a 91 s run at the same settings logged **0**. CPU was only 50%
-  avg / 64% peak of one core, so this is not throughput saturation — it's
-  scheduling jitter, and it's the same wall-clock sensitivity that made
-  `MasterTimer_Test::interval()` and `VCCueList_Test::functionRemoved()` flaky
-  on CI. Reproduce with `/tmp/throughput.sh` on ender (see DONE.md 2026-08-25
-  for the harness).
-
-  **macOS/iOS — fixed, and previously validated** (`feat/realtime-timer-thread`,
-  ported from the `rt-test` branch, `8487dbf71`): the DMX timer thread now
-  requests Mach `THREAD_TIME_CONSTRAINT_POLICY` (what CoreAudio uses for the
-  same problem) in `engine/src/mastertimer-unix.cpp`. Advisory — warns and
-  falls back to normal priority if the kernel refuses. This is the run
-  referenced above ("real-time-policy run showed zero events of either
-  shape").
-
-  **Linux — same file, `SCHED_FIFO` via `pthread_setschedparam`, ROUGHED IN,
-  UNVERIFIED** (no Linux box in that session; CI will give a real compile/link
-  result on push). Priority is `sched_get_priority_max(SCHED_FIFO) - 10`, not
-  max, matching the JACK/PipeWire convention of leaving headroom above this
-  thread. **Known limitation, not solved here:** `SCHED_FIFO` normally needs
-  `CAP_SYS_NICE` or an rtprio limit, which a stock install will not have — so
-  on most Linux installs this falls back to a warning + normal priority
-  exactly like an mac refusal would. Packaging a fix (setcap in a postinst,
-  or a bundled rtprio limits.d rule) is a separate, bigger decision — not
-  done, flagged as its own backlog item below.
-
-  **Windows — done 2026-10-16** (`fix/win-mastertimer`): one dedicated
-  timer thread with MMCSS instead of a thread-pool callback per tick
-  (DONE.md 2026-10-16). Ticks too slow on heavy shows is a separate,
-  open item ("Platforms and soak findings" above).
+- **Build hosts** (checked 2026-12-16): the Pi 5 is measured (perfprec,
+  SCHED_FIFO included) and builds the .deb; the ARM char tripwire is live
+  (vcxypad_test); the Linux leg runs GCC 14 / Qt 6.8.2 on the Linux host.
+  A Pi 4 build host (and a 32-bit armhf build, where `qsizetype` is 32
+  bits) is still not set up.
 
 - **Linux: package a way to actually grant SCHED_FIFO (2026-09-02, follow-on
   to the item above; 2026-11-03: Settings ▸ Performance now shows the
@@ -2954,40 +2213,8 @@ rig edits, bulk repatching, cross-show consistency checks.
   `setcap cap_sys_nice=eip` on the installed binary from a `.deb`
   postinst/AppImage hook, vs. documenting a manual `/etc/security/
   limits.d/qlcconsole.conf` rtprio rule (the traditional pro-audio-Linux
-  convention, needs the user in a group like `audio`). Needs a real Linux
-  box to even confirm the roughed-in `SCHED_FIFO` call links/behaves as
-  written before this is worth deciding.
-
-- **The ARM char-signedness tripwire (DONE 2026-11-06, 0.4.1)** — the
-  commented-out block in `ui/test/vcxypad/vcxypad_test.cpp` (`modeChange`) is
-  a live test: it moves the pad to full and to (128, 64), runs `writeDMX`, and
-  compares the pan/tilt MSBs read as `uchar`, so it passes the same on x86 and
-  Apple (signed `char`) and on the Pi (unsigned). The code under test already
-  narrows through `uchar` (`VCXYPadFixture::writeDMX`), so no code change.
-
-- **Debian 12 setup quirk: Qt6 `lrelease` is not on PATH (2026-08-26)** —
-  Debian's `qt6-l10n-tools` installs `lrelease`/`lupdate` to `/usr/lib/qt6/bin/`
-  with no `/usr/bin/lrelease-qt6` symlink (unlike the Qt5 packages), and
-  `translate.sh`'s `which_qt()` probes only `lrelease`, `lrelease-qt6`,
-  `lrelease-qt5` on PATH. Build dies at 1% with "lrelease not found". Workaround
-  `export PATH=/usr/lib/qt6/bin:$PATH`; durable fix is to fall back to
-  `qmake6 -query QT_HOST_LIBEXECS`/`QT_HOST_BINS` or have CMake pass the
-  `Qt6::lrelease` target location down.
-
-- **buildhost-qlcplus is missing 10 custom fixture definitions (2026-08-26)** —
-  headed runs there open with an error dialog: no definition found for Branson
-  LED Movinghead+Circle, Branson LED SPOT, Betopper LM70, ADJ Focus Spot Three
-  Z, Oppsk Wall Washer Light Bar, Warmdance XL-450, Junman Two Arm LED Beam,
-  PHS Chorus Step Row 64 Heads, WLED Effect Mode. Same cause as the
-  `/tmp/*.qxf` load failures seen on that host. Sync the `.qxf` files to
-  `~/.qlcconsole/fixtures/` there before using it for real UI validation.
-
-- **Note: lateness magnitude was already logged before the `late_us` diag**
-  — `mastertimer-unix.cpp:67,74` has a pre-existing
-  `qDebug() << "Time is late by" << ... << "nanoseconds"` inside `compareTime()`.
-  The new line's genuinely new information is **`compute_us` + `budget_us`**
-  alongside it, which is what separates jitter from load; the raw lateness
-  figure was obtainable already.
+  convention, needs the user in a group like `audio`). The `SCHED_FIFO`
+  call itself is verified on the Pi 5 (perfprec).
 
 - **TRAP: on Linux, a build-dir run loads NO I/O plugins and silently outputs
   nothing (2026-08-25)** — cost a full 10-minute soak that looked like a clean
@@ -3008,31 +2235,9 @@ rig edits, bulk repatching, cross-show consistency checks.
   Worth considering a `QLC_PLUGIN_PATH` env override so test rigs stop needing
   root to run what they just built.
 
-- **`VCCueList_Test::functionRemoved()` flake — watch, don't assume fixed
-  (OPEN, 2026-08-25)** — failed on 2 of ~9 macOS CI runs asserting a tree row
-  count right after a 100 ms deferred refresh. `6d3757bb2` switched it to
-  `QTRY_COMPARE`, which polls instead of sleeping a guessed interval. NOT
-  proven: it passed 7 of 9 runs *before* the change too, and the failure could
-  not be reproduced locally even under six spinning cores. Sustained green
-  across many runs is the only evidence that counts. If it returns, the fix was
-  insufficient rather than wrong. Five other UI test files still use fixed
-  `QTest::qWait` and were left alone — none has failed.
-
-- **Warning backlog outside the `-Werror` set (MOSTLY DONE 2026-11-06, 0.4.1)** —
-  re-swept with clang `-Wall -Wextra -fsyntax-only` over engine/src, ui/src
-  and both test trees (902 TUs; 2,406 raw lines): the "~1100
-  `-Wunnecessary-virtual-specifier`" were 20 header lines in our own `final`
-  classes (`virtual` on a destructor or method nothing can override:
-  FadeChannel, InputOutputMap::claimUniverses/releaseUniverses, QLCPhysical,
-  QLCFixtureHead, QLCFixtureMode, VCWidgetProperties, ctkRangeSlider) --
-  removed; 4 `-Winconsistent-missing-override` (the `mimeData` of three tree
-  widgets, `ZoneItem::contains`) -- `override` added; 11
-  `-Wunused-lambda-capture` -- dropped. The OLA `-Wdeprecated-declarations`
-  and the `-Wnon-c-typedef-for-linkage` ones no longer show. GCC 14 on the
-  Linux host (`-O2 -Wall -Wextra`, 2,203 targets): one warning, a
-  `-Wmismatched-new-delete` false positive in `encoderbank_test.cpp:69`
-  (the test's own `operator new`/`delete` pair over malloc/free), left as is.
-  Not swept: `-Wshadow` (not in `-Wall -Wextra`).
+- **Warnings outside the `-Werror` set**: swept 2026-11-06 (0.4.1), all
+  fixed but a GCC 14 false positive in `encoderbank_test.cpp`; `-Wshadow`
+  never swept.
 
 - **Rig fidelity test not done (OPEN, 2026-08-25)** — throughput was measured
   at the NIC with tcpdump, which proves what the console *transmits* but not
@@ -3040,84 +2245,6 @@ rig edits, bulk repatching, cross-show consistency checks.
   the full rig is in storage. That's the test that would confirm packet
   well-formedness end to end. `docs/dev/RIG_TEST_PLAN.md` as a whole remains
   unexercised.
-
-
-- **Output ENDPOINT reachability check (MOSTLY BUILT 2026-10-15, see "Output
-  trouble reporting" in DONE.md)** — node liveness is now watched continuously
-  from the ArtPoll the plugin already ran every 3 s, rather than the
-  config-time probe sketched below; only nodes heard this session are judged,
-  which answers the cry-wolf concern. Still open from this item: a check at
-  load/patch time for a unicast target that has NEVER answered. Original
-  notes: the
-  readiness indicator added in `daeeb97d7` catches one failure mode: the
-  workspace names a plugin *line* (for the network plugins, an index into the
-  local interface list) that doesn't exist on this machine. It does **not**
-  catch the other one: the line is fine, but the ArtNet *node* at the far end
-  isn't answering. Found during the live soak on `ender`, where 50 of ~53
-  patched universes were failing to send to 13 node addresses
-  (`172.18.2.201`–`.230`) — in that instance correctly, because the devices
-  were in the trailer, which is exactly why this needs care rather than a
-  naive "ping the target" test:
-  - a broadcast/subnet target legitimately has nothing to answer it, so
-    unreachable ≠ misconfigured;
-  - nodes are routinely powered down between calls, and a desk that cries
-    wolf every load gets ignored (the same failure mode as the 2850-line
-    `sendDmx` spam this replaced);
-  - ARP/ping liveness is a poor proxy — an ArtNet node can answer ARP and
-    still not be listening on 6454.
-  **Shape agreed with Branson (2026-08-25):** the rig is mostly **unicast**, so
-  a per-target reachability check IS meaningful and is the main case worth
-  building — for a unicast destination, "is that node there?" is a real,
-  answerable question. For a **broadcast** target there is nothing to answer,
-  so the check degrades to "is the interface/subnet present and up?".
-  Critically: validate **directly-attached subnets only**. ArtNet nodes are
-  normally on a directly-attached segment; anything routed should be left
-  alone rather than guessed at, which also sidesteps the "pingable via the
-  default gateway but not actually the show network" false-positive seen on
-  ender (192.168.21.214 answered ping while being the wrong interface
-  entirely).
-
-  Still informational rather than a blocking NOT READY, and probably ArtPoll
-  rather than ICMP — an ArtNet node can answer ARP and not be listening on
-  6454.
-
-  **Promoted off the back burner (2026-08-25, Branson):** warn the operator at
-  *config* time when a patched unicast target is down, rather than only when
-  someone is already chasing a dark universe. The scope is the same as above
-  (unicast targets on directly-attached subnets; broadcast degrades to
-  "interface up"), but the driver is now setup ergonomics, not debugging.
-
-  **The constraint that makes this non-trivial — poll load must scale with the
-  patch, not with the universe count.** This desk routinely patches 50+
-  universes (the `ender` soak ran ~53 across 13 node addresses at
-  `172.18.2.201`–`.230`). A naive per-universe probe would emit 50+ ArtPolls
-  where 13 would do, on a segment already carrying ~2484 pkt/s of DMX — and
-  the item above ("MasterTimer misses ticks at full output load") is an open
-  question about *scheduling jitter* on exactly that path. Probe traffic that
-  perturbs the thing being measured is worse than no probe. So the heuristics
-  are load-bearing, not polish:
-  - **Coalesce by destination IP, not by universe.** 13 nodes = 13 probes,
-    regardless of how many universes each carries. Fan the result back out to
-    every universe sharing that target.
-  - **Probe off the MasterTimer thread**, and never inside a tick. This must
-    not be able to cost a DMX frame.
-  - **Config-time and on-demand, not a continuous poller.** On workspace load,
-    on patch change, and on an explicit operator "check outputs" — not a
-    background heartbeat. A permanent poll across 50 universes is precisely
-    the "desk that cries wolf" / spam failure mode this whole area already
-    burned itself on once (the 2850-line `sendDmx` flood).
-  - **Backoff + hysteresis, as in send health** (output trouble reporting,
-    DONE.md 2026-10-15 — built there, reuse it). A
-    node that is down stays down between probes; don't re-report. The
-    "don't announce recovery until it has held for N" rule wanted there is
-    the same rule wanted here — build it once.
-  - **Bounded concurrency + a short overall deadline**, so a rig with every
-    node in the trailer still finishes the check promptly instead of hanging
-    the load path on 13 timeouts.
-  Open: whether the result surfaces as a per-universe column in the I/O map,
-  the existing readiness indicator (`daeeb97d7`), or a footer chip. Probably
-  the first — it is a per-patch-row fact.
-
 
 - **Verify node IP setting (ArtIpProg) on a real node (2026-10-16)** — built on
   `fix/artnet-unconfigured-nodes` (see DONE.md 2026-10-16), tested only against
@@ -3181,235 +2308,10 @@ rig edits, bulk repatching, cross-show consistency checks.
   calm replies), and takes an ArtTodData reply as proof. A fresh 47-reply
   capture the same day (`00`/`74`/`AD` only, no RDM bit) is in ArtNet_Test.
 
-- **RDM configuration tooling — DMX-Workshop-class rig setup (NEW, 2026-08-25,
-  Branson)** — make the desk the thing you use to *set up* the rig, not just
-  drive it: discover devices, read what they are, and set DMX address /
-  personality / inverts from the console instead of climbing to every fixture's
-  menu or carrying a laptop with DMX-Workshop on it.
-
-  **This is an extension, not a green field — check what's already here first.**
-  Upstream QLC+ shipped "Preliminary RDM support" (`9050a7f13`) and it is still
-  wired in:
-  - `plugins/interfaces/rdmprotocol.{h,cpp}` — a real E1.20 packetizer/parser
-    with the standard PID table already defined (`PID_DEVICE_INFO`,
-    `PID_DMX_START_ADDRESS`, `PID_DMX_PERSONALITY`(+`_DESCRIPTION`),
-    `PID_IDENTIFY_DEVICE`, `PID_DEVICE_LABEL`, `PID_PAN_INVERT` /
-    `PID_TILT_INVERT` / `PID_PAN_TILT_SWAP`, `PID_LAMP_HOURS`,
-    `PID_SENSOR_VALUE`, `PID_SUPPORTED_PARAMETERS`, …). The protocol layer is
-    NOT the missing piece.
-  - `QLCIOPlugin::RDM` capability + `sendRDMCommand()` / `rdmValueChanged()`,
-    implemented by **both** transports this rig actually uses: `artnet`
-    (`ArtNetController::sendRDMCommand`) and `dmxusb` (Enttec DMX USB Pro).
-  - `ui/src/rdmmanager.{h,cpp,ui}` (~900 lines) — a discovery worker thread +
-    UID list + raw get/set-a-PID panel. NOT reachable: its Fixture
-    Manager tab is commented out upstream and here (see 2026-10-26 below).
-  So the gap is **workflow, not plumbing**. Today it is a protocol inspector:
-  it can talk to a device if you already know which PID you want. DMX-Workshop
-  parity means turning it into a rig-setup tool.
-
-  Wanted (roughly in value order — needs its own design doc + a decision on
-  where it lives, since Fixture Manager is already crowded):
-  1. **A device table, not a UID list** — one row per discovered device with
-     manufacturer / model / label / current address / footprint /
-     personality, populated by auto-`GET`ting the obvious PIDs on discovery
-     rather than making the operator issue each one.
-  2. **Editable address + personality in place**, with **overlap detection**
-     across the discovered set (the actual reason people open DMX-Workshop:
-     "who is sitting on top of whom"). Changing personality changes footprint,
-     so re-check overlaps after a personality set.
-  3. **Identify** as a first-class button per row (`PID_IDENTIFY_DEVICE`) —
-     the "which physical unit is this?" loop, and the single most-used RDM
-     feature on a call.
-  4. **Reconcile against the patch** — match discovered devices to patched
-     `Fixture`s and flag the three mismatches that ruin a focus session:
-     patched-but-not-present, present-but-not-patched, and
-     address-differs-from-patch. Offer "push patch → rig" and "pull rig →
-     patch". This is where it stops being a generic RDM tool and becomes
-     *this* console's, and it ties into `docs/dev/RIG_TEST_PLAN.md` /
-     `docs/design/SHOW_LIFECYCLE_DESIGN.md`'s Test-Validate phase.
-  5. **Sensors + lamp hours** (`PID_SENSOR_VALUE`, `PID_LAMP_HOURS`,
-     `PID_DEVICE_HOURS`) — maintenance readout; low priority, easy once (1)
-     exists.
-
-  **Hardware finding (2026-08-25) — the ArtNet node on hand does NOT answer
-  RDM, so this is currently BLOCKED on hardware.** Probed `172.18.2.10`
-  directly from the show VLAN (this Mac is on `vlan0` as `172.18.2.17`):
-  - Node identifies as **`CR041R_001`** / `CR041R` — a **4-port** ArtNet→DMX
-    gateway, ArtNet 3, `net/sub 0/0`, `swOut 0,1,2,3`, OEM `0x0022`,
-    ESTA `0x707A`.
-  - It answers **`ArtPoll` → `ArtPollReply`** immediately and cleanly
-    (broadcast to `.255:6454`, not unicast back to the requester — relevant to
-    the endpoint-reachability item above if that ends up ArtPoll-based).
-  - It **ignores `ArtTodRequest`**: four sent (universes 0-3), full wire
-    capture of everything from that host, **zero `ArtTodData`** back. Its own
-    `goodOut` bits claim RDM is *not* disabled (bit 3 clear on all 4 ports),
-    i.e. it advertises a capability it does not deliver.
-  - The request packet was checked field-by-field against the Art-Net 4 spec
-    before concluding (56 bytes; Net@21, Command=TodFull@22, AddCount@23,
-    Address@24) — the silence is the node's, not a malformed probe.
-  - **First probe was invalid — corrected same day.** The initial run used
-    opcode `0x8080` for ArtTodRequest; the correct value is **`0x8000`**
-    (`plugins/artnet/src/artnetpacketizer.h:36`). The node was right to ignore
-    an undefined opcode. Re-probed with the correct opcode **and** an
-    `ArtTodControl`/**AtcFlush** (`0x8200`, command 1) first — AtcFlush is the
-    step that forces a node to actually *re-run* discovery, where ArtTodRequest
-    only asks for the TOD it already holds. Result unchanged: 16 `ArtPollReply`,
-    **zero `ArtTodData`**. The conclusion stands, but only after the correct
-    test. Note QLC+'s own `sendRDMCommand` sends ArtTodRequest with **no
-    preceding AtcFlush** — worth revisiting if a real node ever returns a
-    stale/empty TOD.
-  - **CONFIRMED by DMX-Workshop (2026-08-26).** Artistic Licence's own tool --
-    the Art-Net reference implementation -- connects to the node fine and
-    reports outright: **"RDM: Node is not RDM capable (Unidirectional DMX)"**,
-    with `Rdm Devices: 0 Detected of which 0 active` on all four outputs
-    (firmware V0.14, MAC 02:4D:48:12:02:0A, static, LLRP not supported).
-    So the probe's verdict was right, independently confirmed.
-    The reason is **hardware, not configuration**: RDM needs bidirectional
-    RS-485 (talk, then turn the line around to listen), and this node only
-    transmits. No firmware setting or update can add it.
-    **Correction (2026-08-26): the node was never lying; the wrong bit was
-    being read.** GoodOutput bit 3 means "RDM is *disabled* on this port" -- a
-    per-port setting, meaningless on a node with no RDM at all. The capability
-    flag is **Status1 bit 1**, and across 80 sampled ArtPollReplies it reads 0
-    ("not RDM capable") every time. The node reports itself correctly.
-    Separately, its Status1 does flap between `0x00` and `0x74` (ROM-booted +
-    port-address programming authority + indicator state) roughly 60/40, which
-    is almost certainly why DMX-Workshop's displayed lines appear to change on
-    their own -- but bit 1 stays 0 throughout, so the RDM verdict never
-    actually flips.
-    For capability, read Status1 bit 1; GoodOutput bit 3 answers a different
-    question. Still worth confirming with a TOD request, since capability bits
-    describe intent and a TOD reply is evidence.
-    Consequence: RDM must come via the **DMXKing/Enttec Pro USB dongle**
-    (wired, bidirectional; `EnttecDMXUSBPro::sendRDMCommand` already exists) or
-    via **OLA** acting as an Art-Net→RDM gateway. The CR041R stays a pure
-    output path.
-    Worth copying from DMX-Workshop's UI: it presents node config as a tree and
-    reports RDM device counts **per DMX output**, not per node -- matching the
-    per-port finding above.
-  - **Control case found, which resolves the earlier ambiguity.** The Pi 5
-    build host (`192.168.20.119`) runs an **OLA Art-Net node**, and OLA answers
-    the identical probe with `ArtTodData rdmVer=0x01 uidTotal=0 uidCount=0` —
-    i.e. a node with an *empty* TOD and nothing attached still **replies**. So
-    "silent" is not how an empty TOD presents. The CR041R's total silence is
-    therefore best explained by it **not implementing Art-Net RDM at all**, and
-    that no longer needs an RDM fixture to establish.
-  - **Consequence:** an RDM-capable fixture on a CR041R DMX port will not be
-    discoverable *over Art-Net* regardless of the fixture's own RDM support —
-    the gateway will not relay it. (Branson has an **ADJ 3Z** on the rig and is
-    ordering a known-RDM fixture, 2026-08-25.) Viable transports are therefore
-    the **Enttec DMX USB Pro** (wired), or **OLA** as an Art-Net→RDM gateway.
-  - **OLA is a zero-hardware development target.** It implements Art-Net RDM
-    correctly, and OLA's dummy/simulated-RDM devices would let the entire
-    device-table / reconcile workflow be built and tested with no rig at all —
-    which would move this item off the ✈️-blocked list. Worth confirming
-    before assuming this feature needs hardware.
-  - **SUSPICION, not yet proven — QLC+'s `ArtTodRequest` is 25 bytes; the
-    Art-Net spec's is 56.** `ArtNetPacketizer::setupArtNetTodRequest`
-    (`artnetpacketizer.cpp:161`) builds a 12-byte common header + 9 filler/spare
-    + Net + Command + AddCount + **one** Address byte = 25 bytes. The spec
-    defines `Address` as a fixed `[32]` array, making the packet 56 bytes.
-    Permissive nodes will not care; a strict one would drop it — which is
-    exactly the shape of bug that makes RDM "mysteriously not work" against
-    real hardware while the code reads fine.
-    **NOT verified.** The comparison was attempted against the OLA node on the
-    Pi and was inconclusive: OLA answered the 56-byte probe earlier in the day
-    but answered neither length while the Pi was under a parallel build
-    (load 4.25), so the negative result says more about OLA being starved than
-    about packet length. **The test to run**, on an idle box with a known-good
-    RDM node: send the byte-exact 25-byte QLC+ layout and the 56-byte spec
-    layout to the same node and compare `ArtTodData` replies. Do this before
-    concluding anything about QLC+'s RDM working or not working.
-  - Develop against **`tools/rdm-sim.py`** when no node is available —
-    it answers ArtPoll / ArtTodRequest / ArtTodControl with a synthetic TOD and
-    ArtRdm GET for the device-table PIDs. Verified working end to end against
-    `tools/artnet-probe.py` (3 simulated UIDs). Note it is deliberately *permissive*
-    about request length, so it cannot settle the 25-vs-56 question above.
-  - Reproduce any of this with **`tools/artnet-probe.py`**.
-  - **Re-checked 2026-10-26 after the Connections rework (RC2/RC3,
-    d6662f0b6): capability intact, nothing regressed.**
-    Network (from this Mac, `vlan0` 172.18.2.219): three Art-Net nodes answer
-    -- the **CR041R** (still the office converter, 4 ports, swOut 0-3, ports 1-2
-    transmitting), **OLA on the Pi** (`172.18.2.218`, Status1 `0xD2`, RDM bit
-    set) and this console. AtcFlush + ArtTodRequest: CR041R **silent** again;
-    OLA answers `ArtTodData uidTotal=0` (TOD empty: its Dummy RDM device is
-    not patched to a universe). So **Branson's RDM light on the CR041R is not
-    reachable over Art-Net** -- the node is transmit-only hardware. Routes that
-    work: a DMXKing/Enttec USB Pro on that DMX line (`EnttecDMXUSBPro::
-    sendRDMCommand`; none was plugged in here today), an RDM-capable Art-Net
-    node in place of the CR041R, or OLA with an RDM-capable USB widget on that
-    line acting as the gateway.
-    **App path proven headless:** a QPluginLoader harness on the built
-    `libartnet.dylib` (no UI) lists both nodes through `discoveredDevices()`
-    with every ArtPollReply field (names, MAC, firmware, OEM/ESTA, RDM, per-
-    port address and "transmitting", NodeReport), and `sendRDMCommand(
-    DISCOVERY_COMMAND)` to OLA comes back as `rdmValueChanged
-    {DISCOVERY_COUNT: 0}`. **That settles the 25-vs-56-byte suspicion above
-    for OLA: it answers QLC+'s 25-byte ArtTodRequest** (idle Pi, three runs).
-    A strict node is still untested.
-    Gotcha for anyone writing such a harness: `ArtNetPlugin` re-declares
-    `rdmValueChanged` (upstream does too), shadowing `QLCIOPlugin`'s. The app
-    connects by string and gets the right one; a pointer-to-member connect to
-    `&QLCIOPlugin::rdmValueChanged` silently never fires.
-    **The RDM Manager has never been reachable in this fork** -- upstream
-    commented out its Fixture Manager tab (`fixturemanager.cpp`, the `/* … */`
-    around `new RDMManager`) and it still is; the "reachable from Fixture
-    Manager" line above was wrong. Not a regression; the device-table work
-    (1-5) needs its own entry point anyway.
-    Next step without hardware: patch OLA's Dummy RDM port to universe 0 on
-    the Pi (`ola_patch`) -- then the Art-Net TOD returns real UIDs and the
-    GET PIDs (DEVICE_INFO, labels, DMX_START_ADDRESS, personality, software
-    version) can be exercised end to end through the plugin.
-    Devices shows "RDM" / "no RDM" from Status1 bit 1, so with the CR041R's
-    garbage Status1 (see the ArtAddress item) it reads "RDM" in roughly one
-    refresh in four. Worth a fix: believe the bit only when it is stable across
-    replies, or confirm it with a TOD request.
-
-  **Paradigm answers (2026-08-25 discussion) — no new U→node binding needed.**
-  `ArtNetController::sendRDMCommand` (`artnetcontroller.cpp:374`) already looks
-  up `m_universeMap[universe]` and sends the TOD request to that universe's
-  patched `info.outputAddress` / `info.outputUniverse`. **RDM rides the
-  existing output patch**; Inputs/Outputs is already the mapping UI. Likewise
-  `handleArtNetTodData` (`:515`) → `rdmValueChanged` → `RDMManager` already
-  carries replies back, so "self-populate what it finds" is plumbed — the gap
-  is auto-`GET`ting the descriptive PIDs per UID to fill a table.
-  - Nuance: the binding is **U → (node IP, node *port*)**, not U → node. The
-    CR041R is one IP carrying four universes, so discovery is **per-port** —
-    a 4-port node needs 4 TOD requests. Note this is the *opposite* of the
-    coalesce-by-IP rule in the endpoint-reachability item above (13 IPs, not
-    53 universes): reachability coalesces, RDM cannot. Don't share that code
-    path by accident.
-
-  **Reconcile semantics — only one of four cases is an error:**
-  | Discovered | Patched | Verdict |
-  |---|---|---|
-  | yes | yes, same address | matched |
-  | yes | nothing at that address | **not an error** — offer to patch it |
-  | no | yes | **must NOT be an error by default** |
-  | yes | yes, *different* address | the real, actionable conflict |
-  Row 3 is the trap: most conventionals and much LED gear have no RDM at all,
-  so "patched but not discovered" is the *normal* case on a mixed rig. Flagging
-  it would cry wolf on first use — the same failure mode as the 2850-line
-  `sendDmx` flood.
-
-  **Blocking design decision — `Fixture` must persist an RDM UID.** Confirmed
-  `engine/src/fixture.h` has no `uid`/`rdm` field today. Without a stored
-  UID↔Fixture binding, reconciliation can only match on address, which is
-  circular: "this fixture moved address" is indistinguishable from "a different
-  fixture is now at this address". Row 4 above is unbuildable until this is
-  settled. It is a `.qxw` schema addition on `Fixture` — decide before writing
-  any UI. Also: there are **no RDM tests anywhere in the tree**.
-
-  **Cautions.** RDM is in-band with DMX on a wired line, so discovery
-  interleaves with output — do not run it from the MasterTimer thread, and
-  expect it to be visibly disruptive on a live wired universe (fine in
-  Construction phase, dangerous mid-show; probably gate it the same way Blind
-  is gated). ArtNet RDM is a different animal from wired RDM and node support
-  is uneven, so verify per-node rather than assuming. Discovery is a binary
-  search over the UID space and is *slow* — the existing worker is already a
-  `QThread` for that reason; keep it cancellable. **Needs the rig** to be
-  worth anything: none of this is verifiable offscreen beyond parser unit
-  tests, and there are no RDM tests today.
+- **RDM configuration tooling** (2026-08-25, Branson): built for 0.7
+  (2026-12-16), see "RDM: find and set up fixtures" under 0.7 and
+  docs/design/RDM_DISCOVERY.md on next. The research notes that were here
+  are in DONE.md, "Moved from TODO.md (2026-12-20)".
 
 - **Simple Desk sliders have no write-back-to-scene path (PARKED, 2026-08-12)**
   — found while triaging the old `live-edit-4.x` branch: Virtual Console
@@ -3531,10 +2433,9 @@ existing Design/Operate axis crossed with a "connected to real hardware vs.
 fully simulated" axis (real, non-Dummy plugin patched **and** not Blind —
 Blind turned out to already BE the "disable real output" switch: it silences
 every protocol at once and is already Design-only/force-off-in-Operate, see
-the doc's 2026-08-15 finding). Concrete follow-ons, none started:
-1. Compute + expose the rolled-up connected/simulated state
-   (patched-and-not-Blind).
-2. Surface it as a footer chip alongside MTC/Load/Power.
+the doc's 2026-08-15 finding). Follow-ons (checked 2026-12-16: 1 and 2
+are built as the footer's readiness chip, "No outputs: preview only"; 4 in
+part as Show Review ▸ Before the House Opens…):
 3. Decide + build whether Design mode should auto-engage Blind when it
    detects real hardware patched, rather than leaving it opt-in.
 4. Turn `docs/dev/RIG_TEST_PLAN.md`'s manual checklist into an actual in-app

@@ -193,7 +193,7 @@ Build is a tab of the Everything view; the qlcconsole view hides it.
 | Return / Esc (the Level… / Colour… strip) | Apply / cancel |
 | Click a cue (Run tab) | Operate: pick it; Design: LOAD it and show it |
 | **Enter** / **Load**, or a cue number + Enter (Run tab) | LOAD the picked (or typed) cue |
-| Click a cue (Cue Runner widget) / double-click (both) | LOAD it / jump to it now |
+| Click a cue (Cue Runner widget) / double-click (both) | LOAD it / jump to it now (in Operate a double-click only LOADs it; GO plays it) |
 
 ## Connections
 
@@ -247,8 +247,10 @@ folder is **+ Scene ▾ → New scene in a new folder…**.
 | Shift-drag on the time ruler | Set the cycle's A and B, and turn it on |
 | ⌘H | New show |
 | ⌘N | Add a track or an existing function |
-| ⌘E / ⌘A / ⌘D | New sequence / audio / video |
-| ⌘C / ⌘V / Delete | Copy / paste / delete |
+| ⌘E | New sequence (**Edit ▸ New audio** and **New video** have no key: ⌘A is Select all, ⌘D Duplicate) |
+| ⌘D | Duplicate (**Edit ▸ Duplicate**, anywhere on the page): the selected clip again right after itself, else the selected track again as a new track; nothing selected, nothing. One ⌘Z takes it back |
+| ⌘A | Select all: every clip on the timeline (**Edit ▸ Select All**, anywhere on the page; a text field keeps its own) |
+| ⌘C / ⌘V / Delete | Copy (one clip) / paste / delete (every selected clip, one ⌘Z back) |
 | ⌘G | Snap to grid |
 | ⌘→ / ⌘← | Zoom the timeline in / out about the playhead (Ctrl+Right / Ctrl+Left on Windows and Linux) |
 | ⌥-scroll | Zoom in / out about the pointer (Alt-scroll on Windows and Linux); a trackpad pinch does the same |

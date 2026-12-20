@@ -36,6 +36,7 @@
 #include "venuefromshowdialog.h"
 #include "focussession.h"
 #include "focusmenu.h"
+#include "footericons.h"
 #include "venuemenu.h"
 #include "showfeatures.h"
 #include "doc.h"
@@ -312,11 +313,17 @@ void VenueMenu::fill(QMenu *menu, Doc *doc, QWidget *parent)
     FocusMenu::setAvailable(rename, renameBlocked(doc),
                             active.isEmpty() ? QString() : tr("Give %1 another name").arg(active));
 
-    QAction *rig = menu->addAction(tr("Rig and Universes…"), parent, [doc, parent]() {
+    /* Greyed until a venue is applied: the menu says so on the item itself,
+       not only in a tooltip (bench 12-15 M3: "not selectable", no reason
+       seen). */
+    const QString rigBlocked = FocusMenu::venueRigBlocked(doc);
+    QAction *rig = menu->addAction(rigBlocked.isEmpty() ? tr("Rig and Universes…")
+                                                        : tr("Rig and Universes… (apply a venue first)"),
+                                   parent, [doc, parent]() {
         VenueRigDialog::open(doc, parent, venuesOf(doc)->activeVenue());
     });
     rig->setObjectName(QStringLiteral("venueRig"));
-    FocusMenu::setAvailable(rig, FocusMenu::venueRigBlocked(doc),
+    FocusMenu::setAvailable(rig, rigBlocked,
                             tr("This venue's house rig, its outputs for each universe, the channels it keeps, "
                                "and the clash check"));
 
@@ -423,10 +430,11 @@ void VenueChip::refresh()
     m_clashes = VenueMenu::clashCount(m_doc);
     setText(VenueMenu::chipText(m_doc, m_clashes));
     setToolTip(VenueMenu::chipToolTip(m_doc, m_clashes));
-    setStyleSheet(m_clashes > 0
+    // "border:none": on the footer itself, never on the style's button face.
+    FooterChips::setStyle(this, m_clashes > 0
         ? QStringLiteral("QToolButton { color:#000000; background:#f5a623; padding:1px 6px; "
                          "border-radius:3px; border:none; }")
-        : QStringLiteral("QToolButton { padding:1px 4px; }"));
+        : QStringLiteral("QToolButton { padding:1px 4px; border:none; }"));
     setVisible(wanted());
 }
 

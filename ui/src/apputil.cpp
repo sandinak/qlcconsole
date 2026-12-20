@@ -19,6 +19,7 @@
 
 #include <QComboBox>
 #include <QStyleFactory>
+#include <QtMath>
 #include <QApplication>
 #include <QCoreApplication>
 #include <QMessageBox>
@@ -619,11 +620,74 @@ static QString bundledMainStyleSheet()
     return bundled;
 }
 
+namespace
+{
+double styleLuminance(const QColor &c)
+{
+    auto lin = [](qreal v) { return v <= 0.03928 ? v / 12.92 : qPow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+}
+
+double styleContrast(const QColor &a, const QColor &b)
+{
+    const double la = styleLuminance(a), lb = styleLuminance(b);
+    return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
+}
+} // namespace
+
+QColor AppUtil::menuDisabledTextColor(const QPalette &pal)
+{
+    // default.qss: QMenu { background: palette(base); color: palette(window-text) }
+    QColor back = pal.color(QPalette::Active, QPalette::Base);
+    back.setAlpha(255);
+    QColor text = pal.color(QPalette::Active, QPalette::WindowText);
+    text.setAlpha(255);
+    const double enabled = styleContrast(text, back);
+
+    /* The theme's own disabled grey, when it reads and is visibly dimmer
+       (macOS gives a translucent one; Fusion's #bebebe is 1.9:1 on white). */
+    const QColor own = pal.color(QPalette::Disabled, QPalette::WindowText);
+    if (own.alpha() == 255 && styleContrast(own, back) >= 3.0
+        && styleContrast(own, back) * 1.5 <= enabled)
+        return own;
+
+    // Else the text, moved toward the background as far as 4.5:1 allows.
+    QColor c = text;
+    for (int step = 55; step >= 0; --step)
+    {
+        const qreal k = step / 100.0;
+        c = QColor::fromRgbF(text.redF() + (back.redF() - text.redF()) * k,
+                             text.greenF() + (back.greenF() - text.greenF()) * k,
+                             text.blueF() + (back.blueF() - text.blueF()) * k);
+        if (styleContrast(c, back) >= 4.5)
+            break;
+    }
+    return c;
+}
+
+QColor AppUtil::readableColor(QColor colour, const QColor &window, const QColor &base)
+{
+    const bool dark = styleLuminance(window) < 0.18;
+    for (int i = 0; i < 40; ++i)
+    {
+        if (styleContrast(colour, window) >= 4.5 && styleContrast(colour, base) >= 4.5)
+            break;
+        float h, sat, l, a;
+        colour.getHslF(&h, &sat, &l, &a);
+        l = dark ? qMin(1.0f, l + 0.03f) : qMax(0.0f, l - 0.03f);
+        colour = QColor::fromHslF(h, sat, l, a);
+    }
+    return colour;
+}
+
 static QString withBundledDefault(const QString &component, const QString &userBlock)
 {
     if (component != "MAIN")
         return userBlock;
-    return bundledMainStyleSheet() + "\n" + userBlock;
+    QString bundled = bundledMainStyleSheet();
+    bundled.replace(QLatin1String("@menu-disabled-text@"),
+                    AppUtil::menuDisabledTextColor(QApplication::palette()).name());
+    return bundled + "\n" + userBlock;
 }
 
 QString AppUtil::getStyleSheet(QString component)

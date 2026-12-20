@@ -411,11 +411,18 @@ public:
      *  with the new list selected. False: not sent
      *  (ShowTreeController::whyNotSend), or nothing was upgraded. */
     bool sendToShowTree(quint32 chaserId, QWidget *parent = nullptr);
-    /** Build's "Record it as a cue in the Show Tree ▸": the tree comes
-     *  forward with a cue selected (the selected one, else the last cue of
-     *  the current production's main list) and Record focused. False: no
-     *  cue to record after (Record stays greyed; the hint says so). */
-    bool readyToRecord();
+    /** Build's Record as a Cue: a new cue that plays function @a functionId
+     *  itself (a ▣ layer: an edit of it shows in the cue), named after it,
+     *  after the selected cue -- none selected, at the end of the current
+     *  production's main list; no list, the first one is made as New (here)
+     *  makes it. One undo step. The tree comes forward with it selected:
+     *  Design previews it as any cue selected, except over a list that
+     *  runs; in Operate what plays goes on. The cue (invalid: none made). */
+    quint32 recordAsCue(quint32 functionId);
+    /** Shows @a cueId, just made, with nothing on stage changed by it: a
+     *  docked Workbench that is live, or docked while a cue list runs (in
+     *  Design or Operate), stays on what it has. False when the tree's selection stays there too. */
+    bool showMadeCue(quint32 cueId);
     /** W5: Restore original for list @a listId: asks, then the list leaves
      *  the tree, the originals go back to their folders and what fires the
      *  list fires the chaser again; one undo step. */
@@ -1622,6 +1629,7 @@ private:
     quint32 m_pageCue = 0xFFFFFFFF;      //!< the cue the cue page shows
     bool m_reloading = false;
     bool m_renaming = false;
+    bool m_restyleQueued = false;       //!< changeEvent(): a rebuild for the new theme is on its way
     QList<QPair<quint32, quint32>> m_multi;
     bool m_applyingMulti = false;
     void slotTreeItemRenamed(QTreeWidgetItem *item, int column);

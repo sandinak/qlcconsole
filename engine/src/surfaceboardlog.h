@@ -87,6 +87,9 @@ public:
     static QString keepOnDiskSetting() { return QStringLiteral("boardlog/keepondisk"); }
     /** The board's name as the file's start: its profile, else "universe-N". */
     QString boardName(quint32 universe) const;
+    /** @p device is a board's other port (X-Touch EXT, its DIN jacks), not a
+     *  board: no "Found again", no listening after a replug. */
+    bool isOtherPort(const QString &device) const;
 
     /** The entries of @p universe's board, oldest first. */
     QList<Entry> entries(quint32 universe) const { return m_entries.value(universe); }

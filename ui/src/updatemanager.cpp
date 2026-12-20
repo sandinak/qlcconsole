@@ -31,6 +31,7 @@
 #include "updatedownloader.h"
 #include "updateinstaller.h"
 #include "updatemanager.h"
+#include "footericons.h"
 #include "doc.h"
 #include "updatedialog.h"
 #include "qlcconfig.h"
@@ -81,7 +82,7 @@ void UpdateManager::setFooterLabel(QLabel *label)
         label->setObjectName(QStringLiteral("footerUpdate"));
         label->setCursor(Qt::PointingHandCursor);
         label->setProperty("helpTopic", QStringLiteral("updates.md"));
-        label->setStyleSheet(QStringLiteral("QLabel { color: palette(link); font-weight: bold; }"));
+        FooterChips::setStyle(label, QStringLiteral("QLabel { color: palette(link); font-weight: bold; }"));
         label->installEventFilter(this);
     }
     updateFooter();

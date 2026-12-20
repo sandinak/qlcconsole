@@ -90,8 +90,9 @@ answer.
    only picks the row.
 8. SM: "…GO." Op: **GO**. The chorus snaps in.
 9. SM: "Go straight to the solo!" The op **double-clicks the 1.0.4 Solo
-   row**: it starts at once.
-10. Press **Stop**. The stage goes dark; NEXT is back on 1.0.0.
+   row**: it goes on **▷ STANDBY**. Then **GO**: the solo starts.
+10. Press **Stop**, and again when it reads **Press Again** (in Operate
+    Stop takes two presses). The stage goes dark; NEXT is back on 1.0.0.
 11. Play the song and run the whole list, called by the SM. **Stop**,
     switch roles, run it again.
 12. Press **Stop**, then click **Design** at the top right.

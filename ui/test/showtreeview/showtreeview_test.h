@@ -35,6 +35,9 @@ private slots:
     void cleanup();
 
     void theTreeShowsProductionsListsCuesAndLayers();
+    /** A theme change sends several palette and style events: the tree is
+     *  built again once for all of them, and again for the next change. */
+    void aThemeChangeBuildsTheTreeOnce();
     /** The level buttons on a Production / Show row fold it to its songs
      *  or open it all; the selected row stays in view; cue rows wear none. */
     void levelButtonsFoldAShowToItsSongs();
@@ -319,6 +322,7 @@ private slots:
     void aColourChaseShowsItsColoursAndACueEffectItsLayers();
     /** With QLC_SHOT_DIR: the two effect layer pages at three sizes. */
     void aFreeSpinSaysWhichHeadsCanTurn();
+    void aFreeSpinsSpeedReadsAsAPercent();
     void freeSpinShots();
     void effectRowsShots();
 

@@ -45,6 +45,7 @@ private slots:
     void theCallsColumnShots();
     void theRunTabShowsHitsThatOverride();
     void theHitStripShowsTheArmedHitsNarrowestFirst();
+    void aHitArmedByAGoLeavesTheShowUnmodified();
     void theHitStripFiresInOperateOnly();
     void theHitStripStaysNarrowAndOffTheKeyboard();
     void aFlashHitPlaysWhilePressedAndLetsGo();
@@ -76,6 +77,9 @@ private slots:
     void resizingRunnerSurvivesStateChanges();
     void theRunTabHasTheGroupMasters();
     void clickLoadsDoubleClickJumps();
+    void operateDoubleClickOnlyLoads();
+    void operateStopTakesTwoPresses();
+    void anOffHitStaysReadable();
     void theListFollowsTheCueOnStage();
     /** A rebuilt list (its rows deleted, new ones made) never centres on the
      *  gone row, even when a new row takes its memory (Windows crashed). */
@@ -85,6 +89,7 @@ private slots:
     void loadNextAndPreviousFollowTheRunningOrder();
     void aClickInDesignShowsTheCue();
     void aClickInOperateOnlyPicksTheCue();
+    void aHeldSpaceIsOneGo();
     void aClickInOperatePicksShots();
     void runnersAndShowControlMirrorOneState();
     void aRunnerFollowsOneListOfAnyProduction();

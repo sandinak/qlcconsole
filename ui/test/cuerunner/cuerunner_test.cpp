@@ -30,12 +30,14 @@
 #include <QCheckBox>
 #include <QSpinBox>
 #include <QLineEdit>
+#include <QShortcut>
 #include <QTabWidget>
 #include <QBuffer>
 #include <QFile>
 #include <QDir>
 #include <QScopeGuard>
 #include <QHeaderView>
+#include <QtMath>
 #include <QtTest>
 
 #include "../../../engine/test/common/stdprelude.h"
@@ -442,6 +444,42 @@ void CueRunner_Test::theHitStripShowsTheArmedHitsNarrowestFirst()
     // Nothing running: no list's, no cue's.
     QVERIFY(!hitNames(runner).contains("Strobe"));
     QCOMPARE(hitNames(runner).last(), QString("House Full"));
+}
+
+/* A GO that arms a hit builds the strip's proxy button for it: that is
+   the strip's, not an edit. It used to mark the show modified (a VCButton's
+   setters do), so playing left the show unsaved and, in Design, re-ran the
+   footer's Show Review two seconds after the GO (0.6 s of the GUI thread on
+   CoupDeGras, 2026-12-17). */
+void CueRunner_Test::aHitArmedByAGoLeavesTheShowUnmodified()
+{
+    const QList<quint32> ids = show();
+    ScopedVc vc(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = 0;
+    st->cueList(ids[0], &prod);
+    st->addHit(ShowTree::HitScope::Cue, ids[2], "Strobe");
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1200, 700);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    m_doc->resetModified();
+    int marked = 0;
+    QObject ctx;
+    connect(m_doc, &Doc::modified, &ctx, [&marked](bool on) { if (on) ++marked; });
+    runner.go();
+    settle();
+    runner.go();
+    settle();
+    QCoreApplication::processEvents();
+    QCOMPARE(st->runningCue(ids[0]), ids[2]);
+    QVERIFY(hitNames(runner).contains("Strobe"));     // its proxy was made
+    QCOMPARE(marked, 0);
+    QVERIFY(!m_doc->isModified());
+    runner.stop();
+    settle();
+    QCoreApplication::processEvents();
+    QVERIFY(!m_doc->isModified());
 }
 
 void CueRunner_Test::theHitStripFiresInOperateOnly()
@@ -1436,6 +1474,130 @@ void CueRunner_Test::clickLoadsDoubleClickJumps()
     runner.hide();
 }
 
+/* UX review M1: in Operate a double-click (a double-tap, a nervous second
+   click) puts the cue on STANDBY, as Enter does; the stage moves on GO. */
+void CueRunner_Test::operateDoubleClickOnlyLoads()
+{
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(800, 600);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    auto restore = qScopeGuard([this, &runner]() {
+        runner.stop();
+        m_doc->setMode(Doc::Design);
+        settle();
+    });
+    QTreeWidget *tree = runner.cueTree();
+    Chaser *ch = runner.chaser();
+    runner.go();
+    settle();
+    QCOMPARE(ch->currentStepIndex(), 0);
+
+    m_doc->setMode(Doc::Operate);
+    emit tree->itemDoubleClicked(rowFor(tree, "3"), 1);
+    settle();
+    QCOMPARE(ch->currentStepIndex(), 0);                       // the stage stayed
+    QCOMPARE(m_doc->showControl()->loadedStep(ch->id()), 2);   // 3 is on standby
+    runner.go();
+    settle();
+    QCOMPARE(ch->currentStepIndex(), 2);
+}
+
+/* UX review M2: in Operate the Run tab's Stop takes two presses -- the
+   first arms it ("Press Again", red), the second stops the list. Design
+   stops on one, and leaving Operate lets an armed Stop go. */
+void CueRunner_Test::operateStopTakesTwoPresses()
+{
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(800, 600);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    auto restore = qScopeGuard([this, &runner]() {
+        runner.stop();
+        m_doc->setMode(Doc::Design);
+        settle();
+    });
+    QToolButton *stop = runner.findChild<QToolButton *>(QStringLiteral("crStop"));
+    QVERIFY(stop != nullptr);
+    Chaser *ch = runner.chaser();
+
+    // Design: one press.
+    runner.go();
+    settle();
+    runner.refresh();
+    QVERIFY(ch->isRunning());
+    stop->click();
+    settle();
+    QVERIFY(!ch->isRunning());
+
+    // Operate: the first press only arms it.
+    m_doc->setMode(Doc::Operate);
+    runner.go();
+    settle();
+    runner.refresh();
+    QVERIFY(ch->isRunning());
+    stop->click();
+    settle();
+    QVERIFY(ch->isRunning());
+    QCOMPARE(stop->text(), QString("Press Again"));
+    stop->click();
+    settle();
+    runner.refresh();
+    QVERIFY(!ch->isRunning());
+    QCOMPARE(stop->text(), QString("Stop"));
+
+    // Armed, then back to Design: disarmed, the list still running.
+    runner.go();
+    settle();
+    runner.refresh();
+    stop->click();
+    QCOMPARE(stop->text(), QString("Press Again"));
+    m_doc->setMode(Doc::Design);
+    QCOMPARE(stop->text(), QString("Stop"));
+    QVERIFY(ch->isRunning());
+}
+
+/* UX review M6: a hit that is off (Design) recedes -- a dimmed fill -- and
+   keeps its name readable on it; it was grey text on the full colour,
+   1:1 on red. */
+void CueRunner_Test::anOffHitStaysReadable()
+{
+    const QList<quint32> ids = show();
+    ScopedVc vc(m_doc);
+    ShowTreeController *st = m_doc->showTree();
+    quint32 prod = 0;
+    st->cueList(ids[0], &prod);
+    QLCPalette *red = new QLCPalette(QLCPalette::Color, m_doc);
+    red->setName("Red");
+    red->setValue(QColor(255, 0, 0));
+    m_doc->addPalette(red);
+    const quint32 hit = st->addHit(ShowTree::HitScope::Global, prod, "Red Stab");
+    const quint32 layer = st->addLayer(hit, groupTarget(m_doc->fixtureGroups().first()->id()), "Fronts");
+    QVERIFY(st->setLayerLook(hit, layer, st->lookForPalette(red->id())));
+    m_doc->setMode(Doc::Design);
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1200, 700);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    QCoreApplication::processEvents();
+    const QList<QToolButton *> bs = hitButtons(runner);
+    QCOMPARE(bs.count(), 1);
+    QVERIFY(!bs.first()->isEnabled());
+    const QString sheet = bs.first()->styleSheet();
+    const QRegularExpressionMatch m = QRegularExpression(
+        QStringLiteral(":disabled \\{ background: (#[0-9a-f]{6}); color: (\\w+); \\}")).match(sheet);
+    QVERIFY2(m.hasMatch(), qPrintable(sheet));
+    auto lum = [](const QColor &c) {
+        auto lin = [](qreal v) { return v <= 0.03928 ? v / 12.92 : qPow((v + 0.055) / 1.055, 2.4); };
+        return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+    };
+    const qreal a = lum(QColor(m.captured(1))), b = lum(QColor(m.captured(2)));
+    const qreal ratio = (qMax(a, b) + 0.05) / (qMin(a, b) + 0.05);
+    QVERIFY2(ratio >= 4.5, qPrintable(QString("%1 on %2: %3:1").arg(m.captured(2), m.captured(1)).arg(ratio)));
+}
+
 /* LOAD next / previous with tonight's running order: they put on standby
    the cue GO comes to next in the order the list plays -- not the cue at
    that place in number order, and never a song left out tonight (a GO on
@@ -1568,6 +1730,57 @@ void clickRow(QTreeWidget *tree, QTreeWidgetItem *item)
    STANDBY, so the next GO played whatever was clicked. In Operate a click
    now only picks the row; Enter or Load puts it on standby, and so does a
    cue number typed and Enter. GO plays what was loaded, never the click. */
+/* The 2026-12-19 show-safety read: Qt repeats a shortcut held down, and
+   the double-GO guard (Q328) lets a GO through once the cue it started has
+   begun (250 ms; after a Fast cue at once), so a Space held a moment too
+   long went on through the next cue. A held key is one GO. */
+void CueRunner_Test::aHeldSpaceIsOneGo()
+{
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1024, 640);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    runner.activateWindow();
+    Chaser *ch = runner.chaser();
+    QVERIFY(ch != nullptr);
+    ShowControl *sc = m_doc->showControl();
+    const int guard = sc->goGuardMs();
+    auto restore = qScopeGuard([sc, guard]() { sc->setGoGuardMs(guard); });
+    sc->setGoGuardMs(0);                    // only the key decides here
+    m_doc->setMode(Doc::Operate);
+
+    // The Run tab's Space never repeats.
+    QShortcut *space = nullptr;
+    for (QShortcut *s : runner.findChildren<QShortcut *>())
+        if (s->key() == QKeySequence(Qt::Key_Space))
+            space = s;
+    QVERIFY(space != nullptr);
+    QVERIFY(!space->autoRepeat());
+
+    // In the cue box, Space is GO; its repeats are not.
+    QLineEdit *box = runner.loadCueEdit();
+    QVERIFY(box != nullptr);
+    box->setFocus();
+    QTest::keyClick(box, Qt::Key_Space);
+    settle();
+    QCOMPARE(ch->currentStepIndex(), 0);
+    for (int i = 0; i < 3; ++i)
+    {
+        QKeyEvent repeat(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "), true);
+        QApplication::sendEvent(box, &repeat);
+    }
+    settle();
+    QCOMPARE(ch->currentStepIndex(), 0);
+    QVERIFY(box->text().isEmpty());         // and no spaces typed into the box
+    // Let go and press again: the next cue.
+    QTest::keyClick(box, Qt::Key_Space);
+    settle();
+    QCOMPARE(ch->currentStepIndex(), 1);
+    runner.stop();
+    runner.hide();
+}
+
 void CueRunner_Test::aClickInOperateOnlyPicksTheCue()
 {
     show();

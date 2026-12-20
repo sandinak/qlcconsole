@@ -3,7 +3,7 @@
 > Shortcuts are written the Mac way. On Windows and Linux ⌘ is **Ctrl** and ⌥ is **Alt** (⌘S is Ctrl+S); ⇧ is Shift.
 
 For someone who already runs shows on QLC+ 4.x and wants to know what
-moving to qlcconsole involves: what stays, what qlcconsole adds, how to move a
+moving to qlcconsole involves: what stays, what's new, how to move a
 show over, how the old ways of working map to the new ones, and how to
 go back.
 
@@ -36,7 +36,7 @@ using it.
 A view only shows and hides tabs; the show is the same in each. See
 [Views](getting-started.md#views).
 
-## What qlcconsole adds
+## What you'll notice that's new
 
 All of it is optional. A show built the QLC+ way keeps working without
 any of it.

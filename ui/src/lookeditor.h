@@ -374,7 +374,8 @@ public:
     /** The Formation page's editor (tests). */
     FormationEditor *formationEditor() const { return m_formationEditor; }
 private:
-    int m_pageEmpty, m_pageColor, m_pageDimmer, m_pagePanTilt, m_pageAim, m_pageBeam, m_pageSingle, m_pageStrobe;
+    int m_pageEmpty = -1, m_pageColor = -1, m_pageDimmer = -1, m_pagePanTilt = -1, m_pageAim = -1,
+        m_pageBeam = -1, m_pageSingle = -1, m_pageStrobe = -1;
 
     QColorDialog *m_colorDialog;
     //!< Numbered (1-6) sliders mirroring the PMJ-style control surface fader

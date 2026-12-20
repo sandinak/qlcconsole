@@ -234,7 +234,7 @@ The measurements, charts and method are on the
 1. **The top bar** — one row. On the left, the open tab's own tools (in Build, the
    programmer strip's Highlight, Flash, Park…); in a narrow window, what
    doesn't fit is under **»**. On the right, the show controls:
-   **Stop All** (the panic button; hold it for **Fade and stop**),
+   **Stop All** (the panic button; its arrow offers **Fade and stop**),
    **Blackout** and **Blind** (icons only, so they fit at 1024 wide: hover
    one for its name and shortcut), and one **mode button** that reads the
    mode you are in, **Design** or **Operate** (green), and switches to the

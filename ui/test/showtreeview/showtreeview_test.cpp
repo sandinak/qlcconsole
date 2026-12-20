@@ -253,6 +253,28 @@ static QString rowFor(const QStringList &rows, const QString &label)
     return QString();
 }
 
+void ShowTreeView_Test::aThemeChangeBuildsTheTreeOnce()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Show"), "Main", ListMode::Tracking);
+    st->addCue(list, -1, "One");
+    ShowTreeView view(nullptr, m_doc);
+    QTest::qWait(50);
+    const QStringList text = treeText(view.tree());
+    QSignalSpy built(view.tree()->model(), SIGNAL(modelReset()));   // buildTree() clears it
+    for (int change = 1; change <= 2; ++change)
+    {
+        for (QEvent::Type type : { QEvent::PaletteChange, QEvent::StyleChange, QEvent::PaletteChange })
+        {
+            QEvent e(type);
+            QCoreApplication::sendEvent(&view, &e);
+        }
+        QTest::qWait(50);
+        QCOMPARE(int(built.count()), change);
+    }
+    QCOMPARE(treeText(view.tree()), text);
+}
+
 void ShowTreeView_Test::theTreeShowsProductionsListsCuesAndLayers()
 {
     FixtureGroup *towers = group("Towers", 0, 2);
@@ -14233,6 +14255,36 @@ void ShowTreeView_Test::aFreeSpinSaysWhichHeadsCanTurn()
     QCOMPARE(rowFor(rows, "Axis"), QString("Axis | Pan | the script's default"));
     QCOMPARE(rowFor(rows, "When it stops"),
              QString("When it stops | Return to the look's position | the script's default"));
+}
+
+/* Free Spin's Speed is a percentage of what each head can do: its row
+   says "%", not a bare number, at the default and at the ends of its range
+   (where the description's "1 = slowest" must not take over). */
+void ShowTreeView_Test::aFreeSpinsSpeedReadsAsAPercent()
+{
+    m_doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    FixtureGroup *beams = freeSpinBeams(m_doc);
+    QLCPalette *fx = scriptEffect(m_doc, "Spin", "free-spin.js");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    Target t;
+    t.groups << beams->id();
+    const quint32 l1 = st->addLayer(c1, t);
+    {
+        ShowTreeView view(nullptr, m_doc);
+        QVERIFY(view.dropPalettes(c1, l1, { fx->id() }));
+        QVERIFY(view.selectNode(l1, c1));
+        QCOMPARE(rowFor(view.attributeRows(), "Speed"), QString("Speed | 30% | the script's default"));
+    }
+    for (const double v : { 60.0, 1.0, 100.0 })
+    {
+        fx->setEffectParamValue("speed", v);
+        ShowTreeView view(nullptr, m_doc);
+        QVERIFY(view.selectNode(l1, c1));
+        QCOMPARE(rowFor(view.attributeRows(), "Speed"),
+                 QString("Speed | %1% | from Effect “Spin”").arg(int(v)));
+    }
 }
 
 void ShowTreeView_Test::freeSpinShots()
