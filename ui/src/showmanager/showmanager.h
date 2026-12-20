@@ -48,6 +48,7 @@ class QVBoxLayout;
 class QXmlStreamWriter;
 class QXmlStreamAttributes;
 class ViewerDock;
+class StagePane;
 class QCheckBox;
 class QSplitter;
 class QToolBar;
@@ -188,7 +189,21 @@ public:
      *  first */
     QList<QPair<Track *, ShowFunction *> > videosAt(quint32 ms) const;
 
+    /** The rig beside the viewer (0.7; docs/features/shows.md, "The rig
+     *  beside the viewer"): the Rig Overview's live picture in the strip
+     *  above the tracks, right of the viewer, or alone when the viewer is
+     *  hidden or in its own window. Made the first time it is asked for. */
+    StagePane *rigPane() const { return m_rigPane; }
+    bool rigShown() const { return m_rigShown; }
+    void setRigShown(bool shown);
+    /** Its width beside the viewer while both are docked (px) */
+    int rigWidth() const;
+
 private:
+    /** The strip above the tracks shown while the viewer (docked) or the
+     *  rig is; the two side by side at the rig's width. @p reapply: its
+     *  height (and widths) set again, as after it was hidden */
+    void syncViewerRow(bool reapply = false);
     /** The viewer to the playhead at @p ms (the cursor's when < 0): the
      *  clip there, followed while it plays, else its frame decoded there */
     void updateViewer(qint64 ms = -1);
@@ -206,6 +221,13 @@ private:
     QPointer<QObject> m_linkedVideoProvider;
     ViewerDock *m_viewerDock = nullptr;
     QSplitter *m_viewerSplit = nullptr;
+    /** The strip above the tracks: the viewer, then the rig */
+    QSplitter *m_viewerRow = nullptr;
+    StagePane *m_rigPane = nullptr;
+    /** The Rig button on the viewer's bar */
+    QToolButton *m_rigButton = nullptr;
+    bool m_rigShown = false;
+    int m_rigWidth = 0;
     bool m_viewerShown = false;
     /** The show said how the viewer was (its <Viewer>): not decided here */
     bool m_viewerStateFromShow = false;
