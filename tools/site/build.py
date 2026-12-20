@@ -148,6 +148,9 @@ table:not(.qc-roles) thead th{background:#f4f4f2}
 .wp-block-post-content td,.wp-block-post-content th{border:1px solid rgba(127,127,127,.35);padding:.35em .6em;vertical-align:top}
 .wp-block-post-content table{display:block;max-width:100%;overflow-x:auto}
 .qc-best li{margin:.3em 0}
+.qc-every{width:100%}
+.qc-every td:first-child{white-space:nowrap;font-weight:600}
+.qc-new{display:inline-block;font-size:.72em;font-weight:700;padding:.05em .5em;border-radius:999px;background:#ff9f2e;color:#1b1206;vertical-align:.1em;margin-left:.3em}
 .qc-boards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:1em;margin:1.2em 0}
 .qc-boards .qc-thumb{margin:0;max-width:100%}
 .wp-block-post-content .qc-boards .qc-thumb img{max-width:100%;max-height:150px}
@@ -370,11 +373,14 @@ for g, gtitle, gintro, ids in FEATURE_GROUPS:
                  + f'<div><h2><a href="/features/{g}/">{gtitle}</a></h2><p>{gintro}</p><ul>{items}</ul></div></section>')
 cards.append("</div>")
 features_page = (STYLE + '<p class="qc-lead">qlcconsole keeps everything QLC+ 4 does, and adds a theatre console\'s '
-                 "way of working on top. Pick an area; each has its own page.</p>"
+                 "way of working on top. Pick an area; each has its own page. Or see "
+                 '<a href="/features/every-feature/">every feature, one line each</a>.</p>'
                  + rewrite("".join(cards), "README.md")
                  + '<p class="qc-more"><strong>See it:</strong> <a href="/features/gallery/">Gallery</a> · '
                    '<a href="/features/examples/">Example shows</a> · <a href="/features/control-surfaces/">Control surfaces</a> · '
                    '<a href="/features/which-board/">Which board for which job</a> · '
+                   '<a href="/features/songs-on-the-timeline/">Songs on the Timeline</a> · '
+                   '<a href="/features/spotters-and-hazards/">Spotters and hazards</a> · '
                    '<a href="/features/power-management/">Power management</a> · '
                    '<a href="/features/performance/">Performance</a></p>'
                  + "<script>(function(){var m=" + json.dumps({i: u for i, u in FEATURE_URL.items()})
@@ -396,6 +402,43 @@ for n, (g, gtitle, gintro, ids) in enumerate(FEATURE_GROUPS):
                 + "</nav>")
     group_pages.append({"slug": g, "title": gtitle, "menu_order": 10 + n, "parent": "features",
                         "content": wrap(STYLE + "".join(body))})
+
+# --- Every feature (/features/every-feature/): one line per feature, by area,
+# from tools/site/features.txt. Each links to its section of the guide; a
+# heading or help file that doesn't exist stops the build (link_errors), so
+# the list can't point at a section that moved.
+EVERY_SRC = "tools/site/features.txt"
+every_groups, _eg = [], None
+for ln, line in enumerate(read(EVERY_SRC).splitlines(), 1):
+    if not line.strip() or line.startswith("# "):
+        continue
+    if line.startswith("## "):
+        _eg = (line[3:].strip(), [])
+        every_groups.append(_eg)
+        continue
+    parts = [p.strip() for p in line.split("|")]
+    if _eg is None or len(parts) not in (3, 4) or (len(parts) == 4 and parts[3] != "0.6"):
+        raise SystemExit(f"{EVERY_SRC}:{ln}: want 'Name | file.md#heading | one line [| 0.6]' under a '## Group'")
+    target = parts[1]
+    if not target.startswith("/"):
+        if not os.path.exists(os.path.join(REPO, "docs/features", target.partition("#")[0])):
+            raise SystemExit(f"{EVERY_SRC}:{ln}: no help file docs/features/{target.partition('#')[0]}")
+        target = "../../docs/features/" + target
+    _eg[1].append((parts[0], target, parts[2], len(parts) == 4))
+_every_n = sum(len(f) for _, f in every_groups)
+_every = [f'<p class="qc-lead">Every feature qlcconsole adds to QLC+ 4, {_every_n} of them, one line each. '
+          'Each name opens its page in the <a href="/guide/">user guide</a>. '
+          'For the tour, start at <a href="/features/">Features</a>.</p>',
+          '<nav class="qc-jump" aria-label="On this page"><ul>'
+          + "".join(f'<li><a href="#{slug(g)}">{htmlmod.escape(g)}</a></li>' for g, _ in every_groups) + "</ul></nav>"]
+for g, feats in every_groups:
+    rows = "".join(f'<tr><td><a href="{htmlmod.escape(t)}">{htmlmod.escape(n)}</a>'
+                   + (' <span class="qc-new">New in 0.6</span>' if new else "") + f"</td><td>{htmlmod.escape(d)}</td></tr>"
+                   for n, t, d, new in feats)
+    _every.append(f'<h2 id="{slug(g)}">{htmlmod.escape(g)}</h2>'
+                  f'<table class="qc-every"><thead><tr><th>Feature</th><th>What it does</th></tr></thead><tbody>{rows}</tbody></table>')
+every_page = {"slug": "every-feature", "title": "Every feature", "menu_order": 9, "parent": "features",
+              "content": wrap(STYLE + rewrite("".join(_every), EVERY_SRC))}
 
 
 # --- Home page: tools/site/home.html (its own design, DESIGN.md), with the
@@ -808,7 +851,10 @@ for fn in sorted(os.listdir(os.path.join(HERE, "pages"))) + [b["file"][len("tool
                             "content": wrap(STYLE + html),
                             # A board page shares its name with the guide's page for that
                             # board (guide/boards/x-touch): it is found under its own parent.
-                            **({"key": "board/" + meta["slug"], "match_parent": True} if meta.get("layout") else {})})
+                            **({"key": "board/" + meta["slug"], "match_parent": True} if meta.get("layout") else
+                               # match_parent: yes = a page whose slug a guide page also has (coming-from-eos)
+                               {"key": meta.get("parent", "") + "/" + meta["slug"], "match_parent": True}
+                               if meta.get("match_parent") == "yes" else {})})
 
 # --- The user guide (/guide/): the in-app help, page by page (guide.txt)
 GUIDE_STYLE = """<style>
@@ -1114,7 +1160,7 @@ guide_landing = (GUIDE_STYLE + STYLE + '<div class="qc-guide">'
 pages = [
     {"slug": "home", "title": "qlcconsole", "menu_order": 0, "content": wrap(home)},
     {"slug": "features", "title": "Features", "menu_order": 1, "content": wrap(features_page)},
-] + group_pages + [
+] + group_pages + [every_page,
     {"slug": "gallery", "title": "Gallery", "menu_order": 2, "parent": "features", "gallery": gallery,
      "content": wrap(STYLE + "<p>qlcconsole running, every picture taken from the app itself. "
                      "Click a picture to see it full size.</p>")},
@@ -1122,7 +1168,9 @@ pages = [
     # The guide's tab sits after Download (the owner's call, Q385); its
     # pages hang under it and stay off the top bar (load.py's header).
     {"slug": "guide", "title": "Guide", "menu_order": 5, "content": wrap(guide_landing)},
-    {"slug": "getting-started", "title": "Getting started", "menu_order": 6,
+    # match_parent: the guide has a page getting-started too (guide/getting-started);
+    # this one is found among the top-level pages only.
+    {"slug": "getting-started", "title": "Getting started", "menu_order": 6, "match_parent": True,
      "content": wrap(STYLE + '<p class="qc-cta"><a class="qc-btn qc-primary" href="/download/">Download qlcconsole</a> '
                      '<a class="qc-btn" href="/guide/">Read the user guide</a> '
                      '<a class="qc-btn" href="/features/examples/">Open an example show</a></p>'
@@ -1149,6 +1197,14 @@ pages = [
                      + "<h2>Licence</h2>" + md(section(readme, "License"), "README.md"))},
     {"slug": "news", "title": "News", "menu_order": 10, "parent": "about", "content": ""},
 ] + extra_pages + guide_pages
+# load.py finds a page with no match_parent by its slug alone, anywhere on the
+# site: one that shares a slug with another page would overwrite it.
+_slugs = {}
+for _p in pages:
+    _slugs.setdefault(_p["slug"], []).append(_p)
+_clash = sorted(sl for sl, ps in _slugs.items() if len(ps) > 1 and any(not q.get("match_parent") for q in ps))
+if _clash:
+    raise SystemExit("pages that share a slug (give the site page another, or match_parent: yes): " + ", ".join(_clash))
 
 # --- News: one short post per release in tools/site/news/
 releases = {r["tagName"]: r for r in gh_json("release", "list", "-L", "100", "--json", "tagName,publishedAt,isPrerelease,isDraft")}
