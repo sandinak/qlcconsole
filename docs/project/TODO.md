@@ -84,6 +84,12 @@ built, STRATEGY.md guardrails):
   the cue-list clip's leftovers ("Cue lists on the timeline" below).
 - Q265 from the 2026-11-18 decisions, not built yet: a Build scene
   dropped on a cue lands as layers, and ▣ blocks get Make It Layers….
+- **Console parity majors** (docs/dev/CONSOLE_PARITY.md, pass of
+  2026-12-20; ROI lines there): **G1** gels by number and whites by Kelvin,
+  matched on each fixture's emitters; **G2** palette step effects (steps
+  or a wave between the show's palettes, with the Spread row); **G3** fade
+  curves and a per-look delay (PLAYBACK_TIMING_DESIGN.md P2); **G4** cue
+  Link / Loop. The weekly parity check adds to this line.
 
 ### Later (0.8 and after, not scheduled)
 
