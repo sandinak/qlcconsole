@@ -41,6 +41,7 @@ private slots:
     void loadSuccess();
     void loadWrongType();
     void loadWrongRoot();
+    void aMissingLookIsDroppedOnLoad();
     void save();
     void paletteFadeTime();
     /** A palette tried on a look (Scene::setTrialPalette) plays after the
@@ -53,6 +54,7 @@ private slots:
     void preRunPostRun();
 
     void flashUnflash();
+    void aLookFlashesItsPalettes();
 
     void writeHTPZeroTicks();
     void aSceneWithAnUnpatchedFixturePlaysWithoutCrashing();

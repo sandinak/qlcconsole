@@ -285,6 +285,16 @@ bool Track::addShowFunction(ShowFunction *func)
     if (func == NULL || func->functionID() == Function::invalidId())
         return false;
 
+    /* A show never plays itself: it would start itself again and again
+       (a damaged or hand-edited file; the Timeline refuses the drop).
+       Ported from upstream bb40718d. */
+    Show *show = qobject_cast<Show *>(parent());
+    if (show != NULL && func->functionID() == show->id())
+    {
+        qWarning() << "[Track] a show can't hold itself: show" << show->id() << "item dropped";
+        return false;
+    }
+
     QMutexLocker locker(&m_functionsMutex);
     m_functions.append(func);
 
@@ -467,8 +477,14 @@ bool Track::loadXML(QXmlStreamReader &root)
             if (strvals.isEmpty() == false)
             {
                 QStringList varray = strvals.split(",");
+                Show *show = qobject_cast<Show *>(parent());
                 for (int i = 0; i < varray.count(); i++)
-                    createShowFunction(QString(varray.at(i)).toUInt());
+                {
+                    const quint32 fid = QString(varray.at(i)).toUInt();
+                    if (show != NULL && fid == show->id())
+                        continue;   // a show never holds itself
+                    createShowFunction(fid);
+                }
             }
         }
         else

@@ -1378,4 +1378,48 @@ void ChaserRunner_Test::adjustIntensity()
     QCOMPARE(m_scene3->getAttributeValue(Function::Intensity), qreal(1.0));
 }
 
+/* Upstream 317fe197 (ported): at the end of a random round, keeping the
+   step just played from coming again walked past the last step (one step,
+   or going backward) and named a step that doesn't exist; the next step
+   shown as a round ends was one too. */
+void ChaserRunner_Test::randomSingleStep()
+{
+    Chaser *chaser = new Chaser(m_doc);
+    chaser->addStep(ChaserStep(m_scene1->id()));
+    chaser->setRunOrder(Function::Random);
+
+    ChaserRunner cr(m_doc, chaser);
+    cr.m_lastRunStepIdx = 0;
+
+    // With a single step the only next step is the same one
+    QCOMPARE(cr.getNextStepIndex(), 0);
+    QCOMPARE(cr.computeNextStep(0), 0);
+
+    delete chaser;
+}
+
+void ChaserRunner_Test::randomBackwardRound()
+{
+    m_chaser->setRunOrder(Function::Random);
+    m_chaser->setDirection(Function::Backward);
+
+    for (int i = 0; i < 100; i++)
+    {
+        ChaserRunner cr(m_doc, m_chaser);
+
+        // The last step of a backward round has played
+        cr.m_lastRunStepIdx = cr.m_order.at(0);
+
+        int next = cr.getNextStepIndex();
+        QVERIFY(next >= 0 && next < m_chaser->stepsCount());
+        QVERIFY(next != cr.m_lastRunStepIdx);
+
+        next = cr.computeNextStep(cr.m_order.at(0));
+        QVERIFY(next >= 0 && next < m_chaser->stepsCount());
+    }
+
+    m_chaser->setRunOrder(Function::Loop);
+    m_chaser->setDirection(Function::Forward);
+}
+
 QTEST_APPLESS_MAIN(ChaserRunner_Test)

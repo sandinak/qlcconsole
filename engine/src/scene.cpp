@@ -1253,6 +1253,29 @@ void Scene::postLoad()
         if (fxi == NULL || fxi->channel(value.channel) == NULL)
             it.remove();
     }
+
+    /* ...and looks (palettes) the file doesn't have: a later palette given
+       the same id would join this scene unasked. Doc::deletePalette() does
+       this for a palette deleted in the app; this is for a file that was
+       saved, edited or merged without one. Ported from upstream cfb5138d.
+       Quietly, as above: no changed(), the show isn't edited by opening it. */
+    QList<quint32> gone;
+    {
+        QMutexLocker locker(&m_bindingsMutex);
+        QMutableListIterator<quint32> pit(m_palettes);
+        while (pit.hasNext())
+        {
+            const quint32 pid = pit.next();
+            if (doc()->palette(pid) == NULL)
+            {
+                pit.remove();
+                m_paletteFade.remove(pid);
+                gone << pid;
+            }
+        }
+    }
+    if (gone.isEmpty() == false)
+        qWarning() << "[Scene]" << name() << "refers to looks that are not in the file, dropped:" << gone;
 }
 
 /****************************************************************************
@@ -1285,6 +1308,68 @@ void Scene::unFlash(MasterTimer *timer)
     Function::unFlash(timer);
 }
 
+/* What a flash puts out: the baked values, then each look's palettes on
+   top, a channel taking the last value set for it -- the order write()
+   builds a running scene's channels in. A flash read m_values only, so a
+   scene made of looks (most of ours) flashed nothing, or only its leftover
+   baked values (ported from upstream 260f516c, onto this fork's palettes:
+   Effect looks and the colour/dimmer looks feeding them are the effect
+   runner's, a lower layer's fixtures stay out, and a look's Dimmer dims a
+   fixture with no dimmer of its own). Caller holds m_valueListMutex. */
+QList<SceneValue> Scene::flashValuesLocked() const
+{
+    QList<SceneValue> out;
+    QHash<quint64, int> at;
+    auto put = [&out, &at](const SceneValue &scv) {
+        const quint64 k = (quint64(scv.fxi) << 32) | scv.channel;
+        auto it = at.constFind(k);
+        if (it == at.constEnd())
+        {
+            at.insert(k, out.size());
+            out << scv;
+        }
+        else
+            out[it.value()] = scv;
+    };
+
+    for (auto it = m_values.constBegin(); it != m_values.constEnd(); ++it)
+        put(it.key());
+
+    if (doc() == NULL)
+        return out;
+
+    const QList<quint32> pals = runtimePalettes();
+    const QHash<quint32, QList<quint32> > excluded = excludedFixtures();
+    for (quint32 paletteID : pals)
+    {
+        QLCPalette *palette = doc()->palette(paletteID);
+        if (palette == NULL || palette->type() == QLCPalette::Effect)
+            continue;
+        if (QLCPalette::isEffectScoped(doc(), pals, paletteID))
+            continue;
+
+        const int cOff = QLCPalette::colorSetOffset(doc(), pals, paletteID);
+        const QList<quint32> outList = excluded.value(paletteID);
+        const QSet<quint32> skip(outList.constBegin(), outList.constEnd());
+        const QList<SceneValue> fromGroups =
+                palette->valuesFromFixtureGroups(doc(), fixtureGroups(), this, cOff);
+        for (const SceneValue &scv : fromGroups)
+            if (!skip.contains(scv.fxi))
+                put(scv);
+        const QList<SceneValue> fromFixtures =
+                palette->valuesFromFixtures(doc(), fixtures(), this, cOff);
+        for (const SceneValue &scv : fromFixtures)
+            if (!skip.contains(scv.fxi))
+                put(scv);
+    }
+
+    const int lookDim = QLCPalette::lookDimmerValue(doc(), pals);
+    for (SceneValue &scv : out)
+        scv.value = QLCPalette::dimScaleWithoutDimmer(doc()->fixture(scv.fxi), scv.channel,
+                                                      scv.value, lookDim);
+    return out;
+}
+
 void Scene::writeDMX(MasterTimer *timer, QList<Universe *> ua)
 {
     Q_ASSERT(timer != NULL);
@@ -1298,11 +1383,9 @@ void Scene::writeDMX(MasterTimer *timer, QList<Universe *> ua)
             // Lock m_values: it may be mutated by slotFixtureRemoved() on the
             // edit thread while this runs on the MasterTimer thread.
             QMutexLocker locker(&m_valueListMutex);
-            QMap <SceneValue, uchar>::iterator it = m_values.begin();
-            for (; it != m_values.end(); it++)
+            const QList<SceneValue> values = flashValuesLocked();
+            for (const SceneValue &sv : values)
             {
-                const SceneValue& sv = it.key();
-
                 FadeChannel fc(doc(), sv.fxi, sv.channel);
                 quint32 universe = fc.universe();
                 if (universe == Universe::invalid())
