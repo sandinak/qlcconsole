@@ -97,9 +97,17 @@ struct FrameWatch
         QMutexLocker l(&state->lock);
         if (seen != nullptr)
             *seen = state->frames.size();
+        bool on = false;
         for (int f = 0; f < state->frames.size(); ++f)
         {
             const QByteArray &d = state->frames.at(f);
+            if (!on)
+            {
+                on = d.size() >= kWashes;
+                for (int c = 0; c < kWashes && on; ++c)
+                    on = uchar(d.at(c)) >= level;
+                continue;
+            }
             for (int c = 0; c < kWashes; ++c)
                 if (c >= d.size() || uchar(d.at(c)) < level)
                 {
@@ -109,7 +117,7 @@ struct FrameWatch
                     return QString("frame %1 of %2: %3").arg(f + 1).arg(state->frames.size()).arg(v.join(','));
                 }
         }
-        return QString();
+        return on ? QString() : QString("never all on, in %1 frames").arg(state->frames.size());
     }
 };
 
@@ -175,8 +183,9 @@ struct Walk
         QWidget *of = w == nullptr ? static_cast<QWidget *>(app) : w;
         of->grab().save(QDir(dir).filePath(QString("d10-%1-%2.png").arg(n, 2, 10, QLatin1Char('0')).arg(what)));
     }
-    /** Step @a step: what the page says, and whether the screen agreed. */
-    void see(int step, bool same, const QString &page, const QString &screen)
+    /** Step @a step: what the page says, and whether the screen agreed.
+     *  True when that is as @a expected (false: a known difference). */
+    bool see(int step, bool same, const QString &page, const QString &screen, bool expected = true)
     {
         const QString line = QString("step %1 %2 | page: %3 | screen: %4")
                                  .arg(step).arg(same ? "same  " : "DIFFER", page, screen);
@@ -184,6 +193,7 @@ struct Walk
         if (!same)
             differ << line;
         qInfo().noquote() << line;
+        return same == expected;
     }
     void write()
     {
@@ -194,6 +204,10 @@ struct Walk
             f.write((notes.join('\n') + '\n').toUtf8());
     }
 };
+
+/* Each thing the page says, checked: as it says, or (last argument false)
+   a difference known and reported, so the walk still fails if it changes. */
+#define SEE(...) QVERIFY2(walk.see(__VA_ARGS__), qPrintable(walk.notes.last()))
 
 QString tabLabel(QTabWidget *tabs, int i)
 {
@@ -232,6 +246,7 @@ struct DialogWatch
 {
     QTimer timer;
     QStringList seen;
+    bool loading = false;
     Walk *walk;
 
     explicit DialogWatch(Walk *w) : walk(w)
@@ -245,7 +260,16 @@ struct DialogWatch
             for (QLabel *l : m->findChildren<QLabel *>())
                 if (!l->text().isEmpty())
                     text << l->text();
-            seen << QString("%1: %2").arg(m->windowTitle(), text.join(" / "));
+            const QString said = QString("%1: %2").arg(m->windowTitle(), text.join(" / "));
+            // Opening a show says so while it loads: it goes by itself.
+            if (said.contains("Loading workspace"))
+            {
+                if (!loading)
+                    walk->shot("loading", m);
+                loading = true;
+                return;
+            }
+            seen << said;
             walk->shot("unexpected-dialog", m);
             m->close();
         });
@@ -376,8 +400,8 @@ void BenchWalk_Test::d10RecordAsACueFromTheLibraryInOperate()
         if (f->name() == "Wash-Red")
             wr = qobject_cast<Scene *>(f);
     QVERIFY(wr != nullptr);
-    walk.see(1, wr->path() == "Washes", "(the scene Wash-Red in the folder Washes)", "its folder: " + wr->path());
-    walk.see(1, m_app->workspaceView() == App::EverythingView && tabLabels(tabs).contains("Build"),
+    SEE(1, wr->path().endsWith("Washes"), "(the scene Wash-Red in the folder Washes)", "its folder: " + wr->path());
+    SEE(1, m_app->workspaceView() == App::EverythingView && tabLabels(tabs).contains("Build"),
              "saved in the Everything view, which has a Build tab",
              QString("view %1, tabs %2, in front: %3")
                  .arg(int(m_app->workspaceView())).arg(tabLabels(tabs).join(", "), front()));
@@ -395,11 +419,11 @@ void BenchWalk_Test::d10RecordAsACueFromTheLibraryInOperate()
                 if (QMenu *pm = qobject_cast<QMenu *>(p))
                     where = plain(pm->title()) + " ▸ " + where;
         }
-    walk.see(2, where == "View ▸ Workspace" && plain(toConsole->text()) == "qlcconsole",
+    SEE(2, where == "View ▸ Workspace" && plain(toConsole->text()) == "qlcconsole",
              "View ▸ Workspace ▸ qlcconsole", where + " ▸ " + plain(toConsole->text()));
     toConsole->trigger();
     QCoreApplication::processEvents();
-    walk.see(2, m_app->workspaceView() == App::ConsoleView && !tabLabels(tabs).contains("Build"),
+    SEE(2, m_app->workspaceView() == App::ConsoleView && !tabLabels(tabs).contains("Build"),
              "the Build tab goes away",
              QString("tabs %1, in front: %2").arg(tabLabels(tabs).join(", "), front()));
     walk.shot("view-qlcconsole");
@@ -407,14 +431,12 @@ void BenchWalk_Test::d10RecordAsACueFromTheLibraryInOperate()
     /* ---- 3. The Show Tree tab: click cue 0.0.3 Announcer in Production Show ---- */
     ShowTreeView *view = ShowTreeView::instance();
     QVERIFY(view != nullptr);
-    if (front() != "Show Tree")
-    {
-        walk.see(3, false, "in the Show Tree tab (not said how to get there)",
-                 QString("%1 is in front after step 2: the Show Tree tab clicked").arg(front()));
-        QVERIFY(clickTab(tabs, "Show Tree"));
-    }
-    else
-        walk.see(3, true, "in the Show Tree tab", "the Show Tree is in front after step 2");
+    // The page does not say to click the Show Tree tab: Connections, where
+    // the show was saved, is still in front after step 2.
+    SEE(3, front() == "Show Tree", "in the Show Tree tab (not said how to get there)",
+        QString("%1 is in front after step 2: the Show Tree tab clicked").arg(front()), false);
+    QCOMPARE(front(), QString("Connections"));
+    QVERIFY(clickTab(tabs, "Show Tree"));
     QTreeWidget *tree = view->tree();
     QTreeWidgetItem *cueRow = nullptr;
     for (QTreeWidgetItemIterator it(tree); *it; ++it)
@@ -425,7 +447,7 @@ void BenchWalk_Test::d10RecordAsACueFromTheLibraryInOperate()
     QStringList up_;
     for (QTreeWidgetItem *p = cueRow->parent(); p != nullptr; p = p->parent())
         up_.prepend(p->text(0));
-    walk.see(3, cueRow->text(0).contains("0.0.3") && cueRow->text(0).contains("Announcer")
+    SEE(3, cueRow->text(0).contains("0.0.3") && cueRow->text(0).contains("Announcer")
                     && up_.join(" ▸ ").contains("Production Show"),
              "the cue 0.0.3 Announcer in the cue list Production Show",
              QString("row \"%1\" under %2").arg(cueRow->text(0), up_.join(" ▸ ")));
@@ -441,7 +463,7 @@ void BenchWalk_Test::d10RecordAsACueFromTheLibraryInOperate()
     QToolButton *mode = m_app->findChild<QToolButton *>("modeToggle");
     QVERIFY(mode != nullptr && mode->isVisible());
     const QPoint modeAt = at(mode, m_app);
-    walk.see(4, modeAt.x() > m_app->width() / 2 && modeAt.y() < 120,
+    SEE(4, modeAt.x() > m_app->width() / 2 && modeAt.y() < 120,
              "the Design/Operate button at the top right",
              QString("\"%1\" at %2,%3 of a %4x%5 window").arg(plain(mode->text())).arg(modeAt.x()).arg(modeAt.y())
                  .arg(m_app->width()).arg(m_app->height()));
@@ -452,19 +474,19 @@ void BenchWalk_Test::d10RecordAsACueFromTheLibraryInOperate()
     for (QWidget *w : QApplication::allWidgets())
         if (w->objectName() == "preshowGoOperate" && w->isVisible())
             goOperate = qobject_cast<QPushButton *>(w);
-    if (goOperate != nullptr)
-    {
-        walk.see(4, false, "Operate: the app goes to Operate",
-                 "Before the House Opens comes up first; its Go to Operate pressed");
-        walk.shot("before-the-house-opens", goOperate->window());
-        QTest::mouseClick(goOperate, Qt::LeftButton);
-    }
+    // Not on the page: a show that has not turned it off offers Before
+    // the House Opens first; its Go to Operate goes on.
+    SEE(4, goOperate == nullptr, "Operate: the app goes to Operate",
+        "Before the House Opens comes up first; its Go to Operate pressed", false);
+    QVERIFY(doc->mode() == Doc::Design);
+    walk.shot("before-the-house-opens", goOperate->window());
+    QTest::mouseClick(goOperate, Qt::LeftButton);
     QTRY_COMPARE(doc->mode(), Doc::Operate);
     QCoreApplication::processEvents();
-    walk.see(4, front() == "Run", "the app jumps to the Run tab", QString("%1 is in front").arg(front()));
+    SEE(4, front() == "Run", "the app jumps to the Run tab", QString("%1 is in front").arg(front()));
     walk.shot("operate-run-tab");
     QVERIFY(clickTab(tabs, "Show Tree"));
-    walk.see(4, view->currentCueId() == announcer, "(the Show Tree tab clicked again: Announcer still selected)",
+    SEE(4, view->currentCueId() == announcer, "(the Show Tree tab clicked again: Announcer still selected)",
              view->currentCueId() == announcer ? QString("0.0.3 Announcer still selected")
                                                : QString("selected: %1").arg(view->currentCueId()));
     walk.shot("operate-show-tree");
@@ -473,7 +495,7 @@ void BenchWalk_Test::d10RecordAsACueFromTheLibraryInOperate()
     QLineEdit *filter = view->findChild<QLineEdit *>("stLibraryFilter");
     QVERIFY(filter != nullptr && filter->isVisible());
     const QPoint filterAt = at(filter, m_app);
-    walk.see(5, filter->placeholderText() == "Filter the Library" && filterAt.x() < m_app->width() / 3,
+    SEE(5, filter->placeholderText() == "Filter the Library" && filterAt.x() < m_app->width() / 3,
              "the box \"Filter the Library\" at the top left",
              QString("\"%1\" at %2,%3").arg(filter->placeholderText()).arg(filterAt.x()).arg(filterAt.y()));
     QTest::mouseClick(filter, Qt::LeftButton);
@@ -501,7 +523,7 @@ void BenchWalk_Test::d10RecordAsACueFromTheLibraryInOperate()
     }
     for (QTreeWidgetItem *p = row->parent(); p != nullptr; p = p->parent())
         rowPath.prepend(p->text(0));
-    walk.see(5, rowPath.join(" ▸ ") == "All ▸ Functions", "the scene Wash-Red under All ▸ Functions",
+    SEE(5, rowPath.join(" ▸ ") == "All ▸ Functions", "the scene Wash-Red under All ▸ Functions",
              QString("\"%1\" under %2; the rows the filter leaves: %3")
                  .arg(row->text(0), rowPath.join(" ▸ "), shown.join(", ")));
     for (QTreeWidgetItem *p = row->parent(); p != nullptr; p = p->parent())
@@ -548,7 +570,7 @@ void BenchWalk_Test::d10RecordAsACueFromTheLibraryInOperate()
     QTest::mouseRelease(vp, Qt::RightButton, Qt::NoModifier, rc);
     driver.stop();
     QVERIFY2(chosen, qPrintable("no Open in Workbench on the menu: " + offered.join(" | ")));
-    walk.see(5, true, "right-click ▸ Open in Workbench", "the menu: " + offered.join(" | "));
+    SEE(5, true, "right-click ▸ Open in Workbench", "the menu: " + offered.join(" | "));
 
     /* ---- 6. Wash-Red docked right of the cue list, "↩ Show Tree" above ---- */
     Workbench *bench = nullptr;
@@ -557,43 +579,43 @@ void BenchWalk_Test::d10RecordAsACueFromTheLibraryInOperate()
     QLabel *title = bench->findChild<QLabel *>("workbenchTitle");
     QToolButton *back = bench->findChild<QToolButton *>("workbenchBack");
     QVERIFY(title != nullptr && back != nullptr);
-    walk.see(6, title->text() == "Wash-Red" && title->font().pointSizeF() > QApplication::font().pointSizeF(),
+    SEE(6, title->text() == "Wash-Red" && title->font().pointSizeF() > QApplication::font().pointSizeF(),
              "Wash-Red in large letters", QString("title \"%1\", %2 pt").arg(title->text()).arg(title->font().pointSizeF()));
-    walk.see(6, back->isVisible() && back->text() == "↩ Show Tree" && at(back, bench).y() < at(title, bench).y(),
+    SEE(6, back->isVisible() && back->text() == "↩ Show Tree" && at(back, bench).y() < at(title, bench).y(),
              "a \"↩ Show Tree\" button above it",
              QString("\"%1\"%2, %3 the title").arg(back->text(), back->isVisible() ? "" : " (hidden)",
                                                    at(back, bench).y() < at(title, bench).y() ? "above" : "not above"));
     const int treeRight = at(tree, m_app).x() + tree->width();
-    walk.see(6, tree->isVisible() && at(bench, m_app).x() >= treeRight - 2,
+    SEE(6, tree->isVisible() && at(bench, m_app).x() >= treeRight - 2,
              "the scene opens to the right of the cue list",
              QString("cue list %1 (x %2-%3), Workbench from x %4").arg(tree->isVisible() ? "in view" : "hidden")
                  .arg(at(tree, m_app).x()).arg(treeRight).arg(at(bench, m_app).x()));
-    walk.see(6, front() == "Show Tree", "(still the Show Tree tab)", QString("%1 is in front").arg(front()));
+    SEE(6, front() == "Show Tree", "(still the Show Tree tab)", QString("%1 is in front").arg(front()));
     walk.shot("wash-red-docked");
 
     /* ---- 7. Play Live: Back to Blind, the wash on ---- */
     QToolButton *play = bench->findChild<QToolButton *>("workbenchPlay");
     QVERIFY(play != nullptr);
-    walk.see(7, play->isVisible() && play->isEnabled() && play->text() == "Play Live", "Press Play Live",
+    SEE(7, play->isVisible() && play->isEnabled() && play->text() == "Play Live", "Press Play Live",
              QString("\"%1\"%2").arg(play->text(), play->isEnabled() ? "" : " (greyed)"));
-    walk.see(7, !washOn(doc), "(before: the wash is not on)", "stage " + numbers(stage(doc)));
+    SEE(7, !washOn(doc), "(before: the wash is not on)", "stage " + numbers(stage(doc)));
+    FrameWatch frames(doc->inputOutputMap()->universes().first());
     QTest::mouseClick(play, Qt::LeftButton);
     QTRY_VERIFY(washOn(doc));
-    walk.see(7, play->text() == "Back to Blind" && bench->playsLive(), "it changes to Back to Blind, and the wash comes on",
+    SEE(7, play->text() == "Back to Blind" && bench->playsLive(), "it changes to Back to Blind, and the wash comes on",
              QString("\"%1\", stage %2").arg(play->text(), numbers(stage(doc))));
     walk.shot("play-live");
 
     /* ---- 8. Record as a Cue, just below ---- */
     QToolButton *record = bench->findChild<QToolButton *>("workbenchRecordPointer");
     QVERIFY(record != nullptr);
-    walk.see(8, record->isVisible() && record->isEnabled() && record->text() == "Record as a Cue"
+    SEE(8, record->isVisible() && record->isEnabled() && record->text() == "Record as a Cue"
                     && at(record, bench).y() > at(play, bench).y(),
              "Record as a Cue, just below",
              QString("\"%1\"%2%3, %4 Play").arg(record->text(), record->isVisible() ? "" : " (hidden)",
                                               record->isEnabled() ? "" : " (greyed)",
                                               at(record, bench).y() > at(play, bench).y() ? "below" : "not below"));
     const int before = st->cueList(list)->cues.size();
-    FrameWatch frames(doc->inputOutputMap()->universes().first());
     QTest::qWait(100);
     QTest::mouseClick(record, Qt::LeftButton);
     QTest::qWait(1000);         // the stage, well after the click
@@ -602,31 +624,38 @@ void BenchWalk_Test::d10RecordAsACueFromTheLibraryInOperate()
     /* ---- 9. Pass: no dip, still Back to Blind, Wash-Red after Announcer ---- */
     int seen = 0;
     const QString dip = frames.dips(kWash, &seen);
-    walk.see(9, dip.isEmpty() && washOn(doc), "the wash stays on with no dip",
-             dip.isEmpty() ? QString("%1 frames from before the click to 1 s after, none under %2; stage %3")
+    SEE(9, dip.isEmpty() && washOn(doc), "the wash stays on with no dip",
+             dip.isEmpty() ? QString("%1 frames from Play Live to 1 s after Record, none under %2 once on; stage %3")
                                  .arg(seen).arg(kWash).arg(numbers(stage(doc)))
                            : "a dip: " + dip);
-    walk.see(9, play->text() == "Back to Blind" && bench->playsLive(), "the button still says Back to Blind",
+    SEE(9, play->text() == "Back to Blind" && bench->playsLive(), "the button still says Back to Blind",
              QString("\"%1\"").arg(play->text()));
     const CueList *l = st->cueList(list);
     QStringList order;
     for (int i = 0; i < l->cues.size(); ++i)
         order << st->cueNumber(*l, i) + " " + l->cues.at(i).name;
     const int a = l->indexOf(announcer);
-    walk.see(9, l->cues.size() == before + 1 && a >= 0 && a + 1 < l->cues.size()
+    SEE(9, l->cues.size() == before + 1 && a >= 0 && a + 1 < l->cues.size()
                     && l->cues.at(a + 1).name == "Wash-Red",
              "a new Wash-Red cue right after 0.0.3 Announcer", "Production Show: " + order.join(", "));
+    QCOMPARE(st->cueNumber(*l, a + 1), QString("0.0.4"));
+    QVERIFY2(seen > 0, "no frame seen: the watch saw nothing");
+    QCOMPARE(front(), QString("Show Tree"));
+    QCOMPARE(st->cue(view->currentCueId())->name, QString("Wash-Red"));
+    QCOMPARE(bench->loadedFunction(), wr->id());
     const quint32 cur = view->currentCueId();
-    walk.see(9, true, "(where the app is after Record)",
+    SEE(9, true, "(where the app is after Record)",
              QString("%1 in front; selected cue: %2; Workbench holds %3")
                  .arg(front(), st->cue(cur) == nullptr ? QString("none") : st->cue(cur)->name,
                       doc->function(bench->loadedFunction()) == nullptr
                           ? QString("nothing") : doc->function(bench->loadedFunction())->name()));
     walk.shot("pass");
 
-    walk.see(0, dialogs.seen.isEmpty(), "(no dialog the step does not mention)",
-             dialogs.seen.isEmpty() ? QString("none") : dialogs.seen.join(" | "));
+    SEE(0, dialogs.seen.isEmpty(), "(no dialog the step does not mention)",
+             dialogs.seen.isEmpty() ? QString("none; the show's own Loading workspace while it opened")
+                                    : dialogs.seen.join(" | "));
     walk.write();
+    walk.dir.clear();           // no pictures of the tidying up
 
     // Back as it was.
     QTest::mouseClick(play, Qt::LeftButton);
