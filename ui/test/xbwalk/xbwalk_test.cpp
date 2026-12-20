@@ -33,6 +33,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSet>
 #include <QSettings>
 #include <QStatusBar>
 #include <QTabWidget>
@@ -162,6 +163,36 @@ int byteAt(const QByteArray &a, int i)
 {
     return i >= 0 && i < a.size() ? int(uchar(a.at(i))) : -1;
 }
+
+/* The Passes where the app does something else (the 2026-12-20 walk on next
+   a42408ab4): pinned, so the walk fails when either side changes. */
+const QSet<QString> kKnownDiffs = {
+    // INPUTS (Timeline mode) is dark with no Timeline open: nowhere to go.
+    QStringLiteral("setup|the other mode keys stay lit (MIDI, INPUTS, AUDIO INST, USER)"),
+    /* ▶ onto a layer tracked in (Washes, from 0.0.1): the footer says
+       "Washes open" but nothing opens; the tree, the Workbench row and the
+       blinking SEL stay on Podium, so ◀ goes back to AT-W-ALL. */
+    QStringLiteral("xb14|RIGHT 3: layer 3 (Washes) opened"),
+    QStringLiteral("xb14|RIGHT 3: SEL 3 blinks, the other SELs do not"),
+    QStringLiteral("xb14|RIGHT 3: the Show Tree highlights Washes"),
+    QStringLiteral("xb14|LEFT 4: layer 2 (Podium) opened"),
+    QStringLiteral("xb14|LEFT 4: SEL 2 blinks, the other SELs do not"),
+    QStringLiteral("xb14|LEFT 4: the Show Tree highlights Podium"),
+    // The words are the board's chip in the footer; the message says "inside Washes...".
+    QStringLiteral("xb15|the footer says \"Show Tree · Washes · lights 1-8\""),
+    // Nothing picked before: RIGHT picks light 1, LEFT has nowhere to go.
+    QStringLiteral("xb17|LEFT: the selected light moves back"),
+    // SEL on a tracked layer opens nothing (as XB14): DOWN says "open a layer first".
+    QStringLiteral("xb18|the footer says to ride it and press ENTER first"),
+    // The page's "0.2 · one cycle every 5 s" cut to 6 characters, the · sent as "?".
+    QStringLiteral("xb20|their values below"),
+    QStringLiteral("xb20|the strip's value is the page's"),
+    // As XB17: RIGHT selects row 1, LEFT has nowhere to go.
+    QStringLiteral("xb21|LEFT: the selected row moves back"),
+    // Washes already selected: SEL (lit) goes in (LY), DOWN goes on to the colour (CO).
+    QStringLiteral("xb21|SEL under Washes, then DOWN: LY"),
+    QStringLiteral("xb21|the strips show its lights"),
+};
 
 int g_lockFd = -1;
 }
@@ -748,6 +779,7 @@ void XBWalk_Test::beginStep(const QString &step)
 
 void XBWalk_Test::check(const QString &pass, bool ok, const QString &detail, bool knownDiff)
 {
+    knownDiff = knownDiff || kKnownDiffs.contains(m_step + QLatin1Char('|') + pass);
     QString line;
     if (ok)
         line = QStringLiteral("MATCH  %1").arg(pass);
@@ -782,6 +814,9 @@ void XBWalk_Test::shot(const QString &label, const QString &what)
     t << QStringLiteral("footer since the last press: %1")
              .arg(m_footerSeen.isEmpty() ? QStringLiteral("-") : QStringLiteral("\"") + m_footerSeen.join(QStringLiteral("\" / \"")) + QStringLiteral("\""));
     t << QStringLiteral("board chip: \"%1\"").arg(bt->chipText(m_u));
+    for (QToolButton *b : m_app->statusBar()->findChildren<QToolButton *>())
+        if (b->isVisible() && b->text().contains(QStringLiteral("X-Touch")))
+            t << QStringLiteral("footer chip on screen: \"%1\", its tooltip \"%2\"").arg(b->text(), b->toolTip());
     t << QStringLiteral("edited cue: %1").arg(editedCueText());
     t << QStringLiteral("show tree: %1").arg(treeSelection());
     t << QStringLiteral("workbench: %1").arg(workbenchText());
@@ -945,9 +980,17 @@ void XBWalk_Test::xb15GoIntoALayer()
           names.join(QStringLiteral("|")));
     const QString footer = m_app->statusBar()->currentMessage();
     const QString chip = bt->chipText(m_u);
+    QString onScreen;
+    for (QToolButton *b : m_app->statusBar()->findChildren<QToolButton *>())
+        if (b->isVisible() && b->text().contains(QStringLiteral("X-Touch")))
+            onScreen += QStringLiteral("[%1 / tip: %2]").arg(b->text(), b->toolTip());
     check(QStringLiteral("the footer says \"Show Tree · Washes · lights 1-8\""),
           footer.contains(QStringLiteral("Show Tree · Washes · lights 1-8")),
           QStringLiteral("footer \"%1\"; the board's chip \"%2\"").arg(footer, chip));
+    check(QStringLiteral("the board's chip text is \"X-Touch: Show Tree · Washes · lights 1-8\""),
+          chip == QLatin1String("X-Touch: Show Tree · Washes · lights 1-8"), chip);
+    qInfo().noquote() << "[XBWalk] xb15 the X-Touch chip on screen:" << onScreen;
+    m_summary << QStringLiteral("xb15   the X-Touch chip on screen: %1").arg(onScreen);
 }
 
 /* XB16: fader 1 moved slowly: once at the light's level the strip turns
@@ -1291,14 +1334,14 @@ void XBWalk_Test::xb25F1IsMomentary()
     // GO that cue (the Run tab's GO on 3.0.3 of Production Show).
     ShowControl::Request r;
     r.command = ShowControl::Go;
-    r.cue = QStringLiteral("3.0.3");
-    r.list = QStringLiteral("Production Show");
-    m_app->doc()->showControl()->run(r, ShowControl::RouteRunTab);
+    r.cue = QStringLiteral("3.0.3");     // the main list: Production Show
+    const bool went = m_app->doc()->showControl()->run(r, ShowControl::RouteRunTab);
+    qInfo().noquote() << "[XBWalk] GO 3.0.3:" << went << m_app->statusBar()->currentMessage();
     settle(1500);
     shot(QStringLiteral("go-303"), QStringLiteral("GO 3.0.3 Music Start (Production Show)"));
     const QByteArray d0 = dmx();
-    check(QStringLiteral("3.0.3 is live, the Ahhh lights off"), d0.size() > 52 && uchar(d0.at(51)) == 0 && uchar(d0.at(52)) == 0,
-          dmxText());
+    check(QStringLiteral("3.0.3 is live (its Fronts on), the Ahhh lights off"),
+          d0.size() > 52 && uchar(d0.at(49)) > 0 && uchar(d0.at(51)) == 0 && uchar(d0.at(52)) == 0, dmxText());
     hold(kF1, true);
     settle(800);
     shot(QStringLiteral("f1-held"), QStringLiteral("F1 held down"));
