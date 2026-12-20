@@ -68,6 +68,7 @@ Built on a branch, waiting for a `next` train or the owner's OK:
 | Hold updates for a show (a lockout between two dates; ROI: no surprise version during tech week or a run, one settings row, no new model) | `claude/project-thread-n6dp54` | built, CI green on PR #36; pool `--strict` left |
 | Heights from the stage deck; house floors (flat, rake, pit) below it ([HOUSE_FLOORS.md](../design/HOUSE_FLOORS.md)) | `claude/project-thread-u7qi2q` | built; follow-ups: house floors in the venue file, stands and towers on a house floor |
 | Timeline: the video and the rig side by side (ROI: line cues up against the picture and the stage at once, no window to arrange; reuses the Student stage pane, one bar button, no new menu bar item) | `claude/project-thread-d81jyf` | built; pool `--strict` left |
+| Matrix Veins: rising lightning veins, near and far, on pixel matrices; Direction, own Pattern per effect (his asks 2026-12-19, 12-20) | `claude/project-thread-v9u6px` | built; effect tests pass on Linux (cloud), pool `--strict` not run yet |
 
 Waiting on the owner:
 - **Web fixture library** (search QLC+ and Open Fixture Library from Add

@@ -2700,6 +2700,10 @@ QJSValue EffectInstance::buildInputsObject() const
     obj.setProperty("_beat",      pos - std::floor(pos));
     obj.setProperty("_beatCount", int(std::floor(pos) - m_startBeat));
     obj.setProperty("_beatPos",   pos);
+    // Which effect this is (its palette): an effect whose pattern is its
+    // own (Matrix Veins' Pattern 0) seeds it from this, so two looks'
+    // effects differ while each one's preview and stage agree.
+    obj.setProperty("_seed",      double(m_effectPaletteId));
 
     // How far in it is (its fade in / out): an effect whose output means
     // nothing part way (a spin speed) eases itself by it.
