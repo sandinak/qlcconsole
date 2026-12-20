@@ -1919,6 +1919,31 @@ static bool rayReachesHouse(const QVector3D &p, const QVector3D &d, double edgeY
     return d.z() < 0.0f && (limitZ - p.z()) / d.z() <= range;
 }
 
+/** With house areas drawn: whether the ray from @a p along unit @a d passes
+ *  over one of them below @a limitZ above its floor there -- the audience's
+ *  eyes where the audience really is -- before it meets the ground, within
+ *  @a range metres. Walked in 5 cm steps. */
+static bool rayReachesHouseAreas(const MonitorProperties *mp, const QVector3D &p, const QVector3D &d,
+                                 double limitZ, double range)
+{
+    const QList<HouseArea> &areas = mp->houseAreas();
+    double stop = range;
+    double t = 0.0;
+    if (mp->groundRayHit(p, d, 1e-3, range, t))
+        stop = t;
+    for (double s = 0.05; s <= stop; s += 0.05)
+    {
+        const QVector3D q = p + d * float(s);
+        const HouseArea *a = HouseGround::areaAt(areas, q.x(), q.y());
+        if (a == nullptr)
+            continue;
+        const double floorZ = double(a->surfaceAt(q.x(), q.y()));
+        if (double(q.z()) >= floorZ && double(q.z()) < floorZ + limitZ)
+            return true;
+    }
+    return false;
+}
+
 /** A laser's power class as crew say it: 1, 2, 3R, 3B, 4 (FixtureRigProps::laserClass 1..5). */
 static QString laserClassName(int c)
 {
@@ -1930,9 +1955,11 @@ static bool laserClassLow(int c) { return c >= 1 && c <= 3; }
 
 static void pwr09(ReviewContext &ctx, QList<ReviewFinding> &out)
 {
-    // decided (can change): no audience area is modelled, so the house is
+    // decided (can change): with no house area drawn the house is
     // everything downstage of the stage's front edge (the deck front, or the
-    // apron), and the audience's eyes are anything below 3 m there. A laser
+    // apron), and the audience's eyes are anything below 3 m there. With
+    // house areas the house is those areas, and the eyes are anything
+    // below 3 m above their floor (a rake's back rows are higher). A laser
     // or star projector that cannot aim itself (fixed on a mount) is asked
     // whether any ray of its beam or star field enters that space. Movers'
     // aim is by cue, and not read here. A beam is followed 30 m: past that
@@ -1973,19 +2000,27 @@ static void pwr09(ReviewContext &ctx, QList<ReviewFinding> &out)
         // The axis and rings across the cone, not only its rim: the rays
         // that matter are often between the axis and the edge.
         bool reaches = false;
+        const bool house = !mp->houseAreas().isEmpty();
         for (const QVector3D &r : rays)
-            if ((reaches = rayReachesHouse(apex, r, edge, kEyeLimit, kRange)))
+            if ((reaches = house ? rayReachesHouseAreas(mp, apex, r, kEyeLimit, kRange)
+                                 : rayReachesHouse(apex, r, edge, kEyeLimit, kRange)))
                 break;
         if (!reaches)
             continue;
         const int lclass = laser ? mp->fixtureRigProps(fx->id()).laserClass : 0;
         const bool low = laser && laserClassLow(lclass);
-        QString text = stars ? tr("%1's star field can reach the audience: it spreads over the space past the "
-                                  "stage edge below %2 (eye height).").arg(fx->name(),
-                                  MonitorProperties::formatStageDistance(float(kEyeLimit)))
-                             : tr("%1's beam can reach the audience: it enters the space past the stage edge "
-                                  "below %2 (eye height).").arg(fx->name(),
-                                  MonitorProperties::formatStageDistance(float(kEyeLimit)));
+        const QString eye = MonitorProperties::formatStageDistance(float(kEyeLimit));
+        QString text;
+        if (house)
+            text = stars ? tr("%1's star field can reach the audience: it spreads over the house floor "
+                              "lower than %2 above it (eye height).").arg(fx->name(), eye)
+                         : tr("%1's beam can reach the audience: it crosses the house floor "
+                              "lower than %2 above it (eye height).").arg(fx->name(), eye);
+        else
+            text = stars ? tr("%1's star field can reach the audience: it spreads over the space past the "
+                              "stage edge below %2 (eye height).").arg(fx->name(), eye)
+                         : tr("%1's beam can reach the audience: it enters the space past the stage edge "
+                              "below %2 (eye height).").arg(fx->name(), eye);
         if (low)
             text += tr(" It is class %1, low power: check the scan and the audience distance, and tape it "
                        "off if it needs to.").arg(laserClassName(lclass));
@@ -2038,12 +2073,27 @@ static void pwr10(ReviewContext &ctx, QList<ReviewFinding> &out)
             const QVector3D apex = RigHeads::fixtureCentre(doc, fx->id());
             const QVector<QVector3D> rays = LightRays::window(dir, h, v, mp->fixtureRigProps(fx->id()).mask());
             const double edge = mp->downstageEdgeY();
+            const bool house = !mp->houseAreas().isEmpty();
             for (const QVector3D &r : rays)
-                if ((reaches = rayReachesHouse(apex, r, edge, kEyeLimit, kRange)))
+                if ((reaches = house ? rayReachesHouseAreas(mp, apex, r, kEyeLimit, kRange)
+                                     : rayReachesHouse(apex, r, edge, kEyeLimit, kRange)))
                     break;
             for (const NoLightZone &z : mp->noLightZones())
-                if (!reaches && z.applies(true, 0.0) && z.hitByRays(apex, rays, kRange))
-                    reaches = true;
+            {
+                if (reaches || !z.applies(true, 0.0))
+                    continue;
+                if (!house)
+                    reaches = z.hitByRays(apex, rays, kRange);
+                else
+                    // Down into a pit: stopped by the house floor, not the deck.
+                    for (const QVector3D &r : rays)
+                    {
+                        double t = kRange;
+                        mp->groundRayHit(apex, r, 1e-6, kRange, t);
+                        if ((reaches = z.hitByRay(apex, r, t, nullptr, false)))
+                            break;
+                    }
+            }
         }
         const QString size = tr("%1 by %2 degrees").arg(qRound(h)).arg(qRound(v));
         const int lclass = mp != nullptr ? mp->fixtureRigProps(fx->id()).laserClass : 0;

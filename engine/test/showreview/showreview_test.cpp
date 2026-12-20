@@ -1739,6 +1739,49 @@ void ShowReview_Test::pwr09()
     QVERIFY(quiet("PWR-09"));
 }
 
+/* With house floors drawn, the audience is on them: their eyes are below
+   3 m above the floor under them, wherever the stage's edge is. */
+void ShowReview_Test::pwr09UsesTheHouseFloors()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    mp->setGridSize(QVector3D(10, 3, 8));   // the stage's front edge is 8 m downstage
+    // The pencil laser of pwr09(): at 5 m, 20 degrees down, 2.8 m up at the edge.
+    Fixture *l = laser("Laser 1", 0, QLCPhysical::LaserEmission, 10, QVector3D(5, 2, 5), 20);
+    QVERIFY(l != nullptr);
+    QVERIFY(fires("PWR-09"));
+
+    // The seats a metre below the deck from the edge on: the beam comes
+    // down to 2 m (eye height over that floor) about 2 m past the edge.
+    const quint32 house = mp->addHouseArea(HouseArea::Flat, -10.0f, 8.0f);
+    HouseArea a = mp->houseArea(house);
+    a.width = 30.0f;
+    a.depth = 20.0f;
+    a.height = -1.0f;
+    mp->setHouseArea(a);
+    QVERIFY2(fires("PWR-09"), "beam over the house floor below eye height");
+    QVERIFY(findings("PWR-09").first().message.contains("house floor"));
+
+    // The house drawn far back: the beam lands on the deck first (15.7 m
+    // downstage), past the stage's edge but short of any seat: quiet now.
+    a.y = 20.0f;
+    mp->setHouseArea(a);
+    QVERIFY(quiet("PWR-09"));
+
+    // A rake rising high at the back meets the beam's height later on:
+    // its back rows' eyes are higher, so it fires again.
+    a.y = 8.0f;
+    a.kind = HouseArea::Rake;
+    a.height = 0.0f;
+    a.backHeight = 6.0f;
+    mp->setHouseArea(a);
+    QVERIFY(fires("PWR-09"));
+
+    // Gone: exactly the old rule (past the edge, below 3 m).
+    mp->removeHouseArea(house);
+    QVERIFY(fires("PWR-09"));
+    QVERIFY(!findings("PWR-09").first().message.contains("house floor"));
+}
+
 void ShowReview_Test::cue03()
 {
     Fixture *a = par("Par 1", 0);

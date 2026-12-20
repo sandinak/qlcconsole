@@ -655,6 +655,22 @@ void MonitorGraphicsView::mousePressEvent(QMouseEvent *event)
         if (zid != UINT_MAX && topPickableAt(sp) == nullptr)
         {
             m_zoneDragId = zid;
+            m_zoneDragHouse = false;
+            m_zoneDragStart = sp;
+            event->accept();
+            return;
+        }
+    }
+    // A house area the same way, under the zones.
+    if (event->button() == Qt::LeftButton && event->modifiers() == Qt::NoModifier
+        && !m_layoutLocked && !m_houseItems.isEmpty())
+    {
+        const QPointF sp = mapToScene(event->pos());
+        const quint32 hid = houseAreaGrabAt(sp);
+        if (hid != UINT_MAX && topPickableAt(sp) == nullptr)
+        {
+            m_zoneDragId = hid;
+            m_zoneDragHouse = true;
             m_zoneDragStart = sp;
             event->accept();
             return;
@@ -4318,14 +4334,18 @@ float MonitorGraphicsView::floorHeightAt(float xMetres, float yMetres) const
     if (props == nullptr)
         return 0.0f;
 
-    float best = 0.0f;
+    /* The ground: the deck (0), or a house floor below it. A deck in the
+       house stands on that floor, so its top is that much lower too. */
+    const bool house = !props->houseAreas().isEmpty();
+    float best = house ? props->groundHeightAt(xMetres, yMetres) : 0.0f;
     foreach (StagePlatform *p, props->platforms())
     {
         if (p == nullptr || !p->solid())
             continue;
         if (!p->containsPoint(xMetres, yMetres))      // turned or rounded, too
             continue;
-        best = qMax(best, p->topAt(xMetres, yMetres));   // the tread, on steps
+        const float base = house ? props->platformBaseZ(p->id()) : 0.0f;
+        best = qMax(best, base + p->topAt(xMetres, yMetres));   // the tread, on steps
     }
     return best;
 }
@@ -4968,6 +4988,7 @@ void MonitorGraphicsView::updateTrusses()
 
     updateHangers();      // they hang off trusses
     updateNoLightZones();
+    updateHouseAreas();
     refreshItemLayerState();
 }
 
@@ -5786,6 +5807,7 @@ void MonitorGraphicsView::updatePlatforms()
 
     updateHangers();      // and off towers
     updateNoLightZones();
+    updateHouseAreas();
     refreshItemLayerState();
 }
 
@@ -5808,6 +5830,7 @@ void MonitorGraphicsView::dropStructureItems()
     };
     drop(m_hangerItems);
     drop(m_zoneItems);
+    drop(m_houseItems);
     drop(m_trussItems);
     drop(m_platformItems);
     drop(m_pipeItems);
@@ -5972,10 +5995,18 @@ void MonitorGraphicsView::updateNoLightZones()
                 screens << sc;
         }
         QVector<bool> onScenery;
+        const bool house = !props->houseAreas().isEmpty();
         auto landing = [&](int i, int j) {
             const QVector3D r = rays.at((i + 4) * 9 + (j + 4));
             double t = 30.0;
-            if (r.z() < -1e-4f && apex.z() > 0.0f)
+            double tg = 0.0;
+            if (house)
+            {
+                // Down to a house floor (or the deck), not always the deck.
+                if (props->groundRayHit(apex, r, 1e-4, t, tg))
+                    t = tg;
+            }
+            else if (r.z() < -1e-4f && apex.z() > 0.0f)
                 t = qMin(t, double(apex.z()) / -double(r.z()));
             bool hit = false;
             foreach (const Scenery *sc, screens)
@@ -6036,6 +6067,9 @@ void MonitorGraphicsView::updateNoLightZones()
             foreach (const QVector3D &r, rays)
             {
                 double stop = 30.0;
+                double tg = 0.0;
+                if (house && props->groundRayHit(apex, r, 1e-4, stop, tg))
+                    stop = tg;          // into a pit: down to its floor
                 foreach (const Scenery *sc, screens)
                 {
                     double st = 0.0;
@@ -6043,7 +6077,7 @@ void MonitorGraphicsView::updateNoLightZones()
                         stop = st;
                 }
                 double t0, t1;
-                if (!z.raySpan(apex, r, stop, t0, t1) || t1 <= t0)
+                if (!z.raySpan(apex, r, stop, t0, t1, !house) || t1 <= t0)
                     continue;
                 leaks << QLineF(pt(double(apex.x()) + double(r.x()) * t0, double(apex.y()) + double(r.y()) * t0, 0),
                                 pt(double(apex.x()) + double(r.x()) * t1, double(apex.y()) + double(r.y()) * t1, 0));
@@ -6067,6 +6101,71 @@ quint32 MonitorGraphicsView::zoneGrabAt(const QPointF &scenePos) const
     for (int i = m_zoneItems.size() - 1; i >= 0; --i)
         if (m_zoneItems.at(i)->grabAt(scenePos, tol))
             return m_zoneItems.at(i)->id();
+    return UINT_MAX;
+}
+
+void MonitorGraphicsView::updateHouseAreas()
+{
+    /* The floors of the house that are not at the deck's height: a flat
+       house floor, a rake, a pit. Under everything (the decks too), in each
+       view: the floor's rectangle in Top; in the elevations the space
+       between its floor and the deck's height (0), so a house below the
+       stage reads as a step down. They take no clicks of their own:
+       houseAreaAt() finds one for the menu and a double-click. */
+    foreach (ZoneItem *zi, m_houseItems)
+    {
+        m_scene->removeItem(zi);
+        delete zi;
+    }
+    m_houseItems.clear();
+    MonitorProperties *props = m_doc->monitorProperties();
+    if (props == nullptr || m_cellPixels <= 0)
+        return;
+    auto pt = [this](double xm, double ym, double zm) {
+        return projectMm(xm * 1000.0, ym * 1000.0, zm * 1000.0);
+    };
+    for (const HouseArea &a : props->houseAreas())
+    {
+        const double x0 = a.x, x1 = a.x + a.width, y0 = a.y, y1 = a.y + a.depth;
+        const double front = a.height;
+        const double back = a.kind == HouseArea::Rake ? a.backHeight : a.height;
+        QPolygonF poly;
+        if (m_pov == PovTop)
+            poly << pt(x0, y0, 0) << pt(x1, y0, 0) << pt(x1, y1, 0) << pt(x0, y1, 0);
+        else if (m_pov == PovFront)
+        {
+            const double lo = qMin(0.0, double(a.bottomZ())), hi = qMax(0.0, double(a.topZ()));
+            poly << pt(x0, 0, hi) << pt(x1, 0, hi) << pt(x1, 0, lo) << pt(x0, 0, lo);
+        }
+        else
+            // Its profile: the floor (sloped for a rake) up to the deck's height.
+            poly << pt(0, y0, 0) << pt(0, y1, 0) << pt(0, y1, back) << pt(0, y0, front);
+        QString heights = MeasurementUnits::formatLength(std::round(front * 1000.0));
+        if (a.kind == HouseArea::Rake)
+            heights += QStringLiteral(" … ") + MeasurementUnits::formatLength(std::round(back * 1000.0));
+        ZoneItem *zi = new ZoneItem(ZoneItem::House, a.id, poly,
+                                    QStringLiteral("%1 (%2)").arg(a.name, heights));
+        zi->setZValue(-1.5);                 // under the decks
+        m_scene->addItem(zi);
+        m_houseItems.append(zi);
+    }
+}
+
+quint32 MonitorGraphicsView::houseAreaAt(const QPointF &scenePos) const
+{
+    for (int i = m_houseItems.size() - 1; i >= 0; --i)
+        if (m_houseItems.at(i)->contains(scenePos))
+            return m_houseItems.at(i)->id();
+    return UINT_MAX;
+}
+
+quint32 MonitorGraphicsView::houseAreaGrabAt(const QPointF &scenePos) const
+{
+    const qreal m = qMax<qreal>(0.01, qAbs(transform().m11()));
+    const qreal tol = 5.0 / m;          // five screen pixels
+    for (int i = m_houseItems.size() - 1; i >= 0; --i)
+        if (m_houseItems.at(i)->grabAt(scenePos, tol))
+            return m_houseItems.at(i)->id();
     return UINT_MAX;
 }
 
@@ -9321,7 +9420,8 @@ void MonitorGraphicsView::mouseReleaseEvent(QMouseEvent *e)
         const QVector3D a = unprojectMm(m_zoneDragStart, QVector3D());
         const QVector3D b = unprojectMm(mapToScene(e->pos()), QVector3D());
         const QVector3D d = (b - a) / 1000.0f;          // mm to stage metres
-        foreach (ZoneItem *zi, m_zoneItems)
+        const QList<ZoneItem *> &items = m_zoneDragHouse ? m_houseItems : m_zoneItems;
+        foreach (ZoneItem *zi, items)
             if (zi->id() == zid)
                 zi->setPos(0, 0);
         // The axes this view shows: Top x,y; Front x,z; Side y,z.
@@ -9330,7 +9430,12 @@ void MonitorGraphicsView::mouseReleaseEvent(QMouseEvent *e)
         const float dz = m_pov == PovTop ? 0.0f : d.z();
         if ((e->pos() - m_pressViewPos).manhattanLength() >= QApplication::startDragDistance()
             && (dx != 0.0f || dy != 0.0f || dz != 0.0f))
-            emit zoneMoved(zid, dx, dy, dz);
+        {
+            if (m_zoneDragHouse)
+                emit houseAreaMoved(zid, dx, dy, dz);
+            else
+                emit zoneMoved(zid, dx, dy, dz);
+        }
         e->accept();
         return;
     }
@@ -9555,8 +9660,10 @@ void MonitorGraphicsView::mouseMoveEvent(QMouseEvent *event)
     {
         // The zone follows the pointer; the show changes on release.
         const QPointF d = mapToScene(event->pos()) - m_zoneDragStart;
-        foreach (ZoneItem *zi, m_zoneItems)
-            if (zi->role() == ZoneItem::Zone && zi->id() == m_zoneDragId)
+        const QList<ZoneItem *> &items = m_zoneDragHouse ? m_houseItems : m_zoneItems;
+        const ZoneItem::Role role = m_zoneDragHouse ? ZoneItem::House : ZoneItem::Zone;
+        foreach (ZoneItem *zi, items)
+            if (zi->role() == role && zi->id() == m_zoneDragId)
                 zi->setPos(d);
         emit cursorReadout(viewportToReadout(event->pos()));
         event->accept();
@@ -9700,6 +9807,13 @@ void MonitorGraphicsView::mouseDoubleClickEvent(QMouseEvent *event)
         if (zid != UINT_MAX)
         {
             emit zoneDoubleClicked(zid);
+            event->accept();
+            return;
+        }
+        const quint32 hid = houseAreaAt(sp);
+        if (hid != UINT_MAX)
+        {
+            emit houseAreaDoubleClicked(hid);
             event->accept();
             return;
         }
@@ -9956,6 +10070,20 @@ void MonitorGraphicsView::contextMenuEvent(QContextMenuEvent *event)
                        QStringLiteral("plotDeleteZone"));
             }
             zm.exec(event->globalPos());
+            return;
+        }
+        const quint32 hid = houseAreaAt(sp);
+        if (hid != UINT_MAX)
+        {
+            QMenu hm(this);
+            {
+                ContextMenu cm(&hm);
+                cm.add(ContextMenu::Open, tr("Edit House Area…"), [this, hid]() { emit houseAreaDoubleClicked(hid); },
+                       QStringLiteral("plotEditHouseArea"));
+                cm.add(ContextMenu::Remove, tr("Delete House Area"), [this, hid]() { emit houseAreaRemoveRequested(hid); },
+                       QStringLiteral("plotDeleteHouseArea"));
+            }
+            hm.exec(event->globalPos());
             return;
         }
         // Empty canvas → the generic add/paste menu.

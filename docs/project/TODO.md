@@ -66,6 +66,7 @@ Built on a branch, waiting for a `next` train or the owner's OK:
 | Video track mute cuts sound only; Disable stops a track (bench M8) | `claude/project-thread-eojjv3-next` | built |
 | X-Touch board ideas: mute to black, Solo flash, F1 blink, leaving Operate asks, a Design/Operate key | `claude/project-thread-68t0cz` | built, pool gate running |
 | Hold updates for a show (a lockout between two dates; ROI: no surprise version during tech week or a run, one settings row, no new model) | `claude/project-thread-n6dp54` | built, CI green on PR #36; pool `--strict` left |
+| Heights from the stage deck; house floors (flat, rake, pit) below it ([HOUSE_FLOORS.md](../design/HOUSE_FLOORS.md)) | `claude/project-thread-u7qi2q` | built; follow-ups: house floors in the venue file, stands and towers on a house floor |
 
 Waiting on the owner:
 - **Web fixture library** (search QLC+ and Open Fixture Library from Add

@@ -48,6 +48,7 @@ private slots:
     void aModeChangedByThePatchIsUndone();
     void hangersAreOnThePlot();
     void noLightZonesAreOnThePlot();
+    void houseFloorsAreOnThePlot();
     void aNoLightZoneDragsByItsOutline();
     void aLaserWindowStopsAtTheCyc();
     void aTapedLaserWindowAndTheBand();

@@ -524,6 +524,14 @@ public:
     /** The zone whose outline or centre handle is under @a scenePos (a drag
      *  takes hold there; the inside of a zone grabs nothing), else UINT_MAX. */
     quint32 zoneGrabAt(const QPointF &scenePos) const;
+    /** The house areas (floors of the house off the deck's height), drawn
+     *  under everything else on the plot (ZoneItem::House). */
+    void updateHouseAreas();
+    /** The house area under a scene point, or UINT_MAX. */
+    quint32 houseAreaAt(const QPointF &scenePos) const;
+    /** The house area whose outline or centre handle is under @a scenePos,
+     *  else UINT_MAX. */
+    quint32 houseAreaGrabAt(const QPointF &scenePos) const;
 
     /** Inverse of projectMm() for the CURRENT point of view.
      *
@@ -1432,6 +1440,10 @@ signals:
     /** A zone was dragged: how far in stage metres (the axes the view shows;
      *  the other stays 0). The host moves it as one undo step. */
     void zoneMoved(quint32 zoneId, float dxMetres, float dyMetres, float dzMetres);
+    /** The same three for a house area. */
+    void houseAreaDoubleClicked(quint32 areaId);
+    void houseAreaRemoveRequested(quint32 areaId);
+    void houseAreaMoved(quint32 areaId, float dxMetres, float dyMetres, float dzMetres);
     void standDoubleClicked(quint32 standId);
     void sceneryDoubleClicked(quint32 sceneryId);
     void towerDoubleClicked(quint32 towerId);
@@ -1685,7 +1697,9 @@ private:
      *  sweep — otherwise every plain click would re-persist (and dirty) the
      *  current selection's positions for no reason. */
     QPoint m_pressViewPos;
-    quint32 m_zoneDragId = UINT_MAX;    //!< the no-light zone being dragged
+    quint32 m_zoneDragId = UINT_MAX;    //!< the no-light zone (or house area) being dragged
+    bool m_zoneDragHouse = false;       //!< m_zoneDragId is a house area
+    QList<class ZoneItem*> m_houseItems;
     QPointF m_zoneDragStart;            //!< scene point where the drag took hold
 
     /** The press landed on something the plot holds still -- the plot is
