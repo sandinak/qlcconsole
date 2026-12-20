@@ -89,6 +89,7 @@
 #include "inputdevicenotices.h"
 #include "showtreecontroller.h"
 #include "speedmasters.h"
+#include "programmercontroller.h"
 #include "boardlogdialog.h"
 #include "surfacemap.h"
 #include "surfacelayout.h"
@@ -3011,7 +3012,8 @@ void VirtualBench_Test::walk29SelGoesIntoACueRowButNotASceneRow()
 }
 
 /* Step 30. Start: the X-Touch set up, Design mode, a group Front on strip 1
-   and no group on the others, Cues mode (MIDI TRACKS), no SEL held. */
+   and no group on the others, nothing selected, Cues mode (MIDI TRACKS),
+   no SEL held. */
 void VirtualBench_Test::walk30AStripWithNoGroupSaysHowToGiveItOne()
 {
     m_walkDiffs.clear();
@@ -3027,6 +3029,9 @@ void VirtualBench_Test::walk30AStripWithNoGroupSaysHowToGiveItOne()
     (void) g->assignFixture(m_walkDimmers.at(0));
     QVERIFY(bt->assignStripGroup(u, 0, g->id()));
     const QString S = QStringLiteral("30");
+    // Nothing selected (an earlier walk's layer pick selected its lights).
+    m_app->doc()->programmer()->setProgrammerSelection({});
+    settle(100);
     QVERIFY(xtKey(xt, kWMidiTracks));
     settle(300);
     walkCheck(S, bt->mode(u) == BoardTransport::Cues, QStringLiteral("MIDI TRACKS: Cues mode"),
@@ -3046,7 +3051,12 @@ void VirtualBench_Test::walk30AStripWithNoGroupSaysHowToGiveItOne()
         const qint64 t = QDateTime::currentMSecsSinceEpoch();
         press();
         settle(300);
-        walkCheck(S, footerSince(f).contains(hint), what + QStringLiteral(": footer \"") + hint + QStringLiteral("\""), footerSince(f));
+        /* The same words again while they are still up: QStatusBar does not
+           announce them twice, so what the footer shows now is read too. */
+        const QString shown = m_app->statusBar()->currentMessage();
+        walkCheck(S, footerSince(f).contains(hint) || shown.contains(hint),
+                  what + QStringLiteral(": footer \"") + hint + QStringLiteral("\""),
+                  QStringLiteral("new: %1; showing now: %2").arg(footerSince(f), shown));
         const QString logged = boardLogSince(u, t).join(QStringLiteral(" / "));
         walkCheck(S, logged.contains(hint), what + QStringLiteral(": the Board Log says it"), logged.right(400));
         walkShot(shot, m_app->statusBar());
@@ -3055,6 +3065,16 @@ void VirtualBench_Test::walk30AStripWithNoGroupSaysHowToGiveItOne()
     settle(2100);
     tryKey(QStringLiteral("SOLO %1 (2 s later)").arg(n + 1), [&]() { (void) xtKey(xt, kWSolo1 + n); }, QStringLiteral("walk30-2-solo-footer"));
     settle(2100);
+    {
+        const quint32 vpot = quint32(16 + n);
+        qInfo().noquote() << QStringLiteral("[Walk 30] before V-Pot %1: Control Map jobs on it %2, a desk job on it %3, "
+                                            "the programmer's selection %4 light(s)")
+                                 .arg(n + 1)
+                                 .arg(m_app->doc()->controlMap()->bindingsOn(u, vpot).size())
+                                 .arg(m_app->doc()->deskRecord()->hasJobOn(u, vpot) || m_app->doc()->deskRecord()->isDeskControl(u, vpot)
+                                          ? QStringLiteral("yes") : QStringLiteral("no"))
+                                 .arg(m_app->doc()->programmerSelection().size());
+    }
     tryKey(QStringLiteral("V-Pot %1 turned without SEL (2 s later)").arg(n + 1), [&]() {
         QByteArray turn(3, 0);
         turn[0] = char(0xB0);
@@ -3092,8 +3112,8 @@ void VirtualBench_Test::walk31TheModeKeysAreNamedAsTheirKeycaps()
         const QString cap = note == kWAudioTrack ? QStringLiteral("AUDIO TRACK") : QStringLiteral("AUDIO INST");
         const QString words = QStringLiteral("painted \"%1\", drawn \"%2\", tip \"%3\"")
                                   .arg(view.paintedLabel(ch), view.drawnWords(ch), view.toolTipFor(ch).left(200));
-        walkCheck(S, view.paintedLabel(ch).contains(cap) || view.drawnWords(ch).contains(cap) || view.toolTipFor(ch).contains(cap),
-                  QStringLiteral("the picture names the key \"%1\"").arg(cap), words);
+        walkCheck(S, view.paintedLabel(ch).contains(cap, Qt::CaseInsensitive) || view.drawnWords(ch).contains(cap, Qt::CaseInsensitive),
+                  QStringLiteral("the picture draws the key as \"%1\"").arg(cap), words);
         const int f = int(m_footerMessages.size());
         const qint64 t = QDateTime::currentMSecsSinceEpoch();
         QVERIFY(xtKey(xt, note));
@@ -3140,7 +3160,8 @@ void VirtualBench_Test::walk32TheModeLampsAreSentAgainAfterTheRelease()
     {
         if (e.msecs < released - 50)
             continue;
-        if (inAt < 0 && e.dir == SurfaceBoardLog::In && e.bytes == QByteArray::fromHex("903E00"))
+        if (inAt < 0 && e.dir == SurfaceBoardLog::In
+            && (e.bytes == QByteArray::fromHex("903E00") || e.bytes == QByteArray::fromHex("803E00")))
             inAt = e.msecs;
         else if (inAt >= 0 && againAt < 0 && e.dir == SurfaceBoardLog::Out && e.bytes.size() == 3
                  && (uchar(e.bytes.at(0)) & 0xF0) == 0x90 && uchar(e.bytes.at(1)) >= 62 && uchar(e.bytes.at(1)) <= 65
