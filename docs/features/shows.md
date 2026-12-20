@@ -183,6 +183,26 @@ playhead, so you can line cues up with the picture without playing it.
 - **Saved with the show:** whether it is on show, its height, and its own
   window and where that is.
 
+### The rig beside the viewer
+
+To see the picture and what the lights do at the same moment, press
+**Rig** on the viewer's bar. The rig's live picture (the same one the
+**Rig Overview** draws) appears to the right of the video, above the tracks,
+and follows the show as it plays or as you drag the playhead.
+
+- **Make one wider:** drag the bar between them. Drag the bar under them to
+  make both taller.
+- **Look from another side:** **View** under the rig picks **45°**, **Top**
+  or **Front**; **Fit** puts the whole rig back in the picture, and
+  **Rig Overview ⇱** opens the full window with all its views.
+- **A show with no video:** right-click a track's empty space and choose
+  **Show Rig Above the Tracks**. The rig has the strip to itself.
+- **Hide it** with the **×** under it, or press **Rig** again. Moving the
+  viewer to its own window leaves the rig in the Timeline.
+- **Saved with the show:** whether it is on show, and its width.
+
+It draws only while you can see it, so a hidden rig costs nothing.
+
 On a track in **Build** or **Train** the viewer is where the video plays:
 while the show plays, the clip plays in the viewer (with its sound) and no
 other window opens. A clip's **Test** in its editor plays in the viewer
