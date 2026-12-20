@@ -2092,6 +2092,18 @@ void TimelineViewer_Test::rigShots()
     if (dir.isEmpty())
         QSKIP("QLC_SHOT_DIR unset");
     QVERIFY(QDir().mkpath(dir));
+    /* A real rig to look at: the rainbow movers from the repo's
+       test workspaces (a bare rig otherwise), the clip on a show of its own */
+    const QString rigShow = QFileInfo(QStringLiteral(TIMELINEVIEWER_CLIP)).dir()
+                                .filePath(QStringLiteral("../../../test-workspaces/rainbow-movers.qlcc"));
+    if (QFile::exists(rigShow))
+    {
+        QCOMPARE(m_app->loadXML(rigShow), QFile::NoError);
+        if (m_app->doc()->mode() != Doc::Design)
+            m_app->doc()->setMode(Doc::Design);
+        bringShowsForward();
+        settle();
+    }
     QVERIFY(makeShowWithClip() != nullptr);
     sm()->setRigShown(true);
     for (const QSize &z : { QSize(1024, 640), QSize(1280, 800), QSize(1470, 956) })
