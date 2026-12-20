@@ -20,6 +20,7 @@
 #include <QSettings>
 #include <algorithm>
 #include <QNetworkDatagram>
+#include <QMutexLocker>
 #include <QDebug>
 
 #include <QHash>
@@ -980,8 +981,18 @@ void ArtNetPlugin::slotReadyRead()
     QUdpSocket* udpSocket = qobject_cast<QUdpSocket*>(sender());
     Q_ASSERT(udpSocket != NULL);
 
-    while (udpSocket->hasPendingDatagrams())
+    for (;;)
     {
+        /* The socket is shared with the universe threads writing DMX to it:
+           read under its lock (Ported from upstream 5bffa939). Not held
+           through handlePacket(), which can write replies. */
+        QNetworkDatagram dg;
+        {
+            QMutexLocker locker(&ArtNetController::socketMutex());
+            if (udpSocket->hasPendingDatagrams() == false)
+                break;
+            dg = udpSocket->receiveDatagram();
+        }
         /* receiveDatagram() rather than readDatagram(): it carries the index
            of the interface the packet actually ARRIVED on, which is the only
            trustworthy answer to "whose node is this". Everything else is
@@ -989,7 +1000,6 @@ void ArtNetPlugin::slotReadyRead()
            L2-adjacent but L3-foreign -- a node still on its factory 2.x.x.x
            address, broadcasting onto a network the console reaches at
            192.168.1.x. Such a packet matches no interface's subnet at all. */
-        QNetworkDatagram dg = udpSocket->receiveDatagram();
         if (dg.isValid() == false)
             continue;
         handlePacket(dg.data(), dg.senderAddress(), dg.interfaceIndex());
