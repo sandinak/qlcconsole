@@ -106,6 +106,8 @@ add_subdirectory(xtouchbuild)
 # The virtual bench: his boards as CoreMIDI ports through the real MIDI plugin (macOS only).
 if(APPLE)
     add_subdirectory(virtualbench)
+    # bench-1218.md's X-Touch steps walked on it, press by press.
+    add_subdirectory(xbwalk)
 endif()
 add_subdirectory(surfacemap)
 add_subdirectory(keylabels)
