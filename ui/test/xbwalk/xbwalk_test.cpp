@@ -30,6 +30,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QListWidget>
+#include <QPointer>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
@@ -988,7 +989,7 @@ void XBWalk_Test::xb15GoIntoALayer()
           footer.contains(QStringLiteral("Show Tree · Washes · lights 1-8")),
           QStringLiteral("footer \"%1\"; the board's chip \"%2\"").arg(footer, chip));
     check(QStringLiteral("the board's chip text is \"X-Touch: Show Tree · Washes · lights 1-8\""),
-          chip == QLatin1String("X-Touch: Show Tree · Washes · lights 1-8"), chip);
+          chip == QStringLiteral("X-Touch: Show Tree · Washes · lights 1-8"), chip);
     qInfo().noquote() << "[XBWalk] xb15 the X-Touch chip on screen:" << onScreen;
     m_summary << QStringLiteral("xb15   the X-Touch chip on screen: %1").arg(onScreen);
 }
@@ -1318,16 +1319,28 @@ void XBWalk_Test::xb25F1IsMomentary()
     settle(600);
     if (m_app->doc()->mode() != Doc::Operate)
     {
-        // Before the House Opens came first: its Go to Operate.
+        // Before the House Opens came first: its Go to Operate. Find the
+        // button first, then click it: the click closes (deletes) its box.
+        QPointer<QAbstractButton> goBtn;
+        QString where;
         for (QWidget *w : QApplication::topLevelWidgets())
+        {
             for (QAbstractButton *b : w->findChildren<QAbstractButton *>())
-                if (m_app->doc()->mode() != Doc::Operate && b->isVisible() && b->text().contains(QStringLiteral("Operate"))
-                    && b != m_app->m_showControls->modeButton())
+                if (b->isVisible() && b->text().contains(QStringLiteral("Operate")) && b != m_app->m_showControls->modeButton())
                 {
-                    qInfo().noquote() << "[XBWalk] Operate: pressed" << b->text() << "on" << w->windowTitle();
-                    b->click();
-                    settle(600);
+                    goBtn = b;
+                    where = w->windowTitle();
+                    break;
                 }
+            if (!goBtn.isNull())
+                break;
+        }
+        if (!goBtn.isNull())
+        {
+            qInfo().noquote() << "[XBWalk] Operate: pressed" << goBtn->text() << "on" << where;
+            goBtn->click();
+            settle(600);
+        }
     }
     shot(QStringLiteral("operate"), QStringLiteral("clicked the mode button: Operate"));
     QCOMPARE(m_app->doc()->mode(), Doc::Operate);
