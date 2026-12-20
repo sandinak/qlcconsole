@@ -187,6 +187,9 @@ own tempo, cue lists and video.
 
 ### Changed
 
+- **Effects and matrices take less processor time:** about a quarter less
+  for pan/tilt effects on a big rig, and a tenth or more for other effects
+  and matrices, which leaves more headroom on an older laptop.
 - **Fixture Definitions… moved from File to Fixtures ▸ Fixture
   Definitions…,** and the window is named the same. File ▸ Control
   Surfaces… replaces Desk Set-Up and the Connections tab for boards.
