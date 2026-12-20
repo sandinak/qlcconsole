@@ -143,7 +143,14 @@ private:
     quint32 m_fixture;
     quint32 m_universe;
     quint32 m_primaryChannel;
-    QVector<quint32> m_channels;
+    /** The channels it drives, the first the coarse one: at most four,
+     *  as its values are 32 bits (8 a channel). Held in place, not in a
+     *  QVector: an effect builds a fade channel per channel per tick
+     *  (EffectScriptRunner::writeDMX(), 24,000 a tick on a burning rig),
+     *  and each one's own heap block was a third of that tick. */
+    static constexpr int kMaxChannels = 4;
+    quint32 m_channels[kMaxChannels] = {};
+    quint8 m_channelCount = 0;
     quint32 m_address;
     /* setMix(): its two floats sit in what was padding (here and after
        m_delay), so a FadeChannel stays 96 bytes -- a show holds one per
