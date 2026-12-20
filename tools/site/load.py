@@ -17,11 +17,15 @@ from html import escape
 # its order and a new page stays off it until it is added below.
 NAV = [
     ("Features", "/features/", [("All features", "/features/"),
+                                 ("Every feature, one line each", "/features/every-feature/"),
                                  ("Cue lists and GO", "/features/cue-lists/"),
                                  ("The rig and focus", "/features/the-rig/"),
                                  ("Running the show", "/features/running-the-show/"),
                                  ("Patch and connect", "/features/patching/"),
                                  ("Everything QLC+ 4 does", "/features/qlc-plus/"),
+                                 ("Songs on the Timeline", "/features/songs-on-the-timeline/"),
+                                 ("Spotters and hazards", "/features/spotters-and-hazards/"),
+                                 ("Power management", "/features/power-management/"),
                                  ("Performance", "/features/performance/"),
                                  ("Gallery", "/features/gallery/"),
                                  ("Example shows", "/features/examples/")]),
@@ -36,6 +40,7 @@ NAV = [
     ("Guide", "/guide/", []),
     ("Learn", "/getting-started/", [("Getting started", "/getting-started/"),
                                      ("Coming from QLC+ 4", "/getting-started/coming-from-qlc-4/"),
+                                     ("Coming from Eos", "/getting-started/coming-from-eos/"),
                                      ("For teachers", "/getting-started/teachers/"),
                                      ("The course", "/course/"), ("Web editor", "/edit/")]),
     ("News", "/about/news/", []),
@@ -105,8 +110,8 @@ FOOTER = """<style>
 @media(max-width:700px){.qf .in{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 </style>
 <footer class="qf"><div class="in">
-<div><h2>Product</h2><ul><li><a href="/features/">Features</a></li><li><a href="/features/gallery/">Gallery</a></li><li><a href="/hardware/">Hardware</a></li><li><a href="/download/">Download</a></li></ul></div>
-<div><h2>Learn</h2><ul><li><a href="/getting-started/">Getting started</a></li><li><a href="/guide/">User guide</a></li><li><a href="/features/examples/">Example shows</a></li><li><a href="/getting-started/coming-from-qlc-4/">Coming from QLC+ 4</a></li></ul></div>
+<div><h2>Product</h2><ul><li><a href="/features/">Features</a></li><li><a href="/features/every-feature/">Every feature</a></li><li><a href="/features/gallery/">Gallery</a></li><li><a href="/hardware/">Hardware</a></li><li><a href="/download/">Download</a></li></ul></div>
+<div><h2>Learn</h2><ul><li><a href="/getting-started/">Getting started</a></li><li><a href="/guide/">User guide</a></li><li><a href="/features/examples/">Example shows</a></li><li><a href="/getting-started/coming-from-qlc-4/">Coming from QLC+ 4</a></li><li><a href="/getting-started/coming-from-eos/">Coming from Eos</a></li></ul></div>
 <div><h2>Teach</h2><ul><li><a href="/getting-started/teachers/">For teachers</a></li><li><a href="/course/">The course</a></li><li><a href="/edit/">Web editor</a></li><li><a href="/about/privacy-policy/">Privacy</a></li></ul></div>
 <div><h2>Project</h2><ul><li><a href="/about/news/">News</a></li><li><a href="/support/">Support</a></li><li><a href="/about/">About</a></li><li><a href="https://github.com/sandinak/qlcconsole">GitHub</a></li></ul></div>
 <p class="legal">qlcconsole is a fork of <a href="https://www.qlcplus.org/">QLC+</a>, maintained by one person, and is not affiliated with the QLC+ project. Free software under the Apache 2.0 licence.</p>
