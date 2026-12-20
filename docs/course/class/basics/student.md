@@ -111,6 +111,10 @@ qlcconsole** (USB stick, school drive or email).
 Started** is the overview. On a Mac laptop, F1 needs **fn**, or use the
 **Help** menu.
 
+Now and then a **Tip** appears at the left of the footer, once, with a faster
+way to do what you just did. **Got It** puts it away; **View ▸ Tips** turns
+tips off. They never appear while the show is running (Operate).
+
 ## Quitting safely
 
 1. Press **Stop** and click **Design**: the app won't quit in Operate.

@@ -22,6 +22,7 @@
 
 #include <QStyledItemDelegate>
 #include <QColor>
+#include <QPalette>
 #include <QIcon>
 #include <QSize>
 
@@ -177,6 +178,15 @@ namespace AppUtil
      * stylesheet file on disk
      */
     QString getStyleSheet(QString component);
+
+    /**
+     * The text colour of a disabled item in a Qt-drawn menu under the
+     * bundled chrome QSS (default.qss's QMenu::item:disabled), for @p pal:
+     * its Disabled WindowText when that is opaque, at least 3:1 on the
+     * menu's Base and clearly dimmer than the enabled WindowText; else the
+     * enabled WindowText moved toward Base until it reads at 4.5:1.
+     */
+    QColor menuDisabledTextColor(const QPalette &pal);
 
     /*********************************************************************
      * Digits

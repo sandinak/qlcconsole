@@ -105,6 +105,11 @@ SystemTuningPage::SystemTuningPage(Doc *doc, QWidget *parent)
         m_universeThreads->setToolTip(tr("Set for this run by QLC_UNIVERSE_SCHED, which overrides it."));
     }
     engineLayout->addRow(tr("Universe threads"), m_universeThreads);
+    m_universeThreadsNote = new QLabel(engine);
+    m_universeThreadsNote->setObjectName(QStringLiteral("tuningUniverseThreadsNote"));
+    m_universeThreadsNote->setWordWrap(true);
+    m_universeThreadsNote->hide();
+    engineLayout->addRow(QString(), m_universeThreadsNote);
 #if defined(Q_OS_MACOS)
     /* A thread that has been real-time can't take a QoS class again */
     QLabel *restart = new QLabel(tr("From Real-time to Responsive takes effect after a restart."), engine);
@@ -198,6 +203,11 @@ void SystemTuningPage::showFound()
     p.fullSpeedInOperate = m_fullSpeed->isChecked();
     p.keepDisplayAwake = m_display->isChecked();
     m_items = SystemTuning::check(p);
+    m_universeThreadsNote->setVisible(p.universesPastRealtime());
+    m_universeThreadsNote->setText(p.universesPastRealtime()
+        ? tr("This show runs as Standard: it has %1 universes, and this computer runs up to %2 in Real-time.")
+              .arg(p.universeThreads).arg(p.universeRealtimeLimit)
+        : QString());
 
     const QString key = m_tree->currentItem() ? m_tree->currentItem()->data(0, Qt::UserRole).toString()
                                               : QString();

@@ -19,6 +19,7 @@
 #include "mastertimer.h"
 #include "inputoutputmap.h"
 #include "universe.h"
+#include "outputpatch.h"
 #include "outputrulekeeper.h"
 #include "fadechannel.h"
 #include "audiocapture.h"
@@ -26,7 +27,7 @@
 #include <QCoreApplication>
 #include <QDebug>
 
-static const int TICK_INTERVAL_MS = 20; // ~50 Hz, matches MasterTimer default
+static const int TICK_INTERVAL_MS = EffectScriptRunner::kTickMs; // ~50 Hz, matches MasterTimer default
 // GC one effect instance every N ticks (round-robin). At 5 (~100 ms) a rig of N
 // effects has each instance collected every 5*N ticks, bounding the V4 heap
 // without a synchronized stop-the-world burst.
@@ -120,6 +121,8 @@ EffectScriptRunner::EffectScriptRunner(Doc *doc)
     m_tickTimer.setTimerType(Qt::PreciseTimer);
     m_tickTimer.setInterval(TICK_INTERVAL_MS);
     m_tickTimer.start();
+    // Operate wants the full rate at once, not at the next idle tick.
+    connect(m_doc, &Doc::modeChanged, this, [this](Doc::Mode) { updateTickRate(); });
 
     // Destroy all JS engines before Qt's object tree tears down — QJSEngine
     // V4 GC teardown is expensive and blocks the main thread for seconds.
@@ -676,8 +679,55 @@ void EffectScriptRunner::slotAudioData(double *spectrumBands, int size,
 // Main-thread tick
 // ---------------------------------------------------------------------------
 
+std::function<bool()> EffectScriptRunner::s_watchedProbe;
+
+void EffectScriptRunner::setWatchedProbe(const std::function<bool()> &probe)
+{
+    s_watchedProbe = probe;
+}
+
+bool EffectScriptRunner::outputsLive()
+{
+    if (m_outputsCheckedAt.isValid() && m_outputsCheckedAt.elapsed() < 500)
+        return m_outputsLive;
+    m_outputsCheckedAt.start();
+    bool live = false;
+    if (InputOutputMap *io = m_doc->inputOutputMap())
+        for (Universe *u : io->universes())
+        {
+            if (u == nullptr)
+                continue;
+            for (int i = 0; !live && i < u->outputPatchesCount(); ++i)
+            {
+                const OutputPatch *op = u->outputPatch(i);
+                live = op != nullptr && op->isPatched() && !op->isPending();
+            }
+            if (live)
+                break;
+        }
+    m_outputsLive = live;
+    return live;
+}
+
+bool EffectScriptRunner::idleNow()
+{
+    if (!s_watchedProbe || m_doc->mode() != Doc::Design || m_inputDirty)
+        return false;
+    if (outputsLive())
+        return false;
+    return !s_watchedProbe();
+}
+
+void EffectScriptRunner::updateTickRate()
+{
+    const int want = idleNow() ? kIdleTickMs : kTickMs;
+    if (m_tickTimer.interval() != want)
+        m_tickTimer.setInterval(want);
+}
+
 void EffectScriptRunner::slotTick()
 {
+    updateTickRate();     // 5 Hz with nobody to see it (idleNow())
     // Effect scripts run in BOTH modes: live in Operate, and on the previewed
     // scene in Edit so the operator can fly the beam (joystick) while building.
     // The previewed scene is started via Function::start() in Design too, so it
@@ -1338,8 +1388,9 @@ void EffectScriptRunner::writeDMX(MasterTimer *timer, QList<Universe*> universes
     for (auto it = next.constBegin(); it != next.constEnd(); ++it)
     {
         QSharedPointer<GenericFader> fader = m_faders.value(it.key());
+        // One a channel (composeWrites()): in place when the set is as it was.
         if (!fader.isNull())
-            fader->replaceAll(it.value());
+            fader->replaceAllDistinct(it.value());
     }
 }
 
@@ -1347,23 +1398,46 @@ QList<EffectInstance::DmxWrite> EffectScriptRunner::composeWrites(const QList<Ef
 {
     // In the look's order, top to bottom: what comes later is lower in the
     // list, and wins.
-    QList<EffectInstance::DmxWrite> writes = unordered;
-    std::stable_sort(writes.begin(), writes.end(),
-                     [](const EffectInstance::DmxWrite &a, const EffectInstance::DmxWrite &b) {
-                         return a.layer < b.layer;
-                     });
+    const auto byLayer = [](const EffectInstance::DmxWrite &a, const EffectInstance::DmxWrite &b) {
+        return a.layer < b.layer;
+    };
+    /* Usually one effect, or several already in their layers' order: then
+       there is nothing to sort, and a sort of a burning rig's 24,000
+       writes, every tick, was a fifth of the engine's side of it. */
+    QList<EffectInstance::DmxWrite> sorted;
+    const bool inOrder = std::is_sorted(unordered.cbegin(), unordered.cend(), byLayer);
+    if (!inOrder)
+    {
+        sorted = unordered;
+        std::stable_sort(sorted.begin(), sorted.end(), byLayer);
+    }
+    const QList<EffectInstance::DmxWrite> &writes = inOrder ? unordered : sorted;
     // What several effects write to one channel, layered as a desk does: a
     // colour sets it (the last effect's, if two do; the highest, if both only
     // add), and a dimmer on a no-dimmer head then scales whatever is there --
     // the effects' colour, else the look's own.
-    QHash<qint64, int> at;                 // (universe, address) -> index in composed
+    /* (universe, address) -> index in composed: a flat table over the
+       universes written, not a hash -- a lookup a write, 24,000 a tick.
+       A write outside a universe's 512 (none should be) or far universes
+       go by the hash. */
+    int topUniverse = -1;
+    for (const auto &w : writes)
+        topUniverse = qMax(topUniverse, w.universeId);
+    const bool flat = topUniverse >= 0 && topUniverse < 1024;
+    QVector<int> table(flat ? (topUniverse + 1) * UNIVERSE_SIZE : 0, -1);
+    QHash<qint64, int> at;                 // the rest; indices stored one up (0: none)
     QList<EffectInstance::DmxWrite> composed;
     QList<float> mul;
     QList<bool> haveSet;
+    composed.reserve(writes.size());
+    mul.reserve(writes.size());
+    haveSet.reserve(writes.size());
     for (const auto &w : writes)
     {
-        const qint64 key = (qint64(w.universeId) << 32) | quint32(w.addr);
-        auto it = at.constFind(key);
+        const bool inTable = flat && w.universeId >= 0 && w.addr >= 0 && w.addr < UNIVERSE_SIZE;
+        int *slot = inTable ? &table[w.universeId * UNIVERSE_SIZE + w.addr]
+                            : &at[(qint64(w.universeId) << 32) | quint32(w.addr)];
+        const int found = inTable ? *slot : *slot - 1;
         /* An effect fading in or out (depth < 1): a dimmer scales by as
            much of itself as it is in, and the channel goes as far over
            what is under it as the most of them is in; colours that set
@@ -1372,15 +1446,15 @@ QList<EffectInstance::DmxWrite> EffectScriptRunner::composeWrites(const QList<Ef
         const bool partial = w.depth < 1.0f;
         const float wScale = w.scale < 0 ? 1.0f
                              : partial ? 1.0f + (w.scale - 1.0f) * w.depth : w.scale;
-        if (it == at.constEnd())
+        if (found < 0)
         {
-            at.insert(key, composed.size());
+            *slot = int(composed.size()) + (inTable ? 0 : 1);
             composed << w;
             mul << wScale;
             haveSet << (w.scale < 0);
             continue;
         }
-        const int i = it.value();
+        const int i = found;
         EffectInstance::DmxWrite &c = composed[i];
         if (w.scale >= 0)
         {

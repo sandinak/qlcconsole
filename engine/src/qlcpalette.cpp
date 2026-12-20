@@ -125,6 +125,18 @@ quint32 QLCPalette::id() const
     return m_id;
 }
 
+static std::atomic<quint32> s_lookRevision { 1 };
+
+quint32 QLCPalette::lookRevision()
+{
+    return s_lookRevision.load(std::memory_order_acquire);
+}
+
+void QLCPalette::touchLooks()
+{
+    s_lookRevision.fetch_add(1, std::memory_order_acq_rel);
+}
+
 void QLCPalette::setID(quint32 id)
 {
     m_id = id;
@@ -392,12 +404,14 @@ QColor QLCPalette::wauvValue() const
 
 void QLCPalette::setValue(QVariant val)
 {
+    touchLooks();
     m_values.clear();
     m_values.append(val);
 }
 
 void QLCPalette::setValue(QVariant val1, QVariant val2)
 {
+    touchLooks();
     m_values.clear();
     m_values.append(val1);
     m_values.append(val2);
@@ -410,11 +424,13 @@ QVariantList QLCPalette::values() const
 
 void QLCPalette::setValues(QVariantList values)
 {
+    touchLooks();
     m_values = values;
 }
 
 void QLCPalette::resetValues()
 {
+    touchLooks();
     m_values.clear();
 }
 
@@ -1496,6 +1512,7 @@ QLCPalette::FanningType QLCPalette::fanningType() const
 
 void QLCPalette::setFanningType(QLCPalette::FanningType type)
 {
+    touchLooks();
     if (type == m_fanningType)
         return;
 
@@ -1541,6 +1558,7 @@ QLCPalette::FanningLayout QLCPalette::fanningLayout() const
 
 void QLCPalette::setFanningLayout(QLCPalette::FanningLayout layout)
 {
+    touchLooks();
     if (layout == m_fanningLayout)
         return;
 
@@ -1598,6 +1616,7 @@ int QLCPalette::fanningAmount() const
 
 void QLCPalette::setFanningAmount(int amount)
 {
+    touchLooks();
     if (amount == m_fanningAmount)
         return;
 
@@ -1613,6 +1632,7 @@ QVariant QLCPalette::fanningValue() const
 
 void QLCPalette::setFanningValue(QVariant value)
 {
+    touchLooks();
     if (value == m_fanningValue)
         return;
 
@@ -1646,6 +1666,15 @@ bool QLCPalette::stringToColor(QString str, QColor &rgb, QColor &wauv)
         wauv = QColor();
 
     return true;
+}
+
+bool QLCPalette::isFollowSpotEffect() const
+{
+    if (m_type != Effect)
+        return false;
+    // Either separator: a path saved on Windows may be read on a Mac.
+    const int slash = qMax(m_scriptPath.lastIndexOf(QLatin1Char('/')), m_scriptPath.lastIndexOf(QLatin1Char('\\')));
+    return m_scriptPath.indexOf(QLatin1String("followspot"), slash + 1, Qt::CaseInsensitive) >= 0;
 }
 
 /************************************************************************
@@ -2217,6 +2246,7 @@ double QLCPalette::formationValue(FormationSetting s) const
 
 void QLCPalette::setFormationValue(FormationSetting s, double value)
 {
+    touchLooks();
     switch (s)
     {
         case FormationSpread: value = qBound(-5.0, value, 5.0); break;
@@ -2228,6 +2258,7 @@ void QLCPalette::setFormationValue(FormationSetting s, double value)
 
 void QLCPalette::clearFormationValue(FormationSetting s)
 {
+    touchLooks();
     m_effectParamValues.remove(formationParam(s));
 }
 

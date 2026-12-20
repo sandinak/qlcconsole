@@ -188,6 +188,31 @@ void ShowTree_Test::cleanup()
     m_doc = nullptr;
 }
 
+void ShowTree_Test::sameTargetIsWhatTheSignatureSays()
+{
+    auto t = [](const QList<quint32> &g, const QList<quint32> &f, const QList<quint32> &s = {},
+                quint32 fn = 0xFFFFFFFF) {
+        Target x;
+        x.groups = g;
+        x.fixtures = f;
+        x.sets = s;
+        x.function = fn;
+        return x;
+    };
+    const QList<Target> all {
+        t({}, {}), t({1}, {}), t({}, {1}), t({1, 2}, {}), t({2, 1}, {}), t({2, 1, 2}, {}),
+        t({1}, {}, {3}), t({1}, {}, {3, 3}), t({1}, {}, {4}), t({1}, {5}), t({1}, {5, 6}), t({1}, {6, 5}),
+        t({}, {}, {}, 7), t({1}, {}, {}, 7), t({}, {}, {}, 8), t({12}, {}), t({1, 2}, {}, {}, 7),
+    };
+    for (const Target &a : all)
+        for (const Target &b : all)
+        {
+            const bool same = a.signature() == b.signature();
+            QVERIFY2(a.sameAs(b) == same && (a == b) == same,
+                     qPrintable(QString("%1 vs %2").arg(a.signature(), b.signature())));
+        }
+}
+
 void ShowTree_Test::stopAll()
 {
     for (Function *f : m_doc->functions())
@@ -887,6 +912,35 @@ void ShowTree_Test::pointCuesRoundTripInXml()
     QCOMPARE(productionXml(other->showTree()->productions().first()),
              productionXml(st->productions().first()));
     delete other;
+}
+
+void ShowTree_Test::calledAtRoundTripsInXml()
+{
+    Production p;
+    p.id = 1;
+    p.name = "P";
+    CueList list;
+    list.id = 2;
+    list.name = "L";
+    for (int i = 0; i < 3; ++i)
+    {
+        Cue c;
+        c.id = 10 + i;
+        c.calledAt = i == 1 ? -1 : i * 2500;
+        list.cues << c;
+    }
+    p.lists << list;
+    const QByteArray xml = productionXml(p);
+    QCOMPARE(xml.count("CalledAt="), 2);
+    QVERIFY(xml.contains("CalledAt=\"5000\""));
+    QXmlStreamReader r(xml);
+    r.readNextStartElement();
+    Production back;
+    QVERIFY(ShowTree::loadXML(r, back));
+    QCOMPARE(back.lists.first().cues.at(0).calledAt, 0);
+    QCOMPARE(back.lists.first().cues.at(1).calledAt, -1);
+    QCOMPARE(back.lists.first().cues.at(2).calledAt, 5000);
+    QCOMPARE(productionXml(back), xml);
 }
 
 void ShowTree_Test::crewCallsRoundTripWithTheShow()
@@ -11426,7 +11480,8 @@ void ShowTree_Test::skipAndUnskipTyped()
     const CueList *subs = st->cueList(st->subCueList(c[1]));
     QVERIFY(subs != nullptr);
     Chaser *subChaser = qobject_cast<Chaser *>(m_doc->function(subs->chaser));
-    QVERIFY(subChaser != nullptr && subChaser->isStepSkipped(1));
+    // Step 0 is cue 0.0.2's own look (0.7): 0.0.2.2 is step 2.
+    QVERIFY(subChaser != nullptr && subChaser->subCueHead() && subChaser->isStepSkipped(2));
 
     // Tab: cue numbers, then thru.
     QStringList options;

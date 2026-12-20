@@ -87,6 +87,11 @@ private slots:
     void clickLoadsDoubleClickJumps();
     void operateDoubleClickOnlyLoads();
     void operateStopTakesTwoPresses();
+    /** Rehearsal mode (REHEARSAL_MODE.md B): the chip says REHEARSAL, Stop
+     *  takes one press, a click loads; plain Operate locks again; the
+     *  Rehearse… button says why a list with no timing can't be rehearsed
+     *  and rehearses one with timecode, ended from the same button */
+    void rehearsalModeStopsOnceAndRehearsesTheList();
     void anOffHitStaysReadable();
     void theListFollowsTheCueOnStage();
     /** A rebuilt list (its rows deleted, new ones made) never centres on the
@@ -97,6 +102,7 @@ private slots:
     void loadNextAndPreviousFollowTheRunningOrder();
     void aClickInDesignShowsTheCue();
     void aClickInOperateOnlyPicksTheCue();
+    void aHeldSpaceIsOneGo();
     void aClickInOperatePicksShots();
     void runnersAndShowControlMirrorOneState();
     void aRunnerFollowsOneListOfAnyProduction();

@@ -37,6 +37,9 @@ private slots:
 
     void aCueFollowSpotMovesFromEveryRoute();
     void theStickIsWhicheverPadIsPatched();
+    /** A show in a folder called "followspot ...": its other effects are not
+     *  follow spots (no "no stick" in the footer), its follow spot is. */
+    void aFolderCalledFollowspotMakesNoFollowSpot();
     void everyCueSelectedShowsItsEffect();
     void hisShow();
     /** A worn DUALSHOCK 4 (and Xbox pad) whose sticks rest at +0.10 / -0.07:

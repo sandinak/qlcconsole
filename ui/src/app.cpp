@@ -46,6 +46,9 @@
 #include "controlmap.h"
 #include "blackoutkeyguard.h"
 #include "footerbar.h"
+#include "tipchip.h"
+#include "tips.h"
+#include "encoderbank.h"
 #include "controllearndialog.h"
 #include "placementcheck.h"
 #include "functionliveeditdialog.h"
@@ -56,6 +59,7 @@
 #include "surfacechips.h"
 #include "controlsurfaceswindow.h"
 #include "newboarddialog.h"
+#include "surfacekeylabels.h"
 #include "footericons.h"
 #include "surfacesetup.h"
 #include "surfaceboardlog.h"
@@ -207,6 +211,7 @@
 #include "windowspace.h"
 #include "windowplacement.h"
 #include "wledconfigcheck.h"
+#include "olanodecheck.h"
 #include "wleddiscovery.h"
 #include "controlsurfaceengine.h"
 #include "pmjoverlay.h"
@@ -233,6 +238,9 @@
 #include <QFrame>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
+#include <QTreeWidget>
+#include <QDateTime>
+#include <QSet>
 #ifdef QLC_AI_ASSIST
 #include "aiassist.h"
 #include "mcpserver.h"
@@ -520,6 +528,8 @@ App::~App()
 
     // The Hazards tab's opener points at this App: not once it is gone.
     ShowSettingsDialog::setOpener(nullptr);
+    // What draws the output live is this App's: script effects stop asking.
+    EffectScriptRunner::setWatchedProbe({});
 
     // The notice line back home from the Run tab's message row (keepViewNoticeRoom()).
     if (m_viewNotice != nullptr && centralWidget() != nullptr && m_viewNotice->parentWidget() != centralWidget())
@@ -530,6 +540,9 @@ App::~App()
         m_viewNotice->hide();
         m_viewNotice->setParent(centralWidget());
     }
+
+    // The Show Tree's Rehearse… points at this App's Run tab: not once it is gone.
+    ShowTreeView::setListRehearser(ShowTreeView::ListRehearser());
 
     // The one GO path points at this App: not once it is gone.
     if (m_doc != NULL)
@@ -1197,6 +1210,16 @@ void App::init()
        other home. */
     w = new CueRunner(m_doc, CueRunner::Full, m_tab);
     w->setObjectName(QStringLiteral("runTab"));
+    connect(static_cast<CueRunner *>(w), &CueRunner::said, this, [this](const QString &text) {
+        statusBar()->showMessage(text, 8000);
+    });
+    // The Show Tree's list ▸ Rehearse…: on the Run tab, which hosts it.
+    ShowTreeView::setListRehearser([this, run = QPointer<CueRunner>(static_cast<CueRunner *>(w))](quint32 listId) {
+        if (run.isNull())
+            return false;
+        showContext(tr("Run"));
+        return run->rehearseList(listId);
+    });
     addTab(w, ItemIcons::runIcon(), tr("Run"));
     /* The view (View ▸ Workspace): qlcconsole until a show says otherwise
        (Classic, for someone who said new shows start there). Functions has
@@ -1252,6 +1275,7 @@ void App::init()
     // Build the native menu bar now that the workspace tabs exist, so the
     // View menu can offer accurate "jump to tab" entries.
     initMenuBar();
+    initTips();
 
     /* Shift-click a tab: its view in a window of its own (eventFilter()). It
        was a double-click, which broke views out by accident. */
@@ -1347,6 +1371,15 @@ void App::init()
                 hideViewNotice();
                 ap->undo(universe);
             });
+            /* Keys that do other jobs here than the names printed beside them
+               (the X-Touch's F-keys): offer label strips, once a computer, after
+               the board has settled (not in the tests' offscreen runs). */
+            if (QGuiApplication::platformName() != QLatin1String("offscreen"))
+                QTimer::singleShot(3000, this, [this, universe]() {
+                    InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
+                    if (ip != nullptr && ip->isPatched())
+                        LabelStripOffer::offer(m_doc, universe, ip->profileName(), this);
+                });
         });
         // An unplugged board taken out of the show (the footer chip's list): Undo puts it back.
         connect(ap, &SurfaceAutoPatch::boardRemoved, this,
@@ -1842,6 +1875,7 @@ void App::clearDocument()
     m_doc->resetModified();
     m_doc->inputOutputMap()->startUniverses();
     m_doc->masterTimer()->start();
+    Tips::instance()->showOpened();     // the quiet start, for a new show
 }
 
 void App::applyUnitPreference(bool fromShow)
@@ -1863,6 +1897,7 @@ void App::initDoc()
 {
     Q_ASSERT(m_doc == NULL);
     m_doc = new Doc(this);
+    Tips::instance()->setDoc(m_doc);
     /* A board's first set-up leaves a key the show hears (a VC widget...) to
        the show: the lookup is there before any patch or show is read. */
     ConsoleJobsOffer::installTakenProvider(m_doc);
@@ -1954,6 +1989,19 @@ void App::initDoc()
        fixture: checked when a show has loaded (which of them it uses). */
     connect(m_doc, &Doc::loaded, this, [this]() {
         QTimer::singleShot(0, this, [this]() { AppUtil::updateDefinitionUpdatesStatus(m_doc); });
+    });
+    /* Script effects drop to 5 Hz in Design when no output reaches a
+       device and nothing draws the output live (EffectScriptRunner::
+       idleNow()): what draws it live is a rig view with Live on, or the
+       plot, on screen. */
+    EffectScriptRunner::setWatchedProbe([]() {
+        if (StructureStudioView::anyLiveOnScreen())
+            return true;
+        const Monitor *plot = Monitor::instance();
+        if (plot == nullptr || !plot->isVisible() || plot->visibleRegion().isEmpty())
+            return false;
+        const QWidget *top = plot->window();
+        return top != nullptr && !top->isMinimized();
     });
     // An effect look that would not start: the footer, a moment later.
     if (m_doc->effectScriptRunner() != nullptr)
@@ -2053,6 +2101,31 @@ void App::initDoc()
     connect(m_doc, &Doc::fixtureChanged, wledRecheck, recheckWled);
     connect(m_doc, &Doc::fixtureRemoved, wledRecheck, recheckWled);
     wledRecheck->start();
+
+    /* Each OLA node a universe is sent to by address (unicast Art-Net or
+       sACN) read for whether it takes what it is sent (OlaNodeCheck): what
+       does not match goes in the footer, on the universe in Connections and
+       in its settings. Read only: a node is patched on its own OLA page. */
+    OlaNodeCheck *olaCheck = new OlaNodeCheck(m_doc, this);
+    QTimer *olaRecheck = new QTimer(this);
+    olaRecheck->setSingleShot(true);
+    olaRecheck->setInterval(1500);
+    connect(olaRecheck, &QTimer::timeout, olaCheck, &OlaNodeCheck::checkNow);
+    connect(m_doc, &Doc::loaded, olaRecheck, [olaRecheck]() { olaRecheck->start(); });
+    olaRecheck->start();
+    ShowStatus::instance()->setAction("ola.config", tr("Open OLA Page"),
+        [](QWidget *, const QVariantList &items) {
+            OlaNodeCheck *check = OlaNodeCheck::instance();
+            if (check == nullptr)
+                return;
+            QSet<QString> opened;
+            foreach (const QVariant &v, items)
+                if (opened.contains(v.toString()) == false)
+                {
+                    opened.insert(v.toString());
+                    QDesktopServices::openUrl(QUrl(check->baseUrl(v.toString())));
+                }
+        });
     // Once at startup too: files skipped while the libraries loaded (in cloud
     // storage, not on this computer) are worth saying with no show open.
     fixtureReadiness->start();
@@ -2819,6 +2892,7 @@ void App::slotTabChanged(int index)
     if (m_mainBar != NULL)
         m_mainBar->hostTabTools(m_tab->currentWidget());
     updateWindowTitle();
+    noteTabSwitch(m_tab->currentWidget());
 }
 
 void App::slotDocAutosave()
@@ -2935,12 +3009,31 @@ bool App::offerPreshowFirst()
 
 void App::slotModeOperate()
 {
+    // Rehearsal -> Operate: it already runs; the lock goes back on.
+    if (m_doc->isRehearsalMode())
+    {
+        m_doc->setMode(Doc::Operate);
+        return;
+    }
     /* Before the House Opens first (board Q441, the 2026-12-05 walk: it
        used to be offered only once you were already in Operate). Its Go to
        Operate comes back here; Close stays in Design. */
     if (offerPreshowFirst())
         return;
 
+    if (!askBeforeLive())
+        return;
+    m_doc->setMode(Doc::Operate);
+
+    /* Operate is for running the show: land on the Run tab (Q441, the
+       2026-12-05 walk: Operate used to leave you on the Show Tree). Not to
+       a start nobody is there for (-p, kiosk). */
+    if (m_doc->mode() == Doc::Operate && !m_unattendedOperate && !m_doc->isKiosk())
+        landOnRunTab();
+}
+
+bool App::askBeforeLive()
+{
     // Mirror slotModeDesign()'s "there's something you might lose" checkpoint
     // in the other direction — but only when there's something genuinely
     // worth flagging: uncommitted programmer values (colors/positions/etc.
@@ -2961,7 +3054,7 @@ void App::slotModeOperate()
                          QMessageBox::Yes,
                          QMessageBox::No);
         if (result == QMessageBox::No)
-            return;
+            return false;
     }
 
     /* A Teaching show that looks like a real one (real output let through
@@ -2987,21 +3080,49 @@ void App::slotModeOperate()
             if (lock->hasPin()
                 && !ShowSettingsDialog::askForPin(this, lock->pinHash(),
                                                   tr("Enter the PIN to turn Teaching mode off.")))
-                return;
+                return false;
             teach->setEnabled(false);
         }
         else if (answer == QMessageBox::No)
             m_teachingOperateAnswered = true;
         else
-            return;
+            return false;
     }
-    m_doc->setMode(Doc::Operate);
+    return true;
+}
 
-    /* Operate is for running the show: land on the Run tab (Q441, the
-       2026-12-05 walk: Operate used to leave you on the Show Tree). Not to
-       a start nobody is there for (-p, kiosk). */
-    if (m_doc->mode() == Doc::Operate && !m_unattendedOperate && !m_doc->isKiosk())
+void App::slotModeRehearsal()
+{
+    if (m_doc->isRehearsalMode())
+        return;
+    if (m_doc->mode() == Doc::Operate)
+    {
+        // Operate -> Rehearsal opens the show to edits: the show's PIN, as
+        // leaving Operate for Design asks.
+        ShowOperate *lock = m_doc->operateSettings();
+        if (lock != nullptr && lock->locksDesign()
+            && !ShowSettingsDialog::askForPin(this, lock->pinHash(),
+                    tr("This show is locked in Operate. Enter its PIN to go to Rehearsal.")))
+            return;
+        m_doc->setRehearsalMode(true);
+        return;
+    }
+    // Design -> Rehearsal goes live: what going live asks, not the
+    // pre-show page (it is not the house opening).
+    if (!askBeforeLive())
+        return;
+    m_doc->setRehearsalMode(true);
+    if (m_doc->isRehearsalMode() && !m_unattendedOperate && !m_doc->isKiosk())
         landOnRunTab();
+}
+
+void App::syncModeMenu()
+{
+    if (m_modeMenu == nullptr)
+        return;
+    m_modeDesignAction->setChecked(m_doc->mode() == Doc::Design);
+    m_modeRehearsalAction->setChecked(m_doc->isRehearsalMode());
+    m_modeOperateAction->setChecked(m_doc->isLocked());
 }
 
 bool App::landOnRunTab()
@@ -3183,7 +3304,7 @@ void App::slotModeDesign()
     /* A show locked with a PIN (File ▸ Show Settings) stays in Operate
        unless it is given. */
     ShowOperate *lock = m_doc->operateSettings();
-    if (m_doc->mode() == Doc::Operate && lock != nullptr && lock->locksDesign()
+    if (m_doc->isLocked() && lock != nullptr && lock->locksDesign()
         && !ShowSettingsDialog::askForPin(this, lock->pinHash(),
                 tr("This show is locked in Operate. Enter its PIN to go back to Design.")))
         return;
@@ -3248,8 +3369,9 @@ void App::updateLiveEditActions()
        (a show loaded from web access in Operate brings its own). */
     if (m_liveEditAction == nullptr || m_doc == nullptr)
         return;
+    // Rehearsal mode leaves the show open: no PIN stands in the way there.
     const bool locked = m_doc->operateSettings() != nullptr
-                        && m_doc->operateSettings()->locksDesign();
+                        && m_doc->operateSettings()->locksDesign() && !m_doc->isRehearsalMode();
     const bool on = m_doc->mode() == Doc::Operate && !locked;
     m_liveEditAction->setEnabled(on);
     m_liveEditVirtualConsoleAction->setEnabled(on);
@@ -3430,6 +3552,45 @@ void App::initActions()
     m_modeToggleAction->setToolTip(tr("Switch to operate mode"));
     m_modeToggleAction->setShortcut(OperateLock::modeShortcut());
     connect(m_modeToggleAction, SIGNAL(triggered(bool)), this, SLOT(slotModeToggle()));
+
+    /* The mode button's ▾ (REHEARSAL_MODE.md B): the three modes by name.
+       Not in the Control menu (its item count stays flat): the button and
+       Ctrl+Alt+F12 reach Rehearsal. */
+    m_modeMenu = new QMenu(this);
+    m_modeMenu->setObjectName(QStringLiteral("modeMenu"));
+    QActionGroup *modes = new QActionGroup(m_modeMenu);
+    m_modeDesignAction = m_modeMenu->addAction(tr("Design"), this, [this]() {
+        if (m_doc->mode() != Doc::Design)
+            slotModeDesign();
+        syncModeMenu();
+    });
+    m_modeRehearsalAction = m_modeMenu->addAction(tr("Rehearsal"), this, [this]() {
+        slotModeRehearsal();
+        syncModeMenu();
+    });
+    m_modeRehearsalAction->setObjectName(QStringLiteral("modeRehearsal"));
+    m_modeRehearsalAction->setShortcut(QKeySequence(QStringLiteral("CTRL+ALT+F12")));
+    m_modeRehearsalAction->setToolTip(tr("Rehearsal mode: the show runs for real with editing open"));
+    addAction(m_modeRehearsalAction);      // the shortcut works from anywhere
+    m_modeOperateAction = m_modeMenu->addAction(tr("Operate"), this, [this]() {
+        if (!m_doc->isLocked())
+            slotModeOperate();
+        syncModeMenu();
+    });
+    for (QAction *a : { m_modeDesignAction, m_modeRehearsalAction, m_modeOperateAction })
+    {
+        a->setCheckable(true);
+        modes->addAction(a);
+    }
+    connect(m_doc, &Doc::modeChanged, this, [this]() { syncModeMenu(); });
+    connect(m_doc, &Doc::rehearsalModeChanged, this, [this](bool on) {
+        syncModeMenu();
+        updateLiveEditActions();
+        if (on)
+            statusBar()->showMessage(tr("Rehearsal mode: the show runs for real and editing is open. "
+                                        "Stop takes one press; a double-click goes to a cue."), 8000);
+    });
+    syncModeMenu();
 
     m_controlMonitorAction = new QAction(QIcon(":/grid.png"), tr("&Lighting Studio"), this);
     // NOT Cmd+M — macOS reserves that for Minimize, which swallowed it.
@@ -3618,6 +3779,7 @@ void App::initActions()
     m_cueGoAction = new QAction(tr("GO (Main Cue List)"), this);
     m_cueGoAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Return));
     m_cueGoAction->setShortcutContext(Qt::ApplicationShortcut);
+    m_cueGoAction->setAutoRepeat(false);   // held down: once, never a run of cues
     connect(m_cueGoAction, &QAction::triggered, this, [this]() {
         m_doc->showControl()->run({ ShowControl::Go, QString(), QString() }, ShowControl::RouteKey);
     });
@@ -3680,6 +3842,7 @@ void App::initActions()
     m_cueBackAction = new QAction(tr("Back (Main Cue List)"), this);
     m_cueBackAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Return));
     m_cueBackAction->setShortcutContext(Qt::ApplicationShortcut);
+    m_cueBackAction->setAutoRepeat(false);   // held down: once, never a run of cues
     connect(m_cueBackAction, &QAction::triggered, this, [this]() {
         m_doc->showControl()->run({ ShowControl::Back, QString(), QString() }, ShowControl::RouteKey);
     });
@@ -3689,6 +3852,7 @@ void App::initActions()
     m_cueSubGoAction = new QAction(tr("Sub GO (Main Cue List)"), this);
     m_cueSubGoAction->setShortcut(cueSubGoShortcut());
     m_cueSubGoAction->setShortcutContext(Qt::ApplicationShortcut);
+    m_cueSubGoAction->setAutoRepeat(false);   // held down: once, never a run of cues
     // Through show control, as GO is: what came of it is reported the
     // same way (Connections → Devices → Show control & sync, last command).
     connect(m_cueSubGoAction, &QAction::triggered, this, [this]() {
@@ -3697,6 +3861,7 @@ void App::initActions()
     m_cueSubBackAction = new QAction(tr("Sub Back (Main Cue List)"), this);
     m_cueSubBackAction->setShortcut(cueSubBackShortcut());
     m_cueSubBackAction->setShortcutContext(Qt::ApplicationShortcut);
+    m_cueSubBackAction->setAutoRepeat(false);   // held down: once, never a run of cues
     connect(m_cueSubBackAction, &QAction::triggered, this, [this]() {
         m_doc->showControl()->run({ ShowControl::SubBack, QString(), QString() }, ShowControl::RouteKey);
     });
@@ -3796,6 +3961,7 @@ void App::initToolBar()
     m_showControls = new ShowControls(m_doc, m_controlPanicAction, m_controlBlackoutAction,
                                       m_controlBlindAction, m_modeToggleAction, m_mainBar);
     m_mainBar->setShowControls(m_showControls, m_showControls->modeSwitch());
+    m_showControls->setModeMenu(m_modeMenu);
 }
 
 QString App::showControlsPlacementKey()
@@ -4244,6 +4410,16 @@ void App::initMenuBar()
     m_footerMenu->setObjectName(QStringLiteral("viewFooterMenu"));
     m_footerMenu->menuAction()->setToolTip(tr("Choose which chips the footer shows"));
     connect(m_footerMenu, &QMenu::aboutToShow, this, &App::populateFooterMenu);
+    /* View ▸ Tips (docs/design/TIPS.md): this computer's switch, the same
+       one as Settings ▸ General ▸ Tips (the owner chose both, 2026-12-18). */
+    m_viewTipsAction = viewMenu->addAction(tr("Tips"));
+    m_viewTipsAction->setObjectName(QStringLiteral("viewTips"));
+    m_viewTipsAction->setCheckable(true);
+    m_viewTipsAction->setChecked(Tips::enabled());
+    m_viewTipsAction->setToolTip(tr("A tip in the footer, once, when there is a faster way to do what you just "
+                                    "did. Never in Operate. Settings ▸ General ▸ Tips brings back the ones "
+                                    "you've seen."));
+    connect(m_viewTipsAction, &QAction::toggled, this, [](bool on) { Tips::instance()->setEnabled(on); });
 
     viewMenu->addSeparator();
     // Blind: what the screens show against the stage -- Design mutes the
@@ -4476,7 +4652,16 @@ void App::initMenuBar()
             bug->setObjectName(QStringLiteral("reportBug"));
             continue;
         }
-        helpMenu->addAction(g.first, this, [topic]() { HelpBrowser::open(topic); });
+        helpMenu->addAction(g.first, this, [this, topic]() {
+            HelpBrowser::open(topic);
+            /* The third guide opened from the menu: F1 opens the one for
+               what is in front (a tip, once). */
+            if (topic == QStringLiteral("getting-started.md") || topic == QStringLiteral("README.md"))
+            {
+                if (++m_helpGuideOpens >= 3)
+                    Tips::instance()->trigger(Tips::f1Help());
+            }
+        });
     }
     helpMenu->addSeparator();
     helpMenu->addAction(m_helpIndexAction);
@@ -7988,6 +8173,7 @@ bool App::noticeWebEditsRebuilt()
 
 void App::settleOpenedShow()
 {
+    Tips::instance()->showOpened(fileName());   // the quiet start; a Teaching show's seen list
     m_doc->resetModified();
     if (m_doc->showTree()->webEditsRebuilt())
         m_doc->setModified();
@@ -10118,6 +10304,9 @@ void App::addFooterChip(QStatusBar *sb, QWidget *chip, const QString &id, bool p
 void App::syncFooterBadge(FooterBadge *badge)
 {
     const bool user = m_footerHidden.contains(badge->id());
+    // A click on the icon is the chip's (FooterBadge::event()): its pointer too.
+    if (badge->chip()->testAttribute(Qt::WA_SetCursor))
+        badge->setCursor(badge->chip()->cursor());
     badge->setVisible(!badge->chip()->isHidden() && !user && !badge->property("footerDropped").toBool());
 }
 
@@ -11463,6 +11652,14 @@ void App::initStatusBar()
     // rightward off the mode label. The status bar's built-in message area
     // supplies the balancing stretch on their right, so the two chips sit
     // centred between the mode label and the right-hand permanent chip group.
+    /* The tip chip (docs/design/TIPS.md): at the end of the left-hand
+       chips, so a tip coming or going moves none of them. */
+    if (m_tipChip == nullptr)
+    {
+        m_tipChip = new TipChip(sb);
+        sb->addWidget(m_tipChip, 0);
+    }
+
     QWidget *centreSpacer = new QWidget(this);
     sb->addWidget(centreSpacer, 1);
 
@@ -12660,11 +12857,10 @@ QString App::standbyNextText(const ShowControl *sc, const Chaser *list)
         return tr("Next: (end of %1)").arg(list->name());
 
     const int sub = sc->standbySubCue(list);
-    const Chaser *named = sub < 0 ? list : list->subCueChase(next);
     const int index = sub < 0 ? next : sub;
     const QString cue = ShowControl::cueName(list, next, sub);
     QString text = tr("Next: %1").arg(cue);
-    const QList<ChaserStep> steps = named != NULL ? named->steps() : QList<ChaserStep>();
+    const QList<ChaserStep> steps = sub < 0 ? list->steps() : list->subCueSteps(next);
     const Doc *doc = list->doc();
     if (doc != NULL && index < steps.count())
     {
@@ -12697,7 +12893,7 @@ QString App::standbySubCueText(const Chaser *list)
     if (list == NULL || !list->isRunning())
         return QString();
     const int step = list->currentStepIndex();
-    if (!list->isSubGoStep(step) || list->currentSubCueIndex() < 0)
+    if (!list->isSubGoStep(step) || (list->currentSubCueIndex() < 0 && !list->isOnCueOwnLook()))
         return QString();
     const int sub = list->nextSubCueIndex();
     if (sub < 0)
@@ -12865,15 +13061,8 @@ void App::showLoadBreakdown()
     connect(pop, &LoadBreakdown::jumpTo, this, [](quint32 id) { ProgrammingManager::openFunction(id); });
     pop->show();
     pop->adjustSize();
-    // Above the chip, right edges together, kept on screen.
-    QPoint at = m_statusLoadLabel->mapToGlobal(QPoint(m_statusLoadLabel->width() - pop->width(), -pop->height() - 4));
-    if (const QScreen *sc = screen())
-    {
-        const QRect r = sc->availableGeometry();
-        at.setX(qBound(r.left(), at.x(), qMax(r.left(), r.right() - pop->width())));
-        at.setY(qMax(r.top(), at.y()));
-    }
-    pop->move(at);
+    // Above the chip, and kept there as its list grows (setAnchor()).
+    pop->setAnchor(m_statusLoadLabel);
     m_loadBreakdown = pop;
 }
 
@@ -14155,4 +14344,96 @@ void App::clearStatusMessage()
 {
     m_statusMessage.clear();
     updateStatusBar();
+}
+
+/*****************************************************************************
+ * Tips (docs/design/TIPS.md)
+ *****************************************************************************/
+
+bool App::tipsBusy() const
+{
+    if (QApplication::activeModalWidget() != nullptr)
+        return true;
+    return m_viewNotice != nullptr && m_viewNotice->isVisible();
+}
+
+void App::initTips()
+{
+    Tips *tips = Tips::instance();
+    tips->setDoc(m_doc);
+    tips->setBusyCheck([this]() { return tipsBusy(); });
+
+    /* View ▸ Tips follows the switch, wherever it was turned. */
+    connect(tips, &Tips::activeChanged, this, [this](bool) {
+        if (m_viewTipsAction == nullptr)
+            return;
+        const QSignalBlocker block(m_viewTipsAction);
+        m_viewTipsAction->setChecked(Tips::enabled());
+    });
+
+    /* Build: the first time it opens (it was a dialog on first run; UX-30). */
+    tips->setShowMe(Tips::buildIntro(), [this]() { ProgrammingManager::showGuide(this); });
+
+    /* F1: Show Me is F1's own help, for what is in front. */
+    tips->setShowMe(Tips::f1Help(), [this]() { slotHelpContext(); });
+
+    /* A game pad: a light aimed from an encoder bank's Position with no
+       game pad connected. */
+    if (m_doc->controlMap() != nullptr && m_doc->controlMap()->encoderBank() != nullptr)
+    {
+        connect(m_doc->controlMap()->encoderBank(), &EncoderBank::adjusted, this,
+                [this](int bank, int, int, bool) {
+            if (bank != EncoderBank::PositionBank || m_doc->programmer() == nullptr)
+                return;
+            if (!m_doc->programmer()->focusController().present)
+                Tips::instance()->trigger(Tips::gamepadAims());
+        });
+    }
+
+    /* The Show Tree: a cue deleted by hand (undo), and a cue picked at the
+       Student level (its right-click menu, which Show Me opens). */
+    if (ShowTreeView *view = ShowTreeView::instance())
+    {
+        connect(view, &ShowTreeView::deletedByHand, this, []() {
+            Tips::instance()->trigger(Tips::undoDelete());
+        });
+        QPointer<ShowTreeView> v(view);
+        connect(view->tree(), &QTreeWidget::itemSelectionChanged, this, [v]() {
+            if (!v.isNull() && v->currentKind() == ShowTreeView::CueNode)
+                Tips::instance()->trigger(Tips::cueRightClick());
+        });
+        tips->setShowMe(Tips::cueRightClick(), [v]() {
+            if (v.isNull())
+                return;
+            QTreeWidgetItem *item = v->tree()->currentItem();
+            if (item == nullptr)
+                return;
+            const QRect r = v->tree()->visualItemRect(item);
+            emit v->tree()->customContextMenuRequested(QPoint(r.left() + 24, r.center().y()));
+        });
+    }
+}
+
+void App::noteTabSwitch(QWidget *page)
+{
+    if (page == nullptr)
+        return;
+    if (qobject_cast<ProgrammingManager *>(page) != nullptr)
+        Tips::instance()->trigger(Tips::buildIntro());
+
+    /* The same two tabs, back and forth, 6 times in 2 minutes: Shift-click
+       puts one in a window of its own (when that is on). */
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    m_tabSwitches.append(qMakePair(page, now));
+    while (!m_tabSwitches.isEmpty() && now - m_tabSwitches.first().second > 2 * 60 * 1000)
+        m_tabSwitches.removeFirst();
+    while (m_tabSwitches.size() > 6)
+        m_tabSwitches.removeFirst();
+    if (m_tabSwitches.size() < 6 || !shiftClickBreaksOut())
+        return;
+    QSet<QWidget *> pages;
+    for (const auto &s : m_tabSwitches)
+        pages.insert(s.first);
+    if (pages.size() == 2 && Tips::instance()->trigger(Tips::tabWindow()))
+        m_tabSwitches.clear();
 }

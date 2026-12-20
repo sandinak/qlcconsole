@@ -147,6 +147,8 @@ void FireSpreadPerf_Test::initTestCase()
     look->addPalette(fire->id());
     m_fire = new EffectInstance(doc, look->id(), fire->id());
     QVERIFY2(m_fire->isValid(), qPrintable(m_fire->error()));
+    // FIRE_OBJECTS=1: answers as objects, as before "Answers as numbers" (by hand, to compare).
+    m_fire->m_numberAnswers = qEnvironmentVariableIsEmpty("FIRE_OBJECTS");
     REPORT("Fire Spread over %d fixtures, %d heads", fixtures, heads);
     REPORT("(%d of them uplights)", int(m_uplights.size()));
     QVERIFY(heads > 5000);
@@ -347,7 +349,8 @@ void FireSpreadPerf_Test::costsWhileTheFireSpreads()
             QJSValue params = in->buildParamsObject();
             QJSValue data = in->buildDataChannelsObject();
             const qint64 b = t.nsecsElapsed();
-            QJSValue result = in->m_script.callTick(fixtures, inputs, palettes, params, in->m_state, data);
+            QJSValue result = in->m_script.callTick(fixtures, inputs, palettes, params, in->m_state, data,
+                                                     in->m_numberAnswers);
             const qint64 c = t.nsecsElapsed();
             const QList<EffectInstance::DmxWrite> w = in->parseIntents(result, cells);
             const qint64 d = t.nsecsElapsed();
@@ -383,6 +386,7 @@ void FireSpreadPerf_Test::costsWhileTheFireSpreads()
         look->start(doc->masterTimer(), FunctionParent::master());
         QTRY_VERIFY_WITH_TIMEOUT(runner->instanceForPalette(fast->id()) != nullptr, 3000);
         runner->m_tickTimer.stop();         // its ticks by hand, timed
+        runner->instanceForPalette(fast->id())->m_numberAnswers = m_fire->m_numberAnswers;
         QElapsedTimer run;
         run.start();
         double sp = 0, spMax = 0, bu = 0, buMax = 0;
@@ -533,6 +537,94 @@ void FireSpreadPerf_Test::theBurningRigFitsTheEngineTick()
         QVERIFY2(ms <= budget, qPrintable(QString("a burning tick took %1 ms of CPU (budget %2 ms)").arg(ms, 0, 'f', 2).arg(budget)));
 }
 
+void FireSpreadPerf_Test::theBurningRigReachesTheFadersInTime()
+{
+    Doc *doc = m_app->doc();
+    EffectScriptRunner *runner = doc->effectScriptRunner();
+    QVERIFY(runner != nullptr);
+    m_fire->setOffStageClock(12000);
+    m_fire->runTick();                      // burning everywhere
+    const QList<EffectInstance::DmxWrite> burning = m_fire->dmxWrites();
+    QVERIFY(burning.size() > 10000);
+
+#ifdef __OPTIMIZE__
+    const double defaultBudget = 4.0;
+#else
+    /* Unoptimised it is reported, not judged: this is container and hash
+       work, which an unoptimised build slows by far more than the x4 the
+       script's tick takes (23 ms on brm2's Werror leg, 2026-12-19, for 2.7
+       optimised). The optimised leg holds the budget. */
+    const double defaultBudget = 0.0;
+#endif
+    const double budget = qEnvironmentVariableIsSet("QLC_FIRE_DMX_BUDGET_MS")
+        ? qEnvironmentVariable("QLC_FIRE_DMX_BUDGET_MS").toDouble()
+        : defaultBudget * (qEnvironmentVariableIsSet("QLC_SLOW_BUILD") ? 3.0 : 1.0);
+
+    /* The runner's publish of it: the instance among its own for a while
+       (as a playing look's is), taken back after. */
+    {
+        QMutexLocker l(&runner->m_instanceMutex);
+        runner->m_instances.append(m_fire);
+    }
+    auto takeBack = qScopeGuard([runner, this]() {
+        QMutexLocker l(&runner->m_instanceMutex);
+        runner->m_instances.removeAll(m_fire);
+    });
+    const int ticks = 10;
+    QElapsedTimer clock;
+    clock.start();
+    double publishMs = 0;
+    for (int attempt = 0; attempt < 4; ++attempt)
+    {
+        const qint64 from = threadCpuNs(clock);
+        for (int i = 0; i < ticks; ++i)
+            runner->publishWrites();
+        const double run = double(threadCpuNs(clock) - from) / 1e6 / ticks;
+        publishMs = attempt == 0 ? run : qMin(publishMs, run);
+    }
+
+    /* Its writeDMX(), as the MasterTimer calls it every tick: the same
+       frame each time, which it turns into fade channels again. */
+    QList<Universe *> universes = doc->inputOutputMap()->claimUniverses();
+    double dmxMs = 0;
+    int channels = 0;
+    for (int attempt = 0; attempt < 4; ++attempt)
+    {
+        const qint64 from = threadCpuNs(clock);
+        for (int i = 0; i < ticks; ++i)
+            runner->writeDMX(doc->masterTimer(), universes);
+        const double run = double(threadCpuNs(clock) - from) / 1e6 / ticks;
+        dmxMs = attempt == 0 ? run : qMin(dmxMs, run);
+        if (budget <= 0 || dmxMs <= budget)
+            break;
+    }
+    for (auto it = runner->m_faders.constBegin(); it != runner->m_faders.constEnd(); ++it)
+        if (!it.value().isNull())
+            channels += int(it.value()->channels().size());
+    // What a burning frame leaves on the faders: one fade channel a write.
+    const QList<EffectInstance::DmxWrite> composed = EffectScriptRunner::composeWrites(burning);
+    for (auto it = runner->m_faders.begin(); it != runner->m_faders.end(); ++it)
+    {
+        const int idx = it.key() & ~EffectScriptRunner::kHeldFader;
+        if (!it.value().isNull() && idx >= 0 && idx < universes.size())
+            universes.at(idx)->dismissFader(it.value());
+    }
+    runner->m_faders.clear();
+    doc->inputOutputMap()->releaseUniverses(false);
+    {
+        QMutexLocker l(&runner->m_writesMutex);
+        runner->m_publishedWrites.clear();
+    }
+
+    REPORT("burning on the engine side: publish %.2f ms (GUI), writeDMX %.2f ms CPU a tick (MasterTimer), "
+           "%d writes, %d fade channels (budget %.0f ms)",
+           publishMs, dmxMs, int(burning.size()), channels, budget);
+    QCOMPARE(channels, int(composed.size()));
+    if (budget > 0)
+        QVERIFY2(dmxMs <= budget, qPrintable(QString("a burning writeDMX took %1 ms of CPU (budget %2 ms)")
+                                             .arg(dmxMs, 0, 'f', 2).arg(budget)));
+}
+
 namespace
 {
 /* The answers @p in gives at @p ms: one intent a cell (@p cells). */
@@ -633,6 +725,107 @@ Likeness neighboursAlike(EffectInstance *in, qint64 fromMs,
    neighbouring heads' flicker is over 20 s of burning (old code about 0.65
    for every pair; independent flames average about 0). The frames, and
    each head's values, go to QLC_SHOT_DIR when it is set. */
+void FireSpreadPerf_Test::numberAnswersWriteWhatObjectsDid_data()
+{
+    QTest::addColumn<int>("colours");           // 0 fire, 1 or 2 look colours (Front and Behind)
+    QTest::addColumn<int>("fireIntensity");     // under 100: ownLevel() on every head
+    QTest::addColumn<double>("edge");
+    QTest::newRow("fire") << 0 << 100 << 0.354;
+    QTest::newRow("fire, its own level") << 0 << 60 << 0.354;
+    QTest::newRow("fire, no edge") << 0 << 100 << 0.0;
+    QTest::newRow("front, fire behind") << 1 << 100 << 0.354;
+    QTest::newRow("front and behind") << 2 << 100 << 0.354;
+    QTest::newRow("front and behind, its own level") << 2 << 70 << 0.354;
+}
+
+void FireSpreadPerf_Test::numberAnswersWriteWhatObjectsDid()
+{
+    /* Fire Spread answers as numbers to a host that reads them
+       (EFFECTSCRIPT_API.md "Answers as numbers"), objects to one that
+       doesn't: on the whole stage rig (pixels, white pixels, movers,
+       colour wheels, relays), as it kindles, catches, flares and burns,
+       the same DMX either way. */
+    QFETCH(int, colours);
+    QFETCH(int, fireIntensity);
+    QFETCH(double, edge);
+    Doc *doc = m_app->doc();
+    Scene *look = new Scene(doc);
+    QVERIFY(doc->addFunction(look));
+    for (quint32 id : m_lookFixtures)
+        look->addFixture(id);
+    QList<quint32> made;
+    const QColor cols[] = { QColor(0, 80, 255), QColor(200, 0, 160) };
+    for (int c = 0; c < colours; ++c)
+    {
+        QLCPalette *p = new QLCPalette(QLCPalette::Color, doc);
+        p->setValue(cols[c]);
+        QVERIFY(doc->addPalette(p));
+        made << p->id();
+    }
+    QLCPalette *fire = new QLCPalette(QLCPalette::Effect, doc);
+    fire->setScriptPath(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts/fire-spread.js");
+    fire->setEffectParamValue(QStringLiteral("edge"), edge);
+    fire->setEffectParamValue(QStringLiteral("seed"), 327.0);
+    fire->setEffectParamValue(QStringLiteral("colours"), colours > 0 ? 1 : 0);
+    fire->setEffectParamValue(QStringLiteral("fireIntensity"), fireIntensity);
+    fire->setEffectParamValue(EffectRuns::runsKey(), 0);
+    QVERIFY(doc->addPalette(fire));
+    made << fire->id();
+    for (quint32 id : made)
+        look->addPalette(id);
+    auto cleanup = qScopeGuard([&]() {
+        doc->deleteFunction(look->id());
+        for (quint32 id : made)
+            doc->deletePalette(id);
+    });
+
+    EffectInstance numbers(doc, look->id(), fire->id());
+    EffectInstance objects(doc, look->id(), fire->id());
+    QVERIFY2(numbers.isValid(), qPrintable(numbers.error()));
+    objects.m_numberAnswers = false;
+
+    auto key = [](const EffectInstance::DmxWrite &w) {
+        return QString::asprintf("%u/%d.%d=%d r%d s%d x%.5f b%d m%d h%d", w.fixtureId, w.universeId, w.addr,
+                                 int(w.value), int(w.replace), int(w.snap), double(w.scale), int(w.base),
+                                 int(w.multiply), int(w.htp));
+    };
+    int compared = 0, lit = 0;
+    size_t sum = 0;
+    for (qint64 ms = 0; ms <= 13000; ms += 650)
+    {
+        numbers.setOffStageClock(ms);
+        objects.setOffStageClock(ms);
+        numbers.runTick();
+        objects.runTick();
+        // The answers were numbers on one side and objects on the other.
+        if (ms == 0)
+        {
+            QVERIFY(numbers.m_state.property("_answers").isObject());
+            QVERIFY(objects.m_state.property("_answers").isUndefined());
+        }
+        QStringList a, b;
+        for (const EffectInstance::DmxWrite &w : numbers.dmxWrites())
+            a << key(w);
+        for (const EffectInstance::DmxWrite &w : objects.dmxWrites())
+            b << key(w);
+        if (a != b)
+        {
+            int at = 0;
+            while (at < qMin(a.size(), b.size()) && a.at(at) == b.at(at))
+                ++at;
+            QFAIL(qPrintable(QString("at %1 ms: %2 writes as numbers, %3 as objects; first apart #%4: %5 vs %6")
+                             .arg(ms).arg(a.size()).arg(b.size()).arg(at)
+                             .arg(at < a.size() ? a.at(at) : QString("-"))
+                             .arg(at < b.size() ? b.at(at) : QString("-"))));
+        }
+        compared += a.size();
+        lit += a.isEmpty() ? 0 : 1;
+        sum = qHash(a.join(QLatin1Char(';')), sum);
+    }
+    QVERIFY2(lit >= 15, qPrintable(QString("only %1 ticks wrote anything").arg(lit)));
+    REPORT("%d writes the same as numbers and as objects (%zx)", compared, sum);
+}
+
 void FireSpreadPerf_Test::theBurningRigFlickersHeadByHead()
 {
     EffectInstance *in = m_fire;

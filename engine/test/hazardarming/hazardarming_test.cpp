@@ -1567,8 +1567,15 @@ void HazardArming_Test::aSubCueTheRunBringsStillFires()
         waitForCheck();
     }
     QCOMPARE(at("CO2 jet"), 0);
-    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));
-    go();                                   // "Low haze": its first sub-cue sends the jet
+    go();                                   // "Low haze" itself (0.7): the jet out
+    tick(3);
+    waitForCheck();
+    QCOMPARE(at("CO2 jet"), 0);
+    QVERIFY(m_pmj->press(QStringLiteral("1-Down")));    // for the sub-cue on Sub GO
+    ShowControl::Request sub;               // the run's Sub GO: its sub-cue sends the jet
+    sub.command = ShowControl::SubGo;
+    sub.chaser = m_chaser->id();
+    QVERIFY(m_doc->showControl()->execute(sub));
     tick(3);
     waitForCheck();
     QCOMPARE(at("CO2 jet"), 255);
@@ -6000,9 +6007,8 @@ void HazardArming_Test::aSubGoSubCueIsCalled()
     K *k = m_doc->outputRuleKeeper();
     const quint32 jet = named("CO2 jet")->id();
     ShowTreeController *st = m_doc->showTree();
-    // "Low haze" (jet out): a quiet first sub-cue, then one on Sub GO that sends the jet.
-    const quint32 quiet = st->addSubCue(m_c4, QStringLiteral("Quiet"));
-    QVERIFY(quiet != ShowTree::invalidId());
+    // "Low haze" (jet out; GO plays it by itself, 0.7), then a sub-cue on
+    // Sub GO that sends the jet.
     const quint32 hit = st->addSubCue(m_c4, QStringLiteral("Jet hit"));
     QVERIFY(hit != ShowTree::invalidId());
     QVERIFY(setLevel(hit, "CO2 jet", "Full"));

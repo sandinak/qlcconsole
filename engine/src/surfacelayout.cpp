@@ -375,6 +375,18 @@ SurfaceLayout SurfaceLayout::fromJson(const QByteArray &json, QString *error)
                                                               : l.m_keySurface;
             l.m_keySizes << k;
         }
+        for (const QJsonValue &v : keys.value(QStringLiteral("strips")).toArray())
+        {
+            const QJsonObject o = v.toObject();
+            LabelStrip st;
+            st.name = o.value(QStringLiteral("name")).toString();
+            for (const QJsonValue &c : o.value(QStringLiteral("keys")).toArray())
+                st.channels << quint32(c.toInt());
+            st.pitchMm = o.value(QStringLiteral("pitchMm")).toDouble();
+            st.bandMm = o.value(QStringLiteral("bandMm")).toDouble();
+            if (st.channels.size() >= 2)
+                l.m_labelStrips << st;
+        }
     }
     l.m_size = QSizeF(root.value(QStringLiteral("width")).toDouble(), root.value(QStringLiteral("height")).toDouble());
 

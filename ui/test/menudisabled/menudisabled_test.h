@@ -1,6 +1,6 @@
 /*
   Q Light Controller Plus
-  programmingguide_test.h
+  menudisabled_test.h
 
   Copyright (C) Branson Matheson
 
@@ -17,25 +17,22 @@
   limitations under the License.
 */
 
-#ifndef PROGRAMMINGGUIDE_TEST_H
-#define PROGRAMMINGGUIDE_TEST_H
+#ifndef MENUDISABLED_TEST_H
+#define MENUDISABLED_TEST_H
 
 #include <QObject>
-#include <QVariant>
 
-class ProgrammingGuide_Test : public QObject
+/* A disabled item in a Qt-drawn menu inside the App window reads grey on
+   every theme: the bundled chrome QSS (resources/qss/default.qss, as
+   AppUtil::getStyleSheet("MAIN") gives it to App) set QMenu's colour for
+   every state, so "Rig and Universes… (apply a venue first)" looked like
+   any other item (bench, 2026-12-17). Measured from the drawn pixels. */
+class MenuDisabled_Test final : public QObject
 {
     Q_OBJECT
 
 private slots:
-    void initTestCase();
-    void cleanupTestCase();
-
-    /** The first-run guide fires exactly once, ever. */
-    void theGuideShowsOnceAndThenNeverAgain();
-
-private:
-    QVariant m_saved;       ///< the real setting, put back afterwards
+    void disabledMenuItemsAreDrawnGreyOnEveryTheme();
 };
 
 #endif

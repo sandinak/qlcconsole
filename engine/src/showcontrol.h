@@ -236,8 +236,11 @@ public:
     /** Any thread may be in run() while this is set or cleared (an MSC or
      *  OSC GO on its plugin's thread): run() takes its own copy under a
      *  lock, so the one it calls lives until that call returns. */
-    void setRehearse(const Rehearse &rehearse);
+    void setRehearse(const Rehearse &rehearse, bool sendsOut = false);
     bool rehearsing() const;
+    /** A rehearsal is set and holds a GO's show control out (QLab / OSC /
+     *  MSC). One run on the rig (Rehearsal mode) sends it as the GO does. */
+    bool rehearsalHoldsOut() const;
 
     /** THE emergency stop: ALL OFF through run(), from @a route. Every
      *  ALL OFF, Stop All and panic calls this one function, so they can't
@@ -608,6 +611,8 @@ private:
     /** Hits Sub GO started whose cue is no longer live: let go; and GO
      *  leaving the cue starts its hits' turns over. */
     void letGoDisarmedHits();
+    /** ALL OFF: forget the hits Sub GO started and holds. Main thread only. */
+    void clearSubGoHits();
 
     HitFlashOf m_hitFlashOf;
     quint32 m_subGoCue = UINT_MAX;      ///< the cue whose hits take turns
@@ -644,6 +649,7 @@ private:
     QString m_mscInput;
     RunHandler m_runHandler;            ///< the App's runCommand(); empty: none
     std::shared_ptr<const Rehearse> m_rehearse; ///< setRehearse(); null: none
+    bool m_rehearseSends = false;       ///< setRehearse()'s sendsOut
     mutable QMutex m_rehearseLock;      ///< guards m_rehearse (run() is called from any thread)
     Source m_source;                    ///< of the command being carried out
     quint32 m_sourceUniverse;           ///< MSC: the universe it came in on

@@ -49,18 +49,23 @@ settings, floor follow phases 1 and 2, and the Windows classroom work (Pad
 Run, MSC and MTC in on Windows). What each still needs is in its section
 below.
 
+Landed on next (train/next-i3, 2026-12-18): Rehearsal mode and Rehearse a
+cue list, the read-only OLA node check, the Show Tree Library's group rows,
+RDM discovery and setup (PR #12), and WLED pixels by DDP (PR #11). Their
+leftovers (real-WLED check, Pi OLA bench, RDM on real fixtures) stay in
+their sections below. The sub-cue rework was held back (the table below).
+
 Built on a branch, waiting for a `next` train or the owner's OK:
 
 | Item | Branch | State |
 |---|---|---|
 | UI redesigns R1–R3, A, B, C, S, StateColours roles, Student cue page | `claude/project-thread-spc8ug` | built; waits for the owner to merge into next |
-| Sub-cues: GO plays the cue's own look, Sub GO loops | `claude/project-thread-v2k2ug` | built, being tested |
+| Sub-cues: GO plays the cue's own look, Sub GO loops | `claude/project-thread-v2k2ug` | built; 7 test programs fail (strict on train/next-i 2026-12-18), held out of next |
 | RGB-only fixtures ride a virtual dimmer | `claude/project-thread-bll4l1` (PR #7) | built; Edit Live's encoder trim and Build's encoders still bake into colour |
 | Connections: Protocol and Target columns (bench M10) | `claude/project-thread-cxa8r6` | built |
 | Video track mute cuts sound only; Disable stops a track (bench M8) | `claude/project-thread-eojjv3-next` | built |
 | X-Touch board ideas: mute to black, Solo flash, F1 blink, leaving Operate asks, a Design/Operate key | `claude/project-thread-68t0cz` | built, pool gate running |
-| Rehearsal mode and Rehearse a cue list | `claude/project-thread-k7wolf` | being built (docs/design/REHEARSAL_MODE.md) |
-| Remote OLA node check, read-only | `claude/project-thread-0cradu` | built; Fix, discovery and a Pi bench are left |
+| Hold updates for a show (a lockout between two dates; ROI: no surprise version during tech week or a run, one settings row, no new model) | `claude/project-thread-n6dp54` | built, CI green on PR #36; pool `--strict` left |
 
 Waiting on the owner:
 - **Web fixture library** (search QLC+ and Open Fixture Library from Add
@@ -179,6 +184,49 @@ the bar. Fix in his file (Width="40"); ask before touching it.
 - EffectFit's "Runs on N of M" does not count floor lights (it cannot know
   where a fixture stands): a followspot look with step bars in it reads
   "Runs on 2 of 6". Teach it the floor, or say why.
+
+## OLA nodes: check now, more later (claude/project-thread-0cradu, 2026-12-15, for `next`/0.7)
+
+Built: the read-only check (`OlaNodeCheck`, ui/src/olanodecheck.*): every
+unicast Art-Net / sACN target that answers olad's web API on :9090 has its
+patch read and compared (an input listening for exactly what is sent, an
+output behind it); footer `ola.config` with Open OLA Page, the leg's ⚠ in
+Connections, live status in the connection settings. Help: connections.md
+"OLA nodes". Tested against a real olad 0.10.9's answers.
+
+ROI: reach = any show with a Pi/OLA node (the owner's rig has one on the show VLAN);
+cost ~1 day; it turns "why is that universe dark" into one footer line.
+
+Leftovers, not built (each its own yes):
+- **Bench on the real node** (the Pi's OLA, 172.18.2.218): open a show sending
+  it Art-Net, see the right line; unpatch its output on the OLA page, see the
+  footer within 30 s.
+- **Fix on Node**: write the missing input/output patch with olad's
+  `/new_universe` / `/modify_universe` POSTs after a confirmation, as WLED's
+  Fix on Device (~1-2 days). Art-Net net/subnet live in OLA's plugin config
+  files, not the web API, so only the universe's low nibble can be matched.
+- **Discovery**: olad registers its web page over DNS-SD; WledDiscovery's
+  mDNS browse could list OLA nodes, which would also cover multicast sACN
+  (no address in the patch today) (~1 day).
+- olad on another web port (`-p`): one setting, if anyone asks.
+
+## RDM: find and set up fixtures (his ask 2026-12-16, 0.7; docs/design/RDM_DISCOVERY.md)
+
+- ~~Phase 1 (find, read, set) and phase 2's core (RdmUid on a fixture, In
+  the Show, send the show's address)~~ built on claude/project-thread-e2858j
+  (PR #12): Art-Net per-port RDM (`QLCIOPlugin::sendRDMToPort`), AtcFlush,
+  multi-block TOD, `RdmSession`, `RdmDevicesDialog` from Connections. Needs
+  the pool's `--strict`, then a bench: OLA's dummy RDM devices on the Pi
+  (patch its dummy RDM port to an Art-Net universe), then the USB Pro
+  (on order 2026-12-16) on a real RDM fixture.
+- Left: Connections' node row saying **RDM · N devices** once searched; the
+  Patch dialog's **From RDM…** (create fixtures from what was found);
+  **Move Fixture to the Device's Address** (only the device side is
+  offered); ACK_OVERFLOW answers re-asked and joined (none of phase 1's PIDs
+  overflow); the old upstream RDM Manager (`ui/src/rdmmanager.*`, never
+  reachable) can go once the raw-PID panel is an Advanced disclosure here.
+- Phase 3: sensors, lamp/device hours, pan/tilt invert, RDMnet/LLRP for
+  sACN-world gateways (needs a device to bench).
 
 ## Workspace levels: after L1 (board Q249, Q340–Q344)
 
@@ -492,11 +540,17 @@ device, universes spanned as WLED lays them out, its own run of Art-Net
 universes, Fix on Device for Multi RGB, the route finding, both-ways said.
 
 - [ ] Not checked on the real WLED 16.0.1 (172.18.2.100): Branson's check.
-- [ ] DDP (WLED's own pixel protocol, UDP 4048) as its own connection,
-  "Network (WLED pixels, DDP)": one fixture, N heads, no universes. Plugs in
-  at WledFixture::sendsUniverses() (false: pixelDefinition() gets one run)
-  and a DDP output plugin reading the fixture's channels; Fix on Device needs
-  only Receive realtime streams on.
+- [x] DDP (WLED's own pixel protocol, UDP 4048) as its own connection,
+  "Network (WLED pixels, DDP)": built 2026-12-16 for 0.7 (plugins/ddp, the
+  DdpTransport; WledFixture::sendsDdp(), PatchPlanner::ddpPart()). Leftovers:
+  - [ ] Not checked on the real WLED 16.0.1 (172.18.2.100) by DDP:
+    Branson's check (Add Fixture ▸ Lantern ▸ Network (WLED pixels, DDP),
+    Fix on Device, a chase).
+  - [ ] The Patch dialog's planner places a DDP pixel WLED like an Art-Net
+    one (one universe); the footer's Give It Its Own Universe routes it.
+  - [ ] DDP from a non-WLED pixel controller (ESPixelStick, Falcon): only a
+    WLED model is offered; a generic pixel definition would need its own
+    mode list.
 - [ ] A pixel WLED in the inventory: the Patch dialog's planner places
   fixtures within one universe; patch it with Give It Its Own Universe.
 
@@ -2147,7 +2201,9 @@ From the 2026-08 ideas list (DONE.md), still not built:
   capture the same day (`00`/`74`/`AD` only, no RDM bit) is in ArtNet_Test.
 
 - **RDM configuration tooling — DMX-Workshop-class rig setup (NEW, 2026-08-25,
-  Branson)** — make the desk the thing you use to *set up* the rig, not just
+  Branson; BUILT for 0.7 2026-12-16, see "RDM: find and set up fixtures"
+  at the top and docs/design/RDM_DISCOVERY.md — the notes below are the
+  history)** — make the desk the thing you use to *set up* the rig, not just
   drive it: discover devices, read what they are, and set DMX address /
   personality / inverts from the console instead of climbing to every fixture's
   menu or carrying a laptop with DMX-Workshop on it.

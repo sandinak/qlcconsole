@@ -120,6 +120,18 @@ public:
          *  QLC_UNIVERSE_SCHED (not the setting) asked */
         Universe::ThreadPriority universePriority = Universe::PriorityStandard;
         bool universePriorityOverridden = false;
+        /** The universe threads running, and the most this computer runs
+         *  real-time (-1: no limit) */
+        int universeThreads = 0;
+        int universeRealtimeLimit = -1;
+        /** Real-time is set, but this show is past the limit: they run as
+         *  Standard */
+        bool universesPastRealtime() const
+        {
+            return !universePriorityOverridden
+                && Universe::threadPriorityFor(universePriority, universeThreads, universeRealtimeLimit)
+                   != universePriority;
+        }
         MasterTimer::FrameTiming frames;
         double sendP99Ms = -1;      ///< tick to send, all universes; -1 none
 

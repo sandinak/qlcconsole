@@ -155,7 +155,10 @@ public:
          *  QVariantList of chips, each a QVariantMap -- "kind" (colour,
          *  level, position, more), "colour" (a swatch's), "text", "key"
          *  (the look's key) and "tracked" (carried in: grey, italic). */
-        LooksRole = Qt::UserRole + 54
+        LooksRole = Qt::UserRole + 54,
+        /** The row spans its columns (a song section): set on a row built
+         *  off the view, made so in it (patchRows()). */
+        SpannedRole = Qt::UserRole + 55
     };
 
     /** The colour of a lit badge ("follow" while it follows). */
@@ -303,6 +306,22 @@ public:
     void applyNoteMarks();
     ShowNotesList *showAllNotes();
 private:
+    /** The marks of the rows under @a root, a tree being built off the
+     *  view (buildTree()); the view's own rows when null. */
+    void applyBackwashMarksIn(QTreeWidgetItem *root);
+    void refreshFollowBadgesIn(QTreeWidgetItem *root);
+    void applyNoteMarksIn(QTreeWidgetItem *root);
+    /** Every row under @a root (the view's own when null), each before
+     *  the rows under it. A QTreeWidgetItemIterator needs a view. */
+    QList<QTreeWidgetItem *> treeRows(QTreeWidgetItem *root) const;
+    /** Make @a old's rows what @a fresh's are (fresh is emptied): a row
+     *  found again by what it is keeps its place, its open state and its
+     *  selection and takes the new row's text and data, repainted only
+     *  when they changed; new rows go in, rows gone come out. */
+    void patchRows(QTreeWidgetItem *old, QTreeWidgetItem *fresh);
+    /** The rows on screen while patchRows() runs. */
+    QSet<QTreeWidgetItem *> m_onScreen;
+
     QMenu *m_lastWarningMenu = nullptr;
     void setupBackwashMarks();
     void setupNotes(QSplitter *pageSplit);
@@ -448,6 +467,10 @@ public:
     /** In place of opening it in Build when nothing is docked (tests). */
     typedef std::function<bool(quint32 functionId)> FunctionOpener;
     void setFunctionOpener(const FunctionOpener &opener) { m_functionOpener = opener; }
+    /** A cue list's Rehearse… (REHEARSAL_MODE.md A): the App hands the
+     *  list to the Run tab, which rehearses it on its own clock. */
+    typedef std::function<bool(quint32 listId)> ListRehearser;
+    static void setListRehearser(const ListRehearser &rehearser);
     /** Where else @a functionId plays, besides cue @a cueId: "cue 0.0.3
      *  Announcer", "collection 0.0.4-SHOUT" (W0, the "also in" line). */
     QStringList alsoIn(quint32 functionId, quint32 cueId) const;
@@ -490,11 +513,18 @@ public:
      *  with the new list selected. False: not sent
      *  (ShowTreeController::whyNotSend), or nothing was upgraded. */
     bool sendToShowTree(quint32 chaserId, QWidget *parent = nullptr);
-    /** Build's "Record it as a cue in the Show Tree ▸": the tree comes
-     *  forward with a cue selected (the selected one, else the last cue of
-     *  the current production's main list) and Record focused. False: no
-     *  cue to record after (Record stays greyed; the hint says so). */
-    bool readyToRecord();
+    /** Build's Record as a Cue: a new cue that plays function @a functionId
+     *  itself (a ▣ layer: an edit of it shows in the cue), named after it,
+     *  after the selected cue -- none selected, at the end of the current
+     *  production's main list; no list, the first one is made as New (here)
+     *  makes it. One undo step. The tree comes forward with it selected:
+     *  Design previews it as any cue selected, except over a list that
+     *  runs; in Operate what plays goes on. The cue (invalid: none made). */
+    quint32 recordAsCue(quint32 functionId);
+    /** Shows @a cueId, just made, with nothing on stage changed by it: a
+     *  docked Workbench that is live, or docked while a cue list runs (in
+     *  Design or Operate), stays on what it has. False when the tree's selection stays there too. */
+    bool showMadeCue(quint32 cueId);
     /** W5: Restore original for list @a listId: asks, then the list leaves
      *  the tree, the originals go back to their folders and what fires the
      *  list fires the chaser again; one undo step. */
@@ -914,6 +944,21 @@ public:
      *  receives and whether the last edit changed it: the cue row's
      *  tooltip in the tree. */
     QString cueTrackingTip(quint32 cueId) const;
+    /** m_st->resolved(@a list): once per list inside a ResolveScope (the
+     *  tree built, the page shown), straight through outside one. */
+    QList<ShowTree::ResolvedCue> resolvedOf(const ShowTree::CueList &list) const;
+    /** While one lives, resolvedOf() keeps what it worked out; the last to
+     *  go (or any change to the tree) lets go of it. */
+    class ResolveScope
+    {
+    public:
+        explicit ResolveScope(const ShowTreeView *view);
+        ~ResolveScope();
+        ResolveScope(const ResolveScope &) = delete;
+        ResolveScope &operator=(const ResolveScope &) = delete;
+    private:
+        const ShowTreeView *m_view;
+    };
     /** The tree's badge column (the second): its width, kept as the tree
      *  pane is resized, set by dragging the line between the columns and
      *  remembered (QSettings). */
@@ -1015,6 +1060,8 @@ public:
      *  (a line between rows, or a frame round a cue); null: none. */
     QRect dropIndicator() const;
 private:
+    mutable int m_resolveScope = 0;
+    mutable QHash<quint32, QList<ShowTree::ResolvedCue>> m_buildResolved;
     void selectLayers(quint32 cueId, const QList<quint32> &layers);
     QString layerNote(int count, quint32 cueId, bool copied) const;
 public:
@@ -1164,6 +1211,12 @@ public:
     bool isPinned(int kind, quint32 id) const;
     void setPinned(int kind, quint32 id, bool pinned);
 
+signals:
+    /** The person deleted cues or layers (Delete, the context menu): the
+     *  undo tip (Tips::undoDelete()). Not for a list or production, whose
+     *  question already says Undo brings it back. */
+    void deletedByHand();
+
 public slots:
     void reload();
     void slotNewProduction();
@@ -1218,6 +1271,8 @@ private slots:
     void slotCueNoMibToggled(bool on);
     int tcFps() const;
     void slotCueTimecodeEdited();
+    /** Called At (Rehearse a list, REHEARSAL_MODE.md A): typed */
+    void slotCueCalledAtEdited();
     void slotCueTimecodeLearn();
     void slotListFollowTimecodeToggled(bool on);
     void refreshFocusCallState();
@@ -1339,7 +1394,9 @@ private:
     QTreeWidgetItem *findItem(quint32 id, quint32 cueId) const;
     void saveExpanded();
     /** Preview the selected cue (Design mode, tab on screen), else stop. */
-    void syncPreview();
+    /** @a pick: the cue is newly picked (ShowTreeController::pickCue()),
+     *  started once here rather than picked and then previewed again. */
+    void syncPreview(bool pick = false);
 
     // Play / Solo on the cue and layer pages (showtreeplay.cpp)
     /** A page's Play / Stop and Solo row; @a prefix names them
@@ -1491,6 +1548,8 @@ private:
     QPushButton *m_cueBlockingRename = nullptr;
     void fillCueBlocking();
     QWidget *m_cueTcRow = nullptr;          //!< "At timecode": the field and Learn
+    /** "Called at" (Timing tab): when Rehearse calls the cue (Cue::calledAt) */
+    class QLineEdit *m_cueCalledAt = nullptr;
     QLineEdit *m_cueTc = nullptr;
     QPushButton *m_cueTcLearn = nullptr;
     QCheckBox *m_listFollowTc = nullptr;
@@ -1539,6 +1598,15 @@ private:
     void revertCueTimes();
     QWidget *m_cueAdvanceRow = nullptr;
     QLabel *m_cueSubCues = nullptr;
+    /** 0.7: a cue's sub-cues "At the end" -- Stop / Loop to .1 -- on the
+     *  cue's page and each sub-cue's, beside Advance. */
+    QComboBox *m_subEnd = nullptr;
+public:
+    /** "Make 4 a step of its own" on the cue on the page (or a sub-cue's
+     *  cue): an older show's cue whose first sub-cue plays with GO. The
+     *  hint says what changed, or why not. */
+    bool makeCueOwnStep();
+private:
     QToolButton *m_newSubCue = nullptr;
 public:
     /** + Sub-cue: a sub-cue of the selected cue (after the selected

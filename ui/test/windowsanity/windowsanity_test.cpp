@@ -86,6 +86,7 @@
 #include "preshowcheck.h"
 #include "showreviewpanel.h"
 #include "pmjlamplogdialog.h"
+#include "rdmdevicesdialog.h"
 #include "boardlogdialog.h"
 #include "controlsurfaceswindow.h"
 #include "showmanager/songtempodialog.h"
@@ -93,11 +94,14 @@
 #include "showmanager/rehearsebar.h"
 #include "rehearsal.h"
 #include "newboarddialog.h"
+#include "surfacekeylabels.h"
+#include "surfacelayout.h"
 #include "cuecallsdialog.h"
 #include "crewcalls.h"
 #include "showtreecontroller.h"
 #include "fixturemanager.h"
 #include "fixturegroup.h"
+#include "tipsdialog.h"
 
 #include "windowsanity_test.h"
 
@@ -308,6 +312,12 @@ QList<Row> windows()
          << row("AppSettings", QStringLiteral("Settings"), [](App *a) { a->slotAppSettings(); })
          << row("AppSettings", QStringLiteral("Settings, rig network"), [](App *a) { a->showRigNetworkSettings(); })
          << row("ShowSettingsDialog", QStringLiteral("Show Settings"), [](App *a) { a->openShowSettings(); })
+         // Settings ▸ General ▸ Tips ▸ All Tips… (AppSettings opens it over itself).
+         << row("TipsDialog", QStringLiteral("All Tips"), [](App *a) {
+                TipsDialog *d = new TipsDialog(a);
+                d->setAttribute(Qt::WA_DeleteOnClose);
+                d->show();
+            })
          << row("UnsavedChangesDialog", QStringLiteral("Unsaved changes"),
                 [](App *a) { a->slotShowUnsavedChanges(); })
          << row("AddressTool", QStringLiteral("Address tool"), [](App *a) { a->slotAddressTool(); }, RemembersPlace)
@@ -420,6 +430,15 @@ QList<Row> windows()
                 d->setAttribute(Qt::WA_DeleteOnClose);
                 d->show();
             })
+         // Connections: right-click an Art-Net node, its port or a USB universe ▸ Find RDM Devices…
+         // (ConnectionsTree::openRdmDevices()). No plugin: opening it sends nothing.
+         << row("RdmDevicesDialog", QStringLiteral("RDM devices"), [](App *a) {
+                RdmDevicesDialog *d = new RdmDevicesDialog(a->doc(), a);
+                d->setAttribute(Qt::WA_DeleteOnClose);
+                d->addNodePort(nullptr, 0, QStringLiteral("2.0.0.10"), QStringLiteral("Art-Net node"), 1, 0, 0);
+                d->addNodePort(nullptr, 0, QStringLiteral("2.0.0.10"), QStringLiteral("Art-Net node"), 2, 1, -1);
+                d->show();
+            })
          // Connections ▸ Control surfaces ▸ Controller setup ▸ Set Up…
          << row("SurfaceSetupDialog", QStringLiteral("Controller setup"),
                 [](App *a) { SurfaceSetupDialog::open(a->doc(), a); })
@@ -433,6 +452,13 @@ QList<Row> windows()
                 NewBoardDialog::ask(a->doc(), a, QStringLiteral("MIDI"), QStringLiteral("APC40 mkII"),
                                     QStringLiteral("Akai APC40 mkII"),
                                     QStringList() << QStringLiteral("Akai APC40 mkII") << QStringLiteral("Akai APC40"));
+            })
+         // A board set up whose keys do other jobs than their printed names (the X-Touch's
+         // F-keys): "Print label strips?" (App's autoPatched → LabelStripOffer::offer()).
+         << row("LabelStripOffer", QStringLiteral("Print label strips"), [](App *a) {
+                LabelStripOffer *o = new LabelStripOffer(a->doc(), 0,
+                                                         SurfaceLayout::forProfile(QStringLiteral("Behringer X-Touch")), a);
+                o->show();
             })
          // A footer surfaces chip ▸ ▾ ▸ a board ▸ Board Log… (App::openBoardLog()).
          << row("BoardLogDialog", QStringLiteral("Board log"),

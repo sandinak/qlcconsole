@@ -269,6 +269,7 @@ private slots:
     void aBarLitInSectionsLightsOnlyAboveThem();
     void aFixturesLightFollowsWhatItsDefinitionPutsOut();
     void stepBarsTippedUpstageWashTheTopOfTheCyc();
+    void panningKeepsTheWashOnTheCyc();
     void aPixelBarsLightComesFromItsLitPixels();
     void aBarHungOnATrussShinesOutOfItsFace();
     void aLanternHangsOffATowerAndGlowsAllRound();
@@ -528,6 +529,9 @@ private slots:
     void aDragFromTheInventoryCarriesEverySelectedFixture();
     void theInventoryButtonShowsAndHidesThePanel();
     void addToInventoryFromTheStudioShowsTheNewFixture();
+    /** Every Add to Inventory, not only the first, shows in the Plot layers'
+     *  "Not on the plot" folder at once; a fixture deleted leaves it. */
+    void thePlotLayersListWhatAddToInventoryMade();
     void aDropOnALockedPlotIsRefused();
     void addNetworkNodePlacesItWhereTheMenuWasOpened();
     void addNetworkNodeCancelledAddsNothing();

@@ -23,6 +23,7 @@
 #include <QGroupBox>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDateEdit>
 #include <QSettings>
 #include <QSpinBox>
 #include <QDoubleSpinBox>
@@ -63,6 +64,8 @@
 #include "apputil.h"
 #include "transportclick.h"
 #include "showlevel.h"
+#include "tips.h"
+#include "tipsdialog.h"
 #ifdef QLC_AI_ASSIST
 #include "aisettingspage.h"
 #endif
@@ -329,6 +332,44 @@ AppSettings::AppSettings(App *app, QWidget *parent)
                                               "the view it was saved in."));
         viewLayout->addWidget(m_newShowsClassicCheck);
         mainLayout->addWidget(viewGroup);
+    }
+
+    // Tips (docs/design/TIPS.md): this computer's, the same switch as
+    // View ▸ Tips. Show Tips Again and All Tips… act at once.
+    {
+        QGroupBox *tipsGroup = new QGroupBox(tr("Tips"), this);
+        tipsGroup->setObjectName(QStringLiteral("settingsTipsGroup"));
+        tipsGroup->setProperty("helpTopic", QStringLiteral("getting-started.md#tips"));
+        QVBoxLayout *tipsLayout = new QVBoxLayout(tipsGroup);
+        m_tipsCheck = new QCheckBox(tr("Show tips"), tipsGroup);
+        m_tipsCheck->setObjectName(QStringLiteral("settingsShowTips"));
+        m_tipsCheck->setChecked(Tips::enabled());
+        m_tipsCheck->setToolTip(tr("A tip in the footer, once, when there is a faster way to do what you just "
+                                   "did. Tips show in Design, never in Operate. The same switch as View ▸ Tips."));
+        tipsLayout->addWidget(m_tipsCheck);
+        QHBoxLayout *tipsRow = new QHBoxLayout();
+        QPushButton *again = new QPushButton(tr("Show Tips Again"), tipsGroup);
+        again->setObjectName(QStringLiteral("settingsShowTipsAgain"));
+        again->setToolTip(tr("Every tip you've seen or turned off can show again, and the offers you "
+                             "answered Never to ask again. Nothing saved in a show changes."));
+        QLabel *againDone = new QLabel(tipsGroup);
+        againDone->setObjectName(QStringLiteral("settingsShowTipsAgainDone"));
+        connect(again, &QPushButton::clicked, this, [againDone]() {
+            Tips::instance()->showAgain();
+            againDone->setText(tr("Done: tips and offers will show again."));
+        });
+        QPushButton *all = new QPushButton(tr("All Tips…"), tipsGroup);
+        all->setObjectName(QStringLiteral("settingsAllTips"));
+        all->setToolTip(tr("Every tip, each with its own box and Show Me"));
+        connect(all, &QPushButton::clicked, this, [this]() {
+            TipsDialog dlg(this);
+            dlg.exec();
+        });
+        tipsRow->addWidget(again);
+        tipsRow->addWidget(all);
+        tipsRow->addWidget(againDone, 1);
+        tipsLayout->addLayout(tipsRow);
+        mainLayout->addWidget(tipsGroup);
     }
 
     // At start: the last show, again (this computer's).
@@ -747,6 +788,46 @@ AppSettings::AppSettings(App *app, QWidget *parent)
                                 "the next time you quit qlcconsole -- never during a show. "
                                 "Off: the footer says an update is there and you choose."));
     updLayout->addWidget(m_updateAuto);
+
+    // The show hold (a lockout while the show is finalised and run): its
+    // own row, not under "Check for updates" -- it also stops an install
+    // found by hand or staged before the hold.
+    {
+        const QDate today = QDate::currentDate();
+        const QDate until = UpdateChecker::holdUntil();
+        const bool on = until.isValid() && until >= today;
+        QDate from = UpdateChecker::holdFrom();
+        if (on == false || from.isValid() == false)
+            from = today;
+        QHBoxLayout *holdRow = new QHBoxLayout();
+        m_updateHold = new QCheckBox(tr("Hold updates for a show, from"), updGroup);
+        m_updateHold->setObjectName(QStringLiteral("settingsUpdateHold"));
+        m_updateHold->setChecked(on);
+        m_updateHold->setToolTip(tr("From the final rehearsals to the last performance: between these "
+                                    "dates (both included) qlcconsole does not look for, download or "
+                                    "install an update, whatever is set above. Help > Check for "
+                                    "Updates... still shows what is out."));
+        holdRow->addWidget(m_updateHold);
+        m_updateHoldFrom = new QDateEdit(from, updGroup);
+        m_updateHoldFrom->setObjectName(QStringLiteral("settingsUpdateHoldFrom"));
+        m_updateHoldFrom->setCalendarPopup(true);
+        holdRow->addWidget(m_updateHoldFrom);
+        holdRow->addWidget(new QLabel(tr("to"), updGroup));
+        m_updateHoldUntil = new QDateEdit(on ? until : today.addDays(28), updGroup);
+        m_updateHoldUntil->setObjectName(QStringLiteral("settingsUpdateHoldUntil"));
+        m_updateHoldUntil->setCalendarPopup(true);
+        m_updateHoldUntil->setMinimumDate(m_updateHoldFrom->date());
+        holdRow->addWidget(m_updateHoldUntil);
+        holdRow->addStretch();
+        updLayout->addLayout(holdRow);
+        // The end never before the start.
+        connect(m_updateHoldFrom, &QDateEdit::dateChanged, m_updateHoldUntil, &QDateEdit::setMinimumDate);
+        connect(m_updateHold, &QCheckBox::toggled, m_updateHoldFrom, &QWidget::setEnabled);
+        connect(m_updateHold, &QCheckBox::toggled, m_updateHoldUntil, &QWidget::setEnabled);
+        m_updateHoldFrom->setEnabled(on);
+        m_updateHoldUntil->setEnabled(on);
+    }
+
     connect(m_updateCheck, &QCheckBox::toggled, m_updateChannel, &QWidget::setEnabled);
     connect(m_updateCheck, &QCheckBox::toggled, m_updateAuto, &QWidget::setEnabled);
     m_updateChannel->setEnabled(m_updateCheck->isChecked());
@@ -881,6 +962,10 @@ void AppSettings::slotTransmitAnyway()
 
 void AppSettings::accept()
 {
+    // Tips: this computer's switch (View ▸ Tips follows it)
+    if (m_tipsCheck != nullptr)
+        Tips::instance()->setEnabled(m_tipsCheck->isChecked());
+
     // The show's rig networks (saved with it) and this machine's gate choice
     {
         QStringList bad;
@@ -993,6 +1078,10 @@ void AppSettings::accept()
         UpdateChecker::setCheckEnabled(m_updateCheck->isChecked());
         UpdateChecker::setChannel(UpdateChecker::Channel(m_updateChannel->currentData().toInt()));
         UpdateChecker::setAutoInstall(m_updateAuto->isChecked());
+        if (m_updateHold->isChecked())
+            UpdateChecker::setHold(m_updateHoldFrom->date(), m_updateHoldUntil->date());
+        else
+            UpdateChecker::setHold(QDate(), QDate());
     }
 
     static_cast<SystemTuningPage *>(m_performancePage)->apply();

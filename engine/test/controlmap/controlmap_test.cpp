@@ -1089,8 +1089,9 @@ void ControlMap_Test::aCueListGoesAndACueJumps()
 }
 
 /* Make Sub-cues (2026-11-12) keeps the cue's id, so a control learned on
-   cue 3 still plays it once it is sub-cue 2.2: its cue's step at that
-   sub-cue, as /go 2.2 does -- and armed with its cue's list. */
+   cue 3 still plays it once it is sub-cue 2.1 (0.7: GO plays cue 2 itself,
+   so nothing stands for it as 2.1): its cue's step at that sub-cue, as
+   /go 2.1 does -- and armed with its cue's list. */
 void ControlMap_Test::aCueMadeASubCueStillJumps()
 {
     ShowTreeController *st = m_doc->showTree();
@@ -1119,7 +1120,8 @@ void ControlMap_Test::aCueMadeASubCueStillJumps()
     QVERIFY2(st->makeSubCues({ cues.at(2) }, cues.at(1), &msg), qPrintable(msg));
     QVERIFY(st->isSubCue(cues.at(2)));
     QVERIFY(cm->targetExists(ControlMap::cue(cues.at(2))));
-    QVERIFY(cm->targetName(ControlMap::cue(cues.at(2))).contains("2.2"));
+    QVERIFY2(cm->targetName(ControlMap::cue(cues.at(2))).contains("2.1"),
+             qPrintable(cm->targetName(ControlMap::cue(cues.at(2)))));
     cm->setRunTabList(listId);
     QVERIFY(cm->isArmed(ControlMap::cue(cues.at(2))));
     cm->setRunTabList(ShowTree::invalidId());
@@ -1133,15 +1135,15 @@ void ControlMap_Test::aCueMadeASubCueStillJumps()
     QStringList said;
     connect(m_doc->showControl(), &ShowControl::commandHandled, this,
             [&said](const QString &what, bool done) { said << QStringLiteral("%1 %2").arg(what).arg(done); });
-    QCOMPARE(chaser->subCueCount(1), 2);
-    QCOMPARE(ShowControl::cueName(chaser, 1, 1), QString("2.2"));
+    QCOMPARE(chaser->subCueCount(1), 1);
+    QCOMPARE(ShowControl::cueName(chaser, 1, 0), QString("2.1"));
     send(11, 127);
     tick(2);
     QVERIFY2(chaser->isRunning(), qPrintable(said.join(" / ")));
     QCOMPARE(chaser->currentStepIndex(), 1);
     QCOMPARE(taken.count(), 1);
-    QCOMPARE(taken.last(), qMakePair(1, 1));         // cue 2's step, at sub-cue 2.2
-    QCOMPARE(chaser->currentSubCueIndex(), 1);
+    QCOMPARE(taken.last(), qMakePair(1, 0));         // cue 2's step, at sub-cue 2.1
+    QCOMPARE(chaser->currentSubCueIndex(), 0);
     send(11, 0);
 
     // A control on cue 2 itself (it has sub-cues: its step plays their
@@ -4785,6 +4787,52 @@ void ControlMap_Test::subGoTwoHeldFlashHitsBothLetGo()
     QCOMPARE(m_doc->showControl()->subGoHeldCount(), 0);
     m_doc->function(st->cueList(listId)->chaser)->stop(FunctionParent::master());
     tick(3);
+    m_doc->setMode(Doc::Design);
+}
+
+/* The 2026-12-19 show-safety read: an ALL OFF from OSC or MSC runs on the
+   plugin's thread, and it cleared the held Sub GO hits there while the main
+   thread could be adding or letting go of one. It clears them on the main
+   thread now; the hits still stop at once. */
+void ControlMap_Test::allOffFromAnotherThreadClearsSubGoOnTheMainThread()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(2, &cues);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 one = st->addHit(ShowTree::HitScope::Cue, cues.at(0), "Ooh");
+    litHit(m_doc, one);
+    Function *f1 = m_doc->function(st->lookFunction(one));
+    QVERIFY(f1 != nullptr);
+    const quint32 kSub = kNote + 6;
+    ShowControl *sc = m_doc->showControl();
+    cm->setBinding({ 0, kNote, ControlMap::cueList(listId), ControlMap::Toggle });
+    cm->setBinding({ 0, kSub, ControlMap::job(ControlMap::SubGoTarget), ControlMap::Toggle });
+    cm->setBinding({ 0, kNote + 9, ControlMap::hit(one), ControlMap::Momentary });
+    sc->setGoGuardMs(0);
+    m_doc->setMode(Doc::Operate);
+    send(kNote, 127); send(kNote, 0); tick(3);
+    send(kSub, 127); tick(2);                       // a board's Sub GO, held: Ooh
+    QVERIFY(f1->isRunning());
+    QCOMPARE(sc->subGoHeldCount(), 1);
+
+    bool ran = false;
+    QThread *osc = QThread::create([sc, &ran]() {
+        ShowControl::Request off;
+        off.command = ShowControl::AllOff;
+        ran = sc->run(off, ShowControl::RouteOsc);
+    });
+    osc->start();
+    QVERIFY(osc->wait(5000));
+    delete osc;
+    QVERIFY(ran);
+    // Not touched on the plugin's thread...
+    QCOMPARE(sc->subGoHeldCount(), 1);
+    // ...but on the main thread's next turn.
+    QCoreApplication::processEvents();
+    QCOMPARE(sc->subGoHeldCount(), 0);
+    tick(4);
+    QVERIFY(!f1->isRunning());
     m_doc->setMode(Doc::Design);
 }
 

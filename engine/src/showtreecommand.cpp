@@ -109,7 +109,8 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
             "A new sub-cue of the selected cue (after the selected sub-cue): 4.1, 4.2... It starts from "
             "what is on stage before it (4.1 from cue 4); its changes are cue-only (cue 5 starts from cue "
             "4's own state). Sub GO plays it, or follow <seconds> makes it go on by itself that long after "
-            "the one before has faded in. The first plays with GO. sub of makes the selected cue the last "
+            "the one before has faded in. GO plays cue 4's own look by itself; Sub GO then steps 4.1, 4.2... "
+            "sub of makes the selected cue the last "
             "sub-cue of the cue before it (or of cue <number>), every cue playing as before.",
             { "sub \"Hit\"", "sub + \"Sweep\" follow 0.5", "sub \"Strobe\" subgo" },
             { "follow", "subgo", "cue", "inline" });
@@ -125,7 +126,11 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
             { "follow 0.5", "follow", "follow go" }, { "subgo", "sub", "hold" });
         add("subgo", "subcues", "subgo",
             "The selected sub-cue waits for Sub GO (⌥⌘↩).",
-            { "subgo" }, { "follow", "sub" });
+            { "subgo" }, { "follow", "sub", "subend" });
+        add("subend", "subcues", "subend stop | subend loop",
+            "At the end of the selected cue's sub-cues (or the selected sub-cue's cue): stop -- Sub GO at "
+            "the last does nothing (the default) -- or loop -- Sub GO at the last goes to .1 again.",
+            { "subend loop", "subend stop" }, { "subgo", "follow", "sub" });
         add("hold", "timing", "hold <seconds> | hold go",
             "The selected cue's hold: the next cue plays by itself <seconds> after this one has faded "
             "in (0 at once). hold go (or inf) waits for GO. The same as follow, for a main cue.",
@@ -485,7 +490,7 @@ bool ShowTreeCommand::showTreeOnlyWord(const QString &word)
     // `set`, the attribute words, `layer`, `undo`, `redo` and `help` are
     // not here: they mean something in Build.
     static const QStringList only {
-        "production", "main", "sub", "inline", "follow", "subgo", "hold", "fade", "section", "list", "cue", "track", "block", "cueonly", "cue-only",
+        "production", "main", "sub", "inline", "follow", "subgo", "subend", "hold", "fade", "section", "list", "cue", "track", "block", "cueonly", "cue-only",
         "default", "base", "release", "untrack", "skip", "unskip", "mib", "nomib", "allowmib", "textcolour", "textcolor", "include",
         "timeline",
         "record", "dup", "copy", "paste", "cut", "reusable", "use", "unlink", "detach", "convert", "hit", "look",
@@ -2452,6 +2457,19 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             }
         }
     }
+    else if (w0 == QLatin1String("subend"))
+    {
+        r.word();
+        const QString how = r.atEnd() ? QString() : r.word().toLower();
+        quint32 parent = ctx.cue;
+        m_st->isSubCue(ctx.cue, &parent);
+        if ((how != QLatin1String("stop") && how != QLatin1String("loop")) || !r.atEnd())
+            error = tr("subend stop | subend loop");
+        else if (m_st->subCueList(parent) == invalidId())
+            error = tr("Select a cue with sub-cues first (sub \"name\" makes one).");
+        else
+            m_st->setSubCueLoop(parent, how == QLatin1String("loop"));
+    }
     else if (w0 == QLatin1String("follow") || w0 == QLatin1String("subgo"))
     {
         r.word();
@@ -3528,6 +3546,14 @@ bool ShowTreeCommand::candidates(const QString &head, const Context &context, QS
         || w0 == QLatin1String("follow") || w0 == QLatin1String("inline") || w0 == QLatin1String("hold")
         || w0 == QLatin1String("fade") || w0 == QLatin1String("section"))
         return true;
+    if (w0 == QLatin1String("subend"))
+    {
+        r.word();
+        if (!r.atEnd())
+            return r.word(), r.atEnd();       // one word, then nothing
+        *out = QStringList({ "stop", "loop" });
+        return true;
+    }
     if (w0 == QLatin1String("sub"))
     {
         // sub [+] ["name"] [follow <s> | subgo]

@@ -3570,8 +3570,7 @@ void ProgrammerController::updateFollowspotJsBindings()
     // their own input bindings — only followspot is device-bound here.)
     for (QLCPalette *pal : m_doc->palettes())
     {
-        const QString sp = pal->scriptPath();
-        if (!sp.contains(QLatin1String("followspot"), Qt::CaseInsensitive))
+        if (!pal->isFollowSpotEffect())
             continue;
         pal->clearEffectInputBindings();
     }
@@ -4781,8 +4780,7 @@ void ProgrammerController::applyDesignJoystick()
         {
             QLCPalette *p = m_doc->palette(pid);
             if (!p) continue;
-            if (p->type() == QLCPalette::Effect &&
-                p->scriptPath().contains(QLatin1String("followspot"), Qt::CaseInsensitive))
+            if (p->isFollowSpotEffect())
                 hasFollowspot = true;
             if (p->type() == QLCPalette::Aim)
                 hasAimTarget = true;
@@ -5736,8 +5734,7 @@ bool ProgrammerController::sceneFollowspotLastPosition(Scene *scene) const
     for (quint32 pid : scene->palettes())
     {
         QLCPalette *p = m_doc->palette(pid);
-        if (p && p->type() == QLCPalette::Effect &&
-            p->scriptPath().contains(QLatin1String("followspot"), Qt::CaseInsensitive))
+        if (p && p->isFollowSpotEffect())
         {
             // followMode: 0 = lastPosition (default), 1 = snapToTarget.
             const double m = p->effectParamValues().value(QStringLiteral("followMode"), 0.0);
@@ -5769,8 +5766,7 @@ void ProgrammerController::restoreAim()
 
 bool ProgrammerController::isFollowSpotPalette(const QLCPalette *palette)
 {
-    return palette != nullptr && palette->type() == QLCPalette::Effect
-           && palette->scriptPath().contains(QLatin1String("followspot"), Qt::CaseInsensitive);
+    return palette != nullptr && palette->isFollowSpotEffect();
 }
 
 QList<Scene *> ProgrammerController::liveScenes() const

@@ -262,6 +262,7 @@ add_library(${module_name} SHARED
     timelinecues.cpp timelinecues.h
     cuelistclip.cpp cuelistclip.h
     rehearsal.cpp rehearsal.h
+    rehearsalrun.cpp rehearsalrun.h
     timecodeanchors.cpp timecodeanchors.h
     midimarkers.cpp midimarkers.h
     ltcdecoder.cpp ltcdecoder.h

@@ -201,6 +201,7 @@ private:
     QCheckBox *m_allowOutput;
     QCheckBox *m_allowShowControl;
     QCheckBox *m_holdBlindControl;
+    QCheckBox *m_tipsForStudents = nullptr;
     QLineEdit *m_lesson;
     QLineEdit *m_link;
     QPushButton *m_handout;

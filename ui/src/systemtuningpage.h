@@ -83,6 +83,7 @@ private:
 
     QCheckBox *m_fullSpeed;
     QComboBox *m_universeThreads = nullptr;
+    QLabel *m_universeThreadsNote = nullptr;    ///< Standard for this show, and why
     QCheckBox *m_display;
     QCheckBox *m_warn;
     QTreeWidget *m_tree;

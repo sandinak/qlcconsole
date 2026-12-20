@@ -297,13 +297,20 @@ bool ShowControl::run(const Request &request, Route route)
     return execute(request);
 }
 
-void ShowControl::setRehearse(const Rehearse &rehearse)
+void ShowControl::setRehearse(const Rehearse &rehearse, bool sendsOut)
 {
     std::shared_ptr<const Rehearse> next;
     if (rehearse)
         next = std::make_shared<const Rehearse>(rehearse);
     QMutexLocker locker(&m_rehearseLock);
     m_rehearse.swap(next);
+    m_rehearseSends = bool(m_rehearse) && sendsOut;
+}
+
+bool ShowControl::rehearsalHoldsOut() const
+{
+    QMutexLocker locker(&m_rehearseLock);
+    return bool(m_rehearse) && !m_rehearseSends;
 }
 
 bool ShowControl::rehearsing() const
@@ -556,8 +563,14 @@ bool ShowControl::execute(const Request &request)
         // MasterTimer::stopAllFunctions(), which waits for the timer
         // thread, here on the thread a command arrives on.
         m_loaded.clear();
-        m_subGoHeld.clear();            // the hits Sub GO started stop with everything
-        m_subGoStarted.clear();
+        /* The hits Sub GO started stop with everything. Those lists are the
+           main thread's (subGoHit() queues itself there): an ALL OFF from
+           OSC or MSC arrives on the plugin's thread, so it clears them there
+           too, not under the main thread's feet. */
+        if (QThread::currentThread() == thread())
+            clearSubGoHits();
+        else
+            QMetaObject::invokeMethod(this, [this]() { clearSubGoHits(); }, Qt::QueuedConnection);
         /* Show only (OutputRuleKeeper, E1-E7): a new session, every function
            stopped (queued ones too), lasers, fog and flame cut at once. */
         if (OutputRuleKeeper *rules = m_doc->outputRuleKeeper())
@@ -783,15 +796,22 @@ bool ShowControl::execute(const Request &request)
             }
             // Not yet started (GO into the cue this very moment): the
             // runner steps it once it has, so there's nothing to check.
-            if (chaser->currentSubCueIndex() >= 0)
+            // On the cue's own look (0.7: GO plays it by itself), Sub GO
+            // plays the first sub-cue and Sub Back has nowhere to go.
+            const bool ownLook = chaser->isOnCueOwnLook();
+            if (chaser->currentSubCueIndex() >= 0 || ownLook)
             {
                 const int target = request.command == SubGo ? chaser->nextSubCueIndex()
                                                             : chaser->previousSubCueIndex();
-                if (target < 0)
+                if (target < 0 && request.command == SubBack && !ownLook && chaser->canSubBack())
+                    what += tr(" cue %1").arg(parent);     // back to the cue's own look
+                else if (target < 0)
                     return finish(false, request.command == SubGo
                                          ? tr("end of %1").arg(parent)
-                                         : tr("%1 is at its first sub-cue").arg(parent));
-                what += tr(" cue %1").arg(chaser->subCue(current, target));
+                                         : ownLook ? tr("%1 is on its own look").arg(parent)
+                                                   : tr("%1 is at its first sub-cue").arg(parent));
+                else
+                    what += tr(" cue %1").arg(chaser->subCue(current, target));
             }
             noteRunList();
             if (request.command == SubGo)
@@ -949,6 +969,12 @@ bool ShowControl::subGoRelease(Route route)
     if (route != RouteControlMap)
         emit subGoSaid(tr("Sub GO: let go"));
     return true;
+}
+
+void ShowControl::clearSubGoHits()
+{
+    m_subGoHeld.clear();
+    m_subGoStarted.clear();
 }
 
 void ShowControl::letGoDisarmedHits()
@@ -1377,7 +1403,7 @@ void ShowControl::sendOut(const Chaser *chaser, int step, const QString &cue)
     if (!messages.isEmpty() && m_doc != nullptr && m_doc->teachingSettings() != nullptr)
     {
         const bool blind = m_doc->inputOutputMap() != nullptr && m_doc->inputOutputMap()->outputInhibited();
-        const QString why = rehearsing() ? tr("Rehearse")
+        const QString why = rehearsalHoldsOut() ? tr("Rehearse")
                                        : m_doc->teachingSettings()->showControlHeldBecause(blind);
         if (!why.isEmpty())
         {

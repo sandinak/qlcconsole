@@ -43,6 +43,7 @@
 #include <QApplication>
 #include <QLabel>
 #include <QLineEdit>
+#include <QSpinBox>
 #include <QInputMethodEvent>
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -11213,7 +11214,7 @@ void Monitor_Test::aFollowSpotAimsAtTheSubjectNotTheFloor()
        deck, chest at 0.5 + 1.4. */
     QLCPalette *fx = new QLCPalette(QLCPalette::Effect, doc);
     fx->setName("followspot");
-    fx->setScriptPath("Palettes/Effect/Position/Followspot/");
+    fx->setScriptPath("followspot");     // as shows save it; its library folder is another field
     QVERIFY(doc->addPalette(fx));
     scene->addPalette(fx->id());
     v.setActiveScene(Function::invalidId());
@@ -17294,6 +17295,73 @@ void Monitor_Test::addToInventoryFromTheStudioShowsTheNewFixture()
     QCOMPARE(cleanup.ids.size(), 1);
     QVERIFY2(rig.mon->m_inventoryAction->isChecked(), "adding should reveal the panel");
     QCOMPARE(inventoryLeaves(rig.mon->m_inventoryPanel), 1);
+    rig.mon->m_inventoryAction->setChecked(false);
+}
+
+void Monitor_Test::thePlotLayersListWhatAddToInventoryMade()
+{
+    FixtureCleanup cleanup(m_doc);
+    InventoryRig rig;
+    QVERIFY(rig.build(m_doc));
+    QSet<quint32> before;
+    foreach (Fixture *f, m_doc->fixtures())
+        before << f->id();
+    QTreeWidget *tree = rig.mon->m_layersPanel->findChild<QTreeWidget *>();
+    QVERIFY(tree != nullptr);
+    rig.mon->m_layersPanel->reload();
+
+    // The folder's own count, and the names listed under it.
+    auto folder = [tree]() -> QTreeWidgetItem * {
+        for (int i = 0; i < tree->topLevelItemCount(); ++i)
+            if (tree->topLevelItem(i)->text(0).startsWith("Not on the plot"))
+                return tree->topLevelItem(i);
+        return nullptr;
+    };
+    auto listed = [folder]() {
+        QStringList names;
+        QTreeWidgetItem *node = folder();
+        for (int i = 0; node != nullptr && i < node->childCount(); ++i)
+            names << node->child(i)->text(0);
+        return names;
+    };
+    const int had = listed().size();
+
+    auto add = [&](const QString &name, int amount) {
+        driveDialog([name, amount](QWidget *w) {
+            QLineEdit *edit = w->findChild<QLineEdit *>("m_nameEdit");
+            QSpinBox *spin = w->findChild<QSpinBox *>("m_amountSpin");
+            if (edit == nullptr || spin == nullptr)
+                return false;
+            edit->selectAll();
+            QTest::keyClicks(edit, name);
+            spin->setValue(amount);
+            return true;
+        });
+        rig.mon->slotAddToInventory();
+        foreach (Fixture *f, m_doc->fixtures())
+            if (!before.contains(f->id()) && !cleanup.ids.contains(f->id()))
+                cleanup.ids << f->id();
+        QCoreApplication::processEvents();
+    };
+
+    add("Mover", 3);
+    QCOMPARE(cleanup.ids.size(), 3);
+    QCOMPARE(listed().size(), had + 3);
+
+    // Again, with the Inventory open already: the list keeps up.
+    add("Par", 2);
+    QCOMPARE(cleanup.ids.size(), 5);
+    QCOMPARE(listed().size(), had + 5);
+    QVERIFY(listed().contains("Par #2"));
+    QCOMPARE(folder()->text(0), QString("Not on the plot (%1)").arg(had + 5));
+
+    // One deleted (from the Fixtures tab, say) is not listed any more.
+    const quint32 gone = cleanup.ids.takeLast();
+    const QString name = m_doc->fixture(gone)->name();
+    QVERIFY(m_doc->deleteFixture(gone));
+    QCoreApplication::processEvents();
+    QCOMPARE(listed().size(), had + 4);
+    QVERIFY(!listed().contains(name));
     rig.mon->m_inventoryAction->setChecked(false);
 }
 
@@ -25154,6 +25222,90 @@ void Monitor_Test::stepBarsTippedUpstageWashTheTopOfTheCyc()
     props->setFixtureRigProps(bar->id(), rp);
     props->platform(rp.riserPlatformId)->setTopMaterial(StagePlatform::SolidTop);
     QCOMPARE(wash(zmin, zmax).first, 0);
+}
+
+/* "if I try to pan it around it delays by seconds" (evoms, 2026-12-17): lit
+   bars inside clear-topped steps in front of a cyc. Where their light lands
+   on the cloth (washOnScenery(), hundreds of rays per lit stretch against
+   every piece of scenery) was worked out again on every frame of a pan, on
+   the GUI thread. It is in the world, not on the screen: panning and
+   turning the view keep it, and the picture is the one worked out afresh. */
+void Monitor_Test::panningKeepsTheWashOnTheCyc()
+{
+    QScopedPointer<QLCFixtureDef> defOwner(makeWallWasher());
+    QLCFixtureDef *def = defOwner.data();
+    // The Doc outlives the view below and goes before the definition.
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    Doc *doc = docOwner.data();
+    const QList<Fixture *> bars = washersOnSteps(doc, def);      // tipped 20 upstage
+    MonitorProperties *props = doc->monitorProperties();
+    Scenery *cyc = props->addScenery();
+    cyc->setOriginX(6.0f);
+    cyc->setOriginY(1.2f);
+    cyc->setWidth(11.0f);
+    cyc->setHeight(6.0f);
+    Scene *scene = new Scene(doc);
+    scene->setName("Steps");
+    QVERIFY(doc->addFunction(scene));
+    for (Fixture *bar : bars)
+        for (int h = 0; h < 16; ++h)
+            scene->setValue(bar->id(), quint32(h * 3 + 2), 255);   // every head blue
+
+    StructureStudioView view(doc, StructureStudioView::StageKind, 0);
+    view.resize(800, 600);
+    view.m_gpuWanted = false;              // the CPU's picture: exact everywhere
+    view.m_supersample = 1;
+    view.setBeams(true);
+    view.setLiveValues(true);
+    view.setActiveScene(scene->id());
+    view.reload();
+    view.setPlane(StructureStudioView::Angled);
+    QCoreApplication::processEvents();
+    auto frame = [&]() {
+        QImage img(view.size(), QImage::Format_ARGB32);
+        img.fill(Qt::black);
+        view.m_liveDirty = true;
+        view.render(&img);
+        return img;
+    };
+    frame();
+    const int first = view.washesWorkedOut();
+    QVERIFY2(first > 0, "the steps' light never reached the cyc: nothing to keep");
+    QVERIFY(!view.m_washes.isEmpty());
+
+    // A pan, a zoom and a turn: none of them works a wash out again.
+    view.m_originPx += QPointF(60, 35);
+    view.m_zoomed = true;
+    frame();
+    view.zoomAt(QPointF(400, 300), view.m_scale * 1.3);
+    frame();
+    view.setAngledView(view.m_azimuthDeg + 12.0, view.m_elevationDeg + 4.0);
+    const QImage kept = frame();
+    QCOMPARE(view.washesWorkedOut(), first);
+
+    // The same picture as one with everything thrown afresh.
+    StructureStudioView::s_referenceThrows = true;
+    const QImage exact = frame();
+    StructureStudioView::s_referenceThrows = false;
+    int differ = 0;
+    for (int y = 0; y < kept.height(); ++y)
+        for (int x = 0; x < kept.width(); ++x)
+            if (kept.pixel(x, y) != exact.pixel(x, y))
+                ++differ;
+    QVERIFY2(differ == 0, qPrintable(QString("%1 pixels differ from the picture worked out afresh").arg(differ)));
+
+    // The cyc moved: what it catches is worked out again, once.
+    cyc->setOriginY(1.0f);
+    frame();
+    const int moved = view.washesWorkedOut();
+    QVERIFY2(moved > first, "the cyc moved and the kept wash stayed where it was");
+    frame();
+    QCOMPARE(view.washesWorkedOut(), moved);
+
+    // Dark: nothing is kept for bars that are not lit.
+    view.setActiveScene(Function::invalidId());
+    frame();
+    QVERIFY(view.m_washes.isEmpty());
 }
 
 /* "the source appears centred on the matrix, not using the individual LEDs":

@@ -1,6 +1,6 @@
 include(../../src/include_ui.cmake)
 
-set(module_name "programmingguide_test")
+set(module_name "rdmsession_test")
 
 add_executable(${module_name} WIN32 MACOSX_BUNDLE
     ${module_name}.cpp ${module_name}.h
@@ -8,9 +8,8 @@ add_executable(${module_name} WIN32 MACOSX_BUNDLE
 
 target_include_directories(${module_name} PRIVATE
     ../../../engine/src
-    ../../../plugins/interfaces
     ../../src
-    ../../src/showmanager
+    ../../../plugins/interfaces
 )
 
 include_ui_header(${module_name})
@@ -23,3 +22,8 @@ target_link_libraries(${module_name} PRIVATE
     qlcplusengine
     qlcplusui
 )
+
+target_link_libraries(${module_name} PRIVATE
+    Qt6::Qml
+)
+

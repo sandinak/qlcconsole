@@ -59,6 +59,7 @@ private slots:
     void groupsDroppedOnACueBecomeLayers();
     /** A fixture in no group is a Library row (All > Fixtures) and a cue drop makes a one-fixture layer. */
     void aFixtureInNoGroupIsInTheLibraryAndMakesALayer();
+    void aGroupedFixtureIsUnderItsGroupAndMakesALayer();
     /** With QLC_SHOT_DIR: the Library without / with the Fixtures section, three sizes. */
     void libraryFixturesShots();
     void groupsDroppedOnALayerJoinIt();
@@ -108,6 +109,18 @@ private slots:
     void severalGroupsOneLayerOrEach();
     void aPickedValueReusesAPalette();
     void pictureOfARealShow();
+    void aBigTreesPickAndUndoBench();
+    /** A cue picked in the tree is started once: the held curtains worked
+     *  out in one walk back, not a pick's and then a preview's. */
+    void aPickInTheTreeWorksTheCurtainsOutOnce();
+    /** A rebuild of the tree resolves each list once, not again for each
+     *  cue row's tooltip; the rows say the same. */
+    void aRebuildResolvesEachListOnce();
+    /** An edit, an undo and a redo patch the tree: the rows that stay
+     *  are the same rows, and every row reads as a tree built afresh. */
+    void anEditPatchesTheRowsItChanged();
+    void aDeletedCueLeavesNothingSelected();
+    void anEmptyFolderOrListOpensForWhatIsAdded();
     void pictureOfTrackingInTheTree();
     void aDimmedColourOnPixelBarsReachesTheUniverse();
     // Drop on the page (2026-10-17)

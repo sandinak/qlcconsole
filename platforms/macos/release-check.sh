@@ -104,7 +104,7 @@ if [ -z "${EXPECT_HELP:-}" ] && [ -n "$REPO" ] && [ -f "$REPO/ui/src/help.qrc" ]
   EXPECT_HELP="$(sed -n 's/.*alias="help\/\([^"]*\)".*/\1/p' "$REPO/ui/src/help.qrc" | tr '\n' ' ')"
 fi
 EXPECT_HELP="${EXPECT_HELP:-getting-started.md whats-new.md README.md updates.md}"
-IO_PLUGINS="${IO_PLUGINS:-artnet dmxusb e131 enttecwing hidplugin loopback midiplugin os2l osc peperoni udmx wled}"
+IO_PLUGINS="${IO_PLUGINS:-artnet dmxusb e131 enttecwing hidplugin loopback midiplugin os2l osc peperoni udmx wled ddp}"
 
 # Resource folders: <repo resources/ dir>:<bundle Resources/ dir>.
 RES_DIRS="fixtures:Fixtures rgbscripts:RGBScripts miditemplates:MidiTemplates modifierstemplates:ModifiersTemplates

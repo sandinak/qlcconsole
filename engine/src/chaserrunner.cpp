@@ -904,8 +904,9 @@ QList<quint32> ChaserRunner::stepLooks(const ChaserStep &step, bool every) const
                           ? qobject_cast<const Chaser *>(m_doc->function(step.fid)) : NULL;
     if (inner == NULL)
         return QList<quint32>() << step.fid;
-    // Sub-cues: the first plays with GO; ones that follow on by themselves
-    // all play, in order.
+    // Sub-cues: the first step plays with GO (the cue's own look, when the
+    // chase has one: SubCueHead); ones that follow on by themselves all
+    // play, in order.
     QList<quint32> looks;
     const QList<ChaserStep> subs = inner->steps();
     for (int i = 0; i < subs.count(); ++i)
@@ -1120,19 +1121,36 @@ void ChaserRunner::applySubAction(const ChaserAction &action)
             // carries on from there).
             if (action.m_stepIndex != current->m_index)
                 return;
-            target = action.m_subStepIndex;
+            // A sub-cue counts from 0 past the cue's own look (a head).
+            target = inner->subCueStepIndex(action.m_subStepIndex);
         break;
         case ChaserSubNextStep:
         case ChaserSubPreviousStep:
         {
             // Sub GO / Sub Back: only for a step held as sub-cues; at the
-            // ends, nothing.
+            // ends, nothing -- except Sub GO at the last of a Loop list,
+            // which goes to the first sub-cue again, and Sub Back from the
+            // first, which goes to the cue's own look (a head).
             if (current->m_subCues == false)
                 return;
             int delta = inner->direction() == Function::Backward ? -1 : 1;
             if (action.m_action == ChaserSubPreviousStep)
                 delta = -delta;
-            target = inner->nextPlayableStep(inner->currentStepIndex(), delta);
+            const int from = inner->currentStepIndex();
+            const int head = inner->subCueHead() ? 1 : 0;
+            target = inner->nextPlayableStep(from, delta);
+            if (action.m_action == ChaserSubNextStep)
+            {
+                if ((target < 0 || target < head) && inner->subCueLoop())
+                {
+                    target = delta > 0 ? inner->nextPlayableStep(head - 1, 1)
+                                       : inner->nextPlayableStep(inner->stepsCount(), -1);
+                    if (target == from)
+                        target = -1;
+                }
+                if (target >= 0 && target < head)
+                    target = -1;
+            }
         }
         break;
         default:

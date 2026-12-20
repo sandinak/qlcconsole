@@ -1428,6 +1428,9 @@ static void fix25(ReviewContext &ctx, QList<ReviewFinding> &out)
             bursts << fx->id();
     if (bursts.isEmpty())
         return;
+    // Only theirs, each cue: not every look of every cue (a review runs on
+    // each change).
+    const QSet<quint32> burstSet(bursts.cbegin(), bursts.cend());
     auto up = [](const QByteArray &v) { return std::any_of(v.cbegin(), v.cend(), [](char c) { return c != 0; }); };
     for (const ShowTree::Production &p : st->productions())
         for (const ShowTree::CueList &l : p.lists)
@@ -1439,7 +1442,7 @@ static void fix25(ReviewContext &ctx, QList<ReviewFinding> &out)
             QHash<quint32, QByteArray> before;
             for (int ci = 0; ci < l.cues.count(); ++ci)
             {
-                const QHash<quint32, QByteArray> now = st->cueLevels(l.cues.at(ci).id);
+                const QHash<quint32, QByteArray> now = st->cueLevels(l.cues.at(ci).id, burstSet);
                 for (quint32 id : std::as_const(bursts))
                 {
                     const bool was = ci > 0 && up(before.value(id));

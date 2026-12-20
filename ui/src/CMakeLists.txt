@@ -51,6 +51,7 @@ add_library(${module_name}
     chaserwalker.cpp chaserwalker.h
     colourswatchbutton.cpp colourswatchbutton.h
     stagecolourpicker.cpp stagecolourpicker.h
+    olanodecheck.cpp olanodecheck.h
     wledconfigcheck.cpp wledconfigcheck.h
     wleddevicewrite.cpp wleddevicewrite.h
     wleddiscovery.cpp wleddiscovery.h
@@ -189,6 +190,8 @@ add_library(${module_name}
     positiontool.cpp positiontool.h positiontool.ui
     preferencesdialog.cpp preferencesdialog.h
     rdmmanager.cpp rdmmanager.h rdmmanager.ui
+    rdmsession.cpp rdmsession.h
+    rdmdevicesdialog.cpp rdmdevicesdialog.h
     remapwidget.cpp remapwidget.h
     rgbitem.cpp rgbitem.h
     rgbmatrixeditor.cpp rgbmatrixeditor.h rgbmatrixeditor.ui
@@ -284,6 +287,7 @@ add_library(${module_name}
     importsheet.cpp importsheet.h
     showconverter.cpp showconverter.h
     cuerunner.cpp cuerunner.h
+    listrehearse.cpp listrehearse.h
     hazardviz.cpp hazardviz.h
     statecolours.cpp statecolours.h
     readylight.cpp readylight.h
@@ -292,6 +296,9 @@ add_library(${module_name}
     cuelistfollow.cpp cuelistfollow.h
     groupmasterstrip.cpp groupmasterstrip.h
     teachingtips.cpp teachingtips.h
+    tips.cpp tips.h
+    tipchip.cpp tipchip.h
+    tipsdialog.cpp tipsdialog.h
     updatechecker.cpp updatechecker.h
     updatedialog.cpp updatedialog.h
     updatedownloader.cpp updatedownloader.h

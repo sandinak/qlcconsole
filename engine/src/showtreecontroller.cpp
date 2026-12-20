@@ -160,6 +160,8 @@ ShowTreeController::ShowTreeController(Doc *doc)
     connect(m_doc, &Doc::functionRemoved, this, &ShowTreeController::slotFunctionRemoved);
     connect(m_doc, &Doc::paletteRemoved, this, &ShowTreeController::slotPaletteRemoved);
     connect(m_doc, &Doc::modeChanged, this, &ShowTreeController::slotModeChanged);
+    // Rehearsal mode on or off: Operate either way, but it previews (or stops).
+    connect(m_doc, &Doc::rehearsalModeChanged, this, &ShowTreeController::slotModeChanged);
     // originalFor() asks again once the show's functions change.
     auto stale = [this]() { m_originalsStale = true; };
     connect(m_doc, &Doc::functionAdded, this, stale);
@@ -540,6 +542,7 @@ quint32 ShowTreeController::saveAsFormation(quint32 cueId, quint32 layerId, cons
 
 QList<ResolvedCue> ShowTreeController::resolved(const CueList &list) const
 {
+    ++m_listsResolved;
     // Sub-cues (P6): the first starts from what its cue puts on stage.
     if (list.isSubCues())
     {
@@ -1376,6 +1379,39 @@ bool ShowTreeController::setCueTimecode(quint32 cueId, qint32 ms)
         // Q198: a new time counts from its section (or anchor) when that
         // has a start; a time it had keeps counting from where it did.
         return setCueTimecodeAt(*l, scheme, l->indexOf(cueId), ms);
+    });
+}
+
+bool ShowTreeController::setCueCalledAt(quint32 cueId, qint32 ms)
+{
+    ms = qMax<qint32>(-1, ms);
+    return edit(ms < 0 ? tr("Clear called at") : tr("Set called at"), [&](QList<Production> &ps) {
+        CueList *l = nullptr;
+        Cue *c = cueIn(ps, cueId, &l);
+        if (c == nullptr || l->looks || l->isSubCues() || c->calledAt == ms)
+            return false;
+        c->calledAt = ms;
+        return true;
+    });
+}
+
+bool ShowTreeController::setListCalledAt(quint32 listId, const QHash<quint32, qint32> &times, const QString &what)
+{
+    return edit(what.isEmpty() ? tr("Keep calling times") : what, [&](QList<Production> &ps) {
+        CueList *l = listIn(ps, listId);
+        if (l == nullptr || l->looks || l->isSubCues())
+            return false;
+        bool changed = false;
+        for (Cue &c : l->cues)
+        {
+            const qint32 ms = qMax<qint32>(-1, times.value(c.id, -1));
+            if (c.calledAt != ms)
+            {
+                c.calledAt = ms;
+                changed = true;
+            }
+        }
+        return changed;
     });
 }
 
@@ -5820,10 +5856,23 @@ void ShowTreeController::bake()
                 // Fast (Q328): ShowControl's double-GO guard reads it.
                 step.fast = cue.fast;
                 // With sub-cues (P6): the step plays their chaser, held on
-                // Sub GO; the first sub-cue plays with GO.
+                // Sub GO; GO plays the cue's own look, its step 0 (0.7; an
+                // older show's firstWithGo cue: the first sub-cue).
                 for (const CueList &s : prod.lists)
                     if (s.subOf == cue.id && m_doc->function(s.chaser) != nullptr)
                     {
+                        // Its own look is the chase's step 0 (0.7): this
+                        // bake's Collection of it.
+                        Chaser *subChase = qobject_cast<Chaser *>(m_doc->function(s.chaser));
+                        if (subChase != nullptr && !s.firstWithGo && subChase->subCueHead())
+                        {
+                            QList<ChaserStep> inner = subChase->steps();
+                            if (!inner.isEmpty() && inner.first().fid != coll->id())
+                            {
+                                inner[0].fid = coll->id();
+                                subChase->setSteps(inner);
+                            }
+                        }
                         step.fid = s.chaser;
                         bool follows = false;
                         for (const Cue &sc : s.cues)
@@ -5835,6 +5884,26 @@ void ShowTreeController::bake()
 
             if (chaser == nullptr)
                 continue;
+            if (list.isSubCues() && parentList != nullptr)
+            {
+                // A cue is a cue (0.7): GO plays the cue's own look by
+                // itself, step 0 of its sub-cues' chase; Sub GO steps .1,
+                // .2... An older show's cue kept on the rule before
+                // (firstWithGo) has no such step: GO plays .1.
+                if (!list.firstWithGo)
+                {
+                    const Cue &pc = parentList->cues.at(parentIndex);
+                    const bool firstFollows = !list.cues.isEmpty() && list.cues.first().follow;
+                    const uint hold = firstFollows ? list.cues.first().wait : Function::infiniteSpeed();
+                    // Its Collection as last baked; the main list's pass
+                    // below puts the one it bakes now in (a first bake).
+                    ChaserStep head(pc.collection, pc.fadeIn, hold, pc.fadeOut);
+                    head.duration = firstFollows ? pc.fadeIn + hold : hold;
+                    steps.prepend(head);
+                }
+                chaser->setSubCueHead(!list.firstWithGo);
+                chaser->setSubCueLoop(list.loop);
+            }
             // Tonight's running order: the songs in that order, a song left
             // out skipped; the cues themselves stay as they are.
             if (!list.looks && !list.isSubCues() && !prod.runningOrder.isEmpty())
@@ -7636,8 +7705,31 @@ quint32 ShowTreeController::editedCue() const
 /* One collection's levels into @a levels: HTP on intensity, else the last
    wins; @a over: every channel it sets replaces what is there (an override
    hit). */
+/* Whether @a scene sets anything on one of @a fixtures: its own values,
+   its fixtures and its groups' are all a scene's looks reach
+   (QLCPalette::valuesFromFixtures() / valuesFromFixtureGroups() give values
+   for those alone). */
+static bool sceneReaches(Doc *doc, const Scene *scene, const QSet<quint32> &fixtures)
+{
+    for (const SceneValue &scv : scene->values())
+        if (fixtures.contains(scv.fxi))
+            return true;
+    if (scene->palettes().isEmpty())
+        return false;
+    for (quint32 fid : scene->fixtures())
+        if (fixtures.contains(fid))
+            return true;
+    for (quint32 gid : scene->fixtureGroups())
+        if (const FixtureGroup *g = doc->fixtureGroup(gid))
+            for (quint32 fid : g->fixtureList())
+                if (fixtures.contains(fid))
+                    return true;
+    return false;
+}
+
 static void addCollectionLevels(Doc *doc, const Collection *coll, QHash<quint32, QByteArray> &levels, bool over,
-                                QHash<quint32, ShowTreeController::VirtualDimmer> *virtualDimmers = nullptr)
+                                QHash<quint32, ShowTreeController::VirtualDimmer> *virtualDimmers = nullptr,
+                                const QSet<quint32> *only = nullptr, int *scenesWorked = nullptr)
 {
     // One scene's levels, as Scene::write() lays them at its start: its own
     // values, then its looks in order (effect looks and the colours that
@@ -7658,6 +7750,12 @@ static void addCollectionLevels(Doc *doc, const Collection *coll, QHash<quint32,
         Scene *scene = qobject_cast<Scene *>(doc->function(fid));
         if (scene == nullptr)
             continue;
+        // Asked about a few fixtures: a scene that sets none of them adds
+        // nothing to them (a scene's looks never reach past its own).
+        if (only != nullptr && !sceneReaches(doc, scene, *only))
+            continue;
+        if (scenesWorked != nullptr)
+            ++*scenesWorked;
         QHash<QPair<quint32, quint32>, uchar> mine;
         QList<QPair<quint32, quint32> > order;
         auto set = [&](const SceneValue &scv) {
@@ -7687,6 +7785,8 @@ static void addCollectionLevels(Doc *doc, const Collection *coll, QHash<quint32,
         const int lookDim = QLCPalette::lookDimmerValue(doc, pals);
         for (const QPair<quint32, quint32> &k : order)
         {
+            if (only != nullptr && !only->contains(k.first))
+                continue;
             Fixture *fx = doc->fixture(k.first);
             if (fx == nullptr)
                 continue;
@@ -7726,7 +7826,24 @@ QHash<quint32, QByteArray> ShowTreeController::cueLevels(quint32 cueId) const
     const Collection *coll = c == nullptr ? nullptr
                            : qobject_cast<const Collection *>(m_doc->function(c->collection));
     if (coll != nullptr)
-        addCollectionLevels(m_doc, coll, levels, false);
+        addCollectionLevels(m_doc, coll, levels, false, nullptr, nullptr, &m_sceneLevelsWorkedOut);
+    return levels;
+}
+
+QHash<quint32, QByteArray> ShowTreeController::cueLevels(quint32 cueId, const QSet<quint32> &fixtures) const
+{
+    ++m_cueLevelsWorkedOut;
+    QHash<quint32, QByteArray> levels;
+    if (fixtures.isEmpty())
+        return levels;
+    const Cue *c = cue(cueId);
+    const Collection *coll = c == nullptr ? nullptr
+                           : qobject_cast<const Collection *>(m_doc->function(c->collection));
+    if (coll == nullptr)
+        return levels;
+    const quint32 blocking = cueBlocking(cueId);
+    BlockingScope scope(blocking == invalidId() ? 0 : blocking);
+    addCollectionLevels(m_doc, coll, levels, false, nullptr, &fixtures, &m_sceneLevelsWorkedOut);
     return levels;
 }
 
@@ -7907,7 +8024,7 @@ void ShowTreeController::syncRunHold()
        playing, so an auto-follow on to the next never flashes through.
        What the preview plays itself (a scene both share) stays up. */
     QSet<quint32> hold;
-    const bool own = m_doc->mode() == Doc::Design && !m_previewHeld
+    const bool own = !m_doc->isLocked() && !m_previewHeld
                      && (m_previewState == PreviewState::Playing || m_previewState == PreviewState::Dark
                          || m_soloPlaying);
     if (own)
@@ -8008,9 +8125,10 @@ void ShowTreeController::syncPreview()
     {
         m_previewCue = invalidId();
     }
-    else if (m_doc->mode() != Doc::Design)
+    else if (m_doc->isLocked())
     {
         // Live: the running list owns the stage; edits land on GO.
+        // Rehearsal mode previews as Design does (REHEARSAL_MODE.md B).
         state = PreviewState::NotDesign;
     }
     else if (m_previewHeld)
@@ -8108,7 +8226,7 @@ void ShowTreeController::syncMachineryHold(PreviewState state)
     OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
     if (keeper == nullptr)
         return;
-    const bool own = m_doc->mode() == Doc::Design && !m_previewHeld && m_previewCue != invalidId()
+    const bool own = !m_doc->isLocked() && !m_previewHeld && m_previewCue != invalidId()
                      && (state == PreviewState::Playing || state == PreviewState::Dark);
     if (!own)
     {
@@ -8172,7 +8290,10 @@ QHash<quint32, QByteArray> ShowTreeController::trackedFixtureLevels(quint32 cueI
     QSet<quint32> wanted(fixtureIds.constBegin(), fixtureIds.constEnd());
     for (int i = at; i >= 0 && !wanted.isEmpty(); --i)
     {
-        const QHash<quint32, QByteArray> levels = cueLevels(list->cues.at(i).id);
+        // Only the fixtures still wanted: a cue's other looks (every par
+        // and mover of it) are never worked out -- each pick on CoupDeGras
+        // spent ~20 ms there (2026-12-18).
+        const QHash<quint32, QByteArray> levels = cueLevels(list->cues.at(i).id, wanted);
         for (auto w = wanted.begin(); w != wanted.end();)
         {
             const auto it = levels.constFind(*w);
@@ -8222,7 +8343,7 @@ void ShowTreeController::slotTimerFunctionStarted(quint32 fid)
             {
                 const Function *f = m_doc->function(fid);
                 if (f != nullptr && f->isRunning() && !f->startedOnlyByPreview()
-                    && m_doc->mode() == Doc::Design && !m_previewHeld)
+                    && !m_doc->isLocked() && !m_previewHeld)
                 {
                     // A curtain held for the edit travels over this cue's fade.
                     if (const Chaser *ch = qobject_cast<const Chaser *>(f))

@@ -39,6 +39,7 @@
 #include "collection.h"
 #include "rgbmatrix.h"
 #include "function.h"
+#include "qlcpalette.h"
 #include "sequence.h"
 #include "chaser.h"
 #include "audio.h"
@@ -152,6 +153,11 @@ Function::Function(Doc* doc, Type t)
 {
     Q_ASSERT(doc != NULL);
     registerAttribute(tr("Intensity"), Multiply | Single);
+    /* On the thread that changes it, at once: values kept from a look
+       between ticks (QLCPalette::lookRevision()) are worked out again. The
+       Doc's own slot can be queued from the MasterTimer thread. */
+    connect(this, &Function::changed, this, [](quint32) { QLCPalette::touchLooks(); },
+            Qt::DirectConnection);
 }
 
 Function::~Function()

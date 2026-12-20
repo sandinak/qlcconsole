@@ -481,6 +481,7 @@ void Doc::clearContents()
     while (palIt.hasNext() == true)
     {
         QLCPalette *palette = m_palettes.take(palIt.next());
+        QLCPalette::touchLooks();
         emit paletteRemoved(palette->id());
         delete palette;
     }
@@ -516,6 +517,7 @@ void Doc::clearContents()
         // pointer (was a use-after-free / shutdown crash).
         m_fixturesListCacheUpToDate = false;
         delete fxi;
+        QLCPalette::touchLooks();
         emit fixtureRemoved(fxID);
     }
     m_fixturesListCacheUpToDate = false;
@@ -537,6 +539,7 @@ void Doc::clearContents()
     if (m_showEmbedding != nullptr)
         m_showEmbedding->restoreComputer();
 
+    QLCPalette::touchLooks();
     emit cleared();
 }
 
@@ -1110,6 +1113,7 @@ bool Doc::isModified() const
 void Doc::setModified()
 {
     m_modified = true;
+    QLCPalette::touchLooks();           // any edit: kept look values worked out again
     if (m_changeJournal != nullptr)
         m_changeJournal->noteModified();
 
@@ -1142,15 +1146,41 @@ void Doc::resetModified()
 
 void Doc::setMode(Doc::Mode mode)
 {
+    applyMode(mode, false);
+}
+
+void Doc::setRehearsalMode(bool on)
+{
+    applyMode(Operate, on);
+}
+
+void Doc::applyMode(Doc::Mode mode, bool rehearsal)
+{
+    rehearsal = rehearsal && mode == Operate;
     /* Don't do mode switching twice */
-    if (m_mode == mode)
+    if (m_mode == mode && m_rehearsalMode == rehearsal)
         return;
+    const bool modeChange = m_mode != mode;
+    const bool rehearsalChange = m_rehearsalMode != rehearsal;
 
     // Test values never go live: Test ends before the mode becomes Operate.
     if (mode == Operate && m_testChannels != NULL)
         m_testChannels->setOn(false);
 
     m_mode = mode;
+    if (rehearsalChange)
+    {
+        // Whole seconds, as a note's time is written.
+        const QDateTime now = QDateTime::fromSecsSinceEpoch(QDateTime::currentSecsSinceEpoch());
+        if (rehearsal)
+        {
+            m_rehearsalFrom = now;
+            m_rehearsalTo = QDateTime();
+        }
+        else
+            m_rehearsalTo = now;
+    }
+    m_rehearsalMode = rehearsal;
 
     // Leaving Operate (→ Design) drops any held last look: you're building
     // again, not running a show.
@@ -1159,14 +1189,22 @@ void Doc::setMode(Doc::Mode mode)
 
 
     // Show-mode Lock is part of Operate (board Q80): programmer parameter
-    // writes and timeline edits are locked while the show runs.
+    // writes and timeline edits are locked while the show runs. Rehearsal
+    // runs the show with the lock off.
     if (m_programmer != NULL)
-        m_programmer->setShowLocked(mode == Operate);
+        m_programmer->setShowLocked(isLocked());
 
-    if (mode == Operate)
+    if (isLocked())
         m_autosaveTimer.stop();
     else if (m_modified)
         m_autosaveTimer.start();
+
+    if (!modeChange)
+    {
+        if (rehearsalChange)
+            emit rehearsalModeChanged(m_rehearsalMode);
+        return;
+    }
 
     // Run startup function
     if (m_mode == Operate && m_startupFunctionId != Function::invalidId())
@@ -1185,6 +1223,8 @@ void Doc::setMode(Doc::Mode mode)
     }
 
     emit modeChanged(m_mode);
+    if (rehearsalChange)
+        emit rehearsalModeChanged(m_rehearsalMode);
 }
 
 void Doc::setLastLookEnabled(bool enable)
@@ -1449,6 +1489,7 @@ bool Doc::addFixture(Fixture* fixture, quint32 id, bool crossUniverse)
         applyFixtureToUniverses(fixture, crossUniverse);
     }
 
+    QLCPalette::touchLooks();
     emit fixtureAdded(id);
     m_changeJournal->noteArea(ChangeJournal::Fixture, tr("Added fixture %1").arg(fixture->name()), ChangeJournal::ToFixture, id);
     setModified();
@@ -1843,6 +1884,7 @@ bool Doc::deleteFixture(quint32 id)
         m_programmer->removeFromProgrammerSelection(QList<quint32>() << id);
         m_programmer->unparkFixtures(QList<quint32>() << id);
 
+        QLCPalette::touchLooks();
         emit fixtureRemoved(id);
         m_changeJournal->noteArea(ChangeJournal::Fixture, tr("Removed fixture %1").arg(fxi->name()));
         setModified();
@@ -1895,6 +1937,7 @@ bool Doc::replaceFixtures(QList<Fixture*> newFixturesList)
         // And what it kept of a hazard type row it left (H3): its protections go with it.
         newFixture->setHazardKeep(fixture->hazardKeepLimitMs(), fixture->hazardKeepLso());
         newFixture->setOwner(fixture->owner());
+        newFixture->setRdmUid(fixture->rdmUid());
         newFixture->setPowerProfile(fixture->powerProfile());
         newFixture->setOutputRules(fixture->outputRules());
 
@@ -2091,6 +2134,7 @@ int Doc::totalPowerConsumption(int& fuzzy) const
 
 void Doc::slotFixtureChanged(quint32 id)
 {
+    QLCPalette::touchLooks();
     /* Keep track of fixture addresses */
     Fixture* fxi = fixture(id);
 
@@ -2353,6 +2397,7 @@ bool Doc::addPalette(QLCPalette *palette, quint32 id)
         palette->setID(id);
         m_palettes[id] = palette;
 
+        QLCPalette::touchLooks();
         emit paletteAdded(id);
         setModified();
     }
@@ -2388,6 +2433,7 @@ bool Doc::deletePalette(quint32 id)
                     other->clearEffectPaletteBinding(it.key());
         }
 
+        QLCPalette::touchLooks();
         emit paletteRemoved(id);
         setModified();
         delete palette;
@@ -2958,6 +3004,12 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
        that only tracks a Once effect through must know it does;
        ShowTreeController::learnLayerScenes()). Afresh: a listener may have
        asked during the load, before postLoad(). A rebuild just baked it. */
+    /* Sub-cues from before 0.7 (GO played the first sub-cue): made to play
+       the same at every press now that GO plays the cue's own look by
+       itself (ShowTreeController::migrateSubCues(); it bakes what it
+       changed). Not from a damaged file. */
+    if (!doc.hasError())
+        m_showTree->migrateSubCues();
     if (doc.hasError() || !m_showTree->rebuildWebEdits())
         m_showTree->learnLayerScenes(true);
 
@@ -2990,6 +3042,7 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
     }
 
     m_loadStatus = Loaded;
+    QLCPalette::touchLooks();
     emit loaded();
 
     /* Cut short (a truncated copy, a disk that filled up while saving) or

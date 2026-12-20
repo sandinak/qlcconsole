@@ -63,6 +63,7 @@
 #include "cuerunner.h"
 #include "showtreemodel.h"
 #include "showtreeview.h"
+#include "contextmenus.h"
 #include "updatechecker.h"
 #include "lookeditor.h"
 #include "showreviewpanel.h"
@@ -143,6 +144,9 @@
 #include "simpledeskengine.h"
 #include "vcslider.h"
 #include "showmanager.h"
+#include "multitrackview.h"
+#include "showitem.h"
+#include "showfunction.h"
 #include "showconverter.h"
 #include <QToolButton>
 #include "inputoutputmap.h"
@@ -667,6 +671,44 @@ void AppViews_Test::windowEffectsIsBuildEffects()
     m_app->doc()->resetModified();
 }
 
+/* Record as a Cue needs a Show Tree to see the cue in: Classic QLC+ has none,
+   so the item is greyed and says why, and nothing is made. */
+void AppViews_Test::recordAsACueNeedsTheShowTree()
+{
+    Doc *doc = m_app->doc();
+    Scene *scene = new Scene(doc);
+    scene->setName("Wash");
+    scene->setValue(0, 0, 77);
+    QVERIFY(doc->addFunction(scene));
+    const quint32 sid = scene->id();
+    auto tidy = qScopeGuard([this, doc, sid]() {
+        m_app->setWorkspaceView(App::ConsoleView);
+        doc->deleteFunction(sid);
+        doc->resetModified();
+    });
+    auto item = [doc, sid](QString *tip) {
+        QMenu menu;
+        ContextMenu cm(&menu);
+        ContextMenus::function(cm, doc, { sid }, ContextMenus::FunctionPlace());
+        cm.finish();
+        QAction *a = menu.findChild<QAction *>("ctxRecordAsCue");
+        *tip = a == nullptr ? QString("no item") : a->toolTip();
+        return a != nullptr && a->isEnabled();
+    };
+    QString tip;
+    for (App::WorkspaceView view : { App::ConsoleView, App::EverythingView })
+    {
+        m_app->setWorkspaceView(view);
+        QVERIFY2(item(&tip), qPrintable(tip));
+    }
+    m_app->setWorkspaceView(App::ClassicView);
+    QVERIFY(!item(&tip));
+    QVERIFY2(tip.contains("Show Tree") && tip.contains("Workspace"), qPrintable(tip));
+    const int made = int(doc->showTree()->productions().size());
+    QVERIFY(!ProgrammingManager::instance()->recordAsCue(sid));
+    QCOMPARE(int(doc->showTree()->productions().size()), made);
+}
+
 /* Board Q228: the qlcconsole view has no Build tab. What opened in Build --
    a function, a palette, Show Review's palette fix -- opens in the Show
    Tree there, and the view never switches to Everything on its own. */
@@ -990,6 +1032,10 @@ void AppViews_Test::noTwoApplicationShortcutsShareAKey()
             clashes << k.toString() + ": " + QStringList(owners.values(k)).join(" / ");
     QVERIFY2(clashes.isEmpty(), qPrintable(clashes.join("; ")));
     QCOMPARE(m_app->m_cueGoAction->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_Return));
+    // Held down, the cue keys act once: never a run of cues (2026-12-19).
+    for (QAction *a : { m_app->m_cueGoAction, m_app->m_cueBackAction, m_app->m_cueSubGoAction,
+                        m_app->m_cueSubBackAction })
+        QVERIFY2(!a->autoRepeat(), qPrintable(a->text()));
 }
 
 void AppViews_Test::theRigOverviewOpensWithoutTakingYouToTheStudio()
@@ -1486,9 +1532,10 @@ void AppViews_Test::theViewMenuIsOnlyViews()
         if (!a->isSeparator() && a->isVisible())
             items << a->text();
     // 0.3.1 (k): QLC+ 4's Monitor and Full Screen are ways of looking too; the Footer
-    // submenu is which of the footer's chips to look at.
+    // submenu is which of the footer's chips to look at; Tips whether tips show
+    // in it (docs/design/TIPS.md, the owner's pick 2026-12-18).
     QCOMPARE(items, QStringList() << "Workspace" << "Address Tool" << "DMX Monitor" << "Rig Overview…"
-                                  << "Quick Focus…" << "Venue…" << "Footer" << "Blind" << "Full Screen");
+                                  << "Quick Focus…" << "Venue…" << "Footer" << "Tips" << "Blind" << "Full Screen");
 }
 
 void AppViews_Test::theGridFollowsTheUnitPreference()
@@ -8625,6 +8672,64 @@ void AppViews_Test::theShowsPagesAddKeysActThereOnly()
     typeKey(tree, Qt::Key_D, Qt::ControlModifier);
     QTRY_COMPARE(st->cueList(list)->cues.count(), 2);
     QCOMPARE(videoSpy.count(), 0);
+}
+
+void AppViews_Test::cmdASelectsEveryClipOnTheTimeline()
+{
+    m_app->clearDocument();
+    Doc *doc = m_app->doc();
+    doc->setMode(Doc::Design);
+    auto restore = qScopeGuard([this]() { m_app->clearDocument(); });
+    Scene *scene = new Scene(doc);
+    scene->setName(QStringLiteral("Look"));
+    QVERIFY(doc->addFunction(scene));
+    Show *show = new Show(doc);
+    show->setName(QStringLiteral("Timeline"));
+    QVERIFY(doc->addFunction(show));
+    for (const QString &name : { QStringLiteral("Lights"), QStringLiteral("More") })
+    {
+        Track *track = new Track();
+        track->setName(name);
+        show->addTrack(track);
+        track->createShowFunction(scene->id())->setDuration(1000);
+        ShowFunction *later = track->createShowFunction(scene->id());
+        later->setStartTime(4000);
+        later->setDuration(1000);
+    }
+
+    // From another tab, so the page's show event lists the new show.
+    QVERIFY(showFront(m_app, QStringLiteral("Show Tree")) != nullptr);
+    QVERIFY(showFront(m_app, QStringLiteral("Shows")) != nullptr);
+    ShowManager *sm = ShowManager::instance();
+    QVERIFY(sm != nullptr);
+    QCOMPARE(m_app->m_tab->currentWidget(), static_cast<QWidget *>(sm));
+    QCoreApplication::processEvents();
+    MultiTrackView *lanes = sm->findChild<MultiTrackView *>();
+    QWidget *functions = sm->findChild<FunctionsTreeWidget *>();
+    QVERIFY(lanes != nullptr && functions != nullptr);
+    QTRY_COMPARE(lanes->getItems().count(), 4);
+    DumpWatch dump(m_app);      // closes any window a key opens
+    auto selectOne = [lanes]() {
+        lanes->scene()->clearSelection();
+        lanes->getItems().first()->setSelected(true);
+        return lanes->selectedItems().count() == 1;
+    };
+    auto press = [this](QWidget *w) {
+        m_app->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(m_app));
+        typeKey(w, Qt::Key_A, Qt::ControlModifier);
+    };
+
+    // The timeline focused (a clip just clicked): every clip.
+    QVERIFY(selectOne());
+    press(lanes);
+    QCOMPARE(lanes->selectedItems().count(), 4);
+    // The Functions list focused (a function just dragged from it): the same.
+    QVERIFY(selectOne());
+    press(functions);
+    QCOMPARE(lanes->selectedItems().count(), 4);
+    QCOMPARE(dump.dumped.count(), 0);
+    QCOMPARE(show->tracks().count(), 2);
 }
 
 void AppViews_Test::ctrlDInBuildListsDuplicates()

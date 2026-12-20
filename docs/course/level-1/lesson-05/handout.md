@@ -35,6 +35,7 @@ with the real tool.
 | **LOAD (STANDBY)** | Click a cue in the Run tab, then **Load** (or Enter): it becomes **▷ STANDBY**, the cue the next GO plays, even if it isn't next in the list. In Operate the click alone only picks the row. |
 | **Stop** | Stops the cue list, and the stage goes dark. In Operate it takes two presses: the first turns it red and reads **Press Again**, so a stray click never ends the show. |
 | **Design / Operate** | **Design** is for building the show: clicking a cue shows it on stage. **Operate** is for running it: the Run tab says **LIVE**, and only GO changes the stage. |
+| **Rehearsal** | In between, for a tech rehearsal (the mode button's **▾**): the show runs for real, as in Operate, but you can still fix cues, Stop takes one press, and **N** writes a note on the live cue. The Run tab says **REHEARSAL**. |
 | **Point cue** | A cue numbered between two others (1.0.2.5 between 1.0.2 and 1.0.3), so a late cue doesn't change anyone else's number. *(Extension.)* |
 
 ## Part 1 — The call (everyone, no computers)

@@ -324,6 +324,24 @@ public slots:
     bool loadPicked();
     /** Bring everything up to date (also on a timer while shown). */
     void refresh();
+    /** Rehearse a cue list on its own (REHEARSAL_MODE.md A; Full only):
+     *  list @p listId (followed first; invalid: the one followed), with
+     *  the start box when @p ask. While one runs, ends it. False: refused
+     *  (why said) or cancelled. */
+    bool rehearseList(quint32 listId = 0xFFFFFFFF, bool ask = true);
+    /** The list rehearsal this tab hosts; null until the first */
+    class ListRehearse *listRehearse() const { return m_listRehearse; }
+    QToolButton *rehearseButton() const { return m_rehearseBtn; }
+    /** Rehearsal mode keeps each list's run (REHEARSAL_MODE.md B; Full only) */
+    class RehearsalRun *rehearsalRun() const { return m_run; }
+    /** Keep Timing: the followed list's kept run becomes its calling
+     *  reference (one undo step). Shown in Rehearsal mode, or while a run
+     *  is kept. */
+    QToolButton *keepTimingButton() const { return m_keepTimingBtn; }
+    /** N in Rehearsal mode: a note on the live cue of the followed list
+     *  (the Show Tree's notes), asked for when @p text is empty. False:
+     *  no live cue, or nothing written. */
+    bool noteLiveCue(const QString &text = QString());
 
 signals:
     /** It follows another list (the VC widget saves it). */
@@ -332,6 +350,8 @@ signals:
     void layoutEdited();
     /** What the actions can do changed (canGo() ...). */
     void statesChanged();
+    /** A line for the status bar (a list rehearsal's) */
+    void said(const QString &text);
 
 protected:
     void showEvent(QShowEvent *ev) override;
@@ -474,6 +494,12 @@ private:
     void refreshPhoneGo();
     QToolButton *m_phoneGoBtn = nullptr;
     QToolButton *m_focusCallsBtn = nullptr;
+    QToolButton *m_rehearseBtn = nullptr;
+    QToolButton *m_keepTimingBtn = nullptr;
+    class RehearsalRun *m_run = nullptr;
+    void refreshKeepTiming();
+    class ListRehearse *m_listRehearse = nullptr;
+    void refreshRehearse();
     /** The pad's Run role (0.4): on / off, and armed while LB is held. */
     QToolButton *m_padRunBtn = nullptr;
     QToolButton *m_editLiveBtn = nullptr;

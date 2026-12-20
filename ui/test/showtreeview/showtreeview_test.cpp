@@ -150,6 +150,7 @@
 #include "effectscriptrunner.h"
 #include "effectscriptcache.h"
 #include "fixturegroup.h"
+#include "outputrulekeeper.h"
 #include "qlcpalette.h"
 #include "effectrows.h"
 #include "effectrowsboard.h"
@@ -814,6 +815,50 @@ void ShowTreeView_Test::aFixtureInNoGroupIsInTheLibraryAndMakesALayer()
     QVERIFY(libraryItem(view.library(), "Ungrouped") == nullptr);
 }
 
+void ShowTreeView_Test::aGroupedFixtureIsUnderItsGroupAndMakesALayer()
+{
+    group("Towers", 0, 2);                       // Dim 1 and 2
+    m_doc->fixture(m_fixtures[1])->setName("Wand");
+    ShowTreeView view(nullptr, m_doc);
+    QTreeWidgetItem *towers = libraryItem(view.library(), "Towers (2)");
+    QVERIFY(towers != nullptr);
+    QStringList rows;
+    for (int i = 0; i < towers->childCount(); ++i)
+    {
+        QCOMPARE(towers->child(i)->data(0, ShowTreeView::KindRole).toInt(), int(ShowTreeView::LibFixture));
+        rows << towers->child(i)->text(0);
+    }
+    QCOMPARE(rows, QStringList({ "Dim 1", "Wand" }));
+    QVERIFY(!towers->isExpanded());
+
+    // The filter finds it inside its group, and opens the group to it.
+    QLineEdit *filter = view.findChild<QLineEdit *>("stLibraryFilter");
+    filter->setText("wand");
+    QVERIFY(!towers->isHidden());
+    QVERIFY(towers->isExpanded());
+    QVERIFY(!towers->child(1)->isHidden());
+    QVERIFY(towers->child(0)->isHidden());
+    filter->setText(QString());
+    // Found by the group's own name, the group stays shut.
+    towers = libraryItem(view.library(), "Towers (2)");
+    towers->setExpanded(false);
+    filter->setText("towers");
+    QVERIFY(!towers->isHidden());
+    QVERIFY(!towers->isExpanded());
+    filter->setText(QString());
+
+    // Dropped on a cue it is a layer on just that fixture.
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::NonTracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 fid = libraryItem(view.library(), "Wand")->data(0, ShowTreeView::IdRole).toUInt();
+    QCOMPARE(fid, m_fixtures[1]);
+    QVERIFY(view.dropTargets(c1, {}, { fid }));
+    QCOMPARE(st->cue(c1)->layers.count(), 1);
+    QCOMPARE(st->cue(c1)->layers.first().target.fixtures, QList<quint32>({ fid }));
+    QVERIFY(st->cue(c1)->layers.first().target.groups.isEmpty());
+}
+
 void ShowTreeView_Test::libraryFixturesShots()
 {
     const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
@@ -1262,7 +1307,12 @@ void ShowTreeView_Test::theLibraryFilters()
     for (QTreeWidgetItemIterator it(view.library()); *it; ++it)
     {
         const int kind = (*it)->data(0, ShowTreeView::KindRole).toInt();
-        if (!(*it)->isHidden() && kind != ShowTreeView::LibSection && kind != ShowTreeView::LibFolder)
+        // A group's fixtures are rows under it, shut while the group matched
+        // by its own name stays shut: not on screen.
+        const QTreeWidgetItem *parent = (*it)->parent();
+        const bool inShutGroup = parent != nullptr && !parent->isExpanded()
+                                 && parent->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::LibGroup;
+        if (!(*it)->isHidden() && !inShutGroup && kind != ShowTreeView::LibSection && kind != ShowTreeView::LibFolder)
             visible << (*it)->text(0);
     }
     QCOMPARE(visible, QStringList({ "Towers (2)" }));
@@ -3036,6 +3086,499 @@ void ShowTreeView_Test::dropsOnTheLayerPage()
     QVERIFY(taken);
     QCOMPARE(st->cue(c3)->layers.count(), 1);
     QCOMPARE(st->cue(c3)->layers.first().target.groups.count(), 5);
+    view.hide();
+}
+
+/* Bench, by hand (QLC_SHOWTREE_SYNTH=1): a made-up show the size of a real
+   one -- 160 pars in 16 groups, 6 curtains, a tracking list of 200 cues of a
+   few layers each -- timed: picking each cue (the engine, then the page),
+   a rename, its undo and redo. Nothing asserted. */
+/* Picking a cue in the tree was a pick (ShowTreeController::pickCue) and
+   then a preview of the same cue (syncPreview): the curtains held where
+   the list leaves them were worked out twice, half of a pick on CoupDeGras
+   (2026-12-18). Six cues, the curtains set in the first: picking the last
+   walks back once. */
+void ShowTreeView_Test::aPickInTheTreeWorksTheCurtainsOutOnce()
+{
+    m_doc->fixtureDefCache()->loadMap(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "fixtures"));
+    QLCFixtureDef *def = m_doc->fixtureDefCache()->fixtureDef("Generic", "Stage Curtain");
+    QVERIFY(def != nullptr);
+    Fixture *curtain = new Fixture(m_doc);
+    curtain->setName("Curtain");
+    curtain->setFixtureDefinition(def, def->mode("Open + Fly"));
+    curtain->setUniverse(1);
+    curtain->setAddress(0);
+    QVERIFY(m_doc->addFixture(curtain));
+    Scene *open = new Scene(m_doc);
+    open->setName("Open");
+    open->setValue(curtain->id(), 0, 200);
+    QVERIFY(m_doc->addFunction(open));
+    FixtureGroup *g = group("Front", 0, 3);
+    const quint32 half = dimmer(128, "Half");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Show"), "Main");
+    QList<quint32> cues;
+    for (int i = 0; i < 6; ++i)
+        cues << st->addCue(list, i - 1, QString("Cue %1").arg(i + 1));
+    Target t;
+    t.function = open->id();
+    QVERIFY(st->addLayer(cues.first(), t) != ShowTree::invalidId());
+    // A later cue lets the curtain layer go: the walk back goes to the first.
+    QVERIFY(st->setTargetRelease(cues.at(1), t, true));
+    Target front;
+    front.groups << g->id();
+    for (quint32 c : cues)
+        QVERIFY(st->setTargetLook(c, front, st->lookForPalette(half)));
+    m_doc->outputRuleKeeper()->rebuild();
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(cues.first()));
+    QCoreApplication::processEvents();
+    const int before = st->cueLevelsWorkedOut();
+    QVERIFY(view.selectNode(cues.last()));
+    QCoreApplication::processEvents();
+    QCOMPARE(st->previewedCue(), cues.last());
+    const int worked = st->cueLevelsWorkedOut() - before;
+    // One walk back over the six (the cue page may ask once more about the
+    // hazards); a pick and a preview were two.
+    QVERIFY2(worked >= cues.size() && worked <= cues.size() + 2,
+             qPrintable(QString("picking the last of %1 cues worked %2 out").arg(cues.size()).arg(worked)));
+    view.hide();
+}
+
+/* Each cue row's tooltip (what tracks in, what the next cue receives)
+   resolved the whole list again, twice a row: on CoupDeGras most of an
+   undo went to rebuilding the tree that way (2026-12-18). A rebuild now
+   resolves each list once; the tooltips read the same. */
+void ShowTreeView_Test::aRebuildResolvesEachListOnce()
+{
+    FixtureGroup *a = group("A", 0, 3);
+    FixtureGroup *b = group("B", 3, 3);
+    const quint32 half = dimmer(128, "Half"), full = dimmer(255, "Full");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Show"), "Main");
+    QList<quint32> cues;
+    for (int i = 0; i < 12; ++i)
+    {
+        cues << st->addCue(list, i - 1, QString("Cue %1").arg(i + 1));
+        Target t;
+        t.groups << (i % 2 ? a : b)->id();
+        QVERIFY(st->setTargetLook(cues.last(), t, st->lookForPalette(i % 3 ? half : full)));
+    }
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.tree()->expandAll();
+    QCoreApplication::processEvents();
+    auto tips = [&view]() {
+        QStringList out;
+        for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+            out << (*it)->toolTip(0) + QLatin1Char('|') + (*it)->toolTip(ShowTreeView::FlagsCol);
+        return out;
+    };
+    const QStringList was = tips();
+    QVERIFY(was.join(QString()).contains(QStringLiteral("Next cue receives")));
+    QVERIFY(was.join(QString()).contains(QStringLiteral("Tracked in")));
+    const int before = st->listsResolved();
+    view.reload();
+    const int resolves = st->listsResolved() - before;
+    QVERIFY2(resolves <= 3, qPrintable(QString("a rebuild of 12 cues resolved the list %1 times").arg(resolves)));
+    QCOMPARE(tips(), was);
+    view.hide();
+}
+
+/* Every row: how deep, then all its text and data (QTreeWidgetItem::write())
+   and flags, as bytes. Open and selected are the view's, not the row's. */
+static QList<QByteArray> rowDump(QTreeWidget *tree)
+{
+    QList<QByteArray> out;
+    for (QTreeWidgetItemIterator it(tree); *it; ++it)
+    {
+        QByteArray bytes;
+        QDataStream s(&bytes, QIODevice::WriteOnly);
+        int depth = 0;
+        for (QTreeWidgetItem *p = (*it)->parent(); p != nullptr; p = p->parent())
+            ++depth;
+        s << depth;
+        (*it)->write(s);
+        s << int((*it)->flags()) << (*it)->isFirstColumnSpanned();
+        out << bytes;
+    }
+    return out;
+}
+
+/* A rebuild cleared the view and filled it again: every edit, undo and
+   redo laid out and painted the whole tree, most of an undo on CoupDeGras
+   once the rest was fast (2026-12-19). Now it is built off the view and
+   patched in: a row that stays is the same row (its open state and place
+   kept), and the tree reads exactly as one built afresh -- after a rename,
+   a look changed early in a tracking list, a cue added and removed, and
+   their undos and redos. */
+/* Patching the rows deletes the removed cue's row in place, and the view
+   then made the next cue current and selected, unseen by the page: a
+   second Delete (a key repeat) took a cue nobody picked (review of the
+   row patching, 2026-12-19). As when the tree was built afresh, nothing
+   is left selected. */
+void ShowTreeView_Test::aDeletedCueLeavesNothingSelected()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Show"), "Main");
+    QList<quint32> cues;
+    for (int i = 0; i < 6; ++i)
+        cues << st->addCue(list, i - 1, QString("Cue %1").arg(i + 1));
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+    QVERIFY(view.selectNode(cues.at(2)));
+    view.slotDelete();
+    QCOMPARE(st->cueList(list)->cues.size(), 5);
+    QVERIFY(view.tree()->selectedItems().isEmpty());
+    QVERIFY(view.currentKind() != ShowTreeView::CueNode);
+    view.slotDelete();                       // the key again: nothing to delete
+    QCOMPARE(st->cueList(list)->cues.size(), 5);
+
+    // Two at once, the same.
+    QVERIFY(view.selectNode(cues.at(3)));
+    for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+        if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::CueNode
+            && (*it)->data(0, ShowTreeView::IdRole).toUInt() == cues.at(4))
+            (*it)->setSelected(true);
+    QCOMPARE(view.tree()->selectedItems().size(), 2);
+    view.slotDelete();
+    QCOMPARE(st->cueList(list)->cues.size(), 3);
+    QVERIFY(view.tree()->selectedItems().isEmpty());
+    view.slotDelete();
+    QCOMPARE(st->cueList(list)->cues.size(), 3);
+
+    // A kept cue that was selected is selected again, and only it.
+    QVERIFY(view.selectNode(cues.at(0)));
+    st->addCue(list, 2, "New");
+    QCOMPARE(view.currentId(), cues.at(0));
+    QCOMPARE(view.tree()->selectedItems().size(), 1);
+    view.hide();
+}
+
+void ShowTreeView_Test::anEditPatchesTheRowsItChanged()
+{
+    FixtureGroup *a = group("A", 0, 3);
+    FixtureGroup *b = group("B", 3, 3);
+    const quint32 half = dimmer(128, "Half"), full = dimmer(255, "Full");
+    const quint32 red = colour(Qt::red, "Red");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Show"), "Main");
+    QList<quint32> cues;
+    for (int i = 0; i < 10; ++i)
+    {
+        cues << st->addCue(list, i - 1, QString("Cue %1").arg(i + 1));
+        Target t;
+        t.groups << (i % 2 ? a : b)->id();
+        QVERIFY(st->setTargetLook(cues.last(), t, st->lookForPalette(i % 3 ? half : full)));
+    }
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.tree()->expandAll();
+    QVERIFY(view.selectNode(cues.at(6)));
+    QCoreApplication::processEvents();
+
+    auto rowOf = [&view](quint32 id) -> QTreeWidgetItem * {
+        for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+            if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::CueNode
+                && (*it)->data(0, ShowTreeView::IdRole).toUInt() == id)
+                return *it;
+        return nullptr;
+    };
+    auto readsAfresh = [this, &view]() {
+        ShowTreeView again(nullptr, m_doc);
+        return rowDump(view.tree()) == rowDump(again.tree());
+    };
+    QVERIFY(readsAfresh());
+
+    QHash<quint32, QTreeWidgetItem *> rows;
+    for (quint32 id : cues)
+        rows.insert(id, rowOf(id));
+    QVERIFY(st->renameNode(cues.at(4), "Renamed"));
+    QCoreApplication::processEvents();
+    for (quint32 id : cues)
+        QCOMPARE(rowOf(id), rows.value(id));            // the same rows, not new ones
+    QVERIFY(rowOf(cues.at(4))->text(0).contains("Renamed"));
+    QVERIFY(rowOf(cues.at(4))->isExpanded());           // open as it was
+    QCOMPARE(view.currentCueId(), cues.at(6));          // still selected
+    QVERIFY(readsAfresh());
+
+    // A look early in a tracking list: what tracks on changes below it.
+    Target ta;
+    ta.groups << a->id();
+    QVERIFY(st->setTargetLook(cues.at(1), ta, st->lookForPalette(red)));
+    QCoreApplication::processEvents();
+    QCOMPARE(rowOf(cues.at(8)), rows.value(cues.at(8)));
+    QVERIFY(readsAfresh());
+
+    const quint32 added = st->addCue(list, 2, "Added");
+    QCoreApplication::processEvents();
+    QVERIFY(rowOf(added) != nullptr);
+    QVERIFY(readsAfresh());
+    QVERIFY(st->removeCue(cues.at(7)));
+    QCoreApplication::processEvents();
+    QVERIFY(rowOf(cues.at(7)) == nullptr);
+    QVERIFY(readsAfresh());
+
+    for (int i = 0; i < 4; ++i)
+    {
+        QVERIFY(st->undo());
+        QCoreApplication::processEvents();
+        QVERIFY2(readsAfresh(), qPrintable(QString("after undo %1").arg(i + 1)));
+    }
+    QCOMPARE(rowOf(cues.at(2)), rows.value(cues.at(2)));
+    QVERIFY(rowOf(cues.at(4))->text(0).contains("Cue 5"));
+    for (int i = 0; i < 4; ++i)
+    {
+        QVERIFY(st->redo());
+        QCoreApplication::processEvents();
+        QVERIFY2(readsAfresh(), qPrintable(QString("after redo %1").arg(i + 1)));
+    }
+    view.hide();
+}
+
+static QTreeWidgetItem *rowOf(QTreeWidget *tree, quint32 id);
+
+/* Only a row with rows under it is opened on a rebuild. An empty Hits
+   folder, or a list with no cues yet, must still count as open: hits
+   dropped on the folder and the list's first cue show (review of the
+   rebuild speed-up, 2026-12-19). */
+void ShowTreeView_Test::anEmptyFolderOrListOpensForWhatIsAdded()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 prod = st->addProduction("Show");
+    const quint32 list = st->addCueList(prod, "Later");
+    const quint32 wash = st->addLook(prod, "Wash");
+    const quint32 strobe = st->addLook(prod, "Strobe");
+    const quint32 section = st->looksSection(prod);
+    QVERIFY(st->addLookFolder(section, "Ballads"));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.tree()->setCurrentItem(nullptr);
+    view.reload();
+    auto folderRow = [&view]() -> QTreeWidgetItem * {
+        for (QTreeWidgetItemIterator it(view.tree()); *it; ++it)
+            if ((*it)->data(0, ShowTreeView::KindRole).toInt() == ShowTreeView::LookFolderNode)
+                return *it;
+        return nullptr;
+    };
+    QVERIFY(folderRow() != nullptr);
+    QCOMPARE(folderRow()->childCount(), 0);
+
+    QVERIFY(st->setLookFolder({ wash, strobe }, "Ballads"));
+    QVERIFY(folderRow() != nullptr);
+    QCOMPARE(folderRow()->childCount(), 2);
+    QVERIFY(folderRow()->isExpanded());
+
+    QVERIFY(rowOf(view.tree(), list) != nullptr);
+    QCOMPARE(rowOf(view.tree(), list)->childCount(), 0);
+    st->addCue(list, -1, "First");
+    QCOMPARE(rowOf(view.tree(), list)->childCount(), 1);
+    QVERIFY(rowOf(view.tree(), list)->isExpanded());
+    // Closed by hand, it stays closed.
+    folderRow()->setExpanded(false);
+    view.reload();
+    QVERIFY(!folderRow()->isExpanded());
+    view.hide();
+}
+
+void ShowTreeView_Test::aBigTreesPickAndUndoBench()
+{
+    if (qEnvironmentVariable("QLC_SHOWTREE_SYNTH").isEmpty())
+        QSKIP("set QLC_SHOWTREE_SYNTH=1 to time a made-up big show");
+    struct Stat { QList<double> ms; void add(double v) { ms << v; }
+        QString text() const { if (ms.isEmpty()) return "none"; QList<double> s = ms; std::sort(s.begin(), s.end());
+            double sum = 0; for (double v : s) sum += v;
+            return QString("n %1 mean %2 p50 %3 p95 %4 max %5 ms").arg(s.size()).arg(sum / s.size(), 0, 'f', 2)
+                .arg(s.at(s.size() / 2), 0, 'f', 2).arg(s.at(qMin(int(s.size()) - 1, int(s.size() * 0.95))), 0, 'f', 2)
+                .arg(s.last(), 0, 'f', 2); } };
+    m_doc->fixtureDefCache()->loadMap(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "fixtures"));
+    QLCFixtureDef *par = m_doc->fixtureDefCache()->fixtureDef("Generic", "Generic RGB");
+    QLCFixtureDef *curtainDef = m_doc->fixtureDefCache()->fixtureDef("Generic", "Stage Curtain");
+    QVERIFY(par != nullptr && curtainDef != nullptr);
+    QList<quint32> pars;
+    for (int i = 0; i < 160; ++i)
+    {
+        Fixture *f = new Fixture(m_doc);
+        f->setName(QString("Par %1").arg(i + 1));
+        f->setFixtureDefinition(par, par->modes().first());
+        f->setUniverse(quint32(1 + i / 100));
+        f->setAddress(quint32((i % 100) * 4));
+        QVERIFY(m_doc->addFixture(f));
+        pars << f->id();
+    }
+    QList<quint32> curtains;
+    for (int i = 0; i < 6; ++i)
+    {
+        Fixture *f = new Fixture(m_doc);
+        f->setName(QString("Curtain %1").arg(i + 1));
+        f->setFixtureDefinition(curtainDef, curtainDef->mode("Open + Fly"));
+        f->setUniverse(3);
+        f->setAddress(quint32(i * 4));
+        QVERIFY(m_doc->addFixture(f));
+        curtains << f->id();
+    }
+    QList<quint32> groups;
+    for (int g = 0; g < 16; ++g)
+    {
+        FixtureGroup *grp = new FixtureGroup(m_doc);
+        grp->setName(QString("Group %1").arg(g + 1));
+        m_doc->addFixtureGroup(grp);
+        for (int i = 0; i < 10; ++i)
+            grp->assignFixture(pars.at(g * 10 + i));
+        groups << grp->id();
+    }
+    QList<quint32> colours, dimmers;
+    for (int i = 0; i < 12; ++i)
+        colours << colour(QColor::fromHsv(i * 30, 255, 255), QString("Colour %1").arg(i + 1));
+    for (int i = 0; i < 5; ++i)
+        dimmers << dimmer(50 + i * 50, QString("Level %1").arg(i + 1));
+    Scene *open = new Scene(m_doc);
+    open->setName("Curtains");
+    for (quint32 c : curtains)
+        open->setValue(c, 0, 200);
+    QVERIFY(m_doc->addFunction(open));
+
+    ShowTreeController *st = m_doc->showTree();
+    st->beginBatch("bench");
+    const quint32 listId = st->addCueList(st->addProduction("Show"), "Show list");
+    QList<quint32> cues;
+    quint32 seed = 7;
+    auto rnd = [&seed](int n) { seed = seed * 1103515245u + 12345u; return int((seed >> 8) % quint32(n)); };
+    for (int i = 0; i < 200; ++i)
+    {
+        const quint32 cue = st->addCue(listId, i - 1, QString("Cue %1").arg(i + 1));
+        cues << cue;
+        if (i == 0 || i % 40 == 0)
+        {
+            Target t;
+            t.function = open->id();
+            st->addLayer(cue, t);
+        }
+        const int layers = 3 + rnd(3);
+        for (int k = 0; k < layers; ++k)
+        {
+            Target t;
+            t.groups << groups.at(rnd(groups.size()));
+            const quint32 layer = st->addLayer(cue, t);
+            st->setLayerLook(cue, layer, st->lookForPalette(colours.at(rnd(colours.size()))));
+            st->setLayerLook(cue, layer, st->lookForPalette(dimmers.at(rnd(dimmers.size()))));
+        }
+    }
+    st->endBatch(true);
+    m_doc->outputRuleKeeper()->rebuild();
+    QCOMPARE(m_doc->mode(), Doc::Design);
+
+    Stat engine;
+    for (int pass = 0; pass < 2; ++pass)
+        for (quint32 id : cues)
+        {
+            QElapsedTimer t;
+            t.start();
+            st->pickCue(id);
+            engine.add(t.nsecsElapsed() / 1e6);
+        }
+    qInfo("engine pickCue: %s", qPrintable(engine.text()));
+    QElapsedTimer t0;
+    t0.start();
+    int worked = st->cueLevelsWorkedOut();
+    st->pickCue(cues.first());
+    st->pickCue(cues.last());
+    qInfo("pick last after first: %.2f ms, %d cues worked out", t0.nsecsElapsed() / 1e6,
+          st->cueLevelsWorkedOut() - worked);
+
+    {
+        Stat eu;
+        QVERIFY(st->renameNode(cues.at(5), QString("engine bench")));
+        for (int i = 0; i < 10; ++i)
+        {
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(i % 2 ? st->redo() : st->undo());
+            QCoreApplication::processEvents();
+            eu.add(t.nsecsElapsed() / 1e6);
+        }
+        qInfo("engine undo/redo (no page): %s", qPrintable(eu.text()));
+    }
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1500, 900);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.tree()->expandAll();
+    QCoreApplication::processEvents();
+    Stat sel;
+    for (quint32 id : cues)
+    {
+        QElapsedTimer t;
+        t.start();
+        view.selectNode(id);
+        QCoreApplication::processEvents();
+        sel.add(t.nsecsElapsed() / 1e6);
+    }
+    qInfo("page select each cue: %s", qPrintable(sel.text()));
+    Stat ren, und, red;
+    for (int i = 0; i < 10; ++i)
+    {
+        const quint32 id = cues.at(i * cues.size() / 10);
+        view.selectNode(id);
+        QCoreApplication::processEvents();
+        QElapsedTimer t;
+        t.start();
+        QVERIFY(st->renameNode(id, QString("bench %1").arg(i)));
+        QCoreApplication::processEvents();
+        ren.add(t.nsecsElapsed() / 1e6);
+    }
+    Stat und0, bld;
+    for (int i = 0; i < 10; ++i)
+    {
+        QElapsedTimer t;
+        t.start();
+        QVERIFY(st->undo());
+        und0.add(t.nsecsElapsed() / 1e6);
+        QCoreApplication::processEvents();
+        und.add(t.nsecsElapsed() / 1e6);
+    }
+    for (int i = 0; i < 5; ++i)
+    {
+        QElapsedTimer t;
+        t.start();
+        view.reload();
+        bld.add(t.nsecsElapsed() / 1e6);
+    }
+    qInfo("undo call only (signals included): %s", qPrintable(und0.text()));
+    qInfo("page reload: %s", qPrintable(bld.text()));
+    for (int i = 0; i < 10; ++i)
+    {
+        QElapsedTimer t;
+        t.start();
+        QVERIFY(st->redo());
+        QCoreApplication::processEvents();
+        red.add(t.nsecsElapsed() / 1e6);
+    }
+    qInfo("rename: %s", qPrintable(ren.text()));
+    qInfo("undo: %s", qPrintable(und.text()));
+    qInfo("redo: %s", qPrintable(red.text()));
+    const int reps = qEnvironmentVariableIntValue("QLC_SHOWTREE_SYNTH_LOOP");
+    for (int i = 0; i < reps; ++i)
+    {
+        view.selectNode(cues.at(i % cues.size()));
+        QCoreApplication::processEvents();
+        if (i % 2) st->redo(); else st->undo();
+        QCoreApplication::processEvents();
+    }
     view.hide();
 }
 
@@ -7102,11 +7645,11 @@ void ShowTreeView_Test::subCuesInTheTree()
     QVERIFY(st->redo());
     QVERIFY(view.selectNode(s1));
     QCOMPARE(view.currentKind(), ShowTreeView::CueNode);
-    // Its row: under cue 1, "↳ 1.1", with GO.
+    // Its row: under cue 1, "↳ 1.1", on Sub GO (0.7: GO plays cue 1 itself).
     QTreeWidgetItem *row = view.tree()->currentItem();
     QCOMPARE(row->parent()->data(0, ShowTreeView::IdRole).toUInt(), c1);
     QVERIFY(row->text(0).startsWith(QString::fromUtf8("↳ 1.1")));
-    QVERIFY(row->text(1).contains("with GO"));
+    QVERIFY2(row->text(1).contains("Sub GO") && !row->text(1).contains("with GO"), qPrintable(row->text(1)));
 
     // Another from the selected sub-cue: after it.
     plus->click();

@@ -299,7 +299,8 @@ public:
                       const QJSValue &palettes,
                       const QJSValue &params,
                       QJSValue       &state,
-                      const QJSValue &data);
+                      const QJSValue &data,
+                      bool            packedAnswers = false);
 
     /** Create a fresh empty state object in this engine. */
     QJSValue newState();
@@ -319,6 +320,7 @@ private:
     QJSEngine m_engine;
     QJSValue  m_script;   // the object returned by the IIFE
     QJSValue  m_tickFn;   // the tick() function ref
+    int       m_packedSaid = -1;  //!< what __packedAnswers was last set to (-1: never)
 
     QString     m_filePath;
     QString     m_name, m_description, m_notes, m_author, m_wled;
