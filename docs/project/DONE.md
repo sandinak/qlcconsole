@@ -14259,3 +14259,245 @@ Write Segments… (sprinkle loops) and Fix on Device's LED count are built.
   the existing readiness indicator (`daeeb97d7`), or a footer chip. Probably
   the first — it is a per-patch-row fact.
   *Moved 2026-12-16: Before the House Opens… checks that every universe reaches its node (CHANGELOG 0.5.0), on top of the ArtPoll liveness.*
+
+---
+
+## Moved from TODO.md (2026-12-20)
+
+Moved in the roadmap clean-up of 2026-12-20, kept as written. RDM discovery
+and setup was built for 0.7 (PR #12, docs/design/RDM_DISCOVERY.md on next);
+what it leaves open is in TODO.md, "RDM: find and set up fixtures".
+
+### RDM configuration tooling: the research notes (2026-08-25 to 2026-10-26)
+
+- **RDM configuration tooling — DMX-Workshop-class rig setup (NEW, 2026-08-25,
+  Branson; BUILT for 0.7 2026-12-16, see "RDM: find and set up fixtures"
+  at the top and docs/design/RDM_DISCOVERY.md — the notes below are the
+  history)** — make the desk the thing you use to *set up* the rig, not just
+  drive it: discover devices, read what they are, and set DMX address /
+  personality / inverts from the console instead of climbing to every fixture's
+  menu or carrying a laptop with DMX-Workshop on it.
+
+  **This is an extension, not a green field — check what's already here first.**
+  Upstream QLC+ shipped "Preliminary RDM support" (`9050a7f13`) and it is still
+  wired in:
+  - `plugins/interfaces/rdmprotocol.{h,cpp}` — a real E1.20 packetizer/parser
+    with the standard PID table already defined (`PID_DEVICE_INFO`,
+    `PID_DMX_START_ADDRESS`, `PID_DMX_PERSONALITY`(+`_DESCRIPTION`),
+    `PID_IDENTIFY_DEVICE`, `PID_DEVICE_LABEL`, `PID_PAN_INVERT` /
+    `PID_TILT_INVERT` / `PID_PAN_TILT_SWAP`, `PID_LAMP_HOURS`,
+    `PID_SENSOR_VALUE`, `PID_SUPPORTED_PARAMETERS`, …). The protocol layer is
+    NOT the missing piece.
+  - `QLCIOPlugin::RDM` capability + `sendRDMCommand()` / `rdmValueChanged()`,
+    implemented by **both** transports this rig actually uses: `artnet`
+    (`ArtNetController::sendRDMCommand`) and `dmxusb` (Enttec DMX USB Pro).
+  - `ui/src/rdmmanager.{h,cpp,ui}` (~900 lines) — a discovery worker thread +
+    UID list + raw get/set-a-PID panel. NOT reachable: its Fixture
+    Manager tab is commented out upstream and here (see 2026-10-26 below).
+  So the gap is **workflow, not plumbing**. Today it is a protocol inspector:
+  it can talk to a device if you already know which PID you want. DMX-Workshop
+  parity means turning it into a rig-setup tool.
+
+  Wanted (roughly in value order — needs its own design doc + a decision on
+  where it lives, since Fixture Manager is already crowded):
+  1. **A device table, not a UID list** — one row per discovered device with
+     manufacturer / model / label / current address / footprint /
+     personality, populated by auto-`GET`ting the obvious PIDs on discovery
+     rather than making the operator issue each one.
+  2. **Editable address + personality in place**, with **overlap detection**
+     across the discovered set (the actual reason people open DMX-Workshop:
+     "who is sitting on top of whom"). Changing personality changes footprint,
+     so re-check overlaps after a personality set.
+  3. **Identify** as a first-class button per row (`PID_IDENTIFY_DEVICE`) —
+     the "which physical unit is this?" loop, and the single most-used RDM
+     feature on a call.
+  4. **Reconcile against the patch** — match discovered devices to patched
+     `Fixture`s and flag the three mismatches that ruin a focus session:
+     patched-but-not-present, present-but-not-patched, and
+     address-differs-from-patch. Offer "push patch → rig" and "pull rig →
+     patch". This is where it stops being a generic RDM tool and becomes
+     *this* console's, and it ties into `docs/dev/RIG_TEST_PLAN.md` /
+     `docs/design/SHOW_LIFECYCLE_DESIGN.md`'s Test-Validate phase.
+  5. **Sensors + lamp hours** (`PID_SENSOR_VALUE`, `PID_LAMP_HOURS`,
+     `PID_DEVICE_HOURS`) — maintenance readout; low priority, easy once (1)
+     exists.
+
+  **Hardware finding (2026-08-25) — the ArtNet node on hand does NOT answer
+  RDM, so this is currently BLOCKED on hardware.** Probed `172.18.2.10`
+  directly from the show VLAN (this Mac is on `vlan0` as `172.18.2.17`):
+  - Node identifies as **`CR041R_001`** / `CR041R` — a **4-port** ArtNet→DMX
+    gateway, ArtNet 3, `net/sub 0/0`, `swOut 0,1,2,3`, OEM `0x0022`,
+    ESTA `0x707A`.
+  - It answers **`ArtPoll` → `ArtPollReply`** immediately and cleanly
+    (broadcast to `.255:6454`, not unicast back to the requester — relevant to
+    the endpoint-reachability item above if that ends up ArtPoll-based).
+  - It **ignores `ArtTodRequest`**: four sent (universes 0-3), full wire
+    capture of everything from that host, **zero `ArtTodData`** back. Its own
+    `goodOut` bits claim RDM is *not* disabled (bit 3 clear on all 4 ports),
+    i.e. it advertises a capability it does not deliver.
+  - The request packet was checked field-by-field against the Art-Net 4 spec
+    before concluding (56 bytes; Net@21, Command=TodFull@22, AddCount@23,
+    Address@24) — the silence is the node's, not a malformed probe.
+  - **First probe was invalid — corrected same day.** The initial run used
+    opcode `0x8080` for ArtTodRequest; the correct value is **`0x8000`**
+    (`plugins/artnet/src/artnetpacketizer.h:36`). The node was right to ignore
+    an undefined opcode. Re-probed with the correct opcode **and** an
+    `ArtTodControl`/**AtcFlush** (`0x8200`, command 1) first — AtcFlush is the
+    step that forces a node to actually *re-run* discovery, where ArtTodRequest
+    only asks for the TOD it already holds. Result unchanged: 16 `ArtPollReply`,
+    **zero `ArtTodData`**. The conclusion stands, but only after the correct
+    test. Note QLC+'s own `sendRDMCommand` sends ArtTodRequest with **no
+    preceding AtcFlush** — worth revisiting if a real node ever returns a
+    stale/empty TOD.
+  - **CONFIRMED by DMX-Workshop (2026-08-26).** Artistic Licence's own tool --
+    the Art-Net reference implementation -- connects to the node fine and
+    reports outright: **"RDM: Node is not RDM capable (Unidirectional DMX)"**,
+    with `Rdm Devices: 0 Detected of which 0 active` on all four outputs
+    (firmware V0.14, MAC 02:4D:48:12:02:0A, static, LLRP not supported).
+    So the probe's verdict was right, independently confirmed.
+    The reason is **hardware, not configuration**: RDM needs bidirectional
+    RS-485 (talk, then turn the line around to listen), and this node only
+    transmits. No firmware setting or update can add it.
+    **Correction (2026-08-26): the node was never lying; the wrong bit was
+    being read.** GoodOutput bit 3 means "RDM is *disabled* on this port" -- a
+    per-port setting, meaningless on a node with no RDM at all. The capability
+    flag is **Status1 bit 1**, and across 80 sampled ArtPollReplies it reads 0
+    ("not RDM capable") every time. The node reports itself correctly.
+    Separately, its Status1 does flap between `0x00` and `0x74` (ROM-booted +
+    port-address programming authority + indicator state) roughly 60/40, which
+    is almost certainly why DMX-Workshop's displayed lines appear to change on
+    their own -- but bit 1 stays 0 throughout, so the RDM verdict never
+    actually flips.
+    For capability, read Status1 bit 1; GoodOutput bit 3 answers a different
+    question. Still worth confirming with a TOD request, since capability bits
+    describe intent and a TOD reply is evidence.
+    Consequence: RDM must come via the **DMXKing/Enttec Pro USB dongle**
+    (wired, bidirectional; `EnttecDMXUSBPro::sendRDMCommand` already exists) or
+    via **OLA** acting as an Art-Net→RDM gateway. The CR041R stays a pure
+    output path.
+    Worth copying from DMX-Workshop's UI: it presents node config as a tree and
+    reports RDM device counts **per DMX output**, not per node -- matching the
+    per-port finding above.
+  - **Control case found, which resolves the earlier ambiguity.** The Pi 5
+    build host (`192.168.20.119`) runs an **OLA Art-Net node**, and OLA answers
+    the identical probe with `ArtTodData rdmVer=0x01 uidTotal=0 uidCount=0` —
+    i.e. a node with an *empty* TOD and nothing attached still **replies**. So
+    "silent" is not how an empty TOD presents. The CR041R's total silence is
+    therefore best explained by it **not implementing Art-Net RDM at all**, and
+    that no longer needs an RDM fixture to establish.
+  - **Consequence:** an RDM-capable fixture on a CR041R DMX port will not be
+    discoverable *over Art-Net* regardless of the fixture's own RDM support —
+    the gateway will not relay it. (Branson has an **ADJ 3Z** on the rig and is
+    ordering a known-RDM fixture, 2026-08-25.) Viable transports are therefore
+    the **Enttec DMX USB Pro** (wired), or **OLA** as an Art-Net→RDM gateway.
+  - **OLA is a zero-hardware development target.** It implements Art-Net RDM
+    correctly, and OLA's dummy/simulated-RDM devices would let the entire
+    device-table / reconcile workflow be built and tested with no rig at all —
+    which would move this item off the ✈️-blocked list. Worth confirming
+    before assuming this feature needs hardware.
+  - **SUSPICION, not yet proven — QLC+'s `ArtTodRequest` is 25 bytes; the
+    Art-Net spec's is 56.** `ArtNetPacketizer::setupArtNetTodRequest`
+    (`artnetpacketizer.cpp:161`) builds a 12-byte common header + 9 filler/spare
+    + Net + Command + AddCount + **one** Address byte = 25 bytes. The spec
+    defines `Address` as a fixed `[32]` array, making the packet 56 bytes.
+    Permissive nodes will not care; a strict one would drop it — which is
+    exactly the shape of bug that makes RDM "mysteriously not work" against
+    real hardware while the code reads fine.
+    **NOT verified.** The comparison was attempted against the OLA node on the
+    Pi and was inconclusive: OLA answered the 56-byte probe earlier in the day
+    but answered neither length while the Pi was under a parallel build
+    (load 4.25), so the negative result says more about OLA being starved than
+    about packet length. **The test to run**, on an idle box with a known-good
+    RDM node: send the byte-exact 25-byte QLC+ layout and the 56-byte spec
+    layout to the same node and compare `ArtTodData` replies. Do this before
+    concluding anything about QLC+'s RDM working or not working.
+  - Develop against **`tools/rdm-sim.py`** when no node is available —
+    it answers ArtPoll / ArtTodRequest / ArtTodControl with a synthetic TOD and
+    ArtRdm GET for the device-table PIDs. Verified working end to end against
+    `tools/artnet-probe.py` (3 simulated UIDs). Note it is deliberately *permissive*
+    about request length, so it cannot settle the 25-vs-56 question above.
+  - Reproduce any of this with **`tools/artnet-probe.py`**.
+  - **Re-checked 2026-10-26 after the Connections rework (RC2/RC3,
+    d6662f0b6): capability intact, nothing regressed.**
+    Network (from this Mac, `vlan0` 172.18.2.219): three Art-Net nodes answer
+    -- the **CR041R** (still the office converter, 4 ports, swOut 0-3, ports 1-2
+    transmitting), **OLA on the Pi** (`172.18.2.218`, Status1 `0xD2`, RDM bit
+    set) and this console. AtcFlush + ArtTodRequest: CR041R **silent** again;
+    OLA answers `ArtTodData uidTotal=0` (TOD empty: its Dummy RDM device is
+    not patched to a universe). So **Branson's RDM light on the CR041R is not
+    reachable over Art-Net** -- the node is transmit-only hardware. Routes that
+    work: a DMXKing/Enttec USB Pro on that DMX line (`EnttecDMXUSBPro::
+    sendRDMCommand`; none was plugged in here today), an RDM-capable Art-Net
+    node in place of the CR041R, or OLA with an RDM-capable USB widget on that
+    line acting as the gateway.
+    **App path proven headless:** a QPluginLoader harness on the built
+    `libartnet.dylib` (no UI) lists both nodes through `discoveredDevices()`
+    with every ArtPollReply field (names, MAC, firmware, OEM/ESTA, RDM, per-
+    port address and "transmitting", NodeReport), and `sendRDMCommand(
+    DISCOVERY_COMMAND)` to OLA comes back as `rdmValueChanged
+    {DISCOVERY_COUNT: 0}`. **That settles the 25-vs-56-byte suspicion above
+    for OLA: it answers QLC+'s 25-byte ArtTodRequest** (idle Pi, three runs).
+    A strict node is still untested.
+    Gotcha for anyone writing such a harness: `ArtNetPlugin` re-declares
+    `rdmValueChanged` (upstream does too), shadowing `QLCIOPlugin`'s. The app
+    connects by string and gets the right one; a pointer-to-member connect to
+    `&QLCIOPlugin::rdmValueChanged` silently never fires.
+    **The RDM Manager has never been reachable in this fork** -- upstream
+    commented out its Fixture Manager tab (`fixturemanager.cpp`, the `/* … */`
+    around `new RDMManager`) and it still is; the "reachable from Fixture
+    Manager" line above was wrong. Not a regression; the device-table work
+    (1-5) needs its own entry point anyway.
+    Next step without hardware: patch OLA's Dummy RDM port to universe 0 on
+    the Pi (`ola_patch`) -- then the Art-Net TOD returns real UIDs and the
+    GET PIDs (DEVICE_INFO, labels, DMX_START_ADDRESS, personality, software
+    version) can be exercised end to end through the plugin.
+    Devices shows "RDM" / "no RDM" from Status1 bit 1, so with the CR041R's
+    garbage Status1 (see the ArtAddress item) it reads "RDM" in roughly one
+    refresh in four. Worth a fix: believe the bit only when it is stable across
+    replies, or confirm it with a TOD request.
+
+  **Paradigm answers (2026-08-25 discussion) — no new U→node binding needed.**
+  `ArtNetController::sendRDMCommand` (`artnetcontroller.cpp:374`) already looks
+  up `m_universeMap[universe]` and sends the TOD request to that universe's
+  patched `info.outputAddress` / `info.outputUniverse`. **RDM rides the
+  existing output patch**; Inputs/Outputs is already the mapping UI. Likewise
+  `handleArtNetTodData` (`:515`) → `rdmValueChanged` → `RDMManager` already
+  carries replies back, so "self-populate what it finds" is plumbed — the gap
+  is auto-`GET`ting the descriptive PIDs per UID to fill a table.
+  - Nuance: the binding is **U → (node IP, node *port*)**, not U → node. The
+    CR041R is one IP carrying four universes, so discovery is **per-port** —
+    a 4-port node needs 4 TOD requests. Note this is the *opposite* of the
+    coalesce-by-IP rule in the endpoint-reachability item above (13 IPs, not
+    53 universes): reachability coalesces, RDM cannot. Don't share that code
+    path by accident.
+
+  **Reconcile semantics — only one of four cases is an error:**
+  | Discovered | Patched | Verdict |
+  |---|---|---|
+  | yes | yes, same address | matched |
+  | yes | nothing at that address | **not an error** — offer to patch it |
+  | no | yes | **must NOT be an error by default** |
+  | yes | yes, *different* address | the real, actionable conflict |
+  Row 3 is the trap: most conventionals and much LED gear have no RDM at all,
+  so "patched but not discovered" is the *normal* case on a mixed rig. Flagging
+  it would cry wolf on first use — the same failure mode as the 2850-line
+  `sendDmx` flood.
+
+  **Blocking design decision — `Fixture` must persist an RDM UID.** Confirmed
+  `engine/src/fixture.h` has no `uid`/`rdm` field today. Without a stored
+  UID↔Fixture binding, reconciliation can only match on address, which is
+  circular: "this fixture moved address" is indistinguishable from "a different
+  fixture is now at this address". Row 4 above is unbuildable until this is
+  settled. It is a `.qxw` schema addition on `Fixture` — decide before writing
+  any UI. Also: there are **no RDM tests anywhere in the tree**.
+
+  **Cautions.** RDM is in-band with DMX on a wired line, so discovery
+  interleaves with output — do not run it from the MasterTimer thread, and
+  expect it to be visibly disruptive on a live wired universe (fine in
+  Construction phase, dangerous mid-show; probably gate it the same way Blind
+  is gated). ArtNet RDM is a different animal from wired RDM and node support
+  is uneven, so verify per-node rather than assuming. Discovery is a binary
+  search over the UID space and is *slow* — the existing worker is already a
+  `QThread` for that reason; keep it cancellable. **Needs the rig** to be
+  worth anything: none of this is verifiable offscreen beyond parser unit
+  tests, and there are no RDM tests today.
