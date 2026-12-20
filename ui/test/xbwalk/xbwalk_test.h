@@ -20,6 +20,8 @@
 #ifndef XBWALK_TEST_H
 #define XBWALK_TEST_H
 
+#include <functional>
+
 #include <QHash>
 #include <QObject>
 #include <QStringList>
@@ -75,7 +77,8 @@ private:
     void touch(int strip, bool on);
     /** Fader @p strip moved slowly from where its motor is by @p by, a step
      *  of 3 at a time; a shot after the first and the last step. */
-    void slowFader(const QString &label, int strip, int by);
+    void slowFader(const QString &label, int strip, int by, int step = 3,
+                   const std::function<void(int)> &each = std::function<void(int)>());
     void jog(int clicks);
     // The screen.
     bool clickCue(quint32 cueId);

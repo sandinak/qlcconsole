@@ -181,18 +181,11 @@ const QSet<QString> kKnownDiffs = {
     QStringLiteral("xb14|LEFT 4: the Show Tree highlights Podium"),
     // The words are the board's chip in the footer; the message says "inside Washes...".
     QStringLiteral("xb15|the footer says \"Show Tree · Washes · lights 1-8\""),
-    // Nothing picked before: RIGHT picks light 1, LEFT has nowhere to go.
-    QStringLiteral("xb17|LEFT: the selected light moves back"),
     // SEL on a tracked layer opens nothing (as XB14): DOWN says "open a layer first".
     QStringLiteral("xb18|the footer says to ride it and press ENTER first"),
     // The page's "0.2 · one cycle every 5 s" cut to 6 characters, the · sent as "?".
     QStringLiteral("xb20|their values below"),
-    QStringLiteral("xb20|the strip's value is the page's"),
-    // As XB17: RIGHT selects row 1, LEFT has nowhere to go.
-    QStringLiteral("xb21|LEFT: the selected row moves back"),
-    // Washes already selected: SEL (lit) goes in (LY), DOWN goes on to the colour (CO).
-    QStringLiteral("xb21|SEL under Washes, then DOWN: LY"),
-    QStringLiteral("xb21|the strips show its lights"),
+    QStringLiteral("xb20|the strip's text is the page's, cut to 6"),
 };
 
 int g_lockFd = -1;
@@ -479,7 +472,7 @@ void XBWalk_Test::fader(int strip, int value)
     settle(30);
 }
 
-void XBWalk_Test::slowFader(const QString &label, int strip, int by)
+void XBWalk_Test::slowFader(const QString &label, int strip, int by, int step, const std::function<void(int)> &each)
 {
     readBoard();
     const int from = qMax(0, motor(strip));
@@ -493,8 +486,10 @@ void XBWalk_Test::slowFader(const QString &label, int strip, int by)
          QStringLiteral("touched fader %1, at its motor's place %2").arg(strip + 1).arg(from));
     while (at != to)
     {
-        at = dir > 0 ? qMin(to, at + 3) : qMax(to, at - 3);
+        at = dir > 0 ? qMin(to, at + step) : qMax(to, at - step);
         fader(strip, at);
+        if (each)
+            each(at);
     }
     settle(200);
     shot(label + QStringLiteral("-moved"),
@@ -1036,17 +1031,14 @@ void XBWalk_Test::xb16RideOneLightAndKeepIt()
     Q_UNUSED(bt)
 }
 
-/* XB17: inside Washes: RIGHT, LEFT move the selected light (screen and SEL
-   keys); UP: the cue's layers (ST); DOWN back in, the jog to another cue:
-   its layers (ST). */
+/* XB17: inside Washes: RIGHT twice, LEFT once: SEL 1, 2, 1 blinks, the
+   Show Tree on the same light; UP: the cue's layers (ST); DOWN back in, one
+   jog click to 0.0.2 Preshow: its layers (ST). */
 void XBWalk_Test::xb17MoveAroundInsideAndComeOut()
 {
     beginStep(QStringLiteral("xb17"));
     BoardTransport *bt = m_app->doc()->controlMap()->transport();
     check(QStringLiteral("still inside Washes (LY)"), display() == QLatin1String("LY"), display());
-    const quint32 pickedBefore = bt->pickedLight(m_u);
-    press(QStringLiteral("right"), kRight);
-    const quint32 afterRight = bt->pickedLight(m_u);
     auto name = [this](quint32 id) {
         const Fixture *f = m_app->doc()->fixture(id);
         return f != nullptr ? f->name() : QStringLiteral("(none)");
@@ -1058,35 +1050,41 @@ void XBWalk_Test::xb17MoveAroundInsideAndComeOut()
                 s << QString::number(i + 1);
         return s.join(QLatin1Char(','));
     };
-    check(QStringLiteral("RIGHT: the selected light moves along"),
-          afterRight != invalidId() && afterRight != pickedBefore,
-          QStringLiteral("picked %1 -> %2").arg(name(pickedBefore), name(afterRight)));
-    const QString selAfterRight = selBlinking();
-    check(QStringLiteral("RIGHT: its SEL blinks"), !selAfterRight.isEmpty(), QStringLiteral("SEL blinking: [%1]").arg(selAfterRight));
-    const QList<quint32> progSel = m_app->doc()->programmer() != nullptr ? m_app->doc()->programmer()->programmerSelection()
-                                                                          : QList<quint32>();
-    check(QStringLiteral("RIGHT: on screen (the selection) the same light"),
-          progSel.size() == 1 && progSel.first() == afterRight,
-          QStringLiteral("%1 light(s) selected").arg(progSel.size()));
-    press(QStringLiteral("left"), kLeft);
-    const quint32 afterLeft = bt->pickedLight(m_u);
-    check(QStringLiteral("LEFT: the selected light moves back"), afterLeft != afterRight && afterLeft != invalidId(),
-          QStringLiteral("picked %1 -> %2; footer \"%3\"").arg(name(afterRight), name(afterLeft),
-                                                              m_app->statusBar()->currentMessage()));
+    // The page: RIGHT twice, then LEFT once: SEL 1, SEL 2, SEL 1 blinks,
+    // and the Show Tree (the selection) highlights the same light.
+    const struct { const char *label; int note; const char *sel; } presses[] = {
+        { "right", kRight, "1" }, { "right2", kRight, "2" }, { "left", kLeft, "1" } };
+    for (const auto &p : presses)
+    {
+        const QString label = QString::fromLatin1(p.label);
+        press(label, p.note);
+        const quint32 picked = bt->pickedLight(m_u);
+        const QString blinking = selBlinking();
+        check(QStringLiteral("%1: SEL %2 blinks, the others do not").arg(label.toUpper(), QString::fromLatin1(p.sel)),
+              blinking == QLatin1String(p.sel),
+              QStringLiteral("SEL blinking [%1]; picked %2; footer \"%3\"").arg(blinking, name(picked), m_app->statusBar()->currentMessage()));
+        const QList<quint32> progSel = m_app->doc()->programmer() != nullptr ? m_app->doc()->programmer()->programmerSelection()
+                                                                              : QList<quint32>();
+        QStringList selNames;
+        for (quint32 id : progSel)
+            selNames << name(id);
+        check(QStringLiteral("%1: the Show Tree highlights the same light").arg(label.toUpper()),
+              picked != invalidId() && progSel.size() == 1 && progSel.first() == picked,
+              QStringLiteral("picked %1; selected [%2]").arg(name(picked), selNames.join(QStringLiteral(", "))));
+    }
     press(QStringLiteral("up"), kUp);
     check(QStringLiteral("UP: display ST"), display() == QLatin1String("ST"), display());
     check(QStringLiteral("UP: the strips are the cue's layers again"), stripName(0) == QLatin1String("Washes"), stripName(0));
     press(QStringLiteral("down"), kDown);
     check(QStringLiteral("DOWN: back in (LY)"), display() == QLatin1String("LY"), display());
-    const quint32 cueBefore = bt->editCue();
     jog(1);
-    check(QStringLiteral("the jog: another cue"), bt->editCue() != cueBefore,
+    check(QStringLiteral("the jog: one click to 0.0.2 Preshow"), bt->editCue() == m_preshow,
           QStringLiteral("edited cue %1").arg(editedCueText()));
     check(QStringLiteral("the jog: display ST"), display() == QLatin1String("ST"), display());
     QStringList layers;
     for (quint32 l : bt->editLayers())
         layers << bt->layerName(l).left(6);
-    check(QStringLiteral("the jog: the strips show the new cue's layers"),
+    check(QStringLiteral("the jog: the strips show that cue's layers"),
           !layers.isEmpty() && stripName(0) == layers.first(),
           QStringLiteral("strips [%1|%2], layers [%3]").arg(stripName(0), stripName(1), layers.join(QLatin1Char(','))));
 }
@@ -1210,21 +1208,31 @@ void XBWalk_Test::xb20EffectSettingsOnTheFaders()
         valuesBelow = valuesBelow && lower.at(i) == vals.at(i).left(6);
     check(QStringLiteral("their values below"), valuesBelow,
           QStringLiteral("lower [%1], values [%2]").arg(lower.join(QLatin1Char('|')), vals.join(QLatin1Char('|'))));
-    // A number setting: the first that is not a list.
-    int f = -1;
-    for (int i = 0; i < page.size() && i < 8 && f < 0; ++i)
-        if (page.at(i).choices <= 1)
-            f = i;
-    if (f >= 0)
+    // The page: move fader 2 slowly, one fader step at a time from where
+    // its motor sits (the pickup point); note the value at every step.
+    const int f = 1;
+    if (f < page.size())
     {
         const double was = page.at(f).value;
-        slowFader(QStringLiteral("fader%1").arg(f + 1), f, 50);
+        QStringList trail;
+        trail << QStringLiteral("before: %1 (motor %2)").arg(page.at(f).text).arg(motor(f));
+        slowFader(QStringLiteral("fader2"), f, 12, 1, [&](int at) {
+            settle(60);
+            const QList<BoardTransport::EffectSetting> s = EffectRowsBoard::settings(m_app->doc(), m_announcer, layer);
+            trail << QStringLiteral("%1: %2").arg(at).arg(f < s.size() ? s.at(f).text : QString());
+        });
+        qInfo().noquote() << "[XBWalk] xb20 fader 2 step by step:" << trail.join(QStringLiteral("; "));
+        m_summary << QStringLiteral("xb20   fader 2 (%1) one step at a time: %2").arg(page.at(f).label, trail.join(QStringLiteral("; ")));
         const QList<BoardTransport::EffectSetting> now = EffectRowsBoard::settings(m_app->doc(), m_announcer, layer);
         const double is = f < now.size() ? now.at(f).value : was;
-        check(QStringLiteral("once it picks up, %1 changes straight away").arg(page.at(f).label), !qFuzzyCompare(was + 1, is + 1),
+        check(QStringLiteral("fader 2: %1 changes").arg(page.at(f).label), !qFuzzyCompare(was + 1, is + 1),
               QStringLiteral("%1 -> %2").arg(was).arg(is));
-        check(QStringLiteral("the strip's value is the page's"), f < now.size() && stripLower(f) == now.at(f).text.left(6),
-              QStringLiteral("strip [%1], page %2").arg(stripLower(f), f < now.size() ? now.at(f).text : QString()));
+        const QString pageText = f < now.size() ? now.at(f).text : QString();
+        const QString number = pageText.section(QStringLiteral(" "), 0, 0);
+        check(QStringLiteral("the strip's number is the page's"), !number.isEmpty() && stripLower(f).startsWith(number.left(6)),
+              QStringLiteral("strip [%1], page %2").arg(stripLower(f), pageText));
+        check(QStringLiteral("the strip's text is the page's, cut to 6"), f < now.size() && stripLower(f) == pageText.left(6),
+              QStringLiteral("strip [%1], page %2").arg(stripLower(f), pageText));
     }
     for (int i = 0; i < 4 && display() != QLatin1String("ST"); ++i)
         press(QStringLiteral("up%1").arg(i + 1), kUp);
@@ -1233,7 +1241,7 @@ void XBWalk_Test::xb20EffectSettingsOnTheFaders()
 }
 
 /* XB21: right-click 0.0.1 Setup ▸ Open in Workbench, AUDIO INST (BU);
-   RIGHT, LEFT: the selected row moves; SEL under Washes, DOWN: its lights
+   RIGHT: the first row, its SEL blinks; SEL under Washes: its lights
    (LY); UP: the rows (BU). */
 void XBWalk_Test::xb21GoIntoLayersFromBuild()
 {
@@ -1247,15 +1255,14 @@ void XBWalk_Test::xb21GoIntoLayersFromBuild()
     check(QStringLiteral("0.0.1 Setup is in the Workbench"), cs != nullptr && cs->cueId() == m_setup, workbenchText());
     press(QStringLiteral("audioinst"), kAudioInst);
     check(QStringLiteral("AUDIO INST: BU"), display() == QLatin1String("BU"), display());
-    const int row0 = bench != nullptr ? bench->boardSelectedLayer() : -2;
+    // The page: RIGHT (the first row selected, its SEL blinks), SEL under
+    // Washes (LY, its lights), UP (the rows, BU). No LEFT, no DOWN.
     press(QStringLiteral("right"), kRight);
     const int row1 = bench != nullptr ? bench->boardSelectedLayer() : -2;
-    check(QStringLiteral("RIGHT: the selected row moves"), row1 != row0 && row1 >= 0,
-          QStringLiteral("row %1 -> %2; %3").arg(row0 + 1).arg(row1 + 1).arg(workbenchText()));
-    press(QStringLiteral("left"), kLeft);
-    const int row2 = bench != nullptr ? bench->boardSelectedLayer() : -2;
-    check(QStringLiteral("LEFT: the selected row moves back"), row2 != row1 && row2 >= 0,
-          QStringLiteral("row %1 -> %2; footer \"%3\"").arg(row1 + 1).arg(row2 + 1).arg(m_app->statusBar()->currentMessage()));
+    check(QStringLiteral("RIGHT: the first row is selected"), row1 == 0,
+          QStringLiteral("row %1; %2").arg(row1 + 1).arg(workbenchText()));
+    check(QStringLiteral("RIGHT: its SEL blinks"), row1 >= 0 && row1 < 8 && lamp(kSel1 + row1) == 1,
+          QStringLiteral("SEL lamps %1 %2 %3 %4").arg(lamp(kSel1)).arg(lamp(kSel1 + 1)).arg(lamp(kSel1 + 2)).arg(lamp(kSel1 + 3)));
     int washes = -1;
     for (int i = 0; i < 8; ++i)
         if (stripName(i) == QLatin1String("Washes"))
@@ -1264,14 +1271,11 @@ void XBWalk_Test::xb21GoIntoLayersFromBuild()
     if (washes < 0)
         washes = 0;
     press(QStringLiteral("sel"), kSel1 + washes);
-    const QString afterSel = display();
-    press(QStringLiteral("down"), kDown);
-    check(QStringLiteral("SEL under Washes, then DOWN: LY"), display() == QLatin1String("LY"),
-          QStringLiteral("after SEL %1, after DOWN %2").arg(afterSel, display()));
-    check(QStringLiteral("the strips show its lights"), stripName(0) == QLatin1String("Wash 1"),
+    check(QStringLiteral("SEL under Washes: straight in, LY"), display() == QLatin1String("LY"),
+          QStringLiteral("%1; footer \"%2\"").arg(display(), m_app->statusBar()->currentMessage()));
+    check(QStringLiteral("SEL under Washes: the strips show its lights"), stripName(0) == QLatin1String("Wash 1"),
           QStringLiteral("[%1|%2|%3]").arg(stripName(0), stripName(1), stripName(2)));
-    for (int i = 0; i < 3 && display() != QLatin1String("BU"); ++i)
-        press(QStringLiteral("up%1").arg(i + 1), kUp);
+    press(QStringLiteral("up1"), kUp);
     check(QStringLiteral("UP: the rows are back (BU)"), display() == QLatin1String("BU") && stripName(0) == QLatin1String("Washes"),
           QStringLiteral("%1 [%2]").arg(display(), stripName(0)));
     Q_UNUSED(bt)
