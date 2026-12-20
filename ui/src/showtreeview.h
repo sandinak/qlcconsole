@@ -1200,6 +1200,10 @@ public:
      *  Settings (the 0.7 depth plan); Advanced and Classic show the page as
      *  built. */
     bool foldedCuePage() const { return m_cueFolded; }
+    /** D2: whether the cue page's @p row is set away from its default on
+     *  this cue, and putting it back (one undo step); false if it can't. */
+    bool cueRowSet(QWidget *row) const { return m_cueSet.contains(row); }
+    bool resetCueRow(QWidget *row);
     /** Opens or closes More Cue Settings (the session keeps it). */
     void setCueMoreOpen(bool open);
     bool cueTabsShown() const;              //!< the bar is up (more than one tab has content)
@@ -1861,6 +1865,10 @@ private:
     static bool s_cueMoreOpen;                  //!< the fold, for the session
     void applyStudentCuePage();
     bool foldsOnEdit(QWidget *w) const;
+    /** D2: @p row's value is not its default on this cue: marked, counted. */
+    void markCueRowSet(QWidget *row, bool set);
+    bool cueRowResettable(QWidget *row) const;
+    QSet<QWidget *> m_cueSet;                   //!< Tune it rows this cue sets (D2)
     void orderCueRows(const QList<QWidget *> &order);
     bool cueRowShown(QWidget *w) const;
     void updateCueMore();

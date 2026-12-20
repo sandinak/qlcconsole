@@ -1,7 +1,7 @@
 # Simple for beginners, deep for experts: the depth plan (0.7)
 
-Status: **adopted 2026-12-19** (owner, Q1 to Q5 as recommended). D1 built
-on `claude/project-thread-h3hhwy` (2026-12-20). The owner's ask: "balance
+Status: **adopted 2026-12-19** (owner, Q1 to Q5 as recommended). D1 and D2
+built on `claude/project-thread-h3hhwy` (2026-12-20, PR #51). The owner's ask: "balance
 advanced effects like those against usability .. how we make this tool
 useful with simple work .. as well as for complex people."
 
@@ -25,8 +25,8 @@ its ROI line (STRATEGY.md guardrail 9).
 ## Pieces, in the decided order
 
 1. **D1** the shared fold, `ui/src/morefold.{h,cpp}`; first user the cue
-   page at Standard (built). **D2** a changed-from-default marker and Reset
-   to Default; the fold's count becomes "settings changed here".
+   page at Standard (built). **D2** a changed-from-default marker (●) and
+   Reset to Default; the fold's count is "settings set here" (built).
 2. **G2** palette step effects, **G1** gels and Kelvin (CONSOLE_PARITY.md),
    each built to the three depths.
 3. **D3** depth rows in the level registry and the seven-control budget in

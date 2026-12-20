@@ -26,7 +26,8 @@
  *
  *  A page keeps its Use it and Shape it rows above this row and its Tune it
  *  rows under it. Closed, it reads "More Cue Settings (3) ▸": the count is
- *  what the page says is under it. Open, "More Cue Settings ▾". The page
+ *  how many of them are set away from their default (D2), and with none
+ *  set it reads "More Cue Settings ▸". Open, "More Cue Settings ▾". The page
  *  shows or hides its own rows on toggled(); the fold only keeps the words
  *  and remembers, per name, whether it was open for this session, so every
  *  cue page (or every effect) opens the way the person left it.
@@ -42,7 +43,8 @@ public:
      *  none. */
     explicit MoreFold(const QString &what, const QString &sessionKey, QWidget *parent = nullptr);
 
-    /** How many settings are under the fold, shown while it is closed. */
+    /** How many settings under the fold are set away from their default,
+     *  shown while it is closed (none: no number). */
     void setCount(int count);
     int count() const { return m_count; }
 

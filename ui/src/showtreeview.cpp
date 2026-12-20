@@ -6499,8 +6499,81 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         updateCueTabTitles(carried, cue.timecode >= 0,
                            !cue.note.trimmed().isEmpty() || cue.needsWork || cue.focusCall);
     }
+    /* The depth plan (D2): the Tune it rows this cue sets, away from their
+       default, are marked (Timing ●'s convention) and are what More Cue
+       Settings counts. A row that is only there when it has something
+       (Sub GO's hits, controls here) counts while it is there. */
+    m_cueSet.clear();
+    markCueRowSet(m_cueColour, !cue.colour.isEmpty());
+    markCueRowSet(m_cueBlockingRow, cue.blocking != invalidId());
+    markCueRowSet(m_cueReuse, cue.reusable != invalidId());
+    markCueRowSet(m_hitOverride, list.looks && cue.override);
+    markCueRowSet(m_cueSubGoRow, m_cueRowWanted.value(m_cueSubGoRow, true));
+    markCueRowSet(m_cueControls, m_cueRowWanted.value(m_cueControls, true));
+    markCueRowSet(m_cueSkip, cue.skip);
+    markCueRowSet(m_cueFast, cue.fast);
+    markCueRowSet(m_cueNoMib, cue.noMoveInBlack);
+    markCueRowSet(m_cueTcRow, cue.timecode >= 0);
+    markCueRowSet(m_cueCalledAt, cue.calledAt >= 0);
+    markCueRowSet(m_cueSpotterResume, cue.spotterResume);
     applyCueTabs();
     m_pages->setCurrentWidget(m_cuePage);
+}
+
+void ShowTreeView::markCueRowSet(QWidget *row, bool set)
+{
+    if (row == nullptr || m_cueForm == nullptr)
+        return;
+    if (set)
+        m_cueSet.insert(row);
+    QLabel *label = qobject_cast<QLabel *>(m_cueForm->labelForField(row));
+    if (label == nullptr || label->text().isEmpty())
+        return;     // a row with no label (a check box) says it itself
+    if (!label->property("depthBase").isValid())
+        label->setProperty("depthBase", label->text());
+    const QString base = label->property("depthBase").toString();
+    label->setText(set ? tr("%1 ●").arg(base) : base);
+    label->setToolTip(set ? tr("Set on this cue (not the default). Right-click for Reset to Default.")
+                          : QString());
+    label->setContextMenuPolicy(Qt::CustomContextMenu);
+    if (!label->property("depthMenu").toBool())
+    {
+        label->setProperty("depthMenu", true);
+        connect(label, &QWidget::customContextMenuRequested, this, [this, row, label](const QPoint &at) {
+            if (!m_cueSet.contains(row) || !cueRowResettable(row))
+                return;
+            QMenu menu(label);
+            QAction *reset = menu.addAction(tr("Reset to Default"));
+            reset->setObjectName(QStringLiteral("stCueRowReset"));
+            if (menu.exec(label->mapToGlobal(at)) == reset)
+                resetCueRow(row);
+        });
+    }
+}
+
+bool ShowTreeView::cueRowResettable(QWidget *row) const
+{
+    return row == m_cueColour || row == m_cueBlockingRow || row == m_hitOverride || row == m_cueSkip
+           || row == m_cueFast || row == m_cueNoMib;
+}
+
+bool ShowTreeView::resetCueRow(QWidget *row)
+{
+    if (m_pageCue == invalidId() || !cueRowResettable(row) || !m_cueSet.contains(row))
+        return false;
+    // Through the row's own control, so it is the edit (and the undo step)
+    // a person makes there.
+    if (row == m_cueColour)
+        return m_st->setCuesColour({ m_pageCue }, QString());
+    if (row == m_cueBlockingRow)
+        return m_st->setCuesBlocking({ m_pageCue }, invalidId());
+    QAbstractButton *box = qobject_cast<QAbstractButton *>(row);
+    if (box == nullptr)
+        box = row->findChild<QAbstractButton *>();
+    if (box == nullptr || !box->isChecked())
+        return false;
+    box->click();
+    return true;
 }
 
 QString ShowTreeView::cueTabName(CueTab t)
@@ -6660,17 +6733,20 @@ void ShowTreeView::updateCueMore()
 {
     if (m_cueMore == nullptr)
         return;
-    int wanted = 0;
+    int wanted = 0, set = 0;
     bool greyed = false;
     for (QWidget *w : std::as_const(m_cueFoldRows))
         if (foldsOnEdit(w) && m_cueRowWanted.value(w, true))
         {
+            // D2: the count is what this cue sets there, not how many rows.
+            if (m_cueSet.contains(w))
+                ++set;
             ++wanted;
             greyed = greyed || w->property("levelGreyed").toBool();
         }
     const bool onEdit = !m_cueTabsFilter || s_cueTab == CueEditTab;
     const bool show = m_cueFolded && wanted > 0 && onEdit;
-    m_cueMore->setCount(wanted);
+    m_cueMore->setCount(set);
     m_cueForm->setRowVisible(m_cueMore, show);
     m_cueForm->setRowVisible(m_cueMoreLevel, show && s_cueMoreOpen && greyed);
 }

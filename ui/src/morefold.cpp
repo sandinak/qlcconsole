@@ -72,6 +72,8 @@ void MoreFold::setSessionOpen(const QString &sessionKey, bool open)
 
 void MoreFold::updateText()
 {
+    // Closed, the count is what is set under it (D2); nothing set, no number.
     setText(isChecked() ? tr("More %1 ▾").arg(m_what)
-                        : tr("More %1 (%2) ▸").arg(m_what).arg(m_count));
+                        : m_count > 0 ? tr("More %1 (%2) ▸").arg(m_what).arg(m_count)
+                                      : tr("More %1 ▸").arg(m_what));
 }

@@ -15447,6 +15447,58 @@ void ShowTreeView_Test::effectRowsShots()
     }
 }
 
+/* The depth plan, D2: what More Cue Settings counts is what this cue sets
+   under it, away from the default; such a row's label is marked (●) and
+   Reset to Default puts it back, one undo step. */
+void ShowTreeView_Test::theFoldCountsWhatTheCueSets()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "Pose");
+    ShowLevel::instance()->setLevel(ShowLevel::Standard);
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1280, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(c1));
+    QCoreApplication::processEvents();
+    QToolButton *more = view.findChild<QToolButton *>("stCueMore");
+    QWidget *colour = view.findChild<QWidget *>("stCueColour");
+    QVERIFY(more && colour);
+    QFormLayout *form = qobject_cast<QFormLayout *>(colour->parentWidget()->layout());
+    QVERIFY(form != nullptr);
+    QLabel *label = qobject_cast<QLabel *>(form->labelForField(colour));
+    QVERIFY(label != nullptr);
+    QCOMPARE(more->text(), QStringLiteral("More Cue Settings ▸"));
+    QVERIFY(!view.cueRowSet(colour));
+    QVERIFY(!label->text().contains(QStringLiteral("●")));
+
+    // A text colour set: counted on the closed fold, marked on its row.
+    st->clearUndo();
+    QVERIFY(st->setCuesColour({ c1 }, QStringLiteral("#ff0000")));
+    QVERIFY(view.selectNode(c1));
+    QCoreApplication::processEvents();
+    QVERIFY(view.cueRowSet(colour));
+    QCOMPARE(more->text(), QStringLiteral("More Cue Settings (1) ▸"));
+    QVERIFY2(label->text().endsWith(QStringLiteral("●")), qPrintable(label->text()));
+
+    // Reset to Default: back to none, one undo step; undo brings it back.
+    QVERIFY(view.resetCueRow(colour));
+    QVERIFY(st->cue(c1)->colour.isEmpty());
+    QVERIFY(view.selectNode(c1));
+    QCoreApplication::processEvents();
+    QVERIFY(!view.cueRowSet(colour));
+    QCOMPARE(more->text(), QStringLiteral("More Cue Settings ▸"));
+    QVERIFY(!label->text().contains(QStringLiteral("●")));
+    QVERIFY(st->undo());
+    QCOMPARE(st->cue(c1)->colour, QStringLiteral("#ff0000"));
+    // Nothing set can't be reset.
+    QVERIFY(st->setCuesColour({ c1 }, QString()));
+    QVERIFY(view.selectNode(c1));
+    QCoreApplication::processEvents();
+    QVERIFY(!view.resetCueRow(colour));
+}
+
 /* Redesign B (docs/design/STUDENT_CUE_PAGE.md): at Student the cue page's
    Edit tab is the cue's number and name, its lights (the drop box in
    reach), its looks and its timing; everything else is behind one closed
@@ -15516,7 +15568,8 @@ void ShowTreeView_Test::theStudentCuePageIsNameLightsTiming()
     QVERIFY(fadeIn->isVisibleTo(&view));
     // Closed: the settings no lesson uses are out of the way, counted.
     QVERIFY(more->isVisibleTo(&view));
-    QVERIFY2(more->text().startsWith(QStringLiteral("More Cue Settings (")), qPrintable(more->text()));
+    // Nothing set on this cue under it (D2): no number.
+    QCOMPARE(more->text(), QStringLiteral("More Cue Settings ▸"));
     QVERIFY(!colour->isVisibleTo(&view));
     QVERIFY(!skip->isVisibleTo(&view));
     // Timing is folded into Edit: its tab is gone, Edit · Tracking · Notes.
