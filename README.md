@@ -256,13 +256,13 @@ same rules.
 
 ### Control boards: plug in and run
 
-<img src="tools/site/news/images/v0.5.3-board-icon-p1m.png" alt="The iCON P1-M as Connections ▸ Control surfaces draws it: eight faders named for their groups, the touchscreen keys and the transport, each key labelled with its job" width="900" />
+<img src="tools/site/news/images/v0.5.3-board-icon-p1m.png" alt="The iCON P1-M as Control Surfaces draws it: eight faders named for their groups, the touchscreen keys and the transport, each key labelled with its job" width="900" />
 
 Plug in a board the app knows and it **sets itself up**: its profile, its
 lamps, and GO, Back, STOP and the Grand Master on its own keys, with
 **Undo** if you didn't want it. It knows the Akai APC40 mkII, APC64, APC
 mini mk2 and LPD8, the iCON P1-M, the Behringer X-Touch, the PreSonus
-FaderPort 2 and the PMJ Black 1 (the MaizeDMX asks first). **Connections ▸ Control surfaces** draws
+FaderPort 2 and the PMJ Black 1 (the MaizeDMX asks first). **Control ▸ Control Surfaces…** draws
 each board as it looks on the desk, every key labelled with its job: click
 a key to give it another, and **Print Key Labels…** makes labels to cut out
 and stick on. **No stop sits on a key a hand can brush**: a board without a
