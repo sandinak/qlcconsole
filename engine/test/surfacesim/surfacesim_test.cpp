@@ -5847,6 +5847,8 @@ void SurfaceSim_Test::theXTouchsUserKeyPutsTheSpeedMastersOnTheStrips()
     const QStringList upper = xtStripLine(m_stub, 0), lower = xtStripLine(m_stub, 1);
     QCOMPARE(upper.value(7), QStringLiteral("Main"));
     QCOMPARE(upper.value(4), QString());              // the show uses four masters
+    // In the six characters a strip shows, told apart (walk 12-20: all four read "Speed").
+    QCOMPARE(upper.mid(0, 4), QStringList({ "Speed1", "Speed2", "Speed3", "Speed4" }));
     QCOMPARE(lower.value(0), QStringLiteral("120"));
     QVERIFY2(lower.value(1).startsWith(QStringLiteral("TL")), qPrintable(lower.join('|')));
     QCOMPARE(xtStripColours(m_stub), QList<int>({ 7, 4, 7, 7, 0, 0, 0, 7 }));
@@ -5871,7 +5873,8 @@ void SurfaceSim_Test::theXTouchsUserKeyPutsTheSpeedMastersOnTheStrips()
     QVERIFY(xtKey(xt, 25));
     settle();
     QCOMPARE(sm->mode(1), SpeedMasters::Own);
-    QVERIFY2(lastSaid(said).contains(QStringLiteral("push V-Pot 2")), qPrintable(lastSaid(said)));
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("push V-Pot 2 to follow the show timeline again")),
+             qPrintable(lastSaid(said)));     // walk 12-20: it said "follow Inherit again"
     bt->refreshAll();
     settle();
     QCOMPARE(xtStripColours(m_stub).value(1), 7);
@@ -5879,6 +5882,7 @@ void SurfaceSim_Test::theXTouchsUserKeyPutsTheSpeedMastersOnTheStrips()
     settle();
     QCOMPARE(sm->mode(1), SpeedMasters::Follow);
     QCOMPARE(sm->follows(1), int(SpeedMasters::ShowTimeline));
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("follows the show timeline again")), qPrintable(lastSaid(said)));
 
     // MUTE 1 pauses master 1: red, PAUSE, its key engaged.
     QVERIFY(xtKey(xt, 16));
@@ -5900,7 +5904,8 @@ void SurfaceSim_Test::theXTouchsUserKeyPutsTheSpeedMastersOnTheStrips()
     bt->refreshAll();
     settle();
     QCOMPARE(xtStripColours(m_stub).value(7), 2);
-    QVERIFY2(xtStripLine(m_stub, 1).value(7).startsWith(QStringLiteral("MIC")),
+    QVERIFY2(xtStripLine(m_stub, 1).value(7).startsWith(QStringLiteral("MIC"))
+                 && xtStripLine(m_stub, 1).value(7).size() <= 6,      // walk 12-20: "MIC 12" cut
              qPrintable(xtStripLine(m_stub, 1).join('|')));
     QVERIFY(xtKey(xt, 7));
     settle();
