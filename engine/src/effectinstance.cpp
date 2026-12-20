@@ -1962,7 +1962,8 @@ QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCe
        orders heads by, but the distance itself, so a head twice as far is
        twice as far. And where each head stands on the floor, with the
        heads' extent, for one that sweeps in from a side of the stage
-       (effect.floorPlace: Spell Spread's From). A pixel fixture's heads
+       (effect.floorPlace: Spell Spread's From), and how high it hangs
+       (floorZ: Mirror Ball's spots). A pixel fixture's heads
        each by their own place (RigHeads, where the rig view draws them).
        Worked out again only when the cells, where things stand or the
        target change. */
@@ -1979,7 +1980,7 @@ QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCe
             ++m_placesWorkedOut;
             QHash<quint32, QVector<QVector3D>> headsAt;
             double farthest = 0.0;
-            double x0 = 0.0, y0 = 0.0, x1 = 0.0, y1 = 0.0;
+            double x0 = 0.0, y0 = 0.0, x1 = 0.0, y1 = 0.0, z0 = 0.0, z1 = 0.0;
             bool any = false;
             for (int i = 0; i < cells.size() && i < m_cellObjects.size(); ++i)
             {
@@ -2008,6 +2009,9 @@ QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCe
                 {
                     m_cellObjects[i].setProperty("floorX", double(p.x()));
                     m_cellObjects[i].setProperty("floorY", double(p.y()));
+                    m_cellObjects[i].setProperty("floorZ", double(p.z()));
+                    z0 = any ? qMin(z0, double(p.z())) : double(p.z());
+                    z1 = any ? qMax(z1, double(p.z())) : double(p.z());
                     x0 = any ? qMin(x0, double(p.x())) : double(p.x());
                     x1 = any ? qMax(x1, double(p.x())) : double(p.x());
                     y0 = any ? qMin(y0, double(p.y())) : double(p.y());
@@ -2022,6 +2026,8 @@ QJSValue EffectInstance::buildFixturesArray(const QList<EffectInstance::EffectCe
                 m_floorBox.setProperty("y0", y0);
                 m_floorBox.setProperty("x1", x1);
                 m_floorBox.setProperty("y1", y1);
+                m_floorBox.setProperty("z0", z0);
+                m_floorBox.setProperty("z1", z1);
             }
             m_distFar = farthest;
             m_distCentre = centre;

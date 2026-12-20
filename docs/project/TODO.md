@@ -69,6 +69,7 @@ Built on a branch, waiting for a `next` train or the owner's OK:
 | Heights from the stage deck; house floors (flat, rake, pit) below it ([HOUSE_FLOORS.md](../design/HOUSE_FLOORS.md)) | `claude/project-thread-u7qi2q` | built; follow-ups: house floors in the venue file, stands and towers on a house floor |
 | Timeline: the video and the rig side by side (ROI: line cues up against the picture and the stage at once, no window to arrange; reuses the Student stage pane, one bar button, no new menu bar item) | `claude/project-thread-d81jyf` | built; pool `--strict` left |
 | Matrix Veins: rising lightning veins, near and far, on pixel matrices; Direction, own Pattern per effect (his asks 2026-12-19, 12-20) | `claude/project-thread-v9u6px` | built; effect tests pass on Linux (cloud), pool `--strict` not run yet |
+| Mirror Ball effect: a turning mirror ball's spots across the steps, fences, tower bars and washes, by where each light stands (his ask 2026-12-20; ROI: a look the show asked for, one effect script, no new model) | `claude/project-thread-rzn9k9` | built; effect tests pass on Linux (cloud), pool `--strict` not run yet |
 
 Waiting on the owner:
 - **Web fixture library** (search QLC+ and Open Fixture Library from Add

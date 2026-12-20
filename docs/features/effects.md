@@ -271,6 +271,7 @@ previews.
 | **Color Spread** | Two colours distributed across the group |
 | **Rainbow** | Continuous hue rotation across the fixtures. With a colour in the look it sweeps **that colour** instead (a wave of it across the heads); with two or more, it sweeps through them |
 | **Spatial Gradient** | A gradient laid across the rig by where each fixture really is (its 3D position), at a direction you set on a compass |
+| **Mirror Ball** | Spots of a turning mirror ball sweep across the set: step faces, risers, fences, tower bars and washes lit as one picture by where each light (each pixel) really stands |
 | **Spell Spread** | The look's colour reaches each light in turn, out from the look's Aim target or in from a side of the stage; lights not yet reached keep what the cue under them gives |
 | **Warm Cool** | Alternates warm (white) and cool (blue) across the fixtures |
 | **Amber Pulse** / **UV Pulse** | A phase-shifted pulse or chase on the amber / UV emitters; Amber Pulse's **Variation** wanders each head on its own, like a candle |
@@ -360,6 +361,51 @@ colour. Once the look has stopped, starting it again spreads it again.
 | **Edge** | How ragged the front is: 0 is a hard line; up to 1, lights are reached a little early or late at random and glow faintly in the colour just before (0.2) |
 | **Flash** | How bright and white a light flashes as the spell reaches it (0.5) |
 | **Seed** | The same seed gives the same ragged front every run (1) |
+
+### Mirror Ball
+
+**Mirror Ball** lights the set as if a turning mirror ball were throwing
+its spots onto it. The step faces and risers, the fences, the towers' bars
+and the washes each show the part of a spot that would land on them, so a
+spot slides along a step bar, off its end and onto the next light along,
+and the whole set reads as one picture of moving spots.
+
+It works from where the rig stands: the 2D plan and each light's height,
+each pixel of a pixel bar by its own place. The ball hangs above the
+highest light, in front of the stage, over it, or upstage of it, and the
+spots are worked out as the ball would see each light. Lights that aren't
+placed all sit in one spot and light together.
+
+To put a mirror ball on the set:
+
+1. Put the lights on a layer: the step bars, the fences, the tower bars,
+   the washes, or a group that holds them all.
+2. Pick **Mirror Ball** as its effect. With no colour in the look it throws
+   white spots on a deep blue background.
+3. For your own colours, add Colour looks: the first is the spots, the
+   second the background, the third a second spot colour (set **Spot
+   Colours** to **Two Colours**).
+
+Each kind of light shows it its own way, as with Spell Spread: a par takes
+the colour and its level on its dimmer, a pixel bar takes it pixel by
+pixel, a colour wheel goes to its nearest slot. Moving heads take colour
+and dimmer only and never move. A relay is left alone.
+
+| Setting | Does |
+|---|---|
+| **Ball At** | Where the ball hangs, above the highest light: **In Front** of the stage (out in the house), **Overhead**, or **Upstage** |
+| **Direction** | Which way the spots run: **Stage Left** or **Stage Right** across the set, **Up** or **Down** it. With the ball Overhead, Up runs upstage and Down downstage |
+| **Speed** | How fast the ball turns, in turns a minute (2). 0 holds it still |
+| **Spot Size** | How big a spot is, in degrees as the ball sees it (4). The same size covers more of a light far from the ball |
+| **Spots** | How many of the ball's mirrors catch the light, 1 for every one (0.75) |
+| **Softness** | How soft a spot's edge is: 0 hard, 1 a glow that fades to its middle (0.35) |
+| **Twinkle** | How much the spots flicker as the mirrors catch the light (0.3) |
+| **Background** | How bright the look's second colour is between the spots, 0 for black (0.15) |
+| **Spot Colours** | **One Colour** (the look's first), **Two Colours** (its first and third, spot by spot), or **Rainbow** (each spot its own hue) |
+| **Seed** | Which ball: the same seed is the same pattern of spots every run (1) |
+
+To fade the ball in or out, give the cue a fade time: the effect follows
+the layer's level like any other.
 
 ## Dimmer
 
