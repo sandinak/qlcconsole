@@ -2,8 +2,8 @@
   Q Light Controller Plus - Unit test
   spreadeffects_test.cpp
 
-  Fire Spread and Spell Spread (lib/spread.js) on the kinds of light the
-  show they were made for has: what each kind gets, and what a tick costs
+  Fire Spread, Spell Spread and Mirror Ball (lib/spread.js) on the kinds
+  of light the show they were made for has: what each kind gets, and what a tick costs
   over its 6,144 step pixels.
 
   Licensed under the Apache License, Version 2.0 (the "License");
@@ -1976,6 +1976,8 @@ void SpreadEffects_Test::theStepBarsTickCost()
     QVERIFY(measure("Lightning Spread, bursting", kScripts + "lightning-spread.js", boltSet, 4000, false, &burstRig));
     QVERIFY(measure("Lightning Spread, at rest", kScripts + "lightning-spread.js", boltSet, 20000, false));
     QVERIFY(measure("Lightning Spread, generator", kScripts + "lightning-spread.js", genSet, 4000, false, &genRig));
+    std::shared_ptr<Rig> ballRig;
+    QVERIFY(measure("Mirror Ball, turning", kScripts + "mirror-ball.js", {}, 4000, true, &ballRig));
 
 #ifdef QT_NO_DEBUG
     const QString build = QStringLiteral("release");
@@ -1988,8 +1990,9 @@ void SpreadEffects_Test::theStepBarsTickCost()
                      .arg(build, c.what).arg(c.tickMs, 0, 'f', 2).arg(c.scriptMs, 0, 'f', 2);
     for (const QString &l : lines)
         qInfo().noquote() << l;
-    // Lightning Spread costs no more than twice what Fire Spread does as it
-    // spreads, its script or the whole tick, bursting or generating.
+    // Lightning Spread (bursting or generating) and Mirror Ball cost no
+    // more than twice what Fire Spread does as it spreads, its script or
+    // the whole tick.
     /* The comparison. One timing of each, taken once, is at the mercy of
        whatever else a shared runner does in those milliseconds (Windows CI
        read Lightning at 4.65 ms against Fire's 1.98 ms, twice, on a script
@@ -2002,22 +2005,25 @@ void SpreadEffects_Test::theStepBarsTickCost()
        Fire's costs more in every round. */
     const int rounds = 5;
     struct Best { double scriptMs = 1e9, tickMs = 1e9; };
-    Best fireBest, burstBest, genBest;
-    const std::shared_ptr<Rig> order[] = { fireRig, burstRig, genRig };
-    Best *bests[] = { &fireBest, &burstBest, &genBest };
+    Best fireBest, burstBest, genBest, ballBest;
+    const std::shared_ptr<Rig> order[] = { fireRig, burstRig, genRig, ballRig };
+    Best *bests[] = { &fireBest, &burstBest, &genBest, &ballBest };
     for (int round = 0; round < rounds; ++round)
-        for (int k = 0; k < 3; ++k)
+        for (int k = 0; k < 4; ++k)
         {
             bests[k]->scriptMs = qMin(bests[k]->scriptMs, timeScript(*order[k], ticks));
             bests[k]->tickMs = qMin(bests[k]->tickMs, timeTick(*order[k], ticks));
         }
     qInfo().noquote() << QString("least of %1 interleaved rounds: Fire Spread script %2 ms tick %3 ms;"
-                                 " Lightning bursting script %4 ms tick %5 ms; generator script %6 ms tick %7 ms")
+                                 " Lightning bursting script %4 ms tick %5 ms; generator script %6 ms tick %7 ms;"
+                                 " Mirror Ball script %8 ms tick %9 ms")
                              .arg(rounds).arg(fireBest.scriptMs, 0, 'f', 2).arg(fireBest.tickMs, 0, 'f', 2)
                              .arg(burstBest.scriptMs, 0, 'f', 2).arg(burstBest.tickMs, 0, 'f', 2)
-                             .arg(genBest.scriptMs, 0, 'f', 2).arg(genBest.tickMs, 0, 'f', 2);
+                             .arg(genBest.scriptMs, 0, 'f', 2).arg(genBest.tickMs, 0, 'f', 2)
+                             .arg(ballBest.scriptMs, 0, 'f', 2).arg(ballBest.tickMs, 0, 'f', 2);
     const struct { const char *what; Best b; } lightning[] = { { "Lightning Spread, bursting", burstBest },
-                                                              { "Lightning Spread, generator", genBest } };
+                                                              { "Lightning Spread, generator", genBest },
+                                                              { "Mirror Ball, turning", ballBest } };
     for (const auto &l : lightning)
     {
         QVERIFY2(l.b.scriptMs <= 2.0 * fireBest.scriptMs + 0.5,
@@ -2265,5 +2271,251 @@ void SpreadEffects_Test::theHostTickCostOverTheStepBars()
                                     .arg(r.hostMs, 0, 'f', 2).arg(r.what).arg(r.budget, 0, 'f', 2)));
     qInfo().noquote() << "the whole measurement took" << took.elapsed() << "ms";
 }
+
+namespace
+{
+/* A frame as a line: the level of each place along a band, its five
+   heads across summed (band()). */
+QVector<double> profile(const QList<QVariantMap> &frame)
+{
+    QVector<double> p;
+    for (int i = 0; i + 5 <= frame.size(); i += 5)
+    {
+        double sum = 0;
+        for (int l = 0; l < 5; ++l)
+            sum += qMax(0.0, levelOf(frame.at(i + l)));
+        p << sum;
+    }
+    return p;
+}
+
+/* Which way a frame moved between two: the shift (in places along the
+   band) that best lays @p before over @p after, -30..30. */
+int bestShift(const QList<QVariantMap> &before, const QList<QVariantMap> &after)
+{
+    const QVector<double> a = profile(before), b = profile(after);
+    int best = 0;
+    double bestErr = 1e18;
+    for (int s = -30; s <= 30; ++s)
+    {
+        double err = 0;
+        for (int i = 40; i < a.size() - 40; ++i)
+            err += (b.at(i) - a.at(i - s)) * (b.at(i) - a.at(i - s));
+        if (err < bestErr)
+        {
+            bestErr = err;
+            best = s;
+        }
+    }
+    return best;
+}
+
+/* A band of heads: @p n places from @p from, @p step (metres) apart, five
+   heads across each, @p across apart -- wide enough that a row of the
+   ball's spots never runs beside it and misses. Place by place. */
+QList<QVariantMap> band(int n, const QVector3D &from, const QVector3D &step, const QVector3D &across)
+{
+    QList<QVariantMap> rig;
+    for (int i = 0; i < n; ++i)
+        for (int l = -2; l <= 2; ++l)
+        {
+            const QVector3D p = from + step * float(i) + across * float(l);
+            rig << QVariantMap{ { "hasRGB", true }, { "floorX", double(p.x()) },
+                                { "floorY", double(p.y()) }, { "floorZ", double(p.z()) } };
+        }
+    return rig;
+}
+
+QVariantMap boxOf(const QList<QVariantMap> &rig)
+{
+    double x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (const QVariantMap &h : rig)
+    {
+        x0 = qMin(x0, h.value("floorX").toDouble()); x1 = qMax(x1, h.value("floorX").toDouble());
+        y0 = qMin(y0, h.value("floorY").toDouble()); y1 = qMax(y1, h.value("floorY").toDouble());
+        z0 = qMin(z0, h.value("floorZ").toDouble()); z1 = qMax(z1, h.value("floorZ").toDouble());
+    }
+    return { { "x0", x0 }, { "x1", x1 }, { "y0", y0 }, { "y1", y1 }, { "z0", z0 }, { "z1", z1 } };
+}
+
+int litCount(const QList<QVariantMap> &f, double above)
+{
+    int n = 0;
+    for (const QVariantMap &o : f)
+        if (levelOf(o) > above)
+            ++n;
+    return n;
+}
+}
+
+void SpreadEffects_Test::mirrorBallSpotsRunTheWayItTurns()
+{
+    EffectScript mb;
+    QVERIFY2(mb.load(kScripts + "mirror-ball.js"), qPrintable(mb.lastError()));
+    QVERIFY(mb.wantsFloorPlace());
+
+    // Spots big enough to span several heads, every mirror lit, no
+    // twinkle, no background: the frame is the spots alone.
+    const QVariantMap still = { { "twinkle", 0.0 }, { "background", 0.0 }, { "density", 1.0 },
+                                { "size", 6.0 }, { "softness", 0.5 }, { "speed", 2.0 } };
+    struct Case { int ballAt, direction; QList<QVariantMap> rig; int sign; const char *what; };
+    // Across the set, 10 m upstage of the stage's front, 1 m up; up a
+    // tower; along the stage floor from downstage to upstage.
+    const QList<QVariantMap> across = band(300, QVector3D(-6, 0, 1), QVector3D(0.04f, 0, 0), QVector3D(0, 0, 0.4f));
+    const QList<QVariantMap> upATower = band(300, QVector3D(0, 0, 0), QVector3D(0, 0, 0.03f), QVector3D(0.4f, 0, 0));
+    const QList<QVariantMap> upstageward = band(300, QVector3D(0, 8, 0), QVector3D(0, -0.03f, 0), QVector3D(0.4f, 0, 0));
+    // A line 4 m downstage of an overhead ball: one head as far upstage
+    // puts the ball over the middle (the comparison leaves the ends out).
+    QList<QVariantMap> overDownstage = band(300, QVector3D(-6, 4, 0), QVector3D(0.04f, 0, 0), QVector3D(0, 0.4f, 0));
+    overDownstage << band(1, QVector3D(0, -4, 0), QVector3D(), QVector3D()).first();
+    const Case cases[] = {
+        { 0, 0, across, +1, "in front, Stage Left: to +X" },
+        { 0, 1, across, -1, "in front, Stage Right: to -X" },
+        { 0, 2, upATower, +1, "in front, Up: up the tower" },
+        { 0, 3, upATower, -1, "in front, Down: down the tower" },
+        { 2, 0, across, +1, "upstage, Stage Left: to +X" },
+        { 2, 2, upATower, +1, "upstage, Up: up the tower" },
+        { 1, 0, overDownstage, +1, "overhead, Stage Left (downstage of it): to +X" },
+        { 1, 2, upstageward, +1, "overhead, Up: upstage" },
+        { 1, 3, upstageward, -1, "overhead, Down: downstage" },
+    };
+    for (const Case &c : cases)
+    {
+        const QVariantMap in = { { "_floorBox", boxOf(c.rig) }, { "_placesBuilt", 1 } };
+        QVariantMap set = still;
+        set["ballAt"] = c.ballAt;
+        set["direction"] = c.direction;
+        const QList<QVariantMap> a = scriptFrame(mb, c.rig, with(in, "_time", 3.0), set, QColor());
+        const QList<QVariantMap> b = scriptFrame(mb, c.rig, with(in, "_time", 3.2), set, QColor());
+        QVERIFY2(litCount(a, 0.5) > 40 && litCount(a, 0.5) < c.rig.size() - 40,
+                 qPrintable(QString("%1: %2 of %3 heads lit").arg(c.what).arg(litCount(a, 0.5)).arg(c.rig.size())));
+        const int s = bestShift(a, b);
+        QVERIFY2(s * c.sign >= 2, qPrintable(QString("%1: moved %2 heads").arg(c.what).arg(s)));
+    }
+
+    const QVariantMap in = { { "_floorBox", boxOf(across) }, { "_placesBuilt", 1 } };
+    // Speed 0 holds the ball still; the same time and seed is the same
+    // frame, another seed another.
+    QCOMPARE(scriptFrame(mb, across, with(in, "_time", 0.5), with(still, "speed", 0.0)),
+             scriptFrame(mb, across, with(in, "_time", 9.0), with(still, "speed", 0.0)));
+    QCOMPARE(scriptFrame(mb, across, with(in, "_time", 4.0), still),
+             scriptFrame(mb, across, with(in, "_time", 4.0), still));
+    QVERIFY(scriptFrame(mb, across, with(in, "_time", 4.0), still)
+            != scriptFrame(mb, across, with(in, "_time", 4.0), with(still, "seed", 2.0)));
+
+    // The look's colours: the first the spots, the second the background
+    // at Background, hard spots so a spot's middle is the colour itself.
+    const QVariantMap hard = with(with(still, "softness", 0.0), "background", 0.5);
+    const QColor red(255, 0, 0), blue(0, 0, 200), green(0, 255, 0);
+    auto has = [](const QList<QVariantMap> &f, const QVariantMap &want) {
+        for (const QVariantMap &o : f)
+            if (o == want)
+                return true;
+        return false;
+    };
+    QList<QVariantMap> f = scriptFrameColours(mb, across, with(in, "_time", 1.0), hard, { red, blue });
+    QVERIFY(has(f, rgb(255, 0, 0)));
+    QVERIFY(has(f, rgb(0, 0, 100)));                // the background at half
+    // Background 0: black between the spots.
+    f = scriptFrameColours(mb, across, with(in, "_time", 1.0), with(hard, "background", 0.0), { red, blue });
+    QVERIFY(has(f, QVariantMap{ { "dimmer", 0 } }));
+    // Two Colours: spots of the first and the third.
+    f = scriptFrameColours(mb, across, with(in, "_time", 1.0), with(hard, "colours", 1), { red, blue, green });
+    QVERIFY(has(f, rgb(255, 0, 0)));
+    QVERIFY(has(f, rgb(0, 255, 0)));
+    // Rainbow: spots of many hues.
+    f = scriptFrameColours(mb, across, with(in, "_time", 1.0), with(with(hard, "colours", 2), "background", 0.0), {});
+    QSet<QString> hues;
+    for (const QVariantMap &o : f)
+        if (levelOf(o) > 0.99)
+            hues << QString("%1,%2,%3").arg(o.value("r").toInt()).arg(o.value("g").toInt()).arg(o.value("b").toInt());
+    QVERIFY2(hues.size() >= 3, qPrintable(QStringList(hues.values()).join(" ")));
+    // No colours in the look: white spots on deep blue.
+    f = scriptFrameColours(mb, across, with(in, "_time", 1.0), hard, {});
+    QVERIFY(has(f, rgb(255, 255, 255)));
+
+    // Each kind: a par with a dimmer gets the colour and its level on the
+    // dimmer; a relay is not the ball's.
+    QList<QVariantMap> kinds = across;
+    for (QVariantMap &h : kinds)
+        h["hasDimmer"] = true;
+    kinds[0]["switches"] = true;
+    f = scriptFrameColours(mb, kinds, with(in, "_time", 1.0), hard, { red, blue });
+    QVERIFY(f.at(0).isEmpty());
+    bool fullRed = false;
+    for (int i = 1; i < f.size(); ++i)
+    {
+        QVERIFY(f.at(i).contains("dimmer"));
+        if (f.at(i) == QVariantMap{ { "r", 255 }, { "g", 0 }, { "b", 0 }, { "dimmer", 1.0 } })
+            fullRed = true;
+    }
+    QVERIFY(fullRed);
+}
+
+void SpreadEffects_Test::mirrorBallLightsTheRigWhereItStands()
+{
+    QLCFixtureDef *stepDef = loadDef(m_doc, kData + "PHS-Chorus-Step-Row-64.qxf");
+    QVERIFY(stepDef != nullptr);
+    // Two step bars: an upstage step 1.5 m up, a downstage one on the deck
+    // (the plan's X and Y in millimetres, its height in metres).
+    Fixture *up = place(m_doc, stepDef, "ALL", "US4 #1", 0, 0, QVector3D(0, 2000, 1.5f));
+    Fixture *down = place(m_doc, stepDef, "ALL", "DS1 #1", 1, 0, QVector3D(0, 5000, 0));
+    QVERIFY(up && down);
+
+    QLCPalette *ball = effectPalette(m_doc, "mirror-ball.js",
+                                     { { "twinkle", 0.0 }, { "background", 0.0 }, { "density", 1.0 },
+                                       { "size", 8.0 }, { "speed", 6.0 } });
+    Scene *scene = new Scene(m_doc);
+    m_doc->addFunction(scene);
+    scene->addFixture(up->id());
+    scene->addFixture(down->id());
+    scene->addPalette(ball->id());
+    scene->addPalette(colourPalette(m_doc, QColor(255, 255, 255))->id());
+    EffectInstance inst(m_doc, scene->id(), ball->id());
+    QVERIFY2(inst.isValid(), qPrintable(inst.error()));
+
+    // Each pixel's height, and the heads' extent up and down.
+    {
+        int cols = 0, rows = 0;
+        const QList<EffectInstance::EffectCell> cells = inst.effectiveCells(cols, rows);
+        QCOMPARE(cells.size(), 128);
+        const QJSValue arr = inst.buildFixturesArray(cells, cols, rows);
+        for (int i = 0; i < cells.size(); ++i)
+        {
+            const double z = arr.property(quint32(i)).property("floorZ").toNumber();
+            QVERIFY2(qAbs(z - (cells.at(i).fixtureId == up->id() ? 1.5 : 0.0)) < 0.2,
+                     qPrintable(QString("pixel %1 at height %2").arg(i).arg(z)));
+        }
+        const QJSValue boxObj = inst.buildInputsObject().property("_floorBox");
+        QVERIFY(qAbs(boxObj.property("z0").toNumber() - 0.0) < 0.2);
+        QVERIFY(qAbs(boxObj.property("z1").toNumber() - 1.5) < 0.2);
+    }
+
+    // Spots light some pixels, and move on as the ball turns.
+    auto litPixels = [&](qint64 ms) {
+        const QHash<quint64, int> f = frameAt(inst, ms);
+        QSet<int> on;
+        for (int p = 0; p < 64; ++p)
+        {
+            if (pixelLit(f, up->id(), p))
+                on << p;
+            if (pixelLit(f, down->id(), p))
+                on << 64 + p;
+        }
+        return on;
+    };
+    bool someLit = false, moved = false;
+    QSet<int> last = litPixels(0);
+    for (qint64 ms = 250; ms <= 5000; ms += 250)
+    {
+        const QSet<int> now = litPixels(ms);
+        someLit = someLit || (!now.isEmpty() && now.size() < 128);
+        moved = moved || now != last;
+        last = now;
+    }
+    QVERIFY(someLit);
+    QVERIFY(moved);
+}
+
 
 QTEST_MAIN(SpreadEffects_Test)
