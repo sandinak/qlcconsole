@@ -5769,9 +5769,9 @@ void SurfaceSim_Test::theXTouchPutsALayersEffectSettingsOnTheFaders()
     QCOMPARE(bt->stripState(u, 1), S::Tracked);
     QCOMPARE(bt->stripState(u, 2), S::Spare);
     QCOMPARE(BoardTransport::effectPosition(speed), 128);
-    /* A rate (bench walk XB20, 12-20: Cycles per second 0.2 of 0-20 sat at
-       the fader's bottom 3 steps, and a small first move set 4.16): even per
-       factor along the fader. 0.2 a third of the way up; a few steps move
+    /* A rate (bench walk XB20, 12-20: Cycles per second 0.2 of 0-20 sat in
+       the fader's bottom 3 steps, each step about 0.08): even per factor
+       along the fader. 0.2 a third of the way up; a few steps move
        it a little; the bottom stops it; the top is 20. */
     BoardTransport::EffectSetting rate;
     rate.label = QStringLiteral("Cycles per second");
