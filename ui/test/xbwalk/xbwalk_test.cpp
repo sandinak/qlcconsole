@@ -170,20 +170,9 @@ int byteAt(const QByteArray &a, int i)
 const QSet<QString> kKnownDiffs = {
     // INPUTS (Timeline mode) is dark with no Timeline open: nowhere to go.
     QStringLiteral("setup|the other mode keys stay lit (MIDI, INPUTS, AUDIO INST, USER)"),
-    /* ▶ onto a layer tracked in (Washes, from 0.0.1): the footer says
-       "Washes open" but nothing opens; the tree, the Workbench row and the
-       blinking SEL stay on Podium, so ◀ goes back to AT-W-ALL. */
-    QStringLiteral("xb14|RIGHT 3: layer 3 (Washes) opened"),
-    QStringLiteral("xb14|RIGHT 3: SEL 3 blinks, the other SELs do not"),
-    QStringLiteral("xb14|RIGHT 3: the Show Tree highlights Washes"),
-    QStringLiteral("xb14|LEFT 4: layer 2 (Podium) opened"),
-    QStringLiteral("xb14|LEFT 4: SEL 2 blinks, the other SELs do not"),
-    QStringLiteral("xb14|LEFT 4: the Show Tree highlights Podium"),
     // The words are the board's chip in the footer; the message says "inside Washes...".
     QStringLiteral("xb15|the footer says \"Show Tree · Washes · lights 1-8\""),
-    // SEL on a tracked layer opens nothing (as XB14): DOWN says "open a layer first".
-    QStringLiteral("xb18|the footer says to ride it and press ENTER first"),
-    // The page's "0.2 · one cycle every 5 s" cut to 6 characters, the · sent as "?".
+    // The strips show the number only ("0.2"), not the page's "0.2 · one cycle every 5 s".
     QStringLiteral("xb20|their values below"),
     QStringLiteral("xb20|the strip's text is the page's, cut to 6"),
 };
@@ -945,7 +934,11 @@ void XBWalk_Test::xb14StepThroughLayers()
               lamp(kSel1 + at) == 1 && [this, at]() { for (int s = 0; s < 8; ++s) if (s != at && lamp(kSel1 + s) == 1) return false; return true; }(),
               QStringLiteral("SEL lamps %1 %2 %3 %4").arg(lamp(kSel1)).arg(lamp(kSel1 + 1)).arg(lamp(kSel1 + 2)).arg(lamp(kSel1 + 3)));
         check(QStringLiteral("%1 %2: the Show Tree highlights %3").arg(right ? QStringLiteral("RIGHT") : QStringLiteral("LEFT")).arg(i + 1).arg(wantName),
-              sel.size() == 1 && sel.first() == want, treeSelection());
+              (sel.size() == 1 && sel.first() == want)
+                  /* A layer tracked in from an earlier cue is its own row
+                     ("⤳ Washes"), highlighted but not a layer of this cue. */
+                  || (sel.isEmpty() && treeSelection().contains(QStringLiteral(" %1\"").arg(wantName))),
+              treeSelection());
     }
 }
 
