@@ -15544,3 +15544,45 @@ void ShowTreeView_Test::theStudentCuePageIsNameLightsTiming()
     QVERIFY(colour->isVisibleTo(&view));
     ShowTreeView::forgetCueTab();
 }
+
+/* Bench walk XB14 (12-20, next a42408ab4): a board's ▶ onto a layer carried
+   into the cue opened nothing (the handler looked for the cue's own layer),
+   and with that row selected the board read no layer open ("open a layer
+   first"). Opened from the board it is selected under its cue and read
+   back as the layer the board lists. */
+void ShowTreeView_Test::aBoardOpensALayerCarriedIntoTheCue()
+{
+    FixtureGroup *towers = group("Towers", 0, 1);
+    FixtureGroup *podium = group("Podium", 1, 1);
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "One");
+    const quint32 c2 = st->addCue(list, 0, "Two");
+    Target washes;
+    washes.groups << towers->id();
+    const quint32 carried = st->addLayer(c1, washes);
+    QVERIFY(st->setLayerLook(c1, carried, st->lookForPalette(dimmer(200, "Washes"))));
+    Target pod;
+    pod.groups << podium->id();
+    const quint32 own = st->addLayer(c2, pod);
+    QVERIFY(st->setLayerLook(c2, own, st->lookForPalette(dimmer(100, "Podium"))));
+
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1200, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+    // The cue's own layer, as before.
+    QVERIFY(view.openLayerForBoard(c2, own));
+    QCOMPARE(view.currentKind(), ShowTreeView::LayerNode);
+    QCOMPARE(view.boardOpenLayer(), own);
+    // The layer carried in from One: selected under Two, read back by its id.
+    QVERIFY(view.openLayerForBoard(c2, carried));
+    QCOMPARE(view.currentKind(), ShowTreeView::TrackedLayerNode);
+    QCOMPARE(view.boardOpenLayer(), carried);
+    QCOMPARE(view.tree()->currentItem()->data(0, ShowTreeView::CueRole).toUInt(), c2);
+    // The cue itself selected: no layer open.
+    QVERIFY(view.selectNode(c2));
+    QCOMPARE(view.boardOpenLayer(), ShowTree::invalidId());
+}
+

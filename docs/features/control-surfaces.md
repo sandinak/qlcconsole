@@ -1671,7 +1671,10 @@ rings stay dark). What differs:
   **AUDIO TRACK** is **Show Tree** mode ([below](#show-tree-mode-audio-track)), **ST**
   on the display; **AUDIO INST** is **Build** mode ([below](#build-mode-audio-inst)),
   **BU** on the display; **USER** is **Speed** mode ([below](#speed-mode-user)),
-  **SP** on the display. The other view keys (**AUX**, **BUSES**,
+  **SP** on the display. A scribble strip shows six characters: a value
+  with a number drops its spaces to keep its end (**T0.0.3** for a layer
+  tracked in from 0.0.3), and a note after **·** is left to the screen.
+  The other view keys (**AUX**, **BUSES**,
   **OUTPUTS**) are free to assign for now.
 - **In the Timeline the transport is a DAW's.** **PLAY** plays (or pauses)
   the Timeline, never GO; a lone **STOP** stops the Timeline where it is
@@ -1798,7 +1801,7 @@ The V-Pots stay on the whole layer. **SEL** on a strip selects that light
 (on the screen too), **◀** / **▶** step light to light, and the lit **SEL**
 again goes back up; so does **▲**, another cue or another mode. A layer
 only tracked in can't be gone into: ride it and **ENTER** to make it this
-cue's own first. **▼** again (inside a layer of colour lights) puts its
+cue's own first. (**▶** and **SEL** open it like any other layer; **▼** then says so.) **▼** again (inside a layer of colour lights) puts its
 **colour** on the faders, part by part in the Look Editor's order: Red,
 Green, Blue, then White, Amber and UV where the lights have them (the
 display says **CO**). With a light selected (**◀** / **▶**) the faders mix
@@ -1826,7 +1829,8 @@ lights (and its colour, where it has one) puts the **effect's settings** on
 the faders, in the order the layer page lists them (Speed, Size, Offset...;
 the display says **FX**, the chip *· effect*). The strips name the
 settings over their values; a list (a shape, a direction) steps through
-its choices along the fader. A fader picks up where the setting is, then
+its choices along the fader; a rate (Cycles per second) runs along the fader
+by factor, so its slow end has room. A fader picks up where the setting is, then
 sets it at once in this cue, as a change on the layer page does: a shared
 effect is copied for this cue first, so other cues keep theirs; one undo
 step a move. A setting carried in from an earlier cue reads **T** and the

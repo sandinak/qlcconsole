@@ -23,6 +23,7 @@
 #include <QDateTime>
 #include <QPointer>
 #include <QTimer>
+#include <QRegularExpression>
 
 #include "boardtransport.h"
 #include "deskrecord.h"
@@ -1600,6 +1601,12 @@ void BoardTransport::refresh(quint32 universe)
     stripLights(universe);
     stripNames(universe);
     refreshDisplay(universe);
+    const QString chip = chipText(universe);
+    if (m_chipSent.value(universe) != chip)
+    {
+        m_chipSent.insert(universe, chip);
+        emit chipChanged(universe);
+    }
 }
 
 void BoardTransport::stripLights(quint32 universe)
@@ -2037,7 +2044,19 @@ QByteArray BoardTransport::mcuStripText(const QStringList &names, int line)
     QByteArray m = QByteArray::fromHex(line == 1 ? "F0000066141238" : "F0000066141200");
     for (int i = 0; i < 8; ++i)
     {
-        QByteArray cell = names.value(i).left(6).toLatin1();
+        /* Six characters a strip (the seventh keeps strips apart). Bench walk
+           XB 12-20: "T 0.0.3" read "T 0.0." and "0.2 · one cycle every 5 s"
+           read "0.2 ?". What follows " · " explains a value: the strip shows
+           the value. A value with a number gives up its spaces before its
+           end ("T0.0.3"); a plain name keeps them ("Front "). */
+        QString text = names.value(i);
+        const int explained = int(text.indexOf(QLatin1Char(' ') + QString(QChar(0x00B7)) + QLatin1Char(' ')));
+        if (explained > 0)
+            text = text.left(explained);
+        text.replace(QChar(0x00B7), QLatin1Char('.'));
+        if (text.size() > 6 && text.contains(QRegularExpression(QStringLiteral("\\d"))))
+            text.remove(QLatin1Char(' '));
+        QByteArray cell = text.left(6).toLatin1();
         for (char &c : cell)
             if (uchar(c) < 0x20 || uchar(c) > 0x7E)
                 c = '?';

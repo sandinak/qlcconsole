@@ -10378,6 +10378,35 @@ bool ShowTreeView::selectTracked(quint32 cueId, const QString &signature)
     return false;
 }
 
+bool ShowTreeView::openLayerForBoard(quint32 cueId, quint32 layerId)
+{
+    if (m_st.isNull() || m_st->cue(cueId) == nullptr)
+        return false;
+    if (m_st->cue(cueId)->layer(layerId) != nullptr)
+        return openInWorkbench(cueId, layerId) || selectNode(layerId, cueId);
+    // Carried in: the tree lists it under this cue by its target.
+    ShowTree::ResolvedCue rc;
+    if (m_st->resolvedCue(cueId, &rc))
+        for (const ShowTree::ResolvedLayer &rl : rc.layers)
+            if (rl.layerId == layerId && rl.layerId != invalidId())
+            {
+                const QString signature = rl.target.signature();
+                return openInWorkbench(cueId, invalidId(), signature) || selectTracked(cueId, signature);
+            }
+    return selectNode(layerId, cueId);
+}
+
+quint32 ShowTreeView::boardOpenLayer() const
+{
+    const QList<QTreeWidgetItem *> sel = m_tree->selectedItems();
+    if (sel.size() != 1)
+        return invalidId();
+    const int kind = sel.first()->data(0, KindRole).toInt();
+    if (kind != LayerNode && kind != TrackedLayerNode)
+        return invalidId();
+    return sel.first()->data(0, IdRole).toUInt();
+}
+
 QStringList ShowTreeView::cueLayerItems() const
 {
     QStringList out;

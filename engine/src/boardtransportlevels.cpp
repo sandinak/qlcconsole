@@ -45,6 +45,7 @@
  */
 
 #include <QDateTime>
+#include <cmath>
 
 #include "boardtransport.h"
 #include "programmercontroller.h"
@@ -853,12 +854,31 @@ QList<BoardTransport::EffectSetting> BoardTransport::effectSettings(quint32 univ
     return m_edit.effectSettings(o.cue, o.layer);
 }
 
+namespace
+{
+/* A log fader's slowest step above its bottom: the minimum, or a
+   thousandth of the top when the minimum is 0 (stopped). */
+double logFloor(const BoardTransport::EffectSetting &s)
+{
+    return s.min > 0.0 ? s.min : s.max / 1000.0;
+}
+}
+
 int BoardTransport::effectPosition(const EffectSetting &s)
 {
     if (s.choices > 1)
         return qBound(0, qRound(s.value * 255.0 / (s.choices - 1)), 255);
     if (s.max <= s.min)
         return 0;
+    if (s.logScale && s.min >= 0.0 && s.max > 0.0)
+    {
+        const double lo = logFloor(s);
+        if (s.value <= s.min || s.value <= 0.0)
+            return 0;
+        if (s.value <= lo)
+            return 1;
+        return qBound(1, qRound(255.0 * std::log(s.value / lo) / std::log(s.max / lo)), 255);
+    }
     return qBound(0, qRound((s.value - s.min) * 255.0 / (s.max - s.min)), 255);
 }
 
@@ -867,6 +887,13 @@ double BoardTransport::effectValueAt(const EffectSetting &s, int position)
     const double at = qBound(0, position, 255) / 255.0;
     if (s.choices > 1)
         return double(qRound(at * (s.choices - 1)));
+    if (s.logScale && s.min >= 0.0 && s.max > s.min)
+    {
+        if (position <= 0)
+            return s.min;
+        const double lo = logFloor(s);
+        return qBound(s.min, lo * std::pow(s.max / lo, at), s.max);
+    }
     return s.min + at * (s.max - s.min);
 }
 

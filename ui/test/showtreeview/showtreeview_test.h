@@ -352,6 +352,7 @@ private slots:
     void aFreeSpinsSpeedReadsAsAPercent();
     void freeSpinShots();
     void effectRowsShots();
+    void aBoardOpensALayerCarriedIntoTheCue();
 
 private:
     quint32 dimmer(int level, const QString &name);
