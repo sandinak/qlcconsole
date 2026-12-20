@@ -160,10 +160,16 @@ from the Library lands in the tree right beside it.
     without scrolling) and cue looks, then **Fade in**, **Fade out** and
     **Next cue plays on**. The rest (text colour, reuse, blocking, controls
     here, and the **Timing** tab's rows: skip, sub-cues, **At timecode**…)
-    is behind one closed row, **More Cue Settings (N) ▸**, and the tab bar
+    is behind one closed row, **More Cue Settings ▸**, and the tab bar
     reads **Edit · Tracking · Notes**. Open it and they are under it; the
     greyed ones say which level has them. It stays open or closed for the
-    session. Standard and Advanced keep the page as above.
+    session. **At the Standard level** the **Edit** tab is in the same order
+    and has the same **More Cue Settings (N) ▸** row for text colour, reuse,
+    blocking, controls here and the like; **Timing** stays its own tab.
+    **Advanced** keeps the page as above, every row open.
+    Closed, the row's number is how many of those settings this cue has
+    set (none set: no number); each one set has a **●** after its name,
+    and a right-click on that name offers **Reset to Default**.
     It shows its number, name, note, **Text colour**, mode, base
     check box, **Overlapping layers mix**, **Skip**, **Don't move in black
     into this cue**, **At timecode** with **Learn** (the time a list that

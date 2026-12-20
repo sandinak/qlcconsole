@@ -1872,7 +1872,13 @@ void LayoutSanity_Test::everyLinkReadsInBothThemes()
 
     const int oldTheme = m_app->theme();
     const QPalette light = QApplication::palette();
+    /* The cue page's links include "Make reusable…", behind More Cue
+       Settings at Standard (the depth plan, D1): open, so it is read. */
+    if (ShowTreeView::instance() != nullptr)
+        ShowTreeView::instance()->setCueMoreOpen(true);
     auto cleanup = qScopeGuard([&]() {
+        if (ShowTreeView::instance() != nullptr)
+            ShowTreeView::instance()->setCueMoreOpen(false);
         QApplication::setPalette(light);
         m_app->setTheme(oldTheme);
         m_app->resize(1280, 800);

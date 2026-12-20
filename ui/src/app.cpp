@@ -9405,6 +9405,10 @@ bool App::loadXML(QXmlStreamReader& doc, bool goToConsole, bool fromMemory)
             setCustomTabs(loaded, false);
         }
     }
+    /* The level was set with changed() blocked (above): say it now, with
+       the view on the window, so a show saved at Student opens with the
+       Student cue page and stage pane, not Standard's (2026-12-20 pass). */
+    ShowLevel::instance()->announceLoaded();
 
     if (goToConsole == true)
         // Force the active window to be Virtual Console

@@ -273,6 +273,7 @@ private slots:
     void screensOnlyKeepsTheStage();
     void previewInDesignIsASettingThatCanFollowTheRun();
     void theStudentCuePageIsNameLightsTiming();
+    void theFoldCountsWhatTheCueSets();
     /** Q60: a typed time is kept when focus leaves its field -- a click on
      *  another cue, Tab, the page changing; Esc puts it back. */
     void typedTimesAreKeptWhenFocusLeaves();
