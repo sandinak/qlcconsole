@@ -248,6 +248,9 @@ own tempo, cue lists and video.
 
 ### Fixed
 
+- **Art-Net:** output no longer risks a crash while nodes are off or
+  unplugged; the DMX threads and the app now take turns on the shared
+  network socket (from QLC+ upstream).
 - **Shows and cues:** a GO into a cue moved in black no longer flashes the
   old look, cue lists follow the cue on stage, a Once effect is not
   restarted at every GO in a show just opened, a Show-only head holds
