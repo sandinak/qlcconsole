@@ -247,6 +247,7 @@ struct DialogWatch
     QTimer timer;
     QStringList seen;
     bool loading = false;
+    bool opening = false;       //!< the show is being opened
     Walk *walk;
 
     explicit DialogWatch(Walk *w) : walk(w)
@@ -261,8 +262,9 @@ struct DialogWatch
                 if (!l->text().isEmpty())
                     text << l->text();
             const QString said = QString("%1: %2").arg(m->windowTitle(), text.join(" / "));
-            // Opening a show says so while it loads: it goes by itself.
-            if (said.contains("Loading workspace"))
+            // Opening a show says how far it is while it loads ("Loading
+            // workspace", "Building views"): it goes by itself.
+            if (opening)
             {
                 if (!loading)
                     walk->shot("loading", m);
@@ -392,7 +394,9 @@ void BenchWalk_Test::d10RecordAsACueFromTheLibraryInOperate()
         if (a->text() == path)
             recent = a;
     QVERIFY2(recent != nullptr, "the show is not in File ▸ Open Recent");
+    dialogs.opening = true;
     recent->trigger();
+    dialogs.opening = false;
     QTRY_VERIFY(doc->showTree()->cueList(list) != nullptr);
     st = doc->showTree();
     Scene *wr = nullptr;
@@ -652,7 +656,7 @@ void BenchWalk_Test::d10RecordAsACueFromTheLibraryInOperate()
     walk.shot("pass");
 
     SEE(0, dialogs.seen.isEmpty(), "(no dialog the step does not mention)",
-             dialogs.seen.isEmpty() ? QString("none; the show's own Loading workspace while it opened")
+             dialogs.seen.isEmpty() ? QString("none; only the show's own progress while it opened")
                                     : dialogs.seen.join(" | "));
     walk.write();
     walk.dir.clear();           // no pictures of the tidying up
