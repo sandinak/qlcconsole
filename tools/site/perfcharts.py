@@ -9,7 +9,10 @@ changed chart needs a new N (VERSION below) and the page's links with it. Every 
 
 - universes: docs/performance.md "Safe operating envelope" (engine only,
   no output; M4 and the i7 container, October 2026) and "Limits to ±5%"
-  (Pi 5 bisected, normal and real-time priority, November 2026);
+  (Pi 5 bisected, normal and real-time priority, November 2026); the Mac
+  re-measured on ender (M4 Max, 0.6 main 4e4e1c807, 2026-12-19: 900
+  smooth in 3 of 3; 960 only 4 of 6 on 62a564ad0; raw in
+  /Volumes/Ext/git/perfnight on ender);
 - memory: docs/perf-data/soak_memory.csv, the real show's long runs;
 - fixes: the December 2026 overnight checks of the real show (Show Tree
   pick, undo and rename on dink). Only fixes that are on main go here.
@@ -32,7 +35,7 @@ OUT = os.path.join(HERE, "assets")
 INK, SOFT, GRID = "#16181c", "#5b6068", "#e6e6e3"
 BLUE, ORANGE, AQUA, BEFORE = "#257de0", "#f47230", "#00b894", "#c4c7cc"
 W, H, DPI = 7.0, 3.6, 200          # 1400 x 720 px
-VERSION = 3
+VERSION = 6
 
 
 def style(fonts):
@@ -59,11 +62,11 @@ def bar(ax, y, x, h, color, **kw):
 
 
 def universes():
-    rows = [("Apple M4 Mac", 768, None), ("Intel i7 Linux (container)", 256, None),
+    rows = [("Apple M4 Max Mac", 900, None), ("Intel i7 Linux (container)", 256, None),
             ("Raspberry Pi 5", 102, 134)]
     fig, ax = plt.subplots(figsize=(W, H), dpi=DPI)
     frame(ax, "Universes the engine computes smoothly",
-          "Engine only, no DMX output, a test load far heavier than a show; 99% of frames within 30 ms.\nMeasured October to November 2026, versions 0.3 and 0.4")
+          "Engine only, no DMX output, a test load far heavier than a show; 99% of frames within 30 ms.\nMac: December 2026, version 0.6. Linux and Pi 5: October to November 2026, versions 0.3 and 0.4")
     for i, (name, v, rt) in enumerate(rows):
         y = len(rows) - 1 - i
         if rt:
@@ -72,7 +75,7 @@ def universes():
         label = f"{v}" if not rt else f"about {v}, {rt} with real-time priority"
         ax.text((rt or v) + 12, y, label, va="center", fontsize=10.5, fontweight="bold")
     ax.set_yticks(range(len(rows)), [r[0] for r in reversed(rows)], fontsize=10.5)
-    ax.set_xlim(0, 900)
+    ax.set_xlim(0, 1100)
     ax.xaxis.grid(True, color=GRID, linewidth=0.8)
     ax.set_axisbelow(True)
     ax.set_xlabel("Universes (512 channels each)")
