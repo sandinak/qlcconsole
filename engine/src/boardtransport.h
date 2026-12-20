@@ -119,8 +119,8 @@ public:
         int choices = 0;        ///< a list's length (0: a number)
         /** A rate (cycles per second, 0 to 20): the fader's travel even per
          *  factor, not per step, so its slow end is not crushed into the
-         *  bottom few millimetres (bench walk XB20, 12-20: 0.2 to 4.16 on a
-         *  first small move). The bottom is the setting's minimum. */
+         *  bottom few millimetres (bench walk XB20, 12-20: 0.2 of 0-20 sat
+         *  in the bottom three steps). The bottom is the setting's minimum. */
         bool logScale = false;
         bool tracked = false;   ///< carried in, not this cue's own
         quint32 fromCue = 0xFFFFFFFF;
