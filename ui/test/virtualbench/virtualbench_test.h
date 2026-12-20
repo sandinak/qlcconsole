@@ -22,9 +22,12 @@
 
 #include <QObject>
 #include <QStringList>
+#include <QList>
+#include <functional>
 
 class QTemporaryDir;
 class QTimer;
+class QWidget;
 class QLCIOPlugin;
 class VirtualMidiBench;
 class App;
@@ -187,6 +190,38 @@ private slots:
      *  of it reaches the APC40. */
     void twoBoardsEachGetOnlyTheirOwnLamps();
 
+    /* Bench walks (owner rule 2026-12-20: no bench step reaches the owner
+       until it has been walked here first, in the build he will get). The X-Touch
+       through the real MIDI plugin, the whole app; each walk states its
+       start, presses the keys as the step says, checks what the board and
+       the app show, and saves a picture of each screen the step names
+       (QLC_SHOT_DIR). Every difference is listed (a [Walk N] line) before
+       the walk fails, not only the first. */
+    /** Step 27: Show Tree mode, a cue picked: SEL on a layer's strip marks
+     *  its lower line with ">" (no other strip's); SEL on another moves it;
+     *  the Board Log says the lower line. */
+    void walk27SelMarksTheSelectedStripsLowerLine();
+    /** Step 28: Build mode, a cue docked in the Workbench: a fader moved
+     *  (green, "*"), UNDO puts it back (white, no "*", "undone: the fader
+     *  change"); UNDO again undoes the Workbench's last change. */
+    void walk28UndoPutsTheFaderBackThenUndoesTheWorkbench();
+    /** Step 29: Build mode: SEL on a cue row, SEL again goes into its layer
+     *  (LY, its lights), ▲ comes back (BU); a scene row's SEL says its
+     *  settings are in the Workbench and SEL again does not go in. */
+    void walk29SelGoesIntoACueRowButNotASceneRow();
+    /** Step 30: Cues mode, a strip with no group: MUTE, SOLO and its V-Pot
+     *  each say how to give it one, in the footer and the Board Log. */
+    void walk30AStripWithNoGroupSaysHowToGiveItOne();
+    /** Step 31: the Surfaces board picture names AUDIO TRACK and AUDIO INST
+     *  as their keycaps do, and the footer and Board Log use those names. */
+    void walk31TheModeKeysAreNamedAsTheirKeycaps();
+    /** Step 32: MIDI TRACKS pressed and let go: its lamp blinks, the other
+     *  mode keys are lit, and the lamps are sent again after the release. */
+    void walk32TheModeLampsAreSentAgainAfterTheRelease();
+    /** Steps 33-38: USER is Speed mode: the masters on the strips, rate,
+     *  BPM, taps, follow, pause, Listen, and Operate's way in and out. */
+    void walk33to38UserIsSpeedMode();
+
 
 private:
     void chainOfCutOvers(bool bFirst);
@@ -214,6 +249,33 @@ private:
     void acceptBoxes(bool on);
     /** The Control surfaces rows of @p tree: name / detail. */
     QStringList surfaceRows(class ConnectionsTree &tree) const;
+
+    /* The walks' helpers. */
+    /** The show the walks play: dimmers, a cue of two layers, a collection
+     *  of two scenes (made once; groups are made by each walk, as cleanup()
+     *  deletes them). */
+    void makeWalkShow();
+    /** The X-Touch plugged in and set up: its INT port, its universe. */
+    class VirtualMidiPort *plugWalkXTouch(quint32 *universe);
+    bool waitUntil(const std::function<bool()> &ok, int ms);
+    /** A key pressed and let go on @p port (note on, then off). */
+    bool xtKey(class VirtualMidiPort *port, int note);
+    /** One pass condition: logged as a [Walk] line, kept when it differs. */
+    void walkCheck(const QString &step, bool ok, const QString &what, const QString &seen);
+    /** A picture of @p w in QLC_SHOT_DIR as @p name.png (nothing without it). */
+    void walkShot(const QString &name, QWidget *w);
+    /** The Board Log open on @p universe, pictured as @p name, then closed. */
+    void walkBoardLogShot(const QString &name, quint32 universe);
+    /** Every footer message from @p from on, joined by " || ". */
+    QString footerSince(int from) const;
+    /** The Board Log's lines of @p universe logged at or after @p msecs. */
+    QStringList boardLogSince(quint32 universe, qint64 msecs) const;
+    QStringList m_walkDiffs;
+    bool m_walkShowMade = false;
+    QList<quint32> m_walkDimmers;
+    quint32 m_walkCue = 0;
+    quint32 m_walkList = 0;
+    quint32 m_walkCollection = 0;
 };
 
 #endif
