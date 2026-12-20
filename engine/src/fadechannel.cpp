@@ -18,6 +18,7 @@
 */
 
 #include <QDebug>
+#include <algorithm>
 #include <cmath>
 
 #include "qlcfixturemode.h"
@@ -48,7 +49,7 @@ FadeChannel::FadeChannel(const FadeChannel& ch)
     , m_fixture(ch.m_fixture)
     , m_universe(ch.m_universe)
     , m_primaryChannel(ch.m_primaryChannel)
-    , m_channels(ch.m_channels)
+    , m_channelCount(ch.m_channelCount)
     , m_address(ch.m_address)
     , m_mixDepth(ch.m_mixDepth)
     , m_channelRef(ch.m_channelRef)
@@ -62,7 +63,7 @@ FadeChannel::FadeChannel(const FadeChannel& ch)
     , m_delay(ch.m_delay)
     , m_mixScale(ch.m_mixScale)
 {
-    //qDebug() << Q_FUNC_INFO;
+    std::copy(ch.m_channels, ch.m_channels + kMaxChannels, m_channels);
 }
 
 FadeChannel::FadeChannel(const Doc *doc, quint32 fxi, quint32 channel)
@@ -77,7 +78,8 @@ FadeChannel::FadeChannel(const Doc *doc, quint32 fxi, quint32 channel)
     , m_fadeTime(0)
     , m_elapsed(0)
 {
-    m_channels.append(channel);
+    m_channels[0] = channel;
+    m_channelCount = 1;
     autoDetect(doc);
 }
 
@@ -93,7 +95,8 @@ FadeChannel &FadeChannel::operator=(const FadeChannel &fc)
         m_fixture = fc.m_fixture;
         m_universe = fc.m_universe;
         m_primaryChannel = fc.m_primaryChannel;
-        m_channels = fc.m_channels;
+        std::copy(fc.m_channels, fc.m_channels + kMaxChannels, m_channels);
+        m_channelCount = fc.m_channelCount;
         m_channelRef = fc.m_channelRef;
         m_address = fc.m_address;
         m_mixDepth = fc.m_mixDepth;
@@ -234,11 +237,17 @@ quint32 FadeChannel::universe() const
 
 void FadeChannel::addChannel(quint32 num)
 {
-    m_channels.append(num);
-    //qDebug() << "[FadeChannel] ADD channel" << num << "count:" << m_channels.count();
+    if (m_channelCount >= kMaxChannels)
+    {
+        // Its value is 32 bits: a fifth channel has no byte to fade in.
+        qWarning() << "[FadeChannel] more than" << kMaxChannels << "channels on fixture"
+                   << m_fixture << "- channel" << num << "ignored";
+        return;
+    }
+    m_channels[m_channelCount++] = num;
 
     // on secondary channel, shift values 8bits up
-    if (m_channels.count() > 1)
+    if (m_channelCount > 1)
     {
         m_start = m_start << 8;
         m_target = m_target << 8;
@@ -248,21 +257,23 @@ void FadeChannel::addChannel(quint32 num)
 
 int FadeChannel::channelCount() const
 {
-    if (m_channels.isEmpty())
+    if (m_channelCount == 0)
         return 1;
 
-    return m_channels.count();
+    return m_channelCount;
 }
 
 quint32 FadeChannel::channel() const
 {
-    return m_channels.isEmpty() ? QLCChannel::invalid() : m_channels.first();
+    return m_channelCount == 0 ? QLCChannel::invalid() : m_channels[0];
 }
 
 int FadeChannel::channelIndex(quint32 channel)
 {
-    int idx = m_channels.indexOf(channel);
-    return idx < 0 ? 0 : idx;
+    for (int i = 0; i < m_channelCount; ++i)
+        if (m_channels[i] == channel)
+            return i;
+    return 0;
 }
 
 quint32 FadeChannel::primaryChannel() const
