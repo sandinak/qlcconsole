@@ -7709,11 +7709,13 @@ void SurfaceSim_Test::theMcuScribbleStripSaysTheNames()
        number gives up its spaces; what follows " · " is not shown. */
     const QByteArray v = BoardTransport::mcuStripText({ QStringLiteral("T 0.0.3"),
                                                         QStringLiteral("0.2 \u00B7 one cycle every 5 s"),
-                                                        QStringLiteral("62% *"), QStringLiteral("MIC 120") }, 1);
+                                                        QStringLiteral("62% *"), QStringLiteral("MIC 120"),
+                                                        QStringLiteral(">T 0.0.1") }, 1);
     QCOMPARE(v.mid(7, 7), QByteArray("T0.0.3 "));
     QCOMPARE(v.mid(14, 7), QByteArray("0.2    "));
     QCOMPARE(v.mid(21, 7), QByteArray("62% *  "));
     QCOMPARE(v.mid(28, 7), QByteArray("MIC120 "));
+    QCOMPARE(v.mid(35, 7), QByteArray(">0.0.1 "));      // selected and tracked: the cue whole (was ">T0.0.")
 }
 
 void SurfaceSim_Test::aSharedPortNameIsAskedAboutThenRemembered()
