@@ -10647,7 +10647,10 @@ void ShowTreeView_Test::theBlockingRowIsOnTheEditTab()
     view.showCueTab(ShowTreeView::CueEditTab);
     QVERIFY(view.selectNode(c));
     QWidget *row = view.findChild<QWidget *>("stCueBlocking");
-    QVERIFY(row != nullptr && row->isVisibleTo(&view));
+    QVERIFY(row != nullptr);
+    // Standard: Edit's Tune it rows are behind More Cue Settings (D1).
+    QVERIFY(clickCueTabOf(&view, row));
+    QVERIFY(row->isVisibleTo(&view));
     view.showCueTab(ShowTreeView::CueTrackingTab);
     QVERIFY(!row->isVisibleTo(&view));
 }
@@ -12804,9 +12807,10 @@ void ShowTreeView_Test::theContextBarSaysWhatIsInEditAndOnStage()
     QVERIFY(editing->styleSheet().contains(StateColours::fill(StateColours::Live).name()));
     QVERIFY(stage->isHidden());
     // The Play / Solo pair is in it; on a page this narrow it takes two
-    // short rows at most (one where both halves fit).
+    // short rows at most (one where both halves fit). The wrap is queued
+    // (BarWrap, after the page's own layout pass), so it settles a moment on.
     QVERIFY(bar->findChild<QToolButton *>("stCuePlay") != nullptr);
-    QVERIFY(bar->findChild<QWidget *>("stCueContext")->height() <= 2 * 32 + 4);
+    QTRY_VERIFY(bar->findChild<QWidget *>("stCueContext")->height() <= 2 * 32 + 4);
     QVERIFY(bar->findChild<QToolButton *>("stCueFocusMenu") != nullptr);
     QVERIFY(view.contextInfoText().contains("In Main"));
 

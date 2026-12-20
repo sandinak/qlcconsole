@@ -6812,6 +6812,7 @@ void ShowTreeView::showCueTab(CueTab tab)
 void ShowTreeView::forgetCueTab()
 {
     s_cueTab = CueEditTab;
+    s_cueMoreOpen = false;      // and More Cue Settings starts closed again
 }
 
 ShowTreeView::CueTab ShowTreeView::cueTab() const

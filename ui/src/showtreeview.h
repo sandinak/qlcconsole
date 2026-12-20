@@ -1191,8 +1191,8 @@ public:
     enum CueTab { CueEditTab = 0, CueTrackingTab, CueTimingTab, CueNotesTab, CueTabCount };
     void showCueTab(CueTab tab);            //!< switch to it (an action that needs it)
     CueTab cueTab() const;
-    /** Forget the tab kept for the session: the next cue page opens on Edit
-     *  (a new show; a test starting clean). */
+    /** Forget the tab kept for the session: the next cue page opens on Edit,
+     *  More Cue Settings closed (a new show; a test starting clean). */
     static void forgetCueTab();
     /** Redesign B: the cue page is in its Student form (More Cue Settings). */
     bool studentCuePage() const { return m_cueStudent; }
