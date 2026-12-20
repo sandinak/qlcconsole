@@ -7317,6 +7317,57 @@ void EffectInstance_Test::matrixVeinsRiseWithDepthAndHaze()
     QVERIFY2(withFar > nearOnly, qPrintable(QString("far layer: %1 lit, near only %2").arg(withFar).arg(nearOnly)));
     QVERIFY(black);
     QVERIFY(!anyBlackInHaze);
+
+    /* Direction: Down, Left and Right move the picture that way, a pixel
+       each 1/3.5 s -- a pixel shows what its neighbour against the way
+       showed. Up on a slant moves it. */
+    struct Way { int direction, dx, dy; const char *name; };
+    for (const Way &way : { Way { 1, 0, 1, "down" }, Way { 2, -1, 0, "left" }, Way { 3, 1, 0, "right" } })
+    {
+        QMap<QString, double> o = still;
+        o["direction"] = way.direction;
+        const QStringList a = matrixFrame(es, m, 2.3, 0, o);
+        const QStringList b = matrixFrame(es, m, 2.3 + 1 / 3.5, 0, o);
+        QVERIFY2(litCount(a) > 0, way.name);
+        for (int y = 0; y < m.rows; ++y)
+            for (int x = 0; x < m.cols; ++x)
+            {
+                const int sx = x - way.dx, sy = y - way.dy;
+                if (sx < 0 || sy < 0 || sx >= m.cols || sy >= m.rows)
+                    continue;
+                QVERIFY2(qAbs(at(a, sx, sy).red() - at(b, x, y).red()) <= 1
+                         && qAbs(at(a, sx, sy).blue() - at(b, x, y).blue()) <= 1,
+                         qPrintable(QString("%1: (%2, %3)").arg(way.name).arg(x).arg(y)));
+            }
+    }
+    {
+        QMap<QString, double> o = still;
+        o["direction"] = 5;
+        QVERIFY(matrixFrame(es, m, 2.3, 0, o) != matrixFrame(es, m, 3.3, 0, o));
+        QVERIFY(matrixFrame(es, m, 2.3, 0, o) != matrixFrame(es, m, 2.3, 0, still));
+    }
+
+    /* Pattern: 0 is the effect's own, from the host's _seed (its palette),
+       so two looks' veins differ; a number is the same veins whatever the
+       effect, and another number other veins. */
+    auto seeded = [](double seed) {
+        return FrameTweak([seed](QJSEngine *, QJSValue &inputs, QJSValue &, QJSValue &) {
+            inputs.setProperty("_seed", seed);
+        });
+    };
+    const QMap<QString, double> own;
+    QCOMPARE(matrixFrame(es, m, 1.5, 0, own, seeded(3)), matrixFrame(es, m, 1.5, 0, own, seeded(3)));
+    QVERIFY(matrixFrame(es, m, 1.5, 0, own, seeded(3)) != matrixFrame(es, m, 1.5, 0, own, seeded(4)));
+    const QMap<QString, double> seven = { { "pattern", 7 } }, eight = { { "pattern", 8 } };
+    QCOMPARE(matrixFrame(es, m, 1.5, 0, seven, seeded(3)), matrixFrame(es, m, 1.5, 0, seven, seeded(4)));
+    QVERIFY(matrixFrame(es, m, 1.5, 0, seven) != matrixFrame(es, m, 1.5, 0, eight));
+
+    // The host's seed is the effect's palette: one per look's effect.
+    Scene *scene = new Scene(m_doc);
+    m_doc->addFunction(scene);
+    scene->addFixtureGroup(m_group->id());
+    EffectInstance inst(m_doc, scene->id(), m_palette->id());
+    QCOMPARE(inst.buildInputsObject().property("_seed").toNumber(), double(m_palette->id()));
 }
 
 void EffectInstance_Test::matrixEffectsStaggerBoxToBox()

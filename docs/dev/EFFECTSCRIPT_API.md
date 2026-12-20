@@ -227,6 +227,7 @@ unbound). Plus host-injected timing, always present:
 | `inputs._bpm` | current tempo, may be fractional (0 = no clock) |
 | `inputs._beatCount` | whole beats since this effect started |
 | `inputs._beatPos` | the beat clock's running count; its fraction is `_beat` |
+| `inputs._seed` | which effect this is (its palette's id): the same for its preview and on stage, another for another look's effect. Seed a pattern of the effect's own from it (Matrix Veins' Pattern 0); absent in the effect browser's preview |
 | `inputs._fade` | how far in the effect is, 0..1: its fade in and out (the look's or the Show Tree's), 1 while it plays full. An effect whose output can't be mixed part way — a spin speed — eases itself by it |
 | `inputs._spread` | true when the look's host spread is on (see `hostSpread`, `fixture.phase`) |
 | `inputs._spreadAmount` | the host spread's amount in cycles, for an effect that lays heads out by it rather than offsetting time (`f.phase / _spreadAmount` is 0..1 along the spread) |

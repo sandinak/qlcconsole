@@ -65,7 +65,7 @@ Built on a branch, waiting for a `next` train or the owner's OK:
 | Connections: Protocol and Target columns (bench M10) | `claude/project-thread-cxa8r6` | built |
 | Video track mute cuts sound only; Disable stops a track (bench M8) | `claude/project-thread-eojjv3-next` | built |
 | X-Touch board ideas: mute to black, Solo flash, F1 blink, leaving Operate asks, a Design/Operate key | `claude/project-thread-68t0cz` | built, pool gate running |
-| Matrix Veins: rising lightning veins, near and far, on pixel matrices (his ask 2026-12-19) | `claude/project-thread-v9u6px` | built; effect tests pass on Linux (cloud), pool `--strict` not run yet |
+| Matrix Veins: rising lightning veins, near and far, on pixel matrices; Direction, own Pattern per effect (his asks 2026-12-19, 12-20) | `claude/project-thread-v9u6px` | built; effect tests pass on Linux (cloud), pool `--strict` not run yet |
 
 Waiting on the owner:
 - **Web fixture library** (search QLC+ and Open Fixture Library from Add

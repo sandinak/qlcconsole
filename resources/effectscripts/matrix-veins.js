@@ -22,10 +22,13 @@
     effect.author      = "qlcconsole";
     effect.requires    = ["matrix"];
     effect.fixtureTypes = ["matrix", "rgb", "dimmer"];
-    effect.notes = "Veins of lightning rise slowly up the pixels: a near layer of big, bright veins over a far layer of smaller, dimmer ones that rise more slowly, so the picture has depth; both sway as they climb, and the near veins come and go so some are in front and some only behind. Colours: the look's first colour is the near veins, its second the haze behind them, its third the far veins (between the two without one); hot pink on red without any. Speed: how fast they rise and sway (per beat on a speed master; minus sinks them). Size: how big the near veins' shapes are, in pixels (the far ones are half). Width: how thick the near veins are, in pixels. Sway: how much they undulate as they climb. Far veins: how bright the far layer is (0 = the near veins only). Haze: how bright the colour behind them is (0 = black). The accent is the veins' white-hot core. Scope: one picture across the whole canvas, or one in each box; Each box, staggered: each box a moment behind the last.";
+    effect.notes = "Veins of lightning rise slowly up the pixels: a near layer of big, bright veins over a far layer of smaller, dimmer ones that rise more slowly, so the picture has depth; both sway as they climb, and the near veins come and go so some are in front and some only behind. Colours: the look's first colour is the near veins, its second the haze behind them, its third the far veins (between the two without one); hot pink on red without any. Speed: how fast they climb and sway (per beat on a speed master; minus runs them the other way). Direction: which way they climb -- up, down, left, right, or up on a slant. Pattern: 0 gives this effect its own veins, unlike any other use of it (each look's effect is its own); a number from 1 to 999 picks a pattern, the same number the same veins (to match two looks). Size: how big the near veins' shapes are, in pixels (the far ones are half). Width: how thick the near veins are, in pixels. Sway: how much they undulate as they climb. Far veins: how bright the far layer is (0 = the near veins only). Haze: how bright the colour behind them is (0 = black). The accent is the veins' white-hot core. Scope: one picture across the whole canvas, or one in each box; Each box, staggered: each box a moment behind the last.";
 
     effect.parameters = [
-        { name: "speed",   description: "How fast they rise and sway (per beat on a speed master; minus sinks them)", min: -3, max: 3, defaultValue: 0.5 },
+        { name: "speed",   description: "How fast they climb and sway (per beat on a speed master; minus runs them the other way)", min: -3, max: 3, defaultValue: 0.5 },
+        { name: "direction", label: "Direction", description: "Which way they climb", defaultValue: 0,
+          values: ["Up", "Down", "Left", "Right", "Up and left", "Up and right"] },
+        { name: "pattern", label: "Pattern", description: "0: this effect's own pattern, unlike any other; 1-999: a pattern you pick (the same number, the same veins)", type: "float", min: 0, max: 999, defaultValue: 0 },
         { name: "size",    label: "Size", description: "How big the near veins' shapes are (pixels)", min: 3, max: 40, defaultValue: 10 },
         { name: "width",   label: "Width", description: "How thick the near veins are (pixels)", min: 0.3, max: 4, defaultValue: 1.2 },
         { name: "sway",    label: "Sway", description: "How much they undulate as they climb", min: 0, max: 1, defaultValue: 0.5 },
@@ -36,6 +39,9 @@
 
     // Hot pink veins on a red haze: the look with no colours of its own.
     var DEFAULTS = [{ r: 255, g: 30, b: 150 }, { r: 255, g: 24, b: 0 }];
+    // The Direction setting's ways, as the way the picture moves on screen.
+    var D = Math.SQRT1_2;
+    var DIRECTIONS = [[0, -1], [0, 1], [-1, 0], [1, 0], [-D, -D], [D, -D]];
 
     // A fixed shuffle of 0..255 (twice over, so an index can run past
     // the end) and a value for each: the noise's lattice, the same on
@@ -70,13 +76,15 @@
      *  them zig-zag (the near layer). The sway moves a row sideways and
      *  a column up or down, so it is worked out once a row and once a
      *  column, not once a pixel. */
-    function Layer(s, rise, tt, sway, jagged, seed) {
+    function Layer(s, rise, tt, sway, jagged, seed, ox, oy) {
         this.s = s; this.rise = rise; this.tt = tt; this.sway = sway;
-        this.jagged = jagged; this.seed = seed;
+        this.jagged = jagged; this.seed = seed; this.ox = ox; this.oy = oy;
         this.rows = {}; this.cols = {};
     }
-    /** How far (pixels) pixel (@p x, @p y) is from the layer's nearest
-     *  vein, so a vein is as thick on a big cell as on a small one. */
+    /** How far (pixels) the point @p x across, @p y along the way they
+     *  climb is from the layer's nearest vein, so a vein is as thick on a
+     *  big cell as on a small one. (@p ox, @p oy: where in the endless
+     *  field this pattern is.) */
     Layer.prototype.distance = function(x, y) {
         var s = this.s, sw = this.sway, tt = this.tt, seed = this.seed;
         var dx = this.rows[y];
@@ -90,7 +98,7 @@
         var dy = this.cols[x];
         if (dy === undefined)
             dy = this.cols[x] = sw * 0.15 * Math.sin(x / s * 1.6 - tt * 0.6 + seed);
-        var X = x / s + dx, Y = y / s + this.rise + dy;
+        var X = x / s + dx + this.ox, Y = y / s + this.rise + dy + this.oy;
         if (this.jagged) {
             // Jagged: a finer wander so the straight runs between forks
             // zig-zag like lightning.
@@ -133,6 +141,16 @@
                              function(fixtures, inputs) {
             var num = MATRIX.num, clamp = MATRIX.clamp, cover = MATRIX.cover;
             var tt = num(inputs._time, 0) * num(params.speed, 0.5);
+            // Which way they climb: the screen's (dx, dy) for the way the
+            // picture moves; each pixel is then u across that and v along it.
+            var dir = DIRECTIONS[clamp(Math.round(num(params.direction, 0)), 0, DIRECTIONS.length - 1)];
+            var ddx = dir[0], ddy = dir[1];
+            // The pattern: one of the field's places, picked by Pattern, or
+            // with Pattern 0 by the effect itself (the host's _seed, one a
+            // look's effect), so every use of it looks its own.
+            var pat = Math.round(num(params.pattern, 0));
+            if (pat <= 0) pat = 1000 + Math.round(num(inputs._seed, 0));
+            var hash = MATRIX.hash;
             var size = Math.max(3, num(params.size, 10));
             var w = clamp(num(params.width, 1.2), 0.3, 4);
             var sway = clamp(num(params.sway, 0.5), 0, 1);
@@ -145,19 +163,22 @@
             var far = L.length > 2 ? L[2] : MATRIX.mix(near, behind, 0.35);
             // The near veins climb a cell every ~3 s at speed 1; the far
             // ones are half the size and rise more slowly (the depth).
-            var nearL = new Layer(size, tt * 0.35, tt, sway, true, 1);
-            var farL = depth > 0 ? new Layer(size * 0.5, tt * 0.3, tt * 0.8, sway * 0.6, false, 5) : null;
+            var nearL = new Layer(size, tt * 0.35, tt, sway, true, 1, 256 * hash(pat, 1, 3), 256 * hash(pat, 2, 3));
+            var farL = depth > 0 ? new Layer(size * 0.5, tt * 0.3, tt * 0.8, sway * 0.6, false, 5,
+                                             256 * hash(pat, 3, 3), 256 * hash(pat, 4, 3)) : null;
+            var lx = 256 * hash(pat, 5, 3), ly = 256 * hash(pat, 6, 3);
+            var fx = 256 * hash(pat, 7, 3), fy = 256 * hash(pat, 8, 3);
             var fw = w * 0.7, big = size * 3, seg = size * 1.3, fseg = size * 0.8, hazeRows = {};
 
             return fixtures.map(function(f) {
                 var p = MATRIX.point(f, cv, perBox);
-                var x = p.x, y = p.y;
+                var x = p.x * (-ddy) + p.y * ddx, y = -(p.x * ddx + p.y * ddy);
                 var d = nearL.distance(x, y);
                 // The near veins are lit only in stretches, which rise
                 // with them while the veins sway through them: stretches
                 // come and go -- some veins in front, some only behind --
                 // and a broken vein ends like a branch, not a closed net.
-                var lit = MATRIX.smooth(0.32, 0.62, noise(x / seg, (y + nearL.rise * size) / seg, 9));
+                var lit = MATRIX.smooth(0.32, 0.62, noise(x / seg + lx, (y + nearL.rise * size) / seg + ly, 9));
                 var glow = d < w * 3 ? 1 - d / (w * 3) : 0;
                 var nv = lit * Math.max(cover(d, w), 0.5 * glow * glow);
                 var acc = 0.9 * lit * cover(d, w * 0.4);
@@ -166,7 +187,7 @@
                     var e = farL.distance(x + 37, y);
                     // Far stretches come and go too, so the far layer is
                     // loose strands, not a net.
-                    var flit = MATRIX.smooth(0.4, 0.68, noise(x / fseg, (y + farL.rise * farL.s) / fseg, 21));
+                    var flit = MATRIX.smooth(0.4, 0.68, noise(x / fseg + fx, (y + farL.rise * farL.s) / fseg + fy, 21));
                     fv = depth * 0.8 * flit * cover(e, fw);
                     acc += 0.2 * depth * flit * cover(e, fw * 0.35);
                 }

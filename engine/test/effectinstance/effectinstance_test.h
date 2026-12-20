@@ -94,8 +94,9 @@ private slots:
      *  of a cycle behind the last, in the order chosen. */
     void matrixEffectsStaggerBoxToBox();
     /** Matrix Veins: the veins rise (a pixel a set time), minus speed
-     *  sinks them, the far layer adds veins of its own and the haze fills
-     *  behind them. */
+     *  sinks them, Direction moves them down, left, right or on a slant,
+     *  the far layer adds veins of its own, the haze fills behind them,
+     *  and Pattern 0 is each effect's own (seeded by its palette). */
     void matrixVeinsRiseWithDepthAndHaze();
     /** Matrix Image: a GIF kept in the show as a data URI, decoded once,
      *  played at its own pace or on the beat, fitted, filled or stretched,
