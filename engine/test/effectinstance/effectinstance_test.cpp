@@ -8169,6 +8169,44 @@ void EffectInstance_Test::laserPatternChaseStepsThePatterns()
     par->setAddress(120);
     QVERIFY(m_doc->addFixture(par));
     QVERIFY(!FixtureRest::drivesAsLaser(par));
+    QVERIFY(FixtureRest::hasLaserPatterns(laser));
+    // A laser with no patterns to step (shaped like the show's Starry Laser
+    // Sky Light: dimming, strobe, prism, colour macros): left out, since the
+    // chase would change nothing on it.
+    QLCFixtureDef *skyDef = new QLCFixtureDef();
+    skyDef->setManufacturer("Test"); skyDef->setModel("Sky laser");
+    skyDef->setType(QLCFixtureDef::Laser);
+    {
+        QLCFixtureMode *mode = new QLCFixtureMode(skyDef);
+        mode->setName("3ch");
+        QLCChannel *dim = new QLCChannel();
+        dim->setName("Intensity");
+        dim->setGroup(QLCChannel::Intensity);
+        QLCChannel *prism = new QLCChannel();
+        prism->setName("Prisim Rotation");
+        prism->setGroup(QLCChannel::Prism);
+        prism->addCapability(new QLCCapability(0, 255, "Rotation slow to fast"));
+        QLCChannel *macro = new QLCChannel();
+        macro->setName("Channel Validity/Colors");
+        macro->setGroup(QLCChannel::Colour);
+        macro->addCapability(new QLCCapability(0, 127, "Red"));
+        macro->addCapability(new QLCCapability(128, 255, "Green"));
+        int at = 0;
+        for (QLCChannel *ch : { dim, prism, macro })
+        {
+            skyDef->addChannel(ch);
+            mode->insertChannel(ch, quint32(at++));
+        }
+        skyDef->addMode(mode);
+    }
+    m_doc->fixtureDefCache()->addFixtureDef(skyDef);
+    Fixture *sky = new Fixture(m_doc);
+    sky->setFixtureDefinition(skyDef, skyDef->modes().first());
+    sky->setUniverse(0);
+    sky->setAddress(140);
+    QVERIFY(m_doc->addFixture(sky));
+    QVERIFY(FixtureRest::drivesAsLaser(sky));
+    QVERIFY(!FixtureRest::hasLaserPatterns(sky));
 
     QLCPalette *chase = effectOn(m_doc, "laser-pattern-chase.js",
                                  { { "timing", 1 }, { "speed", 1 }, { "count", 8 } });
@@ -8176,9 +8214,11 @@ void EffectInstance_Test::laserPatternChaseStepsThePatterns()
     m_doc->addFunction(scene);
     scene->addFixture(laser->id());
     scene->addFixture(par->id());
+    scene->addFixture(sky->id());
     scene->addPalette(chase->id());
     EffectInstance inst(m_doc, scene->id(), chase->id());
     QVERIFY(inst.isValid());
+    QCOMPARE(inst.effectiveFixtureIds(), QList<quint32>() << laser->id());
     const QList<int> want = { 14, 24, 44, 14, 24 };
     for (int s = 0; s < want.size(); ++s)
     {

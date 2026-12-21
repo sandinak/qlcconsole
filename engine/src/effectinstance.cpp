@@ -1348,8 +1348,8 @@ QList<quint32> EffectInstance::typeFiltered(QList<quint32> fxIds) const
             if (tl == QLatin1String("colorwheel") && hasColorWheel){ matches = true; break; }
             if ((tl == QLatin1String("uv")       ||
                  tl == QLatin1String("uvonly"))  && hasUV)         { matches = true; break; }
-            // A laser (or star projector): Laser Pattern Chase.
-            if (tl == QLatin1String("laser")     && FixtureRest::drivesAsLaser(fxi)) { matches = true; break; }
+            // A laser with a pattern channel: Laser Pattern Chase.
+            if (tl == QLatin1String("laser")     && FixtureRest::hasLaserPatterns(fxi)) { matches = true; break; }
         }
         m_typeMatch.insert(fid, qMakePair(static_cast<const void *>(fxi->fixtureMode()), matches));
         if (matches || floorLight(fid, fxi))

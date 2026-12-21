@@ -17,6 +17,7 @@
 #include "qlcfixturemode.h"
 #include "qlcchannel.h"
 #include "fixturerest.h"
+#include "effectinstance.h"
 #include "outputrulekeeper.h"
 #include "scenery.h"
 #include "monitorproperties.h"
@@ -53,6 +54,14 @@ bool FixtureRest::drivesAsLaser(const Fixture *fx)
         return true;
     return fx != nullptr && fx->fixtureDef() != nullptr
         && fx->fixtureDef()->model().contains(QLatin1String("laser"), Qt::CaseInsensitive);
+}
+
+bool FixtureRest::hasLaserPatterns(const Fixture *fx)
+{
+    if (!drivesAsLaser(fx) || fx->fixtureMode() == nullptr)
+        return false;
+    quint32 channel = QLCChannel::invalid();
+    return !EffectInstance::patternSlots(fx->fixtureMode(), channel).isEmpty();
 }
 
 bool FixtureRest::isAtmosphereChannel(const QLCChannel *ch)

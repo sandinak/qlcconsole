@@ -40,7 +40,7 @@ EffectFit::Caps EffectFit::capsOf(const Fixture *fixture)
         return c;
     c.heads = qMax(1, mode->heads().size());
     c.freeRotate = FreeRotation::canSpin(fixture);
-    c.laser = FixtureRest::drivesAsLaser(fixture);
+    c.laser = FixtureRest::hasLaserPatterns(fixture);
     for (quint32 i = 0; i < fixture->channels(); ++i)
     {
         const QLCChannel *ch = mode->channel(i);
@@ -268,7 +268,7 @@ EffectFit::Result EffectFit::fit(const Need &need, const Targets &targets)
             else if (t == QLatin1String("uv") || t == QLatin1String("uvonly"))
                 w = tr("a UV channel");
             else if (t == QLatin1String("laser"))
-                w = tr("a laser");
+                w = tr("a laser with a pattern channel");
             else
                 w = tr("colour mixing (RGB or CMY) or a colour wheel");
             if (!what.contains(w))

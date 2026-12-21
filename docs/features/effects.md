@@ -700,7 +700,10 @@ a second. It uses the laser's own patterns: the channel named for them
 (Pattern, Graphic, Figure, Shape), or a gobo wheel where the definition
 files its patterns as gobos. Slots that are off, sound active, auto or
 random are skipped. It is listed for a fixture whose definition is a
-Laser, or whose model says laser (a "laser moving head").
+Laser, or whose model says laser (a "laser moving head"), and only when
+it has such a channel: a star-field laser with only dimming, strobe,
+prism and colour macros (the Starry Laser Sky Light) has no patterns to
+step, so the chase is not offered for it.
 
 | Setting | What it does |
 |---|---|
