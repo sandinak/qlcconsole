@@ -12,6 +12,7 @@
     effect.apiVersion  = 1;
     effect.name        = "Sparkle";
     effect.description = "Random fixtures flash and fade like twinkle stars";
+    effect.tab         = "Intensity";
     effect.author      = "QLC+";
     effect.fixtureTypes = ["dimmer", "rgb"];
     effect.notes = "Fixtures flash and fade like stars twinkling or glitter catching light. Density controls how many fixtures light at once; decay sets how quickly each flash fades. Works on dimmers for white sparkle, or RGB wash for coloured pixel-mapping effects.";

@@ -39,6 +39,7 @@
     effect.version     = 1;
     effect.name        = "Spell Spread";
     effect.description = "The look's colour spreads out from its Aim target, or sweeps in from a side of the stage, reaching each light in turn";
+    effect.tab         = "Spread";
     effect.author      = "qlcconsole";
     effect.requires    = ["spread"];
     effect.targetDistance = true;   // fixture.fromTarget, inputs._fromTargetFar

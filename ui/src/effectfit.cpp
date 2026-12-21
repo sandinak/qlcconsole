@@ -25,6 +25,7 @@
 #include "wledconfigcheck.h"
 #include "freerotation.h"
 #include "colourmix.h"
+#include "fixturerest.h"
 
 #define tr(s) QCoreApplication::translate("EffectFit", s)
 
@@ -39,6 +40,7 @@ EffectFit::Caps EffectFit::capsOf(const Fixture *fixture)
         return c;
     c.heads = qMax(1, mode->heads().size());
     c.freeRotate = FreeRotation::canSpin(fixture);
+    c.laser = FixtureRest::hasLaserPatterns(fixture);
     for (quint32 i = 0; i < fixture->channels(); ++i)
     {
         const QLCChannel *ch = mode->channel(i);
@@ -192,6 +194,8 @@ bool EffectFit::typesMatch(const QStringList &types, const Caps &c)
             return true;
         if ((tl == QLatin1String("uv") || tl == QLatin1String("uvonly")) && c.uv)
             return true;
+        if (tl == QLatin1String("laser") && c.laser)
+            return true;
     }
     return false;
 }
@@ -263,6 +267,8 @@ EffectFit::Result EffectFit::fit(const Need &need, const Targets &targets)
                 w = tr("a shutter");
             else if (t == QLatin1String("uv") || t == QLatin1String("uvonly"))
                 w = tr("a UV channel");
+            else if (t == QLatin1String("laser"))
+                w = tr("a laser with a pattern channel");
             else
                 w = tr("colour mixing (RGB or CMY) or a colour wheel");
             if (!what.contains(w))

@@ -7,6 +7,7 @@
 
 #include "effectinstance.h"
 #include "freerotation.h"
+#include "fixturerest.h"
 #include "effectruns.h"
 #include "speedmasters.h"
 #include "spreadlayer.h"
@@ -49,6 +50,7 @@
 #include <QDebug>
 #include <QtMath>
 #include <cmath>
+#include <QRegularExpression>
 #include <cstring>
 #include <algorithm>
 
@@ -1346,6 +1348,8 @@ QList<quint32> EffectInstance::typeFiltered(QList<quint32> fxIds) const
             if (tl == QLatin1String("colorwheel") && hasColorWheel){ matches = true; break; }
             if ((tl == QLatin1String("uv")       ||
                  tl == QLatin1String("uvonly"))  && hasUV)         { matches = true; break; }
+            // A laser with a pattern channel: Laser Pattern Chase.
+            if (tl == QLatin1String("laser")     && FixtureRest::hasLaserPatterns(fxi)) { matches = true; break; }
         }
         m_typeMatch.insert(fid, qMakePair(static_cast<const void *>(fxi->fixtureMode()), matches));
         if (matches || floorLight(fid, fxi))
@@ -3151,7 +3155,7 @@ namespace IntentKey
    index and not a walk of the names the answer did have: it asks thirty
    times a head, and a step rig has 6,144 heads a tick. */
 enum Key { R, G, B, W, A, UV, Dimmer, Level, Pan, Tilt, PanSpin, TiltSpin,
-           AimX, AimY, AimZ, Zoom, Focus, Iris, Frost, Gobo,
+           AimX, AimY, AimZ, Zoom, Focus, Iris, Frost, Gobo, Pattern,
            ShutterOpen, StrobeRate, Count };
 
 /** @p name's place, or -1 for a key the host knows nothing of (which it
@@ -3194,7 +3198,9 @@ static int of(QStringView n)
     case 6:
         return is(u"dimmer") ? Dimmer : -1;
     case 7:
-        return is(u"panSpin") ? PanSpin : -1;
+        if (is(u"panSpin")) return PanSpin;
+        if (is(u"pattern")) return Pattern;
+        return -1;
     case 8:
         return is(u"tiltSpin") ? TiltSpin : -1;
     case 10:
@@ -3260,6 +3266,39 @@ int EffectInstance::intentKeyPlace(QStringView name)
 int EffectInstance::intentKeyCount()
 {
     return IntentKey::Count;
+}
+
+QList<uchar> EffectInstance::patternSlots(const QLCFixtureMode *mode, quint32 &channel)
+{
+    QList<uchar> out;
+    if (mode == nullptr)
+        return out;
+    /* The pattern channel: one named for its patterns, else a gobo wheel
+       (some laser definitions file their patterns as gobos). */
+    static const QRegularExpression named(QStringLiteral("pattern|graphic|figure|shape"),
+                                          QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression notOne(QStringLiteral("\\b(off|blackout|blank|no pattern|sound|music|audio|auto|random)\\b"),
+                                           QRegularExpression::CaseInsensitiveOption);
+    const QList<QLCChannel *> chans = mode->channels();
+    int pick = -1;
+    for (int c = 0; c < chans.size() && pick < 0; ++c)
+        if (chans.at(c) != nullptr && named.match(chans.at(c)->name()).hasMatch())
+            pick = c;
+    for (int c = 0; c < chans.size() && pick < 0; ++c)
+        if (chans.at(c) != nullptr && chans.at(c)->group() == QLCChannel::Gobo
+            && chans.at(c)->preset() == QLCChannel::GoboWheel)
+            pick = c;
+    if (pick < 0)
+        return out;
+    for (QLCCapability *cap : chans.at(pick)->capabilities())
+    {
+        if (cap->preset() == QLCCapability::GoboShakeMacro || cap->preset() == QLCCapability::GoboMacro
+            || notOne.match(cap->name()).hasMatch())
+            continue;
+        out << cap->middle();
+    }
+    channel = quint32(pick);
+    return out;
 }
 
 QList<EffectInstance::DmxWrite>
@@ -3973,6 +4012,22 @@ EffectInstance::parseIntents(const QJSValue &intents,
                         ++gIdx;
                     }
                 }
+            }
+        }
+
+        /* pattern  int  -- a laser's pattern: the index-th selectable pattern
+           on its pattern channel (patternSlots()). Only the pattern: what
+           turns the laser on stays with the scene and the hazard hold. */
+        const IntentValue &patternV = iv(IntentKey::Pattern);
+        if (!patternV.isUndefined() && mode != nullptr)
+        {
+            quint32 pc = 0;
+            const QList<uchar> values = patternSlots(mode, pc);
+            if (!values.isEmpty())
+            {
+                const int n = values.size();
+                const int want = ((int(std::floor(patternV.toNumber())) % n) + n) % n;
+                writes.append({uniIdx, addrBase + (int)pc, values.at(want), fxid, pc});
             }
         }
     }

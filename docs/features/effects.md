@@ -6,8 +6,9 @@ An **Effect** palette runs a small script on its look's fixtures, many
 times a second: colour chases, flicker, pan/tilt shapes, pixel patterns,
 music-driven effects. Pick one in the look editor's effect browser (see
 [The effect browser](build.md#the-effect-browser)); its settings
-appear beside the list. They're grouped here by what they do (the
-browser's tabs group them by the kind of fixture they're for); its search
+appear beside the list. They're grouped here by what they do, as the
+browser's tabs are (Color, Intensity, Pixels, Movement, Beam, Spread,
+Nature, Sound & MIDI, Lasers, RGB Matrix, Tests, and WLED); its search
 finds any of them by name or by what you mean (*breathe*, *circle*, *sky*), and
 the chips above the list (Fire, Candle, Breathe, Chase, Strobe, Circle, Sweep, Sky)
 list the ones for that idea.
@@ -672,10 +673,28 @@ where it is.
 | **Free Spin** | Turns heads that rotate endlessly on pan or tilt round and round — see [Free Spin](#free-spin) |
 | **Fan** / **Orbit** / **Followspot** | Fan out, orbit, or follow a joystick's X/Y (see [Moving a follow spot](stage-targets.md#moving-a-follow-spot): the editor shows what it is doing with a light). Followspot can fade a head out near its pan/tilt limit (**Fade Near Limit**) or while a drape, wall or riser is between it and the subject (**Fade When Blocked** — see [Line of sight](stage-targets.md#line-of-sight)), and bring up the floor lights under the subject as they walk (**Floor Lights** — see [Floor lights under the subject](stage-targets.md#floor-lights-under-the-subject)) |
 | **Pan/Tilt Phaser** | Independent pan and tilt sines, phase-spread |
+| **Beam Shapes** | A line of beams makes a shape in the air — see [Beam Shapes](#beam-shapes) |
 | **Stage Shape** | Heads trace the outline of a shape (circle, polygon, star, line) round the look's Aim target, on the floor or stood up as a wall. With **Spread** on, the spread decides which head takes which point — Axis *stage left to right* puts the leftmost heads on the left of the line, no beams crossing |
 | **Sweep** | A synchronised pan or tilt scan with a cascade |
 | **Wander** | Organic drift, each head on its own path |
 
+
+### Beam Shapes
+
+Each head (each arm of a two-arm light) aims at its own point in the air,
+so a line of beams makes a shape in the haze. Place the lights on the plot:
+each aims from where it is. Colour and dimmer stay with the look's other
+palettes.
+
+| Setting | What it does |
+|---|---|
+| **Shape** | **Curtain** (all parallel), **Fan** (opening out from the middle), **Tent** (all meeting over the middle), **Cross** (each side crossing to the other), **Scissors** (neighbours crossing; a two-arm light's arms open as a V) or **Wave** (a ripple rolls along the curtain) |
+| **Then** | A second shape to snap to and back on every step, or **Hold the shape** |
+| **Timing** / **Division** / **Speed** | When it snaps: on the beat, every so many beats, or free at so many changes a second |
+| **Move** | How much of a step the beams take to get there; the rest of the step they hold |
+| **Height** | How far above the lights the shape is; a minus height points it below them, for lights hung on a truss |
+| **Lean** | How far toward the audience |
+| **Width** | How far the fan, scissors and wave open |
 
 ### Free Spin
 
@@ -713,6 +732,35 @@ position.
 | **Iris Pulse** | Iris pulse or chase, closed to open |
 | **Zoom Pulse** | Beam zoom pulse or chase, narrow to wide |
 
+## Lasers
+
+| Effect | What it does |
+|---|---|
+| **Laser Pattern Chase** | Steps lasers through their own patterns on the beat, as Gobo Chase steps a gobo wheel — see [Laser Pattern Chase](#laser-pattern-chase) |
+
+### Laser Pattern Chase
+
+A new pattern on every step: **On the beat** (every bar, every 2 beats,
+every beat, twice or four times a beat) or **Free** at **Speed** patterns
+a second. It uses the laser's own patterns: the channel named for them
+(Pattern, Graphic, Figure, Shape), or a gobo wheel where the definition
+files its patterns as gobos. Slots that are off, sound active, auto or
+random are skipped. It is listed for a fixture whose definition is a
+Laser, or whose model says laser (a "laser moving head"), and only when
+it has such a channel: a star-field laser with only dimming, strobe,
+prism and colour macros (the Starry Laser Sky Light) has no patterns to
+step, so the chase is not offered for it.
+
+| Setting | What it does |
+|---|---|
+| **Order** | In order, back and forth, or random |
+| **First** / **Patterns** | Which of the laser's patterns to use: from the First, so many of them (round again past the laser's last) |
+| **Lights** | All on the same pattern, or each laser a step on from the last |
+
+Only the pattern is set. Turning the laser on, its colour and its size stay
+with the scene's other looks, and a hazardous laser still needs its hold
+before it lights ([Hazards and arming](fixture-manager.md#hazards-and-arming)).
+
 ## Pixels and grids
 
 These draw on a **grid**: the look's group as laid out in its head layout
@@ -725,8 +773,24 @@ stands on stage. For pixel boxes and panels see also
 | **Confetti** | Random coloured speckles that blink and fade |
 | **Meteor** | A meteor with a fading trail sweeps across the pixels |
 | **Plasma** | Smooth shifting colour fields |
+| **Step Climb** | Light climbs the steps a row at a time and drops back — see [Step Climb](#step-climb) |
 | **Text** | Words on the grid — scrolling, or still in the middle; see [Text](build.md#text) |
 | **Wand** | A bright wand sweeps across once, then clears |
+
+### Step Climb
+
+Light climbs the steps a row at a time and drops back to the bottom. A
+step is every light at one height on the plot; where they are all at one
+height, every light at one depth; where nothing is placed, one row of the
+group's grid.
+
+| Setting | What it does |
+|---|---|
+| **Pattern** | **One step and a tail**, **Fill up** (the steps fill from the bottom), or **Up and back down** |
+| **Climb** | On the beat: how long one climb takes (a beat to four bars); **Free**: climbs a second at **Speed** |
+| **Tail** | How many steps fade behind the lit one |
+| **Direction** | Up, or down from the top |
+| **Colour** | The look's first colour, or a colour a step through the look's colours |
 
 ## Matrix effects
 
@@ -735,7 +799,7 @@ throws across a festival box rig, done as effects. Each draws on a
 **canvas**: the look's group as laid out in its head layout (eight boxes
 side by side are one 120 × 5 picture), the rig as it stands on stage for
 a look on several groups, or — a box in a look with no group — the box's
-own grid (an XL-450 is 15 × 5). They're under the **Matrix** tab of the
+own grid (an XL-450 is 15 × 5). They're under the **Pixels** tab of the
 effect browser, and work on any RGB matrix, strip or row of pars as well.
 
 | Effect | What it does | Main settings |
@@ -766,6 +830,7 @@ effect browser, and work on any RGB matrix, strip or row of pars as well.
 | **Matrix Starfield** | Stars stream out from a point, faster and brighter as they come: warp speed | Density, Trails, Centre (middle, an edge, wandering) |
 | **Matrix Strobe** | Strobe hits on the beat: the whole canvas, alternate boxes, a random box, random blocks, halves or rows | Pattern, Colour, Flash length, Decay |
 | **Matrix Veins** | Veins of lightning climb slowly across the pixels (up, down, sideways or on a slant): big bright ones in front with white-hot cores, smaller dimmer ones behind rising more slowly (the depth), both swaying as they climb, on a haze of the look's second colour; hot pink on red with no colours in the look | Speed (minus runs them the other way), Direction (up, down, left, right, up on a slant), Pattern (0: this effect's own veins, unlike any other; 1–999: a pattern you pick, to match two looks), Size, Width, Sway, Far veins, Haze |
+| **Matrix Zips** | Strobe flashes zip along the pixels and die away in a tail — one way, back and forth, out from or in to the middle, random zips per strip — or the whole run hits and fades (**Burst**); with **Look colours, white core** the core flashes white over a colour that lingers, like a hybrid strobe's tube over its plate | Pattern, Direction, Zip time, Width, Tail, Colour |
 | **Matrix Wipe** | Colour fills and empties — across, from the middle, diagonally, as a circle — or wipes each look colour over the last | Direction, Cycle, Edge |
 
 Colours come from the look, in its order (each bar, ring, chevron or step
@@ -1242,6 +1307,8 @@ is checked end to end, through to DMX, on all four kinds of fixture.
 
 ## Diagnostics
 
+These are the browser's **Tests** tab, last.
+
 | Effect | What it does |
 |---|---|
 | **Grid Probe** | Colours each pixel by its grid column (red) and row (blue) — shows how a group's layout maps onto the rig |
@@ -1261,8 +1328,9 @@ See [WLED effects](build.md#wled-effects).
 
 The classic **RGB Matrix** function (Build ▸ Effects) has its own
 algorithms — Fire, Text (with a **Centered** style), Plasma and many
-scripted ones. Where one shares a name with an effect, the browser lists it
-as "&lt;name&gt; (RGB Matrix)".
+scripted ones. The effect browser lists them in a tab of their own,
+**RGB Matrix**; where one shares a name with an effect, it is
+"&lt;name&gt; (RGB Matrix)".
 
 ## Writing your own
 

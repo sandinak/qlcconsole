@@ -68,6 +68,7 @@
     effect.version     = 1;
     effect.name        = "Fire Spread";
     effect.description = "The stage catches fire from the look's Aim target and the fire spreads out until everything burns";
+    effect.tab         = "Spread";
     effect.author      = "qlcconsole";
     effect.requires    = ["fire", "spread"];
     effect.targetDistance = true;   // fixture.fromTarget, inputs._fromTargetFar
