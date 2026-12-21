@@ -396,6 +396,10 @@ void buildBenchShow(Doc *doc, BenchShow *show)
     for (int i = 0; i < names.size(); ++i)
         QCOMPARE(st->cueNumber(*st->cueList(show->list), i), QString("0.0.%1").arg(i + 1));
     doc->showControl()->setMainCueList(st->cueList(show->list)->chaser);
+    /* The show's rig network is this computer's loopback: any network
+       output resolved to a real interface is held, never sent (the plugins
+       keep their polls to it too). */
+    doc->inputOutputMap()->setRigNetworks({ QStringLiteral("127.0.0.0/8") });
 }
 
 /* The show saved (in the qlcconsole view, as the bench runs it) and opened
@@ -1066,8 +1070,9 @@ void BenchWalk_Test::s1ArtNetOnTheConnectionsPage()
     buildBenchShow(doc, &show);
     if (QTest::currentTestFailed())
         return;
-    /* Two universes to the bars' two nodes. On this computer's loopback
-       line: nothing leaves the pool host for a real 192.168.1.x box. */
+    /* Two universes to the bars' two nodes, at documentation addresses
+       (TEST-NET-1, RFC 5737) on the loopback line; the show's rig network
+       is loopback only, so nothing is sent from a real interface. */
     const QStringList lines = artnet->outputs();
     const int line = int(lines.indexOf("127.0.0.1"));
     NOTE(1, line >= 0, "(the Art-Net lines of this computer)", lines.join(", "));
@@ -1075,7 +1080,7 @@ void BenchWalk_Test::s1ArtNetOnTheConnectionsPage()
     InputOutputMap *iom = doc->inputOutputMap();
     while (iom->universesCount() < 2)
         QVERIFY(iom->addUniverse());
-    const QStringList ips = { "192.168.1.20", "192.168.1.21" };
+    const QStringList ips = { "192.0.2.20", "192.0.2.21" };
     for (int u = 0; u < ips.size(); ++u)
     {
         QVERIFY(iom->setOutputPatch(quint32(u), "ArtNet", QString(), quint32(line)));
@@ -1089,6 +1094,21 @@ void BenchWalk_Test::s1ArtNetOnTheConnectionsPage()
     saveAndOpen(m_app, &dialogs, tmp.filePath("CoupDeGras-artnet.qxw"), show.list);
     doc = m_app->doc();
     NOTE(1, true, "Start: the show just opened", where(m_app));
+    {
+        InputOutputMap *map = doc->inputOutputMap();
+        QStringList legs;
+        bool safe = map->rigNetworks() == QStringList({ QStringLiteral("127.0.0.0/8") });
+        for (quint32 u = 0; u < 2; ++u)
+        {
+            OutputPatch *op = map->universe(u)->outputPatch(0);
+            const bool loop = op != nullptr && op->outputName().startsWith(QLatin1String("127."));
+            safe = safe && op != nullptr && (loop || op->isHeld());
+            legs << QString("Universe %1: %2%3").arg(u + 1).arg(op != nullptr ? op->outputName() : QString("none"),
+                                                          op != nullptr && op->isHeld() ? " (held)" : "");
+        }
+        SEE(1, safe, "(the walk's Art-Net only on loopback, or held)",
+            QString("rig networks %1; %2").arg(map->rigNetworks().join(", "), legs.join("; ")));
+    }
 
     QVERIFY(clickTab(tabs, "Connections"));
     QTest::qWait(3000);         // a send that fails is said after a second
@@ -1149,6 +1169,9 @@ void BenchWalk_Test::s1ArtNetOnTheConnectionsPage()
     walk.write();
     walk.dir.clear();
     tidy(m_app);
+    // No Art-Net patch left for the walks after this one.
+    for (quint32 u = 0; u < 2; ++u)
+        m_app->doc()->inputOutputMap()->setOutputPatch(u, QString(), QString(), QLCIOPlugin::invalidLine());
 }
 
 /* ---- Bench step 2: GO held down fires once ---- */
