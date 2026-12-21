@@ -27,8 +27,6 @@
 
 #include "tipchip.h"
 #include "tips.h"
-#include <QApplication>
-#include "footericons.h"
 #include "statecolours.h"
 
 TipChip::TipChip(QWidget *parent)
@@ -82,22 +80,22 @@ TipChip::TipChip(QWidget *parent)
 
     /* A calm outline, never a warning's fill: a tip is not a problem. */
     auto style = [this]() {
-        setStyleSheet(QStringLiteral("QFrame#tipChip { %1 border-radius: 3px; }")
+        /* A small card of its own: the page's colours on the page's fill,
+           in a thin outline, whatever the footer under it is (Blind's blue,
+           a light theme's grey). A native push button drew a light face
+           whose words did not read on the light themes, and the footer's
+           text alone read 3:1 on Blind's lighter blue (footercontrast,
+           train/next-m and next-n, 2026-12-20). */
+        setStyleSheet(QStringLiteral("QFrame#tipChip { background: palette(window); %1 border-radius: 3px; }"
+                                     " QFrame#tipChip QLabel { color: palette(window-text); background: transparent; }")
                       .arg(StateColours::outlineStyle(StateColours::Muted, 1)));
-        /* Its buttons are footer chips: the page's text, moved until it
-           reads on the footer (Blind's blue too, FooterChips), on a clear
-           face in a thin outline. A native push button drew a light face
-           whose words did not read on the light themes (footercontrast:
-           Got It 1.2:1 on tan, train/next-m 2026-12-20). */
-        const QString ink = QApplication::palette().color(QPalette::WindowText).name();
-        const QString sheet = QStringLiteral("%1 { color: %2; %3 border-radius: 3px; padding: 0 6px; }");
+        // Each button its own sheet: the theme's palette check leaves it to this one.
+        const QString sheet = QStringLiteral("%1 { color: palette(window-text); background: transparent; %2"
+                                             " border-radius: 3px; padding: 0 6px; }");
         const QString line = StateColours::outlineStyle(StateColours::Muted, 1);
-        FooterChips::setStyle(m_showMe, sheet.arg(QStringLiteral("QPushButton"), ink, line));
-        FooterChips::setStyle(m_gotIt, sheet.arg(QStringLiteral("QPushButton"), ink, line));
-        FooterChips::setStyle(m_more, sheet.arg(QStringLiteral("QToolButton"), ink, line));
-        // Its words too: on Blind's blue the page's text alone read 3.5:1 (Linux).
-        FooterChips::setStyle(m_lead, QStringLiteral("QLabel { color: %1; }").arg(ink));
-        FooterChips::setStyle(m_text, QStringLiteral("QLabel { color: %1; }").arg(ink));
+        m_showMe->setStyleSheet(sheet.arg(QStringLiteral("QPushButton"), line));
+        m_gotIt->setStyleSheet(sheet.arg(QStringLiteral("QPushButton"), line));
+        m_more->setStyleSheet(sheet.arg(QStringLiteral("QToolButton"), line));
     };
     style();
     connect(StateColours::instance(), &StateColours::changed, this, style);
