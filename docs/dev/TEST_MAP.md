@@ -1617,6 +1617,7 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
 | Beams, pools, gobos, prisms, footprint, reach overlay, washes, brightness, haze, rings, lasers | Monitor_Test (aBeamStopsAtWhatItLandsOn, aGoboPoolIsDrawnThroughItsMask, aSelectedHeadShowsEverywhereItCanHit, aFixturesLightFollowsWhatItsDefinitionPutsOut, ledsGlowInTheHaze, aColourRingIsFoundAndDrawn, lasersThrowStarsAndPencilBeams…) | covered | covered | med |
 | Calibration offsets in the DMX, out of the views | AimSolver_Test::calibrationIsInTheDmxAndOutOfThePicture; Monitor_Test::aCalibratedHeadsPoolLandsOnItsMark | covered | covered | high |
 | Fixture Properties Test orientation → Aim at target (was 180° out) | Monitor_Test::testOrientationAimsWhereTheSolverSays (new) | none | covered | med |
+| Fixture Properties Test orientation → Aim at centre stage (level): level, the bearing to centre stage, not stage front's | Monitor_Test::testOrientationAimsLevelAtCentreStage (new) | none | covered | med |
 | Focus mode (session, nudge, save/revert/zero/undo, views draw intent, keyboard/controller, map) | FocusSession_Test (all); FocusMode_Test (all); Monitor_Test::focusModeRunsFromTheKeyboard, ::focusDrawsTheIntentNotTheNudge | covered | covered | high |
 | Controller kept awake, paused-with-reason, controller test window | ControllerKeepAlive_Test (all); FocusMode_Test::theControllerTestListsEachInput | covered | covered | low |
 | HID hotplug / wake rescan / line numbers (plugins/hid has no test dir) | none; GamepadLayout_Test covers the Xbox mappings only | none | none | med |
