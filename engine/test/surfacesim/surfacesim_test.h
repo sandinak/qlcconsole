@@ -287,6 +287,14 @@ private slots:
      *  keeps it as one Colour look on the layer, ▲ ▲ goes back out. Fails
      *  on 36fc31e3 (▼ inside a layer did nothing). */
     void theXTouchMixesALayersColourOnItsFaders();
+    /* Bench 12-21 (the owner's X-Touch on dink, board log 08:58:03 and
+       09:02:23), replayed byte for byte: inside a layer of colour-only
+       lights (no dimmer: T1-SW...) a light's fader did nothing and its motor
+       put it back (RefineSession refused "No dimmer here"); in the colour,
+       a hand resting on Green jumped Red and Blue (the faders showed the
+       dimmed output, the mix started from the look's colour); ENTER with
+       nothing to store logged "Store: " and lit nothing. Fails on 8cb1bc8e9. */
+    void theRealXTouchStreamRidesAColourOnlyLightInsideALayer();
     /* 0.7 plan (owner 12-16, follow-up 12-17): Build mode's ▼ goes into the
        Workbench row selected when it is a Show Tree cue's layer, as Show
        Tree mode's does; a scene's row says why not. Fails on fd78ee8f

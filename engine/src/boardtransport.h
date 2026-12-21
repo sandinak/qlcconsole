@@ -541,6 +541,9 @@ private:
     QString shortName(quint32 universe) const;
     /** Every key's lamp (keyLamp()), sent where it changed (all with @p force). */
     void lampKeys(quint32 universe, bool force = false);
+    /** ENTER pressed with nothing to store: its lamp lit for a moment. */
+    void flashEnter(quint32 universe);
+    static constexpr int kEnterFlashMs = 300;
     /** Whether REW (@p forward false) or FF would move the Timeline's
      *  playhead now, with SHIFT where it takes it (boardtransportlamps.cpp;
      *  keyLamp() reads it). */
@@ -572,6 +575,8 @@ private:
     QHash<quint64, int> m_handAt;       ///< Layer-level faders: where the hand last had them
     QHash<quint32, qint64> m_refusedAt; ///< designOnly()'s last word per board (wall ms)
     QHash<quint32, qint64> m_noJobAt;   ///< Build mode's "this fader has no job", its last word per board
+    QHash<quint32, qint64> m_enterFlashAt; ///< ENTER with nothing to store: when (flashEnter())
+    QHash<quint32, QString> m_faderNote;   ///< a light's fader: its last Board Log word (said once)
     QHash<quint32, int> m_mode;
     QHash<quint32, int> m_trackOffset;
     QHash<quint32, quint32> m_modeShow;  ///< the show a board was switched into the Timeline of
