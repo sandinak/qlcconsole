@@ -395,6 +395,7 @@ SurfaceChips::SurfaceChips(Doc *doc, QWidget *parent)
     BoardTransport *transport = m_doc->controlMap()->transport();
     connect(transport, &BoardTransport::modeChanged, this, flash);
     connect(transport, &BoardTransport::pageChanged, this, flash);
+    connect(transport, &BoardTransport::chipChanged, this, queue);
     /* Into Operate with a board's STOP one key that its own default guards
        (board Q392): its chip says so, red and blinking, for a few seconds.
        Operate is not held up. */

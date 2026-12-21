@@ -60,6 +60,9 @@
 #include "surfaceautopatch.h"
 #include "connectionstree.h"
 #include "connectioneditor.h"
+#include "showtreeview.h"
+#include "workbench.h"
+#include "programmingmanager.h"
 #undef protected
 #undef private
 #include "footerbar.h"
@@ -84,6 +87,23 @@
 #include "deskchip.h"
 #include "showoperate.h"
 #include "inputdevicenotices.h"
+#include "showtreecontroller.h"
+#include "speedmasters.h"
+#include "programmercontroller.h"
+#include "showmanager/showmanager.h"
+#include "show.h"
+#include "boardlogdialog.h"
+#include "surfacemap.h"
+#include "surfacelayout.h"
+#include "mastertimer.h"
+#include "collection.h"
+#include "scene.h"
+#include "fixture.h"
+#include "qlcfixturedef.h"
+#include "qlcfixturemode.h"
+#include "qlcfixturehead.h"
+#include "qlcchannel.h"
+#include "qlcpalette.h"
 
 #include "virtualmidi.h"
 #include "virtualbench_test.h"
@@ -2476,4 +2496,900 @@ void VirtualBench_Test::aBoardPatchedByHandIsConnectedInTheList()
     QVERIFY2(waiting, qPrintable(rows.join(" | ")));
     for (int i = 0; i < 4; ++i)
         m_bench->unplug(QStringLiteral("iCON P1-M Port %1").arg(i + 1));
+}
+
+/****************************************************************************
+ * Bench walks: steps 27-38 of the bench list, as the owner would do them
+ ****************************************************************************/
+
+namespace
+{
+// The X-Touch's Mackie Control notes (its profile's channel is 128 + note).
+const int kWRec1 = 0, kWSolo1 = 8, kWMute1 = 16, kWSel1 = 24, kWPush1 = 32;
+const int kWF1 = 54, kWMidiTracks = 62, kWInputs = 63, kWAudioTrack = 64, kWAudioInst = 65;
+const int kWUser = 69, kWUndo = 81, kWPlay = 94, kWUp = 96;
+// The X-Touch's scribble strip colours.
+const int kWOff = 0, kWRed = 1, kWGreen = 2, kWBlue = 4, kWCyan = 6, kWWhite = 7;
+
+/* What the X-Touch's INT port was sent, read as the board shows it. */
+class XtSeen
+{
+public:
+    explicit XtSeen(VirtualMidiPort *port) : m_port(port) {}
+
+    /** A key's lamp: the last velocity sent on its note (a note off: 0); -1 never sent. */
+    int lamp(int note) const
+    {
+        int v = -1;
+        for (const QByteArray &m : m_port->received())
+        {
+            if (m.size() != 3)
+                continue;
+            const uchar s = uchar(m.at(0)) & 0xF0;
+            if ((s == 0x90 || s == 0x80) && uchar(m.at(1)) == note)
+                v = s == 0x80 ? 0 : int(uchar(m.at(2)));
+        }
+        return v;
+    }
+    /** The last value of CC @p controller; -1 never sent. */
+    int cc(int controller) const
+    {
+        int v = -1;
+        for (const QByteArray &m : m_port->received())
+            if (m.size() == 3 && (uchar(m.at(0)) & 0xF0) == 0xB0 && uchar(m.at(1)) == controller)
+                v = int(uchar(m.at(2)));
+        return v;
+    }
+    /** The assignment display's two characters (CC 75 the left, CC 74 the right). */
+    QString display() const
+    {
+        auto one = [this](int controller) {
+            const int v = cc(controller);
+            if (v < 0)
+                return QStringLiteral("?");
+            const QString chars = QStringLiteral("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789- ");
+            for (const QChar c : chars)
+                if (int(BoardTransport::mcuSegment(c)) == v || int(BoardTransport::mcuSegment(c, true)) == v)
+                    return QString(c);
+            return QStringLiteral("[%1]").arg(v);
+        };
+        return one(75) + one(74);
+    }
+    /** The scribble strips' line @p line (0 upper, 1 lower), strip by strip, as last sent. */
+    QStringList line(int line) const
+    {
+        const QByteArray head = QByteArray::fromHex("F00000661412");
+        const QList<QByteArray> all = m_port->received();
+        for (int i = int(all.size()) - 1; i >= 0; --i)
+        {
+            const QByteArray &m = all.at(i);
+            if (!m.startsWith(head) || m.size() < 7 + 56 || uchar(m.at(6)) != (line == 0 ? 0x00 : 0x38))
+                continue;
+            QStringList out;
+            for (int s = 0; s < 8; ++s)
+                out << QString::fromLatin1(m.mid(7 + s * 7, 7)).trimmed();
+            return out;
+        }
+        return QStringList();
+    }
+    /** The eight backlight colours, as last sent (empty: never). */
+    QList<int> colours() const
+    {
+        const QByteArray head = QByteArray::fromHex("F00000661472");
+        const QList<QByteArray> all = m_port->received();
+        for (int i = int(all.size()) - 1; i >= 0; --i)
+        {
+            const QByteArray &m = all.at(i);
+            if (!m.startsWith(head) || m.size() != 6 + 8 + 1)
+                continue;
+            QList<int> out;
+            for (int c = 0; c < 8; ++c)
+                out << int(uchar(m.at(6 + c)));
+            return out;
+        }
+        return QList<int>();
+    }
+    /** Fader @p strip's motor (0..255 as the plugin reads a pitch bend); -1 never sent. */
+    int motor(int strip) const
+    {
+        int v = -1;
+        for (const QByteArray &m : m_port->received())
+            if (m.size() == 3 && uchar(m.at(0)) == (0xE0 | strip))
+                v = pitchValue(m);
+        return v;
+    }
+
+private:
+    VirtualMidiPort *m_port;
+};
+
+QString joined(const QStringList &l)
+{
+    return QStringLiteral("[") + l.join(QLatin1Char('|')) + QStringLiteral("]");
+}
+
+QString joined(const QList<int> &l)
+{
+    QStringList s;
+    for (int v : l)
+        s << QString::number(v);
+    return joined(s);
+}
+
+/** A fader moved to @p value (0..127), as the X-Touch sends it: a pitch bend on its strip's MIDI channel. */
+QByteArray xtFader(int strip, int value)
+{
+    QByteArray m(3, 0);
+    m[0] = char(0xE0 | strip);
+    m[1] = 0;
+    m[2] = char(qBound(0, value, 127));
+    return m;
+}
+}
+
+bool VirtualBench_Test::waitUntil(const std::function<bool()> &ok, int ms)
+{
+    QElapsedTimer t;
+    t.start();
+    for (;;)
+    {
+        if (ok())
+            return true;
+        if (t.elapsed() > ms)
+            return false;
+        settle(25);
+    }
+}
+
+bool VirtualBench_Test::xtKey(VirtualMidiPort *port, int note)
+{
+    QByteArray on(3, 0);
+    on[0] = char(0x90);
+    on[1] = char(note);
+    on[2] = char(0x7F);
+    QByteArray off = on;
+    off[2] = 0;
+    if (!port->send(on))
+        return false;
+    settle(40);
+    if (!port->send(off))
+        return false;
+    settle(120);
+    return true;
+}
+
+void VirtualBench_Test::walkCheck(const QString &step, bool ok, const QString &what, const QString &seen)
+{
+    qInfo().noquote() << QStringLiteral("[Walk %1] %2: %3 -- seen: %4")
+                             .arg(step, ok ? QStringLiteral("as written") : QStringLiteral("DIFFERS"), what, seen);
+    if (!ok)
+        m_walkDiffs << QStringLiteral("step %1: %2 (seen: %3)").arg(step, what, seen);
+}
+
+void VirtualBench_Test::walkShot(const QString &name, QWidget *w)
+{
+    const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (dir.isEmpty() || w == nullptr)
+        return;
+    QDir().mkpath(dir);
+    settle(50);
+    const QString path = dir + QLatin1Char('/') + name + QStringLiteral(".png");
+    const bool saved = w->grab().save(path);
+    qInfo().noquote() << "[Walk] picture" << path << (saved ? "saved" : "NOT saved");
+}
+
+void VirtualBench_Test::walkBoardLogShot(const QString &name, quint32 universe)
+{
+    m_app->openBoardLog(universe, false);
+    settle(200);
+    BoardLogDialog *log = nullptr;
+    for (BoardLogDialog *d : m_app->findChildren<BoardLogDialog *>())
+        if (d->universe() == universe)
+            log = d;
+    if (log == nullptr)
+    {
+        qInfo().noquote() << "[Walk] the Board Log did not open for universe" << universe + 1;
+        return;
+    }
+    log->resize(1000, 700);
+    walkShot(name, log);
+    log->close();
+    settle(50);
+}
+
+QString VirtualBench_Test::footerSince(int from) const
+{
+    return m_footerMessages.mid(from).join(QStringLiteral(" || "));
+}
+
+QStringList VirtualBench_Test::boardLogSince(quint32 universe, qint64 msecs) const
+{
+    QStringList out;
+    for (const SurfaceBoardLog::Entry &e : m_app->doc()->surfaceSetup()->boardLog()->entries(universe))
+        if (e.msecs >= msecs)
+            out << SurfaceBoardLog::entryText(e);
+    return out;
+}
+
+/* Three dimmers; a Show Tree cue SHOUT with Front (Dim 1, Dim 2) and Back
+   (Dim 3) at full, and QUIET after it; a collection Both of two scenes. */
+void VirtualBench_Test::makeWalkShow()
+{
+    if (m_walkShowMade)
+        return;
+    Doc *doc = m_app->doc();
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer(QStringLiteral("Test"));
+    def->setModel(QStringLiteral("Walk Dimmer"));
+    def->setType(QLCFixtureDef::Dimmer);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName(QStringLiteral("1ch"));
+    QLCChannel *ch = new QLCChannel();
+    ch->setName(QStringLiteral("Dimmer"));
+    ch->setGroup(QLCChannel::Intensity);
+    ch->setControlByte(QLCChannel::MSB);
+    def->addChannel(ch);
+    mode->insertChannel(ch, 0);
+    QLCFixtureHead head;
+    head.addChannel(0);
+    mode->insertHead(-1, head);
+    def->addMode(mode);
+    m_walkDimmers.clear();
+    for (int i = 0; i < 3; ++i)
+    {
+        Fixture *fxi = new Fixture(doc);
+        fxi->setName(QStringLiteral("Dim %1").arg(i + 1));
+        fxi->setFixtureDefinition(def, mode);
+        fxi->setUniverse(0);
+        fxi->setAddress(quint32(i));
+        (void) doc->addFixture(fxi);
+        m_walkDimmers << fxi->id();
+    }
+    Collection *c = new Collection(doc);
+    c->setName(QStringLiteral("Both"));
+    for (int i = 0; i < 2; ++i)
+    {
+        Scene *s = new Scene(doc);
+        s->setName(i == 0 ? QStringLiteral("Red") : QStringLiteral("Blue"));
+        s->setValue(m_walkDimmers.at(i), 0, 255);
+        (void) doc->addFunction(s);
+        (void) c->addFunction(s->id());
+    }
+    (void) doc->addFunction(c);
+    m_walkCollection = c->id();
+
+    QLCPalette *full = new QLCPalette(QLCPalette::Dimmer);
+    full->setName(QStringLiteral("Full"));
+    full->setValue(255);
+    doc->addPalette(full);
+    ShowTreeController *st = doc->showTree();
+    const quint32 prod = st->addProduction(QStringLiteral("Walk"));
+    m_walkList = st->addCueList(prod, QStringLiteral("Act One"), ShowTree::ListMode::NonTracking);
+    m_walkCue = st->addCue(m_walkList, -1, QStringLiteral("SHOUT"));
+    ShowTree::Target front, back;
+    front.fixtures = { m_walkDimmers.at(0), m_walkDimmers.at(1) };
+    back.fixtures = { m_walkDimmers.at(2) };
+    (void) st->setLayerLook(m_walkCue, st->addLayer(m_walkCue, front, QStringLiteral("Front")), st->lookForPalette(full->id()));
+    (void) st->setLayerLook(m_walkCue, st->addLayer(m_walkCue, back, QStringLiteral("Back")), st->lookForPalette(full->id()));
+    const quint32 quiet = st->addCue(m_walkList, -1, QStringLiteral("QUIET"));
+    (void) st->setLayerLook(quiet, st->addLayer(quiet, front, QStringLiteral("Front")), st->lookForPalette(full->id()));
+    if (st->currentProduction() != prod)
+        (void) st->setCurrentProduction(prod);
+    doc->controlMap()->setRunTabList(m_walkList);
+    settle(100);
+    m_walkShowMade = true;
+}
+
+VirtualMidiPort *VirtualBench_Test::plugWalkXTouch(quint32 *universe)
+{
+    if (realBoard(kXtInt))
+        return nullptr;
+    const QList<VirtualMidiPort *> ports = m_bench->plugBoard(QStringLiteral("X-Touch"));
+    if (ports.isEmpty() || ports.contains(nullptr))
+        return nullptr;
+    if (!waitUntil([this]() { return universeOf(kXtInt) != UINT_MAX; }, 5000))
+        return nullptr;
+    *universe = universeOf(kXtInt);
+    VirtualMidiPort *xint = ports.first();
+    // Its strips are sent once it asks to connect or a quiet moment has passed.
+    XtSeen seen(xint);
+    waitUntil([&seen]() { return !seen.line(0).isEmpty(); }, 4000);
+    settle(300);
+    return xint;
+}
+
+/* Step 27. Start: the X-Touch set up, Design mode, the Show Tree tab, cue
+   SHOUT (layers Front, Back) picked in the tree. */
+void VirtualBench_Test::walk27SelMarksTheSelectedStripsLowerLine()
+{
+    m_walkDiffs.clear();
+    makeWalkShow();
+    quint32 u = UINT_MAX;
+    VirtualMidiPort *xt = plugWalkXTouch(&u);
+    QVERIFY2(xt != nullptr, "the X-Touch was not set up");
+    XtSeen seen(xt);
+    BoardTransport *bt = m_app->doc()->controlMap()->transport();
+    ShowTreeView *tree = ShowTreeView::instance();
+    QVERIFY(tree != nullptr);
+    m_app->m_tab->setCurrentWidget(tree);
+    settle(100);
+    QTreeWidgetItem *item = tree->findItem(m_walkCue, ShowTree::invalidId());
+    QVERIFY2(item != nullptr, "SHOUT is not in the Show Tree");
+    item->treeWidget()->setCurrentItem(item);
+    m_app->doc()->showTree()->pickCue(m_walkCue);
+    settle(200);
+    const QString S = QStringLiteral("27");
+
+    // AUDIO TRACK: Show Tree mode.
+    const qint64 t0 = QDateTime::currentMSecsSinceEpoch();
+    QVERIFY(xtKey(xt, kWAudioTrack));
+    settle(300);
+    walkCheck(S, bt->mode(u) == BoardTransport::ShowTree, QStringLiteral("AUDIO TRACK: Show Tree mode"),
+              QStringLiteral("display %1, chip \"%2\"").arg(seen.display(), bt->chipText(u)));
+    walkCheck(S, seen.line(0).value(0) == QLatin1String("Front") && seen.line(0).value(1) == QLatin1String("Back"),
+              QStringLiteral("the strips name SHOUT's layers"), joined(seen.line(0)));
+    bool none = true;
+    for (const QString &s : seen.line(1))
+        none = none && !s.startsWith(QLatin1Char('>'));
+    walkCheck(S, none, QStringLiteral("no strip's lower line starts with \">\" before a SEL"), joined(seen.line(1)));
+
+    // SEL 1: ">" leads strip 1's lower line, no other.
+    QVERIFY(xtKey(xt, kWSel1));
+    settle(300);
+    QStringList lower = seen.line(1);
+    bool othersClear = true;
+    for (int i = 1; i < lower.size(); ++i)
+        othersClear = othersClear && !lower.at(i).startsWith(QLatin1Char('>'));
+    walkCheck(S, lower.value(0).startsWith(QLatin1Char('>')) && othersClear,
+              QStringLiteral("SEL 1: strip 1's lower line starts with \">\", no other"), joined(lower));
+    walkCheck(S, seen.lamp(kWSel1) > 0, QStringLiteral("SEL 1 lit"), QString::number(seen.lamp(kWSel1)));
+    walkShot(QStringLiteral("walk27-1-sel1-window"), m_app);
+    walkShot(QStringLiteral("walk27-1-sel1-show-tree"), tree);
+    walkShot(QStringLiteral("walk27-1-sel1-footer"), m_app->statusBar());
+
+    // SEL 2: the ">" moves.
+    QVERIFY(xtKey(xt, kWSel1 + 1));
+    settle(300);
+    lower = seen.line(1);
+    walkCheck(S, lower.value(1).startsWith(QLatin1Char('>')) && !lower.value(0).startsWith(QLatin1Char('>')),
+              QStringLiteral("SEL 2: \">\" moves to strip 2"), joined(lower));
+
+    // The Board Log says the lower line, ">" in it.
+    QString logged;
+    for (const QString &l : boardLogSince(u, t0))
+        if (l.contains(QStringLiteral("scribble strip, lower line:")))
+            logged = l;
+    walkCheck(S, logged.contains(QStringLiteral("lower line: ")) && logged.contains(QLatin1Char('>')),
+              QStringLiteral("Board Log \"scribble strip, lower line:\" shows the \">\""), logged.trimmed());
+    walkBoardLogShot(QStringLiteral("walk27-2-sel2-board-log"), u);
+    walkShot(QStringLiteral("walk27-2-sel2-show-tree"), tree);
+    QVERIFY2(m_walkDiffs.isEmpty(), qPrintable(m_walkDiffs.join(QLatin1Char('\n'))));
+}
+
+/* Step 28. Start: the X-Touch set up, Design mode, the Show Tree tab, cue
+   SHOUT docked in the Workbench (Open in Workbench), Build mode (AUDIO INST).
+   The Workbench change UNDO's second press undoes: SHIFT + F1's new scene. */
+void VirtualBench_Test::walk28UndoPutsTheFaderBackThenUndoesTheWorkbench()
+{
+    m_walkDiffs.clear();
+    makeWalkShow();
+    quint32 u = UINT_MAX;
+    VirtualMidiPort *xt = plugWalkXTouch(&u);
+    QVERIFY2(xt != nullptr, "the X-Touch was not set up");
+    XtSeen seen(xt);
+    BoardTransport *bt = m_app->doc()->controlMap()->transport();
+    ShowTreeView *tree = ShowTreeView::instance();
+    QVERIFY(tree != nullptr);
+    m_app->m_tab->setCurrentWidget(tree);
+    settle(100);
+    QVERIFY(tree->openInWorkbench(m_walkCue));
+    settle(200);
+    Workbench *bench = tree->dockedWorkbench();
+    QVERIFY2(bench != nullptr, "nothing docked");
+    const auto closeIt = qScopeGuard([tree]() { tree->closeWorkbench(); });
+    const QString S = QStringLiteral("28");
+
+    QVERIFY(xtKey(xt, kWAudioInst));
+    settle(300);
+    walkCheck(S, bt->mode(u) == BoardTransport::Build && seen.display() == QLatin1String("BU"),
+              QStringLiteral("AUDIO INST: Build mode, BU"), QStringLiteral("display %1").arg(seen.display()));
+    walkCheck(S, seen.line(0).value(0) == QLatin1String("Front"), QStringLiteral("strip 1 is Front"), joined(seen.line(0)));
+
+    // A Workbench change to undo later: SHIFT + F1 (+ Scene).
+    const int f0 = int(m_footerMessages.size());
+    QVERIFY(xt->send("90 46 7F"));
+    settle(60);
+    QVERIFY(xtKey(xt, kWF1));
+    QVERIFY(xt->send("90 46 00"));
+    settle(300);
+    qInfo().noquote() << "[Walk 28] SHIFT + F1 (the Workbench change to undo), footer:" << footerSince(f0)
+                      << "-- strips" << joined(seen.line(0));
+
+    // Fader 1 picked up at the top and moved down: green, "*".
+    QVERIFY(xt->send(xtFader(0, 127)));
+    settle(100);
+    QVERIFY(xt->send(xtFader(0, 32)));
+    settle(400);
+    walkCheck(S, seen.colours().value(0) == kWGreen && seen.line(1).value(0).endsWith(QLatin1Char('*')),
+              QStringLiteral("fader 1 moved: strip 1 green with \"*\""),
+              QStringLiteral("colours %1, lower %2").arg(joined(seen.colours()), joined(seen.line(1))));
+    walkShot(QStringLiteral("walk28-1-fader-moved-workbench"), bench);
+
+    // UNDO: the fader change put back.
+    const int f1 = int(m_footerMessages.size());
+    QVERIFY(xtKey(xt, kWUndo));
+    settle(400);
+    walkCheck(S, footerSince(f1).contains(QStringLiteral("undone: the fader change")),
+              QStringLiteral("UNDO: footer \"undone: the fader change\""), footerSince(f1));
+    walkCheck(S, bt->level(u) == BoardTransport::Level::Cue && seen.colours().value(0) == kWWhite
+                     && !seen.line(1).value(0).endsWith(QLatin1Char('*')),
+              QStringLiteral("UNDO: back to the cue level, strip 1 white, no \"*\""),
+              QStringLiteral("display %1, colours %2, lower %3").arg(seen.display(), joined(seen.colours()), joined(seen.line(1))));
+    walkShot(QStringLiteral("walk28-2-undo-footer"), m_app->statusBar());
+    walkShot(QStringLiteral("walk28-2-undo-workbench"), bench);
+
+    // UNDO again: the Workbench's last change, as ⌘Z.
+    const int f2 = int(m_footerMessages.size());
+    const QStringList before = seen.line(0);
+    QVERIFY(xtKey(xt, kWUndo));
+    settle(400);
+    walkCheck(S, footerSince(f2).contains(QStringLiteral("undone:")) && !footerSince(f2).contains(QStringLiteral("fader change")),
+              QStringLiteral("UNDO again undoes the Workbench's last change (SHIFT + F1's)"),
+              QStringLiteral("footer %1; strips before %2, after %3").arg(footerSince(f2), joined(before), joined(seen.line(0))));
+    walkShot(QStringLiteral("walk28-3-undo-again-footer"), m_app->statusBar());
+    walkShot(QStringLiteral("walk28-3-undo-again-workbench"), bench);
+    walkBoardLogShot(QStringLiteral("walk28-3-board-log"), u);
+    QVERIFY2(m_walkDiffs.isEmpty(), qPrintable(m_walkDiffs.join(QLatin1Char('\n'))));
+}
+
+/* Step 29. Start: the X-Touch set up, Design mode, the Show Tree tab, cue
+   SHOUT docked in the Workbench, Build mode (AUDIO INST), no row selected;
+   then the collection Both (scenes Red, Blue) docked instead. */
+void VirtualBench_Test::walk29SelGoesIntoACueRowButNotASceneRow()
+{
+    m_walkDiffs.clear();
+    makeWalkShow();
+    quint32 u = UINT_MAX;
+    VirtualMidiPort *xt = plugWalkXTouch(&u);
+    QVERIFY2(xt != nullptr, "the X-Touch was not set up");
+    XtSeen seen(xt);
+    BoardTransport *bt = m_app->doc()->controlMap()->transport();
+    ShowTreeView *tree = ShowTreeView::instance();
+    QVERIFY(tree != nullptr);
+    m_app->m_tab->setCurrentWidget(tree);
+    settle(100);
+    QVERIFY(tree->openInWorkbench(m_walkCue));
+    settle(200);
+    const auto closeIt = qScopeGuard([tree]() { tree->closeWorkbench(); });
+    const QString S = QStringLiteral("29");
+    QVERIFY(xtKey(xt, kWAudioInst));
+    settle(300);
+
+    // SEL 1 on the cue row: lit, the footer says what SEL again does.
+    int f = int(m_footerMessages.size());
+    QVERIFY(xtKey(xt, kWSel1));
+    settle(300);
+    walkCheck(S, seen.lamp(kWSel1) > 0, QStringLiteral("SEL 1 on a cue row: lit"), QString::number(seen.lamp(kWSel1)));
+    walkCheck(S, footerSince(f).contains(QStringLiteral("SEL again or ▼ puts its lights on the faders")),
+              QStringLiteral("footer \"SEL again or ▼ puts its lights on the faders\""), footerSince(f));
+    walkShot(QStringLiteral("walk29-1-sel-cue-row-footer"), m_app->statusBar());
+
+    // SEL 1 again: inside the layer, LY, a strip a light.
+    QVERIFY(xtKey(xt, kWSel1));
+    settle(300);
+    walkCheck(S, bt->level(u) == BoardTransport::Level::Layer && seen.display() == QLatin1String("LY"),
+              QStringLiteral("SEL again: LY, inside the layer"), QStringLiteral("display %1").arg(seen.display()));
+    walkCheck(S, seen.line(0).value(0) == QLatin1String("Dim 1") && seen.line(0).value(1) == QLatin1String("Dim 2"),
+              QStringLiteral("the strips name the layer's lights"), joined(seen.line(0)));
+    walkShot(QStringLiteral("walk29-2-inside-layer-workbench"), tree->dockedWorkbench());
+
+    // ▲: back to the rows, BU.
+    QVERIFY(xtKey(xt, kWUp));
+    settle(300);
+    walkCheck(S, bt->level(u) == BoardTransport::Level::Cue && seen.display() == QLatin1String("BU")
+                     && seen.line(0).value(0) == QLatin1String("Front"),
+              QStringLiteral("▲: BU, the rows back"), QStringLiteral("display %1, strips %2").arg(seen.display(), joined(seen.line(0))));
+
+    // The collection docked: its scene rows.
+    QVERIFY(tree->closeWorkbench());
+    settle(100);
+    QVERIFY(ProgrammingManager::openFunction(m_walkCollection));
+    settle(300);
+    walkCheck(S, seen.line(0).value(0) == QLatin1String("Red"), QStringLiteral("Both docked: its scenes on the strips"),
+              joined(seen.line(0)));
+    f = int(m_footerMessages.size());
+    QVERIFY(xtKey(xt, kWSel1));
+    settle(300);
+    walkCheck(S, footerSince(f).contains(QStringLiteral("its settings are in the Workbench")),
+              QStringLiteral("SEL on a scene row: footer \"its settings are in the Workbench\""), footerSince(f));
+    walkShot(QStringLiteral("walk29-3-sel-scene-row-footer"), m_app->statusBar());
+    QVERIFY(xtKey(xt, kWSel1));
+    settle(300);
+    walkCheck(S, bt->level(u) == BoardTransport::Level::Cue && seen.display() == QLatin1String("BU"),
+              QStringLiteral("SEL again on the scene row does not go in"),
+              QStringLiteral("display %1, strips %2, footer %3").arg(seen.display(), joined(seen.line(0)), footerSince(f)));
+    walkShot(QStringLiteral("walk29-3-scene-row-workbench"), tree->dockedWorkbench());
+    walkBoardLogShot(QStringLiteral("walk29-3-board-log"), u);
+    QVERIFY2(m_walkDiffs.isEmpty(), qPrintable(m_walkDiffs.join(QLatin1Char('\n'))));
+}
+
+/* Step 30. Start: the X-Touch set up, Design mode, a group Front on strip 1
+   and no group on the others, nothing selected, Cues mode (MIDI TRACKS),
+   no SEL held. */
+void VirtualBench_Test::walk30AStripWithNoGroupSaysHowToGiveItOne()
+{
+    m_walkDiffs.clear();
+    makeWalkShow();
+    quint32 u = UINT_MAX;
+    VirtualMidiPort *xt = plugWalkXTouch(&u);
+    QVERIFY2(xt != nullptr, "the X-Touch was not set up");
+    XtSeen seen(xt);
+    BoardTransport *bt = m_app->doc()->controlMap()->transport();
+    FixtureGroup *g = new FixtureGroup(m_app->doc());
+    g->setName(QStringLiteral("Front"));
+    QVERIFY(m_app->doc()->addFixtureGroup(g));
+    (void) g->assignFixture(m_walkDimmers.at(0));
+    QVERIFY(bt->assignStripGroup(u, 0, g->id()));
+    const QString S = QStringLiteral("30");
+    // Nothing selected (an earlier walk's layer pick selected its lights).
+    m_app->doc()->programmer()->setProgrammerSelection({});
+    settle(100);
+    QVERIFY(xtKey(xt, kWMidiTracks));
+    settle(300);
+    walkCheck(S, bt->mode(u) == BoardTransport::Cues, QStringLiteral("MIDI TRACKS: Cues mode"),
+              QStringLiteral("display %1").arg(seen.display()));
+    // The first strip with no group.
+    int n = -1;
+    for (int i = 0; i < 8 && n < 0; ++i)
+        if (bt->stripGroup(u, i) == FixtureGroup::invalidId())
+            n = i;
+    QVERIFY2(n >= 0, "every strip has a group");
+    walkCheck(S, seen.line(0).value(n) == QLatin1String("--") && seen.colours().value(n) == kWCyan,
+              QStringLiteral("strip %1 has no group: cyan \"--\"").arg(n + 1),
+              QStringLiteral("strips %1, colours %2").arg(joined(seen.line(0)), joined(seen.colours())));
+    const QString hint = QStringLiteral("strip %1 has no group: hold SEL %1 and turn its V-Pot to give it one").arg(n + 1);
+    auto tryKey = [&](const QString &what, const std::function<void()> &press, const QString &shot) {
+        const int f = int(m_footerMessages.size());
+        const qint64 t = QDateTime::currentMSecsSinceEpoch();
+        press();
+        settle(300);
+        /* The same words again while they are still up: QStatusBar does not
+           announce them twice, so what the footer shows now is read too. */
+        const QString shown = m_app->statusBar()->currentMessage();
+        walkCheck(S, footerSince(f).contains(hint) || shown.contains(hint),
+                  what + QStringLiteral(": footer \"") + hint + QStringLiteral("\""),
+                  QStringLiteral("new: %1; showing now: %2").arg(footerSince(f), shown));
+        const QString logged = boardLogSince(u, t).join(QStringLiteral(" / "));
+        walkCheck(S, logged.contains(hint), what + QStringLiteral(": the Board Log says it"), logged.right(400));
+        walkShot(shot, m_app->statusBar());
+    };
+    tryKey(QStringLiteral("MUTE %1").arg(n + 1), [&]() { (void) xtKey(xt, kWMute1 + n); }, QStringLiteral("walk30-1-mute-footer"));
+    settle(2100);
+    tryKey(QStringLiteral("SOLO %1 (2 s later)").arg(n + 1), [&]() { (void) xtKey(xt, kWSolo1 + n); }, QStringLiteral("walk30-2-solo-footer"));
+    settle(2100);
+    {
+        const quint32 vpot = quint32(16 + n);
+        qInfo().noquote() << QStringLiteral("[Walk 30] before V-Pot %1: Control Map jobs on it %2, a desk job on it %3, "
+                                            "the programmer's selection %4 light(s)")
+                                 .arg(n + 1)
+                                 .arg(m_app->doc()->controlMap()->bindingsOn(u, vpot).size())
+                                 .arg(m_app->doc()->deskRecord()->hasJobOn(u, vpot) || m_app->doc()->deskRecord()->isDeskControl(u, vpot)
+                                          ? QStringLiteral("yes") : QStringLiteral("no"))
+                                 .arg(m_app->doc()->programmerSelection().size());
+    }
+    tryKey(QStringLiteral("V-Pot %1 turned without SEL (2 s later)").arg(n + 1), [&]() {
+        QByteArray turn(3, 0);
+        turn[0] = char(0xB0);
+        turn[1] = char(16 + n);
+        turn[2] = 1;
+        (void) xt->send(turn);
+    }, QStringLiteral("walk30-3-vpot-footer"));
+    walkBoardLogShot(QStringLiteral("walk30-4-board-log"), u);
+    QVERIFY2(m_walkDiffs.isEmpty(), qPrintable(m_walkDiffs.join(QLatin1Char('\n'))));
+}
+
+/* Step 31. Start: the X-Touch set up, Design mode, Cues mode; its picture
+   as Control ▸ Control Surfaces draws it. */
+void VirtualBench_Test::walk31TheModeKeysAreNamedAsTheirKeycaps()
+{
+    m_walkDiffs.clear();
+    makeWalkShow();
+    quint32 u = UINT_MAX;
+    VirtualMidiPort *xt = plugWalkXTouch(&u);
+    QVERIFY2(xt != nullptr, "the X-Touch was not set up");
+    const QString S = QStringLiteral("31");
+    InputPatch *ip = m_app->doc()->inputOutputMap()->inputPatch(u);
+    QVERIFY(ip != nullptr);
+    const SurfaceLayout layout = SurfaceLayout::forProfile(ip->profileName());
+    QVERIFY2(layout.isValid(), qPrintable(ip->profileName()));
+    SurfaceMapView view(m_app->doc(), u, layout);
+    const int w = 1440 - 240 - 60;
+    view.resize(w, view.heightForWidth(w));
+    view.show();
+    settle(300);
+    walkShot(QStringLiteral("walk31-1-board-picture"), &view);
+    // The picture: each key's job drawn on it, its printed name in its tooltip.
+    for (const int note : { kWAudioTrack, kWAudioInst })
+    {
+        const quint32 ch = quint32(128 + note);
+        const QString cap = note == kWAudioTrack ? QStringLiteral("AUDIO TRACK") : QStringLiteral("AUDIO INST");
+        const QString job = note == kWAudioTrack ? QStringLiteral("Show") : QStringLiteral("Build");
+        const QString words = QStringLiteral("painted \"%1\", drawn \"%2\", tip \"%3\"")
+                                  .arg(view.paintedLabel(ch), view.drawnWords(ch), view.toolTipFor(ch).left(200));
+        walkCheck(S, view.paintedLabel(ch) == job && view.toolTipFor(ch).contains(cap),
+                  QStringLiteral("the picture draws \"%1\" on %2, its tooltip names it \"%2\"").arg(job, cap), words);
+        // Design: the key changes the mode; its Board Log line, for the record.
+        const int f = int(m_footerMessages.size());
+        const qint64 t = QDateTime::currentMSecsSinceEpoch();
+        QVERIFY(xtKey(xt, note));
+        settle(300);
+        qInfo().noquote() << QStringLiteral("[Walk 31] %1 in Design: footer %2; Board Log %3")
+                                 .arg(cap, footerSince(f), boardLogSince(u, t).mid(0, 2).join(QStringLiteral(" / ")));
+        QVERIFY(xtKey(xt, kWMidiTracks));
+        settle(200);
+    }
+    // Operate, Cues mode: the mode key alone asks for SHIFT, by its printed name.
+    m_app->doc()->setMode(Doc::Operate);
+    settle(300);
+    const auto design = qScopeGuard([this]() { m_app->doc()->setMode(Doc::Design); });
+    for (const int note : { kWAudioTrack, kWAudioInst })
+    {
+        const QString cap = note == kWAudioTrack ? QStringLiteral("AUDIO TRACK") : QStringLiteral("AUDIO INST");
+        const int f = int(m_footerMessages.size());
+        QVERIFY(xtKey(xt, note));
+        settle(300);
+        const QString shown = footerSince(f) + QStringLiteral(" / showing: ") + m_app->statusBar()->currentMessage();
+        if (note == kWAudioTrack)
+            walkCheck(S, shown.contains(QStringLiteral("press AUDIO TRACK")),
+                      QStringLiteral("Operate, AUDIO TRACK alone: the footer's \"press AUDIO TRACK\" line"), shown);
+        else
+            qInfo().noquote() << QStringLiteral("[Walk 31] Operate, AUDIO INST alone: footer %1").arg(shown);
+        walkShot(QStringLiteral("walk31-2-operate-%1-footer").arg(note == kWAudioTrack ? QStringLiteral("audio-track")
+                                                                                     : QStringLiteral("audio-inst")),
+                 m_app->statusBar());
+    }
+    settle(200);
+    walkShot(QStringLiteral("walk31-3-board-picture-after"), &view);
+    walkBoardLogShot(QStringLiteral("walk31-3-board-log"), u);
+    QVERIFY(xtKey(xt, kWMidiTracks));
+    QVERIFY2(m_walkDiffs.isEmpty(), qPrintable(m_walkDiffs.join(QLatin1Char('\n'))));
+}
+
+/* Step 32. Start: the X-Touch set up, Design mode, AUDIO TRACK pressed
+   (Show Tree mode), so MIDI TRACKS changes the mode. */
+void VirtualBench_Test::walk32TheModeLampsAreSentAgainAfterTheRelease()
+{
+    m_walkDiffs.clear();
+    makeWalkShow();
+    quint32 u = UINT_MAX;
+    VirtualMidiPort *xt = plugWalkXTouch(&u);
+    QVERIFY2(xt != nullptr, "the X-Touch was not set up");
+    XtSeen seen(xt);
+    const QString S = QStringLiteral("32");
+    BoardTransport *bt = m_app->doc()->controlMap()->transport();
+    QVERIFY(xtKey(xt, kWAudioTrack));
+    settle(500);
+    auto pressMidiTracks = [&](const QString &when, bool timeline) {
+        QVERIFY(xt->send("90 3E 7F"));
+        settle(80);
+        const qint64 released = QDateTime::currentMSecsSinceEpoch();
+        QVERIFY(xt->send("90 3E 00"));
+        settle(1000);
+        walkCheck(S, seen.lamp(kWMidiTracks) == 1, when + QStringLiteral(": MIDI TRACKS blinks (velocity 1)"),
+                  QString::number(seen.lamp(kWMidiTracks)));
+        walkCheck(S, seen.lamp(kWInputs) == (timeline ? 127 : 0),
+                  when + (timeline ? QStringLiteral(": INPUTS lit steadily (127)") : QStringLiteral(": INPUTS dark (0): no Timeline to switch to")),
+                  QString::number(seen.lamp(kWInputs)));
+        walkCheck(S, seen.lamp(kWAudioTrack) == 127 && seen.lamp(kWAudioInst) == 127,
+                  when + QStringLiteral(": AUDIO TRACK, AUDIO INST lit steadily (127)"),
+                  QStringLiteral("%1 %2").arg(seen.lamp(kWAudioTrack)).arg(seen.lamp(kWAudioInst)));
+        // The Board Log: the release in, then the mode lamps out again about 0.25 s later.
+        qint64 inAt = -1, againAt = -1;
+        for (const SurfaceBoardLog::Entry &e : m_app->doc()->surfaceSetup()->boardLog()->entries(u))
+        {
+            if (e.msecs < released - 50)
+                continue;
+            if (inAt < 0 && e.dir == SurfaceBoardLog::In
+                && (e.bytes == QByteArray::fromHex("903E00") || e.bytes == QByteArray::fromHex("803E00")))
+                inAt = e.msecs;
+            else if (inAt >= 0 && againAt < 0 && e.dir == SurfaceBoardLog::Out && e.bytes.size() == 3
+                     && (uchar(e.bytes.at(0)) & 0xF0) == 0x90 && uchar(e.bytes.at(1)) >= 62 && uchar(e.bytes.at(1)) <= 65
+                     && e.msecs - inAt >= 100)
+                againAt = e.msecs;
+        }
+        const qint64 delay = inAt >= 0 && againAt >= 0 ? againAt - inAt : -1;
+        walkCheck(S, delay >= 150 && delay <= 450, when + QStringLiteral(": the Board Log shows the mode lamps re-sent ~0.25 s after the release"),
+                  QStringLiteral("release logged %1, lamps again %2 ms after").arg(inAt >= 0 ? QStringLiteral("yes") : QStringLiteral("no")).arg(delay));
+    };
+
+    // Without a Timeline.
+    walkCheck(S, !bt->hasTimeline(), QStringLiteral("start: the show has no Timeline"), QString::number(bt->hasTimeline()));
+    pressMidiTracks(QStringLiteral("no Timeline"), false);
+    walkBoardLogShot(QStringLiteral("walk32-1-no-timeline-board-log"), u);
+    walkShot(QStringLiteral("walk32-1-no-timeline-board-picture-window"), m_app);
+
+    /* With one: a Show in the show, the Timeline tab opened once (as a person
+       opens it) so it is the Timeline's show, then back to the Show Tree. */
+    Show *show = new Show(m_app->doc());
+    show->setName(QStringLiteral("Act Show"));
+    QVERIFY(m_app->doc()->addFunction(show));
+    const quint32 showId = show->id();
+    ShowManager *timeline = ShowManager::instance();
+    QVERIFY(timeline != nullptr);
+    for (int i = 0; i < m_app->m_tab->count(); ++i)
+        if (m_app->m_tab->widget(i) == timeline || m_app->m_tab->widget(i)->isAncestorOf(timeline))
+            m_app->m_tab->setCurrentIndex(i);
+    settle(400);
+    m_app->m_tab->setCurrentWidget(ShowTreeView::instance());
+    settle(200);
+    const auto noShow = qScopeGuard([this, showId]() {
+        m_app->doc()->deleteFunction(showId);
+        settle(200);
+    });
+    walkCheck(S, bt->hasTimeline(), QStringLiteral("start: the show has a Timeline (Act Show)"), QString::number(bt->hasTimeline()));
+    QVERIFY(xtKey(xt, kWAudioTrack));
+    settle(500);
+    pressMidiTracks(QStringLiteral("with a Timeline"), true);
+    walkBoardLogShot(QStringLiteral("walk32-2-timeline-board-log"), u);
+    QVERIFY2(m_walkDiffs.isEmpty(), qPrintable(m_walkDiffs.join(QLatin1Char('\n'))));
+}
+
+/* Steps 33-38. Start: the X-Touch set up, Design mode, Cues mode, the show's
+   four speed masters, master 2 set to follow the Show timeline. */
+void VirtualBench_Test::walk33to38UserIsSpeedMode()
+{
+    m_walkDiffs.clear();
+    makeWalkShow();
+    quint32 u = UINT_MAX;
+    VirtualMidiPort *xt = plugWalkXTouch(&u);
+    QVERIFY2(xt != nullptr, "the X-Touch was not set up");
+    XtSeen seen(xt);
+    BoardTransport *bt = m_app->doc()->controlMap()->transport();
+    SpeedMasters *sm = m_app->doc()->speedMasters();
+    QVERIFY(sm != nullptr);
+    qInfo().noquote() << "[Walk 33] the show's speed masters:" << sm->count();
+    QVERIFY(sm->setFollow(1, SpeedMasters::ShowTimeline));
+    const auto reset = qScopeGuard([this, sm]() {
+        sm->setOwn(1);
+        m_app->doc()->setMode(Doc::Design);
+        m_app->doc()->masterTimer()->stopAllFunctions();
+        acceptBoxes(false);
+    });
+    acceptBoxes(true);
+    settle(100);
+
+    // 33: USER: SP, masters on 1-4, 5-7 dark, 8 Main; master 2 TL and blue.
+    QString S = QStringLiteral("33");
+    int f = int(m_footerMessages.size());
+    QVERIFY(xtKey(xt, kWUser));
+    settle(400);
+    QStringList upper = seen.line(0), lower = seen.line(1);
+    QList<int> colours = seen.colours();
+    walkCheck(S, bt->mode(u) == BoardTransport::Speed && seen.display() == QLatin1String("SP"),
+              QStringLiteral("USER: Speed mode, SP on the display"), QStringLiteral("display %1, footer %2").arg(seen.display(), footerSince(f)));
+    bool bpms = true;
+    for (int i = 0; i < 4; ++i)
+        bpms = bpms && !upper.value(i).isEmpty() && QRegularExpression(QStringLiteral("\\d")).match(lower.value(i)).hasMatch();
+    walkCheck(S, bpms, QStringLiteral("strips 1-4: a master each, its BPM under it"), joined(upper) + QLatin1Char(' ') + joined(lower));
+    walkCheck(S, upper.value(4).isEmpty() && upper.value(5).isEmpty() && upper.value(6).isEmpty()
+                     && colours.value(4) == kWOff && colours.value(5) == kWOff && colours.value(6) == kWOff,
+              QStringLiteral("strips 5-7 dark"), joined(upper) + QStringLiteral(" colours ") + joined(colours));
+    walkCheck(S, upper.mid(0, 4) == QStringList({ QStringLiteral("Speed1"), QStringLiteral("Speed2"), QStringLiteral("Speed3"),
+                                                   QStringLiteral("Speed4") }) && upper.value(7) == QLatin1String("Main"),
+              QStringLiteral("upper lines Speed1..Speed4, strip 8 \"Main\""), joined(upper));
+    walkCheck(S, lower.value(1).startsWith(QStringLiteral("TL")) && colours.value(1) == kWBlue,
+              QStringLiteral("master 2 follows the Show timeline: \"TL\", blue"), joined(lower) + QStringLiteral(" colours ") + joined(colours));
+    walkShot(QStringLiteral("walk33-1-speed-window"), m_app);
+    walkShot(QStringLiteral("walk33-1-speed-footer"), m_app->statusBar());
+
+    // 34: fader 1 to the top doubles master 1; the middle puts it back.
+    S = QStringLiteral("34");
+    const double bpm0 = sm->bpm(0);
+    QVERIFY(xt->send(xtFader(0, 127)));
+    settle(400);
+    const double topRate = sm->rate(0), topBpm = sm->bpm(0);
+    const QString topLower = seen.line(1).value(0);
+    walkCheck(S, topRate > 1.95, QStringLiteral("fader 1 at the top: twice the rate and BPM"),
+              QStringLiteral("rate %1, BPM %2 (was %3), strip 1 \"%4\"").arg(topRate).arg(topBpm).arg(bpm0).arg(topLower));
+    QVERIFY(xt->send(xtFader(0, 64)));
+    settle(400);
+    walkCheck(S, qAbs(sm->rate(0) - 1.0) < 0.02, QStringLiteral("fader 1 in the middle: back as set"),
+              QStringLiteral("rate %1, BPM %2, strip 1 \"%3\"").arg(sm->rate(0)).arg(sm->bpm(0)).arg(seen.line(1).value(0)));
+
+    // 35: V-Pot 1 one click: +1 BPM, said in the footer.
+    S = QStringLiteral("35");
+    const double set0 = sm->setBpm(0);
+    f = int(m_footerMessages.size());
+    QVERIFY(xt->send("B0 10 01"));
+    settle(400);
+    walkCheck(S, qRound(sm->setBpm(0) - set0) == 1 && footerSince(f).contains(QStringLiteral("BPM")),
+              QStringLiteral("V-Pot 1 one click: +1 BPM, the footer says it"),
+              QStringLiteral("set BPM %1 -> %2, footer %3").arg(set0).arg(sm->setBpm(0)).arg(footerSince(f)));
+    walkShot(QStringLiteral("walk35-1-vpot-footer"), m_app->statusBar());
+
+    // 36: SEL 2 four taps: master 2 on its own, white, no TL; the footer says how back. V-Pot 2 push: TL again.
+    S = QStringLiteral("36");
+    f = int(m_footerMessages.size());
+    for (int i = 0; i < 4; ++i)
+    {
+        QVERIFY(xtKey(xt, kWSel1 + 1));
+        settle(340);        // with the key's own 160 ms: a tap each half second
+    }
+    settle(200);
+    lower = seen.line(1);
+    colours = seen.colours();
+    walkCheck(S, sm->mode(1) == SpeedMasters::Own && colours.value(1) == kWWhite && !lower.value(1).startsWith(QStringLiteral("TL")),
+              QStringLiteral("SEL 2 x4: master 2 white, no TL"), joined(lower) + QStringLiteral(" colours ") + joined(colours));
+    walkCheck(S, footerSince(f).contains(QStringLiteral("push V-Pot 2 to follow the show timeline again"), Qt::CaseInsensitive),
+              QStringLiteral("footer \"push V-Pot 2 to follow the show timeline again\""), footerSince(f));
+    walkShot(QStringLiteral("walk36-1-taps-footer"), m_app->statusBar());
+    f = int(m_footerMessages.size());
+    QVERIFY(xtKey(xt, kWPush1 + 1));
+    settle(400);
+    walkCheck(S, (footerSince(f) + m_app->statusBar()->currentMessage()).contains(QStringLiteral("follows the show timeline again")),
+              QStringLiteral("V-Pot 2 pushed: footer \"follows the show timeline again\""),
+              footerSince(f) + QStringLiteral(" / showing: ") + m_app->statusBar()->currentMessage());
+    walkShot(QStringLiteral("walk36-2-push-footer"), m_app->statusBar());
+    walkCheck(S, sm->mode(1) == SpeedMasters::Follow && seen.colours().value(1) == kWBlue
+                     && seen.line(1).value(1).startsWith(QStringLiteral("TL")),
+              QStringLiteral("V-Pot 2 pushed: blue, TL"), joined(seen.line(1)) + QStringLiteral(" colours ") + joined(seen.colours()));
+
+    // 37: MUTE 1 pauses master 1: red, PAUSE, MUTE blinks; again: white.
+    S = QStringLiteral("37");
+    QVERIFY(xtKey(xt, kWMute1));
+    settle(400);
+    walkCheck(S, seen.colours().value(0) == kWRed && seen.line(1).value(0) == QLatin1String("PAUSE") && seen.lamp(kWMute1) == 1,
+              QStringLiteral("MUTE 1: red, PAUSE, MUTE 1 blinking"),
+              QStringLiteral("colour %1, \"%2\", MUTE lamp %3").arg(seen.colours().value(0)).arg(seen.line(1).value(0)).arg(seen.lamp(kWMute1)));
+    walkShot(QStringLiteral("walk37-1-paused-window"), m_app);
+    QVERIFY(xtKey(xt, kWMute1));
+    settle(400);
+    walkCheck(S, seen.colours().value(0) == kWWhite && !sm->isPaused(0), QStringLiteral("MUTE 1 again: white"),
+              QStringLiteral("colour %1, \"%2\"").arg(seen.colours().value(0)).arg(seen.line(1).value(0)));
+
+    // 38 (part): REC 8 is Listen: green, MIC (or what it says without an audio input).
+    S = QStringLiteral("38");
+    f = int(m_footerMessages.size());
+    qint64 t = QDateTime::currentMSecsSinceEpoch();
+    QVERIFY(xtKey(xt, kWRec1 + 7));
+    settle(500);
+    walkCheck(S, seen.colours().value(7) == kWGreen && seen.line(1).value(7).startsWith(QStringLiteral("MIC"))
+                     && seen.line(1).value(7).size() <= 6,
+              QStringLiteral("REC 8 Listen: green, a lower line starting MIC, 6 characters at most"),
+              QStringLiteral("colour %1, \"%2\", footer %3, log %4").arg(seen.colours().value(7)).arg(seen.line(1).value(7))
+                  .arg(footerSince(f), boardLogSince(u, t).join(QStringLiteral(" / ")).left(400)));
+    walkShot(QStringLiteral("walk38-1-listen-footer"), m_app->statusBar());
+    QVERIFY(xtKey(xt, kWRec1 + 7));
+    settle(300);
+
+    // Operate: USER out and in with no SHIFT; AUDIO TRACK asks for SHIFT; PLAY still GOes.
+    m_app->doc()->setMode(Doc::Operate);
+    settle(500);
+    walkCheck(S, m_app->doc()->mode() == Doc::Operate, QStringLiteral("Operate"), QString::number(int(m_app->doc()->mode())));
+    QVERIFY(xtKey(xt, kWUser));
+    settle(300);
+    const BoardTransport::Mode out = bt->mode(u);
+    QVERIFY(xtKey(xt, kWUser));
+    settle(300);
+    walkCheck(S, out == BoardTransport::Cues && bt->mode(u) == BoardTransport::Speed,
+              QStringLiteral("Operate: USER goes out (Cues) and back in (Speed) with no SHIFT"),
+              QStringLiteral("after the first USER mode %1, after the second %2").arg(int(out)).arg(int(bt->mode(u))));
+    f = int(m_footerMessages.size());
+    QVERIFY(xtKey(xt, kWAudioTrack));
+    settle(300);
+    walkCheck(S, bt->mode(u) == BoardTransport::Speed && footerSince(f).contains(QStringLiteral("SHIFT")),
+              QStringLiteral("Operate: AUDIO TRACK asks for SHIFT, stays in Speed"),
+              QStringLiteral("mode %1, footer %2").arg(int(bt->mode(u))).arg(footerSince(f)));
+    walkShot(QStringLiteral("walk38-2-operate-audio-track-footer"), m_app->statusBar());
+    f = int(m_footerMessages.size());
+    t = QDateTime::currentMSecsSinceEpoch();
+    QVERIFY(xtKey(xt, kWPlay));
+    settle(600);
+    walkCheck(S, footerSince(f).contains(QStringLiteral("GO")),
+              QStringLiteral("Operate, Speed mode: PLAY still GOes"),
+              QStringLiteral("footer %1; log %2").arg(footerSince(f), boardLogSince(u, t).join(QStringLiteral(" / ")).left(400)));
+    walkShot(QStringLiteral("walk38-3-play-window"), m_app);
+    walkShot(QStringLiteral("walk38-3-play-footer"), m_app->statusBar());
+    walkBoardLogShot(QStringLiteral("walk38-4-board-log"), u);
+    QVERIFY2(m_walkDiffs.isEmpty(), qPrintable(m_walkDiffs.join(QLatin1Char('\n'))));
 }

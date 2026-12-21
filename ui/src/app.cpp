@@ -1119,15 +1119,13 @@ void App::init()
                 if (!t.isNull())
                     t->selectNode(cueId);
             };
+            // Own layers and layers carried in alike (bench walk XB14, 12-20).
             h.openLayer = [t](quint32 cueId, quint32 layerId) {
-                if (!t.isNull() && !t->openInWorkbench(cueId, layerId))
-                    t->selectNode(layerId, cueId);
+                if (!t.isNull())
+                    t->openLayerForBoard(cueId, layerId);
             };
             h.openLayerId = [t]() -> quint32 {
-                if (t.isNull())
-                    return ShowTree::invalidId();
-                const QList<quint32> layers = t->selectedLayers();
-                return layers.size() == 1 ? layers.first() : ShowTree::invalidId();
+                return t.isNull() ? ShowTree::invalidId() : t->boardOpenLayer();
             };
             QPointer<App> self(this);
             h.save = [self](QString *why) {

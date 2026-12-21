@@ -64,6 +64,37 @@ QString bpmText(double bpm)
 {
     return bpm <= 0.0 ? QStringLiteral("--") : QString::number(qRound(bpm));
 }
+
+/* What a Follow master follows, as a line says it: follows() is MainClock,
+   ShowTimeline or another master's index (not an assignment: walk 12-20
+   read "follow Inherit again" for the timeline). */
+QString followName(const SpeedMasters *sm, int follows)
+{
+    if (follows == SpeedMasters::ShowTimeline)
+        return BoardTransport::tr("the show timeline");
+    if (follows == SpeedMasters::MainClock)
+        return BoardTransport::tr("the main clock");
+    return sm->name(follows);
+}
+
+/* A name in the six characters a scribble strip shows (walk 12-20: every
+   "Speed 1".."Speed 4" read "Speed"): spaces go first, then the middle,
+   keeping a trailing number ("Speed1", "Chas 2" -> "Chas2"). */
+QString stripFit(const QString &text)
+{
+    const int width = 6;
+    if (text.size() <= width)
+        return text;
+    QString t = text;
+    t.remove(QLatin1Char(' '));
+    if (t.size() <= width)
+        return t;
+    int digits = 0;
+    while (digits < t.size() - 1 && t.at(t.size() - 1 - digits).isDigit())
+        ++digits;
+    digits = qMin(digits, width - 1);
+    return t.left(width - digits) + t.right(digits);
+}
 }
 
 int BoardTransport::speedMasterOn(quint32 universe, int strip) const
@@ -166,7 +197,7 @@ bool BoardTransport::speedInput(quint32 universe, const SurfaceLayout &l, quint3
         if (sm->mode(index) != SpeedMasters::Own)
         {
             emit said(tr("%1: %2 follows %3: tap SEL %4 to set its own tempo.")
-                          .arg(board, sm->name(index), sm->assignmentName(sm->follows(index))).arg(v + 1));
+                          .arg(board, sm->name(index), followName(sm, sm->follows(index))).arg(v + 1));
             return true;
         }
         sm->setBpm(index, qBound(20.0, std::round(sm->setBpm(index)) + steps, 300.0));
@@ -188,8 +219,8 @@ bool BoardTransport::speedInput(quint32 universe, const SurfaceLayout &l, quint3
         }
         const QPair<int, double> was = m_speedWasFollowing.take(index);
         sm->setFollow(index, was.first, was.second);
-        note(universe, tr("Speed %1: follows %2 again").arg(index + 1).arg(sm->assignmentName(was.first)));
-        emit said(tr("%1: %2 follows %3 again.").arg(board, sm->name(index), sm->assignmentName(was.first)));
+        note(universe, tr("Speed %1: follows %2 again").arg(index + 1).arg(followName(sm, was.first)));
+        emit said(tr("%1: %2 follows %3 again.").arg(board, sm->name(index), followName(sm, was.first)));
         refresh(universe);
         return true;
     }
@@ -233,7 +264,7 @@ bool BoardTransport::speedInput(quint32 universe, const SurfaceLayout &l, quint3
         emit said(m_speedWasFollowing.contains(index)
                       ? tr("%1: %2 tapped (%3 BPM); push V-Pot %4 to follow %5 again.")
                             .arg(board, sm->name(index), bpmText(sm->bpm(index))).arg(sel + 1)
-                            .arg(sm->assignmentName(m_speedWasFollowing.value(index).first))
+                            .arg(followName(sm, m_speedWasFollowing.value(index).first))
                       : tr("%1: %2 tapped (%3 BPM).").arg(board, sm->name(index), bpmText(sm->bpm(index))));
         refresh(universe);
         return true;
@@ -335,11 +366,11 @@ QStringList BoardTransport::speedNames(quint32 universe, QStringList *lower) con
         {
             name = tr("Main");
             const double bpm = m_doc->masterTimer()->bpm();
-            below = isListening() ? tr("MIC %1").arg(bpmText(bpm)) : bpmText(bpm);
+            below = isListening() ? tr("MIC%1").arg(bpmText(bpm)) : bpmText(bpm);
         }
         else if (const int index = speedMasterOn(universe, i); index >= 0 && sm != nullptr)
         {
-            name = sm->name(index).isEmpty() ? tr("Speed %1").arg(index + 1) : sm->name(index);
+            name = stripFit(sm->name(index).isEmpty() ? tr("Speed %1").arg(index + 1) : sm->name(index));
             const QString bpm = bpmText(sm->bpm(index));
             if (sm->isPaused(index))
                 below = tr("PAUSE");
