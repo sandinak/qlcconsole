@@ -1762,6 +1762,7 @@ The X-Touch lights each scribble strip in a colour; every Mackie display
 | nothing a fader can ride (a scene's row in Build, a released layer, a layer with no dimmer or colour) | off | *--* |
 | no job | off | blank |
 | the selected strip (its SEL lit: the open layer, the picked light) | its own colour | **>** before its lower line, *>62%* |
+| a colour part inside a light (**CO**) | the part's own colour: red, green, blue, white, yellow for amber, magenta for UV | its value; a star when changed, *47%** |
 
 **Riding a tracked layer** sets it in the cue you are on: **ENTER** (or
 **REC**) makes an own layer of that cue with just the level, its colour and

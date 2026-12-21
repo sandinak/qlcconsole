@@ -398,6 +398,9 @@ public:
      *  green, 3 yellow, 4 blue, 7 white), +0x20 (the lower line inverted)
      *  when @p selected. */
     static uchar xtouchColour(StripState s, bool selected);
+    /** The X-Touch backlight of colour part @p part (0-5: R G B W A UV):
+     *  the part's own colour (red, green, blue, white, yellow, magenta). */
+    static uchar xtouchPartColour(int part);
     /** Behringer's colour scribble strip SysEx: F0 00 00 66 14 72 and one
      *  colour byte per strip (8), F7. */
     static QByteArray xtouchStripColours(const QList<uchar> &colours);

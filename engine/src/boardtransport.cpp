@@ -2139,7 +2139,12 @@ void BoardTransport::stripNames(quint32 universe)
         {
             const StripState state = stripState(universe, i);
             const bool selected = stripSelected(universe, i);
-            codes << xtouchColour(state, selected);
+            /* In the colour (CO) a part's strip is lit in its own colour (red,
+               green, blue...): the owner's ask at bench XB19, 12-21; a change
+               not stored is the lower line's star. */
+            const int part = level(universe) == Level::Colour && state != StripState::Spare
+                                 ? colourParts(universe).value(i, -1) : -1;
+            codes << (part >= 0 ? xtouchPartColour(part) : xtouchColour(state, selected));
             states << stripStateName(state) + (selected ? QStringLiteral(" (SEL)") : QString());
         }
         colours = xtouchStripColours(codes);

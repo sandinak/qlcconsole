@@ -180,6 +180,13 @@ uchar BoardTransport::xtouchColour(StripState s, bool selected)
     return c;
 }
 
+uchar BoardTransport::xtouchPartColour(int part)
+{
+    // The X-Touch's seven backlights: red, green, blue, white, amber as yellow, UV as magenta.
+    static const uchar kParts[] = { 1, 2, 4, 7, 3, 5 };
+    return part >= 0 && part < 6 ? kParts[part] : 0;
+}
+
 QByteArray BoardTransport::xtouchStripColours(const QList<uchar> &colours)
 {
     QByteArray m = QByteArray::fromHex("F000006614") + char(0x72);
