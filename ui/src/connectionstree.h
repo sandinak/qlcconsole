@@ -440,6 +440,30 @@ private:
     /** Universes whose output rows were folded away by hand (By universe). */
     QSet<quint32> m_foldedUniverses;
 
+    /** The search above the list, as Fixtures has: a row shows while it,
+     *  a row above it or a row under it has the words in any column. */
+    class QLineEdit *m_search = nullptr;
+    /** Whether the list on screen is a searched one: its open branches
+     *  are the search's, not to be kept by the next rebuild. */
+    bool m_searchShown = false;
+    /** Hide the rows the search does not find (none, with no words). A
+     *  rebuild calls it, so a search holds through the five-second tick. */
+    void applySearch();
+    /** Keep which branches of the wiring are open (m_expanded), by path. */
+    void rememberExpanded();
+
+    /** By universe: the column a click on the header sorts the universes
+     *  by (-1: number order) and which way. Kept in the settings. */
+    int m_sortColumn = -1;
+    bool m_sortDescending = false;
+    /** A click on a header: by it, then the other way, then number order. */
+    void slotHeaderClicked(int column);
+    /** Put the universe rows in m_sortColumn's order, keeping what is open,
+     *  picked and current (By universe; nothing in the wiring). */
+    void sortUniverseRows();
+    /** The arrow on the sorted column, By universe only. */
+    void showSortIndicator();
+
     /** The patch columns By universe can show, by key ("output", "ip", "u",
      *  "mode", "input", "profile", "feedback", "pt"). */
     static QStringList universeColumnKeys();

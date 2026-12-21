@@ -55,6 +55,10 @@
 #include <QRegularExpression>
 #include <QFontMetrics>
 #include <QPainter>
+#include <QShortcut>
+#include <QCollator>
+#include <QHostAddress>
+#include <algorithm>
 
 #include "connectionstree.h"
 #include "rdmdevicesdialog.h"
@@ -326,6 +330,12 @@ public:
             m_frozenSync->start();
         placeFrozen();
     }
+    /** Rows shown or hidden (a search): the name beside them follows. */
+    void resyncFrozen()
+    {
+        if (m_frozen != nullptr && m_frozenSync != nullptr)
+            m_frozenSync->start();
+    }
 
 protected:
     /* A name edited (F2, a double-click, a rename) while the name is frozen
@@ -443,6 +453,18 @@ private:
                 emit customContextMenuRequested(
                     viewport()->mapFromGlobal(m_frozen->viewport()->mapToGlobal(pos)));
         });
+        /* A click on the name's header sorts as the list's own does, and
+           the arrow shows on both. */
+        m_frozen->header()->setSectionsClickable(true);
+        connect(m_frozen->header(), &QHeaderView::sectionClicked, this, [this](int logical) {
+            emit header()->sectionClicked(logical);
+        });
+        connect(header(), &QHeaderView::sortIndicatorChanged, m_frozen->header(),
+                [this](int logical, Qt::SortOrder order) {
+            m_frozen->header()->setSortIndicator(logical, order);
+        });
+        m_frozen->header()->setSortIndicatorShown(header()->isSortIndicatorShown());
+        m_frozen->header()->setSortIndicator(header()->sortIndicatorSection(), header()->sortIndicatorOrder());
         connect(m_frozen->header(), &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
             if (header()->contextMenuPolicy() == Qt::CustomContextMenu)
                 emit header()->customContextMenuRequested(
@@ -502,9 +524,12 @@ private:
         m_frozen->setTextElideMode(textElideMode());
         for (QTreeWidgetItemIterator it(this); *it; ++it)
         {
+            const QModelIndex i = indexFromItem(*it);
+            // The rows a search hid are hidden beside it too.
+            if (m_frozen->isRowHidden(i.row(), i.parent()) != isRowHidden(i.row(), i.parent()))
+                m_frozen->setRowHidden(i.row(), i.parent(), isRowHidden(i.row(), i.parent()));
             if ((*it)->childCount() == 0)
                 continue;
-            const QModelIndex i = indexFromItem(*it);
             if (m_frozen->isExpanded(i) != isExpanded(i))
                 m_frozen->setExpanded(i, isExpanded(i));
         }
@@ -860,6 +885,16 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
     m_tree->header()->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_tree->header(), &QHeaderView::customContextMenuRequested,
             this, &ConnectionsTree::slotHeaderMenu);
+    /* By universe, a click on a column's header sorts the universes by it
+       ("columns should be sortable .. specifically IP"): again for the
+       other way, a third time for number order. The wiring is a signal
+       path, in its own order: no sort there. */
+    m_sortColumn = QSettings().value(QStringLiteral("connections/sortColumn"), -1).toInt();
+    if (m_sortColumn < -1 || m_sortColumn >= COL_COUNT)
+        m_sortColumn = -1;
+    m_sortDescending = QSettings().value(QStringLiteral("connections/sortDescending"), false).toBool();
+    m_tree->header()->setSectionsClickable(true);
+    connect(m_tree->header(), &QHeaderView::sectionClicked, this, &ConnectionsTree::slotHeaderClicked);
     connect(m_tree, SIGNAL(itemChanged(QTreeWidgetItem *, int)),
             this, SLOT(slotItemChanged(QTreeWidgetItem *, int)));
     /* Only a row's name is edited in place ("clicking to edit the text should
@@ -998,9 +1033,42 @@ ConnectionsTree::ConnectionsTree(Doc *doc, QWidget *parent)
     m_side = new QStackedWidget(this);
     m_side->addWidget(m_universeSplit);
     m_outputPage = m_universeSplit;
+    /* Search above the list, as Fixtures, Build and the Show Tree have
+       ("Connections needs a search bar like the rest do"): a node's name or
+       IP, a universe, a protocol. Every column is searched, and a row shows
+       whole under a match, so a device found shows its ports. */
+    QWidget *listPane = new QWidget(this);
+    QVBoxLayout *listLay = new QVBoxLayout(listPane);
+    listLay->setContentsMargins(0, 0, 0, 0);
+    listLay->setSpacing(2);
+    m_search = new QLineEdit(listPane);
+    m_search->setObjectName(QStringLiteral("connectionsSearch"));
+    m_search->setProperty("patchLockKeep", true);   // filters the list; edits nothing
+    m_search->setPlaceholderText(tr("Search connections…"));
+    m_search->setClearButtonEnabled(true);
+    m_search->setToolTip(tr("Show only the rows with these words in any column: a device's "
+                            "name or IP, a universe, a protocol. ⌘F comes here."));
+    connect(m_search, &QLineEdit::textChanged, this, [this](const QString &text) {
+        /* Cleared: rebuilt, so the branches open are the ones you had
+           open, not the ones the search opened. */
+        if (text.trimmed().isEmpty())
+            refresh();
+        applySearch();
+    });
+    listLay->addWidget(m_search);
+    listLay->addWidget(m_tree, 1);
+    // ⌘F: to the search, as ⌘F finds in Fixtures, Build and the Show Tree.
+    QShortcut *findSc = new QShortcut(QKeySequence::Find, this);
+    findSc->setObjectName(QStringLiteral("connectionsFind"));
+    findSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(findSc, &QShortcut::activated, this, [this]() {
+        m_search->setFocus(Qt::ShortcutFocusReason);
+        m_search->selectAll();
+    });
+
     QSplitter *split = new QSplitter(Qt::Horizontal, this);
     m_outerSplit = split;
-    split->addWidget(m_tree);
+    split->addWidget(listPane);
     split->addWidget(m_side);
     split->setCollapsible(1, false);
     split->setStretchFactor(0, 3);
@@ -1535,22 +1603,11 @@ void ConnectionsTree::refresh()
        -- so a closed branch reopened itself within five seconds and
        identically-named rows under different parents dragged each other open.
        Full paths fix both: they are unique, and they are compared against
-       nothing but themselves. */
-    if (m_populatedOnce)
-    {
-        m_expanded.clear();
-        QList<QTreeWidgetItem *> stack;
-        for (int i = 0; i < m_tree->topLevelItemCount(); i++)
-            stack << m_tree->topLevelItem(i);
-        while (stack.isEmpty() == false)
-        {
-            QTreeWidgetItem *it = stack.takeFirst();
-            if (it->childCount() > 0 && it->isExpanded())
-                m_expanded.insert(itemPath(it));
-            for (int c = 0; c < it->childCount(); c++)
-                stack << it->child(c);
-        }
-    }
+       nothing but themselves.
+       Not from a searched list: the search opened those branches, and
+       clearing it brings back the ones that were open before. */
+    if (m_populatedOnce && m_searchShown == false)
+        rememberExpanded();
 
     /* ...and where you were and what you had picked. The rebuild every five
        seconds used to drop the selection and scroll back to the top, so a
@@ -2931,6 +2988,7 @@ void ConnectionsTree::refresh()
                 all << it->child(c);
         }
     }
+    applySearch();
     markOutputProblems();
     m_rebuilding = false;
     restoreScroll(scroll);
@@ -6014,8 +6072,10 @@ void ConnectionsTree::buildUniverseList()
                 m_tree->setCurrentItem(it, 0, QItemSelectionModel::NoUpdate);
         }
     }
+    sortUniverseRows();
     markOutputProblems();
     explainBranches();
+    applySearch();
     m_rebuilding = false;
     m_populatedOnce = true;
     fitOutputColumn();
@@ -6548,6 +6608,7 @@ void ConnectionsTree::applyUniverseColumns()
         rows->setFrozenFirstColumn(byUniverse);
     if (m_columnsButton != NULL)
         m_columnsButton->setVisible(byUniverse);
+    showSortIndicator();
     layoutSide();
 }
 
@@ -6581,6 +6642,222 @@ void ConnectionsTree::slotHeaderMenu(const QPoint &pos)
     menu.setObjectName(QStringLiteral("connectionsColumnsMenu"));
     fillColumnsMenu(&menu);
     menu.exec(m_tree->header()->viewport()->mapToGlobal(pos));
+}
+
+/*****************************************************************************
+ * Search and sort
+ *****************************************************************************/
+
+namespace
+{
+    /** Show @p item when it, a row above it (@p underMatch) or a row under
+     *  it has @p needle in any column. A branch is opened only for a match
+     *  inside it, not for its own. Returns whether it or a row under it
+     *  has the words. */
+    bool searchRow(QTreeWidgetItem *item, const QString &needle, bool underMatch)
+    {
+        bool self = needle.isEmpty();
+        for (int c = 0; !self && c < item->columnCount(); ++c)
+            self = item->text(c).contains(needle, Qt::CaseInsensitive);
+        bool inside = false;
+        for (int i = 0; i < item->childCount(); ++i)
+            if (searchRow(item->child(i), needle, underMatch || self))
+                inside = true;
+        item->setHidden((self || inside || underMatch) == false);
+        if (needle.isEmpty() == false && inside)
+            item->setExpanded(true);    // a match inside a folded branch
+        return self || inside;
+    }
+
+    /** A cell as the sort reads it: a universe with several outputs has
+     *  its first output's (its own cell is empty), without the ⚠. */
+    QString sortText(const QTreeWidgetItem *item, int column)
+    {
+        QString text = item->text(column).trimmed();
+        if (text.isEmpty() && item->childCount() > 0)
+            text = item->child(0)->text(column).trimmed();
+        if (text.startsWith(QChar(0x26A0)))
+            text = text.mid(1).trimmed();
+        return text;
+    }
+
+    /** The first IPv4 address in @p text ("broadcast 2.255.255.255" has
+     *  one), as a number to sort by: 172.18.2.9 before 172.18.2.211. */
+    bool ipv4Of(const QString &text, quint32 *key)
+    {
+        static const QRegularExpression dotted(QStringLiteral("\\b\\d{1,3}(\\.\\d{1,3}){3}\\b"));
+        const QRegularExpressionMatch m = dotted.match(text);
+        if (m.hasMatch() == false)
+            return false;
+        bool ok = false;
+        const QHostAddress addr(m.captured(0));
+        *key = addr.toIPv4Address(&ok);
+        return ok;
+    }
+}
+
+void ConnectionsTree::rememberExpanded()
+{
+    m_expanded.clear();
+    QList<QTreeWidgetItem *> stack;
+    for (int i = 0; i < m_tree->topLevelItemCount(); i++)
+        stack << m_tree->topLevelItem(i);
+    while (stack.isEmpty() == false)
+    {
+        QTreeWidgetItem *it = stack.takeFirst();
+        if (it->childCount() > 0 && it->isExpanded())
+            m_expanded.insert(itemPath(it));
+        for (int c = 0; c < it->childCount(); c++)
+            stack << it->child(c);
+    }
+}
+
+void ConnectionsTree::applySearch()
+{
+    if (m_tree == nullptr || m_search == nullptr)
+        return;
+    const QString needle = m_search->text().trimmed();
+    /* A search starting in the wiring: what is open now is what clearing
+       it brings back (a branch folded a moment ago included). */
+    if (needle.isEmpty() == false && m_searchShown == false && m_populatedOnce
+            && (m_byUniverse == nullptr || m_byUniverse->isChecked() == false))
+        rememberExpanded();
+    /* The search's own opening of branches is not a fold by hand
+       (m_foldedUniverses), nor a pick. */
+    const bool wasRebuilding = m_rebuilding;
+    m_rebuilding = true;
+    for (int i = 0; i < m_tree->topLevelItemCount(); ++i)
+        searchRow(m_tree->topLevelItem(i), needle, false);
+    m_rebuilding = wasRebuilding;
+    m_searchShown = needle.isEmpty() == false;
+    if (RowTree *rows = dynamic_cast<RowTree *>(m_tree))
+        rows->resyncFrozen();
+}
+
+void ConnectionsTree::slotHeaderClicked(int column)
+{
+    if (m_byUniverse == nullptr || m_byUniverse->isChecked() == false)
+        return;
+    if (column != m_sortColumn)
+    {
+        m_sortColumn = column;
+        m_sortDescending = false;
+    }
+    else if (m_sortDescending == false)
+    {
+        m_sortDescending = true;
+    }
+    else
+    {
+        m_sortColumn = -1;              // the third click: number order again
+        m_sortDescending = false;
+    }
+    QSettings settings;
+    settings.setValue(QStringLiteral("connections/sortColumn"), m_sortColumn);
+    settings.setValue(QStringLiteral("connections/sortDescending"), m_sortDescending);
+    showSortIndicator();
+    sortUniverseRows();
+    applySearch();                      // a row taken out and put back shows again
+}
+
+void ConnectionsTree::showSortIndicator()
+{
+    if (m_tree == nullptr)
+        return;
+    QHeaderView *header = m_tree->header();
+    const bool on = m_sortColumn >= 0 && m_byUniverse != nullptr && m_byUniverse->isChecked();
+    header->setSortIndicatorShown(on);
+    if (QTreeView *frozen = m_tree->findChild<QTreeView *>(QStringLiteral("connectionsFrozenName")))
+        frozen->header()->setSortIndicatorShown(on);
+    if (on)
+        header->setSortIndicator(m_sortColumn, m_sortDescending ? Qt::DescendingOrder
+                                                                 : Qt::AscendingOrder);
+}
+
+void ConnectionsTree::sortUniverseRows()
+{
+    if (m_tree == nullptr || m_byUniverse == nullptr || m_byUniverse->isChecked() == false)
+        return;
+    /* The universes are the list's first rows; the note on hidden ones and
+       Show control & sync stay below them, in their place. */
+    QList<QTreeWidgetItem *> rows;
+    for (int i = 0; i < m_tree->topLevelItemCount(); ++i)
+    {
+        QTreeWidgetItem *it = m_tree->topLevelItem(i);
+        const int kind = it->data(COL_NAME, ROLE_KIND).toInt();
+        if (kind != KIND_UNIVERSE && kind != KIND_UNPATCHED_UNIVERSE)
+            break;
+        rows << it;
+    }
+    if (rows.size() < 2)
+        return;
+
+    const int column = m_sortColumn;
+    const bool descending = m_sortDescending;
+    QCollator collator;
+    collator.setNumericMode(true);      // "U 10" after "U 9"
+    collator.setCaseSensitivity(Qt::CaseInsensitive);
+    auto idOf = [](const QTreeWidgetItem *it) { return it->data(COL_NAME, ROLE_UNIVERSE).toUInt(); };
+    QList<QTreeWidgetItem *> sorted = rows;
+    std::stable_sort(sorted.begin(), sorted.end(),
+                     [&](const QTreeWidgetItem *a, const QTreeWidgetItem *b) {
+        int cmp = 0;
+        if (column == COL_NAME)
+        {
+            cmp = idOf(a) < idOf(b) ? -1 : idOf(a) > idOf(b) ? 1 : 0;
+        }
+        else if (column >= 0)
+        {
+            const QString ta = sortText(a, column);
+            const QString tb = sortText(b, column);
+            // An empty cell is last whichever way: what is set comes first.
+            if (ta.isEmpty() != tb.isEmpty())
+                return tb.isEmpty();
+            if (column == COL_IP)
+            {
+                /* By number, not as text: .9 before .211. An address before
+                   words with none ("multicast"), whichever way. */
+                quint32 ia = 0, ib = 0;
+                const bool ha = ipv4Of(ta, &ia), hb = ipv4Of(tb, &ib);
+                if (ha != hb)
+                    return ha;
+                if (ha)
+                    cmp = ia < ib ? -1 : ia > ib ? 1 : 0;
+            }
+            if (cmp == 0)
+                cmp = collator.compare(ta, tb);
+        }
+        if (descending)
+            cmp = -cmp;
+        if (cmp != 0)
+            return cmp < 0;
+        return idOf(a) < idOf(b);       // a tie in number order
+    });
+    if (sorted == rows)
+        return;
+
+    /* Taken out and put back: what is open, picked and current, and where
+       the list was, are kept by hand. */
+    QHash<QTreeWidgetItem *, bool> open;
+    for (QTreeWidgetItem *it : rows)
+        open.insert(it, it->isExpanded());
+    const QList<QTreeWidgetItem *> picked = m_tree->selectedItems();
+    QTreeWidgetItem *current = m_tree->currentItem();
+    const QPoint scroll(m_tree->horizontalScrollBar()->value(),
+                        m_tree->verticalScrollBar()->value());
+    const bool wasRebuilding = m_rebuilding;
+    m_rebuilding = true;
+    for (int i = rows.size() - 1; i >= 0; --i)
+        m_tree->takeTopLevelItem(i);
+    m_tree->insertTopLevelItems(0, sorted);
+    for (QTreeWidgetItem *it : sorted)
+        it->setExpanded(open.value(it));
+    for (QTreeWidgetItem *it : picked)
+        it->setSelected(true);
+    if (current != nullptr)
+        m_tree->setCurrentItem(current, 0, QItemSelectionModel::NoUpdate);
+    m_rebuilding = wasRebuilding;
+    restoreScroll(scroll);
 }
 
 /** A hardware address as people read it: "e08cfef992e0" (as WLED says
