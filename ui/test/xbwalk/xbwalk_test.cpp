@@ -937,7 +937,15 @@ void XBWalk_Test::xb14StepThroughLayers()
               lamp(kSel1 + at) == 1 && [this, at]() { for (int s = 0; s < 8; ++s) if (s != at && lamp(kSel1 + s) == 1) return false; return true; }(),
               QStringLiteral("SEL lamps %1 %2 %3 %4").arg(lamp(kSel1)).arg(lamp(kSel1 + 1)).arg(lamp(kSel1 + 2)).arg(lamp(kSel1 + 3)));
         check(QStringLiteral("%1 %2: the Show Tree highlights %3").arg(right ? QStringLiteral("RIGHT") : QStringLiteral("LEFT")).arg(i + 1).arg(wantName),
-              sel.size() == 1 && sel.first() == want, treeSelection());
+              (sel.size() == 1 && sel.first() == want) || [&]() {
+                  /* A layer tracked in from an earlier cue is its own row,
+                     "⤳ Washes", not one of this cue's layers: the tree shows
+                     it selected though selectedLayers() is empty. */
+                  const QList<QTreeWidgetItem *> items = ShowTreeView::instance()->tree()->selectedItems();
+                  return items.size() == 1 && items.first()->text(0).endsWith(wantName)
+                         && items.first()->text(0).startsWith(QStringLiteral("⤳"));
+              }(),
+              treeSelection());
     }
 }
 
