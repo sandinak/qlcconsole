@@ -877,7 +877,12 @@ void addEffectToCue(App *app, Walk &walk, DialogWatch &dialogs, const RigShow &s
                        .arg(f == nullptr ? QString("nothing")
                                          : f->objectName().isEmpty() ? QString(f->metaObject()->className())
                                                                      : f->objectName());
-            QTest::keyClick(f != nullptr ? f : static_cast<QWidget *>(app), Qt::Key_Escape);
+            // Esc where the hand is: the focused widget if it is in the
+            // Workbench, else the Workbench (a click there gives it focus;
+            // offscreen the window may have none).
+            QWidget *to = f != nullptr && bench->isAncestorOf(f) ? f : static_cast<QWidget *>(bench);
+            how.last() += QString(", sent to %1").arg(to == bench ? QString("the Workbench") : QString("that"));
+            QTest::keyClick(to, Qt::Key_Escape);
         }
         QTest::qWait(300);
         how.last() += view->isWorkbenchDocked()
