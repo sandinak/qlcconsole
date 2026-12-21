@@ -68,6 +68,7 @@
 #include "deskchip.h"
 #include "mastertimer.h"
 #include "mainbar.h"
+#include "controlsurfaceswindow.h"
 
 #include "showtreecontroller.h"
 #include "showtreemodel.h"
@@ -1254,6 +1255,10 @@ void BenchWalk_Test::s3RunTabStopNeedsTwoPresses()
     QTest::mouseClick(go, Qt::LeftButton);
     QTRY_VERIFY(ch->isRunning());
     QTRY_VERIFY(stop->isEnabled());
+    QStringList said;
+    const QMetaObject::Connection c = connect(m_app->doc()->showControl(), &ShowControl::commandHandled, this,
+        [&said](const QString &what, bool done) { said << (done ? what : what + " (not carried out)"); });
+    QTest::qWait(1500);         // past the double-GO guard after the GO (a Stop inside it is held)
     NOTE(3, true, "Start: Operate, the Run tab, the list playing (GO clicked once)",
          where(m_app) + "; rows " + runRows(run));
     NOTE(3, stop->isVisible() && plain(stop->text()) == "Stop", "the Stop button",
@@ -1285,6 +1290,20 @@ void BenchWalk_Test::s3RunTabStopNeedsTwoPresses()
     SEE(3, ch->isRunning() && plain(stop->text()) == "Stop", "one press, then nothing for 3 s: back to Stop, the list plays on",
         QString("\"%1\"; list %2").arg(plain(stop->text()), ch->isRunning() ? "playing" : "stopped"));
     walk.shot("disarmed-after-3s");
+
+    // Both presses inside a second of a GO: the double-GO guard holds the Stop.
+    said.clear();
+    QTest::mouseClick(go, Qt::LeftButton);
+    QTRY_VERIFY(stop->isEnabled());
+    QTest::mouseClick(stop, Qt::LeftButton);
+    QTest::qWait(150);
+    QTest::mouseClick(stop, Qt::LeftButton);
+    QTest::qWait(400);
+    NOTE(3, ch->isRunning(), "(GO, then Stop twice within a second)",
+         QString("list %1; commands: %2; \"%3\"; messages: %4").arg(ch->isRunning() ? "plays on" : "stopped",
+             said.join(" / "), plain(stop->text()), visibleTexts(run->findChild<QWidget *>("crMessages")).join(" | ")));
+    walk.shot("stop-inside-the-guard");
+    disconnect(c);
     NOTE(0, dialogs.seen.isEmpty(), "(no dialog the step does not mention)", dialogs.seen.join(" | "));
     walk.write();
     walk.dir.clear();
@@ -1481,7 +1500,8 @@ void BenchWalk_Test::s5bGrandMasterPicksUpAfterALoad()
                  chip != nullptr ? chip->property("deskState").toString() : QString(),
                  desk->grandMasterWaiting() ? "; waiting to pick up" : "");
     };
-    NOTE(5, desk->isLive(DeskRecord::GrandMaster), "Start: the show just opened, the PMJ's Master is the Grand Master",
+    SEE(5, !desk->isSet(DeskRecord::GrandMaster),
+        "Start: the show just opened, a PMJ patched, this computer's desk has no Grand Master set",
          where(m_app) + "; desk GM: " + desk->stateText(DeskRecord::GrandMaster)
              + QString(" (set %1, live %2)").arg(desk->isSet(DeskRecord::GrandMaster)).arg(desk->isLive(DeskRecord::GrandMaster))
              + "; " + screen());
@@ -1490,8 +1510,8 @@ void BenchWalk_Test::s5bGrandMasterPicksUpAfterALoad()
     // The fader where a hand left it, low: brushed.
     QVERIFY(pmj->set(QStringLiteral("Master"), 30));
     QTest::qWait(300);
-    NOTE(5, iom->grandMasterValue() == 255 && desk->grandMasterWaiting(),
-        "the fader low and moved: the Grand Master stays at 100 %, waiting to pick up", screen());
+    SEE(5, iom->grandMasterValue() == 60 && !desk->grandMasterWaiting(),
+        "no desk Grand Master: the PMJ's Master low and moved takes the Grand Master at once (no pick-up)", screen());
     walk.shot("fader-low-waiting");
     if (chip != nullptr && chip->isVisible())
         walk.shot("desk-chip", chip);
@@ -1505,6 +1525,47 @@ void BenchWalk_Test::s5bGrandMasterPicksUpAfterALoad()
     NOTE(5, qAbs(int(iom->grandMasterValue()) - 128) <= 3, "then it follows the fader (half way: 50 %)", screen());
     walk.shot("follows");
     iom->setGrandMasterValue(255);
+
+    /* This computer's desk: Control ▸ Control Surfaces… ▸ Desk Roles, the
+       Grand Master row given the PMJ's Master (as its Learn sets it). */
+    QString why;
+    const bool assigned = desk->assignRole(DeskRecord::GrandMaster, 3, 32768, &why);
+    NOTE(5, assigned && desk->isLive(DeskRecord::GrandMaster), "(the desk's Grand Master set to the PMJ's Master)",
+         QString("%1; desk GM: %2").arg(why, desk->stateText(DeskRecord::GrandMaster)));
+    if (ControlSurfacesWindow *w = ControlSurfacesWindow::open(doc, m_app, ControlSurfacesWindow::DeskRolesTab))
+    {
+        QTest::qWait(300);
+        walk.shot("desk-roles", w);
+        NOTE(5, true, "Control ▸ Control Surfaces… ▸ Desk Roles", visibleTexts(w).join(" | "));
+        w->close();
+    }
+    QVERIFY(pmj->set(QStringLiteral("Master"), 127));
+    QTest::qWait(200);
+    saveAndOpen(m_app, &dialogs, tmp.filePath("CoupDeGras-gm2.qxw"), show.list);
+    doc = m_app->doc();
+    iom = doc->inputOutputMap();
+    desk = doc->deskRecord();
+    QTest::qWait(800);
+    NOTE(5, desk->isLive(DeskRecord::GrandMaster), "Start (again): the show opened again, the desk's Grand Master set",
+         "desk GM: " + desk->stateText(DeskRecord::GrandMaster) + "; " + screen());
+    walk.shot("desk-gm-opened");
+    QVERIFY(pmj->set(QStringLiteral("Master"), 30));
+    QTest::qWait(300);
+    NOTE(5, iom->grandMasterValue() == 255 && desk->grandMasterWaiting(),
+         "desk GM: the fader low and moved: the Grand Master stays at 100 %, waiting to pick up", screen());
+    walk.shot("desk-gm-fader-low");
+    if (chip != nullptr && chip->isVisible())
+        walk.shot("desk-gm-chip", chip);
+    QVERIFY(pmj->ramp(QStringLiteral("Master"), 30, 127, 300));
+    QTest::qWait(300);
+    NOTE(5, !desk->grandMasterWaiting() && iom->grandMasterValue() == 255, "desk GM: brought up to the top: picked up", screen());
+    walk.shot("desk-gm-picked-up");
+    QVERIFY(pmj->ramp(QStringLiteral("Master"), 127, 64, 200));
+    QTest::qWait(300);
+    NOTE(5, qAbs(int(iom->grandMasterValue()) - 128) <= 3, "desk GM: then it follows (half way: 50 %)", screen());
+    walk.shot("desk-gm-follows");
+    iom->setGrandMasterValue(255);
+    desk->clear(DeskRecord::GrandMaster);
     NOTE(0, dialogs.seen.isEmpty(), "(no dialog the step does not mention)", dialogs.seen.join(" | "));
     walk.write();
     walk.dir.clear();
@@ -1597,7 +1658,9 @@ void BenchWalk_Test::s7AllOffAndTheFountainRelays()
                 driver.stop();
                 return;
             }
-            QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, menu->actionGeometry(pick).center());
+            // Queued: the editor's own loop must not run inside this timer's callback.
+            const QPoint p = menu->actionGeometry(pick).center();
+            QTimer::singleShot(0, menu, [menu, p]() { QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, p); });
             return;
         }
         QWidget *dlg = nullptr;
