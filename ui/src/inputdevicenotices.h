@@ -74,6 +74,11 @@ public:
          *  one a replugged spare goes to). */
         bool sameNameHere = false;
         bool spareHere = false;
+        /** Not connected, and never connected on this computer: the show
+         *  was written at another desk, which has it
+         *  (SurfaceAutoPatch::fromAnotherDesk()). Not said, not in the
+         *  footer: nothing is missing here. */
+        bool otherDesk = false;
     };
     /** What is said for @p d gone: @p disconnected (it was here), else
      *  not connected (the show opened without it); in a whole sentence. */

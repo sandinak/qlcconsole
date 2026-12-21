@@ -76,9 +76,16 @@ SurfaceAutoPatch::SurfaceAutoPatch(Doc *doc, QObject *parent)
         InputPatch *ip = m_doc->inputOutputMap()->inputPatch(universe);
         if (ip != nullptr && ip->plugin() != nullptr && !m_patched.contains(universe))
             setDeclined(ip->inputName(), false);
-        // A board patched here, by anyone, is one this computer has seen.
-        if (ip != nullptr && ip->plugin() != nullptr && SurfaceLayout::forProfile(ip->profileName()).isValid())
-            QSettings().setValue(kSeen + keyOf(ip->inputName()), true);
+        /* A board, a game pad or any other device patched here and live, by
+           anyone, is one this computer has seen: a show opened here without
+           it is then missing it, not carrying another desk's (seenHere()). */
+        if (ip != nullptr && ip->plugin() != nullptr
+            && (ip->plugin()->linesAreHardware() || SurfaceLayout::forProfile(ip->profileName()).isValid()))
+        {
+            markSeenHere(ip->inputName());
+            if (!ip->inputUID().isEmpty())
+                markSeenHere(ip->inputUID());
+        }
         // Patched by anyone but the pad set-up: no longer its stand-in.
         if (!m_settingUpPad)
             m_padStandIns.remove(universe);
@@ -140,6 +147,30 @@ QStringList SurfaceAutoPatch::layoutsFor(const QString &device) const
                 && SurfaceLayout::forProfile(p->name()).isValid())
                 out << p->name();
     return out;
+}
+
+void SurfaceAutoPatch::markSeenHere(const QString &device)
+{
+    if (device.trimmed().isEmpty())
+        return;
+    QSettings s;
+    if (!s.value(kSeen + keyOf(device), false).toBool())
+        s.setValue(kSeen + keyOf(device), true);
+}
+
+bool SurfaceAutoPatch::fromAnotherDesk(const Doc *doc, quint32 universe)
+{
+    InputOutputMap *iom = doc != nullptr ? doc->inputOutputMap() : nullptr;
+    Universe *uni = iom != nullptr ? iom->universe(universe) : nullptr;
+    if (uni == nullptr)
+        return false;
+    if (const InputPatch *ip = uni->inputPatch())
+        if (ip->plugin() != nullptr)
+            return false;       // live here
+    for (const Universe::OfflinePatch &op : uni->offlinePatches())
+        if (op.tag == Universe::InputPatchTag && !op.uid.isEmpty())
+            return !seenHere(op.uid);
+    return false;
 }
 
 bool SurfaceAutoPatch::isDeclined(const QString &device)
@@ -851,7 +882,13 @@ SurfaceAutoPatch::BoardState SurfaceAutoPatch::boardState(quint32 universe) cons
         return NoBoard;
     for (const Universe::OfflinePatch &op : uni->offlinePatches())
         if (op.tag == Universe::InputPatchTag && !op.uid.isEmpty() && SurfaceLayout::forProfile(op.profile).isValid())
+        {
+            /* Never here on this computer: the desk the show was written at
+               had it. Nothing is missing here, used or not. */
+            if (!seenHere(op.uid))
+                return BoardOtherDesk;
             return isUsed(universe) ? BoardUnpluggedUsed : BoardUnpluggedDefaultOnly;
+        }
     return NoBoard;
 }
 

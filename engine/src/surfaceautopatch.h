@@ -123,6 +123,15 @@ public:
     /** This computer has had @p device set up (by itself, or patched by hand
      *  in some show) before. */
     static bool seenHere(const QString &device);
+    /** Record that @p device was live here (any input device on a hardware
+     *  line, a board or not: the patch hook does it for every one). */
+    static void markSeenHere(const QString &device);
+    /** @p universe's input is kept for a device this computer has never had
+     *  (seenHere() false): the show was written at another desk, which had
+     *  it. Such a device is not missing here, and is not warned about; it is
+     *  kept in the show, untouched, for that desk. False for a live input,
+     *  no input, or a device that has been here (that one is missing). */
+    static bool fromAnotherDesk(const Doc *doc, quint32 universe);
     /** The layouts that fit @p device, the default first (empty: none). */
     QStringList layoutsFor(const QString &device) const;
 
@@ -179,7 +188,9 @@ public:
         NoBoard,                    ///< no control surface here (or none kept)
         BoardPresent,               ///< plugged in
         BoardUnpluggedUsed,         ///< unplugged, the show uses it (usedBy()): worth a chip
-        BoardUnpluggedDefaultOnly   ///< unplugged, only its auto set-up: not worth one
+        BoardUnpluggedDefaultOnly,  ///< unplugged, only its auto set-up: not worth one
+        BoardOtherDesk              ///< kept for a board this computer has never had
+                                    ///< (fromAnotherDesk()): another desk's, not missing
     };
     BoardState boardState(quint32 universe) const;
     /** Every universe whose board is in @p state (ascending). */

@@ -509,6 +509,14 @@ show was opened without it:
   through Apple's GameController framework (Xbox, DualShock 4, DualSense)
   or through IOKit — and, should the system not announce it, within a few
   seconds anyway.
+- **Another desk's device is not news either.** A show written on another
+  computer keeps that computer's controllers and boards. One **this
+  computer has never had** is not missing here: no notice, nothing in the
+  footer, and **Connections ▸ Devices** says *another desk's — never
+  plugged in here, kept for that desk*. Its patch is saved unchanged, so
+  the show works again where it came from. Once it has been connected here
+  it is this computer's too, and said when it goes, as above (see
+  [A board from another desk](control-surfaces.md#unplugged-boards)).
 - **A quick drop is not news.** A pad that drops out and is back within
   a couple of seconds (Bluetooth waking, reconnecting) is not mentioned.
 - **Two of the same pad** are told apart by their serial number, where the

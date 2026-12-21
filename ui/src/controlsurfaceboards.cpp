@@ -219,6 +219,8 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
     {
         QList<quint32> offline = ap->boardsIn(SurfaceAutoPatch::BoardUnpluggedUsed);
         offline << ap->boardsIn(SurfaceAutoPatch::BoardUnpluggedDefaultOnly);
+        const QList<quint32> otherDesk = ap->boardsIn(SurfaceAutoPatch::BoardOtherDesk);
+        offline << otherDesk;
         std::sort(offline.begin(), offline.end());
         for (quint32 u : std::as_const(offline))
         {
@@ -245,6 +247,12 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
                    computer is, calmly (no warning sign: nothing is wrong). */
                 b.status = tr("Not plugged in here");
                 b.state = tr("Not plugged in here");
+                /* Never on this computer: the desk the show came from had it. */
+                if (otherDesk.contains(u))
+                {
+                    b.status = tr("Another desk's board: never plugged in here, kept for that desk");
+                    b.state = tr("Another desk's");
+                }
                 out << b;
                 break;
             }
@@ -305,6 +313,12 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
                 b.plugin = kept.plugin;
                 b.status = tr("Not plugged in here");
                 b.state = tr("Not plugged in here");
+                /* Never on this computer: the desk the show came from had it. */
+                if (!SurfaceAutoPatch::seenHere(kept.uid))
+                {
+                    b.status = tr("Another desk's device: never plugged in here, kept for that desk");
+                    b.state = tr("Another desk's");
+                }
             }
             b.name = profile.isEmpty() ? b.device : shortNameOf(profile, b.device);
             b.declined = SurfaceAutoPatch::isDeclined(b.device);

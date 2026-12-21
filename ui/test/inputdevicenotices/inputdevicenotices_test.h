@@ -43,6 +43,7 @@ private slots:
     void aReconnectIsSaidAndClearsTheFooter();
     void aFlapIsNotSaid();
     void absentWhenTheShowOpensIsSaid();
+    void anotherDesksDeviceIsNotSaid();
     void onlyDeviceInputsCount();
     void theDefaultSettleIsTwoAndAHalfSeconds();
     void aControllerSlotSaysWhichIsInUse();

@@ -27,6 +27,7 @@
 
 #include "inputdevicenotices_test.h"
 #include "inputdevicenotices.h"
+#include "surfaceautopatch.h"
 #include "inputoutputpatcheditor.h"
 #include "showtreecontroller.h"
 #include "virtualconsole.h"
@@ -325,6 +326,38 @@ void InputDeviceNotices_Test::absentWhenTheShowOpensIsSaid()
     QVERIFY2(said.at(0).at(0).toString().contains("not connected — universe 2"),
              qPrintable(said.at(0).at(0).toString()));
     QCOMPARE(said.at(0).at(1).toBool(), true);
+}
+
+/* A show written at another desk (owner 12-21): a device this computer has
+   never had is that desk's, kept in the show for it. Opening the show here
+   says nothing about it and puts nothing in the footer; one that has been
+   here is said as before. */
+void InputDeviceNotices_Test::anotherDesksDeviceIsNotSaid()
+{
+    rescanned(m_stub, QStringList() << "Keyboard");     // not on this desk
+    QSettings().remove(QStringLiteral("surfaces/seen/") + kPad);
+    QVERIFY(SurfaceAutoPatch::fromAnotherDesk(m_doc, 1));
+    InputDeviceNotices notices(m_doc);
+    QCOMPARE(notices.devices().count(), 1);
+    QVERIFY(notices.devices().first().otherDesk);
+    notices.reset();                                    // the show just opened
+    QSignalSpy said(&notices, &InputDeviceNotices::notice);
+    notices.settleNow();
+    QCOMPARE(said.count(), 0);
+    QVERIFY(footerEntry().key.isEmpty());
+
+    // Plugged in here: this computer's from then on, and said when it goes.
+    rescanned(m_stub, QStringList() << "Keyboard" << kPad);
+    QTRY_VERIFY(m_doc->inputOutputMap()->inputPatch(1) != nullptr
+                && m_doc->inputOutputMap()->inputPatch(1)->plugin() != nullptr);
+    QVERIFY(SurfaceAutoPatch::seenHere(kPad));
+    notices.settleNow();
+    said.clear();
+    rescanned(m_stub, QStringList() << "Keyboard");
+    notices.settleNow();
+    QCOMPARE(said.count(), 1);
+    QVERIFY2(said.at(0).at(0).toString().contains("disconnected"), qPrintable(said.at(0).at(0).toString()));
+    QVERIFY(!footerEntry().key.isEmpty());
 }
 
 void InputDeviceNotices_Test::onlyDeviceInputsCount()

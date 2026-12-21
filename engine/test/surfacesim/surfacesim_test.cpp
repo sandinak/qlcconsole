@@ -2468,6 +2468,87 @@ void SurfaceSim_Test::aBoardNewToThisComputerAsksBeforeItIsSetUp()
     m_stub->m_acceptShowControl = false;
 }
 
+/* A show is portable between desks (owner 12-21: "files are portable between
+   desks that have different configs locally"). A board kept in the show
+   that this computer has never had is the desk the show was written at's:
+   not missing here, used or not, and nothing about it is red. One that has
+   been here and is gone is missing, as before. */
+void SurfaceSim_Test::anotherDesksBoardIsNotMissingHere()
+{
+    loadAllProfiles(m_doc);
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    const QString port = QStringLiteral("APC40 mkII");
+    const quint32 u = setUpAndUnplug(m_doc, m_stub, port, &patched, ap);
+    QVERIFY(u != UINT_MAX);
+    QVERIFY(SurfaceAutoPatch::seenHere(port));          // it was live here
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedDefaultOnly);
+    QVERIFY(!SurfaceAutoPatch::fromAnotherDesk(m_doc, u));
+
+    // The same show opened on a desk that never had it.
+    forgetBoard(port);
+    QVERIFY(SurfaceAutoPatch::fromAnotherDesk(m_doc, u));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardOtherDesk);
+    // Used by the show (a trigger a person gave it): still another desk's, never missing.
+    ControlMap *cm = m_doc->controlMap();
+    cm->setBinding(ControlMap::Binding(u, 100, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::StartOnly));
+    QVERIFY(ap->isUsed(u));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardOtherDesk);
+    QVERIFY(ap->boardsIn(SurfaceAutoPatch::BoardUnpluggedUsed).isEmpty());
+    QCOMPARE(ap->boardsIn(SurfaceAutoPatch::BoardOtherDesk), QList<quint32>({ u }));
+    // The show's record is untouched: kept for that desk.
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    bool kept = false;
+    for (const Universe::OfflinePatch &op : iom->universe(u)->offlinePatches())
+        kept = kept || (op.tag == Universe::InputPatchTag && op.uid == port);
+    QVERIFY2(kept, "the other desk's board was dropped from the show");
+
+    // Plugged in here once: from then on it is this computer's, and missing when gone.
+    m_stub->m_lineNames = QStringList() << port;
+    emit m_stub->configurationChanged();
+    QTRY_VERIFY(iom->inputPatch(u) != nullptr && iom->inputPatch(u)->plugin() != nullptr);
+    QVERIFY(SurfaceAutoPatch::seenHere(port));
+    QVERIFY(!SurfaceAutoPatch::fromAnotherDesk(m_doc, u));      // live
+    m_stub->m_lineNames = QStringList() << QStringLiteral("(no device)");
+    emit m_stub->configurationChanged();
+    QTRY_VERIFY(iom->inputPatch(u) == nullptr || iom->inputPatch(u)->plugin() == nullptr);
+    QVERIFY(!SurfaceAutoPatch::fromAnotherDesk(m_doc, u));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
+
+    QVERIFY(cm->removeBinding(ControlMap::job(ControlMap::BlackoutTarget)));
+    forgetBoard(port);
+    ap->setEnabled(false);
+    m_stub->m_hasFeedback = false;
+    m_stub->m_acceptShowControl = false;
+}
+
+/* Any device live on a hardware line is one this computer has seen -- a game
+   pad, a MIDI box with no drawn layout -- not only a known board. */
+void SurfaceSim_Test::anyDevicePatchedHereIsSeenHere()
+{
+    const QString name = QStringLiteral("Some MIDI Box 7");
+    forgetBoard(name);
+    QVERIFY(!SurfaceAutoPatch::seenHere(name));
+    m_stub->m_linesAreHardware = true;
+    m_stub->m_lineNames = QStringList() << name;
+    emit m_stub->configurationChanged();
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    QVERIFY(iom->setInputPatch(0, m_stub->name(), QString(), 0));
+    QVERIFY(iom->inputPatch(0) != nullptr && iom->inputPatch(0)->plugin() != nullptr);
+    QVERIFY(SurfaceAutoPatch::seenHere(name));
+    // A protocol's line (Art-Net, OSC) is no device of a desk: not recorded.
+    const QString net = QStringLiteral("192.168.9.9");
+    forgetBoard(net);
+    iom->setInputPatch(0, QString(), QString(), QLCIOPlugin::invalidLine());
+    m_stub->m_linesAreHardware = false;
+    m_stub->m_lineNames = QStringList() << net;
+    emit m_stub->configurationChanged();
+    QVERIFY(iom->setInputPatch(0, m_stub->name(), QString(), 0));
+    QVERIFY(!SurfaceAutoPatch::seenHere(net));
+    iom->setInputPatch(0, QString(), QString(), QLCIOPlugin::invalidLine());
+    forgetBoard(name);
+}
+
 void SurfaceSim_Test::notNowAsksAgainAndNeverNeverDoes()
 {
     loadAllProfiles(m_doc);

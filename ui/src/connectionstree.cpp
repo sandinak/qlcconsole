@@ -2478,12 +2478,21 @@ void ConnectionsTree::refresh()
             {
                 QTreeWidgetItem *ghostLine = new QTreeWidgetItem(pitem);
                 ghostLine->setText(COL_NAME, it.key());
-                ghostLine->setText(COL_DETAIL, tr("input · not connected — kept, reconnects by itself"));
+                /* Never plugged in on this computer: the desk the show was
+                   written at has it (SurfaceAutoPatch::fromAnotherDesk()). */
+                const bool otherDesk = !SurfaceAutoPatch::seenHere(it.key());
+                ghostLine->setText(COL_DETAIL, otherDesk
+                    ? tr("input · another desk's — never plugged in here, kept for that desk")
+                    : tr("input · not connected — kept, reconnects by itself"));
                 ghostLine->setForeground(COL_NAME, absentBrush);
                 ghostLine->setForeground(COL_DETAIL, absentBrush);
                 ghostLine->setData(COL_NAME, ROLE_LINENAME, it.key());
                 ghostLine->setData(COL_NAME, ROLE_PLUGIN, plugin->name());
-                setRowTooltip(ghostLine, tr(
+                setRowTooltip(ghostLine, otherDesk ? tr(
+                    "<b>%1</b><br>Another desk's: this computer has never had it. The show "
+                    "was written where it is, and keeps its patch for that desk -- nothing is "
+                    "missing here. Plug it in here and it is patched again by itself.")
+                    .arg(it.key().toHtmlEscaped()) : tr(
                     "<b>%1</b><br>Not connected: switched off, asleep, out of range or "
                     "unplugged. Its universe stays patched to it -- profile and controller "
                     "roles too -- and picks it up again by itself the moment it is back, "

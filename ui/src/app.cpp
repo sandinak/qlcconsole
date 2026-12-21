@@ -2639,6 +2639,14 @@ void App::updateOutputReadiness()
             // A controller or MIDI device away: InputDeviceNotices' own entry.
             continue;
         }
+        else if ((p.kind == QLatin1String("input") || p.kind == QLatin1String("feedback"))
+                 && SurfaceAutoPatch::fromAnotherDesk(m_doc, p.universe))
+        {
+            /* The input (and its board's feedback) of a device this computer
+               has never had: the desk the show was written at has it. Kept
+               for that desk, and nothing is missing here. */
+            continue;
+        }
         else if (p.missingInterface.isEmpty() == false)
         {
             // Kept offline: the interface/network (an Art-Net address, most
