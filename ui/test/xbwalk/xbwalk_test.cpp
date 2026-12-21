@@ -1286,6 +1286,17 @@ void XBWalk_Test::xb25F1IsMomentary()
     QVERIFY(clickCue(m_musicStart));
     shot(QStringLiteral("click-musicstart"), QStringLiteral("clicked 3.0.3 Music Start in the Show Tree"));
     QListWidget *hits = v->findChild<QListWidget *>(QStringLiteral("stCueSubGoHits"));
+    /* On 0.7 the cue page keeps Sub GO behind "More Cue Settings ▸" (the depth
+       plan's fold). A person clicks it, so the walk does, and says what it
+       read; the hits must then be on the screen. */
+    QToolButton *more = v->findChild<QToolButton *>(QStringLiteral("stCueMore"));
+    if (hits != nullptr && !hits->isVisible() && more != nullptr && more->isVisible() && !more->isChecked())
+    {
+        const QString said = more->text();
+        QTest::mouseClick(more, Qt::LeftButton);
+        settle(200);
+        shot(QStringLiteral("more-cue-settings"), QStringLiteral("clicked \"%1\" on the cue's page").arg(said));
+    }
     QStringList listed;
     if (hits != nullptr)
         for (int i = 0; i < hits->count(); ++i)
