@@ -1201,9 +1201,10 @@ void BenchWalk_Test::s2GoHeldDownFiresOnce()
     key(m_app, true, Qt::Key_Space, Qt::NoModifier, " ");
     key(m_app, false, Qt::Key_Space, Qt::NoModifier, " ");
     QTest::qWait(400);
-    NOTE(2, !said.isEmpty(), "(Space pressed once, nothing clicked since Operate)",
+    // Not on the page: after Operate the keyboard is on the tab bar, where Space is no GO.
+    SEE(2, !said.isEmpty(), "Space pressed once, nothing clicked since Operate: GO",
          QString("keyboard on %1; commands: %2; step %3").arg(focusSpace, said.isEmpty() ? QString("none") : said.join(" / "))
-             .arg(ch->currentStepIndex()));
+             .arg(ch->currentStepIndex()), false);
     walk.shot("space-before-a-click");
     if (!said.isEmpty())
         QTest::qWait(1200);     // past the guard
