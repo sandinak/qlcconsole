@@ -11306,7 +11306,9 @@ void App::initStatusBar()
     m_statusTeachingLabel = new QLabel(tr("TEACHING"), this);
     m_statusTeachingLabel->setObjectName(QStringLiteral("footerTeaching"));
     m_statusTeachingLabel->setCursor(Qt::PointingHandCursor);
-    FooterChips::setStyle(m_statusTeachingLabel, QStringLiteral("QLabel { color: #1e73be; font-weight: bold; }"));
+    // The Student chips' blue, written once for TEACHING and the level chip.
+    const QString studentBlue = QStringLiteral("QLabel { color: #1e73be; font-weight: bold; }");
+    FooterChips::setStyle(m_statusTeachingLabel, studentBlue);
     m_statusTeachingLabel->setProperty("helpTopic", QStringLiteral("teaching.md"));
     m_statusTeachingLabel->installEventFilter(this);
     m_statusTeachingLabel->hide();
@@ -11316,7 +11318,7 @@ void App::initStatusBar()
     m_statusLevelLabel = new QLabel(this);
     m_statusLevelLabel->setObjectName(QStringLiteral("footerLevel"));
     m_statusLevelLabel->setCursor(Qt::PointingHandCursor);
-    FooterChips::setStyle(m_statusLevelLabel, QStringLiteral("QLabel { color: #1e73be; font-weight: bold; }"));
+    FooterChips::setStyle(m_statusLevelLabel, studentBlue);
     m_statusLevelLabel->setProperty("helpTopic", QStringLiteral("getting-started.md#levels"));
     m_statusLevelLabel->installEventFilter(this);
     m_statusLevelLabel->hide();

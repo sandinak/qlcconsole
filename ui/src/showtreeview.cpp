@@ -4488,6 +4488,7 @@ void ShowTreeView::patchRows(QTreeWidgetItem *old, QTreeWidgetItem *fresh)
 
 void ShowTreeView::buildTree()
 {
+    ++m_buildCount;
     const ResolveScope resolveOnce(this);
     // A production added or removed shows or hides the switcher (Q75).
     updateProductionSwitcher();

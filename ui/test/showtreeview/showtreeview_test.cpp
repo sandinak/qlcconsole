@@ -269,7 +269,8 @@ void ShowTreeView_Test::aThemeChangeBuildsTheTreeOnce()
     ShowTreeView view(nullptr, m_doc);
     QTest::qWait(50);
     const QStringList text = treeText(view.tree());
-    QSignalSpy built(view.tree()->model(), SIGNAL(modelReset()));   // buildTree() clears it
+    // buildTree() patches the rows (no model reset): its own count.
+    const int before = view.m_buildCount;
     for (int change = 1; change <= 2; ++change)
     {
         for (QEvent::Type type : { QEvent::PaletteChange, QEvent::StyleChange, QEvent::PaletteChange })
@@ -278,7 +279,7 @@ void ShowTreeView_Test::aThemeChangeBuildsTheTreeOnce()
             QCoreApplication::sendEvent(&view, &e);
         }
         QTest::qWait(50);
-        QCOMPARE(int(built.count()), change);
+        QCOMPARE(view.m_buildCount - before, change);
     }
     QCOMPARE(treeText(view.tree()), text);
 }

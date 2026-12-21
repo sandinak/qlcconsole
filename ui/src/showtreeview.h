@@ -1814,6 +1814,7 @@ private:
     bool m_reloading = false;
     bool m_renaming = false;
     bool m_restyleQueued = false;       //!< changeEvent(): a rebuild for the new theme is on its way
+    int m_buildCount = 0;               //!< buildTree() calls (a test counts them: rows are patched, not reset)
     QList<QPair<quint32, quint32>> m_multi;
     bool m_applyingMulti = false;
     void slotTreeItemRenamed(QTreeWidgetItem *item, int column);

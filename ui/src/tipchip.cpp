@@ -80,7 +80,14 @@ TipChip::TipChip(QWidget *parent)
 
     /* A calm outline, never a warning's fill: a tip is not a problem. */
     auto style = [this]() {
-        setStyleSheet(QStringLiteral("QFrame#tipChip { %1 border-radius: 3px; }")
+        /* Its buttons are the footer's: the page's text on the footer, in a
+           thin outline. A native push button drew a light face whose words
+           did not read on the light themes (footercontrast: Got It 1.2:1 on
+           tan, train/next-m 2026-12-20). */
+        setStyleSheet(QStringLiteral("QFrame#tipChip { %1 border-radius: 3px; }"
+                                     " QFrame#tipChip QPushButton, QFrame#tipChip QToolButton {"
+                                     " color: palette(window-text); background: transparent;"
+                                     " %1 border-radius: 3px; padding: 0 6px; }")
                       .arg(StateColours::outlineStyle(StateColours::Muted, 1)));
     };
     style();
