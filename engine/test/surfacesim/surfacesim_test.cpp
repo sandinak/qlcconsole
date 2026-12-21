@@ -5217,12 +5217,18 @@ void SurfaceSim_Test::theXTouchsCursorKeysPutALayersLightsOnTheFaders()
     QVERIFY2(qAbs(child - 64) <= 2, qPrintable(QString::number(child)));
     QVERIFY(!bce->pendingFixtureLevel(dim2, nullptr));
 
-    // ▲: back to the cue's layers, ST.
+    // ▲: back to the cue's layers, ST; Dim 2's own value stays inside All, no strip of its own.
     QVERIFY(xtKey(xt, 96));
     settle();
     QCOMPARE(bt->level(u), Lv::Cue);
     QCOMPARE(xt.lamp(75u), int(BoardTransport::mcuSegment(QLatin1Char('S'))));
     QCOMPARE(bt->stripLayer(u, 0), layer1);
+    for (int i = 1; i < 8; ++i)
+        if (bt->stripLayer(u, i) != ShowTree::invalidId())
+        {
+            const ShowTree::Layer *sl = st->cue(c1)->layer(bt->stripLayer(u, i));
+            QVERIFY2(sl == nullptr || sl->parent != layer1, qPrintable(QStringLiteral("strip %1 is All's child").arg(i + 1)));
+        }
     QCOMPARE(xt.lamp(up), 0);
     // ▼ again, then the jog to cue 2: back to its layers.
     QVERIFY(xtKey(xt, 97));
