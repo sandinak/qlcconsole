@@ -1223,7 +1223,11 @@ void BenchWalk_Test::s2GoHeldDownFiresOnce()
     walk.shot("operate-run-tab");
 
     QStringList said;
-    const QMetaObject::Connection c = connect(doc->showControl(), &ShowControl::commandHandled, this,
+    /* The context dies with this step (declared after said, so first): a
+       QVERIFY that leaves early disconnects it, and the next step's GO
+       doesn't write into a list that's gone (S3 crashed so on train/next-p). */
+    QObject sayCtx;
+    const QMetaObject::Connection c = connect(doc->showControl(), &ShowControl::commandHandled, &sayCtx,
         [&said](const QString &what, bool done) { said << (done ? what : what + " (not carried out)"); });
     NOTE(2, activate(m_app), "(the window has the keyboard)", focusName());
 
@@ -1299,7 +1303,8 @@ void BenchWalk_Test::s3RunTabStopNeedsTwoPresses()
     QTRY_VERIFY(ch->isRunning());
     QTRY_VERIFY(stop->isEnabled());
     QStringList said;
-    const QMetaObject::Connection c = connect(m_app->doc()->showControl(), &ShowControl::commandHandled, this,
+    QObject sayCtx;     // as S2: gone with this step, early return or not
+    const QMetaObject::Connection c = connect(m_app->doc()->showControl(), &ShowControl::commandHandled, &sayCtx,
         [&said](const QString &what, bool done) { said << (done ? what : what + " (not carried out)"); });
     QTest::qWait(1500);         // past the double-GO guard after the GO (a Stop inside it is held)
     NOTE(3, true, "Start: Operate, the Run tab, the list playing (GO clicked once)",
