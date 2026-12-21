@@ -44,6 +44,7 @@
 #include <QTreeWidget>
 #include <QtTest>
 
+#include <algorithm>
 #include <fcntl.h>
 #include <sys/file.h>
 #include <unistd.h>
@@ -1149,11 +1150,21 @@ void XBWalk_Test::xb18ATrackedLayerCantBeEntered()
     check(QStringLiteral("the footer says to ride it and press ENTER first"),
           footer.contains(QStringLiteral("ride it")) && footer.contains(QStringLiteral("ENTER")), footer);
     /* The owner's 09:00:53 (bench 2026-12-21): ENTER here, nothing ridden.
-       The board log said "Store: " and nothing lit; it must say so. */
+       The board log said "Store: " and the ENTER lamp never lit, so the
+       owner saw nothing: "enter doesn't hilight or work". */
+    const int sentBefore = int(m_xt->received().size());
     press(QStringLiteral("enter-nothing"), kEnter);
     const QString said = m_app->statusBar()->currentMessage();
     check(QStringLiteral("ENTER with nothing moved: the footer says nothing to store"),
           said.contains(QStringLiteral("nothing to store"), Qt::CaseInsensitive), said);
+    QStringList enterLamp;
+    const QList<QByteArray> sent = m_xt->received();
+    for (int i = sentBefore; i < sent.size(); ++i)
+        if (sent.at(i).size() >= 3 && (uchar(sent.at(i).at(0)) & 0xF0) == 0x90 && uchar(sent.at(i).at(1)) == kEnter)
+            enterLamp << QString::number(uchar(sent.at(i).at(2)));
+    check(QStringLiteral("ENTER with nothing moved: its lamp lights"),
+          std::any_of(enterLamp.cbegin(), enterLamp.cend(), [](const QString &v) { return v.toInt() > 0; }),
+          QStringLiteral("ENTER lamp velocities sent after the press [%1]").arg(enterLamp.join(QLatin1Char(','))));
 }
 
 /* XB19: click 0.0.1 Setup, SEL under Washes, DOWN (LY), no light picked;
