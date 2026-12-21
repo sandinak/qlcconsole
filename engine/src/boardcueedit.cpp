@@ -208,7 +208,7 @@ bool BoardCueEdit::pendingFixtureLevel(quint32 fixtureId, int *level) const
     return true;
 }
 
-bool BoardCueEdit::setColourPart(quint32 fixtureId, int part, int value)
+bool BoardCueEdit::setColourPart(quint32 fixtureId, int part, int value, const QList<int> &from)
 {
     QString why;
     if (!begin(&why))
@@ -231,7 +231,7 @@ bool BoardCueEdit::setColourPart(quint32 fixtureId, int part, int value)
             return false;
         }
     }
-    const bool ok = m_session->setColourPart(part, value);
+    const bool ok = m_session->setColourPart(part, value, from);
     if (fixtureId != invalidId())
         m_session->setScope(RefineSession::LayerScope);
     return ok;

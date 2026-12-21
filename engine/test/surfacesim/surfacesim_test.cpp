@@ -5342,6 +5342,167 @@ void SurfaceSim_Test::theXTouchMixesALayersColourOnItsFaders()
     QCOMPARE(bt->level(u), Lv::Cue);
 }
 
+void SurfaceSim_Test::theRealXTouchStreamRidesAColourOnlyLightInsideALayer()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    BoardCueEdit *bce = m_doc->programmer()->boardCueEdit();
+    using S = BoardTransport::StripState;
+    using Lv = BoardTransport::Level;
+    // Washes, as on the owner's show: RGB lights with no dimmer, Blue at 47% (121).
+    FixtureGroup *g = new FixtureGroup(m_doc);
+    g->setName(QStringLiteral("Washes"));
+    m_doc->addFixtureGroup(g);
+    QList<Fixture *> washes;
+    for (int i = 0; i < 2; ++i)
+    {
+        Fixture *w = new Fixture(m_doc);
+        w->setName(QStringLiteral("T%1-SW").arg(i + 1));
+        QLCFixtureDef *def = w->genericRGBPanelDef(1, Fixture::RGB, false);
+        w->setFixtureDefinition(def, w->genericRGBPanelMode(def, Fixture::RGB, false, 100, 100));
+        w->setUniverse(0);
+        w->setAddress(20 + 3 * quint32(i));
+        m_doc->addFixture(w);
+        QVERIFY(!w->hasDimmer());
+        g->assignFixture(w->id());
+        washes << w;
+    }
+    const quint32 w1 = washes.at(0)->id(), w2 = washes.at(1)->id();
+    QLCPalette *blue = new QLCPalette(QLCPalette::Color, m_doc);
+    blue->setName(QStringLiteral("Blue"));
+    blue->setValues({ QLCPalette::colorToString(Qt::blue, Qt::black) });
+    m_doc->addPalette(blue);
+    QLCPalette *dim = new QLCPalette(QLCPalette::Dimmer, m_doc);
+    dim->setName(QStringLiteral("47%"));
+    dim->setValue(121);
+    m_doc->addPalette(dim);
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr);
+    const quint32 c1 = list->cues.at(0).id;
+    ShowTree::Target t;
+    t.groups << g->id();
+    const quint32 layer = st->addLayer(c1, t);
+    QVERIFY(st->setLayerLook(c1, layer, st->lookForPalette(blue->id())));
+    QVERIFY(st->setLayerLook(c1, layer, st->lookForPalette(dim->id())));
+    quint32 open = ShowTree::invalidId();
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    h.openLayer = [&open, bce, st](quint32 cueId, quint32 layerId) {
+        open = layerId;
+        const ShowTree::Cue *c = st->cue(cueId);
+        const ShowTree::Layer *l = c != nullptr ? c->layer(layerId) : nullptr;
+        bce->setOpenLayer(cueId, l != nullptr ? l->target : ShowTree::Target());
+    };
+    h.openLayerId = [&open]() { return open; };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    QSignalSpy said(bt, &BoardTransport::said);
+    // What the board sent, byte for byte (the board log's IN lines).
+    auto board = [&xt](std::initializer_list<const char *> lines) {
+        for (const char *hex : lines)
+            if (!xt.raw(QByteArray::fromHex(hex)))
+                return false;
+        return true;
+    };
+    const SurfaceLayout l = SurfaceLayout::forProfile(QStringLiteral("Behringer X-Touch"));
+    const quint32 fader1 = l.strips().faders.at(0);
+    auto out = [this](quint32 fid, int type) {
+        dimLevel(m_doc);    // a few frames
+        const Fixture *f = m_doc->fixture(fid);
+        const quint32 ch = f->address() + f->channelNumber(type, QLCChannel::MSB);
+        QList<Universe *> ua = m_doc->inputOutputMap()->claimUniverses();
+        const int v = ua.isEmpty() ? -1 : int(uchar(ua.first()->preGMValues().at(int(ch))));
+        m_doc->inputOutputMap()->releaseUniverses(false);
+        return v;
+    };
+
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    settle();
+    for (int i = 0; i < 4 && open != layer; ++i)
+        QVERIFY(xtKey(xt, 99));
+    QCOMPARE(open, layer);
+    QVERIFY(xtKey(xt, 97));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Layer);
+    QCOMPARE(bt->stripFixture(u, 0), w1);
+    QCOMPARE(bt->fixtureLevel(u, w1), 121);
+    QCOMPARE(out(w1, QLCChannel::Blue), 121);
+
+    /* 08:58:03: both faders touched (each reports where its motor put it),
+       fader 1 pushed up 7744 -> 11520 in the board's own steps, let go. */
+    xt.takeOutput();
+    QVERIFY(board({ "90687f", "e0403c", "90697f", "e1403c", "e0403e", "e0403f", "e00041", "e04043",
+                    "e00047", "e0004b", "e0404e", "e04051", "e00054", "e00056", "e04057", "e00059",
+                    "e0005a", "e0005a", "e0005a" }));
+    int level = -1;
+    QVERIFY2(bce->pendingFixtureLevel(w1, &level), qPrintable(lastSaid(said)));
+    QCOMPARE(level, 180);                                   // 11520 of 16383
+    QVERIFY(!bce->pendingFixtureLevel(w2, nullptr));        // a hand resting on fader 2 changes nothing
+    QCOMPARE(bt->stripState(u, 0), S::Changed);
+    QCOMPARE(bt->stripState(u, 1), S::Own);
+    QVERIFY2(xtStripLine(m_stub, 1).value(0).endsWith(QLatin1Char('*')), qPrintable(xtStripLine(m_stub, 1).join(QLatin1Char('|'))));
+    // On stage: the light's blue at its new level (the level scales its colour), the other as it was.
+    QCOMPARE(out(w1, QLCChannel::Blue), 180);
+    QCOMPARE(out(w2, QLCChannel::Blue), 121);
+    QVERIFY(board({ "806900", "806800" }));
+    // Let go: the motor is sent where the hand left it, never back to 121.
+    const QList<int> motor = sentTo(xt, fader1);
+    QVERIFY2(!motor.isEmpty() && motor.last() == 180,
+             qPrintable(QStringLiteral("fader 1's motor: %1").arg(motor.isEmpty() ? -1 : motor.last())));
+
+    // ENTER: kept as T1-SW's own Dimmer in this cue; its colour stays the layer's.
+    QVERIFY(board({ "90537f", "805300" }));
+    int kept = -1;
+    for (const ShowTree::Layer &cl : st->cue(c1)->layers)
+        if (cl.parent == layer && cl.target.fixtures == QList<quint32>({ w1 }))
+            if (const ShowTree::Look *look = cl.look(ShowTree::KeyDimmer))
+                if (const QLCPalette *p = m_doc->palette(look->palettes.value(0, ShowTree::invalidId())))
+                    kept = p->values().value(0).toInt();
+    QCOMPARE(kept, 180);
+    QCOMPARE(out(w1, QLCChannel::Blue), 180);
+
+    // 09:00:53: ENTER with nothing to store says so, in the footer and the Board Log, and its lamp lights.
+    xt.takeOutput();
+    QVERIFY(board({ "90537f" }));
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("nothing to store")), qPrintable(lastSaid(said)));
+    const QString log = m_doc->surfaceSetup()->boardLog()->text(u);
+    QVERIFY2(log.contains(QStringLiteral("Store: nothing to store")), qPrintable(log.right(400)));
+    QVERIFY2(xt.lamp(128u + kXtEnter) > 0, qPrintable(QString::number(xt.lamp(128u + kXtEnter))));
+    QVERIFY(board({ "805300" }));
+
+    /* 09:02:15: SEL 1 picks T2-SW... here T1-SW, ▼ into its colour: the
+       faders show the colour itself (Blue full), not the dimmed output. */
+    QVERIFY(board({ "90187f", "801800", "90617f", "806100" }));
+    QCOMPARE(bt->level(u), Lv::Colour);
+    QStringList lower = xtStripLine(m_stub, 1);
+    QVERIFY2(lower.value(0) == QLatin1String("0%") && lower.value(1) == QLatin1String("0%")
+                 && lower.value(2) == QLatin1String("100%"),
+             qPrintable(lower.join(QLatin1Char('|'))));
+    // 09:02:23: a hand on Green, where its motor put it: nothing changes.
+    QVERIFY(board({ "90697f", "e10000" }));
+    QVERIFY(!bce->hasPending());
+    QCOMPARE(bt->stripState(u, 0), S::Own);
+    QCOMPARE(bt->stripState(u, 2), S::Own);
+    QVERIFY(board({ "806900" }));
+    // 09:02:26: Blue pulled down to 9216: only Blue changes; Red and Green stay as shown.
+    QVERIFY(board({ "906a7f", "e2407f", "e2007c", "e20076", "e2406d", "e20064", "e2405a", "e20052",
+                    "e2004b", "e20048", "806a00" }));
+    int v = -1;
+    QVERIFY(bce->pendingColourPart(w1, 2, &v));
+    QCOMPARE(v, 144);                                       // 9216 of 16383
+    QVERIFY(bce->pendingColourPart(w1, 0, &v));
+    QCOMPARE(v, 0);
+    QCOMPARE(bt->stripState(u, 0), S::Own);
+    QCOMPARE(bt->stripState(u, 1), S::Own);
+    QCOMPARE(bt->stripState(u, 2), S::Changed);
+    // On stage: the new blue, still scaled by the light's level (180 kept).
+    QCOMPARE(out(w1, QLCChannel::Blue), qRound(144 * 180 / 255.0));
+}
+
 void SurfaceSim_Test::onlyAColourBoardIsSentStripColours()
 {
     QString error;
