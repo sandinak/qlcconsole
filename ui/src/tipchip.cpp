@@ -95,6 +95,9 @@ TipChip::TipChip(QWidget *parent)
         FooterChips::setStyle(m_showMe, sheet.arg(QStringLiteral("QPushButton"), ink, line));
         FooterChips::setStyle(m_gotIt, sheet.arg(QStringLiteral("QPushButton"), ink, line));
         FooterChips::setStyle(m_more, sheet.arg(QStringLiteral("QToolButton"), ink, line));
+        // Its words too: on Blind's blue the page's text alone read 3.5:1 (Linux).
+        FooterChips::setStyle(m_lead, QStringLiteral("QLabel { color: %1; }").arg(ink));
+        FooterChips::setStyle(m_text, QStringLiteral("QLabel { color: %1; }").arg(ink));
     };
     style();
     connect(StateColours::instance(), &StateColours::changed, this, style);
