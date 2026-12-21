@@ -1303,6 +1303,9 @@ void BenchWalk_Test::s3RunTabStopNeedsTwoPresses()
     QTest::mouseClick(go, Qt::LeftButton);
     QTRY_VERIFY(ch->isRunning());
     QTRY_VERIFY(stop->isEnabled());
+    /* Stop's resting words: "Stop" on 0.6.0; next's Run tab says "Stop List"
+       at its full size (and "Stop" when narrow). */
+    const auto stopAtRest = [](const QString &t) { return t == "Stop" || t == "Stop List"; };
     QStringList said;
     QObject sayCtx;     // as S2: gone with this step, early return or not
     const QMetaObject::Connection c = connect(m_app->doc()->showControl(), &ShowControl::commandHandled, &sayCtx,
@@ -1310,7 +1313,7 @@ void BenchWalk_Test::s3RunTabStopNeedsTwoPresses()
     QTest::qWait(1500);         // past the double-GO guard after the GO (a Stop inside it is held)
     NOTE(3, true, "Start: Operate, the Run tab, the list playing (GO clicked once)",
          where(m_app) + "; rows " + runRows(run));
-    NOTE(3, stop->isVisible() && plain(stop->text()) == "Stop", "the Stop button",
+    NOTE(3, stop->isVisible() && stopAtRest(plain(stop->text())), "the Stop button",
          QString("\"%1\", tooltip \"%2\"").arg(plain(stop->text()), stop->toolTip()));
     walk.shot("playing");
 
@@ -1323,7 +1326,7 @@ void BenchWalk_Test::s3RunTabStopNeedsTwoPresses()
     QTest::mouseClick(stop, Qt::LeftButton);
     QTRY_VERIFY_WITH_TIMEOUT(!ch->isRunning(), 5000);
     QCoreApplication::processEvents();
-    SEE(3, !ch->isRunning() && plain(stop->text()) == "Stop", "second press within 3 s: the list stops",
+    SEE(3, !ch->isRunning() && stopAtRest(plain(stop->text())), "second press within 3 s: the list stops",
         QString("\"%1\"; rows %2; %3").arg(plain(stop->text()), runRows(run), labelText(run, "crNow")));
     walk.shot("stopped");
 
@@ -1336,7 +1339,7 @@ void BenchWalk_Test::s3RunTabStopNeedsTwoPresses()
     QTest::qWait(300);
     NOTE(3, plain(stop->text()) == "Press Again", "(armed again)", plain(stop->text()));
     QTest::qWait(3100);
-    SEE(3, ch->isRunning() && plain(stop->text()) == "Stop", "one press, then nothing for 3 s: back to Stop, the list plays on",
+    SEE(3, ch->isRunning() && stopAtRest(plain(stop->text())), "one press, then nothing for 3 s: back to Stop, the list plays on",
         QString("\"%1\"; list %2").arg(plain(stop->text()), ch->isRunning() ? "playing" : "stopped"));
     walk.shot("disarmed-after-3s");
 
