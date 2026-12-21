@@ -5429,7 +5429,7 @@ void SurfaceSim_Test::theRealXTouchStreamRidesAColourOnlyLightInsideALayer()
     settle();
     QCOMPARE(bt->level(u), Lv::Layer);
     QCOMPARE(bt->stripFixture(u, 0), w1);
-    QCOMPARE(bt->fixtureLevel(u, w1), 121);
+    QVERIFY2(xtStripLine(m_stub, 1).value(0) == QLatin1String("47%"), qPrintable(xtStripLine(m_stub, 1).join(QLatin1Char('|'))));
     QCOMPARE(out(w1, QLCChannel::Blue), 121);
 
     /* 08:58:03: both faders touched (each reports where its motor put it),
