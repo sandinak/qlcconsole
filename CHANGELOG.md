@@ -187,26 +187,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - Two shot-only tests failed on main and the gate never ran them: Lesson 1.4's picture pointed at the cue's Hold box, hidden since the Edit tab's **Next cue plays on** row took its place (the lesson's handout, student page, teacher guide and slides now say **Next cue plays on ▸ Auto-follow after 2**, and the picture marks that row); the lesson's typed steps now fail on a box that isn't on show. `effectRowLiveShots` (Fire Spread's layer page at 1024 px scrolled sideways by 10-13 px: an *applies to 0 of 2* note held its column at its one-line width beside the value's **Make reusable**; it now wraps, and the Front / Behind buttons elide at 80 px) runs its no-sideways-scroll check in every gate run, pictures only with `--shots`. A one-off effect's value no longer wraps a word or two a line beside **Make reusable** at 1024 px: with nothing to say about reach it takes that column too, and the link drops under it when beside it would need more than two lines (checked at 1024, 1280 and 1470). A callout's number in the help and course pictures never sits on other words on show: the next free place round its control is taken, and CourseShow_Test fails a picture where none is free.
 - Windows CI flakes of main's f87308028 run: courseshow_test (210-280 s against the 300 s a program) is two programs, courseshow_test and courseshowlevels_test; webaccess_test's exit 127 was its PIN-log message handler appending from two threads (heap corruption), now under a lock; a Windows test that dies without a FAIL! line prints its log's tail and the event log's crash record.
 
-## [0.6.0] - Unreleased
-- **Connections ▸ By universe: a protocol letter, click-and-type IP on every output row, one-letter mode** (his ask, 2026-12-10): a new **P** column reads the protocol as one letter (A Art-Net, S sACN, W WLED, M MIDI, D DMX USB, O OSC) and clicking it picks another; **Mode** reads S / F / P; hovering either gives the full name. IP is on to begin with, so a node's address is click-and-type on every output row (U is off: header right-click to turn it on); the output side (name, Output, P, IP, Mode) comes first and is whole at 1024x640 (the list takes width from the DMX grid for it, which is folded away at 1024 until its handle is dragged), the input side (Input, Profile, Feedback, PT) scrolls in from the right; on a universe sent two or more ways each output's row has its own editable P, IP, U and Mode cells (before, only the pane beside the list could edit those). Settings already saved keep the columns they had (right-click the header ▸ P). Help: connections.md. `ConnectionsTree_Test::anOutputRowsCellsAreFields`.
-- **Fixed: an output that exists twice in a universe could not be edited or removed** (his show, patching U3-WDMX, 2026-12-10): the "one output per interface" check refused either copy because the other matched, and its advice "edit output 2 instead" failed the same way; Remove the Duplicate Output / Remove This Output did nothing while the pane held the refused edit. Editing an output that has an exact copy (same interface, address and universe) now applies the edit and drops the copy in the same undo step, said in the footer; a refusal that names another output has an **Edit output N** button that goes there; a Remove from a menu wins over an edit the pane refused (the unsaved edit is let go, said). Two universes sending the same universe to the same node (patched backwards, say) are no longer refused: both rows say *Universe N also sends to ...*, so a swap is two edits and the warning clears after the second. `ConnectionsTree_Test::editingACopyOfADuplicatedOutputKeepsOne`, `::removeWinsOverARefusedEditInThePane`, `::connectionEditorRefusesATakenPortAndChangesNothing` (now the swap). Send To with a new node's IP and the universe left empty now takes the first free port address on that node (0 for a fresh one, gaps first, kept outputs counted), and the box says which; before, it took the universe's own number. `::aNewNodeTakesTheFirstFreePortAddress`.
-- **Fixed: opening the Effect Designer could make the window 6-24 px taller for good** (gate on val, train 053zzj, 2026-12-06): each scrolling row of controls counted its scroll bar in its minimum height, judged at the 100 px a new row starts at, so the first layout pass after the designer opened could raise the window's minimum before the rows had their real width, and a window never shrinks back. The scroll bar's height is now in the row's preferred height only. Also: the Shows Viewer no longer shows a late frame of a clip just cleared ("No video under the playhead" with a picture); a playhead update queued for a show deleted meanwhile no longer crashes; the P1-M screen test waits for the board to be current instead of a fixed time.
-- **Fixed: Connections showed this computer's own IP under an output, and an Art-Net IP off the connected networks gave no word** (owner, live show network 2026-12-06): By universe's Output cell read "ArtNet · 172.18.2.157 · universe 0:0:15" with the local interface's address in the middle; it now names where the universe goes ("ArtNet · 172.18.2.50 · universe 0:0:15", "ArtNet · broadcast 172.18.2.255 · ...", "E1.31 (sACN) · multicast · ..."). Send To takes any IP and saves it as typed, whatever network this computer is on; a short note beside it says **Not connected** when none of this computer's networks holds it: nothing is sent to it (never out of the default route, wifi or a VPN), the patch is kept as typed and sends when this computer is on that network; **Not available** when it is on a connected network and the plugin reports nothing answering; nothing when all is well, and never a reason to refuse. Art-Net sends to that address (never to broadcast instead). Help: connections.md; `ConnectionsTree_Test::offNetworkArtNetIpIsKeptAndSaysNotConnected`, `::outputCellNamesTheDestinationNotTheLocalIp`, `ArtNet_Test::offNetworkDestinationIsKeptAndNeverBroadcast`. A universe kept for an interface this computer lacks shows its saved patch in the settings ("Saved on 172.18.2.126 (not on this computer)" / "Will send from: en0 · ..."); a rename, slot, input or passthrough edit leaves it, and the show file, exactly as saved, and only an edit of its output patches it again here, after **Send from en0 · ...?** is answered yes. Picking Art-Net for a universe sends nothing (never a broadcast by default) until Send To has an IP or Broadcast is picked from its list, and the pick no longer snaps back to "Not patched". Patching one kept leg again forgets that one only. **Not connected** follows the interfaces this computer has now (and routes), as the automatic interface does. `ConnectionsTree_Test::aKeptLegIsLeftAsSavedByAnUnrelatedEdit`, `::aBroadcastKeptLegIsPatchedAgainOnlyOnAYes`, `::editingOneKeptLegLeavesTheOthers`, `::aShowWithAnAbsentInterfaceSavesAsItLoaded`, `::pickingArtNetAppliesNothingUntilSendToSays`, `::reachStatusSaysNotConnectedForAVanishedInterface`, `::anOffNetworkIpSendsNothingUntilItsNetworkIsHere`. A kept patch that reconnected or went while its settings were open (the 5 s retry, a show reload) is never mistaken for another: the edit changes nothing and the settings show it as it is now (`::aKeptRecordIsFoundAgainWhenApplied`).
-- **Fixed: a spotter's phone could lose its hold while the console was busy** (feat/053-phone-thread, his go 2026-12-05): web access ran on the main thread, so a stall of over a second (a show loading, a heavy dialog) held up a holding phone's heartbeats and the output cut the hazard mid-cue. Web access now listens and talks on a thread of its own at the highest service level the system gives (user-interactive on macOS): a phone's heartbeat renews its hold and arm there, and its lift, DISARM and KILL act there at once, by the phone's own connection (another phone's word still never keeps a lost one's hold). A quiet phone still lets go within a second; a press and an ARM still go through the app. Crew pages are answered there too; the virtual console, Simple Desk and the settings pages are still worked out on the main thread.
-- **Fixed: the Controller Test drew a PlayStation pad in the Xbox layout, with parts over its outline** (his bench, build 5894, a DualSense-style pad over Bluetooth): a DualShock 4 or DualSense (Sony's IDs, or "DualSense" / "DualShock" in its name or the GameController framework's category) is now drawn as one -- the D-pad high on the left, both sticks low either side of the middle, the touchpad at the top with Create and Options beside it, the PS button between the sticks -- and every part of either layout is placed inside the outline with room to spare. Any button a pad sends that the layout has no place for is listed as *Button N* (a DualSense Edge's back paddles as *M1 (left paddle)* / *M2 (right paddle)*, an Elite's as P1-P4) and the paddles are drawn on the grips once the pad sends one. Some DualSense Edge clones send nothing from their back paddles, so they cannot be used.
-- **Fixed: opening a show over one that plays could crash** (Windows CI, train 053zz, 2026-12-05): the Run tab's and the VC cue list's "keep the active cue in the middle" kept a pointer to the row it followed; a list rebuilt for the next show deleted that row, and a re-centre still queued (the view changing size during the load) read it. It now keeps the model's persistent index, which goes invalid with the row. `CueRunner_Test::aRebuiltListForgetsTheRowItFollowed`.
-- **Fixed: the Effect Designer's value boxes were cut at the right edge on Windows** (CI, 2026-12-05): the settings column let the splitter squeeze it under the width its rows need; it now asks for that width plus its scroll bar (`EffectDesigner_Test::theDesignerControlsAreWhollyVisible`).
-- **The Rig Overview footer fits a laptop window** (bench 053): View, Room, Haze and Owner were wide labelled combos ("View: 45") and Quality, GPU and the frame rate three more controls, so the bar ran off a reasonable screen. Each is now a short menu button like Show: **View** (planes as ticked items, with your saved views under them; the separate Views button is gone), **Room**, **Haze**, **Owner**, and one **Drawing** menu for edge smoothing, the graphics card and the frame rate. The choice is in the menu's tick and the button's tooltip; settings are saved as before. Clicking a box no longer cycles it. Help: lighting-studio.md; `Monitor_Test::theRigOverviewFooterFitsALaptopWindow`.
-- **Dev: webaccess_test's lagging page hears in order on Windows** (2026-12-04): the slow-page simulation gave each message its own timer, and Windows fires timers due in the same tick in no set order, so a spotter page heard an older state last (`aSpottersPhoneHoldsAndLetsGo`, `aSpotterPhoneArmsKillsAndFollowsARename` failed on Windows CI only). One queue and one timer per page now, in order, as a WebSocket delivers. Test-only.
-- **Fixed: a song's count-in was counted as its first bars** (his bench 2026-12-04, 02-LetsDance-clickin: "1 . 3 . | 1 2 3 4 | {Start}"): tempo detection put bar 1 on the count-in's first click, so the music came in on bar 3. A count-in -- clicks with near silence between them, up to four bars, before music that sounds on between its beats -- is now pickup bars: bar 1 is the first beat of the music, the count-in sits on the same grid before it (the ruler's bars **-1** and **0**, the position **0.1** ... **0.4**), and Song Tempo… says *The count-in from 0:00.024 counts as pickup bars*. On his song: bar 1 at 4.126 s, where the music starts (it was 0.024 s, the first click), 117.00 BPM, the clicks on beats -8, -6, -4 ... -1. A song with a beat of silence at the file's start no longer gets bar 1 on that silent beat (a beat early). Measured on his files: the decoded waveform and the audio agree (the app's cached envelope of 01-Everybody_Scream lands within 20 ms of the decoded audio all through; a seek is sample-exact). One drawing fault was found and fixed: a song's waveform was drawn 2 pixels right of its time (the timeline sets every clip 2 px right of its start), which is half a second -- a beat at 117 BPM -- when zoomed out to 200 ms a pixel; it now sits on the ruler and the song's own bar lines at any zoom, with or without a left trim (a new test). A clip already on a timeline keeps the bar 1 it was given: **Song Tempo… ▸ Find in the Audio** finds it again.
-- **Fixed: the Shows timeline's count-in lands on the next beat after the playhead, and you hear the music come in** (his decision 2026-12-04, bench A9): with the playhead between beats the count-in moved it to the next *bar line*; it now moves it to the next beat (a beat exactly stays; 3/4 and any meter, and a song's own tempo and beat grid) and the cues and lights start there. The count's length and clicks are unchanged, and the song under the playhead now plays during the count, from a count's length before the start (a pre-roll, as in Logic), with silence in front of it near the song's start. Help: shows.md; `ShowManager_Test::theCountInLandsOnTheNextBeat`, `::theCountInPrimesTheSongSoItStartsAtOnce`.
-- **Fixed: the Shows tab's transport dropped to a row of its own on a laptop screen** (his report 2026-12-04, 13" MacBook Air at its default size): with the Count-in, Click, Snap and meter controls added, the transport no longer fitted the top bar's line and fell back to a second row below. It now stays on the one line: as the window narrows the words shorten, then the lower-use controls fold into a **⋯** menu at the end of the transport (time division and tempo, then Click and Snap, then A and B; nothing is removed), while the position, To Start, Play / Stop, Cycle and Count-in always stay on the bar. Checked at 1280x800 and 1470x956 for every tab's tools in `LayoutSanity_Test::everyTabsToolsStayOnTheTopBarLineAt1470x956`. Help: shows.md, The transport bar.
-- **Fixed: lights blinked about once a second in the Rig Overview while their DMX was steady** (his USTs, 2026-12-04): a fixture whose Strobe channel is the plain *Strobe (slow to fast)* kind (one strobe range over 0-255, as on the Two Arm LED Beam) was drawn strobing at its slowest rate when that channel was at 0. At 0 it is now open, as the 2D plot has always shown it; above 0 it strobes as before. Only the drawing changed: the DMX was right all along.
-- **Fixed: the iCON P1-M needed a Shift and a TRACK key it does not have** (053, bench 2.1): SHIFT and TRACK are panels on its touchscreen, up on one iMap layer only, so the Operate-mode Timeline switch (SHIFT + TRACK), Shift + BANK (the V-Pots' banks), Shift + jog (zoom) and the Operate-while-running Shift keys could not be pressed. They are now two hard keys: **FLIP** switches Cues and the Timeline (lit in the Timeline; in Operate **LATCH + FLIP**) and **LATCH** (the right end of the automation row) is its Shift. The footer says *P1-M: hold LATCH and press FLIP to switch to the Timeline.* A gate test holds every binding the P1-M has to a key the drawn board has.
-- **Fixed: a board said "Logic Pro is running" with Logic closed** (2026-12-03): macOS keeps Logic's Finder thumbnail extension running, and the DAW check took it for Logic. Helpers, agents, services, updaters and extensions of a DAW no longer count as the DAW.
-- **Dev: the Mac running the gate clients is not "busy" because of them** (2026-12-03): the pool counted any process whose command line mentioned check-all.sh, so agents' shells waiting on remote runs kept ender out of the queue with no gate on it; it now counts only real local runs.
-- **Dev: the test I/O plugin stub opens and closes inputs under its output lock** (2026-12-02): an input's open or close changes the plugin's universe map, which a send on another thread reads; ThreadSanitizer showed the stub's unlocked sends and map changes (the -O2 abort on val in `outputrules`) and no race in the engine's output path.
-### Added
+## [0.6.0] - 2026-12-19
 
 0.6.0 is a spotters, boards and Shows-timeline release. If you only read
 one line: a spotter holds a hazard from their own phone, every control
@@ -237,8 +218,13 @@ own tempo, cue lists and video.
   output to a node never share a network). A duplicate output, or a
   broadcast beside an output to a node, is warned about with a one-click
   fix, never removed by itself.
-- Fixture library: 0 definitions from QLC+ upstream this release (1,792
-  checked, base 8f6de725d). Translation catalogues refreshed.
+- **Show safety in Operate:** a stray double-click, Stop press or held GO key
+  can no longer play, stop or run through the show.
+- **The Behringer X-Touch runs the show:** its keys light when they would do
+  something, its view keys pick Cues or the Timeline, and a replug brings it
+  back by itself.
+- Fixture library: 5 definitions from QLC+ upstream (1 new, 4 updated; 1,793
+  checked, base 1bd1e92c8). Translation catalogues refreshed.
 
 ### Known issues
 
@@ -265,8 +251,8 @@ own tempo, cue lists and video.
   and fly rail are stations named in Show Settings ▸ Crew; a cue carries a
   standby and a GO call for each.
 - **Control Surfaces in one window.** Control ▸ Control Surfaces… holds the
-  boards, the desk, the game pads and the hazard keys, with a What's
-  configured overview, per-board set-up and per-board hardware checks. A
+  boards, the desk, the game pads and the hazard keys, with a tree of every
+  board, per-board set-up and per-board hardware checks. A
   board's console keys belong to this computer in every show.
 - **One footer chip per board,** with a menu (Map, Send to Board Again,
   Profile, Feedback, Board Log, Lamp Test). The Board Log keeps the last 500
@@ -334,9 +320,51 @@ own tempo, cue lists and video.
 - **Levels:** Student, Standard and Advanced in View ▸ Workspace trim the
   app to the course path. Fixture Properties is in tabs (Fixture, Place,
   Aim & Beam), and the effect designer docks where you are.
+- **Record as a Cue:** right-click a scene, or use the button in Build's
+  Workbench, to make a Show Tree cue that plays the scene itself. A later
+  change to the scene shows in the cue.
+- **A warning when the rig view slows the DMX:** the footer says **The rig
+  view is slowing the DMX output**, how much is late and what to do about it,
+  and clears once the output is on time again. See [System
+  tuning](docs/features/system-tuning.md).
+- **Sub GO fires a cue's hits** when the cue has no sub-cues: one hit as its
+  own trigger would, several in turn. The cue page's Sub GO row has a tick for
+  each hit, so you choose which ones it fires; every hit starts ticked. A
+  hit's page has **Assign to Control…**.
+- **Board lights tell you what works:** on every drawn board, a key that would
+  do something is dim, a key whose job is on is bright, and a key with nothing
+  to do is dark. The lights follow Design and Operate, pages, Shift and what
+  is playing.
+- **Timeline markers:** double-click a marker to rename it, drag it to the
+  Snap division (Shift frees it), or choose **Follow cue ▸** so it moves with
+  a clip. ⌥← and ⌥→ jump to the previous and next marker, and **Go to Marker**
+  is in its right-click menu. **Stop Here** makes a marker a break: playback
+  stops on it and Play carries on from there.
+- **Timeline clicks and loops:** drag along the strip at the top of the ruler
+  to set the loop, and right-click the ruler or the marker lane for **Add
+  Marker Here…**. In Design, click the ruler or a track to seek while the show
+  plays. Dropping something a timeline can't hold says why.
+- **The timeline's click sounds from a board's CLICK key too,** and **Settings
+  ▸ Timeline Click** turns the sound on or off and sets its volume.
+- **The DMX map groups channels by fixture:** each fixture's channels are
+  outlined and named, two fixtures on one address are red, and pointing at a
+  channel lights the whole fixture.
+- **See where a fixture group is used:** the Fixtures tab has a **Used**
+  column. Point at the count for the list, or double-click it for all of it.
+- **Not on Stage:** take a performer or any other target off the stage for a
+  blocking, from its right-click menu in the Lighting Studio. The plot shows
+  the stage as the chosen cue's blocking has it, and Show Review warns when a
+  look aims at someone who is off stage. A cue's right-click menu has
+  **Blocking ▸**.
+- **The X-Touch runs cues or the Timeline:** **MIDI** picks Cues and
+  **INPUTS** the Timeline (hold Shift in Operate). In the Timeline its
+  transport keys, jog wheel and time display work as they do with a DAW.
 
 ### Changed
 
+- **Effects and matrices take less processor time:** about a quarter less
+  for pan/tilt effects on a big rig, and a tenth or more for other effects
+  and matrices, which leaves more headroom on an older laptop.
 - **Fixture Definitions… moved from File to Fixtures ▸ Fixture
   Definitions…,** and the window is named the same. File ▸ Control
   Surfaces… replaces Desk Set-Up and the Connections tab for boards.
@@ -354,13 +382,55 @@ own tempo, cue lists and video.
   the host less on a big rig.
 - **The update channel is called Beta.** House relays switch rather than
   dim, and the venue is asked about only when it isn't clear.
+- **Show safety in Operate:** a double-click on a cue in the Run tab only puts
+  it on **STANDBY**; GO plays it. **Stop** takes two presses, and the first
+  reads **Press Again** for 3 seconds. Going to Design while cues run asks
+  first, with **Keep Running** as the default. **Fade and Stop** is on **Stop
+  All**'s arrow.
+- **The top bar keeps the important keys in reach:** Stop All, Blackout and
+  Blind are icons, Design and Operate share one button that shows the mode you
+  are in, and on a narrow window the timeline's Play / Stop and clock never
+  fold away.
+- **The timeline's choices are menu buttons** that show what is set, such as
+  **Snap: Beat**, so more fits on a laptop.
+- **Timeline names stay readable:** a cue list names its cues as well as
+  numbering them, and the names of close markers never overlap. Point at a
+  marker for its name and times.
+- **The Rig Overview's footer is short menu buttons:** **View**, **Room**,
+  **Haze**, **Owner** and **Drawing**, with your saved views under View.
+- **Connections ▸ By universe is quicker to edit:** type a node's IP straight
+  into its row, pick the protocol by its letter in the new **P** column, and
+  edit each output of a universe on its own row. The Output column is shorter
+  ("ArtNet 192.168.1.62 U1", "sACN multicast U7") with the full sentence on
+  hover, and the universe's name stays put when you scroll right.
+- **A mixer board's faders are group masters only when you choose them:** the
+  iCON P1-M and X-Touch no longer fill their faders with the first eight
+  groups. An older show keeps the groups it had.
+- **The X-Touch shows what it is doing:** holding **MUTE** takes its fader,
+  and the one in the Run tab, to full until you let go. Fader 1 is the
+  leftmost master in the Run tab, and FF with no marker ahead goes to the end
+  of the show.
+- **An older show that used the X-Touch's EXT port as a board is put right
+  when it opens.** EXT is the X-Touch's MIDI DIN port; its jobs move to the
+  X-Touch itself.
+- **An effect from an older show with no fade setting opens With the Cue's
+  Fades** instead of At Once. An effect you set to **At Once** stays that way.
+- **Less work for the computer in Design:** with no output connected and no
+  live rig view on screen, script effects such as pixel chases update 5 times
+  a second instead of 50. Operate always runs them at full rate.
+- **The contributor and Linux pages name qlcconsole** and point to its own
+  site and issue tracker, with credit to QLC+ and its contributors.
 
 ### Fixed
 
+- **Art-Net:** output no longer risks a crash while nodes are off or
+  unplugged; the DMX threads and the app now take turns on the shared
+  network socket (from QLC+ upstream).
 - **Shows and cues:** a GO into a cue moved in black no longer flashes the
   old look, cue lists follow the cue on stage, a Once effect is not
-  restarted at every GO in a show just opened, and a Show-only head holds
-  still on every stop.
+  restarted at every GO in a show just opened, a Show-only head holds
+  still on every stop, and move in black never takes a lit fixture for a
+  dark one.
 - **Crashes:** opening a show over one that plays, an RGB script's
   properties, a rig view with many fixture types, unpatching an input while
   the show runs and closing the Show Tree with an effect designer open.
@@ -380,6 +450,90 @@ own tempo, cue lists and video.
 - **Phones:** a spotter's phone no longer loses its hold while the console
   is busy, and a failed Save As lets no phone go.
 - **Patch ▸ Apply:** a second output patch at the IP no longer hides a cut.
+- **A held GO key is one GO.** Holding Space or the keys for GO, Back, Sub GO,
+  Sub Back or Rehearse no longer runs on through the next cue.
+- **ALL OFF from OSC or MSC** no longer clashes with Sub GO's held hits.
+- **Rename… in the Show Tree** is safe when the tree changes while its menu is
+  open.
+- **Run tab messages no longer move GO or the cue list under your click.**
+  They have a row of their own that is always there; when they don't all fit,
+  the rest are under **+N More**.
+- **Text is readable on every theme,** in macOS Light and Dark: the footer's
+  chips, links, disabled and placeholder text, every other row of a list, and
+  tooltips, which also stay up while you point. Disabled menu items are grey
+  again.
+- **A later cue that removes an effect fades it** like any other change, with
+  no jump.
+- **A wave effect set to play Once with a Spread** now plays every head from
+  its lowest level and back.
+- **Follow spot:** a new show's follow spot starts on its own subject, not
+  where the last show left it, and a framed spot ends correctly aimed after
+  its size changes.
+- **Test in Fixture Properties moves only the head you are testing.** Every
+  other fixture goes dark and stays where it was.
+- **Playing a cue no longer marks the show as changed.**
+- **Operate keeps you on the Timeline** when you switch to it from there.
+- **In Operate, a click on the timeline no longer jumps a running show.** Hold
+  ⌥ and click to jump.
+- **Edits refused in Operate say why:** the footer and the Shows tab say the
+  show is locked and how to switch to Design.
+- **Shows tab keys do what they say:** ⌘D duplicates the selected clip or
+  track, ⌘A selects every clip, ⌫ deletes the selected clips after one
+  question, and ⌘E and ⌘N add a sequence and a track without opening a menu.
+- **The Timeline's viewer keeps up:** it no longer sticks on one picture while
+  the show plays, or jumps back to a clip's first picture at its end.
+- **Timeline editing:** New Show goes onto the timeline at once, a marker's
+  name box shows when you double-click it, markers that follow a cue move with
+  it in one undo step, and an empty Timeline names the right menu.
+- **A song's count-in** is no longer taken for its first bars, and the
+  timeline's own count-in starts from the next beat with the music playing
+  under it.
+- **The timeline's transport stays on one row** on a laptop screen, with its
+  words beside their icons.
+- **The X-Touch is one board:** on a Mac it gets its profile, its EXT port is
+  no longer listed as a second board, and after a replug its lights, faders
+  and displays come back by themselves.
+- **The X-Touch's keys do what they say:** **MUTE** flashes its group at full
+  whatever the master's level, **F1** says why when Sub GO has nothing to do,
+  a lone **STOP** only stops, and in Operate STOP pauses the Timeline, PLAY
+  resumes it, and **SHIFT + PLAY** starts a stopped one.
+- **The iCON P1-M's** Timeline switch and Shift are on keys it really has:
+  **FLIP** and **LATCH**.
+- **Every board press that does something says so in the footer,** and a hit
+  with no name reads "Hit 4" instead of a blank.
+- **Control Surfaces ▸ Boards** is one tree that lists each board once, with
+  its set-up beside it. A board the app doesn't know is listed too, so you can
+  pick its profile, and two universes sharing one port are shown as one row
+  with a way to unpatch either.
+- **The Controller Test draws a PlayStation pad as one,** and lists any button
+  it has no place for.
+- **A board no longer says "Logic Pro is running"** when Logic is closed.
+- **Connections names where an output goes,** not this computer's own address,
+  and says **Not connected** or **Not available** when a node can't be
+  reached. A universe sent two ways shows the right address on each.
+- **Duplicate outputs can be edited and removed,** two universes can swap
+  addresses on one node, and two sACN outputs on one interface are no longer
+  taken for copies. Removing an output says so, and Undo puts it back.
+- **A new node takes the first free universe** when you leave its universe
+  empty, and picking a protocol applies to the output you picked it on.
+- **Create Fixture Group from Selection…** is the same window everywhere and
+  takes fixtures and groups together.
+- **Show Review no longer closes the app** on a show with dozens of universes.
+- **The Rig Overview** no longer lags when you pan with lit steps in front of
+  a cyc, no longer blinks lights whose Strobe is at 0, and draws the Upstage
+  line.
+- **Big shows run lighter:** picking a cue is quicker, the plot rests while it
+  is hidden, one effect over thousands of pixels costs less, and the power
+  estimate no longer uses more memory over time.
+- **Fixture names on the plot** break only between words, and Free Spin's
+  Speed reads as a percentage.
+- **The Load chip's list** stays narrow and on screen, and a click on a chip's
+  icon works like a click on the chip.
+- **The Effect Designer** no longer makes the window taller when it opens.
+- **Settings ▸ Performance** no longer holds up the window or crashes when it
+  goes away.
+- **Help and course pictures:** the numbers sit beside the things they point
+  at, not over the words.
 
 ### Docs
 
@@ -392,10 +546,18 @@ own tempo, cue lists and video.
 
 ### Developer notes
 
-- Each test program gets its own HOME and Qt standard paths; the gate pool
-  reaches Linux and the Pi with `--remote`, a queued gate no longer waits on
-  its own Linux leg, and tests no longer swell the macOS WindowServer.
-
+- Each test program gets its own HOME and Qt standard paths, tests no longer
+  swell the macOS WindowServer, and several tests that failed only on a busy
+  Windows machine are steady.
+- The gate pool reaches Linux, a Raspberry Pi and an on-demand cloud host with
+  `--remote`, keeps the Macs it uses awake, and gives a free machine to the
+  longest-waiting run that can use it.
+- The check for names that break the Windows build now reads the gate pool's
+  copies too.
+- The Stream Deck (Companion) module's packages are past 25 security
+  advisories. The module is not shipped with the app.
+- `make attach` takes the Raspberry Pi .deb, and `make release` says why it
+  stops when the performance check has not been run.
 
 ## [0.5.2] - 2026-11-22
 
