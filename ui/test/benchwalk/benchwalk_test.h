@@ -43,6 +43,23 @@ private slots:
      *  Cue: the wash never dips, the new cue lands after Announcer. */
     void d10RecordAsACueFromTheLibraryInOperate();
 
+    /** Bench steps for the 0.6.0 rig day, each walked in the qlcconsole
+     *  view from a show just opened with File ▸ Open Recent. */
+    /** 1: Art-Net output to two nodes, on the Connections page. */
+    void s1ArtNetOnTheConnectionsPage();
+    /** 2: ⌘↩ and the Run tab's Space held down 2 s: one GO each. */
+    void s2GoHeldDownFiresOnce();
+    /** 3: Operate, the Run tab's Stop: Press Again, then it stops. */
+    void s3RunTabStopNeedsTwoPresses();
+    /** 4: Operate, a click on a Run tab row picks it; Enter or Load: standby. */
+    void s4AClickInOperateOnlyPicks();
+    /** 5: a Blackout key held a second in Operate; a short press does nothing. */
+    void s5aBlackoutKeyNeedsAHold();
+    /** 5: the Grand Master fader waits to pick up after a show opens. */
+    void s5bGrandMasterPicksUpAfterALoad();
+    /** 7: ALL OFF (Stop All) and the fountains: Light to 0, a Switch held. */
+    void s7AllOffAndTheFountainRelays();
+
 private:
     App *m_app = nullptr;
 };
