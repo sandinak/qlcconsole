@@ -2698,7 +2698,7 @@ show Mac, a lab computer. A board kept in the show that **this computer has
 never had** belongs to the desk the show was written at, so here it is not
 missing, used or not: the surfaces chip stays as it is, no notice says *not
 connected*, and nothing about it is in the footer. **Control ▸ Control
-Surfaces… ▸ Boards** lists it, greyed, *Another desk's*, and **Connections ▸
+Surfaces… ▸ Boards** lists it, *Not plugged in here*, and **Connections ▸
 Devices** says *another desk's — never plugged in here, kept for that desk*.
 The show keeps its patch untouched, so it works again on the desk that has
 it. Plug it in here once and it is this computer's board too: from then on

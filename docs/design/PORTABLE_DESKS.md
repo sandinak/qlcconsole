@@ -45,7 +45,7 @@ with no drawn layout too; a protocol line such as Art-Net or OSC is not).
   `BoardUnpluggedUsed`, so the surfaces chip does not go red.
 - InputDeviceNotices: not said, not in the footer (`Device::otherDesk`).
 - App output readiness: its input and feedback records are left out.
-- Control Surfaces ▸ Boards: *Another desk's*; Connections ▸ Devices: *another
+- Control Surfaces ▸ Boards: listed as before, *Not plugged in here*; Connections ▸ Devices: *another
   desk's — never plugged in here, kept for that desk*.
 - The show's records are untouched, so the show works again on that desk.
 - Plugged in here once, it is this computer's too, and missing when gone.
