@@ -1454,7 +1454,10 @@ void BenchWalk_Test::s3RunTabStopNeedsTwoPresses()
     QTest::qWait(1500);         // past the double-GO guard after the GO (a Stop inside it is held)
     NOTE(3, true, "Start: Operate, the Run tab, the list playing (GO clicked once)",
          where(m_app) + "; rows " + runRows(run));
-    NOTE(3, stop->isVisible() && plain(stop->text()) == "Stop", "the Stop button",
+    /* 0.7 names the Run tab's Stop "Stop List" (ad3f8a297, buttons in order
+       of risk); 0.6.0's reads "Stop". */
+    const QString stopWord = QStringLiteral("Stop List");
+    NOTE(3, stop->isVisible() && plain(stop->text()) == stopWord, "the Stop List button",
          QString("\"%1\", tooltip \"%2\"").arg(plain(stop->text()), stop->toolTip()));
     walk.shot("playing");
 
@@ -1467,7 +1470,7 @@ void BenchWalk_Test::s3RunTabStopNeedsTwoPresses()
     QTest::mouseClick(stop, Qt::LeftButton);
     QTRY_VERIFY_WITH_TIMEOUT(!ch->isRunning(), 5000);
     QCoreApplication::processEvents();
-    SEE(3, !ch->isRunning() && plain(stop->text()) == "Stop", "second press within 3 s: the list stops",
+    SEE(3, !ch->isRunning() && plain(stop->text()) == stopWord, "second press within 3 s: the list stops",
         QString("\"%1\"; rows %2; %3").arg(plain(stop->text()), runRows(run), labelText(run, "crNow")));
     walk.shot("stopped");
 
@@ -1480,7 +1483,7 @@ void BenchWalk_Test::s3RunTabStopNeedsTwoPresses()
     QTest::qWait(300);
     NOTE(3, plain(stop->text()) == "Press Again", "(armed again)", plain(stop->text()));
     QTest::qWait(3100);
-    SEE(3, ch->isRunning() && plain(stop->text()) == "Stop", "one press, then nothing for 3 s: back to Stop, the list plays on",
+    SEE(3, ch->isRunning() && plain(stop->text()) == stopWord, "one press, then nothing for 3 s: back to Stop List, the list plays on",
         QString("\"%1\"; list %2").arg(plain(stop->text()), ch->isRunning() ? "playing" : "stopped"));
     walk.shot("disarmed-after-3s");
 
