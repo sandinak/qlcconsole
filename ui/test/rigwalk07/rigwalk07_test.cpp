@@ -571,33 +571,6 @@ QList<Sample> sample(Doc *doc, int count, int everyMs)
     return out;
 }
 
-/** The shift (in places) that best lays @a a over @a b: b[i] ~ a[i - s]. */
-int bestShift(const QVector<double> &a, const QVector<double> &b, int range, double *errOut = nullptr)
-{
-    int best = 0;
-    double bestErr = 1e300;
-    for (int s = -range; s <= range; ++s)
-    {
-        double err = 0;
-        int n = 0;
-        for (int i = range; i < a.size() - range; ++i)
-        {
-            const double d = b.at(i) - a.at(i - s);
-            err += d * d;
-            ++n;
-        }
-        err = n > 0 ? err / n : 1e300;
-        if (err < bestErr)
-        {
-            bestErr = err;
-            best = s;
-        }
-    }
-    if (errOut != nullptr)
-        *errOut = bestErr;
-    return best;
-}
-
 QString colourName(const QColor &c)
 {
     return QString("(%1,%2,%3)").arg(c.red()).arg(c.green()).arg(c.blue());
@@ -988,8 +961,8 @@ void RigWalk07_Test::mirrorBallOnTheSet()
         return order.indexOf(a->name()) < order.indexOf(b->name());
     });
     QCOMPARE(groups.size(), 3);
-    walk.say("the show: CS1 #1-#4 (PHS Chorus Step Row 64, 64 px, 2.13 m) end to end across the stage at "
-             "X -4.27..+4.27 m, 3.4 m from the back, 0.3 m up (universes 1-2); FART-SL-1/2 at X +5.2/+6.8 m and "
+    walk.say("the show: CS1 #1-#4 (PHS Chorus Step Row 64, 64 px, 2.13 m) end to end across the stage, "
+             "placed at X -3.2, -1.07, +1.07, +3.2 m (each bar's pixels run 2.13 m stage left of that), 3.4 m from the back, 0.3 m up (universes 1-2); FART-SL-1/2 at X +5.2/+6.8 m and "
              "FART-SR-1/2 at X -5.2/-6.8 m, 5.5 m downstage, 1 m up (V-Show PL-4003, 40 px, 1.5 m; universe 3); "
              "T1-B1/B2 at X -6 m and T4-B1/B2 at X +6 m, 0.5 m from the back, 2 m and 3.5 m up (YeeSite 60W bar "
              "90ch, 30 px; universe 4). +X is stage left. Groups Step Bars, FART Fences, Tower Bars. "
@@ -1026,36 +999,58 @@ void RigWalk07_Test::mirrorBallOnTheSet()
     SEE("10", changed > s.size() / 2, "the set shows moving spots",
         QString("%1 of %2 frames 100 ms apart differ").arg(changed).arg(s.size() - 1));
 
-    // Which way and how fast along the step row (sorted by X, +X stage left).
-    QList<int> shifts;
-    double metres = 0, secs = 0;
-    for (int i = 0; i + 2 < s.size(); i += 2)
-    {
-        QVector<double> a, b;
-        for (const Pixel &p : steps)
+    /* Which way and how fast along the step row (sorted by X, +X stage
+       left): each lit spot (a run of pixels at 100 or more) followed from
+       one frame to the next, 100 ms later, to the nearest spot within
+       0.6 m. A spot that comes or goes (Spots, Twinkle) is not followed. */
+    auto spots = [&steps, pitch](const QList<QByteArray> &f) {
+        QList<double> centres;
+        int from = -1;
+        for (int i = 0; i <= steps.size(); ++i)
         {
-            a << levelOf(colourOf(s.at(i).f, p));
-            b << levelOf(colourOf(s.at(i + 2).f, p));
+            const bool on = i < steps.size() && levelOf(colourOf(f, steps.at(i))) >= 100
+                            && (from < 0 || steps.at(i).at.x() - steps.at(i - 1).at.x() < 2.5 * pitch);
+            if (on && from < 0)
+                from = i;
+            if (!on && from >= 0)
+            {
+                centres << (steps.at(from).at.x() + steps.at(i - 1).at.x()) / 2.0;
+                from = i < steps.size() && levelOf(colourOf(f, steps.at(i))) >= 100 ? i : -1;
+            }
         }
-        const int sh = bestShift(a, b, 30);
-        shifts << sh;
-        metres += sh * pitch;
-        secs += (s.at(i + 2).ms - s.at(i).ms) / 1000.0;
+        return centres;
+    };
+    QList<double> speeds;
+    int toLeft = 0, toRight = 0, still = 0, spotsSeen = 0;
+    for (int i = 0; i + 1 < s.size(); ++i)
+    {
+        const QList<double> a = spots(s.at(i).f), b = spots(s.at(i + 1).f);
+        spotsSeen += a.size();
+        const double dt = (s.at(i + 1).ms - s.at(i).ms) / 1000.0;
+        for (double x : a)
+        {
+            double best = 1e9;
+            for (double y : b)
+                if (qAbs(y - x) < qAbs(best))
+                    best = y - x;
+            if (qAbs(best) > 0.6 || dt <= 0)
+                continue;
+            speeds << best / dt;
+            (best > 0.01 ? toLeft : best < -0.01 ? toRight : still) += 1;
+        }
     }
-    int toLeft = 0, toRight = 0, still = 0;
-    for (int sh : shifts)
-        (sh > 0 ? toLeft : sh < 0 ? toRight : still) += 1;
-    QStringList shiftText;
-    for (int sh : shifts)
-        shiftText << QString::number(sh);
-    const double speed = secs > 0 ? metres / secs : 0.0;
-    NOTE("10", toLeft > toRight, "the spots all move the same way, toward Stage Left (+X)",
-         QString("best fit of each frame onto the one 200 ms later, in pixels (%1 m each, + = toward stage left): %2; "
-                 "toward SL %3, toward SR %4, none %5; mean %6 m/s, so a spot crosses one 2.13 m step bar in "
-                 "%7 s and the 8.5 m row in %8 s")
-             .arg(pitch, 0, 'f', 3).arg(shiftText.join(' ')).arg(toLeft).arg(toRight).arg(still)
-             .arg(speed, 0, 'f', 2).arg(speed != 0 ? 2.134 / qAbs(speed) : 0.0, 0, 'f', 1)
-             .arg(speed != 0 ? 8.536 / qAbs(speed) : 0.0, 0, 'f', 1));
+    std::sort(speeds.begin(), speeds.end());
+    const double median = speeds.isEmpty() ? 0.0 : speeds.at(speeds.size() / 2);
+    QStringList some;
+    for (int i = 0; i < speeds.size(); i += qMax(1, int(speeds.size()) / 12))
+        some << QString::number(speeds.at(i), 'f', 2);
+    NOTE("10", toLeft > 2 * toRight, "the spots all move the same way, toward Stage Left (+X)",
+         QString("%1 spot sightings on the step row in 6 s; followed 100 ms on: %2 toward stage left, %3 toward "
+                 "stage right, %4 still; speed (m/s, + = toward stage left) from slowest to fastest: %5; median "
+                 "%6 m/s: a spot crosses one 2.13 m step bar in %7 s and the 8.5 m row in %8 s")
+             .arg(spotsSeen).arg(toLeft).arg(toRight).arg(still).arg(some.join(' ')).arg(median, 0, 'f', 2)
+             .arg(median != 0 ? 2.134 / qAbs(median) : 0.0, 0, 'f', 1)
+             .arg(median != 0 ? 8.536 / qAbs(median) : 0.0, 0, 'f', 1));
 
     // What it looks like: the step row as text, every 500 ms.
     walk.say("the step row CS1 #1..#4 left (stage right) to right (stage left), . dark  : background  o half  O full:");
@@ -1198,18 +1193,25 @@ void RigWalk07_Test::matrixVeinsOnThePixelMatrix()
     };
     QStringList sh6, sh12;
     int up = 0, down = 0;
-    for (int i = 0; i + 6 < s.size(); i += 3)
+    double rowsMoved = 0;
+    int pairs = 0;
+    for (int i = 0; i + 2 < s.size(); ++i)
     {
-        const int a = vshift(levels(s.at(i).f), levels(s.at(i + 6).f));
+        const int a = vshift(levels(s.at(i).f), levels(s.at(i + 2).f));
         sh6 << QString::number(a);
         up += a > 0 ? 1 : 0;
         down += a < 0 ? 1 : 0;
+        rowsMoved += a;
+        ++pairs;
     }
-    for (int i = 0; i + 12 < s.size(); i += 3)
-        sh12 << QString::number(vshift(levels(s.at(i).f), levels(s.at(i + 12).f)));
+    for (int i = 0; i + 4 < s.size(); i += 2)
+        sh12 << QString::number(vshift(levels(s.at(i).f), levels(s.at(i + 4).f)));
     NOTE("10", up > down, "the veins rise slowly",
-         QString("best vertical fit of a frame onto the one 3 s later, rows (+ = up): %1; 6 s later: %2")
-             .arg(sh6.join(' '), sh12.join(' ')));
+         QString("best vertical fit of each frame onto the one 1 s later, in pixels (+ = up): %1 -- up %2, "
+                 "down %3, mean %4 pixels a second (a 30-pixel column in %5 s); 2 s later: %6")
+             .arg(sh6.join(' ')).arg(up).arg(down).arg(pairs > 0 ? rowsMoved / pairs : 0.0, 0, 'f', 2)
+             .arg(pairs > 0 && rowsMoved != 0 ? 30.0 / qAbs(rowsMoved / pairs) : 0.0, 0, 'f', 0)
+             .arg(sh12.join(' ')));
     // The whole matrix's brightness, frame by frame: no flash.
     QStringList means;
     double maxJump = 0, last = -1;
@@ -1239,6 +1241,15 @@ void RigWalk07_Test::matrixVeinsOnThePixelMatrix()
         white += c.red() > 200 && c.green() > 200 && c.blue() > 200 ? 1 : 0;
         bright += levelOf(c) >= 150 ? 1 : 0;
     }
+    QList<QColor> byLevel;
+    for (const Pixel &p : list)
+        byLevel << colourOf(mid, p);
+    std::sort(byLevel.begin(), byLevel.end(), [](const QColor &a, const QColor &b) { return levelOf(a) + a.blue() > levelOf(b) + b.blue(); });
+    QStringList top;
+    for (int i = 0; i < byLevel.size() && top.size() < 8; ++i)
+        if (!top.contains(colourName(byLevel.at(i))))
+            top << colourName(byLevel.at(i));
+    walk.say("the matrix's brightest colours at that moment: " + top.join(" "));
     NOTE("10", true, "dark red haze, hot pink veins, white-hot cores, a dimmer far layer",
          QString("at t=%1 s: %2; %3 of %4 pixels at 150 or more, %5 near white")
              .arg(s.at(s.size() / 2).ms / 1000.0, 0, 'f', 1).arg(colourSummary(mid, list)).arg(bright)
