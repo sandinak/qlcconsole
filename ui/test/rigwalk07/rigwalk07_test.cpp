@@ -852,21 +852,49 @@ void addEffectToCue(App *app, Walk &walk, DialogWatch &dialogs, const RigShow &s
     SEE("7", landed, QString("click %1").arg(plain(keep->text())),
         QString("the layer's effect: \"%1\"").arg(out->kept));
     walk.shot("kept");
+    walk.say("the designer after Keep: " + visibleTexts(ed).join(" / "));
 
-    // 8: ↩ Show Tree.
-    QAbstractButton *back = nullptr;
-    for (QAbstractButton *b : app->findChildren<QAbstractButton *>())
-        if (b->isVisible() && plain(b->text()).startsWith(QStringLiteral("↩")))
-            back = b;
-    QVERIFY2(back != nullptr, "no ↩ button on the screen");
-    const QString backText = plain(back->text());
-    QTest::mouseClick(back, Qt::LeftButton);
-    QTRY_VERIFY(!view->isWorkbenchDocked());
-    NOTE("8", backText == QStringLiteral("↩ Show Tree"), "click ↩ Show Tree",
-         QString("clicked \"%1\"; the Workbench put away; the layer row reads \"%2\"")
-             .arg(backText, treeItem(view, ShowTreeView::LayerNode, layer.id, cueId) != nullptr
-                                ? treeItem(view, ShowTreeView::LayerNode, layer.id, cueId)->text(0) : QString("?")));
-    walk.shot("back-to-show-tree");
+    // 8: back to the Show Tree: a ↩ button where there is one on the
+    // screen, else Esc (the designer's back, as the docs say), each said.
+    auto backButton = [app]() -> QAbstractButton * {
+        for (QAbstractButton *b : app->findChildren<QAbstractButton *>())
+            if (b->isVisible() && plain(b->text()).startsWith(QStringLiteral("↩")))
+                return b;
+        return nullptr;
+    };
+    QStringList how;
+    for (int i = 0; i < 4 && view->isWorkbenchDocked(); ++i)
+    {
+        if (QAbstractButton *back = backButton())
+        {
+            how << QString("clicked \"%1\"").arg(plain(back->text()));
+            QTest::mouseClick(back, Qt::LeftButton);
+        }
+        else
+        {
+            QWidget *f = QApplication::focusWidget();
+            how << QString("no ↩ on the screen: Esc (focus on %1)")
+                       .arg(f == nullptr ? QString("nothing")
+                                         : f->objectName().isEmpty() ? QString(f->metaObject()->className())
+                                                                     : f->objectName());
+            QTest::keyClick(f != nullptr ? f : static_cast<QWidget *>(app), Qt::Key_Escape);
+        }
+        QTest::qWait(300);
+        how.last() += view->isWorkbenchDocked()
+                          ? QString(" -> still in the Workbench (%1)")
+                                .arg(qobject_cast<EffectDesigner *>(bench->effectPane()) != nullptr ? "the designer"
+                                                                                                     : "its layers")
+                          : QString(" -> the Show Tree's page");
+        walk.shot(QString("back-%1").arg(i + 1));
+    }
+    QTreeWidgetItem *after = treeItem(view, ShowTreeView::LayerNode, layer.id, cueId);
+    NOTE("8", !view->isWorkbenchDocked(), "back to the Show Tree (↩ Show Tree, or Esc)",
+         QString("%1; the layer row reads \"%2\"").arg(how.join("; "), after != nullptr ? after->text(0) : QString("?")));
+    QVERIFY2(!view->isWorkbenchDocked(), "could not leave the Workbench");
+    // The layer's page, as the tree now shows it.
+    if (after != nullptr)
+        clickRow(view->tree(), after);
+    walk.shot("layer-page");
 }
 
 /** Step 9: Operate, the cue clicked in the Run tab, Load, GO. */
