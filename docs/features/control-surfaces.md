@@ -2699,12 +2699,23 @@ never had** belongs to the desk the show was written at, so here it is not
 missing, used or not: the surfaces chip stays as it is, no notice says *not
 connected*, and nothing about it is in the footer. **Control ▸ Control
 Surfaces… ▸ Boards** lists it, *Not plugged in here*, and **Connections ▸
-Devices** says *another desk's — never plugged in here, kept for that desk*.
+Devices** says *another desk's or venue's — not used here, kept for it*.
 The show keeps its patch untouched, so it works again on the desk that has
 it. Plug it in here once and it is this computer's board too: from then on
 it is missing here when it is unplugged, as above. This computer's own
 boards are set up as ever when the show opens. Which boards a computer has
-had is kept in its settings, never in the show. **Remove from This Show** takes an unplugged board out of the show: its kept input, feedback and profile and what its set-up placed (its
+had is kept in its settings, never in the show.
+
+**A venue's own board is not missing at another venue.** One computer can
+tour (a touring rack): its own boards go everywhere, and a room may lend it
+a board of its own. A board this computer has only ever had while one
+[venue](venues.md) was applied is **that venue's own**: missing there when it
+is unplugged, and not missing at another venue or with no venue applied
+(*another desk's or venue's — not used here*). A board it has had with no
+venue applied, or at two venues, travels with the computer and is missing
+anywhere it is not plugged in. A renamed venue keeps its boards. The first
+time a venue's own board is plugged in, apply the venue first, or it counts
+as the computer's own. **Remove from This Show** takes an unplugged board out of the show: its kept input, feedback and profile and what its set-up placed (its
 default jobs and Encoder bank). A notice says so with **Undo**, which puts all
 back. It is never offered for a plugged-in board. A
 board plugged in again later is set up afresh by itself.

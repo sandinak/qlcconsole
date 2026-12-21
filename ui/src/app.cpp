@@ -1068,6 +1068,9 @@ void App::init()
         // The venue applied, in the footer (board Q129).
         connect(pc->venueCorrections(), &VenueCorrections::activeVenueChanged,
                 this, &App::updateVenueFooter);
+        // Another venue: its own boards are expected, the last one's are not.
+        connect(pc->venueCorrections(), &VenueCorrections::activeVenueChanged,
+                this, [this]() { updateOutputReadiness(); });
         // Said once: an old venue file applied without fixture types (Q133).
         connect(pc->venueCorrections(), &VenueCorrections::note, this, [this](const QString &text) {
             showViewNotice(text);
@@ -2640,11 +2643,11 @@ void App::updateOutputReadiness()
             continue;
         }
         else if ((p.kind == QLatin1String("input") || p.kind == QLatin1String("feedback"))
-                 && SurfaceAutoPatch::fromAnotherDesk(m_doc, p.universe))
+                 && SurfaceAutoPatch::belongsElsewhere(m_doc, p.universe))
         {
-            /* The input (and its board's feedback) of a device this computer
-               has never had: the desk the show was written at has it. Kept
-               for that desk, and nothing is missing here. */
+            /* The input (and its board's feedback) of a device not expected
+               here: another desk's, or another venue's own board. Kept for
+               it, and nothing is missing here. */
             continue;
         }
         else if (p.missingInterface.isEmpty() == false)

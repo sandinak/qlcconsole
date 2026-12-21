@@ -39,9 +39,9 @@ computer already recorded the boards it had (`surfaces/seen/`); now every
 input device live on a hardware line is recorded (game pads and MIDI boxes
 with no drawn layout too; a protocol line such as Art-Net or OSC is not).
 
-- `SurfaceAutoPatch::fromAnotherDesk(doc, universe)`: the universe's input is
+- `SurfaceAutoPatch::belongsElsewhere(doc, universe)`: the universe's input is
   kept for a device never seen here.
-- `SurfaceAutoPatch::BoardOtherDesk`: such a board, used or not. It is never
+- `SurfaceAutoPatch::BoardElsewhere`: such a board, used or not. It is never
   `BoardUnpluggedUsed`, so the surfaces chip does not go red.
 - InputDeviceNotices: not said, not in the footer (`Device::otherDesk`).
 - App output readiness: its input and feedback records are left out.
@@ -59,6 +59,25 @@ computer's STOP (Desk Roles) is unaffected.
 Migration: a computer running an older build recorded only boards. A pad or
 generic MIDI box that has been used here but is off when the first show opens
 after the update is quiet until it connects once.
+
+## Phase 1b (built): a touring computer and a venue's own boards
+
+Owner 12-21: "several computers in the same venue .. or a single computer to
+multiple venues .. like the touring rack". The computer also records the
+venues (by name) each device was live at (`surfaces/seenAt/`, `<no venue>`
+for none), when a show finishes loading, when a device is patched and when a
+venue is applied. `expectedHere(device, venue)`:
+
+- never seen here: another desk's, not expected;
+- seen with no venue applied, at two venues or more, or before venues were
+  recorded: it travels with this computer, expected everywhere (missing when
+  absent, the show-day warning kept);
+- seen at one venue only: that venue's own board, expected only there.
+
+`belongsElsewhere()` / `BoardElsewhere` use it; switching venue re-checks the
+notices and the readiness list; renaming a venue renames it in the records.
+Gap: a rack board first plugged in at one venue is that venue's until it is
+seen with no venue or at a second venue.
 
 ## Phase 2 (proposed, not built): triggers follow the board, not the universe
 

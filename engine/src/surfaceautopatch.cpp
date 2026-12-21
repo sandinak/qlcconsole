@@ -22,6 +22,7 @@
 #include <QRegularExpression>
 #include <QSettings>
 #include <QTimer>
+#include <climits>
 
 #include "surfaceautopatch.h"
 #include "surfaceboardlog.h"
@@ -39,6 +40,7 @@
 #include "outputpatch.h"
 #include "patchundo.h"
 #include "programmercontroller.h"
+#include "venuecorrections.h"
 #include "inputpatch.h"
 #include "universe.h"
 #include "doc.h"
@@ -53,6 +55,10 @@ QString keyOf(const QString &device)
 const QString kLastUniverse = QStringLiteral("surfaces/lastUniverse/");
 const QString kDeclined = QStringLiteral("surfaces/declined/");
 const QString kSeen = QStringLiteral("surfaces/seen/");
+/* The venues (by name) each device was live at on this computer; kNoVenue
+   for none applied. A device seen at one venue only is that venue's own. */
+const QString kSeenAt = QStringLiteral("surfaces/seenAt/");
+const QString kNoVenue = QStringLiteral("<no venue>");
 const QString kKeepPatch = QStringLiteral("surfaces/keepPatch/");
 /* A port a network MIDI session has (macOS "Network Session 1", a custom
    "Network RTP Session 1", rtpMIDI's): never a board's own feedback. */
@@ -77,19 +83,25 @@ SurfaceAutoPatch::SurfaceAutoPatch(Doc *doc, QObject *parent)
         if (ip != nullptr && ip->plugin() != nullptr && !m_patched.contains(universe))
             setDeclined(ip->inputName(), false);
         /* A board, a game pad or any other device patched here and live, by
-           anyone, is one this computer has seen: a show opened here without
-           it is then missing it, not carrying another desk's (seenHere()). */
-        if (ip != nullptr && ip->plugin() != nullptr
-            && (ip->plugin()->linesAreHardware() || SurfaceLayout::forProfile(ip->profileName()).isValid()))
-        {
-            markSeenHere(ip->inputName());
-            if (!ip->inputUID().isEmpty())
-                markSeenHere(ip->inputUID());
-        }
+           anyone, is one this computer has seen, at the venue applied: a show
+           opened here without it is then missing it (expectedHere()). While a
+           show loads its venue may not be applied yet: Doc::loaded does it. */
+        if (m_doc->loadStatus() != Doc::Loading)
+            markLiveHere(universe);
         // Patched by anyone but the pad set-up: no longer its stand-in.
         if (!m_settingUpPad)
             m_padStandIns.remove(universe);
     });
+    /* Once a show is in, and whenever another venue is applied, every device
+       live now is seen here at that venue (a touring rack's own boards are
+       then seen at each venue; a venue's own board only at its venue). */
+    connect(m_doc, &Doc::loaded, this, [this]() { markLiveHere(); });
+    if (ProgrammerController *pc = m_doc->programmer())
+        if (VenueCorrections *vc = pc->venueCorrections())
+        {
+            connect(vc, &VenueCorrections::activeVenueChanged, this, [this]() { markLiveHere(); });
+            connect(vc, &VenueCorrections::venueRenamed, this, &SurfaceAutoPatch::renameSeenVenue);
+        }
     // The show given a controller slot of its own: a pad set up by itself
     // meanwhile is let go, and the slot takes it.
     connect(iom, &InputOutputMap::inputSlotChanged, this, &SurfaceAutoPatch::slotInputSlotChanged);
@@ -149,16 +161,56 @@ QStringList SurfaceAutoPatch::layoutsFor(const QString &device) const
     return out;
 }
 
-void SurfaceAutoPatch::markSeenHere(const QString &device)
+void SurfaceAutoPatch::markSeenHere(const QString &device, const QString &venue)
 {
     if (device.trimmed().isEmpty())
         return;
     QSettings s;
     if (!s.value(kSeen + keyOf(device), false).toBool())
         s.setValue(kSeen + keyOf(device), true);
+    QStringList at = s.value(kSeenAt + keyOf(device)).toStringList();
+    const QString v = venue.isEmpty() ? kNoVenue : venue;
+    if (!at.contains(v))
+    {
+        at << v;
+        s.setValue(kSeenAt + keyOf(device), at);
+    }
 }
 
-bool SurfaceAutoPatch::fromAnotherDesk(const Doc *doc, quint32 universe)
+bool SurfaceAutoPatch::travelsHere(const QString &device)
+{
+    if (!seenHere(device))
+        return false;
+    const QStringList at = QSettings().value(kSeenAt + keyOf(device)).toStringList();
+    /* Seen before venues were kept (an older build), with no venue applied,
+       or at two venues or more: it goes where this computer goes. */
+    return at.isEmpty() || at.contains(kNoVenue) || at.count() > 1;
+}
+
+bool SurfaceAutoPatch::expectedHere(const QString &device, const QString &venue)
+{
+    if (!seenHere(device))
+        return false;               // another desk's
+    if (travelsHere(device))
+        return true;                // this computer's, at every venue
+    // Only ever here at one venue: that venue's own board.
+    const QStringList at = QSettings().value(kSeenAt + keyOf(device)).toStringList();
+    return !venue.isEmpty() && at.contains(venue);
+}
+
+QString SurfaceAutoPatch::venueOf(const Doc *doc)
+{
+    ProgrammerController *pc = doc != nullptr ? doc->programmer() : nullptr;
+    VenueCorrections *vc = pc != nullptr ? pc->venueCorrections() : nullptr;
+    return vc != nullptr ? vc->activeVenue() : QString();
+}
+
+bool SurfaceAutoPatch::expectedHere(const Doc *doc, const QString &device)
+{
+    return expectedHere(device, venueOf(doc));
+}
+
+bool SurfaceAutoPatch::belongsElsewhere(const Doc *doc, quint32 universe)
 {
     InputOutputMap *iom = doc != nullptr ? doc->inputOutputMap() : nullptr;
     Universe *uni = iom != nullptr ? iom->universe(universe) : nullptr;
@@ -169,8 +221,45 @@ bool SurfaceAutoPatch::fromAnotherDesk(const Doc *doc, quint32 universe)
             return false;       // live here
     for (const Universe::OfflinePatch &op : uni->offlinePatches())
         if (op.tag == Universe::InputPatchTag && !op.uid.isEmpty())
-            return !seenHere(op.uid);
+            return !expectedHere(doc, op.uid);
     return false;
+}
+
+void SurfaceAutoPatch::markLiveHere(quint32 universe)
+{
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    const QString venue = venueOf(m_doc);
+    for (quint32 u = 0; iom != nullptr && u < iom->universesCount(); ++u)
+    {
+        if (universe != UINT_MAX && u != universe)
+            continue;
+        InputPatch *ip = iom->inputPatch(u);
+        if (ip == nullptr || ip->plugin() == nullptr)
+            continue;
+        if (!ip->plugin()->linesAreHardware() && !SurfaceLayout::forProfile(ip->profileName()).isValid())
+            continue;           // a protocol's line (Art-Net, OSC): no desk's device
+        markSeenHere(ip->inputName(), venue);
+        if (!ip->inputUID().isEmpty() && ip->inputUID() != ip->inputName())
+            markSeenHere(ip->inputUID(), venue);
+    }
+}
+
+void SurfaceAutoPatch::renameSeenVenue(const QString &from, const QString &to)
+{
+    QSettings s;
+    s.beginGroup(kSeenAt.chopped(1));
+    const QStringList keys = s.childKeys();
+    for (const QString &k : keys)
+    {
+        QStringList at = s.value(k).toStringList();
+        const int i = at.indexOf(from);
+        if (i < 0)
+            continue;
+        at[i] = to;
+        at.removeDuplicates();
+        s.setValue(k, at);
+    }
+    s.endGroup();
 }
 
 bool SurfaceAutoPatch::isDeclined(const QString &device)
@@ -883,10 +972,11 @@ SurfaceAutoPatch::BoardState SurfaceAutoPatch::boardState(quint32 universe) cons
     for (const Universe::OfflinePatch &op : uni->offlinePatches())
         if (op.tag == Universe::InputPatchTag && !op.uid.isEmpty() && SurfaceLayout::forProfile(op.profile).isValid())
         {
-            /* Never here on this computer: the desk the show was written at
-               had it. Nothing is missing here, used or not. */
-            if (!seenHere(op.uid))
-                return BoardOtherDesk;
+            /* Not expected here: never on this computer (the desk the show
+               was written at had it), or only ever at another venue (that
+               venue's own). Nothing is missing here, used or not. */
+            if (!expectedHere(m_doc, op.uid))
+                return BoardElsewhere;
             return isUsed(universe) ? BoardUnpluggedUsed : BoardUnpluggedDefaultOnly;
         }
     return NoBoard;

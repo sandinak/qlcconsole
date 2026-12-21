@@ -59,6 +59,8 @@
 #include "controlmap.h"
 #include "groupmasters.h"
 #include "deskrecord.h"
+#include "venuecorrections.h"
+#include "programmercontroller.h"
 #include "surfacelayout.h"
 #include "surfacelamps.h"
 #include "blackoutkeyguard.h"
@@ -2405,6 +2407,7 @@ void forgetBoard(const QString &port)
 {
     QSettings s;
     s.remove(QStringLiteral("surfaces/seen/") + port);
+    s.remove(QStringLiteral("surfaces/seenAt/") + port);
     s.remove(QStringLiteral("surfaces/lastUniverse/") + port);
     SurfaceAutoPatch::setDeclined(port, false);
 }
@@ -2483,19 +2486,19 @@ void SurfaceSim_Test::anotherDesksBoardIsNotMissingHere()
     QVERIFY(u != UINT_MAX);
     QVERIFY(SurfaceAutoPatch::seenHere(port));          // it was live here
     QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedDefaultOnly);
-    QVERIFY(!SurfaceAutoPatch::fromAnotherDesk(m_doc, u));
+    QVERIFY(!SurfaceAutoPatch::belongsElsewhere(m_doc, u));
 
     // The same show opened on a desk that never had it.
     forgetBoard(port);
-    QVERIFY(SurfaceAutoPatch::fromAnotherDesk(m_doc, u));
-    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardOtherDesk);
+    QVERIFY(SurfaceAutoPatch::belongsElsewhere(m_doc, u));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardElsewhere);
     // Used by the show (a trigger a person gave it): still another desk's, never missing.
     ControlMap *cm = m_doc->controlMap();
     cm->setBinding(ControlMap::Binding(u, 100, ControlMap::job(ControlMap::BlackoutTarget), ControlMap::StartOnly));
     QVERIFY(ap->isUsed(u));
-    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardOtherDesk);
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardElsewhere);
     QVERIFY(ap->boardsIn(SurfaceAutoPatch::BoardUnpluggedUsed).isEmpty());
-    QCOMPARE(ap->boardsIn(SurfaceAutoPatch::BoardOtherDesk), QList<quint32>({ u }));
+    QCOMPARE(ap->boardsIn(SurfaceAutoPatch::BoardElsewhere), QList<quint32>({ u }));
     // The show's record is untouched: kept for that desk.
     InputOutputMap *iom = m_doc->inputOutputMap();
     bool kept = false;
@@ -2508,14 +2511,74 @@ void SurfaceSim_Test::anotherDesksBoardIsNotMissingHere()
     emit m_stub->configurationChanged();
     QTRY_VERIFY(iom->inputPatch(u) != nullptr && iom->inputPatch(u)->plugin() != nullptr);
     QVERIFY(SurfaceAutoPatch::seenHere(port));
-    QVERIFY(!SurfaceAutoPatch::fromAnotherDesk(m_doc, u));      // live
+    QVERIFY(!SurfaceAutoPatch::belongsElsewhere(m_doc, u));      // live
     m_stub->m_lineNames = QStringList() << QStringLiteral("(no device)");
     emit m_stub->configurationChanged();
     QTRY_VERIFY(iom->inputPatch(u) == nullptr || iom->inputPatch(u)->plugin() == nullptr);
-    QVERIFY(!SurfaceAutoPatch::fromAnotherDesk(m_doc, u));
+    QVERIFY(!SurfaceAutoPatch::belongsElsewhere(m_doc, u));
     QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
 
     QVERIFY(cm->removeBinding(ControlMap::job(ControlMap::BlackoutTarget)));
+    forgetBoard(port);
+    ap->setEnabled(false);
+    m_stub->m_hasFeedback = false;
+    m_stub->m_acceptShowControl = false;
+}
+
+/* A touring rack (owner 12-21: "several computers in the same venue ..
+   or a single computer to multiple venues, like the touring rack"): a board
+   only ever live here while one venue was applied is that venue's own, not
+   missing at another venue or at home; one seen with no venue, or at two
+   venues, goes where the computer goes and is missing anywhere. */
+void SurfaceSim_Test::aVenuesOwnBoardIsNotMissingAtAnotherVenue()
+{
+    loadAllProfiles(m_doc);
+    SurfaceAutoPatch *ap = m_doc->surfaceSetup()->autoPatch();
+    QSignalSpy patched(ap, &SurfaceAutoPatch::autoPatched);
+    const QString port = QStringLiteral("APC40 mkII");
+    forgetBoard(port);
+    VenueCorrections *v = m_doc->programmer()->venueCorrections();
+    QVERIFY(v->setActiveVenue(v->addVenue(QStringLiteral("Lincoln HS"))));
+    const QString lincoln = v->activeVenue();
+    const QString other = v->addVenue(QStringLiteral("Roosevelt MS"));
+    QVERIFY(!other.isEmpty());
+
+    // Plugged in only at Lincoln HS: Lincoln's own board.
+    const quint32 u = setUpAndUnplug(m_doc, m_stub, port, &patched, ap);
+    QVERIFY(u != UINT_MAX);
+    QVERIFY(SurfaceAutoPatch::seenHere(port));
+    QVERIFY(!SurfaceAutoPatch::travelsHere(port));
+    QVERIFY(SurfaceAutoPatch::expectedHere(port, lincoln));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedDefaultOnly);   // missing at Lincoln
+    m_doc->controlMap()->setBinding(ControlMap::Binding(u, 100, ControlMap::job(ControlMap::BlackoutTarget),
+                                                       ControlMap::StartOnly));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
+
+    // At another venue, and at home with none: Lincoln's, not missing.
+    QVERIFY(v->setActiveVenue(other));
+    QVERIFY(SurfaceAutoPatch::belongsElsewhere(m_doc, u));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardElsewhere);
+    QVERIFY(v->setActiveVenue(QString()));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardElsewhere);
+
+    // Back at Lincoln: missing again.
+    QVERIFY(v->setActiveVenue(lincoln));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
+
+    // Seen at a second venue: the rack's own board, missing everywhere.
+    SurfaceAutoPatch::markSeenHere(port, other);
+    QVERIFY(SurfaceAutoPatch::travelsHere(port));
+    QVERIFY(v->setActiveVenue(QString()));
+    QCOMPARE(ap->boardState(u), SurfaceAutoPatch::BoardUnpluggedUsed);
+
+    // A venue renamed keeps its boards.
+    forgetBoard(port);
+    SurfaceAutoPatch::markSeenHere(port, lincoln);
+    QVERIFY(v->renameVenue(lincoln, QStringLiteral("Lincoln High")));
+    QVERIFY(SurfaceAutoPatch::expectedHere(port, QStringLiteral("Lincoln High")));
+    QVERIFY(!SurfaceAutoPatch::expectedHere(port, lincoln));
+
+    QVERIFY(m_doc->controlMap()->removeBinding(ControlMap::job(ControlMap::BlackoutTarget)));
     forgetBoard(port);
     ap->setEnabled(false);
     m_stub->m_hasFeedback = false;

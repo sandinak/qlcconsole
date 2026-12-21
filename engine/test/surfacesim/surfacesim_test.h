@@ -112,6 +112,7 @@ private slots:
     void anUnpluggedBoardIsUsedOnlyWhenTheShowGaveItSomething();
     void aBoardNewToThisComputerAsksBeforeItIsSetUp();
     void anotherDesksBoardIsNotMissingHere();
+    void aVenuesOwnBoardIsNotMissingAtAnotherVenue();
     void anyDevicePatchedHereIsSeenHere();
     void notNowAsksAgainAndNeverNeverDoes();
     void removingAnUnpluggedBoardFromTheShowIsUndoable();

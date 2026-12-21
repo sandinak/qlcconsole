@@ -219,8 +219,8 @@ QList<ControlSurfaceBoards::Board> ControlSurfaceBoards::boardsOf(Doc *doc)
     {
         QList<quint32> offline = ap->boardsIn(SurfaceAutoPatch::BoardUnpluggedUsed);
         offline << ap->boardsIn(SurfaceAutoPatch::BoardUnpluggedDefaultOnly);
-        // Another desk's (never here): listed the same, calmly -- not plugged in here.
-        offline << ap->boardsIn(SurfaceAutoPatch::BoardOtherDesk);
+        // Another desk's or venue's (not expected here): listed the same, calmly -- not plugged in here.
+        offline << ap->boardsIn(SurfaceAutoPatch::BoardElsewhere);
         std::sort(offline.begin(), offline.end());
         for (quint32 u : std::as_const(offline))
         {

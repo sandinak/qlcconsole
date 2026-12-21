@@ -74,9 +74,9 @@ public:
          *  one a replugged spare goes to). */
         bool sameNameHere = false;
         bool spareHere = false;
-        /** Not connected, and never connected on this computer: the show
-         *  was written at another desk, which has it
-         *  (SurfaceAutoPatch::fromAnotherDesk()). Not said, not in the
+        /** Not connected, and not expected here: never connected on this
+         *  computer (another desk's), or only ever at another venue (that
+         *  venue's own board; SurfaceAutoPatch::belongsElsewhere()). Not said, not in the
          *  footer: nothing is missing here. */
         bool otherDesk = false;
     };

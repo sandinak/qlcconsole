@@ -336,7 +336,7 @@ void InputDeviceNotices_Test::anotherDesksDeviceIsNotSaid()
 {
     rescanned(m_stub, QStringList() << "Keyboard");     // not on this desk
     QSettings().remove(QStringLiteral("surfaces/seen/") + kPad);
-    QVERIFY(SurfaceAutoPatch::fromAnotherDesk(m_doc, 1));
+    QVERIFY(SurfaceAutoPatch::belongsElsewhere(m_doc, 1));
     InputDeviceNotices notices(m_doc);
     QCOMPARE(notices.devices().count(), 1);
     QVERIFY(notices.devices().first().otherDesk);
