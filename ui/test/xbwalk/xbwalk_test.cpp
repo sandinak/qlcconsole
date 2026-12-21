@@ -297,30 +297,33 @@ void XBWalk_Test::cleanup()
     QVERIFY2(m_unexpected.isEmpty(), qPrintable(m_unexpected.join(QStringLiteral("\n"))));
 }
 
-/* A small CoupDeGras-0.2: the names the steps use. RGB washes with a dimmer
-   (Washes, 8 of them; AT-W-ALL, 4) and dimmers (Podium, Fronts, Ahhh). Two
-   lists with the same cue numbers, 00-Preshow and Production Show (tracking):
-     0.0.1 Setup:     Washes (Full, Violet), Fronts (Full)
+/* A small CoupDeGras-0.2: the names the steps use. The Washes are RGB with
+   no dimmer, as the owner's are (T1-SW...; the bench of 2026-12-21 on dink):
+   8 of them, a look of Blue at 47 %. AT-W-ALL (4) are RGB with a dimmer;
+   Podium, Fronts and Ahhh are dimmers. Two lists with the same cue numbers,
+   00-Preshow and Production Show (tracking):
+     0.0.1 Setup:     Washes (Blue, at 47 %), Fronts (Full)
      0.0.2 Preshow:   nothing of its own (both tracked in from 0.0.1)
      0.0.3 Announcer: AT-W-ALL (Full, the Breathe effect), Podium (Full)
      3.0.3 Music Start: two hits at the cue, Ahhh (the Ahhh lights) and Stab. */
 void XBWalk_Test::makeShow()
 {
     Doc *doc = m_app->doc();
-    auto makeDef = [](const QString &model, bool rgb) {
+    auto makeDef = [](const QString &model, bool rgb, bool dimmer = true) {
         QLCFixtureDef *def = new QLCFixtureDef();
         def->setManufacturer(QStringLiteral("Walk"));
         def->setModel(model);
         def->setType(rgb ? QLCFixtureDef::ColorChanger : QLCFixtureDef::Dimmer);
         QLCFixtureMode *mode = new QLCFixtureMode(def);
-        mode->setName(rgb ? QStringLiteral("4ch") : QStringLiteral("1ch"));
         QLCFixtureHead head;
-        const QList<QPair<QString, QLCChannel::PrimaryColour>> chans = rgb
-            ? QList<QPair<QString, QLCChannel::PrimaryColour>>{ { "Dimmer", QLCChannel::NoColour },
-                                                                { "Red", QLCChannel::Red },
-                                                                { "Green", QLCChannel::Green },
-                                                                { "Blue", QLCChannel::Blue } }
-            : QList<QPair<QString, QLCChannel::PrimaryColour>>{ { "Dimmer", QLCChannel::NoColour } };
+        QList<QPair<QString, QLCChannel::PrimaryColour>> chans;
+        if (dimmer)
+            chans << qMakePair(QStringLiteral("Dimmer"), QLCChannel::NoColour);
+        if (rgb)
+            chans << qMakePair(QStringLiteral("Red"), QLCChannel::Red)
+                  << qMakePair(QStringLiteral("Green"), QLCChannel::Green)
+                  << qMakePair(QStringLiteral("Blue"), QLCChannel::Blue);
+        mode->setName(QStringLiteral("%1ch").arg(chans.size()));
         for (int i = 0; i < chans.size(); ++i)
         {
             QLCChannel *ch = new QLCChannel();
@@ -337,6 +340,8 @@ void XBWalk_Test::makeShow()
         return def;
     };
     QLCFixtureDef *wash = makeDef(QStringLiteral("RGBD Wash"), true);
+    // The Washes: a generic RGB panel, no dimmer channel (the owner's T1-SW).
+    QLCFixtureDef *panel = makeDef(QStringLiteral("RGB Panel"), true, false);
     QLCFixtureDef *dim = makeDef(QStringLiteral("Dimmer"), false);
     quint32 address = 0;
     auto add = [&](const QString &name, QLCFixtureDef *def) {
@@ -350,7 +355,8 @@ void XBWalk_Test::makeShow()
         return f->id();
     };
     for (int i = 0; i < 8; ++i)
-        m_washes << add(QStringLiteral("Wash %1").arg(i + 1), wash);
+        m_washes << add(QStringLiteral("Wash %1").arg(i + 1), panel);
+    address = 32;   // AT-W, Podium, Fronts and Ahhh where they always were
     for (int i = 0; i < 4; ++i)
         m_atw << add(QStringLiteral("AT-W %1").arg(i + 1), wash);
     m_podium = add(QStringLiteral("Podium"), dim);
@@ -382,6 +388,18 @@ void XBWalk_Test::makeShow()
     violet->setValue(QLCPalette::colorToString(QColor(120, 60, 200), QColor(Qt::black)));
     doc->addPalette(violet);
     m_violet = violet->id();
+    // The owner's Washes look: Blue, its level 47 % (a light with no dimmer
+    // dims its colour: 120 of 255 blue on stage).
+    QLCPalette *at47 = new QLCPalette(QLCPalette::Dimmer);
+    at47->setName(QStringLiteral("47%"));
+    at47->setValue(120);
+    doc->addPalette(at47);
+    m_at47 = at47->id();
+    QLCPalette *blue = new QLCPalette(QLCPalette::Color);
+    blue->setName(QStringLiteral("Blue"));
+    blue->setValue(QLCPalette::colorToString(QColor(0, 0, 255), QColor(Qt::black)));
+    doc->addPalette(blue);
+    m_blue = blue->id();
     // Breathe (resources/effectpresets/Breathe.json): the dimmer phaser, a slow sine.
     doc->effectScriptRunner()->cache()->addDirectory(QDir(QStringLiteral(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
     QLCPalette *breathe = new QLCPalette(QLCPalette::Effect, doc);
@@ -419,7 +437,7 @@ void XBWalk_Test::makeShow()
             view->dropPalettes(cue, id, palettes);
         return id;
     };
-    QVERIFY(layer(m_setup, gWashes, QStringLiteral("Washes"), { m_full, m_violet }) != invalidId());
+    QVERIFY(layer(m_setup, gWashes, QStringLiteral("Washes"), { m_at47, m_blue }) != invalidId());
     QVERIFY(layer(m_setup, gFronts, QStringLiteral("Fronts"), { m_full }) != invalidId());
     QVERIFY(layer(m_announcer, gAtw, QStringLiteral("AT-W-ALL"), { m_full, m_breathe }) != invalidId());
     QVERIFY(layer(m_announcer, gPodium, QStringLiteral("Podium"), { m_full }) != invalidId());
@@ -617,8 +635,8 @@ QString XBWalk_Test::dmxText() const
     QStringList out;
     QStringList w;
     for (int i = 0; i < 8; ++i)
-        w << QStringLiteral("W%1 %2/%3/%4/%5").arg(i + 1).arg(at(i * 4)).arg(at(i * 4 + 1)).arg(at(i * 4 + 2)).arg(at(i * 4 + 3));
-    out << QStringLiteral("dmx Washes (dim/R/G/B): %1").arg(w.join(QStringLiteral("  ")));
+        w << QStringLiteral("W%1 %2/%3/%4").arg(i + 1).arg(at(i * 3)).arg(at(i * 3 + 1)).arg(at(i * 3 + 2));
+    out << QStringLiteral("dmx Washes (R/G/B, no dimmer): %1").arg(w.join(QStringLiteral("  ")));
     w.clear();
     for (int i = 0; i < 4; ++i)
         w << QStringLiteral("A%1 %2/%3/%4/%5").arg(i + 1).arg(at(32 + i * 4)).arg(at(33 + i * 4)).arg(at(34 + i * 4)).arg(at(35 + i * 4));
@@ -991,21 +1009,29 @@ void XBWalk_Test::xb15GoIntoALayer()
 
 /* XB16: fader 1 moved slowly: once at the light's level the strip turns
    green with a star, only that light changes; ENTER: white, kept; moved
-   again and CANCEL: back to the kept level. */
+   again and CANCEL: back to the kept level. Wash 1 has no dimmer (the
+   owner's T1-SW, bench 2026-12-21): the fader dims its blue, and the motor
+   must stay where the hand left it, not go back to 47 %. */
 void XBWalk_Test::xb16RideOneLightAndKeepIt()
 {
     beginStep(QStringLiteral("xb16"));
     BoardTransport *bt = m_app->doc()->controlMap()->transport();
     check(QStringLiteral("still inside Washes (LY)"), display() == QLatin1String("LY"), display());
     const QByteArray before = dmx();
+    readBoard();
+    const int from = motor(0);
     slowFader(QStringLiteral("fader1"), 0, -90);
     const QByteArray after = dmx();
+    readBoard();
+    check(QStringLiteral("let go: the motor stays where the hand left it"),
+          from >= 0 && qAbs(motor(0) - qMax(0, from - 90)) <= 2,
+          QStringLiteral("motor %1, was %2, hand left it at %3").arg(motor(0)).arg(from).arg(qMax(0, from - 90)));
     check(QStringLiteral("strip 1 turns green"), stripColour(0) == 2, colourName(stripColour(0)));
     check(QStringLiteral("strip 1 has a star"), stripLower(0).endsWith(QLatin1Char('*')), stripLower(0));
     bool othersSame = true, w1Changed = false;
     for (int i = 0; i < 8 && before.size() >= 32 && after.size() >= 32; ++i)
     {
-        const bool same = before.mid(i * 4, 4) == after.mid(i * 4, 4);
+        const bool same = before.mid(i * 3, 3) == after.mid(i * 3, 3);
         if (i == 0)
             w1Changed = !same;
         else
@@ -1013,20 +1039,26 @@ void XBWalk_Test::xb16RideOneLightAndKeepIt()
     }
     check(QStringLiteral("Wash 1 changes on stage"), w1Changed, dmxText());
     check(QStringLiteral("only that light changes"), othersSame, dmxText());
-    const int kept = byteAt(after, 0);
+    // Wash 1's blue on stage (R, G, B at 0, 1, 2): its colour dimmed by the ride.
+    const int kept = byteAt(after, 2);
+    check(QStringLiteral("Wash 1's blue dims below 47 % on stage"), kept >= 0 && kept < 118,
+          QStringLiteral("blue %1 (47 % is 120)").arg(kept));
+    // The cue's level of a light with no dimmer: its virtual dimmer there,
+    // blue at full (255) times it is the stage's blue.
+    auto keptLevel = [this]() {
+        const QHash<quint32, ShowTreeController::VirtualDimmer> vd = m_app->doc()->showTree()->cueVirtualDimmers(m_setup);
+        return vd.contains(m_washes.first()) ? vd.value(m_washes.first()).level : -1;
+    };
     press(QStringLiteral("enter"), kEnter);
     check(QStringLiteral("ENTER: strip 1 goes white"), stripColour(0) == 7, colourName(stripColour(0)));
     check(QStringLiteral("ENTER: no star"), !stripLower(0).endsWith(QLatin1Char('*')), stripLower(0));
-    const QByteArray w1 = m_app->doc()->showTree()->cueLevels(m_setup).value(m_washes.first());
-    check(QStringLiteral("ENTER: Wash 1 keeps its new level in this cue"), !w1.isEmpty() && int(uchar(w1.at(0))) == kept,
-          QStringLiteral("cue level %1, stage %2").arg(w1.isEmpty() ? -1 : int(uchar(w1.at(0)))).arg(kept));
+    check(QStringLiteral("ENTER: Wash 1 keeps its new level in this cue"), qAbs(keptLevel() - kept) <= 2,
+          QStringLiteral("cue level %1, stage blue %2").arg(keptLevel()).arg(kept));
     slowFader(QStringLiteral("fader1-again"), 0, 60);
     press(QStringLiteral("cancel"), kCancel);
-    const QByteArray w1b = m_app->doc()->showTree()->cueLevels(m_setup).value(m_washes.first());
     check(QStringLiteral("CANCEL: back to the level just kept"),
-          byteAt(dmx(), 0) == kept && !w1b.isEmpty() && int(uchar(w1b.at(0))) == kept,
-          QStringLiteral("stage %1, cue %2, kept %3").arg(byteAt(dmx(), 0))
-              .arg(w1b.isEmpty() ? -1 : int(uchar(w1b.at(0)))).arg(kept));
+          qAbs(byteAt(dmx(), 2) - kept) <= 2 && qAbs(keptLevel() - kept) <= 2,
+          QStringLiteral("stage blue %1, cue %2, kept %3").arg(byteAt(dmx(), 2)).arg(keptLevel()).arg(kept));
     check(QStringLiteral("CANCEL: strip 1 white again"), stripColour(0) == 7, colourName(stripColour(0)));
     Q_UNUSED(bt)
 }
@@ -1116,6 +1148,12 @@ void XBWalk_Test::xb18ATrackedLayerCantBeEntered()
     const QString footer = m_app->statusBar()->currentMessage();
     check(QStringLiteral("the footer says to ride it and press ENTER first"),
           footer.contains(QStringLiteral("ride it")) && footer.contains(QStringLiteral("ENTER")), footer);
+    /* The owner's 09:00:53 (bench 2026-12-21): ENTER here, nothing ridden.
+       The board log said "Store: " and nothing lit; it must say so. */
+    press(QStringLiteral("enter-nothing"), kEnter);
+    const QString said = m_app->statusBar()->currentMessage();
+    check(QStringLiteral("ENTER with nothing moved: the footer says nothing to store"),
+          said.contains(QStringLiteral("nothing to store"), Qt::CaseInsensitive), said);
 }
 
 /* XB19: click 0.0.1 Setup, SEL under Washes, DOWN (LY), no light picked;
@@ -1138,6 +1176,28 @@ void XBWalk_Test::xb19ColourOnTheFaders()
     check(QStringLiteral("faders 1-3 are Red, Green, Blue"),
           stripName(0) == QLatin1String("Red") && stripName(1) == QLatin1String("Green") && stripName(2) == QLatin1String("Blue"),
           QStringLiteral("[%1|%2|%3|%4]").arg(stripName(0), stripName(1), stripName(2), stripName(3)));
+    // The look is Blue at 47 %: the faders show the colour itself.
+    check(QStringLiteral("CO: Blue reads 100 % (the colour, not the dimmed output)"),
+          stripLower(2).startsWith(QStringLiteral("100%")) && motor(2) >= 250,
+          QStringLiteral("Blue strip [%1], motor %2").arg(stripLower(2)).arg(motor(2)));
+    /* The owner's 09:02:23: a hand resting on Green (touched, sent where its
+       motor is, let go) jumped Red and Blue. It must change nothing. */
+    {
+        const QByteArray rest = dmx();
+        const int r = motor(0), g = motor(1), b = motor(2);
+        touch(1, true);
+        fader(1, qMax(0, g));
+        settle(200);
+        touch(1, false);
+        settle(300);
+        shot(QStringLiteral("rest-green"), QStringLiteral("touched fader 2 (Green) where its motor is, not moved, let go"));
+        check(QStringLiteral("a hand resting on Green moves no other fader"), motor(0) == r && motor(2) == b,
+              QStringLiteral("Red %1 -> %2, Blue %3 -> %4").arg(r).arg(motor(0)).arg(b).arg(motor(2)));
+        check(QStringLiteral("a hand resting on Green changes no strip"),
+              stripColour(0) != 2 && stripColour(1) != 2 && stripColour(2) != 2,
+              QStringLiteral("colours %1,%2,%3").arg(colourName(stripColour(0)), colourName(stripColour(1)), colourName(stripColour(2))));
+        check(QStringLiteral("a hand resting on Green changes nothing on stage"), dmx() == rest, dmxText());
+    }
     const QByteArray before = dmx();
     slowFader(QStringLiteral("red"), 0, 60);
     check(QStringLiteral("only the Red strip turns green with a star"),
@@ -1147,14 +1207,16 @@ void XBWalk_Test::xb19ColourOnTheFaders()
     const QByteArray after = dmx();
     bool redder = before.size() >= 32 && after.size() >= 32;
     for (int i = 0; i < 8 && redder; ++i)
-        redder = uchar(after.at(i * 4 + 1)) > uchar(before.at(i * 4 + 1));
+        redder = uchar(after.at(i * 3)) > uchar(before.at(i * 3));
     check(QStringLiteral("the Washes get redder"), redder, dmxText());
     press(QStringLiteral("enter"), kEnter);
+    // Wash 2's red: none in the look (Blue); the cue keeps some after ENTER,
+    // and the stage keeps what it showed before ENTER.
     const QByteArray w2 = m_app->doc()->showTree()->cueLevels(m_setup).value(m_washes.at(1));
     check(QStringLiteral("ENTER: the cue keeps that colour"),
-          w2.size() >= 2 && after.size() >= 8 && uchar(w2.at(1)) == uchar(after.at(4 + 1)),
-          QStringLiteral("Wash 2's red in the cue %1, on stage before ENTER %2")
-              .arg(w2.size() >= 2 ? int(uchar(w2.at(1))) : -1).arg(after.size() >= 8 ? int(uchar(after.at(5))) : -1));
+          !w2.isEmpty() && uchar(w2.at(0)) > 0 && qAbs(byteAt(dmx(), 3) - byteAt(after, 3)) <= 2,
+          QStringLiteral("Wash 2's red in the cue %1; on stage %2, before ENTER %3")
+              .arg(w2.isEmpty() ? -1 : int(uchar(w2.at(0)))).arg(byteAt(dmx(), 3)).arg(byteAt(after, 3)));
     press(QStringLiteral("up"), kUp);
     press(QStringLiteral("up2"), kUp);
     check(QStringLiteral("UP twice: ST"), display() == QLatin1String("ST"), display());

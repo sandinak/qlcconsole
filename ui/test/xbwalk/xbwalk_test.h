@@ -140,7 +140,7 @@ private:
     quint32 m_prodList = 0, m_preList = 0;
     quint32 m_setup = 0, m_preshow = 0, m_announcer = 0, m_musicStart = 0;
     quint32 m_hitAhhh = 0, m_hitStab = 0;
-    quint32 m_full = 0, m_violet = 0, m_breathe = 0;
+    quint32 m_full = 0, m_violet = 0, m_breathe = 0, m_at47 = 0, m_blue = 0;
 };
 
 #endif
