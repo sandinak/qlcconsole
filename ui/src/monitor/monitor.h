@@ -609,10 +609,21 @@ protected slots:
     void slotEditNoLightZone(quint32 zoneId);
     void slotMoveNoLightZone(quint32 zoneId, float dx, float dy, float dz);
     void slotRemoveNoLightZone(quint32 zoneId);
+    /** Add House Floor: a floor of the house off the stage deck's height (a
+     *  house floor below a raised stage, a rake, a pit). */
+    void slotAddHouseArea();
+    void slotEditHouseArea(quint32 areaId);
+    void slotMoveHouseArea(quint32 areaId, float dx, float dy, float dz);
+    void slotRemoveHouseArea(quint32 areaId);
 
 protected:
     /** The zone's dialog; false when refused (nothing changed). */
     bool editNoLightZone(quint32 zoneId);
+    /** The house area's dialog; false when refused (nothing changed). */
+    bool editHouseArea(quint32 areaId);
+    /** After a house area changes: the plot, the decks standing on it and
+     *  the Rig Overview. */
+    void houseAreasChanged();
 
 protected slots:
 

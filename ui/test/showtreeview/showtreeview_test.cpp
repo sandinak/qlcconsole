@@ -261,6 +261,29 @@ static QString rowFor(const QStringList &rows, const QString &label)
     return QString();
 }
 
+void ShowTreeView_Test::aThemeChangeBuildsTheTreeOnce()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("Show"), "Main", ListMode::Tracking);
+    st->addCue(list, -1, "One");
+    ShowTreeView view(nullptr, m_doc);
+    QTest::qWait(50);
+    const QStringList text = treeText(view.tree());
+    // buildTree() patches the rows (no model reset): its own count.
+    const int before = view.m_buildCount;
+    for (int change = 1; change <= 2; ++change)
+    {
+        for (QEvent::Type type : { QEvent::PaletteChange, QEvent::StyleChange, QEvent::PaletteChange })
+        {
+            QEvent e(type);
+            QCoreApplication::sendEvent(&view, &e);
+        }
+        QTest::qWait(50);
+        QCOMPARE(view.m_buildCount - before, change);
+    }
+    QCOMPARE(treeText(view.tree()), text);
+}
+
 void ShowTreeView_Test::theTreeShowsProductionsListsCuesAndLayers()
 {
     FixtureGroup *towers = group("Towers", 0, 2);
@@ -10647,7 +10670,10 @@ void ShowTreeView_Test::theBlockingRowIsOnTheEditTab()
     view.showCueTab(ShowTreeView::CueEditTab);
     QVERIFY(view.selectNode(c));
     QWidget *row = view.findChild<QWidget *>("stCueBlocking");
-    QVERIFY(row != nullptr && row->isVisibleTo(&view));
+    QVERIFY(row != nullptr);
+    // Standard: Edit's Tune it rows are behind More Cue Settings (D1).
+    QVERIFY(clickCueTabOf(&view, row));
+    QVERIFY(row->isVisibleTo(&view));
     view.showCueTab(ShowTreeView::CueTrackingTab);
     QVERIFY(!row->isVisibleTo(&view));
 }
@@ -12804,9 +12830,10 @@ void ShowTreeView_Test::theContextBarSaysWhatIsInEditAndOnStage()
     QVERIFY(editing->styleSheet().contains(StateColours::fill(StateColours::Live).name()));
     QVERIFY(stage->isHidden());
     // The Play / Solo pair is in it; on a page this narrow it takes two
-    // short rows at most (one where both halves fit).
+    // short rows at most (one where both halves fit). The wrap is queued
+    // (BarWrap, after the page's own layout pass), so it settles a moment on.
     QVERIFY(bar->findChild<QToolButton *>("stCuePlay") != nullptr);
-    QVERIFY(bar->findChild<QWidget *>("stCueContext")->height() <= 2 * 32 + 4);
+    QTRY_VERIFY(bar->findChild<QWidget *>("stCueContext")->height() <= 2 * 32 + 4);
     QVERIFY(bar->findChild<QToolButton *>("stCueFocusMenu") != nullptr);
     QVERIFY(view.contextInfoText().contains("In Main"));
 
@@ -15443,11 +15470,64 @@ void ShowTreeView_Test::effectRowsShots()
     }
 }
 
+/* The depth plan, D2: what More Cue Settings counts is what this cue sets
+   under it, away from the default; such a row's label is marked (●) and
+   Reset to Default puts it back, one undo step. */
+void ShowTreeView_Test::theFoldCountsWhatTheCueSets()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 list = st->addCueList(st->addProduction("P"), "Main", ListMode::Tracking);
+    const quint32 c1 = st->addCue(list, -1, "Pose");
+    ShowLevel::instance()->setLevel(ShowLevel::Standard);
+    ShowTreeView view(nullptr, m_doc);
+    view.resize(1280, 800);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QVERIFY(view.selectNode(c1));
+    QCoreApplication::processEvents();
+    QToolButton *more = view.findChild<QToolButton *>("stCueMore");
+    QWidget *colour = view.findChild<QWidget *>("stCueColour");
+    QVERIFY(more && colour);
+    QFormLayout *form = qobject_cast<QFormLayout *>(colour->parentWidget()->layout());
+    QVERIFY(form != nullptr);
+    QLabel *label = qobject_cast<QLabel *>(form->labelForField(colour));
+    QVERIFY(label != nullptr);
+    QCOMPARE(more->text(), QStringLiteral("More Cue Settings ▸"));
+    QVERIFY(!view.cueRowSet(colour));
+    QVERIFY(!label->text().contains(QStringLiteral("●")));
+
+    // A text colour set: counted on the closed fold, marked on its row.
+    st->clearUndo();
+    QVERIFY(st->setCuesColour({ c1 }, QStringLiteral("#ff0000")));
+    QVERIFY(view.selectNode(c1));
+    QCoreApplication::processEvents();
+    QVERIFY(view.cueRowSet(colour));
+    QCOMPARE(more->text(), QStringLiteral("More Cue Settings (1) ▸"));
+    QVERIFY2(label->text().endsWith(QStringLiteral("●")), qPrintable(label->text()));
+
+    // Reset to Default: back to none, one undo step; undo brings it back.
+    QVERIFY(view.resetCueRow(colour));
+    QVERIFY(st->cue(c1)->colour.isEmpty());
+    QVERIFY(view.selectNode(c1));
+    QCoreApplication::processEvents();
+    QVERIFY(!view.cueRowSet(colour));
+    QCOMPARE(more->text(), QStringLiteral("More Cue Settings ▸"));
+    QVERIFY(!label->text().contains(QStringLiteral("●")));
+    QVERIFY(st->undo());
+    QCOMPARE(st->cue(c1)->colour, QStringLiteral("#ff0000"));
+    // Nothing set can't be reset.
+    QVERIFY(st->setCuesColour({ c1 }, QString()));
+    QVERIFY(view.selectNode(c1));
+    QCoreApplication::processEvents();
+    QVERIFY(!view.resetCueRow(colour));
+}
+
 /* Redesign B (docs/design/STUDENT_CUE_PAGE.md): at Student the cue page's
    Edit tab is the cue's number and name, its lights (the drop box in
    reach), its looks and its timing; everything else is behind one closed
-   "More Cue Settings" row, Timing's rows with it (the tab folds). Standard
-   gets the page back exactly as it was. */
+   "More Cue Settings" row, Timing's rows with it (the tab folds). The
+   depth plan (D1, 2026-12-19): Standard folds Edit's Tune it rows the same
+   way, with Timing kept as its own tab; Advanced is the page as built. */
 void ShowTreeView_Test::theStudentCuePageIsNameLightsTiming()
 {
     FixtureGroup *towers = group("Towers", 0, 2);
@@ -15457,6 +15537,7 @@ void ShowTreeView_Test::theStudentCuePageIsNameLightsTiming()
     QVERIFY(st->setTargetLook(c1, groupTarget(towers->id()), st->lookForPalette(dimmer(255, "Full"))));
 
     ShowLevel *level = ShowLevel::instance();
+    level->setLevel(ShowLevel::Advanced);
     ShowTreeView::forgetCueTab();
     ShowTreeView view(nullptr, m_doc);
     view.resize(1280, 800);
@@ -15465,6 +15546,7 @@ void ShowTreeView_Test::theStudentCuePageIsNameLightsTiming()
     QVERIFY(view.selectNode(c1));
     QCoreApplication::processEvents();
     QVERIFY(!view.studentCuePage());
+    QVERIFY(!view.foldedCuePage());
 
     QWidget *number = view.findChild<QWidget *>("stCueNumber");
     QWidget *name = view.findChild<QWidget *>("stCueName");
@@ -15489,8 +15571,8 @@ void ShowTreeView_Test::theStudentCuePageIsNameLightsTiming()
         }
         return -1;
     };
-    const QList<int> standardRows = { rowOf(number), rowOf(name), rowOf(colour), rowOf(fadeIn), rowOf(layers) };
-    // Standard: Layers comes after the settings, More is not there, Timing is a tab.
+    const QList<int> builtRows = { rowOf(number), rowOf(name), rowOf(colour), rowOf(fadeIn), rowOf(layers) };
+    // Advanced: Layers comes after the settings, More is not there, Timing is a tab.
     QVERIFY(rowOf(colour) < rowOf(layers));
     QVERIFY(more->isHidden());
     QVERIFY(tabs->isTabVisible(ShowTreeView::CueTimingTab));
@@ -15509,7 +15591,8 @@ void ShowTreeView_Test::theStudentCuePageIsNameLightsTiming()
     QVERIFY(fadeIn->isVisibleTo(&view));
     // Closed: the settings no lesson uses are out of the way, counted.
     QVERIFY(more->isVisibleTo(&view));
-    QVERIFY2(more->text().startsWith(QStringLiteral("More Cue Settings (")), qPrintable(more->text()));
+    // Nothing set on this cue under it (D2): no number.
+    QCOMPARE(more->text(), QStringLiteral("More Cue Settings ▸"));
     QVERIFY(!colour->isVisibleTo(&view));
     QVERIFY(!skip->isVisibleTo(&view));
     // Timing is folded into Edit: its tab is gone, Edit · Tracking · Notes.
@@ -15532,15 +15615,39 @@ void ShowTreeView_Test::theStudentCuePageIsNameLightsTiming()
     QVERIFY(skip->isVisibleTo(&view));
     view.setCueMoreOpen(false);
 
-    // Standard: the page as it was built, row for row.
+    // Standard: the same order and fold on Edit, but Timing stays a tab,
+    // its rows open there.
     level->setLevel(ShowLevel::Standard);
     level->apply();
     QCoreApplication::processEvents();
     QVERIFY(!view.studentCuePage());
-    QCOMPARE((QList<int>{ rowOf(number), rowOf(name), rowOf(colour), rowOf(fadeIn), rowOf(layers) }), standardRows);
+    QVERIFY(view.foldedCuePage());
+    view.showCueTab(ShowTreeView::CueEditTab);
+    QVERIFY(rowOf(name) < rowOf(layers));
+    QVERIFY(rowOf(layers) < rowOf(fadeIn));
+    QVERIFY(rowOf(fadeIn) < rowOf(more));
+    QVERIFY(more->isVisibleTo(&view));
+    QVERIFY(!colour->isVisibleTo(&view));
+    QVERIFY(tabs->isTabVisible(ShowTreeView::CueTimingTab));
+    QCOMPARE(view.cueTabOf(skip), int(ShowTreeView::CueTimingTab));
+    view.showCueTab(ShowTreeView::CueTimingTab);
+    QCOMPARE(view.cueTab(), ShowTreeView::CueTimingTab);
+    QVERIFY(skip->isVisibleTo(&view));
+    view.showCueTab(ShowTreeView::CueEditTab);
+    more->click();
+    QVERIFY(colour->isVisibleTo(&view));
+    view.setCueMoreOpen(false);
+
+    // Advanced: the page as it was built, row for row, nothing folded.
+    level->setLevel(ShowLevel::Advanced);
+    level->apply();
+    QCoreApplication::processEvents();
+    QVERIFY(!view.foldedCuePage());
+    QCOMPARE((QList<int>{ rowOf(number), rowOf(name), rowOf(colour), rowOf(fadeIn), rowOf(layers) }), builtRows);
     QVERIFY(more->isHidden());
     QVERIFY(tabs->isTabVisible(ShowTreeView::CueTimingTab));
     view.showCueTab(ShowTreeView::CueEditTab);
     QVERIFY(colour->isVisibleTo(&view));
+    level->setLevel(ShowLevel::Standard);
     ShowTreeView::forgetCueTab();
 }

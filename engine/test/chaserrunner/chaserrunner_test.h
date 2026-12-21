@@ -67,6 +67,8 @@ private slots:
     void writeNoAutoStep();
 
     void adjustIntensity();
+    void randomSingleStep();
+    void randomBackwardRound();
 
 private:
     Doc* m_doc;

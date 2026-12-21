@@ -1303,6 +1303,7 @@ void CueRunner::buildFullLayout()
     connect(m_doc, &Doc::modeChanged, this, &CueRunner::refreshRehearse);
     connect(m_doc, &Doc::rehearsalModeChanged, this, &CueRunner::refreshRehearse);
     connect(this, &CueRunner::followChanged, this, &CueRunner::refreshRehearse);
+    connect(StateColours::instance(), &StateColours::changed, this, &CueRunner::refreshRehearse);
     head->addWidget(m_rehearseBtn);
     refreshRehearse();
     /* Rehearsal mode keeps each list's run (when each GO was pressed);
@@ -2953,11 +2954,14 @@ void CueRunner::refreshRehearse()
     const bool on = m_listRehearse != nullptr && m_listRehearse->active();
     m_rehearseBtn->setText(on ? tr("End Rehearse") : tr("Rehearse\342\200\246"));
     const QString why = on ? QString() : Rehearsal::listBlockedReason(m_doc, listId());
-    // Greyed by look, still clickable: a click says why (as Edit Live does).
-    QPalette pal = palette();
-    if (!why.isEmpty())
-        pal.setColor(QPalette::ButtonText, pal.color(QPalette::Disabled, QPalette::ButtonText));
-    m_rehearseBtn->setPalette(pal);
+    /* Greyed by look, still clickable: a click says why (as Edit Live does).
+       The theme's muted text by a sheet, never a copied palette: a palette
+       taken here kept the old theme's colours after a theme change, and set
+       every group alike, so the button read the same disabled or behind
+       another window (footercontrast, train/next-m 2026-12-20). */
+    m_rehearseBtn->setStyleSheet(why.isEmpty() ? QString()
+                                               : QStringLiteral("QToolButton { %1 }")
+                                                     .arg(StateColours::textStyle(StateColours::Muted)));
     m_rehearseBtn->setToolTip(on ? tr("Stop calling, let output through again and show the report")
                                  : !why.isEmpty() ? why
                                  : tr("Call this list's cues at their times: press GO on each, scored early, "

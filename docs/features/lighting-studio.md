@@ -161,7 +161,7 @@ the show's unit, with what it means written under it:
   negative distance puts it upstage of the curtain line.
 - **Apron:** **Auto**, or its **Depth** from the curtain line and its
   **Front curve**; and its **Height** (the main deck's, or one you set:
-  0 is the floor).
+  0 is the stage deck).
 - **Centre line / DSC mark:** the mark, the full-depth line, or both.
 
 Each also has **Shown** and **Lock**. OK keeps the changes as one undo step;
@@ -193,8 +193,9 @@ put, and the distance shown changes to match.
 5. **Front curve:** how far the middle of its front reaches past its
    corners; 0 is a straight front.
 6. **Height:** **Auto** is the main deck's height; untick it to set your
-   own. **0 is the floor**: an apron at floor height in front of a raised
-   stage. Lights stood on the apron stand at its height.
+   own. **0 is the stage deck** heights are measured from: an apron at 0 in
+   front of a raised platform sits below it. Lights stood on the apron stand
+   at its height.
 
 The apron is its own piece. It starts at the curtain line and runs
 downstage by its depth, as wide as the main deck, as high as it until you
@@ -1358,7 +1359,7 @@ body still moves it, and a locked fixture, layer or plot does not turn.
 
 **Right-click a fixture** on the plot for **Facing (pan zero) ▸**
 (Downstage, Stage Right, Upstage, Stage Left), **Set Mounting Height…**
-(its height above the floor, in your units from Settings → General → Units;
+(its height above the stage deck, in your units from Settings → General → Units;
 type `12' 6"` or `3.8 m`, either works), **Unmount from "…"** and **Mount on ▸**. These are
 the plot's own and come first. Under them is the fixture's own menu —
 **Fixture Properties…**, **Locate**, **Why is this on?**, **Patch…**, **LED
@@ -2278,6 +2279,58 @@ green and blue all at 0 it puts out nothing).
   off. The bundled **Generic → Silk Flame (relay)** is one channel for a DMX
   relay pack.
 
+### The house: floors below the stage deck
+
+Every height in the show is measured from the **stage deck**, the way a crew
+measures trims: the top of the deck is 0. Draw the stage as the bare floor
+(risers and platforms on it), not as a raised platform, so that 0 stays the
+deck. The house in front of the stage is often not at the deck's height:
+a flat house floor 3' 6" (1.07 m) below a raised stage, rows of seats on a
+rake, an orchestra pit. **Add ▸ Add Scenery ▸ House Floor…** draws one. The
+deck is everywhere a house floor is not.
+
+Its dialog sets the **name**, the **kind**, where it is (X, the edge nearest
+the stage as Y, **width** and **depth** away from the stage) and its **floor
+height** from the deck. Below the deck is negative: a house 3' 6" below the
+stage is −3' 6".
+
+- **Flat floor**: one height over the whole area.
+- **Raked floor**: a height at the front (nearest the stage) and another at
+  the back, with a straight slope between them. The back may be higher than
+  the deck.
+- **Pit**: one height, like a flat floor, named as a pit.
+
+Where two overlap, the one added later is on top. Add a pit after the house
+floor it is cut into.
+
+What it changes:
+
+- **Things in the house stand on its floor.** A riser on the house floor
+  rises from it, and a person or a mark there stands on it. A target dragged
+  from the deck into the house keeps its height above what it stands on.
+- **Beams land on it.** A front light's beam that runs past the stage edge
+  lands on the house floor, or on the face of the stage, not in mid-air at
+  the deck's height. This is the same in the Studio, the Rig Overview, a
+  laser's scan window and Show Review.
+- **Heights can go below 0** as far down as the lowest house floor: a
+  fixture's **Set Mounting Height…**, a target's Z and a truss's height.
+- **Show Review's audience check** (PWR-09, PWR-10) treats the house floors as
+  where the audience is. Their eyes are anything lower than 10 ft (3 m) above
+  the floor under them, so the back rows of a rake count higher up. With no
+  house floor drawn it works as before: everything downstage of the stage's
+  front edge, below 10 ft (3 m).
+
+On the plot a house floor is a blue dashed area under everything else, with
+its name and height. In Top it is its rectangle. In Front and Side it is the
+space between its floor and the deck. In the Rig Overview it is drawn as a
+floor with walls up to the deck. **Drag its outline or the small square at its
+centre** to move it: X and Y in Top, up and down in Front and Side (a rake
+keeps its slope). **Double-click** bare plot inside it, or right-click it, to
+**Edit** or **Delete** it. Every change is one undo step.
+
+House floors are saved **in the show**, with the plot. Towers and stands
+still stand at the deck's height for now, wherever they are.
+
 ### No-light zones
 
 Some places must stay dark: the orchestra pit, the conductor, a camera
@@ -2297,9 +2350,10 @@ Front and Side views. Its inside takes no clicks, so the plot under it
 stays selectable; **drag its outline or the small square at its centre**
 to move it (X and Y in Top; X and the bottom in Front; Y and the bottom in
 Side), one undo step. **Double-click** bare plot inside it, or right-click it,
-to **Edit** or **Remove** it. A beam stops at the stage floor, so a pit's
-zone must reach up to 0 to catch what comes down into it. Every change is one
-undo step.
+to **Edit** or **Remove** it. A beam stops at the stage deck, so a pit's
+zone must reach up to 0 to catch what comes down into it, unless the pit is
+drawn as a [house floor](#the-house-floors-below-the-stage-deck): then a beam
+goes down into the pit and stops on its floor. Every change is one undo step.
 
 The zones are saved **in the show** with the rest of the plot, not in the
 venue file (decided, can change: a venue file carries only the power today).

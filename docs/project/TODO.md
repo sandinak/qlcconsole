@@ -2,8 +2,8 @@
 
 Only what is still to do, grouped by release line. Shipped work, with its
 build notes, is in [DONE.md](DONE.md): when something ships, move its entry
-there (the sections moved on 2026-12-16 are under "Moved from TODO.md
-(2026-12-16)"). Direction and guardrails: [STRATEGY.md](STRATEGY.md).
+there (the clean-ups' moves are under "Moved from TODO.md (2026-12-16)"
+and "(2026-12-20)"). Direction and guardrails: [STRATEGY.md](STRATEGY.md).
 
 **Release lines** (docs/dev/RELEASE.md "Release lines"): `main` is
 production, **0.6.x**, the line the Feb 3, 2027 show runs on. `next` is
@@ -15,88 +15,129 @@ release-line headings below say where each item stands now.
 
 ---
 
-## The roadmap at a glance (2026-12-16)
+## The roadmap at a glance (2026-12-20)
 
 ### 0.6.x on `main`: production, until the Feb 3 show
 
-1. **0.6.0, Dec 18.** rel/060-prep is merged locally (not pushed): it
-   needs its re-gate, CI, a Pi .deb rebuild, `make perf` once on a quiet
-   host, notarizing, and the clean-Mac DMG check on EvoAudioMBP (Intel,
-   macOS 13). Steps: docs/dev/RELEASE.md; the day's list lives on ender.
-   Branches to train before it: `claude/project-thread-hjtt5h` (Pi .deb
-   attach in publish.sh, silent-stop fix, evoms in the on-site checklist)
-   and `claude/project-thread-vntg4t` (gitsync prefers the full gate's
-   line). Also waiting for a main train: `claude/project-thread-eojjv3`
-   (Operate keeps you on the Timeline, bench 12-15 M8) and the site
-   refresh branches (`claude/project-thread-0mdtq8`, `-rp2fwg`).
-2. **After 0.6.0: show nits and bench fixes only.** The show is written in
-   the app every day, so small fixes keep coming; they go before any
-   roadmap step. Nothing else lands on main.
-3. **Stability and performance pass before the show**: `make perf` on a
-   quiet pool host (after 0.6.0 and again at the freeze), an overnight
-   soak on ender with real Art-Net and hours of show playback (RSS, late
-   ticks), a release check on a clean Mac. **evoms is the show Mac** (it
-   replaces kronk, which stays in the trailer); the on-site checklist is
-   [PMS_ONSITE_CHECKLIST.md](PMS_ONSITE_CHECKLIST.md). Open findings from
-   earlier soaks: "Platforms and soak findings" below.
-4. **Production freeze**: about Jan 20 (suggested, not yet confirmed).
+1. **0.6.0** (was due Dec 18; held, not yet published). The release branch
+   (VERSION 0.6.0, fixtures, translations, dated notes) is built and full-
+   gated on ender, local only. It is held while a rare late cue in the pad
+   bench test (seen on evoms only, also on main 4e4e1c807) is traced: two
+   of three failures were the test reading levels mid-build, and Move in
+   black reads them the same unsafe way (fix `fix/mib-half-frame`, going
+   into the main train and 0.6.0). Then: re-gate, the owner's yes, the Pi
+   .deb, `make perf` once on a quiet host, notarizing, and the clean-Mac
+   DMG check (EvoAudioMBP is on loan: another Mac or a VM). Steps:
+   docs/dev/RELEASE.md. PR #39 (the site fact-check's help wording) folds
+   into it.
+2. **Waiting for a main train** (each a fix or tooling, no features):
+
+   | Item | Branch / PR | State |
+   |---|---|---|
+   | Gate pool stays awake; Windows name check works there | PR #33 | in the main train being gated |
+   | Monitor tests run alone (wall-clock paint limit) | PR #35 | in the main train being gated |
+   | Move in black reads levels safely | `fix/mib-half-frame` | in the main train being gated |
+| Bench footer fix | 14efdb542 | in the main train being gated |
+   | Pool watchdog, pre-sleep list, memory limit | PR #34 | open |
+   | Art-Net: one writer at a time on the shared socket (upstream 5bffa939) | PR #40 | needs pool `--strict` |
+   | Course Lesson 2.8, Typing the show (+ two command-line fixes) | PR #44 | strict and CI green; owner OK'd 12-20 |
+   | Help: pictures of power distribution | PR #46 | open |
+   | gitsync: the full gate's line wins over a later strict line | `claude/project-thread-vntg4t` | built 12-14, never trained |
+
+3. **Show nits and bench fixes only.** The show is written in the app every
+   day; those fixes go before anything else. Nothing else lands on main.
+4. **Stability and performance before the show.** Done: a 4 h soak on
+   evoms (12-17: worst tick 18 ms, RSS flat) and the show-safety read of
+   0.6.0 against 0.5.2 (12-19, no show-stopper; leftovers below). Left:
+   `make perf` after 0.6.0 and again at the freeze, a release check on a
+   clean Mac, a reboot of evoms before Feb 3 (swap). **evoms is the show
+   Mac**; the on-site checklist is
+   [PMS_ONSITE_CHECKLIST.md](PMS_ONSITE_CHECKLIST.md) (its "Running the
+   show on 0.6" lists the behaviour changes to rehearse). The owner sets
+   Behaves as: Light on the four fountain relays in the show file.
+5. **Production freeze**: about Jan 20 (suggested, not yet confirmed).
 
 ### 0.7 on `next`: the announce release
 
-Landed on next (train/next-a, 2026-12-15): X-Touch phase 2 editing modes
-(Show Tree and Build), workspace levels L3 and L4 with Advanced's engine
-settings, floor follow phases 1 and 2, and the Windows classroom work (Pad
-Run, MSC and MTC in on Windows). What each still needs is in its section
-below.
+**On next** (a42408ab4, 2026-12-20). Leftovers are in each section below.
+- *Show Tree and running*: the 0.7 UI redesigns (R1–R3, A, B, C, S, state
+  colour roles, the Student cue page), sub-cues (GO plays the cue's own
+  look, Sub GO steps and loops), Rehearsal mode and Rehearse a cue list,
+  faster cue picks and undo (PR #26) with row patching, the Library's group
+  rows, Preview in Design as a setting, tips with an off switch (PR #31).
+- *Boards*: X-Touch Show Tree and Build modes, tracked values on the board
+  (own layer on ENTER, SHIFT+ENTER updates the source), strip state
+  colours, the ▼ drill (lights, colour, effect), Speed mode on USER, a game
+  pad aiming inside a layer, the bench ideas (MUTE, SOLO flash, F1 blink,
+  Design/Operate key), label strips at the measured spacing (PR #25).
+- *Rig and output*: floor follow phases 1 and 2 with the fitted offsets,
+  layer rides and the virtual dimmer for RGB-only lights (PR #7), the
+  Connections Protocol and Target columns, the OLA node check, RDM
+  discovery and setup (PR #12), WLED pixels by DDP, the effect engine
+  speed-up (writeDMX 8.4 → 2.7 ms, cached base values, number answers),
+  real-time universe threads only up to what the Mac serves (PR #37).
+- *Other*: workspace levels L3 and L4, Pad Run / MSC / MTC on Windows,
+  video track Mute (sound only) and Disable, hold updates for a show
+  (PR #36).
 
-Landed on next (train/next-i3, 2026-12-18): Rehearsal mode and Rehearse a
-cue list, the read-only OLA node check, the Show Tree Library's group rows,
-RDM discovery and setup (PR #12), and WLED pixels by DDP (PR #11). Their
-leftovers (real-WLED check, Pi OLA bench, RDM on real fixtures) stay in
-their sections below. The sub-cue rework was held back (the table below).
+**Built, waiting for a next train or the owner's OK:**
 
-Built on a branch, waiting for a `next` train or the owner's OK:
-
-| Item | Branch | State |
+| Item | Branch / PR | State |
 |---|---|---|
-| UI redesigns R1–R3, A, B, C, S, StateColours roles, Student cue page | `claude/project-thread-spc8ug` | built; waits for the owner to merge into next |
-| Sub-cues: GO plays the cue's own look, Sub GO loops | `claude/project-thread-v2k2ug` | built; 7 test programs fail (strict on train/next-i 2026-12-18), held out of next |
-| RGB-only fixtures ride a virtual dimmer | `claude/project-thread-bll4l1` (PR #7) | built; Edit Live's encoder trim and Build's encoders still bake into colour |
-| Connections: Protocol and Target columns (bench M10) | `claude/project-thread-cxa8r6` | built |
-| Video track mute cuts sound only; Disable stops a track (bench M8) | `claude/project-thread-eojjv3-next` | built |
-| X-Touch board ideas: mute to black, Solo flash, F1 blink, leaving Operate asks, a Design/Operate key | `claude/project-thread-68t0cz` | built, pool gate running |
-| Hold updates for a show (a lockout between two dates; ROI: no surprise version during tech week or a run, one settings row, no new model) | `claude/project-thread-n6dp54` | built, CI green on PR #36; pool `--strict` left |
+| Heights from the stage deck; house floors (flat, rake, pit) | PR #41 | strict gate=0, CI green; ready |
+| Engine fixes and picks from upstream QLC+ (reviewed to 1bd1e92c1) | PR #42 | needs pool `--strict` |
+| Matrix Veins effect (rising lightning veins, near and far) | PR #43 | built; preview video in project files |
+| Timeline: the video and the rig side by side (ROI: line cues up against the picture and the stage at once, no window to arrange; reuses the Student stage pane, one bar button, no new menu bar item) | `claude/project-thread-d81jyf` | built; pool `--strict` left |
+| Mirror Ball effect: a turning mirror ball's spots across the steps, fences, tower bars and washes, by where each light stands (his ask 2026-12-20; ROI: a look the show asked for, one effect script, no new model) | `claude/project-thread-rzn9k9` | built; effect tests pass on Linux (cloud), pool `--strict` not run yet |
+| DDP: Fix on Device leaves the board's brightness alone; softer realtime-off message | PR #11 (2 commits past next) | built |
+| Web fixture library, phase 1 (Search online in Add Fixture, nightly index) | `claude/project-thread-65mcj8` | built 12-16 |
+| Site reel: record the website's clips from the app | PR #17 | used for the site; not gated |
+| Roadmap note: performer tracking with UWB tags | `claude/project-thread-oq1d2m` (aad507b4e) | docs only; its text is in "Later" below |
 
-Waiting on the owner:
-- **Web fixture library** (search QLC+ and Open Fixture Library from Add
-  Fixture, contribute back): proposal written, the pick is the owner's.
-- **Windows bench** for Pad Run / MSC / MTC (docs/dev/WINDOWS_CLASSROOM.md,
-  on next) before it rides a beta; a Win11 bench box is undecided. Code signing
+**Waiting on the owner:**
+- **Web fixture library phase 2** (Share a definition to OFL / QLC+): the
+  owner's OK to contact OFL's maintainers. Proposal:
+  https://claude.ai/artifact/AwT6kBMPWjq1mF26MBkVfD
+- **Windows bench** for Pad Run / MSC / MTC (docs/dev/WINDOWS_CLASSROOM.md)
+  before it rides a beta; a Win11 bench box is undecided. Code signing
   waits for a real Windows school.
+- **Bench passes on hardware**: the X-Touch 0.7 steps
+  (`/mnt/project-files/xtouch-07/bench-steps.md`, on evoms), DDP and the
+  OLA check on the real WLED and Pi, RDM on a real fixture (USB Pro).
+- **Companion module**: publishing it is the owner's call.
 
-Candidates for 0.7, not started (each wants an ROI line before it is
-built, STRATEGY.md guardrails):
-- **Tracked values on the board + one strip-state mapping** (owner approved
-  2026-12-16): moving a tracked value on a later cue makes an own layer for
-  just that attribute, SHIFT+ENTER updates the source cue; every strip board
-  shows the same states (own, tracked, changed, assigning, nothing to ride,
-  spare, selected): colour on the X-Touch, text markers on mono displays,
-  pad colour on the APC64. [SURFACE_STATE_COLOURS.md](../design/SURFACE_STATE_COLOURS.md).
-- **X-Touch run features**: per-cue motor faders on GO, Pages on BANK,
-  Control Map places Part B (ctlmap-4). The X-Touch is not in the show
-  rack, so these ride the announce release, not the show.
-- **Floor follow phase 3** (a tracker or simple camera feed), the fit of a
-  head's offsets from focus observations, and EffectFit counting floor
-  lights.
+**Candidates for 0.7, not started** (each wants an ROI line first,
+STRATEGY.md guardrails):
+- **X-Touch**: spare keys steps 3 and 4 (Colour/Beam keys, Effect key with
+  the jog picker), the V-Pot aiming fallback and its one-time tip; the drill
+  for other attributes and members; run features (per-cue motor faders on
+  GO, Pages on BANK, Control Map places Part B). The X-Touch is not in the
+  show rack, so these ride the announce release.
+- **The iCON P1-M with its display**: port the X-Touch features when the
+  display add-on arrives; APC64 pad colours for the strip states.
+- **Floor follow phase 3** (a tracker or a simple camera as TargetFeed) and
+  EffectFit counting floor lights.
+- **Effect engine, next**: what still allocates per tick (GC), then the
+  threading scope (`/mnt/project-files/perf/effect-engine-threading-scope.md`).
 - **Control surfaces CS4–CS8** and the bench passes no surface has had
   since the Build era ("Control surfaces" below).
 - **Controller looks per pad type**, Steam Deck first (needs his Deck).
 - **Timeline P3 and P4** (markers bound to sections, a timecode ruler) and
   the cue-list clip's leftovers ("Cue lists on the timeline" below).
-- Q265 from the 2026-11-18 decisions, not built yet: a Build scene
-  dropped on a cue lands as layers, and ▣ blocks get Make It Layers….
+- Q265 from the 2026-11-18 decisions: a Build scene dropped on a cue lands
+  as layers, and ▣ blocks get Make It Layers….
 
 ### Later (0.8 and after, not scheduled)
+
+- **Performer tracking with UWB tags** (owner, 2026-12-18: on the roadmap,
+  looked at after this year's comp season). Worn UWB tags with fixed
+  anchors, the way BlackTrax and zactrack do it: about 10 cm and a few ms,
+  one tag per named performer, as one more source for floor follow phase 3's
+  TargetFeed (beside a simple camera). Wi-Fi sensing was looked at and
+  ruled out: about 0.5 to 1 m at best for one person in a trained room,
+  hundreds of ms behind, no idea who is who, and it falls apart with a
+  cast, a full house's phones, 2.4 GHz wireless DMX and moving scenery.
+  Start with a hobby UWB kit on the bench; wants an ROI line first.
 
 Everything else below: the leftovers of shipped features, the work that
 needs the real rig, the asked-for backlog and the ideas. Nothing there is
@@ -119,6 +160,29 @@ fails again, make it wait on the first post's reply instead of counting.
 His user definition of "PL-4003 1 Bar" says Layout Width="64" but has 40
 heads, so effects and the rig view spread its pixels over the first 62 % of
 the bar. Fix in his file (Width="40"); ask before touching it.
+
+## Show-safety read of 0.6.0: not fixed (2026-12-19, low odds)
+
+The read of the DMX output path, playback and GO found no show-stopper; the
+held-GO repeat and the off-thread ALL OFF were fixed (main 4e4e1c807). Left:
+- emergencyStop's holdStageMachinery runs `OutputLayer::set` on a plugin
+  thread for an OSC/MSC ALL OFF (only with machinery fixtures).
+- `GenericFader::m_gate` is a plain pointer across threads (hazard layers
+  only).
+- Web access narrows to the show network when the show has spotters or crew
+  calls.
+- Companion resends a wrong PIN on reconnect, and five tries lock PIN entry
+  for 30 s: check Companion's PIN matches the show's.
+- LookEditor's constructor reads `m_pageColor` and its neighbours before
+  they are set, in fitPageWidth (lookeditor.h lacks `= -1`).
+
+## Record as a Cue: follow-ups (after main ad8bc3192, 2026-12-19)
+
+- In Design, with a cue previewed over a running list, recording can darken
+  a docked scene.
+- The hint should say that clicking the new cue in Design previews it.
+- A test of the DMX through a GO of the recorded cue.
+- Not yet benched on hardware: on dink's list with the next build.
 
 ## Platforms and soak findings — open (2026-10-16)
 
@@ -176,16 +240,18 @@ the bar. Fix in his file (Width="40"); ask before touching it.
 ## Floor follow (his ask 2026-12-13, 0.7; docs/design/FLOOR_FOLLOW.md)
 
 - ~~Phase 2: a target bound to a fixture (an uplight as a focus point), the
-  focus observation record (in the show)~~ built on the same branch. Left:
-  a fit of a head's offsets from two or more observations; list them in the
-  focus report.
+  focus observation record (in the show)~~ built; ~~a fit of a head's
+  offsets from two or more observations, listed in the focus report~~
+  built (FocusFit, "Measured points", the plot's Take Fitted Offsets; on
+  next 076e2c89f). Left: fitting a head's place and facing (only offsets
+  are fitted); a UI test of Take Fitted Offsets.
 - Phase 3: TargetFeed into FollowSpotMover (a tracker's positions, the
   stick a trim), driven by a test; a simple-camera reader later.
 - EffectFit's "Runs on N of M" does not count floor lights (it cannot know
   where a fixture stands): a followspot look with step bars in it reads
   "Runs on 2 of 6". Teach it the floor, or say why.
 
-## OLA nodes: check now, more later (claude/project-thread-0cradu, 2026-12-15, for `next`/0.7)
+## OLA nodes: check now, more later (0cradu, 2026-12-15; on next since train/next-i3)
 
 Built: the read-only check (`OlaNodeCheck`, ui/src/olanodecheck.*): every
 unicast Art-Net / sACN target that answers olad's web API on :9090 has its
@@ -215,8 +281,8 @@ Leftovers, not built (each its own yes):
 - ~~Phase 1 (find, read, set) and phase 2's core (RdmUid on a fixture, In
   the Show, send the show's address)~~ built on claude/project-thread-e2858j
   (PR #12): Art-Net per-port RDM (`QLCIOPlugin::sendRDMToPort`), AtcFlush,
-  multi-block TOD, `RdmSession`, `RdmDevicesDialog` from Connections. Needs
-  the pool's `--strict`, then a bench: OLA's dummy RDM devices on the Pi
+  multi-block TOD, `RdmSession`, `RdmDevicesDialog` from Connections. On
+  next since train/next-i3 (2026-12-19). Left: a bench, OLA's dummy RDM devices on the Pi
   (patch its dummy RDM port to an Art-Net universe), then the USB Pro
   (on order 2026-12-16) on a real RDM fixture.
 - Left: Connections' node row saying **RDM · N devices** once searched; the
@@ -227,10 +293,53 @@ Leftovers, not built (each its own yes):
   reachable) can go once the raw-PID panel is an Advanced disclosure here.
 - Phase 3: sensors, lamp/device hours, pan/tilt invert, RDMnet/LLRP for
   sACN-world gateways (needs a device to bench).
+- The research notes from 2026-08 to 2026-10 (the CR041R node's missing
+  RDM bit, OLA as a zero-hardware target, the reconcile cases, why a
+  fixture keeps its UID) moved to DONE.md, "Moved from TODO.md
+  (2026-12-20)".
+
+## X-Touch on 0.7: what is left (68t0cz, on next since train/next-j)
+
+Built: Show Tree and Build modes, tracked values (ENTER = own layer in this
+cue for the touched attribute, SHIFT+ENTER = update the source cue), strip
+state colours and lower-line markers, the ▼ drill (lights, then colour,
+then effect: the order was Claude's pick, not yet confirmed by the owner),
+USER = Speed mode, a game pad aiming inside a layer, label strips. Plans:
+docs/design/SURFACE_STATE_COLOURS.md and the spare-keys plan
+(https://claude.ai/artifact/BTEjb4eVqiYekpLaAw7Bet). Left:
+- Spare keys step 3 (AUX = Colour, BUSES = Beam) and step 4 (OUTPUTS =
+  Effect, the jog picks the effect); Pages loses AUX (decided 12-13).
+- Aiming from the V-Pots (with acceleration) when no pad is there, and the
+  one-time `Tips::gamepadAims()` tip.
+- The drill for pan/tilt and the other attributes, and for a group's
+  members (proposed: a group is one fader, SEL splits it).
+- The same strip states on the APC64 (pad colours) and the iCON P1-M's
+  display add-on (text works as MCU; its colour bar is iCON's own message,
+  capture it from a DAW first). Port the X-Touch features to the iCON when
+  the add-on arrives (owner, 12-18).
+- The bench steps in `/mnt/project-files/xtouch-07/bench-steps.md` (0.7
+  checks on evoms only).
+
+## Hold updates for a show: follow-ups (PR #36, on next since train/next-l)
+
+Built as a per-computer setting (Settings ▸ General ▸ Software Update,
+both days included; that reading is not yet confirmed by the owner). Not
+covered: fixture Definition Updates and the online fixture library during
+the hold; a per-show date in place of a per-computer one; a Show Status
+line.
+
+## Upstream QLC+ intake for 0.7 (reviewed to master 1bd1e92c1, 2026-12-18)
+
+PR #40 (Art-Net socket, main) and PR #42 (the rest, next) carry the picks;
+the log is docs/dev/UPSTREAM.md on the PR #42 branch. Left as their own
+intakes: translations (not over the qlcconsole_*.ts renames), KissFFT
+(29929e87 + f2267a60, changes the audio bands), fixtures through
+sync-fixtures at release, and the features (passthrough modes, rescan).
 
 ## Workspace levels: after L1 (board Q249, Q340–Q344)
 
-L1 is built (docs/design/WORKSPACE_LEVELS.md §6: the model, the registry
+L1 to L4 are built (L3 and L4, with Advanced's engine settings, on next
+since train/next-a). L1 (docs/design/WORKSPACE_LEVELS.md §6: the model, the registry
 `ui/src/levelregistry.cpp`, View ▸ Workspace's levels, the footer chip,
 Teaching's reset and PIN unlock, Classic's rule, the menus and tabs, the
 script editor at Advanced, Clear Hold at End and Shift-Click a Tab moved).
@@ -274,8 +383,9 @@ a real Xbox and PlayStation pad, QLab MSC GO and MTC) before it rides a beta.
 
 ## Control surfaces (asked 2026-11-17; CS1–CS3 shipped, the rest is a 0.7 candidate)
 
-Branson: control surfaces haven't had attention lately; they get it in
-0.5.x, before 0.6.0. The MIDI/OSC surface work (PMJ overlay, APC40 mk2,
+Branson: control surfaces hadn't had attention (2026-11-17); CS1 to CS3
+shipped in 0.5.x, the X-Touch work went to 0.7 (its own section above).
+The MIDI/OSC surface work (PMJ overlay, APC40 mk2,
 X-Touch Mini encoder banks, Control Map, Stream Deck / Companion) was
 designed for the Build era, before the Show Tree, Run, the One GO path,
 the double-GO guard and the e-stop rules. An audit and ranked plan is being
@@ -1099,8 +1209,8 @@ Workbench. Open:
 ## Raspberry Pi package — leftovers (pi, 2026-10-31)
 
 Built: `platforms/linux/make-pi-deb.sh` (a .deb; decided, can change),
-docs/dev/RASPI.md. Attaching it to a release is publish.sh's job on
-`claude/project-thread-hjtt5h` (waits for a main train). Open: build it in
+docs/dev/RASPI.md. Attaching it to a release is `make attach`'s job (on main, 190615b6a).
+Open: build it in
 CI (an arm64 runner); a Pi 4 build host; a Pi image with the package preinstalled;
 `debian/` and the `.spec` are still upstream's stale copies (unused).
 
@@ -2012,7 +2122,7 @@ before building):
    between keyframes, and transitions that sweep across the rig spatially
    instead of everything changing at once.
 
-- **Agreed next (2026-10-13/15), after 0.1.0:**
+- **Agreed 2026-10-13/15, still open:**
   - **Sub-cues** ([SUBCUES_DESIGN.md](../design/SUBCUES_DESIGN.md)) — P1 (engine)
     and P2 (editor, VC cue list, footer, ⌥⌘↩) shipped in 0.1.0 (DONE.md);
     P3 show control (`/cue/4.2/go`, `/go 4.2`, MSC GO 4.2, `/subgo`,
@@ -2200,237 +2310,10 @@ From the 2026-08 ideas list (DONE.md), still not built:
   calm replies), and takes an ArtTodData reply as proof. A fresh 47-reply
   capture the same day (`00`/`74`/`AD` only, no RDM bit) is in ArtNet_Test.
 
-- **RDM configuration tooling — DMX-Workshop-class rig setup (NEW, 2026-08-25,
-  Branson; BUILT for 0.7 2026-12-16, see "RDM: find and set up fixtures"
-  at the top and docs/design/RDM_DISCOVERY.md — the notes below are the
-  history)** — make the desk the thing you use to *set up* the rig, not just
-  drive it: discover devices, read what they are, and set DMX address /
-  personality / inverts from the console instead of climbing to every fixture's
-  menu or carrying a laptop with DMX-Workshop on it.
-
-  **This is an extension, not a green field — check what's already here first.**
-  Upstream QLC+ shipped "Preliminary RDM support" (`9050a7f13`) and it is still
-  wired in:
-  - `plugins/interfaces/rdmprotocol.{h,cpp}` — a real E1.20 packetizer/parser
-    with the standard PID table already defined (`PID_DEVICE_INFO`,
-    `PID_DMX_START_ADDRESS`, `PID_DMX_PERSONALITY`(+`_DESCRIPTION`),
-    `PID_IDENTIFY_DEVICE`, `PID_DEVICE_LABEL`, `PID_PAN_INVERT` /
-    `PID_TILT_INVERT` / `PID_PAN_TILT_SWAP`, `PID_LAMP_HOURS`,
-    `PID_SENSOR_VALUE`, `PID_SUPPORTED_PARAMETERS`, …). The protocol layer is
-    NOT the missing piece.
-  - `QLCIOPlugin::RDM` capability + `sendRDMCommand()` / `rdmValueChanged()`,
-    implemented by **both** transports this rig actually uses: `artnet`
-    (`ArtNetController::sendRDMCommand`) and `dmxusb` (Enttec DMX USB Pro).
-  - `ui/src/rdmmanager.{h,cpp,ui}` (~900 lines) — a discovery worker thread +
-    UID list + raw get/set-a-PID panel. NOT reachable: its Fixture
-    Manager tab is commented out upstream and here (see 2026-10-26 below).
-  So the gap is **workflow, not plumbing**. Today it is a protocol inspector:
-  it can talk to a device if you already know which PID you want. DMX-Workshop
-  parity means turning it into a rig-setup tool.
-
-  Wanted (roughly in value order — needs its own design doc + a decision on
-  where it lives, since Fixture Manager is already crowded):
-  1. **A device table, not a UID list** — one row per discovered device with
-     manufacturer / model / label / current address / footprint /
-     personality, populated by auto-`GET`ting the obvious PIDs on discovery
-     rather than making the operator issue each one.
-  2. **Editable address + personality in place**, with **overlap detection**
-     across the discovered set (the actual reason people open DMX-Workshop:
-     "who is sitting on top of whom"). Changing personality changes footprint,
-     so re-check overlaps after a personality set.
-  3. **Identify** as a first-class button per row (`PID_IDENTIFY_DEVICE`) —
-     the "which physical unit is this?" loop, and the single most-used RDM
-     feature on a call.
-  4. **Reconcile against the patch** — match discovered devices to patched
-     `Fixture`s and flag the three mismatches that ruin a focus session:
-     patched-but-not-present, present-but-not-patched, and
-     address-differs-from-patch. Offer "push patch → rig" and "pull rig →
-     patch". This is where it stops being a generic RDM tool and becomes
-     *this* console's, and it ties into `docs/dev/RIG_TEST_PLAN.md` /
-     `docs/design/SHOW_LIFECYCLE_DESIGN.md`'s Test-Validate phase.
-  5. **Sensors + lamp hours** (`PID_SENSOR_VALUE`, `PID_LAMP_HOURS`,
-     `PID_DEVICE_HOURS`) — maintenance readout; low priority, easy once (1)
-     exists.
-
-  **Hardware finding (2026-08-25) — the ArtNet node on hand does NOT answer
-  RDM, so this is currently BLOCKED on hardware.** Probed `172.18.2.10`
-  directly from the show VLAN (this Mac is on `vlan0` as `172.18.2.17`):
-  - Node identifies as **`CR041R_001`** / `CR041R` — a **4-port** ArtNet→DMX
-    gateway, ArtNet 3, `net/sub 0/0`, `swOut 0,1,2,3`, OEM `0x0022`,
-    ESTA `0x707A`.
-  - It answers **`ArtPoll` → `ArtPollReply`** immediately and cleanly
-    (broadcast to `.255:6454`, not unicast back to the requester — relevant to
-    the endpoint-reachability item above if that ends up ArtPoll-based).
-  - It **ignores `ArtTodRequest`**: four sent (universes 0-3), full wire
-    capture of everything from that host, **zero `ArtTodData`** back. Its own
-    `goodOut` bits claim RDM is *not* disabled (bit 3 clear on all 4 ports),
-    i.e. it advertises a capability it does not deliver.
-  - The request packet was checked field-by-field against the Art-Net 4 spec
-    before concluding (56 bytes; Net@21, Command=TodFull@22, AddCount@23,
-    Address@24) — the silence is the node's, not a malformed probe.
-  - **First probe was invalid — corrected same day.** The initial run used
-    opcode `0x8080` for ArtTodRequest; the correct value is **`0x8000`**
-    (`plugins/artnet/src/artnetpacketizer.h:36`). The node was right to ignore
-    an undefined opcode. Re-probed with the correct opcode **and** an
-    `ArtTodControl`/**AtcFlush** (`0x8200`, command 1) first — AtcFlush is the
-    step that forces a node to actually *re-run* discovery, where ArtTodRequest
-    only asks for the TOD it already holds. Result unchanged: 16 `ArtPollReply`,
-    **zero `ArtTodData`**. The conclusion stands, but only after the correct
-    test. Note QLC+'s own `sendRDMCommand` sends ArtTodRequest with **no
-    preceding AtcFlush** — worth revisiting if a real node ever returns a
-    stale/empty TOD.
-  - **CONFIRMED by DMX-Workshop (2026-08-26).** Artistic Licence's own tool --
-    the Art-Net reference implementation -- connects to the node fine and
-    reports outright: **"RDM: Node is not RDM capable (Unidirectional DMX)"**,
-    with `Rdm Devices: 0 Detected of which 0 active` on all four outputs
-    (firmware V0.14, MAC 02:4D:48:12:02:0A, static, LLRP not supported).
-    So the probe's verdict was right, independently confirmed.
-    The reason is **hardware, not configuration**: RDM needs bidirectional
-    RS-485 (talk, then turn the line around to listen), and this node only
-    transmits. No firmware setting or update can add it.
-    **Correction (2026-08-26): the node was never lying; the wrong bit was
-    being read.** GoodOutput bit 3 means "RDM is *disabled* on this port" -- a
-    per-port setting, meaningless on a node with no RDM at all. The capability
-    flag is **Status1 bit 1**, and across 80 sampled ArtPollReplies it reads 0
-    ("not RDM capable") every time. The node reports itself correctly.
-    Separately, its Status1 does flap between `0x00` and `0x74` (ROM-booted +
-    port-address programming authority + indicator state) roughly 60/40, which
-    is almost certainly why DMX-Workshop's displayed lines appear to change on
-    their own -- but bit 1 stays 0 throughout, so the RDM verdict never
-    actually flips.
-    For capability, read Status1 bit 1; GoodOutput bit 3 answers a different
-    question. Still worth confirming with a TOD request, since capability bits
-    describe intent and a TOD reply is evidence.
-    Consequence: RDM must come via the **DMXKing/Enttec Pro USB dongle**
-    (wired, bidirectional; `EnttecDMXUSBPro::sendRDMCommand` already exists) or
-    via **OLA** acting as an Art-Net→RDM gateway. The CR041R stays a pure
-    output path.
-    Worth copying from DMX-Workshop's UI: it presents node config as a tree and
-    reports RDM device counts **per DMX output**, not per node -- matching the
-    per-port finding above.
-  - **Control case found, which resolves the earlier ambiguity.** The Pi 5
-    build host (`192.168.20.119`) runs an **OLA Art-Net node**, and OLA answers
-    the identical probe with `ArtTodData rdmVer=0x01 uidTotal=0 uidCount=0` —
-    i.e. a node with an *empty* TOD and nothing attached still **replies**. So
-    "silent" is not how an empty TOD presents. The CR041R's total silence is
-    therefore best explained by it **not implementing Art-Net RDM at all**, and
-    that no longer needs an RDM fixture to establish.
-  - **Consequence:** an RDM-capable fixture on a CR041R DMX port will not be
-    discoverable *over Art-Net* regardless of the fixture's own RDM support —
-    the gateway will not relay it. (Branson has an **ADJ 3Z** on the rig and is
-    ordering a known-RDM fixture, 2026-08-25.) Viable transports are therefore
-    the **Enttec DMX USB Pro** (wired), or **OLA** as an Art-Net→RDM gateway.
-  - **OLA is a zero-hardware development target.** It implements Art-Net RDM
-    correctly, and OLA's dummy/simulated-RDM devices would let the entire
-    device-table / reconcile workflow be built and tested with no rig at all —
-    which would move this item off the ✈️-blocked list. Worth confirming
-    before assuming this feature needs hardware.
-  - **SUSPICION, not yet proven — QLC+'s `ArtTodRequest` is 25 bytes; the
-    Art-Net spec's is 56.** `ArtNetPacketizer::setupArtNetTodRequest`
-    (`artnetpacketizer.cpp:161`) builds a 12-byte common header + 9 filler/spare
-    + Net + Command + AddCount + **one** Address byte = 25 bytes. The spec
-    defines `Address` as a fixed `[32]` array, making the packet 56 bytes.
-    Permissive nodes will not care; a strict one would drop it — which is
-    exactly the shape of bug that makes RDM "mysteriously not work" against
-    real hardware while the code reads fine.
-    **NOT verified.** The comparison was attempted against the OLA node on the
-    Pi and was inconclusive: OLA answered the 56-byte probe earlier in the day
-    but answered neither length while the Pi was under a parallel build
-    (load 4.25), so the negative result says more about OLA being starved than
-    about packet length. **The test to run**, on an idle box with a known-good
-    RDM node: send the byte-exact 25-byte QLC+ layout and the 56-byte spec
-    layout to the same node and compare `ArtTodData` replies. Do this before
-    concluding anything about QLC+'s RDM working or not working.
-  - Develop against **`tools/rdm-sim.py`** when no node is available —
-    it answers ArtPoll / ArtTodRequest / ArtTodControl with a synthetic TOD and
-    ArtRdm GET for the device-table PIDs. Verified working end to end against
-    `tools/artnet-probe.py` (3 simulated UIDs). Note it is deliberately *permissive*
-    about request length, so it cannot settle the 25-vs-56 question above.
-  - Reproduce any of this with **`tools/artnet-probe.py`**.
-  - **Re-checked 2026-10-26 after the Connections rework (RC2/RC3,
-    d6662f0b6): capability intact, nothing regressed.**
-    Network (from this Mac, `vlan0` 172.18.2.219): three Art-Net nodes answer
-    -- the **CR041R** (still the office converter, 4 ports, swOut 0-3, ports 1-2
-    transmitting), **OLA on the Pi** (`172.18.2.218`, Status1 `0xD2`, RDM bit
-    set) and this console. AtcFlush + ArtTodRequest: CR041R **silent** again;
-    OLA answers `ArtTodData uidTotal=0` (TOD empty: its Dummy RDM device is
-    not patched to a universe). So **Branson's RDM light on the CR041R is not
-    reachable over Art-Net** -- the node is transmit-only hardware. Routes that
-    work: a DMXKing/Enttec USB Pro on that DMX line (`EnttecDMXUSBPro::
-    sendRDMCommand`; none was plugged in here today), an RDM-capable Art-Net
-    node in place of the CR041R, or OLA with an RDM-capable USB widget on that
-    line acting as the gateway.
-    **App path proven headless:** a QPluginLoader harness on the built
-    `libartnet.dylib` (no UI) lists both nodes through `discoveredDevices()`
-    with every ArtPollReply field (names, MAC, firmware, OEM/ESTA, RDM, per-
-    port address and "transmitting", NodeReport), and `sendRDMCommand(
-    DISCOVERY_COMMAND)` to OLA comes back as `rdmValueChanged
-    {DISCOVERY_COUNT: 0}`. **That settles the 25-vs-56-byte suspicion above
-    for OLA: it answers QLC+'s 25-byte ArtTodRequest** (idle Pi, three runs).
-    A strict node is still untested.
-    Gotcha for anyone writing such a harness: `ArtNetPlugin` re-declares
-    `rdmValueChanged` (upstream does too), shadowing `QLCIOPlugin`'s. The app
-    connects by string and gets the right one; a pointer-to-member connect to
-    `&QLCIOPlugin::rdmValueChanged` silently never fires.
-    **The RDM Manager has never been reachable in this fork** -- upstream
-    commented out its Fixture Manager tab (`fixturemanager.cpp`, the `/* … */`
-    around `new RDMManager`) and it still is; the "reachable from Fixture
-    Manager" line above was wrong. Not a regression; the device-table work
-    (1-5) needs its own entry point anyway.
-    Next step without hardware: patch OLA's Dummy RDM port to universe 0 on
-    the Pi (`ola_patch`) -- then the Art-Net TOD returns real UIDs and the
-    GET PIDs (DEVICE_INFO, labels, DMX_START_ADDRESS, personality, software
-    version) can be exercised end to end through the plugin.
-    Devices shows "RDM" / "no RDM" from Status1 bit 1, so with the CR041R's
-    garbage Status1 (see the ArtAddress item) it reads "RDM" in roughly one
-    refresh in four. Worth a fix: believe the bit only when it is stable across
-    replies, or confirm it with a TOD request.
-
-  **Paradigm answers (2026-08-25 discussion) — no new U→node binding needed.**
-  `ArtNetController::sendRDMCommand` (`artnetcontroller.cpp:374`) already looks
-  up `m_universeMap[universe]` and sends the TOD request to that universe's
-  patched `info.outputAddress` / `info.outputUniverse`. **RDM rides the
-  existing output patch**; Inputs/Outputs is already the mapping UI. Likewise
-  `handleArtNetTodData` (`:515`) → `rdmValueChanged` → `RDMManager` already
-  carries replies back, so "self-populate what it finds" is plumbed — the gap
-  is auto-`GET`ting the descriptive PIDs per UID to fill a table.
-  - Nuance: the binding is **U → (node IP, node *port*)**, not U → node. The
-    CR041R is one IP carrying four universes, so discovery is **per-port** —
-    a 4-port node needs 4 TOD requests. Note this is the *opposite* of the
-    coalesce-by-IP rule in the endpoint-reachability item above (13 IPs, not
-    53 universes): reachability coalesces, RDM cannot. Don't share that code
-    path by accident.
-
-  **Reconcile semantics — only one of four cases is an error:**
-  | Discovered | Patched | Verdict |
-  |---|---|---|
-  | yes | yes, same address | matched |
-  | yes | nothing at that address | **not an error** — offer to patch it |
-  | no | yes | **must NOT be an error by default** |
-  | yes | yes, *different* address | the real, actionable conflict |
-  Row 3 is the trap: most conventionals and much LED gear have no RDM at all,
-  so "patched but not discovered" is the *normal* case on a mixed rig. Flagging
-  it would cry wolf on first use — the same failure mode as the 2850-line
-  `sendDmx` flood.
-
-  **Blocking design decision — `Fixture` must persist an RDM UID.** Confirmed
-  `engine/src/fixture.h` has no `uid`/`rdm` field today. Without a stored
-  UID↔Fixture binding, reconciliation can only match on address, which is
-  circular: "this fixture moved address" is indistinguishable from "a different
-  fixture is now at this address". Row 4 above is unbuildable until this is
-  settled. It is a `.qxw` schema addition on `Fixture` — decide before writing
-  any UI. Also: there are **no RDM tests anywhere in the tree**.
-
-  **Cautions.** RDM is in-band with DMX on a wired line, so discovery
-  interleaves with output — do not run it from the MasterTimer thread, and
-  expect it to be visibly disruptive on a live wired universe (fine in
-  Construction phase, dangerous mid-show; probably gate it the same way Blind
-  is gated). ArtNet RDM is a different animal from wired RDM and node support
-  is uneven, so verify per-node rather than assuming. Discovery is a binary
-  search over the UID space and is *slow* — the existing worker is already a
-  `QThread` for that reason; keep it cancellable. **Needs the rig** to be
-  worth anything: none of this is verifiable offscreen beyond parser unit
-  tests, and there are no RDM tests today.
+- **RDM configuration tooling** (2026-08-25, Branson): built for 0.7
+  (2026-12-16), see "RDM: find and set up fixtures" under 0.7 and
+  docs/design/RDM_DISCOVERY.md on next. The research notes that were here
+  are in DONE.md, "Moved from TODO.md (2026-12-20)".
 
 - **Simple Desk sliders have no write-back-to-scene path (PARKED, 2026-08-12)**
   — found while triaging the old `live-edit-4.x` branch: Virtual Console

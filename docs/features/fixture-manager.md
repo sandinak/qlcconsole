@@ -11,9 +11,9 @@ unworkable for a real rig with dozens of spatial groupings.
 
 This fork turns the fixture tree into the single home for the whole patch —
 fixtures, spatial groups, power distribution, universes — and gives fixture
-groups two things stock QLC+ lacks: **folders**, so dozens of groups can be
-organized hierarchically instead of living in one flat list, and a much
-richer **head-layout grid editor** with drag-and-drop placement, multi-cell
+groups two additions on top of QLC+'s: **folders**, so dozens of groups can
+be organized hierarchically as well as in one list, and a fuller
+**head-layout grid editor** with drag-and-drop placement, multi-cell
 block moves, and reusable sub-group blocks.
 
 These groups aren't just filing cabinets — they're the same spatial data

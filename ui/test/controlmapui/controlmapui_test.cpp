@@ -2031,6 +2031,9 @@ void ControlMapUi_Test::subGoHitTicksOnTheCuePage()
     view.tree()->expandAll();
 
     QVERIFY(view.selectNode(cue));
+    // Sub GO's row is behind More Cue Settings at Standard (the depth plan, D1).
+    view.setCueMoreOpen(true);
+    auto closeMore = qScopeGuard([&view]() { view.setCueMoreOpen(false); });
     QCoreApplication::processEvents();
     QLabel *line = view.findChild<QLabel *>("stCueSubGo");
     QListWidget *ticks = view.findChild<QListWidget *>("stCueSubGoHits");

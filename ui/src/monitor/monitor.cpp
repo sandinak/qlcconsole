@@ -905,6 +905,12 @@ void Monitor::initGraphicsView()
             this, &Monitor::slotRemoveNoLightZone);
     connect(m_graphicsView, &MonitorGraphicsView::zoneMoved,
             this, &Monitor::slotMoveNoLightZone);
+    connect(m_graphicsView, &MonitorGraphicsView::houseAreaDoubleClicked,
+            this, &Monitor::slotEditHouseArea);
+    connect(m_graphicsView, &MonitorGraphicsView::houseAreaRemoveRequested,
+            this, &Monitor::slotRemoveHouseArea);
+    connect(m_graphicsView, &MonitorGraphicsView::houseAreaMoved,
+            this, &Monitor::slotMoveHouseArea);
     connect(m_graphicsView, &MonitorGraphicsView::standRemoveRequested,
             this, &Monitor::slotStandRemoveRequested);
     connect(m_graphicsView, &MonitorGraphicsView::sceneryRemoveRequested,
@@ -2825,6 +2831,10 @@ void Monitor::initGraphicsToolbar()
         sceneryMenu->addSeparator();
         QAction *zoneAct = sceneryMenu->addAction(tr("No-light Zone…"), this, [this]() { slotAddNoLightZone(); });
         zoneAct->setObjectName(QStringLiteral("addNoLightZoneAction"));
+        /* The house's own floor, when it is not at the deck's height: one
+           entry for all three (flat, rake, pit), picked in its dialog. */
+        QAction *houseAct = sceneryMenu->addAction(tr("House Floor…"), this, [this]() { slotAddHouseArea(); });
+        houseAct->setObjectName(QStringLiteral("addHouseAreaAction"));
         addMenu->addAction(tr("Add Fountain…"), this, [this]() { slotAddFountain(); });
         addMenu->addAction(QIcon(":/image.png"), tr("Add Image"),
                            this, SLOT(slotAddImage()));
@@ -8005,6 +8015,153 @@ void Monitor::slotEditNoLightZone(quint32 zoneId)
         edit.cancel();
 }
 
+void Monitor::houseAreasChanged()
+{
+    /* A deck standing in the house stands on its floor, and the lights on
+       it with it. */
+    m_graphicsView->updateHouseAreas();
+    m_graphicsView->updatePlatforms();
+    m_graphicsView->refreshRiserFixtures();
+}
+
+void Monitor::slotAddHouseArea()
+{
+    /* Where it starts: across the stage's width, from the stage's front edge
+       downstage -- the house in front of the stage. The dialog says which
+       kind it is and moves it. */
+    RigEditSession edit(this);
+    const float width = qMax(4.0f, m_props->gridSize().x() * m_props->gridUnitMetres());
+    const QVector3D c = m_props->stageCentre();
+    const quint32 id = m_props->addHouseArea(HouseArea::Flat, c.x() - width / 2.0f, m_props->downstageEdgeY());
+    HouseArea a = m_props->houseArea(id);
+    a.width = width;
+    a.depth = 8.0f;
+    m_props->setHouseArea(a);
+    m_graphicsView->updateHouseAreas();
+    if (!editHouseArea(id))
+    {
+        edit.cancel();                  // refused: the area it added goes with it
+        houseAreasChanged();
+    }
+}
+
+void Monitor::slotRemoveHouseArea(quint32 areaId)
+{
+    if (!m_props->hasHouseArea(areaId))
+        return;
+    RigEditSession edit(this);
+    m_props->removeHouseArea(areaId);
+    houseAreasChanged();
+    m_doc->setModified();
+}
+
+void Monitor::slotMoveHouseArea(quint32 areaId, float dx, float dy, float dz)
+{
+    if (!m_props->hasHouseArea(areaId))
+        return;
+    RigEditSession edit(this);              // one drag, one undo step
+    HouseArea a = m_props->houseArea(areaId);
+    a.x += dx;
+    a.y += dy;
+    a.height += dz;                         // a rake keeps its slope
+    a.backHeight += dz;
+    m_props->setHouseArea(a);
+    houseAreasChanged();
+    m_doc->setModified();
+}
+
+void Monitor::slotEditHouseArea(quint32 areaId)
+{
+    if (!m_props->hasHouseArea(areaId))
+        return;
+    RigEditSession edit(this);
+    if (!editHouseArea(areaId))
+        edit.cancel();
+}
+
+bool Monitor::editHouseArea(quint32 areaId)
+{
+    HouseArea a = m_props->houseArea(areaId);
+    const bool isFeet = FeetInchesSpinBox::valuesInFeet();   // the fields' numbers; shown in Settings > Units
+    const double toDisp   = isFeet ? 3.28084 : 1.0;
+    const double fromDisp = isFeet ? (1.0 / 3.28084) : 1.0;
+
+    QDialog dlg(this);
+    dlg.setObjectName(QStringLiteral("houseAreaDialog"));
+    dlg.setWindowTitle(tr("House Floor — %1").arg(a.name));
+    QFormLayout *form = new QFormLayout(&dlg);
+    QLineEdit *nameEdit = new QLineEdit(a.name, &dlg);
+    nameEdit->setObjectName(QStringLiteral("houseName"));
+    form->addRow(tr("Name:"), nameEdit);
+    QComboBox *kindCb = new QComboBox(&dlg);
+    kindCb->setObjectName(QStringLiteral("houseKind"));
+    kindCb->addItem(tr("Flat floor — one height"), int(HouseArea::Flat));
+    kindCb->addItem(tr("Raked floor — rising toward the back"), int(HouseArea::Rake));
+    kindCb->addItem(tr("Pit — an orchestra pit"), int(HouseArea::Pit));
+    kindCb->setCurrentIndex(qMax(0, kindCb->findData(a.kind)));
+    form->addRow(tr("Kind:"), kindCb);
+    auto mk = [&](const QString &obj, double v, double lo, double hi) {
+        QDoubleSpinBox *s = new FeetInchesSpinBox(isFeet, &dlg);
+        s->setObjectName(obj);
+        s->setRange(lo * toDisp, hi * toDisp);
+        s->setValue(v * toDisp);
+        return s;
+    };
+    const double range = isFeet ? 164.0 : 50.0;
+    QDoubleSpinBox *xs = mk(QStringLiteral("houseX"), double(a.x), -range, range);
+    QDoubleSpinBox *ys = mk(QStringLiteral("houseY"), double(a.y), -range, range);
+    QDoubleSpinBox *ws = mk(QStringLiteral("houseWidth"), double(a.width), 0.1, range);
+    QDoubleSpinBox *ds = mk(QStringLiteral("houseDepth"), double(a.depth), 0.1, range);
+    QDoubleSpinBox *hs = mk(QStringLiteral("houseHeight"), double(a.height), -20.0, 20.0);
+    QDoubleSpinBox *bs = mk(QStringLiteral("houseBackHeight"), double(a.backHeight), -20.0, 20.0);
+    form->addRow(tr("X (stage right edge):"), xs);
+    form->addRow(tr("Y (edge nearest the stage):"), ys);
+    form->addRow(tr("Width (across):"), ws);
+    form->addRow(tr("Depth (away from the stage):"), ds);
+    QLabel *hLabel = new QLabel(&dlg);
+    form->addRow(hLabel, hs);
+    QLabel *bLabel = new QLabel(tr("Floor height at the back:"), &dlg);
+    form->addRow(bLabel, bs);
+    auto kindChanged = [&]() {
+        const bool rake = kindCb->currentData().toInt() == HouseArea::Rake;
+        hLabel->setText(rake ? tr("Floor height at the front (nearest the stage):") : tr("Floor height:"));
+        bLabel->setVisible(rake);
+        bs->setVisible(rake);
+    };
+    kindChanged();
+    connect(kindCb, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg, kindChanged);
+    QLabel *hint = new QLabel(tr("Heights are measured from the stage deck, which is 0, the way trims are "
+                                 "measured. A floor below the deck is negative. Lights, people and risers "
+                                 "in the house stand on this floor, and beams stop on it."), &dlg);
+    hint->setWordWrap(true);
+    form->addRow(hint);
+    QDialogButtonBox *btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    form->addRow(btns);
+    connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+
+    if (dlg.exec() != QDialog::Accepted)
+        return false;
+    const int oldKind = a.kind;
+    a.kind = kindCb->currentData().toInt();
+    const QString typed = nameEdit->text().trimmed();
+    if (!typed.isEmpty())
+        a.name = typed;
+    // A name it was given by its old kind follows the new kind.
+    if (a.kind != oldKind && a.name == HouseArea::defaultName(oldKind))
+        a.name = HouseArea::defaultName(a.kind);
+    a.x = float(xs->value() * fromDisp);
+    a.y = float(ys->value() * fromDisp);
+    a.width = float(ws->value() * fromDisp);
+    a.depth = float(ds->value() * fromDisp);
+    a.height = float(hs->value() * fromDisp);
+    a.backHeight = a.kind == HouseArea::Rake ? float(bs->value() * fromDisp) : a.height;
+    m_props->setHouseArea(a);
+    houseAreasChanged();
+    m_doc->setModified();
+    return true;
+}
+
 bool Monitor::editNoLightZone(quint32 zoneId)
 {
     NoLightZone z = m_props->noLightZone(zoneId);
@@ -8046,7 +8203,8 @@ bool Monitor::editNoLightZone(quint32 zoneId)
     form->addRow(tr("Depth (downstage):"), ds);
     form->addRow(tr("Bottom (a pit is below 0):"), fs);
     form->addRow(tr("Height above the bottom:"), hs);
-    QLabel *hint = new QLabel(tr("A beam stops at the stage floor, so a pit's zone has to reach up to it. "
+    QLabel *hint = new QLabel(tr("A beam stops at the stage deck, so a pit's zone has to reach up to it "
+                                 "(unless the pit is drawn as a house floor: then a beam goes down into it). "
                                  "Show Review checks every cue for lit beams crossing it."), &dlg);
     hint->setWordWrap(true);
     form->addRow(hint);
@@ -8560,10 +8718,11 @@ void Monitor::slotEditTarget(quint32 tid)
     form->addRow(tr("Y (downstage):"), ySpin);
 
     QDoubleSpinBox *zSpin = new FeetInchesSpinBox(isFeet_t, &dlg);
-    zSpin->setRange(0, isFeet_t ? 65.6 : 20.0);
+    zSpin->setRange(double(m_props->lowestGround()) * toDisp_t, isFeet_t ? 65.6 : 20.0);
     zSpin->setValue(double(t->z()) * toDisp_t);
-    zSpin->setToolTip(tr("ABSOLUTE aim height above the stage floor for this "
-                         "target (used by Pan/Tilt aim palettes). 0 = floor."));
+    zSpin->setToolTip(tr("ABSOLUTE aim height above the stage deck for this "
+                         "target (used by Pan/Tilt aim palettes). 0 = the deck; "
+                         "below it (negative) only over a lower house floor."));
     form->addRow(tr("Z (height):"), zSpin);
 
     // Follow-spot subject/user height — when a follow spot drives a fixture it
@@ -12074,7 +12233,7 @@ void Monitor::slotEditTruss(quint32 tid)
     form->addRow(tr("Origin Y:"), originY);
 
     QDoubleSpinBox *originZ = new FeetInchesSpinBox(isFeet_e, &editDlg);
-    originZ->setRange(0, zMax_e);
+    originZ->setRange(double(m_props->lowestGround()) * toDisp_e, zMax_e);   // from the deck
     originZ->setValue(t->origin().z() * toDisp_e);
     form->addRow(tr("Height Z:"), originZ);
 
@@ -12554,7 +12713,7 @@ void Monitor::slotAddTruss()
     form->addRow(tr("Origin Y (downstage):"), originY);
 
     QDoubleSpinBox *originZ = new FeetInchesSpinBox(isFeet_a, &dlg);
-    originZ->setRange(0, zMax_a);
+    originZ->setRange(double(m_props->lowestGround()) * toDisp_a, zMax_a);   // from the deck
     originZ->setValue(6.0 * toDisp_a);
     form->addRow(tr("Height Z:"), originZ);
 

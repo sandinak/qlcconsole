@@ -3079,6 +3079,9 @@ void ShowTreeWorkbench_Test::theCuePageIsTabbedInTheWorkbench()
                                         "stCueFast", "stCueNoMib" } },
         { ShowTreeView::CueNotesTab, { "stCueNote", "stCueNeedsWork", "stCueFocusCall", "stCueRefine" } },
     };
+    // Edit's Tune it rows (text colour, blocking) are behind More Cue
+    // Settings at Standard (the depth plan, D1): opened, as a person would.
+    view.setCueMoreOpen(true);
     for (auto it = byTab.cbegin(); it != byTab.cend(); ++it)
     {
         // One click on the tab, and everything it holds is there...

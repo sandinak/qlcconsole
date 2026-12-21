@@ -104,7 +104,35 @@ quint64 ArtNetController::getPacketReceivedNumber()
 
 bool ArtNetController::socketBound() const
 {
+    QMutexLocker locker(&socketMutex());
     return m_udpSocket->state() == QAbstractSocket::BoundState;
+}
+
+QMutex &ArtNetController::socketMutex()
+{
+    static QMutex mutex;
+    return mutex;
+}
+
+namespace
+{
+/* The error of the last failed writeDatagram() made by THIS thread, copied
+   while the socket lock was held. QUdpSocket keeps one error string for
+   every writer; two threads failing at once (nodes switched off, the send
+   buffer full) both assign it, and reading it afterwards races that
+   assignment (upstream 5bffa939: heap corruption, abort in qWarning). */
+thread_local QAbstractSocket::SocketError t_lastSendError = QAbstractSocket::UnknownSocketError;
+thread_local QString t_lastSendErrorString;
+}
+
+QAbstractSocket::SocketError ArtNetController::lastSendError()
+{
+    return t_lastSendError;
+}
+
+QString ArtNetController::lastSendErrorString()
+{
+    return t_lastSendErrorString;
 }
 
 QString ArtNetController::getNetworkIP()
@@ -310,14 +338,14 @@ bool ArtNetController::reportSendResult(UniverseInfo &info, quint32 universe,
     if (ok)
         m_packetSent++;
 
-    const bool hard = ok == false && SendHealth::isHardError(m_udpSocket->error());
+    const bool hard = ok == false && SendHealth::isHardError(lastSendError());
 
     switch (info.sendHealth.record(ok, nowMs(), hard))
     {
         case SendHealth::StartedFailing:
             qWarning() << "[ArtNet] universe" << (universe + 1)
                        << "output to" << dest.toString()
-                       << "is failing:" << m_udpSocket->errorString()
+                       << "is failing:" << lastSendErrorString()
                        << "- nothing patched to it will transmit."
                        << "Further failures on this universe will be counted, not logged;"
                        << "recovery is reported once sends have succeeded for"
@@ -483,8 +511,8 @@ bool ArtNetController::sendRDMToPort(const QHostAddress &node, quint32 portAddre
     if (sent < 0)
     {
         qWarning() << "sendDmx failed";
-        qWarning() << "Errno: " << m_udpSocket->error();
-        qWarning() << "Errmgs: " << m_udpSocket->errorString();
+        qWarning() << "Errno: " << lastSendError();
+        qWarning() << "Errmgs: " << lastSendErrorString();
     }
     else if (sent > 0)
     {
@@ -814,8 +842,8 @@ void ArtNetController::sendPollTo(const QHostAddress &address, bool quiet)
            warning every 3 s. */
         if (quiet == false)
             qWarning() << "Unable to send Poll packet to" << address.toString()
-                       << ": errno=" << m_udpSocket->error()
-                       << "(" << m_udpSocket->errorString() << ")";
+                       << ": errno=" << lastSendError()
+                       << "(" << lastSendErrorString() << ")";
     }
     else if (sent > 0)
     {
@@ -853,7 +881,7 @@ void ArtNetController::slotSendPoll()
 
     qint64 sent = writeDatagram(QNetworkDatagram(pollPacket, m_broadcastAddr, ARTNET_PORT));
     if (sent < 0)
-        qWarning() << "Unable to send Poll packet: errno=" << m_udpSocket->error() << "(" << m_udpSocket->errorString() << ")";
+        qWarning() << "Unable to send Poll packet: errno=" << lastSendError() << "(" << lastSendErrorString() << ")";
     else if (sent > 0)
         m_packetSent++;
 #endif
@@ -905,7 +933,7 @@ bool ArtNetController::retryUnsent(quint32 universe)
     if (writeDatagram(QNetworkDatagram(packet, to, ARTNET_PORT)) >= 0)
         return true;
     qWarning() << "[ArtNet] the closing frame of universe" << universe + 1 << "to" << to.toString()
-               << "could not be sent:" << (m_udpSocket.isNull() ? QString() : m_udpSocket->errorString());
+               << "could not be sent:" << lastSendErrorString();
     return false;
 }
 
@@ -922,14 +950,31 @@ qint64 ArtNetController::writeDatagram(const QNetworkDatagram &dg)
     if (transmitHeld())
         return 0;
 
+    /* One lock for the socket every controller shares (Ported from
+       upstream 5bffa939). The universe threads send DMX here while the GUI
+       thread sends polls, replies and discovery through the same socket,
+       and each controller's m_dataMutex covers only its own universes. The
+       test sink stands in for that socket, so it is written under the same
+       lock. Innermost lock: nothing else is taken while it is held. */
+    QMutexLocker locker(&socketMutex());
     if (m_testSink != NULL)
     {
         if (m_testSinkFails)
+        {
+            t_lastSendError = QAbstractSocket::UnknownSocketError;
+            t_lastSendErrorString = QStringLiteral("test sink: send failed");
             return -1;
+        }
         m_testSink->append(dg);
         return dg.data().size();
     }
-    return m_udpSocket->writeDatagram(dg);
+    const qint64 sent = m_udpSocket->writeDatagram(dg);
+    if (sent < 0)
+    {
+        t_lastSendError = m_udpSocket->error();
+        t_lastSendErrorString = m_udpSocket->errorString();
+    }
+    return sent;
 }
 
 bool ArtNetController::sendDiscoveryPoll()
@@ -957,7 +1002,7 @@ bool ArtNetController::sendDiscoveryPoll()
     if (writeDatagram(dg) < 0)
     {
         qWarning() << "[ArtNet] Unable to send a discovery poll on"
-                   << m_interface.humanReadableName() << ":" << m_udpSocket->errorString();
+                   << m_interface.humanReadableName() << ":" << lastSendErrorString();
         return false;
     }
     m_packetSent++;
@@ -982,7 +1027,7 @@ bool ArtNetController::sendIpProg(const QHostAddress &node, const ArtNetIpProgRe
     if (writeDatagram(dg) < 0)
     {
         qWarning() << "[ArtNet] ArtIpProg to" << node.toString() << "failed:"
-                   << m_udpSocket->errorString();
+                   << lastSendErrorString();
         return false;
     }
     m_packetSent++;

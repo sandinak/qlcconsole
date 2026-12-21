@@ -2642,8 +2642,8 @@ The name the computer gives the board is matched loosely: case, a trailing
 not matter, but another model's word does (an *APC40 mkII* is never taken
 for an *APC40*). A board with several ports is set up on the one its
 profile uses: the APC64 on **APC64 DAW**, the APC mini mk2 on its
-**Control** port. Its other ports show under it in **Connections ▸ Control
-surfaces** as *part of APC64 (not used by qlcconsole)*; nothing to patch
+**Control** port. Its other ports show under it in **Control ▸ Control
+Surfaces…** as *part of APC64 (not used by qlcconsole)*; nothing to patch
 there.
 
 The **MaizeDMX** shows up as **USB2.0-MIDI Port 1**, a name many cheap

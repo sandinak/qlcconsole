@@ -368,9 +368,8 @@ computer that you didn't ask for. **Rescan** polls whenever you press it. A full
 (⌘Z, from either sub-tab) snapshots and restores the whole
 patch state, not just the last single edit.
 
-Compared to stock QLC+, this fork also fixed a number of real patching
-gaps: device discovery correctly attributing ArtNet nodes instead of
-defaulting unplaceable ones to loopback, universe renumbering under live
+qlcconsole also adds some patching fixes of its own: device discovery
+places an ArtNet node it can't match by name, rather than on loopback, universe renumbering under live
 controllers, rescan working on every plugin type, hardware lines no longer
 silently filtered from the "heard on" liveness view, and manual
 targets/ports/aliases that persist with the workspace.

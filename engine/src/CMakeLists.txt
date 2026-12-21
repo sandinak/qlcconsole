@@ -133,6 +133,7 @@ add_library(${module_name} SHARED
     lightmap.cpp lightmap.h
     stageplatform.cpp stageplatform.h
     nolightzone.cpp nolightzone.h
+    housearea.cpp housearea.h
     pipe.cpp pipe.h
     scenery.cpp scenery.h
     stockqlccheck.cpp stockqlccheck.h

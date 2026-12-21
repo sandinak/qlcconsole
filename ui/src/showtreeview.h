@@ -1191,11 +1191,19 @@ public:
     enum CueTab { CueEditTab = 0, CueTrackingTab, CueTimingTab, CueNotesTab, CueTabCount };
     void showCueTab(CueTab tab);            //!< switch to it (an action that needs it)
     CueTab cueTab() const;
-    /** Forget the tab kept for the session: the next cue page opens on Edit
-     *  (a new show; a test starting clean). */
+    /** Forget the tab kept for the session: the next cue page opens on Edit,
+     *  More Cue Settings closed (a new show; a test starting clean). */
     static void forgetCueTab();
     /** Redesign B: the cue page is in its Student form (More Cue Settings). */
     bool studentCuePage() const { return m_cueStudent; }
+    /** Student or Standard: the cue page's Tune it rows sit behind More Cue
+     *  Settings (the 0.7 depth plan); Advanced and Classic show the page as
+     *  built. */
+    bool foldedCuePage() const { return m_cueFolded; }
+    /** D2: whether the cue page's @p row is set away from its default on
+     *  this cue, and putting it back (one undo step); false if it can't. */
+    bool cueRowSet(QWidget *row) const { return m_cueSet.contains(row); }
+    bool resetCueRow(QWidget *row);
     /** Opens or closes More Cue Settings (the session keeps it). */
     void setCueMoreOpen(bool open);
     bool cueTabsShown() const;              //!< the bar is up (more than one tab has content)
@@ -1805,6 +1813,8 @@ private:
     quint32 m_pageCue = 0xFFFFFFFF;      //!< the cue the cue page shows
     bool m_reloading = false;
     bool m_renaming = false;
+    bool m_restyleQueued = false;       //!< changeEvent(): a rebuild for the new theme is on its way
+    int m_buildCount = 0;               //!< buildTree() calls (a test counts them: rows are patched, not reset)
     QList<QPair<quint32, quint32>> m_multi;
     bool m_applyingMulti = false;
     void slotTreeItemRenamed(QTreeWidgetItem *item, int column);
@@ -1847,14 +1857,20 @@ private:
     /* Redesign B (docs/design/STUDENT_CUE_PAGE.md): at Student the Edit tab
        is the cue's name, its lights and its timing; the rest is behind one
        closed "More Cue Settings" row, and Timing's rows are in it. */
-    class QToolButton *m_cueMore = nullptr;
+    class MoreFold *m_cueMore = nullptr;
     QLabel *m_cueMoreLevel = nullptr;
     QList<QWidget *> m_cueRowOrder;             //!< the page's rows, as built
     QHash<QWidget *, int> m_cueRowTabBase;      //!< their tabs, as built
-    QSet<QWidget *> m_cueFoldRows;              //!< behind More Cue Settings (Student)
+    QSet<QWidget *> m_cueFoldRows;              //!< behind More Cue Settings (Student, Standard)
     bool m_cueStudent = false;
+    bool m_cueFolded = false;                   //!< Student or Standard: Tune it rows behind the fold
     static bool s_cueMoreOpen;                  //!< the fold, for the session
     void applyStudentCuePage();
+    bool foldsOnEdit(QWidget *w) const;
+    /** D2: @p row's value is not its default on this cue: marked, counted. */
+    void markCueRowSet(QWidget *row, bool set);
+    bool cueRowResettable(QWidget *row) const;
+    QSet<QWidget *> m_cueSet;                   //!< Tune it rows this cue sets (D2)
     void orderCueRows(const QList<QWidget *> &order);
     bool cueRowShown(QWidget *w) const;
     void updateCueMore();

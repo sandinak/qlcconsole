@@ -584,6 +584,8 @@ private:
     // exists by the time App is constructed — see main.cpp), so selecting
     // "Default" can restore the true native palette exactly.
     QPalette m_defaultPalette = qApp->palette();
+    /** macOS changed its appearance since: read it again for the Default theme. */
+    bool m_defaultPaletteStale = false;
 
 private:
     QTabWidget* m_tab;
@@ -1530,9 +1532,7 @@ private:
      *  shows the longest that fits (fitStatusBar()) rather than dropping the
      *  chip -- the last ones keep only what the pad just did. */
     QStringList m_followChipVariants;
-    QString m_followChipColour;
     QLabel *m_followChipMeasure = nullptr;      ///< measures a variant, never shown
-    QString followChipHtml(const QString &plain) const;
     int followChipWidth(const QString &plain);
     /** The hazards chip's lines, longest first (OutputRuleKeeper::
      *  hazardChipVariants()): the footer shows the longest that fits. */

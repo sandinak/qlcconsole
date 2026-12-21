@@ -151,11 +151,15 @@ BeamLanding::Result BeamLanding::land(Doc *doc, quint32 fixtureId, const QList<S
         r.point = r.origin + dir * 10.0f;
         return r;
     }
-    // Down to the floor, then once more to the deck height found there.
+    /* Down to the ground (the stage deck, or a house floor below it), then
+       once more to the deck height found there. */
     auto at = [&](float z) { return r.origin + dir * ((z - r.origin.z()) / dir.z()); };
     QVector3D p = at(0.0f);
+    double tg = 0.0;
+    if (!mp->houseAreas().isEmpty() && mp->groundRayHit(r.origin, dir, 1e-4, 1e6, tg))
+        p = r.origin + dir * float(tg);
     const float deck = mp->platformHeightAt(p.x(), p.y());
-    if (deck > 0.0f && deck < r.origin.z())
+    if (deck > p.z() + 1e-4f && deck < r.origin.z())
         p = at(deck);
     r.point = p;
 
@@ -181,7 +185,8 @@ BeamLanding::Result BeamLanding::land(Doc *doc, quint32 fixtureId, const QList<S
     if (!r.area.isEmpty() || r.target != UINT_MAX)
         r.kind = OnStage;
     else
-        r.kind = p.y() > mp->downstageEdgeY() ? IntoAudience : OffStage;
+        r.kind = (p.y() > mp->downstageEdgeY()
+                  || HouseGround::areaAt(mp->houseAreas(), p.x(), p.y()) != nullptr) ? IntoAudience : OffStage;
     return r;
 }
 

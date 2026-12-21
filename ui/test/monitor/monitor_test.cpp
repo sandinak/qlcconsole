@@ -29274,6 +29274,171 @@ void Monitor_Test::noLightZonesAreOnThePlot()
 }
 
 
+/* A house floor below the stage deck (heights from the deck, 0): added from
+   the Add button's Scenery list (one entry, its kind picked in the dialog),
+   drawn under the rig in each view, edited by a double-click, dragged by its
+   outline as one undo step, and the decks in the house stand on it. */
+void Monitor_Test::houseFloorsAreOnThePlot()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    {
+        QWidget parent;
+        Monitor mon(&parent, doc);
+        MonitorGraphicsView *gv = mon.m_graphicsView;
+        gv->setViewPOV(MonitorGraphicsView::PovTop);
+        gv->updateTrusses();
+        QVERIFY(gv->m_houseItems.isEmpty());
+
+        driveDialog([](QWidget *dlg) {
+            if (dlg->objectName() != "houseAreaDialog")
+                return false;
+            dlg->findChild<QLineEdit *>("houseName")->setText("Seats");
+            QComboBox *kind = dlg->findChild<QComboBox *>("houseKind");
+            kind->setCurrentIndex(kind->findData(int(HouseArea::Rake)));
+            // Only a rake has a back height.
+            if (dlg->findChild<QDoubleSpinBox *>("houseBackHeight")->isHidden())
+                return false;
+            dlg->findChild<QDoubleSpinBox *>("houseX")->setValue(0.0);
+            dlg->findChild<QDoubleSpinBox *>("houseY")->setValue(10.0);
+            dlg->findChild<QDoubleSpinBox *>("houseWidth")->setValue(8.0);
+            dlg->findChild<QDoubleSpinBox *>("houseDepth")->setValue(6.0);
+            dlg->findChild<QDoubleSpinBox *>("houseHeight")->setValue(-1.0);
+            dlg->findChild<QDoubleSpinBox *>("houseBackHeight")->setValue(0.5);
+            return true;
+        });
+        {
+            QStringList top;
+            QAction *houseAct = nullptr;
+            for (QAction *a : mon.m_addBtn->menu()->actions())
+            {
+                top << a->text();
+                if (a->menu() != nullptr)
+                    for (QAction *b : a->menu()->actions())
+                        if (b->objectName() == "addHouseAreaAction")
+                            houseAct = b;
+            }
+            QVERIFY(houseAct != nullptr);
+            QVERIFY2(!top.contains("Add House Floor"), qPrintable(top.join(", ")));
+            houseAct->trigger();
+        }
+        QCOMPARE(props->houseAreas().count(), 1);
+        const HouseArea a = props->houseAreas().first();
+        QCOMPARE(a.name, QStringLiteral("Seats"));
+        QCOMPARE(a.kind, int(HouseArea::Rake));
+        QCOMPARE(a.y, 10.0f);
+        QCOMPARE(a.height, -1.0f);
+        QCOMPARE(a.backHeight, 0.5f);
+        QCOMPARE(gv->m_houseItems.size(), 1);
+        const QPointF mid = gv->projectMm(4000.0, 13000.0, 0.0);
+        QCOMPARE(gv->houseAreaAt(mid), a.id);
+        QCOMPARE(gv->houseAreaAt(gv->projectMm(4000.0, 5000.0, 0.0)), UINT_MAX);
+
+        // Cancelled: nothing is added.
+        driveDialog([](QWidget *) { return true; }, false);
+        mon.slotAddHouseArea();
+        QCOMPARE(props->houseAreas().count(), 1);
+
+        // Double-click on bare plot inside it opens its dialog.
+        QSignalSpy edit(gv, &MonitorGraphicsView::houseAreaDoubleClicked);
+        driveDialog([](QWidget *dlg) { return dlg->findChild<QLineEdit *>("houseName") != nullptr; }, false);
+        QTest::mouseDClick(gv->viewport(), Qt::LeftButton, Qt::NoModifier, gv->mapFromScene(mid));
+        QCOMPARE(edit.count(), 1);
+        QCOMPARE(edit.first().first().toUInt(), a.id);
+
+        // A riser in the house stands on its floor.
+        StagePlatform *riser = props->addPlatform();
+        riser->setOriginX(1.0f); riser->setOriginY(10.0f);
+        riser->setWidth(2.0f); riser->setDepth(1.0f); riser->setHeight(0.3f);
+        QVERIFY(props->platformBaseZ(riser->id()) < -0.5f);
+        QVERIFY(gv->floorHeightAt(2.0f, 10.5f) < 0.0f);
+
+        // Dragged in an elevation, it moves up or down, a rake keeping its slope.
+        mon.slotMoveHouseArea(a.id, 0.0f, 0.0f, -0.25f);
+        QCOMPARE(props->houseArea(a.id).height, -1.25f);
+        QCOMPARE(props->houseArea(a.id).backHeight, 0.25f);
+        gv->undoLastMove();
+        QCOMPARE(props->houseArea(a.id).height, -1.0f);
+
+        // The elevations draw it too: down to its floor below the deck.
+        gv->setViewPOV(MonitorGraphicsView::PovSide);
+        gv->updateTrusses();
+        QCOMPARE(gv->m_houseItems.size(), 1);
+        const QRectF side = gv->m_houseItems.first()->outline().boundingRect();
+        const QPointF deck = gv->projectMm(0.0, 12000.0, 0.0);
+        QVERIFY(side.bottom() > deck.y() + 1.0);           // below the deck line on screen
+        gv->setViewPOV(MonitorGraphicsView::PovTop);
+        gv->updateTrusses();
+
+        // The Rig Overview draws the house floor under the rig, and says
+        // the zero line in its elevations is the stage deck.
+        {
+            StructureStudioView rig(doc, StructureStudioView::StageKind, 0);
+            rig.resize(900, 600);
+            rig.reload();
+            rig.setPlane(StructureStudioView::Angled);
+            rig.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&rig));
+            auto floorPixels = [&rig]() {
+                // The floor's blue-grey fill, not the bare background (24, 26, 32).
+                const QImage img = rig.grab().toImage();
+                int n = 0;
+                for (int y = 0; y < img.height(); y += 2)
+                    for (int x = 0; x < img.width(); x += 2)
+                    {
+                        const QColor c = img.pixelColor(x, y);
+                        n += (c.blue() > 60 && c.blue() > c.red() + 15) ? 1 : 0;
+                    }
+                return n;
+            };
+            const int withHouse = floorPixels();
+            const QString dir = qEnvironmentVariable("QLC_SHOT_DIR");
+            if (!dir.isEmpty() && QDir().mkpath(dir))
+                rig.grab().save(QDir(dir).filePath("house-floor-rig-angled.png"));
+            HouseArea gone = props->houseArea(a.id);
+            props->removeHouseArea(a.id);
+            rig.update();
+            const int without = floorPixels();
+            props->setHouseArea(gone);
+            QVERIFY2(withHouse > without + 2000, qPrintable(QString("%1 vs %2").arg(withHouse).arg(without)));
+            if (!dir.isEmpty() && QDir().mkpath(dir))
+            {
+                rig.setPlane(StructureStudioView::Side);
+                rig.grab().save(QDir(dir).filePath("house-floor-rig-side.png"));
+                parent.resize(1200, 800);
+                mon.resize(1200, 800);
+                parent.show();
+                QVERIFY(QTest::qWaitForWindowExposed(&parent));
+                // The plot round the house floor (it may lie past the scene's scroll range).
+                auto plotShot = [&](const QString &name) {
+                    QRectF r = gv->m_houseItems.first()->outline().boundingRect();
+                    r = r.adjusted(-r.width() * 0.4, -r.height() * 0.6, r.width() * 0.4, r.height() * 0.6);
+                    QImage out(900, int(900 * r.height() / qMax(1.0, r.width())), QImage::Format_ARGB32);
+                    out.fill(Qt::black);
+                    QPainter pp(&out);
+                    gv->scene()->render(&pp, QRectF(out.rect()), r);
+                    pp.end();
+                    out.save(QDir(dir).filePath(name));
+                };
+                gv->setViewPOV(MonitorGraphicsView::PovSide);
+                gv->updateTrusses();
+                plotShot("house-floor-plot-side.png");
+                gv->setViewPOV(MonitorGraphicsView::PovTop);
+                gv->updateTrusses();
+                plotShot("house-floor-plot-top.png");
+            }
+        }
+
+        mon.slotRemoveHouseArea(a.id);
+        QVERIFY(props->houseAreas().isEmpty());
+        QVERIFY(gv->m_houseItems.isEmpty());
+        // And it comes back with Undo.
+        gv->undoLastMove();
+        QCOMPARE(props->houseAreas().count(), 1);
+    }
+    delete doc;
+}
+
 namespace
 {
 /* The laser's scan window item on the plot, or null. */

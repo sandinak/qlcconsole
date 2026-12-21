@@ -1091,6 +1091,15 @@ public:
      */
     uchar preGMValue(int address) const;
 
+    /** preGMValue() and postGMValue() as the last finished frame left them.
+     *  A frame starts with every intensity channel at 0 and builds it up
+     *  again (processFaders()): read from another thread meanwhile, a lit
+     *  dimmer reads 0. For whatever decides on a level (lit or dark), not
+     *  for a frame's own writers. Waits for the frame being built; never
+     *  call it holding m_fadersMutex. */
+    uchar settledPreGMValue(int address) const;
+    uchar settledPostGMValue(int address) const;
+
     /** Set all intensity channel values to zero */
     void zeroIntensityChannels();
 

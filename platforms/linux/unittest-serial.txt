@@ -120,3 +120,9 @@ ui/test/timelineviewer
 # wall-clock budget per tick (4 ms); next to the other legs' tests on val a
 # tick measured 4.28 ms (train 060d's full gate).
 engine/test/beamocclusion
+
+# aBigPixelRigPaintsInGoodTime holds the slowest paint of a big pixel rig to
+# 1.5 s on the wall clock; next to a gate's other tests on val its Debug leg
+# took 1.9 to 6.0 s (seven strict gates, 2026-12-15 to 12-19). The program
+# takes about 20-35 s a leg on a fast Mac.
+ui/test/monitor

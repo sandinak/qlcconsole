@@ -30,7 +30,10 @@ tab has nothing and drops out (the existing "a tab with nothing hides" rule).
 An action that asks for the Timing tab at Student gets Edit with the fold
 open. The fold's state is kept for the session, like the tab.
 
-Standard and Advanced: the page exactly as built (a test compares the rows).
+Standard (since the 0.7 depth plan, D1, decided 2026-12-19): the same order
+and the same fold for Edit's rows; Timing stays its own tab, its rows open
+there. Advanced: the page exactly as built (a test compares the rows). The
+fold is `MoreFold` (ui/src/morefold.h), meant for every page's Tune it rows.
 
 ## How
 

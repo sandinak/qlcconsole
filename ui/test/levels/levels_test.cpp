@@ -918,6 +918,33 @@ void Levels_Test::theStageSitsBesideTheWorkAtStudent()
     QVERIFY(!shown(runTab()->stagePane()));
 }
 
+void Levels_Test::aShowSavedAtStudentOpensWithItsStudentPages()
+{
+    /* 2026-12-20 critical pass: the level is read with changed() blocked,
+       so a show saved at Student opened with Standard's cue page and no
+       stage pane until the level was changed by hand. */
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("student.qxw"));
+    QVERIFY(m_app->requestLevel(ShowLevel::Student));
+    QCOMPARE(m_app->saveXML(path), QFile::NoError);
+    m_app->clearDocument();
+    ShowTreeView *view = ShowTreeView::instance();
+    QVERIFY(view != nullptr);
+    QCOMPARE(ShowLevel::instance()->level(), ShowLevel::Standard);
+    QVERIFY(!view->studentCuePage());
+
+    QCOMPARE(m_app->loadXML(path), QFile::NoError);
+    QCoreApplication::processEvents();
+    QCOMPARE(ShowLevel::instance()->level(), ShowLevel::Student);
+    QVERIFY(view->studentCuePage());
+    QVERIFY(view->stagePane() != nullptr && !view->stagePane()->isHidden());
+
+    QVERIFY(m_app->requestLevel(ShowLevel::Standard));
+    QCoreApplication::processEvents();
+    QVERIFY(!view->studentCuePage());
+    m_app->doc()->resetModified();
+}
+
 void Levels_Test::aHiddenTabIsInTheWindowMenuSwitchLine()
 {
     QAction *more = m_app->m_windowMoreTabs;

@@ -1549,5 +1549,22 @@
       "right": "Footer in Design: Tip: F1 opens the Help for whatever you're looking at. [Show Me] [Got It] ⋯",
       "wrong": "A dialog on first run, or a tip in Operate"
     }
+  },
+  {
+    "id": "UX-86",
+    "theme": "Ease of use",
+    "title": "Use it first, Tune it folded",
+    "rule": "A feature has a one-action default path (Use it), at most five named choices on its page (Shape it), and everything else behind one counted More (N) row and on the command line (Tune it); a page shows at most seven main controls above that row. Student and Standard start it closed, Advanced shows the page as built.",
+    "check": "test:showtreeview_test::theStudentCuePageIsNameLightsTiming",
+    "checks": [
+      "test:showtreeview_test::theStudentCuePageIsNameLightsTiming",
+      "review"
+    ],
+    "enforced": true,
+    "why": "2026-12-19, approving the 0.7 depth plan: \"I wanna balance advanced effects like those against usability .. given the large feature set .. I think this is becoming a critical path .. how we make this tool useful with simple work .. as well as for complex people.\" The 2026-12-20 critical pass counted about 13 main controls on the Standard cue page, with the lights' drop box below the fold at 1280x800.",
+    "example": {
+      "right": "Cue page at Standard: Number, Name, Layers, Cue looks, Fade in, Fade out, Next cue plays on, More Cue Settings (6) ▸",
+      "wrong": "Text colour, Reuse and Blocking above the fades, the drop box for lights below the fold"
+    }
   }
 ]

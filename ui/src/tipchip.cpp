@@ -80,8 +80,22 @@ TipChip::TipChip(QWidget *parent)
 
     /* A calm outline, never a warning's fill: a tip is not a problem. */
     auto style = [this]() {
-        setStyleSheet(QStringLiteral("QFrame#tipChip { %1 border-radius: 3px; }")
+        /* A small card of its own: the page's colours on the page's fill,
+           in a thin outline, whatever the footer under it is (Blind's blue,
+           a light theme's grey). A native push button drew a light face
+           whose words did not read on the light themes, and the footer's
+           text alone read 3:1 on Blind's lighter blue (footercontrast,
+           train/next-m and next-n, 2026-12-20). */
+        setStyleSheet(QStringLiteral("QFrame#tipChip { background: palette(window); %1 border-radius: 3px; }"
+                                     " QFrame#tipChip QLabel { color: palette(window-text); background: transparent; }")
                       .arg(StateColours::outlineStyle(StateColours::Muted, 1)));
+        // Each button its own sheet: the theme's palette check leaves it to this one.
+        const QString sheet = QStringLiteral("%1 { color: palette(window-text); background: transparent; %2"
+                                             " border-radius: 3px; padding: 0 6px; }");
+        const QString line = StateColours::outlineStyle(StateColours::Muted, 1);
+        m_showMe->setStyleSheet(sheet.arg(QStringLiteral("QPushButton"), line));
+        m_gotIt->setStyleSheet(sheet.arg(QStringLiteral("QPushButton"), line));
+        m_more->setStyleSheet(sheet.arg(QStringLiteral("QToolButton"), line));
     };
     style();
     connect(StateColours::instance(), &StateColours::changed, this, style);

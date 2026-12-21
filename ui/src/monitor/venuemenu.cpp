@@ -36,6 +36,7 @@
 #include "venuefromshowdialog.h"
 #include "focussession.h"
 #include "focusmenu.h"
+#include "footericons.h"
 #include "venuemenu.h"
 #include "showfeatures.h"
 #include "doc.h"
@@ -429,10 +430,11 @@ void VenueChip::refresh()
     m_clashes = VenueMenu::clashCount(m_doc);
     setText(VenueMenu::chipText(m_doc, m_clashes));
     setToolTip(VenueMenu::chipToolTip(m_doc, m_clashes));
-    setStyleSheet(m_clashes > 0
+    // "border:none": on the footer itself, never on the style's button face.
+    FooterChips::setStyle(this, m_clashes > 0
         ? QStringLiteral("QToolButton { color:#000000; background:#f5a623; padding:1px 6px; "
                          "border-radius:3px; border:none; }")
-        : QStringLiteral("QToolButton { padding:1px 4px; }"));
+        : QStringLiteral("QToolButton { padding:1px 4px; border:none; }"));
     setVisible(wanted());
 }
 

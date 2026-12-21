@@ -182,6 +182,19 @@ public:
     /** Is the UDP socket capable of receiving packets ? */
     bool socketBound() const;
 
+    /** The lock on the UDP socket every controller shares. The universe
+     *  threads send DMX through it while the GUI thread sends polls, replies
+     *  and discovery and reads what arrives (ArtNetPlugin::slotReadyRead()).
+     *  Held only around a socket call: take no other lock while holding it. */
+    static QMutex &socketMutex();
+
+    /** The error, and its text, of the last write that failed on the calling
+     *  thread -- copied under socketMutex() by writeDatagram(). Read these,
+     *  never m_udpSocket->error()/errorString(), which another thread's
+     *  failing write may be reassigning at that moment. */
+    static QAbstractSocket::SocketError lastSendError();
+    static QString lastSendErrorString();
+
     /** This line's address is not on one of the show's rig networks while
      *  the gate is on (QLCIOPlugin::setTransmitNetworks()): it sends nothing.
      *  Only reads the cached flag: safe and free on any send path. */

@@ -45,10 +45,10 @@ that have one. Change both files together.
 | Consistency across views | UX-41, UX-42, UX-43, UX-44, UX-45, UX-46, UX-47, UX-48, UX-83 | 9 | 7 |
 | Safety in Operate | UX-49, UX-50, UX-51, UX-52, UX-53, UX-54, UX-55, UX-56 | 8 | 6 |
 | Teaching & course voice | UX-57, UX-58, UX-59, UX-60 | 4 | 1 |
-| Ease of use | UX-61, UX-62, UX-64, UX-65, UX-66, UX-76 | 6 | 0 |
+| Ease of use | UX-61, UX-62, UX-64, UX-65, UX-66, UX-76, UX-86 | 7 | 1 |
 | Does what it says | UX-67, UX-68, UX-69, UX-70, UX-71, UX-72, UX-73, UX-74, UX-75 | 9 | 3 |
 
-Main check: 53 tests, 23 review, 6 walker, 3 manual. 53 of 85 enforced.
+Main check: 54 tests, 23 review, 6 walker, 3 manual. 54 of 86 enforced.
 
 ## Units & numbers
 
@@ -1139,3 +1139,12 @@ A tip is one sentence in the footer's tip chip, shown once, in Design only (neve
 - **Check:** `tips_test::noTipInOperate`, `tips_test::aTipGoesWhenOperateStarts`, `tips_test::gotItSticks`, `tips_test::turnOffTipsStopsAll`, `tips_test::showTipsAgainBringsThemBack` (enforced)
 - **Right:** `Footer in Design: Tip: F1 opens the Help for whatever you're looking at. [Show Me] [Got It] ⋯`
 - **Wrong:** `A dialog on first run, or a tip in Operate`
+
+### UX-86 Use it first, Tune it folded
+
+A feature has a one-action default path (Use it), at most five named choices on its page (Shape it), and everything else behind one counted More (N) row and on the command line (Tune it); a page shows at most seven main controls above that row. Student and Standard start it closed, Advanced shows the page as built.
+
+- **Why:** 2026-12-19, approving the 0.7 depth plan: "I wanna balance advanced effects like those against usability .. given the large feature set .. I think this is becoming a critical path .. how we make this tool useful with simple work .. as well as for complex people." The 2026-12-20 critical pass counted about 13 main controls on the Standard cue page, with the lights' drop box below the fold at 1280x800.
+- **Check:** `showtreeview_test::theStudentCuePageIsNameLightsTiming`, `review` (enforced)
+- **Right:** `Cue page at Standard: Number, Name, Layers, Cue looks, Fade in, Fade out, Next cue plays on, More Cue Settings (6) ▸`
+- **Wrong:** `Text colour, Reuse and Blocking above the fades, the drop box for lights below the fold`
