@@ -55,6 +55,7 @@
     effect.version     = 1;
     effect.name        = "Lightning Spread";
     effect.description = "Lightning blasts out from the look's Aim target and flickers out, or crawls out from it like a static generator";
+    effect.tab         = "Spread";
     effect.author      = "qlcconsole";
     effect.requires    = ["spread"];
     effect.targetDistance = true;   // fixture.fromTarget, inputs._fromTargetFar

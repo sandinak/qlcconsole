@@ -296,7 +296,7 @@ void EffectFit_Test::searchHidesWhatDoesNotFit()
     browser->search()->setText(QString());
 
     // A position effect isn't for a par either.
-    QVERIFY(find("diamond", "Position").isEmpty());
+    QVERIFY(find("diamond", "Movement").isEmpty());
 
     // Show all: they appear, greyed, with why on hover.
     QVERIFY(!browser->showAllButton()->isHidden());
@@ -307,7 +307,7 @@ void EffectFit_Test::searchHidesWhatDoesNotFit()
     for (int i = 0; i < browser->list()->count(); ++i)
         tips << browser->list()->item(i)->toolTip();
     QVERIFY(tips.join("\n").contains("Needs a WLED device"));
-    QVERIFY(!find("diamond", "Position").isEmpty());
+    QVERIFY(!find("diamond", "Movement").isEmpty());
 
     // Back off: gone again.
     browser->showAllButton()->setChecked(false);

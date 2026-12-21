@@ -38,6 +38,7 @@ public:
         QStringList fixtureTypes; //!< effect.fixtureTypes array
         QString wled;           //!< effect.wled: the WLED effect it ports
         bool hidden = false;    //!< effect.hidden = true: resolvable, never listed
+        QString tab;            //!< effect.tab: the effect browser tab it is filed under
         bool rgb = false;       //!< from the RGB Matrix library
     };
 
@@ -86,6 +87,15 @@ public:
     /** Picker/folder category ("Color"/"Dimmer"/"Position"/"Beam"/"Other")
      *  inferred from a script's fixtureTypes. */
     static QString categoryForTypes(const QStringList &fixtureTypes);
+
+    /** The effect browser's tab for a script, by what the effect DOES
+     *  (Color, Intensity, Pixels, Movement, Beam, Spread, Nature, Sound &
+     *  MIDI, Lasers, RGB Matrix, Tests): the script's own effect.tab, else
+     *  one worked out from its fixture types. Only the browser files by it;
+     *  categoryForTypes() still says what kind of look an effect covers. */
+    static QString browserTab(const ScriptMeta &meta);
+    /** The browser's tabs in the order it shows them. */
+    static QStringList browserTabOrder();
 
     // --- Standard search directories ---
     static QDir systemScriptsDirectory();

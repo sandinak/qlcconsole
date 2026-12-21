@@ -47,6 +47,14 @@ bool FixtureRest::isLaser(const Fixture *fx)
         && fx->fixtureDef()->type() == QLCFixtureDef::Laser;
 }
 
+bool FixtureRest::drivesAsLaser(const Fixture *fx)
+{
+    if (isLaser(fx))
+        return true;
+    return fx != nullptr && fx->fixtureDef() != nullptr
+        && fx->fixtureDef()->model().contains(QLatin1String("laser"), Qt::CaseInsensitive);
+}
+
 bool FixtureRest::isAtmosphereChannel(const QLCChannel *ch)
 {
     if (ch == nullptr)

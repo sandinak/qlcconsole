@@ -12,6 +12,7 @@
     effect.apiVersion  = 1;
     effect.name        = "Meteor";
     effect.description = "A meteor with a fading trail sweeps across the pixels";
+    effect.tab         = "Pixels";
     effect.author      = "WLED/FastLED idea, port for QLC+";
     effect.fixtureTypes = ["rgb", "dimmer"];
     effect.notes = "A bright head travels across the fixtures, using the group's grid layout (or a 1-D strip), leaving a fading tail. Colour comes from the look's first Colour palette. Speed sets travel rate; Trail sets tail length; Ends chooses Wrap (loops) or Bounce (reverses at the ends).";

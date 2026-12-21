@@ -39,6 +39,9 @@ namespace FixtureRest
 
     /** A laser: never fired to find it, and off when nothing drives it. */
     QLC_ENGINE_EXPORT bool isLaser(const Fixture *fx);
+    /** A laser for an effect to drive: a Laser definition, or a fixture of
+     *  another type (a "laser moving head") whose model says laser. */
+    QLC_ENGINE_EXPORT bool drivesAsLaser(const Fixture *fx);
 
     /** A channel that runs a fog or haze output on any fixture (a moving
      *  head or an effect light with a fog channel): named so. */

@@ -19,6 +19,7 @@
     // cycles and ends where its wave does -- a sine Breathe on its floor.
     effect.cycleParam = "rate";
     effect.description = "Waveform intensity FX with phase-spread chase";
+    effect.tab         = "Intensity";
     effect.author      = "QLC+";
     effect.fixtureTypes = ["dimmer", "rgb", "moving"];
     effect.notes = "A configurable intensity engine. Pick a waveform; rate sets cycles "

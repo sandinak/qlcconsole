@@ -250,6 +250,11 @@ private slots:
     /** Labels are names, descriptions are tooltips: every bundled script's
      *  parameter reads as a short name, and no list shows an identifier. */
     void everyBundledParamHasAShortReadableLabel();
+    void matrixZipsRunAlongAndFade();
+    void beamShapesOpenCloseAndMorph();
+    void laserPatternChaseStepsThePatterns();
+    void stepClimbClimbsTheSteps();
+    void browserFilesEffectsByWhatTheyDo();
     /** Input on the note range updates the "midi" data channel once per
      *  tick, not once per value: a busy Art-Net input landed there too and
      *  rebuilt it ~90,000 times a second on the GUI thread (pb5). */
