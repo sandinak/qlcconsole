@@ -224,6 +224,15 @@ Steps:
    idle machine. `make beta` / `make release` refuse to publish without
    `perf=0` for HEAD in `build-perf/guard-result.txt` (`PERF_WAIVE="reason"`
    publishes anyway; say why in the notes). A regression is a release bug.
+   Any quiet pool Mac with its own baseline can answer instead: `make
+   perf-remote HOST=newaudio` runs the same guard there on HEAD and brings
+   back `build-perf/guard-result-newaudio.txt`, which the release accepts
+   (decided 2026-12-20: ender kept the light real-time loads on its
+   efficiency cores at any priority and failed 0.6.0, which was faster
+   than the baseline's commit side by side). Baselines today: ender
+   (`macos-apple-m4-max-10p4e`) and newaudio (`macos-apple-m4-pro-8p4e`),
+   both from 166783e67. A Mac with none: `make perf-record` on the commit
+   in ender's baseline's `# rev:` line, then commit the file with the reason.
    Then `make perf-history-commit` (merges the nightly's rows into
    `docs/perf-data/history.csv` and commits that file; it never pushes) and
    `python3 -I tools/perf/plot.py trends` for the charts

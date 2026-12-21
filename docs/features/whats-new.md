@@ -4,6 +4,30 @@
 
 The latest changes, newest first. Each links to the guide with the detail.
 
+## 0.6.0 (December 2026)
+
+- **Spotters on phones.** A hazard can need several spotters, and each holds
+  it from their own phone, paired by a QR code. See
+  [Spotters on phones](fixture-manager.md#spotters-on-phones).
+- **Control Surfaces in one window.** **Control ▸ Control Surfaces…** lists
+  every board, desk and game pad with its map, set-up and Board Log, and each
+  board is drawn as it is built. See [Control surfaces](control-surfaces.md).
+- **The Shows timeline keeps a song's own tempo,** plays cue lists and video,
+  and its markers can stop the show or follow a cue. **Rehearse** scores your
+  calling of each cue. See [Shows](shows.md).
+- **Show safety in Operate:** a double-click on a cue only puts it on
+  standby, **Stop** takes two presses, a held GO key is one GO, and leaving
+  Operate mid-show keeps the show running unless you say otherwise.
+- **Not on Stage:** take a performer off the stage for a cue, and Show Review
+  warns when a look still aims at them. See
+  [Stage targets](stage-targets.md).
+- **Sub GO fires a cue's hits** when it has no sub-cues, and you choose which.
+- **Record as a Cue** on a scene's right-click menu makes a cue that plays it.
+- **Levels:** Student, Standard and Advanced trim the app to what you need.
+  See [Levels](getting-started.md#levels).
+- **The footer and menus are readable on every theme,** in macOS Light and
+  Dark.
+
 ## 0.5.2 (November 2026)
 
 - **Lightning Spread**, a new effect: **One Burst** blasts out from the
@@ -462,7 +486,7 @@ This section covers 0.4.5 through 0.4.12.
 ### A home for QLC+ 4 users
 
 - **Coming from QLC+ 4**, a help page for QLC+ 4.x users: what stays the
-  same, what's better, moving a show over and going back, each old
+  same, what qlcconsole adds, moving a show over and going back, each old
   workflow beside its new one, and what's different. See [Coming from
   QLC+ 4](coming-from-qlc4.md).
 - **Save As offers .qxw.** **QLC+ 4 Workspaces** is a type in Save As,
