@@ -50,6 +50,7 @@ private slots:
     void s1ArtNetOnTheConnectionsPage();
     /** 2: ⌘↩ and the Run tab's Space held down 2 s: one GO each. */
     void s2GoHeldDownFiresOnce();
+    void s2cSpaceNeverGoesFromAFieldOrTheCheck();
     /** 3: Operate, the Run tab's Stop: Press Again, then it stops. */
     void s3RunTabStopNeedsTwoPresses();
     /** 4: Operate, a click on a Run tab row picks it; Enter or Load: standby. */

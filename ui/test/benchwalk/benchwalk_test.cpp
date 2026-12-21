@@ -1277,6 +1277,143 @@ void BenchWalk_Test::s2GoHeldDownFiresOnce()
     tidy(m_app);
 }
 
+/* ---- On 0.7, Space is GO anywhere in the window in Operate (ad3f8a297,
+   the Dec 15 Run tab review). That is show-safe only if a text field keeps
+   its own spaces and Before the House Opens passes none through to GO.
+   Each Space goes where the system sends a key: the window with the
+   keyboard. The last one, in the cue list, must GO: the walk can see one. */
+void BenchWalk_Test::s2cSpaceNeverGoesFromAFieldOrTheCheck()
+{
+    Walk walk(m_app, "s2c");
+    DialogWatch dialogs(&walk);
+    QTabWidget *tabs = m_app->m_tab;
+    m_app->clearDocument();
+    BenchShow show;
+    buildBenchShow(m_app->doc(), &show);
+    if (QTest::currentTestFailed())
+        return;
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    saveAndOpen(m_app, &dialogs, tmp.filePath("CoupDeGras-space.qxw"), show.list);
+    Doc *doc = m_app->doc();
+    CueRunner *run = m_app->findChild<CueRunner *>("runTab");
+    QVERIFY(run != nullptr);
+    Chaser *ch = run->chaser();
+    QVERIFY(ch != nullptr);
+    QStringList said;
+    QObject sayCtx;     // gone with this step, early return or not
+    connect(doc->showControl(), &ShowControl::commandHandled, &sayCtx,
+        [&said](const QString &what, bool done) { said << (done ? what : what + " (not carried out)"); });
+    NOTE(2, activate(m_app), "Start: the show just opened", where(m_app));
+    auto space = [&]() -> QString {
+        QWindow *w = QGuiApplication::focusWindow();
+        const QString to = QString("keyboard on %1 in \"%2\"")
+                               .arg(focusName(), w != nullptr ? w->title() : QString("no window"));
+        said.clear();
+        if (w != nullptr)
+        {
+            QTest::simulateEvent(w, true, Qt::Key_Space, Qt::NoModifier, " ", false, 1);
+            QTest::simulateEvent(w, false, Qt::Key_Space, Qt::NoModifier, " ", false, 1);
+        }
+        QTest::qWait(400);
+        return to;
+    };
+    auto quiet = [&]() { return said.isEmpty() && !ch->isRunning(); };
+    auto result = [&](const QString &to) {
+        return QString("%1; commands: %2; list %3").arg(to, said.isEmpty() ? QString("none") : said.join(" / "),
+                                                       ch->isRunning() ? QString("playing") : QString("stopped"));
+    };
+
+    // 1. Design: the mode button; Before the House Opens comes up. Space on it.
+    QToolButton *mode = m_app->findChild<QToolButton *>("modeToggle");
+    QVERIFY(mode != nullptr && mode->isVisible());
+    dialogs.paused = true;
+    QTest::mouseClick(mode, Qt::LeftButton);
+    QPushButton *go = nullptr;
+    QTRY_VERIFY_WITH_TIMEOUT((go = visibleButton("preshowGoOperate")) != nullptr, 3000);
+    QTest::qWait(200);
+    walk.shot("before-the-house-opens", go->window());
+    QString to = space();
+    SEE(2, quiet(), "Space on Before the House Opens (from Design): no GO", result(to) + "; then " + where(m_app));
+    if (doc->mode() != Doc::Operate && (go = visibleButton("preshowGoOperate")) != nullptr)
+        QTest::mouseClick(go, Qt::LeftButton);
+    dialogs.paused = false;
+    QTRY_COMPARE(doc->mode(), Doc::Operate);
+    QTRY_VERIFY(tabLabel(tabs, tabs->currentIndex()) == "Run");
+    QVERIFY(activate(m_app));
+    walk.shot("operate");
+
+    // 2. Operate, the Run tab: the Cue # box clicked, Space.
+    QLineEdit *cueNo = run->findChild<QLineEdit *>("crLoadCue");
+    QVERIFY(cueNo != nullptr && cueNo->isVisible());
+    QTest::mouseClick(cueNo, Qt::LeftButton);
+    QCoreApplication::processEvents();
+    to = space();
+    SEE(2, quiet() && cueNo->text().contains(QLatin1Char(' ')), "Space in the Run tab's Cue # box: a space typed, no GO",
+        result(to) + QString("; the box reads \"%1\"").arg(cueNo->text()));
+    walk.shot("space-in-cue-number", m_app);
+    cueNo->clear();
+
+    // 3. Operate, the Show Tree tab: Filter the Library, then the command line.
+    QVERIFY(clickTab(tabs, "Show Tree"));
+    QLineEdit *filter = nullptr;
+    QTRY_VERIFY((filter = m_app->findChild<QLineEdit *>("stLibraryFilter")) != nullptr && filter->isVisible());
+    QTest::mouseClick(filter, Qt::LeftButton);
+    QCoreApplication::processEvents();
+    to = space();
+    SEE(2, quiet() && filter->text().contains(QLatin1Char(' ')), "Space in Filter the Library (Operate): a space typed, no GO",
+        result(to) + QString("; the box reads \"%1\"").arg(filter->text()));
+    walk.shot("space-in-library-filter", m_app);
+    filter->clear();
+    QLineEdit *command = m_app->findChild<QLineEdit *>("stCommand");
+    if (command != nullptr && command->isVisible() && command->isEnabled())
+    {
+        QTest::mouseClick(command, Qt::LeftButton);
+        QCoreApplication::processEvents();
+        to = space();
+        SEE(2, quiet() && command->text().contains(QLatin1Char(' ')), "Space in the command line (Operate): a space typed, no GO",
+            result(to) + QString("; the line reads \"%1\"").arg(command->text()));
+        walk.shot("space-in-command-line", m_app);
+        command->clear();
+    }
+    else
+        NOTE(2, true, "(the command line in Operate)", command == nullptr ? QString("none") : QString("not on the screen"));
+
+    // 4. Back to Run; Before the House Opens from the ready light; Space on it.
+    QVERIFY(clickTab(tabs, "Run"));
+    QLabel *ready = run->findChild<QLabel *>("crReady");
+    if (ready != nullptr && ready->isVisible())
+    {
+        dialogs.paused = true;
+        QTest::mouseClick(ready, Qt::LeftButton);
+        QWidget *chk = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((chk = QApplication::activeWindow()) != nullptr && chk != m_app, 3000);
+        QTest::qWait(200);
+        walk.shot("check-in-operate", chk);
+        to = space();
+        SEE(2, quiet(), "Space on Before the House Opens (opened from the Run tab's ready light): no GO",
+            result(to) + "; " + where(m_app));
+        if (chk->isVisible())
+            chk->close();
+        dialogs.paused = false;
+        QVERIFY(activate(m_app));
+    }
+    else
+        NOTE(2, true, "(the Run tab's ready light)", "not on the screen");
+
+    // 5. The cue list clicked: Space GOes (the walk can see a GO).
+    QTreeWidget *list = run->cueTree();
+    QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(12, list->viewport()->height() - 6));
+    QCoreApplication::processEvents();
+    to = space();
+    SEE(2, said.size() == 1 && ch->isRunning(), "Space in the cue list: one GO", result(to));
+    walk.shot("space-in-cue-list", m_app);
+    NOTE(0, dialogs.seen.isEmpty(), "(no dialog the step does not mention)", dialogs.seen.join(" | "));
+    walk.write();
+    walk.dir.clear();
+    tidy(m_app);
+}
+
 /* ---- Bench step 3: the Run tab's Stop needs two presses in Operate ---- */
 void BenchWalk_Test::s3RunTabStopNeedsTwoPresses()
 {
