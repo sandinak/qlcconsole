@@ -746,7 +746,7 @@ void addEffectToCue(App *app, Walk &walk, DialogWatch &dialogs, const RigShow &s
     walk.shot("library-groups");
 
     // 3: + Layer.
-    QToolButton *addLayer = view->findChild<QToolButton *>("stAddLayer");
+    QToolButton *addLayer = view->m_addLayer;     // on the window's top bar, not inside the view
     QVERIFY(addLayer != nullptr);
     NOTE("3", addLayer->isVisible(), "click + Layer", QString("\"%1\" %2").arg(plain(addLayer->text()),
                                                                             addLayer->isVisible() ? "on the bar" : "hidden"));
@@ -766,7 +766,10 @@ void addEffectToCue(App *app, Walk &walk, DialogWatch &dialogs, const RigShow &s
     QTreeWidgetItem *layerRow = treeItem(view, ShowTreeView::LayerNode, layer.id, cueId);
     QVERIFY2(layerRow != nullptr, "the new layer has no row");
     clickRow(view->tree(), layerRow);
-    QToolButton *wb = view->findChild<QToolButton *>("stOpenWorkbench");
+    QToolButton *wb = nullptr;
+    for (QToolButton *b : app->findChildren<QToolButton *>(QStringLiteral("stOpenWorkbench")))
+        if (wb == nullptr || b->isVisible())
+            wb = b;
     QVERIFY(wb != nullptr);
     QTest::mouseClick(wb, Qt::LeftButton);
     QTRY_VERIFY(view->isWorkbenchDocked());
