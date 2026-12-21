@@ -99,6 +99,22 @@ use **Columns**, to show or hide Mode and the input side; the choice is
 remembered. At 1024x640 the name and the whole output side are in view
 without scrolling.
 
+**Sort by a column**: By universe, click a column's header to sort the
+universes by it, click again for the other way, and a third time for
+universe-number order again; the arrow shows which column. **Target** sorts
+by IP address as a number (172.18.2.9 before 172.18.2.211), with the
+addresses before the outputs that have none (multicast, a USB device); a
+universe with several outputs sorts by its first. Empty cells are always at
+the bottom. The sort holds as the list updates and is remembered. The
+wiring keeps the order of its signal path and doesn't sort.
+
+**Search**: the box above the list (**⌘F**) shows only the rows with
+those words in any column, in either view: a device's name or IP, a
+universe's name or number, a protocol, an interface. A row that matches
+shows whole, with what is under it (a node with its ports); the branches
+above a match open to show it, and close again when the search is cleared.
+The search holds as the list updates.
+
 **Double-click a cell to change what it shows** (or click the selected
 row's cell, or press F2): **P** lists the protocols by letter and name;
 **Target** is a field for the IP (the nodes heard on the network drop down
