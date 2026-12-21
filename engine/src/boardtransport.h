@@ -90,6 +90,7 @@ class QLC_ENGINE_EXPORT BoardTransport final : public QObject
 {
     Q_OBJECT
     friend class ShowManager_Test;     // the jog on a real running show
+    friend class SurfaceSim_Test;      // the bench of 2026-12-21: a light's level inside a layer
 
 public:
     explicit BoardTransport(Doc *doc, QObject *parent = nullptr);
