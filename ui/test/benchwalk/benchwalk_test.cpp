@@ -1223,7 +1223,11 @@ void BenchWalk_Test::s2GoHeldDownFiresOnce()
     walk.shot("operate-run-tab");
 
     QStringList said;
-    const QMetaObject::Connection c = connect(doc->showControl(), &ShowControl::commandHandled, this,
+    /* The context dies with this step (declared after said, so first): a
+       QVERIFY that leaves early disconnects it, and the next step's GO
+       doesn't write into a list that's gone (S3 crashed so, train/next-p). */
+    QObject sayCtx;
+    const QMetaObject::Connection c = connect(doc->showControl(), &ShowControl::commandHandled, &sayCtx,
         [&said](const QString &what, bool done) { said << (done ? what : what + " (not carried out)"); });
     NOTE(2, activate(m_app), "(the window has the keyboard)", focusName());
 
@@ -1243,10 +1247,11 @@ void BenchWalk_Test::s2GoHeldDownFiresOnce()
     key(m_app, true, Qt::Key_Space, Qt::NoModifier, " ");
     key(m_app, false, Qt::Key_Space, Qt::NoModifier, " ");
     QTest::qWait(400);
-    // Not on the page: after Operate the keyboard is on the tab bar, where Space is no GO.
+    /* 0.6.0: after Operate the keyboard is on the tab bar, where Space is no
+       GO (pinned on main). The next line GOes from there, as the page says. */
     SEE(2, !said.isEmpty(), "Space pressed once, nothing clicked since Operate: GO",
          QString("keyboard on %1; commands: %2; step %3").arg(focusSpace, said.isEmpty() ? QString("none") : said.join(" / "))
-             .arg(ch->currentStepIndex()), false);
+             .arg(ch->currentStepIndex()));
     walk.shot("space-before-a-click");
     if (!said.isEmpty())
         QTest::qWait(1200);     // past the guard
@@ -1299,7 +1304,8 @@ void BenchWalk_Test::s3RunTabStopNeedsTwoPresses()
     QTRY_VERIFY(ch->isRunning());
     QTRY_VERIFY(stop->isEnabled());
     QStringList said;
-    const QMetaObject::Connection c = connect(m_app->doc()->showControl(), &ShowControl::commandHandled, this,
+    QObject sayCtx;     // as S2: gone with this step, early return or not
+    const QMetaObject::Connection c = connect(m_app->doc()->showControl(), &ShowControl::commandHandled, &sayCtx,
         [&said](const QString &what, bool done) { said << (done ? what : what + " (not carried out)"); });
     QTest::qWait(1500);         // past the double-GO guard after the GO (a Stop inside it is held)
     NOTE(3, true, "Start: Operate, the Run tab, the list playing (GO clicked once)",
