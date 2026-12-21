@@ -182,6 +182,23 @@ QString plain(QString text)
     return text.remove(QLatin1Char('&'));
 }
 
+/* The pointer, moved onto a point of a widget the way a hand's mouse moves:
+   through the window system, so Qt knows where the cursor is. A widget
+   click alone (QTest::mouseClick on a QWidget) never tells Qt where the
+   cursor is, and QMenu reads that place when it opens to ignore a click
+   that comes before the pointer has moved. With no place ever set, Qt's
+   sum overflows an int and the answer depends on the compiler: on the
+   Linux gate (gcc, x86_64) the menu took the click for "not moved" and
+   closed without running the item; on the Macs (clang, arm64) it ran it.
+   Before a right-click and before a click on a menu item, the walk moves
+   the pointer there first, as a hand does. */
+void pointTo(QWidget *w, const QPoint &pos)
+{
+    QWindow *win = w->window()->windowHandle();
+    if (win != nullptr)
+        QTest::mouseMove(win, win->mapFromGlobal(w->mapToGlobal(pos)));
+}
+
 /* The walk's pictures and notes: d10-NN-what.png after each step into
    QLC_SHOT_DIR, and d10-notes.txt -- each thing the page says, and what
    the screen showed. Nothing is saved without QLC_SHOT_DIR. */
@@ -949,12 +966,14 @@ void BenchWalk_Test::d10RecordAsACueFromTheLibraryInOperate()
             menu->close();
             return;
         }
+        pointTo(menu, menu->actionGeometry(open).center());
         QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, menu->actionGeometry(open).center());
         chosen = true;
     });
     driver.start();
     QWidget *vp = lib->viewport();
     const QPoint rc = lib->visualItemRect(row).center();
+    pointTo(vp, rc);
     QTest::mousePress(vp, Qt::RightButton, Qt::NoModifier, rc);
     QContextMenuEvent ev(QContextMenuEvent::Mouse, rc, vp->mapToGlobal(rc));
     QApplication::sendEvent(vp, &ev);
@@ -1684,7 +1703,10 @@ void BenchWalk_Test::s7AllOffAndTheFountainRelays()
             }
             // Queued: the editor's own loop must not run inside this timer's callback.
             const QPoint p = menu->actionGeometry(pick).center();
-            QTimer::singleShot(0, menu, [menu, p]() { QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, p); });
+            QTimer::singleShot(0, menu, [menu, p]() {
+                pointTo(menu, p);
+                QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, p);
+            });
             return;
         }
         QWidget *dlg = nullptr;
@@ -1730,8 +1752,9 @@ void BenchWalk_Test::s7AllOffAndTheFountainRelays()
         if (view != nullptr && sw >= 0 && view->isVisible())
         {
             walk.shot("behaves-as-list", view->window());
-            QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier,
-                              view->visualRect(view->model()->index(sw, 0)).center());
+            const QPoint item = view->visualRect(view->model()->index(sw, 0)).center();
+            pointTo(view->viewport(), item);
+            QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, item);
             QCoreApplication::processEvents();
         }
         if (combo->currentText() != "Switch")
@@ -1753,6 +1776,7 @@ void BenchWalk_Test::s7AllOffAndTheFountainRelays()
     {
         QWidget *vp = ft->viewport();
         const QPoint rc = ft->visualItemRect(relay).center();
+        pointTo(vp, rc);
         QTest::mousePress(vp, Qt::RightButton, Qt::NoModifier, rc);
         QContextMenuEvent ev(QContextMenuEvent::Mouse, rc, vp->mapToGlobal(rc));
         QApplication::sendEvent(vp, &ev);
