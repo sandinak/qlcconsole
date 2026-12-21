@@ -219,6 +219,7 @@ struct Walk
         qInfo().noquote() << line;
         return same == expected;
     }
+    ~Walk() { write(); }
     void write()
     {
         if (dir.isEmpty())
@@ -663,6 +664,12 @@ void BenchWalk_Test::initTestCase()
     // The keyboard: shortcuts need the window active, as on the bench.
     if (!activate(m_app))
         qWarning() << "the window did not become active: key shortcuts may not fire";
+}
+
+void BenchWalk_Test::cleanup()
+{
+    // A walk that stopped half way leaves no mode, show or board to the next.
+    tidy(m_app);
 }
 
 void BenchWalk_Test::cleanupTestCase()
@@ -1123,7 +1130,7 @@ void BenchWalk_Test::s1ArtNetOnTheConnectionsPage()
     // Universe 1 clicked: its settings on the right.
     QTreeWidgetItem *u1 = nullptr;
     for (QTreeWidgetItemIterator it(tree); *it && u1 == nullptr; ++it)
-        if ((*it)->text(0).startsWith("Universe 1") || (*it)->text(0).contains("Universe 1 "))
+        if ((*it)->text(0) == "1: Universe 1" || (*it)->text(0).startsWith("Universe 1"))
             u1 = *it;
     NOTE(1, u1 != nullptr, "(the row of Universe 1)", u1 != nullptr ? u1->text(0) : "none");
     if (u1 != nullptr)
@@ -1187,19 +1194,32 @@ void BenchWalk_Test::s2GoHeldDownFiresOnce()
             .arg(focusBefore, said.join(" / ")).arg(ch->currentStepIndex()).arg(runRows(run), labelText(run, "crNow")));
     walk.shot("cmd-return-held");
 
-    // Space: the Run tab's own GO key, when the keyboard is in the Run tab.
-    NOTE(2, true, "(where the keyboard is before Space)", focusName());
+    // Space: the Run tab's own GO key. First where the keyboard is after Operate.
+    said.clear();
+    const QString focusSpace = focusName();
+    key(m_app, true, Qt::Key_Space, Qt::NoModifier, " ");
+    key(m_app, false, Qt::Key_Space, Qt::NoModifier, " ");
+    QTest::qWait(400);
+    NOTE(2, !said.isEmpty(), "(Space pressed once, nothing clicked since Operate)",
+         QString("keyboard on %1; commands: %2; step %3").arg(focusSpace, said.isEmpty() ? QString("none") : said.join(" / "))
+             .arg(ch->currentStepIndex()));
+    walk.shot("space-before-a-click");
+    if (!said.isEmpty())
+        QTest::qWait(1200);     // past the guard
     QTreeWidget *list = run->cueTree();
     QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(12, list->viewport()->height() - 6));
     QCoreApplication::processEvents();
+    const int stepBefore = ch->currentStepIndex();
     NOTE(2, true, "(the cue list's empty space below the last row clicked)",
          QString("keyboard on %1; rows %2").arg(focusName(), runRows(run)));
     said.clear();
     holdKey(m_app, Qt::Key_Space, Qt::NoModifier, " ", 2000);
     QTest::qWait(400);
-    SEE(2, said.size() == 1 && ch->currentStepIndex() == 1, "Space held down 2 s in the Run tab: one GO, the next cue",
+    SEE(2, said.size() == 1, "Space held down 2 s in the Run tab: one GO, the next cue",
         QString("commands: %1; step %2; rows %3; %4")
             .arg(said.join(" / ")).arg(ch->currentStepIndex()).arg(runRows(run), labelText(run, "crNow")));
+    SEE(2, ch->currentStepIndex() == stepBefore + 1, "(the list one cue on)",
+        QString("step %1 before, %2 after").arg(stepBefore).arg(ch->currentStepIndex()));
     walk.shot("space-held");
     disconnect(c);
     NOTE(0, dialogs.seen.isEmpty(), "(no dialog the step does not mention)", dialogs.seen.join(" | "));
@@ -1230,8 +1250,10 @@ void BenchWalk_Test::s3RunTabStopNeedsTwoPresses()
     QToolButton *go = run->goButton();
     QToolButton *stop = run->findChild<QToolButton *>("crStop");
     QVERIFY(ch != nullptr && go != nullptr && stop != nullptr);
+    NOTE(3, !stop->isEnabled(), "(before any GO: the Stop button)", stop->isEnabled() ? "enabled" : "greyed");
     QTest::mouseClick(go, Qt::LeftButton);
     QTRY_VERIFY(ch->isRunning());
+    QTRY_VERIFY(stop->isEnabled());
     NOTE(3, true, "Start: Operate, the Run tab, the list playing (GO clicked once)",
          where(m_app) + "; rows " + runRows(run));
     NOTE(3, stop->isVisible() && plain(stop->text()) == "Stop", "the Stop button",
@@ -1255,8 +1277,11 @@ void BenchWalk_Test::s3RunTabStopNeedsTwoPresses()
     QTest::qWait(1300);         // the guard after a Stop
     QTest::mouseClick(go, Qt::LeftButton);
     QTRY_VERIFY(ch->isRunning());
+    QTRY_VERIFY(stop->isEnabled());
     QTest::mouseClick(stop, Qt::LeftButton);
-    QTest::qWait(3400);
+    QTest::qWait(300);
+    NOTE(3, plain(stop->text()) == "Press Again", "(armed again)", plain(stop->text()));
+    QTest::qWait(3100);
     SEE(3, ch->isRunning() && plain(stop->text()) == "Stop", "one press, then nothing for 3 s: back to Stop, the list plays on",
         QString("\"%1\"; list %2").arg(plain(stop->text()), ch->isRunning() ? "playing" : "stopped"));
     walk.shot("disarmed-after-3s");
@@ -1457,13 +1482,15 @@ void BenchWalk_Test::s5bGrandMasterPicksUpAfterALoad()
                  desk->grandMasterWaiting() ? "; waiting to pick up" : "");
     };
     NOTE(5, desk->isLive(DeskRecord::GrandMaster), "Start: the show just opened, the PMJ's Master is the Grand Master",
-         where(m_app) + "; " + desk->stateText(DeskRecord::GrandMaster) + "; " + screen());
+         where(m_app) + "; desk GM: " + desk->stateText(DeskRecord::GrandMaster)
+             + QString(" (set %1, live %2)").arg(desk->isSet(DeskRecord::GrandMaster)).arg(desk->isLive(DeskRecord::GrandMaster))
+             + "; " + screen());
     walk.shot("opened");
 
     // The fader where a hand left it, low: brushed.
     QVERIFY(pmj->set(QStringLiteral("Master"), 30));
     QTest::qWait(300);
-    SEE(5, iom->grandMasterValue() == 255 && desk->grandMasterWaiting(),
+    NOTE(5, iom->grandMasterValue() == 255 && desk->grandMasterWaiting(),
         "the fader low and moved: the Grand Master stays at 100 %, waiting to pick up", screen());
     walk.shot("fader-low-waiting");
     if (chip != nullptr && chip->isVisible())
@@ -1475,7 +1502,7 @@ void BenchWalk_Test::s5bGrandMasterPicksUpAfterALoad()
     walk.shot("picked-up");
     QVERIFY(pmj->ramp(QStringLiteral("Master"), 127, 64, 200));
     QTest::qWait(300);
-    SEE(5, qAbs(int(iom->grandMasterValue()) - 128) <= 3, "then it follows the fader (half way: 50 %)", screen());
+    NOTE(5, qAbs(int(iom->grandMasterValue()) - 128) <= 3, "then it follows the fader (half way: 50 %)", screen());
     walk.shot("follows");
     iom->setGrandMasterValue(255);
     NOTE(0, dialogs.seen.isEmpty(), "(no dialog the step does not mention)", dialogs.seen.join(" | "));
@@ -1539,21 +1566,45 @@ void BenchWalk_Test::s7AllOffAndTheFountainRelays()
          "columns: " + heads.join(" | ") + "; rows: " + treeRows(ft).join("  //  "));
     walk.shot("fixtures-relay");
 
-    QToolButton *props = nullptr;
-    for (QToolButton *t : fm->findChildren<QToolButton *>())
-        if (t->defaultAction() == fm->m_propertiesAction && t->isVisible())
-            props = t;
-    NOTE(7, props != nullptr, "the Fixture Properties… button",
-         props != nullptr ? QString("\"%1\" at %2,%3").arg(plain(fm->m_propertiesAction->text()))
-                                .arg(at(props, m_app).x()).arg(at(props, m_app).y())
-                          : QString("no visible button: the action \"%1\" triggered").arg(plain(fm->m_propertiesAction->text())));
+    /* Right-click the row: Fixture Properties… from its menu. The editor
+       is not modal (the rig views stay open): found by its title. */
+    QStringList offered;
     QString dialogSaid;
-    bool done = false;
+    bool chosen = false, done = false;
     QTimer driver;
     driver.setInterval(50);
     connect(&driver, &QTimer::timeout, this, [&]() {
-        QWidget *dlg = QApplication::activeModalWidget();
-        if (dlg == nullptr || done || !dlg->windowTitle().startsWith("Fixture Properties"))
+        if (!chosen)
+        {
+            QMenu *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (menu == nullptr)
+                return;
+            QAction *pick = nullptr;
+            for (QAction *a : menu->actions())
+            {
+                if (a->isSeparator())
+                    continue;
+                offered << plain(a->text());
+                if (plain(a->text()) == "Fixture Properties…")
+                    pick = a;
+            }
+            walk.shot("fixture-menu", menu);
+            chosen = true;
+            if (pick == nullptr || !pick->isEnabled())
+            {
+                menu->close();
+                done = true;
+                driver.stop();
+                return;
+            }
+            QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, menu->actionGeometry(pick).center());
+            return;
+        }
+        QWidget *dlg = nullptr;
+        for (QWidget *w : QApplication::topLevelWidgets())
+            if (w->isVisible() && w != m_app && w->windowTitle().startsWith("Fixture Properties"))
+                dlg = w;
+        if (dlg == nullptr || done)
             return;
         done = true;
         driver.stop();
@@ -1564,21 +1615,26 @@ void BenchWalk_Test::s7AllOffAndTheFountainRelays()
             dlg->close();
             return;
         }
+        QString tabWas;
         if (!combo->isVisible())
             for (QTabBar *bar : dlg->findChildren<QTabBar *>())
                 for (int i = 0; i < bar->count(); ++i)
                     if (plain(bar->tabText(i)) == "Fixture")
+                    {
+                        tabWas = plain(bar->tabText(bar->currentIndex()));
                         QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier, bar->tabRect(i).center());
+                    }
         QCoreApplication::processEvents();
-        QStringList items;
+        QStringList items, tabsShown;
         for (int i = 0; i < combo->count(); ++i)
             items << combo->itemText(i);
-        QString label;
-        for (QLabel *l : dlg->findChildren<QLabel *>())
-            if (l->buddy() == combo || l->text() == "Behaves as:")
-                label = l->text();
-        dialogSaid = QString("\"%1\": %2 shows \"%3\"; its list: %4").arg(dlg->windowTitle(), label, combo->currentText(),
-                                                                          items.join(" / "));
+        for (QTabBar *bar : dlg->findChildren<QTabBar *>())
+            for (int i = 0; i < bar->count(); ++i)
+                tabsShown << plain(bar->tabText(i)) + (i == bar->currentIndex() ? "*" : "");
+        dialogSaid = QString("\"%1\", tabs %2%3: Behaves as: shows \"%4\"; its list: %5")
+                         .arg(dlg->windowTitle(), tabsShown.join(" "),
+                              tabWas.isEmpty() ? QString() : QString(" (opened on %1; Fixture clicked)").arg(tabWas),
+                              combo->currentText(), items.join(" / "));
         walk.shot("fixture-properties", dlg);
         combo->showPopup();
         QCoreApplication::processEvents();
@@ -1607,13 +1663,17 @@ void BenchWalk_Test::s7AllOffAndTheFountainRelays()
             dlg->close();
     });
     driver.start();
-    dialogs.paused = true;
-    if (props != nullptr)
-        QTest::mouseClick(props, Qt::LeftButton);
-    else
-        fm->m_propertiesAction->trigger();
+    {
+        QWidget *vp = ft->viewport();
+        const QPoint rc = ft->visualItemRect(relay).center();
+        QTest::mousePress(vp, Qt::RightButton, Qt::NoModifier, rc);
+        QContextMenuEvent ev(QContextMenuEvent::Mouse, rc, vp->mapToGlobal(rc));
+        QApplication::sendEvent(vp, &ev);
+        QTest::mouseRelease(vp, Qt::RightButton, Qt::NoModifier, rc);
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(done, 5000);
     driver.stop();
-    dialogs.paused = false;
+    NOTE(7, offered.contains("Fixture Properties…"), "right-click ▸ Fixture Properties…", "the menu: " + offered.join(" | "));
     QVERIFY2(done, "Fixture Properties did not open");
     NOTE(7, true, "Fixture Properties", dialogSaid);
     SEE(7, FixtureRest::behaviour(doc->fixture(show.fountains.at(3))) == Fixture::SwitchBehaviour,

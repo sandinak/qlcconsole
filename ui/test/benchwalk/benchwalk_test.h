@@ -34,6 +34,7 @@ class BenchWalk_Test final : public QObject
 
 private slots:
     void initTestCase();
+    void cleanup();
     void cleanupTestCase();
 
     /** Bench D10: a show saved in the Everything view, View ▸ Workspace ▸
