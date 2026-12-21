@@ -193,8 +193,11 @@ QList<quint32> BoardTransport::editLayers() const
     if (st == nullptr || !st->resolvedCue(editCue(), &rc))
         return out;
     QList<quint32> resolved;
+    /* A child layer (a light's own value kept from inside its layer, §3.5)
+       stays inside its parent: ▼ reaches it there, it is no strip of its own
+       (bench walk XB16, 12-21: "Washes | Wash 1 | Fronts"). */
     for (const ResolvedLayer &rl : rc.layers)
-        if (rl.layerId != kNone && !resolved.contains(rl.layerId))
+        if (rl.layerId != kNone && rl.depth == 0 && !resolved.contains(rl.layerId))
             resolved << rl.layerId;
     /* In the tree's order (bench, evoms 6711: "not in the same order as the
        layers under a cue"): the cue's own layers as the tree lists them,
