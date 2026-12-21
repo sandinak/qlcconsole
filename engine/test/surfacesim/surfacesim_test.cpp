@@ -5482,6 +5482,8 @@ void SurfaceSim_Test::theRealXTouchStreamRidesAColourOnlyLightInsideALayer()
     QVERIFY2(lower.value(0) == QLatin1String("0%") && lower.value(1) == QLatin1String("0%")
                  && lower.value(2) == QLatin1String("100%"),
              qPrintable(lower.join(QLatin1Char('|'))));
+    // Bench XB19 (owner, 12-21): each part's strip lit in its own colour: red, green, blue.
+    QCOMPARE(xtStripColours(m_stub).mid(0, 4), QList<int>({ 1, 2, 4, 0 }));
     // 09:02:23: a hand on Green, where its motor put it: nothing changes.
     QVERIFY(board({ "90697f", "e10000" }));
     QVERIFY(!bce->hasPending());
@@ -5499,6 +5501,11 @@ void SurfaceSim_Test::theRealXTouchStreamRidesAColourOnlyLightInsideALayer()
     QCOMPARE(bt->stripState(u, 0), S::Own);
     QCOMPARE(bt->stripState(u, 1), S::Own);
     QCOMPARE(bt->stripState(u, 2), S::Changed);
+    // Changed shows as the star; the strip stays blue.
+    QVERIFY2(xtStripLine(m_stub, 1).value(2).endsWith(QLatin1Char('*')), qPrintable(xtStripLine(m_stub, 1).join(QLatin1Char('|'))));
+    QCOMPARE(xtStripColours(m_stub).mid(0, 3), QList<int>({ 1, 2, 4 }));
+    QCOMPARE(int(BoardTransport::xtouchPartColour(3)), 7);
+    QCOMPARE(int(BoardTransport::xtouchPartColour(5)), 5);
     // On stage: the new blue, still scaled by the light's level (180 kept).
     QCOMPARE(out(w1, QLCChannel::Blue), qRound(144 * 180 / 255.0));
 }
