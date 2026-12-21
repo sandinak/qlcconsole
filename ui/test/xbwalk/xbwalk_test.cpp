@@ -1168,8 +1168,10 @@ void XBWalk_Test::xb18ATrackedLayerCantBeEntered()
 }
 
 /* XB19: click 0.0.1 Setup, SEL under Washes, DOWN (LY), no light picked;
-   DOWN: CO, faders 1-3 Red Green Blue; Red moved slowly: only it green with
-   a star, the Washes redder; ENTER: the cue keeps it; UP twice. */
+   DOWN: CO, faders 1-3 Red Green Blue, each strip lit in its own colour
+   (red, green, blue: the owner's ask, bench 2026-12-21); Red moved slowly:
+   only it gets a star and stays red, the Washes redder; ENTER: the cue
+   keeps it; UP twice. */
 void XBWalk_Test::xb19ColourOnTheFaders()
 {
     beginStep(QStringLiteral("xb19"));
@@ -1187,6 +1189,9 @@ void XBWalk_Test::xb19ColourOnTheFaders()
     check(QStringLiteral("faders 1-3 are Red, Green, Blue"),
           stripName(0) == QLatin1String("Red") && stripName(1) == QLatin1String("Green") && stripName(2) == QLatin1String("Blue"),
           QStringLiteral("[%1|%2|%3|%4]").arg(stripName(0), stripName(1), stripName(2), stripName(3)));
+    check(QStringLiteral("CO: the strips are lit red, green and blue"),
+          stripColour(0) == 1 && stripColour(1) == 2 && stripColour(2) == 4,
+          QStringLiteral("colours %1,%2,%3").arg(colourName(stripColour(0)), colourName(stripColour(1)), colourName(stripColour(2))));
     // The look is Blue at 47 %: the faders show the colour itself.
     check(QStringLiteral("CO: Blue reads 100 % (the colour, not the dimmed output)"),
           stripLower(2).startsWith(QStringLiteral("100%")) && motor(2) >= 250,
@@ -1205,14 +1210,18 @@ void XBWalk_Test::xb19ColourOnTheFaders()
         check(QStringLiteral("a hand resting on Green moves no other fader"), motor(0) == r && motor(2) == b,
               QStringLiteral("Red %1 -> %2, Blue %3 -> %4").arg(r).arg(motor(0)).arg(b).arg(motor(2)));
         check(QStringLiteral("a hand resting on Green changes no strip"),
-              stripColour(0) != 2 && stripColour(1) != 2 && stripColour(2) != 2,
-              QStringLiteral("colours %1,%2,%3").arg(colourName(stripColour(0)), colourName(stripColour(1)), colourName(stripColour(2))));
+              stripColour(0) == 1 && stripColour(1) == 2 && stripColour(2) == 4
+                  && !stripLower(0).endsWith(QLatin1Char('*')) && !stripLower(1).endsWith(QLatin1Char('*'))
+                  && !stripLower(2).endsWith(QLatin1Char('*')),
+              QStringLiteral("colours %1,%2,%3 lower [%4|%5|%6]").arg(colourName(stripColour(0)), colourName(stripColour(1)),
+                                                                     colourName(stripColour(2)), stripLower(0), stripLower(1), stripLower(2)));
         check(QStringLiteral("a hand resting on Green changes nothing on stage"), dmx() == rest, dmxText());
     }
     const QByteArray before = dmx();
     slowFader(QStringLiteral("red"), 0, 60);
-    check(QStringLiteral("only the Red strip turns green with a star"),
-          stripColour(0) == 2 && stripLower(0).endsWith(QLatin1Char('*')) && stripColour(1) != 2 && stripColour(2) != 2,
+    check(QStringLiteral("only the Red strip gets a star, and it stays red"),
+          stripColour(0) == 1 && stripLower(0).endsWith(QLatin1Char('*')) && !stripLower(1).endsWith(QLatin1Char('*'))
+              && !stripLower(2).endsWith(QLatin1Char('*')) && stripColour(1) == 2 && stripColour(2) == 4,
           QStringLiteral("colours %1,%2,%3 lower [%4|%5|%6]").arg(colourName(stripColour(0)), colourName(stripColour(1)),
                                                                    colourName(stripColour(2)), stripLower(0), stripLower(1), stripLower(2)));
     const QByteArray after = dmx();
