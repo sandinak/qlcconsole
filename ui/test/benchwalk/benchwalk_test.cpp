@@ -1225,7 +1225,7 @@ void BenchWalk_Test::s2GoHeldDownFiresOnce()
     QStringList said;
     /* The context dies with this step (declared after said, so first): a
        QVERIFY that leaves early disconnects it, and the next step's GO
-       doesn't write into a list that's gone (S3 crashed so, train/next-p). */
+       doesn't write into a list that's gone (S3 crashed so on train/next-p). */
     QObject sayCtx;
     const QMetaObject::Connection c = connect(doc->showControl(), &ShowControl::commandHandled, &sayCtx,
         [&said](const QString &what, bool done) { said << (done ? what : what + " (not carried out)"); });
