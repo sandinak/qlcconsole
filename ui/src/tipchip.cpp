@@ -27,6 +27,8 @@
 
 #include "tipchip.h"
 #include "tips.h"
+#include <QApplication>
+#include "footericons.h"
 #include "statecolours.h"
 
 TipChip::TipChip(QWidget *parent)
@@ -80,15 +82,19 @@ TipChip::TipChip(QWidget *parent)
 
     /* A calm outline, never a warning's fill: a tip is not a problem. */
     auto style = [this]() {
-        /* Its buttons are the footer's: the page's text on the footer, in a
-           thin outline. A native push button drew a light face whose words
-           did not read on the light themes (footercontrast: Got It 1.2:1 on
-           tan, train/next-m 2026-12-20). */
-        setStyleSheet(QStringLiteral("QFrame#tipChip { %1 border-radius: 3px; }"
-                                     " QFrame#tipChip QPushButton, QFrame#tipChip QToolButton {"
-                                     " color: palette(window-text); background: transparent;"
-                                     " %1 border-radius: 3px; padding: 0 6px; }")
+        setStyleSheet(QStringLiteral("QFrame#tipChip { %1 border-radius: 3px; }")
                       .arg(StateColours::outlineStyle(StateColours::Muted, 1)));
+        /* Its buttons are footer chips: the page's text, moved until it
+           reads on the footer (Blind's blue too, FooterChips), on a clear
+           face in a thin outline. A native push button drew a light face
+           whose words did not read on the light themes (footercontrast:
+           Got It 1.2:1 on tan, train/next-m 2026-12-20). */
+        const QString ink = QApplication::palette().color(QPalette::WindowText).name();
+        const QString sheet = QStringLiteral("%1 { color: %2; %3 border-radius: 3px; padding: 0 6px; }");
+        const QString line = StateColours::outlineStyle(StateColours::Muted, 1);
+        FooterChips::setStyle(m_showMe, sheet.arg(QStringLiteral("QPushButton"), ink, line));
+        FooterChips::setStyle(m_gotIt, sheet.arg(QStringLiteral("QPushButton"), ink, line));
+        FooterChips::setStyle(m_more, sheet.arg(QStringLiteral("QToolButton"), ink, line));
     };
     style();
     connect(StateColours::instance(), &StateColours::changed, this, style);
