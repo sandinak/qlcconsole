@@ -504,13 +504,32 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
         else
             refused << why;
     }
+    // A refusal that gave no reason still says it was not stored (bench 12-21: "Store: " alone).
+    for (QString &why : refused)
+        if (why.trimmed().isEmpty())
+            why = tr("Not stored.");
     if (notes.isEmpty() && refused.isEmpty())
-        emit said(tr("%1: nothing to store.").arg(l.shortName()));
+    {
+        /* Nothing moved: said on the footer and in the Board Log, and ENTER's
+           lamp blinks once so the press is seen (bench XB18, 12-21). */
+        emit said(tr("%1: nothing to store: move a fader first.").arg(l.shortName()));
+        note(universe, tr("Store: nothing to store"));
+        flashEnter(universe);
+    }
     else
+    {
         emit said(tr("%1: %2").arg(l.shortName(), (notes + refused).join(QLatin1Char(' '))));
-    note(universe, tr("Store: %1").arg((notes + refused).join(QLatin1Char(' '))));
+        note(universe, tr("Store: %1").arg((notes + refused).join(QLatin1Char(' '))));
+    }
     refresh(universe);
     return true;
+}
+
+void BoardTransport::flashEnter(quint32 universe)
+{
+    m_enterFlashAt.insert(universe, m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch());
+    lampKeys(universe);
+    QTimer::singleShot(kEnterFlashMs + 20, this, [this, universe]() { lampKeys(universe); });
 }
 
 void BoardTransport::jogCues(quint32 universe, const SurfaceLayout &l, int steps)
@@ -738,7 +757,14 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel) 
     if (is("undo"))
         return design && st != nullptr && !st->undoSteps().isEmpty() ? L::Live : L::Dark;
     if (is("enter"))
-        return design && pending ? L::Engaged : L::Dark;
+    {
+        if (design && pending)
+            return L::Engaged;
+        // ENTER with nothing to store: lit for a moment (flashEnter()).
+        const qint64 t = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+        return m_enterFlashAt.contains(universe) && t - m_enterFlashAt.value(universe) < kEnterFlashMs
+                   ? L::On : L::Dark;
+    }
     for (const char *k : { "up", "down", "left", "right" })
         if (is(k))
             return navLamp(universe, l, channel);

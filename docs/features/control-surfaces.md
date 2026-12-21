@@ -1797,15 +1797,22 @@ lights 1-8*, and the strips name the lights over their levels. A fader
 sets that light's level in this cue: picked up where the light is, then
 pending (green, a star) until **ENTER** keeps it as that light's own value
 (an exception under the layer, one undo step) or **CANCEL** lets it go.
-The V-Pots stay on the whole layer. **SEL** on a strip selects that light
+A light with no dimmer (an RGB wash, a tube) has its level all the same:
+the fader dims its colour, and **ENTER** keeps that level as its own
+Dimmer, its colour untouched. A hand resting on a fader changes nothing;
+**ENTER** with nothing moved says *nothing to store* and its lamp blinks
+once. The V-Pots stay on the whole layer. **SEL** on a strip selects that light
 (on the screen too), **◀** / **▶** step light to light, and the lit **SEL**
 again goes back up; so does **▲**, another cue or another mode. A layer
 only tracked in can't be gone into: ride it and **ENTER** to make it this
 cue's own first. (**▶** and **SEL** open it like any other layer; **▼** then says so.) **▼** again (inside a layer of colour lights) puts its
 **colour** on the faders, part by part in the Look Editor's order: Red,
 Green, Blue, then White, Amber and UV where the lights have them (the
-display says **CO**). With a light selected (**◀** / **▶**) the faders mix
-that light's colour, else the whole layer's; **ENTER** keeps the mix as one
+display says **CO**). The faders show the colour itself, before the
+light's level dims it (blue at full reads 100% on a light at 47%). With a
+light selected (**◀** / **▶**) the faders mix
+that light's colour, else the whole layer's; the parts you don't move stay
+as they show; **ENTER** keeps the mix as one
 colour, **▲** goes back to the lights. Nothing needs the keyboard or mouse: jog to a cue, **▶**
 to a layer, **▼** into it, ride, **ENTER**, **▲**.
 
