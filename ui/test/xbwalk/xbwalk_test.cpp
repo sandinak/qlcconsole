@@ -1108,6 +1108,13 @@ void XBWalk_Test::xb17MoveAroundInsideAndComeOut()
     press(QStringLiteral("up"), kUp);
     check(QStringLiteral("UP: display ST"), display() == QLatin1String("ST"), display());
     check(QStringLiteral("UP: the strips are the cue's layers again"), stripName(0) == QLatin1String("Washes"), stripName(0));
+    /* XB16's ENTER kept Wash 1's level inside Washes: it stays in that
+       layer, so 0.0.1's strips are its two layers only (bench 2026-12-21:
+       a walk read Washes | Wash 1 | Fronts). */
+    check(QStringLiteral("UP: 0.0.1 reads Washes | Fronts, Wash 1 stays inside Washes"),
+          stripName(0) == QLatin1String("Washes") && stripName(1) == QLatin1String("Fronts")
+              && stripName(2).trimmed().isEmpty(),
+          QStringLiteral("strips [%1|%2|%3]").arg(stripName(0), stripName(1), stripName(2)));
     press(QStringLiteral("down"), kDown);
     check(QStringLiteral("DOWN: back in (LY)"), display() == QLatin1String("LY"), display());
     jog(1);
