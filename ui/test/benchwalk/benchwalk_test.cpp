@@ -1349,10 +1349,17 @@ void BenchWalk_Test::s2cSpaceNeverGoesFromAFieldOrTheCheck()
     QTest::mouseClick(cueNo, Qt::LeftButton);
     QCoreApplication::processEvents();
     to = space();
-    SEE(2, quiet() && cueNo->text().contains(QLatin1Char(' ')), "Space in the Run tab's Cue # box: a space typed, no GO",
-        result(to) + QString("; the box reads \"%1\"").arg(cueNo->text()));
+    /* Not a text field for this: the Run tab's own GO area. Space there is GO
+       by design (ed9a6b929, 12-05, 0.6 too: no cue number has a space), and
+       the box's tooltip says so. Pinned; then the list is stopped again. */
+    SEE(2, said.size() == 1 && ch->isRunning() && cueNo->toolTip().contains("Space is still GO"),
+        "Space in the Run tab's Cue # box: GO, as its tooltip says",
+        result(to) + QString("; the box reads \"%1\"; tooltip \"%2\"").arg(cueNo->text(), cueNo->toolTip()));
     walk.shot("space-in-cue-number", m_app);
     cueNo->clear();
+    doc->masterTimer()->stopAllFunctions();
+    QTRY_VERIFY(!ch->isRunning());
+    QTest::qWait(1200);         // past the double-GO guard
 
     // 3. Operate, the Show Tree tab: Filter the Library, then the command line.
     QVERIFY(clickTab(tabs, "Show Tree"));
