@@ -368,16 +368,32 @@ void BoardTransport::moveFixtureFader(quint32 universe, const SurfaceLayout &l, 
                 const Fixture *f = m_doc->fixture(fid);
                 emit said(tr("%1: move fader %2 to %3% to pick it up.").arg(l.shortName()).arg(strip + 1)
                               .arg(qRound(now * 100.0 / 255.0)) + (f != nullptr && !colour ? QStringLiteral(" (%1)").arg(f->name()) : QString()));
+                // In the Board Log too: a fader that did nothing says why (bench 12-21).
+                note(universe, tr("Fader %1 waits for pick-up at %2%").arg(strip + 1).arg(qRound(now * 100.0 / 255.0)));
             }
             return;
         }
         m_pickedUp.insert(fk);
     }
-    const QMetaObject::Connection c = connect(bce, &BoardCueEdit::said, this, [this, &l](const QString &text) {
+    const QMetaObject::Connection c = connect(bce, &BoardCueEdit::said, this, [this, &l, universe, strip](const QString &text) {
         emit said(tr("%1: %2").arg(l.shortName(), text));
+        // Once per word, not once per fader step.
+        const QString line = tr("Fader %1: %2").arg(strip + 1).arg(text);
+        if (m_faderNote.value(universe) != line)
+        {
+            m_faderNote.insert(universe, line);
+            note(universe, line);
+        }
     });
     if (colour)
-        bce->setColourPart(fid, part, int(value));
+    {
+        // A new mix: the parts not moved start where their faders show them (bench 12-21).
+        QList<int> shown;
+        if (!bce->pendingColourPart(fid, part, nullptr))
+            for (int i = 0; i < 6; ++i)
+                shown << colourValue(universe, i, false);
+        bce->setColourPart(fid, part, int(value), shown);
+    }
     else
         bce->setFixtureLevel(fid, int(value));
     disconnect(c);
@@ -770,6 +786,16 @@ int BoardTransport::colourValue(quint32 universe, int part, bool withPending) co
         const quint32 ch = f != nullptr ? f->channelNumber(kTypes[part], QLCChannel::MSB, 0) : QLCChannel::invalid();
         if (ch == QLCChannel::invalid() || st == nullptr)
             continue;
+        /* A light with no dimmer: its colour as the look holds it, before
+           its virtual dimmer scales it (CO is the colour, LY its level;
+           bench 12-21: the faders showed the dimmed output, and a touch
+           mixed from the look's colour, jumping Red and Blue). */
+        if (EditLive::levelChannel(f) == EditLive::VirtualDimmer)
+        {
+            const auto v = st->cueVirtualDimmers(m_open.value(universe).cue);
+            if (v.contains(fid))
+                return int(v.value(fid).full.value(ch, 0));
+        }
         // What the cue gives the first light with that part (its exception too).
         const QByteArray levels = st->cueLevels(m_open.value(universe).cue).value(fid);
         return int(ch) < levels.size() ? int(uchar(levels.at(int(ch)))) : 0;
