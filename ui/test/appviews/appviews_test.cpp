@@ -5974,7 +5974,7 @@ void AppViews_Test::theConversionTourShowsOnce()
     ConversionTour *tour = m_app->conversionTour();
     QVERIFY(tour != nullptr);
     QVERIFY(tour->isRunning() && tour->isVisible());
-    QVERIFY(tour->text().contains("4 fixture"));
+    QVERIFY(tour->text().contains("4 fixtures, 1 fixture group, 0 functions"));
     QVERIFY(tour->text().contains("Haunted.qlcc"));
     QVERIFY(tour->text().contains("Haunted.qxw"));
     QVERIFY(!tour->backButton()->isVisible());
@@ -6049,6 +6049,46 @@ void AppViews_Test::theConversionTourShowsOnce()
     QVERIFY(!tour->isRunning());
     ConversionTour::setSeen(true);
     Tips::instance()->setEnabled(tips);
+}
+
+void AppViews_Test::conversionShots()
+{
+    const QString dir = qEnvironmentVariable("CONVERSION_SHOTS");
+    if (dir.isEmpty())
+        QSKIP("CONVERSION_SHOTS not set");
+    QDir().mkpath(dir);
+    const int theme = m_app->theme();
+    m_app->setTheme(App::ThemeVSCodeDark);
+    QTemporaryDir tmp;
+    const QString qxw = tmp.filePath("Sample.qxw"), qlcc = tmp.filePath("Sample.qlcc");
+    QVERIFY(QFile::copy(APPVIEWS_SAMPLE, qxw));
+    m_app->clearDocument();
+    QCOMPARE(m_app->loadXML(qxw), QFile::NoError);
+    m_app->setWorkspaceView(App::ClassicView);
+    m_app->resize(1400, 860);
+    m_app->show();
+    auto shot = [this, dir](const QString &name) {
+        for (int i = 0; i < 5; ++i)
+        {
+            QCoreApplication::processEvents();
+            QTest::qWait(30);
+        }
+        QVERIFY(m_app->grab().save(dir + "/" + name));
+    };
+    m_app->showContext("Fixtures");
+    QCOMPARE(m_app->saveXML(qlcc), QFile::NoError);
+    m_app->hideViewNotice();
+    QVERIFY(m_app->noticeSavedAsQlcc(qxw, qlcc));
+    shot("conversion-0-saved.png");
+    m_app->setWorkspaceView(App::ConsoleView);
+    QVERIFY(m_app->startConversionTour());
+    for (int i = 0; i < 5; ++i)
+    {
+        shot(QString("conversion-%1.png").arg(i + 1));
+        m_app->conversionTour()->nextButton()->click();
+    }
+    m_app->clearDocument();
+    m_app->setTheme(theme);
 }
 
 void AppViews_Test::upgradingAClassicShowOffersTheConsoleView()

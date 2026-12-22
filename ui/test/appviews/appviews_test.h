@@ -229,6 +229,8 @@ private slots:
      *  marking tabs that are on the bar; gone in Operate, unseen; not with
      *  Tips off; never changes the show. The Help page shows it again. */
     void theConversionTourShowsOnce();
+    /** Pictures of both (CONVERSION_SHOTS=dir): the Sample show, dark. */
+    void conversionShots();
     /** P45: Classic QLC+ with Show Tree content on the Virtual Console (a
      *  Cue Runner, a button on a Show Tree list): a footer line and a button
      *  to the qlcconsole view; none without such content or in another

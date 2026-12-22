@@ -39,6 +39,12 @@
 
 namespace
 {
+/** "1 fixture", "12 fixtures": tr()'s %n reads "fixture(s)" in English. */
+QString counted(int n, const QString &one, const QString &many)
+{
+    return n == 1 ? one : many.arg(n);
+}
+
 /** Outlines round the marked tabs, over the bar; clicks go through. Looked
  *  up as they are painted, so tabs that move keep their marks. */
 class TabMarks final : public QWidget
@@ -76,8 +82,10 @@ ConversionTour::ConversionTour(QTabWidget *tabs, QWidget *parent)
     , m_tabs(tabs)
 {
     setObjectName(QStringLiteral("conversionTour"));
-    setFrameShape(QFrame::StyledPanel);
-    setAutoFillBackground(true);
+    // Over a tab's own lists and panes: an edge that tells it from them.
+    setAttribute(Qt::WA_StyledBackground);
+    setStyleSheet(QStringLiteral("#conversionTour { background: palette(base); border: 2px solid palette(highlight); "
+                                 "border-radius: 6px; }"));
     setFocusPolicy(Qt::NoFocus);
 
     QVBoxLayout *lay = new QVBoxLayout(this);
@@ -187,9 +195,9 @@ QList<ConversionTour::Step> ConversionTour::stepsFor(Doc *doc, const QString &ql
         Step s;
         s.title = tr("Your show is all here");
         s.text = tr("%1, %2, %3 and your Virtual Console. Changing the view changes the tabs, not the show.")
-                     .arg(tr("%n fixture(s)", "", int(doc->fixtures().size())),
-                          tr("%n fixture group(s)", "", int(doc->fixtureGroups().size())),
-                          tr("%n function(s)", "", int(doc->functions().size())));
+                     .arg(counted(int(doc->fixtures().size()), tr("1 fixture"), tr("%1 fixtures")),
+                          counted(int(doc->fixtureGroups().size()), tr("1 fixture group"), tr("%1 fixture groups")),
+                          counted(int(doc->functions().size()), tr("1 function"), tr("%1 functions")));
         if (!qlccFile.isEmpty())
         {
             // What the save put in the file (ShowEmbedding::collect()): not
@@ -200,8 +208,9 @@ QList<ConversionTour::Step> ConversionTour::stepsFor(Doc *doc, const QString &ql
                     ++own;
             s.text += QLatin1Char(' ');
             s.text += own > 0
-                ? tr("%1 also carries the %n fixture definition(s) in it that don't come with the app, so it "
-                     "opens complete on another computer.", "", own).arg(name(qlccFile))
+                ? tr("%1 also carries %2 not in the app's own library, so it opens complete on another "
+                     "computer.").arg(name(qlccFile), counted(own, tr("the 1 fixture definition that is"),
+                                                              tr("the %1 fixture definitions that are")))
                 : tr("%1 also carries any fixture definition you add yourself, so it opens complete on "
                      "another computer.").arg(name(qlccFile));
         }
@@ -247,11 +256,14 @@ QList<ConversionTour::Step> ConversionTour::stepsFor(Doc *doc, const QString &ql
                 lists += int(p.lists.size());
         const int chasers = int(ShowConverter::cueListChasers(doc).size());
         if (lists > 0)
-            s.text = tr("Yours has %n cue list(s) there.", "", lists);
+            s.text = counted(lists, tr("Your cue list is there."), tr("Your %1 cue lists are there."));
         if (chasers > 0)
             s.text += (s.text.isEmpty() ? QString() : QStringLiteral(" "))
-                + tr("%n chaser(s) can become cue lists. They keep playing as they are until you choose "
-                     "<b>File ▸ Upgrade This Show…</b>", "", chasers);
+                + counted(chasers,
+                          tr("1 chaser can become a cue list. It keeps playing as it is until you choose "
+                             "<b>File ▸ Upgrade This Show…</b>"),
+                          tr("%1 chasers can become cue lists. They keep playing as they are until you choose "
+                             "<b>File ▸ Upgrade This Show…</b>"));
         if (s.text.isEmpty())
             s.text = tr("Start one with <b>+ Production</b>. Your scenes and chasers keep playing as they are.");
         s.tabs = QStringList { tr("Show Tree") };
