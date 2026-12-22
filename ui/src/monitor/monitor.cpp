@@ -14812,6 +14812,7 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
     testModeCb->setObjectName(QStringLiteral("testOrientation"));
     testModeCb->addItem(centredPoseName(fxId), QVariant(0));
     testModeCb->addItem(tr("Aim at 0° (stage front)"),  QVariant(1));
+    testModeCb->addItem(tr("Aim at centre stage (level)"), QVariant(3));
     testModeCb->addItem(tr("Aim at target:"),            QVariant(2));
     /* The centred pose is straight down only for a hung fixture: say what it
        is for this one, and follow its Orientation as it is changed here. */
@@ -14823,6 +14824,9 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
                               "straight up for an upright one -- confirms physical position.\n"
                               "Aim at 0° (stage front): pans the fixture to aim horizontally\n"
                               "toward downstage (0°) given the current panZeroDir setting.\n"
+                              "Aim at centre stage (level): pans it to aim horizontally at the\n"
+                              "middle of the stage, at its own height -- a second bearing to\n"
+                              "check the facing and pan direction against, from any side.\n"
                               "Aim at target: aims at a stage target using rig geometry —\n"
                               "adjust offsets/panZero until it tracks the target correctly."));
     // Target picker — only visible when mode == 2
@@ -15120,14 +15124,28 @@ void Monitor::fixtureEditorOnce(const QList<quint32> &fidList, quint32 &next)
                 outPan  = panMax / 2.0f + panOffset;
                 outTilt = tiltMax / 2.0f + tiltOffset;
             }
-        } else if (mode == 1) {
+        } else if (mode == 1 || mode == 3) {
             /* Level, straight downstage: a point far out front at the head's
-               own height, through the same solver. */
+               own height, through the same solver. Level at centre stage
+               (mode 3): the middle of the stage at the head's own height --
+               a second bearing, so a facing that is right for downstage by
+               luck (pan inverted on a head hung square to the front) shows
+               up. A head right over centre stage has no bearing to it: it
+               aims downstage, as mode 1. */
             AimSolver::Frame frame;
             if (AimSolver::frameFor(m_doc, fxId_dlg, frame))
             {
+                QVector3D toward(0.0f, 1000.0f, 0.0f);
+                if (mode == 3)
+                {
+                    const QVector3D centre = m_props->stageCentre();
+                    const QVector3D flat(centre.x() - frame.position.x(),
+                                         centre.y() - frame.position.y(), 0.0f);
+                    if (flat.length() > 0.05f)
+                        toward = flat.normalized() * 1000.0f;
+                }
                 const AimSolver::Solution sol =
-                    AimSolver::solve(frame, frame.position + QVector3D(0.0f, 1000.0f, 0.0f));
+                    AimSolver::solve(frame, frame.position + toward);
                 outPan = sol.panDeg;
                 outTilt = sol.tiltDeg;
             }
