@@ -42,6 +42,7 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QTreeWidget>
+#include <QRegularExpression>
 #include <QtTest>
 
 #include <fcntl.h>
@@ -79,6 +80,10 @@
 #include "qlcfixturedef.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturehead.h"
+#include "qlcfixturedefcache.h"
+#include "qlccapability.h"
+#include "qlcphysical.h"
+#include "showtreemodel.h"
 #include "qlcchannel.h"
 #include "qlcpalette.h"
 #include "programmercontroller.h"
@@ -1429,6 +1434,497 @@ void XBWalk_Test::xb26ShiftDesignOperate()
           m_allDialogs.join(QLatin1Char('|')).contains(QStringLiteral("Go back to Design?")), m_allDialogs.join(QLatin1Char('|')));
     check(QStringLiteral("answered Go to Design: Design"), doc->mode() == Doc::Design);
     cm->removeBinding(ControlMap::job(ControlMap::DesignOperateTarget));
+}
+
+/****************************************************************************
+ * Spare keys, steps 3 and 4 (the X-Touch thread's draft bench steps)
+ ****************************************************************************/
+
+namespace
+{
+const int kAux = 66, kBuses = 67, kOutputs = 68;
+const int kVPotPush1 = 32;
+
+/* A spot like the show's movers: pan, tilt, [dimmer,] red, green, blue,
+   zoom, focus, a gobo wheel; a 10-40 degree lens. With no dimmer it is an
+   RGB-only light (its level is its colour). */
+QLCFixtureDef *moverDef(bool dimmer)
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer(QStringLiteral("Walk"));
+    def->setModel(dimmer ? QStringLiteral("RGB Zoom Spot") : QStringLiteral("RGB-only Zoom Spot"));
+    def->setType(QLCFixtureDef::MovingHead);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName(dimmer ? QStringLiteral("9ch") : QStringLiteral("8ch"));
+    QList<QPair<QString, QLCChannel::Preset>> chans = {
+        { "Pan", QLCChannel::PositionPan }, { "Tilt", QLCChannel::PositionTilt } };
+    if (dimmer)
+        chans << qMakePair(QStringLiteral("Dimmer"), QLCChannel::IntensityDimmer);
+    chans << qMakePair(QStringLiteral("Red"), QLCChannel::IntensityRed)
+          << qMakePair(QStringLiteral("Green"), QLCChannel::IntensityGreen)
+          << qMakePair(QStringLiteral("Blue"), QLCChannel::IntensityBlue)
+          << qMakePair(QStringLiteral("Zoom"), QLCChannel::BeamZoomSmallBig)
+          << qMakePair(QStringLiteral("Focus"), QLCChannel::BeamFocusNearFar)
+          << qMakePair(QStringLiteral("Gobo"), QLCChannel::Custom);
+    QLCFixtureHead head;
+    for (int k = 0; k < chans.size(); ++k)
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(chans.at(k).first);
+        if (chans.at(k).second != QLCChannel::Custom)
+            ch->setPreset(chans.at(k).second);
+        else
+        {
+            ch->setGroup(QLCChannel::Gobo);
+            ch->setControlByte(QLCChannel::MSB);
+            ch->addCapability(new QLCCapability(0, 31, QStringLiteral("Open")));
+            ch->addCapability(new QLCCapability(32, 63, QStringLiteral("Gobo 1")));
+            ch->addCapability(new QLCCapability(64, 95, QStringLiteral("Gobo 2")));
+            ch->addCapability(new QLCCapability(96, 127, QStringLiteral("Gobo 3")));
+        }
+        def->addChannel(ch);
+        mode->insertChannel(ch, quint32(k));
+        head.addChannel(quint32(k));
+    }
+    QLCPhysical ph;
+    ph.setFocusPanMax(540);
+    ph.setFocusTiltMax(270);
+    ph.setLensDegreesMin(10);
+    ph.setLensDegreesMax(40);
+    mode->setPhysical(ph);
+    mode->insertHead(-1, head);
+    def->addMode(mode);
+    return def;
+}
+}
+
+/* The movers: Spot 1 and Spot 3 with a dimmer, Spot 2 and Spot 4 RGB-only,
+   at 100, 110, 120, 130 of universe 1; group Spots; cue 4.0.1 Movers with a
+   layer Spots (Full, Violet). And a second cue on the shared Breathe:
+   1.0.1 Overture gets AT-W-ALL (Full, Breathe) as 0.0.3 has it. */
+quint32 XBWalk_Test::cueIdOf(const QString &number) const
+{
+    ShowTreeController *st = m_app->doc()->showTree();
+    const CueList *list = st->cueList(m_prodList);
+    if (list == nullptr)
+        return invalidId();
+    for (int i = 0; i < list->cues.size(); ++i)
+        if (st->cueNumber(*list, i) == number)
+            return list->cues.at(i).id;
+    return invalidId();
+}
+
+void XBWalk_Test::makeMovers()
+{
+    Doc *doc = m_app->doc();
+    QLCFixtureDef *withDim = moverDef(true);
+    QLCFixtureDef *rgbOnly = moverDef(false);
+    doc->fixtureDefCache()->addFixtureDef(withDim);
+    doc->fixtureDefCache()->addFixtureDef(rgbOnly);
+    m_spots.clear();
+    for (int i = 0; i < 4; ++i)
+    {
+        QLCFixtureDef *def = (i % 2 == 0) ? withDim : rgbOnly;
+        Fixture *f = new Fixture(doc);
+        f->setName(QStringLiteral("Spot %1").arg(i + 1));
+        f->setFixtureDefinition(def, def->modes().first());
+        f->setUniverse(0);
+        f->setAddress(quint32(100 + 10 * i));
+        QVERIFY(doc->addFixture(f));
+        m_spots << f->id();
+    }
+    FixtureGroup *g = new FixtureGroup(doc);
+    g->setName(QStringLiteral("Spots"));
+    doc->addFixtureGroup(g);
+    for (quint32 id : m_spots)
+        g->assignFixture(id);
+    ShowTreeController *st = doc->showTree();
+    m_movers = st->addCueNumbered(m_prodList, QStringLiteral("4.0.1"), QStringLiteral("Movers"));
+    QVERIFY(m_movers != invalidId());
+    ShowTreeView *view = ShowTreeView::instance();
+    Target t;
+    t.groups << g->id();
+    m_spotsLayer = st->addLayer(m_movers, t, QStringLiteral("Spots"));
+    QVERIFY(m_spotsLayer != invalidId());
+    view->dropPalettes(m_movers, m_spotsLayer, { m_full, m_violet });
+    m_overture = cueIdOf(QStringLiteral("1.0.1"));
+    QVERIFY(m_overture != invalidId());
+    FixtureGroup *atw = nullptr;
+    for (FixtureGroup *x : doc->fixtureGroups())
+        if (x->name() == QLatin1String("AT-W-ALL"))
+            atw = x;
+    QVERIFY(atw != nullptr);
+    Target ta;
+    ta.groups << atw->id();
+    const quint32 l = st->addLayer(m_overture, ta, QStringLiteral("AT-W-ALL"));
+    QVERIFY(l != invalidId());
+    view->dropPalettes(m_overture, l, { m_full, m_breathe });
+    settle(300);
+}
+
+QString XBWalk_Test::spotsText() const
+{
+    const QByteArray v = dmx();
+    auto at = [&v](int a) { return a < v.size() ? int(uchar(v.at(a))) : -1; };
+    QStringList out;
+    for (int i = 0; i < m_spots.size(); ++i)
+    {
+        const Fixture *f = m_app->doc()->fixture(m_spots.at(i));
+        QStringList vals;
+        for (quint32 c = 0; c < f->channels(); ++c)
+            vals << QStringLiteral("%1 %2").arg(f->channel(c)->name().left(3)).arg(at(int(f->address() + c)));
+        out << QStringLiteral("Spot %1: %2").arg(i + 1).arg(vals.join(QLatin1Char(' ')));
+    }
+    return out.join(QStringLiteral("  ||  "));
+}
+
+int XBWalk_Test::spotValue(int spot, const QString &channel) const
+{
+    const Fixture *f = m_app->doc()->fixture(m_spots.value(spot));
+    if (f == nullptr)
+        return -1;
+    const QByteArray v = dmx();
+    for (quint32 c = 0; c < f->channels(); ++c)
+        if (f->channel(c)->name() == channel)
+        {
+            const int a = int(f->address() + c);
+            return a < v.size() ? int(uchar(v.at(a))) : -1;
+        }
+    return -2;              // no such channel
+}
+
+void XBWalk_Test::vpot(int strip, int clicks)
+{
+    for (int i = 0; i < qAbs(clicks); ++i)
+    {
+        QByteArray m(3, 0);
+        m[0] = char(0xB0);
+        m[1] = char(16 + strip);
+        m[2] = char(clicks > 0 ? 0x01 : 0x41);
+        QVERIFY(m_xt->send(m));
+        settle(60);
+    }
+    settle(150);
+}
+
+QString XBWalk_Test::layerEffect(quint32 cueId, quint32 layerId) const
+{
+    ShowTreeController *st = m_app->doc()->showTree();
+    const Cue *c = st->cue(cueId);
+    const Layer *l = c != nullptr ? c->layer(layerId) : nullptr;
+    if (l == nullptr)
+        return QStringLiteral("(no layer)");
+    QStringList out;
+    for (const Look &k : l->looks)
+        if (isEffectKey(k.key))
+            for (quint32 p : k.palettes)
+                if (const QLCPalette *pal = m_app->doc()->palette(p))
+                    out << QStringLiteral("%1 #%2").arg(pal->name()).arg(p);
+    return out.join(QStringLiteral(", "));
+}
+
+QString XBWalk_Test::lowers() const
+{
+    QStringList l;
+    for (int i = 0; i < 8; ++i)
+        l << stripLower(i);
+    return l.join(QLatin1Char('|'));
+}
+
+void XBWalk_Test::sparekeysOnTheMovers()
+{
+    beginStep(QStringLiteral("sk"));
+    BoardTransport *bt = m_app->doc()->controlMap()->transport();
+    ShowTreeController *st = m_app->doc()->showTree();
+    if (m_app->doc()->mode() != Doc::Design)
+    {
+        m_app->doc()->setMode(Doc::Design);
+        settle(300);
+    }
+    makeMovers();
+    if (QTest::currentTestFailed())
+        return;
+    m_summary << QStringLiteral("sk   the movers: Spot 1, Spot 3 (pan, tilt, dimmer, R, G, B, zoom, focus, gobo; 10-40 deg "
+                                "lens) and Spot 2, Spot 4 RGB-only (no dimmer), at 101, 111, 121, 131; group Spots; "
+                                "4.0.1 Movers, layer Spots (Full, Violet); 1.0.1 Overture: AT-W-ALL (Full, Breathe) "
+                                "as 0.0.3 Announcer has it");
+
+    // Start: Design, the Show Tree tab, 4.0.1 Movers, AUDIO TRACK.
+    beginStep(QStringLiteral("sk01"));
+    press(QStringLiteral("audiotrack"), kAudioTrack);
+    QVERIFY(clickCue(m_movers));
+    shot(QStringLiteral("click-movers"), QStringLiteral("AUDIO TRACK; clicked 4.0.1 Movers in the Show Tree"));
+    int rights = 0;
+    auto openLayer = [bt]() { return bt->m_edit.openLayerId ? bt->m_edit.openLayerId() : invalidId(); };
+    while (openLayer() != m_spotsLayer && rights < 8)
+    {
+        press(QStringLiteral("right%1").arg(rights + 1), kRight);
+        ++rights;
+    }
+    int sel = -1;
+    for (int i = 0; i < 8; ++i)
+        if (lamp(kSel1 + i) != 0 && stripName(i) == QLatin1String("Spots"))
+            sel = i;
+    check(QStringLiteral("▶ until the Spots layer's SEL is lit"), openLayer() == m_spotsLayer && sel >= 0,
+          QStringLiteral("%1 ▶; open layer %2; SEL lamps %3 %4 %5 %6; strips [%7]").arg(rights).arg(bt->layerName(openLayer()))
+              .arg(lamp(kSel1)).arg(lamp(kSel1 + 1)).arg(lamp(kSel1 + 2)).arg(lamp(kSel1 + 3))
+              .arg(QStringList({ stripName(0), stripName(1), stripName(2), stripName(3) }).join(QLatin1Char('|'))));
+    press(QStringLiteral("down"), kDown);
+    check(QStringLiteral("display LY"), display() == QLatin1String("LY"), display());
+    QStringList names, want;
+    for (int i = 0; i < 4; ++i)
+    {
+        names << stripName(i);
+        want << QStringLiteral("Spot %1").arg(i + 1);
+    }
+    check(QStringLiteral("a fader per light"), names == want, names.join(QLatin1Char('|')));
+    const QByteArray before = dmx();
+    m_summary << QStringLiteral("sk01   dmx before: %1").arg(spotsText());
+
+    // 2: V-Pot 2, 3 clicks clockwise: only light 2 pans.
+    beginStep(QStringLiteral("sk02"));
+    const int pan[4] = { spotValue(0, "Pan"), spotValue(1, "Pan"), spotValue(2, "Pan"), spotValue(3, "Pan") };
+    vpot(1, 3);
+    readBoard();
+    const QString lowerNow = stripLower(1);
+    const int colourNow = stripColour(1);
+    shot(QStringLiteral("vpot2-cw3"), QStringLiteral("V-Pot 2 turned 3 clicks clockwise"));
+    const int pan2 = spotValue(1, "Pan");
+    check(QStringLiteral("only light 2 pans"),
+          pan2 != pan[1] && spotValue(0, "Pan") == pan[0] && spotValue(2, "Pan") == pan[2] && spotValue(3, "Pan") == pan[3],
+          QStringLiteral("pans %1->%2, %3->%4, %5->%6, %7->%8").arg(pan[0]).arg(spotValue(0, "Pan")).arg(pan[1]).arg(pan2)
+              .arg(pan[2]).arg(spotValue(2, "Pan")).arg(pan[3]).arg(spotValue(3, "Pan")));
+    check(QStringLiteral("strip 2 green"), (colourNow & 7) == 2, colourName(colourNow));
+    check(QStringLiteral("lower line \"P nn%\""), QRegularExpression(QStringLiteral("^P \\d+%$")).match(lowerNow).hasMatch(),
+          QStringLiteral("[%1]").arg(lowerNow));
+    settle(1800);
+    readBoard();
+    shot(QStringLiteral("after-1-8s"), QStringLiteral("1.8 s later"));
+    check(QStringLiteral("after ~1.5 s the lower line is the level again"),
+          !stripLower(1).startsWith(QStringLiteral("P ")), QStringLiteral("[%1]; all lower [%2]").arg(stripLower(1), lowers()));
+    m_summary << QStringLiteral("sk02   dmx: %1").arg(spotsText());
+
+    // 3: push V-Pot 2, turn: tilt.
+    beginStep(QStringLiteral("sk03"));
+    const int tilt[4] = { spotValue(0, "Tilt"), spotValue(1, "Tilt"), spotValue(2, "Tilt"), spotValue(3, "Tilt") };
+    m_footerSeen.clear();
+    press(QStringLiteral("vpot2-push"), kVPotPush1 + 1);
+    const QStringList saidOnPush = m_footerSeen;
+    vpot(1, 3);
+    shot(QStringLiteral("vpot2-turn"), QStringLiteral("V-Pot 2 turned 3 clicks clockwise"));
+    check(QStringLiteral("light 2 tilts"),
+          spotValue(1, "Tilt") != tilt[1] && spotValue(0, "Tilt") == tilt[0] && spotValue(2, "Tilt") == tilt[2]
+              && spotValue(3, "Tilt") == tilt[3],
+          QStringLiteral("tilts %1->%2, %3->%4, %5->%6, %7->%8").arg(tilt[0]).arg(spotValue(0, "Tilt")).arg(tilt[1])
+              .arg(spotValue(1, "Tilt")).arg(tilt[2]).arg(spotValue(2, "Tilt")).arg(tilt[3]).arg(spotValue(3, "Tilt")));
+    const QString wantSay = QStringLiteral("V-Pot 2 turns Spot 2's tilt (push: pan)");
+    check(QStringLiteral("footer \"V-Pot 2 turns Spot 2's tilt (push: pan)\""),
+          saidOnPush.join(QLatin1Char('|')).contains(wantSay) || m_app->statusBar()->currentMessage().contains(wantSay),
+          QStringLiteral("on the push: \"%1\"; now \"%2\"").arg(saidOnPush.join(QStringLiteral("\" / \"")),
+                                                              m_app->statusBar()->currentMessage()));
+
+    // 4: AUX: colour.
+    beginStep(QStringLiteral("sk04"));
+    press(QStringLiteral("aux"), kAux);
+    check(QStringLiteral("AUX lit steady"), lamp(kAux) == 127, QStringLiteral("AUX velocity %1").arg(lamp(kAux)));
+    check(QStringLiteral("lower lines R%"), stripLower(1).startsWith(QStringLiteral("R")),
+          QStringLiteral("[%1]").arg(lowers()));
+    const int red[4] = { spotValue(0, "Red"), spotValue(1, "Red"), spotValue(2, "Red"), spotValue(3, "Red") };
+    vpot(1, 3);
+    shot(QStringLiteral("vpot2-red"), QStringLiteral("V-Pot 2 turned 3 clicks clockwise"));
+    check(QStringLiteral("V-Pot 2 raises red on light 2 only"),
+          spotValue(1, "Red") > red[1] && spotValue(0, "Red") == red[0] && spotValue(2, "Red") == red[2]
+              && spotValue(3, "Red") == red[3],
+          QStringLiteral("reds %1->%2, %3->%4, %5->%6, %7->%8; lower [%9]").arg(red[0]).arg(spotValue(0, "Red")).arg(red[1])
+              .arg(spotValue(1, "Red")).arg(red[2]).arg(spotValue(2, "Red")).arg(red[3]).arg(spotValue(3, "Red"))
+              .arg(lowers()));
+    press(QStringLiteral("vpot2-push"), kVPotPush1 + 1);
+    check(QStringLiteral("a push makes it G"), stripLower(1).startsWith(QStringLiteral("G")),
+          QStringLiteral("[%1]").arg(stripLower(1)));
+
+    // 5: BUSES: beam.
+    beginStep(QStringLiteral("sk05"));
+    press(QStringLiteral("buses"), kBuses);
+    check(QStringLiteral("AUX dim, BUSES lit"), lamp(kAux) != 127 && lamp(kBuses) == 127,
+          QStringLiteral("AUX %1, BUSES %2").arg(lamp(kAux)).arg(lamp(kBuses)));
+    check(QStringLiteral("lower lines Z"), stripLower(1).startsWith(QStringLiteral("Z")), QStringLiteral("[%1]").arg(lowers()));
+    const int zoom[4] = { spotValue(0, "Zoom"), spotValue(1, "Zoom"), spotValue(2, "Zoom"), spotValue(3, "Zoom") };
+    vpot(1, 3);
+    shot(QStringLiteral("vpot2-zoom"), QStringLiteral("V-Pot 2 turned 3 clicks clockwise"));
+    check(QStringLiteral("V-Pot 2 zooms light 2 only"),
+          spotValue(1, "Zoom") != zoom[1] && spotValue(0, "Zoom") == zoom[0] && spotValue(2, "Zoom") == zoom[2]
+              && spotValue(3, "Zoom") == zoom[3],
+          QStringLiteral("zooms %1->%2, %3->%4, %5->%6, %7->%8").arg(zoom[0]).arg(spotValue(0, "Zoom")).arg(zoom[1])
+              .arg(spotValue(1, "Zoom")).arg(zoom[2]).arg(spotValue(2, "Zoom")).arg(zoom[3]).arg(spotValue(3, "Zoom")));
+    press(QStringLiteral("vpot2-push1"), kVPotPush1 + 1);
+    const QString afterPush1 = stripLower(1);
+    check(QStringLiteral("a push steps to F"), afterPush1.startsWith(QStringLiteral("F")), QStringLiteral("[%1]").arg(afterPush1));
+    const int focus2 = spotValue(1, "Focus");
+    vpot(1, 3);
+    shot(QStringLiteral("vpot2-focus"), QStringLiteral("V-Pot 2 turned 3 clicks clockwise"));
+    m_summary << QStringLiteral("sk05   focus of Spot 2 %1 -> %2").arg(focus2).arg(spotValue(1, "Focus"));
+    press(QStringLiteral("vpot2-push2"), kVPotPush1 + 1);
+    const QString afterPush2 = stripLower(1);
+    check(QStringLiteral("then Go (light 2 has a gobo wheel)"), afterPush2.startsWith(QStringLiteral("Go")),
+          QStringLiteral("[%1]").arg(afterPush2));
+    const int gobo2 = spotValue(1, "Gobo");
+    vpot(1, 1);
+    shot(QStringLiteral("vpot2-gobo"), QStringLiteral("V-Pot 2 turned 1 click clockwise"));
+    m_summary << QStringLiteral("sk05   gobo of Spot 2 %1 -> %2; lower [%3]").arg(gobo2).arg(spotValue(1, "Gobo")).arg(lowers());
+    m_summary << QStringLiteral("sk05   dmx: %1").arg(spotsText());
+
+    // 6: BUSES again: position.
+    beginStep(QStringLiteral("sk06"));
+    press(QStringLiteral("buses-again"), kBuses);
+    check(QStringLiteral("pan/tilt again"), bt->vpotFamily(m_u) == BoardTransport::VPots::Position,
+          QStringLiteral("family %1").arg(BoardTransport::vpotFamilyName(bt->vpotFamily(m_u))));
+    check(QStringLiteral("levels on the lower lines"),
+          !stripLower(1).startsWith(QStringLiteral("Z")) && !stripLower(1).startsWith(QStringLiteral("F"))
+              && !stripLower(1).startsWith(QStringLiteral("G")) && !stripLower(1).startsWith(QStringLiteral("P")),
+          QStringLiteral("[%1]").arg(lowers()));
+
+    // 7: ENTER: all kept.
+    beginStep(QStringLiteral("sk07"));
+    const QHash<quint32, QByteArray> levelsBefore = st->cueLevels(m_movers);
+    const QByteArray pending = dmx();
+    press(QStringLiteral("enter"), kEnter);
+    settle(400);
+    readBoard();
+    bool white = true;
+    for (int i = 0; i < 4; ++i)
+        white = white && (stripColour(i) & 7) == 7;
+    QStringList cols;
+    for (int i = 0; i < 4; ++i)
+        cols << colourName(stripColour(i));
+    check(QStringLiteral("strips white"), white, cols.join(QLatin1Char('|')));
+    const QByteArray kept = dmx();
+    check(QStringLiteral("all kept (the output stays where the turns left it)"), kept.mid(100, 40) == pending.mid(100, 40),
+          QStringLiteral("before ENTER %1; after %2").arg(QString::fromLatin1(pending.mid(100, 40).toHex(' ')),
+                                                          QString::fromLatin1(kept.mid(100, 40).toHex(' '))));
+    const QHash<quint32, QByteArray> levelsAfter = st->cueLevels(m_movers);
+    QTreeWidgetItem *row = ShowTreeView::instance()->findItem(m_movers, m_spotsLayer);
+    QStringList rowText;
+    if (row != nullptr)
+    {
+        rowText << row->text(0);
+        for (int i = 0; i < row->childCount(); ++i)
+            rowText << QStringLiteral("  ") + row->child(i)->text(0);
+    }
+    check(QStringLiteral("the tree shows the lights' own values"),
+          levelsAfter.value(m_spots.at(1)) != levelsBefore.value(m_spots.at(1)) && rowText.join(QLatin1Char(' ')).contains(QStringLiteral("own"), Qt::CaseInsensitive),
+          QStringLiteral("Spot 2's stored levels changed: %1; the layer's rows: %2")
+              .arg(levelsAfter.value(m_spots.at(1)) != levelsBefore.value(m_spots.at(1)) ? QStringLiteral("yes") : QStringLiteral("no"),
+                   rowText.join(QStringLiteral(" / "))));
+    shot(QStringLiteral("tree"), QStringLiteral("the Show Tree after ENTER"));
+    m_summary << QStringLiteral("sk07   dmx: %1").arg(spotsText());
+    Q_UNUSED(before)
+
+    // 8: ▲ (ST), then AUX: back inside on colour.
+    beginStep(QStringLiteral("sk08"));
+    press(QStringLiteral("up"), kUp);
+    check(QStringLiteral("▲: ST"), display() == QLatin1String("ST"), display());
+    press(QStringLiteral("aux"), kAux);
+    check(QStringLiteral("back inside the layer (LY) on colour"),
+          display() == QLatin1String("LY") && bt->vpotFamily(m_u) == BoardTransport::VPots::Colour,
+          QStringLiteral("display %1, family %2, lower [%3]").arg(display(),
+                         BoardTransport::vpotFamilyName(bt->vpotFamily(m_u)), lowers()));
+    press(QStringLiteral("up-out"), kUp);
+
+    // 9: a cue whose layer has an effect: 0.0.3 Announcer, AT-W-ALL open, OUTPUTS.
+    beginStep(QStringLiteral("sk09"));
+    QVERIFY(clickCue(m_announcer));
+    shot(QStringLiteral("click-announcer"), QStringLiteral("clicked 0.0.3 Announcer in the Show Tree"));
+    const quint32 atwLayer = layerNamed(m_announcer, QStringLiteral("AT-W-ALL"));
+    rights = 0;
+    while (openLayer() != atwLayer && rights < 8)
+    {
+        press(QStringLiteral("right%1").arg(rights + 1), kRight);
+        ++rights;
+    }
+    check(QStringLiteral("at ST, AT-W-ALL open"), display() == QLatin1String("ST") && openLayer() == atwLayer,
+          QStringLiteral("display %1, open %2").arg(display(), bt->layerName(openLayer())));
+    const QString firstEffect = layerEffect(m_announcer, atwLayer);
+    const QString overtureBefore = layerEffect(m_overture, layerNamed(m_overture, QStringLiteral("AT-W-ALL")));
+    press(QStringLiteral("outputs"), kOutputs);
+    check(QStringLiteral("FX"), display() == QLatin1String("FX"), display());
+    check(QStringLiteral("OUTPUTS lit"), lamp(kOutputs) != 0, QStringLiteral("OUTPUTS velocity %1").arg(lamp(kOutputs)));
+    const QList<BoardTransport::EffectSetting> page = EffectRowsBoard::settings(m_app->doc(), m_announcer, atwLayer);
+    QStringList got, wantS;
+    for (int i = 0; i < page.size() && i < 8; ++i)
+    {
+        wantS << page.at(i).label.left(6);
+        got << stripName(i);
+    }
+    check(QStringLiteral("strips name the settings"), !wantS.isEmpty() && got == wantS,
+          QStringLiteral("strips [%1], settings [%2]").arg(got.join(QLatin1Char('|')), wantS.join(QLatin1Char('|'))));
+    m_summary << QStringLiteral("sk09   the layer's effect: %1; Overture's: %2").arg(firstEffect, overtureBefore);
+
+    // 10: jog 1 click: another of the same kind plays.
+    beginStep(QStringLiteral("sk10"));
+    m_footerSeen.clear();
+    const QByteArray d0 = dmx();
+    jog(1);
+    const QStringList saidJog = m_footerSeen;
+    const QString second = layerEffect(m_announcer, atwLayer);
+    check(QStringLiteral("another effect of the same kind plays"), second != firstEffect && !second.isEmpty(),
+          QStringLiteral("%1 -> %2; AT-W dims %3 -> %4").arg(firstEffect, second)
+              .arg(QString::fromLatin1(d0.mid(32, 16).toHex(' ')), QString::fromLatin1(dmx().mid(32, 16).toHex(' '))));
+    const QString breatheName = firstEffect.section(QStringLiteral(" #"), 0, 0);
+    const QRegularExpression said(QStringLiteral("\\(2 of \\d+\\) on stage: ENTER keeps it, UNDO puts %1 back")
+                                      .arg(QRegularExpression::escape(breatheName)));
+    check(QStringLiteral("footer \"<name> (2 of N) on stage: ENTER keeps it, UNDO puts <old> back\""),
+          said.match(saidJog.join(QLatin1Char('|'))).hasMatch() || said.match(m_app->statusBar()->currentMessage()).hasMatch(),
+          QStringLiteral("footer since the jog: \"%1\"; now \"%2\"").arg(saidJog.join(QStringLiteral("\" / \"")),
+                                                                        m_app->statusBar()->currentMessage()));
+    check(QStringLiteral("ENTER lit"), lamp(kEnter) != 0, QStringLiteral("ENTER velocity %1").arg(lamp(kEnter)));
+
+    // 11: 3 more clicks, then UNDO: the first back after one UNDO.
+    beginStep(QStringLiteral("sk11"));
+    QStringList trail;
+    for (int i = 0; i < 3; ++i)
+    {
+        jog(1);
+        trail << layerEffect(m_announcer, atwLayer);
+    }
+    m_summary << QStringLiteral("sk11   3 more clicks: %1").arg(trail.join(QStringLiteral(" -> ")));
+    press(QStringLiteral("undo"), kUndo);
+    check(QStringLiteral("the first effect is back after one UNDO"), layerEffect(m_announcer, atwLayer) == firstEffect,
+          QStringLiteral("now %1 (first %2)").arg(layerEffect(m_announcer, atwLayer), firstEffect));
+
+    // 12: jog to another, ENTER: kept; the tree shows it; Overture unchanged.
+    beginStep(QStringLiteral("sk12"));
+    jog(2);
+    const QString picked = layerEffect(m_announcer, atwLayer);
+    press(QStringLiteral("enter"), kEnter);
+    settle(300);
+    check(QStringLiteral("kept"), layerEffect(m_announcer, atwLayer) == picked && picked != firstEffect
+                                      && !bt->effectPickPending(m_u),
+          QStringLiteral("%1 (picked %2), pending %3").arg(layerEffect(m_announcer, atwLayer), picked)
+              .arg(bt->effectPickPending(m_u)));
+    QTreeWidgetItem *arow = ShowTreeView::instance()->findItem(m_announcer, atwLayer);
+    QStringList aText;
+    if (arow != nullptr)
+    {
+        aText << arow->text(0);
+        for (int i = 0; i < arow->childCount(); ++i)
+            aText << arow->child(i)->text(0);
+    }
+    const QString pickedName = picked.section(QStringLiteral(" #"), 0, 0);
+    check(QStringLiteral("the tree's layer shows it"), aText.join(QLatin1Char(' ')).contains(pickedName),
+          QStringLiteral("rows: %1").arg(aText.join(QStringLiteral(" / "))));
+    const QString overtureAfter = layerEffect(m_overture, layerNamed(m_overture, QStringLiteral("AT-W-ALL")));
+    const QLCPalette *b = m_app->doc()->palette(m_breathe);
+    check(QStringLiteral("other cues using the old shared effect unchanged"),
+          overtureAfter == overtureBefore && b != nullptr && b->scriptPath().endsWith(QStringLiteral("dimmer-phaser.js")),
+          QStringLiteral("Overture's AT-W-ALL: %1 -> %2; Breathe's script %3").arg(overtureBefore, overtureAfter,
+                                                                                b != nullptr ? b->scriptPath() : QString("gone")));
+    shot(QStringLiteral("tree"), QStringLiteral("the Show Tree after ENTER"));
+
+    // 13: OUTPUTS again: back to LY.
+    beginStep(QStringLiteral("sk13"));
+    press(QStringLiteral("outputs-again"), kOutputs);
+    check(QStringLiteral("back to LY"), display() == QLatin1String("LY"), display());
+    check(QStringLiteral("OUTPUTS dim"), lamp(kOutputs) != 1, QStringLiteral("OUTPUTS velocity %1").arg(lamp(kOutputs)));
 }
 
 int main(int argc, char **argv)

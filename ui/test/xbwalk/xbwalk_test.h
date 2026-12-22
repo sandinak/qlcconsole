@@ -66,6 +66,8 @@ private slots:
     void xb21GoIntoLayersFromBuild();
     void xb25F1IsMomentary();
     void xb26ShiftDesignOperate();
+    /** Spare keys steps 3 and 4 (draft): each light's V-Pot, AUX, BUSES, OUTPUTS, the jog. */
+    void sparekeysOnTheMovers();
 
 private:
     // The show (CoupDeGras-0.2's names, a small one).
@@ -108,6 +110,13 @@ private:
     quint32 cueIdOf(const QString &number) const;
     quint32 layerNamed(quint32 cueId, const QString &name) const;
     void answerDialogs();
+    // Spare keys: the movers, their DMX, a V-Pot turned.
+    void makeMovers();
+    QString spotsText() const;
+    int spotValue(int spot, const QString &channel) const;
+    void vpot(int strip, int clicks);
+    QString layerEffect(quint32 cueId, quint32 layerId) const;
+    QString lowers() const;
 
     App *m_app = nullptr;
     QTemporaryDir *m_pluginDir = nullptr;
@@ -141,6 +150,8 @@ private:
     quint32 m_setup = 0, m_preshow = 0, m_announcer = 0, m_musicStart = 0;
     quint32 m_hitAhhh = 0, m_hitStab = 0;
     quint32 m_full = 0, m_violet = 0, m_breathe = 0;
+    QList<quint32> m_spots;
+    quint32 m_movers = 0, m_spotsLayer = 0, m_overture = 0;
 };
 
 #endif
