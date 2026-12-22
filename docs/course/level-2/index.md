@@ -26,5 +26,6 @@ Each lesson starts from the one before's finish file (2.1 from Lesson
 | 2.5 | [Moving lights and lines](lesson-05/index.md) | written |
 | 2.6 | [Busking with Hits](lesson-06/index.md) | written |
 | 2.7 | [Sub-cues: stomps inside a cue](lesson-07/index.md), then the [Level 2 check](lesson-07/level-check.md) | written |
+| 2.8 | [Typing the show](lesson-08/index.md) (optional: the Show Tree's command line; Parts 1 to 3 any time after Lesson 1.1) | written |
 
 See the [course plan](https://github.com/sandinak/qlcconsole/blob/main/docs/course/COURSE_PLAN.md#level-2--intermediate-7-lessons).
