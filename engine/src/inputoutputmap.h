@@ -781,6 +781,18 @@ public:
      *  the line): a pad of that name that no universe has. */
     bool hasFreeInputDevice(QLCIOPlugin *plugin, const QString &name) const;
 
+    /** A show that moves between computers (docs/design/PORTABLE_DESKS.md
+     *  phase 2): the line of @p plugin with the same board as universe
+     *  @p universe's kept input @p rec, though its port is named otherwise
+     *  here (macOS "APC40 mkII", Linux "APC40 mkII MIDI 1"). The same USB
+     *  vendor:product ID when both are known, else, for a drawn board, the
+     *  same profile. Only a line no universe has, and no other universe's
+     *  kept input names; never a board's other port. -1: none. */
+    int lineForSameBoard(QLCIOPlugin *plugin, const Universe::OfflinePatch &rec, quint32 universe) const;
+    /** lineForSameBoard() for every universe whose input is kept: each takes
+     *  its board here. How many were taken. */
+    int adoptSameBoards();
+
     /** How a patch with saved identity @p uid would resolve here: a line
      *  index, or -1 when nothing on this machine reaches it. */
     int resolveSavedLine(QLCIOPlugin *plugin, bool output, const QString &uid,

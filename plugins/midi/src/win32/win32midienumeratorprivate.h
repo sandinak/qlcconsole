@@ -41,6 +41,8 @@ public:
 
     static QVariant extractUID(UINT id);
     static QString extractInputName(UINT id);
+    /** The input's USB vendor:product ID from its device path (empty: none). */
+    static QString extractInputUsbId(UINT id);
     static QString extractOutputName(UINT id);
 
     void rescan();

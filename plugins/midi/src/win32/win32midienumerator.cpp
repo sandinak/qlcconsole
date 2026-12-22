@@ -18,11 +18,14 @@
 */
 
 #include <windows.h>
+#include <mmsystem.h>
 #include <QDebug>
+#include <QVector>
 
 #include "win32midienumeratorprivate.h"
 #include "win32midioutputdevice.h"
 #include "win32midiinputdevice.h"
+#include "midiusbid.h"
 
 /****************************************************************************
  * MIDIEnumeratorPrivate
@@ -71,6 +74,33 @@ QString MidiEnumeratorPrivate::extractInputName(UINT id)
     {
         return QString();
     }
+}
+
+/* mmddk.h's queries for a device's interface path, which names its USB
+   vendor and product ("\\?\usb#vid_09e8&pid_0028&mi_01#..."). */
+#ifndef DRV_RESERVED
+#define DRV_RESERVED 0x0800
+#endif
+#ifndef DRV_QUERYDEVICEINTERFACE
+#define DRV_QUERYDEVICEINTERFACE (DRV_RESERVED + 12)
+#endif
+#ifndef DRV_QUERYDEVICEINTERFACESIZE
+#define DRV_QUERYDEVICEINTERFACESIZE (DRV_RESERVED + 13)
+#endif
+
+QString MidiEnumeratorPrivate::extractInputUsbId(UINT id)
+{
+    // A device id stands for a handle in these queries (WinMM's documented use).
+    HMIDIIN handle = reinterpret_cast<HMIDIIN>(static_cast<UINT_PTR>(id));
+    ULONG bytes = 0;
+    if (midiInMessage(handle, DRV_QUERYDEVICEINTERFACESIZE, reinterpret_cast<DWORD_PTR>(&bytes), 0)
+            != MMSYSERR_NOERROR || bytes == 0 || bytes > 4096)
+        return QString();
+    QVector<wchar_t> path(int(bytes / sizeof(wchar_t)) + 1, L'\0');
+    if (midiInMessage(handle, DRV_QUERYDEVICEINTERFACE, reinterpret_cast<DWORD_PTR>(path.data()), bytes)
+            != MMSYSERR_NOERROR)
+        return QString();
+    return MidiUsbId::fromDevicePath(QString::fromWCharArray(path.constData()));
 }
 
 QString MidiEnumeratorPrivate::extractOutputName(UINT id)
@@ -122,6 +152,7 @@ void MidiEnumeratorPrivate::rescan()
         QVariant uid = extractUID(id);
         QString name = extractInputName(id);
         Win32MidiInputDevice* dev = new Win32MidiInputDevice(uid, name, id, this);
+        dev->setUsbId(extractInputUsbId(id));
         m_inputDevices << dev;
     }
 

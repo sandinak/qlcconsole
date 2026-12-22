@@ -74,6 +74,11 @@ public:
          *  one a replugged spare goes to). */
         bool sameNameHere = false;
         bool spareHere = false;
+        /** Not connected, and not expected here: never connected on this
+         *  computer (another desk's), or only ever at another venue (that
+         *  venue's own board; SurfaceAutoPatch::belongsElsewhere()). Not said, not in the
+         *  footer: nothing is missing here. */
+        bool otherDesk = false;
     };
     /** What is said for @p d gone: @p disconnected (it was here), else
      *  not connected (the show opened without it); in a whole sentence. */

@@ -2694,7 +2694,42 @@ these is true:
 - the show names a page set for its model other than the default.
 
 Its patch, feedback and profile records never count: the auto set-up makes
-them. **Remove from This Show** takes an unplugged board out of the show: its kept input, feedback and profile and what its set-up placed (its
+them.
+
+**A board from another desk is not missing.** A show travels between
+computers that have different boards: the one you write it on at home, the
+show Mac, a lab computer. A board kept in the show that **this computer has
+never had** belongs to the desk the show was written at, so here it is not
+missing, used or not: the surfaces chip stays as it is, no notice says *not
+connected*, and nothing about it is in the footer. **Control ▸ Control
+Surfaces… ▸ Boards** lists it, *Not plugged in here*, and **Connections ▸
+Devices** says *another desk's or venue's — not used here, kept for it*.
+The show keeps its patch untouched, so it works again on the desk that has
+it. Plug it in here once and it is this computer's board too: from then on
+it is missing here when it is unplugged, as above. This computer's own
+boards are set up as ever when the show opens. Which boards a computer has
+had is kept in its settings, never in the show.
+
+**A venue's own board is not missing at another venue.** One computer can
+tour (a touring rack): its own boards go everywhere, and a room may lend it
+a board of its own. A board this computer has only ever had while one
+[venue](venues.md) was applied is **that venue's own**: missing there when it
+is unplugged, and not missing at another venue or with no venue applied
+(*another desk's or venue's — not used here*). A board it has had with no
+venue applied, or at two venues, travels with the computer and is missing
+anywhere it is not plugged in. A renamed venue keeps its boards. The first
+time a venue's own board is plugged in, apply the venue first, or it counts
+as the computer's own.
+
+**A board is known by its USB ID on another computer.** macOS, Linux and
+Windows name one board's port differently (*APC40 mkII*, *APC40 mkII MIDI
+1*, *2- APC40 mkII*). The show keeps each board's USB vendor and product ID
+with its patch, so on a computer whose system names it otherwise the board
+takes the universe the show kept for it, with its triggers, jobs, Encoder
+bank and page set, not a new one. A show saved before this, or a board
+the system gives no USB ID (one on a MIDI interface's DIN jacks, a network
+or Bluetooth port), is matched by its model when the app has its layout. Two
+boards of one model: the first one plugged in takes the first universe. **Remove from This Show** takes an unplugged board out of the show: its kept input, feedback and profile and what its set-up placed (its
 default jobs and Encoder bank). A notice says so with **Undo**, which puts all
 back. It is never offered for a plugged-in board. A
 board plugged in again later is set up afresh by itself.

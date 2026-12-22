@@ -111,6 +111,10 @@ private slots:
     /** Bench 9.2: a board's unplugged chip is for boards the show uses. */
     void anUnpluggedBoardIsUsedOnlyWhenTheShowGaveItSomething();
     void aBoardNewToThisComputerAsksBeforeItIsSetUp();
+    void anotherDesksBoardIsNotMissingHere();
+    void aVenuesOwnBoardIsNotMissingAtAnotherVenue();
+    void aBoardIsKnownByItsUsbIdUnderAnotherPortName();
+    void anyDevicePatchedHereIsSeenHere();
     void notNowAsksAgainAndNeverNeverDoes();
     void removingAnUnpluggedBoardFromTheShowIsUndoable();
     /** The Akai LPD8 and LPD8 mk2, patched by their port names alone:

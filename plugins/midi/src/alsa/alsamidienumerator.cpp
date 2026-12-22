@@ -19,17 +19,45 @@
 
 #include <alsa/asoundlib.h>
 #include <QDebug>
+#include <QFile>
+#include <QFileInfo>
 
 #include "alsamidioutputdevice.h"
 #include "alsamidiinputdevice.h"
 #include "alsamidiinputthread.h"
 #include "alsamidienumerator.h"
 #include "midienumerator.h"
+#include "midiusbid.h"
 #include "alsamidiutil.h"
 
 /****************************************************************************
  * MidiEnumeratorPrivate
  ****************************************************************************/
+
+/* The USB vendor:product ID of ALSA card @p card, from sysfs: the card's
+   device is a USB interface, whose parent has idVendor and idProduct. Empty
+   for a card that is not on USB, or no card (-1). */
+static QString usbIdOfCard(int card)
+{
+    if (card < 0)
+        return QString();
+    const QString dev = QFileInfo(QString("/sys/class/sound/card%1/device").arg(card)).canonicalFilePath();
+    if (dev.isEmpty())
+        return QString();
+    for (const QString &dir : { dev, QFileInfo(dev).path() })
+    {
+        QFile v(dir + "/idVendor"), p(dir + "/idProduct");
+        if (v.open(QIODevice::ReadOnly) && p.open(QIODevice::ReadOnly))
+        {
+            bool okV = false, okP = false;
+            const uint vendor = QString::fromLatin1(v.readAll()).trimmed().toUInt(&okV, 16);
+            const uint product = QString::fromLatin1(p.readAll()).trimmed().toUInt(&okP, 16);
+            if (okV && okP)
+                return MidiUsbId::text(vendor, product);
+        }
+    }
+    return QString();
+}
 
 MidiEnumeratorPrivate::MidiEnumeratorPrivate(MidiEnumerator* parent)
     : QObject(parent)
@@ -111,6 +139,9 @@ void MidiEnumeratorPrivate::rescan()
     {
         /* Get the client ID */
         int client = snd_seq_client_info_get_client(clientInfo);
+        /* The client's sound card, and so its USB vendor:product ID from
+           sysfs (a hardware port; -1 for software clients). */
+        const QString usbId = usbIdOfCard(snd_seq_client_info_get_card(clientInfo));
 
         /* Ignore our own client */
         if (m_address->client == client)
@@ -139,6 +170,7 @@ void MidiEnumeratorPrivate::rescan()
                 {
                     AlsaMidiInputDevice* dev = new AlsaMidiInputDevice(
                             uid, name, address, m_alsa, m_inputThread, this);
+                    dev->setUsbId(usbId);
                     m_inputDevices << dev;
                     changed = true;
                 }
