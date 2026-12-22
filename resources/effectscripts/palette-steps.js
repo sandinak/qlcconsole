@@ -93,19 +93,20 @@
         return fixtures.map(function(f, i) {
             // Where this light is along the steps: time, plus its offset.
             var offset = how === 2 ? (count > 1 ? i * n / count : 0) : i * spread;
-            var pos = t / step;
-            pos = back ? -pos + offset : pos + offset;
+            var pos = t / step + offset;
             var s = Math.floor(pos);
             var frac = pos - s;
-            var a = colors[indexAt(s, n, order)];
+            // Backwards: the same steps, counted down from the first colour.
+            var at = back ? -s : s, then = back ? -(s + 1) : s + 1;
+            var a = colors[indexAt(at, n, order)];
             var c = a;
             if (how === 1 && fade > 0) {
                 // Hold, then crossfade to the next over the last part of the step.
                 var start = 1 - fade;
                 if (frac > start)
-                    c = mix(a, colors[indexAt(s + 1, n, order)], (frac - start) / fade);
+                    c = mix(a, colors[indexAt(then, n, order)], (frac - start) / fade);
             } else if (how === 2) {
-                c = mix(a, colors[indexAt(s + 1, n, order)], frac);
+                c = mix(a, colors[indexAt(then, n, order)], frac);
             }
             return { r: Math.round(c.r), g: Math.round(c.g), b: Math.round(c.b) };
         });

@@ -7287,7 +7287,8 @@ void EffectInstance_Test::paletteStepsStepThroughEveryColour()
         QJSValue p = eng->newObject();
         for (auto it = params.constBegin(); it != params.constEnd(); ++it)
             p.setProperty(it.key(), it.value());
-        const QJSValue r = es.callTick(fixtures, inputs, palettes, p, es.newState(), eng->newObject());
+        QJSValue state = es.newState();
+        const QJSValue r = es.callTick(fixtures, inputs, palettes, p, state, eng->newObject());
         QList<QColor> out;
         for (int i = 0; i < n; ++i)
         {
