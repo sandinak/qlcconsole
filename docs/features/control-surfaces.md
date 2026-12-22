@@ -1216,7 +1216,7 @@ Operate, as a show's trigger does.
   2. In **Print Key Labels**, set **Output** to the tape that is in it and
      press **Print…**.
   3. It says how many labels and how much tape: press **Print**. Each label
-     is cut as it comes out, after about an inch (25 mm) of blank tape at the
+     is cut as it comes out, after about 1 in (25 mm) of blank tape at the
      start.
 
   The dialog says when they are printed, or what stopped them: the wrong tape
@@ -4145,7 +4145,7 @@ and **Cycle**, plug it in, let go.
    box that asks. *Expect:* both strips come out cut, the words the right way
    round and not mirrored, each strip as long as the dialog says and centred
    across the tape; the dialog says *Printed.*
-9. The same with *24 mm TZe tape* chosen and the ½ in tape still in the
+9. The same with the 1 in (24 mm) TZe tape chosen and the ½ in tape still in the
    printer. *Expect:* nothing comes out, and the dialog says which tape is in
    it.
 10. Unplug the USB cable, pair the printer in System Settings ▸ Bluetooth,
