@@ -998,7 +998,7 @@ palette onto the look to keep it. With no look open it says "Not in a look".
 ![The effect browser](../images/programming-tab-effect-browser.png)
 
 1. **Search effects…** — every category at once.
-2. **The tabs**: Recent, Color, Dimmer, Position, Beam, Other, WLED.
+2. **The tabs**, by what an effect does: Recent, Color, Intensity, Pixels, Movement, Beam, Spread, Nature, Sound & MIDI, Lasers, RGB Matrix, Other, Tests, WLED. A tab only shows when it has an effect for the fixtures you are working on.
 3. **The effects**, each with a live preview; the one picked is playing.
 4. **What the picked effect does**, what it works with and its settings.
 5. **Done** keeps it; **Cancel** puts back what the look had.
@@ -1032,8 +1032,7 @@ names the effect, with **Change Effect…** to open the browser again:
   With none on, everything is listed; turn some on to list only those,
   from every tab. A **mine** mark shows an effect you saved on this
   computer; the palette mark shows one of the show's effect palettes.
-- Tabs: **Recent**, **Color**, **Dimmer**, **Position**, **Beam**, **Other**
-  and **WLED**. Recent is remembered between sessions.
+- Tabs: **Recent**, **Color**, **Intensity**, **Pixels**, **Movement**, **Beam**, **Spread**, **Nature**, **Sound & MIDI**, **Lasers**, **RGB Matrix**, **Other**, **Tests** and **WLED**, by what an effect does (the test patterns last). Recent is remembered between sessions.
 - **The list fits the look's fixtures.** Once the look has fixtures or
   groups, the browser lists only the effects that run on them, in the tabs
   and in search: WLED's own effects, and the "WLED …" ports of them, only where a WLED device is among them,

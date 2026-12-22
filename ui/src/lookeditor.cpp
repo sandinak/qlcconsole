@@ -214,15 +214,7 @@ enum { EffectKindHeader = 0, EffectKindScript = 1, EffectKindPreset = 2, EffectK
        EffectKindShow = 4 };    ///< one of the show's effect palettes ("show:<id>"): copied in
 static const int EffectKindRole = Qt::UserRole + 1;
 
-// Display order for the category groups in the effect picker.
-static const char *kEffectCategoryOrder[] = { "Color", "Dimmer", "Matrix", "Position", "Beam", "Other" };
-
-// Category for a RAW script from its fixtureTypes (shared with the engine cache
-// so the picker grouping and the palette-folder pathing never drift apart).
-static QString scriptCategory(const QStringList &ft)
-{
-    return EffectScriptCache::categoryForTypes(ft);
-}
+// The effect picker's tabs, and their order: EffectScriptCache::browserTab().
 
 /** Drop zone widget for binding an effect palette slot.
  *  Accepts drag-drop from the palette tree AND click-to-pick (left-click
@@ -4985,7 +4977,7 @@ void LookEditor::populateEffectPicker(QLCPalette *p)
         ScriptNode node;
         node.display  = n;
         node.basename = EffectScriptCache::portableName(scache->scriptPath(n));
-        node.category = scriptCategory(m.fixtureTypes);
+        node.category = EffectScriptCache::browserTab(m);
         node.tooltip  = m.description;
         byBasename.insert(node.basename, nodes.size());
         nodes.append(node);
@@ -5010,8 +5002,8 @@ void LookEditor::populateEffectPicker(QLCPalette *p)
         byCat[nodes[i].category].append(i);
 
     QStringList cats;
-    for (const char *c : kEffectCategoryOrder)
-        if (byCat.contains(QLatin1String(c))) cats << QLatin1String(c);
+    for (const QString &c : EffectScriptCache::browserTabOrder())
+        if (byCat.contains(c)) cats << c;
     for (const QString &c : byCat.keys())
         if (!cats.contains(c)) cats << c;
 

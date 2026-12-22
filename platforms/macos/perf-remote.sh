@@ -40,13 +40,16 @@ lock() { { cat "$HERE/gate-lock.sh"; echo "$1"; } | "${S[@]}" bash -s 2>/dev/nul
 
 echo "perf-remote: ${SHA:0:12} on $H ($DEST); waiting for its lock"
 until [ "$(lock "gl_try '$ID' '$SHA' '$(hostname -s)'")" = "@@ok" ]; do sleep 15; done
-trap 'lock "gl_release $ID" >/dev/null; "${S[@]}" "rm -rf ~/gates/$ID ~/gates/$ID.running" 2>/dev/null' EXIT
+trap 'lock "gl_release $ID" >/dev/null; "${S[@]}" "rm -rf ~/gates/$ID ~/gates/$ID.running ~/gates/$ID.pid" 2>/dev/null' EXIT
 "${S[@]}" "mkdir -p ~/gates/$ID && touch ~/gates/$ID.running" &&
   git -C "$REPO" archive "$SHA" | gzip -1 | "${S[@]}" "tar -xz -C ~/gates/$ID" || { echo "perf-remote: copy failed"; exit 1; }
 mkdir -p "$REPO/build-perf"
 echo "perf-remote: measuring ($(date +%T); about 10 minutes, longer at nice 19 in working hours)"
 # One connection that waits there; caffeinate keeps the Mac awake for it.
-"${S[@]}" "$P cd ~/gates/$ID && caffeinate -ims python3 tools/perf/guard.py --qt $QT --rev $SHA ${PERF_ARGS:-}" \
+# Its shell's pid is the lock's sign of life: gate-lock.sh counts a holder
+# with no live <id>.pid as gone after 15 minutes (GL_GRACE), and a guard at
+# nice 19 in working hours can take longer than that.
+"${S[@]}" "$P echo \$\$ > ~/gates/$ID.pid; cd ~/gates/$ID && caffeinate -ims python3 tools/perf/guard.py --qt $QT --rev $SHA ${PERF_ARGS:-}" \
   > "$REPO/build-perf/perf-remote-$H.log" 2>&1
 rc=$?
 if "${S[@]}" "cat ~/gates/$ID/build-perf/guard-result.txt" > "$REPO/build-perf/guard-result-$H.txt" 2>/dev/null &&

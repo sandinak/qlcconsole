@@ -22,6 +22,7 @@
 #include <QSignalSpy>
 #include <QScopeGuard>
 #include <tuple>
+#include <cmath>
 #include <QSettings>
 #include <QDir>
 #include <QBuffer>
@@ -5425,8 +5426,11 @@ void SurfaceSim_Test::theXTouchsCursorKeysPutALayersLightsOnTheFaders()
     QCOMPARE(xt.lamp(down), 127);
 
     // ▼: inside All, a fader a light in the layer's order; LY on the display.
+    QSignalSpy chip(bt, &BoardTransport::chipChanged);
     QVERIFY(xtKey(xt, 97));
     settle();
+    // The footer chip is told (bench walk XB15, 12-20: it kept "layers 1-2").
+    QVERIFY(!chip.isEmpty() && chip.last().at(0).toUInt() == u);
     QCOMPARE(bt->level(u), Lv::Layer);
     QCOMPARE(bt->openLayer(u), layer1);
     QCOMPARE(bt->stripFixture(u, 0), dim1);
@@ -6032,12 +6036,30 @@ void SurfaceSim_Test::theXTouchPutsALayersEffectSettingsOnTheFaders()
     QVERIFY2(upper.value(0) == QLatin1String("Speed") && upper.value(1) == QLatin1String("Shape") && upper.value(2).isEmpty(),
              qPrintable(upper.join(QLatin1Char('|'))));
     QStringList lower = xtStripLine(m_stub, 1);
-    QVERIFY2(lower.value(0) == QLatin1String("5.0") && lower.value(1).startsWith(QLatin1String("T ")),
+    // "T 0.0.1" sent as "T0.0.1": six characters, the cue's last digit kept (bench walk XB 12-20).
+    QVERIFY2(lower.value(0) == QLatin1String("5.0") && lower.value(1).startsWith(QLatin1Char('T')),
              qPrintable(lower.join(QLatin1Char('|'))));
     QCOMPARE(bt->stripState(u, 0), S::Own);
     QCOMPARE(bt->stripState(u, 1), S::Tracked);
     QCOMPARE(bt->stripState(u, 2), S::Spare);
     QCOMPARE(BoardTransport::effectPosition(speed), 128);
+    /* A rate (bench walk XB20, 12-20: Cycles per second 0.2 of 0-20 sat in
+       the fader's bottom 3 steps, each step about 0.08): even per factor
+       along the fader. 0.2 a third of the way up; a few steps move
+       it a little; the bottom stops it; the top is 20. */
+    BoardTransport::EffectSetting rate;
+    rate.label = QStringLiteral("Cycles per second");
+    rate.min = 0.0;
+    rate.max = 20.0;
+    rate.value = 0.2;
+    rate.logScale = true;
+    QCOMPARE(BoardTransport::effectPosition(rate), 85);
+    const double near85 = BoardTransport::effectValueAt(rate, 90);
+    QVERIFY2(near85 > 0.2 && near85 < 0.3, qPrintable(QString::number(near85)));
+    QCOMPARE(BoardTransport::effectValueAt(rate, 0), 0.0);
+    QVERIFY(qAbs(BoardTransport::effectValueAt(rate, 255) - 20.0) < 1e-9);
+    rate.value = 5.0;
+    QCOMPARE(BoardTransport::effectPosition(rate), qRound(255.0 * std::log(250.0) / std::log(1000.0)));
 
     // Fader 1 where Speed is, then to the top: 10.
     QVERIFY(xt.set(QStringLiteral("#513"), 64));
@@ -6121,6 +6143,8 @@ void SurfaceSim_Test::theXTouchsUserKeyPutsTheSpeedMastersOnTheStrips()
     const QStringList upper = xtStripLine(m_stub, 0), lower = xtStripLine(m_stub, 1);
     QCOMPARE(upper.value(7), QStringLiteral("Main"));
     QCOMPARE(upper.value(4), QString());              // the show uses four masters
+    // In the six characters a strip shows, told apart (walk 12-20: all four read "Speed").
+    QCOMPARE(upper.mid(0, 4), QStringList({ "Speed1", "Speed2", "Speed3", "Speed4" }));
     QCOMPARE(lower.value(0), QStringLiteral("120"));
     QVERIFY2(lower.value(1).startsWith(QStringLiteral("TL")), qPrintable(lower.join('|')));
     QCOMPARE(xtStripColours(m_stub), QList<int>({ 7, 4, 7, 7, 0, 0, 0, 7 }));
@@ -6145,7 +6169,8 @@ void SurfaceSim_Test::theXTouchsUserKeyPutsTheSpeedMastersOnTheStrips()
     QVERIFY(xtKey(xt, 25));
     settle();
     QCOMPARE(sm->mode(1), SpeedMasters::Own);
-    QVERIFY2(lastSaid(said).contains(QStringLiteral("push V-Pot 2")), qPrintable(lastSaid(said)));
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("push V-Pot 2 to follow the show timeline again")),
+             qPrintable(lastSaid(said)));     // walk 12-20: it said "follow Inherit again"
     bt->refreshAll();
     settle();
     QCOMPARE(xtStripColours(m_stub).value(1), 7);
@@ -6153,6 +6178,7 @@ void SurfaceSim_Test::theXTouchsUserKeyPutsTheSpeedMastersOnTheStrips()
     settle();
     QCOMPARE(sm->mode(1), SpeedMasters::Follow);
     QCOMPARE(sm->follows(1), int(SpeedMasters::ShowTimeline));
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("follows the show timeline again")), qPrintable(lastSaid(said)));
 
     // MUTE 1 pauses master 1: red, PAUSE, its key engaged.
     QVERIFY(xtKey(xt, 16));
@@ -6174,7 +6200,8 @@ void SurfaceSim_Test::theXTouchsUserKeyPutsTheSpeedMastersOnTheStrips()
     bt->refreshAll();
     settle();
     QCOMPARE(xtStripColours(m_stub).value(7), 2);
-    QVERIFY2(xtStripLine(m_stub, 1).value(7).startsWith(QStringLiteral("MIC")),
+    QVERIFY2(xtStripLine(m_stub, 1).value(7).startsWith(QStringLiteral("MIC"))
+                 && xtStripLine(m_stub, 1).value(7).size() <= 6,      // walk 12-20: "MIC 12" cut
              qPrintable(xtStripLine(m_stub, 1).join('|')));
     QVERIFY(xtKey(xt, 7));
     settle();
@@ -7951,6 +7978,18 @@ void SurfaceSim_Test::theMcuScribbleStripSaysTheNames()
     QCOMPARE(m.mid(14, 7), QByteArray("B?     "));
     QCOMPARE(m.mid(21, 7), QByteArray(7, ' '));
     QCOMPARE(uchar(m.at(63)), uchar(0xF7));
+    /* Bench walk XB 12-20: a tracked marker lost its last digit ("T 0.0.")
+       and an effect value's "·" went out as "?" ("0.2 ?"). A value with a
+       number gives up its spaces; what follows " · " is not shown. */
+    const QByteArray v = BoardTransport::mcuStripText({ QStringLiteral("T 0.0.3"),
+                                                        QStringLiteral("0.2 \u00B7 one cycle every 5 s"),
+                                                        QStringLiteral("62% *"), QStringLiteral("MIC 120"),
+                                                        QStringLiteral(">T 0.0.1") }, 1);
+    QCOMPARE(v.mid(7, 7), QByteArray("T0.0.3 "));
+    QCOMPARE(v.mid(14, 7), QByteArray("0.2    "));
+    QCOMPARE(v.mid(21, 7), QByteArray("62% *  "));
+    QCOMPARE(v.mid(28, 7), QByteArray("MIC120 "));
+    QCOMPARE(v.mid(35, 7), QByteArray(">0.0.1 "));      // selected and tracked: the cue whole (was ">T0.0.")
 }
 
 void SurfaceSim_Test::aSharedPortNameIsAskedAboutThenRemembered()

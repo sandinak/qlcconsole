@@ -427,6 +427,7 @@ QList<EffectRows::Row> EffectRows::rows(Doc *doc, const ResolvedLayer &layer, co
         const bool inPreset = preset.isValid() && preset.params.contains(pd.name);
         r.value = set ? values.value(pd.name) : inPreset ? preset.params.value(pd.name) : pd.defaultValue;
         r.text = valueText(pd, r.value);
+        r.cycleRate = pd.name == cycle;
         if (perBeat && (pd.name == QLatin1String("speed") || pd.name == QLatin1String("rate")))
             r.text = tr("%1 per beat").arg(r.text);
         else if (pd.name == cycle && r.value > 0.0)
@@ -969,6 +970,8 @@ QList<BoardTransport::EffectSetting> EffectRowsBoard::settings(Doc *doc, quint32
                 s.max = r.def.max;
                 s.value = r.value;
                 s.choices = int(r.def.enumValues.size());
+                // A rate's slow end gets the fader's travel (bench walk XB20).
+                s.logScale = r.cycleRate && s.choices <= 1 && r.def.min >= 0.0 && r.def.max > 0.0;
                 s.tracked = v.origin == Origin::Tracked || v.origin == Origin::Included;
                 s.fromCue = v.fromCue;
                 out << s;

@@ -31383,6 +31383,103 @@ void Monitor_Test::testOrientationAimsWhereTheSolverSays()
     delete doc;
 }
 
+/* Test orientation → Aim at centre stage (level) (his ask 2026-12-21: "we
+   have 90 to audience .. we need also 90 to center stage so we can set
+   rotation authoritatively"): the head goes level, at its own height, toward
+   the middle of the stage -- the pan AimSolver gives for that bearing, which
+   is not stage front's for a head off to one side. */
+void Monitor_Test::testOrientationAimsLevelAtCentreStage()
+{
+    Doc *doc = new Doc(this);
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    props->setGridSize(QVector3D(10.0f, 5.0f, 8.0f));          // centre stage (5, 4)
+    Fixture *fx = makeMover(doc, 14.0, 0, "Side Head", QVector3D(2.0f, 3.0f, 3.0f));
+    QVERIFY(fx != nullptr);
+    Truss *bar = props->addTruss();
+    bar->setName("Rig");
+    bar->setOrigin(QVector3D(0.0f, 3.0f, 3.0f));
+    bar->setLength(6.0f);
+    FixtureRigProps rp;
+    rp.trussId = bar->id();
+    rp.trussOffset = 2.0f;
+    rp.mountingType = Truss::TopHung;
+    props->setFixtureRigProps(fx->id(), rp);
+
+    AimSolver::Frame frame;
+    QVERIFY(AimSolver::frameFor(doc, fx->id(), frame));
+    const QVector3D centre = props->stageCentre();
+    QVERIFY(qAbs(centre.x() - 5.0f) < 0.01f && qAbs(centre.y() - 4.0f) < 0.01f);
+    const QVector3D toCentre(centre.x() - frame.position.x(), centre.y() - frame.position.y(), 0.0f);
+    QVERIFY(toCentre.length() > 1.0f);
+    const AimSolver::Solution atCentre =
+        AimSolver::solve(frame, frame.position + toCentre.normalized() * 1000.0f);
+    const AimSolver::Solution atFront =
+        AimSolver::solve(frame, frame.position + QVector3D(0.0f, 1000.0f, 0.0f));
+    // Level: the same tilt as stage front's, which is level too.
+    QVERIFY(qAbs(atCentre.tiltDeg - atFront.tiltDeg) < 0.5f);
+
+    QLCFixtureMode *mode = fx->fixtureMode();
+    const quint32 panCh = mode->heads().first().channelNumber(QLCChannel::Pan, QLCChannel::MSB);
+    const quint32 tiltCh = mode->heads().first().channelNumber(QLCChannel::Tilt, QLCChannel::MSB);
+    auto valueOf = [](const QList<SceneValue> &svs, quint32 ch) {
+        for (const SceneValue &sv : svs)
+            if (sv.channel == ch)
+                return int(sv.value);
+        return -1;
+    };
+    const int wantPan = valueOf(fx->positionToValues(QLCChannel::Pan, atCentre.panDeg), panCh);
+    const int wantTilt = valueOf(fx->positionToValues(QLCChannel::Tilt, atCentre.tiltDeg), tiltCh);
+    const int frontPan = valueOf(fx->positionToValues(QLCChannel::Pan, atFront.panDeg), panCh);
+    QVERIFY(wantPan >= 0 && wantTilt >= 0 && frontPan >= 0);
+    QVERIFY(qAbs(wantPan - frontPan) > 20);        // its own bearing, not stage front's
+
+    Universe *uni = doc->inputOutputMap()->universes().at(int(fx->universe()));
+    auto sent = [uni, fx, panCh, tiltCh](int &pan, int &tilt) {
+        pan = tilt = -1;
+        for (const QSharedPointer<GenericFader> &f : uni->faders())
+        {
+            if (f.isNull() || f->name() != QStringLiteral("FixtureTest"))
+                continue;
+            for (const FadeChannel &fc : f->channels())
+            {
+                if (fc.fixture() != fx->id())
+                    continue;
+                if (fc.channel() == panCh)
+                    pan = int(fc.target());
+                else if (fc.channel() == tiltCh)
+                    tilt = int(fc.target());
+            }
+        }
+    };
+    {
+        QWidget parent;
+        Monitor mon(&parent, doc);
+        int centrePan = -1, centreTilt = -1, front = -1, frontTilt = -1;
+        QString label;
+        driveDialog([&](QWidget *dlg) {
+            QComboBox *modeCb = dlg->findChild<QComboBox *>("testOrientation");
+            QPushButton *test = dlg->findChild<QPushButton *>("fixtureTest");
+            if (modeCb == nullptr || test == nullptr || modeCb->findData(3) < 0)
+                return false;
+            label = modeCb->itemText(modeCb->findData(3));
+            modeCb->setCurrentIndex(modeCb->findData(3));
+            test->setChecked(true);
+            sent(centrePan, centreTilt);
+            modeCb->setCurrentIndex(modeCb->findData(1));        // follows the pick while on
+            sent(front, frontTilt);
+            test->setChecked(false);
+            return true;
+        }, false);
+        mon.showFixtureItemEditor(fx->id());
+        QCOMPARE(label, QStringLiteral("Aim at centre stage (level)"));
+        QCOMPARE(centrePan, wantPan);
+        QCOMPARE(centreTilt, wantTilt);
+        QCOMPARE(front, frontPan);
+    }
+    delete doc;
+}
+
 /* "When a fixture is in Test more than that head is moving as I adjust"
    (his show, 2026-12-13: a cue was live when he went to Test). While Test is
    on, every other fixture is dark and holds the pan, tilt and the rest it

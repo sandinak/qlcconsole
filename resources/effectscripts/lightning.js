@@ -14,6 +14,7 @@
     effect.apiVersion  = 1;
     effect.name        = "Lightning";
     effect.description = "Random electrical storm flashes across the rig";
+    effect.tab         = "Nature";
     effect.author      = "QLC+";
     effect.fixtureTypes = ["dimmer", "rgb"];
     effect.notes = "Simulates electrical storm lightning. Flashes arrive in pseudo-random multi-burst clusters with quiet periods in between. Coverage controls what fraction of the rig is hit per strike. flashDur sets individual flash length in seconds. Bind a colour palette for non-white lightning (e.g. red storm, alien blue).";

@@ -649,6 +649,16 @@ public:
     ShowTree::Target carriedTarget(quint32 cueId, const QString &signature) const;
     /** Select a layer carried into cue @a cueId, by its target signature. */
     bool selectTracked(quint32 cueId, const QString &signature);
+    /** A board's ◀ / ▶ / SEL (BoardTransport::EditHandler::openLayer): layer
+     *  @a layerId of cue @a cueId opened in the Workbench -- the cue's own,
+     *  or one carried in, found by its target (bench walk XB14, 12-20: ▶
+     *  onto a tracked layer opened nothing). */
+    bool openLayerForBoard(quint32 cueId, quint32 layerId);
+    /** The layer a board reads as open (EditHandler::openLayerId): the one
+     *  layer selected, the cue's own or carried in (then its resolved
+     *  layer's id, as BoardTransport::editLayers() lists it); invalid when
+     *  none or several. */
+    quint32 boardOpenLayer() const;
 
     /** MIME type of cues dragged within the tree (a stream of cue ids). */
     static const char *cueMimeType();

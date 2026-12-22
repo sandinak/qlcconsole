@@ -1007,6 +1007,10 @@ private slots:
     /** Fixture Properties → Test orientation → Aim at target sends the pan
      *  and tilt AimSolver gives a hung mover for that target */
     void testOrientationAimsWhereTheSolverSays();
+    /** Test orientation → Aim at centre stage (level): level, at the
+     *  middle of the stage from where the head hangs -- a bearing of its
+     *  own, not stage front's -- as AimSolver gives it */
+    void testOrientationAimsLevelAtCentreStage();
     void testMovesOnlyTheTestedHead();
     /** Edit Plot's lock refuses a drag of a placed fixture or truss; off,
      *  the same drag moves them */

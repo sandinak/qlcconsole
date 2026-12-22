@@ -57,6 +57,8 @@ public:
         bool editable = false;
         EffectScript::ParamDef def;
         double value = 0.0;
+        /** The script's cycle rate (effect.cycleParam: "Cycles per second"). */
+        bool cycleRate = false;
         /** Why it doesn't count now (another of its settings decides --
          *  "Set by Framing: Waist Up", EffectScript activeWhen); empty: it
          *  does. Shown greyed with this, as the Look Editor shows it. */

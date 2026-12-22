@@ -48,6 +48,7 @@
 class Doc;
 class Scene;
 class Fixture;
+class QLCFixtureMode;
 class QLCPalette;
 class StageTarget;
 
@@ -408,6 +409,11 @@ public:
      *  or -1 for a key the host ignores. */
     static int intentKeyPlace(QStringView name);
     static int intentKeyCount();
+
+    /** A laser's pattern channel in @p mode (into @p channel) and the DMX
+     *  value of each pattern it can be set to, in order: the "pattern"
+     *  intent's index picks one. Empty: no pattern channel. */
+    static QList<uchar> patternSlots(const QLCFixtureMode *mode, quint32 &channel);
 private:
     /** The fixtures and groups the look is on, before any type filter:
      *  what this scene writes (less any it leaves out for this effect). */

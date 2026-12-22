@@ -117,6 +117,11 @@ public:
         QString text;           ///< its value as the page writes it ("2.0", "Sine")
         double min = 0.0, max = 1.0, value = 0.0;
         int choices = 0;        ///< a list's length (0: a number)
+        /** A rate (cycles per second, 0 to 20): the fader's travel even per
+         *  factor, not per step, so its slow end is not crushed into the
+         *  bottom few millimetres (bench walk XB20, 12-20: 0.2 of 0-20 sat
+         *  in the bottom three steps). The bottom is the setting's minimum. */
+        bool logScale = false;
         bool tracked = false;   ///< carried in, not this cue's own
         quint32 fromCue = 0xFFFFFFFF;
     };
@@ -419,6 +424,10 @@ public slots:
 signals:
     void modeChanged(quint32 universe);
     void pageChanged(quint32 universe);
+    /** What chipText() says changed (into a layer, its colour...): the
+     *  footer chip follows (bench walk XB15, 12-20: it still read "layers
+     *  1-4" inside Washes). */
+    void chipChanged(quint32 universe);
     /** A press that did nothing or something worth saying, in words (the footer). */
     void said(const QString &text);
 
@@ -589,6 +598,7 @@ private:
     std::function<qint64()> m_clock;
     QSet<quint64> m_selHeld;            ///< SEL keys held (universe, strip)
     QHash<quint32, int> m_speedFrom;    ///< Speed mode: the mode its key goes back to
+    QHash<quint32, QString> m_chipSent; ///< chipText() as chipChanged() last said it
     std::function<bool()> m_listenIsOn;     ///< setListenHook()
     std::function<void(bool)> m_listenSet;
     /** A following master tapped on its own: what it followed (source,
