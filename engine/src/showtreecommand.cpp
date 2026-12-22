@@ -64,7 +64,7 @@ QString ShowTreeCommand::grammar()
               "name \"Hero\" · T1-CW … (a fixture) · function Haze · include 0.0.3 · skip 0.0.3 [thru 0.0.5] · unskip · "
               "mib on|off|show list · nomib 0.0.3 · allowmib · textcolour red [list | 0.0.3] · "
               "timeline play from \"Song 1\" | stop | jump Finale · "
-              "record [selected|running|lit] · list \"name\" · dup · reusable · use BackStage · unlink · "
+              "record [selected|running|lit] · list \"name\" · section \"name\" · section rename \"new\" · dup · reusable · use BackStage · unlink · "
               "sub of 4 · inline · detach [list] · convert [apply] · undo — Tab completes every word "
               "(again: the next), ↑ recalls");
 }
@@ -138,15 +138,18 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
         add("fade", "timing", "fade <seconds> | fade in <seconds> [out <seconds>] | fade out <seconds>",
             "The selected cue's fade in and fade out in seconds: fade 3 sets both, fade in 1 out 3 each.",
             { "fade 3", "fade in 1 out 3", "fade out 2" }, { "hold", "follow" });
-        add("section", "navigate", "section \"name\"",
+        add("section", "navigate", "section <name> | section [<name>] rename <new name>",
             "A new song section at the end of the selected cue's list, its first cue numbered to the "
-            "show's scheme (the same as + Section). With no scheme yet it sets Show.Part.Iteration.",
-            { "section \"Everybody Scream\"" }, { "list", "cue" });
-        add("list", "navigate", "list \"name\"",
-            "Selects that cue list, or makes a new Tracking one in the selected production.",
-            { "list \"01-Opener\"" }, { "cue" });
+            "show's scheme (the same as + Section). With no scheme yet it sets Show.Part.Iteration. "
+            "rename gives a song its new name: the one named, else the one selected (its row, or a cue in it).",
+            { "section \"Everybody Scream\"", "section rename \"Opener\"", "section \"Opener\" rename \"Finale\"" },
+            { "list", "cue", "name" });
+        add("list", "navigate", "list <name> | list [<name>] rename <new name>",
+            "Selects that cue list, or makes a new Tracking one in the selected production. rename gives "
+            "a cue list its new name: the one named, else the one selected.",
+            { "list \"01-Opener\"", "list rename \"01-Finale\"" }, { "cue", "section", "name" });
         add("cue", "navigate", "cue <number> [\"name\"] [track|block|cueonly|default] [base] | cue + [\"name\"] … | "
-                                "cue look <attribute> <value>…",
+                                "cue <number> rename \"name\" | cue look <attribute> <value>…",
             "Selects cue <number>, or makes it in number order (renamed if the name differs); "
             "cue + makes a new cue after the selected one, numbered as + Cue does; cue look sets a look "
             "for the whole cue (it reaches the cue's own layers that don't set it).",
@@ -174,9 +177,10 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
             "Functions played as they are (an EFX, an RGB Matrix, a scene with channel values): a layer "
             "each.", { "function Haze" }, { "layer" }, { "fn" });
         add("name", "build", "name \"text\"",
-            "Names the selected layer (else the cue). \"\" goes back to the automatic name (the layer's "
-            "groups). The layer stays the same layer: tracking is unchanged.",
-            { "name \"Hero\"", "name \"\"" }, { "layer", "cue" });
+            "Names what is selected: the layer, else the cue, else the song or the cue list whose row it is. "
+            "\"\" goes back to a layer's automatic name (its groups). The layer stays the same layer: "
+            "tracking is unchanged.",
+            { "name \"Hero\"", "name \"\"", "rename \"Hero\"" }, { "layer", "cue", "section", "list" }, { "rename" });
         // looks (attributes)
         add("colour", "looks", "<groups> colour <palette>[ <palette>…] | #rrggbb | none | clear",
             "The Colour look: palettes by name (colours 1, 2…), or a hex colour (the palette playing "
@@ -472,7 +476,8 @@ QString ShowTreeCommand::helpText(const QString &w)
         { "reuse", tr("Reuse, detach, convert") }, { "palettes", tr("Palettes") },
         { "timing", tr("Fades and follow") }, { "busking", tr("Hits (busking)") }, { "subcues", tr("Sub-cues") }, { "undo", tr("Undo") },
         { "help", tr("Help") } };
-    QString out = tr("Every word (<code>help &lt;word&gt;</code> for one, with examples; Tab completes):");
+    QString out = tr("Every word (<code>help &lt;word&gt;</code> for one, with examples; Tab completes). Names need "
+                     "quotes only when they could be read as more than a name:");
     for (const auto &g : groups)
     {
         out += QStringLiteral("<br><b>%1</b>").arg(g.second);
@@ -494,7 +499,7 @@ bool ShowTreeCommand::showTreeOnlyWord(const QString &word)
         "default", "base", "release", "untrack", "skip", "unskip", "mib", "nomib", "allowmib", "textcolour", "textcolor", "include",
         "timeline",
         "record", "dup", "copy", "paste", "cut", "reusable", "use", "unlink", "detach", "convert", "hit", "look",
-        "vcpage", "adopt", "wb", "workbench", "name", "function", "fn", "new", "go" };
+        "vcpage", "adopt", "wb", "workbench", "name", "rename", "function", "fn", "new", "go" };
     return only.contains(word.toLower());
 }
 
@@ -995,6 +1000,38 @@ struct Reader
         i += best.length();
         return best;
     }
+    /** A name, quotes optional: quoted, or one of @a known when @a tail (or
+     *  nothing) follows it, or the words up to the first place where @a tail
+     *  reads all of what is left (else all of them). Null: no name there. */
+    QString freeName(const std::function<bool(Reader)> &tail, const QStringList &known = QStringList())
+    {
+        ws();
+        if (i < src.length() && src.at(i) == QLatin1Char('"'))
+            return quoted();
+        const int start = i;
+        if (!known.isEmpty())
+        {
+            const QString n = name(known);
+            if (!n.isEmpty() && (atEnd() || tail(*this)))
+                return n;
+            i = start;
+        }
+        while (!atEnd() && !tail(*this))
+            word();
+        const QString n = src.mid(start, i - start).trimmed();
+        return n.isEmpty() ? QString() : n;
+    }
+    /** All that is left, quotes optional: a name nothing can follow. Null:
+     *  nothing, or something after the closing quote (atEnd() is false). */
+    QString restName()
+    {
+        const QString q = quoted();
+        if (!q.isNull())
+            return atEnd() ? q : QString();
+        const QString n = src.mid(i).trimmed();
+        i = int(src.length());
+        return n.isEmpty() ? QString() : n;
+    }
     /** A '+' joining two names into one layer (as a space does). */
     bool plus()
     {
@@ -1031,6 +1068,121 @@ ShowTreeCommand::LevelGate &levelGate()
 void ShowTreeCommand::setLevelGate(const LevelGate &gate)
 {
     levelGate() = gate;
+}
+
+// Edit distance where swapping two neighbours ("recrod") costs one.
+static int typoDistance(const QString &a, const QString &b)
+{
+    const int n = int(a.length()), m = int(b.length());
+    QVector<QVector<int>> d(n + 1, QVector<int>(m + 1));
+    for (int i = 0; i <= n; ++i)
+        d[i][0] = i;
+    for (int j = 0; j <= m; ++j)
+        d[0][j] = j;
+    for (int i = 1; i <= n; ++i)
+        for (int j = 1; j <= m; ++j)
+        {
+            const int cost = a.at(i - 1) == b.at(j - 1) ? 0 : 1;
+            d[i][j] = qMin(qMin(d[i - 1][j] + 1, d[i][j - 1] + 1), d[i - 1][j - 1] + cost);
+            if (i > 1 && j > 1 && a.at(i - 1) == b.at(j - 2) && a.at(i - 2) == b.at(j - 1))
+                d[i][j] = qMin(d[i][j], d[i - 2][j - 2] + 1);
+        }
+    return d[n][m];
+}
+
+// Is what is left of @a t a folder and nothing else: in quotes, one of
+// @a known, or one word? (After a name without quotes: more words than that
+// could be the name going on, "Cut in the dark".)
+static bool plainFolder(Reader t, const QStringList &known)
+{
+    if (t.atEnd())
+        return false;
+    if (!t.quoted().isNull())
+        return t.atEnd();
+    const int start = t.i;
+    if (!t.name(known).isEmpty() && t.atEnd())
+        return true;
+    t.i = start;
+    t.word();
+    return t.atEnd();
+}
+
+/* Names need no quotes where what is typed can only be the name. These say
+   where it could be something else, and how to type it. */
+
+QString ShowTreeCommand::quoteHint(const QString &before, const QString &name)
+{
+    QString bare = name;
+    bare.remove(QLatin1Char('"'));
+    return tr("“%1” could be more than a name. If it is the name, put it in quotes: %2")
+        .arg(name, QStringLiteral("%1 \"%2\"").arg(before.trimmed(), bare.simplified()));
+}
+
+int ShowTreeCommand::lookAt(const QString &text) const
+{
+    Reader r;
+    r.src = text;
+    static const QRegularExpression level(QStringLiteral("^\\d{1,3}%?$"));
+    while (!r.atEnd())
+    {
+        const int at = r.i;
+        const QString kw = r.word();
+        const QString key = attributeKey(kw);
+        if (key.isEmpty() || r.atEnd())
+            continue;
+        const QString next = r.peek().toLower();
+        if (next == QLatin1String("none") || next == QLatin1String("off") || next == QLatin1String("clear")
+            || next.startsWith(QLatin1Char('#')) || next.startsWith(QLatin1Char('"')))
+            return at;
+        if (isLineParamKey(key))
+        {
+            if (!ShowTreeController::lineParamValue(key, next).isEmpty())
+                return at;
+            continue;
+        }
+        if (key == KeyDimmer && level.match(next).hasMatch())
+            return at;
+        Reader value = r;
+        QStringList values = paletteNames(key);
+        if (key == KeyColour)
+            values += colourMacroNames();
+        else if (key == KeyPosition)
+            values += stageTargetNames();
+        if (!value.name(values).isEmpty())
+            return at;
+    }
+    return -1;
+}
+
+bool ShowTreeCommand::readsAsCommand(const QString &name) const
+{
+    // `cue 2 dup`, `cue 2 fade 3`, `cue 2 colour Blue`, `cue 2 lyer Cyc`,
+    // `cue 2 blok`: another command's words, or a slip of one.
+    if (name.contains(QLatin1Char('"')) || name.startsWith(QLatin1Char('+')) || name.startsWith(QLatin1Char(','))
+        || lookAt(name) >= 0)
+        return true;
+    const QString first = name.section(QLatin1Char(' '), 0, 0).toLower();
+    const QString rest = name.section(QLatin1Char(' '), 1).trimmed();
+    if (rest.isEmpty())
+    {
+        if (word(first) != nullptr)
+            return true;
+        for (const char *mode : { "track", "block", "cueonly", "default" })
+            if (first.length() >= 4 && typoDistance(first, QString::fromLatin1(mode)) <= 1)
+                return true;
+        return false;
+    }
+    static const QRegularExpression number(QStringLiteral("^\\d+(\\.\\d+)*$"));
+    if (QStringList({ "fade", "hold", "follow", "skip", "unskip", "include", "thru" }).contains(first)
+        && number.match(rest.section(QLatin1Char(' '), -1)).hasMatch())
+        return true;
+    if (typoDistance(first, QStringLiteral("layer")) <= 1)
+    {
+        Reader r;
+        r.src = rest;
+        return !r.name(targetNames()).isEmpty();
+    }
+    return false;
 }
 
 ShowTreeCommand::Result ShowTreeCommand::run(const QString &line, const Context &context)
@@ -1226,6 +1378,118 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
     if (!buildMode)
         m_st->beginBatch(r.src);
     QString buildError;
+
+    // [<name>] rename <new name>, at the reader: the words after `section`
+    // or `list`. False: not that form (the reader is where it was).
+    auto renameForm = [&r](QString *from, QString *to) -> bool {
+        const int save = r.i;
+        const QString q = r.quoted();
+        *from = q;
+        if (q.isNull())
+        {
+            static const QRegularExpression renameWord(QStringLiteral("(^|\\s)rename(\\s|$)"),
+                                                       QRegularExpression::CaseInsensitiveOption);
+            const QString rest = r.src.mid(r.i);
+            const QRegularExpressionMatch m = renameWord.match(rest);
+            if (!m.hasMatch())
+                return false;
+            const QString before = rest.left(m.capturedStart()).trimmed();
+            if (!before.isEmpty())
+                *from = before;
+            r.i += int(m.capturedEnd());
+        }
+        else if (r.peek().toLower() == QLatin1String("rename"))
+            r.word();
+        else
+        {
+            r.i = save;
+            return false;
+        }
+        *to = r.restName();
+        return true;
+    };
+    // The song (section) called @a name, or (null) the one selected, renamed.
+    auto renameSection = [&](const QString &name, const QString &to) -> QString {
+        const CueList *l = m_st->cueList(ctx.list);
+        quint32 cue = ctx.cue;
+        if (l != nullptr && l->isSubCues())
+        {
+            cue = l->subOf;
+            l = m_st->listOfCue(l->subOf);
+        }
+        if (l == nullptr)
+            return tr("Select a cue list first (or: list \"name\").");
+        const quint32 listId = l->id;
+        QList<Section> hits;
+        Section selected;
+        const bool inOne = cue != invalidId() && m_st->sectionOfCue(cue, &selected);
+        for (const Section &sec : m_st->sections(listId))
+        {
+            const QString id = ShowTree::sectionId(sec);
+            const bool here = ctx.section.isEmpty() ? inOne && id == ShowTree::sectionId(selected)
+                                                    : id == ctx.section;
+            if (name.isNull() ? here
+                              : sec.name.compare(name, Qt::CaseInsensitive) == 0
+                                || (!sec.key.isEmpty() && sec.key == name)
+                                || ShowTree::sectionTitle(sec).compare(name, Qt::CaseInsensitive) == 0)
+            {
+                if (here)
+                    hits = { sec };         // the selected one, of several alike
+                else
+                    hits << sec;
+                if (here)
+                    break;
+            }
+        }
+        if (hits.isEmpty())
+            return name.isNull() ? tr("Select a song or a cue in it first (or: section \"Old\" rename \"New\").")
+                                 : tr("No song “%1” in this list.").arg(name);
+        if (hits.count() > 1)
+            return tr("%1 songs are called “%2”: select one, then section rename \"New\".")
+                .arg(hits.count()).arg(name);
+        const QString was = ShowTree::sectionTitle(hits.first());
+        if (hits.first().name == to.trimmed())
+            return tr("It is called that already.");
+        if (!m_st->setSectionName(listId, hits.first(), to))
+            return tr("Couldn't rename “%1”.").arg(was);
+        res.message = to.trimmed().isEmpty() ? tr("“%1” has no name now").arg(was)
+                                             : tr("“%1” is “%2”").arg(was, to.trimmed());
+        res.keepSelection = true;
+        return QString();
+    };
+    auto renameList = [&](quint32 id, const QString &to) -> QString {
+        const CueList *l = m_st->cueList(id);
+        if (l != nullptr && l->isSubCues())
+            l = m_st->listOfCue(l->subOf);
+        if (l == nullptr || l->looks)
+            return tr("Select a cue list first (or: list \"Old\" rename \"New\").");
+        const QString was = l->name;
+        if (to.trimmed().isEmpty())
+            return tr("A cue list needs a name: list rename \"New\".");
+        if (was == to.trimmed())
+            return tr("It is called that already.");
+        if (!m_st->renameNode(l->id, to.trimmed()))
+            return tr("Couldn't rename “%1”.").arg(was);
+        res.message = tr("“%1” is “%2”").arg(was, to.trimmed());
+        res.keepSelection = true;
+        return QString();
+    };
+
+    // The words after a cue's name: its modes, to the end of the line.
+    auto modesOnly = [](Reader t) {
+        while (!t.atEnd())
+            if (!QStringList({ "track", "block", "cueonly", "cue-only", "default", "base" }).contains(t.word().toLower()))
+                return false;
+        return true;
+    };
+    // A name without quotes that could be more than one: nothing done.
+    auto clash = [&](const QString &before, const QString &name) {
+        if (!buildMode)
+            m_st->endBatch(false);
+        res.message = quoteHint(before, name);
+        res.needsQuotes = true;
+        return res;
+    };
 
     // The selected cue's mode words, after "cue …" or on their own.
     auto modeWords = [&]() -> QString {
@@ -1525,7 +1789,8 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                 // formation save ["Name"]: the Spread / Grouping / Cross set on
                 // this layer (or the cue) kept as a Formation palette it then uses.
                 r.word();
-                const QString nm = r.quoted();
+                // Its name, up to the next look on the line.
+                const QString nm = r.freeName([this](Reader t) { return lookAt(t.src.mid(t.i)) == 0; });
                 if (layers.size() > 1)
                     return tr("formation save: one layer at a time (it makes one palette).");
                 QString why;
@@ -1756,8 +2021,33 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         // already there, its members again. Usable by name from then on.
         r.word();
         QString nm = r.quoted();
-        if (nm.isNull())
-            nm = r.word();
+        if (nm.isNull() && !r.atEnd())
+        {
+            // No quotes: a set there is, else the first words after which
+            // all the rest are groups (`set Side Towers SL SR`); one word
+            // when none are, for the answer.
+            auto groupsOnly = [&](Reader rest) {
+                const int save = r.i;
+                r.i = rest.i;
+                const bool any = !targets().isEmpty() && r.atEnd();
+                r.i = save;
+                return any;
+            };
+            const int save = r.i;
+            nm = r.name(setNames());
+            if (nm.isEmpty() || !groupsOnly(r))
+            {
+                r.i = save;
+                nm = r.word();
+                const int one = r.i;
+                while (!r.atEnd() && !groupsOnly(r))
+                    r.word();
+                if (r.atEnd())
+                    r.i = one;
+                else
+                    nm = r.src.mid(save, r.i - save).trimmed();
+            }
+        }
         const QList<Target> ts = targets();
         Target all;
         for (const Target &t : ts)
@@ -1786,10 +2076,11 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         else if (m_st->addGroupSet(nm, all.groups, all.fixtures) == invalidId())
             error = tr("Couldn't make the set.");
     }
-    else if (w0 == QLatin1String("name"))
+    else if (w0 == QLatin1String("name") || w0 == QLatin1String("rename"))
     {
-        // name "Hero": the selected layer (or else the cue); "" goes back
-        // to the automatic name (the layer's groups). Identity is kept.
+        // name "Hero": what is selected -- the layer, else the cue, else the
+        // song or the cue list whose row it is; "" goes back to a layer's
+        // automatic name (its groups). Identity is kept.
         r.word();
         QString nm = r.quoted();
         if (nm.isNull())
@@ -1797,8 +2088,13 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         else if (!r.atEnd())
             error = tr("name \"…\" -- then nothing more");
         const quint32 node = ctx.layer != invalidId() ? ctx.layer : ctx.cue;
-        if (error.isEmpty() && node == invalidId())
-            error = tr("Select a layer or a cue to name.");
+        if (error.isEmpty() && node == invalidId() && !ctx.section.isEmpty())
+            error = renameSection(QString(), nm);
+        else if (error.isEmpty() && node == invalidId() && m_st->cueList(ctx.list) != nullptr
+                 && !m_st->isLooks(ctx.list))
+            error = renameList(ctx.list, nm);
+        else if (error.isEmpty() && node == invalidId())
+            error = tr("Select a layer, a cue, a song or a cue list to name.");
         else if (error.isEmpty() && !m_st->renameNode(node, nm.trimmed()))
             error = tr("It is called that already.");
         if (error.isEmpty() && ctx.layer != invalidId())
@@ -1881,20 +2177,33 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
     else if (w0 == QLatin1String("list"))
     {
         r.word();
-        QString nm = r.quoted();
+        auto listCalled = [&](const QString &called) {
+            quint32 found = invalidId();
+            for (const Production &p : m_st->productions())
+                for (const CueList &l : p.lists)
+                    if (l.name.compare(called, Qt::CaseInsensitive) == 0
+                        && (found == invalidId() || p.id == ctx.production))
+                        found = l.id;
+            return found;
+        };
+        // list ["Old"] rename "New" -- unless a list is called all of it.
+        QString from, to;
+        const bool renames = listCalled(r.src.mid(r.i).trimmed()) == invalidId() && renameForm(&from, &to);
+        QString nm = renames ? from : r.quoted();
         if (nm.isNull())
             nm = r.src.mid(r.i).trimmed();
-        quint32 have = invalidId();
-        for (const Production &p : m_st->productions())
-            for (const CueList &l : p.lists)
-                if (l.name.compare(nm, Qt::CaseInsensitive) == 0
-                    && (have == invalidId() || p.id == ctx.production))
-                {
-                    if (have == invalidId() || p.id == ctx.production)
-                        have = l.id;
-                }
-        if (nm.isEmpty())
-            error = tr("list \"name\"");
+        const quint32 have = nm.isEmpty() ? invalidId() : listCalled(nm);
+        if (renames)
+        {
+            if (to.isNull())
+                error = tr("list [\"Old\"] rename \"New\"");
+            else if (!from.isNull() && have == invalidId())
+                error = tr("No cue list “%1” to rename.").arg(from);
+            else
+                error = renameList(from.isNull() ? ctx.list : have, to);
+        }
+        else if (nm.isEmpty())
+            error = tr("list \"name\" · list \"Old\" rename \"New\"");
         else if (have != invalidId())
         {
             // There already: select it.
@@ -2197,7 +2506,11 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         else if (w1 == QLatin1String("+") || w1 == QLatin1String("new"))
         {
             r.word();
-            const QString nm = r.quoted();
+            const QString before = r.src.left(r.i);
+            const bool inQuotes = r.src.mid(r.i).trimmed().startsWith(QLatin1Char('"'));
+            const QString nm = r.freeName(modesOnly);
+            if (!inQuotes && !nm.isNull() && (lookAt(nm) >= 0 || nm.contains(QLatin1Char('"'))))
+                return clash(before, nm);
             // From a sub-cue: the next main cue after its cue (sub makes
             // another sub-cue).
             if (list->isSubCues())
@@ -2214,7 +2527,16 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         else if (number.match(w1).hasMatch())
         {
             r.word();
-            const QString nm = r.quoted();
+            // cue 2 "name", cue 2 rename "name": quotes only for a name that
+            // reads as a command (`cue 2 dup`, `cue 2 colour Blue`).
+            const bool renames = r.peek().toLower() == QLatin1String("rename");
+            if (renames)
+                r.word();
+            const QString before = r.src.left(r.i);
+            const bool inQuotes = r.src.mid(r.i).trimmed().startsWith(QLatin1Char('"'));
+            const QString nm = renames ? r.restName() : r.freeName(modesOnly);
+            if (!inQuotes && !renames && !nm.isNull() && readsAsCommand(nm))
+                return clash(before, nm);
             int idx = indexOfNumber(*list, w1);
             // A sub-cue by its number ("4.2"), when no cue has it (P6).
             quint32 subId = invalidId(), subList = invalidId();
@@ -2240,8 +2562,12 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                     list = main;
                 }
             }
-            if (subId != invalidId())
+            QString was;                    // the name an existing cue had
+            if (renames && (nm.isNull() || (subId == invalidId() && idx < 0)))
+                error = nm.isNull() ? tr("cue <number> rename \"New\"") : tr("No cue %1 in this list.").arg(w1);
+            else if (subId != invalidId())
             {
+                was = m_st->cue(subId)->name;
                 ctx.list = subList;
                 ctx.cue = subId;
                 if (!nm.isNull() && nm != m_st->cue(subId)->name)
@@ -2252,10 +2578,15 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             else
             {
                 ctx.cue = list->cues.at(idx).id;
-                if (!nm.isNull() && nm != list->cues.at(idx).name)
+                was = list->cues.at(idx).name;
+                if (!nm.isNull() && nm != was)
                     m_st->renameNode(ctx.cue, nm);
             }
-            error = ctx.cue == invalidId() ? tr("Couldn't add cue %1.").arg(w1) : modeWords();
+            // A cue there is, renamed without quotes: said, with what it was.
+            if (error.isEmpty() && !inQuotes && !nm.isNull() && !was.isEmpty() && was != nm)
+                res.message = tr("cue %1 “%2” is “%3”").arg(w1, was, nm);
+            if (error.isEmpty())
+                error = ctx.cue == invalidId() ? tr("Couldn't add cue %1.").arg(w1) : modeWords();
         }
         else
         {
@@ -2303,7 +2634,8 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             const QString num = r.word();
             const int idx = r.atEnd() && list != nullptr ? indexOfNumber(*list, num) : -1;
             if (!r.atEnd())
-                error = tr("sub of [<cue number>]");
+                error = tr("sub of [<cue number>]. For a sub-cue called that: sub \"%1\"")
+                            .arg(r.src.section(QLatin1Char(' '), 1).simplified());
             else if (idx < 0)
                 error = tr("No cue %1 in this list.").arg(num);
             else
@@ -2328,10 +2660,21 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         r.word();
         if (r.peek() == QLatin1String("+") || r.peek().toLower() == QLatin1String("new"))
             r.word();
-        QString nm = r.quoted();
-        if (nm.isNull() && !r.atEnd() && r.peek().toLower() != QLatin1String("follow")
-            && r.peek().toLower() != QLatin1String("subgo"))
-            nm = r.word();
+        const QString before = r.src.left(r.i);
+        const bool inQuotes = r.src.mid(r.i).trimmed().startsWith(QLatin1Char('"'));
+        auto goesOn = [](Reader t) {            // follow [<s>] | subgo, to the end
+            const QString w = t.word().toLower();
+            bool ok = true;
+            if (w == QLatin1String("follow") && !t.atEnd())
+                t.word().toDouble(&ok);
+            return ok && t.atEnd() && (w == QLatin1String("follow") || w == QLatin1String("subgo"));
+        };
+        const QString nm = r.freeName(goesOn);
+        static const QRegularExpression goesOnWord(QStringLiteral("\\s(follow|subgo)(\\s|$)"),
+                                                   QRegularExpression::CaseInsensitiveOption);
+        if (!inQuotes && !nm.isNull()
+            && (lookAt(nm) >= 0 || nm.contains(QLatin1Char('"')) || goesOnWord.match(nm).hasMatch()))
+            return clash(before, nm);
         quint32 parent = ctx.cue, after = invalidId();
         if (m_st->isSubCue(ctx.cue, &parent))
             after = ctx.cue;
@@ -2436,13 +2779,20 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
     else if (w0 == QLatin1String("section"))
     {
         // section "name": a new song section at the end of the list (+ Section).
+        // section ["Old"] rename "New": that song, else the selected one.
         r.word();
-        QString nm = r.quoted();
-        if (nm.isNull())
+        QString from, to;
+        const bool renames = renameForm(&from, &to);
+        QString nm = renames ? from : r.quoted();
+        if (renames)
+            error = to.isNull() ? tr("section [\"Old\"] rename \"New\"") : renameSection(from, to);
+        else if (nm.isNull())
             nm = r.src.mid(r.i).trimmed();
         else if (!r.atEnd())
-            error = tr("section \"name\"");
-        if (error.isEmpty() && ctx.list == invalidId())
+            error = tr("section \"name\" · section \"Old\" rename \"New\"");
+        if (renames)
+            ;                                   // done, or said why not
+        else if (error.isEmpty() && ctx.list == invalidId())
             error = tr("Select a cue list first.");
         else if (error.isEmpty())
         {
@@ -2965,16 +3315,13 @@ ShowTreeCommand::Result ShowTreeCommand::runPalette(const QString &line, const C
     r.word();
     PaletteOps *ops = m_doc->paletteOps();
 
-    // A folder: quoted, one the show has (spaces and all), or a word.
-    auto folderArg = [&]() -> QString {
-        const QString q = r.quoted();
-        if (!q.isNull())
-            return q;
-        const QString known = r.name(paletteFolders());
-        return known.isEmpty() ? r.word() : known;
-    };
     auto fail = [&res](const QString &why) {
         res.message = why;
+        return res;
+    };
+    auto clash = [&res](const QString &before, const QString &name) {
+        res.message = quoteHint(before, name);
+        res.needsQuotes = true;
         return res;
     };
 
@@ -2986,7 +3333,10 @@ ShowTreeCommand::Result ShowTreeCommand::runPalette(const QString &line, const C
     if (w1 == QLatin1String("folder"))
     {
         r.word();
-        const QString folder = PaletteOps::cleanFolder(folderArg());
+        const QString folder = PaletteOps::cleanFolder(r.freeName([](Reader t) {
+            const QString op = t.word().toLower();
+            return op == QLatin1String("delete") ? t.atEnd() : op == QLatin1String("rename") || op == QLatin1String("name");
+        }, paletteFolders()));
         if (folder.isEmpty())
             return fail(tr("palette folder \"name\" [rename \"new\" | delete]"));
         const QString op = r.word().toLower();
@@ -3027,10 +3377,41 @@ ShowTreeCommand::Result ShowTreeCommand::runPalette(const QString &line, const C
     {
         // A new palette: palette <type> ["name"] [value] [in <folder>].
         r.word();
-        const QString name = r.quoted();
         QVariantList values;
         static const QRegularExpression level(QStringLiteral("^(\\d{1,3})%?$"));
         static const QRegularExpression hex(QStringLiteral("^#[0-9a-fA-F]{6}$"));
+        const QString before = r.src.left(r.i);
+        const bool inQuotes = r.src.mid(r.i).trimmed().startsWith(QLatin1Char('"'));
+        auto isValue = [type](const QString &v) {
+            return type == QLCPalette::Dimmer ? level.match(v).hasMatch() && level.match(v).captured(1).toInt() <= 100
+                                              : type == QLCPalette::Color && hex.match(v).hasMatch();
+        };
+        // [value | settings] [in <folder>], to the end of the line.
+        auto rest = [&](Reader t) {
+            if (isValue(t.peek()))
+                t.word();
+            while (type == QLCPalette::Formation && isLineParamKey(attributeKey(t.peek())))
+            {
+                const QString key = attributeKey(t.word());
+                if (ShowTreeController::lineParamValue(key, t.word()).isEmpty())
+                    return false;
+            }
+            return t.atEnd() || (t.word().toLower() == QLatin1String("in") && plainFolder(t, paletteFolders()));
+        };
+        // A value first: the name is made from it.
+        const QString name = isValue(r.peek()) ? QString() : r.freeName(rest);
+        if (!inQuotes && !name.isNull())
+        {
+            static const QRegularExpression inWord(QStringLiteral("\\S\\s+in\\s+\\S"), QRegularExpression::CaseInsensitiveOption);
+            bool more = name.contains(QLatin1Char('"')) || name.contains(QLatin1Char('#')) || inWord.match(name).hasMatch()
+                        || (type == QLCPalette::Dimmer && level.match(name.section(QLatin1Char(' '), -1)).hasMatch());
+            // A setting's word with something after it: `Pairs spread 9`.
+            const QStringList nameWords = name.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+            for (int k = 0; type == QLCPalette::Formation && k + 1 < nameWords.count(); ++k)
+                more = more || isLineParamKey(attributeKey(nameWords.at(k)));
+            if (more)
+                return clash(before, name);
+        }
         const QString v = r.peek();
         if (type == QLCPalette::Dimmer && level.match(v).hasMatch() && level.match(v).captured(1).toInt() <= 100)
         {
@@ -3063,11 +3444,13 @@ ShowTreeCommand::Result ShowTreeCommand::runPalette(const QString &line, const C
         if (r.peek().toLower() == QLatin1String("in"))
         {
             r.word();
-            const QString folder = PaletteOps::cleanFolder(folderArg());
+            const QString folder = PaletteOps::cleanFolder(r.restName());
             if (folder.isEmpty())
                 return fail(tr("… in \"folder\""));
             path = PaletteOps::pathForFolder(folder);
         }
+        if (!r.atEnd() && !inQuotes && name.isNull())
+            return clash(before, r.src.mid(before.length()).trimmed());     // `palette dimmer 50 percent`
         if (!r.atEnd())
             return fail(tr("palette %1 \"name\" %2 [in \"folder\"] -- don't know “%3”")
                         .arg(w1, type == QLCPalette::Dimmer ? QStringLiteral("[0-100]")
@@ -3092,6 +3475,9 @@ ShowTreeCommand::Result ShowTreeCommand::runPalette(const QString &line, const C
         res.keepSelection = true;
         res.message = folder.isEmpty() ? tr("✓ new %1 palette “%2”").arg(w1, nm)
                                        : tr("✓ new %1 palette “%2” in %3").arg(w1, nm, folder);
+        // Read from a name without quotes: the level is said.
+        if (type == QLCPalette::Dimmer && !values.isEmpty() && !name.isNull() && !inQuotes)
+            res.message += tr(", at %1").arg(v);
         return res;
     }
 
@@ -3130,8 +3516,11 @@ ShowTreeCommand::Result ShowTreeCommand::runPalette(const QString &line, const C
     }
     else if (op == QLatin1String("move") || op == QLatin1String("in"))
     {
-        QString folder = folderArg();
-        if (folder.toLower() == QLatin1String("none"))
+        const bool inQuotes = r.src.mid(r.i).trimmed().startsWith(QLatin1Char('"'));
+        QString folder = r.restName();
+        if (folder.isNull() && r.atEnd())
+            return fail(tr("palette <name> move \"folder\" | none"));
+        if (!inQuotes && folder.toLower() == QLatin1String("none"))
             folder.clear();
         if (!r.atEnd())
             return fail(tr("palette <name> move \"folder\" | none -- then nothing more"));
@@ -3188,11 +3577,27 @@ ShowTreeCommand::Result ShowTreeCommand::runLook(const QString &line, const Cont
 
     if (w0 == QLatin1String("look"))
     {
-        QString name = r.quoted();
-        if (name.isNull())
-            name = r.name(lookNames(ctx));
-        if (name.isEmpty())
-            name = r.word();
+        const QString before = r.src.left(r.i);
+        const bool inQuotes = r.src.mid(r.i).trimmed().startsWith(QLatin1Char('"'));
+        const QStringList folders = lookFolderNames(ctx);
+        auto place = [](Reader t) {             // for cue … | for list
+            if (t.word().toLower() != QLatin1String("for"))
+                return false;
+            const QString what = t.word().toLower();
+            return what == QLatin1String("cue") || (what == QLatin1String("list") && t.atEnd());
+        };
+        const QString name = r.freeName([&](Reader t) {
+            if (place(t))
+                return true;
+            return t.word().toLower() == QLatin1String("in") && plainFolder(t, folders);
+        }, lookNames(ctx));
+        static const QRegularExpression inWord(QStringLiteral("\\S\\s+in\\s+\\S"), QRegularExpression::CaseInsensitiveOption);
+        if (!inQuotes && !name.isNull() && !lookNames(ctx).contains(name, Qt::CaseInsensitive)
+            && (name.contains(QLatin1Char('"')) || inWord.match(name).hasMatch() || lookAt(name) >= 0))
+        {
+            res.needsQuotes = true;
+            return fail(quoteHint(before, name));
+        }
         if (name.trimmed().isEmpty())
             return fail(tr("hit \"name\" [in \"folder\"]"));
         QString folder;
@@ -3200,11 +3605,7 @@ ShowTreeCommand::Result ShowTreeCommand::runLook(const QString &line, const Cont
         if (r.peek().toLower() == QLatin1String("in"))
         {
             r.word();
-            folder = r.quoted();
-            if (folder.isNull())
-                folder = r.name(lookFolderNames(ctx));
-            if (folder.isEmpty())
-                folder = r.word();
+            folder = r.freeName(place, folders);
             folderGiven = true;
         }
         if (r.peek().toLower() == QLatin1String("for"))
@@ -3298,7 +3699,8 @@ ShowTreeCommand::Result ShowTreeCommand::runLook(const QString &line, const Cont
             ctx.list = m_st->looksSection(ctx.production);
             ctx.cue = id;
             ctx.layer = invalidId();
-            res.message = tr("new hit “%1”").arg(name.trimmed());
+            res.message = folderGiven && !folder.isEmpty() ? tr("new hit “%1” in %2").arg(name.trimmed(), folder)
+                                                           : tr("new hit “%1”").arg(name.trimmed());
         }
     }
     else if (w0 == QLatin1String("vcpage"))
@@ -3532,6 +3934,13 @@ bool ShowTreeCommand::candidates(const QString &head, const Context &context, QS
         return true;
     }
     const QString w0 = r.peek().toLower() == QLatin1String("hit") ? QStringLiteral("look") : r.peek().toLower();
+    // Past a name typed without quotes, up to one of @a stops.
+    auto skipName = [&r](const std::function<bool(const QString &)> &stop) {
+        if (!r.quoted().isNull())
+            return;
+        while (!r.atEnd() && !stop(r.peek().toLower()))
+            r.word();
+    };
     if (w0 == QLatin1String("record"))
     {
         r.word();
@@ -3541,11 +3950,29 @@ bool ShowTreeCommand::candidates(const QString &head, const Context &context, QS
         return true;
     }
     if (w0 == QLatin1String("undo") || w0 == QLatin1String("redo") || w0 == QLatin1String("dup")
-        || w0 == QLatin1String("name") || w0 == QLatin1String("paste") || w0 == QLatin1String("reusable")
+        || w0 == QLatin1String("name") || w0 == QLatin1String("rename") || w0 == QLatin1String("paste") || w0 == QLatin1String("reusable")
         || w0 == QLatin1String("unlink") || w0 == QLatin1String("main") || w0 == QLatin1String("subgo")
         || w0 == QLatin1String("follow") || w0 == QLatin1String("inline") || w0 == QLatin1String("hold")
-        || w0 == QLatin1String("fade") || w0 == QLatin1String("section"))
+        || w0 == QLatin1String("fade"))
         return true;
+    if (w0 == QLatin1String("section"))
+    {
+        // rename, or a song there is, then rename.
+        r.word();
+        QStringList songs;
+        const CueList *l = m_st->cueList(context.list);
+        if (l != nullptr && l->isSubCues())
+            l = m_st->listOfCue(l->subOf);
+        if (l != nullptr)
+            for (const Section &sec : m_st->sections(l->id))
+                if (!sec.name.isEmpty() && !songs.contains(sec.name, Qt::CaseInsensitive))
+                    songs << sec.name;
+        if (r.atEnd())
+            *out = QStringList(QStringLiteral("rename")) + songs;
+        else if (!r.name(songs).isEmpty() && r.atEnd())
+            *out = QStringList(QStringLiteral("rename"));
+        return true;
+    }
     if (w0 == QLatin1String("subend"))
     {
         r.word();
@@ -3560,8 +3987,7 @@ bool ShowTreeCommand::candidates(const QString &head, const Context &context, QS
         r.word();
         if (r.peek() == QLatin1String("+"))
             r.word();
-        if (r.src.mid(r.i).trimmed().startsWith(QLatin1Char('"')))
-            r.quoted();
+        skipName([](const QString &w) { return w == QLatin1String("follow") || w == QLatin1String("subgo"); });
         if (r.atEnd())
             *out << QStringLiteral("follow") << QStringLiteral("subgo") << QStringLiteral("of");
         return true;
@@ -3619,9 +4045,11 @@ bool ShowTreeCommand::candidates(const QString &head, const Context &context, QS
         {
             // palette <type> ["name"] [value] [in <folder>]
             const bool formation = paletteTypeWord(r.word()) == QLCPalette::Formation;
-            if (r.src.mid(r.i).trimmed().startsWith(QLatin1Char('"')))
-                r.quoted();
             static const QRegularExpression value(QStringLiteral("^(\\d{1,3}%?|#[0-9a-fA-F]{6})$"));
+            skipName([formation](const QString &w) {
+                return w == QLatin1String("in") || value.match(w).hasMatch()
+                       || (formation && isLineParamKey(attributeKey(w)));
+            });
             if (value.match(r.peek()).hasMatch())
                 r.word();
             // A Formation's settings: spread <n> group <w> cross <w>.
@@ -3693,8 +4121,8 @@ bool ShowTreeCommand::candidates(const QString &head, const Context &context, QS
             *out = lookNames(context);
             return true;
         }
-        if (!nameOr(lookNames(context)))
-            return false;
+        if (r.name(lookNames(context)).isEmpty())
+            skipName([](const QString &w) { return w == QLatin1String("in") || w == QLatin1String("for"); });
         if (r.atEnd())
         {
             *out = QStringList({ "in", "for" });
@@ -3804,7 +4232,9 @@ bool ShowTreeCommand::candidates(const QString &head, const Context &context, QS
     {
         r.word();
         if (r.atEnd())
-            *out = listNames(context);
+            *out = QStringList(QStringLiteral("rename")) + listNames(context);
+        else if (!r.name(listNames(context)).isEmpty() && r.atEnd())
+            *out = QStringList(QStringLiteral("rename"));
         return true;
     }
     if (w0 == QLatin1String("production"))
@@ -3959,8 +4389,7 @@ bool ShowTreeCommand::candidates(const QString &head, const Context &context, QS
         static const QRegularExpression number(QStringLiteral("^\\d+(\\.\\d+)*$"));
         if (w1 != QLatin1String("+") && w1 != QLatin1String("new") && !number.match(w1).hasMatch())
             return false;
-        if (r.src.mid(r.i).trimmed().startsWith(QLatin1Char('"')))
-            r.quoted();
+        skipName([&modes](const QString &w) { return modes.contains(w) || w == QLatin1String("cue-only"); });
         return modeWords();
     }
     if (modes.contains(w0) || w0 == QLatin1String("cue-only"))
@@ -4084,26 +4513,6 @@ QString ShowTreeCommand::tab(const QString &line, const Context &context, QStrin
 /****************************************************************************
  * Spell-check
  ****************************************************************************/
-
-// Edit distance where swapping two neighbours ("recrod") costs one.
-static int typoDistance(const QString &a, const QString &b)
-{
-    const int n = int(a.length()), m = int(b.length());
-    QVector<QVector<int>> d(n + 1, QVector<int>(m + 1));
-    for (int i = 0; i <= n; ++i)
-        d[i][0] = i;
-    for (int j = 0; j <= m; ++j)
-        d[0][j] = j;
-    for (int i = 1; i <= n; ++i)
-        for (int j = 1; j <= m; ++j)
-        {
-            const int cost = a.at(i - 1) == b.at(j - 1) ? 0 : 1;
-            d[i][j] = qMin(qMin(d[i - 1][j] + 1, d[i][j - 1] + 1), d[i - 1][j - 1] + cost);
-            if (i > 1 && j > 1 && a.at(i - 1) == b.at(j - 2) && a.at(i - 2) == b.at(j - 1))
-                d[i][j] = qMin(d[i][j], d[i - 2][j - 2] + 1);
-        }
-    return d[n][m];
-}
 
 // The line's words (a quoted name is one word, quotes kept off).
 static QStringList lineWords(const QString &line)

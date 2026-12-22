@@ -259,7 +259,7 @@ bool BuildCommandBar::runLine(const QString &line)
     }
     // One line, as in the tree: a line that isn't a command is a typo (the
     // fix in the line) or plain words (AI Assist, in Design).
-    if (!r.ok && r.help.isEmpty())
+    if (!r.ok && r.help.isEmpty() && !r.needsQuotes)
     {
         const ShowTreeCommand::Failure f = m_commander->classifyFailure(line, ctx, r.unparsed);
         auto offerFix = [this, &line, &f]() {
