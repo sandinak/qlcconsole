@@ -232,13 +232,17 @@ private:
      *  layer/group node, so reload() can restore collapse state afterward
      *  instead of hard-expanding everything -- see m_collapsedKeys. */
     void collectCollapsedNodes(QTreeWidgetItem *item, QSet<QString> &out) const;
+    /** Open and close the rows as collectCollapsedNodes() recorded them. */
+    void restoreCollapsedNodes(const QSet<QString> &collapsed);
     /** True if the layer/group node identified by (type, id) was collapsed
      *  before the reload() currently in progress captured m_collapsedKeys. */
     bool wasNodeCollapsed(NodeType type, quint32 id) const;
     /** Expand or collapse a node and all of its descendants. */
     static void setSubtreeExpanded(QTreeWidgetItem *node, bool expanded);
     /** Hide tree rows that don't match @p text (matches keep their ancestors
-     *  visible); empty shows everything. Applies "Selected only" too. */
+     *  and what they hold visible); empty shows everything, opened and closed
+     *  as before the search. The selected row stays in view. Applies
+     *  "Selected only" too. */
     void filterTree(const QString &text);
     /** The search box and "Selected only", together, on the rows as built. */
     void applyFilters();
@@ -375,6 +379,10 @@ private:
      *  deliberately closed. Keyed "<NodeType>:<id>"; only meaningful during a
      *  single reload() call, not persisted across app runs. */
     QSet<QString> m_collapsedKeys;
+
+    /** The same keys, as they were when the search began (m_searching). */
+    QSet<QString> m_collapsedBeforeSearch;
+    bool m_searching = false;
 };
 
 /** @} */
