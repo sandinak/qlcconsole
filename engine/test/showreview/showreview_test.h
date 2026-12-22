@@ -154,6 +154,7 @@ private slots:
     /** CUE-17: a press (the candles' Dim) that tracks; quiet released */
     void cue17();
     void cue18();
+    void cue19();
     void ven01();
     void ven02();
     void ven05();

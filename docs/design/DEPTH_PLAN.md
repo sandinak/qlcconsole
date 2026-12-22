@@ -33,7 +33,8 @@ its ROI line (STRATEGY.md guardrail 9).
    the gate; **D4** a command for every Tune setting; **D5** one
    next-depth tip per feature (TIPS.md); **D6** the five tasks below as
    walker flows F-15 to F-19, their click budgets checked.
-4. **G3** fade shapes and per-look delay (built), **G4** cue Link and Loop.
+4. **G3** fade shapes and per-look delay (built), **G4** cue Link and Loop (built,
+   [CUE_LINK_LOOP.md](CUE_LINK_LOOP.md)).
 
 ## The five tasks (walker flows and the user sessions)
 

@@ -66,8 +66,10 @@ group under **Eos** (**Power relays**, **House &amp; Work**,
 **Backstage**). Each **sub** becomes a Playback fader on its scene,
 labelled *Sub N label*, in a new Virtual Console frame **Eos subs**,
 using the sub's up and down times. Bump
-buttons, LTP and exclusive subs, effects and links aren't carried; the
-import report lists everything that didn't come across.
+buttons, LTP and exclusive subs and effects aren't carried; the
+import report lists everything that didn't come across. A cue's **Link** to
+another cue of its list comes as the cue's **Then ▸ Go to cue**; one to a
+cue that isn't there is in the report.
 
 **Check the special circuits.** The import guesses from each channel's
 label, and a label can mislead: a single dimmer called *Cyc Blue* reads as
@@ -89,8 +91,8 @@ rules are on its right-click ▸ **Output Rules…**.
 - **Venues.** The same show plays in many rooms; each room's house rig,
   patch and focus corrections are kept with that venue
   ([House rig and tour package](venues.md)).
-- **Not carried by the import:** bump buttons, LTP and exclusive subs,
-  effects and links. The import report lists everything that didn't come
+- **Not carried by the import:** bump buttons, LTP and exclusive subs
+  and effects. The import report lists everything that didn't come
   across.
 
 ## Learning it in class

@@ -25,6 +25,7 @@
 #include <limits>
 #include <QList>
 #include <QMap>
+#include <QHash>
 #include <QSharedPointer>
 #include <QSet>
 
@@ -59,6 +60,17 @@ typedef struct
     int m_pIntensityOverrideId;         //! An ID to control the step parent intensity
     bool m_subCues;                     //! Its function is a chase held as sub-cues (Sub GO)
 } ChaserRunnerStep;
+
+/** A loop the step playing is in (ChaserStep::linkTimes): steps @a first to
+ *  @a last, the time round it is on (@a pass, from 1) of @a times
+ *  (ChaserStep::LinkUntilGo: until GO). */
+struct ChaserLoopState
+{
+    int first = -1;
+    int last = -1;
+    int pass = 0;
+    int times = 0;
+};
 
 class ChaserRunner final : public QObject
 {
@@ -162,10 +174,39 @@ public:
     /**
      * Compute next step for manual fading
      */
-    int computeNextStep(int currentStepIndex) const;
+    int computeNextStep(int currentStepIndex, bool byItself = false) const;
     /** computeNextStep() as if no step were skipped. */
     int computeNextStepIgnoringSkips(int currentStepIndex) const;
 
+    /** Chaser::cameFrom(). */
+    int cameFrom() const;
+    /** Chaser::currentLoop(). */
+    bool currentLoop(ChaserLoopState *out) const;
+    /** The times each counted loop has gone round so far, by the function of
+     *  its last step (Chaser::stepsAhead()). */
+    QHash<quint32, int> loopPasses() const { return m_loopPasses; }
+
+private:
+    /** Links and loops only act on a list played forward (SingleShot or Loop
+     *  order), by its own clock, not as a cue's sub-cues. */
+    bool linksPlay() const;
+    /** linkedNext(): no link or loop has a say. */
+    static constexpr int NoLink = -2;
+    /** Where a link or a loop sends the list from step @a from: a step, -1
+     *  (a GO out of a loop at the list's end: nothing after), or NoLink. */
+    int linkedNext(int from, bool byItself) const;
+    /** The step went from @a from to @a to: the loops' counts, and where Back
+     *  goes when they aren't neighbours. */
+    void stepMoved(int from, int to, bool back);
+    /** A jump: every loop counts from the start, Back is the step before. */
+    void forgetLoops();
+
+    QHash<quint32, int> m_loopPasses;       //!< loopPasses()
+    QHash<quint32, int> m_loopPassesBefore; //!< ...before the last step change (Back undoes it)
+    int m_cameFrom = -1;                    //!< Not the step before: a link or a loop came from here
+    bool m_canUndoPasses = false;
+
+public:
     /**
      * Get the running step number.
      *

@@ -352,6 +352,10 @@ the same speed (see [Lighting Studio](lighting-studio.md#heads-travel-at-their-r
   Each use plays its own, as saved, and a change to one use's fades stays
   that use's. **Fix** makes them one: every use takes the first use's fades
   (one undo step) ([Reusable layers and cues](show-tree.md#reusable-layers-and-cues)).
+- **CUE-19** A loop until GO with a cue in it that waits for GO: the list
+  stops at that cue, and the GO it waits for leaves the loop, so it never
+  goes round. Set the cue to **Auto-follow**
+  ([Tracking](show-tree.md#tracking), *Loop*).
 
 **Hits**
 

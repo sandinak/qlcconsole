@@ -122,6 +122,20 @@ public:
      *  held (ShowControl::run(), rule 1). Mirrors a Show Tree cue's Fast;
      *  saved as Fast="1", which an older build ignores. */
     bool fast = false;
+    /** Link and Loop (a Show Tree cue's, docs/design/CUE_LINK_LOOP.md): the
+     *  function of the step played after this one, in place of the next in
+     *  the list; invalid: the next, as ever. By function, not index, so it
+     *  holds when steps are added, taken away or moved. */
+    quint32 linkTo = Function::invalidId();
+    /** What @a linkTo is. LinkAlways: a link, taken every time. 2 or more:
+     *  a loop from there to here that plays that many times in all, then
+     *  goes on. LinkUntilGo: a loop that goes round by itself until a GO,
+     *  which leaves it for the step after this one. A loop never goes
+     *  forward. Saved as LinkTo= and LinkTimes=, which an older build
+     *  ignores (the list plays straight through). */
+    static constexpr int LinkAlways = 0;
+    static constexpr int LinkUntilGo = -1;
+    int linkTimes = LinkAlways;
     /** How the step's sub-cues advance: saved as SubCues="SubGo", nothing
      *  for Auto, so older shows read and write unchanged. */
     SubCueMode subCues = Auto;

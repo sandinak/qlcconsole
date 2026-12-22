@@ -53,6 +53,7 @@ class ShowNotesPane;
 class BoardCueEdit;
 class ShowNotesList;
 class QMimeData;
+class QSpinBox;
 class QDoubleSpinBox;
 class QTreeWidgetItem;
 class QFontMetrics;
@@ -1624,6 +1625,16 @@ private:
     QComboBox *m_cueCurve = nullptr;    //!< the fades' curve (FadeShape)
     QDoubleSpinBox *m_cueHold;
     QWidget *m_cueFollowRow = nullptr;
+    /* Then (showtreelink.cpp): the cue after this one -- the next, another
+       (Link), or back round to an earlier one (Loop). */
+    void buildCueThenRow(QWidget *inner, QFormLayout *f);
+    void showCueThen(const ShowTree::CueList &list, int index);
+    void commitCueThen();
+    QWidget *m_cueThenRow = nullptr;
+    QComboBox *m_cueThen = nullptr;
+    QComboBox *m_cueThenCue = nullptr;
+    QSpinBox *m_cueThenTimes = nullptr;
+    QLabel *m_cueThenHint = nullptr;
     QComboBox *m_cueFollowMode = nullptr;
     QDoubleSpinBox *m_cueFollowSecs = nullptr;
     void syncCueFollow();

@@ -283,6 +283,9 @@ void ChaserRunner::setAction(ChaserAction &action)
             if (stopped && m_runnerSteps.size() == 1)
             {
                 ChaserRunnerStep *lastStep = m_runnerSteps.at(0);
+                // A crossfade by hand done: its step change counts as a GO's.
+                if (lastStep->m_index != m_lastRunStepIdx)
+                    stepMoved(m_lastRunStepIdx, lastStep->m_index, false);
                 m_lastRunStepIdx = lastStep->m_index;
                 emit currentStepChanged(m_lastRunStepIdx);
             }
@@ -357,8 +360,131 @@ ChaserRunnerStep *ChaserRunner::currentRunningStep() const
     return NULL;
 }
 
-int ChaserRunner::computeNextStep(int currentStep) const
+/****************************************************************************
+ * Link and Loop (docs/design/CUE_LINK_LOOP.md)
+ ****************************************************************************/
+
+bool ChaserRunner::linksPlay() const
 {
+    return !m_externalClock && !m_subCueHeld && m_chaser->direction() == Function::Forward
+           && (m_chaser->runOrder() == Function::SingleShot || m_chaser->runOrder() == Function::Loop);
+}
+
+int ChaserRunner::linkedNext(int from, bool byItself) const
+{
+    if (from < 0 || !linksPlay())
+        return NoLink;
+    const QList<ChaserStep> steps = m_chaser->steps();
+    if (from >= steps.count())
+        return NoLink;
+    int to = -1, times = 0;
+    /* GO in a loop that runs until GO, whichever of its cues is up: out of
+       it, to the cue after its last one. */
+    for (int last = from; !byItself && last < steps.count(); ++last)
+    {
+        if (!Chaser::resolveLink(steps, last, &to, &times) || times != ChaserStep::LinkUntilGo || to > from)
+            continue;
+        for (int next = last + 1; next < steps.count(); ++next)
+            if (!steps.at(next).skip)
+                return next;
+        return m_chaser->runOrder() == Function::Loop ? m_chaser->firstPlayableStep() : -1;
+    }
+    if (!Chaser::resolveLink(steps, from, &to, &times))
+        return NoLink;
+    // A counted loop that has gone round enough goes on.
+    if (times > 0 && m_loopPasses.value(steps.at(from).fid) + 1 >= times)
+        return NoLink;
+    // One cue, looped: it stays up (write()); a GO goes on.
+    if (to == from && !byItself)
+        return NoLink;
+    return to;
+}
+
+void ChaserRunner::stepMoved(int from, int to, bool back)
+{
+    const QList<ChaserStep> steps = m_chaser->steps();
+    const QHash<quint32, int> before = m_loopPasses;
+    const bool undo = back && m_canUndoPasses;
+    m_canUndoPasses = false;
+    m_cameFrom = -1;
+    if (from < 0 || from >= steps.count() || to < 0 || !linksPlay())
+        return;
+
+    int target = -1, times = 0;
+    if (undo)
+    {
+        // Back over the last step change: the counts as they were then.
+        m_loopPasses = m_loopPassesBefore;
+    }
+    else if (!back)
+    {
+        if (Chaser::resolveLink(steps, from, &target, &times) && times > 0 && target == to
+            && m_loopPasses.value(steps.at(from).fid) + 1 < times)
+            m_loopPasses[steps.at(from).fid]++;
+        // Where Back goes: here, unless that is the step before anyway.
+        int next = from + 1;
+        while (next < steps.count() && steps.at(next).skip)
+            ++next;
+        if (to != next)
+            m_cameFrom = from;
+        m_loopPassesBefore = before;
+        m_canUndoPasses = true;
+    }
+
+    for (int last = 0; last < steps.count(); ++last)
+    {
+        if (!Chaser::resolveLink(steps, last, &target, &times) || times <= 0)
+            continue;
+        const quint32 fid = steps.at(last).fid;
+        if (to < target || to > last)
+            m_loopPasses.remove(fid);               // out of it: from the start next time
+        else if (back && !undo && from > last)
+            m_loopPasses[fid] = times - 1;          // back into one that was over: still over
+    }
+}
+
+void ChaserRunner::forgetLoops()
+{
+    m_loopPasses.clear();
+    m_loopPassesBefore.clear();
+    m_canUndoPasses = false;
+    m_cameFrom = -1;
+}
+
+int ChaserRunner::cameFrom() const
+{
+    return m_cameFrom >= 0 && m_cameFrom < m_chaser->stepsCount() && !m_chaser->isStepSkipped(m_cameFrom)
+           ? m_cameFrom : -1;
+}
+
+bool ChaserRunner::currentLoop(ChaserLoopState *out) const
+{
+    const int at = m_lastRunStepIdx;
+    if (at < 0 || !linksPlay() || holdsRemovedStep())
+        return false;
+    const QList<ChaserStep> steps = m_chaser->steps();
+    for (int last = at; last < steps.count(); ++last)
+    {
+        int to = -1, times = 0;
+        if (!Chaser::resolveLink(steps, last, &to, &times) || times == ChaserStep::LinkAlways || to > at)
+            continue;
+        if (out != nullptr)
+        {
+            out->first = to;
+            out->last = last;
+            out->times = times;
+            out->pass = m_loopPasses.value(steps.at(last).fid) + 1;
+        }
+        return true;
+    }
+    return false;
+}
+
+int ChaserRunner::computeNextStep(int currentStep, bool byItself) const
+{
+    const int linked = linkedNext(currentStep, byItself);
+    if (linked != NoLink)
+        return linked;
     // Past skipped steps (ChaserStep::skip): the one GO will play.
     int next = computeNextStepIgnoringSkips(currentStep);
     for (int guard = 0; next >= 0 && m_chaser->isStepSkipped(next)
@@ -585,6 +711,10 @@ bool ChaserRunner::remapSteps(const QList<ChaserStep> &before, const QList<Chase
             break;
         }
     }
+
+    // Where Back goes after a link: the same cue; gone, the one before.
+    if (m_cameFrom >= 0)
+        m_cameFrom = followStep(before, after, m_cameFrom);
 
     // A jump waiting for the beat or the next write: to the same cue.
     if (m_pendingAction.m_action == ChaserSetStepIndex && m_pendingAction.m_stepIndex >= 0)
@@ -1336,6 +1466,18 @@ int ChaserRunner::getNextStepIndex()
     // Next, Back and auto-follow pass over skipped steps (ChaserStep::skip),
     // stepping on from each in the same way; all skipped: none.
     const int from = m_lastRunStepIdx;
+    if (m_pendingAction.m_action == ChaserPreviousStep)
+    {
+        // Back from a step a link or a loop brought: to where it came from.
+        if (cameFrom() >= 0)
+            return cameFrom();
+    }
+    else
+    {
+        const int linked = linkedNext(from, m_pendingAction.m_action == ChaserNoAction);
+        if (linked != NoLink)
+            return linked;
+    }
     int next = nextStepIndexIgnoringSkips();
     for (int guard = 0; next >= 0 && m_chaser->isStepSkipped(next)
                         && guard < 2 * m_chaser->stepsCount(); ++guard)
@@ -1605,6 +1747,7 @@ bool ChaserRunner::write(MasterTimer *timer, QList<Universe *> universes)
                 else
                     m_lastRunStepIdx = m_pendingAction.m_stepIndex;
                 m_stepStamp = m_pendingAction.m_runStamp;
+                forgetLoops();
 
                 qDebug() << "[ChaserRunner] Starting from step" << m_lastRunStepIdx << "@ offset" << m_startOffset;
                 startNewStep(m_lastRunStepIdx, timer, m_pendingAction.m_masterIntensity,
@@ -1667,6 +1810,18 @@ bool ChaserRunner::write(MasterTimer *timer, QList<Universe *> universes)
             ((m_chaser->tempoType() == Function::Time && step->m_elapsed >= step->m_duration) ||
              (m_chaser->tempoType() == Function::Beats && step->m_elapsedBeats >= step->m_duration)))
         {
+            /* A loop of one cue: it stays up, its hold counted again (its
+               fade in is over) -- let go of and started again, it would dip. */
+            if (step->m_index == m_lastRunStepIdx && m_pendingAction.m_action == ChaserNoAction
+                && linkedNext(step->m_index, true) == step->m_index)
+            {
+                stepMoved(step->m_index, step->m_index, false);
+                m_cameFrom = -1;
+                step->m_elapsed = step->m_fadeIn < step->m_duration ? step->m_fadeIn : 0;
+                step->m_elapsedBeats = 0;
+                continue;
+            }
+
             if (step->m_duration != 0)
                 prevStepRoundElapsed = step->m_elapsed % step->m_duration;
 
@@ -1719,9 +1874,17 @@ bool ChaserRunner::write(MasterTimer *timer, QList<Universe *> universes)
 
     if (m_runnerSteps.isEmpty())
     {
+        const int from = m_lastRunStepIdx;
+        const bool byItself = m_pendingAction.m_action == ChaserNoAction;
+        /* Round a loop by itself is no GO's: a hazard in it fires the first
+           time through only, never over and over with nobody pressing. */
+        const bool round = byItself && linkedNext(from, true) >= 0 && linkedNext(from, true) <= from;
         m_lastRunStepIdx = getNextStepIndex();
         if (m_lastRunStepIdx != -1)
         {
+            stepMoved(from, m_lastRunStepIdx, m_pendingAction.m_action == ChaserPreviousStep);
+            if (round)
+                m_stepStamp = 0;
             int blend = m_pendingAction.m_action == ChaserNoAction ? Chaser::FromFunction : m_pendingAction.m_fadeMode;
             // A GO or Back brings it with its stamp; one it went on to by
             // itself keeps the step before's (an auto-follow after a GO).

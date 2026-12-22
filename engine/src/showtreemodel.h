@@ -426,6 +426,23 @@ namespace ShowTree
          *  step is Fast (ChaserStep::fast). This use's, like its number.
          *  Saved as Fast="1", which an older build ignores. */
         bool fast = false;
+        /** Link and Loop (docs/design/CUE_LINK_LOOP.md): the cue of the same
+         *  list played after this one, in place of the next (invalid: the
+         *  next). What it is, @a loop says -- LoopNone: a link, taken every
+         *  time; 2 or more: a loop, the cues from @a link to this one that
+         *  many times in all, then on; LoopUntilGo: those cues round by
+         *  themselves until a GO, which leaves for the cue after this one.
+         *  Main cues only; this use's, like its number. Its chaser step has
+         *  them (ChaserStep::linkTo). Saved as Link= and Loop= ("go" for
+         *  until GO), which an older build ignores: there the list plays
+         *  straight through. */
+        static constexpr int LoopNone = 0;
+        static constexpr int LoopUntilGo = -1;
+        static constexpr int LoopMax = 999;
+        quint32 link = 0xFFFFFFFF;
+        int loop = LoopNone;
+        bool isLink() const { return link != 0xFFFFFFFF && loop == LoopNone; }
+        bool isLoop() const { return link != 0xFFFFFFFF && loop != LoopNone; }
         /** The colour its text is shown in -- the tree, the Run tab, the VC
          *  Cue Runner and Cue List ("#rrggbb"; empty: its list's, else the
          *  theme's). Only how it reads: nothing plays differently. This

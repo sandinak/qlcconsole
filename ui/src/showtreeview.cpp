@@ -3185,6 +3185,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             connect(m_cueFollowSecs, &QDoubleSpinBox::editingFinished, this, [this]() { commitPendingCueEdits(); });
             m_cueFollowSecs->installEventFilter(this);
         }
+        buildCueThenRow(inner, f);
         {
             // P6: a sub-cue goes on by Sub GO, or by itself after a wait.
             m_cueAdvanceRow = new QWidget(inner);
@@ -4947,6 +4948,19 @@ void ShowTreeView::buildTree()
                                                            .arg(cue.hold / 1000.0) })
                                .join(QStringLiteral("\n\n")).trimmed();
                 }
+                // Link and Loop: what plays after it isn't the row below.
+                if (cue.link != invalidId())
+                {
+                    badges << m_st->cueLinkText(cue.id);
+                    badgeTip = QStringList({ badgeTip, cue.isLink()
+                                ? tr("Link: after this cue the list goes on to that one.")
+                                : cue.loop == Cue::LoopUntilGo
+                                  ? tr("Loop: from here the cues go round again by themselves until a GO, which "
+                                       "plays the cue below.")
+                                  : tr("Loop: the cues from there to here play that many times, then the list goes "
+                                       "on to the cue below.") })
+                               .join(QStringLiteral("\n\n")).trimmed();
+                }
                 if (!list.looks && cue.skip)
                     badges.prepend(tr("skip"));
                 ci->setText(FlagsCol, badges.join(QStringLiteral(", ")));
@@ -6192,6 +6206,8 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
         setCueRow(m_cueCalledAt, cueRows && !list.isSubCues());
         setCueRow(m_cueTlRow, cueRows && !list.isSubCues());
         setCueRow(m_cueFast, cueRows && !list.isSubCues());
+        setCueRow(m_cueThenRow, cueRows && !list.isSubCues());
+        showCueThen(list, index);
         // Only where it means something: a cue that fires a Burst hazard.
         bool firesBurst = false;
         // The hazards' levels in this cue, worked out once and for them
@@ -6543,6 +6559,7 @@ void ShowTreeView::showCuePage(const CueList &list, int index)
     markCueRowSet(m_cueControls, m_cueRowWanted.value(m_cueControls, true));
     markCueRowSet(m_cueSkip, cue.skip);
     markCueRowSet(m_cueFast, cue.fast);
+    markCueRowSet(m_cueThenRow, cue.link != invalidId());
     markCueRowSet(m_cueNoMib, cue.noMoveInBlack);
     markCueRowSet(m_cueTcRow, cue.timecode >= 0);
     markCueRowSet(m_cueCalledAt, cue.calledAt >= 0);
@@ -6585,7 +6602,7 @@ void ShowTreeView::markCueRowSet(QWidget *row, bool set)
 bool ShowTreeView::cueRowResettable(QWidget *row) const
 {
     return row == m_cueColour || row == m_cueBlockingRow || row == m_hitOverride || row == m_cueSkip
-           || row == m_cueFast || row == m_cueNoMib || row == m_cueCurve;
+           || row == m_cueFast || row == m_cueNoMib || row == m_cueThenRow || row == m_cueCurve;
 }
 
 bool ShowTreeView::resetCueRow(QWidget *row)
@@ -6600,6 +6617,8 @@ bool ShowTreeView::resetCueRow(QWidget *row)
         return m_st->setCuesFadeShape({ m_pageCue }, FadeShape::Linear);
     if (row == m_cueBlockingRow)
         return m_st->setCuesBlocking({ m_pageCue }, invalidId());
+    if (row == m_cueThenRow)
+        return m_st->setCueLink(m_pageCue, invalidId(), Cue::LoopNone);
     QAbstractButton *box = qobject_cast<QAbstractButton *>(row);
     if (box == nullptr)
         box = row->findChild<QAbstractButton *>();
@@ -6630,7 +6649,7 @@ void ShowTreeView::registerCueTabs()
         for (QWidget *w : ws)
             m_cueRowTab.insert(w, int(t));
     };
-    put({ m_cueNumber, m_cueName, m_cueFadeIn, m_cueFadeOut, m_cueCurve, m_cueFollowRow, m_cueColour, m_lookFiredBy, m_hitWhen, m_hitLearn, m_cueSubGoRow, m_cueControls, m_cueReuse, m_hitOverride,
+    put({ m_cueNumber, m_cueName, m_cueFadeIn, m_cueFadeOut, m_cueCurve, m_cueFollowRow, m_cueThenRow, m_cueColour, m_lookFiredBy, m_hitWhen, m_hitLearn, m_cueSubGoRow, m_cueControls, m_cueReuse, m_hitOverride,
           m_cueLooks->parentWidget(), m_cueLayers->parentWidget(), m_cueBlockingRow }, CueEditTab);
     put({ m_cueMode, m_cueBase, m_cueMix, m_cueIncludes->parentWidget(), m_cueTracked,
           m_cueNext }, CueTrackingTab);
@@ -6658,7 +6677,7 @@ void ShowTreeView::registerCueTabs()
     }
     // What Student keeps behind More Cue Settings: not a lesson's, and
     // Timing's rows (the tab folds; its fades are on Edit already).
-    m_cueFoldRows = { m_cueCurve, m_cueColour, m_cueSubGoRow, m_cueControls, m_cueReuse, m_cueBlockingRow,
+    m_cueFoldRows = { m_cueCurve, m_cueThenRow, m_cueColour, m_cueSubGoRow, m_cueControls, m_cueReuse, m_cueBlockingRow,
                       m_hitOverride, m_cueAdvanceRow, m_cueSubCues, m_subEnd, m_cueTcRow, m_cueCalledAt, m_cueTlRow, m_cueNoMib,
                       m_cueSkip, m_cueFast, m_cueSpotterResume, m_cueBurstLimit, m_cueSpotters };
     m_cueFoldRows.remove(nullptr);
@@ -6722,7 +6741,8 @@ void ShowTreeView::applyStudentCuePage()
             // Name, then the lights, then the timing, then the fold (the
             // curve first in it, next to the fades it shapes).
             const QList<QWidget *> up = { m_cueLayers->parentWidget(), m_cueLooks->parentWidget(), m_cueFadeIn,
-                                          m_cueFadeOut, m_cueFollowRow, m_cueMore, m_cueMoreLevel, m_cueCurve };
+                                          m_cueFadeOut, m_cueFollowRow, m_cueMore, m_cueMoreLevel,
+                                          m_cueCurve, m_cueThenRow };
             for (QWidget *w : up)
                 order.removeAll(w);
             int at = order.indexOf(m_cueName) + 1;

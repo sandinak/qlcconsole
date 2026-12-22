@@ -2507,6 +2507,38 @@ void ShowReview_Test::cue18()
     QVERIFY(quiet("CUE-18"));
 }
 
+/* CUE-19: a loop until GO with a cue that waits for GO never goes round. */
+void ShowReview_Test::cue19()
+{
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 lid = st->addCueList(st->addProduction("Show"), "Main");
+    QList<quint32> cues;
+    for (const char *name : { "Dusk", "Sunset", "Night", "Opener" })
+        cues << st->addCue(lid, int(cues.count()) - 1, name);
+    auto hold = [&](int i, uint ms) {
+        ShowTree::Cue c = *st->cue(cues[i]);
+        c.hold = ms;
+        st->setCue(c);
+    };
+    hold(0, 1000);
+    hold(2, 1000);
+    QVERIFY(quiet("CUE-19"));
+    QVERIFY(st->setCueLink(cues[2], cues[0], ShowTree::Cue::LoopUntilGo));
+    QVERIFY(fires("CUE-19"));
+    const ReviewFinding f = findings("CUE-19").first();
+    QVERIFY2(f.message.contains("Night") && f.message.contains("Sunset"), qPrintable(f.message));
+    // Skipped, a number of times, or on Auto-follow: nothing to say.
+    st->setCuesSkipped({ cues[1] }, true);
+    QVERIFY(quiet("CUE-19"));
+    st->setCuesSkipped({ cues[1] }, false);
+    QVERIFY(st->setCueLink(cues[2], cues[0], 3));
+    QVERIFY(quiet("CUE-19"));
+    QVERIFY(st->setCueLink(cues[2], cues[0], ShowTree::Cue::LoopUntilGo));
+    QVERIFY(fires("CUE-19"));
+    hold(1, 0);
+    QVERIFY(quiet("CUE-19"));
+}
+
 /****************************************************************************
  * Venues and focus
  ****************************************************************************/
