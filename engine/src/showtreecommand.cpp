@@ -1218,6 +1218,10 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
     // Values typed as a level or a hex: the palettes they came to (reused
     // or new), to say so.
     QList<quint32> valuePalettes, madeNew;
+    /* A value this line already typed: the palette it came to, reused, not
+       made again ("Steps, StepTops colour #ff6600" sets it on each layer in
+       turn, and findPalette() does not see one made inside this batch). */
+    QHash<QString, quint32> typedHere;
     if (!buildMode)
         m_st->beginBatch(r.src);
     QString buildError;
@@ -1663,24 +1667,32 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                     // one (D11/D21 as changed 2026-10-17): adjusting it later
                     // adjusts every cue that uses it.
                     const QVariantList v { qRound(m.captured(1).toInt() * 255.0 / 100.0) };
-                    pid = m_st->findPalette(QLCPalette::Dimmer, v, ctx.list, ctx.recentPalettes);
+                    const QString typed = QStringLiteral("Dimmer:") + w.toLower();
+                    pid = typedHere.value(typed, QLCPalette::invalidId());
+                    if (pid == QLCPalette::invalidId())
+                        pid = m_st->findPalette(QLCPalette::Dimmer, v, ctx.list, ctx.recentPalettes);
                     if (pid == QLCPalette::invalidId())
                     {
                         pid = m_st->createNamedPalette(QLCPalette::Dimmer, v);
                         madeNew << pid;
                     }
+                    typedHere.insert(typed, pid);
                     valuePalettes << pid;
                 }
                 else if (key == KeyColour && hex.match(w).hasMatch())
                 {
                     r.word();
                     const QVariantList v { QLCPalette::colorToString(QColor(w), QColor(Qt::black)) };
-                    pid = m_st->findPalette(QLCPalette::Color, v, ctx.list, ctx.recentPalettes);
+                    const QString typed = QStringLiteral("Color:") + w.toLower();
+                    pid = typedHere.value(typed, QLCPalette::invalidId());
+                    if (pid == QLCPalette::invalidId())
+                        pid = m_st->findPalette(QLCPalette::Color, v, ctx.list, ctx.recentPalettes);
                     if (pid == QLCPalette::invalidId())
                     {
                         pid = m_st->createNamedPalette(QLCPalette::Color, v);
                         madeNew << pid;
                     }
+                    typedHere.insert(typed, pid);
                     valuePalettes << pid;
                 }
                 else if (key == KeyColour && !(macroName = r.name(colourMacroNames())).isEmpty())
@@ -2261,7 +2273,9 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
     {
         error = ctx.cue == invalidId() ? tr("Select a cue first.") : modeWords();
     }
-    else if (!buildMode && (ctx.cue == invalidId() || list->indexOf(ctx.cue) < 0))
+    // section needs only a list: + Section starts an empty list's first song.
+    else if (!buildMode && w0 != QLatin1String("section")
+             && (ctx.cue == invalidId() || list->indexOf(ctx.cue) < 0))
     {
         error = tr("Select a cue first (or: cue 1.0.0 \"name\").");
     }
@@ -2922,10 +2936,17 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
     res.message = res.message.isEmpty() ? QStringLiteral("✓ %1").arg(r.src)
                                         : QStringLiteral("✓ %1").arg(res.message);
     QStringList said;
+    QList<quint32> saidOf;      // a value set on a layer each is said once
     for (quint32 pid : valuePalettes)
+    {
+        if (saidOf.contains(pid))
+            continue;
+        saidOf << pid;
         if (const QLCPalette *p = m_doc->palette(pid))
-            said << (madeNew.contains(pid) ? tr("new palette “%1” in %2").arg(p->name(), p->path())
-                                           : tr("reused “%1”").arg(p->name()));
+            said << (!madeNew.contains(pid) ? tr("reused “%1”").arg(p->name())
+                     : p->path().isEmpty() ? tr("new palette “%1”").arg(p->name())
+                                           : tr("new palette “%1” in %2").arg(p->name(), p->path()));
+    }
     if (!said.isEmpty())
         res.message += QStringLiteral(" — ") + said.join(QStringLiteral(", "));
     res.context = ctx;

@@ -6015,7 +6015,9 @@ int ShowTreeController::ownOneOffs(QList<Production> &work, const QList<Producti
             for (const QList<quint32> *ids : { &l.palettes, &l.own })
                 for (quint32 pid : *ids)
                 {
-                    if (!m_inlinePalettes.contains(pid))
+                    // A palette this command is making as a named one is
+                    // shared on purpose (a value typed on a layer each).
+                    if (!m_inlinePalettes.contains(pid) || m_batchNamed.contains(pid))
                         continue;
                     auto it = firstPlace.constFind(pid);
                     if (it == firstPlace.constEnd())

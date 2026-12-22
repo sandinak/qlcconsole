@@ -1,0 +1,69 @@
+---
+title: "2.8 Student handout"
+parent: "Lesson 2.8 — Typing the show (optional)"
+grand_parent: "Level 2 — Intermediate"
+nav_order: 2
+---
+
+# Lesson 2.8 — Typing the show
+
+**Student handout: the words on one page.** Keep it beside the keyboard.
+
+## Why this matters
+
+A designer calls a look out loud: *"Steps in magenta, at full"*. On the
+command line you type the same words. Every line is something you already
+do with the mouse, and every line is one step that `undo` takes back.
+
+## Getting there
+
+| Do | How |
+|---|---|
+| Go to the line | Click the box along the bottom of the **SHOW TREE** tab, or press **:** in the tree |
+| Run a line | **Return** |
+| Every word, with examples | `help` (one word: `help cue`). **Esc** closes it |
+| Finish a word | **Tab**; **Tab** again for the next match |
+| Last lines again | **↑** and **↓** |
+| A typo | The line puts it right and asks *Did you mean…?*: **Return** runs it, **Esc** gives your typing back |
+| Take a line back | `undo` (`redo` puts it back) |
+
+## Building
+
+| Type | Does |
+|---|---|
+| `production "Spring Show"` | Selects the production, or makes it |
+| `list "Spring Show"` | Selects the cue list, or makes it |
+| `cue 1.0.1 "Pose"` | Makes cue 1.0.1 named Pose (or selects it), and selects it |
+| `name "Pose"` | Names the selected cue |
+| `cue + "Verse"` | A new cue after the selected one, selected |
+| `cue 1.0.3` | Selects cue 1.0.3 |
+| `cue + "Bridge" block` | A new cue that starts from nothing |
+
+## Looks (on the selected cue)
+
+| Type | Does |
+|---|---|
+| `Steps colour Magenta dimmer Full` | The Steps layer: a colour and a level |
+| `StepTops dimmer 75` | A level by number (0 to 100) |
+| `Steps colour #ff6600` | A colour by its code (a palette is made if none has it) |
+| `Steps, StepTops dimmer 30` | A layer **each** (with a comma) |
+| `TrussW-RGB TrussC-RGB colour Cyan` | **One** layer for both (no comma) |
+| `AT-Spots aim "Soloist DS"` | Points them at a stage target |
+| `release Steps` | The steps let go after this cue |
+
+## Timing
+
+| Type | Does |
+|---|---|
+| `fade 3` | Fade in and out over 3 seconds |
+| `fade in 0 out 2` | Snap in, 2 seconds out |
+| `hold 4` | The next cue plays by itself 4 seconds after this one has faded in |
+
+## Busking
+
+| Type | Does |
+|---|---|
+| `hit "Red Stab"` | Makes a hit and selects it: the next line is its look |
+| `vcpage` | A Virtual Console button for each hit |
+
+**Names with a space go in quotes:** `"Warm White"`, `"Soloist DS"`.

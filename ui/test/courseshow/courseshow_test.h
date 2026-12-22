@@ -240,6 +240,12 @@ private slots:
      *  the master at 0, the finish has them mended. */
     void lessonThreeNineFindsTheFaults();
 
+    /** Lesson 2.8 (optional), typing the show: every line the class types,
+     *  part by part, on the Lesson 1.1 start file, each checked as the
+     *  student page says (Tab, a typo put right, ↑, undo); with
+     *  COURSE_SHOTS, the lesson's pictures. */
+    void lessonTypingTheShow();
+
 private:
     bool open(const QString &path);
     ShowTreeView *showTree() const;
