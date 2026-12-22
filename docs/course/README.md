@@ -10,21 +10,20 @@ A course for high-school show choir tech crews: from "why does a show
 have lighting?" to programming and running a real show in **qlcconsole**, on a
 virtual copy of a show choir stage.
 
-> **Status (2026-11-29, qlcconsole 0.5.2):** **Levels 0, 1 and 2 are ready**:
-> every app step is checked by the course test on 0.5.2, and their pictures
-> (Level 0 and Lesson 0.8, Levels 1 and 2) were retaken on it. **Level 0**
-> has 8 lessons (seven short lighting concepts lessons, then the virtual
-> stage), **Level 1** 5 lessons and the Level 1 check, **Level 2** 7 lessons
-> and the Level 2 check. All ten **Level 3** lessons (3.1 to 3.9 and the
-> optional 3.10) are written, but Level 3 is not ready: the Part 3 of 3.1,
-> 3.2 and 3.4 waits on the real rig, and 3.3, 3.7 and 3.10 have no pictures from 0.5.2
-> yet. Photos of real hardware are marked in the lessons.
+> **Status (2026-12-22, qlcconsole 0.6.0):** the steps of every lesson that
+> uses the app (0.8 to 3.10) are checked on 0.6.0, and each student page can
+> be worked through alone, in order, from [Lesson
+> 0.1](https://sandinak.github.io/qlcconsole/class/0-1/) to the
+> end. Many pictures are still from 0.5.2, so the top bar and the cue page
+> look a little different: go by the words. The parts of 3.1, 3.2 and 3.4
+> done on the real rig wait for it.
 
 ## Start here
 
 | I am… | Go to |
 |---|---|
-| A student | Your lesson's link, from your teacher: one page with the show file, the steps, the exit ticket and the at-home task |
+| A student working alone | [Install qlcconsole](https://sandinak.github.io/qlcconsole/class/install/), then [Lesson 0.1](https://sandinak.github.io/qlcconsole/class/0-1/); each page links to the next |
+| A student in a class | Your lesson's link, from your teacher: one page with the show file, the steps, the exit ticket and the at-home task |
 | A student on a Chromebook, or without the app | [Editing on a Chromebook](class/chromebook/): the web editor opens the lesson's show file in the browser, then you finish on a lab computer. The [Show Tree practice version](web/index.html) is a browser-only trial of Lesson 1.1 |
 | The teacher | On GitHub, not on this site: [Course plan](https://github.com/sandinak/qlcconsole/blob/main/docs/course/COURSE_PLAN.md) · start with [Lesson 0.1](https://github.com/sandinak/qlcconsole/blob/main/docs/course/level-0/lesson-01/teacher-guide.md) |
 | Anyone | [Glossary](GLOSSARY.md) · [The teaching show](rig.md) |
@@ -46,7 +45,7 @@ guide starts with its link and a QR code to give students.
 | [0 — Lighting concepts](level-0/index.md) | Why we light; what light does; building a look; what the audience reads; lighting a song; anticipation and momentum; running a show and busking — no computers. Then the virtual stage | 8 (written) |
 | [1 — Basics](level-1/index.md) | A song → cues: colour, intensity, direction, timing, GO ("Everybody Scream") | 5 (written) |
 | [2 — Intermediate](level-2/index.md) | Tracking, palettes, effects, moving lights, busking | 7 (written) |
-| [3 — Advanced](level-3/index.md) | Patching, fixtures, reading and building the rig, show control, focus and touring, house lights and power, running a real show — on the real rig from December/January; an optional lesson for students coming from Eos | 10 (7 written) |
+| [3 — Advanced](level-3/index.md) | Patching, fixtures, reading and building the rig, show control, focus and touring, house lights and power, running a real show — on the real rig from December/January; an optional lesson for students coming from Eos | 10 (written) |
 
 ## The user guide
 

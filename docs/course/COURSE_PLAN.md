@@ -620,11 +620,10 @@ child layers (2.3), effects (2.4), formations (2.5), hits (2.6), sub-cues
   allow qlcconsole.org). Once the page has loaded it works offline. After a
   change to `webeditor/`, `tools/site/publish-webeditor.sh` puts the new
   build there (`--dry-run` first).
-- [ ] **`lesson-1-1-web-start.qlcc`.** The page can't make the first
-  Production or cue list. Once, in the app: open `lesson-1-1-start.qlcc`,
-  do steps 5 and 6 of Lesson 1.1 (**+ Production** `Spring Show`, **+ Cue
-  List** `01-Everybody Scream`), **Save As**. Give it to the Chromebook
-  students with the other start files.
+- [x] **`lesson-1-1-web-start.qlcc`.** The page can't make the first
+  Production or cue list, so this file has steps 5 and 6 of Lesson 1.1 done
+  (`Spring Show`, `01-Everybody Scream`). The course test makes it; the
+  student page downloads it.
 - [ ] **Try it once yourself** on a Chromebook with a lesson file: open,
   edit, save, open on the lab computer and read the footer.
 

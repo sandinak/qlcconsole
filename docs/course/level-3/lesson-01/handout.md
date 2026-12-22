@@ -188,7 +188,7 @@ Branson shows the mapping at the node.
 
 | Problem | Try |
 |---|---|
-| **Add ▾** is greyed out | You're in Operate. Click **Design** at the top right. |
+| **Add ▾** is greyed out | You're in Operate. Click **Operate** at the top right to go back to Design. |
 | The red error stays | The address overlaps a light. Pick the next free one, or read the grid in the universe. |
 | **Apply** is greyed out | The dialog still shows a conflict: read its summary line and the **Status** column. |
 | The Patch List is empty | Open the show first. |

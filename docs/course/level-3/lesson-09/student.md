@@ -6,6 +6,9 @@ permalink: /class/3-9/
 nav_exclude: true
 search_exclude: true
 today: "Find what is wrong with a show left in a state, with Show Review and "Why is this on?", mend it, and accept what is on purpose."
+solo: "Read each *tell your partner* as *write it down*."
+next: 3-check
+next_title: "Level 3 check: Preshow check and a song"
 files: [lesson-3-9-start.qlcc]
 app: true
 words:

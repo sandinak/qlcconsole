@@ -6,6 +6,8 @@ permalink: /class/2-7/
 nav_exclude: true
 search_exclude: true
 today: "Put a stomp inside the chorus: sub-cues taken with Sub GO and one that follows by itself, then play them in the Run tab."
+next: 2-check
+next_title: "Level 2 check: Design and program one full song"
 files: [lesson-2-7-start.qlcc]
 app: true
 words:
@@ -45,7 +47,7 @@ Why is the stomp a Sub GO, and its end automatic?
    box; **White** and **Full** onto its row.
 5. **More ▾ → + Sub-cue**: `Stomp Out`. Drag **Out** onto its Lanterns
    row.
-6. **Advance**: **Auto-follow after**, type `0.5`, **Return**.
+6. On its **Timing** tab, **Advance**: **Auto-follow after**, type `0.5`, **Return**.
 
    ![Stomp Out](../../images/lesson-2-7/stomp-out.png)
 

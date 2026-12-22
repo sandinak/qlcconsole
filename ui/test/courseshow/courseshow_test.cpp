@@ -159,6 +159,9 @@ const QString kShows = kCourse + QStringLiteral("/shows");
 const QString kClassroom = kShows + QStringLiteral("/ShowChoir-Classroom.qlcc");
 const QString kL1Start = kShows + QStringLiteral("/lesson-1-1-start.qlcc");
 const QString kL1Finish = kShows + QStringLiteral("/lesson-1-1-finish.qlcc");
+// The Chromebook path's: the start with steps 5 and 6 done (the web editor
+// can't make the first production or cue list).
+const QString kL1WebStart = kShows + QStringLiteral("/lesson-1-1-web-start.qlcc");
 const QString kL2Start = kShows + QStringLiteral("/lesson-1-2-start.qlcc");
 const QString kL2Finish = kShows + QStringLiteral("/lesson-1-2-finish.qlcc");
 const QString kL36Start = kShows + QStringLiteral("/lesson-3-6-start.qlcc");
@@ -191,7 +194,8 @@ QString levelThreeFile(int lesson, const char *kind)
 /* A course show file at its lesson's level (WORKSPACE_LEVELS.md §5): Level
    on <Workspace>, as App::saveXML() writes it -- "student", or nothing at
    Standard. Levels 0-2 and 3.8, 3.9 are Student's; 3.5 and 3.6 are Standard's
-   (Connections editing, Focus This Cue and the Venues). */
+   (Connections editing, Focus This Cue and the Venues), and so is the
+   classroom show, which 3.1-3.4 and 3.7 patch, rig and give output rules. */
 bool stampLevel(const QString &path, const QString &level)
 {
     QFile f(path);
@@ -846,6 +850,28 @@ ShowTreeView *CourseShow_Test::showTree() const
 /* Lesson 1, done with the mouse as the handout says: the buttons, the
    dialogs, the Name box, the drags from the Library onto the cue page. Each
    step checks what the handout's "you should see" line says. */
+static bool lessonOneSong(Doc *doc, ShowTreeView *view)
+{
+    ShowTreeController *st = doc->showTree();
+    // Step 5: + Production, "Spring Show".
+    answerNextInputDialog(QStringLiteral("Spring Show"));
+    stFind<QToolButton>(view, "stNewProduction")->click();
+    settle();
+    if (st->productions().count() != 1 || st->productions().first().name != "Spring Show"
+        || view->currentKind() != ShowTreeView::ProductionNode)
+        { qWarning() << "lesson 1 by mouse: step failed at line" << __LINE__ << describe(doc); return false; }
+
+    // Step 6: + Cue List, "01-Everybody Scream" -- Tracking.
+    answerNextInputDialog(QStringLiteral("01-Everybody Scream"));
+    stFind<QToolButton>(view, "stNewList")->click();
+    settle();
+    if (view->currentKind() != ShowTreeView::ListNode
+        || st->productions().first().lists.count() != 1
+        || st->productions().first().lists.first().mode != ListMode::Tracking)
+        { qWarning() << "lesson 1 by mouse: step failed at line" << __LINE__ << describe(doc); return false; }
+    return true;
+}
+
 static bool lessonOneByMouse(Doc *doc, ShowTreeView *view)
 {
     ShowTreeController *st = doc->showTree();
@@ -856,24 +882,10 @@ static bool lessonOneByMouse(Doc *doc, ShowTreeView *view)
     if (hint == nullptr || page == nullptr || zone == nullptr || name == nullptr)
         { qWarning() << "lesson 1 by mouse: step failed at line" << __LINE__ << describe(doc); return false; }
 
-    // Step 1: + Production, "Spring Show".
-    answerNextInputDialog(QStringLiteral("Spring Show"));
-    stFind<QToolButton>(view, "stNewProduction")->click();
-    settle();
-    if (st->productions().count() != 1 || st->productions().first().name != "Spring Show"
-        || view->currentKind() != ShowTreeView::ProductionNode)
-        { qWarning() << "lesson 1 by mouse: step failed at line" << __LINE__ << describe(doc); return false; }
+    if (!lessonOneSong(doc, view))
+        return false;
 
-    // Step 2: + Cue list, "01-Everybody Scream" -- Tracking.
-    answerNextInputDialog(QStringLiteral("01-Everybody Scream"));
-    stFind<QToolButton>(view, "stNewList")->click();
-    settle();
-    if (view->currentKind() != ShowTreeView::ListNode
-        || st->productions().first().lists.count() != 1
-        || st->productions().first().lists.first().mode != ListMode::Tracking)
-        { qWarning() << "lesson 1 by mouse: step failed at line" << __LINE__ << describe(doc); return false; }
-
-    // Steps 3-8: three cues, each a group dropped on the dashed area and a
+    // Steps 7-13: three cues, each a group dropped on the dashed area and a
     // colour and a level dropped on its row.
     struct Step { QString cue, number, group, colour, level; };
     const QList<Step> steps = {
@@ -982,7 +994,7 @@ void CourseShow_Test::buildTheShows()
     }
     QVERIFY2(view->runCommand(kFleshCommand), qPrintable(view->commandMessage()));
     QCOMPARE(m_app->saveXML(kClassroom), QFile::NoError);
-    QVERIFY(stampLevel(kClassroom, lessonLevel(QStringLiteral("0.8"))));
+    QVERIFY(stampLevel(kClassroom, QStringLiteral("standard")));
     // Lesson 3.6 is the one lesson that expects Teaching mode (decided, can
     // change): its start file is the classroom show with it on.
     doc->teachingSettings()->setLesson(QStringLiteral("3.6"), QString());
@@ -994,9 +1006,38 @@ void CourseShow_Test::buildTheShows()
     QCOMPARE(m_app->saveXML(kL1Start), QFile::NoError);
     QVERIFY(stampLevel(kL1Start, lessonLevel(QStringLiteral("1.1"))));
 
+    buildTheWebStart();
     QVERIFY(open(kL1Start));
     QVERIFY(lessonOneByMouse(m_app->doc(), showTree()));
     QCOMPARE(m_app->saveXML(kL1Finish), QFile::NoError);
+    m_app->doc()->resetModified();
+}
+
+void CourseShow_Test::buildTheWebStart()
+{
+    if (qEnvironmentVariable("COURSE_BUILD").isEmpty() && qEnvironmentVariable("COURSE_RIG").isEmpty())
+        QSKIP("set COURSE_BUILD to write lesson-1-1-web-start.qlcc");
+    QVERIFY(open(kL1Start));
+    QVERIFY(lessonOneSong(m_app->doc(), showTree()));
+    QCOMPARE(m_app->saveXML(kL1WebStart), QFile::NoError);
+    QVERIFY(stampLevel(kL1WebStart, lessonLevel(QStringLiteral("1.1"))));
+    m_app->doc()->resetModified();
+}
+
+void CourseShow_Test::lessonOneFromTheWebStart()
+{
+    // The file is the start file with steps 5 and 6 done and nothing else.
+    QVERIFY(open(kL1WebStart));
+    QCOMPARE(describe(m_app->doc()), kLessonOneResult.mid(0, 1));
+    // Its first cue is the page's and the lesson's 1.0.0.
+    ShowTreeView *view = showTree();
+    const quint32 list = m_app->doc()->showTree()->productions().first().lists.first().id;
+    QVERIFY(view->selectNode(list));
+    stFind<QToolButton>(view, "stNewCue")->click();
+    settle();
+    const Cue *cue = m_app->doc()->showTree()->cue(view->currentCueId());
+    QVERIFY(cue != nullptr);
+    QCOMPARE(cue->number, QStringLiteral("1.0.0"));
     m_app->doc()->resetModified();
 }
 
@@ -1011,7 +1052,7 @@ void CourseShow_Test::theTeachingShowIsSafeAndComplete()
     QVERIFY(open(kClassroom));
     QVERIFY(!m_app->doc()->teachingSettings()->enabled());
 
-    QStringList shows = { kClassroom, kL36Start, kL1Start, kL1Finish, kL2Start, kL2Finish, kL3Start, kL3Finish,
+    QStringList shows = { kClassroom, kL36Start, kL1Start, kL1WebStart, kL1Finish, kL2Start, kL2Finish, kL3Start, kL3Finish,
                           kL4Start, kL4Finish, kL5Start };
     // Level 2's, as many as are written.
     for (int n = 1; n <= kLevelTwoLessons; ++n)
