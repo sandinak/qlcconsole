@@ -37,8 +37,8 @@
  */
 
 /**
- * A Brother PT-P710BT (P-touch CUBE Plus) printed to over USB, with no
- * printer driver: Brother makes none for the Mac, so the printer never shows
+ * A Brother PT-P710BT (P-touch CUBE Plus) printed to over USB, or over
+ * Bluetooth when it is paired with the Mac, with no printer driver: Brother makes none for the Mac, so the printer never shows
  * in the system's print dialog there. The bytes are Brother's published
  * "Raster Command Reference PT-E550W/P750W/P710BT" (v1.02).
  *
@@ -50,7 +50,7 @@ class QLC_UI_EXPORT PTouch
     Q_DECLARE_TR_FUNCTIONS(PTouch)
 
 public:
-    /** The way to the printer: the USB one, or a test's. Used from one thread. */
+    /** The way to the printer: USB, Bluetooth, or a test's. Used from one thread. */
     class QLC_UI_EXPORT Link
     {
     public:
@@ -65,15 +65,19 @@ public:
         virtual void close() = 0;
     };
 
-    /** This computer can print to it over USB without a driver (a Mac). */
+    /** This computer can print to it without a driver (a Mac). */
     static bool isSupported();
-    /** One is plugged in and on. */
+    /** One is on USB and turned on. */
     static bool isConnected();
-    /** The way to the one plugged in; null where isSupported() is false. */
+    /** One is paired over Bluetooth (on or not). Only when the user prints:
+     *  the first call makes macOS ask to allow Bluetooth. */
+    static bool isPaired();
+    /** The way to the one on USB, else to the one paired; null where isSupported() is false. */
     static std::unique_ptr<Link> createLink();
     /** Tests: @p make in place of the USB link, @p connected what
-     *  isConnected() says. A null @p make: never the real printer, none there. */
-    static void setLinkForTest(const std::function<Link *()> &make, bool connected);
+     *  isConnected() says, @p paired isPaired(). A null @p make: never the
+     *  real printer, none there. */
+    static void setLinkForTest(const std::function<Link *()> &make, bool connected, bool paired = false);
 
     /** Dots an inch, both ways. */
     static constexpr int kDpi = 180;
@@ -152,7 +156,7 @@ namespace PTouchUi
         Cancelled
     };
     /** Prints @p labels on the P-touch: asks first (how many, on what
-     *  tape), and, with none plugged in, says how to connect it, or to use
+     *  tape), and, with none on USB or paired, says how to connect it, or to use
      *  P-touch Editor with @p saveText ("Save PNGs…"). Progress and the end
      *  go on @p status. */
     QLC_UI_EXPORT Answer print(QWidget *parent, const QList<QImage> &labels, int tapeMm,

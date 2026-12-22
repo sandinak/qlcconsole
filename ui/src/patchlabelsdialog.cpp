@@ -117,8 +117,8 @@ PatchLabelsDialog::PatchLabelsDialog(const QList<PatchList::Row> &all,
     foreach (const PatchLabels::Sheet &s, PatchLabels::sheets())
         m_sheet->addItem(s.name, s.key);
     m_sheet->setToolTip(PTouch::isSupported()
-                            ? tr("The Brother PT-P710BT preset prints straight to the P-touch over its USB "
-                                 "cable; it needs no driver")
+                            ? tr("The Brother PT-P710BT preset prints straight to the P-touch over USB or "
+                                 "Bluetooth; it needs no driver")
                             : tr("The Brother PT-P710BT preset picks that printer when it is installed"));
     form->addRow(tr("Stock:"), m_sheet);
 

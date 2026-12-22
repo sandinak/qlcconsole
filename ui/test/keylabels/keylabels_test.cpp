@@ -859,11 +859,21 @@ void KeyLabels_Test::printAsksThenPrintsOrSaysHowToConnect()
     said.clear();
     press(QStringLiteral("ptouchSave"));
     QCOMPARE(PTouchUi::print(&parent, labels, 12, QStringLiteral("Save PNGs…"), &status), PTouchUi::SaveInstead);
-    QVERIFY(said.value(0).contains(QStringLiteral("USB cable (not Bluetooth)")));
+    QVERIFY(said.value(0).contains(QStringLiteral("USB cable, or pair it")));
     QVERIFY(said.value(0).contains(QStringLiteral("P-touch Editor")));
     press(QStringLiteral("ptouchOther"));
     QCOMPARE(PTouchUi::print(&parent, labels, 12, QStringLiteral("Save PNGs…"), &status), PTouchUi::SystemDialog);
     QCOMPARE(p.pages.size(), 2);
+
+    // Paired, not on USB: over Bluetooth, and it says so.
+    PTouch::setLinkForTest([&p]() { return new FakeLink(&p); }, false, true);
+    said.clear();
+    press(QStringLiteral("ptouchPrint"));
+    QCOMPARE(PTouchUi::print(&parent, labels, 12, QString(), &status), PTouchUi::Printing);
+    QVERIFY(said.value(0).contains(QStringLiteral("Over Bluetooth")));
+    QTRY_COMPARE(status.text(), QStringLiteral("Printed."));
+    QCOMPARE(p.pages.size(), 3);
+    QTRY_VERIFY(!PTouchJob::isPrinting());
     PTouch::setLinkForTest(nullptr, false);
 }
 

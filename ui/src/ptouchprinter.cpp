@@ -31,6 +31,9 @@
 /* ptouchusb_mac.mm */
 PTouch::Link *ptouchUsbLink();
 bool ptouchUsbConnected();
+/* ptouchbluetooth_mac.mm */
+PTouch::Link *ptouchBluetoothLink();
+bool ptouchBluetoothPaired();
 #endif
 
 namespace
@@ -44,6 +47,7 @@ struct TestLink
 {
     bool on = false;
     bool connected = false;
+    bool paired = false;
     std::function<PTouch::Link *()> make;
 };
 TestLink &testLink()
@@ -86,22 +90,34 @@ bool PTouch::isConnected()
 #endif
 }
 
+bool PTouch::isPaired()
+{
+    if (testLink().on)
+        return testLink().paired;
+#ifdef Q_OS_MACOS
+    return ptouchBluetoothPaired();
+#else
+    return false;
+#endif
+}
+
 std::unique_ptr<PTouch::Link> PTouch::createLink()
 {
     if (testLink().on)
         return std::unique_ptr<Link>(testLink().make != nullptr ? testLink().make() : nullptr);
 #ifdef Q_OS_MACOS
-    return std::unique_ptr<Link>(ptouchUsbLink());
+    return std::unique_ptr<Link>(ptouchUsbConnected() ? ptouchUsbLink() : ptouchBluetoothLink());
 #else
     return nullptr;
 #endif
 }
 
-void PTouch::setLinkForTest(const std::function<Link *()> &make, bool connected)
+void PTouch::setLinkForTest(const std::function<Link *()> &make, bool connected, bool paired)
 {
     testLink().on = true;
     testLink().make = make;
     testLink().connected = connected;
+    testLink().paired = paired;
 }
 
 int PTouch::printDots(int tapeMm)
@@ -240,7 +256,7 @@ bool PTouch::print(Link *link, const QList<QImage> &labels, int tapeMm, QString 
     if (!link->open(&why))
         return fail(why);
 
-    const QString gone = tr("The P-touch went away. Check its USB cable and that it is on, then print again.");
+    const QString gone = tr("The P-touch went away. Check that it is on, and its USB cable, then print again.");
     const QString silent = tr("The P-touch doesn't answer. Turn it off and on, then print again.");
     const QString stopped = tr("Printing was stopped.");
     QByteArray in;
@@ -372,12 +388,14 @@ PTouchUi::Answer PTouchUi::print(QWidget *parent, const QList<QImage> &labels, i
         QMessageBox::information(parent, title, PTouch::tr("There is nothing to print."));
         return Cancelled;
     }
-    while (!PTouch::isConnected())
+    // USB first: it is the sure one, and asking for Bluetooth makes macOS ask the user.
+    while (!PTouch::isConnected() && !PTouch::isPaired())
     {
         QMessageBox box(QMessageBox::Information, title,
-                        PTouch::tr("No P-touch CUBE Plus (PT-P710BT) found on USB."), QMessageBox::Cancel, parent);
+                        PTouch::tr("No P-touch CUBE Plus (PT-P710BT) found."), QMessageBox::Cancel, parent);
         box.setObjectName(QStringLiteral("ptouchNotFound"));
-        box.setInformativeText(PTouch::tr("Connect it with its USB cable (not Bluetooth) and turn it on. "
+        box.setInformativeText(PTouch::tr("Turn it on and connect it with its USB cable, or pair it in System Settings ▸ "
+                                          "Bluetooth (and allow qlcconsole in Privacy & Security ▸ Bluetooth). "
                                           "It needs no driver, and it is not in the system's list of printers.\n\n"
                                           "Or save the labels and print them from Brother's P-touch Editor, "
                                           "free on the Mac App Store."));
@@ -404,9 +422,10 @@ PTouchUi::Answer PTouchUi::print(QWidget *parent, const QList<QImage> &labels, i
                                        : PTouch::tr("Print %1 labels on the P-touch?").arg(labels.size()),
                     QMessageBox::Cancel, parent);
     ask.setObjectName(QStringLiteral("ptouchAsk"));
-    ask.setInformativeText(PTouch::tr("On %1 tape, about %2 of it, cut after each label. "
+    ask.setInformativeText(PTouch::tr("Over %1, on %2 tape, about %3 of it, cut after each label. "
                                       "The printer feeds a little blank tape first.")
-                               .arg(tapeName(tapeMm), MeasurementUnits::formatLength(mm)));
+                               .arg(PTouch::isConnected() ? PTouch::tr("USB") : PTouch::tr("Bluetooth"),
+                                    tapeName(tapeMm), MeasurementUnits::formatLength(mm)));
     QPushButton *go = ask.addButton(PTouch::tr("Print"), QMessageBox::AcceptRole);
     go->setObjectName(QStringLiteral("ptouchPrint"));
     ask.setDefaultButton(go);

@@ -590,7 +590,7 @@ the edge.
 | Stock | What it is |
 |---|---|
 | **Continuous tape** (the default) | Label-printer tape, 12 mm (½ in) or 24 mm (1 in): one label a page, the printer's driver cuts between them. |
-| **Brother PT-P710BT** | The same tape (24 mm (1 in) unless changed). On a Mac **Print…** goes straight to the printer over its USB cable, and cuts after each label: Brother has no Mac driver for it, and it needs none ([Printing to a P-touch on a Mac](control-surfaces.md#printing-to-a-p-touch-on-a-mac)). On Windows and Linux **Print…** picks the PT-P710BT when it is installed (by its name or model, PT-P710BT or PT-P710). The dialog starts on this stock when the printer is there and nothing else was chosen before. |
+| **Brother PT-P710BT** | The same tape (24 mm (1 in) unless changed). On a Mac **Print…** goes straight to the printer over USB or Bluetooth, and cuts after each label: Brother has no Mac driver for it, and it needs none ([Printing to a P-touch on a Mac](control-surfaces.md#printing-to-a-p-touch-on-a-mac)). On Windows and Linux **Print…** picks the PT-P710BT when it is installed (by its name or model, PT-P710BT or PT-P710). The dialog starts on this stock when the printer is there and nothing else was chosen before. |
 | **Avery 5160** | US Letter sheets, 30 labels (3 across, 10 down), each 2⅝ × 1 in. Avery's 5260, 5960, 8160 and other "30 per sheet" labels are the same layout. |
 | **62 mm roll** | A continuous 62 mm (2.4 in) roll (Brother DK-22205 and the like), one 62 × 29 mm (2.4 × 1.1 in) label a page; the printer cuts between them. |
 

@@ -8,6 +8,9 @@
     <!-- Allow interacting with USB devices -->
     <key>com.apple.security.device.usb</key>
     <true/>
+    <!-- Allow a P-touch label printer over Bluetooth -->
+    <key>com.apple.security.device.bluetooth</key>
+    <true/>
     <!-- Allow opening outgoing network connections -->
     <key>com.apple.security.network.client</key>
     <true/>

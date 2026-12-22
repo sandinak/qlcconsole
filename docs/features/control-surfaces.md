@@ -1179,7 +1179,7 @@ Operate, as a show's trigger does.
     24 mm (1 in) wide, for a Brother P-touch CUBE, at its 180 dpi, saved as a
     PDF or as pictures, or printed. Use clear TZe on backlit pads.
     **On a Mac**, **Print…** goes straight to a **P-touch CUBE Plus
-    (PT-P710BT)** on its **USB cable**: see
+    (PT-P710BT)** over USB or Bluetooth: see
     [Printing to a P-touch on a Mac](#printing-to-a-p-touch-on-a-mac). On
     Windows and Linux it opens the system's print dialog, with the Brother
     picked when it is installed.
@@ -1208,8 +1208,11 @@ Operate, as a show's trigger does.
   it is never in the Mac's list of printers. qlcconsole prints to it by
   itself (0.7):
 
-  1. Connect the printer to the Mac with its USB cable, not Bluetooth, and
-     turn it on.
+  1. Turn the printer on and connect it to the Mac with its USB cable. Or
+     pair it in **System Settings ▸ Bluetooth** (PIN 0000 if it asks); the
+     first time you print, let qlcconsole use Bluetooth. With both, USB is
+     used. Over Bluetooth it takes one device at a time: disconnect a phone
+     that is using it.
   2. In **Print Key Labels**, set **Output** to the tape that is in it and
      press **Print…**.
   3. It says how many labels and how much tape: press **Print**. Each label
@@ -1219,7 +1222,7 @@ Operate, as a show's trigger does.
   The dialog says when they are printed, or what stopped them: the wrong tape
   in the printer, no tape, an open cover. The show goes on while it prints.
 
-  **Through P-touch Editor instead** (another P-touch, no USB cable, or
+  **Through P-touch Editor instead** (another P-touch, or
   qlcconsole 0.6): Brother's **P-touch Editor** is free on the Mac App Store.
 
   1. In **Print Key Labels**, set **Output** to your tape and press **Save
@@ -4145,6 +4148,9 @@ and **Cycle**, plug it in, let go.
 9. The same with *24 mm TZe tape* chosen and the ½ in tape still in the
    printer. *Expect:* nothing comes out, and the dialog says which tape is in
    it.
+10. Unplug the USB cable, pair the printer in System Settings ▸ Bluetooth,
+    and do step 8 again. *Expect:* macOS asks once to allow Bluetooth, the
+    box says *Over Bluetooth*, and the same strips come out.
 
 ## See also
 
