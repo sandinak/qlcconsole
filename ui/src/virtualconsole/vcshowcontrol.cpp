@@ -537,7 +537,7 @@ void VCShowControl::refreshCueInfo()
 
     int cur = chaser->currentStepIndex();
     m_currentCueLabel->setText(tr("▶ %1").arg(cueText(chaser, cur)));
-    QString next = cueText(chaser, cur + 1);
+    QString next = cueText(chaser, chaser->hasLinks() ? chaser->computeNextStep(cur) : cur + 1);
     m_nextCueLabel->setText(next.isEmpty() ? QString() : tr("⏭ %1").arg(next));
 }
 
