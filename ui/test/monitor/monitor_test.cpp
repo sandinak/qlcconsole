@@ -1187,6 +1187,33 @@ void Monitor_Test::stagePiecesAreObjectsOnThePlot()
     QVERIFY(props->hasStageLayer());
 }
 
+/* Showing a line had no undo step, so undoing an edit made before it put the
+   whole rig back as it was then and hid the line again without a word. */
+void Monitor_Test::showingAStageLineIsAnUndoStep()
+{
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    Doc *doc = docOwner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    QWidget parent;
+    Monitor mon(&parent, doc);
+    MonitorGraphicsView *gv = mon.m_graphicsView;
+
+    const QByteArray before = mon.rigSnapshot();
+    props->setNumberLineY(3.0f);
+    mon.pushRigUndo(before);                            // an edit, before the line is shown
+
+    gv->showStagePiece(MonitorProperties::CurtainPiece, true);
+    QVERIFY(props->stagePieceVisible(MonitorProperties::CurtainPiece));
+    gv->showStagePiece(MonitorProperties::CurtainPiece, true);      // as it is: no step
+    mon.undo();                                         // the line's own step
+    QVERIFY(!props->stagePieceVisible(MonitorProperties::CurtainPiece));
+    QCOMPARE(props->numberLineY(), 3.0f);
+    QVERIFY(mon.canUndo());
+    mon.undo();
+    QVERIFY(props->numberLineIsAuto());
+    QVERIFY(!mon.canUndo());
+}
+
 /* Q147: the stage pieces' positions are entered and read in the show's
    unit. They read "1.00 m" on a feet show while the readouts were in feet:
    the menu was built with the unit the show had when the Studio opened. */

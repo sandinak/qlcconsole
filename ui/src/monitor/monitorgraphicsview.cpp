@@ -8825,6 +8825,23 @@ void MonitorGraphicsView::updateStageMarks()
     }
 }
 
+void MonitorGraphicsView::showStagePiece(int piece, bool on)
+{
+    MonitorProperties *props = m_doc->monitorProperties();
+    const MonitorProperties::StagePiece sp = MonitorProperties::StagePiece(piece);
+    if (props == nullptr || props->stagePieceVisible(sp) == on)
+        return;
+    auto put = [this, sp](bool shown) {
+        m_doc->monitorProperties()->setStagePieceVisible(sp, shown);
+        m_doc->setModified();
+        updateStageMarks();
+        emit stagePiecesChanged();
+        emit mapStructureChanged();      // the Layers list's eye
+    };
+    put(on);
+    pushUndoCallback([put, on]() { put(!on); });
+}
+
 /* The stage pieces as objects: each a band along its line (the apron, its
    own outline) that a click selects and a drag moves up or down stage --
    the curtain line and the number line by themselves, the apron by its
@@ -9992,10 +10009,7 @@ void MonitorGraphicsView::buildStagePieceMenu(QMenu *menu, int piece, bool inLis
     shown->setObjectName(QStringLiteral("stagePieceShown"));
     shown->setCheckable(true);
     shown->setChecked(props->stagePieceVisible(sp));
-    connect(shown, &QAction::toggled, this, [props, sp, changed](bool on) {
-        props->setStagePieceVisible(sp, on);
-        changed();
-    });
+    connect(shown, &QAction::toggled, this, [this, sp](bool on) { showStagePiece(sp, on); });
     QAction *lock = menu->addAction(tr("Locked"));
     lock->setObjectName(QStringLiteral("stagePieceLocked"));
     lock->setCheckable(true);

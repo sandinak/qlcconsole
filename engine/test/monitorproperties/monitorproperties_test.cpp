@@ -4322,6 +4322,74 @@ void MonitorProperties_Test::stagePiecesAreShownAndLockedOnTheirOwnAndByLayer()
     QCOMPARE(back.stageLayerId(), stage);
 }
 
+/* His show, 2026-12-22: the curtain and number lines were listed under his
+   "Fly" layer. Plot layers makes the pieces' layer as soon as the last show
+   closes; the next show's own layer 1 then took its id. */
+void MonitorProperties_Test::stagePiecesNeverTakeALayerOfTheShows()
+{
+    typedef MonitorProperties MP;
+    auto idOf = [](const MP &mp, const QString &name) {
+        foreach (const MP::MonitorLayer &l, mp.layers())
+            if (l.name == name)
+                return l.id;
+        return quint32(0xFFFFFFFF);
+    };
+
+    // A show with its own layer 1 and no stage pieces, opened after another closed.
+    MP old;
+    old.setLayerName(MP::defaultLayerId, QStringLiteral("Stage"));     // his risers' layer
+    QCOMPARE(old.addLayer(QStringLiteral("Fly")), quint32(1));
+    const QByteArray plain = stageMarksXml(old);
+    QVERIFY(!plain.contains("StagePieces"));
+    MP mp;
+    QCOMPARE(mp.ensureStageLayer(), quint32(1));
+    loadStageMarksXml(mp, plain);
+    QVERIFY(!mp.hasStageLayer());
+    QCOMPARE(mp.layers().size(), 2);                    // nothing left over either
+    const quint32 stage = mp.ensureStageLayer();
+    QVERIFY(stage != idOf(mp, QStringLiteral("Fly")));
+    QCOMPARE(mp.layer(stage).name, QStringLiteral("Stage Lines"));     // "Stage" is his
+    mp.setStagePieceVisible(MP::NumberPiece, true);
+
+    // The empty show's layer does not stay behind in a show without a layer 1.
+    MP bare;
+    MP fresh;
+    fresh.ensureStageLayer();
+    loadStageMarksXml(fresh, stageMarksXml(bare));
+    QCOMPARE(fresh.layers().size(), 1);
+
+    // A show saved with the lines on Fly: a layer of their own, as they were.
+    QByteArray saved = stageMarksXml(mp);
+    const QByteArray good = "<StagePieces Layer=\"" + QByteArray::number(stage) + "\"";
+    QCOMPARE(saved.count(good), 1);
+    saved.replace(good, "<StagePieces Layer=\"1\"");
+    MP bad;
+    loadStageMarksXml(bad, saved);
+    const quint32 fly = idOf(bad, QStringLiteral("Fly"));
+    QCOMPARE(fly, quint32(1));
+    QVERIFY(bad.hasStageLayer() && bad.stageLayerId() != fly);
+    QVERIFY(bad.stagePieceShown(MP::NumberPiece));
+    QVERIFY(!bad.stagePieceVisible(MP::CurtainPiece));
+    bad.setLayerVisible(fly, false);
+    QVERIFY(bad.stagePieceShown(MP::NumberPiece));      // Fly's eye is Fly's alone
+    bad.removeLayer(fly);
+    QVERIFY(!bad.hasLayer(fly));                        // and it can be deleted again
+
+    // Put right once: saved and opened again, nothing more changes.
+    MP again;
+    loadStageMarksXml(again, stageMarksXml(bad));
+    QCOMPARE(again.stageLayerId(), bad.stageLayerId());
+    QCOMPARE(again.layers().size(), bad.layers().size());
+
+    // The pieces' layer renamed by hand stays theirs.
+    again.setLayerName(again.stageLayerId(), QStringLiteral("Marks"));
+    MP renamed;
+    loadStageMarksXml(renamed, stageMarksXml(again));
+    QCOMPARE(renamed.stageLayerId(), again.stageLayerId());
+    QCOMPARE(renamed.layer(renamed.stageLayerId()).name, QStringLiteral("Marks"));
+    QCOMPARE(renamed.layers().size(), again.layers().size());
+}
+
 void MonitorProperties_Test::aPlatformKeepsItsFinish()
 {
     StagePlatform riser(0);

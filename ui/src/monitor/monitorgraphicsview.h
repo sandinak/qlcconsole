@@ -210,6 +210,10 @@ public:
      *  the centre mark and line, the curtain line, the number line) where
      *  the show has them. Top view only; labelled, and in no one's way. */
     void updateStageMarks();
+    /** Show or hide a stage piece (its eye, its menu's Shown): one undo
+     *  step. Without a step of its own, undoing an earlier rig edit put the
+     *  whole rig back as it was then and quietly hid the line again. */
+    void showStagePiece(int piece, bool on);
     /** The stage piece the plot has selected (MonitorProperties::StagePiece),
      *  or -1. */
     int selectedStagePiece() const;

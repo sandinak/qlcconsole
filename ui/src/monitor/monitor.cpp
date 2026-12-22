@@ -4179,7 +4179,10 @@ void Monitor::showStageOverview()
                 pa->setCheckable(true);
                 pa->setChecked(props->stagePieceVisible(piece));
                 connect(pa, &QAction::toggled, layersMenu, [this, props, piece](bool on) {
-                    props->setStagePieceVisible(piece, on);
+                    if (m_graphicsView != NULL)
+                        m_graphicsView->showStagePiece(piece, on);
+                    else
+                        props->setStagePieceVisible(piece, on);
                     stageMarksChanged();
                 });
             }
