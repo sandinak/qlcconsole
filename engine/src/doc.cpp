@@ -3017,7 +3017,11 @@ bool Doc::loadXML(QXmlStreamReader &doc, bool loadIO)
        when it only mirrored the layer is put right, and its "Locked" layer
        taken apart (MonitorProperties::migrateLegacyLocks()). */
     if (m_monitorProps != NULL)
+    {
         m_monitorProps->migrateLegacyLocks(powerDistribution(), networkTopology());
+        // The stage pieces' own layer, from before Show > Stage Lines.
+        m_monitorProps->dropOldStageLayer(powerDistribution(), networkTopology());
+    }
 
     /* A timecode source naming no universe of this show is as good as none:
        "any", as before it was saved. */

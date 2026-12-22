@@ -3774,8 +3774,7 @@ void MonitorProperties_Test::theApronIsMeasuredFromTheCurtainLine()
     QCOMPARE(apron->width(), 8.0f);
     QCOMPARE(apron->height(), 1.0f);
     QCOMPARE(apron->color(), QColor(120, 40, 40));
-    QCOMPARE(apron->layerId(), mp.stageLayerId());
-    QVERIFY(mp.hasStageLayer());
+    QCOMPARE(apron->layerId(), deck->layerId());     // deck too: on the deck's layer
     QCOMPARE(mp.platformBaseZ(apron->id()), 0.0f);  // deck, not a riser on it
     QCOMPARE(mp.mainDeck(), deck);                  // never the stage's own deck
     QCOMPARE(mp.downstageEdgeY(), 6.0f);
@@ -4100,8 +4099,7 @@ void MonitorProperties_Test::stageMarksMigrateToStagePieces()
     // The tinted apron is the apron piece now: Auto, the deck past the curtain line.
     QVERIFY(mp.stagePieceVisible(MP::ApronPiece));
     QVERIFY(mp.apronAuto());
-    QVERIFY(mp.hasStageLayer());
-    QCOMPARE(mp.layer(mp.stageLayerId()).name, QStringLiteral("Stage"));
+    QCOMPARE(mp.layers().size(), 1);                 // none of them is on a layer of its own
     const int platforms = mp.platforms().size();
     QVERIFY(mp.mainDeck() != nullptr);
     QCOMPARE(mp.deckFrontY(), 6.0f);
@@ -4123,7 +4121,6 @@ void MonitorProperties_Test::stageMarksMigrateToStagePieces()
     QCOMPARE(back.stageMarks(), mp.stageMarks());
     QCOMPARE(back.curtainLineY(), 4.2f);
     QCOMPARE(back.numberLineY(), 6.0f);
-    QCOMPARE(back.stageLayerId(), mp.stageLayerId());
     QCOMPARE(back.layers().size(), mp.layers().size());
     QCOMPARE(back.platforms().size(), platforms);
     QCOMPARE(stageMarksXml(back), now);
@@ -4133,11 +4130,10 @@ void MonitorProperties_Test::stageMarksMigrateToStagePieces()
     loadStageMarksXml(some, QByteArray("<?xml version=\"1.0\"?><Monitor DisplayMode=\"0\" StageMarks=\"8\"/>"));
     QCOMPARE(some.stageMarks(), int(MP::NumberLineFlag));
     QVERIFY(!some.stagePieceVisible(MP::ApronPiece));
-    // And a show from before the marks: none, no Stage layer, saved as before.
+    // And a show from before the marks: none, saved as before.
     MonitorProperties none;
     loadStageMarksXml(none, QByteArray("<?xml version=\"1.0\"?><Monitor DisplayMode=\"0\"/>"));
     QCOMPARE(none.stageMarks(), int(MP::NoStageMarks));
-    QVERIFY(!none.hasStageLayer());
     QCOMPARE(none.layers().size(), 1);
     QVERIFY(!stageMarksXml(none).contains("StagePieces"));
 }
@@ -4260,45 +4256,58 @@ void MonitorProperties_Test::upstageLineRoundTrip()
     QVERIFY(!again.stagePieceVisible(MonitorProperties::UpstagePiece));
 }
 
-void MonitorProperties_Test::stagePiecesAreShownAndLockedOnTheirOwnAndByLayer()
+void MonitorProperties_Test::stageLinesAreOnNoLayer()
 {
     typedef MonitorProperties MP;
     MonitorProperties mp;
-    QVERIFY(!mp.hasStageLayer());
     QCOMPARE(mp.stagePieces().size(), 5);
+    QCOMPARE(mp.stageLines().size(), 4);
+    QVERIFY(!mp.stageLines().contains(MP::ApronPiece));
     foreach (MP::StagePiece piece, MP::stagePieces())
     {
         QVERIFY(!mp.stagePieceVisible(piece));
         QVERIFY(!MP::stagePieceName(piece).isEmpty());
     }
 
-    // Shown: the Stage layer is made, and it stays.
+    // Shown: no layer is made for it, and no layer's eye or lock touches it.
     mp.setStagePieceVisible(MP::CurtainPiece, true);
-    QVERIFY(mp.hasStageLayer());
-    const quint32 stage = mp.stageLayerId();
-    QVERIFY(stage != MP::defaultLayerId);
-    mp.removeLayer(stage);
-    QVERIFY(mp.hasLayer(stage));
-    QCOMPARE(mp.ensureStageLayer(), stage);
+    QCOMPARE(mp.layers().size(), 1);
+    mp.setLayerVisible(MP::defaultLayerId, false);
+    mp.setLayerLocked(MP::defaultLayerId, true);
     QVERIFY(mp.stagePieceShown(MP::CurtainPiece));
+    QVERIFY(mp.stageMarkShown(MP::CurtainLineFlag));
     QVERIFY(mp.stagePieceMovable(MP::CurtainPiece));
+    mp.setLayerVisible(MP::defaultLayerId, true);
+    mp.setLayerLocked(MP::defaultLayerId, false);
 
-    // Its layer hidden: not drawn, though it is still on.
-    mp.setLayerVisible(stage, false);
-    QVERIFY(mp.stagePieceVisible(MP::CurtainPiece));
-    QVERIFY(!mp.stagePieceShown(MP::CurtainPiece));
-    QVERIFY(!mp.stageMarkShown(MP::CurtainLineFlag));
-    QVERIFY(!mp.stagePieceMovable(MP::CurtainPiece));
-    mp.setLayerVisible(stage, true);
-
-    // Locked on its own, or with its layer.
+    // Locked on its own.
     mp.setStagePieceLocked(MP::CurtainPiece, true);
     QVERIFY(!mp.stagePieceMovable(MP::CurtainPiece));
     QVERIFY(mp.stagePieceShown(MP::CurtainPiece));
     mp.setStagePieceLocked(MP::CurtainPiece, false);
-    mp.setLayerLocked(stage, true);
-    QVERIFY(!mp.stagePieceMovable(MP::CurtainPiece));
-    mp.setLayerLocked(stage, false);
+
+    // The apron is deck: on the main deck's layer, shown and locked with it.
+    StagePlatform *deck = mp.addPlatform();
+    deck->setOriginX(0.5f); deck->setOriginY(0.5f);
+    deck->setWidth(4.0f); deck->setDepth(3.0f);
+    const quint32 risers = mp.addLayer(QStringLiteral("Risers"));
+    deck->setLayerId(risers);
+    mp.setStagePieceVisible(MP::ApronPiece, true);
+    QVERIFY(mp.apronPlatform() != nullptr);
+    QCOMPARE(mp.apronLayerId(), risers);
+    QCOMPARE(mp.apronPlatform()->layerId(), risers);
+    QVERIFY(mp.stagePieceMovable(MP::ApronPiece));
+    mp.setLayerLocked(risers, true);
+    QVERIFY(!mp.stagePieceMovable(MP::ApronPiece));
+    QVERIFY(mp.stagePieceMovable(MP::CurtainPiece));
+    mp.setLayerLocked(risers, false);
+    mp.setLayerVisible(risers, false);
+    QVERIFY(!mp.stagePieceShown(MP::ApronPiece) && !mp.stageMarkShown(MP::ApronFlag));
+    QVERIFY(mp.stagePieceShown(MP::CurtainPiece));
+    mp.setLayerVisible(risers, true);
+    deck->setLayerId(MP::defaultLayerId);                // the deck moved: the apron with it
+    QVERIFY(mp.syncApron());
+    QCOMPARE(mp.apronPlatform()->layerId(), quint32(MP::defaultLayerId));
 
     // The centre piece comes back as it was hidden.
     mp.setStageMarks(mp.stageMarks() | MP::CentreLineFlag);
@@ -4312,82 +4321,188 @@ void MonitorProperties_Test::stagePiecesAreShownAndLockedOnTheirOwnAndByLayer()
     // Locks and a hidden centre piece's parts are saved with the show.
     mp.setStagePieceLocked(MP::NumberPiece, true);
     mp.setStagePieceVisible(MP::CentrePiece, false);
+    const QByteArray saved = stageMarksXml(mp);
+    // On no layer, said so: left out, 0.6.0 took the show's own first layer.
+    QVERIFY(saved.contains("<StagePieces Layer=\"0\">"));
     MonitorProperties back;
-    loadStageMarksXml(back, stageMarksXml(mp));
+    loadStageMarksXml(back, saved);
     QVERIFY(back.stagePieceLocked(MP::NumberPiece));
     QVERIFY(!back.stagePieceLocked(MP::CurtainPiece));
     QVERIFY(!back.stagePieceVisible(MP::CentrePiece));
     back.setStagePieceVisible(MP::CentrePiece, true);
     QVERIFY(back.stageMarkVisible(MP::CentreLineFlag));
-    QCOMPARE(back.stageLayerId(), stage);
+    QCOMPARE(back.layers().size(), mp.layers().size());
 }
 
-/* His show, 2026-12-22: the curtain and number lines were listed under his
-   "Fly" layer. Plot layers makes the pieces' layer as soon as the last show
-   closes; the next show's own layer 1 then took its id. */
-void MonitorProperties_Test::stagePiecesNeverTakeALayerOfTheShows()
+/* A show from 0.6 has the pieces on a layer: the app's own ("Stage", "Stage
+   Lines"), or one of the show's ("Fly", his show, 2026-12-22). It opens
+   looking as it did, the lines on no layer. */
+void MonitorProperties_Test::stagePiecesComeOffTheirOldLayer()
 {
     typedef MonitorProperties MP;
-    auto idOf = [](const MP &mp, const QString &name) {
-        foreach (const MP::MonitorLayer &l, mp.layers())
-            if (l.name == name)
-                return l.id;
-        return quint32(0xFFFFFFFF);
+    auto show = [](const QByteArray &layers, const QByteArray &pieces, const QByteArray &more = QByteArray()) {
+        return QByteArray("<?xml version=\"1.0\"?><Monitor DisplayMode=\"0\" ItemLocks=\"1\">"
+                          "<Grid Width=\"10\" Height=\"6\" Depth=\"8\" Units=\"0\"/>") + layers + more + pieces
+               + "</Monitor>";
     };
+    MP proto;       // the layer element as it is written
+    proto.setLayerName(MP::defaultLayerId, QStringLiteral("Deck"));
+    const quint32 one = proto.addLayer(QStringLiteral("NAME"));
+    QCOMPARE(one, quint32(1));
+    const QByteArray written = stageMarksXml(proto);
+    const int from = written.indexOf("<MonitorLayer ");
+    QVERIFY(from > 0);
+    const int to = written.indexOf("/>", written.lastIndexOf("<MonitorLayer ")) + 2;
+    const QByteArray layers = written.mid(from, to - from);
+    auto named = [&layers](const QByteArray &name) { QByteArray l = layers; return l.replace("NAME", name); };
+    const QByteArray on = "<StagePieces Layer=\"1\"><StagePiece Kind=\"Curtain\" Visible=\"1\"/>"
+                          "<StagePiece Kind=\"Number\" Visible=\"0\" Y=\"3.5\"/></StagePieces>";
 
-    // A show with its own layer 1 and no stage pieces, opened after another closed.
-    MP old;
-    old.setLayerName(MP::defaultLayerId, QStringLiteral("Stage"));     // his risers' layer
-    QCOMPARE(old.addLayer(QStringLiteral("Fly")), quint32(1));
-    const QByteArray plain = stageMarksXml(old);
-    QVERIFY(!plain.contains("StagePieces"));
+    // The app's own layer: gone once the show is in, the lines as they were.
+    foreach (const QByteArray &name, QList<QByteArray>() << "Stage" << "Stage Lines")
+    {
+        MP mp;
+        loadStageMarksXml(mp, show(named(name), on));
+        mp.dropOldStageLayer(nullptr, nullptr);
+        QCOMPARE(mp.layers().size(), 1);
+        QVERIFY(mp.stagePieceShown(MP::CurtainPiece));
+        QVERIFY(!mp.stagePieceVisible(MP::NumberPiece));
+        QCOMPARE(mp.numberLineY(), 3.5f);
+        // Saved and opened again: nothing more changes.
+        const QByteArray now = stageMarksXml(mp);
+        MP again;
+        loadStageMarksXml(again, now);
+        again.dropOldStageLayer(nullptr, nullptr);
+        QCOMPARE(stageMarksXml(again), now);
+    }
+
+    // Something of the show's on it: it stays, an ordinary layer.
+    {
+        MP mp;
+        loadStageMarksXml(mp, show(named("Stage"), on,
+            "<StagePlatform ID=\"0\" Name=\"Riser\" OriginX=\"1\" OriginY=\"1\" Width=\"2\" Depth=\"1\" "
+            "Height=\"1\" LayerID=\"1\" LayerId=\"1\"/>"));
+        QCOMPARE(mp.platforms().size(), 1);
+        QCOMPARE(mp.platforms().first()->layerId(), quint32(1));
+        mp.dropOldStageLayer(nullptr, nullptr);
+        QVERIFY(mp.hasLayer(1));
+        mp.removeLayer(1);
+        QVERIFY(!mp.hasLayer(1));
+    }
+
+    // Filed under the show's own layer: that layer is the show's, empty or not.
+    {
+        MP mp;
+        loadStageMarksXml(mp, show(named("Fly"), on));
+        mp.dropOldStageLayer(nullptr, nullptr);
+        QVERIFY(mp.hasLayer(1));
+        QCOMPARE(mp.layer(1).name, QStringLiteral("Fly"));
+        mp.setLayerVisible(1, false);
+        QVERIFY(mp.stagePieceShown(MP::CurtainPiece));  // Fly's eye is Fly's alone
+        mp.removeLayer(1);
+        QVERIFY(!mp.hasLayer(1));
+    }
+
+    // On, but hidden or held with the layer: off, and locked, on its own.
+    {
+        MP hidden;
+        loadStageMarksXml(hidden, show(named("Stage"), on));
+        hidden.setLayerVisible(1, false);
+        hidden.setLayerLocked(1, true);
+        QByteArray saved = stageMarksXml(hidden);
+        QVERIFY(saved.contains("<StagePieces Layer=\"0\">"));
+        saved.replace("<StagePieces Layer=\"0\">", "<StagePieces Layer=\"1\">");
+        MP mp;
+        loadStageMarksXml(mp, saved);
+        mp.dropOldStageLayer(nullptr, nullptr);
+        QVERIFY(!mp.stagePieceVisible(MP::CurtainPiece));
+        QVERIFY(mp.stagePieceLocked(MP::CurtainPiece));
+        QCOMPARE(mp.layers().size(), 1);
+    }
+}
+
+/* A number line of the show's own: on a layer, saved in an element 0.6 skips. */
+void MonitorProperties_Test::aNumberLineCanBeAdded()
+{
+    typedef MonitorProperties MP;
     MP mp;
-    QCOMPARE(mp.ensureStageLayer(), quint32(1));
-    loadStageMarksXml(mp, plain);
-    QVERIFY(!mp.hasStageLayer());
-    QCOMPARE(mp.layers().size(), 2);                    // nothing left over either
-    const quint32 stage = mp.ensureStageLayer();
-    QVERIFY(stage != idOf(mp, QStringLiteral("Fly")));
-    QCOMPARE(mp.layer(stage).name, QStringLiteral("Stage Lines"));     // "Stage" is his
-    mp.setStagePieceVisible(MP::NumberPiece, true);
+    mp.setGridUnits(MP::Feet);
+    mp.setGridSize(QVector3D(40, 20, 30));
+    const quint32 choir = mp.addLayer(QStringLiteral("Choir"));
+    mp.setActiveLayerId(choir);
+    const quint32 pic = mp.addImage(QStringLiteral("/tmp/plan.png"));
+    const quint32 id = mp.addNumberLine(6.0f);
+    QVERIFY(id != pic);
+    MP::MonitorImage line = mp.image(id);
+    QVERIFY(line.numberLine && !mp.image(pic).numberLine);
+    QCOMPARE(line.layerId, choir);
+    QCOMPARE(line.numberLineMarks(), 20);               // a foot apart, 40 ft across
+    QVERIFY(qAbs(line.originX + line.width / 2.0f - float(mp.stageCentre().x())) < 1e-4f);
+    QVERIFY(qAbs(line.originY + line.height / 2.0f - 6.0f) < 1e-4f);
+    QCOMPARE(mp.stageMarks(), int(MP::NoStageMarks));   // the plot's own is another thing
 
-    // The empty show's layer does not stay behind in a show without a layer 1.
-    MP bare;
-    MP fresh;
-    fresh.ensureStageLayer();
-    loadStageMarksXml(fresh, stageMarksXml(bare));
-    QCOMPARE(fresh.layers().size(), 1);
+    line.spacing = 0.6096f;                             // every two feet: counted 1, 2, 3...
+    line.rotation = 15.0f;
+    line.locked = true;
+    line.name = QStringLiteral("Choir mat");
+    mp.setImage(line);
+    QCOMPARE(line.numberLineMarks(), 10);
+    line.spacing = 0.0f;
+    QCOMPARE(line.numberLineMarks(), 0);
 
-    // A show saved with the lines on Fly: a layer of their own, as they were.
-    QByteArray saved = stageMarksXml(mp);
-    const QByteArray good = "<StagePieces Layer=\"" + QByteArray::number(stage) + "\"";
-    QCOMPARE(saved.count(good), 1);
-    saved.replace(good, "<StagePieces Layer=\"1\"");
-    MP bad;
-    loadStageMarksXml(bad, saved);
-    const quint32 fly = idOf(bad, QStringLiteral("Fly"));
-    QCOMPARE(fly, quint32(1));
-    QVERIFY(bad.hasStageLayer() && bad.stageLayerId() != fly);
-    QVERIFY(bad.stagePieceShown(MP::NumberPiece));
-    QVERIFY(!bad.stagePieceVisible(MP::CurtainPiece));
-    bad.setLayerVisible(fly, false);
-    QVERIFY(bad.stagePieceShown(MP::NumberPiece));      // Fly's eye is Fly's alone
-    bad.removeLayer(fly);
-    QVERIFY(!bad.hasLayer(fly));                        // and it can be deleted again
+    const QByteArray saved = stageMarksXml(mp);
+    QCOMPARE(saved.count("<FloorNumberLine "), 1);
+    QCOMPARE(saved.count("<MonitorImage "), 1);
+    MP back;
+    loadStageMarksXml(back, saved);
+    const MP::MonitorImage r = back.image(id);
+    QVERIFY(r.numberLine && r.locked);
+    QCOMPARE(r.name, QStringLiteral("Choir mat"));
+    QCOMPARE(r.layerId, choir);
+    QCOMPARE(r.rotation, 15.0f);
+    QCOMPARE(r.numberLineMarks(), 10);
+    QVERIFY(!back.image(pic).numberLine);
+    QCOMPARE(stageMarksXml(back), saved);
+}
 
-    // Put right once: saved and opened again, nothing more changes.
-    MP again;
-    loadStageMarksXml(again, stageMarksXml(bad));
-    QCOMPARE(again.stageLayerId(), bad.stageLayerId());
-    QCOMPARE(again.layers().size(), bad.layers().size());
+/* His show, 2026-12-22: risers alone, set behind the drape, were taken for the
+   stage, and the number line was at their front: 11 inches behind the curtain. */
+void MonitorProperties_Test::theAutoNumberLineIsInFrontOfTheCurtain()
+{
+    MonitorProperties mp;
+    mp.setGridUnits(MonitorProperties::Feet);
+    mp.setGridSize(QVector3D(50, 3, 40));
+    const float cx = float(mp.stageCentre().x());
+    StagePlatform *riser = mp.addPlatform();
+    riser->setOriginX(cx - 1.2f); riser->setOriginY(6.2f);
+    riser->setWidth(2.4f); riser->setDepth(1.44f); riser->setHeight(0.2f);
+    Scenery *drape = mp.addScenery();
+    drape->setKind(Scenery::MainDrape);
+    drape->setOriginX(cx); drape->setOriginY(7.925f); drape->setWidth(16.0f);
+    QVERIFY(mp.downstageEdgeY() < mp.curtainLineY());
+    QVERIFY(qAbs(mp.numberLineY() - (7.925f + 0.3048f)) < 1e-4f);
 
-    // The pieces' layer renamed by hand stays theirs.
-    again.setLayerName(again.stageLayerId(), QStringLiteral("Marks"));
-    MP renamed;
-    loadStageMarksXml(renamed, stageMarksXml(again));
-    QCOMPARE(renamed.stageLayerId(), again.stageLayerId());
-    QCOMPARE(renamed.layer(renamed.stageLayerId()).name, QStringLiteral("Marks"));
-    QCOMPARE(renamed.layers().size(), again.layers().size());
+    // A proscenium stands downstage of the drape: in front of its face.
+    Scenery *pros = mp.addScenery();
+    pros->setKind(Scenery::Proscenium);
+    pros->setOriginX(cx); pros->setOriginY(8.12f); pros->setWidth(17.0f); pros->setThickness(0.4f);
+    QCOMPARE(mp.curtainLineScenery(), drape);
+    QVERIFY(qAbs(mp.numberLineY() - (8.12f + 0.2f + 0.3048f)) < 1e-4f);
+    // Drawn on the floor there, not at the height of a riser behind the curtain.
+    QCOMPARE(mp.stageFloorZ(), 0.0f);
+
+    // Placed by hand, it stays there: behind the curtain too.
+    mp.setNumberLineY(7.0f);
+    QCOMPARE(mp.numberLineY(), 7.0f);
+    mp.setNumberLineAuto();
+
+    // A real deck running out past them: its front edge, as before.
+    StagePlatform *deck = mp.addPlatform();
+    deck->setOriginX(0.5f); deck->setOriginY(1.0f);
+    deck->setWidth(14.0f); deck->setDepth(8.5f); deck->setHeight(1.0f);
+    QCOMPARE(mp.downstageEdgeY(), 9.5f);
+    QCOMPARE(mp.numberLineY(), 9.5f);
+    QCOMPARE(mp.stageFloorZ(), 1.0f);
 }
 
 void MonitorProperties_Test::aPlatformKeepsItsFinish()

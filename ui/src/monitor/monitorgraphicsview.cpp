@@ -202,6 +202,8 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
        at a new zoom (rulersChanged() is how a zoom is told), and when a deck
        or a curtain they are found from is moved. */
     connect(this, &MonitorGraphicsView::rulersChanged, this, [this]() {
+        foreach (MonitorImageItem *ii, m_imageItems)
+            ii->setScreenPixel(1.0 / qMax(0.01, viewScale()));      // a number line's numbers
         MonitorProperties *props = m_doc->monitorProperties();
         if (props != nullptr && props->stageMarks() != MonitorProperties::NoStageMarks)
             updateStageMarks();
@@ -885,9 +887,10 @@ void MonitorGraphicsView::mousePressEvent(QMouseEvent *event)
         auto onLockedLayer = [props](const QGraphicsItem *top) {
             if (top->data(ItemLock::LayerLockedKey).toBool())
                 return true;
-            // Stage pieces live on the Stage layer, which they don't carry.
-            return dynamic_cast<const StagePieceItem *>(top) != nullptr && props != nullptr
-                   && props->hasStageLayer() && props->layer(props->stageLayerId()).locked;
+            // The apron is on its deck's layer; the lines are on none.
+            const StagePieceItem *spi = dynamic_cast<const StagePieceItem *>(top);
+            return spi != nullptr && props != nullptr && spi->piece() == MonitorProperties::ApronPiece
+                   && props->layer(props->apronLayerId()).locked;
         };
         if (QGraphicsItem *grabber = m_scene->mouseGrabberItem())
         {
@@ -3398,6 +3401,8 @@ QString MonitorGraphicsView::similarKey(const QString &kind, quint32 id) const
             return QString();
         return QStringLiteral("network:%1").arg(nt->nodes().at(int(id)).transport);
     }
+    if (kind == QLatin1String("image") && props->image(id).numberLine)
+        return QStringLiteral("image:numberLine");
     // One kind of each: every stand, tower, hanger, image or power source.
     if (kind == QLatin1String("stand") || kind == QLatin1String("tower") || kind == QLatin1String("hanger")
         || kind == QLatin1String("image") || kind == QLatin1String("power"))
@@ -4820,6 +4825,7 @@ void MonitorGraphicsView::updateImages()
                 this, SLOT(slotImageMoved(MonitorImageItem*)));
         m_scene->addItem(ii);
         m_imageItems.insert(img.id, ii);
+        ii->setScreenPixel(1.0 / qMax(0.01, viewScale()));
     }
     refreshItemLayerState();
 }
@@ -8839,7 +8845,7 @@ void MonitorGraphicsView::updateStageMarks()
 
     const double cxM = props->stageCentre().x();
     const qreal cx = sx(cxM);
-    const qreal dsY = sy(props->downstageEdgeY());
+    const qreal dsY = sy(props->stageFrontY());
 
     const QColor centreColour(170, 215, 255);      // pale blue
     const QColor curtainColour(240, 130, 130);     // house-curtain red, lightened
@@ -8848,8 +8854,7 @@ void MonitorGraphicsView::updateStageMarks()
 
     /* Everything is drawn ON the stage -- upstage of the front edge, which
        is often the very edge of the plot -- and clear of the orientation
-       words round the plot's edges. Only what is shown: on, and its layer
-       (Stage) not hidden. */
+       words round the plot's edges. Only what is shown. */
     const bool spike = props->stageMarkShown(MonitorProperties::CentreMarkFlag);
     const qreal s = 7.0 * onePx;                  // the spike's half width
     if (props->stageMarkShown(MonitorProperties::CentreLineFlag))
@@ -8980,6 +8985,34 @@ void MonitorGraphicsView::showStagePiece(int piece, bool on)
     pushUndoCallback([put, on]() { put(!on); });
 }
 
+QString MonitorGraphicsView::stagePieceMenuName(int piece)
+{
+    // Its name in Title Case, as menus are ("Curtain line" -> "Curtain Line").
+    QStringList words = MonitorProperties::stagePieceName(MonitorProperties::StagePiece(piece)).split(QLatin1Char(' '));
+    for (QString &w : words)
+        if (!w.isEmpty())
+            w[0] = w.at(0).toUpper();
+    return words.join(QLatin1Char(' '));
+}
+
+void MonitorGraphicsView::addStageLineActions(QMenu *menu)
+{
+    foreach (MonitorProperties::StagePiece piece, MonitorProperties::stageLines())
+    {
+        QAction *a = menu->addAction(stagePieceMenuName(piece));
+        a->setObjectName(QStringLiteral("stageLine%1").arg(int(piece)));
+        a->setCheckable(true);
+        a->setChecked(m_doc->monitorProperties()->stagePieceVisible(piece));
+        connect(a, &QAction::toggled, this, [this, piece](bool on) { showStagePiece(piece, on); });
+        /* A show loaded later has its own, and undo changes them: ticked to
+           match each time the menu opens. */
+        connect(menu, &QMenu::aboutToShow, a, [this, a, piece]() {
+            QSignalBlocker block(a);
+            a->setChecked(m_doc->monitorProperties()->stagePieceVisible(piece));
+        });
+    }
+}
+
 /* The stage pieces as objects: each a band along its line (the apron, its
    own outline) that a click selects and a drag moves up or down stage --
    the curtain line and the number line by themselves, the apron by its
@@ -9031,7 +9064,7 @@ void MonitorGraphicsView::updateStagePieceItems()
             case MonitorProperties::CentrePiece:
             {
                 const qreal cx = sx(props->stageCentre().x());
-                const qreal dsY = sy(props->downstageEdgeY());
+                const qreal dsY = sy(props->stageFrontY());
                 const qreal top = props->stageMarkVisible(MonitorProperties::CentreLineFlag)
                                 ? m_yOffset : dsY - 12.0 * onePx;
                 hit.addRect(QRectF(QPointF(cx - band, top), QPointF(cx + band, dsY)));
@@ -9088,8 +9121,9 @@ void MonitorGraphicsView::updateStagePieceItems()
         item->setHitShape(hit);
         item->setDragShape(drag);
         item->setMovable(design && !m_layoutLocked && !drag.isEmpty() && props->stagePieceMovable(piece));
-        // On a locked Stage layer: click-through like every other layer-locked object.
-        applyLayerLock(item, props->hasStageLayer() && props->layer(props->stageLayerId()).locked);
+        // The apron on a locked layer: click-through like every other layer-locked object.
+        applyLayerLock(item, piece == MonitorProperties::ApronPiece
+                             && props->layer(props->apronLayerId()).locked);
         item->update();
     }
 }
@@ -10153,16 +10187,11 @@ void MonitorGraphicsView::buildStagePieceMenu(QMenu *menu, int piece, bool inLis
     // The canon: the plot's own (where it is, shown, locked, auto) on top,
     // its editor below.
     ContextMenu cm(menu);
-    // Its name in Title Case, as menus are ("Curtain line" → "Curtain Line").
-    QStringList words = MP::stagePieceName(sp).split(QLatin1Char(' '));
-    for (QString &w : words)
-        if (!w.isEmpty())
-            w[0] = w.at(0).toUpper();
-    cm.add(ContextMenu::Open, tr("Edit %1…").arg(words.join(QLatin1Char(' '))),
+    cm.add(ContextMenu::Open, tr("Edit %1…").arg(stagePieceMenuName(piece)),
            [this, piece]() { emit stagePieceDoubleClicked(piece); }, QStringLiteral("stagePieceProperties"));
     if (inList)
         menu->addAction(tr("Show on Map"), this, [this, piece]() { selectMapItem(QStringLiteral("stage"), quint32(piece)); });
-    else
+    else if (sp == MP::ApronPiece)      // the lines are on no layer (Show > Stage Lines)
         menu->addAction(tr("Show in Plot Layers"), this, [this, piece]() {
             emit revealInLayersRequested(QStringLiteral("stage"), quint32(piece));
         });
@@ -10748,8 +10777,10 @@ void MonitorGraphicsView::populateOrganiseMenu(QMenu *menu,
     // (addLockAction()).
 }
 
-static QString itemNoun(const QString &kind)
+static QString itemNoun(const MonitorProperties *props, const QString &kind, quint32 id)
 {
+    if (kind == QLatin1String("image") && props->image(id).numberLine)
+        return MonitorGraphicsView::tr("Number Line");
     if (kind == QLatin1String("truss"))    return MonitorGraphicsView::tr("Truss");
     if (kind == QLatin1String("platform")) return MonitorGraphicsView::tr("Platform");
     if (kind == QLatin1String("image"))    return MonitorGraphicsView::tr("Image");
@@ -10853,7 +10884,7 @@ void MonitorGraphicsView::addItemRemoval(ContextMenu &cm, const QString &kind, q
         }, QStringLiteral("plotDeleteItem"));
         return;
     }
-    const QString noun = itemNoun(kind);
+    const QString noun = itemNoun(m_doc->monitorProperties(), kind, id);
     // A target asks first: aim palettes and scenes may depend on it.
     cm.add(ContextMenu::Remove, kind == QLatin1String("target") ? tr("Delete %1…").arg(noun) : tr("Delete %1").arg(noun),
            [this, kind, id]() { requestDeleteItem(kind, id); }, QStringLiteral("plotDeleteItem"));
@@ -10870,7 +10901,7 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
     {
         /* A structure or a mark: edit it, build on it, hold it in place,
            delete it. */
-        const QString noun = itemNoun(kind);
+        const QString noun = itemNoun(props, kind, id);
         cm.add(ContextMenu::Open, tr("Edit %1…").arg(noun), [this, kind, id]() {
             requestEditItem(kind, id);
         }, QStringLiteral("plotEditItem"));
@@ -11233,8 +11264,8 @@ void MonitorGraphicsView::populateItemMenu(QMenu *menu, ContextMenu &cm, const Q
     { mountKind = QStringLiteral("platform"); mountId = pl->id(); mountName = pl->name(); }
     if (!mountKind.isEmpty())
     {
-        const QString label = mountName.isEmpty() ? itemNoun(mountKind) : mountName;
-        menu->addAction(tr("Edit %1 “%2”…").arg(itemNoun(mountKind), label),
+        const QString label = mountName.isEmpty() ? itemNoun(props, mountKind, mountId) : mountName;
+        menu->addAction(tr("Edit %1 “%2”…").arg(itemNoun(props, mountKind, mountId), label),
                         this, [this, mountKind, mountId]() {
             requestEditItem(mountKind, mountId);
         });

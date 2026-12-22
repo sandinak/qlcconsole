@@ -265,6 +265,11 @@ public:
     /** Whether a head is still travelling to where the output puts it. */
     bool headsTravelling() const { return m_followersMoving; }
     static bool lineOfSightBeams();
+    /** The stage lines in the angled rig views: drawn over everything, or
+     *  (the default) covered by what stands in front of them, the covered
+     *  part faint. Every view shares it (Rig Overview: Show > Stage Lines). */
+    static void setStageLinesThrough(bool on);
+    static bool stageLinesThrough();
 
     /** The light map (Capture-study gap 3): how much light reaches a person
      *  standing on the stage, at the show's subject height
@@ -584,7 +589,20 @@ private:
      *  lying on the deck where there is one; with the curtain line, the
      *  apron tinted and dimensioned and what hangs over the audience
      *  labelled, as the plot does. */
-    void drawStageMarks(QPainter &p) const;
+    /** How much of the stage's lines one pass draws: all of them over the
+     *  rig; only the lines, into the depth buffer with the rig; or the lines
+     *  faint, for where the rig covers them, and every label. */
+    enum MarkPass { MarksOver, MarksInRig, MarksFaint };
+    void drawStageMarks(QPainter &p, MarkPass pass = MarksOver) const;
+    /** Whether this frame's stage lines are covered by the rig. */
+    bool stageLinesCovered() const;
+    /** A number in single strokes, centred over @a at: text the depth buffer
+     *  can cover (a Label is painted after it, over everything). */
+    void emitStrokeText(const QPointF &at, double depth, const QString &text,
+                        const QColor &ink, QPainter &p) const;
+    /** The number lines added to the stage, flat on the floor or deck. */
+    void drawNumberLines(QPainter &p) const;
+    mutable QStringList m_numberLineLabels; ///< the numbers drawNumberLines() drew last (tests)
     mutable QStringList m_stageMarkLabels;  ///< the words drawStageMarks() drew last (tests)
     mutable QList<QRectF> m_stageMarkRects; ///< and where, on screen, in the same order
     /** What drawTargetPositions() writes and where, on screen: the words
@@ -1157,6 +1175,7 @@ private:
      *  their way (lineOfSightBeams()); null otherwise. */
     mutable BeamOcclusion::ModelPtr m_sightModel;
     static bool s_lineOfSightBeams;
+    static bool s_stageLinesThrough;
     /** Tests: every ray thrown afresh against everything, no kept landings
      *  and no boxes -- the picture the shortcuts must reproduce exactly. */
     static bool s_referenceThrows;

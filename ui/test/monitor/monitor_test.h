@@ -75,6 +75,8 @@ private slots:
      *  their own eye and lock. */
     void stagePiecesAreObjectsOnThePlot();
     void showingAStageLineIsAnUndoStep();
+    void aNumberLineIsAddedToTheStage();
+    void theRigCoversTheStageLines();
     /** Q147: their positions are entered and read in the show's unit. */
     void stagePiecePositionsFollowTheShowsUnit();
     /** Q147 regression: a riser at the deck's front is never moved by the

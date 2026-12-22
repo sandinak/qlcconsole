@@ -380,8 +380,6 @@ void MonitorProperties::setStageMarks(int marks)
     m_stageMarks = marks & 0x3F;
     if (m_stageMarks & (CentreMarkFlag | CentreLineFlag))
         m_centreParts = m_stageMarks & (CentreMarkFlag | CentreLineFlag);
-    if (m_stageMarks != NoStageMarks && !m_loadingXml)
-        ensureStageLayer();
     syncApron();
 }
 
@@ -392,12 +390,19 @@ void MonitorProperties::setStageMarkVisible(StageMark mark, bool on)
 
 bool MonitorProperties::stageMarkShown(StageMark mark) const
 {
-    return stageMarkVisible(mark) && (!hasStageLayer() || layer(m_stageLayerId).visible);
+    return stageMarkVisible(mark) && (mark != ApronFlag || layer(apronLayerId()).visible);
 }
 
 QList<MonitorProperties::StagePiece> MonitorProperties::stagePieces()
 {
     return QList<StagePiece>() << CentrePiece << CurtainPiece << NumberPiece << ApronPiece << UpstagePiece;
+}
+
+QList<MonitorProperties::StagePiece> MonitorProperties::stageLines()
+{
+    QList<StagePiece> lines = stagePieces();
+    lines.removeAll(ApronPiece);
+    return lines;
 }
 
 QString MonitorProperties::stagePieceName(StagePiece piece)
@@ -454,18 +459,18 @@ void MonitorProperties::setStagePieceLocked(StagePiece piece, bool on)
 
 bool MonitorProperties::stagePieceShown(StagePiece piece) const
 {
-    return stagePieceVisible(piece) && (!hasStageLayer() || layer(m_stageLayerId).visible);
+    return stagePieceVisible(piece) && (piece != ApronPiece || layer(apronLayerId()).visible);
 }
 
 bool MonitorProperties::stagePieceMovable(StagePiece piece) const
 {
     return stagePieceShown(piece) && !stagePieceLocked(piece)
-           && (!hasStageLayer() || !layer(m_stageLayerId).locked);
+           && (piece != ApronPiece || !layer(apronLayerId()).locked);
 }
 
 namespace
 {
-    /** One of the names the app itself gives the stage pieces' layer. */
+    /** One of the names the app itself gave the stage pieces' layer. */
     bool isStageLayerName(const QString &name)
     {
         return name == QLatin1String("Stage") || name == QLatin1String("Stage Lines")
@@ -473,43 +478,41 @@ namespace
     }
 }
 
-QString MonitorProperties::newStageLayerName() const
+quint32 MonitorProperties::apronLayerId() const
 {
-    /* A show can have a "Stage" layer of its own, for its risers: two rows
-       called that would hide the lines in plain sight. */
-    foreach (const MonitorLayer &l, m_layers)
-        if (l.name.trimmed().compare(tr("Stage"), Qt::CaseInsensitive) == 0)
-            return tr("Stage Lines");
-    return tr("Stage");
+    const StagePlatform *deck = mainDeck();
+    return (deck != nullptr && m_layers.contains(deck->layerId())) ? deck->layerId() : quint32(defaultLayerId);
 }
 
-void MonitorProperties::repairStageLayer(bool renamed)
+void MonitorProperties::takeStagePiecesOffLayer(quint32 layerId)
 {
-    /* A show without stage pieces, opened with Plot layers there, had its
-       own layer 1 taken for the stage pieces' (loadXML()) and was saved so:
-       the lines were listed under "Fly", say, and hidden with it. They get
-       a layer of their own, as shown and as locked as they were; the
-       show's layer is left alone. */
-    if (!hasStageLayer() || renamed)
+    /* The layer is the app's own, or -- the bug 0.6.1 put right -- one of
+       the show's ("Fly") the pieces were filed under. Either way the plot
+       opens looking as it did: a piece that was on but hidden with the
+       layer is off, one the layer held is locked. The show's own layer is
+       left alone; the app's goes once it is known to be empty
+       (dropOldStageLayer()). */
+    m_oldStageLayerId = defaultLayerId;
+    if (layerId == defaultLayerId || !m_layers.contains(layerId))
         return;
-    const MonitorLayer was = layer(m_stageLayerId);
+    const MonitorLayer was = layer(layerId);
+    if (!was.visible)
+        m_stageMarks = NoStageMarks;
+    if (was.locked)
+    {
+        foreach (StagePiece piece, stagePieces())
+            setStagePieceLocked(piece, true);
+    }
     if (isStageLayerName(was.name))
-        return;
-    m_stageLayerId = defaultLayerId;
-    ensureStageLayer();
-    setLayerVisible(m_stageLayerId, was.visible);
-    setLayerLocked(m_stageLayerId, was.locked);
-    setLayerLabels(m_stageLayerId, was.labels);
+        m_oldStageLayerId = layerId;
 }
 
-quint32 MonitorProperties::ensureStageLayer()
+void MonitorProperties::dropOldStageLayer(const PowerDistribution *pd, const NetworkTopology *nt)
 {
-    if (hasStageLayer())
-        return m_stageLayerId;
-    m_stageLayerId = addLayer(newStageLayerName());
-    if (StagePlatform *apron = apronPlatform())
-        apron->setLayerId(m_stageLayerId);
-    return m_stageLayerId;
+    const quint32 id = m_oldStageLayerId;
+    m_oldStageLayerId = defaultLayerId;
+    if (id != defaultLayerId && m_layers.contains(id) && !layerInUse(id, pd, nt))
+        removeLayer(id);
 }
 
 namespace
@@ -724,6 +727,7 @@ bool MonitorProperties::syncApron()
     const QColor finish = (deck != nullptr && deck->hasFinish()) ? deck->finish() : QColor();
     const float curve = apronFrontCurve();
     const float y0 = curtainLineY();
+    const quint32 onLayer = apronLayerId();
 
     bool changed = false;
     if (apron == nullptr)
@@ -744,7 +748,7 @@ bool MonitorProperties::syncApron()
         || differs(apron->depth(), depth) || differs(apron->height(), height)
         || differs(apron->frontCurve(), qMin(curve, qMin(width / 2.0f, depth)))
         || apron->color() != colour || apron->hasFinish() != (finish.isValid())
-        || (finish.isValid() && apron->finish() != finish) || apron->layerId() != m_stageLayerId
+        || (finish.isValid() && apron->finish() != finish) || apron->layerId() != onLayer
         || differs(apron->rotation(), 0.0f))
     {
         apron->setOriginX(x0);
@@ -756,10 +760,10 @@ bool MonitorProperties::syncApron()
         apron->setColor(colour);
         apron->setFinish(finish);       // painted as the deck it extends
         apron->setRotation(0.0f);
-        apron->setLayerId(m_stageLayerId);
+        apron->setLayerId(onLayer);
         changed = true;
     }
-    const bool locked = hasStageLayer() && layer(m_stageLayerId).locked;
+    const bool locked = layer(onLayer).locked;
     if (apron->locked() != locked)
         apron->setLocked(locked);
     return changed;
@@ -787,17 +791,13 @@ void MonitorProperties::saveStagePieces(QXmlStreamWriter *doc) const
     /* Only once used -- a piece shown, moved, set or locked -- so a show
        that never used them saves as it always has. */
     const bool used = m_stageMarks != NoStageMarks || m_curtainLineSet || m_numberLineSet || m_upstageLineSet
-                      || !m_apronAuto || m_apronHeightSet || m_stagePieceLocks != 0 || hasStageLayer();
+                      || !m_apronAuto || m_apronHeightSet || m_stagePieceLocks != 0;
     if (!used)
         return;
     doc->writeStartElement(KXMLQLCMonitorStagePieces);
-    if (hasStageLayer())
-    {
-        doc->writeAttribute(QStringLiteral("Layer"), QString::number(m_stageLayerId));
-        // Named by hand: theirs all the same (repairStageLayer()).
-        if (!isStageLayerName(layer(m_stageLayerId).name))
-            doc->writeAttribute(QStringLiteral("Renamed"), QStringLiteral("1"));
-    }
+    /* On no layer. Said as 0, not left out: 0.6 then makes a layer of its own
+       for them (0.6.0 took the show's first layer when it was left out). */
+    doc->writeAttribute(QStringLiteral("Layer"), QStringLiteral("0"));
     foreach (StagePiece piece, stagePieces())
     {
         /* The upstage line came later: written only once used, so a show
@@ -853,9 +853,6 @@ void MonitorProperties::saveStagePieces(QXmlStreamWriter *doc) const
 
 void MonitorProperties::loadStagePieces(QXmlStreamReader &root)
 {
-    const QXmlStreamAttributes top = root.attributes();
-    if (top.hasAttribute(QStringLiteral("Layer")))
-        m_stageLayerId = top.value(QStringLiteral("Layer")).toUInt();
     int marks = NoStageMarks;
     auto number = [](const QXmlStreamAttributes &a, const QString &name) {
         return QLocale::c().toFloat(a.value(name).toString());
@@ -1062,7 +1059,39 @@ void MonitorProperties::setUpstageLineAuto()
 
 float MonitorProperties::numberLineY() const
 {
-    return m_numberLineSet ? m_numberLineY : downstageEdgeY();
+    return m_numberLineSet ? m_numberLineY : stageFrontY();
+}
+
+/** The furthest downstage of the curtain line and the face of any proscenium
+ *  across the centre line. */
+static float stageFrameY(const MonitorProperties *props)
+{
+    float y = props->curtainLineY();
+    const float cx = props->stageCentre().x();
+    foreach (const Scenery *sc, props->sceneries())
+        if (sc != nullptr && sc->kind() == Scenery::Proscenium && sc->outline() == Scenery::SheetOutline
+            && acrossStage(sc->rotation()) && std::fabs(sc->originX() - cx) <= sc->width() / 2.0f)
+            y = qMax(y, sc->originY() + sc->thickness() / 2.0f);
+    return y;
+}
+
+float MonitorProperties::stageFrontY() const
+{
+    const float edge = downstageEdgeY(), frame = stageFrameY(this);
+    return (edge > frame + 0.01f) ? edge : frame + 0.3048f;
+}
+
+float MonitorProperties::stageFloorZ() const
+{
+    const float cx = stageCentre().x();
+    const float edge = downstageEdgeY();
+    const QList<StagePlatform *> decks = stageDecks();
+    /* A deck under half the stage wide, behind the curtain, is a riser on
+       the stage and not the stage itself. */
+    if (!decks.isEmpty() && edge <= stageFrameY(this) + 0.01f
+        && decks.last()->width() < 0.5f * m_gridSize.x() * float(gridUnitMetres()))
+        return platformHeightAt(cx, stageFrontY());
+    return platformHeightAt(cx, edge - 0.01f);
 }
 
 void MonitorProperties::setNumberLineY(float metres)
@@ -1244,7 +1273,7 @@ void MonitorProperties::reset()
     m_stageMarks = NoStageMarks;
     m_centreParts = CentreMarkFlag;
     m_stagePieceLocks = 0;
-    m_stageLayerId = defaultLayerId;
+    m_oldStageLayerId = defaultLayerId;
     m_itemLocksOwn = true;
     m_apronAuto = true;
     m_apronDepth = 0.0f;
@@ -1927,15 +1956,15 @@ quint32 MonitorProperties::placementLayerId() const
     if (!layer(m_activeLayerId).locked)
         return m_activeLayerId;
     foreach (const MonitorLayer &l, layers())
-        if (!l.locked && l.id != m_stageLayerId)
+        if (!l.locked)
             return l.id;
     return m_activeLayerId;
 }
 
 void MonitorProperties::removeLayer(quint32 id)
 {
-    if (id == defaultLayerId || id == m_stageLayerId)
-        return; // Default is permanent, and so is the stage pieces' layer
+    if (id == defaultLayerId)
+        return; // Default is permanent
     m_layers.remove(id);
     if (m_activeLayerId == id)
         m_activeLayerId = defaultLayerId;
@@ -2608,7 +2637,7 @@ int MonitorProperties::migrateLegacyLocks(PowerDistribution *pd, NetworkTopology
     quint32 L = defaultLayerId;
     bool found = false;
     foreach (const MonitorLayer &l, layers())
-        if (l.id != defaultLayerId && l.id != m_stageLayerId && l.name == QStringLiteral("Locked"))
+        if (l.id != defaultLayerId && l.name == QStringLiteral("Locked"))
         {
             L = l.id;
             found = true;
@@ -2796,29 +2825,34 @@ int MonitorProperties::migrateLegacyLocks(PowerDistribution *pd, NetworkTopology
     }
 
     // Nothing left on it: it goes. Otherwise it is a layer like any other.
+    if (!layerInUse(L, pd, nt))
+        removeLayer(L);
+    return moved;
+}
+
+bool MonitorProperties::layerInUse(quint32 id, const PowerDistribution *pd, const NetworkTopology *nt) const
+{
     bool used = false;
-    foreach (Truss *t, m_trusses)            used = used || t->layerId() == L;
-    foreach (StagePlatform *p, m_platforms)  used = used || p->layerId() == L;
-    foreach (Pipe *p, m_pipes)               used = used || p->layerId() == L;
-    foreach (Stand *s, m_stands)             used = used || s->layerId() == L;
-    foreach (Tower *t, m_towers)             used = used || t->layerId() == L;
-    foreach (StageTarget *t, m_stageTargets) used = used || t->layerId() == L;
-    foreach (Scenery *s, m_sceneries)        used = used || s->layerId() == L;
-    foreach (Hanger *h, m_hangers)           used = used || h->layerId() == L;
-    foreach (const MonitorImage &img, m_images) used = used || img.layerId == L;
-    foreach (const MonitorGroup &g, m_groups)   used = used || g.layerId == L;
-    foreach (quint32 fid, m_fixtureItems.keys()) used = used || fixtureLayer(fid) == L;
+    foreach (Truss *t, m_trusses)            used = used || t->layerId() == id;
+    foreach (StagePlatform *p, m_platforms)  used = used || p->layerId() == id;
+    foreach (Pipe *p, m_pipes)               used = used || p->layerId() == id;
+    foreach (Stand *s, m_stands)             used = used || s->layerId() == id;
+    foreach (Tower *t, m_towers)             used = used || t->layerId() == id;
+    foreach (StageTarget *t, m_stageTargets) used = used || t->layerId() == id;
+    foreach (Scenery *s, m_sceneries)        used = used || s->layerId() == id;
+    foreach (Hanger *h, m_hangers)           used = used || h->layerId() == id;
+    foreach (const MonitorImage &img, m_images) used = used || img.layerId == id;
+    foreach (const MonitorGroup &g, m_groups)   used = used || g.layerId == id;
+    foreach (quint32 fid, m_fixtureItems.keys()) used = used || fixtureLayer(fid) == id;
     if (pd != nullptr)
     {
-        foreach (const PowerSource &ps, pd->sources()) used = used || ps.layerId == L;
+        foreach (const PowerSource &ps, pd->sources()) used = used || ps.layerId == id;
     }
     if (nt != nullptr)
     {
-        foreach (const NetworkNode &n, nt->nodes()) used = used || n.layerId == L;
+        foreach (const NetworkNode &n, nt->nodes()) used = used || n.layerId == id;
     }
-    if (!used)
-        removeLayer(L);
-    return moved;
+    return used;
 }
 
 quint32 MonitorProperties::nextSceneryId() const
@@ -3461,6 +3495,27 @@ quint32 MonitorProperties::addImage(const QString &source)
     return img.id;
 }
 
+int MonitorProperties::MonitorImage::numberLineMarks() const
+{
+    return spacing > 0.0f ? qBound(0, int(std::floor(width / 2.0f / spacing + 1e-3f)), 500) : 0;
+}
+
+quint32 MonitorProperties::addNumberLine(float y)
+{
+    MonitorImage img;
+    img.id = nextImageId();
+    img.numberLine = true;
+    img.name = tr("Number Line");
+    img.layerId = placementLayerId();
+    img.spacing = gridUnitMetres();
+    img.width = qMax(1, numberLineReach()) * 2 * img.spacing;
+    img.height = 0.3048f;
+    img.originX = float(stageCentre().x()) - img.width / 2.0f;
+    img.originY = y - img.height / 2.0f;
+    m_images.insert(img.id, img);
+    return img.id;
+}
+
 void MonitorProperties::setImage(const MonitorImage &img)
 {
     m_images.insert(img.id, img);
@@ -4025,13 +4080,7 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
     // The apron's deck is made once the platforms and the stage are in.
     QScopedValueRollback<bool> loading(m_loadingXml, true);
     bool stagePiecesRead = false;
-    bool stageLayerRenamed = false;
-    /* The stage pieces' layer made for the empty show just before this one
-       (Plot layers lists it as soon as the last show closes) is not this
-       show's: kept, its id was taken over by the show's own layer 1. */
-    if (hasStageLayer())
-        m_layers.remove(m_stageLayerId);
-    m_stageLayerId = defaultLayerId;
+    quint32 stagePiecesLayer = defaultLayerId;     // a show from 0.6
 
     setDisplayMode(DisplayMode(attrs.value(KXMLQLCMonitorDisplay).toString().toInt()));
     if (attrs.hasAttribute(KXMLQLCMonitorShowLabels))
@@ -4147,7 +4196,7 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
         }
         else if (root.name() == KXMLQLCMonitorStagePieces)
         {
-            stageLayerRenamed = tAttrs.value(QStringLiteral("Renamed")).toString() == QLatin1String("1");
+            stagePiecesLayer = tAttrs.value(QStringLiteral("Layer")).toUInt();
             loadStagePieces(root);
             stagePiecesRead = true;
         }
@@ -4422,10 +4471,14 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
             if (HouseArea::loadXML(root, a) && !hasHouseArea(a.id))
                 setHouseArea(a);
         }
-        else if (root.name() == QStringLiteral("MonitorImage"))
+        else if (root.name() == QStringLiteral("MonitorImage")
+                 || root.name() == QStringLiteral("FloorNumberLine"))
         {
             QXmlStreamAttributes a = root.attributes();
             MonitorImage img;
+            img.numberLine = root.name() == QStringLiteral("FloorNumberLine");
+            if (const float every = a.value(QStringLiteral("Spacing")).toFloat(); every > 0.0f)
+                img.spacing = every;
             img.id      = a.value(QStringLiteral("ID")).toUInt();
             img.name    = a.value(QStringLiteral("Name")).toString();
             // Saved relative to the show when it's in the show's folder.
@@ -4443,7 +4496,7 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
             img.groupId = a.value(QStringLiteral("GroupId")).toUInt();
             img.locked  = a.value(QStringLiteral("Locked")).toInt() != 0;
             if (img.name.isEmpty())
-                img.name = QStringLiteral("Image %1").arg(img.id + 1);
+                img.name = img.numberLine ? tr("Number Line") : QStringLiteral("Image %1").arg(img.id + 1);
             m_images.insert(img.id, img);
             root.skipCurrentElement();
         }
@@ -4772,14 +4825,10 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
        curtain line to the front. */
     if (!stagePiecesRead && (m_stageMarks & CurtainLineFlag))
         m_stageMarks |= ApronFlag;
-    if (!hasStageLayer())
-        m_stageLayerId = defaultLayerId;
     if (m_platforms.contains(m_apronPlatformId))
         m_apronPlatformId = 0xFFFFFFFF;     // a platform of the show's own: not the apron
     m_loadingXml = false;
-    repairStageLayer(stageLayerRenamed);
-    if (m_stageMarks != NoStageMarks)
-        ensureStageLayer();
+    takeStagePiecesOffLayer(stagePiecesLayer);
     syncApron();
 
     // MIGRATION: the old single global background image is now a placeable Floor
@@ -5453,12 +5502,22 @@ bool MonitorProperties::saveXML(QXmlStreamWriter *doc, const Doc *mainDocument, 
     // Placeable images
     foreach (const MonitorImage &img, m_images)
     {
-        doc->writeStartElement(QStringLiteral("MonitorImage"));
+        /* An element of its own for a number line: 0.6 skips it, where a
+           picture with no file would be drawn as "image not found". */
+        doc->writeStartElement(img.numberLine ? QStringLiteral("FloorNumberLine")
+                                              : QStringLiteral("MonitorImage"));
         doc->writeAttribute(QStringLiteral("ID"),     QString::number(img.id));
         doc->writeAttribute(QStringLiteral("Name"),   img.name);
-        doc->writeAttribute(QStringLiteral("Source"), mainDocument != NULL
-                              ? mainDocument->normalizeComponentPath(img.source) : img.source);
-        doc->writeAttribute(QStringLiteral("Plane"),  QString::number(img.plane));
+        if (img.numberLine)
+        {
+            doc->writeAttribute(QStringLiteral("Spacing"), QString::number(double(img.spacing), 'f', 4));
+        }
+        else
+        {
+            doc->writeAttribute(QStringLiteral("Source"), mainDocument != NULL
+                                  ? mainDocument->normalizeComponentPath(img.source) : img.source);
+            doc->writeAttribute(QStringLiteral("Plane"),  QString::number(img.plane));
+        }
         doc->writeAttribute(QStringLiteral("X"),      QString::number(double(img.originX), 'f', 3));
         doc->writeAttribute(QStringLiteral("Y"),      QString::number(double(img.originY), 'f', 3));
         doc->writeAttribute(QStringLiteral("Z"),      QString::number(double(img.originZ), 'f', 3));

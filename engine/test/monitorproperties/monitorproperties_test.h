@@ -189,7 +189,7 @@ private slots:
     void stageLinesAreSetFromTheFrontAndTheCurtainLine();
     /** Q147: the apron is its own piece: from the curtain line, as deep as
      *  set (or to the deck's front on Auto), its front curve at its front,
-     *  its own deck on the Stage layer, saved with it; and what hangs
+     *  its own deck on the main deck's layer, saved with it; and what hangs
      *  downstage of the curtain line written in crew terms. */
     void theApronIsMeasuredFromTheCurtainLine();
     /** Q147 regression: a riser butted against the deck's front is never
@@ -200,10 +200,12 @@ private slots:
      *  NumberLineY, TargetPositions) loads as the same stage pieces, at the
      *  same places, and saves them the new way; an older show has none. */
     void stageMarksMigrateToStagePieces();
-    /** Q147: each piece is shown and locked on its own and with the Stage
-     *  layer, which is made when one is shown and can't be removed. */
-    void stagePiecesAreShownAndLockedOnTheirOwnAndByLayer();
-    void stagePiecesNeverTakeALayerOfTheShows();
+    /** The lines any stage has are shown and locked on their own and sit on
+     *  no layer; the apron, being deck, goes with the main deck's. */
+    void stageLinesAreOnNoLayer();
+    void stagePiecesComeOffTheirOldLayer();
+    void aNumberLineCanBeAdded();
+    void theAutoNumberLineIsInFrontOfTheCurtain();
     /** The upstage line (docs/design/VENUE_ROLES_DATUM.md section 2.2): Auto
      *  is the most upstage cyc, traveler or scrim across the centre line,
      *  else a back wall's downstage face, else the deck's upstage edge, else

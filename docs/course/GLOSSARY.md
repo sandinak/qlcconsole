@@ -27,7 +27,7 @@ brackets.
 | **Practical** | A light that is part of the set and is seen as a light by the audience: a hanging lantern, a lamp on a table, a light-up staff. Our **Lanterns** are practicals. [3.3] |
 | **House lights** | The lights over the audience. Up before the show and at intermission, out when the show starts. [3.7] |
 | **Work lights** | Plain bright lights for working on stage when there's no show: rigging, rehearsal set-up, cleaning. [3.7] |
-| **Stage marks** | The lines a crew spikes and focuses by: the centre line, the curtain line, the number line and the apron. In the Lighting Studio they are on the plot's **Stage** layer (Plot layers), each with its own eye and lock. [3.6] |
+| **Stage marks** | The lines a crew spikes and focuses by: the centre line, the curtain line, the number line and the apron. In the Lighting Studio the lines are in **Show ▸ Stage Lines** under the plot; the apron is in **Plot Layers**. [3.6] |
 | **Curtain line** | Where the main curtain hangs, across the stage: the line up- and downstage distances are measured from (the plaster line). [3.6] |
 | **Number line** | A line across the front of the stage, numbered in feet out from the centre line (**CL**), so the crew can say how far left or right something is: "SL 4". [3.6] |
 | **Apron** | The part of the stage in front of the curtain line. [3.6] |

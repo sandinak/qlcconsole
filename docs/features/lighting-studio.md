@@ -102,13 +102,22 @@ see [Printing the plot](plot-drawing.md).
 ![The plot with the stage pieces on: the centre mark and dashed centre line, the curtain line selected, the apron as its own rounded deck in front of it with its depth dimensioned, the FOH truss labelled with its distance downstage of the curtain line, and the number line along the front of the apron](../images/lighting-studio-stage-marks.png)
 
 The marks a crew spikes and focuses by are **stage pieces**: objects on
-the plot, on their own **Stage** layer in the Plot layers panel. Each one
-has a row there with its own eye (shown or hidden) and lock, and the
-layer's eye and lock work on all of them at once, like any layer. The
-Stage layer can be hidden and locked but not removed, and new things are
-never put on it. In a show with a Stage layer of its own (for its risers,
-say) the pieces' layer is called **Stage Lines**. Showing or hiding a piece
-is one undo step.
+the plot. The lines are what any stage already has, so you switch them on
+and off from the footer's **Show ▸ Stage Lines**, on the plot and on the Rig
+Overview: **Centre Line / DSC Mark**, **Curtain Line**, **Number Line** and
+**Upstage Line**. They aren't on any layer, so no layer's eye or lock
+touches them; each has a lock of its own on its right-click menu. Showing or
+hiding one is one undo step, and they're saved with the show. (The plot's
+list starts with **Centre Cross**, the teal cross through the middle of the
+grid, which is remembered on this computer instead.)
+
+The **apron** is real deck, so it is in the **Plot Layers** panel, on the
+main deck's layer, with its own eye and lock.
+
+A show from 0.6 kept these on a layer called **Stage** or **Stage Lines**.
+It opens looking the same: the lines come off that layer, one that was
+hidden or locked with the layer is hidden or locked by itself, and the layer
+goes if nothing else is on it.
 
 - **Centre line / DSC mark:** a spike on the front edge of the stage at
   centre, labelled **CL** straight over it, and, if you want it, the centre
@@ -145,12 +154,12 @@ is one undo step.
 (a rubber band never picks them up, so dragging a selection box across the
 stage leaves them alone). Drag the **curtain line**, the **upstage line**
 or the **number line** up or downstage to move it; drag the **apron's front edge** to make it
-deeper or shallower. Each drag is one undo step. A locked piece, or one on a
-locked Stage layer, stays where it is. The centre line doesn't move: it's
+deeper or shallower. Each drag is one undo step. A locked piece stays where
+it is, and so does the apron while its deck's layer is locked. The centre line doesn't move: it's
 always the middle of the stage grid.
 
-**Properties.** Double-click a piece, or right-click it (on the plot or in
-Plot layers) and choose **Properties…**. Every distance is typed and shown in
+**Properties.** Double-click a piece, or right-click it and choose
+**Edit Curtain Line…** (or whichever it is). Every distance is typed and shown in
 the show's unit, with what it means written under it:
 
 - **Curtain line:** **Auto**, or how far upstage of the front of the deck it
@@ -179,9 +188,37 @@ of the stage** is the front of the deck, or of the apron when it reaches
 further. On **Auto** the **curtain line** follows the most downstage **Main
 drape** across the centre line, or a **Proscenium** if there is no main
 drape; with neither, it sits 4 ft upstage of the front of the deck.
-The **number line** sits at the front of the stage. A line you've set
+The **number line** sits at the front of the stage, and never at or behind
+the curtain line or a proscenium: when the only decks are risers behind the
+curtain, it's 1' in front of the curtain line or the proscenium's face,
+whichever is further downstage, and the centre mark is there too. Target positions are read from the
+number line, so they change with it: in a show from 0.6 with only risers, set
+it by hand (untick **Auto**) to keep the old ones. A line you've set
 stays where it is on the plan: move a deck or the other line and it stays
 put, and the distance shown changes to match.
+
+#### A number line on the floor
+
+The number line above is the plot's own reference. A show choir often has a
+real one: a numbered strip laid across the stage. **Add ▸ Add Scenery ▸
+Number Line…** adds it as an object of the show's, on the **Layer** you
+pick, so it hides, locks, groups, moves and deletes like anything else you
+add. The Rig Overview draws it on the floor, or on the deck it lies on. You
+can have several.
+
+- **Length** and **Strip depth:** its size. Drag a corner on the plot to
+  change them by hand.
+- **A mark every:** how far apart the marks are. They are counted out from
+  **CL** in the middle: 1, 2, 3… With a mark every 1' the numbers are feet;
+  with one every 2' the second mark reads 2 and is 4' from centre.
+- **Stage left of centre** and **Downstage of curtain line:** where its
+  middle is. 0 stage left of centre puts it on the centre line.
+- **Rotation:** turned about its middle.
+
+Target positions are still measured from the plot's own number line. **In
+0.6** a show with an added number line opens and plays as usual, but the
+line isn't drawn, and saving the show in 0.6 drops it. The stage's own lines
+are kept.
 
 #### The apron
 
@@ -242,7 +279,14 @@ at the height of the deck at the front of the stage, with the same
 **Apron** dimension and the same **FOH · … DS of curtain line** labels by
 the trusses and pipes over the audience. In a small Rig Overview window it
 keeps the lines and leaves out those words, so they don't crowd the rig.
-Its **Plot Layers** menu lists the pieces under **Stage**, each with a tick.
+At 45°, what stands in front of a line covers it there: a tower, scenery or
+a closed curtain. The covered part is drawn faint so you can still follow
+it, and the labels stay readable. **Show ▸ Stage Lines ▸ Show Through
+Towers and Scenery** draws the lines over everything instead; it's a setting
+of the computer, not of the show. A number line you added is on the floor,
+so it's always covered by what stands in front of it. The Rig Overview's
+**Show ▸ Stage Lines** has the same ticks as the plot's, and its **Plot
+Layers** menu has the apron, under its deck's layer.
 They're saved with the show; an older show opens with them off, and a show
 saved with the old **Show ▸ Stage marks** menu opens with the same marks in
 the same places, the apron it tinted now its own deck on **Auto**.
@@ -1692,7 +1736,7 @@ plot is locked, and it is there whether the plot is locked or not.
 
 ### What holds it: the Plot layers list
 
-![Plot layers with the plot locked: each layer's lock held by the plot, the Stage layer locked on its own as well, a truss locked on its own, a stage piece held from above](../images/lighting-studio-plot-locked-layers.png)
+![Plot layers with the plot locked: each layer's lock held by the plot, one layer locked on its own as well, a truss locked on its own, the apron held from above](../images/lighting-studio-plot-locked-layers.png)
 
 A lock that comes **from above** is drawn apart from the row's own: the
 padlock faded, with a small **up-arrow** in a blue disc, and a dashed
@@ -1705,8 +1749,8 @@ outline. A row's own lock is the padlock as always.
    layer's lock while the plot is locked and you change the layer's own
    lock; **unlocking the plot puts back exactly what each layer had.**
 3. **An object locked on its own:** 🔒 after its name.
-4. **Held by its layer** (or the plot): a stage piece's lock is drawn held
-   from above while the Stage layer or the plot holds it. An object row
+4. **Held by its layer** (or the plot): the apron's lock is drawn held
+   from above while its deck's layer or the plot holds it. An object row
    shows **↑🔒** after its name when its own lock is off but its layer or a
    group holds it.
 
@@ -1809,7 +1853,8 @@ props, images and nodes:
 - **The plot's footer bar**: **Grid** (stage size, units, subdivisions);
   **Snap** (below); **Show** — **Rulers**, **Fixture Labels**, **Fixtures
   on the rig** (hide the mounted fixtures while you place structures),
-  **Stage Centre Lines** (the teal cross) and the beam and reach views;
+  **Stage Lines** (the centre cross, and the centre, curtain, number and
+  upstage lines) and the beam and reach views;
   **⌖ 0,0**, where the rulers read 0 (click a point, **Stage Centre**,
   **Downstage Centre** or the top-left corner); **Overlay** (Normal,
   Power, DMX, Network, Owner, Stage only); **View** (Top, Front, Side)

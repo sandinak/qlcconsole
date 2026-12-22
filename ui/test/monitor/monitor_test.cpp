@@ -66,6 +66,7 @@
 #include <QTreeWidget>
 #include <QProxyStyle>
 #include <QSettings>
+#include "monitorimageitem.h"
 #include "showtreecontroller.h"
 #include "fixturegroup.h"
 
@@ -1010,7 +1011,7 @@ void Monitor_Test::stagePiecesAreObjectsOnThePlot()
     props->setCurtainLineY(4.5f);
     props->setStageMarks(MonitorProperties::CentreMarkFlag | MonitorProperties::CurtainLineFlag
                          | MonitorProperties::NumberLineFlag | MonitorProperties::ApronFlag);
-    QVERIFY(props->hasStageLayer());
+    QCOMPARE(props->apronLayerId(), deck->layerId());
 
     QWidget parent;
     parent.resize(1200, 800);
@@ -1093,29 +1094,30 @@ void Monitor_Test::stagePiecesAreObjectsOnThePlot()
     QCOMPARE(props->apronDepth(), depthNow);
     QVERIFY(apron->isSelected());
 
-    // Locked, on its own or with its layer: it stays.
+    // Locked on its own, it stays; a layer's lock holds the apron, never a line.
     props->setStagePieceLocked(MonitorProperties::CurtainPiece, true);
     mon.stageMarksChanged();
     QVERIFY(!curtain->isMovable());
     drag(viewPoint(2.0, 4.5), viewPoint(2.0, 3.0));
     QCOMPARE(props->curtainLineY(), 4.5f);
     props->setStagePieceLocked(MonitorProperties::CurtainPiece, false);
-    props->setLayerLocked(props->stageLayerId(), true);
+    props->setLayerLocked(deck->layerId(), true);
     gv->refreshItemLayerState();
-    QVERIFY(!curtain->isMovable() && !number->isMovable() && !apron->isMovable());
-    props->setLayerLocked(props->stageLayerId(), false);
+    QVERIFY(curtain->isMovable() && number->isMovable());
+    QVERIFY(!apron->isMovable());
+    props->setLayerLocked(deck->layerId(), false);
     gv->refreshItemLayerState();
-    QVERIFY(curtain->isMovable());
+    QVERIFY(apron->isMovable());
 
-    // The layer hidden: not drawn, the apron's deck with it.
-    props->setLayerVisible(props->stageLayerId(), false);
+    // The deck's layer hidden: the apron and its deck with it, not the lines.
+    props->setLayerVisible(deck->layerId(), false);
     gv->refreshItemLayerState();
-    QVERIFY(!curtain->isVisible() && !apron->isVisible());
+    QVERIFY(curtain->isVisible() && !apron->isVisible());
     QVERIFY(gv->m_apronDeckItem == nullptr);
-    QVERIFY(gv->m_stageMarkItems.isEmpty());
-    props->setLayerVisible(props->stageLayerId(), true);
+    QVERIFY(!gv->m_stageMarkItems.isEmpty());
+    props->setLayerVisible(deck->layerId(), true);
     gv->refreshItemLayerState();
-    QVERIFY(curtain->isVisible() && gv->m_apronDeckItem != nullptr);
+    QVERIFY(apron->isVisible() && gv->m_apronDeckItem != nullptr);
 
     // A double-click asks for its properties (they open); so does its menu.
     QSignalSpy wants(gv, &MonitorGraphicsView::stagePieceDoubleClicked);
@@ -1151,41 +1153,262 @@ void Monitor_Test::stagePiecesAreObjectsOnThePlot()
     QVERIFY(!props->stagePieceVisible(MonitorProperties::CurtainPiece));
     QVERIFY(!curtain->isVisible());
 
-    // Plot layers lists the pieces under Stage, each with its own eye and lock.
+    // Shown again from Show > Stage Lines, which has the lines and no apron.
+    QMenu *lines = mon.findChild<QMenu *>(QStringLiteral("stageLinesMenu"));
+    QVERIFY(lines != nullptr);
+    emit lines->aboutToShow();
+    QStringList names;
+    foreach (QAction *a, lines->actions())
+        names << a->text();
+    QCOMPARE(names, QStringList({ "Centre Cross", "Centre Line / DSC Mark", "Curtain Line",
+                                  "Number Line", "Upstage Line" }));
+    QAction *curtainAct = lines->findChild<QAction *>(QStringLiteral("stageLine%1").arg(int(MonitorProperties::CurtainPiece)));
+    QVERIFY(curtainAct != nullptr && !curtainAct->isChecked());
+    curtainAct->trigger();
+    QVERIFY(props->stagePieceVisible(MonitorProperties::CurtainPiece));
+    QVERIFY(curtain->isVisible());
+    // Hidden some other way since: the tick follows when the menu opens.
+    props->setStagePieceVisible(MonitorProperties::CurtainPiece, false);
+    emit lines->aboutToShow();
+    QVERIFY(!curtainAct->isChecked());
+    QVERIFY(!props->stagePieceVisible(MonitorProperties::CurtainPiece));
+
+    // Plot layers lists the apron alone, on its deck's layer, with its eye and lock.
     MonitorLayersPanel *panel = mon.m_layersPanel;
     QVERIFY(panel != nullptr);
     panel->reload();
-    QTreeWidgetItem *stageRow = nullptr;
-    for (int i = 0; i < panel->m_tree->topLevelItemCount(); ++i)
-        if (panel->m_tree->topLevelItem(i)->data(0, Qt::UserRole + 1).toUInt() == props->stageLayerId()
-            && panel->m_tree->topLevelItem(i)->text(0) == QStringLiteral("Stage"))
-            stageRow = panel->m_tree->topLevelItem(i);
-    QVERIFY(stageRow != nullptr);
-    QStringList names;
-    QTreeWidgetItem *curtainRow = nullptr;
-    for (int i = 0; i < stageRow->childCount(); ++i)
+    QCOMPARE(props->layers().size(), 1);                 // no layer made for the lines
+    QTreeWidgetItem *apronRow = nullptr;
+    for (QTreeWidgetItemIterator it(panel->m_tree); *it != nullptr; ++it)
     {
-        names << stageRow->child(i)->text(0);
-        if (stageRow->child(i)->text(0) == QStringLiteral("Curtain line"))
-            curtainRow = stageRow->child(i);
+        QVERIFY2(!(*it)->text(0).contains(QStringLiteral("line"), Qt::CaseInsensitive), qPrintable((*it)->text(0)));
+        QVERIFY((*it)->text(0) != QStringLiteral("Platform 1"));     // the apron's deck is the apron
+        if ((*it)->text(0) == QStringLiteral("Apron"))
+            apronRow = *it;
     }
-    QVERIFY2(names.contains("Curtain line") && names.contains("Number line") && names.contains("Apron")
-             && names.contains("Centre line / DSC mark"), qPrintable(names.join("|")));
-    QVERIFY(!names.contains("Platform 1"));              // the apron's deck is the apron
-    QVERIFY(curtainRow != nullptr);
-    QWidget *toggles = panel->m_tree->itemWidget(curtainRow, 1);
+    QVERIFY(apronRow != nullptr);
+    QWidget *toggles = panel->m_tree->itemWidget(apronRow, 1);
     QVERIFY(toggles != nullptr);
     QToolButton *eye = toggles->findChild<QToolButton *>(QStringLiteral("stagePieceEye"));
     QToolButton *lock = toggles->findChild<QToolButton *>(QStringLiteral("stagePieceLock"));
     QVERIFY(eye != nullptr && lock != nullptr);
-    QVERIFY(!eye->isChecked());
-    eye->click();                                        // shown again, from its row
-    QVERIFY(props->stagePieceVisible(MonitorProperties::CurtainPiece));
-    QVERIFY(curtain->isVisible());
+    QVERIFY(eye->isChecked());
+    eye->click();
+    QVERIFY(!props->stagePieceVisible(MonitorProperties::ApronPiece));
     QTRY_VERIFY(panel->m_tree->topLevelItemCount() > 0);
-    // The Stage layer can't be removed.
-    props->removeLayer(props->stageLayerId());
-    QVERIFY(props->hasStageLayer());
+}
+
+/* A number line of the show's own (a show choir's strip): added on a layer,
+   an object like any other there, drawn on the plot and on the Rig
+   Overview's floor. The plot's own number line is another thing. */
+void Monitor_Test::aNumberLineIsAddedToTheStage()
+{
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    Doc *doc = docOwner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Feet);
+    props->setGridSize(QVector3D(40, 20, 30));
+    StagePlatform *deck = props->addPlatform();
+    deck->setOriginX(0.0f); deck->setOriginY(0.0f);
+    deck->setWidth(12.0f); deck->setDepth(8.0f);
+    deck->setHeight(1.0f);
+    const quint32 choir = props->addLayer(QStringLiteral("Choir"));
+
+    QWidget parent;
+    parent.resize(1200, 800);
+    Monitor mon(&parent, doc);
+    parent.show();
+    MonitorGraphicsView *gv = mon.m_graphicsView;
+    gv->setViewPOV(MonitorGraphicsView::PovTop);
+    gv->resize(1000, 700);
+    QResizeEvent ev(QSize(1000, 700), QSize(800, 600));
+    gv->resizeEvent(&ev);
+    gv->updatePlatforms();
+
+    auto answer = [&mon](const std::function<void(QDialog *)> &work) {
+        QTimer::singleShot(0, &mon, [work]() {
+            QDialog *dlg = nullptr;
+            foreach (QWidget *w, QApplication::topLevelWidgets())
+                if (w->objectName() == QLatin1String("numberLineDialog") && w->isVisible())
+                    dlg = qobject_cast<QDialog *>(w);
+            QVERIFY(dlg != nullptr);
+            work(dlg);
+        });
+    };
+
+    // Refused: nothing is left behind, and there is nothing to undo.
+    answer([](QDialog *dlg) { dlg->reject(); });
+    mon.slotAddNumberLine();
+    QCOMPARE(props->images().size(), 0);
+    QVERIFY(!mon.canUndo());
+
+    // Added on the layer picked, a mark every two feet.
+    answer([choir](QDialog *dlg) {
+        QComboBox *layer = dlg->findChild<QComboBox *>(QStringLiteral("numberLineLayer"));
+        QDoubleSpinBox *every = dlg->findChild<QDoubleSpinBox *>(QStringLiteral("numberLineSpacing"));
+        QDoubleSpinBox *length = dlg->findChild<QDoubleSpinBox *>(QStringLiteral("numberLineLength"));
+        QVERIFY(layer && every && length);
+        layer->setCurrentIndex(layer->findData(choir));
+        const double unit = FeetInchesSpinBox::valuesInFeet() ? 1.0 : 0.3048;
+        length->setValue(32.0 * unit);
+        every->setValue(2.0 * unit);
+        dlg->accept();
+    });
+    mon.slotAddNumberLine();
+    QCOMPARE(props->images().size(), 1);
+    const MonitorProperties::MonitorImage line = props->images().first();
+    QVERIFY(line.numberLine);
+    QCOMPARE(line.layerId, choir);
+    QCOMPARE(line.numberLineMarks(), 8);
+    QVERIFY2(qAbs(line.originX + line.width / 2.0f - float(props->stageCentre().x())) < 2e-3f, "off centre");
+    QCOMPARE(props->stageMarks(), int(MonitorProperties::NoStageMarks));
+
+    // On the plot: over the deck, picked by a click, held by its layer's lock.
+    QGraphicsItem *item = gv->itemFor(QStringLiteral("image"), line.id);
+    QVERIFY(item != nullptr && item->isVisible());
+    QVERIFY(item->zValue() > gv->itemFor(QStringLiteral("platform"), deck->id())->zValue());
+    QVERIFY(gv->itemDraggable(item));
+    // Zoomed out, its numbers are over the strip at a size that reads; close to, on it.
+    MonitorImageItem *strip = gv->m_imageItems.value(line.id);
+    const QTransform was = gv->transform();
+    gv->setTransform(QTransform::fromScale(0.5, 0.5));
+    emit gv->rulersChanged();
+    QVERIFY(strip->numbersOverStrip());
+    QVERIFY(strip->boundingRect().height() > strip->shape().boundingRect().height());
+    gv->setTransform(QTransform::fromScale(6.0, 6.0));
+    emit gv->rulersChanged();
+    QVERIFY(!strip->numbersOverStrip());
+    QCOMPARE(strip->boundingRect(), strip->shape().boundingRect());
+    gv->setTransform(was);
+    emit gv->rulersChanged();
+    props->setLayerLocked(choir, true);
+    gv->refreshItemLayerState();
+    QVERIFY(!gv->itemDraggable(item));
+    props->setLayerLocked(choir, false);
+    props->setLayerVisible(choir, false);
+    gv->refreshItemLayerState();
+    QVERIFY(!item->isVisible());
+    props->setLayerVisible(choir, true);
+    gv->refreshItemLayerState();
+
+    // In Plot layers by its name; its menu says what it is.
+    mon.m_layersPanel->reload();
+    QCOMPARE(mon.m_layersPanel->m_tree->findItems(QStringLiteral("Number Line"),
+                                                 Qt::MatchExactly | Qt::MatchRecursive).size(), 1);
+    QMenu menu;
+    MonitorGraphicsView::MenuPlace place;
+    gv->buildItemMenu(&menu, QStringLiteral("image"), line.id, place, QPointF());
+    QStringList words;
+    foreach (QAction *a, menu.findChildren<QAction *>())
+        words << a->text();
+    QVERIFY2(!words.filter(QStringLiteral("Number Line")).isEmpty(), qPrintable(words.join("|")));
+    QVERIFY2(words.filter(QStringLiteral("Image")).isEmpty(), qPrintable(words.join("|")));
+
+    // On the Rig Overview's floor, numbered out from its middle, by its layer.
+    StructureStudioView over(doc, StructureStudioView::StageKind, 0);
+    over.resize(1000, 700);
+    foreach (int plane, QList<int>() << int(StructureStudioView::Top) << int(StructureStudioView::Angled))
+    {
+        over.setPlane(StructureStudioView::Plane(plane));
+        over.grab();
+        QVERIFY(over.m_numberLineLabels.contains(QStringLiteral("CL")));
+        QCOMPARE(over.m_numberLineLabels.count(QStringLiteral("8")), 2);
+        QVERIFY(!over.m_numberLineLabels.contains(QStringLiteral("9")));
+    }
+    props->setLayerVisible(choir, false);
+    over.grab();
+    QVERIFY(over.m_numberLineLabels.isEmpty());
+    props->setLayerVisible(choir, true);
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        QDir().mkpath(shots);
+        props->setStageMarks(MonitorProperties::CurtainLineFlag);
+        mon.stageMarksChanged();
+        over.setPlane(StructureStudioView::Angled);
+        over.grab().save(shots + QStringLiteral("/number-line-rig.png"));
+        gv->scene()->clearSelection();
+        gv->grab().save(shots + QStringLiteral("/number-line-plot.png"));
+        parent.grab().save(shots + QStringLiteral("/studio.png"));
+        QMenu *lines = mon.findChild<QMenu *>(QStringLiteral("stageLinesMenu"));
+        emit lines->aboutToShow();
+        lines->popup(QPoint(0, 0));
+        lines->grab().save(shots + QStringLiteral("/stage-lines-menu.png"));
+        lines->close();
+        answer([shots](QDialog *dlg) {
+            dlg->grab().save(shots + QStringLiteral("/number-line-dialog.png"));
+            dlg->reject();
+        });
+        mon.slotEditImage(line.id);
+    }
+
+    // One undo takes it away again.
+    QVERIFY(mon.canUndo());
+    mon.undo();
+    QCOMPARE(props->images().size(), 0);
+}
+
+/* His ask, 2026-12-22: the lines showed through the towers and the curtain.
+   What stands in front covers them; a setting has them over everything. */
+void Monitor_Test::theRigCoversTheStageLines()
+{
+    QScopedPointer<Doc> docOwner(new Doc(this));
+    Doc *doc = docOwner.data();
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    props->setGridSize(QVector3D(12, 6, 10));
+    props->setStageMarks(MonitorProperties::NumberLineFlag);
+    props->setNumberLineY(4.0f);
+    StagePlatform *deck = props->addPlatform();
+    deck->setOriginX(0.0f); deck->setOriginY(0.0f);
+    deck->setWidth(12.0f); deck->setDepth(9.0f); deck->setHeight(0.5f);
+    const quint32 front = props->addLayer(QStringLiteral("In front"));
+    Scenery *wall = props->addScenery();            // right across, downstage of the line
+    wall->setKind(Scenery::BackWall);
+    wall->setOriginX(6.0f); wall->setOriginY(6.0f);
+    wall->setWidth(14.0f); wall->setHeight(4.0f);
+    wall->setColor(QColor(40, 40, 60));
+    wall->setLayerId(front);
+
+    StructureStudioView view(doc, StructureStudioView::StageKind, 0);
+    view.resize(1000, 700);
+    view.setPlane(StructureStudioView::Angled);
+    // Pixels as yellow as the line itself, not its faint trace.
+    auto yellow = [&view]() {
+        const QImage img = view.grab().toImage().convertToFormat(QImage::Format_RGB32);
+        int n = 0;
+        for (int y = 0; y < img.height(); ++y)
+            for (int x = 0; x < img.width(); ++x)
+            {
+                const QColor c = img.pixelColor(x, y);
+                if (c.red() > 150 && c.green() > 130 && c.red() - c.blue() > 60)
+                    ++n;
+            }
+        return n;
+    };
+    struct Restore { ~Restore() { StructureStudioView::setStageLinesThrough(false); } } restore;
+    StructureStudioView::setStageLinesThrough(true);
+    const int through = yellow();
+    StructureStudioView::setStageLinesThrough(false);
+    const int covered = yellow();
+    const QStringList words = view.m_stageMarkLabels;
+    QVERIFY2(words.contains(QStringLiteral("CL")) && words.contains(QStringLiteral("SR")),
+             qPrintable(words.join("|")));          // its numbers still read
+    props->setLayerVisible(front, false);
+    const int open = yellow();
+    // The numbers are the same in all three: the line is the difference.
+    QVERIFY2(covered + 300 < through, qPrintable(QString("covered %1, through %2").arg(covered).arg(through)));
+    QVERIFY2(covered + 300 < open, qPrintable(QString("covered %1, open %2").arg(covered).arg(open)));
+
+    // A number line added to the stage is covered whole, numbers and all, whatever the setting.
+    props->setStageMarks(MonitorProperties::NoStageMarks);
+    props->addNumberLine(4.0f);
+    const int laid = yellow();
+    QVERIFY2(laid > 300, qPrintable(QString::number(laid)));
+    props->setLayerVisible(front, true);
+    QCOMPARE(yellow(), 0);
+    StructureStudioView::setStageLinesThrough(true);
+    QCOMPARE(yellow(), 0);
 }
 
 /* Showing a line had no undo step, so undoing an edit made before it put the
@@ -1608,17 +1831,34 @@ void Monitor_Test::theRigOverviewHasAFooterBar()
     emit qobject_cast<QMenu *>(plotPositions->parent())->aboutToShow();
     QVERIFY(!plotPositions->isChecked());
 
-    // Plot layers lists the stage pieces under the Stage layer.
+    // Show > Stage Lines: the plot's own list, here too.
     props->setStagePieceVisible(MonitorProperties::NumberPiece, true);
-    QToolButton *layers = footer->findChild<QToolButton *>(QStringLiteral("rigLayers"));
-    emit layers->menu()->aboutToShow();
+    QMenu *lines = showBtn->menu()->findChild<QMenu *>(QStringLiteral("rigStageLinesMenu"));
+    QVERIFY(lines != nullptr);
+    emit lines->aboutToShow();
+    QCOMPARE(lines->actions().size(), 6);       // four lines, a separator and how they're drawn
+    QAction *throughAct = lines->findChild<QAction *>(QStringLiteral("rigStageLinesThrough"));
+    QVERIFY(throughAct != nullptr);
+    QVERIFY(!throughAct->isChecked());          // the rig covers them unless asked
+    throughAct->setChecked(true);
+    QVERIFY(StructureStudioView::stageLinesThrough());
+    throughAct->setChecked(false);
+    QVERIFY(!StructureStudioView::stageLinesThrough());
     QAction *numberAct = nullptr;
-    foreach (QAction *a, layers->menu()->actions())
-        if (a->objectName() == QStringLiteral("rigStagePiece%1").arg(int(MonitorProperties::NumberPiece)))
+    foreach (QAction *a, lines->actions())
+        if (a->objectName() == QStringLiteral("stageLine%1").arg(int(MonitorProperties::NumberPiece)))
             numberAct = a;
     QVERIFY(numberAct != nullptr && numberAct->isChecked());
     numberAct->setChecked(false);
     QVERIFY(!props->stagePieceVisible(MonitorProperties::NumberPiece));
+    // Plot Layers: the layers, and the apron under its deck's.
+    QToolButton *layers = footer->findChild<QToolButton *>(QStringLiteral("rigLayers"));
+    emit layers->menu()->aboutToShow();
+    int pieces = 0;
+    foreach (QAction *a, layers->menu()->actions())
+        if (a->objectName().startsWith(QStringLiteral("rigStagePiece")))
+            ++pieces;
+    QCOMPARE(pieces, 1);
 
     // Fit: back to the whole rig after a zoom.
     mon.m_overviewView->m_zoomed = true;
@@ -34021,6 +34261,8 @@ void Monitor_Test::aHeldObjectIsNeverMovedByADrag()
     QVERIFY(!gv->layoutLocked());
     for (const MonitorProperties::MonitorLayer &l : props->layers())
         props->setLayerLocked(l.id, true);
+    // The curtain line is on no layer: held by its own lock.
+    props->setStagePieceLocked(MonitorProperties::CurtainPiece, true);
     dragEverything("layer locked, Top", true);
     QCOMPARE(mon->m_noticeLabel->text(), QString::fromUtf8("Layer locked \u2014 unlock it in Layers to move"));
     gv->setViewPOV(MonitorGraphicsView::PovFront);

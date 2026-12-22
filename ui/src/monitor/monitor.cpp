@@ -234,6 +234,7 @@ static QList<quint32> studioMenuFixtures(const StructureStudioView *view, quint3
 #define SETTINGS_CENTERLINES "monitor/centerlines"
 #define SETTINGS_ALLTARGETS "monitor/allTargets"
 #define SETTINGS_LINEOFSIGHT "monitor/lineOfSightBeams"
+#define SETTINGS_LINESTHROUGH "monitor/rig/stageLinesThrough"
 #define SETTINGS_MOVESPEED "monitor/moveSpeed"
 #define SETTINGS_MOUNTEDFIXTURES "monitor/mountedfixtures"
 #define SETTINGS_STUDIOROTATION "monitor/studiorotation"
@@ -1387,6 +1388,7 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
         sightBeams->setChecked(on);
         StructureStudioView::setLineOfSightBeams(on);
     }
+    StructureStudioView::setStageLinesThrough(QSettings().value(SETTINGS_LINESTHROUGH, false).toBool());
     connect(sightBeams, &QAction::toggled, this, [this](bool on) {
         StructureStudioView::setLineOfSightBeams(on);
         QSettings().setValue(SETTINGS_LINEOFSIGHT, on);
@@ -1441,8 +1443,17 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
         });
     }
 
-    QAction *centerBtn = showMenu->addAction(tr("Stage Centre Lines"));
+    /* The lines any stage has: on no layer, as nobody added them. The teal
+       cross is this computer's way of looking; the rest are the show's. */
+    QMenu *linesMenu = showMenu->addMenu(tr("Stage Lines"));
+    linesMenu->setObjectName(QStringLiteral("stageLinesMenu"));
+    linesMenu->setToolTipsVisible(true);
+    QAction *centerBtn = linesMenu->addAction(tr("Centre Cross"));
+    centerBtn->setObjectName(QStringLiteral("showCentreCross"));
+    centerBtn->setToolTip(tr("The teal cross through the middle of the grid. Remembered on this "
+                             "computer; the lines below are saved with the show."));
     centerBtn->setCheckable(true);
+    m_graphicsView->addStageLineActions(linesMenu);
     connect(centerBtn, &QAction::toggled, this, [this](bool on) {
         m_graphicsView->setCenterLinesVisible(on);
         QSettings().setValue(SETTINGS_CENTERLINES, on);
@@ -1450,9 +1461,9 @@ void Monitor::initGraphicsFooter(QWidget *gcontainer, QWidget *viewArea)
 
     /* Where each target is ("SL 2.4 · US 3.1 m"), written beside it on the
        plot and the Rig Overview: a way of looking, so it is here with the
-       other view toggles. The stage marks it measures from are objects on
-       the plot's Stage layer now (Q147), shown, set and dragged there. On
-       unless turned off; the show's, but no undo step. */
+       other view toggles. The lines it measures from are in Stage Lines,
+       above, and are set and dragged on the plot. On unless turned off; the
+       show's, but no undo step. */
     {
         QAction *positionsAct = showMenu->addAction(tr("Target Positions"));
         positionsAct->setObjectName(QStringLiteral("showTargetPositions"));
@@ -2835,6 +2846,8 @@ void Monitor::initGraphicsToolbar()
            entry for all three (flat, rake, pit), picked in its dialog. */
         QAction *houseAct = sceneryMenu->addAction(tr("House Floor…"), this, [this]() { slotAddHouseArea(); });
         houseAct->setObjectName(QStringLiteral("addHouseAreaAction"));
+        QAction *numberAct = sceneryMenu->addAction(tr("Number Line…"), this, [this]() { slotAddNumberLine(); });
+        numberAct->setObjectName(QStringLiteral("addNumberLineAction"));
         addMenu->addAction(tr("Add Fountain…"), this, [this]() { slotAddFountain(); });
         addMenu->addAction(QIcon(":/image.png"), tr("Add Image"),
                            this, SLOT(slotAddImage()));
@@ -4124,6 +4137,25 @@ void Monitor::showStageOverview()
             allAct->setChecked(m_allTargets);
         });
     }
+    if (m_graphicsView != NULL)
+    {
+        // The plot's own list (its centre cross is not drawn here).
+        QMenu *linesMenu = showMenu->addMenu(tr("Stage Lines"));
+        linesMenu->setObjectName(QStringLiteral("rigStageLinesMenu"));
+        m_graphicsView->addStageLineActions(linesMenu);
+        linesMenu->addSeparator();
+        QAction *through = linesMenu->addAction(tr("Show Through Towers and Scenery"));
+        through->setObjectName(QStringLiteral("rigStageLinesThrough"));
+        through->setCheckable(true);
+        through->setChecked(StructureStudioView::stageLinesThrough());
+        through->setToolTip(tr("On: the stage lines are drawn over everything. Off: what stands in "
+                               "front of a line covers it, and the covered part is faint"));
+        linesMenu->setToolTipsVisible(true);
+        connect(through, &QAction::toggled, &dlg, [](bool on) {
+            QSettings().setValue(SETTINGS_LINESTHROUGH, on);
+            StructureStudioView::setStageLinesThrough(on);
+        });
+    }
     bar->addWidget(showBtn);
 
     /* View: the point of view, and under it the named cameras (Capture's saved
@@ -4190,7 +4222,7 @@ void Monitor::showStageOverview()
        switch as the Studio's eye (saved with the show), so the two agree --
        and in any mode, since it is how you look at the rig, not a change to
        it. Rebuilt each time it opens, so it is the show's layers as they are;
-       the Stage layer lists its pieces under it, each with its own tick. */
+       the apron is under its deck's layer, with its own tick. */
     QToolButton *layersBtn = new QToolButton(footer);
     layersBtn->setObjectName(QStringLiteral("rigLayers"));
     layersBtn->setText(tr("Plot Layers"));
@@ -4215,10 +4247,10 @@ void Monitor::showStageOverview()
             a->setChecked(lyr.visible);
             const quint32 id = lyr.id;
             connect(a, &QAction::toggled, layersMenu, [setShown, id](bool on) { setShown(id, on); });
-            if (!props->hasStageLayer() || id != props->stageLayerId())
+            if (id != props->apronLayerId())
                 continue;
-            foreach (MonitorProperties::StagePiece piece, MonitorProperties::stagePieces())
             {
+                const MonitorProperties::StagePiece piece = MonitorProperties::ApronPiece;
                 QAction *pa = layersMenu->addAction(QStringLiteral("    ") + MonitorProperties::stagePieceName(piece));
                 pa->setObjectName(QStringLiteral("rigStagePiece%1").arg(int(piece)));
                 pa->setCheckable(true);
@@ -4713,7 +4745,7 @@ bool Monitor::askPlacementLayer(quint32 *layerId)
     QList<MonitorProperties::MonitorLayer> open;
     foreach (const MonitorProperties::MonitorLayer &l, m_props->layers())
     {
-        if (!l.locked && l.id != m_props->stageLayerId())
+        if (!l.locked)
             open << l;
     }
     const QString activeName = m_props->layer(active).name;
@@ -7698,6 +7730,129 @@ void Monitor::slotAddImage()
     slotEditImage(id);
 }
 
+void Monitor::slotAddNumberLine()
+{
+    quint32 layer = 0;
+    if (!askPlacementLayer(&layer))
+        return;
+    /* On the centre line, just upstage of the front edge, where a show
+       choir lays it; the dialog moves it. */
+    RigEditSession edit(this);
+    const quint32 id = m_props->addNumberLine(m_props->numberLineY() - 0.3048f);
+    MonitorProperties::MonitorImage line = m_props->image(id);
+    line.layerId = layer;
+    m_props->setImage(line);
+    m_graphicsView->updateImages();
+    if (!editNumberLine(id))
+    {
+        edit.cancel();                  // refused: the line it added goes with it
+        m_graphicsView->updateImages();
+    }
+}
+
+bool Monitor::editNumberLine(quint32 id)
+{
+    const MonitorProperties::MonitorImage was = m_props->image(id);
+    const bool isFeet = FeetInchesSpinBox::valuesInFeet();   // the fields' numbers; shown in Settings > Units
+    const double toD = isFeet ? 3.28084 : 1.0;
+    const double frD = isFeet ? (1.0 / 3.28084) : 1.0;
+
+    QDialog dlg(this);
+    dlg.setObjectName(QStringLiteral("numberLineDialog"));
+    dlg.setProperty("helpTopic", QStringLiteral("lighting-studio.md#a-number-line-on-the-floor"));
+    dlg.setWindowTitle(tr("Number Line — %1").arg(was.name));
+    QFormLayout *form = new QFormLayout(&dlg);
+    QLineEdit *nameEdit = new QLineEdit(was.name, &dlg);
+    nameEdit->setObjectName(QStringLiteral("numberLineName"));
+    form->addRow(tr("Name:"), nameEdit);
+
+    QComboBox *layerCb = new QComboBox(&dlg);
+    layerCb->setObjectName(QStringLiteral("numberLineLayer"));
+    foreach (const MonitorProperties::MonitorLayer &l, m_props->layers())
+        if (!l.locked || l.id == was.layerId)
+            layerCb->addItem(l.name, l.id);
+    layerCb->setCurrentIndex(qMax(0, layerCb->findData(was.layerId)));
+    // In a folder, it is on the folder's layer.
+    layerCb->setEnabled(was.groupId == 0);
+    if (was.groupId != 0)
+        layerCb->setToolTip(tr("It is in a group, so it stays on the group's layer"));
+    form->addRow(tr("Layer:"), layerCb);
+
+    auto mk = [&](const QString &obj, double metres, double lo, double hi) {
+        QDoubleSpinBox *s = new FeetInchesSpinBox(isFeet, &dlg);
+        s->setObjectName(obj);
+        s->setRange(lo * toD, hi * toD);
+        s->setValue(metres * toD);
+        return s;
+    };
+    const double cx = double(m_props->stageCentre().x()), curtain = double(m_props->curtainLineY());
+    QDoubleSpinBox *length = mk(QStringLiteral("numberLineLength"), double(was.width), 0.3, 100.0);
+    QDoubleSpinBox *every = mk(QStringLiteral("numberLineSpacing"), double(was.spacing), 0.1, 10.0);
+    QDoubleSpinBox *deep = mk(QStringLiteral("numberLineDepth"), double(was.height), 0.05, 2.0);
+    QDoubleSpinBox *across = mk(QStringLiteral("numberLineAcross"),
+                                double(was.originX + was.width / 2.0f) - cx, -100.0, 100.0);
+    QDoubleSpinBox *down = mk(QStringLiteral("numberLineDown"),
+                              double(was.originY + was.height / 2.0f) - curtain, -100.0, 100.0);
+    QDoubleSpinBox *turn = new QDoubleSpinBox(&dlg);
+    turn->setObjectName(QStringLiteral("numberLineRotation"));
+    turn->setRange(-360.0, 360.0);
+    turn->setDecimals(1);
+    turn->setSuffix(QString::fromUtf8("°"));
+    turn->setValue(double(was.rotation));
+    every->setToolTip(tr("How far apart the marks are. They are counted out from the middle: 1, 2, 3…"));
+    across->setToolTip(tr("Where its middle is: 0 is on the centre line, negative is stage right"));
+    down->setToolTip(tr("Negative is upstage of the curtain line"));
+    form->addRow(tr("Length:"), length);
+    form->addRow(tr("A mark every:"), every);
+    form->addRow(tr("Strip depth:"), deep);
+    form->addRow(tr("Stage left of centre:"), across);
+    form->addRow(tr("Downstage of curtain line:"), down);
+    form->addRow(tr("Rotation:"), turn);
+    QDialogButtonBox *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    form->addRow(bb);
+
+    // Live: the line follows its fields. A field left alone changes nothing.
+    auto apply = [&]() {
+        MonitorProperties::MonitorImage now = was;
+        const QString name = nameEdit->text().trimmed();
+        if (!name.isEmpty())
+            now.name = name;
+        now.layerId = layerCb->currentData().toUInt();
+        auto value = [&](QDoubleSpinBox *s, float old, double base) {
+            const double v = s->value() * frD + base;
+            return qAbs(v - double(old)) < 0.0005 ? old : float(v);
+        };
+        const float mx = was.originX + was.width / 2.0f, my = was.originY + was.height / 2.0f;
+        now.width = value(length, was.width, 0.0);
+        now.height = value(deep, was.height, 0.0);
+        now.spacing = value(every, was.spacing, 0.0);
+        now.originX = value(across, mx, cx) - now.width / 2.0f;
+        now.originY = value(down, my, curtain) - now.height / 2.0f;
+        now.rotation = float(turn->value());
+        m_props->setImage(now);
+        m_graphicsView->updateImages();
+        stageMarksChanged();
+    };
+    connect(nameEdit, &QLineEdit::textChanged, &dlg, apply);
+    connect(layerCb, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg, apply);
+    for (QDoubleSpinBox *s : { length, every, deep, across, down, turn })
+        connect(s, QOverload<double>::of(&QDoubleSpinBox::valueChanged), &dlg, apply);
+
+    if (dlg.exec() != QDialog::Accepted)
+    {
+        m_props->setImage(was);
+        m_graphicsView->updateImages();
+        stageMarksChanged();
+        return false;
+    }
+    apply();
+    if (m_layersPanel) m_layersPanel->reload();
+    m_doc->setModified();
+    return true;
+}
+
 void Monitor::buildFirstSteps(QWidget *over)
 {
     /* A bar along the top of the plot while the show has nothing on it: the
@@ -7868,6 +8023,12 @@ void Monitor::slotEditImage(quint32 id)
         return;
     RigEditSession edit(this);
     MonitorProperties::MonitorImage img = m_props->image(id);
+    if (img.numberLine)
+    {
+        if (!editNumberLine(id))
+            edit.cancel();
+        return;
+    }
 
     const bool isFeet = FeetInchesSpinBox::valuesInFeet();   // the fields' numbers; shown in Settings > Units
     const double toD  = isFeet ? 3.28084 : 1.0;
@@ -8435,8 +8596,9 @@ void Monitor::slotImageRemoveRequested(quint32 id)
 {
     if (!m_props->hasImage(id))
         return;
-    if (QMessageBox::question(this, tr("Remove Image"),
-            tr("Remove image '%1'?").arg(m_props->image(id).name),
+    const MonitorProperties::MonitorImage img = m_props->image(id);
+    if (QMessageBox::question(this, img.numberLine ? tr("Remove Number Line") : tr("Remove Image"),
+            (img.numberLine ? tr("Remove number line '%1'?") : tr("Remove image '%1'?")).arg(img.name),
             QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
         return;
     m_props->removeImage(id);
@@ -10879,6 +11041,8 @@ void Monitor::fillCanvasMenu(QMenu *out, QPointF scenePos)
     QMenu *sceneryMenu = addMenu->addMenu(tr("Scenery"));
     foreach (int kind, Scenery::kinds())
         sceneryMenu->addAction(Scenery::kindName(kind), this, [this, kind]() { slotAddScenery(kind); });
+    sceneryMenu->addSeparator();
+    sceneryMenu->addAction(tr("Number Line…"), this, [this]() { slotAddNumberLine(); });
     addMenu->addAction(tr("Fountain…"), this, [this]() { slotAddFountain(); });
     addMenu->addSeparator();
     addMenu->addAction(tr("Target Position"),
