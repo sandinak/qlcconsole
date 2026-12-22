@@ -1852,15 +1852,15 @@ that light's attributes:
 | Key | The V-Pot turns | A push on it steps to |
 |---|---|---|
 | (none: the default) | its **pan** | **tilt**, and back |
-| **AUX** (lit) | its **colour**: **Red** | Green, Blue, then White, Amber, UV where it has them |
-| **BUSES** (lit) | its **beam**: **Zoom** | Focus, Gobo (the gobo palettes in turn) where it has them |
+| **AUX** (blinks) | its **colour**: **Red** | Green, Blue, then White, Amber, UV where it has them |
+| **BUSES** (blinks) | its **beam**: **Zoom** | Focus, then Gobo where it has them and the show has gobo palettes (it steps through those) |
 
 The key again puts the V-Pots back on pan and tilt, and so does **▲** out
 of the layer. At the cue's layers **AUX** or **BUSES** goes into the open
 layer first, as **▼** does; in its colour or effect they come back up to
-the lights. While AUX or BUSES is lit its lamp stays on and the strips'
-lower line shows each V-Pot's part and value (*R 40%*, *Z 25%*, *Go
-Star*); on pan and tilt it shows the part for a moment after a turn or a
+the lights. While the V-Pots are on colour or beam that key blinks (the
+others stay lit) and the strips' lower line shows each V-Pot's part and
+value (*R 40%*, *Z 25%*, or a gobo's own name); on pan and tilt it shows the part for a moment after a turn or a
 push, then the level again. A turn is pending like a fader's ride (the
 strip goes green): **ENTER** keeps it as that light's own value, **CANCEL**
 lets it go, **UNDO** puts it back. A light with nothing of that kind (no
@@ -1882,14 +1882,15 @@ cue, in blue. **▲** goes back.
 
 **OUTPUTS: the effect, and the jog swaps it (0.7).** **OUTPUTS** goes
 straight to the open layer's effect settings from wherever you are (the
-cue's layers, the lights, the colour), and its lamp stays on there;
+cue's layers, the lights, the colour), and its lamp blinks there;
 **OUTPUTS** again goes back up to the lights. On the effect's settings the
 **jog** swaps the layer's effect for the next (or previous) effect of the
 same kind, the way the Look Editor lists them: a pan and tilt effect steps
 through the pan and tilt effects and their presets by name, a colour
 effect through the colour effects. Each one plays on stage at once and the
-footer names it (*Figure 8 (4 of 12) on stage: ENTER keeps it, UNDO puts
-Phaser back*); the faders become the new effect's settings, with the speed
+footer names it with its place in the list (*Figure 8 (4 of 12) on stage:
+ENTER keeps it, UNDO puts Phaser back*, the effect it was by the show's
+name); the faders become the new effect's settings, with the speed
 it keeps time with and its spread carried over. **ENTER** keeps it (its
 lamp is lit until you do), **UNDO** or **CANCEL** puts back the one it was.
 However far you spin, it is one undo step, and it is this cue's own: a

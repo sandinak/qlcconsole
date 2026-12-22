@@ -157,6 +157,8 @@ public:
         /** That effect swapped for effectChoices()' @a index in this cue
          *  (its own copy), one Show Tree step. False: nothing changed. */
         std::function<bool(quint32 cueId, quint32 layerId, int index)> chooseEffect;
+        /** The layer's first effect as the show names it ("Breathe"; empty: none). */
+        std::function<QString(quint32 cueId, quint32 layerId)> effectName;
     };
     void setEditHandler(const EditHandler &handler);
     void clearEditHandler() { setEditHandler(EditHandler()); }

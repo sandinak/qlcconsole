@@ -14801,6 +14801,7 @@ void ShowTreeView_Test::theBoardsJogSwapsALayersEffectForAnotherOfItsKind()
         QVERIFY(st->undo());
     }
     QVERIFY(!EffectRowsBoard::choose(m_doc, c1, l1, current));     // the one it plays: nothing to do
+    QCOMPARE(EffectRowsBoard::effectName(m_doc, c1, l1), QString("Phaser"));
 
     // The next: a copy for cue 1 runs it, the shared Phaser untouched; one step.
     int next = (current + 1) % int(names.size());
@@ -14818,6 +14819,8 @@ void ShowTreeView_Test::theBoardsJogSwapsALayersEffectForAnotherOfItsKind()
     int now = -1;
     EffectRowsBoard::choices(m_doc, c1, l1, &now);
     QCOMPARE(now, next);
+    // Named as the show names it: the effect, not the copy's place.
+    QCOMPARE(EffectRowsBoard::effectName(m_doc, c1, l1), names.at(next));
     // Cue 2 carries the swap (tracked), its own nothing.
     QVERIFY(st->cue(c2)->layers.isEmpty());
 
