@@ -161,7 +161,7 @@ QString MidiEnumeratorPrivate::extractUsbId(MIDIEndpointRef endpoint)
     /* Set by the USB MIDI driver on the device (an endpoint inherits it):
        (vendor << 16) | product. Unset for a network, IAC or Bluetooth port. */
     SInt32 vp = 0;
-    if (MIDIObjectGetIntegerProperty(endpoint, kMIDIPropertyUSBVendorProduct, &vp) != noErr || vp == 0)
+    if (MIDIObjectGetIntegerProperty(endpoint, CFSTR("USBVendorProduct"), &vp) != noErr || vp == 0)
         return QString();
     return MidiUsbId::text(quint32(vp) >> 16, quint32(vp) & 0xFFFF);
 }
