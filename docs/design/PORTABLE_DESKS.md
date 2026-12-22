@@ -92,8 +92,8 @@ boards apart (vendor + product + computer) is for later.
   not known or not on USB). Interface id bumped to 0.7.0.2.
 - The MIDI plugin reads it on each system (`midiusbid.h`): **Linux** from the
   ALSA client's card in sysfs (`/sys/class/sound/cardN/device` → `idVendor`,
-  `idProduct`); **macOS** CoreMIDI's `kMIDIPropertyUSBVendorProduct` (set by
-  the USB MIDI driver, inherited by the endpoint); **Windows** the input's
+  `idProduct`); **macOS** CoreMIDI's `USBVendorProduct` property (set by
+  the USB MIDI driver, inherited by the endpoint; read by its key name); **Windows** the input's
   device interface path (`DRV_QUERYDEVICEINTERFACE`, `VID_xxxx&PID_xxxx`).
 - `InputPatch::usbId()`, kept in the offline record when the board goes, and
   saved as the input's `UsbId` attribute (older builds ignore it).
