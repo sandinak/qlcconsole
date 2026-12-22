@@ -605,6 +605,7 @@ PaletteOps::State PaletteOps::capture(quint32 id) const
     s.path = p->path();
     s.values = p->values();
     s.colourMacro = p->colourMacro();
+    s.colourSource = p->colourSource();
     s.goboName = p->goboName();
     s.goboValues = p->goboValues();
     s.paramValues = p->effectParamValues();
@@ -692,6 +693,7 @@ void PaletteOps::apply(const QList<State> &states, const QStringList &folders)
         {
             have->setValues(s.values);
             have->setColourMacro(s.colourMacro);
+            have->setColourSource(s.colourSource);
             have->setGoboName(s.goboName);
             have->setGoboValues(s.goboValues);
             // Scenes read a palette as they run: the ones playing it, again.
@@ -859,6 +861,7 @@ bool PaletteOps::valueStep(const QString &label, const QList<quint32> &paletteId
         if (!a.exists)
             return false;
         differs = differs || a.values != b.values || a.name != b.name || a.colourMacro != b.colourMacro
+            || a.colourSource != b.colourSource
                   || a.goboName != b.goboName || a.goboValues != b.goboValues;
         after << a;
     }

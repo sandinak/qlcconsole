@@ -364,6 +364,9 @@ private:
     /** The Colour palette that plays ring slot @p slot by name, else a new
      *  one named so (added to @p madeNew). */
     quint32 macroPalette(const QString &slot, QList<quint32> *madeNew);
+    /** The Colour palette that is gel/temperature @p source, else a new one
+     *  named after it ("L201 Full C.T. Blue", "3200 K"; @p madeNew). */
+    quint32 gelPalette(const QString &source, QList<quint32> *madeNew);
     QStringList functionNames() const;
     QStringList listNames(const Context &context) const;
     QStringList paletteNames(const QString &key) const;

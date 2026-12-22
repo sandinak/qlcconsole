@@ -25,6 +25,7 @@
 
 #include "showtreecontroller.h"
 #include "showtreecommand.h"
+#include "colourmatch.h"
 #include "fixturegroup.h"
 #include "function.h"
 #include "fixture.h"
@@ -230,10 +231,12 @@ const QList<ShowTreeCommand::Word> &ShowTreeCommand::words()
             "Marks cues Needs work (the selected one when none is named); off clears it.",
             { "needswork", "needswork 0.0.3", "needswork off" }, { "note" });
         // looks (attributes)
-        add("colour", "looks", "<groups> colour <palette>[ <palette>…] | #rrggbb | none | clear",
-            "The Colour look: palettes by name (colours 1, 2…), or a hex colour (the palette playing "
+        add("colour", "looks", "<groups> colour <palette>[ <palette>…] | #rrggbb | <gel> | <kelvin>K | none | clear",
+            "The Colour look: palettes by name (colours 1, 2…), a gel by its number (L201, R80, G480, "
+            "E201, Lee 201) or a white by its temperature (3200K), which each light makes with its own "
+            "LEDs, or a hex colour (the palette playing "
             "exactly it is reused, else one is made, named as yours are).",
-            { "Towers colour Blue", "Steps colour #33aa55" }, { "dimmer", "none" }, { "color" }, true);
+            { "Towers colour Blue", "Steps colour #33aa55", "Steps colour L201", "USTs colour 3200K" }, { "dimmer", "none" }, { "color" }, true);
         add("dimmer", "looks", "<groups> dimmer <palette> | <0-100>[%] | none | clear",
             "The Dimmer look: a palette by name, or a level (reused, or a palette made for it).",
             { "Towers dimmer 45", "Towers dimmer Full" }, { "colour" }, { "dim", "level" }, true);
@@ -794,6 +797,40 @@ quint32 ShowTreeCommand::macroPalette(const QString &slot, QList<quint32> *madeN
     return pid;
 }
 
+quint32 ShowTreeCommand::gelPalette(const QString &source, QList<quint32> *madeNew)
+{
+    for (const QLCPalette *p : m_doc->palettes())
+        if (p->type() == QLCPalette::Color && !m_st->isInlinePalette(p->id())
+            && p->colourSource().compare(source, Qt::CaseInsensitive) == 0)
+            return p->id();
+
+    QString label;
+    const ColourMatch::XY xy = ColourMatch::parseSource(source, nullptr, &label);
+    if (!xy.isValid())
+        return QLCPalette::invalidId();
+    const QVariantList v { QLCPalette::colorToString(ColourMatch::xyToRgb(xy), QColor(Qt::black)) };
+    const quint32 pid = m_st->createNamedPalette(QLCPalette::Color, v);
+    QLCPalette *p = m_doc->palette(pid);
+    if (p == nullptr)
+        return QLCPalette::invalidId();
+    p->setColourSource(source);
+    QString name = label;
+    for (int n = 2; ; ++n)
+    {
+        bool taken = false;
+        for (const QLCPalette *o : m_doc->palettes())
+            if (o != p && o->type() == QLCPalette::Color && o->name().compare(name, Qt::CaseInsensitive) == 0)
+                taken = true;
+        if (!taken)
+            break;
+        name = QStringLiteral("%1 (%2)").arg(label).arg(n);
+    }
+    p->setName(name);
+    if (madeNew != nullptr)
+        *madeNew << pid;
+    return pid;
+}
+
 QStringList ShowTreeCommand::functionNames() const
 {
     // What the Library lists under Functions: never the tree's own.
@@ -1120,6 +1157,24 @@ struct Reader
         return false;
     }
 };
+
+/* A gel or temperature at the reader ("L201", "Lee 201", "3200K"), read
+   and returned in its canonical form; else empty, with nothing read. */
+QString readGelOrKelvin(Reader &r)
+{
+    // One word ("L201", "R80", "3200K") or two ("Lee 201", "3200 K").
+    const int at = r.i;
+    const QString first = r.word();
+    QString canonical;
+    if (ColourMatch::parseSource(first, &canonical).isValid())
+        return canonical;
+    const QString second = r.word();
+    if (!second.isEmpty()
+        && ColourMatch::parseSource(first + QLatin1Char(' ') + second, &canonical).isValid())
+        return canonical;
+    r.i = at;
+    return QString();
+}
 
 } // namespace
 
@@ -2068,7 +2123,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                 static const QRegularExpression hex(QStringLiteral("^#[0-9a-fA-F]{6}$"));
                 const QString w = r.peek();
                 const QRegularExpressionMatch m = level.match(w);
-                QString macroName;
+                QString macroName, gelSource;
                 if (key == KeyDimmer && m.hasMatch() && m.captured(1).toInt() <= 100)
                 {
                     r.word();
@@ -2102,6 +2157,16 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
                         madeNew << pid;
                     }
                     typedHere.insert(typed, pid);
+                    valuePalettes << pid;
+                }
+                else if (key == KeyColour && !(gelSource = readGelOrKelvin(r)).isEmpty())
+                {
+                    // A gel ("L201", "Lee 201", "R80") or a white by its
+                    // temperature ("3200K"): the palette that is it, else a
+                    // new one named so. Each light makes it with its own LEDs.
+                    pid = gelPalette(gelSource, &madeNew);
+                    if (pid == QLCPalette::invalidId())
+                        return tr("Couldn't make that value.");
                     valuePalettes << pid;
                 }
                 else if (key == KeyColour && !(macroName = r.name(colourMacroNames())).isEmpty())
@@ -4565,6 +4630,8 @@ bool ShowTreeCommand::candidates(const QString &head, const Context &context, QS
             if (!r.name(paletteNames(key)).isEmpty())
                 continue;
             if (key == KeyColour && !r.name(colourMacroNames()).isEmpty())
+                continue;
+            if (key == KeyColour && !readGelOrKelvin(r).isEmpty())
                 continue;
             static const QRegularExpression value(QStringLiteral("^(\\d{1,3}%?|#[0-9a-fA-F]{6})$"));
             if (key == KeyEffectPrefix || !value.match(next).hasMatch())

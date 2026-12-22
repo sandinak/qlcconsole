@@ -212,6 +212,7 @@ add_library(${module_name}
     effectdesigner.cpp effectdesigner.h
     effectspage.cpp effectspage.h
     fadetimespin.cpp fadetimespin.h
+    gelpicker.cpp gelpicker.h
     lookeditor.cpp lookeditor.h lookeditorencoders.cpp
     undogesture.cpp undogesture.h
     blindstyle.h
