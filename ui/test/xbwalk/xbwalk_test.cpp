@@ -1971,8 +1971,22 @@ void XBWalk_Test::sparekeysOnTheMovers()
               .arg(bt->effectPickPending(m_u)));
     const QString aRows = layerRowText(m_announcer, QStringLiteral("AT-W-ALL"));
     const QString pickedName = picked.section(QStringLiteral(" · "), 0, 0).section(QStringLiteral(" #"), 0, 0);
-    check(QStringLiteral("the tree's layer shows it"), aRows.contains(pickedName),
-          QStringLiteral("looking for \"%1\"; the Show Tree's AT-W-ALL: %2").arg(pickedName, aRows));
+    /* The Show Tree's layer row names the layer only; its looks are the
+       Workbench's rows under it ("Dimmer effect  Grid Probe · …"). */
+    QStringList wbRows;
+    if (ShowTreeView::instance()->dockedWorkbench() != nullptr)
+        for (QTreeWidget *t : ShowTreeView::instance()->dockedWorkbench()->findChildren<QTreeWidget *>())
+            for (QTreeWidgetItemIterator it(t); *it; ++it)
+            {
+                QStringList c;
+                for (int k = 0; k < t->columnCount(); ++k)
+                    if (!(*it)->text(k).isEmpty())
+                        c << (*it)->text(k);
+                wbRows << c.join(QLatin1Char(' '));
+            }
+    const QString wb = wbRows.join(QStringLiteral(" / "));
+    check(QStringLiteral("the tree's layer shows it"), wb.contains(pickedName),
+          QStringLiteral("looking for \"%1\"; the Workbench: %2; the Show Tree's AT-W-ALL row: %3").arg(pickedName, wb, aRows));
     const QString overtureAfter = layerEffect(m_overture, layerNamed(m_overture, QStringLiteral("AT-W-ALL")));
     const QLCPalette *b = m_app->doc()->palette(m_breathe);
     check(QStringLiteral("other cues using the old shared effect unchanged"),
