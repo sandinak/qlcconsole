@@ -59,7 +59,7 @@ void UsbProbe_Test::aBoardKeepsItsUsbId()
     if (line < 0)
     {
         out << "no input named like " << want << "\n";
-        QSKIP("no such board plugged in here");
+        QFAIL("no such board plugged in here (the probe reports, it never skips)");
     }
     QVERIFY(doc.inputOutputMap()->setInputPatch(0, midi->name(), QString(), quint32(line)));
 
