@@ -2568,6 +2568,9 @@ private:
 
     /** Named palettes a command made: reusable once it succeeds. */
     QList<quint32> m_batchNamed;
+    /** Fixture groups made or changed in the batch (noteGroupStep): one
+     *  undoes (true) or redoes (false) each. */
+    QList<std::function<void(bool undone)>> m_batchGroups;
     int m_batchDepth = 0;
     QString m_batchLabel;
     QByteArray m_batchBefore;

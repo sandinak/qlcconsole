@@ -1744,7 +1744,15 @@ void AiAssist_Test::goldenPrompts()
     enable();
     const ShowTreeCommand::Context ctx = smallShow();
     ShowTreeController *st = m_doc->showTree();
-    const QByteArray before = treeXml();
+    // The tree, and the fixture groups: "set" makes one.
+    auto showXml = [this]() {
+        QByteArray groups;
+        QXmlStreamWriter w(&groups);
+        for (FixtureGroup *g : m_doc->fixtureGroups())
+            g->saveXML(&w);
+        return treeXml() + groups;
+    };
+    const QByteArray before = showXml();
     const QString undoBefore = st->sharedUndoText();
     propose(m_server, reply);
     QSignalSpy answered(m_ai, &AiAssist::answered);
@@ -1756,14 +1764,14 @@ void AiAssist_Test::goldenPrompts()
     for (const AiAssist::Step &s : a.proposal)
         got << s.command;
     QCOMPARE(got, commands);
-    QCOMPARE(treeXml(), before);
+    QCOMPARE(showXml(), before);
     ShowTreeCommand::Result r;
     QVERIFY2(m_ai->apply(QList<int>(), nullptr, &r), qPrintable(r.message));
-    QVERIFY(treeXml() != before);
+    QVERIFY(showXml() != before);
     QVERIFY(st->sharedUndoText().startsWith("AI Assist"));
     // One undo step takes the whole plan back, exactly.
     QVERIFY(st->undoShared());
-    QCOMPARE(treeXml(), before);
+    QCOMPARE(showXml(), before);
     QCOMPARE(st->sharedUndoText(), undoBefore);
 }
 

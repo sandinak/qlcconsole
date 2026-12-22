@@ -894,6 +894,7 @@ void ShowTreeController::beginBatch(const QString &label)
     m_batchReusableLayers = m_reusableLayers;
     m_batchReusableCues = m_reusableCues;
     m_batchNotes = m_notes;
+    m_batchGroups.clear();
     m_batchChanged = false;
 }
 
@@ -905,6 +906,8 @@ void ShowTreeController::endBatch(bool keep)
     // one-offs nothing uses, dropped below with the rest.
     const QList<quint32> named = m_batchNamed;
     m_batchNamed.clear();
+    const QList<std::function<void(bool)>> groups = m_batchGroups;
+    m_batchGroups.clear();
     if (keep)
     {
         for (quint32 pid : named)
@@ -932,11 +935,15 @@ void ShowTreeController::endBatch(bool keep)
         m_notes = m_batchNotes;
         m_clashKeys.clear();
         bake();
+        for (int i = groups.count() - 1; i >= 0; --i)
+            groups.at(i)(true);
         emit changed();
         emit notesChanged();
         return;
     }
     pushUndo(m_batchLabel, m_batchBefore);
+    for (const std::function<void(bool)> &g : groups)
+        attachToLastStep(g, true);
     bake();
     m_doc->setModified();
     emit changed();
@@ -5593,7 +5600,7 @@ QByteArray ShowTreeController::groupXml(FixtureGroup *group)
 void ShowTreeController::noteGroupStep(quint32 groupId, const QByteArray &before, const QString &ownStep)
 {
     const QByteArray after = groupXml(m_doc->fixtureGroup(groupId));
-    if (!ownStep.isEmpty())
+    if (m_batchDepth == 0 && !ownStep.isEmpty())
         pushUndo(ownStep, snapshotXml());
     auto put = [this, groupId](const QByteArray &xml) {
         FixtureGroup *have = m_doc->fixtureGroup(groupId);
@@ -5619,8 +5626,16 @@ void ShowTreeController::noteGroupStep(quint32 groupId, const QByteArray &before
             have->notifyChanged();
         }
     };
+    auto step = [put, before, after](bool undone) { put(undone ? before : after); };
+    if (m_batchDepth > 0)
+    {
+        // Several commands as one step: endBatch() makes the step, or takes this back.
+        m_batchGroups << step;
+        m_batchChanged = true;
+        return;
+    }
     // Gone only once the tree has let go of it, back before the tree needs it.
-    attachToLastStep([put, before, after](bool undone) { put(undone ? before : after); }, true);
+    attachToLastStep(step, true);
 }
 
 void ShowTreeController::clearUndo()

@@ -843,7 +843,7 @@ to start with — as your default for the model.
 It's offered when making a group from mixed fixtures on the Lighting
 Studio plot's fixture menu, and on a fixture group's row in the Studio's
 Plot layers list. (In the Fixture Manager, option 2 of
-[New Fixture Group from Selection](#create-fixture-group-from-selection) does the
+[New Fixture Group from Selection](#new-fixture-group-from-selection) does the
 same job.)
 
 ### Lay Out from the Stage

@@ -1480,7 +1480,7 @@ their house lights, relays and subs.
   head type for each fixture, in a folder. The groups are listed — names,
   head counts, layout — before any is made. It replaces the two separate
   items. See
-  [Create Group(s) from Selection](fixture-manager.md#create-fixture-group-from-selection).
+  [New Fixture Group from Selection](fixture-manager.md#new-fixture-group-from-selection).
 
 ### Effects
 
