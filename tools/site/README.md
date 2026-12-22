@@ -13,15 +13,20 @@ step with the README and the docs:
 | Support | `SUPPORT.md` |
 | Examples, Which board for which job, Privacy, Course feedback (and any other page) | `tools/site/pages/*.md` (front matter: slug, title, menu_order, parent; `match_parent: yes` when a guide page has the same slug, as Coming from Eos does: the build stops on a slug two pages share otherwise, since the site finds such a page by its slug alone) |
 | The role matrix on Which board for which job | `{{RATINGS}}` in a page: boards against roles (show caller, busking operator, programmer, playback to music, on the stage; `RATING_ROLES` in build.py, each the jobs it leans on with the main one counted twice), the best per role highlighted, and the per-job table with reasons folded under it. Made at build time from the `"ratings"` in `resources/inputprofiles/layouts/*.json` (as the help's table is), so it can't go stale |
-| A page per board (`/features/control-surfaces/<board>/`), the board table on Control surfaces (`{{BOARDTABLE}}`) and the board cards on Hardware (`{{BOARDCARDS}}`) | `tools/site/pages/boards/*.md`: front matter names the board's layout, its drawing (`docs/images/board-*.png`, saved by `SurfaceMap_Test::shots`) and its GO, Back, STOP and Grand Master; its controls tested (the profile's channels), size, role scores and ratings are read from the repo at build time. Its own words are only what it is for. Optional `photo:` puts a photo on top (the owner's own; never a maker's product shot unless its licence allows) |
+| A page per board (`/features/control-surfaces/<board>/`), the board cards and table on Control surfaces (`{{BOARDTABLE}}`) and the featured board on Hardware (`{{BOARDCARDS}}`) | `tools/site/pages/boards/*.md`: front matter names the board's layout, its drawing (`docs/images/board-*.png`, saved by `SurfaceMap_Test::shots`) and its GO, Back, STOP and Grand Master; its controls tested (the profile's channels), size, role scores and ratings are read from the repo at build time. Its own words are only what it is for. Optional `photo:` puts a photo on top (the owner's own; never a maker's product shot unless its licence allows) |
 | User guide (`/guide/` and its ~90 pages) | the in-app help, `docs/features/*.md`, cut into pages as `tools/site/guide.txt` says (`tools/site/guide.py`); see *The user guide* below |
 | Every feature (`/features/every-feature/`) | `tools/site/features.txt`: one line per feature under a `## Group`, linked to its help section; the build stops on a heading or help file that doesn't exist. A last field `0.6` marks it new in that release |
 | Gallery | `tools/site/gallery.txt` (groups of pictures; captions are the docs' alt text) |
 | News | `tools/site/news/<tag>.md`, one short post per GitHub release, dated from GitHub |
 
 The top bar is ours, not the theme's page list: `NAV` in load.py
-(Features ▾, Guide, Learn ▾, News, Support, About, and a Download
-button), so a new page stays off it until it is added there. A page's
+(Features ▾, Hardware ▾, Learn ▾, Guide, Support, About ▾, and a Download
+button), so a new page stays off it until it is added there. **Simple at
+the top, detail deeper:** a menu lists a few groups, and a group's third
+field is its submenu, which flies out beside it (on a phone it unfolds
+under it). One product or topic (a board, the Timeline, power) goes in a
+submenu and on its area's page (`MORE` in build.py, or the hub page's own
+text); the build stops on a page nothing links to. A page's
 `parent` (in build.py, or `parent:` in a page's front matter) still sets
 its address. The course feedback form, `/course-feedback/`, is on no menu
 (students reach it from a lesson's link).

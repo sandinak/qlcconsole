@@ -154,10 +154,7 @@ table:not(.qc-roles) thead th{background:#f4f4f2}
 .qc-boards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:1em;margin:1.2em 0}
 .qc-boards .qc-thumb{margin:0;max-width:100%}
 .wp-block-post-content .qc-boards .qc-thumb img{max-width:100%;max-height:150px}
-.qc-bgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:1em;margin:1.2em 0}
-.qc-bgrid a,.qc-bcard{display:flex;flex-direction:column;gap:.4em;text-decoration:none;color:inherit}
-.wp-block-post-content .qc-bgrid img{width:100%;height:150px;object-fit:contain;background:#16181c;border-radius:6px;display:block}
-.qc-bgrid span{font-weight:700;font-size:.92em;text-align:center}
+.qc-bcard{display:flex;flex-direction:column;gap:.4em;text-decoration:none;color:inherit}
 .qc-bcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:1em;margin:1.2em 0}
 .qc-bcard{border:1px solid #dcdcd8;border-top:4px solid #ff9f2e;border-radius:8px;overflow:hidden;background:#fff;color:#16181c}
 .wp-block-post-content .qc-bcard img{width:100%;height:150px;object-fit:contain;background:#16181c;display:block}
@@ -351,6 +348,15 @@ FEATURE_GROUPS = [
      "and its own tabs, one click away, with the rest of what qlcconsole adds.",
      ["three-views-classic-qlc-qlcconsole-everything", "and-more"]),
 ]
+# The deeper pages of each area: on its card on the hub and at the foot of
+# its page (in the menus they are in its submenu).
+MORE = {
+    "cue-lists": [("Songs on the Timeline", "/features/songs-on-the-timeline/")],
+    "the-rig": [],
+    "running-the-show": [("Spotters and hazards", "/features/spotters-and-hazards/")],
+    "patching": [("Power management", "/features/power-management/")],
+    "qlc-plus": [],
+}
 _by_id = {f["id"]: f for f in features}
 _placed = [i for *_, ids in FEATURE_GROUPS for i in ids]
 _unknown = [i for i in _placed if i not in _by_id]
@@ -368,6 +374,7 @@ cards = ['<div class="qc-areas">']
 for g, gtitle, gintro, ids in FEATURE_GROUPS:
     pic = next((_by_id[i]["img"] for i in ids if _by_id[i]["img"]), None)
     items = "".join(f'<li><a href="/features/{g}/#{i}">{_by_id[i]["title"]}</a></li>' for i in ids)
+    items += "".join(f'<li><a href="{u}">{t}</a></li>' for t, u in MORE[g])
     cards.append('<section class="qc-area">'
                  + (f'<a href="/features/{g}/" tabindex="-1" aria-hidden="true"><img src="{pic[0]}" alt="" loading="lazy" /></a>' if pic else "")
                  + f'<div><h2><a href="/features/{g}/">{gtitle}</a></h2><p>{gintro}</p><ul>{items}</ul></div></section>')
@@ -377,11 +384,8 @@ features_page = (STYLE + '<p class="qc-lead">qlcconsole keeps everything QLC+ 4 
                  '<a href="/features/every-feature/">every feature, one line each</a>.</p>'
                  + rewrite("".join(cards), "README.md")
                  + '<p class="qc-more"><strong>See it:</strong> <a href="/features/gallery/">Gallery</a> · '
-                   '<a href="/features/examples/">Example shows</a> · <a href="/features/control-surfaces/">Control surfaces</a> · '
-                   '<a href="/features/which-board/">Which board for which job</a> · '
-                   '<a href="/features/songs-on-the-timeline/">Songs on the Timeline</a> · '
-                   '<a href="/features/spotters-and-hazards/">Spotters and hazards</a> · '
-                   '<a href="/features/power-management/">Power management</a> · '
+                   '<a href="/features/examples/">Example shows</a> · '
+                   '<a href="/features/made-for/">Made for your kind of show</a> · '
                    '<a href="/features/performance/">Performance</a></p>'
                  + "<script>(function(){var m=" + json.dumps({i: u for i, u in FEATURE_URL.items()})
                  + ";var h=location.hash.slice(1);if(m[h])location.replace(m[h]);})();</script>")
@@ -394,6 +398,9 @@ for n, (g, gtitle, gintro, ids) in enumerate(FEATURE_GROUPS):
     for i in ids:
         f = _by_id[i]
         body.append(f'<section class="qc-feature" id="{i}"><h2>{f["title"]}</h2>' + md(f["body"], "README.md") + "</section>")
+    if MORE[g]:
+        body.append('<p class="qc-more"><strong>More:</strong> '
+                    + " · ".join(f'<a href="{u}">{t}</a>' for t, u in MORE[g]) + "</p>")
     prev = FEATURE_GROUPS[n - 1] if n else None
     nxt = FEATURE_GROUPS[n + 1] if n + 1 < len(FEATURE_GROUPS) else None
     body.append('<nav class="qc-prevnext" aria-label="Areas">'
@@ -679,7 +686,7 @@ def thumbify(html):
 # in its profile (each one played in the tests), its size, and its scores by
 # role from the same ratings as Which board for which job. Its own words are
 # only what it is for. {{BOARD}} in the page puts those facts there;
-# {{BOARDTABLE}} (Control surfaces) and {{BOARDCARDS}} (Hardware) list them all.
+# {{BOARDTABLE}} (Control surfaces) lists them all; {{BOARDCARDS}} (Hardware) shows the featured one.
 BOARD_DIR = "tools/site/pages/boards/"
 BOARD_KEYS = [("go", "GO"), ("back", "Back"), ("stop", "STOP"), ("gm", "Grand Master")]
 
@@ -784,24 +791,23 @@ def board_footer(b):
 
 
 def boards_table(src_file):
-    """Control surfaces: every board's drawing, linked to its page, then its four keys."""
-    E = htmlmod.escape
-    grid = ['<div class="qc-bgrid">']
-    for b in BOARDS:
-        grid.append(f'<a href="{b["url"]}"><img data-nothumb="1" src="{_rel(src_file, b["drawing"])}" '
-                    f'alt="{E(b["title"])} as the app draws it"><span>{E(b["title"])}</span></a>')
-    grid.append("</div>")
+    """Control surfaces: a card per board, linked to its page, then each one's four keys."""
     rows = ["| Board | GO | Back | STOP | Grand Master | Controls tested |", "|---|---|---|---|---|---|"]
     rows += [f"| [{b['title']}]({b['url']}) | {b['go']} | {b['back']} | {b['stop']} | {b['gm']} | {b['controls']} |"
              for b in BOARDS]
-    return "\n".join(grid) + "\n\n" + "\n".join(rows) + "\n"
+    return _cards(src_file, BOARDS) + "\n" + "\n".join(rows) + "\n"
 
 
 def board_cards(src_file):
-    """Hardware: the featured board large, then a card per board."""
+    """Hardware: the featured board only; the rest are on Control surfaces."""
+    return _cards(src_file, [b for b in BOARDS if b.get("featured") == "yes"])
+
+
+def _cards(src_file, boards):
+    """A card per board, a featured one large."""
     E = htmlmod.escape
     out = ['<div class="qc-bcards">']
-    for b in BOARDS:
+    for b in boards:
         pic = b.get("photo") or b["drawing"]
         feat = " qc-feat" if b.get("featured") == "yes" else ""
         out.append(f'<a class="qc-bcard{feat}" href="{b["url"]}"><img data-nothumb="1" src="{_rel(src_file, pic)}" '
@@ -1153,10 +1159,8 @@ guide_landing = (GUIDE_STYLE + STYLE + '<div class="qc-guide">'
                  + "".join(cards_html) + "".join(all_html) + FIND_JS + "</div>")
 
 
-# The top bar is the theme's page list: a page with a "parent" (a slug that
-# comes before it below) is a dropdown under that page, which keeps the bar
-# to eight tabs (Home, Features, Download, Guide, Getting started, Course,
-# Support, About).
+# The top bar is NAV in load.py. A "parent" (a slug that comes before the
+# page below) sets a page's address only.
 pages = [
     {"slug": "home", "title": "qlcconsole", "menu_order": 0, "content": wrap(home)},
     {"slug": "features", "title": "Features", "menu_order": 1, "content": wrap(features_page)},
@@ -1175,7 +1179,10 @@ pages = [
                      '<a class="qc-btn" href="/guide/">Read the user guide</a> '
                      '<a class="qc-btn" href="/features/examples/">Open an example show</a></p>'
                      + md(section(readme, "Getting started"), "README.md")
-                     + '<h2 id="documentation">Documentation</h2>' + md(section(readme, "Documentation"), "README.md"))},
+                     + '<h2 id="documentation">Where to go next</h2><ul>'
+                       '<li><a href="/guide/">User guide</a>: every feature, the same pages as the in-app help.</li>'
+                       f'<li><a href="{COURSE}">The course</a>: lessons from the first cue to a real show.</li>'
+                       '<li><a href="/getting-started/coming-from-eos/">Coming from Eos</a>: its ideas, and where they are here.</li></ul>')},
     # Coming from QLC+ 4 is tools/site/pages/coming-from-qlc-4.md: the site's
     # short version (tables, one picture); the help's full one is on GitHub.
     {"slug": "teachers", "title": "For teachers", "menu_order": 7, "parent": "getting-started",
@@ -1192,8 +1199,12 @@ pages = [
                      '<p>Teaching it? <a href="/getting-started/teachers/">For teachers</a> says where to start.</p>')},
     {"slug": "support", "title": "Support", "menu_order": 8, "content": wrap(STYLE + md(strip_title(read("SUPPORT.md")), "SUPPORT.md"))},
     {"slug": "about", "title": "About", "menu_order": 9,
-     "content": wrap(STYLE + md(section(readme, "Built on QLC+"), "README.md")
-                     + '<h2 id="for-developers">For developers</h2>' + md(section(readme, "For developers"), "README.md")
+     # The credits' list is Markdown inside <details>: rendered, still folded.
+     "content": wrap(STYLE + md(section(readme, "Built on QLC+").replace("<details>", '<details markdown="1">'), "README.md")
+                     + '<h2 id="for-developers">For developers</h2>'
+                       "<details><summary>Building it, the tests, and the project's own documents</summary>"
+                     + md(section(readme, "For developers"), "README.md")
+                     + md(section(readme, "Documentation"), "README.md") + "</details>"
                      + "<h2>Licence</h2>" + md(section(readme, "License"), "README.md"))},
     {"slug": "news", "title": "News", "menu_order": 10, "parent": "about", "content": ""},
 ] + extra_pages + guide_pages
@@ -1284,6 +1295,21 @@ def _feature_links(html):
 for _p in pages + posts:
     if _p["slug"] != "features":
         _p["content"] = _feature_links(_p["content"])
+
+# A page kept off the menus must still be found from another page: stop on
+# one that nothing links to (the menus don't count, nor does the page itself).
+_parent = {}
+for _p in pages:
+    _parent[_p.get("key", _p["slug"])] = _p
+def _address(p):
+    return (_address(_parent[p["parent"]]) if p.get("parent") else "/") + p["slug"] + "/"
+_linked = {_p.get("key", _p["slug"]): set(re.findall(r'href="(/[^"#?]*)', _p["content"])) for _p in pages}
+_OFF_ON_PURPOSE = {"home", "course-feedback",      # the front page; reached from a lesson's link
+                   "course", "news", "about", "privacy-policy"}   # the menus and the footer
+_lost = [_address(p) for k, p in _parent.items() if p["slug"] not in _OFF_ON_PURPOSE
+         and not any(_address(p) in urls for k2, urls in _linked.items() if k2 != k)]
+if _lost:
+    raise SystemExit("pages no other page links to: " + ", ".join(_lost))
 
 os.makedirs(OUT, exist_ok=True)
 with open(os.path.join(OUT, "site.json"), "w") as f:

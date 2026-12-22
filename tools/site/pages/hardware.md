@@ -39,8 +39,9 @@ up from the app, and WLED's own effects in a look.
 ## Control surfaces
 
 Plug one in and GO, Back, STOP and the Grand Master are already on its
-keys. Each board has its own page: its map, what it is good for and how it
-rates. [All the boards](/features/control-surfaces/) ·
-[Which board for which job](/features/which-board/)
+keys. Nine boards are known, and each has its own page.
 
 {{BOARDCARDS}}
+
+[See all nine boards](/features/control-surfaces/) ·
+[Which board for which job](/features/which-board/)
