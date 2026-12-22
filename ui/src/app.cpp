@@ -11900,13 +11900,15 @@ void App::initStatusBar()
 
     /* This computer's desk (STOP, GM, GO, Back): green, amber or red, red
        with Patch It when this show's patch lacks its device; hidden while
-       nothing is learned. A click opens Control ▸ Control Surfaces… ▸ Desk Roles. */
+       nothing is learned. A click opens Control ▸ Control Surfaces… on the tab
+       of the role it names (Desk Roles or Hazards). */
     m_statusDeskChip = new DeskChip(m_doc, this);
     connect(m_statusDeskChip, &DeskChip::said, this, [this](const QString &text) {
         statusBar()->showMessage(text, 8000);
     });
-    connect(m_statusDeskChip, &DeskChip::setUpRequested, this, [this]() {
-        ControlSurfacesWindow::open(m_doc, this, ControlSurfacesWindow::DeskRolesTab);
+    connect(m_statusDeskChip, &DeskChip::setUpRequested, this, [this](bool hazards) {
+        ControlSurfacesWindow::open(m_doc, this, hazards ? ControlSurfacesWindow::HazardsTab
+                                                         : ControlSurfacesWindow::DeskRolesTab);
     });
     addFooterChip(sb, m_statusDeskChip, QStringLiteral("desk"), true);
 

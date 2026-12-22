@@ -123,7 +123,7 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
     head->setObjectName(QStringLiteral("deskHead"));
     head->setWordWrap(true);
     head->setTextFormat(Qt::RichText);
-    grid->addWidget(head, 0, 0, 1, 4);
+    grid->addWidget(head, 0, 0, 1, 5);
 
     struct Text { QString name; QString what; };
     const Text text[DeskRecord::RoleCount] = {
@@ -160,7 +160,7 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
             m_hazardHead->setObjectName(QStringLiteral("deskHazardHead"));
             m_hazardHead->setWordWrap(true);
             m_hazardHead->setTextFormat(Qt::RichText);
-            g->addWidget(m_hazardHead, row++, 0, 1, 4);
+            g->addWidget(m_hazardHead, row++, 0, 1, 5);
             /* Always there, so the buttons can be set up before the show
                has a hazard; this line says so when it has none. */
             m_noHazards = new QLabel(tr("This show has no hazard fixtures yet (Fixture Manager ▸ Output "
@@ -169,7 +169,7 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
             m_noHazards->setObjectName(QStringLiteral("deskNoHazards"));
             m_noHazards->setWordWrap(true);
             m_noHazards->setStyleSheet(QStringLiteral("color: #a06000;"));
-            g->addWidget(m_noHazards, row++, 0, 1, 4);
+            g->addWidget(m_noHazards, row++, 0, 1, 5);
         }
         const QString base = QString::fromLatin1(kObject[role]);
         QLabel *what = new QLabel(QStringLiteral("<b>%1</b><br>%2").arg(text[role].name.toHtmlEscaped(),
@@ -192,6 +192,10 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
         g->addWidget(m_status[role], row, 1);
         g->addWidget(m_on[role], row, 2, Qt::AlignTop);
         g->addWidget(m_learn[role], row, 3, Qt::AlignTop);
+        m_clear[role] = new QPushButton(tr("Clear"), host);
+        m_clear[role]->setObjectName(base + QStringLiteral("Clear"));
+        g->addWidget(m_clear[role], row, 4, Qt::AlignTop);
+        connect(m_clear[role], &QPushButton::clicked, this, [this, role]() { clearOrUndo(role); });
         connect(m_learn[role], &QPushButton::clicked, this, [this, role]() { startLearn(role); });
         connect(m_on[role], &QCheckBox::toggled, this, [this, role](bool on) {
             if (m_desk->binding(role).on == on)
@@ -226,7 +230,7 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
     connect(m_openSpotters, &QPushButton::clicked, this, [this]() {
         ShowSettingsDialog::openPage(m_doc, this, ShowSettingsDialog::Hazards);
     });
-    hazardGrid->addWidget(m_openSpotters, hr - 1, 3, Qt::AlignTop);
+    hazardGrid->addWidget(m_openSpotters, hr - 1, 3, 1, 2, Qt::AlignTop);
     /* This computer's console keys (board Q431), one fold per board, closed
        at first so the tab still fits a 1024x640 screen; Learn stays on the
        map (one place to give a job). */
@@ -235,7 +239,7 @@ DeskSetupPanel::DeskSetupPanel(Doc *doc, QWidget *parent, Part part)
     QVBoxLayout *jobsLayout = new QVBoxLayout(m_jobsBox);
     jobsLayout->setContentsMargins(0, 6, 0, 0);
     jobsLayout->setSpacing(2);
-    rolesGrid->addWidget(m_jobsBox, r++, 0, 1, 4);
+    rolesGrid->addWidget(m_jobsBox, r++, 0, 1, 5);
     rolesGrid->setRowStretch(r, 1);
     hazardGrid->setRowStretch(hr, 1);
     grid = common;
@@ -348,6 +352,10 @@ void DeskSetupPanel::hideEvent(QHideEvent *event)
        touched (another tab, the Run tab, Operate): it ends with the panel. */
     if (m_desk != nullptr && m_desk->isLearning())
         m_desk->cancelLearn();
+    // An Undo is for the slip just made, not for the next time the page is opened.
+    for (DeskRecord::Binding &b : m_cleared)
+        b = DeskRecord::Binding();
+    refresh();
     QWidget::hideEvent(event);
 }
 
@@ -385,6 +393,46 @@ void DeskSetupPanel::startLearn(DeskRecord::Role role)
                                    ? tr("Press the button for the Hazard hold, hold it about a second, and let go.")
                                    : tr("Press the button for %1.").arg(DeskRecord::roleName(role)));
     m_learnLine->show();
+    refresh();
+}
+
+bool DeskSetupPanel::canUndoClear(DeskRecord::Role role) const
+{
+    const DeskRecord::Binding &was = m_cleared[role];
+    if (!was.isSet() || m_desk->isSet(role))
+        return false;
+    for (DeskRecord::Role r : DeskRecord::roles())
+    {
+        const DeskRecord::Binding b = m_desk->binding(r);
+        if (b.isSet() && b.identity == was.identity && b.channel == was.channel)
+            return false;
+    }
+    return true;
+}
+
+void DeskSetupPanel::clearOrUndo(DeskRecord::Role role)
+{
+    const bool undo = canUndoClear(role);
+    if (!undo && !m_desk->isSet(role))
+        return;
+    if (!unlocked(tr("Enter the show's PIN to change this computer's desk.")))
+        return;
+    if (m_desk->isLearning())
+        m_desk->cancelLearn();
+    const DeskRecord::Binding was = undo ? m_cleared[role] : m_desk->binding(role);
+    // Set before the change: refresh() reads it as the desk says changed().
+    m_cleared[role] = undo ? DeskRecord::Binding() : was;
+    const bool done = undo ? m_desk->setBinding(role, was) : m_desk->clear(role);
+    m_desk->relock();   // Q319: one PIN, one change
+    if (!done)
+        m_cleared[role] = undo ? was : DeskRecord::Binding();
+    else
+    {
+        m_learnLine->setText(undo ? tr("%1 is on %2 again.").arg(DeskRecord::roleName(role), was.device)
+                                  : tr("%1 cleared: it was %2 on %3.")
+                                        .arg(DeskRecord::roleName(role), was.control, was.device));
+        m_learnLine->show();
+    }
     refresh();
 }
 
@@ -504,6 +552,14 @@ void DeskSetupPanel::refresh()
         m_on[role]->blockSignals(false);
         const bool learning = m_desk->isLearning() && m_desk->learningRole() == role;
         m_learn[role]->setText(learning ? tr("Cancel") : tr("Learn…"));
+        const bool undo = canUndoClear(role);
+        const QString name = DeskRecord::roleName(role);
+        m_clear[role]->setText(undo ? tr("Undo") : tr("Clear"));
+        m_clear[role]->setVisible(b.isSet() || undo);
+        m_clear[role]->setAccessibleName(undo ? tr("Undo clearing %1").arg(name) : tr("Clear %1").arg(name));
+        m_clear[role]->setToolTip(undo ? tr("Put %1 back on %2.").arg(name, m_cleared[role].device)
+                                       : tr("Forget %1's control on this computer, plugged in or not. "
+                                            "Undo is offered.").arg(name));
     }
     const OutputRuleKeeper *k = m_doc->outputRuleKeeper();
     bool hazards = k != nullptr && !k->hazards().isEmpty();

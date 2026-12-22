@@ -4743,6 +4743,87 @@ void SurfaceSim_Test::theXTouchsModeKeysPickTheRunModeAndLightIt()
     QCOMPARE(xt.lamp(inputsKey), 0)    /* no Timeline: a press does nothing */;
 }
 
+/* The owner, 2026-12-22: "identify good keys for hazard management on the
+   board". READ, TRIM and GROUP (the automation row) have no job in any of the
+   board's modes, and each is learned as a hazard key and works in all of them. */
+void SurfaceSim_Test::theXTouchsAutomationRowTakesTheHazardKeys()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    DeskRecord *desk = m_doc->deskRecord();
+    OutputRuleKeeper *keeper = m_doc->outputRuleKeeper();
+    FakeTimeline tl;
+    tl.show = FakeTimeline::make(m_doc, 3);
+    bt->setTimeline(tl.handler());
+    const auto letGo = qScopeGuard([bt]() { bt->clearTimeline(); });
+    Fixture *jet = new Fixture(m_doc);
+    jet->setName(QStringLiteral("CO2 jet"));
+    jet->setChannels(1);
+    jet->setAddress(400);
+    jet->setBehaviourSetting(Fixture::HazardBurstBehaviour);
+    QVERIFY(m_doc->addFixture(jet));
+
+    const QList<BoardTransport::Mode> modes = { BoardTransport::Cues, BoardTransport::Timeline, BoardTransport::ShowTree,
+                                                BoardTransport::Build, BoardTransport::Speed };
+    // READ, WRITE, TRIM, TOUCH, LATCH, GROUP: no job, no lamp, in any mode.
+    for (BoardTransport::Mode m : modes)
+    {
+        QVERIFY2(bt->mode(u) == m || bt->setMode(u, m), qPrintable(QString::number(m)));
+        bt->resend(u);
+        for (int note = 74; note <= 79; ++note)
+        {
+            const quint32 ch = quint32(128 + note);
+            const QByteArray where = QStringLiteral("mode %1, channel %2").arg(m).arg(ch).toUtf8();
+            QVERIFY2(!bt->owns(u, ch), where.constData());
+            QVERIFY2(xt.lamp(ch) <= 0, where.constData());
+            QVERIFY2(!desk->isDeskControl(u, ch), where.constData());
+            QVERIFY2(m_doc->controlMap()->bindingsOn(u, ch).isEmpty(), where.constData());
+        }
+    }
+    QVERIFY(bt->setMode(u, BoardTransport::Cues));
+
+    // Learned: Arm and Kill by a press, the Hold by a press held.
+    QVERIFY(desk->learn(DeskRecord::HazardArm));
+    QVERIFY(xtKey(xt, 74));
+    QVERIFY(desk->isLive(DeskRecord::HazardArm));
+    QVERIFY(desk->learn(DeskRecord::HazardKill));
+    QVERIFY(xtKey(xt, 79));
+    QVERIFY(desk->isLive(DeskRecord::HazardKill));
+    QVERIFY(desk->learn(DeskRecord::HazardHold));
+    QVERIFY(xt.noteOn(1, 76, 127));
+    QTest::qWait(1300);
+    QVERIFY(xt.noteOn(1, 76, 0));
+    QVERIFY(desk->isLive(DeskRecord::HazardHold));
+    QCOMPARE(desk->binding(DeskRecord::HazardArm).channel, 202u);
+    QCOMPARE(desk->binding(DeskRecord::HazardHold).channel, 204u);
+    QCOMPARE(desk->binding(DeskRecord::HazardKill).channel, 207u);
+
+    // They work whatever the board shows, in Design and in Operate.
+    QSignalSpy fired(desk, &DeskRecord::fired);
+    for (Doc::Mode run : { Doc::Design, Doc::Operate })
+    {
+        m_doc->setMode(run);
+        for (BoardTransport::Mode m : modes)
+        {
+            const QByteArray where = QStringLiteral("mode %1, run %2").arg(m).arg(int(run)).toUtf8();
+            QVERIFY2(bt->mode(u) == m || bt->setMode(u, m), where.constData());
+            QVERIFY(xt.noteOn(1, 76, 127));
+            QVERIFY2(keeper->hazardHeld(), where.constData());
+            QVERIFY(xt.noteOn(1, 76, 0));
+            QVERIFY2(!keeper->hazardHeld(), where.constData());
+            fired.clear();
+            QVERIFY(xtKey(xt, 74));
+            QVERIFY(xtKey(xt, 79));
+            QCOMPARE(fired.count(), 2);
+            QCOMPARE(fired.at(0).at(0).toString(), QStringLiteral("Hazards armed"));
+            QCOMPARE(fired.at(1).at(0).toString(), QStringLiteral("Hazards killed"));
+        }
+    }
+    m_doc->setMode(Doc::Design);
+}
+
 /* The lamp rule (2026-12-11: "indicator lights must be lit (dim if
    possible) on any functional button"), on every drawn board: a key with
    no job is dark, one a press would fire is live (the board's dim, or on),
