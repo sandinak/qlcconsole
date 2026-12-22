@@ -33,7 +33,7 @@ void UsbProbe_Test::aBoardKeepsItsUsbId()
     const QString lib = QStringLiteral(USBPROBE_MIDI);
     QVERIFY(QFile::copy(lib, plugDir.filePath(QFileInfo(lib).fileName())));
 
-    const QString outDir = QDir::home().filePath(QStringLiteral("gates/usbprobe-out"));
+    const QString outDir = QStringLiteral("/tmp/usbprobe-out");   // the gate gives tests a HOME of their own
     QDir().mkpath(outDir);
     QFile sum(QDir(outDir).filePath(QStringLiteral("summary.txt")));
     QVERIFY(sum.open(QIODevice::WriteOnly | QIODevice::Text));
