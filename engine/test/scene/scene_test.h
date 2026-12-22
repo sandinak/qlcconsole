@@ -71,6 +71,7 @@ private slots:
     void writeHTPStopWhilePaused();
     void writeHTPTwoTicksIntensity();
     void writeLTPReady();
+    void aLookWaitsThenFadesOnItsCurve();
 
 private:
     Doc* m_doc;

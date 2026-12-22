@@ -139,6 +139,10 @@ public:
     /** How the step's sub-cues advance: saved as SubCues="SubGo", nothing
      *  for Auto, so older shows read and write unchanged. */
     SubCueMode subCues = Auto;
+    /** The curve its fades follow (FadeShape::Shape), handed to its
+     *  function as it starts. Saved as Curve="Smooth" only when set, which an older build
+     *  ignores. */
+    int fadeShape = 0;
 };
 
 /** @} */

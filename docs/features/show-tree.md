@@ -145,7 +145,7 @@ from the Library lands in the tree right beside it.
     are these cues' times, and dragging them there changes them here
     ([Cue lists on a track](shows.md#cue-lists-on-a-track)).
   - **A cue**'s page is in four tabs under its header: **Edit** (number,
-    name, **Text colour**, **Fade in**, **Fade out**, **Next cue plays on**, **Then**, layers, cue looks), **Tracking** (mode, base,
+    name, **Text colour**, **Fade in**, **Fade out**, **Fade curve**, **Next cue plays on**, **Then**, layers, cue looks), **Tracking** (mode, base,
     mix, includes, blocking, **Tracked in**, *Next cue receives*),
     **Timing** (sub-cues, **At timecode**, skip, **Fast**,
     **Spotter may resume**, **Burst limit**) and
@@ -164,7 +164,7 @@ from the Library lands in the tree right beside it.
     reads **Edit · Tracking · Notes**. Open it and they are under it; the
     greyed ones say which level has them. It stays open or closed for the
     session. **At the Standard level** the **Edit** tab is in the same order
-    and has the same **More Cue Settings (N) ▸** row for **Then**, text colour,
+    and has the same **More Cue Settings (N) ▸** row for **Fade curve**, **Then**, text colour,
     reuse, blocking, controls here and the like; **Timing** stays its own tab.
     **Advanced** keeps the page as above, every row open.
     Closed, the row's number is how many of those settings this cue has
@@ -896,8 +896,10 @@ Each row shows its value, where it comes from, and four controls:
     value instead of filing a new one; **Cancel** or Esc puts the row back
     as it was. See
     [Values you pick or type](#values-you-pick-or-type).
-  - **Its Own Colour / Dimmer** and **Fade In / Out** (on an effect
-    row): see [Effects](#effects).
+  - **Fade In / Out**: the look's own times, delay and curve
+    ([Fade curves and delays](#fade-curves-and-delays)).
+  - **Its Own Colour / Dimmer** (on an effect row): see
+    [Effects](#effects).
   - **None (off here)**: the attribute is off in this layer, whatever it
     would inherit.
   - **Clear (inherit)**: takes this layer's value away, so the row inherits
@@ -1164,6 +1166,9 @@ effect's row, **⋯ → Fade In / Out** chooses:
   fades are.
 - **Own Times…**: its own fade in and fade out, in seconds, in the strip
   at the bottom of the Show Tree.
+- **Delay…** and **Fade Curve**, as on any look
+  ([Fade curves and delays](#fade-curves-and-delays)). An effect with a
+  delay doesn't start until the delay is over.
 
 From the command line, `fade` goes right after the effect (or after its
 own colour or dimmer): `Steps effect Sinelon fade 2` (in and out),
@@ -1468,6 +1473,56 @@ column, and the Run tab says which time round it is on.
 - Links and loops are for a cue list's own cues, not sub-cues, and not a
   list a timeline plays: there the clock says when.
 - An older qlcconsole opens the show and plays the list straight through.
+
+### Fade curves and delays
+
+Every fade runs **Straight** unless you say otherwise: the same speed all
+the way. Two things can change that, and a cue that uses neither fades as
+it always has.
+
+**The cue's Fade curve** is on its page under **More Cue Settings** (open
+at Advanced), and shapes its fade in and its fade out:
+
+| Curve | How it goes |
+|---|---|
+| **Straight** | The same speed all the way. |
+| **Smooth** | Starts and ends gently. Good for a slow crossfade, or lights that move while you can see them. |
+| **Ease in** | Starts slowly, then speeds up. |
+| **Ease out** | Starts quickly, then settles slowly. |
+
+The curve never changes how long a fade takes or where it lands.
+
+**One look in the cue** can go its own way: on its row, **⋯ → Fade In /
+Out**.
+
+- **With the Cue's Fades**, **At Once** or **Own Times…**: how long that
+  look takes to come in and go.
+- **Delay…**: how long after GO it waits before it starts to fade in. The
+  light comes up, then two seconds later the colour turns. The delay is
+  only on the way in; the look leaves with no wait.
+- **Fade Curve ▸**: a curve of its own, or **The Cue's**.
+
+The row says what is set (*delay 2s, Smooth*). Put another palette in its
+place and the timing stays. It tracks with the look: a cue it carries on
+into plays it on, with no second wait.
+
+Good to know:
+
+- While you edit in Design, the preview skips the delay, so you see the
+  look at once. Play the cue to see the wait.
+- With a wipe or any other [transition](build.md#transitions), the look's
+  delay is added in front of it and its curve shapes each light's fade.
+- A hit that overrides the show comes in as one, on the hit's fades and
+  curve, so a delay inside it is ignored.
+- An EFX or RGB Matrix played as a layer fades straight.
+- A show with curves or delays opens in 0.6, which plays them straight and
+  with no delay.
+
+From the command line: `curve smooth` is the selected cue's (`easein`,
+`easeout`, `straight`). Right after a look, `fade`, `delay` and `curve` are
+that look's own: `Towers colour Blue fade 4 delay 2 curve smooth`. For the
+colour already there, leave its name out: `Towers colour delay 0`.
+`curve cue` and `fade cue` go back to the cue's.
 
 **However you get to a cue, it looks the same.** A cue shows what the list
 played from the top would show there, whether you got to it with GO, with
@@ -2474,7 +2529,9 @@ New to it? [Typing the show](https://sandinak.github.io/qlcconsole/class/2-8/)
 | `hold 4` · `follow 4` · `hold go` | A main cue: the next cue plays by itself 4 s after this one has faded in; `go` waits for GO again |
 | `link 12` · `link off` | After the selected cue the list goes to cue 12 instead of the next one; `off`: the next one again |
 | `loop 3` · `loop go` · `loop 1 thru 5` · `loop 1 thru 5 3` · `loop off` | The cues from 1 to 5 play again: 3 times in all, or (`go`, or no number) until GO. With no cues named the loop ends at the selected cue and starts at the first of the cues that Auto-follow into it |
-| `fade 3 0.0.3 thru 0.0.5` · `hold 4 0.0.3, 0.0.7` · `block 0.0.3 thru 0.0.5` | The same (and `track`, `cueonly`, `default`) for the **cues named**, not the selected one, in one undo step |
+| `curve smooth` · `curve easein` · `easeout` · `straight` | The selected cue's [fade curve](#fade-curves-and-delays) |
+| `Towers colour Blue fade 4 delay 2 curve smooth` | That look's own fade, delay and curve |
+| `fade 3 0.0.3 thru 0.0.5` · `hold 4 0.0.3, 0.0.7` · `curve smooth 0.0.3 thru 0.0.5` · `block 0.0.3 thru 0.0.5` | The same (and `track`, `cueonly`, `default`) for the **cues named**, not the selected one, in one undo step |
 | `timecode 00:01:23:10` · `timecode 00:01:23:10 0.0.3` · `timecode none` | **At timecode** of the selected cue, or the cue named; it plays when the list follows timecode (the line says so if it doesn't) |
 | `called at 1:02.5` · `called at 1:02.5 0.0.3` · `called none` | **Called at**: when Rehearse calls that cue's GO |
 | `section "Everybody Scream"` | A new song section at the end of the list (+ Section); sets Show.Part.Iteration first if the show has no scheme |

@@ -33,6 +33,7 @@
 #include "showtreemodel.h"
 #include "showtreenotes.h"
 #include "qlcpalette.h"
+#include "palettefade.h"
 #include "scenevalue.h"
 
 class QXmlStreamReader;
@@ -853,6 +854,9 @@ public:
      *  false when nothing changed. */
     bool setCuesNeedsWork(const QList<quint32> &cueIds, bool on);
     bool isCueNeedsWork(quint32 cueId) const;
+    /** The curve cues @a cueIds' fades follow, in and out (FadeShape::Shape;
+     *  Linear: straight, the default). One undo step. */
+    bool setCuesFadeShape(const QList<quint32> &cueIds, int shape);
     /** Fast (Q328): no double-GO guard after the cue, so the next GO is
      *  never held (ShowControl::run(), rule 1). A main list's cues only.
      *  One undo step; false when nothing changed. */
@@ -1874,10 +1878,10 @@ private:
         QHash<quint32, QList<quint32> > spanFixtures;
         /** Per attribute key: the layers (indexes) it is one with. */
         QHash<QString, QList<int> > spanMembers;
-        /** An effect palette's fade in / out (Scene::setPaletteFade;
-         *  Scene::FadeFollow: the cue's). None: it snaps, as before
-         *  effect fades. */
-        QHash<quint32, QPair<int, int> > fades;
+        /** A look's own timing (Scene::setPaletteFade; an effect's
+         *  Scene::FadeFollow: the cue's). None: an effect snaps, any
+         *  other look fades with its cue. */
+        QHash<quint32, PaletteFade> fades;
         QString signature() const;
     };
     /** The scenes cue @a index of @a list plays, from @a resolved. A line

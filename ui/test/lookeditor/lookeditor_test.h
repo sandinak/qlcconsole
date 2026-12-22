@@ -184,6 +184,7 @@ private slots:
      *  with no lights, with six, pointed at the centre, and the PanTilt
      *  page with the show's areas. */
     void areaCoverShots();
+    void fadeSettingsAreBehindTheirFold();
 };
 
 #endif

@@ -194,6 +194,8 @@ private slots:
     void slotBeamChanged(int);
     /** Per-look fade override (checkbox + seconds spin) changed. */
     void slotFadeTimeChanged();
+    /** The delay or the curve, under More Fade Settings. */
+    void slotFadeShapeChanged();
 
 private:
     QSlider *encoderSlider(int bank, int slot) const;
@@ -372,6 +374,12 @@ private:
     // Each spin's minimum is a special "step" value meaning "fall back to the
     // chaser step / scene fade" (independent in vs out — a pulse = 0 in, slow out).
     QWidget        *m_fadeRow = nullptr;
+    /* Under More Fade Settings (UX-86): the look's delay and its curve. */
+    class MoreFold *m_fadeMore = nullptr;
+    QWidget        *m_fadeMoreRow = nullptr;
+    class FadeTimeSpin *m_fadeDelay = nullptr;
+    QComboBox      *m_fadeCurve = nullptr;
+    void showFadeMore();
     class FadeTimeSpin *m_fadeInSpin = nullptr;
     class FadeTimeSpin *m_fadeOutSpin = nullptr;
     QLabel *m_fadeInLabel = nullptr;

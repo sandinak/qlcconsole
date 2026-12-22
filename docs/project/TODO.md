@@ -88,6 +88,7 @@ release-line headings below say where each item stands now.
 | Engine fixes and picks from upstream QLC+ (reviewed to 1bd1e92c1) | PR #42 | needs pool `--strict` |
 | Matrix Veins effect (rising lightning veins, near and far) | PR #43 | built; preview video in project files |
 | Timeline: the video and the rig side by side (ROI: line cues up against the picture and the stage at once, no window to arrange; reuses the Student stage pane, one bar button, no new menu bar item) | `claude/project-thread-d81jyf` | built; pool `--strict` left |
+| Fade curves and a delay per look (console parity G3; ROI: a mover's visible move and a slow colour turn look natural, "light, then colour" without a follow cue; on the existing cue and look models, no new menu bar item) | `claude/project-thread-vm76gn` | built; pool `--strict` left |
 | Mirror Ball effect: a turning mirror ball's spots across the steps, fences, tower bars and washes, by where each light stands (his ask 2026-12-20; ROI: a look the show asked for, one effect script, no new model) | `claude/project-thread-rzn9k9` | built; effect tests pass on Linux (cloud), pool `--strict` not run yet |
 | DDP: Fix on Device leaves the board's brightness alone; softer realtime-off message | PR #11 (2 commits past next) | built |
 | Cue Link and Loop (docs/design/CUE_LINK_LOOP.md, console parity G4; ROI: a pre-show that repeats until GO, the depth plan's failed task 4, on the cue model we have: one row, two command words, no menu item) | `claude/project-thread-ty62gs` | built; pool `--strict` left |

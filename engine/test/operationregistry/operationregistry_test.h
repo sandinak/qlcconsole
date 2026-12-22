@@ -73,6 +73,7 @@ private slots:
 
     // 0.4 coverage: Design-only change words
     void aChangeWordIsRefusedInOperateAndWorksInDesign();
+    void lookTimingByWords();
 
 private:
     Fixture *dimmer(const QString &name, quint32 address, quint32 channels = 4);

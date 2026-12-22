@@ -29,6 +29,7 @@
 #include <QSet>
 
 #include "genericfader.h"
+#include "palettefade.h"
 #include "fadechannel.h"
 #include "scenevalue.h"
 #include "scenetransition.h"
@@ -404,14 +405,13 @@ public:
      *  FadeFollow (only on an effect: a Show Tree effect that follows its
      *  cue) is the fade this scene is started / stopped with. */
     static constexpr int FadeFollow = -2;
-    struct PaletteFade
-    {
-        int fadeInMs = -1;
-        int fadeOutMs = -1;
-        bool isEmpty() const { return fadeInMs == -1 && fadeOutMs == -1; }
-    };
+    using PaletteFade = ::PaletteFade;
 
+    /** The fade in / out times alone: its wait and its curve stay. */
     void setPaletteFade(quint32 paletteId, int fadeInMs, int fadeOutMs);
+    /** All of a look's timing: times, wait and curve. */
+    void setPaletteFade(quint32 paletteId, const PaletteFade &fade);
+    PaletteFade paletteFade(quint32 paletteId) const;
 
     /** The per-look fade-in / fade-out override for @a paletteId in ms, or -1
      *  if none is set for that direction. */
@@ -604,7 +604,10 @@ private:
 
 private:
     /** Internal helper method to abtract Scene value processing */
-    void processValue(MasterTimer *timer, QList<Universe*> ua, uint fadeIn, SceneValue &scv);
+    void processValue(MasterTimer *timer, QList<Universe*> ua, const PaletteFade &fade, SceneValue &scv);
+    /** Look @p paletteId's fade in as it plays now: its own time, wait and
+     *  curve where set in @p set, else @p fadeIn and @p shape. */
+    static PaletteFade playedFadeIn(const PaletteFade &set, uint fadeIn, int shape);
 
     /** Check whether a fade out is needed and cleanup faders */
     void handleFadersEnd(MasterTimer* timer);

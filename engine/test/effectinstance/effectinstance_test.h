@@ -274,6 +274,7 @@ private slots:
     /** The Look Editor's palette strips and an instance read the look's
      *  colours from the one call (EffectInstance::sceneLookColours). */
     void theEditorAndTheInstanceShareTheLooksColours();
+    void anEffectWaitsThenComesInOnItsCurve();
 
 private:
     Doc          *m_doc = nullptr;

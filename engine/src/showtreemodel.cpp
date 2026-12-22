@@ -28,6 +28,7 @@
 #include <algorithm>
 
 #include "showtreemodel.h"
+#include "fadeshape.h"
 
 #define KXMLShowTreeProduction  QStringLiteral("Production")
 #define KXMLShowTreeCueList     QStringLiteral("CueList")
@@ -158,7 +159,15 @@ bool Look::operator==(const Look &other) const
 {
     return key == other.key && palettes == other.palettes && own == other.own
            && none == other.none && value == other.value
-           && (!isEffectKey(key) || (fadeIn == other.fadeIn && fadeOut == other.fadeOut));
+           && sameTiming(other);
+}
+
+QString Look::timingSignature() const
+{
+    QString sig = QStringLiteral("%1/%2").arg(fadeIn).arg(fadeOut);
+    if (delay != 0 || fadeShape != FadeShape::Inherit)
+        sig += QStringLiteral("/%1/%2").arg(delay).arg(fadeShape);
+    return sig;
 }
 
 static QList<quint32> sortedIds(QList<quint32> ids)
@@ -1469,7 +1478,8 @@ static void saveLooks(QXmlStreamWriter *doc, const QList<Look> &looks)
         // written to survive a reload (an older build reads "atonce" as
         // at once too). A None effect keeps its own, so it reloads as it
         // was saved.
-        if (isEffectKey(l.key))
+        // Any other look's: only when it has times of its own.
+        if (isEffectKey(l.key) || l.fadeIn != Look::FadeFollowCue || l.fadeOut != Look::FadeFollowCue)
         {
             auto fade = [](int ms) {
                 if (ms == Look::FadeFollowCue)
@@ -1481,6 +1491,11 @@ static void saveLooks(QXmlStreamWriter *doc, const QList<Look> &looks)
             doc->writeAttribute(QStringLiteral("FadeIn"), fade(l.fadeIn));
             doc->writeAttribute(QStringLiteral("FadeOut"), fade(l.fadeOut));
         }
+        // An older build ignores both.
+        if (l.delay > 0)
+            doc->writeAttribute(QStringLiteral("Delay"), QString::number(l.delay));
+        if (l.fadeShape != FadeShape::Inherit)
+            doc->writeAttribute(QStringLiteral("Curve"), FadeShape::toString(l.fadeShape));
         doc->writeEndElement();
     }
 }
@@ -1508,11 +1523,10 @@ static Look loadLook(QXmlStreamReader &root)
     l.own = stringToIds(a.value(QStringLiteral("Own")).toString());
     l.none = a.value(QStringLiteral("None")).toString() == QLatin1String("1");
     l.value = a.value(QStringLiteral("Value")).toString();
-    if (isEffectKey(l.key))
-    {
-        l.fadeIn = loadEffectFade(a, QStringLiteral("FadeIn"));
-        l.fadeOut = loadEffectFade(a, QStringLiteral("FadeOut"));
-    }
+    l.fadeIn = loadEffectFade(a, QStringLiteral("FadeIn"));
+    l.fadeOut = loadEffectFade(a, QStringLiteral("FadeOut"));
+    l.delay = a.value(QStringLiteral("Delay")).toString().toUInt();
+    l.fadeShape = FadeShape::fromString(a.value(QStringLiteral("Curve")).toString(), FadeShape::Inherit);
     root.skipCurrentElement();
     return l;
 }
@@ -1768,6 +1782,8 @@ void saveXML(QXmlStreamWriter *doc, const Production &production)
                 doc->writeAttribute(QStringLiteral("Mode"), cueModeToString(cue.mode));
             doc->writeAttribute(QStringLiteral("FadeIn"), QString::number(cue.fadeIn));
             doc->writeAttribute(QStringLiteral("FadeOut"), QString::number(cue.fadeOut));
+            if (cue.fadeShape != FadeShape::Linear)
+                doc->writeAttribute(QStringLiteral("Curve"), FadeShape::toString(cue.fadeShape));
             doc->writeAttribute(QStringLiteral("Hold"), QString::number(cue.hold));
             if (!cue.includes.isEmpty())
                 doc->writeAttribute(QStringLiteral("Includes"), idsToString(cue.includes));
@@ -2095,6 +2111,7 @@ bool loadXML(QXmlStreamReader &root, Production &production)
             cue.mode = stringToCueMode(a.value(QStringLiteral("Mode")).toString());
             cue.fadeIn = a.value(QStringLiteral("FadeIn")).toString().toUInt();
             cue.fadeOut = a.value(QStringLiteral("FadeOut")).toString().toUInt();
+            cue.fadeShape = FadeShape::fromString(a.value(QStringLiteral("Curve")).toString());
             if (a.hasAttribute(QStringLiteral("Hold")))
                 cue.hold = a.value(QStringLiteral("Hold")).toString().toUInt();
             cue.includes = stringToIds(a.value(QStringLiteral("Includes")).toString());
@@ -2265,6 +2282,8 @@ void saveXML(QXmlStreamWriter *doc, const ReusableCue &reusable)
         doc->writeAttribute(QStringLiteral("Note"), reusable.note);
     doc->writeAttribute(QStringLiteral("FadeIn"), QString::number(reusable.fadeIn));
     doc->writeAttribute(QStringLiteral("FadeOut"), QString::number(reusable.fadeOut));
+    if (reusable.fadeShape != FadeShape::Linear)
+        doc->writeAttribute(QStringLiteral("Curve"), FadeShape::toString(reusable.fadeShape));
     doc->writeAttribute(QStringLiteral("Hold"), QString::number(reusable.hold));
     if (!reusable.standard.isEmpty())
         doc->writeAttribute(QStringLiteral("Standard"), reusable.standard);
@@ -2287,6 +2306,7 @@ bool loadXML(QXmlStreamReader &root, ReusableCue &reusable)
     reusable.note = a.value(QStringLiteral("Note")).toString();
     reusable.fadeIn = a.value(QStringLiteral("FadeIn")).toString().toUInt();
     reusable.fadeOut = a.value(QStringLiteral("FadeOut")).toString().toUInt();
+    reusable.fadeShape = FadeShape::fromString(a.value(QStringLiteral("Curve")).toString());
     if (a.hasAttribute(QStringLiteral("Hold")))
         reusable.hold = a.value(QStringLiteral("Hold")).toString().toUInt();
     reusable.standard = a.value(QStringLiteral("Standard")).toString();
@@ -2313,11 +2333,11 @@ static QString looksContent(const QList<Look> &looks, bool fades)
     {
         QString part = QStringLiteral("%1=%2/%3/%4/%5").arg(l.key, idsToString(l.palettes), idsToString(l.own),
                                                             l.none ? QStringLiteral("none") : QString(), l.value);
-        // An effect's fades are its content too (Look::operator==): the
-        // uses of a reusable layer share them, and a cue that differs
-        // only in them differs.
-        if (fades && isEffectKey(l.key))
-            part += QStringLiteral("/%1/%2").arg(l.fadeIn).arg(l.fadeOut);
+        // A look's own timing is its content too (Look::operator==): the
+        // uses of a reusable layer share it, and a cue that differs
+        // only in it differs.
+        if (fades && (isEffectKey(l.key) || l.hasOwnTiming()))
+            part += QLatin1Char('/') + l.timingSignature();
         parts << part;
     }
     parts.sort();

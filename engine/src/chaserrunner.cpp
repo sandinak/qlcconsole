@@ -1423,6 +1423,10 @@ void ChaserRunner::startNewStep(int index, MasterTimer *timer, qreal mIntensity,
     // ...and its speed master: the step's own, else the chaser's.
     func->setInheritedSpeedMaster(step.speedMaster != SpeedMasters::Inherit
                                   ? step.speedMaster : m_chaser->effectiveSpeedMaster());
+    // ...and its fade curve, likewise. Not to a step's sub-cues: each has
+    // its own, as it has its own fade times.
+    func->setInheritedFadeShape(step.fadeShape != 0 ? step.fadeShape
+                                : step.subCues != ChaserStep::Auto ? 0 : m_chaser->inheritedFadeShape());
 
     /* A chase step held as sub-cues (docs/design/SUBCUES_DESIGN.md): the inner chase
        starts on its first playable step and holds there until a Sub GO.

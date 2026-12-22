@@ -68,6 +68,7 @@
 #include <QTemporaryDir>
 
 #include "showtree_test.h"
+#include "fadeshape.h"
 
 using namespace ShowTree;
 
@@ -11482,6 +11483,73 @@ void ShowTree_Test::saveKeepsAProductionWithNothingBaked()
     QCOMPARE(back.at(0).list(listId)->name, QString("Main"));
     QCOMPARE(back.at(1).name, QString("Spare"));
     delete other;
+}
+
+/* Fade curves and per-look delay (0.7): the cue's curve reaches its step, a
+   look's own timing its scene; both are saved, and a show that uses neither
+   bakes and saves as before. */
+void ShowTree_Test::aLookHasItsOwnDelayAndCurve()
+{
+    FixtureGroup *a = group("A", { m_fixtures[0], m_fixtures[1] });
+    const quint32 full = dimmer(255, "Full");
+    const quint32 half = dimmer(128, "Half");
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L");      // Tracking
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    const quint32 c2 = st->addCue(listId, 0, "Two");
+    const quint32 layerId = st->addLayer(c1, groupTarget(a->id()));
+    QVERIFY(st->setLayerLook(c1, layerId, st->lookForPalette(full)));
+    const Scene *s1 = sceneOf(st, m_doc, c1, groupTarget(a->id()));
+    QVERIFY(s1 != nullptr);
+    QVERIFY(s1->paletteFades().isEmpty());
+    const Chaser *steps = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
+    QVERIFY(steps != nullptr);
+    QCOMPARE(steps->steps().at(0).fadeShape, int(FadeShape::Linear));
+
+    // The cue's curve: its own step only.
+    QVERIFY(st->setCuesFadeShape({ c1 }, FadeShape::SCurve));
+    QVERIFY(!st->setCuesFadeShape({ c1 }, FadeShape::SCurve));               // no change: no edit
+    QVERIFY(!st->setCuesFadeShape({ c1 }, FadeShape::Inherit));
+    QCOMPARE(steps->steps().at(0).fadeShape, int(FadeShape::SCurve));
+    QCOMPARE(steps->steps().at(1).fadeShape, int(FadeShape::Linear));
+    // A cue made after it fades like it, as it takes its times.
+    const quint32 c3 = st->addCue(listId, 0, "Between");
+    QCOMPARE(st->cue(c3)->fadeShape, int(FadeShape::SCurve));
+    QVERIFY(st->undo());
+
+    // The look's own.
+    Look timed = *st->cue(c1)->layer(layerId)->look(KeyDimmer);
+    timed.fadeIn = 4000;
+    timed.delay = 2000;
+    timed.fadeShape = FadeShape::EaseIn;
+    QVERIFY(st->setLayerLook(c1, layerId, timed));
+    s1 = sceneOf(st, m_doc, c1, groupTarget(a->id()));
+    const Scene::PaletteFade baked = s1->paletteFade(full);
+    QCOMPARE(baked.fadeInMs, 4000);
+    QCOMPARE(baked.fadeOutMs, -1);                                          // the cue's
+    QCOMPARE(baked.delayMs, 2000u);
+    QCOMPARE(baked.shape, int(FadeShape::EaseIn));
+    // It tracks: cue 2 plays the same scene on.
+    QCOMPARE(sceneOf(st, m_doc, c2, groupTarget(a->id())), s1);
+
+    // Another level in its place keeps its timing.
+    QVERIFY(st->setLayerLook(c1, layerId, st->lookForPalette(half)));
+    QCOMPARE(st->cue(c1)->layer(layerId)->look(KeyDimmer)->delay, 2000u);
+    QCOMPARE(sceneOf(st, m_doc, c1, groupTarget(a->id()))->paletteFade(half).delayMs, 2000u);
+
+    // Saved, and only where set.
+    const QByteArray xml = productionXml(st->productions().first());
+    QCOMPARE(xml.count("Delay=\"2000\""), 1);
+    QCOMPARE(xml.count("Curve=\"Smooth\""), 1);
+    QCOMPARE(xml.count("Curve="), 2);
+    QXmlStreamReader r(xml);
+    r.readNextStartElement();
+    Production back;
+    QVERIFY(ShowTree::loadXML(r, back));
+    QCOMPARE(productionXml(back), xml);
+    const Cue &one = back.lists.first().cues.first();
+    QCOMPARE(one.fadeShape, int(FadeShape::SCurve));
+    QVERIFY(one.layers.first().looks.first().sameTiming(*st->cue(c1)->layer(layerId)->look(KeyDimmer)));
 }
 
 QTEST_MAIN(ShowTree_Test)

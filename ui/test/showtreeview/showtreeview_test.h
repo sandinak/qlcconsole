@@ -360,6 +360,7 @@ private slots:
     void freeSpinShots();
     void effectRowsShots();
     void aBoardOpensALayerCarriedIntoTheCue();
+    void aLooksDelayAndCurveFromItsMenu();
 
 private:
     quint32 dimmer(int level, const QString &name);

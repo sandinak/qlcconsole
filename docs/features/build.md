@@ -643,7 +643,7 @@ per collection.
 | **▣** | The scene sets raw channel values directly (a fixed fixture row shows how many). On the Workbench, a layer that plays as it is. |
 | **⇄** | It has a [transition](#transitions). |
 | **⏱** | Its effects keep time with a speed master. |
-| **◷** | A look with a fade of its own. |
+| **◷** | A look with a fade, delay or curve of its own. |
 | **also in n** | On the Workbench: a layer used in n other collections or chaser steps. |
 
 **Drag and drop.** The line over the outline (and over the Workbench's
@@ -938,7 +938,11 @@ is still too small the page scrolls.
 Every type except Effect also shows a per-look **Fade in / Fade out**
 override (leave at "step" to inherit the scene or chaser's own timing). A
 scene [transition](#transitions), when set, takes the place of the scene's
-fade.
+fade. **More Fade Settings ▸** beside it has the look's **Delay** (how long
+it waits before it fades in) and its **Curve** (Straight, Smooth, Ease in,
+Ease out, or the one of the cue that plays the scene); the number on the row
+is how many of the two are set. What they do:
+[Fade curves and delays](show-tree.md#fade-curves-and-delays).
 
 ### Formation palettes
 

@@ -6,6 +6,7 @@
 */
 
 #include "effectinstance.h"
+#include "fadeshape.h"
 #include "freerotation.h"
 #include "fixturerest.h"
 #include "effectruns.h"
@@ -199,6 +200,7 @@ void EffectInstance::reloadParamsFromPalette()
 void EffectInstance::startFadeOut(uint ms)
 {
     m_splitRelease = false;
+    m_waitEndMs = -1;
     m_upKeys.clear();
     if (m_depthFade)
     {
@@ -244,7 +246,7 @@ bool EffectInstance::fadeOutDone() const
     return (nowMs() - m_fadeOutStartMs) >= qint64(m_fadeOutMs);
 }
 
-void EffectInstance::fadeDepthIn(uint ms, qint64 alreadyMs, bool fromZero)
+void EffectInstance::fadeDepthIn(uint ms, qint64 alreadyMs, bool fromZero, uint waitMs)
 {
     m_depthFrom = fromZero || !m_depthFade ? 0.0f : depth();
     m_splitRelease = false;
@@ -252,8 +254,16 @@ void EffectInstance::fadeDepthIn(uint ms, qint64 alreadyMs, bool fromZero)
     m_depthFade = true;
     m_depthTo = 1.0f;
     m_depthMs = ms;
-    m_depthStartMs = depthClockMs() - qMax<qint64>(0, alreadyMs);
-    if (ms == 0)
+    m_depthStartMs = depthClockMs() - qMax<qint64>(0, alreadyMs) + waitMs;
+    m_waitEndMs = -1;
+    if (waitMs > 0)
+    {
+        // At once, when the wait is over.
+        m_depthMs = qMax(1u, ms);
+        if (depthClockMs() < m_depthStartMs)
+            m_waitEndMs = m_depthStartMs;
+    }
+    else if (ms == 0)
         m_depthFrom = 1.0f;
 }
 
@@ -269,7 +279,7 @@ float EffectInstance::rampDepth(uint ms) const
         return m_depthFrom;
     if (el >= qint64(ms))
         return m_depthTo;
-    return m_depthFrom + (m_depthTo - m_depthFrom) * float(el) / float(ms);
+    return m_depthFrom + (m_depthTo - m_depthFrom) * float(FadeShape::at(m_depthShape, qreal(el) / qreal(ms)));
 }
 
 float EffectInstance::depth() const
@@ -415,6 +425,14 @@ void EffectInstance::runTick()
 
     // What this tick plays, for the runner to tell a starting scene.
     m_tickedScenes = sceneIds();
+
+    // Its look's wait is over: a run that ends begins now, not while it was
+    // out of sight.
+    if (m_waitEndMs >= 0 && depthClockMs() >= m_waitEndMs)
+    {
+        m_waitEndMs = -1;
+        sceneStarted();
+    }
 
     // A finished one-shot is frozen: "hold" keeps the last frame already in
     // m_lastResults, "release" left it cleared. Either way, skip the whole tick.

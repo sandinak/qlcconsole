@@ -30,6 +30,7 @@
 #endif
 
 #include "effectinstance_test.h"
+#include "fadeshape.h"
 #include "../common/stdprelude.h"
 #define private public                  // MasterTimer::timerTick(), and the instance's insides
 #define protected public                // Universe::processFaders()
@@ -8054,6 +8055,43 @@ void EffectInstance_Test::outOfRangeRunSettingsAreClamped()
     s = EffectRuns::resolve(p, false, false);
     QCOMPARE(s.runs, 3);
     QCOMPARE(s.lengthMs, 1500);
+}
+
+/* An effect look's delay and curve (0.7): nothing of it until its delay is
+   over, then its depth comes up on the curve. */
+void EffectInstance_Test::anEffectWaitsThenComesInOnItsCurve()
+{
+    Fixture *fx = oneDimmerFixture(m_doc, 100);
+    QTemporaryDir dir;
+    m_palette->setScriptPath(halfDimmerScript(dir));
+    Scene *scene = new Scene(m_doc);
+    m_doc->addFunction(scene);
+    scene->addFixture(fx->id());
+    scene->addPalette(m_palette->id());
+    Scene::PaletteFade fade;
+    fade.fadeInMs = 1000;
+    fade.fadeOutMs = 1000;
+    fade.delayMs = 500;
+    fade.shape = FadeShape::EaseIn;
+    scene->setPaletteFade(m_palette->id(), fade);
+
+    EffectScriptRunner *runner = m_doc->effectScriptRunner();
+    runner->createInstancesForScene(scene->id());
+    EffectInstance *inst = runner->instanceForPalette(m_palette->id());
+    QVERIFY(inst != nullptr);
+    QCOMPARE(inst->depthShape(), int(FadeShape::EaseIn));
+    // Its clock pinned: GO at 0, so its fade begins at 500.
+    const qint64 start = inst->m_depthStartMs;
+    auto depth = [&](qint64 sinceFade) {
+        inst->setDepthClock(start + sinceFade);
+        inst->runTick();
+        return inst->depth();
+    };
+    QCOMPARE(depth(-400), 0.0f);
+    QCOMPARE(depth(0), 0.0f);
+    QVERIFY(qAbs(depth(500) - 0.25f) < 0.01f);
+    QCOMPARE(depth(1000), 1.0f);
+    runner->destroyInstancesForScene(scene->id(), false);
 }
 
 QTEST_GUILESS_MAIN(EffectInstance_Test)

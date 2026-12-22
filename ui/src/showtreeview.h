@@ -905,15 +905,27 @@ public:
     bool setEffectOwn(quint32 cueId, quint32 layerId, const QString &effectKey,
                       const QList<quint32> &palettes,
                       const ShowTree::Target &target = ShowTree::Target());
-    /** An effect's fade in / fade out (ms, or Look::FadeFollowCue: the
-     *  cue's; Look::FadeSnap: at once), on its row's ⋯ menu. */
+    /** A look's timing (its fades, its delay and its curve: @a timing's,
+     *  ShowTree::Look::takeTiming()), on its row's ⋯ menu. False when
+     *  the layer has no such look, or it is timed so already. */
+    bool setLookTiming(quint32 cueId, quint32 layerId, const QString &key, const ShowTree::Look &timing,
+                       const ShowTree::Target &target = ShowTree::Target());
+    /** An effect's fade in / fade out alone (ms, or Look::FadeFollowCue:
+     *  the cue's; Look::FadeSnap: at once); its delay and curve stay. */
     bool setEffectFades(quint32 cueId, quint32 layerId, const QString &effectKey,
                         int fadeIn, int fadeOut,
                         const ShowTree::Target &target = ShowTree::Target());
-    /** The effect @a effectKey as it plays on @a layerId / @a target in
+    /** Fade In / Out ▸ of a look's ⋯ menu: with the cue, at once, its own
+     *  times, a delay and a curve. */
+    void addLookTiming(QMenu *menu, quint32 cueId, quint32 layerId, const QString &key,
+                       const ShowTree::Target &target);
+    /** How @a look is timed, where the cue doesn't ("delay 2s, Smooth");
+     *  empty: as the cue. */
+    static QString timingText(const ShowTree::Look &look);
+    /** The look @a key as it plays on @a layerId / @a target in
      *  cue @a cueId (set there, or inherited): false when it has none. */
-    bool effectLookHere(quint32 cueId, quint32 layerId, const QString &effectKey,
-                        const ShowTree::Target &target, ShowTree::Look *look) const;
+    bool lookHere(quint32 cueId, quint32 layerId, const QString &key,
+                  const ShowTree::Target &target, ShowTree::Look *look) const;
     bool setAttributeNone(quint32 cueId, quint32 layerId, const QString &key);
 
     /** Set a line parameter look (@a key KeySpread / KeyGrouping /
@@ -1610,6 +1622,7 @@ private:
     QToolButton *m_includeDown;
     QDoubleSpinBox *m_cueFadeIn;
     QDoubleSpinBox *m_cueFadeOut;
+    QComboBox *m_cueCurve = nullptr;    //!< the fades' curve (FadeShape)
     QDoubleSpinBox *m_cueHold;
     QWidget *m_cueFollowRow = nullptr;
     /* Then (showtreelink.cpp): the cue after this one -- the next, another

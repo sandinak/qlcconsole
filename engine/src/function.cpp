@@ -1117,6 +1117,7 @@ void Function::postRun(MasterTimer *timer, QList<Universe *> universes)
         m_fadePriority = Universe::Auto;
         // ...and a borrowed speed master, likewise.
         m_inheritedSpeedMaster = SpeedMasters::Inherit;
+        m_inheritedFadeShape = 0;
 
         m_functionStopped.wakeAll();
     }

@@ -199,6 +199,9 @@ public:
      *  (a chaser step's or a timeline's fade wins). 0: their own, as in
      *  QLC+. Set by ShowTreeController as it bakes the hit; not saved. */
     void setHitFades(uint fadeIn, uint fadeOut) { m_hitFadeIn = fadeIn; m_hitFadeOut = fadeOut; }
+    /** The hit's fade curve (FadeShape::Shape), likewise. */
+    void setHitFadeShape(int shape) { m_hitFadeShape = shape; }
+    int hitFadeShape() const { return m_hitFadeShape; }
     uint hitFadeIn() const { return m_hitFadeIn; }
     uint hitFadeOut() const { return m_hitFadeOut; }
 
@@ -229,6 +232,7 @@ private:
     bool m_flashPlays = false;
     uint m_hitFadeIn = 0;
     uint m_hitFadeOut = 0;
+    std::atomic<int> m_hitFadeShape { 0 };
     bool m_hitOverride = false;
     quint32 m_blocking = UINT_MAX;
     bool m_flashStarted = false;    ///< flash() started the run unFlash() stops
