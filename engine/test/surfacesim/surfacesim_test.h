@@ -113,6 +113,7 @@ private slots:
     void aBoardNewToThisComputerAsksBeforeItIsSetUp();
     void anotherDesksBoardIsNotMissingHere();
     void aVenuesOwnBoardIsNotMissingAtAnotherVenue();
+    void aBoardIsKnownByItsUsbIdUnderAnotherPortName();
     void anyDevicePatchedHereIsSeenHere();
     void notNowAsksAgainAndNeverNeverDoes();
     void removingAnUnpluggedBoardFromTheShowIsUndoable();

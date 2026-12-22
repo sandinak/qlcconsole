@@ -1631,6 +1631,12 @@ int InputOutputMap::retryOfflinePatches()
     if (reconnected > 0)
         emit offlinePatchesChanged();
 
+    /* Then a board kept under another system's port name, by its USB ID or
+       model -- after every name has had its own (never while a show loads:
+       recheckPatchesAfterLoad() does it once the whole patch is read). */
+    if (m_doc->loadStatus() != Doc::Loading)
+        reconnected += adoptSameBoards();
+
     return reconnected;
 }
 
@@ -1965,6 +1971,9 @@ int InputOutputMap::applyTransmitGate()
 
     if (held > 0)
         emit offlinePatchesChanged();
+    /* A board the show keeps by a port name this computer gives otherwise
+       (another system): taken by its USB ID or its model (PORTABLE_DESKS.md). */
+    adoptSameBoards();
     return held;
 }
 
@@ -2630,6 +2639,7 @@ void InputOutputMap::followInputDevices(QLCIOPlugin *plugin)
         }
         rec.profile = ip->profileName();
         rec.hidProfile = ip->hidProfileName();
+        rec.usbId = ip->usbId();
         rec.params = ip->getPluginParameters();
         setInputPatch(i, KInputNone, QString(), QLCIOPlugin::invalidLine());
         uni->addOfflinePatch(rec);
@@ -2903,6 +2913,90 @@ void InputOutputMap::setLoadHold(bool hold)
     QMutexLocker locker(&m_universeMutex);
     foreach (Universe *uni, m_universeArray)
         uni->setLoadHold(hold);
+}
+
+int InputOutputMap::lineForSameBoard(QLCIOPlugin *plugin, const Universe::OfflinePatch &rec,
+                                     quint32 universe) const
+{
+    if (plugin == NULL || rec.tag != Universe::InputPatchTag || rec.uid.isEmpty()
+        || plugin->linesAreHardware() == false)
+        return -1;
+    const bool board = SurfaceLayout::forProfile(rec.profile).isValid();
+    if (rec.usbId.isEmpty() && board == false)
+        return -1;      // nothing to know it by but its name
+    const QStringList lines = plugin->inputs();
+    if (lines.contains(rec.uid))
+        return -1;      // here by its own name: retryOfflinePatches() has it
+    for (int l = 0; l < lines.size(); ++l)
+    {
+        const QString name = lines.at(l);
+        // A line some universe has, or one another universe waits for by name: theirs.
+        bool taken = false;
+        for (quint32 u = 0; u < universesCount() && taken == false; u++)
+        {
+            const Universe *other = m_universeArray.at(u);
+            const InputPatch *ip = other->inputPatch();
+            if (ip != NULL && ip->plugin() == plugin && int(ip->input()) == l)
+                taken = true;
+            if (u != universe)
+                for (const Universe::OfflinePatch &op : other->offlinePatches())
+                    if (op.tag == Universe::InputPatchTag && op.plugin == rec.plugin && op.uid == name)
+                        taken = true;
+        }
+        if (taken)
+            continue;
+        const QString here = plugin->inputUsbId(quint32(l)).toLower();
+        bool same = false;
+        if (!rec.usbId.isEmpty() && !here.isEmpty())
+            same = here == rec.usbId.toLower();
+        else if (board)
+        {
+            // No USB ID on one side (an older show, a system that can't say): by its model.
+            const QLCInputProfile *p = const_cast<InputOutputMap *>(this)->profile(rec.profile);
+            same = profileForDevice(name) == rec.profile && (p == NULL || !p->isOtherPortOf(name));
+        }
+        if (same)
+            return l;
+    }
+    return -1;
+}
+
+int InputOutputMap::adoptSameBoards()
+{
+    IODeferral io;
+    int adopted = 0;
+    for (quint32 i = 0; i < universesCount(); i++)
+    {
+        Universe *uni = m_universeArray.at(i);
+        if (uni->hasInputSlot() || (uni->inputPatch() != NULL && uni->inputPatch()->plugin() != NULL))
+            continue;
+        const QList<Universe::OfflinePatch> kept = uni->offlinePatches();
+        for (int k = 0; k < kept.count(); k++)
+        {
+            const Universe::OfflinePatch &rec = kept.at(k);
+            if (rec.tag != Universe::InputPatchTag)
+                continue;
+            QLCIOPlugin *plugin = m_doc->ioPluginCache()->plugin(rec.plugin);
+            const int line = lineForSameBoard(plugin, rec, i);
+            if (line < 0)
+                break;
+            qDebug() << "[IOMAP] universe" << i + 1 << "input" << rec.uid << "is"
+                     << plugin->inputs().value(line) << "here (same board)";
+            Universe::OfflinePatch chosen = rec;
+            chosen.uid = plugin->inputs().value(line);
+            chosen.line = quint32(line);
+            uni->removeOfflinePatch(k);
+            loadPatch(i, chosen);
+            adopted++;
+            if (uni->inputPatch() != NULL)
+                emit inputDeviceConnected(i, rec.plugin, chosen.uid);
+            break;
+        }
+    }
+    io.finish();
+    if (adopted > 0)
+        emit offlinePatchesChanged();
+    return adopted;
 }
 
 int InputOutputMap::recheckPatchesAfterLoad()

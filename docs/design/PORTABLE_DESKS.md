@@ -79,22 +79,37 @@ notices and the readiness list; renaming a venue renames it in the records.
 Gap: a rack board first plugged in at one venue is that venue's until it is
 seen with no venue or at a second venue.
 
-## Phase 2 (proposed, not built): triggers follow the board, not the universe
+## Phase 2 (built): a board is known by its USB ID, whatever its port is called
 
-Triggers are stored by universe + channel. A board comes back to its kept
-universe when its device name matches exactly (Mac to Mac, same model: fine).
-When the name differs between desks (macOS *APC40 mkII*, Linux *APC40 mkII
-MIDI 1*, Windows *2- APC40 mkII*), the other desk's board is set up on a new
-universe and the show's triggers stay on the old one, so they do nothing
-there.
+Triggers are stored by universe + channel, and a board comes back to its kept
+universe by its port's name. The name differs between systems (macOS *APC40
+mkII*, Linux *APC40 mkII MIDI 1*, Windows *2- APC40 mkII*), so on another
+system the board was set up on a new universe and the show's triggers did
+nothing. Owner 12-21: match by USB vendor + product ID; telling two identical
+boards apart (vendor + product + computer) is for later.
 
-Proposal: when a board is set up and the show holds another desk's board of
-the **same model** (same profile / layout), take over that kept universe
-instead of a new one (the loose name match the auto set-up already uses), so
-its triggers, Encoder bank and page set follow. The other desk's record is
-kept as a second device of that universe's input (the controller-slot list
-pads already use), so going back to the first desk still works. Tests: a
-show with an APC40 kept as *APC40 mkII* opened with *APC40 mkII MIDI 1* here.
+- `QLCIOPlugin::inputUsbId(line)` ("09e8:0028", lower-case hex; empty when
+  not known or not on USB). Interface id bumped to 0.7.0.2.
+- The MIDI plugin reads it on each system (`midiusbid.h`): **Linux** from the
+  ALSA client's card in sysfs (`/sys/class/sound/cardN/device` → `idVendor`,
+  `idProduct`); **macOS** CoreMIDI's `kMIDIPropertyUSBVendorProduct` (set by
+  the USB MIDI driver, inherited by the endpoint); **Windows** the input's
+  device interface path (`DRV_QUERYDEVICEINTERFACE`, `VID_xxxx&PID_xxxx`).
+- `InputPatch::usbId()`, kept in the offline record when the board goes, and
+  saved as the input's `UsbId` attribute (older builds ignore it).
+- `InputOutputMap::lineForSameBoard()` / `adoptSameBoards()`: a kept input
+  whose name is not here takes a line with the same USB ID; when either side
+  has none (an older show, a port the system gives no ID, a board not on
+  USB), a drawn board by its model (the line's profile is the record's).
+  Never a line a universe has or another universe's kept input names, never
+  a board's other port. Run after every name has had its own: at the end of
+  a show's load and after each `retryOfflinePatches()`.
+- Two identical boards (same ID): the first free one. A generic USB-MIDI chip
+  shared by unrelated products (the MaizeDMX's 1a86:752d) only matches a
+  record with that same ID, as its name would.
+
+Read from code only: the Mac and Windows readers are compiled by CI but not
+yet seen on a real board; Linux is exercised by the cloud build (sysfs).
 
 ## Phase 3 (only if wanted): the patch of a board belongs to the desk
 

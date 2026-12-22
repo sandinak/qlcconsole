@@ -2715,7 +2715,17 @@ is unplugged, and not missing at another venue or with no venue applied
 venue applied, or at two venues, travels with the computer and is missing
 anywhere it is not plugged in. A renamed venue keeps its boards. The first
 time a venue's own board is plugged in, apply the venue first, or it counts
-as the computer's own. **Remove from This Show** takes an unplugged board out of the show: its kept input, feedback and profile and what its set-up placed (its
+as the computer's own.
+
+**A board is known by its USB ID on another computer.** macOS, Linux and
+Windows name one board's port differently (*APC40 mkII*, *APC40 mkII MIDI
+1*, *2- APC40 mkII*). The show keeps each board's USB vendor and product ID
+with its patch, so on a computer whose system names it otherwise the board
+takes the universe the show kept for it, with its triggers, jobs, Encoder
+bank and page set, not a new one. A show saved before this, or a board
+the system gives no USB ID (one on a MIDI interface's DIN jacks, a network
+or Bluetooth port), is matched by its model when the app has its layout. Two
+boards of one model: the first one plugged in takes the first universe. **Remove from This Show** takes an unplugged board out of the show: its kept input, feedback and profile and what its set-up placed (its
 default jobs and Encoder bank). A notice says so with **Undo**, which puts all
 back. It is never offered for a plugged-in board. A
 board plugged in again later is set up afresh by itself.

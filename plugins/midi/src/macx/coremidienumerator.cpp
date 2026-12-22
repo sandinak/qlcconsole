@@ -25,6 +25,7 @@
 #include "coremidioutputdevice.h"
 #include "coremidiinputdevice.h"
 #include "midienumerator.h"
+#include "midiusbid.h"
 
 extern "C"
 {
@@ -155,6 +156,16 @@ QVariant MidiEnumeratorPrivate::extractEndpointUID(MIDIEndpointRef endpoint)
     }
 }
 
+QString MidiEnumeratorPrivate::extractUsbId(MIDIEndpointRef endpoint)
+{
+    /* Set by the USB MIDI driver on the device (an endpoint inherits it):
+       (vendor << 16) | product. Unset for a network, IAC or Bluetooth port. */
+    SInt32 vp = 0;
+    if (MIDIObjectGetIntegerProperty(endpoint, kMIDIPropertyUSBVendorProduct, &vp) != noErr || vp == 0)
+        return QString();
+    return MidiUsbId::text(quint32(vp) >> 16, quint32(vp) & 0xFFFF);
+}
+
 QVariant MidiEnumeratorPrivate::extractEntityUID(MIDIEntityRef entity)
 {
     SInt32 uid = 0;
@@ -207,6 +218,7 @@ void MidiEnumeratorPrivate::rescan()
         if (dev == NULL)
         {
             CoreMidiInputDevice* dev = new CoreMidiInputDevice(uid, name, sourceDev, m_client, this);
+            dev->setUsbId(extractUsbId(sourceDev));
             m_inputDevices << dev;
             changed = true;
         }

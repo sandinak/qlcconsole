@@ -2585,6 +2585,100 @@ void SurfaceSim_Test::aVenuesOwnBoardIsNotMissingAtAnotherVenue()
     m_stub->m_acceptShowControl = false;
 }
 
+/* Phase 2 (owner 12-21: "can you correlate by USB id"): a board the show
+   keeps under one system's port name is taken on another computer whose
+   system names it otherwise, by its USB vendor:product ID, else (no ID on
+   one side) by its model; its universe, and so its triggers, come with it. */
+void SurfaceSim_Test::aBoardIsKnownByItsUsbIdUnderAnotherPortName()
+{
+    loadAllProfiles(m_doc);
+    InputOutputMap *iom = m_doc->inputOutputMap();
+    while (iom->universesCount() < 7)
+        QVERIFY(iom->addUniverse());
+    m_stub->m_linesAreHardware = true;
+    m_stub->m_networkDmx = false;
+    const QString apc = QStringLiteral("Akai APC40 mkII");
+    QVERIFY(iom->profile(apc) != nullptr);
+
+    // Patched on a Mac: its USB ID is kept with it, in the show too.
+    m_stub->m_lineNames = QStringList() << QStringLiteral("APC40 mkII");
+    m_stub->m_usbIds.insert(0, QStringLiteral("09e8:0028"));
+    emit m_stub->configurationChanged();
+    QVERIFY(iom->setInputPatch(2, m_stub->name(), QString(), 0, apc));
+    QCOMPARE(iom->inputPatch(2)->usbId(), QStringLiteral("09e8:0028"));
+    {
+        QBuffer buf;
+        buf.open(QIODevice::WriteOnly);
+        QXmlStreamWriter w(&buf);
+        QVERIFY(iom->universe(2)->saveXML(&w));
+        QVERIFY2(buf.data().contains("UsbId=\"09e8:0028\""), buf.data().constData());
+    }
+    // Unplugged: the kept record has it.
+    m_stub->m_lineNames = QStringList() << QStringLiteral("(no device)");
+    m_stub->m_usbIds.clear();
+    emit m_stub->configurationChanged();
+    QTRY_VERIFY(iom->inputPatch(2) == nullptr || iom->inputPatch(2)->plugin() == nullptr);
+    QString keptId;
+    for (const Universe::OfflinePatch &op : iom->universe(2)->offlinePatches())
+        if (op.tag == Universe::InputPatchTag)
+            keptId = op.usbId;
+    QCOMPARE(keptId, QStringLiteral("09e8:0028"));
+
+    // Another board with another USB ID under a similar name: not it.
+    m_stub->m_lineNames = QStringList() << QStringLiteral("(no device)") << QStringLiteral("APC40 mkII MIDI 1");
+    m_stub->m_usbIds.insert(1, QStringLiteral("09e8:0029"));
+    emit m_stub->configurationChanged();
+    settle(50);
+    QVERIFY(iom->inputPatch(2) == nullptr || iom->inputPatch(2)->plugin() == nullptr);
+
+    // On Linux the same board is "APC40 mkII MIDI 1": its USB ID says it is the show's.
+    m_stub->m_usbIds.insert(1, QStringLiteral("09E8:0028"));
+    emit m_stub->configurationChanged();
+    QTRY_VERIFY(iom->inputPatch(2) != nullptr && iom->inputPatch(2)->plugin() != nullptr);
+    QCOMPARE(iom->inputPatch(2)->inputName(), QStringLiteral("APC40 mkII MIDI 1"));
+    QCOMPARE(iom->inputPatch(2)->profileName(), apc);
+    iom->setInputPatch(2, QString(), QString(), QLCIOPlugin::invalidLine());
+    iom->forgetOfflinePatches(2);
+
+    // An older show (no USB ID): a drawn board is known by its model.
+    Universe::OfflinePatch rec;
+    rec.tag = Universe::InputPatchTag;
+    rec.plugin = m_stub->name();
+    rec.uid = QStringLiteral("2- APC40 mkII");          // as Windows named it
+    rec.line = 3;
+    rec.profile = apc;
+    m_stub->m_usbIds.clear();
+    m_stub->m_lineNames = QStringList() << QStringLiteral("(no device)");
+    emit m_stub->configurationChanged();
+    iom->loadPatch(4, rec);
+    QVERIFY(iom->inputPatch(4) == nullptr || iom->inputPatch(4)->plugin() == nullptr);
+    // A universe that waits for that port by its own name keeps it.
+    Universe::OfflinePatch own = rec;
+    own.uid = QStringLiteral("APC40 mkII MIDI 1");
+    iom->loadPatch(5, own);
+    m_stub->m_lineNames = QStringList() << QStringLiteral("(no device)") << QStringLiteral("APC40 mkII MIDI 1");
+    emit m_stub->configurationChanged();
+    QTRY_VERIFY(iom->inputPatch(5) != nullptr && iom->inputPatch(5)->plugin() != nullptr);
+    settle(50);
+    QVERIFY2(iom->inputPatch(4) == nullptr || iom->inputPatch(4)->plugin() == nullptr,
+             "the board another universe waits for by name was taken");
+    iom->setInputPatch(5, QString(), QString(), QLCIOPlugin::invalidLine());
+    iom->forgetOfflinePatches(5);
+    QVERIFY(iom->retryOfflinePatches() >= 1);
+    QTRY_VERIFY(iom->inputPatch(4) != nullptr && iom->inputPatch(4)->plugin() != nullptr);
+    QCOMPARE(iom->inputPatch(4)->inputName(), QStringLiteral("APC40 mkII MIDI 1"));
+
+    // A device with no drawn board and no USB ID: only ever by its name.
+    Universe::OfflinePatch plain = rec;
+    plain.uid = QStringLiteral("Some Box");
+    plain.profile.clear();
+    QVERIFY(iom->lineForSameBoard(m_stub, plain, 6) < 0);
+
+    iom->setInputPatch(4, QString(), QString(), QLCIOPlugin::invalidLine());
+    iom->forgetOfflinePatches(4);
+    m_stub->m_usbIds.clear();
+}
+
 /* Any device live on a hardware line is one this computer has seen -- a game
    pad, a MIDI box with no drawn layout -- not only a known board. */
 void SurfaceSim_Test::anyDevicePatchedHereIsSeenHere()
