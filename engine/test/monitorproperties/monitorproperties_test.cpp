@@ -41,6 +41,7 @@
 #include "hanger.h"
 #include "qlcphysical.h"
 #include "qlcchannel.h"
+#include "qlccapability.h"
 #include "qlcfixturehead.h"
 #include "qlcfixturemode.h"
 #include "qlcfixturedef.h"
