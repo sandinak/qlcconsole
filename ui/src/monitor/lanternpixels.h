@@ -49,6 +49,9 @@ class Doc;
  *  - Flat: every LED in the look's colour 1 at its dimmer -- right for a
  *    solid look; for an effect with no port, tag names the effect it is NOT
  *    showing.
+ *
+ * Used on its own thread (the GUI's) only: frame() asked from another gives
+ * the Flat picture and warns.
  */
 class LanternPixels final : public QObject
 {
@@ -92,9 +95,12 @@ private:
     QList<QLCIOPlugin *> pluginsFor(Fixture *fx) const;
     void watch(QLCIOPlugin *plugin, quint32 universe);
     void unwatchAll();
-    /** Run the port of @p effect on @p count LEDs; false when there is none. */
+    /** Run the port of @p effect on @p count LEDs; false when there is none,
+     *  or, with @p passing set, when it is not loaded and was only just set. */
     bool runScript(Fixture *fx, const QByteArray &vals, const QString &effect,
-                   int count, double level, Frame &f);
+                   int count, double level, Frame &f, bool &passing);
+    /** Redraw at the rig view's pace until a frame needs none. */
+    void keepAnimating();
 
     Doc *m_doc;
     bool m_active = false;
@@ -105,6 +111,7 @@ private:
     QHash<quint32, QJSValue> m_states;                         ///< by fixture: its run's state
     QHash<quint32, QString> m_stateScript;                     ///< ...and which script it is for
     QHash<quint32, Frame> m_frozen;     ///< by fixture: its last script frame, held while it is frozen
+    QHash<quint32, QPair<QString, qint64> > m_settling;        ///< by fixture: a script not loaded yet, since when
     QElapsedTimer m_clock;
     QTimer *m_animate = nullptr;    ///< redraws while a script is running
     bool m_scriptRan = false;

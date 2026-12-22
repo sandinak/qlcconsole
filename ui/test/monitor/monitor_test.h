@@ -277,6 +277,7 @@ private slots:
     void aBarHungOnATrussShinesOutOfItsFace();
     void aLanternHangsOffATowerAndGlowsAllRound();
     void aWledLanternShowsItsEffectLedByLed();
+    void pixelPropsRunTheirEffectsOnTheGuiThread();
     void aFrozenWledLanternStopsOnItsFrame();
     void aSockedTrussGlowsWithTheBarsInsideIt();
     void aTowerWearsItsFacesPlainOrPrinted();
