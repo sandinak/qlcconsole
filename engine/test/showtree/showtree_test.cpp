@@ -5607,7 +5607,8 @@ void ShowTree_Test::namesNeedNoQuotes()
     r = cmd.run("sub + Slow sweep follow 0.5", r.context);
     QVERIFY2(r.ok, qPrintable(r.message));
     QCOMPARE(st->cue(r.context.cue)->name, QString("Slow sweep"));
-    QVERIFY(st->cue(r.context.cue)->hold != Function::infiniteSpeed() || r.message.contains("follow"));
+    QVERIFY(st->cue(r.context.cue)->follow);
+    QCOMPARE(st->cue(r.context.cue)->wait, 500u);
     r = cmd.run("sub Follow the leader subgo", r.context);
     QVERIFY2(r.ok, qPrintable(r.message));
     QCOMPARE(st->cue(r.context.cue)->name, QString("Follow the leader"));
