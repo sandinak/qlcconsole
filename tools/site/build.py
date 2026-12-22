@@ -349,7 +349,7 @@ FEATURE_GROUPS = [
      ["three-views-classic-qlc-qlcconsole-everything", "and-more"]),
 ]
 # The deeper pages of each area: on its card on the hub and at the foot of
-# its page, not in the menus (simple at the top, detail deeper).
+# its page (in the menus they are in its submenu).
 MORE = {
     "cue-lists": [("Songs on the Timeline", "/features/songs-on-the-timeline/")],
     "the-rig": [],

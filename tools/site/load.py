@@ -16,30 +16,71 @@ from html import escape
 # the menus are written here, not the theme's page list, so the bar keeps
 # its order and a new page stays off it until it is added below.
 # Simple at the top, detail deeper (the owner's rule, 2026-12-22): a menu
-# lists areas, not single products or topics. A deeper page is linked from
-# its area's page instead (MORE in build.py, the hub pages); build.py stops
-# on a page no other page links to. An entry's third field is a short list
-# shown indented under it, open with its menu.
+# lists a few groups, and a group's third field is its submenu, which flies
+# out beside it (on a phone it unfolds under it). A product or topic goes in
+# a submenu, never straight in a menu. Features follows the order a show
+# gets made: rig, patch, cues, GO.
+_COURSE = "https://sandinak.github.io/qlcconsole/"
+_BOARD = "/features/control-surfaces/"
 NAV = [
-    ("Features", "/features/", [("Cue lists and GO", "/features/cue-lists/"),
-                                 ("The rig and focus", "/features/the-rig/"),
-                                 ("Running the show", "/features/running-the-show/"),
-                                 ("Patch and connect", "/features/patching/"),
-                                 ("Everything QLC+ 4 does", "/features/qlc-plus/"),
-                                 ("Gallery", "/features/gallery/"),
-                                 ("Every feature", "/features/every-feature/")]),
-    ("Hardware", "/hardware/", [("Art-Net and sACN nodes", "/features/art-net-nodes/"),
-                                 ("USB DMX interfaces", "/features/usb-dmx/"),
-                                 ("OLA bridges", "/features/ola/"),
-                                 ("WLED", "/features/wled/"),
-                                 ("Control surfaces", "/features/control-surfaces/")]),
-    ("Learn", "/getting-started/", [("Getting started", "/getting-started/", [
-                                         ("Coming from QLC+ 4", "/getting-started/coming-from-qlc-4/"),
-                                         ("Coming from Eos", "/getting-started/coming-from-eos/")]),
-                                     ("The course", "/course/", [
-                                         ("Typing the show", "https://sandinak.github.io/qlcconsole/class/2-8/")]),
-                                     ("For teachers", "/getting-started/teachers/"),
-                                     ("Web editor", "/edit/")]),
+    ("Features", "/features/", [
+        ("Plan the rig", "/features/the-rig/", [
+            ("Lighting Studio and Rig Overview", "/features/the-rig/#the-lighting-studio-and-the-rig-overview"),
+            ("Focus from the stage", "/features/the-rig/#focus-from-the-stage"),
+            ("Venues and touring", "/features/the-rig/#venues-house-rig-and-tour-package")]),
+        ("Patch and connect", "/features/patching/", [
+            ("Connections and show control", "/features/patching/#connections-devices-and-show-control"),
+            ("Patch list and labels", "/features/patching/#the-patch-list-and-labels"),
+            ("WLED and candles", "/features/patching/#wled-and-hand-held-candles"),
+            ("Power management", "/features/power-management/")]),
+        ("Build the show", "/features/cue-lists/", [
+            ("The Show Tree", "/features/cue-lists/#the-show-tree-the-show-as-cues"),
+            ("Build and the Workbench", "/features/cue-lists/#build-and-the-workbench"),
+            ("Songs on the Timeline", "/features/songs-on-the-timeline/")]),
+        ("Run the show", "/features/running-the-show/", [
+            ("Run and the Cue Runner", "/features/cue-lists/#run-and-the-cue-runner"),
+            ("Safe to run", "/features/running-the-show/#safe-to-run"),
+            ("Spotters and hazards", "/features/spotters-and-hazards/"),
+            ("Game controllers", "/features/running-the-show/#run-the-show-from-a-game-controller"),
+            ("The follow spot", "/features/running-the-show/#the-follow-spot"),
+            ("Performance", "/features/performance/")]),
+        ("From QLC+ 4", "/features/qlc-plus/", [
+            ("Everything QLC+ 4 does", "/features/qlc-plus/"),
+            ("The three views", "/features/qlc-plus/#three-views-classic-qlc-qlcconsole-everything")]),
+        ("See it", "/features/gallery/", [
+            ("Gallery", "/features/gallery/"),
+            ("Example shows", "/features/examples/"),
+            ("Made for your kind of show", "/features/made-for/")]),
+        ("Every feature", "/features/every-feature/")]),
+    ("Hardware", "/hardware/", [
+        ("DMX out", "/hardware/#dmx-out", [
+            ("Art-Net and sACN nodes", "/features/art-net-nodes/"),
+            ("USB DMX interfaces", "/features/usb-dmx/"),
+            ("OLA bridges", "/features/ola/"),
+            ("WLED", "/features/wled/")]),
+        ("Control surfaces", _BOARD, [
+            ("Which board for which job", "/features/which-board/"),
+            ("Behringer X-Touch", _BOARD + "x-touch/"),
+            ("Akai APC40 mkII", _BOARD + "apc40-mkii/"),
+            ("Akai APC64", _BOARD + "apc64/"),
+            ("Akai APC mini mk2", _BOARD + "apc-mini-mk2/"),
+            ("Akai LPD8", _BOARD + "lpd8/"),
+            ("iCON P1-M", _BOARD + "icon-p1-m/"),
+            ("MaizeDMX", _BOARD + "maizedmx/"),
+            ("PMJ Black 1", _BOARD + "pmj-black-1/"),
+            ("PreSonus FaderPort 2", _BOARD + "faderport-2/")])]),
+    ("Learn", "/getting-started/", [
+        ("Getting started", "/getting-started/", [
+            ("Coming from QLC+ 4", "/getting-started/coming-from-qlc-4/"),
+            ("Coming from Eos", "/getting-started/coming-from-eos/")]),
+        ("The course", "/course/", [
+            ("Level 0: Lighting concepts", _COURSE + "level-0/"),
+            ("Level 1: Basics", _COURSE + "level-1/"),
+            ("Level 2: Intermediate", _COURSE + "level-2/"),
+            ("Level 3: Advanced", _COURSE + "level-3/"),
+            ("Typing the show", _COURSE + "class/2-8/")]),
+        ("For teachers", "/getting-started/teachers/"),
+        ("Web editor", "/edit/")]),
     ("Guide", "/guide/", []),
     ("Support", "/support/", []),
     ("About", "/about/", [("News", "/about/news/"),
@@ -50,7 +91,12 @@ NAV = [
 def _items(entries):
     out = ""
     for label, href, *sub in entries:
-        out += f'<li><a href="{href}">{label}</a>' + (f"<ul>{_items(sub[0])}</ul>" if sub else "") + "</li>"
+        # The arrow is a button of its own, so a tap or the keyboard opens
+        # the submenu and the group's name still goes to its page.
+        out += (f'<li class="qh-fly"><a href="{href}">{label}</a>'
+                f'<button type="button" class="qh-more" aria-expanded="false" aria-label="More in {label}">'
+                f'<span aria-hidden="true">▸</span></button><ul>{_items(sub[0])}</ul></li>'
+                if sub else f'<li><a href="{href}">{label}</a></li>')
     return out
 
 
@@ -79,8 +125,18 @@ HEADER = ("""<style>
 .qh nav a:hover{background:#2a2d33}
 .qh .qh-sub>ul{display:none;position:absolute;left:0;top:100%;min-width:230px;list-style:none;margin:0;padding:6px;background:#202328;border:1px solid #33373e;border-radius:10px;box-shadow:0 18px 40px -12px rgba(0,0,0,.6)}
 .qh .qh-sub:hover>ul,.qh .qh-sub:focus-within>ul{display:block}
-.qh .qh-sub ul ul{list-style:none;margin:0 0 4px 12px;padding:0 0 0 6px;border-left:1px solid #33373e}
-.qh .qh-sub ul ul a{padding:6px 10px;font-size:15px}
+.qh .qh-fly{display:flex;align-items:stretch}
+.qh .qh-fly>a{flex:1}
+.qh .qh-more{background:none;border:0;color:#b4b7bd;font:inherit;padding:0 12px;border-radius:8px;cursor:pointer}
+.qh .qh-more:hover{background:#2a2d33;color:#f1efe9}
+.qh .qh-fly>ul{display:none;list-style:none;margin:0;padding:6px}
+.qh .qh-fly.on>ul{display:block}
+@media(min-width:901px){
+ .qh .qh-fly>ul{position:absolute;left:100%;top:-7px;width:max-content;max-width:290px;min-width:190px;background:#202328;border:1px solid #33373e;border-radius:10px;box-shadow:0 18px 40px -12px rgba(0,0,0,.6)}
+ .qh .qh-fly.flip>ul{left:auto;right:100%}
+ .qh .qh-fly.flip>.qh-more span{display:inline-block;transform:rotate(180deg)}
+ .qh .qh-fly.on>a{background:#2a2d33}
+}
 .qh .dl{background:#ff9f2e;color:#1b1206!important;font-weight:800!important;margin-left:8px}
 .qh .dl:hover{background:#ffb257!important}
 .qh .menu{display:none;background:none;border:1px solid #3a3e45;color:#f1efe9;border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
@@ -91,6 +147,10 @@ HEADER = ("""<style>
  .qh nav>ul{flex-direction:column;align-items:stretch}
  .qh .qh-sub>ul{display:block;position:static;border:0;box-shadow:none;background:none;padding:0 0 0 14px}
  .qh .qh-sub>a span{display:none}
+ .qh .qh-fly{flex-wrap:wrap}
+ .qh .qh-more{min-width:48px;min-height:44px}
+ .qh .qh-fly.on>.qh-more span{display:inline-block;transform:rotate(90deg)}
+ .qh .qh-fly>ul{flex-basis:100%;margin:0 0 4px 12px;padding:0 0 0 6px;border-left:1px solid #33373e}
  .qh .dl{margin:8px 0 0;text-align:center}
 }
 </style>
@@ -100,7 +160,22 @@ HEADER = ("""<style>
 <nav id="qh-nav" aria-label="Main"><ul>""" + _nav() + """<li><a class="dl" href="/download/">Download</a></li></ul></nav>
 </div></header>
 <script>(function(){var h=document.getElementById("qh");h.classList.add("js");var b=h.querySelector(".menu");
-b.addEventListener("click",function(){var o=h.classList.toggle("open");b.setAttribute("aria-expanded",o)});})();</script>""")
+b.addEventListener("click",function(){var o=h.classList.toggle("open");b.setAttribute("aria-expanded",o)});
+/* The submenus: a mouse opens one by resting on its group; a tap, or Enter
+   on the arrow, opens and closes it; Escape closes it. One open at a time. */
+var F=[].slice.call(h.querySelectorAll(".qh-fly")),wide=matchMedia("(min-width:901px)");
+function set(f,on){f.classList.toggle("on",on);f.querySelector(".qh-more").setAttribute("aria-expanded",on);
+if(on)f.classList.toggle("flip",wide.matches&&f.getBoundingClientRect().right+f.lastElementChild.offsetWidth>document.documentElement.clientWidth);}
+function only(f){F.forEach(function(x){set(x,x===f)});}
+F.forEach(function(f){
+f.addEventListener("pointerenter",function(e){if(e.pointerType==="mouse"&&wide.matches)only(f);});
+f.addEventListener("pointerleave",function(e){if(e.pointerType==="mouse"&&wide.matches)set(f,false);});
+f.querySelector(".qh-more").addEventListener("click",function(e){
+if(e.detail&&e.pointerType==="mouse"&&wide.matches)return;
+if(f.classList.contains("on"))set(f,false);else only(f);});
+f.addEventListener("keydown",function(e){if(e.key==="Escape"&&f.classList.contains("on")){set(f,false);f.querySelector(".qh-more").focus();}});});
+h.addEventListener("focusout",function(e){if(wide.matches&&!h.contains(e.relatedTarget))only(null);});
+})();</script>""")
 
 FOOTER = """<style>
 .qf{background:#16181c;color:#b4b7bd;font-size:15px;line-height:1.5;margin-top:0}

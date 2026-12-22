@@ -22,11 +22,11 @@ step with the README and the docs:
 The top bar is ours, not the theme's page list: `NAV` in load.py
 (Features ▾, Hardware ▾, Learn ▾, Guide, Support, About ▾, and a Download
 button), so a new page stays off it until it is added there. **Simple at
-the top, detail deeper:** a menu lists areas; one product or topic (a
-board, the Timeline, power) goes on its area's page (`MORE` in build.py,
-or the hub page's own text), and the build stops on a page nothing links
-to. An entry's third field lists pages shown indented below it (a class
-under The course). A page's
+the top, detail deeper:** a menu lists a few groups, and a group's third
+field is its submenu, which flies out beside it (on a phone it unfolds
+under it). One product or topic (a board, the Timeline, power) goes in a
+submenu and on its area's page (`MORE` in build.py, or the hub page's own
+text); the build stops on a page nothing links to. A page's
 `parent` (in build.py, or `parent:` in a page's front matter) still sets
 its address. The course feedback form, `/course-feedback/`, is on no menu
 (students reach it from a lesson's link).
