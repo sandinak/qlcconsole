@@ -56,6 +56,7 @@
 #include "qlccapability.h"
 #include "encoderbank.h"
 #include "qlcchannel.h"
+#include "qlcpalette.h"
 #include "righeads.h"
 #include "fixture.h"
 #include "doc.h"
@@ -154,8 +155,15 @@ QList<int> BoardTransport::vpotParts(quint32 fixtureId, VPots family) const
                 out << LP::Zoom;
             if (has(LP::Focus))
                 out << LP::Focus;
+            // The gobo palettes in turn (RefineSession::stepPalette()): none in the show, no gobo part.
             if (has(LP::Gobo))
-                out << LP::Gobo;
+                for (const QLCPalette *p : m_doc->palettes())
+                    if (p->type() == QLCPalette::Gobo && m_doc->showTree() != nullptr
+                        && !m_doc->showTree()->isInlinePalette(p->id()))
+                    {
+                        out << LP::Gobo;
+                        break;
+                    }
             break;
         }
     }
@@ -224,6 +232,9 @@ QString BoardTransport::vpotPartText(quint32 universe, int strip) const
     static const char *kShort[] = { "P", "Ti", "R", "G", "B", "W", "A", "UV", "Z", "F", "Go" };
     const QString value = vpotValueText(universe, fid, part);
     const QString name = QString::fromLatin1(kShort[part]);
+    // A gobo by its slot's own name alone ("Gobo 3", "Star"): six characters is all a strip has.
+    if (part == LP::Gobo && !value.isEmpty())
+        return value;
     return value.isEmpty() ? name : name + QLatin1Char(' ') + value;
 }
 
@@ -462,7 +473,10 @@ void BoardTransport::jogEffect(quint32 universe, const SurfaceLayout &l, int ste
         p.depth = st->undoDepth();
         p.start = current;
         p.at = current;
-        p.startName = names.value(current);
+        // The effect as the show names it (Breathe), else its script's name.
+        p.startName = m_edit.effectName ? m_edit.effectName(o.cue, o.layer) : QString();
+        if (p.startName.isEmpty())
+            p.startName = names.value(current);
         it = m_effectPick.insert(universe, p);
     }
     // Taken again before a swap: what was done since the last one is not the jog's to undo.

@@ -50,6 +50,9 @@ QStringList choices(Doc *doc, quint32 cueId, quint32 layerId, int *current = nul
  *  new one, its shared settings (the speed it keeps time with, its
  *  spread...) carried over. One Show Tree step. False: nothing changed. */
 bool choose(Doc *doc, quint32 cueId, quint32 layerId, int index);
+/** The layer's first effect as the show names it (a copy for one cue
+ *  by the effect it was copied as: "Breathe", not "Breathe · 2.0.3 Washes"). */
+QString effectName(Doc *doc, quint32 cueId, quint32 layerId);
 }
 
 #endif

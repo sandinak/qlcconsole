@@ -1155,6 +1155,9 @@ void App::init()
             h.chooseEffect = [doc](quint32 cueId, quint32 layerId, int index) {
                 return EffectRowsBoard::choose(doc, cueId, layerId, index);
             };
+            h.effectName = [doc](quint32 cueId, quint32 layerId) {
+                return EffectRowsBoard::effectName(doc, cueId, layerId);
+            };
             bt->setEditHandler(h);
         }
         w = tree;

@@ -1195,3 +1195,14 @@ bool EffectRowsBoard::choose(Doc *doc, quint32 cueId, quint32 layerId, int index
         doc->deletePalette(copyId);
     return ok;
 }
+
+QString EffectRowsBoard::effectName(Doc *doc, quint32 cueId, quint32 layerId)
+{
+    Here h;
+    QLCPalette *p = nullptr;
+    if (!firstEffect(doc, cueId, layerId, &h, &p))
+        return QString();
+    const QString sep = QStringLiteral(" · ");
+    return doc->showTree()->isInlinePalette(p->id()) && p->name().contains(sep) ? p->name().section(sep, 0, 0)
+                                                                                 : p->name();
+}

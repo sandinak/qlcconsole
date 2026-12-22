@@ -53,6 +53,7 @@
 #include "showtreemodel.h"
 #include "surfacelayout.h"
 #include "boardcueedit.h"
+#include "refinesession.h"
 #include "controlmap.h"
 #include "qlcchannel.h"
 #include "editlive.h"
@@ -223,6 +224,15 @@ BoardTransport::StripState BoardTransport::fixtureState(quint32 universe, int st
     BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
     if (bce != nullptr && bce->pendingFixtureLevel(fid, nullptr))
         return StripState::Changed;
+    // Anything else of it changed and not stored (its V-Pot: pan, a colour part, zoom...): green too.
+    if (bce != nullptr && bce->session()->isActive() && bce->session()->cueId() == m_open.value(universe).cue)
+    {
+        const Fixture *f = m_doc->fixture(fid);
+        const QHash<QPair<int, int>, uchar> w = bce->session()->pendingWrites();
+        for (quint32 c = 0; f != nullptr && c < f->channels(); ++c)
+            if (w.contains(qMakePair(int(f->universe()), int(f->address() + c))))
+                return StripState::Changed;
+    }
     // Its level tracked in (D15: the layer is this cue's own, its Dimmer may not be).
     ResolvedLayer rl;
     if (resolvedLayer(m_doc->showTree(), m_open.value(universe).cue, m_open.value(universe).layer, &rl))

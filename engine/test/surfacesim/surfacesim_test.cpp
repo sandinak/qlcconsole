@@ -76,6 +76,7 @@
 #include "outputrulekeeper.h"
 #include "fixturegroup.h"
 #include "qlcpalette.h"
+#include "qlccapability.h"
 #include "showcontrol.h"
 #include "mastertimer.h"
 #include "functionparent.h"
@@ -10487,6 +10488,18 @@ void SurfaceSim_Test::eachLightsVPotTurnsItsPositionColourOrBeam()
         mode->insertChannel(ch, k);
         head.addChannel(k);
     }
+    {
+        // A gobo wheel: open, then a star.
+        QLCChannel *gobo = new QLCChannel();
+        gobo->setName(QStringLiteral("Gobo"));
+        gobo->setGroup(QLCChannel::Gobo);
+        gobo->setControlByte(QLCChannel::MSB);
+        gobo->addCapability(new QLCCapability(0, 127, QStringLiteral("Open")));
+        gobo->addCapability(new QLCCapability(128, 255, QStringLiteral("Star")));
+        def->addChannel(gobo);
+        mode->insertChannel(gobo, quint32(presets.size()));
+        head.addChannel(quint32(presets.size()));
+    }
     QLCPhysical ph;
     ph.setFocusPanMax(540);
     ph.setFocusTiltMax(270);
@@ -10503,7 +10516,7 @@ void SurfaceSim_Test::eachLightsVPotTurnsItsPositionColourOrBeam()
         spot->setName(QStringLiteral("Spot %1").arg(i + 1));
         spot->setFixtureDefinition(def, mode);
         spot->setUniverse(0);
-        spot->setAddress(20 + 8 * quint32(i));
+        spot->setAddress(20 + 9 * quint32(i));
         m_doc->addFixture(spot);
         all->assignFixture(spot->id());
         spots << spot;
@@ -10567,6 +10580,10 @@ void SurfaceSim_Test::eachLightsVPotTurnsItsPositionColourOrBeam()
     QCOMPARE(pending(spots.at(0), 0), -1);
     QVERIFY2(xtStripLine(m_stub, 1).value(s2).startsWith(QStringLiteral("P ")),
              qPrintable(xtStripLine(m_stub, 1).join(QLatin1Char('|'))));
+    // Changed, not stored: green, as a ridden fader's (bench walk 12-22: it stayed white).
+    QCOMPARE(bt->stripState(u, s2), BoardTransport::StripState::Changed);
+    QCOMPARE(xtStripColours(m_stub).value(s2), 2);
+    QCOMPARE(bt->stripState(u, s1), BoardTransport::StripState::Own);
     // Its push: tilt.
     QVERIFY(push(s2));
     QCOMPARE(bt->vpotPart(u, s2), int(BoardCueEdit::Tilt));
@@ -10610,8 +10627,17 @@ void SurfaceSim_Test::eachLightsVPotTurnsItsPositionColourOrBeam()
     QCOMPARE(bt->vpotFamily(u), VP::Beam);
     QCOMPARE(xt.lamp(128 + kAux), 127);
     QCOMPARE(xt.lamp(128 + kBuses), 1);
+    // The gobo steps the show's gobo palettes: with none, it has no gobo part (bench walk 12-22).
     QCOMPARE(bt->vpotParts(spots.at(0)->id(), VP::Beam),
              QList<int>({ int(BoardCueEdit::Zoom), int(BoardCueEdit::Focus) }));
+    {
+        QLCPalette *star = new QLCPalette(QLCPalette::Gobo, m_doc);
+        star->setName(QStringLiteral("Star"));
+        QVERIFY(m_doc->addPalette(star));
+        QCOMPARE(bt->vpotParts(spots.at(0)->id(), VP::Beam),
+                 QList<int>({ int(BoardCueEdit::Zoom), int(BoardCueEdit::Focus), int(BoardCueEdit::Gobo) }));
+        QVERIFY(m_doc->deletePalette(star->id()));
+    }
     QVERIFY2(xtStripLine(m_stub, 1).value(s1).startsWith(QStringLiteral("Z ")),
              qPrintable(xtStripLine(m_stub, 1).join(QLatin1Char('|'))));
     QVERIFY(turn(s1, 4));
@@ -10696,6 +10722,7 @@ void SurfaceSim_Test::outputsPutsTheEffectOnTheFadersAndTheJogSwapsIt()
             *current = int(names.indexOf(playing()));
         return cueId == c1 && layerId == layer1 ? names : QStringList();
     };
+    h.effectName = [&](quint32, quint32) { return playing() + QStringLiteral(" look"); };
     h.chooseEffect = [&](quint32 cueId, quint32 layerId, int index) {
         chosen << index;
         return cueId == c1 && layerId == layer1 && st->renameNode(c1, names.value(index));
@@ -10732,7 +10759,8 @@ void SurfaceSim_Test::outputsPutsTheEffectOnTheFadersAndTheJogSwapsIt()
     QCOMPARE(playing(), QStringLiteral("Beta"));
     QVERIFY(bt->effectPickPending(u));
     QCOMPARE(xt.lamp(128 + kXtEnter), 1);
-    QVERIFY2(lastSaid(said).contains(QStringLiteral("ENTER keeps")) && lastSaid(said).contains(QStringLiteral("Alpha")),
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("ENTER keeps"))
+                 && lastSaid(said).contains(QStringLiteral("puts Alpha look back")),
              qPrintable(lastSaid(said)));
     // On to Gamma: Beta's swap undone first, so it is one step whatever the spin.
     QVERIFY(jog(1));
