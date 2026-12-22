@@ -100,6 +100,7 @@ private slots:
     /** Locks are per object AND per layer: an object's own lock is its own,
      *  saved as such, and survives its layer being locked and unlocked. */
     void anObjectsLockIsItsOwn();
+    void aGroupsLockIsItsMembers();
     /** A show from when an object's lock only mirrored its layer: the
      *  mirrored locks are cleared and the "Locked" layer the old load made
      *  is taken apart -- its objects stay locked, go back to the layer their

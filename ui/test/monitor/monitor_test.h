@@ -221,7 +221,7 @@ private slots:
      *  all (nor even called from paintEvent()). */
     void selectingAFixtureShowsItsOwnDimensionCallouts();
     void studioTrussDragBlockedWhenLocked();
-    void studioTrussDragBlockedWhenTrussLocked();
+    void studioTrussDragWorksWhileTheTrussIsLocked();
     void studioTrussDragInEveryPlane();
     /** Every plane moves a truss-mounted fixture in SOME direction -- including
      *  the top view of a vertical run, where there is no axis to slide along
@@ -593,6 +593,9 @@ private slots:
     void aFixtureInTheFountainMovesAndTurnsWithIt();
     void aResizedPlotKeepsTheFountainSelected();
     void aFountainsFlameUnlocksWhereItShowsLocked();
+    void aFixtureGroupMountsLocksAndCopiesAsOne();
+    void mountedLightsAlignAlongTheirOwnFeature();
+    void aGroupMovesUpALevelOutOfItsGroup();
     void sprinkleLoopsRowsEditAndReadSegments();
     void aWledRingLaysItsPixelsOnTheWallTop();
     void aHeldWandGoesWithItsPerformer();

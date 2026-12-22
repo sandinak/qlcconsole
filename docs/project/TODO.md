@@ -96,6 +96,7 @@ release-line headings below say where each item stands now.
 | Seven more typed commands in the Show Tree: delete, renumber and move, cues named after fade / hold / modes, note and needswork, a layer's groups, renumber song, cue times (his pick 2026-12-22; ROI: no reaching for the mouse in the middle of typing a song; words in the one command line, no menu item) | `claude/project-thread-sywee3` | built, on top of the song rename branch; needs pool `--strict` |
 | Site reel: record the website's clips from the app | PR #17 | used for the site; not gated |
 | Roadmap note: performer tracking with UWB tags | `claude/project-thread-oq1d2m` (aad507b4e) | docs only; its text is in "Later" below |
+| Locked and Mounted, Stage Groups and their icons in the Lighting Studio (his ask 2026-12-22; ROI: placing and locking a rig works one way everywhere, no light dragged off by accident; on the existing plot and Plot layers, no new menu bar item) | `claude/project-thread-xf3lvs` | built; pool `--strict` left |
 
 **Waiting on the owner:**
 - **Web fixture library phase 2** (Share a definition to OFL / QLC+): the
@@ -125,6 +126,12 @@ STRATEGY.md guardrails):
 - **Control surfaces CS4–CS8** and the bench passes no surface has had
   since the Build era ("Control surfaces" below).
 - **Controller looks per pad type**, Steam Deck first (needs his Deck).
+- **Grid follows the plot** (his OK 2026-12-22): a setting on a fixture group
+  that keeps its head grid laid out from where the lights really are, so
+  matrix and pixel effects follow the plot when something moves. Today
+  **Lay Out from the Stage** fills the grid once.
+- **Ruler markers** (his idea 2026-12-22): marks on the plot's rulers that
+  draw a line to line things up to, like the number line.
 - **Timeline P3 and P4** (markers bound to sections, a timecode ruler) and
   the cue-list clip's leftovers ("Cue lists on the timeline" below).
 - Q265 from the 2026-11-18 decisions: a Build scene dropped on a cue lands

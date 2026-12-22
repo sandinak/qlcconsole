@@ -1209,6 +1209,76 @@ void MonitorProperties_Test::anObjectsLockIsItsOwn()
     QVERIFY(rp->truss(pinned->id())->locked());
 }
 
+/* A Stage Group has no lock of its own: it locks what is in it, at every
+   level, and a 0.6 show's group lock becomes that. A mounted light has none. */
+void MonitorProperties_Test::aGroupsLockIsItsMembers()
+{
+    Doc doc(this);
+    MonitorProperties *mp = doc.monitorProperties();
+    const quint32 outer = mp->nextGroupId();
+    mp->createGroup(outer, "Group 27", MonitorProperties::defaultLayerId, 0);
+    const quint32 inner = mp->nextGroupId();
+    mp->createGroup(inner, "Risers", MonitorProperties::defaultLayerId, outer);
+    StagePlatform *deck = mp->addPlatform();
+    deck->setGroupId(inner);
+    Truss *truss = mp->addTruss();
+    truss->setGroupId(outer);
+    QList<Fixture *> lights;
+    for (int i = 0; i < 2; ++i)         // a free one, and one on the truss
+    {
+        Fixture *f = new Fixture(&doc);
+        f->setChannels(1);
+        f->setAddress(quint32(i));
+        QVERIFY(doc.addFixture(f));
+        mp->setFixturePosition(f->id(), 0, 0, QVector3D(1000, 1000, 0));
+        mp->setFixtureGroup(f->id(), outer);
+        lights << f;
+    }
+    FixtureRigProps on;
+    on.trussId = truss->id();
+    mp->setFixtureRigProps(lights.at(1)->id(), on);
+    QVERIFY(mp->fixtureRigProps(lights.at(1)->id()).isMounted());
+
+    mp->setGroupLocked(outer, true);
+    QVERIFY(deck->locked());
+    QVERIFY(truss->locked());
+    QVERIFY(mp->fixtureLocked(lights.at(0)->id()));
+    QVERIFY(!mp->fixtureLocked(lights.at(1)->id()));
+    mp->setFixtureLocked(lights.at(1)->id(), true);
+    QVERIFY(!mp->fixtureLocked(lights.at(1)->id()));
+    QVERIFY(mp->groupLocks(outer).all());
+    QCOMPARE(mp->groupLocks(outer).total, 3);       // the mounted one isn't counted
+
+    // Saved and loaded; then one let go: some, not all.
+    Doc reloaded(this);
+    QVERIFY(roundTrip(doc, reloaded));
+    MonitorProperties *rp = reloaded.monitorProperties();
+    QVERIFY(rp->groupLocks(outer).all());
+    QVERIFY(rp->fixtureLocked(lights.at(0)->id()));
+    rp->platform(deck->id())->setLocked(false);
+    QVERIFY(!rp->groupLocks(outer).all());
+    QVERIFY(rp->groupLocks(outer).some());
+    QVERIFY(!rp->groupLocks(inner).some());
+
+    // A thing locked on its own goes with its group's Unlock.
+    rp->setGroupLocked(outer, false);
+    QVERIFY(!rp->groupLocks(outer).some());
+    QVERIFY(!rp->truss(truss->id())->locked());
+
+    // A 0.6 show: the lock is on the group alone. Opened, it is its members'.
+    mp->setGroupLocked(outer, false);
+    Doc old(this);
+    QVERIFY(roundTrip(doc, old, [](QByteArray &xml) {
+        const int at = xml.indexOf("Group 27");
+        const int open = xml.lastIndexOf('<', at);
+        const int space = xml.indexOf(' ', open);
+        xml.insert(space, " Locked=\"1\"");
+    }));
+    old.monitorProperties()->migrateLegacyLocks(nullptr, nullptr);
+    QVERIFY(old.monitorProperties()->groupLocks(outer).all());
+    QVERIFY(old.monitorProperties()->platform(deck->id())->locked());
+}
+
 void MonitorProperties_Test::legacyLockedLayerIsTakenApart()
 {
     Doc doc(this);

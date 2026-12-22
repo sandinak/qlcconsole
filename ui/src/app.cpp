@@ -7599,6 +7599,7 @@ void App::setWorkspaceView(WorkspaceView view, bool markModified)
     m_workspaceView = view;
     // Raw scenes and effects are offered Assign to Control… only in Classic (Q325).
     ControlLearnDialog::setClassicView(view == ClassicView);
+    ItemIcons::setClassicView(view == ClassicView);        // QLC+'s own fixture group icon there
     m_openTabs.clear();
     m_functionsWindowShown = (m_workspaceView != ClassicView && !m_customTabs.isEmpty()
                                   ? m_customTabs : workspaceViewTabs(view)).contains(tr("Functions"));

@@ -881,7 +881,7 @@ A place is counted once, however many times it names the group:
   control on it.
 - **Focus calls**: each call that names it.
 - **In groups**: each group that holds it as a sub-group.
-- **Stage groups**: a stage group bound to it (Lay Out from the Stage).
+- **Studio groups**: a studio group bound to it (Lay Out from the Stage).
 
 Hover the count for the list, by kind, with the first ten places and "and N
 more"; **double-click the count** for the whole list in a small window. The
@@ -1884,7 +1884,7 @@ Every right-click menu has two parts:
 
 1. **On top: what only this place offers.** On a cue's look row that is
    **Set to ▸**, **None (off here)** and **Clear (inherit)**; on the plot,
-   **Remove from Truss**, the mount and the locks; in the Library, **Pin**.
+   **Unmount**, **Mount on** and the locks; in the Library, **Pin**.
    The list's own view (**Expand All**, **Group by Type**) is here too.
 2. **Under one separator: the thing's own menu.** It is the same, in the
    same order and with the same words, wherever the thing is right-clicked.
@@ -1963,7 +1963,7 @@ A place leaves out only what makes no sense there:
 - **A Build scene** lists a group or fixture as part of that scene. It
   adds **Remove from Scene** and **Focus This Look…** on top, and has no
   Delete, Move to Folder or Select All Similar.
-- **Plot Layers** adds the Plot's own groups and layers (Group ▸, Move to
+- **Plot Layers** adds the Plot's own groups and layers (Stage Group ▸, Move to
   Layer ▸) on top, so it has no Move to Folder ▸. It
   adds **Remove from “Truss”** for a group listed under a truss, tower or
   boom.

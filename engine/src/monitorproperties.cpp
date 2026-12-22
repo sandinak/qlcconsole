@@ -19,6 +19,7 @@
 
 #include <QDateTime>
 #include <QSet>
+#include <QScopeGuard>
 #include <QXmlStreamReader>
 #include <type_traits>
 #include <QXmlStreamWriter>
@@ -2019,23 +2020,88 @@ quint32 MonitorProperties::assemblyOf(quint32 gid) const
     return 0;
 }
 
-void MonitorProperties::setGroupLocked(quint32 gid, bool locked)
-{
-    if (m_groups.contains(gid))
-        m_groups[gid].locked = locked;
-}
-
-bool MonitorProperties::groupChainLocked(quint32 gid) const
+bool MonitorProperties::groupIsIn(quint32 gid, quint32 top) const
 {
     int guard = 0;   // cycle safety
-    while (gid != 0 && m_groups.contains(gid) && guard++ < 64)
+    while (gid != 0 && top != 0 && guard++ < 64)
     {
-        const MonitorGroup &g = m_groups[gid];
-        if (g.locked)
+        if (gid == top)
             return true;
-        gid = g.parentGroupId;
+        if (!m_groups.contains(gid))
+            return false;
+        gid = m_groups[gid].parentGroupId;
     }
     return false;
+}
+
+void MonitorProperties::setGroupLocked(quint32 gid, bool locked)
+{
+    if (!m_groups.contains(gid))
+        return;
+    foreach (Truss *t, m_trusses)            if (groupIsIn(t->groupId(), gid)) t->setLocked(locked);
+    foreach (StagePlatform *p, m_platforms)  if (groupIsIn(p->groupId(), gid)) p->setLocked(locked);
+    foreach (Pipe *p, m_pipes)               if (groupIsIn(p->groupId(), gid)) p->setLocked(locked);
+    foreach (Stand *s, m_stands)             if (groupIsIn(s->groupId(), gid)) s->setLocked(locked);
+    foreach (Tower *t, m_towers)             if (groupIsIn(t->groupId(), gid)) t->setLocked(locked);
+    foreach (Scenery *s, m_sceneries)        if (groupIsIn(s->groupId(), gid)) s->setLocked(locked);
+    foreach (StageTarget *t, m_stageTargets) if (groupIsIn(t->groupId(), gid)) t->setLocked(locked);
+    foreach (MonitorImage img, m_images)
+        if (img.locked != locked && groupIsIn(img.groupId, gid))
+        {
+            img.locked = locked;
+            setImage(img);
+        }
+    foreach (quint32 fid, m_fixtureItems.keys())
+        if (groupIsIn(fixtureGroup(fid), gid))
+            setFixtureLocked(fid, locked);
+}
+
+MonitorProperties::GroupLocks MonitorProperties::groupLocks(quint32 gid) const
+{
+    GroupLocks out;
+    if (!m_groups.contains(gid))
+        return out;
+    // An assembly's parts are the one thing they make: locked when all are.
+    QHash<quint32, bool> assemblies;
+    auto count = [&](quint32 itemGroup, bool locked) {
+        if (!groupIsIn(itemGroup, gid))
+            return;
+        if (const quint32 a = assemblyOf(itemGroup))
+        {
+            assemblies.insert(a, assemblies.value(a, true) && locked);
+            return;
+        }
+        out.total++;
+        out.locked += locked ? 1 : 0;
+    };
+    foreach (const Truss *t, m_trusses)            count(t->groupId(), t->locked());
+    foreach (const StagePlatform *p, m_platforms)  count(p->groupId(), p->locked());
+    foreach (const Pipe *p, m_pipes)               count(p->groupId(), p->locked());
+    foreach (const Stand *s, m_stands)             count(s->groupId(), s->locked());
+    foreach (const Tower *t, m_towers)             count(t->groupId(), t->locked());
+    foreach (const Scenery *s, m_sceneries)        count(s->groupId(), s->locked());
+    foreach (const StageTarget *t, m_stageTargets) count(t->groupId(), t->locked());
+    foreach (const MonitorImage &img, m_images)    count(img.groupId, img.locked);
+    foreach (quint32 fid, m_fixtureItems.keys())
+        if (!m_rigProps.value(fid).isMounted())
+            count(fixtureGroup(fid), fixtureLocked(fid));
+    out.total += assemblies.size();
+    foreach (bool held, assemblies)
+        out.locked += held ? 1 : 0;
+    return out;
+}
+
+void MonitorProperties::setFixtureLocked(quint32 fid, bool locked)
+{
+    if (fixtureLocked(fid) == locked || m_rigProps.value(fid).isMounted())
+        return;
+    m_rigProps[fid].locked = locked;
+}
+
+bool MonitorProperties::fixtureLocked(quint32 fid) const
+{
+    const FixtureRigProps rp = m_rigProps.value(fid);
+    return rp.locked && !rp.isMounted();
 }
 
 void MonitorProperties::setGroupHasFrame(quint32 id, bool on)
@@ -2528,6 +2594,16 @@ quint32 MonitorProperties::nextStandId() const
 
 int MonitorProperties::migrateLegacyLocks(PowerDistribution *pd, NetworkTopology *nt)
 {
+    /* A group's own lock (saved by 0.6) goes to what is in it -- last, once
+       the locks that only repeated a layer's have been cleared below. */
+    auto groupLocksToMembers = qScopeGuard([this]() {
+        foreach (quint32 gid, m_groups.keys())
+            if (m_groups.value(gid).locked)
+            {
+                m_groups[gid].locked = false;
+                setGroupLocked(gid, true);
+            }
+    });
     if (m_itemLocksOwn)
         return 0;
     m_itemLocksOwn = true;
@@ -3729,6 +3805,8 @@ FixtureRigProps MonitorProperties::fixtureRigProps(quint32 fid) const
 void MonitorProperties::setFixtureRigProps(quint32 fid, const FixtureRigProps &props)
 {
     m_rigProps[fid] = props;
+    if (props.isMounted())
+        m_rigProps[fid].locked = false;     // its feature holds it now
     Fixture::invalidateGuesses(this);       // a symbol, a laser class: Behaves as
 
     /* A mount implies a place on the plot.
@@ -4653,6 +4731,7 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
                 rp.sprinkleSpans = PixelPath::sprinkleSpansFromString(a.value("SprSpans").toString());
             if (a.hasAttribute("StrAnchors"))
                 rp.stringAnchors = PixelPath::stringAnchorsFromString(a.value("StrAnchors").toString());
+            rp.locked = a.value("Locked").toInt() != 0;
             if (a.hasAttribute("Deck"))
             {
                 rp.deckPlatformId   = a.value("Deck").toUInt();
@@ -5376,8 +5455,6 @@ bool MonitorProperties::saveXML(QXmlStreamWriter *doc, const Doc *mainDocument, 
             doc->writeAttribute(QStringLiteral("AnchorKind"), g.anchorKind);
             doc->writeAttribute(QStringLiteral("AnchorId"),   QString::number(g.anchorId));
         }
-        if (g.locked)
-            doc->writeAttribute(QStringLiteral("Locked"), QStringLiteral("1"));
         if (g.assembly)
             doc->writeAttribute(QStringLiteral("Assembly"), QStringLiteral("1"));
         if (g.hasFrame)
@@ -5670,6 +5747,8 @@ bool MonitorProperties::saveXML(QXmlStreamWriter *doc, const Doc *mainDocument, 
             doc->writeAttribute(QStringLiteral("SprSpans"), PixelPath::sprinkleSpansToString(rp.sprinkleSpans));
         if (!rp.stringAnchors.isEmpty())
             doc->writeAttribute(QStringLiteral("StrAnchors"), PixelPath::stringAnchorsToString(rp.stringAnchors));
+        if (rp.locked && !rp.isMounted())
+            doc->writeAttribute(QStringLiteral("Locked"), QStringLiteral("1"));
         if (rp.onDeck())
         {
             doc->writeAttribute(QStringLiteral("Deck"),  QString::number(rp.deckPlatformId));
