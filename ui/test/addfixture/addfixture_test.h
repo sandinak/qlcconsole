@@ -54,6 +54,8 @@ private slots:
     void eachModelSaysWhereItsDefinitionComesFrom();
     void aNetworkFixtureCanBeSentToByWled();
     void aFixturePastTheUniverseLimitIsRefused();
+    void searchOnlineFindsInstallsAndSelectsAFixture();
+    void searchOnlineRefusesAFileThatIsNotTheListedOne();
 
 private:
     Doc* m_doc;
