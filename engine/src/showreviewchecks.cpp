@@ -1123,9 +1123,6 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
     const DeskRecord *desk = ctx.doc()->deskRecord();
     const OutputRuleKeeper *keeper = ctx.doc()->outputRuleKeeper();
     QStringList burst, running, phoned, unheld, alone, lso;
-    // Its key is set on this computer, but nobody can press it now (its device away, not patched, turned off).
-    QStringList burstDead, runningDead;
-    QList<quint32> burstDeadIds, runningDeadIds;
     QList<quint32> burstIds, runningIds, phonedIds, unheldIds, aloneIds, lsoIds;
     for (quint32 id : hazardsCued(ctx.doc()))
     {
@@ -1175,14 +1172,8 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
         if (!list.contains(OutputRuleKeeper::kBoardOperator))
             continue;
         const DeskRecord::Role needs = isBurst ? DeskRecord::HazardHold : DeskRecord::HazardArm;
-        if (desk != nullptr && desk->isLive(needs))
-            continue;
         if (desk != nullptr && desk->isSet(needs))
-        {
-            (isBurst ? burstDead : runningDead) << fx->name();
-            (isBurst ? burstDeadIds : runningDeadIds) << id;
             continue;
-        }
         (isBurst ? burst : running) << fx->name();
         (isBurst ? burstIds : runningIds) << id;
     }
@@ -1204,26 +1195,8 @@ static void fix22(ReviewContext &ctx, QList<ReviewFinding> &out)
                "give it other spotters in Show Settings ▸ Hazards.")
                 .arg(burst.join(QStringLiteral(", "))),
             fixtureKeys(burstIds), QByteArray("hold"), QStringLiteral("hazardkeys"), variantIds(burstIds));
-    /* Set, but nobody can press it: it looked done (the owner, 2026-12-22:
-       hazard keys left on a MIDI port long gone, and nothing said so). */
-    auto dead = [&](DeskRecord::Role role, const QString &what, const QList<quint32> &ids, const QByteArray &key) {
-        out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Blocker,
-            tr("%1 can't be pressed (%2), and cues fire %3. Plug its device in, or Learn it on another control "
-               "in Control ▸ Control Surfaces… ▸ Hazards.")
-                .arg(DeskRecord::roleName(role), desk->stateText(role), what),
-            fixtureKeys(ids), key, QStringLiteral("hazardkeys"), variantIds(ids));
-    };
-    if (!burstDead.isEmpty())
-        dead(DeskRecord::HazardHold, tr("%1, which then never fires").arg(burstDead.join(QStringLiteral(", "))),
-             burstDeadIds, QByteArray("holddead"));
-    if (!runningDead.isEmpty())
-        dead(DeskRecord::HazardArm, tr("%1, which then never fires").arg(runningDead.join(QStringLiteral(", "))),
-             runningDeadIds, QByteArray("armdead"));
     // A show that fires hazards with no Kill: nothing turns one off at once.
     const QList<quint32> cued = hazardsCued(ctx.doc());
-    if (!cued.isEmpty() && desk != nullptr && desk->isSet(DeskRecord::HazardKill)
-        && !desk->isLive(DeskRecord::HazardKill))
-        dead(DeskRecord::HazardKill, tr("hazards it would turn off at once"), cued, QByteArray("killdead"));
     if (!cued.isEmpty() && (desk == nullptr || !desk->isSet(DeskRecord::HazardKill)))
         out << ReviewContext::make(QStringLiteral("FIX-22"), ReviewFinding::Warning,
             tr("Cues fire hazards, but no Hazard kill is set on this computer: the spotter has nothing "
