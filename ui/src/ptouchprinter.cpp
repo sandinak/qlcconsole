@@ -261,7 +261,7 @@ bool PTouch::print(Link *link, const QList<QImage> &labels, int tapeMm, QString 
                 return -1;
             if (until.hasExpired())
                 return 0;
-            in += link->read(kStatusBytes - int(in.size()), int(qBound<qint64>(1, until.remainingTime(), 250)));
+            in += link->read(kStatusBytes - int(in.size()), int(qBound(qint64(1), until.remainingTime(), qint64(250))));
         }
     };
     auto lost = [&](int got) { return got == -2 ? stopped : got == -1 ? gone : silent; };
