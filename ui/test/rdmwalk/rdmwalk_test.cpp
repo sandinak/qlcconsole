@@ -752,8 +752,10 @@ void RdmWalk_Test::findAndSetUpOnAWiredLine()
         QFile f(path);
         QVERIFY(f.open(QIODevice::ReadOnly));
         const QByteArray xml = f.readAll();
-        SEE("5", xml.contains("7A7000000001"), "the saved show keeps it (RdmUid)",
-            xml.contains("RdmUid") ? "RdmUid saved with SL Spot" : "no RdmUid in the file");
+        const QRegularExpressionMatch m = QRegularExpression("<RdmUid>([^<]*)</RdmUid>").match(QString::fromUtf8(xml));
+        SEE("5", m.hasMatch() && Fixture::normalizedRdmUid(m.captured(1)) == "7A7000000001",
+            "the saved show keeps it (RdmUid)",
+            m.hasMatch() ? QString("RdmUid %1 saved with SL Spot").arg(m.captured(1)) : QString("no RdmUid in the file"));
     }
 
     // 6: nothing on the line.
