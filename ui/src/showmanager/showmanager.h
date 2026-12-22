@@ -196,6 +196,10 @@ public:
     StagePane *rigPane() const { return m_rigPane; }
     bool rigShown() const { return m_rigShown; }
     void setRigShown(bool shown);
+    /** The functions list left of the tracks (View ▸ Functions List; kept
+     *  per computer) */
+    bool functionsListShown() const;
+    void setFunctionsListShown(bool shown);
     /** Its width beside the viewer while both are docked (px) */
     int rigWidth() const;
 
@@ -402,6 +406,14 @@ private:
     QAction *m_transportMtcAction;
     QAction *m_lengthAction = nullptr;  //!< the transport sits before it on the clock's row
     QAction *m_editAction = nullptr;
+    /** "View" dropdown: what the page shows (the video, the rig, the
+     *  functions list), each on or off (0.7, his ask 2026-12-22) */
+    QToolButton *m_viewButton = nullptr;
+    QAction *m_viewVideoAction = nullptr;
+    QAction *m_viewRigAction = nullptr;
+    QAction *m_viewFunctionsAction = nullptr;
+    /** The View menu's ticks as the page is now */
+    void updateViewMenu();
     /** The transport on the clock's row, compacted step by step as the row
      *  narrows (applyTransportCompaction()), then the lower-use controls
      *  fold into its ⋯ (applyTransportOverflow()). Never a second row. */

@@ -168,7 +168,8 @@ playhead, so you can line cues up with the picture without playing it.
 - **It opens by itself** the first time you put a video on a timeline, and
   a show that already has one opens with it. Drag the bar between it and
   the tracks to make it taller or shorter.
-- **Hide it** with the **×** on its bar. A video clip's right-click ▸
+- **Hide it** with the **×** on its bar, or untick **View ▸ Video** on the
+  Timeline's toolbar; tick it to bring it back. A video clip's right-click ▸
   **Show in Viewer** brings it back on that clip (the playhead moves to the
   clip's start if it isn't on it already).
 - **Nothing under the playhead:** the viewer says *No video under the
@@ -185,8 +186,9 @@ playhead, so you can line cues up with the picture without playing it.
 
 ### The rig beside the viewer
 
-To see the picture and what the lights do at the same moment, press
-**Rig** on the viewer's bar. The rig's live picture (the same one the
+To see the picture and what the lights do at the same moment, choose
+**View ▸ Rig** on the Timeline's toolbar (or press **Rig** on the viewer's
+bar). The rig's live picture (the same one the
 **Rig Overview** draws) appears to the right of the video, above the tracks,
 and follows the show as it plays or as you drag the playhead.
 
@@ -195,13 +197,21 @@ and follows the show as it plays or as you drag the playhead.
 - **Look from another side:** **View** under the rig picks **45°**, **Top**
   or **Front**; **Fit** puts the whole rig back in the picture, and
   **Rig Overview ⇱** opens the full window with all its views.
-- **A show with no video:** right-click a track's empty space and choose
-  **Show Rig Above the Tracks**. The rig has the strip to itself.
-- **Hide it** with the **×** under it, or press **Rig** again. Moving the
+- **A show with no video:** **View ▸ Rig** works there too, as does a
+  track's right-click ▸ **Show Rig Above the Tracks**. The rig has the
+  strip to itself.
+- **Hide it** with the **×** under it, or untick **View ▸ Rig**. Moving the
   viewer to its own window leaves the rig in the Timeline.
 - **Saved with the show:** whether it is on show, and its width.
 
 It draws only while you can see it, so a hidden rig costs nothing.
+
+### The View menu
+
+**View** on the Timeline's toolbar (beside **Edit**) turns each part of the
+page on or off, ticked as it is now: **Video** (the viewer), **Rig**, and
+**Functions List** (the list to drag from, left of the tracks, for more
+room for the tracks; kept on this computer).
 
 On a track in **Build** or **Train** the viewer is where the video plays:
 while the show plays, the clip plays in the viewer (with its sound) and no
