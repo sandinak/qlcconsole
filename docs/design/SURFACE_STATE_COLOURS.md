@@ -52,7 +52,7 @@ sends no colour.
 | **Tracked** | value from an earlier cue | blue | lower line `T 0.0.3` |
 | **Changed** | moved here, not stored yet | green (white once ENTER stores it) | value + `*` |
 | **Assigning** | strip being given a group, or BANK picking | yellow | `push` |
-| **Nothing to ride** | no dimmer and no colour channel, or released | red | `--` |
+| **Nothing to ride** | no dimmer and no colour channel, released, or a Build row that is not a cue's layer | magenta (was red, then off: they read as an error, then as broken) | why: `NoDim`, `LetGo`, `NoFdr` |
 | **Spare** | no job | off | blank |
 | **Selected** | the SEL strip | inverted lower line | — |
 

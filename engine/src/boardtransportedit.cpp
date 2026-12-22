@@ -30,7 +30,7 @@
  *
  * Build mode (the X-Touch's A.INST) is the same on the Workbench's stack:
  * its layers on the strips; a Show Tree cue's own layer rides as above, a
- * scene's, a collection member's or an effect's fader has no job ("--",
+ * scene's, a collection member's or an effect's fader has no job ("NoFdr",
  * decided 2026-12-13); SEL selects the row in the Workbench, UNDO is
  * Build's undo, SHIFT + F1 / F2 add a new scene / EFX. No jog.
  *
@@ -577,11 +577,11 @@ QStringList BoardTransport::layerNames(quint32 universe, QStringList *levels) co
             continue;
         const int level = layer != kNone && rides != nullptr ? rides->level(layer) : -1;
         /* The strip state's marker (SURFACE_STATE_COLOURS.md §2): its level,
-           "62%*" ridden and not stored, "T 0.0.3" tracked in, "--" nothing to
-           ride (Build: a row that is not a cue's layer), blank spare. */
+           "62%*" ridden and not stored, "T 0.0.3" tracked in, why there is
+           nothing to ride (nothingText()), blank spare. */
         quint32 from = kNone;
         const StripState state = stripState(universe, i, &from);
-        *levels << stripMarker(state, level, from);
+        *levels << (state == StripState::Nothing ? nothingText(universe, i) : stripMarker(state, level, from));
     }
     return names;
 }
