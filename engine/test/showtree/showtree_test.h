@@ -189,6 +189,11 @@ private slots:
     void cueTimingCommands();
     void commandLine();
     void commandLineFailsAsAWhole();
+    void commandLineDeletes();
+    void commandLineRenumbersAndMoves();
+    void commandLineSetsSeveralCues();
+    void commandLineCueNotesAndTimes();
+    void commandLineLayerGroups();
     void commandLineCompletes();
     void commandLineSpellCheck();
     void commandLineTypoOrLanguage();

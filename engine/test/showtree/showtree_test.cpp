@@ -5551,6 +5551,385 @@ void ShowTree_Test::commandLine()
 }
 
 /* A command that fails part way leaves the tree as it was, and no undo. */
+/* delete: the cues named (a range, several), the selected cue, the selected
+   layer, a layer by its groups or function; the next cue is selected; each
+   is one undo step; a name that isn't there changes nothing. */
+void ShowTree_Test::commandLineDeletes()
+{
+    FixtureGroup *tw = group("Towers", { m_fixtures[0] });
+    FixtureGroup *us = group("USTs", { m_fixtures[1] });
+    Scene *haze = new Scene(m_doc);
+    haze->setName("Haze look");
+    m_doc->addFunction(haze);
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeCommand cmd(m_doc, st);
+    ShowTreeCommand::Context ctx;
+    ctx.production = st->addProduction("P");
+    ctx.list = st->addCueList(ctx.production, "L");
+    QList<quint32> c;
+    for (int i = 1; i <= 6; ++i)
+        c << st->addCueNumbered(ctx.list, QString::number(i), QString("Cue %1").arg(i));
+    auto numbers = [&]() {
+        QStringList out;
+        const CueList *l = st->cueList(ctx.list);
+        for (int i = 0; i < l->cues.count(); ++i)
+            out << st->cueNumber(*l, i);
+        return out.join(' ');
+    };
+
+    // A range, the selected cue outside it: the selection stays.
+    ctx.cue = c[0];
+    st->clearUndo();
+    ShowTreeCommand::Result r = cmd.run("delete 3 thru 4", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(numbers(), QString("1 2 5 6"));
+    QVERIFY(r.keepSelection);
+    QCOMPARE(r.context.cue, c[0]);
+    QVERIFY(st->undo());
+    QCOMPARE(numbers(), QString("1 2 3 4 5 6"));
+    QVERIFY(!st->canUndo());
+
+    // Several; the selected one among them: the next one left is selected.
+    ctx.cue = c[1];
+    r = cmd.run("delete 2, 3", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(numbers(), QString("1 4 5 6"));
+    QCOMPARE(r.context.cue, c[3]);
+    QVERIFY(!r.keepSelection);
+    QVERIFY(st->undo());
+    // The last: the one before it.
+    ctx.cue = c[5];
+    r = cmd.run("delete", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(numbers(), QString("1 2 3 4 5"));
+    QCOMPARE(r.context.cue, c[4]);
+    QVERIFY(st->undo());
+
+    // Not there: nothing goes, not even the cues that are.
+    ctx.cue = c[0];
+    r = cmd.run("delete 2, 9", ctx);
+    QVERIFY(!r.ok);
+    QVERIFY2(r.message.contains("9"), qPrintable(r.message));
+    QCOMPARE(numbers(), QString("1 2 3 4 5 6"));
+
+    // Layers: by its groups, by its function, the selected one; delete cue
+    // is the cue even with a layer selected.
+    const quint32 lt = st->addLayer(c[0], groupTarget(tw->id()));
+    const quint32 lu = st->addLayer(c[0], groupTarget(us->id()));
+    Target ft;
+    ft.function = haze->id();
+    const quint32 lh = st->addLayer(c[0], ft);
+    QVERIFY(lh != Function::invalidId());
+    r = cmd.run("delete layer Towers", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY(st->cue(c[0])->layer(lt) == nullptr);
+    QVERIFY(st->cue(c[0])->layer(lu) != nullptr);
+    QCOMPARE(numbers(), QString("1 2 3 4 5 6"));
+    QVERIFY(st->undo());
+    r = cmd.run("delete layer USTs, Haze look", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(c[0])->layers.count(), 1);
+    QCOMPARE(st->cue(c[0])->layers.first().id, lt);
+    QVERIFY(st->undo());
+    QCOMPARE(st->cue(c[0])->layers.count(), 3);
+    ctx.layer = lu;
+    ctx.layers = { { c[0], lu } };
+    r = cmd.run("delete", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY(st->cue(c[0])->layer(lu) == nullptr);
+    QCOMPARE(r.context.cue, c[0]);
+    QCOMPARE(numbers(), QString("1 2 3 4 5 6"));
+    QVERIFY(st->undo());
+    // Not this cue's: refused, nothing changed.
+    ctx.cue = c[1];
+    ctx.layer = Function::invalidId();
+    ctx.layers.clear();
+    r = cmd.run("delete layer Towers", ctx);
+    QVERIFY(!r.ok);
+    QVERIFY(!cmd.run("delete layer", ctx).ok);
+    QVERIFY(!cmd.run("delete Nobody", ctx).ok);
+    ctx.cue = c[0];
+    ctx.layer = lu;
+    ctx.layers = { { c[0], lu } };
+    r = cmd.run("delete cue", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(numbers(), QString("2 3 4 5 6"));
+    QCOMPARE(r.context.cue, c[1]);
+    QVERIFY(st->undo());
+
+    // A sub-cue by its number; the last one gone, its cue is selected.
+    const quint32 sub = st->addSubCue(c[3], "Hit");
+    QVERIFY(st->isSubCue(sub));
+    ShowTreeCommand::Context in = ctx;
+    in.layer = Function::invalidId();
+    in.layers.clear();
+    in.list = st->listOfCue(sub)->id;
+    in.cue = sub;
+    r = cmd.run("delete 4.1", in);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY(st->cue(sub) == nullptr);
+    QCOMPARE(r.context.cue, c[3]);
+    QCOMPARE(r.context.list, ctx.list);
+}
+
+/* renumber: a cue takes a free number and its place; one taken is refused.
+   move: before or after another, numbered to fit. renumber song: the song
+   tidied, the others untouched. */
+void ShowTree_Test::commandLineRenumbersAndMoves()
+{
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeCommand cmd(m_doc, st);
+    ShowTreeCommand::Context ctx;
+    ctx.production = st->addProduction("P");
+    ctx.list = st->addCueList(ctx.production, "L");
+    QList<quint32> c;
+    for (int i = 1; i <= 5; ++i)
+        c << st->addCueNumbered(ctx.list, QString::number(i), QString("Cue %1").arg(i));
+    auto names = [&]() {
+        QStringList out;
+        const CueList *l = st->cueList(ctx.list);
+        for (int i = 0; i < l->cues.count(); ++i)
+            out << st->cueNumber(*l, i) + "=" + l->cues.at(i).name.right(1);
+        return out.join(' ');
+    };
+    ctx.cue = c[0];
+    ShowTreeCommand::Result r = cmd.run("renumber 2 to 4.5", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(names(), QString("1=1 3=3 4=4 4.5=2 5=5"));
+    QCOMPARE(r.context.cue, c[1]);
+    QVERIFY(st->undo());
+    r = cmd.run("renumber to 9", ctx);          // the selected one
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(names(), QString("2=2 3=3 4=4 5=5 9=1"));
+    QVERIFY(st->undo());
+    r = cmd.run("renumber 2 to 4", ctx);
+    QVERIFY(!r.ok);
+    QVERIFY2(r.message.contains("taken"), qPrintable(r.message));
+    QVERIFY(!cmd.run("renumber 2 4", ctx).ok);
+    QVERIFY(!cmd.run("renumber 2 to x", ctx).ok);
+    QVERIFY(!cmd.run("renumber 2 to 2", ctx).ok);
+    QCOMPARE(names(), QString("1=1 2=2 3=3 4=4 5=5"));
+
+    r = cmd.run("move 1 thru 2 after 4", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QStringList order;
+    for (const Cue &cue : st->cueList(ctx.list)->cues)
+        order << cue.name.right(1);
+    QCOMPARE(order.join(""), QString("34125"));
+    QCOMPARE(st->cue(c[4])->number, QString("5"));      // never the others
+    QVERIFY(st->undo());
+    r = cmd.run("move before 5", ctx);          // the selected one
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cueList(ctx.list)->indexOf(c[0]), 3);
+    QVERIFY(st->undo());
+    QVERIFY(!cmd.run("move 2 after 2", ctx).ok);
+    QVERIFY(!cmd.run("move 2 after 1", ctx).ok);        // there already
+    QVERIFY(!cmd.run("move 2", ctx).ok);
+    QVERIFY(!cmd.run("move 2 after 77", ctx).ok);
+    QCOMPARE(names(), QString("1=1 2=2 3=3 4=4 5=5"));
+
+    // A song under Show.Part.Iteration.
+    st->setNumbering(ctx.production, Numbering::ShowPartIteration);
+    ctx.list = st->addCueList(ctx.production, "Songs");
+    const quint32 a = st->addCueNumbered(ctx.list, "1.0.2", "Cue a");
+    const quint32 b = st->addCueNumbered(ctx.list, "1.0.7", "Cue b");
+    const quint32 z = st->addCueNumbered(ctx.list, "2.0.5", "Cue z");
+    ctx.cue = b;
+    r = cmd.run("renumber song", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(a)->number, QString("1.0.1"));
+    QCOMPARE(st->cue(b)->number, QString("1.0.2"));
+    QCOMPARE(st->cue(z)->number, QString("2.0.5"));
+    r = cmd.run("renumber song from 10 step 5", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(a)->number, QString("1.0.10"));
+    QCOMPARE(st->cue(b)->number, QString("1.0.15"));
+    QVERIFY(!cmd.run("renumber song from", ctx).ok);
+    QVERIFY(!cmd.run("renumber song by 3", ctx).ok);
+}
+
+/* fade, hold and the modes with cues named after them: those cues, in one
+   undo step, the selected cue and the selection untouched. */
+void ShowTree_Test::commandLineSetsSeveralCues()
+{
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeCommand cmd(m_doc, st);
+    ShowTreeCommand::Context ctx;
+    ctx.production = st->addProduction("P");
+    ctx.list = st->addCueList(ctx.production, "L");
+    QList<quint32> c;
+    for (int i = 1; i <= 4; ++i)
+        c << st->addCueNumbered(ctx.list, QString::number(i), QString("Cue %1").arg(i));
+    ctx.cue = c[0];
+    const uint was = st->cue(c[0])->fadeIn;
+    const uint outWas = st->cue(c[2])->fadeOut;
+    st->clearUndo();
+    ShowTreeCommand::Result r = cmd.run("fade 3.5 2 thru 3", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QVERIFY(r.keepSelection);
+    QCOMPARE(st->cue(c[0])->fadeIn, was);
+    QCOMPARE(st->cue(c[1])->fadeIn, 3500u);
+    QCOMPARE(st->cue(c[2])->fadeOut, 3500u);
+    QVERIFY(st->cue(c[3])->fadeIn != 3500u);
+    QVERIFY(st->undo());
+    QCOMPARE(st->cue(c[2])->fadeOut, outWas);
+    QVERIFY(!st->canUndo());
+    // Only the side named; the other stays as each cue has it.
+    r = cmd.run("fade in 1 2, 4", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(c[1])->fadeIn, 1000u);
+    QCOMPARE(st->cue(c[3])->fadeIn, 1000u);
+    QCOMPARE(st->cue(c[1])->fadeOut, outWas);
+    r = cmd.run("fade in 1 out 2 3", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(c[2])->fadeOut, 2000u);
+    // A cue that isn't there: none of them changes.
+    QVERIFY(!cmd.run("fade 9 2, 77", ctx).ok);
+    QCOMPARE(st->cue(c[1])->fadeIn, 1000u);
+
+    r = cmd.run("hold 4 1 thru 2", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(c[0])->hold, 4000u);
+    QCOMPARE(st->cue(c[1])->hold, 4000u);
+    QCOMPARE(st->cue(c[2])->hold, Function::infiniteSpeed());
+    r = cmd.run("hold go 2", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(c[0])->hold, 4000u);
+    QCOMPARE(st->cue(c[1])->hold, Function::infiniteSpeed());
+
+    r = cmd.run("block 2 thru 3", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(c[0])->mode, CueMode::ListDefault);
+    QCOMPARE(st->cue(c[1])->mode, CueMode::Block);
+    QCOMPARE(st->cue(c[2])->mode, CueMode::Block);
+    r = cmd.run("default 2, 3", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(c[1])->mode, CueMode::ListDefault);
+    QVERIFY(cmd.run("cueonly", ctx).ok);                // the selected one, as before
+    QCOMPARE(st->cue(c[0])->mode, CueMode::CueOnly);
+
+    // With no cue selected, the cues named are enough.
+    ShowTreeCommand::Context none = ctx;
+    none.cue = Function::invalidId();
+    QVERIFY(cmd.run("fade 7 4", none).ok);
+    QCOMPARE(st->cue(c[3])->fadeIn, 7000u);
+    QVERIFY(!cmd.run("fade 7", none).ok);
+    QVERIFY(!cmd.run("hold 7", none).ok);
+
+    QStringList next;
+    QVERIFY(cmd.candidates("fade 3", ctx, &next) && next.contains("2"));
+    QVERIFY(cmd.candidates("block 2", ctx, &next) && next.contains("thru"));
+    QVERIFY(cmd.candidates("block", ctx, &next) && next.contains("base"));
+}
+
+/* note, needswork, timecode and called: the cue's own fields, on the
+   selected cue or the one named. */
+void ShowTree_Test::commandLineCueNotesAndTimes()
+{
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeCommand cmd(m_doc, st);
+    ShowTreeCommand::Context ctx;
+    ctx.production = st->addProduction("P");
+    ctx.list = st->addCueList(ctx.production, "L");
+    const quint32 a = st->addCueNumbered(ctx.list, "1", "A");
+    const quint32 b = st->addCueNumbered(ctx.list, "2", "B");
+    ctx.cue = a;
+    ShowTreeCommand::Result r = cmd.run("note Wait for the bow, then go", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(a)->note, QString("Wait for the bow, then go"));
+    QVERIFY(cmd.run("note \"Bow\"", ctx).ok);
+    QCOMPARE(st->cue(a)->note, QString("Bow"));
+    QVERIFY(cmd.run("note 2 \"Second\"", ctx).ok);
+    QCOMPARE(st->cue(b)->note, QString("Second"));
+    QCOMPARE(st->cue(a)->note, QString("Bow"));
+    // A text that begins with a number is the text.
+    QVERIFY(cmd.run("note 2 dancers enter", ctx).ok);
+    QCOMPARE(st->cue(a)->note, QString("2 dancers enter"));
+    QCOMPARE(st->cue(b)->note, QString("Second"));
+    QVERIFY(cmd.run("note \"\"", ctx).ok);
+    QVERIFY(st->cue(a)->note.isEmpty());
+    QVERIFY(!cmd.run("note", ctx).ok);
+    QVERIFY(!cmd.run("note 9 \"x\"", ctx).ok);
+
+    QVERIFY(cmd.run("needswork", ctx).ok);
+    QVERIFY(st->cue(a)->needsWork && !st->cue(b)->needsWork);
+    QVERIFY(cmd.run("needswork 1 thru 2", ctx).ok);
+    QVERIFY(st->cue(a)->needsWork && st->cue(b)->needsWork);
+    QVERIFY(cmd.run("needswork off 1", ctx).ok);
+    QVERIFY(!st->cue(a)->needsWork && st->cue(b)->needsWork);
+
+    r = cmd.run("called at 1:02.5", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(a)->calledAt, 62500);
+    QVERIFY(cmd.run("called 90 2", ctx).ok);
+    QCOMPARE(st->cue(b)->calledAt, 90000);
+    QVERIFY(cmd.run("called none", ctx).ok);
+    QCOMPARE(st->cue(a)->calledAt, -1);
+    QVERIFY(!cmd.run("called at soon", ctx).ok);
+    QVERIFY(!cmd.run("called at 1:00 1 thru 2", ctx).ok);
+
+    r = cmd.run("timecode 00:01:23:00", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(a)->timecode, 83000);
+    QVERIFY2(r.message.contains("doesn't follow timecode"), qPrintable(r.message));
+    st->setListFollowTimecode(ctx.list, true);
+    r = cmd.run("timecode 00:02:00:00 2", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(b)->timecode, 120000);
+    QVERIFY(!r.message.contains("doesn't follow"));
+    QVERIFY(cmd.run("timecode none 2", ctx).ok);
+    QCOMPARE(st->cue(b)->timecode, -1);
+    QVERIFY(!cmd.run("timecode later", ctx).ok);
+    QCOMPARE(st->cue(a)->timecode, 83000);
+}
+
+/* add … to and remove … from: the layer keeps its looks, and its last
+   group stays. */
+void ShowTree_Test::commandLineLayerGroups()
+{
+    FixtureGroup *tw = group("Towers", { m_fixtures[0] });
+    FixtureGroup *us = group("USTs", { m_fixtures[1] });
+    FixtureGroup *tops = group("Tops", { m_fixtures[2] });
+    const quint32 blue = colour("Blue");
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeCommand cmd(m_doc, st);
+    ShowTreeCommand::Context ctx;
+    ctx.production = st->addProduction("P");
+    ctx.list = st->addCueList(ctx.production, "L");
+    ctx.cue = st->addCueNumbered(ctx.list, "1", "A");
+    const quint32 lid = st->addLayer(ctx.cue, groupTarget(tw->id()));
+    st->setLayerLook(ctx.cue, lid, st->lookForPalette(blue));
+
+    ShowTreeCommand::Result r = cmd.run("add USTs to Towers", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(r.layer, lid);
+    QCOMPARE(st->cue(ctx.cue)->layers.count(), 1);
+    QCOMPARE(st->cue(ctx.cue)->layer(lid)->target.groups, QList<quint32>({ tw->id(), us->id() }));
+    QCOMPARE(st->cue(ctx.cue)->layer(lid)->looks.count(), 1);
+    r = cmd.run("remove Towers from Towers USTs", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(ctx.cue)->layer(lid)->target.groups, QList<quint32>({ us->id() }));
+    // The last one stays; one not in it is refused.
+    QVERIFY(!cmd.run("remove USTs from USTs", ctx).ok);
+    QVERIFY(!cmd.run("remove Tops from USTs", ctx).ok);
+    QVERIFY(!cmd.run("add USTs to USTs", ctx).ok);
+    QVERIFY(!cmd.run("add Tops to Towers", ctx).ok);        // no such layer
+    QVERIFY(!cmd.run("add Tops", ctx).ok);                  // none selected
+    QCOMPARE(st->cue(ctx.cue)->layer(lid)->target.groups, QList<quint32>({ us->id() }));
+    // The selected layer.
+    ctx.layer = lid;
+    ctx.layers = { { ctx.cue, lid } };
+    r = cmd.run("add Tops Towers", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(ctx.cue)->layer(lid)->target.groups, QList<quint32>({ us->id(), tops->id(), tw->id() }));
+    QVERIFY(st->undo());
+    QCOMPARE(st->cue(ctx.cue)->layer(lid)->target.groups, QList<quint32>({ us->id() }));
+
+    QStringList next;
+    QVERIFY(cmd.candidates("add USTs", ctx, &next) && next.contains("to"));
+    QVERIFY(cmd.candidates("remove USTs from", ctx, &next) && next.contains("Towers"));
+}
+
 void ShowTree_Test::commandLineFailsAsAWhole()
 {
     group("Towers", { m_fixtures[0] });
@@ -8365,7 +8744,8 @@ void ShowTree_Test::everyCommandWordHasHelpAndItsExamplesParse()
                                  "colour", "color", "dimmer", "dim", "level", "position", "pos", "aim", "spread",
                                  "group", "grouping", "cross", "gobo", "zoom", "beam", "focus", "frost", "iris",
                                  "shutter", "strobe", "effect", "fx", "formation", "reusable", "use", "unlink", "detach",
-                                 "convert", "palette", "pal", "look", "vcpage", "adopt", "fade", "hold", "section", "follow" };
+                                 "convert", "palette", "pal", "look", "vcpage", "adopt", "fade", "hold", "section", "follow",
+                                 "delete", "add", "remove", "renumber", "move", "note", "needswork", "timecode", "called" };
     for (const QString &w : parsed)
         QVERIFY2(ShowTreeCommand::word(w) != nullptr, qPrintable(QString("no help for “%1”").arg(w)));
     int examples = 0;
