@@ -890,20 +890,23 @@ void RdmWalk_Test::realProFindAndIdentify()
     NOTE("3", true, "click the first device: its details",
          visibleTexts(dlg->findChild<QWidget *>(QStringLiteral("rdmDetail"))).join(" | "));
     walk.shot("selected", dlg);
-    walk.say(QString("IDENTIFY ON at %1").arg(QDateTime::currentDateTimeUtc().toString(Qt::ISODate)));
-    QTest::mouseClick(identify, Qt::LeftButton);
-    QTest::qWait(identifyMs);
-    SEE("3", identify->isChecked(), "click Identify: it stays on, with no error",
-        QString("Identify %1; status \"%2\"").arg(identify->isChecked() ? "on" : "off", status->text()));
-    walk.shot("identify-on", dlg);
-    QTest::mouseClick(identify, Qt::LeftButton);
-    QTest::qWait(500);
-    QPushButton *allOff = dlg->findChild<QPushButton *>(QStringLiteral("rdmAllOff"));
-    if (allOff && allOff->isEnabled())
-        QTest::mouseClick(allOff, Qt::LeftButton);
-    QTest::qWait(500);
-    walk.say(QString("IDENTIFY OFF at %1").arg(QDateTime::currentDateTimeUtc().toString(Qt::ISODate)));
-    NOTE("3", !identify->isChecked(), "click Identify again: off", QString("status \"%1\"").arg(status->text()));
+    if (qEnvironmentVariableIsEmpty("RDMWALK_NO_IDENTIFY"))
+    {
+        walk.say(QString("IDENTIFY ON at %1").arg(QDateTime::currentDateTimeUtc().toString(Qt::ISODate)));
+        QTest::mouseClick(identify, Qt::LeftButton);
+        QTest::qWait(identifyMs);
+        SEE("3", identify->isChecked(), "click Identify: it stays on, with no error",
+            QString("Identify %1; status \"%2\"").arg(identify->isChecked() ? "on" : "off", status->text()));
+        walk.shot("identify-on", dlg);
+        QTest::mouseClick(identify, Qt::LeftButton);
+        QTest::qWait(500);
+        QPushButton *allOff = dlg->findChild<QPushButton *>(QStringLiteral("rdmAllOff"));
+        if (allOff && allOff->isEnabled())
+            QTest::mouseClick(allOff, Qt::LeftButton);
+        QTest::qWait(500);
+        walk.say(QString("IDENTIFY OFF at %1").arg(QDateTime::currentDateTimeUtc().toString(Qt::ISODate)));
+        NOTE("3", !identify->isChecked(), "click Identify again: off", QString("status \"%1\"").arg(status->text()));
+    }
 
     // 5 (the test's own show only): a fixture at the unit's address, remembered.
     Fixture *fx = new Fixture(doc);
