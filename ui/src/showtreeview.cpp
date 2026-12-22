@@ -6715,9 +6715,10 @@ void ShowTreeView::applyStudentCuePage()
         QList<QWidget *> order = m_cueRowOrder;
         if (folded)
         {
-            // Name, then the lights, then the timing, then the fold.
+            // Name, then the lights, then the timing, then the fold (the
+            // curve first in it, next to the fades it shapes).
             const QList<QWidget *> up = { m_cueLayers->parentWidget(), m_cueLooks->parentWidget(), m_cueFadeIn,
-                                          m_cueFadeOut, m_cueFollowRow, m_cueMore, m_cueMoreLevel };
+                                          m_cueFadeOut, m_cueFollowRow, m_cueMore, m_cueMoreLevel, m_cueCurve };
             for (QWidget *w : up)
                 order.removeAll(w);
             int at = order.indexOf(m_cueName) + 1;

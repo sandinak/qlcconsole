@@ -3061,6 +3061,11 @@ void LookEditor_Test::fadeSettingsAreBehindTheirFold()
     emit ed.m_fadeInSpin->msChanged(2000);
     QCOMPARE(scene->paletteFade(red->id()).fadeInMs, 2000);
     QCOMPARE(scene->paletteFade(red->id()).delayMs, 1500u);
+    if (!qEnvironmentVariableIsEmpty("QLC_SHOT_DIR"))
+    {
+        ed.resize(420, 600);
+        ed.grab().save(qEnvironmentVariable("QLC_SHOT_DIR") + "/fade-settings-look-editor.png");
+    }
     ed.m_fadeMore->setChecked(false);
     QVERIFY2(ed.m_fadeMore->text().contains("(2)"), qPrintable(ed.m_fadeMore->text()));
 }

@@ -12577,6 +12577,8 @@ void ShowTreeView_Test::aLooksDelayAndCurveFromItsMenu()
     QVERIFY(view.selectNode(c1));
     QCoreApplication::processEvents();
     QVERIFY(view.cueRowSet(box));
+    if (!qEnvironmentVariableIsEmpty("QLC_SHOT_DIR"))
+        view.grab().save(qEnvironmentVariable("QLC_SHOT_DIR") + "/fade-curve-cue-page.png");
     view.setCueMoreOpen(false);
     QVERIFY2(more->text().contains("(1)"), qPrintable(more->text()));
     QVERIFY(view.resetCueRow(box));
