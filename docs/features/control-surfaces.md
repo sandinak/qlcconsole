@@ -1833,6 +1833,14 @@ pad while they run, and a pad armed to run cues keeps **A** and **B** for
 that. The pad needs the **Focus** job (on unless you turned it off under
 **Test Controller and Jobs…**).
 
+No pad? The **V-Pots** aim too, in the **Position** bank (Pan on V-Pot 1,
+Tilt on V-Pot 2): inside a layer they move the light picked with **◀** /
+**▶** or its **SEL**, else the whole layer, a degree a click. Turned
+quickly they speed up (up to eight times), so a light crosses the stage in
+a few turns; pushed in while turned they go a tenth of a degree a click
+and never speed up. **ENTER** keeps it, **CANCEL** lets it go. The first
+time you aim from the board with no pad, a tip suggests one.
+
 **An effect's settings (0.7).** On a layer with an effect, **▼** past its
 lights (and its colour, where it has one) puts the **effect's settings** on
 the faders, in the order the layer page lists them (Speed, Size, Offset...;

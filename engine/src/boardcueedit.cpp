@@ -22,6 +22,9 @@
 #include "refinesession.h"
 #include "encoderbank.h"
 #include "outputrulekeeper.h"
+#include "boardtransport.h"
+#include "controlmap.h"
+#include <QDateTime>
 #include "doc.h"
 
 using namespace ShowTree;
@@ -318,13 +321,39 @@ bool BoardCueEdit::turn(int bank, int slot, int detents, bool fine)
             ok = steps(RefineSession::ColourPage);
             break;
         case EncoderBank::PositionBank:
-            if (slot == 0)
-                ok = m_session->nudgePosition(d * degreeStep(fine), 0.0f);
-            else if (slot == 1)
-                ok = m_session->nudgePosition(0.0f, d * degreeStep(fine));
-            else
+        {
+            if (slot != 0 && slot != 1)
+            {
                 ok = notHere();
+                break;
+            }
+            /* Without a game pad the V-Pots aim (spare-keys plan step 2b):
+               turned quickly they speed up, up to kMaxAccel, so a light
+               crosses the stage in a few turns and still lands to a degree. */
+            const qint64 now = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
+            const int key = bank * 16 + slot;
+            if (!fine && key == m_accelSlot && now - m_accelAt < kAccelMs)
+                m_accel = qMin(kMaxAccel, m_accel * 1.5f);
+            else
+                m_accel = 1.0f;
+            m_accelSlot = key;
+            m_accelAt = now;
+            const float step = d * degreeStep(fine) * m_accel;
+            const float dPan = slot == 0 ? step : 0.0f, dTilt = slot == 1 ? step : 0.0f;
+            // The light picked on a board inside the layer, as a pad aims it.
+            quint32 picked = invalidId();
+            const BoardTransport *bt = m_doc->controlMap() != nullptr ? m_doc->controlMap()->transport() : nullptr;
+            if (bt != nullptr && bt->aimTarget(&picked) && picked != invalidId())
+            {
+                QString no;
+                ok = aim(picked, dPan, dTilt, &no);
+                if (!ok && !no.isEmpty())
+                    say(no);
+            }
+            else
+                ok = m_session->nudgePosition(dPan, dTilt);
             break;
+        }
         case EncoderBank::BeamBank:
             if (slot == 0)
                 ok = m_session->nudgeZoom(d * degreeStep(fine));

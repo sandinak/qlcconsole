@@ -10330,6 +10330,126 @@ void SurfaceSim_Test::thePmjChordStopsWithNoRoleSet()
    B lets it go; out of the layer, or in Operate, the sticks aim nothing
    here. Fails on e061f57dc (the sticks went nowhere while a board was in
    a layer). */
+void SurfaceSim_Test::theXTouchsVPotsAimThePickedLightWithoutAPad()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    BoardCueEdit *bce = m_doc->programmer()->boardCueEdit();
+    using Lv = BoardTransport::Level;
+
+    // Two spots in All beside the dimmer: pan 540, tilt 270, 8-bit.
+    QLCFixtureDef *def = new QLCFixtureDef();
+    def->setManufacturer(QStringLiteral("Test"));
+    def->setModel(QStringLiteral("VPot Spot"));
+    def->setType(QLCFixtureDef::MovingHead);
+    QLCFixtureMode *mode = new QLCFixtureMode(def);
+    mode->setName(QStringLiteral("3ch"));
+    const QList<QPair<QString, QLCChannel::Group>> chans = {
+        { QStringLiteral("Pan"), QLCChannel::Pan }, { QStringLiteral("Tilt"), QLCChannel::Tilt },
+        { QStringLiteral("Dimmer"), QLCChannel::Intensity } };
+    QLCFixtureHead head;
+    for (int k = 0; k < chans.size(); ++k)
+    {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(chans.at(k).first);
+        ch->setGroup(chans.at(k).second);
+        ch->setControlByte(QLCChannel::MSB);
+        def->addChannel(ch);
+        mode->insertChannel(ch, k);
+        head.addChannel(k);
+    }
+    QLCPhysical ph;
+    ph.setFocusPanMax(540);
+    ph.setFocusTiltMax(270);
+    mode->setPhysical(ph);
+    mode->insertHead(-1, head);
+    def->addMode(mode);
+    FixtureGroup *all = m_doc->fixtureGroups().first();
+    QList<Fixture *> spots;
+    for (int i = 0; i < 2; ++i)
+    {
+        Fixture *spot = new Fixture(m_doc);
+        spot->setName(QStringLiteral("Spot %1").arg(i + 1));
+        spot->setFixtureDefinition(def, mode);
+        spot->setUniverse(0);
+        spot->setAddress(10 + 3 * quint32(i));
+        m_doc->addFixture(spot);
+        all->assignFixture(spot->id());
+        spots << spot;
+    }
+    QVERIFY(!m_doc->programmer()->focusController().present);     // no game pad
+    auto pending = [bce](const Fixture *f, int ch) {
+        const QHash<QPair<int, int>, uchar> w = bce->session()->pendingWrites();
+        const QPair<int, int> k(int(f->universe()), int(f->address()) + ch);
+        return w.contains(k) ? int(w.value(k)) : -1;
+    };
+    qint64 clock = 1000;
+    bce->setClock([&clock]() { return clock; });
+    const auto noClock = qScopeGuard([bce]() { bce->setClock(nullptr); });
+
+    quint32 open = ShowTree::invalidId();
+    BoardTransport::EditHandler h;
+    h.showCue = [st](quint32 cueId) { st->pickCue(cueId); };
+    h.openLayer = [&open, bce, st](quint32 cueId, quint32 layerId) {
+        open = layerId;
+        const ShowTree::Cue *c = st->cue(cueId);
+        const ShowTree::Layer *l = c != nullptr ? c->layer(layerId) : nullptr;
+        bce->setOpenLayer(cueId, l != nullptr ? l->target : ShowTree::Target());
+    };
+    h.openLayerId = [&open]() { return open; };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && !list->cues.isEmpty());
+    st->pickCue(list->cues.at(0).id);
+
+    // Show Tree mode, ▶ opens the layer, ▼ goes into it, ▶ ▶ picks Spot 1.
+    QVERIFY(xtKey(xt, kXtAudio));
+    settle();
+    QVERIFY(xtKey(xt, 99));
+    QVERIFY(xtKey(xt, 97));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Layer);
+    QVERIFY(xtKey(xt, 99));
+    QVERIFY(xtKey(xt, 99));
+    QCOMPARE(bt->pickedLight(u), spots.at(0)->id());
+
+    // Ten slow detents of Pan (a fifth of a second apart): a degree each, Spot 1 alone.
+    for (int i = 0; i < 10; ++i)
+    {
+        clock += 200;
+        bce->turn(EncoderBank::PositionBank, 0, 1, false);
+    }
+    const int slow = pending(spots.at(0), 0);
+    QVERIFY2(slow > 0, qPrintable(QString::number(slow)));
+    QCOMPARE(pending(spots.at(1), 0), -1);                 // the other spot is not aimed
+    QVERIFY2(qAbs(slow - qRound(10 * 255.0 / 540.0)) <= 1, qPrintable(QString::number(slow)));
+    // Ten quick ones (10 ms apart): faster, more than three times as far.
+    for (int i = 0; i < 10; ++i)
+    {
+        clock += 10;
+        bce->turn(EncoderBank::PositionBank, 0, 1, false);
+    }
+    const int fast = pending(spots.at(0), 0) - slow;
+    QVERIFY2(fast > 3 * slow, qPrintable(QStringLiteral("slow %1, fast %2").arg(slow).arg(fast)));
+    // Fine (the V-Pot pushed) never speeds up: a tenth of a degree a detent.
+    const int before = pending(spots.at(0), 1);
+    for (int i = 0; i < 20; ++i)
+    {
+        clock += 10;
+        bce->turn(EncoderBank::PositionBank, 1, 1, true);
+    }
+    QVERIFY2(pending(spots.at(0), 1) - qMax(0, before) <= 2, qPrintable(QString::number(pending(spots.at(0), 1))));
+    QCOMPARE(pending(spots.at(1), 1), -1);
+    // ENTER keeps it as Spot 1's own position.
+    QVERIFY(xtKey(xt, kXtEnter));
+    settle();
+    QVERIFY(!bce->hasPending());
+}
+
 void SurfaceSim_Test::aGamePadAimsTheLightPickedOnTheXTouch()
 {
     const quint32 u = plugXTouch(m_doc, m_stub);

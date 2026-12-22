@@ -75,7 +75,10 @@ public:
      *  (fine: the push held). Intensity, Pan / Tilt, Zoom, Focus, and the
      *  colour and gobo palettes in steps. False, said (said()), when it
      *  cannot: no layer open, another cue has changes not kept, a pad is
-     *  focusing, Operate, or the layer has nothing of that kind. */
+     *  focusing, Operate, or the layer has nothing of that kind. Pan and
+     *  Tilt aim the light picked on a board inside the layer (its own
+     *  position, as a game pad's sticks do; BoardTransport::aimTarget()),
+     *  else the whole layer, and speed up while turned quickly. */
     bool turn(int bank, int slot, int detents, bool fine);
 
     /** A board's fader on one fixture of the open layer (the open-layer
@@ -144,6 +147,12 @@ public:
     static float levelStep(bool fine) { return fine ? 1.0f : 5.0f; }
     static float degreeStep(bool fine) { return fine ? 0.1f : 1.0f; }
     static int focusStep(bool fine) { return fine ? 1 : 5; }
+    /** How much faster a Pan / Tilt encoder steps while it is turned
+     *  quickly (detents under kAccelMs apart, coarse only): up to this. */
+    static constexpr float kMaxAccel = 8.0f;
+    static constexpr int kAccelMs = 80;
+    /** The clock the acceleration reads (ms); tests set their own. */
+    void setClock(const std::function<qint64()> &clock) { m_clock = clock; }
 
 signals:
     /** What the pending changes, the open layer or the line changed. */
@@ -165,7 +174,12 @@ private:
      *  "Focusing cue 4…"): quiet while it starts. */
     bool m_quiet = false;
     std::function<bool(QString *)> m_startGuard;
-};
+    std::function<qint64()> m_clock;
+    // Pan / Tilt acceleration (turn()): the last encoder turned, when, and how fast now.
+    int m_accelSlot = -1;
+    qint64 m_accelAt = 0;
+    float m_accel = 1.0f;
+
 
 /** @} */
 
