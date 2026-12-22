@@ -53,6 +53,7 @@
 #include "workbench.h"
 #include "effectdesigner.h"
 #include "effectbrowser.h"
+#include "lookeditor.h"
 #undef protected
 #undef private
 
@@ -62,6 +63,7 @@
 #include "showtreemodel.h"
 #include "effectscriptcache.h"
 #include "effectinstance.h"
+#include "effectscriptrunner.h"
 #include "qlcfixturemode.h"
 #include "qlcchannel.h"
 #include "monitorproperties.h"
@@ -819,14 +821,13 @@ QString previewSays(EffectBrowser *browser, const QString &scriptPath)
 {
     QStringList out;
     QSet<QString> seen;
-    int lit = 0, frames = 0;
+    int lit = 0;
     QString kind;
     for (int i = 0; i < 6; ++i)
     {
         if (i > 0)
             QTest::qWait(200);
         const EffectBrowser::Preview p = browser->previewFrame(scriptPath);
-        ++frames;
         kind = p.kind == EffectBrowser::Preview::Matrix ? QString("a %1 x %2 box").arg(p.cols).arg(p.rows)
                : p.kind == EffectBrowser::Preview::Position ? QString("%1 heads' aim").arg(p.spots.size())
                : p.kind == EffectBrowser::Preview::Beam ? QString("%1 beams").arg(p.beams.size())
@@ -1426,7 +1427,7 @@ QString patternsOf(Walk &walk, Doc *doc, const QList<Fixture *> &lasers, int *mo
     for (Fixture *f : lasers)
     {
         quint32 pc = QLCChannel::invalid();
-        const QList<uchar> slots = EffectInstance::patternSlots(f->fixtureMode(), pc);
+        const QList<uchar> patterns = EffectInstance::patternSlots(f->fixtureMode(), pc);
         // Every channel of the laser: did any change?
         QSet<int> changedChannels;
         for (quint32 c = 0; c < f->channels(); ++c)
@@ -1437,7 +1438,7 @@ QString patternsOf(Walk &walk, Doc *doc, const QList<Fixture *> &lasers, int *mo
             if (vals.size() > 1)
                 changedChannels.insert(int(c));
         }
-        if (slots.isEmpty())
+        if (patterns.isEmpty())
         {
             QStringList names;
             for (QLCChannel *ch : f->fixtureMode()->channels())
@@ -1461,7 +1462,7 @@ QString patternsOf(Walk &walk, Doc *doc, const QList<Fixture *> &lasers, int *mo
             ++*moved;
         out << QString("%1 (%2): pattern channel %3 \"%4\" (%5 patterns); every 100 ms: %6; %7 values")
                    .arg(f->name(), f->fixtureDef()->model()).arg(pc + 1)
-                   .arg(f->fixtureMode()->channel(pc)->name()).arg(slots.size()).arg(seq.join(" ")).arg(vals.size());
+                   .arg(f->fixtureMode()->channel(pc)->name()).arg(patterns.size()).arg(seq.join(" ")).arg(vals.size());
     }
     for (const QString &line : out)
         walk.say(line);
