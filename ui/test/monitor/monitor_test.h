@@ -242,6 +242,7 @@ private slots:
      *  editor's inspector moves the selected fixture's universe/address. */
     void theInspectorMovesAFixturesDmxAddress();
     void teachingAsksBeforeTheInspectorMovesAnAddress();
+    void undoingPastTheShowsLockAsks();
     /** "if I select all the fixtures in the left hand .. apply tilt/angle
      *  changes to all of them at same time .. auto distribute and
      *  multi-select to move them around". */

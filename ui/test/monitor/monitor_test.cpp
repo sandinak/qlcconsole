@@ -185,6 +185,7 @@
 #include "doc.h"
 #include "teachingsettings.h"
 #include "showsettingsdialog.h"
+#include "showoperate.h"
 #include "qlcfile.h"
 #include "qlcfixturedefcache.h"
 #include <QFileInfo>
@@ -24019,6 +24020,41 @@ void Monitor_Test::teachingAsksBeforeTheInspectorMovesAnAddress()
         QCOMPARE(spot->address(), quint32(100));
     }
     ShowSettingsDialog::testAnswers().clear();
+    delete doc;
+}
+
+/* A step from before the show was locked may hold a patch change: undoing or
+   redoing it asks; one made since (a light moved) does not. */
+void Monitor_Test::undoingPastTheShowsLockAsks()
+{
+    Doc *doc = new Doc(this);
+    {
+        MonitorGraphicsView view(doc);
+        int undone = 0;
+        view.pushUndoCallback([&undone]() { undone++; }, []() {});
+        doc->operateSettings()->setLockPatch(true);
+        view.pushUndoCallback([&undone]() { undone += 10; }, []() {});
+
+        ShowSettingsDialog::setTestMode(true);
+        auto back = qScopeGuard([]() {
+            ShowSettingsDialog::testAnswers().clear();
+            ShowSettingsDialog::setTestMode(false);
+        });
+        int &asked = ShowSettingsDialog::patchQuestions();
+        asked = 0;
+        view.undoLastMove();
+        QCOMPARE(undone, 10);
+        QCOMPARE(asked, 0);
+        ShowSettingsDialog::testAnswers() = { "no" };
+        view.undoLastMove();
+        QCOMPARE(undone, 10);
+        QCOMPARE(asked, 1);
+        QVERIFY(view.canUndo());                // still there, not used up
+        ShowSettingsDialog::testAnswers() = { "yes" };
+        view.undoLastMove();
+        QCOMPARE(undone, 11);
+        QVERIFY(!doc->operateSettings()->lockPatch());
+    }
     delete doc;
 }
 

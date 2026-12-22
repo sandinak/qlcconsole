@@ -7754,6 +7754,79 @@ void AppViews_Test::teachingAsksBeforePatchChanges()
     QCOMPARE(asked, 0);
 }
 
+/* The show's connections and fixtures locked: both tabs wear the lock in
+   Design, a patch change from anywhere else asks first, and unlocking wants
+   the show's PIN where it has one. */
+void AppViews_Test::aLockedShowAsksBeforePatchChanges()
+{
+    m_app->clearDocument();
+    Doc *doc = m_app->doc();
+    ShowOperate *op = doc->operateSettings();
+    ShowSettingsDialog::setTestMode(true);
+    const int wasLabels = m_app->m_tabLabelMode;
+    m_app->setTabLabelMode(App::TabIconAndText);
+    auto back = qScopeGuard([this, wasLabels]() {
+        m_app->setTabLabelMode(wasLabels);
+        ShowSettingsDialog::testAnswers().clear();
+        ShowSettingsDialog::setTestMode(false);
+        m_app->clearDocument();
+    });
+    QTabWidget *tabs = m_app->m_tab;
+    auto lockedTabs = [tabs]() {
+        QStringList l;
+        for (int i = 0; i < tabs->count(); i++)
+            if (tabs->tabText(i).contains(QString::fromUtf8("\xF0\x9F\x94\x92")))
+                l << tabs->tabBar()->tabData(i).toString();
+        return l;
+    };
+    int &asked = ShowSettingsDialog::patchQuestions();
+    asked = 0;
+    QCOMPARE(lockedTabs(), QStringList());
+    QVERIFY(ShowSettingsDialog::confirmPatchUnlock(doc, nullptr, "Paste fixtures"));
+    QCOMPARE(asked, 0);
+
+    op->setLockPatch(true);
+    QCOMPARE(lockedTabs(), QStringList({ "Connections", "Fixtures" }));
+    // "no", or no answer, keeps it locked
+    ShowSettingsDialog::testAnswers() = { "no" };
+    QVERIFY(!ShowSettingsDialog::confirmPatchChange(doc, nullptr, "Add fixtures"));
+    ShowSettingsDialog::testAnswers().clear();
+    QVERIFY(!ShowSettingsDialog::confirmPatchUnlock(doc, nullptr, "Paste fixtures"));
+    QVERIFY(op->lockPatch());
+    QCOMPARE(asked, 2);
+
+    // The Patch dialog, opened from the Studio: Apply asks
+    PatchInventoryDialog dlg(doc, QList<quint32>());
+    ShowSettingsDialog::testAnswers() = { "no" };
+    dlg.accept();
+    QCOMPARE(asked, 3);
+    QVERIFY(dlg.result() != QDialog::Accepted);
+
+    // "yes" unlocks, and it stays so
+    ShowSettingsDialog::testAnswers() = { "yes" };
+    QVERIFY(ShowSettingsDialog::confirmPatchChange(doc, nullptr, "Add fixtures"));
+    QVERIFY(!op->lockPatch());
+    QCOMPARE(lockedTabs(), QStringList());
+    QVERIFY(ShowSettingsDialog::confirmPatchChange(doc, nullptr, "Add fixtures"));
+    QCOMPARE(asked, 4);
+
+    // With a PIN: a wrong one leaves it locked
+    QVERIFY(op->setPin("2468"));
+    op->setLockPatch(true);
+    ShowSettingsDialog::testAnswers() = { "yes", "1111" };
+    QVERIFY(!ShowSettingsDialog::confirmPatchUnlock(doc, nullptr, "Paste fixtures"));
+    QVERIFY(op->lockPatch());
+    ShowSettingsDialog::testAnswers() = { "2468" };
+    QVERIFY(ShowSettingsDialog::unlockPatch(doc, nullptr));
+    QVERIFY(!op->lockPatch());
+
+    // A new show is not locked
+    op->setLockPatch(true);
+    m_app->clearDocument();
+    QVERIFY(!op->lockPatch());
+    QCOMPARE(lockedTabs(), QStringList());
+}
+
 void AppViews_Test::theMenusShowTheirKeys()
 {
     m_app->clearDocument();
