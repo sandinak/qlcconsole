@@ -13,7 +13,7 @@ SHELL := /bin/bash
 DEV_APP ?= $(HOME)/Applications/qlcconsole-dev.app
 export DEV_APP
 
-.PHONY: help test run check quick strict pool pool-status rc install-test ux-walk perf perf-remote perf-record perf-history-commit translations dmg release-check beta release attach publish
+.PHONY: help test run check quick strict pool pool-status presleep poolwatch-install rc install-test ux-walk perf perf-remote perf-record perf-history-commit translations dmg release-check beta release attach publish
 
 help:
 	@v=$$(cat VERSION); \
@@ -39,6 +39,9 @@ help:
 	echo "  make pool       The full gate of a committed REV (default HEAD) on whichever Mac"; \
 	echo "                  of platforms/macos/gate-hosts.conf is idle (HOST=name to pick);"; \
 	echo "                  ends with gate=N host=... qt=... rev=...  make pool-status: who's free."; \
+	echo "  make presleep   Before leaving the pool overnight: a green/red list of its Macs, network,"; \
+	echo "                  logins and runs (tools/poolwatch; docs/dev/POOL_FAILURES.md)."; \
+	echo "  make poolwatch-install  The watchdog that checks the same every 15 min, on this Mac."; \
 	echo "  make ux-walk [SHOW=a.qlcc] [UNITS=feet|mm|feet,mm] [OUT=dir] [HOSTS=brm,dink|auto] [NOLOCAL=1] [FLOWS=1]"; \
 	echo "                  The UX walker (docs/dev/UX_WALKER.md): every tab, menu, dialog and"; \
 	echo "                  right-click of real shows, offscreen, recorded and checked against"; \
@@ -116,6 +119,12 @@ pool:
 
 pool-status:
 	@platforms/macos/gate-pool.sh --status
+
+presleep:
+	@/usr/bin/python3 tools/poolwatch/poolwatch.py --presleep
+
+poolwatch-install:
+	@tools/poolwatch/install.sh
 
 # The UX walker (docs/dev/UX_WALKER.md). Opt-in, never in the gate.
 UNITS ?= feet,mm
