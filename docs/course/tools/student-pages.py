@@ -55,6 +55,15 @@ def front_matter(text):
     return keys, text[m.end():]
 
 
+def broken_quotes(text):
+    """Front matter lines like key: "a "b" c": YAML refuses the whole block, and
+    the site is then built without the page."""
+    m = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    return [line for line in (m.group(1).splitlines() if m else [])
+            if re.match(r'[a-z_]+:\s*"', line)
+            and not re.match(r'[a-z_]+:\s*"(?:[^"\\]|\\.)*"\s*(#.*)?$', line)]
+
+
 def words(text):
     text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)  # pictures
     text = re.sub(r"\]\([^)]*\)", "]", text)           # link targets
@@ -140,6 +149,8 @@ def main():
         rel = os.path.relpath(path, COURSE)
         text = open(path, encoding="utf-8").read()
         fm, body = front_matter(text)
+        for line in broken_quotes(text):
+            problems.append(f"{rel}: a quote inside quotes, so the site drops this page: {line}")
         link = fm.get("permalink", "")
         if fm.get("layout") != "student":
             problems.append(f"{rel}: layout is not 'student'")
