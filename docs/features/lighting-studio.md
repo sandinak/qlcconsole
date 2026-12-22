@@ -1789,10 +1789,10 @@ outline. A row's own lock is the padlock as always.
    layer's lock while the plot is locked and you change the layer's own
    lock; **unlocking the plot puts back exactly what each layer had.**
 3. **An object locked on its own:** 🔒 after its name.
-4. **Held by its layer** (or the plot): a stage piece's lock (the apron's
-   too) is drawn held from above while its layer or the plot holds it. An
-   object row shows **↑🔒** after its name when its own lock is off but its
-   layer or a group holds it.
+4. **Held by its layer** (or the plot): the apron's lock is drawn held
+   from above while its deck's layer or the plot holds it. An object row
+   shows **↑🔒** after its name when its own lock is off but its layer or a
+   group holds it.
 
 Each object's tooltip lists everything holding it, nearest first:
 **Locked on its own**, **Held by layer "Rig"'s lock**, **Held by the plot
