@@ -507,6 +507,10 @@ private:
     int m_centreParts = CentreMarkFlag;     ///< what the centre piece shows when shown again
     int m_stagePieceLocks = 0;              ///< 1 << StagePiece
     quint32 m_stageLayerId = 0;             ///< 0: not made yet
+    /** "Stage", or "Stage Lines" in a show with a Stage layer of its own. */
+    QString newStageLayerName() const;
+    /** Take the stage pieces off a layer of the show's own (loadXML()). */
+    void repairStageLayer(bool renamed);
     bool m_apronAuto = true;
     float m_apronDepth = 0.0f;              ///< set depth, metres
     float m_apronFrontCurve = 0.0f;         ///< set front curve, metres
