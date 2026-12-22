@@ -41,6 +41,7 @@ class QTimer;
 class Scene;
 class Function;
 class Doc;
+class FixtureGroup;
 
 #define KXMLQLCShowTree QStringLiteral("ShowTree")
 
@@ -1834,6 +1835,18 @@ private:
     QByteArray m_formationSignature;
     QByteArray formationSignature() const;
     QList<ShowTree::GroupSet> m_planGroupSets;
+
+    /** The lights of @a group, wherever they are in its grid. */
+    static QByteArray groupLights(const FixtureGroup *group);
+    /** Whether a cue's layer is on the group, by itself or in a set. */
+    bool isGroupInCues(quint32 groupId) const;
+    /** Group @a groupId came, went or changed: bake once if its lights did
+     *  and a cue is on it (in Design; from Operate, when Design is back). */
+    void followGroupLights(quint32 groupId);
+    void bakeForGroups();
+    QHash<quint32, QByteArray> m_groupLights;
+    bool m_groupBakeDue = false;
+    QTimer *m_groupBakeTimer = nullptr;
     int m_lastBakePlanned = 0;
     /** What an expanded target lights: its fixtures, and per fixture the
      *  heads (units) -- kept while the rig stays the same (m_planWorld). */
