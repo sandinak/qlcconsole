@@ -357,9 +357,12 @@ device, is never changed. One **Undo** takes it back out.
 
 Then set the WLED itself with **Fix on Device…**: DMX mode Multi RGB (or
 Multi RGBW), the start universe and address, Art-Net or E1.31, **Receive
-realtime streams** on, every segment (not the main segment only), full
-brightness (not dimmed again by its own), and a realtime timeout of
-2.5 s. It reads the device first, shows the changes, and writes them on one
+realtime streams** on, every segment (not the main segment only), and a
+realtime timeout of 2.5 s. The WLED's own brightness still scales what the
+show sends, as its owner set it (often to keep a strip inside its power
+supply); turn on **Fix on Device sets WLED pixels to full brightness** in
+Settings ▸ Network and Fix on Device also turns on its **Force max
+brightness**, so levels go out as sent (brighter, and more current). It reads the device first, shows the changes, and writes them on one
 **Yes**, then reads them back.
 
 **A WLED as its LEDs by DDP.** Connection **Network (WLED pixels, DDP)**
@@ -379,7 +382,8 @@ once. A look that holds is sent again once a second, no more, so the WLED
 doesn't time out back to its own effects and Wi-Fi is spared. **Fix on
 Device…** only asks that it listens (**Receive realtime streams** on), that
 its DMX start address is 1 (WLED moves what DDP sends by it), every
-segment, full brightness and the realtime timeout. The footer finds one
+segment and the realtime timeout (full brightness only when Settings ▸
+Network says so, as above). The footer finds one
 whose universes don't go out through the DDP output ("is sent its LEDs by
 DDP, but U03 goes out as Art-Net: it needs the DDP output"), or not at the
 place in its run they hold; **Give It Its Own Universe** puts them right.

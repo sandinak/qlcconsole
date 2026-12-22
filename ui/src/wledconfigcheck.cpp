@@ -22,6 +22,7 @@
 #include <memory>
 #include <QTimer>
 #include <QSet>
+#include <QSettings>
 
 #include "wledconfigcheck.h"
 #include "monitorproperties.h"
@@ -195,6 +196,21 @@ int WledConfigCheck::fixtureLedCount(Doc *doc, const Fixture *fx)
     return 0;
 }
 
+QString WledConfigCheck::forceMaxBrightnessKey()
+{
+    return QStringLiteral("wled/forceMaxBrightness");
+}
+
+bool WledConfigCheck::forceMaxBrightness()
+{
+    return QSettings().value(forceMaxBrightnessKey(), false).toBool();
+}
+
+void WledConfigCheck::setForceMaxBrightness(bool on)
+{
+    QSettings().setValue(forceMaxBrightnessKey(), on);
+}
+
 WledConfigCheck::Finding WledConfigCheck::evaluate(Doc *doc, const Fixture *fx, const QJsonObject &cfg)
 {
     Finding f;
@@ -284,7 +300,7 @@ WledConfigCheck::Finding WledConfigCheck::evaluate(Doc *doc, const Fixture *fx, 
 
         if (!realtime && both.isEmpty())
         {
-            f.problems << (ddp ? tr("does not listen for realtime streams (DDP) at all")
+            f.problems << (ddp ? tr("has Receive realtime streams off (WLED 16 still takes DDP, older versions may not)")
                                : tr("does not listen for Art-Net or sACN at all"));
             wantLive[QStringLiteral("en")] = true;
             f.changes << tr("Receive realtime streams: off → on");
@@ -325,8 +341,8 @@ WledConfigCheck::Finding WledConfigCheck::evaluate(Doc *doc, const Fixture *fx, 
         if (WledFixture::isPixelMode(fx))
         {
             /* Its LEDs from this show, frame by frame: every LED (not its
-               main segment's only), at the level sent (not dimmed again by
-               its own brightness), and back to its own effects soon after
+               main segment's only), at its own brightness unless this
+               machine forces full (Settings > Network), and back to its own effects soon after
                the show stops sending -- not before the next frame. */
             if (live.value(QStringLiteral("mso")).toBool())
             {
@@ -335,7 +351,11 @@ WledConfigCheck::Finding WledConfigCheck::evaluate(Doc *doc, const Fixture *fx, 
                 wantLive[QStringLiteral("mso")] = false;
                 f.changes << tr("Use main segment only: on → off");
             }
-            if (live.contains(QStringLiteral("maxbri")) && !live.value(QStringLiteral("maxbri")).toBool())
+            /* Its own brightness is the board's call unless this machine
+               says otherwise (Settings > Network): forcing it can take a
+               strip past what its supply was sized for. */
+            if (forceMaxBrightness() && live.contains(QStringLiteral("maxbri"))
+                && !live.value(QStringLiteral("maxbri")).toBool())
             {
                 f.problems << tr("dims what this show sends by its own brightness");
                 wantLive[QStringLiteral("maxbri")] = true;

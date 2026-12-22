@@ -402,7 +402,7 @@ void WledPixels_Test::fixOnDeviceAsksForMultiRgbAndStreamsOn()
     QCOMPARE(want.value("dmx").toObject().value("uni").toInt(), 15);
     QVERIFY(!want.value("dmx").toObject().contains("addr"));              // it starts at 1 already
     QCOMPARE(want.value("mso").toBool(true), false);
-    QCOMPARE(want.value("maxbri").toBool(), true);
+    QVERIFY(!want.contains("maxbri"));                                  // the board's brightness stays
     QCOMPARE(want.value("timeout").toInt(), 25);
     const QString said = f.changes.join("; ");
     QVERIFY2(said.contains("Multi RGB"), qPrintable(said));
@@ -410,6 +410,31 @@ void WledPixels_Test::fixOnDeviceAsksForMultiRgbAndStreamsOn()
 
     // Set up as patched: nothing to say.
     QVERIFY(WledConfigCheck::evaluate(&doc, fx, liveCfg(true, 6454, 15, 1, 4)).problems.isEmpty());
+}
+
+void WledPixels_Test::fixOnDeviceForcesFullBrightnessOnlyWhenThisMachineSaysSo()
+{
+    Doc doc(this);
+    Fixture *fx = pixelWled(&doc, 50);
+    QVERIFY(fx != nullptr);
+    QVERIFY(doc.addFixture(fx));
+    QJsonObject cfg = liveCfg(true, 6454, 0, 1, 4);
+    QJsonObject live = cfg["if"].toObject()["live"].toObject();
+    live["maxbri"] = false;
+    cfg["if"] = QJsonObject{ { "live", live } };
+
+    // Off by default: a board dimmed by its own brightness is left alone.
+    QVERIFY(!WledConfigCheck::forceMaxBrightness());
+    WledConfigCheck::Finding f = WledConfigCheck::evaluate(&doc, fx, cfg);
+    QVERIFY(!f.fix.value("if").toObject().value("live").toObject().contains("maxbri"));
+    QVERIFY2(!f.changes.join("; ").contains("Force max brightness"), qPrintable(f.changes.join("; ")));
+
+    // Settings > Network says force it: Fix on Device turns it on.
+    WledConfigCheck::setForceMaxBrightness(true);
+    f = WledConfigCheck::evaluate(&doc, fx, cfg);
+    WledConfigCheck::setForceMaxBrightness(false);
+    QCOMPARE(f.fix.value("if").toObject().value("live").toObject().value("maxbri").toBool(), true);
+    QVERIFY2(f.changes.join("; ").contains("Force max brightness: off → on"), qPrintable(f.changes.join("; ")));
 }
 
 void WledPixels_Test::fixOnDeviceAsksForMultiRgbwForAnRgbwString()
