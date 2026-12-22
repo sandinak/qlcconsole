@@ -361,6 +361,8 @@ private:
     static QStringList attributeWords();
     /** "colour" -> ShowTree::KeyColour; empty: not an attribute. */
     static QString attributeKey(const QString &word);
+    /** What attributeKey() gives `step` (Step Between): a word, not a look's key. */
+    static const QString &stepWordKey();
 
     Doc *m_doc;
     ShowTreeController *m_st;

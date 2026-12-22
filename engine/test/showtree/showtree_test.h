@@ -188,6 +188,7 @@ private slots:
     void convertAnImportToTracking();
     void cueTimingCommands();
     void commandLine();
+    void commandLineStepsBetweenColours();
     void commandLineFailsAsAWhole();
     void commandLineCompletes();
     void commandLineSpellCheck();
