@@ -1955,6 +1955,10 @@ void XBWalk_Test::sparekeysOnTheMovers()
         trail << layerEffect(m_announcer, atwLayer);
     }
     m_summary << QStringLiteral("sk11   3 more clicks: %1").arg(trail.join(QStringLiteral(" -> ")));
+    const QString jogged = (QStringList{ second } + trail).join(QLatin1Char('|'));
+    check(QStringLiteral("the jog offers no test pattern (Grid Probe, Step Test Pattern)"),
+          !jogged.contains(QStringLiteral("Grid Probe")) && !jogged.contains(QStringLiteral("Step Test Pattern")),
+          jogged);
     press(QStringLiteral("undo"), kUndo);
     check(QStringLiteral("the first effect is back after one UNDO"), layerEffect(m_announcer, atwLayer) == firstEffect,
           QStringLiteral("now %1 (first %2)").arg(layerEffect(m_announcer, atwLayer), firstEffect));
