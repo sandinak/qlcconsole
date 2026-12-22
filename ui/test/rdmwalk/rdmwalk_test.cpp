@@ -19,6 +19,7 @@
 
 #include <QTreeWidgetItemIterator>
 #include <QContextMenuEvent>
+#include <QHeaderView>
 #include <QAbstractSpinBox>
 #include <QTemporaryDir>
 #include <QApplication>
@@ -121,8 +122,6 @@ struct Walk
 
 #define SEE(...) QVERIFY2(walk.see(__VA_ARGS__), qPrintable(walk.notes.last()))
 #define NOTE(...) walk.see(__VA_ARGS__)
-
-}
 
 /* A dialog nobody on the walk was told about: said, pictured, closed. */
 struct DialogWatch
