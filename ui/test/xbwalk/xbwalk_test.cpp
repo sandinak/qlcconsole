@@ -1125,8 +1125,8 @@ void XBWalk_Test::xb18ATrackedLayerCantBeEntered()
 }
 
 /* XB19: click 0.0.1 Setup, SEL under Washes, DOWN (LY), no light picked;
-   DOWN: CO, faders 1-3 Red Green Blue; Red moved slowly: only it green with
-   a star, the Washes redder; ENTER: the cue keeps it; UP twice. */
+   DOWN: CO, faders 1-3 Red Green Blue (lit red, green, blue); Red moved
+   slowly: only it with a star, the Washes redder; ENTER: the cue keeps it; UP twice. */
 void XBWalk_Test::xb19ColourOnTheFaders()
 {
     beginStep(QStringLiteral("xb19"));
@@ -1146,9 +1146,9 @@ void XBWalk_Test::xb19ColourOnTheFaders()
           QStringLiteral("[%1|%2|%3|%4]").arg(stripName(0), stripName(1), stripName(2), stripName(3)));
     const QByteArray before = dmx();
     slowFader(QStringLiteral("red"), 0, 60);
-    /* Owner, bench XB19 (5ef3b30db): each part's strip lit in its own
-       colour, so a ridden one keeps its colour; the star marks it. */
-    check(QStringLiteral("only the Red strip gets a star, the strips stay red, green, blue"),
+    /* Each part's strip is lit its own colour (owner, XB19 12-21: "the colors
+       for the strip should be the colors of the LEDs"), so the change is its star. */
+    check(QStringLiteral("only the Red strip has a star; the strips red, green, blue"),
           stripColour(0) == 1 && stripColour(1) == 2 && stripColour(2) == 4 && stripLower(0).endsWith(QLatin1Char('*'))
               && !stripLower(1).endsWith(QLatin1Char('*')) && !stripLower(2).endsWith(QLatin1Char('*')),
           QStringLiteral("colours %1,%2,%3 lower [%4|%5|%6]").arg(colourName(stripColour(0)), colourName(stripColour(1)),
