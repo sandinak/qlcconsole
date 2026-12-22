@@ -6777,6 +6777,54 @@ void ShowTree_Test::colourFleshTypedByName()
     QCOMPARE(layer.look(KeyColour)->palettes.value(0), flesh->id());
 }
 
+/* A gel by its number or a white by its temperature (G1, CONSOLE_PARITY.md):
+   one named palette each, remembered as that gel, found again when typed
+   again however it is written; a palette of that name typed wins. */
+void ShowTree_Test::colourGelsAndWhitesTypedByNumber()
+{
+    group("Specials", { m_fixtures[0], m_fixtures[1] });
+    group("Front", { m_fixtures[2], m_fixtures[3] });
+    ShowTreeController *st = m_doc->showTree();
+    ShowTreeCommand cmd(m_doc, st);
+    ShowTreeCommand::Context ctx;
+    ctx.production = st->addProduction("P");
+    ShowTreeCommand::Result r = cmd.run("list \"Song\"", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    ctx = r.context;
+    r = cmd.run("cue 1 block", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    ctx = r.context;
+
+    r = cmd.run("Specials colour L201 dimmer 80", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    const QLCPalette *ctb = m_doc->palette(st->cue(ctx.cue)->layers.first().look(KeyColour)->palettes.value(0));
+    QVERIFY(ctb != nullptr);
+    QCOMPARE(ctb->name(), QString("L201 Full C.T. Blue"));
+    QCOMPARE(ctb->colourSource(), QString("L201"));
+    QVERIFY(!st->isInlinePalette(ctb->id()));       // in the Library, to reuse
+
+    r = cmd.run("Front colour 3200 K", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    const QLCPalette *warm = m_doc->palette(st->cue(ctx.cue)->layers.at(1).look(KeyColour)->palettes.value(0));
+    QVERIFY(warm != nullptr);
+    QCOMPARE(warm->name(), QString("3200 K"));
+    QCOMPARE(warm->colourSource(), QString("3200K"));
+
+    // Typed again, another way: the same palette, nothing new.
+    const int palettes = m_doc->palettes().count();
+    r = cmd.run("cue 2", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    ctx = r.context;
+    r = cmd.run("Specials colour Lee 201", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->cue(ctx.cue)->layers.first().look(KeyColour)->palettes.value(0), ctb->id());
+    QCOMPARE(m_doc->palettes().count(), palettes);
+
+    // Not a gel: the usual answer.
+    r = cmd.run("Specials colour X201", ctx);
+    QVERIFY(!r.ok);
+}
+
 /* A group set is one target of all its members (one scene, each member a
    group of its own, so it keeps its head layout); the set is the layer's
    identity, so changing its members keeps the layer (and what tracks). */

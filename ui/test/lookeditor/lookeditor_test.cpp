@@ -60,6 +60,7 @@
 #include "effectpresetcache.h"
 #include "effectorigin.h"
 #include "effectrunsmenu.h"
+#include "gelpicker.h"
 #include "qlcpalette.h"
 #include "qlcfixturedef.h"
 #include "qlcfixturemode.h"
@@ -2920,6 +2921,77 @@ void LookEditor_Test::aLineLooksGroupingIsSetOnTheAimPage()
     QCOMPARE(ed.m_lineCrossCombo->currentData().toInt(), int(LineSpread::Mirror));
     QVERIFY(ed.m_lineShareCheck->isChecked());
     QCOMPARE(ed.m_lineOrderCombo->currentData().toInt(), int(LineSpread::LookOrder));
+}
+
+/* Gel or K (G1): typed by number, the look takes the gel's colour and is
+   named after it, in one undo step; a colour by hand afterwards leaves the
+   gel. The Swatch Book picks the same way. */
+void LookEditor_Test::aGelIsTypedOrPickedFromTheSwatchBook()
+{
+    Doc doc(this);
+    PaletteOps *ops = doc.paletteOps();
+    const quint32 id = ops->create(QLCPalette::Color, QString(), "New Color",
+                                   { QLCPalette::colorToString(QColor(255, 0, 0), QColor()) });
+    QLCPalette *p = doc.palette(id);
+    QVERIFY(p != nullptr);
+    ops->clearUndo();
+
+    LookEditor ed(&doc);
+    ed.setPalette(id);
+    QLineEdit *gel = ed.findChild<QLineEdit *>("lookColourGel");
+    QVERIFY(gel != nullptr);
+    QVERIFY(gel->text().isEmpty());
+
+    gel->setText("Lee 201");
+    emit gel->returnPressed();
+    QCOMPARE(p->colourSource(), QString("L201"));
+    QCOMPARE(p->name(), QString("L201 Full C.T. Blue"));
+    QCOMPARE(gel->text(), QString("L201 Full C.T. Blue"));
+    QVERIFY(qMin(p->rgbValue().red(), qMin(p->rgbValue().green(), p->rgbValue().blue())) > 200);   // a daylight white
+    QCOMPARE(ed.m_blueSlider->value(), p->rgbValue().blue());
+
+    // One undo: the gel, its colour and its name.
+    QVERIFY(ops->undo());
+    QVERIFY(p->colourSource().isEmpty());
+    QCOMPARE(p->rgbValue(), QColor(255, 0, 0));
+    QVERIFY(!ops->canUndo());
+    QVERIFY(ops->redo());
+    QCOMPARE(p->colourSource(), QString("L201"));
+
+    // Another gel: the name follows it.
+    gel->setText("3200k");
+    emit gel->returnPressed();
+    QCOMPARE(p->colourSource(), QString("3200K"));
+    QCOMPARE(p->name(), QString("3200 K"));
+
+    // Not a gel: said so, the look unchanged.
+    gel->setText("X999");
+    emit gel->returnPressed();
+    QCOMPARE(p->colourSource(), QString("3200K"));
+    QVERIFY(ed.findChild<QLabel *>("lookColourGelNote")->text().contains("X999"));
+
+    // A colour by hand: a plain colour again.
+    ed.m_redSlider->setValue(10);
+    QVERIFY(p->colourSource().isEmpty());
+
+    // The book: Lee's 201 by its number, and a white.
+    GelPicker book(nullptr, QString());
+    QLineEdit *search = book.findChild<QLineEdit *>("gelPickerSearch");
+    QListWidget *list = book.findChild<QListWidget *>("gelPickerList");
+    QComboBox *books = book.findChild<QComboBox *>("gelPickerBook");
+    QVERIFY(search && list && books);
+    search->setText("201");
+    QVERIFY(list->count() > 0);
+    bool sawCtb = false;
+    for (int i = 0; i < list->count(); ++i)
+        if (list->item(i)->text().startsWith("L201"))
+            sawCtb = true;
+    QVERIFY(sawCtb);
+    search->clear();
+    books->setCurrentIndex(books->findData("K"));
+    QCOMPARE(list->count(), GelPicker::whites().count());
+    QCOMPARE(GelPicker::sourceFromText("L201 Full C.T. Blue"), QString("L201"));
+    QCOMPARE(GelPicker::sourceFromText("5600 K"), QString("5600K"));
 }
 
 void LookEditor_Test::aLooksNameFollowsItsColour()

@@ -23,6 +23,7 @@
 #include <QSet>
 #include <QDir>
 #include <QtMath>
+#include <QtAlgorithms>
 #include <QDebug>
 
 #include "monitorproperties.h"
@@ -34,6 +35,7 @@
 #include <QFile>
 #include <QHash>
 #include "qlcpalette.h"
+#include "colourmatch.h"
 #include "followspotframing.h"
 #include "fixture.h"
 #include "grouphead.h"
@@ -88,6 +90,7 @@ QLCPalette *QLCPalette::createCopy()
     copy->setGoboName(this->goboName());
     copy->setGoboValues(this->goboValues());
     copy->setColourMacro(this->colourMacro());
+    copy->setColourSource(this->colourSource());
     copy->setDimWhenBlocked(this->dimWhenBlocked());
     copy->setScriptPath(this->scriptPath());
     copy->setPersistent(this->persistent());
@@ -656,6 +659,13 @@ QList<SceneValue> QLCPalette::valuesFromFixtures(Doc *doc, QList<quint32> fixtur
                     col.setBlue(startColor.blue() + qRound(bDelta * factor));
                 }
 
+                /* A gel or a colour temperature: each head makes it with its
+                   own emitters. Not with a fan (that blends two colours). */
+                ColourMatch::XY sourceXy;
+                if (!m_colourSource.isEmpty() && fType == Flat)
+                    sourceXy = ColourMatch::parseSource(m_colourSource);
+                const bool matched = sourceXy.isValid();
+
                 bool anyHead = false;
                 for (int i = 0; i < fixture->heads(); i++)
                 {
@@ -688,6 +698,16 @@ QList<SceneValue> QLCPalette::valuesFromFixtures(Doc *doc, QList<quint32> fixtur
                     // count are skipped, so stacking more colour looks than a
                     // fixture has sets simply ignores the extras on that fixture.
                     const QVector<QVector<quint32> > rgbSets = fixture->rgbChannelSets(i);
+                    /* One emitter alone (a bar's white pixels) can't mix: it
+                       keeps the plain path, which lights it by the colour. */
+                    unsigned emitterMask = matched ? ColourMatch::emitterMask(fixture, i) : 0;
+                    if (qPopulationCount(emitterMask) < 2)
+                        emitterMask = 0;
+                    const QVector<double> levels = emitterMask != 0
+                        ? ColourMatch::solve(emitterMask, sourceXy) : QVector<double>();
+                    auto level = [&levels](ColourMatch::Emitter e) {
+                        return uchar(qRound(qBound(0.0, levels.value(e), 1.0) * 255.0));
+                    };
                     for (int k = 0; k < lookColours.size(); k++)
                     {
                         const int setIdx = colorSetOffset + k;
@@ -696,6 +716,13 @@ QList<SceneValue> QLCPalette::valuesFromFixtures(Doc *doc, QList<quint32> fixtur
                         const QColor c = (setIdx == 0) ? col : lookColours.at(k);
                         const int wsub = (setIdx == 0) ? wSub : 0;
                         const QVector<quint32> &set = rgbSets.at(setIdx);
+                        if (setIdx == 0 && !levels.isEmpty())
+                        {
+                            list << SceneValue(id, set.at(0), level(ColourMatch::Red));
+                            list << SceneValue(id, set.at(1), level(ColourMatch::Green));
+                            list << SceneValue(id, set.at(2), level(ColourMatch::Blue));
+                            continue;
+                        }
                         list << SceneValue(id, set.at(0), uchar(qMax(0, c.red()   - wsub)));
                         list << SceneValue(id, set.at(1), uchar(qMax(0, c.green() - wsub)));
                         list << SceneValue(id, set.at(2), uchar(qMax(0, c.blue()  - wsub)));
@@ -737,6 +764,26 @@ QList<SceneValue> QLCPalette::valuesFromFixtures(Doc *doc, QList<quint32> fixtur
                        colour that says "no extra white" (#ffffff000000) meant
                        the RGB heads' white LED, and left these dark. */
                     const bool whiteOnly = rgbSets.isEmpty() && cmyCh.size() != 3;
+                    if (primary && !levels.isEmpty())
+                    {
+                        // The match's own levels for every emitter it used.
+                        const struct { int colour; ColourMatch::Emitter e; } extra[] = {
+                            { QLCChannel::White, ColourMatch::White }, { QLCChannel::Amber, ColourMatch::Amber },
+                            { QLCChannel::Lime, ColourMatch::Lime }, { QLCChannel::Indigo, ColourMatch::Indigo },
+                            { QLCChannel::Cyan, ColourMatch::Cyan } };
+                        for (const auto &x : extra)
+                        {
+                            if (!(emitterMask & (1u << x.e)))
+                                continue;
+                            const quint32 ch = fixture->channelNumber(x.colour, QLCChannel::MSB, i);
+                            if (ch != QLCChannel::invalid())
+                                list << SceneValue(id, ch, level(x.e));
+                        }
+                        const quint32 uv = fixture->channelNumber(QLCChannel::UV, QLCChannel::MSB, i);
+                        if (uv != QLCChannel::invalid())
+                            list << SceneValue(id, uv, 0);
+                        continue;
+                    }
                     if (primary && whiteCh != QLCChannel::invalid())
                         list << SceneValue(id, whiteCh, uchar(whiteOnly
                             ? qMax(emitters.red(), qMin(col.red(), qMin(col.green(), col.blue())))
@@ -1843,7 +1890,11 @@ bool QLCPalette::loadXML(QXmlStreamReader &doc)
 
     /* a colour macro by name */
     if (m_type == Color)
+    {
         m_colourMacro = attrs.value(QStringLiteral("ColourMacro")).toString();
+        /* a gel or colour temperature */
+        m_colourSource = attrs.value(QStringLiteral("ColourSource")).toString();
+    }
 
     if (attrs.hasAttribute(KXMLQLCPaletteFanning))
     {
@@ -2094,6 +2145,8 @@ bool QLCPalette::saveXML(QXmlStreamWriter *doc)
     /* a colour macro by name */
     if (m_type == Color && !m_colourMacro.isEmpty())
         doc->writeAttribute(QStringLiteral("ColourMacro"), m_colourMacro);
+    if (m_type == Color && !m_colourSource.isEmpty())
+        doc->writeAttribute(QStringLiteral("ColourSource"), m_colourSource);
 
     /* write stage target linkage */
     if (m_stageTargetId != UINT_MAX)

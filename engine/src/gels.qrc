@@ -1,0 +1,6 @@
+<!DOCTYPE RCC><RCC version="1.0">
+<!-- The gel swatch books (GelLibrary), made by tools/gels/make-gels.py. -->
+<qresource prefix="/gels">
+    <file alias="gels.json">../../resources/colorfilters/gels.json</file>
+</qresource>
+</RCC>

@@ -316,6 +316,7 @@ private slots:
     void textColoursAnOlderReaderIgnores();
     void textColourTyped();
     void colourFleshTypedByName();
+    void colourGelsAndWhitesTypedByNumber();
     void textColoursAreMadeReadable();
     // Mutation gaps (2026-10-28)
     /** Between two tracked values on a fixture, the later cue's wins. */

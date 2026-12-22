@@ -556,8 +556,18 @@ public:
      *  an RGB par's "colour macros" channel would override its mix. */
     static QList<quint32> colourSlotChannels(const Fixture *fixture, int head);
 
+    /** A gel or colour temperature this Colour look stands for ("L201",
+     *  "R80", "3200K"; ColourMatch::parseSource()). Set, each head makes it
+     *  with its own emitters (ColourMatch::solve()): an RGBW par uses its
+     *  white, an RGBA its amber; CMY and colour wheels take its colour.
+     *  The value stays its on-screen colour (what QLC+ 4 and the swatches
+     *  read). Empty: the look's colour as typed, as always. */
+    QString colourSource() const { return m_colourSource; }
+    void setColourSource(const QString &source) { m_colourSource = source; touchLooks(); }
+
 private:
     QString m_colourMacro;
+    QString m_colourSource;
 
     /************************************************************************
      * Effect script (type == Effect only)
