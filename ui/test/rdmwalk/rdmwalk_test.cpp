@@ -755,6 +755,15 @@ void RdmWalk_Test::findAndSetUpOnAWiredLine()
         "nothing on the line (or nothing that answers RDM): Find Devices says so",
         QString("status \"%1\"; rows %2").arg(status->text()).arg(table->topLevelItemCount()));
     walk.shot("nothing-found", dlg);
+
+    // 7: an interface that won't send RDM (an Open DMX, or the Pro unplugged).
+    stub->m_onRdm = [](quint32, quint32, uchar, const QVariantList &) -> bool { return false; };
+    QTest::mouseClick(dlg->findChild<QPushButton *>(QStringLiteral("rdmFind")), Qt::LeftButton);
+    QTRY_VERIFY_WITH_TIMEOUT(dlg->session(0)->busy() == false && !status->text().startsWith("Finding"), 30000);
+    SEE("7", status->text().startsWith("Couldn't send"),
+        "an interface that can't send RDM: Find Devices says so at once",
+        QString("status \"%1\"").arg(status->text()));
+    walk.shot("cannot-send", dlg);
     dlg->close();
 
     NOTE("0", dialogs.seen.isEmpty(), "(no dialog the steps do not mention)", dialogs.seen.join(" | "));
