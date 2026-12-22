@@ -49,7 +49,8 @@ io_service_t findInterface()
                                                interfaceProtocol:nil
                                                            speed:nil
                                                   productIDArray:nil];
-    return IOServiceGetMatchingService(kIOMainPortDefault, matching);
+    // The null port is the default one; its name in the SDK is macOS 12 and later, and the app runs on older.
+    return IOServiceGetMatchingService(MACH_PORT_NULL, matching);
 }
 
 class UsbLink final : public PTouch::Link
