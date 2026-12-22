@@ -463,11 +463,50 @@ bool MonitorProperties::stagePieceMovable(StagePiece piece) const
            && (!hasStageLayer() || !layer(m_stageLayerId).locked);
 }
 
+namespace
+{
+    /** One of the names the app itself gives the stage pieces' layer. */
+    bool isStageLayerName(const QString &name)
+    {
+        return name == QLatin1String("Stage") || name == QLatin1String("Stage Lines")
+               || name == MonitorProperties::tr("Stage") || name == MonitorProperties::tr("Stage Lines");
+    }
+}
+
+QString MonitorProperties::newStageLayerName() const
+{
+    /* A show can have a "Stage" layer of its own, for its risers: two rows
+       called that would hide the lines in plain sight. */
+    foreach (const MonitorLayer &l, m_layers)
+        if (l.name.trimmed().compare(tr("Stage"), Qt::CaseInsensitive) == 0)
+            return tr("Stage Lines");
+    return tr("Stage");
+}
+
+void MonitorProperties::repairStageLayer(bool renamed)
+{
+    /* A show without stage pieces, opened with Plot layers there, had its
+       own layer 1 taken for the stage pieces' (loadXML()) and was saved so:
+       the lines were listed under "Fly", say, and hidden with it. They get
+       a layer of their own, as shown and as locked as they were; the
+       show's layer is left alone. */
+    if (!hasStageLayer() || renamed)
+        return;
+    const MonitorLayer was = layer(m_stageLayerId);
+    if (isStageLayerName(was.name))
+        return;
+    m_stageLayerId = defaultLayerId;
+    ensureStageLayer();
+    setLayerVisible(m_stageLayerId, was.visible);
+    setLayerLocked(m_stageLayerId, was.locked);
+    setLayerLabels(m_stageLayerId, was.labels);
+}
+
 quint32 MonitorProperties::ensureStageLayer()
 {
     if (hasStageLayer())
         return m_stageLayerId;
-    m_stageLayerId = addLayer(tr("Stage"));
+    m_stageLayerId = addLayer(newStageLayerName());
     if (StagePlatform *apron = apronPlatform())
         apron->setLayerId(m_stageLayerId);
     return m_stageLayerId;
@@ -753,7 +792,12 @@ void MonitorProperties::saveStagePieces(QXmlStreamWriter *doc) const
         return;
     doc->writeStartElement(KXMLQLCMonitorStagePieces);
     if (hasStageLayer())
+    {
         doc->writeAttribute(QStringLiteral("Layer"), QString::number(m_stageLayerId));
+        // Named by hand: theirs all the same (repairStageLayer()).
+        if (!isStageLayerName(layer(m_stageLayerId).name))
+            doc->writeAttribute(QStringLiteral("Renamed"), QStringLiteral("1"));
+    }
     foreach (StagePiece piece, stagePieces())
     {
         /* The upstage line came later: written only once used, so a show
@@ -3827,6 +3871,13 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
     // The apron's deck is made once the platforms and the stage are in.
     QScopedValueRollback<bool> loading(m_loadingXml, true);
     bool stagePiecesRead = false;
+    bool stageLayerRenamed = false;
+    /* The stage pieces' layer made for the empty show just before this one
+       (Plot layers lists it as soon as the last show closes) is not this
+       show's: kept, its id was taken over by the show's own layer 1. */
+    if (hasStageLayer())
+        m_layers.remove(m_stageLayerId);
+    m_stageLayerId = defaultLayerId;
 
     setDisplayMode(DisplayMode(attrs.value(KXMLQLCMonitorDisplay).toString().toInt()));
     if (attrs.hasAttribute(KXMLQLCMonitorShowLabels))
@@ -3942,6 +3993,7 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
         }
         else if (root.name() == KXMLQLCMonitorStagePieces)
         {
+            stageLayerRenamed = tAttrs.value(QStringLiteral("Renamed")).toString() == QLatin1String("1");
             loadStagePieces(root);
             stagePiecesRead = true;
         }
@@ -4559,6 +4611,7 @@ bool MonitorProperties::loadXML(QXmlStreamReader &root, const Doc *mainDocument)
     if (m_platforms.contains(m_apronPlatformId))
         m_apronPlatformId = 0xFFFFFFFF;     // a platform of the show's own: not the apron
     m_loadingXml = false;
+    repairStageLayer(stageLayerRenamed);
     if (m_stageMarks != NoStageMarks)
         ensureStageLayer();
     syncApron();

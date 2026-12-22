@@ -106,7 +106,9 @@ the plot, on their own **Stage** layer in the Plot layers panel. Each one
 has a row there with its own eye (shown or hidden) and lock, and the
 layer's eye and lock work on all of them at once, like any layer. The
 Stage layer can be hidden and locked but not removed, and new things are
-never put on it.
+never put on it. In a show with a Stage layer of its own (for its risers,
+say) the pieces' layer is called **Stage Lines**. Showing or hiding a piece
+is one undo step.
 
 - **Centre line / DSC mark:** a spike on the front edge of the stage at
   centre, labelled **CL** straight over it, and, if you want it, the centre
