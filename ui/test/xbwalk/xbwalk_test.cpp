@@ -1814,7 +1814,36 @@ void XBWalk_Test::sparekeysOnTheMovers()
     }
     shot(QStringLiteral("vpot2-gobo"), QStringLiteral("V-Pot 2 turned 6 clicks clockwise, one at a time"));
     m_summary << QStringLiteral("sk05   gobo click by click: %1").arg(goboTrail.join(QStringLiteral(", ")));
-    check(QStringLiteral("the gobo turns"), spotValue(1, "Gobo") != gobo2, goboTrail.join(QStringLiteral(", ")));
+    /* The gobo V-Pot steps the show's gobo palettes (RefineSession::
+       stepPalette), not the wheel's slots: with none in the show it does
+       nothing; the strip still names the wheel's slot. */
+    check(QStringLiteral("the gobo turns (the show has no gobo palettes)"), spotValue(1, "Gobo") != gobo2,
+          goboTrail.join(QStringLiteral(", ")), spotValue(1, "Gobo") == gobo2);
+    // Two gobo palettes named as the wheel's slots: now it should step them, on light 2 only.
+    for (const char *n : { "Gobo 1", "Gobo 2" })
+    {
+        QLCPalette *g = new QLCPalette(QLCPalette::Gobo);
+        g->setName(QString::fromLatin1(n));
+        g->setGoboName(QString::fromLatin1(n));
+        QVERIFY(m_app->doc()->addPalette(g));
+    }
+    settle(200);
+    const int gobos[4] = { spotValue(0, "Gobo"), spotValue(1, "Gobo"), spotValue(2, "Gobo"), spotValue(3, "Gobo") };
+    goboTrail.clear();
+    for (int i = 0; i < 3; ++i)
+    {
+        vpot(1, 1);
+        readBoard();
+        goboTrail << QStringLiteral("%1 [%2] \"%3\"").arg(spotValue(1, "Gobo")).arg(stripLower(1))
+                         .arg(m_app->statusBar()->currentMessage());
+    }
+    shot(QStringLiteral("vpot2-gobo-palettes"), QStringLiteral("gobo palettes Gobo 1, Gobo 2 added; V-Pot 2 turned 3 clicks"));
+    m_summary << QStringLiteral("sk05   with gobo palettes, click by click: %1").arg(goboTrail.join(QStringLiteral(", ")));
+    check(QStringLiteral("with gobo palettes: V-Pot 2 turns light 2's gobo only"),
+          spotValue(1, "Gobo") != gobos[1] && spotValue(0, "Gobo") == gobos[0] && spotValue(2, "Gobo") == gobos[2]
+              && spotValue(3, "Gobo") == gobos[3],
+          QStringLiteral("gobos %1->%2, %3->%4, %5->%6, %7->%8").arg(gobos[0]).arg(spotValue(0, "Gobo")).arg(gobos[1])
+              .arg(spotValue(1, "Gobo")).arg(gobos[2]).arg(spotValue(2, "Gobo")).arg(gobos[3]).arg(spotValue(3, "Gobo")));
     m_summary << QStringLiteral("sk05   gobo of Spot 2 %1 -> %2; lower [%3]").arg(gobo2).arg(spotValue(1, "Gobo")).arg(lowers());
     m_summary << QStringLiteral("sk05   dmx: %1").arg(spotsText());
 
