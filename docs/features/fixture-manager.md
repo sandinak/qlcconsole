@@ -664,7 +664,7 @@ of its kind, ready to group or file in one go:
   compared.
 
 Then **Move N Fixture Groups to Folder ▸ New Folder…** files them together,
-or **Create Fixture Group from Selection…** makes one group of them, each
+or **New Fixture Group from Selection…** makes one group of them, each
 as a block. Groups made from a selection start in the folder it was made in.
 None of these are on the Undo (⌘Z) history, which covers the rig and the
 patch; moving them back is the same menu.
@@ -690,9 +690,9 @@ group in a sub-folder underneath it — gets its path updated to match.
   Studio's Plot Layers and Build ▸ Groups & fixtures offer the same item and
   open the same window, a mix of fixtures and groups too.
 
-### Create Fixture Group from Selection
+### New Fixture Group from Selection
 
-One menu item, **Create Fixture Group from Selection…**, for one group
+One menu item, **New Fixture Group from Selection…**, for one group
 or many. Take eight bars, each with 16 RGB pixels and 4 white strobe
 cells. It offers:
 
@@ -843,7 +843,7 @@ to start with — as your default for the model.
 It's offered when making a group from mixed fixtures on the Lighting
 Studio plot's fixture menu, and on a fixture group's row in the Studio's
 Plot layers list. (In the Fixture Manager, option 2 of
-[Create Fixture Group from Selection](#create-fixture-group-from-selection) does the
+[New Fixture Group from Selection](#create-fixture-group-from-selection) does the
 same job.)
 
 ### Lay Out from the Stage
@@ -874,7 +874,7 @@ A place is counted once, however many times it names the group:
 - **Show Tree cues**: a cue with a layer on the group, directly or through a
   group set it is in. Two layers of one cue on the group are one use.
 - **Looks**: a look in a Looks section with a layer on it.
-- **Group sets**: each set that has it as a member.
+- **Old sets**: each group set from a show made before 0.7 that has it as a member.
 - **Group master**: the group's own master, if it has one.
 - **Control surface**: each fader or flash button a board has on the group.
 - **Virtual Console**: each slider that is the group's master or an effect
@@ -1929,7 +1929,7 @@ The same two parts hold elsewhere:
 | Editor | **Edit Head Layout…** | **Fixture Properties…** (several at once too) |
 | What it does | **Locate**, **Why is this on?** (its first light), **Gobo Wheels…** (all its members), **Output Rules…**, [Split by Head Type…](#split-by-head-type), [Lay Out from the Stage…](#lay-out-from-the-stage) | **Locate**, **Why is this on?**, **Patch…** ("Patch N Fixtures…"), [LED Layout…](#led-layout), **Gobo Wheels…** (several of one kind too), **Output Rules…**, **Split by Head Type…** |
 | More like it | **Select All Similar** | **Select All Similar** |
-| Filing | **Create Fixture Group from Selection…** (several groups, each a block), **Move to Folder ▸** | **Create Fixture Group from Selection…** |
+| Filing | **New Fixture Group from Selection…** (several groups, each a block), **Move to Folder ▸** | **New Fixture Group from Selection…** |
 | Name | **Rename** (in place) or **Rename…** | **Rename** (in place) or **Rename…** |
 | Last | **Delete Fixture Group…**: it asks first, and the fixtures stay | |
 
@@ -1963,12 +1963,11 @@ A place leaves out only what makes no sense there:
 - **A Build scene** lists a group or fixture as part of that scene. It
   adds **Remove from Scene** and **Focus This Look…** on top, and has no
   Delete, Move to Folder or Select All Similar.
-- **Plot Layers** adds the Plot's own groups and layers (Stage Group ▸, Move to
+- **Plot Layers** adds the Plot's own groups and layers (Group ▸, Move to
   Layer ▸) on top, so it has no Move to Folder ▸. It
   adds **Remove from “Truss”** for a group listed under a truss, tower or
   boom.
-- **The Library** adds Pin and **Make Set…** on top, its own way of
-  grouping, so it has no Create Fixture Group.
+- **The Library** adds Pin on top.
 
 The rest of what the Fixtures tab offers depends on the row clicked:
 

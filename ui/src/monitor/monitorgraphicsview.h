@@ -23,6 +23,7 @@
 #include <climits>
 #include <QElapsedTimer>
 #include "monitorproperties.h"
+#include "showtreecontroller.h"
 #include "../qlcui_export.h"
 #include <QGraphicsView>
 #include <QTimer>
@@ -1816,6 +1817,7 @@ private:
     QList<UndoEntry> m_moveUndo;
     /** Steps undone that can be done again, newest last; a new step clears it. */
     QList<UndoEntry> m_moveRedo;
+    QElapsedTimer m_lastEdit;     ///< since the last step was put on the undo stack
     bool m_redoing = false;       ///< in redoLast(): a push keeps m_moveRedo
     int m_undoBatch = 0;          ///< last batch number handed out
     int m_openUndoBatch = 0;      ///< the drag in progress's batch, 0 = none
@@ -2137,6 +2139,19 @@ public:
      *  the groups on their layer to add them to, Remove from Group. What a
      *  locked group, layer or plot stops is greyed with the reason. */
     void fillGroupMenu(class QMenu *menu, const QList<QPair<QString, quint32> > &objects);
+    /** Why @p objects can't go in a Stage Group together, or empty: lights
+     *  in different Stage Groups or on different features would be pulled
+     *  out of their places. Whole Stage Groups, and features, nest. */
+    QString placesDiffer(const QList<QPair<QString, quint32> > &objects) const;
+    /** Ctrl+G: what Group ▸ offers first. A new Stage Group, or for lights
+     *  in different places the New Fixture Group window. */
+    void groupNow(const QList<QPair<QString, quint32> > &objects);
+    /** The New Fixture Group window on the lights among @p objects. */
+    void newFixtureGroupFrom(const QList<QPair<QString, quint32> > &objects);
+    /** A light joined or left a Stage Group that cues use: change them, keep
+     *  their old lights, or take the plot change back
+     *  (ShowTreeController::setStageAsker()). */
+    ShowTreeController::StageAnswer askStageChange(const QList<ShowTreeController::StageChange> &changes);
     /** Why @p objects cannot be regrouped now (the plot, or one of their
      *  layers or folders, locked), or empty. */
     QString groupingBlocked(const QList<QPair<QString, quint32> > &objects) const;

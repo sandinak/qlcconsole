@@ -48,6 +48,7 @@
 #include "qlcfixturedef.h"
 #include "speedmasters.h"
 #include "fixturegroup.h"
+#include "fixturegroupusage.h"
 #include "collection.h"
 #include "qlcchannel.h"
 #include "qlcpalette.h"
@@ -3479,6 +3480,83 @@ QStringList ShowTreeController::usersOfSet(quint32 setId) const
     return used;
 }
 
+bool ShowTreeController::replaceGroupSet(quint32 setId, quint32 groupId, QString *why)
+{
+    const GroupSet *have = groupSet(setId);
+    if (have == nullptr || m_doc->fixtureGroup(groupId) == nullptr)
+        return false;
+    auto swapped = [setId, groupId](Target t) {
+        if (t.sets.removeAll(setId) > 0 && !t.groups.contains(groupId))
+            t.groups << groupId;
+        return t;
+    };
+    // Both in one cue, its own or tracked in: one layer can't stand for the two.
+    for (const Production &p : m_productions)
+        for (const CueList &l : p.lists)
+        {
+            const QList<ResolvedCue> rcs = resolved(l);
+            for (int i = 0; i < l.cues.count() && i < rcs.count(); ++i)
+                for (const ResolvedLayer &layer : rcs.at(i).layers)
+                    if (layer.target.sets.contains(setId) && rcs.at(i).layer(swapped(layer.target)) != nullptr)
+                    {
+                        if (why != nullptr)
+                            *why = tr("Cue %1 already has a layer on %2.")
+                                       .arg(cueLabel(l, i), targetLabel(swapped(layer.target)));
+                        return false;
+                    }
+        }
+
+    beginBatch(tr("Use fixture group %1 for %2").arg(m_doc->fixtureGroup(groupId)->name(), have->name));
+    edit(QString(), [&](QList<Production> &ps) {
+        bool any = false;
+        for (Production &p : ps)
+            for (CueList &l : p.lists)
+                for (Cue &c : l.cues)
+                    for (Layer &layer : c.layers)
+                    {
+                        auto put = [&](Target &t) {
+                            const Target to = swapped(t);
+                            any = any || !(to == t);
+                            t = to;
+                        };
+                        put(layer.target);
+                        put(layer.continues);
+                        for (Target &t : layer.continuesAlso)
+                            put(t);
+                    }
+        return any;
+    });
+    // One nothing uses now, or used nowhere: the reusables keep up with their uses.
+    for (ReusableLayer &r : m_reusableLayers)
+        r.target = swapped(r.target);
+    for (ReusableCue &r : m_reusableCues)
+        for (Layer &layer : r.layers)
+            layer.target = swapped(layer.target);
+    const bool ok = removeGroupSet(setId, why);
+    endBatch(ok);
+    return ok;
+}
+
+QStringList ShowTreeController::orderedUses(const Target &target, bool effects, bool fans) const
+{
+    QStringList out;
+    for (const Production &p : m_productions)
+        for (const CueList &l : p.lists)
+        {
+            const QList<ResolvedCue> rcs = resolved(l);
+            for (int i = 0; i < l.cues.count() && i < rcs.count(); ++i)
+                if (const ResolvedLayer *rl = rcs.at(i).layer(target))
+                {
+                    bool hit = fans && rl->values.contains(KeySpread);
+                    for (const Look &look : rl->playedLooks())
+                        hit = hit || (effects && isEffectKey(look.key));
+                    if (hit)
+                        out << cueLabel(l, i);
+                }
+        }
+    return out;
+}
+
 /****************************************************************************
  * A Stage Group in a cue
  ****************************************************************************/
@@ -3556,10 +3634,88 @@ bool ShowTreeController::refreshStagePicks()
 void ShowTreeController::followStageGroups()
 {
     // Never under a running show: back in Design, slotModeChanged() asks again.
-    if (m_doc->mode() != Doc::Design || m_batchDepth > 0 || !refreshStagePicks())
+    if (m_doc->mode() != Doc::Design || m_batchDepth > 0 || m_askingStage)
+        return;
+    const QList<StageChange> changes = m_stageAsker ? pendingStageChanges() : QList<StageChange>();
+    if (!changes.isEmpty())
+    {
+        m_askingStage = true;
+        const StageAnswer answer = m_stageAsker(changes);
+        m_askingStage = false;
+        if (answer == AskLater)
+        {
+            QTimer::singleShot(200, this, [this]() { m_stagePickTimer->start(); });
+            return;
+        }
+        if (answer == KeepOldLights)
+            for (const StageChange &c : changes)
+                keepStageLights(c);
+    }
+    if (!refreshStagePicks())
         return;
     bake();
     emit changed();
+}
+
+QList<ShowTreeController::StageChange> ShowTreeController::pendingStageChanges() const
+{
+    QList<StageChange> out;
+    const MonitorProperties *mp = m_doc->monitorProperties();
+    if (mp == nullptr || m_doc->loadStatus() == Doc::Loading)
+        return out;
+    for (const GroupSet &gs : m_groupSets)
+    {
+        if (gs.stage == 0 || !mp->hasGroup(gs.stage))
+            continue;
+        StageChange c;
+        c.set = gs.id;
+        c.name = gs.name;
+        c.before = gs.fixtures;
+        const QList<quint32> now = stageLights(gs.stage);
+        for (quint32 fid : now)
+            if (!c.before.contains(fid))
+                c.arrived << fid;
+        // One deleted from the show is not the plot's doing.
+        for (quint32 fid : c.before)
+            if (!now.contains(fid) && m_doc->fixture(fid) != nullptr)
+                c.left << fid;
+        if (c.arrived.isEmpty() && c.left.isEmpty())
+            continue;
+        c.uses = usersOfSet(gs.id);
+        if (!c.uses.isEmpty())
+            out << c;
+    }
+    return out;
+}
+
+void ShowTreeController::keepStageLights(const StageChange &change)
+{
+    const GroupSet *gs = groupSet(change.set);
+    if (gs == nullptr)
+        return;
+    const FixtureGroup::PlotView view = gs->view;
+    QStringList taken;
+    for (const FixtureGroup *g : m_doc->fixtureGroups())
+        taken << g->name().toLower();
+    QString name = tr("%1 (as it was)").arg(change.name);
+    for (int n = 2; taken.contains(name.toLower()); ++n)
+        name = tr("%1 (as it was) %2").arg(change.name).arg(n);
+    FixtureGroup *grp = new FixtureGroup(m_doc);
+    grp->setName(name);
+    for (quint32 fid : change.before)
+        if (m_doc->fixture(fid) != nullptr)
+            grp->assignFixture(fid);
+    grp->setPlotView(view);
+    if (!m_doc->addFixtureGroup(grp))
+    {
+        delete grp;
+        return;
+    }
+    const quint32 gid = grp->id();
+    if (replaceGroupSet(change.set, gid))
+        noteGroupStep(gid, QByteArray());
+    else
+        m_doc->deleteFixtureGroup(gid);
 }
 
 FixtureGroup::PlotView ShowTreeController::stagePickView(const Target &target) const
@@ -5421,6 +5577,50 @@ bool ShowTreeController::attachToLastStep(const std::function<void(bool)> &apply
             }
         };
     return true;
+}
+
+QByteArray ShowTreeController::groupXml(FixtureGroup *group)
+{
+    QByteArray xml;
+    if (group != nullptr)
+    {
+        QXmlStreamWriter w(&xml);
+        group->saveXML(&w);
+    }
+    return xml;
+}
+
+void ShowTreeController::noteGroupStep(quint32 groupId, const QByteArray &before, const QString &ownStep)
+{
+    const QByteArray after = groupXml(m_doc->fixtureGroup(groupId));
+    if (!ownStep.isEmpty())
+        pushUndo(ownStep, snapshotXml());
+    auto put = [this, groupId](const QByteArray &xml) {
+        FixtureGroup *have = m_doc->fixtureGroup(groupId);
+        if (xml.isEmpty())
+        {
+            // Taken up since by a scene, a fader, another group: it stays.
+            if (have != nullptr && m_doc->programmer()->groupUsage()->count(groupId) == 0)
+                m_doc->deleteFixtureGroup(groupId);
+            return;
+        }
+        QXmlStreamReader r(xml);
+        if (!r.readNextStartElement())
+            return;
+        if (have == nullptr)
+        {
+            FixtureGroup::loader(r, m_doc);
+            return;
+        }
+        FixtureGroup was(m_doc);
+        if (was.loadXML(r))
+        {
+            have->copyFrom(&was);
+            have->notifyChanged();
+        }
+    };
+    // Gone only once the tree has let go of it, back before the tree needs it.
+    attachToLastStep([put, before, after](bool undone) { put(undone ? before : after); }, true);
 }
 
 void ShowTreeController::clearUndo()

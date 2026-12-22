@@ -600,6 +600,47 @@ QList<Fixture *> HeadTypeGroups_Test::addStrips(int count)
     return out;
 }
 
+void HeadTypeGroups_Test::groupsOnTheStageLieAsTheyStandAndAreFollowed()
+{
+    // SR's lights stand stage left of SL's in the list, not on the stage.
+    const QList<Fixture *> strips = addStrips(3);
+    MonitorProperties *mp = m_doc->monitorProperties();
+    mp->setFixturePosition(strips[0]->id(), 0, 0, QVector3D(9000, 3000, 1000));
+    mp->setFixturePosition(strips[1]->id(), 0, 0, QVector3D(1000, 3000, 1000));
+    mp->setFixturePosition(strips[2]->id(), 0, 0, QVector3D(5000, 3000, 1000));
+    FixtureGroup *right = new FixtureGroup(m_doc);
+    right->setName("Right");
+    right->setSize(QSize(8, 1));
+    m_doc->addFixtureGroup(right);
+    right->assignFixture(strips[0]->id());
+    FixtureGroup *left = new FixtureGroup(m_doc);
+    left->setName("Left");
+    left->setSize(QSize(8, 1));
+    m_doc->addFixtureGroup(left);
+    left->assignFixture(strips[1]->id());
+
+    HeadTypeGroups::Options opt;
+    opt.split = HeadTypeGroups::OneGroup;
+    opt.groupIds = { right->id(), left->id() };
+    opt.follow = true;
+    opt.baseName = "Both";
+    const QList<HeadTypeGroups::Planned> plan = HeadTypeGroups::plan(m_doc, { strips[2]->id() }, opt);
+    QCOMPARE(plan.size(), 1);
+    const HeadTypeGroups::Planned &p = plan[0];
+    const int xLeft = cellOf(p.heads, strips[1]->id(), 0).x(), xMid = cellOf(p.heads, strips[2]->id(), 0).x(),
+              xRight = cellOf(p.heads, strips[0]->id(), 0).x();
+    QVERIFY2(xLeft < xMid && xMid < xRight, qPrintable(QString("%1 %2 %3").arg(xLeft).arg(xMid).arg(xRight)));
+    QCOMPARE(p.heads.size(), 3 * 8);
+
+    const QList<FixtureGroup *> made = HeadTypeGroups::create(m_doc, plan);
+    QCOMPARE(made.size(), 1);
+    QCOMPARE(made.first()->follows(), opt.groupIds);
+    QCOMPARE(made.first()->headsMap(), p.heads);            // following moved nothing
+    right->resignFixture(strips[0]->id());
+    QTRY_VERIFY(!made.first()->fixtureList().contains(strips[0]->id()));
+    QVERIFY(made.first()->fixtureList().contains(strips[2]->id()));     // its own
+}
+
 void HeadTypeGroups_Test::oneGroupOfGroupsKeepsThemAsBlocks()
 {
     const QList<Fixture *> strips = addStrips(4);

@@ -1402,7 +1402,7 @@ their house lights, relays and subs.
   **Spread, Grouping and Cross** rows of their own. Rename a row in place
   with **Return**, copy and paste cues with **⌘C / ⌘V**, and type **`help`**
   in the command line for every word with examples. See
-  [Group sets](show-tree.md#group-sets), [Child layers](show-tree.md#child-layers),
+  [Several groups as one](show-tree.md#several-groups-as-one), [Child layers](show-tree.md#child-layers),
   [Line aims](show-tree.md#line-aims) and [Help](show-tree.md#help).
 - **Show Tree: Library | Tree | Editor, and adding without dragging.** The
   Library is on the left now, beside the tree. **Return** or a double-click

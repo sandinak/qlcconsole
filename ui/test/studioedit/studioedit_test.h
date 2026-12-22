@@ -43,6 +43,8 @@ private slots:
     void groupMenuMakesAddsToAndRemovesFromGroupsOneUndoEach();
     void groupMenuIsGreyedWithTheReasonWhenALockStopsIt();
     void ctrlGGroupsAtOnceAndPlotLayersSaysGroupNotFolder();
+    void theGroupMenuOffersTheRightKind();
+    void aPlotEditAsksBeforeItChangesACue();
     void theCanvasMenuHasGroupInPlaceOfGroupSelected();
     void aStudioCanvasOffersGroupForItsStructure();
     void theBoomTopHandleIsHiddenWhileLocked();

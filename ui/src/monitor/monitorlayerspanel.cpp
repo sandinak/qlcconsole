@@ -2831,7 +2831,7 @@ void MonitorLayersPanel::buildFixtureGroupMenu(QMenu *out, QTreeWidgetItem *item
     place.selectSimilar = [this, ids = idsOf(same)]() { selectFixtureGroups(ids); };
     place.similarCount = qMax(1, int(same.size()));
     place.offerMoveToFolder = false;    // the Plot's folders are its own (Organise, below)
-    /* Fixture rows picked with it go in too (Create Fixture Group from
+    /* Fixture rows picked with it go in too (New Fixture Group from
        Selection… with both, each group a block), as in the Fixtures tab. */
     ContextMenus::rig(menu, m_doc, groups, fixtures, place);
     if (sameFixtures.size() > same.size())

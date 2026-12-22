@@ -25,6 +25,8 @@
 #include <QMenu>
 #include <QTimer>
 #include <QShortcut>
+#include <QMessageBox>
+#include <QPushButton>
 #include <QLabel>
 #include <QSignalSpy>
 #include <QTreeWidget>
@@ -47,6 +49,9 @@
 #include "measurementunits.h"
 #include "stageplatform.h"
 #include "contextmenus.h"
+#include "creategroupsdialog.h"
+#include "showtreecontroller.h"
+#include "fixturegroup.h"
 #include "scenery.h"
 #include "fixture.h"
 #include "stand.h"
@@ -515,7 +520,8 @@ void StudioEdit_Test::groupMenuMakesAddsToAndRemovesFromGroupsOneUndoEach()
     QVERIFY(ContextMenu::checkCanon(&menu).isEmpty());
     QAction *made = actionNamed(group, QStringLiteral("plotNewGroup"));
     QVERIFY(made != nullptr && made->isEnabled());
-    QCOMPARE(made->text(), QString("New Stage Group"));
+    QCOMPARE(made->text(), QString("New Stage Group (Move Together)"));
+    QVERIFY(actionNamed(group, QStringLiteral("plotNewFixtureGroup")) == nullptr);   // no lights in it
     QCOMPARE(made->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_G));
     QVERIFY(actionNamed(group, QStringLiteral("plotNoGroups")) != nullptr);
     QVERIFY(actionNamed(group, QStringLiteral("plotRemoveFromGroup")) == nullptr);   // in none yet
@@ -703,6 +709,196 @@ void StudioEdit_Test::ctrlGGroupsAtOnceAndPlotLayersSaysGroupNotFolder()
         QVERIFY2(!t.contains(QStringLiteral("older"), Qt::CaseSensitive), qPrintable(t));
 }
 
+/* Lights in one place can move together or light together: both offered.
+   Across features or Stage Groups only the lighting kind works, and the
+   other says why; making it leaves the plot alone. Ctrl+G follows. */
+void StudioEdit_Test::theGroupMenuOffersTheRightKind()
+{
+    Rig rig;
+    QVERIFY(rig.build());
+    MonitorProperties *props = rig.props();
+    StagePlatform *a = rig.platform(2, 2, 2, 1, "Deck A");
+    StagePlatform *b = rig.platform(6, 2, 2, 1, "Deck B");
+    QList<quint32> fx;
+    for (int i = 0; i < 6; ++i)
+    {
+        Fixture *f = new Fixture(rig.doc);
+        f->setName(QString("Light %1").arg(i + 1));
+        f->setAddress(i);
+        f->setChannels(1);
+        QVERIFY(rig.doc->addFixture(f));
+        fx << f->id();
+        props->setFixturePosition(f->id(), 0, 0, QVector3D(1000 + 1000 * i, 0, 3000));
+    }
+    auto on = [&](quint32 fid, quint32 deck) {
+        FixtureRigProps rp = props->fixtureRigProps(fid);
+        rp.deckPlatformId = deck;
+        props->setFixtureRigProps(fid, rp);
+    };
+    on(fx[0], a->id());
+    on(fx[1], a->id());
+    on(fx[2], b->id());
+    props->createGroup(40, "Band", 0, 0);
+    props->createGroup(41, "Choir", 0, 0);
+    props->setFixtureGroup(fx[3], 40);
+    props->setFixtureGroup(fx[4], 41);
+    rig.mon->updateView();
+    QApplication::processEvents();
+
+    typedef QPair<QString, quint32> Obj;
+    auto objs = [](const QList<quint32> &fids) {
+        QList<Obj> out;
+        for (quint32 f : fids)
+            out << Obj("fixture", f);
+        return out;
+    };
+    auto check = [&](const QList<Obj> &sel, bool stage, const QString &why) {
+        QMenu m;
+        rig.gv->fillGroupMenu(&m, sel);
+        QAction *st = actionNamed(&m, QStringLiteral("plotNewGroup"));
+        QAction *li = actionNamed(&m, QStringLiteral("plotNewFixtureGroup"));
+        QVERIFY(st != nullptr && li != nullptr);
+        QCOMPARE(li->text(), QString("New Fixture Group (Light Together)…"));
+        QVERIFY(li->isEnabled());
+        QCOMPARE(st->isEnabled(), stage);
+        if (!stage)
+            QCOMPARE(st->toolTip(), why);
+        QCOMPARE((stage ? st : li)->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_G));
+        QVERIFY((stage ? li : st)->shortcut().isEmpty());
+    };
+    check(objs({ fx[0], fx[1] }), true, QString());
+    check(objs({ fx[0], fx[2] }), false, "These lights are on 2 features");
+    check(objs({ fx[5], fx[0] }), false, "Only some of these lights are on “Deck A”");
+    const QString shots = qEnvironmentVariable("QLC_SHOT_DIR");
+    if (!shots.isEmpty())
+    {
+        QMenu m;
+        rig.gv->fillGroupMenu(&m, objs({ fx[0], fx[2] }));
+        m.resize(m.sizeHint());
+        QVERIFY(m.grab().save(shots + "/group-menu-across.png"));
+    }
+    // Two whole Stage Groups nest in a new one.
+    check(objs({ fx[3], fx[4] }), true, QString());
+    props->setFixtureGroup(fx[5], 41);
+    rig.mon->updateView();
+    check(objs({ fx[3], fx[4] }), true, QString());        // Band whole, some of Choir: Choir's
+    props->setFixtureGroup(fx[5], 40);
+    rig.mon->updateView();
+    props->createGroup(42, "Rest", 0, 0);
+    Fixture *more = new Fixture(rig.doc);
+    more->setAddress(20);
+    more->setChannels(1);
+    QVERIFY(rig.doc->addFixture(more));
+    props->setFixturePosition(more->id(), 0, 0, QVector3D(9000, 0, 3000));
+    props->setFixtureGroup(more->id(), 41);
+    rig.mon->updateView();
+    check(objs({ fx[3], fx[4] }), false, "These lights are in 2 Stage Groups");
+
+    // Ctrl+G there: the Fixture Group window, and nothing on the plot changes.
+    QTimer::singleShot(0, []() {
+        if (CreateGroupsDialog *d = qobject_cast<CreateGroupsDialog *>(QApplication::activeModalWidget()))
+            d->accept();
+    });
+    const int before = props->groups().count();
+    rig.gv->groupNow(objs({ fx[0], fx[2] }));
+    QCOMPARE(props->groups().count(), before);
+    QCOMPARE(rig.doc->fixtureGroups().count(), 1);
+    QCOMPARE(props->fixtureRigProps(fx[0]).deckPlatformId, a->id());
+    QCOMPARE(props->fixtureRigProps(fx[2]).deckPlatformId, b->id());
+
+    // In Operate no group changes: a running cue may have picked it.
+    rig.doc->setMode(Doc::Operate);
+    QMenu m;
+    rig.gv->fillGroupMenu(&m, objs({ fx[0], fx[1] }));
+    QVERIFY(!actionNamed(&m, QStringLiteral("plotNewGroup"))->isEnabled());
+    QVERIFY(!actionNamed(&m, QStringLiteral("plotNewFixtureGroup"))->isEnabled());
+    QCOMPARE(rig.gv->newGroupNow(objs({ fx[0], fx[1] })), 0u);
+    rig.doc->setMode(Doc::Design);
+}
+
+/* A light taken out of a Stage Group that a cue picked: asked first. Cancel
+   puts the plot back, Change changes the cue, Keep leaves the cue the lights
+   it had, as a Fixture Group. A cue on nothing here never asks. */
+void StudioEdit_Test::aPlotEditAsksBeforeItChangesACue()
+{
+    Rig rig;
+    QVERIFY(rig.build());
+    MonitorProperties *props = rig.props();
+    QList<quint32> fx;
+    props->createGroup(40, "Band", 0, 0);
+    props->createGroup(41, "Choir", 0, 0);
+    for (int i = 0; i < 4; ++i)
+    {
+        Fixture *f = new Fixture(rig.doc);
+        f->setName(QString("Light %1").arg(i + 1));
+        f->setAddress(i);
+        f->setChannels(1);
+        QVERIFY(rig.doc->addFixture(f));
+        fx << f->id();
+        props->setFixturePosition(f->id(), 0, 0, QVector3D(1000 + 1000 * i, 0, 3000));
+        props->setFixtureGroup(f->id(), i < 3 ? 40 : 41);
+    }
+    rig.mon->updateView();
+    ShowTreeController *st = rig.doc->showTree();
+    ShowTree::Target t;
+    t.sets << st->pickStageGroup(40);
+    const quint32 cue = st->addCue(st->addCueList(st->addProduction("P"), "L"), -1, "One");
+    const quint32 layer = st->addLayer(cue, t);
+    QVERIFY(layer != ShowTree::invalidId());
+    QApplication::processEvents();
+
+    int asked = 0;
+    QString press = QStringLiteral("cancel"), said;
+    QTimer answer;
+    answer.setInterval(10);
+    connect(&answer, &QTimer::timeout, this, [&]() {
+        QMessageBox *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (box == nullptr || box->objectName() != QLatin1String("stageChange"))
+            return;
+        ++asked;
+        said = box->text() + QLatin1Char('\n') + box->informativeText();
+        QPushButton *b = box->findChild<QPushButton *>(press);
+        if (b != nullptr)
+            b->click();
+        else
+            box->reject();
+    });
+    answer.start();
+    typedef QPair<QString, quint32> Obj;
+    const QList<Obj> third = { Obj("fixture", fx[2]) };
+
+    QVERIFY(rig.gv->removeFromGroup({ Obj("fixture", fx[3]) }) > 0);   // Choir: in no cue
+    QTest::qWait(100);
+    QCOMPARE(asked, 0);
+
+    QVERIFY(rig.gv->removeFromGroup(third) > 0);           // Cancel
+    QTRY_COMPARE(asked, 1);
+    QVERIFY2(said.contains("One") && said.contains("“Band” loses Light 3"), qPrintable(said));
+    QTRY_COMPARE(props->fixtureGroup(fx[2]), 40u);
+    QCOMPARE(st->targetFixtures(t), fx.mid(0, 3));
+
+    press = QStringLiteral("stageChangeCues");
+    QVERIFY(rig.gv->removeFromGroup(third) > 0);
+    QTRY_COMPARE(asked, 2);
+    QTRY_COMPARE(st->targetFixtures(t), fx.mid(0, 2));
+    QCOMPARE(props->fixtureGroup(fx[2]), 0u);
+
+    // Undone: the cue has it back, with nothing asked.
+    rig.gv->undoLastMove();
+    QTRY_COMPARE(st->targetFixtures(t), fx.mid(0, 3));
+    QCOMPARE(asked, 2);
+
+    press = QStringLiteral("stageKeepLights");
+    QVERIFY(rig.gv->removeFromGroup(third) > 0);
+    QTRY_COMPARE(asked, 3);
+    QTRY_COMPARE(rig.doc->fixtureGroups().count(), 1);
+    FixtureGroup *kept = rig.doc->fixtureGroups().first();
+    QCOMPARE(kept->name(), QString("Band (as it was)"));
+    QTRY_COMPARE(st->cue(cue)->layers.first().target.groups, QList<quint32>({ kept->id() }));
+    QCOMPARE(st->targetFixtures(st->cue(cue)->layers.first().target), fx.mid(0, 3));
+    QCOMPARE(props->fixtureGroup(fx[2]), 0u);
+}
+
 /* The empty plot's menu: Group ▸ where Group Selected was, Ungroup kept --
    as many items at the top as before. */
 void StudioEdit_Test::theCanvasMenuHasGroupInPlaceOfGroupSelected()
@@ -722,7 +918,7 @@ void StudioEdit_Test::theCanvasMenuHasGroupInPlaceOfGroupSelected()
             top << act->text();
     }
     QVERIFY(!top.contains(QStringLiteral("Group Selected")));
-    QVERIFY(top.contains(QStringLiteral("Stage Group")));
+    QVERIFY(top.contains(QStringLiteral("Group")));
     QVERIFY(top.contains(QStringLiteral("Ungroup")));
     QVERIFY(ContextMenu::checkCanon(&menu).isEmpty());
     QMenu *group = submenuNamed(&menu, QStringLiteral("plotGroup"));

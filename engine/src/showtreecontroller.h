@@ -343,6 +343,35 @@ public:
     /** The cues and reusables with a layer on set @a setId, for people. */
     QStringList usersOfSet(quint32 setId) const;
 
+    /** Set @a setId made fixture group @a groupId everywhere the show uses
+     *  it -- layers, what they carry on from, reusables -- and the set
+     *  taken out, in one undo step (the group stays in the show on undo).
+     *  Refused (@a why) where a cue has a layer on that group already. */
+    bool replaceGroupSet(quint32 setId, quint32 groupId, QString *why = nullptr);
+    /** The cues, for people, where a layer on @a target runs an effect
+     *  (@a effects) or fans its lights (@a fans): in them, lighting the
+     *  same lights in another order looks different. */
+    QStringList orderedUses(const ShowTree::Target &target, bool effects, bool fans) const;
+
+    /** A Stage Group that cues use, whose lights are now others than theirs. */
+    struct StageChange
+    {
+        quint32 set = 0;                ///< the pick (a GroupSet with a stage)
+        QString name;
+        QStringList uses;               ///< usersOfSet()
+        QList<quint32> before;          ///< the lights the cues have
+        QList<quint32> arrived, left;   ///< of the show's fixtures
+    };
+    enum StageAnswer
+    {
+        FollowThem,         ///< the cues change with the plot
+        KeepOldLights,      ///< those cues get a fixture group of the lights they had
+        AskLater            ///< not now (a drag is on): ask again shortly
+    };
+    /** Asked before a change on the plot reaches the cues, in Design (the
+     *  one place, whichever plot action it was). None set: they follow. */
+    void setStageAsker(const std::function<StageAnswer(const QList<StageChange> &)> &asker) { m_stageAsker = asker; }
+
     /** What a cue lights when it picks Stage Group @a stageGroupId (a
      *  MonitorProperties group): the lights in it, in the groups inside it
      *  and on its features. Never a hazard, machinery, a one-shot or a
@@ -1723,6 +1752,12 @@ public:
     bool undo();
     bool redo();
     void clearUndo();
+    /** Fixture group @a groupId was made (@a before empty), or changed from
+     *  @a before (groupXml()): with the last undo step, or as a step of its
+     *  own called @a ownStep. Undone, a group made since stays if something
+     *  outside the tree has taken it up. */
+    void noteGroupStep(quint32 groupId, const QByteArray &before, const QString &ownStep = QString());
+    static QByteArray groupXml(FixtureGroup *group);
     /** Something outside the tree that the last undo step also changed --
      *  the VC buttons an import re-pointed (W0): @a apply(true) once the
      *  step is undone, @a apply(false) once it is redone, so it stays one
@@ -2225,6 +2260,11 @@ private:
     bool refreshStagePicks();
     /** Bakes again when one did (Design only). */
     void followStageGroups();
+    /** What followStageGroups() is about to change in cues. */
+    QList<StageChange> pendingStageChanges() const;
+    void keepStageLights(const StageChange &change);
+    std::function<StageAnswer(const QList<StageChange> &)> m_stageAsker;
+    bool m_askingStage = false;
     QTimer *m_stagePickTimer = nullptr;
 
     /************************************************************************

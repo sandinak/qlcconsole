@@ -66,7 +66,7 @@ QString FixtureGroupUsage::kindName(Kind kind)
         case EffectUse: return tr("Effects");
         case CueUse: return tr("Show Tree cues");
         case LookUse: return tr("Looks");
-        case SetUse: return tr("Group sets");
+        case SetUse: return tr("Old sets");
         case MasterUse: return tr("Group master");
         case SurfaceUse: return tr("Control surface");
         case VirtualConsoleUse: return tr("Virtual Console");

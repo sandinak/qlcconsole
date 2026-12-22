@@ -20,6 +20,7 @@
 #include <QDialogButtonBox>
 #include <QInputDialog>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QVBoxLayout>
 #include <QDialog>
 #include <QAction>
@@ -280,7 +281,7 @@ QStringList ContextMenu::contextItems(const QMenu *menu)
 QString ContextMenus::editHeadLayoutText()        { return ContextMenu::tr("Edit Head Layout…"); }
 QString ContextMenus::fixturePropertiesText()     { return ContextMenu::tr("Fixture Properties…"); }
 QString ContextMenus::locateText()                { return ContextMenu::tr("Locate"); }
-QString ContextMenus::createGroupFromSelectionText() { return ContextMenu::tr("Create Fixture Group from Selection…"); }
+QString ContextMenus::createGroupFromSelectionText() { return ContextMenu::tr("New Fixture Group from Selection…"); }
 QString ContextMenus::splitByHeadTypeText()       { return ContextMenu::tr("Split by Head Type…"); }
 QString ContextMenus::layOutFromStageText()       { return ContextMenu::tr("Lay Out from the Stage…"); }
 QString ContextMenus::usedByText()                { return ContextMenu::tr("Used By"); }
@@ -695,7 +696,7 @@ void ContextMenus::rig(ContextMenu &menu, Doc *doc, const QList<quint32> &groupI
             }, QStringLiteral("ctxLayOutFromStage"));
     }
 
-    /* ---- 4's Create Fixture Group: made here, filed in Selection ▸ ---- */
+    /* ---- 4's New Fixture Group: made here, filed in Selection ▸ ---- */
     QAction *createAct = nullptr;
     if (editable && place.offerCreateGroup && (!fixtures.isEmpty() || groups.size() > 1))
     {
@@ -1256,4 +1257,66 @@ void ContextMenus::function(ContextMenu &menu, Doc *doc, const QList<quint32> &f
                 changed();
         }, QStringLiteral("ctxDeleteFunction"));
     }
+}
+
+/****************************************************************************
+ * Out of a fixture group
+ ****************************************************************************/
+
+bool ContextMenus::removeFromFixtureGroup(Doc *doc, FixtureGroup *group, const QList<quint32> &fixtures,
+                                          QWidget *parent)
+{
+    if (doc == nullptr || group == nullptr)
+        return false;
+    QList<quint32> from;            // the groups that bring them here
+    QStringList lights;
+    for (quint32 fid : fixtures)
+    {
+        const QList<quint32> theirs = group->followedFrom(fid);
+        if (!theirs.isEmpty() && doc->fixture(fid) != nullptr)
+            lights << doc->fixture(fid)->name();
+        for (quint32 gid : theirs)
+            if (!from.contains(gid))
+                from << gid;
+    }
+    if (!from.isEmpty())
+    {
+        QStringList names;
+        for (quint32 gid : from)
+            names << doc->fixtureGroup(gid)->name();
+        const QString theirs = names.join(QStringLiteral(", "));
+        QMessageBox box(QMessageBox::Question, ContextMenu::tr("Remove from Fixture Group"),
+                        lights.count() == 1
+                            ? ContextMenu::tr("“%1” is in “%2” because “%2” keeps up with “%3”.")
+                                  .arg(lights.first(), group->name(), theirs)
+                            : ContextMenu::tr("%1 lights are in “%2” because “%2” keeps up with “%3”.")
+                                  .arg(lights.count()).arg(group->name(), theirs),
+                        QMessageBox::NoButton, parent);
+        box.setObjectName(QStringLiteral("removeFollowed"));
+        box.setInformativeText(ContextMenu::tr("Take them out of “%1” too, or have “%2” stop keeping up with "
+                                               "it and keep the rest of its lights?").arg(theirs, group->name()));
+        QPushButton *there = box.addButton(ContextMenu::tr("Remove from %1").arg(theirs), QMessageBox::AcceptRole);
+        there->setObjectName(QStringLiteral("removeThere"));
+        QPushButton *stop = box.addButton(ContextMenu::tr("Stop Keeping Up"), QMessageBox::ActionRole);
+        stop->setObjectName(QStringLiteral("stopFollowing"));
+        box.setDefaultButton(box.addButton(QMessageBox::Cancel));
+        box.exec();
+        if (box.clickedButton() == there)
+        {
+            for (quint32 gid : from)
+                for (quint32 fid : fixtures)
+                    if (doc->fixtureGroup(gid)->fixtureList().contains(fid))
+                        doc->fixtureGroup(gid)->resignFixture(fid);
+        }
+        else if (box.clickedButton() == stop)
+        {
+            for (quint32 gid : from)
+                group->stopFollowing(gid);
+        }
+        else
+            return false;
+    }
+    for (quint32 fid : fixtures)
+        group->resignFixture(fid);
+    return true;
 }

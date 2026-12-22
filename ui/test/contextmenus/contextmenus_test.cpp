@@ -360,7 +360,7 @@ void ContextMenus_Test::theCanonCatchesDrift()
 
 void ContextMenus_Test::titleCase()
 {
-    for (const char *ok : { "Select All Similar", "Move to Folder", "Create Fixture Group from Selection…",
+    for (const char *ok : { "Select All Similar", "Move to Folder", "New Fixture Group from Selection…",
                             "Remove from “my truss”", "Delete 3 Fixture Groups…", "Why is this on?",
                             "+ Cue", "Lay Out from the Stage…", "Same Y (straight row)", "Rename" })
     {
@@ -430,7 +430,7 @@ void ContextMenus_Test::aFixtureGroupHasOneMenuEverywhere()
         QCOMPARE(canonItems(&menu), canon);
     }
 
-    // The Show Tree's Library: the same, beside its Pin and Make Set….
+    // The Show Tree's Library: the same, beside its Pin.
     {
         ShowTreeView view(nullptr, m_doc);
         view.resize(1200, 800);
@@ -447,7 +447,7 @@ void ContextMenus_Test::aFixtureGroupHasOneMenuEverywhere()
         view.fillLibraryMenu(&menu, row);
         VERIFY_CANON(&menu);
         QCOMPARE(canonItems(&menu), canon);
-        QVERIFY(menu.findChild<QAction *>("stMakeSet") != nullptr);
+        QVERIFY(menu.findChild<QAction *>("stMakeSet") == nullptr);
     }
 
     // The Fixtures tab.
@@ -754,7 +754,7 @@ void ContextMenus_Test::aFixtureHasOneMenuEverywhere()
     QWidget host;
     Monitor mon(&host, m_doc);
     const quint32 fid = m_fixtures.first();
-    /* Create Fixture Group from Selection… is inside Selection ▸ (Q201),
+    /* New Fixture Group from Selection… is inside Selection ▸ (Q201),
        where the place offers it. */
     const QStringList canon = { "ctxFixtureProperties", "ctxLocate", "whyOnAction", "ctxPatch",
                                 "outputRulesAction", "selectionMenu", "selectAllSimilar",
@@ -895,7 +895,7 @@ void ContextMenus_Test::theFixtureGroupItemsWork()
         QCOMPARE(renamed, m_groupA);
     }
 
-    // Two groups: one Create Fixture Group from them, Delete both (asked),
+    // Two groups: one New Fixture Group from them, Delete both (asked),
     // and no Edit Head Layout or Rename for two.
     {
         QMenu menu;
@@ -2199,6 +2199,46 @@ void ContextMenus_Test::everyMenuKeepsTheLaws()
     qWarning().noquote() << "MENU INVENTORY (place | top-level items | order)\n" + g_inventory.join("\n");
     QVERIFY2(!g_inventory.isEmpty(), "the earlier tests built no menus");
     QVERIFY2(g_lawProblems.isEmpty(), qPrintable(g_lawProblems.join("\n")));
+}
+
+/* A light that a followed group brings would come straight back: taking it
+   out asks whether to take it out there or stop keeping up. */
+void ContextMenus_Test::removingAFollowedLightAsksWhere()
+{
+    FixtureGroup *sl = m_doc->fixtureGroup(m_groupA);
+    QVERIFY(sl != nullptr && sl->fixtureList().count() > 1);
+    const quint32 fid = sl->fixtureList().first();
+    FixtureGroup *all = new FixtureGroup(m_doc);
+    all->setName("Towers");
+    QVERIFY(m_doc->addFixtureGroup(all));
+    all->setFollows({ sl->id() });
+    const int whole = all->fixtureList().count();
+    auto press = [](const char *name) {
+        QTimer::singleShot(0, [name]() {
+            if (QWidget *w = QApplication::activeModalWidget())
+            {
+                if (QPushButton *b = w->findChild<QPushButton *>(name))
+                    b->click();
+                else
+                    w->close();
+            }
+        });
+    };
+    press("nothing");
+    QVERIFY(!ContextMenus::removeFromFixtureGroup(m_doc, all, { fid }, nullptr));
+    QCOMPARE(all->fixtureList().count(), whole);
+    press("stopFollowing");
+    QVERIFY(ContextMenus::removeFromFixtureGroup(m_doc, all, { fid }, nullptr));
+    QVERIFY(all->follows().isEmpty());
+    QCOMPARE(all->fixtureList().count(), whole - 1);
+    QVERIFY(sl->fixtureList().contains(fid));
+
+    all->setFollows({ sl->id() });
+    QVERIFY(all->fixtureList().contains(fid));
+    press("removeThere");
+    QVERIFY(ContextMenus::removeFromFixtureGroup(m_doc, all, { fid }, nullptr));
+    QVERIFY(!sl->fixtureList().contains(fid) && !all->fixtureList().contains(fid));
+    QCOMPARE(all->follows(), QList<quint32>({ sl->id() }));
 }
 
 QTEST_MAIN(ContextMenus_Test)

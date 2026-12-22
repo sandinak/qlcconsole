@@ -37,6 +37,7 @@ private slots:
     void init();
     void cleanup();
 
+    void removingAFollowedLightAsksWhere();
     void sectionsLayOutInOrderWithOneSeparatorBetween();
     void theCanonCatchesDrift();
     void titleCase();

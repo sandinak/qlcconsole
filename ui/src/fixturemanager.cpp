@@ -2015,7 +2015,7 @@ void FixtureManager::initActions()
     m_groupAction->setToolTip(tr(
         "Add the selected fixtures and groups to an existing group (a group "
         "comes in as a block), or make a new group of them: click the "
-        "dropdown arrow and pick \"Create Fixture Group from Selection…\" at "
+        "dropdown arrow and pick \"New Fixture Group from Selection…\" at "
         "the bottom of the list."));
 
     m_unGroupAction = new QAction(QIcon(":/ungroup.png"),
@@ -3176,14 +3176,13 @@ void FixtureManager::slotUnGroup()
         resignList << QPair <quint32,quint32> (grp, fxi);
     }
 
-    QListIterator <QPair<quint32,quint32> > it(resignList);
-    while (it.hasNext() == true)
-    {
-        QPair <quint32,quint32> pair(it.next());
-        FixtureGroup* grp = m_doc->fixtureGroup(pair.first);
-        Q_ASSERT(grp != NULL);
-        grp->resignFixture(pair.second);
-    }
+    // Group by group: one question for what a followed group brings back.
+    QMap<quint32, QList<quint32> > byGroup;
+    for (const auto &pair : std::as_const(resignList))
+        byGroup[pair.first] << pair.second;
+    for (auto it = byGroup.constBegin(); it != byGroup.constEnd(); ++it)
+        if (!ContextMenus::removeFromFixtureGroup(m_doc, m_doc->fixtureGroup(it.key()), it.value(), this))
+            return;
 }
 
 QList<FixtureGroup *> FixtureManager::createGroupsFromSelection(const QList<quint32> &fixtureIds,
@@ -3202,7 +3201,7 @@ QList<FixtureGroup *> FixtureManager::createGroupsFromSelection(const QList<quin
 void FixtureManager::slotGroupSelected(QAction* action)
 {
     // m_groupMenu (this action's origin): the existing groups, then
-    // Create Fixture Group from Selection… (no data).
+    // New Fixture Group from Selection… (no data).
     if (action->data().isValid() == false)
     {
         createGroupFromTreeSelection();
@@ -3892,8 +3891,27 @@ void FixtureManager::slotContextMenuRequested(const QPoint &pos)
             if (selGroups.size() == 1)
             {
                 FixtureGroup *g = m_doc->fixtureGroup(selGroups.first());
-                if (g != NULL && g->headSubGroupMap().isEmpty() == false)
+                if (g != NULL && g->headSubGroupMap().isEmpty() == false && g->follows().isEmpty())
                     rebuildComposite = groups_()->addAction(tr("Rebuild Composite from Members"));
+                // Made of other groups: it follows them, until told not to.
+                if (g != NULL && !g->follows().isEmpty())
+                {
+                    QStringList names;
+                    for (quint32 gid : g->follows())
+                        if (const FixtureGroup *of = m_doc->fixtureGroup(gid))
+                            names << of->name();
+                    QAction *keep = groups_()->addAction(tr("Keep Up with %1").arg(names.join(QStringLiteral(", "))));
+                    keep->setObjectName(QStringLiteral("groupFollows"));
+                    keep->setCheckable(true);
+                    keep->setChecked(true);
+                    keep->setToolTip(tr("A light added to them, or taken out, is added or taken out here too. "
+                                        "Off: this group keeps the lights it has now"));
+                    const quint32 own = g->id();
+                    connect(keep, &QAction::triggered, this, [this, own]() {
+                        if (FixtureGroup *grp = m_doc->fixtureGroup(own))
+                            grp->setFollows(QList<quint32>());
+                    });
+                }
             }
         }
 

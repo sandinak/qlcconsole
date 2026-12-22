@@ -236,6 +236,8 @@ private slots:
     void aStageGroupInACueIsItsLightsOnly();
     void aStageGroupInACueFollowsThePlot();
     void aStageGroupIsSavedAsASetAnOlderBuildPlays();
+    void aStageGroupTypedByName();
+    void aSetIsTurnedIntoAFixtureGroup();
     /** A target's fixtures are named as the fixture groups they make up,
      *  and a long remainder as a count ("this is a bit messy"). */
     void aTargetIsNamedByItsWholeGroups();

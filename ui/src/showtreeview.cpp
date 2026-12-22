@@ -128,6 +128,8 @@
 #include "editkeys.h"
 #include "changejournal.h"
 #include "contextmenus.h"
+#include "creategroupsdialog.h"
+#include "headtypegroups.h"
 #include "whyonpanel.h"
 #include "effectrunsmenu.h"
 #include "controllearndialog.h"
@@ -1194,6 +1196,8 @@ protected:
             e->ignore();
     }
 public:
+    /** ShowTreeView::setOfRow() */
+    std::function<quint32(const QTreeWidgetItem *)> setOfRow;
 
 protected:
     QMimeData *mimeData(const QList<QTreeWidgetItem *> &items) const override
@@ -1213,7 +1217,14 @@ protected:
                 case ShowTreeView::LibFixture: xs << id; ++x; break;
                 case ShowTreeView::LibPalette: ps << id; ++p; break;
                 case ShowTreeView::LibFunction: fs << id; ++f; break;
-                case ShowTreeView::LibSet: ss << id; ++t; break;
+                case ShowTreeView::LibSet:
+                case ShowTreeView::LibStage:
+                    if (const quint32 pick = setOfRow ? setOfRow(item) : invalidId(); pick != invalidId())
+                    {
+                        ss << pick;
+                        ++t;
+                    }
+                    break;
                 case ShowTreeView::LibTarget: ts << id; ++a; break;
                 case ShowTreeView::LibReusable: rs << id; ++u; break;
                 case ShowTreeView::LibBlocking: bs << id; ++b; break;
@@ -3407,7 +3418,7 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
             const QStringList parts = link.split(QLatin1Char(':'));
             if (parts.count() != 3)
                 return;
-            const quint32 id = parts.at(2).toUInt();
+            quint32 id = parts.at(2).toUInt();
             if (parts.at(0) == QLatin1String("rm"))
             {
                 const quint32 cueId = currentCueId(), layerId = currentId();
@@ -3424,14 +3435,21 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
                     {
                         Target t = l->target;
                         t.sets.removeAll(id);
-                        m_st->setLayerTarget(cueId, layerId, t, tr("Remove a set from layer"));
+                        m_st->setLayerTarget(cueId, layerId, t, tr("Remove %1 from layer").arg(m_st->groupSet(id) != nullptr ? m_st->groupSet(id)->name
+                                                                                              : tr("a set")));
                     }
                 }
                 return;
             }
             // Show it in the Library (All).
-            const int kind = parts.at(1) == QLatin1String("g") ? LibGroup
-                             : parts.at(1) == QLatin1String("s") ? LibSet : LibFixture;
+            int kind = parts.at(1) == QLatin1String("g") ? LibGroup
+                       : parts.at(1) == QLatin1String("s") ? LibSet : LibFixture;
+            if (kind == LibSet)
+                if (const GroupSet *gs = m_st->groupSet(id); gs != nullptr && gs->stage != 0)
+                {
+                    kind = LibStage;
+                    id = gs->stage;
+                }
             for (QTreeWidgetItemIterator it(m_library); *it; ++it)
             {
                 if ((*it)->data(0, KindRole).toInt() != kind || (*it)->data(0, IdRole).toUInt() != id)
@@ -3528,6 +3546,8 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
         fh->addWidget(m_newPalette);
         v->addLayout(fh);
         m_library = new LibraryWidget(lib);
+        static_cast<LibraryWidget *>(m_library)->setOfRow =
+            [this](const QTreeWidgetItem *item) { return setOfRow(item); };
         m_library->setObjectName("stLibrary");
         m_library->setHeaderHidden(true);
         m_library->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -3728,6 +3748,12 @@ ShowTreeView::ShowTreeView(QWidget *parent, Doc *doc)
     connect(m_doc, &Doc::fixtureGroupAdded, m_libraryTimer, kickTimer);
     connect(m_doc, &Doc::fixtureGroupRemoved, m_libraryTimer, kickTimer);
     connect(m_doc, &Doc::fixtureGroupChanged, m_libraryTimer, kickTimer);
+    // Said on every step of a drag in the Studio: once it has settled.
+    QTimer *stageTimer = new QTimer(this);
+    stageTimer->setSingleShot(true);
+    stageTimer->setInterval(300);
+    connect(m_doc, &Doc::stageGroupsChanged, stageTimer, kickTimer);
+    connect(stageTimer, &QTimer::timeout, m_libraryTimer, kickTimer);
     connect(m_doc, &Doc::paletteAdded, m_libraryTimer, kickTimer);
     connect(m_doc, &Doc::paletteRemoved, m_libraryTimer, kickTimer);
     if (m_doc->monitorProperties() != nullptr)
@@ -9805,8 +9831,8 @@ bool ShowTreeView::addLayersFromLibrary(bool separate)
             groups << id;
         else if (kind == LibFixture && !fixtures.contains(id))
             fixtures << id;
-        else if (kind == LibSet && !sets.contains(id))
-            sets << id;
+        else if (const quint32 set = setOfRow(item); set != invalidId() && !sets.contains(set))
+            sets << set;
     }
     if (groups.isEmpty() && fixtures.isEmpty() && sets.isEmpty())
     {
@@ -9817,34 +9843,197 @@ bool ShowTreeView::addLayersFromLibrary(bool separate)
     return dropTargets(cueId, groups, fixtures, separate, sets);
 }
 
-quint32 ShowTreeView::makeSetFromLibrary(const QString &name)
+quint32 ShowTreeView::setOfRow(const QTreeWidgetItem *item) const
+{
+    const int kind = item->data(0, KindRole).toInt();
+    const quint32 id = item->data(0, IdRole).toUInt();
+    return kind == LibSet ? id : kind == LibStage ? m_st->pickStageGroup(id) : invalidId();
+}
+
+QString ShowTreeView::orderChange(const Target &target, const QList<quint32> &newOrder) const
+{
+    const Target ex = m_st->expandTarget(target);
+    /* Several groups and nothing loose already run as the rig stands, and
+       one group by its grid: both are kept. Loose lights ran in the order
+       they were picked, and beside a group not at all. */
+    const bool effects = !ex.fixtures.isEmpty();
+    const bool fans = m_st->targetFixtures(target) != newOrder;
+    const QStringList cues = effects || fans ? m_st->orderedUses(target, effects, fans) : QStringList();
+    if (cues.isEmpty())
+        return QString();
+    const QString named = cues.count() > 4 ? tr("%1 and %2 more").arg(cues.mid(0, 3).join(QStringLiteral(", ")))
+                                                                 .arg(cues.count() - 3)
+                                           : cues.join(QStringLiteral(", "));
+    return cues.count() == 1
+        ? tr("The effect or fan in cue %1 will run across the lights in a different order.").arg(named)
+        : tr("The effects or fans in cues %1 will run across the lights in a different order.").arg(named);
+}
+
+/** The lights of @a groups and @a fixtures as one fixture group, planned. */
+static HeadTypeGroups::Planned planOneGroup(Doc *doc, const Target &ex, const QString &name)
+{
+    HeadTypeGroups::Options opt;
+    opt.split = HeadTypeGroups::OneGroup;
+    opt.groupIds = ex.groups;
+    opt.follow = true;
+    opt.baseName = name;
+    const QList<HeadTypeGroups::Planned> plan = HeadTypeGroups::plan(doc, ex.fixtures, opt);
+    return plan.isEmpty() ? HeadTypeGroups::Planned() : plan.first();
+}
+
+/** The fixtures of @a heads as the group will list them. */
+static QList<quint32> orderIn(const QMap<QLCPoint, GroupHead> &heads)
+{
+    QList<quint32> out;
+    for (const GroupHead &gh : heads)
+        if (!out.contains(gh.fxi))
+            out << gh.fxi;
+    return out;
+}
+
+bool ShowTreeView::convertSet(quint32 setId)
+{
+    const GroupSet *gs = m_st->groupSet(setId);
+    if (gs == nullptr || gs->stage != 0)
+        return false;
+    Target t;
+    t.sets << setId;
+    const Target ex = m_st->expandTarget(t);
+    const QString name = gs->name;
+    const HeadTypeGroups::Planned plan = planOneGroup(m_doc, ex, name);
+    if (plan.heads.isEmpty())
+        return false;
+    const QString change = orderChange(t, orderIn(plan.heads));
+    if (!change.isEmpty()
+        && QMessageBox::question(this, tr("Turn into a Fixture Group"), change,
+                                 QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Ok)
+        return false;
+    const QList<FixtureGroup *> made = HeadTypeGroups::create(m_doc, { plan });
+    if (made.isEmpty())
+        return false;
+    // Its effects ran as the rig stands, seen whichever way it spreads wider.
+    if (ex.groups.count() > 1)
+        made.first()->setPlotView(FixtureGroup::PlotAuto);
+    const quint32 gid = made.first()->id();
+    QString why;
+    if (!m_st->replaceGroupSet(setId, gid, &why))
+    {
+        m_doc->deleteFixtureGroup(gid);
+        QMessageBox::information(this, tr("Turn into a Fixture Group"), why);
+        return false;
+    }
+    m_st->noteGroupStep(gid, QByteArray());
+    noteRecent(LibGroup, gid);
+    m_hint->setText(tr("%1 is a fixture group now, in every cue that used the set").arg(name));
+    return true;
+}
+
+bool ShowTreeView::collapseLayer(quint32 cueId, quint32 layerId)
+{
+    const Cue *cue = m_st->cue(cueId);
+    const Layer *layer = cue == nullptr ? nullptr : cue->layer(layerId);
+    if (layer == nullptr || layer->target.isOpaque())
+        return false;
+    const Target t = layer->target;
+    const Target ex = m_st->expandTarget(t);
+    const QString name = layer->name.isEmpty() ? m_st->targetLabel(t) : layer->name;
+    const HeadTypeGroups::Planned plan = planOneGroup(m_doc, ex, name);
+    if (plan.heads.isEmpty())
+        return false;
+
+    quint32 gid = FixtureGroup::invalidId();
+    bool made = false;
+    // One with exactly these lights: that one, unless a new one is wanted.
+    if (const FixtureGroup *same = m_doc->fixtureGroup(plan.sameAs))
+    {
+        QMessageBox box(QMessageBox::Question, tr("Make This Layer One Fixture Group"),
+                        tr("“%1” already has exactly these lights.").arg(same->name()),
+                        QMessageBox::NoButton, this);
+        box.setInformativeText(orderChange(t, same->fixtureList()));
+        QPushButton *use = box.addButton(tr("Use “%1”").arg(same->name()), QMessageBox::AcceptRole);
+        QPushButton *fresh = box.addButton(tr("Make a New Group…"), QMessageBox::ActionRole);
+        box.addButton(QMessageBox::Cancel);
+        box.setDefaultButton(use);
+        box.exec();
+        if (box.clickedButton() == use)
+            gid = same->id();
+        else if (box.clickedButton() != fresh)
+            return false;
+    }
+    if (gid == FixtureGroup::invalidId())
+    {
+        QStringList notes;
+        const QString change = orderChange(t, orderIn(plan.heads));
+        if (!change.isEmpty())
+            notes << change;
+        for (quint32 set : t.sets)
+            if (const GroupSet *gs = m_st->groupSet(set); gs != nullptr && gs->stage != 0)
+                notes << tr("The new group has the lights %1 has now. It won't change when "
+                            "%1 changes in the Lighting Studio.").arg(gs->name);
+        CreateGroupsDialog dlg(m_doc, ex.fixtures, ex.groups, name, this);
+        dlg.setOneOnly(tr("Make This Layer One Fixture Group"), notes.join(QLatin1Char('\n')));
+        if (dlg.exec() != QDialog::Accepted || dlg.createdGroups().isEmpty())
+            return false;
+        FixtureGroup *grp = dlg.createdGroups().first();
+        if (ex.groups.count() > 1)
+            grp->setPlotView(FixtureGroup::PlotAuto);       // as its effects ran
+        gid = grp->id();
+        made = true;
+    }
+    Target to;
+    to.groups << gid;
+    if (!m_st->setLayerTarget(cueId, layerId, to, tr("Make layer one fixture group")))
+    {
+        if (made)
+            m_doc->deleteFixtureGroup(gid);
+        QMessageBox::information(this, tr("Make This Layer One Fixture Group"),
+                                 tr("Not changed: a layer inside this one, or the one it is inside, "
+                                    "would no longer fit."));
+        return false;
+    }
+    if (made)
+        m_st->noteGroupStep(gid, QByteArray());
+    noteRecent(LibGroup, gid);
+    return true;
+}
+
+quint32 ShowTreeView::createGroupFromLibrary()
 {
     QList<quint32> groups, fixtures;
+    auto take = [](QList<quint32> &into, const QList<quint32> &ids) {
+        for (quint32 id : ids)
+            if (!into.contains(id))
+                into << id;
+    };
     for (QTreeWidgetItem *item : m_library->selectedItems())
     {
         const int kind = item->data(0, KindRole).toInt();
         const quint32 id = item->data(0, IdRole).toUInt();
-        if (kind == LibGroup && !groups.contains(id))
-            groups << id;
-        else if (kind == LibFixture && !fixtures.contains(id))
-            fixtures << id;
+        if (kind == LibGroup)
+            take(groups, { id });
+        else if (kind == LibFixture)
+            take(fixtures, { id });
+        else if (kind == LibStage)
+            take(fixtures, m_st->stageLights(id));      // its lights, as they are now
         else if (kind == LibSet)
             if (const GroupSet *gs = m_st->groupSet(id))
             {
-                for (quint32 g : gs->groups)
-                    if (!groups.contains(g))
-                        groups << g;
-                for (quint32 f : gs->fixtures)
-                    if (!fixtures.contains(f))
-                        fixtures << f;
+                take(groups, gs->groups);
+                take(fixtures, gs->fixtures);
             }
     }
-    if (groups.isEmpty() && fixtures.isEmpty())
+    const QList<FixtureGroup *> made = CreateGroupsDialog::createFrom(m_doc, fixtures, groups, QString(), this);
+    if (made.isEmpty())
         return invalidId();
-    const quint32 id = m_st->addGroupSet(name, groups, fixtures);
-    if (id != invalidId())
-        noteRecent(LibSet, id);
-    return id;
+    QList<quint32> ids;
+    for (const FixtureGroup *g : made)
+        ids << g->id();
+    noteRecent(LibGroup, ids.first());
+    m_libraryTimer->stop();
+    reloadLibrary();
+    selectLibraryGroups(ids);
+    m_hint->setText(tr("Made %1: drag it onto a cue").arg(made.first()->name()));
+    return ids.first();
 }
 
 QList<quint32> ShowTreeView::selectedLibraryGroups() const
@@ -9887,8 +10076,8 @@ int ShowTreeView::selectSimilarLibraryGroups()
     if (like.isEmpty())
         return 0;
     const int n = selectLibraryGroups(FixtureManager::similarGroups(m_doc, like));
-    // What to do with them: a group set (Make set), offered next.
-    m_hint->setText(n > 1 ? tr("%1 similar groups selected: right-click → Make set… to keep them as a group set")
+    // What to do with them: a fixture group of them, offered next.
+    m_hint->setText(n > 1 ? tr("%1 similar groups selected: right-click → New Fixture Group to keep them as one")
                                 .arg(n)
                           : tr("No other group like it (same folder, same fixtures, as many heads)"));
     return n;
@@ -11979,6 +12168,13 @@ void ShowTreeView::fillLayerMenu(ContextMenu &menu, quint32 cueId, quint32 layer
         split->setEnabled(own->pieces().count() > 1);
         split->setToolTip(tr("One layer per group (and one on its fixtures), each with these looks; "
                              "it keeps tracking as before"));
+        QAction *asOne = structure->addAction(tr("Make This Layer One Fixture Group"), this,
+                                              [this, cueId, layerId]() { collapseLayer(cueId, layerId); });
+        asOne->setObjectName(QStringLiteral("stCollapseLayer"));
+        asOne->setEnabled(!own->target.isOpaque()
+                          && own->target.groups.count() + own->target.fixtures.count() + own->target.sets.count() > 1);
+        asOne->setToolTip(tr("Everything this layer lights becomes one fixture group, and the layer uses it. "
+                             "Its looks stay as they are"));
         // A child layer (§3.5) on part of it: a member of its set, a group
         // inside it, or what the Library has selected.
         if (!own->target.isOpaque())
@@ -12016,8 +12212,8 @@ void ShowTreeView::fillLayerMenu(ContextMenu &menu, quint32 cueId, quint32 layer
                         groups << id;
                     else if (k == LibFixture && !fixtures.contains(id))
                         fixtures << id;
-                    else if (k == LibSet && !sets.contains(id))
-                        sets << id;
+                    else if (const quint32 set = setOfRow(it); set != invalidId() && !sets.contains(set))
+                        sets << set;
                 }
                 QString why = tr("Select groups in the Library first.");
                 if (!dropChildLayers(cueId, layerId, groups, fixtures, sets, false, &why))
@@ -13441,9 +13637,16 @@ void ShowTreeView::noteRecentFromMime(const QMimeData *mime)
 {
     if (mime == nullptr)
         return;
-    auto note = [this, mime](const char *type, int kind) {
+    auto note = [this, mime](const char *type, int noted) {
         for (quint32 id : idsFromMime(mime, type))
         {
+            int kind = noted;
+            if (kind == LibSet)
+                if (const GroupSet *gs = m_st->groupSet(id); gs != nullptr && gs->stage != 0)
+                {
+                    kind = LibStage;
+                    id = gs->stage;
+                }
             const QPair<int, quint32> key(kind, id);
             m_recent.removeAll(key);
             m_recent.prepend(key);
@@ -13460,6 +13663,13 @@ void ShowTreeView::noteRecentFromMime(const QMimeData *mime)
 void ShowTreeView::noteRecent(int kind, quint32 id, const QString &label)
 {
     Q_UNUSED(label)
+    // A picked Stage Group is itself in the Library, not the set that holds it.
+    if (kind == LibSet)
+        if (const GroupSet *gs = m_st->groupSet(id); gs != nullptr && gs->stage != 0)
+        {
+            kind = LibStage;
+            id = gs->stage;
+        }
     const QPair<int, quint32> key(kind, id);
     m_recent.removeAll(key);
     m_recent.prepend(key);
@@ -13577,6 +13787,7 @@ void ShowTreeView::reloadLibrary()
     auto add = [this](QTreeWidgetItem *parent, int kind, quint32 id) -> QTreeWidgetItem * {
         QString text;
         QIcon icon;
+        QList<quint32> leftOut;
         if (kind == LibGroup)
         {
             const FixtureGroup *g = m_doc->fixtureGroup(id);
@@ -13631,8 +13842,17 @@ void ShowTreeView::reloadLibrary()
                     members << fg->name();
             if (!gs->fixtures.isEmpty())
                 members << tr("%n fixture(s)", "", int(gs->fixtures.count()));
-            text = tr("%1 (%2)").arg(gs->name, members.join(QStringLiteral(" + ")));
+            text = tr("%1 (old set: %2)").arg(gs->name, members.join(QStringLiteral(" + ")));
             icon = ItemIcons::targetsIcon(m_doc, gs->groups, gs->fixtures);
+        }
+        else if (kind == LibStage)
+        {
+            const MonitorProperties *mp = m_doc->monitorProperties();
+            const QList<quint32> lights = m_st->stageLights(id, &leftOut);
+            if (mp == nullptr || !mp->hasGroup(id) || lights.isEmpty())
+                return nullptr;
+            text = tr("%1 (%2)").arg(mp->group(id).name).arg(lights.count());
+            icon = ItemIcons::stageGroupIcon();
         }
         else if (kind == LibReusable)
         {
@@ -13660,6 +13880,19 @@ void ShowTreeView::reloadLibrary()
         item->setData(0, IdRole, id);
         if (isPinned(kind, id))
             item->setText(0, QStringLiteral("★ ") + text);
+        if (kind == LibStage)
+        {
+            QStringList names;
+            for (quint32 fid : leftOut)
+                if (const Fixture *f = m_doc->fixture(fid))
+                    names << f->name();
+            item->setToolTip(0, names.isEmpty()
+                ? tr("The lights that stand together here in the Lighting Studio. A cue on it "
+                     "follows: a light added there is in the cue.")
+                : tr("The lights that stand together here in the Lighting Studio. A cue on it "
+                     "follows: a light added there is in the cue.\nLeft out, because they are "
+                     "not lights: %1").arg(names.join(QStringLiteral(", "))));
+        }
         return item;
     };
 
@@ -13669,11 +13902,17 @@ void ShowTreeView::reloadLibrary()
 
     // Fills a Library section with what @a u counts: most used first, then
     // by kind (groups, then values) and name.
-    auto fillUsage = [&add](QTreeWidgetItem *into, const ShowTreeController::Usage &u) {
+    auto fillUsage = [this, &add](QTreeWidgetItem *into, const ShowTreeController::Usage &u) {
         struct Entry { int kind; quint32 id; int count; };
         QList<Entry> entries;
         for (auto it = u.sets.constBegin(); it != u.sets.constEnd(); ++it)
-            entries << Entry { LibSet, it.key(), it.value() };
+        {
+            const GroupSet *gs = m_st->groupSet(it.key());
+            if (gs != nullptr && gs->stage != 0)
+                entries << Entry { LibStage, gs->stage, it.value() };
+            else
+                entries << Entry { LibSet, it.key(), it.value() };
+        }
         for (auto it = u.groups.constBegin(); it != u.groups.constEnd(); ++it)
             entries << Entry { LibGroup, it.key(), it.value() };
         for (auto it = u.fixtures.constBegin(); it != u.fixtures.constEnd(); ++it)
@@ -13786,27 +14025,6 @@ void ShowTreeView::reloadLibrary()
         }
     }
 
-    // Group sets (§1): named sets of groups, made here (Make set).
-    QTreeWidgetItem *setsFolder = folder(all, tr("Group sets"));
-    setsFolder->setData(0, PathRole, QStringLiteral("Group sets"));
-    setsFolder->setToolTip(0, tr("Select groups below, right-click → Make set… (e.g. Towers = SL + SR); "
-                                 "then drag the set onto a cue like a group"));
-    {
-        QList<GroupSet> gsl = m_st->groupSets();
-        std::sort(gsl.begin(), gsl.end(), [](const GroupSet &a, const GroupSet &b) {
-            return a.name.compare(b.name, Qt::CaseInsensitive) < 0;
-        });
-        for (const GroupSet &gs : gsl)
-            add(setsFolder, LibSet, gs.id);
-        if (gsl.isEmpty())
-        {
-            QTreeWidgetItem *none = new QTreeWidgetItem(setsFolder);
-            none->setText(0, tr("(none yet: select groups, right-click → Make set…)"));
-            none->setFlags(Qt::ItemIsEnabled);
-            none->setData(0, KindRole, LibFolder);
-        }
-    }
-
     // Reusable layers and cues (P4): drop one on a cue for a use there.
     {
         QTreeWidgetItem *reuse = folder(all, tr("Reusable"));
@@ -13836,7 +14054,9 @@ void ShowTreeView::reloadLibrary()
 
     // Groups in the Fixture Manager's folders (FixtureGroup::path), nested
     // the same way: folders first, then the groups, each by name.
-    QTreeWidgetItem *groups = folder(all, tr("Groups"));
+    QTreeWidgetItem *groups = folder(all, tr("Fixture Groups"));
+    groups->setToolTip(0, tr("Lights grouped to be lit together. To make one, select lights or groups, "
+                             "right-click → New Fixture Group"));
     groups->setData(0, PathRole, QStringLiteral("Groups"));
     QHash<QString, QTreeWidgetItem *> groupFolders;
     std::function<QTreeWidgetItem *(const QString &)> groupFolder = [&](const QString &path) {
@@ -13888,7 +14108,59 @@ void ShowTreeView::reloadLibrary()
             add(gi, LibFixture, fid);
     }
 
-    // Fixtures in no group (a WLED just added, a spare): a row each, so a
+    // Sets from before 0.7: they play on, until each is made a fixture group.
+    {
+        QList<GroupSet> gsl;
+        for (const GroupSet &gs : m_st->groupSets())
+            if (gs.stage == 0)
+                gsl << gs;
+        std::sort(gsl.begin(), gsl.end(), [](const GroupSet &a, const GroupSet &b) {
+            return a.name.compare(b.name, Qt::CaseInsensitive) < 0;
+        });
+        for (const GroupSet &gs : gsl)
+            if (QTreeWidgetItem *row = add(groups, LibSet, gs.id))
+                row->setToolTip(0, tr("A set made in an earlier version. It plays as it did. Right-click → "
+                                      "Turn into a Fixture Group"));
+    }
+
+    // Stage Groups (the Lighting Studio's Plot layers) with lights in them,
+    // nested as they are there, their own lights under each.
+    if (const MonitorProperties *mp = m_doc->monitorProperties())
+    {
+        QTreeWidgetItem *stage = nullptr;
+        std::function<void(quint32, QTreeWidgetItem *, int)> fill = [&](quint32 parentId, QTreeWidgetItem *into,
+                                                                        int guard) {
+            QList<MonitorProperties::MonitorGroup> inside = mp->childGroups(parentId);
+            std::sort(inside.begin(), inside.end(),
+                      [](const MonitorProperties::MonitorGroup &a, const MonitorProperties::MonitorGroup &b) {
+                return a.name.compare(b.name, Qt::CaseInsensitive) < 0;
+            });
+            for (const MonitorProperties::MonitorGroup &g : std::as_const(inside))
+            {
+                const QList<quint32> lights = m_st->stageLights(g.id);
+                if (lights.isEmpty())
+                    continue;
+                if (stage == nullptr)
+                {
+                    stage = folder(all, tr("Stage Groups"));
+                    stage->setData(0, PathRole, QStringLiteral("Stage Groups"));
+                    stage->setToolTip(0, tr("Things that stand together, grouped in the Lighting Studio. Drag "
+                                            "one onto a cue to light every light in it"));
+                }
+                QTreeWidgetItem *row = add(into != nullptr ? into : stage, LibStage, g.id);
+                if (row == nullptr)
+                    continue;
+                if (guard > 0)
+                    fill(g.id, row, guard - 1);
+                for (quint32 fid : lights)
+                    if (mp->stageGroupOf(fid) == g.id)
+                        add(row, LibFixture, fid);
+            }
+        };
+        fill(0, nullptr, 32);
+    }
+
+    // Fixtures in no fixture group (a WLED just added, a spare): a row each, so a
     // layer can target one without a group made first. Only the patched,
     // ungrouped ones, to keep this short; a grouped fixture is under its
     // group's row, a staged one waits in the Fixture Manager's inventory.
@@ -13908,9 +14180,9 @@ void ShowTreeView::reloadLibrary()
             std::sort(loose.begin(), loose.end(), [](const Fixture *x, const Fixture *y) {
                 return x->name().compare(y->name(), Qt::CaseInsensitive) < 0;
             });
-            QTreeWidgetItem *fx = folder(all, tr("Ungrouped"));
+            QTreeWidgetItem *fx = folder(all, tr("Not in a Group"));
             fx->setData(0, PathRole, QStringLiteral("Fixtures"));
-            fx->setToolTip(0, tr("Patched fixtures that are in no group. Drag one onto a cue like a group: the layer "
+            fx->setToolTip(0, tr("Patched fixtures that are in no fixture group. Drag one onto a cue like a group: the layer "
                                  "is just that fixture. Type a name or model in the filter to find one."));
             for (const Fixture *f : loose)
                 if (QTreeWidgetItem *it = add(fx, LibFixture, f->id()))
@@ -14138,7 +14410,8 @@ void ShowTreeView::fillLibraryMenu(QMenu *out, QTreeWidgetItem *item)
         menu.add(ContextMenu::Remove, tr("Delete…"), [this, id]() { deleteReusable(id); });
         return;
     }
-    if (kind != LibGroup && kind != LibFixture && kind != LibPalette && kind != LibFunction && kind != LibSet)
+    if (kind != LibGroup && kind != LibFixture && kind != LibPalette && kind != LibFunction && kind != LibSet
+        && kind != LibStage)
         return;
     if (!item->isSelected())
         m_library->setCurrentItem(item);
@@ -14153,22 +14426,13 @@ void ShowTreeView::fillLibraryMenu(QMenu *out, QTreeWidgetItem *item)
             selFixtures << sid;
     }
 
-    // ---- The Library's own grouping: Make Set…, right after Select All
-    //      Similar (the groups like these, made a set) ----
-    // Make set (§1): the groups (and fixtures) selected, as one named set.
-    if (kind == LibGroup || kind == LibFixture || kind == LibSet)
-    {
-        QAction *make = menu.add(ContextMenu::Place, tr("Make Set…"), [this]() {
-            bool ok = false;
-            const QString n = QInputDialog::getText(this, tr("Make Set"),
-                                                    tr("Name of the set (e.g. Towers):"), QLineEdit::Normal,
-                                                    QString(), &ok);
-            if (ok && !n.trimmed().isEmpty())
-                makeSetFromLibrary(n.trimmed());
-        }, QStringLiteral("stMakeSet"));
-        make->setToolTip(tr("A named set of the groups selected (⌘-click several), reusable by name "
-                            "in any cue"));
-    }
+    // ---- The Library's grouping: a fixture group of what is selected ----
+    auto createGroup = [this]() { createGroupFromLibrary(); };
+    // Several picked: on top, not only in Selection \u25b8.
+    const int picked = int(m_library->selectedItems().count());
+    if (kind == LibSet || kind == LibStage || picked > 1)
+        menu.add(ContextMenu::Organise, ContextMenus::createGroupFromSelectionText(), createGroup,
+                 QStringLiteral("ctxCreateGroupFromSelection"));
 
     // ---- A fixture group or fixture: the canon's menu, as everywhere ----
     if (kind == LibGroup || kind == LibFixture)
@@ -14178,10 +14442,11 @@ void ShowTreeView::fillLibraryMenu(QMenu *out, QTreeWidgetItem *item)
         place.changed = [this]() { reloadLibrary(); };
         if (kind == LibGroup)
         {
-            // The groups like these, selected -- for Make Set…, right below.
+            // The groups like these, selected -- for New Fixture Group, right below.
             place.selectSimilar = [this]() { selectSimilarLibraryGroups(); };
         }
-        place.offerCreateGroup = false;     // Make Set… is the Library's grouping
+        place.offerCreateGroup = picked < 2;
+        place.createGroup = createGroup;    // stage groups and old sets selected too
         if (!selGroups.isEmpty())
             place.changed = [this, selGroups]() {
                 m_libraryTimer->stop();
@@ -14198,6 +14463,9 @@ void ShowTreeView::fillLibraryMenu(QMenu *out, QTreeWidgetItem *item)
     });
     if (kind == LibSet)
     {
+        menu.add(ContextMenu::Kind, tr("Turn into a Fixture Group"), [this, id]() { convertSet(id); },
+                 QStringLiteral("stConvertSet"))
+            ->setToolTip(tr("Makes a fixture group of its lights and uses it in every cue this set is in"));
         if (!selGroups.isEmpty() || !selFixtures.isEmpty())
             menu.add(ContextMenu::Kind, tr("Set Members to the %n Selected Group(s)", "",
                                            int(selGroups.count() + selFixtures.count())),

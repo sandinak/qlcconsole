@@ -30,6 +30,7 @@
 #include "showtreemodel.h"
 
 class Doc;
+class FixtureGroup;
 
 /** @addtogroup engine Engine
  * @{
@@ -356,6 +357,13 @@ private:
 
     QStringList groupNames() const;
     QStringList setNames() const;
+    /** The Stage Groups with lights in them, by lower-case name, and their
+     *  names as written. */
+    QHash<QString, quint32> stageGroups() const;
+    QStringList stageGroupNames() const;
+    /** Fixture group @a grp (null: a new one) named @a name, made of @a of's
+     *  groups, which it follows, and its fixtures. */
+    FixtureGroup *makeGroup(FixtureGroup *grp, const QString &name, const ShowTree::Target &of);
     /** Stage targets (points, areas, lines) by name: what `aim` takes. */
     QStringList stageTargetNames() const;
     /** Groups (and, for those in a folder, "Movers/Front/Spots"), then

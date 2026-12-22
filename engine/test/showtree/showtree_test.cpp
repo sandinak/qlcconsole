@@ -5682,16 +5682,33 @@ void ShowTree_Test::namesNeedNoQuotes()
     QVERIFY2(r.ok, qPrintable(r.message));
     QVERIFY(called("Warm amber") != nullptr);
 
-    // Group sets: the name is what stands before the groups.
+    // set: a fixture group of the groups, the name what stands before them.
+    auto grouped = [this](const QString &name) -> FixtureGroup * {
+        for (FixtureGroup *g : m_doc->fixtureGroups())
+            if (g->name() == name)
+                return g;
+        return nullptr;
+    };
     r = cmd.run("set Side towers SL SR", ctx);
     QVERIFY2(r.ok, qPrintable(r.message));
-    QCOMPARE(st->groupSets().count(), 1);
-    QCOMPARE(st->groupSets().first().name, QString("Side towers"));
-    QCOMPARE(st->groupSets().first().groups.count(), 2);
+    QCOMPARE(st->groupSets().count(), 0);
+    QVERIFY(grouped("Side towers") != nullptr);
+    QCOMPARE(grouped("Side towers")->follows().count(), 2);
+    const int both = grouped("Side towers")->fixtureList().count();
     r = cmd.run("set side towers SL", ctx);                 // there: its members again
     QVERIFY2(r.ok, qPrintable(r.message));
-    QCOMPARE(st->groupSets().count(), 1);
-    QCOMPARE(st->groupSets().first().groups.count(), 1);
+    QCOMPARE(grouped("Side towers")->follows().count(), 1);
+    QVERIFY(grouped("Side towers")->fixtureList().count() < both);
+    r = cmd.run("set side towers SL", ctx);
+    QVERIFY(!r.ok);
+    // A group with lights of its own is never remade by a slip.
+    r = cmd.run("set SR SL", ctx);
+    QVERIFY(!r.ok);
+    // An older show's set still answers to its name, and gets members again.
+    const quint32 old = st->addGroupSet("Old wings", { grouped("SL")->id() });
+    r = cmd.run("set Old wings SL SR", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(st->groupSet(old)->groups.count(), 2);
 
     // Tab still offers what can follow the name.
     QCOMPARE(cmd.complete("cue + Big chorus blo", ctx), QString("cue + Big chorus block "));
@@ -7792,6 +7809,94 @@ void ShowTree_Test::aStageGroupIsSavedAsASetAnOlderBuildPlays()
     const Collection *coll = qobject_cast<const Collection *>(m_doc->function(st->cue(c1)->collection));
     Scene *scene = qobject_cast<Scene *>(m_doc->function(coll->functions().first()));
     QCOMPARE(int(scene->plotView()), int(FixtureGroup::PlotAbove));
+}
+
+/* A Stage Group is typed by its name like any lights. Where a Fixture Group
+   has the name too, and other lights, the line asks and does nothing. */
+void ShowTree_Test::aStageGroupTypedByName()
+{
+    ShowTreeController *st = m_doc->showTree();
+    MonitorProperties *mp = m_doc->monitorProperties();
+    mp->createGroup(5, "Fountain SR", 0, 0);
+    mp->createGroup(6, "Risers", 0, 0);
+    mp->createGroup(7, "Drapes", 0, 0);                    // no lights: not a name for any
+    mp->setFixtureGroup(m_fixtures[0], 5);
+    mp->setFixtureGroup(m_fixtures[1], 6);
+    FixtureGroup *fountain = group("Fountain SR", { m_fixtures[2], m_fixtures[3] });
+    dimmer(128, "Half");
+    ShowTreeCommand cmd(m_doc, st);
+    ShowTreeCommand::Context ctx;
+    ctx.list = st->addCueList(st->addProduction("P"), "L");
+    ctx.cue = st->addCue(ctx.list, -1, "One");
+    auto layers = [&]() { return st->cue(ctx.cue)->layers; };
+
+    ShowTreeCommand::Result r = cmd.run("risers dimmer Half", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(layers().count(), 1);
+    QCOMPARE(st->groupSet(layers().first().target.sets.value(0))->stage, quint32(6));
+    r = cmd.run("Drapes dimmer Half", ctx);
+    QVERIFY(!r.ok);
+
+    r = cmd.run("Fountain SR dimmer Half", ctx);
+    QVERIFY(!r.ok);
+    QVERIFY2(r.message.contains("Fixture Group") && r.message.contains("stage \"Fountain SR\""), qPrintable(r.message));
+    QCOMPARE(layers().count(), 1);
+    r = cmd.run("stage \"Fountain SR\" dimmer Half", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(layers().count(), 2);
+    QCOMPARE(st->targetFixtures(layers().last().target), QList<quint32>({ m_fixtures[0] }));
+    r = cmd.run("fixture Fountain SR dimmer Half", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+    QCOMPARE(layers().last().target.groups, QList<quint32>({ fountain->id() }));
+
+    // The same lights in both: nothing to ask.
+    mp->setFixtureGroup(m_fixtures[0], 0);
+    mp->setFixtureGroup(m_fixtures[2], 5);
+    mp->setFixtureGroup(m_fixtures[3], 5);
+    r = cmd.run("Fountain SR dimmer Half", ctx);
+    QVERIFY2(r.ok, qPrintable(r.message));
+}
+
+/* An older show's set made a fixture group: every cue that used it uses the
+   group, tracking on as it did, in one undo step. Not where a cue already
+   has a layer on that group. */
+void ShowTree_Test::aSetIsTurnedIntoAFixtureGroup()
+{
+    FixtureGroup *sl = group("SL", { m_fixtures[0], m_fixtures[1] });
+    FixtureGroup *sr = group("SR", { m_fixtures[2], m_fixtures[3] });
+    FixtureGroup *all = group("Towers", { m_fixtures[0], m_fixtures[1], m_fixtures[2], m_fixtures[3] });
+    ShowTreeController *st = m_doc->showTree();
+    const quint32 set = st->addGroupSet("Towers", { sl->id(), sr->id() });
+    Target t;
+    t.sets << set;
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L", ListMode::Tracking);
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    const quint32 c2 = st->addCue(listId, 0, "Two");
+    const quint32 l1 = st->addLayer(c1, t);
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(dimmer(255, "Full"))));
+    auto inTwo = [&]() { ResolvedCue rc; st->resolvedCue(c2, &rc); return rc; };
+    QCOMPARE(inTwo().layers.count(), 1);                   // tracked in
+    QCOMPARE(st->orderedUses(t, true, true), QStringList());
+
+    Target to;
+    to.groups << all->id();
+    const quint32 also = st->addLayer(c2, to);
+    QString why;
+    QVERIFY(!st->replaceGroupSet(set, all->id(), &why));
+    QVERIFY2(why.contains("Two") && why.contains("Towers"), qPrintable(why));
+    QVERIFY(st->groupSet(set) != nullptr);
+    st->removeLayer(c2, also);
+
+    QVERIFY2(st->replaceGroupSet(set, all->id(), &why), qPrintable(why));
+    QVERIFY(st->groupSet(set) == nullptr);
+    QCOMPARE(st->cue(c1)->layers.first().target, to);
+    QCOMPARE(inTwo().layers.count(), 1);
+    QCOMPARE(inTwo().layers.first().target, to);
+    QVERIFY(st->undo());
+    QVERIFY(st->groupSet(set) != nullptr);
+    QCOMPARE(st->cue(c1)->layers.first().target, t);
+    QVERIFY(st->redo());
+    QCOMPARE(st->cue(c1)->layers.first().target, to);
 }
 
 /* A group set is one target of all its members (one scene, each member a

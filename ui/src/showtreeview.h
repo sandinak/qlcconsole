@@ -194,7 +194,11 @@ public:
 
     /** Library item kinds. */
     enum LibraryKind { LibSection = 100, LibFolder, LibGroup, LibFixture, LibPalette, LibFunction, LibSet, LibTarget,
-                       LibReusable, LibPaletteFolder, LibBlocking };
+                       LibReusable, LibPaletteFolder, LibBlocking, LibStage };
+
+    /** The id a Library row puts in Target::sets: a set's own, or a Stage
+     *  Group's (ShowTreeController::pickStageGroup()); invalid for others. */
+    quint32 setOfRow(const QTreeWidgetItem *item) const;
 
     QTreeWidget *tree() const { return m_tree; }
 
@@ -386,9 +390,21 @@ public:
     bool dropChildLayers(quint32 cueId, quint32 parentId, const QList<quint32> &groups,
                          const QList<quint32> &fixtures, const QList<quint32> &sets = QList<quint32>(),
                          bool separate = false, QString *why = nullptr);
-    /** Make set (§1): the groups and fixtures selected in the Library as a
-     *  group set named @a name. Invalid: nothing selected. */
-    quint32 makeSetFromLibrary(const QString &name);
+    /** New Fixture Group: of what is selected in the Library (a Stage
+     *  Group's lights, an old set's members). Returns the first made;
+     *  invalid when nothing is selected or it was cancelled. */
+    quint32 createGroupFromLibrary();
+    /** Turn an old set into a fixture group of the same name in every cue
+     *  that uses it, asking first where an effect or a fan will look
+     *  different. False when it wasn't done. */
+    bool convertSet(quint32 setId);
+    /** Everything layer @a layerId lights as one fixture group, which the
+     *  layer then uses: one that has exactly those lights if there is one,
+     *  else a new one. False when it wasn't done. */
+    bool collapseLayer(quint32 cueId, quint32 layerId);
+    /** Whether an effect or a fan on @a target changes when its lights are
+     *  in @a grp instead: a sentence naming the cues, empty when none. */
+    QString orderChange(const ShowTree::Target &target, const QList<quint32> &newOrder) const;
     /** Select All Similar: every group in the Library like one selected
      *  there (FixtureManager::similarGroups: same folder, same fixtures,
      *  as many heads) -- selected, ready for Make set. Returns how many

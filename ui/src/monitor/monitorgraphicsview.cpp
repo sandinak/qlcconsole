@@ -267,7 +267,7 @@ MonitorGraphicsView::MonitorGraphicsView(Doc *doc, QWidget *parent)
     // Cmd/Ctrl+G groups the selection; Cmd/Ctrl+Shift+G ungroups it.
     QShortcut *groupSc = new QShortcut(QKeySequence(tr("Ctrl+G")), this);
     groupSc->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(groupSc, &QShortcut::activated, this, [this]() { newGroupNow(selectedMapObjects()); });
+    connect(groupSc, &QShortcut::activated, this, [this]() { groupNow(selectedMapObjects()); });
     QShortcut *ungroupSc = new QShortcut(QKeySequence(tr("Ctrl+Shift+G")), this);
     ungroupSc->setContext(Qt::WidgetWithChildrenShortcut);
     connect(ungroupSc, &QShortcut::activated, this, [this]() { ungroupSelectedItems(); });
@@ -10328,7 +10328,7 @@ void MonitorGraphicsView::buildItemMenu(QMenu *menu, const QString &kind, quint3
     QList<QPair<QString, quint32> > objects = place.selection;
     if (!objects.contains(qMakePair(kind, id)))
         objects.prepend(qMakePair(kind, id));
-    QList<QAction *> selectionItems;    // Create Fixture Group…: the canon's, under Selection ▸
+    QList<QAction *> selectionItems;    // New Fixture Group…: the canon's, under Selection ▸
     populateOrganiseMenu(menu, objects, &selectionItems);
     QList<quint32> fixtures;
     for (const auto &o : objects)
@@ -10350,7 +10350,7 @@ void MonitorGraphicsView::buildItemMenu(QMenu *menu, const QString &kind, quint3
         if (!fixtures.contains(id))
             fixtures = { id };
         /* Fixture groups picked in the Layers list too: they stay groups (a
-           block each in Create Fixture Group from Selection…), beside the
+           block each in New Fixture Group from Selection…), beside the
            fixture rows picked -- a mix, as in the Fixtures tab. */
         QList<quint32> groups;
         if (!place.fixtureGroups.isEmpty())
@@ -10719,7 +10719,7 @@ void MonitorGraphicsView::populateOrganiseMenu(QMenu *menu,
 
     /* Groups: the plot's own (folders in Plot layers) -- a new one, one
        already on the layer, or out of the one they are in. */
-    QMenu *groupMenu = menu->addMenu(ItemIcons::stageGroupIcon(), tr("Stage Group"));
+    QMenu *groupMenu = menu->addMenu(ItemIcons::stageGroupIcon(), tr("Group"));
     groupMenu->setObjectName(QStringLiteral("plotGroupMenu"));
     groupMenu->menuAction()->setObjectName(QStringLiteral("plotGroup"));
     fillGroupMenu(groupMenu, objects);
@@ -10745,9 +10745,8 @@ void MonitorGraphicsView::populateOrganiseMenu(QMenu *menu,
                     break;
                 }
         auto removeFrom = [this, fixtures](quint32 fgId) {
-            if (FixtureGroup *fg = m_doc->fixtureGroup(fgId))
-                for (quint32 fid : fixtures)
-                    fg->resignFixture(fid);
+            if (!ContextMenus::removeFromFixtureGroup(m_doc, m_doc->fixtureGroup(fgId), fixtures, this))
+                return;
             m_doc->setModified();
             emit mapStructureChanged();
         };
@@ -10757,7 +10756,7 @@ void MonitorGraphicsView::populateOrganiseMenu(QMenu *menu,
             QAction *off = new QAction(tr("Remove from Fixture Group “%1”").arg(holding.first()->name()), menu);
             connect(off, &QAction::triggered, this, [removeFrom, fgId]() { removeFrom(fgId); });
             if (selectionItems != nullptr)
-                *selectionItems << off;     // with Create Fixture Group…, below
+                *selectionItems << off;     // with New Fixture Group…, below
             else
                 menu->addAction(off);
         }
@@ -10776,7 +10775,7 @@ void MonitorGraphicsView::populateOrganiseMenu(QMenu *menu,
         }
         if (allFixtures)
         {
-            QAction *create = new QAction(tr("Create Fixture Group from Selection…"), menu);
+            QAction *create = new QAction(tr("New Fixture Group from Selection…"), menu);
             connect(create, &QAction::triggered, this, [this, fixtures]() {
                 if (!CreateGroupsDialog::createFrom(m_doc, fixtures, QList<quint32>(), QString(),
                                                     this).isEmpty())
@@ -13697,6 +13696,8 @@ void MonitorGraphicsView::pushUndo(UndoEntry e)
 {
     e.batch = m_openUndoBatch;
     m_moveUndo.append(e);
+    if (!m_redoing)
+        m_lastEdit.start();
     while (m_moveUndo.count() > 50)
         m_moveUndo.removeFirst();
     // A new edit: what was undone before it cannot be done again on top.
@@ -13713,6 +13714,7 @@ void MonitorGraphicsView::undoLastMove()
     // stays where it is, not used up doing nothing.
     if (m_moveUndo.last().designOnly && m_doc->mode() != Doc::Design)
         return;
+    m_lastEdit.invalidate();        // going back asks nothing (askStageChange())
     // Whatever moved back, its count bubble goes with it.
     auto refreshBadges = qScopeGuard([this]() { refreshFixtureCountBadges(); emit undoChanged(); });
     // The whole drag: every entry it recorded, newest first.

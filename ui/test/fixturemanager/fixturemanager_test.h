@@ -69,7 +69,7 @@ private slots:
     /** Clicking a fixture group opens its layout editor. */
     void selectingAGroupOpensItsLayoutEditor();
     /** Integration test for the fixture-group workflow: create two groups
-     *  through the real "Create Fixture Group" dialog (the shared factory
+     *  through the real "New Fixture Group" dialog (the shared factory
      *  Fixture Manager, the Programming tab and the Studio all use), open
      *  one's real layout editor by selecting it (as
      *  selectingAGroupOpensItsLayoutEditor() already proves opens it),
