@@ -708,6 +708,10 @@ void VenueRig::apply(Data &d)
                 FixturePreviewItem fp = house.fixtureProperties(it.key());
                 fp.m_baseItem.m_position += shift;
                 props->setFixtureProperties(it.value(), fp);
+                // Its Stage Group by name: the number may be another's in this show.
+                const quint32 filed = house.fixtureGroup(it.key());
+                if (filed != 0 && house.hasGroup(filed))
+                    props->setFixtureGroup(it.value(), stageGroupNamed(props, filed, house.group(filed).name));
             }
             if (house.fixtureRigPropsMap().contains(it.key()))
                 props->setFixtureRigProps(it.value(), house.fixtureRigProps(it.key()));
@@ -802,6 +806,21 @@ bool VenueRig::putFill(Fill &f, const QMap<quint32, quint32> &remap)
     return true;
 }
 
+quint32 VenueRig::stageGroupNamed(const MonitorProperties *props, quint32 id, const QString &name)
+{
+    if (props->hasGroup(id) && props->group(id).name.compare(name, Qt::CaseInsensitive) == 0)
+        return id;
+    quint32 found = 0;
+    for (const MonitorProperties::MonitorGroup &g : props->groups())
+        if (g.name.compare(name, Qt::CaseInsensitive) == 0)
+        {
+            if (found != 0)
+                return 0;           // two of that name: neither
+            found = g.id;
+        }
+    return found;
+}
+
 void VenueRig::unapply()
 {
     if (m_doc == nullptr || !m_applied)
@@ -870,6 +889,9 @@ bool VenueRig::capture(Data &d) const
                 FixturePreviewItem fp = props->fixtureProperties(id);
                 fp.m_baseItem.m_position -= QVector3D(float(m_offset.x()), float(m_offset.y()), 0.0f);
                 house.setFixtureProperties(id, fp);
+                const quint32 filed = props->fixtureGroup(id);
+                if (filed != 0 && props->hasGroup(filed) && !house.hasGroup(filed))
+                    house.createGroup(filed, props->group(filed).name, MonitorProperties::defaultLayerId);
             }
             if (props->fixtureRigPropsMap().contains(id))
                 house.setFixtureRigProps(id, props->fixtureRigProps(id));
@@ -892,7 +914,12 @@ bool VenueRig::capture(Data &d) const
                 continue;
             n.fixtures << hf;
             if (before.containsFixture(hf.id))
+            {
                 house.setFixtureProperties(hf.id, before.fixtureProperties(hf.id));
+                const quint32 filed = before.fixtureGroup(hf.id);
+                if (filed != 0 && before.hasGroup(filed) && !house.hasGroup(filed))
+                    house.createGroup(filed, before.group(filed).name, MonitorProperties::defaultLayerId);
+            }
             if (before.fixtureRigPropsMap().contains(hf.id))
                 house.setFixtureRigProps(hf.id, before.fixtureRigProps(hf.id));
         }

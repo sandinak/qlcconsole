@@ -3894,6 +3894,49 @@ void VenueRig_Test::roleCueFollowsVenueSwitch()
     QVERIFY(inB);
 }
 
+void VenueRig_Test::houseLightsKeepTheirStageGroup()
+{
+    VenueCorrections *v = venues(m_doc);
+    MonitorProperties *props = m_doc->monitorProperties();
+    FixtureGroup *foh = nullptr;
+    quint32 first = 0, duo = 0;
+    const QString a = captureSetup(m_doc, foh, first, duo);
+    QVERIFY(!a.isEmpty());
+
+    // A house light filed in a Stage Group a cue picks.
+    props->createGroup(7, QStringLiteral("Balcony"), MonitorProperties::defaultLayerId);
+    props->setFixturePosition(first, 0, 0, QVector3D(1000, 3400, 0));
+    props->setFixtureGroup(first, 7);
+    const quint32 set = m_doc->showTree()->pickStageGroup(7);
+    QVERIFY(set != 0);
+    QCOMPARE(m_doc->showTree()->groupSet(set)->fixtures, QList<quint32>() << first);
+    QVERIFY(v->recordRig());
+
+    // Another room: the group stands empty, and is still the cue's.
+    const QString b = v->addVenue(QStringLiteral("Another room"));
+    QVERIFY(v->setActiveVenue(b));
+    QTRY_VERIFY(m_doc->showTree()->groupSet(set)->fixtures.isEmpty());
+
+    // Number 7 is another group's by the time the room is back.
+    props->removeGroup(7);
+    props->createGroup(7, QStringLiteral("Towers"), MonitorProperties::defaultLayerId);
+    props->createGroup(9, QStringLiteral("Balcony"), MonitorProperties::defaultLayerId);
+    QVERIFY(v->setActiveVenue(a));
+    int balcony = 0, towers = 0;
+    for (quint32 id : v->rig()->venueFixtures())
+    {
+        balcony += props->fixtureGroup(id) == 9 ? 1 : 0;
+        towers += props->fixtureGroup(id) == 7 ? 1 : 0;
+    }
+    QCOMPARE(balcony, 1);
+    QCOMPARE(towers, 0);
+
+    // Two of the name: neither is guessed.
+    QCOMPARE(VenueRig::stageGroupNamed(props, 7, QStringLiteral("balcony")), quint32(9));
+    props->createGroup(10, QStringLiteral("Balcony"), MonitorProperties::defaultLayerId);
+    QCOMPARE(VenueRig::stageGroupNamed(props, 7, QStringLiteral("Balcony")), quint32(0));
+}
+
 void VenueRig_Test::aRealShowIntoAVenue()
 {
     const QString showPath = qEnvironmentVariable("QLC_VENUE_REAL_SHOW");

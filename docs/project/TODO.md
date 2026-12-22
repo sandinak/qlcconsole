@@ -97,6 +97,7 @@ release-line headings below say where each item stands now.
 | Site reel: record the website's clips from the app | PR #17 | used for the site; not gated |
 | Roadmap note: performer tracking with UWB tags | `claude/project-thread-oq1d2m` (aad507b4e) | docs only; its text is in "Later" below |
 | Locked and Mounted, Stage Groups and their icons in the Lighting Studio (his ask 2026-12-22; ROI: placing and locking a rig works one way everywhere, no light dragged off by accident; on the existing plot and Plot layers, no new menu bar item) | `claude/project-thread-xf3lvs` | built; pool `--strict` left |
+| Two kinds of group: a cue picks a Stage Group, fixture groups follow the groups they are made of, no more Sets (his pick 2026-12-22; ROI: one less thing to learn, and a name says what it does; replaces a model, adds none) | PR #79, on PR #77 | built 12-22; three choices with him |
 
 **Waiting on the owner:**
 - **Web fixture library phase 2** (Share a definition to OFL / QLC+): the
@@ -130,6 +131,12 @@ STRATEGY.md guardrails):
   that keeps its head grid laid out from where the lights really are, so
   matrix and pixel effects follow the plot when something moves. Today
   **Lay Out from the Stage** fills the grid once.
+  The effect side is built (a group's effects run as the rig stands, from
+  the front or above); its setting waits for a name (his card).
+- **Lesson 2.3 for 0.7**: Make Set… becomes a fixture group; change the
+  lesson, its show files and the course glossary with the 0.7 release, not
+  before (students are on 0.6). Then empty `EXPECTED_STALE` in
+  `tools/check-course-ui-names.py`.
 - **Ruler markers** (his idea 2026-12-22): marks on the plot's rulers that
   draw a line to line things up to, like the number line.
 - **Timeline P3 and P4** (markers bound to sections, a timecode ruler) and

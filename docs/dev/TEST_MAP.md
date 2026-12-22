@@ -3175,3 +3175,4 @@ to B9, are all fixed. Their tests no longer use QEXPECT_FAIL.
 | Mnew | A plot edit that changes a cue | Asked first: cancel restores the plot, change, or keep the old lights as a fixture group; undo never asks | **StudioEdit_Test::aPlotEditAsksBeforeItChangesACue** |
 | Mnew | A group of groups on the stage | Blocks lie as they stand; it follows its groups | **HeadTypeGroups_Test::groupsOnTheStageLieAsTheyStandAndAreFollowed** |
 | Mnew | Taking a light out of a group that follows | Asked: out of the group it comes from too, or stop keeping up; cancel does nothing | **ContextMenus_Test::removingAFollowedLightAsksWhere** |
+| Mnew | A house light in a Stage Group | Still in it, by name, after another venue; two groups of the name and none is guessed; Show Review names a cue whose Stage Group has no lights | **VenueRig_Test::houseLightsKeepTheirStageGroup**, **ShowReview_Test::pal05** |

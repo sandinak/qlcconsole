@@ -943,13 +943,14 @@ void MonitorGraphicsView::fillGroupMenu(QMenu *menu, const QList<QPair<QString, 
     made->setObjectName(QStringLiteral("plotNewGroup"));
     FocusMenu::setAvailable(made, blocked.isEmpty() ? apart : blocked,
                             tr("Put these in a Stage Group of their own: they select, move and lock together"));
-    const bool lights = std::any_of(objects.begin(), objects.end(), [](const QPair<QString, quint32> &o) {
-        return o.first == QLatin1String("fixture");
-    });
+    QList<quint32> lightIds;
+    for (const auto &o : objects)
+        if (o.first == QLatin1String("fixture"))
+            lightIds << o.second;
     QAction *lit = nullptr;
-    if (lights)
+    if (!lightIds.isEmpty())
     {
-        lit = menu->addAction(QIcon(QStringLiteral(":/group.png")), tr("New Fixture Group (Light Together)…"),
+        lit = menu->addAction(ItemIcons::targetsIcon(m_doc, QList<quint32>(), lightIds), tr("New Fixture Group (Light Together)…"),
                               this, [this, objects]() { newFixtureGroupFrom(objects); });
         lit->setObjectName(QStringLiteral("plotNewFixtureGroup"));
         FocusMenu::setAvailable(lit, m_doc->mode() == Doc::Design ? QString() : blocked,
@@ -965,6 +966,12 @@ void MonitorGraphicsView::fillGroupMenu(QMenu *menu, const QList<QPair<QString, 
         QAction *none = menu->addAction(tr("No Stage Groups on This Layer Yet"));
         none->setObjectName(QStringLiteral("plotNoGroups"));
         none->setEnabled(false);
+    }
+    else
+    {
+        QAction *head = menu->addAction(tr("Add to a Stage Group:"));
+        head->setObjectName(QStringLiteral("plotAddHeading"));
+        head->setEnabled(false);
     }
     for (quint32 gid : groups)
     {
