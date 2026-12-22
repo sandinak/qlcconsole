@@ -544,7 +544,7 @@ QStringList rightClick(Walk &walk, QTreeWidget *tree, QTreeWidgetItem *row, cons
     return menu.offered;
 }
 
-const int kColAddress = 4;
+const int kColAddress = 3;
 const int kColShow = 8;
 const int kColStatus = 9;
 
@@ -691,7 +691,7 @@ void RdmWalk_Test::findAndSetUpOnAWiredLine()
         "In the Show: the unit at 1 reads \"SL Spot?\" (the fixture at its address), the unit at 101 \"not patched\"",
         QString("%1; %2").arg(a->text(kColShow), c->text(kColShow)));
     SEE("2", a->text(kColStatus).contains("overlaps") && b->text(kColStatus).contains("overlaps"),
-        "Status: the units at 1 (1-16) and 5 (5-20) say they overlap",
+        "Status: the units at 1 (1-8) and 5 (5-12) say they overlap",
         QString("%1; %2").arg(a->text(kColStatus), b->text(kColStatus)));
     walk.shot("found", dlg);
 
