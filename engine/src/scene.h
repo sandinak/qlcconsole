@@ -29,6 +29,7 @@
 #include <QSet>
 
 #include "genericfader.h"
+#include "palettefade.h"
 #include "fadechannel.h"
 #include "scenevalue.h"
 #include "scenetransition.h"
@@ -404,22 +405,7 @@ public:
      *  FadeFollow (only on an effect: a Show Tree effect that follows its
      *  cue) is the fade this scene is started / stopped with. */
     static constexpr int FadeFollow = -2;
-    struct PaletteFade
-    {
-        int fadeInMs = -1;
-        int fadeOutMs = -1;
-        /** How long the look waits before it starts to fade in, ms (the
-         *  colour waits 2 s, then goes). Its fade out has no wait. */
-        uint delayMs = 0;
-        /** Its own curve (FadeShape::Shape); FadeShape::Inherit: the
-         *  one of the cue that started the scene
-         *  (Function::inheritedFadeShape()), else straight. */
-        int shape = -1;
-        bool isEmpty() const { return fadeInMs == -1 && fadeOutMs == -1 && delayMs == 0 && shape == -1; }
-        bool operator==(const PaletteFade &o) const
-        { return fadeInMs == o.fadeInMs && fadeOutMs == o.fadeOutMs && delayMs == o.delayMs && shape == o.shape; }
-        bool operator!=(const PaletteFade &o) const { return !(*this == o); }
-    };
+    using PaletteFade = ::PaletteFade;
 
     /** The fade in / out times alone: its wait and its curve stay. */
     void setPaletteFade(quint32 paletteId, int fadeInMs, int fadeOutMs);

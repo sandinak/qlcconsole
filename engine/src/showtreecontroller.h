@@ -33,7 +33,8 @@
 #include "showtreemodel.h"
 #include "showtreenotes.h"
 #include "qlcpalette.h"
-#include "scene.h"
+#include "palettefade.h"
+#include "scenevalue.h"
 
 class QXmlStreamReader;
 class QXmlStreamWriter;
@@ -1854,7 +1855,7 @@ private:
         /** A look's own timing (Scene::setPaletteFade; an effect's
          *  Scene::FadeFollow: the cue's). None: an effect snaps, any
          *  other look fades with its cue. */
-        QHash<quint32, Scene::PaletteFade> fades;
+        QHash<quint32, PaletteFade> fades;
         QString signature() const;
     };
     /** The scenes cue @a index of @a list plays, from @a resolved. A line

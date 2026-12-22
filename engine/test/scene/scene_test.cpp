@@ -1778,7 +1778,6 @@ void Scene_Test::aLookWaitsThenFadesOnItsCurve()
     back.setPaletteFade(dim->id(), 500, 600);
     QCOMPARE(back.paletteFade(dim->id()).delayMs, 100u);
     QCOMPARE(back.paletteFade(dim->id()).shape, int(FadeShape::SCurve));
-    delete doc;
 }
 
 QTEST_APPLESS_MAIN(Scene_Test)
