@@ -1348,17 +1348,26 @@ void BenchWalk_Test::s2cSpaceNeverGoesFromAFieldOrTheCheck()
     QVERIFY(cueNo != nullptr && cueNo->isVisible());
     QTest::mouseClick(cueNo, Qt::LeftButton);
     QCoreApplication::processEvents();
+    if (QWindow *w = QGuiApplication::focusWindow())
+    {
+        QTest::simulateEvent(w, true, Qt::Key_3, Qt::NoModifier, "3", false, 1);
+        QTest::simulateEvent(w, false, Qt::Key_3, Qt::NoModifier, "3", false, 1);
+    }
+    QCoreApplication::processEvents();
     to = space();
-    /* Not a text field for this: the Run tab's own GO area. Space there is GO
-       by design (ed9a6b929, 12-05, 0.6 too: no cue number has a space), and
-       the box's tooltip says so. Pinned; then the list is stopped again. */
-    SEE(2, said.size() == 1 && ch->isRunning() && cueNo->toolTip().contains("Space is still GO"),
-        "Space in the Run tab's Cue # box: GO, as its tooltip says",
+    /* The owner, 2026-12-22 ("space: yes"): Space while typing a cue number
+       is no GO (it was, by design, since ed9a6b929): the box swallows it,
+       and the window's Space GO in Operate doesn't take it either. */
+    SEE(2, quiet() && cueNo->text() == QLatin1String("3"),
+        "Space in the Run tab's Cue # box, after typing 3: no GO, the box reads \"3\"",
         result(to) + QString("; the box reads \"%1\"; tooltip \"%2\"").arg(cueNo->text(), cueNo->toolTip()));
     walk.shot("space-in-cue-number", m_app);
     cueNo->clear();
-    doc->masterTimer()->stopAllFunctions();
-    QTRY_VERIFY(!ch->isRunning());
+    if (ch->isRunning())
+    {
+        doc->masterTimer()->stopAllFunctions();
+        QTRY_VERIFY(!ch->isRunning());
+    }
     QTest::qWait(1200);         // past the double-GO guard
 
     // 3. Operate, the Show Tree tab: Filter the Library, then the command line.
