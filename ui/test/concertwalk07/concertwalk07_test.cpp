@@ -514,17 +514,6 @@ QString colourSummary(const QList<QByteArray> &f, const QList<Pixel> &pixels)
     return QString("commonest %1; brightest %2").arg(common.join(", "), colourName(brightest));
 }
 
-/** A row of pixels as a person sees it: . dark, : background, o part lit, O lit. */
-QString strip(const QList<QByteArray> &f, const QList<Pixel> &pixels)
-{
-    QString s;
-    for (const Pixel &p : pixels)
-    {
-        const int l = levelOf(colourOf(f, p));
-        s += l >= 200 ? QLatin1Char('O') : l >= 100 ? QLatin1Char('o') : l >= 8 ? QLatin1Char(':') : QLatin1Char('.');
-    }
-    return s;
-}
 
 /* ---- The common steps: cue, Library, + Layer, ✎ Workbench, + Effect ---- */
 
@@ -719,13 +708,6 @@ void buildConcertShow(Doc *doc, ConcertShow *show, Rig *rig)
     startShow(doc, show, { "Walk In", "Zips", "Climb", "Shapes", "Lasers", "Pattern Laser", "Bows" });
 }
 
-/* ---- The DMX ---- */
-
-Pixel pixelOf(Doc *doc, Fixture *f, int head)
-{
-    const QList<Pixel> all = pixelsOf(doc, { f });
-    return head >= 0 && head < all.size() ? all.at(head) : Pixel();
-}
 
 int valueAt(const QList<QByteArray> &f, quint32 universe, quint32 channel)
 {
