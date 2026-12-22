@@ -154,8 +154,9 @@ public:
     static void setRendererFactory(const RendererFactory &factory);
 
 private:
+    /** A new output, living in this song's thread whichever thread asks */
     AudioRenderer *makeRenderer();
-    /** Stop and drop @p r (on its owner's thread) */
+    /** Stop @p r now; it is deleted by its thread's event loop */
     static void dropRenderer(AudioRenderer *r);
 
     mutable QMutex m_primeMutex;

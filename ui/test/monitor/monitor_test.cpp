@@ -65,6 +65,10 @@
 #include <QTreeWidget>
 #include <QProxyStyle>
 #include <QSettings>
+#include <QJSEngine>
+#include <QJSValue>
+#include <QRegularExpression>
+#include <QThread>
 #include "showtreecontroller.h"
 #include "fixturegroup.h"
 
@@ -104,6 +108,7 @@
 #include "fountain.h"
 #include "effectscriptrunner.h"
 #include "effectscriptcache.h"
+#include "effectscript.h"
 #include "monitorlayerspanel.h"
 #include "itemlock.h"
 #include "monitorinventorypanel.h"
@@ -25500,6 +25505,108 @@ void Monitor_Test::aWledLanternShowsItsEffectLedByLed()
     const Counts diffuseAngled = render(StructureStudioView::Angled, "diffuse-angled");
     QVERIFY2(diffuseAngled.lit > clearAngled.lit,
              qPrintable(QString("angled lit %1 vs clear %2").arg(diffuseAngled.lit).arg(clearAngled.lit)));
+}
+
+/* The Rig Overview draws its fixtures on several threads, but a WLED prop on
+   a pixel path (a staff, a fountain's ring) runs an effect script for its
+   LEDs, and a script belongs to one thread. Run on the drawing pool, every
+   value it dropped was queued for a thread that never frees it: memory grew
+   for as long as the Rig Overview was open. */
+void Monitor_Test::pixelPropsRunTheirEffectsOnTheGuiThread()
+{
+    QLCFixtureDef *def = new QLCFixtureDef();
+    QCOMPARE(def->loadXML(QString(QLC_TEST_RESOURCE_ROOT) + "fixtures/WLED/WLED-Effect-Mode.qxf"),
+             QFile::NoError);
+    QLCFixtureMode *mode = def->mode("Effect (15ch)");
+    QVERIFY(mode != nullptr);
+
+    Doc *doc = new Doc(this);
+    auto dropDoc = qScopeGuard([doc]() { delete doc; });
+    QVERIFY(doc->fixtureDefCache()->addFixtureDef(def));
+    doc->effectScriptRunner()->cache()->addDirectory(QDir(QString(QLC_TEST_RESOURCE_ROOT) + "effectscripts"));
+    MonitorProperties *props = doc->monitorProperties();
+    props->setGridUnits(MonitorProperties::Meters);
+    props->setGridSize(QVector3D(12, 6, 8));
+
+    // Enough of them that the frame is shared out between threads.
+    const int COUNT = 32;
+    for (int i = 0; i < COUNT; ++i)
+    {
+        Fixture *wand = new Fixture(doc);
+        wand->setName(QString("Wand %1").arg(i + 1));
+        wand->setFixtureDefinition(def, mode);
+        wand->setAddress(quint32(i * 15));
+        QVERIFY(doc->addFixture(wand));
+        props->setFixturePosition(wand->id(), 0, 0,
+                                  QVector3D(1000.0f + 300.0f * float(i), 3000.0f, 0.0f));
+        FixtureRigProps rp = props->fixtureRigProps(wand->id());
+        rp.pixelPath = PixelPath::Wand;
+        props->setFixtureRigProps(wand->id(), rp);
+        QByteArray u(512, char(0));
+        const int a = int(wand->address());
+        u[a] = char(255); u[a + 1] = char(28); u[a + 3] = char(128);    // master, Chase, intensity
+        u[a + 6] = char(255); u[a + 10] = char(255); u[a + 14] = char(255);
+        wand->setChannelValues(u);
+    }
+
+    StructureStudioView v(doc, StructureStudioView::StageKind, 0);
+    v.resize(900, 640);
+    v.reload();
+    v.setPlane(StructureStudioView::Angled);
+    v.setAngledView(-25.0, 28.0);
+    v.setLiveValues(true);
+    v.setRenderThreads(4);
+    for (int k = 0; k < 3; ++k)
+        QVERIFY(!v.grab().isNull());
+
+    // Each wand's effect ran, on this thread.
+    LanternPixels *pixels = v.m_lanternPixels;
+    QCOMPARE(pixels->m_states.size(), qsizetype(COUNT));
+    QVERIFY(!pixels->m_scripts.isEmpty());
+    for (const QSharedPointer<EffectScript> &script : std::as_const(pixels->m_scripts))
+    {
+        QVERIFY(!script.isNull());
+        QVERIFY2(script->engine()->thread() == QThread::currentThread(),
+                 "an effect script was started on a drawing thread");
+    }
+
+    // Asked from another thread, no script runs: the look's flat colour.
+    Fixture *first = doc->fixtures().first();
+    LanternPixels lp(doc);
+    LanternPixels::Frame f;
+    const QByteArray vals = first->channelValues().left(15);
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("asked off its own thread"));
+    QScopedPointer<QThread> other(QThread::create([&]() {
+        f = lp.frame(first, vals, 16, Qt::red, 1.0, true);
+    }));
+    other->start();
+    QVERIFY(other->wait());
+    QCOMPARE(f.source, LanternPixels::Flat);
+    QCOMPARE(f.leds.count(QColor(255, 0, 0)), 16);
+    QVERIFY(lp.m_scripts.isEmpty());
+
+    /* A fade sweeps the Effect channel past every effect on its way: none of
+       those passed loads a script, the one it stops on does. */
+    f = lp.frame(first, vals, 16, Qt::red, 1.0, true);
+    QCOMPARE(f.source, LanternPixels::Script);
+    QCOMPARE(lp.m_scripts.size(), qsizetype(1));
+    QElapsedTimer sweep;
+    sweep.start();
+    for (int effect = 29; effect < 187; ++effect)
+    {
+        QByteArray passing = vals;
+        passing[1] = char(effect);
+        lp.frame(first, passing, 16, Qt::red, 1.0, true);
+    }
+    // One more only for each whole wait the machine stalled for.
+    QVERIFY2(lp.m_scripts.size() <= 1 + int(sweep.elapsed() / 150),
+             qPrintable(QString("%1 scripts loaded by a sweep").arg(lp.m_scripts.size())));
+    QByteArray stopped = vals;
+    stopped[1] = char(2);                                           // Breathe
+    f = lp.frame(first, stopped, 16, Qt::red, 1.0, true);
+    QCOMPARE(f.source, LanternPixels::Flat);
+    QVERIFY(f.tag.isEmpty());
+    QTRY_COMPARE(lp.frame(first, stopped, 16, Qt::red, 1.0, true).source, LanternPixels::Script);
 }
 
 /* "put a sock on trusses that would diffuse for internal led bars .. a sock
