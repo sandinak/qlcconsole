@@ -1459,6 +1459,41 @@ void MonitorProperties_Test::loadedGlassNamesAreKeptAndSaved()
     QVERIFY(bp->goboNames(aId).isEmpty());
 }
 
+/* GoboLibrary caches a channel's stand-in slots by its address. A channel
+   destroyed and another made at the same address (the allocator hands it
+   back: one show's definitions freed, the next show's loaded) must get its
+   own answer, not the old one's (ShowReviewShows' FIX-17 came and went with
+   the build). Each round frees a gobo channel and makes a rotation channel,
+   then the reverse; the pointers often repeat, and whether they do or not
+   each must read right. */
+void MonitorProperties_Test::aChannelAtAFreedOnesAddressGetsItsOwnStandIns()
+{
+    auto make = [](bool rotation) {
+        QLCChannel *ch = new QLCChannel();
+        ch->setName(rotation ? QStringLiteral("Gobo Rotation") : QStringLiteral("Gobo"));
+        ch->setGroup(QLCChannel::Gobo);
+        ch->addCapability(new QLCCapability(0, 9, QStringLiteral("Open")));
+        ch->addCapability(new QLCCapability(10, 19, QStringLiteral("Flower")));
+        ch->addCapability(new QLCCapability(20, 29, QStringLiteral("Spots")));
+        return ch;
+    };
+    int same = 0;
+    for (int round = 0; round < 8; ++round)
+    {
+        const bool firstIsRotation = (round % 2) == 1;
+        QLCChannel *a = make(firstIsRotation);
+        QCOMPARE(GoboLibrary::standInCaps(a).size(), firstIsRotation ? 0 : 2);
+        const void *was = a;
+        delete a;
+        QLCChannel *b = make(!firstIsRotation);
+        same += (static_cast<const void *>(b) == was) ? 1 : 0;
+        QCOMPARE(GoboLibrary::standInCaps(b).size(), firstIsRotation ? 2 : 0);
+        QCOMPARE(GoboLibrary::standInGlass(b).size(), firstIsRotation ? 2 : 0);
+        delete b;
+    }
+    qDebug() << "a channel came back at a freed one's address in" << same << "of 8 rounds";
+}
+
 void MonitorProperties_Test::theGoboLibraryImportsAndResolves()
 {
     QTemporaryDir home;

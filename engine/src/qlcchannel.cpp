@@ -29,6 +29,7 @@
 
 #include "qlcchannel.h"
 #include "qlccapability.h"
+#include "gobolibrary.h"
 
 #define KXMLQLCChannelGroupIntensity   QStringLiteral("Intensity")
 #define KXMLQLCChannelGroupColour      QStringLiteral("Colour")
@@ -93,6 +94,7 @@ QLCChannel *QLCChannel::createCopy()
 
 QLCChannel::~QLCChannel()
 {
+    GoboLibrary::forgetChannel(this);
     while (m_capabilities.isEmpty() == false)
         delete m_capabilities.takeFirst();
 }
