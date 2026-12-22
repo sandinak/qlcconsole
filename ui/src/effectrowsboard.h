@@ -22,6 +22,7 @@
 
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 #include "boardtransport.h"
 
@@ -38,6 +39,17 @@ namespace EffectRowsBoard
 QList<BoardTransport::EffectSetting> settings(Doc *doc, quint32 cueId, quint32 layerId);
 /** A fader there: EffectRows::setParam() for this cue, one undo step a gesture. */
 bool set(Doc *doc, quint32 cueId, quint32 layerId, const QString &key, const QString &param, double value);
+/** The jog on the Effect level (spare-keys plan step 4): the effects the
+ *  layer's first effect can be swapped for, in turn order -- every effect
+ *  of its kind (a colour effect: the colour effects) by name, each
+ *  followed by its presets -- and in @p current the one it plays (-1:
+ *  none of them). None: no effect, or a WLED device's own. */
+QStringList choices(Doc *doc, quint32 cueId, quint32 layerId, int *current = nullptr);
+/** That effect swapped for choices()' @p index in this cue: a copy of it
+ *  for this cue (the effect it was stays where else it plays) running the
+ *  new one, its shared settings (the speed it keeps time with, its
+ *  spread...) carried over. One Show Tree step. False: nothing changed. */
+bool choose(Doc *doc, quint32 cueId, quint32 layerId, int index);
 }
 
 #endif

@@ -10538,7 +10538,8 @@ void SurfaceSim_Test::eachLightsVPotTurnsItsPositionColourOrBeam()
     const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
     const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
     QVERIFY(list != nullptr && !list->cues.isEmpty());
-    st->pickCue(list->cues.at(0).id);
+    const quint32 c1 = list->cues.at(0).id;    // (the pointer goes with the next tree step)
+    st->pickCue(c1);
 
     // Show Tree mode, ▶ opens the layer, ▼ goes into it: a fader a light.
     QVERIFY(xtKey(xt, kXtAudio));
@@ -10583,7 +10584,7 @@ void SurfaceSim_Test::eachLightsVPotTurnsItsPositionColourOrBeam()
     QCOMPARE(bt->vpotPart(u, s1), int(BoardCueEdit::Red));
     QVERIFY2(xtStripLine(m_stub, 1).value(s1).startsWith(QStringLiteral("R ")),
              qPrintable(xtStripLine(m_stub, 1).join(QLatin1Char('|'))));
-    const QByteArray cueLevels = st->cueLevels(list->cues.at(0).id).value(spots.at(0)->id());
+    const QByteArray cueLevels = st->cueLevels(c1).value(spots.at(0)->id());
     const int red = cueLevels.size() > 3 ? int(uchar(cueLevels.at(3))) : 0;
     QVERIFY(turn(s1, 3));
     settle();
@@ -10649,6 +10650,139 @@ void SurfaceSim_Test::eachLightsVPotTurnsItsPositionColourOrBeam()
     QVERIFY(xtKey(xt, 97));
     settle();
     QCOMPARE(bt->vpotFamily(u), VP::Position);
+}
+
+/* Spare-keys plan step 4 (owner OK 12-18): OUTPUTS puts the open layer's
+   effect on the faders straight from the cue's layers; the jog swaps the
+   effect for the next of its kind, live; each swap undoes the one before
+   (one step however far it spins); ENTER keeps it, UNDO puts the one it
+   was back; OUTPUTS again goes back up. */
+void SurfaceSim_Test::outputsPutsTheEffectOnTheFadersAndTheJogSwapsIt()
+{
+    const quint32 u = plugXTouch(m_doc, m_stub);
+    QVERIFY(u != UINT_MAX);
+    SimMidiDevice xt(m_doc, m_stub, kXTouchPort, u, QStringLiteral("Behringer X-Touch"));
+    BoardTransport *bt = m_doc->controlMap()->transport();
+    ShowTreeController *st = m_doc->showTree();
+    using Lv = BoardTransport::Level;
+    const ShowTree::CueList *list = st->cueList(m_doc->controlMap()->runTabList());
+    QVERIFY(list != nullptr && !list->cues.isEmpty());
+    const quint32 c1 = list->cues.at(0).id;
+    const quint32 layer1 = list->cues.at(0).layers.first().id;
+    const quint32 listId = list->id;      // (the pointer goes with the next tree step)
+    // The UI's effect list, faked: three effects of a kind; a swap is a real Show Tree
+    // step (here the cue's name, so the test reads which one plays).
+    const QStringList names = { QStringLiteral("Alpha"), QStringLiteral("Beta"), QStringLiteral("Gamma") };
+    QVERIFY(st->renameNode(c1, QStringLiteral("Alpha")));
+    auto playing = [st, c1]() { return st->cue(c1)->name; };
+    BoardTransport::EffectSetting speed;
+    speed.key = QStringLiteral("Effect.Dimmer");
+    speed.param = QStringLiteral("speed");
+    speed.label = QStringLiteral("Speed");
+    speed.text = QStringLiteral("5.0");
+    speed.max = 10.0;
+    speed.value = 5.0;
+    quint32 open = ShowTree::invalidId();
+    QList<int> chosen;
+    BoardTransport::EditHandler h;
+    h.openLayer = [&open](quint32, quint32 layerId) { open = layerId; };
+    h.openLayerId = [&open]() { return open; };
+    h.effectSettings = [&](quint32 cueId, quint32 layerId) {
+        return cueId == c1 && layerId == layer1 ? QList<BoardTransport::EffectSetting>{ speed }
+                                                : QList<BoardTransport::EffectSetting>();
+    };
+    h.effectChoices = [&](quint32 cueId, quint32 layerId, int *current) {
+        if (current != nullptr)
+            *current = int(names.indexOf(playing()));
+        return cueId == c1 && layerId == layer1 ? names : QStringList();
+    };
+    h.chooseEffect = [&](quint32 cueId, quint32 layerId, int index) {
+        chosen << index;
+        return cueId == c1 && layerId == layer1 && st->renameNode(c1, names.value(index));
+    };
+    bt->setEditHandler(h);
+    const auto letGo = qScopeGuard([bt]() { bt->clearEditHandler(); });
+    QSignalSpy said(bt, &BoardTransport::said);
+    const int kOutputs = 68;
+    auto jog = [&xt](int steps) {
+        for (int i = 0; i < qAbs(steps); ++i)
+            if (!xt.cc(1, 60, steps > 0 ? 1 : 65))
+                return false;
+        return true;
+    };
+
+    QVERIFY(xtKey(xt, kXtAudio));
+    st->pickCue(c1);
+    settle();
+    QVERIFY(xtKey(xt, 99));             // ▶: All open
+    settle();
+    QCOMPARE(bt->level(u), Lv::Cue);
+    QCOMPARE(xt.lamp(128 + kOutputs), 127);
+    // OUTPUTS at the cue's layers: straight into All's effect.
+    QVERIFY(xtKey(xt, kOutputs));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Effect);
+    QCOMPARE(xt.lamp(128 + kOutputs), 1);
+    QCOMPARE(xtStripLine(m_stub, 0).value(0), QStringLiteral("Speed"));
+    const int depth = st->undoDepth();
+
+    // The jog: Beta on stage, pending; ENTER lit; said how to keep or undo it.
+    QVERIFY(jog(1));
+    settle();
+    QCOMPARE(playing(), QStringLiteral("Beta"));
+    QVERIFY(bt->effectPickPending(u));
+    QCOMPARE(xt.lamp(128 + kXtEnter), 1);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("ENTER keeps")) && lastSaid(said).contains(QStringLiteral("Alpha")),
+             qPrintable(lastSaid(said)));
+    // On to Gamma: Beta's swap undone first, so it is one step whatever the spin.
+    QVERIFY(jog(1));
+    settle();
+    QCOMPARE(playing(), QStringLiteral("Gamma"));
+    QCOMPARE(st->undoDepth(), depth + 1);
+    // UNDO: Alpha back, nothing pending, no step left.
+    QVERIFY(xtKey(xt, kXtUndo));
+    settle();
+    QCOMPARE(playing(), QStringLiteral("Alpha"));
+    QVERIFY(!bt->effectPickPending(u));
+    QCOMPARE(st->undoDepth(), depth);
+    // Back past the start (it wraps): Gamma; forward again to Alpha: no swap at all.
+    chosen.clear();
+    QVERIFY(jog(-1));
+    settle();
+    QCOMPARE(playing(), QStringLiteral("Gamma"));
+    QVERIFY(jog(1));
+    settle();
+    QCOMPARE(playing(), QStringLiteral("Alpha"));
+    QCOMPARE(chosen, QList<int>({ 2 }));
+    QVERIFY(!bt->effectPickPending(u));
+    QCOMPARE(st->undoDepth(), depth);
+    // Two on and ENTER: Gamma kept, one step.
+    QVERIFY(jog(2));
+    settle();
+    QVERIFY(xtKey(xt, kXtEnter));
+    settle();
+    QCOMPARE(playing(), QStringLiteral("Gamma"));
+    QVERIFY(!bt->effectPickPending(u));
+    QCOMPARE(st->undoDepth(), depth + 1);
+    QVERIFY2(lastSaid(said).contains(QStringLiteral("kept")), qPrintable(lastSaid(said)));
+    // The next jog starts from Gamma, and does not undo the kept one.
+    QVERIFY(jog(1));
+    settle();
+    QCOMPARE(playing(), QStringLiteral("Alpha"));
+    QCOMPARE(st->undoDepth(), depth + 2);
+    // Something else done in the tree since the swap: the jog never undoes it.
+    QVERIFY(st->renameNode(listId, QStringLiteral("Renamed by hand")));
+    const int before = st->undoDepth();
+    QVERIFY(jog(1));
+    settle();
+    QCOMPARE(st->undoDepth(), before + 1);
+    QCOMPARE(st->cueList(listId)->name, QStringLiteral("Renamed by hand"));
+    // OUTPUTS again: back to the lights, the swap kept.
+    QVERIFY(xtKey(xt, kOutputs));
+    settle();
+    QCOMPARE(bt->level(u), Lv::Layer);
+    QVERIFY(!bt->effectPickPending(u));
+    QCOMPARE(xt.lamp(128 + kOutputs), 127);
 }
 
 void SurfaceSim_Test::aGamePadAimsTheLightPickedOnTheXTouch()

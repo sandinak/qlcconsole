@@ -25,6 +25,7 @@
 #include <QHash>
 #include <QSet>
 #include <QString>
+#include <QStringList>
 
 #include "qlcengine_export.h"
 #include "surfacelamps.h"
@@ -149,6 +150,13 @@ public:
          *  first), one undo step a gesture. False: nothing changed. */
         std::function<bool(quint32 cueId, quint32 layerId, const QString &key, const QString &param,
                            double value)> setEffectSetting;
+        /** The jog on the Effect level (spare-keys plan step 4): the
+         *  effects the layer's first effect can be swapped for, in turn
+         *  order, and in @a current the one it plays (-1: none of them). */
+        std::function<QStringList(quint32 cueId, quint32 layerId, int *current)> effectChoices;
+        /** That effect swapped for effectChoices()' @a index in this cue
+         *  (its own copy), one Show Tree step. False: nothing changed. */
+        std::function<bool(quint32 cueId, quint32 layerId, int index)> chooseEffect;
     };
     void setEditHandler(const EditHandler &handler);
     void clearEditHandler() { setEditHandler(EditHandler()); }
@@ -194,6 +202,10 @@ public:
     /** How long a strip's lower line shows its V-Pot's part after a turn
      *  or push in the Position family (the other families show it always). */
     static constexpr int kVPotShowMs = 1500;
+    /** The Effect level's jog swapped the layer's effect and ENTER has not
+     *  kept it yet (it plays on stage; UNDO / CANCEL put the one before
+     *  back). */
+    bool effectPickPending(quint32 universe) const;
 
     /** One row of the Workbench's stack (Build mode's strips). */
     struct BuildLayer
@@ -555,6 +567,14 @@ private:
     bool vpotPartShown(quint32 universe, int strip) const;
     static QString lightPartName(int part);
     static QString vpotFamilyName(VPots family);
+    /** The effect key (the X-Touch's OUTPUTS): the open layer's effect on
+     *  the faders, the jog swapping it; again: back up. */
+    void pressEffectKey(quint32 universe, const SurfaceLayout &l);
+    void jogEffect(quint32 universe, const SurfaceLayout &l, int steps);
+    /** ENTER / UNDO / CANCEL while the jog's swap is not kept: true when it took the key. */
+    bool effectPickKey(quint32 universe, const SurfaceLayout &l, quint32 channel);
+    /** The jog's swap kept (@p keep) or put back, the picker done. */
+    void endEffectPick(quint32 universe, bool keep);
     /** Listen: the main clock follows the beat heard on the audio input. */
     bool isListening() const;
     /** A board that speaks Mackie Control (the X-Touch) */
@@ -618,6 +638,21 @@ private:
     QHash<quint32, QString> m_faderNote;   ///< a light's fader: its last Board Log word (said once)
     QHash<quint32, QString> m_vpotNote;    ///< a light's V-Pot: its last Board Log word (said once)
     QHash<quint64, qint64> m_vpotShownAt;  ///< a strip's V-Pot last turned or pushed (Position family)
+    /** The Effect level's jog (pressEffectKey()): the Show Tree's undo depth
+     *  before its first swap, the choice it started on and is on now, and
+     *  the stamp of its swap step (anything else done since: not undone). */
+    struct EffectPick
+    {
+        quint32 cue = 0xFFFFFFFF;
+        quint32 layer = 0xFFFFFFFF;
+        int depth = 0;
+        int start = -1;
+        int at = -1;
+        QString startName;
+        quint64 stamp = 0;
+        bool changed = false;
+    };
+    QHash<quint32, EffectPick> m_effectPick;
     QHash<quint32, int> m_mode;
     QHash<quint32, int> m_trackOffset;
     QHash<quint32, quint32> m_modeShow;  ///< the show a board was switched into the Timeline of

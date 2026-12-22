@@ -1675,8 +1675,10 @@ rings stay dark). What differs:
   **SP** on the display. A scribble strip shows six characters: a value
   with a number drops its spaces to keep its end (**T0.0.3** for a layer
   tracked in from 0.0.3), and a note after **·** is left to the screen.
-  The other view keys (**AUX**, **BUSES**,
-  **OUTPUTS**) are free to assign for now.
+  The other view keys (**AUX**, **BUSES**, **OUTPUTS**) are colour, beam
+  and effect inside a layer in Show Tree and Build mode
+  ([below](#show-tree-mode-audio-track)); in Cues and the Timeline they are
+  free to assign.
 - **In the Timeline the transport is a DAW's.** **PLAY** plays (or pauses)
   the Timeline, never GO; a lone **STOP** stops the Timeline where it is
   (in Operate with it running, **STOP** pauses it and **PLAY** resumes; a second **STOP**
@@ -1877,6 +1879,24 @@ sets it at once in this cue, as a change on the layer page does: a shared
 effect is copied for this cue first, so other cues keep theirs; one undo
 step a move. A setting carried in from an earlier cue reads **T** and the
 cue, in blue. **▲** goes back.
+
+**OUTPUTS: the effect, and the jog swaps it (0.7).** **OUTPUTS** goes
+straight to the open layer's effect settings from wherever you are (the
+cue's layers, the lights, the colour), and its lamp stays on there;
+**OUTPUTS** again goes back up to the lights. On the effect's settings the
+**jog** swaps the layer's effect for the next (or previous) effect of the
+same kind, the way the Look Editor lists them: a pan and tilt effect steps
+through the pan and tilt effects and their presets by name, a colour
+effect through the colour effects. Each one plays on stage at once and the
+footer names it (*Figure 8 (4 of 12) on stage: ENTER keeps it, UNDO puts
+Phaser back*); the faders become the new effect's settings, with the speed
+it keeps time with and its spread carried over. **ENTER** keeps it (its
+lamp is lit until you do), **UNDO** or **CANCEL** puts back the one it was.
+However far you spin, it is one undo step, and it is this cue's own: a
+shared effect stays as it is in the other cues. Moving a setting's fader,
+**▲** or **OUTPUTS** keeps the effect on stage too (**UNDO** still takes it
+back). A layer with no effect has nothing to swap: give it one in the
+Show Tree first.
 
 **Editing is Design only.** In Operate the strips still name the layers,
 but a fader, **SEL**, **MUTE**, **SOLO**, **REC**, **ENTER** or **UNDO** does nothing

@@ -513,6 +513,7 @@ void BoardTransport::leaveLayer(quint32 universe, const SurfaceLayout &l, const 
 {
     if (!m_open.contains(universe))
         return;
+    endEffectPick(universe, true);
     const Open o = m_open.take(universe);
     m_layerOffset.insert(universe, o.cueOffset);
     const bool build = mode(universe) == Build;
@@ -536,6 +537,7 @@ void BoardTransport::checkOpenLevel(quint32 universe)
     // Another cue, another mode, the layer gone: back to the cue's layers, said in the Board Log.
     if (m_open.contains(universe) && level(universe) == Level::Cue)
     {
+        endEffectPick(universe, true);
         const Open o = m_open.take(universe);
         m_layerOffset.insert(universe, mode(universe) == Build || o.cue == editCue() ? o.cueOffset : 0);
         note(universe, tr("Back to the cue's layers (the cue or its layers changed)"));
@@ -942,6 +944,8 @@ void BoardTransport::moveEffectFader(quint32 universe, const SurfaceLayout &l, i
     if (i >= all.size() || !m_edit.setEffectSetting)
         return;
     const EffectSetting &set = all.at(i);
+    // A setting moved on the jog's new effect: that effect is kept, as ENTER would.
+    endEffectPick(universe, true);
     // Picked up first, as a light's fader: the setting never jumps.
     const int now = effectPosition(set);
     if (!m_pickedUp.contains(fk))
@@ -994,6 +998,7 @@ void BoardTransport::enterEffect(quint32 universe, const SurfaceLayout &l)
 
 void BoardTransport::leaveEffect(quint32 universe, const SurfaceLayout &l)
 {
+    endEffectPick(universe, true);      // the jog's swap stays (UNDO still takes it back)
     Open &o = m_open[universe];
     o.effect = false;
     m_layerOffset.insert(universe, o.lightOffset);

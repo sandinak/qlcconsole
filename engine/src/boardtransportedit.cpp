@@ -423,6 +423,9 @@ bool BoardTransport::pressEditKey(quint32 universe, const SurfaceLayout &l, quin
     LayerRides *rides = cm != nullptr ? cm->layerRides() : nullptr;
     BoardCueEdit *bce = m_doc->programmer() != nullptr ? m_doc->programmer()->boardCueEdit() : nullptr;
     ShowTreeController *st = m_doc->showTree();
+    // The jog's effect swap, not kept yet: ENTER keeps it, UNDO / CANCEL put it back.
+    if (effectPickKey(universe, l, channel))
+        return true;
     if (is("save"))
     {
         QString why;
@@ -713,6 +716,8 @@ QString BoardTransport::editJobWords(const SurfaceLayout &l, quint32 channel, Mo
         return say(tr("+ EFX"), tr("SHIFT: a new EFX layer in the Workbench"));
     if (is("attrColour"))
         return say(tr("Colour"), tr("Inside a layer: each light's V-Pot turns its colour, part by part (again: position)"));
+    if (is("attrEffect"))
+        return say(tr("Effect"), tr("The open layer's effect on the faders; the jog swaps it for another (again: back)"));
     if (is("attrBeam"))
         return say(tr("Beam"), tr("Inside a layer: each light's V-Pot turns its zoom, focus and gobo (again: position)"));
     if (in == Build && is("jog"))
@@ -758,9 +763,11 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel) 
     if (is("save"))
         return m_edit.save ? L::Live : L::Dark;
     if (is("cancel"))
-        return (rides != nullptr && rides->hasRides()) || (bce != nullptr && bce->hasPending()) ? L::Live : L::Dark;
-    // A fader change not stored yet: UNDO puts it back first.
-    if (is("undo") && design && pending)
+        return (rides != nullptr && rides->hasRides()) || (bce != nullptr && bce->hasPending())
+                       || effectPickPending(universe)
+                   ? L::Live : L::Dark;
+    // A fader change not stored yet: UNDO puts it back first (the jog's effect swap too).
+    if (is("undo") && design && (pending || effectPickPending(universe)))
         return L::Live;
     if (is("undo") && build)
         return design && m_build.undoText && !m_build.undoText().isEmpty() ? L::Live : L::Dark;
@@ -768,7 +775,7 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel) 
         return design && st != nullptr && !st->undoSteps().isEmpty() ? L::Live : L::Dark;
     if (is("enter"))
     {
-        if (design && pending)
+        if (design && (pending || effectPickPending(universe)))
             return L::Engaged;
         // ENTER with nothing to store: lit for a moment (flashEnter()).
         const qint64 t = m_clock ? m_clock() : QDateTime::currentMSecsSinceEpoch();
@@ -781,6 +788,8 @@ SurfaceLamps::State BoardTransport::editLamp(quint32 universe, quint32 channel) 
     if (!design)
         return L::Dark;     // the strips' edits are refused in Operate
     // The colour / beam keys: engaged while the V-Pots turn that (boardtransportvpots.cpp).
+    if (is("attrEffect"))
+        return level(universe) == Level::Effect ? L::Engaged : L::Live;
     if (is("attrColour") || is("attrBeam"))
         return level(universe) == Level::Layer && vpotFamily(universe) == (is("attrColour") ? VPots::Colour : VPots::Beam)
                    ? L::Engaged : L::Live;
