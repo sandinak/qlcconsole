@@ -1,0 +1,34 @@
+/*
+  Q Light Controller Plus
+  audiooutputs_test.h
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0.txt
+*/
+
+#ifndef AUDIOOUTPUTS_TEST_H
+#define AUDIOOUTPUTS_TEST_H
+
+#include <QObject>
+
+class AudioOutputs_Test : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void init();
+    void cleanup();
+
+    /** Every play of a song opens a sound card output: stopped, played to
+     *  its end, faded out or restarted, each is deleted again. */
+    void eachPlaysOutputIsDeleted_data();
+    void eachPlaysOutputIsDeleted();
+
+private:
+    class Doc *m_doc = nullptr;
+};
+
+#endif
