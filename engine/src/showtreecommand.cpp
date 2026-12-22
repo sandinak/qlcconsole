@@ -1204,12 +1204,27 @@ int ShowTreeCommand::lookAt(const QString &text) const
     return -1;
 }
 
+bool ShowTreeCommand::readsAsLook(const QString &name) const
+{
+    if (lookAt(name) >= 0)
+        return true;
+    // `cue 3 Towers blue`, `cue 3 Towers 45`: lights, then a palette or a level.
+    Reader r;
+    r.src = name;
+    const QStringList lights = targetNames();
+    bool any = false;
+    while (!r.name(lights).isEmpty())
+        any = true;
+    static const QRegularExpression level(QStringLiteral("^\\d{1,3}%?$"));
+    return any && !r.atEnd() && (level.match(r.peek()).hasMatch() || !r.name(allPaletteNames()).isEmpty());
+}
+
 bool ShowTreeCommand::readsAsCommand(const QString &name) const
 {
     // `cue 2 dup`, `cue 2 fade 3`, `cue 2 colour Blue`, `cue 2 lyer Cyc`,
     // `cue 2 blok`: another command's words, or a slip of one.
     if (name.contains(QLatin1Char('"')) || name.startsWith(QLatin1Char('+')) || name.startsWith(QLatin1Char(','))
-        || lookAt(name) >= 0)
+        || readsAsLook(name))
         return true;
     const QString first = name.section(QLatin1Char(' '), 0, 0).toLower();
     const QString rest = name.section(QLatin1Char(' '), 1).trimmed();
@@ -2996,7 +3011,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
             const QString before = r.src.left(r.i);
             const bool inQuotes = r.src.mid(r.i).trimmed().startsWith(QLatin1Char('"'));
             const QString nm = r.freeName(modesOnly);
-            if (!inQuotes && !nm.isNull() && (lookAt(nm) >= 0 || nm.contains(QLatin1Char('"'))))
+            if (!inQuotes && !nm.isNull() && (readsAsLook(nm) || nm.contains(QLatin1Char('"'))))
                 return clash(before, nm);
             // From a sub-cue: the next main cue after its cue (sub makes
             // another sub-cue).
@@ -3188,7 +3203,7 @@ ShowTreeCommand::Result ShowTreeCommand::runParsed(const QString &line, const Co
         static const QRegularExpression goesOnWord(QStringLiteral("\\s(follow|subgo)(\\s|$)"),
                                                    QRegularExpression::CaseInsensitiveOption);
         if (!inQuotes && !nm.isNull()
-            && (lookAt(nm) >= 0 || nm.contains(QLatin1Char('"')) || goesOnWord.match(nm).hasMatch()))
+            && (readsAsLook(nm) || nm.contains(QLatin1Char('"')) || goesOnWord.match(nm).hasMatch()))
             return clash(before, nm);
         quint32 parent = ctx.cue, after = invalidId();
         if (m_st->isSubCue(ctx.cue, &parent))
@@ -4134,7 +4149,7 @@ ShowTreeCommand::Result ShowTreeCommand::runLook(const QString &line, const Cont
         }, lookNames(ctx));
         static const QRegularExpression inWord(QStringLiteral("\\S\\s+in\\s+\\S"), QRegularExpression::CaseInsensitiveOption);
         if (!inQuotes && !name.isNull() && !lookNames(ctx).contains(name, Qt::CaseInsensitive)
-            && (name.contains(QLatin1Char('"')) || inWord.match(name).hasMatch() || lookAt(name) >= 0))
+            && (name.contains(QLatin1Char('"')) || inWord.match(name).hasMatch() || readsAsLook(name)))
         {
             res.needsQuotes = true;
             return fail(quoteHint(before, name));

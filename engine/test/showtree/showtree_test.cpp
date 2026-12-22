@@ -5695,6 +5695,8 @@ void ShowTree_Test::namesThatCouldBeMoreSayQuotes()
         { "cue 1 blok", "cue 1 \"blok\"" },                     // a slip of block
         { "cue 1 dup", "cue 1 \"dup\"" },
         { "cue 1 colour Blue", "cue 1 \"colour Blue\"" },       // cue look colour Blue
+        { "cue 1 Cyc blue", "cue 1 \"Cyc blue\"" },
+        { "cue + Cyc 45", "cue + \"Cyc 45\"" },
         { "cue 1 fade 3", "cue 1 \"fade 3\"" },
         { "cue 1 lyer Cyc", "cue 1 \"lyer Cyc\"" },
         { "cue + Cyc colour Blue", "cue + \"Cyc colour Blue\"" },
