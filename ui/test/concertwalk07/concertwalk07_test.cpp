@@ -842,6 +842,7 @@ struct EffectWalk
     QString kept;           //!< the palette name the layer got
     QString preview;        //!< what the row's preview showed
     QString tab;            //!< the tab the effect was found on
+    bool showAll = false;   //!< Show All Effects was needed to reach it
 };
 
 struct Setting
@@ -962,6 +963,23 @@ void addEffectToCue(App *app, Walk &walk, DialogWatch &dialogs, const ConcertSho
     for (int i = 0; i < bar->count(); ++i)
         if (bar->tabText(i) == tab)
             ti = i;
+    if (ti < 0 && browser->showAllButton() != nullptr && browser->showAllButton()->isVisible())
+    {
+        /* The list holds only the effects that fit the layer's lights: no
+           tab of that name means none of its effects fit them. Said, then
+           Show All Effects, as someone would to reach it anyway. */
+        NOTE("6", false, QString("click the %1 tab").arg(tab),
+             QString("no %1 tab for these lights; the tabs: %2").arg(tab, browser->tabNames().join(" | ")));
+        walk.shot("no-tab");
+        QToolButton *all = browser->showAllButton();
+        pointTo(all, all->rect().center());
+        QTest::mouseClick(all, Qt::LeftButton);
+        QCoreApplication::processEvents();
+        for (int i = 0; i < bar->count(); ++i)
+            if (bar->tabText(i) == tab)
+                ti = i;
+        out->showAll = true;
+    }
     SEE("6", ti >= 0, QString("click the %1 tab").arg(tab), QString("the tabs: %1").arg(browser->tabNames().join(" | ")));
     pointTo(bar, bar->tabRect(ti).center());
     QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier, bar->tabRect(ti).center());
@@ -1480,6 +1498,9 @@ void ConcertWalk07_Test::laserPatternChaseOnTheShowsLasers()
     walk.shot("running");
     NOTE("10", moved > 0, "On stage: the show's lasers step through their patterns on the beat",
          QString("%1 of 3 have a pattern channel the effect finds; %2 changed pattern").arg(withChannel).arg(moved));
+    walk.say(ew.showAll ? QStringLiteral("finding: the designer has no Lasers tab for the show's lasers (Laser Pattern "
+                                         "Chase does not fit them); it was reached only with Show All Effects")
+                        : QStringLiteral("the Lasers tab was there for the show's lasers"));
     NOTE("0", dialogs.seen.isEmpty(), "(no dialog the step does not mention)", dialogs.seen.join(" | "));
     walk.write();
 }
