@@ -1954,6 +1954,45 @@ void VenueRig_Test::fillHeadGeometryRoundTrips()
     QCOMPARE(foh->headList().size(), 1);
 }
 
+/* Towers follows SL. The venue saves its light in both; put back, the light
+   in Towers is SL's again, in the cell it was arranged in, so it leaves
+   Towers when it leaves SL. The same with Towers made first. */
+void VenueRig_Test::aFillGoesIntoAFollowedGroupOnce()
+{
+    for (bool towersFirst : { false, true })
+    {
+        VenueCorrections *v = venues(m_doc);
+        FixtureGroup *first = makeGroup(m_doc, QStringLiteral("A"), {});
+        FixtureGroup *second = makeGroup(m_doc, QStringLiteral("B"), {});
+        FixtureGroup *towers = towersFirst ? first : second;
+        FixtureGroup *sl = towersFirst ? second : first;
+        towers->setFollows({ sl->id() });
+        const QString a = v->addVenue(QStringLiteral("Lincoln HS %1").arg(towersFirst));
+        QVERIFY(v->setActiveVenue(a));
+        const quint32 par = addFixture(m_doc, QStringLiteral("Lincoln par"), 0, 100, 1, RigOwner::House)->id();
+        QVERIFY(sl->assignFixture(par));
+        QVERIFY(towers->fixtureList().contains(par));
+        const GroupHead gh(par, 0);
+        const QLCPoint cell(6, 4);
+        towers->setSize(QSize(8, 8));
+        towers->swap(towers->headsMap().key(gh), cell);
+        QVERIFY(v->recordRig());
+
+        QVERIFY(v->setActiveVenue(QString()));
+        QVERIFY(towers->headList().isEmpty());
+        QVERIFY(v->setActiveVenue(a));
+        QCOMPARE(towers->headList().size(), 1);
+        QCOMPARE(towers->head(cell).fxi, par);
+        QCOMPARE(towers->headSubGroup(cell), FixtureGroup::subGroupTagFor(sl->id()));
+        sl->resignFixture(par);
+        QVERIFY(towers->headList().isEmpty());
+
+        QVERIFY(v->setActiveVenue(QString()));
+        QVERIFY(m_doc->deleteFixtureGroup(first->id()));
+        QVERIFY(m_doc->deleteFixtureGroup(second->id()));
+    }
+}
+
 /* A fill whose group id is gone finds the group again by name; and a fill
    for a group the show deleted while the venue is applied is kept. */
 void VenueRig_Test::aFillFindsItsGroupByName()

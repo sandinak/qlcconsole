@@ -619,6 +619,22 @@ public:
     void setFixtureGroup(quint32 fid, quint32 groupId);
     quint32 fixtureGroup(quint32 fid) const;
 
+    /** The Stage Group @p fid belongs to for lighting: the group of the
+     *  feature it is mounted on, unless its own is inside that one (the
+     *  jets of a fountain); its own when it is on nothing. A light hung on
+     *  a truss can keep the group it was filed in, and would be in two. */
+    quint32 stageGroupOf(quint32 fid) const;
+    /** @p gid is @p inner, or holds it at any depth. */
+    bool groupHolds(quint32 gid, quint32 inner) const;
+    /** Every fixture on the plot in Stage Group @p gid, in the groups
+     *  inside it and on its features, by id. All of them, lights or not. */
+    QList<quint32> fixturesInStageGroup(quint32 gid) const;
+    /** Whether @p fids are better seen from the front (they spread at least
+     *  as far in height as in depth) than from above: what "Automatic"
+     *  comes to, worked out once and kept, so a venue's trims can't turn an
+     *  effect. */
+    bool seenFromFront(const QList<quint32> &fids) const;
+
     /** The plot's own numbering of a whole Fixture (base item; 0 = none): its
      *  Unit # and its control Channel / ID, and what it is for. */
     void setFixtureUnit(quint32 fid, int unit);
@@ -1457,6 +1473,10 @@ signals:
      *  in Fixture Properties, carried by its deck, put back by an undo):
      *  a target that stands on that light is redrawn on it. */
     void fixturePositionChanged(quint32 fid);
+
+    /** What is in a Stage Group, or a group's name or place, may have
+     *  changed (also said by an undo putting the plot back). */
+    void stageGroupsChanged();
 
     /** Emitted when a stage target is added, removed, moved or edited, so
      *  whatever aims at targets (the look panel's "can't reach" check) can

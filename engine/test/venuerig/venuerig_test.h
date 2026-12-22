@@ -92,6 +92,7 @@ private slots:
     void fillHeadGeometryRoundTrips();
     /** A fill found again by its group's name; kept for a deleted group */
     void aFillFindsItsGroupByName();
+    void aFillGoesIntoAFollowedGroupOnce();
     /** The sidecar patch keeps its uid, network and parameters */
     void sidecarPatchKeepsUidAndNetwork();
     /** A first output added; a universe added after apply */

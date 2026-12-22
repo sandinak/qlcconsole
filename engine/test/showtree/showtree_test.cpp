@@ -64,6 +64,7 @@
 #include "aimsolver.h"
 #include "showreview.h"
 #include "truss.h"
+#include "stageplatform.h"
 #include "showembedding.h"
 #include <QTemporaryDir>
 
@@ -7627,6 +7628,170 @@ void ShowTree_Test::colourGelsAndWhitesTypedByNumber()
     // Not a gel: the usual answer.
     r = cmd.run("Specials colour X201", ctx);
     QVERIFY(!r.ok);
+}
+
+/* A fountain filed as one Stage Group: a cue on it lights its lights -- in
+   the group inside it and mounted on its deck too -- and never asks for the
+   flame, the hazer, the pump's relay, the drop or the motor beside them.
+   Each fires or moves on real hardware. */
+void ShowTree_Test::aStageGroupInACueIsItsLightsOnly()
+{
+    ShowTreeController *st = m_doc->showTree();
+    MonitorProperties *mp = m_doc->monitorProperties();
+    mp->createGroup(26, "Fountain SR", 0, 0);
+    mp->createGroup(27, "Jets", 0, 26);
+    StagePlatform *deck = mp->addPlatform();
+    deck->setGroupId(26);
+
+    const QList<quint32> extra = m_fixtures;
+    // Filed in it, in the group inside it, mounted on it but filed nowhere.
+    mp->setFixtureGroup(extra[0], 26);
+    mp->setFixtureGroup(extra[1], 27);
+    FixtureRigProps rp;
+    rp.deckPlatformId = deck->id();
+    mp->setFixtureRigProps(extra[2], rp);
+    const Fixture::Behaviour never[] = { Fixture::HazardBurstBehaviour, Fixture::HazardRunningBehaviour,
+                                         Fixture::SwitchBehaviour, Fixture::OneShotBehaviour,
+                                         Fixture::MachineryBehaviour };
+    for (int i = 0; i < 5; ++i)
+    {
+        mp->setFixtureGroup(extra[3 + i], i % 2 == 0 ? 26 : 27);
+        m_doc->fixture(extra[3 + i])->setBehaviourSetting(never[i]);
+    }
+
+    QList<quint32> leftOut;
+    QCOMPARE(st->stageLights(26, &leftOut), extra.mid(0, 3));
+    QCOMPARE(leftOut, extra.mid(3));
+
+    const quint32 pick = st->pickStageGroup(26);
+    QVERIFY(pick != invalidId());
+    QCOMPARE(st->pickStageGroup(26), pick);         // one per group
+    Target t;
+    t.sets << pick;
+    QCOMPARE(st->targetLabel(t), QString("Fountain SR"));
+    QCOMPARE(st->targetFixtures(t), extra.mid(0, 3));
+
+    // What the cue plays: nothing but those three.
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L");
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    const quint32 l1 = st->addLayer(c1, t);
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(dimmer(255, "Full"))));
+    auto lit = [&]() {
+        QSet<quint32> out;
+        const Collection *coll = qobject_cast<const Collection *>(m_doc->function(st->cue(c1)->collection));
+        for (quint32 fid : coll->functions())
+            if (const Scene *s = qobject_cast<const Scene *>(m_doc->function(fid)))
+                for (quint32 f : s->fixtures())
+                    out.insert(f);
+        QList<quint32> l = out.values();
+        std::sort(l.begin(), l.end());
+        return l;
+    };
+    QCOMPARE(lit(), extra.mid(0, 3));
+    Chaser *chaser = qobject_cast<Chaser *>(m_doc->function(st->cueList(listId)->chaser));
+    QVERIFY(chaser != nullptr);
+    go(chaser);
+    const QHash<quint32, uchar> out = settle();
+    for (quint32 i = 0; i < 8; ++i)
+        QCOMPARE(int(out.value(i)), i < 3 ? 255 : 0);       // on the wire
+    stopAll();
+
+    // Said to be a hazard afterwards: out of the cue, with no edit to it.
+    m_doc->fixture(extra[1])->setBehaviourSetting(Fixture::HazardBurstBehaviour);
+    QTRY_COMPARE(lit(), QList<quint32>({ extra[0], extra[2] }));
+
+    // Nothing but a hazard in it: no layer to make.
+    mp->createGroup(40, "Flames", 0, 0);
+    mp->setFixtureGroup(extra[3], 40);
+    QCOMPARE(st->pickStageGroup(40), invalidId());
+}
+
+/* A light filed in the group later is in the cue, one taken out leaves it;
+   moving things about changes nothing; a group dissolved leaves the cue the
+   lights it had. A light hung on another feature is that one's. */
+void ShowTree_Test::aStageGroupInACueFollowsThePlot()
+{
+    ShowTreeController *st = m_doc->showTree();
+    MonitorProperties *mp = m_doc->monitorProperties();
+    mp->createGroup(5, "Risers", 0, 0);
+    mp->createGroup(6, "Truss 1", 0, 0);
+    Truss *truss = mp->addTruss();
+    truss->setGroupId(6);
+    mp->setFixtureGroup(m_fixtures[0], 5);
+    mp->setFixtureGroup(m_fixtures[1], 5);
+    Target t;
+    t.sets << st->pickStageGroup(5);
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L");
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    const quint32 l1 = st->addLayer(c1, t);
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(dimmer(255, "Full"))));
+
+    QSignalSpy changed(st, &ShowTreeController::changed);
+    mp->setFixturePosition(m_fixtures[0], 0, 0, QVector3D(4000, 0, 0));
+    QTest::qWait(20);
+    QCOMPARE(changed.count(), 0);
+
+    mp->setFixtureGroup(m_fixtures[2], 5);
+    QTRY_COMPARE(st->targetFixtures(t), m_fixtures.mid(0, 3));
+    QCOMPARE(changed.count(), 1);
+    mp->setFixtureGroup(m_fixtures[0], 0);
+    QTRY_COMPARE(st->targetFixtures(t), m_fixtures.mid(1, 2));
+
+    // Hung on the truss, still filed with the risers: it is the truss's.
+    FixtureRigProps rp;
+    rp.trussId = truss->id();
+    mp->setFixtureRigProps(m_fixtures[1], rp);
+    QCOMPARE(mp->stageGroupOf(m_fixtures[1]), quint32(6));
+    QTRY_COMPARE(st->targetFixtures(t), QList<quint32>({ m_fixtures[2] }));
+
+    mp->removeGroup(5);
+    QTest::qWait(20);
+    QCOMPARE(st->targetFixtures(t), QList<quint32>({ m_fixtures[2] }));
+    QCOMPARE(st->targetLabel(t), QString("Risers"));
+}
+
+/* 0.6 has no Stage Groups in cues. What it reads is a set of the same
+   lights, so the layer, its looks and what tracks from it play there. */
+void ShowTree_Test::aStageGroupIsSavedAsASetAnOlderBuildPlays()
+{
+    ShowTreeController *st = m_doc->showTree();
+    MonitorProperties *mp = m_doc->monitorProperties();
+    mp->createGroup(5, "Risers", 0, 0);
+    mp->createGroup(6, "Unused", 0, 0);
+    mp->setFixtureGroup(m_fixtures[0], 5);
+    mp->setFixtureGroup(m_fixtures[1], 5);
+    mp->setFixtureGroup(m_fixtures[2], 6);
+    // Deeper than it is high: seen from above, for good.
+    mp->setFixturePosition(m_fixtures[0], 0, 0, QVector3D(1000, 0, 1000));
+    mp->setFixturePosition(m_fixtures[1], 0, 0, QVector3D(2000, 3000, 1000));
+    const quint32 pick = st->pickStageGroup(5);
+    QVERIFY(st->pickStageGroup(6) != invalidId());      // looked at, not used
+    Target t;
+    t.sets << pick;
+    const quint32 listId = st->addCueList(st->addProduction("P"), "L");
+    const quint32 c1 = st->addCue(listId, -1, "One");
+    const quint32 l1 = st->addLayer(c1, t);
+    QVERIFY(st->setLayerLook(c1, l1, st->lookForPalette(dimmer(255, "Full"))));
+
+    QByteArray xml;
+    QXmlStreamWriter w(&xml);
+    st->saveXML(&w);
+    QVERIFY2(xml.contains(QString("<GroupSet ID=\"%1\" Name=\"Risers\" Fixtures=\"%2,%3\" Stage=\"5\" View=\"Above\"")
+                              .arg(pick).arg(m_fixtures[0]).arg(m_fixtures[1]).toUtf8()), xml.constData());
+    QVERIFY(!xml.contains("Unused"));
+
+    QXmlStreamReader r(QByteArray("<GroupSet ID=\"9\" Name=\"Risers\" Fixtures=\"1,2\" Stage=\"5\" View=\"Above\"/>"));
+    QVERIFY(r.readNextStartElement());
+    GroupSet back;
+    QVERIFY(ShowTree::loadXML(r, back));
+    QCOMPARE(back.stage, quint32(5));
+    QCOMPARE(int(back.view), int(FixtureGroup::PlotAbove));
+    QCOMPARE(back.fixtures, QList<quint32>({ 1, 2 }));
+
+    // Its scene lays an effect out from above, and says so in the file.
+    const Collection *coll = qobject_cast<const Collection *>(m_doc->function(st->cue(c1)->collection));
+    Scene *scene = qobject_cast<Scene *>(m_doc->function(coll->functions().first()));
+    QCOMPARE(int(scene->plotView()), int(FixtureGroup::PlotAbove));
 }
 
 /* A group set is one target of all its members (one scene, each member a

@@ -679,6 +679,46 @@ void EffectInstance_Test::oneGroupFollowsThePlotTheWayItIsSeen()
     QVERIFY(at.value(low).x() > at.value(high).x());
 }
 
+/* A cue's layer on a Stage Group has loose lights and no head grid: an
+   effect runs across them where they stand, not in patch order. */
+void EffectInstance_Test::aStageGroupsLightsRunAsTheRigStands()
+{
+    MonitorProperties *mp = m_doc->monitorProperties();
+    const quint32 a = m_fixtureIds.at(0), b = m_fixtureIds.at(1), c = m_fixtureIds.at(2);
+    mp->setFixturePosition(a, 0, 0, QVector3D(5000, 0, 1000));
+    mp->setFixturePosition(b, 0, 0, QVector3D(1000, 3000, 1000));
+    mp->setFixturePosition(c, 0, 0, QVector3D(3000, 0, 1000));
+    Scene *scene = new Scene(m_doc);
+    for (quint32 f : { a, b, c })
+        scene->addFixture(f);
+    m_doc->addFunction(scene);
+
+    auto cells = [&](int &cols, int &rows) {
+        EffectInstance inst(m_doc, scene->id(), m_palette->id());
+        QHash<quint32, QPoint> at;
+        for (const EffectInstance::EffectCell &cell : inst.effectiveCells(cols, rows))
+            at.insert(cell.fixtureId, QPoint(cell.col, cell.row));
+        return at;
+    };
+    int cols = 0, rows = 0;
+    QHash<quint32, QPoint> at = cells(cols, rows);
+    QCOMPARE(rows, 1);                                  // a strip, wherever they stand
+    QVERIFY(!(at.value(b).x() < at.value(c).x() && at.value(c).x() < at.value(a).x()));
+
+    scene->setPlotView(FixtureGroup::PlotAbove);
+    at = cells(cols, rows);
+    QCOMPARE(at.size(), 3);
+    QVERIFY(at.value(b).x() < at.value(c).x() && at.value(c).x() < at.value(a).x());
+    QCOMPARE(at.value(a).y(), 0);                       // upstage on top
+    QCOMPARE(at.value(b).y(), rows - 1);
+    QVERIFY(rows > 1);
+
+    // A copy and the file have it too.
+    Scene copy(m_doc);
+    QVERIFY(copy.copyFrom(scene));
+    QCOMPARE(int(copy.plotView()), int(FixtureGroup::PlotAbove));
+}
+
 /* A pixel bar's heads are where the rig view paints them: spread end to end
    along its length, in head order (RigHeads::headPositions()). */
 void EffectInstance_Test::aBarsHeadsAreAlongItsLength()

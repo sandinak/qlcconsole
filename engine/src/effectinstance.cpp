@@ -1407,7 +1407,11 @@ EffectInstance::effectiveCells(int &gridCols, int &gridRows) const
        within that. */
     QList<quint32> stageKey;
     stageKey << grpIds << 0xFFFFFFFFu << fxIds;
-    if (!grpIds.isEmpty() && stageKey == m_stageKey
+    // How the scene itself is laid out: a Stage Group's lights, on the plot.
+    const FixtureGroup::PlotView sceneView = scene ? scene->plotView() : FixtureGroup::NoPlotView;
+    if (sceneView != FixtureGroup::NoPlotView)
+        stageKey << 0xFFFFFFFFu << quint32(sceneView);
+    if ((!grpIds.isEmpty() || sceneView != FixtureGroup::NoPlotView) && stageKey == m_stageKey
         && m_stageAge.isValid() && m_stageAge.elapsed() < 1000)
     {
         gridCols = m_stageCols;
@@ -1451,11 +1455,35 @@ EffectInstance::effectiveCells(int &gridCols, int &gridRows) const
     for (const GroupLayout &gl : layouts)
         maxRows = qMax(maxRows, gl.height);
 
-    /* Two or more groups, or one whose grid follows the plot: one grid laid out AS THE RIG STANDS, every head at
-       the place on stage the rig view paints it (RigHeads), to scale -- across
-       is across the stage (stage X, smaller on the left, as the group wizard
-       lays groups out), up is height, or upstage when they all stand at one
-       height. Laid side by side, each group in its own layout, a sine over
+    /* A Stage Group picked in a cue: its lights, in no fixture group, laid
+       out as the rig stands from the side the pick says. */
+    if (sceneView != FixtureGroup::NoPlotView)
+    {
+        QSet<quint32> inGroup;
+        for (const GroupLayout &gl : layouts)
+            for (const GroupHead &gh : gl.heads)
+                inGroup.insert(gh.fxi);
+        GroupLayout loose;
+        for (quint32 fid : fxIds)
+        {
+            const Fixture *fxi = m_doc->fixture(fid);
+            if (fxi == nullptr || inGroup.contains(fid))
+                continue;
+            for (int h = 0; h < qMax(1, fxi->heads()); ++h)
+                loose.heads.insert(QLCPoint(loose.width++, 0), GroupHead(fid, h));
+        }
+        loose.height = 1;
+        if (!loose.heads.isEmpty())
+            layouts << loose;
+        view = sceneView;
+    }
+
+    /* Two or more groups, or one whose effects follow the plot: one grid
+       laid out AS THE RIG STANDS, every head at the place on stage the rig
+       view paints it (RigHeads), to scale -- across is across the stage
+       (stage X, smaller on the left, as the group wizard lays groups out),
+       up is height, or upstage when they all stand at one height. Laid side
+       by side, each group in its own layout, a sine over
        towers, the bars between them and the step tops ran down the towers,
        then the bars, then the steps, with "up" meaning something different
        in each. Heads closer together than a cell share it; heads not on the

@@ -238,6 +238,11 @@ public:
     void setFollows(const QList<quint32> &groupIds);
     QList<quint32> follows() const { return m_follows; }
 
+    /** The followed groups that bring @p fixtureId here. Taken out of this
+     *  group alone it would come straight back: it has to leave these, or
+     *  this group stop following them. Empty: this group's own. */
+    QList<quint32> followedFrom(quint32 fixtureId) const;
+
     /** Take in what joined the followed groups and let go what left them.
      *  What stays keeps its place in the grid, so a layout made by hand
      *  holds; a new head goes where it is in its own group, beside the rest
@@ -263,6 +268,9 @@ public:
     void setPlotView(PlotView view);
     PlotView plotView() const { return m_plotView; }
     bool gridFollowsPlot() const { return m_plotView != NoPlotView; }
+    /** The XML words ("Front", "Above", "Auto"); anything else is PlotAuto. */
+    static QString plotViewToString(PlotView view);
+    static PlotView stringToPlotView(const QString &str);
 
 private:
     QList<quint32> m_follows;

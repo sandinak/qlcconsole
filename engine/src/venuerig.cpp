@@ -717,8 +717,25 @@ void VenueRig::apply(Data &d)
         putFixture(hf, remap, d);
 
     // The fills: its heads in the show's groups.
-    for (Fill &f : d.fills)
-        putFill(f, remap);
+    /* A group others follow before them, so its lights are already in those,
+       as that group's, when their own places are put back. */
+    QHash<int, int> depth;
+    std::function<int(const FixtureGroup *, int)> depthOf = [&](const FixtureGroup *g, int guard) {
+        int deep = 0;
+        if (g != nullptr && guard > 0)
+            for (quint32 gid : g->follows())
+                deep = qMax(deep, 1 + depthOf(m_doc->fixtureGroup(gid), guard - 1));
+        return deep;
+    };
+    QList<int> order;
+    for (int i = 0; i < d.fills.size(); ++i)
+    {
+        order << i;
+        depth.insert(i, depthOf(m_doc->fixtureGroup(d.fills.at(i).group), 32));
+    }
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return depth.value(a) < depth.value(b); });
+    for (int i : std::as_const(order))
+        putFill(d.fills[i], remap);
     // The room's groups wait for a match: their ids follow a renumber too.
     for (Fill &g : d.room.groups)
         for (FillHead &h : g.heads)
@@ -761,6 +778,19 @@ bool VenueRig::putFill(Fill &f, const QMap<quint32, quint32> &remap)
             continue;
         QLCPoint pt(h.x, h.y);
         const GroupHead gh(h.fixture, h.head);
+        /* Here already, brought by a group this one follows: only back to
+           the cell this room had it in. */
+        const QLCPoint at = grp->headsMap().key(gh, QLCPoint(-1, -1));
+        if (at.x() >= 0)
+        {
+            if (at == pt || grp->head(pt).isValid())
+                continue;
+            if (h.x >= grp->size().width() || h.y >= grp->size().height())
+                grp->setSize(QSize(qMax(grp->size().width(), h.x + 1), qMax(grp->size().height(), h.y + 1)));
+            grp->swap(at, pt);
+            any = true;
+            continue;
+        }
         if (grp->head(pt).isValid())
             pt = QLCPoint();    // the show put a head there since: the next free cell
         else if (h.x >= grp->size().width() || h.y >= grp->size().height())

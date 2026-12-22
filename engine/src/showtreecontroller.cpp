@@ -182,6 +182,24 @@ ShowTreeController::ShowTreeController(Doc *doc)
     connect(m_doc, &Doc::fixtureGroupChanged, this, rigChanged);
     connect(m_doc, &Doc::paletteAdded, this, rigChanged);
     connect(m_doc, &Doc::paletteRemoved, this, rigChanged);
+    m_stagePickTimer = new QTimer(this);
+    m_stagePickTimer->setSingleShot(true);
+    m_stagePickTimer->setInterval(0);
+    connect(m_stagePickTimer, &QTimer::timeout, this, &ShowTreeController::followStageGroups);
+    auto stageChanged = [this]() {
+        // At once after any number of changes, and only for a show that uses one.
+        for (const GroupSet &gs : m_groupSets)
+            if (gs.stage != 0)
+            {
+                m_stagePickTimer->start();
+                return;
+            }
+    };
+    connect(m_doc, &Doc::stageGroupsChanged, this, stageChanged);
+    connect(m_doc, &Doc::fixtureAdded, this, stageChanged);
+    connect(m_doc, &Doc::fixtureRemoved, this, stageChanged);
+    connect(m_doc, &Doc::fixtureChanged, this, stageChanged);   // a hazard now
+    connect(m_doc, &Doc::loaded, this, stageChanged);
     m_sweepTimer = new QTimer(this);
     m_sweepTimer->setSingleShot(true);
     m_sweepTimer->setInterval(250);
@@ -3383,7 +3401,7 @@ bool ShowTreeController::setGroupSetMembers(quint32 setId, const QList<quint32> 
     if (g.isEmpty() && f.isEmpty())
         return false;
     const GroupSet *have = groupSet(setId);
-    if (have == nullptr)
+    if (have == nullptr || have->stage != 0)    // a Stage Group's are the plot's
         return false;
     // Child layers inside a layer on the set must stay inside it.
     GroupSet after = *have;
@@ -3438,11 +3456,8 @@ bool ShowTreeController::renameGroupSet(quint32 setId, const QString &name)
     });
 }
 
-bool ShowTreeController::removeGroupSet(quint32 setId, QString *why)
+QStringList ShowTreeController::usersOfSet(quint32 setId) const
 {
-    const GroupSet *have = groupSet(setId);
-    if (have == nullptr)
-        return false;
     QStringList used;
     for (const Production &p : m_productions)
         for (const CueList &l : p.lists)
@@ -3461,6 +3476,107 @@ bool ShowTreeController::removeGroupSet(quint32 setId, QString *why)
         for (const Layer &layer : r.layers)
             if (layer.target.sets.contains(setId) && !used.contains(tr("reusable %1").arg(r.name)))
                 used << tr("reusable %1").arg(r.name);
+    return used;
+}
+
+/****************************************************************************
+ * A Stage Group in a cue
+ ****************************************************************************/
+
+QList<quint32> ShowTreeController::stageLights(quint32 stageGroupId, QList<quint32> *leftOut) const
+{
+    QList<quint32> out;
+    const MonitorProperties *mp = m_doc->monitorProperties();
+    if (mp == nullptr)
+        return out;
+    for (quint32 fid : mp->fixturesInStageGroup(stageGroupId))
+    {
+        const Fixture *fxi = m_doc->fixture(fid);
+        if (fxi == nullptr)
+            continue;
+        /* Lights only: a flame, a hazer or a hazardous laser filed with the
+           lights round it is never asked for by a cue on the lot, nor is a
+           motor, a drop or a relay moved. Each can still be picked by itself. */
+        if (FixtureRest::behaviour(fxi) == Fixture::LightBehaviour)
+            out << fid;
+        else if (leftOut != nullptr)
+            *leftOut << fid;
+    }
+    return out;
+}
+
+quint32 ShowTreeController::pickStageGroup(quint32 stageGroupId)
+{
+    const MonitorProperties *mp = m_doc->monitorProperties();
+    if (mp == nullptr || stageGroupId == 0 || !mp->hasGroup(stageGroupId))
+        return invalidId();
+    for (const GroupSet &gs : std::as_const(m_groupSets))
+        if (gs.stage == stageGroupId)
+        {
+            const quint32 id = gs.id;
+            refreshStagePicks();
+            return groupSet(id)->fixtures.isEmpty() ? invalidId() : id;
+        }
+    GroupSet gs;
+    gs.stage = stageGroupId;
+    gs.fixtures = stageLights(stageGroupId);
+    if (gs.fixtures.isEmpty())
+        return invalidId();
+    gs.id = newId();
+    gs.name = mp->group(stageGroupId).name;
+    gs.view = mp->seenFromFront(gs.fixtures) ? FixtureGroup::PlotFront : FixtureGroup::PlotAbove;
+    m_groupSets << gs;
+    return gs.id;
+}
+
+bool ShowTreeController::refreshStagePicks()
+{
+    if (std::none_of(m_groupSets.constBegin(), m_groupSets.constEnd(),
+                     [](const GroupSet &gs) { return gs.stage != 0; }))
+        return false;
+    const MonitorProperties *mp = m_doc->monitorProperties();
+    // While a show is read the plot may not be here yet: its own list stands.
+    if (mp == nullptr || m_doc->loadStatus() == Doc::Loading)
+        return false;
+    bool differs = false;
+    for (GroupSet &gs : m_groupSets)
+    {
+        // Gone from the plot: the cue keeps the lights it had.
+        if (gs.stage == 0 || !mp->hasGroup(gs.stage))
+            continue;
+        const QList<quint32> lights = stageLights(gs.stage);
+        const QString name = mp->group(gs.stage).name;
+        differs = differs || lights != gs.fixtures || name != gs.name;
+        gs.fixtures = lights;
+        gs.name = name;
+    }
+    return differs;
+}
+
+void ShowTreeController::followStageGroups()
+{
+    // Never under a running show: back in Design, slotModeChanged() asks again.
+    if (m_doc->mode() != Doc::Design || m_batchDepth > 0 || !refreshStagePicks())
+        return;
+    bake();
+    emit changed();
+}
+
+FixtureGroup::PlotView ShowTreeController::stagePickView(const Target &target) const
+{
+    for (quint32 set : target.sets)
+        if (const GroupSet *gs = groupSet(set))
+            if (gs->stage != 0)
+                return gs->view;
+    return FixtureGroup::NoPlotView;
+}
+
+bool ShowTreeController::removeGroupSet(quint32 setId, QString *why)
+{
+    const GroupSet *have = groupSet(setId);
+    if (have == nullptr)
+        return false;
+    const QStringList used = usersOfSet(setId);
     if (!used.isEmpty())
     {
         if (why != nullptr)
@@ -3913,6 +4029,8 @@ QList<Target> ShowTreeController::spanMembers(quint32 cueId, const Target &targe
 QString ShowTreeController::ScenePlan::signature() const
 {
     QString sig = ShowTreeController::sceneSignature(target, palettes);
+    if (view != FixtureGroup::NoPlotView)
+        sig += QStringLiteral("|v%1").arg(FixtureGroup::plotViewToString(view));
     QList<quint32> keys = excluded.keys();
     std::sort(keys.begin(), keys.end());
     for (quint32 pid : keys)
@@ -4089,6 +4207,7 @@ QList<ShowTreeController::ScenePlan> ShowTreeController::planCue(const CueList &
         plan.layer = i;
         plan.target = targets.at(i);
         plan.target.sets.clear();
+        plan.view = stagePickView(rl.target);
         bool writes = false;
         for (const Look &look : rl.playedLooks())
         {
@@ -4249,6 +4368,7 @@ QList<ShowTreeController::ScenePlan> ShowTreeController::planCue(const CueList &
                 p.layer = it.key();
                 p.target = targets.at(it.key());
                 p.target.sets.clear();
+                p.view = stagePickView(rc.layers.at(it.key()).target);
                 QList<quint32> ex;
                 for (quint32 f : fixtures.at(it.key()))
                     if (dimW.value(f).layer != it.key())
@@ -5537,6 +5657,7 @@ QString ShowTreeController::sceneSignature(const Scene *scene) const
     ScenePlan plan;
     plan.target.groups = scene->fixtureGroups();
     plan.target.fixtures = scene->fixtures();
+    plan.view = scene->plotView();
     plan.palettes = scene->palettes();
     plan.excluded = scene->excludedFixtures();
     const QHash<quint32, Scene::LayoutSpan> spans = scene->layoutSpans();
@@ -5753,13 +5874,15 @@ void ShowTreeController::bake()
         return;
     m_baking = true;
     m_lastBakePlanned = 0;
+    refreshStagePicks();
     // Group sets live here, not in Doc: a change to them is a new world.
     {
         bool same = m_groupSets.count() == m_planGroupSets.count();
         for (int i = 0; same && i < m_groupSets.count(); ++i)
         {
             const GroupSet &a = m_groupSets.at(i), &b = m_planGroupSets.at(i);
-            same = a.id == b.id && a.groups == b.groups && a.fixtures == b.fixtures;
+            same = a.id == b.id && a.groups == b.groups && a.fixtures == b.fixtures
+                   && a.view == b.view;
         }
         if (!same)
         {
@@ -5943,6 +6066,7 @@ void ShowTreeController::bake()
                     if (scene == nullptr)
                     {
                         scene = new Scene(m_doc);
+                        scene->setPlotView(plan.view);
                         for (quint32 g : plan.target.groups)
                             scene->addFixtureGroup(g);
                         for (quint32 f : plan.target.fixtures)
@@ -6772,6 +6896,7 @@ quint32 ShowTreeController::detachLayer(quint32 cueId, quint32 layerId)
     {
         if (!(resolved.at(index).layers.at(plan.layer).target == layer->target))
             continue;
+        scene->setPlotView(plan.view);
         for (quint32 g : plan.target.groups)
             scene->addFixtureGroup(g);
         for (quint32 f : plan.target.fixtures)
@@ -6788,6 +6913,7 @@ quint32 ShowTreeController::detachLayer(quint32 cueId, quint32 layerId)
     if (!planned)
     {
         const Target t = expandTarget(rl->target);
+        scene->setPlotView(stagePickView(rl->target));
         for (quint32 g : t.groups)
             scene->addFixtureGroup(g);
         for (quint32 f : t.fixtures)
@@ -7479,7 +7605,9 @@ void ShowTreeController::saveState(QXmlStreamWriter *doc, bool snapshot) const
         doc->writeAttribute(QStringLiteral("EditedBy"), QStringLiteral("web"));
 
     for (const GroupSet &gs : m_groupSets)
-        ShowTree::saveXML(doc, gs);
+        // A Stage Group nothing picks any more isn't the show's.
+        if (snapshot || gs.stage == 0 || !usersOfSet(gs.id).isEmpty())
+            ShowTree::saveXML(doc, gs);
     for (const ReusableLayer &r : m_reusableLayers)
         ShowTree::saveXML(doc, r);
     for (const ReusableCue &r : m_reusableCues)
@@ -8642,6 +8770,7 @@ void ShowTreeController::slotModeChanged()
         // Into Design the app stopped every list too: nothing holds now.
         if (listsRunning().isEmpty())
             m_previewHeld = false;
+        m_stagePickTimer->start();
     }
     syncPreview();
 }

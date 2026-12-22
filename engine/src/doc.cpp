@@ -2743,6 +2743,8 @@ MonitorProperties *Doc::monitorProperties()
         });
         connect(m_monitorProps, &MonitorProperties::autoStageLooksChanged,
                 this, [this](bool) { emit stageLooksChanged(); });
+        connect(m_monitorProps, &MonitorProperties::stageGroupsChanged, this, &Doc::stageGroupsChanged);
+        connect(m_monitorProps, &MonitorProperties::rigPropsChanged, this, [this](quint32) { emit stageGroupsChanged(); });
         /* A cue went with another blocking (Collection::preRun(), on the
            MasterTimer): the scenes that stay up re-aim, here. */
         connect(m_monitorProps, &MonitorProperties::liveBlockingChanged,

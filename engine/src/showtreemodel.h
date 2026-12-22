@@ -26,6 +26,7 @@
 #include <QList>
 #include <QMap>
 
+#include "fixturegroup.h"
 #include "qlcengine_export.h"
 
 class QXmlStreamReader;
@@ -189,6 +190,13 @@ namespace ShowTree
         QString name;
         QList<quint32> groups;
         QList<quint32> fixtures;
+        /** A Stage Group picked in a cue, not a set: that group's id on the
+         *  plot (0: a set). @a fixtures are its lights, kept up to date by
+         *  ShowTreeController::refreshStagePicks(), and saved, so a build
+         *  before 0.7 reads a set of them and plays the same lights. */
+        quint32 stage = 0;
+        /** Which way its effects are laid out, worked out when picked. */
+        FixtureGroup::PlotView view = FixtureGroup::NoPlotView;
     };
 
     enum class CueMode { ListDefault, Track, Block, CueOnly };

@@ -550,6 +550,35 @@ void FixtureGroup::stopFollowing(quint32 groupId)
     emit changed(this->id());
 }
 
+QList<quint32> FixtureGroup::followedFrom(quint32 fixtureId) const
+{
+    QList<quint32> out;
+    const Doc *d = doc();
+    for (quint32 gid : m_follows)
+        if (const FixtureGroup *src = d == nullptr ? nullptr : d->fixtureGroup(gid))
+            if (src->fixtureList().contains(fixtureId))
+                out << gid;
+    return out;
+}
+
+QString FixtureGroup::plotViewToString(PlotView view)
+{
+    switch (view)
+    {
+        case PlotFront: return QStringLiteral("Front");
+        case PlotAbove: return QStringLiteral("Above");
+        case PlotAuto:  return QStringLiteral("Auto");
+        case NoPlotView: break;
+    }
+    return QString();
+}
+
+FixtureGroup::PlotView FixtureGroup::stringToPlotView(const QString &str)
+{
+    return str == QLatin1String("Front") ? PlotFront
+         : str == QLatin1String("Above") ? PlotAbove : PlotAuto;
+}
+
 void FixtureGroup::setPlotView(PlotView view)
 {
     if (m_plotView == view)
@@ -706,9 +735,7 @@ bool FixtureGroup::loadXML(QXmlStreamReader &xmlDoc)
         }
         else if (xmlDoc.name() == KXMLQLCFixtureGroupGridFollowsPlot)
         {
-            const auto view = attrs.value(KXMLQLCFixtureGroupPlotView);
-            m_plotView = view == QLatin1String("Front") ? PlotFront
-                       : view == QLatin1String("Above") ? PlotAbove : PlotAuto;
+            m_plotView = stringToPlotView(attrs.value(KXMLQLCFixtureGroupPlotView).toString());
             xmlDoc.skipCurrentElement();
         }
         else
@@ -762,8 +789,7 @@ bool FixtureGroup::saveXML(QXmlStreamWriter *doc)
     {
         doc->writeStartElement(KXMLQLCFixtureGroupGridFollowsPlot);
         if (m_plotView != PlotAuto)
-            doc->writeAttribute(KXMLQLCFixtureGroupPlotView,
-                                m_plotView == PlotFront ? QStringLiteral("Front") : QStringLiteral("Above"));
+            doc->writeAttribute(KXMLQLCFixtureGroupPlotView, plotViewToString(m_plotView));
         doc->writeEndElement();
     }
 

@@ -340,6 +340,22 @@ public:
     bool renameGroupSet(quint32 setId, const QString &name);
     /** Refused (@a why names the cues) while a layer uses it. */
     bool removeGroupSet(quint32 setId, QString *why = nullptr);
+    /** The cues and reusables with a layer on set @a setId, for people. */
+    QStringList usersOfSet(quint32 setId) const;
+
+    /** What a cue lights when it picks Stage Group @a stageGroupId (a
+     *  MonitorProperties group): the lights in it, in the groups inside it
+     *  and on its features. Never a hazard, machinery, a one-shot or a
+     *  switch: @a leftOut gets those, for the layer to say. */
+    QList<quint32> stageLights(quint32 stageGroupId, QList<quint32> *leftOut = nullptr) const;
+    /** The id to put in Target::sets for a layer on that Stage Group, made
+     *  when there is none; invalid when it has no lights. It follows the
+     *  plot: its lights arrive and leave with the group's. */
+    quint32 pickStageGroup(quint32 stageGroupId);
+    /** Which way an effect on @a target is laid out over a picked Stage
+     *  Group; NoPlotView when it picks none. */
+    FixtureGroup::PlotView stagePickView(const ShowTree::Target &target) const;
+
     /** @a target with its sets replaced by their members (groups, then
      *  fixtures), once each, in order: what a generated scene plays. */
     ShowTree::Target expandTarget(const ShowTree::Target &target) const;
@@ -1872,6 +1888,8 @@ private:
     {
         int layer = -1;                     //!< in the resolved cue's layers
         ShowTree::Target target;            //!< sets expanded
+        /** How an effect is laid out over a Stage Group's lights. */
+        FixtureGroup::PlotView view = FixtureGroup::NoPlotView;
         QList<quint32> palettes;
         QHash<quint32, QList<quint32> > excluded;
         QHash<quint32, QList<quint32> > spanGroups;
@@ -2203,6 +2221,11 @@ private:
     quint32 m_soloFunction = 0xFFFFFFFF;
     /** Sweeps, by a bake, the generated scenes the preview let go of. */
     QTimer *m_sweepTimer = nullptr;
+    /** Brings every picked Stage Group up to the plot; true if one differs. */
+    bool refreshStagePicks();
+    /** Bakes again when one did (Design only). */
+    void followStageGroups();
+    QTimer *m_stagePickTimer = nullptr;
 
     /************************************************************************
      * Import (§7)
