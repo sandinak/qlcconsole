@@ -17,7 +17,7 @@ user, as ordinary upstream contributions.
 | Forked from | `QLC+_4.14.2` (2026, the original fork point) |
 | Upstream master merged | 9a0deb5cf (2026-02-01), in 1f8d28a5f / d875a4313 |
 | Code reviewed up to | upstream master 4cd37df23 (2026-10-29), 2026-10-30 |
-| Fixture definitions synced to | upstream master 8f6de725d (2026-12-06), by `tools/sync-fixtures.py` |
+| Fixture definitions synced to | upstream master 1bd1e92c8 (2026-12-18), by `tools/sync-fixtures.py` |
 
 The build string is `<QLC_BASE_VERSION>+qlcconsole.<N>`
 ([variables.cmake](../../variables.cmake)): the base is 4.14.4, and `N` is
@@ -28,6 +28,15 @@ as cherry-picks, so `git rev-list QLC+_4.14.4..HEAD` would count the
 February sync's upstream commits out and drop `N` by about 550.
 
 ## Intake log
+
+### 2026-12-19: fixture definitions (qlcconsole 0.6.0)
+
+`tools/sync-fixtures.py` against upstream master 1bd1e92c8 (2026-12-18):
+5 definitions taken: 1 new (Shehds LED Wash 7x12W RGBW Moving Head
+Lighting) and 4 updated (Clay Paky HY B-EYE K15 and K25, Sagitter Prince,
+Shehds LED Flat Par 7x18W RGBWA+UV); the base moves to 1bd1e92c8.
+scripts/check: 1793 definitions, 0 errors (the fork's 1 edited and 11
+fork-only definitions kept).
 
 ### 2026-12-06: fixture definitions (qlcconsole 0.6.0, ahead of the freeze)
 

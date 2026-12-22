@@ -30,6 +30,7 @@
 #include <QCheckBox>
 #include <QSpinBox>
 #include <QLineEdit>
+#include <QShortcut>
 #include <QTabWidget>
 #include <QBuffer>
 #include <QFile>
@@ -1729,6 +1730,57 @@ void clickRow(QTreeWidget *tree, QTreeWidgetItem *item)
    STANDBY, so the next GO played whatever was clicked. In Operate a click
    now only picks the row; Enter or Load puts it on standby, and so does a
    cue number typed and Enter. GO plays what was loaded, never the click. */
+/* The 2026-12-19 show-safety read: Qt repeats a shortcut held down, and
+   the double-GO guard (Q328) lets a GO through once the cue it started has
+   begun (250 ms; after a Fast cue at once), so a Space held a moment too
+   long went on through the next cue. A held key is one GO. */
+void CueRunner_Test::aHeldSpaceIsOneGo()
+{
+    show();
+    CueRunner runner(m_doc, CueRunner::Full);
+    runner.resize(1024, 640);
+    runner.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&runner));
+    runner.activateWindow();
+    Chaser *ch = runner.chaser();
+    QVERIFY(ch != nullptr);
+    ShowControl *sc = m_doc->showControl();
+    const int guard = sc->goGuardMs();
+    auto restore = qScopeGuard([sc, guard]() { sc->setGoGuardMs(guard); });
+    sc->setGoGuardMs(0);                    // only the key decides here
+    m_doc->setMode(Doc::Operate);
+
+    // The Run tab's Space never repeats.
+    QShortcut *space = nullptr;
+    for (QShortcut *s : runner.findChildren<QShortcut *>())
+        if (s->key() == QKeySequence(Qt::Key_Space))
+            space = s;
+    QVERIFY(space != nullptr);
+    QVERIFY(!space->autoRepeat());
+
+    // In the cue box, Space is GO; its repeats are not.
+    QLineEdit *box = runner.loadCueEdit();
+    QVERIFY(box != nullptr);
+    box->setFocus();
+    QTest::keyClick(box, Qt::Key_Space);
+    settle();
+    QCOMPARE(ch->currentStepIndex(), 0);
+    for (int i = 0; i < 3; ++i)
+    {
+        QKeyEvent repeat(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "), true);
+        QApplication::sendEvent(box, &repeat);
+    }
+    settle();
+    QCOMPARE(ch->currentStepIndex(), 0);
+    QVERIFY(box->text().isEmpty());         // and no spaces typed into the box
+    // Let go and press again: the next cue.
+    QTest::keyClick(box, Qt::Key_Space);
+    settle();
+    QCOMPARE(ch->currentStepIndex(), 1);
+    runner.stop();
+    runner.hide();
+}
+
 void CueRunner_Test::aClickInOperateOnlyPicksTheCue()
 {
     show();

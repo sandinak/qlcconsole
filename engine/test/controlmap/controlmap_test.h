@@ -170,6 +170,7 @@ private slots:
      *  comes back to the cue; a Sub GO off the main thread fires there. */
     void subGoFlashHitIsAToggleWithoutARelease();
     void subGoTwoHeldFlashHitsBothLetGo();
+    void allOffFromAnotherThreadClearsSubGoOnTheMainThread();
     void subGoTurnsStartOverWhenTheCueComesBack();
     void subGoFromAnotherThreadFiresTheHitOnTheMainThread();
     void subGoSubCuesWinOverHits();

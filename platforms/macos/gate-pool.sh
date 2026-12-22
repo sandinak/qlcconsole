@@ -98,6 +98,13 @@ if [ -z "${GATE_POOL_SNAP:-}" ] && [ "${GATE_POOL_NOSNAP:-0}" != 1 ]; then
     mkdir -p "$SNAP/platforms/macos" && cp "$SRC"/gate-*.sh "$SRC"/gate-*.conf "$SNAP/platforms/macos/" \
         || { echo >&2 "gate-pool.sh: cannot copy the scripts to $SNAP"; rm -rf "$SNAP"; exit 2; }
     export GATE_POOL_SNAP="$SNAP" GATE_POOL_REPO="$(cd "$SRC/../.." && pwd)"
+    # This Mac stays awake for the whole run, its wait for a host included: the
+    # host's gate keeps only the host awake, and a Mac that sleeps while it
+    # waits starts nothing (ender, 2026-12-18: asleep from 22:42 to 08:30 with
+    # runs queued). -w: it ends with this script, however that ends.
+    if command -v caffeinate >/dev/null 2>&1; then
+        caffeinate -ims -w $$ </dev/null >/dev/null 2>&1 &
+    fi
     # The child handles Ctrl-C itself; this shell only waits and cleans up.
     trap : INT TERM
     bash "$SNAP/platforms/macos/gate-pool.sh" "$@"; rc=$?
@@ -254,13 +261,16 @@ gp_selftest() {
     # Editing the clone mid-run must not break a run: it runs on its copy.
     mkdir -p "$tmp/clone/platforms/macos"
     cp "$HERE"/gate-*.sh "$HERE"/gate-*.conf "$tmp/clone/platforms/macos/"
-    ( unset GATE_POOL_SNAP GATE_POOL_REPO; TMPDIR="$tmp" bash "$tmp/clone/platforms/macos/gate-pool.sh" --snap-probe "$tmp/go" > "$tmp/probe.out" 2>&1 ) &
+    mkdir -p "$tmp/awake"
+    printf '#!/bin/sh\necho "$@" > "%s/awake/args"\n' "$tmp" > "$tmp/awake/caffeinate"; chmod +x "$tmp/awake/caffeinate"
+    ( unset GATE_POOL_SNAP GATE_POOL_REPO; PATH="$tmp/awake:$PATH" TMPDIR="$tmp" bash "$tmp/clone/platforms/macos/gate-pool.sh" --snap-probe "$tmp/go" > "$tmp/probe.out" 2>&1 ) &
     local pp=$! k
     for k in $(seq 50); do grep -q started "$tmp/probe.out" 2>/dev/null && break; sleep 0.2; done
     printf 'echo broken (\n' > "$tmp/clone/platforms/macos/gate-pool.sh"; touch "$tmp/go"
     wait "$pp"
     grep -q 'snap-probe: finished' "$tmp/probe.out" && ok "a run finishes after its script was overwritten" || no "a run finishes after its script was overwritten"
     grep -q "snap-probe: started from .*/gate-pool-snap.*repo .*/clone\$" "$tmp/probe.out" && ok "it ran on a copy, repo = the clone" || no "it ran on a copy, repo = the clone ($(head -1 "$tmp/probe.out"))"
+    grep -qE '^-ims -w [0-9]+$' "$tmp/awake/args" 2>/dev/null && ok "this Mac is kept awake while the run lasts" || no "this Mac is kept awake while the run lasts"
     ls -d "$tmp"/gate-pool-snap.* >/dev/null 2>&1 && no "the copy is removed after" || ok "the copy is removed after"
     # The queue: two fake waiters (live sleepers), the older one goes first.
     QDIR="$tmp/queue"; QTICKET=""

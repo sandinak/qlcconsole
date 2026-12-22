@@ -4788,6 +4788,52 @@ void ControlMap_Test::subGoTwoHeldFlashHitsBothLetGo()
     m_doc->setMode(Doc::Design);
 }
 
+/* The 2026-12-19 show-safety read: an ALL OFF from OSC or MSC runs on the
+   plugin's thread, and it cleared the held Sub GO hits there while the main
+   thread could be adding or letting go of one. It clears them on the main
+   thread now; the hits still stop at once. */
+void ControlMap_Test::allOffFromAnotherThreadClearsSubGoOnTheMainThread()
+{
+    QList<quint32> cues;
+    const quint32 listId = cueList(2, &cues);
+    ShowTreeController *st = m_doc->showTree();
+    ControlMap *cm = m_doc->controlMap();
+    const quint32 one = st->addHit(ShowTree::HitScope::Cue, cues.at(0), "Ooh");
+    litHit(m_doc, one);
+    Function *f1 = m_doc->function(st->lookFunction(one));
+    QVERIFY(f1 != nullptr);
+    const quint32 kSub = kNote + 6;
+    ShowControl *sc = m_doc->showControl();
+    cm->setBinding({ 0, kNote, ControlMap::cueList(listId), ControlMap::Toggle });
+    cm->setBinding({ 0, kSub, ControlMap::job(ControlMap::SubGoTarget), ControlMap::Toggle });
+    cm->setBinding({ 0, kNote + 9, ControlMap::hit(one), ControlMap::Momentary });
+    sc->setGoGuardMs(0);
+    m_doc->setMode(Doc::Operate);
+    send(kNote, 127); send(kNote, 0); tick(3);
+    send(kSub, 127); tick(2);                       // a board's Sub GO, held: Ooh
+    QVERIFY(f1->isRunning());
+    QCOMPARE(sc->subGoHeldCount(), 1);
+
+    bool ran = false;
+    QThread *osc = QThread::create([sc, &ran]() {
+        ShowControl::Request off;
+        off.command = ShowControl::AllOff;
+        ran = sc->run(off, ShowControl::RouteOsc);
+    });
+    osc->start();
+    QVERIFY(osc->wait(5000));
+    delete osc;
+    QVERIFY(ran);
+    // Not touched on the plugin's thread...
+    QCOMPARE(sc->subGoHeldCount(), 1);
+    // ...but on the main thread's next turn.
+    QCoreApplication::processEvents();
+    QCOMPARE(sc->subGoHeldCount(), 0);
+    tick(4);
+    QVERIFY(!f1->isRunning());
+    m_doc->setMode(Doc::Design);
+}
+
 /* Review C3: a cue's hits take turns from the first again once GO has left
    the cue and come back to it. */
 void ControlMap_Test::subGoTurnsStartOverWhenTheCueComesBack()

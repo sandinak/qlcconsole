@@ -27,6 +27,11 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 
 ### Changed
 - **Dev: the gate pool is watched, and a Mac low on memory is left out before it stalls** (his ask, 2026-12-19): a watchdog on the Mac that runs the pool checks every 15 minutes for what has stopped it before (sleep, network, sign-ins, memory, disk, dead or stuck gates) and puts what needs a person on the /you page; `make presleep` prints the same as a green / red list. The pool skips a Mac once macOS has lost 75% of its RAM to leaks (`GATE_POOL_LEAK_PCT`) and takes it back after a restart. The watchdog force-stops a Universal Control that leaked 8 GB on the Macs `UC_RESTART=` names. `kronk` joins as a Mac picked only by name. docs/dev/POOL_FAILURES.md; `poolwatch.py --self-test`, `gate-pool.sh --self-test`.
+- **Dev: bench step D10 is walked in the gate before anyone runs it again** (the step never said Operate lands on the Run tab): `ui/test/benchwalk` drives the whole App with the real menu action, tab bar, Operate button, Library filter and right-click menu, Play Live and Record as a Cue, checks each thing the step says on the screen and the wash on every DMX frame, and saves a picture of the window after every step when `QLC_SHOT_DIR` is set (`--shots`).
+- **Dev: the 0.6.0 rig-day bench steps are walked in the gate** (`ui/test/benchwalk`): Art-Net to node IPs on the Connections page, a held GO key, the Run tab's two-press Stop, a click that only picks in Operate, the Blackout key's hold and the Grand Master's pick-up, and Stop All on Light and Switch fixtures, each with a picture of every screen the step names.
+- **Dev: the Mac that starts a pool gate stays awake until the gate ends** (his standing order, 2026-12-14): `gate-pool.sh` runs `caffeinate -ims` on it for the whole run, the wait for a free host included; before, only the Mac doing the building was kept awake.
+- **Dev: the check for names that break the Windows build works on the gate pool** (2026-12-19): it listed files with git, and the pool's copies have none, so it had passed every pool gate without reading a file. It now reads any copy, fails when it finds no code, and no longer trips on the words in comments.
+- **Script effects rest at 5 Hz away from the rig** (his question, 2026-12-17: "we're not on rig network .. how are we using so much CPU?"): in Design, with no output reaching a device (every output patch pending, held or none) and no rig view with Live on or plot on screen, script effects (pixel chases and the like) work out 5 frames a second instead of 50. Their time is the clock's, so nothing drifts; the full rate is back at once in Operate, and within a fifth of a second when an output connects, input arrives or a view opens.
 - **Dev: a gate that waits for one busy Mac no longer blocks the pool's queue** (2026-12-18): a Mac that frees up goes to the longest-waiting run that can use it; a run limited to newaudio had kept three others from a free evoms for over an hour. `gate-pool.sh --self-test`.
 - **Dev: the AWS Linux gate host runs only when a gate needs it** (his ask, 2026-12-18): the gate pool looks `qlc-gate-aws` up by its instance id, starts it when no other Linux host is free, and it powers itself off after 15 minutes without a gate; `make pool-status` shows its state. `graff` joins as a third Linux gate host. `platforms/macos/gate-ec2.sh --self-test`, `gate-linux.sh --self-test`.
 - **The contributor and Linux docs say qlcconsole where they mean this app** (his ask, 2026-12-16): CONTRIBUTING.md, the GitHub issue and pull request templates, the Linux man pages and the AppStream listings (the app, the fixture editor and each plugin) spoke of QLC+ where they meant qlcconsole, and sent bugs to QLC+'s tracker and forum; they now name qlcconsole, point at qlcconsole.org and this repo's issues, and keep the credit to QLC+ and its contributors. The app's AppStream screenshots are qlcconsole's own. "Coming from QLC+ 4" lists what's new rather than what's better.
@@ -46,6 +51,10 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **The timeline's choices are menu buttons, as the Rig Overview's footer** (his ask, 2026-12-07): the show list, Count-in, Snap and Time division were combos; each is now a button reading what is set (**Snap: Beat ▾**, **Count-in: 1 bar ▾**, the show's name) with the choices ticked in its menu, so the bar holds more at 1024 wide. One style app-wide: the rig footer and the timeline share it (MenuButton). The timecode offset's menu ticks the offset that is set.
 
 ### Fixed
+- **Rename… from a Show Tree menu left open no longer reads a deleted row** (show-safety read, 2026-12-19): the cue list's and production's Rename… kept the clicked row, which a rebuild while the menu was open (an edit, a fixture change, a venue switch) deleted; it keeps the name instead.
+- **A GO key held down is one GO** (show-safety read, 2026-12-19): Space in the Run tab, ⌘↩ (GO), ⌘⇧↩ (Back), the Sub GO / Sub Back keys and the Timeline's Rehearse keys no longer repeat while held. Since the double-GO guard learned to let a GO through once its cue has begun (Q328), a Space held past about a quarter of a second, or at once after a Fast cue, went on through the next cue. `CueRunner_Test::aHeldSpaceIsOneGo`.
+- **ALL OFF from OSC or MSC no longer races the Run tab's Sub GO** (show-safety read, 2026-12-19): the held Sub GO hits it forgets are cleared on the main thread, not the plugin's; the hits still stop at once. `ControlMap_Test::allOffFromAnotherThreadClearsSubGoOnTheMainThread`.
+- **The footer's chips read on every theme** (his bench, build 6667: the venue chip and the cue in the middle of the footer "black text on grey .. hard to read"): on the Default theme with macOS in Dark, the venue chip, the next cue and every other tool button went black on dark grey while another window was in front; they keep their colour now. The footer's chips no longer sit on macOS's own button either (pale under a dark theme's pale words with macOS in Light), and every chip's words (Teaching, Student, Follow, Programmer, Pad, the desk warning and the rest) read at 4.5:1 or better on every theme, in Blind, and after a theme or macOS Light / Dark switch. Held and GO held are black words now, a speed master's level is drawn fainter behind its words, and a theme change builds the Show Tree again once, not several times
 - **Timeline: ⌘A selects every clip, and ⌫ deletes them all** (his bench, build 6661, 2026-12-17: ⌘A selected nothing after New audio gave the key up): Edit ▸ **Select All** (⌘A) selects every clip on the timeline from anywhere on the Timeline page, the Functions list beside it included; a text field keeps its own Select All. ⌫ / Delete then takes every selected clip off after one question with the count ("Delete 3 clips from the timeline?"), one ⌘Z brings them all back; Copy takes one clip, and with several selected copies none and says so instead of copying the first only. Help: shows.md, shortcuts.md. `ShowManager_Test::theSelectAllKeySelectsEveryClip`, `::deleteTakesEverySelectedClipInOneUndo`, `::copyWithSeveralClipsSelectedSaysItTakesOne`, `AppViews_Test::cmdASelectsEveryClipOnTheTimeline`.
 - **A disabled menu item is drawn grey again** (his bench, 0.6 main e4eae7799: the footer venue chip's "Rig and Universes… (apply a venue first)" looked like any other item): in every menu the app draws itself, a disabled item now reads dimmer than the others on every theme (Default on light and dark macOS, Tan, Blue, QLC Original, Red Shift, VS Code Dark) and still at least 3:1 against the menu.
 - **The X-Touch is one board, and a replug no longer floods it** (his dink, 0.6.0: "xtouch is showing up as 2 surfaces .. it's only 1"): **X-Touch EXT**, its MIDI DIN port, is no longer a second board in Control Surfaces ▸ Boards, in the footer or in the Board Log's replug watch, even on a computer that had once been told it was an X-Touch (that saved answer gave it the board's profile back at every replug); its patch is left as the show has it. Pulling the cable no longer sends "lights off" to the port as it goes, and put back the X-Touch is not spoken to first: its lights, motors and scribble strips wait for its own connection query (or 1.5 s without one) and then go out a few at a time instead of ~300 messages in one millisecond. `SurfaceSim_Test::theXTouchsExtStaysNoBoardAfterAReplug`, `::theXTouchIsNotWrittenToAsItsPortGoes`, `::aReturningXTouchWaitsToBeAskedThenIsSentPaced`, `::aReturningXTouchThatNeverAsksIsSentAfterAQuietMoment`, `SurfaceMap_Test::theXTouchsExtPortIsNotASecondBoard`.
@@ -54,6 +63,8 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **Picking a cue in the Show Tree is quicker** (overnight performance check on CoupDeGras, 2026-12-17): in Design, picking a cue holds the stage machinery (curtains, relays, drops) where the list leaves it there, and worked every cue before it out again for each held fixture -- nearly all of a pick's time, and of an undo's. Each cue is now worked out once. `TrackBack_Test::pickingACueWorksEachCueOutOnceForTheHeldMachinery`.
 - **Playing a cue no longer marks the show changed** (overnight performance check on CoupDeGras, 2026-12-17): a GO that armed a new hit made the Run tab's hidden button for it, and making that button marked the show modified -- the show came out unsaved after a run-through, autosave started, and in Design the footer's Show Review ran again two seconds after the GO (a 0.6 s freeze as Fire Spread began). `CueRunner_Test::aHitArmedByAGoLeavesTheShowUnmodified`.
 - **The plot rests while it is hidden** (overnight performance check on CoupDeGras, 2026-12-17): with the Lighting Studio on another tab, the plot no longer works out every fixture's colour, level and shutter at each value change -- an eighth of the GUI thread while a pixel cue played on evoms. Shown again, it draws each fixture as it is now. **On screen, it draws a playing cue at its own pace**: at most 25 frames a second (fewer when a frame costs more to paint), not at every output frame -- painting it 50 times a second took 73% of the GUI thread with a pixel cue up.
+- **The Engine Load list stays narrow and on screen** (his show on evoms, 2026-12-17: "it's awfully wide.. when clicking on it .. the details go off screen"): the footer chip's list of the heaviest functions is as wide as a row, a long function name ends in "…" (whole in its tooltip), and it stays over the chip as it fills in, instead of growing down and right off the screen from where "Measuring…" first put it. A click on a footer chip's icon now does what a click on the chip does (the load gauge opened nothing: "when I click on the logo for the load .. nothing pops up").
+- **Panning or turning the Rig Overview no longer lags by seconds with lit steps in front of a cyc** (his show on evoms, 2026-12-17: "if I try to pan it around it delays by seconds"): where light out of a clear-topped step or box lands on the scenery was worked out again on every frame (a few hundred rays per lit stretch against every piece of scenery, on the main thread, a second and more a frame); it is kept now while the lights, the steps and the scenery stay as they are, so a pan, zoom or turn only redraws it. Same picture.
 - **Operate keeps you on the Timeline** (his bench 12-15 M8): switching to Operate from the Timeline took you to the Run tab, so the Timeline's Operate rules (a click never jumps the show, ⌥-click does) could not be used there; a show run from the Timeline now stays on it, as one run from the Virtual Console already did. `AppViews_Test::operateLandsOnTheRunTab`.
 - **Free Spin's Speed reads as a percentage** (TODO, Free Spin leftovers): the Show Tree's row for it read a bare "60" (and "slowest" / "fastest" at 1 and 100, taken from its description); it now reads "60%", and the Look Editor's field has the % beside it, like the other effects' percentages. `ShowTreeView_Test::aFreeSpinsSpeedReadsAsAPercent`.
 - **Fixture names on the plot no longer break inside a word** (UX review, 0.4.6 follow-up): a name, purpose or mode too wide for its fixture's label broke anywhere ("In the b" / "ox", "Front s" / "trip"); it now breaks only between words, and a single word too long for the label is cut short with an ellipsis. `StudioWins_Test::theLabelBreaksOnlyBetweenWords`.
@@ -127,6 +138,7 @@ in-app build string (see [RELEASE.md](docs/dev/RELEASE.md) for how the two relat
 - **Dev: the Mac running the gate clients is not "busy" because of them** (2026-12-03): the pool counted any process whose command line mentioned check-all.sh, so agents' shells waiting on remote runs kept ender out of the queue with no gate on it; it now counts only real local runs.
 - **Dev: the test I/O plugin stub opens and closes inputs under its output lock** (2026-12-02): an input's open or close changes the plugin's universe map, which a send on another thread reads; ThreadSanitizer showed the stub's unlocked sends and map changes (the -O2 abort on val in `outputrules`) and no race in the engine's output path.
 ### Added
+## [0.6.0] - 2026-12-19
 
 0.6.0 is a spotters, boards and Shows-timeline release. If you only read
 one line: a spotter holds a hazard from their own phone, every control
@@ -157,8 +169,13 @@ own tempo, cue lists and video.
   output to a node never share a network). A duplicate output, or a
   broadcast beside an output to a node, is warned about with a one-click
   fix, never removed by itself.
-- Fixture library: 0 definitions from QLC+ upstream this release (1,792
-  checked, base 8f6de725d). Translation catalogues refreshed.
+- **Show safety in Operate:** a stray double-click, Stop press or held GO key
+  can no longer play, stop or run through the show.
+- **The Behringer X-Touch runs the show:** its keys light when they would do
+  something, its view keys pick Cues or the Timeline, and a replug brings it
+  back by itself.
+- Fixture library: 5 definitions from QLC+ upstream (1 new, 4 updated; 1,793
+  checked, base 1bd1e92c8). Translation catalogues refreshed.
 
 ### Known issues
 
@@ -185,8 +202,8 @@ own tempo, cue lists and video.
   and fly rail are stations named in Show Settings ▸ Crew; a cue carries a
   standby and a GO call for each.
 - **Control Surfaces in one window.** Control ▸ Control Surfaces… holds the
-  boards, the desk, the game pads and the hazard keys, with a What's
-  configured overview, per-board set-up and per-board hardware checks. A
+  boards, the desk, the game pads and the hazard keys, with a tree of every
+  board, per-board set-up and per-board hardware checks. A
   board's console keys belong to this computer in every show.
 - **One footer chip per board,** with a menu (Map, Send to Board Again,
   Profile, Feedback, Board Log, Lamp Test). The Board Log keeps the last 500
@@ -254,9 +271,51 @@ own tempo, cue lists and video.
 - **Levels:** Student, Standard and Advanced in View ▸ Workspace trim the
   app to the course path. Fixture Properties is in tabs (Fixture, Place,
   Aim & Beam), and the effect designer docks where you are.
+- **Record as a Cue:** right-click a scene, or use the button in Build's
+  Workbench, to make a Show Tree cue that plays the scene itself. A later
+  change to the scene shows in the cue.
+- **A warning when the rig view slows the DMX:** the footer says **The rig
+  view is slowing the DMX output**, how much is late and what to do about it,
+  and clears once the output is on time again. See [System
+  tuning](docs/features/system-tuning.md).
+- **Sub GO fires a cue's hits** when the cue has no sub-cues: one hit as its
+  own trigger would, several in turn. The cue page's Sub GO row has a tick for
+  each hit, so you choose which ones it fires; every hit starts ticked. A
+  hit's page has **Assign to Control…**.
+- **Board lights tell you what works:** on every drawn board, a key that would
+  do something is dim, a key whose job is on is bright, and a key with nothing
+  to do is dark. The lights follow Design and Operate, pages, Shift and what
+  is playing.
+- **Timeline markers:** double-click a marker to rename it, drag it to the
+  Snap division (Shift frees it), or choose **Follow cue ▸** so it moves with
+  a clip. ⌥← and ⌥→ jump to the previous and next marker, and **Go to Marker**
+  is in its right-click menu. **Stop Here** makes a marker a break: playback
+  stops on it and Play carries on from there.
+- **Timeline clicks and loops:** drag along the strip at the top of the ruler
+  to set the loop, and right-click the ruler or the marker lane for **Add
+  Marker Here…**. In Design, click the ruler or a track to seek while the show
+  plays. Dropping something a timeline can't hold says why.
+- **The timeline's click sounds from a board's CLICK key too,** and **Settings
+  ▸ Timeline Click** turns the sound on or off and sets its volume.
+- **The DMX map groups channels by fixture:** each fixture's channels are
+  outlined and named, two fixtures on one address are red, and pointing at a
+  channel lights the whole fixture.
+- **See where a fixture group is used:** the Fixtures tab has a **Used**
+  column. Point at the count for the list, or double-click it for all of it.
+- **Not on Stage:** take a performer or any other target off the stage for a
+  blocking, from its right-click menu in the Lighting Studio. The plot shows
+  the stage as the chosen cue's blocking has it, and Show Review warns when a
+  look aims at someone who is off stage. A cue's right-click menu has
+  **Blocking ▸**.
+- **The X-Touch runs cues or the Timeline:** **MIDI** picks Cues and
+  **INPUTS** the Timeline (hold Shift in Operate). In the Timeline its
+  transport keys, jog wheel and time display work as they do with a DAW.
 
 ### Changed
 
+- **Effects and matrices take less processor time:** about a quarter less
+  for pan/tilt effects on a big rig, and a tenth or more for other effects
+  and matrices, which leaves more headroom on an older laptop.
 - **Fixture Definitions… moved from File to Fixtures ▸ Fixture
   Definitions…,** and the window is named the same. File ▸ Control
   Surfaces… replaces Desk Set-Up and the Connections tab for boards.
@@ -274,13 +333,55 @@ own tempo, cue lists and video.
   the host less on a big rig.
 - **The update channel is called Beta.** House relays switch rather than
   dim, and the venue is asked about only when it isn't clear.
+- **Show safety in Operate:** a double-click on a cue in the Run tab only puts
+  it on **STANDBY**; GO plays it. **Stop** takes two presses, and the first
+  reads **Press Again** for 3 seconds. Going to Design while cues run asks
+  first, with **Keep Running** as the default. **Fade and Stop** is on **Stop
+  All**'s arrow.
+- **The top bar keeps the important keys in reach:** Stop All, Blackout and
+  Blind are icons, Design and Operate share one button that shows the mode you
+  are in, and on a narrow window the timeline's Play / Stop and clock never
+  fold away.
+- **The timeline's choices are menu buttons** that show what is set, such as
+  **Snap: Beat**, so more fits on a laptop.
+- **Timeline names stay readable:** a cue list names its cues as well as
+  numbering them, and the names of close markers never overlap. Point at a
+  marker for its name and times.
+- **The Rig Overview's footer is short menu buttons:** **View**, **Room**,
+  **Haze**, **Owner** and **Drawing**, with your saved views under View.
+- **Connections ▸ By universe is quicker to edit:** type a node's IP straight
+  into its row, pick the protocol by its letter in the new **P** column, and
+  edit each output of a universe on its own row. The Output column is shorter
+  ("ArtNet 192.168.1.62 U1", "sACN multicast U7") with the full sentence on
+  hover, and the universe's name stays put when you scroll right.
+- **A mixer board's faders are group masters only when you choose them:** the
+  iCON P1-M and X-Touch no longer fill their faders with the first eight
+  groups. An older show keeps the groups it had.
+- **The X-Touch shows what it is doing:** holding **MUTE** takes its fader,
+  and the one in the Run tab, to full until you let go. Fader 1 is the
+  leftmost master in the Run tab, and FF with no marker ahead goes to the end
+  of the show.
+- **An older show that used the X-Touch's EXT port as a board is put right
+  when it opens.** EXT is the X-Touch's MIDI DIN port; its jobs move to the
+  X-Touch itself.
+- **An effect from an older show with no fade setting opens With the Cue's
+  Fades** instead of At Once. An effect you set to **At Once** stays that way.
+- **Less work for the computer in Design:** with no output connected and no
+  live rig view on screen, script effects such as pixel chases update 5 times
+  a second instead of 50. Operate always runs them at full rate.
+- **The contributor and Linux pages name qlcconsole** and point to its own
+  site and issue tracker, with credit to QLC+ and its contributors.
 
 ### Fixed
 
+- **Art-Net:** output no longer risks a crash while nodes are off or
+  unplugged; the DMX threads and the app now take turns on the shared
+  network socket (from QLC+ upstream).
 - **Shows and cues:** a GO into a cue moved in black no longer flashes the
   old look, cue lists follow the cue on stage, a Once effect is not
-  restarted at every GO in a show just opened, and a Show-only head holds
-  still on every stop.
+  restarted at every GO in a show just opened, a Show-only head holds
+  still on every stop, and move in black never takes a lit fixture for a
+  dark one.
 - **Crashes:** opening a show over one that plays, an RGB script's
   properties, a rig view with many fixture types, unpatching an input while
   the show runs and closing the Show Tree with an effect designer open.
@@ -300,6 +401,90 @@ own tempo, cue lists and video.
 - **Phones:** a spotter's phone no longer loses its hold while the console
   is busy, and a failed Save As lets no phone go.
 - **Patch ▸ Apply:** a second output patch at the IP no longer hides a cut.
+- **A held GO key is one GO.** Holding Space or the keys for GO, Back, Sub GO,
+  Sub Back or Rehearse no longer runs on through the next cue.
+- **ALL OFF from OSC or MSC** no longer clashes with Sub GO's held hits.
+- **Rename… in the Show Tree** is safe when the tree changes while its menu is
+  open.
+- **Run tab messages no longer move GO or the cue list under your click.**
+  They have a row of their own that is always there; when they don't all fit,
+  the rest are under **+N More**.
+- **Text is readable on every theme,** in macOS Light and Dark: the footer's
+  chips, links, disabled and placeholder text, every other row of a list, and
+  tooltips, which also stay up while you point. Disabled menu items are grey
+  again.
+- **A later cue that removes an effect fades it** like any other change, with
+  no jump.
+- **A wave effect set to play Once with a Spread** now plays every head from
+  its lowest level and back.
+- **Follow spot:** a new show's follow spot starts on its own subject, not
+  where the last show left it, and a framed spot ends correctly aimed after
+  its size changes.
+- **Test in Fixture Properties moves only the head you are testing.** Every
+  other fixture goes dark and stays where it was.
+- **Playing a cue no longer marks the show as changed.**
+- **Operate keeps you on the Timeline** when you switch to it from there.
+- **In Operate, a click on the timeline no longer jumps a running show.** Hold
+  ⌥ and click to jump.
+- **Edits refused in Operate say why:** the footer and the Shows tab say the
+  show is locked and how to switch to Design.
+- **Shows tab keys do what they say:** ⌘D duplicates the selected clip or
+  track, ⌘A selects every clip, ⌫ deletes the selected clips after one
+  question, and ⌘E and ⌘N add a sequence and a track without opening a menu.
+- **The Timeline's viewer keeps up:** it no longer sticks on one picture while
+  the show plays, or jumps back to a clip's first picture at its end.
+- **Timeline editing:** New Show goes onto the timeline at once, a marker's
+  name box shows when you double-click it, markers that follow a cue move with
+  it in one undo step, and an empty Timeline names the right menu.
+- **A song's count-in** is no longer taken for its first bars, and the
+  timeline's own count-in starts from the next beat with the music playing
+  under it.
+- **The timeline's transport stays on one row** on a laptop screen, with its
+  words beside their icons.
+- **The X-Touch is one board:** on a Mac it gets its profile, its EXT port is
+  no longer listed as a second board, and after a replug its lights, faders
+  and displays come back by themselves.
+- **The X-Touch's keys do what they say:** **MUTE** flashes its group at full
+  whatever the master's level, **F1** says why when Sub GO has nothing to do,
+  a lone **STOP** only stops, and in Operate STOP pauses the Timeline, PLAY
+  resumes it, and **SHIFT + PLAY** starts a stopped one.
+- **The iCON P1-M's** Timeline switch and Shift are on keys it really has:
+  **FLIP** and **LATCH**.
+- **Every board press that does something says so in the footer,** and a hit
+  with no name reads "Hit 4" instead of a blank.
+- **Control Surfaces ▸ Boards** is one tree that lists each board once, with
+  its set-up beside it. A board the app doesn't know is listed too, so you can
+  pick its profile, and two universes sharing one port are shown as one row
+  with a way to unpatch either.
+- **The Controller Test draws a PlayStation pad as one,** and lists any button
+  it has no place for.
+- **A board no longer says "Logic Pro is running"** when Logic is closed.
+- **Connections names where an output goes,** not this computer's own address,
+  and says **Not connected** or **Not available** when a node can't be
+  reached. A universe sent two ways shows the right address on each.
+- **Duplicate outputs can be edited and removed,** two universes can swap
+  addresses on one node, and two sACN outputs on one interface are no longer
+  taken for copies. Removing an output says so, and Undo puts it back.
+- **A new node takes the first free universe** when you leave its universe
+  empty, and picking a protocol applies to the output you picked it on.
+- **Create Fixture Group from Selection…** is the same window everywhere and
+  takes fixtures and groups together.
+- **Show Review no longer closes the app** on a show with dozens of universes.
+- **The Rig Overview** no longer lags when you pan with lit steps in front of
+  a cyc, no longer blinks lights whose Strobe is at 0, and draws the Upstage
+  line.
+- **Big shows run lighter:** picking a cue is quicker, the plot rests while it
+  is hidden, one effect over thousands of pixels costs less, and the power
+  estimate no longer uses more memory over time.
+- **Fixture names on the plot** break only between words, and Free Spin's
+  Speed reads as a percentage.
+- **The Load chip's list** stays narrow and on screen, and a click on a chip's
+  icon works like a click on the chip.
+- **The Effect Designer** no longer makes the window taller when it opens.
+- **Settings ▸ Performance** no longer holds up the window or crashes when it
+  goes away.
+- **Help and course pictures:** the numbers sit beside the things they point
+  at, not over the words.
 
 ### Docs
 
@@ -312,10 +497,18 @@ own tempo, cue lists and video.
 
 ### Developer notes
 
-- Each test program gets its own HOME and Qt standard paths; the gate pool
-  reaches Linux and the Pi with `--remote`, a queued gate no longer waits on
-  its own Linux leg, and tests no longer swell the macOS WindowServer.
-
+- Each test program gets its own HOME and Qt standard paths, tests no longer
+  swell the macOS WindowServer, and several tests that failed only on a busy
+  Windows machine are steady.
+- The gate pool reaches Linux, a Raspberry Pi and an on-demand cloud host with
+  `--remote`, keeps the Macs it uses awake, and gives a free machine to the
+  longest-waiting run that can use it.
+- The check for names that break the Windows build now reads the gate pool's
+  copies too.
+- The Stream Deck (Companion) module's packages are past 25 security
+  advisories. The module is not shipped with the app.
+- `make attach` takes the Raspberry Pi .deb, and `make release` says why it
+  stops when the performance check has not been run.
 
 ## [0.5.2] - 2026-11-22
 
